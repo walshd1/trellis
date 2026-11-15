@@ -8,6 +8,8 @@ const AFTER = [];    // fns(meta) run after body render (bind non-delegated widg
 const NAV_EXTRA = []; // sidebar items: {group, route, label, icon, count?: () => n}
 const DRAWER_SECTIONS = []; // fns(task) → html inserted in the task drawer (after Relations)
 const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
+const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by ui-flows.js)
+const L = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // shell i18n shorthand (see js/i18n.js)
 function addStyle(css) { const s = document.createElement("style"); s.textContent = css; document.head.appendChild(s); }
 
 /* ---------- render loop ---------- */
@@ -15,6 +17,7 @@ let rq = false, bodyDeferred = false, headKey = null;
 function scheduleRender() { if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; render(); }); }
 function typingIn(el) { const ae = document.activeElement; return ae && el.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !["checkbox", "radio", "file", "button"].includes(ae.type); }
 function render() {
+  if (document.body) { const dn = S.settings.density; document.body.classList.toggle("dens-compact", dn === "compact"); document.body.classList.toggle("dens-spacious", dn === "spacious"); }
   renderSide(); renderSync();
   if (S.dragging || typingIn($("#viewBody"))) bodyDeferred = true; else renderBody();
   const dr = $("#drawer"); if (S.openId && !dr.hidden && !typingIn(dr) && typeof renderDrawer === "function") renderDrawer();
@@ -24,8 +27,8 @@ function render() {
 document.addEventListener("focusout", () => setTimeout(() => { if (bodyDeferred && !typingIn($("#viewBody")) && !S.dragging) { bodyDeferred = false; renderBody(); } }, 0));
 function renderSync() {
   const el = $("#sync"); if (!el) return;
-  el.className = "sync " + (S.mode === "db" ? "ok" : S.mode === "local" ? "local" : "");
-  el.querySelector(".lbl").textContent = S.mode === "db" ? (S.ready ? "Synced to your account" : "Opening your lists…") : S.mode === "local" ? "Saved in this browser" : "Opening…";
+  el.className = "sync " + (S.mode === "db" || S.mode === "device" ? "ok" : S.mode === "local" ? "local" : "");
+  el.querySelector(".lbl").textContent = S.mode === "db" ? (S.ready ? L("shell.synced") : L("shell.openingLists")) : S.mode === "device" ? L("shell.device") : S.mode === "local" ? L("shell.local") : L("shell.opening");
 }
 
 /* ---------- area filter (Mindwtr: Selected → Excluded → Off; not applied to Inbox) ---------- */
@@ -69,24 +72,24 @@ function renderSide() {
   const c = counts(); const T = today(); const st = S.settings;
   const reviewDue = !st.lastReview || diffDays(st.lastReview, T) >= 7;
   let h = `<div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 22 22 4M4 13l9 9M13 4l9 9M4 4l18 18M13 22 22 13M4 13 13 4"/><rect x="2.5" y="2.5" width="21" height="21" rx="4"/></svg><b>Trellis</b></div>`;
-  h += `<div class="nav-group">${navBtn("inbox", "Inbox", "inbox", c.inbox, c.inbox > 0)}${navBtn("focus", "Focus", "focus", c.focus)}${navBtn("myday", "My Day", "sun", c.myday)}${navBtn("today", "Today", "today", c.today)}${navBtn("upcoming", "Upcoming", "upcoming", "")}${navBtn("calendar", "Calendar", "cal", "")}${navBtn("important", "Important", "star", c.important)}</div>`;
-  h += `<div class="nav-group"><div class="nav-label">Getting things done</div>${navBtn("next", "Next Actions", "next", c.next)}${navBtn("waiting", "Waiting For", "wait", c.waiting)}${navBtn("someday", "Someday / Maybe", "someday", c.someday)}${navBtn("reference", "Reference", "ref", c.reference)}
-    ${navBtn("review", "Weekly Review", "review", reviewDue ? "due" : "", reviewDue)}${navBtn("daily", "Daily Review", "sun", "")}${NAV_EXTRA.filter(x => x.group === "gtd").map(x => navBtn(x.route, x.label, x.icon, x.count ? x.count() : "")).join("")}</div>`;
+  h += `<div class="nav-group">${navBtn("inbox", L("nav.inbox"), "inbox", c.inbox, c.inbox > 0)}${navBtn("focus", L("nav.focus"), "focus", c.focus)}${navBtn("myday", L("nav.myday"), "sun", c.myday)}${navBtn("today", L("nav.today"), "today", c.today)}${navBtn("upcoming", L("nav.upcoming"), "upcoming", "")}${navBtn("calendar", L("nav.calendar"), "cal", "")}${navBtn("important", L("nav.important"), "star", c.important)}</div>`;
+  h += `<div class="nav-group"><div class="nav-label">${esc(L("nav.gtd"))}</div>${navBtn("next", L("nav.next"), "next", c.next)}${navBtn("waiting", L("nav.waiting"), "wait", c.waiting)}${navBtn("someday", L("nav.someday"), "someday", c.someday)}${navBtn("reference", L("nav.reference"), "ref", c.reference)}
+    ${navBtn("review", L("nav.weeklyReview"), "review", reviewDue ? L("nav.reviewDue") : "", reviewDue)}${navBtn("daily", L("nav.dailyReview"), "sun", "")}${NAV_EXTRA.filter(x => x.group === "gtd").map(x => navBtn(x.route, x.label, x.icon, x.count ? x.count() : "")).join("")}</div>`;
   const areas = st.areas || [];
   const roots = activeProjects().filter(p => !p.parentId || !S.projects[p.parentId] || S.projects[p.parentId].deletedAt || S.projects[p.parentId].status === "archived");
   let ph = "";
   const favs = roots.filter(p => p.favorite);
-  if (favs.length) ph += `<div class="area-name">${ic("star", "i mini")} Favourites</div>` + favs.map(p => projectNav(p, c, 0)).join("");
+  if (favs.length) ph += `<div class="area-name">${ic("star", "i mini")} ${esc(L("nav.favourites"))}</div>` + favs.map(p => projectNav(p, c, 0)).join("");
   areas.forEach(a => {
     const ps = roots.filter(p => p.areaId === a.id && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
     const f = (S.ui.areaFilter || {})[a.id];
     ph += `<div class="area-name area-drop" data-area-drop="${a.id}"><button class="area-filter ${f || ""}" data-act="area-cycle" data-v="${a.id}" title="Filter by area: selected → excluded → off">${f === "in" ? ic("check", "i mini") : f === "out" ? ic("x", "i mini") : `<span class="dot" style="background:${esc(a.color || "var(--muted)")};margin:0"></span>`}</button><span>${esc(a.name)}</span></div>` + ps.map(p => projectNav(p, c, 0)).join("");
   });
   const loose = roots.filter(p => (!p.areaId || !areaById(p.areaId)) && !p.favorite).sort((x, y) => (y.focused - x.focused) || x.name.localeCompare(y.name));
-  if (loose.length) ph += `<div class="area-name area-drop" data-area-drop="">${areas.length ? "No area" : ""}</div>` + loose.map(p => projectNav(p, c, 0)).join("");
-  h += `<div class="nav-group"><div class="nav-label">Projects<span><button data-act="new-area" aria-label="New area" title="New area">${ic("area")}</button><button data-act="new-project" aria-label="New project" title="New project">${ic("plus")}</button></span></div>${ph || `<div class="area-name">No projects yet</div>`}</div>`;
-  h += `<div class="nav-group"><div class="nav-label">Filters<button data-act="new-filter" aria-label="New filter" title="New filter">${ic("plus")}</button></div>${(st.filters || []).slice().sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.name.localeCompare(b.name)).map(f => navBtn("filter-" + f.id, f.name, f.favorite ? "star" : "filter", safeCount(f.query))).join("")}</div>`;
-  h += `<div class="nav-group"><div class="nav-label">More</div>${navBtn("contexts", "Contexts & Tags", "at", "")}${navBtn("people", "People", "people", "")}${navBtn("board", "Board", "board", "")}${navBtn("history", "History", "history", "")}${navBtn("progress", "Progress", "chart", "")}${navBtn("trash", "Trash", "trash", Object.values(S.tasks).filter(t => t.deletedAt).length || "")}${NAV_EXTRA.filter(x => x.group === "more").map(x => navBtn(x.route, x.label, x.icon, x.count ? x.count() : "")).join("")}</div>`;
+  if (loose.length) ph += `<div class="area-name area-drop" data-area-drop="">${areas.length ? esc(L("nav.noArea")) : ""}</div>` + loose.map(p => projectNav(p, c, 0)).join("");
+  h += `<div class="nav-group"><div class="nav-label">${esc(L("nav.projects"))}<span><button data-act="new-area" aria-label="${esc(L("nav.newArea"))}" title="${esc(L("nav.newArea"))}">${ic("area")}</button><button data-act="new-project" aria-label="${esc(L("nav.newProject"))}" title="${esc(L("nav.newProject"))}">${ic("plus")}</button></span></div>${ph || `<div class="area-name">${esc(L("nav.noProjects"))}</div>`}</div>`;
+  h += `<div class="nav-group"><div class="nav-label">${esc(L("nav.filters"))}<button data-act="new-filter" aria-label="${esc(L("nav.newFilter"))}" title="${esc(L("nav.newFilter"))}">${ic("plus")}</button></div>${(st.filters || []).slice().sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.name.localeCompare(b.name)).map(f => navBtn("filter-" + f.id, f.name, f.favorite ? "star" : "filter", safeCount(f.query))).join("")}</div>`;
+  h += `<div class="nav-group"><div class="nav-label">${esc(L("nav.more"))}</div>${navBtn("contexts", L("nav.contexts"), "at", "")}${navBtn("people", L("nav.people"), "people", "")}${navBtn("board", L("nav.board"), "board", "")}${navBtn("history", L("nav.history"), "history", "")}${navBtn("progress", L("nav.progress"), "chart", "")}${navBtn("trash", L("nav.trash"), "trash", Object.values(S.tasks).filter(t => t.deletedAt).length || "")}${NAV_EXTRA.filter(x => x.group === "more").map(x => navBtn(x.route, x.label, x.icon, x.count ? x.count() : "")).join("")}</div>`;
   $("#side").innerHTML = h;
 }
 function safeCount(q) { try { return all().filter(compileFilter(q).test).length; } catch (e) { return ""; } }
@@ -155,23 +158,23 @@ function routeMeta(route) {
   for (const fn of ROUTES) { const m = fn(route); if (m) return m; }
   const T = today();
   const M = {
-    inbox: { kind: "inbox", title: "Inbox", sub: "Capture everything here, then clarify it one item at a time.", defaults: { status: "inbox" }, placeholder: "Capture a thought, task or idea…", get actions() { return inboxActions(); } },
-    focus: { kind: "focus", title: "Focus", sub: "Today's Focus, what's due, and every action you can do right now.", defaults: { status: "next" }, placeholder: "Add a next action" },
-    myday: { kind: "myday", title: "My Day", sub: parseYmd(T).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), defaults: { myDay: T, status: "next" }, placeholder: "Add a task for today" },
-    today: { kind: "today", title: "Today", sub: "Everything due today, plus anything overdue.", get defaults() { return { due: today(), status: "next" }; }, placeholder: "Add a task due today" },
-    upcoming: { kind: "upcoming", title: "Upcoming", sub: "Tasks due in the chosen range.", get defaults() { return { due: addDays(today(), 1), status: "next" }; }, placeholder: "Add a task (defaults to tomorrow)" },
-    important: { kind: "important", title: "Important", sub: "Starred tasks from every list.", defaults: { starred: true, status: "next" }, placeholder: "Add an important task" },
-    next: { kind: "next", title: "Next Actions", sub: "Every action you can do now, by where you can do it.", defaults: { status: "next" }, placeholder: "Add a next action, e.g. Call Sam about quote @phone" },
-    waiting: { kind: "waiting", title: "Waiting For", sub: "Things you've delegated or are expecting from others.", defaults: { status: "waiting" }, placeholder: "What are you waiting for?" },
-    someday: { kind: "someday", title: "Someday / Maybe", sub: "Ideas you're not committing to yet.", defaults: { status: "someday" }, placeholder: "Add an idea for someday" },
-    reference: { kind: "reference", title: "Reference", sub: "Information worth keeping that needs no action.", defaults: { status: "reference" }, placeholder: "Add reference material" },
-    history: { kind: "history", title: "History", noQuickAdd: true },
-    trash: { kind: "trash", title: "Trash", noQuickAdd: true },
-    progress: { kind: "progress", title: "Progress", noQuickAdd: true },
-    contexts: { kind: "contexts", title: "Contexts & Tags", noQuickAdd: true },
-    people: { kind: "people", title: "People", noQuickAdd: true },
-    board: { kind: "board", title: "Board", sub: "Every open task by status. Drag cards between columns.", defaults: { status: "inbox" }, wide: true },
-    search: { kind: "search", title: "Search", noQuickAdd: true },
+    inbox: { kind: "inbox", title: L("route.inbox.title"), sub: L("route.inbox.sub"), defaults: { status: "inbox" }, placeholder: "Capture a thought, task or idea…", get actions() { return inboxActions(); } },
+    focus: { kind: "focus", title: L("route.focus.title"), sub: L("route.focus.sub"), defaults: { status: "next" }, placeholder: "Add a next action" },
+    myday: { kind: "myday", title: L("route.myday.title"), sub: parseYmd(T).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), defaults: { myDay: T, status: "next" }, placeholder: "Add a task for today" },
+    today: { kind: "today", title: L("route.today.title"), sub: L("route.today.sub"), get defaults() { return { due: today(), status: "next" }; }, placeholder: "Add a task due today" },
+    upcoming: { kind: "upcoming", title: L("route.upcoming.title"), sub: L("route.upcoming.sub"), get defaults() { return { due: addDays(today(), 1), status: "next" }; }, placeholder: "Add a task (defaults to tomorrow)" },
+    important: { kind: "important", title: L("route.important.title"), sub: L("route.important.sub"), defaults: { starred: true, status: "next" }, placeholder: "Add an important task" },
+    next: { kind: "next", title: L("route.next.title"), sub: L("route.next.sub"), defaults: { status: "next" }, placeholder: "Add a next action, e.g. Call Sam about quote @phone" },
+    waiting: { kind: "waiting", title: L("route.waiting.title"), sub: L("route.waiting.sub"), defaults: { status: "waiting" }, placeholder: "What are you waiting for?" },
+    someday: { kind: "someday", title: L("route.someday.title"), sub: L("route.someday.sub"), defaults: { status: "someday" }, placeholder: "Add an idea for someday" },
+    reference: { kind: "reference", title: L("route.reference.title"), sub: L("route.reference.sub"), defaults: { status: "reference" }, placeholder: "Add reference material" },
+    history: { kind: "history", title: L("route.history.title"), noQuickAdd: true },
+    trash: { kind: "trash", title: L("route.trash.title"), noQuickAdd: true },
+    progress: { kind: "progress", title: L("route.progress.title"), noQuickAdd: true },
+    contexts: { kind: "contexts", title: L("route.contexts.title"), noQuickAdd: true },
+    people: { kind: "people", title: L("route.people.title"), noQuickAdd: true },
+    board: { kind: "board", title: L("route.board.title"), sub: L("route.board.sub"), defaults: { status: "inbox" }, wide: true },
+    search: { kind: "search", title: L("route.search.title"), noQuickAdd: true },
   };
   return M[route] || null;
 }
@@ -245,7 +248,7 @@ function renderBody() {
   if (!S.ready) { vb.innerHTML = S.loadError ? `<div class="banner">Couldn't reach your saved tasks. Check your connection, then reopen this page.</div>` : `<div class="empty"><p>Opening your lists…</p></div>`; return; }
   if (!m) { go(S.settings.homeRoute || "focus"); return; }
   let h = "";
-  if (S.mode === "local") h += `<div class="banner">You're not signed in here, so tasks are saved in this browser only. Open this page signed in to keep them in your account.</div>`;
+  if (S.mode === "local") h += `<div class="banner">${esc(L("shell.localBanner"))}</div>`;
   const fn = BODY[m.kind];
   h += fn ? fn(m) : `<p class="muted">This view is loading.</p>`;
   vb.innerHTML = h;

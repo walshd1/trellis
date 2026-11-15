@@ -549,6 +549,114 @@ const Importers = (() => {
     return finish(p);
   }
 
+  // ================================================================ DGT GTD (JSON export)
+  // Best-effort mapping of DGT GTD's JSON export (behaviour per Mindwtr's import docs; field names read defensively):
+  // collections FOLDER/CONTEXT/TAG/TASK (any case, or plural); TASK.type 0 task · 1 project · 2 checklist · 3 checklist item.
+  // folders → areas, projects → projects, checklists → list-mode tasks with their items as checklist steps,
+  // contexts/tags → contexts/tags, standalone tasks stay outside projects.
+  const DGT_STATUS = { 0: "inbox", 1: "next", 2: "next", 3: "someday", 4: "waiting", 5: "waiting", 6: "someday", 7: "someday", 8: "someday", 9: "cancelled", 10: "reference" };
+  const DGT_STATUS_WORD = { none: "inbox", "next action": "next", next: "next", active: "next", planning: "someday", delegated: "waiting", waiting: "waiting", hold: "someday", postponed: "someday", someday: "someday", cancelled: "cancelled", canceled: "cancelled", reference: "reference" };
+  function dgtCollection(o, names) {
+    for (const k of Object.keys(o || {})) { if (names.includes(k.toLowerCase()) && Array.isArray(o[k])) return o[k]; }
+    if (o && o.data && typeof o.data === "object") return dgtCollection(o.data, names);
+    return [];
+  }
+  const dgtF = (o, ...keys) => { for (const k of keys) { if (o[k] !== undefined && o[k] !== null && o[k] !== "") return o[k]; const K = Object.keys(o).find((x) => x.toLowerCase() === k.toLowerCase()); if (K && o[K] !== undefined && o[K] !== null && o[K] !== "") return o[K]; } return undefined; };
+  const dgtIds = (v) => (v == null || v === "" ? [] : Array.isArray(v) ? v.map(String) : String(v).split(/[,;]\s*/).filter(Boolean));
+  function dgtDate(v, badDate) {
+    if (v == null || v === "" || v === 0 || v === "0") return null;
+    if (typeof v === "number" || /^\d{10,13}$/.test(String(v))) {
+      let ms = Number(v); if (ms < 1e11) ms *= 1000;
+      const d = new Date(ms); const timed = d.getHours() || d.getMinutes();
+      return fmtLocal(d, !!timed).slice(0, timed ? 16 : 10);
+    }
+    const r = parseDate(String(v), "YMD");
+    if (!r) { badDate(); return null; }
+    return r.kind === "date" ? r.value : r.value.slice(0, 16);
+  }
+  function dgtRepeat(text) {
+    const s = String(text || "").trim().toLowerCase().replace(/^(norm|normal|completion|from completion|after completion)\s*:\s*/, (m) => (/compl/.test(m) ? "~" : ""));
+    const fluid = s.startsWith("~"); const body = s.replace(/^~/, "").trim();
+    const UNIT = { day: "day", days: "day", daily: "day", week: "week", weeks: "week", weekly: "week", month: "month", months: "month", monthly: "month", year: "year", years: "year", yearly: "year", annually: "year" };
+    let m = /^(daily|weekly|monthly|yearly|annually)$/.exec(body);
+    let freq = null, interval = 1;
+    if (m) freq = UNIT[m[1]];
+    else if ((m = /^every\s+(\d+)?\s*(day|days|week|weeks|month|months|year|years)$/.exec(body))) { freq = UNIT[m[2]]; interval = Math.max(1, Number(m[1] || 1)); }
+    else if ((m = /^every\s+other\s+(day|week|month|year)$/.exec(body))) { freq = UNIT[m[1]]; interval = 2; }
+    if (!freq) return null;
+    return { freq, interval, strategy: fluid ? "fluid" : "strict", ends: { type: "never" }, occurrence: 1, resetChecklist: true };
+  }
+  function dgtGTD(text, opts = {}) {
+    let data;
+    try { data = typeof text === "string" ? JSON.parse(stripBOM(text)) : text; } catch (e) { return { error: "The file is not valid JSON. Choose the JSON file from a DGT GTD export (unzip it first)." }; }
+    if (!data || typeof data !== "object") return { error: "The file is not a DGT GTD export." };
+    const rawTasks = dgtCollection(data, ["task", "tasks"]);
+    if (!rawTasks.length && !dgtCollection(data, ["folder", "folders"]).length) return { error: "No DGT GTD tasks or folders found in this file. Choose the JSON file from a DGT GTD export." };
+    const p = newPlan();
+    let badDate = 0, badRepeat = 0, orphans = 0, noTitle = 0;
+    const bump = () => { badDate++; };
+    const name = (o) => String(dgtF(o, "title", "name") || "").trim();
+    const folders = new Map(); dgtCollection(data, ["folder", "folders"]).forEach((f) => { const n = name(f); if (n) folders.set(String(dgtF(f, "id")), n); });
+    const ctxs = new Map(); dgtCollection(data, ["context", "contexts"]).forEach((c) => { const n = name(c); if (n) ctxs.set(String(dgtF(c, "id")), n.replace(/^@/, "").trim().toLowerCase().replace(/\s+/g, "-")); });
+    const tags = new Map(); dgtCollection(data, ["tag", "tags"]).forEach((c) => { const n = name(c); if (n) tags.set(String(dgtF(c, "id")), n.replace(/^#/, "").trim().toLowerCase().replace(/\s+/g, "-")); });
+    const areaKeyOf = (fid) => (fid != null && folders.has(String(fid)) ? ensureArea(p, folders.get(String(fid))) : null);
+    const typeOf = (o) => { const t = dgtF(o, "type"); if (typeof t === "string" && !/^\d+$/.test(t)) return { task: 0, project: 1, checklist: 2, "checklist item": 3, checklistitem: 3 }[t.toLowerCase()] ?? 0; return Number(t || 0); };
+    const projByDgt = new Map(), listByDgt = new Map();
+    // pass 1: projects and checklists
+    rawTasks.forEach((o) => {
+      const ty = typeOf(o); const id = String(dgtF(o, "id"));
+      if (ty === 1) {
+        const n = name(o) || "Untitled project"; const pr = addProject(p, n, areaKeyOf(dgtF(o, "folder", "folder_id", "folderId")));
+        const st = dgtStatus(o); if (st === "someday") pr.status = "someday"; if (dgtDone(o) || st === "cancelled") pr.status = "archived";
+        if (dgtF(o, "note", "notes")) pr.notes = String(dgtF(o, "note", "notes"));
+        projByDgt.set(id, pr);
+      }
+    });
+    function dgtStatus(o) { const v = dgtF(o, "status"); if (v == null) return null; if (typeof v === "number" || /^\d+$/.test(String(v))) return DGT_STATUS[Number(v)] || null; return DGT_STATUS_WORD[String(v).toLowerCase()] || null; }
+    function dgtDone(o) { const c = dgtF(o, "completed", "completed_date", "completedDate"); return c != null && c !== 0 && c !== "0" && c !== false && c !== "false"; }
+    // pass 2: tasks + checklists
+    rawTasks.forEach((o) => {
+      const ty = typeOf(o); if (ty === 1 || ty === 3) return;
+      const title = name(o); if (!title) { noTitle++; return; }
+      const t = baseTask(p, title); t.importId = "dgt:" + String(dgtF(o, "id")); t.importIdKind = "dgt";
+      const parent = dgtF(o, "parent", "parent_id", "parentId", "project", "project_id");
+      const pr = parent != null ? projByDgt.get(String(parent)) : null;
+      if (pr) t.projectKey = pr.key;
+      else { if (parent != null && parent !== 0 && parent !== "0" && !listByDgt.has(String(parent))) orphans++; const ak = areaKeyOf(dgtF(o, "folder", "folder_id", "folderId")); if (ak) t.areaKey = ak; }
+      const note = dgtF(o, "note", "notes", "description"); if (note) t.notes = String(note);
+      const pri = Number(dgtF(o, "priority") || 0); t.priority = pri > 0 ? Math.min(4, Math.round(pri)) : 0;
+      t.due = dgtDate(dgtF(o, "duedate", "due_date", "dueDate", "due"), bump);
+      t.start = dgtDate(dgtF(o, "startdate", "start_date", "startDate", "start"), bump);
+      dgtIds(dgtF(o, "context", "contexts", "context_id")).forEach((c) => { if (ctxs.has(c)) t.contexts.push(ctxs.get(c)); });
+      dgtIds(dgtF(o, "tag", "tags", "tag_id")).forEach((c) => { if (tags.has(c)) t.tags.push(tags.get(c)); });
+      if (dgtF(o, "starred", "star") === true || dgtF(o, "starred", "star") === 1 || dgtF(o, "starred", "star") === "1") t.starred = true;
+      const st = dgtStatus(o);
+      if (st === "cancelled") { t.status = "archived"; t.cancelled = true; }
+      else if (st) t.status = st;
+      else t.status = pr ? "next" : "inbox";
+      if (dgtDone(o)) { t.status = "done"; const c = dgtF(o, "completed", "completed_date", "completedDate"); const ms = typeof c === "number" ? (c < 1e11 ? c * 1000 : c) : Date.parse(String(c)); t.completedAt = isFinite(ms) ? ms : null; }
+      const created = dgtF(o, "created", "created_date"); if (created) { const ms = typeof created === "number" ? (created < 1e11 ? created * 1000 : created) : Date.parse(String(created)); if (isFinite(ms)) t.createdAt = ms; }
+      const rep = dgtF(o, "repeat_new", "repeat", "repeatNew", "recurrence");
+      if (rep && !/^(none|never|no repeat)$/i.test(String(rep).trim())) { const rule = dgtRepeat(rep); if (rule && (t.due || t.start)) t.recurrence = rule; else { badRepeat++; appendNotes(t, `DGT repeat: ${rep}`); } }
+      if (ty === 2) { t.taskMode = "list"; listByDgt.set(String(dgtF(o, "id")), t); }
+      p.tasks.push(t);
+    });
+    // pass 3: checklist items
+    rawTasks.forEach((o) => {
+      if (typeOf(o) !== 3) return;
+      const list = listByDgt.get(String(dgtF(o, "parent", "parent_id", "parentId")));
+      const title = name(o); if (!title) return;
+      if (!list) { orphans++; const t = baseTask(p, title); t.status = dgtDone(o) ? "done" : "inbox"; p.tasks.push(t); return; }
+      addStep(list, title, dgtDone(o));
+    });
+    if (badRepeat) p.warnings.push(`${plural(badRepeat, "repeat rule")} could not be mapped; the original text was kept in the description and the task imported once.`);
+    if (badDate) p.warnings.push(`${plural(badDate, "date value")} could not be read and ${badDate === 1 ? "was" : "were"} skipped.`);
+    if (noTitle) p.warnings.push(`${plural(noTitle, "item")} without a title skipped.`);
+    if (orphans) p.warnings.push(`${plural(orphans, "item")} whose project or checklist was not found imported as standalone tasks.`);
+    if (opts.existingIds) { const before = p.tasks.length; p.tasks = p.tasks.filter((t) => !opts.existingIds.has(t.importId)); if (before - p.tasks.length) p.warnings.push(`${plural(before - p.tasks.length, "task")} already imported earlier skipped.`); }
+    return finish(p);
+  }
+
   // ================================================================ MINDWTR CSV
   const MW_COLUMNS = ["title", "description", "status", "project", "section", "area", "contexts", "tags",
     "assigned to", "priority", "energy", "start date", "due date", "review date", "completed at",
@@ -923,7 +1031,7 @@ const Importers = (() => {
 
   return {
     parseCSV, detectDelimiter, toCSVText, parseDate,
-    todoist, ticktick, mindwtrCSV, toMindwtrCSV,
+    todoist, ticktick, mindwtrCSV, toMindwtrCSV, dgtGTD,
     csvDetect, csvBuild, backup, mergeBackup, mergeBackupWithStats,
   };
 })();

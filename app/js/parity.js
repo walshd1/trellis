@@ -1,0 +1,538 @@
+/* Trellis ↔ Mindwtr parity features (clean-room, from Mindwtr's user docs only):
+ *   Sync settings + runner UI (js/sync.js), markdown notes, list density (Ctrl+Shift+C), speech capture (dictation),
+ *   email capture (Gmail connector), Google Calendar overlay (read-only), AI copilot suggestions, language setting.
+ * Connector calls happen only from a viewer's click (plus optional auto-sync after a manual sync in this page load).
+ */
+"use strict";
+const PX = { syncBusy: false, syncMsg: "", syncKind: "", syncConsent: false, emailBusy: false, emailMsg: "", emailKind: "", labels: null, gcal: { events: [], fetchedAt: null, busy: false, msg: "", range: null }, ai: { timer: null, ctl: null, sugg: null, used: {} } };
+const pxT = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k);
+const pxMeta = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : { get: (k, d) => d, set: () => {}, patch: () => {} });
+const PX_MIC = '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>';
+const pxIc = (svg, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>`;
+const pxRefresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
+
+/* ---------- connector helper (same error-code UX as integrations.js) ---------- */
+async function pxCall(server, tool, args) {
+  const m = typeof syncGetMcp === "function" ? await syncGetMcp() : null;
+  if (!m) throw { code: "no_mcp" };
+  const r = await m.callTool(server, tool, args);
+  return r && typeof r === "object" && "payload" in r ? r.payload : r;
+}
+function pxErr(e, server, what) {
+  const c = e && e.code;
+  switch (c) {
+    case "no_mcp": case "not_granted": case "capability_disabled": return `${what} works through your ${server} connector in claude.ai. Open this page in claude.ai to use it.`;
+    case "needs_reauth": return `Reconnect ${server} in claude.ai Settings → Connectors, then try again.`;
+    case "server_not_connected": case "server_not_found": return `Add the ${server} connector in claude.ai Settings → Connectors to use ${what.toLowerCase()} here.`;
+    case "not_in_manifest": case "consent_required": return `This page isn't allowed to use ${server} for you. Allow the connector for this page in claude.ai, then try again.`;
+    case "approval_required": return `This ${server} action needs your approval. claude.ai asks while the page is open there; click the button again to ask once more.`;
+    case "blocked_by_policy": return `Your organization's policy blocks ${server} here.`;
+    case "selection_required": return e.message && !e.server ? String(e.message) : `You have more than one ${server} connector. Choose one when claude.ai asks, then try again.`;
+    case "tool_error": return `${server} reported a problem: ${String((e && e.message) || "no details").slice(0, 200)}`;
+    case "server_unavailable": return `${server} didn't answer in time. Wait a moment and try again.`;
+    case "cancelled": return "The request was cancelled.";
+    default: return `Couldn't reach ${server}${c ? ` (${c})` : ""}. Try again in a moment.`;
+  }
+}
+const pxMsg = (msg, kind) => msg ? `<p class="px-msg ${kind || ""}" role="status">${esc(msg)}</p>` : "";
+const pxWhen = ms => ms ? new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+
+/* ======================================================================
+   1. SYNC (Settings → Sync)
+   ====================================================================== */
+const pxSyncCfg = () => pxMeta().get("sync", {}) || {};
+function pxSyncHTML() {
+  const cfg = pxSyncCfg(); const provs = typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : [];
+  const cur = provs.find(p => p.id === cfg.provider);
+  const opts = [`<option value="">Off</option>`].concat(provs.map(p => { const ok = p.available ? !!p.available() : true; return `<option value="${esc(p.id)}" ${cfg.provider === p.id ? "selected" : ""} ${ok ? "" : "disabled"}>${esc(p.label || p.id)}${ok ? "" : p.appsOnly ? "" : " (not available here)"}</option>`; })).join("");
+  const devName = pxMeta().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "");
+  const st = cfg.lastStats || null; const devs = Object.values(cfg.devices || {}).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  const dis = PX.syncBusy || !cur || (cur.available && !cur.available()) ? "disabled" : "";
+  let h = `<p class="muted" style="margin:0;font-size:12px">Keep Trellis in step across this page and the Trellis apps. Each device keeps its own file in a “Trellis Sync” folder; the newest change to each task wins and deletions carry over.</p>
+    <div class="fl-grid"><label>Sync with<select class="ctl" data-act-change="px-sync-provider" aria-label="Sync with">${opts}</select></label>
+    <label>This device's name<input class="ctl" data-act-change="px-sync-devname" value="${esc(devName)}" maxlength="40"></label></div>`;
+  if (cur && cur.settingsHTML) { try { h += cur.settingsHTML(); } catch (e) {} }
+  if (cur && cur.id === "gdrive") h += `<p class="muted" style="margin:0;font-size:12px">Uses your Google Drive connector in claude.ai. Trellis only reads and writes files named <span class="mono">trellis-sync-…json</span>.</p>`;
+  h += `<div class="fl-inline"><button type="button" class="btn primary" data-act="px-sync-now" ${dis}>${ic("review")}${PX.syncBusy ? "Syncing…" : "Sync now"}</button>
+    <label class="switch"><input type="checkbox" data-act-change="px-sync-auto" ${cfg.auto ? "checked" : ""}><span>Sync automatically while open<div class="sub">Every 5 minutes while this page is visible, after you've synced once since opening it.</div></span></label></div>`;
+  h += pxMsg(PX.syncMsg, PX.syncKind);
+  h += `<div class="px-kv"><span>Last synced</span><b>${cfg.lastSyncAt ? esc(pxWhen(cfg.lastSyncAt)) : esc(pxT("sync.never"))}</b>`;
+  if (st) h += `<span>Last result</span><b>${esc(pxT("sync.result", { added: st.added || 0, updated: st.updated || 0, removed: st.removed || 0 }))} · ${esc(pxT("sync.conflicts", { count: st.conflicts || 0 }))}</b>`;
+  h += `</div>`;
+  if (devs.length) h += `<div class="px-devs"><div class="lbl">Other devices (${esc(pxT("sync.devices", { count: devs.length }))})</div>${devs.map(d => `<div class="px-dev">${ic("people", "i mini")}<span>${esc(d.deviceName || d.deviceId)}</span><span class="muted">last seen ${esc(pxWhen(d.savedAt || Date.parse(d.modifiedTime || "")) || "unknown")}</span></div>`).join("")}</div>`;
+  return h;
+}
+ACT["px-sync-provider"] = el => { pxMeta().patch("sync", { provider: el.value || null }); PX.syncMsg = ""; pxRefresh(); };
+ACT["px-sync-devname"] = el => { pxMeta().set("deviceName", el.value.trim().slice(0, 40)); };
+ACT["px-sync-auto"] = el => { pxMeta().patch("sync", { auto: !!el.checked }); };
+document.addEventListener("change", e => { const k = e.target && e.target.dataset && e.target.dataset.pxWebdav; if (!k) return; const c = Object.assign({}, pxMeta().get("webdav", {})); c[k] = e.target.value.trim(); pxMeta().set("webdav", c); });
+async function pxRunSync(manual) {
+  if (PX.syncBusy || typeof syncNow !== "function") return;
+  const cfg = pxSyncCfg(); const prov = (typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : []).find(p => p.id === cfg.provider);
+  PX.syncBusy = true; PX.syncMsg = manual ? "Syncing…" : PX.syncMsg; PX.syncKind = ""; pxRefresh();
+  try {
+    const r = await syncNow(cfg.provider);
+    PX.syncConsent = true;
+    PX.syncMsg = pxT("sync.result", { added: r.stats.added || 0, updated: r.stats.updated || 0, removed: r.stats.removed || 0 }) + (r.skipped && r.skipped.length ? `. Skipped ${r.skipped.length} unreadable file${r.skipped.length > 1 ? "s" : ""}.` : ".");
+    PX.syncKind = "ok";
+    if (manual) toast(PX.syncMsg);
+  } catch (e) {
+    const server = prov && prov.id === "gdrive" ? "Google Drive" : (prov && prov.label) || "the sync service";
+    PX.syncMsg = pxErr(e, server, "Sync"); PX.syncKind = "err";
+    pxMeta().patch("sync", { lastError: { code: (e && e.code) || "error", at: Date.now() } });
+    if (manual) toast(PX.syncMsg);
+  } finally { PX.syncBusy = false; pxRefresh(); scheduleRender(); }
+}
+ACT["px-sync-now"] = () => pxRunSync(true);
+setInterval(() => {
+  const cfg = pxSyncCfg();
+  if (!cfg.auto || !cfg.provider || !PX.syncConsent || PX.syncBusy || document.hidden || !S.ready) return;
+  if (Date.now() - (cfg.lastSyncAt || 0) >= 5 * 60000) pxRunSync(false);
+}, 30000);
+
+/* ======================================================================
+   2. MARKDOWN NOTES (marked + DOMPurify from cdnjs, built-in fallback)
+   ====================================================================== */
+function mdInline(s) {
+  let h = esc(s);
+  const codes = []; h = h.replace(/`([^`]+)`/g, (m, c) => { codes.push(c); return `\u0001${codes.length - 1}\u0001`; });
+  h = h.replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/g, (m, t, u) => `<a href="${u}">${t}</a>`);
+  h = h.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)]+)/g, (m, p, u) => `${p}<a href="${u}">${u}</a>`);
+  h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>");
+  h = h.replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>").replace(/(^|[^_\w])_([^_\s][^_]*)_(?!\w)/g, "$1<em>$2</em>");
+  h = h.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+  return h.replace(/\u0001(\d+)\u0001/g, (m, i) => `<code>${codes[+i]}</code>`);
+}
+/** Minimal renderer used when the CDN libraries are unavailable: paragraphs, headings, lists, read-only checkboxes, code, links. */
+function mdFallback(src) {
+  const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n"); let out = "", list = null, para = [], code = null;
+  const flushP = () => { if (para.length) { out += `<p>${para.map(mdInline).join("<br>")}</p>`; para = []; } };
+  const flushL = () => { if (list) { out += `</${list}>`; list = null; } };
+  for (const ln of lines) {
+    if (code !== null) { if (/^\s*```/.test(ln)) { out += `<pre><code>${esc(code.join("\n"))}</code></pre>`; code = null; } else code.push(ln); continue; }
+    if (/^\s*```/.test(ln)) { flushP(); flushL(); code = []; continue; }
+    let m;
+    if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { flushP(); flushL(); const n = Math.min(6, m[1].length + 2); out += `<h${n}>${mdInline(m[2])}</h${n}>`; continue; }
+    if ((m = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(ln))) { flushP(); if (list !== "ul") { flushL(); out += `<ul class="md-tasks">`; list = "ul"; } out += `<li><input type="checkbox" disabled ${m[1] !== " " ? "checked" : ""}> ${mdInline(m[2])}</li>`; continue; }
+    if ((m = /^\s*[-*+]\s+(.*)$/.exec(ln))) { flushP(); if (list !== "ul") { flushL(); out += "<ul>"; list = "ul"; } out += `<li>${mdInline(m[1])}</li>`; continue; }
+    if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(ln))) { flushP(); if (list !== "ol") { flushL(); out += "<ol>"; list = "ol"; } out += `<li>${mdInline(m[1])}</li>`; continue; }
+    if ((m = /^>\s?(.*)$/.exec(ln))) { flushP(); flushL(); out += `<blockquote>${mdInline(m[1])}</blockquote>`; continue; }
+    if (!ln.trim()) { flushP(); flushL(); continue; }
+    flushL(); para.push(ln);
+  }
+  if (code !== null) out += `<pre><code>${esc(code.join("\n"))}</code></pre>`;
+  flushP(); flushL();
+  return out;
+}
+const mdLibs = () => typeof window !== "undefined" && window.marked && typeof window.marked.parse === "function" && window.DOMPurify && typeof window.DOMPurify.sanitize === "function";
+/** Notes → safe HTML. [[task:id|label]] / [[project:id|label]] become in-app links (struck through when missing). Checkboxes are display-only. */
+function notesMarkdownHTML(src) {
+  const links = [];
+  const text = String(src || "").replace(/\[\[(task|project):([A-Za-z0-9_-]+)(?:\|([^\]]+))?\]\]/gi, (m, kind, id, label) => { links.push({ kind: kind.toLowerCase(), id, label }); return `TRELLISLINK${links.length - 1}X`; });
+  let html;
+  if (mdLibs()) { try { html = window.DOMPurify.sanitize(window.marked.parse(text, { gfm: true, breaks: true, async: false }), { USE_PROFILES: { html: true } }); } catch (e) { html = mdFallback(text); } }
+  else html = mdFallback(text);
+  html = html.replace(/TRELLISLINK(\d+)X/g, (m, i) => {
+    const l = links[+i]; if (!l) return "";
+    const o = l.kind === "task" ? S.tasks[l.id] : S.projects[l.id]; const gone = !o || o.deletedAt;
+    const label = esc(l.label || (o && (o.title || o.name)) || "Missing");
+    if (gone) return `<span class="md-link gone" title="This ${l.kind} no longer exists">${label}</span>`;
+    return l.kind === "task" ? `<a href="#" class="md-link" data-act="open" data-id="${esc(l.id)}">${label}</a>` : `<a href="#" class="md-link" data-act="nav" data-route="project-${esc(l.id)}">${label}</a>`;
+  });
+  if (typeof document !== "undefined") {
+    const tpl = document.createElement("template"); tpl.innerHTML = html;
+    tpl.content.querySelectorAll("input").forEach(i => { i.disabled = true; i.setAttribute("aria-readonly", "true"); i.removeAttribute("name"); });
+    tpl.content.querySelectorAll("a[href]").forEach(a => { if (!a.dataset.act) { a.target = "_blank"; a.rel = "noopener noreferrer"; } });
+    html = tpl.innerHTML;
+  }
+  return html;
+}
+document.addEventListener("input", e => { if (e.target && e.target.id === "d-notes" && S.openId) (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = "edit"; });
+
+/* ======================================================================
+   3. LIST DENSITY (Ctrl/Cmd+Shift+C cycles)
+   ====================================================================== */
+const DENSITIES = ["comfortable", "compact", "spacious"];
+function cycleDensity() {
+  const cur = S.settings.density || "comfortable"; const next = DENSITIES[(DENSITIES.indexOf(cur) + 1) % DENSITIES.length];
+  S.settings.density = next; saveSettings(); render();
+  toast(pxT("density.toast", { name: pxT("density." + next) }));
+  pxRefresh();
+}
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "c") { e.preventDefault(); cycleDensity(); }
+});
+ACT["px-density"] = el => { S.settings.density = el.value; saveSettings(); render(); pxRefresh(); };
+
+/* ======================================================================
+   4. SPEECH CAPTURE (dictation capability)
+   ====================================================================== */
+const DICT = { ns: null, state: "idle", target: null, hidden: false, partial: "" };
+if (typeof window !== "undefined" && window.claude && typeof window.claude.use === "function") {
+  Promise.resolve(window.claude.use("dictation")).then(ns => {
+    if (!ns) return;
+    DICT.ns = ns;
+    ns.onPartial(e => { DICT.partial = e.text || ""; pxDictLive(); });
+    ns.onFinal(e => { DICT.partial = ""; pxDictAppend(e.text || ""); pxDictLive(); });
+    ns.onState(e => {
+      DICT.state = e.state;
+      if (e.state === "idle") {
+        if (e.reason === "not_granted" || e.reason === "unavailable") DICT.hidden = true;
+        else if (e.reason === "rate_limited") toast("Too many dictations right now. Try again in a moment.");
+        else if (e.reason === "upstream_error") toast("Dictation stopped: the microphone or speech service failed.");
+        const tgt = DICT.target; DICT.target = null; DICT.partial = ""; pxDictLive();
+        if (tgt === "qa" && S.settings.dictSmart && e.reason !== "not_granted") { const inp = $("#qa"); if (inp && inp.value.trim()) { if (typeof submitQuickAdd === "function") submitQuickAdd(); } }
+      }
+      pxDictButtons();
+    });
+    pxDictInject(); pxDictButtons(); if (S.openId && typeof renderDrawer === "function") renderDrawer();
+  }, () => {});
+}
+function dictationBtnHTML(target) {
+  if (!DICT.ns || DICT.hidden) return "";
+  const on = DICT.target === target && DICT.state !== "idle";
+  return `<button type="button" class="icon-btn dict-btn ${on ? "on" : ""}" data-act="px-dict" data-v="${target}" aria-pressed="${on}" aria-label="${on ? "Stop dictation" : "Dictate"}" title="${on ? "Stop dictation" : "Dictate"}">${pxIc(PX_MIC)}</button>`;
+}
+function pxDictButtons() { $$(".dict-btn").forEach(b => { const on = DICT.target === b.dataset.v && DICT.state !== "idle"; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", on ? "Stop dictation" : "Dictate"); }); if (DICT.hidden) $$(".dict-btn").forEach(b => b.remove()); }
+function pxDictInject() {
+  const f = $("#qaForm"); if (!f || f.querySelector(".dict-btn")) return;
+  const html = dictationBtnHTML("qa"); if (!html) return;
+  const help = f.querySelector('[data-act="qa-help"]'); const tmp = document.createElement("div"); tmp.innerHTML = html;
+  f.insertBefore(tmp.firstChild, help || null);
+}
+function pxDictLive() {
+  $$(".dict-live").forEach(x => x.remove());
+  if (!DICT.partial || !DICT.target) return;
+  const anchor = DICT.target === "qa" ? $("#qaForm") : ($("#d-notes") || $("#d-notes-preview"));
+  if (!anchor) return;
+  const el = document.createElement("div"); el.className = "dict-live"; el.setAttribute("aria-live", "polite"); el.textContent = DICT.partial;
+  anchor.insertAdjacentElement("afterend", el);
+}
+function pxDictAppend(text) {
+  if (!text) return;
+  if (DICT.target === "qa") {
+    const inp = $("#qa"); if (!inp) return;
+    inp.value = inp.value ? inp.value + text : text.replace(/^\s+/, "");
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+  } else if (DICT.target === "notes") {
+    const t = S.tasks[S.openId]; if (!t) return;
+    const ta = $("#d-notes"); const cur = ta ? ta.value : t.notes || "";
+    const v = cur ? cur + text : text.replace(/^\s+/, "");
+    if (ta) ta.value = v;
+    t.notes = v; saveTaskSoon(t);
+  }
+}
+ACT["px-dict"] = (el, e, c) => {
+  const ns = DICT.ns; if (!ns) return;
+  if (DICT.state !== "idle" && DICT.target === c.v) { ns.stop().catch(() => {}); return; }
+  if (DICT.state !== "idle") ns.stop().catch(() => {});
+  DICT.target = c.v;
+  const p = ns.start(); // straight from the click, before anything is awaited
+  if (c.v === "notes") { (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = "edit"; if (!$("#d-notes") && typeof renderDrawer === "function") renderDrawer(); }
+  pxDictButtons();
+  Promise.resolve(p).catch(err => {
+    const code = err && err.code;
+    if (code === "not_granted" || code === "unavailable") { DICT.hidden = true; toast(code === "not_granted" ? "Dictation is off for this page. You can turn it on from the page's permissions." : "Dictation isn't available here."); }
+    else if (code === "rate_limited") toast("Too many dictations right now. Try again in a moment.");
+    else if (code === "upstream_error") toast("The microphone or speech service failed. Try again.");
+    DICT.target = null; pxDictButtons();
+  });
+};
+ACT["px-dict-smart"] = el => { S.settings.dictSmart = !!el.checked; saveSettings(); };
+
+/* ======================================================================
+   5. AI COPILOT (suggest contexts / tags / estimate while typing)
+   ====================================================================== */
+function pxTokenFor(kind, v) {
+  const mode = S.settings.quickAddMode || "trellis"; const q = s => (/\s/.test(s) ? `"${s}"` : s);
+  if (kind === "context") return mode === "trellis" || mode === "mindwtr" ? "@" + q(v) : null;
+  if (kind === "tag") return { trellis: "+", mindwtr: "#", vikunja: "*", todoist: "@" }[mode] + q(v);
+  if (kind === "estimate") { const s = v >= 60 ? (v % 60 ? `${Math.floor(v / 60)}h${v % 60}m` : `${v / 60}h`) : `${v}m`; return mode === "trellis" ? "~" + s : mode === "mindwtr" ? "/estimate:" + s : null; }
+  return null;
+}
+function pxSuggestRender() {
+  const box = pxSuggestBox(); if (!box) return;
+  const s = PX.ai.sugg; if (!s) { box.innerHTML = ""; return; }
+  const chips = [];
+  (s.contexts || []).forEach(v => { const tok = pxTokenFor("context", v); if (tok) chips.push([tok, `@${v}`]); });
+  (s.tags || []).forEach(v => { const tok = pxTokenFor("tag", v); if (tok) chips.push([tok, `#${v}`]); });
+  if (s.estimateMinutes) { const tok = pxTokenFor("estimate", s.estimateMinutes); if (tok) chips.push([tok, `~${fmtEst(s.estimateMinutes)}`]); }
+  const fresh = chips.filter(([tok]) => !PX.ai.used[tok]);
+  box.innerHTML = fresh.length ? `<span class="lbl">${ic("spark", "i mini")}Suggestions</span>${fresh.map(([tok, lbl]) => `<button type="button" class="chip btnchip px-sugg" data-act="px-sugg" data-v="${esc(tok)}" title="Add ${esc(tok)}">${esc(lbl)}</button>`).join("")}` : "";
+}
+function pxSuggestBox() {
+  const pv = $("#qaPreview"); if (!pv) return null;
+  let box = $("#qaSuggest"); if (!box) { box = document.createElement("div"); box.id = "qaSuggest"; box.className = "qa-preview px-suggest"; pv.insertAdjacentElement("afterend", box); }
+  return box;
+}
+ACT["px-sugg"] = (el, e, c) => {
+  const inp = $("#qa"); if (!inp) return;
+  inp.value = inp.value.replace(/\s*$/, " ") + c.v + " "; PX.ai.used[c.v] = true;
+  inp.dispatchEvent(new Event("input", { bubbles: true, cancelable: true })); inp.focus();
+  pxSuggestRender();
+};
+function pxCopilotInput(v) {
+  clearTimeout(PX.ai.timer); if (PX.ai.ctl) { try { PX.ai.ctl.abort(); } catch (e) {} PX.ai.ctl = null; }
+  if (!v.trim()) { PX.ai.sugg = null; PX.ai.used = {}; pxSuggestRender(); return; }
+  if (!S.settings.aiSuggest || !CAP.sample || v.includes("\n") || v.trim().split(/\s+/).length < 3) return;
+  PX.ai.timer = setTimeout(async () => {
+    const ctxs = allContexts(), tags = allTags();
+    if (!ctxs.length && !tags.length) return;
+    const ctl = typeof AbortController !== "undefined" ? new AbortController() : null; PX.ai.ctl = ctl;
+    const prompt = `You suggest metadata for a task in a Getting Things Done app. Pick contexts and tags ONLY from the lists below (at most 2 of each; use [] when nothing clearly fits) and estimate the minutes it takes (5, 10, 15, 30, 60, 120, 180 or 240; null if unclear). Reply with only JSON: {"contexts": [], "tags": [], "estimateMinutes": null}.
+Task: ${v.slice(0, 300)}
+Contexts: ${ctxs.join(", ") || "none"}
+Tags: ${tags.join(", ") || "none"}`;
+    try {
+      const r = await CAP.sample.json(prompt, { modelTier: "quick", signal: ctl ? ctl.signal : undefined });
+      if (ctl && ctl.signal.aborted) return;
+      const parsed = parseQuick(v);
+      const okC = new Set(ctxs), okT = new Set(tags);
+      const have = new Set([...(parsed.contexts || []), ...(parsed.tags || [])].map(x => String(x).toLowerCase()));
+      const contexts = (Array.isArray(r && r.contexts) ? r.contexts : []).map(x => String(x).replace(/^@/, "").toLowerCase()).filter(x => okC.has(x) && !have.has(x)).slice(0, 2);
+      const tg = (Array.isArray(r && r.tags) ? r.tags : []).map(x => String(x).replace(/^[#+*]/, "").toLowerCase()).filter(x => okT.has(x) && !have.has(x)).slice(0, 2);
+      let est = Number(r && r.estimateMinutes); est = isFinite(est) && est > 0 && !parsed.estimate ? ESTIMATES.reduce((a, b) => Math.abs(b - est) < Math.abs(a - est) ? b : a, ESTIMATES[0]) : null;
+      if (est === 300) est = 240;
+      PX.ai.sugg = { contexts, tags: tg, estimateMinutes: est };
+      pxSuggestRender();
+    } catch (e) { /* cancelled or unavailable: suggestions are optional, stay quiet */ }
+    finally { if (PX.ai.ctl === ctl) PX.ai.ctl = null; }
+  }, 1200);
+}
+document.addEventListener("input", e => { if (e.target && e.target.id === "qa") pxCopilotInput(e.target.value); });
+document.addEventListener("submit", e => { if (e.target && e.target.id === "qaForm") setTimeout(() => { PX.ai.sugg = null; PX.ai.used = {}; pxSuggestRender(); }, 0); });
+document.addEventListener("keydown", e => { if (e.target && e.target.id === "qa" && e.key === "Enter" && !e.shiftKey) setTimeout(() => { if (!$("#qa") || !$("#qa").value) { PX.ai.sugg = null; PX.ai.used = {}; pxSuggestRender(); } }, 0); });
+
+/* ======================================================================
+   6. EMAIL CAPTURE (Gmail connector)
+   ====================================================================== */
+const GMAIL = "Gmail";
+const pxEmailCfg = () => Object.assign({ labelId: "", labelName: "", removeLabel: false }, S.settings.emailCapture || {});
+function pxEmailHTML() {
+  const c = pxEmailCfg(); const labels = PX.labels;
+  const sel = labels ? `<select class="ctl" data-act-change="px-email-label" aria-label="Gmail label"><option value="">Choose a label</option>${labels.map(l => `<option value="${esc(l.labelId)}" ${l.labelId === c.labelId ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`
+    : `<span class="mono">${c.labelName ? esc(c.labelName) : "No label chosen"}</span>`;
+  return `<p class="muted" style="margin:0;font-size:12px">Label emails in Gmail (for example “Trellis”), then import them here as Inbox tasks. Each thread is imported once, with the sender, date, the start of the message and a link back to Gmail.</p>
+    <div class="fl-inline"><label class="lbl">Label ${sel}</label><button type="button" class="btn sm" data-act="px-email-labels" ${PX.emailBusy ? "disabled" : ""}>${ic("tag")}${labels ? "Reload labels" : "Load my labels"}</button></div>
+    <label class="switch"><input type="checkbox" data-act-change="px-email-remove" ${c.removeLabel ? "checked" : ""}><span>Remove the label after importing<div class="sub">Off by default. When on, Trellis takes the label off each imported thread in Gmail.</div></span></label>
+    <div><button type="button" class="btn primary" data-act="px-email-import" ${PX.emailBusy || !c.labelId ? "disabled" : ""}>${ic("inbox")}${PX.emailBusy ? "Working…" : "Import labelled emails"}</button></div>${pxMsg(PX.emailMsg, PX.emailKind)}`;
+}
+const pxArr = (p, ...keys) => { if (Array.isArray(p)) return p; if (!p || typeof p !== "object") return []; for (const k of keys) if (Array.isArray(p[k])) return p[k]; return []; };
+ACT["px-email-labels"] = async () => {
+  PX.emailBusy = true; PX.emailMsg = ""; pxRefresh();
+  try {
+    const p = await pxCall(GMAIL, "list_labels", {});
+    PX.labels = pxArr(p, "labels").filter(l => String(l.labelType || l.type || "").toUpperCase() === "USER").map(l => ({ labelId: String(l.labelId || l.id), name: String(l.name || l.labelId) })).sort((a, b) => a.name.localeCompare(b.name));
+    if (!PX.labels.length) { PX.emailMsg = "No labels of your own yet. Create one in Gmail (for example “Trellis”), then reload."; PX.emailKind = ""; }
+  } catch (e) { PX.emailMsg = pxErr(e, GMAIL, "Email capture"); PX.emailKind = "err"; }
+  finally { PX.emailBusy = false; pxRefresh(); }
+};
+ACT["px-email-label"] = el => { const l = (PX.labels || []).find(x => x.labelId === el.value); S.settings.emailCapture = Object.assign(pxEmailCfg(), { labelId: l ? l.labelId : "", labelName: l ? l.name : "" }); saveSettings(); pxRefresh(); };
+ACT["px-email-remove"] = el => { S.settings.emailCapture = Object.assign(pxEmailCfg(), { removeLabel: !!el.checked }); saveSettings(); };
+const pxGmailQueryLabel = n => String(n).trim().toLowerCase().replace(/[\s/&()]+/g, "-");
+async function pxImportEmails() {
+  const c = pxEmailCfg(); if (!c.labelId) return { made: [] };
+  const done = new Set(Object.values(S.tasks).filter(t => t.ext && t.ext.system === "gmail" && t.ext.threadId).map(t => String(t.ext.threadId)));
+  const p = await pxCall(GMAIL, "search_threads", { query: `label:${pxGmailQueryLabel(c.labelName || c.labelId)}`, pageSize: 25, view: "THREAD_VIEW_SUMMARY" });
+  const threads = pxArr(p, "threads", "items");
+  const made = []; let unlabelFail = 0;
+  for (const th of threads) {
+    const tid = String(th.id || th.threadId || ""); if (!tid || done.has(tid)) continue;
+    const msgs = pxArr(th, "messages"); const first = msgs[0] || {};
+    let body = "", full = null;
+    try { full = await pxCall(GMAIL, "get_thread", { threadId: tid, messageFormat: "PLAIN_TEXT" }); } catch (e) { if (e && e.code && e.code !== "tool_error") throw e; }
+    const fm = pxArr(full && (full.thread || full), "messages");
+    const fmsg = fm[0] || {}; body = String(fmsg.plaintextBody || fmsg.body || fmsg.snippet || first.snippet || "").trim();
+    const subject = String(first.subject || fmsg.subject || th.subject || "(no subject)").trim() || "(no subject)";
+    const sender = String(first.sender || fmsg.sender || first.from || "").trim(); const date = String(first.date || fmsg.date || "").trim();
+    const url = String(th.viewUrl || first.viewUrl || fmsg.viewUrl || `https://mail.google.com/mail/u/0/#all/${tid}`);
+    const head = [sender ? `From: ${sender}` : "", date ? `Date: ${date}` : ""].filter(Boolean).join("  \n");
+    const notes = [head, body ? body.slice(0, 1500) + (body.length > 1500 ? "…" : "") : "", `[Open in Gmail](${url})`].filter(Boolean).join("\n\n");
+    const t = createTask({ title: subject.slice(0, 200), notes, status: "inbox", links: [{ title: "Open in Gmail", url }], ext: { system: "gmail", threadId: tid } }, { by: "email capture" });
+    made.push(t); done.add(tid);
+    if (c.removeLabel) { try { await pxCall(GMAIL, "unlabel_thread", { threadId: tid, labelIds: [c.labelId] }); } catch (e) { unlabelFail++; } }
+  }
+  return { made, unlabelFail, found: threads.length };
+}
+ACT["px-email-import"] = async () => {
+  PX.emailBusy = true; PX.emailMsg = ""; pxRefresh();
+  try {
+    const r = await pxImportEmails();
+    PX.emailMsg = pxT("email.imported", { count: r.made.length }) + (r.unlabelFail ? `. Couldn't remove the label from ${r.unlabelFail} thread${r.unlabelFail > 1 ? "s" : ""}.` : "."); PX.emailKind = "ok";
+    if (r.made.length) toast(PX.emailMsg, () => r.made.forEach(t => purgeTask(t.id)));
+  } catch (e) { PX.emailMsg = pxErr(e, GMAIL, "Email capture"); PX.emailKind = "err"; }
+  finally { PX.emailBusy = false; pxRefresh(); scheduleRender(); }
+};
+
+/* ======================================================================
+   7. GOOGLE CALENDAR OVERLAY (read-only)
+   ====================================================================== */
+const GCAL_SERVER = "Google Calendar";
+const PX_CALIC = '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>';
+const pxPad = n => String(n).padStart(2, "0");
+const pxLocal = d => `${d.getFullYear()}-${pxPad(d.getMonth() + 1)}-${pxPad(d.getDate())}T${pxPad(d.getHours())}:${pxPad(d.getMinutes())}`;
+/** Normalise a Calendar API time to a local wall-clock string: "YYYY-MM-DD" (all-day) or "YYYY-MM-DDTHH:MM". */
+function pxEvTime(t) {
+  if (!t) return null;
+  if (t.date && !t.dateTime) return String(t.date).slice(0, 10);
+  const s = String(t.dateTime || t);
+  if (/[zZ]$|[+-]\d\d:?\d\d$/.test(s)) { const d = new Date(s); return isNaN(d) ? null : pxLocal(d); }
+  return s.slice(0, 16);
+}
+function pxNormEvents(list) {
+  const own = new Set(); Object.values(S.tasks).forEach(t => Object.values(t.calEvents || {}).forEach(v => { const id = typeof v === "string" ? v : v && v.id; if (id) own.add(id); }));
+  return list.filter(e => e && e.status !== "cancelled" && !own.has(e.id) && !/^(Reminder|Due now|Starts now):/i.test(String(e.summary || "")))
+    .map(e => { const start = pxEvTime(e.start), end = pxEvTime(e.end); return start ? { id: e.id, title: String(e.summary || "(no title)"), start, end, allDay: start.length === 10, url: e.htmlLink || "" } : null; }).filter(Boolean);
+}
+function pxEventsOn(d) {
+  return PX.gcal.events.filter(e => {
+    if (e.allDay) { const endEx = e.end && e.end.length === 10 ? e.end : addDays(e.start, 1); return e.start <= d && d < endEx; }
+    const ed = (e.end || e.start).slice(0, 10); return e.start.slice(0, 10) <= d && d <= ed;
+  });
+}
+function pxCalRange() {
+  const d = typeof calDay === "function" ? calDay() : today();
+  const lo = typeof calMonthStart === "function" ? (calMonthStart() < addDays(d, -7) ? calMonthStart() : addDays(d, -7)) : addDays(d, -7);
+  return { lo, hi: addDays(lo, 70) };
+}
+ACT["px-gcal-toggle"] = () => { S.settings.gcalOverlay = !S.settings.gcalOverlay; saveSettings(); if (S.settings.gcalOverlay && !PX.gcal.fetchedAt) PX.gcal.msg = "Click Refresh to load your Google Calendar events."; scheduleRender(); pxRefresh(); };
+ACT["px-gcal-refresh"] = async () => {
+  if (PX.gcal.busy) return;
+  PX.gcal.busy = true; PX.gcal.msg = ""; scheduleRender(); pxRefresh();
+  const { lo, hi } = pxCalRange();
+  try {
+    const all = []; let token = null, pages = 0;
+    do {
+      const args = { startTime: `${lo}T00:00:00`, endTime: `${hi}T23:59:59`, pageSize: 250, orderBy: "startTime" }; if (token) args.pageToken = token;
+      const p = await pxCall(GCAL_SERVER, "list_events", args);
+      all.push(...pxArr(p, "events", "items")); token = p && p.nextPageToken; pages++;
+    } while (token && pages < 4);
+    PX.gcal.events = pxNormEvents(all); PX.gcal.fetchedAt = Date.now(); PX.gcal.range = { lo, hi };
+    if (!S.settings.gcalOverlay) { S.settings.gcalOverlay = true; saveSettings(); }
+    PX.gcal.msg = "";
+  } catch (e) { PX.gcal.msg = pxErr(e, GCAL_SERVER, "The calendar overlay"); }
+  finally { PX.gcal.busy = false; scheduleRender(); pxRefresh(); }
+};
+const pxEvLabel = e => `${e.allDay ? "All day" : fmtTime(e.start.slice(11, 16))} · ${e.title} (Google Calendar, read-only)`;
+const pxEvChip = (e, cls = "gc-chip") => `<a class="${cls}" ${e.url ? `href="${esc(e.url)}" target="_blank" rel="noopener noreferrer"` : ""} title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}${e.allDay ? "" : `<span class="tc-ct">${esc(typeof calShort === "function" ? calShort(calMinOf(e.start)) : e.start.slice(11, 16))}</span>`}<span class="gc-n">${esc(e.title)}</span></a>`;
+function pxGcalToolbar() {
+  const on = !!S.settings.gcalOverlay; const g = PX.gcal;
+  return `<span class="gc-tools"><button class="chip btnchip ${on ? "on" : ""}" data-act="px-gcal-toggle" aria-pressed="${on}" title="Show events from Google Calendar (read-only)">${pxIc(PX_CALIC, "i mini")}Google Calendar</button>${on ? `<button class="btn sm" data-act="px-gcal-refresh" ${g.busy ? "disabled" : ""}>${ic("review")}${g.busy ? "Loading…" : "Refresh"}</button>${g.fetchedAt ? `<span class="muted gc-when">${esc(pxT("gcal.events", { count: g.events.length }))} · fetched ${esc(new Date(g.fetchedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }))}</span>` : ""}` : ""}</span>`;
+}
+AFTER.push(meta => {
+  if (meta.kind !== "calendar") return;
+  const root = $("#viewBody .tcal"); if (!root) return;
+  const tools = root.querySelector(".tc-tools"); if (tools && !tools.querySelector(".gc-tools")) tools.insertAdjacentHTML("beforeend", pxGcalToolbar());
+  if (PX.gcal.msg && S.settings.gcalOverlay) root.querySelector(".tc-bar").insertAdjacentHTML("afterend", `<p class="px-msg gc-msg" role="status">${esc(PX.gcal.msg)}</p>`);
+  if (!S.settings.gcalOverlay || !PX.gcal.events.length) return;
+  const mode = root.dataset.mode;
+  if (mode === "month") {
+    root.querySelectorAll(".tc-cell[data-cal-drop]").forEach(cell => { const evs = pxEventsOn(cell.dataset.calDrop); const box = cell.querySelector(".tc-chips"); if (!evs.length || !box) return; box.insertAdjacentHTML("beforeend", evs.slice(0, 2).map(e => pxEvChip(e)).join("") + (evs.length > 2 ? `<span class="tc-more gc-more">+${esc(pxT("gcal.events", { count: evs.length - 2 }))}</span>` : "")); });
+    const dl = root.querySelector(".tc-daylist"); const evs = pxEventsOn(calDay());
+    if (dl && evs.length) dl.insertAdjacentHTML("beforeend", `<div class="gc-day"><div class="lbl">${pxIc(PX_CALIC, "i mini")}Google Calendar</div>${evs.map(e => pxEvChip(e, "gc-row")).join("")}</div>`);
+  } else if (mode === "schedule") {
+    const missing = [];
+    const start = calDay(), end = addDays(start, 59);
+    for (let d = start; d <= end; d = addDays(d, 1)) {
+      const evs = pxEventsOn(d); if (!evs.length) continue;
+      const sec = root.querySelector(`.tc-ag-day[data-day="${d}"] .list`);
+      if (sec) sec.insertAdjacentHTML("beforeend", evs.map(e => pxEvChip(e, "gc-row")).join("")); else missing.push([d, evs]);
+    }
+    if (missing.length) root.querySelector(".tc-agenda").insertAdjacentHTML("beforeend", `<section class="gc-day"><div class="lbl">${pxIc(PX_CALIC, "i mini")}Other Google Calendar events</div>${missing.map(([d, evs]) => evs.map(e => `<div class="gc-dated"><span class="muted mono">${esc(fmtDate(d))}</span>${pxEvChip(e, "gc-row")}</div>`).join("")).join("")}</section>`);
+  } else {
+    root.querySelectorAll(".tc-ad[data-cal-drop]").forEach(cell => { const evs = pxEventsOn(cell.dataset.calDrop).filter(e => e.allDay); if (evs.length) cell.insertAdjacentHTML("afterbegin", evs.map(e => pxEvChip(e)).join("")); });
+    root.querySelectorAll("[data-cal-col]").forEach(col => {
+      const d = col.dataset.calCol;
+      pxEventsOn(d).filter(e => !e.allDay).forEach(e => {
+        const sMin = e.start.slice(0, 10) < d ? 0 : calMinOf(e.start); const eMin = !e.end || e.end.slice(0, 10) > d ? 1440 : Math.max(sMin + 15, calMinOf(e.end) || sMin + 30);
+        col.insertAdjacentHTML("beforeend", `<a class="gc-block" ${e.url ? `href="${esc(e.url)}" target="_blank" rel="noopener noreferrer"` : ""} style="top:${sMin / 60 * CAL_HOUR}px;height:${Math.max(14, (eMin - sMin) / 60 * CAL_HOUR - 2)}px" title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}<span>${esc(e.title)}</span></a>`);
+      });
+    });
+  }
+});
+document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(".gc-block,.gc-chip,.gc-row")) e.stopPropagation(); }, true);
+function pxGcalSettingsHTML() {
+  const g = PX.gcal;
+  return `<p class="muted" style="margin:0;font-size:12px">Show events from your Google Calendar in Trellis's calendar views. They're read-only and open in Google Calendar. Trellis's own reminder events are left out.</p>
+    <div class="fl-inline"><label class="switch"><input type="checkbox" data-act-change="px-gcal-toggle" ${S.settings.gcalOverlay ? "checked" : ""}><span>Show Google Calendar</span></label><button type="button" class="btn sm" data-act="px-gcal-refresh" ${g.busy ? "disabled" : ""}>${ic("review")}${g.busy ? "Loading…" : "Refresh"}</button></div>
+    ${g.fetchedAt ? `<p class="muted" style="margin:0;font-size:12px">${esc(pxT("gcal.events", { count: g.events.length }))} loaded at ${esc(pxWhen(g.fetchedAt))}.</p>` : ""}${g.msg ? pxMsg(g.msg, "err") : ""}`;
+}
+
+/* ======================================================================
+   8. SETTINGS SECTIONS
+   ====================================================================== */
+SETTINGS_SECTIONS.push(
+  { id: "sync", title: () => pxT("settings.sync"), html: pxSyncHTML },
+  { id: "appearance", title: () => pxT("settings.appearance"), html: () => {
+    const d = S.settings.density || "comfortable";
+    return `<div class="fl-grid"><label>List density<select class="ctl" data-act-change="px-density">${DENSITIES.map(x => `<option value="${x}" ${d === x ? "selected" : ""}>${esc(pxT("density." + x))}</option>`).join("")}</select></label>
+      <label>Language<select class="ctl" data-act-change="px-lang">${(typeof I18n !== "undefined" ? I18n.languages() : [{ code: "en", name: "English" }]).map(l => `<option value="${esc(l.code)}" ${(S.settings.language || "en") === l.code ? "selected" : ""}>${esc(l.name)}</option>`).join("")}<option disabled>${esc(pxT("lang.more"))}</option></select></label></div>
+      <p class="muted" style="margin:0;font-size:12px">Press <span class="kbd">Ctrl+Shift+C</span> (<span class="kbd">⌘⇧C</span> on a Mac) to cycle list density.</p>`;
+  } },
+  { id: "ai", title: () => pxT("settings.ai"), html: () => `${CAP.sample ? "" : `<p class="muted" style="margin:0;font-size:12px">AI features appear when this page can ask Claude (open it in claude.ai).</p>`}
+    <label class="switch"><input type="checkbox" data-act-change="px-ai-suggest" ${S.settings.aiSuggest ? "checked" : ""} ${CAP.sample ? "" : "disabled"}><span>Suggest while typing<div class="sub">After you pause in quick add, suggest contexts, tags and a time estimate from the ones you already use. Nothing is applied until you click a suggestion.</div></span></label>
+    ${DICT.ns && !DICT.hidden ? `<label class="switch"><input type="checkbox" data-act-change="px-dict-smart" ${S.settings.dictSmart ? "checked" : ""}><span>Smart parse dictation<div class="sub">When you stop dictating into quick add, add the task straight away, reading dates, projects and priority from what you said.</div></span></label>` : ""}` },
+  { id: "email", title: () => pxT("settings.email"), html: pxEmailHTML },
+  { id: "gcal", title: () => pxT("settings.gcal"), html: pxGcalSettingsHTML },
+);
+ACT["px-ai-suggest"] = el => { S.settings.aiSuggest = !!el.checked; saveSettings(); };
+ACT["px-lang"] = el => { S.settings.language = el.value; saveSettings(); if (typeof I18n !== "undefined") I18n.setLanguage(el.value); headKey = null; render(); pxRefresh(); };
+
+/* language + quick-add mic after each render */
+AFTER.push(() => {
+  if (typeof I18n !== "undefined" && S.settings.language && I18n.lang !== S.settings.language) { I18n.setLanguage(S.settings.language); }
+  pxDictInject(); pxSuggestRender();
+});
+
+addStyle(`
+body.dens-compact .row{padding-top:5px;padding-bottom:5px;gap:8px}
+body.dens-compact .row-meta{margin-top:1px;gap:2px 10px;font-size:11px}
+body.dens-compact .row-meta > span:nth-child(n+5){display:none}
+body.dens-compact .check{width:18px;height:18px}
+body.dens-spacious .row{padding-top:15px;padding-bottom:15px}
+body.dens-spacious .row-meta{margin-top:6px;gap:6px 14px}
+.md-notes{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--surface);overflow-wrap:anywhere;max-width:100%;overflow-x:auto}
+.md-notes p,.md-notes ul,.md-notes ol,.md-notes blockquote,.md-notes pre{margin:6px 0}
+.md-notes h3,.md-notes h4,.md-notes h5,.md-notes h6,.md-notes h1,.md-notes h2{font-family:var(--f-display);margin:10px 0 4px;font-size:15px}
+.md-notes ul,.md-notes ol{padding-left:22px}
+.md-notes ul.md-tasks,.md-notes ul:has(> li > input[type=checkbox]){list-style:none;padding-left:4px}
+.md-notes input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;vertical-align:-2px}
+.md-notes code{font-family:var(--f-mono);font-size:12px;background:var(--surface-2);padding:1px 4px;border-radius:4px}
+.md-notes pre{background:var(--surface-2);padding:8px;border-radius:8px;overflow-x:auto}
+.md-notes pre code{background:none;padding:0}
+.md-notes blockquote{border-left:3px solid var(--line);padding-left:10px;color:var(--muted)}
+.md-notes a{color:var(--accent)}
+.md-notes table{border-collapse:collapse;display:block;overflow-x:auto}
+.md-notes td,.md-notes th{border:1px solid var(--line);padding:3px 6px}
+.md-link{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.md-link.gone{color:var(--muted);text-decoration:line-through}
+.dict-btn.on{color:var(--p1);background:color-mix(in srgb,var(--p1) 12%,transparent)}
+.dict-btn.on svg{animation:pxPulse 1.2s ease-in-out infinite}
+@keyframes pxPulse{50%{opacity:.45}}
+@media (prefers-reduced-motion: reduce){.dict-btn.on svg{animation:none}}
+.dict-live{font-size:13px;color:var(--muted);font-style:italic;margin:6px 4px 0;overflow-wrap:anywhere}
+.px-suggest{align-items:center}
+.px-suggest .lbl{display:inline-flex;align-items:center;gap:4px}
+.px-sugg{border-style:dashed}
+.px-msg{margin:0;font-size:13px;padding:6px 10px;border-radius:8px;background:var(--surface-2);overflow-wrap:anywhere}
+.px-msg.err{color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
+.px-msg.ok{color:var(--ok)}
+.px-kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:13px}
+.px-kv span{color:var(--muted)} .px-kv b{font-weight:500;overflow-wrap:anywhere}
+.px-devs{display:flex;flex-direction:column;gap:4px}
+.px-dev{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
+.gc-tools{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.gc-when{font-size:12px}
+.gc-msg{margin:-4px 0 10px}
+.gc-chip{display:flex;align-items:center;gap:4px;width:100%;min-width:0;font-size:12px;line-height:1.3;padding:2px 5px;border-radius:5px;border:1px dashed var(--line);background:transparent;color:var(--muted);text-decoration:none}
+.gc-chip .gc-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.gc-chip:hover,.gc-row:hover,.gc-block:hover{color:var(--fg);border-color:var(--muted)}
+.gc-more{font-size:11px;color:var(--muted)}
+.gc-day{margin-top:10px;display:flex;flex-direction:column;gap:4px}
+.gc-day .lbl{display:flex;align-items:center;gap:4px}
+.gc-row{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px dashed var(--line);border-radius:8px;color:var(--muted);text-decoration:none;font-size:13px;min-width:0;overflow-wrap:anywhere}
+.gc-dated{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gc-block{position:absolute;left:1px;right:1px;z-index:0;display:flex;align-items:flex-start;gap:4px;overflow:hidden;padding:2px 5px;border-radius:6px;border:1px dashed var(--muted);background:color-mix(in srgb,var(--surface-2) 70%,transparent);color:var(--muted);font-size:11px;line-height:1.25;text-decoration:none}
+.gc-block span{overflow:hidden;text-overflow:ellipsis}
+@media (max-width:560px){.tc-cell .gc-chip{padding:0;height:6px;border:0;background:var(--muted);font-size:0;border-radius:3px;opacity:.5}.tc-cell .gc-chip svg{display:none}}
+`);

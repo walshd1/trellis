@@ -327,7 +327,7 @@ function calScheduleHTML() {
     const its = (by[d] || []).slice().sort(calSort);
     if (!its.length) { gap = gap ? [gap[0], d] : [d, d]; continue; }
     flushGap();
-    h += `<section class="tc-ag-day ${d === T ? "today" : ""}"><h3>${esc(fmtDate(d))}<span class="muted"> ${esc(calLong(d, { weekday: "short", month: "short", day: "numeric" }))}</span></h3><div class="list">`;
+    h += `<section class="tc-ag-day ${d === T ? "today" : ""}" data-day="${d}"><h3>${esc(fmtDate(d))}<span class="muted"> ${esc(calLong(d, { weekday: "short", month: "short", day: "numeric" }))}</span></h3><div class="list">`;
     its.forEach(i => {
       const t = i.t; const when = i.min == null ? "All day" : i.kind === "block" ? `${calTime(i.min)} – ${calTime(Math.min(1439, i.min + i.dur))}` : calTime(i.min);
       h += `<button type="button" class="tc-ag ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "done" ? "done" : ""}" data-act="open" data-id="${t.id}"><span class="tc-ag-t mono">${esc(when)}</span><span class="tc-ag-n">${esc(t.title) || "Untitled"}</span><span class="tc-ag-k">${i.ghost ? ic("repeat", "i mini") + "Repeat · " : ""}${esc(calKindLabel(i))}${i.kind === "block" ? " · " + esc(fmtEst(i.dur)) : ""}</span></button>`;

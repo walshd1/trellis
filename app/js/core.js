@@ -127,23 +127,20 @@ const activeProjects = () => Object.values(S.projects).filter(p => !p.deletedAt 
 const areaById = id => (S.settings.areas || []).find(a => a.id === id);
 const tagColor = n => (S.settings.tagColors || {})[n] || "var(--muted)";
 
-/* ---------- persistence ---------- */
-let tasksCol = null, projCol = null, settingsDoc = null;
+/* ---------- persistence (storage seam: js/storage.js) ---------- */
+const tx = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // i18n lookup; see js/i18n.js for how to migrate strings
 const LS_KEY = "trellis-tasks-v1";
-const inflight = {}, pendingW = {}, debTimers = {};
-function dbWrite(ref, data) {
-  const key = ref.path;
-  if (inflight[key]) { pendingW[key] = { ref, data }; return; }
-  inflight[key] = true;
-  const p = data ? ref.set(clone(data)) : ref.delete();
-  p.catch(e => toast(e && e.code === "quota_exceeded" ? "Storage is full. Empty the trash or delete old tasks to keep saving." : "Couldn't save a change. Check your connection; it retries on your next edit."))
-    .finally(() => { inflight[key] = false; if (pendingW[key]) { const n = pendingW[key]; delete pendingW[key]; dbWrite(n.ref, n.data); } });
+const debTimers = {};
+let store = null; // active TrellisStorage backend
+const saveErr = e => toast(e && e.code === "quota_exceeded" ? tx("toast.saveQuota") : tx("toast.saveFailed"));
+/* Fallback when storage.js isn't loaded (test harnesses): the original single-blob localStorage store. */
+function fallbackLocalStore() {
+  let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify({ tasks: S.tasks, projects: S.projects, settings: S.settings })); } catch (e) {} }, 250); };
+  return { kind: "local", init: () => { let o = null; try { o = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) {} return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, settings: (o && o.settings) || null }); }, putTask: save, deleteTask: save, putProject: save, deleteProject: save, putSettings: save };
 }
-let lsTimer = null;
-function saveLocal() { clearTimeout(lsTimer); lsTimer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify({ tasks: S.tasks, projects: S.projects, settings: S.settings })); } catch (e) {} }, 250); }
-function persistTask(t, del) { if (S.mode === "db") dbWrite(tasksCol.doc(t.id), del ? null : t); else saveLocal(); }
-function persistProject(p, del) { if (S.mode === "db") dbWrite(projCol.doc(p.id), del ? null : p); else saveLocal(); }
-function persistSettings() { if (S.mode === "db") dbWrite(settingsDoc, S.settings); else saveLocal(); }
+function persistTask(t, del) { if (!store) store = fallbackLocalStore(); if (del) store.deleteTask(t.id, t.deletedAt || Date.now()); else store.putTask(t); }
+function persistProject(p, del) { if (!store) store = fallbackLocalStore(); if (del) store.deleteProject(p.id, p.deletedAt || Date.now()); else store.putProject(p); }
+function persistSettings() { if (!store) store = fallbackLocalStore(); store.putSettings(S.settings); }
 
 function migrateIfNeeded() {
   const needs = Object.values(S.tasks).some(t => t.v !== 2) || Object.values(S.projects).some(p => p.v !== 2) || S.settings.schema !== 2;
@@ -155,31 +152,30 @@ function migrateIfNeeded() {
   persistSettings();
 }
 async function initBackend() {
+  const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
+  const platform = (typeof window !== "undefined" && window.TRELLIS_PLATFORM) || null; // native/PWA builds set "desktop"|"android"|"ios"|"pwa"
   let db = null, user = null, uid = null;
-  try { if (window.claude && window.claude.use) [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]); } catch (e) {}
-  try { uid = user ? await user.id() : null; } catch (e) {}
-  if (window.claude && window.claude.use) Promise.all(["sample", "assets", "downloads"].map(n => Promise.resolve(window.claude.use(n)).catch(() => null))).then(([s, a, d]) => { CAP.sample = s; CAP.assets = a; CAP.downloads = d; headKey = null; scheduleRender(); if (S.openId) renderDrawer(); });
-  if (db && uid) {
-    S.mode = "db";
-    const ws = db.doc(`data/users/${uid}/ws`);
-    tasksCol = ws.collection("tasks"); projCol = ws.collection("projects"); settingsDoc = db.doc(`data/users/${uid}/settings`);
-    const got = { t: false, p: false, s: false };
-    const timer = setTimeout(() => { if (!S.ready) { S.loadError = true; render(); } }, 10000);
-    const done = () => { if (got.t && got.p && got.s && !S.ready) { S.ready = true; S.loadError = false; clearTimeout(timer); migrateIfNeeded(); sweep(); render(); } };
-    const onErr = () => { clearTimeout(timer); S.loadError = true; render(); };
-    tasksCol.onSnapshot(snap => {
-      const next = {};
-      snap.docs.forEach(d => { const k = tasksCol.doc(d.id).path; next[d.id] = (inflight[k] || pendingW[k] || debTimers[d.id]) && S.tasks[d.id] ? S.tasks[d.id] : d.data(); });
-      Object.keys(S.tasks).forEach(id => { const k = tasksCol.doc(id).path; if (!next[id] && (inflight[k] || pendingW[k])) next[id] = S.tasks[id]; });
-      S.tasks = next; got.t = true; done(); if (S.ready && Object.values(next).some(t => t.v !== 2)) migrateIfNeeded(); scheduleRender();
-    }, onErr);
-    projCol.onSnapshot(snap => { const next = {}; snap.docs.forEach(d => { const k = projCol.doc(d.id).path; next[d.id] = (inflight[k] || pendingW[k]) && S.projects[d.id] ? S.projects[d.id] : d.data(); }); S.projects = next; got.p = true; done(); scheduleRender(); }, onErr);
-    settingsDoc.onSnapshot(snap => { if (!inflight[settingsDoc.path] && !pendingW[settingsDoc.path]) S.settings = snap.exists ? Object.assign(defaultSettings(), snap.data()) : defaultSettings(); got.s = true; done(); scheduleRender(); }, onErr);
-  } else {
-    S.mode = "local";
-    try { const raw = localStorage.getItem(LS_KEY); if (raw) { const o = JSON.parse(raw); S.tasks = o.tasks || {}; S.projects = o.projects || {}; S.settings = Object.assign(defaultSettings(), o.settings || {}); } } catch (e) {}
-    S.ready = true; migrateIfNeeded(); sweep(); render();
+  if (!platform) {
+    try { if (window.claude && window.claude.use) [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]); } catch (e) {}
+    try { uid = user ? await user.id() : null; } catch (e) {}
   }
+  if (window.claude && window.claude.use) Promise.all(["sample", "assets", "downloads"].map(n => Promise.resolve(window.claude.use(n)).catch(() => null))).then(([s, a, d]) => { CAP.sample = s; CAP.assets = a; CAP.downloads = d; headKey = null; scheduleRender(); if (S.openId) renderDrawer(); });
+  store = TS ? TS.choose({ platform, db, uid, getState: () => S, current: () => S, keepLocal: id => !!debTimers[id], onWriteError: saveErr, onError: () => { if (!S.ready) { S.loadError = true; render(); } } }) : fallbackLocalStore();
+  if (TS) TS.current = store;
+  S.mode = store.kind === "db" ? "db" : store.kind === "indexeddb" ? "device" : "local";
+  const timer = store.kind === "db" ? setTimeout(() => { if (!S.ready) { S.loadError = true; render(); } }, 10000) : null;
+  let data;
+  try { data = await store.init(); }
+  catch (e) { clearTimeout(timer); S.loadError = true; render(); return; }
+  clearTimeout(timer);
+  S.tasks = data.tasks || {}; S.projects = data.projects || {}; S.settings = Object.assign(defaultSettings(), data.settings || {});
+  S.ready = true; S.loadError = false; migrateIfNeeded(); sweep(); render();
+  if (store.subscribe) store.subscribe(part => {
+    if (part.tasks) { S.tasks = part.tasks; if (Object.values(part.tasks).some(t => t.v !== 2)) migrateIfNeeded(); }
+    if (part.projects) S.projects = part.projects;
+    if ("settings" in part) S.settings = part.settings ? Object.assign(defaultSettings(), part.settings) : defaultSettings();
+    scheduleRender();
+  });
 }
 
 /* ---------- mutations ---------- */
@@ -256,7 +252,7 @@ function completeTask(id, opts = {}) {
   remindersChanged(t);
   logCompletion(1);
   S.alerts = S.alerts.filter(x => x !== id);
-  toast(nxt ? `Done. Next one ${nxt.due ? "is due " + fmtWhen(nxt.due).toLowerCase() : nxt.start ? "starts " + fmtWhen(nxt.start).toLowerCase() : "is ready"}.` : r.ended ? "Done. That was the last one in the series." : `Completed “${t.title.slice(0, 40)}”`, () => {
+  toast(nxt ? (nxt.due ? tx("toast.doneNextDue", { when: fmtWhen(nxt.due).toLowerCase() }) : nxt.start ? tx("toast.doneNextStarts", { when: fmtWhen(nxt.start).toLowerCase() }) : tx("toast.doneNextReady")) : r.ended ? tx("toast.doneLast") : tx("toast.completed", { title: t.title.slice(0, 40) }), () => {
     Object.assign(t, before); saveTask(t); if (nxt) { delete S.tasks[nxt.id]; persistTask(nxt, true); } logCompletion(-1); remindersChanged(t);
   });
   COMPLETE_HOOKS.forEach(fn => { try { fn(t, nxt); } catch (e) { console.error(e); } });
@@ -278,18 +274,18 @@ function afterProjectStepDone(t) {
   if (rest.length) return;
   if (typeof nextActionPrompt === "function") setTimeout(() => nextActionPrompt(p, scopeSection ? t.sectionId : null), 350);
 }
-function cancelTask(id) { const t = S.tasks[id]; if (!t) return; const prev = clone(t); Object.assign(t, { prevStatus: t.status, status: "archived", cancelled: true, archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); toast("Task cancelled", () => { Object.assign(t, prev); saveTask(t); remindersChanged(t); }); }
+function cancelTask(id) { const t = S.tasks[id]; if (!t) return; const prev = clone(t); Object.assign(t, { prevStatus: t.status, status: "archived", cancelled: true, archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); toast(tx("toast.cancelled"), () => { Object.assign(t, prev); saveTask(t); remindersChanged(t); }); }
 function archiveTask(id) { const t = S.tasks[id]; if (!t) return; Object.assign(t, { status: "archived", archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); }
 function trashTask(id, opts = {}) {
   const t = S.tasks[id]; if (!t) return;
   t.deletedAt = Date.now(); t.focused = false; logActivity(t, "deleted", null, true); saveTask(t); remindersChanged(t);
   if (S.openId === id) closeDrawer();
-  if (!opts.silent) toast("Moved to Trash", () => restoreTask(id));
+  if (!opts.silent) toast(tx("toast.trashed"), () => restoreTask(id));
 }
 function restoreTask(id) {
   const t = S.tasks[id]; if (!t) return;
   const p = S.projects[t.projectId];
-  if (p && p.deletedAt) { toast("Restore its project first. Tasks of a trashed project come back with it."); return; }
+  if (p && p.deletedAt) { toast(tx("toast.restoreProjectFirst")); return; }
   t.deletedAt = null; placeInBuckets(t, isDoneStatus(t) ? "done" : "reopen"); saveTask(t); remindersChanged(t);
 }
 function purgeTask(id) {
@@ -304,22 +300,22 @@ function duplicateTaskAction(id) {
   const { copy, source } = Engine.duplicateTask(t, new Date(), newId);
   const p = S.projects[copy.projectId]; if (p) { copy.num = p.nextNum || 1; p.nextNum = copy.num + 1; saveProject(p); }
   copy.title = t.title; copy.activity = [{ at: Date.now(), field: "created", from: null, to: "duplicate of " + t.title, by: "you" }]; saveTask(copy); Object.assign(t, source); saveTask(t); remindersChanged(copy);
-  toast("Task duplicated", () => purgeTask(copy.id));
+  toast(tx("toast.duplicated"), () => purgeTask(copy.id));
   return copy;
 }
 function skipOccurrence(id) {
   const t = S.tasks[id]; if (!t || !t.recurrence || typeof Recur === "undefined") return;
-  if (t.recurrence.strategy === "fluid") { toast("Skipping only works for fixed schedules. Change the repeat to a fixed schedule first."); return; }
+  if (t.recurrence.strategy === "fluid") { toast(tx("toast.skipFixedOnly")); return; }
   const r = Recur.skip(t, { now: new Date() });
   Object.assign(t, { status: "archived", archivedAt: Date.now(), skipped: true, focused: false }); saveTask(t); remindersChanged(t);
   if (r && !r.ended) {
     const nxt = Object.assign(clone(t), { id: newId(), status: t.prevStatus && t.prevStatus !== "done" ? t.prevStatus : "next", skipped: false, archivedAt: null, start: r.start || null, due: r.due || null, end: r.end || null, reviewAt: r.reviewAt || null,
       recurrence: Object.assign({}, t.recurrence, { occurrence: r.occurrence }, r.anchorDay ? { anchorDay: r.anchorDay } : {}), steps: (t.steps || []).map(s => ({ ...s, done: false })), firedKeys: {}, calEvents: {}, relations: [], createdAt: Date.now() });
     if (nxt.status === "archived") nxt.status = "next";
-    saveTask(nxt); remindersChanged(nxt); toast(`Skipped. Next one ${nxt.due ? "is due " + fmtWhen(nxt.due).toLowerCase() : "is scheduled"}.`);
-  } else toast("Skipped. That was the last one in the series.");
+    saveTask(nxt); remindersChanged(nxt); toast(nxt.due ? tx("toast.skippedNextDue", { when: fmtWhen(nxt.due).toLowerCase() }) : tx("toast.skippedNext"));
+  } else toast(tx("toast.skippedLast"));
 }
-function cancelSeries(id) { const t = S.tasks[id]; if (!t) return; Object.assign(t, { status: "archived", archivedAt: Date.now(), cancelled: true, focused: false }); t.recurrence = Object.assign({}, t.recurrence, { cancelledSeries: true }); saveTask(t); remindersChanged(t); toast("Series cancelled. No more repeats will be created."); }
+function cancelSeries(id) { const t = S.tasks[id]; if (!t) return; Object.assign(t, { status: "archived", archivedAt: Date.now(), cancelled: true, focused: false }); t.recurrence = Object.assign({}, t.recurrence, { cancelledSeries: true }); saveTask(t); remindersChanged(t); toast(tx("toast.seriesCancelled")); }
 function relateTasks(aId, bId, kind) { const a = S.tasks[aId], b = S.tasks[bId]; if (!a || !b) return; const [x, y] = Engine.relate(a, b, kind); Object.assign(a, x); Object.assign(b, y); saveTask(a); saveTask(b); }
 function unrelateTasks(aId, bId, kind) { const a = S.tasks[aId], b = S.tasks[bId]; if (!a || !b) { if (a) { a.relations = a.relations.filter(r => r.taskId !== bId); saveTask(a); } return; } const [x, y] = Engine.unrelate(a, b, kind); Object.assign(a, x); Object.assign(b, y); saveTask(a); saveTask(b); }
 
@@ -347,13 +343,13 @@ function completeProject(pid) {
   const p = S.projects[pid]; if (!p) return;
   projectTasks(pid, false).filter(t => t.status !== "reference").forEach(t => { const r = Engine.complete(t, { now: new Date(), newId }); Object.assign(t, r.task, { completedBy: pid }); placeInBuckets(t, "done"); saveTask(t); remindersChanged(t); });
   Object.assign(p, { status: "archived", completedAt: Date.now(), cancelled: false }); saveProject(p);
-  toast(`Completed project “${p.name}”`, () => reactivateProject(pid));
+  toast(tx("toast.projectCompleted", { name: p.name }), () => reactivateProject(pid));
 }
 function cancelProject(pid) {
   const p = S.projects[pid]; if (!p) return;
   projectTasks(pid, false).filter(t => t.status !== "reference").forEach(t => { Object.assign(t, { prevStatus: t.status, status: "archived", cancelled: true, archivedAt: Date.now(), cancelledBy: pid, focused: false }); saveTask(t); remindersChanged(t); });
   Object.assign(p, { status: "archived", cancelled: true, completedAt: null, archivedAt: Date.now() }); saveProject(p);
-  toast(`Cancelled project “${p.name}”`, () => reactivateProject(pid));
+  toast(tx("toast.projectCancelled", { name: p.name }), () => reactivateProject(pid));
 }
 function reactivateProject(pid) {
   const p = S.projects[pid]; if (!p) return;
@@ -363,7 +359,7 @@ function reactivateProject(pid) {
 /** Vikunja archive: read-only, cascades to descendants; a child can't be unarchived under an archived parent. */
 function archiveProject(pid, on) {
   const p = S.projects[pid]; if (!p) return;
-  if (!on && p.parentId && S.projects[p.parentId] && S.projects[p.parentId].status === "archived") { toast("Unarchive the parent project first."); return; }
+  if (!on && p.parentId && S.projects[p.parentId] && S.projects[p.parentId].status === "archived") { toast(tx("toast.unarchiveParent")); return; }
   [pid, ...(on ? projectDescendants(pid) : [])].forEach(id => { const x = S.projects[id]; Object.assign(x, on ? { status: "archived", archivedAt: Date.now() } : { status: "active", archivedAt: null }); saveProject(x); });
 }
 /** Duplicate project: Mindwtr resets tasks (next, dates cleared, checklists unchecked) and keeps sections; Vikunja copies views. */
@@ -378,7 +374,7 @@ function duplicateProject(pid) {
     createTask(Object.assign(clone(t), { id: newId(), projectId: p.id, sectionId: smap[t.sectionId] || null, status: t.status === "reference" ? "reference" : "next", start: null, due: null, end: null, reviewAt: null, reminders: [], firedKeys: {}, calEvents: {},
       steps: (t.steps || []).map(s => ({ ...s, id: newId(), done: false })), completedAt: null, archivedAt: null, relations: [], comments: [], focused: false, myDay: null, percent: 0, timeSpent: 0, pushCount: 0, buckets, createdAt: Date.now() }), { implicitStatus: true });
   });
-  toast(`Duplicated as “${p.name}”`);
+  toast(tx("toast.projectDuplicated", { name: p.name }));
   return p;
 }
 /** Delete project → trash. `withTasks`: Vikunja (tasks go to trash) vs Mindwtr (tasks detached, kept). */
@@ -390,12 +386,12 @@ function trashProject(pid, withTasks) {
     if (withTasks) { t.deletedAt = now; t.trashedWith = pid; } else { t.prevProjectId = t.projectId; t.projectId = null; t.sectionId = null; t.buckets = {}; }
     touched.push(t.id); saveTask(t); remindersChanged(t);
   });
-  toast(`Moved “${S.projects[pid].name}” to Trash`, () => restoreProject(pid));
+  toast(tx("toast.projectTrashed", { name: S.projects[pid].name }), () => restoreProject(pid));
   return touched.length;
 }
 function restoreProject(pid) {
   const p = S.projects[pid]; if (!p) return;
-  if (p.parentId && S.projects[p.parentId] && S.projects[p.parentId].deletedAt) { toast("Restore its parent project first."); return; }
+  if (p.parentId && S.projects[p.parentId] && S.projects[p.parentId].deletedAt) { toast(tx("toast.restoreParent")); return; }
   const ids = Object.values(S.projects).filter(x => x.deletedAt && (x.id === pid || x.trashedWith === pid || projectDescendants(pid).includes(x.id))).map(x => x.id);
   ids.forEach(id => { const x = S.projects[id]; x.deletedAt = null; delete x.trashedWith; saveProject(x); });
   Object.values(S.tasks).filter(t => t.trashedWith === pid).forEach(t => { t.deletedAt = null; delete t.trashedWith; placeInBuckets(t, isDoneStatus(t) ? "done" : "reopen"); saveTask(t); remindersChanged(t); });
@@ -425,7 +421,7 @@ function sweep() {
 
 /* ---------- toasts ---------- */
 function toast(msg, undo) {
-  const el = document.createElement("div"); el.className = "toast"; el.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button>Undo</button>` : ""}`;
+  const el = document.createElement("div"); el.className = "toast"; el.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button>${esc(tx("toast.undo"))}</button>` : ""}`;
   if (undo) { S.lastUndo = () => { undo(); el.remove(); }; el.querySelector("button").onclick = () => { undo(); el.remove(); S.lastUndo = null; }; }
   $("#toasts").appendChild(el); setTimeout(() => el.remove(), undo ? 7000 : 3800);
   while ($("#toasts").children.length > 3) $("#toasts").firstChild.remove();

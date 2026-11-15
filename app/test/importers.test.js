@@ -459,5 +459,67 @@ test("mergeBackup: newer wins, local deletions stick, adds both ways", () => {
   assert.strictEqual(local.tasks[1].title, "local older"); // input not mutated
 });
 
+// ------------------------------------------------------------ DGT GTD
+console.log("DGT GTD JSON");
+const DGT = {
+  version: 3,
+  FOLDER: [{ id: 1, title: "Work" }, { id: 2, title: "Personal" }],
+  CONTEXT: [{ id: 10, title: "@Phone" }, { id: 11, title: "Office" }],
+  TAG: [{ id: 20, title: "Urgent" }],
+  TASK: [
+    { id: 100, type: 1, title: "Launch site", folder: 1, status: 2 },
+    { id: 101, type: 0, title: "Write copy", parent: 100, context: "10,11", tag: "20", priority: 3, duedate: "2026-11-20", note: "Hero + pricing", status: 1 },
+    { id: 102, type: 0, title: "Old done task", parent: 100, completed: 1762000000000, status: 1 },
+    { id: 103, type: 2, title: "Packing list", folder: 2 },
+    { id: 104, type: 3, title: "Passport", parent: 103, completed: 1762000000 },
+    { id: 105, type: 3, title: "Charger", parent: 103 },
+    { id: 106, type: 0, title: "Water plants", duedate: "2026-11-16", repeat_new: "Every 2 weeks" },
+    { id: 107, type: 0, title: "Odd repeat", duedate: "2026-11-16", repeat_new: "Every last weekday of Q" },
+    { id: 108, type: 0, title: "Wait for Ana", status: 5 },
+    { id: 109, type: 0, title: "Ideas", status: 8, folder: 2 },
+    { id: 110, type: 0, title: "Dropped", status: 9 },
+    { id: 111, type: 0, title: "" },
+  ],
+};
+test("dgtGTD maps folders→areas, projects, checklists, contexts, tags, statuses", () => {
+  const p = I.dgtGTD(JSON.stringify(DGT));
+  assert.ok(!p.error, p.error);
+  assert.deepStrictEqual(p.areas.map((a) => a.name), ["Work", "Personal"]);
+  assert.deepStrictEqual(p.projects.map((x) => [x.name, x.areaKey]), [["Launch site", p.areas[0].key]]);
+  const by = Object.fromEntries(p.tasks.map((t) => [t.title, t]));
+  assert.strictEqual(by["Write copy"].projectKey, p.projects[0].key);
+  assert.deepStrictEqual(by["Write copy"].contexts, ["phone", "office"]);
+  assert.deepStrictEqual(by["Write copy"].tags, ["urgent"]);
+  assert.strictEqual(by["Write copy"].priority, 3);
+  assert.strictEqual(by["Write copy"].due, "2026-11-20");
+  assert.strictEqual(by["Write copy"].status, "next");
+  assert.strictEqual(by["Write copy"].notes, "Hero + pricing");
+  assert.strictEqual(by["Old done task"].status, "done");
+  assert.strictEqual(by["Old done task"].completedAt, 1762000000000);
+  assert.strictEqual(by["Packing list"].taskMode, "list");
+  assert.strictEqual(by["Packing list"].areaKey, p.areas[1].key);
+  assert.deepStrictEqual(by["Packing list"].steps.map((s) => [s.text, s.done]), [["Passport", true], ["Charger", false]]);
+  assert.strictEqual(by["Water plants"].recurrence.freq, "week");
+  assert.strictEqual(by["Water plants"].recurrence.interval, 2);
+  assert.strictEqual(by["Odd repeat"].recurrence, null);
+  assert.ok(/DGT repeat: Every last weekday of Q/.test(by["Odd repeat"].notes));
+  assert.strictEqual(by["Wait for Ana"].status, "waiting");
+  assert.strictEqual(by["Ideas"].status, "someday");
+  assert.strictEqual(by["Dropped"].status, "archived"); assert.strictEqual(by["Dropped"].cancelled, true);
+  assert.ok(!by[""]);
+  assert.strictEqual(p.counts.tasks, 8); assert.strictEqual(p.counts.steps, 2);
+  assert.ok(p.warnings.some((w) => /repeat rule/.test(w)) && p.warnings.some((w) => /without a title/.test(w)));
+});
+test("dgtGTD accepts lowercase/plural collections, epoch-second dates and rejects non-DGT JSON", () => {
+  const p = I.dgtGTD({ tasks: [{ id: "a", title: "Timed", duedate: Math.floor(new Date(2026, 10, 20, 15, 30).getTime() / 1000) }, { id: "b", title: "Dated", due_date: new Date(2026, 10, 21).getTime() }] });
+  assert.strictEqual(p.tasks[0].due, "2026-11-20T15:30");
+  assert.strictEqual(p.tasks[1].due, "2026-11-21");
+  assert.strictEqual(p.tasks[0].status, "inbox");
+  assert.ok(I.dgtGTD("{nope").error);
+  assert.ok(I.dgtGTD(JSON.stringify({ hello: 1 })).error);
+  const again = I.dgtGTD(DGT, { existingIds: new Set(["dgt:101"]) });
+  assert.ok(!again.tasks.some((t) => t.title === "Write copy"));
+});
+
 console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`);
 if (failed) process.exit(1);

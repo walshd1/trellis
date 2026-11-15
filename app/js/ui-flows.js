@@ -897,46 +897,47 @@ ${text.slice(0, 6000)}`;
     const exChips = m => { if (typeof QuickAdd === "undefined") return ""; try { const p = QuickAdd.parse(QA_EX[m], Object.assign(qaOpts(), { mode: m })); return `<span class="qa-preview" style="display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px">${previewChips(p)}</span>`; } catch (e) { return ""; } };
     const pomo = st.pomo || {}; const preset = pomo.preset || `${pomo.work || 25}/${pomo.brk || 5}`;
     const examples = liveTasks().filter(t => (t.tags || []).includes("example")).length;
-    let h = `<div class="fl-top"><span></span><button type="button" class="icon-btn fl-x" data-act="close-modal" aria-label="Close settings">${ic("x")}</button></div><h2>Settings</h2><p class="sub">Changes save as you make them.</p>`;
-    h += sec("qa", "Quick add", `<div class="fl-field">Syntax style${["trellis", "mindwtr", "vikunja", "todoist"].map(m => `<label class="switch" style="margin-top:4px"><input type="radio" name="flQaMode" value="${m}" ${mode === m ? "checked" : ""} data-act-change="fl-change" data-do="set" data-k="quickAddMode" data-type="str"><span>${m[0].toUpperCase() + m.slice(1)}<div class="fl-ex">${esc(QA_EX[m])}</div>${mode === m ? exChips(m) : ""}</span></label>`).join("")}</div>
+    let h = `<div class="fl-top"><span></span><button type="button" class="icon-btn fl-x" data-act="close-modal" aria-label="Close settings">${ic("x")}</button></div><h2>${esc(L("settings.title"))}</h2><p class="sub">${esc(L("settings.sub"))}</p>`;
+    h += sec("qa", esc(L("settings.qa")), `<div class="fl-field">Syntax style${["trellis", "mindwtr", "vikunja", "todoist"].map(m => `<label class="switch" style="margin-top:4px"><input type="radio" name="flQaMode" value="${m}" ${mode === m ? "checked" : ""} data-act-change="fl-change" data-do="set" data-k="quickAddMode" data-type="str"><span>${m[0].toUpperCase() + m.slice(1)}<div class="fl-ex">${esc(QA_EX[m])}</div>${mode === m ? exChips(m) : ""}</span></label>`).join("")}</div>
       ${swc("detectDates", "Detect natural dates", "Words like “tomorrow” or “next fri 3pm” set the date.", true)}
       ${swc("cleanDates", "Clean up date text", "Remove recognised date words from the title.", true)}
       ${timec("defaultDueTime", "Default due time (leave empty for date-only)")}`, o("qa"));
-    h += sec("prio", "Priorities", `${swc("priorities", "Show priorities", "Priority flags on tasks and in sorting.", true)}
+    h += sec("prio", esc(L("settings.prio")), `${swc("priorities", "Show priorities", "Priority flags on tasks and in sorting.", true)}
       <div class="fl-grid">${selc("priorityStyle", "Style", [["todoist", "Todoist (P1–P4)"], ["mindwtr", "Mindwtr (Low–Urgent)"], ["vikunja", "Vikunja (1–5)"]])}
       ${selc("minPriorityBadge", "Show the badge from", [[1, "Low and up"], [2, "Medium and up"], [3, "High and up"], [4, "Urgent and up"]], "num", 1)}</div>`, o("prio"));
-    h += sec("focus", "Focus", `<div class="fl-grid">${numc("focusLimit", "Today's Focus limit", 1, 20, 5)}</div>
+    h += sec("focus", esc(L("settings.focus")), `<div class="fl-grid">${numc("focusLimit", "Today's Focus limit", 1, 20, 5)}</div>
       ${swc("includeStartingToday", "Include tasks starting today in Today", "", true)}
       ${swc("includeFocusStep", "Include the Focus step in Daily Review", "", true)}`, o("focus"));
     const cs = steps();
-    h += sec("clarify", "Clarify (process inbox)", `<div class="fl-field">Mode<span class="seg">${[["guided", "Guided"], ["quick", "Quick"]].map(([v, l]) => `<button type="button" class="${(st.clarifyMode || "guided") === v ? "on" : ""}" data-act="fl" data-do="set-btn" data-k="clarifyMode" data-v="${v}">${l}</button>`).join("")}</span><div class="sub" style="margin-top:4px">Guided walks through each GTD question; Quick shows one compact screen.</div></div>
+    h += sec("clarify", esc(L("settings.clarify")), `<div class="fl-field">Mode<span class="seg">${[["guided", "Guided"], ["quick", "Quick"]].map(([v, l]) => `<button type="button" class="${(st.clarifyMode || "guided") === v ? "on" : ""}" data-act="fl" data-do="set-btn" data-k="clarifyMode" data-v="${v}">${l}</button>`).join("")}</span><div class="sub" style="margin-top:4px">Guided walks through each GTD question; Quick shows one compact screen.</div></div>
       ${[["twoMin", "Show the 2-minute question"], ["projectEarly", "Ask “More than one step?” early"], ["contexts", "Pick contexts and tags"], ["schedule", "Offer scheduling (start later, due dates)"], ["reference", "Offer Reference"]].map(([k, l]) => `<label class="switch"><input type="checkbox" data-act-change="fl-change" data-do="set" data-k="clarifySteps.${k}" data-type="bool" ${cs[k] ? "checked" : ""}><span>${l}</span></label>`).join("")}`, o("clarify"));
-    h += sec("life", "Lifecycle", `<div class="fl-grid">${selc("autoArchiveDays", "Archive done tasks after", [["", "Never"], [1, "1 day"], [3, "3 days"], [7, "7 days"], [14, "14 days"], [30, "30 days"]], "numnull", 7)}
+    h += sec("life", esc(L("settings.life")), `<div class="fl-grid">${selc("autoArchiveDays", "Archive done tasks after", [["", "Never"], [1, "1 day"], [3, "3 days"], [7, "7 days"], [14, "14 days"], [30, "30 days"]], "numnull", 7)}
       ${numc("trashDays", "Keep trash for (days)", 1, 365, 30)}
       ${selc("archiveRetentionDays", "Delete archived tasks after", [["", "Never"], [30, "30 days"], [90, "90 days"], [180, "180 days"], [365, "1 year"]], "numnull", null)}</div>`, o("life"));
     const dg = st.digests || {};
-    h += sec("rem", "Reminders", `${swc("remindAtStart", "Remind at a timed start", "", true)}${swc("remindAtDue", "Remind at a timed due date", "", true)}${swc("sound", "Play a chime", "", true)}
+    h += sec("rem", esc(L("settings.rem")), `${swc("remindAtStart", "Remind at a timed start", "", true)}${swc("remindAtDue", "Remind at a timed due date", "", true)}${swc("sound", "Play a chime", "", true)}
       ${swc("gcal", "Add reminders to Google Calendar", "New and changed reminders create calendar events.", false)}
       ${st.gcal && typeof gcalSyncAll === "function" ? `<div>${b("gcal-sync", "Sync existing reminders", { cls: "sm", icon: "cal" })}</div>` : ""}
       <div class="fl-grid">${timec("digests.morning", "Morning briefing")}${timec("digests.evening", "Evening review")}
       ${selc("digests.weeklyDay", "Weekly review reminder", [["", "Off"], [0, "Sunday"], [1, "Monday"], [2, "Tuesday"], [3, "Wednesday"], [4, "Thursday"], [5, "Friday"], [6, "Saturday"]], "str", dg.weeklyDay ?? "")}
       ${dg.weeklyDay !== "" && dg.weeklyDay != null ? timec("digests.weeklyTime", "Weekly reminder time") : ""}</div>`, o("rem"));
-    h += sec("pomo", "Pomodoro", `${swc("pomo.enabled", "Enable the focus timer", "", true)}
+    h += sec("pomo", esc(L("settings.pomo")), `${swc("pomo.enabled", "Enable the focus timer", "", true)}
       <div class="fl-field">Work / break minutes<span class="seg">${["15/3", "25/5", "50/10", "custom"].map(v => `<button type="button" class="${preset === v ? "on" : ""}" data-act="fl" data-do="pomo" data-v="${v}">${v === "custom" ? "Custom" : v.replace("/", " / ")}</button>`).join("")}</span></div>
       ${preset === "custom" ? `<div class="fl-grid">${numc("pomo.custom.work", "Work minutes", 5, 180, 45)}${numc("pomo.custom.brk", "Break minutes", 1, 60, 10)}</div>` : ""}`, o("pomo"));
-    h += sec("cal", "Calendar", `${swc("showFutureRecurrence", "Show future occurrences of repeating tasks", "", true)}
+    h += sec("cal", esc(L("settings.cal")), `${swc("showFutureRecurrence", "Show future occurrences of repeating tasks", "", true)}
       <div class="fl-grid">${selc("weekStart", "Week starts on", [[1, "Monday"], [0, "Sunday"], [6, "Saturday"]], "num", 1)}</div>`, o("cal"));
-    h += sec("manage", "Contexts, tags and people", `<p class="muted" style="margin:0">Rename, merge, colour and delete them on their own pages.</p><div class="fl-inline"><button type="button" class="btn" data-act="nav" data-route="contexts">${ic("at")}Contexts &amp; tags</button><button type="button" class="btn" data-act="nav" data-route="people">${ic("people")}People</button></div>`, o("manage"));
-    h += sec("goal", "Daily goal", `<div class="fl-grid">${numc("dailyGoal", "Tasks completed per day", 1, 100, 5)}</div>`, o("goal"));
-    h += sec("data", "Data", `<div class="fl-inline">${b("export-json", "Export backup (JSON)", { icon: "archive" })}${fileBtn("restore-file", "Restore from backup", ".json,application/json")}</div>
+    h += sec("manage", esc(L("settings.manage")), `<p class="muted" style="margin:0">Rename, merge, colour and delete them on their own pages.</p><div class="fl-inline"><button type="button" class="btn" data-act="nav" data-route="contexts">${ic("at")}Contexts &amp; tags</button><button type="button" class="btn" data-act="nav" data-route="people">${ic("people")}People</button></div>`, o("manage"));
+    h += sec("goal", esc(L("settings.goal")), `<div class="fl-grid">${numc("dailyGoal", "Tasks completed per day", 1, 100, 5)}</div>`, o("goal"));
+    h += sec("data", esc(L("settings.data")), `<div class="fl-inline">${b("export-json", "Export backup (JSON)", { icon: "archive" })}${fileBtn("restore-file", "Restore from backup", ".json,application/json")}</div>
       <p class="muted" style="margin:0;font-size:12px">Restore checks the file first, then lets you replace your data or merge it in. You can undo right after.</p>
       ${examples ? `<div>${U().confirm === "rm-examples" ? b("rm-examples", `Confirm: remove ${plural(examples, "example task")}`, { cls: "danger", icon: "trash" }) : b("rm-examples", "Remove example tasks", { icon: "trash" })}</div>` : `<div>${b("load-examples", "Load example tasks", { icon: "plus" })}</div>`}`, o("data"));
-    h += sec("import", "Import and export", `<p class="muted" style="margin:0;font-size:12px">Every import shows a preview with counts and warnings first, and can be undone afterwards.</p>
-      <div class="fl-inline">${fileBtn("imp-todoist", "Todoist CSV", ".csv,.zip,text/csv", true)}${fileBtn("imp-ticktick", "TickTick CSV", ".csv,text/csv")}${fileBtn("imp-mindwtr", "Mindwtr CSV", ".csv,text/csv")}${fileBtn("imp-generic", "Other CSV…", ".csv,.tsv,.txt,text/csv")}</div>
+    h += sec("import", esc(L("settings.import")), `<p class="muted" style="margin:0;font-size:12px">Every import shows a preview with counts and warnings first, and can be undone afterwards.</p>
+      <div class="fl-inline">${fileBtn("imp-todoist", "Todoist CSV", ".csv,.zip,text/csv", true)}${fileBtn("imp-ticktick", "TickTick CSV", ".csv,text/csv")}${fileBtn("imp-mindwtr", "Mindwtr CSV", ".csv,text/csv")}${fileBtn("imp-generic", "Other CSV…", ".csv,.tsv,.txt,text/csv")}${fileBtn("imp-dgt", "DGT GTD (JSON)", ".json,application/json")}</div>
       <p class="muted" style="margin:0;font-size:12px">Todoist: choose one or more “Export as CSV” files (one per project). ZIP backups aren't supported here; unzip first and pick the CSV files.</p>
       <div>${b("export-mwcsv", "Export Mindwtr CSV", { icon: "table" })}</div>`, o("import"));
-    if (typeof Integrations !== "undefined" && Integrations.settingsHTML) h += sec("integrations", "Integrations (Jira, OpenProject, Omni apps)", Integrations.settingsHTML(), o("integrations"));
-    if (typeof spSettingsHTML === "function") h += sec("sp", "Time tracking", spSettingsHTML(), o("sp"));
+    if (typeof Integrations !== "undefined" && Integrations.settingsHTML) h += sec("integrations", esc(L("settings.integrations")), Integrations.settingsHTML(), o("integrations"));
+    if (typeof spSettingsHTML === "function") h += sec("sp", esc(L("settings.sp")), spSettingsHTML(), o("sp"));
+    if (typeof SETTINGS_SECTIONS !== "undefined") SETTINGS_SECTIONS.forEach(x => { try { h += sec(x.id, esc(x.title()), x.html(), o(x.id)); } catch (e) { console.error(e); } });
     return h;
   }
   function openSettings(keep) {
@@ -945,6 +946,9 @@ ${text.slice(0, 6000)}`;
     mShow("settings", settingsHTML(openSecs), { wide: true, keepScroll: !!keep });
   }
   ACT.settings = () => { U().confirm = null; openSettings(false); };
+  /** Re-render Settings in place (keeps open sections and scroll) — for SETTINGS_SECTIONS after async work. */
+  window.refreshSettings = () => { if (modalKind() === "settings") openSettings(true); };
+  window.openSettingsAt = id => { U().confirm = null; mShow("settings", settingsHTML([id]), { wide: true }); };
   DO["set"] = (el) => {
     const k = el.dataset.k, ty = el.dataset.type; let v;
     if (ty === "bool") v = el.checked;
@@ -1060,6 +1064,13 @@ ${text.slice(0, 6000)}`;
     const plan = Importers.mindwtrCSV(f.text, { existingIds, existingFingerprints, fileName: f.name });
     if (plan.error) return planError("Mindwtr CSV", plan.error);
     showPlan(plan, "Mindwtr CSV");
+  };
+  DO["imp-dgt"] = async (el) => {
+    const [f] = await readFiles(el); if (!f) return;
+    const existingIds = new Set(Object.values(S.tasks).filter(t => t.importIdKind === "dgt" && t.importId).map(t => t.importId));
+    const plan = Importers.dgtGTD(f.text, { existingIds });
+    if (plan.error) return planError("DGT GTD", plan.error);
+    showPlan(plan, "DGT GTD");
   };
   function planError(src, msg) { mShow("import", `<h2>Can't import from ${esc(src)}</h2><p class="fl-err">${esc(msg)}</p><p class="sub">Nothing was imported.</p><div class="row-btns">${b("back-settings", "Back to settings")}</div>`, { wide: true }); }
   function showPlan(plan, src) {
