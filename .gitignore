@@ -11,3 +11,4 @@ mobile/android/app/build/
 mobile/ios/App/Pods/
 .env
 server/data/
+app/vendor/

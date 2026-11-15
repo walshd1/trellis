@@ -384,8 +384,16 @@ function pxNormEvents(list) {
   return list.filter(e => e && e.status !== "cancelled" && !own.has(e.id) && !/^(Reminder|Due now|Starts now):/i.test(String(e.summary || "")))
     .map(e => { const start = pxEvTime(e.start), end = pxEvTime(e.end); return start ? { id: e.id, title: String(e.summary || "(no title)"), start, end, allDay: start.length === 10, url: e.htmlLink || "" } : null; }).filter(Boolean);
 }
+/** Overlay sources registered by native builds (ICS feeds etc.): fns(rangeStart, rangeEnd) → [{id,title,start,end,allDay,url,source}] */
+function registerCalendarOverlay(fn) { (window.TRELLIS_CALENDAR_OVERLAYS = window.TRELLIS_CALENDAR_OVERLAYS || []).includes(fn) || window.TRELLIS_CALENDAR_OVERLAYS.push(fn); scheduleRender(); }
+function pxAllEvents() {
+  const out = S.settings.gcalOverlay ? PX.gcal.events.slice() : [];
+  const { lo, hi } = pxCalRange();
+  (window.TRELLIS_CALENDAR_OVERLAYS || []).forEach(fn => { try { const r = fn(lo, hi); if (Array.isArray(r)) out.push(...r.filter(e => e && e.start)); } catch (e) { console.error(e); } });
+  return out;
+}
 function pxEventsOn(d) {
-  return PX.gcal.events.filter(e => {
+  return pxAllEvents().filter(e => {
     if (e.allDay) { const endEx = e.end && e.end.length === 10 ? e.end : addDays(e.start, 1); return e.start <= d && d < endEx; }
     const ed = (e.end || e.start).slice(0, 10); return e.start.slice(0, 10) <= d && d <= ed;
   });
@@ -413,7 +421,7 @@ ACT["px-gcal-refresh"] = async () => {
   } catch (e) { PX.gcal.msg = pxErr(e, GCAL_SERVER, "The calendar overlay"); }
   finally { PX.gcal.busy = false; scheduleRender(); pxRefresh(); }
 };
-const pxEvLabel = e => `${e.allDay ? "All day" : fmtTime(e.start.slice(11, 16))} · ${e.title} (Google Calendar, read-only)`;
+const pxEvLabel = e => `${e.allDay ? "All day" : fmtTime(e.start.slice(11, 16))} · ${e.title} (${e.source || "Google Calendar"}, read-only)`;
 const pxEvChip = (e, cls = "gc-chip") => `<a class="${cls}" ${e.url ? `href="${esc(e.url)}" target="_blank" rel="noopener noreferrer"` : ""} title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}${e.allDay ? "" : `<span class="tc-ct">${esc(typeof calShort === "function" ? calShort(calMinOf(e.start)) : e.start.slice(11, 16))}</span>`}<span class="gc-n">${esc(e.title)}</span></a>`;
 function pxGcalToolbar() {
   const on = !!S.settings.gcalOverlay; const g = PX.gcal;
@@ -424,7 +432,7 @@ AFTER.push(meta => {
   const root = $("#viewBody .tcal"); if (!root) return;
   const tools = root.querySelector(".tc-tools"); if (tools && !tools.querySelector(".gc-tools")) tools.insertAdjacentHTML("beforeend", pxGcalToolbar());
   if (PX.gcal.msg && S.settings.gcalOverlay) root.querySelector(".tc-bar").insertAdjacentHTML("afterend", `<p class="px-msg gc-msg" role="status">${esc(PX.gcal.msg)}</p>`);
-  if (!S.settings.gcalOverlay || !PX.gcal.events.length) return;
+  if (!pxAllEvents().length) return;
   const mode = root.dataset.mode;
   if (mode === "month") {
     root.querySelectorAll(".tc-cell[data-cal-drop]").forEach(cell => { const evs = pxEventsOn(cell.dataset.calDrop); const box = cell.querySelector(".tc-chips"); if (!evs.length || !box) return; box.insertAdjacentHTML("beforeend", evs.slice(0, 2).map(e => pxEvChip(e)).join("") + (evs.length > 2 ? `<span class="tc-more gc-more">+${esc(pxT("gcal.events", { count: evs.length - 2 }))}</span>` : "")); });

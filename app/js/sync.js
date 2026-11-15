@@ -395,7 +395,14 @@ registerSyncProvider({
 });
 
 /** Sync now with a provider id (default: the one chosen in device meta). Resolves {merged, stats, devices}; rejects with {code}. */
-async function syncNow(providerId) {
+let _syncInFlight = null;
+/** Run a sync; concurrent callers (manual button, web auto-sync, native auto-sync) share one in-flight run. */
+function syncNow(providerId) {
+  if (_syncInFlight) return _syncInFlight;
+  _syncInFlight = _syncNowImpl(providerId).finally(() => { _syncInFlight = null; });
+  return _syncInFlight;
+}
+async function _syncNowImpl(providerId) {
   const TS = TrellisStorage; const cfg = TS.meta.get("sync", {});
   const id = providerId || cfg.provider; const p = SYNC_PROVIDERS.find(x => x.id === id);
   if (!p) throw { code: "selection_required", message: "Choose where to sync first." };
