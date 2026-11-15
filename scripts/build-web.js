@@ -168,7 +168,8 @@ function vendorSrcFor(url) {
   return v ? `vendor/${v.file}` : null;
 }
 function platformScript(target) {
-  const build = { target, version: PKG.version, googleClientId: process.env.TRELLIS_GOOGLE_CLIENT_ID || "" };
+  const e = process.env; const gid = k => e[`TRELLIS_GOOGLE_CLIENT_ID_${k}`] || e.TRELLIS_GOOGLE_CLIENT_ID || "";
+  const build = { target, version: PKG.version, googleClientId: e.TRELLIS_GOOGLE_CLIENT_ID || "", googleClientIds: { desktop: gid("DESKTOP"), android: gid("ANDROID"), ios: gid("IOS") } };
   const plat = target === "mobile"
     ? `(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === "ios") ? "ios" : "android"`
     : JSON.stringify(TARGETS[target].platform);
@@ -339,6 +340,10 @@ async function ensureVendor(log) {
 }
 /** Wrap the self-hosted sync client (CommonJS or ESM) so it defines window.createSelfHostedProvider. */
 function wrapSyncClient(src) {
+  if (!/^\s*export\s/m.test(src)) {
+    // Already a classic script (defines a global such as TrellisSyncHttp): keep it as is.
+    return `/* Copied from server/client/trellis-sync-http.js by scripts/build-web.js */\n${src}\n;(function () { if (typeof window === "undefined") return; var ns = typeof TrellisSyncHttp !== "undefined" ? TrellisSyncHttp : null; if (ns) { window.TrellisSyncHttp = window.TrellisSyncHttp || ns; if (!window.createSelfHostedProvider && ns.createSelfHostedProvider) window.createSelfHostedProvider = ns.createSelfHostedProvider; } })();\n`;
+  }
   const names = [];
   let code = src.replace(/^(\s*)export\s+((?:async\s+)?function\s*\*?\s*(\w+)|(?:const|let|var|class)\s+(\w+))/gm, (m, ws, decl, f, v) => { names.push([f || v, f || v]); return ws + decl; });
   code = code.replace(/^\s*export\s+default\s+/m, "module.exports.default = ");

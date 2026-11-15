@@ -1,0 +1,16 @@
+{
+  "name": "trellis-desktop",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Trellis desktop app (Tauri v2)",
+  "license": "MIT",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "check": "cd src-tauri && cargo check"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0"
+  }
+}

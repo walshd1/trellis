@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+/* Generate and patch the Capacitor native projects (idempotent).
+ *
+ *   node scripts/setup-native.js [android|ios|all]      (run from mobile/)
+ *
+ * 1. Builds the web bundle (../dist/web-mobile) if missing.
+ * 2. `npx cap add <platform>` when android/ or ios/ doesn't exist yet.
+ * 3. Patches the generated projects:
+ *    Android: trellis:// deep links, OAuth redirect scheme, "Share to Trellis" (ACTION_SEND text),
+ *             notification permissions, launcher + notification icons, optional release signing
+ *             from ANDROID_KEYSTORE_PATH / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD.
+ *    iOS:     URL schemes (trellis, com.trellis.app, optional Google reversed client id from
+ *             TRELLIS_GOOGLE_IOS_SCHEME), app icon and splash.
+ * 4. `npx cap sync <platform>`.
+ * Pass --no-sync to skip step 4 (used by tests).
+ */
+"use strict";
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const MOBILE = path.join(__dirname, "..");
+const ROOT = path.join(MOBILE, "..");
+const RES = path.join(MOBILE, "resources");
+const args = process.argv.slice(2);
+const noSync = args.includes("--no-sync");
+const which = args.find(a => !a.startsWith("--")) || "all";
+const platforms = which === "all" ? ["android", "ios"] : [which];
+// OAuth redirect schemes: Google wants the package name / bundle id; com.trellis.app is kept as an alias.
+const OAUTH_SCHEMES = [JSON.parse(fs.readFileSync(path.join(MOBILE, "capacitor.config.json"), "utf8")).appId, "com.trellis.app"];
+
+const run = (cmd, a, opts = {}) => { console.log(`$ ${cmd} ${a.join(" ")}`); const r = spawnSync(cmd, a, Object.assign({ cwd: MOBILE, stdio: "inherit", shell: process.platform === "win32" }, opts)); if (r.status !== 0) throw new Error(`${cmd} ${a.join(" ")} failed (${r.status})`); };
+const read = f => fs.readFileSync(f, "utf8");
+const write = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
+const once = (s, marker, insert) => s.includes(marker) ? s : insert(s);
+
+function ensureWeb() {
+  if (!fs.existsSync(path.join(ROOT, "dist", "web-mobile", "index.html"))) run(process.execPath, [path.join(ROOT, "scripts", "build-web.js"), "mobile"], { cwd: ROOT });
+}
+
+/* ---------------- Android ---------------- */
+function patchAndroid() {
+  const A = path.join(MOBILE, "android", "app", "src", "main");
+  const manifestFile = path.join(A, "AndroidManifest.xml");
+  let m = read(manifestFile);
+  m = once(m, "android.permission.POST_NOTIFICATIONS", s => s.replace(/(<manifest[^>]*>)/, `$1\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />`));
+  m = once(m, "<!-- trellis:intents -->", s => s.replace(/(<activity[\s\S]*?android:name="\.MainActivity"[\s\S]*?>)/, `$1
+            <!-- trellis:intents -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="trellis" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+${OAUTH_SCHEMES.map(s => `                <data android:scheme="${s}" />`).join("\n")}
+            </intent-filter>
+            <intent-filter android:label="Add to Trellis">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>`));
+  write(manifestFile, m);
+
+  // MainActivity: turn "Share to Trellis" (ACTION_SEND) into a trellis://add deep link that the
+  // Capacitor App plugin delivers to platform.js (appUrlOpen / getLaunchUrl).
+  const javaDir = path.join(A, "java", ...readAppId().split("."));
+  write(path.join(javaDir, "MainActivity.java"), `package ${readAppId()};
+
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        setIntent(toDeepLink(getIntent()));
+        super.onCreate(savedInstanceState);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(toDeepLink(intent));
+    }
+
+    /** ACTION_SEND text/plain → ACTION_VIEW trellis://add?text=… */
+    private static Intent toDeepLink(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return intent;
+        String type = intent.getType();
+        if (type == null || !type.startsWith("text/")) return intent;
+        String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        StringBuilder sb = new StringBuilder();
+        if (subject != null && !subject.trim().isEmpty() && (text == null || !text.contains(subject))) sb.append(subject.trim());
+        if (text != null && !text.trim().isEmpty()) { if (sb.length() > 0) sb.append(' '); sb.append(text.trim()); }
+        if (sb.length() == 0) return intent;
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse("trellis://add?text=" + Uri.encode(sb.toString())));
+        view.setFlags(intent.getFlags());
+        return view;
+    }
+}
+`);
+
+  // Icons: adaptive launcher icon (foreground + background colour), legacy PNGs, notification icon.
+  const B = require(path.join(ROOT, "scripts", "build-web.js"));
+  const R = path.join(A, "res");
+  const dens = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+  for (const [d, k] of Object.entries(dens)) {
+    write(path.join(R, `mipmap-${d}`, "ic_launcher.png"), B.renderMark(Math.round(48 * k)));
+    write(path.join(R, `mipmap-${d}`, "ic_launcher_round.png"), B.renderMark(Math.round(48 * k), { radius: 0.5 }));
+    write(path.join(R, `mipmap-${d}`, "ic_launcher_foreground.png"), B.renderMark(Math.round(108 * k), { tile: null, box: 1, lattice: 0.42 }));
+    write(path.join(R, `drawable-${d}`, "ic_stat_trellis.png"), B.renderMark(Math.round(24 * k), { tile: null, box: 1, lattice: 0.8, stroke: 0.12 }));
+  }
+  write(path.join(R, "mipmap-anydpi-v26", "ic_launcher.xml"), `<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/ic_launcher_background"/>\n    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n</adaptive-icon>\n`);
+  write(path.join(R, "mipmap-anydpi-v26", "ic_launcher_round.xml"), read(path.join(R, "mipmap-anydpi-v26", "ic_launcher.xml")));
+  write(path.join(R, "values", "ic_launcher_background.xml"), `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">${B.TOKENS.accent}</color>\n</resources>\n`);
+  for (const f of fs.readdirSync(R)) if (/^drawable(-land|-port)?(-[a-z]+dpi)?$/.test(f) && fs.existsSync(path.join(R, f, "splash.png"))) {
+    const sz = 320;
+    // Plain background colour: these drawables are stretched to the screen, so no logo here.
+    write(path.join(R, f, "splash.png"), B.renderMark(Math.round(sz / 8), { canvas: B.TOKENS.bg, tile: null, lattice: 0 }));
+  }
+
+  // Optional release signing from environment variables (CI secrets).
+  const gradleFile = path.join(MOBILE, "android", "app", "build.gradle");
+  let g = read(gradleFile);
+  g = once(g, "trellis:signing", s => s.replace(/android\s*\{/, `android {
+    // trellis:signing — used when ANDROID_KEYSTORE_PATH is set (see .github/workflows/release.yml)
+    signingConfigs {
+        release {
+            if (System.getenv("ANDROID_KEYSTORE_PATH")) {
+                storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }`).replace(/(buildTypes\s*\{\s*release\s*\{)/, `$1\n            if (System.getenv("ANDROID_KEYSTORE_PATH")) { signingConfig signingConfigs.release }`));
+  write(gradleFile, g);
+  console.log("patched android/");
+}
+
+/* ---------------- iOS ---------------- */
+function patchIOS() {
+  const appDir = path.join(MOBILE, "ios", "App", "App");
+  const plistFile = path.join(appDir, "Info.plist");
+  let p = read(plistFile);
+  const schemes = ["trellis", ...OAUTH_SCHEMES].concat(process.env.TRELLIS_GOOGLE_IOS_SCHEME ? [process.env.TRELLIS_GOOGLE_IOS_SCHEME] : []);
+  const block = `\t<key>CFBundleURLTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>app.trellis.tasks</string>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n${schemes.map(s => `\t\t\t\t<string>${s}</string>`).join("\n")}\n\t\t\t</array>\n\t\t</dict>\n\t</array>\n`;
+  p = p.replace(/\t?<key>CFBundleURLTypes<\/key>\s*<array>[\s\S]*?<\/array>\s*(?=\t?<key>|<\/dict>\s*<\/plist>)/, "");
+  p = p.replace(/<dict>\n/, `<dict>\n${block}`);
+  if (!p.includes("ITSAppUsesNonExemptEncryption")) p = p.replace(/<dict>\n/, "<dict>\n\t<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>\n");
+  write(plistFile, p);
+  const icon = path.join(appDir, "Assets.xcassets", "AppIcon.appiconset");
+  if (fs.existsSync(icon)) for (const f of fs.readdirSync(icon)) if (f.endsWith(".png")) fs.copyFileSync(path.join(RES, "icon-only.png"), path.join(icon, f));
+  const splash = path.join(appDir, "Assets.xcassets", "Splash.imageset");
+  if (fs.existsSync(splash)) for (const f of fs.readdirSync(splash)) if (f.endsWith(".png")) fs.copyFileSync(path.join(RES, "splash.png"), path.join(splash, f));
+  console.log("patched ios/");
+}
+
+function readAppId() { return JSON.parse(read(path.join(MOBILE, "capacitor.config.json"))).appId; }
+
+ensureWeb();
+for (const p of platforms) {
+  if (!fs.existsSync(path.join(MOBILE, p))) run("npx", ["cap", "add", p]);
+  if (p === "android") patchAndroid(); else patchIOS();
+  if (!noSync) run("npx", ["cap", "sync", p]);
+}

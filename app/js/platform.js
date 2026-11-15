@@ -97,20 +97,21 @@ const TrellisPlatform = (() => {
   const SYNC_FILE_RE = /^trellis-sync-[A-Za-z0-9_-]{1,80}\.json$/;
   const syncFileName = deviceId => `trellis-sync-${String(deviceId).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80) || "device"}.json`;
 
-  /** Minimal last-writer-wins merge, used only when sync.js (mergeSnapshots) isn't loaded. */
+  /** Minimal last-writer-wins merge, used only when sync.js (mergeSnapshots) isn't loaded.
+      Snapshot shape: {format:"trellis-sync", version:1, deviceId, deviceName, savedAt,
+      tasks:{id:Task}, projects:{id:Project}, settings, tombstones:{id:ms}} (arrays accepted too). */
   function mergeFallback(local, remotes) {
     const toMap = x => Array.isArray(x) ? Object.fromEntries(x.filter(Boolean).map(o => [o.id, o])) : Object.assign({}, x || {});
     const stamp = o => Math.max(+o.updatedAt || 0, +o.deletedAt || 0, +o.completedAt || 0);
     const out = Object.assign({}, local, { tasks: toMap(local.tasks), projects: toMap(local.projects), tombstones: Object.assign({}, local.tombstones || {}) });
     let settingsAt = +local.settingsUpdatedAt || +local.savedAt || 0;
     for (const r of remotes) {
-      if (!r || r.format !== "trellis-sync") continue;
-      for (const k of ["tasks", "projects"]) for (const o of Object.values(toMap(r[k]))) { const cur = out[k][o.id]; if (!cur || stamp(o) > stamp(cur)) out[k][o.id] = o; }
+      if (!r || (r.format && r.format !== "trellis-sync")) continue;
+      for (const k of ["tasks", "projects"]) for (const o of Object.values(toMap(r[k]))) { if (!o || !o.id) continue; const cur = out[k][o.id]; if (!cur || stamp(o) > stamp(cur)) out[k][o.id] = o; }
       Object.entries(r.tombstones || {}).forEach(([id, at]) => { out.tombstones[id] = Math.max(+out.tombstones[id] || 0, +at || 0); });
-      const rAt = +r.settingsUpdatedAt || +r.savedAt || 0; if (r.settings && rAt > settingsAt) { out.settings = r.settings; settingsAt = rAt; }
+      const rAt = +r.settingsUpdatedAt || +r.savedAt || 0; if (r.settings && Object.keys(r.settings).length && rAt > settingsAt) { out.settings = r.settings; settingsAt = rAt; }
     }
     for (const [id, at] of Object.entries(out.tombstones)) for (const k of ["tasks", "projects"]) if (out[k][id] && stamp(out[k][id]) <= at) delete out[k][id];
-    out.tasks = Object.values(out.tasks); out.projects = Object.values(out.projects);
     return out;
   }
 
@@ -474,9 +475,11 @@ const TrellisPlatform = (() => {
 
   // Google Drive (OAuth 2.0 + PKCE; drive.file scope by default).
   const G = { access: null, exp: 0, pending: null };
-  const gClientId = () => (cfg.sync.gdrive.clientId || (W.TRELLIS_BUILD && W.TRELLIS_BUILD.googleClientId) || "").trim();
+  const buildClientId = () => { const b = W.TRELLIS_BUILD || {}; return ((b.googleClientIds || {})[env().kind] || b.googleClientId || "").trim(); };
+  const gClientId = () => (cfg.sync.gdrive.clientId || buildClientId()).trim();
   const gScope = () => cfg.sync.gdrive.fullDrive ? "https://www.googleapis.com/auth/drive" : "https://www.googleapis.com/auth/drive.file";
-  const gRedirectMobile = () => (W.TRELLIS_BUILD && W.TRELLIS_BUILD.googleRedirect) || "com.trellis.app:/oauth2redirect";
+  // Google requires the package name (Android) / bundle id (iOS) as the custom scheme.
+  const gRedirectMobile = () => (W.TRELLIS_BUILD && W.TRELLIS_BUILD.googleRedirect) || "app.trellis.tasks:/oauth2redirect";
   async function gToken() {
     if (G.access && Date.now() < G.exp - 60000) return G.access;
     const refresh = await secrets.get("gdrive-refresh"); if (!refresh) throw new Error("Sign in to Google Drive first.");
@@ -541,7 +544,7 @@ const TrellisPlatform = (() => {
     id: "gdrive", label: "Google Drive", appsOnly: true,
     available: () => env().app,
     settingsHTML: () => `<p class="muted pf-note">Trellis stores its sync files in a “Trellis Sync” folder in your Drive, the same layout the claude.ai Drive connector uses. You need your own OAuth client ID: see docs/google-oauth.md.</p>
-      <div class="fl-grid pf-grid"><label class="fl-field">OAuth client ID<input class="ctl" placeholder="${esc2((W.TRELLIS_BUILD && W.TRELLIS_BUILD.googleClientId) || "1234-abc.apps.googleusercontent.com")}" value="${esc2(cfg.sync.gdrive.clientId)}" data-act-change="pf-set" data-k="sync.gdrive.clientId"></label>
+      <div class="fl-grid pf-grid"><label class="fl-field">OAuth client ID<input class="ctl" placeholder="${esc2(buildClientId() || "1234-abc.apps.googleusercontent.com")}" value="${esc2(cfg.sync.gdrive.clientId)}" data-act-change="pf-set" data-k="sync.gdrive.clientId"></label>
       ${env().tauri ? `<label class="fl-field">Client secret (desktop clients only)<input class="ctl" type="password" placeholder="${S_SET.has("gdrive-client-secret") ? "Saved. Type to replace" : "Optional"}" data-act-change="pf-secret" data-key="gdrive-client-secret"></label>` : ""}</div>
       <label class="switch"><input type="checkbox" ${cfg.sync.gdrive.fullDrive ? "checked" : ""} data-act-change="pf-set" data-k="sync.gdrive.fullDrive" data-type="bool"><span>Allow access to all of Drive<div class="sub">Only needed to read sync files written by the claude.ai Drive connector. Otherwise Trellis can only see files it created.</div></span></label>
       <div class="pf-inline">${S_SET.has("gdrive-refresh") ? `<span class="chip">Signed in</span><button type="button" class="btn sm" data-act="pf" data-do="gdrive-signout">Sign out</button>` : `<button type="button" class="btn sm primary" data-act="pf" data-do="gdrive-signin">Sign in with Google</button>`}</div>`,
@@ -553,12 +556,13 @@ const TrellisPlatform = (() => {
     const baseUrl = (cfg.sync.selfhosted.url || "").trim().replace(/\/+$/, ""); const token = await secrets.get("selfhosted-token");
     if (!baseUrl) throw new Error("Enter your sync server address first.");
     const bad = checkUrl(baseUrl); if (bad) throw new Error(bad);
-    if (typeof W.createSelfHostedProvider === "function") return W.createSelfHostedProvider({ baseUrl, token, fetch: env().app ? nativeFetch : undefined });
+    const factory = typeof W.createSelfHostedProvider === "function" ? W.createSelfHostedProvider : (typeof TrellisSyncHttp !== "undefined" && TrellisSyncHttp.createSelfHostedProvider) || null; // eslint-disable-line no-undef
+    if (factory) return factory({ baseUrl, token, fetch: env().app ? nativeFetch : undefined });
     const H = { Authorization: `Bearer ${token || ""}`, "Content-Type": "application/json" };
     const call = async (method, body) => { const r = await http(`${baseUrl}/v1/data`, { method, headers: H, body: body ? JSON.stringify(body) : null }); if (r.status === 401 || r.status === 403) throw new Error("The sync server rejected the token."); if (r.status === 404) return null; if (r.status < 200 || r.status >= 300) throw new Error(`Sync server error (HTTP ${r.status}).`); return r.text ? JSON.parse(r.text) : null; };
-    return { pull: () => call("GET"), push: s => call("PUT", s), health: async () => { await call("GET"); return { ok: true }; } };
+    return { pull: async () => ({ snapshot: await call("GET"), etag: null }), push: s => call("PUT", s), health: async () => ({ ok: true }) };
   }
-  const unwrapSnap = r => r && (r.format === "trellis-sync" ? r : (r.merged || r.snapshot || r.data || null));
+  const unwrapSnap = r => r && (r.format === "trellis-sync" ? r : (r.snapshot || r.merged || null));
   PROVIDERS.push({
     id: "selfhosted", label: "Trellis Sync Server (self-hosted)",
     available: () => true,
@@ -567,11 +571,11 @@ const TrellisPlatform = (() => {
       <label class="fl-field">Access token<input class="ctl" type="password" placeholder="${S_SET.has("selfhosted-token") ? "Saved. Type to replace" : ""}" data-act-change="pf-secret" data-key="selfhosted-token"></label></div>
       <div class="pf-inline"><button type="button" class="btn sm" data-act="pf" data-do="selfhosted-test">Test connection</button></div>`,
     sync: async local => {
+      // The server merges what we upload with its copy; then we read the merged result back.
       const c = await selfHostedClient();
       const pushed = await c.push(local);
-      let merged = unwrapSnap(pushed);
-      if (!merged) merged = unwrapSnap(await c.pull());
-      return { merged: merged ? mergeAll(local, [merged]) : local, stats: { server: true } };
+      const merged = unwrapSnap(await c.pull());
+      return { merged: merged ? mergeAll(local, [merged]) : local, stats: Object.assign({ server: true }, pushed && pushed.stats) };
     },
   });
 
@@ -587,7 +591,7 @@ const TrellisPlatform = (() => {
   function buildSnap() {
     const fn = syncFn("buildSnapshot");
     let s = fn ? fn({ deviceId: cfg.deviceId, deviceName: cfg.deviceName }) : null;
-    if (!s) s = { format: "trellis-sync", version: 1, tasks: Object.values(S.tasks), projects: Object.values(S.projects), settings: S.settings, tombstones: {} };
+    if (!s) s = { format: "trellis-sync", version: 1, tasks: Object.assign({}, S.tasks), projects: Object.assign({}, S.projects), settings: S.settings, tombstones: {} };
     return Object.assign({ format: "trellis-sync", version: 1, deviceId: cfg.deviceId, deviceName: cfg.deviceName, savedAt: Date.now() }, s);
   }
   function applySnap(snap) {
@@ -797,7 +801,7 @@ const TrellisPlatform = (() => {
     "folder-pick": async () => { const pth = await invoke("sync_folder_pick"); if (pth) { folderState.path = pth; refreshSection(); runSync("manual"); } },
     "gdrive-signin": async () => { try { await gSignIn(); toastSafe("Signed in to Google Drive"); refreshSection(); runSync("manual"); } catch (e) { toastSafe(e.message); } },
     "gdrive-signout": async () => { await secrets.del("gdrive-refresh"); S_SET.delete("gdrive-refresh"); G.access = null; cfg.sync.gdrive.folderId = ""; saveCfg(); refreshSection(); },
-    "selfhosted-test": async () => { try { const c = await selfHostedClient(); await (c.health ? c.health() : c.pull()); toastSafe("Connected to the sync server"); } catch (e) { toastSafe(e.message); } },
+    "selfhosted-test": async () => { try { const c = await selfHostedClient(); if (c.health) await c.health(); await c.pull(); toastSafe("Connected to the sync server"); } catch (e) { toastSafe(e.message); } },
     "test-notify": () => nativeNotify("Trellis notifications are on", "Reminders will appear like this."),
     "open-capture": () => invoke("open_capture_window"),
     "ics-remove": el => { cfg.ics.feeds = cfg.ics.feeds.filter(f => f.id !== el.dataset.v); delete icsCache[el.dataset.v]; saveIcs(); saveCfg(); refreshSection(); if (has("scheduleRender")) scheduleRender(); },

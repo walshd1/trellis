@@ -1,0 +1,241 @@
+# Trellis apps: desktop, mobile and installable web
+
+The same web app in `app/` runs in four places. The claude.ai artifact loads `app/index.html` as is.
+The other three are built by `scripts/build-web.js`, which adds offline copies of the libraries,
+`js/platform.js` (notifications, sync, capture, calendar feeds, AI keys) and a platform flag.
+
+| Build | Command | Output | Shell |
+|---|---|---|---|
+| Installable web app (PWA) | `node scripts/build-web.js pwa` | `dist/web-pwa` | Browser + service worker |
+| Desktop | `node scripts/build-web.js desktop` | `dist/web-desktop` | Tauri v2 (`desktop/`) |
+| Android, iOS, iPadOS | `node scripts/build-web.js mobile` | `dist/web-mobile` | Capacitor 6 (`mobile/`) |
+| Plain web copy | `node scripts/build-web.js web` | `dist/web` | Any static host |
+
+Data stays on your device unless you turn on a sync option. Nothing is sent anywhere by default.
+
+---
+
+## Install
+
+### Installable web app (PWA)
+
+Open the GitHub Pages site for this repository (deployed by `.github/workflows/pages.yml`) in Chrome, Edge,
+Safari or Firefox:
+
+- **Chrome / Edge (Windows, macOS, Linux, ChromeOS, Android):** click the install icon in the address bar, or
+  menu → *Install Trellis*.
+- **Safari on iPhone / iPad:** Share → *Add to Home Screen*.
+- **Safari on macOS (Sonoma or later):** File → *Add to Dock*.
+
+After the first visit the app opens without a connection. On Android, installing the PWA also adds
+Trellis to the share sheet. The PWA can't schedule notifications while it's closed (browsers don't allow
+it); install the desktop or mobile app for that.
+
+### Windows
+
+Download `Trellis_<version>_x64-setup.exe` (or the `.msi`) from the latest release. Unsigned builds show
+*Windows protected your PC*: click **More info → Run anyway**.
+
+### macOS
+
+Download `Trellis_<version>_universal.dmg`, open it and drag Trellis to Applications.
+
+Unless the release was signed and notarized (see *Signing* below), macOS blocks the first launch:
+
+1. Open Trellis once; macOS says it can't be opened.
+2. Open **System Settings → Privacy & Security**, scroll to *Trellis was blocked*, click **Open Anyway**,
+   then confirm.
+
+Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Trellis.app`.
+
+### Linux
+
+Use the `.AppImage` (make it executable, then run it), the `.deb` (`sudo apt install ./Trellis_*.deb`) or
+the `.rpm`. The tray icon needs an AppIndicator-capable desktop (GNOME needs the *AppIndicator* extension).
+
+### Android (sideloading)
+
+1. On your phone, download `Trellis-<version>-android.apk` (or `-android-debug.apk`) from the release.
+2. Open it. Android asks to allow installs from your browser or file manager: **Settings → Allow from this
+   source**, then go back and tap **Install**.
+3. Open Trellis and allow notifications when asked. On Android 12+ also allow **Alarms & reminders**
+   (Settings → Apps → Trellis) so reminders fire at the exact minute.
+
+The debug APK is signed with a throwaway debug key, so a later release-signed APK can't update it: uninstall
+first (export a backup from Settings → Data before you do).
+
+### iPhone and iPad
+
+Apple only runs apps signed for your device. Options:
+
+- **TestFlight / App Store:** if the maintainer publishes it there.
+- **Ad-hoc IPA:** when the release has `Trellis-<version>-ios.ipa`, install it with Apple Configurator,
+  Xcode (*Devices and Simulators* → drag the IPA) or a tool such as AltStore. Your device must be in the
+  provisioning profile.
+- **Build it yourself (free Apple ID works, apps expire after 7 days):**
+  ```bash
+  npm ci && cd mobile && npm ci
+  node scripts/setup-native.js ios     # generates ios/, patches it, runs cap sync (pod install)
+  npx cap open ios                     # opens Xcode
+  ```
+  In Xcode select the *App* target → *Signing & Capabilities* → choose your team, then Run on your device.
+
+---
+
+## Using the apps
+
+### Reminders and notifications
+
+Every time you save a task (and when the app starts) Trellis hands the next 14 days of reminders — up to
+60 — to the operating system and cancels ones that no longer apply.
+
+- **Desktop:** closing the window keeps Trellis in the tray, and a small scheduler in the app fires the
+  notifications on time. Use **Quit** in the tray menu to exit. Turn on **Launch at login** in
+  Settings → *App: notifications, sync and capture* so reminders survive a restart. Desktop
+  notifications don't have buttons; open Trellis from the tray to use the reminder card's Done / Snooze /
+  Open.
+- **Android / iOS:** notifications are scheduled with the system, so they fire even when Trellis is closed.
+  Long-press (or expand) a notification for **Done**, **Snooze 10 min** and **Open**.
+
+### Quick capture
+
+| Where | How |
+|---|---|
+| Anywhere (all apps) | Open a link like `trellis://add?text=Call%20Ana%20fri%203pm%20@phone` |
+| Desktop | **Ctrl+Shift+Space** (Windows/Linux) or **Cmd+Shift+Space** (macOS) opens a small always-on-top capture box; also in the tray menu → *Quick capture*. Change the shortcut in Settings. |
+| Android | Share text or a link from any app → **Trellis** |
+| iPhone / iPad | Apple Shortcuts (below) |
+| PWA on Android | Share → **Trellis** (after installing the PWA) |
+| Scripts on desktop | Optional local endpoint (below) |
+
+Captured text goes to the Inbox and uses quick-add syntax, so dates, `@contexts`, `#tags` and priorities
+are recognised. Supported link parameters: `text`, `title`, `url` (appended to the text) and `notes`.
+`trellis://open?id=<task id>` opens a task.
+
+#### Apple Shortcuts: "Add to Trellis"
+
+1. Open **Shortcuts** → **+** → name it *Add to Trellis*.
+2. Add **Ask for Input** (Input Type: Text, Prompt: *What do you need to do?*).
+   To use it from the share sheet instead, tap the info button → turn on **Show in Share Sheet** and accept
+   *Text* and *URLs*; then use **Shortcut Input** instead of *Ask for Input*.
+3. Add **URL Encode** with the provided input.
+4. Add **Text**: `trellis://add?text=` followed by the *URL Encoded Text* variable.
+5. Add **Open URLs** with that text.
+6. Optional: add it to the Home Screen, or say "Hey Siri, Add to Trellis".
+
+The same `trellis://add?text=` link works from Raycast, Alfred, Keyboard Maestro, Tasker or a browser
+bookmarklet:
+`javascript:location.href='trellis://add?text='+encodeURIComponent(document.title+' '+location.href)`.
+
+#### Local capture endpoint (desktop, off by default)
+
+Settings → *Quick capture* → **Local capture endpoint for scripts**. Trellis then listens on
+`127.0.0.1` only (never on the network) and requires a random token, shown in Settings with a ready-made
+command:
+
+```bash
+curl -X POST http://127.0.0.1:<port>/capture \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"text":"Renew passport next month #admin"}'
+```
+
+`GET /health` checks it's running. Requests from web pages are refused.
+
+### Sync
+
+Pick one option in Settings → *App: notifications, sync and capture* → **Sync with**. Trellis syncs when it
+opens, when you return to it, every 5 minutes while open and 30 seconds after you make changes. Each device
+writes its own file, `Trellis Sync/trellis-sync-<device id>.json`; a sync reads every device's file,
+merges, and writes its own. The same layout is used by every option, including the claude.ai Drive
+connector, so you can move between them.
+
+| Option | Apps | Set up |
+|---|---|---|
+| **Folder** | Desktop | Choose a folder inside Dropbox, iCloud Drive, OneDrive or Google Drive for desktop. Trellis creates `Trellis Sync` inside it and can only read and write `trellis-sync-*.json` files there. |
+| **WebDAV / Nextcloud** | All (PWA needs CORS on the server) | Folder address, username and an **app password**. Nextcloud: *Settings → Security → Devices & sessions → Create new app password*; the address is shown under *Files → Settings → WebDAV* (for example `https://cloud.example.com/remote.php/dav/files/ana/`). |
+| **Google Drive** | Desktop, Android, iOS | Needs your own OAuth client ID: follow [google-oauth.md](google-oauth.md), paste the client ID (and on desktop the client secret), then **Sign in with Google**. |
+| **Trellis Sync Server** | All | Run `server/` (see `server/README.md`), then enter its address and access token. Use `https://`; plain `http://` is accepted only for local-network addresses (localhost, 10.x, 172.16–31.x, 192.168.x, 100.64/10, `*.local`). |
+
+Passwords, tokens and refresh tokens are stored in the system keychain on desktop (Keychain, Credential
+Manager, Secret Service) and in the Keychain / Android Keystore on mobile — never in the synced data.
+
+### Calendar feeds (ICS overlay)
+
+Desktop and mobile apps can show events from other calendars beside your tasks: Settings → *Calendar
+feeds* → paste a secret iCal address (`https://…` or `webcal://…`). Where to find it:
+
+- **Google Calendar:** Settings → *your calendar* → *Integrate calendar* → **Secret address in iCal format**.
+- **Outlook.com / Microsoft 365:** Settings → Calendar → *Shared calendars* → **Publish a calendar** → ICS link.
+- **iCloud:** Calendar app → share calendar → **Public Calendar** → copy link.
+
+Feeds are read-only and refresh every 30 minutes. Daily, weekly (with weekdays), monthly and yearly repeats,
+all-day events, exceptions and moved occurrences are supported. The calendar view reads them through the
+global `externalCalendarEvents(rangeStart, rangeEnd)`.
+
+### AI with your own key
+
+Off by default. In the apps, Settings → *AI with your own key* lets you use **Anthropic**, any
+**OpenAI-compatible** endpoint (OpenAI, OpenRouter, Ollama, LM Studio…) or **Google Gemini** for Suggest
+steps, Paste list (brain dump), Clarify and the review suggestions. Enter a base URL (optional), model and
+key; the key stays on the device. Trellis sends the text of the task or list you're working on, and only
+when you click an AI button.
+
+---
+
+## Privacy
+
+- No analytics, tracking or crash reporting.
+- Without sync, all data stays on the device (IndexedDB in the apps).
+- With sync, data goes only to the place you chose; the self-hosted server and WebDAV options keep it on
+  infrastructure you control. Google Drive uses the `drive.file` scope, so Trellis can only see files it
+  created (unless you allow full Drive access to read files written by the claude.ai connector).
+- Calendar feeds are fetched directly from the address you entered.
+- AI requests go directly from your device to the provider you chose, only when you click.
+- The desktop capture endpoint is off by default and bound to 127.0.0.1 with a token.
+
+---
+
+## Building from source
+
+```bash
+npm ci                                  # root: vendored libraries + Playwright for tests
+node scripts/build-web.js icons         # regenerate icons (already committed)
+
+# Desktop (needs Rust; on Linux: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev)
+cd desktop && npm ci && npx tauri dev   # or: npx tauri build
+
+# Android (needs JDK 17 + Android SDK) / iOS (needs macOS + Xcode + CocoaPods)
+cd mobile && npm ci
+node scripts/setup-native.js android && npx cap open android
+node scripts/setup-native.js ios && npx cap open ios
+```
+
+`mobile/android` and `mobile/ios` are generated (`npx cap add`) and patched by
+`mobile/scripts/setup-native.js`: deep links, the OAuth redirect scheme, the Android share target,
+notification permissions, icons and optional release signing. They aren't committed; CI regenerates them.
+
+Tests: `npm test` (includes `app/test/platform.smoke.js`, which builds and serves the PWA) and
+`npm run test:build`. Desktop: `cd desktop/src-tauri && cargo test --lib`.
+
+## Release builds and signing
+
+Push a tag `v*` (or run *Release* manually) to build everything into a draft GitHub Release. Signing is
+optional; each step runs only if its secrets exist.
+
+| Secret / variable | Used for |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Signed release APK (otherwise a debug APK) |
+| `APPLE_CERT_P12_BASE64`, `APPLE_CERT_PASSWORD`, `APPLE_PROVISIONING_PROFILE_BASE64`, `APPLE_TEAM_ID` | Signed iOS IPA (an unsigned `.xcarchive` is always built) |
+| `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` | macOS code signing (Developer ID Application certificate, base64 .p12) |
+| `APPLE_ID`, `APPLE_PASSWORD` (app-specific password), `APPLE_TEAM_ID` | macOS notarization |
+| Variable `TRELLIS_GOOGLE_CLIENT_ID` | Default Google OAuth client ID baked into builds |
+| Variable `TRELLIS_GOOGLE_IOS_SCHEME` | iOS reversed client ID URL scheme for Google sign-in |
+
+Create the Android keystore once:
+`keytool -genkeypair -v -keystore trellis.keystore -alias trellis -keyalg RSA -keysize 4096 -validity 10000`,
+then `base64 -w0 trellis.keystore` → `ANDROID_KEYSTORE_BASE64`.
+
+iOS signing steps: in the Apple Developer portal create an App ID `app.trellis.tasks`, an *Apple
+Distribution* certificate (export it from Keychain Access as .p12 → base64 → `APPLE_CERT_P12_BASE64`) and an
+Ad Hoc or App Store provisioning profile for that App ID (base64 → `APPLE_PROVISIONING_PROFILE_BASE64`).
+The export method (ad-hoc / app-store / enterprise) is read from the profile.
