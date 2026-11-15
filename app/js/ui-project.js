@@ -241,7 +241,7 @@
         const renaming = g.sec && u.rename === "sec:" + g.sec.id;
         const flowTag = g.sec && p.flow === "per-section" ? `<button class="chip btnchip pj-secflow" data-act="pj-sec-flow" data-v="${esc(g.sec.id)}" ${R.ro ? "disabled" : ""} title="Section flow mode">${g.sec.flow === "sequential" ? "Sequential" : "Parallel"}</button>` : "";
         const tools = g.sec && !R.ro ? `<span class="pj-sectools">${u.confirm === "secdel:" + g.sec.id ? `<button class="btn danger sm" data-act="pj-sec-del" data-v="${esc(g.sec.id)}">Delete section</button><button class="btn sm" data-act="pj-back">Keep</button>` : `<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${esc(g.sec.id)}" aria-label="Rename section" title="Rename">${ic("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${esc(g.sec.id)}" aria-label="Delete section" title="Delete section (tasks move to No section)">${ic("trash")}</button>`}</span>` : "";
-        head = `<div class="group-h pj-sec-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse section">${ic("arrowr")}</button>${renaming ? `<form data-form="pj-sec-name" data-v="${esc(g.sec.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(g.sec.name)}" aria-label="Section name"></form>` : `<span>${g.sec ? esc(g.sec.name) : "No section"}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools}</div>`;
+        head = `<div class="group-h pj-sec-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse section">${ic("arrowr")}</button>${renaming ? `<form data-form="pj-sec-name" data-v="${esc(g.sec.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(g.sec.title || g.sec.name || "")}" aria-label="Section name"></form>` : `<span>${g.sec ? esc(g.sec.title || g.sec.name || "Untitled section") : "No section"}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools}</div>`;
       }
       h += `<div class="group pj-sec">${head}${collapsed ? "" : `<div class="list pj-sec-list" data-sec="${esc(g.id)}">${g.items.map(t => rowHTML(t, rowOpts(t))).join("")}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? "Drop tasks here" : "No tasks"}</p>` : ""}</div>`}</div>`;
     });
@@ -646,7 +646,7 @@
   ACT["form:pj-sec-name"] = form => {
     const p = (routeOwner() || {}).o; const s = p && (p.sections || []).find(x => x.id === form.dataset.v);
     const name = form.name.value.trim(); ui().rename = null;
-    if (s && name) { s.name = name; saveProject(p); }
+    if (s && name) { s.title = name; s.name = name; saveProject(p); }
     form.querySelector("input").blur(); scheduleRender();
   };
   ACT["pj-sec-flow"] = withP((p, el) => { const s = (p.sections || []).find(x => x.id === el.dataset.v); if (!s || p.status === "archived") return; s.flow = s.flow === "sequential" ? "parallel" : "sequential"; saveProject(p); });
@@ -659,7 +659,7 @@
   ACT["form:pj-add-sec"] = form => {
     const p = (routeOwner() || {}).o; const name = form.name.value.trim(); if (!p || !name || p.status === "archived") return;
     p.sections = p.sections || [];
-    const s = { id: newId(), name }; if (p.flow === "per-section") s.flow = "parallel";
+    const s = { id: newId(), title: name, name }; if (p.flow === "per-section") s.flow = "parallel";
     p.sections.push(s); saveProject(p); form.name.value = "";
     focusLater('[data-form="pj-add-sec"] input');
   };
