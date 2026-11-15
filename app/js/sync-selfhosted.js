@@ -13,15 +13,19 @@
     kind: "server",
     available: () => !window.TRELLIS_PLATFORM && !!(window.claude && window.claude.use),
     settingsHTML: () => `<p class="muted" style="margin:0;font-size:12px">Uses your self-hosted Trellis Sync Server. On the server, create a connector URL (POST /v1/mcp-url), then in claude.ai open Settings → Connectors → Add custom connector, paste the URL and name it “${SERVER}”. Sync runs only when you press Sync now.</p>`,
-    async sync(local) {
+    async sync(local, ctx = {}) {
       const mcp = await getMcp();
       if (!mcp) throw { code: "no_mcp", message: "Connectors aren't available in this view. Open Trellis on claude.ai." };
       const c = TrellisSyncHttp.createConnectorProvider(mcp, SERVER);
       try {
+        // End-to-end encryption: the server can't merge ciphertext, so merge here and upload a sealed copy (If-Match guarded).
+        if (typeof TrellisSync !== "undefined" && TrellisSync.getCodec().on) return await TrellisSync.runServerSync({ client: c, local, since: ctx.since, now: ctx.now });
         const res = await c.push(local);
         const { snapshot } = await c.pull();
         return { merged: snapshot, stats: res && res.stats ? res.stats : undefined };
       } catch (e) {
+        if (e && (e.code === "needs_passphrase" || e.code === "bad_passphrase" || e.code === "no_crypto")) throw e;
+        if (e && e.status === 409 && e.body && e.body.encrypted) throw e;
         const msg = String(e && e.message || "");
         const code = /not_in_manifest|approval/.test(msg) ? "not_in_manifest" : /server_not_connected|not connected/.test(msg) ? "server_not_connected" : /needs_reauth/.test(msg) ? "needs_reauth" : "tool_error";
         throw { code, message: msg || "The Trellis Sync server didn't respond." };

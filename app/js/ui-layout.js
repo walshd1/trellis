@@ -26,11 +26,18 @@ function renderTabbar() {
   const h = tab("inbox", "inbox", L("nav.inbox"), !navOpen && r === "inbox", inbox || "")
     + tab("focus", "focus", L("nav.focus"), !navOpen && r === "focus", "")
     + `<button type="button" class="tab-cap" data-act="capture" aria-label="${esc(L("tab.capture"))}"><span class="tab-cap-btn">${ic("plus")}</span><span>${esc(L("tab.capture"))}</span></button>`
-    + tab("review-home", "review", L("nav.review"), !navOpen && ["review-home", "review", "daily"].includes(r), reviewDue ? "•" : "")
+    + slotTab(tab, r, navOpen, reviewDue)
     + `<button type="button" class="tab-b ${navOpen ? "on" : ""}" data-act="menu" aria-expanded="${navOpen}" aria-controls="side">${ic("grid")}<span>${esc(L("tab.more"))}</span></button>`;
   if (h !== tabHTML) { tabHTML = h; el.innerHTML = h; }
 }
 
+/* Fourth slot (Mindwtr Quick Access): Review by default; any sidebar view can take its place (Settings → Sidebar). */
+function slotTab(tab, r, navOpen, reviewDue) {
+  const key = lpGet("tabSlot", "review");
+  const cat = typeof navCatalog === "function" ? navCatalog() : null; const it = cat && cat.items[key];
+  if (!it || key === "review") return tab("review-home", "review", L("nav.review"), !navOpen && ["review-home", "review", "daily"].includes(r), reviewDue ? "•" : "");
+  return tab(it.route, it.icon, it.label, !navOpen && (r === it.route || (key === "projects" && r.startsWith("project-"))), "");
+}
 /* ---------- capture sheet (full screen on phones, centred card on wide screens) ---------- */
 function captureDest(p) {
   if (p.newProjectName) return L("capture.newProject", { name: p.newProjectName.replace(/_/g, " ") });
@@ -61,16 +68,29 @@ function openCapture(text = "") {
   const ta = $("#capText"); ta.value = text; capturePreview(); setTimeout(() => ta.focus(), 20);
 }
 function closeCapture() { const w = $("#capSheet"); if (!w || w.hidden) return false; w.hidden = true; w.innerHTML = ""; document.body.classList.remove("cap-open"); const b = $("#tabbar .tab-cap"); if (b && isPhone()) b.focus(); return true; }
-function saveCapture() {
+/** opts.keep: stay open for the next capture (Mindwtr Shift+Enter); opts.open: open the new task in the editor (Ctrl/Cmd+Enter). */
+function saveCapture(opts = {}) {
   const ta = $("#capText"); if (!ta) return;
   const v = ta.value; if (!v.trim()) { ta.focus(); return; }
-  quickAdd(v, { status: "inbox" }); closeCapture();
+  const t = quickAdd(v, { status: "inbox" });
+  if (opts.keep) { ta.value = ""; ta.style.height = ""; capturePreview(); ta.focus(); return; }
+  closeCapture();
+  if (opts.open && t && typeof openDrawer === "function") openDrawer(t.id);
+}
+/** Quick-add Enter keys (Mindwtr add dialog): Enter saves; Shift+Enter saves and keeps the field open; Ctrl/Cmd+Enter saves and
+    opens the editor. Shift+Enter still adds a line once the text already has several lines (pasted lists stay editable).
+    Returns "save" | "keep" | "open" | null (null: let the textarea insert a newline). */
+function qaKeyIntent(e, el) {
+  if (e.key !== "Enter" || e.isComposing || e.altKey) return null;
+  if (e.ctrlKey || e.metaKey) return "open";
+  if (e.shiftKey) return /\n/.test(el.value) ? null : "keep";
+  return "save";
 }
 ACT.capture = () => openCapture();
 ACT["cap-close"] = () => closeCapture();
 ACT["form:cap"] = () => saveCapture();
 document.addEventListener("input", e => { if (e.target.id === "capText") { const t = e.target; t.style.height = "auto"; t.style.height = Math.min(window.innerHeight * 0.45, t.scrollHeight) + "px"; capturePreview(); } });
-document.addEventListener("keydown", e => { if (e.target.id === "capText" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveCapture(); } });
+document.addEventListener("keydown", e => { if (e.target.id !== "capText") return; const k = qaKeyIntent(e, e.target); if (!k) return; e.preventDefault(); saveCapture({ keep: k === "keep", open: k === "open" }); });
 
 /* ---------- phone top bar search ---------- */
 ACT["search-open"] = () => { const top = $(".top"); top.classList.add("searching"); const i = $("#search"); if (i) i.focus(); };

@@ -6,14 +6,14 @@ I read Mindwtr's documentation and screenshots for behaviour only. I copied no M
 
 ## Summary
 
-**320 feature rows.** Present counts include the verified rows.
+**320 feature rows.** Present counts include the verified and fixed rows. Counts are as of the second parity pass (see "Changes since audit" at the end); the original audit had 178 Present, 54 Partial, 50 Missing, 15 Different by design.
 
 | Status | Rows |
 |---|---|
-| Present | 178 (of which **Verified in browser: 51**) |
-| Partial | 54 |
-| Missing | 50 |
-| Different by design | 15 |
+| Present | 233 (of which **Verified in browser: 50**, **Present (fixed) since the audit: 56**) |
+| Partial | 26 |
+| Missing | 22 |
+| Different by design | 16 |
 | Not applicable to a web page | 8 |
 | In progress (native) | 15 |
 
@@ -55,19 +55,19 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 9 | /note:text and /link:url | Adds description / link | `start/getting-started.md` | **Present** | parse.js (node check) |  |
 | 10 | /status tokens (/next /waiting /someday /reference /done /archived /inbox) | Sets status; explicit status wins over start-date rule | `start/getting-started.md` | **Present (Verified)** | verify Explicit-status-wins |  |
 | 11 | Backslash escaping (\@ \# …) | Keeps symbol literal | `start/getting-started.md` | **Present** | parse.js (node: "Call \@support") |  |
-| 12 | Trailing natural-language date becomes due | Only the end of the text is read; words kept unless Clean up is on (default off) | `use/desktop.md` | **Partial** | parse.js detectDates/cleanDates | Trellis defaults Clean up date text to ON (settings cleanDates !== false); Mindwtr default is off |
+| 12 | Trailing natural-language date becomes due | Only the end of the text is read; words kept unless Clean up is on (default off) | `use/desktop.md` | **Different by design** | parse.js cleanDates; Settings → Quick add "Clean up date text" | Trellis's default quick-add style is Todoist-like and strips recognised dates; the switch turns it off (Mindwtr defaults to off) |
 | 13 | Detect natural-language dates toggle | Setting to keep dates literal | `use/desktop.md` | **Present** | ui-flows.js settings "Detect natural dates" |  |
 | 14 | Localized date phrases (de, es, fr, ja, zh…) | Non-English date words detected when UI runs in that language | `use/desktop.md` | **Missing** | no non-English date words in parse.js | Parser is English-only |
 | 15 | Day-first numeric dates (26.06., 26.06.2026) | Accepted date formats | `use/desktop.md` | **Present** | parse.js (node: /due:26.06. → 2027-06-26) |  |
 | 16 | Live preview chips under capture field, warning chip | Shows what was recognised before saving | `start/getting-started.md` | **Present (Verified)** | main.js input handler → previewChips; verify QA-preview-chips |  |
 | 17 | Start date on new capture puts task in Next | Unless a status is chosen; Someday/Waiting lists keep status | `start/getting-started.md` | **Present (Verified)** | core.js createTask(implicitStatus) + Engine.applyEditRules; verify Start-date-clarifies |  |
-| 18 | Focus star beside Quick Add | Capture straight into Today's Focus (as Next) | `use/desktop.md` | **Missing** | no star control in #qaForm | No way to star at capture time |
-| 19 | Token autocomplete popup (@ # + ! % /) in capture and title | Suggestion list with arrow keys, Enter/Tab inserts | `use/desktop.md` | **Missing** | only <datalist> for people in drawer | No suggestion popup for tokens |
-| 20 | Add-task dialog keys (Shift+Enter keep open, Ctrl+Enter open editor) | Batch capture and open-in-editor shortcuts | `use/desktop.md` | **Partial** | main.js keydown: Enter saves; Shift+Enter inserts newline (batch) | No Ctrl+Enter save-and-open; no separate dialog |
+| 18 | Focus star beside Quick Add | Capture straight into Today's Focus (as Next) | `use/desktop.md` | **Present (fixed)** | ui-interact.js qa-star (Focus star beside quick add); ui-interact.smoke |  |
+| 19 | Token autocomplete popup (@ # + ! % /) in capture and title | Suggestion list with arrow keys, Enter/Tab inserts | `use/desktop.md` | **Present (fixed)** | ui-interact.js token suggestions for every quick-add style (@ # + ! % /), arrows/Enter/Tab; ui-interact.smoke |  |
+| 20 | Add-task dialog keys (Shift+Enter keep open, Ctrl+Enter open editor) | Batch capture and open-in-editor shortcuts | `use/desktop.md` | **Present (fixed)** | ui-layout.js qaKeyIntent + ui-interact.js #qa handler: Enter saves, Shift+Enter saves and keeps destination/sheet open, Ctrl/Cmd+Enter saves and opens the editor; Shift+Enter adds a line only when the text already has several lines; parity2.smoke |  |
 | 21 | Paste multi-line → one task per line; blank line keeps one task | Batch create with confirmation | `import/index.md` | **Present (Verified)** | ui-base.js batchAdd, parse.js parseBatch; verify Paste-multiline-batch |  |
 | 22 | Import .txt from capture UI | One quick-add line per task | `import/index.md` | **Present** | ui-flows.js openDump "Import .txt file" |  |
 | 23 | Mind Sweep guided capture | Prompts across work/home/people/errands/someday | `use/gtd-workflow.md` | **Present (Verified)** | ui-flows.js openSweep; verify Mind-sweep |  |
-| 24 | Quick Capture Destination picker | Shows/edits project, section or default Area before saving | `use/desktop.md` | **Missing** | — | No destination picker; no default capture Area setting |
+| 24 | Quick Capture Destination picker | Shows/edits project, section or default Area before saving | `use/desktop.md` | **Present (fixed)** | ui-interact.js qa-dest destination picker (Inbox, project, area); ui-interact.smoke |  |
 | 25 | Global quick-add hotkey | System-wide capture window | `use/desktop.md` | **In progress (native)** | platform.js pf-shortcut (Tauri) |  |
 | 26 | Tray icon capture / tray count | Background tray with Focus count | `use/desktop.md` | **In progress (native)** | desktop/src-tauri (not verified) |  |
 | 27 | Share sheet / share target to Inbox | Share text/links from other apps | `use/mobile.md` | **In progress (native)** | platform.js share-target handler |  |
@@ -76,7 +76,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 30 | Save audio attachments | Keep the voice note as attachment | `use/attachments.md` | **Missing** | — |  |
 | 31 | Home/lock-screen/macOS widgets | Focus list widgets with quick capture | `use/mobile.md` | **Not applicable to a web page** | — |  |
 | 32 | Android tile, voice actions, notification-bar capture, Tasker intents | OS capture surfaces | `use/mobile.md` | **Not applicable to a web page** | — |  |
-| 33 | Add Inbox item to a task's checklist | Right-click → Add to checklist…; inbox item trashed; Undo | `use/desktop.md` | **Missing** | — |  |
+| 33 | Add Inbox item to a task's checklist | Right-click → Add to checklist…; inbox item trashed; Undo | `use/desktop.md` | **Present (fixed)** | ui-interact.js task menu "Add to checklist…" → picker (cl-pick): unchecked step, Inbox item to Trash, Undo restores both; parity2.smoke |  |
 | 34 | Inbox session recap ("Completed in this session") | Collapsed list of items completed from Inbox this session | `use/desktop.md` | **Present** | ui-base.js BODY.inbox (S.sessionDone) |  |
 
 ### Clarify
@@ -107,39 +107,39 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 51 | Waiting "Not due yet" group by review/start date | Deferred follow-ups folded | `use/weekly-review.md` | **Present (Verified)** | Engine.followUpDue; verify |  |
 | 52 | Someday/Maybe list | Incubated ideas | `use/desktop.md` | **Present** | ui-base.js BODY.someday |  |
 | 53 | Someday sections (create, delete, group) | Named themes in Someday | `use/gtd-workflow.md` | **Present (Verified)** | ui-base.js form:sdsec; re-verified after blur | Inline add does not re-render until the field loses focus |
-| 54 | Move to section… (bulk) and Someday projects in sections | Picker incl. New section; Undo | `use/desktop.md` | **Partial** | ui-detail.js "Someday section" field | No bulk move; projects cannot be placed in Someday sections |
-| 55 | Collapsible Projects heading in Someday/Waiting | Project rows within those lists | `use/gtd-workflow.md` | **Partial** | BODY.someday "Someday projects" group | Waiting For shows no waiting projects; heading not collapsible |
+| 54 | Move to section… (bulk) and Someday projects in sections | Picker incl. New section; Undo | `use/desktop.md` | **Partial** | main.js bulk "Move to…" lists Someday sections (sd:<id>); ui-detail.js "Someday section" field | Projects still can't be placed in Someday sections (they show under a collapsible Someday projects heading) |
+| 55 | Collapsible Projects heading in Someday/Waiting | Project rows within those lists | `use/gtd-workflow.md` | **Present (fixed)** | ui-base.js projectsGroupHTML: collapsible Someday projects / Waiting projects headings |  |
 | 56 | Reference list | Notes-first rows and editor | `use/desktop.md` | **Present** | ui-base.js BODY.reference |  |
 | 57 | Reference multi-term literal search | All terms anywhere, case-insensitive | `use/desktop.md` | **Present (Verified)** | BODY.reference; verify Reference-multiterm-search |  |
-| 58 | Reference "Include archived projects" filter | Find material from closed projects | `use/desktop.md` | **Missing** | — |  |
-| 59 | Reference checklists never complete the item | Tick entries as records | `use/desktop.md` | **Partial** | steps editor shared with tasks | Not enforced specifically for Reference (unverified) |
-| 60 | Group control on all lists (context/area/project/tag) | Per-list grouping incl. Inbox/Waiting/Someday/Reference/Done | `use/contexts-tags.md` | **Partial** | ui-base.js groupSelect/groupBy (Next, Focus only) | No tag grouping; Inbox, Waiting, Someday, Reference, Done have no Group control |
-| 61 | Per-list remembered grouping and folded groups | Each list remembers its grouping/folds per device | `use/desktop.md` | **Partial** | S.ui.focusGroup / nextGroup / expanded | UI state is in-memory only (not persisted across reloads) |
-| 62 | Done grouping by completion date (Today, Yesterday, Previous 7 days, months) | Log-style grouping | `use/desktop.md` | **Partial** | ui-views.js BODY.history groups per calendar day | Per-day headings, no Yesterday/7-day/month buckets |
-| 63 | Sort control on lists (due, start, review, priority, estimate, title, created, completion) | Sort dropdown per list; per project synced | `use/desktop.md` | **Partial** | ui-project.js pj-sort (projects, saved filters) | Inbox/Next/Waiting/Someday/Done have fixed sort |
-| 64 | Details toggle (first description line in rows) | Show/hide description preview | `use/desktop.md` | **Missing** | — | Rows show a note icon only |
-| 65 | List density Comfortable/Compact/Condensed + Ctrl+Shift+C | Row density setting and shortcut | `use/desktop.md` | **Present (Verified)** | parity.js cycleDensity; verify Density-cycle-shortcut | Third option is "Spacious", not "Condensed" |
+| 58 | Reference "Include archived projects" filter | Find material from closed projects | `use/desktop.md` | **Present (fixed)** | ui-base.js BODY.reference "Include archived projects (n)" switch (off by default); parity2.smoke |  |
+| 59 | Reference checklists never complete the item | Tick entries as records | `use/desktop.md` | **Present** | No rule completes a task from its checklist (code check: no steps-complete auto-completion), so Reference checklists are records |  |
+| 60 | Group control on all lists (context/area/project/tag) | Per-list grouping incl. Inbox/Waiting/Someday/Reference/Done | `use/contexts-tags.md` | **Present (fixed)** | ui-base.js listToolbarHTML/toolbarList on Inbox, Focus, Next, Waiting, Someday, Reference, History, search and saved filters (incl. tag and completion-date grouping) |  |
+| 61 | Per-list remembered grouping and folded groups | Each list remembers its grouping/folds per device | `use/desktop.md` | **Partial** | ui-base.js lpGet/lpSet sort:/group:/details: per view, sidebar folds (trellis-layout-v1 in localStorage) | Grouping, sort and details persist per device; folded group headings (S.ui.expanded) are still in-memory |
+| 62 | Done grouping by completion date (Today, Yesterday, Previous 7 days, months) | Log-style grouping | `use/desktop.md` | **Present (fixed)** | ui-views.js BODY.history groups by completion date (Today, Yesterday, Previous 7 days, months) via groupBy("completed"); parity2.smoke |  |
+| 63 | Sort control on lists (due, start, review, priority, estimate, title, created, completion) | Sort dropdown per list; per project synced | `use/desktop.md` | **Present (fixed)** | ui-base.js SORTS + ltb-sort on every list toolbar (due, start, review, priority, estimate, title, created, completed) |  |
+| 64 | Details toggle (first description line in rows) | Show/hide description preview | `use/desktop.md` | **Present (fixed)** | ui-base.js detailsOn / ltb-details per view |  |
+| 65 | List density Comfortable/Compact/Condensed + Ctrl+Shift+C | Row density setting and shortcut | `use/desktop.md` | **Present (fixed)** | ui-layout.js adds Condensed to DENSITIES; Settings and list toolbar | Spacious is kept as a fourth option |
 | 66 | Drag task onto sidebar status lists (Inbox, Someday, Waiting, Reference, History) | Change status by drop, Undo | `use/desktop.md` | **Partial** | ui-project.js sidebar drop (projects/areas only) | Status lists are not drop targets |
 | 67 | Postponement hourglass badge after 3 pushes | Nudge to re-clarify | `use/desktop.md` | **Present** | ui-base.js rowMeta pushCount |  |
-| 68 | Copy Title / Copy task details / Ctrl+C on highlighted task | Clipboard actions with toast | `use/desktop.md` | **Missing** | main.js (Vim yy/yi only) |  |
+| 68 | Copy Title / Copy task details / Ctrl+C on highlighted task | Clipboard actions with toast | `use/desktop.md` | **Present (fixed)** | ui-detail.js Copy title / Copy details / Copy link; ui-interact.js menu copy + Ctrl/Cmd+C |  |
 | 69 | Rename task inline from ⋯ menu | Enter saves, Esc cancels | `use/desktop.md` | **Different by design** | main.js F2 opens drawer and focuses title | Title edits happen in the drawer |
-| 70 | Right-click context menus on tasks/projects | Task actions, Move to, Dates, Priority panels | `use/desktop.md` | **Missing** | no contextmenu handler |  |
-| 71 | Ctrl/Cmd-click and Shift-click multi-select | Select without Select mode; range select | `use/desktop.md` | **Missing** | selection via x key or checkbox only |  |
+| 70 | Right-click context menus on tasks/projects | Task actions, Move to, Dates, Priority panels | `use/desktop.md` | **Present (fixed)** | ui-interact.js context menu (Open, Complete, Focus, Status, Move to project, Dates, Priority, labels, copy, archive, cancel, trash) |  |
+| 71 | Ctrl/Cmd-click and Shift-click multi-select | Select without Select mode; range select | `use/desktop.md` | **Present (fixed)** | ui-interact.js Ctrl/Cmd-click toggle and Shift-click range select |  |
 | 72 | History with Done and Archived tabs | Short-term log and filed history | `use/desktop.md` | **Present (Verified)** | ui-views.js BODY.history |  |
 | 73 | Archived Tasks / Projects switch | Restore reactivates project; delete to Trash | `use/desktop.md` | **Present** | BODY.history "Completed projects" tab; proj-reactivate |  |
-| 74 | Open archived task read-only | View notes without restoring | `use/desktop.md` | **Partial** | drawer opens archived tasks | Editable, not read-only |
-| 75 | Correct completion timestamp after completing | Click Completed timestamp | `use/desktop.md` | **Partial** | ui-detail.js d-backdate ("Complete as of an earlier time") | Only at completion time; cannot edit after the fact |
+| 74 | Open archived task read-only | View notes without restoring | `use/desktop.md` | **Present (fixed)** | ui-detail.js renderDrawer: archived tasks open read-only (inert body + banner) |  |
+| 75 | Correct completion timestamp after completing | Click Completed timestamp | `use/desktop.md` | **Present (fixed)** | ui-detail.js d-done-edit (change when a done task was completed) |  |
 | 76 | Restore archived task to Inbox | Row restore action | `use/desktop.md` | **Present (Verified)** | ACT hist-restore; verify Archived-restore-to-inbox |  |
 | 77 | Trash: restore, delete permanently (confirm), Clear Trash | Deleted tasks and projects | `use/desktop.md` | **Present (Verified)** | ui-views.js BODY.trash; verify Trash-restore-purge-confirm |  |
-| 78 | Trash multi-select restore/delete | Select / Select all | `use/desktop.md` | **Missing** | — |  |
-| 79 | Trash auto-purge after 90 days | Fixed retention | `use/desktop.md` | **Partial** | Engine.trashDaysLeft; settings trashDays | Default 30 days (configurable) |
+| 78 | Trash multi-select restore/delete | Select / Select all | `use/desktop.md` | **Present (fixed)** | ui-views.js BODY.trash checkboxes + Select all; main.js trash bulk bar Restore / Delete for good (confirm); Ctrl/Shift-click works; parity2.smoke |  |
+| 79 | Trash auto-purge after 90 days | Fixed retention | `use/desktop.md` | **Present (fixed)** | core.js trashDays default 90; migrateDefaults() moves an unchanged 30 to 90 once (never an explicit choice: trashDaysSet); engine.test, parity2.smoke | Still configurable in Settings → Data |
 | 80 | Auto-archive Done after N days (default 7, Never) | Lowering the delay archives immediately | `use/desktop.md` | **Present (Verified)** | core.js sweep; verify Auto-archive |  |
 | 81 | Archive retention (delete archived after N days, default Never, confirm) | Permanent cleanup policy | `use/desktop.md` | **Partial** | settings archiveRetentionDays (30/90/180/365) | Fixed choices; no confirmation listing eligible items |
 | 82 | Cancel task (kept in Archive, marked Cancelled) | Not counted as completed | `use/gtd-workflow.md` | **Present (Verified)** | core.js cancelTask; verify Cancel-task |  |
 | 83 | Cancel recurring series | Archive current occurrence, no next | `use/gtd-workflow.md` | **Present** | ui-detail.js d-cancel-series; core.js cancelSeries |  |
 | 84 | Cancel project (Closed: Completed or Cancelled; Reactivate restores) | Keeps record | `use/gtd-workflow.md` | **Present** | core.js cancelProject/reactivateProject |  |
 | 85 | Bulk actions: status, destination, add/remove tag, add/remove context, delete | Selection action bar | `use/desktop.md` | **Present (Verified)** | main.js renderBulkBar; verify Bulk-select-status |  |
-| 86 | Bulk organize dates (Start/Due/Review, Today/Tomorrow) and create destination inline | Mobile bulk organize sheet | `use/mobile.md` | **Missing** | bulk bar has no date fields |  |
+| 86 | Bulk organize dates (Start/Due/Review, Today/Tomorrow) and create destination inline | Mobile bulk organize sheet | `use/mobile.md` | **Present (fixed)** | main.js bulk "Dates…" menu: Due / Start / Review → Today, Tomorrow, In a week, Pick a date, Clear (keeps time of day; Undo); parity2.smoke | Destinations are picked from existing projects/areas (no inline create) |
 
 ### Focus
 
@@ -153,19 +153,19 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 92 | Default Next Actions order (due-soon, undated, far-future; then priority, start, created) | Focus sort logic | `use/gtd-workflow.md` | **Present** | Engine.sortNext (unverified ordering) |  |
 | 93 | Review Due with Mark reviewed / Review in 1 week | Tickler queue | `use/gtd-workflow.md` | **Present** | ACT mark-reviewed, review-week |  |
 | 94 | Upcoming 7-day preview with appear date | Includes recurring next dates | `use/gtd-workflow.md` | **Present** | BODY.focus sec.upcoming "Appears …" |  |
-| 95 | Focus filters for contexts and tags (include/exclude) | Grouped picker | `use/desktop.md` | **Partial** | ui-base.js contextChips (contexts, energy, time) | Tags are not in the Focus filter; filters are always-visible chip rows, not a Filters panel |
-| 96 | Saved Focus filters (chips, All, delete) | Reusable criteria incl. project, priority, energy, estimate | `use/desktop.md` | **Missing** | — | Only sidebar saved searches exist |
+| 95 | Focus filters for contexts and tags (include/exclude) | Grouped picker | `use/desktop.md` | **Present (fixed)** | ui-base.js filtersPopHTML: Filters popover with contexts and tags (include/exclude), energy, time |  |
+| 96 | Saved Focus filters (chips, All, delete) | Reusable criteria incl. project, priority, energy, estimate | `use/desktop.md` | **Present (fixed)** | ui-views.js saved Focus filters (chips, All, delete) |  |
 | 97 | Task dates filter (Today, 7/14/30 days, All upcoming, Overdue + 7) | Date-range filter | `use/desktop.md` | **Present** | BODY.focus focus-range select |  |
 | 98 | Group next actions by (Next Actions only) | Context grouping with No context last | `use/desktop.md` | **Present** | BODY.focus focus-group |  |
-| 99 | Focus only / Expand sections (fold others, counts visible) | Section folding with remembered state | `use/gtd-workflow.md` | **Partial** | ACT focus-only | Hides the other sections entirely instead of folding them with counts |
+| 99 | Focus only / Expand sections (fold others, counts visible) | Section folding with remembered state | `use/gtd-workflow.md` | **Present (fixed)** | ui-views.js BODY.focus: Focus only folds Today, Next Actions, Review due and Upcoming to headings with counts; parity2.smoke |  |
 | 100 | Zen / focus mode (hide sidebar, 800px) | Ctrl+\\ | `use/desktop.md` | **Present (Verified)** | main.js body.zen; verify Focus-mode-ctrl-backslash |  |
 | 101 | Manual reorder of Today's Focus | Drag grip; synced | `use/gtd-workflow.md` | **Present** | ui-views.js AFTER drag (focusOrder) |  |
 | 102 | Relative weekday dates in Focus rows (Today, Tomorrow, weekday) | Exact date on hover | `use/desktop.md` | **Present** | core.js fmtWhen |  |
-| 103 | Pomodoro panel (15/3, 25/5, 50/10, one custom) | Optional, off by default | `use/pomodoro-focus.md` | **Partial** | ui-views.js pomoPanel; core.js pomo.enabled true | Enabled by default and shown above Today's Focus; adds Flowtime/Countdown modes |
+| 103 | Pomodoro panel (15/3, 25/5, 50/10, one custom) | Optional, off by default | `use/pomodoro-focus.md` | **Present (fixed)** | ui-views.js timerShown(): timer hidden until turned on; Settings → Time | Flowtime/Countdown modes kept as extras |
 | 104 | Link timer to task, Mark task done | Optional task link | `use/pomodoro-focus.md` | **Present** | ACT pomo-link, pomo-done |  |
 | 105 | Time Spent from linked focus sessions | Single total per task | `use/pomodoro-focus.md` | **Present** | ui-views.js pomoTrack; drawer "Time spent" |  |
 | 106 | Play button on task row starts session | Hover play button with session count | `use/pomodoro-focus.md` | **Present** | ui-sp.js row play button (sp-play) |  |
-| 107 | Session-end alert switch and collapsible timer | Sound/notification; slim row | `use/pomodoro-focus.md` | **Partial** | pomoFinish chime | No collapse-to-slim-row; no separate alert switch |
+| 107 | Session-end alert switch and collapsible timer | Sound/notification; slim row | `use/pomodoro-focus.md` | **Present (fixed)** | ui-views.js pomo-slim (collapse to a slim row, remembered per device); Settings → Time "Alert when a session ends" |  |
 
 ### Projects & sections
 
@@ -178,19 +178,19 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 112 | Project status Active, Waiting, Someday, Archived | Status picker | `use/desktop.md` | **Present** | ui-project.js project modal |  |
 | 113 | Areas group projects; drag project onto area | Sidebar organisation | `use/desktop.md` | **Present** | ui-project.js area-drop |  |
 | 114 | Drag task onto a project in the sidebar | Move with Undo toast | `use/desktop.md` | **Present** | ui-project.js pnav drop | Undo toast not verified |
-| 115 | Project tags and tag filter | Filter project list by tag | `use/desktop.md` | **Missing** | no project tag field |  |
-| 116 | References section in project (incl. tag-matched references) | Reference material below tasks | `use/desktop.md` | **Partial** | ui-project.js pj-refs | Tag-matched references not included (no project tags) |
+| 115 | Project tags and tag filter | Filter project list by tag | `use/desktop.md` | **Present (fixed)** | ui-project.js project tags + tag filter on the Projects page |  |
+| 116 | References section in project (incl. tag-matched references) | Reference material below tasks | `use/desktop.md` | **Present (fixed)** | ui-project.js listGroups: References include Reference items sharing a project tag; parity2.smoke |  |
 | 117 | Project notes / support material | Planning notes | `use/desktop.md` | **Present** | project "Goal"/notes in header |  |
-| 118 | Sections: add, rename, delete, reorder, + add task in section | Headings inside a project | `use/desktop.md` | **Partial** | ui-project.js pj-add-sec, pj-sec-rename, pj-sec-del | Bug: example and imported sections are created with `title` but rendered from `name`, so their headers show no name (ui-flows.js l.1103, l.1302 vs ui-project.js l.244) |
+| 118 | Sections: add, rename, delete, reorder, + add task in section | Headings inside a project | `use/desktop.md` | **Present (fixed)** | Section names fixed (name, migration); ui-project.js per-section + add task |  |
 | 119 | Columns view of sections with drag between | Side-by-side sections | `use/desktop.md` | **Different by design** | ui-project.js Kanban view (bucket columns) | Kanban uses its own buckets, not sections |
 | 120 | Project start and due dates (Timeline span) | Project bars on Timeline | `use/desktop.md` | **Present** | ui-project.js Gantt view |  |
 | 121 | Project review date | Tickler for project review | `use/desktop.md` | **Present** | project reviewAt (ui-flows.js stale/review) |  |
 | 122 | Complete project (tasks completed, Completed section, Reactivate) | Header ⋯ menu | `use/desktop.md` | **Present (Verified)** | core.js completeProject; verify Project-complete-reactivate |  |
 | 123 | Duplicate project (sections and tasks, fresh copy) | Template projects | `use/reusable-lists.md` | **Present** | core.js duplicateProject |  |
 | 124 | Convert project to section of another project | Move simple project into destination; Undo | `use/desktop.md` | **Missing** | — |  |
-| 125 | Create project from task (+ turn checklist items into tasks) | Expansion option, original trashed | `use/desktop.md` | **Partial** | ui-detail.js d-to-project | Checklist-to-tasks expansion option not found |
+| 125 | Create project from task (+ turn checklist items into tasks) | Expansion option, original trashed | `use/desktop.md` | **Present** | ui-detail.js d-to-project: checklist items always become tasks of the new project; original trashed with Undo | Always expands (no opt-out switch) |
 | 126 | Priority (starred) projects at top of area | Up to five | `use/mobile.md` | **Present** | ui-project.js pj-focus / favourites | No five-project limit |
-| 127 | Project colour with Use Area colour inheritance | Override or inherit | `use/areas-people.md` | **Partial** | project color swatches | No explicit inherit-from-area option |
+| 127 | Project colour with Use Area colour inheritance | Override or inherit | `use/areas-people.md` | **Present (fixed)** | ui-project.js project modal "Area" colour choice (inheritColor) follows the area colour when it changes |  |
 | 128 | Link calendar event to project | Next scheduled commitment reference | `use/calendar-integration.md` | **Missing** | — |  |
 | 129 | Deleting a project keeps its tasks (detached) | No cascading delete | `use/gtd-workflow.md` | **Different by design** | core.js trashProject(withTasks) | Trellis can trash tasks with the project (restorable together) |
 
@@ -210,7 +210,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 139 | Assigned to field with New Person | Create while assigning | `use/areas-people.md` | **Present** | ui-detail.js d-assignee + ensurePerson |  |
 | 140 | person:"Name" search (assignee or @name context) | Combined person list | `use/areas-people.md` | **Present** | parse.js Filter (node check) |  |
 | 141 | Saved Context filters (statuses, exclude projects) | Reusable context views and widget lists | `use/contexts-tags.md` | **Partial** | saved filters via query language | No dedicated Context filter UI |
-| 142 | Autocomplete includes contexts from completed tasks | Suggestions while typing | `use/contexts-tags.md` | **Partial** | allContexts() for chips | No typing autocomplete |
+| 142 | Autocomplete includes contexts from completed tasks | Suggestions while typing | `use/contexts-tags.md` | **Present (fixed)** | ui-interact.js autocomplete uses allContexts() (includes contexts on completed tasks) |  |
 
 ### Dates & status rules
 
@@ -223,7 +223,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 147 | Relative start lead time follows due date (incl. recurrence) | Offset is source of truth | `use/gtd-workflow.md` | **Present (Verified)** | ui-detail.js relStart; verify Relative-start-follows-due |  |
 | 148 | Due date deadline emphasis and overdue styling | Display, sorting pressure | `use/gtd-workflow.md` | **Present** | ui-base.js rowMeta m-over |  |
 | 149 | Recurring task without start stays hidden until next date | Different from one-off due tasks | `use/recurring-tasks.md` | **Present** | Engine.surfaceDate; toggleFocus guard |  |
-| 150 | Date picker quick suggestions (Today, Tomorrow, +2, +3, Next week, Next month, No date) | Beside month grid | `use/desktop.md` | **Missing** | ui-detail.js dateField uses native date/time inputs | No quick-pick chips in the editor |
+| 150 | Date picker quick suggestions (Today, Tomorrow, +2, +3, Next week, Next month, No date) | Beside month grid | `use/desktop.md` | **Present (fixed)** | ui-detail.js quick date picks (Today, Tomorrow, +2, +3, Next week, Next month, No date) |  |
 
 ### Recurrence
 
@@ -260,7 +260,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 
 | # | Feature | Mindwtr behaviour | Doc source | Trellis status | Trellis evidence | Gap (for Partial or Missing; notes) |
 |---|---|---|---|---|---|---|
-| 172 | Weekly Review wizard (Inbox, Stale, Calendar, Waiting, Projects, Someday, Complete) | Guided steps; empty steps skipped | `use/weekly-review.md` | **Present (Verified)** | ui-flows.js WEEKLY; verify Weekly-review-steps | Mindwtr screenshots also show a Contexts step (not in its docs) |
+| 172 | Weekly Review wizard (Inbox, Stale, Calendar, Waiting, Projects, Someday, Complete) | Guided steps; empty steps skipped | `use/weekly-review.md` | **Present (Verified)** | ui-flows.js WEEKLY; verify Weekly-review-steps | A Contexts step appears only in Mindwtr screenshots, not its docs, so it was not added |
 | 173 | Stale items (14+ days, inactive projects; future review/start excluded) | Catch drift | `use/weekly-review.md` | **Present** | ui-flows.js stale() |  |
 | 174 | Projects step: add next action with quick-add, Save & edit, complete project in review | Without leaving the review | `use/weekly-review.md` | **Present** | ui-flows.js rvProjects |  |
 | 175 | Waiting step follows review/start date | Not due yet folded | `use/weekly-review.md` | **Present** | ui-flows.js waitingStep |  |
@@ -269,7 +269,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 178 | Share my reflection card (PNG with note) | Optional share image | `use/weekly-review.md` | **Missing** | — |  |
 | 179 | Review resumes at saved step | Persisted step | `use/daily-review.md` | **Present** | S.settings.reviewState |  |
 | 180 | Daily Review (Today+Calendar, Inbox, Waiting, Focus, Complete) | Lightweight reset; Focus step toggle | `use/daily-review.md` | **Present (Verified)** | ui-flows.js DAILY; verify Daily-review-steps |  |
-| 181 | Review page: all tasks with status pills, Daily/Weekly buttons | Review workspace list | `use/desktop.md (screenshot review-workspace.webp)` | **Missing** | routes review/daily open wizards directly | No review overview list |
+| 181 | Review page: all tasks with status pills, Daily/Weekly buttons | Review workspace list | `use/desktop.md (screenshot review-workspace.webp)` | **Present (fixed)** | Review overview route (review-home) with Daily/Weekly cards; wizard "Step N of M" progress |  |
 | 182 | AI review analysis (Someday, Archive, Break down, Keep) | Suggestions in stale step | `use/weekly-review.md` | **Different by design** | ui-flows.js rv-ai-apply (CAP.sample) | Uses the claude.ai host model, not BYOK |
 
 ### Search & filters
@@ -294,7 +294,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 193 | Schedule existing or new task with conflict check; earliest free slot | Uses estimate as duration | `use/calendar-integration.md` | **Present** | calFindSlot, calScheduleTask |  |
 | 194 | Completed toggle (done tasks on completion day, muted, not draggable) | Look back | `use/calendar-integration.md` | **Present** | tc-done ("Completed" chip) |  |
 | 195 | Calendar state in URL (view, date, month) | Bookmarkable windows | `use/calendar-integration.md` | **Missing** | route is just #calendar |  |
-| 196 | Remove from calendar (task menu) | Clear schedule | `use/desktop.md` | **Partial** | clear start/end in drawer | No dedicated action |
+| 196 | Remove from calendar (task menu) | Clear schedule | `use/desktop.md` | **Present (fixed)** | ui-interact.js task menu → Dates → "Remove from calendar" (clears the timed block; Undo); parity2.smoke |  |
 | 197 | External ICS subscriptions (read-only overlay, cached) | Settings → Integrations → Calendar | `use/calendar-integration.md` | **In progress (native)** | platform.js ICS feeds (apps); parity.js Google Calendar overlay via connector (artifact) | Artifact has Google Calendar only |
 | 198 | Create task from an external event | Copies title, time, location, notes | `use/calendar-integration.md` | **Missing** | — |  |
 | 199 | Show in Areas for external calendars | Area-scoped calendars | `use/calendar-integration.md` | **Missing** | — |  |
@@ -308,7 +308,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 |---|---|---|---|---|---|---|
 | 203 | Board with Inbox, Next, Waiting, Someday, Done columns; drag changes status | Kanban by status | `use/desktop.md` | **Present (Verified)** | ui-views.js BODY.board; verify Board-columns |  |
 | 204 | Manual card order per column | Cleared when status changes | `use/desktop.md` | **Present** | pos.board saved on drop |  |
-| 205 | Board search and quick filters (contexts/tags tri-state, due, projects) | Narrow cards | `use/desktop.md` | **Missing** | — |  |
+| 205 | Board search and quick filters (contexts/tags tri-state, due, projects) | Narrow cards | `use/desktop.md` | **Present (fixed)** | ui-views.js boardActions: search field + Filters popover (contexts/tags tri-state, project, area) |  |
 | 206 | Timeline: bars start→due coloured by project, today line, zoom day/week/month, drag/resize | Global dated overview | `use/desktop.md` | **Partial** | ui-project.js Gantt view per project / saved filter | No global Timeline across projects; status filter absent |
 | 207 | Timeline vertical reorder shares project order | Keyboard reordering | `use/desktop.md` | **Missing** | — |  |
 
@@ -340,11 +340,11 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 224 | Self-hosted server sync (GET/PUT /v1/data, server-side merge) | Own sync endpoint | `data-sync/self-hosted-cloud.md` | **Present** | server/ (app.js data routes, merge.js); sync-selfhosted.js trellis-connector |  |
 | 225 | Dropbox OAuth sync | App-folder sync | `data-sync/dropbox.md` | **Different by design** | sync.js gdrive provider (Google Drive via connector) | Google Drive instead of Dropbox |
 | 226 | iCloud / CloudKit sync | Apple-only native sync | `data-sync/icloud.md` | **Not applicable to a web page** | — |  |
-| 227 | Per-item merge with tombstones and delete-vs-live window | Revision-aware LWW; live edit kept within 30 s | `data-sync/index.md` | **Partial** | sync.js mergeSnapshots | On a tie a soft-delete wins (Mindwtr keeps the live edit); no revision counters or clock-skew clamp |
-| 228 | Auto-sync triggers (startup, change, focus, heartbeat, retry backoff) | Background sync schedule | `data-sync/index.md` | **Partial** | parity.js px-sync-auto (5-minute check) | No change-debounced or focus-triggered sync in the artifact |
-| 229 | Sync status, last sync, history, conflict count | Settings → Sync | `data-sync/index.md` | **Partial** | parity.js pxSyncHTML (last synced, devices) | No sync history list |
+| 227 | Per-item merge with tombstones and delete-vs-live window | Revision-aware LWW; live edit kept within 30 s | `data-sync/index.md` | **Partial** | sync.js mergeSnapshots; server/src/merge.js | Deliberately unchanged: newest operation wins and a tie goes to the delete. Adopting the 30-second live-edit window needs a coordinated client and server merge change |
+| 228 | Auto-sync triggers (startup, change, focus, heartbeat, retry backoff) | Background sync schedule | `data-sync/index.md` | **Partial** | parity.js: 5-minute check, sync on page focus (30 s throttle) and 30 s after edits; apps: platform.js driver | The page never syncs on open (connector calls need a click first) and has no retry backoff |
+| 229 | Sync status, last sync, history, conflict count | Settings → Sync | `data-sync/index.md` | **Present (fixed)** | parity.js pxSyncHistoryHTML: last 10 sync runs per device (result or error code) |  |
 | 230 | Settings sync options (choose groups) | Theme, language, GTD, calendars, AI, filters | `data-sync/index.md` | **Partial** | sync.js settings subset + settingsMeta | Fixed subset; not user-selectable |
-| 231 | Sync encryption (passphrase, AES-256-GCM) | End-to-end for file/WebDAV/Dropbox | `data-sync/index.md` | **Missing** | — |  |
+| 231 | Sync encryption (passphrase, AES-256-GCM) | End-to-end for file/WebDAV/Dropbox | `data-sync/index.md` | **Present (fixed)** | sync.js Keyring/encryptText: PBKDF2-SHA256 (310k) → AES-256-GCM envelope {format:"trellis-sync-enc", v, kdf, salt, iv, data}; file providers (runFileSync codec) and server providers (runServerSync: client-side merge + If-Match); passphrase never stored, optional "Remember on this device" keeps the derived key; server stores envelopes opaquely (server/src/service.js); sync-crypto.test, server encrypted.test, parity2.smoke | PBKDF2 instead of Argon2id (WebCrypto has no Argon2) |
 | 232 | Server REST tasks: list/filter, create, get, patch, delete, complete, archive | Cloud API convenience routes | `developers/cloud-api.md` | **Present** | server/src/app.js tasks routes |  |
 | 233 | Server REST projects CRUD | Cloud API | `developers/cloud-api.md` | **Present** | server/src/app.js projects routes |  |
 | 234 | Server REST areas and sections | Cloud API | `developers/cloud-api.md` | **Missing** | — | No /v1/areas or /v1/sections |
@@ -356,7 +356,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 240 | HTTPS required except private hosts | Transport rule | `data-sync/self-hosted-cloud.md` | **Present** | platform.js private-host check (l.31) |  |
 | 241 | Workspaces (separate libraries) | Personal/Work switcher | `use/desktop.md` | **Missing** | — |  |
 | 242 | Desktop proxy URL | HTTP(S) proxy for sync | `data-sync/index.md` | **Not applicable to a web page** | — |  |
-| 243 | Diagnostics / debug logs export | Bug report logs | `data-sync/diagnostics-logs.md` | **Missing** | — |  |
+| 243 | Diagnostics / debug logs export | Bug report logs | `data-sync/diagnostics-logs.md` | **Present (fixed)** | parity.js pxDiagnostics: Settings → About → Copy diagnostics (version, platform, storage, sync status and recent runs; no task text) | A summary, not a rolling log file |
 
 ### Integrations
 
@@ -370,8 +370,8 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 249 | Local REST API (desktop, bearer token, full task CRUD) | Scripts on localhost | `power-users/local-api.md` | **In progress (native)** | platform.js "Local capture endpoint" (capture only) |  |
 | 250 | MCP server (local SQLite or cloud mode, read-only by default) | AI agent access | `power-users/mcp.md` | **Partial** | server/src/mcp.js (self-hosted) | No local desktop MCP helper |
 | 251 | Internal links [[task:id/label]] with picker | Navigational links in notes | `use/markdown-links.md` | **Present** | ui-detail.js linkTaskPicker; parity.js notesMarkdownHTML |  |
-| 252 | Deleted link target struck through with Restore | Tombstone-aware | `use/markdown-links.md` | **Partial** | parity.js (struck through when missing) | No Restore action |
-| 253 | Copy app link / Copy task ID | mindwtr://open?task=… | `use/markdown-links.md` | **Partial** | ui-plane.js palette "Copy task ID"; platform.js trellis://open | No copy-link action in the task menu |
+| 252 | Deleted link target struck through with Restore | Tombstone-aware | `use/markdown-links.md` | **Present (fixed)** | parity.js notesMarkdownHTML: trashed link targets show a Restore button (md-restore) |  |
+| 253 | Copy app link / Copy task ID | mindwtr://open?task=… | `use/markdown-links.md` | **Present (fixed)** | ui-detail.js Copy link and ui-interact.js menu Copy link (#task-<id> deep link) |  |
 | 254 | Attachments: files and links on tasks and projects | Copies vs links; drag files onto editor | `use/attachments.md` | **Partial** | ui-detail.js links & files (CAP.assets on claude.ai) | Files need the host asset store; projects have no attachments |
 | 255 | Paste image into description | Saved as attachment | `use/attachments.md` | **Missing** | — |  |
 
@@ -389,10 +389,10 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | # | Feature | Mindwtr behaviour | Doc source | Trellis status | Trellis evidence | Gap (for Partial or Missing; notes) |
 |---|---|---|---|---|---|---|
 | 260 | / open search | Focus search | `use/keyboard-shortcuts.md` | **Present** | main.js one["/"] |  |
-| 261 | ? shortcut help (with quick-add table) | Preset-specific sheet | `use/keyboard-shortcuts.md` | **Present (Verified)** | main.js helpModal; verify Shortcut-help-? | Help sheet has no quick-add syntax table |
+| 261 | ? shortcut help (with quick-add table) | Preset-specific sheet | `use/keyboard-shortcuts.md` | **Present (Verified)** | main.js helpModal; verify Shortcut-help-? | The sheet now ends with the quick-add keys and syntax table (qaHelpTable) |
 | 262 | gi / gn / gf | Go to Inbox / Next / Focus | `use/keyboard-shortcuts.md` | **Present (Verified)** | main.js two{}; verify Keys-gi-j-e-z |  |
 | 263 | j / k move selection; Enter open | Row navigation | `use/keyboard-shortcuts.md` | **Present (Verified)** | main.js kbMove; verify |  |
-| 264 | Shift+Enter edit selected | Open in edit mode | `use/desktop.md` | **Missing** | — | Drawer is always editable |
+| 264 | Shift+Enter edit selected | Open in edit mode | `use/desktop.md` | **Different by design** | main.js Enter / F2 open the drawer | The drawer is always editable, so there is no separate edit mode |
 | 265 | e mark done/undone | Toggle completion | `use/keyboard-shortcuts.md` | **Present (Verified)** | main.js one.e; verify |  |
 | 266 | x select for bulk | Selection | `use/keyboard-shortcuts.md` | **Present (Verified)** | main.js one.x; verify Bulk-select-status |  |
 | 267 | S toggle Today's Focus | Focus star | `use/keyboard-shortcuts.md` | **Present** | main.js one.S → toggleFocus |  |
@@ -403,14 +403,14 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | # | Feature | Mindwtr behaviour | Doc source | Trellis status | Trellis evidence | Gap (for Partial or Missing; notes) |
 |---|---|---|---|---|---|---|
 | 269 | z and Ctrl/Cmd+Z undo last complete/delete | Undo | `use/keyboard-shortcuts.md` | **Present (Verified)** | S.lastUndo; verify Keys-gi-j-e-z |  |
-| 270 | s then i/n/w/s/d/a sets status with undo toast | Status chords | `use/keyboard-shortcuts.md` | **Present** | main.js two si…sa | No undo toast on status chords |
+| 270 | s then i/n/w/s/d/a sets status with undo toast | Status chords | `use/keyboard-shortcuts.md` | **Present (fixed)** | main.js chordStatus: s-chords show an undo toast; parity2.smoke |  |
 | 271 | a / o / Insert add task (contextual) | Focus add input | `use/keyboard-shortcuts.md` | **Present** | main.js one.a/o/q/Insert |  |
-| 272 | 1–9 area, 0 clear; Shift+A chord | Area filter keys | `use/keyboard-shortcuts.md` | **Present** | main.js digits | Shift+A chord not implemented |
+| 272 | 1–9 area, 0 clear; Shift+A chord | Area filter keys | `use/keyboard-shortcuts.md` | **Present (fixed)** | main.js Shift+A chord then 1–9 / 0 |  |
 | 273 | Ctrl+\\ focus mode; Ctrl+Shift+C density | Layout keys | `use/desktop.md` | **Present (Verified)** | main.js; parity.js; verify |  |
-| 274 | Ctrl+Alt+S manual sync | Run sync | `use/keyboard-shortcuts.md` | **Missing** | — |  |
-| 275 | Ctrl/Cmd+C copy highlighted task title(s) | Clipboard | `use/keyboard-shortcuts.md` | **Missing** | — |  |
+| 274 | Ctrl+Alt+S manual sync | Run sync | `use/keyboard-shortcuts.md` | **Present (fixed)** | main.js Ctrl+Alt+S → manualSync() (page provider or app driver) |  |
+| 275 | Ctrl/Cmd+C copy highlighted task title(s) | Clipboard | `use/keyboard-shortcuts.md` | **Present (fixed)** | ui-interact.js Ctrl/Cmd+C copies highlighted or selected titles |  |
 | 276 | Arrow navigation sidebar → project list → tasks | Pane traversal | `use/keyboard-shortcuts.md` | **Missing** | — |  |
-| 277 | Context menu keys (Shift+F10, arrows, Enter, Esc) | Keyboard context menu | `use/keyboard-shortcuts.md` | **Missing** | — |  |
+| 277 | Context menu keys (Shift+F10, arrows, Enter, Esc) | Keyboard context menu | `use/keyboard-shortcuts.md` | **Present (fixed)** | ui-interact.js Shift+F10 / Menu key, arrows, → / ←, Enter, Esc |  |
 
 ### Keyboard shortcuts — Vim preset
 
@@ -424,35 +424,35 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 
 | # | Feature | Mindwtr behaviour | Doc source | Trellis status | Trellis evidence | Gap (for Partial or Missing; notes) |
 |---|---|---|---|---|---|---|
-| 281 | Emacs keybinding preset | Third preset | `use/desktop.md` | **Missing** | S.settings.keyPreset supports standard/vim only |  |
+| 281 | Emacs keybinding preset | Third preset | `use/desktop.md` | **Present (fixed)** | main.js emacsKey: M-n/M-p, C-d, C-k, M-s, M-a, C-s, M-x, C-g, C-/, C-c i/n/f; parity2.smoke | Mindwtr doesn't document its Emacs bindings, so these are Trellis's own |
 
 ### Settings
 
 | # | Feature | Mindwtr behaviour | Doc source | Trellis status | Trellis evidence | Gap (for Partial or Missing; notes) |
 |---|---|---|---|---|---|---|
-| 282 | Appearance themes (System, Light, Dark, E-Ink, Nord, Dracula, Gruvbox, Sepia, OLED …) | Theme picker | `use/desktop.md` | **Partial** | index.html CSS follows prefers-color-scheme; [data-theme] tokens exist but no setting sets them | No manual Light/Dark choice and no extra themes |
+| 282 | Appearance themes (System, Light, Dark, E-Ink, Nord, Dracula, Gruvbox, Sepia, OLED …) | Theme picker | `use/desktop.md` | **Partial** | ui-layout.js applyTheme: System / Light / Dark per device | No extra palettes (E-Ink, Nord, Dracula…) |
 | 283 | Font picker | System fonts | `use/desktop.md` | **Not applicable to a web page** | — |  |
 | 284 | Density setting | Comfortable / Compact / Condensed | `use/desktop.md` | **Present** | parity.js Appearance section | Spacious instead of Condensed |
 | 285 | Language (23 languages) | UI language | `use/desktop.md` | **Partial** | i18n.js, locales/en.json | English only ("More languages coming") |
 | 286 | Date format | System or explicit format | `use/mobile.md` | **Missing** | — |  |
 | 287 | Week start | Calendar week layout | `use/daily-review.md` | **Present** | settings weekStart |  |
-| 288 | Sidebar views (hide entries) | Per-device nav pruning | `use/desktop.md` | **Missing** | — | Sidebar always shows every view |
+| 288 | Sidebar views (hide entries) | Per-device nav pruning | `use/desktop.md` | **Present (fixed)** | ui-flows.js sidebarHTML "Show in sidebar" (per device; Inbox and Projects fixed) |  |
 | 289 | Notifications settings (task reminders, digests, weekly review) | Notification switches | `use/desktop.md` | **Present** | ui-flows.js settings "Reminders" |  |
 | 290 | Focus task limit | GTD option | `use/desktop.md` | **Present (Verified)** | settings focusLimit; verify Focus-limit |  |
 | 291 | Priorities feature toggle | Show priority flags | `use/desktop.md` | **Present** | settings priorities |  |
-| 292 | Time estimates feature toggle (parsing off when disabled) | Optional estimate field | `use/desktop.md` | **Partial** | core.js settings flag | No visible toggle in Settings; /estimate: always parsed |
-| 293 | Pomodoro feature toggle with Link timer and Alert switches | Opt-in timer | `use/pomodoro-focus.md` | **Partial** | settings pomo.enabled | Default on; no Link-timer or alert switches |
+| 292 | Time estimates feature toggle (parsing off when disabled) | Optional estimate field | `use/desktop.md` | **Present (fixed)** | Settings → Priorities "Time estimates"; off hides the field and chips and ignores the token (parseQuick/batchAdd) |  |
+| 293 | Pomodoro feature toggle with Link timer and Alert switches | Opt-in timer | `use/pomodoro-focus.md` | **Present (fixed)** | Timer off by default; Settings → Time "Link the timer to a task" and "Alert when a session ends" |  |
 | 294 | Inbox processing Guided/Quick and step toggles | GTD settings | `use/desktop.md` | **Present** | settings Clarify; verify Settings-sections |  |
 | 295 | Task editor layout (visible fields, sections, In-row vs Pop-up, open in Preview/Edit) | Editor customisation | `use/desktop.md` | **Missing** | — |  |
-| 296 | Manage Areas / People / Contexts / Tags / Someday sections | One place for metadata | `use/desktop.md` | **Partial** | Settings "Contexts, tags and people" links to pages | Areas and Someday sections are managed elsewhere |
+| 296 | Manage Areas / People / Contexts / Tags / Someday sections | One place for metadata | `use/desktop.md` | **Present (fixed)** | ui-flows.js Manage: Contexts & tags, People, Areas and projects, Someday sections |  |
 | 297 | Default schedule time | Prefills manual scheduling | `use/daily-review.md` | **Partial** | settings defaultDueTime | Applies to due dates, not scheduling |
 | 298 | Clean up quick add text / Detect dates | GTD settings | `use/desktop.md` | **Present** | settings cleanDates/detectDates |  |
-| 299 | Keyboard preset selector | Standard / Vim / Emacs | `use/desktop.md` | **Partial** | settings keyPreset | Standard and Vim only |
+| 299 | Keyboard preset selector | Standard / Vim / Emacs | `use/desktop.md` | **Present (fixed)** | ui-flows.js keyPreset: Standard / Vim / Emacs |  |
 | 300 | Global quick-add shortcut setting | Change or disable | `use/desktop.md` | **In progress (native)** | platform.js pf-shortcut |  |
 | 301 | Launch at startup, tray, close behaviour, window decorations | Desktop window options | `use/desktop.md` | **In progress (native)** | platform.js pf-autostart |  |
 | 302 | App lock (biometrics) | Lock on open/background | `use/desktop.md` | **Not applicable to a web page** | — |  |
-| 303 | About: version, check for updates, send feedback | About page | `use/desktop.md` | **Missing** | — |  |
-| 304 | Settings layout as categorised page | General, Notifications, GTD, Data & Sync, Advanced, About | `use/desktop.md` | **Different by design** | ui-flows.js settings modal with ~20 accordion sections | See layout section |
+| 303 | About: version, check for updates, send feedback | About page | `use/desktop.md` | **Present (fixed)** | ui-flows.js aboutHTML: version, storage, task count, shortcuts, Copy diagnostics | No update check (the page and apps update through their own channels) |
+| 304 | Settings layout as categorised page | General, Notifications, GTD, Data & Sync, Advanced, About | `use/desktop.md` | **Present (fixed)** | ui-flows.js routed Settings page (#settings/<category>) with 13 categories |  |
 
 ### Accessibility & i18n
 
@@ -460,7 +460,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 |---|---|---|---|---|---|---|
 | 305 | Keyboard focus outlines, aria labels, aria-live toasts | Accessible controls | `use/desktop.md` | **Present** | index.html :focus-visible, aria-* attributes, #toasts aria-live |  |
 | 306 | Reduced motion | Respect OS setting | `—` | **Present** | index.html prefers-reduced-motion |  |
-| 307 | Screen-reader row actions (swipe equivalents) | Actions menu per row | `use/mobile.md` | **Partial** | row buttons are focusable | No per-row actions menu |
+| 307 | Screen-reader row actions (swipe equivalents) | Actions menu per row | `use/mobile.md` | **Present (fixed)** | ui-base.js rowHTML per-row "Actions" button (visible on focus) opens the task menu; Shift+F10; parity2.smoke |  |
 | 308 | Translations and RTL languages (Arabic, Persian) | Localised UI | `use/desktop.md` | **Missing** | — |  |
 | 309 | Localised docs/date parsing | Non-English input | `use/desktop.md` | **Missing** | — |  |
 
@@ -475,9 +475,9 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 314 | Offline use of the page | Works without network | `power-users/web-app-pwa.md` | **Partial** | CDN scripts (Sortable, marked, DOMPurify) fail offline; fallbacks used | Drag on Board/Focus degrades to native DnD; markdown uses fallback renderer |
 | 315 | Docker self-hosting | Web app and sync server | `power-users/docker-deployment.md` | **Present** | server/Dockerfile, docker-compose.yml, Caddyfile | Sync server only, no hosted web app image |
 | 316 | Narrow-window compact navigation | Adaptive layout | `use/desktop.md` | **Present** | index.html @media (max-width:860px) slide-in sidebar |  |
-| 317 | Mobile bottom tabs (Inbox, Focus, Capture, Review, Menu) with customisable slots | Core flows one tap away | `use/mobile.md` | **Missing** | — | Hamburger drawer only |
-| 318 | Swipe actions (Done/Focus right; Organize/Dates/Delete left) | Touch gestures | `use/mobile.md` | **Missing** | — |  |
-| 319 | Long-press for start date / selection | Touch shortcuts | `use/mobile.md` | **Missing** | — |  |
+| 317 | Mobile bottom tabs (Inbox, Focus, Capture, Review, Menu) with customisable slots | Core flows one tap away | `use/mobile.md` | **Present (fixed)** | ui-layout.js phone tab bar (Inbox, Focus, Capture, slot, More); Settings → Sidebar "Fourth tab on phones"; parity2.smoke |  |
+| 318 | Swipe actions (Done/Focus right; Organize/Dates/Delete left) | Touch gestures | `use/mobile.md` | **Present (fixed)** | ui-interact.js swipe right → Done / Focus (Restore to Inbox when done), left → Organize / Dates / Delete; tray buttons and the row Actions button for keyboard/screen readers; parity2.smoke |  |
+| 319 | Long-press for start date / selection | Touch shortcuts | `use/mobile.md` | **Present (fixed)** | ui-interact.js long-press (500 ms) opens the task menu |  |
 | 320 | First-launch onboarding (Getting Started project, hints) | Guided start | `start/getting-started.md` | **Partial** | ui-base.js onboarding callout + Load example tasks | Examples instead of a Getting Started project; no contextual hints |
 
 ## B. Layout and structure parity
@@ -735,3 +735,21 @@ Effort: S is under half a day, M is one to three days, L is more than three days
 | 23 | Fix inline add forms that don't re-render until the field loses focus (Someday section add) | Bug | S | The list looks unchanged after pressing Enter |
 | 24 | Localisation: more UI languages and non-English date parsing | Feature | L | English only |
 | 25 | Mobile swipe actions and long-press menus | Feature | M | Touch parity |
+
+## Changes since audit
+
+Two parity passes on `feat/sync-and-native` closed 60 Partial/Missing rows (56 now **Present (fixed)**, 2 re-judged **Present**, 2 **Different by design**); each row says why.
+
+- **Pass 1 (layout and interaction):** blank section names; phone tab bar and capture sheet; sidebar regroup, folding and "Show in sidebar"; Focus Filters popover with tags, saved Focus filters, Details toggle, timer off by default; shared list toolbar (sort, group, details, density incl. Condensed); routed Settings page with theme; Review overview and wizard progress; docked reminder cards; Board search and filters; editor groups, quick date picks, copy actions, editable completion time; quick-add autocomplete, Focus star and destination picker; context menu, long-press, Ctrl/Shift multi-select, Ctrl+C/A; Projects page with progress, tags and reorder; per-section add.
+- **Pass 2 (this change):**
+  - **Sync encryption** (row 231): passphrase → PBKDF2-SHA256 (310,000 iterations) → AES-256-GCM via WebCrypto, envelope `{format:"trellis-sync-enc", v:1, kdf, salt, iv, data}`. Works for the Drive/WebDAV/folder file providers (`runFileSync` codec) and the self-hosted server (`runServerSync`: pull → decrypt → merge on the device → encrypt → PUT with If-Match, retry on 412). The passphrase is never stored or synced; derived keys stay in memory, or on the device only with "Remember on this device" (with a warning). A wrong passphrase reports clearly and writes nothing; a locked device pauses auto-sync. The server stores encrypted envelopes as-is without merging (If-Match required once data exists, 428/412 otherwise), refuses plain uploads over encrypted data without If-Match (409), and answers 409 on routes that need task data. Documented in `server/README.md`.
+  - Trash: 90-day default with a one-time migration only for users who never changed it; multi-select restore/delete.
+  - Quick add: Ctrl/Cmd+Enter saves and opens the editor, Shift+Enter saves and keeps the field open (new line only when the text already has several lines).
+  - Bulk "Dates…" (due/start/review) and bulk move into Someday sections; task-menu Dates panel with "Remove from calendar"; Add Inbox item to a checklist.
+  - Swipe actions on phone rows (right: Done/Focus; left: Organize/Dates/Delete) with a per-row Actions button and Shift+F10 as the accessible alternative; choosable fourth phone tab.
+  - List toolbar on saved-filter pages and History; Done grouped by completion date; Focus only folds sections with counts.
+  - Keyboard: Emacs preset, Ctrl+Alt+S, Shift+A chord, undo toast on s-chords, quick-add table in the ? sheet.
+  - Settings: Time estimates toggle, timer link/alert switches and collapsible timer, Manage links for areas and Someday sections, sync history, Copy diagnostics.
+  - Waiting/Someday project headings (collapsible), Reference "Include archived projects", tag-matched project references, project colour that follows its area, Restore on struck-through links.
+- **Left open on purpose:** localisation (rows 14, 285, 308, 309: needs translators); native-only features (170, 198–200, 247, 250); host asset store limits (30, 254, 255); the merge tie rule (227: needs a coordinated client and server change); a Contexts review step (172: shown only in Mindwtr screenshots, not documented); larger features not yet scheduled (66, 81, 124, 128, 134, 135, 141, 178, 186, 195, 206, 207, 211, 213–218, 221, 230, 234, 241, 276, 280, 286, 295, 297, 320).
+- Tests: `app/test/parity2.smoke.js` (65 checks), `app/test/sync-crypto.test.js`, `server/test/encrypted.test.js`.

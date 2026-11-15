@@ -599,8 +599,10 @@ const TrellisPlatform = (() => {
       <div class="fl-grid pf-grid"><label class="fl-field">Server address<input class="ctl" type="url" placeholder="https://sync.example.com" value="${esc2(cfg.sync.selfhosted.url)}" data-act-change="pf-set" data-k="sync.selfhosted.url"></label>
       <label class="fl-field">Access token<input class="ctl" type="password" placeholder="${S_SET.has("selfhosted-token") ? "Saved. Type to replace" : ""}" data-act-change="pf-secret" data-key="selfhosted-token"></label></div>
       <div class="pf-inline"><button type="button" class="btn sm" data-act="pf" data-do="selfhosted-test">Test connection</button></div>`,
-    sync: async local => {
+    sync: async (local, ctx = {}) => {
       const c = await selfHostedClient();
+      const TSy = syncNs();
+      if (TSy && typeof TSy.getCodec === "function" && TSy.getCodec().on) return TSy.runServerSync({ client: c, local, since: ctx.since, now: ctx.now }); // encrypted: merge on the device
       const pushed = await c.push(local);
       const remote = unwrapSnap(await c.pull());
       if (!remote) return { merged: local, stats: pushed && pushed.stats };

@@ -8,6 +8,7 @@ mw.addEventListener("click", e => { if (e.target === mw) closeModal(); });
 
 /* ---------- routing ---------- */
 function go(route) {
+  if ((S.route === "trash") !== (route === "trash")) S.sel.clear(); // Trash selections never leak into live lists (and back)
   S.route = route; S.search = ""; $("#search").value = ""; S.kb = -1; S.ui.fpop = null; S.ui.ltbOpen = null;
   if (location.hash.slice(1) !== route) location.hash = route;
   setNavOpen(false); headKey = null; render(); $("#scroll").scrollTop = 0;
@@ -71,6 +72,7 @@ const fscope = el => filterState(scopeOf(el));
 function filtersChanged() { S.ui.focusSaved = null; renderBody(); }
 ACT["f-project"] = el => { fscope(el).project = el.value; filtersChanged(); };
 ACT["f-area"] = el => { fscope(el).area = el.value; filtersChanged(); };
+ACT["ref-archived"] = el => { S.ui.refArchived = !!el.checked; renderBody(); };
 ACT["ltb-sort"] = el => { lpSet("sort:" + el.dataset.v, el.value === "default" ? null : el.value); renderBody(); };
 ACT["ltb-group"] = el => { lpSet("group:" + el.dataset.v, el.value === "default" ? null : el.value); renderBody(); };
 ACT["ltb-density"] = el => { S.settings.density = el.value; saveSettings(); render(); };
@@ -78,15 +80,44 @@ function togglePick(id) { if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id
 function renderBulkBar() {
   const el = $("#bulkbar"); if (!el) return;
   if (!S.sel.size) { el.innerHTML = ""; return; }
+  if (S.route === "trash" && typeof trashBulk === "function") {
+    el.innerHTML = `<div class="bulkbar"><b>${esc(L("bulk.selected", { count: S.sel.size }))}</b><button class="btn sm" data-act="trash-bulk-restore">${ic("review")}${esc(L("trash.restoreSel"))}</button><button class="btn sm danger" data-act="trash-bulk-purge">${ic("trash")}${esc(L("trash.deleteSel"))}</button><button class="icon-btn" data-act="bulk-clear" aria-label="${esc(L("bulk.clear"))}">${ic("x")}</button></div>`;
+    return;
+  }
   el.innerHTML = `<div class="bulkbar"><b>${S.sel.size} selected</b>
     <select class="ctl sm" data-act-change="bulk-status" aria-label="Set status"><option value="">Status…</option>${Object.entries(STATUS).filter(([k]) => k !== "done").map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
-    <select class="ctl sm" data-act-change="bulk-project" aria-label="Move to project"><option value="">Move to…</option><option value="__none">No project</option>${activeProjects().map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}${(S.settings.areas || []).map(a => `<option value="area:${a.id}">Area: ${esc(a.name)}</option>`).join("")}</select>
+    <select class="ctl sm" data-act-change="bulk-project" aria-label="Move to project"><option value="">Move to…</option><option value="__none">No project</option>${activeProjects().map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}${(S.settings.areas || []).map(a => `<option value="area:${a.id}">Area: ${esc(a.name)}</option>`).join("")}${(S.settings.somedaySections || []).map(x => `<option value="sd:${x.id}">${esc(L("bulk.somedaySection", { name: x.name }))}</option>`).join("")}</select>
     <select class="ctl sm" data-act-change="bulk-tag" aria-label="Tags"><option value="">Tags…</option>${allTags().map(t => `<option value="+${esc(t)}">Add #${esc(t)}</option><option value="-${esc(t)}">Remove #${esc(t)}</option>`).join("")}</select>
     <select class="ctl sm" data-act-change="bulk-ctx" aria-label="Contexts"><option value="">Contexts…</option>${allContexts().map(t => `<option value="+${esc(t)}">Add @${esc(t)}</option><option value="-${esc(t)}">Remove @${esc(t)}</option>`).join("")}</select>
+    <select class="ctl sm" data-act-change="bulk-dates" aria-label="${esc(L("bulk.dates"))}"><option value="">${esc(L("bulk.dates"))}…</option>${BULK_DATE_FIELDS.map(([f, k]) => `<optgroup label="${esc(L(k))}"><option value="${f}:today">${esc(L("date.today"))}</option><option value="${f}:tomorrow">${esc(L("date.tomorrow"))}</option><option value="${f}:week">${esc(L("date.nextWeek"))}</option><option value="${f}:pick">${esc(L("bulk.pickDate"))}</option><option value="${f}:clear">${esc(L("bulk.clearDate"))}</option></optgroup>`).join("")}</select>
     <button class="btn sm" data-act="bulk-done">${ic("check")}Done</button><button class="btn sm" data-act="bulk-export">Export CSV</button><button class="btn sm danger" data-act="bulk-trash">${ic("trash")}</button><button class="icon-btn" data-act="bulk-clear" aria-label="Clear selection">${ic("x")}</button></div>`;
 }
+ACT["trash-bulk-restore"] = () => trashBulk("restore");
+ACT["trash-bulk-purge"] = el => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = L("trash.deleteSelConfirm", { count: S.sel.size }); setTimeout(() => { if (el.isConnected) delete el.dataset.confirm; }, 3500); return; } trashBulk("purge"); };
 ACT["bulk-status"] = el => { if (!el.value) return; [...S.sel].forEach(id => updateTask(id, { status: el.value })); toast(`Moved ${S.sel.size} to ${STATUS[el.value]}`); };
-ACT["bulk-project"] = el => { const v = el.value; if (!v) return; [...S.sel].forEach(id => updateTask(id, v === "__none" ? { projectId: null, areaId: null } : v.startsWith("area:") ? { projectId: null, areaId: v.slice(5) } : { projectId: v })); toast("Moved"); };
+ACT["bulk-project"] = el => { const v = el.value; if (!v) return; [...S.sel].forEach(id => updateTask(id, v === "__none" ? { projectId: null, areaId: null } : v.startsWith("area:") ? { projectId: null, areaId: v.slice(5) } : v.startsWith("sd:") ? { status: "someday", somedaySection: v.slice(3) } : { projectId: v })); toast("Moved"); };
+/* Bulk organize dates (Mindwtr mobile bulk sheet): set or clear Start, Due or Review on every selected task. */
+const BULK_DATE_FIELDS = [["due", "bulk.due"], ["start", "bulk.start"], ["reviewAt", "bulk.review"]];
+function bulkSetDate(field, value) {
+  const ids = [...S.sel].filter(id => S.tasks[id]); const prev = ids.map(id => [id, S.tasks[id][field] ?? null, S.tasks[id].status]);
+  ids.forEach(id => {
+    const t = S.tasks[id]; let v = value;
+    if (v && field !== "reviewAt" && t[field] && t[field].length > 10) v = v + t[field].slice(10); // keep a task's time of day
+    updateTask(id, { [field]: v || null });
+  });
+  const label = L(BULK_DATE_FIELDS.find(x => x[0] === field)[1]);
+  toast(value ? L("bulk.datesSet", { count: ids.length, field: label, date: fmtDate(value) }) : L("bulk.datesCleared", { count: ids.length, field: label }), () => prev.forEach(([id, v, st]) => { if (S.tasks[id]) updateTask(id, { [field]: v, status: st }); }));
+}
+ACT["bulk-dates"] = el => {
+  const v = el.value; el.value = ""; if (!v) return;
+  const [field, what] = v.split(":"); const T = today();
+  if (what === "pick") {
+    openModal(`<form data-form="bulk-date" class="stack"><h2>${esc(L("bulk.pickTitle", { count: S.sel.size }))}</h2><label class="lbl">${esc(L(BULK_DATE_FIELDS.find(x => x[0] === field)[1]))}<input class="ctl" type="date" name="d" value="${T}" required></label><input type="hidden" name="f" value="${field}"><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button><button class="btn primary">${esc(L("bulk.apply"))}</button></div></form>`);
+    return;
+  }
+  bulkSetDate(field, what === "clear" ? null : what === "today" ? T : what === "tomorrow" ? addDays(T, 1) : addDays(T, 7));
+};
+ACT["form:bulk-date"] = f => { const d = f.d.value, field = f.f.value; closeModal(); if (d) bulkSetDate(field, d); };
 ACT["bulk-tag"] = el => { const v = el.value; if (!v) return; const tag = v.slice(1); [...S.sel].forEach(id => { const t = S.tasks[id]; updateTask(id, { tags: v[0] === "+" ? [...new Set([...(t.tags || []), tag])] : (t.tags || []).filter(x => x !== tag) }); }); };
 ACT["bulk-ctx"] = el => { const v = el.value; if (!v) return; const c = v.slice(1); [...S.sel].forEach(id => { const t = S.tasks[id]; updateTask(id, { contexts: v[0] === "+" ? [...new Set([...(t.contexts || []), c])] : (t.contexts || []).filter(x => x !== c) }); }); };
 
@@ -138,15 +169,19 @@ const kbTask = () => { const r = visibleRows()[S.kb]; return r ? S.tasks[r.datas
 document.addEventListener("keydown", e => {
   const tag = e.target.tagName || "";
   if (e.key === "Escape") { if (typeof closeSheets === "function" && closeSheets()) return; if (!mw.hidden) closeModal(); else if (S.sel.size) { S.sel.clear(); render(); } else if (S.openId) closeDrawer(); else if (document.body.classList.contains("zen")) document.body.classList.remove("zen"); else if (/INPUT|TEXTAREA/.test(tag)) e.target.blur(); return; }
+  if (e.ctrlKey && e.altKey && !e.metaKey && e.code === "KeyS") { e.preventDefault(); manualSync(); return; } // Mindwtr: Ctrl+Alt+S runs a manual sync
+  if (S.settings.keyPreset === "emacs" && emacsKey(e, tag)) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (typeof openPalette === "function") openPalette(); else $("#search").focus(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key === "\\") { e.preventDefault(); document.body.classList.toggle("zen"); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !/INPUT|TEXTAREA/.test(tag)) { e.preventDefault(); if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } return; }
   if (/INPUT|TEXTAREA|SELECT/.test(tag) || e.target.isContentEditable || e.metaKey || e.ctrlKey || e.altKey || !mw.hidden) return;
+  if ((e.key === "Enter" || e.key === " ") && /^(BUTTON|A|SUMMARY)$/.test(tag)) return; // let focused controls activate
   const vim = S.settings.keyPreset === "vim";
   const k = e.key; seq += k; clearTimeout(seqTimer); seqTimer = setTimeout(() => { seq = ""; }, 700);
   const t = kbTask();
   const run = fn => { e.preventDefault(); seq = ""; fn(); };
-  const two = { gi: () => go("inbox"), gn: () => go("next"), gf: () => go("focus"), si: () => t && updateTask(t.id, { status: "inbox" }), sn: () => t && updateTask(t.id, { status: "next" }), sw: () => t && updateTask(t.id, { status: "waiting" }), ss: () => t && updateTask(t.id, { status: "someday" }), sd: () => t && completeTask(t.id), sa: () => t && archiveTask(t.id) };
+  const two = { gi: () => go("inbox"), gn: () => go("next"), gf: () => go("focus"), si: () => t && chordStatus(t, "inbox"), sn: () => t && chordStatus(t, "next"), sw: () => t && chordStatus(t, "waiting"), ss: () => t && chordStatus(t, "someday"), sd: () => t && chordStatus(t, "done"), sa: () => t && chordStatus(t, "archived") };
+  if (S.settings.keyPreset === "emacs") { delete two.gi; delete two.gn; delete two.gf; } // Emacs uses C-c i / n / f
   if (vim) Object.assign(two, { dd: () => t && trashTask(t.id), yy: () => t && navigator.clipboard && navigator.clipboard.writeText(t.title).then(() => toast("Title copied"), () => {}), yi: () => t && navigator.clipboard && navigator.clipboard.writeText(t.title + "\n\n" + (t.notes || "")).then(() => toast("Copied"), () => {}) });
   if (seq.length >= 2 && two[seq.slice(-2)]) return run(two[seq.slice(-2)]);
   if (["g", "s", "d", "y"].includes(k) && (k !== "s" || t) && (k !== "d" && k !== "y" || vim)) { e.preventDefault(); return; }
@@ -158,15 +193,69 @@ document.addEventListener("keydown", e => {
     "0": () => { S.ui.areaFilter = {}; render(); },
   };
   if (/^[1-9]$/.test(k)) { const a = (S.settings.areas || [])[+k - 1]; if (a) return run(() => { S.ui.areaFilter = { [a.id]: "in" }; render(); }); }
+  if (k === "A") { e.preventDefault(); return; } // Shift+A starts the area chord: Shift+A then 1–9 / 0
   if (one[k]) return run(one[k]);
 });
+/* s-chords (every preset): set status with an undo toast (Mindwtr). */
+function chordStatus(t, st) {
+  const prev = clone(t);
+  if (st === "done") completeTask(t.id); else if (st === "archived") archiveTask(t.id); else updateTask(t.id, { status: st });
+  toast(L("keys.statusSet", { status: STATUS[st] || st }), () => { if (S.tasks[prev.id]) { Object.assign(S.tasks[prev.id], prev); saveTask(S.tasks[prev.id]); if (typeof remindersChanged === "function") remindersChanged(S.tasks[prev.id]); render(); } });
+}
+function manualSync() {
+  if (typeof pxRunSync === "function" && typeof pxSyncCfg === "function" && pxSyncCfg().provider) pxRunSync(true);
+  else if (typeof TrellisPlatform !== "undefined" && typeof TrellisPlatform.runSync === "function") TrellisPlatform.runSync("manual");
+  else toast(L("keys.noSync"));
+}
+/* Emacs preset (Trellis's own bindings; browsers reserve Ctrl+N/P/W, so movement uses Meta/Alt):
+   M-n / M-p move, Enter opens, C-d done, C-k delete, M-s Today's Focus, M-a add, C-s search, M-x commands, C-g cancel, C-/ undo,
+   C-c then i / n / f goes to Inbox / Next / Focus. Returns true when the key was handled. */
+let emacsPrefix = 0;
+function emacsKey(e, tag) {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(tag) || e.target.isContentEditable;
+  const code = e.code || ""; const ctrl = e.ctrlKey && !e.metaKey && !e.altKey; const meta = e.altKey && !e.ctrlKey && !e.metaKey;
+  const stop = fn => { e.preventDefault(); e.stopPropagation(); fn(); return true; };
+  if (ctrl && code === "KeyG") return stop(() => { if (typeof closeSheets === "function" && closeSheets()) return; if (!mw.hidden) closeModal(); else if (S.openId) closeDrawer(); else if (S.sel.size) { S.sel.clear(); render(); } else if (typeof e.target.blur === "function") e.target.blur(); });
+  if (typing || !mw.hidden) return false;
+  const t = kbTask();
+  if (emacsPrefix && Date.now() - emacsPrefix < 1500 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    emacsPrefix = 0; const dest = { i: "inbox", n: "next", f: "focus" }[e.key];
+    if (dest) return stop(() => go(dest));
+  }
+  if (ctrl && code === "KeyC") { emacsPrefix = Date.now(); e.preventDefault(); return true; }
+  if (meta && code === "KeyN") return stop(() => kbMove(1));
+  if (meta && code === "KeyP") return stop(() => kbMove(-1));
+  if (meta && code === "KeyX") return stop(() => { if (typeof openPalette === "function") openPalette(); else $("#search").focus(); });
+  if (meta && code === "KeyA") return stop(() => { const q = $("#qa"); if (q) q.focus(); });
+  if (meta && code === "KeyS") return stop(() => t && toggleFocus(t.id));
+  if (ctrl && code === "KeyS") return stop(() => $("#search").focus());
+  if (ctrl && code === "KeyD") return stop(() => t && toggleDone(t.id));
+  if (ctrl && code === "KeyK") { if (!t) return false; return stop(() => trashTask(t.id)); }
+  if (ctrl && (code === "Slash" || e.key === "_")) return stop(() => { if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } });
+  return false;
+}
 function helpModal() {
-  const vim = S.settings.keyPreset === "vim";
+  const preset = S.settings.keyPreset || "standard";
+  if (preset === "emacs") {
+    const rows = [["M-n / M-p", "Move selection"], ["Enter", "Open task"], ["C-d", "Done / not done"], ["C-k", "Delete"], ["M-s", "Toggle Today's Focus"], ["M-a", "Add task"], ["C-s", "Search"], ["M-x", "Commands"], ["C-g", "Cancel / close"], ["C-/", "Undo"], ["C-c i / n / f", "Go to Inbox / Next / Focus"], ["s i / s n / s w / s s / s d / s a", "Set status (with undo)"], ["Ctrl+Alt+S", "Sync now"], ["Shift+F10", "Task menu"]];
+    openModal(`<h2>Keyboard shortcuts</h2><p class="sub">Emacs preset (M = Alt / Option). Change it in Settings.</p><div class="help-grid">${rows.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join("")}</div>${qaHelpTable()}<div class="row-btns"><button class="btn primary" data-act="close-modal">Close</button></div>`);
+    return;
+  }
+  const vim = preset === "vim";
   const rows = [["/ or Ctrl+K", "Search"], ["?", "This help"], ["g i / g n / g f", "Go to Inbox / Next / Focus"], ["a, o or q", "Add task"], ["j / k", "Move selection"], ["Enter", "Open task"], [vim ? "e" : "F2", vim ? "Edit" : "Rename"], [vim ? "x" : "e", "Done / not done"], [vim ? "—" : "x", "Select for bulk actions"], ["S", "Toggle Today's Focus"],
     [vim ? "dd" : "#", "Delete"], ["z or Ctrl+Z", "Undo"], ["s i / s n / s w / s s / s d / s a", "Set status: inbox, next, waiting, someday, done, archived"], ["1–9 / 0", "Filter by area / clear"], ["Ctrl+\\", "Focus mode (hide the sidebar)"], ["Esc", "Close / clear"]];
   if (vim) rows.push(["yy / yi", "Copy title / title and notes"]);
-  openModal(`<h2>Keyboard shortcuts</h2><p class="sub">${vim ? "Vim" : "Standard"} preset. Change it in Settings.</p><div class="help-grid">${rows.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join("")}</div><div class="row-btns"><button class="btn primary" data-act="close-modal">Close</button></div>`);
+  rows.push(["Ctrl+C", "Copy highlighted task titles"], ["Shift+F10", "Task menu"], ["Ctrl+Alt+S", "Sync now"], ["Shift+A then 1–9", "Area filter (chord)"]);
+  openModal(`<h2>Keyboard shortcuts</h2><p class="sub">${vim ? "Vim" : "Standard"} preset. Change it in Settings.</p><div class="help-grid">${rows.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join("")}</div>${qaHelpTable()}<div class="row-btns"><button class="btn primary" data-act="close-modal">Close</button></div>`);
 }
+/** Quick-add keys and syntax for the current quick-add style (ends the ? sheet, as in Mindwtr). */
+function qaHelpTable() {
+  const mode = S.settings.quickAddMode || "trellis";
+  const syn = typeof QuickAdd !== "undefined" ? QuickAdd.help(mode) : [];
+  const keys = [["Enter", "Add the task"], ["Shift+Enter", "Add it and keep the destination"], ["Ctrl/Cmd+Enter", "Add it and open it in the editor"]];
+  return `<h3 class="help-h">Quick add (${esc(mode)} style)</h3><div class="help-grid">${keys.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join("")}${syn.map(([a, b]) => `<div><code>${esc(a)}</code> ${esc(b)}</div>`).join("")}</div>`;
+}
+addStyle(`.help-h{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}`);
 addStyle(`.row.kb{box-shadow:inset 3px 0 0 var(--accent);background:var(--surface)} body.zen .side{display:none} body.zen .app{grid-template-columns:minmax(0,1fr)} body.zen .view{max-width:800px}`);
 
 /* ---------- sidebar project drag (fallback if ui-project doesn't bind) ---------- */

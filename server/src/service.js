@@ -4,6 +4,23 @@ const { mergeSnapshots, validateSnapshot, SKEW_MS } = require("./merge");
 const T = require("./trellis");
 const { HttpError } = T;
 
+/* End-to-end encrypted sync: the client seals the whole snapshot with a passphrase-derived key
+   ({format:"trellis-sync-enc", v:1, kdf, salt, iv, data}). The server can't read it, so it stores and returns the
+   envelope as-is (after an If-Match check) and the client merges locally. Routes that need task data refuse with 409. */
+const ENC_FORMAT = "trellis-sync-enc";
+const isEncrypted = s => !!s && typeof s === "object" && s.format === ENC_FORMAT;
+function validateEnvelope(s, maxLen = 64 * 1024 * 1024) {
+  if (s.v !== 1) return `unsupported encrypted envelope version ${s.v}`;
+  const b64 = /^[A-Za-z0-9+/_-]+={0,2}$/;
+  for (const k of ["salt", "iv", "data"]) if (typeof s[k] !== "string" || !s[k] || !b64.test(s[k])) return `${k} must be a base64 string`;
+  if (s.data.length > maxLen) return "encrypted data is too large";
+  if (!s.kdf || typeof s.kdf !== "object" || typeof s.kdf.name !== "string") return "kdf must describe the key derivation";
+  const extra = Object.keys(s).filter(k => !["format", "v", "kdf", "salt", "iv", "data", "deviceId", "savedAt"].includes(k));
+  if (extra.length) return `unexpected field ${extra[0]} in an encrypted envelope`;
+  return null;
+}
+const encryptedError = () => new HttpError(409, "this sync space is end-to-end encrypted; the server can't read tasks. Use a Trellis app with the passphrase.", { encrypted: true });
+
 function createService(store, config, clock = () => new Date()) {
   /** GET /v1/data */
   async function getData(ns) {
@@ -11,13 +28,32 @@ function createService(store, config, clock = () => new Date()) {
     return { snapshot, etag, exists };
   }
 
-  /** PUT /v1/data: validate, merge into the stored copy, write atomically. */
+  /** Read a snapshot that routes can work with; refuses (409) when the namespace holds encrypted data. */
+  async function getPlain(ns) {
+    const r = await store.read(ns);
+    if (isEncrypted(r.snapshot)) throw encryptedError();
+    return r;
+  }
+
+  /** PUT /v1/data: validate, merge into the stored copy, write atomically.
+      An encrypted envelope (or a plain snapshot replacing an encrypted one) is stored as-is, never merged:
+      it needs If-Match with the current etag once the namespace has data, so a client can't overwrite a copy it hasn't merged. */
   async function putData(ns, incoming, { ifMatch = null } = {}) {
-    const err = validateSnapshot(incoming, { maxItems: config.maxItems });
+    const enc = isEncrypted(incoming);
+    const err = enc ? (incoming && typeof incoming === "object" ? validateEnvelope(incoming, config.maxBody ? config.maxBody * 2 : undefined) : "snapshot must be a JSON object") : validateSnapshot(incoming, { maxItems: config.maxItems });
     if (err) throw new HttpError(400, err);
     return store.update(ns, async cur => {
-      if (ifMatch && ifMatch !== "*" && !ifMatch.split(",").map(s => s.trim().replace(/^W\//, "")).includes(cur.etag)) {
+      const matches = ifMatch && (ifMatch === "*" || ifMatch.split(",").map(s => s.trim().replace(/^W\//, "")).includes(cur.etag));
+      if (ifMatch && !matches) {
         throw new HttpError(412, "snapshot changed since it was read (If-Match mismatch)", { etag: cur.etag });
+      }
+      if (enc || isEncrypted(cur.snapshot)) {
+        if (cur.exists && (!ifMatch || ifMatch === "*")) {
+          throw new HttpError(enc ? 428 : 409, enc ? "send If-Match with the etag from GET /v1/data: encrypted data replaces the stored copy, so merge it on the device first" : "the stored data is end-to-end encrypted; turn on sync encryption on this device, or send If-Match after merging to replace it", { etag: cur.etag, encrypted: isEncrypted(cur.snapshot) });
+        }
+        const now = clock().getTime();
+        const stored = enc ? Object.assign({}, incoming) : Object.assign({}, incoming, { lastWriter: { deviceId: incoming.deviceId ?? null, deviceName: incoming.deviceName ?? null, at: now } });
+        return { snapshot: stored, result: { ok: true, stored: enc ? "encrypted" : "replaced", stats: null, clockSkewWarning: null } };
       }
       const now = clock().getTime();
       const { snapshot, stats } = mergeSnapshots(cur.snapshot, incoming, { now });
@@ -36,6 +72,7 @@ function createService(store, config, clock = () => new Date()) {
   async function mutate(ns, fn) {
     const r = await store.update(ns, async cur => {
       const s = cur.snapshot;
+      if (isEncrypted(s)) throw encryptedError();
       const now = clock();
       const result = await fn(s, now, cur);
       if (result && result.__noWrite) return { write: false, result: result.value };
@@ -65,7 +102,7 @@ function createService(store, config, clock = () => new Date()) {
   }
 
   async function search(ns, { query = "", taskLimit = 50, taskOffset = 0, projectLimit = 50, projectOffset = 0 } = {}) {
-    const { snapshot } = await store.read(ns);
+    const { snapshot } = await getPlain(ns);
     const tasks = T.listTasks(snapshot, { query, all: true });
     const projects = T.listProjects(snapshot, { query });
     return {
@@ -74,7 +111,7 @@ function createService(store, config, clock = () => new Date()) {
     };
   }
 
-  return { getData, putData, mutate, capture, search };
+  return { getData, getPlain, putData, mutate, capture, search };
 }
 
-module.exports = { createService };
+module.exports = { createService, isEncrypted, ENC_FORMAT };

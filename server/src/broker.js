@@ -167,7 +167,7 @@ function createBroker(service, config, clock = () => new Date()) {
   const PROTOCOL = cx.enabled ? { psk: ["p1", "p2"], sig: ["v2"], resp: ["v2"] } : { psk: [], sig: [], resp: [] };
   const CAPABILITIES = { issues: true, scheduling: true, resources: false, financials: false, portfolio: true, baseline: false, blockers: true, history: false, raid: false, quality: false, crm: false, service: false, benefits: false, stakeholders: false, raci: false };
 
-  const read = async ns => (await service.getData(ns)).snapshot;
+  const read = async ns => (await service.getPlain(ns)).snapshot;
   const today = () => T.Engine.ymd(clock());
   const findProject = (s, pid, { allowVirtual = true } = {}) => {
     if (pid === NO_PROJECT && allowVirtual) return virtualProject(s);

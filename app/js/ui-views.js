@@ -51,7 +51,7 @@ function pomoRun(mode) {
   pomoTrack(mode === "work");
 }
 function pomoFinish(skipped) {
-  const p = pomoCfg(); const wasWork = POMO.mode === "work";
+  const p = pomoCfg(); const alertOn = p.alert !== false; const chime = alertOn ? window.chime : () => {}; const sysNotify = alertOn ? window.sysNotify : () => {}; const wasWork = POMO.mode === "work";
   if (wasWork) {
     const worked = POMO.kind === "flowtime" || POMO.over ? (pomoElapsed() + (POMO.over ? pomoLen() : 0)) / 60 : (pomoLen() - pomoRemaining()) / 60;
     if (POMO.kind === "pomodoro" && p.overtime && !skipped && !POMO.over) { POMO.over = true; POMO.base = 0; POMO.startedAt = Date.now(); chime(); toast("Session time is up. Keep going, or start your break."); if (S.route === "focus") renderBody(); return; }
@@ -119,14 +119,18 @@ function pomoPanel(focusList) {
   const main = POMO.mode === "work" && POMO.kind === "flowtime" ? `<button class="btn primary" data-act="${POMO.running || POMO.base ? "pomo-stop" : "pomo-toggle"}">${ic(POMO.running || POMO.base ? "check" : "play")}${POMO.running || POMO.base ? "Stop and log" : "Start flow"}</button>${POMO.running ? `<button class="btn" data-act="pomo-toggle">${ic("pause")}Pause</button>` : ""}`
     : POMO.over ? `<button class="btn primary" data-act="pomo-stop">${ic("check")}Start break</button>`
     : `<button class="btn primary" data-act="pomo-toggle">${ic(POMO.running ? "pause" : "play")}${POMO.running ? "Pause" : idle ? "Start" : "Resume"}</button>`;
-  return `<div class="card pomo" style="margin-top:8px"><div><div class="section-t" style="margin:0">${phase}${POMO.kind === "pomodoro" && POMO.mode === "work" ? ` <span class="muted mono" style="font-size:11px">${(POMO.cycle % (p.cycles || 4)) + 1}/${p.cycles || 4}</span>` : ""}</div><span class="timer" id="pomoTime">${pomoDisplay()}</span></div>
+  // Collapsible (Mindwtr): a slim row with the phase, time and start/pause; remembered per device.
+  if (lpGet("pomoSlim", false)) return `<div class="card pomo pomo-slim" style="margin-top:8px"><span class="section-t" style="margin:0">${phase}</span><span class="timer" id="pomoTime">${pomoDisplay()}</span>${linked && p.link !== false ? `<span class="muted pomo-slim-t">${esc(linked.title.slice(0, 40))}</span>` : ""}<span class="sp" style="flex:1"></span>${main}<button class="icon-btn" data-act="pomo-slim" aria-expanded="false" aria-label="${esc(L("pomo.expand"))}" title="${esc(L("pomo.expand"))}">${ic("arrowr")}</button></div>`;
+  return `<div class="card pomo" style="margin-top:8px"><button class="icon-btn pomo-fold" data-act="pomo-slim" aria-expanded="true" aria-label="${esc(L("pomo.collapse"))}" title="${esc(L("pomo.collapse"))}">${ic("x")}</button><div><div class="section-t" style="margin:0">${phase}${POMO.kind === "pomodoro" && POMO.mode === "work" ? ` <span class="muted mono" style="font-size:11px">${(POMO.cycle % (p.cycles || 4)) + 1}/${p.cycles || 4}</span>` : ""}</div><span class="timer" id="pomoTime">${pomoDisplay()}</span></div>
     <div class="hstack"><span class="seg sm" role="group" aria-label="Timer mode">${[["pomodoro", "Pomodoro"], ["flowtime", "Flowtime"], ["countdown", "Countdown"]].map(([k, l]) => `<button class="${POMO.kind === k ? "on" : ""}" data-act="pomo-kind" data-v="${k}" aria-pressed="${POMO.kind === k}">${l}</button>`).join("")}</span></div>
     <div class="hstack">${main}<button class="btn" data-act="pomo-reset">Reset</button>${POMO.kind !== "flowtime" || POMO.mode !== "work" ? `<button class="btn" data-act="pomo-skip">${POMO.mode === "work" ? (POMO.kind === "pomodoro" ? "Skip to break" : "Finish now") : "Skip break"}</button>` : ""}</div>
     <div class="hstack">${POMO.kind === "pomodoro" ? `<span class="seg sm">${[[15, 3], [25, 5], [50, 10], [p.custom ? p.custom.work : 45, p.custom ? p.custom.brk : 10]].map(([w, b], i) => `<button class="${p.work === w && p.brk === b ? "on" : ""}" data-act="pomo-preset" data-v="${w}/${b}">${i === 3 ? "Custom " : ""}${w}/${b}</button>`).join("")}</span>` : ""}
     ${POMO.kind === "countdown" ? `<label class="lbl">Minutes <input type="number" class="ctl sm" min="1" max="600" value="${S.settings.countdownLast || 25}" data-act-change="pomo-cd-min" style="width:80px" aria-label="Countdown minutes"></label>` : ""}
     ${POMO.kind === "flowtime" ? `<span class="muted" style="font-size:12px">${flowCfg().breakEnabled ? `Break after stopping: ${flowCfg().mode === "rules" ? "by your rules" : (flowCfg().pct || 20) + "% of the time worked"}.` : "Open-ended. Stop when your focus fades."}</span>` : ""}
-    <select class="ctl sm" data-act-change="pomo-link-sel" aria-label="Link timer to task"><option value="">Not linked to a task</option>${opts.map(t => `<option value="${t.id}" ${S.ui.focusTask === t.id ? "selected" : ""}>${esc(t.title.slice(0, 50))}</option>`).join("")}</select>${linked ? `<button class="btn sm" data-act="pomo-done">${ic("check")}Mark task done</button>` : ""}</div></div>`;
+    ${p.link === false ? "" : `<select class="ctl sm" data-act-change="pomo-link-sel" aria-label="Link timer to task"><option value="">Not linked to a task</option>${opts.map(t => `<option value="${t.id}" ${S.ui.focusTask === t.id ? "selected" : ""}>${esc(t.title.slice(0, 50))}</option>`).join("")}</select>${linked ? `<button class="btn sm" data-act="pomo-done">${ic("check")}Mark task done</button>` : ""}`}</div></div>`;
 }
+ACT["pomo-slim"] = () => { lpSet("pomoSlim", lpGet("pomoSlim", false) ? null : true); renderBody(); };
+addStyle(`.pomo{position:relative}.pomo-fold{position:absolute;top:6px;right:6px}.pomo-slim{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px}.pomo-slim .timer{font-size:20px}.pomo-slim-t{font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40%}`);
 ACT["pomo-link-sel"] = el => { S.ui.focusTask = el.value || null; renderBody(); };
 
 /* ---------- Focus (Mindwtr) ---------- */
@@ -161,6 +165,12 @@ BODY.focus = () => {
   let h = `<div class="focus-sec">${groupHTML(`${ic("focus")} Today's Focus`, sec.focus, { always: true, emptyText: "Tap the focus button on up to " + limit + " tasks you want to finish today.", right: `<span class="lim ${over ? "m-over" : ""}">${sec.focus.length}/${limit}</span>`, rowOpts: { drag: true } })}</div>`;
   if (timerShown()) h += pomoPanel(sec.focus);
   if (sec.queued.length && !only) h += groupHTML("Queued for later", sec.queued, { key: "f-queued", collapsed: true, rowOpts: { extra: "Joins Today's Focus on its start day" } });
+  if (only) {
+    // Focus only (Mindwtr): the other sections fold to their headings with counts; open one to peek without leaving the mode.
+    const up = sec.upcoming.filter(x => rng === "any" || inFocusRange(x.task)).map(x => x.task);
+    [["Today", filt(sec.today.concat(sec.laterToday)), "fo-today"], ["Next Actions", sortedFor("focus", filt(sec.next)), "fo-next"], ["Review due", sec.reviewDue, "fo-review"], ["Upcoming", up, "fo-up"]]
+      .forEach(([title, ts, key]) => { h += groupHTML(title, ts, { key, collapsed: true, cls: "fo-fold" }); });
+  }
   if (!only) {
     h += groupHTML("Today", filt(sec.today), { key: "f-today" });
     if (sec.laterToday.length) h += groupHTML("Later today", filt(sec.laterToday), { key: "f-later" });
@@ -236,8 +246,10 @@ BODY.history = () => {
   let h = `<div class="tabbar">${[["done", "Done"], ["archived", "Archived"], ["projects", "Completed projects"]].map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-act="hist-tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   if (tab === "done") {
     const ts = all().filter(t => t.status === "done").sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)).slice(0, 300);
-    const groups = {}; ts.forEach(t => { const k = t.completedAt ? ymd(new Date(t.completedAt)) : "Earlier"; (groups[k] = groups[k] || []).push(t); });
-    h += Object.keys(groups).map(k => groupHTML(k === "Earlier" ? k : fmtDate(k), groups[k])).join("") || emptyHTML("done", "Nothing completed yet", "Completed tasks show here until they're archived" + (S.settings.autoArchiveDays != null ? ` after ${S.settings.autoArchiveDays} days.` : "."));
+    // Mindwtr log-style grouping by completion date (Today, Yesterday, Previous 7 days, then months); the list toolbar can regroup or sort.
+    const g = viewGroup("history"); const items = sortedFor("history", ts);
+    const groups = g === "none" ? [{ key: "all", label: "", items }] : groupBy(items, g === "default" ? "completed" : g);
+    h += (items.length ? groups.map(x => x.label ? groupHTML(esc(x.label), x.items, { key: `hist-${g}-${x.key}` }) : listHTML(x.items)).join("") : "") || emptyHTML("done", "Nothing completed yet", "Completed tasks show here until they're archived" + (S.settings.autoArchiveDays != null ? ` after ${S.settings.autoArchiveDays} days.` : "."));
   } else if (tab === "archived") {
     const ts = all().filter(t => t.status === "archived").sort((a, b) => (b.archivedAt || 0) - (a.archivedAt || 0)).slice(0, 300);
     h += ts.length ? listHTML(ts, t => ({ showStatus: false, extra: t.cancelled ? "Cancelled" : t.skipped ? "Skipped" : "", actions: `<button class="btn sm" data-act="hist-restore" data-id="${t.id}">Restore to Inbox</button><button class="btn sm" data-act="hist-trash" data-id="${t.id}">${ic("trash")}</button>` })) : emptyHTML("archive", "No archived items", "Done tasks move here automatically after a while, and cancelled tasks go here too.");
@@ -257,15 +269,30 @@ BODY.trash = () => {
   const tab = S.ui.trashTab || "tasks"; const now = new Date(); const st = S.settings;
   const tTasks = Object.values(S.tasks).filter(t => t.deletedAt && !t.trashedWith).sort((a, b) => b.deletedAt - a.deletedAt);
   const tProj = Object.values(S.projects).filter(p => p.deletedAt && (!p.trashedWith || p.trashedWith === p.id)).sort((a, b) => b.deletedAt - a.deletedAt);
+  const cur = tab === "tasks" ? tTasks : tProj; const allSel = cur.length > 0 && cur.every(x => S.sel.has(x.id));
+  // Multi-select (Mindwtr: Select / Select all, then restore or delete the selection). Ctrl/Shift-click on task rows works too.
+  const pick = (id, name) => `<input type="checkbox" class="pick" data-act="pick" data-id="${id}" ${S.sel.has(id) ? "checked" : ""} aria-label="${esc(L("trash.select", { name: name || "" }))}">`;
   const left = d => { const n = Engine.trashDaysLeft(d, now, st); return n === 0 ? "Deleted permanently today" : `${n} day${n === 1 ? "" : "s"} left`; };
-  let h = `<div class="tabbar">${[["tasks", `Tasks (${tTasks.length})`], ["projects", `Projects (${tProj.length})`]].map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-act="trash-tab" data-v="${k}">${l}</button>`).join("")}<span style="flex:1"></span>${(tab === "tasks" ? tTasks : tProj).length ? `<button class="btn sm danger" data-act="trash-empty">${ic("trash")}Empty ${tab}</button>` : ""}</div>
-    <p class="muted" style="font-size:12px">Items stay in the Trash for ${st.trashDays || 30} days, then are deleted for good. Tasks in the Trash send no reminders.</p>`;
-  if (tab === "tasks") h += tTasks.length ? `<div class="list">${tTasks.map(t => `<div class="row is-done" data-act="open" data-id="${t.id}"><div class="row-main"><div class="row-title" style="text-decoration:none">${esc(t.title)}</div><div class="row-meta"><span>Deleted ${fmtAgo(t.deletedAt)}</span><span class="days-left">${left(t.deletedAt)}</span></div></div><button class="btn sm" data-act="trash-restore" data-id="${t.id}">Restore</button><button class="btn sm danger" data-act="trash-purge" data-id="${t.id}">Delete forever</button></div>`).join("")}</div>` : emptyHTML("trash", "Trash is empty", "Deleted tasks wait here so you can bring them back.");
-  else h += tProj.length ? `<div class="list">${tProj.map(p => `<div class="row is-done"><span class="dot" style="background:${esc(p.color)};margin-top:5px"></span><div class="row-main"><div class="row-title" style="text-decoration:none">${esc(p.name)}</div><div class="row-meta"><span>Deleted ${fmtAgo(p.deletedAt)}</span><span>${Object.values(S.tasks).filter(t => t.trashedWith === p.id).length} tasks inside</span><span class="days-left">${left(p.deletedAt)}</span></div></div><button class="btn sm" data-act="trash-prestore" data-id="${p.id}">Restore</button><button class="btn sm danger" data-act="trash-ppurge" data-id="${p.id}">Delete forever</button></div>`).join("")}</div>` : emptyHTML("trash", "No deleted projects", "Deleted projects and everything in them wait here.");
+  let h = `<div class="tabbar trash-bar">${[["tasks", `Tasks (${tTasks.length})`], ["projects", `Projects (${tProj.length})`]].map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-act="trash-tab" data-v="${k}">${l}</button>`).join("")}<span style="flex:1"></span>${cur.length ? `<button class="btn sm" data-act="trash-selall" aria-pressed="${allSel}">${ic("check")}${esc(allSel ? L("trash.selNone") : L("trash.selAll"))}</button>` : ""}${cur.length ? `<button class="btn sm danger" data-act="trash-empty">${ic("trash")}Empty ${tab}</button>` : ""}</div>
+    <p class="muted" style="font-size:12px">Items stay in the Trash for ${st.trashDays || 90} days, then are deleted for good. Tasks in the Trash send no reminders.</p>`;
+  if (tab === "tasks") h += tTasks.length ? `<div class="list">${tTasks.map(t => `<div class="row is-done ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}">${pick(t.id, t.title)}<div class="row-main"><div class="row-title" style="text-decoration:none">${esc(t.title)}</div><div class="row-meta"><span>Deleted ${fmtAgo(t.deletedAt)}</span><span class="days-left">${left(t.deletedAt)}</span></div></div><button class="btn sm" data-act="trash-restore" data-id="${t.id}">Restore</button><button class="btn sm danger" data-act="trash-purge" data-id="${t.id}">Delete forever</button></div>`).join("")}</div>` : emptyHTML("trash", "Trash is empty", "Deleted tasks wait here so you can bring them back.");
+  else h += tProj.length ? `<div class="list">${tProj.map(p => `<div class="row is-done ${S.sel.has(p.id) ? "picked" : ""}">${pick(p.id, p.name)}<span class="dot" style="background:${esc(p.color)};margin-top:5px"></span><div class="row-main"><div class="row-title" style="text-decoration:none">${esc(p.name)}</div><div class="row-meta"><span>Deleted ${fmtAgo(p.deletedAt)}</span><span>${Object.values(S.tasks).filter(t => t.trashedWith === p.id).length} tasks inside</span><span class="days-left">${left(p.deletedAt)}</span></div></div><button class="btn sm" data-act="trash-prestore" data-id="${p.id}">Restore</button><button class="btn sm danger" data-act="trash-ppurge" data-id="${p.id}">Delete forever</button></div>`).join("")}</div>` : emptyHTML("trash", "No deleted projects", "Deleted projects and everything in them wait here.");
   return h;
 };
 const twoClick = (el, label, fn) => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = label; setTimeout(() => { if (el.isConnected) delete el.dataset.confirm; }, 3500); return; } fn(); };
-ACT["trash-tab"] = (el, e, c) => { S.ui.trashTab = c.v; renderBody(); };
+ACT["trash-tab"] = (el, e, c) => { S.ui.trashTab = c.v; S.sel.clear(); render(); };
+const trashItems = () => (S.ui.trashTab || "tasks") === "tasks" ? Object.values(S.tasks).filter(t => t.deletedAt && !t.trashedWith) : Object.values(S.projects).filter(p => p.deletedAt && (!p.trashedWith || p.trashedWith === p.id));
+addStyle(`.trash-bar{flex-wrap:wrap;row-gap:6px;align-items:center}.trash-bar .btn{white-space:nowrap}`);
+ACT["trash-selall"] = () => { const ids = trashItems().map(x => x.id); const every = ids.every(id => S.sel.has(id)); S.sel.clear(); if (!every) ids.forEach(id => S.sel.add(id)); render(); };
+/** Restore or permanently delete the Trash selection (called from the bulk bar while the Trash is open). */
+function trashBulk(kind) {
+  const ids = [...S.sel]; let n = 0;
+  ids.forEach(id => {
+    if (S.tasks[id] && S.tasks[id].deletedAt) { kind === "restore" ? restoreTask(id) : purgeTask(id); n++; }
+    else if (S.projects[id] && S.projects[id].deletedAt) { kind === "restore" ? restoreProject(id) : purgeProject(id); n++; }
+  });
+  S.sel.clear(); toast(L(kind === "restore" ? "trash.restoredN" : "trash.deletedN", { count: n })); render();
+}
 ACT["trash-restore"] = (el, e, c) => { e.stopPropagation(); restoreTask(c.id); };
 ACT["trash-purge"] = (el, e, c) => { e.stopPropagation(); twoClick(el, "Confirm", () => purgeTask(c.id)); };
 ACT["trash-prestore"] = (el, e, c) => restoreProject(c.id);

@@ -183,7 +183,7 @@ function rowMeta(t, o = {}) {
   (t.contexts || []).forEach(c => meta.push(`<span>@${esc(c)}</span>`));
   (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))}">#${esc(l)}</span>`));
   if (t.priority && S.settings.priorities && t.priority >= (S.settings.minPriorityBadge || 1)) meta.push(`<span class="prio ${prioClass(t.priority)}">${esc(prioLabel(t.priority))}</span>`);
-  if (t.estimate) meta.push(`<span>${ic("clock")}${fmtEst(t.estimate)}</span>`);
+  if (t.estimate && S.settings.estimates !== false) meta.push(`<span>${ic("clock")}${fmtEst(t.estimate)}</span>`);
   if (t.energy) meta.push(`<span>${ic("bolt")}${esc(t.energy)}</span>`);
   if ((t.steps || []).length) { const d = t.steps.filter(s => s.done).length; meta.push(`<span class="${d === t.steps.length ? "m-today" : ""}">${ic("steps")}${d}/${t.steps.length}</span>`); }
   if (t.notes) meta.push(`<span>${ic("note")}</span>`);
@@ -208,7 +208,7 @@ function rowHTML(t, o = {}) {
     ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${t.id}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="Select task">` : ""}
     <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${done ? "Mark not done" : "Complete"}">${ic("check")}</button>
     <div class="row-main ${full ? "" : "compact"}"><div class="row-title">${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
-    ${o.actions || ""}
+    ${o.actions || ""}<button type="button" class="row-acts" data-act="row-menu" data-id="${t.id}" aria-label="${esc(L("row.actions", { title: t.title || "" }))}">${esc(L("row.actionsShort"))}</button>
     ${t.status !== "reference" && !done ? `<button class="tog focus ${t.focused ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>` : ""}
     <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important" title="Important">${ic("star")}</button></div>`;
 }
@@ -251,7 +251,7 @@ function routeMeta(route) {
     waiting: { kind: "waiting", title: L("route.waiting.title"), sub: L("route.waiting.sub"), defaults: { status: "waiting" }, placeholder: "What are you waiting for?", toolbar: "waiting" },
     someday: { kind: "someday", title: L("route.someday.title"), sub: L("route.someday.sub"), defaults: { status: "someday" }, placeholder: "Add an idea for someday", toolbar: "someday" },
     reference: { kind: "reference", title: L("route.reference.title"), sub: L("route.reference.sub"), defaults: { status: "reference" }, placeholder: "Add reference material", toolbar: "reference" },
-    history: { kind: "history", title: L("route.history.title"), noQuickAdd: true },
+    history: { kind: "history", title: L("route.history.title"), noQuickAdd: true, toolbar: "history" },
     trash: { kind: "trash", title: L("route.trash.title"), noQuickAdd: true },
     progress: { kind: "progress", title: L("route.progress.title"), noQuickAdd: true },
     contexts: { kind: "contexts", title: L("route.contexts.title"), noQuickAdd: true },
@@ -276,14 +276,18 @@ function renderHead(m) {
   vh.innerHTML = `${m.customHead ? "" : `<div class="vh"><div class="vh-t"><h1>${esc(m.title)}</h1>${m.sub ? `<div class="sub ${m.subMono ? "mono" : ""}">${esc(m.sub)}</div>` : ""}</div><div class="vh-actions">${m.actions || ""}${m.toolbar ? listToolbarHTML(m.toolbar) : ""}</div></div>`}
     ${m.noQuickAdd ? "" : `<form class="qa" id="qaForm" autocomplete="off"><span class="plus">${ic("plus")}</span><textarea id="qa" rows="1" placeholder="${esc(m.placeholder || "Add a task")}" aria-label="Add a task"></textarea><button type="button" class="icon-btn" data-act="qa-help" aria-label="Quick add syntax" title="Quick add syntax (${esc(mode)} style)"><span class="mono" style="font-size:13px;width:18px;text-align:center">?</span></button></form>
     <div class="qa-preview" id="qaPreview"></div>
-    <div class="qa-help" id="qaHelp" ${S.ui.qaHelp ? "" : "hidden"}>${(typeof QuickAdd !== "undefined" ? QuickAdd.help(mode) : []).map(([a, b]) => `<div><code>${esc(a)}</code> ${esc(b)}</div>`).join("")}<div class="muted">Style: <b>${esc(mode)}</b>. Change it in Settings. Shift+Enter or paste several lines to add one task per line; indent a line to make it a subtask.</div></div>`}`;
+    <div class="qa-help" id="qaHelp" ${S.ui.qaHelp ? "" : "hidden"}>${(typeof QuickAdd !== "undefined" ? QuickAdd.help(mode) : []).map(([a, b]) => `<div><code>${esc(a)}</code> ${esc(b)}</div>`).join("")}<div class="muted">Style: <b>${esc(mode)}</b>. Change it in Settings. Enter adds the task, Shift+Enter adds it and keeps the destination, Ctrl/Cmd+Enter adds it and opens it. Paste several lines to add one task per line (Shift+Enter then adds a line); indent a line to make it a subtask.</div></div>`}`;
   const qa = $("#qa"); if (qa && qaVal) { qa.value = qaVal; if (qaFocus) qa.focus(); }
 }
 function qaOpts() {
   return { mode: S.settings.quickAddMode || "trellis", now: new Date(), projects: activeProjects().map(p => ({ id: p.id, name: p.name })), areas: (S.settings.areas || []).map(a => ({ id: a.id, name: a.name })),
     people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 } };
 }
-function parseQuick(text) { return typeof QuickAdd !== "undefined" ? QuickAdd.parse(text, qaOpts()) : { title: text, contexts: [], tags: [], reminders: [], links: [], chips: [], warnings: [] }; }
+function parseQuick(text) {
+  const p = typeof QuickAdd !== "undefined" ? QuickAdd.parse(text, qaOpts()) : { title: text, contexts: [], tags: [], reminders: [], links: [], chips: [], warnings: [] };
+  if (S.settings.estimates === false) { delete p.estimate; p.chips = (p.chips || []).filter(c => c.kind !== "estimate"); } // Time estimates feature off (Mindwtr)
+  return p;
+}
 function previewChips(p) {
   return (p.chips || []).map(ch => `<span class="chip">${esc(ch.label)}</span>`).join("") + (p.warnings || []).map(w => `<span class="chip warnchip">${esc(w)}</span>`).join("");
 }
@@ -316,6 +320,7 @@ function batchAdd(text, defaults, opts = {}) {
   const stack = []; const made = [];
   rows.forEach(r => {
     if (!r.parsed.title) r.parsed.title = r.line.trim();
+    if (S.settings.estimates === false) delete r.parsed.estimate;
     const t = createTask(fieldsFromParsed(r.parsed, defaults), { implicitStatus: !r.parsed.status });
     while (stack.length && stack[stack.length - 1].depth >= r.depth) stack.pop();
     if (stack.length) relateTasks(stack[stack.length - 1].id, t.id, "subtask");
@@ -520,8 +525,15 @@ BODY.waiting = () => {
   let h = Object.keys(groups).sort().map(k => groupHTML(`${ic("person")} ${esc(k)}`, srt ? groups[k] : groups[k].sort(byDefault), { rowOpts: { noPerson: true } })).join("");
   if (!due.length) h += emptyHTML("wait", notYet.length ? "No follow-ups due" : "Not waiting on anyone", notYet.length ? "Everything you're waiting for has a later follow-up date." : "Delegate a task from its details panel or while processing your inbox.");
   h += groupHTML("Not due yet", srt ? notYet : notYet.sort((a, b) => (a.reviewAt || a.start || "").localeCompare(b.reviewAt || b.start || "")), { key: "wait-notyet", collapsed: true });
+  h += projectsGroupHTML(L("lists.waitingProjects"), Object.values(S.projects).filter(p => !p.deletedAt && p.status === "waiting"), "wait-projects");
   return h;
 };
+/** Collapsible project rows inside Someday / Waiting For (Mindwtr: a Projects heading in those lists). */
+function projectsGroupHTML(title, ps, key) {
+  if (!ps.length) return "";
+  const collapsed = S.ui.expanded[key] === false;
+  return `<div class="group"><div class="group-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="twist" data-v="${esc(key)}" data-default="open" aria-label="${esc(L("lists.toggleGroup"))}" aria-expanded="${!collapsed}">${ic("arrowr")}</button>${esc(title)}<span class="n">${ps.length}</span></div>${collapsed ? "" : `<div class="list">${ps.map(p => `<button class="row" data-act="nav" data-route="project-${p.id}" style="width:100%;text-align:left"><span class="dot" style="background:${esc(p.color || areaColor(p.areaId) || "var(--muted)")};margin-top:5px"></span><div class="row-main"><div class="row-title">${esc(p.name)}</div></div></button>`).join("")}</div>`}</div>`;
+}
 BODY.someday = () => {
   const c = ctx(); const ts = sortedFor("someday", areaFiltered(all()).filter(t => t.status === "someday"));
   const tl = toolbarList("someday", ts, { empty: emptyHTML("someday", "No someday ideas", "Park ideas here so they stop nagging you.") }); if (tl !== null) return tl;
@@ -532,7 +544,7 @@ BODY.someday = () => {
   const loose = ready.filter(t => !secs.some(s => s.id === t.somedaySection));
   h += secs.length ? groupHTML("Unsorted", loose, { key: "sd-none" }) : (loose.length ? listHTML(loose) : "");
   const sp = Object.values(S.projects).filter(p => !p.deletedAt && p.status === "someday");
-  if (sp.length) h += `<div class="group"><div class="group-h">Someday projects<span class="n">${sp.length}</span></div><div class="list">${sp.map(p => `<button class="row" data-act="nav" data-route="project-${p.id}" style="width:100%;text-align:left"><span class="dot" style="background:${esc(p.color)};margin-top:5px"></span><div class="row-main"><div class="row-title">${esc(p.name)}</div></div></button>`).join("")}</div></div>`;
+  h += projectsGroupHTML(L("lists.somedayProjects"), sp, "sd-projects");
   if (!ready.length && !sp.length) h += emptyHTML("someday", "No someday ideas", "Park ideas here so they stop nagging you.");
   h += groupHTML("Not due yet", notYet, { key: "sd-notyet", collapsed: true });
   h += `<form class="inline-add" data-form="sdsec"><input class="ctl" name="name" placeholder="+ New someday section" aria-label="New someday section"></form>`;
@@ -541,9 +553,11 @@ BODY.someday = () => {
 BODY.reference = () => {
   const q = (S.ui.refSearch || "").toLowerCase().split(/\s+/).filter(Boolean);
   const alpha = (a, b) => a.title.localeCompare(b.title);
-  const ts = sortedFor("reference", areaFiltered(all()).filter(t => t.status === "reference").filter(t => q.every(w => (t.title + " " + (t.notes || "")).toLowerCase().includes(w))), alpha);
+  const inclArch = !!S.ui.refArchived; const archived = t => { const p = S.projects[t.projectId]; return !!(p && (p.status === "archived" || p.deletedAt)); };
+  const ts = sortedFor("reference", areaFiltered(all()).filter(t => t.status === "reference" && (inclArch || !archived(t))).filter(t => q.every(w => (t.title + " " + (t.notes || "")).toLowerCase().includes(w))), alpha);
   const none = emptyHTML("ref", "No reference items", "Keep notes and info here that need no action.");
-  return `<div class="filters"><input class="ctl" id="refSearch" placeholder="Search reference…" value="${esc(S.ui.refSearch || "")}" aria-label="Search reference"></div>` + (toolbarList("reference", ts, { native: alpha, empty: none }) ?? (ts.length ? listHTML(ts) : none));
+  const nArch = all().filter(t => t.status === "reference" && archived(t)).length;
+  return `<div class="filters"><input class="ctl" id="refSearch" placeholder="Search reference…" value="${esc(S.ui.refSearch || "")}" aria-label="Search reference"><label class="switch ref-arch"><input type="checkbox" data-act-change="ref-archived" ${inclArch ? "checked" : ""}><span>${esc(L("ref.includeArchived", { count: nArch }))}</span></label></div>` + (toolbarList("reference", ts, { native: alpha, empty: none }) ?? (ts.length ? listHTML(ts) : none));
 };
 BODY.search = () => {
   const q = S.search; let list = [];

@@ -121,7 +121,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
       const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
       if (seg.length === 1 && M === "GET") {
         if (q.status && !T.STATUSES.includes(q.status)) throw new HttpError(400, "unknown status");
-        const { snapshot } = await service.getData(ns);
+        const { snapshot } = await service.getPlain(ns);
         const list = T.listTasks(snapshot, { query: q.query || "", status: q.status || null, all: truthy(q.all), deleted: truthy(q.deleted), projectId: q.projectId === undefined ? undefined : q.projectId || null });
         return send(res, 200, { tasks: list.slice(offset, offset + limit), total: list.length, limit, offset });
       }
@@ -144,7 +144,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
       }
       const id = seg[1];
       if (seg.length === 2 && (M === "GET" || M === "HEAD")) {
-        const { snapshot } = await service.getData(ns);
+        const { snapshot } = await service.getPlain(ns);
         const t = T.getTask(snapshot, id, { includeDeleted: truthy(q.deleted) });
         return send(res, 200, t, { ETag: etagOf(JSON.stringify(t)) });
       }
@@ -177,7 +177,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
     if (seg[0] === "projects") {
       const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
       if (seg.length === 1 && M === "GET") {
-        const { snapshot } = await service.getData(ns);
+        const { snapshot } = await service.getPlain(ns);
         const list = T.listProjects(snapshot, { deleted: truthy(q.deleted), query: q.query || "" });
         return send(res, 200, { projects: list.slice(offset, offset + limit), total: list.length, limit, offset });
       }
@@ -188,7 +188,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
       }
       const id = seg[1];
       if (seg.length === 2 && (M === "GET" || M === "HEAD")) {
-        const { snapshot } = await service.getData(ns);
+        const { snapshot } = await service.getPlain(ns);
         const pr = T.getProject(snapshot, id, { includeDeleted: truthy(q.deleted) });
         return send(res, 200, pr, { ETag: etagOf(JSON.stringify(pr)) });
       }
@@ -306,7 +306,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
   async function attachments(req, res, ns, segs, p) {
     const M = req.method;
     if (segs.length === 1 && segs[0] === "orphans" && (M === "POST" || M === "DELETE")) {
-      const { snapshot } = await service.getData(ns);
+      const { snapshot } = await service.getPlain(ns);
       const ref = JSON.stringify(snapshot);
       const files = await walk(path.resolve(store.attachmentsDir(ns)));
       const orphans = [], deleted = []; let skippedRecent = 0;
@@ -384,7 +384,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
       if (throttled()) return send(res, 429, { error: "too many requests" });
       const ns = await secretNs(m[1], "calendar");
       if (!ns) { authFailed(); throw new HttpError(404, "not found"); }
-      const { snapshot } = await service.getData(ns);
+      const { snapshot } = await service.getPlain(ns);
       return send(res, 200, buildIcs(snapshot, { now: clock().getTime() }), { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "private, max-age=300" });
     }
 

@@ -222,20 +222,20 @@ const Engine = (() => {
 
   /* ---------- lifecycle (archive / trash) ---------- */
   /**
-   * settings: autoArchiveDays (default 7; null = never), trashDays (default 30), archiveRetentionDays (null = never)
+   * settings: autoArchiveDays (default 7; null = never), trashDays (default 90, Mindwtr), archiveRetentionDays (null = never)
    * Returns {archive: [ids], purge: [ids]} for tasks; {purgeProjects: [ids]} for trashed projects.
    */
   function lifecycle(tasks, projects, now, s = {}) {
     const day = 864e5; const t0 = now.getTime();
     const auto = s.autoArchiveDays === undefined ? 7 : s.autoArchiveDays;
-    const trash = s.trashDays || 30;
+    const trash = s.trashDays || 90;
     const ret = s.archiveRetentionDays || null;
     const archive = auto == null ? [] : tasks.filter(t => isLive(t) && t.status === "done" && t.completedAt && t0 - t.completedAt >= auto * day).map(t => t.id);
     const purge = tasks.filter(t => (t.deletedAt && t0 - t.deletedAt >= trash * day) || (ret && !t.deletedAt && t.status === "archived" && t.archivedAt && t0 - t.archivedAt >= ret * day)).map(t => t.id);
     const purgeProjects = Object.values(projects || {}).filter(p => p.deletedAt && t0 - p.deletedAt >= trash * day).map(p => p.id);
     return { archive, purge, purgeProjects };
   }
-  function trashDaysLeft(deletedAt, now, s = {}) { return Math.max(0, (s.trashDays || 30) - Math.floor((now.getTime() - deletedAt) / 864e5)); }
+  function trashDaysLeft(deletedAt, now, s = {}) { return Math.max(0, (s.trashDays || 90) - Math.floor((now.getTime() - deletedAt) / 864e5)); }
 
   /* ---------- relations (Vikunja kinds with automatic inverses) ---------- */
   const RELATIONS = {

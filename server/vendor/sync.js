@@ -174,23 +174,129 @@ const TrellisSync = (() => {
     return plan;
   }
 
+  /* ---------- end-to-end encryption (optional) ----------
+     Envelope: {format:"trellis-sync-enc", v:1, kdf:{name:"PBKDF2", hash:"SHA-256", iterations}, salt, iv, data} (base64).
+     Key: PBKDF2-SHA256 over the passphrase and the envelope's salt (>= 310,000 iterations) → AES-256-GCM. The passphrase is
+     never stored or synced; a Keyring keeps derived keys per salt in memory (and, only if the user asks, on this device).
+     A wrong passphrase fails AES-GCM authentication → {code:"bad_passphrase"}; nothing is written in that case. */
+  const ENC_FORMAT = "trellis-sync-enc", ENC_ITER = 310000;
+  const subtle = () => { const c = (typeof globalThis !== "undefined" && globalThis.crypto) || null; if (!c || !c.subtle) throw { code: "no_crypto", message: "This browser can't encrypt (WebCrypto is unavailable)." }; return c.subtle; };
+  const randBytes = n => { const b = new Uint8Array(n); globalThis.crypto.getRandomValues(b); return b; };
+  const toB64 = bytes => { let bin = ""; const u = new Uint8Array(bytes); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return typeof btoa === "function" ? btoa(bin) : Buffer.from(bin, "binary").toString("base64"); };
+  const fromB64 = s => { const bin = typeof atob === "function" ? atob(String(s)) : Buffer.from(String(s), "base64").toString("binary"); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+  const isEnvelope = o => !!o && typeof o === "object" && o.format === ENC_FORMAT;
+  function asEnvelope(text) { if (isEnvelope(text)) return text; if (typeof text !== "string" || text.indexOf(ENC_FORMAT) < 0) return null; try { const o = JSON.parse(text); return isEnvelope(o) ? o : null; } catch (e) { return null; } }
+  const newSalt = () => toB64(randBytes(16));
+  async function deriveKey(passphrase, saltB64, iterations = ENC_ITER) {
+    if (!passphrase) throw { code: "needs_passphrase", message: "Enter the sync passphrase." };
+    const base = await subtle().importKey("raw", new TextEncoder().encode(String(passphrase)), "PBKDF2", false, ["deriveKey"]);
+    return subtle().deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: fromB64(saltB64), iterations: Math.max(ENC_ITER, iterations | 0) }, base, { name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+  }
+  async function encryptText(text, key, saltB64, iterations = ENC_ITER) {
+    const iv = randBytes(12);
+    const ct = await subtle().encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text));
+    return { format: ENC_FORMAT, v: 1, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: Math.max(ENC_ITER, iterations | 0) }, salt: saltB64, iv: toB64(iv), data: toB64(ct) };
+  }
+  async function decryptEnvelope(env, key) {
+    if (!isEnvelope(env) || env.v !== 1) throw { code: "bad_file", message: "Made by a newer version of Trellis" };
+    let pt;
+    try { pt = await subtle().decrypt({ name: "AES-GCM", iv: fromB64(env.iv) }, key, fromB64(env.data)); }
+    catch (e) { throw { code: "bad_passphrase", salt: env.salt, message: "The sync passphrase is wrong, so the encrypted sync data couldn't be opened." }; }
+    return new TextDecoder().decode(pt);
+  }
+  const exportKey = async key => toB64(await subtle().exportKey("raw", key));
+  const importKey = b64 => subtle().importKey("raw", fromB64(b64), { name: "AES-GCM" }, true, ["encrypt", "decrypt"]);
+  /** A codec turns sync text into what's stored (encode) and back (decode). PLAIN passes text through but refuses envelopes. */
+  const PLAIN = {
+    on: false,
+    async encode(text) { return text; },
+    async decode(text) { const env = asEnvelope(text); if (env) throw { code: "needs_passphrase", salts: [env.salt], encryptedOff: true, message: "The sync data is encrypted. Turn on sync encryption and enter the passphrase." }; return text; },
+  };
+  /** Keyring codec: cfg {on, salt, iterations}. Keys are CryptoKeys per salt; the passphrase only passes through unlock(). */
+  function Keyring(cfg = {}) {
+    const keys = new Map();
+    const kr = {
+      get on() { return !!cfg.on; }, get salt() { return cfg.salt || null; }, get iterations() { return cfg.iterations || ENC_ITER; },
+      configure(c) { cfg = Object.assign({}, cfg, c); return kr; },
+      hasKey(salt = cfg.salt) { return !!salt && keys.has(salt); },
+      salts() { return [...keys.keys()]; },
+      setKey(salt, key) { keys.set(salt, key); },
+      getKey(salt) { return keys.get(salt) || null; },
+      forget(salt) { if (salt) keys.delete(salt); else keys.clear(); },
+      /** Derive keys for our salt and any other salts the sync data uses. Adopts the first remote salt when we have none yet. */
+      async unlock(passphrase, salts = []) {
+        if (!cfg.salt) { cfg.salt = salts[0] || newSalt(); cfg.fresh = !salts.length; }
+        else if (cfg.fresh && salts.length && !salts.includes(cfg.salt)) { keys.delete(cfg.salt); cfg.salt = salts[0]; cfg.fresh = false; } // nothing written with our new salt yet: join the existing one
+        const want = [...new Set([cfg.salt, ...salts])];
+        for (const s of want) keys.set(s, await deriveKey(passphrase, s, kr.iterations));
+        return cfg.salt;
+      },
+      async encode(text) {
+        if (!cfg.on) return text;
+        const key = cfg.salt && keys.get(cfg.salt);
+        if (!key) throw { code: "needs_passphrase", salts: cfg.salt ? [cfg.salt] : [], message: "Enter the sync passphrase to sync." };
+        if (cfg.writePlain) return text; // turning encryption off: read with the key, write plain
+        cfg.fresh = false;
+        return JSON.stringify(await encryptText(text, key, cfg.salt, kr.iterations));
+      },
+      async decode(text) {
+        const env = asEnvelope(text); if (!env) return text; // plain files written before encryption was turned on still merge
+        if (!cfg.on) return PLAIN.decode(text);
+        const key = keys.get(env.salt);
+        if (!key) throw { code: "needs_passphrase", salts: [env.salt], message: "Enter the sync passphrase to open the encrypted sync data." };
+        return decryptEnvelope(env, key);
+      },
+    };
+    return kr;
+  }
+  let activeCodec = PLAIN;
+  const setCodec = c => { activeCodec = c || PLAIN; return activeCodec; };
+  const getCodec = () => activeCodec;
+
+  /* ---------- server sync with client-side merge (used when encryption is on) ----------
+     client: {pull() → {snapshot, etag}, push(body, {ifMatch})}. Pull, decrypt, merge locally, encrypt, push with If-Match;
+     a 412 (someone wrote in between) retries from the pull. */
+  async function runServerSync({ client, local, since, now = Date.now(), codec = activeCodec, retries = 2 }) {
+    codec = codec || PLAIN;
+    for (let attempt = 0; ; attempt++) {
+      const { snapshot: remote, etag } = (await client.pull()) || {};
+      let remoteSnap = null;
+      if (remote && (isEnvelope(remote) || (remote.tasks && Object.keys(remote.tasks).length) || (remote.projects && Object.keys(remote.projects).length) || remote.settings && Object.keys(remote.settings).length)) {
+        remoteSnap = parseSnapshot(await codec.decode(isEnvelope(remote) ? JSON.stringify(remote) : JSON.stringify(Object.assign({ format: FORMAT, version: VERSION }, remote))));
+      }
+      let merged = local, conflicts = 0, conflictIds = [];
+      if (remoteSnap) { const m = mergeSnapshots(local, remoteSnap, { now, since }); merged = m.snapshot; conflicts = m.stats.conflicts; conflictIds = m.stats.conflictIds; }
+      merged = Object.assign({}, merged, { deviceId: local.deviceId, deviceName: local.deviceName || "", savedAt: now });
+      const body = JSON.parse(await codec.encode(JSON.stringify(merged)));
+      try { await client.push(body, etag ? { ifMatch: etag } : {}); }
+      catch (e) { if (e && e.status === 412 && attempt < retries) continue; throw e; }
+      return { merged, stats: Object.assign(diffStats(local, merged), { conflicts, conflictIds }) };
+    }
+  }
+
   /* ---------- file sync over any transport ---------- */
-  async function runFileSync({ transport, local, deviceId, since, now = Date.now() }) {
+  async function runFileSync({ transport, local, deviceId, since, now = Date.now(), codec = activeCodec }) {
+    codec = codec || PLAIN;
     const listed = await transport.list();
     const files = (listed || []).filter(f => f && isSyncFile(f.name));
     const ownName = fileName(deviceId);
     const own = files.filter(f => f.name === ownName).sort((x, y) => String(y.modifiedTime || "").localeCompare(String(x.modifiedTime || "")));
-    let merged = local; let conflicts = 0; const conflictIds = []; const devices = []; const skipped = [];
+    let merged = local; let conflicts = 0; const conflictIds = []; const devices = []; const skipped = []; const needSalts = [];
     for (const f of files) {
       let snap;
-      try { snap = parseSnapshot(await transport.read(f.id)); }
-      catch (e) { if (e && e.code === "bad_file") { skipped.push(f.name); continue; } throw e; }
+      try { snap = parseSnapshot(await codec.decode(await transport.read(f.id))); }
+      catch (e) {
+        if (e && e.code === "needs_passphrase") { (e.salts || []).forEach(x => { if (!needSalts.includes(x)) needSalts.push(x); }); continue; }
+        if (e && e.code === "bad_file") { skipped.push(f.name); continue; }
+        throw e;
+      }
       const r = mergeSnapshots(merged, snap, { now, since });
       merged = r.snapshot; conflicts += r.stats.conflicts; conflictIds.push(...r.stats.conflictIds);
       if (snap.deviceId !== deviceId) devices.push({ deviceId: snap.deviceId, deviceName: snap.deviceName || "", savedAt: snap.savedAt || null, modifiedTime: f.modifiedTime || null });
     }
+    if (needSalts.length) throw { code: "needs_passphrase", salts: needSalts, message: "The sync files are encrypted. Enter the sync passphrase." }; // write nothing we can't merge
     merged = Object.assign({}, merged, { deviceId, deviceName: local.deviceName || "", savedAt: now });
-    const fileId = await transport.write(ownName, JSON.stringify(merged), own[0] ? own[0].id : undefined);
+    const fileId = await transport.write(ownName, await codec.encode(JSON.stringify(merged)), own[0] ? own[0].id : undefined);
     for (const f of own.slice(1)) { if (f.id !== fileId) { try { await transport.remove(f.id); } catch (e) {} } }
     const byDev = new Map(); devices.forEach(d => { const p = byDev.get(d.deviceId); if (!p || num(d.savedAt) > num(p.savedAt)) byDev.set(d.deviceId, d); });
     return { merged, stats: Object.assign(diffStats(local, merged), { conflicts, conflictIds }), devices: [...byDev.values()], skipped, fileId };
@@ -328,7 +434,8 @@ const TrellisSync = (() => {
   }
 
   return { FORMAT, VERSION, SYNC_KEYS, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
-    runFileSync, runProvider, MemoryTransport, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
+    runFileSync, runServerSync, runProvider, MemoryTransport,
+    ENC_FORMAT, ENC_ITER, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
     providers, registerSyncProvider };
 })();
 const SYNC_PROVIDERS = TrellisSync.providers;
@@ -395,6 +502,67 @@ registerSyncProvider({
   sync: (local, ctx) => TrellisSync.runFileSync({ transport: TrellisSync.FolderTransport(window.TrellisNative && window.TrellisNative.folder), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }),
 });
 
+/* ---------- sync encryption state on this device ----------
+   Device meta "syncEnc" {on, salt, iterations, remember} (no secrets); "syncEncKeys" {salt: raw key, base64} only when the
+   user chose "Remember on this device". The passphrase itself is never stored: it lives in local variables while keys are derived. */
+const SyncEnc = (() => {
+  const M = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : null);
+  const saved = () => (M() && M().get("syncEnc", null)) || {};
+  const ring = TrellisSync.Keyring({ on: !!saved().on, salt: saved().salt || null, iterations: saved().iterations || TrellisSync.ENC_ITER });
+  TrellisSync.setCodec(ring);
+  let remember = !!saved().remember; let pending = [];
+  const loaded = (async () => {
+    const keys = M() && M().get("syncEncKeys", null);
+    if (keys && typeof keys === "object") for (const [salt, raw] of Object.entries(keys)) { try { ring.setKey(salt, await TrellisSync.importKey(raw)); } catch (e) {} }
+  })();
+  function persist() { if (M()) M().set("syncEnc", { on: ring.on, salt: ring.salt, iterations: ring.iterations, remember }); if (remember) storeKeys(); }
+  async function storeKeys() {
+    if (!M()) return; const out = {};
+    for (const s of ring.salts()) { try { out[s] = await TrellisSync.exportKey(ring.getKey(s)); } catch (e) {} }
+    M().set("syncEncKeys", out);
+  }
+  function setRemember(on) { remember = !!on; if (remember) storeKeys(); else if (M()) M().set("syncEncKeys", null); persist(); }
+  /** Run fn (a sync). If the data needs keys for salts we don't hold, derive them from `passphrase` once and retry.
+      A wrong passphrase drops the keys derived here, so the next attempt asks again. */
+  async function withPassphrase(passphrase, fn) {
+    const before = new Set(ring.salts());
+    const dropNew = () => ring.salts().forEach(s => { if (!before.has(s)) ring.forget(s); });
+    try {
+      if (passphrase) await ring.unlock(passphrase, pending);
+      try { const r = await fn(); pending = []; return r; }
+      catch (e) {
+        if (!(e && e.code === "needs_passphrase" && passphrase && (e.salts || []).some(s => !ring.hasKey(s)))) throw e;
+        await ring.unlock(passphrase, e.salts || []);
+        const r = await fn(); pending = []; return r;
+      }
+    } catch (e) {
+      if (e && e.code === "bad_passphrase") dropNew();
+      if (e && e.code === "needs_passphrase") pending = [...new Set([...pending, ...(e.salts || [])])];
+      throw e;
+    } finally { persist(); }
+  }
+  return {
+    ring, loaded, persist, setRemember, withPassphrase,
+    state: () => ({ on: ring.on, unlocked: ring.on && ring.hasKey(), remember, pending: pending.slice(), salt: ring.salt }),
+    /** Turn encryption on (keys derived now; the next sync writes encrypted data). */
+    async enable(passphrase, opts = {}) {
+      if (!passphrase || String(passphrase).length < 8) throw { code: "weak_passphrase", message: "Use a passphrase of at least 8 characters." };
+      ring.configure({ on: true, writePlain: false }); remember = !!opts.remember;
+      if (opts.derive !== false) await ring.unlock(passphrase, pending);
+      persist(); return true;
+    },
+    /** Unlock an encrypted sync location on this device. */
+    async unlock(passphrase, opts = {}) { if (opts.remember !== undefined) remember = !!opts.remember; if (opts.derive !== false) await ring.unlock(passphrase, pending); persist(); },
+    /** Turn encryption off. With `rewrite` (a function running one sync) the data is read with the key and written back plain first. */
+    async disable(rewrite) {
+      if (rewrite && ring.on) { ring.configure({ writePlain: true }); try { await rewrite(); } finally { ring.configure({ writePlain: false }); } }
+      ring.configure({ on: false, salt: null, fresh: false }); ring.forget(); remember = false; pending = [];
+      if (M()) M().set("syncEncKeys", null); persist();
+    },
+    lock() { ring.forget(); if (M()) M().set("syncEncKeys", null); remember = false; persist(); },
+  };
+})();
+
 /** Sync now with a provider id (default: the one chosen in device meta). Resolves {merged, stats, devices}; rejects with {code}. */
 let _syncInFlight = null;
 /** Run a sync; concurrent callers (manual button, web auto-sync, native auto-sync) share one in-flight run. */
@@ -409,7 +577,13 @@ async function _syncNowImpl(providerId) {
   if (!p) throw { code: "selection_required", message: "Choose where to sync first." };
   const local = buildSnapshot(); const now = Date.now();
   const ctx = { deviceId: local.deviceId, deviceName: local.deviceName, since: cfg.lastSyncAt || null, now, providerState: (SyncEnv[id] = SyncEnv[id] || {}) };
-  const r = await TrellisSync.runProvider(p, local, ctx);
+  let r;
+  try { r = await TrellisSync.runProvider(p, local, ctx); }
+  catch (e) {
+    if (e && e.status === 409 && e.body && e.body.encrypted) throw { code: "needs_passphrase", encryptedOff: !SyncEnc.state().on, message: "The sync server holds encrypted data. Turn on sync encryption and enter the passphrase." };
+    throw e;
+  }
+  SyncEnc.persist();
   applySnapshot(r.merged);
   const seen = Object.assign({}, cfg.devices || {}); r.devices.forEach(d => { seen[d.deviceId] = d; });
   TS.meta.patch("sync", { lastSyncAt: now, lastStats: r.stats, devices: seen, lastError: null, lastProvider: id });

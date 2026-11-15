@@ -134,7 +134,15 @@
   BODY.savedfilter = m => {
     const f = filterById(m.fid); if (!f) return "";
     const errs = fValidate(f.query);
-    return (errs.length ? `<div class="banner">This filter has a problem: ${esc(errs[0])}</div>` : "") + projectViewHTML(Object.assign({ kind: "filter" }, f), activeView(f), ownerTasks("filter", f));
+    const banner = errs.length ? `<div class="banner">This filter has a problem: ${esc(errs[0])}</div>` : "";
+    const view = activeView(f), key = "filter-" + f.id, tasks = ownerTasks("filter", f);
+    // Shared list toolbar (Sort · Group · Details · Density): a Sort or Group choice there replaces the list view's own order.
+    if ((!view || view.kind === "list") && (viewSort(key) !== "default" || viewGroup(key) !== "default")) {
+      const shown = view && view.filter ? tasks.filter(fCompile(view.filter, f.includeNulls).test) : tasks;
+      const none = emptyHTML("filter", "Nothing matches", "No tasks match this filter right now.");
+      return banner + `<div class="pv pv-list">${toolbarList(key, shown, { native: byDefault, rowOpts: { showStatus: true }, empty: none }) ?? (shown.length ? listHTML(sortedFor(key, shown, byDefault), { showStatus: true }) : none)}</div>`;
+    }
+    return banner + projectViewHTML(Object.assign({ kind: "filter" }, f), view, tasks);
   };
 
   /* ---------- projects index (Mindwtr projects list: areas → projects, progress, next action, tag filter) ---------- */
@@ -241,7 +249,7 @@
     const nTasks = ts.length;
     let menu = "";
     if (u.confirm === "pcomplete") menu = `<p class="pj-confirm">Complete “${esc(p.name)}”? ${open ? `Its ${open} open task${open === 1 ? "" : "s"} will be marked done.` : "It has no open tasks."}</p><div class="row-btns"><button class="btn primary sm" data-act="pj-complete">Complete project</button><button class="btn sm" data-act="pj-back">Back</button></div>`;
-    else if (u.confirm === "pdel") menu = `<p class="pj-confirm">Delete “${esc(p.name)}”${projectDescendants(p.id).length ? " and its sub-projects" : ""}? It moves to Trash for ${S.settings.trashDays || 30} days.</p><div class="stack"><button class="btn danger sm" data-act="pj-del" data-v="1">Move ${nTasks} task${nTasks === 1 ? "" : "s"} to Trash too</button><button class="btn sm" data-act="pj-del" data-v="0">Keep tasks (unassigned)</button><button class="btn sm" data-act="pj-back">Back</button></div>`;
+    else if (u.confirm === "pdel") menu = `<p class="pj-confirm">Delete “${esc(p.name)}”${projectDescendants(p.id).length ? " and its sub-projects" : ""}? It moves to Trash for ${S.settings.trashDays || 90} days.</p><div class="stack"><button class="btn danger sm" data-act="pj-del" data-v="1">Move ${nTasks} task${nTasks === 1 ? "" : "s"} to Trash too</button><button class="btn sm" data-act="pj-del" data-v="0">Keep tasks (unassigned)</button><button class="btn sm" data-act="pj-back">Back</button></div>`;
     else {
       if (!ro) menu += mi("pj-complete-ask", "Complete project", "done") + mi("pj-cancel", "Cancel project", "x");
       if (ro && (p.completedAt || p.cancelled)) menu += mi("pj-reactivate", "Reactivate", "review");
@@ -258,7 +266,7 @@
   function filterHeadHTML(f) {
     const u = ui(), home = S.settings.homeRoute === "filter-" + f.id;
     return `<div class="vh pj-head"><div class="pj-title"><h1>${ic("filter", "i pj-ficon")}${esc(f.name)}${f.favorite ? ` <span class="pj-fav">${ic("star")}</span>` : ""}</h1>${f.description ? `<div class="pj-notes">${nl2br(f.description)}</div>` : ""}<div class="sub mono">${esc(f.query)}</div></div>
-      <div class="vh-actions pj-actions"><button class="btn" data-act="edit-filter" data-id="${esc(f.id)}">${ic("edit")}Edit filter</button><button class="icon-btn ${f.favorite ? "on" : ""}" data-act="pj-f-fav" aria-label="${f.favorite ? "Remove from favourites" : "Add to favourites"}" title="Favourite">${ic("star")}</button><button class="btn ${home ? "on" : ""}" data-act="pj-f-home" ${home ? "disabled" : ""}>${home ? "Home view" : "Set as home"}</button><button class="btn ${u.confirm === "fdel" ? "danger" : ""}" data-act="pj-f-del">${ic("trash")}${u.confirm === "fdel" ? "Confirm delete" : "Delete"}</button></div></div>${tabsHTML("filter", f)}`;
+      <div class="vh-actions pj-actions">${(activeView(f) || { kind: "list" }).kind === "list" ? listToolbarHTML("filter-" + f.id) : ""}<button class="btn" data-act="edit-filter" data-id="${esc(f.id)}">${ic("edit")}Edit filter</button><button class="icon-btn ${f.favorite ? "on" : ""}" data-act="pj-f-fav" aria-label="${f.favorite ? "Remove from favourites" : "Add to favourites"}" title="Favourite">${ic("star")}</button><button class="btn ${home ? "on" : ""}" data-act="pj-f-home" ${home ? "disabled" : ""}>${home ? "Home view" : "Set as home"}</button><button class="btn ${u.confirm === "fdel" ? "danger" : ""}" data-act="pj-f-del">${ic("trash")}${u.confirm === "fdel" ? "Confirm delete" : "Delete"}</button></div></div>${tabsHTML("filter", f)}`;
   }
   AFTER.push(m => {
     const u = ui();
@@ -296,7 +304,10 @@
     const isP = R.kind === "project";
     const shown = tasks.filter(fCompile(view.filter, R.o.includeNulls).test);
     const main = sortList(shown.filter(t => t.status !== "reference"), view, isP);
-    const refs = shown.filter(t => t.status === "reference").sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+    // References: the project's own, plus Reference items elsewhere that share one of the project's tags (Mindwtr).
+    const ptags = isP ? projTags(R.o) : [];
+    const tagRefs = ptags.length ? all().filter(t => t.status === "reference" && t.projectId !== R.o.id && (t.tags || []).some(x => ptags.includes(x))) : [];
+    const refs = shown.filter(t => t.status === "reference").concat(tagRefs).sort((a, b) => (a.title || "").localeCompare(b.title || ""));
     const shownIds = new Set(shown.map(t => t.id));
     const hiddenDone = tasks.filter(t => isDoneStatus(t) && !shownIds.has(t.id));
     const groups = [];
@@ -895,7 +906,7 @@
         <label class="lbl">Name<input class="ctl" name="name" value="${esc(p.name)}" required maxlength="250"></label>
         <div class="pj-grid2"><label class="lbl">Parent project<select class="ctl" name="parentId"><option value="">None (top level)</option>${parents.map(x => `<option value="${esc(x.id)}" ${p.parentId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
         <label class="lbl">Area<select class="ctl" name="areaId" data-act-change="pj-area-sel"><option value="">No area</option>${areas.map(a => `<option value="${esc(a.id)}" ${p.areaId === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}<option value="__new">+ New area…</option></select><input class="ctl" name="newArea" placeholder="New area name" hidden aria-label="New area name"></label></div>
-        <div class="lbl">Colour${swatches(p.color)}</div>
+        <div class="lbl">Colour${swatches(p.inheritColor ? "" : p.color).replace('<div class="pj-swatches" role="radiogroup" aria-label="Colour">', `<div class="pj-swatches" role="radiogroup" aria-label="Colour"><label class="pj-sw pj-sw-area" title="${esc(PT("projects.useAreaColour", "Use the area's colour"))}"><input type="radio" name="color" value="__area" ${p.inheritColor ? "checked" : ""}><span>${esc(PT("projects.areaColourShort", "Area"))}</span></label>`)}</div>
         <div class="pj-grid2"><label class="lbl">Identifier<input class="ctl mono" name="identifier" value="${esc(p.identifier || "")}" maxlength="10" placeholder="e.g. MOVE" data-pj-upper><span class="pj-err" data-err="identifier"></span></label>
         <label class="lbl">Status<select class="ctl" name="status">${[["active", "Active"], ["waiting", "Waiting"], ["someday", "Someday"]].map(([k, l]) => `<option value="${k}" ${st === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
         <label class="lbl">Flow<select class="ctl" name="flow">${FLOWS.map(([k, l]) => `<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -928,7 +939,8 @@
     let parentId = form.parentId.value || null;
     if (p && parentId && (parentId === p.id || projectDescendants(p.id).includes(parentId))) parentId = p.parentId || null;
     const colorEl = form.querySelector('[name="color"]:checked');
-    const fields = { name, parentId, areaId, color: colorEl ? colorEl.value : (p ? p.color : undefined), identifier: ident, notes: form.notes.value, flow: form.flow.value, start: form.start.value || null, due: form.due.value || null, reviewAt: form.reviewAt.value || null, favorite: form.favorite.checked,
+    const inherit = !!(colorEl && colorEl.value === "__area"); // Mindwtr "Use Area colour": follows the area's colour from now on
+    const fields = { name, parentId, areaId, inheritColor: inherit, color: inherit ? (areaColor(areaId) || (p && p.color) || PALETTE[0]) : colorEl ? colorEl.value : (p ? p.color : undefined), identifier: ident, notes: form.notes.value, flow: form.flow.value, start: form.start.value || null, due: form.due.value || null, reviewAt: form.reviewAt.value || null, favorite: form.favorite.checked,
       tags: [...new Set((form.tags ? form.tags.value : "").split(",").map(x => x.trim().replace(/^#/, "").replace(/\s+/g, "-").toLowerCase()).filter(Boolean))] };
     fields.tags.forEach(x => ensureTag(x));
     const st = form.status.value;
@@ -960,6 +972,7 @@
     S.settings.areas = S.settings.areas || [];
     if (id) { const a = areaById(id); if (a) Object.assign(a, { name, color }); }
     else S.settings.areas.push({ id: newId(), name, color });
+    if (id && color) Object.values(S.projects).filter(x => x.inheritColor && x.areaId === id && x.color !== color).forEach(x => { x.color = color; saveProject(x); });
     saveSettings(); closeModal();
   };
   ACT["pj-area-del"] = el => {
@@ -1194,6 +1207,8 @@
   .pj-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
   @media (max-width:520px){.pj-grid2,.pj-grid3{grid-template-columns:1fr}}
   .pj-swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+  .pj-sw.pj-sw-area span{width:auto;height:24px;padding:0 8px;border-radius:12px;font-size:11.5px;display:inline-flex;align-items:center;border:1px dashed var(--line);box-shadow:none;background:var(--surface-2);color:var(--muted)}
+  .pj-sw.pj-sw-area input:checked+span{box-shadow:none;color:var(--fg);border-style:solid;border-color:var(--accent)}
   .pj-sw input{position:absolute;opacity:0;pointer-events:none}
   .pj-sw span{display:block;width:24px;height:24px;border-radius:50%;cursor:pointer;border:2px solid transparent;box-shadow:0 0 0 1px var(--line)}
   .pj-sw input:checked+span{border-color:var(--surface);box-shadow:0 0 0 2px var(--fg)}

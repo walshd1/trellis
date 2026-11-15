@@ -107,7 +107,7 @@ const defaultSettings = () => ({
     { id: "f-low", name: "Low energy", query: "energy:low & next" },
   ],
   quickAddMode: "trellis", priorityStyle: "todoist", priorities: true, cleanDates: true, detectDates: true, defaultDueTime: null, weekStart: 1,
-  focusLimit: 5, includeStartingToday: true, autoArchiveDays: 7, trashDays: 30, archiveRetentionDays: null,
+  focusLimit: 5, includeStartingToday: true, autoArchiveDays: 7, trashDays: 90, archiveRetentionDays: null,
   clarifyMode: "guided", clarifySteps: { twoMin: true, projectEarly: true, contexts: true, schedule: true, reference: true },
   remindAtStart: true, remindAtDue: true, digests: { morning: "", evening: "", weeklyDay: "", weeklyTime: "17:00" },
   dailyGoal: 5, log: {}, lastReview: null, lastDailyReview: null, reviewState: {}, sound: true, gcal: false,
@@ -151,6 +151,13 @@ function migrateIfNeeded() {
   Object.values(m.tasks).forEach(t => { S.tasks[t.id] = t; persistTask(t); });
   persistSettings();
 }
+/** One-off default changes for existing users (rev 1: Trash keeps items 90 days like Mindwtr, unless the user chose a value). */
+function migrateDefaults(raw) {
+  if (raw && (raw.defaultsRev || 0) >= 1) return;
+  if (raw && raw.trashDays === 30 && !raw.trashDaysSet) S.settings.trashDays = 90;
+  S.settings.defaultsRev = 1;
+  if (raw) persistSettings();
+}
 async function initBackend() {
   const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   const platform = (typeof window !== "undefined" && window.TRELLIS_PLATFORM) || null; // native/PWA builds set "desktop"|"android"|"ios"|"pwa"
@@ -169,6 +176,7 @@ async function initBackend() {
   catch (e) { clearTimeout(timer); S.loadError = true; render(); return; }
   clearTimeout(timer);
   S.tasks = data.tasks || {}; S.projects = data.projects || {}; S.settings = Object.assign(defaultSettings(), data.settings || {});
+  migrateDefaults(data.settings);
   S.ready = true; S.loadError = false; migrateIfNeeded(); sweep(); render();
   if (store.subscribe) store.subscribe(part => {
     if (part.tasks) { S.tasks = part.tasks; if (Object.values(part.tasks).some(t => t.v !== 2)) migrateIfNeeded(); }
