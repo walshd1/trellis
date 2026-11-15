@@ -216,6 +216,31 @@ test("planApply diff and buildSnapshot stamps settings changes", () => {
   assert.strictEqual(b2.snapshot.format, "trellis-sync"); assert.strictEqual(b2.snapshot.deviceId, "A");
 });
 
+test("bench fields round-trip: planned, project.reviewEvery, recurrence.paused, subtask relations, settings.tagHold", async () => {
+  const tr = S.MemoryTransport();
+  const A = device("A", { p: task("p", "Plan trip", 100, { relations: [{ kind: "subtask", taskId: "c" }] }), c: task("c", "Book flights", 100, { relations: [{ kind: "parenttask", taskId: "p" }], planned: "2026-11-18T09:00" }) }, { tagHold: { errand: true } });
+  A.state.projects.g = { id: "g", name: "Garden", status: "waiting", reviewEvery: { n: 2, unit: "week" }, reviewAt: "2026-11-29", updatedAt: 100, createdAt: 1 };
+  const B = device("B", { w: task("w", "Water plants", 100, { due: "2026-11-18", recurrence: { freq: "week", interval: 1, strategy: "strict", ends: { type: "never" }, paused: true } }) });
+  await devSync(A, tr, T0); await devSync(B, tr, T0 + 1000); await devSync(A, tr, T0 + 2000);
+  for (const d of [A, B]) {
+    assert.strictEqual(d.state.tasks.c.planned, "2026-11-18T09:00");
+    assert.deepStrictEqual(d.state.tasks.c.relations, [{ kind: "parenttask", taskId: "p" }]);
+    assert.deepStrictEqual(d.state.tasks.p.relations, [{ kind: "subtask", taskId: "c" }]);
+    assert.strictEqual(d.state.tasks.w.recurrence.paused, true);
+    assert.deepStrictEqual(d.state.projects.g.reviewEvery, { n: 2, unit: "week" });
+    assert.deepStrictEqual(d.state.settings.tagHold, { errand: true });
+  }
+  // newer edits win: B un-holds the tag and resumes the series; A sees both
+  delete B.state.settings.tagHold.errand; B.state.settings.tagHold["@work"] = true;
+  B.state.tasks.w = Object.assign({}, B.state.tasks.w, { updatedAt: T0 + 3000, recurrence: Object.assign({}, B.state.tasks.w.recurrence, { paused: false }) });
+  await devSync(B, tr, T0 + 4000); await devSync(A, tr, T0 + 5000);
+  assert.deepStrictEqual(A.state.settings.tagHold, { "@work": true });
+  assert.strictEqual(A.state.tasks.w.recurrence.paused, false);
+  // pure merge keeps the fields too
+  const m = S.mergeSnapshots({ tasks: { c: A.state.tasks.c }, projects: { g: A.state.projects.g } }, { tasks: {}, projects: {} }, { now: T0 + 6000 }).snapshot;
+  assert.strictEqual(m.tasks.c.planned, "2026-11-18T09:00"); assert.deepStrictEqual(m.projects.g.reviewEvery, { n: 2, unit: "week" });
+});
+
 (async () => {
   for (const [name, fn] of queue) {
     try { await fn(); passed++; console.log("  ok  ", name); }

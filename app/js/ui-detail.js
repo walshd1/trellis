@@ -25,7 +25,7 @@ function dsecState() { if (S.ui.dsec) return S.ui.dsec; let v = {}; try { v = JS
 function dsecOpen(key, filled) { const st = dsecState(); return key in st ? !!st[key] : (key === "basic" || key === "details" || !!filled); }
 function dsecSummary(key, t) {
   const bits = [];
-  if (key === "scheduling") { if (t.due) bits.push(DT("drawer.sum.due", "Due {when}", { when: fmtWhen(t.due) })); if (t.start) bits.push(DT("drawer.sum.start", "Starts {when}", { when: fmtWhen(t.start) })); if (t.reviewAt) bits.push(DT("drawer.sum.review", "Review {when}", { when: fmtDate(t.reviewAt) })); if (t.recurrence) bits.push(DT("drawer.sum.repeats", "Repeats")); }
+  if (key === "scheduling") { if (t.due) bits.push(DT("drawer.sum.due", "Due {when}", { when: fmtWhen(t.due) })); if (t.planned) bits.push(DT("drawer.sum.planned", "Planned {when}", { when: fmtWhen(t.planned) })); if (t.start) bits.push(DT("drawer.sum.start", "Starts {when}", { when: fmtWhen(t.start) })); if (t.reviewAt) bits.push(DT("drawer.sum.review", "Review {when}", { when: fmtDate(t.reviewAt) })); if (t.recurrence) bits.push(DT("drawer.sum.repeats", "Repeats")); }
   if (key === "organization") { if (t.assignee) bits.push(t.assignee); if (t.energy) bits.push(t.energy); if (t.estimate) bits.push(fmtEst(t.estimate)); if (t.location) bits.push(t.location); }
   if (key === "details") { if ((t.steps || []).length) bits.push(`${t.steps.filter(s => s.done).length}/${t.steps.length}`); if (t.notes) bits.push(DT("drawer.sum.notes", "Notes")); if ((t.links || []).length + (t.attachments || []).length) bits.push(DT("drawer.sum.files", "{count} links/files", { count: (t.links || []).length + (t.attachments || []).length })); if ((t.comments || []).length) bits.push(DT("drawer.sum.comments", "{count} comments", { count: t.comments.length })); }
   return bits.join(" · ");
@@ -50,7 +50,7 @@ function recurEditor(t) {
       ${r.ends.type === "on" ? `<input type="date" class="ctl" data-f="rec-until" value="${esc(r.ends.date || "")}" aria-label="End date">` : ""}${r.ends.type === "after" ? `<input type="number" min="1" class="ctl" style="flex:0 0 70px;min-width:0" data-f="rec-count" value="${r.ends.count || 5}" aria-label="Occurrences"><span>times</span>` : ""}</div>
     <label class="switch"><input type="checkbox" data-f="rec-reset" ${r.resetChecklist !== false ? "checked" : ""}><span>Reset checklist for the next occurrence</span></label>
     <div class="muted" style="font-size:12px">${esc(typeof Recur !== "undefined" ? Recur.describe(r) : "")}${r.occurrence ? ` · occurrence ${r.occurrence}` : ""}${occ.length ? ` · then ${occ.map(fmtDate).join(", ")}` : ""}</div>
-    <div class="hstack">${r.strategy !== "fluid" ? `<button class="btn sm" data-act="d-skip">Skip this occurrence</button>` : ""}<button class="btn sm" data-act="d-cancel-series">Cancel series</button></div></div>`;
+    <div class="hstack">${r.strategy !== "fluid" ? `<button class="btn sm" data-act="d-skip">Skip this occurrence</button>` : ""}${typeof repeatControlsHTML === "function" ? repeatControlsHTML(t) : ""}<button class="btn sm" data-act="d-cancel-series">Cancel series</button></div></div>`;
 }
 function remindersEditor(t) {
   const times = activeReminderTimes(t).filter(x => !x.nag);
@@ -128,6 +128,7 @@ function renderDrawer() {
         </div>`;
         const sched = `<div class="fields">
         ${dateField("Due", "due", t, null, true)}
+        ${dateField(DT("drawer.planned", "Planned"), "planned", t, DT("drawer.plannedHint", "The day you plan to work on it. It stays visible and shows in Today; the due date stays the deadline."), true)}
         ${dateField("Start / defer", "start", t, "Hidden from Focus and Next Actions until this date", true)}
         <label>Start lead</label><div class="hstack"><select class="ctl" data-f="relStart" aria-label="Start relative to due"><option value="">Set start by hand</option>${[[0, "day", "On the due date"], [-1, "day", "1 day before due"], [-2, "day", "2 days before due"], [-3, "day", "3 days before due"], [-1, "week", "1 week before due"], [-2, "week", "2 weeks before due"], [-1, "hour", "1 hour before due"], [-3, "hour", "3 hours before due"]].map(([a, u, l]) => `<option value="${a}:${u}" ${t.relStart && t.relStart.amount === a && t.relStart.unit === u ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         ${dateField("Review", "reviewAt", t, "Tickler: shows in Review Due on this date", true)}
@@ -160,7 +161,7 @@ function renderDrawer() {
         ${activityFeed(t)}
         <textarea class="notes" id="d-cmt" style="min-height:56px" placeholder="Add a comment (Ctrl+Enter to post)" aria-label="Add a comment"></textarea></div></div>`;
         const filled = {
-          scheduling: !!(t.due || t.start || t.reviewAt || t.end || t.recurrence || (t.reminders || []).length || t.relStart),
+          scheduling: !!(t.due || t.planned || t.start || t.reviewAt || t.end || t.recurrence || (t.reminders || []).length || t.relStart),
           organization: !!(t.assignee || t.energy || t.estimate || t.location || t.color || t.percent || t.timeSpent || (t.status === "someday" && t.somedaySection)),
           details: true,
         };
@@ -337,7 +338,7 @@ async function uploadFiles(t, files) {
 }
 
 /* Plane-style activity feed with filter chips (Updates / Status) */
-const ACT_LABEL = { title: "title", status: "status", priority: "priority", due: "due date", start: "start date", end: "end date", reviewAt: "review date", projectId: "project", sectionId: "section", assignee: "assignee", tags: "tags", contexts: "contexts", estimate: "estimate", points: "estimate points", cycleId: "cycle", modules: "modules", recurrence: "repeat", completedAt: "completion time", created: "created", deleted: "moved to Trash" };
+const ACT_LABEL = { title: "title", status: "status", priority: "priority", due: "due date", planned: "planned date", start: "start date", end: "end date", reviewAt: "review date", projectId: "project", sectionId: "section", assignee: "assignee", tags: "tags", contexts: "contexts", estimate: "estimate", points: "estimate points", cycleId: "cycle", modules: "modules", recurrence: "repeat", completedAt: "completion time", created: "created", deleted: "moved to Trash" };
 function actValue(field, v) {
   if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "none";
   if (field === "projectId") return (S.projects[v] || {}).name || "a deleted project";

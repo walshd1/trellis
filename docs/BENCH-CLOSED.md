@@ -58,7 +58,7 @@ Present + Partial means a user switching from that product finds the feature in 
 | 18 | Quick add | Token autocomplete | Typing # @ shows matching projects/labels. | Present | ui-interact.js token suggestions popup (seen interfering with Enter in T2 run) |  |
 | 19 | Dates | Due date picker with suggestions | Today / Tomorrow / Next week / Weekend / No date shortcuts and calendar. | Present | ui-detail.js QDATES d-qdate; verified M7 | No "This weekend" quick pick (uncertain in Todoist list). |
 | 20 | Dates | Date + time + time zone | Optional time; floating vs fixed time zone. | Partial | CONTRACT: local wall-clock strings | No time-zone pinning (by design: floating times). |
-| 21 | Dates | Deadlines vs dates | Separate "deadline" (must finish by) from "date" (plan to do). | Partial | task.start (plan/start) vs task.due (deadline); engine.js startPassed | Semantics differ: Trellis "start" hides a task until then; Todoist "date" does not hide. |
+| 21 | Dates | Deadlines vs dates | Separate "deadline" (must finish by) from "date" (plan to do). | Present (fixed) | task.planned (CONTRACT); ui-outline.js plannedTodayList/upcomingDay; bench-engine.smoke.js §3 | Planned date never hides the task; due stays the deadline. Quick-add token for planned/deadline is parse.js work. |
 | 22 | Dates | Duration on tasks | Tasks with a time can have a duration shown in calendar/Upcoming. | Present | ui-calendar.js calItems dur = estimate; verified T20 | Duration = estimate field; same thing. |
 | 23 | Dates | Reschedule overdue in bulk | "Reschedule" button on Today moves all overdue tasks. | Partial | main.js bulk-dates (select + set due); ui-sp.js "Add all to My Day" | No one-click "Reschedule overdue" on Today. |
 | 24 | Dates | Postpone / smart reschedule suggestions | Drag-to-reschedule and suggested days. | Partial | ui-calendar.js month drag (calShiftTask) | No suggested-day picker. |
@@ -100,10 +100,10 @@ Present + Partial means a user switching from that product finds the feature in 
 | 60 | Sections | Reorder sections (drag) | Drag sections to reorder. | Partial | docs/PARITY-REAUDIT.md row 118 | Re-audit found no section reordering (another agent may be fixing). |
 | 61 | Sections | Archive section | Archive a finished section. | Missing | - |  |
 | 62 | Sections | Sections as board columns | In board layout sections become columns. | Different by design | ui-project.js kanban buckets | Kanban buckets are separate from sections. |
-| 63 | Sub-tasks | Sub-tasks (nested tasks) | Tasks nest up to several levels, indented under parents. | Partial | engine.js RELATIONS subtask; verified T14 | Subtasks are a relation; lists show them flat (no indentation), only Gantt nests. |
-| 64 | Sub-tasks | Indent/outdent with keyboard or drag | Ctrl+] / drag right makes a sub-task. | Missing | - | No outline editing. |
-| 65 | Sub-tasks | Sub-task progress count | Parent shows "2/5". | Partial | row meta shows checklist steps n/m (M5) | Counts checklist steps, not sub-tasks. |
-| 66 | Sub-tasks | Collapse sub-tasks | Hide children under a parent. | Missing | - |  |
+| 63 | Sub-tasks | Sub-tasks (nested tasks) | Tasks nest up to several levels, indented under parents. | Present (fixed) | Engine.nestTasks + ui-outline.js nestedRowsHTML (listHTML, project lists); bench-engine.smoke.js §2 | Children render indented under the parent in every list; breadcrumb when the parent is not in the result. |
+| 64 | Sub-tasks | Indent/outdent with keyboard or drag | Ctrl+] / drag right makes a sub-task. | Present (fixed) | ui-outline.js indentTask/outdentTask: Tab / Shift+Tab on the selected row, row menu Make subtask of previous / Outdent (Undo); bench-engine.smoke.js §2 | Keyboard and menu; no drag-to-indent. |
+| 65 | Sub-tasks | Sub-task progress count | Parent shows "2/5". | Present (fixed) | ui-outline.js subCountHTML (n/m badge on parent rows); bench-engine.smoke.js §2 | |
+| 66 | Sub-tasks | Collapse sub-tasks | Hide children under a parent. | Present (fixed) | ui-outline.js sub-twist (remembered per device, lpGet subCollapsed); bench-engine.smoke.js §2 | |
 | 67 | Priorities | Four priority levels with colours | P1 red, P2 orange, P3 blue, P4 none. | Present | core prioClass; .check.p1..p4; verified T5 | Trellis has 6 levels (0–5) mapped to 4 colours. |
 | 68 | Labels | Labels | Personal labels on tasks. | Present | task.tags; ensureTag |  |
 | 69 | Labels | Label colours | Colour per label. | Present | core.js tagColors/tagColor |  |
@@ -353,7 +353,7 @@ Page errors during the run: none.
 | 30 | Tags | Tag colours | Colours. | Present | core.js tagColors |  |
 | 31 | Tags | Tag list in sidebar | Browse tags. | Partial | ui-flows.js BODY.contexts | Single page, not per-tag sidebar entries. |
 | 32 | Tasks | Priorities (none/low/medium/high) | Four levels. | Present | priority 0–5; verified K1 |  |
-| 33 | Tasks | Subtasks (nested) | Nested subtasks. | Partial | subtask relation; verified T14 | Flat in lists. |
+| 33 | Tasks | Subtasks (nested) | Nested subtasks. | Present (fixed) | Engine.nestTasks; ui-outline.js nestedRowsHTML; bench-engine.smoke.js §2 | |
 | 34 | Tasks | Checklist items | Convert task to checklist mode. | Present | steps + taskMode "list" (ui-detail.js data-f taskMode) |  |
 | 35 | Tasks | Description with Markdown | Rich notes. | Present | parity.js markdown |  |
 | 36 | Tasks | Attachments | Images, files, recordings. | Partial | ui-detail.js uploadFiles (CAP.assets) | claude.ai only. |
@@ -587,17 +587,17 @@ Page errors during the run: none.
 | 17 | Projects | Parallel projects | All actions available. | Present | flow parallel; verified O5 |  |
 | 18 | Projects | Sequential projects | Only the first action is available. | Present | engine.js flow seq-all; verified O4 |  |
 | 19 | Projects | Single-action lists | Loose collection of unrelated actions. | Different by design | parallel project / area | Same as parallel project; no stall check difference. |
-| 20 | Projects | Project status: active / on hold / completed / dropped | Project status. | Partial | ui-project.js PJL_STATUSES; O11 FAIL | Someday/Waiting projects still surface their actions in Next (O11). |
+| 20 | Projects | Project status: active / on hold / completed / dropped | Project status. | Present (fixed) | Engine.isHeld/heldByProject (someday, waiting = on hold, archived, also via parent project); bench-engine.smoke.js §1, bench-engine.test.js | Paused projects' tasks leave Next, Focus, Today and Upcoming; they stay in the project. |
 | 21 | Projects | Project defer/due dates | Dates on projects. | Present | project.start/due |  |
 | 22 | Projects | Project notes | Notes. | Present | project.notes |  |
 | 23 | Projects | Complete with last action (auto-complete) | Project completes when last action done. | Partial | ui-flows.js nextActionPrompt asks | Prompts instead of auto-complete setting. |
 | 24 | Projects | Stalled projects detection | Projects with no next action. | Present | ui-flows.js Weekly Review project cards flag projects without a next action (l.692) |  |
 | 25 | Projects | Project templates (via plug-ins) (uncertain) | Templates. | Missing | - |  |
-| 26 | Actions | Action groups (nested actions) | Actions containing sub-actions, each group sequential/parallel. | Partial | subtask relations; sections with flow seq-section | No nested action outline. |
-| 27 | Actions | Outline editing (indent/outdent) | Tab to indent. | Missing | - |  |
+| 26 | Actions | Action groups (nested actions) | Actions containing sub-actions, each group sequential/parallel. | Partial | subtask relations nest in lists (Engine.nestTasks); sections with flow seq-section | Nested outline now exists; a group can't be made sequential on its own. |
+| 27 | Actions | Outline editing (indent/outdent) | Tab to indent. | Present (fixed) | ui-outline.js Tab / Shift+Tab, menu indent/outdent; bench-engine.smoke.js §2 | |
 | 28 | Actions | Defer date | Hidden until defer date. | Present | task.start; verified O3 |  |
 | 29 | Actions | Due date | Due. | Present | task.due |  |
-| 30 | Actions | Planned date (4.7) | Date you intend to work on it, without hiding or deadline. | Partial | myDay / calendar time block (start) / Focus star | No dedicated planned date. |
+| 30 | Actions | Planned date (4.7) | Date you intend to work on it, without hiding or deadline. | Present (fixed) | task.planned; Engine.plannedBy (Focus Today), Today Planned group, Upcoming planned day; drawer Scheduling field; bench-engine.smoke.js §3 | Calendar marker and quick-add token pending (other modules). |
 | 31 | Actions | Due soon threshold | Configure "due soon" window. | Partial | Focus upcoming window / Upcoming range chips |  |
 | 32 | Actions | Flags | Flag an action. | Present | starred; verified O6 |  |
 | 33 | Actions | Estimated duration | Minutes estimate. | Present | task.estimate; verified O8 |  |
@@ -608,7 +608,7 @@ Page errors during the run: none.
 | 38 | Actions | Copy link to item | omnifocus:/// link. | Present | d-copy-link; verified H14 |  |
 | 39 | Tags | Multiple tags per action | Many tags. | Present | contexts[] and tags[] |  |
 | 40 | Tags | Nested tags | Hierarchy. | Present | contexts "a/b"; verified K12 |  |
-| 41 | Tags | Tag status: active / on hold / dropped | Pausing a tag hides its actions. | Missing | - | Contexts have no availability. |
+| 41 | Tags | Tag status: active / on hold / dropped | Pausing a tag hides its actions. | Present (fixed) | settings.tagHold + Engine.tagHeld; Hold toggle on Contexts & Tags (ui-outline.js); bench-engine.smoke.js §1 | Active / on hold for tags and contexts; no separate dropped state (delete the tag). |
 | 42 | Tags | Location tags | Geofenced tag notifications. | Not applicable to Trellis | - | Needs native location. |
 | 43 | Tags | Tag ordering by drag | Order tags. | Missing | - |  |
 | 44 | Repeat | Repeat on fixed schedule | Next date from scheduled date. | Present | strategy strict/exact; verified O7 |  |
@@ -617,9 +617,9 @@ Page errors during the run: none.
 | 47 | Repeat | Repeat end (date / count) (4.7) | End repeat. | Present | recur.js ends; verified H9 |  |
 | 48 | Repeat | Catch up automatically (4.7) (uncertain) | Skip missed occurrences. | Present | strategy strict skips missed occurrences (CONTRACT) |  |
 | 49 | Repeat | Rich repeat rules (weekdays, nth weekday, etc.) | Rules. | Present | recur.js byDay/nthWeekday |  |
-| 50 | Review | Per-project review interval | Each project has "review every N weeks". | Missing | project.reviewAt is a one-off date; mark-reviewed clears it | Add review interval and "Mark reviewed" that sets next date. |
-| 51 | Review | Mark reviewed / next review date | Advance next review date. | Partial | ui-views.js mark-reviewed / +1 week | Clears or +1 week only, not interval-based. |
-| 52 | Review | Review perspective sorted by next review | List of projects to review. | Partial | Weekly Review projects step (engine staleProjects) |  |
+| 50 | Review | Per-project review interval | Each project has "review every N weeks". | Present (fixed) | project.reviewEvery + settings.reviewEvery; Engine.nextReviewDate; project editor field; bench-engine.test.js, bench-engine.smoke.js §4 | |
+| 51 | Review | Mark reviewed / next review date | Advance next review date. | Present (fixed) | ui-outline.js markProjectReviewed (reviewAt = today + interval, Undo): project header, review list, Weekly Review project cards | |
+| 52 | Review | Review perspective sorted by next review | List of projects to review. | Present (fixed) | review-projects route (Engine.projectsDueForReview, Coming up group); bench-engine.smoke.js §4 | |
 | 53 | Focus | Focus on folder/project | Hide everything else. | Present | area filter keys 1–9; verified H6 | By area, not arbitrary project. |
 | 54 | Capture | Quick Entry (Mac global) | Global quick entry window. | Partial | desktop capture box (native, not verified); in-app destination picker verified O17 |  |
 | 55 | Capture | Clippings / share extension | Send selected text from apps. | Partial | Android share target; trellis://add |  |
@@ -656,7 +656,7 @@ Page errors during the run: none.
 | O8 | PASS | estimate filter time<=15 |
 | O9 | PASS | weekly review: our account.ReviewStep 1 of 7 1Inbox2Stale items3Calendar4Waiting For5Projects6Someday/Maybe7Complete Process your inboxClarify every captured item until the inbox is empty.3 items in your i |
 | O10 | PASS | item with past review date shows under Review due |
-| O11 | FAIL | project on hold (someday) hides its actions from Next=false |
+| O11 | FAIL → fixed | project on hold (someday) hides its actions from Next=false at the time; now hidden (Engine.isHeld, bench-engine.smoke.js §1) |
 | O12 | PASS | inbox processing: Item 1 of 4 Refine the task Quick-add syntax works here. Contexts and tags you type are added to the ones already picked |
 | O13 | PASS | Contexts (tags) view: our account.ContextsAdd@anywhere0RenameDelete@computer4RenameDelete@errands1RenameDelete@home4RenameDelete@off |
 | O14 | PASS | {"proj":["Garden"],"t":[{"title":"Mow lawn","due":"2026-11-20","star":true,"est":30,"ctx":["outside"]}],"w":[]} |
@@ -679,14 +679,14 @@ Ranked by how many of the five products have the feature (Missing or clearly Par
 | 4 | Attachments in local/offline mode | Todoist, To Do, TickTick, OmniFocus | 4 | Only with the claude.ai assets capability | M |
 | 5 | Email-in address for capture | Todoist, TickTick, Things, OmniFocus (Mail Drop) | 4 | Gmail-label pull through a connector | M (needs server) |
 | 6 | Task/project templates | Todoist, TickTick, Things (repeating templates), OmniFocus (plug-ins, uncertain) | 3–4 | Duplicate project only | M |
-| 7 | Nested sub-tasks as an outline (indent under parent, collapse, indent/outdent keys) | Todoist, TickTick, OmniFocus (action groups) | 3 | Subtask relation exists but lists render flat; only Gantt nests | L |
+| 7 | Nested sub-tasks as an outline (indent under parent, collapse, indent/outdent keys) | Todoist, TickTick, OmniFocus (action groups) | 3 | **Fixed:** lists nest subtasks with collapse, hide done, n/m badge, Tab/Shift+Tab (ui-outline.js) | L |
 | 8 | Two-way calendar sync (Google/Outlook) | Todoist, To Do (Outlook), TickTick (uncertain two-way) | 3 | One-way GCal mirror via connector, read-only overlay, ICS feed from server | L |
-| 9 | Separate deadline vs planned/do date (without hiding the task) | Todoist (deadline), Things (deadline vs When), OmniFocus (planned vs due) | 3 | start (hides) + due; no planned date that keeps the task visible | M |
+| 9 | Separate deadline vs planned/do date (without hiding the task) | Todoist (deadline), Things (deadline vs When), OmniFocus (planned vs due) | 3 | **Fixed:** task.planned (visible, shows in Today/Upcoming); due = deadline. Quick-add token pending | M |
 | 10 | List/theme customisation (themes, backgrounds, emoji icons) | To Do, TickTick, Todoist | 3 | Light/dark/system + project colour | S |
-| 11 | Paused containers hide their actions (on-hold projects/tags, Someday projects) | OmniFocus, Things, TickTick (archived lists) | 3 | Someday/Waiting project status does not hide its tasks from Next (O11 failed) | S |
+| 11 | Paused containers hide their actions (on-hold projects/tags, Someday projects) | OmniFocus, Things, TickTick (archived lists) | 3 | **Fixed:** Engine.isHeld (paused projects, settings.tagHold) | S |
 | 12 | Section token in quick add and filters (/section, ^section) | Todoist, TickTick (uncertain) | 2 | Sections exist; destination picker can pick a section; no token | S |
 | 13 | Productivity extras: weekly goal, days off/vacation, focus-time charts | Todoist, TickTick | 2 | Daily goal, streak, points; focus minutes as numbers | S |
-| 14 | Review interval per project with "Mark reviewed" scheduling the next one | OmniFocus | 1 | One-off review date; Reviewed clears it | S |
+| 14 | Review interval per project with "Mark reviewed" scheduling the next one | OmniFocus | 1 | **Fixed:** project.reviewEvery, Mark reviewed, review-projects list | S |
 | 15 | Habit scheduling detail (weekdays, clock-time reminders, unit goals, log notes) | TickTick | 1 | Counters with streaks, weekly target, interval reminders | M |
 | 16 | Countdowns (days until an event) | TickTick (uncertain) | 1 | None | S |
 | 17 | Tag keyboard shortcuts / Type Travel without a palette | Things | 1 | Palette (Ctrl+K) jumps | S |

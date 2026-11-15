@@ -74,12 +74,13 @@ function counts() {
     if (t.status === "reference") r.reference++;
     if (!isOpen(t)) return;
     if (t.myDay === c.today) r.myday++;
-    if (t.due && dateOf(t.due) <= c.today && t.status !== "someday" && t.status !== "reference") r.today++;
+    const held = Engine.isHeld(t, c, later); // ui-outline.js: paused project / on-hold tag
+    if (((t.due && dateOf(t.due) <= c.today) || Engine.plannedBy(t, c.today)) && t.status !== "someday" && t.status !== "reference" && !held) r.today++;
     if (t.starred) r.important++;
     if (Engine.isAvailable(t, c, later)) r.next++;
     if (t.status === "waiting") r.waiting++;
     if (t.status === "someday") r.someday++;
-    if (t.focused && Engine.startDayArrived(t, c)) r.focus++;
+    if (t.focused && Engine.startDayArrived(t, c) && !held) r.focus++;
     if (t.projectId) r.proj[t.projectId] = (r.proj[t.projectId] || 0) + 1;
   });
   return r;
@@ -210,10 +211,10 @@ const detailsOn = (view = curView()) => lpGet("details:" + view, true) !== false
 function rowHTML(t, o = {}) {
   const full = o.details !== undefined ? o.details : detailsOn();
   const meta = full ? rowMeta(t, o) : compactMeta(t, o); const done = isDoneStatus(t);
-  return `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}" ${t.color ? `style="--tc:${esc(t.color)}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : finePointer() ? `draggable="true" data-task-drag="${t.id}"` : ""}>
-    ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${t.id}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="Select task">` : ""}
+  return `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}"${o.depth ? ` data-depth="${o.depth}"` : ""} ${t.color || o.depth ? `style="${t.color ? `--tc:${esc(t.color)};` : ""}${o.depth ? `--depth:${o.depth}` : ""}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : finePointer() ? `draggable="true" data-task-drag="${t.id}"` : ""}>
+    ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${t.id}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="Select task">` : ""}${o.twisty || ""}
     <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${done ? "Mark not done" : "Complete"}">${ic("check")}</button>
-    <div class="row-main ${full ? "" : "compact"}"><div class="row-title">${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${full && t.notes ? notesLineHTML(t.notes) : ""}${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
+    <div class="row-main ${full ? "" : "compact"}"><div class="row-title">${o.crumb || ""}${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${full && t.notes ? notesLineHTML(t.notes) : ""}${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
     ${o.actions || ""}<button type="button" class="row-acts" data-act="row-menu" data-id="${t.id}" aria-label="${esc(L("row.actions", { title: t.title || "" }))}">${esc(L("row.actionsShort"))}</button>
     ${t.status !== "reference" && !done ? `<button class="tog focus ${t.focused ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>` : ""}
     <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important" title="Important">${ic("star")}</button></div>`;
@@ -234,7 +235,7 @@ function compactMeta(t, o = {}) {
   if (o.extra) meta.push(o.extra);
   return meta;
 }
-const listHTML = (ts, o) => `<div class="list">${ts.map(t => rowHTML(t, typeof o === "function" ? o(t) : o)).join("")}</div>`;
+const listHTML = (ts, o) => `<div class="list">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(ts, o) : ts.map(t => rowHTML(t, typeof o === "function" ? o(t) : o)).join("")}</div>`; // nestedRowsHTML: subtasks under parents (ui-outline.js)
 function groupHTML(title, ts, o = {}) {
   if (!ts.length && !o.always) return "";
   const key = o.key; const collapsed = key && S.ui.expanded[key] === false || (key && o.collapsed && S.ui.expanded[key] !== true);
@@ -293,7 +294,7 @@ function renderHead(m) {
   const qa = $("#qa"); if (qa && qaVal) { qa.value = qaVal; if (qaFocus) qa.focus(); }
 }
 function qaOpts() {
-  return { mode: S.settings.quickAddMode || "trellis", now: new Date(), projects: activeProjects().map(p => ({ id: p.id, name: p.name })), areas: (S.settings.areas || []).map(a => ({ id: a.id, name: a.name })),
+  return { mode: S.settings.quickAddMode || "trellis", now: new Date(), projects: activeProjects().map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.name })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: (S.settings.areas || []).map(a => ({ id: a.id, name: a.name })),
     people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 } };
 }
 function parseQuick(text) {
@@ -309,6 +310,7 @@ function fieldsFromParsed(p, defaults = {}) {
   const f = Object.assign({}, defaults, { title: p.title });
   if (p.newProjectName) { const pr = createProject({ name: p.newProjectName.replace(/_/g, " ") }); f.projectId = pr.id; }
   ["projectId", "areaId", "priority", "energy", "estimate", "start", "due", "end", "reviewAt", "recurrence", "notes", "status", "focused", "starred"].forEach(k => { if (p[k] !== undefined) f[k] = p[k]; });
+  ["planned", "sectionId"].forEach(k => { if (p[k] !== undefined) f[k] = p[k]; }); // quick-add /planned: ^date {deadline} and /section: (parse.js)
   if (p.assignee) f.assignee = ensurePerson(p.assignee);
   if (p.contexts && p.contexts.length) f.contexts = [...new Set([...(defaults.contexts || []), ...p.contexts.map(ensureContext)])];
   if (p.tags && p.tags.length) f.tags = [...new Set([...(defaults.tags || []), ...p.tags.map(ensureTag)])];
@@ -323,6 +325,7 @@ function quickAdd(text, defaults = {}, opts = {}) {
   const lines = text.split(/\r?\n/).filter(l => l.trim());
   if (lines.length > 1 && typeof QuickAdd !== "undefined") return batchAdd(text, defaults, opts);
   const p = parseQuick(text.trim());
+  if ((p.templateId || p.templateName) && typeof applyQuickTemplate === "function") return applyQuickTemplate(p, defaults, opts); // /template:Name (js/templates.js)
   if (!p.title) p.title = text.trim();
   const t = createTask(fieldsFromParsed(p, defaults), { implicitStatus: !p.status });
   if (!opts.silent) toast(`Added to ${whereLabel(t)}`, () => purgeTask(t.id));
@@ -365,6 +368,8 @@ function onboarding() {
 }
 
 /* ---------- list views ---------- */
+/** Drop tasks paused by an on-hold/someday project or an on-hold tag (Engine.isHeld). */
+function heldOut(list) { const c = ctx(); const later = Engine.laterMap(S.projects, all()); return list.filter(t => !Engine.isHeld(t, c, later)); }
 const byDefault = (a, b) => isDoneStatus(a) - isDoneStatus(b) || (b.priority || 0) - (a.priority || 0) || (a.due || "9999").localeCompare(b.due || "9999") || (a.createdAt || 0) - (b.createdAt || 0);
 BODY.inbox = m => {
   const created = (a, b) => (a.createdAt || 0) - (b.createdAt || 0);
@@ -388,22 +393,25 @@ BODY.myday = () => {
   return h + onboarding();
 };
 BODY.today = () => {
-  const T = today(); const ts = areaFiltered(all()).filter(t => t.due && dateOf(t.due) <= T && !["someday", "reference"].includes(t.status));
+  const T = today(); const ts = heldOut(areaFiltered(all()).filter(t => t.due && dateOf(t.due) <= T && !["someday", "reference"].includes(t.status)));
+  const plan = typeof plannedTodayList === "function" ? plannedTodayList() : [];
   const over = ts.filter(t => isOpen(t) && dateOf(t.due) < T).sort(byDefault), tod = ts.filter(t => isOpen(t) && dateOf(t.due) === T).sort((a, b) => (a.due || "").localeCompare(b.due || "") || byDefault(a, b));
   const done = all().filter(t => t.status === "done" && t.completedAt && ymd(new Date(t.completedAt)) === T && t.due && dateOf(t.due) <= T);
   let h = groupHTML("Overdue", over, { cls: "overdue" }) + groupHTML(`Today <span class="n">${parseYmd(T).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, tod);
-  if (!over.length && !tod.length) h += emptyHTML("today", "Nothing due today", "Enjoy the space, or pick something from Next Actions.");
+  h += groupHTML(esc(LX("today.planned", "Planned for today")), plan, { key: "today-planned" });
+  if (!over.length && !tod.length && !plan.length) h += emptyHTML("today", "Nothing due today", "Enjoy the space, or pick something from Next Actions.");
   return h + doneToggle("today", done) + onboarding();
 };
 /* Vikunja Upcoming: date range (default today → +7 days) with "show overdue" and "show tasks without dates" */
 BODY.upcoming = () => {
-  const u = S.ui.upcoming; const T = today(); const end = addDays(T, u.days);
-  const ts = areaFiltered(all()).filter(isOpen).filter(t => t.status !== "reference");
-  const inRange = ts.filter(t => t.due && dateOf(t.due) >= T && dateOf(t.due) <= end);
-  let h = `<div class="filters"><span class="lbl">Show</span>${[7, 14, 30].map(d => `<button class="chip btnchip ${u.days === d ? "on" : ""}" data-act="up-days" data-v="${d}">Next ${d} days</button>`).join("")}<label class="chip btnchip ${u.overdue ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="overdue" ${u.overdue ? "checked" : ""} hidden>Overdue</label><label class="chip btnchip ${u.undated ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="undated" ${u.undated ? "checked" : ""} hidden>Without dates</label></div>`;
+  const u = S.ui.upcoming; const T = today(); const rs = (typeof upRange === "function" && upRange()) || { from: T, to: addDays(T, u.days) }; const end = rs.to; // custom range: js/bench.js
+  const ts = heldOut(areaFiltered(all()).filter(isOpen).filter(t => t.status !== "reference"));
+  const upDay = t => typeof upcomingDay === "function" ? upcomingDay(t, T) : (t.due ? dateOf(t.due) : null); // planned day or due day (ui-outline.js)
+  const inRange = ts.filter(t => { const k = upDay(t); return k && k >= rs.from && k <= end; });
+  let h = `<div class="filters"><span class="lbl">Show</span>${[7, 14, 30].map(d => `<button class="chip btnchip ${u.days === d ? "on" : ""}" data-act="up-days" data-v="${d}">Next ${d} days</button>`).join("")}<label class="chip btnchip ${u.overdue ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="overdue" ${u.overdue ? "checked" : ""} hidden>Overdue</label><label class="chip btnchip ${u.undated ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="undated" ${u.undated ? "checked" : ""} hidden>Without dates</label>${typeof upRangeHTML === "function" ? upRangeHTML() : ""}</div>`;
   if (u.overdue) h += groupHTML("Overdue", ts.filter(t => t.due && dateOf(t.due) < T).sort(byDefault), { cls: "overdue" });
-  for (let d = T; d <= end; d = addDays(d, 1)) { const g = inRange.filter(t => dateOf(t.due) === d).sort((a, b) => (a.due || "").localeCompare(b.due || "")); h += groupHTML(`${fmtDate(d)} <span class="n">${parseYmd(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, g); }
-  if (u.undated) h += groupHTML("Without a due date", ts.filter(t => !t.due).sort(byDefault), { key: "up-undated" });
+  for (let d = rs.from; d <= end; d = addDays(d, 1)) { const g = inRange.filter(t => upDay(t) === d).sort((a, b) => (a.due || "").localeCompare(b.due || "")); const ev = typeof calEventsDayHTML === "function" ? calEventsDayHTML(d) : ""; const gh = groupHTML(`${fmtDate(d)} <span class="n">${parseYmd(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, g, ev ? { always: true } : {}); h += ev ? gh.replace("</div>", "</div>" + ev) : gh; } // ev: read-only calendar events (js/bench.js)
+  if (u.undated) h += groupHTML("Without a due date", ts.filter(t => !t.due && !t.planned).sort(byDefault), { key: "up-undated" });
   if (!inRange.length) h += `<p class="muted">Nothing due in the next ${u.days} days.</p>`;
   return h + onboarding();
 };
@@ -512,7 +520,7 @@ function toolbarList(view, list, o = {}) {
   if (g === "none") return listHTML(items, o.rowOpts);
   return groupBy(items, g).map(x => groupHTML(esc(x.label), x.items, { key: `tg-${view}-${g}-${x.key}`, rowOpts: o.rowOpts })).join("");
 }
-const toolbarKey = v => [viewSort(v), viewGroup(v), detailsOn(v), S.settings.density, S.ui.ltbOpen === v].join("|");
+const toolbarKey = v => [viewSort(v), viewGroup(v), detailsOn(v), S.settings.density, S.ui.ltbOpen === v, lpGet("hideDoneSub", false)].join("|");
 function listToolbarHTML(view) {
   const s = viewSort(view), g = viewGroup(view), d = detailsOn(view), dn = S.settings.density || "comfortable";
   const dens = typeof DENSITIES !== "undefined" ? DENSITIES : ["comfortable", "compact", "condensed", "spacious"];
@@ -522,7 +530,7 @@ function listToolbarHTML(view) {
     <span class="ltb-body" role="group" aria-label="${esc(L("ltb.view"))}">
       <label class="ltb-ctl">${ic("sort")}<span class="ltb-l">${esc(L("ltb.sort"))}</span><select class="ctl sm" data-act-change="ltb-sort" data-v="${esc(view)}" aria-label="${esc(L("ltb.sort"))}">${SORTS.map(([v, k]) => `<option value="${v}" ${s === v ? "selected" : ""}>${esc(L(k))}</option>`).join("")}</select></label>
       <label class="ltb-ctl">${ic("list")}<span class="ltb-l">${esc(L("ltb.group"))}</span><select class="ctl sm" data-act-change="ltb-group" data-v="${esc(view)}" aria-label="${esc(L("ltb.group"))}">${GROUPS.map(([v, k]) => `<option value="${v}" ${g === v ? "selected" : ""}>${esc(L(k))}</option>`).join("")}</select></label>
-      <button type="button" class="btn sm ${d ? "on" : ""}" data-act="ltb-details" data-v="${esc(view)}" aria-pressed="${d}">${ic("rows")}${esc(L("ltb.details"))}</button>
+      <button type="button" class="btn sm ${d ? "on" : ""}" data-act="ltb-details" data-v="${esc(view)}" aria-pressed="${d}">${ic("rows")}${esc(L("ltb.details"))}</button>${typeof subToolbarHTML === "function" ? subToolbarHTML(view) : ""}
       <label class="ltb-ctl"><span class="ltb-l">${esc(L("ltb.density"))}</span><select class="ctl sm" data-act-change="ltb-density" aria-label="${esc(L("ltb.density"))}">${dens.map(x => `<option value="${x}" ${dn === x ? "selected" : ""}>${esc(L("density." + x))}</option>`).join("")}</select></label>
     </span></span>`;
 }
@@ -584,7 +592,7 @@ BODY.reference = () => {
 BODY.search = () => {
   const q = S.search; let list = [];
   let errs = [];
-  try { const f = compileFilter(q); errs = f.errors || []; list = Object.values(S.tasks).filter(t => !t.deletedAt).filter(f.test); } catch (e) { errs = [String(e.message || e)]; }
+  try { const f = typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q); errs = f.errors || []; list = Object.values(S.tasks).filter(t => !t.deletedAt).filter(f.test); } catch (e) { errs = [String(e.message || e)]; }
   if (!list.length && !errs.length) { const w = q.toLowerCase(); list = all().filter(t => (t.title + " " + (t.notes || "") + " " + (t.assignee || "")).toLowerCase().includes(w)); }
   list = sortedFor("search", list, byDefault);
   return `<div class="vh"><div class="vh-t"><h1>Search</h1><div class="sub">${list.length} result${list.length === 1 ? "" : "s"} for <span class="mono">${esc(q)}</span>${errs.length ? ` · ${esc(errs[0])}` : ""}</div></div><div class="vh-actions"><button class="btn sm" data-act="save-search">${ic("filter")}Save as filter</button>${listToolbarHTML("search")}</div></div>

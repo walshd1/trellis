@@ -33,3 +33,7 @@ Read `CONTRACT.md` first (data model, Rule, Reminder, AGPL clean-room rule). The
 - `logActivity(task, field, from, to, by)` — append to task.activity (Plane-style history). `updateTask(id, patch, {by: "automation"})` records the actor.
 - Command palette: define a global `openPalette()`; Ctrl/Cmd+K calls it if defined.
 - Engine.RELATIONS is a plain object: you may add kinds `{inverse, label}` at load.
+- Nested subtasks (js/ui-outline.js): `listHTML` renders through `nestedRowsHTML(tasks, opts)` (Engine.nestTasks), so every list nests children under parents. `rowHTML` options `depth`, `twisty`, `crumb` are set by it. Render your own rows with `nestedRowsHTML` to get nesting.
+- `heldOut(list)` (ui-base.js) drops tasks paused by an on-hold/someday project or an on-hold tag; use it in any "what can I do now" list.
+- Row context menu extras: ui-interact.js calls `taskMenuExtrasHTML(task, mb)` and `runTaskMenuExtra(cm, v, ids)` (ui-outline.js).
+- `trashTask` calls `trashSubtasksPrompt(t)`, `duplicateTaskAction` calls `duplicateWithSubtasks(id)` when present.

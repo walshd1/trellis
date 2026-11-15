@@ -312,6 +312,7 @@
       h += "<hr>" + sub("status", IT("interact.setStatus", "Set status"), "next") + sub("project", IT("interact.moveProject", "Move to project"), "folder") + sub("dates", IT("interact.dates", "Dates"), "cal");
       if (S.settings.priorities !== false) h += sub("prio", IT("interact.setPriority", "Set priority"), "bolt");
       h += sub("labels", IT("interact.labels", "Add context or tag"), "tag");
+      if (one && typeof taskMenuExtrasHTML === "function") h += taskMenuExtrasHTML(one, mb); // ui-outline.js: subtasks + repeat controls
       if (one && one.status === "inbox" && !one.deletedAt) h += mb("to-checklist", esc(IT("interact.toChecklist", "Add to checklist…")), "steps");
       h += "<hr>" + (one ? mb("dup", esc(IT("interact.duplicate", "Duplicate")), "copy") : "") + mb("copy-title", esc(one ? IT("interact.copyTitle", "Copy title") : IT("interact.copyTitles", "Copy titles")), "copy") + (one ? mb("copy-link", esc(IT("interact.copyLink", "Copy link")), "link") : "");
       h += "<hr>" + mb("archive", esc(IT("interact.archive", "Archive")), "archive") + mb("cancel", esc(IT("interact.cancel", "Cancel task")), "x") + mb("trash", esc(IT("interact.trash", "Move to Trash")), "trash", `class="danger"`);
@@ -360,6 +361,7 @@
       case "copy-link": copy(linkFor(ids[0]), IT("drawer.copiedLink", "Link copied")); break;
       case "archive": { const prev = ts.map(t => clone(t)); ts.forEach(t => archiveTask(t.id)); toast(IT("interact.archived", "Archived {count}", { count: ts.length }), () => prev.forEach(p => { Object.assign(S.tasks[p.id], p); saveTask(S.tasks[p.id]); remindersChanged(S.tasks[p.id]); })); break; }
       case "cancel": ts.forEach(t => { if (!t.cancelled) cancelTask(t.id); }); break;
+      default: if (typeof runTaskMenuExtra === "function" && runTaskMenuExtra(cm, v, ids)) { closeMenu(); scheduleRender(); return; } break;
       case "trash": ids.forEach(id => trashTask(id, { silent: true })); ids.forEach(id => S.sel.delete(id)); toast(IT("interact.trashed", "Moved {count} to Trash", { count: ids.length }), () => ids.forEach(restoreTask)); if (S.openId && ids.includes(S.openId)) closeDrawer(); break;
     }
     if (keep) { drawMenu(); const f = menu.querySelector(cm === "ctx" || cm === "tag" ? `[data-cm="${cm}"][data-v="${CSS.escape ? CSS.escape(v) : v}"]` : "button:not([disabled])"); if (f) f.focus({ preventScroll: true }); }

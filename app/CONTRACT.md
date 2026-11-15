@@ -30,6 +30,10 @@ energy: "low"|"medium"|"high"|null
 assignee: string     // person name (Mindwtr assignedTo / waiting-for person)
 estimate: number|null      // minutes
 start, due, end, reviewAt: date strings or null
+planned: date string or null  // "I plan to do it on" (Things When / OmniFocus planned / Todoist date / SP planned). Never hides the task
+                              // (unlike start); Today, Focus "Today" and Upcoming place it on that day (past days roll to today).
+                              // `due` stays the deadline (overdue colour, reminders). Engine.plannedBy / Engine.plannedDay.
+relations: {kind, taskId}[]   // Engine.RELATIONS kinds; "subtask"/"parenttask" nest tasks in every list (Engine.nestTasks)
 relStart: {amount:number(<=0), unit:"minute"|"hour"|"day"|"week"} | null   // Mindwtr relative start lead time
 recurrence: Rule | null
 reminders: Reminder[]
@@ -60,8 +64,29 @@ createdAt, updatedAt, completedAt, archivedAt, deletedAt  (epoch ms or null)
   ends: {type:"never"} | {type:"on", date:"YYYY-MM-DD"} | {type:"after", count:number}
   occurrence?: number         // 1-based index of the current instance (for "after N", count includes current)
   resetChecklist?: bool       // default true; list-mode tasks always reset
+  paused?: bool               // series paused: completing the instance creates no successor; resuming a completed
+                              // paused instance creates the next occurrence on/after today (no backfill) — Engine.resumeNext
 }
 ```
+
+## Project fields (beyond the basics)
+```
+status: "active"|"waiting"|"someday"|"archived"   // waiting = on hold. someday/waiting/archived (also via an ancestor
+                                                   // project) pause the project's tasks: Engine.isHeld → not available in
+                                                   // Next/Focus/Today/Upcoming; they stay in the project page.
+reviewAt: date|null                // next review date
+reviewEvery: {n: integer>=1, unit: "day"|"week"|"month"} | null   // per-project review interval (OmniFocus);
+                                   // null = settings.reviewEvery. "Mark reviewed" sets reviewAt = today + interval.
+lastReviewedAt: epoch ms|null
+```
+
+## Settings added by the bench-gap work
+```
+tagHold: {[tag]: true, ["@" + context]: true}  // on-hold tags/contexts; a held context also holds its sub-contexts. Synced (SYNC_KEYS).
+autoCompleteParent: bool                        // default false: completing the last open subtask completes the parent
+reviewEvery: {n, unit}                          // default project review interval (default {n:1, unit:"week"})
+```
+Per-device (localStorage layout prefs, not synced): `subCollapsed` {taskId: true}, `hideDoneSub` bool.
 
 ## Reminder
 ```

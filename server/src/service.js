@@ -101,6 +101,15 @@ function createService(store, config, clock = () => new Date()) {
     });
   }
 
+  /** Create an Inbox task from an inbound email (see email-in.js). captureId (from the Message-ID) makes retries idempotent. */
+  async function emailIn(ns, { title, notes = "", captureId = null }) {
+    return mutate(ns, (s, now) => {
+      if (captureId && s.tasks && s.tasks[captureId]) return { __noWrite: true, value: { task: s.tasks[captureId], replayed: true } };
+      const task = T.createTask(s, { title, notes, status: "inbox" }, now, { explicitStatus: true, id: captureId, by: "email" });
+      return { task, replayed: false };
+    });
+  }
+
   async function search(ns, { query = "", taskLimit = 50, taskOffset = 0, projectLimit = 50, projectOffset = 0 } = {}) {
     const { snapshot } = await getPlain(ns);
     const tasks = T.listTasks(snapshot, { query, all: true });
@@ -111,7 +120,7 @@ function createService(store, config, clock = () => new Date()) {
     };
   }
 
-  return { getData, getPlain, putData, mutate, capture, search };
+  return { getData, getPlain, putData, mutate, capture, emailIn, search };
 }
 
 module.exports = { createService, isEncrypted, ENC_FORMAT };

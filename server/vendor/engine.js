@@ -63,17 +63,51 @@ const Engine = (() => {
     }
     return later;
   }
+  /** Later-in-sequence ids. The returned Set also carries `.held`: ids of tasks in paused (on-hold / someday) projects. */
   function laterMap(projects, tasks) {
     const all = new Set();
     Object.values(projects || {}).forEach(p => { if (!p.deletedAt) laterInSequence(p, tasks).forEach(id => all.add(id)); });
+    all.held = heldByProject(projects, tasks);
     return all;
   }
+
+  /* ---------- paused containers (OmniFocus on-hold projects and tags; Things/Mindwtr someday projects) ---------- */
+  // A project with status someday, waiting (on hold) or archived pauses its tasks, and so does any ancestor project.
+  const HELD_PROJECT = new Set(["someday", "waiting", "archived"]);
+  function projectHeld(p, projects) {
+    let x = p; const seen = new Set();
+    while (x && !seen.has(x.id)) { seen.add(x.id); if (HELD_PROJECT.has(x.status)) return true; x = x.parentId ? (projects || {})[x.parentId] : null; }
+    return false;
+  }
+  function heldByProject(projects, tasks) {
+    const held = new Set(); const memo = {};
+    (tasks || []).forEach(t => {
+      const p = t.projectId && projects ? projects[t.projectId] : null; if (!p) return;
+      if (!(p.id in memo)) memo[p.id] = projectHeld(p, projects);
+      if (memo[p.id]) held.add(t.id);
+    });
+    return held;
+  }
+  /** settings.tagHold = {tag: true, "@context": true}; a held context also pauses its sub-contexts ("@work" holds "work/calls"). */
+  function tagHeld(t, settings) {
+    const h = settings && settings.tagHold; if (!h) return false;
+    if ((t.tags || []).some(g => h[g])) return true;
+    return (t.contexts || []).some(c => { const parts = c.split("/"); for (let i = 1; i <= parts.length; i++) if (h["@" + parts.slice(0, i).join("/")]) return true; return false; });
+  }
+  /** Paused by its project (needs `later` from laterMap) or by an on-hold tag/context. */
+  function isHeld(t, c, later) { return !!(later && later.held && later.held.has(t.id)) || tagHeld(t, c && c.settings) || !!(t.backlog && t.projectId); } // backlog: Super Productivity per-project backlog (js/bench.js)
+
+  /* ---------- planned date ("I plan to do it on"; never hides the task, unlike start) ---------- */
+  /** Planned day for list placement: a past planned day rolls forward to today while the task is open. */
+  function plannedDay(t, today) { if (!t.planned) return null; const d = dateOf(t.planned); return isOpen(t) && d < today ? today : d; }
+  const plannedBy = (t, today) => !!t.planned && dateOf(t.planned) <= today;
 
   /* ---------- availability (Mindwtr Focus rules) ---------- */
   function isAvailable(t, c, later) {
     if (!isLive(t) || t.status !== "next" || t.cancelled) return false;
     if (!startPassed(t, c)) return false;
     if (later && later.has(t.id)) return false;
+    if (isHeld(t, c, later)) return false;
     if (t.recurrence && !t.start) {
       const gates = [t.due, t.reviewAt].filter(Boolean).map(dateOf).sort();
       if (gates.length && gates[0] > c.today) return false;
@@ -102,7 +136,7 @@ const Engine = (() => {
   }
   /** Today sort: earliest due/start time, then priority, then oldest created */
   function sortToday(list, usePriority = true) {
-    const key = t => [t.due, t.start].filter(Boolean).sort()[0] || "9999";
+    const key = t => [t.due, t.start, t.planned].filter(Boolean).sort()[0] || "9999";
     return list.slice().sort((a, b) => cmpStr(key(a), key(b)) || (usePriority ? prioDesc(a, b) : 0) || (a.createdAt || 0) - (b.createdAt || 0));
   }
 
@@ -116,23 +150,23 @@ const Engine = (() => {
     const usePriority = !!s.priorities;
     const used = new Set();
     const live = tasks.filter(isLive);
-    const focus = live.filter(t => t.focused && isOpen(t) && t.status !== "reference" && startDayArrived(t, c))
+    const focus = live.filter(t => t.focused && isOpen(t) && t.status !== "reference" && startDayArrived(t, c) && !isHeld(t, c, later))
       .sort((a, b) => (a.focusOrder ?? 1e9) - (b.focusOrder ?? 1e9) || (a.createdAt || 0) - (b.createdAt || 0));
     focus.forEach(t => used.add(t.id));
-    const queued = live.filter(t => t.focused && isOpen(t) && !startDayArrived(t, c));
+    const queued = live.filter(t => t.focused && isOpen(t) && !startDayArrived(t, c) && !isHeld(t, c, later));
     queued.forEach(t => used.add(t.id));
     const includeStarting = s.includeStartingToday !== false;
     const avail = live.filter(t => !used.has(t.id) && isAvailable(t, c, later));
-    const today = sortToday(avail.filter(t => (t.due && dateOf(t.due) <= c.today) || (includeStarting && t.start && dateOf(t.start) === c.today)), usePriority);
+    const today = sortToday(avail.filter(t => (t.due && dateOf(t.due) <= c.today) || (includeStarting && t.start && dateOf(t.start) === c.today) || plannedBy(t, c.today)), usePriority);
     today.forEach(t => used.add(t.id));
-    const laterToday = sortToday(live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled && hasTime(t.start) && dateOf(t.start) === c.today && t.start > c.nowStr && !later.has(t.id)), usePriority);
+    const laterToday = sortToday(live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled && hasTime(t.start) && dateOf(t.start) === c.today && t.start > c.nowStr && !later.has(t.id) && !isHeld(t, c, later)), usePriority);
     laterToday.forEach(t => used.add(t.id));
     const next = sortNext(avail.filter(t => !used.has(t.id)), c, usePriority);
     next.forEach(t => used.add(t.id));
     const reviewDue = live.filter(t => !used.has(t.id) && isOpen(t) && t.reviewAt && dateOf(t.reviewAt) <= c.today).sort((a, b) => cmpStr(a.reviewAt, b.reviewAt));
     reviewDue.forEach(t => used.add(t.id));
     const end = addDays(c.today, 7);
-    const upcoming = live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled).map(t => ({ task: t, day: surfaceDate(t, c) }))
+    const upcoming = live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled && !isHeld(t, c, later)).map(t => ({ task: t, day: surfaceDate(t, c) }))
       .filter(x => x.day && x.day > c.today && x.day <= end).sort((a, b) => cmpStr(a.day, b.day));
     return { focus, queued, today, laterToday, next, reviewDue, upcoming, later };
   }
@@ -167,6 +201,33 @@ const Engine = (() => {
   }
   function projectHasNextAction(p, tasks) { return tasks.some(t => t.projectId === p.id && isLive(t) && t.status === "next" && !t.cancelled); }
 
+  /* ---------- per-project review intervals (OmniFocus "review every") ---------- */
+  const REVIEW_DEFAULT = { n: 1, unit: "week" };
+  /** project.reviewEvery, else settings.reviewEvery, else every week. */
+  function reviewInterval(p, settings) {
+    const r = (p && p.reviewEvery) || (settings && settings.reviewEvery) || REVIEW_DEFAULT;
+    return { n: Math.max(1, Math.floor(+r.n) || 1), unit: ["day", "week", "month"].includes(r.unit) ? r.unit : "week" };
+  }
+  function addInterval(day, every) {
+    const e = reviewInterval({ reviewEvery: every });
+    if (e.unit === "day") return addDays(day, e.n);
+    if (e.unit === "week") return addDays(day, 7 * e.n);
+    const d = parseYmd(day); const dd = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + e.n);
+    d.setDate(Math.min(dd, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return ymd(d);
+  }
+  /** Date "Mark reviewed" sets: today + the project's interval. */
+  function nextReviewDate(p, c) { return addInterval(c.today, reviewInterval(p, c.settings)); }
+  /** When a project's review is due: its reviewAt, else one interval after it was created. */
+  function reviewDueDate(p, c) {
+    if (p.reviewAt) return dateOf(p.reviewAt);
+    return p.createdAt ? addInterval(ymd(new Date(p.createdAt)), reviewInterval(p, c.settings)) : c.today;
+  }
+  /** Projects due for review (active, on hold or someday; not archived or trashed), earliest first. */
+  function projectsDueForReview(projects, c) {
+    return Object.values(projects || {}).filter(p => !p.deletedAt && ["active", "waiting", "someday"].includes(p.status || "active") && reviewDueDate(p, c) <= c.today)
+      .sort((a, b) => cmpStr(reviewDueDate(a, c), reviewDueDate(b, c)) || cmpStr(a.name, b.name));
+  }
+
   /* ---------- status/date edit rules (Mindwtr "Dates vs. Status") ---------- */
   /** Apply implicit rules after an edit. `explicitStatus` = the user chose status in this edit. Mutates and returns `t`. */
   function applyEditRules(prev, t, explicitStatus) {
@@ -197,9 +258,14 @@ const Engine = (() => {
   function complete(t, { now, newId, completedAt }) {
     const at = completedAt || now;
     const done = Object.assign({}, t, { prevStatus: t.status, status: "done", completedAt: at.getTime(), focused: false, percent: 100, updatedAt: now.getTime() });
+    if (t.recurrence && t.recurrence.paused) return { task: done, next: null, ended: false, paused: true }; // paused series: no successor
     if (!t.recurrence || typeof Recur === "undefined") return { task: done, next: null, ended: false };
     const r = Recur.next(t, { now, completedAt: at });
     if (!r || r.ended) return { task: done, next: null, ended: true };
+    return { task: done, next: buildNext(t, r, now, newId), ended: false };
+  }
+  /** The next live instance of a series from a Recur result `r` (dates, occurrence, reset checklist, shifted reminders). */
+  function buildNext(t, r, now, newId) {
     const anchorOld = t.due || t.start || t.reviewAt;
     const anchorNew = r.due || r.start || r.reviewAt;
     const delta = anchorOld && anchorNew ? minutesBetween(anchorOld, anchorNew) : null;
@@ -214,7 +280,36 @@ const Engine = (() => {
       createdAt: now.getTime(), updatedAt: now.getTime(), copiedFrom: t.id, relations: [], comments: [],
     });
     if (next.relStart && next.due) next.start = computeRelStart(next.due, next.relStart);
-    return { task: done, next, ended: false };
+    return next;
+  }
+  /**
+   * Resume a paused series whose last instance was completed: the next occurrence on or after today.
+   * Missed occurrences are not backfilled. Returns the new instance or null (series ended / no rule).
+   */
+  function resumeNext(t, { now, newId }) {
+    if (!t.recurrence || typeof Recur === "undefined") return null;
+    const today = ymd(now);
+    let cur = Object.assign({}, t, { recurrence: Object.assign({}, t.recurrence, { paused: false }), status: t.prevStatus && OPEN.has(t.prevStatus) ? t.prevStatus : "next" });
+    for (let i = 0; i < 1000; i++) {
+      const r = Recur.next(cur, { now, completedAt: now });
+      if (!r || r.ended) return null;
+      const nx = buildNext(cur, r, now, newId);
+      const a = nx.due || nx.start || nx.reviewAt;
+      if (!a || dateOf(a) >= today) return nx;
+      cur = nx;
+    }
+    return null;
+  }
+  /**
+   * Detach the current occurrence (Super Productivity "separate task for this date"): it becomes a one-off
+   * task and the series moves on to the following occurrence. Returns {task, next|null}.
+   */
+  function detachOccurrence(t, { now, newId }) {
+    if (!t.recurrence || typeof Recur === "undefined") return null;
+    const r = Recur.skip(t, { now });
+    const next = r && !r.ended ? Object.assign(buildNext(t, r, now, newId), { status: OPEN.has(t.status) ? t.status : "next" }) : null;
+    const task = Object.assign({}, t, { recurrence: null, detachedFrom: next ? next.id : null, updatedAt: now.getTime() });
+    return { task, next };
   }
   function reopen(t, now) {
     return Object.assign({}, t, { status: t.prevStatus && OPEN.has(t.prevStatus) ? t.prevStatus : "next", completedAt: null, archivedAt: null, cancelled: false, percent: t.percent === 100 ? 0 : t.percent, updatedAt: now.getTime() });
@@ -269,6 +364,66 @@ const Engine = (() => {
     copy.reminders = (copy.reminders || []).map(r => Object.assign({}, r, { id: newId() }));
     const [c2, src] = relate(copy, t, "copiedfrom");
     return { copy: c2, source: src };
+  }
+
+  /* ---------- nested subtasks (subtask / parenttask relations) ---------- */
+  /** Parent id (first live "parenttask" relation), or null. */
+  function parentOf(t, byId) { const r = (t.relations || []).find(x => x.kind === "parenttask" && byId[x.taskId] && isLive(byId[x.taskId])); return r ? r.taskId : null; }
+  /** Live child tasks in relation order. */
+  function childrenOf(t, byId) {
+    const seen = new Set();
+    return (t.relations || []).filter(x => x.kind === "subtask").map(x => byId[x.taskId]).filter(c => c && isLive(c) && !seen.has(c.id) && seen.add(c.id));
+  }
+  /** Ancestors nearest first (cycle-safe). */
+  function ancestorsOf(t, byId) { const out = []; const seen = new Set([t.id]); let p = parentOf(t, byId); while (p && !seen.has(p)) { seen.add(p); out.push(byId[p]); p = parentOf(byId[p], byId); } return out; }
+  /** Ids of the task and all its descendants (cycle-safe, breadth first). */
+  function subtreeIds(rootId, byId) {
+    const out = [rootId]; const seen = new Set(out);
+    for (let i = 0; i < out.length; i++) childrenOf(byId[out[i]], byId).forEach(c => { if (!seen.has(c.id)) { seen.add(c.id); out.push(c.id); } });
+    return out;
+  }
+  /**
+   * Nest a flat list for display. A task whose parent is also in `list` is rendered under it (list order is kept
+   * among siblings); others stay top level with `crumb` = ancestor titles (outermost first) when they have a parent.
+   * opts.collapsed: {id: true} hides that task's children; opts.hideDone hides completed subtasks.
+   * Returns [{task, depth, parentId, crumb, kids (visible child count), collapsed}].
+   */
+  function nestTasks(list, byId, opts = {}) {
+    const inList = new Map(list.map((t, i) => [t.id, i]));
+    const col = opts.collapsed || {};
+    const kidsOf = new Map(); const tops = [];
+    list.forEach(t => {
+      const anc = ancestorsOf(t, byId); const pid = anc.length ? anc[0].id : null;
+      if (pid && inList.has(pid) && !anc.some(a => a.id === t.id)) { if (!kidsOf.has(pid)) kidsOf.set(pid, []); kidsOf.get(pid).push(t); }
+      else tops.push({ t, crumb: anc.length ? anc.slice(0, 3).reverse().map(a => a.title || "") : null });
+    });
+    const out = []; const emitted = new Set();
+    const visibleKids = id => (kidsOf.get(id) || []).filter(k => !(opts.hideDone && isDone(k)));
+    const walk = (t, depth, parentId, crumb) => {
+      if (emitted.has(t.id)) return; emitted.add(t.id);
+      const kids = visibleKids(t.id); const collapsed = !!col[t.id] && kids.length > 0;
+      out.push({ task: t, depth, parentId, crumb, kids: kids.length, collapsed });
+      if (!collapsed) kids.forEach(k => walk(k, depth + 1, t.id, null));
+    };
+    tops.forEach(x => walk(x.t, 0, null, x.crumb));
+    list.forEach(t => { if (!emitted.has(t.id) && !(opts.hideDone && isDone(t))) { const hidden = ancestorsOf(t, byId).some(a => col[a.id]); if (!hidden) walk(t, 0, null, null); } }); // cycle leftovers
+    return out;
+  }
+  /**
+   * Duplicate a task with all its subtasks. Relations inside the subtree are remapped to the copies; a copied
+   * subtask stays under the original's parent. Returns {root, copies, sources, parent|null} (updated objects to save).
+   */
+  function duplicateTree(rootId, byId, now, newId) {
+    const ids = subtreeIds(rootId, byId); const map = {}; const copies = {}; const sources = {};
+    ids.forEach(id => { const { copy, source } = duplicateTask(byId[id], now, newId); map[id] = copy.id; copies[id] = copy; sources[id] = source; });
+    const rootStatus = copies[rootId].status;
+    ids.forEach(id => {
+      if (id !== rootId && isDone(byId[id])) Object.assign(copies[id], { status: OPEN.has(rootStatus) ? rootStatus : "next", completedAt: null, archivedAt: null, percent: 0 });
+      (byId[id].relations || []).forEach(r => { if (map[r.taskId] && r.kind !== "copiedfrom" && r.kind !== "copiedto") copies[id].relations.push({ kind: r.kind, taskId: map[r.taskId] }); });
+    });
+    let parent = null; const pid = parentOf(byId[rootId], byId);
+    if (pid && !map[pid]) { const [c, p] = relate(copies[rootId], byId[pid], "parenttask"); copies[rootId] = c; parent = p; }
+    return { root: copies[rootId], copies: ids.map(id => copies[id]), sources: ids.map(id => sources[id]), parent };
   }
 
   /* ---------- v1 → v2 migration ---------- */
@@ -348,8 +503,11 @@ const Engine = (() => {
     isOpen, isLive, isDone, ctxOf, startPassed, startDayArrived,
     orderedSteps, laterInSequence, laterMap, isAvailable, surfaceDate, sortNext, sortToday, focusSections, focusLimit,
     followUpDue, notDueYet, clarifyQueue, staleItems, projectHasNextAction,
-    applyEditRules, computeRelStart, complete, reopen, lifecycle, trashDaysLeft,
+    HELD_PROJECT, projectHeld, heldByProject, tagHeld, isHeld, plannedDay, plannedBy,
+    reviewInterval, addInterval, nextReviewDate, reviewDueDate, projectsDueForReview,
+    applyEditRules, computeRelStart, complete, buildNext, resumeNext, detachOccurrence, reopen, lifecycle, trashDaysLeft,
     RELATIONS, relate, unrelate, isBlocked, duplicateTask,
+    parentOf, childrenOf, ancestorsOf, subtreeIds, nestTasks, duplicateTree,
     migrateTask, migrateProject, migrateTaskBuckets, migrateAll,
   };
 })();

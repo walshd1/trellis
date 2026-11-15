@@ -238,6 +238,7 @@ function emacsKey(e, tag) {
 }
 function helpModal() {
   const preset = S.settings.keyPreset || "standard";
+  if (typeof presetHelp === "function" && presetHelp(preset)) return; // Todoist / Things / Super Productivity / Vikunja (js/keys.js)
   if (preset === "emacs") {
     const rows = [["M-n / M-p", "Move selection"], ["Enter", "Open task"], ["C-d", "Done / not done"], ["C-k", "Delete"], ["M-s", "Toggle Today's Focus"], ["M-a", "Add task"], ["C-s", "Search"], ["M-x", "Commands"], ["C-g", "Cancel / close"], ["C-/", "Undo"], ["C-c i / n / f", "Go to Inbox / Next / Focus"], ["s i / s n / s w / s s / s d / s a", "Set status (with undo)"], ["Ctrl+Alt+S", "Sync now"], ["Shift+F10", "Task menu"]];
     openModal(`<h2>Keyboard shortcuts</h2><p class="sub">Emacs preset (M = Alt / Option). Change it in Settings.</p><div class="help-grid">${rows.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join("")}</div>${qaHelpTable()}<div class="row-btns"><button class="btn primary" data-act="close-modal">Close</button></div>`);

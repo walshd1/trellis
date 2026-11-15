@@ -9,6 +9,7 @@ const { createService } = require("./service");
 const { createMcpHandler } = require("./mcp");
 const { createBroker } = require("./broker");
 const { buildIcs } = require("./ics");
+const { readInbound, emailToTask } = require("./email-in");
 const { createLogger, redactPath } = require("./log");
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
@@ -262,6 +263,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
       "calendar-feed": { kind: "calendar", prefix: "tcal_", url: (b, s) => `${b}/calendar/${s}.ics` },
       "mcp-url": { kind: "mcp", prefix: "tmcp_", url: (b, s) => `${b}/mcp/${s}` },
       "broker-url": { kind: "broker", prefix: "tbrk_", url: (b, s) => `${b}/broker/${s}` },
+      "email-in": { kind: "email", prefix: "tmail_", url: (b, s) => `${b}/v1/email-in/${s}` },
     };
     if (Object.hasOwn(SECRET_URLS, seg[0]) && seg.length === 1) {
       const d = SECRET_URLS[seg[0]];
@@ -371,6 +373,19 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
 
     const authFailed = () => { authFails.hit(ip); };
     const throttled = () => authFails.over(ip);
+
+    // Inbound email webhook: the path secret is the credential (no bearer token; mail services can't send one).
+    let em;
+    if ((em = /^\/v1\/email-in\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
+      if (throttled()) return send(res, 429, { error: "too many requests" });
+      const ns = await secretNs(em[1], "email");
+      if (!ns) { authFailed(); throw new HttpError(404, "not found"); }
+      if (req.method !== "POST") return send(res, 405, { error: "POST only" }, { Allow: "POST" });
+      const ctype = String(req.headers["content-type"] || "");
+      const buf = await readBody(req, /^multipart\//i.test(ctype) ? config.maxAttachment : Math.max(config.maxJsonBody, 10 * 1024 * 1024));
+      const r = await service.emailIn(ns, emailToTask(readInbound(ctype, buf)));
+      return send(res, r.replayed ? 200 : 201, { ok: true, id: r.task.id, replayed: !!r.replayed });
+    }
 
     if (p === "/v1" || p.startsWith("/v1/")) {
       if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });

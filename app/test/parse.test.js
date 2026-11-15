@@ -555,6 +555,81 @@ test("superprod batch parses each line", () => {
   assert.strictEqual(rows.length, 2); assert.strictEqual(rows[0].parsed.estimate, 10); assert.strictEqual(rows[1].depth, 1); assert.strictEqual(rows[1].parsed.due, "2026-11-16");
 });
 
+/* ======================= Cross-tool tokens (bench gaps) ======================= */
+const secProjects = [{ id: "h", name: "Home", sections: [{ id: "s1", name: "Kitchen" }, { id: "s2", name: "Living room" }] }, { id: "w", name: "Work", sections: [{ id: "s3", name: "Admin" }] }];
+const tpls = [{ id: "t1", name: "Trip kit" }, { id: "t2", name: "Weekly review" }];
+// every! (Todoist) = repeat from completion, in every mode that reads repeats
+qa("todoist", "Water plants every! 3 days", { title: "Water plants", recurrence: { freq: "day", interval: 3, strategy: "fluid" }, due: "2026-11-15", chips: [["repeat", "Every 3 days after completion"]] });
+qa("trellis", "Haircut every! 6 weeks", { title: "Haircut", recurrence: { freq: "week", interval: 6, strategy: "fluid" } });
+// starting / until / ending / for N times / for N weeks
+qa("todoist", "Run every day starting dec 1 until dec 20", { title: "Run", due: "2026-12-01", recurrence: { freq: "day", interval: 1 } });
+test("until sets ends.on", () => { const r = QuickAdd.parse("Run every day ending dec 20", opts("todoist")); assert.deepStrictEqual(r.recurrence.ends, { type: "on", date: "2026-12-20" }); assert.strictEqual(r.title, "Run"); });
+test("for N times sets ends.after", () => { const r = QuickAdd.parse("Pills every day for 5 times", opts("todoist")); assert.deepStrictEqual(r.recurrence.ends, { type: "after", count: 5 }); assert.strictEqual(r.recurrence.occurrence, 1); assert.ok(r.chips.some(c => c.kind === "repeat" && /5 times/.test(c.label))); });
+test("for N weeks sets ends.on from the first date", () => { const r = QuickAdd.parse("Pills every day for 3 weeks", opts("vikunja")); assert.deepStrictEqual(r.recurrence.ends, { type: "on", date: "2026-12-05" }); });
+qa("todoist", "Every monday starting dec 1 Standup", { recurrence: { freq: "week", byDay: [1] } });
+qa("todoist", "Wait until friday", { title: "Wait until", due: "2026-11-20", recurrence: null }); // no repeat → "until" is not a modifier
+// Todoist duration
+qa("todoist", "Meeting tomorrow for 45 min", { title: "Meeting", due: "2026-11-16", estimate: 45 });
+qa("todoist", "Deep work for 1h 30m", { title: "Deep work", estimate: 90 });
+// Sections
+qa("todoist", "Paint #Home /Living room", { title: "Paint", projectId: "h", sectionId: "s2", chips: [["section", "/Living room"]] }, { projects: secProjects });
+qa("todoist", "Paint and/or #Home /Bogus", { title: "Paint and/or /Bogus", projectId: "h", absent: ["sectionId"] }, { projects: secProjects });
+qa("todoist", "Paint /Kitchen", { title: "Paint /Kitchen", absent: ["sectionId"] }, { projects: secProjects });
+qa("trellis", "File it /section:Admin", { title: "File it", projectId: "w", sectionId: "s3" }, { projects: secProjects });
+qa("mindwtr", "File it /section:Admin", { title: "File it", projectId: "w", sectionId: "s3" }, { projects: secProjects });
+qa("vikunja", "File it +Home /section:\"Living room\"", { title: "File it", projectId: "h", sectionId: "s2" }, { projects: secProjects });
+qa("superprod", "Fix /section:Kit", { title: "Fix", projectId: "h", sectionId: "s1" }, { projects: secProjects });
+qa("superprod", "x /section:Nope", { title: "x /section:Nope", warn: true, absent: ["sectionId"] }, { projects: secProjects });
+qa("trellis", "x #Work /section:Kitchen", { title: "x /section:Kitchen", projectId: "w", warn: true, absent: ["sectionId"] }, { projects: secProjects });
+// Planned date
+qa("trellis", "Write ^friday", { title: "Write", planned: "2026-11-20", absent: ["due"], chips: [["planned", "Planned Friday"]] });
+qa("trellis", "Write ^tomorrow 3pm", { title: "Write", planned: "2026-11-16T15:00" });
+qa("vikunja", "Write /planned:next week", { title: "Write", planned: "2026-11-16" });
+qa("mindwtr", "Write /planned:tomorrow /due:friday", { title: "Write", planned: "2026-11-16", due: "2026-11-20" });
+qa("trellis", "Price is 2^10", { title: "Price is 2^10", absent: ["planned"] });
+qa("trellis", "Keep \\^friday", { title: "Keep ^friday", absent: ["planned"] });
+// Deadline {date} (and an ordinary date becomes the planned date)
+qa("todoist", "Report {march 30}", { title: "Report", due: "2027-03-30", absent: ["planned"], chips: [["due", "Deadline Mar 30, 2027"]] });
+qa("todoist", "Report tomorrow {friday}", { title: "Report", due: "2026-11-20", planned: "2026-11-16" });
+qa("trellis", "Report {nonsense}", { title: "Report {nonsense}", warn: true, absent: ["due"] });
+// Templates
+qa("trellis", "Pack /template:Trip kit tomorrow", { title: "Pack", templateId: "t1", templateName: "Trip kit", due: "2026-11-16", chips: [["template", "Template: Trip kit"]] }, { templates: tpls });
+qa("todoist", "/template:Weekly", { title: "", templateId: "t2" }, { templates: tpls });
+qa("mindwtr", "Pack /template:\"Trip kit\"", { title: "Pack", templateId: "t1" }, { templates: tpls });
+qa("superprod", "Pack /template:zzz", { title: "Pack /template:zzz", warn: true, absent: ["templateId"] }, { templates: tpls });
+qa("vikunja", "Pack /template:Trip_kit", { title: "Pack", templateName: "Trip kit", absent: ["templateId"] });
+// Vikunja repeats default to "exact"; from completion stays fluid
+qa("vikunja", "Sweep every week", { recurrence: { freq: "week", interval: 1, strategy: "exact" } });
+qa("vikunja", "Sweep every week from completion", { recurrence: { freq: "week", strategy: "fluid" } });
+// Super Productivity edge cases (docs/BENCH-SUPERPROD.md rows 6, 8, 10, 11)
+const WED10 = new Date(2026, 10, 18, 10, 0), FRI10 = new Date(2026, 10, 20, 10, 0), MON10 = new Date(2026, 10, 16, 10, 0), MON13 = new Date(2026, 10, 16, 13, 0);
+qa("superprod", "Gym @weekly 6am", { title: "Gym", due: "2026-11-25T06:00", recurrence: { freq: "week", byDay: [3] } }, { now: WED10 });
+qa("superprod", "Gym @weekly 6pm", { due: "2026-11-18T18:00" }, { now: WED10 });
+qa("superprod", "Standup @every weekday 6am", { due: "2026-11-23T06:00" }, { now: FRI10 });
+qa("superprod", "Standup @every weekday 6am", { due: "2026-11-19T06:00" }, { now: WED10 });
+qa("superprod", "Bills @monthly 6am", { due: "2026-12-15T06:00" });
+qa("superprod", "Call @2monday", { title: "Call", due: "2026-11-23" }, { now: MON10 });
+qa("superprod", "Call @2monday", { due: "2026-11-30" }, { now: MON13 });
+qa("superprod", "Meet @tomorrow @14:00", { title: "Meet", due: "2026-11-16T14:00" });
+qa("superprod", "Meet @14:00 @tomorrow", { title: "Meet", due: "2026-11-16T14:00" });
+qa("superprod", "Ship it !friday", { title: "Ship it", due: "2026-11-20", absent: ["planned"] });
+qa("superprod", "Ship it @tomorrow !friday", { title: "Ship it", due: "2026-11-20", planned: "2026-11-16" });
+qa("superprod", "Wow !! great", { title: "Wow !! great", absent: ["due"] });
+test("help lists the shared tokens in every mode", () => { ["trellis", "mindwtr", "vikunja", "todoist", "superprod"].forEach(m => assert.ok(QuickAdd.help(m).some(([a]) => /\/section:/.test(a)), m)); });
+// Scoped search (Vikunja prefixes)
+{
+  const P = { h: { name: "Home" }, o: { name: "Office Move" }, k: { name: "Kitchen", parentId: "h" } };
+  const TS = [{ id: 1, title: "Paint wall", tags: ["diy"], projectId: "k", priority: 3, status: "next" }, { id: 2, title: "Pack boxes", tags: ["urgent"], projectId: "o", priority: 4, status: "next" }, { id: 3, title: "Read", tags: [], status: "next" }, { id: 4, title: "Paint door", tags: ["diy"], status: "done" }];
+  const ids = (q, mode) => TS.filter(Filter.search(q, { projects: P, mode }).test).map(t => t.id);
+  test("search *label", () => assert.deepStrictEqual(ids("*diy"), [1]));
+  test("search !3 (any mode)", () => assert.deepStrictEqual(ids("!3"), [1]));
+  test("search +Project includes sub-projects (vikunja mode)", () => assert.deepStrictEqual(ids("+Home", "vikunja"), [1]));
+  test("search +\"Office Move\" !4 words", () => assert.deepStrictEqual(ids("+\"Office Move\" !4 pack", "vikunja"), [2]));
+  test("search +word outside vikunja mode stays a Trellis tag filter", () => { assert.strictEqual(Filter.search("+diy", { projects: P }).dialect, "trellis"); assert.deepStrictEqual(ids("+diy"), [1]); });
+  test("search unknown +project reports an error", () => assert.ok(Filter.search("+Nowhere", { projects: P, mode: "vikunja" }).errors.length));
+  test("isScoped ignores real filter dialects", () => { assert.strictEqual(Filter.isScoped("priority >= 3 && done = false", "vikunja"), false); assert.strictEqual(Filter.isScoped("status:next", "vikunja"), false); });
+}
+
 /* ======================= report ======================= */
 failures.forEach(f => console.log(f));
 console.log(`\n${pass} passed, ${fail} failed${typeof Recur !== "undefined" ? " (with js/recur.js)" : " (standalone Recur fallback)"}`);

@@ -18,6 +18,7 @@ function createLogger(level = "info", sink = line => process.stdout.write(line +
 function redactPath(p) {
   return String(p || "").split("?")[0]
     .replace(/^\/(mcp|broker)\/[^/]+/, "/$1/<secret>")
+    .replace(/^\/v1\/email-in\/[^/]+/, "/v1/email-in/<secret>")
     .replace(/^\/calendar\/[^/]+$/, "/calendar/<secret>.ics");
 }
 

@@ -878,8 +878,8 @@ BODY.habits = () => {
     const main = c.type === "click" ? `<button class="btn primary" data-act="sp-c-inc" data-v="${c.id}">${ic("plus")}1</button><button class="btn sm" data-act="sp-c-dec" data-v="${c.id}" aria-label="Subtract one">−1</button>`
       : `<button class="btn ${c.isOn ? "" : "primary"}" data-act="sp-c-toggle" data-v="${c.id}">${ic(c.isOn ? "pause" : "play")}${c.isOn ? "Stop" : "Start"}</button>`;
     return `<div class="card sp-counter"><div class="sp-c-h"><span class="sp-cbadge" style="background:${esc(c.color || "var(--accent)")}">${esc(c.icon || c.title.slice(0, 2))}</span><b>${esc(c.title)}</b><span style="flex:1"></span><button class="icon-btn sm" data-act="sp-c-edit" data-v="${c.id}" aria-label="Edit ${esc(c.title)}">${ic("edit")}</button><button class="icon-btn sm" data-act="sp-c-del" data-v="${c.id}" aria-label="Delete ${esc(c.title)}">${ic("trash")}</button></div>
-      <div class="sp-c-v"><span class="mono" data-sp-counter="${c.id}">${esc(spCounterVal(c))}</span><span class="muted">${c.type === "countdown" ? (c.isOn ? "until the next reminder" : `every ${c.countdownMin || 25} min · ${(c.countOnDay || {})[spDay()] || 0} today`) : "today"}</span></div>
-      <div class="hstack">${main}</div>${spSpark(c)}
+      <div class="sp-c-v"><span class="mono" data-sp-counter="${c.id}">${esc(spCounterVal(c))}</span><span class="muted">${c.type === "countdown" ? (c.isOn ? "until the next reminder" : `every ${c.countdownMin || 25} min · ${(c.countOnDay || {})[spDay()] || 0} today`) : spHabitGoalText(c)}</span></div>
+      ${spHabitInfoHTML(c)}<div class="hstack">${main}<button class="btn sm" data-act="sp-c-note" data-v="${c.id}">${ic("note")}${(c.notes || {})[spDay()] ? "Edit note" : "Note"}</button></div>${spSpark(c)}
       ${st != null ? `<div class="sp-streak">${ic("bolt")}${st} ${c.streakMode === "weekly" ? "day" + (st === 1 ? "" : "s") + " in weekly streak" : "day streak"}</div>` : ""}</div>`;
   }).join("")}</div>`;
 };
@@ -895,17 +895,47 @@ function spCounterForm(c) {
     <label class="lbl">Type<select class="ctl" name="type">${[["click", "Click counter"], ["stopwatch", "Stopwatch"], ["countdown", "Repeating reminder (countdown)"]].map(([v, l]) => `<option value="${v}" ${c.type === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     <div class="hstack"><label class="lbl">Short label<input class="ctl" name="icon" maxlength="3" value="${esc(c.icon || "")}" placeholder="H2O" style="width:80px"></label><label class="lbl">Colour<select class="ctl" name="color">${PALETTE.map(p => `<option value="${p}" ${c.color === p ? "selected" : ""} style="color:${p}">${p}</option>`).join("")}</select></label><label class="lbl">Countdown minutes<input class="ctl" type="number" min="1" name="countdownMin" value="${c.countdownMin || 30}" style="width:90px"></label></div>
     <label class="switch"><input type="checkbox" name="trackStreaks" ${c.trackStreaks ? "checked" : ""}><span>Track streaks</span></label>
-    <div class="hstack"><label class="lbl">Daily goal (count, or minutes for stopwatches)<input class="ctl" type="number" min="1" name="streakMin" value="${c.streakMin || 1}" style="width:90px"></label>
+    <div class="hstack"><label class="lbl">Daily goal (count, or minutes for stopwatches)<input class="ctl" type="number" min="1" name="streakMin" value="${c.streakMin || 1}" style="width:90px"></label><label class="lbl">Unit<input class="ctl" name="unit" maxlength="20" value="${esc(c.unit || "")}" placeholder="glasses" style="width:110px"></label><label class="lbl">Remind at<input class="ctl" type="time" name="remindAt" value="${esc(c.remindAt || "")}" style="width:120px"></label></div>
+    <div class="hstack">
     <label class="lbl">Streak<select class="ctl" name="streakMode"><option value="days" ${c.streakMode !== "weekly" ? "selected" : ""}>On chosen weekdays</option><option value="weekly" ${c.streakMode === "weekly" ? "selected" : ""}>Days per week</option></select></label>
     <label class="lbl">Days per week<input class="ctl" type="number" min="1" max="7" name="weeklyTarget" value="${c.weeklyTarget || 3}" style="width:70px"></label></div>
-    <div class="hstack">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="chip btnchip"><input type="checkbox" name="wd${d}" ${(c.streakWeekDays || []).includes(d) ? "checked" : ""}>${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]}</label>`).join("")}</div>
+    <div class="lbl">Scheduled on (reminders and streaks use these days)</div><div class="hstack sp-days">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="chip btnchip"><input type="checkbox" name="wd${d}" ${(c.streakWeekDays || []).includes(d) ? "checked" : ""}>${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]}</label>`).join("")}</div>
     <div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">Save</button></div></form>`;
 }
+/* Habit scheduling (TickTick): scheduled weekdays, a clock-time reminder, a goal with a unit and a note per day. */
+const spScheduledOn = (c, d = spDay()) => !(c.streakWeekDays && c.streakWeekDays.length && c.streakWeekDays.length < 7) || c.streakWeekDays.includes(parseYmd(d).getDay());
+function spHabitGoalText(c) {
+  const v = (c.countOnDay || {})[spDay()] || 0; const g = c.streakMin || 0;
+  if (c.type === "stopwatch") return g > 1 ? `of ${g} min today` : "today";
+  return g > 1 || c.unit ? `${v >= g && g ? "goal met · " : ""}of ${g || 1}${c.unit ? " " + c.unit : ""} today` : "today";
+}
+function spHabitInfoHTML(c) {
+  const bits = [];
+  const days = c.streakWeekDays && c.streakWeekDays.length && c.streakWeekDays.length < 7 ? [1, 2, 3, 4, 5, 6, 0].filter(d => c.streakWeekDays.includes(d)).map(d => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]).join(", ") : "";
+  if (days) bits.push(`<span class="chip ${spScheduledOn(c) ? "" : "sp-off"}">${spScheduledOn(c) ? "Due today" : "Not scheduled today"} · ${esc(days)}</span>`);
+  if (c.remindAt) bits.push(`<span class="chip">${ic("bell")}${esc(fmtTime(c.remindAt))}</span>`);
+  const note = (c.notes || {})[spDay()];
+  return (bits.length ? `<div class="hstack sp-hinfo">${bits.join("")}</div>` : "") + (note ? `<p class="sp-hnote">${esc(note)}</p>` : "");
+}
+ACT["sp-c-note"] = (el, e, c) => { const x = spC(c.v); if (!x) return; openModal(`<h2>Note for ${esc(x.title)}</h2><p class="sub">${esc(fmtDate(spDay()))}</p><form class="stack" data-form="sp-c-note" data-v="${x.id}"><textarea class="ctl" name="note" rows="3" maxlength="1000" placeholder="How did it go?">${esc((x.notes || {})[spDay()] || "")}</textarea><div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">Save note</button></div></form>`); };
+ACT["form:sp-c-note"] = f => { const x = spC(f.dataset.v); if (!x) return; const d = spDay(); const v = f.note.value.trim(); x.notes = Object.assign({}, x.notes); if (v) x.notes[d] = v; else delete x.notes[d]; saveSettings(); closeModal(); };
+/** Clock-time habit reminders: once per scheduled day, unless today's goal is already met. */
+function spHabitReminders(now = new Date()) {
+  const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`; const d = spDay(now); let changed = false;
+  (S.settings.counters || []).forEach(c => {
+    if (!c.remindAt || c.remindedOn === d || hhmm < c.remindAt || !spScheduledOn(c, d)) return;
+    const v = (c.countOnDay || {})[d] || 0; c.remindedOn = d; changed = true;
+    if (c.streakMin && v >= (c.type === "stopwatch" ? c.streakMin * 60 : c.streakMin)) return;
+    if (typeof chime === "function") chime(); if (typeof sysNotify === "function") sysNotify(c.title, "Time for your habit."); toast(`Habit reminder: ${c.title}`);
+  });
+  if (changed) saveSettings();
+}
+if (typeof window !== "undefined") { window.spHabitReminders = spHabitReminders; setInterval(() => { if (S.ready) spHabitReminders(); }, 20000); }
 ACT["sp-c-new"] = () => openModal(spCounterForm());
 ACT["sp-c-edit"] = (el, e, c) => openModal(spCounterForm(spC(c.v)));
 ACT["form:sp-c-save"] = f => {
   const id = f.dataset.v; const v = n => f[n].value;
-  const data = { title: v("title").trim() || "Counter", type: v("type"), icon: v("icon").trim(), color: v("color"), countdownMin: Math.max(1, +v("countdownMin") || 30), trackStreaks: f.trackStreaks.checked, streakMin: Math.max(1, +v("streakMin") || 1), streakMode: v("streakMode"), weeklyTarget: Math.max(1, Math.min(7, +v("weeklyTarget") || 3)), streakWeekDays: [0, 1, 2, 3, 4, 5, 6].filter(d => f["wd" + d].checked) };
+  const data = { title: v("title").trim() || "Counter", type: v("type"), icon: v("icon").trim(), color: v("color"), countdownMin: Math.max(1, +v("countdownMin") || 30), trackStreaks: f.trackStreaks.checked, streakMin: Math.max(1, +v("streakMin") || 1), streakMode: v("streakMode"), weeklyTarget: Math.max(1, Math.min(7, +v("weeklyTarget") || 3)), streakWeekDays: [0, 1, 2, 3, 4, 5, 6].filter(d => f["wd" + d].checked), unit: (f.unit ? v("unit") : "").trim(), remindAt: (f.remindAt ? v("remindAt") : "") || null };
   if (id) Object.assign(spC(id), data); else spCounters().push(Object.assign({ id: newId(), countOnDay: {}, isOn: false }, data));
   saveSettings(); closeModal();
 };
@@ -1055,6 +1085,7 @@ addStyle(`
 .sp-ex-grid .lbl,.sp-fl{display:flex;flex-direction:column;gap:3px}
 .sp-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 .sp-counter{display:flex;flex-direction:column;gap:8px;min-width:0}
+.sp-hinfo{flex-wrap:wrap;gap:4px}.sp-off{opacity:.6}.sp-hnote{margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.sp-days{flex-wrap:wrap;gap:4px}
 .sp-c-h{display:flex;align-items:center;gap:8px;min-width:0}.sp-c-h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-cbadge{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 4px;border-radius:8px;color:#fff;font-size:11px;font-weight:700}
 .sp-c-v{display:flex;align-items:baseline;gap:8px}.sp-c-v .mono{font-size:26px;font-weight:700}.sp-c-v .muted{font-size:12px}

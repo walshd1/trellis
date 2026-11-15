@@ -243,7 +243,8 @@
     chips.push(`<span class="chip">${open} open · ${pct}% done</span>`);
     projTags(p).forEach(l => chips.push(`<button class="chip btnchip pj-tagchip" data-act="pj-tag-filter" data-v="${esc(l)}" style="color:${esc(tagColor(l))}" title="${esc(PT("projects.showTagged", "Show projects tagged #{tag}", { tag: l }))}">#${esc(l)}</button>`));
     if (p.status === "active" && !Engine.projectHasNextAction(p, all())) chips.push(`<span class="chip warnchip" title="Add a next action so this project keeps moving">${ic("next")}No next action</span>`);
-    if (p.reviewAt) chips.push(`<span class="chip ${dateOf(p.reviewAt) <= T ? "warnchip" : ""}">${ic("review")}Review ${esc(fmtDate(p.reviewAt))}</span>`);
+    if (typeof projectReviewChipHTML === "function") chips.push(projectReviewChipHTML(p, ro)); // ui-outline.js: review interval + Mark reviewed
+    else if (p.reviewAt) chips.push(`<span class="chip ${dateOf(p.reviewAt) <= T ? "warnchip" : ""}">${ic("review")}Review ${esc(fmtDate(p.reviewAt))}</span>`);
     if (p.due) chips.push(`<span class="chip ${dateOf(p.due) < T && !ro ? "warnchip" : ""}">${ic("today")}Due ${esc(fmtDate(p.due))}</span>`);
     if (p.focused) chips.push(`<span class="chip on">${ic("focus")}Priority</span>`);
     const nTasks = ts.length;
@@ -254,7 +255,7 @@
       if (!ro) menu += mi("pj-complete-ask", "Complete project", "done") + mi("pj-cancel", "Cancel project", "x");
       if (ro && (p.completedAt || p.cancelled)) menu += mi("pj-reactivate", "Reactivate", "review");
       menu += ro ? (p.completedAt || p.cancelled ? "" : mi("pj-unarchive", "Unarchive", "archive")) : mi("pj-archive", "Archive", "archive");
-      menu += `<div class="pj-sep"></div>` + mi("pj-views", "Manage views", "table") + (!ro ? mi("new-project", "Create sub-project", "folder", `data-parent="${esc(p.id)}"`) : "") + mi("pj-dup", "Duplicate", "copy");
+      menu += `<div class="pj-sep"></div>` + mi("pj-views", "Manage views", "table") + (!ro ? mi("new-project", "Create sub-project", "folder", `data-parent="${esc(p.id)}"`) : "") + mi("pj-dup", "Duplicate", "copy") + (typeof Template !== "undefined" ? mi("tpl-save-project", "Save as template", "copy", `data-id="${esc(p.id)}"`) : "");
       menu += mi("pj-focus", p.focused ? "Unstar priority project" : "Star as priority project", "focus") + mi("pj-fav", p.favorite ? "Remove from favourites" : "Add to favourites", "star");
       menu += `<div class="pj-sep"></div>` + mi("pj-del-ask", "Delete", "trash", `class="pj-mi danger"`);
     }
@@ -349,7 +350,7 @@
         head = `<div class="group-h pj-sec-h" ${g.sec ? `data-sec-head="${esc(g.sec.id)}"` : ""}>${order}<button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse section">${ic("arrowr")}</button>${renaming ? `<form data-form="pj-sec-name" data-v="${esc(g.sec.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(g.sec.title || g.sec.name || "")}" aria-label="Section name"></form>` : `<span>${g.sec ? esc(g.sec.title || g.sec.name || "Untitled section") : "No section"}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools || (addBtn ? `<span class="pj-sectools">${addBtn}</span>` : "")}</div>`;
       }
       const adding = !R.ro && isP && u.secAdd === (g.id || "__none") ? `<form class="pj-secaddform" data-form="pj-sec-add" data-v="${esc(g.id)}"><input class="ctl sm" name="t" placeholder="${esc(PT("projects.secAddPh", "Add a task to this section, then press Enter"))}" aria-label="${esc(PT("projects.addTask", "Add task"))}" autocomplete="off"></form>` : "";
-      h += `<div class="group pj-sec">${head}${adding}${collapsed ? "" : `<div class="list pj-sec-list" data-sec="${esc(g.id)}">${g.items.map(t => rowHTML(t, rowOpts(t))).join("")}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? "Drop tasks here" : "No tasks"}</p>` : ""}</div>`}</div>`;
+      h += `<div class="group pj-sec">${head}${adding}${collapsed ? "" : `<div class="list pj-sec-list" data-sec="${esc(g.id)}">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(g.items, rowOpts) : g.items.map(t => rowHTML(t, rowOpts(t))).join("")}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? "Drop tasks here" : "No tasks"}</p>` : ""}</div>`}</div>`;
     });
     h += `</div>`;
     const totalShown = groups.reduce((n, g) => n + g.items.length, 0);
@@ -416,7 +417,7 @@
     const u = ui(), canAdd = R.kind === "project" && !R.ro;
     if (!v.buckets || !v.buckets.length) v.buckets = [];
     const groups = kanbanGroups(R, v, tasks);
-    const def = defBucket(v), always = !!S.settings.alwaysShowBucketCount || true;
+    const def = defBucket(v), always = !!S.settings.alwaysShowBucketCount;
     const cols = v.buckets.map((b, i) => {
       const list = groups[b.id] || [], n = list.length, lim = +b.limit || 0, full = lim > 0 && n >= lim;
       const count = lim > 0 ? `${n}/${lim}` : always ? String(n) : "";
@@ -1006,7 +1007,7 @@
         <div class="pj-grid2"><label class="lbl">Identifier<input class="ctl mono" name="identifier" value="${esc(p.identifier || "")}" maxlength="10" placeholder="e.g. MOVE" data-pj-upper><span class="pj-err" data-err="identifier"></span></label>
         <label class="lbl">Status<select class="ctl" name="status">${[["active", "Active"], ["waiting", "Waiting"], ["someday", "Someday"]].map(([k, l]) => `<option value="${k}" ${st === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
         <label class="lbl">Flow<select class="ctl" name="flow">${FLOWS.map(([k, l]) => `<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-        <div class="pj-grid3"><label class="lbl">Start<input class="ctl" type="date" name="start" value="${esc(p.start ? dateOf(p.start) : "")}"></label><label class="lbl">Due<input class="ctl" type="date" name="due" value="${esc(p.due ? dateOf(p.due) : "")}"></label><label class="lbl">Review on<input class="ctl" type="date" name="reviewAt" value="${esc(p.reviewAt ? dateOf(p.reviewAt) : "")}"></label></div>
+        <div class="pj-grid3"><label class="lbl">Start<input class="ctl" type="date" name="start" value="${esc(p.start ? dateOf(p.start) : "")}"></label><label class="lbl">Due<input class="ctl" type="date" name="due" value="${esc(p.due ? dateOf(p.due) : "")}"></label><label class="lbl">Review on<input class="ctl" type="date" name="reviewAt" value="${esc(p.reviewAt ? dateOf(p.reviewAt) : "")}"></label></div>${typeof reviewEveryFieldHTML === "function" ? reviewEveryFieldHTML(p) : ""}
         <label class="lbl">${esc(PT("projects.tagsField", "Tags"))}<input class="ctl" name="tags" value="${esc(projTags(p).join(", "))}" placeholder="${esc(PT("projects.tagsPh", "e.g. client, q3 (comma separated)"))}" list="pjTagList" autocomplete="off"><datalist id="pjTagList">${[...new Set(Object.values(S.projects).flatMap(projTags).concat(allTags()))].sort().map(x => `<option value="${esc(x)}">`).join("")}</datalist></label>
         <label class="lbl">Support notes<textarea class="ctl" name="notes" rows="4" placeholder="Planning notes and reference material (markdown)">${esc(p.notes || "")}</textarea></label>
         <label class="pj-check"><input type="checkbox" name="favorite" ${p.favorite ? "checked" : ""}> Favourite (shown at the top of the sidebar)</label>
@@ -1036,7 +1037,7 @@
     if (p && parentId && (parentId === p.id || projectDescendants(p.id).includes(parentId))) parentId = p.parentId || null;
     const colorEl = form.querySelector('[name="color"]:checked');
     const inherit = !!(colorEl && colorEl.value === "__area"); // Mindwtr "Use Area colour": follows the area's colour from now on
-    const fields = { name, parentId, areaId, inheritColor: inherit, color: inherit ? (areaColor(areaId) || (p && p.color) || PALETTE[0]) : colorEl ? colorEl.value : (p ? p.color : undefined), identifier: ident, notes: form.notes.value, flow: form.flow.value, start: form.start.value || null, due: form.due.value || null, reviewAt: form.reviewAt.value || null, favorite: form.favorite.checked,
+    const fields = { name, parentId, areaId, inheritColor: inherit, color: inherit ? (areaColor(areaId) || (p && p.color) || PALETTE[0]) : colorEl ? colorEl.value : (p ? p.color : undefined), identifier: ident, notes: form.notes.value, flow: form.flow.value, start: form.start.value || null, due: form.due.value || null, reviewAt: form.reviewAt.value || null, ...(typeof reviewEveryFromForm === "function" ? reviewEveryFromForm(form) : {}), favorite: form.favorite.checked,
       tags: [...new Set((form.tags ? form.tags.value : "").split(",").map(x => x.trim().replace(/^#/, "").replace(/\s+/g, "-").toLowerCase()).filter(Boolean))] };
     fields.tags.forEach(x => ensureTag(x));
     const st = form.status.value;
@@ -1084,7 +1085,7 @@
 
   /* ---------- saved filter modal ---------- */
   function filterModalHTML(f) {
-    const isNew = !f, u = ui(); f = f || { name: "", description: "", query: "done = false", includeNulls: false, favorite: false };
+    const isNew = !f, u = ui(); f = f || { name: "", description: "", query: "done = false", includeNulls: true, favorite: false }; // Vikunja's filter form starts with "include tasks without a value" on
     return `<div class="pj-modal"><h2>${isNew ? "New saved filter" : "Edit saved filter"}</h2><p class="sub">A saved filter shows matching tasks from every project, with its own list, kanban, table and gantt views.</p>
       <form class="stack" data-form="pj-filter" data-id="${isNew ? "" : esc(f.id)}" autocomplete="off">
         <label class="lbl">Name<input class="ctl" name="name" value="${esc(f.name)}" required maxlength="250"></label>

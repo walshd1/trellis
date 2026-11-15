@@ -114,6 +114,7 @@ const defaultSettings = () => ({
   pomo: { enabled: true, work: 25, brk: 5, custom: { work: 45, brk: 10 } },
   showFutureRecurrence: true, alwaysShowBucketCount: false, homeRoute: "focus", keyPreset: "standard", estimateStyle: "presets",
   timeline: false, wipWarn: true,
+  autoCompleteParent: false, reviewEvery: { n: 1, unit: "week" }, // ui-outline.js (tagHold: {tag|"@context": true} is created on first use)
 });
 const S = {
   tasks: {}, projects: {}, settings: defaultSettings(), mode: "loading", ready: false, openId: null, route: "focus", search: "",
@@ -228,7 +229,7 @@ function createTask(fields, opts = {}) {
   return t;
 }
 /* ---------- activity history (Plane-style field log) ---------- */
-const TRACKED = ["title", "status", "priority", "due", "start", "end", "reviewAt", "projectId", "sectionId", "assignee", "tags", "contexts", "estimate", "points", "cycleId", "modules", "recurrence", "percent"];
+const TRACKED = ["title", "status", "priority", "due", "planned", "start", "end", "reviewAt", "projectId", "sectionId", "assignee", "tags", "contexts", "estimate", "points", "cycleId", "modules", "recurrence", "percent"];
 function logActivity(t, field, from, to, by = "you") {
   t.activity = (t.activity || []).concat([{ at: Date.now(), field, from: from === undefined ? null : from, to: to === undefined ? null : to, by }]).slice(-200);
 }
@@ -262,7 +263,7 @@ function completeTask(id, opts = {}) {
   remindersChanged(t);
   logCompletion(1);
   S.alerts = S.alerts.filter(x => x !== id);
-  toast(nxt ? (nxt.due ? tx("toast.doneNextDue", { when: fmtWhen(nxt.due).toLowerCase() }) : nxt.start ? tx("toast.doneNextStarts", { when: fmtWhen(nxt.start).toLowerCase() }) : tx("toast.doneNextReady")) : r.ended ? tx("toast.doneLast") : tx("toast.completed", { title: t.title.slice(0, 40) }), () => {
+  toast(nxt ? (nxt.due ? tx("toast.doneNextDue", { when: fmtWhen(nxt.due).toLowerCase() }) : nxt.start ? tx("toast.doneNextStarts", { when: fmtWhen(nxt.start).toLowerCase() }) : tx("toast.doneNextReady")) : r.ended ? tx("toast.doneLast") : r.paused ? (typeof LX === "function" ? LX("toast.donePaused", "Completed. The repeat is paused, so no next occurrence was added.") : "Completed. The repeat is paused, so no next occurrence was added.") : tx("toast.completed", { title: t.title.slice(0, 40) }), () => {
     Object.assign(t, before); saveTask(t); if (nxt) { delete S.tasks[nxt.id]; persistTask(nxt, true); } logCompletion(-1); remindersChanged(t);
   });
   COMPLETE_HOOKS.forEach(fn => { try { fn(t, nxt); } catch (e) { console.error(e); } });
@@ -290,6 +291,7 @@ function trashTask(id, opts = {}) {
   const t = S.tasks[id]; if (!t) return;
   t.deletedAt = Date.now(); t.focused = false; logActivity(t, "deleted", null, true); saveTask(t); remindersChanged(t);
   if (S.openId === id) closeDrawer();
+  if (!opts.silent && typeof trashSubtasksPrompt === "function" && trashSubtasksPrompt(t)) return; // ui-outline.js: inline "also trash subtasks?" toast
   if (!opts.silent) toast(tx("toast.trashed"), () => restoreTask(id));
 }
 function restoreTask(id) {
@@ -307,6 +309,7 @@ function purgeTask(id) {
 }
 function duplicateTaskAction(id) {
   const t = S.tasks[id]; if (!t) return;
+  if (typeof duplicateWithSubtasks === "function" && (Engine.childrenOf(t, S.tasks).length || Engine.parentOf(t, S.tasks))) return duplicateWithSubtasks(id); // ui-outline.js
   const { copy, source } = Engine.duplicateTask(t, new Date(), newId);
   const p = S.projects[copy.projectId]; if (p) { copy.num = p.nextNum || 1; p.nextNum = copy.num + 1; saveProject(p); }
   copy.title = t.title; copy.activity = [{ at: Date.now(), field: "created", from: null, to: "duplicate of " + t.title, by: "you" }]; saveTask(copy); Object.assign(t, source); saveTask(t); remindersChanged(copy);
@@ -317,13 +320,15 @@ function skipOccurrence(id) {
   const t = S.tasks[id]; if (!t || !t.recurrence || typeof Recur === "undefined") return;
   if (t.recurrence.strategy === "fluid") { toast(tx("toast.skipFixedOnly")); return; }
   const r = Recur.skip(t, { now: new Date() });
+  const before = clone(t); let nxt = null;
+  const undo = () => { if (nxt && S.tasks[nxt.id]) purgeTask(nxt.id); Object.keys(t).forEach(k => { if (!(k in before)) delete t[k]; }); Object.assign(t, before); saveTask(t); remindersChanged(t); };
   Object.assign(t, { status: "archived", archivedAt: Date.now(), skipped: true, focused: false }); saveTask(t); remindersChanged(t);
   if (r && !r.ended) {
-    const nxt = Object.assign(clone(t), { id: newId(), status: t.prevStatus && t.prevStatus !== "done" ? t.prevStatus : "next", skipped: false, archivedAt: null, start: r.start || null, due: r.due || null, end: r.end || null, reviewAt: r.reviewAt || null,
+    nxt = Object.assign(clone(t), { id: newId(), status: t.prevStatus && t.prevStatus !== "done" ? t.prevStatus : "next", skipped: false, archivedAt: null, start: r.start || null, due: r.due || null, end: r.end || null, reviewAt: r.reviewAt || null,
       recurrence: Object.assign({}, t.recurrence, { occurrence: r.occurrence }, r.anchorDay ? { anchorDay: r.anchorDay } : {}), steps: (t.steps || []).map(s => ({ ...s, done: false })), firedKeys: {}, calEvents: {}, relations: [], createdAt: Date.now() });
     if (nxt.status === "archived") nxt.status = "next";
-    saveTask(nxt); remindersChanged(nxt); toast(nxt.due ? tx("toast.skippedNextDue", { when: fmtWhen(nxt.due).toLowerCase() }) : tx("toast.skippedNext"));
-  } else toast(tx("toast.skippedLast"));
+    saveTask(nxt); remindersChanged(nxt); toast(nxt.due ? tx("toast.skippedNextDue", { when: fmtWhen(nxt.due).toLowerCase() }) : tx("toast.skippedNext"), undo);
+  } else toast(tx("toast.skippedLast"), undo);
 }
 function cancelSeries(id) { const t = S.tasks[id]; if (!t) return; Object.assign(t, { status: "archived", archivedAt: Date.now(), cancelled: true, focused: false }); t.recurrence = Object.assign({}, t.recurrence, { cancelledSeries: true }); saveTask(t); remindersChanged(t); toast(tx("toast.seriesCancelled")); }
 function relateTasks(aId, bId, kind) { const a = S.tasks[aId], b = S.tasks[bId]; if (!a || !b) return; const [x, y] = Engine.relate(a, b, kind); Object.assign(a, x); Object.assign(b, y); saveTask(a); saveTask(b); }

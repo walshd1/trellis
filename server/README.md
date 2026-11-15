@@ -5,6 +5,7 @@ A small sync backend for the [Trellis](../README.md) task manager that you host 
 - **Snapshot sync** (`GET`/`PUT /v1/data`). The server merges each upload into its own copy with the same merge code the Trellis apps use (`vendor/sync.js`). It never overwrites blindly.
 - **REST convenience API** for tasks, projects and search. Completing a task follows Trellis's own completion and recurrence rules, and `input` is parsed with the Trellis quick-add parser.
 - **Capture webhook** (`POST /v1/capture`), with optional capture-only tokens for watches, Shortcuts and automations.
+- **Email-in capture** (`POST /v1/email-in/<secret>`): forward mail to an inbound-mail service (Cloudflare Email Workers, Mailgun, Postmark, SendGrid) and each message becomes an Inbox task.
 - **Attachments** stored in each account's namespace, with orphan cleanup.
 - **Calendar feed**: a secret read-only `.ics` URL.
 - **MCP endpoint**, so the Trellis page on claude.ai can sync through a custom connector named "Trellis Sync".
@@ -106,6 +107,8 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `PUT/GET/HEAD/DELETE /v1/attachments/<path>` | Files inside the namespace. Path segments must match `[A-Za-z0-9][A-Za-z0-9._-]*`, so traversal attempts fail with `400`. Size limit applies. |
 | `POST /v1/attachments/orphans` (dry run), `DELETE /v1/attachments/orphans` | Remove files that the snapshot no longer references. Files modified in the last 5 minutes are skipped. |
 | `GET/POST/DELETE /v1/calendar-feed` | `POST` creates a new secret URL (`/calendar/<secret>.ics`) and revokes the previous one; `DELETE` revokes it. The URL is shown once. |
+| `GET/POST/DELETE /v1/email-in` | `POST` creates the secret capture URL (`/v1/email-in/<secret>`, shown once) and revokes the previous one; `DELETE` revokes it; `GET` says whether one exists. |
+| `POST /v1/email-in/<secret>` | No bearer token: the path secret is the credential. Accepts the inbound-mail webhooks below and creates an Inbox task (subject → title with `Fwd:`/`Re:` removed, text body → notes, sender → a `From:` line at the top of the notes; an empty subject uses the first body line). The Message-ID makes webhook retries idempotent (`200 {replayed:true}`). Answers `201 {ok, id}` without task data. |
 | `GET /calendar/<secret>.ics` | No auth. Read-only iCalendar. A timed start becomes an event lasting the task's estimate (30 min if none), and a due date becomes an all-day event. Done, archived, reference, cancelled and deleted tasks are left out, as are tasks in projects that are not active. Events carry **titles only**. |
 | `GET/POST/DELETE /v1/mcp-url` | Creates, rotates or revokes the MCP connector URL (`/mcp/<secret>`). |
 | `GET/POST/DELETE /v1/broker-url` | Creates, rotates or revokes the OmniProject broker URL (`/broker/<secret>`). |
@@ -119,6 +122,20 @@ Snapshot format: `{format:"trellis-sync", version:1, deviceId, deviceName, saved
 - `log` and `metrics` merge by date, keeping the larger value.
 
 On top of the app's merge, the server clamps timestamps more than 5 minutes in the future to "now" and reports them in `clockSkewWarning`.
+
+## Email-in capture
+
+Create the URL once (`curl -X POST -H "Authorization: Bearer $TOKEN" https://sync.example.com/v1/email-in`) or press **Copy my capture URL** in Trellis (Settings → Integrations, apps with a self-hosted server). Then point an inbound-mail service at it. Field mappings the endpoint understands:
+
+| Service | How to send | Title | Notes | Sender line | Retry key |
+|---|---|---|---|---|---|
+| Cloudflare Email Workers | An Email Worker that forwards the raw message: `fetch(URL, {method:"POST", headers:{"Content-Type":"message/rfc822"}, body: message.raw})`, or JSON `{subject, text, from}` if you parse the mail in the worker | `Subject` header / `subject` | first `text/plain` part (HTML stripped as a fallback) / `text` | `From` header / `from` | `Message-ID` / `messageId` |
+| Mailgun Routes | Route action `forward("URL")` (form-encoded or multipart) | `subject` | `stripped-text`, else `body-plain` | `from`, else `sender` | `Message-Id` in `message-headers` |
+| Postmark inbound | Inbound webhook URL (JSON) | `Subject` | `StrippedTextReply`, else `TextBody` | `FromFull` (`Name <Email>`), else `From` | `MessageID` |
+| SendGrid Inbound Parse | Destination URL, "POST the raw, full MIME message" off (multipart) | `subject` | `text` | `from` | — |
+| Anything else | JSON `{subject, text, from, messageId}` or form fields with those names, or a raw RFC 822 message as `message/rfc822` | | | | |
+
+Attachments are ignored. Bodies up to 10 MB (JSON/raw) or `TRELLIS_SYNC_MAX_ATTACHMENT_BYTES` (multipart) are accepted. Anyone who knows the URL can add Inbox tasks, so treat it like a password; rotate it with `POST` or remove it with `DELETE`.
 
 ## Connecting Trellis apps
 
@@ -197,7 +214,7 @@ Priority maps as 0→`none`, 1→`low`, 2→`medium`, 3→`high`, 4 and 5→`urg
 
 ## Backup and restore
 
-The whole state is in `TRELLIS_SYNC_DATA_DIR`: one `data.json` plus `attachments/` per namespace, and `_secrets.json`, which holds only sha256 hashes of capture tokens and calendar, MCP and broker URLs. Writes are atomic (temp file, fsync, rename), so a plain file copy is consistent:
+The whole state is in `TRELLIS_SYNC_DATA_DIR`: one `data.json` plus `attachments/` per namespace, and `_secrets.json`, which holds only sha256 hashes of capture tokens and calendar, MCP, broker and email-in URLs. Writes are atomic (temp file, fsync, rename), so a plain file copy is consistent:
 
 ```bash
 docker run --rm -v trellis-data:/data -v "$PWD":/backup alpine tar czf /backup/trellis-$(date +%F).tgz -C /data .
@@ -209,7 +226,7 @@ To restore, stop the server, unpack the archive into the volume and start it aga
 
 - Always serve the server over HTTPS behind a reverse proxy. The server speaks plain HTTP only.
 - Treat tokens like passwords. Comparisons use sha256 hashes and `crypto.timingSafeEqual` across every configured token. Repeated failures from one IP get `429`.
-- Calendar, MCP and broker URLs are bearer secrets of 192 random bits each. Only their hashes are stored, they are shown once, and each can be rotated or revoked. Removing a token from `TRELLIS_SYNC_TOKENS` disables every secret and capture token in its namespace.
+- Calendar, MCP, broker and email-in URLs are bearer secrets of 192 random bits each. Only their hashes are stored, they are shown once, and each can be rotated or revoked. Removing a token from `TRELLIS_SYNC_TOKENS` disables every secret and capture token in its namespace.
 - Capture-only tokens are for devices that should only add tasks.
 - CORS is allowlist-only. Responses send `nosniff` and `no-referrer`, and attachments are served as `Content-Disposition: attachment`.
 - Logs are structured JSON. They redact path secrets and never include tokens or snapshot content.

@@ -25,6 +25,23 @@
  *  - Filter (trellis dialect): p1 matches priority >= 4, p2 = 3, p3 = 2, p4 <= 1.
  *  - Filter (vikunja dialect): `like` follows SQL semantics (anchored, % is the wildcard),
  *    && binds tighter than ||, priority 0 counts as "not set" for includeNulls.
+ *  - Tokens shared by every quick-add mode: /section:Name (or /section:"Two words"), /planned:<date>,
+ *    /template:Name, and the Todoist deadline {date}. When a deadline is given, an ordinary date in the
+ *    same text becomes the planned date ("I plan to do it on"; it does not hide the task) and the
+ *    deadline becomes the due date. Trellis mode also takes ^<date> for the planned date.
+ *  - Todoist mode: "/Section" right after "#Project" picks that project's section (other "/words" stay
+ *    literal); "every!" repeats from completion; "for 45 min" sets the estimate.
+ *  - Repeat modifiers (trellis, todoist, vikunja): "starting <date>" sets the first occurrence,
+ *    "until|ending <date>" and "for N times|days|weeks|months" set the end. They only apply when the
+ *    text also has a repeat phrase.
+ *  - Vikunja mode: repeats default to strategy "exact" (Vikunja adds the interval to the current dates);
+ *    "from completion" still gives "fluid".
+ *  - Super Productivity mode: "!<date>" is a deadline (see above); a repeat whose start time already
+ *    passed today starts a period later; "@2monday" counts today as the 1st Monday until noon;
+ *    "@tomorrow @14:00" merges the time into the date.
+ *  - Filter.search: Vikunja scoped prefixes (*label, +project, !3) apply when the quick-add mode is
+ *    vikunja, or always when a query starts with * or !1-!5 (in other modes +word keeps its Trellis
+ *    meaning, a tag).
  */
 const { QuickAdd, Filter } = (() => {
   "use strict";
@@ -209,7 +226,7 @@ const { QuickAdd, Filter } = (() => {
   const WDL = `(?:${WD_ANY})s?(?:(?:\\s*,\\s*|\\s+and\\s+|\\s*&\\s*)(?:${WD_ANY})s?)*`;
   const OF_MONTH = "(?:\\s+of\\s+(?:the|each|every)\\s+month)?";
   const REP_SRC =
-    `(?:daily|weekly|monthly|yearly|annually|every\\s+(?:` +
+    `(?:daily|weekly|monthly|yearly|annually|every!?\\s+(?:` +
     `(?:the\\s+)?(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\\s+(?:${WD_ANY}|weekday|day)${OF_MONTH}` +
     `|(?:the\\s+)?\\d{1,2}${ORD}(?:\\s+day)?${OF_MONTH}` +
     `|(?:weekday|workday)s?|weekends?` +
@@ -255,6 +272,9 @@ const { QuickAdd, Filter } = (() => {
     return null;
   }
   function ruleFromPhrase(phrase) {
+    // Todoist "every!" = repeat from the completion date (fluid).
+    const bang = /^every!/i.test(String(phrase).trim());
+    if (bang) { const r0 = ruleFromPhrase(String(phrase).trim().replace(/^every!/i, "every")); return r0 && Object.assign({}, r0, { strategy: "fluid" }); }
     const mine = fallbackRule(phrase);
     let rule = null;
     if (typeof Recur !== "undefined" && Recur && typeof Recur.fromSimple === "function") {
@@ -348,7 +368,15 @@ const { QuickAdd, Filter } = (() => {
       let len = rep[0].length, time = null;
       const lt = spLeadTime(content.slice(len), C);
       if (lt) { time = lt.time; len += lt.len; }
-      if (time && ymd(first) === ymd(C.today) && time <= nowHm && rule.freq === "day") first = addD(first, 1);
+      // A start time that has already passed today moves the first occurrence a period ahead (SP):
+      // daily → tomorrow, weekly/weekday rules → the next matching day, monthly/yearly → next month/year.
+      if (time && ymd(first) === ymd(C.today) && time <= nowHm) {
+        if (rule.freq === "day") first = addD(first, 1);
+        else if (rule.byDay || rule.byMonthDay) first = firstOcc(rule, addD(C.today, 1));
+        else if (rule.freq === "week") first = addD(first, 7 * (rule.interval || 1));
+        else if (rule.freq === "month") first = addM(first, rule.interval || 1);
+        else if (rule.freq === "year") first = addM(first, 12 * (rule.interval || 1));
+      }
       return { rule, due: ymd(first) + (time ? "T" + time : ""), len };
     }
     const nth = SP_NTH.exec(content);
@@ -359,7 +387,8 @@ const { QuickAdd, Filter } = (() => {
       if (lt) { time = lt.time; len += lt.len; }
       const k = +nth[1]; if (k < 1 || k > 5) return { due: null, len };
       let d = nextWd(C.today, wd, false);
-      if (ymd(d) === ymd(C.today) && (!time || time <= nowHm)) d = addD(d, 7);
+      // Today counts as the 1st occurrence until noon (SP), or until the given time has passed.
+      if (ymd(d) === ymd(C.today) && (time ? time <= nowHm : nowHm >= "12:00")) d = addD(d, 7);
       d = addD(d, 7 * (k - 1));
       return { due: ymd(d) + (time ? "T" + time : ""), len };
     }
@@ -396,7 +425,7 @@ const { QuickAdd, Filter } = (() => {
   const UNIT_MIN = { m: 1, h: 60, d: 1440, w: 10080 };
   let ridN = 0;
   const rid = () => "rm" + Math.random().toString(36).slice(2, 8) + (ridN++).toString(36);
-  const TOKCH = "/@#+!%*~";
+  const TOKCH = "/@#+!%*~^{";
 
   function parseDur(s, allowBare) {
     s = String(s).trim().toLowerCase();
@@ -428,9 +457,9 @@ const { QuickAdd, Filter } = (() => {
       if (q) { r.title = q[1].trim(); return r; }
     }
 
-    // Escapes: \@ \# \+ \! \% \/ (and \* \~) keep the literal character.
+    // Escapes: \@ \# \+ \! \% \/ (and \* \~ \^ \{) keep the literal character.
     const esc = [];
-    let s = " " + text.replace(/\\([@#+!%/*~])/g, (m, ch) => { esc.push(ch); return String.fromCharCode(0xe000 + esc.length - 1); }).replace(/[\r\n\t]+/g, " ") + " ";
+    let s = " " + text.replace(/\\([@#+!%/*~^{])/g, (m, ch) => { esc.push(ch); return String.fromCharCode(0xe000 + esc.length - 1); }).replace(/[\r\n\t]+/g, " ") + " ";
     const restore = str => str.replace(/[-]/g, c => esc[c.charCodeAt(0) - 0xe000]);
     const splice = (a, b) => { s = s.slice(0, a) + " " + s.slice(b); };
     const warn = w => r.warnings.push(w);
@@ -465,6 +494,85 @@ const { QuickAdd, Filter } = (() => {
         if (word && onSingle(word) !== false) { splice(at, at + 1 + word.length); re.lastIndex = at; continue; }
         re.lastIndex = at + 1;
       }
+    };
+
+    // ---- shared helpers for date-valued tokens ----
+    // Longest run of up to 6 words right at the start of `after` that reads as a date phrase.
+    const readDate = after => {
+      const words = []; const wr = /\S+/g; let w;
+      while ((w = wr.exec(after)) && words.length < 6) {
+        if (words.length && TOKCH.includes(w[0][0])) break;
+        if (!words.length && w.index > 0) break; // value must follow directly
+        words.push({ end: w.index + w[0].length, text: w[0] });
+      }
+      for (let k = words.length; k >= 1; k--) {
+        const v = parseDatePhrase(after.slice(0, words[k - 1].end).replace(/[,;]$/, ""), C);
+        if (v) return { v, end: words[k - 1].end, first: words[0].text };
+      }
+      return { v: null, end: 0, first: words.length ? words[0].text : "" };
+    };
+    // "/key:" token followed by a quoted value, a name from `names` (longest wins) or one word (underscores = spaces).
+    const takeNamed = (key, names, onValue) => {
+      const re = new RegExp(`(?<=\\s)/${key}:`, "gi"); let m;
+      while ((m = re.exec(s))) {
+        const at = m.index, vStart = at + m[0].length, rest = s.slice(vStart);
+        let val = null, len = 0;
+        const q = /^"([^"]+)"/.exec(rest);
+        if (q) { val = q[1].trim(); len = q[0].length; }
+        else {
+          const low = rest.toLowerCase(); let best = null;
+          (names || []).forEach(n => { const nl = String(n).toLowerCase(); if (nl && low.startsWith(nl) && /^(?:$|[\s,;:!?)])/.test(rest.slice(nl.length)) && (!best || n.length > best.length)) best = n; });
+          if (best) { val = best; len = best.length; }
+          else { const w = (rest.match(/^\S+/) || [""])[0]; val = w.replace(/_/g, " "); len = w.length; }
+        }
+        if (!val) { re.lastIndex = vStart; continue; }
+        const raw = s.slice(at, vStart + len);
+        splice(at, vStart + len); re.lastIndex = at;
+        onValue(val, raw);
+      }
+    };
+    let sectionReq = null, plannedVal = null, deadlineVal = null;
+    const repMods = { start: null, until: null, count: null, period: null };
+    // Tokens shared by every mode: /section:Name, /planned:<date>, /template:Name, {deadline}.
+    const commonTokens = () => {
+      takeNamed("section", [].concat(...projects.map(p => (p.sections || []).map(x => x.name))), (val, raw) => { sectionReq = { name: val, raw }; });
+      takeNamed("template", (opts.templates || []).map(x => x.name), (val, raw) => {
+        const list = opts.templates;
+        if (list) { const t = list.find(x => norm(x.name) === norm(val)) || list.find(x => norm(x.name).startsWith(norm(val))); if (t) { r.templateId = t.id; r.templateName = t.name; } else { warn(`Unknown template "${val}"`); r.__putBack = (r.__putBack || []).concat([raw]); } }
+        else r.templateName = val;
+      });
+      let m;
+      const plRe = /(?<=\s)\/planned:/gi;
+      while ((m = plRe.exec(s))) {
+        const at = m.index, vStart = at + m[0].length, got = readDate(s.slice(vStart));
+        if (!got.v) { warn(`Couldn't read the planned date "${got.first}"`); plRe.lastIndex = vStart; continue; }
+        plannedVal = got.v; splice(at, vStart + got.end); plRe.lastIndex = at;
+      }
+      // Todoist deadline: {march 30}
+      take(/(?<=\s)\{([^{}]+)\}/g, mm => { const v = parseDatePhrase(mm[1].trim(), C); if (!v) { warn(`Couldn't read the deadline "${mm[1].trim()}"`); return false; } deadlineVal = v; });
+    };
+    // Trellis mode: ^<date> = planned date ("I plan to do it on", does not hide the task).
+    const caretPlanned = () => {
+      let m; const re = /(?<=\s)\^(?=\S)/g;
+      while ((m = re.exec(s))) {
+        const at = m.index, got = readDate(s.slice(at + 1));
+        if (!got.v) { re.lastIndex = at + 1; continue; }
+        plannedVal = got.v; splice(at, at + 1 + got.end); re.lastIndex = at;
+      }
+    };
+    // Repeat modifiers (Todoist): "starting <date>", "until/ending <date>", "for N times", "for N weeks".
+    const repeatModifiers = () => {
+      if (!repeatRule) return;
+      let m;
+      const dRe = /(?<=\s)(starting|starts|beginning|until|till|ending|ends)\s+(?:(?:on|from)\s+)?(?=\S)/gi;
+      while ((m = dRe.exec(s))) {
+        const at = m.index, vStart = at + m[0].length, got = readDate(s.slice(vStart));
+        if (!got.v || !got.v.date && !/^start|^begin/i.test(m[1])) { dRe.lastIndex = vStart; continue; }
+        if (/^(start|begin)/i.test(m[1])) repMods.start = got.v; else repMods.until = ymd(got.v.date);
+        splice(at, vStart + got.end); dRe.lastIndex = at;
+      }
+      take(new RegExp(`(?<=\\s)for\\s+(${NUMW})\\s+(?:times|occurrences|x)(?=[\\s,.;]|$)`, "gi"), mm => { const n = toNum(mm[1]); if (!n) return false; repMods.count = n; });
+      take(new RegExp(`(?<=\\s)for\\s+(${NUMW})\\s+(days?|weeks?|months?|years?)(?=[\\s,.;]|$)`, "gi"), mm => { const n = toNum(mm[1]); if (!n) return false; repMods.period = { n, unit: mm[2].toLowerCase().replace(/s$/, "") }; });
     };
 
     // ---- Mindwtr /key:value commands (native in mindwtr, aliases in trellis) ----
@@ -582,15 +690,25 @@ const { QuickAdd, Filter } = (() => {
       }
       // due: "@…" up to the next + # @ ! ; an @ glued to a word (email) is ignored
       const dueRe = /(?<=\s)@([^+#@!]+)/g;
-      let dm;
+      let dm, dueTimeOnly = false;
+      // A time-only token: "14:00", "2pm", "14h30" with nothing else
+      const timeOnly = c => { const t = c.trim(); const h = SP_HTIME.exec(t); if (h && h[0].length === t.length) return `${pad(+h[1])}:${pad(+(h[2] || 0))}`; const lt = spLeadTime(t, C); return lt && lt.len === t.length ? lt.time : null; };
       while ((dm = dueRe.exec(s))) {
         const at = dm.index, content = dm[1];
         const got = spDue(content.replace(/\s+$/, ""), C);
         if (!got) { dueRe.lastIndex = at + 1; continue; }
+        if (r.due) {
+          // Second @ token (SP wiki: "@tomorrow @14:00"): merge a time into a date-only due date, or a date into a time-only one.
+          const tOnly = timeOnly(content.slice(0, got.len));
+          if (tOnly && r.due.length === 10) { r.due = r.due + "T" + tOnly; splice(at, at + 1 + got.len); }
+          else if (dueTimeOnly && got.due && !tOnly) { r.due = got.due.slice(0, 10) + r.due.slice(10); dueTimeOnly = false; splice(at, at + 1 + got.len); }
+          else dueRe.lastIndex = at + 1;
+          continue;
+        }
         if (got.rule) r.recurrence = got.rule;
-        if (got.due) r.due = got.due;
+        if (got.due) { r.due = got.due; dueTimeOnly = !!timeOnly(content.slice(0, got.len)); }
         splice(at, at + 1 + got.len);
-        break;
+        dueRe.lastIndex = at;
       }
       // +Project: existing projects only, at least 3 characters, shortest matching title wins
       const pm = /(?<=\s)\+(?!\s)((?:(?!\s+(?:#|@|t?\d+[mh]\b)).)+)/.exec(s);
@@ -609,6 +727,7 @@ const { QuickAdd, Filter } = (() => {
       take(/(?<=\s)#([^+#@!\s]+)/g, mm => { if (/^\d+$/.test(mm[1])) return false; addTag(mm[1]); });
     };
 
+    commonTokens();
     if (mode === "mindwtr") {
       mindwtrCommands();
       statusTokens();
@@ -639,7 +758,9 @@ const { QuickAdd, Filter } = (() => {
       statusTokens(["myday", "focus"]);
       take(/(?<=\s)!(low|med|medium|high)(?=\s)/i, mm => { r.energy = ENERGY[mm[1].toLowerCase()]; });
       take(/(?<=\s)r:(\S+)(?=\s)/gi, mm => { pendingRem.push({ kind: "r", val: mm[1], raw: mm[0] }); });
+      caretPlanned();
       scanRepeat();
+      repeatModifiers();
       scanDates();
     } else if (mode === "vikunja") {
       take(/(?<=\s)\*"([^"]+)"/g, mm => addTag(mm[1].trim()));
@@ -649,22 +770,37 @@ const { QuickAdd, Filter } = (() => {
       take(/(?<=\s)@([^\s@]+)/g, mm => { if (r.assignee) { warn(`Only one assignee is supported; ignored "${mm[1]}"`); return; } r.assignee = mm[1]; });
       take(/(?<=\s)!([1-5])(?=\s)/, mm => { r.priority = +mm[1]; });
       scanRepeat();
+      // Vikunja's default repeat mode adds the interval to the task's current dates ("exact").
+      if (repeatRule && repeatRule.strategy !== "fluid") repeatRule = Object.assign({}, repeatRule, { strategy: "exact" });
+      repeatModifiers();
       scanDates();
     } else if (mode === "superprod") {
+      // SP "!deadline" (opt-in in SP): "!friday" sets a hard deadline separate from the @ date.
+      { let m; const re = /(?<=\s)!(?=\S)/g; while ((m = re.exec(s))) { const at = m.index, got = readDate(s.slice(at + 1)); if (!got.v) { re.lastIndex = at + 1; continue; } deadlineVal = got.v; splice(at, at + 1 + got.end); re.lastIndex = at; } }
       superprod();
     } else { // todoist
       take(/(?<=\s)#([^\s#@+]+)/, mm => { const p = findProjectPrefix(mm[1]); if (p) r.projectId = p.id; else r.newProjectName = mm[1].replace(/_/g, " "); });
+      // "/Section" after "#Project": only names of that project's sections count (other "/words" stay in the title).
+      if (r.projectId) { const pj = projects.find(x => x.id === r.projectId); const secs = (pj && pj.sections) || []; if (secs.length) takeGreedy("/", secs.map(x => x.name), n => { r.sectionId = secs.find(x => x.name === n).id; }, () => false); }
       take(/(?<=\s)@([\p{L}\p{N}_\-/]+)/gu, mm => addTag(mm[1]));
       takeGreedy("+", people, n => { r.assignee = n; }, w => { r.assignee = w.replace(/_/g, " "); });
       take(/(?<=\s)[pP]([1-4])(?=\s)/, mm => { r.priority = TODOIST_P[mm[1]]; });
+      // Duration: "for 45 min", "for 1h", "for 1h 30m" (sets the estimate)
+      take(/(?<=\s)for\s+(\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|m|mins?|minutes?)(?:\s*\d+\s*(?:m|mins?|minutes?))?)(?=[\s,.;]|$)/gi, mm => { const d = parseDur(mm[1].replace(/\s+(?=[a-z])/gi, ""), false); if (!d) return false; r.estimate = d; });
       scanRepeat();
+      repeatModifiers();
       scanDates();
     }
 
     // ---- resolve due + repeat ----
     if (repeatRule) r.recurrence = repeatRule;
     if (dueVal) r.due = valStr(dueVal, true);
-    else if (repeatRule) {
+    else if (repeatRule && repMods.start) {
+      // "every monday starting dec 1": first occurrence on or after the start date
+      const sd = repMods.start.date || resolveTimeOnly(repMods.start.time, C);
+      const d = repeatRule.freq === "hour" ? sd : firstOcc(repeatRule, sd);
+      r.due = valStr({ date: d, time: repMods.start.time || null }, true);
+    } else if (repeatRule) {
       let d = firstOcc(repeatRule, C.today), time = null;
       if (repeatRule.freq === "hour") { const h = C.now.getHours() + 1; if (h > 23) d = addD(C.today, 1); time = `${pad(h % 24)}:00`; }
       r.due = valStr({ date: d, time }, true);
@@ -674,6 +810,34 @@ const { QuickAdd, Filter } = (() => {
       let d = firstOcc(repeatRule, C.today);
       if (ymd(d) === ymd(C.today) && dueVal.time <= hm(C.now)) d = firstOcc(repeatRule, addD(C.today, 1));
       r.due = ymd(d) + "T" + dueVal.time;
+    }
+    if (repeatRule && (repMods.until || repMods.count || repMods.period)) {
+      const rr = r.recurrence = Object.assign({}, r.recurrence);
+      if (repMods.count) { rr.ends = { type: "after", count: repMods.count }; rr.occurrence = 1; }
+      else if (repMods.until) rr.ends = { type: "on", date: repMods.until };
+      else {
+        const base = toDate((r.due || ymd(C.today)).slice(0, 10)); const n = repMods.period.n, u = repMods.period.unit;
+        const end = u === "day" ? addD(base, n) : u === "week" ? addD(base, 7 * n) : u === "month" ? addM(base, n) : addM(base, 12 * n);
+        rr.ends = { type: "on", date: ymd(addD(end, -1)) };
+      }
+    }
+    // Deadline ({date} in every mode, !date in superprod): the deadline is the due date; an ordinary date then becomes the planned date.
+    if (deadlineVal) {
+      if (r.due && !plannedVal) plannedVal = toDate(r.due) && { date: sod(toDate(r.due)), time: r.due.length > 10 ? r.due.slice(11, 16) : null };
+      r.due = valStr(deadlineVal, true);
+    }
+    if (plannedVal) r.planned = valStr(plannedVal, false);
+    // Section: within the chosen project, or the one project that has a section of that name.
+    if (sectionReq) {
+      const want = norm(sectionReq.name), secsOf = p => (p && p.sections) || [];
+      const pick = list => list.find(x => norm(x.name) === want) || list.find(x => norm(x.name).startsWith(want));
+      if (r.projectId) { const sec = pick(secsOf(projects.find(p => p.id === r.projectId))); if (sec) r.sectionId = sec.id; else { warn(`Unknown section "${sectionReq.name}" in this project`); r.__putBack = (r.__putBack || []).concat([sectionReq.raw]); } }
+      else {
+        let hits = []; projects.forEach(p => { const sec = secsOf(p).find(x => norm(x.name) === want); if (sec) hits.push([p, sec]); });
+        if (!hits.length) projects.forEach(p => { const sec = secsOf(p).find(x => norm(x.name).startsWith(want)); if (sec) hits.push([p, sec]); });
+        if (hits.length === 1) { r.projectId = hits[0][0].id; r.sectionId = hits[0][1].id; }
+        else { warn(hits.length ? `Section "${sectionReq.name}" exists in several projects; add the project too` : `Unknown section "${sectionReq.name}"`); r.__putBack = (r.__putBack || []).concat([sectionReq.raw]); }
+      }
     }
 
     // ---- reminders ----
@@ -713,6 +877,7 @@ const { QuickAdd, Filter } = (() => {
       }
     }
 
+    if (r.__putBack) { putBack.push(...r.__putBack); delete r.__putBack; }
     r.title = restore((s + " " + putBack.join(" ")).replace(/\s+/g, " ").trim());
     if (r.notes != null) r.notes = restore(r.notes);
     r.links.forEach(l => { l.url = restore(l.url); l.title = restore(l.title); });
@@ -725,10 +890,13 @@ const { QuickAdd, Filter } = (() => {
     if (r.projectId) ch.push({ kind: "project", label: nameOf(projects, r.projectId) });
     if (r.newProjectName) ch.push({ kind: "project", label: `${r.newProjectName} (new project)` });
     if (r.areaId) ch.push({ kind: "area", label: nameOf(areas, r.areaId) });
-    if (r.due) ch.push({ kind: "due", label: fmtWhen(r.due, C) });
+    if (r.sectionId) { const pj = projects.find(p => p.id === r.projectId); const sec = pj && (pj.sections || []).find(x => x.id === r.sectionId); if (sec) ch.push({ kind: "section", label: "/" + sec.name }); }
+    if (r.due) ch.push({ kind: "due", label: (deadlineVal ? "Deadline " : "") + fmtWhen(r.due, C) });
+    if (r.planned) ch.push({ kind: "planned", label: "Planned " + fmtWhen(r.planned, C) });
     if (r.start) ch.push({ kind: "start", label: "Start " + fmtWhen(r.start, C) });
     if (r.reviewAt) ch.push({ kind: "review", label: "Review " + fmtWhen(r.reviewAt, C) });
-    if (r.recurrence) ch.push({ kind: "repeat", label: describeRule(r.recurrence) });
+    if (r.recurrence) { const e = r.recurrence.ends || {}; ch.push({ kind: "repeat", label: describeRule(r.recurrence) + (e.type === "on" ? `, until ${fmtWhen(e.date, C)}` : e.type === "after" ? `, ${e.count} times` : "") }); }
+    if (r.templateName) ch.push({ kind: "template", label: "Template: " + r.templateName });
     if (r.priority != null) ch.push({ kind: "priority", label: PRIO[r.priority] || String(r.priority) });
     if (r.starred) ch.push({ kind: "starred", label: "Important" });
     if (r.myDay) ch.push({ kind: "myday", label: "My Day" });
@@ -781,6 +949,14 @@ const { QuickAdd, Filter } = (() => {
     ["Feb 17 · 17th · 2026-03-15 · 26.06. · 17/02/2026", "Specific date"],
     ["at 5pm · 17:00", "Time of day"],
     ["every day · every 2 weeks · every mon, thu · every 15th · every last friday", "Repeat (add “after completion” to repeat from completion)"],
+    ["every! 3 days", "Repeat counted from the completion date"],
+    ["… starting dec 1 · until mar 1 · for 5 times", "When a repeat starts and ends"],
+  ];
+  const COMMON_HELP = [
+    ["/section:Name · /section:\"Two words\"", "Section of the project"],
+    ["/planned:friday", "Planned date (when you plan to do it; doesn't hide the task)"],
+    ["{march 30}", "Deadline (due); an ordinary date then becomes the planned date"],
+    ["/template:Name", "Create from a saved template"],
   ];
   function help(mode) {
     if (mode === "mindwtr") return [
@@ -800,13 +976,13 @@ const { QuickAdd, Filter } = (() => {
       ["/inbox /next /waiting /someday /reference /done /archived", "Status"],
       ["… Jun 23 6pm", "A date at the very end becomes the due date"],
       ["\\@ \\# \\+ \\! \\% \\/", "Keep the symbol as text"],
-    ];
+    ].concat(COMMON_HELP);
     if (mode === "vikunja") return [
       ["*label · *\"multi word\"", "Label (created if missing)"],
       ["+Project · +\"Office Move\"", "Existing project"],
       ["@user", "Assignee"],
       ["!1 … !5", "Priority (1 low – 5 do now)"],
-    ].concat(DATE_HELP, [["\"Whole title in quotes\"", "Skip parsing"], ["Indent lines", "Subtasks when adding several lines"]]);
+    ].concat(DATE_HELP, [["\"Whole title in quotes\"", "Skip parsing"], ["Indent lines", "Subtasks when adding several lines"]], COMMON_HELP);
     if (mode === "superprod") return [
       ["10m · 1h 30m · t30m", "Time estimate"],
       ["1h/2h · 30m/", "Time spent today / estimate"],
@@ -816,13 +992,16 @@ const { QuickAdd, Filter } = (() => {
       ["#tag", "Tag"],
       ["+Pro", "Existing project (3+ characters, shortest match wins)"],
       ["p1 · p2 · p3", "Priority (p1 = high)"],
-    ];
+      ["!friday", "Deadline (the @ date then becomes the planned date)"],
+    ].concat(COMMON_HELP);
     if (mode === "todoist") return [
       ["#Project", "Project (created if missing)"],
       ["@label", "Label"],
       ["+person", "Assignee"],
       ["p1 · p2 · p3 · p4", "Priority (p1 = urgent)"],
-    ].concat(DATE_HELP);
+      ["#Project /Section", "Section of that project"],
+      ["for 45 min · for 1h", "Duration (time estimate)"],
+    ].concat(DATE_HELP, COMMON_HELP);
     return [
       ["#Project", "Project (prefix match, new if unknown)"],
       ["@context", "Context"],
@@ -835,8 +1014,9 @@ const { QuickAdd, Filter } = (() => {
       ["/next /someday /ref /waiting /inbox", "Status"],
       ["/myday", "Add to My Day"],
       ["r:9am · r:30m · r:due", "Reminder"],
+      ["^friday · ^tomorrow 3pm", "Planned date"],
       ["/due:… /start:… /note:… /priority:…", "Mindwtr-style commands also work"],
-    ].concat(DATE_HELP);
+    ].concat(DATE_HELP, COMMON_HELP);
   }
 
   const parseDate = (text, now, settings) => {
@@ -1252,7 +1432,43 @@ const { QuickAdd, Filter } = (() => {
   }
   const validate = (query, ctx) => compileQuery(query, ctx).errors;
 
-  const FilterApi = { compile: compileQuery, validate, dialect, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })) };
+  /* ---- Vikunja scoped search prefixes (search box): *label, +project, !3, plus free words ---- */
+  const SCOPED_ANY = /(?:^|\s)(?:[*+](?:"[^"]+"|[^\s"])|![1-5](?=\s|$))/;
+  function isScoped(q, mode) {
+    q = String(q || "").trim();
+    if (!q || dialect(q) !== "trellis") return false;
+    if (mode === "vikunja") return SCOPED_ANY.test(q);
+    return /^(?:\*(?:"[^"]+"|[^\s"])|![1-5](?=\s|$))/.test(q);
+  }
+  function compileScoped(q, F) {
+    const labels = [], projs = [], prios = [];
+    const rest = String(q).replace(/(^|\s)([*+])(?:"([^"]+)"|(\S+))|(^|\s)!([1-5])(?=\s|$)/g, (m, s1, sig, quoted, word, s2, pr) => {
+      if (pr) { prios.push(+pr); return " "; }
+      const v = lc(quoted || word).trim(); if (!v) return m;
+      (sig === "*" ? labels : projs).push(v); return " ";
+    });
+    const words = rest.toLowerCase().split(/\s+/).filter(Boolean);
+    const projSets = projs.map(v => {
+      let ids = projectIds(F, v);
+      if (!ids.size) { const n = norm(v); Object.keys(F.projects).forEach(id => { if (norm(F.projects[id].name).startsWith(n)) projectIds(F, id).forEach(x => ids.add(x)); }); }
+      return ids;
+    });
+    const errors = projSets.some(x => !x.size) ? [`No project matches "+${projs[projSets.findIndex(x => !x.size)]}".`] : [];
+    const fn = t => labels.every(l => hier(t.tags, l) || (t.tags || []).some(x => lc(x).startsWith(l)))
+      && projSets.every(ids => ids.has(t.projectId))
+      && (!prios.length || prios.includes(t.priority || 0))
+      && words.every(w => (textOf(t) + " " + lc(t.assignee)).includes(w));
+    return { fn, errors, wantsDone: false };
+  }
+  /** Search-box query: Vikunja scoped prefixes when they apply (see isScoped), otherwise the filter dialects. */
+  function compileSearch(query, ctx) {
+    ctx = ctx || {};
+    if (!isScoped(query, ctx.mode)) return compileQuery(query, ctx);
+    const c = compileScoped(String(query), fctx(ctx));
+    return { dialect: "vikunja-search", errors: c.errors, test: task => !!task && !task.deletedAt && !isDone(task) && !!c.fn(task) };
+  }
+
+  const FilterApi = { compile: compileQuery, search: compileSearch, isScoped, validate, dialect, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })) };
   return { QuickAdd: QuickAddApi, Filter: FilterApi };
 })();
 if (typeof module !== "undefined") module.exports = { QuickAdd, Filter };

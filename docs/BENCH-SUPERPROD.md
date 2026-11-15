@@ -53,13 +53,13 @@ Effort: **S** = under half a day, **M** = one to three days, **L** = more than t
 
 | # | Gap | Effort | Why it matters / what to do |
 |---|---|---|---|
-| 1 | Nest subtasks under the parent in lists, with expand/collapse and "hide done" | M | Most visible SP structure. Render `subtask` relations as indented child rows in `rowHTML`/`listHTML`; hide children at top level. |
-| 2 | Subtask lifecycle: `A` adds a subtask inline, duplicate copies children, delete cascades, optional auto-complete parent | M | Today these leave orphans or need the drawer. |
+| 1 | Nest subtasks under the parent in lists, with expand/collapse and "hide done" | M | Most visible SP structure. Render `subtask` relations as indented child rows in `rowHTML`/`listHTML`; hide children at top level. **Done:** ui-outline.js nestedRowsHTML (bench-engine.smoke.js). |
+| 2 | Subtask lifecycle: `A` adds a subtask inline, duplicate copies children, delete cascades, optional auto-complete parent | M | Today these leave orphans or need the drawer. **Done except the `A` shortcut:** duplicate copies children, trash asks inline, `autoCompleteParent` setting. |
 | 3 | Short-syntax date edge cases (`@weekly 6am` past time, `@every weekday` on Fri/Sat, `@2monday` before noon, `@tomorrow @14:00`) | S | Pure parser fixes in `parse.js spDue`; add cases to `test/parse.test.js`. |
 | 4 | Deadline vs planned date, plus `!deadline` syntax (opt-in) | M | Map SP planned date to `start` and deadline to `due` in superprod mode; flag deadlines in calendar/My Day. |
 | 5 | Super Productivity key preset (D, A, S, Shift+S, Shift+T, U, E, Q, Ctrl+D, Ctrl+Shift/Alt+arrows, B) | M | Add `keyPreset: "superprod"` next to standard/vim/emacs in `main.js`. |
 | 6 | Project backlog list (B to toggle, Shift+B to move) | M | Could be a per-project "Backlog" section that My Day/Today ignore. |
-| 7 | Repeat options: Pause, "Separate task for <date>", instance template (tags/priority/estimate), real "keep all missed" | M | Extend `Rule` with `paused`, add a detach action next to `skipOccurrence`. |
+| 7 | Repeat options: Pause, "Separate task for <date>", instance template (tags/priority/estimate), real "keep all missed" | M | Extend `Rule` with `paused`, add a detach action next to `skipOccurrence`. **Pause and detach done** (Rule.paused, Engine.detachOccurrence); instance template and real keep-all still open. |
 | 8 | Option "Keep tracking when the task is done" (SP default) | S | Guard the stop in `ui-sp.js COMPLETE_HOOKS` with a setting. |
 | 9 | Notes template + checklist parsed from notes with x/y progress, Check all / Clear completed | S | Settings field and a markdown `- [ ]` counter in `ROW_META`. |
 | 10 | Add-bar extras: add to top/bottom, note field (Ctrl+Enter), search-and-add existing task | M | Improves capture parity. |
@@ -149,7 +149,7 @@ Status rules: **Present** only when the code does what the tool does for a singl
 | 56 | Complete project with celebration | Complete asks what to do with open tasks, then shows stats. | `docs/wiki/4.06-Project-View.md` | **Partial** | ui-project.js pj-complete-ask / completeProject | No open-task choice dialog or summary screen. |
 | 57 | Project backlog | Separate backlog list per project; B toggles; Shift+B moves. | `docs/wiki/4.06-Project-View.md` | **Missing** | - | Someday status is the nearest equivalent. |
 | 58 | Move task to project (E) · Drag task onto project in sidebar | Menu to move the task to another project. Drop onto a sidebar project to move it. | `docs/wiki/3.03-Keyboard-Shortcuts.md; docs/wiki/4.02-Inbox-View.md` | **Present** | ui-interact.js context menu 'project'; ui-project.js sidebar drag & drop | No E shortcut. |
-| 59 | Duplicate task with subtasks | Ctrl+D duplicates a parent and its subtasks. | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Partial** | core.js duplicateTaskAction; menu 'dup' | Subtasks not duplicated; no Ctrl+D. |
+| 59 | Duplicate task with subtasks | Ctrl+D duplicates a parent and its subtasks. | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present (fixed)** | Engine.duplicateTree via core.js duplicateTaskAction → ui-outline.js duplicateWithSubtasks (relations remapped, Undo); bench-engine.smoke.js §2 | No Ctrl+D shortcut (menu / drawer Duplicate). |
 | 60 | Delete with undo | Delete shows an Undo snack; bulk delete confirms. | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | core.js trashTask toast undo |  |
 | 61 | Recently deleted (30 days) | Search and History restore tasks deleted in the last 30 days. | `docs/wiki/4.21-Worklog.md` | **Different by design** | Trash route, 90 days default (trashDays) |  |
 | 62 | Copy task as markdown | Ctrl+C copies the task and subtasks as a markdown checklist. | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Partial** | ui-interact.js Ctrl+C | Copies titles only, no `- [ ]` checklist or subtasks. |
@@ -161,13 +161,13 @@ Status rules: **Present** only when the code does what the tool does for a singl
 
 | # | Feature | Tool behaviour | Source | Trellis status | Evidence | Gap |
 |---|---|---|---|---|---|---|
-| 66 | Subtasks as real tasks | Each subtask is a task with its own time and status, one level deep. | `docs/wiki/4.11-Subtasks.md` | **Partial** | Engine.RELATIONS subtask/parenttask | Relations exist but lists don't nest subtasks under the parent (bench SP-NEST). |
+| 66 | Subtasks as real tasks | Each subtask is a task with its own time and status, one level deep. | `docs/wiki/4.11-Subtasks.md` | **Present (fixed)** | Engine.nestTasks; ui-outline.js nestedRowsHTML in listHTML and project lists; bench-engine.smoke.js §2 | Nests several levels deep. |
 | 67 | Add subtask (A) | A adds a subtask to the focused task. | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Partial** | drawer Relations add; indented multi-line quick add | No A shortcut or inline add. |
-| 68 | Expand/collapse, hide done subtasks · Reorder subtasks | Show all / hide done / hide all subtasks. Ctrl+Shift+Arrows reorder within the parent. | `docs/wiki/2.04-Manage-Subtasks.md` | **Missing** | - | Gantt only groups subtasks. |
+| 68 | Expand/collapse, hide done subtasks · Reorder subtasks | Show all / hide done / hide all subtasks. Ctrl+Shift+Arrows reorder within the parent. | `docs/wiki/2.04-Manage-Subtasks.md` | **Partial** | ui-outline.js sub-twist (per device), list toolbar Hide done subtasks; bench-engine.smoke.js §2 | Expand/collapse and hide done are fixed; reordering within a parent is still missing. |
 | 69 | Convert subtask to main task | Drag out or menu to make it top level. | `docs/wiki/2.04-Manage-Subtasks.md` | **Present** | drawer unrelate (unrelateTasks) |  |
 | 70 | Parent time roll-up | Parent shows the sum of subtask time; estimates aggregate. | `docs/wiki/4.08-Time-Estimates.md` | **Present (Verified)** | ui-sp.js spTotalSec; SP-ROLLUP (Total 30m) | Estimates not aggregated. |
 | 71 | Tracking a parent tracks first open subtask | Starting a parent starts its first open subtask. | `src/app/features/tasks` | **Present (Verified)** | ui-sp.js spStart; SP-ROLLUP |  |
-| 72 | Cascade delete · Auto mark parent done · Subtask inherits project on move | Deleting a parent deletes its subtasks. Option to complete the parent when all subtasks are done. Moving under a new parent changes project. | `docs/wiki/4.11-Subtasks.md; src/app/features/config/default-global-config.const.ts` | **Missing** | core.js trashTask (single task); - |  |
+| 72 | Cascade delete · Auto mark parent done · Subtask inherits project on move | Deleting a parent deletes its subtasks. Option to complete the parent when all subtasks are done. Moving under a new parent changes project. | `docs/wiki/4.11-Subtasks.md; src/app/features/config/default-global-config.const.ts` | **Present (fixed)** | ui-outline.js trashSubtasksPrompt (inline Trash subtasks too + Undo), settings.autoCompleteParent (COMPLETE_HOOKS), makeSubtask moves the child into the parent's project/section; bench-engine.smoke.js §2 | Deleting asks inline instead of always cascading. |
 
 ### Repeating tasks
 
@@ -179,8 +179,8 @@ Status rules: **Present** only when the code does what the tool does for a singl
 | 76 | If you fall behind: keep all | Every missed occurrence stays as its own task. | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Partial** | ui-sp.js behind select 'all' | Single-instance model: 'all' only stops rolling; no extra instances are created. |
 | 77 | Wait until the current one is done | Gate the next instance on completion. | `docs/wiki/4.13-Repeating-Tasks.md` | **Present** | inherent in completion-driven model; behind 'wait' |  |
 | 78 | Skip a single future date | Skip for <date> from a projection. | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present** | core.js skipOccurrence |  |
-| 79 | Separate task for <date> | Detach one occurrence as a normal task. | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Missing** | - |  |
-| 80 | Pause a repeat | Paused config adds no new copies. | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Missing** | - |  |
+| 79 | Separate task for <date> | Detach one occurrence as a normal task. | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present (fixed)** | Engine.detachOccurrence; ui-outline.js Detach this occurrence (editor + row menu, Undo); bench-engine.smoke.js §5 |  |
+| 80 | Pause a repeat | Paused config adds no new copies. | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present (fixed)** | Rule.paused; Engine.complete adds no successor; Engine.resumeNext (no backfill); editor + row menu; bench-engine.smoke.js §5 |  |
 | 81 | Instance defaults: tags, priority, estimate | Config sets tags/priority/estimate of new copies. | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Partial** | next instance copies the task's own fields | No separate template. |
 | 82 | Inherit subtasks | Recreate subtasks from the latest instance. | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Partial** | Rule.resetChecklist (steps reset) | Steps checklist only, not subtask tasks. |
 | 83 | Remove repeat config | Remove stops future instances. | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present** | core.js cancelSeries / clear recurrence |  |
