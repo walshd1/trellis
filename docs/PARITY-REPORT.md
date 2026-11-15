@@ -6,12 +6,12 @@ I read Mindwtr's documentation and screenshots for behaviour only. I copied no M
 
 ## Summary
 
-**320 feature rows.** Present counts include the verified and fixed rows. Counts are as of the second parity pass (see "Changes since audit" at the end); the original audit had 178 Present, 54 Partial, 50 Missing, 15 Different by design.
+**320 feature rows.** Present counts include the verified and fixed rows. Counts start from the independent re-audit (`docs/PARITY-REAUDIT.md`: 219 Present, 39 Partial, 23 Missing) and add the third pass, which fixed 13 of its rows and re-verified each in the browser (see "Changes since audit" at the end). The original audit had 178 Present, 54 Partial, 50 Missing, 15 Different by design.
 
 | Status | Rows |
 |---|---|
-| Present | 233 (of which **Verified in browser: 50**, **Present (fixed) since the audit: 56**) |
-| Partial | 26 |
+| Present | 232 (of which **Verified in browser: 50**, **Present (fixed) since the audit: 46**, **Present (fixed, re-verified): 13**) |
+| Partial | 27 |
 | Missing | 22 |
 | Different by design | 16 |
 | Not applicable to a web page | 8 |
@@ -62,12 +62,12 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 16 | Live preview chips under capture field, warning chip | Shows what was recognised before saving | `start/getting-started.md` | **Present (Verified)** | main.js input handler → previewChips; verify QA-preview-chips |  |
 | 17 | Start date on new capture puts task in Next | Unless a status is chosen; Someday/Waiting lists keep status | `start/getting-started.md` | **Present (Verified)** | core.js createTask(implicitStatus) + Engine.applyEditRules; verify Start-date-clarifies |  |
 | 18 | Focus star beside Quick Add | Capture straight into Today's Focus (as Next) | `use/desktop.md` | **Present (fixed)** | ui-interact.js qa-star (Focus star beside quick add); ui-interact.smoke |  |
-| 19 | Token autocomplete popup (@ # + ! % /) in capture and title | Suggestion list with arrow keys, Enter/Tab inserts | `use/desktop.md` | **Present (fixed)** | ui-interact.js token suggestions for every quick-add style (@ # + ! % /), arrows/Enter/Tab; ui-interact.smoke |  |
+| 19 | Token autocomplete popup (@ # + ! % /) in capture and title | Suggestion list with arrow keys, Enter/Tab inserts | `use/desktop.md` | **Present (fixed, re-verified)** | ui-interact.js token suggestions in quick add, the task title (#d-title, `data-qa-suggest="apply"`: the accepted token sets its field and leaves the title; unaccepted text stays) and the clarify title; parity3.smoke |  |
 | 20 | Add-task dialog keys (Shift+Enter keep open, Ctrl+Enter open editor) | Batch capture and open-in-editor shortcuts | `use/desktop.md` | **Present (fixed)** | ui-layout.js qaKeyIntent + ui-interact.js #qa handler: Enter saves, Shift+Enter saves and keeps destination/sheet open, Ctrl/Cmd+Enter saves and opens the editor; Shift+Enter adds a line only when the text already has several lines; parity2.smoke |  |
 | 21 | Paste multi-line → one task per line; blank line keeps one task | Batch create with confirmation | `import/index.md` | **Present (Verified)** | ui-base.js batchAdd, parse.js parseBatch; verify Paste-multiline-batch |  |
 | 22 | Import .txt from capture UI | One quick-add line per task | `import/index.md` | **Present** | ui-flows.js openDump "Import .txt file" |  |
 | 23 | Mind Sweep guided capture | Prompts across work/home/people/errands/someday | `use/gtd-workflow.md` | **Present (Verified)** | ui-flows.js openSweep; verify Mind-sweep |  |
-| 24 | Quick Capture Destination picker | Shows/edits project, section or default Area before saving | `use/desktop.md` | **Present (fixed)** | ui-interact.js qa-dest destination picker (Inbox, project, area); ui-interact.smoke |  |
+| 24 | Quick Capture Destination picker | Shows/edits project, section or default Area before saving | `use/desktop.md` | **Present (fixed, re-verified)** | ui-interact.js qa-dest picker: Default, **None** (clears project, section and area; beats title syntax), Inbox, projects, areas; a Section picker appears for a project with sections; parity3.smoke |  |
 | 25 | Global quick-add hotkey | System-wide capture window | `use/desktop.md` | **In progress (native)** | platform.js pf-shortcut (Tauri) |  |
 | 26 | Tray icon capture / tray count | Background tray with Focus count | `use/desktop.md` | **In progress (native)** | desktop/src-tauri (not verified) |  |
 | 27 | Share sheet / share target to Inbox | Share text/links from other apps | `use/mobile.md` | **In progress (native)** | platform.js share-target handler |  |
@@ -117,7 +117,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 61 | Per-list remembered grouping and folded groups | Each list remembers its grouping/folds per device | `use/desktop.md` | **Partial** | ui-base.js lpGet/lpSet sort:/group:/details: per view, sidebar folds (trellis-layout-v1 in localStorage) | Grouping, sort and details persist per device; folded group headings (S.ui.expanded) are still in-memory |
 | 62 | Done grouping by completion date (Today, Yesterday, Previous 7 days, months) | Log-style grouping | `use/desktop.md` | **Present (fixed)** | ui-views.js BODY.history groups by completion date (Today, Yesterday, Previous 7 days, months) via groupBy("completed"); parity2.smoke |  |
 | 63 | Sort control on lists (due, start, review, priority, estimate, title, created, completion) | Sort dropdown per list; per project synced | `use/desktop.md` | **Present (fixed)** | ui-base.js SORTS + ltb-sort on every list toolbar (due, start, review, priority, estimate, title, created, completed) |  |
-| 64 | Details toggle (first description line in rows) | Show/hide description preview | `use/desktop.md` | **Present (fixed)** | ui-base.js detailsOn / ltb-details per view |  |
+| 64 | Details toggle (first description line in rows) | Show/hide description preview | `use/desktop.md` | **Present (fixed, re-verified)** | ui-base.js notesLineHTML: with Details on, rows show the first description line as inline Markdown; compact rows hide it; parity3.smoke |  |
 | 65 | List density Comfortable/Compact/Condensed + Ctrl+Shift+C | Row density setting and shortcut | `use/desktop.md` | **Present (fixed)** | ui-layout.js adds Condensed to DENSITIES; Settings and list toolbar | Spacious is kept as a fourth option |
 | 66 | Drag task onto sidebar status lists (Inbox, Someday, Waiting, Reference, History) | Change status by drop, Undo | `use/desktop.md` | **Partial** | ui-project.js sidebar drop (projects/areas only) | Status lists are not drop targets |
 | 67 | Postponement hourglass badge after 3 pushes | Nudge to re-clarify | `use/desktop.md` | **Present** | ui-base.js rowMeta pushCount |  |
@@ -154,10 +154,10 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 93 | Review Due with Mark reviewed / Review in 1 week | Tickler queue | `use/gtd-workflow.md` | **Present** | ACT mark-reviewed, review-week |  |
 | 94 | Upcoming 7-day preview with appear date | Includes recurring next dates | `use/gtd-workflow.md` | **Present** | BODY.focus sec.upcoming "Appears …" |  |
 | 95 | Focus filters for contexts and tags (include/exclude) | Grouped picker | `use/desktop.md` | **Present (fixed)** | ui-base.js filtersPopHTML: Filters popover with contexts and tags (include/exclude), energy, time |  |
-| 96 | Saved Focus filters (chips, All, delete) | Reusable criteria incl. project, priority, energy, estimate | `use/desktop.md` | **Present (fixed)** | ui-views.js saved Focus filters (chips, All, delete) |  |
+| 96 | Saved Focus filters (chips, All, delete) | Reusable criteria incl. project, priority, energy, estimate | `use/desktop.md` | **Present (fixed, re-verified)** | ui-views.js saved Focus filters as header chips (All + each saved filter; click again to clear), delete in Filters; criteria include project and priority (ui-base.js filterBodyHTML/applyNextFilters); parity3.smoke |  |
 | 97 | Task dates filter (Today, 7/14/30 days, All upcoming, Overdue + 7) | Date-range filter | `use/desktop.md` | **Present** | BODY.focus focus-range select |  |
 | 98 | Group next actions by (Next Actions only) | Context grouping with No context last | `use/desktop.md` | **Present** | BODY.focus focus-group |  |
-| 99 | Focus only / Expand sections (fold others, counts visible) | Section folding with remembered state | `use/gtd-workflow.md` | **Present (fixed)** | ui-views.js BODY.focus: Focus only folds Today, Next Actions, Review due and Upcoming to headings with counts; parity2.smoke |  |
+| 99 | Focus only / Expand sections (fold others, counts visible) | Section folding with remembered state | `use/gtd-workflow.md` | **Present (fixed, re-verified)** | ui-views.js Focus only folds sections with counts and is remembered per device (lpSet → localStorage, try/catch); parity3.smoke reloads to check |  |
 | 100 | Zen / focus mode (hide sidebar, 800px) | Ctrl+\\ | `use/desktop.md` | **Present (Verified)** | main.js body.zen; verify Focus-mode-ctrl-backslash |  |
 | 101 | Manual reorder of Today's Focus | Drag grip; synced | `use/gtd-workflow.md` | **Present** | ui-views.js AFTER drag (focusOrder) |  |
 | 102 | Relative weekday dates in Focus rows (Today, Tomorrow, weekday) | Exact date on hover | `use/desktop.md` | **Present** | core.js fmtWhen |  |
@@ -177,13 +177,13 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 111 | Later in sequence tasks muted with label | Queued tasks visible in project | `use/gtd-workflow.md` | **Present (Verified)** | rowHTML later-tag (screenshot 04-project) |  |
 | 112 | Project status Active, Waiting, Someday, Archived | Status picker | `use/desktop.md` | **Present** | ui-project.js project modal |  |
 | 113 | Areas group projects; drag project onto area | Sidebar organisation | `use/desktop.md` | **Present** | ui-project.js area-drop |  |
-| 114 | Drag task onto a project in the sidebar | Move with Undo toast | `use/desktop.md` | **Present** | ui-project.js pnav drop | Undo toast not verified |
+| 114 | Drag task onto a project in the sidebar | Move with Undo toast | `use/desktop.md` | **Present (fixed, re-verified)** | ui-interact.js §7: mouse rows in every list (Inbox, Next, Focus, project lists…) drag onto a sidebar project (move, Undo toast; archived projects refuse) or onto a sidebar context (shown as drop targets while dragging; adds it), with a dashed drop highlight; keyboard: task menu Move to project / Add context; parity3.smoke (Playwright dragTo + DragEvent) |  |
 | 115 | Project tags and tag filter | Filter project list by tag | `use/desktop.md` | **Present (fixed)** | ui-project.js project tags + tag filter on the Projects page |  |
 | 116 | References section in project (incl. tag-matched references) | Reference material below tasks | `use/desktop.md` | **Present (fixed)** | ui-project.js listGroups: References include Reference items sharing a project tag; parity2.smoke |  |
 | 117 | Project notes / support material | Planning notes | `use/desktop.md` | **Present** | project "Goal"/notes in header |  |
-| 118 | Sections: add, rename, delete, reorder, + add task in section | Headings inside a project | `use/desktop.md` | **Present (fixed)** | Section names fixed (name, migration); ui-project.js per-section + add task |  |
+| 118 | Sections: add, rename, delete, reorder, + add task in section | Headings inside a project | `use/desktop.md` | **Present (fixed, re-verified)** | ui-project.js section grip (drag) and ↑/↓ buttons reorder sections; order saved in project.sections; parity3.smoke |  |
 | 119 | Columns view of sections with drag between | Side-by-side sections | `use/desktop.md` | **Different by design** | ui-project.js Kanban view (bucket columns) | Kanban uses its own buckets, not sections |
-| 120 | Project start and due dates (Timeline span) | Project bars on Timeline | `use/desktop.md` | **Present** | ui-project.js Gantt view |  |
+| 120 | Project start and due dates (Timeline span) | Project bars on Timeline | `use/desktop.md` | **Present (fixed, re-verified)** | ui-project.js projectSpan/projBarHTML: a project with start/due gets a thicker bar above its tasks in the project Gantt; new `timeline` route (Extras) with project bars, task bars, today line, day/week/month zoom; parity3.smoke |  |
 | 121 | Project review date | Tickler for project review | `use/desktop.md` | **Present** | project reviewAt (ui-flows.js stale/review) |  |
 | 122 | Complete project (tasks completed, Completed section, Reactivate) | Header ⋯ menu | `use/desktop.md` | **Present (Verified)** | core.js completeProject; verify Project-complete-reactivate |  |
 | 123 | Duplicate project (sections and tasks, fresh copy) | Template projects | `use/reusable-lists.md` | **Present** | core.js duplicateProject |  |
@@ -223,7 +223,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 147 | Relative start lead time follows due date (incl. recurrence) | Offset is source of truth | `use/gtd-workflow.md` | **Present (Verified)** | ui-detail.js relStart; verify Relative-start-follows-due |  |
 | 148 | Due date deadline emphasis and overdue styling | Display, sorting pressure | `use/gtd-workflow.md` | **Present** | ui-base.js rowMeta m-over |  |
 | 149 | Recurring task without start stays hidden until next date | Different from one-off due tasks | `use/recurring-tasks.md` | **Present** | Engine.surfaceDate; toggleFocus guard |  |
-| 150 | Date picker quick suggestions (Today, Tomorrow, +2, +3, Next week, Next month, No date) | Beside month grid | `use/desktop.md` | **Present (fixed)** | ui-detail.js quick date picks (Today, Tomorrow, +2, +3, Next week, Next month, No date) |  |
+| 150 | Date picker quick suggestions (Today, Tomorrow, +2, +3, Next week, Next month, No date) | Beside month grid | `use/desktop.md` | **Present (fixed, re-verified)** | ui-detail.js quick date picks: Today, Tomorrow, +2 days, +3 days, Next week, Next month, Clear (once set); parity3.smoke |  |
 
 ### Recurrence
 
@@ -307,9 +307,9 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | # | Feature | Mindwtr behaviour | Doc source | Trellis status | Trellis evidence | Gap (for Partial or Missing; notes) |
 |---|---|---|---|---|---|---|
 | 203 | Board with Inbox, Next, Waiting, Someday, Done columns; drag changes status | Kanban by status | `use/desktop.md` | **Present (Verified)** | ui-views.js BODY.board; verify Board-columns |  |
-| 204 | Manual card order per column | Cleared when status changes | `use/desktop.md` | **Present** | pos.board saved on drop |  |
-| 205 | Board search and quick filters (contexts/tags tri-state, due, projects) | Narrow cards | `use/desktop.md` | **Present (fixed)** | ui-views.js boardActions: search field + Filters popover (contexts/tags tri-state, project, area) |  |
-| 206 | Timeline: bars start→due coloured by project, today line, zoom day/week/month, drag/resize | Global dated overview | `use/desktop.md` | **Partial** | ui-project.js Gantt view per project / saved filter | No global Timeline across projects; status filter absent |
+| 204 | Manual card order per column | Cleared when status changes | `use/desktop.md` | **Present (fixed, re-verified)** | ui-views.js Board: SortableJS when loaded, otherwise an HTML5 drag fallback with an insertion marker that writes pos.board; core.js clearBoardPos clears the manual position on any status change; parity3.smoke (CDN blocked) |  |
+| 205 | Board search and quick filters (contexts/tags tri-state, due, projects) | Narrow cards | `use/desktop.md` | **Present (fixed, re-verified)** | ui-views.js boardActions: search + Filters popover (contexts/tags tri-state, due date: Overdue / Today / This week / No due date, project, area); parity3.smoke |  |
+| 206 | Timeline: bars start→due coloured by project, today line, zoom day/week/month, drag/resize | Global dated overview | `use/desktop.md` | **Partial** | ui-project.js Gantt view per project / saved filter | A cross-project `timeline` route now exists (project and task bars, today line, day/week/month zoom); still no drag/resize on it and no status filter |
 | 207 | Timeline vertical reorder shares project order | Keyboard reordering | `use/desktop.md` | **Missing** | — |  |
 
 ### Import, export, backup
@@ -321,7 +321,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 210 | Merge backup (newer wins, deletions kept) | Combine instances | `data-sync/backup-restore.md` | **Present** | ui-flows.js restore "merge it in" |  |
 | 211 | Recovery snapshots list | Roll back import/restore later | `data-sync/backup-restore.md` | **Partial** | Undo immediately after restore/import | No snapshot list |
 | 212 | Export Mindwtr CSV / Import Mindwtr CSV | Spreadsheet round trip | `import/mindwtr-csv.md` | **Present** | Importers.toMindwtrCSV; imp-mindwtr |  |
-| 213 | Todoist CSV and ZIP import | Projects, sections, labels, subtasks as checklist | `import/todoist.md` | **Partial** | imp-todoist (CSV) | ZIP not supported; imported section names lost (title/name bug) |
+| 213 | Todoist CSV and ZIP import | Projects, sections, labels, subtasks as checklist | `import/todoist.md` | **Partial** | imp-todoist (CSV) | ZIP backups not supported (CSV only). Section names now import and show. |
 | 214 | TickTick CSV and ZIP import | Folders → areas, lists → projects | `import/ticktick.md` | **Partial** | imp-ticktick (CSV) | ZIP not supported |
 | 215 | DGT GTD JSON and ZIP import | Folders, contexts, checklists | `import/dgt-gtd.md` | **Partial** | imp-dgt (JSON) | ZIP not supported |
 | 216 | OmniFocus CSV / JSON / ZIP import | Folders, defer → start, flags | `import/omnifocus.md` | **Partial** | integrations.js OmniFocus CSV/JSON | ZIP not supported |
@@ -451,7 +451,7 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 300 | Global quick-add shortcut setting | Change or disable | `use/desktop.md` | **In progress (native)** | platform.js pf-shortcut |  |
 | 301 | Launch at startup, tray, close behaviour, window decorations | Desktop window options | `use/desktop.md` | **In progress (native)** | platform.js pf-autostart |  |
 | 302 | App lock (biometrics) | Lock on open/background | `use/desktop.md` | **Not applicable to a web page** | — |  |
-| 303 | About: version, check for updates, send feedback | About page | `use/desktop.md` | **Present (fixed)** | ui-flows.js aboutHTML: version, storage, task count, shortcuts, Copy diagnostics | No update check (the page and apps update through their own channels) |
+| 303 | About: version, check for updates, send feedback | About page | `use/desktop.md` | **Present (fixed, re-verified)** | ui-flows.js aboutHTML: version (TRELLIS_BUILD.version, else app/js/version.js kept in sync with package.json by scripts/build-web.js), Report a problem (GitHub issues), Check for updates in native builds (platform.js checkForUpdates → latest GitHub release via native HTTP), Releases link on the page; parity3.smoke |  |
 | 304 | Settings layout as categorised page | General, Notifications, GTD, Data & Sync, Advanced, About | `use/desktop.md` | **Present (fixed)** | ui-flows.js routed Settings page (#settings/<category>) with 13 categories |  |
 
 ### Accessibility & i18n
@@ -473,11 +473,11 @@ Status key: Present (Verified) · Present · Partial · Missing · Different by 
 | 312 | Web app / PWA (manifest, service worker, offline shell) | Browser install | `power-users/web-app-pwa.md` | **In progress (native)** | scripts/build-web.js (manifest, sw.js) |  |
 | 313 | Browser local storage | Origin-scoped data | `power-users/web-app-pwa.md` | **Present** | storage.js fallbackLocalStore (mode "local") |  |
 | 314 | Offline use of the page | Works without network | `power-users/web-app-pwa.md` | **Partial** | CDN scripts (Sortable, marked, DOMPurify) fail offline; fallbacks used | Drag on Board/Focus degrades to native DnD; markdown uses fallback renderer |
-| 315 | Docker self-hosting | Web app and sync server | `power-users/docker-deployment.md` | **Present** | server/Dockerfile, docker-compose.yml, Caddyfile | Sync server only, no hosted web app image |
+| 315 | Docker self-hosting | Web app and sync server | `power-users/docker-deployment.md` | **Partial** | server/Dockerfile, docker-compose.yml, Caddyfile | The compose file serves the sync server only (with Caddy for TLS); the web app is not in the image. Not run here (no Docker daemon). |
 | 316 | Narrow-window compact navigation | Adaptive layout | `use/desktop.md` | **Present** | index.html @media (max-width:860px) slide-in sidebar |  |
 | 317 | Mobile bottom tabs (Inbox, Focus, Capture, Review, Menu) with customisable slots | Core flows one tap away | `use/mobile.md` | **Present (fixed)** | ui-layout.js phone tab bar (Inbox, Focus, Capture, slot, More); Settings → Sidebar "Fourth tab on phones"; parity2.smoke |  |
 | 318 | Swipe actions (Done/Focus right; Organize/Dates/Delete left) | Touch gestures | `use/mobile.md` | **Present (fixed)** | ui-interact.js swipe right → Done / Focus (Restore to Inbox when done), left → Organize / Dates / Delete; tray buttons and the row Actions button for keyboard/screen readers; parity2.smoke |  |
-| 319 | Long-press for start date / selection | Touch shortcuts | `use/mobile.md` | **Present (fixed)** | ui-interact.js long-press (500 ms) opens the task menu |  |
+| 319 | Long-press for start date / selection | Touch shortcuts | `use/mobile.md` | **Present (fixed, re-verified)** | ui-interact.js long-press (500 ms, touch): in Focus a start-date menu (Today / Tomorrow / Next week / custom, never after the due date; none for a task due today or overdue); in other lists it starts multi-select. The full menu stays on the row's Actions button (visible on touch); parity3.smoke |  |
 | 320 | First-launch onboarding (Getting Started project, hints) | Guided start | `start/getting-started.md` | **Partial** | ui-base.js onboarding callout + Load example tasks | Examples instead of a Getting Started project; no contextual hints |
 
 ## B. Layout and structure parity
@@ -753,3 +753,5 @@ Two parity passes on `feat/sync-and-native` closed 60 Partial/Missing rows (56 n
   - Waiting/Someday project headings (collapsible), Reference "Include archived projects", tag-matched project references, project colour that follows its area, Restore on struck-through links.
 - **Left open on purpose:** localisation (rows 14, 285, 308, 309: needs translators); native-only features (170, 198–200, 247, 250); host asset store limits (30, 254, 255); the merge tie rule (227: needs a coordinated client and server change); a Contexts review step (172: shown only in Mindwtr screenshots, not documented); larger features not yet scheduled (66, 81, 124, 128, 134, 135, 141, 178, 186, 195, 206, 207, 211, 213–218, 221, 230, 234, 241, 276, 280, 286, 295, 297, 320).
 - Tests: `app/test/parity2.smoke.js` (65 checks), `app/test/sync-crypto.test.js`, `server/test/encrypted.test.js`.
+- **Re-audit (`docs/PARITY-REAUDIT.md`):** moved 10 "Present (fixed)" rows and 3 plain "Present" rows to Partial, row 114 to Missing, and row 315 to Partial (the compose file serves the sync server only).
+- **Pass 3 (re-audit fixes, re-verified in the browser by `app/test/parity3.smoke.js`, 78 checks):** title-field token suggestions in the editor and clarify (19); capture destination Section and None (24); first description line under the title with Details on (64); saved Focus filters as header chips, with project and priority criteria (96); Focus only remembered per device (99); drag task rows onto sidebar projects and contexts (114); section reorder by grip or ↑/↓ (118); project bars in the Gantt and a cross-project Timeline route (120, and part of 206); +2 / +3 day picks (150); Board manual order without SortableJS, cleared on status change (204); Board due-date filter (205); About version, Report a problem, Check for updates (303); long-press selects in lists and sets a start date in Focus, with the menu on the Actions button (319). Row 213's gap text updated (only ZIP is left). Summary: 232 Present, 27 Partial, 22 Missing.
