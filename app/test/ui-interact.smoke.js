@@ -199,15 +199,15 @@ async function boot(b, opts = {}) {
   ok(await ev(id => !!S.tasks[id].deletedAt, victim), 'menu Move to Trash');
   await ev(id => restoreTask(id), victim); await wait(150);
 
-  // long-press (touch) opens the same menu
+  // long-press (touch) in a list starts multi-select (Mindwtr mobile); the menu stays on the row's Actions button
   await ev(id => {
     const r = document.querySelector(`#viewBody .row[data-id="${id}"] .row-title`); const b = r.getBoundingClientRect();
     r.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: b.left + 5, clientY: b.top + 5 }));
   }, first);
   await wait(650);
-  ok(await p.isVisible('#ctxMenu'), 'long-press (500 ms) opens the menu on touch');
+  ok(await ev(id => S.sel.has(id) && S.sel.size === 1, first) && !(await p.isVisible('#ctxMenu')), 'long-press (500 ms) starts selecting on touch');
   await ev(() => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' })));
-  await p.keyboard.press('Escape'); await wait();
+  await ev(() => { S.sel.clear(); render(); }); await wait();
   await p.mouse.click(5, 5); await wait(); // swallow the post-long-press click flag
 
   /* ---------- 6. Ctrl/Shift multi-select, copy, select all ---------- */
