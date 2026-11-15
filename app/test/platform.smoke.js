@@ -274,7 +274,9 @@ async function main() {
     // Settings section in an app shows the app-only controls.
     await cp.evaluate(() => ACT.settings()); await cp.waitForTimeout(200);
     const secText = await cp.evaluate(() => { const d = document.querySelector('#modalWrap [data-sec="native"]'); d.open = true; return d.textContent; });
-    ok(/Calendar feeds/.test(secText) && /AI with your own key/.test(secText) && /Google Drive/.test(secText), "app settings section lists calendar feeds, AI and Drive");
+    ok(/Calendar feeds/.test(secText) && /AI with your own key/.test(secText) && /Quick capture/.test(secText), "app settings section lists capture, calendar feeds and AI");
+    const avail = await cp.evaluate(() => (typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : TrellisPlatform.providers).filter(p => !p.available || p.available()).map(p => p.id));
+    ok(["gdrive", "webdav", "selfhosted"].every(id => avail.includes(id)) && !avail.includes("folder"), "mobile sync options: Drive, WebDAV, self-hosted (no folder): " + avail.join(","));
     await cctx.close();
 
     eq(errs, [], "no page errors");
