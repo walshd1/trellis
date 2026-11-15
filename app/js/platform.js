@@ -820,7 +820,7 @@ const TrellisPlatform = (() => {
         <div class="pf-inline"><button type="button" class="btn sm" data-act="pf" data-do="ai-test">Test</button><span class="muted pf-note" id="pfAiStatus"></span></div>`;
     }
     h += `<p class="muted pf-note pf-foot">Trellis ${esc2((W.TRELLIS_BUILD && W.TRELLIS_BUILD.version) || "")} · ${esc2(e.kind)} · device ${esc2(cfg.deviceId)}</p>`;
-    return `<details class="fl-sec" data-sec="native" ${UI.open ? "open" : ""}><summary>${e.app ? "App: notifications, sync and capture" : "Offline app and sync"}</summary><div class="stack">${h}</div></details>`;
+    return `<details class="fl-sec" data-sec="native" ${UI.open ? "open" : ""}><summary>${e.app ? "App: notifications, capture and more" : "Offline app and sync"}</summary><div class="stack">${h}</div></details>`;
   }
   function settingsRoot() { const mw = document.getElementById("modalWrap"); return mw && !mw.hidden ? mw.querySelector('[data-flm="settings"]') : null; }
   function injectSection() {

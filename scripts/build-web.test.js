@@ -75,6 +75,13 @@ t("optional modules are wired when present", () => {
   assert.equal(h2.split('src="js/sync.js"').length, 2, "sync.js not duplicated");
 });
 
+t("platform.js goes after the sync modules that follow core.js", () => {
+  const withSync = FRAG.replace('<script src="js/core.js"></script>', '<script src="js/core.js"></script>\n<script src="js/sync.js"></script>\n<script src="js/trellis-sync-http.js"></script>\n<script src="js/sync-selfhosted.js"></script>\n<script src="js/ui-base.js"></script>');
+  const h = B.buildHTML(withSync, "desktop", { sync: true, syncHttp: true }).html;
+  assert.ok(at(h, 'src="js/sync-selfhosted.js"') < at(h, 'src="js/platform.js"') && at(h, 'src="js/platform.js"') < at(h, 'src="js/ui-base.js"'));
+  assert.equal(h.split('src="js/trellis-sync-http.js"').length, 2, "self-hosted client not duplicated");
+});
+
 t("sync client wrapping", () => {
   const classic = `const TrellisSyncHttp = (() => ({ createSelfHostedProvider: o => ({ o }) }))();\nif (typeof module !== "undefined") module.exports = TrellisSyncHttp;`;
   const esm = `export function createSelfHostedProvider(o) { return { o }; }\nexport const other = 1;`;

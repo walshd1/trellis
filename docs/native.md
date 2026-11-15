@@ -91,7 +91,7 @@ Every time you save a task (and when the app starts) Trellis hands the next 14 d
 
 - **Desktop:** closing the window keeps Trellis in the tray, and a small scheduler in the app fires the
   notifications on time. Use **Quit** in the tray menu to exit. Turn on **Launch at login** in
-  Settings → *App: notifications, sync and capture* so reminders survive a restart. Desktop
+  Settings → *App: notifications, capture and more* so reminders survive a restart. Desktop
   notifications don't have buttons; open Trellis from the tray to use the reminder card's Done / Snooze /
   Open.
 - **Android / iOS:** notifications are scheduled with the system, so they fire even when Trellis is closed.
@@ -143,7 +143,7 @@ curl -X POST http://127.0.0.1:<port>/capture \
 
 ### Sync
 
-Pick one option in Settings → *App: notifications, sync and capture* → **Sync with**. Trellis syncs when it
+Pick one option in Settings → **Sync** → *Sync with*. In the apps Trellis syncs when it
 opens, when you return to it, every 5 minutes while open and 30 seconds after you make changes. Each device
 writes its own file, `Trellis Sync/trellis-sync-<device id>.json`; a sync reads every device's file,
 merges, and writes its own. The same layout is used by every option, including the claude.ai Drive

@@ -69,8 +69,8 @@ Clients → Create client**), once per platform:
 
 Either per device, or once at build time.
 
-**Per device (no rebuild):** Trellis → Settings → *App: notifications, sync and capture* → **Sync with:
-Google Drive** → paste the client ID for this platform. On desktop also paste the client secret (stored in
+**Per device (no rebuild):** Trellis → Settings → **Sync** → *Sync with:
+Google Drive* → paste the client ID for this platform. On desktop also paste the client secret (stored in
 the system keychain). Then **Sign in with Google**.
 
 **At build time (everyone using your builds gets it):** set repository **variables** (Settings → Secrets
