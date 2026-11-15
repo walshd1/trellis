@@ -1,0 +1,432 @@
+/* Trellis core: helpers, icons, state, persistence (claude.ai db or browser), mutations. */
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const pad = n => String(n).padStart(2, "0");
+const ymd = Engine.ymd, stamp = Engine.stamp, addDays = Engine.addDays, dateOf = Engine.dateOf, hasTime = Engine.hasTime;
+const today = () => ymd(new Date());
+const nowStr = () => stamp(new Date());
+const parseYmd = s => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
+const diffDays = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
+const addMonths = (s, n) => { const d = parseYmd(s); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return ymd(d); };
+const norm = s => String(s || "").toLowerCase().replace(/[\s_\-]+/g, "");
+const clone = o => JSON.parse(JSON.stringify(o));
+const ctx = () => Engine.ctxOf(new Date(), S.settings);
+
+function fmtDate(s) {
+  if (!s) return "";
+  const n = diffDays(today(), s);
+  if (n === 0) return "Today"; if (n === 1) return "Tomorrow"; if (n === -1) return "Yesterday";
+  const d = parseYmd(s);
+  if (n > 1 && n < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
+  const o = { month: "short", day: "numeric" }; if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
+  return d.toLocaleDateString(undefined, o);
+}
+function fmtTime(t) { if (!t) return ""; const [h, m] = t.split(":").map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); }
+function fmtWhen(s) { if (!s) return ""; return fmtDate(s) + (hasTime(s) ? " " + fmtTime(s.slice(11, 16)) : ""); }
+function fmtEst(m) { if (!m) return ""; if (m > 240 && S.settings.estimateStyle !== "exact") return "4h+"; return m >= 60 ? (m % 60 ? `${Math.floor(m / 60)}h${m % 60}m` : `${m / 60}h`) : `${m}m`; }
+function fmtSize(b) { if (b == null) return ""; return b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`; }
+function fmtAgo(ms) { const d = Math.floor((Date.now() - ms) / 864e5); return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; }
+
+const ICONS = {
+  inbox: '<path d="M3 13h5l1.5 2.5h5L16 13h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1"/>',
+  today: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6"/>',
+  upcoming: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/>',
+  cal: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2"/>',
+  star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+  focus: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/>',
+  next: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  wait: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  someday: '<path d="M7 18.5h10a4 4 0 0 0 .4-8A6 6 0 0 0 6 11.6a3.5 3.5 0 0 0 1 6.9z"/>',
+  ref: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/>',
+  review: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>',
+  chart: '<path d="M4 20V11M10 20V5M16 20v-6M2.5 20h19"/>',
+  filter: '<path d="M3.5 5h17l-6.5 7.5V19l-4 2v-8.5z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  repeat: '<path d="M17 2.5l3 3-3 3"/><path d="M4 11V9.5a4 4 0 0 1 4-4h12M7 21.5l-3-3 3-3"/><path d="M20 13v1.5a4 4 0 0 1-4 4H4"/>',
+  note: '<path d="M6 3.5h9l3.5 3.5V20.5H6z"/><path d="M9 11h6M9 14.5h6M9 18h3"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+  kanban: '<rect x="3.5" y="4" width="4.5" height="16" rx="1"/><rect x="9.75" y="4" width="4.5" height="10" rx="1"/><rect x="16" y="4" width="4.5" height="13" rx="1"/>',
+  table: '<rect x="3" y="4.5" width="18" height="15" rx="1.5"/><path d="M3 9.5h18M3 14.5h18M9 4.5v15"/>',
+  gantt: '<path d="M4 6h8M8 12h11M6 18h7"/>',
+  folder: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.5l2 2.2h8.5A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  bolt: '<path d="M13 2.5L4.5 13.5h6.5l-1 8 8.5-11H12z"/>',
+  steps: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6l1 1 1.8-2M3.5 12l1 1 1.8-2"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', arrowr: '<path d="M9 6l6 6-6 6"/>', arrowd: '<path d="M6 9l6 6 6-6"/>', play: '<path d="M7 5v14l11-7z"/>', pause: '<path d="M8 5v14M16 5v14"/>',
+  person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12h4"/>',
+  done: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.7 2.7L16 9.5"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/>',
+  clip: '<path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  hourglass: '<path d="M7 3h10M7 21h10M8 3c0 4 8 5 8 9s-8 5-8 9M16 3c0 4-8 5-8 9s8 5 8 9"/>',
+  archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  dots: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+  board: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>',
+  people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/>',
+  tag: '<path d="M3 12V4h8l9 9-8 8z"/><circle cx="7.5" cy="8" r="1.3"/>', at: '<circle cx="12" cy="12" r="3.5"/><path d="M15.5 12v1.5a2.5 2.5 0 0 0 5 0V12a8.5 8.5 0 1 0-3.3 6.7"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', sweep: '<path d="M14 4l6 6M4 20l8-8M10 10l4 4M3 21l5-1 9-9-4-4-9 9z"/>',
+  history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4M12 7.5V12l3 2"/>', area: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+};
+const ic = (n, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ""}</svg>`;
+
+const STATUS = { inbox: "Inbox", next: "Next action", waiting: "Waiting for", someday: "Someday / Maybe", reference: "Reference", done: "Done", archived: "Archived" };
+const PALETTE = ["#2C6A55", "#3570C6", "#8E5BB5", "#C2477A", "#CF3E33", "#DA7B12", "#A8901A", "#3F9A8A", "#6B7A72"];
+const ESTIMATES = [5, 10, 15, 30, 60, 120, 180, 240, 300]; // Mindwtr presets (300 = "4hr+")
+const LEVELS = [[0, "Seedling"], [250, "Sprout"], [1000, "Sapling"], [2500, "Climber"], [5000, "Trellis"], [10000, "Canopy"], [25000, "Grove"]];
+
+/* Priority: stored on Vikunja's 0–5 scale; displayed in the chosen style */
+const PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"];
+function prioLabel(p, style = S.settings.priorityStyle) {
+  if (!p) return "";
+  if (style === "vikunja") return `!${p} ${PRIO_NAMES[p]}`;
+  if (style === "mindwtr") return PRIO_NAMES[Math.min(p, 4)];
+  return p >= 4 ? "P1" : p === 3 ? "P2" : p === 2 ? "P3" : "P4";
+}
+const prioClass = p => p >= 4 ? "p1" : p === 3 ? "p2" : p === 2 ? "p3" : "p4";
+function prioChoices(style = S.settings.priorityStyle) {
+  if (style === "vikunja") return [[0, "Unset"], [1, "1 Low"], [2, "2 Medium"], [3, "3 High"], [4, "4 Urgent"], [5, "5 Do now"]];
+  if (style === "mindwtr") return [[0, "None"], [1, "Low"], [2, "Medium"], [3, "High"], [4, "Urgent"]];
+  return [[4, "P1"], [3, "P2"], [2, "P3"], [0, "P4"]];
+}
+
+/* ---------- state ---------- */
+const defaultSettings = () => ({
+  schema: 2,
+  contexts: ["home", "computer", "phone", "errands", "office", "anywhere"],
+  tagColors: { urgent: "#CF3E33", health: "#3F9A8A", finance: "#A8901A", learning: "#8E5BB5" },
+  areas: [], people: [], somedaySections: [],
+  filters: [
+    { id: "f-quick", name: "Quick wins", query: "time<=15 & (next | inbox)" },
+    { id: "f-week", name: "Due this week", query: "done = false && dueDate < now+7d/d" },
+    { id: "f-low", name: "Low energy", query: "energy:low & next" },
+  ],
+  quickAddMode: "trellis", priorityStyle: "todoist", priorities: true, cleanDates: true, detectDates: true, defaultDueTime: null, weekStart: 1,
+  focusLimit: 5, includeStartingToday: true, autoArchiveDays: 7, trashDays: 30, archiveRetentionDays: null,
+  clarifyMode: "guided", clarifySteps: { twoMin: true, projectEarly: true, contexts: true, schedule: true, reference: true },
+  remindAtStart: true, remindAtDue: true, digests: { morning: "", evening: "", weeklyDay: "", weeklyTime: "17:00" },
+  dailyGoal: 5, log: {}, lastReview: null, lastDailyReview: null, reviewState: {}, sound: true, gcal: false,
+  pomo: { enabled: true, work: 25, brk: 5, custom: { work: 45, brk: 10 } },
+  showFutureRecurrence: true, alwaysShowBucketCount: false, homeRoute: "focus", keyPreset: "standard", estimateStyle: "presets",
+  timeline: false, wipWarn: true,
+});
+const S = {
+  tasks: {}, projects: {}, settings: defaultSettings(), mode: "loading", ready: false, openId: null, route: "focus", search: "",
+  alerts: [], sel: new Set(), dragging: false, calStatus: "",
+  ui: { showDone: {}, expanded: {}, nextFilter: { ctx: [], ctxMode: "any", energy: null, time: null }, focusGroup: "none", focusRange: "any", areaFilter: {}, qaHelp: false, calMonth: null, calDay: null, calMode: "month", focusTask: null, bd: null, upcoming: { days: 7, overdue: true, undated: false }, sorts: {}, histTab: "done", trashTab: "tasks" },
+};
+const CAP = { sample: null, assets: null, downloads: null };
+const all = () => Object.values(S.tasks).filter(t => !t.deletedAt);
+const isOpen = Engine.isOpen;
+const activeProjects = () => Object.values(S.projects).filter(p => !p.deletedAt && p.status !== "archived");
+const areaById = id => (S.settings.areas || []).find(a => a.id === id);
+const tagColor = n => (S.settings.tagColors || {})[n] || "var(--muted)";
+
+/* ---------- persistence ---------- */
+let tasksCol = null, projCol = null, settingsDoc = null;
+const LS_KEY = "trellis-tasks-v1";
+const inflight = {}, pendingW = {}, debTimers = {};
+function dbWrite(ref, data) {
+  const key = ref.path;
+  if (inflight[key]) { pendingW[key] = { ref, data }; return; }
+  inflight[key] = true;
+  const p = data ? ref.set(clone(data)) : ref.delete();
+  p.catch(e => toast(e && e.code === "quota_exceeded" ? "Storage is full. Empty the trash or delete old tasks to keep saving." : "Couldn't save a change. Check your connection; it retries on your next edit."))
+    .finally(() => { inflight[key] = false; if (pendingW[key]) { const n = pendingW[key]; delete pendingW[key]; dbWrite(n.ref, n.data); } });
+}
+let lsTimer = null;
+function saveLocal() { clearTimeout(lsTimer); lsTimer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify({ tasks: S.tasks, projects: S.projects, settings: S.settings })); } catch (e) {} }, 250); }
+function persistTask(t, del) { if (S.mode === "db") dbWrite(tasksCol.doc(t.id), del ? null : t); else saveLocal(); }
+function persistProject(p, del) { if (S.mode === "db") dbWrite(projCol.doc(p.id), del ? null : p); else saveLocal(); }
+function persistSettings() { if (S.mode === "db") dbWrite(settingsDoc, S.settings); else saveLocal(); }
+
+function migrateIfNeeded() {
+  const needs = Object.values(S.tasks).some(t => t.v !== 2) || Object.values(S.projects).some(p => p.v !== 2) || S.settings.schema !== 2;
+  if (!needs) return;
+  const m = Engine.migrateAll({ tasks: S.tasks, projects: S.projects, settings: S.settings }, newId);
+  S.settings = Object.assign(defaultSettings(), m.settings);
+  Object.values(m.projects).forEach(p => { S.projects[p.id] = p; persistProject(p); });
+  Object.values(m.tasks).forEach(t => { S.tasks[t.id] = t; persistTask(t); });
+  persistSettings();
+}
+async function initBackend() {
+  let db = null, user = null, uid = null;
+  try { if (window.claude && window.claude.use) [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]); } catch (e) {}
+  try { uid = user ? await user.id() : null; } catch (e) {}
+  if (window.claude && window.claude.use) Promise.all(["sample", "assets", "downloads"].map(n => Promise.resolve(window.claude.use(n)).catch(() => null))).then(([s, a, d]) => { CAP.sample = s; CAP.assets = a; CAP.downloads = d; headKey = null; scheduleRender(); if (S.openId) renderDrawer(); });
+  if (db && uid) {
+    S.mode = "db";
+    const ws = db.doc(`data/users/${uid}/ws`);
+    tasksCol = ws.collection("tasks"); projCol = ws.collection("projects"); settingsDoc = db.doc(`data/users/${uid}/settings`);
+    const got = { t: false, p: false, s: false };
+    const timer = setTimeout(() => { if (!S.ready) { S.loadError = true; render(); } }, 10000);
+    const done = () => { if (got.t && got.p && got.s && !S.ready) { S.ready = true; S.loadError = false; clearTimeout(timer); migrateIfNeeded(); sweep(); render(); } };
+    const onErr = () => { clearTimeout(timer); S.loadError = true; render(); };
+    tasksCol.onSnapshot(snap => {
+      const next = {};
+      snap.docs.forEach(d => { const k = tasksCol.doc(d.id).path; next[d.id] = (inflight[k] || pendingW[k] || debTimers[d.id]) && S.tasks[d.id] ? S.tasks[d.id] : d.data(); });
+      Object.keys(S.tasks).forEach(id => { const k = tasksCol.doc(id).path; if (!next[id] && (inflight[k] || pendingW[k])) next[id] = S.tasks[id]; });
+      S.tasks = next; got.t = true; done(); if (S.ready && Object.values(next).some(t => t.v !== 2)) migrateIfNeeded(); scheduleRender();
+    }, onErr);
+    projCol.onSnapshot(snap => { const next = {}; snap.docs.forEach(d => { const k = projCol.doc(d.id).path; next[d.id] = (inflight[k] || pendingW[k]) && S.projects[d.id] ? S.projects[d.id] : d.data(); }); S.projects = next; got.p = true; done(); scheduleRender(); }, onErr);
+    settingsDoc.onSnapshot(snap => { if (!inflight[settingsDoc.path] && !pendingW[settingsDoc.path]) S.settings = snap.exists ? Object.assign(defaultSettings(), snap.data()) : defaultSettings(); got.s = true; done(); scheduleRender(); }, onErr);
+  } else {
+    S.mode = "local";
+    try { const raw = localStorage.getItem(LS_KEY); if (raw) { const o = JSON.parse(raw); S.tasks = o.tasks || {}; S.projects = o.projects || {}; S.settings = Object.assign(defaultSettings(), o.settings || {}); } } catch (e) {}
+    S.ready = true; migrateIfNeeded(); sweep(); render();
+  }
+}
+
+/* ---------- mutations ---------- */
+function saveTask(t) { clearTimeout(debTimers[t.id]); delete debTimers[t.id]; t.updatedAt = Date.now(); S.tasks[t.id] = t; persistTask(t); scheduleRender(); }
+function saveTaskSoon(t) { clearTimeout(debTimers[t.id]); S.tasks[t.id] = t; debTimers[t.id] = setTimeout(() => { delete debTimers[t.id]; saveTask(t); }, 450); }
+function saveProject(p) { p.updatedAt = Date.now(); S.projects[p.id] = p; persistProject(p); scheduleRender(); }
+function saveSettings() { persistSettings(); scheduleRender(); }
+
+function blankTask() {
+  return { v: 2, id: newId(), title: "", notes: "", status: "inbox", cancelled: false, projectId: null, sectionId: null, areaId: null, contexts: [], tags: [], priority: 0, energy: null, assignee: "",
+    estimate: null, start: null, due: null, end: null, reviewAt: null, relStart: null, recurrence: null, reminders: [], firedKeys: {}, calEvents: {}, remindMode: "default", nagMin: 0,
+    steps: [], taskMode: "task", links: [], attachments: [], relations: [], comments: [], buckets: {}, pos: {}, focused: false, starred: false, myDay: null, location: "", color: null,
+    percent: 0, pushCount: 0, timeSpent: 0, createdAt: Date.now(), updatedAt: Date.now(), completedAt: null, archivedAt: null, deletedAt: null };
+}
+/** Kanban views a task belongs to (project views + saved-filter views) */
+function kanbanViewsFor(t) {
+  const out = [];
+  const p = S.projects[t.projectId];
+  if (p) (p.views || []).filter(v => v.kind === "kanban" && !v.bucketFilter).forEach(v => out.push(v));
+  return out;
+}
+function placeInBuckets(t, mode) { // mode: "new" | "done" | "reopen"
+  t.buckets = t.buckets || {};
+  kanbanViewsFor(t).forEach(v => {
+    if (!v.buckets || !v.buckets.length) return;
+    const def = v.defaultBucket || v.buckets[0].id;
+    if (mode === "done" && v.doneBucket) t.buckets[v.id] = v.doneBucket;
+    else if (mode === "reopen") { if (!v.doneBucket || t.buckets[v.id] === v.doneBucket || !t.buckets[v.id]) t.buckets[v.id] = def; }
+    else if (mode === "new" && !t.buckets[v.id]) t.buckets[v.id] = isDoneStatus(t) && v.doneBucket ? v.doneBucket : def;
+  });
+}
+const isDoneStatus = t => t.status === "done" || t.status === "archived";
+function createTask(fields, opts = {}) {
+  const t = Object.assign(blankTask(), fields);
+  t.activity = [{ at: Date.now(), field: "created", from: null, to: null, by: opts.by || "you" }];
+  Engine.applyEditRules(null, t, !!fields.status && !opts.implicitStatus);
+  placeInBuckets(t, "new");
+  const p = S.projects[t.projectId];
+  if (p) { p.nextNum = (p.nextNum || 1); t.num = p.nextNum; p.nextNum++; saveProject(p); }
+  saveTask(t);
+  if (t.reminders.length) remindersChanged(t);
+  return t;
+}
+/* ---------- activity history (Plane-style field log) ---------- */
+const TRACKED = ["title", "status", "priority", "due", "start", "end", "reviewAt", "projectId", "sectionId", "assignee", "tags", "contexts", "estimate", "points", "cycleId", "modules", "recurrence", "percent"];
+function logActivity(t, field, from, to, by = "you") {
+  t.activity = (t.activity || []).concat([{ at: Date.now(), field, from: from === undefined ? null : from, to: to === undefined ? null : to, by }]).slice(-200);
+}
+function diffActivity(prev, t, by) {
+  TRACKED.forEach(k => { const a = JSON.stringify(prev[k] ?? null), b = JSON.stringify(t[k] ?? null); if (a !== b && k !== "percent") logActivity(t, k, prev[k], t[k], by); });
+}
+/** Generic edit with Mindwtr status rules. */
+function updateTask(id, patch, opts = {}) {
+  const t = S.tasks[id]; if (!t) return null;
+  const prev = clone(t);
+  if (patch.status === "done" && !isDoneStatus(t)) { Object.assign(t, Object.assign({}, patch, { status: t.status })); return completeTask(id); }
+  Object.assign(t, patch);
+  Engine.applyEditRules(prev, t, "status" in patch);
+  if (!opts.soon) diffActivity(prev, t, opts.by);
+  if ("projectId" in patch && patch.projectId !== prev.projectId) { t.buckets = {}; t.sectionId = null; placeInBuckets(t, "new"); }
+  if (prev.status === "done" && t.status !== "done" && t.status !== "archived") placeInBuckets(t, "reopen");
+  if (opts.soon) saveTaskSoon(t); else saveTask(t);
+  if (["due", "start", "end", "reminders", "status", "title", "remindMode"].some(k => k in patch)) remindersChanged(t);
+  return t;
+}
+function logCompletion(delta) { const k = today(); S.settings.log = S.settings.log || {}; S.settings.log[k] = Math.max(0, (S.settings.log[k] || 0) + delta); saveSettings(); }
+function completeTask(id, opts = {}) {
+  const t = S.tasks[id]; if (!t || isDoneStatus(t)) return;
+  const before = clone(t);
+  const r = Engine.complete(t, { now: new Date(), newId, completedAt: opts.completedAt });
+  Object.assign(t, r.task); placeInBuckets(t, "done"); logActivity(t, "status", before.status, "done"); saveTask(t);
+  let nxt = null;
+  if (r.next) { nxt = r.next; placeInBuckets(nxt, "new"); const p = S.projects[nxt.projectId]; if (p) { nxt.num = p.nextNum || 1; p.nextNum = nxt.num + 1; saveProject(p); } saveTask(nxt); const [a, b] = Engine.relate(nxt, t, "copiedfrom"); Object.assign(nxt, a); Object.assign(t, b); saveTask(nxt); saveTask(t); remindersChanged(nxt); }
+  remindersChanged(t);
+  logCompletion(1);
+  S.alerts = S.alerts.filter(x => x !== id);
+  toast(nxt ? `Done. Next one ${nxt.due ? "is due " + fmtWhen(nxt.due).toLowerCase() : nxt.start ? "starts " + fmtWhen(nxt.start).toLowerCase() : "is ready"}.` : r.ended ? "Done. That was the last one in the series." : `Completed “${t.title.slice(0, 40)}”`, () => {
+    Object.assign(t, before); saveTask(t); if (nxt) { delete S.tasks[nxt.id]; persistTask(nxt, true); } logCompletion(-1); remindersChanged(t);
+  });
+  COMPLETE_HOOKS.forEach(fn => { try { fn(t, nxt); } catch (e) { console.error(e); } });
+  afterProjectStepDone(t);
+  return t;
+}
+function reopenTask(id) {
+  const t = S.tasks[id]; if (!t) return;
+  const wasToday = t.completedAt && ymd(new Date(t.completedAt)) === today();
+  const was = t.status; Object.assign(t, Engine.reopen(t, new Date())); placeInBuckets(t, "reopen"); logActivity(t, "status", was, t.status); saveTask(t); remindersChanged(t);
+  if (wasToday) logCompletion(-1);
+}
+function toggleDone(id) { const t = S.tasks[id]; if (!t) return; if (isDoneStatus(t)) reopenTask(id); else completeTask(id); }
+/** Mindwtr: when the last next action of a project (or section, in section scope) is completed, ask for the next action. */
+function afterProjectStepDone(t) {
+  const p = S.projects[t.projectId]; if (!p || p.status !== "active") return;
+  const scopeSection = p.flow === "seq-section" || (p.flow === "per-section");
+  const rest = all().filter(x => x.projectId === p.id && x.status === "next" && !x.cancelled && (!scopeSection || x.sectionId === t.sectionId));
+  if (rest.length) return;
+  if (typeof nextActionPrompt === "function") setTimeout(() => nextActionPrompt(p, scopeSection ? t.sectionId : null), 350);
+}
+function cancelTask(id) { const t = S.tasks[id]; if (!t) return; const prev = clone(t); Object.assign(t, { prevStatus: t.status, status: "archived", cancelled: true, archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); toast("Task cancelled", () => { Object.assign(t, prev); saveTask(t); remindersChanged(t); }); }
+function archiveTask(id) { const t = S.tasks[id]; if (!t) return; Object.assign(t, { status: "archived", archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); }
+function trashTask(id, opts = {}) {
+  const t = S.tasks[id]; if (!t) return;
+  t.deletedAt = Date.now(); t.focused = false; logActivity(t, "deleted", null, true); saveTask(t); remindersChanged(t);
+  if (S.openId === id) closeDrawer();
+  if (!opts.silent) toast("Moved to Trash", () => restoreTask(id));
+}
+function restoreTask(id) {
+  const t = S.tasks[id]; if (!t) return;
+  const p = S.projects[t.projectId];
+  if (p && p.deletedAt) { toast("Restore its project first. Tasks of a trashed project come back with it."); return; }
+  t.deletedAt = null; placeInBuckets(t, isDoneStatus(t) ? "done" : "reopen"); saveTask(t); remindersChanged(t);
+}
+function purgeTask(id) {
+  const t = S.tasks[id]; if (!t) return;
+  calDeleteAll(t);
+  (t.attachments || []).forEach(a => { if (CAP.assets) Promise.resolve(CAP.assets.delete(a.id)).catch(() => {}); });
+  (t.relations || []).forEach(r => { const o = S.tasks[r.taskId]; if (o) { o.relations = (o.relations || []).filter(x => x.taskId !== id); saveTask(o); } });
+  delete S.tasks[id]; persistTask(t, true); scheduleRender();
+}
+function duplicateTaskAction(id) {
+  const t = S.tasks[id]; if (!t) return;
+  const { copy, source } = Engine.duplicateTask(t, new Date(), newId);
+  const p = S.projects[copy.projectId]; if (p) { copy.num = p.nextNum || 1; p.nextNum = copy.num + 1; saveProject(p); }
+  copy.title = t.title; copy.activity = [{ at: Date.now(), field: "created", from: null, to: "duplicate of " + t.title, by: "you" }]; saveTask(copy); Object.assign(t, source); saveTask(t); remindersChanged(copy);
+  toast("Task duplicated", () => purgeTask(copy.id));
+  return copy;
+}
+function skipOccurrence(id) {
+  const t = S.tasks[id]; if (!t || !t.recurrence || typeof Recur === "undefined") return;
+  if (t.recurrence.strategy === "fluid") { toast("Skipping only works for fixed schedules. Change the repeat to a fixed schedule first."); return; }
+  const r = Recur.skip(t, { now: new Date() });
+  Object.assign(t, { status: "archived", archivedAt: Date.now(), skipped: true, focused: false }); saveTask(t); remindersChanged(t);
+  if (r && !r.ended) {
+    const nxt = Object.assign(clone(t), { id: newId(), status: t.prevStatus && t.prevStatus !== "done" ? t.prevStatus : "next", skipped: false, archivedAt: null, start: r.start || null, due: r.due || null, end: r.end || null, reviewAt: r.reviewAt || null,
+      recurrence: Object.assign({}, t.recurrence, { occurrence: r.occurrence }, r.anchorDay ? { anchorDay: r.anchorDay } : {}), steps: (t.steps || []).map(s => ({ ...s, done: false })), firedKeys: {}, calEvents: {}, relations: [], createdAt: Date.now() });
+    if (nxt.status === "archived") nxt.status = "next";
+    saveTask(nxt); remindersChanged(nxt); toast(`Skipped. Next one ${nxt.due ? "is due " + fmtWhen(nxt.due).toLowerCase() : "is scheduled"}.`);
+  } else toast("Skipped. That was the last one in the series.");
+}
+function cancelSeries(id) { const t = S.tasks[id]; if (!t) return; Object.assign(t, { status: "archived", archivedAt: Date.now(), cancelled: true, focused: false }); t.recurrence = Object.assign({}, t.recurrence, { cancelledSeries: true }); saveTask(t); remindersChanged(t); toast("Series cancelled. No more repeats will be created."); }
+function relateTasks(aId, bId, kind) { const a = S.tasks[aId], b = S.tasks[bId]; if (!a || !b) return; const [x, y] = Engine.relate(a, b, kind); Object.assign(a, x); Object.assign(b, y); saveTask(a); saveTask(b); }
+function unrelateTasks(aId, bId, kind) { const a = S.tasks[aId], b = S.tasks[bId]; if (!a || !b) { if (a) { a.relations = a.relations.filter(r => r.taskId !== bId); saveTask(a); } return; } const [x, y] = Engine.unrelate(a, b, kind); Object.assign(a, x); Object.assign(b, y); saveTask(a); saveTask(b); }
+
+/* ---------- projects ---------- */
+function defaultViews() {
+  const b = [{ id: newId(), name: "To-Do", limit: 0 }, { id: newId(), name: "Doing", limit: 0 }, { id: newId(), name: "Done", limit: 0 }];
+  return [
+    { id: newId(), kind: "list", title: "List", filter: "done = false" },
+    { id: newId(), kind: "gantt", title: "Gantt", showUndated: false },
+    { id: newId(), kind: "table", title: "Table", cols: ["done", "title", "priority", "tags", "due", "start", "end", "percent"] },
+    { id: newId(), kind: "kanban", title: "Kanban", buckets: b, doneBucket: b[2].id, defaultBucket: b[0].id },
+  ];
+}
+function createProject(fields) {
+  const used = Object.values(S.projects).map(p => p.color);
+  const color = PALETTE.find(c => !used.includes(c)) || PALETTE[Object.keys(S.projects).length % PALETTE.length];
+  const views = defaultViews();
+  const p = Object.assign({ v: 2, id: newId(), name: "New project", color, areaId: null, parentId: null, notes: "", status: "active", cancelled: false, flow: "parallel", sections: [], focused: false, favorite: false,
+    reviewAt: null, start: null, due: null, identifier: "", nextNum: 1, views, viewId: views[0].id, createdAt: Date.now() }, fields);
+  saveProject(p); return p;
+}
+function projectTasks(pid, includeDone = true) { return all().filter(t => t.projectId === pid && (includeDone || !isDoneStatus(t))); }
+function projectDescendants(pid) { const out = []; const walk = id => Object.values(S.projects).forEach(p => { if (p.parentId === id && !out.includes(p.id)) { out.push(p.id); walk(p.id); } }); walk(pid); return out; }
+function completeProject(pid) {
+  const p = S.projects[pid]; if (!p) return;
+  projectTasks(pid, false).filter(t => t.status !== "reference").forEach(t => { const r = Engine.complete(t, { now: new Date(), newId }); Object.assign(t, r.task, { completedBy: pid }); placeInBuckets(t, "done"); saveTask(t); remindersChanged(t); });
+  Object.assign(p, { status: "archived", completedAt: Date.now(), cancelled: false }); saveProject(p);
+  toast(`Completed project “${p.name}”`, () => reactivateProject(pid));
+}
+function cancelProject(pid) {
+  const p = S.projects[pid]; if (!p) return;
+  projectTasks(pid, false).filter(t => t.status !== "reference").forEach(t => { Object.assign(t, { prevStatus: t.status, status: "archived", cancelled: true, archivedAt: Date.now(), cancelledBy: pid, focused: false }); saveTask(t); remindersChanged(t); });
+  Object.assign(p, { status: "archived", cancelled: true, completedAt: null, archivedAt: Date.now() }); saveProject(p);
+  toast(`Cancelled project “${p.name}”`, () => reactivateProject(pid));
+}
+function reactivateProject(pid) {
+  const p = S.projects[pid]; if (!p) return;
+  all().filter(t => t.cancelledBy === pid || t.completedBy === pid).forEach(t => { Object.assign(t, Engine.reopen(t, new Date())); delete t.cancelledBy; delete t.completedBy; placeInBuckets(t, "reopen"); saveTask(t); remindersChanged(t); });
+  Object.assign(p, { status: "active", cancelled: false, completedAt: null, archivedAt: null }); saveProject(p);
+}
+/** Vikunja archive: read-only, cascades to descendants; a child can't be unarchived under an archived parent. */
+function archiveProject(pid, on) {
+  const p = S.projects[pid]; if (!p) return;
+  if (!on && p.parentId && S.projects[p.parentId] && S.projects[p.parentId].status === "archived") { toast("Unarchive the parent project first."); return; }
+  [pid, ...(on ? projectDescendants(pid) : [])].forEach(id => { const x = S.projects[id]; Object.assign(x, on ? { status: "archived", archivedAt: Date.now() } : { status: "active", archivedAt: null }); saveProject(x); });
+}
+/** Duplicate project: Mindwtr resets tasks (next, dates cleared, checklists unchecked) and keeps sections; Vikunja copies views. */
+function duplicateProject(pid) {
+  const src = S.projects[pid]; if (!src) return;
+  const vmap = {}, bmap = {}, smap = {};
+  const views = (src.views || []).map(v => { const nv = clone(v); nv.id = newId(); vmap[v.id] = nv.id; if (nv.buckets) nv.buckets = nv.buckets.map(b => { const nb = Object.assign({}, b, { id: newId() }); bmap[b.id] = nb.id; return nb; }); if (nv.doneBucket) nv.doneBucket = bmap[nv.doneBucket]; if (nv.defaultBucket) nv.defaultBucket = bmap[nv.defaultBucket]; return nv; });
+  const sections = (src.sections || []).map(s => { const ns = Object.assign({}, s, { id: newId() }); smap[s.id] = ns.id; return ns; });
+  const p = createProject(Object.assign(clone(src), { id: newId(), name: `${src.name} (Copy)`, views, viewId: vmap[src.viewId] || views[0].id, sections, status: "active", completedAt: null, archivedAt: null, deletedAt: null, cancelled: false, focused: false, identifier: "", nextNum: 1, createdAt: Date.now() }));
+  projectTasks(pid).filter(t => !t.cancelled).forEach(t => {
+    const buckets = {}; Object.entries(t.buckets || {}).forEach(([v, b]) => { if (vmap[v]) buckets[vmap[v]] = bmap[b] || b; });
+    createTask(Object.assign(clone(t), { id: newId(), projectId: p.id, sectionId: smap[t.sectionId] || null, status: t.status === "reference" ? "reference" : "next", start: null, due: null, end: null, reviewAt: null, reminders: [], firedKeys: {}, calEvents: {},
+      steps: (t.steps || []).map(s => ({ ...s, id: newId(), done: false })), completedAt: null, archivedAt: null, relations: [], comments: [], focused: false, myDay: null, percent: 0, timeSpent: 0, pushCount: 0, buckets, createdAt: Date.now() }), { implicitStatus: true });
+  });
+  toast(`Duplicated as “${p.name}”`);
+  return p;
+}
+/** Delete project → trash. `withTasks`: Vikunja (tasks go to trash) vs Mindwtr (tasks detached, kept). */
+function trashProject(pid, withTasks) {
+  const ids = [pid, ...projectDescendants(pid)]; const now = Date.now();
+  const touched = [];
+  ids.forEach(id => { const p = S.projects[id]; p.deletedAt = now; p.trashedWith = pid; saveProject(p); });
+  all().filter(t => ids.includes(t.projectId)).forEach(t => {
+    if (withTasks) { t.deletedAt = now; t.trashedWith = pid; } else { t.prevProjectId = t.projectId; t.projectId = null; t.sectionId = null; t.buckets = {}; }
+    touched.push(t.id); saveTask(t); remindersChanged(t);
+  });
+  toast(`Moved “${S.projects[pid].name}” to Trash`, () => restoreProject(pid));
+  return touched.length;
+}
+function restoreProject(pid) {
+  const p = S.projects[pid]; if (!p) return;
+  if (p.parentId && S.projects[p.parentId] && S.projects[p.parentId].deletedAt) { toast("Restore its parent project first."); return; }
+  const ids = Object.values(S.projects).filter(x => x.deletedAt && (x.id === pid || x.trashedWith === pid || projectDescendants(pid).includes(x.id))).map(x => x.id);
+  ids.forEach(id => { const x = S.projects[id]; x.deletedAt = null; delete x.trashedWith; saveProject(x); });
+  Object.values(S.tasks).filter(t => t.trashedWith === pid).forEach(t => { t.deletedAt = null; delete t.trashedWith; placeInBuckets(t, isDoneStatus(t) ? "done" : "reopen"); saveTask(t); remindersChanged(t); });
+}
+function purgeProject(pid) {
+  Object.values(S.tasks).filter(t => t.trashedWith === pid || (t.projectId === pid && t.deletedAt)).forEach(t => purgeTask(t.id));
+  Object.values(S.projects).filter(x => x.id === pid || x.trashedWith === pid).forEach(x => { delete S.projects[x.id]; persistProject(x, true); });
+  scheduleRender();
+}
+function ensureContext(c) { c = c.toLowerCase().replace(/^@/, ""); if (!S.settings.contexts.includes(c)) { S.settings.contexts.push(c); saveSettings(); } return c; }
+function ensureTag(l) { l = l.toLowerCase().replace(/^[#+*]/, ""); S.settings.tagColors = S.settings.tagColors || {}; if (!S.settings.tagColors[l]) { S.settings.tagColors[l] = PALETTE[Object.keys(S.settings.tagColors).length % PALETTE.length]; saveSettings(); } return l; }
+function ensurePerson(name) { name = (name || "").trim(); if (!name) return ""; S.settings.people = S.settings.people || []; if (!S.settings.people.some(p => p.name.toLowerCase() === name.toLowerCase())) { S.settings.people.push({ id: newId(), name, note: "", link: "" }); saveSettings(); } return name; }
+function allTags() { const set = new Set(Object.keys(S.settings.tagColors || {})); all().forEach(t => (t.tags || []).forEach(x => set.add(x))); return [...set].sort(); }
+function allContexts() { const set = new Set(S.settings.contexts || []); all().forEach(t => (t.contexts || []).forEach(x => { set.add(x); const parts = x.split("/"); for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join("/")); })); return [...set].sort(); }
+
+/* ---------- lifecycle sweep (auto-archive, trash purge) ---------- */
+const SWEEP_HOOKS = []; // fns() run on each sweep (hourly + on load)
+const COMPLETE_HOOKS = []; // fns(task, nextInstance|null) after a task is completed
+function sweep() {
+  if (!S.ready) return;
+  SWEEP_HOOKS.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
+  const l = Engine.lifecycle(Object.values(S.tasks), S.projects, new Date(), S.settings);
+  l.archive.forEach(id => { const t = S.tasks[id]; t.status = "archived"; t.archivedAt = Date.now(); saveTask(t); });
+  l.purge.forEach(purgeTask);
+  l.purgeProjects.forEach(purgeProject);
+}
+
+/* ---------- toasts ---------- */
+function toast(msg, undo) {
+  const el = document.createElement("div"); el.className = "toast"; el.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button>Undo</button>` : ""}`;
+  if (undo) { S.lastUndo = () => { undo(); el.remove(); }; el.querySelector("button").onclick = () => { undo(); el.remove(); S.lastUndo = null; }; }
+  $("#toasts").appendChild(el); setTimeout(() => el.remove(), undo ? 7000 : 3800);
+  while ($("#toasts").children.length > 3) $("#toasts").firstChild.remove();
+}

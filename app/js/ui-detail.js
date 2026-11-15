@@ -1,0 +1,313 @@
+/* Trellis task detail drawer */
+"use strict";
+const WD_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function openDrawer(id) { S.openId = id; $("#drawer").hidden = false; $("#scrim").hidden = false; S.ui.drawerMenu = false; S.ui.relQuery = ""; renderDrawer(); scheduleRender(); }
+function closeDrawer() { const t = S.tasks[S.openId]; if (t && debTimers[t.id]) saveTask(t); S.openId = null; $("#drawer").hidden = true; $("#scrim").hidden = true; scheduleRender(); }
+const dPart = s => (s ? s.slice(0, 10) : ""), tPart = s => (s && s.length > 10 ? s.slice(11, 16) : "");
+function dateField(label, f, t, hint) {
+  return `<label for="d-${f}">${label}</label><div class="hstack"><input id="d-${f}" type="date" class="ctl" data-f="${f}" data-part="date" value="${dPart(t[f])}" ${hint ? `title="${esc(hint)}"` : ""}><input type="time" class="ctl" data-f="${f}" data-part="time" value="${tPart(t[f])}" aria-label="${label} time" style="flex:0 1 112px;min-width:96px">${t[f] ? `<button class="icon-btn sm" data-act="d-clear" data-v="${f}" aria-label="Clear ${label}">${ic("x")}</button>` : ""}</div>`;
+}
+function recurEditor(t) {
+  const r = t.recurrence;
+  if (!r) return `<div class="hstack"><select class="ctl" data-f="rec-preset" aria-label="Repeat"><option value="">Doesn't repeat</option><option value="day">Daily</option><option value="weekday">Weekdays</option><option value="week">Weekly</option><option value="month">Monthly</option><option value="year">Yearly</option><option value="custom">Custom…</option></select></div>`;
+  const monthMode = r.freq !== "month" ? "" : r.nthWeekday ? "nth" : r.lastWeekdayOfMonth ? "lastwd" : (r.byMonthDay && r.byMonthDay.length) ? "days" : "same";
+  const occ = typeof Recur !== "undefined" && (t.due || t.start || t.reviewAt) ? Recur.occurrences(t, today(), addDays(today(), 400), 3) : [];
+  return `<div class="sec-row">
+    <div class="hstack"><span>Every</span><input type="number" min="1" max="999" class="ctl" style="flex:0 0 64px;min-width:0" data-f="rec-interval" value="${r.interval || 1}" aria-label="Interval"><select class="ctl" data-f="rec-freq" aria-label="Unit">${["hour", "day", "week", "month", "year"].map(u => `<option value="${u}" ${r.freq === u ? "selected" : ""}>${u}${(r.interval || 1) > 1 ? "s" : ""}</option>`).join("")}</select><button class="icon-btn sm" data-act="rec-clear" aria-label="Stop repeating">${ic("x")}</button></div>
+    ${r.freq === "week" ? `<div class="hstack">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button class="chip btnchip ${(r.byDay || []).includes(d) ? "on" : ""}" data-act="rec-day" data-v="${d}">${WD_SHORT[d]}</button>`).join("")}</div>` : ""}
+    ${r.freq === "month" ? `<div class="hstack"><select class="ctl" data-f="rec-mmode" aria-label="Monthly on"><option value="same" ${monthMode === "same" ? "selected" : ""}>Same day each month</option><option value="days" ${monthMode === "days" ? "selected" : ""}>On days…</option><option value="nth" ${monthMode === "nth" ? "selected" : ""}>On the nth weekday</option><option value="lastwd" ${monthMode === "lastwd" ? "selected" : ""}>Last weekday (Mon–Fri)</option></select>
+      ${monthMode === "days" ? `<input class="ctl" data-f="rec-mdays" value="${esc((r.byMonthDay || []).map(d => d === -1 ? "last" : d).join(", "))}" placeholder="1, 16, last" aria-label="Days of month">` : ""}
+      ${monthMode === "nth" ? `<select class="ctl" data-f="rec-nth-n" aria-label="Which">${[[1, "1st"], [2, "2nd"], [3, "3rd"], [4, "4th"], [-1, "Last"]].map(([v, l]) => `<option value="${v}" ${r.nthWeekday.n === v ? "selected" : ""}>${l}</option>`).join("")}</select><select class="ctl" data-f="rec-nth-wd" aria-label="Weekday">${WD_SHORT.map((l, i) => `<option value="${i}" ${r.nthWeekday.wd === i ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}</div>` : ""}
+    <div class="hstack"><select class="ctl" data-f="rec-strategy" aria-label="Schedule type"><option value="strict" ${r.strategy === "strict" ? "selected" : ""}>Fixed schedule (skip missed)</option><option value="fluid" ${r.strategy === "fluid" ? "selected" : ""}>Repeat after completion</option><option value="exact" ${r.strategy === "exact" ? "selected" : ""}>Add interval to current dates</option></select></div>
+    <div class="hstack"><select class="ctl" data-f="rec-ends" aria-label="Ends"><option value="never" ${r.ends.type === "never" ? "selected" : ""}>Never ends</option><option value="on" ${r.ends.type === "on" ? "selected" : ""}>Ends on date</option><option value="after" ${r.ends.type === "after" ? "selected" : ""}>Ends after</option></select>
+      ${r.ends.type === "on" ? `<input type="date" class="ctl" data-f="rec-until" value="${esc(r.ends.date || "")}" aria-label="End date">` : ""}${r.ends.type === "after" ? `<input type="number" min="1" class="ctl" style="flex:0 0 70px;min-width:0" data-f="rec-count" value="${r.ends.count || 5}" aria-label="Occurrences"><span>times</span>` : ""}</div>
+    <label class="switch"><input type="checkbox" data-f="rec-reset" ${r.resetChecklist !== false ? "checked" : ""}><span>Reset checklist for the next occurrence</span></label>
+    <div class="muted" style="font-size:12px">${esc(typeof Recur !== "undefined" ? Recur.describe(r) : "")}${r.occurrence ? ` · occurrence ${r.occurrence}` : ""}${occ.length ? ` · then ${occ.map(fmtDate).join(", ")}` : ""}</div>
+    <div class="hstack">${r.strategy !== "fluid" ? `<button class="btn sm" data-act="d-skip">Skip this occurrence</button>` : ""}<button class="btn sm" data-act="d-cancel-series">Cancel series</button></div></div>`;
+}
+function remindersEditor(t) {
+  const times = activeReminderTimes(t).filter(x => !x.nag);
+  const own = t.reminders || [];
+  const T = today(); const presets = [["In 1 hour", "abs", stamp(new Date(Date.now() + 3600e3))], ["Tomorrow 9:00", "abs", `${addDays(T, 1)}T09:00`], ["Next week", "abs", `${nextWeekdayStr(T, S.settings.weekStart ?? 1)}T09:00`]];
+  if (hasTime(t.due)) [[-5, "5 min"], [-15, "15 min"], [-30, "30 min"], [-60, "1 hour"], [-1440, "1 day"], [-2880, "2 days"], [-10080, "1 week"]].forEach(([m, l]) => presets.push([`${l} before due`, "rel-due", m]));
+  if (hasTime(t.start)) [[-5, "5 min"], [-15, "15 min"], [-30, "30 min"], [-60, "1 hour"]].forEach(([m, l]) => presets.push([`${l} before start`, "rel-start", m]));
+  if (hasTime(t.end)) presets.push(["At end time", "rel-end", 0]);
+  return `<div class="sec-row">
+    ${own.map(r => { const x = times.find(y => y.key === r.id); return `<div class="rem-row">${ic("bell")}<span style="flex:1">${r.type === "abs" ? esc(fmtWhen(r.at)) : esc(relLabel(r)) + (x ? ` <span class="muted">(${esc(fmtWhen(x.at))})</span>` : ` <span class="muted">(needs a timed ${esc(r.anchor)} date)</span>`)}</span><button class="icon-btn sm" data-act="rem-del" data-v="${r.id}" aria-label="Remove reminder">${ic("x")}</button></div>`; }).join("")}
+    ${times.filter(x => ["start", "due"].includes(x.key)).map(x => `<div class="rem-row muted">${ic("bell")}<span>${x.key === "due" ? "At due time" : "At start time"} · ${esc(fmtWhen(x.at))} (automatic)</span></div>`).join("")}
+    <div class="remind-presets">${presets.map(([l, k, v]) => `<button class="chip btnchip" data-act="rem-add" data-k="${k}" data-v="${v}">${esc(l)}</button>`).join("")}</div>
+    <div class="hstack"><input type="datetime-local" class="ctl" id="d-rem-custom" aria-label="Custom reminder time"><button class="btn sm" data-act="rem-custom">Add</button></div>
+    <div class="hstack"><select class="ctl" data-f="remindMode" aria-label="Reminder mode">${[["default", "Use default reminders"], ["send", "Always remind at start and due"], ["start", "Start time only"], ["due", "Due time only"], ["skip", "No reminders for this task"]].map(([v, l]) => `<option value="${v}" ${(t.remindMode || "default") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <select class="ctl" data-f="nagMin" aria-label="Repeat after due"><option value="0">Don't repeat after due</option>${[5, 10, 15, 30, 60].map(m => `<option value="${m}" ${t.nagMin === m ? "selected" : ""}>Repeat every ${m} min after due</option>`).join("")}</select></div>
+    ${S.settings.gcal ? `<div class="muted" style="font-size:12px">${Object.keys(t.calEvents || {}).length ? "Upcoming reminders are on your Google Calendar." : "Not on Google Calendar yet."}</div>` : ""}</div>`;
+}
+const nextWeekdayStr = (from, wd) => { const d = parseYmd(from); let diff = (wd - d.getDay() + 7) % 7; if (diff === 0) diff = 7; d.setDate(d.getDate() + diff); return ymd(d); };
+function relationsEditor(t) {
+  const rels = t.relations || []; const q = (S.ui.relQuery || "").toLowerCase();
+  const hits = q ? all().filter(x => x.id !== t.id && x.title.toLowerCase().includes(q)).slice(0, 6) : [];
+  const groups = {}; rels.forEach(r => { (groups[r.kind] = groups[r.kind] || []).push(r); });
+  return `<div class="sec-row">${Object.keys(groups).map(k => `<div><div class="muted" style="font-size:12px">${esc(Engine.RELATIONS[k] ? Engine.RELATIONS[k].label : k)}</div>${groups[k].map(r => { const o = S.tasks[r.taskId]; return `<div class="rel-row">${o ? `<a href="#" data-act="open" data-id="${o.id}" style="${isDoneStatus(o) || o.deletedAt ? "text-decoration:line-through" : ""}">${esc(o.title)}</a>` : `<span class="muted" style="flex:1">Deleted task</span>`}<button class="icon-btn sm" data-act="rel-del" data-k="${k}" data-v="${r.taskId}" aria-label="Remove relation">${ic("x")}</button></div>`; }).join("")}</div>`).join("")}
+    <div class="hstack"><select class="ctl" id="d-relkind" aria-label="Relation type">${Object.entries(Engine.RELATIONS).map(([k, v]) => `<option value="${k}" ${(S.ui.relKind || S.settings.defaultRelation || "related") === k ? "selected" : ""}>${v.label}</option>`).join("")}</select><input class="ctl" id="d-relq" placeholder="Find a task to link…" value="${esc(S.ui.relQuery || "")}" aria-label="Find a task"></div>
+    ${hits.map(h => `<button class="chip btnchip" data-act="rel-add" data-v="${h.id}">${esc(h.title.slice(0, 50))}</button>`).join("")}</div>`;
+}
+function notesPreview(t) {
+  const links = [...(t.notes || "").matchAll(/\[\[(task|project):([a-z0-9]+)(?:\|([^\]]+))?\]\]/gi)];
+  if (!links.length) return "";
+  return `<div class="hstack" style="margin-top:6px">${links.map(m => { const kind = m[1].toLowerCase(); const o = kind === "task" ? S.tasks[m[2]] : S.projects[m[2]]; const gone = !o || o.deletedAt; return `<button class="chip btnchip" ${gone ? "disabled" : kind === "task" ? `data-act="open" data-id="${m[2]}"` : `data-act="nav" data-route="project-${m[2]}"`} style="${gone ? "text-decoration:line-through" : ""}">${ic(kind === "task" ? "link" : "folder")}${esc(m[3] || (o && (o.title || o.name)) || "Missing")}</button>`; }).join("")}</div>`;
+}
+function renderDrawer() {
+  const t = S.tasks[S.openId]; const dr = $("#drawer");
+  if (!t) { closeDrawer(); return; }
+  const T = today(); const p = S.projects[t.projectId]; const st = S.settings;
+  const ro = p && p.status === "archived" && !p.cancelled && !p.completedAt && p.archivedAt ? true : false;
+  const projOpts = activeProjects().concat(p && !activeProjects().includes(p) ? [p] : []).sort((a, b) => a.name.localeCompare(b.name)).map(x => `<option value="${x.id}" ${x.id === t.projectId ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+  const done = isDoneStatus(t);
+  const ident = p && p.identifier && t.num ? `${p.identifier}-${t.num}` : "";
+  dr.innerHTML = `<div class="d-top"><span class="chip">${esc(t.deletedAt ? "In Trash" : STATUS[t.status])}${t.cancelled ? " · cancelled" : ""}</span>${ident ? `<button class="chip btnchip mono" data-act="copy-ident" title="Copy identifier">${esc(ident)}</button>` : ""}<span class="sp"></span>
+      <button class="icon-btn tog focus ${t.focused ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>
+      <button class="icon-btn tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important">${ic("star")}</button>
+      <button class="icon-btn" data-act="d-menu" aria-label="More actions">${ic("dots")}</button>
+      <button class="icon-btn" data-act="close-drawer" aria-label="Close details">${ic("x")}</button></div>
+    ${S.ui.drawerMenu ? `<div class="menu" style="right:12px;top:52px">
+      <button data-act="d-dup">${ic("copy")}Duplicate</button>
+      <button data-act="d-backdate">${ic("history")}Complete as of an earlier time…</button>
+      ${t.status !== "archived" ? `<button data-act="d-archive">${ic("archive")}Archive</button>` : ""}
+      ${!t.cancelled ? `<button data-act="d-cancel">${ic("x")}Cancel task</button>` : ""}
+      <button data-act="d-checklist-reset">${ic("steps")}Reset checklist</button>
+      <button data-act="d-to-project">${ic("folder")}Create project from task</button>
+      <hr>${t.deletedAt ? `<button data-act="d-restore">${ic("review")}Restore from Trash</button>` : `<button class="danger" data-act="d-trash">${ic("trash")}Move to Trash</button>`}</div>` : ""}
+    ${S.ui.backdate ? `<div class="banner" style="margin:10px 16px 0">Completed at <input type="datetime-local" id="d-backdate" class="ctl" value="${nowStr()}" style="width:auto"> <button class="btn sm primary" data-act="d-backdate-ok">Complete</button> <button class="btn sm" data-act="d-backdate-x">Cancel</button></div>` : ""}
+    ${ro ? `<div class="banner" style="margin:10px 16px 0">This project is archived, so its tasks are read-only.</div>` : ""}
+    <div class="d-body" ${ro ? "inert" : ""}>
+      <div class="d-title"><button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="Complete" style="${done ? `background:var(--${prioClass(t.priority)});color:var(--surface)` : ""}">${ic("check")}</button><textarea id="d-title" data-f="title" rows="1" aria-label="Task title">${esc(t.title)}</textarea></div>
+      <button class="myday-btn ${t.myDay === T ? "on" : ""}" data-act="myday-toggle" data-id="${t.id}">${ic("sun")}${t.myDay === T ? "Added to My Day" : "Add to My Day"}</button>
+      <div class="fields">
+        <label for="d-status">Status</label><select id="d-status" class="ctl" data-f="status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${t.status === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        <label for="d-assignee">${t.status === "waiting" ? "Waiting on" : "Assigned to"}</label><input id="d-assignee" class="ctl" data-f="assignee" list="peopleList" value="${esc(t.assignee || "")}" placeholder="Person"><datalist id="peopleList">${(st.people || []).map(x => `<option value="${esc(x.name)}">`).join("")}</datalist>
+        <label for="d-proj">Project</label><select id="d-proj" class="ctl" data-f="projectId"><option value="">No project</option>${projOpts}</select>
+        ${p && (p.sections || []).length ? `<label for="d-sec">Section</label><select id="d-sec" class="ctl" data-f="sectionId"><option value="">No section</option>${p.sections.map(s => `<option value="${s.id}" ${t.sectionId === s.id ? "selected" : ""}>${esc(s.title)}</option>`).join("")}</select>` : ""}
+        ${p ? (p.views || []).filter(v => v.kind === "kanban" && v.buckets && v.buckets.length).map(v => `<label>${esc(v.title)} column</label><select class="ctl" data-f="bucket" data-view="${v.id}">${v.buckets.map(b => `<option value="${b.id}" ${(t.buckets || {})[v.id] === b.id ? "selected" : ""}>${esc(b.name)}${b.id === v.doneBucket ? " (done)" : ""}</option>`).join("")}</select>`).join("") : ""}
+        ${!p ? `<label for="d-area">Area</label><select id="d-area" class="ctl" data-f="areaId"><option value="">No area</option>${(st.areas || []).map(a => `<option value="${a.id}" ${t.areaId === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>` : ""}
+        ${t.status === "someday" && (st.somedaySections || []).length ? `<label>Someday section</label><select class="ctl" data-f="somedaySection"><option value="">Unsorted</option>${st.somedaySections.map(s => `<option value="${s.id}" ${t.somedaySection === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>` : ""}
+        ${st.priorities ? `<label>Priority</label><div class="seg">${prioChoices().map(([v, l]) => `<button class="${(t.priority || 0) === v || (st.priorityStyle === "todoist" && v === 0 && t.priority === 1) ? "on" : ""} prio ${prioClass(v)}" data-act="d-prio" data-v="${v}">${l}</button>`).join("")}</div>` : ""}
+        ${dateField("Due", "due", t)}
+        ${dateField("Start / defer", "start", t, "Hidden from Focus and Next Actions until this date")}
+        <label>Start lead</label><div class="hstack"><select class="ctl" data-f="relStart" aria-label="Start relative to due"><option value="">Set start by hand</option>${[[0, "day", "On the due date"], [-1, "day", "1 day before due"], [-2, "day", "2 days before due"], [-3, "day", "3 days before due"], [-1, "week", "1 week before due"], [-2, "week", "2 weeks before due"], [-1, "hour", "1 hour before due"], [-3, "hour", "3 hours before due"]].map(([a, u, l]) => `<option value="${a}:${u}" ${t.relStart && t.relStart.amount === a && t.relStart.unit === u ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        ${dateField("End", "end", t, "Planned end of work (Gantt)")}
+        ${dateField("Review", "reviewAt", t, "Tickler: shows in Review Due on this date")}
+        <label>Repeat</label>${recurEditor(t)}
+        <label>Reminders</label>${remindersEditor(t)}
+        <label>Contexts</label><div class="hstack">${allContexts().map(c => `<button class="chip btnchip ${(t.contexts || []).includes(c) ? "on" : ""}" data-act="d-ctx" data-v="${esc(c)}">@${esc(c)}</button>`).join("")}<input class="ctl" id="d-newctx" placeholder="+ context" style="flex:0 1 110px;min-width:90px;padding:2px 8px;border-radius:999px" aria-label="New context"></div>
+        <label>Tags</label><div class="hstack">${allTags().map(l => `<button class="chip btnchip ${(t.tags || []).includes(l) ? "on" : ""}" data-act="d-tag" data-v="${esc(l)}" style="color:${esc(tagColor(l))}">#${esc(l)}</button>`).join("")}<input class="ctl" id="d-newtag" placeholder="+ tag" style="flex:0 1 110px;min-width:90px;padding:2px 8px;border-radius:999px" aria-label="New tag"></div>
+        <label>Energy</label><div class="seg">${["low", "medium", "high"].map(e => `<button class="${t.energy === e ? "on" : ""}" data-act="d-energy" data-v="${e}">${e}</button>`).join("")}</div>
+        <label for="d-est">Time estimate</label><div class="hstack"><select id="d-est" class="ctl" data-f="estimate"><option value="">None</option>${ESTIMATES.map(m => `<option value="${m}" ${t.estimate === m ? "selected" : ""}>${m === 300 ? "4hr+" : fmtEst(m)}</option>`).join("")}${t.estimate && !ESTIMATES.includes(t.estimate) ? `<option value="${t.estimate}" selected>${fmtEst(t.estimate)} (custom)</option>` : ""}</select><input type="number" min="1" class="ctl" style="flex:0 0 90px;min-width:0" data-f="estimateCustom" placeholder="min" aria-label="Custom minutes"></div>
+        <label for="d-pct">Progress</label><div class="hstack"><input id="d-pct" type="range" min="0" max="100" step="10" data-f="percent" value="${t.percent || 0}" style="flex:1;accent-color:var(--accent)"><span class="mono" id="d-pctv" style="width:40px;text-align:right">${t.percent || 0}%</span></div>
+        <label>Colour</label><div class="swatches"><button class="swatch ${!t.color ? "on" : ""}" style="background:var(--surface-2)" data-act="d-color" data-v="" aria-label="No colour"></button>${PALETTE.map(c => `<button class="swatch ${t.color === c ? "on" : ""}" style="background:${c}" data-act="d-color" data-v="${c}" aria-label="Colour ${c}"></button>`).join("")}</div>
+        <label for="d-loc">Location</label><input id="d-loc" class="ctl" data-f="location" value="${esc(t.location || "")}" placeholder="Where">
+        ${t.timeSpent ? `<label>Time spent</label><span>${fmtEst(t.timeSpent)}</span>` : ""}
+      </div>
+      <div><div class="section-t" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Checklist${(t.steps || []).length ? ` <span class="mono">${t.steps.filter(s => s.done).length}/${t.steps.length}</span>` : ""}</span><span class="hstack"><label class="switch" style="font-size:12px;text-transform:none;letter-spacing:0"><input type="checkbox" data-f="taskMode" ${t.taskMode === "list" ? "checked" : ""}>List mode</label>${CAP.sample ? `<button class="btn sm ai-btn" data-act="ai-steps" style="text-transform:none;letter-spacing:0">${ic("spark")}Suggest steps</button>` : ""}</span></div><div class="steps">${(t.steps || []).map(s => `<div class="step ${s.done ? "done" : ""}"><input type="checkbox" data-f="stepDone" data-sid="${s.id}" ${s.done ? "checked" : ""} aria-label="Step done"><input type="text" data-f="stepText" data-sid="${s.id}" value="${esc(s.text)}" aria-label="Step"><button class="icon-btn sm" data-act="del-step" data-v="${s.id}" aria-label="Remove step">${ic("x")}</button></div>`).join("")}
+        <div class="step"><span style="width:16px;color:var(--accent)">${ic("plus")}</span><input type="text" id="d-newstep" placeholder="Add a step" aria-label="Add a step"></div></div></div>
+      <div><div class="section-t" style="display:flex;justify-content:space-between"><span>Notes</span><button class="btn sm" data-act="d-link-task" style="text-transform:none;letter-spacing:0">${ic("link")}Link a task</button></div><textarea class="notes" data-f="notes" id="d-notes" aria-label="Notes" placeholder="Add notes, links, details… Markdown works. Type [[ to link a task.">${esc(t.notes)}</textarea>${notesPreview(t)}</div>
+      <div><div class="section-t">Relations</div>${relationsEditor(t)}</div>
+      ${typeof integrationDrawerHTML === "function" ? integrationDrawerHTML(t) : ""}
+      ${DRAWER_SECTIONS.map(fn => { try { return fn(t) || ""; } catch (e) { console.error(e); return ""; } }).join("")}
+      <div><div class="section-t">Links & files</div><div class="files">${(t.links || []).map((l, i) => `<div class="link-row">${ic("link")}<a href="${esc(/^https?:\/\//i.test(l.url) ? l.url : "https://" + l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a><button class="icon-btn sm" data-act="link-del" data-v="${i}" aria-label="Remove link">${ic("x")}</button></div>`).join("")}
+        ${(t.attachments || []).map(a => `<div class="file">${/^image\//.test(a.type) ? `<img src="/_blob/${esc(a.id)}" alt="">` : ic("clip")}<a href="/_blob/${esc(a.id)}" target="_blank" rel="noopener">${esc(a.name)}</a><span class="sz">${fmtSize(a.size)}</span>${/^image\//.test(a.type) ? `<button class="chip btnchip ${t.coverId === a.id ? "on" : ""}" data-act="d-cover" data-v="${esc(a.id)}">Cover</button>` : ""}<button class="icon-btn sm" data-act="del-file" data-v="${esc(a.id)}" aria-label="Remove file">${ic("x")}</button></div>`).join("")}
+        <div class="hstack"><input class="ctl" id="d-linkurl" placeholder="Paste a link and press Enter" aria-label="Add link">${CAP.assets ? `<label class="btn sm" style="cursor:pointer">${ic("clip")}<span id="d-file-l">Attach</span><input type="file" id="d-file" multiple hidden></label>` : ""}</div></div></div>
+      <div><div class="section-t" style="display:flex;justify-content:space-between"><span>Comments${(t.comments || []).length ? ` (${t.comments.length})` : ""}</span>${(t.comments || []).length > 1 ? `<button class="btn sm" data-act="cmt-order" style="text-transform:none;letter-spacing:0">${S.ui.cmtNewest ? "Newest first" : "Oldest first"}</button>` : ""}</div>
+        <div class="stack" style="gap:8px">${(S.ui.cmtNewest ? (t.comments || []).slice().reverse() : (t.comments || [])).map(c => `<div class="cmt"><span class="when">${esc(new Date(c.at).toLocaleString())}<button class="icon-btn sm" data-act="cmt-del" data-v="${c.id}" aria-label="Delete comment" style="display:inline-flex;margin-left:6px">${ic("x")}</button></span><span style="white-space:pre-wrap">${esc(c.text)}</span></div>`).join("")}
+        ${activityFeed(t)}
+        <textarea class="notes" id="d-cmt" style="min-height:56px" placeholder="Add a comment (Ctrl+Enter to post)" aria-label="Add a comment"></textarea></div></div>
+    </div>
+    <div class="d-foot"><span>Created ${new Date(t.createdAt).toLocaleDateString()}${t.completedAt ? ` · Done ${new Date(t.completedAt).toLocaleDateString()}` : ""}${t.pushCount ? ` · postponed ${t.pushCount}×` : ""}</span>${t.deletedAt ? `<button class="btn sm" data-act="d-restore">${ic("review")}Restore</button>` : `<button class="btn sm danger" data-act="d-trash">${ic("trash")}Delete</button>`}</div>`;
+  autosize($("#d-title"));
+}
+function autosize(el) { if (!el) return; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
+const dr = () => $("#drawer");
+const cur = () => S.tasks[S.openId];
+function setDatePart(t, f, part, v) {
+  const d = part === "date" ? v : dPart(t[f]); const tm = part === "time" ? v : tPart(t[f]);
+  if (!d) return null;
+  return tm ? `${d}T${tm}` : d;
+}
+function recPatch(fn) { const t = cur(); const r = clone(t.recurrence || { freq: "week", interval: 1, strategy: "strict", ends: { type: "never" } }); fn(r); updateTask(t.id, { recurrence: r }); renderDrawer(); }
+document.addEventListener("DOMContentLoaded", () => {
+  const D = dr();
+  D.addEventListener("input", e => {
+    const f = e.target.dataset.f; const t = cur(); if (!f || !t) return;
+    if (["title", "notes", "location"].includes(f)) { t[f] = e.target.value; if (f === "title") autosize(e.target); saveTaskSoon(t); scheduleRender(); }
+    else if (f === "stepText") { const s = t.steps.find(x => x.id === e.target.dataset.sid); if (s) { s.text = e.target.value; saveTaskSoon(t); } }
+    else if (f === "percent") { t.percent = +e.target.value; $("#d-pctv").textContent = t.percent + "%"; saveTaskSoon(t); }
+    if (e.target.id === "d-notes" && /\[\[$/.test(e.target.value.slice(0, e.target.selectionStart))) linkTaskPicker(e.target);
+  });
+  D.addEventListener("change", e => {
+    const t = cur(); if (!t) return;
+    if (e.target.id === "d-file") { uploadFiles(t, e.target.files); return; }
+    const f = e.target.dataset.f; if (!f || ["title", "notes", "location", "stepText", "percent"].includes(f)) return;
+    const v = e.target.value;
+    if (e.target.dataset.part) { updateTask(t.id, { [f]: setDatePart(t, f, e.target.dataset.part, v) }, { explicitStatus: false }); }
+    else if (f === "status") { if (v === "done") completeTask(t.id); else if (isDoneStatus(t) && v !== "archived") { reopenTask(t.id); updateTask(t.id, { status: v }); } else updateTask(t.id, { status: v }); }
+    else if (f === "assignee") updateTask(t.id, { assignee: ensurePerson(v) });
+    else if (f === "projectId") updateTask(t.id, { projectId: v || null });
+    else if (f === "sectionId") updateTask(t.id, { sectionId: v || null });
+    else if (f === "areaId") updateTask(t.id, { areaId: v || null });
+    else if (f === "somedaySection") updateTask(t.id, { somedaySection: v || null });
+    else if (f === "bucket") moveToBucket(t, e.target.dataset.view, v);
+    else if (f === "relStart") { if (!v) updateTask(t.id, { relStart: null }); else { const [a, u] = v.split(":"); if (!t.due) { toast("Set a due date first. The start is counted back from it."); } else updateTask(t.id, { relStart: { amount: +a, unit: u } }); } }
+    else if (f === "estimate") updateTask(t.id, { estimate: v ? +v : null });
+    else if (f === "estimateCustom") updateTask(t.id, { estimate: v ? Math.max(1, +v) : null });
+    else if (f === "remindMode") updateTask(t.id, { remindMode: v });
+    else if (f === "nagMin") updateTask(t.id, { nagMin: +v || 0 });
+    else if (f === "taskMode") updateTask(t.id, { taskMode: e.target.checked ? "list" : "task" });
+    else if (f === "stepDone") { const s = t.steps.find(x => x.id === e.target.dataset.sid); if (s) { s.done = e.target.checked; saveTask(t); } }
+    else if (f === "rec-preset") { if (!v) return; const rule = v === "custom" ? { freq: "week", interval: 2, strategy: "strict" } : v === "weekday" ? { freq: "week", interval: 1, byDay: [1, 2, 3, 4, 5], strategy: "strict" } : { freq: v, interval: 1, strategy: "strict" }; rule.ends = { type: "never" }; rule.resetChecklist = true; rule.occurrence = 1; const patch = { recurrence: rule }; if (!t.due && !t.start) patch.due = today(); updateTask(t.id, patch); }
+    else if (f === "rec-interval") recPatch(r => { r.interval = Math.max(1, +v || 1); });
+    else if (f === "rec-freq") recPatch(r => { r.freq = v; delete r.byDay; delete r.byMonthDay; delete r.nthWeekday; delete r.lastWeekdayOfMonth; });
+    else if (f === "rec-mmode") recPatch(r => { delete r.byMonthDay; delete r.nthWeekday; delete r.lastWeekdayOfMonth; const a = t.due || t.start || today(); if (v === "days") r.byMonthDay = [parseYmd(a).getDate()]; if (v === "nth") { const d = parseYmd(a); r.nthWeekday = { n: Math.min(4, Math.ceil(d.getDate() / 7)), wd: d.getDay() }; } if (v === "lastwd") r.lastWeekdayOfMonth = true; });
+    else if (f === "rec-mdays") recPatch(r => { r.byMonthDay = v.split(/[,\s]+/).map(x => x.toLowerCase() === "last" ? -1 : parseInt(x, 10)).filter(x => x === -1 || (x >= 1 && x <= 31)); if (!r.byMonthDay.length) delete r.byMonthDay; });
+    else if (f === "rec-nth-n") recPatch(r => { r.nthWeekday.n = +v; });
+    else if (f === "rec-nth-wd") recPatch(r => { r.nthWeekday.wd = +v; });
+    else if (f === "rec-strategy") recPatch(r => { r.strategy = v; });
+    else if (f === "rec-ends") recPatch(r => { r.ends = v === "on" ? { type: "on", date: addMonths(today(), 3) } : v === "after" ? { type: "after", count: 5 } : { type: "never" }; });
+    else if (f === "rec-until") recPatch(r => { r.ends = { type: "on", date: v }; });
+    else if (f === "rec-count") recPatch(r => { r.ends = { type: "after", count: Math.max(1, +v || 1) }; });
+    else if (f === "rec-reset") recPatch(r => { r.resetChecklist = e.target.checked; });
+    renderDrawer();
+  });
+  D.addEventListener("keydown", e => {
+    const t = cur(); if (!t) return;
+    if (e.key === "Enter" && e.target.id === "d-title") { e.preventDefault(); e.target.blur(); return; }
+    if (e.key === "Enter" && e.target.id === "d-cmt" && (e.ctrlKey || e.metaKey) && e.target.value.trim()) { t.comments = (t.comments || []).concat([{ id: newId(), text: e.target.value.trim(), at: Date.now() }]); saveTask(t); renderDrawer(); return; }
+    if (e.key !== "Enter") return;
+    const val = e.target.value && e.target.value.trim();
+    if (e.target.id === "d-newstep" && val) { t.steps = (t.steps || []).concat([{ id: newId(), text: val, done: false }]); saveTask(t); renderDrawer(); $("#d-newstep").focus(); }
+    else if (e.target.id === "d-newctx" && val) { const c = ensureContext(val.replace(/\s+/g, "-")); if (!t.contexts.includes(c)) updateTask(t.id, { contexts: t.contexts.concat([c]) }); renderDrawer(); }
+    else if (e.target.id === "d-newtag" && val) { const l = ensureTag(val.replace(/\s+/g, "-")); if (!t.tags.includes(l)) updateTask(t.id, { tags: t.tags.concat([l]) }); renderDrawer(); }
+    else if (e.target.id === "d-linkurl" && val) { t.links = (t.links || []).concat([{ title: val.replace(/^https?:\/\//, "").slice(0, 80), url: val }]); saveTask(t); renderDrawer(); }
+  });
+  D.addEventListener("input", e => { if (e.target.id === "d-relq") { S.ui.relQuery = e.target.value; const pos = e.target.selectionStart; renderDrawer(); const el = $("#d-relq"); el.focus(); el.setSelectionRange(pos, pos); } });
+  D.addEventListener("change", e => { if (e.target.id === "d-relkind") S.ui.relKind = e.target.value; });
+});
+function moveToBucket(t, viewId, bucketId) {
+  const p = S.projects[t.projectId]; const v = p && (p.views || []).find(x => x.id === viewId); if (!v) return;
+  const b = v.buckets.find(x => x.id === bucketId);
+  const count = all().filter(x => x.projectId === p.id && (x.buckets || {})[v.id] === bucketId).length;
+  if (b && b.limit && count >= b.limit && (t.buckets || {})[v.id] !== bucketId) { toast(`That column is full (limit ${b.limit}).`); return; }
+  t.buckets = Object.assign({}, t.buckets, { [v.id]: bucketId });
+  if (bucketId === v.doneBucket && !isDoneStatus(t)) { saveTask(t); completeTask(t.id); }
+  else if (bucketId !== v.doneBucket && isDoneStatus(t)) { saveTask(t); reopenTask(t.id); t.buckets[v.id] = bucketId; saveTask(t); }
+  else saveTask(t);
+}
+function linkTaskPicker(textarea) {
+  S.ui.linkPick = true;
+  openModal(`<h2>Link a task</h2><p class="sub">Inserts a link like [[task:id|title]] into the notes.</p><input class="ctl" id="lp-q" placeholder="Search tasks and projects" aria-label="Search"><div id="lp-res" class="stack" style="gap:4px;margin-top:10px"></div><div class="row-btns"><button class="btn" data-act="close-modal">Cancel</button></div>`);
+  const draw = () => { const v = $("#lp-q").value.toLowerCase(); const ts = all().filter(x => x.id !== S.openId && x.title.toLowerCase().includes(v)).slice(0, 8); const ps = Object.values(S.projects).filter(p => !p.deletedAt && p.name.toLowerCase().includes(v)).slice(0, 4);
+    $("#lp-res").innerHTML = ts.map(x => `<button class="choice" data-act="lp-pick" data-k="task" data-v="${x.id}"><b>${esc(x.title)}</b><span>Task</span></button>`).join("") + ps.map(p => `<button class="choice" data-act="lp-pick" data-k="project" data-v="${p.id}"><b>${esc(p.name)}</b><span>Project</span></button>`).join(""); };
+  $("#lp-q").addEventListener("input", draw); draw();
+}
+ACT["lp-pick"] = el => {
+  const t = cur(); if (!t) return closeModal(); const kind = el.dataset.k; const o = kind === "task" ? S.tasks[el.dataset.v] : S.projects[el.dataset.v];
+  const token = `[[${kind}:${el.dataset.v}|${(o.title || o.name).replace(/[\]|]/g, "")}]]`;
+  t.notes = (t.notes || "").replace(/\[\[$/, "") + ((t.notes || "").endsWith("[[") ? "" : (t.notes ? " " : "")) + token; saveTask(t); closeModal(); renderDrawer();
+};
+ACT["d-link-task"] = () => linkTaskPicker($("#d-notes"));
+ACT["d-clear"] = (el, e, c) => { updateTask(S.openId, { [c.v]: null, ...(c.v === "due" ? { relStart: null } : {}) }); renderDrawer(); };
+ACT["d-prio"] = (el, e, c) => { updateTask(S.openId, { priority: +c.v }); renderDrawer(); };
+ACT["d-energy"] = (el, e, c) => { const t = cur(); updateTask(t.id, { energy: t.energy === c.v ? null : c.v }); renderDrawer(); };
+ACT["d-ctx"] = (el, e, c) => { const t = cur(); updateTask(t.id, { contexts: t.contexts.includes(c.v) ? t.contexts.filter(x => x !== c.v) : t.contexts.concat([c.v]) }); renderDrawer(); };
+ACT["d-tag"] = (el, e, c) => { const t = cur(); updateTask(t.id, { tags: t.tags.includes(c.v) ? t.tags.filter(x => x !== c.v) : t.tags.concat([c.v]) }); renderDrawer(); };
+ACT["d-color"] = (el, e, c) => { updateTask(S.openId, { color: c.v || null }); renderDrawer(); };
+ACT["d-cover"] = (el, e, c) => { const t = cur(); updateTask(t.id, { coverId: t.coverId === c.v ? null : c.v }); renderDrawer(); };
+ACT["del-step"] = (el, e, c) => { const t = cur(); t.steps = t.steps.filter(s => s.id !== c.v); saveTask(t); renderDrawer(); };
+ACT["link-del"] = (el, e, c) => { const t = cur(); t.links.splice(+c.v, 1); saveTask(t); renderDrawer(); };
+ACT["rec-clear"] = () => { updateTask(S.openId, { recurrence: null }); renderDrawer(); };
+ACT["rec-day"] = (el, e, c) => recPatch(r => { const d = +c.v; r.byDay = (r.byDay || []).includes(d) ? r.byDay.filter(x => x !== d) : (r.byDay || []).concat([d]).sort(); if (!r.byDay.length) delete r.byDay; });
+ACT["rem-add"] = el => {
+  const t = cur(); const k = el.dataset.k, v = el.dataset.v;
+  const r = k === "abs" ? { id: newId(), type: "abs", at: v } : { id: newId(), type: "rel", anchor: k.slice(4), offsetMin: +v };
+  updateTask(t.id, { reminders: (t.reminders || []).concat([r]) }); renderDrawer(); toast("Reminder added");
+};
+ACT["rem-custom"] = () => { const v = $("#d-rem-custom").value; if (!v) { toast("Pick a date and time first."); return; } const t = cur(); updateTask(t.id, { reminders: (t.reminders || []).concat([{ id: newId(), type: "abs", at: v.slice(0, 16) }]) }); renderDrawer(); };
+ACT["rem-del"] = (el, e, c) => { const t = cur(); updateTask(t.id, { reminders: t.reminders.filter(r => r.id !== c.v) }); renderDrawer(); };
+ACT["rel-add"] = (el, e, c) => { relateTasks(S.openId, c.v, ($("#d-relkind") || {}).value || "related"); S.ui.relQuery = ""; renderDrawer(); };
+ACT["rel-del"] = el => { unrelateTasks(S.openId, el.dataset.v, el.dataset.k); renderDrawer(); };
+ACT["cmt-del"] = (el, e, c) => { const t = cur(); t.comments = t.comments.filter(x => x.id !== c.v); saveTask(t); renderDrawer(); };
+ACT["cmt-order"] = () => { S.ui.cmtNewest = !S.ui.cmtNewest; renderDrawer(); };
+ACT["d-menu"] = () => { S.ui.drawerMenu = !S.ui.drawerMenu; renderDrawer(); };
+ACT["d-dup"] = () => { const c = duplicateTaskAction(S.openId); S.ui.drawerMenu = false; if (c) openDrawer(c.id); };
+ACT["d-archive"] = () => { archiveTask(S.openId); S.ui.drawerMenu = false; renderDrawer(); };
+ACT["d-cancel"] = () => { cancelTask(S.openId); S.ui.drawerMenu = false; renderDrawer(); };
+ACT["d-trash"] = () => trashTask(S.openId);
+ACT["d-restore"] = () => { restoreTask(S.openId); renderDrawer(); };
+ACT["d-skip"] = () => { skipOccurrence(S.openId); closeDrawer(); };
+ACT["d-cancel-series"] = el => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = "Confirm: cancel series"; return; } cancelSeries(S.openId); renderDrawer(); };
+ACT["d-checklist-reset"] = () => { const t = cur(); t.steps = (t.steps || []).map(s => ({ ...s, done: false })); if (isDoneStatus(t)) reopenTask(t.id); else saveTask(t); S.ui.drawerMenu = false; renderDrawer(); toast("Checklist reset"); };
+ACT["d-backdate"] = () => { S.ui.backdate = true; S.ui.drawerMenu = false; renderDrawer(); };
+ACT["d-backdate-x"] = () => { S.ui.backdate = false; renderDrawer(); };
+ACT["d-backdate-ok"] = () => { const v = $("#d-backdate").value; S.ui.backdate = false; if (v) completeTask(S.openId, { completedAt: Engine.toDate(v.slice(0, 16)) }); renderDrawer(); };
+ACT["d-to-project"] = () => {
+  const t = cur(); S.ui.drawerMenu = false;
+  const p = createProject({ name: t.title, areaId: t.areaId || null, notes: t.notes || "" });
+  (t.steps || []).forEach((s, i) => createTask({ title: s.text, projectId: p.id, status: s.done ? "done" : "next", completedAt: s.done ? Date.now() : null, order: i }, { implicitStatus: true }));
+  const snapshot = clone(t); trashTask(t.id, { silent: true });
+  toast(`Created project “${p.name}”${(t.steps || []).length ? ` with ${t.steps.length} tasks` : ""}`, () => { S.tasks[snapshot.id] = snapshot; snapshot.deletedAt = null; saveTask(snapshot); purgeProject(p.id); projectTasks(p.id).forEach(x => purgeTask(x.id)); });
+  go("project-" + p.id);
+};
+ACT["copy-ident"] = () => { const t = cur(); const p = S.projects[t.projectId]; const s = `${p.identifier}-${t.num}`; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(s)).then(() => toast(`Copied ${s}`), () => toast(s)); };
+ACT["myday-toggle"] = (el, e, c) => { const t = c.task; updateTask(t.id, { myDay: t.myDay === today() ? null : today() }); renderDrawer(); };
+ACT["ai-steps"] = async el => {
+  const t = cur(); if (!CAP.sample || !t) return;
+  el.disabled = true; el.innerHTML = `${ic("spark")}Thinking…`;
+  try {
+    const list = await CAP.sample.json(`You help someone plan tasks with Getting Things Done. Break this task into 3 to 7 short, concrete, physical steps. Start each with a verb and keep each under 80 characters. Reply with only a JSON array of strings.\n\nTask: ${t.title}${t.notes ? "\nNotes: " + t.notes.slice(0, 1500) : ""}${(t.steps || []).length ? "\nSteps they already have (don't repeat): " + t.steps.map(s => s.text).join("; ") : ""}`, { modelTier: "quick" });
+    const arr = Array.isArray(list) ? list.filter(x => typeof x === "string" && x.trim()).slice(0, 10) : [];
+    if (!arr.length) throw { code: "empty" };
+    S.ui.aiSteps = arr; openModal(`<h2>Suggested steps</h2><p class="sub">Pick the steps to add to “${esc(t.title)}”.</p><div class="stack">${arr.map((s, i) => `<label class="switch"><input type="checkbox" checked data-ai-step="${i}"><span>${esc(s)}</span></label>`).join("")}</div><div class="row-btns"><button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" data-act="ai-steps-apply">Add selected</button></div>`);
+  } catch (e) { aiError(e); } finally { if (el.isConnected) { el.disabled = false; el.innerHTML = `${ic("spark")}Suggest steps`; } }
+};
+ACT["ai-steps-apply"] = () => { const t = cur(); const picks = $$("[data-ai-step]:checked").map(x => S.ui.aiSteps[+x.dataset.aiStep]); t.steps = (t.steps || []).concat(picks.map(x => ({ id: newId(), text: x.slice(0, 200), done: false }))); saveTask(t); closeModal(); renderDrawer(); };
+function aiError(e) { const c = e && e.code; toast(c === "not_granted" ? "AI suggestions are turned off for this page. You can allow them from the page's permissions." : c === "rate_limited" ? "Too many AI requests right now. Try again in a minute." : "Couldn't get suggestions this time. Try again."); }
+ACT["del-file"] = (el, e, c) => {
+  if (!el.dataset.confirm) { el.dataset.confirm = "1"; el.innerHTML = `<span style="font-size:12px;color:var(--p1)">Remove?</span>`; setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.innerHTML = ic("x"); } }, 3000); return; }
+  const t = cur(); t.attachments = (t.attachments || []).filter(a => a.id !== c.v); if (t.coverId === c.v) t.coverId = null; saveTask(t); renderDrawer();
+  if (CAP.assets) Promise.resolve(CAP.assets.delete(c.v)).catch(() => {});
+};
+const EXT_TYPES = { csv: "text/csv", md: "text/markdown", json: "application/json", txt: "text/plain", pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", mp3: "audio/mpeg" };
+async function uploadFiles(t, files) {
+  if (!CAP.assets || !t || !files || !files.length) return;
+  const lbl = $("#d-file-l"); if (lbl) lbl.textContent = "Uploading…";
+  for (const file of files) {
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    const type = EXT_TYPES[ext] && (!file.type || /^(text\/|application\/(vnd|octet))/.test(file.type)) ? EXT_TYPES[ext] : file.type || EXT_TYPES[ext];
+    try { const r = await CAP.assets.upload(file, type ? { type } : undefined); const c = S.tasks[t.id]; if (!c) return; c.attachments = (c.attachments || []).concat([{ id: r.id, name: file.name.slice(0, 200), size: r.sizeBytes, type: r.contentType }]); saveTask(c); }
+    catch (e) { toast(`Couldn't attach ${file.name}. Images, PDFs, videos and text files up to 20 MB work.`); }
+  }
+  if (S.openId === t.id) renderDrawer();
+}
+
+/* Plane-style activity feed with filter chips (Updates / Status) */
+const ACT_LABEL = { title: "title", status: "status", priority: "priority", due: "due date", start: "start date", end: "end date", reviewAt: "review date", projectId: "project", sectionId: "section", assignee: "assignee", tags: "tags", contexts: "contexts", estimate: "estimate", points: "estimate points", cycleId: "cycle", modules: "modules", recurrence: "repeat", created: "created", deleted: "moved to Trash" };
+function actValue(field, v) {
+  if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "none";
+  if (field === "projectId") return (S.projects[v] || {}).name || "a deleted project";
+  if (field === "status") return STATUS[v] || v;
+  if (field === "priority") return prioLabel(v) || "none";
+  if (["due", "start", "end", "reviewAt"].includes(field)) return fmtWhen(v);
+  if (field === "estimate") return fmtEst(v);
+  if (field === "recurrence") return typeof Recur !== "undefined" ? Recur.describe(v) : "repeats";
+  if (Array.isArray(v)) return v.join(", ");
+  if (typeof v === "object") return "changed";
+  return String(v).slice(0, 60);
+}
+function activityFeed(t) {
+  const f = S.ui.actFilter || "all"; const items = (t.activity || []).filter(a => f === "all" || (f === "status" ? a.field === "status" : a.field !== "status"));
+  if (!(t.activity || []).length) return "";
+  const shown = S.ui.actAll ? items : items.slice(-6);
+  return `<details class="activity" ${S.ui.actOpen ? "open" : ""}><summary data-act="act-open">Activity (${t.activity.length})</summary><div class="hstack" style="margin:6px 0">${[["all", "All"], ["updates", "Updates"], ["status", "Status"]].map(([k, l]) => `<button class="chip btnchip ${f === k ? "on" : ""}" data-act="act-filter" data-v="${k}">${l}</button>`).join("")}</div>
+    ${items.length > shown.length ? `<button class="more-toggle" data-act="act-all">Show all ${items.length}</button>` : ""}
+    ${shown.slice().reverse().map(a => `<div class="cmt"><span class="when">${esc(new Date(a.at).toLocaleString())}${a.by && a.by !== "you" ? ` · by ${esc(a.by)}` : ""}</span><span>${a.field === "created" ? `Created${a.to ? " as " + esc(a.to) : ""}` : a.field === "deleted" ? "Moved to Trash" : `Changed ${esc(ACT_LABEL[a.field] || a.field)} from <b>${esc(actValue(a.field, a.from))}</b> to <b>${esc(actValue(a.field, a.to))}</b>`}</span></div>`).join("")}</details>`;
+}
+ACT["act-filter"] = (el, e, c) => { S.ui.actFilter = c.v; S.ui.actOpen = true; renderDrawer(); };
+ACT["act-all"] = () => { S.ui.actAll = true; S.ui.actOpen = true; renderDrawer(); };
+ACT["act-open"] = (el, e) => { S.ui.actOpen = !el.parentElement.open; };

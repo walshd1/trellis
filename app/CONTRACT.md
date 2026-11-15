@@ -1,0 +1,75 @@
+# Trellis v2 — shared module contract
+
+Trellis is a single-page task manager published as a claude.ai Artifact. It reimplements, clean-room, the user-facing behaviour of Mindwtr (GTD app) and Vikunja (task manager), plus Microsoft To Do and Todoist features. **Mindwtr and Vikunja are AGPL-3.0: never copy their source code. Work from their documentation only (behaviour), in your own words and code.** Their English docs are cloned read-only at:
+- Mindwtr: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/ref/src/mindwtr-web/docs/` (skip localized dirs like `zh-Hans/`)
+- Vikunja: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/ref/src/website/src/content/` (`help/*.mdx`, `docs/integrations/filters.mdx`)
+
+## Code layout
+App root: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/trellis/`
+- `js/*.js` — classic browser scripts (no bundler, no ES modules, no imports). Each pure module is ONE IIFE exposing ONE global const, and also exports for Node tests:
+  ```js
+  const Recur = (() => { /* ... */ return { next, ... }; })();
+  if (typeof module !== "undefined") module.exports = Recur;
+  ```
+- `test/*.test.js` — run with plain `node test/x.test.js` (use `node:assert`, no npm packages). Tests must pin "now" via parameters; never depend on the real clock.
+- Plain modern JS (ES2020). No external libraries.
+
+## Date/time representation (everywhere)
+- Local wall-clock strings, no timezone: date-only `"YYYY-MM-DD"` or timed `"YYYY-MM-DDTHH:MM"`.
+- A date-only value must stay date-only after any transformation; a timed value stays timed.
+- Functions that need "now" take it as a `Date` argument (local time).
+
+## Task (v2 data model) — fields relevant to modules
+```
+id, title, notes (markdown), status: "inbox"|"next"|"waiting"|"someday"|"reference"|"done"|"archived",
+cancelled: bool, projectId, sectionId, areaId,
+contexts: string[]   // without "@", lowercase, may be hierarchical "work/meetings"
+tags: string[]       // without "#", lowercase
+priority: 0..5       // Vikunja scale: 0 unset, 1 low, 2 medium, 3 high, 4 urgent, 5 do now
+energy: "low"|"medium"|"high"|null
+assignee: string     // person name (Mindwtr assignedTo / waiting-for person)
+estimate: number|null      // minutes
+start, due, end, reviewAt: date strings or null
+relStart: {amount:number(<=0), unit:"minute"|"hour"|"day"|"week"} | null   // Mindwtr relative start lead time
+recurrence: Rule | null
+reminders: Reminder[]
+steps: {id, text, done}[]   // checklist
+taskMode: "task"|"list"
+links: {title, url}[]
+focused: bool        // Mindwtr "Today's Focus" star
+starred: bool        // Important / favourite (MS To Do, Vikunja)
+myDay: "YYYY-MM-DD"|null   // MS To Do My Day
+location, color, percent (0-100), pushCount, timeSpent (minutes)
+createdAt, updatedAt, completedAt, archivedAt, deletedAt  (epoch ms or null)
+```
+
+## Recurrence Rule
+```
+{
+  freq: "hour"|"day"|"week"|"month"|"year",
+  interval: integer >= 1,
+  byDay?: number[]            // weekly: weekdays 0=Sun..6=Sat
+  byMonthDay?: number[]       // monthly: 1..31, or -1 = last day of month
+  nthWeekday?: {n: 1|2|3|4|-1, wd: 0..6}   // monthly: e.g. 2nd Tuesday, last Friday (n=-1)
+  lastWeekdayOfMonth?: bool   // monthly: last Mon–Fri day of the month
+  strategy: "strict"|"fluid"|"exact"
+      // strict = Mindwtr default: fixed schedule; when completed late, skip missed occurrences keeping cadence
+      // fluid  = Mindwtr "repeat after completion" / Vikunja "from completion date"
+      // exact  = Vikunja default mode: add the interval once to the task's current dates (no skipping)
+  anchorDay?: number          // remembered original day-of-month (month-end anchoring)
+  ends: {type:"never"} | {type:"on", date:"YYYY-MM-DD"} | {type:"after", count:number}
+  occurrence?: number         // 1-based index of the current instance (for "after N", count includes current)
+  resetChecklist?: bool       // default true; list-mode tasks always reset
+}
+```
+
+## Reminder
+```
+{ id, type: "abs", at: "YYYY-MM-DDTHH:MM" }
+{ id, type: "rel", anchor: "due"|"start"|"end", offsetMin: number }   // negative = before anchor; inactive if anchor empty or date-only
+```
+
+## Global modules (owner → file)
+- `Recur` → `js/recur.js`
+- `QuickAdd` and `Filter` → `js/parse.js` (two globals in one file is fine here: `const QuickAdd = ...; const Filter = ...; module.exports = {QuickAdd, Filter}`)
+- `Importers` → `js/importers.js` (may call `Recur.fromRRule` / `Recur.toRRule`; in Node tests `require("../js/recur.js")` if it exists, otherwise stub)

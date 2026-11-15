@@ -1,0 +1,32 @@
+# Third-party notices
+
+## Code adapted under licence
+
+**Super Productivity** — MIT License, Copyright (c) Johannes Millan.
+Small pure functions in `app/js/ui-sp.js` and the "superprod" quick-add mode in `app/js/parse.js`
+are adapted from Super Productivity (duration parsing, short-syntax time/project patterns, simple-counter
+streak calculation, available-hours calculation, worklog export rounding). Each adapted block is marked
+in the source with its original path.
+
+## Libraries loaded at runtime
+
+| Library | Licence | Use |
+|---|---|---|
+| SortableJS 1.15.2 | MIT | Touch-friendly drag and drop (Kanban, boards) |
+| marked | MIT | Markdown rendering in task notes |
+| DOMPurify | Apache-2.0 / MPL-2.0 | Sanitising rendered Markdown |
+
+## Clean-room reimplementations (no code copied)
+
+Trellis reimplements user-facing *behaviour* described in the public documentation of the following
+projects. No source code from them is included. Feature names are used descriptively.
+
+- **Mindwtr** (AGPL-3.0) — GTD workflow: Focus rules, clarify flow, reviews, recurrence semantics,
+  sequential projects, quick-add tokens, CSV formats, self-hosted sync model.
+- **Vikunja** (AGPL-3.0) — project views, Kanban buckets, relations, reminders, filters, quick add magic, trash.
+- **Plane** (AGPL-3.0) — workflow state groups, estimates, cycles, modules, automations, analytics, command palette.
+
+## Related project
+
+**OmniProject** (Apache-2.0) — the Trellis Sync Server implements OmniProject's documented broker HTTP
+binding so OmniProject can display Trellis data.

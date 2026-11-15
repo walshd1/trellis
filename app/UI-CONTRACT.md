@@ -1,0 +1,35 @@
+# Trellis v2 — UI module contract
+
+Read `CONTRACT.md` first (data model, Rule, Reminder, AGPL clean-room rule). Then read these existing files fully before writing code — they define everything you build on:
+- `js/engine.js` — pure GTD rules (`Engine.*`)
+- `js/core.js` — helpers, icons (`ic(name)`, see ICONS keys), state `S`, persistence, ALL mutations (createTask, updateTask, completeTask, reopenTask, toggleDone, trashTask, restoreTask, purgeTask, duplicateTaskAction, skipOccurrence, cancelSeries, relateTasks, unrelateTasks, createProject, completeProject, cancelProject, reactivateProject, archiveProject, duplicateProject, trashProject, restoreProject, purgeProject, ensureContext, ensureTag, ensurePerson, saveTask/saveProject/saveSettings, placeInBuckets, defaultViews, toast)
+- `js/ui-base.js` — registries and shared renderers: `ROUTES`, `BODY`, `ACT`, `AFTER`, `NAV_EXTRA`, `addStyle(css)`, `scheduleRender()`, `renderBody()`, `rowHTML(t, opts)`, `listHTML`, `groupHTML`, `doneToggle`, `emptyHTML`, `routeMeta`, `quickAdd(text, defaults)`, `parseQuick`, `previewChips`, `fieldsFromParsed`, `compileFilter(q)`, `groupBy`, `byDefault`, `areaFiltered`, `onboarding`.
+- `js/recur.js` (`Recur`), `js/parse.js` (`QuickAdd`, `Filter` — may still be in progress; read it if present, else code against the API in its agent brief summarized in CONTRACT/your brief), `js/importers.js` (`Importers`).
+
+## Provided by other UI files (call them; don't redefine)
+- `openModal(html)` / `closeModal()` — modal dialog (`#modalWrap`); content is your HTML. Use `.modal h2`, `.sub`, `.stack`, `.row-btns`, `.choice-grid`/`.choice` classes.
+- `openDrawer(taskId)` / `closeDrawer()` / `renderDrawer()` — task detail panel.
+- `go(route)` — navigate (sets `S.route`, hash, re-renders).
+- `remindersChanged(task)`, `activeReminderTimes(task)` → `[{key, at}]`, `renderAlerts()`, `renderBulkBar()`, `chime()`, `sysNotify(title, body)`.
+- `nextActionPrompt(project, sectionId)` — defined in ui-flows.js (Mindwtr prompt after the last next action completes).
+- `projectViewHTML(owner, view, tasks)` — defined in ui-project.js; renders one view (list/kanban/table/gantt) for a project OR a saved filter (`owner.kind` = "project" | "filter").
+
+## How to plug in
+- Routes: `ROUTES.push(route => route === "calendar" ? {kind: "calendar", title: "Calendar", wide: true, defaults: {...}, placeholder: "..."} : null)`. Meta fields: `kind`, `title`, `sub`, `actions` (HTML for header buttons; may be a getter), `defaults` (fields for quick add; may be a getter), `placeholder`, `wide`, `noQuickAdd`, `noHead`, `customHead`, `headKey` (change it to force the header to re-render).
+- Bodies: `BODY[kind] = meta => htmlString`. Bodies are re-rendered on every state change (not while the user is typing inside `#viewBody`). Keep per-view UI state in `S.ui.<yourKey>`.
+- Actions: one delegated click handler calls `ACT[el.dataset.act](el, event, {id: el.dataset.id, v: el.dataset.v, task: S.tasks[el.dataset.id]})` for the closest `[data-act]` element. `<select data-act-change="name">` / `<input data-act-change="name">` call `ACT[name](el, event, ...)` on `change`. Forms with `data-form="name"` call `ACT["form:" + name](formEl, event)` on submit (default prevented). Built-in act names already used (don't reuse): nav, menu, open, toggle, star, focus, pick, twist, show-done, qa-help, nf, ctx-cycle, no-ctx, ctx-mode, next-group, up-days, up-flag, area-cycle, new-area, new-project, new-filter, examples, myday-add, del-sdsec, save-search, close-modal, close-drawer, mindsweep, braindump, process.
+- After-render hooks: `AFTER.push(meta => { if (meta.kind !== "x") return; /* bind drag & drop etc. */ })`.
+- CSS: `addStyle(\`...\`)` once at load. Use only these tokens: `--bg --surface --surface-2 --line --fg --muted --accent --accent-ink --accent-soft --p1 --p2 --p3 --p4 --warn --ok --shadow --f-display --f-body --f-mono`. Existing classes you can reuse: `.btn .btn.primary .btn.sm .btn.danger .icon-btn .chip .btnchip .on .warnchip .ctl .seg .group .group-h .list .row .row-meta .empty .card .callout .filters .lbl .tabs .tab .muted .mono .code .stack .switch .hstack .banner`. Layout must work at 400px width (no horizontal page scroll; wide content inside its own `overflow-x:auto`), in light and dark themes.
+- Never use `alert/confirm/prompt` (blocked). Build confirmations into the UI (e.g. a second click "Confirm delete").
+- Use `esc()` for every user string inserted into HTML.
+- Copy for users: plain, specific, active voice; no exclamation marks.
+- Test: write `test/<yourfile>.smoke.js` using Playwright (`require('playwright')`, `chromium.launch()`), loading `file://.../trellis/index.html` (exists once the shell is assembled; if it doesn't exist yet, build a throwaway harness html in `test/` that loads `js/engine.js, js/recur.js, js/parse.js, js/importers.js, js/core.js, js/ui-base.js, js/<yours>.js` and minimal stubs for the functions listed under "Provided by other UI files"). Fail on page errors. Do not install Playwright.
+
+## Extension hooks (added later)
+- `DRAWER_SECTIONS.push(t => html)` — extra sections in the task drawer (after Relations). Use data-act buttons + ACT handlers; drawer inputs with `data-f` are handled by ui-detail.js, so use your own attribute names (e.g. data-x) and bind via ACT / data-act-change.
+- `ROW_META.push(t => html|"")` — extra chips in task rows' meta line.
+- `SWEEP_HOOKS.push(() => {})` — runs hourly and after load (automations).
+- `COMPLETE_HOOKS.push((task, next) => {})` — after completeTask.
+- `logActivity(task, field, from, to, by)` — append to task.activity (Plane-style history). `updateTask(id, patch, {by: "automation"})` records the actor.
+- Command palette: define a global `openPalette()`; Ctrl/Cmd+K calls it if defined.
+- Engine.RELATIONS is a plain object: you may add kinds `{inverse, label}` at load.

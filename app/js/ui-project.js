@@ -1,0 +1,1082 @@
+/* Trellis project & saved-filter pages: header, views (list / kanban / table / gantt), project, area and
+   filter modals, sidebar project drag & drop. Clean-room implementation of the behaviour described in the
+   Vikunja and Mindwtr user documentation (projects, views, saved filters, sections, flow modes). */
+"use strict";
+(() => {
+  const DW = 30, RH = 34;           // gantt: px per day, px per row
+  const FOCUS_MAX = 5;              // priority (starred) projects across all projects
+  const FLOWS = [["parallel", "Parallel"], ["seq-all", "Sequential across sections"], ["seq-section", "Sequential within sections"], ["per-section", "Per section"]];
+  const SORTS = [["manual", "Manual"], ["title", "Title"], ["due", "Due date"], ["start", "Start date"], ["end", "End date"], ["priority", "Priority"], ["percent", "% done"], ["createdAt", "Created"], ["updatedAt", "Updated"]];
+  const KINDS = [["list", "List"], ["kanban", "Kanban"], ["table", "Table"], ["gantt", "Gantt"]];
+  const DEFAULT_COLS = ["done", "title", "priority", "tags", "due", "start", "end", "percent"];
+  const msDay = ms => (ms ? ymd(new Date(ms)) : null);
+  const TCOLS = {
+    done: { label: "Done", val: t => (isDoneStatus(t) ? 1 : 0), html: t => `<button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${isDoneStatus(t) ? "Mark not done" : "Complete"}">${ic("check")}</button>` },
+    num: { label: "#", val: t => t.num || null, html: t => { const p = S.projects[t.projectId]; return t.num ? `<span class="mono">${esc(p && p.identifier ? `${p.identifier}-${t.num}` : `#${t.num}`)}</span>` : ""; } },
+    title: { label: "Title", val: t => (t.title || "").toLowerCase(), html: t => `<span class="tb-title">${t.color ? `<span class="tdot" style="--tc:${esc(t.color)}"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}</span>` },
+    status: { label: "Status", val: t => t.status, html: t => esc(t.cancelled ? "Cancelled" : STATUS[t.status] || t.status) },
+    priority: { label: "Priority", val: t => t.priority || null, html: t => (t.priority ? `<span class="prio ${prioClass(t.priority)}">${esc(prioLabel(t.priority))}</span>` : "") },
+    tags: { label: "Tags", val: t => (t.tags || []).join(",") || null, html: t => (t.tags || []).map(l => `<span class="m-label" style="color:${esc(tagColor(l))}">#${esc(l)}</span>`).join(" ") },
+    contexts: { label: "Contexts", val: t => (t.contexts || []).join(",") || null, html: t => (t.contexts || []).map(c => `@${esc(c)}`).join(" ") },
+    assignee: { label: "Assignee", val: t => (t.assignee || "").toLowerCase() || null, html: t => esc(t.assignee || "") },
+    due: { label: "Due", val: t => t.due, html: t => `<span class="${isOpen(t) && t.due && dateOf(t.due) < today() ? "m-over" : ""}">${esc(fmtWhen(t.due))}</span>` },
+    start: { label: "Start", val: t => t.start, html: t => esc(fmtWhen(t.start)) },
+    end: { label: "End", val: t => t.end, html: t => esc(fmtWhen(t.end)) },
+    percent: { label: "% done", val: t => (isDoneStatus(t) ? 100 : t.percent || 0), html: t => { const v = isDoneStatus(t) ? 100 : t.percent || 0; return v ? `<span class="tb-pc"><i style="width:${v}%"></i></span>${v}%` : ""; } },
+    estimate: { label: "Estimate", val: t => t.estimate || null, html: t => esc(fmtEst(t.estimate)) },
+    doneAt: { label: "Done at", val: t => t.completedAt || null, html: t => esc(fmtDate(msDay(t.completedAt))) },
+    created: { label: "Created", val: t => t.createdAt || null, html: t => esc(fmtDate(msDay(t.createdAt))) },
+    updated: { label: "Updated", val: t => t.updatedAt || null, html: t => esc(fmtDate(msDay(t.updatedAt))) },
+  };
+  const LIST_VAL = { title: TCOLS.title.val, due: t => t.due, start: t => t.start, end: t => t.end, priority: t => t.priority || null, percent: TCOLS.percent.val, createdAt: t => t.createdAt || null, updatedAt: t => t.updatedAt || null };
+
+  /* ---------- small helpers ---------- */
+  const ui = () => (S.ui.pj = S.ui.pj || { pop: null, confirm: null, rename: null, focus: null, route: null });
+  const blank = v => v == null || v === "";
+  function cmpBy(getters) { // getters: [[fn, dir]] — empty values always sort last
+    return (a, b) => {
+      for (const [fn, dir] of getters) {
+        const x = fn(a), y = fn(b);
+        if (blank(x) || blank(y)) { if (blank(x) !== blank(y)) return blank(x) ? 1 : -1; continue; }
+        const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+        if (c) return dir === "desc" ? -c : c;
+      }
+      return (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id));
+    };
+  }
+  const manualCmp = vid => (a, b) => (a.order ?? (a.pos || {})[vid] ?? 1e9) - (b.order ?? (b.pos || {})[vid] ?? 1e9) || (a.createdAt || 0) - (b.createdAt || 0);
+  const posCmp = vid => (a, b) => ((a.pos || {})[vid] ?? 1e9) - ((b.pos || {})[vid] ?? 1e9) || (a.createdAt || 0) - (b.createdAt || 0);
+  const nl2br = s => esc(s).replace(/\r?\n/g, "<br>");
+  function focusLater(sel) { ui().focus = sel; const ae = document.activeElement; if (ae && ae.blur) ae.blur(); scheduleRender(); }
+
+  /* ---------- filters ---------- */
+  function fOpts(includeNulls) {
+    const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
+    const areas = {}; (S.settings.areas || []).forEach(a => { areas[a.id] = { name: a.name }; });
+    return { now: new Date(), projects, areas, includeNulls: !!includeNulls, weekStart: S.settings.weekStart || 1 };
+  }
+  function fCompile(q, includeNulls) {
+    q = String(q || "").trim();
+    if (!q) return { test: () => true, errors: [] };
+    if (typeof Filter === "undefined" || !Filter.compile) {
+      const m = q.match(/^done\s*=\s*(true|false)$/i);
+      return { test: m ? t => isDoneStatus(t) === (m[1].toLowerCase() === "true") : () => true, errors: [] };
+    }
+    try { const r = Filter.compile(q, fOpts(includeNulls)); const errors = r.errors || []; return { test: errors.length ? () => false : r.test, errors }; }
+    catch (e) { return { test: () => false, errors: [String((e && e.message) || e)] }; }
+  }
+  function fValidate(q) {
+    q = String(q || "").trim(); if (!q) return [];
+    const norm = r => {
+      if (r == null || r === true) return []; if (r === false) return ["This filter isn't valid."]; if (typeof r === "string") return [r];
+      const list = Array.isArray(r) ? r : r.ok === true || r.valid === true ? [] : r.errors || (r.error ? [r.error] : []);
+      return list.map(x => (typeof x === "string" ? x : (x && x.message) || String(x)));
+    };
+    if (typeof Filter !== "undefined" && typeof Filter.validate === "function") { try { return norm(Filter.validate(q, fOpts(false))); } catch (e) { return [String(e.message || e)]; } }
+    return fCompile(q).errors.map(String);
+  }
+
+  /* ---------- owners (project | saved filter) ---------- */
+  const filterById = id => (S.settings.filters || []).find(f => f.id === id);
+  function ensureViews(o, persist) {
+    let changed = false;
+    if (!Array.isArray(o.views) || !o.views.length) { o.views = defaultViews(); o.viewId = o.views[0].id; changed = true; }
+    if (!o.views.some(v => v.id === o.viewId)) { o.viewId = o.views[0].id; changed = true; }
+    if (changed) persist();
+    return o;
+  }
+  function routeOwner(route = S.route) {
+    if (!route) return null;
+    if (route.startsWith("project-")) { const p = S.projects[route.slice(8)]; return p && !p.deletedAt ? { kind: "project", o: ensureViews(p, () => saveProject(p)) } : null; }
+    if (route.startsWith("filter-")) { const f = filterById(route.slice(7)); return f ? { kind: "filter", o: ensureViews(f, saveSettings) } : null; }
+    return null;
+  }
+  const activeView = o => (o.views || []).find(v => v.id === o.viewId) || (o.views || [])[0];
+  const saveOwner = (kind, o) => (kind === "project" ? saveProject(o) : saveSettings());
+  const realOwner = (kind, id) => (kind === "project" ? S.projects[id] : filterById(id));
+  function ctxOf(el) {
+    const root = el && el.closest && el.closest("[data-pv]");
+    let kind, o, view;
+    if (root) { kind = root.dataset.ok; o = realOwner(kind, root.dataset.oid); if (o) view = (o.views || []).find(v => v.id === root.dataset.vid); }
+    if (!o) { const r = routeOwner(); if (!r) return null; kind = r.kind; o = r.o; }
+    view = view || activeView(o);
+    return { kind, o, view, ro: kind === "project" && o.status === "archived", save: () => saveOwner(kind, o) };
+  }
+  const ownerTasks = (kind, o) => (kind === "project" ? all().filter(t => t.projectId === o.id) : all().filter(fCompile(o.query, o.includeNulls).test));
+
+  /* ---------- routes ---------- */
+  ROUTES.push(route => {
+    const r = routeOwner(route); if (!r) return null;
+    const v = activeView(r.o) || {};
+    const wide = ["kanban", "table", "gantt"].includes(v.kind);
+    if (r.kind === "project") {
+      const p = r.o, ro = p.status === "archived";
+      return { kind: "project", pid: p.id, title: p.name, customHead: true, wide, noQuickAdd: ro, headKey: `${v.id}:${ro ? "ro" : "rw"}`, placeholder: `Add a task to ${p.name}`, get defaults() { return { projectId: p.id, status: "next" }; } };
+    }
+    const f = r.o;
+    return { kind: "savedfilter", fid: f.id, title: f.name, customHead: true, wide, noQuickAdd: true, headKey: v.id };
+  });
+  BODY.project = m => {
+    const p = S.projects[m.pid]; if (!p) return "";
+    const v = activeView(p);
+    let h = p.status === "archived" ? `<div class="banner pj-banner">${ic("archive")}<span>${p.completedAt ? "This project is completed" : p.cancelled ? "This project is cancelled" : "This project is archived"} and read-only.</span>${p.completedAt || p.cancelled ? `<button class="btn sm" data-act="pj-reactivate">Reactivate</button>` : `<button class="btn sm" data-act="pj-unarchive">Unarchive</button>`}</div>` : "";
+    return h + projectViewHTML(Object.assign({ kind: "project" }, p), v, ownerTasks("project", p));
+  };
+  BODY.savedfilter = m => {
+    const f = filterById(m.fid); if (!f) return "";
+    const errs = fValidate(f.query);
+    return (errs.length ? `<div class="banner">This filter has a problem: ${esc(errs[0])}</div>` : "") + projectViewHTML(Object.assign({ kind: "filter" }, f), activeView(f), ownerTasks("filter", f));
+  };
+
+  /* ---------- header (rendered into #viewHead above quick add) ---------- */
+  function tabsHTML(kind, o) {
+    return `<div class="tabs pj-tabs" role="tablist">${o.views.map(v => `<button class="tab ${v.id === o.viewId ? "on" : ""}" role="tab" aria-selected="${v.id === o.viewId}" data-act="pj-view" data-v="${esc(v.id)}">${ic(v.kind)}${esc(v.title || v.kind)}</button>`).join("")}<button class="tab pj-tab-manage" data-act="pj-views" title="Add, rename, filter or reorder views">${ic("edit")}Views</button></div>`;
+  }
+  function popHTML(name, inner, cls = "") { return ui().pop === name ? `<div class="pj-pop ${cls}" role="menu">${inner}</div>` : ""; }
+  const mi = (act, label, icon, extra = "") => `<button class="pj-mi" data-act="${act}" ${extra}>${icon ? ic(icon) : ""}<span>${label}</span></button>`;
+  function projectHeadHTML(p) {
+    const ts = all().filter(t => t.projectId === p.id), work = ts.filter(t => t.status !== "reference");
+    const open = work.filter(t => isOpen(t)).length, done = work.filter(t => isDoneStatus(t) && !t.cancelled).length;
+    const pct = work.length ? Math.round((done / work.length) * 100) : 0;
+    const st = p.status === "archived" ? (p.cancelled ? "cancelled" : p.completedAt ? "completed" : "archived") : p.status || "active";
+    const area = areaById(p.areaId), parent = p.parentId && S.projects[p.parentId];
+    const ro = p.status === "archived", u = ui(), T = today();
+    const chips = [];
+    if (area) chips.push(`<button class="chip btnchip" data-act="edit-area" data-id="${esc(area.id)}" title="Edit area"><span class="dot" style="background:${esc(area.color || "var(--muted)")};margin:0"></span>${esc(area.name)}</button>`);
+    if (parent) chips.push(`<button class="chip btnchip" data-act="nav" data-route="project-${esc(parent.id)}">${ic("folder")}${esc(parent.name)}</button>`);
+    chips.push(`<span class="chip pj-st st-${st}">${esc(st[0].toUpperCase() + st.slice(1))}</span>`);
+    chips.push(`<span class="chip">${open} open · ${pct}% done</span>`);
+    if (p.status === "active" && !Engine.projectHasNextAction(p, all())) chips.push(`<span class="chip warnchip" title="Add a next action so this project keeps moving">${ic("next")}No next action</span>`);
+    if (p.reviewAt) chips.push(`<span class="chip ${dateOf(p.reviewAt) <= T ? "warnchip" : ""}">${ic("review")}Review ${esc(fmtDate(p.reviewAt))}</span>`);
+    if (p.due) chips.push(`<span class="chip ${dateOf(p.due) < T && !ro ? "warnchip" : ""}">${ic("today")}Due ${esc(fmtDate(p.due))}</span>`);
+    if (p.focused) chips.push(`<span class="chip on">${ic("focus")}Priority</span>`);
+    const nTasks = ts.length;
+    let menu = "";
+    if (u.confirm === "pcomplete") menu = `<p class="pj-confirm">Complete “${esc(p.name)}”? ${open ? `Its ${open} open task${open === 1 ? "" : "s"} will be marked done.` : "It has no open tasks."}</p><div class="row-btns"><button class="btn primary sm" data-act="pj-complete">Complete project</button><button class="btn sm" data-act="pj-back">Back</button></div>`;
+    else if (u.confirm === "pdel") menu = `<p class="pj-confirm">Delete “${esc(p.name)}”${projectDescendants(p.id).length ? " and its sub-projects" : ""}? It moves to Trash for ${S.settings.trashDays || 30} days.</p><div class="stack"><button class="btn danger sm" data-act="pj-del" data-v="1">Move ${nTasks} task${nTasks === 1 ? "" : "s"} to Trash too</button><button class="btn sm" data-act="pj-del" data-v="0">Keep tasks (unassigned)</button><button class="btn sm" data-act="pj-back">Back</button></div>`;
+    else {
+      if (!ro) menu += mi("pj-complete-ask", "Complete project", "done") + mi("pj-cancel", "Cancel project", "x");
+      if (ro && (p.completedAt || p.cancelled)) menu += mi("pj-reactivate", "Reactivate", "review");
+      menu += ro ? (p.completedAt || p.cancelled ? "" : mi("pj-unarchive", "Unarchive", "archive")) : mi("pj-archive", "Archive", "archive");
+      menu += `<div class="pj-sep"></div>` + mi("pj-views", "Manage views", "table") + (!ro ? mi("new-project", "Create sub-project", "folder", `data-parent="${esc(p.id)}"`) : "") + mi("pj-dup", "Duplicate", "copy");
+      menu += mi("pj-focus", p.focused ? "Unstar priority project" : "Star as priority project", "focus") + mi("pj-fav", p.favorite ? "Remove from favourites" : "Add to favourites", "star");
+      menu += `<div class="pj-sep"></div>` + mi("pj-del-ask", "Delete", "trash", `class="pj-mi danger"`);
+    }
+    return `<div class="vh pj-head"><div class="pj-title"><h1><span class="pj-dot" style="background:${esc(p.color || areaColor(p.areaId) || "var(--muted)")}"></span>${esc(p.name)}${p.identifier ? ` <span class="pj-ident mono">${esc(p.identifier)}</span>` : ""}${p.favorite ? ` <span class="pj-fav" title="Favourite">${ic("star")}</span>` : ""}</h1>
+      <div class="pj-chips">${chips.join("")}</div>${p.notes ? `<div class="pj-notes">${nl2br(p.notes)}</div>` : ""}</div>
+      <div class="vh-actions pj-actions">${ro ? "" : `<button class="btn" data-act="edit-project" data-id="${esc(p.id)}">${ic("edit")}Edit</button>`}<span class="pj-popwrap"><button class="icon-btn" data-act="pj-pop" data-v="menu" aria-label="More project actions" aria-expanded="${u.pop === "menu"}">${ic("dots")}</button>${popHTML("menu", menu, "right")}</span></div></div>${tabsHTML("project", p)}`;
+  }
+  function filterHeadHTML(f) {
+    const u = ui(), home = S.settings.homeRoute === "filter-" + f.id;
+    return `<div class="vh pj-head"><div class="pj-title"><h1>${ic("filter", "i pj-ficon")}${esc(f.name)}${f.favorite ? ` <span class="pj-fav">${ic("star")}</span>` : ""}</h1>${f.description ? `<div class="pj-notes">${nl2br(f.description)}</div>` : ""}<div class="sub mono">${esc(f.query)}</div></div>
+      <div class="vh-actions pj-actions"><button class="btn" data-act="edit-filter" data-id="${esc(f.id)}">${ic("edit")}Edit filter</button><button class="icon-btn ${f.favorite ? "on" : ""}" data-act="pj-f-fav" aria-label="${f.favorite ? "Remove from favourites" : "Add to favourites"}" title="Favourite">${ic("star")}</button><button class="btn ${home ? "on" : ""}" data-act="pj-f-home" ${home ? "disabled" : ""}>${home ? "Home view" : "Set as home"}</button><button class="btn ${u.confirm === "fdel" ? "danger" : ""}" data-act="pj-f-del">${ic("trash")}${u.confirm === "fdel" ? "Confirm delete" : "Delete"}</button></div></div>${tabsHTML("filter", f)}`;
+  }
+  AFTER.push(m => {
+    const u = ui();
+    if (u.route !== S.route) { u.route = S.route; u.pop = null; u.confirm = null; u.rename = null; }
+    if (!m || (m.kind !== "project" && m.kind !== "savedfilter")) return;
+    const vh = $("#viewHead"); if (!vh) return;
+    let ph = $("#projHead", vh);
+    if (!ph) { ph = document.createElement("div"); ph.id = "projHead"; vh.prepend(ph); }
+    const html = m.kind === "project" ? projectHeadHTML(S.projects[m.pid]) : filterHeadHTML(filterById(m.fid));
+    if (ph.dataset.h !== html) { ph.innerHTML = html; ph.dataset.h = html; }
+    bindViews();
+    if (u.focus) { const el = $(u.focus); u.focus = null; if (el) el.focus(); }
+  });
+
+  /* ---------- projectViewHTML ---------- */
+  function projectViewHTML(owner, view, tasks) {
+    const kind = owner.kind === "filter" ? "filter" : "project";
+    const o = realOwner(kind, owner.id) || owner;
+    if (!view) return emptyHTML("list", "No views", "Add a view to see tasks here.");
+    const R = { kind, o, ro: kind === "project" && o.status === "archived" };
+    const errs = view.filter ? fValidate(view.filter) : [];
+    const inner = view.kind === "kanban" ? kanbanHTML(R, view, tasks) : view.kind === "table" ? tableHTML(R, view, tasks) : view.kind === "gantt" ? ganttHTML(R, view, tasks) : listViewHTML(R, view, tasks);
+    return `<div class="pv pv-${esc(view.kind)} ${R.ro ? "ro" : ""}" data-pv data-ok="${kind}" data-oid="${esc(o.id)}" data-vid="${esc(view.id)}">${errs.length ? `<div class="banner">This view's filter has a problem: ${esc(errs[0])}</div>` : ""}${inner}</div>`;
+  }
+  window.projectViewHTML = projectViewHTML;
+
+  /* ---------- list view (Mindwtr sections + Vikunja sort) ---------- */
+  const listSort = view => (view.sort && !Array.isArray(view.sort) && view.sort.by ? view.sort : { by: "manual", dir: "asc" });
+  function sortList(list, view, isP) {
+    const s = listSort(view);
+    if (s.by === "manual") return list.slice().sort(isP ? manualCmp(view.id) : (a, b) => posCmp(view.id)(a, b) || byDefault(a, b));
+    return list.slice().sort(cmpBy([[LIST_VAL[s.by] || LIST_VAL.title, s.dir]]));
+  }
+  function listGroups(R, view, tasks) {
+    const isP = R.kind === "project";
+    const shown = tasks.filter(fCompile(view.filter, R.o.includeNulls).test);
+    const main = sortList(shown.filter(t => t.status !== "reference"), view, isP);
+    const refs = shown.filter(t => t.status === "reference").sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+    const shownIds = new Set(shown.map(t => t.id));
+    const hiddenDone = tasks.filter(t => isDoneStatus(t) && !shownIds.has(t.id));
+    const groups = [];
+    if (isP) {
+      const secs = R.o.sections || [];
+      secs.forEach(s => groups.push({ sec: s, id: s.id, items: main.filter(t => t.sectionId === s.id) }));
+      const loose = main.filter(t => !secs.some(s => s.id === t.sectionId));
+      groups.push({ sec: null, id: "", items: loose });
+    } else groups.push({ sec: null, id: "", items: main });
+    return { groups, refs, hiddenDone };
+  }
+  function listViewHTML(R, view, tasks) {
+    const isP = R.kind === "project", p = R.o, u = ui();
+    const s = listSort(view), manual = s.by === "manual";
+    const canDrag = isP && manual && !R.ro;
+    const later = isP ? Engine.laterInSequence(p, all()) : new Set();
+    const { groups, refs, hiddenDone } = listGroups(R, view, tasks);
+    const rowOpts = t => ({ later: later.has(t.id), noProject: isP, drag: canDrag && !isDoneStatus(t) });
+    const sortLabel = (SORTS.find(x => x[0] === s.by) || SORTS[0])[1] + (manual ? "" : s.dir === "desc" ? " ↓" : " ↑");
+    const sortMenu = SORTS.map(([k, l]) => k === "manual" ? `<button class="pj-mi ${manual ? "on" : ""}" data-act="pj-sort" data-v="manual:asc">${l}</button>`
+      : `<div class="pj-sortrow"><span>${l}</span>${["asc", "desc"].map(d => `<button class="chip btnchip ${s.by === k && s.dir === d ? "on" : ""}" data-act="pj-sort" data-v="${k}:${d}">${d === "asc" ? (k === "title" ? "A–Z" : k === "createdAt" || k === "updatedAt" ? "Oldest" : k === "priority" || k === "percent" ? "Lowest" : "Earliest") : (k === "title" ? "Z–A" : k === "createdAt" || k === "updatedAt" ? "Newest" : k === "priority" || k === "percent" ? "Highest" : "Latest")}</button>`).join("")}</div>`).join("");
+    let h = `<div class="filters pj-toolbar">${isP ? `<label class="lbl">Flow <select class="ctl sm" data-act-change="pj-flow" ${R.ro ? "disabled" : ""} aria-label="Flow mode">${FLOWS.map(([k, l]) => `<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
+      <span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="sort" aria-expanded="${u.pop === "sort"}">${ic("list")}Sort: ${esc(sortLabel)}</button>${popHTML("sort", sortMenu)}</span></div>`;
+    h += `<div class="pj-list">`;
+    groups.forEach(g => {
+      const key = g.sec ? "sec-" + g.sec.id : "sec-none-" + p.id;
+      const collapsed = S.ui.expanded[key] === false;
+      const onlyLoose = isP ? !(p.sections || []).length : true;
+      let head = "";
+      if (!onlyLoose) {
+        const renaming = g.sec && u.rename === "sec:" + g.sec.id;
+        const flowTag = g.sec && p.flow === "per-section" ? `<button class="chip btnchip pj-secflow" data-act="pj-sec-flow" data-v="${esc(g.sec.id)}" ${R.ro ? "disabled" : ""} title="Section flow mode">${g.sec.flow === "sequential" ? "Sequential" : "Parallel"}</button>` : "";
+        const tools = g.sec && !R.ro ? `<span class="pj-sectools">${u.confirm === "secdel:" + g.sec.id ? `<button class="btn danger sm" data-act="pj-sec-del" data-v="${esc(g.sec.id)}">Delete section</button><button class="btn sm" data-act="pj-back">Keep</button>` : `<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${esc(g.sec.id)}" aria-label="Rename section" title="Rename">${ic("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${esc(g.sec.id)}" aria-label="Delete section" title="Delete section (tasks move to No section)">${ic("trash")}</button>`}</span>` : "";
+        head = `<div class="group-h pj-sec-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse section">${ic("arrowr")}</button>${renaming ? `<form data-form="pj-sec-name" data-v="${esc(g.sec.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(g.sec.name)}" aria-label="Section name"></form>` : `<span>${g.sec ? esc(g.sec.name) : "No section"}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools}</div>`;
+      }
+      h += `<div class="group pj-sec">${head}${collapsed ? "" : `<div class="list pj-sec-list" data-sec="${esc(g.id)}">${g.items.map(t => rowHTML(t, rowOpts(t))).join("")}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? "Drop tasks here" : "No tasks"}</p>` : ""}</div>`}</div>`;
+    });
+    h += `</div>`;
+    const totalShown = groups.reduce((n, g) => n + g.items.length, 0);
+    if (!totalShown && !refs.length) h += isP ? emptyHTML("list", R.ro ? "Nothing here" : "No tasks yet", R.ro ? "This project has no open tasks." : "Add the first next action above.") : emptyHTML("filter", "No matching tasks", "Nothing matches this filter right now.");
+    if (isP && !R.ro) h += `<form class="inline-add" data-form="pj-add-sec"><input class="ctl" name="name" placeholder="+ Add section" aria-label="Add section"></form>`;
+    if (refs.length) {
+      const key = "refs-" + view.id, collapsed = S.ui.expanded[key] === false;
+      h += `<div class="group pj-refs"><div class="group-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse references">${ic("arrowr")}</button>${ic("ref")} References<span class="n">${refs.length}</span></div>${collapsed ? "" : listHTML(refs, { noProject: isP })}</div>`;
+    }
+    h += doneToggle("pv-" + view.id, hiddenDone, { noProject: isP });
+    return h;
+  }
+  /** Reorder (and optionally re-section) a task in a project's list view. index = position among the target group's visible rows. */
+  function listReorder(pid, vid, taskId, secId, index) {
+    const p = S.projects[pid], t = S.tasks[taskId]; if (!p || !t || p.status === "archived") return false;
+    const view = (p.views || []).find(v => v.id === vid) || activeView(p);
+    const secs = p.sections || [];
+    secId = secId && secs.some(s => s.id === secId) ? secId : null;
+    const { groups } = listGroups({ kind: "project", o: p }, view, all().filter(x => x.projectId === pid));
+    const g = groups.find(x => (x.id || null) === secId) || { items: [] };
+    const ids = g.items.map(x => x.id).filter(id => id !== taskId);
+    ids.splice(Math.max(0, Math.min(index, ids.length)), 0, taskId);
+    ids.forEach((id, i) => {
+      const x = S.tasks[id]; const pos = Object.assign({}, x.pos || {}, { [vid]: i });
+      const changed = x.order !== i || (x.pos || {})[vid] !== i || (id === taskId && (x.sectionId || null) !== secId);
+      if (!changed) return;
+      x.order = i; x.pos = pos; if (id === taskId) x.sectionId = secId; saveTask(x);
+    });
+    return true;
+  }
+
+  /* ---------- kanban (Vikunja buckets) ---------- */
+  const defBucket = v => (v.buckets.some(b => b.id === v.defaultBucket) ? v.defaultBucket : v.buckets[0] && v.buckets[0].id);
+  function bucketOf(v, t) {
+    const ids = v.buckets.map(b => b.id);
+    let b = (t.buckets || {})[v.id]; if (!ids.includes(b)) b = null;
+    const done = v.doneBucket && ids.includes(v.doneBucket) ? v.doneBucket : null;
+    if (done) { if (isDoneStatus(t)) return done; if (b === done) return defBucket(v); }
+    return b || (isDoneStatus(t) && done) || defBucket(v);
+  }
+  const kanbanTasks = (R, v, tasks) => tasks.filter(fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
+  function kanbanGroups(R, v, tasks) {
+    const g = {}; v.buckets.forEach(b => { g[b.id] = []; });
+    kanbanTasks(R, v, tasks).forEach(t => { const b = bucketOf(v, t); if (g[b]) g[b].push(t); });
+    Object.values(g).forEach(list => list.sort(posCmp(v.id)));
+    return g;
+  }
+  function cardHTML(t, R) {
+    const T = today(), done = isDoneStatus(t), over = isOpen(t) && t.due && dateOf(t.due) < T;
+    const cover = t.coverId && (t.attachments || []).find(a => a.id === t.coverId);
+    const p = S.projects[t.projectId], meta = [];
+    if (t.due) meta.push(`<span class="${over ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}">${over ? ic("clock") : ic("today")}${esc(fmtWhen(t.due))}</span>`);
+    if (t.priority && S.settings.priorities !== false && t.priority >= 2) meta.push(`<span class="prio ${prioClass(t.priority)}">${esc(prioLabel(t.priority))}</span>`);
+    (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))}">#${esc(l)}</span>`));
+    if ((t.steps || []).length) { const d = t.steps.filter(s => s.done).length; meta.push(`<span class="${d === t.steps.length ? "m-today" : ""}">${ic("steps")}${d}/${t.steps.length}</span>`); }
+    if (t.percent && !done) meta.push(`<span>${t.percent}%</span>`);
+    if ((t.comments || []).length) meta.push(`<span title="Comments">${ic("note")}${t.comments.length}</span>`);
+    if (t.assignee) meta.push(`<span>${ic("person")}${esc(t.assignee)}</span>`);
+    if (R.kind === "filter" && p) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}</span>`);
+    const ref = p && p.identifier && t.num ? `<span class="mono kb-ref">${esc(p.identifier)}-${t.num}</span>` : "";
+    return `<div class="kb-card ${done ? "is-done" : ""} ${t.color ? "has-color" : ""}" data-act="open" data-id="${t.id}" data-kb-card="${t.id}" ${R.ro || window.Sortable ? "" : `draggable="true"`} ${t.color ? `style="--tc:${esc(t.color)}"` : ""}>${cover ? `<img class="kb-cover" src="/_blob/${esc(cover.id)}" alt="">` : ""}<div class="kb-title">${ref}${done ? ic("check", "i kb-done") : ""}${esc(t.title) || "<em>Untitled</em>"}</div>${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>`;
+  }
+  function kanbanHTML(R, v, tasks) {
+    const u = ui(), canAdd = R.kind === "project" && !R.ro;
+    if (!v.buckets || !v.buckets.length) v.buckets = [];
+    const groups = kanbanGroups(R, v, tasks);
+    const def = defBucket(v), always = !!S.settings.alwaysShowBucketCount || true;
+    const cols = v.buckets.map((b, i) => {
+      const list = groups[b.id] || [], n = list.length, lim = +b.limit || 0, full = lim > 0 && n >= lim;
+      const count = lim > 0 ? `${n}/${lim}` : always ? String(n) : "";
+      if (b.collapsed) return `<div class="kb-col collapsed" data-bucket="${esc(b.id)}"><button class="kb-collapsed-btn" data-act="pj-b-collapse" data-v="${esc(b.id)}" title="Expand column"><span>${esc(b.name)}</span><span class="n ${full ? "full" : ""}">${esc(count)}</span></button></div>`;
+      const pop = `pop-b:${b.id}`;
+      const renaming = u.rename === "b:" + b.id;
+      const menu = popHTML(pop, `<form data-form="pj-b-limit" data-v="${esc(b.id)}" class="pj-limit"><label class="lbl">WIP limit <input class="ctl sm" type="number" min="0" name="limit" value="${lim || ""}" placeholder="None" aria-label="WIP limit"></label><button class="btn sm">Set</button></form>
+        ${mi("pj-b-rename", "Rename", "edit", `data-v="${esc(b.id)}"`)}${mi("pj-b-done", v.doneBucket === b.id ? "Unmark as done column" : "Mark as done column", "done", `data-v="${esc(b.id)}"`)}${def === b.id && v.defaultBucket === b.id ? "" : mi("pj-b-default", "Make default column", "inbox", `data-v="${esc(b.id)}"`)}${mi("pj-b-collapse", "Collapse", "arrowd", `data-v="${esc(b.id)}"`)}
+        ${i > 0 ? mi("pj-b-move", "Move left", "", `data-v="${esc(b.id)}" data-d="-1"`) : ""}${i < v.buckets.length - 1 ? mi("pj-b-move", "Move right", "", `data-v="${esc(b.id)}" data-d="1"`) : ""}
+        <div class="pj-sep"></div>${v.buckets.length > 1 ? (u.confirm === "bdel:" + b.id ? `<p class="pj-confirm">Its ${n} task${n === 1 ? "" : "s"} move to the default column.</p><button class="btn danger sm" data-act="pj-b-del" data-v="${esc(b.id)}">Delete column</button>` : mi("pj-b-del-ask", "Delete", "trash", `data-v="${esc(b.id)}"`)) : `<p class="muted pj-confirm">The last column can't be deleted.</p>`}`);
+      return `<div class="kb-col ${full ? "is-full" : ""}" data-bucket="${esc(b.id)}">
+        <div class="kb-h">${renaming ? `<form data-form="pj-b-name" data-v="${esc(b.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(b.name)}" aria-label="Column name"></form>` : `<button class="kb-name" ${R.ro ? "disabled" : `data-act="pj-b-rename" data-v="${esc(b.id)}"`} title="Rename">${esc(b.name)}</button>`}
+          ${count ? `<span class="n kb-count ${full ? "full" : ""}" title="${lim ? `Limit ${lim}` : "Tasks"}">${esc(count)}</span>` : ""}${v.doneBucket === b.id ? `<span class="kb-role" title="Tasks moved here are marked done">${ic("check")}Done</span>` : ""}${def === b.id ? `<span class="kb-role" title="New tasks land here">Default</span>` : ""}
+          <span class="sp"></span>${R.ro ? "" : `<span class="pj-popwrap"><button class="icon-btn sm" data-act="pj-pop" data-v="${esc(pop)}" aria-label="Column options">${ic("dots")}</button>${menu}</span>`}</div>
+        <div class="kb-body" data-bucket="${esc(b.id)}">${list.map(t => cardHTML(t, R)).join("")}</div>
+        ${canAdd ? `<form class="kb-add" data-form="pj-add-card" data-v="${esc(b.id)}"><input class="ctl sm" name="t" placeholder="${full ? `Full (limit ${lim})` : "+ Add a card"}" ${full ? "disabled" : ""} aria-label="Add a card to ${esc(b.name)}"></form>` : ""}</div>`;
+    }).join("");
+    return `<div class="kanban-wrap"><div class="kb" data-vid="${esc(v.id)}">${cols}${R.ro ? "" : `<div class="kb-col kb-new"><form data-form="pj-add-col"><input class="ctl sm" name="name" placeholder="+ Add a column" aria-label="Add a column"></form></div>`}</div></div>`;
+  }
+  /** Move a card. Returns true when the move was applied, false when refused (full column, read-only). */
+  function kanbanMove(kind, oid, vid, taskId, toBucket, index) {
+    const o = realOwner(kind, oid), t = S.tasks[taskId]; if (!o || !t) return false;
+    if (kind === "project" && o.status === "archived") return false;
+    const v = (o.views || []).find(x => x.id === vid); if (!v || !v.buckets.some(b => b.id === toBucket)) return false;
+    const R = { kind, o };
+    const groups = kanbanGroups(R, v, ownerTasks(kind, o));
+    const from = bucketOf(v, t), b = v.buckets.find(x => x.id === toBucket);
+    const lim = +b.limit || 0;
+    if (from !== toBucket && lim > 0 && (groups[toBucket] || []).length >= lim) { toast(`That column is full (limit ${lim})`); return false; }
+    const ids = (groups[toBucket] || []).map(x => x.id).filter(id => id !== taskId);
+    ids.splice(Math.max(0, Math.min(index == null ? ids.length : index, ids.length)), 0, taskId);
+    t.buckets = Object.assign({}, t.buckets, { [v.id]: toBucket });
+    ids.forEach((id, i) => { const x = S.tasks[id]; if (id !== taskId && (x.pos || {})[v.id] === i) return; x.pos = Object.assign({}, x.pos, { [v.id]: i }); if (id !== taskId) saveTask(x); });
+    saveTask(t);
+    const done = v.doneBucket && v.buckets.some(x => x.id === v.doneBucket) ? v.doneBucket : null;
+    if (done && toBucket === done && !isDoneStatus(t)) completeTask(t.id);
+    else if (done && from === done && toBucket !== done && isDoneStatus(t)) { reopenTask(t.id); t.buckets = Object.assign({}, t.buckets, { [v.id]: toBucket }); saveTask(t); }
+    return true;
+  }
+  function bucketAction(el, fn) { const c = ctxOf(el); if (!c || c.ro) return; const b = (c.view.buckets || []).find(x => x.id === el.dataset.v); if (!b) return; fn(c, b); c.save(); }
+  function deleteBucket(c, b) {
+    const v = c.view; if (v.buckets.length <= 1) { toast("A board needs at least one column."); return; }
+    const idx = v.buckets.indexOf(b);
+    v.buckets.splice(idx, 1);
+    if (v.doneBucket === b.id) v.doneBucket = null;
+    if (v.defaultBucket === b.id) v.defaultBucket = v.buckets[0].id;
+    const def = defBucket(v);
+    all().forEach(t => { if ((t.buckets || {})[v.id] === b.id) { t.buckets = Object.assign({}, t.buckets, { [v.id]: def }); saveTask(t); } });
+  }
+
+  /* ---------- table ---------- */
+  const tableSort = v => (Array.isArray(v.sort) ? v.sort.filter(s => TCOLS[s[0]]) : []);
+  function tableHTML(R, v, tasks) {
+    const u = ui();
+    const cols = (Array.isArray(v.cols) && v.cols.length ? v.cols : DEFAULT_COLS).filter(c => TCOLS[c]);
+    const sort = tableSort(v);
+    let rows = tasks.filter(fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
+    rows = rows.sort(sort.length ? cmpBy(sort.map(([c, d]) => [TCOLS[c].val, d])) : (a, b) => isDoneStatus(a) - isDoneStatus(b) || (R.kind === "project" ? manualCmp(v.id)(a, b) : byDefault(a, b)));
+    const picker = popHTML("cols", `<div class="pj-colpick">${Object.keys(TCOLS).map(k => `<label><input type="checkbox" data-act-change="pj-tcol" data-v="${k}" ${cols.includes(k) ? "checked" : ""}> ${esc(TCOLS[k].label)}</label>`).join("")}</div>`);
+    const th = cols.map(c => { const i = sort.findIndex(s => s[0] === c); const s = sort[i]; return `<th class="${s ? "sorted" : ""} tc-${c}" data-act="pj-tsort" data-v="${c}" title="Click to sort; Ctrl/Cmd or Shift-click to add a secondary sort" aria-sort="${s ? (s[1] === "asc" ? "ascending" : "descending") : "none"}">${esc(TCOLS[c].label)}${s ? `<span class="tb-arrow">${s[1] === "asc" ? "▲" : "▼"}${sort.length > 1 ? `<sub>${i + 1}</sub>` : ""}</span>` : ""}</th>`; }).join("");
+    const body = rows.map(t => `<tr data-act="open" data-id="${t.id}" class="${isDoneStatus(t) ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""}">${cols.map(c => `<td class="tc-${c}">${TCOLS[c].html(t)}</td>`).join("")}</tr>`).join("");
+    return `<div class="filters pj-toolbar"><span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="cols" aria-expanded="${u.pop === "cols"}">${ic("table")}Columns</button>${picker}</span>${sort.length ? `<button class="btn sm" data-act="pj-tsort-clear">Clear sort</button><span class="muted">${sort.map(([c, d]) => `${esc(TCOLS[c].label)} ${d === "asc" ? "↑" : "↓"}`).join(", then ")}</span>` : ""}</div>
+      <div class="tb-wrap"><table class="tb"><thead><tr>${th}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="muted">No tasks to show.</td></tr>`}</tbody></table></div>
+      ${R.kind === "project" && !R.ro ? `<form class="inline-add" data-form="pj-add-row"><input class="ctl" name="t" placeholder="+ Add a task" aria-label="Add a task"></form>` : ""}`;
+  }
+
+  /* ---------- gantt ---------- */
+  function span(t) {
+    const s = t.start ? dateOf(t.start) : null, e = t.end ? dateOf(t.end) : t.due ? dateOf(t.due) : null;
+    if (s && e) return s <= e ? { s, e, fade: "" } : { s: e, e: s, fade: "" };
+    if (s) return { s, e: s, fade: "r" };
+    if (e) return { s: e, e, fade: "l" };
+    return null;
+  }
+  const PRIO_COLOR = p => (p >= 4 ? "var(--p1)" : p === 3 ? "var(--p2)" : p === 2 ? "var(--p3)" : null);
+  function barColor(t, R) { const p = S.projects[t.projectId]; return t.color || PRIO_COLOR(t.priority || 0) || (R.kind === "project" ? R.o.color : p && p.color) || "var(--accent)"; }
+  function ganttRange(v) {
+    const T = today(); let from = (v.range && v.range.from) || addDays(T, -7), to = (v.range && v.range.to) || addDays(T, 30);
+    if (to < from) [from, to] = [to, from];
+    let n = diffDays(from, to) + 1; if (n > 400) { n = 400; to = addDays(from, 399); }
+    return { from, to, n };
+  }
+  function ganttRows(R, v, tasks) {
+    const shown = tasks.filter(fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
+    const dated = shown.filter(span), undated = shown.filter(t => !span(t));
+    const ids = new Set(dated.map(t => t.id));
+    const kidsOf = t => (t.relations || []).filter(r => r.kind === "subtask" && ids.has(r.taskId) && r.taskId !== t.id).map(r => S.tasks[r.taskId]).filter(Boolean);
+    const child = new Set(); dated.forEach(t => kidsOf(t).forEach(k => child.add(k.id)));
+    const order = (a, b) => span(a).s.localeCompare(span(b).s) || (a.createdAt || 0) - (b.createdAt || 0);
+    const rows = [], seen = new Set();
+    const hide = t => { if (seen.has(t.id)) return; seen.add(t.id); kidsOf(t).forEach(hide); };
+    const extent = (t, vis = new Set()) => { if (vis.has(t.id)) return null; vis.add(t.id); let s = span(t); s = s && { s: s.s, e: s.e }; kidsOf(t).forEach(k => { const x = extent(k, vis); if (x) s = s ? { s: x.s < s.s ? x.s : s.s, e: x.e > s.e ? x.e : s.e } : x; }); return s; };
+    const walk = (t, depth) => {
+      if (seen.has(t.id)) return; seen.add(t.id);
+      const kids = kidsOf(t).filter(k => !seen.has(k.id)).sort(order);
+      const key = `g-${v.id}-${t.id}`, open = S.ui.expanded[key] !== false;
+      rows.push({ t, depth, group: kids.length > 0, key, open, ext: kids.length ? extent(t) : null });
+      kids.forEach(k => (open ? walk(k, depth + 1) : hide(k)));
+    };
+    dated.filter(t => !child.has(t.id)).sort(order).forEach(t => walk(t, 0));
+    dated.filter(t => !seen.has(t.id)).sort(order).forEach(t => walk(t, 0)); // cycles
+    return { rows, undated };
+  }
+  function ganttHTML(R, v, tasks) {
+    const T = today(), { from, to, n } = ganttRange(v);
+    const { rows, undated } = ganttRows(R, v, tasks);
+    const W = n * DW, idx = {};
+    let days = "", months = "", m0 = null, mStart = 0;
+    for (let i = 0; i < n; i++) {
+      const d = addDays(from, i), dt = parseYmd(d), wk = dt.getDay() === 0 || dt.getDay() === 6;
+      days += `<div class="g-day ${wk ? "wk" : ""} ${d === T ? "today" : ""}" style="left:${i * DW}px">${dt.getDate()}</div>`;
+      const mk = d.slice(0, 7);
+      if (mk !== m0 || i === n - 1) {
+        const endI = mk !== m0 ? i : i + 1;
+        if (m0) months += `<div class="g-month" style="left:${mStart * DW}px;width:${(endI - mStart) * DW}px">${esc(parseYmd(m0 + "-01").toLocaleDateString(undefined, { month: "short", year: "numeric" }))}</div>`;
+        if (mk !== m0) { m0 = mk; mStart = i; if (i === n - 1) months += `<div class="g-month" style="left:${i * DW}px;width:${DW}px"></div>`; }
+      }
+    }
+    const pos = (s, e) => { const a = diffDays(from, s), b = diffDays(from, e); return { a, b, left: a * DW, width: (b - a + 1) * DW, visible: b >= 0 && a <= n - 1 }; };
+    let body = "";
+    rows.forEach((r, i) => {
+      idx[r.t.id] = i;
+      const t = r.t, sp = span(t), done = isDoneStatus(t), pct = done ? 100 : t.percent || 0;
+      let bar = "";
+      if (r.group && r.ext) {
+        const g = pos(r.ext.s, r.ext.e);
+        if (g.visible) bar = `<div class="g-sum" style="left:${g.left}px;width:${g.width}px;--bc:${esc(barColor(t, R))}" title="${esc(t.title)} · ${esc(fmtDate(r.ext.s))} → ${esc(fmtDate(r.ext.e))}" data-gsum="${t.id}"></div>`;
+      } else {
+        const g = pos(sp.s, sp.e);
+        if (g.visible) bar = `<div class="g-bar ${sp.fade ? "fade-" + sp.fade : ""} ${done ? "done" : ""}" data-gbar="${t.id}" style="left:${g.left}px;width:${g.width}px;--bc:${esc(barColor(t, R))}" title="${esc(t.title)} · ${esc(fmtDate(sp.s))}${sp.e !== sp.s ? " → " + esc(fmtDate(sp.e)) : ""}${sp.fade ? " (open-ended)" : ""}. Drag to move, drag the right edge to resize, double-click to open."><i style="width:${pct}%"></i><span class="g-lbl">${esc(t.title)}</span>${R.ro ? "" : `<b class="g-rs" data-grs aria-hidden="true"></b>`}</div>`;
+        else bar = `<span class="g-off ${diffDays(from, sp.s) < 0 ? "l" : "r"}">${diffDays(from, sp.s) < 0 ? "◂" : "▸"} ${esc(fmtDate(sp.s))}</span>`;
+      }
+      body += `<div class="g-row ${r.group ? "g-group" : ""}"><div class="g-name" style="padding-left:${8 + r.depth * 14}px">${r.group ? `<button class="twisty ${r.open ? "open" : ""}" data-act="pj-twist" data-v="${esc(r.key)}" aria-label="Toggle subtasks">${ic("arrowr")}</button>` : ""}<button class="g-open ${done ? "is-done" : ""}" data-act="open" data-id="${t.id}" title="${esc(t.title)}">${esc(t.title) || "Untitled"}</button></div><div class="g-track" style="width:${W}px">${bar}</div></div>`;
+    });
+    // relation arrows (precedes / blocking) as elbow lines
+    let paths = "";
+    rows.forEach(r => (r.t.relations || []).forEach(rel => {
+      if (rel.kind !== "precedes" && rel.kind !== "blocking") return;
+      const j = idx[rel.taskId]; if (j == null) return;
+      const A = rows[idx[r.t.id]], B = rows[j];
+      const sa = A.group && A.ext ? A.ext : span(A.t), sb = B.group && B.ext ? B.ext : span(B.t);
+      const x1 = (diffDays(from, sa.e) + 1) * DW, y1 = idx[r.t.id] * RH + RH / 2, x2 = diffDays(from, sb.s) * DW, y2 = j * RH + RH / 2;
+      const mx = x1 + 8;
+      paths += `<path d="M${x1} ${y1} H${mx} V${y2} H${Math.max(x2 - 1, mx - 6)}" class="g-arrow ${rel.kind}" marker-end="url(#gah-${esc(v.id)})"><title>${esc(Engine.RELATIONS[rel.kind].label)}</title></path>`;
+    }));
+    const todayI = diffDays(from, T);
+    const ctl = `<div class="filters pj-toolbar g-ctl"><label class="lbl">From <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="from" value="${from}"></label><label class="lbl">To <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="to" value="${to}"></label><label class="lbl pj-check"><input type="checkbox" data-act-change="pj-gundated" ${v.showUndated ? "checked" : ""}> Show tasks without dates</label></div>`;
+    let h = ctl + `<div class="g-wrap"><div class="g-grid" style="width:calc(var(--gn) + ${W}px)">
+      <div class="g-head"><div class="g-corner">Task</div><div class="g-scale" style="width:${W}px"><div class="g-months">${months}</div><div class="g-days">${days}</div></div></div>
+      <div class="g-body" style="--dw:${DW}px">${body || `<div class="g-row"><div class="g-name muted">No dated tasks</div><div class="g-track" style="width:${W}px"></div></div>`}
+        <svg class="g-arrows" width="${W}" height="${Math.max(1, rows.length) * RH}" aria-hidden="true"><defs><marker id="gah-${esc(v.id)}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" class="g-ah"/></marker></defs>${paths}</svg>
+        ${todayI >= 0 && todayI < n ? `<div class="g-today" style="left:calc(var(--gn) + ${todayI * DW + DW / 2}px)" title="Today"></div>` : ""}</div></div></div>`;
+    if (v.showUndated) h += `<div class="group"><div class="group-h">Without dates<span class="n">${undated.length}</span></div>${undated.length ? listHTML(undated.sort(byDefault), { noProject: R.kind === "project" }) : `<p class="muted">Every task here has a date.</p>`}</div>`;
+    if (R.kind === "project" && !R.ro) h += `<form class="inline-add" data-form="pj-add-gantt"><input class="ctl" name="t" placeholder="+ Add a task starting today" aria-label="Add a task to the timeline"></form>`;
+    return h;
+  }
+  function ganttApply(id, mode, days) {
+    const t = S.tasks[id]; if (!t || !days) return false;
+    const patch = {};
+    if (mode === "move") ["start", "end", "due"].forEach(k => { if (t[k]) patch[k] = addDays(t[k], days); });
+    else {
+      const k = t.end ? "end" : t.due ? "due" : null;
+      if (k) { let v = addDays(t[k], days); if (t.start && dateOf(v) < dateOf(t.start)) v = dateOf(t.start) + (hasTime(v) ? v.slice(10) : ""); patch[k] = v; }
+      else if (t.start) patch.end = addDays(dateOf(t.start), Math.max(0, days));
+    }
+    if (!Object.keys(patch).length) return false;
+    updateTask(id, patch);
+    return true;
+  }
+
+  /* ---------- binding after render (drag & drop) ---------- */
+  let sortables = [];
+  function bindViews() {
+    sortables.forEach(s => { try { s.destroy(); } catch (e) {} }); sortables = [];
+    $$("[data-pv]").forEach(root => {
+      if (root.classList.contains("ro")) return;
+      const kind = root.dataset.ok, oid = root.dataset.oid, vid = root.dataset.vid;
+      if (window.Sortable && root.classList.contains("pv-kanban")) {
+        root.querySelectorAll(".kb-body").forEach(el => {
+          sortables.push(window.Sortable.create(el, {
+            group: "kb-" + vid, animation: 150, draggable: ".kb-card",
+            onStart: () => { S.dragging = true; },
+            onMove: evt => { if (evt.from === evt.to) return true; const col = evt.to.closest(".kb-col"); return !(col && col.classList.contains("is-full")) || (toast(`That column is full (limit ${limitOf(kind, oid, vid, evt.to.dataset.bucket)})`), false); },
+            onEnd: evt => { S.dragging = false; kanbanMove(kind, oid, vid, evt.item.dataset.kbCard, evt.to.dataset.bucket, evt.newDraggableIndex ?? evt.newIndex); renderBody(); },
+          }));
+        });
+      }
+      if (root.classList.contains("pv-gantt")) bindGantt(root);
+    });
+  }
+  function limitOf(kind, oid, vid, bid) { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); return b ? b.limit : 0; }
+  function bindGantt(root) {
+    root.querySelectorAll("[data-gbar]").forEach(bar => {
+      bar.addEventListener("dblclick", () => openDrawer(bar.dataset.gbar));
+      bar.addEventListener("pointerdown", e => {
+        if (e.button !== 0) return;
+        const mode = e.target.closest("[data-grs]") ? "resize" : "move";
+        const x0 = e.clientX, left0 = parseFloat(bar.style.left), w0 = parseFloat(bar.style.width);
+        let days = 0;
+        S.dragging = true; bar.classList.add("dragging");
+        try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+        const mv = ev => {
+          days = Math.round((ev.clientX - x0) / DW);
+          if (mode === "move") bar.style.left = left0 + days * DW + "px";
+          else { days = Math.max(days, -Math.round(w0 / DW) + 1); bar.style.width = w0 + days * DW + "px"; }
+        };
+        const up = () => {
+          bar.removeEventListener("pointermove", mv); bar.removeEventListener("pointerup", up); bar.removeEventListener("pointercancel", up);
+          S.dragging = false; bar.classList.remove("dragging");
+          if (!ganttApply(bar.dataset.gbar, mode, days)) renderBody();
+        };
+        bar.addEventListener("pointermove", mv); bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
+        e.preventDefault();
+      });
+    });
+  }
+  // HTML5 drag & drop: list rows, kanban cards (when Sortable is absent), sidebar projects
+  const dnd = { kind: null, id: null, over: null };
+  const clearOver = () => { $$(".pj-over,.pj-over-before,.pj-over-after").forEach(x => x.classList.remove("pj-over", "pj-over-before", "pj-over-after")); };
+  function dropIndex(container, itemSel, y, selfId) {
+    const items = [...container.querySelectorAll(itemSel)].filter(x => (x.dataset.dragTask || x.dataset.kbCard) !== selfId);
+    let i = 0; for (const it of items) { const r = it.getBoundingClientRect(); if (y > r.top + r.height / 2) i++; else break; }
+    return { i, items };
+  }
+  document.addEventListener("dragstart", e => {
+    const row = e.target.closest && e.target.closest(".pj-list [data-drag-task]");
+    const card = e.target.closest && e.target.closest(".kb-card[data-kb-card]");
+    const proj = e.target.closest && e.target.closest("[data-proj-drag]");
+    if (row) { dnd.kind = "row"; dnd.id = row.dataset.dragTask; S.dragging = true; }
+    else if (card && !window.Sortable) { dnd.kind = "card"; dnd.id = card.dataset.kbCard; S.dragging = true; }
+    else if (proj) { dnd.kind = "proj"; dnd.id = proj.dataset.projDrag; }
+    else return;
+    try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dnd.id); } catch (err) {}
+    (row || card || proj).classList.add("pj-dragging");
+  });
+  document.addEventListener("dragover", e => {
+    if (!dnd.kind) return;
+    clearOver();
+    if (dnd.kind === "row") {
+      const list = e.target.closest(".pj-sec-list"); if (!list) return;
+      e.preventDefault(); const { i, items } = dropIndex(list, "[data-drag-task]", e.clientY, dnd.id);
+      if (items[i]) items[i].classList.add("pj-over-before"); else if (items.length) items[items.length - 1].classList.add("pj-over-after"); else list.classList.add("pj-over");
+    } else if (dnd.kind === "card") {
+      const body = e.target.closest(".kb-col:not(.kb-new)"); if (!body) return;
+      e.preventDefault(); body.classList.add("pj-over");
+    } else if (dnd.kind === "proj") {
+      const area = e.target.closest("[data-area-drop]"), proj = e.target.closest("[data-proj-drag]");
+      if (area) { e.preventDefault(); area.classList.add("pj-over"); }
+      else if (proj && proj.dataset.projDrag !== dnd.id) { e.preventDefault(); proj.classList.add("pj-over"); }
+    }
+  });
+  document.addEventListener("drop", e => {
+    if (!dnd.kind) return;
+    const k = dnd.kind, id = dnd.id; clearOver();
+    if (k === "row") {
+      const list = e.target.closest(".pj-sec-list"), root = e.target.closest("[data-pv]"); if (!list || !root) return;
+      e.preventDefault(); const { i } = dropIndex(list, "[data-drag-task]", e.clientY, id);
+      listReorder(root.dataset.oid, root.dataset.vid, id, list.dataset.sec || null, i);
+    } else if (k === "card") {
+      const col = e.target.closest(".kb-col:not(.kb-new)"), root = e.target.closest("[data-pv]"); if (!col || !root) return;
+      e.preventDefault(); const body = col.querySelector(".kb-body"); const { i } = body ? dropIndex(body, ".kb-card", e.clientY, id) : { i: 0 };
+      kanbanMove(root.dataset.ok, root.dataset.oid, root.dataset.vid, id, col.dataset.bucket, i);
+    } else if (k === "proj") {
+      const area = e.target.closest("[data-area-drop]"), proj = e.target.closest("[data-proj-drag]");
+      if (area) { e.preventDefault(); moveProjectToArea(id, area.dataset.areaDrop || null); }
+      else if (proj) { e.preventDefault(); nestProject(id, proj.dataset.projDrag); }
+    }
+  });
+  document.addEventListener("dragend", () => {
+    const was = dnd.kind; dnd.kind = null; dnd.id = null; clearOver();
+    $$(".pj-dragging").forEach(x => x.classList.remove("pj-dragging"));
+    if (was === "row" || was === "card") { S.dragging = false; renderBody(); }
+  });
+  function moveProjectToArea(pid, areaId) {
+    const p = S.projects[pid]; if (!p) return false;
+    p.areaId = areaId && areaById(areaId) ? areaId : null; p.parentId = null; saveProject(p);
+    toast(p.areaId ? `Moved “${p.name}” to ${areaById(p.areaId).name}` : `Moved “${p.name}” out of its area`);
+    return true;
+  }
+  function nestProject(pid, parentId) {
+    const p = S.projects[pid], parent = S.projects[parentId]; if (!p || !parent) return false;
+    if (pid === parentId || projectDescendants(pid).includes(parentId)) { toast("A project can't go inside itself or one of its sub-projects."); return false; }
+    p.parentId = parentId; p.areaId = parent.areaId || null; saveProject(p);
+    toast(`“${p.name}” is now a sub-project of “${parent.name}”`);
+    return true;
+  }
+
+  /* ---------- popover closing ---------- */
+  document.addEventListener("click", e => {
+    const u = ui(); if (!u.pop) return;
+    if (e.target.closest && (e.target.closest(".pj-pop") || e.target.closest('[data-act="pj-pop"]'))) return;
+    u.pop = null; u.confirm = null; scheduleRender();
+  });
+  document.addEventListener("keydown", e => {
+    const u = ui();
+    if (e.key === "Escape" && (u.pop || u.rename)) { u.pop = null; u.rename = null; u.confirm = null; scheduleRender(); }
+  });
+
+  /* ---------- header & view actions ---------- */
+  const withP = fn => (el, ev) => { const r = routeOwner(); if (!r || r.kind !== "project") return; fn(r.o, el, ev); };
+  const closePop = () => { const u = ui(); u.pop = null; u.confirm = null; };
+  ACT["pj-pop"] = el => { const u = ui(); u.pop = u.pop === el.dataset.v ? null : el.dataset.v; u.confirm = null; scheduleRender(); };
+  ACT["pj-back"] = () => { ui().confirm = null; scheduleRender(); };
+  ACT["pj-twist"] = el => { const k = el.dataset.v; S.ui.expanded[k] = S.ui.expanded[k] === false; scheduleRender(); };
+  ACT["pj-view"] = el => { const r = routeOwner(); if (!r) return; r.o.viewId = el.dataset.v; closePop(); saveOwner(r.kind, r.o); };
+  ACT["pj-complete-ask"] = () => { ui().confirm = "pcomplete"; scheduleRender(); };
+  ACT["pj-complete"] = withP(p => { closePop(); completeProject(p.id); });
+  ACT["pj-cancel"] = withP(p => { closePop(); cancelProject(p.id); });
+  ACT["pj-reactivate"] = withP(p => { closePop(); reactivateProject(p.id); });
+  ACT["pj-archive"] = withP(p => { closePop(); archiveProject(p.id, true); toast(`Archived “${p.name}”. It's read-only until you unarchive it.`, () => archiveProject(p.id, false)); });
+  ACT["pj-unarchive"] = withP(p => { closePop(); archiveProject(p.id, false); });
+  ACT["pj-dup"] = withP(p => { closePop(); const np = duplicateProject(p.id); if (np) go("project-" + np.id); });
+  ACT["pj-focus"] = withP(p => {
+    closePop();
+    if (!p.focused && Object.values(S.projects).filter(x => !x.deletedAt && x.focused).length >= FOCUS_MAX) { toast(`You can star up to ${FOCUS_MAX} priority projects. Unstar one first.`); scheduleRender(); return; }
+    p.focused = !p.focused; saveProject(p);
+  });
+  ACT["pj-fav"] = withP(p => { closePop(); p.favorite = !p.favorite; saveProject(p); });
+  ACT["pj-del-ask"] = () => { ui().confirm = "pdel"; scheduleRender(); };
+  ACT["pj-del"] = withP((p, el) => { closePop(); trashProject(p.id, el.dataset.v === "1"); go(S.settings.homeRoute && S.settings.homeRoute !== "project-" + p.id ? S.settings.homeRoute : "focus"); });
+
+  // list
+  ACT["pj-flow"] = withP((p, el) => {
+    const flow = el.value, prev = p.flow || "parallel";
+    if (flow === "per-section" && prev !== "per-section") {
+      const secs = p.sections || [], anySet = secs.some(s => s.flow);
+      if (!anySet) secs.forEach(s => { s.flow = prev === "seq-section" ? "sequential" : "parallel"; });
+    }
+    p.flow = flow; el.blur(); saveProject(p);
+  });
+  ACT["pj-sort"] = el => { const c = ctxOf(el) || ctxOf(null); if (!c) return; const [by, dir] = el.dataset.v.split(":"); c.view.sort = { by, dir }; closePop(); c.save(); };
+  ACT["pj-sec-rename"] = el => { ui().rename = "sec:" + el.dataset.v; ui().focus = `[data-form="pj-sec-name"][data-v="${el.dataset.v}"] input`; scheduleRender(); };
+  ACT["form:pj-sec-name"] = form => {
+    const p = (routeOwner() || {}).o; const s = p && (p.sections || []).find(x => x.id === form.dataset.v);
+    const name = form.name.value.trim(); ui().rename = null;
+    if (s && name) { s.name = name; saveProject(p); }
+    form.querySelector("input").blur(); scheduleRender();
+  };
+  ACT["pj-sec-flow"] = withP((p, el) => { const s = (p.sections || []).find(x => x.id === el.dataset.v); if (!s || p.status === "archived") return; s.flow = s.flow === "sequential" ? "parallel" : "sequential"; saveProject(p); });
+  ACT["pj-sec-del-ask"] = el => { ui().confirm = "secdel:" + el.dataset.v; scheduleRender(); };
+  ACT["pj-sec-del"] = withP((p, el) => {
+    const id = el.dataset.v; ui().confirm = null;
+    p.sections = (p.sections || []).filter(s => s.id !== id); saveProject(p);
+    all().filter(t => t.projectId === p.id && t.sectionId === id).forEach(t => { t.sectionId = null; saveTask(t); });
+  });
+  ACT["form:pj-add-sec"] = form => {
+    const p = (routeOwner() || {}).o; const name = form.name.value.trim(); if (!p || !name || p.status === "archived") return;
+    p.sections = p.sections || [];
+    const s = { id: newId(), name }; if (p.flow === "per-section") s.flow = "parallel";
+    p.sections.push(s); saveProject(p); form.name.value = "";
+    focusLater('[data-form="pj-add-sec"] input');
+  };
+
+  // kanban
+  ACT["pj-b-rename"] = el => { const u = ui(); u.pop = null; u.rename = "b:" + el.dataset.v; u.focus = `[data-form="pj-b-name"][data-v="${el.dataset.v}"] input`; scheduleRender(); };
+  ACT["form:pj-b-name"] = form => { const name = form.name.value.trim(); ui().rename = null; form.querySelector("input").blur(); bucketAction(form, (c, b) => { if (name) b.name = name; }); scheduleRender(); };
+  ACT["form:pj-b-limit"] = form => { const n = Math.max(0, parseInt(form.limit.value, 10) || 0); form.limit.blur(); closePop(); bucketAction(form, (c, b) => { b.limit = n; }); };
+  ACT["pj-b-done"] = el => { closePop(); bucketAction(el, (c, b) => { c.view.doneBucket = c.view.doneBucket === b.id ? null : b.id; }); };
+  ACT["pj-b-default"] = el => { closePop(); bucketAction(el, (c, b) => { c.view.defaultBucket = b.id; }); };
+  ACT["pj-b-collapse"] = el => { closePop(); bucketAction(el, (c, b) => { b.collapsed = !b.collapsed; }); };
+  ACT["pj-b-move"] = el => { closePop(); bucketAction(el, (c, b) => { const a = c.view.buckets, i = a.indexOf(b), j = i + (+el.dataset.d); if (j < 0 || j >= a.length) return; a.splice(i, 1); a.splice(j, 0, b); }); };
+  ACT["pj-b-del-ask"] = el => { ui().confirm = "bdel:" + el.dataset.v; scheduleRender(); };
+  ACT["pj-b-del"] = el => { closePop(); bucketAction(el, deleteBucket); };
+  ACT["form:pj-add-card"] = form => {
+    const c = ctxOf(form); const text = form.t.value; if (!c || c.ro || c.kind !== "project" || !text.trim()) return;
+    const v = c.view, bid = form.dataset.v, b = v.buckets.find(x => x.id === bid); if (!b) return;
+    const n = kanbanGroups(c, v, ownerTasks(c.kind, c.o))[bid].length;
+    if (b.limit > 0 && n >= b.limit) { toast(`That column is full (limit ${b.limit})`); return; }
+    const isDone = v.doneBucket === bid;
+    quickAdd(text, Object.assign({ projectId: c.o.id, status: isDone ? "done" : "next", buckets: { [v.id]: bid }, pos: { [v.id]: n } }, isDone ? { completedAt: Date.now(), percent: 100 } : {}), { silent: true });
+    form.t.value = ""; focusLater(`[data-form="pj-add-card"][data-v="${bid}"] input`);
+  };
+  ACT["form:pj-add-col"] = form => {
+    const c = ctxOf(form); const name = form.name.value.trim(); if (!c || c.ro || !name) return;
+    c.view.buckets = c.view.buckets || []; c.view.buckets.push({ id: newId(), name, limit: 0 });
+    if (!c.view.defaultBucket) c.view.defaultBucket = c.view.buckets[0].id;
+    form.name.value = ""; c.save(); focusLater('[data-form="pj-add-col"] input');
+  };
+
+  // table
+  ACT["pj-tsort"] = (el, ev) => {
+    const c = ctxOf(el); if (!c) return; const col = el.dataset.v; let s = tableSort(c.view);
+    const multi = ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey);
+    const i = s.findIndex(x => x[0] === col);
+    if (multi) { if (i >= 0) s[i] = [col, s[i][1] === "asc" ? "desc" : "asc"]; else s.push([col, "asc"]); }
+    else s = i >= 0 && s.length === 1 ? [[col, s[0][1] === "asc" ? "desc" : "asc"]] : [[col, "asc"]];
+    c.view.sort = s; c.save();
+  };
+  ACT["pj-tsort-clear"] = el => { const c = ctxOf(el); if (!c) return; c.view.sort = []; c.save(); };
+  ACT["pj-tcol"] = el => {
+    const c = ctxOf(el) || ctxOf(null); if (!c) return;
+    let cols = (Array.isArray(c.view.cols) && c.view.cols.length ? c.view.cols : DEFAULT_COLS).slice();
+    const k = el.dataset.v;
+    if (el.checked && !cols.includes(k)) { const order = Object.keys(TCOLS); cols.push(k); cols.sort((a, b) => order.indexOf(a) - order.indexOf(b)); }
+    if (!el.checked) cols = cols.filter(x => x !== k);
+    if (!cols.length) cols = ["title"];
+    c.view.cols = cols; c.save();
+  };
+  ACT["form:pj-add-row"] = form => { const c = ctxOf(form); const text = form.t.value; if (!c || c.ro || c.kind !== "project" || !text.trim()) return; quickAdd(text, { projectId: c.o.id, status: "next" }); form.t.value = ""; focusLater('[data-form="pj-add-row"] input'); };
+
+  // gantt
+  ACT["pj-grange"] = el => { const c = ctxOf(el); if (!c || !el.value) return; const r = ganttRange(c.view); c.view.range = { from: r.from, to: r.to, [el.dataset.v]: el.value }; el.blur(); c.save(); };
+  ACT["pj-gundated"] = el => { const c = ctxOf(el); if (!c) return; c.view.showUndated = el.checked; c.save(); };
+  ACT["form:pj-add-gantt"] = form => { const c = ctxOf(form); const text = form.t.value; if (!c || c.ro || c.kind !== "project" || !text.trim()) return; quickAdd(text, { projectId: c.o.id, status: "next", start: today(), end: today() }); form.t.value = ""; focusLater('[data-form="pj-add-gantt"] input'); };
+
+  // saved filter header
+  const withF = fn => el => { const r = routeOwner(); if (!r || r.kind !== "filter") return; fn(r.o, el); };
+  ACT["pj-f-fav"] = withF(f => { f.favorite = !f.favorite; saveSettings(); });
+  ACT["pj-f-home"] = withF(f => { S.settings.homeRoute = "filter-" + f.id; saveSettings(); toast(`“${f.name}” is now your home view`); });
+  ACT["pj-f-del"] = withF(f => {
+    const u = ui(); if (u.confirm !== "fdel") { u.confirm = "fdel"; scheduleRender(); return; }
+    u.confirm = null; deleteFilter(f.id);
+  });
+  function deleteFilter(id) {
+    const f = filterById(id); if (!f) return;
+    S.settings.filters = S.settings.filters.filter(x => x.id !== id);
+    if (S.settings.homeRoute === "filter-" + id) S.settings.homeRoute = "focus";
+    saveSettings(); toast(`Deleted filter “${f.name}”`);
+    if (S.route === "filter-" + id) go(S.settings.homeRoute || "focus");
+  }
+
+  /* ---------- manage views modal ---------- */
+  function viewsModalHTML() {
+    const c = ctxOf(null); if (!c) return "";
+    const o = c.o, errs = ui().addViewErr || "";
+    return `<div class="pj-modal"><h2>Views</h2><p class="sub">Each view shows ${c.kind === "project" ? "this project's" : "this filter's"} tasks its own way. A view filter limits which tasks appear in it.</p>
+      <div class="pj-vlist">${o.views.map((v, i) => `<div class="pj-vrow" data-vrow="${esc(v.id)}"><span class="pj-vkind">${ic(v.kind)}${esc((KINDS.find(k => k[0] === v.kind) || [0, v.kind])[1])}</span>
+        <input class="ctl sm" data-act-change="pj-v-title" data-v="${esc(v.id)}" value="${esc(v.title || "")}" aria-label="View title">
+        <span class="pj-vf"><input class="ctl sm mono" data-act-change="pj-v-filter" data-pj-validate data-v="${esc(v.id)}" value="${esc(v.filter || "")}" placeholder="Filter, e.g. done = false" aria-label="View filter"><span class="pj-err">${esc((fValidate(v.filter)[0]) || "")}</span></span>
+        <span class="pj-vbtns"><button class="icon-btn sm" data-act="pj-v-move" data-v="${esc(v.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up" title="Move up">${ic("arrowr", "i up")}</button><button class="icon-btn sm" data-act="pj-v-move" data-v="${esc(v.id)}" data-d="1" ${i === o.views.length - 1 ? "disabled" : ""} aria-label="Move down" title="Move down">${ic("arrowd")}</button><button class="icon-btn sm" data-act="pj-v-del" data-v="${esc(v.id)}" ${o.views.length <= 1 ? "disabled title=\"A project needs at least one view\"" : `title="Delete view"`} aria-label="Delete view">${ic("trash")}</button></span></div>`).join("")}</div>
+      <form class="stack pj-addview" data-form="pj-add-view"><h3>Add a view</h3><div class="hstack"><input class="ctl" name="title" placeholder="Title" aria-label="View title" required><select class="ctl" name="kind" aria-label="View type">${KINDS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
+        <input class="ctl mono" name="filter" data-pj-validate placeholder="Optional filter, e.g. priority >= 3 && done = false" aria-label="Filter"><span class="pj-err">${esc(errs)}</span>
+        <div class="row-btns"><button class="btn primary">Add view</button><button type="button" class="btn" data-act="close-modal">Done</button></div></form></div>`;
+  }
+  const reViews = () => openModal(viewsModalHTML());
+  ACT["pj-views"] = () => { closePop(); ui().addViewErr = ""; scheduleRender(); reViews(); };
+  function viewById(id) { const c = ctxOf(null); return c && { c, v: c.o.views.find(x => x.id === id) }; }
+  ACT["pj-v-title"] = el => { const r = viewById(el.dataset.v); if (!r || !r.v) return; r.v.title = el.value.trim() || r.v.title; r.c.save(); };
+  ACT["pj-v-filter"] = el => { const r = viewById(el.dataset.v); if (!r || !r.v) return; const errs = fValidate(el.value); const out = el.parentNode.querySelector(".pj-err"); if (out) out.textContent = errs[0] || ""; if (errs.length) return; r.v.filter = el.value.trim(); r.c.save(); };
+  ACT["pj-v-move"] = el => { const r = viewById(el.dataset.v); if (!r || !r.v) return; const a = r.c.o.views, i = a.indexOf(r.v), j = i + (+el.dataset.d); if (j < 0 || j >= a.length) return; a.splice(i, 1); a.splice(j, 0, r.v); r.c.save(); reViews(); };
+  ACT["pj-v-del"] = el => { const r = viewById(el.dataset.v); if (!r || !r.v) return; const o = r.c.o; if (o.views.length <= 1) { toast("Keep at least one view."); return; } o.views = o.views.filter(x => x !== r.v); if (o.viewId === r.v.id) o.viewId = o.views[0].id; r.c.save(); reViews(); };
+  function makeView(title, kind, filter) {
+    const v = { id: newId(), kind, title: title || (KINDS.find(k => k[0] === kind) || [0, "View"])[1] };
+    if (filter) v.filter = filter; else if (kind === "list") v.filter = "done = false";
+    if (kind === "kanban") { const b = [{ id: newId(), name: "To-Do", limit: 0 }, { id: newId(), name: "Doing", limit: 0 }, { id: newId(), name: "Done", limit: 0 }]; Object.assign(v, { buckets: b, doneBucket: b[2].id, defaultBucket: b[0].id }); }
+    if (kind === "table") v.cols = DEFAULT_COLS.slice();
+    if (kind === "gantt") v.showUndated = false;
+    return v;
+  }
+  ACT["form:pj-add-view"] = form => {
+    const c = ctxOf(null); if (!c) return;
+    const filter = form.filter.value.trim(), errs = fValidate(filter);
+    if (errs.length) { ui().addViewErr = errs[0]; const out = form.querySelector(".pj-err"); if (out) out.textContent = errs[0]; return; }
+    const v = makeView(form.title.value.trim(), form.kind.value, filter);
+    c.o.views.push(v); c.o.viewId = v.id; ui().addViewErr = ""; c.save(); reViews();
+  };
+
+  /* ---------- project modal ---------- */
+  const swatches = (cur, name = "color") => `<div class="pj-swatches" role="radiogroup" aria-label="Colour">${PALETTE.map(c => `<label class="pj-sw" title="${c}"><input type="radio" name="${name}" value="${c}" ${cur === c ? "checked" : ""}><span style="background:${c}"></span></label>`).join("")}</div>`;
+  function projectModalHTML(p, preset = {}) {
+    const isNew = !p; p = p || Object.assign({ name: "", color: PALETTE.find(c => !Object.values(S.projects).some(x => x.color === c)) || PALETTE[0], areaId: null, parentId: null, notes: "", status: "active", flow: "parallel", reviewAt: null, start: null, due: null, identifier: "", favorite: false }, preset);
+    const banned = isNew ? [] : [p.id, ...projectDescendants(p.id)];
+    const parents = Object.values(S.projects).filter(x => !x.deletedAt && !banned.includes(x.id)).sort((a, b) => a.name.localeCompare(b.name));
+    const areas = S.settings.areas || [];
+    const st = ["active", "waiting", "someday"].includes(p.status) ? p.status : "active";
+    return `<div class="pj-modal"><h2>${isNew ? "New project" : "Edit project"}</h2>
+      <form class="stack" data-form="pj-project" data-id="${isNew ? "" : esc(p.id)}" autocomplete="off">
+        <label class="lbl">Name<input class="ctl" name="name" value="${esc(p.name)}" required maxlength="250"></label>
+        <div class="pj-grid2"><label class="lbl">Parent project<select class="ctl" name="parentId"><option value="">None (top level)</option>${parents.map(x => `<option value="${esc(x.id)}" ${p.parentId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+        <label class="lbl">Area<select class="ctl" name="areaId" data-act-change="pj-area-sel"><option value="">No area</option>${areas.map(a => `<option value="${esc(a.id)}" ${p.areaId === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}<option value="__new">+ New area…</option></select><input class="ctl" name="newArea" placeholder="New area name" hidden aria-label="New area name"></label></div>
+        <div class="lbl">Colour${swatches(p.color)}</div>
+        <div class="pj-grid2"><label class="lbl">Identifier<input class="ctl mono" name="identifier" value="${esc(p.identifier || "")}" maxlength="10" placeholder="e.g. MOVE" data-pj-upper><span class="pj-err" data-err="identifier"></span></label>
+        <label class="lbl">Status<select class="ctl" name="status">${[["active", "Active"], ["waiting", "Waiting"], ["someday", "Someday"]].map(([k, l]) => `<option value="${k}" ${st === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+        <label class="lbl">Flow<select class="ctl" name="flow">${FLOWS.map(([k, l]) => `<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <div class="pj-grid3"><label class="lbl">Start<input class="ctl" type="date" name="start" value="${esc(p.start ? dateOf(p.start) : "")}"></label><label class="lbl">Due<input class="ctl" type="date" name="due" value="${esc(p.due ? dateOf(p.due) : "")}"></label><label class="lbl">Review on<input class="ctl" type="date" name="reviewAt" value="${esc(p.reviewAt ? dateOf(p.reviewAt) : "")}"></label></div>
+        <label class="lbl">Support notes<textarea class="ctl" name="notes" rows="4" placeholder="Planning notes and reference material (markdown)">${esc(p.notes || "")}</textarea></label>
+        <label class="pj-check"><input type="checkbox" name="favorite" ${p.favorite ? "checked" : ""}> Favourite (shown at the top of the sidebar)</label>
+        <div class="row-btns"><button class="btn primary">${isNew ? "Create project" : "Save"}</button><button type="button" class="btn" data-act="close-modal">Cancel</button></div>
+      </form></div>`;
+  }
+  ACT["new-project"] = el => { const pre = {}; if (el && el.dataset && el.dataset.parent && S.projects[el.dataset.parent]) { pre.parentId = el.dataset.parent; pre.areaId = S.projects[el.dataset.parent].areaId || null; } if (el && el.dataset && el.dataset.area) pre.areaId = el.dataset.area; closePop(); openModal(projectModalHTML(null, pre)); focusModal(); };
+  ACT["edit-project"] = el => { const id = (el && el.dataset && el.dataset.id) || (routeOwner() || {}).o?.id; const p = S.projects[id]; if (!p) return; closePop(); openModal(projectModalHTML(p)); focusModal(); };
+  ACT["pj-area-sel"] = el => { const inp = el.parentNode.querySelector('[name="newArea"]'); if (inp) { inp.hidden = el.value !== "__new"; if (!inp.hidden) inp.focus(); } };
+  function focusModal() { setTimeout(() => { const el = $("#modalWrap input:not([type=radio]):not([type=checkbox]):not([hidden])"); if (el) el.focus(); }, 30); }
+  function identifierError(ident, selfId) {
+    if (!ident) return "";
+    if (!/^[A-Z0-9]{1,10}$/.test(ident)) return "Use up to 10 capital letters or digits.";
+    const clash = Object.values(S.projects).find(x => x.id !== selfId && (x.identifier || "").toUpperCase() === ident);
+    return clash ? `“${clash.name}”${clash.deletedAt ? " (in Trash)" : ""} already uses ${ident}.` : "";
+  }
+  ACT["form:pj-project"] = form => {
+    const id = form.dataset.id, p = id ? S.projects[id] : null;
+    const name = form.name.value.trim(); if (!name) { form.name.focus(); return; }
+    const ident = form.identifier.value.trim().toUpperCase();
+    const err = identifierError(ident, id);
+    const errEl = form.querySelector('[data-err="identifier"]');
+    if (err) { if (errEl) errEl.textContent = err; form.identifier.focus(); return; }
+    let areaId = form.areaId.value || null;
+    if (areaId === "__new") { const n = form.newArea.value.trim(); if (!n) { form.newArea.hidden = false; form.newArea.focus(); return; } const a = { id: newId(), name: n, color: null }; S.settings.areas = (S.settings.areas || []).concat(a); saveSettings(); areaId = a.id; }
+    let parentId = form.parentId.value || null;
+    if (p && parentId && (parentId === p.id || projectDescendants(p.id).includes(parentId))) parentId = p.parentId || null;
+    const colorEl = form.querySelector('[name="color"]:checked');
+    const fields = { name, parentId, areaId, color: colorEl ? colorEl.value : (p ? p.color : undefined), identifier: ident, notes: form.notes.value, flow: form.flow.value, start: form.start.value || null, due: form.due.value || null, reviewAt: form.reviewAt.value || null, favorite: form.favorite.checked };
+    const st = form.status.value;
+    if (p) {
+      if (fields.flow === "per-section" && p.flow !== "per-section" && !(p.sections || []).some(s => s.flow)) (p.sections || []).forEach(s => { s.flow = p.flow === "seq-section" ? "sequential" : "parallel"; });
+      Object.assign(p, fields); if (p.status !== "archived") p.status = st; saveProject(p); closeModal();
+    } else {
+      if (fields.color === undefined) delete fields.color;
+      const np = createProject(Object.assign(fields, { status: st })); closeModal(); go("project-" + np.id);
+    }
+  };
+
+  /* ---------- area modal (Mindwtr: deleting an area never deletes its projects) ---------- */
+  function areaModalHTML(a) {
+    const isNew = !a, u = ui(); a = a || { name: "", color: PALETTE[(S.settings.areas || []).length % PALETTE.length] };
+    const areas = S.settings.areas || [];
+    const count = isNew ? 0 : Object.values(S.projects).filter(p => !p.deletedAt && p.areaId === a.id).length;
+    return `<div class="pj-modal"><h2>${isNew ? "New area" : "Edit area"}</h2><p class="sub">Areas group projects by the parts of your life they belong to, like Work or Health.</p>
+      <form class="stack" data-form="pj-area" data-id="${isNew ? "" : esc(a.id)}" autocomplete="off"><label class="lbl">Name<input class="ctl" name="name" value="${esc(a.name)}" required maxlength="120"></label><div class="lbl">Colour${swatches(a.color)}</div>
+        <div class="row-btns"><button class="btn primary">${isNew ? "Create area" : "Save"}</button>${isNew ? "" : `<button type="button" class="btn ${u.confirm === "adel:" + a.id ? "danger" : ""}" data-act="pj-area-del" data-id="${esc(a.id)}">${u.confirm === "adel:" + a.id ? `Confirm: delete area, keep its ${count} project${count === 1 ? "" : "s"}` : "Delete area"}</button>`}<button type="button" class="btn" data-act="close-modal">Cancel</button></div></form>
+      ${areas.length ? `<h3>Your areas</h3><div class="pj-arealist">${areas.map(x => `<button class="chip btnchip ${!isNew && x.id === a.id ? "on" : ""}" data-act="edit-area" data-id="${esc(x.id)}"><span class="dot" style="background:${esc(x.color || "var(--muted)")};margin:0"></span>${esc(x.name)}</button>`).join("")}</div>` : ""}</div>`;
+  }
+  ACT["new-area"] = () => { ui().confirm = null; openModal(areaModalHTML(null)); focusModal(); };
+  ACT["edit-area"] = el => { const a = areaById(el.dataset.id); if (!a) return; ui().confirm = null; closePop(); openModal(areaModalHTML(a)); focusModal(); };
+  ACT["form:pj-area"] = form => {
+    const name = form.name.value.trim(); if (!name) return;
+    const colorEl = form.querySelector('[name="color"]:checked'), color = colorEl ? colorEl.value : null;
+    const id = form.dataset.id;
+    S.settings.areas = S.settings.areas || [];
+    if (id) { const a = areaById(id); if (a) Object.assign(a, { name, color }); }
+    else S.settings.areas.push({ id: newId(), name, color });
+    saveSettings(); closeModal();
+  };
+  ACT["pj-area-del"] = el => {
+    const id = el.dataset.id, u = ui(), a = areaById(id); if (!a) return;
+    if (u.confirm !== "adel:" + id) { u.confirm = "adel:" + id; openModal(areaModalHTML(a)); return; }
+    u.confirm = null;
+    Object.values(S.projects).filter(p => p.areaId === id).forEach(p => { p.areaId = null; saveProject(p); });
+    Object.values(S.tasks).filter(t => t.areaId === id).forEach(t => { t.areaId = null; saveTask(t); });
+    S.settings.areas = S.settings.areas.filter(x => x.id !== id);
+    if (S.ui.areaFilter) delete S.ui.areaFilter[id];
+    saveSettings(); closeModal(); toast(`Deleted area “${a.name}”. Its projects are kept under No area.`);
+  };
+
+  /* ---------- saved filter modal ---------- */
+  function filterModalHTML(f) {
+    const isNew = !f, u = ui(); f = f || { name: "", description: "", query: "done = false", includeNulls: false, favorite: false };
+    return `<div class="pj-modal"><h2>${isNew ? "New saved filter" : "Edit saved filter"}</h2><p class="sub">A saved filter shows matching tasks from every project, with its own list, kanban, table and gantt views.</p>
+      <form class="stack" data-form="pj-filter" data-id="${isNew ? "" : esc(f.id)}" autocomplete="off">
+        <label class="lbl">Name<input class="ctl" name="name" value="${esc(f.name)}" required maxlength="250"></label>
+        <label class="lbl">Description<textarea class="ctl" name="description" rows="2" placeholder="Optional">${esc(f.description || "")}</textarea></label>
+        <label class="lbl">Filter query<textarea class="ctl mono" name="query" rows="2" data-pj-fq spellcheck="false" placeholder="done = false && priority >= 3">${esc(f.query)}</textarea></label>
+        <div class="pj-fq-out" data-pj-fq-out>${fqStatus(f.query, f.includeNulls)}</div>
+        <p class="muted pj-hint">Examples: <span class="code">done = false && dueDate &lt; now+7d</span> <span class="code">labels in urgent</span> <span class="code">priority &gt;= 3</span></p>
+        <label class="pj-check"><input type="checkbox" name="includeNulls" data-pj-fq-nulls ${f.includeNulls ? "checked" : ""}> Include tasks that don't have a value set</label>
+        <label class="pj-check"><input type="checkbox" name="favorite" ${f.favorite ? "checked" : ""}> Favourite</label>
+        <div class="row-btns"><button class="btn primary">${isNew ? "Create filter" : "Save"}</button>${isNew ? "" : `<button type="button" class="btn ${u.confirm === "fdel-m" ? "danger" : ""}" data-act="pj-f-del-m" data-id="${esc(f.id)}">${u.confirm === "fdel-m" ? "Confirm delete" : "Delete"}</button>`}<button type="button" class="btn" data-act="close-modal">Cancel</button></div>
+      </form></div>`;
+  }
+  function fqStatus(q, nulls) {
+    const errs = fValidate(q);
+    if (!String(q || "").trim()) return `<span class="muted">Enter a query. An empty filter matches every task.</span>`;
+    if (errs.length) return `<span class="pj-err">${esc(errs[0])}</span>`;
+    const n = all().filter(fCompile(q, nulls).test).length;
+    return `<span class="pj-ok">${ic("check")}${n} matching task${n === 1 ? "" : "s"}</span>`;
+  }
+  ACT["new-filter"] = () => { ui().confirm = null; openModal(filterModalHTML(null)); focusModal(); };
+  ACT["edit-filter"] = el => { const id = (el && el.dataset && el.dataset.id) || (S.route.startsWith("filter-") ? S.route.slice(7) : null); const f = filterById(id); if (!f) return; ui().confirm = null; openModal(filterModalHTML(f)); focusModal(); };
+  ACT["pj-f-del-m"] = el => { const u = ui(); if (u.confirm !== "fdel-m") { u.confirm = "fdel-m"; el.classList.add("danger"); el.textContent = "Confirm delete"; return; } u.confirm = null; closeModal(); deleteFilter(el.dataset.id); };
+  ACT["form:pj-filter"] = form => {
+    const name = form.name.value.trim(); if (!name) { form.name.focus(); return; }
+    const query = form.query.value.trim(), errs = fValidate(query);
+    if (errs.length) { form.querySelector("[data-pj-fq-out]").innerHTML = `<span class="pj-err">${esc(errs[0])}</span>`; form.query.focus(); return; }
+    const fields = { name, description: form.description.value.trim(), query, includeNulls: form.includeNulls.checked, favorite: form.favorite.checked };
+    const id = form.dataset.id;
+    S.settings.filters = S.settings.filters || [];
+    if (id) { const f = filterById(id); if (f) Object.assign(f, fields); saveSettings(); closeModal(); }
+    else { const views = defaultViews(); const f = Object.assign({ id: newId(), views, viewId: views[0].id }, fields); S.settings.filters.push(f); saveSettings(); closeModal(); go("filter-" + f.id); }
+  };
+
+  /* ---------- live input helpers (modal validation, identifier upper-casing) ---------- */
+  document.addEventListener("input", e => {
+    const el = e.target; if (!el || !el.matches) return;
+    if (el.matches("[data-pj-upper]")) { const pos = el.selectionStart; el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10); try { el.setSelectionRange(pos, pos); } catch (err) {} const form = el.closest("form"); const out = form && form.querySelector('[data-err="identifier"]'); if (out) out.textContent = identifierError(el.value, form.dataset.id); }
+    if (el.matches("[data-pj-validate]")) { const out = el.parentNode.querySelector(".pj-err"); if (out) out.textContent = fValidate(el.value)[0] || ""; }
+    if (el.matches("[data-pj-fq], [data-pj-fq-nulls]")) { const form = el.closest("form"); const out = form && form.querySelector("[data-pj-fq-out]"); if (out) out.innerHTML = fqStatus(form.query.value, form.includeNulls.checked); }
+  });
+  document.addEventListener("change", e => { const el = e.target; if (el && el.matches && el.matches("[data-pj-fq-nulls]")) { const form = el.closest("form"); form.querySelector("[data-pj-fq-out]").innerHTML = fqStatus(form.query.value, el.checked); } });
+
+  /* ---------- exports for other modules and tests ---------- */
+  window.ProjectUI = { projectViewHTML, listReorder, kanbanMove, bucketOf, ganttApply, ganttRows, span, moveProjectToArea, nestProject, deleteBucket: (kind, oid, vid, bid) => { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); if (b) { deleteBucket({ view: v }, b); saveOwner(kind, o); } }, makeView, fValidate, fCompile, identifierError, deleteFilter, FOCUS_MAX };
+
+  /* ---------- styles ---------- */
+  addStyle(`
+  #projHead .pj-head{align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .pj-title{min-width:0;flex:1 1 260px}
+  .pj-title h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap;overflow-wrap:anywhere}
+  .pj-dot{width:14px;height:14px;border-radius:50%;flex:none}
+  .pj-ident{font-size:12px;font-weight:600;letter-spacing:.04em;padding:2px 7px;border-radius:6px;background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+  .pj-fav .i{width:16px;height:16px;fill:var(--p2);stroke:var(--p2)}
+  .pj-ficon{width:20px;height:20px;color:var(--muted)}
+  .pj-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .pj-chips .chip .i{width:13px;height:13px}
+  .pj-st.st-active{background:var(--accent-soft);color:var(--accent)}
+  .pj-st.st-waiting,.pj-st.st-someday{background:var(--surface-2);color:var(--muted)}
+  .pj-st.st-archived,.pj-st.st-cancelled,.pj-st.st-completed{background:var(--surface-2);color:var(--muted);text-decoration:none}
+  .pj-notes{margin-top:10px;color:var(--muted);font-size:13px;max-width:70ch;white-space:normal;overflow-wrap:anywhere}
+  .pj-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .pj-tabs{margin:12px 0 10px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}
+  .pj-tabs .tab{white-space:nowrap}
+  .pj-tab-manage{margin-left:auto;color:var(--muted)}
+  .pj-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pj-banner .i{width:16px;height:16px}
+  .pj-popwrap{position:relative;display:inline-flex}
+  .pj-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:40;min-width:220px;max-width:min(320px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;gap:2px}
+  .pj-pop.right{left:auto;right:0}
+  .pj-mi{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:7px;padding:7px 9px;cursor:pointer;color:var(--fg)}
+  .pj-mi:hover,.pj-mi:focus-visible{background:var(--surface-2)}
+  .pj-mi.on{color:var(--accent);font-weight:600}
+  .pj-mi.danger{color:var(--p1)}
+  .pj-mi .i{width:15px;height:15px;flex:none}
+  .pj-sep{height:1px;background:var(--line);margin:4px 2px}
+  .pj-confirm{margin:4px 6px 8px;font-size:13px}
+  .pj-pop .stack{gap:6px;display:flex;flex-direction:column}
+  .pj-pop .row-btns{display:flex;gap:6px;padding:0 4px 4px}
+  .pj-sortrow{display:flex;align-items:center;gap:6px;padding:4px 9px}
+  .pj-sortrow span{flex:1;font-size:13px}
+  .pj-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pj-check{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .pv.ro .check,.pv.ro .tog{pointer-events:none;opacity:.55}
+  .pj-sec-h{display:flex;align-items:center;gap:6px}
+  .pj-sectools{margin-left:auto;display:inline-flex;gap:4px;align-items:center}
+  .pj-secflow{font-size:11px;padding:1px 8px}
+  .pj-inline{display:inline-flex}
+  .pj-inline .ctl{min-width:0;width:min(240px,50vw)}
+  .pj-sec-list{min-height:12px}
+  .pj-drop-empty{margin:6px 10px;font-size:12px}
+  .pj-sec-list.pj-over{outline:2px dashed var(--accent);outline-offset:2px;border-radius:8px}
+  .row.pj-over-before{box-shadow:inset 0 2px 0 var(--accent)}
+  .row.pj-over-after{box-shadow:inset 0 -2px 0 var(--accent)}
+  .pj-dragging{opacity:.45}
+  .row.is-later{opacity:.6}
+  .pj-refs{margin-top:16px}
+  /* kanban */
+  .kanban-wrap{overflow-x:auto;padding-bottom:10px;-webkit-overflow-scrolling:touch}
+  .kb{display:flex;gap:12px;align-items:flex-start;min-width:min-content}
+  .kb-col{flex:0 0 272px;width:272px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 230px)}
+  .kb-col.pj-over{outline:2px dashed var(--accent);outline-offset:1px}
+  .kb-col.collapsed{flex:0 0 44px;width:44px;padding:4px}
+  .kb-collapsed-btn{writing-mode:vertical-rl;background:none;border:0;cursor:pointer;display:flex;gap:8px;align-items:center;padding:8px 6px;color:var(--fg);font-weight:600}
+  .kb-new{background:transparent;border-style:dashed}
+  .kb-h{display:flex;align-items:center;gap:6px;min-height:30px}
+  .kb-name{background:none;border:0;font-weight:650;font-size:14px;padding:3px 4px;border-radius:6px;cursor:text;color:var(--fg);text-align:left;overflow-wrap:anywhere}
+  .kb-name:hover{background:var(--surface)}
+  .kb-count{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .kb-count.full,.n.full{color:var(--p1);font-weight:700}
+  .kb-col.is-full{border-color:var(--p1)}
+  .kb-role{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:5px;padding:0 4px}
+  .kb-role .i{width:11px;height:11px}
+  .kb-h .sp{flex:1}
+  .kb-body{display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:24px}
+  .kb-card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 10px;cursor:pointer;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+  .kb-card:hover{border-color:var(--accent)}
+  .kb-card.has-color{border-left:4px solid var(--tc)}
+  .kb-card.is-done .kb-title{color:var(--muted);text-decoration:line-through}
+  .kb-cover{display:block;width:calc(100% + 20px);margin:-9px -10px 8px;max-height:140px;object-fit:cover}
+  .kb-title{font-size:13.5px;overflow-wrap:anywhere}
+  .kb-ref{font-size:11px;color:var(--muted);margin-right:6px}
+  .kb-done{width:13px;height:13px;color:var(--ok);margin-right:4px;vertical-align:-2px}
+  .kb-card .row-meta{margin-top:6px}
+  .kb-add .ctl,.kb-new .ctl{width:100%}
+  .kb .pj-pop{left:auto;right:0}
+  .pj-limit{display:flex;gap:6px;align-items:flex-end;padding:4px 6px 6px}
+  .pj-limit .ctl{width:80px}
+  /* table */
+  .tb-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface);-webkit-overflow-scrolling:touch}
+  .tb{border-collapse:collapse;width:100%;min-width:640px;font-size:13px}
+  .tb th{position:sticky;top:0;background:var(--surface-2);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap}
+  .tb th.sorted{color:var(--accent)}
+  .tb-arrow{font-size:10px;margin-left:4px}
+  .tb-arrow sub{font-size:9px}
+  .tb td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .tb tr[data-act="open"]{cursor:pointer}
+  .tb tbody tr:hover{background:var(--surface-2)}
+  .tb tr.is-done .tb-title{color:var(--muted);text-decoration:line-through}
+  .tb tr.sel{background:var(--accent-soft)}
+  .tb td.tc-title{min-width:200px}
+  .tb td.tc-done,.tb th.tc-done{width:40px}
+  .tb .check{width:17px;height:17px}
+  .tb-title{display:inline-flex;align-items:center;gap:6px}
+  .tb-title .tdot{width:8px;height:8px;border-radius:50%;background:var(--tc)}
+  .tb-pc{display:inline-block;width:40px;height:5px;border-radius:3px;background:var(--surface-2);margin-right:6px;vertical-align:middle;overflow:hidden}
+  .tb-pc i{display:block;height:100%;background:var(--accent)}
+  .pj-colpick{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:6px 8px;font-size:13px}
+  .pj-colpick label{display:flex;gap:6px;align-items:center;cursor:pointer}
+  /* gantt */
+  .g-wrap{--gn:180px;overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface);-webkit-overflow-scrolling:touch}
+  @media (max-width:600px){.g-wrap{--gn:120px}}
+  .g-grid{position:relative}
+  .g-head{display:flex;position:sticky;top:0;z-index:3;background:var(--surface-2);border-bottom:1px solid var(--line)}
+  .g-corner{flex:0 0 var(--gn);width:var(--gn);position:sticky;left:0;background:var(--surface-2);z-index:4;padding:6px 8px;font-weight:600;font-size:12px;display:flex;align-items:flex-end;border-right:1px solid var(--line)}
+  .g-scale{position:relative;height:44px;flex:none}
+  .g-months{position:relative;height:20px}
+  .g-month{position:absolute;top:0;height:20px;font-size:11px;font-weight:600;padding:3px 6px;border-left:1px solid var(--line);white-space:nowrap;overflow:hidden;color:var(--muted)}
+  .g-days{position:relative;height:24px}
+  .g-day{position:absolute;top:0;width:30px;height:24px;font-size:10.5px;text-align:center;line-height:24px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .g-day.wk{background:color-mix(in srgb,var(--line) 45%,transparent)}
+  .g-day.today{color:var(--accent);font-weight:700}
+  .g-body{position:relative}
+  .g-row{display:flex;height:34px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+  .g-name{flex:0 0 var(--gn);width:var(--gn);position:sticky;left:0;z-index:2;background:var(--surface);display:flex;align-items:center;gap:2px;border-right:1px solid var(--line);overflow:hidden}
+  .g-open{background:none;border:0;padding:0 6px 0 2px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:var(--fg);font-size:13px;min-width:0;flex:1}
+  .g-open.is-done{color:var(--muted);text-decoration:line-through}
+  .g-group .g-open{font-weight:650}
+  .g-name .twisty{flex:none}
+  .g-track{position:relative;flex:none;background-image:repeating-linear-gradient(to right,transparent 0 29px,color-mix(in srgb,var(--line) 55%,transparent) 29px 30px)}
+  .g-bar{position:absolute;top:6px;height:22px;border-radius:6px;background:color-mix(in srgb,var(--bc) 30%,var(--surface));border:1px solid var(--bc);cursor:grab;overflow:visible;touch-action:none;user-select:none;z-index:1}
+  .g-bar.dragging{cursor:grabbing;box-shadow:var(--shadow);z-index:5}
+  .g-bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;background:var(--bc);opacity:.55;pointer-events:none}
+  .g-bar.done{opacity:.6}
+  .g-bar.fade-r{background:linear-gradient(to right,color-mix(in srgb,var(--bc) 45%,var(--surface)),transparent);border-right-color:transparent;border-top-right-radius:0;border-bottom-right-radius:0}
+  .g-bar.fade-l{background:linear-gradient(to left,color-mix(in srgb,var(--bc) 45%,var(--surface)),transparent);border-left-color:transparent;border-top-left-radius:0;border-bottom-left-radius:0}
+  .g-lbl{position:relative;font-size:11.5px;line-height:20px;padding:0 6px;white-space:nowrap;pointer-events:none;color:var(--fg)}
+  .g-rs{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:ew-resize}
+  .g-rs:hover{background:color-mix(in srgb,var(--bc) 60%,transparent)}
+  .g-sum{position:absolute;top:13px;height:8px;background:var(--bc);border-radius:2px}
+  .g-sum::before,.g-sum::after{content:"";position:absolute;top:-3px;width:12px;height:12px;background:var(--bc);transform:rotate(45deg)}
+  .g-sum::before{left:-6px}.g-sum::after{right:-6px}
+  .g-off{position:absolute;top:9px;font-size:11px;color:var(--muted)}
+  .g-off.l{left:4px}.g-off.r{right:4px}
+  .g-arrows{position:absolute;top:0;left:var(--gn);pointer-events:none;overflow:visible;z-index:2}
+  .g-arrow{fill:none;stroke:var(--muted);stroke-width:1.5;pointer-events:stroke}
+  .g-arrow.blocking{stroke:var(--p1)}
+  .g-ah{fill:var(--muted)}
+  .g-today{position:absolute;top:0;bottom:0;width:2px;background:var(--p1);opacity:.7;z-index:2;pointer-events:none}
+  /* modals */
+  .pj-modal{max-width:640px}
+  .pj-modal .lbl{display:flex;flex-direction:column;gap:4px}
+  .pj-modal h3{font-size:14px;margin:16px 0 8px}
+  .pj-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .pj-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  @media (max-width:520px){.pj-grid2,.pj-grid3{grid-template-columns:1fr}}
+  .pj-swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+  .pj-sw input{position:absolute;opacity:0;pointer-events:none}
+  .pj-sw span{display:block;width:24px;height:24px;border-radius:50%;cursor:pointer;border:2px solid transparent;box-shadow:0 0 0 1px var(--line)}
+  .pj-sw input:checked+span{border-color:var(--surface);box-shadow:0 0 0 2px var(--fg)}
+  .pj-sw input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+  .pj-err{color:var(--p1);font-size:12px;min-height:0}
+  .pj-err:empty{display:none}
+  .pj-ok{color:var(--ok);display:inline-flex;gap:4px;align-items:center;font-size:13px}
+  .pj-ok .i{width:14px;height:14px}
+  .pj-fq-out{min-height:18px}
+  .pj-hint{font-size:12px}
+  .pj-vlist{display:flex;flex-direction:column;gap:8px}
+  .pj-vrow{display:grid;grid-template-columns:96px 1fr 1.4fr auto;gap:8px;align-items:start;padding:8px;border:1px solid var(--line);border-radius:10px}
+  @media (max-width:560px){.pj-vrow{grid-template-columns:1fr auto}.pj-vrow .pj-vf{grid-column:1 / -1}}
+  .pj-vkind{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);padding-top:5px}
+  .pj-vkind .i{width:15px;height:15px}
+  .pj-vf{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .pj-vf .ctl,.pj-vrow .ctl{min-width:0;width:100%}
+  .pj-vbtns{display:flex;gap:2px}
+  .pj-vbtns .i.up{transform:rotate(-90deg)}
+  .pj-addview .hstack{display:flex;gap:8px}
+  .pj-addview .hstack .ctl:first-child{flex:1;min-width:0}
+  .pj-arealist{display:flex;flex-wrap:wrap;gap:6px}
+  [data-area-drop].pj-over,[data-proj-drag].pj-over{outline:2px dashed var(--accent);outline-offset:-2px;border-radius:8px}
+  `);
+})();
