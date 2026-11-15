@@ -1,0 +1,319 @@
+"use strict";
+/**
+ * Trellis snapshot merge (pure, no I/O).
+ *
+ * When vendor/sync.js (the Trellis app's own sync layer, copied by `npm run vendor`)
+ * is present, `mergeSnapshots` runs the app's `TrellisSync.mergeSnapshots`, so the
+ * server and every client resolve conflicts with literally the same code. This module
+ * wraps it with server concerns: future-timestamp clamping (clock skew) and the
+ * `{tasksAdded, tasksUpdated, ...}` stats shape. Without the vendored file it falls back
+ * to `mergeSnapshotsFallback` below, which implements the same rules:
+ *
+ *  - Records (tasks, projects) are matched by id. Only on one side -> kept.
+ *  - Both sides: the newer `updatedAt` wins. A soft delete's operation time is
+ *    max(updatedAt, deletedAt, createdAt), so a delete wins over any older edit and loses to a
+ *    newer one. Exact ties are broken deterministically by content so every device
+ *    converges on the same winner.
+ *  - `tombstones` ({id: deletedAtMs}) record hard-purged ids. A record whose
+ *    operation time is not newer than its tombstone is dropped. Tombstones older than
+ *    90 days are pruned.
+ *  - Settings: arrays of objects with an `id` merge per id (newest `updatedAt` wins,
+ *    else the newer snapshot wins); `log` and `metrics` merge by date key taking the
+ *    max; other plain objects merge key by key; scalars and primitive arrays come
+ *    from the snapshot whose settings were saved last.
+ *  - `updatedAt` values more than 5 minutes in the future are clamped to "now" for
+ *    comparison (and counted), which is also what triggers the clock-skew warning.
+ *
+ * Snapshot format:
+ *   {format:"trellis-sync", version:1, deviceId, deviceName, savedAt,
+ *    tasks:{id:Task}, projects:{id:Project}, settings:{...}, tombstones:{id:ms}}
+ */
+
+const FORMAT = "trellis-sync";
+const VERSION = 1;
+const TOMBSTONE_TTL_MS = 90 * 864e5;
+const SKEW_MS = 5 * 60 * 1000;
+
+const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const num = v => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v && !Number.isNaN(Date.parse(v)) ? Date.parse(v) : 0);
+
+function emptySnapshot(now = Date.now()) {
+  return { format: FORMAT, version: VERSION, deviceId: null, deviceName: null, savedAt: now, tasks: {}, projects: {}, settings: {}, tombstones: {} };
+}
+
+/** Stable JSON (sorted keys) used for content comparison and deterministic tie-breaks. */
+function stable(v) {
+  if (Array.isArray(v)) return "[" + v.map(stable).join(",") + "]";
+  if (isObj(v)) return "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + stable(v[k])).join(",") + "}";
+  return JSON.stringify(v === undefined ? null : v);
+}
+
+function makeClock(now) {
+  const limit = now + SKEW_MS;
+  const clamped = new Set();
+  let maxSkew = 0;
+  const ts = (v, id) => {
+    const n = num(v);
+    if (n > limit) { clamped.add(id); maxSkew = Math.max(maxSkew, n - now); return now; }
+    return n;
+  };
+  return { ts, clamped, get maxSkew() { return maxSkew; } };
+}
+
+/** Operation time of a record: max(updatedAt, deletedAt, createdAt) — as in the app's js/sync.js. */
+function opTime(r, clock) { return Math.max(clock.ts(r.updatedAt, r.id), r.deletedAt ? clock.ts(r.deletedAt, r.id) : 0, clock.ts(r.createdAt, r.id)); }
+
+/** Pick the winner of two versions of one record. Returns "a" | "b". */
+function pickWinner(a, b, clock) {
+  const ta = opTime(a, clock), tb = opTime(b, clock);
+  if (ta !== tb) return ta > tb ? "a" : "b";
+  // Same operation time: a delete beats a live edit; then deterministic content order.
+  if (!!a.deletedAt !== !!b.deletedAt) return a.deletedAt ? "a" : "b";
+  return stable(a) >= stable(b) ? "a" : "b";
+}
+
+function mergeRecords(A, B, tombstones, clock, kind, stats) {
+  const out = {};
+  const ids = new Set([...Object.keys(A || {}), ...Object.keys(B || {})]);
+  for (const id of ids) {
+    const a = A && A[id], b = B && B[id];
+    let rec;
+    if (a && b) {
+      const same = stable(a) === stable(b);
+      rec = same ? a : pickWinner(a, b, clock) === "a" ? a : b;
+      if (!same) { stats.conflicts++; stats.conflictIds.push(id); }
+    } else rec = a || b;
+    if (!isObj(rec)) continue;
+    const tomb = tombstones[id];
+    if (tomb && opTime(rec, clock) <= tomb) continue; // hard-purged elsewhere
+    out[id] = rec;
+  }
+  return out;
+}
+
+/** Arrays of {id,...} objects merge per id; primitive arrays come from the newer side. */
+function mergeArray(a, b, aNewer) {
+  const objs = arr => Array.isArray(arr) && arr.length > 0 && arr.every(x => isObj(x) && typeof x.id === "string" && x.id);
+  if (!objs(a) && !objs(b)) return aNewer ? a : b;
+  if (!Array.isArray(a) || !a.length) return b;
+  if (!Array.isArray(b) || !b.length) return a;
+  if (!objs(a) || !objs(b)) return aNewer ? a : b;
+  const order = [];
+  const byId = new Map();
+  const put = (x, fromA) => {
+    const prev = byId.get(x.id);
+    if (!prev) { order.push(x.id); byId.set(x.id, { x, fromA }); return; }
+    const tp = num(prev.x.updatedAt), tx = num(x.updatedAt);
+    const xWins = tx !== tp ? tx > tp : (fromA ? aNewer : !aNewer);
+    if (xWins) byId.set(x.id, { x, fromA });
+  };
+  // Keep the newer side's ordering first, then anything only the other side has.
+  (aNewer ? a : b).forEach(x => put(x, aNewer));
+  (aNewer ? b : a).forEach(x => put(x, !aNewer));
+  return order.map(id => byId.get(id).x);
+}
+
+function maxByDate(a, b) {
+  const out = Object.assign({}, isObj(a) ? a : {});
+  for (const [k, v] of Object.entries(isObj(b) ? b : {})) {
+    const cur = out[k];
+    if (typeof v === "number" && typeof cur === "number") out[k] = Math.max(cur, v);
+    else if (cur === undefined) out[k] = v;
+    else if (typeof v === "number" && typeof cur !== "number") out[k] = v;
+  }
+  return out;
+}
+
+/** metrics: {date: {field: number | array | ...}} — numbers take the max, arrays the longer one. */
+function mergeMetrics(a, b) {
+  const out = Object.assign({}, isObj(a) ? a : {});
+  for (const [day, mb] of Object.entries(isObj(b) ? b : {})) {
+    const ma = out[day];
+    if (!isObj(ma) || !isObj(mb)) { out[day] = ma === undefined ? mb : typeof ma === "number" && typeof mb === "number" ? Math.max(ma, mb) : ma; continue; }
+    const m = Object.assign({}, ma);
+    for (const [k, v] of Object.entries(mb)) {
+      const cur = m[k];
+      if (typeof v === "number" && typeof cur === "number") m[k] = Math.max(cur, v);
+      else if (Array.isArray(v) && Array.isArray(cur)) m[k] = v.length > cur.length ? v : cur;
+      else if (cur === undefined) m[k] = v;
+    }
+    out[day] = m;
+  }
+  return out;
+}
+
+function mergeSettingsValue(a, b, aNewer, depth) {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  if (Array.isArray(a) || Array.isArray(b)) return mergeArray(a, b, aNewer);
+  if (isObj(a) && isObj(b) && depth < 4) {
+    const out = {};
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) out[k] = mergeSettingsValue(a[k], b[k], aNewer, depth + 1);
+    return out;
+  }
+  return aNewer ? a : b;
+}
+
+function mergeSettings(sa, sb, aNewer) {
+  sa = isObj(sa) ? sa : {}; sb = isObj(sb) ? sb : {};
+  const out = {};
+  for (const k of new Set([...Object.keys(sa), ...Object.keys(sb)])) {
+    if (k === "log") out.log = maxByDate(sa.log, sb.log);
+    else if (k === "metrics") out.metrics = mergeMetrics(sa.metrics, sb.metrics);
+    else out[k] = mergeSettingsValue(sa[k], sb[k], aNewer, 1);
+  }
+  return out;
+}
+
+function mergeTombstones(ta, tb, now) {
+  const out = {};
+  for (const src of [ta, tb]) for (const [id, v] of Object.entries(isObj(src) ? src : {})) {
+    const t = num(v);
+    if (!t || now - t > TOMBSTONE_TTL_MS) continue;
+    out[id] = Math.max(out[id] || 0, t);
+  }
+  return out;
+}
+
+function settingsTime(s) {
+  const st = s && s.settings;
+  return num((st && (st.updatedAt || st._updatedAt)) || 0) || num(s && s.savedAt);
+}
+
+function diffStats(base, merged, kind, stats) {
+  const B = base || {};
+  for (const [id, r] of Object.entries(merged)) {
+    const prev = B[id];
+    if (!prev) { if (!r.deletedAt) stats[kind + "Added"]++; continue; }
+    if (stable(prev) === stable(r)) continue;
+    if (r.deletedAt && !prev.deletedAt) stats[kind + "Deleted"]++;
+    else stats[kind + "Updated"]++;
+  }
+  for (const id of Object.keys(B)) if (!merged[id] && !B[id].deletedAt) stats[kind + "Deleted"]++;
+}
+
+/**
+ * Merge two snapshots. `a` is conventionally the stored/base copy and `b` the incoming
+ * one; the result is symmetric except for the stats, which describe what changed
+ * relative to `a`.
+ * @returns {{snapshot: object, stats: object}}
+ */
+function mergeSnapshotsFallback(a, b, opts = {}) {
+  const now = opts.now != null ? num(opts.now) : Date.now();
+  a = isObj(a) ? a : emptySnapshot(0);
+  b = isObj(b) ? b : emptySnapshot(0);
+  const clock = makeClock(now);
+  const stats = {
+    tasksAdded: 0, tasksUpdated: 0, tasksDeleted: 0,
+    projectsAdded: 0, projectsUpdated: 0, projectsDeleted: 0,
+    conflicts: 0, conflictIds: [], futureTimestampClamps: 0, maxClockSkewMs: 0,
+  };
+  const tombstones = mergeTombstones(a.tombstones, b.tombstones, now);
+  const tasks = mergeRecords(a.tasks, b.tasks, tombstones, clock, "tasks", stats);
+  const projects = mergeRecords(a.projects, b.projects, tombstones, clock, "projects", stats);
+  const aNewer = settingsTime(a) >= settingsTime(b);
+  const settings = mergeSettings(a.settings, b.settings, aNewer);
+  diffStats(a.tasks, tasks, "tasks", stats);
+  diffStats(a.projects, projects, "projects", stats);
+  stats.futureTimestampClamps = clock.clamped.size;
+  stats.maxClockSkewMs = clock.maxSkew;
+  stats.conflictIds = stats.conflictIds.slice(0, 50);
+  const newer = aNewer ? a : b;
+  const snapshot = {
+    format: FORMAT, version: VERSION,
+    deviceId: newer.deviceId ?? null, deviceName: newer.deviceName ?? null,
+    savedAt: Math.max(num(a.savedAt), num(b.savedAt)) || now,
+    tasks, projects, settings, tombstones,
+  };
+  // Pass through the app's settings bookkeeping (per-key change times, removed-item tombstones).
+  if (isObj(a.settingsMeta) || isObj(b.settingsMeta)) snapshot.settingsMeta = maxByDate(a.settingsMeta, b.settingsMeta);
+  if (isObj(a.settingsTombstones) || isObj(b.settingsTombstones)) {
+    snapshot.settingsTombstones = {};
+    for (const src of [a.settingsTombstones, b.settingsTombstones]) for (const [k, m] of Object.entries(isObj(src) ? src : {})) snapshot.settingsTombstones[k] = maxByDate(snapshot.settingsTombstones[k], m);
+  }
+  return { snapshot, stats };
+}
+
+/* ---------- preferred path: the app's own merge ---------- */
+let AppSync = null;
+try {
+  const m = require("../vendor/sync.js");
+  if (m && typeof m.mergeSnapshots === "function") AppSync = m;
+} catch { AppSync = null; }
+
+/** Copy of a snapshot with record timestamps more than SKEW_MS in the future clamped to now. */
+function clampFuture(s, now, info) {
+  if (!isObj(s)) return s;
+  const out = Object.assign({}, s);
+  for (const col of ["tasks", "projects"]) {
+    if (!isObj(s[col])) continue;
+    let copy = null;
+    for (const [id, r] of Object.entries(s[col])) {
+      if (!isObj(r)) continue;
+      const fix = {};
+      for (const k of ["updatedAt", "deletedAt", "createdAt"]) {
+        const v = r[k];
+        if (typeof v === "number" && v > now + SKEW_MS) { fix[k] = now; info.maxSkew = Math.max(info.maxSkew, v - now); }
+      }
+      if (Object.keys(fix).length) { copy = copy || Object.assign({}, s[col]); copy[id] = Object.assign({}, r, fix); info.ids.add(id); }
+    }
+    if (copy) out[col] = copy;
+  }
+  return out;
+}
+
+/**
+ * Merge two snapshots. `a` is the stored/base copy, `b` the incoming one. The merged
+ * records do not depend on argument order; `stats` describe changes relative to `a`.
+ * @returns {{snapshot: object, stats: object, engine: string}}
+ */
+function mergeSnapshots(a, b, opts = {}) {
+  if (!AppSync || opts.engine === "fallback") return Object.assign(mergeSnapshotsFallback(a, b, opts), { engine: "fallback" });
+  const now = opts.now != null ? num(opts.now) : Date.now();
+  a = isObj(a) ? a : emptySnapshot(0);
+  b = isObj(b) ? b : emptySnapshot(0);
+  const info = { ids: new Set(), maxSkew: 0 };
+  const ca = clampFuture(a, now, info), cb = clampFuture(b, now, info);
+  const r = AppSync.mergeSnapshots(ca, cb, { now });
+  const snapshot = r.snapshot;
+  const newer = num(b.savedAt) > num(a.savedAt) ? b : a;
+  snapshot.deviceId = newer.deviceId ?? snapshot.deviceId ?? null;
+  snapshot.deviceName = newer.deviceName ?? snapshot.deviceName ?? null;
+  snapshot.savedAt = snapshot.savedAt || now;
+  const stats = {
+    tasksAdded: 0, tasksUpdated: 0, tasksDeleted: 0, projectsAdded: 0, projectsUpdated: 0, projectsDeleted: 0,
+    conflicts: 0, conflictIds: [], futureTimestampClamps: info.ids.size, maxClockSkewMs: info.maxSkew,
+  };
+  for (const col of ["tasks", "projects"]) {
+    const A = isObj(a[col]) ? a[col] : {}, B = isObj(b[col]) ? b[col] : {};
+    for (const id of Object.keys(A)) if (B[id] && stable(A[id]) !== stable(B[id])) { stats.conflicts++; if (stats.conflictIds.length < 50) stats.conflictIds.push(id); }
+  }
+  diffStats(a.tasks, snapshot.tasks || {}, "tasks", stats);
+  diffStats(a.projects, snapshot.projects || {}, "projects", stats);
+  return { snapshot, stats, engine: "trellis-app" };
+}
+
+/** Shape validation for an uploaded snapshot. Returns an error string or null. */
+function validateSnapshot(s, { maxItems = 50000 } = {}) {
+  if (!isObj(s)) return "snapshot must be a JSON object";
+  if (s.format !== undefined && s.format !== FORMAT) return `format must be "${FORMAT}"`;
+  if (s.version !== undefined && s.version !== VERSION) return `unsupported snapshot version ${s.version} (this server speaks ${VERSION})`;
+  for (const k of ["tasks", "projects"]) {
+    if (s[k] === undefined) continue;
+    if (!isObj(s[k])) return `${k} must be an object keyed by id`;
+    const entries = Object.entries(s[k]);
+    if (entries.length > maxItems) return `${k} has more than ${maxItems} records`;
+    for (const [id, r] of entries) {
+      if (!isObj(r)) return `${k}.${id} must be an object`;
+      if (typeof r.id !== "string" || r.id !== id) return `${k}.${id}.id must equal its key`;
+      if (r.title !== undefined && typeof r.title !== "string") return `${k}.${id}.title must be a string`;
+      if (r.name !== undefined && typeof r.name !== "string") return `${k}.${id}.name must be a string`;
+      if (r.updatedAt !== undefined && r.updatedAt !== null && typeof r.updatedAt !== "number" && typeof r.updatedAt !== "string") return `${k}.${id}.updatedAt must be epoch ms`;
+    }
+  }
+  if (s.settings !== undefined && !isObj(s.settings)) return "settings must be an object";
+  if (s.tombstones !== undefined && !isObj(s.tombstones)) return "tombstones must be an object";
+  return null;
+}
+
+module.exports = { FORMAT, VERSION, TOMBSTONE_TTL_MS, SKEW_MS, emptySnapshot, mergeSnapshots, mergeSnapshotsFallback, validateSnapshot, stable, engine: AppSync ? "trellis-app" : "fallback" };

@@ -1,0 +1,105 @@
+"use strict";
+const { test, describe } = require("node:test");
+const assert = require("node:assert/strict");
+const M = require("../src/merge");
+const { validateSnapshot, emptySnapshot, TOMBSTONE_TTL_MS } = M;
+const { snap, task } = require("./helpers");
+
+const NOW = Date.UTC(2026, 10, 15, 12, 0, 0);
+
+test("server uses the Trellis app's own merge when vendor/sync.js is present", () => {
+  assert.equal(M.engine, require("node:fs").existsSync(require("node:path").join(__dirname, "../vendor/sync.js")) ? "trellis-app" : "fallback");
+});
+
+// Record-level rules must hold for both engines: the app's merge (vendor/sync.js) and the fallback.
+for (const engine of ["default", "fallback"]) {
+const mergeSnapshots = (a, b, o) => M.mergeSnapshots(a, b, Object.assign({ engine }, o));
+describe(`record merge (${engine} engine)`, () => {
+
+test("record only on one side is kept; newest updatedAt wins", () => {
+  const a = snap("A", { t1: task("t1", "old", { updatedAt: 100 }), t2: task("t2", "only A") });
+  const b = snap("B", { t1: task("t1", "new", { updatedAt: 200 }), t3: task("t3", "only B") });
+  const { snapshot, stats } = mergeSnapshots(a, b, { now: NOW });
+  assert.equal(snapshot.tasks.t1.title, "new");
+  assert.ok(snapshot.tasks.t2 && snapshot.tasks.t3);
+  assert.equal(stats.tasksAdded, 1);
+  assert.equal(stats.tasksUpdated, 1);
+  assert.equal(stats.conflicts, 1);
+  // symmetric result
+  assert.deepEqual(mergeSnapshots(b, a, { now: NOW }).snapshot.tasks, snapshot.tasks);
+});
+
+test("deletedAt wins over older edits and loses to newer ones", () => {
+  const live = task("t1", "edited", { updatedAt: 100 });
+  const del = task("t1", "x", { updatedAt: 50, deletedAt: 150 });
+  assert.equal(mergeSnapshots(snap("A", { t1: live }), snap("B", { t1: del }), { now: NOW }).snapshot.tasks.t1.deletedAt, 150);
+  const later = task("t1", "edited later", { updatedAt: 300 });
+  assert.equal(mergeSnapshots(snap("A", { t1: later }), snap("B", { t1: del }), { now: NOW }).snapshot.tasks.t1.deletedAt, null);
+  const r = mergeSnapshots(snap("A", { t1: live }), snap("B", { t1: del }), { now: NOW });
+  assert.equal(r.stats.tasksDeleted, 1);
+});
+
+test("exact ties converge deterministically", () => {
+  const x = task("t1", "x", { updatedAt: 100 }), y = task("t1", "y", { updatedAt: 100 });
+  const r1 = mergeSnapshots(snap("A", { t1: x }), snap("B", { t1: y }), { now: NOW }).snapshot.tasks.t1.title;
+  const r2 = mergeSnapshots(snap("A", { t1: y }), snap("B", { t1: x }), { now: NOW }).snapshot.tasks.t1.title;
+  assert.equal(r1, r2);
+});
+
+test("tombstones drop purged records, are unioned, and expire after 90 days", () => {
+  const a = snap("A", { t1: task("t1", "purged elsewhere", { updatedAt: NOW - 10000 }), t2: task("t2", "edited after purge", { updatedAt: NOW - 10 }) });
+  const b = snap("B", {}, { tombstones: { t1: NOW - 5000, t2: NOW - 1000, old: NOW - TOMBSTONE_TTL_MS - 1 } });
+  const { snapshot, stats } = mergeSnapshots(a, b, { now: NOW });
+  assert.equal(snapshot.tasks.t1, undefined);
+  assert.ok(snapshot.tasks.t2, "newer edit survives an older tombstone");
+  assert.equal(snapshot.tombstones.t1, NOW - 5000);
+  assert.equal(snapshot.tombstones.old, undefined);
+  assert.equal(stats.tasksDeleted, 1);
+});
+
+test("log / metrics merge by date key taking the max", () => {
+  const a = snap("A", {}, { settings: { log: { "2026-11-01": 3, "2026-11-02": 1 }, metrics: { "2026-11-01": { focusMin: 30 } } } });
+  const b = snap("B", {}, { settings: { log: { "2026-11-01": 2, "2026-11-03": 4 }, metrics: { "2026-11-01": { focusMin: 45 } } } });
+  const s = mergeSnapshots(a, b, { now: NOW }).snapshot.settings;
+  assert.deepEqual(s.log, { "2026-11-01": 3, "2026-11-02": 1, "2026-11-03": 4 });
+  assert.equal(s.metrics["2026-11-01"].focusMin, 45);
+});
+
+test("future timestamps are clamped and counted", () => {
+  const a = snap("A", { t1: task("t1", "honest edit", { updatedAt: NOW - 1000 }) });
+  const b = snap("B", { t1: task("t1", "clock from the future", { updatedAt: NOW + 3600e3 }) });
+  const { stats } = mergeSnapshots(a, b, { now: NOW });
+  assert.equal(stats.futureTimestampClamps, 1);
+  assert.ok(stats.maxClockSkewMs >= 3600e3 - 1);
+});
+});
+}
+
+test("fallback settings: arrays by id newest wins, log/metrics by date max, scalars from newer snapshot", () => {
+  const a = snap("A", {}, { savedAt: 100, settings: {
+    areas: [{ id: "a1", name: "Work", updatedAt: 10 }, { id: "a2", name: "Home" }],
+    contexts: ["home", "phone"], log: { "2026-11-01": 3, "2026-11-02": 1 }, metrics: { "2026-11-01": { focusMin: 30, sessions: [1] } }, theme: "dark", dailyGoal: 5,
+  } });
+  const b = snap("B", {}, { savedAt: 200, settings: {
+    areas: [{ id: "a1", name: "Work (renamed)", updatedAt: 20 }, { id: "a3", name: "Health" }],
+    contexts: ["home"], log: { "2026-11-01": 2, "2026-11-03": 4 }, metrics: { "2026-11-01": { focusMin: 45, sessions: [] } }, theme: "light",
+  } });
+  const s = M.mergeSnapshotsFallback(a, b, { now: NOW }).snapshot.settings;
+  assert.deepEqual(s.areas.map(x => x.name).sort(), ["Health", "Home", "Work (renamed)"]);
+  assert.deepEqual(s.contexts, ["home"]);
+  assert.deepEqual(s.log, { "2026-11-01": 3, "2026-11-02": 1, "2026-11-03": 4 });
+  assert.equal(s.metrics["2026-11-01"].focusMin, 45);
+  assert.deepEqual(s.metrics["2026-11-01"].sessions, [1]);
+  assert.equal(s.theme, "light");
+  assert.equal(s.dailyGoal, 5);
+});
+
+test("validateSnapshot rejects malformed input", () => {
+  assert.equal(validateSnapshot(emptySnapshot()), null);
+  assert.match(validateSnapshot([]), /object/);
+  assert.match(validateSnapshot({ format: "other" }), /format/);
+  assert.match(validateSnapshot({ version: 2 }), /version/);
+  assert.match(validateSnapshot({ tasks: { a: { id: "b" } } }), /equal its key/);
+  assert.match(validateSnapshot({ tasks: { a: { id: "a", title: 5 } } }), /title/);
+  assert.match(validateSnapshot({ tasks: { a: { id: "a" }, b: { id: "b" } } }, { maxItems: 1 }), /more than/);
+});

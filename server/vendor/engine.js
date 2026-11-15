@@ -1,0 +1,356 @@
+/* Vendored from the Trellis app (js/engine.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
+/* Trellis engine: pure GTD rules (availability, Focus sections, sequential projects,
+   lifecycle, relations, review queues, v1 → v2 migration). Clean-room implementation
+   from Mindwtr / Vikunja user documentation. No DOM access. */
+const Engine = (() => {
+  "use strict";
+  const pad = n => String(n).padStart(2, "0");
+  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const stamp = d => `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const parseYmd = s => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
+  const addDays = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d) + (s.length > 10 ? s.slice(10) : ""); };
+  const dateOf = s => (s ? s.slice(0, 10) : null);
+  const hasTime = s => !!s && s.length > 10;
+  const toDate = s => { const d = parseYmd(s); if (hasTime(s)) { const [h, m] = s.slice(11, 16).split(":").map(Number); d.setHours(h, m, 0, 0); } return d; };
+  const minutesBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / 60000);
+  const shiftStr = (s, mins) => { if (!s) return s; if (!hasTime(s)) return addDays(s, Math.round(mins / 1440)); return stamp(new Date(toDate(s).getTime() + mins * 60000)); };
+
+  const OPEN = new Set(["inbox", "next", "waiting", "someday", "reference"]);
+  const isLive = t => !t.deletedAt;
+  const isOpen = t => isLive(t) && OPEN.has(t.status);
+  const isDone = t => t.status === "done" || t.status === "archived";
+
+  function ctxOf(now, settings = {}) {
+    return { now, today: ymd(now), nowStr: stamp(now), settings };
+  }
+  /** start passed: date-only starts open at the start of their day; timed starts at that minute */
+  function startPassed(t, c) {
+    if (!t.start) return true;
+    return hasTime(t.start) ? t.start <= c.nowStr : t.start <= c.today;
+  }
+  function startDayArrived(t, c) { return !t.start || dateOf(t.start) <= c.today; }
+
+  /* ---------- sequential projects (Mindwtr flow modes) ---------- */
+  // project.flow: "parallel" | "seq-all" | "seq-section" | "per-section"; section.flow: "parallel"|"sequential"
+  const isStep = t => isLive(t) && (t.status === "next" || t.status === "waiting");
+  function orderedSteps(project, tasks) {
+    const secIndex = new Map((project.sections || []).map((s, i) => [s.id, i]));
+    return tasks.filter(t => t.projectId === project.id && isStep(t)).sort((a, b) => {
+      const sa = secIndex.has(a.sectionId) ? secIndex.get(a.sectionId) : 1e6;
+      const sb = secIndex.has(b.sectionId) ? secIndex.get(b.sectionId) : 1e6;
+      return sa - sb || (a.order ?? 1e9) - (b.order ?? 1e9) || (a.createdAt || 0) - (b.createdAt || 0);
+    });
+  }
+  /** Returns Set of task ids that are "later in sequence" (blocked by an earlier open step). */
+  function laterInSequence(project, tasks) {
+    const later = new Set();
+    const flow = project.flow || "parallel";
+    if (flow === "parallel") return later;
+    const steps = orderedSteps(project, tasks);
+    const sections = project.sections || [];
+    const seqFor = secId => {
+      if (flow === "seq-all") return "all";
+      if (flow === "seq-section") return "section";
+      const s = sections.find(x => x.id === secId);
+      return s && s.flow === "sequential" ? "section" : "none"; // per-section; no-section tasks are parallel
+    };
+    if (flow === "seq-all") { steps.slice(1).forEach(t => later.add(t.id)); return later; }
+    const seenHead = new Set();
+    for (const t of steps) {
+      const key = t.sectionId && sections.some(s => s.id === t.sectionId) ? t.sectionId : "__none";
+      if (seqFor(key === "__none" ? null : key) === "none") continue;
+      if (seenHead.has(key)) later.add(t.id); else seenHead.add(key);
+    }
+    return later;
+  }
+  function laterMap(projects, tasks) {
+    const all = new Set();
+    Object.values(projects || {}).forEach(p => { if (!p.deletedAt) laterInSequence(p, tasks).forEach(id => all.add(id)); });
+    return all;
+  }
+
+  /* ---------- availability (Mindwtr Focus rules) ---------- */
+  function isAvailable(t, c, later) {
+    if (!isLive(t) || t.status !== "next" || t.cancelled) return false;
+    if (!startPassed(t, c)) return false;
+    if (later && later.has(t.id)) return false;
+    if (t.recurrence && !t.start) {
+      const gates = [t.due, t.reviewAt].filter(Boolean).map(dateOf).sort();
+      if (gates.length && gates[0] > c.today) return false;
+    }
+    return true;
+  }
+  /** Date a not-yet-available next task will surface (for Upcoming), or null. */
+  function surfaceDate(t, c) {
+    if (t.start && !startPassed(t, c)) return dateOf(t.start);
+    if (t.recurrence && !t.start) { const g = [t.due, t.reviewAt].filter(Boolean).map(dateOf).sort()[0]; if (g && g > c.today) return g; }
+    return null;
+  }
+
+  const prioDesc = (a, b) => (b.priority || 0) - (a.priority || 0);
+  const cmpStr = (a, b) => (a || "").localeCompare(b || "");
+  /** Next Actions sort: due ≤ 30 days (earliest first) → undated → due later; then priority, start, created, title, id */
+  function sortNext(list, c, usePriority = true) {
+    const horizon = addDays(c.today, 30);
+    const bucket = t => !t.due ? 1 : dateOf(t.due) <= horizon ? 0 : 2;
+    return list.slice().sort((a, b) => bucket(a) - bucket(b)
+      || (bucket(a) !== 1 ? cmpStr(a.due, b.due) : 0)
+      || (usePriority ? prioDesc(a, b) : 0)
+      || cmpStr(a.start || "9999", b.start || "9999")
+      || (a.createdAt || 0) - (b.createdAt || 0)
+      || cmpStr(a.title, b.title) || cmpStr(a.id, b.id));
+  }
+  /** Today sort: earliest due/start time, then priority, then oldest created */
+  function sortToday(list, usePriority = true) {
+    const key = t => [t.due, t.start].filter(Boolean).sort()[0] || "9999";
+    return list.slice().sort((a, b) => cmpStr(key(a), key(b)) || (usePriority ? prioDesc(a, b) : 0) || (a.createdAt || 0) - (b.createdAt || 0));
+  }
+
+  /**
+   * Mindwtr Focus screen. Returns exclusive sections:
+   * focus (Today's Focus, manual order), queued (starred, future start), today, laterToday, next, reviewDue, upcoming [{task, day}]
+   */
+  function focusSections(tasks, projects, c) {
+    const s = c.settings || {};
+    const later = laterMap(projects, tasks);
+    const usePriority = !!s.priorities;
+    const used = new Set();
+    const live = tasks.filter(isLive);
+    const focus = live.filter(t => t.focused && isOpen(t) && t.status !== "reference" && startDayArrived(t, c))
+      .sort((a, b) => (a.focusOrder ?? 1e9) - (b.focusOrder ?? 1e9) || (a.createdAt || 0) - (b.createdAt || 0));
+    focus.forEach(t => used.add(t.id));
+    const queued = live.filter(t => t.focused && isOpen(t) && !startDayArrived(t, c));
+    queued.forEach(t => used.add(t.id));
+    const includeStarting = s.includeStartingToday !== false;
+    const avail = live.filter(t => !used.has(t.id) && isAvailable(t, c, later));
+    const today = sortToday(avail.filter(t => (t.due && dateOf(t.due) <= c.today) || (includeStarting && t.start && dateOf(t.start) === c.today)), usePriority);
+    today.forEach(t => used.add(t.id));
+    const laterToday = sortToday(live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled && hasTime(t.start) && dateOf(t.start) === c.today && t.start > c.nowStr && !later.has(t.id)), usePriority);
+    laterToday.forEach(t => used.add(t.id));
+    const next = sortNext(avail.filter(t => !used.has(t.id)), c, usePriority);
+    next.forEach(t => used.add(t.id));
+    const reviewDue = live.filter(t => !used.has(t.id) && isOpen(t) && t.reviewAt && dateOf(t.reviewAt) <= c.today).sort((a, b) => cmpStr(a.reviewAt, b.reviewAt));
+    reviewDue.forEach(t => used.add(t.id));
+    const end = addDays(c.today, 7);
+    const upcoming = live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled).map(t => ({ task: t, day: surfaceDate(t, c) }))
+      .filter(x => x.day && x.day > c.today && x.day <= end).sort((a, b) => cmpStr(a.day, b.day));
+    return { focus, queued, today, laterToday, next, reviewDue, upcoming, later };
+  }
+  const focusLimit = s => (s && s.focusLimit) || 5;
+
+  /* ---------- review queues ---------- */
+  /** Waiting follow-up due: review date (else start) has arrived, or the task has neither */
+  function followUpDue(t, c) { const d = t.reviewAt || t.start; return !d || dateOf(d) <= c.today; }
+  /** Someday/Waiting "Not due yet": a future review date (waiting also: future start) */
+  function notDueYet(t, c) {
+    if (t.status === "someday") return !!t.reviewAt && dateOf(t.reviewAt) > c.today;
+    if (t.status === "waiting") return !followUpDue(t, c);
+    return false;
+  }
+  /** Items to clarify: inbox + incubated someday items whose review date arrived ("Back to clarify") */
+  function clarifyQueue(tasks, c) {
+    const inbox = tasks.filter(t => isLive(t) && t.status === "inbox").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    const back = tasks.filter(t => isLive(t) && t.status === "someday" && t.incubated && t.reviewAt && dateOf(t.reviewAt) <= c.today);
+    return inbox.concat(back);
+  }
+  /** Weekly review stale items: next/waiting untouched ≥ 14 days, excluding future review, future start, later-in-sequence */
+  function staleItems(tasks, projects, c, days = 14) {
+    const cutoff = c.now.getTime() - days * 864e5;
+    const later = laterMap(projects, tasks);
+    const staleTasks = tasks.filter(t => isLive(t) && (t.status === "next" || t.status === "waiting") && (t.updatedAt || t.createdAt || 0) < cutoff
+      && !(t.reviewAt && dateOf(t.reviewAt) > c.today) && startPassed(t, c) && !later.has(t.id));
+    const staleProjects = Object.values(projects || {}).filter(p => !p.deletedAt && p.status === "active" && !(p.reviewAt && dateOf(p.reviewAt) > c.today)).filter(p => {
+      const last = Math.max(p.updatedAt || p.createdAt || 0, ...tasks.filter(t => t.projectId === p.id).map(t => t.updatedAt || t.createdAt || 0));
+      return last < cutoff;
+    });
+    return { tasks: staleTasks, projects: staleProjects };
+  }
+  function projectHasNextAction(p, tasks) { return tasks.some(t => t.projectId === p.id && isLive(t) && t.status === "next" && !t.cancelled); }
+
+  /* ---------- status/date edit rules (Mindwtr "Dates vs. Status") ---------- */
+  /** Apply implicit rules after an edit. `explicitStatus` = the user chose status in this edit. Mutates and returns `t`. */
+  function applyEditRules(prev, t, explicitStatus) {
+    if (!explicitStatus) {
+      if (t.status === "inbox" && t.start && (!prev || !prev.start || prev.start !== t.start)) t.status = "next";
+      if (t.status === "inbox" && t.focused && !(prev && prev.focused)) t.status = "next";
+    }
+    if (t.status === "inbox" && prev && prev.status !== "inbox") t.focused = false;
+    if (t.status === "reference") t.focused = false;
+    if (prev && prev.due && t.due && dateOf(t.due) > dateOf(prev.due)) t.pushCount = (t.pushCount || 0) + 1;
+    if (t.relStart && t.due && (!prev || prev.due !== t.due || JSON.stringify(prev.relStart) !== JSON.stringify(t.relStart))) t.start = computeRelStart(t.due, t.relStart);
+    if (t.status === "someday" && !t.reviewAt) t.incubated = false;
+    return t;
+  }
+  function computeRelStart(due, rel) {
+    const mult = { minute: 1, hour: 60, day: 1440, week: 10080 }[rel.unit] || 1440;
+    const mins = Math.min(0, rel.amount || 0) * mult;
+    if (!hasTime(due) && mins % 1440 === 0) return addDays(due, mins / 1440);
+    const base = hasTime(due) ? due : due + "T09:00";
+    return shiftStr(base, mins);
+  }
+
+  /* ---------- completion & recurrence ---------- */
+  /**
+   * Complete a task. Returns {task (updated original), next (new instance or null), ended}.
+   * Mindwtr semantics: one live instance; completing creates the next copy.
+   */
+  function complete(t, { now, newId, completedAt }) {
+    const at = completedAt || now;
+    const done = Object.assign({}, t, { prevStatus: t.status, status: "done", completedAt: at.getTime(), focused: false, percent: 100, updatedAt: now.getTime() });
+    if (!t.recurrence || typeof Recur === "undefined") return { task: done, next: null, ended: false };
+    const r = Recur.next(t, { now, completedAt: at });
+    if (!r || r.ended) return { task: done, next: null, ended: true };
+    const anchorOld = t.due || t.start || t.reviewAt;
+    const anchorNew = r.due || r.start || r.reviewAt;
+    const delta = anchorOld && anchorNew ? minutesBetween(anchorOld, anchorNew) : null;
+    const reset = t.taskMode === "list" || t.recurrence.resetChecklist !== false;
+    const next = Object.assign({}, t, {
+      id: newId(), status: t.status === "waiting" ? "waiting" : (t.status === "inbox" ? "inbox" : "next"),
+      start: r.start || null, due: r.due || null, end: r.end || null, reviewAt: r.reviewAt || null,
+      recurrence: Object.assign({}, t.recurrence, { occurrence: r.occurrence }, r.anchorDay ? { anchorDay: r.anchorDay } : {}),
+      steps: (t.steps || []).map(s => Object.assign({}, s, { done: reset ? false : s.done })),
+      reminders: (t.reminders || []).map(x => x.type === "abs" && delta != null ? Object.assign({}, x, { id: newId(), at: shiftStr(x.at, delta) }) : Object.assign({}, x, { id: newId() })),
+      firedKeys: {}, calEvents: {}, focused: false, myDay: null, completedAt: null, archivedAt: null, percent: 0, pushCount: 0, timeSpent: 0,
+      createdAt: now.getTime(), updatedAt: now.getTime(), copiedFrom: t.id, relations: [], comments: [],
+    });
+    if (next.relStart && next.due) next.start = computeRelStart(next.due, next.relStart);
+    return { task: done, next, ended: false };
+  }
+  function reopen(t, now) {
+    return Object.assign({}, t, { status: t.prevStatus && OPEN.has(t.prevStatus) ? t.prevStatus : "next", completedAt: null, archivedAt: null, cancelled: false, percent: t.percent === 100 ? 0 : t.percent, updatedAt: now.getTime() });
+  }
+
+  /* ---------- lifecycle (archive / trash) ---------- */
+  /**
+   * settings: autoArchiveDays (default 7; null = never), trashDays (default 30), archiveRetentionDays (null = never)
+   * Returns {archive: [ids], purge: [ids]} for tasks; {purgeProjects: [ids]} for trashed projects.
+   */
+  function lifecycle(tasks, projects, now, s = {}) {
+    const day = 864e5; const t0 = now.getTime();
+    const auto = s.autoArchiveDays === undefined ? 7 : s.autoArchiveDays;
+    const trash = s.trashDays || 30;
+    const ret = s.archiveRetentionDays || null;
+    const archive = auto == null ? [] : tasks.filter(t => isLive(t) && t.status === "done" && t.completedAt && t0 - t.completedAt >= auto * day).map(t => t.id);
+    const purge = tasks.filter(t => (t.deletedAt && t0 - t.deletedAt >= trash * day) || (ret && !t.deletedAt && t.status === "archived" && t.archivedAt && t0 - t.archivedAt >= ret * day)).map(t => t.id);
+    const purgeProjects = Object.values(projects || {}).filter(p => p.deletedAt && t0 - p.deletedAt >= trash * day).map(p => p.id);
+    return { archive, purge, purgeProjects };
+  }
+  function trashDaysLeft(deletedAt, now, s = {}) { return Math.max(0, (s.trashDays || 30) - Math.floor((now.getTime() - deletedAt) / 864e5)); }
+
+  /* ---------- relations (Vikunja kinds with automatic inverses) ---------- */
+  const RELATIONS = {
+    subtask: { inverse: "parenttask", label: "Subtask" }, parenttask: { inverse: "subtask", label: "Parent task" },
+    related: { inverse: "related", label: "Related" },
+    duplicateof: { inverse: "duplicates", label: "Duplicate of" }, duplicates: { inverse: "duplicateof", label: "Duplicates" },
+    blocking: { inverse: "blocked", label: "Blocking" }, blocked: { inverse: "blocking", label: "Blocked by" },
+    precedes: { inverse: "follows", label: "Precedes" }, follows: { inverse: "precedes", label: "Follows" },
+    copiedfrom: { inverse: "copiedto", label: "Copied from" }, copiedto: { inverse: "copiedfrom", label: "Copied to" },
+  };
+  /** Returns [updatedA, updatedB] with the relation and its inverse added (idempotent). */
+  function relate(a, b, kind) {
+    if (!RELATIONS[kind] || a.id === b.id) return [a, b];
+    const inv = RELATIONS[kind].inverse;
+    const add = (t, k, other) => { const rel = (t.relations || []).filter(r => !(r.taskId === other && r.kind === k)); rel.push({ kind: k, taskId: other }); return Object.assign({}, t, { relations: rel }); };
+    return [add(a, kind, b.id), add(b, inv, a.id)];
+  }
+  function unrelate(a, b, kind) {
+    const inv = RELATIONS[kind] ? RELATIONS[kind].inverse : kind;
+    const rm = (t, k, other) => Object.assign({}, t, { relations: (t.relations || []).filter(r => !(r.taskId === other && r.kind === k)) });
+    return [rm(a, kind, b.id), rm(b, inv, a.id)];
+  }
+  /** Blocked = has an open "blocked" relation to a task that is not done */
+  function isBlocked(t, byId) { return (t.relations || []).some(r => r.kind === "blocked" && byId[r.taskId] && isOpen(byId[r.taskId])); }
+
+  /* ---------- duplicate ---------- */
+  /** Vikunja duplicate: keep dates/repeat/priority/progress/colour/reminders/labels/attachments; drop comments/relations; add copiedfrom. */
+  function duplicateTask(t, now, newId) {
+    const copy = Object.assign({}, JSON.parse(JSON.stringify(t)), { id: newId(), createdAt: now.getTime(), updatedAt: now.getTime(), comments: [], relations: [], firedKeys: {}, calEvents: {}, focused: false });
+    if (isDone(t)) { copy.status = "inbox"; copy.completedAt = null; copy.archivedAt = null; copy.percent = 0; } // Mindwtr: done source → copy in Inbox
+    copy.reminders = (copy.reminders || []).map(r => Object.assign({}, r, { id: newId() }));
+    const [c2, src] = relate(copy, t, "copiedfrom");
+    return { copy: c2, source: src };
+  }
+
+  /* ---------- v1 → v2 migration ---------- */
+  const PRIO_V1 = { 1: 4, 2: 3, 3: 2, 4: 0 };
+  function migrateTask(t) {
+    if (t.v === 2) return t;
+    const n = Object.assign({}, t);
+    n.v = 2;
+    if (t.dueTime && t.due) n.due = `${t.due}T${t.dueTime}`;
+    delete n.dueTime;
+    n.tags = t.tags || t.labels || []; delete n.labels;
+    n.priority = PRIO_V1[t.priority] ?? 0;
+    n.assignee = t.assignee || t.waitingOn || ""; delete n.waitingOn;
+    if (t.repeat && !t.recurrence) {
+      const u = t.repeat.unit;
+      n.recurrence = u === "weekday" ? { freq: "week", interval: 1, byDay: [1, 2, 3, 4, 5], strategy: "strict", ends: { type: "never" } }
+        : { freq: u, interval: t.repeat.every || 1, strategy: "strict", ends: { type: "never" } };
+    }
+    delete n.repeat;
+    n.reminders = t.reminders || (t.remindAt ? [{ id: "r" + t.id, type: "abs", at: t.remindAt }] : []);
+    n.firedKeys = t.firedKeys || (t.remindAt && t.remindFired ? { [`r${t.id}@${t.remindAt}`]: true } : {});
+    n.calEvents = t.calEvents || (t.calEventId && t.remindAt ? { [`r${t.id}`]: t.calEventId } : {});
+    delete n.remindAt; delete n.remindFired; delete n.calEventId;
+    n.timeSpent = (t.timeSpent || 0) + (t.focusMin || 0); delete n.focusMin;
+    n.energy = t.energy === "med" ? "medium" : (t.energy || null);
+    if (n.myDay === undefined) n.myDay = null;
+    n.relations = t.relations || []; n.comments = t.comments || []; n.links = t.links || [];
+    n.taskMode = t.taskMode || "task";
+    n.focused = !!t.focused;
+    return n;
+  }
+  function migrateProject(p, areaIdByName) {
+    if (p.v === 2) return p;
+    const n = Object.assign({}, p, { v: 2 });
+    n.areaId = p.areaId || (p.area ? areaIdByName[p.area.toLowerCase()] : null) || null; delete n.area;
+    if (p.status === "done") { n.status = "archived"; n.completedAt = p.completedAt || p.updatedAt || Date.now(); }
+    n.flow = p.flow || "parallel"; n.sections = p.sections || []; n.parentId = p.parentId || null;
+    n.notes = p.notes || ""; n.reviewAt = p.reviewAt || null;
+    const buckets = (p.buckets || ["To-Do", "Doing", "Done"]).map((name, i) => ({ id: "b" + i, name, limit: 0 }));
+    if (!p.views) {
+      n.views = [
+        { id: "v-list", kind: "list", title: "List", filter: "done = false" },
+        { id: "v-gantt", kind: "gantt", title: "Gantt", showUndated: false },
+        { id: "v-table", kind: "table", title: "Table" },
+        { id: "v-kanban", kind: "kanban", title: "Kanban", buckets, doneBucket: buckets[buckets.length - 1].id, defaultBucket: buckets[0].id },
+      ];
+      n.viewId = { list: "v-list", kanban: "v-kanban", table: "v-table", gantt: "v-gantt" }[p.view] || "v-list";
+    }
+    delete n.buckets; delete n.view;
+    return n;
+  }
+  /** Migrates task bucket names (v1) into per-view bucket ids. Call after projects are migrated. */
+  function migrateTaskBuckets(t, project) {
+    if (!project || t.buckets) return t;
+    const kv = (project.views || []).find(v => v.kind === "kanban");
+    const n = Object.assign({}, t, { buckets: {} });
+    if (kv && t.bucket) { const b = kv.buckets.find(x => x.name === t.bucket); if (b) n.buckets[kv.id] = b.id; }
+    delete n.bucket;
+    return n;
+  }
+  function migrateAll(state, newId) {
+    const s = Object.assign({}, state.settings || {});
+    const areas = s.areas || [];
+    const byName = {}; areas.forEach(a => { byName[a.name.toLowerCase()] = a.id; });
+    Object.values(state.projects || {}).forEach(p => { if (p.area && !byName[p.area.toLowerCase()]) { const a = { id: newId(), name: p.area, color: p.color || null }; areas.push(a); byName[p.area.toLowerCase()] = a.id; } });
+    s.areas = areas;
+    if (s.labels && !s.tagColors) { s.tagColors = {}; s.labels.forEach(l => { s.tagColors[l.name] = l.color; }); }
+    delete s.labels;
+    s.schema = 2;
+    const projects = {}; Object.values(state.projects || {}).forEach(p => { const m = migrateProject(p, byName); projects[m.id] = m; });
+    const tasks = {}; Object.values(state.tasks || {}).forEach(t => { const m = migrateTaskBuckets(migrateTask(t), projects[t.projectId]); tasks[m.id] = m; });
+    return { tasks, projects, settings: s };
+  }
+
+  return {
+    ymd, stamp, addDays, dateOf, hasTime, toDate, shiftStr, minutesBetween,
+    isOpen, isLive, isDone, ctxOf, startPassed, startDayArrived,
+    orderedSteps, laterInSequence, laterMap, isAvailable, surfaceDate, sortNext, sortToday, focusSections, focusLimit,
+    followUpDue, notDueYet, clarifyQueue, staleItems, projectHasNextAction,
+    applyEditRules, computeRelStart, complete, reopen, lifecycle, trashDaysLeft,
+    RELATIONS, relate, unrelate, isBlocked, duplicateTask,
+    migrateTask, migrateProject, migrateTaskBuckets, migrateAll,
+  };
+})();
+if (typeof module !== "undefined") module.exports = Engine;

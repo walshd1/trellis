@@ -1,0 +1,437 @@
+"use strict";
+const http = require("node:http");
+const fs = require("node:fs");
+const fsp = require("node:fs/promises");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { Store, sha256, etagOf } = require("./store");
+const { createService } = require("./service");
+const { createMcpHandler } = require("./mcp");
+const { createBroker } = require("./broker");
+const { buildIcs } = require("./ics");
+const { createLogger, redactPath } = require("./log");
+const T = require("./trellis");
+const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
+
+const VERSION = require("../package.json").version;
+const ORPHAN_GRACE_MS = 5 * 60 * 1000;
+const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
+  ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".json": "application/json", ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4", ".webm": "video/webm" };
+const CLAUDE_ORIGINS = [/^https:\/\/claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*claude\.com$/];
+
+/** Fixed-window counter keyed by string (IP). */
+function createLimiter(windowMs, max) {
+  const hits = new Map();
+  const now = () => Date.now();
+  return {
+    count(key) { const e = hits.get(key); return e && now() - e.start < windowMs ? e.n : 0; },
+    hit(key) {
+      const t = now(); let e = hits.get(key);
+      if (!e || t - e.start >= windowMs) { e = { start: t, n: 0 }; hits.set(key, e); }
+      e.n++;
+      if (hits.size > 10000) for (const [k, v] of hits) if (t - v.start >= windowMs) hits.delete(k);
+      return e.n;
+    },
+    over(key) { return max > 0 && this.count(key) >= max; },
+  };
+}
+
+function createApp(config, { logger = createLogger(config.logLevel), clock = () => new Date() } = {}) {
+  const store = new Store(config.dataDir);
+  const service = createService(store, config, clock);
+  const mcp = createMcpHandler(service);
+  const broker = createBroker(service, config, clock);
+  const tokenHashes = config.tokens.map(t => Buffer.from(sha256(t), "hex"));
+  const nsSet = new Set(config.tokens.map(sha256));
+  const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
+  const requests = createLimiter(config.rateWindowMs, config.rateMax);
+
+  const clientIp = req => {
+    if (config.trustProxy) { const f = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim(); if (f) return f; }
+    return req.socket.remoteAddress || "unknown";
+  };
+  const publicBase = req => {
+    if (config.publicUrl) return config.publicUrl;
+    const proto = config.trustProxy && req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0] : req.socket.encrypted ? "https" : "http";
+    const host = (config.trustProxy && req.headers["x-forwarded-host"]) || req.headers.host || `localhost:${config.port}`;
+    return `${proto}://${host}`;
+  };
+  const originAllowed = o => !!o && (config.corsOrigins.includes("*") || config.corsOrigins.includes(o));
+
+  function corsHeaders(req) {
+    const o = req.headers.origin;
+    if (!originAllowed(o)) return {};
+    return {
+      "Access-Control-Allow-Origin": o, Vary: "Origin",
+      "Access-Control-Allow-Methods": "GET, HEAD, PUT, POST, PATCH, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID",
+      "Access-Control-Expose-Headers": "ETag, Mcp-Session-Id, Retry-After",
+      "Access-Control-Max-Age": "600",
+    };
+  }
+
+  /** Bearer auth: full tokens (constant-time over every configured token) or capture-only tokens. */
+  async function authenticate(req) {
+    const m = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");
+    if (!m) return null;
+    const presented = Buffer.from(sha256(m[1]), "hex");
+    let match = -1;
+    tokenHashes.forEach((h, i) => { if (crypto.timingSafeEqual(h, presented) && match < 0) match = i; });
+    if (match >= 0) return { ns: presented.toString("hex"), kind: "full" };
+    const e = await store.lookupSecret(m[1]);
+    if (e && e.kind === "capture" && nsSet.has(e.ns)) return { ns: e.ns, kind: "capture" };
+    return null;
+  }
+  /** Path-secret auth (calendar, MCP, broker). The owning token must still be configured. */
+  async function secretNs(secret, kind) {
+    const e = await store.lookupSecret(secret);
+    return e && e.kind === kind && nsSet.has(e.ns) ? e.ns : null;
+  }
+
+  /* ---------------- REST: /v1 ---------------- */
+  async function v1(req, res, url, auth) {
+    const p = url.pathname.replace(/\/+$/, "") || "/";
+    const seg = p.split("/").slice(2); // after "v1"
+    const q = parseQuery(url);
+    const M = req.method;
+    const ns = auth.ns;
+    const now = () => clock();
+
+    if (auth.kind === "capture" && !(seg[0] === "capture" && seg.length === 1 && M === "POST")) throw new HttpError(403, "capture-only token: accepted on POST /v1/capture only");
+
+    // ---- snapshot sync ----
+    if (seg[0] === "data" && seg.length === 1) {
+      if (M === "GET" || M === "HEAD") {
+        const { snapshot, etag } = await service.getData(ns);
+        const inm = req.headers["if-none-match"];
+        if (inm && inm.split(",").map(s => s.trim().replace(/^W\//, "")).includes(etag)) return send(res, 304, null, { ETag: etag });
+        return send(res, 200, snapshot, { ETag: etag, "Cache-Control": "no-store" });
+      }
+      if (M === "PUT") {
+        const body = await readJson(req, config.maxBody);
+        const r = await service.putData(ns, body, { ifMatch: req.headers["if-match"] || null });
+        const { etag, ...out } = r;
+        return send(res, 200, out, { ETag: etag });
+      }
+      throw new HttpError(405, "method not allowed");
+    }
+
+    // ---- tasks ----
+    if (seg[0] === "tasks") {
+      const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
+      if (seg.length === 1 && M === "GET") {
+        if (q.status && !T.STATUSES.includes(q.status)) throw new HttpError(400, "unknown status");
+        const { snapshot } = await service.getData(ns);
+        const list = T.listTasks(snapshot, { query: q.query || "", status: q.status || null, all: truthy(q.all), deleted: truthy(q.deleted), projectId: q.projectId === undefined ? undefined : q.projectId || null });
+        return send(res, 200, { tasks: list.slice(offset, offset + limit), total: list.length, limit, offset });
+      }
+      if (seg.length === 1 && M === "POST") {
+        const body = await readJson(req, config.maxJsonBody);
+        const props = body.props && typeof body.props === "object" ? body.props : {};
+        if (typeof body.input !== "string" && (typeof body.title !== "string" || !body.title.trim())) throw new HttpError(400, "send `title` or quick-add `input`");
+        if (typeof body.input === "string" && body.input.length > 2000) throw new HttpError(400, "input is too long");
+        const r = await service.mutate(ns, (s, n) => {
+          let fields, explicitStatus, parsed;
+          if (typeof body.input === "string") ({ fields, explicitStatus, parsed } = T.fieldsFromQuickAdd(s, body.input, n));
+          else fields = { title: body.title.trim() };
+          const extra = T.cleanTaskFields(props, { allowTitle: false });
+          if ("status" in extra) explicitStatus = true;
+          const task = T.createTask(s, Object.assign(fields, extra), n, { explicitStatus: !!explicitStatus });
+          return { task, parsed };
+        });
+        const warnings = r.parsed && r.parsed.warnings && r.parsed.warnings.length ? { "X-Trellis-Parse-Warnings": encodeURIComponent(r.parsed.warnings.join("; ")).slice(0, 1000) } : {};
+        return send(res, 201, r.task, Object.assign({ ETag: etagOf(JSON.stringify(r.task)) }, warnings));
+      }
+      const id = seg[1];
+      if (seg.length === 2 && (M === "GET" || M === "HEAD")) {
+        const { snapshot } = await service.getData(ns);
+        const t = T.getTask(snapshot, id, { includeDeleted: truthy(q.deleted) });
+        return send(res, 200, t, { ETag: etagOf(JSON.stringify(t)) });
+      }
+      if (seg.length === 2 && M === "PATCH") {
+        const body = await readJson(req, config.maxJsonBody);
+        const ifMatch = req.headers["if-match"];
+        const r = await service.mutate(ns, (s, n) => {
+          const cur = T.getTask(s, id);
+          if (ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== etagOf(JSON.stringify(cur))) throw new HttpError(412, "task changed since it was read (If-Match mismatch)");
+          return T.patchTask(s, id, body, n);
+        });
+        return send(res, 200, r.task, Object.assign({ ETag: etagOf(JSON.stringify(r.task)) }, r.next ? { "X-Trellis-Next-Task-Id": r.next.id } : {}));
+      }
+      if (seg.length === 2 && M === "DELETE") {
+        const t = await service.mutate(ns, (s, n) => T.deleteTask(s, id, n));
+        return send(res, 200, { ok: true, task: t });
+      }
+      if (seg.length === 3 && M === "POST" && seg[2] === "complete") {
+        const r = await service.mutate(ns, (s, n) => T.completeTask(s, id, n));
+        return send(res, 200, r);
+      }
+      if (seg.length === 3 && M === "POST" && seg[2] === "archive") {
+        const t = await service.mutate(ns, (s, n) => T.archiveTask(s, id, n));
+        return send(res, 200, t);
+      }
+      throw new HttpError(404, "not found");
+    }
+
+    // ---- projects ----
+    if (seg[0] === "projects") {
+      const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
+      if (seg.length === 1 && M === "GET") {
+        const { snapshot } = await service.getData(ns);
+        const list = T.listProjects(snapshot, { deleted: truthy(q.deleted), query: q.query || "" });
+        return send(res, 200, { projects: list.slice(offset, offset + limit), total: list.length, limit, offset });
+      }
+      if (seg.length === 1 && M === "POST") {
+        const body = await readJson(req, config.maxJsonBody);
+        const p = await service.mutate(ns, (s, n) => T.createProject(s, body, n));
+        return send(res, 201, p, { ETag: etagOf(JSON.stringify(p)) });
+      }
+      const id = seg[1];
+      if (seg.length === 2 && (M === "GET" || M === "HEAD")) {
+        const { snapshot } = await service.getData(ns);
+        const pr = T.getProject(snapshot, id, { includeDeleted: truthy(q.deleted) });
+        return send(res, 200, pr, { ETag: etagOf(JSON.stringify(pr)) });
+      }
+      if (seg.length === 2 && M === "PATCH") {
+        const body = await readJson(req, config.maxJsonBody);
+        const ifMatch = req.headers["if-match"];
+        const pr = await service.mutate(ns, (s, n) => {
+          const cur = T.getProject(s, id);
+          if (ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== etagOf(JSON.stringify(cur))) throw new HttpError(412, "project changed since it was read (If-Match mismatch)");
+          return T.patchProject(s, id, body, n);
+        });
+        return send(res, 200, pr, { ETag: etagOf(JSON.stringify(pr)) });
+      }
+      if (seg.length === 2 && M === "DELETE") {
+        const pr = await service.mutate(ns, (s, n) => T.deleteProject(s, id, n));
+        return send(res, 200, { ok: true, project: pr });
+      }
+      throw new HttpError(404, "not found");
+    }
+
+    if (seg[0] === "search" && seg.length === 1 && M === "GET") {
+      const lim = (v, d) => Math.min(1000, Math.max(1, parseInt(v, 10) || d));
+      const base = lim(q.limit, 50), off = Math.max(0, parseInt(q.offset, 10) || 0);
+      return send(res, 200, await service.search(ns, {
+        query: q.query || q.q || "", taskLimit: lim(q.taskLimit, base), taskOffset: Math.max(0, parseInt(q.taskOffset, 10) || off),
+        projectLimit: lim(q.projectLimit, base), projectOffset: Math.max(0, parseInt(q.projectOffset, 10) || off),
+      }));
+    }
+
+    // ---- capture ----
+    if (seg[0] === "capture" && seg.length === 1 && M === "POST") {
+      const ctype = String(req.headers["content-type"] || "").toLowerCase();
+      const buf = await readBody(req, ctype.startsWith("multipart/") ? config.maxAttachment : config.maxJsonBody);
+      let fields = {};
+      if (ctype.startsWith("multipart/form-data")) {
+        const parts = parseMultipart(buf, req.headers["content-type"]);
+        const audio = parts.find(x => x.filename !== null || x.name === "audio");
+        if (audio && (audio.name === "audio" || /^(audio|video)\//.test(audio.contentType || ""))) {
+          throw new HttpError(415, "Audio capture is not supported by Trellis Sync Server. Transcribe on the device and send the text as `text` (or `transcription`) instead.");
+        }
+        for (const x of parts) if (x.filename === null) fields[x.name] = x.data.toString("utf8");
+      } else if (ctype.startsWith("application/json")) {
+        try { fields = buf.length ? JSON.parse(buf.toString("utf8")) : {}; } catch { throw new HttpError(400, "invalid JSON body"); }
+        if (!fields || typeof fields !== "object") fields = {};
+      } else if (ctype.startsWith("text/plain") || !ctype) {
+        fields = { text: buf.toString("utf8") };
+      } else throw new HttpError(415, "send text/plain, application/json or multipart/form-data");
+      const text = [fields.text, fields.transcription, fields.title].find(v => typeof v === "string" && v.trim());
+      const r = await service.capture(ns, { text, captureId: fields.captureId ?? null, recordedAt: fields.recordedAt ?? null });
+      return send(res, r.replayed ? 200 : 201, r.replayed ? Object.assign({ replayed: true }, r.task) : r.task);
+    }
+
+    // ---- capture-only tokens ----
+    if (seg[0] === "capture-tokens") {
+      if (seg.length === 1 && M === "POST") {
+        const body = await readJson(req, config.maxJsonBody);
+        const { secret, entry } = await store.createSecret(ns, "capture", { label: body.label, prefix: "tcap_", max: 20 });
+        return send(res, 201, { id: entry.id, token: secret, label: entry.label, createdAt: entry.createdAt });
+      }
+      if (seg.length === 1 && M === "GET") return send(res, 200, { tokens: await store.listSecrets(ns, "capture") });
+      if (seg.length === 2 && M === "DELETE") {
+        const n = await store.revokeSecret(ns, "capture", seg[1]);
+        if (!n) throw new HttpError(404, "capture token not found");
+        return send(res, 200, { ok: true });
+      }
+      throw new HttpError(404, "not found");
+    }
+
+    // ---- secret URLs: calendar feed, MCP connector, OmniProject broker ----
+    const SECRET_URLS = {
+      "calendar-feed": { kind: "calendar", prefix: "tcal_", url: (b, s) => `${b}/calendar/${s}.ics` },
+      "mcp-url": { kind: "mcp", prefix: "tmcp_", url: (b, s) => `${b}/mcp/${s}` },
+      "broker-url": { kind: "broker", prefix: "tbrk_", url: (b, s) => `${b}/broker/${s}` },
+    };
+    if (Object.hasOwn(SECRET_URLS, seg[0]) && seg.length === 1) {
+      const d = SECRET_URLS[seg[0]];
+      if (M === "GET") { const l = await store.listSecrets(ns, d.kind); return send(res, 200, { [d.kind]: l.length ? { createdAt: l[0].createdAt, id: l[0].id } : null }); }
+      if (M === "POST") {
+        const { secret, entry } = await store.createSecret(ns, d.kind, { replace: true, prefix: d.prefix });
+        const full = d.url(publicBase(req), secret);
+        return send(res, 201, { [d.kind]: { url: full, path: new URL(full).pathname, createdAt: entry.createdAt } });
+      }
+      if (M === "DELETE") { const n = await store.revokeSecret(ns, d.kind); return send(res, 200, { ok: true, revoked: n }); }
+      throw new HttpError(405, "method not allowed");
+    }
+
+    // ---- attachments ----
+    if (seg[0] === "attachments") return attachments(req, res, ns, seg.slice(1), p);
+
+    throw new HttpError(404, "not found");
+  }
+
+  /* ---------------- attachments ---------------- */
+  const SEG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
+  function attachmentPath(ns, segs) {
+    if (!segs.length || segs.length > 8) throw new HttpError(400, "invalid attachment path");
+    const clean = segs.map(s => { let d; try { d = decodeURIComponent(s); } catch { throw new HttpError(400, "invalid attachment path"); } return d; });
+    if (clean.some(s => !SEG_RE.test(s) || s === "." || s === ".." || s.includes(".."))) throw new HttpError(400, "invalid attachment path");
+    const root = path.resolve(store.attachmentsDir(ns));
+    const full = path.resolve(root, ...clean);
+    if (!full.startsWith(root + path.sep)) throw new HttpError(400, "invalid attachment path");
+    return { root, full, rel: clean.join("/") };
+  }
+  async function walk(dir, base = dir) {
+    let out = [];
+    let entries = [];
+    try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch (e) { if (e.code === "ENOENT") return out; throw e; }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) out = out.concat(await walk(full, base));
+      else if (e.isFile() && !e.name.endsWith(".tmp")) out.push({ full, rel: path.relative(base, full).split(path.sep).join("/") });
+    }
+    return out;
+  }
+  async function attachments(req, res, ns, segs, p) {
+    const M = req.method;
+    if (segs.length === 1 && segs[0] === "orphans" && (M === "POST" || M === "DELETE")) {
+      const { snapshot } = await service.getData(ns);
+      const ref = JSON.stringify(snapshot);
+      const files = await walk(path.resolve(store.attachmentsDir(ns)));
+      const orphans = [], deleted = []; let skippedRecent = 0;
+      const t0 = Date.now();
+      for (const f of files) {
+        if (ref.includes(f.rel) || ref.includes(path.basename(f.rel)) || ref.includes(path.basename(f.rel, path.extname(f.rel)))) continue;
+        const st = await fsp.stat(f.full);
+        if (t0 - st.mtimeMs < ORPHAN_GRACE_MS) { skippedRecent++; continue; }
+        orphans.push(f.rel);
+        if (M === "DELETE") { await fsp.unlink(f.full); deleted.push(f.rel); }
+      }
+      return send(res, 200, M === "DELETE" ? { deleted, skippedRecent } : { orphans, skippedRecent, dryRun: true });
+    }
+    const { full, rel } = attachmentPath(ns, segs);
+    if (M === "GET" || M === "HEAD") {
+      let st;
+      try { st = await fsp.stat(full); } catch { throw new HttpError(404, "attachment not found"); }
+      if (!st.isFile()) throw new HttpError(404, "attachment not found");
+      const headers = { "Content-Type": MIME[path.extname(full).toLowerCase()] || "application/octet-stream", "Content-Length": String(st.size), ETag: `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`, "X-Content-Type-Options": "nosniff", "Content-Disposition": "attachment", "Cache-Control": "private, no-store" };
+      res.writeHead(200, Object.assign(corsHeaders(req), headers));
+      if (M === "HEAD") return res.end();
+      return fs.createReadStream(full).pipe(res);
+    }
+    if (M === "PUT") {
+      const declared = Number(req.headers["content-length"]);
+      if (Number.isFinite(declared) && declared > config.maxAttachment) { req.resume(); throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment }); }
+      await fsp.mkdir(path.dirname(full), { recursive: true });
+      const tmp = `${full}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+      await new Promise((resolve, reject) => {
+        const out = fs.createWriteStream(tmp, { mode: 0o600 });
+        let size = 0, failed = false;
+        const fail = e => { if (failed) return; failed = true; req.unpipe(out); out.destroy(); req.resume(); fsp.unlink(tmp).catch(() => {}); reject(e); };
+        req.on("data", c => { size += c.length; if (size > config.maxAttachment) fail(new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment })); });
+        req.on("error", fail); out.on("error", fail);
+        out.on("finish", () => { if (!failed) resolve(size); });
+        req.pipe(out);
+      });
+      await fsp.rename(tmp, full);
+      const st = await fsp.stat(full);
+      return send(res, 201, { ok: true, path: rel, size: st.size });
+    }
+    if (M === "DELETE") {
+      try { await fsp.unlink(full); } catch (e) { if (e.code === "ENOENT") throw new HttpError(404, "attachment not found"); throw e; }
+      return send(res, 200, { ok: true });
+    }
+    throw new HttpError(405, "method not allowed");
+  }
+
+  /* ---------------- request entry ---------------- */
+  async function route(req, res) {
+    const url = new URL(req.url, "http://local");
+    const p = url.pathname;
+    const ip = clientIp(req);
+    const cors = corsHeaders(req);
+    for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+
+    if (req.method === "OPTIONS") return send(res, 204, null);
+    if (requests.hit(ip) > config.rateMax && config.rateMax > 0) return send(res, 429, { error: "too many requests" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
+    if (p === "/health" || p === "/v1/health") return send(res, 200, { ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() });
+
+    const authFailed = () => { authFails.hit(ip); };
+    const throttled = () => authFails.over(ip);
+
+    if (p === "/v1" || p.startsWith("/v1/")) {
+      if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
+      const auth = await authenticate(req);
+      if (!auth) { authFailed(); return send(res, 401, { error: "missing or invalid bearer token" }, { "WWW-Authenticate": 'Bearer realm="trellis-sync"' }); }
+      return v1(req, res, url, auth);
+    }
+
+    let m;
+    if ((m = /^\/calendar\/([A-Za-z0-9_-]{16,200})\.ics$/.exec(p)) && (req.method === "GET" || req.method === "HEAD")) {
+      if (throttled()) return send(res, 429, { error: "too many requests" });
+      const ns = await secretNs(m[1], "calendar");
+      if (!ns) { authFailed(); throw new HttpError(404, "not found"); }
+      const { snapshot } = await service.getData(ns);
+      return send(res, 200, buildIcs(snapshot, { now: clock().getTime() }), { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "private, max-age=300" });
+    }
+
+    if ((m = /^\/mcp\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
+      if (throttled()) return send(res, 429, { error: "too many requests" });
+      const ns = await secretNs(m[1], "mcp");
+      if (!ns) { authFailed(); throw new HttpError(404, "not found"); }
+      const origin = req.headers.origin;
+      if (origin && !originAllowed(origin) && !CLAUDE_ORIGINS.some(re => re.test(origin))) throw new HttpError(403, "origin not allowed");
+      if (req.method === "GET") return send(res, 405, { error: "this MCP server does not offer an SSE stream; use POST" }, { Allow: "POST, DELETE" });
+      if (req.method === "DELETE") return send(res, 204, null);
+      if (req.method !== "POST") throw new HttpError(405, "method not allowed");
+      let body;
+      const buf = await readBody(req, config.maxBody);
+      try { body = JSON.parse(buf.toString("utf8")); } catch { return send(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }); }
+      const r = await mcp.handle(ns, body, req.headers);
+      return send(res, r.status, r.body === undefined ? null : r.body, r.headers || {});
+    }
+
+    if ((m = /^\/broker\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
+      if (throttled()) return send(res, 429, { success: false, message: "too many requests" });
+      const ns = await secretNs(m[1], "broker");
+      if (!ns) { authFailed(); return send(res, 404, { success: false, message: "not found" }); }
+      if (req.method !== "POST") return send(res, 405, { success: false, message: "POST only" }, { Allow: "POST" });
+      const buf = await readBody(req, config.maxBody);
+      const r = await broker.handle(ns, buf.toString("utf8"), req.headers);
+      return send(res, r.status, r.wire, r.headers);
+    }
+
+    throw new HttpError(404, "not found");
+  }
+
+  const server = http.createServer((req, res) => {
+    const t0 = Date.now();
+    res.req = req;
+    res.on("finish", () => {
+      const ms = Date.now() - t0;
+      if (config.logRequests || res.statusCode >= 500 || ms > 2000) logger[res.statusCode >= 500 ? "error" : "info"]("request", { method: req.method, path: redactPath(req.url), status: res.statusCode, ms });
+    });
+    route(req, res).catch(err => {
+      if (!err.status || err.status >= 500) logger.error("handler error", { path: redactPath(req.url), err: String(err && err.stack || err).slice(0, 2000) });
+      if (res.headersSent) { res.destroy(); return; }
+      sendError(res, err);
+    });
+  });
+  server.requestTimeout = 120000;
+  return { server, store, service, broker, mcp };
+}
+
+module.exports = { createApp, VERSION };

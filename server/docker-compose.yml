@@ -1,0 +1,39 @@
+# Example: Trellis Sync Server behind Caddy (automatic HTTPS via Let's Encrypt).
+#   1. cp .env.example .env   and fill in TRELLIS_SYNC_DOMAIN + TRELLIS_SYNC_TOKENS
+#   2. point the domain's DNS A/AAAA record at this host (ports 80 and 443 open)
+#   3. docker compose up -d
+services:
+  trellis-sync:
+    build: .
+    image: trellis-sync-server:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TRELLIS_SYNC_DATA_DIR: /data
+      TRELLIS_SYNC_PUBLIC_URL: https://${TRELLIS_SYNC_DOMAIN}
+      # Caddy is the only peer, so forwarded client IPs can be trusted for rate limiting.
+      TRELLIS_SYNC_TRUST_PROXY: "1"
+    volumes:
+      - trellis-data:/data
+    expose:
+      - "8787"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - trellis-sync
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      TRELLIS_SYNC_DOMAIN: ${TRELLIS_SYNC_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  trellis-data:
+  caddy-data:
+  caddy-config:

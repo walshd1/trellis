@@ -1,0 +1,246 @@
+"use strict";
+/**
+ * Trellis domain helpers for the server: loads the vendored pure app modules
+ * (Engine, Recur, QuickAdd) and implements record operations on a snapshot with the
+ * app's own rules (status/date edit rules, completion + recurrence, soft delete).
+ * All functions mutate the snapshot passed in and take `now` (a Date) explicitly.
+ */
+const crypto = require("node:crypto");
+const Recur = require("../vendor/recur.js");
+// engine.js looks Recur up as a global (it is a classic browser script).
+if (typeof globalThis.Recur === "undefined") globalThis.Recur = Recur;
+const Engine = require("../vendor/engine.js");
+const { QuickAdd } = require("../vendor/parse.js");
+
+const STATUSES = ["inbox", "next", "waiting", "someday", "reference", "done", "archived"];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
+const newId = () => Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
+
+class HttpError extends Error {
+  constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; }
+}
+
+function blankTask(now) {
+  const ms = now.getTime();
+  return { v: 2, id: newId(), title: "", notes: "", status: "inbox", cancelled: false, projectId: null, sectionId: null, areaId: null, contexts: [], tags: [], priority: 0, energy: null, assignee: "",
+    estimate: null, start: null, due: null, end: null, reviewAt: null, relStart: null, recurrence: null, reminders: [], firedKeys: {}, calEvents: {}, remindMode: "default", nagMin: 0,
+    steps: [], taskMode: "task", links: [], attachments: [], relations: [], comments: [], buckets: {}, pos: {}, focused: false, starred: false, myDay: null, location: "", color: null,
+    percent: 0, pushCount: 0, timeSpent: 0, createdAt: ms, updatedAt: ms, completedAt: null, archivedAt: null, deletedAt: null };
+}
+
+/* ---------- validation of client-writable task fields ---------- */
+const strArr = v => Array.isArray(v) && v.every(x => typeof x === "string");
+const dateOrNull = v => v === null || (typeof v === "string" && DATE_RE.test(v));
+const TASK_FIELDS = {
+  title: v => typeof v === "string" && v.trim().length > 0 && v.length <= 500,
+  notes: v => typeof v === "string" && v.length <= 100000,
+  status: v => STATUSES.includes(v),
+  cancelled: v => typeof v === "boolean",
+  projectId: v => v === null || typeof v === "string",
+  sectionId: v => v === null || typeof v === "string",
+  areaId: v => v === null || typeof v === "string",
+  contexts: strArr, tags: strArr,
+  priority: v => Number.isInteger(v) && v >= 0 && v <= 5,
+  energy: v => v === null || ["low", "medium", "high"].includes(v),
+  assignee: v => typeof v === "string" && v.length <= 200,
+  estimate: v => v === null || (typeof v === "number" && v >= 0),
+  start: dateOrNull, due: dateOrNull, end: dateOrNull, reviewAt: dateOrNull,
+  relStart: v => v === null || (typeof v === "object" && !Array.isArray(v)),
+  recurrence: v => v === null || (typeof v === "object" && !Array.isArray(v) && typeof v.freq === "string"),
+  reminders: Array.isArray, steps: Array.isArray, links: Array.isArray, attachments: Array.isArray,
+  taskMode: v => v === "task" || v === "list",
+  focused: v => typeof v === "boolean", starred: v => typeof v === "boolean",
+  myDay: v => v === null || (typeof v === "string" && DATE_RE.test(v)),
+  location: v => typeof v === "string", color: v => v === null || typeof v === "string",
+  percent: v => typeof v === "number" && v >= 0 && v <= 100,
+  pushCount: v => Number.isInteger(v) && v >= 0, timeSpent: v => typeof v === "number" && v >= 0,
+  order: v => typeof v === "number", focusOrder: v => typeof v === "number",
+};
+function cleanTaskFields(input, { allowTitle = true } = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new HttpError(400, "fields must be an object");
+  const out = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (!Object.hasOwn(TASK_FIELDS, k)) continue; // unknown / server-managed fields are ignored
+    if (k === "title" && !allowTitle) continue;
+    if (!TASK_FIELDS[k](v)) throw new HttpError(400, `invalid value for ${k}`);
+    out[k] = k === "contexts" || k === "tags" ? v.map(x => x.toLowerCase().replace(/^[@#+]/, "")) : v;
+  }
+  return out;
+}
+
+/* ---------- queries ---------- */
+const liveTasks = s => Object.values(s.tasks || {}).filter(t => !t.deletedAt);
+const isDone = t => t.status === "done" || t.status === "archived";
+function textMatch(t, q) {
+  if (!q) return true;
+  const hay = [t.title, t.notes, t.assignee, t.location, ...(t.tags || []), ...(t.contexts || [])].filter(Boolean).join(" ").toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w.replace(/^[@#]/, "")));
+}
+function listTasks(s, { query = "", status = null, all = false, deleted = false, projectId } = {}) {
+  return Object.values(s.tasks || {})
+    .filter(t => deleted || !t.deletedAt)
+    .filter(t => (status ? t.status === status : all || deleted || !isDone(t)))
+    .filter(t => projectId === undefined || (t.projectId || null) === projectId)
+    .filter(t => textMatch(t, query))
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
+}
+function listProjects(s, { deleted = false, query = "" } = {}) {
+  return Object.values(s.projects || {}).filter(p => deleted || !p.deletedAt)
+    .filter(p => !query || [p.name, p.notes].filter(Boolean).join(" ").toLowerCase().includes(query.toLowerCase()))
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
+}
+
+/* ---------- task mutations ---------- */
+function getTask(s, id, { includeDeleted = false } = {}) {
+  const t = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null;
+  if (!t || (t.deletedAt && !includeDeleted)) throw new HttpError(404, "task not found");
+  return t;
+}
+
+function assignNumber(s, t, now) {
+  const p = t.projectId && s.projects && s.projects[t.projectId];
+  if (!p) return;
+  t.num = p.nextNum || 1; p.nextNum = t.num + 1; p.updatedAt = now.getTime();
+}
+
+function quickAddOptions(s, now) {
+  const st = s.settings || {};
+  return {
+    mode: st.quickAddMode || "trellis", now,
+    projects: Object.values(s.projects || {}).filter(p => !p.deletedAt && p.status !== "archived").map(p => ({ id: p.id, name: p.name })),
+    areas: (st.areas || []).map(a => ({ id: a.id, name: a.name })),
+    people: (st.people || []).map(p => p.name),
+    settings: { detectDates: st.detectDates !== false, cleanDates: st.cleanDates !== false, defaultDueTime: st.defaultDueTime || null, weekStart: st.weekStart || 1 },
+  };
+}
+
+/** Parse quick-add text with the app's parser into task fields (may create a project, as the app does). */
+function fieldsFromQuickAdd(s, input, now) {
+  const p = QuickAdd.parse(String(input).trim(), quickAddOptions(s, now));
+  const f = { title: p.title || String(input).trim() };
+  if (p.newProjectName) f.projectId = createProject(s, { name: p.newProjectName.replace(/_/g, " ") }, now).id;
+  ["projectId", "areaId", "priority", "energy", "estimate", "start", "due", "end", "reviewAt", "recurrence", "notes", "status", "focused", "starred", "assignee"].forEach(k => { if (p[k] !== undefined && p[k] !== null) f[k] = p[k]; });
+  if (p.contexts && p.contexts.length) f.contexts = p.contexts;
+  if (p.tags && p.tags.length) f.tags = p.tags;
+  if (p.links && p.links.length) f.links = p.links;
+  if (p.reminders && p.reminders.length) f.reminders = p.reminders.map(r => Object.assign({ id: newId() }, r));
+  if (p.myDay) f.myDay = Engine.ymd(now);
+  if (f.recurrence && !f.recurrence.ends) f.recurrence.ends = { type: "never" };
+  return { fields: f, explicitStatus: !!p.status, parsed: { chips: p.chips || [], warnings: p.warnings || [] } };
+}
+
+function createTask(s, fields, now, { explicitStatus = !!fields.status, id = null, createdAt = null, by = "api" } = {}) {
+  s.tasks = s.tasks || {};
+  const t = Object.assign(blankTask(now), fields);
+  if (id) t.id = id;
+  if (createdAt) t.createdAt = createdAt;
+  if (t.projectId && !(s.projects && s.projects[t.projectId] && !s.projects[t.projectId].deletedAt)) throw new HttpError(400, "projectId does not reference a live project");
+  t.activity = [{ at: now.getTime(), field: "created", from: null, to: null, by }];
+  Engine.applyEditRules(null, t, explicitStatus);
+  assignNumber(s, t, now);
+  s.tasks[t.id] = t;
+  return t;
+}
+
+function completeTask(s, id, now) {
+  const t = getTask(s, id);
+  if (isDone(t)) return { task: t, next: null, ended: false, already: true };
+  const r = Engine.complete(t, { now, newId });
+  Object.assign(t, r.task);
+  t.activity = (t.activity || []).concat([{ at: now.getTime(), field: "status", from: r.task.prevStatus, to: "done", by: "api" }]).slice(-200);
+  let next = null;
+  if (r.next) {
+    next = r.next;
+    assignNumber(s, next, now);
+    const [a, b] = Engine.relate(next, t, "copiedfrom");
+    Object.assign(next, a); Object.assign(t, b);
+    s.tasks[next.id] = next;
+  }
+  s.settings = s.settings || {};
+  const day = Engine.ymd(now);
+  s.settings.log = Object.assign({}, s.settings.log, { [day]: ((s.settings.log || {})[day] || 0) + 1 });
+  s.settings.updatedAt = now.getTime();
+  return { task: t, next, ended: r.ended };
+}
+
+function patchTask(s, id, patch, now) {
+  const t = getTask(s, id);
+  const clean = cleanTaskFields(patch);
+  if (clean.projectId && !(s.projects && s.projects[clean.projectId] && !s.projects[clean.projectId].deletedAt)) throw new HttpError(400, "projectId does not reference a live project");
+  if (clean.status === "done" && !isDone(t)) {
+    const rest = Object.assign({}, clean); delete rest.status;
+    Object.assign(t, rest);
+    return completeTask(s, id, now);
+  }
+  const prev = JSON.parse(JSON.stringify(t));
+  Object.assign(t, clean);
+  Engine.applyEditRules(prev, t, "status" in clean);
+  if ("projectId" in clean && clean.projectId !== prev.projectId) { t.buckets = {}; t.sectionId = null; assignNumber(s, t, now); }
+  if (isDone(prev) && !isDone(t)) { t.completedAt = null; t.archivedAt = null; }
+  if (clean.status === "archived" && !t.archivedAt) t.archivedAt = now.getTime();
+  t.updatedAt = now.getTime();
+  return { task: t, next: null };
+}
+
+function archiveTask(s, id, now) {
+  const t = getTask(s, id);
+  Object.assign(t, { status: "archived", archivedAt: now.getTime(), focused: false, updatedAt: now.getTime() });
+  return t;
+}
+function deleteTask(s, id, now) {
+  const t = getTask(s, id);
+  Object.assign(t, { deletedAt: now.getTime(), focused: false, updatedAt: now.getTime() });
+  return t;
+}
+
+/* ---------- projects ---------- */
+const PROJECT_FIELDS = {
+  name: v => typeof v === "string" && v.trim().length > 0 && v.length <= 300,
+  notes: v => typeof v === "string", status: v => typeof v === "string" && v.length <= 40,
+  color: v => v === null || typeof v === "string", areaId: v => v === null || typeof v === "string",
+  parentId: v => v === null || typeof v === "string", flow: v => ["parallel", "seq-all", "seq-section", "per-section"].includes(v),
+  reviewAt: dateOrNull, start: dateOrNull, due: dateOrNull, identifier: v => typeof v === "string" && v.length <= 20,
+  focused: v => typeof v === "boolean", favorite: v => typeof v === "boolean", cancelled: v => typeof v === "boolean",
+};
+function cleanProjectFields(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new HttpError(400, "fields must be an object");
+  const out = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (!Object.hasOwn(PROJECT_FIELDS, k)) continue;
+    if (!PROJECT_FIELDS[k](v)) throw new HttpError(400, `invalid value for ${k}`);
+    out[k] = v;
+  }
+  return out;
+}
+function getProject(s, id, { includeDeleted = false } = {}) {
+  const p = s.projects && Object.hasOwn(s.projects, id) ? s.projects[id] : null;
+  if (!p || (p.deletedAt && !includeDeleted)) throw new HttpError(404, "project not found");
+  return p;
+}
+function createProject(s, fields, now) {
+  const clean = cleanProjectFields(fields);
+  if (!clean.name) throw new HttpError(400, "name is required");
+  s.projects = s.projects || {};
+  const base = Engine.migrateProject({ id: newId(), name: clean.name, status: "active" }, {});
+  const p = Object.assign(base, { color: null, cancelled: false, focused: false, favorite: false, start: null, due: null, identifier: "", nextNum: 1, createdAt: now.getTime(), updatedAt: now.getTime(), deletedAt: null }, clean);
+  s.projects[p.id] = p;
+  return p;
+}
+function patchProject(s, id, patch, now) {
+  const p = getProject(s, id);
+  const clean = cleanProjectFields(patch);
+  Object.assign(p, clean, { updatedAt: now.getTime() });
+  if (clean.status === "archived" && !p.archivedAt) p.archivedAt = now.getTime();
+  return p;
+}
+function deleteProject(s, id, now) {
+  const p = getProject(s, id);
+  Object.assign(p, { deletedAt: now.getTime(), updatedAt: now.getTime() });
+  return p;
+}
+
+module.exports = {
+  Engine, Recur, QuickAdd, STATUSES, HttpError, newId, blankTask, isDone, liveTasks,
+  cleanTaskFields, listTasks, listProjects, textMatch, getTask, getProject, fieldsFromQuickAdd, createTask,
+  completeTask, patchTask, archiveTask, deleteTask, createProject, patchProject, deleteProject,
+};

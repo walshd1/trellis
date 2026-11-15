@@ -1,0 +1,127 @@
+"use strict";
+/**
+ * File storage. One directory per namespace (sha256 of the bearer token):
+ *   DATA_DIR/<ns>/data.json        the merged snapshot
+ *   DATA_DIR/<ns>/attachments/...  attachment files
+ *   DATA_DIR/_secrets.json         hashed path/capture secrets -> namespace
+ * Writes go to a temp file, are fsynced, then renamed over the target (atomic on
+ * POSIX filesystems). A per-key in-process mutex serialises writers.
+ */
+const fs = require("node:fs");
+const fsp = require("node:fs/promises");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { emptySnapshot } = require("./merge");
+
+const sha256 = s => crypto.createHash("sha256").update(s).digest("hex");
+const randomSecret = (prefix, bytes = 24) => prefix + crypto.randomBytes(bytes).toString("base64url");
+const etagOf = text => `"${sha256(text).slice(0, 32)}"`;
+
+async function atomicWrite(file, data) {
+  await fsp.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  const fh = await fsp.open(tmp, "w", 0o600);
+  try { await fh.writeFile(data); await fh.sync(); } finally { await fh.close(); }
+  await fsp.rename(tmp, file);
+}
+
+class Store {
+  constructor(dataDir) {
+    this.dataDir = dataDir;
+    this.locks = new Map();
+    this.secrets = null; // lazy-loaded {hash: entry}
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  }
+
+  /** Run fn while holding the mutex for `key`; calls on the same key run one at a time. */
+  withLock(key, fn) {
+    const prev = this.locks.get(key) || Promise.resolve();
+    const run = prev.then(() => fn());
+    const tail = run.catch(() => {});
+    this.locks.set(key, tail);
+    tail.then(() => { if (this.locks.get(key) === tail) this.locks.delete(key); });
+    return run;
+  }
+
+  nsDir(ns) { if (!/^[a-f0-9]{64}$/.test(ns)) throw new Error("bad namespace"); return path.join(this.dataDir, ns); }
+  dataFile(ns) { return path.join(this.nsDir(ns), "data.json"); }
+  attachmentsDir(ns) { return path.join(this.nsDir(ns), "attachments"); }
+
+  /** @returns {Promise<{snapshot: object, etag: string, exists: boolean}>} */
+  async read(ns) {
+    try {
+      const text = await fsp.readFile(this.dataFile(ns), "utf8");
+      return { snapshot: JSON.parse(text), etag: etagOf(text), exists: true };
+    } catch (e) {
+      if (e.code !== "ENOENT") throw e;
+      const snapshot = emptySnapshot(0);
+      return { snapshot, etag: etagOf(JSON.stringify(snapshot)), exists: false };
+    }
+  }
+
+  /** @returns {Promise<string>} the new etag */
+  async write(ns, snapshot) {
+    const text = JSON.stringify(snapshot);
+    await atomicWrite(this.dataFile(ns), text);
+    return etagOf(text);
+  }
+
+  /** read -> mutate -> write under the namespace lock. mutate may return {snapshot, result, write:false}. */
+  update(ns, mutate) {
+    return this.withLock("ns:" + ns, async () => {
+      const cur = await this.read(ns);
+      const out = await mutate(cur);
+      if (!out || out.write === false) return Object.assign({ etag: cur.etag }, out);
+      const etag = await this.write(ns, out.snapshot);
+      return Object.assign({}, out, { etag });
+    });
+  }
+
+  /* ---------- secrets (capture tokens, calendar / MCP / broker path secrets) ---------- */
+  secretsFile() { return path.join(this.dataDir, "_secrets.json"); }
+  async loadSecrets() {
+    if (this.secrets) return this.secrets;
+    try { this.secrets = JSON.parse(await fsp.readFile(this.secretsFile(), "utf8")); } catch (e) { if (e.code !== "ENOENT") throw e; this.secrets = {}; }
+    return this.secrets;
+  }
+  /** Look up a presented secret. Secrets are stored only as sha256 hashes. */
+  async lookupSecret(plain) {
+    if (typeof plain !== "string" || plain.length < 16 || plain.length > 256) return null;
+    const all = await this.loadSecrets();
+    const e = all[sha256(plain)];
+    return e ? Object.assign({}, e) : null;
+  }
+  /**
+   * Create a secret of `kind` for `ns`. With `replace`, earlier secrets of that kind are
+   * revoked (one live calendar feed / MCP URL / broker URL per namespace).
+   */
+  createSecret(ns, kind, { label = null, replace = false, prefix = "ts_", max = 0 } = {}) {
+    return this.withLock("secrets", async () => {
+      const all = await this.loadSecrets();
+      const mine = Object.entries(all).filter(([, e]) => e.ns === ns && e.kind === kind);
+      if (replace) mine.forEach(([h]) => delete all[h]);
+      else if (max && mine.length >= max) { const err = new Error(`limit of ${max} reached`); err.status = 409; throw err; }
+      const secret = randomSecret(prefix);
+      const entry = { id: crypto.randomUUID(), ns, kind, label: label ? String(label).slice(0, 100) : null, createdAt: new Date().toISOString() };
+      all[sha256(secret)] = entry;
+      await atomicWrite(this.secretsFile(), JSON.stringify(all));
+      return { secret, entry };
+    });
+  }
+  async listSecrets(ns, kind) {
+    const all = await this.loadSecrets();
+    return Object.values(all).filter(e => e.ns === ns && e.kind === kind).map(({ id, label, createdAt }) => ({ id, label, createdAt }));
+  }
+  /** Revoke by id, or every secret of the kind when id is null. Returns the number removed. */
+  revokeSecret(ns, kind, id = null) {
+    return this.withLock("secrets", async () => {
+      const all = await this.loadSecrets();
+      let n = 0;
+      for (const [h, e] of Object.entries(all)) if (e.ns === ns && e.kind === kind && (id === null || e.id === id)) { delete all[h]; n++; }
+      if (n) await atomicWrite(this.secretsFile(), JSON.stringify(all));
+      return n;
+    });
+  }
+}
+
+module.exports = { Store, sha256, etagOf, atomicWrite, randomSecret };

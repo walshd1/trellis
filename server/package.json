@@ -1,0 +1,16 @@
+{
+  "name": "trellis-sync-server",
+  "version": "1.0.0",
+  "description": "Small self-hostable sync backend for the Trellis task manager: snapshot sync, REST API, capture webhook, attachments, calendar feed, MCP connector and an OmniProject broker binding.",
+  "license": "MIT",
+  "private": true,
+  "main": "src/app.js",
+  "bin": { "trellis-sync-server": "src/server.js" },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "vendor": "node scripts/vendor.js"
+  },
+  "files": ["src", "vendor", "client", "scripts"]
+}
