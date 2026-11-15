@@ -94,8 +94,8 @@ const TrellisPlatform = (() => {
     while ((m = re.exec(String(xml || "")))) { let h = m[1].replace(/&amp;/g, "&"); try { h = decodeURIComponent(h); } catch (e) {} const name = h.replace(/\/+$/, "").split("/").pop(); if (name) out.push(name); }
     return out;
   }
-  const SYNC_FILE_RE = /^trellis-sync-[A-Za-z0-9_-]{1,80}\.json$/;
-  const syncFileName = deviceId => `trellis-sync-${String(deviceId).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80) || "device"}.json`;
+  const SYNC_FILE_RE = /^trellis-sync-[A-Za-z0-9_-][A-Za-z0-9_.-]{0,79}\.json$/;
+  const syncFileName = id => `trellis-sync-${String(id).replace(/[^A-Za-z0-9_.-]/g, "").replace(/^\.+/, "").slice(0, 80) || "device"}.json`;
 
   /** Minimal last-writer-wins merge, used only when sync.js (mergeSnapshots) isn't loaded.
       Snapshot shape: {format:"trellis-sync", version:1, deviceId, deviceName, savedAt,
@@ -395,82 +395,107 @@ const TrellisPlatform = (() => {
 
   /* =====================================================================
      Sync providers (folder, WebDAV, Google Drive, self-hosted)
+     Plugged into js/sync.js when it is loaded: providers go into its registry (same ids replace
+     its app placeholders), file providers run TrellisSync.runFileSync over a transport
+     {list → [{id,name,modifiedTime}], read(id), write(name, text, prevId?) → id, remove(id)},
+     and syncs run through its syncNow() so merge, apply and device meta stay in one place.
+     Without sync.js, a small built-in merge/apply keeps the same file layout working.
      ===================================================================== */
-  const syncNs = () => { try { if (typeof TrellisSync !== "undefined") return TrellisSync; } catch (e) {} return W.TrellisSync || null; };
+  const syncNs = () => { try { if (typeof TrellisSync !== "undefined") return TrellisSync; } catch (e) {} return W.TrellisSync || null; }; // eslint-disable-line no-undef
   const syncFn = name => { const ns = syncNs(); if (ns && typeof ns[name] === "function") return ns[name].bind(ns); return has(name) ? W[name] : null; };
+  const TS = () => { try { if (typeof TrellisStorage !== "undefined") return TrellisStorage; } catch (e) {} return W.TrellisStorage || null; }; // eslint-disable-line no-undef
+  const meta = () => { const t = TS(); return t && t.meta ? t.meta : null; };
+  /** This device's id: shared with storage.js / sync.js when present. */
+  const deviceId = () => { const t = TS(); return t && typeof t.deviceId === "function" ? t.deviceId() : cfg.deviceId; };
+  const deviceName = () => (meta() && meta().get("deviceName", "")) || cfg.deviceName;
+  /** Chosen provider + sync bookkeeping: TrellisStorage.meta("sync") when available (shared with Settings → Sync). */
+  const syncCfg = () => (meta() ? meta().get("sync", {}) || {} : cfg.sync);
+  const setSyncCfg = patch => { if (meta()) meta().patch("sync", patch); else { Object.assign(cfg.sync, patch); saveCfg(); } };
+  const webdavCfg = () => { const m = meta() ? meta().get("webdav", {}) || {} : {}; return { url: m.url || cfg.sync.webdav.url || "", username: m.username || cfg.sync.webdav.user || "", password: m.password || "" }; };
+  const refreshSettingsUI = () => { if (typeof W.refreshSettings === "function") { try { W.refreshSettings(); } catch (e) {} } refreshSection(); };
+
   const PROVIDERS = [];
-  const providerById = id => PROVIDERS.find(p => p.id === id);
+  const providerById = id => PROVIDERS.find(p => p.id === id) || ((W.SYNC_PROVIDERS || (typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : [])).find(p => p.id === id)); // eslint-disable-line no-undef
   function mergeAll(local, remotes) {
     const fn = syncFn("mergeSnapshots");
     if (!fn) return mergeFallback(local, remotes);
-    let acc = local; for (const r of remotes) { const out = fn(acc, r); acc = out && out.merged ? out.merged : out || acc; }
+    let acc = local; for (const r of remotes) { const out = fn(acc, r); acc = (out && (out.snapshot || out.merged)) || out || acc; }
     return acc;
   }
-  /** Sync = read every device file, merge, write our own (one file per device). */
-  async function fileStoreSync(store, local) {
-    const names = (await store.list()).filter(n => SYNC_FILE_RE.test(n));
-    const own = syncFileName(local.deviceId || cfg.deviceId); const remotes = [];
-    for (const n of names) {
-      if (n === own) continue;
-      try { const txt = await store.read(n); const o = txt ? JSON.parse(txt) : null; if (o && o.format === "trellis-sync") remotes.push(o); } catch (e) { log("skip unreadable", n, e); }
-    }
-    const merged = mergeAll(local, remotes);
-    const out = Object.assign({}, merged, { format: "trellis-sync", version: 1, deviceId: local.deviceId || cfg.deviceId, deviceName: local.deviceName || cfg.deviceName, savedAt: Date.now() });
-    await store.write(own, JSON.stringify(out));
-    return { merged: out, stats: { files: names.length, devices: remotes.length + 1 } };
+  /** One file per device: read all, merge, write our own. Uses sync.js's runFileSync when loaded. */
+  async function runFiles(transport, local, ctx = {}) {
+    const run = syncFn("runFileSync");
+    if (run) return run({ transport, local, deviceId: local.deviceId || deviceId(), since: ctx.since, now: ctx.now || Date.now() });
+    const files = (await transport.list()).filter(f => f && SYNC_FILE_RE.test(f.name));
+    const own = syncFileName(local.deviceId || deviceId()); const remotes = [];
+    for (const f of files) { try { const o = JSON.parse((await transport.read(f.id)) || "null"); if (o && o.format === "trellis-sync") remotes.push(o); } catch (e) { log("skip unreadable", f.name, e); } }
+    const merged = Object.assign(mergeAll(local, remotes), { format: "trellis-sync", version: 1, deviceId: local.deviceId || deviceId(), deviceName: local.deviceName || deviceName(), savedAt: Date.now() });
+    const prev = files.find(f => f.name === own);
+    await transport.write(own, JSON.stringify(merged), prev && prev.id);
+    return { merged, stats: { files: files.length } };
   }
 
   // Folder (desktop): a folder inside Dropbox / iCloud Drive / OneDrive / Google Drive for desktop.
-  const folderStore = { list: () => invoke("sync_folder_list"), read: name => invoke("sync_folder_read", { name }), write: (name, contents) => invoke("sync_folder_write", { name, contents }) };
+  // Also exposed as window.TrellisNative.folder, the bridge sync.js's built-in folder provider expects.
+  const folderBridge = {
+    list: async () => (await invoke("sync_folder_list")).map(f => ({ id: f.name, name: f.name, modifiedTime: f.modifiedMs ? new Date(f.modifiedMs).toISOString() : "" })),
+    read: id => invoke("sync_folder_read", { name: id }),
+    write: async (name, text) => { await invoke("sync_folder_write", { name, contents: text }); return name; },
+    remove: id => invoke("sync_folder_remove", { name: id }),
+  };
   const folderState = { path: null };
   PROVIDERS.push({
-    id: "folder", label: "Folder (Dropbox, iCloud Drive, OneDrive…)", appsOnly: true,
+    id: "folder", label: "Folder (Dropbox, iCloud Drive, OneDrive…)", kind: "files", appsOnly: true,
     available: () => env().tauri,
-    settingsHTML: () => `<p class="muted pf-note">Pick a folder that Dropbox, iCloud Drive, OneDrive or Google Drive for desktop keeps in sync. Trellis writes one file per device into a “Trellis Sync” folder inside it.</p>
+    settingsHTML: () => `<p class="muted pf-note">Pick a folder that Dropbox, iCloud Drive, OneDrive, Syncthing or Google Drive for desktop keeps in sync. Trellis writes one file per device into a “Trellis Sync” folder inside it.</p>
       <div class="pf-inline"><span class="mono pf-path">${folderState.path ? esc2(folderState.path) : "No folder chosen"}</span><button type="button" class="btn sm" data-act="pf" data-do="folder-pick">Choose folder…</button></div>`,
-    sync: local => { if (!folderState.path) throw new Error("Choose a sync folder first."); return fileStoreSync(folderStore, local); },
+    sync: (local, ctx) => { if (!folderState.path) throw { code: "selection_required", message: "Choose a sync folder first." }; return runFiles(folderBridge, local, ctx); },
   });
 
-  // WebDAV / Nextcloud.
-  async function webdavStore() {
-    const base = (cfg.sync.webdav.url || "").trim().replace(/\/+$/, ""); const user = cfg.sync.webdav.user || ""; const pass = await secrets.get("webdav-pass");
-    if (!base) throw new Error("Enter your WebDAV address first.");
-    const bad = checkUrl(base); if (bad) throw new Error(bad);
-    const dir = /\/Trellis%20Sync$|\/Trellis Sync$/i.test(base) ? base.replace(/ /g, "%20") : `${base}/Trellis%20Sync`;
-    const H = Object.assign({}, user || pass ? { Authorization: "Basic " + b64(`${user}:${pass || ""}`) } : {});
+  // WebDAV / Nextcloud over native HTTP; the password lives in secure storage.
+  async function webdavTransport() {
+    const c = webdavCfg(); const base = c.url.trim().replace(/\/+$/, ""); const user = c.username; const pass = (await secrets.get("webdav-pass")) || c.password;
+    if (!base) throw { code: "selection_required", message: "Enter your WebDAV address first." };
+    const bad = checkUrl(base); if (bad) throw { code: "selection_required", message: bad };
+    const dir = /\/Trellis(%20| )Sync$/i.test(base) ? base.replace(/ /g, "%20") : `${base}/Trellis%20Sync`;
+    const H = user || pass ? { Authorization: "Basic " + b64(`${user}:${pass || ""}`) } : {};
     const req = (method, url, extra = {}, body) => http(url, { method, headers: Object.assign({}, H, extra), body });
-    const fail = (r, what) => { if (r.status === 401 || r.status === 403) throw new Error("The WebDAV server rejected the username or app password."); throw new Error(`WebDAV ${what} failed (HTTP ${r.status}).`); };
+    const fail = (r, what) => { if (r.status === 401 || r.status === 403) throw { code: "needs_reauth", message: "The WebDAV server rejected the username or app password." }; throw { code: r.status >= 500 ? "server_unavailable" : "tool_error", message: `WebDAV ${what} failed (HTTP ${r.status}).` }; };
     let ensured = false;
-    const ensureDir = async () => { if (ensured) return; const r = await req("MKCOL", dir + "/"); if (![200, 201, 405, 301, 302].includes(r.status)) { if (r.status === 401 || r.status === 403) fail(r, "folder"); } ensured = true; };
-    const MANIFEST = "trellis-devices.json";
+    const ensureDir = async () => { if (ensured) return; const r = await req("MKCOL", dir + "/"); if (r.status === 401 || r.status === 403) fail(r, "folder"); ensured = true; };
+    const MANIFEST = "trellis-devices.json"; // fallback index for HTTP stacks that can't send PROPFIND
+    const url = name => `${dir}/${encodeURIComponent(name)}`;
     return {
+      kind: "webdav",
       async list() {
         let r = null;
         try { r = await req("PROPFIND", dir + "/", { Depth: "1", "Content-Type": "application/xml" }, `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:getlastmodified/></d:prop></d:propfind>`); } catch (e) { r = null; }
-        if (r && r.status === 207) return parsePropfind(r.text).filter(n => SYNC_FILE_RE.test(n));
-        if (r && r.status === 404) { await ensureDir(); return []; }
-        if (r && (r.status === 401 || r.status === 403)) fail(r, "listing");
-        // Some HTTP stacks can't send PROPFIND; fall back to the device manifest.
-        const m = await req("GET", `${dir}/${MANIFEST}`); if (m.status === 404) return [];
-        if (m.status !== 200) fail(m, "listing"); try { return (JSON.parse(m.text).files || []).filter(n => SYNC_FILE_RE.test(n)); } catch (e) { return []; }
+        let names;
+        if (r && r.status === 207) names = parsePropfind(r.text);
+        else if (r && r.status === 404) { await ensureDir(); names = []; }
+        else if (r && (r.status === 401 || r.status === 403)) fail(r, "listing");
+        else { const m = await req("GET", url(MANIFEST)); if (m.status === 401 || m.status === 403) fail(m, "listing"); try { names = m.status === 200 ? JSON.parse(m.text).files || [] : []; } catch (e) { names = []; } }
+        return names.filter(n => SYNC_FILE_RE.test(n)).map(n => ({ id: n, name: n, modifiedTime: "" }));
       },
-      async read(name) { const r = await req("GET", `${dir}/${encodeURIComponent(name)}`); if (r.status === 404) return null; if (r.status !== 200) fail(r, "download"); return r.text; },
-      async write(name, contents) {
+      async read(id) { const r = await req("GET", url(id)); if (r.status === 404) return null; if (r.status !== 200) fail(r, "download"); return r.text; },
+      async write(name, text) {
         await ensureDir();
-        const r = await req("PUT", `${dir}/${encodeURIComponent(name)}`, { "Content-Type": "application/json" }, contents);
+        const r = await req("PUT", url(name), { "Content-Type": "application/json" }, text);
         if (![200, 201, 204].includes(r.status)) fail(r, "upload");
-        try { const m = await req("GET", `${dir}/${MANIFEST}`); const files = new Set(m.status === 200 ? (JSON.parse(m.text).files || []) : []); if (!files.has(name)) { files.add(name); await req("PUT", `${dir}/${MANIFEST}`, { "Content-Type": "application/json" }, JSON.stringify({ files: [...files].sort() })); } } catch (e) {}
+        try { const m = await req("GET", url(MANIFEST)); const files = new Set(m.status === 200 ? (JSON.parse(m.text).files || []) : []); if (!files.has(name)) { files.add(name); await req("PUT", url(MANIFEST), { "Content-Type": "application/json" }, JSON.stringify({ files: [...files].sort() })); } } catch (e) {}
+        return name;
       },
+      async remove(id) { const r = await req("DELETE", url(id)); if (r.status >= 400 && r.status !== 404) fail(r, "delete"); },
     };
   }
   PROVIDERS.push({
-    id: "webdav", label: "WebDAV / Nextcloud",
+    id: "webdav", label: "WebDAV / Nextcloud", kind: "files",
     available: () => true,
-    settingsHTML: () => `<p class="muted pf-note">Use a WebDAV folder such as Nextcloud (Files → Settings → WebDAV), ownCloud, Synology or Fastmail. Create an app password rather than using your main password.${env().app ? "" : " In the browser the server must allow cross-origin requests; the desktop and mobile apps don't need that."}</p>
-      <div class="fl-grid pf-grid"><label class="fl-field">WebDAV folder address<input class="ctl" type="url" placeholder="https://cloud.example.com/remote.php/dav/files/me/" value="${esc2(cfg.sync.webdav.url)}" data-act-change="pf-set" data-k="sync.webdav.url"></label>
-      <label class="fl-field">Username<input class="ctl" autocomplete="username" value="${esc2(cfg.sync.webdav.user)}" data-act-change="pf-set" data-k="sync.webdav.user"></label>
-      <label class="fl-field">App password<input class="ctl" type="password" autocomplete="new-password" placeholder="${S_SET.has("webdav-pass") ? "Saved. Type to replace" : ""}" data-act-change="pf-secret" data-key="webdav-pass"></label></div>`,
-    sync: async local => fileStoreSync(await webdavStore(), local),
+    settingsHTML: () => { const c = webdavCfg(); return `<p class="muted pf-note">Use a WebDAV folder such as Nextcloud (Files → Settings → WebDAV), ownCloud, Synology or Fastmail. Create an app password rather than using your main password.${env().app ? "" : " In the browser the server must allow cross-origin requests; the desktop and mobile apps don't need that."}</p>
+      <div class="fl-grid pf-grid"><label class="fl-field">WebDAV folder address<input class="ctl" type="url" placeholder="https://cloud.example.com/remote.php/dav/files/me/" value="${esc2(c.url)}" data-px-webdav="url" data-act-change="pf-webdav" data-k="url"></label>
+      <label class="fl-field">Username<input class="ctl" autocomplete="username" value="${esc2(c.username)}" data-px-webdav="username" data-act-change="pf-webdav" data-k="username"></label>
+      <label class="fl-field">App password<input class="ctl" type="password" autocomplete="new-password" placeholder="${S_SET.has("webdav-pass") ? "Saved. Type to replace" : ""}" data-act-change="pf-secret" data-key="webdav-pass"></label></div>`; },
+    sync: async (local, ctx) => runFiles(await webdavTransport(), local, ctx),
   });
 
   // Google Drive (OAuth 2.0 + PKCE; drive.file scope by default).
@@ -512,8 +537,8 @@ const TrellisPlatform = (() => {
   }
   async function gApi(method, url, o = {}) {
     const tok = await gToken(); const r = await http(url, { method, headers: Object.assign({ Authorization: `Bearer ${tok}` }, o.headers || {}), body: o.body });
-    if (r.status === 401) { G.access = null; }
-    if (r.status < 200 || r.status >= 300) throw new Error(`Google Drive request failed (HTTP ${r.status}).`);
+    if (r.status === 401) { G.access = null; throw { code: "needs_reauth", message: "Google Drive needs you to sign in again." }; }
+    if (r.status < 200 || r.status >= 300) throw { code: r.status >= 500 ? "server_unavailable" : "tool_error", message: `Google Drive request failed (HTTP ${r.status}).` };
     return r;
   }
   async function gdriveStore() {
@@ -526,114 +551,121 @@ const TrellisPlatform = (() => {
       else folder = JSON.parse((await gApi("POST", `${API}/files?fields=id`, { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Trellis Sync", mimeType: "application/vnd.google-apps.folder" }) })).text).id;
       cfg.sync.gdrive.folderId = folder; saveCfg();
     }
-    let files = null;
-    const listAll = async () => { const q = encodeURIComponent(`'${folder}' in parents and trashed=false and name contains 'trellis-sync-'`); files = JSON.parse((await gApi("GET", `${API}/files?q=${q}&fields=files(id,name,modifiedTime)&pageSize=200`)).text).files || []; return files; };
+    // Transport for TrellisSync.runFileSync: ids are Drive file ids.
     return {
-      async list() { return (await listAll()).map(f => f.name); },
-      async read(name) { const f = (files || await listAll()).find(x => x.name === name); if (!f) return null; return (await gApi("GET", `${API}/files/${f.id}?alt=media`)).text; },
-      async write(name, contents) {
-        const f = (files || await listAll()).find(x => x.name === name);
-        if (f) { await gApi("PATCH", `${UP}/files/${f.id}?uploadType=media`, { headers: { "Content-Type": "application/json" }, body: contents }); return; }
-        const boundary = "trellis" + randomStr(16).replace(/[^A-Za-z0-9]/g, "");
-        const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [folder], mimeType: "application/json" })}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${contents}\r\n--${boundary}--`;
-        await gApi("POST", `${UP}/files?uploadType=multipart&fields=id`, { headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body });
+      kind: "gdrive",
+      async list() {
+        const q = encodeURIComponent(`'${folder}' in parents and trashed=false and name contains 'trellis-sync-'`);
+        const files = JSON.parse((await gApi("GET", `${API}/files?q=${q}&fields=files(id,name,modifiedTime)&pageSize=200`)).text).files || [];
+        return files.map(f => ({ id: f.id, name: f.name, modifiedTime: f.modifiedTime || "" }));
       },
+      async read(id) { return (await gApi("GET", `${API}/files/${encodeURIComponent(id)}?alt=media`)).text; },
+      async write(name, text, prevId) {
+        if (prevId) { await gApi("PATCH", `${UP}/files/${encodeURIComponent(prevId)}?uploadType=media&fields=id`, { headers: { "Content-Type": "application/json" }, body: text }); return prevId; }
+        const boundary = "trellis" + randomStr(16).replace(/[^A-Za-z0-9]/g, "");
+        const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [folder], mimeType: "application/json" })}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${text}\r\n--${boundary}--`;
+        return JSON.parse((await gApi("POST", `${UP}/files?uploadType=multipart&fields=id`, { headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body })).text).id;
+      },
+      async remove(id) { await gApi("DELETE", `${API}/files/${encodeURIComponent(id)}`); },
     };
   }
   PROVIDERS.push({
-    id: "gdrive", label: "Google Drive", appsOnly: true,
+    id: "gdrive", label: "Google Drive", kind: "files", appsOnly: true,
     available: () => env().app,
     settingsHTML: () => `<p class="muted pf-note">Trellis stores its sync files in a “Trellis Sync” folder in your Drive, the same layout the claude.ai Drive connector uses. You need your own OAuth client ID: see docs/google-oauth.md.</p>
       <div class="fl-grid pf-grid"><label class="fl-field">OAuth client ID<input class="ctl" placeholder="${esc2(buildClientId() || "1234-abc.apps.googleusercontent.com")}" value="${esc2(cfg.sync.gdrive.clientId)}" data-act-change="pf-set" data-k="sync.gdrive.clientId"></label>
       ${env().tauri ? `<label class="fl-field">Client secret (desktop clients only)<input class="ctl" type="password" placeholder="${S_SET.has("gdrive-client-secret") ? "Saved. Type to replace" : "Optional"}" data-act-change="pf-secret" data-key="gdrive-client-secret"></label>` : ""}</div>
       <label class="switch"><input type="checkbox" ${cfg.sync.gdrive.fullDrive ? "checked" : ""} data-act-change="pf-set" data-k="sync.gdrive.fullDrive" data-type="bool"><span>Allow access to all of Drive<div class="sub">Only needed to read sync files written by the claude.ai Drive connector. Otherwise Trellis can only see files it created.</div></span></label>
       <div class="pf-inline">${S_SET.has("gdrive-refresh") ? `<span class="chip">Signed in</span><button type="button" class="btn sm" data-act="pf" data-do="gdrive-signout">Sign out</button>` : `<button type="button" class="btn sm primary" data-act="pf" data-do="gdrive-signin">Sign in with Google</button>`}</div>`,
-    sync: async local => fileStoreSync(await gdriveStore(), local),
+    sync: async (local, ctx) => runFiles(await gdriveStore(), local, ctx),
   });
 
-  // Self-hosted Trellis Sync Server.
+  // Self-hosted Trellis Sync Server (server merges; we push, then pull the merged copy).
   async function selfHostedClient() {
     const baseUrl = (cfg.sync.selfhosted.url || "").trim().replace(/\/+$/, ""); const token = await secrets.get("selfhosted-token");
-    if (!baseUrl) throw new Error("Enter your sync server address first.");
-    const bad = checkUrl(baseUrl); if (bad) throw new Error(bad);
+    if (!baseUrl) throw { code: "selection_required", message: "Enter your sync server address first." };
+    const bad = checkUrl(baseUrl); if (bad) throw { code: "selection_required", message: bad };
     const factory = typeof W.createSelfHostedProvider === "function" ? W.createSelfHostedProvider : (typeof TrellisSyncHttp !== "undefined" && TrellisSyncHttp.createSelfHostedProvider) || null; // eslint-disable-line no-undef
     if (factory) return factory({ baseUrl, token, fetch: env().app ? nativeFetch : undefined });
     const H = { Authorization: `Bearer ${token || ""}`, "Content-Type": "application/json" };
-    const call = async (method, body) => { const r = await http(`${baseUrl}/v1/data`, { method, headers: H, body: body ? JSON.stringify(body) : null }); if (r.status === 401 || r.status === 403) throw new Error("The sync server rejected the token."); if (r.status === 404) return null; if (r.status < 200 || r.status >= 300) throw new Error(`Sync server error (HTTP ${r.status}).`); return r.text ? JSON.parse(r.text) : null; };
+    const call = async (method, body) => { const r = await http(`${baseUrl}/v1/data`, { method, headers: H, body: body ? JSON.stringify(body) : null }); if (r.status === 401 || r.status === 403) throw { code: "needs_reauth", message: "The sync server rejected the token." }; if (r.status === 404) return null; if (r.status < 200 || r.status >= 300) throw { code: "server_unavailable", message: `Sync server error (HTTP ${r.status}).` }; return r.text ? JSON.parse(r.text) : null; };
     return { pull: async () => ({ snapshot: await call("GET"), etag: null }), push: s => call("PUT", s), health: async () => ({ ok: true }) };
   }
   const unwrapSnap = r => r && (r.format === "trellis-sync" ? r : (r.snapshot || r.merged || null));
   PROVIDERS.push({
-    id: "selfhosted", label: "Trellis Sync Server (self-hosted)",
+    id: "selfhosted", label: "Trellis Sync Server (self-hosted)", kind: "server",
     available: () => true,
-    settingsHTML: () => `<p class="muted pf-note">Run the Trellis Sync Server from the server/ folder on your own machine or VPS. Use https, or plain http only on your local network.</p>
+    settingsHTML: () => `<p class="muted pf-note">Run the Trellis Sync Server from the server/ folder on your own machine or VPS. Use https, or plain http only on your local network.${env().app ? "" : " In the browser the server must allow this site (CORS)."}</p>
       <div class="fl-grid pf-grid"><label class="fl-field">Server address<input class="ctl" type="url" placeholder="https://sync.example.com" value="${esc2(cfg.sync.selfhosted.url)}" data-act-change="pf-set" data-k="sync.selfhosted.url"></label>
       <label class="fl-field">Access token<input class="ctl" type="password" placeholder="${S_SET.has("selfhosted-token") ? "Saved. Type to replace" : ""}" data-act-change="pf-secret" data-key="selfhosted-token"></label></div>
       <div class="pf-inline"><button type="button" class="btn sm" data-act="pf" data-do="selfhosted-test">Test connection</button></div>`,
     sync: async local => {
-      // The server merges what we upload with its copy; then we read the merged result back.
       const c = await selfHostedClient();
       const pushed = await c.push(local);
-      const merged = unwrapSnap(await c.pull());
-      return { merged: merged ? mergeAll(local, [merged]) : local, stats: Object.assign({ server: true }, pushed && pushed.stats) };
+      const remote = unwrapSnap(await c.pull());
+      if (!remote) return { merged: local, stats: pushed && pushed.stats };
+      return syncFn("runProvider") ? { remoteSnapshot: remote, stats: pushed && pushed.stats } : { merged: mergeAll(local, [remote]), stats: pushed && pushed.stats };
     },
   });
 
   function registerProviders() {
-    if (typeof W.registerSyncProvider !== "function" && typeof registerSyncProvider === "undefined") return false;
-    const reg = typeof W.registerSyncProvider === "function" ? W.registerSyncProvider : registerSyncProvider; // eslint-disable-line no-undef
-    for (const p of PROVIDERS) { if (p._registered) continue; try { reg(p); p._registered = true; } catch (e) { log("register failed", p.id, e); } }
+    if (env().tauri) W.TrellisNative = Object.assign(W.TrellisNative || {}, { folder: folderBridge });
+    const reg = typeof W.registerSyncProvider === "function" ? W.registerSyncProvider : (typeof registerSyncProvider === "function" ? registerSyncProvider : null); // eslint-disable-line no-undef
+    if (!reg) return false;
+    for (const p of PROVIDERS) { try { reg(p); } catch (e) { log("register failed", p.id, e); } }
     return true;
   }
 
   /* ---------- snapshots + the auto-sync driver ---------- */
   const SY = { busy: false, applying: false, editTimer: null, interval: null, status: "" };
   function buildSnap() {
-    const fn = syncFn("buildSnapshot");
-    let s = fn ? fn({ deviceId: cfg.deviceId, deviceName: cfg.deviceName }) : null;
-    if (!s) s = { format: "trellis-sync", version: 1, tasks: Object.assign({}, S.tasks), projects: Object.assign({}, S.projects), settings: S.settings, tombstones: {} };
-    return Object.assign({ format: "trellis-sync", version: 1, deviceId: cfg.deviceId, deviceName: cfg.deviceName, savedAt: Date.now() }, s);
+    const fn = syncFn("buildSnapshot") ? (has("buildSnapshot") ? W.buildSnapshot : null) : null; // the browser glue in sync.js takes no arguments
+    let s = fn ? fn() : null;
+    if (!s || !s.tasks) s = { format: "trellis-sync", version: 1, tasks: Object.assign({}, S.tasks), projects: Object.assign({}, S.projects), settings: S.settings, tombstones: {} };
+    return Object.assign({ format: "trellis-sync", version: 1, deviceName: deviceName(), savedAt: Date.now() }, s, { deviceId: s.deviceId || deviceId() });
   }
   function applySnap(snap) {
     SY.applying = true;
     try {
-      const fn = syncFn("applySnapshot");
-      if (fn) { fn(snap); return; }
+      if (has("applySnapshot")) { W.applySnapshot(snap); return; }
       const list = x => Array.isArray(x) ? x : Object.values(x || {});
       const stamp = o => Math.max(+o.updatedAt || 0, +o.deletedAt || 0);
       list(snap.tasks).forEach(t => { const cur = S.tasks[t.id]; if (!cur || stamp(t) > stamp(cur)) { S.tasks[t.id] = t; if (has("persistTask")) W.persistTask(t); } });
       list(snap.projects).forEach(p => { const cur = S.projects[p.id]; if (!cur || stamp(p) > stamp(cur)) { S.projects[p.id] = p; if (has("persistProject")) W.persistProject(p); } });
       Object.keys(snap.tombstones || {}).forEach(id => { if (S.tasks[id]) { const t = S.tasks[id]; delete S.tasks[id]; if (has("persistTask")) W.persistTask(t, true); } if (S.projects[id]) { const p = S.projects[id]; delete S.projects[id]; if (has("persistProject")) W.persistProject(p, true); } });
       if (has("scheduleRender")) scheduleRender();
-    } finally { SY.applying = false; }
+    } finally { setTimeout(() => { SY.applying = false; }, 0); }
   }
+  const errText = e => (e && (e.message || e.code)) || String(e);
   function setSyncStatus(s) { SY.status = s; const el = document.getElementById("pfSyncStatus"); if (el) el.textContent = s; }
   async function runSync(reason = "auto") {
-    const p = providerById(cfg.sync.provider);
+    const id = syncCfg().provider; const p = id && providerById(id);
     if (!p || !hasS() || !S.ready || SY.busy) return null;
-    if (!p.available()) return null;
+    if (p.available && !p.available()) return null;
     SY.busy = true; setSyncStatus("Syncing…");
     try {
-      const res = await p.sync(buildSnap());
-      const merged = res && (res.merged || res.remoteSnapshot);
-      if (merged) applySnap(merged);
-      cfg.sync.lastSync = Date.now(); cfg.sync.lastError = ""; saveCfg();
-      setSyncStatus(`Last synced ${new Date(cfg.sync.lastSync).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
+      let res;
+      if (has("syncNow")) { SY.applying = true; try { res = await W.syncNow(id); } finally { setTimeout(() => { SY.applying = false; }, 0); } }
+      else { res = await p.sync(buildSnap(), { since: syncCfg().lastSyncAt || null, now: Date.now() }); const merged = res && (res.merged || res.remoteSnapshot); if (merged) applySnap(merged); setSyncCfg({ lastSyncAt: Date.now() }); }
+      setSyncCfg({ lastError: null }); cfg.sync.lastError = ""; saveCfg();
+      setSyncStatus(`Last synced ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
       if (reason === "manual") toastSafe("Synced");
-      rescheduleSoon();
+      rescheduleSoon(); if (reason !== "auto" && reason !== "interval") refreshSettingsUI();
       return res;
     } catch (e) {
-      cfg.sync.lastError = (e && e.message) || String(e); saveCfg(); setSyncStatus(`Sync failed: ${cfg.sync.lastError}`);
+      cfg.sync.lastError = errText(e); saveCfg(); setSyncCfg({ lastError: { code: (e && e.code) || "error", message: cfg.sync.lastError, at: Date.now() } });
+      setSyncStatus(`Sync failed: ${cfg.sync.lastError}`);
       if (reason === "manual") toastSafe(`Sync failed: ${cfg.sync.lastError}`);
       return null;
     } finally { SY.busy = false; }
   }
-  const syncAfterEdit = () => { if (SY.applying || !cfg.sync.provider || W.TRELLIS_PLATFORM_AUTOSYNC === false) return; clearTimeout(SY.editTimer); SY.editTimer = setTimeout(() => runSync("edit"), 30000); };
+  const syncAfterEdit = () => { if (SY.applying || !syncCfg().provider || W.TRELLIS_PLATFORM_AUTOSYNC === false) return; clearTimeout(SY.editTimer); SY.editTimer = setTimeout(() => runSync("edit"), 30000); };
   function startAutoSync() {
     if (W.TRELLIS_PLATFORM_AUTOSYNC === false) return;
     clearInterval(SY.interval); SY.interval = setInterval(() => { if (!document.hidden) runSync("interval"); }, 5 * 60000);
     setTimeout(() => runSync("start"), 1500);
   }
+  function setSyncProvider(id) { setSyncCfg({ provider: id || null }); if (id === "folder" && env().tauri) invoke("sync_folder_get").then(v => { folderState.path = v; refreshSection(); }, () => {}); }
 
   /* =====================================================================
      Capture: deep links, share targets, quick capture window, local endpoint
@@ -745,7 +777,7 @@ const TrellisPlatform = (() => {
   const getPath = (o, k) => k.split(".").reduce((a, p) => a == null ? a : a[p], o);
   const setPath = (o, k, v) => { const ps = k.split("."); const last = ps.pop(); const t = ps.reduce((a, p) => (a[p] = a[p] || {}), o); t[last] = v; };
   function sectionHTML() {
-    const e = env(); const p = providerById(cfg.sync.provider);
+    const e = env(); const p = providerById(syncCfg().provider);
     const sw = (k, label, sub) => `<label class="switch"><input type="checkbox" ${getPath(cfg, k) ? "checked" : ""} data-act-change="pf-set" data-k="${k}" data-type="bool"><span>${label}${sub ? `<div class="sub">${sub}</div>` : ""}</span></label>`;
     let h = "";
     // Notifications
@@ -753,10 +785,15 @@ const TrellisPlatform = (() => {
     h += sw("notify.enabled", "Show reminders as system notifications", e.app ? "Reminders for the next 14 days are handed to your system, so they appear even when Trellis is closed." : "Notifications appear while Trellis is open.");
     if (e.tauri) h += `<label class="switch"><input type="checkbox" ${UI.autostart ? "checked" : ""} data-act-change="pf-autostart"><span>Launch at login<div class="sub">Trellis starts in the tray so reminders fire after a restart. Closing the window keeps it running; use Quit in the tray menu to exit.</div></span></label>`;
     if (e.app) h += `<div class="pf-inline"><button type="button" class="btn sm" data-act="pf" data-do="test-notify">Send a test notification</button><span class="muted pf-note">${N.lastPushed.length} upcoming reminder${N.lastPushed.length === 1 ? "" : "s"} scheduled</span></div>`;
-    // Sync
-    h += `<h4 class="pf-h">Sync</h4><div class="fl-grid pf-grid"><label class="fl-field">Sync with<select class="ctl" data-act-change="pf-set" data-k="sync.provider"><option value="">Off (this device only)</option>${PROVIDERS.filter(x => x.available()).map(x => `<option value="${x.id}" ${cfg.sync.provider === x.id ? "selected" : ""}>${esc2(x.label)}</option>`).join("")}</select></label>
-      <label class="fl-field">This device's name<input class="ctl" value="${esc2(cfg.deviceName)}" data-act-change="pf-set" data-k="deviceName"></label></div>`;
-    if (p) h += `<div class="pf-box">${p.settingsHTML()}<div class="pf-inline"><button type="button" class="btn sm primary" data-act="pf" data-do="sync-now">Sync now</button><span class="muted pf-note" id="pfSyncStatus">${esc2(SY.status || (cfg.sync.lastError ? "Sync failed: " + cfg.sync.lastError : cfg.sync.lastSync ? "Last synced " + new Date(cfg.sync.lastSync).toLocaleString() : "Not synced yet"))}</span></div><p class="muted pf-note">Syncs when Trellis opens, when you come back to it, every 5 minutes and 30 seconds after you make changes.</p></div>`;
+    // Sync (Settings → Sync from parity.js owns the picker when it's loaded)
+    h += `<h4 class="pf-h">Sync</h4>`;
+    if (has("pxSyncHTML")) h += `<p class="muted pf-note">Choose a sync option under Settings → Sync. In the apps Trellis then syncs when it opens, when you come back to it, every 5 minutes and 30 seconds after you make changes.${SY.status ? ` <span id="pfSyncStatus">${esc2(SY.status)}</span>` : ""}</p>`;
+    else {
+      const cur = syncCfg().provider;
+      h += `<div class="fl-grid pf-grid"><label class="fl-field">Sync with<select class="ctl" data-act-change="pf-provider"><option value="">Off (this device only)</option>${PROVIDERS.filter(x => x.available()).map(x => `<option value="${x.id}" ${cur === x.id ? "selected" : ""}>${esc2(x.label)}</option>`).join("")}</select></label>
+        <label class="fl-field">This device's name<input class="ctl" value="${esc2(cfg.deviceName)}" data-act-change="pf-set" data-k="deviceName"></label></div>`;
+      if (p) h += `<div class="pf-box">${p.settingsHTML ? p.settingsHTML() : ""}<div class="pf-inline"><button type="button" class="btn sm primary" data-act="pf" data-do="sync-now">Sync now</button><span class="muted pf-note" id="pfSyncStatus">${esc2(SY.status || (cfg.sync.lastError ? "Sync failed: " + cfg.sync.lastError : syncCfg().lastSyncAt ? "Last synced " + new Date(syncCfg().lastSyncAt).toLocaleString() : "Not synced yet"))}</span></div><p class="muted pf-note">Syncs when Trellis opens, when you come back to it, every 5 minutes and 30 seconds after you make changes.</p></div>`;
+    }
     // Capture
     h += `<h4 class="pf-h">Quick capture</h4>`;
     h += `<p class="muted pf-note">Links like <span class="mono">trellis://add?text=Buy%20milk</span> add a task to your Inbox${e.mobile ? ", and you can share text or links to Trellis from other apps" : ""}. See docs/native.md for an Apple Shortcuts recipe.</p>`;
@@ -797,11 +834,11 @@ const TrellisPlatform = (() => {
   function refreshSection() { const root = settingsRoot(); const cur = root && root.querySelector('[data-sec="native"]'); if (cur) { UI.open = cur.open; cur.remove(); } injectSection(); }
 
   const DO = {
-    "sync-now": () => runSync("manual").then(refreshSection),
-    "folder-pick": async () => { const pth = await invoke("sync_folder_pick"); if (pth) { folderState.path = pth; refreshSection(); runSync("manual"); } },
-    "gdrive-signin": async () => { try { await gSignIn(); toastSafe("Signed in to Google Drive"); refreshSection(); runSync("manual"); } catch (e) { toastSafe(e.message); } },
-    "gdrive-signout": async () => { await secrets.del("gdrive-refresh"); S_SET.delete("gdrive-refresh"); G.access = null; cfg.sync.gdrive.folderId = ""; saveCfg(); refreshSection(); },
-    "selfhosted-test": async () => { try { const c = await selfHostedClient(); if (c.health) await c.health(); await c.pull(); toastSafe("Connected to the sync server"); } catch (e) { toastSafe(e.message); } },
+    "sync-now": () => runSync("manual").then(refreshSettingsUI),
+    "folder-pick": async () => { const pth = await invoke("sync_folder_pick"); if (pth) { folderState.path = pth; refreshSettingsUI(); runSync("manual"); } },
+    "gdrive-signin": async () => { try { await gSignIn(); toastSafe("Signed in to Google Drive"); refreshSettingsUI(); runSync("manual"); } catch (e) { toastSafe(errText(e)); } },
+    "gdrive-signout": async () => { await secrets.del("gdrive-refresh"); S_SET.delete("gdrive-refresh"); G.access = null; cfg.sync.gdrive.folderId = ""; saveCfg(); refreshSettingsUI(); },
+    "selfhosted-test": async () => { try { const c = await selfHostedClient(); if (c.health) await c.health(); await c.pull(); toastSafe("Connected to the sync server"); } catch (e) { toastSafe(errText(e)); } },
     "test-notify": () => nativeNotify("Trellis notifications are on", "Reminders will appear like this."),
     "open-capture": () => invoke("open_capture_window"),
     "ics-remove": el => { cfg.ics.feeds = cfg.ics.feeds.filter(f => f.id !== el.dataset.v); delete icsCache[el.dataset.v]; saveIcs(); saveCfg(); refreshSection(); if (has("scheduleRender")) scheduleRender(); },
@@ -811,14 +848,17 @@ const TrellisPlatform = (() => {
   async function onSet(el) {
     const k = el.dataset.k; const v = el.dataset.type === "bool" ? el.checked : el.value.trim();
     setPath(cfg, k, v); saveCfg();
-    if (k === "sync.provider") { SY.status = ""; if (v === "folder") folderState.path = await invoke("sync_folder_get").catch(() => null); }
     if (k.startsWith("ai.")) applyAI();
     if (k === "notify.enabled") reschedule();
     if (k === "capture.http") await applyCaptureServer();
     if (k === "sync.gdrive.fullDrive") { await secrets.del("gdrive-refresh"); S_SET.delete("gdrive-refresh"); G.access = null; }
-    refreshSection();
+    if (k.startsWith("sync.")) refreshSettingsUI(); else refreshSection();
   }
-  async function onSecret(el) { const k = el.dataset.key; const v = el.value; await secrets.set(k, v); if (v) S_SET.add(k); else S_SET.delete(k); el.value = ""; if (k === "ai-key") applyAI(); refreshSection(); }
+  async function onSecret(el) {
+    const k = el.dataset.key; const v = el.value; await secrets.set(k, v); if (v) S_SET.add(k); else S_SET.delete(k); el.value = "";
+    if (k === "webdav-pass" && meta()) { const c = Object.assign({}, meta().get("webdav", {})); if (c.password) { delete c.password; meta().set("webdav", c); } }
+    if (k === "ai-key") applyAI(); refreshSettingsUI();
+  }
   async function applyCaptureServer() {
     if (!env().tauri) return;
     try {
@@ -853,6 +893,8 @@ const TrellisPlatform = (() => {
       ACT.pf = el => { const fn = DO[el.dataset.do]; if (fn) Promise.resolve(fn(el)).catch(e => toastSafe(e.message || String(e))); };
       ACT["pf-set"] = el => { onSet(el).catch(e => toastSafe(e.message || String(e))); };
       ACT["pf-secret"] = el => { onSecret(el).catch(e => toastSafe(e.message || String(e))); };
+      ACT["pf-provider"] = el => { setSyncProvider(el.value); SY.status = ""; refreshSettingsUI(); };
+      ACT["pf-webdav"] = el => { const v = el.value.trim(); if (meta()) meta().patch("webdav", { [el.dataset.k]: v }); if (el.dataset.k === "url") cfg.sync.webdav.url = v; else cfg.sync.webdav.user = v; saveCfg(); };
       ACT["pf-autostart"] = el => invoke("autostart_set", { enabled: el.checked }).then(v => { UI.autostart = v; }, e => toastSafe(String(e)));
       ACT["pf-shortcut"] = el => invoke("shortcut_set", { accelerator: el.value.trim() }).then(v => { UI.shortcut = v; toastSafe(v ? `Quick capture shortcut set to ${v}` : "Quick capture shortcut turned off"); }, e => toastSafe(`That shortcut can't be used: ${e}`));
       ACT["form:pf-ics"] = async f => {
@@ -877,6 +919,7 @@ const TrellisPlatform = (() => {
       invoke("autostart_get").then(v => { UI.autostart = v; }, () => {});
       invoke("shortcut_get").then(v => { UI.shortcut = v; }, () => {});
       invoke("sync_folder_get").then(v => { folderState.path = v; }, () => {});
+      registerProviders();
     }
     if (e.cap) {
       const App = capPlugin("App"), LN = capPlugin("LocalNotifications");
@@ -907,7 +950,7 @@ const TrellisPlatform = (() => {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", onDomReady); else setTimeout(onDomReady, 0);
 
   return Object.assign({}, pure, {
-    env, config: () => cfg, saveConfig: saveCfg, secrets, http, nativeFetch, reschedule, upcoming, runSync, providers: PROVIDERS, providerById, fileStoreSync, webdavStore,
+    env, config: () => cfg, saveConfig: saveCfg, secrets, http, nativeFetch, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
     handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI, buildSnapshot: buildSnap, applySnapshot: applySnap,
   });
 })();

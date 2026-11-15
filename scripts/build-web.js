@@ -192,11 +192,16 @@ function buildHTML(fragment, target, extras = {}) {
   if (extras.storage && !has("js/storage.js")) body = body.replace(/(<script\b[^>]*src="js\/core\.js"[^>]*><\/script>)/, `<script src="js/storage.js"></script>\n$1`);
   const after = [];
   if (extras.sync && !has("js/sync.js")) after.push(`<script src="js/sync.js"></script>`);
-  if (extras.syncHttp) after.push(`<script src="js/trellis-sync-http.js"></script>`);
+  if (extras.syncHttp && !has("js/trellis-sync-http.js")) after.push(`<script src="js/trellis-sync-http.js"></script>`);
   if (target !== "web") after.push(`<script src="js/platform.js"></script>`);
   if (after.length) {
     if (!/src="js\/core\.js"/.test(body)) throw new Error("app/index.html has no js/core.js script tag");
-    body = body.replace(/(<script\b[^>]*src="js\/core\.js"[^>]*><\/script>)/, `$1\n${after.join("\n")}`);
+    // Right after core.js, or after the sync modules that follow it, so their registries exist.
+    const anchors = ["js/sync-selfhosted.js", "js/trellis-sync-http.js", "js/sync.js", "js/core.js"];
+    const coreAt = body.search(/src="js\/core\.js"/);
+    const anchor = anchors.find(a => has(a) && body.indexOf(`src="${a}"`) >= coreAt);
+    const re = new RegExp(`(<script\\b[^>]*src="${anchor.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*><\\/script>)`);
+    body = body.replace(re, `$1\n${after.join("\n")}`);
   }
   if (target !== "web") body = body.replace(/<script\b/, `${platformScript(target)}\n<script`);
   if (target === "pwa") body += `\n<script>if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>`;
@@ -375,6 +380,8 @@ async function build(targetArg = "web", opts = {}) {
     sync: fs.existsSync(path.join(APP, "js", "sync.js")),
     syncHttp: target !== "web" && fs.existsSync(path.join(ROOT, "server", "client", "trellis-sync-http.js")),
   };
+  // The app may ship its own copy of the self-hosted client (app/js/trellis-sync-http.js); otherwise wrap the server's.
+  if (fs.existsSync(path.join(APP, "js", "trellis-sync-http.js"))) extras.syncHttp = false;
   if (extras.syncHttp) fs.writeFileSync(path.join(out, "js", "trellis-sync-http.js"), wrapSyncClient(fs.readFileSync(path.join(ROOT, "server", "client", "trellis-sync-http.js"), "utf8")));
   const { html, scripts } = buildHTML(fs.readFileSync(path.join(APP, "index.html"), "utf8"), target, extras);
   fs.writeFileSync(path.join(out, "index.html"), html);

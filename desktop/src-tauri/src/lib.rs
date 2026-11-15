@@ -208,7 +208,7 @@ fn sync_dir(state: &AppState) -> Result<PathBuf, String> {
 
 fn valid_sync_name(name: &str) -> bool {
     let stem = name.strip_prefix("trellis-sync-").and_then(|s| s.strip_suffix(".json"));
-    matches!(stem, Some(s) if !s.is_empty() && s.len() <= 80 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+    matches!(stem, Some(s) if !s.is_empty() && s.len() <= 80 && !s.starts_with('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.'))
 }
 
 #[tauri::command]
@@ -243,17 +243,49 @@ fn sync_folder_clear(app: AppHandle, state: tauri::State<'_, AppState>) {
     save_json(&app, "desktop.json", &cfg);
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SyncFile {
+    name: String,
+    modified_ms: i64,
+}
+
 #[tauri::command]
-fn sync_folder_list(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
+fn sync_folder_list(state: tauri::State<'_, AppState>) -> Result<Vec<SyncFile>, String> {
     let dir = sync_dir(&state)?;
-    let mut out: Vec<String> = std::fs::read_dir(dir)
+    let mut out: Vec<SyncFile> = std::fs::read_dir(dir)
         .map_err(|e| e.to_string())?
         .filter_map(|e| e.ok())
-        .map(|e| e.file_name().to_string_lossy().to_string())
-        .filter(|n| valid_sync_name(n))
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !valid_sync_name(&name) {
+                return None;
+            }
+            let modified_ms = e
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            Some(SyncFile { name, modified_ms })
+        })
         .collect();
-    out.sort();
+    out.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(out)
+}
+
+#[tauri::command]
+fn sync_folder_remove(state: tauri::State<'_, AppState>, name: String) -> Result<(), String> {
+    if !valid_sync_name(&name) {
+        return Err("Invalid sync file name".into());
+    }
+    let p = sync_dir(&state)?.join(name);
+    match std::fs::remove_file(p) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -724,6 +756,7 @@ pub fn run() {
             sync_folder_get,
             sync_folder_clear,
             sync_folder_list,
+            sync_folder_remove,
             sync_folder_read,
             sync_folder_write,
             http_request,
@@ -779,6 +812,8 @@ mod tests {
     fn sync_names() {
         assert!(valid_sync_name("trellis-sync-abc123.json"));
         assert!(!valid_sync_name("../trellis-sync-a.json"));
+        assert!(!valid_sync_name("trellis-sync-../x.json"));
+        assert!(valid_sync_name("trellis-sync-d1.2.json"));
         assert!(!valid_sync_name("trellis-sync-.json"));
         assert!(!valid_sync_name("other.json"));
     }

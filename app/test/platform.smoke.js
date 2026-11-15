@@ -169,24 +169,27 @@ async function main() {
     await page.evaluate(() => closeModal());
 
     /* 2. WebDAV provider against the stub. */
-    const deviceId = await page.evaluate(() => TrellisPlatform.config().deviceId);
+    const deviceId = await page.evaluate(() => TrellisPlatform.deviceId());
     const remote = await page.evaluate(() => Object.assign(blankTask(), { id: "remote-laptop-1", title: "From laptop", status: "inbox", updatedAt: Date.now() }));
     dav.dirs.add("/dav/Trellis Sync/");
     dav.files.set("/dav/Trellis Sync/trellis-sync-laptop.json", JSON.stringify({ format: "trellis-sync", version: 1, deviceId: "laptop", deviceName: "Laptop", savedAt: Date.now(), tasks: { [remote.id]: remote }, projects: {}, settings: {}, tombstones: {} }));
     const res = await page.evaluate(async url => {
-      const c = TrellisPlatform.config(); c.sync.provider = "webdav"; c.sync.webdav = { url, user: "ana" }; TrellisPlatform.saveConfig();
+      const c = TrellisPlatform.config(); c.sync.webdav = { url, user: "ana" }; TrellisPlatform.saveConfig();
+      if (typeof TrellisStorage !== "undefined") TrellisStorage.meta.patch("webdav", { url, username: "ana" });
+      TrellisPlatform.setSyncProvider("webdav");
       await TrellisPlatform.secrets.set("webdav-pass", "app-pass-1");
       const r = await TrellisPlatform.runSync("test");
-      return { ok: !!r, err: c.sync.lastError, has: !!S.tasks["remote-laptop-1"] };
+      return { ok: !!r, err: c.sync.lastError, has: !!S.tasks["remote-laptop-1"], registered: typeof SYNC_PROVIDERS === "undefined" || SYNC_PROVIDERS.find(p => p.id === "webdav") === TrellisPlatform.providerById("webdav") };
     }, `http://127.0.0.1:${dav.port}/dav/`);
     ok(res.ok && !res.err, "webdav sync ran: " + res.err);
     ok(res.has, "remote device's task merged in");
+    ok(res.registered, "platform providers registered in sync.js's registry");
     const mine = dav.files.get(`/dav/Trellis Sync/trellis-sync-${deviceId}.json`);
     ok(mine, "own device file written");
     const snap = JSON.parse(mine);
     ok(snap.format === "trellis-sync" && snap.deviceId === deviceId && Object.values(snap.tasks).some(t => t.title === "Persist me"), "own file holds local tasks");
     ok(dav.log.some(l => l.startsWith("PROPFIND")), "listing used PROPFIND");
-    const bad = await page.evaluate(async () => { await TrellisPlatform.secrets.set("webdav-pass", "wrong"); await TrellisPlatform.runSync("test"); const e = TrellisPlatform.config().sync.lastError; TrellisPlatform.config().sync.provider = ""; TrellisPlatform.saveConfig(); return e; });
+    const bad = await page.evaluate(async () => { await TrellisPlatform.secrets.set("webdav-pass", "wrong"); await TrellisPlatform.runSync("test"); const e = TrellisPlatform.config().sync.lastError; TrellisPlatform.setSyncProvider(""); return e; });
     ok(/rejected/.test(bad), "wrong password reported: " + bad);
     await ctx.close();
 
