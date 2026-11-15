@@ -236,12 +236,14 @@ function diffActivity(prev, t, by) {
   TRACKED.forEach(k => { const a = JSON.stringify(prev[k] ?? null), b = JSON.stringify(t[k] ?? null); if (a !== b && k !== "percent") logActivity(t, k, prev[k], t[k], by); });
 }
 /** Generic edit with Mindwtr status rules. */
+function clearBoardPos(t) { if (t.pos && t.pos.board != null) { t.pos = Object.assign({}, t.pos); delete t.pos.board; } }
 function updateTask(id, patch, opts = {}) {
   const t = S.tasks[id]; if (!t) return null;
   const prev = clone(t);
   if (patch.status === "done" && !isDoneStatus(t)) { Object.assign(t, Object.assign({}, patch, { status: t.status })); return completeTask(id); }
   Object.assign(t, patch);
   Engine.applyEditRules(prev, t, "status" in patch);
+  if (t.status !== prev.status) clearBoardPos(t); // Mindwtr: a status change clears the card's old column order
   if (!opts.soon) diffActivity(prev, t, opts.by);
   if ("projectId" in patch && patch.projectId !== prev.projectId) { t.buckets = {}; t.sectionId = null; placeInBuckets(t, "new"); }
   if (prev.status === "done" && t.status !== "done" && t.status !== "archived") placeInBuckets(t, "reopen");
@@ -254,7 +256,7 @@ function completeTask(id, opts = {}) {
   const t = S.tasks[id]; if (!t || isDoneStatus(t)) return;
   const before = clone(t);
   const r = Engine.complete(t, { now: new Date(), newId, completedAt: opts.completedAt });
-  Object.assign(t, r.task); placeInBuckets(t, "done"); logActivity(t, "status", before.status, "done"); saveTask(t);
+  Object.assign(t, r.task); clearBoardPos(t); placeInBuckets(t, "done"); logActivity(t, "status", before.status, "done"); saveTask(t);
   let nxt = null;
   if (r.next) { nxt = r.next; placeInBuckets(nxt, "new"); const p = S.projects[nxt.projectId]; if (p) { nxt.num = p.nextNum || 1; p.nextNum = nxt.num + 1; saveProject(p); } saveTask(nxt); const [a, b] = Engine.relate(nxt, t, "copiedfrom"); Object.assign(nxt, a); Object.assign(t, b); saveTask(nxt); saveTask(t); remindersChanged(nxt); }
   remindersChanged(t);

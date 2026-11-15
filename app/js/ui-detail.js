@@ -10,9 +10,9 @@ function dateField(label, f, t, hint, quick) {
 /* i18n with English fallback (strings are listed for the i18n owner; missing keys fall back here) */
 const DT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
 /* Mindwtr-style quick date picks beside date fields */
-const QDATES = [["today", "drawer.q.today", "Today"], ["tomorrow", "drawer.q.tomorrow", "Tomorrow"], ["week", "drawer.q.nextWeek", "Next week"], ["month", "drawer.q.nextMonth", "Next month"], ["clear", "drawer.q.clear", "Clear"]];
+const QDATES = [["today", "drawer.q.today", "Today"], ["tomorrow", "drawer.q.tomorrow", "Tomorrow"], ["d2", "drawer.q.plus2", "+2 days"], ["d3", "drawer.q.plus3", "+3 days"], ["week", "drawer.q.nextWeek", "Next week"], ["month", "drawer.q.nextMonth", "Next month"], ["clear", "drawer.q.clear", "Clear"]];
 function qdateValue(k, cur) {
-  const T = today(); const d = k === "today" ? T : k === "tomorrow" ? addDays(T, 1) : k === "week" ? addDays(T, 7) : k === "month" ? addMonths(T, 1) : null;
+  const T = today(); const d = k === "today" ? T : k === "tomorrow" ? addDays(T, 1) : k === "d2" ? addDays(T, 2) : k === "d3" ? addDays(T, 3) : k === "week" ? addDays(T, 7) : k === "month" ? addMonths(T, 1) : null;
   if (!d) return null; const tm = tPart(cur); return tm ? `${d}T${tm}` : d;
 }
 function qdateChips(f, t) {
@@ -112,7 +112,7 @@ function renderDrawer() {
     ${ro ? `<div class="banner" style="margin:10px 16px 0">This project is archived, so its tasks are read-only.</div>` : ""}
     ${!ro && t.status === "archived" && !t.deletedAt ? `<div class="banner d-archived" style="margin:10px 16px 0">${ic("archive")}<span>${esc(t.cancelled ? DT("drawer.archivedCancelled", "Cancelled and archived. It's read-only here.") : DT("drawer.archivedRo", "Archived. It's read-only here."))}</span><button class="btn sm" data-act="hist-restore" data-id="${t.id}">${esc(DT("drawer.restoreInbox", "Restore to Inbox"))}</button></div>` : ""}
     <div class="d-body" ${ro || (t.status === "archived" && !t.deletedAt) ? "inert" : ""}>
-      <div class="d-title"><button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="Complete" style="${done ? `background:var(--${prioClass(t.priority)});color:var(--surface)` : ""}">${ic("check")}</button><textarea id="d-title" data-f="title" rows="1" aria-label="Task title">${esc(t.title)}</textarea></div>
+      <div class="d-title"><button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="Complete" style="${done ? `background:var(--${prioClass(t.priority)});color:var(--surface)` : ""}">${ic("check")}</button><textarea id="d-title" data-f="title" data-qa-suggest="apply" rows="1" aria-label="Task title" autocomplete="off">${esc(t.title)}</textarea></div>
       <button class="myday-btn ${t.myDay === T ? "on" : ""}" data-act="myday-toggle" data-id="${t.id}">${ic("sun")}${t.myDay === T ? "Added to My Day" : "Add to My Day"}</button>
       ${(() => {
         const people = `<datalist id="peopleList">${(st.people || []).map(x => `<option value="${esc(x.name)}">`).join("")}</datalist>`;

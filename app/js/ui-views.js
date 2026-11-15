@@ -151,7 +151,9 @@ function focusActions() {
       ${saved.map(x => `<span class="chip btnchip ff-chip ${S.ui.focusSaved === x.id ? "on" : ""}"><button type="button" data-act="ff-apply" data-v="${esc(x.id)}">${esc(x.name)}</button><button type="button" class="ff-x" data-act="ff-del" data-v="${esc(x.id)}" aria-label="${esc(L("focus.savedDelete", { name: x.name }))}">${ic("x")}</button></span>`).join("")}</div>
       <form class="ff-save" data-form="ff-save" autocomplete="off"><input class="ctl sm" name="name" maxlength="40" placeholder="${esc(L("focus.savedName"))}" aria-label="${esc(L("focus.savedName"))}"><button type="submit" class="btn sm">${esc(L("focus.savedSave"))}</button></form></div>`;
   const dates = `<div class="fp-sec"><div class="fp-h">${esc(L("focus.dates"))}</div><select class="ctl sm" data-act-change="focus-range" aria-label="${esc(L("focus.dates"))}">${[["any", "Any time"], ["today", "Today"], ["d7", "Next 7 days"], ["d14", "Next 14 days"], ["d30", "Next 30 days"], ["upcoming", "All upcoming"], ["od7", "Overdue + next 7"]].map(([v, l]) => `<option value="${v}" ${rng === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>`;
-  return `<button type="button" class="btn sm ${S.ui.focusOnly ? "on" : ""}" data-act="focus-only" aria-pressed="${!!S.ui.focusOnly}">${ic("focus")}${esc(L("focus.only"))}</button>`
+  // Saved filters as header chips for a quick switch (Mindwtr): click to apply, click again or All to clear. Delete lives in Filters.
+  const head = saved.length ? `<span class="ff-head" role="group" aria-label="${esc(L("focus.saved"))}"><button type="button" class="chip btnchip ff-hchip ${!S.ui.focusSaved && !activeFilterCount("focus") ? "on" : ""}" data-act="ff-all" aria-pressed="${!S.ui.focusSaved && !activeFilterCount("focus")}">${esc(L("focus.savedAll"))}</button>${saved.map(x => `<button type="button" class="chip btnchip ff-hchip ${S.ui.focusSaved === x.id ? "on" : ""}" data-act="ff-apply" data-v="${esc(x.id)}" aria-pressed="${S.ui.focusSaved === x.id}">${esc(x.name)}</button>`).join("")}</span>` : "";
+  return head + `<button type="button" class="btn sm ${S.ui.focusOnly ? "on" : ""}" data-act="focus-only" aria-pressed="${!!S.ui.focusOnly}">${ic("focus")}${esc(L("focus.only"))}</button>`
     + filtersPopHTML("focus", { top: savedHTML, bottom: dates })
     + (pomoCfg().enabled !== false ? `<button type="button" class="btn sm ${timerShown() ? "on" : ""}" data-act="focus-timer" aria-pressed="${timerShown()}">${ic("timer")}${esc(L("focus.timer"))}</button>` : "");
 }
@@ -186,7 +188,10 @@ BODY.focus = () => {
 };
 ACT["focus-group"] = el => { S.ui.focusGroup = el.value; renderBody(); };
 ACT["focus-range"] = el => { S.ui.focusRange = el.value; S.ui.focusSaved = null; renderBody(); };
-ACT["focus-only"] = () => { S.ui.focusOnly = !S.ui.focusOnly; renderBody(); };
+/* Focus only is remembered per device (Mindwtr: "Each device remembers its section state"); lpSet guards storage errors. */
+S.ui.focusOnly = !!lpGet("focusOnly", false);
+const setFocusOnly = v => { S.ui.focusOnly = !!v; lpSet("focusOnly", S.ui.focusOnly || null); };
+ACT["focus-only"] = () => { setFocusOnly(!S.ui.focusOnly); renderBody(); };
 ACT["focus-timer"] = () => { const on = timerShown(); if (on && (POMO.running || POMO.remaining != null || POMO.base)) { toast(L("focus.timerBusy")); return; } lpSet("timer", !on); renderBody(); };
 /* Saved Focus filters (Mindwtr "Saved Filters" in Focus): named criteria + sort + group, synced in settings. */
 const ffCopy = o => JSON.parse(JSON.stringify(o));
@@ -195,13 +200,13 @@ ACT["form:ff-save"] = f => {
   const x = { id: newId(), name, filter: ffCopy(filterState("focus")), range: S.ui.focusRange || "any", only: !!S.ui.focusOnly, sort: viewSort("focus"), group: viewGroup("focus") };
   S.settings.focusFilters = (S.settings.focusFilters || []).concat([x]); S.ui.focusSaved = x.id; saveSettings(); toast(L("focus.savedDone", { name }));
 };
-function ffClear() { Object.assign(S.ui.nextFilter, { ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null }); S.ui.focusRange = "any"; S.ui.focusOnly = false; S.ui.focusSaved = null; }
+function ffClear() { Object.assign(S.ui.nextFilter, { ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null, project: "", area: "", prio: [] }); S.ui.focusRange = "any"; setFocusOnly(false); S.ui.focusSaved = null; }
 ACT["ff-all"] = () => { ffClear(); renderBody(); };
 ACT["ff-apply"] = (el, e, c) => {
   const x = (S.settings.focusFilters || []).find(y => y.id === c.v); if (!x) return;
   if (S.ui.focusSaved === x.id) { ffClear(); renderBody(); return; }
-  S.ui.nextFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null }, ffCopy(x.filter || {}));
-  S.ui.focusRange = x.range || "any"; S.ui.focusOnly = !!x.only;
+  S.ui.nextFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null, project: "", area: "", prio: [] }, ffCopy(x.filter || {}));
+  S.ui.focusRange = x.range || "any"; setFocusOnly(x.only);
   lpSet("sort:focus", x.sort && x.sort !== "default" ? x.sort : null); lpSet("group:focus", x.group && x.group !== "default" ? x.group : null);
   S.ui.focusSaved = x.id; renderBody();
 };
@@ -334,7 +339,7 @@ BODY.board = () => {
     return `<div class="col" data-board-col="${st}"><div class="col-h"><span>${STATUS[st]}</span><span class="n">${items.length}</span></div><div class="col-body" data-board-body="${st}">${items.map(t => `<div class="kcard ${st === "done" ? "is-done" : ""}" data-act="open" data-id="${t.id}" draggable="true" data-board-card="${t.id}"><button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="Complete">${ic("check")}</button><div class="row-main"><div class="row-title">${esc(t.title)}</div><div class="row-meta">${rowMeta(t).slice(0, 4).join("")}</div></div></div>`).join("")}</div></div>`;
   }).join("")}</div>`;
 };
-ACT["board-clear"] = () => { const f = filterState("board"); Object.assign(f, { ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", q: "" }); const i = $("#boardSearch"); if (i) i.value = ""; renderBody(); };
+ACT["board-clear"] = () => { const f = filterState("board"); Object.assign(f, { ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "" }); const i = $("#boardSearch"); if (i) i.value = ""; renderBody(); };
 AFTER.push(m => {
   if (m.kind !== "board") return;
   const onDrop = (id, st, ids) => {
@@ -348,7 +353,25 @@ AFTER.push(m => {
     $$("[data-board-body]").forEach(body => window.Sortable.create(body, { group: "board", animation: 150, delay: 180, delayOnTouchOnly: true, filter: ".check", preventOnFilter: false,
       onStart: () => { S.dragging = true; }, onEnd: ev => { S.dragging = false; onDrop(ev.item.dataset.boardCard, ev.to.dataset.boardBody, $$("[data-board-card]", ev.to).map(x => x.dataset.boardCard)); scheduleRender(); } }));
   } else {
-    $$("[data-board-card]").forEach(c => c.addEventListener("dragstart", e => e.dataTransfer.setData("text/plain", c.dataset.boardCard)));
-    $$("[data-board-col]").forEach(col => { col.addEventListener("dragover", e => { e.preventDefault(); col.classList.add("drop"); }); col.addEventListener("dragleave", () => col.classList.remove("drop")); col.addEventListener("drop", e => { e.preventDefault(); col.classList.remove("drop"); onDrop(e.dataTransfer.getData("text/plain"), col.dataset.boardCol); }); });
+    // HTML5 drag & drop fallback (CDN blocked): status change and manual order, with an insertion marker.
+    let dragId = null;
+    const clearMarks = () => $$(".kcard.drop-before,.kcard.drop-after,[data-board-col].drop").forEach(x => x.classList.remove("drop-before", "drop-after", "drop"));
+    const slot = (body, y) => { const cards = $$("[data-board-card]", body).filter(x => x.dataset.boardCard !== dragId); let i = 0; for (const c of cards) { const r = c.getBoundingClientRect(); if (y > r.top + r.height / 2) i++; else break; } return { i, cards }; };
+    $$("[data-board-card]").forEach(c => {
+      c.addEventListener("dragstart", e => { dragId = c.dataset.boardCard; S.dragging = true; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragId); } catch (err) {} c.classList.add("dragging"); });
+      c.addEventListener("dragend", () => { dragId = null; clearMarks(); c.classList.remove("dragging"); if (S.dragging) { S.dragging = false; scheduleRender(); } });
+    });
+    $$("[data-board-col]").forEach(col => {
+      const body = col.querySelector("[data-board-body]");
+      col.addEventListener("dragover", e => { if (!dragId) return; e.preventDefault(); clearMarks(); col.classList.add("drop"); const { i, cards } = slot(body, e.clientY); if (cards[i]) cards[i].classList.add("drop-before"); else if (cards.length) cards[cards.length - 1].classList.add("drop-after"); });
+      col.addEventListener("dragleave", e => { if (!col.contains(e.relatedTarget)) col.classList.remove("drop"); });
+      col.addEventListener("drop", e => {
+        e.preventDefault(); let id = dragId; try { id = id || e.dataTransfer.getData("text/plain"); } catch (err) {} if (!id || !S.tasks[id]) return;
+        const { i, cards } = slot(body, e.clientY); clearMarks();
+        const ids = cards.map(x => x.dataset.boardCard); ids.splice(i, 0, id);
+        S.dragging = false; dragId = null;
+        onDrop(id, col.dataset.boardCol, col.dataset.boardCol === "done" ? null : ids); scheduleRender();
+      });
+    });
   }
 });

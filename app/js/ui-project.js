@@ -339,10 +339,14 @@
       let head = "";
       if (!onlyLoose) {
         const renaming = g.sec && u.rename === "sec:" + g.sec.id;
+        const si = g.sec ? (p.sections || []).indexOf(g.sec) : -1, sn = (p.sections || []).length;
+        const secName = g.sec ? (g.sec.title || g.sec.name || "") : "";
+        const order = g.sec && !R.ro && sn > 1 ? `<span class="pj-secgrip" draggable="true" data-sec-drag="${esc(g.sec.id)}" title="${esc(PT("projects.secDrag", "Drag to reorder sections"))}" aria-hidden="true">⋮⋮</span>` : "";
+        const moves = g.sec && !R.ro && sn > 1 ? `<button class="icon-btn sm pj-secmove" data-act="pj-sec-move" data-v="${esc(g.sec.id)}" data-d="-1" ${si === 0 ? "disabled" : ""} aria-label="${esc(PT("projects.secUp", "Move section {name} up", { name: secName }))}" title="${esc(PT("projects.moveUp", "Move up"))}">↑</button><button class="icon-btn sm pj-secmove" data-act="pj-sec-move" data-v="${esc(g.sec.id)}" data-d="1" ${si === sn - 1 ? "disabled" : ""} aria-label="${esc(PT("projects.secDown", "Move section {name} down", { name: secName }))}" title="${esc(PT("projects.moveDown", "Move down"))}">↓</button>` : "";
         const flowTag = g.sec && p.flow === "per-section" ? `<button class="chip btnchip pj-secflow" data-act="pj-sec-flow" data-v="${esc(g.sec.id)}" ${R.ro ? "disabled" : ""} title="Section flow mode">${g.sec.flow === "sequential" ? "Sequential" : "Parallel"}</button>` : "";
         const addBtn = !R.ro ? `<button class="icon-btn sm pj-secadd" data-act="pj-sec-add" data-v="${esc(g.id)}" aria-label="${esc(PT("projects.addToSection", "Add a task to {section}", { section: g.sec ? (g.sec.title || g.sec.name || "") : PT("projects.noSection", "No section") }))}" title="${esc(PT("projects.addTask", "Add task"))}">${ic("plus")}</button>` : "";
-        const tools = g.sec && !R.ro ? `<span class="pj-sectools">${addBtn}${u.confirm === "secdel:" + g.sec.id ? `<button class="btn danger sm" data-act="pj-sec-del" data-v="${esc(g.sec.id)}">Delete section</button><button class="btn sm" data-act="pj-back">Keep</button>` : `<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${esc(g.sec.id)}" aria-label="Rename section" title="Rename">${ic("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${esc(g.sec.id)}" aria-label="Delete section" title="Delete section (tasks move to No section)">${ic("trash")}</button>`}</span>` : "";
-        head = `<div class="group-h pj-sec-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse section">${ic("arrowr")}</button>${renaming ? `<form data-form="pj-sec-name" data-v="${esc(g.sec.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(g.sec.title || g.sec.name || "")}" aria-label="Section name"></form>` : `<span>${g.sec ? esc(g.sec.title || g.sec.name || "Untitled section") : "No section"}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools || (addBtn ? `<span class="pj-sectools">${addBtn}</span>` : "")}</div>`;
+        const tools = g.sec && !R.ro ? `<span class="pj-sectools">${addBtn}${moves}${u.confirm === "secdel:" + g.sec.id ? `<button class="btn danger sm" data-act="pj-sec-del" data-v="${esc(g.sec.id)}">Delete section</button><button class="btn sm" data-act="pj-back">Keep</button>` : `<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${esc(g.sec.id)}" aria-label="Rename section" title="Rename">${ic("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${esc(g.sec.id)}" aria-label="Delete section" title="Delete section (tasks move to No section)">${ic("trash")}</button>`}</span>` : "";
+        head = `<div class="group-h pj-sec-h" ${g.sec ? `data-sec-head="${esc(g.sec.id)}"` : ""}>${order}<button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse section">${ic("arrowr")}</button>${renaming ? `<form data-form="pj-sec-name" data-v="${esc(g.sec.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(g.sec.title || g.sec.name || "")}" aria-label="Section name"></form>` : `<span>${g.sec ? esc(g.sec.title || g.sec.name || "Untitled section") : "No section"}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools || (addBtn ? `<span class="pj-sectools">${addBtn}</span>` : "")}</div>`;
       }
       const adding = !R.ro && isP && u.secAdd === (g.id || "__none") ? `<form class="pj-secaddform" data-form="pj-sec-add" data-v="${esc(g.id)}"><input class="ctl sm" name="t" placeholder="${esc(PT("projects.secAddPh", "Add a task to this section, then press Enter"))}" aria-label="${esc(PT("projects.addTask", "Add task"))}" autocomplete="off"></form>` : "";
       h += `<div class="group pj-sec">${head}${adding}${collapsed ? "" : `<div class="list pj-sec-list" data-sec="${esc(g.id)}">${g.items.map(t => rowHTML(t, rowOpts(t))).join("")}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? "Drop tasks here" : "No tasks"}</p>` : ""}</div>`}</div>`;
@@ -516,6 +520,19 @@
     dated.filter(t => !seen.has(t.id)).sort(order).forEach(t => walk(t, 0)); // cycles
     return { rows, undated };
   }
+  /** Mindwtr Timeline: a project with a start or due date gets its own span; a missing end reaches to its tasks' earliest start / latest due. */
+  function projectSpan(p, tasks) {
+    const ps = p.start ? dateOf(p.start) : null, pe = p.due ? dateOf(p.due) : null; if (!ps && !pe) return null;
+    const ts = (tasks || all().filter(t => t.projectId === p.id)).map(span).filter(Boolean);
+    let s = ps || (ts.length ? ts.map(x => x.s).sort()[0] : pe), e = pe || (ts.length ? ts.map(x => x.e).sort().pop() : ps);
+    if (s > e) [s, e] = [e, s];
+    return { s, e, own: !!(ps && pe) };
+  }
+  function projBarHTML(p, sp, pos, cls = "") {
+    const g = pos(sp.s, sp.e);
+    if (!g.visible) return `<span class="g-off ${g.a < 0 ? "l" : "r"}">${g.a < 0 ? "◂" : "▸"} ${esc(fmtDate(sp.s))}</span>`;
+    return `<div class="g-pbar ${cls}" data-gpbar="${esc(p.id)}" style="left:${g.left}px;width:${g.width}px;--bc:${esc(p.color || areaColor(p.areaId) || "var(--accent)")}" title="${esc(p.name)} · ${esc(fmtDate(sp.s))}${sp.e !== sp.s ? " → " + esc(fmtDate(sp.e)) : ""}${sp.own ? "" : " (span inferred from its tasks)"}"><span class="g-lbl">${esc(p.name)}</span></div>`;
+  }
   function ganttHTML(R, v, tasks) {
     const T = today(), { from, to, n } = ganttRange(v);
     const { rows, undated } = ganttRows(R, v, tasks);
@@ -560,8 +577,10 @@
     }));
     const todayI = diffDays(from, T);
     const ctl = `<div class="filters pj-toolbar g-ctl"><label class="lbl">From <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="from" value="${from}"></label><label class="lbl">To <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="to" value="${to}"></label><label class="lbl pj-check"><input type="checkbox" data-act-change="pj-gundated" ${v.showUndated ? "checked" : ""}> Show tasks without dates</label></div>`;
+    const psp = R.kind === "project" ? projectSpan(R.o, tasks) : null;
+    const prow = psp ? `<div class="g-row g-prow"><div class="g-name"><span class="g-pname" title="${esc(R.o.name)}">${ic("folder")}${esc(R.o.name)}</span></div><div class="g-track" style="width:${W}px">${projBarHTML(R.o, psp, pos)}</div></div>` : "";
     let h = ctl + `<div class="g-wrap"><div class="g-grid" style="width:calc(var(--gn) + ${W}px)">
-      <div class="g-head"><div class="g-corner">Task</div><div class="g-scale" style="width:${W}px"><div class="g-months">${months}</div><div class="g-days">${days}</div></div></div>
+      <div class="g-head"><div class="g-corner">Task</div><div class="g-scale" style="width:${W}px"><div class="g-months">${months}</div><div class="g-days">${days}</div></div></div>${prow}
       <div class="g-body" style="--dw:${DW}px">${body || `<div class="g-row"><div class="g-name muted">No dated tasks</div><div class="g-track" style="width:${W}px"></div></div>`}
         <svg class="g-arrows" width="${W}" height="${Math.max(1, rows.length) * RH}" aria-hidden="true"><defs><marker id="gah-${esc(v.id)}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" class="g-ah"/></marker></defs>${paths}</svg>
         ${todayI >= 0 && todayI < n ? `<div class="g-today" style="left:calc(var(--gn) + ${todayI * DW + DW / 2}px)" title="Today"></div>` : ""}</div></div></div>`;
@@ -582,6 +601,60 @@
     updateTask(id, patch);
     return true;
   }
+
+  /* ---------- cross-project Timeline (Mindwtr): project bars above their dated tasks, today line, day/week/month zoom ---------- */
+  const TL_ZOOM = { day: { dw: 30, back: 14, ahead: 75 }, week: { dw: 9, back: 56, ahead: 240 }, month: { dw: 3, back: 150, ahead: 600 } };
+  const tlState = () => (S.ui.tl = S.ui.tl || { zoom: "day", center: true });
+  function timelineHTML() {
+    const st = tlState(), z = TL_ZOOM[st.zoom] || TL_ZOOM.day, DWZ = z.dw, T = today();
+    const from = addDays(T, -z.back), n = z.back + z.ahead + 1, W = n * DWZ;
+    const pos = (s, e) => { const a = diffDays(from, s), b = diffDays(from, e); return { a, b, left: a * DWZ, width: Math.max(DWZ, (b - a + 1) * DWZ), visible: b >= 0 && a <= n - 1 }; };
+    const open = t => !t.deletedAt && !t.cancelled && !isDoneStatus(t) && t.status !== "reference";
+    const live = areaFiltered(all()).filter(open);
+    const projs = activeProjects().filter(p => p.status === "active" || p.status === "waiting" || p.status === "someday");
+    let scale = "", m0 = null;
+    for (let i = 0; i < n; i++) {
+      const d = addDays(from, i), dt = parseYmd(d);
+      if (d.slice(0, 7) !== m0) { m0 = d.slice(0, 7); scale += `<div class="g-month" style="left:${i * DWZ}px">${esc(dt.toLocaleDateString(undefined, { month: "short", year: "numeric" }))}</div>`; }
+      if (st.zoom === "day") scale += `<div class="g-day ${dt.getDay() === 0 || dt.getDay() === 6 ? "wk" : ""} ${d === T ? "today" : ""}" style="left:${i * DWZ}px">${dt.getDate()}</div>`;
+      else if (st.zoom === "week" && dt.getDay() === (S.settings.weekStart ?? 1)) scale += `<div class="g-day tl-wk" style="left:${i * DWZ}px">${dt.getDate()}</div>`;
+    }
+    const taskRow = t => { const sp = span(t); const g = pos(sp.s, sp.e); const p = S.projects[t.projectId];
+      const bar = g.visible ? `<div class="g-bar tl-bar ${sp.fade ? "fade-" + sp.fade : ""} ${sp.s === sp.e && sp.fade ? "tl-mark" : ""}" data-tlbar="${esc(t.id)}" data-act="open" data-id="${esc(t.id)}" style="left:${g.left}px;width:${g.width}px;--bc:${esc(t.color || (p && (p.color || areaColor(p.areaId))) || areaColor(t.areaId) || "var(--accent)")}" title="${esc(t.title)} · ${esc(fmtDate(sp.s))}${sp.e !== sp.s ? " → " + esc(fmtDate(sp.e)) : ""}"><span class="g-lbl">${esc(t.title)}</span></div>`
+        : `<span class="g-off ${g.a < 0 ? "l" : "r"}">${g.a < 0 ? "◂" : "▸"} ${esc(fmtDate(sp.s))}</span>`;
+      return `<div class="g-row"><div class="g-name" style="padding-left:22px"><button class="g-open" data-act="open" data-id="${esc(t.id)}" title="${esc(t.title)}">${esc(t.title) || "Untitled"}</button></div><div class="g-track" style="width:${W}px">${bar}</div></div>`; };
+    const order = (a, b) => span(a).s.localeCompare(span(b).s) || (a.createdAt || 0) - (b.createdAt || 0);
+    let body = "", any = false;
+    projs.slice().sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.name.localeCompare(b.name)).forEach(p => {
+      const ts = live.filter(t => t.projectId === p.id && span(t)).sort(order); const psp = projectSpan(p, all().filter(t => t.projectId === p.id));
+      if (!psp && !ts.length) return; any = true;
+      body += `<div class="g-row g-prow"><div class="g-name"><button class="g-open g-pname" data-act="nav" data-route="project-${esc(p.id)}" title="${esc(p.name)}">${ic("folder")}${esc(p.name)}</button></div><div class="g-track" style="width:${W}px">${psp ? projBarHTML(p, psp, pos) : ""}</div></div>`;
+      body += ts.map(taskRow).join("");
+    });
+    const loose = live.filter(t => (!t.projectId || !projs.some(p => p.id === t.projectId)) && span(t)).sort(order);
+    if (loose.length) { any = true; body += `<div class="g-row g-prow"><div class="g-name"><span class="g-pname muted">${esc(PT("timeline.noProject", "No project"))}</span></div><div class="g-track" style="width:${W}px"></div></div>` + loose.map(taskRow).join(""); }
+    const ti = diffDays(from, T);
+    const ctl = `<div class="filters pj-toolbar tl-ctl"><span class="seg sm" role="group" aria-label="${esc(PT("timeline.zoom", "Zoom"))}">${[["day", "Day"], ["week", "Week"], ["month", "Month"]].map(([k, l]) => `<button type="button" class="${st.zoom === k ? "on" : ""}" data-act="tl-zoom" data-v="${k}" aria-pressed="${st.zoom === k}">${esc(PT("timeline." + k, l))}</button>`).join("")}</span><button type="button" class="btn sm" data-act="tl-today">${esc(PT("timeline.today", "Today"))}</button></div>`;
+    if (!any) return ctl + emptyHTML("gantt", PT("timeline.emptyT", "Nothing dated yet"), PT("timeline.empty", "Give a project a start or due date, or give tasks dates, and they show up here."));
+    return ctl + `<div class="g-wrap tl-wrap" data-tl data-zoom="${st.zoom}"><div class="g-grid" style="width:calc(var(--gn) + ${W}px)">
+      <div class="g-head"><div class="g-corner">${esc(PT("timeline.corner", "Project / task"))}</div><div class="g-scale tl-scale" style="width:${W}px">${scale}</div></div>
+      <div class="g-body" style="--dw:${DWZ}px">${body}<div class="g-today" data-x="${ti * DWZ + DWZ / 2}" style="left:calc(var(--gn) + ${ti * DWZ + DWZ / 2}px)" title="Today"></div></div></div></div>`;
+  }
+  ROUTES.push(route => route === "timeline" ? { kind: "timeline", title: PT("timeline.title", "Timeline"), sub: PT("timeline.sub", "Projects and dated tasks across time. A project's bar runs from its start to its due date."), wide: true, noQuickAdd: true } : null);
+  BODY.timeline = () => timelineHTML();
+  NAV_EXTRA.push({ group: "more", route: "timeline", label: PT("nav.timeline", "Timeline"), icon: "gantt" });
+  ACT["tl-zoom"] = (el, e, c) => { const st = tlState(); st.zoom = c.v; st.center = true; renderBody(); };
+  ACT["tl-today"] = () => { tlState().center = true; centerTimeline(true); };
+  function centerTimeline(force) {
+    const st = tlState(), w = $("#viewBody [data-tl]"); if (!w) return;
+    if (!w.dataset.bound) { w.dataset.bound = 1; w.addEventListener("scroll", () => { st.scroll = w.scrollLeft; }, { passive: true }); }
+    if (!st.center && !force) { if (st.scroll != null) w.scrollLeft = st.scroll; return; } // keep the position across re-renders
+    const line = w.querySelector(".g-today"); if (!line) return;
+    const gn = parseFloat(getComputedStyle(w).getPropertyValue("--gn")) || 180;
+    w.scrollLeft = Math.max(0, (+line.dataset.x || 0) - (w.clientWidth - gn) / 2);
+    st.center = false; st.scroll = w.scrollLeft;
+  }
+  AFTER.push(m => { if (m && m.kind === "timeline") centerTimeline(); });
 
   /* ---------- binding after render (drag & drop) ---------- */
   let sortables = [];
@@ -642,6 +715,8 @@
     const card = e.target.closest && e.target.closest(".kb-card[data-kb-card]");
     const proj = e.target.closest && e.target.closest("[data-proj-drag]");
     const pl = e.target.closest && e.target.closest("[data-pjl-drag]");
+    const sg = e.target.closest && e.target.closest("[data-sec-drag]");
+    if (sg) { dnd.kind = "sec"; dnd.id = sg.dataset.secDrag; S.dragging = true; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dnd.id); } catch (err) {} const g = sg.closest(".pj-sec"); if (g) g.classList.add("pj-dragging"); return; }
     if (pl) { dnd.kind = "pjl"; dnd.id = pl.dataset.pjlDrag; dnd.area = pl.closest("[data-pjl-area]").dataset.pjlArea; S.dragging = true; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dnd.id); } catch (err) {} pl.classList.add("pj-dragging"); return; }
     if (row) { dnd.kind = "row"; dnd.id = row.dataset.dragTask; S.dragging = true; }
     else if (card && !window.Sortable) { dnd.kind = "card"; dnd.id = card.dataset.kbCard; S.dragging = true; }
@@ -653,6 +728,10 @@
   document.addEventListener("dragover", e => {
     if (!dnd.kind) return;
     clearOver();
+    if (dnd.kind === "sec") {
+      const g = e.target.closest(".pj-list .pj-sec"); const h = g && g.querySelector("[data-sec-head]"); if (!h) return;
+      e.preventDefault(); const r = g.getBoundingClientRect(); h.classList.add(e.clientY < r.top + Math.min(r.height, 60) / 2 ? "pj-over-before" : "pj-over-after"); return;
+    }
     if (dnd.kind === "row") {
       const list = e.target.closest(".pj-sec-list"); if (!list) return;
       e.preventDefault(); const { i, items } = dropIndex(list, "[data-drag-task]", e.clientY, dnd.id);
@@ -674,7 +753,13 @@
   document.addEventListener("drop", e => {
     if (!dnd.kind) return;
     const k = dnd.kind, id = dnd.id; clearOver();
-    if (k === "row") {
+    if (k === "sec") {
+      const g = e.target.closest(".pj-list .pj-sec"); const h = g && g.querySelector("[data-sec-head]"); const root = e.target.closest("[data-pv]"); if (!h || !root) return;
+      e.preventDefault(); const p = S.projects[root.dataset.oid]; if (!p) return;
+      const r = g.getBoundingClientRect(); const after = !(e.clientY < r.top + Math.min(r.height, 60) / 2);
+      const ids = (p.sections || []).map(s => s.id).filter(x => x !== id); let j = ids.indexOf(h.dataset.secHead); if (j < 0) return; if (after) j++;
+      sectionsReorder(p.id, id, j);
+    } else if (k === "row") {
       const list = e.target.closest(".pj-sec-list"), root = e.target.closest("[data-pv]"); if (!list || !root) return;
       e.preventDefault(); const { i } = dropIndex(list, "[data-drag-task]", e.clientY, id);
       listReorder(root.dataset.oid, root.dataset.vid, id, list.dataset.sec || null, i);
@@ -698,7 +783,7 @@
   document.addEventListener("dragend", () => {
     const was = dnd.kind; dnd.kind = null; dnd.id = null; clearOver();
     $$(".pj-dragging").forEach(x => x.classList.remove("pj-dragging"));
-    if (was === "row" || was === "card" || was === "pjl") { S.dragging = false; renderBody(); }
+    if (was === "row" || was === "card" || was === "pjl" || was === "sec") { S.dragging = false; renderBody(); }
   });
   function moveProjectToArea(pid, areaId) {
     const p = S.projects[pid]; if (!p) return false;
@@ -766,6 +851,17 @@
     form.querySelector("input").blur(); scheduleRender();
   };
   ACT["pj-sec-flow"] = withP((p, el) => { const s = (p.sections || []).find(x => x.id === el.dataset.v); if (!s || p.status === "archived") return; s.flow = s.flow === "sequential" ? "parallel" : "sequential"; saveProject(p); });
+  /** Move a section to a new index in its project (Mindwtr: drag the grip, or Move up/down). */
+  function sectionsReorder(pid, sid, index) {
+    const p = S.projects[pid]; if (!p || p.status === "archived") return false;
+    const a = p.sections || [], i = a.findIndex(s => s.id === sid); if (i < 0) return false;
+    const j = Math.max(0, Math.min(index, a.length - 1)); if (i === j) return false;
+    const [s] = a.splice(i, 1); a.splice(j, 0, s); saveProject(p); return true;
+  }
+  ACT["pj-sec-move"] = withP((p, el) => {
+    const i = (p.sections || []).findIndex(s => s.id === el.dataset.v);
+    if (sectionsReorder(p.id, el.dataset.v, i + (+el.dataset.d))) focusLater(`[data-act="pj-sec-move"][data-v="${el.dataset.v}"][data-d="${el.dataset.d}"]:not([disabled])`);
+  });
   ACT["pj-sec-del-ask"] = el => { ui().confirm = "secdel:" + el.dataset.v; scheduleRender(); };
   ACT["pj-sec-del"] = withP((p, el) => {
     const id = el.dataset.v; ui().confirm = null;
@@ -1032,7 +1128,7 @@
   document.addEventListener("change", e => { const el = e.target; if (el && el.matches && el.matches("[data-pj-fq-nulls]")) { const form = el.closest("form"); form.querySelector("[data-pj-fq-out]").innerHTML = fqStatus(form.query.value, el.checked); } });
 
   /* ---------- exports for other modules and tests ---------- */
-  window.ProjectUI = { projectsReorder, projProgress, projNextAction, projectViewHTML, listReorder, kanbanMove, bucketOf, ganttApply, ganttRows, span, moveProjectToArea, nestProject, deleteBucket: (kind, oid, vid, bid) => { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); if (b) { deleteBucket({ view: v }, b); saveOwner(kind, o); } }, makeView, fValidate, fCompile, identifierError, deleteFilter, FOCUS_MAX };
+  window.ProjectUI = { projectsReorder, sectionsReorder, projectSpan, timelineHTML, projProgress, projNextAction, projectViewHTML, listReorder, kanbanMove, bucketOf, ganttApply, ganttRows, span, moveProjectToArea, nestProject, deleteBucket: (kind, oid, vid, bid) => { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); if (b) { deleteBucket({ view: v }, b); saveOwner(kind, o); } }, makeView, fValidate, fCompile, identifierError, deleteFilter, FOCUS_MAX };
 
   /* ---------- styles ---------- */
   addStyle(`
@@ -1095,6 +1191,9 @@
   .pj-check{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
   .pv.ro .check,.pv.ro .tog{pointer-events:none;opacity:.55}
   .pj-sec-h{display:flex;align-items:center;gap:6px}
+  .pj-secgrip{cursor:grab;color:var(--muted);font-size:12px;letter-spacing:-2px;padding:0 2px;user-select:none}
+  .pj-secmove{font-size:13px;line-height:1;min-width:24px} .pj-secmove[disabled]{opacity:.35;cursor:default}
+  .pj-sec-h.pj-over-before{box-shadow:0 -3px 0 var(--accent)} .pj-sec-h.pj-over-after{box-shadow:0 3px 0 var(--accent)}
   .pj-sectools{margin-left:auto;display:inline-flex;gap:4px;align-items:center}
   .pj-secflow{font-size:11px;padding:1px 8px}
   .pj-inline{display:inline-flex}
@@ -1189,6 +1288,17 @@
   .g-lbl{position:relative;font-size:11.5px;line-height:20px;padding:0 6px;white-space:nowrap;pointer-events:none;color:var(--fg)}
   .g-rs{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:ew-resize}
   .g-rs:hover{background:color-mix(in srgb,var(--bc) 60%,transparent)}
+  .g-prow{height:38px;background:color-mix(in srgb,var(--surface-2) 60%,transparent)}
+  .g-prow .g-name{background:var(--surface-2);font-weight:600}
+  .g-pname{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px;font:inherit;font-weight:600;background:none;border:0;color:var(--fg);cursor:pointer;text-align:left}
+  .g-pname .i{width:14px;height:14px;flex:none}
+  .g-pbar{position:absolute;top:7px;height:24px;border-radius:5px;background:var(--bc);color:var(--surface);display:flex;align-items:center;overflow:hidden;z-index:1;box-shadow:0 1px 0 color-mix(in srgb,var(--bc) 60%,#000)}
+  .g-pbar .g-lbl{color:var(--surface);font-weight:600;padding:0 8px;font-size:12px;white-space:nowrap}
+  .tl-scale{position:relative;height:40px}
+  .tl-scale .g-month{top:2px;width:auto;border-left:1px solid var(--line);padding-left:4px;white-space:nowrap}
+  .tl-scale .g-day{top:20px;width:var(--dw,30px)} .tl-scale .tl-wk{width:auto;border-left:1px solid var(--line);padding-left:2px}
+  .tl-wrap[data-zoom="week"] .g-track,.tl-wrap[data-zoom="month"] .g-track{background-image:none}
+  .tl-bar{cursor:pointer} .tl-bar.tl-mark{min-width:10px;border-radius:50%}
   .g-sum{position:absolute;top:13px;height:8px;background:var(--bc);border-radius:2px}
   .g-sum::before,.g-sum::after{content:"";position:absolute;top:-3px;width:12px;height:12px;background:var(--bc);transform:rotate(45deg)}
   .g-sum::before{left:-6px}.g-sum::after{right:-6px}

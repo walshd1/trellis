@@ -243,7 +243,12 @@ const TrellisPlatform = (() => {
     return out.sort((a, b) => a.start.localeCompare(b.start));
   }
 
-  const pure = { hashId, localToMs, isPrivateHost, checkUrl, computeSchedule, parseDeepLink, extractJSON, parsePropfind, mergeFallback, parseICS, expandICS, parseICSTime, syncFileName, SYNC_FILE_RE };
+  /** Compare dotted versions ("v2.1.0" vs "2.0.9"): 1 when a is newer, -1 when older, 0 when equal. */
+  function compareVersions(a, b) {
+    const n = v => String(v || "").trim().replace(/^v/i, "").split(/[.+-]/).slice(0, 3).map(x => parseInt(x, 10) || 0);
+    const x = n(a), y = n(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? 1 : -1; } return 0;
+  }
+  const pure = { compareVersions, hashId, localToMs, isPrivateHost, checkUrl, computeSchedule, parseDeepLink, extractJSON, parsePropfind, mergeFallback, parseICS, expandICS, parseICSTime, syncFileName, SYNC_FILE_RE };
   if (!W || typeof document === "undefined") return pure;
 
   /* =====================================================================
@@ -325,6 +330,16 @@ const TrellisPlatform = (() => {
     const r = await fetch(url, { method, headers, body: body == null ? undefined : body });
     const hs = {}; r.headers.forEach((v, k) => { hs[k.toLowerCase()] = v; });
     return { status: r.status, headers: hs, text: await r.text() };
+  }
+  /** Native builds: ask GitHub for the latest release (native HTTP, no CORS) and compare it with this build's version. */
+  const RELEASES_API = "https://api.github.com/repos/walshd1/trellis/releases/latest";
+  async function checkForUpdates() {
+    const current = (W.TRELLIS_BUILD && W.TRELLIS_BUILD.version) || (typeof TRELLIS_VERSION !== "undefined" ? TRELLIS_VERSION : "");
+    const r = await http(RELEASES_API, { headers: { Accept: "application/vnd.github+json" } });
+    if (r.status === 404) return { current, latest: null, newer: false, url: "https://github.com/walshd1/trellis/releases" };
+    if (r.status < 200 || r.status >= 300) throw new Error(`GitHub answered HTTP ${r.status}`);
+    const j = JSON.parse(r.text || "{}"); const latest = String(j.tag_name || j.name || "").replace(/^v/i, "");
+    return { current, latest, newer: !!latest && compareVersions(latest, current) > 0, url: j.html_url || "https://github.com/walshd1/trellis/releases" };
   }
   /** fetch()-compatible wrapper over http(), handed to the self-hosted client. */
   function nativeFetch(url, init = {}) {
@@ -952,7 +967,7 @@ const TrellisPlatform = (() => {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", onDomReady); else setTimeout(onDomReady, 0);
 
   return Object.assign({}, pure, {
-    env, config: () => cfg, saveConfig: saveCfg, secrets, http, nativeFetch, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
+    env, config: () => cfg, saveConfig: saveCfg, secrets, http, nativeFetch, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
     handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI, buildSnapshot: buildSnap, applySnapshot: applySnap,
   });
 })();

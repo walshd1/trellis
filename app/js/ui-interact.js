@@ -92,7 +92,8 @@
   function updateSuggest(el) {
     const m = mode(); const tok = tokenAt(el, m);
     if (!tok || (SG.dismissed && SG.dismissed.el === el && SG.dismissed.start === tok.start)) { hideSuggest(); return; }
-    const items = filterCands(candidates(tok.spec, m), tok.q);
+    const apply = el.dataset.qaSuggest === "apply"; // task title: the choice goes into its field, so commands that need typed values are left out
+    const items = filterCands(candidates(tok.spec, m).filter(c => !(apply && c.keepOpen)), tok.q);
     if (!items.length) { hideSuggest(); return; }
     const same = SG.el === el && SG.tok && SG.tok.start === tok.start;
     SG.el = el; SG.tok = tok; SG.items = items; SG.i = same ? Math.min(SG.i, items.length - 1) : 0;
@@ -115,12 +116,32 @@
     const token = tok.spec.sig + c.insert; let rest = after;
     if (v[tok.start + tok.spec.sig.length] === '"') rest = rest.replace(/^[^"\n]*"/, ""); // replace the rest of a quoted token
     else rest = rest.replace(/^[^\s"]+/, ""); // and the rest of the word under the caret
+    if (el.dataset.qaSuggest === "apply" && applyToken(el, token, v.slice(0, tok.start), rest)) return;
     const space = c.keepOpen || /^\s/.test(rest) ? "" : " ";
     el.value = v.slice(0, tok.start) + token + space + rest;
     const caret = tok.start + token.length + space.length; el.setSelectionRange(caret, caret);
     hideSuggest(); SG.dismissed = null;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.focus();
+  }
+  /** Task title field (Mindwtr): an accepted token sets its field on the open task and leaves the title. */
+  function applyToken(el, token, before, rest) {
+    const t = S.tasks[S.openId]; if (!t || typeof parseQuick !== "function") return false;
+    const p = parseQuick(token + " x"); const patch = {};
+    if ((p.contexts || []).length) patch.contexts = [...new Set([...(t.contexts || []), ...p.contexts.map(ensureContext)])];
+    if ((p.tags || []).length) patch.tags = [...new Set([...(t.tags || []), ...p.tags.map(ensureTag)])];
+    ["projectId", "areaId", "priority", "energy", "status", "due", "start", "reviewAt"].forEach(k => { if (p[k] !== undefined && p[k] !== null) patch[k] = p[k]; });
+    if (p.assignee) patch.assignee = ensurePerson(p.assignee);
+    if (p.myDay) patch.myDay = today();
+    if (!Object.keys(patch).length) return false;
+    const title = (before.replace(/\s+$/, "") + (before.trim() && rest.trim() ? " " : "") + rest.replace(/^\s+/, "")).trim();
+    hideSuggest(); SG.dismissed = null;
+    t.title = title || t.title; el.value = t.title;
+    if (patch.status === "done") { delete patch.status; updateTask(t.id, patch); completeTask(t.id); } else updateTask(t.id, patch);
+    if (typeof renderDrawer === "function") renderDrawer();
+    scheduleRender();
+    const ti = document.getElementById(el.id); if (ti) { ti.focus(); const n = before.replace(/\s+$/, "").length + (before.trim() ? 1 : 0); const at = Math.min(n, ti.value.length); try { ti.setSelectionRange(at, at); } catch (e) {} }
+    return true;
   }
   document.addEventListener("input", e => { const el = e.target; if (el && el.matches && el.matches(SUGGEST_SEL)) updateSuggest(el); });
   document.addEventListener("click", e => { const el = e.target; if (el && el.matches && el.matches(SUGGEST_SEL)) updateSuggest(el); else if (pop && !pop.hidden && !(pop.contains(el))) hideSuggest(); });
@@ -141,20 +162,22 @@
   /* =====================================================================================
      3. Capture Focus star and destination picker beside the quick-add input
      ===================================================================================== */
-  const qs = () => (S.ui.qaCap = S.ui.qaCap || { star: false, dest: "" });
+  const qs = () => (S.ui.qaCap = S.ui.qaCap || { star: false, dest: "", sec: "" });
+  const secsOf = pid => ((S.projects[pid] || {}).sections || []);
   function destOptions(cur) {
     const ps = activeProjects().slice().sort((a, b) => a.name.localeCompare(b.name)), as = S.settings.areas || [];
-    return `<option value="" ${!cur ? "selected" : ""}>${esc(IT("qa.dest.default", "Default destination"))}</option><option value="inbox" ${cur === "inbox" ? "selected" : ""}>${esc(IT("qa.dest.inbox", "Inbox"))}</option>`
+    return `<option value="" ${!cur ? "selected" : ""}>${esc(IT("qa.dest.default", "Default destination"))}</option><option value="none" ${cur === "none" ? "selected" : ""}>${esc(IT("qa.dest.none", "None (no project or area)"))}</option><option value="inbox" ${cur === "inbox" ? "selected" : ""}>${esc(IT("qa.dest.inbox", "Inbox"))}</option>`
       + (ps.length ? `<optgroup label="${esc(IT("qa.dest.projects", "Projects"))}">${ps.map(p => `<option value="p:${esc(p.id)}" ${cur === "p:" + p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>` : "")
       + (as.length ? `<optgroup label="${esc(IT("qa.dest.areas", "Areas"))}">${as.map(a => `<option value="a:${esc(a.id)}" ${cur === "a:" + a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</optgroup>` : "");
   }
   function syncCaptureControls() {
     const f = $("#qaForm"); if (!f) return; const st = qs();
     if (st.dest && ((st.dest.startsWith("p:") && !S.projects[st.dest.slice(2)]) || (st.dest.startsWith("a:") && !areaById(st.dest.slice(2))))) st.dest = "";
+    if (st.sec && !(st.dest.startsWith("p:") && secsOf(st.dest.slice(2)).some(x => x.id === st.sec))) st.sec = "";
     let box = $(".qa-cap", f);
     if (!box) {
       box = document.createElement("span"); box.className = "qa-cap";
-      box.innerHTML = `<button type="button" class="icon-btn qa-star" data-act="qa-star">${ic("focus")}</button><select class="ctl sm qa-dest" data-act-change="qa-dest" aria-label="${esc(IT("qa.dest.label", "Destination for the next task"))}"></select>`;
+      box.innerHTML = `<button type="button" class="icon-btn qa-star" data-act="qa-star">${ic("focus")}</button><select class="ctl sm qa-dest" data-act-change="qa-dest" aria-label="${esc(IT("qa.dest.label", "Destination for the next task"))}"></select><select class="ctl sm qa-sec" data-act-change="qa-sec" aria-label="${esc(IT("qa.dest.section", "Section in the chosen project"))}" hidden></select>`;
       const help = $('[data-act="qa-help"]', f); if (help) f.insertBefore(box, help); else f.appendChild(box);
     }
     const star = $(".qa-star", box); star.classList.toggle("on", !!st.star); star.setAttribute("aria-pressed", String(!!st.star));
@@ -163,15 +186,22 @@
     const sel = $(".qa-dest", box);
     if (document.activeElement !== sel) { const html = destOptions(st.dest); if (sel.dataset.h !== html) { sel.innerHTML = html; sel.dataset.h = html; } sel.value = st.dest; }
     sel.classList.toggle("set", !!st.dest);
+    // Section picker: shown once a project with sections is the destination.
+    const ss = $(".qa-sec", box); const secs = st.dest.startsWith("p:") ? secsOf(st.dest.slice(2)) : [];
+    ss.hidden = !secs.length;
+    if (secs.length && document.activeElement !== ss) { const html = `<option value="">${esc(IT("qa.dest.noSection", "No section"))}</option>` + secs.map(x => `<option value="${esc(x.id)}">${esc(x.title || x.name || "")}</option>`).join(""); if (ss.dataset.h !== html) { ss.innerHTML = html; ss.dataset.h = html; } ss.value = st.sec || ""; }
+    ss.classList.toggle("set", !!st.sec);
     f.classList.toggle("qa-has-cap", true);
   }
   AFTER.push(() => syncCaptureControls());
   ACT["qa-star"] = () => { const st = qs(); st.star = !st.star; syncCaptureControls(); const q = $("#qa"); if (q) q.focus(); };
-  ACT["qa-dest"] = el => { qs().dest = el.value; syncCaptureControls(); const q = $("#qa"); if (q) q.focus(); };
+  ACT["qa-dest"] = el => { const st = qs(); st.dest = el.value; st.sec = ""; syncCaptureControls(); const q = $("#qa"); if (q) q.focus(); };
+  ACT["qa-sec"] = el => { qs().sec = el.value; syncCaptureControls(); const q = $("#qa"); if (q) q.focus(); };
   function captureDefaults() {
     const st = qs(); const m = routeMeta(S.route); const d = m && m.defaults ? Object.assign({}, m.defaults) : { status: "inbox" };
     if (st.dest === "inbox") { d.status = "inbox"; delete d.projectId; delete d.sectionId; delete d.areaId; }
-    else if (st.dest.startsWith("p:")) { d.projectId = st.dest.slice(2); delete d.sectionId; delete d.areaId; if (!d.status || d.status === "inbox") d.status = "next"; }
+    else if (st.dest === "none") { if (d.projectId) d.status = "inbox"; d.projectId = null; d.sectionId = null; d.areaId = null; } // explicit None: never replaced by a default Area
+    else if (st.dest.startsWith("p:")) { d.projectId = st.dest.slice(2); delete d.sectionId; delete d.areaId; if (st.sec) d.sectionId = st.sec; if (!d.status || d.status === "inbox") d.status = "next"; }
     else if (st.dest.startsWith("a:")) { d.areaId = st.dest.slice(2); delete d.projectId; delete d.sectionId; }
     const wasInbox = !d.status || d.status === "inbox";
     if (st.star && wasInbox) d.status = "next"; // Mindwtr: starring at capture counts as clarifying
@@ -189,7 +219,9 @@
         if (st.dest.startsWith("p:") && x.projectId !== d.projectId) patch.projectId = d.projectId;
         if (st.dest.startsWith("a:") && (x.projectId || x.areaId !== d.areaId)) Object.assign(patch, { projectId: null, areaId: d.areaId });
         if (st.dest === "inbox" && x.projectId) patch.projectId = null;
+        if (st.dest === "none" && (x.projectId || x.areaId || x.sectionId)) Object.assign(patch, { projectId: null, areaId: null, sectionId: null });
         if (Object.keys(patch).length) updateTask(x.id, patch);
+        if (st.sec && S.tasks[x.id].projectId === d.projectId && S.tasks[x.id].sectionId !== st.sec) updateTask(x.id, { sectionId: st.sec });
       });
       if (st.star) {
         const x = S.tasks[t.id];
@@ -197,7 +229,7 @@
       }
     }
     inp.value = ""; inp.style.height = ""; const pv = $("#qaPreview"); if (pv) pv.innerHTML = "";
-    st.star = false; st.dest = ""; syncCaptureControls();
+    st.star = false; st.dest = ""; st.sec = ""; syncCaptureControls();
     return t;
   }
   const capActive = () => { const st = qs(); return !!(st.star || st.dest); };
@@ -207,7 +239,7 @@
     if (!k || (k === "save" && !capActive())) return; // plain Enter without star/destination: main.js submits
     e.preventDefault(); e.stopImmediatePropagation();
     if (!e.target.value.trim()) return;
-    const st = qs(); const keepCap = k === "keep" ? { star: st.star, dest: st.dest } : null;
+    const st = qs(); const keepCap = k === "keep" ? { star: st.star, dest: st.dest, sec: st.sec } : null;
     const t = captureSubmit();
     if (keepCap) { Object.assign(st, keepCap); syncCaptureControls(); } // Shift+Enter: same star and destination for the next task
     const q = $("#qa"); if (q) q.focus();
@@ -226,6 +258,7 @@
     menu = document.createElement("div"); menu.id = "ctxMenu"; menu.className = "menu cm"; menu.setAttribute("role", "menu"); menu.hidden = true; document.body.appendChild(menu);
     menu.addEventListener("click", e => { const b = e.target.closest("[data-cm]"); if (!b || b.disabled) return; e.preventDefault(); e.stopPropagation(); runMenu(b.dataset.cm, b.dataset.v); });
     menu.addEventListener("contextmenu", e => e.preventDefault());
+    menu.addEventListener("change", e => { const inp = e.target.closest("[data-cm-date]"); if (inp && inp.value) runMenu("date", inp.dataset.cmDate + ":" + inp.value); });
     return menu;
   }
   const targets = () => CM.ids.map(id => S.tasks[id]).filter(Boolean);
@@ -253,6 +286,15 @@
         h += "<hr>" + mb("date", esc(IT("interact.clearStart", "Clear start date")), "", `data-v="start:"`) + mb("date", esc(IT("interact.clearDue", "Clear due date")), "", `data-v="due:"`);
         if (ts.some(t => t.end || (t.start && t.start.length > 10))) h += mb("unschedule", esc(IT("interact.unschedule", "Remove from calendar")), "x");
         if (one) h += mb("open", esc(IT("interact.moreDates", "More dates…")), "cal");
+      }
+      if (CM.panel === "lpstart") {
+        // Mindwtr mobile Focus: long-press sets a start date (Today / Tomorrow / Next week / custom), never after the due date.
+        const T = today(); const due = one && one.due ? dateOf(one.due) : null;
+        h = `<div class="cm-h">${esc(IT("interact.setStart", "Start date"))}</div>`;
+        h += [[T, "interact.startToday", "Today"], [addDays(T, 1), "interact.startTomorrow2", "Tomorrow"], [addDays(T, 7), "interact.startNextWeek", "Next week"]].filter(([d]) => !due || d <= due)
+          .map(([d, k, fb]) => mb("date", esc(IT(k, fb)), ts.every(t => dateOf(t.start || "") === d) ? "check" : "", `data-v="start:${d}"`)).join("");
+        h += `<label class="cm-date"><span>${esc(IT("interact.customDate", "Custom date"))}</span><input type="date" class="ctl sm" data-cm-date="start" ${due ? `max="${esc(due)}"` : ""} value="${esc(one && one.start ? dateOf(one.start) : "")}"></label>`;
+        h += "<hr>" + mb("full-menu", esc(IT("interact.moreActions", "More actions…")), "dots");
       }
       if (CM.panel === "prio") h += prioChoices().map(([v, l]) => mb("prio", `<span class="prio ${prioClass(v)}">${esc(l)}</span>`, ts.every(t => (t.priority || 0) === v) ? "check" : "", `data-v="${v}"`)).join("");
       if (CM.panel === "labels") {
@@ -289,6 +331,7 @@
     switch (cm) {
       case "panel": CM.panel = v; keep = true; break;
       case "back": CM.panel = null; keep = true; break;
+      case "full-menu": CM.panel = null; keep = true; break;
       case "open": closeMenu(); openDrawer(ids[0]); return;
       case "done": { const allDone = ts.every(isDoneStatus); ts.forEach(t => { if (allDone) reopenTask(t.id); else if (!isDoneStatus(t)) completeTask(t.id); }); break; }
       case "focus": { const all1 = ts.every(t => t.focused); ts.forEach(t => { if (all1 ? t.focused : !t.focused) toggleFocus(t.id); }); break; }
@@ -328,6 +371,7 @@
   document.addEventListener("contextmenu", e => {
     const row = rowOf(e.target); if (!row || isTyping(e.target) || e.shiftKey) return; // Shift+right-click keeps the browser menu
     e.preventDefault();
+    if (LP.timer || LP.fired) return; // a touch long-press is in progress or just ran (it selects or sets a start date)
     if (Date.now() - CM.openedAt < 700 && CM.ids[0] === row.dataset.id && menu && !menu.hidden) return; // long-press already opened it
     openMenu(row.dataset.id, e.clientX, e.clientY);
   });
@@ -352,12 +396,22 @@
     }
   }, true);
 
-  /* long-press on touch (500 ms) opens the same menu */
+  /* Long-press on touch (500 ms), as Mindwtr mobile documents it: in Focus it offers start dates (Today / Tomorrow /
+     Next week / custom; no menu for a task due today or overdue); in every other task list it starts multi-select,
+     then taps add or remove tasks and the bar at the top acts on them. The full menu stays on the row's Actions button. */
   const LP = { timer: null, x: 0, y: 0, id: null, fired: false };
+  function longPress(id, x, y) {
+    const t = S.tasks[id]; if (!t) return;
+    if (S.route === "focus" && !S.sel.size) {
+      if (t.due && dateOf(t.due) <= today()) return; // due today or overdue: no start-date menu
+      openMenu(id, x, y, "lpstart"); return;
+    }
+    S.sel.add(id); anchor = id; render();
+  }
   document.addEventListener("pointerdown", e => {
-    if (e.pointerType === "mouse") return; const row = rowOf(e.target); if (!row || isTyping(e.target)) return;
+    if (e.pointerType === "mouse") { LP.fired = false; return; } const row = rowOf(e.target); if (!row || isTyping(e.target) || e.target.closest("[data-act]:not([data-act='open'])")) return;
     clearTimeout(LP.timer); LP.x = e.clientX; LP.y = e.clientY; LP.id = row.dataset.id; LP.fired = false;
-    LP.timer = setTimeout(() => { LP.fired = true; try { navigator.vibrate && navigator.vibrate(10); } catch (err) {} openMenu(LP.id, LP.x, LP.y); }, 500);
+    LP.timer = setTimeout(() => { LP.fired = true; try { navigator.vibrate && navigator.vibrate(10); } catch (err) {} longPress(LP.id, LP.x, LP.y); }, 500);
   }, { passive: true });
   const lpCancel = () => { clearTimeout(LP.timer); LP.timer = null; };
   document.addEventListener("pointermove", e => { if (LP.timer && Math.hypot(e.clientX - LP.x, e.clientY - LP.y) > 10) lpCancel(); }, { passive: true });
@@ -492,8 +546,49 @@
   /* The accessible alternative: a per-row Actions button (visually hidden until focused) opening the same context menu. */
   ACT["row-menu"] = (el, e, c) => { e.stopPropagation(); const r = el.getBoundingClientRect(); openMenu(c.id, r.left, r.bottom); };
 
+  /* =====================================================================================
+     7. Drag a task row onto a sidebar project (move it there) or a sidebar context (add the context).
+        Mindwtr: "Moved to …" toast with Undo; archived projects don't accept drops. Keyboard alternative:
+        the task menu's "Move to project" and "Add context or tag".
+     ===================================================================================== */
+  const TD = { ids: null, mine: false };
+  const sideTarget = el => { const pj = el.closest && el.closest("#side [data-proj-drag]"); if (pj) { const p = S.projects[pj.dataset.projDrag]; return p && p.status !== "archived" && !p.deletedAt ? { el: pj, kind: "project", v: p.id } : null; } const cx = el.closest && el.closest("#side [data-ctx-drop]"); return cx ? { el: cx, kind: "context", v: cx.dataset.ctxDrop } : null; };
+  const tdClear = () => $$("#side .td-over").forEach(x => x.classList.remove("td-over"));
+  function dropTasks(ids, kind, v) {
+    const ts = ids.map(id => S.tasks[id]).filter(Boolean); if (!ts.length) return false;
+    if (kind === "project") {
+      const p = S.projects[v]; if (!p || p.status === "archived") return false;
+      const prev = ts.map(t => [t.id, t.projectId || null, t.sectionId || null, t.status]);
+      const moving = ts.filter(t => t.projectId !== v); if (!moving.length) return false;
+      moving.forEach(t => updateTask(t.id, { projectId: v }));
+      toast(IT("interact.movedTo", "Moved {count} to {where}", { count: moving.length, where: p.name }), () => prev.forEach(([id, pid, sid, st]) => { if (!S.tasks[id]) return; updateTask(id, { projectId: pid, status: st }); if (sid) updateTask(id, { sectionId: sid }); }));
+    } else {
+      const add = ts.filter(t => !(t.contexts || []).includes(v)); if (!add.length) return false;
+      add.forEach(t => updateTask(t.id, { contexts: (t.contexts || []).concat([v]) }));
+      toast(IT("interact.addedContext", "Added @{ctx} to {count}", { ctx: v, count: add.length }), () => add.forEach(t => { if (S.tasks[t.id]) updateTask(t.id, { contexts: (S.tasks[t.id].contexts || []).filter(x => x !== v) }); }));
+    }
+    if (S.openId && typeof renderDrawer === "function" && S.tasks[S.openId]) renderDrawer();
+    scheduleRender(); return true;
+  }
+  document.addEventListener("dragstart", e => {
+    const row = e.target.closest && e.target.closest('#viewBody .row[data-id][draggable="true"]'); if (!row || !S.tasks[row.dataset.id]) return;
+    const id = row.dataset.id; TD.ids = S.sel.has(id) && S.sel.size > 1 ? [...S.sel].filter(x => S.tasks[x]) : [id];
+    try { e.dataTransfer.effectAllowed = "move"; if (!e.dataTransfer.getData("text/plain")) e.dataTransfer.setData("text/plain", id); e.dataTransfer.setData("application/x-trellis-task", id); } catch (err) {}
+    document.body.classList.add("task-dragging"); if (!S.dragging) { S.dragging = true; TD.mine = true; }
+  });
+  document.addEventListener("dragover", e => {
+    if (!TD.ids) return; const tg = sideTarget(e.target); tdClear(); if (!tg) return;
+    e.preventDefault(); try { e.dataTransfer.dropEffect = "move"; } catch (err) {} tg.el.classList.add("td-over");
+  });
+  document.addEventListener("drop", e => {
+    if (!TD.ids) return; const tg = sideTarget(e.target); const ids = TD.ids; tdClear(); if (!tg) return;
+    e.preventDefault(); tdEnd(); dropTasks(ids, tg.kind, tg.v);
+  });
+  const tdEnd = () => { TD.ids = null; tdClear(); document.body.classList.remove("task-dragging"); if (TD.mine) { TD.mine = false; S.dragging = false; scheduleRender(); } };
+  document.addEventListener("dragend", () => { if (TD.ids || TD.mine || document.body.classList.contains("task-dragging")) tdEnd(); });
+
   /* ---------- exports for tests and other modules ---------- */
-  window.Interact = { openMenu, closeMenu, openTray, closeTray, swipeAct, tokenAt: (el, m) => tokenAt(el, m || mode()), candidates: (sig, m) => { const sp = SPEC[m || mode()].find(x => x.sig === sig); return sp ? candidates(sp, m || mode()) : []; }, captureSubmit, visibleIds, SPEC, SUGGEST_SEL };
+  window.Interact = { longPress, openMenu, closeMenu, openTray, closeTray, swipeAct, tokenAt: (el, m) => tokenAt(el, m || mode()), candidates: (sig, m) => { const sp = SPEC[m || mode()].find(x => x.sig === sig); return sp ? candidates(sp, m || mode()) : []; }, captureSubmit, visibleIds, dropTasks, SPEC, SUGGEST_SEL };
 
   addStyle(`
   .qa-suggest{position:fixed;z-index:80;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px;display:flex;flex-direction:column;max-height:280px;overflow-y:auto}
@@ -506,8 +601,9 @@
   .qa-cap{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;align-self:center}
   .qa-cap .qa-star.on{color:var(--accent)}
   .qa-cap .qa-dest{max-width:150px;width:auto;padding:3px 6px;font-size:12.5px;color:var(--muted)}
-  .qa-cap .qa-dest.set{color:var(--fg);border-color:var(--accent)}
-  @media (max-width:600px){.qa-cap .qa-dest{max-width:92px}}
+  .qa-cap .qa-dest.set,.qa-cap .qa-sec.set{color:var(--fg);border-color:var(--accent)}
+  .qa-cap .qa-sec{max-width:130px;width:auto;padding:3px 6px;font-size:12.5px;color:var(--muted)} .qa-cap .qa-sec[hidden]{display:none}
+  @media (max-width:600px){.qa-cap .qa-dest,.qa-cap .qa-sec{max-width:92px}}
   .cm{position:fixed;z-index:85;max-height:min(70vh,460px);overflow-y:auto;min-width:210px;max-width:calc(100vw - 16px)}
   .cm[hidden]{display:none}
   .cm button{width:100%;border:0;background:none;color:var(--fg);font:inherit;cursor:pointer}
@@ -517,6 +613,7 @@
   .cm .cm-sp{display:inline-block;width:16px;flex:0 0 16px}
   .cm .cm-back{color:var(--muted)}
   .cm-h{font-size:12px;color:var(--muted);padding:6px 10px 2px}
+  .cm-date{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 10px;font-size:13px} .cm-date .ctl{width:auto}
   .cm-empty{font-size:12.5px;color:var(--muted);padding:6px 10px;margin:0;max-width:240px}
   .row.picked,.kcard.picked{box-shadow:inset 3px 0 0 var(--accent)}
   .cl-list{max-height:min(50vh,360px);overflow-y:auto;margin-top:8px} .cl-pick{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left} .cl-pick .muted{font-size:12px}
@@ -527,8 +624,13 @@
   .sw-b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:68px;padding:4px 8px;border:0;background:var(--surface-2);color:var(--fg);font:inherit;font-size:12px;cursor:pointer}
   .sw-b.ok{color:var(--ok)} .sw-b.acc{color:var(--accent)} .sw-b.danger{color:var(--p1)}
   .sw-b:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .nav-ctx-drops{display:none} body.task-dragging .nav-ctx-drops{display:block}
+  .nav-ctx-drops .ctx-drop{cursor:copy}
+  #side .td-over{outline:2px dashed var(--accent);outline-offset:-2px;border-radius:8px;background:var(--accent-soft)}
+  body.task-dragging #side [data-nav-group="projects"] .nav-items[hidden]{display:block}
   .row-acts{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;padding:0;margin:-1px}
   .row-acts:focus-visible{position:static;width:auto;height:auto;clip:auto;margin:0;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg);font-size:12px}
+  @media (pointer:coarse){.row-acts{position:static;width:auto;height:auto;clip:auto;margin:0 2px;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--muted);font-size:11.5px;align-self:center;flex:none}}
   @media (max-width:700px){#viewBody .row[data-id]{touch-action:pan-y}}
   @media (pointer:coarse){.row[data-id],.kcard[data-id],.kb-card[data-id]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}}
   `);

@@ -33,7 +33,7 @@ Object.assign(ACT, {
   "ltb-more": (el, e, c) => { e.stopPropagation(); S.ui.ltbOpen = S.ui.ltbOpen === c.v ? null : c.v; S.ui.fpop = null; renderBody(); },
   "ltb-details": (el, e, c) => { lpSet("details:" + c.v, !detailsOn(c.v)); renderBody(); },
   "tag-cycle": (el, e, c) => { const f = fscope(el); const cur = f.tags.find(x => x.v === c.v); if (!cur) f.tags.push({ v: c.v, mode: "in" }); else if (cur.mode === "in") cur.mode = "out"; else f.tags = f.tags.filter(x => x.v !== c.v); filtersChanged(); },
-  "f-clear": el => { const f = fscope(el); Object.assign(f, { ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null, project: "", area: "" }); if (scopeOf(el) === "focus") { S.ui.focusRange = "any"; S.ui.focusSaved = null; } filtersChanged(); },
+  "f-clear": el => { const f = fscope(el); Object.assign(f, { ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null, project: "", area: "", prio: [], due: "" }); if (scopeOf(el) === "focus") { S.ui.focusRange = "any"; S.ui.focusSaved = null; } filtersChanged(); },
   open: (el, e, c) => { if (c.task) { if (S.sel.size) { togglePick(c.id); return; } openDrawer(c.id); } },
   toggle: (el, e, c) => { e.stopPropagation(); if (c.task) { toggleDone(c.id); if (S.openId === c.id) renderDrawer(); if (S.route === "inbox" && isDoneStatus(S.tasks[c.id])) { S.sessionDone = (S.sessionDone || []).concat([c.id]); } } },
   star: (el, e, c) => { e.stopPropagation(); if (c.task) { updateTask(c.id, { starred: !c.task.starred }); if (S.openId === c.id) renderDrawer(); } },
@@ -72,6 +72,8 @@ const fscope = el => filterState(scopeOf(el));
 function filtersChanged() { S.ui.focusSaved = null; renderBody(); }
 ACT["f-project"] = el => { fscope(el).project = el.value; filtersChanged(); };
 ACT["f-area"] = el => { fscope(el).area = el.value; filtersChanged(); };
+ACT["f-prio"] = (el, e, c) => { const f = fscope(el); const v = +c.v; f.prio = (f.prio || []).includes(v) ? f.prio.filter(x => x !== v) : (f.prio || []).concat([v]); filtersChanged(); };
+ACT["f-due"] = (el, e, c) => { const f = fscope(el); f.due = f.due === c.v ? "" : c.v; filtersChanged(); };
 ACT["ref-archived"] = el => { S.ui.refArchived = !!el.checked; renderBody(); };
 ACT["ltb-sort"] = el => { lpSet("sort:" + el.dataset.v, el.value === "default" ? null : el.value); renderBody(); };
 ACT["ltb-group"] = el => { lpSet("group:" + el.dataset.v, el.value === "default" ? null : el.value); renderBody(); };

@@ -179,6 +179,12 @@ t("committed icon sets exist", () => {
     });
     const web = await B.build("web", { out: path.join(tmp, "web"), quiet: true });
     t("web build", () => assert.ok(!fs.existsSync(path.join(web, "js", "platform.js"))));
+    t("version file matches package.json and ships", () => {
+      const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+      const src = fs.readFileSync(B.VERSION_FILE, "utf8"); assert.equal(src, B.versionSource(pkg)); assert.equal(require(B.VERSION_FILE), pkg);
+      assert.ok(fs.existsSync(path.join(web, "js", "version.js")) && /src="js\/version\.js"/.test(fs.readFileSync(path.join(web, "index.html"), "utf8")));
+      assert.equal(B.syncVersionFile(), false, "already in sync after a build");
+    });
     console.log(`ok ${n} build checks`);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 })().catch(e => { console.error(e); process.exit(1); });

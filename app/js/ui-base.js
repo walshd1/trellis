@@ -10,6 +10,8 @@ const DRAWER_SECTIONS = []; // fns(task) → html inserted in the task drawer (a
 const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
 const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by ui-flows.js)
 const L = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // shell i18n shorthand (see js/i18n.js)
+/** L() with an English fallback for keys not yet in the catalogue. */
+const LX = (k, fb, v) => { const r = L(k, v); return r && r !== k ? r : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
 function addStyle(css) { const s = document.createElement("style"); s.textContent = css; document.head.appendChild(s); }
 /* Shell icons (own drawings, 24px grid, stroke-only like the rest of ICONS). */
 Object.assign(ICONS, {
@@ -29,6 +31,8 @@ const LP_KEY = "trellis-layout-v1";
 const LP = (() => { try { return JSON.parse(localStorage.getItem(LP_KEY) || "{}") || {}; } catch (e) { return {}; } })();
 function lpGet(k, def) { const v = LP[k]; return v === undefined ? def : v; }
 function lpSet(k, v) { if (v === undefined || v === null) delete LP[k]; else LP[k] = v; try { localStorage.setItem(LP_KEY, JSON.stringify(LP)); } catch (e) {} }
+/** Mouse or trackpad: rows can be dragged onto sidebar projects and contexts (touch keeps long-press and swipe). */
+const finePointer = () => typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
 const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width: 700px)").matches;
 
 /* ---------- render loop ---------- */
@@ -154,6 +158,8 @@ function renderSide() {
   const loose = roots.filter(p => (!p.areaId || !areaById(p.areaId)) && !p.favorite).sort((x, y) => (y.focused - x.focused) || x.name.localeCompare(y.name));
   if (loose.length) ph += `<div class="area-name area-drop" data-area-drop="">${areas.length ? esc(L("nav.noArea")) : ""}</div>` + loose.map(p => projectNav(p, c, 0)).join("");
   h += navGroupHTML("projects", L("nav.projects"), ph || `<div class="area-name">${esc(L("nav.noProjects"))}</div>`, `<button data-act="new-area" aria-label="${esc(L("nav.newArea"))}" title="${esc(L("nav.newArea"))}">${ic("area")}</button><button data-act="new-project" aria-label="${esc(L("nav.newProject"))}" title="${esc(L("nav.newProject"))}">${ic("plus")}</button>`);
+  const dropCtx = allContexts();
+  if (dropCtx.length) h += `<div class="nav-ctx-drops" aria-hidden="true"><div class="area-name">${esc(LX("nav.dropContext", "Drop on a context to add it"))}</div>${dropCtx.map(x => `<div class="nav ctx-drop" data-ctx-drop="${esc(x)}">${ic("at")}<span class="t">@${esc(x)}</span></div>`).join("")}</div>`;
   h += navGroupHTML("organize", L("nav.organize"), navItemsHTML(cat, cat.groups.organize));
   h += navGroupHTML("filters", L("nav.filters"), (st.filters || []).slice().sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.name.localeCompare(b.name)).map(f => navBtn("filter-" + f.id, f.name, f.favorite ? "star" : "filter", safeCount(f.query))).join(""), `<button data-act="new-filter" aria-label="${esc(L("nav.newFilter"))}" title="${esc(L("nav.newFilter"))}">${ic("plus")}</button>`);
   h += navGroupHTML("extras", L("nav.extras"), navItemsHTML(cat, cat.groups.extras));
@@ -204,13 +210,20 @@ const detailsOn = (view = curView()) => lpGet("details:" + view, true) !== false
 function rowHTML(t, o = {}) {
   const full = o.details !== undefined ? o.details : detailsOn();
   const meta = full ? rowMeta(t, o) : compactMeta(t, o); const done = isDoneStatus(t);
-  return `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}" ${t.color ? `style="--tc:${esc(t.color)}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : ""}>
+  return `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}" ${t.color ? `style="--tc:${esc(t.color)}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : finePointer() ? `draggable="true" data-task-drag="${t.id}"` : ""}>
     ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${t.id}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="Select task">` : ""}
     <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${done ? "Mark not done" : "Complete"}">${ic("check")}</button>
-    <div class="row-main ${full ? "" : "compact"}"><div class="row-title">${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
+    <div class="row-main ${full ? "" : "compact"}"><div class="row-title">${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${full && t.notes ? notesLineHTML(t.notes) : ""}${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
     ${o.actions || ""}<button type="button" class="row-acts" data-act="row-menu" data-id="${t.id}" aria-label="${esc(L("row.actions", { title: t.title || "" }))}">${esc(L("row.actionsShort"))}</button>
     ${t.status !== "reference" && !done ? `<button class="tog focus ${t.focused ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>` : ""}
     <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important" title="Important">${ic("star")}</button></div>`;
+}
+/** Mindwtr Details toggle: the first non-empty description line, rendered as inline Markdown (links shown as text). */
+function notesLineHTML(notes) {
+  const line = String(notes).split(/\r?\n/).map(x => x.trim()).find(Boolean); if (!line) return "";
+  const txt = line.replace(/^#{1,6}\s+/, "").replace(/^[-*+]\s+(\[[ xX]\]\s+)?/, "").replace(/^\[[ xX]\]\s+/, "").replace(/^\d+[.)]\s+/, "").replace(/^>\s?/, "");
+  const html = typeof mdInline === "function" ? mdInline(txt).replace(/<a\b[^>]*>(.*?)<\/a>/g, "$1") : esc(txt);
+  return `<div class="row-desc">${html}</div>`;
 }
 function compactMeta(t, o = {}) {
   const T = today(); const p = S.projects[t.projectId]; const meta = [];
@@ -400,7 +413,7 @@ BODY.important = () => { const ts = areaFiltered(all()).filter(t => t.starred); 
    Mindwtr: filter selections are shared across the task lists (Focus + Next share S.ui.nextFilter); Board keeps its own. */
 function contextMatch(t, sel) { return (t.contexts || []).some(c => c === sel || c.startsWith(sel + "/")); }
 function filterState(scope) {
-  if (scope === "board") { S.ui.boardFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", q: "" }, S.ui.boardFilter || {}); return S.ui.boardFilter; }
+  if (scope === "board") { S.ui.boardFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "" }, S.ui.boardFilter || {}); return S.ui.boardFilter; }
   const f = S.ui.nextFilter; if (!f.tags) f.tags = []; if (!f.ctx) f.ctx = []; return f;
 }
 function applyNextFilters(list, f = filterState("next")) {
@@ -414,13 +427,15 @@ function applyNextFilters(list, f = filterState("next")) {
   if (f.energy) { const order = { low: 1, medium: 2, high: 3 }; list = list.filter(t => !t.energy || order[t.energy] <= order[f.energy]); }
   if (f.time) list = list.filter(t => t.estimate && t.estimate <= f.time);
   if (f.project) list = list.filter(t => f.project === "__none" ? !t.projectId : t.projectId === f.project);
+  if ((f.prio || []).length) list = list.filter(t => f.prio.includes(t.priority || 0));
+  if (f.due) { const T = today(), ws = S.settings.weekStart ?? 1, wk = addDays(T, 6 - ((parseYmd(T).getDay() - ws + 7) % 7)); list = list.filter(t => { const d = t.due ? dateOf(t.due) : null; return f.due === "none" ? !d : !!d && (f.due === "overdue" ? d < T : f.due === "today" ? d === T : d >= T && d <= wk); }); }
   if (f.area) list = list.filter(t => f.area === "__none" ? !taskAreaId(t) : taskAreaId(t) === f.area);
   if (f.q) { const w = f.q.toLowerCase().split(/\s+/).filter(Boolean); list = list.filter(t => { const s = (t.title + " " + (t.notes || "") + " " + (t.assignee || "")).toLowerCase(); return w.every(x => s.includes(x)); }); }
   return list;
 }
 function activeFilterCount(scope) {
   const f = filterState(scope);
-  return f.ctx.length + (f.noContext ? 1 : 0) + (f.tags || []).length + (f.energy ? 1 : 0) + (f.time ? 1 : 0) + (f.project ? 1 : 0) + (f.area ? 1 : 0) + (scope === "focus" && (S.ui.focusRange || "any") !== "any" ? 1 : 0);
+  return f.ctx.length + (f.noContext ? 1 : 0) + (f.tags || []).length + (f.energy ? 1 : 0) + (f.time ? 1 : 0) + (f.project ? 1 : 0) + (f.area ? 1 : 0) + ((f.prio || []).length ? 1 : 0) + (f.due ? 1 : 0) + (scope === "focus" && (S.ui.focusRange || "any") !== "any" ? 1 : 0);
 }
 const filterKey = scope => JSON.stringify([Object.assign({}, filterState(scope), { q: undefined }), S.ui.fpop === scope, scope === "focus" ? [S.ui.focusRange, S.ui.focusSaved, (S.settings.focusFilters || []).length] : 0]);
 /** Old inline chip rows (kept for other modules that still call it). */
@@ -433,6 +448,13 @@ function filterBodyHTML(scope) {
   if (tags.length) h += `<div class="fp-sec"><div class="fp-h">${esc(L("filters.tags"))}</div><div class="fp-chips">${tags.map(g => tri("tag-cycle", g, "#" + g, (f.tags || []).find(x => x.v === g))).join("")}</div></div>`;
   if (scope !== "board") h += `<div class="fp-sec"><div class="fp-h">${esc(L("filters.energy"))}</div><div class="fp-chips">${["low", "medium", "high"].map(e => `<button type="button" class="chip btnchip ${f.energy === e ? "on" : ""}" data-act="nf" data-k="energy" data-v="${e}">${ic("bolt")}${e}</button>`).join("")}</div></div>
     <div class="fp-sec"><div class="fp-h">${esc(L("filters.time"))}</div><div class="fp-chips">${[15, 30, 60].map(v => `<button type="button" class="chip btnchip ${f.time === v ? "on" : ""}" data-act="nf" data-k="time" data-v="${v}">≤ ${fmtEst(v)}</button>`).join("")}</div></div>`;
+  const projSel = `<label class="lbl">${esc(L("filters.project"))}<select class="ctl sm" data-act-change="f-project"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.project === "__none" ? "selected" : ""}>${esc(L("filters.noProject"))}</option>${activeProjects().map(p => `<option value="${esc(p.id)}" ${f.project === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>`;
+  if (scope !== "board") {
+    // Mindwtr saved Focus filters cover projects and priority too.
+    h += `<div class="fp-sec fp-grid fp-proj">${projSel}</div>`;
+    if (S.settings.priorities !== false && typeof prioChoices === "function") h += `<div class="fp-sec"><div class="fp-h">${esc(LX("filters.priority", "Priority"))}</div><div class="fp-chips fp-prio">${prioChoices().filter(([v]) => v > 0).map(([v, l]) => `<button type="button" class="chip btnchip ${(f.prio || []).includes(v) ? "on" : ""}" data-act="f-prio" data-v="${v}" aria-pressed="${(f.prio || []).includes(v)}">${esc(l)}</button>`).join("")}</div></div>`;
+  }
+  if (scope === "board") h += `<div class="fp-sec"><div class="fp-h">${esc(LX("filters.due", "Due date"))}</div><div class="fp-chips fp-due">${[["overdue", "Overdue"], ["today", "Today"], ["week", "This week"], ["none", "No due date"]].map(([v, l]) => `<button type="button" class="chip btnchip ${f.due === v ? "on" : ""}" data-act="f-due" data-v="${v}" aria-pressed="${f.due === v}">${esc(LX("filters.due." + v, l))}</button>`).join("")}</div></div>`;
   if (scope === "board") h += `<div class="fp-sec fp-grid"><label class="lbl">${esc(L("filters.project"))}<select class="ctl sm" data-act-change="f-project"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.project === "__none" ? "selected" : ""}>${esc(L("filters.noProject"))}</option>${activeProjects().map(p => `<option value="${esc(p.id)}" ${f.project === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
     <label class="lbl">${esc(L("filters.area"))}<select class="ctl sm" data-act-change="f-area"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.area === "__none" ? "selected" : ""}>${esc(L("filters.noArea"))}</option>${(S.settings.areas || []).map(a => `<option value="${esc(a.id)}" ${f.area === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></div>`;
   return h;

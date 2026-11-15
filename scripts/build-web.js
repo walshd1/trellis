@@ -21,6 +21,17 @@ const ROOT = path.join(__dirname, "..");
 const APP = path.join(ROOT, "app");
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
 
+/* ---------- app version file (the artifact has no build step, so app/js/version.js carries package.json's version) ---------- */
+const VERSION_FILE = path.join(APP, "js", "version.js");
+function versionSource(v = PKG.version) {
+  return `/* App version for the artifact and the browser build. Kept in sync with package.json by scripts/build-web.js. */\nvar TRELLIS_VERSION = ${JSON.stringify(v)};\nif (typeof module !== "undefined") module.exports = TRELLIS_VERSION;\n`;
+}
+/** Rewrite app/js/version.js when it no longer matches package.json. Returns true when the file changed. */
+function syncVersionFile() {
+  const want = versionSource(); let cur = null; try { cur = fs.readFileSync(VERSION_FILE, "utf8"); } catch (e) {}
+  if (cur === want) return false; fs.writeFileSync(VERSION_FILE, want); return true;
+}
+
 /* ---------- colours (from the app's design tokens in app/index.html) ---------- */
 const TOKENS = { bg: "#F3F5F1", bgDark: "#111613", accent: "#2C6A55", accentSoft: "#DCEBE3", accentDark: "#72C2A0" };
 
@@ -368,6 +379,7 @@ async function build(targetArg = "web", opts = {}) {
   const out = path.resolve(ROOT, opts.out || TARGETS[target].out);
   if (!fs.existsSync(path.join(APP, "assets", "icons", "icon-512.png"))) { log("generating icons"); generateIcons(); }
   await ensureVendor(log);
+  if (syncVersionFile()) log(`app/js/version.js set to ${PKG.version}`);
   fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
   // Copy app files (not tests or docs).
   copyDir(path.join(APP, "js"), path.join(out, "js"), s => !/\.test\.js$|\.smoke\.js$/.test(s));
@@ -403,12 +415,13 @@ function listFiles(dir, base = dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? listFiles(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name)).split(path.sep).join("/")]);
 }
 
-module.exports = { build, buildHTML, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
+module.exports = { build, buildHTML, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
 
 if (require.main === module) {
   const args = process.argv.slice(2); const oi = args.indexOf("--out"); const out = oi >= 0 ? args.splice(oi, 2)[1] : undefined;
   const t = args[0] || "web";
   (async () => {
+    if (t === "version") { console.log(`[build-web] version.js ${syncVersionFile() ? "updated to" : "already at"} ${PKG.version}`); return; }
     if (t === "icons") { const w = generateIcons(); console.log(`[build-web] wrote ${w.length} icon files`); return; }
     if (t === "all") { for (const k of Object.keys(TARGETS)) await build(k); return; }
     await build(t, { out });

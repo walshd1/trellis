@@ -266,7 +266,7 @@
     const sim = similarTasks(CL.title, t.id);
     return `<div class="fl-top"><span>Item ${CL.i + 1} of ${CL.queue.length}</span>${CL.quick ? "<span>Quick mode</span>" : ""}<button type="button" class="icon-btn fl-x" data-act="fl" data-do="cl-close" aria-label="Close">${ic("x")}</button></div>
       ${back ? `<div class="fl-back">${ic("review")}Back to clarify${t.reviewAt ? ` · incubated until ${esc(fmtDate(dateOf(t.reviewAt)))}` : ""}</div>` : ""}
-      <label class="fl-field">Refine the task<input id="flClTitle" class="ctl fl-title" value="${esc(CL.title)}" autocomplete="off" aria-label="Task title"></label>
+      <label class="fl-field">Refine the task<input id="flClTitle" class="ctl fl-title" data-qa-suggest value="${esc(CL.title)}" autocomplete="off" aria-label="Task title"></label>
       <div class="fl-hint">Quick-add syntax works here. Contexts and tags you type are added to the ones already picked.</div>
       ${t.notes ? `<div class="fl-box"><h4>Notes</h4><div style="white-space:pre-wrap;font-size:13px;max-height:90px;overflow:auto">${esc(t.notes)}</div></div>` : ""}
       ${(t.links || []).length ? `<div class="fl-box"><h4>Links</h4>${t.links.map(l => `<div><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a></div>`).join("")}</div>` : ""}
@@ -1009,9 +1009,23 @@ ${text.slice(0, 6000)}`;
   function aboutHTML() {
     const b = window.TRELLIS_BUILD || {};
     const store = S.mode === "db" ? L("shell.synced") : S.mode === "device" ? L("shell.device") : S.mode === "local" ? L("shell.local") : L("shell.opening");
-    return `<div class="px-kv"><span>${esc(L("settings.aboutApp"))}</span><b>Trellis Tasks${b.version ? " " + esc(b.version) : ""}</b><span>${esc(L("settings.aboutStorage"))}</span><b>${esc(store)}</b><span>${esc(L("settings.aboutTasks"))}</span><b>${all().length}</b></div>
-      <p class="muted" style="margin:0;font-size:13px">${esc(L("settings.aboutText"))}</p><div class="fl-inline"><button type="button" class="btn" data-act="help">${ic("list")}${esc(L("settings.keyShow"))}</button>${ACT["px-diag"] ? `<button type="button" class="btn" data-act="px-diag" title="${esc(L("diag.sub"))}">${ic("copy")}${esc(L("diag.copy"))}</button>` : ""}<button type="button" class="btn" data-act="nav" data-route="settings/data">${ic("archive")}${esc(L("settings.aboutBackup"))}</button></div>`;
+    const ver = b.version || (typeof TRELLIS_VERSION !== "undefined" ? TRELLIS_VERSION : "");
+    const P = typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null; const native = !!(P && P.env && P.env().app);
+    const up = U().update;
+    const upd = native ? `<button type="button" class="btn" data-act="about-update" ${up === "busy" ? "disabled" : ""}>${ic("review")}${esc(LX("settings.aboutCheck", "Check for updates"))}</button>`
+      : `<a class="btn" href="${RELEASES_URL}" target="_blank" rel="noopener">${ic("review")}${esc(LX("settings.aboutReleases", "Releases and updates"))}</a>`;
+    const upMsg = up && up !== "busy" ? `<p class="muted about-upd" role="status" style="margin:0;font-size:13px">${up.error ? esc(LX("settings.aboutCheckFail", "Couldn't check for updates: {msg}", { msg: up.error })) : up.newer ? `${esc(LX("settings.aboutNewer", "Version {v} is available.", { v: up.latest }))} <a href="${esc(up.url || RELEASES_URL)}" target="_blank" rel="noopener">${esc(LX("settings.aboutGet", "Get it"))}</a>` : esc(LX("settings.aboutLatest", "You have the latest version ({v}).", { v: ver }))}</p>` : "";
+    return `<div class="px-kv"><span>${esc(L("settings.aboutApp"))}</span><b>Trellis Tasks</b><span>${esc(LX("settings.aboutVersion", "Version"))}</span><b class="mono about-ver">${esc(ver || "unknown")}</b><span>${esc(L("settings.aboutStorage"))}</span><b>${esc(store)}</b><span>${esc(L("settings.aboutTasks"))}</span><b>${all().length}</b></div>
+      <p class="muted" style="margin:0;font-size:13px">${esc(L("settings.aboutText"))}</p><div class="fl-inline"><button type="button" class="btn" data-act="help">${ic("list")}${esc(L("settings.keyShow"))}</button>${ACT["px-diag"] ? `<button type="button" class="btn" data-act="px-diag" title="${esc(L("diag.sub"))}">${ic("copy")}${esc(L("diag.copy"))}</button>` : ""}<button type="button" class="btn" data-act="nav" data-route="settings/data">${ic("archive")}${esc(L("settings.aboutBackup"))}</button></div>
+      <div class="fl-inline"><a class="btn about-issue" href="${ISSUES_URL}" target="_blank" rel="noopener">${ic("note")}${esc(LX("settings.aboutReport", "Report a problem"))}</a>${upd}</div>${upMsg}`;
   }
+  const ISSUES_URL = "https://github.com/walshd1/trellis/issues", RELEASES_URL = "https://github.com/walshd1/trellis/releases";
+  ACT["about-update"] = async () => {
+    const P = typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null; if (!P || !P.checkForUpdates) return;
+    U().update = "busy"; refreshPage();
+    try { U().update = await P.checkForUpdates(); } catch (e) { U().update = { error: (e && e.message) || String(e) }; }
+    refreshPage();
+  };
   function settingsPage() {
     const cat = routeCat(); const shown = cat || "general";
     const label = c => L("settings.cat." + c);
