@@ -1,0 +1,404 @@
+#!/usr/bin/env node
+/* Trellis web build (no bundler).
+ *
+ *   node scripts/build-web.js [web|pwa|desktop|mobile|android|ios|all] [--out DIR]
+ *   node scripts/build-web.js icons        # regenerate committed icon sets only
+ *
+ * Copies app/ into dist/web-<target>/ (dist/web for "web"), turns the artifact fragment
+ * app/index.html into a full HTML document, vendors CDN libraries into app/vendor/ so the
+ * apps work offline, injects window.TRELLIS_PLATFORM + js/platform.js, and for "pwa" adds a
+ * web manifest, a versioned cache-first service worker and an offline page.
+ * Icons are rendered from the lattice mark with a small pure-Node PNG encoder (zlib only).
+ */
+"use strict";
+const fs = require("node:fs");
+const path = require("node:path");
+const zlib = require("node:zlib");
+const crypto = require("node:crypto");
+const https = require("node:https");
+
+const ROOT = path.join(__dirname, "..");
+const APP = path.join(ROOT, "app");
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+
+/* ---------- colours (from the app's design tokens in app/index.html) ---------- */
+const TOKENS = { bg: "#F3F5F1", bgDark: "#111613", accent: "#2C6A55", accentSoft: "#DCEBE3", accentDark: "#72C2A0" };
+
+/* ---------- targets ---------- */
+const TARGETS = {
+  web: { out: "dist/web", platform: null },
+  pwa: { out: "dist/web-pwa", platform: "pwa" },
+  desktop: { out: "dist/web-desktop", platform: "desktop" },
+  mobile: { out: "dist/web-mobile", platform: "mobile" },
+};
+const ALIASES = { android: "mobile", ios: "mobile" };
+
+/* ---------- vendored libraries ---------- */
+const VENDOR = [
+  { pkg: "sortablejs", version: "1.15.2", file: "Sortable.min.js", from: "Sortable.min.js" },
+  { pkg: "marked", version: "12.0.2", file: "marked.min.js", from: "marked.min.js" },
+  { pkg: "dompurify", version: "3.1.6", file: "purify.min.js", from: "dist/purify.min.js" },
+];
+
+/* ======================================================================
+   PNG encoder + lattice icon rasteriser
+   ====================================================================== */
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(buf) { let c = 0xffffffff; for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function chunk(type, data) {
+  const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+  const td = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td));
+  return Buffer.concat([len, td, crc]);
+}
+/** Encode an RGBA buffer (width*height*4) as PNG. */
+function encodePNG(w, h, rgba) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) { raw[y * (w * 4 + 1)] = 0; rgba.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4); }
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
+}
+const hex = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+// The in-app brand mark (ui-base.js): a diamond lattice in a rounded square, 26-unit viewBox.
+const LATTICE = [[4, 22, 22, 4], [4, 13, 13, 22], [13, 4, 22, 13], [4, 4, 22, 22], [13, 22, 22, 13], [4, 13, 13, 4]];
+function segDist(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1; const t = clamp01(((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy));
+  const qx = x1 + t * dx - px, qy = y1 + t * dy - py; return Math.sqrt(qx * qx + qy * qy);
+}
+function sdRoundRect(px, py, cx, cy, half, r) {
+  const qx = Math.abs(px - cx) - half + r, qy = Math.abs(py - cy) - half + r;
+  return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
+}
+/**
+ * Render the mark.
+ * @param size canvas size (px)
+ * @param o.canvas background colour of the canvas or null (transparent)
+ * @param o.box fraction of the canvas the rounded tile occupies (1 = full bleed)
+ * @param o.radius tile corner radius as a fraction of the tile (0 = square)
+ * @param o.tile tile colour or null (lattice only)
+ * @param o.lattice fraction of the tile covered by the lattice
+ * @param o.line lattice colour
+ */
+function renderMark(size, o = {}) {
+  const opt = Object.assign({ canvas: null, box: 0.875, radius: 0.22, tile: TOKENS.accent, lattice: 0.62, line: "#FFFFFF", stroke: 0.085 }, o);
+  const buf = Buffer.alloc(size * size * 4);
+  const cv = opt.canvas ? hex(opt.canvas) : null, tc = opt.tile ? hex(opt.tile) : null, lc = hex(opt.line);
+  const c = size / 2, tileHalf = size * opt.box / 2, r = tileHalf * 2 * opt.radius;
+  const lat = tileHalf * 2 * opt.lattice; const s = lat / 18; const ox = c - lat / 2 - 4 * s;
+  const segs = LATTICE.map(([a, b, d, e]) => [ox + a * s, ox + b * s, ox + d * s, ox + e * s]);
+  const hw = lat * opt.stroke / 2;
+  const lo = c - lat / 2 - hw - 2, hi = c + lat / 2 + hw + 2;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const px = x + 0.5, py = y + 0.5; let R = 0, G = 0, B = 0, A = 0;
+    if (cv) { R = cv[0]; G = cv[1]; B = cv[2]; A = 1; }
+    if (tc) {
+      const a = opt.box >= 1 && opt.radius === 0 ? 1 : clamp01(0.5 - sdRoundRect(px, py, c, c, tileHalf, r));
+      if (a > 0) { const na = a + A * (1 - a); R = (tc[0] * a + R * A * (1 - a)) / na; G = (tc[1] * a + G * A * (1 - a)) / na; B = (tc[2] * a + B * A * (1 - a)) / na; A = na; }
+    }
+    if (px > lo && px < hi && py > lo && py < hi) {
+      let d = Infinity; for (const g of segs) d = Math.min(d, segDist(px, py, g[0], g[1], g[2], g[3]));
+      const a = clamp01(hw + 0.5 - d);
+      if (a > 0) { const na = a + A * (1 - a); R = (lc[0] * a + R * A * (1 - a)) / na; G = (lc[1] * a + G * A * (1 - a)) / na; B = (lc[2] * a + B * A * (1 - a)) / na; A = na; }
+    }
+    const i = (y * size + x) * 4; buf[i] = Math.round(R); buf[i + 1] = Math.round(G); buf[i + 2] = Math.round(B); buf[i + 3] = Math.round(A * 255);
+  }
+  return encodePNG(size, size, buf);
+}
+/** Splash: a plain background with the tile in the centre (rendered directly at full size). */
+function renderSplash(size, bg) { return renderMark(size, { canvas: bg, box: 0.2, radius: 0.22 }); }
+function encodeICO(pngs) { // [{size, png}]
+  const head = Buffer.alloc(6); head.writeUInt16LE(0, 0); head.writeUInt16LE(1, 2); head.writeUInt16LE(pngs.length, 4);
+  let off = 6 + 16 * pngs.length; const entries = [];
+  for (const { size, png } of pngs) {
+    const e = Buffer.alloc(16); e[0] = size >= 256 ? 0 : size; e[1] = size >= 256 ? 0 : size; e[2] = 0; e[3] = 0;
+    e.writeUInt16LE(1, 4); e.writeUInt16LE(32, 6); e.writeUInt32LE(png.length, 8); e.writeUInt32LE(off, 12); off += png.length; entries.push(e);
+  }
+  return Buffer.concat([head, ...entries, ...pngs.map(p => p.png)]);
+}
+function encodeICNS(items) { // [{type, png}]
+  const parts = items.map(({ type, png }) => { const h = Buffer.alloc(8); h.write(type, 0, "ascii"); h.writeUInt32BE(png.length + 8, 4); return Buffer.concat([h, png]); });
+  const body = Buffer.concat(parts); const h = Buffer.alloc(8); h.write("icns", 0, "ascii"); h.writeUInt32BE(body.length + 8, 4);
+  return Buffer.concat([h, body]);
+}
+const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect x="32" y="32" width="448" height="448" rx="98" fill="${TOKENS.accent}"/><g transform="translate(117 117) scale(15.44)" fill="none" stroke="#fff" stroke-width="1.53" stroke-linecap="round"><path d="M0 18 18 0M0 9l9 9M9 0l9 9M0 0l18 18M9 18 18 9M0 9 9 0"/></g></svg>\n`;
+
+/** Write every committed icon set. Returns the list of files written. */
+function generateIcons() {
+  const written = [];
+  const put = (rel, data) => { const f = path.join(ROOT, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); written.push(rel); };
+  const cache = {}; const any = n => cache["a" + n] || (cache["a" + n] = renderMark(n));
+  // Web / PWA
+  put("app/assets/icons/icon.svg", ICON_SVG);
+  [16, 32, 192, 512].forEach(n => put(`app/assets/icons/icon-${n}.png`, any(n)));
+  put("app/assets/icons/maskable-512.png", renderMark(512, { box: 1, radius: 0, lattice: 0.5 }));
+  put("app/assets/icons/maskable-192.png", renderMark(192, { box: 1, radius: 0, lattice: 0.5 }));
+  put("app/assets/icons/apple-touch-icon.png", renderMark(180, { canvas: TOKENS.accent, box: 1, radius: 0, lattice: 0.56 }));
+  // Tauri (desktop/src-tauri/icons)
+  const T = "desktop/src-tauri/icons";
+  put(`${T}/32x32.png`, any(32)); put(`${T}/128x128.png`, any(128)); put(`${T}/128x128@2x.png`, any(256)); put(`${T}/icon.png`, any(512));
+  put(`${T}/tray.png`, renderMark(64, { box: 1, radius: 0.22, lattice: 0.66, stroke: 0.11 }));
+  [30, 44, 71, 89, 107, 142, 150, 284, 310].forEach(n => put(`${T}/Square${n}x${n}Logo.png`, any(n)));
+  put(`${T}/StoreLogo.png`, any(50));
+  put(`${T}/icon.ico`, encodeICO([16, 24, 32, 48, 64, 256].map(n => ({ size: n, png: any(n) }))));
+  put(`${T}/icon.icns`, encodeICNS([["ic11", 32], ["ic12", 64], ["ic07", 128], ["ic13", 256], ["ic08", 256], ["ic14", 512], ["ic09", 512], ["ic10", 1024]].map(([type, n]) => ({ type, png: any(n) }))));
+  // Capacitor (mobile/resources) — consumed by mobile/scripts/setup-native.js and @capacitor/assets
+  const M = "mobile/resources";
+  put(`${M}/icon-only.png`, renderMark(1024, { canvas: TOKENS.accent, box: 1, radius: 0, lattice: 0.56 }));
+  put(`${M}/icon-foreground.png`, renderMark(1024, { tile: null, box: 1, lattice: 0.42 }));
+  put(`${M}/icon-background.png`, renderMark(1024, { canvas: TOKENS.accent, tile: null, lattice: 0, line: TOKENS.accent }));
+  put(`${M}/splash.png`, renderSplash(2732, TOKENS.bg));
+  put(`${M}/splash-dark.png`, renderSplash(2732, TOKENS.bgDark));
+  return written;
+}
+
+/* ======================================================================
+   HTML processing
+   ====================================================================== */
+/** Split the artifact fragment into leading head elements and the body. */
+function splitFragment(html) {
+  const headRe = /^\s*(<title>[\s\S]*?<\/title>|<meta\b[^>]*>|<link\b[^>]*>|<style\b[^>]*>[\s\S]*?<\/style>|<!--[\s\S]*?-->)/i;
+  let rest = html; const head = [];
+  for (let m; (m = rest.match(headRe));) { head.push(m[1]); rest = rest.slice(m[0].length); }
+  return { head, body: rest.trim() };
+}
+function vendorSrcFor(url) {
+  const v = VENDOR.find(x => new RegExp(`(^|[/@])${x.pkg}(@|/)`, "i").test(url.replace(/^https?:\/\/[^/]+/, "")));
+  return v ? `vendor/${v.file}` : null;
+}
+function platformScript(target) {
+  const build = { target, version: PKG.version, googleClientId: process.env.TRELLIS_GOOGLE_CLIENT_ID || "" };
+  const plat = target === "mobile"
+    ? `(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === "ios") ? "ios" : "android"`
+    : JSON.stringify(TARGETS[target].platform);
+  return `<script>window.TRELLIS_PLATFORM = ${plat};window.TRELLIS_BUILD = ${JSON.stringify(build)};</script>`;
+}
+/**
+ * Build the full document for a target.
+ * @returns {{html: string, scripts: string[]}} scripts = local script paths referenced
+ */
+function buildHTML(fragment, target, extras = {}) {
+  const isDoc = /^\s*<!doctype/i.test(fragment);
+  let head, body;
+  if (isDoc) { const m = fragment.match(/<head[^>]*>([\s\S]*?)<\/head>[\s\S]*?<body[^>]*>([\s\S]*?)<\/body>/i); head = m ? [m[1].trim()] : []; body = m ? m[2].trim() : fragment; head = head.filter(h => !/<meta charset|name="viewport"/i.test(h)); }
+  else ({ head, body } = splitFragment(fragment));
+  // Rewrite CDN scripts to vendored copies.
+  body = body.replace(/<script\b([^>]*?)\bsrc="(https?:\/\/[^"]+)"([^>]*)><\/script>/gi, (all, a, src, b) => { const v = vendorSrcFor(src); return v ? `<script${a}src="${v}"${b}></script>` : all; });
+  head = head.map(h => h.replace(/<script\b([^>]*?)\bsrc="(https?:\/\/[^"]+)"([^>]*)><\/script>/gi, (all, a, src, b) => { const v = vendorSrcFor(src); return v ? `<script${a}src="${v}"${b}></script>` : all; }));
+  const has = f => new RegExp(`src="${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`).test(body);
+  // Optional modules from parallel work: make sure builds load them even if index.html doesn't yet.
+  if (extras.storage && !has("js/storage.js")) body = body.replace(/(<script\b[^>]*src="js\/core\.js"[^>]*><\/script>)/, `<script src="js/storage.js"></script>\n$1`);
+  const after = [];
+  if (extras.sync && !has("js/sync.js")) after.push(`<script src="js/sync.js"></script>`);
+  if (extras.syncHttp) after.push(`<script src="js/trellis-sync-http.js"></script>`);
+  if (target !== "web") after.push(`<script src="js/platform.js"></script>`);
+  if (after.length) {
+    if (!/src="js\/core\.js"/.test(body)) throw new Error("app/index.html has no js/core.js script tag");
+    body = body.replace(/(<script\b[^>]*src="js\/core\.js"[^>]*><\/script>)/, `$1\n${after.join("\n")}`);
+  }
+  if (target !== "web") body = body.replace(/<script\b/, `${platformScript(target)}\n<script`);
+  if (target === "pwa") body += `\n<script>if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>`;
+  const title = head.find(h => /^<title>/i.test(h)) || "<title>Trellis Tasks</title>";
+  const rest = head.filter(h => h !== title);
+  const meta = [
+    `<meta charset="utf-8">`,
+    `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">`,
+    title,
+    `<meta name="description" content="Trellis Tasks: a GTD task manager that works offline.">`,
+    `<meta name="theme-color" content="${TOKENS.bg}" media="(prefers-color-scheme: light)">`,
+    `<meta name="theme-color" content="${TOKENS.bgDark}" media="(prefers-color-scheme: dark)">`,
+    `<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">`,
+    `<link rel="icon" href="assets/icons/icon-32.png" sizes="32x32" type="image/png">`,
+    `<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">`,
+  ];
+  if (target === "pwa") meta.push(`<link rel="manifest" href="manifest.webmanifest">`, `<meta name="apple-mobile-web-app-capable" content="yes">`, `<meta name="mobile-web-app-capable" content="yes">`, `<meta name="apple-mobile-web-app-title" content="Trellis">`);
+  const html = `<!doctype html>\n<html lang="en">\n<head>\n${meta.join("\n")}\n${rest.join("\n")}\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/gi)].map(m => m[1]).filter(s => !/^https?:/i.test(s));
+  return { html, scripts };
+}
+
+function manifest() {
+  return {
+    id: "./", name: "Trellis Tasks", short_name: "Trellis", description: "A GTD task manager that works offline.",
+    start_url: "./", scope: "./", display: "standalone", display_override: ["window-controls-overlay", "standalone"], orientation: "any",
+    theme_color: TOKENS.bg, background_color: TOKENS.bg, categories: ["productivity"],
+    icons: [
+      { src: "assets/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "assets/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "assets/icons/maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: "assets/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "assets/icons/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+    ],
+    share_target: { action: "./?share-target=1", method: "GET", params: { title: "title", text: "text", url: "url" } },
+    protocol_handlers: [{ protocol: "web+trellis", url: "./?link=%s" }],
+    shortcuts: [{ name: "Inbox", url: "./#inbox" }, { name: "Today's Focus", url: "./#focus" }],
+  };
+}
+function offlineHTML() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trellis is offline</title>
+<style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 system-ui,sans-serif;background:${TOKENS.bg};color:#17201B}
+@media (prefers-color-scheme:dark){body{background:${TOKENS.bgDark};color:#E4E9E5}}main{max-width:360px;padding:24px;text-align:center}img{width:72px;height:72px}button{font:inherit;padding:8px 14px;border-radius:9px;border:0;background:${TOKENS.accent};color:#fff;cursor:pointer}</style></head>
+<body><main><img src="assets/icons/icon.svg" alt=""><h1>You're offline</h1><p>Trellis hasn't finished saving itself on this device yet. Connect once and reload; after that it opens without a connection.</p><button onclick="location.reload()">Try again</button></main></body></html>\n`;
+}
+function serviceWorker(cacheName, files) {
+  return `/* Trellis service worker: cache-first app shell. Generated by scripts/build-web.js. */
+"use strict";
+const CACHE = ${JSON.stringify(cacheName)};
+const SHELL = ${JSON.stringify(files, null, 0)};
+const FONT_CACHE = "trellis-fonts-v1";
+self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== FONT_CACHE && k.startsWith("trellis-")).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener("message", e => { if (e.data === "skip-waiting") self.skipWaiting(); });
+self.addEventListener("fetch", e => {
+  const req = e.request; if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin === self.location.origin) {
+    if (req.mode === "navigate") {
+      e.respondWith(caches.open(CACHE).then(c => c.match("./index.html").then(hit => hit || fetch(req).catch(() => c.match("./offline.html")))));
+      return;
+    }
+    e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => {
+      if (res.ok && res.type === "basic") { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      return res;
+    })));
+    return;
+  }
+  if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
+    e.respondWith(caches.open(FONT_CACHE).then(c => c.match(req).then(hit => {
+      const net = fetch(req).then(res => { if (res.ok || res.type === "opaque") c.put(req, res.clone()); return res; }).catch(() => hit);
+      return hit || net;
+    })));
+  }
+  // Anything else (sync servers, calendars, AI providers) goes straight to the network.
+});
+`;
+}
+function captureHTML() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quick capture</title>
+<style>:root{--bg:${TOKENS.bg};--fg:#17201B;--line:#D7DDD3;--accent:${TOKENS.accent};color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:${TOKENS.bgDark};--fg:#E4E9E5;--line:#2D3530;--accent:${TOKENS.accentDark}}}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+form{display:flex;flex-direction:column;gap:8px;padding:14px}label{font-size:12px;opacity:.75}
+input{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none}input:focus{border-color:var(--accent)}
+.hint{font-size:12px;opacity:.7;display:flex;justify-content:space-between}</style></head>
+<body><form id="f" autocomplete="off"><label for="t">Add to Trellis inbox</label><input id="t" autofocus placeholder="Call Ana fri 3pm @phone #work"><div class="hint"><span>Enter to add</span><span>Esc to close</span></div></form>
+<script>
+"use strict";
+const T = window.__TAURI__;
+const hide = () => { try { T.window.getCurrentWindow().hide(); } catch (e) { window.close(); } };
+document.getElementById("f").addEventListener("submit", async ev => {
+  ev.preventDefault(); const i = document.getElementById("t"); const text = i.value.trim(); if (!text) return;
+  try { await T.event.emitTo("main", "trellis://capture", { text }); } catch (e) { try { await T.core.invoke("capture_forward", { text }); } catch (e2) {} }
+  i.value = ""; hide();
+});
+addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+addEventListener("focus", () => document.getElementById("t").focus());
+</script></body></html>\n`;
+}
+
+/* ======================================================================
+   File helpers
+   ====================================================================== */
+function copyDir(src, dst, filter = () => true) {
+  if (!fs.existsSync(src)) return [];
+  const out = [];
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, e.name), d = path.join(dst, e.name);
+    if (!filter(s, e)) continue;
+    if (e.isDirectory()) out.push(...copyDir(s, d, filter).map(f => path.join(e.name, f)));
+    else { fs.mkdirSync(dst, { recursive: true }); fs.copyFileSync(s, d); out.push(e.name); }
+  }
+  return out;
+}
+function download(url) {
+  return new Promise((resolve, reject) => {
+    https.get(url, { headers: { "user-agent": "trellis-build" } }, res => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) return resolve(download(new URL(res.headers.location, url).href));
+      if (res.statusCode !== 200) return reject(new Error(`GET ${url} → ${res.statusCode}`));
+      const parts = []; res.on("data", d => parts.push(d)); res.on("end", () => resolve(Buffer.concat(parts)));
+    }).on("error", reject);
+  });
+}
+/** Make sure app/vendor/ holds every library (from node_modules, else the CDN once). */
+async function ensureVendor(log) {
+  const dir = path.join(APP, "vendor"); fs.mkdirSync(dir, { recursive: true });
+  for (const v of VENDOR) {
+    const dst = path.join(dir, v.file);
+    const nm = path.join(ROOT, "node_modules", v.pkg, v.from);
+    let ver = null; try { ver = JSON.parse(fs.readFileSync(path.join(ROOT, "node_modules", v.pkg, "package.json"), "utf8")).version; } catch (e) {}
+    if (fs.existsSync(nm) && ver === v.version) {
+      if (!fs.existsSync(dst) || !fs.readFileSync(dst).equals(fs.readFileSync(nm))) { fs.copyFileSync(nm, dst); log(`vendored ${v.pkg}@${v.version} from node_modules`); }
+    } else if (!fs.existsSync(dst)) {
+      const url = `https://cdn.jsdelivr.net/npm/${v.pkg}@${v.version}/${v.from}`;
+      fs.writeFileSync(dst, await download(url)); log(`vendored ${v.pkg}@${v.version} from ${url}`);
+    }
+  }
+}
+/** Wrap the self-hosted sync client (CommonJS or ESM) so it defines window.createSelfHostedProvider. */
+function wrapSyncClient(src) {
+  const names = [];
+  let code = src.replace(/^(\s*)export\s+((?:async\s+)?function\s*\*?\s*(\w+)|(?:const|let|var|class)\s+(\w+))/gm, (m, ws, decl, f, v) => { names.push([f || v, f || v]); return ws + decl; });
+  code = code.replace(/^\s*export\s+default\s+/m, "module.exports.default = ");
+  code = code.replace(/^\s*export\s*\{([^}]*)\}\s*;?/gm, (m, list) => { list.split(",").map(s => s.trim()).filter(Boolean).forEach(s => { const [a, b] = s.split(/\s+as\s+/); names.push([b || a, a]); }); return ""; });
+  const tail = names.map(([k, v]) => `module.exports.${k} = ${v};`).join("\n");
+  return `/* Wrapped from server/client/trellis-sync-http.js by scripts/build-web.js */\n(function () {\nvar module = { exports: {} }; var exports = module.exports;\n${code}\n${tail}\nvar m = module.exports; var f = m.createSelfHostedProvider || (m.default && m.default.createSelfHostedProvider) || (typeof m === "function" ? m : null);\nif (f && typeof window !== "undefined" && !window.createSelfHostedProvider) window.createSelfHostedProvider = f;\n})();\n`;
+}
+function sha(files, base) { const h = crypto.createHash("sha256"); files.sort().forEach(f => { h.update(f); h.update(fs.readFileSync(path.join(base, f))); }); return h.digest("hex").slice(0, 10); }
+
+/* ======================================================================
+   Build
+   ====================================================================== */
+async function build(targetArg = "web", opts = {}) {
+  const target = ALIASES[targetArg] || targetArg;
+  if (!TARGETS[target]) throw new Error(`Unknown target "${targetArg}". Use web, pwa, desktop, mobile (android/ios) or all.`);
+  const log = opts.quiet ? () => {} : m => console.log(`[build-web:${target}] ${m}`);
+  const out = path.resolve(ROOT, opts.out || TARGETS[target].out);
+  if (!fs.existsSync(path.join(APP, "assets", "icons", "icon-512.png"))) { log("generating icons"); generateIcons(); }
+  await ensureVendor(log);
+  fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+  // Copy app files (not tests or docs).
+  copyDir(path.join(APP, "js"), path.join(out, "js"), s => !/\.test\.js$|\.smoke\.js$/.test(s));
+  copyDir(path.join(APP, "vendor"), path.join(out, "vendor"));
+  copyDir(path.join(APP, "assets"), path.join(out, "assets"));
+  copyDir(path.join(APP, "locales"), path.join(out, "locales"));
+  if (target === "web") fs.rmSync(path.join(out, "js", "platform.js"), { force: true });
+  const extras = {
+    storage: fs.existsSync(path.join(APP, "js", "storage.js")),
+    sync: fs.existsSync(path.join(APP, "js", "sync.js")),
+    syncHttp: target !== "web" && fs.existsSync(path.join(ROOT, "server", "client", "trellis-sync-http.js")),
+  };
+  if (extras.syncHttp) fs.writeFileSync(path.join(out, "js", "trellis-sync-http.js"), wrapSyncClient(fs.readFileSync(path.join(ROOT, "server", "client", "trellis-sync-http.js"), "utf8")));
+  const { html, scripts } = buildHTML(fs.readFileSync(path.join(APP, "index.html"), "utf8"), target, extras);
+  fs.writeFileSync(path.join(out, "index.html"), html);
+  for (const s of scripts) if (!fs.existsSync(path.join(out, s))) throw new Error(`index.html references ${s}, which is missing from the build`);
+  if (target === "desktop") fs.writeFileSync(path.join(out, "capture.html"), captureHTML());
+  if (target === "pwa") {
+    fs.writeFileSync(path.join(out, "manifest.webmanifest"), JSON.stringify(manifest(), null, 2) + "\n");
+    fs.writeFileSync(path.join(out, "offline.html"), offlineHTML());
+    fs.writeFileSync(path.join(out, ".nojekyll"), "");
+    const files = listFiles(out).filter(f => f !== "sw.js" && f !== ".nojekyll");
+    const cacheName = `trellis-${PKG.version}-${sha(files, out)}`;
+    fs.writeFileSync(path.join(out, "sw.js"), serviceWorker(cacheName, ["./", ...files.map(f => "./" + f)]));
+    log(`service worker cache ${cacheName} (${files.length} files)`);
+  }
+  log(`wrote ${path.relative(ROOT, out)}`);
+  return out;
+}
+function listFiles(dir, base = dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? listFiles(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name)).split(path.sep).join("/")]);
+}
+
+module.exports = { build, buildHTML, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
+
+if (require.main === module) {
+  const args = process.argv.slice(2); const oi = args.indexOf("--out"); const out = oi >= 0 ? args.splice(oi, 2)[1] : undefined;
+  const t = args[0] || "web";
+  (async () => {
+    if (t === "icons") { const w = generateIcons(); console.log(`[build-web] wrote ${w.length} icon files`); return; }
+    if (t === "all") { for (const k of Object.keys(TARGETS)) await build(k); return; }
+    await build(t, { out });
+  })().catch(e => { console.error(`[build-web] ${e.message}`); process.exit(1); });
+}
