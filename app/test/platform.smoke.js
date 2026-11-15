@@ -222,6 +222,13 @@ async function main() {
           getPending: async () => ({ notifications: L.scheduled.filter(n => !L.cancelled.includes(n.id)).map(n => ({ id: n.id, schedule: n.schedule, extra: n.extra })) }),
           schedule: async o => { L.scheduled.push(...o.notifications); return {}; }, cancel: async o => { L.cancelled.push(...o.notifications.map(n => n.id)); }, addListener: (ev, fn) => { L.listeners[ev] = fn; return { remove() {} }; } },
         App: { addListener: () => ({ remove() {} }), getLaunchUrl: async () => ({ url: "trellis://add?text=Shared%20from%20Android" }) },
+        Preferences: { _s: {}, async get(o) { return { value: this._s[o.key] ?? null }; }, async set(o) { this._s[o.key] = o.value; }, async remove(o) { delete this._s[o.key]; } },
+        CapacitorHttp: { request: async o => {
+          (window.__http = window.__http || []).push(o);
+          if (/\.ics$/.test(o.url)) return { status: 200, headers: {}, data: "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x1\r\nSUMMARY:Dentist\r\nDTSTART;VALUE=DATE:20261120\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n" };
+          if (/\/v1\/messages$/.test(o.url)) return { status: 200, headers: {}, data: JSON.stringify({ stop_reason: "end_turn", content: [{ type: "text", text: '```json\n["Find the form","Book a slot"]\n```' }] }) };
+          return { status: 404, headers: {}, data: "" };
+        } },
       } };
     });
     const cp = await cctx.newPage(); watch(cp, "capacitor");
@@ -237,6 +244,34 @@ async function main() {
     await cp.waitForTimeout(2000);
     ok(await cp.evaluate(id => S.tasks[id].status === "done", cdue.id), "Done action completes the task");
     ok(await cp.evaluate(id => window.__ln.cancelled.includes(window.__ln.scheduled.find(x => x.extra.taskId === id).id), cdue.id), "stale notification cancelled after completion");
+    // Calendar feed through native HTTP + the overlay registry.
+    const cal = await cp.evaluate(async () => {
+      const c = TrellisPlatform.config(); c.ics.feeds = [{ id: "f1", url: "webcal://cal.example.com/basic.ics", name: "Family" }]; TrellisPlatform.saveConfig();
+      await TrellisPlatform.refreshIcs(true);
+      const ov = (window.TRELLIS_CALENDAR_OVERLAYS || [])[0];
+      return { direct: externalCalendarEvents("2026-11-01", "2026-11-30"), viaOverlay: ov ? ov("2026-11-20", "2026-11-20") : null, url: window.__http.find(r => /\.ics$/.test(r.url)).url };
+    });
+    eq(cal.url, "https://cal.example.com/basic.ics", "webcal:// fetched as https://");
+    ok(cal.direct.length === 1 && cal.direct[0].title === "Dentist" && cal.direct[0].allDay && cal.direct[0].source === "Family", "externalCalendarEvents returns feed events");
+    ok(cal.viaOverlay && cal.viaOverlay.length === 1, "TRELLIS_CALENDAR_OVERLAYS entry works");
+    // Bring-your-own AI key → CAP.sample adapter.
+    ok(await cp.evaluate(() => CAP.sample === null), "no AI until the user enables it");
+    const ai = await cp.evaluate(async () => {
+      const c = TrellisPlatform.config(); c.ai = { enabled: true, provider: "anthropic", baseUrl: "", model: "" }; TrellisPlatform.saveConfig();
+      await TrellisPlatform.secrets.set("ai-key", "sk-test"); TrellisPlatform.applyAI();
+      const same = CAP.sample === window.TRELLIS_AI; const out = await CAP.sample.json("Break down: renew passport");
+      const req = window.__http.find(r => /\/v1\/messages$/.test(r.url)); const body = JSON.parse(req.data);
+      c.ai.enabled = false; TrellisPlatform.applyAI();
+      return { same, out, url: req.url, key: req.headers["x-api-key"], model: body.model, off: CAP.sample === null };
+    });
+    ok(ai.same, "CAP.sample set to the BYO adapter");
+    eq(ai.out, ["Find the form", "Book a slot"], "AI JSON parsed from the reply");
+    ok(ai.url === "https://api.anthropic.com/v1/messages" && ai.key === "sk-test" && ai.model === "claude-opus-5-5", "Anthropic request shape");
+    ok(ai.off, "turning AI off removes the adapter");
+    // Settings section in an app shows the app-only controls.
+    await cp.evaluate(() => ACT.settings()); await cp.waitForTimeout(200);
+    const secText = await cp.evaluate(() => { const d = document.querySelector('#modalWrap [data-sec="native"]'); d.open = true; return d.textContent; });
+    ok(/Calendar feeds/.test(secText) && /AI with your own key/.test(secText) && /Google Drive/.test(secText), "app settings section lists calendar feeds, AI and Drive");
     await cctx.close();
 
     eq(errs, [], "no page errors");
