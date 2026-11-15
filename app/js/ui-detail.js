@@ -4,8 +4,35 @@ const WD_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function openDrawer(id) { S.openId = id; $("#drawer").hidden = false; $("#scrim").hidden = false; S.ui.drawerMenu = false; S.ui.relQuery = ""; renderDrawer(); scheduleRender(); }
 function closeDrawer() { const t = S.tasks[S.openId]; if (t && debTimers[t.id]) saveTask(t); S.openId = null; $("#drawer").hidden = true; $("#scrim").hidden = true; scheduleRender(); }
 const dPart = s => (s ? s.slice(0, 10) : ""), tPart = s => (s && s.length > 10 ? s.slice(11, 16) : "");
-function dateField(label, f, t, hint) {
-  return `<label for="d-${f}">${label}</label><div class="hstack"><input id="d-${f}" type="date" class="ctl" data-f="${f}" data-part="date" value="${dPart(t[f])}" ${hint ? `title="${esc(hint)}"` : ""}><input type="time" class="ctl" data-f="${f}" data-part="time" value="${tPart(t[f])}" aria-label="${label} time" style="flex:0 1 112px;min-width:96px">${t[f] ? `<button class="icon-btn sm" data-act="d-clear" data-v="${f}" aria-label="Clear ${label}">${ic("x")}</button>` : ""}</div>`;
+function dateField(label, f, t, hint, quick) {
+  return `<label for="d-${f}">${label}</label><div class="${quick ? "d-datecol" : "hstack"}">${quick ? `<div class="hstack">` : ""}<input id="d-${f}" type="date" class="ctl" data-f="${f}" data-part="date" value="${dPart(t[f])}" ${hint ? `title="${esc(hint)}"` : ""}><input type="time" class="ctl" data-f="${f}" data-part="time" value="${tPart(t[f])}" aria-label="${label} time" style="flex:0 1 112px;min-width:96px">${t[f] ? `<button class="icon-btn sm" data-act="d-clear" data-v="${f}" aria-label="Clear ${label}">${ic("x")}</button>` : ""}</div>${quick ? `${qdateChips(f, t)}</div>` : ""}`;
+}
+/* i18n with English fallback (strings are listed for the i18n owner; missing keys fall back here) */
+const DT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
+/* Mindwtr-style quick date picks beside date fields */
+const QDATES = [["today", "drawer.q.today", "Today"], ["tomorrow", "drawer.q.tomorrow", "Tomorrow"], ["week", "drawer.q.nextWeek", "Next week"], ["month", "drawer.q.nextMonth", "Next month"], ["clear", "drawer.q.clear", "Clear"]];
+function qdateValue(k, cur) {
+  const T = today(); const d = k === "today" ? T : k === "tomorrow" ? addDays(T, 1) : k === "week" ? addDays(T, 7) : k === "month" ? addMonths(T, 1) : null;
+  if (!d) return null; const tm = tPart(cur); return tm ? `${d}T${tm}` : d;
+}
+function qdateChips(f, t) {
+  const cur = t[f] ? dPart(t[f]) : "";
+  return `<div class="qdates" role="group" aria-label="${esc(DT("drawer.q.label", "Quick dates"))}">${QDATES.filter(([k]) => k !== "clear" || t[f]).map(([k, key, fb]) => `<button class="chip btnchip ${k !== "clear" && cur && dPart(qdateValue(k, "")) === cur ? "on" : ""}" data-act="d-qdate" data-f="${f}" data-v="${k}">${esc(DT(key, fb))}</button>`).join("")}</div>`;
+}
+/* Collapsible editor groups (Basic, Scheduling, Organization, Details); open state remembered on this device */
+const DSEC_KEY = "trellis.drawer.sections";
+function dsecState() { if (S.ui.dsec) return S.ui.dsec; let v = {}; try { v = JSON.parse(localStorage.getItem(DSEC_KEY) || "{}") || {}; } catch (e) {} return (S.ui.dsec = v); }
+function dsecOpen(key, filled) { const st = dsecState(); return key in st ? !!st[key] : (key === "basic" || key === "details" || !!filled); }
+function dsecSummary(key, t) {
+  const bits = [];
+  if (key === "scheduling") { if (t.due) bits.push(DT("drawer.sum.due", "Due {when}", { when: fmtWhen(t.due) })); if (t.start) bits.push(DT("drawer.sum.start", "Starts {when}", { when: fmtWhen(t.start) })); if (t.reviewAt) bits.push(DT("drawer.sum.review", "Review {when}", { when: fmtDate(t.reviewAt) })); if (t.recurrence) bits.push(DT("drawer.sum.repeats", "Repeats")); }
+  if (key === "organization") { if (t.assignee) bits.push(t.assignee); if (t.energy) bits.push(t.energy); if (t.estimate) bits.push(fmtEst(t.estimate)); if (t.location) bits.push(t.location); }
+  if (key === "details") { if ((t.steps || []).length) bits.push(`${t.steps.filter(s => s.done).length}/${t.steps.length}`); if (t.notes) bits.push(DT("drawer.sum.notes", "Notes")); if ((t.links || []).length + (t.attachments || []).length) bits.push(DT("drawer.sum.files", "{count} links/files", { count: (t.links || []).length + (t.attachments || []).length })); if ((t.comments || []).length) bits.push(DT("drawer.sum.comments", "{count} comments", { count: t.comments.length })); }
+  return bits.join(" · ");
+}
+function dsec(key, title, filled, body, summary) {
+  const open = dsecOpen(key, filled);
+  return `<section class="dsec ${open ? "open" : ""}" data-dsec="${key}"><button type="button" class="dsec-h" data-act="d-sec" data-v="${key}" aria-expanded="${open}">${ic("arrowr")}<span class="dsec-t">${esc(title)}</span>${!open && summary ? `<span class="dsec-sum">${esc(summary)}</span>` : ""}</button>${open ? `<div class="dsec-b">${body}</div>` : ""}</section>`;
 }
 function recurEditor(t) {
   const r = t.recurrence;
@@ -69,60 +96,80 @@ function renderDrawer() {
       <button class="icon-btn" data-act="d-menu" aria-label="More actions">${ic("dots")}</button>
       <button class="icon-btn" data-act="close-drawer" aria-label="Close details">${ic("x")}</button></div>
     ${S.ui.drawerMenu ? `<div class="menu" style="right:12px;top:52px">
+      <button data-act="d-copy-title">${ic("copy")}${esc(DT("drawer.copyTitle", "Copy title"))}</button>
+      <button data-act="d-copy-details">${ic("note")}${esc(DT("drawer.copyDetails", "Copy details"))}</button>
+      <button data-act="d-copy-link">${ic("link")}${esc(DT("drawer.copyLink", "Copy link"))}</button>
+      <hr>
       <button data-act="d-dup">${ic("copy")}Duplicate</button>
-      <button data-act="d-backdate">${ic("history")}Complete as of an earlier time…</button>
+      ${isDoneStatus(t) && t.completedAt ? `<button data-act="d-done-edit">${ic("history")}${esc(DT("drawer.editCompleted", "Change when this was completed"))}</button>` : `<button data-act="d-backdate">${ic("history")}Complete as of an earlier time…</button>`}
       ${t.status !== "archived" ? `<button data-act="d-archive">${ic("archive")}Archive</button>` : ""}
       ${!t.cancelled ? `<button data-act="d-cancel">${ic("x")}Cancel task</button>` : ""}
       <button data-act="d-checklist-reset">${ic("steps")}Reset checklist</button>
       <button data-act="d-to-project">${ic("folder")}Create project from task</button>
       <hr>${t.deletedAt ? `<button data-act="d-restore">${ic("review")}Restore from Trash</button>` : `<button class="danger" data-act="d-trash">${ic("trash")}Move to Trash</button>`}</div>` : ""}
+    ${S.ui.doneEdit === t.id && t.completedAt ? `<div class="banner" style="margin:10px 16px 0">${esc(DT("drawer.completedAt", "Completed at"))} <input type="datetime-local" id="d-done-at" class="ctl" value="${stamp(new Date(t.completedAt))}" max="${nowStr()}" style="width:auto"> <button class="btn sm primary" data-act="d-done-save">${esc(DT("drawer.save", "Save"))}</button> <button class="btn sm" data-act="d-done-x">${esc(DT("drawer.cancel", "Cancel"))}</button></div>` : ""}
     ${S.ui.backdate ? `<div class="banner" style="margin:10px 16px 0">Completed at <input type="datetime-local" id="d-backdate" class="ctl" value="${nowStr()}" style="width:auto"> <button class="btn sm primary" data-act="d-backdate-ok">Complete</button> <button class="btn sm" data-act="d-backdate-x">Cancel</button></div>` : ""}
     ${ro ? `<div class="banner" style="margin:10px 16px 0">This project is archived, so its tasks are read-only.</div>` : ""}
-    <div class="d-body" ${ro ? "inert" : ""}>
+    ${!ro && t.status === "archived" && !t.deletedAt ? `<div class="banner d-archived" style="margin:10px 16px 0">${ic("archive")}<span>${esc(t.cancelled ? DT("drawer.archivedCancelled", "Cancelled and archived. It's read-only here.") : DT("drawer.archivedRo", "Archived. It's read-only here."))}</span><button class="btn sm" data-act="hist-restore" data-id="${t.id}">${esc(DT("drawer.restoreInbox", "Restore to Inbox"))}</button></div>` : ""}
+    <div class="d-body" ${ro || (t.status === "archived" && !t.deletedAt) ? "inert" : ""}>
       <div class="d-title"><button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="Complete" style="${done ? `background:var(--${prioClass(t.priority)});color:var(--surface)` : ""}">${ic("check")}</button><textarea id="d-title" data-f="title" rows="1" aria-label="Task title">${esc(t.title)}</textarea></div>
       <button class="myday-btn ${t.myDay === T ? "on" : ""}" data-act="myday-toggle" data-id="${t.id}">${ic("sun")}${t.myDay === T ? "Added to My Day" : "Add to My Day"}</button>
-      <div class="fields">
+      ${(() => {
+        const people = `<datalist id="peopleList">${(st.people || []).map(x => `<option value="${esc(x.name)}">`).join("")}</datalist>`;
+        const kanbanCols = p ? (p.views || []).filter(v => v.kind === "kanban" && v.buckets && v.buckets.length) : [];
+        const basic = `<div class="fields">
         <label for="d-status">Status</label><select id="d-status" class="ctl" data-f="status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${t.status === k ? "selected" : ""}>${v}</option>`).join("")}</select>
-        <label for="d-assignee">${t.status === "waiting" ? "Waiting on" : "Assigned to"}</label><input id="d-assignee" class="ctl" data-f="assignee" list="peopleList" value="${esc(t.assignee || "")}" placeholder="Person"><datalist id="peopleList">${(st.people || []).map(x => `<option value="${esc(x.name)}">`).join("")}</datalist>
         <label for="d-proj">Project</label><select id="d-proj" class="ctl" data-f="projectId"><option value="">No project</option>${projOpts}</select>
         ${p && (p.sections || []).length ? `<label for="d-sec">Section</label><select id="d-sec" class="ctl" data-f="sectionId"><option value="">No section</option>${p.sections.map(s => `<option value="${s.id}" ${t.sectionId === s.id ? "selected" : ""}>${esc(s.title || s.name || "Untitled section")}</option>`).join("")}</select>` : ""}
-        ${p ? (p.views || []).filter(v => v.kind === "kanban" && v.buckets && v.buckets.length).map(v => `<label>${esc(v.title)} column</label><select class="ctl" data-f="bucket" data-view="${v.id}">${v.buckets.map(b => `<option value="${b.id}" ${(t.buckets || {})[v.id] === b.id ? "selected" : ""}>${esc(b.name)}${b.id === v.doneBucket ? " (done)" : ""}</option>`).join("")}</select>`).join("") : ""}
         ${!p ? `<label for="d-area">Area</label><select id="d-area" class="ctl" data-f="areaId"><option value="">No area</option>${(st.areas || []).map(a => `<option value="${a.id}" ${t.areaId === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>` : ""}
-        ${t.status === "someday" && (st.somedaySections || []).length ? `<label>Someday section</label><select class="ctl" data-f="somedaySection"><option value="">Unsorted</option>${st.somedaySections.map(s => `<option value="${s.id}" ${t.somedaySection === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>` : ""}
-        ${st.priorities ? `<label>Priority</label><div class="seg">${prioChoices().map(([v, l]) => `<button class="${(t.priority || 0) === v || (st.priorityStyle === "todoist" && v === 0 && t.priority === 1) ? "on" : ""} prio ${prioClass(v)}" data-act="d-prio" data-v="${v}">${l}</button>`).join("")}</div>` : ""}
-        ${dateField("Due", "due", t)}
-        ${dateField("Start / defer", "start", t, "Hidden from Focus and Next Actions until this date")}
-        <label>Start lead</label><div class="hstack"><select class="ctl" data-f="relStart" aria-label="Start relative to due"><option value="">Set start by hand</option>${[[0, "day", "On the due date"], [-1, "day", "1 day before due"], [-2, "day", "2 days before due"], [-3, "day", "3 days before due"], [-1, "week", "1 week before due"], [-2, "week", "2 weeks before due"], [-1, "hour", "1 hour before due"], [-3, "hour", "3 hours before due"]].map(([a, u, l]) => `<option value="${a}:${u}" ${t.relStart && t.relStart.amount === a && t.relStart.unit === u ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-        ${dateField("End", "end", t, "Planned end of work (Gantt)")}
-        ${dateField("Review", "reviewAt", t, "Tickler: shows in Review Due on this date")}
-        <label>Repeat</label>${recurEditor(t)}
-        <label>Reminders</label>${remindersEditor(t)}
         <label>Contexts</label><div class="hstack">${allContexts().map(c => `<button class="chip btnchip ${(t.contexts || []).includes(c) ? "on" : ""}" data-act="d-ctx" data-v="${esc(c)}">@${esc(c)}</button>`).join("")}<input class="ctl" id="d-newctx" placeholder="+ context" style="flex:0 1 110px;min-width:90px;padding:2px 8px;border-radius:999px" aria-label="New context"></div>
         <label>Tags</label><div class="hstack">${allTags().map(l => `<button class="chip btnchip ${(t.tags || []).includes(l) ? "on" : ""}" data-act="d-tag" data-v="${esc(l)}" style="color:${esc(tagColor(l))}">#${esc(l)}</button>`).join("")}<input class="ctl" id="d-newtag" placeholder="+ tag" style="flex:0 1 110px;min-width:90px;padding:2px 8px;border-radius:999px" aria-label="New tag"></div>
+        ${st.priorities ? `<label>Priority</label><div class="seg">${prioChoices().map(([v, l]) => `<button class="${(t.priority || 0) === v || (st.priorityStyle === "todoist" && v === 0 && t.priority === 1) ? "on" : ""} prio ${prioClass(v)}" data-act="d-prio" data-v="${v}">${l}</button>`).join("")}</div>` : ""}
+        </div>`;
+        const sched = `<div class="fields">
+        ${dateField("Due", "due", t, null, true)}
+        ${dateField("Start / defer", "start", t, "Hidden from Focus and Next Actions until this date", true)}
+        <label>Start lead</label><div class="hstack"><select class="ctl" data-f="relStart" aria-label="Start relative to due"><option value="">Set start by hand</option>${[[0, "day", "On the due date"], [-1, "day", "1 day before due"], [-2, "day", "2 days before due"], [-3, "day", "3 days before due"], [-1, "week", "1 week before due"], [-2, "week", "2 weeks before due"], [-1, "hour", "1 hour before due"], [-3, "hour", "3 hours before due"]].map(([a, u, l]) => `<option value="${a}:${u}" ${t.relStart && t.relStart.amount === a && t.relStart.unit === u ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        ${dateField("Review", "reviewAt", t, "Tickler: shows in Review Due on this date", true)}
+        ${dateField("End", "end", t, "Planned end of work (Gantt)")}
+        <label>Repeat</label>${recurEditor(t)}
+        <label>Reminders</label>${remindersEditor(t)}
+        </div>`;
+        const org = `<div class="fields">
+        <label for="d-assignee">${t.status === "waiting" ? "Waiting on" : "Assigned to"}</label><input id="d-assignee" class="ctl" data-f="assignee" list="peopleList" value="${esc(t.assignee || "")}" placeholder="Person">${people}
         <label>Energy</label><div class="seg">${["low", "medium", "high"].map(e => `<button class="${t.energy === e ? "on" : ""}" data-act="d-energy" data-v="${e}">${e}</button>`).join("")}</div>
         <label for="d-est">Time estimate</label><div class="hstack"><select id="d-est" class="ctl" data-f="estimate"><option value="">None</option>${ESTIMATES.map(m => `<option value="${m}" ${t.estimate === m ? "selected" : ""}>${m === 300 ? "4hr+" : fmtEst(m)}</option>`).join("")}${t.estimate && !ESTIMATES.includes(t.estimate) ? `<option value="${t.estimate}" selected>${fmtEst(t.estimate)} (custom)</option>` : ""}</select><input type="number" min="1" class="ctl" style="flex:0 0 90px;min-width:0" data-f="estimateCustom" placeholder="min" aria-label="Custom minutes"></div>
-        <label for="d-pct">Progress</label><div class="hstack"><input id="d-pct" type="range" min="0" max="100" step="10" data-f="percent" value="${t.percent || 0}" style="flex:1;accent-color:var(--accent)"><span class="mono" id="d-pctv" style="width:40px;text-align:right">${t.percent || 0}%</span></div>
-        <label>Colour</label><div class="swatches"><button class="swatch ${!t.color ? "on" : ""}" style="background:var(--surface-2)" data-act="d-color" data-v="" aria-label="No colour"></button>${PALETTE.map(c => `<button class="swatch ${t.color === c ? "on" : ""}" style="background:${c}" data-act="d-color" data-v="${c}" aria-label="Colour ${c}"></button>`).join("")}</div>
         <label for="d-loc">Location</label><input id="d-loc" class="ctl" data-f="location" value="${esc(t.location || "")}" placeholder="Where">
+        <label>Colour</label><div class="swatches"><button class="swatch ${!t.color ? "on" : ""}" style="background:var(--surface-2)" data-act="d-color" data-v="" aria-label="No colour"></button>${PALETTE.map(c => `<button class="swatch ${t.color === c ? "on" : ""}" style="background:${c}" data-act="d-color" data-v="${c}" aria-label="Colour ${c}"></button>`).join("")}</div>
+        <label for="d-pct">Progress</label><div class="hstack"><input id="d-pct" type="range" min="0" max="100" step="10" data-f="percent" value="${t.percent || 0}" style="flex:1;accent-color:var(--accent)"><span class="mono" id="d-pctv" style="width:40px;text-align:right">${t.percent || 0}%</span></div>
+        ${t.status === "someday" && (st.somedaySections || []).length ? `<label>Someday section</label><select class="ctl" data-f="somedaySection"><option value="">Unsorted</option>${st.somedaySections.map(s => `<option value="${s.id}" ${t.somedaySection === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>` : ""}
+        ${kanbanCols.map(v => `<label>${esc(v.title)} column</label><select class="ctl" data-f="bucket" data-view="${v.id}">${v.buckets.map(b => `<option value="${b.id}" ${(t.buckets || {})[v.id] === b.id ? "selected" : ""}>${esc(b.name)}${b.id === v.doneBucket ? " (done)" : ""}</option>`).join("")}</select>`).join("")}
         ${t.timeSpent ? `<label>Time spent</label><span>${fmtEst(t.timeSpent)}</span>` : ""}
-      </div>
-      <div><div class="section-t" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Checklist${(t.steps || []).length ? ` <span class="mono">${t.steps.filter(s => s.done).length}/${t.steps.length}</span>` : ""}</span><span class="hstack"><label class="switch" style="font-size:12px;text-transform:none;letter-spacing:0"><input type="checkbox" data-f="taskMode" ${t.taskMode === "list" ? "checked" : ""}>List mode</label>${CAP.sample ? `<button class="btn sm ai-btn" data-act="ai-steps" style="text-transform:none;letter-spacing:0">${ic("spark")}Suggest steps</button>` : ""}</span></div><div class="steps">${(t.steps || []).map(s => `<div class="step ${s.done ? "done" : ""}"><input type="checkbox" data-f="stepDone" data-sid="${s.id}" ${s.done ? "checked" : ""} aria-label="Step done"><input type="text" data-f="stepText" data-sid="${s.id}" value="${esc(s.text)}" aria-label="Step"><button class="icon-btn sm" data-act="del-step" data-v="${s.id}" aria-label="Remove step">${ic("x")}</button></div>`).join("")}
-        <div class="step"><span style="width:16px;color:var(--accent)">${ic("plus")}</span><input type="text" id="d-newstep" placeholder="Add a step" aria-label="Add a step"></div></div></div>
-      <div>${(() => { const md = typeof notesMarkdownHTML === "function"; const nm = S.ui.notesMode || (S.ui.notesMode = {}); const preview = md && (t.notes || "").trim() && nm[t.id] !== "edit";
+        </div>`;
+        const steps = `<div><div class="section-t" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Checklist${(t.steps || []).length ? ` <span class="mono">${t.steps.filter(s => s.done).length}/${t.steps.length}</span>` : ""}</span><span class="hstack"><label class="switch" style="font-size:12px;text-transform:none;letter-spacing:0"><input type="checkbox" data-f="taskMode" ${t.taskMode === "list" ? "checked" : ""}>List mode</label>${CAP.sample ? `<button class="btn sm ai-btn" data-act="ai-steps" style="text-transform:none;letter-spacing:0">${ic("spark")}Suggest steps</button>` : ""}</span></div><div class="steps">${(t.steps || []).map(s => `<div class="step ${s.done ? "done" : ""}"><input type="checkbox" data-f="stepDone" data-sid="${s.id}" ${s.done ? "checked" : ""} aria-label="Step done"><input type="text" data-f="stepText" data-sid="${s.id}" value="${esc(s.text)}" aria-label="Step"><button class="icon-btn sm" data-act="del-step" data-v="${s.id}" aria-label="Remove step">${ic("x")}</button></div>`).join("")}
+        <div class="step"><span style="width:16px;color:var(--accent)">${ic("plus")}</span><input type="text" id="d-newstep" placeholder="Add a step" aria-label="Add a step"></div></div></div>`;
+        const notes = `<div>${(() => { const md = typeof notesMarkdownHTML === "function"; const nm = S.ui.notesMode || (S.ui.notesMode = {}); const preview = md && (t.notes || "").trim() && nm[t.id] !== "edit";
         return `<div class="section-t" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>Notes</span><span class="hstack" style="text-transform:none;letter-spacing:0">${md && (t.notes || "").trim() ? `<span class="seg sm" role="group" aria-label="Notes view"><button class="${preview ? "" : "on"}" data-act="d-notes-mode" data-v="edit" aria-pressed="${!preview}">Edit</button><button class="${preview ? "on" : ""}" data-act="d-notes-mode" data-v="preview" aria-pressed="${!!preview}">Preview</button></span>` : ""}${typeof dictationBtnHTML === "function" ? dictationBtnHTML("notes") : ""}<button class="btn sm" data-act="d-link-task">${ic("link")}Link a task</button></span></div>`
-          + (preview ? `<div class="md-notes" id="d-notes-preview">${notesMarkdownHTML(t.notes)}</div>` : `<textarea class="notes" data-f="notes" id="d-notes" aria-label="Notes" placeholder="Add notes, links, details… Markdown works. Type [[ to link a task.">${esc(t.notes)}</textarea>${notesPreview(t)}`); })()}</div>
-      <div><div class="section-t">Relations</div>${relationsEditor(t)}</div>
-      ${typeof integrationDrawerHTML === "function" ? integrationDrawerHTML(t) : ""}
-      ${DRAWER_SECTIONS.map(fn => { try { return fn(t) || ""; } catch (e) { console.error(e); return ""; } }).join("")}
-      <div><div class="section-t">Links & files</div><div class="files">${(t.links || []).map((l, i) => `<div class="link-row">${ic("link")}<a href="${esc(/^https?:\/\//i.test(l.url) ? l.url : "https://" + l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a><button class="icon-btn sm" data-act="link-del" data-v="${i}" aria-label="Remove link">${ic("x")}</button></div>`).join("")}
+          + (preview ? `<div class="md-notes" id="d-notes-preview">${notesMarkdownHTML(t.notes)}</div>` : `<textarea class="notes" data-f="notes" id="d-notes" aria-label="Notes" placeholder="Add notes, links, details… Markdown works. Type [[ to link a task.">${esc(t.notes)}</textarea>${notesPreview(t)}`); })()}</div>`;
+        const files = `<div><div class="section-t">Links & files</div><div class="files">${(t.links || []).map((l, i) => `<div class="link-row">${ic("link")}<a href="${esc(/^https?:\/\//i.test(l.url) ? l.url : "https://" + l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a><button class="icon-btn sm" data-act="link-del" data-v="${i}" aria-label="Remove link">${ic("x")}</button></div>`).join("")}
         ${(t.attachments || []).map(a => `<div class="file">${/^image\//.test(a.type) ? `<img src="/_blob/${esc(a.id)}" alt="">` : ic("clip")}<a href="/_blob/${esc(a.id)}" target="_blank" rel="noopener">${esc(a.name)}</a><span class="sz">${fmtSize(a.size)}</span>${/^image\//.test(a.type) ? `<button class="chip btnchip ${t.coverId === a.id ? "on" : ""}" data-act="d-cover" data-v="${esc(a.id)}">Cover</button>` : ""}<button class="icon-btn sm" data-act="del-file" data-v="${esc(a.id)}" aria-label="Remove file">${ic("x")}</button></div>`).join("")}
-        <div class="hstack"><input class="ctl" id="d-linkurl" placeholder="Paste a link and press Enter" aria-label="Add link">${CAP.assets ? `<label class="btn sm" style="cursor:pointer">${ic("clip")}<span id="d-file-l">Attach</span><input type="file" id="d-file" multiple hidden></label>` : ""}</div></div></div>
-      <div><div class="section-t" style="display:flex;justify-content:space-between"><span>Comments${(t.comments || []).length ? ` (${t.comments.length})` : ""}</span>${(t.comments || []).length > 1 ? `<button class="btn sm" data-act="cmt-order" style="text-transform:none;letter-spacing:0">${S.ui.cmtNewest ? "Newest first" : "Oldest first"}</button>` : ""}</div>
+        <div class="hstack"><input class="ctl" id="d-linkurl" placeholder="Paste a link and press Enter" aria-label="Add link">${CAP.assets ? `<label class="btn sm" style="cursor:pointer">${ic("clip")}<span id="d-file-l">Attach</span><input type="file" id="d-file" multiple hidden></label>` : ""}</div></div></div>`;
+        const rels = `<div><div class="section-t">Relations</div>${relationsEditor(t)}</div>`;
+        const cmts = `<div><div class="section-t" style="display:flex;justify-content:space-between"><span>Comments${(t.comments || []).length ? ` (${t.comments.length})` : ""}</span>${(t.comments || []).length > 1 ? `<button class="btn sm" data-act="cmt-order" style="text-transform:none;letter-spacing:0">${S.ui.cmtNewest ? "Newest first" : "Oldest first"}</button>` : ""}</div>
         <div class="stack" style="gap:8px">${(S.ui.cmtNewest ? (t.comments || []).slice().reverse() : (t.comments || [])).map(c => `<div class="cmt"><span class="when">${esc(new Date(c.at).toLocaleString())}<button class="icon-btn sm" data-act="cmt-del" data-v="${c.id}" aria-label="Delete comment" style="display:inline-flex;margin-left:6px">${ic("x")}</button></span><span style="white-space:pre-wrap">${esc(c.text)}</span></div>`).join("")}
         ${activityFeed(t)}
-        <textarea class="notes" id="d-cmt" style="min-height:56px" placeholder="Add a comment (Ctrl+Enter to post)" aria-label="Add a comment"></textarea></div></div>
+        <textarea class="notes" id="d-cmt" style="min-height:56px" placeholder="Add a comment (Ctrl+Enter to post)" aria-label="Add a comment"></textarea></div></div>`;
+        const filled = {
+          scheduling: !!(t.due || t.start || t.reviewAt || t.end || t.recurrence || (t.reminders || []).length || t.relStart),
+          organization: !!(t.assignee || t.energy || t.estimate || t.location || t.color || t.percent || t.timeSpent || (t.status === "someday" && t.somedaySection)),
+          details: true,
+        };
+        return `<div class="dsecs">${dsec("basic", DT("drawer.sec.basic", "Basic"), true, basic)}${dsec("scheduling", DT("drawer.sec.scheduling", "Scheduling"), filled.scheduling, sched, dsecSummary("scheduling", t))}${dsec("organization", DT("drawer.sec.organization", "Organization"), filled.organization, org, dsecSummary("organization", t))}${dsec("details", DT("drawer.sec.details", "Details"), filled.details, steps + notes + files + rels + cmts, dsecSummary("details", t))}</div>
+        ${typeof integrationDrawerHTML === "function" ? integrationDrawerHTML(t) : ""}
+        ${DRAWER_SECTIONS.map(fn => { try { return fn(t) || ""; } catch (e) { console.error(e); return ""; } }).join("")}`;
+      })()}
     </div>
-    <div class="d-foot"><span>Created ${new Date(t.createdAt).toLocaleDateString()}${t.completedAt ? ` · Done ${new Date(t.completedAt).toLocaleDateString()}` : ""}${t.pushCount ? ` · postponed ${t.pushCount}×` : ""}</span>${t.deletedAt ? `<button class="btn sm" data-act="d-restore">${ic("review")}Restore</button>` : `<button class="btn sm danger" data-act="d-trash">${ic("trash")}Delete</button>`}</div>`;
+    <div class="d-foot"><span>Created ${new Date(t.createdAt).toLocaleDateString()}${t.completedAt ? ` · <button class="d-done-at" data-act="d-done-edit" title="${esc(DT("drawer.editCompleted", "Change when this was completed"))}">${esc(DT("drawer.doneAt", "Done {when}", { when: new Date(t.completedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }))}</button>` : ""}${t.pushCount ? ` · postponed ${t.pushCount}×` : ""}</span>${t.deletedAt ? `<button class="btn sm" data-act="d-restore">${ic("review")}Restore</button>` : `<button class="btn sm danger" data-act="d-trash">${ic("trash")}Delete</button>`}</div>`;
   autosize($("#d-title"));
 }
 function autosize(el) { if (!el) return; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
@@ -290,7 +337,7 @@ async function uploadFiles(t, files) {
 }
 
 /* Plane-style activity feed with filter chips (Updates / Status) */
-const ACT_LABEL = { title: "title", status: "status", priority: "priority", due: "due date", start: "start date", end: "end date", reviewAt: "review date", projectId: "project", sectionId: "section", assignee: "assignee", tags: "tags", contexts: "contexts", estimate: "estimate", points: "estimate points", cycleId: "cycle", modules: "modules", recurrence: "repeat", created: "created", deleted: "moved to Trash" };
+const ACT_LABEL = { title: "title", status: "status", priority: "priority", due: "due date", start: "start date", end: "end date", reviewAt: "review date", projectId: "project", sectionId: "section", assignee: "assignee", tags: "tags", contexts: "contexts", estimate: "estimate", points: "estimate points", cycleId: "cycle", modules: "modules", recurrence: "repeat", completedAt: "completion time", created: "created", deleted: "moved to Trash" };
 function actValue(field, v) {
   if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "none";
   if (field === "projectId") return (S.projects[v] || {}).name || "a deleted project";
@@ -298,6 +345,7 @@ function actValue(field, v) {
   if (field === "priority") return prioLabel(v) || "none";
   if (["due", "start", "end", "reviewAt"].includes(field)) return fmtWhen(v);
   if (field === "estimate") return fmtEst(v);
+  if (field === "completedAt") return new Date(v).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   if (field === "recurrence") return typeof Recur !== "undefined" ? Recur.describe(v) : "repeats";
   if (Array.isArray(v)) return v.join(", ");
   if (typeof v === "object") return "changed";
@@ -314,3 +362,75 @@ function activityFeed(t) {
 ACT["act-filter"] = (el, e, c) => { S.ui.actFilter = c.v; S.ui.actOpen = true; renderDrawer(); };
 ACT["act-all"] = () => { S.ui.actAll = true; S.ui.actOpen = true; renderDrawer(); };
 ACT["act-open"] = (el, e) => { S.ui.actOpen = !el.parentElement.open; };
+
+/* ---------- editor groups, quick dates, copy actions, completion time ---------- */
+ACT["d-sec"] = (el, e, c) => {
+  const st = dsecState(); const sec = el.closest(".dsec"); const open = sec ? sec.classList.contains("open") : false;
+  st[c.v] = !open; try { localStorage.setItem(DSEC_KEY, JSON.stringify(st)); } catch (err) {}
+  renderDrawer();
+  if (!open) { const n = $(`#drawer .dsec[data-dsec="${c.v}"]`); if (n && n.scrollIntoView) n.scrollIntoView({ block: "nearest" }); }
+};
+ACT["d-qdate"] = el => {
+  const t = cur(); if (!t) return; const f = el.dataset.f, k = el.dataset.v;
+  if (k === "clear") updateTask(t.id, { [f]: null, ...(f === "due" ? { relStart: null } : {}) }, { explicitStatus: false });
+  else updateTask(t.id, { [f]: qdateValue(k, t[f]) }, { explicitStatus: false });
+  renderDrawer();
+};
+/** Copy text to the clipboard with a toast; falls back to a hidden textarea when the async API is blocked (sandboxed frames). */
+function copyText(text, msg) {
+  const fallback = () => {
+    try { const ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0"; document.body.appendChild(ta); ta.select(); const ok = document.execCommand && document.execCommand("copy"); ta.remove(); return ok; } catch (e) { return false; }
+  };
+  window.__lastCopied = text;
+  const done = ok => toast(ok ? msg || DT("drawer.copied", "Copied") : DT("drawer.copyFailed", "Couldn't copy. Your browser blocked the clipboard."));
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(() => done(true), () => done(fallback())); return; } } catch (e) {}
+  done(fallback());
+}
+/** In-app link that opens this task (see ui-interact.js for the #task-<id> route). */
+function taskLink(id) { let base = ""; try { base = String(location.href).split("#")[0]; } catch (e) {} return `${base}#task-${id}`; }
+/** Title, project, dates, notes and checklist as Markdown; empty parts are left out. */
+function taskDetailsText(t) {
+  const p = S.projects[t.projectId]; const lines = [`# ${t.title || "Untitled"}`];
+  const meta = [];
+  if (p) meta.push(`${DT("drawer.md.project", "Project")}: ${p.name}`);
+  if (t.start) meta.push(`${DT("drawer.md.start", "Start")}: ${fmtWhen(t.start)}`);
+  if (t.due) meta.push(`${DT("drawer.md.due", "Due")}: ${fmtWhen(t.due)}`);
+  if ((t.contexts || []).length) meta.push(t.contexts.map(c => "@" + c).join(" "));
+  if ((t.tags || []).length) meta.push(t.tags.map(c => "#" + c).join(" "));
+  if (meta.length) lines.push("", ...meta.map(m => `- ${m}`));
+  if ((t.notes || "").trim()) lines.push("", t.notes.trim());
+  if ((t.steps || []).length) lines.push("", ...t.steps.map(s => `- [${s.done ? "x" : " "}] ${s.text}`));
+  return lines.join("\n");
+}
+ACT["d-copy-title"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(t.title, DT("drawer.copiedTitle", "Title copied")); renderDrawer(); };
+ACT["d-copy-details"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(taskDetailsText(t), DT("drawer.copiedDetails", "Task details copied")); renderDrawer(); };
+ACT["d-copy-link"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(taskLink(t.id), DT("drawer.copiedLink", "Link copied")); renderDrawer(); };
+ACT["d-done-edit"] = () => { const t = cur(); if (!t || !t.completedAt) return; S.ui.drawerMenu = false; S.ui.doneEdit = t.id; renderDrawer(); const i = $("#d-done-at"); if (i) i.focus(); };
+ACT["d-done-x"] = () => { S.ui.doneEdit = null; renderDrawer(); };
+ACT["d-done-save"] = () => {
+  const t = cur(); const v = ($("#d-done-at") || {}).value; S.ui.doneEdit = null;
+  if (t && v) {
+    let ms = Engine.toDate(v.slice(0, 16)).getTime(); if (ms > Date.now()) ms = Date.now();
+    const prev = t.completedAt; logActivity(t, "completedAt", prev, ms); t.completedAt = ms; saveTask(t);
+    toast(DT("drawer.completedChanged", "Completion time changed to {when}", { when: new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }), () => { t.completedAt = prev; saveTask(t); });
+    if (typeof sweep === "function") sweep();
+  }
+  renderDrawer();
+};
+addStyle(`
+.dsecs{display:flex;flex-direction:column;gap:6px}
+.dsec{border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.dsec-h{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;background:none;border:0;color:var(--fg);font:600 12px var(--f-body);text-transform:uppercase;letter-spacing:.06em;cursor:pointer;text-align:left;min-width:0}
+.dsec-h .i{width:14px;height:14px;transition:transform .15s;flex:0 0 auto;color:var(--muted)}
+.dsec.open>.dsec-h .i{transform:rotate(90deg)}
+.dsec-sum{margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dsec-b{padding:2px 10px 12px;display:flex;flex-direction:column;gap:14px}
+.dsec-b>.fields{margin:0}
+.d-datecol{display:flex;flex-direction:column;gap:6px;min-width:0}
+.qdates{display:flex;flex-wrap:wrap;gap:4px}
+.qdates .chip{font-size:11.5px;padding:1px 8px}
+.d-done-at{background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline dotted;cursor:pointer}
+.d-done-at:hover{color:var(--accent)}
+.d-archived{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.d-archived span{flex:1 1 160px}
+`);

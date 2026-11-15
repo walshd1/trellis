@@ -131,11 +131,12 @@ function stubs() {
 
   /* ---------- AI copilot ---------- */
   await ev(() => { ensureContext("phone"); ensureTag("urgent"); });
+  const routeBeforeSettings = await ev(() => S.route);
   await p.click('[data-act="settings"]'); await settle(200);
-  await p.click('details[data-sec="ai"] > summary'); await settle(100);
+  await p.click('.st-cats [data-route="settings/ai"]'); await settle(150);
   await p.check('[data-act-change="px-ai-suggest"]'); await settle(100);
   ok(await ev(() => S.settings.aiSuggest === true), "Settings → AI → Suggest while typing");
-  await p.keyboard.press("Escape"); await settle(150);
+  await ev(r => go(r), routeBeforeSettings); await settle(150);
   await p.fill("#qa", "Call the"); await p.type("#qa", " plumber about the leak"); await settle(600);
   ok(await ev(() => __px.sampleCalls) === 0, "no call before the 1.2 s pause");
   await settle(1100);
@@ -151,13 +152,15 @@ function stubs() {
   await p.keyboard.press("Control+Shift+C"); await settle(100);
   ok(await ev(() => document.body.classList.contains("dens-compact") && S.settings.density === "compact"), "Ctrl+Shift+C → compact");
   await p.keyboard.press("Control+Shift+C"); await settle(100);
+  ok(await ev(() => document.body.classList.contains("dens-condensed") && S.settings.density === "condensed"), "→ condensed (one line per task)");
+  await p.keyboard.press("Control+Shift+C"); await settle(100);
   ok(await ev(() => document.body.classList.contains("dens-spacious")), "→ spacious");
   await p.keyboard.press("Control+Shift+C"); await settle(100);
   ok(await ev(() => !document.body.classList.contains("dens-spacious") && !document.body.classList.contains("dens-compact")), "→ comfortable");
 
   /* ---------- DGT import ---------- */
   await p.click('[data-act="settings"]'); await settle(200);
-  await p.click('details[data-sec="import"] > summary'); await settle(100);
+  await p.click('.st-cats [data-route="settings/data"]'); await settle(150);
   const dgt = JSON.stringify({ FOLDER: [{ id: 1, title: "Work" }], CONTEXT: [{ id: 5, title: "Phone" }], TASK: [{ id: 10, type: 1, title: "DGT project", folder: 1 }, { id: 11, type: 0, title: "DGT child", parent: 10, context: "5", duedate: "2026-12-01" }, { id: 12, type: 2, title: "DGT list" }, { id: 13, type: 3, title: "Item A", parent: 12 }] });
   await p.setInputFiles('input[data-do="imp-dgt"]', { name: "dgt.json", mimeType: "application/json", buffer: Buffer.from(dgt) }); await settle(250);
   ok(/Import from DGT GTD/.test(await p.locator("#modalWrap").textContent()), "DGT preview shown");
@@ -175,7 +178,7 @@ function stubs() {
   const runB = () => ev(async () => { const d = __devB; const bb = TrellisSync.buildSnapshotFrom(d.state, d.meta, Date.now()); d.meta = bb.meta; const r = await TrellisSync.runFileSync({ transport: __mem, local: bb.snapshot, deviceId: "phoneB", now: Date.now() }); const pl = TrellisSync.planApply(d.state, r.merged); pl.putTasks.forEach(t => { d.state.tasks[t.id] = t; }); pl.delTasks.forEach(([id]) => { delete d.state.tasks[id]; }); Object.assign(d.state.settings, pl.settings); d.meta = TrellisSync.trackAfterApply(d.meta, r.merged); return Object.keys(d.state.tasks).length; });
   await runB();
   await p.click('[data-act="settings"]'); await settle(200);
-  await p.click('details[data-sec="sync"] > summary'); await settle(100);
+  await p.click('.st-cats [data-route="settings/sync"]'); await settle(150);
   const provOpts = await p.$$eval('[data-act-change="px-sync-provider"] option', os => os.map(o => o.value));
   ok(["", "gdrive", "webdav", "folder", "mem-test"].every(v => provOpts.includes(v)), "Sync dropdown lists registered providers dynamically");
   ok(await p.locator('[data-act-change="px-sync-provider"] option[value="webdav"][disabled]').count() === 1, "WebDAV marked apps-only in the artifact");
@@ -183,7 +186,7 @@ function stubs() {
   await p.fill('[data-act-change="px-sync-devname"]', "Work laptop"); await p.press('[data-act-change="px-sync-devname"]', "Tab"); await settle(100);
   await p.click('[data-act="px-sync-now"]'); await settle(400);
   ok(await ev(() => !!S.tasks.tb1 && S.settings.contexts.includes("garden")), "device A pulled device B's task and settings");
-  ok(/Phone B/.test(await p.locator('details[data-sec="sync"]').textContent()), "per-device list shows the other device");
+  ok(/Phone B/.test(await p.locator('[data-sec="sync"]').textContent()), "per-device list shows the other device");
   const nB = await runB();
   ok(nB === Object.keys(await ev(() => S.tasks)).length, "device B received every task from device A");
   ok(await ev(() => JSON.parse([...__mem.files.values()].find(f => f.name.startsWith("trellis-sync-d") && !f.trashed).text).deviceName) === "Work laptop", "own file carries the device name");
@@ -201,17 +204,17 @@ function stubs() {
   ok(created.length === 1 && created[0].input.disableConversionToGoogleType === true && created[0].input.parentId === "folder-sync-0001", "own snapshot created as JSON in the Trellis Sync folder");
   await p.click('[data-act="px-sync-now"]'); await settle(500);
   ok(await ev(id => __px.calls.filter(c => c.tool === "trash_file").length === 1 && [...__px.drive.values()].filter(f => !f.trashed && f.title === `trellis-sync-${id}.json`).length === 1, devId), "second sync creates a new file, then trashes the previous one");
-  ok(/Tablet C/.test(await p.locator('details[data-sec="sync"]').textContent()) && /Last synced/.test(await p.locator('details[data-sec="sync"]').textContent()), "device list and last-synced time shown");
+  ok(/Tablet C/.test(await p.locator('[data-sec="sync"]').textContent()) && /Last synced/.test(await p.locator('[data-sec="sync"]').textContent()), "device list and last-synced time shown");
   await ev(() => { __px.failNext = { code: "needs_reauth", server: "Google Drive", message: "x" }; });
   await p.click('[data-act="px-sync-now"]'); await settle(300);
-  ok(/Reconnect Google Drive in claude.ai Settings/.test(await p.locator('details[data-sec="sync"] .px-msg').textContent()), "needs_reauth error-code UX");
+  ok(/Reconnect Google Drive in claude.ai Settings/.test(await p.locator('[data-sec="sync"] .px-msg').textContent()), "needs_reauth error-code UX");
   await ev(() => { __px.failNext = { code: "not_in_manifest", server: "Google Drive", message: "x" }; });
   await p.click('[data-act="px-sync-now"]'); await settle(300);
-  ok(/isn't allowed to use Google Drive/.test(await p.locator('details[data-sec="sync"] .px-msg').textContent()), "not_in_manifest error-code UX");
+  ok(/isn't allowed to use Google Drive/.test(await p.locator('[data-sec="sync"] .px-msg').textContent()), "not_in_manifest error-code UX");
   ok(await ev(() => PX.syncConsent === true), "auto-sync consent established only by a manual sync");
 
   /* ---------- email capture ---------- */
-  await p.click('details[data-sec="email"] > summary'); await settle(100);
+  await p.click('.st-cats [data-route="settings/integrations"]'); await settle(150);
   await p.click('[data-act="px-email-labels"]'); await settle(200);
   const labels = await p.$$eval('[data-act-change="px-email-label"] option', os => os.map(o => o.textContent));
   ok(labels.includes("Trellis") && !labels.includes("INBOX"), "only user labels offered");
@@ -251,10 +254,10 @@ function stubs() {
   await ev(() => { S.ui.calMode = "month"; scheduleRender(); }); await settle(300);
   ok(await ev(() => document.documentElement.scrollWidth <= 400), "calendar overlay fits 400px");
   await p.screenshot({ path: path.resolve(__dirname, "parity-calendar-400-dark.png") });
-  await p.click('[data-act="settings"]'); await settle(200);
-  for (const s of ["sync", "appearance", "ai", "email", "gcal"]) await p.click(`details[data-sec="${s}"] > summary`);
-  await settle(200);
-  ok(await ev(() => { const m = document.querySelector("#modalWrap .modal"); return document.documentElement.scrollWidth <= 400 && m.scrollWidth <= m.clientWidth + 1; }), "settings sections fit 400px");
+  let fits = true;
+  for (const c of ["sync", "appearance", "ai", "integrations", "calendar"]) { await ev(c => go("settings/" + c), c); await settle(150); fits = fits && await ev(() => document.documentElement.scrollWidth <= 400 && document.getElementById("viewBody").scrollWidth <= 400); }
+  ok(fits, "settings sections fit 400px");
+  await ev(() => go("settings/sync")); await settle(150);
   await p.screenshot({ path: path.resolve(__dirname, "parity-settings-400-dark.png") });
 
   ok(errs.length === 0, "no page errors " + JSON.stringify(errs));

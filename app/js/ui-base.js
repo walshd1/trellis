@@ -11,20 +11,43 @@ const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
 const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by ui-flows.js)
 const L = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // shell i18n shorthand (see js/i18n.js)
 function addStyle(css) { const s = document.createElement("style"); s.textContent = css; document.head.appendChild(s); }
+/* Shell icons (own drawings, 24px grid, stroke-only like the rest of ICONS). */
+Object.assign(ICONS, {
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/>',
+  sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+  timer: '<circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M9.5 3h5M18.5 6.5l1.3-1.3"/>',
+  rows: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  sort: '<path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+});
+
+/* ---------- per-device layout prefs (sidebar folds, hidden entries, sort/group/details per view, theme) ---------- */
+const LP_KEY = "trellis-layout-v1";
+const LP = (() => { try { return JSON.parse(localStorage.getItem(LP_KEY) || "{}") || {}; } catch (e) { return {}; } })();
+function lpGet(k, def) { const v = LP[k]; return v === undefined ? def : v; }
+function lpSet(k, v) { if (v === undefined || v === null) delete LP[k]; else LP[k] = v; try { localStorage.setItem(LP_KEY, JSON.stringify(LP)); } catch (e) {} }
+const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width: 700px)").matches;
 
 /* ---------- render loop ---------- */
 let rq = false, bodyDeferred = false, headKey = null;
 function scheduleRender() { if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; render(); }); }
 function typingIn(el) { const ae = document.activeElement; return ae && el.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !["checkbox", "radio", "file", "button"].includes(ae.type); }
 function render() {
-  if (document.body) { const dn = S.settings.density; document.body.classList.toggle("dens-compact", dn === "compact"); document.body.classList.toggle("dens-spacious", dn === "spacious"); }
+  if (document.body) {
+    const dn = S.settings.density; const b = document.body.classList;
+    b.toggle("dens-compact", dn === "compact"); b.toggle("dens-spacious", dn === "spacious"); b.toggle("dens-condensed", dn === "condensed");
+    document.body.dataset.route = (S.search ? "search" : String(S.route || "").split(/[-/]/)[0]);
+  }
   renderSide(); renderSync();
+  if (typeof renderTabbar === "function") renderTabbar();
   if (S.dragging || typingIn($("#viewBody"))) bodyDeferred = true; else renderBody();
   const dr = $("#drawer"); if (S.openId && !dr.hidden && !typingIn(dr) && typeof renderDrawer === "function") renderDrawer();
   if (typeof renderAlerts === "function") renderAlerts();
   if (typeof renderBulkBar === "function") renderBulkBar();
 }
-document.addEventListener("focusout", () => setTimeout(() => { if (bodyDeferred && !typingIn($("#viewBody")) && !S.dragging) { bodyDeferred = false; renderBody(); } }, 0));
 function renderSync() {
   const el = $("#sync"); if (!el) return;
   el.className = "sync " + (S.mode === "db" || S.mode === "device" ? "ok" : S.mode === "local" ? "local" : "");
@@ -57,8 +80,9 @@ function counts() {
   });
   return r;
 }
-function navBtn(route, label, icon, n, hot) {
-  return `<button class="nav ${S.route === route ? "on" : ""}" data-act="nav" data-route="${esc(route)}">${ic(icon)}<span class="t">${esc(label)}</span>${n ? `<span class="n ${hot ? "hot" : ""}">${esc(n)}</span>` : ""}</button>`;
+function navBtn(route, label, icon, n, hot, on) {
+  const active = on !== undefined ? on : S.route === route;
+  return `<button class="nav ${active ? "on" : ""}" data-act="nav" data-route="${esc(route)}" ${active ? 'aria-current="page"' : ""}>${ic(icon)}<span class="t">${esc(label)}</span>${n ? `<span class="n ${hot ? "hot" : ""}">${esc(n)}</span>` : ""}</button>`;
 }
 function projectNav(p, c, depth) {
   const kids = activeProjects().filter(x => x.parentId === p.id).sort((a, b) => a.name.localeCompare(b.name));
@@ -68,13 +92,55 @@ function projectNav(p, c, depth) {
   return h;
 }
 const areaColor = id => { const a = areaById(id); return a && a.color; };
-function renderSide() {
-  const c = counts(); const T = today(); const st = S.settings;
+/* Sidebar entries that can be hidden from "Show in sidebar" (Settings → Appearance). Inbox and Projects always stay. */
+const NAV_EXTRAS_ORDER = ["myday", "today", "upcoming", "important", "cycles", "modules", "habits", "worklog", "finish-day", "boards", "analytics", "stickies", "jira", "progress", "history", "trash", "people"];
+function navCatalog() {
+  const c = counts(); const st = S.settings; const T = today();
   const reviewDue = !st.lastReview || diffDays(st.lastReview, T) >= 7;
-  let h = `<div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 22 22 4M4 13l9 9M13 4l9 9M4 4l18 18M13 22 22 13M4 13 13 4"/><rect x="2.5" y="2.5" width="21" height="21" rx="4"/></svg><b>Trellis</b></div>`;
-  h += `<div class="nav-group">${navBtn("inbox", L("nav.inbox"), "inbox", c.inbox, c.inbox > 0)}${navBtn("focus", L("nav.focus"), "focus", c.focus)}${navBtn("myday", L("nav.myday"), "sun", c.myday)}${navBtn("today", L("nav.today"), "today", c.today)}${navBtn("upcoming", L("nav.upcoming"), "upcoming", "")}${navBtn("calendar", L("nav.calendar"), "cal", "")}${navBtn("important", L("nav.important"), "star", c.important)}</div>`;
-  h += `<div class="nav-group"><div class="nav-label">${esc(L("nav.gtd"))}</div>${navBtn("next", L("nav.next"), "next", c.next)}${navBtn("waiting", L("nav.waiting"), "wait", c.waiting)}${navBtn("someday", L("nav.someday"), "someday", c.someday)}${navBtn("reference", L("nav.reference"), "ref", c.reference)}
-    ${navBtn("review", L("nav.weeklyReview"), "review", reviewDue ? L("nav.reviewDue") : "", reviewDue)}${navBtn("daily", L("nav.dailyReview"), "sun", "")}${NAV_EXTRA.filter(x => x.group === "gtd").map(x => navBtn(x.route, x.label, x.icon, x.count ? x.count() : "")).join("")}</div>`;
+  const trashN = Object.values(S.tasks).filter(t => t.deletedAt).length || "";
+  const core = {
+    inbox: { route: "inbox", label: L("nav.inbox"), icon: "inbox", n: c.inbox, hot: c.inbox > 0, fixed: true },
+    focus: { route: "focus", label: L("nav.focus"), icon: "focus", n: c.focus },
+    next: { route: "next", label: L("nav.next"), icon: "next", n: c.next },
+    waiting: { route: "waiting", label: L("nav.waiting"), icon: "wait", n: c.waiting },
+    someday: { route: "someday", label: L("nav.someday"), icon: "someday", n: c.someday },
+    reference: { route: "reference", label: L("nav.reference"), icon: "ref", n: c.reference },
+    projects: { route: "projects", label: L("nav.projects"), icon: "folder", n: activeProjects().filter(p => p.status === "active").length || "", fixed: true },
+    contexts: { route: "contexts", label: L("nav.contexts"), icon: "at" },
+    calendar: { route: "calendar", label: L("nav.calendar"), icon: "cal" },
+    board: { route: "board", label: L("nav.board"), icon: "board" },
+    review: { route: "review-home", label: L("nav.review"), icon: "review", n: reviewDue ? L("nav.reviewDue") : "", hot: reviewDue, on: ["review-home", "review", "daily"].includes(S.route) },
+    myday: { route: "myday", label: L("nav.myday"), icon: "sun", n: c.myday },
+    today: { route: "today", label: L("nav.today"), icon: "today", n: c.today },
+    upcoming: { route: "upcoming", label: L("nav.upcoming"), icon: "upcoming" },
+    important: { route: "important", label: L("nav.important"), icon: "star", n: c.important },
+    progress: { route: "progress", label: L("nav.progress"), icon: "chart" },
+    history: { route: "history", label: L("nav.history"), icon: "history" },
+    trash: { route: "trash", label: L("nav.trash"), icon: "trash", n: trashN },
+    people: { route: "people", label: L("nav.people"), icon: "people" },
+  };
+  // Every module-registered route (NAV_EXTRA, any group) lands in Extras.
+  NAV_EXTRA.forEach(x => { if (!core[x.route]) core[x.route] = { route: x.route, label: x.label, icon: x.icon, count: x.count, extra: true }; });
+  const extras = NAV_EXTRAS_ORDER.filter(k => core[k]).concat(Object.keys(core).filter(k => core[k].extra && !NAV_EXTRAS_ORDER.includes(k)));
+  return { items: core, groups: { top: ["inbox", "focus"], lists: ["next", "waiting", "someday", "reference", "projects"], organize: ["contexts", "calendar", "board", "review"], extras } };
+}
+const navHidden = () => lpGet("navHidden", []);
+const navFolded = g => { const f = lpGet("navFolded", {}); return f[g] !== undefined ? f[g] : g === "extras"; };
+function navItemsHTML(cat, keys) {
+  const hid = navHidden();
+  return keys.filter(k => cat.items[k] && (cat.items[k].fixed || !hid.includes(k))).map(k => { const x = cat.items[k]; let n = x.n; if (x.count) { try { n = x.count(); } catch (e) { n = ""; } } return navBtn(x.route, x.label, x.icon, n, x.hot, x.on); }).join("");
+}
+function navGroupHTML(id, label, inner, tools) {
+  if (!inner && !tools) return "";
+  const folded = navFolded(id);
+  return `<div class="nav-group" data-nav-group="${id}"><div class="nav-label"><button class="nav-fold" data-act="nav-fold" data-v="${id}" aria-expanded="${!folded}"><svg class="i mini fold ${folded ? "" : "open"}" viewBox="0 0 24 24" aria-hidden="true">${ICONS.arrowr}</svg><span>${esc(label)}</span></button>${tools ? `<span>${tools}</span>` : ""}</div><div class="nav-items" ${folded ? "hidden" : ""}>${inner}</div></div>`;
+}
+function renderSide() {
+  const c = counts(); const st = S.settings; const cat = navCatalog();
+  let h = `<div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 22 22 4M4 13l9 9M13 4l9 9M4 4l18 18M13 22 22 13M4 13 13 4"/><rect x="2.5" y="2.5" width="21" height="21" rx="4"/></svg><b>Trellis</b><button class="icon-btn side-close" data-act="menu" aria-label="${esc(L("nav.close"))}">${ic("x")}</button></div>`;
+  h += `<button class="btn side-add" data-act="capture">${ic("plus")}${esc(L("nav.addTask"))}</button>`;
+  h += `<div class="nav-group">${navItemsHTML(cat, cat.groups.top)}</div>`;
+  h += navGroupHTML("lists", L("nav.lists"), navItemsHTML(cat, cat.groups.lists));
   const areas = st.areas || [];
   const roots = activeProjects().filter(p => !p.parentId || !S.projects[p.parentId] || S.projects[p.parentId].deletedAt || S.projects[p.parentId].status === "archived");
   let ph = "";
@@ -87,9 +153,11 @@ function renderSide() {
   });
   const loose = roots.filter(p => (!p.areaId || !areaById(p.areaId)) && !p.favorite).sort((x, y) => (y.focused - x.focused) || x.name.localeCompare(y.name));
   if (loose.length) ph += `<div class="area-name area-drop" data-area-drop="">${areas.length ? esc(L("nav.noArea")) : ""}</div>` + loose.map(p => projectNav(p, c, 0)).join("");
-  h += `<div class="nav-group"><div class="nav-label">${esc(L("nav.projects"))}<span><button data-act="new-area" aria-label="${esc(L("nav.newArea"))}" title="${esc(L("nav.newArea"))}">${ic("area")}</button><button data-act="new-project" aria-label="${esc(L("nav.newProject"))}" title="${esc(L("nav.newProject"))}">${ic("plus")}</button></span></div>${ph || `<div class="area-name">${esc(L("nav.noProjects"))}</div>`}</div>`;
-  h += `<div class="nav-group"><div class="nav-label">${esc(L("nav.filters"))}<button data-act="new-filter" aria-label="${esc(L("nav.newFilter"))}" title="${esc(L("nav.newFilter"))}">${ic("plus")}</button></div>${(st.filters || []).slice().sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.name.localeCompare(b.name)).map(f => navBtn("filter-" + f.id, f.name, f.favorite ? "star" : "filter", safeCount(f.query))).join("")}</div>`;
-  h += `<div class="nav-group"><div class="nav-label">${esc(L("nav.more"))}</div>${navBtn("contexts", L("nav.contexts"), "at", "")}${navBtn("people", L("nav.people"), "people", "")}${navBtn("board", L("nav.board"), "board", "")}${navBtn("history", L("nav.history"), "history", "")}${navBtn("progress", L("nav.progress"), "chart", "")}${navBtn("trash", L("nav.trash"), "trash", Object.values(S.tasks).filter(t => t.deletedAt).length || "")}${NAV_EXTRA.filter(x => x.group === "more").map(x => navBtn(x.route, x.label, x.icon, x.count ? x.count() : "")).join("")}</div>`;
+  h += navGroupHTML("projects", L("nav.projects"), ph || `<div class="area-name">${esc(L("nav.noProjects"))}</div>`, `<button data-act="new-area" aria-label="${esc(L("nav.newArea"))}" title="${esc(L("nav.newArea"))}">${ic("area")}</button><button data-act="new-project" aria-label="${esc(L("nav.newProject"))}" title="${esc(L("nav.newProject"))}">${ic("plus")}</button>`);
+  h += navGroupHTML("organize", L("nav.organize"), navItemsHTML(cat, cat.groups.organize));
+  h += navGroupHTML("filters", L("nav.filters"), (st.filters || []).slice().sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.name.localeCompare(b.name)).map(f => navBtn("filter-" + f.id, f.name, f.favorite ? "star" : "filter", safeCount(f.query))).join(""), `<button data-act="new-filter" aria-label="${esc(L("nav.newFilter"))}" title="${esc(L("nav.newFilter"))}">${ic("plus")}</button>`);
+  h += navGroupHTML("extras", L("nav.extras"), navItemsHTML(cat, cat.groups.extras));
+  h += `<div class="side-foot">${navBtn("settings", L("nav.settings"), "gear", "", false, /^settings/.test(S.route))}</div>`;
   $("#side").innerHTML = h;
 }
 function safeCount(q) { try { return all().filter(compileFilter(q).test).length; } catch (e) { return ""; } }
@@ -130,15 +198,28 @@ function rowMeta(t, o = {}) {
   if (o.extra) meta.push(o.extra);
   return meta;
 }
+/** List "Details" toggle (per view, per device): off → title plus the due date and project only. */
+const curView = () => S.search ? "search" : String(S.route || "");
+const detailsOn = (view = curView()) => lpGet("details:" + view, true) !== false;
 function rowHTML(t, o = {}) {
-  const meta = rowMeta(t, o); const done = isDoneStatus(t);
+  const full = o.details !== undefined ? o.details : detailsOn();
+  const meta = full ? rowMeta(t, o) : compactMeta(t, o); const done = isDoneStatus(t);
   return `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}" ${t.color ? `style="--tc:${esc(t.color)}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : ""}>
     ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${t.id}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="Select task">` : ""}
     <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${done ? "Mark not done" : "Complete"}">${ic("check")}</button>
-    <div class="row-main"><div class="row-title">${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
+    <div class="row-main ${full ? "" : "compact"}"><div class="row-title">${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
     ${o.actions || ""}
     ${t.status !== "reference" && !done ? `<button class="tog focus ${t.focused ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>` : ""}
     <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important" title="Important">${ic("star")}</button></div>`;
+}
+function compactMeta(t, o = {}) {
+  const T = today(); const p = S.projects[t.projectId]; const meta = [];
+  if (t.due) { const over = isOpen(t) && dateOf(t.due) < T; meta.push(`<span class="${over ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}">${ic(over ? "clock" : "today")}${fmtWhen(t.due)}</span>`); }
+  if (t.recurrence) meta.push(`<span>${ic("repeat")}</span>`);
+  if (t.assignee && t.status === "waiting" && !o.noPerson) meta.push(`<span>${ic("person")}${esc(t.assignee)}</span>`);
+  if (p && !o.noProject) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}</span>`);
+  if (o.extra) meta.push(o.extra);
+  return meta;
 }
 const listHTML = (ts, o) => `<div class="list">${ts.map(t => rowHTML(t, typeof o === "function" ? o(t) : o)).join("")}</div>`;
 function groupHTML(title, ts, o = {}) {
@@ -158,38 +239,45 @@ function routeMeta(route) {
   for (const fn of ROUTES) { const m = fn(route); if (m) return m; }
   const T = today();
   const M = {
-    inbox: { kind: "inbox", title: L("route.inbox.title"), sub: L("route.inbox.sub"), defaults: { status: "inbox" }, placeholder: "Capture a thought, task or idea…", get actions() { return inboxActions(); } },
-    focus: { kind: "focus", title: L("route.focus.title"), sub: L("route.focus.sub"), defaults: { status: "next" }, placeholder: "Add a next action" },
+    inbox: { kind: "inbox", title: L("route.inbox.title"), sub: L("route.inbox.sub"), defaults: { status: "inbox" }, placeholder: "Capture a thought, task or idea…", get actions() { return inboxActions(); }, toolbar: "inbox" },
+    focus: { kind: "focus", title: L("route.focus.title"), sub: L("route.focus.sub"), defaults: { status: "next" }, placeholder: "Add a next action", toolbar: "focus",
+      get actions() { return typeof focusActions === "function" ? focusActions() : ""; }, get headKey() { return typeof focusHeadKey === "function" ? focusHeadKey() : ""; } },
     myday: { kind: "myday", title: L("route.myday.title"), sub: parseYmd(T).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), defaults: { myDay: T, status: "next" }, placeholder: "Add a task for today" },
     today: { kind: "today", title: L("route.today.title"), sub: L("route.today.sub"), get defaults() { return { due: today(), status: "next" }; }, placeholder: "Add a task due today" },
     upcoming: { kind: "upcoming", title: L("route.upcoming.title"), sub: L("route.upcoming.sub"), get defaults() { return { due: addDays(today(), 1), status: "next" }; }, placeholder: "Add a task (defaults to tomorrow)" },
     important: { kind: "important", title: L("route.important.title"), sub: L("route.important.sub"), defaults: { starred: true, status: "next" }, placeholder: "Add an important task" },
-    next: { kind: "next", title: L("route.next.title"), sub: L("route.next.sub"), defaults: { status: "next" }, placeholder: "Add a next action, e.g. Call Sam about quote @phone" },
-    waiting: { kind: "waiting", title: L("route.waiting.title"), sub: L("route.waiting.sub"), defaults: { status: "waiting" }, placeholder: "What are you waiting for?" },
-    someday: { kind: "someday", title: L("route.someday.title"), sub: L("route.someday.sub"), defaults: { status: "someday" }, placeholder: "Add an idea for someday" },
-    reference: { kind: "reference", title: L("route.reference.title"), sub: L("route.reference.sub"), defaults: { status: "reference" }, placeholder: "Add reference material" },
+    next: { kind: "next", title: L("route.next.title"), sub: L("route.next.sub"), defaults: { status: "next" }, placeholder: "Add a next action, e.g. Call Sam about quote @phone", toolbar: "next",
+      get actions() { return filtersPopHTML("next"); }, get headKey() { return filterKey("next"); } },
+    waiting: { kind: "waiting", title: L("route.waiting.title"), sub: L("route.waiting.sub"), defaults: { status: "waiting" }, placeholder: "What are you waiting for?", toolbar: "waiting" },
+    someday: { kind: "someday", title: L("route.someday.title"), sub: L("route.someday.sub"), defaults: { status: "someday" }, placeholder: "Add an idea for someday", toolbar: "someday" },
+    reference: { kind: "reference", title: L("route.reference.title"), sub: L("route.reference.sub"), defaults: { status: "reference" }, placeholder: "Add reference material", toolbar: "reference" },
     history: { kind: "history", title: L("route.history.title"), noQuickAdd: true },
     trash: { kind: "trash", title: L("route.trash.title"), noQuickAdd: true },
     progress: { kind: "progress", title: L("route.progress.title"), noQuickAdd: true },
     contexts: { kind: "contexts", title: L("route.contexts.title"), noQuickAdd: true },
     people: { kind: "people", title: L("route.people.title"), noQuickAdd: true },
-    board: { kind: "board", title: L("route.board.title"), sub: L("route.board.sub"), defaults: { status: "inbox" }, wide: true },
-    search: { kind: "search", title: L("route.search.title"), noQuickAdd: true },
+    board: { kind: "board", title: L("route.board.title"), sub: L("route.board.sub"), defaults: { status: "inbox" }, wide: true,
+      get actions() { return typeof boardActions === "function" ? boardActions() : ""; }, get headKey() { return filterKey("board"); } },
+    search: { kind: "search", title: L("route.search.title"), noQuickAdd: true, noHead: true },
   };
   return M[route] || null;
 }
 
 /* ---------- head + quick add ---------- */
+const headKeyOf = m => (S.search ? "search:" : "") + S.route + ":" + (m && m.headKey || "") + ":" + (m && m.toolbar ? toolbarKey(m.toolbar) : "");
 function renderHead(m) {
   const vh = $("#viewHead");
-  headKey = (S.search ? "search:" : "") + S.route + ":" + (m && m.headKey || "");
+  headKey = headKeyOf(m);
   $("#view").classList.toggle("wide", !!(m && m.wide));
+  const tt = $("#topTitle"); if (tt) tt.textContent = m ? m.title || "" : "";
+  const qaOld = $("#qa"); const qaVal = qaOld ? qaOld.value : ""; const qaFocus = qaOld && document.activeElement === qaOld;
   if (!m || m.noHead) { vh.innerHTML = ""; return; }
   const mode = S.settings.quickAddMode || "trellis";
-  vh.innerHTML = `${m.customHead ? "" : `<div class="vh"><div><h1>${esc(m.title)}</h1>${m.sub ? `<div class="sub ${m.subMono ? "mono" : ""}">${esc(m.sub)}</div>` : ""}</div><div class="vh-actions">${m.actions || ""}</div></div>`}
+  vh.innerHTML = `${m.customHead ? "" : `<div class="vh"><div class="vh-t"><h1>${esc(m.title)}</h1>${m.sub ? `<div class="sub ${m.subMono ? "mono" : ""}">${esc(m.sub)}</div>` : ""}</div><div class="vh-actions">${m.actions || ""}${m.toolbar ? listToolbarHTML(m.toolbar) : ""}</div></div>`}
     ${m.noQuickAdd ? "" : `<form class="qa" id="qaForm" autocomplete="off"><span class="plus">${ic("plus")}</span><textarea id="qa" rows="1" placeholder="${esc(m.placeholder || "Add a task")}" aria-label="Add a task"></textarea><button type="button" class="icon-btn" data-act="qa-help" aria-label="Quick add syntax" title="Quick add syntax (${esc(mode)} style)"><span class="mono" style="font-size:13px;width:18px;text-align:center">?</span></button></form>
     <div class="qa-preview" id="qaPreview"></div>
     <div class="qa-help" id="qaHelp" ${S.ui.qaHelp ? "" : "hidden"}>${(typeof QuickAdd !== "undefined" ? QuickAdd.help(mode) : []).map(([a, b]) => `<div><code>${esc(a)}</code> ${esc(b)}</div>`).join("")}<div class="muted">Style: <b>${esc(mode)}</b>. Change it in Settings. Shift+Enter or paste several lines to add one task per line; indent a line to make it a subtask.</div></div>`}`;
+  const qa = $("#qa"); if (qa && qaVal) { qa.value = qaVal; if (qaFocus) qa.focus(); }
 }
 function qaOpts() {
   return { mode: S.settings.quickAddMode || "trellis", now: new Date(), projects: activeProjects().map(p => ({ id: p.id, name: p.name })), areas: (S.settings.areas || []).map(a => ({ id: a.id, name: a.name })),
@@ -243,12 +331,11 @@ function renderBody() {
   bodyDeferred = false;
   const vb = $("#viewBody");
   const m = routeMeta(S.search ? "search" : S.route);
-  const key = (S.search ? "search:" : "") + S.route + ":" + (m && m.headKey || "");
-  if (key !== headKey) renderHead(m);
+  if (headKeyOf(m) !== headKey) renderHead(m);
   if (!S.ready) { vb.innerHTML = S.loadError ? `<div class="banner">Couldn't reach your saved tasks. Check your connection, then reopen this page.</div>` : `<div class="empty"><p>Opening your lists…</p></div>`; return; }
   if (!m) { go(S.settings.homeRoute || "focus"); return; }
   let h = "";
-  if (S.mode === "local") h += `<div class="banner">${esc(L("shell.localBanner"))}</div>`;
+  if (S.mode === "local" && !S.ui.bannerHidden) h += `<div class="banner local-banner"><span>${esc(L("shell.localBanner"))}</span><button type="button" class="icon-btn sm" data-act="banner-hide" aria-label="${esc(L("shell.hideBanner"))}" title="${esc(L("shell.hideBanner"))}">${ic("x")}</button></div>`;
   const fn = BODY[m.kind];
   h += fn ? fn(m) : `<p class="muted">This view is loading.</p>`;
   vb.innerHTML = h;
@@ -262,15 +349,17 @@ function onboarding() {
 /* ---------- list views ---------- */
 const byDefault = (a, b) => isDoneStatus(a) - isDoneStatus(b) || (b.priority || 0) - (a.priority || 0) || (a.due || "9999").localeCompare(b.due || "9999") || (a.createdAt || 0) - (b.createdAt || 0);
 BODY.inbox = m => {
-  const ts = all().filter(t => t.status === "inbox").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const created = (a, b) => (a.createdAt || 0) - (b.createdAt || 0);
+  const ts = sortedFor("inbox", all().filter(t => t.status === "inbox"), created);
   const back = Engine.clarifyQueue(all(), ctx()).filter(t => t.status === "someday");
   const session = all().filter(t => (S.sessionDone || []).includes(t.id));
-  let h = ts.length ? listHTML(ts) : emptyHTML("inbox", "Inbox zero", "Nothing waiting to be clarified. Capture anything on your mind above, or run a Mind Sweep.");
+  const zero = emptyHTML("inbox", "Inbox zero", "Nothing waiting to be clarified. Capture anything on your mind above, or run a Mind Sweep.");
+  let h = toolbarList("inbox", ts, { native: created, empty: zero }) ?? (ts.length ? listHTML(ts) : zero);
   if (back.length) h += groupHTML("Back to clarify", back, { rowOpts: { showStatus: true } });
   if (session.length) h += groupHTML("Completed in this session", session, { key: "inbox-session", collapsed: true });
   return h + onboarding();
 };
-const inboxActions = () => `<button class="btn" data-act="mindsweep">${ic("sweep")}Mind sweep</button><button class="btn" data-act="braindump">${ic(CAP.sample ? "spark" : "list")}Paste list</button><button class="btn primary" data-act="process">${ic("arrowr")}Process inbox</button>`;
+const inboxActions = () => `<button class="btn sm" data-act="mindsweep">${ic("sweep")}Mind sweep</button><button class="btn sm" data-act="braindump">${ic(CAP.sample ? "spark" : "list")}Paste list</button><button class="btn sm primary" data-act="process">${ic("arrowr")}Process inbox</button>`;
 BODY.myday = () => {
   const T = today(); const ts = areaFiltered(all()).filter(t => t.myDay === T);
   const open = ts.filter(isOpen).sort(byDefault), done = ts.filter(t => !isOpen(t));
@@ -302,42 +391,119 @@ BODY.upcoming = () => {
 };
 BODY.important = () => { const ts = areaFiltered(all()).filter(t => t.starred); return (ts.filter(isOpen).length ? listHTML(ts.filter(isOpen).sort(byDefault), { showStatus: true }) : emptyHTML("star", "No important tasks", "Tap the star on any task to see it here.")) + doneToggle("important", ts.filter(t => !isOpen(t))); };
 
-/* Next actions: Mindwtr include/exclude context chips (All/Any), hierarchy, group-by, energy/time */
+/* ---------- shared task filters (Focus, Next and Board): contexts and tags include/exclude, energy, time, project, area ----------
+   Mindwtr: filter selections are shared across the task lists (Focus + Next share S.ui.nextFilter); Board keeps its own. */
 function contextMatch(t, sel) { return (t.contexts || []).some(c => c === sel || c.startsWith(sel + "/")); }
-function applyNextFilters(list) {
-  const f = S.ui.nextFilter;
+function filterState(scope) {
+  if (scope === "board") { S.ui.boardFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", q: "" }, S.ui.boardFilter || {}); return S.ui.boardFilter; }
+  const f = S.ui.nextFilter; if (!f.tags) f.tags = []; if (!f.ctx) f.ctx = []; return f;
+}
+function applyNextFilters(list, f = filterState("next")) {
   const inc = f.ctx.filter(x => x.mode === "in").map(x => x.v), exc = f.ctx.filter(x => x.mode === "out").map(x => x.v);
+  const tin = (f.tags || []).filter(x => x.mode === "in").map(x => x.v), tout = (f.tags || []).filter(x => x.mode === "out").map(x => x.v);
   if (f.noContext) list = list.filter(t => !(t.contexts || []).length);
   if (inc.length) list = list.filter(t => f.ctxMode === "all" ? inc.every(c => contextMatch(t, c)) : inc.some(c => contextMatch(t, c)));
   if (exc.length) list = list.filter(t => !exc.some(c => contextMatch(t, c)));
+  if (tin.length) list = list.filter(t => tin.every(g => (t.tags || []).includes(g)));
+  if (tout.length) list = list.filter(t => !tout.some(g => (t.tags || []).includes(g)));
   if (f.energy) { const order = { low: 1, medium: 2, high: 3 }; list = list.filter(t => !t.energy || order[t.energy] <= order[f.energy]); }
   if (f.time) list = list.filter(t => t.estimate && t.estimate <= f.time);
+  if (f.project) list = list.filter(t => f.project === "__none" ? !t.projectId : t.projectId === f.project);
+  if (f.area) list = list.filter(t => f.area === "__none" ? !taskAreaId(t) : taskAreaId(t) === f.area);
+  if (f.q) { const w = f.q.toLowerCase().split(/\s+/).filter(Boolean); list = list.filter(t => { const s = (t.title + " " + (t.notes || "") + " " + (t.assignee || "")).toLowerCase(); return w.every(x => s.includes(x)); }); }
   return list;
 }
-function contextChips() {
-  const f = S.ui.nextFilter; const used = allContexts();
-  return `<div class="filters"><span class="lbl">Contexts</span>${used.map(c => { const s = f.ctx.find(x => x.v === c); return `<button class="chip btnchip ${s ? (s.mode === "in" ? "on" : "excl") : ""}" data-act="ctx-cycle" data-v="${esc(c)}" title="Click: include → exclude → off">@${esc(c)}</button>`; }).join("")}<button class="chip btnchip ${f.noContext ? "on" : ""}" data-act="no-ctx">No context</button>
-    ${f.ctx.filter(x => x.mode === "in").length > 1 ? `<span class="seg sm">${["any", "all"].map(m => `<button class="${f.ctxMode === m ? "on" : ""}" data-act="ctx-mode" data-v="${m}">${m === "any" ? "Any" : "All"}</button>`).join("")}</span>` : ""}</div>
-    <div class="filters"><span class="lbl">Energy I have</span>${["low", "medium", "high"].map(e => `<button class="chip btnchip ${f.energy === e ? "on" : ""}" data-act="nf" data-k="energy" data-v="${e}">${ic("bolt")}${e}</button>`).join("")}<span class="lbl" style="margin-left:10px">Time I have</span>${[15, 30, 60].map(v => `<button class="chip btnchip ${f.time === v ? "on" : ""}" data-act="nf" data-k="time" data-v="${v}">≤ ${fmtEst(v)}</button>`).join("")}</div>`;
+function activeFilterCount(scope) {
+  const f = filterState(scope);
+  return f.ctx.length + (f.noContext ? 1 : 0) + (f.tags || []).length + (f.energy ? 1 : 0) + (f.time ? 1 : 0) + (f.project ? 1 : 0) + (f.area ? 1 : 0) + (scope === "focus" && (S.ui.focusRange || "any") !== "any" ? 1 : 0);
+}
+const filterKey = scope => JSON.stringify([Object.assign({}, filterState(scope), { q: undefined }), S.ui.fpop === scope, scope === "focus" ? [S.ui.focusRange, S.ui.focusSaved, (S.settings.focusFilters || []).length] : 0]);
+/** Old inline chip rows (kept for other modules that still call it). */
+function contextChips() { return `<div class="filters" data-fscope="next">${filterBodyHTML("next")}</div>`; }
+function filterBodyHTML(scope) {
+  const f = filterState(scope); const used = allContexts(); const tags = allTags();
+  const tri = (act, x, label, cur) => `<button type="button" class="chip btnchip ${cur ? (cur.mode === "in" ? "on" : "excl") : ""}" data-act="${act}" data-v="${esc(x)}" title="${esc(L("filters.triHint"))}" aria-pressed="${cur ? (cur.mode === "in" ? "true" : "mixed") : "false"}">${esc(label)}</button>`;
+  let h = `<div class="fp-sec"><div class="fp-h">${esc(L("filters.contexts"))}</div><div class="fp-chips">${used.map(c => tri("ctx-cycle", c, "@" + c, f.ctx.find(x => x.v === c))).join("")}<button type="button" class="chip btnchip ${f.noContext ? "on" : ""}" data-act="no-ctx">${esc(L("filters.noContext"))}</button>
+    ${f.ctx.filter(x => x.mode === "in").length > 1 ? `<span class="seg sm">${["any", "all"].map(m => `<button type="button" class="${f.ctxMode === m ? "on" : ""}" data-act="ctx-mode" data-v="${m}">${m === "any" ? "Any" : "All"}</button>`).join("")}</span>` : ""}</div></div>`;
+  if (tags.length) h += `<div class="fp-sec"><div class="fp-h">${esc(L("filters.tags"))}</div><div class="fp-chips">${tags.map(g => tri("tag-cycle", g, "#" + g, (f.tags || []).find(x => x.v === g))).join("")}</div></div>`;
+  if (scope !== "board") h += `<div class="fp-sec"><div class="fp-h">${esc(L("filters.energy"))}</div><div class="fp-chips">${["low", "medium", "high"].map(e => `<button type="button" class="chip btnchip ${f.energy === e ? "on" : ""}" data-act="nf" data-k="energy" data-v="${e}">${ic("bolt")}${e}</button>`).join("")}</div></div>
+    <div class="fp-sec"><div class="fp-h">${esc(L("filters.time"))}</div><div class="fp-chips">${[15, 30, 60].map(v => `<button type="button" class="chip btnchip ${f.time === v ? "on" : ""}" data-act="nf" data-k="time" data-v="${v}">≤ ${fmtEst(v)}</button>`).join("")}</div></div>`;
+  if (scope === "board") h += `<div class="fp-sec fp-grid"><label class="lbl">${esc(L("filters.project"))}<select class="ctl sm" data-act-change="f-project"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.project === "__none" ? "selected" : ""}>${esc(L("filters.noProject"))}</option>${activeProjects().map(p => `<option value="${esc(p.id)}" ${f.project === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+    <label class="lbl">${esc(L("filters.area"))}<select class="ctl sm" data-act-change="f-area"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.area === "__none" ? "selected" : ""}>${esc(L("filters.noArea"))}</option>${(S.settings.areas || []).map(a => `<option value="${esc(a.id)}" ${f.area === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></div>`;
+  return h;
+}
+/** Filters button + popover. `extra` (Focus) adds saved filters and the date range. */
+function filtersPopHTML(scope, extra = {}) {
+  const n = activeFilterCount(scope); const open = S.ui.fpop === scope;
+  return `<span class="pop-wrap" data-fscope="${scope}"><button type="button" class="btn sm ${n ? "on" : ""}" data-act="fpop" data-v="${scope}" aria-expanded="${open}" aria-haspopup="true">${ic("filter")}${esc(L("filters.button"))}${n ? `<span class="badge">${n}</span>` : ""}</button>
+    ${open ? `<div class="pop fpop" role="dialog" aria-label="${esc(L("filters.button"))}"><div class="fp-top"><b>${esc(L("filters.button"))}</b><span class="sp"></span>${n ? `<button type="button" class="btn sm" data-act="f-clear">${esc(L("filters.clear"))}</button>` : ""}<button type="button" class="icon-btn" data-act="fpop" data-v="${scope}" aria-label="${esc(L("common.close"))}">${ic("x")}</button></div>${extra.top || ""}${filterBodyHTML(scope)}${extra.bottom || ""}</div>` : ""}</span>`;
 }
 function groupBy(list, how) {
-  const groups = new Map(); const add = (k, label, t) => { if (!groups.has(k)) groups.set(k, { label, items: [] }); groups.get(k).items.push(t); };
+  const groups = new Map(); const add = (k, label, t) => { if (!groups.has(k)) groups.set(k, { key: k, label, items: [] }); groups.get(k).items.push(t); };
+  const T = today();
   list.forEach(t => {
     if (how === "context") { const cs = (t.contexts || []).length ? t.contexts : [null]; cs.forEach(c => add(c || "~", c ? "@" + c : "No context", t)); }
+    else if (how === "tag") { const cs = (t.tags || []).length ? t.tags : [null]; cs.forEach(c => add(c || "~", c ? "#" + c : "No tag", t)); }
     else if (how === "project") { const p = S.projects[t.projectId]; add(p ? p.id : "~", p ? p.name : "No project", t); }
     else if (how === "area") { const a = areaById(taskAreaId(t)); add(a ? a.id : "~", a ? a.name : "No area", t); }
     else if (how === "energy") add(t.energy || "~", t.energy ? t.energy[0].toUpperCase() + t.energy.slice(1) + " energy" : "No energy set", t);
     else if (how === "priority") add(String(9 - (t.priority || 0)), t.priority ? prioLabel(t.priority) : "No priority", t);
+    else if (how === "completed") {
+      if (!t.completedAt) { add("~", "Not completed", t); return; }
+      const d = ymd(new Date(t.completedAt)); const ago = diffDays(d, T);
+      if (ago <= 0) add("0", "Today", t); else if (ago === 1) add("1", "Yesterday", t); else if (ago <= 7) add("2", "Previous 7 days", t);
+      else { const dt = parseYmd(d); add("3" + (9999 - dt.getFullYear()) + String(99 - dt.getMonth()).padStart(2, "0"), dt.toLocaleDateString(undefined, { month: "long", year: "numeric" }), t); }
+    }
     else add("all", "", t);
   });
   return [...groups.entries()].sort((a, b) => (a[0] === "~") - (b[0] === "~") || a[0].localeCompare(b[0])).map(([, g]) => g);
 }
 function groupSelect(cur, act) { return `<label class="lbl">Group by <select class="ctl sm" data-act-change="${act}">${["none", "context", "project", "area", "energy", "priority"].map(g => `<option value="${g}" ${cur === g ? "selected" : ""}>${g === "none" ? "Nothing" : g[0].toUpperCase() + g.slice(1)}</option>`).join("")}</select></label>`; }
+
+/* ---------- shared list toolbar: Sort · Group · Details · Density (Mindwtr list control row) ----------
+   Sort and group are remembered per view on this device; "default" keeps each view's own order and grouping. */
+const SORTS = [["default", "sort.default"], ["due", "sort.due"], ["start", "sort.start"], ["review", "sort.review"], ["priority", "sort.priority"], ["estimate", "sort.estimate"], ["title", "sort.title"], ["created", "sort.created"], ["completed", "sort.completed"]];
+const GROUPS = [["default", "group.default"], ["none", "group.none"], ["context", "group.context"], ["area", "group.area"], ["project", "group.project"], ["tag", "group.tag"], ["energy", "group.energy"], ["priority", "group.priority"], ["completed", "group.completed"]];
+const viewSort = v => lpGet("sort:" + v, "default");
+const viewGroup = v => lpGet("group:" + v, "default");
+function sortTasks(list, how) {
+  const nl = (a, b) => (a || "9999").localeCompare(b || "9999");
+  const cmp = {
+    due: (a, b) => nl(a.due, b.due), start: (a, b) => nl(a.start, b.start), review: (a, b) => nl(a.reviewAt, b.reviewAt),
+    priority: (a, b) => (b.priority || 0) - (a.priority || 0), estimate: (a, b) => (a.estimate || 1e9) - (b.estimate || 1e9),
+    title: (a, b) => String(a.title || "").localeCompare(String(b.title || "")), created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0), completed: (a, b) => (b.completedAt || 0) - (a.completedAt || 0),
+  }[how];
+  return cmp ? list.slice().sort((a, b) => cmp(a, b) || byDefault(a, b)) : list;
+}
+/** Sort a view's list by its toolbar choice (or `native` order for "default"). */
+const sortedFor = (view, list, native) => { const s = viewSort(view); return s === "default" ? (native ? list.slice().sort(native) : list) : sortTasks(list, s); };
+/** Render a list honouring the view's group choice; returns null when the view should use its own default layout. */
+function toolbarList(view, list, o = {}) {
+  const g = viewGroup(view); if (g === "default") return null;
+  const items = sortedFor(view, list, o.native);
+  if (!items.length) return o.empty || "";
+  if (g === "none") return listHTML(items, o.rowOpts);
+  return groupBy(items, g).map(x => groupHTML(esc(x.label), x.items, { key: `tg-${view}-${g}-${x.key}`, rowOpts: o.rowOpts })).join("");
+}
+const toolbarKey = v => [viewSort(v), viewGroup(v), detailsOn(v), S.settings.density, S.ui.ltbOpen === v].join("|");
+function listToolbarHTML(view) {
+  const s = viewSort(view), g = viewGroup(view), d = detailsOn(view), dn = S.settings.density || "comfortable";
+  const dens = typeof DENSITIES !== "undefined" ? DENSITIES : ["comfortable", "compact", "condensed", "spacious"];
+  const open = S.ui.ltbOpen === view;
+  const changed = (s !== "default") + (g !== "default") + !d;
+  return `<span class="pop-wrap ltb ${open ? "open" : ""}" data-ltb="${esc(view)}"><button type="button" class="btn sm ltb-more ${changed ? "on" : ""}" data-act="ltb-more" data-v="${esc(view)}" aria-expanded="${open}" aria-label="${esc(L("ltb.view"))}">${ic("sliders")}${esc(L("ltb.view"))}${changed ? `<span class="badge">${changed}</span>` : ""}</button>
+    <span class="ltb-body" role="group" aria-label="${esc(L("ltb.view"))}">
+      <label class="ltb-ctl">${ic("sort")}<span class="ltb-l">${esc(L("ltb.sort"))}</span><select class="ctl sm" data-act-change="ltb-sort" data-v="${esc(view)}" aria-label="${esc(L("ltb.sort"))}">${SORTS.map(([v, k]) => `<option value="${v}" ${s === v ? "selected" : ""}>${esc(L(k))}</option>`).join("")}</select></label>
+      <label class="ltb-ctl">${ic("list")}<span class="ltb-l">${esc(L("ltb.group"))}</span><select class="ctl sm" data-act-change="ltb-group" data-v="${esc(view)}" aria-label="${esc(L("ltb.group"))}">${GROUPS.map(([v, k]) => `<option value="${v}" ${g === v ? "selected" : ""}>${esc(L(k))}</option>`).join("")}</select></label>
+      <button type="button" class="btn sm ${d ? "on" : ""}" data-act="ltb-details" data-v="${esc(view)}" aria-pressed="${d}">${ic("rows")}${esc(L("ltb.details"))}</button>
+      <label class="ltb-ctl"><span class="ltb-l">${esc(L("ltb.density"))}</span><select class="ctl sm" data-act-change="ltb-density" aria-label="${esc(L("ltb.density"))}">${dens.map(x => `<option value="${x}" ${dn === x ? "selected" : ""}>${esc(L("density." + x))}</option>`).join("")}</select></label>
+    </span></span>`;
+}
 BODY.next = () => {
   const c = ctx(); const later = Engine.laterMap(S.projects, all());
-  const avail = Engine.sortNext(applyNextFilters(areaFiltered(all()).filter(t => Engine.isAvailable(t, c, later))), c, S.settings.priorities);
-  const how = S.ui.nextGroup || "context";
-  let h = contextChips() + `<div class="filters">${groupSelect(how, "next-group")}</div>`;
+  const avail = sortedFor("next", Engine.sortNext(applyNextFilters(areaFiltered(all()).filter(t => Engine.isAvailable(t, c, later))), c, S.settings.priorities));
+  const g = viewGroup("next"); const how = g === "default" ? (S.ui.nextGroup || "context") : g;
+  let h = "";
   if (!avail.length) h += emptyHTML("next", "Nothing to do here", "Clear a filter, process your inbox, or add the next step for a project.");
   else if (how === "none") h += listHTML(avail);
   else groupBy(avail, how).forEach(g => { h += groupHTML(esc(g.label), g.items, { rowOpts: { noProject: how === "project" } }); });
@@ -346,16 +512,19 @@ BODY.next = () => {
   return h + onboarding();
 };
 BODY.waiting = () => {
-  const c = ctx(); const ts = areaFiltered(all()).filter(t => t.status === "waiting");
+  const c = ctx(); const ts = sortedFor("waiting", areaFiltered(all()).filter(t => t.status === "waiting"));
+  const tl = toolbarList("waiting", ts, { empty: emptyHTML("wait", "Not waiting on anyone", "Delegate a task from its details panel or while processing your inbox."), rowOpts: { showStatus: false } }); if (tl !== null) return tl;
+  const srt = viewSort("waiting") !== "default";
   const due = ts.filter(t => Engine.followUpDue(t, c)), notYet = ts.filter(t => !Engine.followUpDue(t, c));
   const groups = {}; due.forEach(t => { const k = t.assignee || "Someone"; (groups[k] = groups[k] || []).push(t); });
-  let h = Object.keys(groups).sort().map(k => groupHTML(`${ic("person")} ${esc(k)}`, groups[k].sort(byDefault), { rowOpts: { noPerson: true } })).join("");
+  let h = Object.keys(groups).sort().map(k => groupHTML(`${ic("person")} ${esc(k)}`, srt ? groups[k] : groups[k].sort(byDefault), { rowOpts: { noPerson: true } })).join("");
   if (!due.length) h += emptyHTML("wait", notYet.length ? "No follow-ups due" : "Not waiting on anyone", notYet.length ? "Everything you're waiting for has a later follow-up date." : "Delegate a task from its details panel or while processing your inbox.");
-  h += groupHTML("Not due yet", notYet.sort((a, b) => (a.reviewAt || a.start || "").localeCompare(b.reviewAt || b.start || "")), { key: "wait-notyet", collapsed: true });
+  h += groupHTML("Not due yet", srt ? notYet : notYet.sort((a, b) => (a.reviewAt || a.start || "").localeCompare(b.reviewAt || b.start || "")), { key: "wait-notyet", collapsed: true });
   return h;
 };
 BODY.someday = () => {
-  const c = ctx(); const ts = areaFiltered(all()).filter(t => t.status === "someday");
+  const c = ctx(); const ts = sortedFor("someday", areaFiltered(all()).filter(t => t.status === "someday"));
+  const tl = toolbarList("someday", ts, { empty: emptyHTML("someday", "No someday ideas", "Park ideas here so they stop nagging you.") }); if (tl !== null) return tl;
   const ready = ts.filter(t => !Engine.notDueYet(t, c)), notYet = ts.filter(t => Engine.notDueYet(t, c));
   const secs = S.settings.somedaySections || [];
   let h = "";
@@ -371,15 +540,17 @@ BODY.someday = () => {
 };
 BODY.reference = () => {
   const q = (S.ui.refSearch || "").toLowerCase().split(/\s+/).filter(Boolean);
-  const ts = areaFiltered(all()).filter(t => t.status === "reference").filter(t => q.every(w => (t.title + " " + (t.notes || "")).toLowerCase().includes(w))).sort((a, b) => a.title.localeCompare(b.title));
-  return `<div class="filters"><input class="ctl" id="refSearch" placeholder="Search reference…" value="${esc(S.ui.refSearch || "")}" aria-label="Search reference"></div>` + (ts.length ? listHTML(ts) : emptyHTML("ref", "No reference items", "Keep notes and info here that need no action."));
+  const alpha = (a, b) => a.title.localeCompare(b.title);
+  const ts = sortedFor("reference", areaFiltered(all()).filter(t => t.status === "reference").filter(t => q.every(w => (t.title + " " + (t.notes || "")).toLowerCase().includes(w))), alpha);
+  const none = emptyHTML("ref", "No reference items", "Keep notes and info here that need no action.");
+  return `<div class="filters"><input class="ctl" id="refSearch" placeholder="Search reference…" value="${esc(S.ui.refSearch || "")}" aria-label="Search reference"></div>` + (toolbarList("reference", ts, { native: alpha, empty: none }) ?? (ts.length ? listHTML(ts) : none));
 };
 BODY.search = () => {
   const q = S.search; let list = [];
   let errs = [];
   try { const f = compileFilter(q); errs = f.errors || []; list = Object.values(S.tasks).filter(t => !t.deletedAt).filter(f.test); } catch (e) { errs = [String(e.message || e)]; }
   if (!list.length && !errs.length) { const w = q.toLowerCase(); list = all().filter(t => (t.title + " " + (t.notes || "") + " " + (t.assignee || "")).toLowerCase().includes(w)); }
-  list.sort(byDefault);
-  return `<div class="vh"><div><h1>Search</h1><div class="sub">${list.length} result${list.length === 1 ? "" : "s"} for <span class="mono">${esc(q)}</span>${errs.length ? ` · ${esc(errs[0])}` : ""}</div></div><div class="vh-actions"><button class="btn" data-act="save-search">${ic("filter")}Save as filter</button></div></div>
-    <p class="muted" style="font-size:12px">Search operators: <span class="code">status:next</span> <span class="code">@phone</span> <span class="code">#tag</span> <span class="code">project:Home</span> <span class="code">due:&lt;=7d</span> <span class="code">-status:done</span> <span class="code">OR</span>, or Vikunja filters like <span class="code">priority &gt;= 3 &amp;&amp; dueDate &lt; now+7d</span>.</p>` + (list.length ? listHTML(list, { showStatus: true }) : emptyHTML("filter", "No results", "Try a different word or operator."));
+  list = sortedFor("search", list, byDefault);
+  return `<div class="vh"><div class="vh-t"><h1>Search</h1><div class="sub">${list.length} result${list.length === 1 ? "" : "s"} for <span class="mono">${esc(q)}</span>${errs.length ? ` · ${esc(errs[0])}` : ""}</div></div><div class="vh-actions"><button class="btn sm" data-act="save-search">${ic("filter")}Save as filter</button>${listToolbarHTML("search")}</div></div>
+    <p class="muted" style="font-size:12px">Search operators: <span class="code">status:next</span> <span class="code">@phone</span> <span class="code">#tag</span> <span class="code">project:Home</span> <span class="code">due:&lt;=7d</span> <span class="code">-status:done</span> <span class="code">OR</span>, or Vikunja filters like <span class="code">priority &gt;= 3 &amp;&amp; dueDate &lt; now+7d</span>.</p>` + (toolbarList("search", list, { native: byDefault, rowOpts: { showStatus: true }, empty: emptyHTML("filter", "No results", "Try a different word or operator.") }) ?? (list.length ? listHTML(list, { showStatus: true }) : emptyHTML("filter", "No results", "Try a different word or operator.")));
 };

@@ -157,8 +157,14 @@ task,Buy milk,,2,1,,,every week,en,
 
   // ---------- 3. weekly review ----------
   console.log("weekly review");
-  await ev(() => go("review"));
+  await ev(() => go("review-home")); await page.waitForSelector(".rh-card");
+  check(await page.locator(".rh-card").count() === 2 && await page.locator('.rh-card [data-route="review"]').count() === 1 && await page.locator('.rh-card [data-route="daily"]').count() === 1, "review overview: daily + weekly cards");
+  await page.click('[data-do="rh-pick"][data-v="noNext"]'); await page.waitForTimeout(60);
+  check(await page.locator('#viewBody .row', { hasText: "Garden" }).count() === 1, "review overview: projects without a next action filter");
+  check(await page.locator('#side [data-route="review-home"]').count() === 1 && await page.locator('#side [data-route="review"]').count() === 0, "sidebar has one Review entry");
+  await page.click('.rh-card [data-route="review"]');
   await page.waitForSelector('[data-step="inbox"]');
+  check(/Step 1 of 7/.test(await page.textContent(".fl-stepof")) && await page.locator('.fl-bar[role="progressbar"]').count() === 1, "wizard shows Step N of M and a progress bar");
   await page.click('[data-do="rv-nav"][data-v="1"]'); await page.waitForTimeout(60);
   check(await page.locator(".fl-skip", { hasText: "Nothing stale — skipped" }).count() === 1, "empty stale step skipped with message");
   check(await page.locator('[data-step="waiting"]').count() === 1, "lands on Waiting For");
@@ -229,18 +235,24 @@ task,Buy milk,,2,1,,,every week,en,
   // ---------- 7. settings ----------
   console.log("settings");
   await page.click('[data-act="settings"]');
-  await page.waitForSelector('[data-flm="settings"]');
-  await page.click('summary:has-text("Clarify")');
+  await page.waitForSelector('#viewBody .st-page');
+  check(await ev(() => S.route === "settings" && document.querySelectorAll("#viewBody .st-cats .nav").length === 13), "settings is a routed page with 13 categories");
+  await page.click('.st-cats [data-route="settings/focus"]'); await page.waitForSelector('[data-sec="clarify"]');
   await page.click('[data-do="set-btn"][data-v="quick"]');
   check(await ev(() => S.settings.clarifyMode) === "quick", "clarify mode → quick");
   await page.locator('input[data-k="clarifySteps.twoMin"]').uncheck();
   check(await ev(() => S.settings.clarifySteps.twoMin === false), "step toggle saved");
-  await page.click('summary:has-text("Focus")');
-  await page.fill('input[data-k="focusLimit"]', "3"); await page.press('input[data-k="focusLimit"]', "Enter"); await page.locator('summary:has-text("Focus")').click();
+  await page.fill('input[data-k="focusLimit"]', "3"); await page.press('input[data-k="focusLimit"]', "Enter"); await page.locator('.st-pane h2').click();
   check(await ev(() => S.settings.focusLimit) === 3, "focus limit saved");
+  await page.click('.st-cats [data-route="settings/quickadd"]'); await page.waitForSelector('[data-sec="qa"]');
   await page.locator('input[data-k="quickAddMode"][value="mindwtr"]').check();
   check(await ev(() => S.settings.quickAddMode) === "mindwtr", "quick add mode saved");
-  await page.click('#modalWrap [data-act="close-modal"]');
+  await page.click('.st-cats [data-route="settings/appearance"]'); await page.waitForSelector('[data-sec="look"]');
+  await page.click('[data-act="set-theme"][data-v="dark"]');
+  check(await ev(() => document.documentElement.dataset.theme === "dark" && JSON.parse(localStorage.getItem("trellis-layout-v1")).theme === "dark"), "theme: dark sets data-theme and is stored per device");
+  await page.click('[data-act="set-theme"][data-v="system"]');
+  check(await ev(() => !document.documentElement.dataset.theme), "theme: system clears data-theme");
+  await ev(() => go("inbox")); await page.waitForTimeout(60);
   await page.click('[data-act="process"]'); await page.waitForSelector("#flClTitle");
   check(await page.locator('[data-do="cl-qstatus"]').count() >= 3 && await page.locator('[data-do="cl-qstatus"][data-v="done"]').count() === 0, "quick mode screen honours hidden 2-minute step");
   await page.locator('[data-do="cl-qstatus"][data-v="someday"]').click();
@@ -252,8 +264,7 @@ task,Buy milk,,2,1,,,every week,en,
 
   // ---------- 8. Todoist import ----------
   console.log("todoist import");
-  await page.click('[data-act="settings"]');
-  await page.click('summary:has-text("Import and export")');
+  await ev(() => go("settings/data")); await page.waitForSelector('[data-sec="import"]');
   await page.setInputFiles('input[data-do="imp-todoist"]', { name: "Groceries.csv", mimeType: "text/csv", buffer: Buffer.from(TODOIST) });
   await page.waitForSelector('[data-flm="import"]');
   check(await page.locator(".fl-kpi", { hasText: "tasks" }).first().textContent().then(s => s.includes("2")), "preview counts 2 tasks");
@@ -284,15 +295,19 @@ task,Buy milk,,2,1,,,every week,en,
   console.log("examples + layout");
   await ev(() => ACT.examples());
   check(await ev(() => Object.values(S.tasks).filter(t => (t.tags || []).includes("example")).length >= 15 && Object.values(S.projects).some(p => p.flow === "seq-section")), "examples loaded");
+  await ev(() => checkReminders()); await page.waitForTimeout(60);
+  check(await ev(() => !S.alerts.some(a => a.type === "task" && S.tasks[a.id] && (S.tasks[a.id].tags || []).includes("example"))), "example data raises no missed reminders");
   await page.setViewportSize({ width: 400, height: 800 });
-  for (const r of ["review", "daily", "people", "contexts"]) {
+  for (const r of ["review", "daily", "review-home", "people", "contexts"]) {
     await ev(x => go(x), r); await page.waitForTimeout(60);
     const w = await ev(() => [document.documentElement.scrollWidth, document.getElementById("viewBody").scrollWidth]);
     check(w[0] <= 400 && w[1] <= 400, `no horizontal scroll at 400px on ${r}`);
   }
-  await page.click('[data-act="settings"]'); await page.click('summary:has-text("Data")');
-  const mw = await ev(() => [document.querySelector("#modalWrap .modal").scrollWidth, document.querySelector("#modalWrap .modal").clientWidth]);
-  check(mw[0] <= mw[1] + 1, "settings modal fits at 400px");
+  await ev(() => go("settings")); await page.waitForTimeout(60);
+  check(await ev(() => getComputedStyle(document.querySelector(".st-pane")).display === "none" && getComputedStyle(document.querySelector(".st-cats")).display !== "none"), "phone settings: category list first");
+  await ev(() => go("settings/data")); await page.waitForTimeout(60);
+  const mw = await ev(() => [document.documentElement.scrollWidth, document.getElementById("viewBody").scrollWidth, getComputedStyle(document.querySelector(".st-cats")).display]);
+  check(mw[0] <= 400 && mw[1] <= 400 && mw[2] === "none", "settings page fits at 400px (category drilled in)");
   await clickDo("rm-examples"); await clickDo("rm-examples");
   check(await ev(() => !Object.values(S.tasks).some(t => (t.tags || []).includes("example"))), "remove example tasks");
   await page.emulateMedia({ colorScheme: "dark" });

@@ -1,0 +1,123 @@
+/* Trellis layout shell: phone tab bar + capture sheet, navigation sheet, theme (System / Light / Dark),
+   docked reminder alerts, popover dismissal, and small Focus-strip tweaks.
+   Structure follows Mindwtr's documented mobile navigation (bottom tabs: Inbox, Focus, Capture, Review, Menu);
+   behaviour only, Trellis's own look and wording. */
+"use strict";
+
+/* ---------- theme (per device) ---------- */
+function applyTheme(v = lpGet("theme", "system")) {
+  const r = document.documentElement;
+  if (v === "light" || v === "dark") r.dataset.theme = v; else delete r.dataset.theme;
+}
+applyTheme();
+ACT["set-theme"] = el => { const v = el.value || el.dataset.v || "system"; lpSet("theme", v === "system" ? null : v); applyTheme(v); if (typeof refreshSettings === "function") refreshSettings(); };
+
+/* Mindwtr densities: Comfortable, Compact, Condensed (one line per task). Trellis keeps Spacious too. */
+if (typeof DENSITIES !== "undefined" && !DENSITIES.includes("condensed")) DENSITIES.splice(2, 0, "condensed");
+
+/* ---------- phone tab bar ---------- */
+let tabHTML = "";
+function renderTabbar() {
+  const el = $("#tabbar"); if (!el) return;
+  const r = String(S.route || ""); const navOpen = document.body.classList.contains("nav-open");
+  const inbox = all().filter(t => t.status === "inbox").length;
+  const T = today(); const st = S.settings; const reviewDue = !st.lastReview || diffDays(st.lastReview, T) >= 7;
+  const tab = (route, icon, label, on, badge) => `<button type="button" class="tab-b ${on ? "on" : ""}" data-act="nav" data-route="${route}" ${on ? 'aria-current="page"' : ""}>${ic(icon)}<span>${esc(label)}</span>${badge ? `<b class="tab-n">${esc(badge)}</b>` : ""}</button>`;
+  const h = tab("inbox", "inbox", L("nav.inbox"), !navOpen && r === "inbox", inbox || "")
+    + tab("focus", "focus", L("nav.focus"), !navOpen && r === "focus", "")
+    + `<button type="button" class="tab-cap" data-act="capture" aria-label="${esc(L("tab.capture"))}"><span class="tab-cap-btn">${ic("plus")}</span><span>${esc(L("tab.capture"))}</span></button>`
+    + tab("review-home", "review", L("nav.review"), !navOpen && ["review-home", "review", "daily"].includes(r), reviewDue ? "•" : "")
+    + `<button type="button" class="tab-b ${navOpen ? "on" : ""}" data-act="menu" aria-expanded="${navOpen}" aria-controls="side">${ic("grid")}<span>${esc(L("tab.more"))}</span></button>`;
+  if (h !== tabHTML) { tabHTML = h; el.innerHTML = h; }
+}
+
+/* ---------- capture sheet (full screen on phones, centred card on wide screens) ---------- */
+function captureDest(p) {
+  if (p.newProjectName) return L("capture.newProject", { name: p.newProjectName.replace(/_/g, " ") });
+  if (p.projectId && S.projects[p.projectId]) return S.projects[p.projectId].name;
+  if (p.status) return STATUS[p.status] || p.status;
+  return L("nav.inbox");
+}
+function capturePreview() {
+  const ta = $("#capText"); if (!ta) return;
+  const v = ta.value; const lines = v.split(/\r?\n/).filter(x => x.trim());
+  const pv = $("#capPreview"), dst = $("#capDest");
+  if (!v.trim()) { pv.innerHTML = ""; dst.textContent = L("capture.goesTo", { where: L("nav.inbox") }); return; }
+  if (lines.length > 1) { pv.innerHTML = `<span class="chip">${esc(L("capture.many", { count: lines.length }))}</span>`; dst.textContent = L("capture.goesTo", { where: L("nav.inbox") }); return; }
+  const p = parseQuick(v); pv.innerHTML = previewChips(p); dst.textContent = L("capture.goesTo", { where: captureDest(p) });
+}
+function openCapture(text = "") {
+  let w = $("#capSheet");
+  if (!w) { w = document.createElement("div"); w.id = "capSheet"; w.className = "cap-wrap"; w.hidden = true; document.body.appendChild(w); w.addEventListener("click", e => { if (e.target === w) closeCapture(); }); }
+  const mode = S.settings.quickAddMode || "trellis";
+  w.innerHTML = `<form class="cap" role="dialog" aria-modal="true" aria-labelledby="capT" data-form="cap" autocomplete="off">
+    <div class="cap-top"><button type="button" class="btn sm" data-act="cap-close">${esc(L("common.cancel"))}</button><h2 id="capT">${esc(L("capture.title"))}</h2><button type="submit" class="btn sm primary">${esc(L("capture.add"))}</button></div>
+    <textarea id="capText" data-qa-suggest class="cap-text" rows="3" placeholder="${esc(L("capture.placeholder"))}" aria-label="${esc(L("capture.title"))}"></textarea>
+    <div class="cap-dest" id="capDest" aria-live="polite"></div>
+    <div class="qa-preview" id="capPreview"></div>
+    <details class="cap-help"><summary>${esc(L("capture.syntax"))}</summary><div class="qa-help">${(typeof QuickAdd !== "undefined" ? QuickAdd.help(mode) : []).map(([a, b]) => `<div><code>${esc(a)}</code> ${esc(b)}</div>`).join("")}</div></details>
+  </form>`;
+  w.hidden = false; document.body.classList.add("cap-open"); setNavOpen(false);
+  const ta = $("#capText"); ta.value = text; capturePreview(); setTimeout(() => ta.focus(), 20);
+}
+function closeCapture() { const w = $("#capSheet"); if (!w || w.hidden) return false; w.hidden = true; w.innerHTML = ""; document.body.classList.remove("cap-open"); const b = $("#tabbar .tab-cap"); if (b && isPhone()) b.focus(); return true; }
+function saveCapture() {
+  const ta = $("#capText"); if (!ta) return;
+  const v = ta.value; if (!v.trim()) { ta.focus(); return; }
+  quickAdd(v, { status: "inbox" }); closeCapture();
+}
+ACT.capture = () => openCapture();
+ACT["cap-close"] = () => closeCapture();
+ACT["form:cap"] = () => saveCapture();
+document.addEventListener("input", e => { if (e.target.id === "capText") { const t = e.target; t.style.height = "auto"; t.style.height = Math.min(window.innerHeight * 0.45, t.scrollHeight) + "px"; capturePreview(); } });
+document.addEventListener("keydown", e => { if (e.target.id === "capText" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveCapture(); } });
+
+/* ---------- phone top bar search ---------- */
+ACT["search-open"] = () => { const top = $(".top"); top.classList.add("searching"); const i = $("#search"); if (i) i.focus(); };
+document.addEventListener("focusout", e => { if (e.target.id === "search" && !e.target.value) setTimeout(() => { const top = $(".top"); if (top && document.activeElement !== $("#search")) top.classList.remove("searching"); }, 0); });
+
+/* ---------- popovers / sheets: click outside and Escape close them ---------- */
+document.addEventListener("click", e => {
+  if ((S.ui.fpop || S.ui.ltbOpen) && !e.target.closest(".pop-wrap")) { S.ui.fpop = null; S.ui.ltbOpen = null; renderBody(); }
+}, true);
+/** Close the top-most transient layer; true when something closed (used by Escape in main.js). */
+function closeSheets() {
+  if (closeCapture()) return true;
+  if (S.ui.fpop || S.ui.ltbOpen) { const v = S.ui.fpop || S.ui.ltbOpen; S.ui.fpop = null; S.ui.ltbOpen = null; renderBody(); const b = $(`[data-act="fpop"][data-v="${v}"],[data-act="ltb-more"][data-v="${v}"]`); if (b) b.focus(); return true; }
+  if (document.body.classList.contains("nav-open")) { setNavOpen(false); return true; }
+  const top = $(".top"); if (top && top.classList.contains("searching") && !$("#search").value) { top.classList.remove("searching"); $("#search").blur(); return true; }
+  return false;
+}
+
+/* ---------- reminder alerts: a docked, collapsible stack with a count (never covers content on phones) ---------- */
+if (typeof renderAlerts === "function") {
+  renderAlerts = (function (orig) { return function () { orig.apply(this, arguments); dockAlerts(); }; })(renderAlerts);
+}
+function dockAlerts() {
+  const el = $("#alerts"); if (!el) return;
+  const old = el.querySelector(".al-head"); if (old) old.remove();
+  const n = [...el.children].filter(c => c.classList.contains("alert")).length;
+  const phone = isPhone();
+  if (!n || (!phone && n < 2)) { el.classList.remove("folded", "stacked"); return; }
+  const folded = S.ui.alertsFolded != null ? S.ui.alertsFolded : phone;
+  el.classList.add("stacked"); el.classList.toggle("folded", folded);
+  el.insertAdjacentHTML("afterbegin", `<button type="button" class="al-head" data-act="al-fold" aria-expanded="${!folded}">${ic("bell")}<span>${esc(L("alerts.count", { count: n }))}</span><span class="sp"></span><span class="al-tog">${esc(folded ? L("alerts.show") : L("alerts.hide"))}</span></button>`);
+}
+ACT["al-fold"] = () => { const el = $("#alerts"); S.ui.alertsFolded = !(el && el.classList.contains("folded")); dockAlerts(); };
+if (typeof matchMedia === "function") { try { matchMedia("(max-width: 700px)").addEventListener("change", () => { dockAlerts(); scheduleRender(); }); } catch (e) {} }
+
+/* ---------- Focus header strip (ui-sp): one line; habit counters folded by default ---------- */
+ACT["habits-toggle"] = () => { lpSet("habits", !lpGet("habits", false)); scheduleRender(); };
+AFTER.push(m => {
+  const strip = $("#spStrip"); if (!strip) return;
+  const counters = strip.querySelector(".sp-counters");
+  if (!counters) return;
+  const on = !!lpGet("habits", false); counters.hidden = !on; strip.classList.toggle("habits-on", on);
+  if (!strip.querySelector(".sp-htog")) strip.insertAdjacentHTML("beforeend", `<button type="button" class="chip btnchip sp-htog ${on ? "on" : ""}" data-act="habits-toggle" aria-expanded="${on}">${ic("chart")}${esc(L("focus.habits", { count: counters.children.length }))}</button>`);
+});
+
+/* Keep popovers inside the main pane on wide screens (open to the right when the button sits near the left edge). */
+AFTER.push(() => {
+  if (isPhone()) return;
+  $$(".pop").forEach(pop => { const r = pop.getBoundingClientRect(); const sc = $("#scroll"); const m = sc ? sc.getBoundingClientRect() : { left: 0 }; if (r.left < m.left + 8) pop.classList.add("pop-left"); });
+});

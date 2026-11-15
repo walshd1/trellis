@@ -174,6 +174,8 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
 
   /* 5. Focus modes */
   await ev(() => { document.activeElement && document.activeElement.blur(); go("focus"); }); await tick(300);
+  ok("timer panel off by default", await page.locator('[data-act="pomo-kind"]').count() === 0);
+  await page.click('[data-act="focus-timer"]'); await tick(100);
   ok("focus panel modes", await page.locator('[data-act="pomo-kind"]').count() === 3);
   await ev(id => { S.ui.focusTask = id; spStop({ silent: true }); }, ids.b); await ev(() => renderBody());
   await page.click('[data-act="pomo-toggle"]'); await tick(500);

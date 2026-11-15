@@ -137,33 +137,70 @@ function inFocusRange(t) {
   const ranges = { today: [T, T], d7: [T, addDays(T, 7)], d14: [T, addDays(T, 14)], d30: [T, addDays(T, 30)], upcoming: [T, "9999-12-31"], od7: ["0000-01-01", addDays(T, 7)] }[r];
   return dates.some(d => d >= ranges[0] && d <= ranges[1]);
 }
+/* Header controls (Mindwtr Focus header): Focus only · Filters (with saved filters and dates) · Timer, plus the shared list toolbar. */
+const timerShown = () => pomoCfg().enabled !== false && (lpGet("timer", false) || POMO.running || POMO.remaining != null || !!POMO.base);
+function focusHeadKey() { return filterKey("focus") + "|" + !!S.ui.focusOnly + "|" + timerShown() + "|" + (pomoCfg().enabled !== false); }
+function focusActions() {
+  const rng = S.ui.focusRange || "any"; const saved = S.settings.focusFilters || [];
+  const savedHTML = `<div class="fp-sec"><div class="fp-h">${esc(L("focus.saved"))}</div><div class="fp-chips">
+      <button type="button" class="chip btnchip ${!S.ui.focusSaved && !activeFilterCount("focus") ? "on" : ""}" data-act="ff-all">${esc(L("focus.savedAll"))}</button>
+      ${saved.map(x => `<span class="chip btnchip ff-chip ${S.ui.focusSaved === x.id ? "on" : ""}"><button type="button" data-act="ff-apply" data-v="${esc(x.id)}">${esc(x.name)}</button><button type="button" class="ff-x" data-act="ff-del" data-v="${esc(x.id)}" aria-label="${esc(L("focus.savedDelete", { name: x.name }))}">${ic("x")}</button></span>`).join("")}</div>
+      <form class="ff-save" data-form="ff-save" autocomplete="off"><input class="ctl sm" name="name" maxlength="40" placeholder="${esc(L("focus.savedName"))}" aria-label="${esc(L("focus.savedName"))}"><button type="submit" class="btn sm">${esc(L("focus.savedSave"))}</button></form></div>`;
+  const dates = `<div class="fp-sec"><div class="fp-h">${esc(L("focus.dates"))}</div><select class="ctl sm" data-act-change="focus-range" aria-label="${esc(L("focus.dates"))}">${[["any", "Any time"], ["today", "Today"], ["d7", "Next 7 days"], ["d14", "Next 14 days"], ["d30", "Next 30 days"], ["upcoming", "All upcoming"], ["od7", "Overdue + next 7"]].map(([v, l]) => `<option value="${v}" ${rng === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>`;
+  return `<button type="button" class="btn sm ${S.ui.focusOnly ? "on" : ""}" data-act="focus-only" aria-pressed="${!!S.ui.focusOnly}">${ic("focus")}${esc(L("focus.only"))}</button>`
+    + filtersPopHTML("focus", { top: savedHTML, bottom: dates })
+    + (pomoCfg().enabled !== false ? `<button type="button" class="btn sm ${timerShown() ? "on" : ""}" data-act="focus-timer" aria-pressed="${timerShown()}">${ic("timer")}${esc(L("focus.timer"))}</button>` : "");
+}
 BODY.focus = () => {
   const c = ctx(); const st = S.settings;
   const sec = Engine.focusSections(applyNextFilters(areaFiltered(all())), S.projects, c);
   const limit = Engine.focusLimit(st);
   const rng = S.ui.focusRange || "any"; const only = !!S.ui.focusOnly;
   const filt = list => rng === "any" ? list : list.filter(inFocusRange);
-  let h = contextChips() + `<div class="filters">${groupSelect(S.ui.focusGroup || "none", "focus-group")}<label class="lbl">Dates <select class="ctl sm" data-act-change="focus-range">${[["any", "Any time"], ["today", "Today"], ["d7", "Next 7 days"], ["d14", "Next 14 days"], ["d30", "Next 30 days"], ["upcoming", "All upcoming"], ["od7", "Overdue + next 7"]].map(([v, l]) => `<option value="${v}" ${rng === v ? "selected" : ""}>${l}</option>`).join("")}</select></label><button class="chip btnchip ${only ? "on" : ""}" data-act="focus-only">Focus only</button></div>`;
-  h += pomoPanel(sec.focus);
   const over = sec.focus.length > limit;
-  h += `<div class="focus-sec">${groupHTML(`${ic("focus")} Today's Focus`, sec.focus, { always: true, emptyText: "Tap the focus button on up to " + limit + " tasks you want to finish today.", right: `<span class="lim ${over ? "m-over" : ""}">${sec.focus.length}/${limit}</span>`, rowOpts: { drag: true } })}</div>`;
+  let h = `<div class="focus-sec">${groupHTML(`${ic("focus")} Today's Focus`, sec.focus, { always: true, emptyText: "Tap the focus button on up to " + limit + " tasks you want to finish today.", right: `<span class="lim ${over ? "m-over" : ""}">${sec.focus.length}/${limit}</span>`, rowOpts: { drag: true } })}</div>`;
+  if (timerShown()) h += pomoPanel(sec.focus);
   if (sec.queued.length && !only) h += groupHTML("Queued for later", sec.queued, { key: "f-queued", collapsed: true, rowOpts: { extra: "Joins Today's Focus on its start day" } });
   if (!only) {
     h += groupHTML("Today", filt(sec.today), { key: "f-today" });
     if (sec.laterToday.length) h += groupHTML("Later today", filt(sec.laterToday), { key: "f-later" });
-    const how = S.ui.focusGroup || "none"; const nx = filt(sec.next);
+    const g = viewGroup("focus"); const how = g === "default" ? (S.ui.focusGroup || "none") : g; const nx = sortedFor("focus", filt(sec.next));
     if (how === "none") h += groupHTML("Next Actions", nx, { key: "f-next" });
-    else { h += `<div class="group"><div class="group-h">Next Actions<span class="n">${nx.length}</span></div></div>`; groupBy(nx, how).forEach(g => { h += groupHTML(esc(g.label), g.items, {}); }); }
+    else { h += `<div class="group"><div class="group-h">Next Actions<span class="n">${nx.length}</span></div></div>`; groupBy(nx, how).forEach(x => { h += groupHTML(esc(x.label), x.items, { key: `f-next-${how}-${x.key}` }); }); }
     h += groupHTML("Review due", sec.reviewDue, { key: "f-review", rowOpts: t => ({ showStatus: true, actions: `<button class="btn sm" data-act="mark-reviewed" data-id="${t.id}">Reviewed</button><button class="btn sm" data-act="review-week" data-id="${t.id}">+1 week</button>` }) });
     const up = sec.upcoming.filter(x => rng === "any" || inFocusRange(x.task));
     if (up.length) h += `<div class="group"><div class="group-h">Upcoming<span class="n">${up.length}</span></div><div class="list">${up.map(x => rowHTML(x.task, { extra: `Appears ${fmtDate(x.day)}` })).join("")}</div></div>`;
   }
-  if (!sec.focus.length && !sec.today.length && !sec.next.length && !only) h += emptyHTML("focus", "Nothing available right now", "Process your inbox or add next actions to your projects.");
+  if (!sec.focus.length && !sec.today.length && !sec.next.length && !only) h += emptyHTML("focus", "Nothing available right now", activeFilterCount("focus") ? "Clear a filter to see more." : "Process your inbox or add next actions to your projects.");
   return h + onboarding();
 };
 ACT["focus-group"] = el => { S.ui.focusGroup = el.value; renderBody(); };
-ACT["focus-range"] = el => { S.ui.focusRange = el.value; renderBody(); };
+ACT["focus-range"] = el => { S.ui.focusRange = el.value; S.ui.focusSaved = null; renderBody(); };
 ACT["focus-only"] = () => { S.ui.focusOnly = !S.ui.focusOnly; renderBody(); };
+ACT["focus-timer"] = () => { const on = timerShown(); if (on && (POMO.running || POMO.remaining != null || POMO.base)) { toast(L("focus.timerBusy")); return; } lpSet("timer", !on); renderBody(); };
+/* Saved Focus filters (Mindwtr "Saved Filters" in Focus): named criteria + sort + group, synced in settings. */
+const ffCopy = o => JSON.parse(JSON.stringify(o));
+ACT["form:ff-save"] = f => {
+  const name = f.name.value.trim(); if (!name) { toast(L("focus.savedNeedName")); return; }
+  const x = { id: newId(), name, filter: ffCopy(filterState("focus")), range: S.ui.focusRange || "any", only: !!S.ui.focusOnly, sort: viewSort("focus"), group: viewGroup("focus") };
+  S.settings.focusFilters = (S.settings.focusFilters || []).concat([x]); S.ui.focusSaved = x.id; saveSettings(); toast(L("focus.savedDone", { name }));
+};
+function ffClear() { Object.assign(S.ui.nextFilter, { ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null }); S.ui.focusRange = "any"; S.ui.focusOnly = false; S.ui.focusSaved = null; }
+ACT["ff-all"] = () => { ffClear(); renderBody(); };
+ACT["ff-apply"] = (el, e, c) => {
+  const x = (S.settings.focusFilters || []).find(y => y.id === c.v); if (!x) return;
+  if (S.ui.focusSaved === x.id) { ffClear(); renderBody(); return; }
+  S.ui.nextFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null }, ffCopy(x.filter || {}));
+  S.ui.focusRange = x.range || "any"; S.ui.focusOnly = !!x.only;
+  lpSet("sort:focus", x.sort && x.sort !== "default" ? x.sort : null); lpSet("group:focus", x.group && x.group !== "default" ? x.group : null);
+  S.ui.focusSaved = x.id; renderBody();
+};
+ACT["ff-del"] = (el, e, c) => {
+  e.stopPropagation(); const x = (S.settings.focusFilters || []).find(y => y.id === c.v); if (!x) return;
+  if (!el.dataset.confirm) { el.dataset.confirm = 1; el.classList.add("confirm"); el.title = L("focus.savedConfirm"); el.setAttribute("aria-label", L("focus.savedConfirm")); setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.classList.remove("confirm"); } }, 3500); return; }
+  S.settings.focusFilters = S.settings.focusFilters.filter(y => y.id !== x.id); if (S.ui.focusSaved === x.id) S.ui.focusSaved = null; saveSettings();
+  toast(L("focus.savedDeleted", { name: x.name }), () => { S.settings.focusFilters = (S.settings.focusFilters || []).concat([x]); saveSettings(); });
+};
 ACT["mark-reviewed"] = (el, e, c) => { e.stopPropagation(); updateTask(c.id, { reviewAt: null }); };
 ACT["review-week"] = (el, e, c) => { e.stopPropagation(); updateTask(c.id, { reviewAt: addDays(today(), 7) }); };
 /** Focus star toggle with Mindwtr limit + queued stars for future starts */
@@ -255,14 +292,22 @@ BODY.progress = () => {
 
 /* ---------- Board (Mindwtr: Inbox, Next, Waiting, Someday, Done; manual order per column) ---------- */
 const BOARD_COLS = ["inbox", "next", "waiting", "someday", "done"];
+/* Board toolbar (Mindwtr: search field + filter button with context, tag, project and area). Lives in the header so typing doesn't stall re-rendering. */
+function boardActions() {
+  const f = filterState("board");
+  return `<label class="search board-search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS.search}</svg><input id="boardSearch" type="search" value="${esc(f.q || "")}" placeholder="${esc(L("board.search"))}" aria-label="${esc(L("board.search"))}" autocomplete="off"></label>${filtersPopHTML("board")}`;
+}
 BODY.board = () => {
-  const ts = areaFiltered(all());
-  return `<div class="board">${BOARD_COLS.map(st => {
+  const f = filterState("board");
+  const ts = applyNextFilters(areaFiltered(all()), f);
+  const filtered = activeFilterCount("board") + (f.q ? 1 : 0);
+  return `${filtered ? `<p class="muted board-note">${esc(L("board.filtered", { count: ts.filter(t => t.status !== "done").length }))} <button type="button" class="btn sm" data-act="board-clear">${esc(L("filters.clear"))}</button></p>` : ""}<div class="board">${BOARD_COLS.map(st => {
     let items = ts.filter(t => t.status === st).sort((a, b) => ((a.pos || {}).board ?? 1e9) - ((b.pos || {}).board ?? 1e9) || byDefault(a, b));
     if (st === "done") items = items.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)).slice(0, 30);
     return `<div class="col" data-board-col="${st}"><div class="col-h"><span>${STATUS[st]}</span><span class="n">${items.length}</span></div><div class="col-body" data-board-body="${st}">${items.map(t => `<div class="kcard ${st === "done" ? "is-done" : ""}" data-act="open" data-id="${t.id}" draggable="true" data-board-card="${t.id}"><button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="Complete">${ic("check")}</button><div class="row-main"><div class="row-title">${esc(t.title)}</div><div class="row-meta">${rowMeta(t).slice(0, 4).join("")}</div></div></div>`).join("")}</div></div>`;
   }).join("")}</div>`;
 };
+ACT["board-clear"] = () => { const f = filterState("board"); Object.assign(f, { ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", q: "" }); const i = $("#boardSearch"); if (i) i.value = ""; renderBody(); };
 AFTER.push(m => {
   if (m.kind !== "board") return;
   const onDrop = (id, st, ids) => {

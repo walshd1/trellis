@@ -8,16 +8,31 @@ mw.addEventListener("click", e => { if (e.target === mw) closeModal(); });
 
 /* ---------- routing ---------- */
 function go(route) {
-  S.route = route; S.search = ""; $("#search").value = ""; S.kb = -1;
+  S.route = route; S.search = ""; $("#search").value = ""; S.kb = -1; S.ui.fpop = null; S.ui.ltbOpen = null;
   if (location.hash.slice(1) !== route) location.hash = route;
-  $("#side").classList.remove("open"); headKey = null; render(); $("#scroll").scrollTop = 0;
+  setNavOpen(false); headKey = null; render(); $("#scroll").scrollTop = 0;
+}
+/** Sidebar as a slide-in drawer (tablet) or bottom sheet (phone, opened from the tab bar's More). */
+function setNavOpen(on) {
+  const side = $("#side"); if (!side) return;
+  side.classList.toggle("open", !!on); document.body.classList.toggle("nav-open", !!on);
+  if (typeof renderTabbar === "function") renderTabbar();
+  if (on) { const f = side.querySelector(".nav.on") || side.querySelector(".nav"); if (f) setTimeout(() => f.focus({ preventScroll: false }), 30); }
 }
 window.addEventListener("hashchange", () => { const r = location.hash.slice(1); if (r && r !== S.route) { S.route = r; headKey = null; render(); } });
 
 /* ---------- built-in actions ---------- */
 Object.assign(ACT, {
   nav: (el) => { closeModal(); go(el.dataset.route); },
-  menu: () => $("#side").classList.toggle("open"),
+  menu: () => setNavOpen(!$("#side").classList.contains("open")),
+  "menu-close": () => setNavOpen(false),
+  "nav-fold": (el, e, c) => { e.stopPropagation(); const f = Object.assign({}, lpGet("navFolded", {})); f[c.v] = !navFolded(c.v); lpSet("navFolded", f); renderSide(); const b = $(`#side [data-act="nav-fold"][data-v="${c.v}"]`); if (b) b.focus(); },
+  "banner-hide": () => { S.ui.bannerHidden = true; renderBody(); },
+  fpop: (el, e, c) => { e.stopPropagation(); S.ui.fpop = S.ui.fpop === c.v ? null : c.v; S.ui.ltbOpen = null; renderBody(); },
+  "ltb-more": (el, e, c) => { e.stopPropagation(); S.ui.ltbOpen = S.ui.ltbOpen === c.v ? null : c.v; S.ui.fpop = null; renderBody(); },
+  "ltb-details": (el, e, c) => { lpSet("details:" + c.v, !detailsOn(c.v)); renderBody(); },
+  "tag-cycle": (el, e, c) => { const f = fscope(el); const cur = f.tags.find(x => x.v === c.v); if (!cur) f.tags.push({ v: c.v, mode: "in" }); else if (cur.mode === "in") cur.mode = "out"; else f.tags = f.tags.filter(x => x.v !== c.v); filtersChanged(); },
+  "f-clear": el => { const f = fscope(el); Object.assign(f, { ctx: [], ctxMode: "any", noContext: false, tags: [], energy: null, time: null, project: "", area: "" }); if (scopeOf(el) === "focus") { S.ui.focusRange = "any"; S.ui.focusSaved = null; } filtersChanged(); },
   open: (el, e, c) => { if (c.task) { if (S.sel.size) { togglePick(c.id); return; } openDrawer(c.id); } },
   toggle: (el, e, c) => { e.stopPropagation(); if (c.task) { toggleDone(c.id); if (S.openId === c.id) renderDrawer(); if (S.route === "inbox" && isDoneStatus(S.tasks[c.id])) { S.sessionDone = (S.sessionDone || []).concat([c.id]); } } },
   star: (el, e, c) => { e.stopPropagation(); if (c.task) { updateTask(c.id, { starred: !c.task.starred }); if (S.openId === c.id) renderDrawer(); } },
@@ -26,10 +41,10 @@ Object.assign(ACT, {
   twist: (el, e, c) => { e.stopPropagation(); const cur = S.ui.expanded[c.v]; const def = el.dataset.default === "closed" ? false : true; S.ui.expanded[c.v] = cur === undefined ? !def : !cur; render(); },
   "show-done": (el, e, c) => { S.ui.showDone[c.v] = !S.ui.showDone[c.v]; renderBody(); },
   "qa-help": () => { S.ui.qaHelp = !S.ui.qaHelp; const h = $("#qaHelp"); if (h) h.hidden = !S.ui.qaHelp; },
-  nf: (el) => { const k = el.dataset.k; const v = k === "time" ? +el.dataset.v : el.dataset.v; S.ui.nextFilter[k] = S.ui.nextFilter[k] === v ? null : v; renderBody(); },
-  "ctx-cycle": (el, e, c) => { const f = S.ui.nextFilter; const cur = f.ctx.find(x => x.v === c.v); if (!cur) f.ctx.push({ v: c.v, mode: "in" }); else if (cur.mode === "in") cur.mode = "out"; else f.ctx = f.ctx.filter(x => x.v !== c.v); if (e.ctrlKey || e.metaKey) {} else f.noContext = false; renderBody(); },
-  "no-ctx": () => { const f = S.ui.nextFilter; f.noContext = !f.noContext; if (f.noContext) f.ctx = []; renderBody(); },
-  "ctx-mode": (el, e, c) => { S.ui.nextFilter.ctxMode = c.v; renderBody(); },
+  nf: (el) => { const f = fscope(el); const k = el.dataset.k; const v = k === "time" ? +el.dataset.v : el.dataset.v; f[k] = f[k] === v ? null : v; filtersChanged(); },
+  "ctx-cycle": (el, e, c) => { const f = fscope(el); const cur = f.ctx.find(x => x.v === c.v); if (!cur) f.ctx.push({ v: c.v, mode: "in" }); else if (cur.mode === "in") cur.mode = "out"; else f.ctx = f.ctx.filter(x => x.v !== c.v); if (e.ctrlKey || e.metaKey) {} else f.noContext = false; filtersChanged(); },
+  "no-ctx": el => { const f = fscope(el); f.noContext = !f.noContext; if (f.noContext) f.ctx = []; filtersChanged(); },
+  "ctx-mode": (el, e, c) => { fscope(el).ctxMode = c.v; filtersChanged(); },
   "next-group": el => { S.ui.nextGroup = el.value; renderBody(); },
   "up-days": (el, e, c) => { S.ui.upcoming.days = +c.v; renderBody(); },
   "up-flag": (el) => { S.ui.upcoming[el.dataset.v] = el.checked; renderBody(); },
@@ -50,6 +65,15 @@ Object.assign(ACT, {
     else Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(csv)).then(() => toast("CSV copied to the clipboard"), () => toast("Couldn't copy the CSV."));
   },
 });
+/* Filter scope of a control: the closest [data-fscope] ("board" has its own state; Focus and Next share one). */
+const scopeOf = el => { const w = el && el.closest && el.closest("[data-fscope]"); return w ? w.dataset.fscope : "next"; };
+const fscope = el => filterState(scopeOf(el));
+function filtersChanged() { S.ui.focusSaved = null; renderBody(); }
+ACT["f-project"] = el => { fscope(el).project = el.value; filtersChanged(); };
+ACT["f-area"] = el => { fscope(el).area = el.value; filtersChanged(); };
+ACT["ltb-sort"] = el => { lpSet("sort:" + el.dataset.v, el.value === "default" ? null : el.value); renderBody(); };
+ACT["ltb-group"] = el => { lpSet("group:" + el.dataset.v, el.value === "default" ? null : el.value); renderBody(); };
+ACT["ltb-density"] = el => { S.settings.density = el.value; saveSettings(); render(); };
 function togglePick(id) { if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); render(); }
 function renderBulkBar() {
   const el = $("#bulkbar"); if (!el) return;
@@ -99,6 +123,7 @@ document.addEventListener("input", e => {
   }
   if (t.id === "search") { S.search = t.value.trim(); headKey = null; renderBody(); }
   if (t.id === "refSearch") { S.ui.refSearch = t.value; }
+  if (t.id === "boardSearch") { filterState("board").q = t.value; renderBody(); }
 });
 document.addEventListener("keydown", e => {
   if (e.target.id === "qa" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitQuickAdd(); }
@@ -112,7 +137,7 @@ function kbMove(d) { const rows = visibleRows(); if (!rows.length) return; S.kb 
 const kbTask = () => { const r = visibleRows()[S.kb]; return r ? S.tasks[r.dataset.id] : (S.openId ? S.tasks[S.openId] : null); };
 document.addEventListener("keydown", e => {
   const tag = e.target.tagName || "";
-  if (e.key === "Escape") { if (!mw.hidden) closeModal(); else if (S.sel.size) { S.sel.clear(); render(); } else if (S.openId) closeDrawer(); else if (document.body.classList.contains("zen")) document.body.classList.remove("zen"); else if (/INPUT|TEXTAREA/.test(tag)) e.target.blur(); return; }
+  if (e.key === "Escape") { if (typeof closeSheets === "function" && closeSheets()) return; if (!mw.hidden) closeModal(); else if (S.sel.size) { S.sel.clear(); render(); } else if (S.openId) closeDrawer(); else if (document.body.classList.contains("zen")) document.body.classList.remove("zen"); else if (/INPUT|TEXTAREA/.test(tag)) e.target.blur(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (typeof openPalette === "function") openPalette(); else $("#search").focus(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key === "\\") { e.preventDefault(); document.body.classList.toggle("zen"); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !/INPUT|TEXTAREA/.test(tag)) { e.preventDefault(); if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } return; }
@@ -146,7 +171,7 @@ addStyle(`.row.kb{box-shadow:inset 3px 0 0 var(--accent);background:var(--surfac
 
 /* ---------- sidebar project drag (fallback if ui-project doesn't bind) ---------- */
 /* ---------- boot ---------- */
-if (!ACT.settings) ACT.settings = () => toast("Settings are still loading.");
+if (!ACT.settings) ACT.settings = () => go("settings");
 if (!ACT.examples) ACT.examples = () => toast("Examples are still loading.");
 S.route = location.hash.slice(1) || S.settings.homeRoute || "focus";
 render();

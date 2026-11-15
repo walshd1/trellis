@@ -482,7 +482,8 @@
      3 + 4. WEEKLY AND DAILY REVIEW (route wizards)
      ====================================================================== */
   ROUTES.push(route => route === "review" ? { kind: "review", title: "Weekly Review", noQuickAdd: true, get sub() { const l = S.settings.lastReview; return l ? `Last finished ${fmtDate(l).toLowerCase() === "today" ? "today" : fmtDate(l)}.` : "Get clear, get current, get creative."; } }
-    : route === "daily" ? { kind: "daily", title: "Daily Review", noQuickAdd: true, sub: "A few minutes to get current for today." } : null);
+    : route === "daily" ? { kind: "daily", title: "Daily Review", noQuickAdd: true, sub: "A few minutes to get current for today." }
+    : route === "review-home" ? { kind: "review-home", title: L("review.title"), sub: L("review.sub"), noQuickAdd: true } : null);
   const c0 = () => ctx();
   const T0 = () => today();
   const stale = () => Engine.staleItems(liveTasks(), S.projects, c0());
@@ -561,7 +562,9 @@
     const cur = list.findIndex(s => s.id === st.step); const step = list[cur];
     const shown = list.filter(s => !(kind === "daily" && s.id === "focus" && S.settings.includeFocusStep === false));
     const ci = shown.findIndex(s => s.id === step.id);
-    return `<div class="fl-wiz" data-wiz="${kind}"><ol class="fl-prog" aria-label="Review progress">${shown.map((s, i) => `<li class="${i < ci ? "done" : ""} ${i === ci ? "on" : ""}" ${i === ci ? 'aria-current="step"' : ""}><span>${i < ci ? "✓" : i + 1}</span><b>${esc(s.label)}</b></li>`).join("")}</ol>
+    const pct = Math.round(ci / Math.max(1, shown.length - 1) * 100);
+    return `<div class="fl-wiz" data-wiz="${kind}"><div class="fl-stepof"><button type="button" data-act="nav" data-route="review-home">${ic("back", "i mini")}${esc(L("review.title"))}</button><span aria-live="polite">${esc(L("review.stepOf", { n: ci + 1, total: shown.length }))}</span></div>
+      <div class="fl-bar" role="progressbar" aria-label="${esc(L("review.progress"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}"><i style="width:${Math.min(100, pct)}%"></i></div><ol class="fl-prog" aria-label="Review progress">${shown.map((s, i) => `<li class="${i < ci ? "done" : ""} ${i === ci ? "on" : ""}" ${i === ci ? 'aria-current="step"' : ""}><span>${i < ci ? "✓" : i + 1}</span><b>${esc(s.label)}</b></li>`).join("")}</ol>
       ${(u.skipped[kind] || []).map(m => `<div class="fl-skip">${ic("arrowr")}${esc(m)}</div>`).join("")}
       <section class="fl-sbody" data-step="${step.id}"><h2>${esc(step.title)}</h2>${step.desc ? `<p class="muted">${esc(step.desc)}</p>` : ""}${step.body()}</section>
       <div class="fl-nav">${cur > 0 ? `<button type="button" class="btn" data-act="fl" data-do="rv-nav" data-v="-1" data-k="${kind}">Back</button>` : "<span></span>"}
@@ -574,6 +577,35 @@
   }
   BODY.review = () => wizardHTML("weekly");
   BODY.daily = () => wizardHTML("daily");
+  /* Review overview (Mindwtr Review screen): Daily + Weekly cards with last-done dates, and status quick filters. */
+  const lastLabel = d => d ? (diffDays(d, T0()) === 0 ? L("review.today") : L("review.lastDone", { when: fmtDate(d) })) : L("review.never");
+  const RH_FILTERS = [
+    { id: "inbox", label: () => L("nav.inbox"), list: () => liveTasks().filter(t => t.status === "inbox"), route: "inbox" },
+    { id: "next", label: () => L("nav.next"), list: () => { const c = c0(); const later = Engine.laterMap(S.projects, liveTasks()); return liveTasks().filter(t => Engine.isAvailable(t, c, later)); }, route: "next" },
+    { id: "waiting", label: () => L("nav.waiting"), list: () => waitingAll(), route: "waiting" },
+    { id: "someday", label: () => L("nav.someday"), list: () => somedayAll(), route: "someday" },
+    { id: "noNext", label: () => L("review.noNext"), projects: () => activeOnly().filter(p => !Engine.projectHasNextAction(p, liveTasks())), warn: true },
+    { id: "stale", label: () => L("review.stale"), list: () => stale().tasks, projects: () => stale().projects, warn: true },
+  ];
+  BODY["review-home"] = () => {
+    const st = S.settings; const T = T0();
+    const wDue = !st.lastReview || diffDays(st.lastReview, T) >= 7;
+    const rs = st.reviewState || {}; const dIn = rs.daily && rs.daily.date === T; const wIn = !!rs.weekly;
+    const card = (kind, icon, title, desc, last, due, inProg) => `<div class="card rh-card"><h3>${ic(icon)}${esc(title)}</h3><p>${esc(desc)}</p><p>${due ? `<span class="rh-due">${esc(L("review.due"))}</span> · ` : ""}${esc(last)}</p>
+      <div class="hstack"><button type="button" class="btn primary" data-act="nav" data-route="${kind}">${ic(inProg ? "arrowr" : "play")}${esc(inProg ? L("review.continue") : L("review.start"))}</button></div></div>`;
+    let h = `<div class="rh-cards">${card("daily", "sun", L("review.daily"), L("review.dailyDesc"), lastLabel(st.lastDailyReview), false, dIn)}${card("review", "review", L("review.weekly"), L("review.weeklyDesc"), lastLabel(st.lastReview), wDue, wIn)}</div>`;
+    const cur = U().rh || "inbox";
+    const counts = RH_FILTERS.map(f => (f.list ? f.list().length : 0) + (f.projects ? f.projects().length : 0));
+    h += `<div class="rh-pills" role="tablist" aria-label="${esc(L("review.filters"))}">${RH_FILTERS.map((f, i) => `<button type="button" role="tab" class="rh-pill ${cur === f.id ? "on" : ""} ${f.warn && counts[i] ? "warn" : ""}" aria-selected="${cur === f.id}" data-act="fl" data-do="rh-pick" data-v="${f.id}">${esc(f.label())}<span class="n">${counts[i]}</span></button>`).join("")}</div>`;
+    const f = RH_FILTERS.find(x => x.id === cur) || RH_FILTERS[0];
+    const ts = f.list ? f.list().sort(byDefault) : []; const ps = f.projects ? f.projects() : [];
+    h += `<div class="group"><div class="group-h">${esc(f.label())}<span class="n">${ts.length + ps.length}</span>${f.route ? `<button type="button" class="btn sm" style="margin-left:auto" data-act="nav" data-route="${f.route}">${esc(L("review.openList"))}${ic("arrowr")}</button>` : ""}</div>`;
+    if (ps.length) h += `<div class="list">${ps.map(p => `<div class="row" data-act="nav" data-route="project-${esc(p.id)}"><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin-top:5px"></span><div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta"><span>${esc(f.id === "noNext" ? L("review.needsNext") : L("review.noActivity"))}</span></div></div></div>`).join("")}</div>`;
+    if (ts.length) h += listHTML(ts.slice(0, 50), { showStatus: f.id === "stale" }) + (ts.length > 50 ? `<p class="muted">${esc(L("review.more", { count: ts.length - 50 }))}</p>` : "");
+    if (!ts.length && !ps.length) h += `<p class="muted pad">${esc(L("review.empty"))}</p>`;
+    return h + "</div>";
+  };
+  DO["rh-pick"] = el => { U().rh = el.dataset.v; renderBody(); };
   DO["rv-nav"] = (el) => { rvNav(el.dataset.k, +el.dataset.v); };
   DO["rv-restart"] = (el) => { const k = el.dataset.k; U().finished[k] = false; delete S.settings.reviewState[k]; U().skipped[k] = []; saveSettings(); };
   DO["rv-finish"] = (el) => {
@@ -883,7 +915,18 @@ ${text.slice(0, 6000)}`;
   const selc = (k, label, opts, type = "str", def) => { const cur = getK(k, def); return `<label>${label}<select class="ctl" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="${type}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(cur ?? "") === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`; };
   const numc = (k, label, min, max, def) => `<label>${label}<input class="ctl" type="number" min="${min}" max="${max}" value="${esc(getK(k, def) ?? "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="num" data-min="${min}" data-max="${max}" style="max-width:140px"></label>`;
   const timec = (k, label) => `<label>${label}<input class="ctl" type="time" value="${esc(getK(k, "") || "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="strnull" style="max-width:160px"></label>`;
-  const sec = (id, title, body, open) => `<details class="fl-sec" data-sec="${id}" ${open ? "open" : ""}><summary>${title}</summary><div class="stack">${body}</div></details>`;
+  /* Settings is a routed page (#settings/<category>): category list on the left (a drill-in list on phones), sections on the right.
+     Sections keep their ids; SEC_CAT maps each id (including SETTINGS_SECTIONS from other modules) to a category; unknown ids go to General. */
+  const secBox = (id, title, body) => `<section class="fl-sec st-sec" data-sec="${id}"><h3>${title}</h3><div class="stack">${body}</div></section>`;
+  const SETTINGS_CATS = [["general", "sliders"], ["appearance", "sun"], ["quickadd", "plus"], ["focus", "focus"], ["reminders", "bell"], ["time", "clock"], ["calendar", "cal"], ["sync", "repeat"], ["integrations", "link"], ["ai", "spark"], ["data", "archive"], ["keyboard", "list"], ["about", "note"]];
+  const SEC_CAT = { home: "general", prio: "general", manage: "general", look: "appearance", appearance: "appearance", sidebar: "appearance", qa: "quickadd", focus: "focus", clarify: "focus", goal: "focus",
+    rem: "reminders", pomo: "time", sp: "time", cal: "calendar", gcal: "calendar", sync: "sync", native: "sync", integrations: "integrations", email: "integrations", ai: "ai",
+    life: "data", data: "data", import: "data", keys: "keyboard", about: "about" };
+  window.SETTINGS_CATEGORY_OF = SEC_CAT;
+  const catOf = id => SETTINGS_CATS.some(c => c[0] === SEC_CAT[id]) ? SEC_CAT[id] : "general";
+  const isSettingsRoute = () => /^settings(\/|$)/.test(S.route || "") && !S.search;
+  const routeCat = () => { const c = String(S.route || "").split("/")[1]; return SETTINGS_CATS.some(x => x[0] === c) ? c : null; };
+  ROUTES.push(route => /^settings(\/|$)/.test(route) ? { kind: "settings", title: L("settings.title"), sub: L("settings.sub"), noQuickAdd: true, headKey: route } : null);
   const QA_EX = {
     trellis: "Call Ana fri 3pm @phone +work #Launch p2",
     mindwtr: "Call Ana @phone #work +Launch /due:friday /priority:high",
@@ -891,13 +934,20 @@ ${text.slice(0, 6000)}`;
     todoist: "Call Ana friday 3pm @work #Launch p2",
   };
   const fileBtn = (doName, label, accept, multi) => `<label class="btn" style="cursor:pointer">${ic("note")}${label}<input type="file" hidden accept="${accept}" ${multi ? "multiple" : ""} data-act-change="fl-change" data-do="${doName}"></label>`;
-  function settingsHTML(openSecs) {
-    const st = S.settings; const o = id => openSecs.includes(id);
+  /** HTML of the settings sections in one category (all categories when `only` is empty), in display order. */
+  function settingsSections(only) {
+    const st = S.settings; const o = () => false; const want = id => !only || catOf(id) === only;
+    const sec = (id, title, body) => want(id) ? secBox(id, title, body) : "";
+    let h = "";
     const mode = st.quickAddMode || "trellis";
     const exChips = m => { if (typeof QuickAdd === "undefined") return ""; try { const p = QuickAdd.parse(QA_EX[m], Object.assign(qaOpts(), { mode: m })); return `<span class="qa-preview" style="display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px">${previewChips(p)}</span>`; } catch (e) { return ""; } };
     const pomo = st.pomo || {}; const preset = pomo.preset || `${pomo.work || 25}/${pomo.brk || 5}`;
     const examples = liveTasks().filter(t => (t.tags || []).includes("example")).length;
-    let h = `<div class="fl-top"><span></span><button type="button" class="icon-btn fl-x" data-act="close-modal" aria-label="Close settings">${ic("x")}</button></div><h2>${esc(L("settings.title"))}</h2><p class="sub">${esc(L("settings.sub"))}</p>`;
+    const homeOpts = [["focus", L("nav.focus")], ["inbox", L("nav.inbox")], ["next", L("nav.next")], ["myday", L("nav.myday")], ["today", L("nav.today")], ["calendar", L("nav.calendar")]];
+    if (want("home")) h += sec("home", esc(L("settings.home")), `<div class="fl-grid">${selc("homeRoute", L("settings.homeRoute"), homeOpts.concat(homeOpts.some(x => x[0] === st.homeRoute) || !st.homeRoute ? [] : [[st.homeRoute, st.homeRoute]]), "str", "focus")}</div>`);
+    if (want("look")) h += sec("look", esc(L("settings.theme")), themeHTML());
+    if (want("keys")) h += sec("keys", esc(L("settings.keys")), `<div class="fl-grid">${selc("keyPreset", L("settings.keyPreset"), [["standard", L("settings.keyStandard")], ["vim", L("settings.keyVim")]], "str", "standard")}</div><div><button type="button" class="btn" data-act="help">${ic("list")}${esc(L("settings.keyShow"))}</button></div>`);
+    if (want("about")) h += sec("about", esc(L("settings.about")), aboutHTML());
     h += sec("qa", esc(L("settings.qa")), `<div class="fl-field">Syntax style${["trellis", "mindwtr", "vikunja", "todoist"].map(m => `<label class="switch" style="margin-top:4px"><input type="radio" name="flQaMode" value="${m}" ${mode === m ? "checked" : ""} data-act-change="fl-change" data-do="set" data-k="quickAddMode" data-type="str"><span>${m[0].toUpperCase() + m.slice(1)}<div class="fl-ex">${esc(QA_EX[m])}</div>${mode === m ? exChips(m) : ""}</span></label>`).join("")}</div>
       ${swc("detectDates", "Detect natural dates", "Words like “tomorrow” or “next fri 3pm” set the date.", true)}
       ${swc("cleanDates", "Clean up date text", "Remove recognised date words from the title.", true)}
@@ -937,18 +987,42 @@ ${text.slice(0, 6000)}`;
       <div>${b("export-mwcsv", "Export Mindwtr CSV", { icon: "table" })}</div>`, o("import"));
     if (typeof Integrations !== "undefined" && Integrations.settingsHTML) h += sec("integrations", esc(L("settings.integrations")), Integrations.settingsHTML(), o("integrations"));
     if (typeof spSettingsHTML === "function") h += sec("sp", esc(L("settings.sp")), spSettingsHTML(), o("sp"));
-    if (typeof SETTINGS_SECTIONS !== "undefined") SETTINGS_SECTIONS.forEach(x => { try { h += sec(x.id, esc(x.title()), x.html(), o(x.id)); } catch (e) { console.error(e); } });
+    if (typeof SETTINGS_SECTIONS !== "undefined") SETTINGS_SECTIONS.forEach(x => { if (!want(x.id)) return; try { h += sec(x.id, esc(x.title()), x.html()); } catch (e) { console.error(e); } });
+    if (want("sidebar")) h += sec("sidebar", esc(L("settings.sidebar")), sidebarHTML());
     return h;
   }
-  function openSettings(keep) {
-    const prevOpen = $$("#modalWrap .fl-sec").filter(d => d.open).map(d => d.dataset.sec);
-    const openSecs = keep && modalKind() === "settings" ? prevOpen : ["qa"];
-    mShow("settings", settingsHTML(openSecs), { wide: true, keepScroll: !!keep });
+  function themeHTML() {
+    const cur = lpGet("theme", "system");
+    return `<div class="fl-field">${esc(L("settings.themeLabel"))}<span class="seg theme-seg" role="radiogroup" aria-label="${esc(L("settings.themeLabel"))}">${[["system", L("settings.themeSystem")], ["light", L("settings.themeLight")], ["dark", L("settings.themeDark")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" data-act="set-theme" data-v="${v}">${esc(l)}</button>`).join("")}</span><div class="sub" style="margin-top:4px">${esc(L("settings.themeSub"))}</div></div>`;
   }
-  ACT.settings = () => { U().confirm = null; openSettings(false); };
-  /** Re-render Settings in place (keeps open sections and scroll) — for SETTINGS_SECTIONS after async work. */
-  window.refreshSettings = () => { if (modalKind() === "settings") openSettings(true); };
-  window.openSettingsAt = id => { U().confirm = null; mShow("settings", settingsHTML([id]), { wide: true }); };
+  function sidebarHTML() {
+    if (typeof navCatalog !== "function") return "";
+    const cat = navCatalog(); const hid = navHidden();
+    const keys = [...cat.groups.top, ...cat.groups.lists, ...cat.groups.organize, ...cat.groups.extras].filter(k => cat.items[k] && !cat.items[k].fixed);
+    return `<p class="muted" style="margin:0;font-size:12px">${esc(L("settings.sidebarSub"))}</p><div class="st-check">${keys.map(k => `<label class="switch"><input type="checkbox" data-act-change="nav-hide" data-v="${esc(k)}" ${hid.includes(k) ? "" : "checked"}><span>${esc(cat.items[k].label)}</span></label>`).join("")}</div>`;
+  }
+  ACT["nav-hide"] = el => { const k = el.dataset.v; const hid = navHidden().filter(x => x !== k); if (!el.checked) hid.push(k); lpSet("navHidden", hid.length ? hid : null); renderSide(); };
+  function aboutHTML() {
+    const b = window.TRELLIS_BUILD || {};
+    const store = S.mode === "db" ? L("shell.synced") : S.mode === "device" ? L("shell.device") : S.mode === "local" ? L("shell.local") : L("shell.opening");
+    return `<div class="px-kv"><span>${esc(L("settings.aboutApp"))}</span><b>Trellis Tasks${b.version ? " " + esc(b.version) : ""}</b><span>${esc(L("settings.aboutStorage"))}</span><b>${esc(store)}</b><span>${esc(L("settings.aboutTasks"))}</span><b>${all().length}</b></div>
+      <p class="muted" style="margin:0;font-size:13px">${esc(L("settings.aboutText"))}</p><div class="fl-inline"><button type="button" class="btn" data-act="help">${ic("list")}${esc(L("settings.keyShow"))}</button><button type="button" class="btn" data-act="nav" data-route="settings/data">${ic("archive")}${esc(L("settings.aboutBackup"))}</button></div>`;
+  }
+  function settingsPage() {
+    const cat = routeCat(); const shown = cat || "general";
+    const label = c => L("settings.cat." + c);
+    const nav = SETTINGS_CATS.map(([c, icon]) => `<button type="button" class="nav ${cat ? (c === cat ? "on" : "") : (c === "general" ? "on desk-on" : "")}" data-act="nav" data-route="settings/${c}" ${c === shown ? 'aria-current="page"' : ""}>${ic(icon)}<span class="t">${esc(label(c))}</span></button>`).join("");
+    const secs = settingsSections(shown);
+    return `<div class="st-page ${cat ? "has-cat" : ""}"><nav class="st-cats" aria-label="${esc(L("settings.cats"))}">${nav}</nav>
+      <div class="st-pane" data-cat="${shown}" ${shown === "sync" ? 'data-flm="settings"' : ""}><button type="button" class="btn sm st-back" data-act="nav" data-route="settings">${ic("back")}${esc(L("settings.allSettings"))}</button><h2>${esc(label(shown))}</h2>${secs || `<p class="muted">${esc(L("settings.empty"))}</p>`}</div></div>`;
+  }
+  BODY.settings = () => settingsPage();
+  function openSettings() { if (isSettingsRoute()) renderBody(); else go("settings"); }
+  const refreshPage = () => { if (isSettingsRoute()) renderBody(); };
+  ACT.settings = () => { U().confirm = null; go("settings"); };
+  /** Re-render Settings in place — for SETTINGS_SECTIONS after async work. */
+  window.refreshSettings = () => refreshPage();
+  window.openSettingsAt = id => { U().confirm = null; go("settings/" + catOf(id)); setTimeout(() => { const el = $(`#viewBody [data-sec="${id}"]`); if (el) el.scrollIntoView({ block: "start" }); }, 30); };
   DO["set"] = (el) => {
     const k = el.dataset.k, ty = el.dataset.type; let v;
     if (ty === "bool") v = el.checked;
@@ -961,14 +1035,14 @@ ${text.slice(0, 6000)}`;
     saveSettings();
     if (/^(autoArchiveDays|trashDays|archiveRetentionDays)$/.test(k) && typeof sweep === "function") sweep();
     headKey = null;
-    if (modalKind() === "settings") openSettings(true);
+    refreshPage();
   };
-  DO["set-btn"] = (el) => { setK(el.dataset.k, el.dataset.v); saveSettings(); openSettings(true); };
+  DO["set-btn"] = (el) => { setK(el.dataset.k, el.dataset.v); saveSettings(); refreshPage(); };
   DO["pomo"] = (el) => {
     const v = el.dataset.v; const p = Object.assign({ enabled: true, work: 25, brk: 5, custom: { work: 45, brk: 10 } }, S.settings.pomo || {});
     p.preset = v;
     if (v === "custom") { p.work = (p.custom || {}).work || 45; p.brk = (p.custom || {}).brk || 10; } else { const [w, r] = v.split("/").map(Number); p.work = w; p.brk = r; }
-    S.settings.pomo = p; saveSettings(); openSettings(true);
+    S.settings.pomo = p; saveSettings(); refreshPage();
   };
   DO["gcal-sync"] = (el) => { if (typeof gcalSyncAll === "function") gcalSyncAll(el); };
 
@@ -1015,7 +1089,7 @@ ${text.slice(0, 6000)}`;
       <p class="sub" style="margin-top:12px"><b>Replace</b> swaps everything on this page for the backup. <b>Merge</b> adds what's missing and keeps the newer copy of anything in both. Either way you can undo right after.</p>
       <div class="row-btns">${b("back-settings", "Cancel")}${b("restore-merge", "Merge")}${b("restore-replace", "Replace my data", { cls: "primary" })}</div>`);
   };
-  DO["back-settings"] = () => openSettings(false);
+  DO["back-settings"] = () => { closeModal(); if (!isSettingsRoute()) go("settings/data"); };
   function afterRestore(msg) {
     toast(msg, () => DO["restore-undo"]());
     mShow("restore", `<h2>${esc(msg)}</h2><p class="sub">Not what you expected? Undo puts your previous data back.</p><div class="row-btns">${b("restore-undo", "Undo restore", { icon: "history" })}<button type="button" class="btn primary" data-act="close-modal">Done</button></div>`);
@@ -1314,13 +1388,15 @@ ${text.slice(0, 6000)}`;
     relateTasks(tool.id, draft.id, "blocking");
     mk({ title: "Logo files for the masthead", status: "waiting", projectId: news.id, assignee: priya, reviewAt: D(2), notes: "Waiting for: the logo in SVG and PNG." });
     mk({ title: "Outline the newsletter", status: "next", projectId: news.id, contexts: ["computer"], start: `${D(1)}T09:00`, end: `${D(1)}T11:00`, estimate: 120 });
-    mk({ title: "Weekly team sync", status: "next", contexts: ["phone"], start: `${T}T15:00`, end: `${T}T15:30`, areaId: work,
-      recurrence: { freq: "week", interval: 1, byDay: [parseYmd(T).getDay()], strategy: "strict", ends: { type: "never" } }, reminders: [{ id: newId(), type: "rel", anchor: "start", offsetMin: -10 }] });
+    // Example reminders never start in the past: after 14:30 the sync moves to tomorrow (it repeats on that weekday).
+    const syncDay = nowStr() < `${T}T14:30` ? T : D(1);
+    mk({ title: "Weekly team sync", status: "next", contexts: ["phone"], start: `${syncDay}T15:00`, end: `${syncDay}T15:30`, areaId: work,
+      recurrence: { freq: "week", interval: 1, byDay: [parseYmd(syncDay).getDay()], strategy: "strict", ends: { type: "never" } }, reminders: [{ id: newId(), type: "rel", anchor: "start", offsetMin: -10 }] });
     mk({ title: "Water the plants", status: "next", contexts: ["home"], due: T, estimate: 5, areaId: home,
       recurrence: { freq: "week", interval: 1, byDay: [1, 4], strategy: "strict", ends: { type: "never" } } });
     const firstNext = (() => { const d = parseYmd(T); d.setMonth(d.getMonth() + 1, 1); return ymd(d); })();
     mk({ title: "Pay the rent", status: "next", due: firstNext, areaId: home, priority: 4, recurrence: { freq: "month", interval: 1, byMonthDay: [1], strategy: "strict", ends: { type: "never" } },
-      reminders: [{ id: newId(), type: "abs", at: `${addDays(firstNext, -1)}T09:00` }] });
+      reminders: [{ id: newId(), type: "abs", at: [`${addDays(firstNext, -1)}T09:00`, `${D(1)}T09:00`].sort()[1] }] });
     mk({ title: "Book a dentist check-up", status: "next", contexts: ["phone"], due: D(-1), estimate: 10, areaId: home });
     mk({ title: "Call the bank about the card fee", status: "inbox" });
     mk({ title: "Idea: a weekend bike route along the river", status: "inbox" });
@@ -1328,14 +1404,16 @@ ${text.slice(0, 6000)}`;
     mk({ title: "Learn to bake sourdough", status: "someday", reviewAt: D(10), incubated: true });
     mk({ title: "Visit Lisbon in the spring", status: "someday" });
     mk({ title: "Cabin Wi-Fi details", status: "reference", areaId: home, notes: "Network: cabin-guest\nThe router is behind the bookshelf." });
+    // Safety net: mark any example reminder moment that is already due as fired, so loading examples never raises "Missed" alerts.
+    if (typeof activeReminderTimes === "function") { const now = nowStr(); liveTasks().filter(t => (t.tags || []).includes("example")).forEach(t => { const past = activeReminderTimes(t).filter(x => x.at <= now); if (!past.length) return; t.firedKeys = Object.assign({}, t.firedKeys); past.forEach(x => { t.firedKeys[`${x.key}@${x.at}`] = true; }); saveTask(t); }); }
     toast("Example tasks loaded. They're tagged #example.");
-    if (modalKind() === "settings") openSettings(true);
+    refreshPage();
   }
   ACT.examples = () => loadExamples();
   DO["load-examples"] = () => loadExamples();
   DO["rm-examples"] = () => {
     const u = U();
-    if (u.confirm !== "rm-examples") { u.confirm = "rm-examples"; openSettings(true); return; }
+    if (u.confirm !== "rm-examples") { u.confirm = "rm-examples"; refreshPage(); return; }
     u.confirm = null;
     Object.values(S.tasks).filter(t => (t.tags || []).includes("example")).forEach(t => purgeTask(t.id));
     Object.values(S.projects).filter(p => p.example).forEach(p => {
@@ -1343,6 +1421,6 @@ ${text.slice(0, 6000)}`;
       delete S.projects[p.id]; persistProject(p, true);
     });
     S.settings.areas = (S.settings.areas || []).filter(a => !a.example || Object.values(S.projects).some(p => p.areaId === a.id));
-    saveSettings(); toast("Example tasks removed."); openSettings(true);
+    saveSettings(); toast("Example tasks removed."); refreshPage();
   };
 })();

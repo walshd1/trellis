@@ -822,7 +822,7 @@ const TrellisPlatform = (() => {
     h += `<p class="muted pf-note pf-foot">Trellis ${esc2((W.TRELLIS_BUILD && W.TRELLIS_BUILD.version) || "")} · ${esc2(e.kind)} · device ${esc2(cfg.deviceId)}</p>`;
     return `<details class="fl-sec" data-sec="native" ${UI.open ? "open" : ""}><summary>${e.app ? "App: notifications, capture and more" : "Offline app and sync"}</summary><div class="stack">${h}</div></details>`;
   }
-  function settingsRoot() { const mw = document.getElementById("modalWrap"); return mw && !mw.hidden ? mw.querySelector('[data-flm="settings"]') : null; }
+  function settingsRoot() { const mw = document.getElementById("modalWrap"); return (mw && !mw.hidden ? mw.querySelector('[data-flm="settings"]') : null) || document.querySelector('#viewBody [data-flm="settings"]'); }
   function injectSection() {
     const root = settingsRoot(); if (!root || root.querySelector('[data-sec="native"]')) return;
     const anchor = root.querySelector('[data-sec="data"]');
@@ -906,7 +906,7 @@ const TrellisPlatform = (() => {
     }
     if (has("addStyle")) addStyle(`.pf-h{margin:10px 0 0;font-size:13px;font-weight:600}.pf-note{font-size:12px;margin:0}.pf-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pf-box{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}.pf-path{font-size:12px;overflow-wrap:anywhere}.pf-code{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.pf-feed{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pf-feed-name{font-weight:500}.pf-feed-url{font-size:11px;overflow-wrap:anywhere}.pf-foot{margin-top:6px}`);
     const mw = document.getElementById("modalWrap");
-    if (mw && typeof MutationObserver !== "undefined") new MutationObserver(() => injectSection()).observe(mw, { childList: true, subtree: true });
+    if (typeof MutationObserver !== "undefined") [mw, document.getElementById("viewBody")].forEach(n => { if (n) new MutationObserver(() => injectSection()).observe(n, { childList: true, subtree: true }); });
 
     const e = env();
     // Platform event sources.

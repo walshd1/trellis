@@ -31,6 +31,15 @@
   const LIST_VAL = { title: TCOLS.title.val, due: t => t.due, start: t => t.start, end: t => t.end, priority: t => t.priority || null, percent: TCOLS.percent.val, createdAt: t => t.createdAt || null, updatedAt: t => t.updatedAt || null };
 
   /* ---------- small helpers ---------- */
+  const PT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
+  const projTags = p => (Array.isArray(p.tags) ? p.tags : []);
+  /** done/total over a project's actionable tasks (reference items excluded). */
+  function projProgress(p) {
+    const work = all().filter(t => t.projectId === p.id && t.status !== "reference" && !(t.cancelled));
+    const done = work.filter(t => isDoneStatus(t)).length;
+    return { done, total: work.length, open: work.length - done, pct: work.length ? Math.round((done / work.length) * 100) : 0 };
+  }
+  const progressBar = (pr, cls = "") => `<span class="pj-prog ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="${pr.total}" aria-valuenow="${pr.done}" aria-label="${esc(PT("projects.progress", "{done} of {total} done", pr))}"><i style="width:${pr.pct}%"></i></span>`;
   const ui = () => (S.ui.pj = S.ui.pj || { pop: null, confirm: null, rename: null, focus: null, route: null });
   const blank = v => v == null || v === "";
   function cmpBy(getters) { // getters: [[fn, dir]] — empty values always sort last
@@ -128,6 +137,84 @@
     return (errs.length ? `<div class="banner">This filter has a problem: ${esc(errs[0])}</div>` : "") + projectViewHTML(Object.assign({ kind: "filter" }, f), activeView(f), ownerTasks("filter", f));
   };
 
+  /* ---------- projects index (Mindwtr projects list: areas → projects, progress, next action, tag filter) ---------- */
+  const PJL_STATUSES = [["active", "projects.st.active", "Active"], ["waiting", "projects.st.waiting", "Waiting"], ["someday", "projects.st.someday", "Someday"], ["archived", "projects.st.archived", "Archived"]];
+  const pjl = () => (S.ui.pjl = S.ui.pjl || { status: "active", q: "", tag: "" });
+  const pjlStatus = p => (p.status === "archived" ? "archived" : ["waiting", "someday"].includes(p.status) ? p.status : "active");
+  const pjlOrder = (a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.name.localeCompare(b.name);
+  function projNextAction(p) {
+    const later = Engine.laterInSequence(p, all());
+    return all().filter(t => t.projectId === p.id && t.status === "next" && isOpen(t) && !later.has(t.id)).sort(manualCmp(p.viewId))[0] || null;
+  }
+  function pjlRowHTML(p, canDrag) {
+    const pr = projProgress(p), st = pjlStatus(p), na = st === "active" || st === "waiting" ? projNextAction(p) : null, T = today();
+    const stLabel = p.status === "archived" ? (p.cancelled ? PT("projects.st.cancelled", "Cancelled") : p.completedAt ? PT("projects.st.completed", "Completed") : PT("projects.st.archived", "Archived")) : PT("projects.st." + st, st[0].toUpperCase() + st.slice(1));
+    const meta = [];
+    meta.push(na ? `<span class="pjl-next" title="${esc(PT("projects.nextAction", "Next action"))}">${ic("next")}${esc(na.title)}</span>` : st === "active" ? `<span class="m-over">${ic("next")}${esc(PT("projects.noNext", "No next action"))}</span>` : "");
+    if (st !== "active") meta.push(`<span class="chip pj-st st-${esc(p.status === "archived" ? (p.cancelled ? "cancelled" : p.completedAt ? "completed" : "archived") : st)}">${esc(stLabel)}</span>`);
+    if (p.reviewAt) meta.push(`<span class="${dateOf(p.reviewAt) <= T ? "m-today" : ""}">${ic("review")}${esc(PT("projects.review", "Review {when}", { when: fmtDate(p.reviewAt) }))}</span>`);
+    if (p.due) meta.push(`<span class="${dateOf(p.due) < T && st !== "archived" ? "m-over" : ""}">${ic("today")}${esc(fmtDate(p.due))}</span>`);
+    projTags(p).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))}">#${esc(l)}</span>`));
+    const q = [p.name, ...projTags(p).map(x => "#" + x), (na && na.title) || ""].join(" ").toLowerCase();
+    return `<div class="row pjl-row" data-act="nav" data-route="project-${esc(p.id)}" data-pjl="${esc(p.id)}" data-q="${esc(q)}" ${canDrag ? `draggable="true" data-pjl-drag="${esc(p.id)}"` : ""}>
+      ${canDrag ? `<span class="pjl-grip" aria-hidden="true" title="${esc(PT("projects.drag", "Drag to reorder"))}">⋮⋮</span>` : ""}<span class="dot pjl-dot" style="background:${esc(p.color || areaColor(p.areaId) || "var(--muted)")}"></span>
+      <div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta">${meta.filter(Boolean).join("")}</div></div>
+      <span class="pjl-progwrap">${progressBar(pr)}<span class="mono pjl-count">${pr.done}/${pr.total}</span></span>
+      ${st !== "archived" ? `<button class="tog focus ${p.focused ? "on" : ""}" data-act="pjl-focus" data-v="${esc(p.id)}" aria-pressed="${!!p.focused}" aria-label="${esc(p.focused ? PT("projects.unstar", "Unstar priority project") : PT("projects.star", "Star as priority project"))}" title="${esc(PT("projects.priority", "Priority project"))}">${ic("focus")}</button>` : ""}</div>`;
+  }
+  ROUTES.push(route => route === "projects" ? { kind: "projects", title: PT("projects.title", "Projects"), sub: PT("projects.sub", "Every project by area, with its progress and next action."), noQuickAdd: true,
+    get actions() { return `<button class="btn" data-act="new-area">${ic("area")}${esc(PT("projects.newArea", "New area"))}</button><button class="btn primary" data-act="new-project">${ic("plus")}${esc(PT("projects.newProject", "New project"))}</button>`; } } : null);
+  BODY.projects = () => {
+    const f = pjl(); const live = Object.values(S.projects).filter(p => !p.deletedAt);
+    const counts = {}; PJL_STATUSES.forEach(([k]) => { counts[k] = live.filter(p => pjlStatus(p) === k).length; });
+    const tags = [...new Set(live.flatMap(projTags))].sort();
+    if (f.tag && !tags.includes(f.tag)) f.tag = "";
+    const shown = live.filter(p => pjlStatus(p) === f.status && (!f.tag || projTags(p).includes(f.tag)));
+    let h = `<div class="filters pjl-bar"><span class="seg sm" role="group" aria-label="${esc(PT("projects.filterStatus", "Project status"))}">${PJL_STATUSES.map(([k, key, fb]) => `<button class="${f.status === k ? "on" : ""}" data-act="pjl-status" data-v="${k}" aria-pressed="${f.status === k}">${esc(PT(key, fb))} <span class="n">${counts[k]}</span></button>`).join("")}</span>
+      <input class="ctl sm pjl-search" id="pjlSearch" type="search" placeholder="${esc(PT("projects.search", "Search projects"))}" value="${esc(f.q)}" aria-label="${esc(PT("projects.search", "Search projects"))}"></div>`;
+    if (tags.length) h += `<div class="filters pjl-tags"><span class="lbl">${esc(PT("projects.tags", "Tags"))}</span><button class="chip btnchip ${!f.tag ? "on" : ""}" data-act="pjl-tag" data-v="">${esc(PT("projects.allTags", "All"))}</button>${tags.map(l => `<button class="chip btnchip ${f.tag === l ? "on" : ""}" data-act="pjl-tag" data-v="${esc(l)}" style="color:${esc(tagColor(l))}">#${esc(l)}</button>`).join("")}</div>`;
+    const areas = S.settings.areas || [];
+    const groups = areas.map(a => ({ id: a.id, name: a.name, color: a.color, items: shown.filter(p => p.areaId === a.id) }));
+    groups.push({ id: "", name: PT("projects.noArea", "No area"), color: null, items: shown.filter(p => !p.areaId || !areaById(p.areaId)) });
+    const canDrag = f.status !== "archived";
+    h += `<div class="pjl" data-pjl-root>`;
+    groups.filter(g => g.items.length).forEach(g => {
+      const key = "pjl-a-" + (g.id || "none"), collapsed = S.ui.expanded[key] === false;
+      h += `<div class="group pjl-group" data-pjl-group="${esc(g.id)}"><div class="group-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="${esc(PT("projects.toggleArea", "Show or hide this area"))}">${ic("arrowr")}</button>${g.id ? `<span class="dot" style="background:${esc(g.color || "var(--muted)")};margin:0"></span>` : ""}<span>${esc(g.name)}</span><span class="n">${g.items.length}</span>${g.id ? `<button class="icon-btn sm" data-act="new-project" data-area="${esc(g.id)}" aria-label="${esc(PT("projects.addInArea", "New project in {area}", { area: g.name }))}" title="${esc(PT("projects.addInArea", "New project in {area}", { area: g.name }))}">${ic("plus")}</button>` : ""}</div>
+        ${collapsed ? "" : `<div class="list pjl-list" data-pjl-area="${esc(g.id)}">${g.items.sort(pjlOrder).map(p => pjlRowHTML(p, canDrag)).join("")}</div>`}</div>`;
+    });
+    h += `</div>`;
+    if (!shown.length) h += emptyHTML("folder", f.tag ? PT("projects.emptyTag", "No projects with this tag") : PT("projects.empty", "No projects here"), f.status === "active" ? PT("projects.emptyActive", "Create a project for any outcome that takes more than one step.") : PT("projects.emptyOther", "Projects you move to this status show up here."));
+    h += `<p class="muted pjl-none" hidden>${esc(PT("projects.noMatch", "No projects match your search."))}</p>`;
+    return h;
+  };
+  function pjlApplySearch() {
+    const q = (pjl().q || "").toLowerCase().split(/\s+/).filter(Boolean); let any = false;
+    $$("#viewBody .pjl-group").forEach(g => { let n = 0; g.querySelectorAll(".pjl-row").forEach(r => { const hit = q.every(w => r.dataset.q.includes(w)); r.hidden = !hit; if (hit) n++; }); g.hidden = !n && !!q.length && !!g.querySelector(".pjl-row"); if (n) any = true; });
+    const none = $("#viewBody .pjl-none"); if (none) none.hidden = !q.length || any || !$("#viewBody .pjl-row");
+  }
+  AFTER.push(m => { if (m && m.kind === "projects") pjlApplySearch(); });
+  document.addEventListener("input", e => { if (e.target && e.target.id === "pjlSearch") { pjl().q = e.target.value; pjlApplySearch(); } });
+  ACT["pjl-status"] = (el, e, c) => { pjl().status = c.v; renderBody(); };
+  ACT["pjl-tag"] = (el, e, c) => { pjl().tag = c.v; renderBody(); };
+  ACT["pjl-focus"] = (el, e, c) => {
+    e.stopPropagation(); const p = S.projects[c.v]; if (!p) return;
+    if (!p.focused && Object.values(S.projects).filter(x => !x.deletedAt && x.focused).length >= FOCUS_MAX) { toast(PT("projects.starLimit", "You can star up to {n} priority projects. Unstar one first.", { n: FOCUS_MAX })); return; }
+    p.focused = !p.focused; saveProject(p);
+  };
+  /** Reorder a project within its area on the projects page. index = position among the visible rows of that area. */
+  function projectsReorder(pid, areaId, index) {
+    const p = S.projects[pid]; if (!p) return false;
+    areaId = areaId || null; const sameArea = x => (x.areaId && areaById(x.areaId) ? x.areaId : null) === areaId;
+    if (!sameArea(p)) return false;
+    const st = pjlStatus(p);
+    const vis = Object.values(S.projects).filter(x => !x.deletedAt && sameArea(x) && pjlStatus(x) === st).sort(pjlOrder).map(x => x.id).filter(id => id !== pid);
+    vis.splice(Math.max(0, Math.min(index, vis.length)), 0, pid);
+    const rest = Object.values(S.projects).filter(x => !x.deletedAt && sameArea(x) && !vis.includes(x.id)).sort(pjlOrder).map(x => x.id);
+    vis.concat(rest).forEach((id, i) => { const x = S.projects[id]; if (x.order !== i) { x.order = i; saveProject(x); } });
+    return true;
+  }
+
   /* ---------- header (rendered into #viewHead above quick add) ---------- */
   function tabsHTML(kind, o) {
     return `<div class="tabs pj-tabs" role="tablist">${o.views.map(v => `<button class="tab ${v.id === o.viewId ? "on" : ""}" role="tab" aria-selected="${v.id === o.viewId}" data-act="pj-view" data-v="${esc(v.id)}">${ic(v.kind)}${esc(v.title || v.kind)}</button>`).join("")}<button class="tab pj-tab-manage" data-act="pj-views" title="Add, rename, filter or reorder views">${ic("edit")}Views</button></div>`;
@@ -146,6 +233,7 @@
     if (parent) chips.push(`<button class="chip btnchip" data-act="nav" data-route="project-${esc(parent.id)}">${ic("folder")}${esc(parent.name)}</button>`);
     chips.push(`<span class="chip pj-st st-${st}">${esc(st[0].toUpperCase() + st.slice(1))}</span>`);
     chips.push(`<span class="chip">${open} open · ${pct}% done</span>`);
+    projTags(p).forEach(l => chips.push(`<button class="chip btnchip pj-tagchip" data-act="pj-tag-filter" data-v="${esc(l)}" style="color:${esc(tagColor(l))}" title="${esc(PT("projects.showTagged", "Show projects tagged #{tag}", { tag: l }))}">#${esc(l)}</button>`));
     if (p.status === "active" && !Engine.projectHasNextAction(p, all())) chips.push(`<span class="chip warnchip" title="Add a next action so this project keeps moving">${ic("next")}No next action</span>`);
     if (p.reviewAt) chips.push(`<span class="chip ${dateOf(p.reviewAt) <= T ? "warnchip" : ""}">${ic("review")}Review ${esc(fmtDate(p.reviewAt))}</span>`);
     if (p.due) chips.push(`<span class="chip ${dateOf(p.due) < T && !ro ? "warnchip" : ""}">${ic("today")}Due ${esc(fmtDate(p.due))}</span>`);
@@ -163,6 +251,7 @@
       menu += `<div class="pj-sep"></div>` + mi("pj-del-ask", "Delete", "trash", `class="pj-mi danger"`);
     }
     return `<div class="vh pj-head"><div class="pj-title"><h1><span class="pj-dot" style="background:${esc(p.color || areaColor(p.areaId) || "var(--muted)")}"></span>${esc(p.name)}${p.identifier ? ` <span class="pj-ident mono">${esc(p.identifier)}</span>` : ""}${p.favorite ? ` <span class="pj-fav" title="Favourite">${ic("star")}</span>` : ""}</h1>
+      <div class="pj-progrow">${progressBar({ done, total: work.length, pct })}<span class="mono">${esc(PT("projects.progress", "{done} of {total} done", { done, total: work.length }))}</span><button class="btn sm pj-alllink" data-act="nav" data-route="projects">${ic("folder")}${esc(PT("projects.all", "All projects"))}</button></div>
       <div class="pj-chips">${chips.join("")}</div>${p.notes ? `<div class="pj-notes">${nl2br(p.notes)}</div>` : ""}</div>
       <div class="vh-actions pj-actions">${ro ? "" : `<button class="btn" data-act="edit-project" data-id="${esc(p.id)}">${ic("edit")}Edit</button>`}<span class="pj-popwrap"><button class="icon-btn" data-act="pj-pop" data-v="menu" aria-label="More project actions" aria-expanded="${u.pop === "menu"}">${ic("dots")}</button>${popHTML("menu", menu, "right")}</span></div></div>${tabsHTML("project", p)}`;
   }
@@ -173,7 +262,7 @@
   }
   AFTER.push(m => {
     const u = ui();
-    if (u.route !== S.route) { u.route = S.route; u.pop = null; u.confirm = null; u.rename = null; }
+    if (u.route !== S.route) { u.route = S.route; u.pop = null; u.confirm = null; u.rename = null; u.secAdd = null; }
     if (!m || (m.kind !== "project" && m.kind !== "savedfilter")) return;
     const vh = $("#viewHead"); if (!vh) return;
     let ph = $("#projHead", vh);
@@ -240,10 +329,12 @@
       if (!onlyLoose) {
         const renaming = g.sec && u.rename === "sec:" + g.sec.id;
         const flowTag = g.sec && p.flow === "per-section" ? `<button class="chip btnchip pj-secflow" data-act="pj-sec-flow" data-v="${esc(g.sec.id)}" ${R.ro ? "disabled" : ""} title="Section flow mode">${g.sec.flow === "sequential" ? "Sequential" : "Parallel"}</button>` : "";
-        const tools = g.sec && !R.ro ? `<span class="pj-sectools">${u.confirm === "secdel:" + g.sec.id ? `<button class="btn danger sm" data-act="pj-sec-del" data-v="${esc(g.sec.id)}">Delete section</button><button class="btn sm" data-act="pj-back">Keep</button>` : `<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${esc(g.sec.id)}" aria-label="Rename section" title="Rename">${ic("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${esc(g.sec.id)}" aria-label="Delete section" title="Delete section (tasks move to No section)">${ic("trash")}</button>`}</span>` : "";
-        head = `<div class="group-h pj-sec-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse section">${ic("arrowr")}</button>${renaming ? `<form data-form="pj-sec-name" data-v="${esc(g.sec.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(g.sec.title || g.sec.name || "")}" aria-label="Section name"></form>` : `<span>${g.sec ? esc(g.sec.title || g.sec.name || "Untitled section") : "No section"}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools}</div>`;
+        const addBtn = !R.ro ? `<button class="icon-btn sm pj-secadd" data-act="pj-sec-add" data-v="${esc(g.id)}" aria-label="${esc(PT("projects.addToSection", "Add a task to {section}", { section: g.sec ? (g.sec.title || g.sec.name || "") : PT("projects.noSection", "No section") }))}" title="${esc(PT("projects.addTask", "Add task"))}">${ic("plus")}</button>` : "";
+        const tools = g.sec && !R.ro ? `<span class="pj-sectools">${addBtn}${u.confirm === "secdel:" + g.sec.id ? `<button class="btn danger sm" data-act="pj-sec-del" data-v="${esc(g.sec.id)}">Delete section</button><button class="btn sm" data-act="pj-back">Keep</button>` : `<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${esc(g.sec.id)}" aria-label="Rename section" title="Rename">${ic("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${esc(g.sec.id)}" aria-label="Delete section" title="Delete section (tasks move to No section)">${ic("trash")}</button>`}</span>` : "";
+        head = `<div class="group-h pj-sec-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse section">${ic("arrowr")}</button>${renaming ? `<form data-form="pj-sec-name" data-v="${esc(g.sec.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(g.sec.title || g.sec.name || "")}" aria-label="Section name"></form>` : `<span>${g.sec ? esc(g.sec.title || g.sec.name || "Untitled section") : "No section"}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools || (addBtn ? `<span class="pj-sectools">${addBtn}</span>` : "")}</div>`;
       }
-      h += `<div class="group pj-sec">${head}${collapsed ? "" : `<div class="list pj-sec-list" data-sec="${esc(g.id)}">${g.items.map(t => rowHTML(t, rowOpts(t))).join("")}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? "Drop tasks here" : "No tasks"}</p>` : ""}</div>`}</div>`;
+      const adding = !R.ro && isP && u.secAdd === (g.id || "__none") ? `<form class="pj-secaddform" data-form="pj-sec-add" data-v="${esc(g.id)}"><input class="ctl sm" name="t" placeholder="${esc(PT("projects.secAddPh", "Add a task to this section, then press Enter"))}" aria-label="${esc(PT("projects.addTask", "Add task"))}" autocomplete="off"></form>` : "";
+      h += `<div class="group pj-sec">${head}${adding}${collapsed ? "" : `<div class="list pj-sec-list" data-sec="${esc(g.id)}">${g.items.map(t => rowHTML(t, rowOpts(t))).join("")}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? "Drop tasks here" : "No tasks"}</p>` : ""}</div>`}</div>`;
     });
     h += `</div>`;
     const totalShown = groups.reduce((n, g) => n + g.items.length, 0);
@@ -539,6 +630,8 @@
     const row = e.target.closest && e.target.closest(".pj-list [data-drag-task]");
     const card = e.target.closest && e.target.closest(".kb-card[data-kb-card]");
     const proj = e.target.closest && e.target.closest("[data-proj-drag]");
+    const pl = e.target.closest && e.target.closest("[data-pjl-drag]");
+    if (pl) { dnd.kind = "pjl"; dnd.id = pl.dataset.pjlDrag; dnd.area = pl.closest("[data-pjl-area]").dataset.pjlArea; S.dragging = true; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dnd.id); } catch (err) {} pl.classList.add("pj-dragging"); return; }
     if (row) { dnd.kind = "row"; dnd.id = row.dataset.dragTask; S.dragging = true; }
     else if (card && !window.Sortable) { dnd.kind = "card"; dnd.id = card.dataset.kbCard; S.dragging = true; }
     else if (proj) { dnd.kind = "proj"; dnd.id = proj.dataset.projDrag; }
@@ -556,6 +649,11 @@
     } else if (dnd.kind === "card") {
       const body = e.target.closest(".kb-col:not(.kb-new)"); if (!body) return;
       e.preventDefault(); body.classList.add("pj-over");
+    } else if (dnd.kind === "pjl") {
+      const list = e.target.closest("[data-pjl-area]"); if (!list || list.dataset.pjlArea !== dnd.area) return;
+      e.preventDefault(); const items = [...list.querySelectorAll("[data-pjl-drag]")].filter(x => x.dataset.pjlDrag !== dnd.id && !x.hidden);
+      let i = 0; for (const it of items) { const r = it.getBoundingClientRect(); if (e.clientY > r.top + r.height / 2) i++; else break; }
+      if (items[i]) items[i].classList.add("pj-over-before"); else if (items.length) items[items.length - 1].classList.add("pj-over-after");
     } else if (dnd.kind === "proj") {
       const area = e.target.closest("[data-area-drop]"), proj = e.target.closest("[data-proj-drag]");
       if (area) { e.preventDefault(); area.classList.add("pj-over"); }
@@ -573,6 +671,13 @@
       const col = e.target.closest(".kb-col:not(.kb-new)"), root = e.target.closest("[data-pv]"); if (!col || !root) return;
       e.preventDefault(); const body = col.querySelector(".kb-body"); const { i } = body ? dropIndex(body, ".kb-card", e.clientY, id) : { i: 0 };
       kanbanMove(root.dataset.ok, root.dataset.oid, root.dataset.vid, id, col.dataset.bucket, i);
+    } else if (k === "pjl") {
+      const list = e.target.closest("[data-pjl-area]"); if (!list || list.dataset.pjlArea !== dnd.area) return;
+      e.preventDefault(); const items = [...list.querySelectorAll("[data-pjl-drag]")].filter(x => x.dataset.pjlDrag !== id && !x.hidden);
+      let i = 0; for (const it of items) { const r = it.getBoundingClientRect(); if (e.clientY > r.top + r.height / 2) i++; else break; }
+      const before = items[i] ? items[i].dataset.pjlDrag : null; const st = pjlStatus(S.projects[id]);
+      const vis = Object.values(S.projects).filter(x => !x.deletedAt && pjlStatus(x) === st && (x.areaId && areaById(x.areaId) ? x.areaId : "") === (dnd.area || "")).sort(pjlOrder).map(x => x.id).filter(x => x !== id);
+      projectsReorder(id, dnd.area || null, before ? vis.indexOf(before) : vis.length);
     } else if (k === "proj") {
       const area = e.target.closest("[data-area-drop]"), proj = e.target.closest("[data-proj-drag]");
       if (area) { e.preventDefault(); moveProjectToArea(id, area.dataset.areaDrop || null); }
@@ -582,7 +687,7 @@
   document.addEventListener("dragend", () => {
     const was = dnd.kind; dnd.kind = null; dnd.id = null; clearOver();
     $$(".pj-dragging").forEach(x => x.classList.remove("pj-dragging"));
-    if (was === "row" || was === "card") { S.dragging = false; renderBody(); }
+    if (was === "row" || was === "card" || was === "pjl") { S.dragging = false; renderBody(); }
   });
   function moveProjectToArea(pid, areaId) {
     const p = S.projects[pid]; if (!p) return false;
@@ -656,6 +761,15 @@
     p.sections = (p.sections || []).filter(s => s.id !== id); saveProject(p);
     all().filter(t => t.projectId === p.id && t.sectionId === id).forEach(t => { t.sectionId = null; saveTask(t); });
   });
+  ACT["pj-sec-add"] = el => { const u = ui(); const k = el.dataset.v || "__none"; u.secAdd = u.secAdd === k ? null : k; if (u.secAdd) { u.focus = `[data-form="pj-sec-add"][data-v="${el.dataset.v || ""}"] input`; S.ui.expanded[el.dataset.v ? "sec-" + el.dataset.v : "sec-none-" + ((routeOwner() || {}).o || {}).id] = true; } scheduleRender(); };
+  ACT["form:pj-sec-add"] = form => {
+    const p = (routeOwner() || {}).o; const text = form.t.value; if (!p || p.status === "archived" || !text.trim()) return;
+    const sid = form.dataset.v && (p.sections || []).some(s => s.id === form.dataset.v) ? form.dataset.v : null;
+    const t = quickAdd(text, { projectId: p.id, sectionId: sid, status: "next" });
+    if (t && t.projectId === p.id && (t.sectionId || null) !== sid) updateTask(t.id, { sectionId: sid });
+    form.t.value = ""; focusLater(`[data-form="pj-sec-add"][data-v="${form.dataset.v || ""}"] input`);
+  };
+  ACT["pj-tag-filter"] = (el, e, c) => { const f = pjl(); f.tag = c.v; f.status = "active"; go("projects"); };
   ACT["form:pj-add-sec"] = form => {
     const p = (routeOwner() || {}).o; const name = form.name.value.trim(); if (!p || !name || p.status === "archived") return;
     p.sections = p.sections || [];
@@ -786,6 +900,7 @@
         <label class="lbl">Status<select class="ctl" name="status">${[["active", "Active"], ["waiting", "Waiting"], ["someday", "Someday"]].map(([k, l]) => `<option value="${k}" ${st === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
         <label class="lbl">Flow<select class="ctl" name="flow">${FLOWS.map(([k, l]) => `<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <div class="pj-grid3"><label class="lbl">Start<input class="ctl" type="date" name="start" value="${esc(p.start ? dateOf(p.start) : "")}"></label><label class="lbl">Due<input class="ctl" type="date" name="due" value="${esc(p.due ? dateOf(p.due) : "")}"></label><label class="lbl">Review on<input class="ctl" type="date" name="reviewAt" value="${esc(p.reviewAt ? dateOf(p.reviewAt) : "")}"></label></div>
+        <label class="lbl">${esc(PT("projects.tagsField", "Tags"))}<input class="ctl" name="tags" value="${esc(projTags(p).join(", "))}" placeholder="${esc(PT("projects.tagsPh", "e.g. client, q3 (comma separated)"))}" list="pjTagList" autocomplete="off"><datalist id="pjTagList">${[...new Set(Object.values(S.projects).flatMap(projTags).concat(allTags()))].sort().map(x => `<option value="${esc(x)}">`).join("")}</datalist></label>
         <label class="lbl">Support notes<textarea class="ctl" name="notes" rows="4" placeholder="Planning notes and reference material (markdown)">${esc(p.notes || "")}</textarea></label>
         <label class="pj-check"><input type="checkbox" name="favorite" ${p.favorite ? "checked" : ""}> Favourite (shown at the top of the sidebar)</label>
         <div class="row-btns"><button class="btn primary">${isNew ? "Create project" : "Save"}</button><button type="button" class="btn" data-act="close-modal">Cancel</button></div>
@@ -813,7 +928,9 @@
     let parentId = form.parentId.value || null;
     if (p && parentId && (parentId === p.id || projectDescendants(p.id).includes(parentId))) parentId = p.parentId || null;
     const colorEl = form.querySelector('[name="color"]:checked');
-    const fields = { name, parentId, areaId, color: colorEl ? colorEl.value : (p ? p.color : undefined), identifier: ident, notes: form.notes.value, flow: form.flow.value, start: form.start.value || null, due: form.due.value || null, reviewAt: form.reviewAt.value || null, favorite: form.favorite.checked };
+    const fields = { name, parentId, areaId, color: colorEl ? colorEl.value : (p ? p.color : undefined), identifier: ident, notes: form.notes.value, flow: form.flow.value, start: form.start.value || null, due: form.due.value || null, reviewAt: form.reviewAt.value || null, favorite: form.favorite.checked,
+      tags: [...new Set((form.tags ? form.tags.value : "").split(",").map(x => x.trim().replace(/^#/, "").replace(/\s+/g, "-").toLowerCase()).filter(Boolean))] };
+    fields.tags.forEach(x => ensureTag(x));
     const st = form.status.value;
     if (p) {
       if (fields.flow === "per-section" && p.flow !== "per-section" && !(p.sections || []).some(s => s.flow)) (p.sections || []).forEach(s => { s.flow = p.flow === "seq-section" ? "sequential" : "parallel"; });
@@ -902,10 +1019,32 @@
   document.addEventListener("change", e => { const el = e.target; if (el && el.matches && el.matches("[data-pj-fq-nulls]")) { const form = el.closest("form"); form.querySelector("[data-pj-fq-out]").innerHTML = fqStatus(form.query.value, el.checked); } });
 
   /* ---------- exports for other modules and tests ---------- */
-  window.ProjectUI = { projectViewHTML, listReorder, kanbanMove, bucketOf, ganttApply, ganttRows, span, moveProjectToArea, nestProject, deleteBucket: (kind, oid, vid, bid) => { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); if (b) { deleteBucket({ view: v }, b); saveOwner(kind, o); } }, makeView, fValidate, fCompile, identifierError, deleteFilter, FOCUS_MAX };
+  window.ProjectUI = { projectsReorder, projProgress, projNextAction, projectViewHTML, listReorder, kanbanMove, bucketOf, ganttApply, ganttRows, span, moveProjectToArea, nestProject, deleteBucket: (kind, oid, vid, bid) => { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); if (b) { deleteBucket({ view: v }, b); saveOwner(kind, o); } }, makeView, fValidate, fCompile, identifierError, deleteFilter, FOCUS_MAX };
 
   /* ---------- styles ---------- */
   addStyle(`
+  .pj-prog{display:inline-block;position:relative;height:6px;border-radius:999px;background:var(--surface-2);overflow:hidden;border:1px solid var(--line);flex:0 0 auto;width:120px;vertical-align:middle}
+  .pj-prog>i{position:absolute;left:0;top:0;bottom:0;background:var(--ok);border-radius:999px}
+  .pj-progrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 2px;font-size:12px;color:var(--muted)}
+  .pj-progrow .pj-prog{width:min(220px,40vw)}
+  .pj-alllink{margin-left:auto}
+  .pjl-bar{align-items:center}
+  .pjl-search{flex:1 1 180px;min-width:0;max-width:320px}
+  .pjl-bar .seg .n{font-size:11px;opacity:.7;margin-left:2px}
+  .pjl-row{cursor:pointer;align-items:center}
+  .pjl-row .row-meta{min-width:0}
+  .pjl-next{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pjl-grip{cursor:grab;color:var(--muted);letter-spacing:-3px;font-size:12px;padding:0 4px 0 0;user-select:none}
+  .pjl-dot{flex:0 0 auto;margin:0}
+  .pjl-progwrap{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+  .pjl-progwrap .pj-prog{width:72px}
+  .pjl-count{font-size:11.5px;color:var(--muted);min-width:34px;text-align:right}
+  .pjl-row.pj-over-before{box-shadow:inset 0 2px 0 var(--accent)} .pjl-row.pj-over-after{box-shadow:inset 0 -2px 0 var(--accent)}
+  .pjl-group .group-h .icon-btn.sm{margin-left:auto}
+  .pj-secaddform{margin:4px 0 6px}
+  .pj-secaddform .ctl{width:100%}
+  .pj-sec-h .pj-secadd{opacity:.75} .pj-sec-h .pj-secadd:hover{opacity:1}
+  @media (max-width:600px){.pjl-progwrap .pj-prog{width:44px}.pjl-count{display:none}.pj-alllink{margin-left:0}}
   #projHead .pj-head{align-items:flex-start;gap:12px;flex-wrap:wrap}
   .pj-title{min-width:0;flex:1 1 260px}
   .pj-title h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap;overflow-wrap:anywhere}

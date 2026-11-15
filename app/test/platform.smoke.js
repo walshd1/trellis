@@ -164,9 +164,9 @@ async function main() {
     ok(await page.evaluate(() => Object.values(S.tasks).some(t => t.status === "inbox" && /Read this/.test(t.title + " " + (t.notes || "") + JSON.stringify(t.links || [])))), "share target adds an inbox task");
     ok(await page.evaluate(() => !location.search), "share params cleaned from the URL");
     // Settings section is injected.
-    await page.evaluate(() => ACT.settings()); await page.waitForTimeout(200);
-    ok(await page.evaluate(() => !!document.querySelector('#modalWrap [data-sec="native"]')), "platform settings section injected");
-    await page.evaluate(() => closeModal());
+    await page.evaluate(() => { ACT.settings(); go("settings/sync"); }); await page.waitForTimeout(200);
+    ok(await page.evaluate(() => !!document.querySelector('#viewBody .st-pane [data-sec="native"]')), "platform settings section injected (Settings → Sync)");
+    await page.evaluate(() => go("inbox"));
 
     /* 2. WebDAV provider against the stub. */
     const deviceId = await page.evaluate(() => TrellisPlatform.deviceId());
@@ -272,8 +272,8 @@ async function main() {
     ok(ai.url === "https://api.anthropic.com/v1/messages" && ai.key === "sk-test" && ai.model === "claude-opus-5-5", "Anthropic request shape");
     ok(ai.off, "turning AI off removes the adapter");
     // Settings section in an app shows the app-only controls.
-    await cp.evaluate(() => ACT.settings()); await cp.waitForTimeout(200);
-    const secText = await cp.evaluate(() => { const d = document.querySelector('#modalWrap [data-sec="native"]'); d.open = true; return d.textContent; });
+    await cp.evaluate(() => go("settings/sync")); await cp.waitForTimeout(200);
+    const secText = await cp.evaluate(() => { const d = document.querySelector('#viewBody [data-sec="native"]'); d.open = true; return d.textContent; });
     ok(/Calendar feeds/.test(secText) && /AI with your own key/.test(secText) && /Quick capture/.test(secText), "app settings section lists capture, calendar feeds and AI");
     const avail = await cp.evaluate(() => (typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : TrellisPlatform.providers).filter(p => !p.available || p.available()).map(p => p.id));
     ok(["gdrive", "webdav", "selfhosted"].every(id => avail.includes(id)) && !avail.includes("folder"), "mobile sync options: Drive, WebDAV, self-hosted (no folder): " + avail.join(","));
