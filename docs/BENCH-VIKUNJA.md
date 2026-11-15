@@ -76,7 +76,7 @@ Status rules: **Present** only when the code does what the tool does for a singl
 | 3 | !1-!5 priority | Priority 1 low to 5 urgent. | `website/src/content/help/quick-add-magic.mdx` | **Present (Verified)** | parse.js `!([1-5])`; VK-QA1 |  |
 | 4 | Relative dates · Amounts in words · Specific dates · Combined example | today, tonight, tomorrow, next monday, this weekend, later this week, next week/month, end of month, in 5 days. in two weeks, in an hour, in 30 minutes. 17/02/2025, Feb 17, 17th. `Moving check-in +"Office Move" *urgent every week monday at 10am`. | `website/src/content/help/quick-add-magic.mdx` | **Present** | parse.js scanDates (node: tonight 20:00, end of month, this weekend, later this week); node: 'in two weeks' -> +14d, 'in 30 minutes' -> 10:30; node: all three parsed; node: weekly Mon 10:00, project, label |  |
 | 5 | Time with 'at' | tomorrow at 5pm, next monday at 17:00. | `website/src/content/help/quick-add-magic.mdx` | **Present (Verified)** | VK-QA1 (tomorrow at 5pm -> 17:00) |  |
-| 6 | every <interval> repeat | every day / 3 days / week / 2 weeks / month. | `website/src/content/help/quick-add-magic.mdx` | **Partial** | parse.js scanRepeat; VK-QA3, VK-REPMODE | Repeat is created with strategy 'strict', not Vikunja's default mode (VK-REPMODE). |
+| 6 | every <interval> repeat | every day / 3 days / week / 2 weeks / month. | `website/src/content/help/quick-add-magic.mdx` | **Present (fixed)** | parse.js vikunja branch: strategy "exact" (from completion → fluid); parse.test.js; bench-features.smoke.js |  |
 | 7 | Quoted title skips parsing | `"Buy milk tomorrow"` stays literal. | `website/src/content/help/quick-add-magic.mdx` | **Present (Verified)** | parse.js quote guard; VK-QA4 |  |
 | 8 | Multiple lines -> multiple tasks | Each line becomes a task (Shift+Enter / paste). | `website/src/content/help/quick-add-magic.mdx` | **Present (Verified)** | ui-base.js quickAdd multi-line; VK-QA5 |  |
 | 9 | Indented lines -> subtasks | Indentation nests subtasks (any depth). | `website/src/content/help/quick-add-magic.mdx` | **Present (Verified)** | ui-base.js relateTasks(...,'subtask'); VK-QA5 |  |
@@ -102,11 +102,11 @@ Status rules: **Present** only when the code does what the tool does for a singl
 | 24 | Kanban bucket picker in detail | Change bucket from the task. | `website/src/content/help/tasks.mdx` | **Present** | ui-detail.js data-f=bucket |  |
 | 25 | Comments | Comments under description; order toggle. | `website/src/content/help/tasks.mdx` | **Present** | ui-detail.js comments + cmtNewest |  |
 | 26 | Checklists with progress on card | Checkbox list; progress shown in list. | `website/src/content/help/tasks.mdx` | **Present** | steps; ui-project.js cardHTML x/y; row meta |  |
-| 27 | Hover preview in list | Hover shows a preview card. | `website/src/content/help/tasks.mdx` | **Missing** | - |  |
+| 27 | Hover preview in list | Hover shows a preview card. | `website/src/content/help/tasks.mdx` | **Present (fixed)** | bench.js hover card after 500 ms (title, first notes lines, meta), desktop only; bench-features.smoke.js |  |
 | 28 | Save web page as task (bookmarklet / ?title=) | URL params title/url/description open a prefilled task. | `website/src/content/help/tasks.mdx` | **Partial** | platform.js handleLaunchParams (share-target, link) | Only `share-target`/`link` params, not `?title=&url=&description=`; adds immediately. |
 | 29 | Android share target | Share a page into a new task. | `website/src/content/help/tasks.mdx` | **Present** | platform.js share-target |  |
 | 30 | Task identifier (MOVE-42) | Project identifier + number. | `website/src/content/help/projects.mdx` | **Present (Verified)** | core.js num/nextNum; VK-IDENT |  |
-| 31 | Copy identifier (.) | `.` copies identifier; twice adds title; thrice URL. | `website/src/content/help/accessibility.mdx` | **Partial** | menu copy-title / copy-link | No `.` key. |
+| 31 | Copy identifier (.) | `.` copies identifier; twice adds title; thrice URL. | `website/src/content/help/accessibility.mdx` | **Present (fixed)** | keys.js Vikunja preset: . / . . / . . . and Ctrl+. |  |
 | 32 | Overdue highlighting | Overdue tasks highlighted in all views. | `website/src/content/help/views.mdx` | **Present** | ui-base.js m-over; ui-project.js cards/table |  |
 
 ### Dates, reminders & repeat
@@ -143,7 +143,7 @@ Status rules: **Present** only when the code does what the tool does for a singl
 | 50 | Four default views per project | List, Gantt, Table, Kanban tabs. | `website/src/content/help/views.mdx` | **Present (Verified)** | core.js defaultViews; VK-VIEWS |  |
 | 51 | Manage views: create/edit/delete/reorder | Title, type, filter per view. | `website/src/content/help/views.mdx` | **Present** | ui-project.js manage views modal (pj-v-*) |  |
 | 52 | Per-view filter | Only matching tasks show. | `website/src/content/help/views.mdx` | **Present (Verified)** | view.filter + fCompile; VK-VIEWFILTER |  |
-| 53 | Default view setting | Which view opens first. | `website/src/content/help/settings.mdx` | **Missing** | - | Projects reopen the last used view. |
+| 53 | Default view setting | Which view opens first. | `website/src/content/help/settings.mdx` | **Present (fixed)** | bench.js Settings → General → Defaults (Projects open in); bench-features.smoke.js |  |
 | 54 | Remembered view state | Sort/filter/page/range remembered per view. | `website/src/content/help/views.mdx` | **Present** | view.sort / range saved on project | Stored in data, so it syncs (Vikunja keeps it per browser). |
 | 55 | List: drag to reorder · List: done tasks hidden by default | Manual order. Default filter done = false. | `website/src/content/help/views.mdx` | **Present** | ProjectUI.listReorder; defaultViews list filter 'done = false' |  |
 | 56 | List: sort options | Manual, title, due/start/end, priority, % done, created, updated; asc/desc. | `website/src/content/help/views.mdx` | **Present (Verified)** | SORTS + pj-sort; VK-LISTSORT |  |
@@ -159,7 +159,7 @@ Status rules: **Present** only when the code does what the tool does for a singl
 | 66 | Kanban: WIP limit | Count turns red, add disabled, drag-in refused. | `website/src/content/help/views.mdx` | **Present (Verified)** | form:pj-b-limit + kanbanMove; VK-WIP |  |
 | 67 | Kanban: default bucket · Kanban: delete bucket (not last) | New tasks and deleted-bucket tasks go there. Tasks move to default bucket. | `website/src/content/help/views.mdx` | **Present (Verified)** | defBucket + deleteBucket; VK-BUCKETDEL; deleteBucket; VK-BUCKETDEL |  |
 | 68 | Kanban: done bucket | Moving in marks done; done elsewhere moves in; reopen moves to default. | `website/src/content/help/views.mdx` | **Present (Verified)** | bucketOf/kanbanMove; VK-KANBAN-DONE |  |
-| 69 | Kanban: always show bucket count setting | Count even without limit. | `website/src/content/help/settings.mdx` | **Partial** | settings.alwaysShowBucketCount | Setting has no effect: ui-project.js kanbanHTML uses `\|\| true`, so counts always show. |
+| 69 | Kanban: always show bucket count setting | Count even without limit. | `website/src/content/help/settings.mdx` | **Present (fixed)** | ui-project.js kanbanHTML (removed the always-true fallback); bench-features.smoke.js |  |
 | 70 | Kanban: card details | Colour, due, comments, labels on cards. | `website/src/content/help/views.mdx` | **Present** | ui-project.js cardHTML |  |
 | 71 | Kanban: cover image | Attachment as card cover. | `website/src/content/help/views.mdx` | **Partial** | ui-detail.js d-cover; cardHTML cover | Depends on attachments (host asset store). |
 | 72 | Kanban: filter-based buckets | Buckets filled by filter queries. | `website/src/content/help/views.mdx` | **Missing** | - | SP-style rule boards exist separately (ui-sp.js). |
@@ -189,10 +189,10 @@ Status rules: **Present** only when the code does what the tool does for a singl
 
 | # | Feature | Tool behaviour | Source | Trellis status | Evidence | Gap |
 |---|---|---|---|---|---|---|
-| 84 | Dashboard quick-add to default project | Home quick add goes to the default project. | `website/src/content/help/dashboard.mdx` | **Partial** | quick add on every view -> Inbox | No default-project setting. |
+| 84 | Dashboard quick-add to default project | Home quick add goes to the default project. | `website/src/content/help/dashboard.mdx` | **Present (fixed)** | bench.js default project wraps quickAdd; bench-features.smoke.js |  |
 | 85 | Dashboard upcoming list | Overdue first, then by due date. | `website/src/content/help/dashboard.mdx` | **Partial** | Today/Upcoming views | Home is Focus by default, not this list. |
 | 86 | Rotating greeting · Recently viewed projects | Time-of-day greeting. Last viewed section, can hide. | `website/src/content/help/dashboard.mdx` | **Missing** | - | Cosmetic. |
-| 87 | Upcoming view date range | Pick custom start/end. | `website/src/content/help/dashboard.mdx` | **Partial** | ui-base.js BODY.upcoming 7/14/30; VK-UPCOMING | Presets only. |
+| 87 | Upcoming view date range | Pick custom start/end. | `website/src/content/help/dashboard.mdx` | **Present (fixed)** | bench.js upRange/upRangeHTML custom start and end; bench-features.smoke.js |  |
 | 88 | Upcoming: overdue and no-date checkboxes | Include overdue / undated. | `website/src/content/help/dashboard.mdx` | **Present (Verified)** | ui-base.js up-flag; VK-UPCOMING |  |
 | 89 | Labels overview page | Create/edit/delete labels with colour and description. | `website/src/content/help/labels.mdx` | **Partial** | contexts route (tags section), tagColors; VK-LABELS | No label description. |
 | 90 | Browse tasks by label | Click a label to see its tasks. | `website/src/content/help/labels.mdx` | **Present** | tag filter / contexts route |  |
@@ -202,14 +202,14 @@ Status rules: **Present** only when the code does what the tool does for a singl
 | # | Feature | Tool behaviour | Source | Trellis status | Evidence | Gap |
 |---|---|---|---|---|---|---|
 | 91 | Global search Ctrl+K | Search tasks and projects, grouped. | `website/src/content/help/search-and-navigation.mdx` | **Present** | ui-plane.js openPalette (Navigate/Create/Tasks) |  |
-| 92 | Scoped search prefixes | `+Project`, `*label`, `!3` narrow results. | `website/src/content/help/search-and-navigation.mdx` | **Missing** | theme.js check: search `*example` -> 0 results | Palette uses fuzzy title match only. |
+| 92 | Scoped search prefixes | `+Project`, `*label`, `!3` narrow results. | `website/src/content/help/search-and-navigation.mdx` | **Present (fixed)** | parse.js Filter.search (*label, +project, !n) used by the search box; parse.test.js; bench-features.smoke.js | Not in the Ctrl+K palette. |
 | 93 | Quick actions: new task / project | Create from the palette. | `website/src/content/help/search-and-navigation.mdx` | **Present** | palette 'Create' group |  |
 | 94 | ? shortcut reference | Context shortcut popup. | `website/src/content/help/accessibility.mdx` | **Present** | main.js helpModal |  |
-| 95 | Ctrl+E toggle menu | Toggle sidebar. | `website/src/content/help/accessibility.mdx` | **Partial** | Ctrl+\ zen mode | Different key. |
-| 96 | g-chords (g o, g u, g p, g a; g l/t/k/g views) | Navigate with chords. | `website/src/content/help/accessibility.mdx` | **Partial** | main.js g i/g n/g f; ui-plane g c/g m/g a | Vikunja's chords not mapped. |
+| 95 | Ctrl+E toggle menu | Toggle sidebar. | `website/src/content/help/accessibility.mdx` | **Present (fixed)** | keys.js Vikunja preset Ctrl+E |  |
+| 96 | g-chords (g o, g u, g p, g a; g l/t/k/g views) | Navigate with chords. | `website/src/content/help/accessibility.mdx` | **Present (fixed)** | keys.js Vikunja preset chords; bench-features.smoke.js |  |
 | 97 | List j/k + Enter | Highlight and open. | `website/src/content/help/accessibility.mdx` | **Present** | main.js kbMove / Enter |  |
-| 98 | Task field shortcuts (t, l, d, p, c, f, r, m, s, u, Shift+T) | Single keys on an open task. | `website/src/content/help/accessibility.mdx` | **Missing** | - | Only status chords and e/x. |
-| 99 | Ctrl+S save / Delete key | Save and delete open task. | `website/src/content/help/accessibility.mdx` | **Partial** | '#' deletes; autosave | No Delete key binding. |
+| 98 | Task field shortcuts (t, l, d, p, c, f, r, m, s, u, Shift+T) | Single keys on an open task. | `website/src/content/help/accessibility.mdx` | **Present (fixed)** | keys.js Vikunja preset (fields open in the drawer); bench-features.smoke.js |  |
+| 99 | Ctrl+S save / Delete key | Save and delete open task. | `website/src/content/help/accessibility.mdx` | **Present (fixed)** | keys.js Vikunja preset Delete/Backspace; autosave |  |
 
 ### Trash
 
@@ -234,7 +234,7 @@ Status rules: **Present** only when the code does what the tool does for a singl
 | 111 | Week start day · Minimum priority badge · Quick Add Magic mode setting · Completion sound toggle | Sunday/Monday. Hide badges below a level. Vikunja / Todoist. Turn off the done pop. | `website/src/content/help/settings.mdx; website/src/content/help/accessibility.mdx` | **Present** | settings.weekStart; settings.minPriorityBadge (ui-base.js rowHTML); settings.quickAddMode; settings.sound |  |
 | 112 | Language | UI language. | `website/src/content/help/settings.mdx` | **Partial** | i18n.js, en only |  |
 | 113 | Timezone / date format | Display settings. | `website/src/content/help/settings.mdx` | **Partial** | browser locale | No explicit setting. |
-| 114 | Default project setting | Where home quick-add goes. | `website/src/content/help/settings.mdx` | **Missing** | - |  |
+| 114 | Default project setting | Where home quick-add goes. | `website/src/content/help/settings.mdx` | **Present (fixed)** | bench.js Settings → General → Defaults; bench-features.smoke.js |  |
 | 115 | Accessibility: landmarks, skip link, live regions | Semantic structure. | `website/src/content/help/accessibility.mdx` | **Present** | index.html landmarks; toast role=status |  |
 | 116 | MCP / API tokens | Connect AI clients. | `website/src/content/help/mcp.mdx` | **Different by design** | server/ MCP + Claude host |  |
 

@@ -826,7 +826,13 @@ const { QuickAdd, Filter } = (() => {
       if (r.due && !plannedVal) plannedVal = toDate(r.due) && { date: sod(toDate(r.due)), time: r.due.length > 10 ? r.due.slice(11, 16) : null };
       r.due = valStr(deadlineVal, true);
     }
-    if (plannedVal) r.planned = valStr(plannedVal, false);
+    // Todoist's ordinary date and Super Productivity's @date are "do dates": they become the planned date, and only a
+    // deadline token sets due. Repeating tasks keep the date as due, because repeats advance the due date.
+    if ((mode === "todoist" || mode === "superprod") && !deadlineVal && !plannedVal && r.due && !r.recurrence) {
+      plannedVal = mode === "todoist" && dueVal ? dueVal : { date: sod(toDate(r.due)), time: r.due.length > 10 ? r.due.slice(11, 16) : null };
+      delete r.due;
+    }
+    if (plannedVal) r.planned = valStr(plannedVal, mode === "todoist");
     // Section: within the chosen project, or the one project that has a section of that name.
     if (sectionReq) {
       const want = norm(sectionReq.name), secsOf = p => (p && p.sections) || [];
@@ -1048,10 +1054,10 @@ const { QuickAdd, Filter } = (() => {
     return ids;
   }
 
-  const VK_FIELDS = ["done", "priority", "percentDone", "dueDate", "startDate", "endDate", "doneAt", "created", "updated", "reminders", "labels", "project", "assignees", "title", "description"];
+  const VK_FIELDS = ["done", "priority", "percentDone", "dueDate", "plannedDate", "startDate", "endDate", "doneAt", "created", "updated", "reminders", "labels", "project", "assignees", "title", "description"];
   const VK_ALIAS = {};
   VK_FIELDS.forEach(f => { VK_ALIAS[f.toLowerCase()] = f; VK_ALIAS[f.replace(/[A-Z]/g, c => "_" + c.toLowerCase())] = f; });
-  const MW_KEYS = ["status", "context", "tag", "assigned", "person", "project", "area", "location", "where", "id", "due", "start", "created", "updated", "review"];
+  const MW_KEYS = ["status", "context", "tag", "assigned", "person", "project", "area", "location", "where", "id", "due", "planned", "start", "created", "updated", "review"];
 
   function dialect(q) {
     q = String(q || "");
@@ -1206,12 +1212,12 @@ const { QuickAdd, Filter } = (() => {
           return cmpNum(a, op, nums[0]);
         };
       }
-      if (["dueDate", "startDate", "endDate", "doneAt", "created", "updated", "reminders"].includes(field)) {
+      if (["dueDate", "plannedDate", "startDate", "endDate", "doneAt", "created", "updated", "reminders"].includes(field)) {
         if (op === "like") fail(`'like' can't be used with dates.`);
         const ds = values.map(v => dateMath(v, F));
         const bad = values.find((v, k) => !ds[k]);
         if (bad != null) fail(`Couldn't read the date '${bad}'. Try now, now+7d, now/d or 2024-03-11.`);
-        const key = { dueDate: "due", startDate: "start", endDate: "end", doneAt: "completedAt", created: "createdAt", updated: "updatedAt" }[field];
+        const key = { dueDate: "due", plannedDate: "planned", startDate: "start", endDate: "end", doneAt: "completedAt", created: "createdAt", updated: "updatedAt" }[field];
         const vals = t => {
           if (field !== "reminders") { const d = toDate(t[key]); return d ? [d] : []; }
           return (t.reminders || []).map(rm => {
@@ -1291,7 +1297,7 @@ const { QuickAdd, Filter } = (() => {
       return d && String(v).length === 10 ? d : null;
     };
     const dateTerm = (key, raw) => {
-      const field = { due: "due", start: "start", review: "reviewAt", created: "createdAt", updated: "updatedAt" }[key];
+      const field = { due: "due", planned: "planned", start: "start", review: "reviewAt", created: "createdAt", updated: "updatedAt" }[key];
       const m = /^(<=|>=|<|>|=)?(.*)$/.exec(raw);
       const op = m[1] || "=", val = m[2];
       if (lc(val) === "none") return t => !t[field];
@@ -1330,7 +1336,7 @@ const { QuickAdd, Filter } = (() => {
           };
           case "location": case "where": return t => lc(t.location).includes(lv);
           case "id": return t => String(t.id) === val;
-          case "due": case "start": case "created": case "updated": case "review": return dateTerm(key, val);
+          case "due": case "planned": case "start": case "created": case "updated": case "review": return dateTerm(key, val);
           default:
             if (!val.startsWith("//")) { const s = suggest(key, MW_KEYS); errors.push(`Unknown search operator '${key}:'.${s ? ` Did you mean ${s}:?` : ""}`); }
         }
@@ -1402,6 +1408,16 @@ const { QuickAdd, Filter } = (() => {
         return t => { const e = t.estimate; if (!e) return false; return op === "<=" ? e <= v : op === ">=" ? e >= v : op === "<" ? e < v : op === ">" ? e > v : e === v; };
       }
       if (/^time\b/.test(a)) errors.push(`Couldn't read '${raw.trim()}'. Use time<=30, time>60 or time=15.`);
+      if ((m = a.match(/^planned:(<=|>=|<|>|=)?(.*)$/))) {
+        // planned:today · planned:tomorrow · planned:<=7d · planned:2026-11-20 · planned:none · planned:any
+        const op = m[1] || "=", v = m[2].trim();
+        if (v === "none") return t => !t.planned;
+        if (v === "any") return t => !!t.planned;
+        const rel = /^(\d+)([dwm])$/.exec(v);
+        const day = v === "today" ? F.T : v === "tomorrow" ? ymd(addD(F.today, 1)) : rel ? ymd(rel[2] === "d" ? addD(F.today, +rel[1]) : rel[2] === "w" ? addD(F.today, 7 * rel[1]) : addM(F.today, +rel[1])) : toDate(v) && v.length === 10 ? v : null;
+        if (!day) { errors.push(`Couldn't read the date '${v}' in planned:. Use today, tomorrow, 7d, 2w or 2026-01-15.`); return () => false; }
+        return t => { const d = dayOf(t.planned); if (!d) return false; return op === "=" ? d === day : op === "<" ? d < day : op === "<=" ? d <= day : op === ">" ? d > day : d >= day; };
+      }
       if (a === "repeat" || a === "recurring") return t => !!(t.recurrence || t.repeat);
       if (a === "no project") return t => !t.projectId;
       if (a === "no context") return t => !(t.contexts || []).length;

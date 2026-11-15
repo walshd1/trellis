@@ -229,8 +229,8 @@ qa("vikunja", "Call in 30 minutes", { due: "2026-11-15T10:30" });
 
 /* ======================= QuickAdd: todoist ======================= */
 qa("todoist", "Pay rent every 1st #Bills @money +Tom p2", { title: "Pay rent", newProjectName: "Bills", tags: ["money"], assignee: "Tom", priority: 3, recurrence: { freq: "month", byMonthDay: [1] }, due: "2026-12-01" });
-qa("todoist", "Call #family @calls tomorrow 9am p1", { projectId: "fam", tags: ["calls"], due: "2026-11-16T09:00", priority: 4, contexts: [] });
-qa("todoist", "Brief +Anna Lee friday", { assignee: "Anna Lee", due: "2026-11-20", title: "Brief" });
+qa("todoist", "Call #family @calls tomorrow 9am p1", { projectId: "fam", tags: ["calls"], planned: "2026-11-16T09:00", priority: 4, contexts: [] });
+qa("todoist", "Brief +Anna Lee friday", { assignee: "Anna Lee", planned: "2026-11-20", title: "Brief" });
 qa("todoist", "Brief +bob", { assignee: "bob" });
 qa("todoist", "Review every weekday", { recurrence: { freq: "week", byDay: [1, 2, 3, 4, 5] }, due: "2026-11-16" });
 qa("todoist", "Yoga every tue and thu at 7am", { recurrence: { freq: "week", byDay: [2, 4] }, due: "2026-11-17T07:00", title: "Yoga" });
@@ -527,18 +527,18 @@ qa("superprod", "Ship it p2", { priority: 2 });
 qa("superprod", "Ship it p3", { priority: 1 });
 qa("superprod", "Ship it P1", { title: "Ship it P1", absent: ["priority"] });
 qa("superprod", "Ship it p4", { title: "Ship it p4", absent: ["priority"] });
-qa("superprod", "Call @tomorrow", { title: "Call", due: "2026-11-16" });
-qa("superprod", "Call @4pm", { title: "Call", due: "2026-11-15T16:00" });
-qa("superprod", "Call @9am", { due: "2026-11-16T09:00" });
-qa("superprod", "Call @friday about it", { title: "Call about it", due: "2026-11-20" });
-qa("superprod", "Call @tomorrow 19:00", { title: "Call", due: "2026-11-16T19:00" });
-qa("superprod", "Call @2monday", { title: "Call", due: "2026-11-23" });
-qa("superprod", "Call @1monday 3pm", { due: "2026-11-16T15:00" });
-qa("superprod", "Call @14h30", { title: "Call", due: "2026-11-15T14:30" });
-qa("superprod", "Call @9h", { due: "2026-11-16T09:00" });
-qa("superprod", "Call @16", { due: "2026-11-15T16:00" });
+qa("superprod", "Call @tomorrow", { title: "Call", planned: "2026-11-16" });
+qa("superprod", "Call @4pm", { title: "Call", planned: "2026-11-15T16:00" });
+qa("superprod", "Call @9am", { planned: "2026-11-16T09:00" });
+qa("superprod", "Call @friday about it", { title: "Call about it", planned: "2026-11-20" });
+qa("superprod", "Call @tomorrow 19:00", { title: "Call", planned: "2026-11-16T19:00" });
+qa("superprod", "Call @2monday", { title: "Call", planned: "2026-11-23" });
+qa("superprod", "Call @1monday 3pm", { planned: "2026-11-16T15:00" });
+qa("superprod", "Call @14h30", { title: "Call", planned: "2026-11-15T14:30" });
+qa("superprod", "Call @9h", { planned: "2026-11-16T09:00" });
+qa("superprod", "Call @16", { planned: "2026-11-15T16:00" });
 qa("superprod", "Mail max@example.com today", { title: "Mail max@example.com today", absent: ["due"] });
-qa("superprod", "Mail max@example.com @tomorrow", { title: "Mail max@example.com", due: "2026-11-16" });
+qa("superprod", "Mail max@example.com @tomorrow", { title: "Mail max@example.com", planned: "2026-11-16" });
 qa("superprod", "Gym @daily 6am", { title: "Gym", due: "2026-11-16T06:00", recurrence: { freq: "day", interval: 1, strategy: "strict" } });
 qa("superprod", "Gym @daily 6pm", { due: "2026-11-15T18:00" });
 qa("superprod", "Water @every friday", { title: "Water", due: "2026-11-20", recurrence: { freq: "week", interval: 1, byDay: [5] } });
@@ -547,12 +547,12 @@ qa("superprod", "Water @every 3 days", { recurrence: { freq: "day", interval: 3 
 qa("superprod", "Rent @every 1st", { due: "2026-12-01", recurrence: { freq: "month", byMonthDay: [1] } });
 qa("superprod", "Standup @every weekday 9am", { due: "2026-11-16T09:00", recurrence: { freq: "week", byDay: [1, 2, 3, 4, 5] } });
 qa("superprod", "Review @every 2 fridays", { due: "2026-11-20", recurrence: { freq: "week", interval: 2, byDay: [5] } });
-qa("superprod", "Meet @tomorrow 15:00 @home", { title: "Meet @home", due: "2026-11-16T15:00", contexts: [] });
-qa("superprod", "All of it 1h/3h @friday 2pm #deep +Work p2", { title: "All of it", timeSpentToday: 60, estimate: 180, due: "2026-11-20T14:00", tags: ["deep"], projectId: "work", priority: 2 });
+qa("superprod", "Meet @tomorrow 15:00 @home", { title: "Meet @home", planned: "2026-11-16T15:00", contexts: [] });
+qa("superprod", "All of it 1h/3h @friday 2pm #deep +Work p2", { title: "All of it", timeSpentToday: 60, estimate: 180, planned: "2026-11-20T14:00", tags: ["deep"], projectId: "work", priority: 2 });
 test("superprod help lists the syntax", () => { assert.ok(QuickAdd.help("superprod").some(([a]) => /1h\/2h/.test(a))); });
 test("superprod batch parses each line", () => {
   const rows = QuickAdd.parseBatch("A 10m\n  B @tomorrow", opts("superprod"));
-  assert.strictEqual(rows.length, 2); assert.strictEqual(rows[0].parsed.estimate, 10); assert.strictEqual(rows[1].depth, 1); assert.strictEqual(rows[1].parsed.due, "2026-11-16");
+  assert.strictEqual(rows.length, 2); assert.strictEqual(rows[0].parsed.estimate, 10); assert.strictEqual(rows[1].depth, 1); assert.strictEqual(rows[1].parsed.planned, "2026-11-16");
 });
 
 /* ======================= Cross-tool tokens (bench gaps) ======================= */
@@ -567,9 +567,9 @@ test("until sets ends.on", () => { const r = QuickAdd.parse("Run every day endin
 test("for N times sets ends.after", () => { const r = QuickAdd.parse("Pills every day for 5 times", opts("todoist")); assert.deepStrictEqual(r.recurrence.ends, { type: "after", count: 5 }); assert.strictEqual(r.recurrence.occurrence, 1); assert.ok(r.chips.some(c => c.kind === "repeat" && /5 times/.test(c.label))); });
 test("for N weeks sets ends.on from the first date", () => { const r = QuickAdd.parse("Pills every day for 3 weeks", opts("vikunja")); assert.deepStrictEqual(r.recurrence.ends, { type: "on", date: "2026-12-05" }); });
 qa("todoist", "Every monday starting dec 1 Standup", { recurrence: { freq: "week", byDay: [1] } });
-qa("todoist", "Wait until friday", { title: "Wait until", due: "2026-11-20", recurrence: null }); // no repeat → "until" is not a modifier
+qa("todoist", "Wait until friday", { title: "Wait until", planned: "2026-11-20", recurrence: null }); // no repeat → "until" is not a modifier
 // Todoist duration
-qa("todoist", "Meeting tomorrow for 45 min", { title: "Meeting", due: "2026-11-16", estimate: 45 });
+qa("todoist", "Meeting tomorrow for 45 min", { title: "Meeting", planned: "2026-11-16", estimate: 45 });
 qa("todoist", "Deep work for 1h 30m", { title: "Deep work", estimate: 90 });
 // Sections
 qa("todoist", "Paint #Home /Living room", { title: "Paint", projectId: "h", sectionId: "s2", chips: [["section", "/Living room"]] }, { projects: secProjects });
@@ -608,10 +608,10 @@ qa("superprod", "Gym @weekly 6pm", { due: "2026-11-18T18:00" }, { now: WED10 });
 qa("superprod", "Standup @every weekday 6am", { due: "2026-11-23T06:00" }, { now: FRI10 });
 qa("superprod", "Standup @every weekday 6am", { due: "2026-11-19T06:00" }, { now: WED10 });
 qa("superprod", "Bills @monthly 6am", { due: "2026-12-15T06:00" });
-qa("superprod", "Call @2monday", { title: "Call", due: "2026-11-23" }, { now: MON10 });
-qa("superprod", "Call @2monday", { due: "2026-11-30" }, { now: MON13 });
-qa("superprod", "Meet @tomorrow @14:00", { title: "Meet", due: "2026-11-16T14:00" });
-qa("superprod", "Meet @14:00 @tomorrow", { title: "Meet", due: "2026-11-16T14:00" });
+qa("superprod", "Call @2monday", { title: "Call", planned: "2026-11-23" }, { now: MON10 });
+qa("superprod", "Call @2monday", { planned: "2026-11-30" }, { now: MON13 });
+qa("superprod", "Meet @tomorrow @14:00", { title: "Meet", planned: "2026-11-16T14:00" });
+qa("superprod", "Meet @14:00 @tomorrow", { title: "Meet", planned: "2026-11-16T14:00" });
 qa("superprod", "Ship it !friday", { title: "Ship it", due: "2026-11-20", absent: ["planned"] });
 qa("superprod", "Ship it @tomorrow !friday", { title: "Ship it", due: "2026-11-20", planned: "2026-11-16" });
 qa("superprod", "Wow !! great", { title: "Wow !! great", absent: ["due"] });
@@ -628,6 +628,15 @@ test("help lists the shared tokens in every mode", () => { ["trellis", "mindwtr"
   test("search +word outside vikunja mode stays a Trellis tag filter", () => { assert.strictEqual(Filter.search("+diy", { projects: P }).dialect, "trellis"); assert.deepStrictEqual(ids("+diy"), [1]); });
   test("search unknown +project reports an error", () => assert.ok(Filter.search("+Nowhere", { projects: P, mode: "vikunja" }).errors.length));
   test("isScoped ignores real filter dialects", () => { assert.strictEqual(Filter.isScoped("priority >= 3 && done = false", "vikunja"), false); assert.strictEqual(Filter.isScoped("status:next", "vikunja"), false); });
+}
+
+/* planned date in the filter dialects */
+{
+  const TS = [{ id: 1, title: "a", status: "next", planned: "2026-11-15" }, { id: 2, title: "b", status: "next", planned: "2026-11-19T10:00" }, { id: 3, title: "c", status: "next" }];
+  const ids = q => TS.filter(Filter.compile(q, { now: NOW }).test).map(t => t.id);
+  test("trellis planned:today / planned:<=7d / planned:none", () => { assert.deepStrictEqual(ids("planned:today"), [1]); assert.deepStrictEqual(ids("planned:<=7d"), [1, 2]); assert.deepStrictEqual(ids("planned:none"), [3]); });
+  test("mindwtr planned:<=7d with another key", () => { assert.deepStrictEqual(ids("status:next planned:>today"), [2]); });
+  test("vikunja plannedDate", () => { assert.strictEqual(Filter.dialect("plannedDate < now+2d"), "vikunja"); assert.deepStrictEqual(ids("plannedDate < now+2d && done = false"), [1]); });
 }
 
 /* ======================= report ======================= */

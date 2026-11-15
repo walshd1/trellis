@@ -44,13 +44,13 @@ Present + Partial means a user switching from that product finds the feature in 
 | 4 | Quick add | Highlight/preview of parsed tokens | Recognised tokens are highlighted inline before saving. | Partial | ui-base.js previewChips (chips under the box) | Chips below the field, not inline highlighting in the text. |
 | 5 | Quick add | #project | "#Name" files the task in a project. | Present | parse.js todoist branch findProjectPrefix; verified T2 |  |
 | 6 | Quick add | #NewProject creation | Unknown #name offers to create the project (uncertain: Todoist only suggests existing ones). | Present | parse.js newProjectName → ui-base.js fieldsFromParsed; verified T3 | Trellis creates silently; Todoist behaviour here is (uncertain). |
-| 7 | Quick add | /section | "/Section" puts the task into a section of the project. | Missing | parse.js todoist branch has no "/" handling (probe: "/Phase" stays in title) | Add /section token in todoist mode (sections exist). |
+| 7 | Quick add | /section | "/Section" puts the task into a section of the project. | Present (fixed) | parse.js todoist "#Project /Section" + /section:Name in every mode; parse.test.js; bench-features.smoke.js |  |
 | 8 | Quick add | @label | "@label" adds labels. | Present | parse.js todoist branch addTag; verified T4 |  |
 | 9 | Quick add | p1–p4 priority | "p1".."p4" set priority (p1 = red/urgent). | Present | parse.js TODOIST_P; verified T5 |  |
 | 10 | Quick add | +assignee | "+name" assigns to a collaborator in shared projects. | Partial | parse.js takeGreedy("+", people) | Sets a free-text assignee/person; no collaborators (single-user). |
 | 11 | Quick add | !reminder token | "!30 min before" / "!3pm" adds a reminder (Pro). | Partial | parse.js r: token (trellis mode) and /remind-due (mindwtr mode) | Not available in todoist mode; different token. |
-| 12 | Quick add | {deadline} token | "{march 30}" sets a deadline separate from the date (2024+). | Missing | probe T23: "{friday}" left in title | No separate deadline field (due is the only hard date). |
-| 13 | Quick add | Duration "for 45 min" | "for 1h" sets a task duration for calendar layout. | Partial | parse.js "~45m" (trellis) and /estimate: (mindwtr) | Not parsed in todoist mode; uses estimate field. |
+| 12 | Quick add | {deadline} token | "{march 30}" sets a deadline separate from the date (2024+). | Present (fixed) | parse.js {date} → due, a plain date then becomes `planned`; parse.test.js; bench-features.smoke.js |  |
+| 13 | Quick add | Duration "for 45 min" | "for 1h" sets a task duration for calendar layout. | Present (fixed) | parse.js todoist "for 45 min"/"for 1h" → estimate; bench-features.smoke.js |  |
 | 14 | Quick add | Description field in composer | Composer has a second line for a description. | Partial | parse.js /note: command (trellis/mindwtr modes) | No separate description line; todoist mode lacks /note. |
 | 15 | Quick add | Multi-line paste → many tasks | Pasting several lines offers to add each as a task. | Present | ui-base.js quickAdd + QuickAdd.parseBatch; verified T14 |  |
 | 16 | Quick add | Escape token parsing | Unhighlight a recognised word to keep it literal. | Partial | parse.js backslash escapes (\@ \# …) | Backslash escape instead of click-to-unhighlight; dates cannot be escaped. |
@@ -58,14 +58,14 @@ Present + Partial means a user switching from that product finds the feature in 
 | 18 | Quick add | Token autocomplete | Typing # @ shows matching projects/labels. | Present | ui-interact.js token suggestions popup (seen interfering with Enter in T2 run) |  |
 | 19 | Dates | Due date picker with suggestions | Today / Tomorrow / Next week / Weekend / No date shortcuts and calendar. | Present | ui-detail.js QDATES d-qdate; verified M7 | No "This weekend" quick pick (uncertain in Todoist list). |
 | 20 | Dates | Date + time + time zone | Optional time; floating vs fixed time zone. | Partial | CONTRACT: local wall-clock strings | No time-zone pinning (by design: floating times). |
-| 21 | Dates | Deadlines vs dates | Separate "deadline" (must finish by) from "date" (plan to do). | Present (fixed) | task.planned (CONTRACT); ui-outline.js plannedTodayList/upcomingDay; bench-engine.smoke.js §3 | Planned date never hides the task; due stays the deadline. Quick-add token for planned/deadline is parse.js work. |
+| 21 | Dates | Deadlines vs dates | Separate "deadline" (must finish by) from "date" (plan to do). | Present (fixed) | task.planned (engine.js plannedBy; never hides) + todoist dates → planned, {deadline} → due; bench-features.smoke.js |  |
 | 22 | Dates | Duration on tasks | Tasks with a time can have a duration shown in calendar/Upcoming. | Present | ui-calendar.js calItems dur = estimate; verified T20 | Duration = estimate field; same thing. |
 | 23 | Dates | Reschedule overdue in bulk | "Reschedule" button on Today moves all overdue tasks. | Partial | main.js bulk-dates (select + set due); ui-sp.js "Add all to My Day" | No one-click "Reschedule overdue" on Today. |
 | 24 | Dates | Postpone / smart reschedule suggestions | Drag-to-reschedule and suggested days. | Partial | ui-calendar.js month drag (calShiftTask) | No suggested-day picker. |
 | 25 | Recurring | NL recurrence "every day/week/month" | Recurring phrases in Quick Add. | Present | parse.js REP_SRC/ruleFromPhrase; verified T6 |  |
 | 26 | Recurring | Complex patterns | "every 2nd tue", "every last day", "every weekday", "every 3 months". | Present | parse.js fallbackRule nthWeekday/lastWeekdayOfMonth; verified M9 |  |
-| 27 | Recurring | every! (from completion) | "every!" counts the next date from completion. | Partial | parse.js "… after completion" → strategy fluid; verified T8 ("every!" itself unparsed) | Add "every!" alias in todoist mode. |
-| 28 | Recurring | starting / until / for N times | "every day starting jan 1 until mar 1". | Partial | recur.js ends {on\|after}; drawer editor | Not parsed from text ("starting" left in title in probe). |
+| 27 | Recurring | every! (from completion) | "every!" counts the next date from completion. | Present (fixed) | parse.js ruleFromPhrase "every!" → strategy fluid; parse.test.js; bench-features.smoke.js |  |
+| 28 | Recurring | starting / until / for N times | "every day starting jan 1 until mar 1". | Present (fixed) | parse.js repeatModifiers (starting / until / ending / for N times / for N weeks); parse.test.js; bench-features.smoke.js |  |
 | 29 | Recurring | Complete → next occurrence | Completing a recurring task moves it to the next date. | Present | core.js completeTask + recur.js next; verified T7 | Trellis spawns a new occurrence instead of rescheduling the same task. |
 | 30 | Recurring | Skip / end recurrence | Complete forever / skip one occurrence. | Present | core.js skipOccurrence, cancelSeries (d-skip, d-cancel-series) |  |
 | 31 | Reminders | Time reminders (absolute) | Reminder at a specific time. | Present | reminders.js abs; ui-detail.js rem-add/rem-custom; verified M8 |  |
@@ -128,15 +128,15 @@ Present + Partial means a user switching from that product finds the feature in 
 | 88 | History | Undo | Undo complete/delete from toast. | Present | main.js S.lastUndo, toasts with undo |  |
 | 89 | Productivity | Karma points & levels | Karma score with levels. | Partial | ui-views.js BODY.progress Growth level; verified T18 | Simplified points (5/task + 10/streak day); no decay for overdue. |
 | 90 | Productivity | Daily goal & streak | Daily task goal with streak. | Present | ui-views.js BODY.progress dailyGoal; verified T18 |  |
-| 91 | Productivity | Weekly goal & streak | Weekly goal. | Missing | - |  |
-| 92 | Productivity | Days off / vacation mode | Protect streaks on days off. | Missing | - |  |
+| 91 | Productivity | Weekly goal & streak | Weekly goal. | Present (fixed) | bench.js progressExtrasHTML weekly goal + weekly streak on Progress; bench-features.smoke.js |  |
+| 92 | Productivity | Days off / vacation mode | Protect streaks on days off. | Present (fixed) | bench.js isDayOff/goalStreak (days off, vacation range, vacation mode); bench-features.smoke.js |  |
 | 93 | Productivity | Productivity charts | Completed per day/week charts. | Present | ui-views.js 7-day bars; ui-plane.js analytics |  |
-| 94 | Templates | Project templates gallery | Start projects from templates. | Missing | - | Only Duplicate project. |
+| 94 | Templates | Project templates gallery | Start projects from templates. | Present (fixed) | templates.js: project menu Save as template, Templates page, From template… in New project, /template:Name; bench-features.smoke.js |  |
 | 95 | Templates | Export/import project as template (CSV) | Save a project as CSV template. | Partial | importers.js todoist CSV import; verified T22 | Import only; no export to Todoist CSV; recurrence kept as note; sub-tasks become checklist steps. |
 | 96 | Integrations | Google Calendar two-way sync | Tasks appear in GCal, edits sync back. | Partial | reminders.js GCal mirroring (connector); parity.js read-only overlay | One-way mirror via claude.ai connector; no two-way edit. |
 | 97 | Integrations | Outlook calendar | Outlook calendar sync. | Partial | platform.js ICS overlay (read-only); server/src/ics.js feed | Read-only feed both ways, native only for overlay. |
 | 98 | Integrations | iCal feed subscription | Subscribe to tasks from any calendar (uncertain for Todoist). | Present | server/src/ics.js | Self-hosted server needed. |
-| 99 | Integrations | Email to project / forward email | Forward an email to create a task. | Partial | parity.js Gmail connector email capture | Label-based pull through connector, no inbound address. |
+| 99 | Integrations | Email to project / forward email | Forward an email to create a task. | Present (fixed) | server POST /v1/email-in/<secret> (Mailgun, Postmark, Cloudflare, SendGrid) + Settings → Integrations Copy my capture URL; server/test/email-in.test.js; bench-features.smoke.js | Lands in the Inbox (needs a self-hosted server and an inbound-mail service). |
 | 100 | Integrations | Gmail/Outlook add-ins | Add email as task from mail client. | Missing | - |  |
 | 101 | Integrations | Slack, Zapier, IFTTT, etc. | Third-party integrations. | Partial | server REST API + MCP (server/src/app.js, mcp.js); Jira integrations.js | No ready-made Slack/Zapier apps. |
 | 102 | Integrations | Browser extension | Add a page as a task. | Missing | - | Native share target only. |
@@ -144,7 +144,7 @@ Present + Partial means a user switching from that product finds the feature in 
 | 104 | Integrations | Public REST API | Developer API. | Present | server/src/app.js /v1 | Only with self-hosted server. |
 | 105 | Integrations | AI assistant (Todoist Assist/Ramble) (uncertain) | AI task breakdown, voice-to-tasks. | Partial | ui-flows.js CAP.sample AI clarify/review; ai-steps | Only inside claude.ai. |
 | 106 | Keyboard | Global shortcuts list (?) | Shortcut cheat sheet. | Present | main.js helpModal; verified T19 |  |
-| 107 | Keyboard | Navigation sequences (g+t etc.) | "g t" go to Today, etc. | Partial | main.js two-key gi/gn/gf | Only Inbox/Next/Focus. |
+| 107 | Keyboard | Navigation sequences (g+t etc.) | "g t" go to Today, etc. | Present (fixed) | keys.js Todoist preset: g h/i/t/u/p/f/a/s; bench-features.smoke.js |  |
 | 108 | Keyboard | Task shortcuts (e complete, etc.) | Act on selected task with keys. | Present | main.js one/two maps (e, x, #, s-chords) |  |
 | 109 | Keyboard | Desktop global Quick Add | System-wide hotkey opens Quick Add. | Partial | docs/native.md Ctrl+Shift+Space (Tauri) | Native desktop build only (not verified here). |
 | 110 | Platform | Apps on web/desktop/mobile | Web, Windows, macOS, Linux, iOS, Android, watch. | Partial | docs/native.md PWA/Tauri/Capacitor | No watch app. |
@@ -153,7 +153,7 @@ Present + Partial means a user switching from that product finds the feature in 
 | 113 | Platform | Sync across devices | Cloud sync. | Present | sync.js providers + server/; PARITY-REAUDIT row 231 | User-provided sync target. |
 | 114 | Platform | Automatic backups | Daily backups to download (Pro). | Partial | ui-flows.js export-json/restore | Manual backups only. |
 | 115 | Platform | Import from other apps | Import from CSV/other tools. | Present | importers.js todoist/ticktick/mindwtr/dgt, integrations.js omnifocus |  |
-| 116 | Customisation | Themes | Several colour themes. | Partial | ui-layout.js applyTheme system/light/dark; verified M13 | Light/dark only. |
+| 116 | Customisation | Themes | Several colour themes. | Present (fixed) | bench.js accent colours (8) + list tint, per device; bench-features.smoke.js |  |
 | 117 | Customisation | Auto dark mode | Follow system dark mode. | Present | ui-layout.js "system" theme |  |
 | 118 | Customisation | Sidebar customisation | Hide/show views in sidebar. | Present | ui-base.js navHidden/nav-hide |  |
 | 119 | Customisation | Start page / home view | Choose the home view. | Present | ui-project.js pj-f-home |  |
@@ -230,7 +230,7 @@ Page errors during the run: none.
 | 14 | Smart lists | Toggle / auto-hide smart lists | Turn smart lists on/off, hide empty. | Present | ui-base.js navHidden (nav-hide) | No auto-hide when empty. |
 | 15 | Lists | Custom lists | Create lists. | Present | core.js createProject |  |
 | 16 | Lists | List groups | Group lists into folders. | Present | Areas (ui-project.js areaModalHTML); verified M10 |  |
-| 17 | Lists | List emoji/icon | Emoji as list icon. | Partial | project colour dot | Colour only (emoji in name works as text). |
+| 17 | Lists | List emoji/icon | Emoji as list icon. | Present (fixed) | bench.js emoji icons for projects and saved filters (sidebar + header); bench-features.smoke.js |  |
 | 18 | Lists | List themes / backgrounds | Colour or photo theme per list. | Missing | - | Project colour only. |
 | 19 | Lists | Rename / delete / duplicate list | Manage lists. | Present | ui-project.js edit-project, pj-del, pj-dup |  |
 | 20 | Lists | Reorder lists by drag | Drag lists in sidebar. | Partial | ui-base.js .pnav draggable (nesting); project order | Drag nests projects; order (uncertain). |
@@ -324,7 +324,7 @@ Page errors during the run: none.
 | 1 | Capture | Quick add with smart date recognition | "tomorrow 3pm" recognised in the title. | Present | parse.js scanDates; verified K1 |  |
 | 2 | Capture | Quick-add symbols (#tag, ~list, !priority, ^section) (uncertain set) | Symbols set tag, list, priority while typing. | Partial | parse.js modes (trellis: #project @context +tag p1; vikunja: *label !1–5) | No TickTick-style mode (~list, !high, ^section). |
 | 3 | Capture | Voice input | Dictate a task. | Present | parity.js speech capture (dictation) | Browser support dependent. |
-| 4 | Capture | Email to TickTick (personal address) | Forward mail to an inbox address. | Partial | parity.js Gmail label import (connector) | No inbound address. |
+| 4 | Capture | Email to TickTick (personal address) | Forward mail to an inbox address. | Present (fixed) | server /v1/email-in + Settings Copy my capture URL; bench-features.smoke.js |  |
 | 5 | Capture | Global quick-add hotkey (desktop) | System-wide shortcut. | Partial | docs/native.md Tauri Ctrl+Shift+Space | Native only, not verified. |
 | 6 | Capture | Share extension / widget add | Add from share sheet or widget. | Partial | docs/native.md Android share target | No widgets. |
 | 7 | Lists | Inbox | Default list. | Present | ui-base.js BODY.inbox |  |
@@ -404,19 +404,19 @@ Page errors during the run: none.
 | 81 | Pomodoro | Strict mode / app blocking | Prevent leaving focus. | Not applicable to Trellis | - | OS-level. |
 | 82 | Pomodoro | Focus on Apple Watch / widget | Wearable timer. | Missing | - |  |
 | 83 | Habits | Habit tracker | Habits with daily check-in. | Present | ui-sp.js counters; verified K3 |  |
-| 84 | Habits | Habit goal (count/amount per day) | Daily target, e.g. 8 glasses. | Partial | counter streakMin | Streak threshold, not a goal with units. |
-| 85 | Habits | Frequency (specific days / X times per week) | Schedule habits. | Partial | counter weeklyTarget/streakMode | No specific weekdays. |
-| 86 | Habits | Habit reminders | Remind per habit. | Partial | counter type "countdown" repeating reminder | Interval reminder, not clock-time. |
+| 84 | Habits | Habit goal (count/amount per day) | Daily target, e.g. 8 glasses. | Present (fixed) | ui-sp.js goal with unit ("of 8 glasses today"); bench-features.smoke.js |  |
+| 85 | Habits | Frequency (specific days / X times per week) | Schedule habits. | Present (fixed) | ui-sp.js scheduled weekdays (Due today / Not scheduled today) + days per week; bench-features.smoke.js |  |
+| 86 | Habits | Habit reminders | Remind per habit. | Present (fixed) | ui-sp.js spHabitReminders clock-time reminder once per scheduled day; bench-features.smoke.js |  |
 | 87 | Habits | Streaks and stats | Streaks, monthly calendar, completion rate. | Partial | ui-sp.js streak calc + 14-day sparkline | No monthly calendar or rate. |
-| 88 | Habits | Habit log / notes | Journal per check-in. | Missing | - |  |
+| 88 | Habits | Habit log / notes | Journal per check-in. | Present (fixed) | ui-sp.js note per day (sp-c-note); bench-features.smoke.js |  |
 | 89 | Habits | Habit sections (morning/afternoon) | Group habits by time. | Missing | - |  |
 | 90 | Countdown | Countdowns (days until an event) (uncertain) | Track days until/since a date. | Missing | ui-sp.js "Starts in" alert only for timed starts | Add a countdown widget/list. |
 | 91 | Sticky notes | Sticky notes (desktop) | Floating notes on the desktop. | Partial | ui-plane.js Stickies page; verified K14 | In-app page, not floating windows. |
-| 92 | Templates | Task templates | Save a task as a template. | Missing | - |  |
-| 93 | Templates | List templates | Create lists from templates. | Missing | - | Duplicate project only. |
+| 92 | Templates | Task templates | Save a task as a template. | Present (fixed) | templates.js Save as template (drawer): checklist, subtasks, tags, contexts, estimate, notes, repeat; bench-features.smoke.js |  |
+| 93 | Templates | List templates | Create lists from templates. | Present (fixed) | templates.js project templates with sections and relative dates; bench-features.smoke.js |  |
 | 94 | Stats | Achievement score / statistics | Score, completion rates, charts. | Present | ui-views.js Progress; ui-plane.js analytics; verified K20 |  |
 | 95 | Keyboard | Keyboard shortcuts | Shortcuts. | Present | main.js; verified T19 |  |
-| 96 | Customisation | Themes (many colours, seasonal) | Themes. | Partial | light/dark/system |  |
+| 96 | Customisation | Themes (many colours, seasonal) | Themes. | Present (fixed) | bench.js accent colours + list tint; bench-features.smoke.js | No seasonal themes. |
 | 97 | Customisation | Focus/zen layout | Hide sidebar. | Present | main.js Ctrl+\; verified K18 |  |
 | 98 | Platform | Apps everywhere incl. watch | All platforms. | Partial | docs/native.md | No watch. |
 | 99 | Platform | Widgets | Home widgets. | Missing | - |  |
@@ -473,7 +473,7 @@ Page errors during the run: none.
 | 2 | Lists | Today | To-dos whose When is today, plus due deadlines. | Present | ui-views.js BODY.focus (Today's Focus + Today); verified H1 | Trellis splits it: Focus (start/today) and Today (due). |
 | 3 | Lists | This Evening | Lower part of Today for evening to-dos. | Partial | ui-sp.js My Day "Later today"; verified H17 | Time-based, not a manual Evening bucket. |
 | 4 | Lists | Upcoming (days, then months) | Future-dated to-dos and calendar events by day. | Present | ui-base.js BODY.upcoming; Focus Upcoming; verified H2/H3 | No month roll-up beyond 30 days. |
-| 5 | Lists | Calendar events in Today/Upcoming | Shows system calendar events read-only. | Partial | parity.js GCal overlay in Calendar view | Events only in Calendar, not in Today/Upcoming lists. |
+| 5 | Lists | Calendar events in Today/Upcoming | Shows system calendar events read-only. | Present (fixed) | bench.js calEventsTodayHTML / calEventsDayHTML (Google Calendar overlay + ICS overlays), Show calendar events toggle; bench-features.smoke.js |  |
 | 6 | Lists | Anytime | Everything available now. | Present | ui-base.js BODY.next (Next Actions); verified H2 |  |
 | 7 | Lists | Someday | Parked to-dos and projects. | Present | status someday; verified H4 |  |
 | 8 | Lists | Logbook | Completed items by date. | Present | ui-views.js BODY.history; verified H5 |  |
@@ -506,7 +506,7 @@ Page errors during the run: none.
 | 35 | Capture | Quick Entry with Autofill | Grabs link/title from frontmost app. | Missing | - |  |
 | 36 | Capture | Magic Plus button | Drag + to insert to-do or heading anywhere. | Missing | - |  |
 | 37 | Capture | Natural language "When" | Type "tomorrow" in the When popover. | Partial | quick add parses dates (verified T1); drawer uses pickers + quick picks | No typed dates in the editor date fields. |
-| 38 | Capture | Mail to Things | Personal email address. | Partial | parity.js Gmail label import |  |
+| 38 | Capture | Mail to Things | Personal email address. | Present (fixed) | server /v1/email-in; bench-features.smoke.js |  |
 | 39 | Capture | Share extension | Add from share sheet. | Partial | docs/native.md (Android) | iOS via Shortcuts only. |
 | 40 | Navigation | Type Travel | Start typing anywhere to jump to a list or to-do. | Partial | ui-plane.js palette Ctrl+K; verified H10 | Needs Ctrl+K first. |
 | 41 | Navigation | Quick Find | Search to-dos, lists, tags. | Present | search + palette |  |
@@ -592,7 +592,7 @@ Page errors during the run: none.
 | 22 | Projects | Project notes | Notes. | Present | project.notes |  |
 | 23 | Projects | Complete with last action (auto-complete) | Project completes when last action done. | Partial | ui-flows.js nextActionPrompt asks | Prompts instead of auto-complete setting. |
 | 24 | Projects | Stalled projects detection | Projects with no next action. | Present | ui-flows.js Weekly Review project cards flag projects without a next action (l.692) |  |
-| 25 | Projects | Project templates (via plug-ins) (uncertain) | Templates. | Missing | - |  |
+| 25 | Projects | Project templates (via plug-ins) (uncertain) | Templates. | Present (fixed) | templates.js; bench-features.smoke.js |  |
 | 26 | Actions | Action groups (nested actions) | Actions containing sub-actions, each group sequential/parallel. | Partial | subtask relations nest in lists (Engine.nestTasks); sections with flow seq-section | Nested outline now exists; a group can't be made sequential on its own. |
 | 27 | Actions | Outline editing (indent/outdent) | Tab to indent. | Present (fixed) | ui-outline.js Tab / Shift+Tab, menu indent/outdent; bench-engine.smoke.js §2 | |
 | 28 | Actions | Defer date | Hidden until defer date. | Present | task.start; verified O3 |  |
@@ -623,7 +623,7 @@ Page errors during the run: none.
 | 53 | Focus | Focus on folder/project | Hide everything else. | Present | area filter keys 1–9; verified H6 | By area, not arbitrary project. |
 | 54 | Capture | Quick Entry (Mac global) | Global quick entry window. | Partial | desktop capture box (native, not verified); in-app destination picker verified O17 |  |
 | 55 | Capture | Clippings / share extension | Send selected text from apps. | Partial | Android share target; trellis://add |  |
-| 56 | Capture | Mail Drop | Email to a private address. | Partial | Gmail label import |  |
+| 56 | Capture | Mail Drop | Email to a private address. | Present (fixed) | server /v1/email-in; bench-features.smoke.js |  |
 | 57 | Capture | Inbox processing / clean up | Clarify inbox items. | Present | ui-flows.js Clarify; verified O12 |  |
 | 58 | Capture | Natural-language dates in fields | Type "tomorrow 5pm" in date fields. | Partial | quick add parse; drawer quick picks | Drawer date inputs are pickers (uncertain). |
 | 59 | Automation | Omni Automation (JavaScript plug-ins) | Scripts and plug-ins inside the app. | Missing | - | REST API/MCP are external, not in-app scripts. |

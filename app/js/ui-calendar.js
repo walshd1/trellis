@@ -56,6 +56,7 @@ function calItems(lo, hi) {
       if (t.status === "reference") return;
       if (t.start) push(t, "start", t.start);
       if (t.due) push(t, "due", t.due);
+      if (t.planned && (!t.due || dateOf(t.planned) !== dateOf(t.due))) push(t, "planned", t.planned); // planned day: a soft marker, distinct from due
       if (S.settings.showFutureRecurrence && t.recurrence && typeof Recur !== "undefined") {
         const anchor = t.due || t.start || t.reviewAt; if (!anchor) return;
         let occ = [];
@@ -74,7 +75,7 @@ function calItems(lo, hi) {
 }
 function calByDay(items) { const m = {}; items.forEach(i => { (m[i.day] = m[i.day] || []).push(i); }); return m; }
 const calSort = (a, b) => (a.min == null ? -1 : a.min) - (b.min == null ? -1 : b.min) || (b.t.priority || 0) - (a.t.priority || 0) || a.t.title.localeCompare(b.t.title);
-const calKindLabel = i => i.kind === "due" ? "Due" : i.kind === "block" ? "Scheduled" : i.kind === "start" ? "Starts" : "Completed";
+const calKindLabel = i => i.kind === "due" ? "Due" : i.kind === "planned" ? "Planned" : i.kind === "block" ? "Scheduled" : i.kind === "start" ? "Starts" : "Completed";
 
 /* ---------- mutations (exposed for tests and keyboard use) ---------- */
 /** Shift every date of a task by `days` whole days, keeping clock times (month drag). */
@@ -167,7 +168,7 @@ function calChip(i, opts = {}) {
   const time = i.min != null ? `<span class="tc-ct">${esc(calShort(i.min))}</span>` : "";
   const icon = i.kind === "due" ? (i.min == null ? ic("today", "i mini") : "") : i.kind === "start" || i.kind === "block" ? ic("play", "i mini") : "";
   const label = `${t.title || "Untitled"}, ${i.ghost ? "future repeat, " : ""}${calKindLabel(i).toLowerCase()}${i.min != null ? " " + calTime(i.min) : ""}`;
-  return `<button type="button" class="tc-chip ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${done ? "done" : ""} ${S.openId === t.id ? "sel" : ""}" data-act="open" data-id="${t.id}" ${drag ? `draggable="true" data-cal-drag="${t.id}" data-from="${i.day}"` : ""} aria-label="${esc(label)}" title="${esc(label)}">${icon}${time}<span class="tc-cn">${esc(t.title) || "Untitled"}</span></button>`;
+  return `<button type="button" class="tc-chip ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "planned" ? "planned" : ""} ${done ? "done" : ""} ${S.openId === t.id ? "sel" : ""}" data-act="open" data-id="${t.id}" ${drag ? `draggable="true" data-cal-drag="${t.id}" data-from="${i.day}"` : ""} aria-label="${esc(label)}" title="${esc(label)}">${icon}${time}<span class="tc-cn">${esc(t.title) || "Untitled"}</span></button>`;
 }
 function calUniq(list) {
   const seen = new Map();
@@ -488,6 +489,7 @@ addStyle(`
 .tc-cell.today .tc-dn{background:var(--accent);color:var(--accent-ink)}
 .tc-chips{display:flex;flex-direction:column;gap:2px;min-width:0}
 .tc-chip{display:flex;align-items:center;gap:4px;width:100%;min-width:0;font-size:12px;line-height:1.3;padding:2px 5px;border-radius:5px;background:var(--surface-2);border-left:3px solid var(--tc-c,var(--accent))}
+.tc-chip.planned{border-left-style:dashed;background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 .tc-chip .tc-cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .tc-chip .tc-ct{font-family:var(--f-mono);font-size:10.5px;color:var(--muted);flex:none}
 .tc-chip.sel{outline:2px solid var(--accent);outline-offset:-1px}

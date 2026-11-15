@@ -242,8 +242,10 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   await p.click('#viewBody [data-act="up-days"][data-v="7"]'); await wait();
   ok(await ev(() => !S.ui.upcoming.from && !/Far away task/.test($("#viewBody").textContent)), "a preset clears the custom range");
   // include-nulls default
-  await ev(() => ACT["new-filter"]()); await wait();
-  ok(await ev(() => $('#modalWrap [name="includeNulls"]').checked), "new saved filters start with 'include tasks without a value' on (Vikunja)");
+  await ev(() => { S.search = "priority >= 3 && done = false"; ACT["save-search"](); }); await wait(100);
+  ok(await ev(() => { const f = S.settings.filters[S.settings.filters.length - 1]; return f.query === "priority >= 3 && done = false" && f.includeNulls === true; }), "a Vikunja-dialect filter saved from search starts with 'include tasks without a value' on");
+  await ev(() => { S.search = "@home"; ACT["save-search"](); }); await wait(100);
+  ok(await ev(() => S.settings.filters[S.settings.filters.length - 1].includeNulls === undefined), "other dialects are left alone");
   await ev(() => closeModal());
   // habits
   await ev(() => go("habits")); await wait();
@@ -261,11 +263,16 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   await p.click(`#viewBody [data-act="sp-c-note"][data-v="${hc.id}"]`); await wait();
   await p.fill('#modalWrap [name="note"]', "Felt great"); await p.click("#modalWrap button.primary"); await wait();
   ok(await ev(() => /Felt great/.test($("#viewBody").textContent)), "a note can be logged for the day");
+  // planned date in My Day and the Calendar
+  const plId = await ev(() => createTask({ title: "Planned thing", status: "next", planned: today(), due: addDays(today(), 5) }).id);
+  await ev(() => go("myday")); await wait(150);
+  ok(await ev(id => !!$(`#viewBody .row[data-id="${id}"]`), plId), "My Day includes tasks planned for today");
+  await ev(() => { S.ui.calMode = "month"; S.ui.calDay = today(); go("calendar"); }); await wait(200);
+  ok(await ev(id => !!document.querySelector(`.tc-chip.planned[data-id="${id}"]`) && !!document.querySelector(`.tc-chip:not(.planned)[data-id="${id}"]`), plId), "the Calendar shows a planned marker distinct from the due chip");
   // hover preview
   const hid = await ev(() => createTask({ title: "Hover me", status: "next", notes: "First line\nSecond line\nThird line\nFourth line", tags: ["travel"] }).id);
   await ev(() => go("next")); await wait(200);
-  await p.hover(`#viewBody .row[data-id="${hid}"] .row-title`); await wait(700);
-  ok(await ev(() => { const h = $("#hoverPrev"); return h && !h.hidden && /Hover me/.test(h.textContent) && /Third line/.test(h.textContent) && !/Fourth line/.test(h.textContent) && /#travel/.test(h.textContent); }), "hovering a row for 500 ms shows a preview: title, first notes lines and meta");
+  await p.hover(`#viewBody .row[data-id="${hid}"] .row-title`); await wait(700);  ok(await ev(() => { const h = $("#hoverPrev"); return h && !h.hidden && /Hover me/.test(h.textContent) && /Third line/.test(h.textContent) && !/Fourth line/.test(h.textContent) && /#travel/.test(h.textContent); }), "hovering a row for 500 ms shows a preview: title, first notes lines and meta");
   await p.mouse.move(5, 5); await p.mouse.down(); await p.mouse.up(); await wait();
   ok(await ev(() => $("#hoverPrev").hidden), "the preview hides again");
 

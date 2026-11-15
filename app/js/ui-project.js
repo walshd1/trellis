@@ -1085,7 +1085,7 @@
 
   /* ---------- saved filter modal ---------- */
   function filterModalHTML(f) {
-    const isNew = !f, u = ui(); f = f || { name: "", description: "", query: "done = false", includeNulls: true, favorite: false }; // Vikunja's filter form starts with "include tasks without a value" on
+    const isNew = !f, u = ui(); f = f || { name: "", description: "", query: "done = false", includeNulls: false, favorite: false };
     return `<div class="pj-modal"><h2>${isNew ? "New saved filter" : "Edit saved filter"}</h2><p class="sub">A saved filter shows matching tasks from every project, with its own list, kanban, table and gantt views.</p>
       <form class="stack" data-form="pj-filter" data-id="${isNew ? "" : esc(f.id)}" autocomplete="off">
         <label class="lbl">Name<input class="ctl" name="name" value="${esc(f.name)}" required maxlength="250"></label>

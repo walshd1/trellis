@@ -317,9 +317,12 @@ document.addEventListener("mouseover", e => {
   const row = e.target.closest && e.target.closest("#viewBody .row[data-id]");
   if (!row) { if (HOVER.id && !(e.target.closest && e.target.closest("#hoverPrev"))) hoverHide(); return; }
   if (HOVER.id === row.dataset.id) return;
-  hoverHide(); HOVER.id = row.dataset.id; HOVER.timer = setTimeout(() => { if (HOVER.id === row.dataset.id && !S.dragging) hoverShow(row); }, 500);
+  hoverHide(); HOVER.id = row.dataset.id; const hid = row.dataset.id; HOVER.timer = setTimeout(() => { const cur = $(`#viewBody .row[data-id="${hid}"]`); if (HOVER.id === hid && cur && !S.dragging) hoverShow(cur); }, 500); // the row may have been re-rendered meanwhile
 });
-["scroll", "mousedown", "keydown", "wheel"].forEach(ev => document.addEventListener(ev, hoverHide, { capture: true, passive: true }));
+document.addEventListener("mouseout", e => { const row = e.target.closest && e.target.closest("#viewBody .row[data-id]"); if (row && HOVER.id === row.dataset.id && !(e.relatedTarget && row.contains(e.relatedTarget)) && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(`#viewBody .row[data-id="${row.dataset.id}"]`))) hoverHide(); });
+["mousedown", "keydown"].forEach(ev => document.addEventListener(ev, hoverHide, { capture: true, passive: true }));
+// Scrolling hides a shown preview but keeps a pending one (it only opens if the pointer is still on the row).
+["scroll", "wheel"].forEach(ev => document.addEventListener(ev, () => { const el = $("#hoverPrev"); if (el && !el.hidden) hoverHide(); }, { capture: true, passive: true }));
 
 addStyle(`
 .ev-group .group-h{gap:6px}.ev-list{display:flex;flex-direction:column}

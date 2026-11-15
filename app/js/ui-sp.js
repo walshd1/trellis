@@ -651,7 +651,10 @@ SWEEP_HOOKS.push(spSweep);
 
 /* ---------- My Day (sections) ---------- */
 BODY.myday = () => {
-  const T = today(); const sec = SP.mydaySections(areaFiltered(all()), T, nowStr());
+  const T = today(); const planned = t => typeof Engine.plannedBy === "function" && Engine.plannedBy(t, T);
+  // Tasks planned for today (or earlier, still open) join My Day; paused (held) tasks stay out.
+  const base = (typeof heldOut === "function" ? heldOut(areaFiltered(all())) : areaFiltered(all())).map(t => t.myDay !== T && isOpen(t) && planned(t) ? Object.assign({}, t, { myDay: T }) : t);
+  const sec = SP.mydaySections(base, T, nowStr());
   const ss = list => list.sort(byDefault);
   let h = "";
   if (sec.fromPrev.length) h += groupHTML("From previous days", ss(sec.fromPrev), { key: "md-prev", cls: "overdue", right: `<button class="btn sm" data-act="sp-md-addall" style="margin-left:auto">${ic("plus")}Add all to My Day</button>`, rowOpts: t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }) });
@@ -659,7 +662,7 @@ BODY.myday = () => {
   if (sec.later.length) h += groupHTML("Later today", sec.later.sort((a, b) => ([a.start, a.due].filter(x => hasTime(x)).sort()[0] || "").localeCompare([b.start, b.due].filter(x => hasTime(x)).sort()[0] || "")), { key: "md-later" });
   if (sec.tomorrow.length) h += `<button class="more-toggle" data-act="sp-md-tomorrow">${ic("plus")}Add ${sec.tomorrow.length} task${sec.tomorrow.length > 1 ? "s" : ""} planned for tomorrow</button>`;
   if (sec.done.length) h += groupHTML("Completed", sec.done.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)), { key: "md-done", collapsed: true });
-  const sugg = areaFiltered(all()).filter(t => isOpen(t) && t.myDay !== T && (t.status === "next" || t.status === "inbox") && !sec.fromPrev.includes(t) && !sec.tomorrow.includes(t) && (t.starred || t.priority >= 4 || (t.due && dateOf(t.due) === T))).sort(byDefault).slice(0, 6);
+  const sugg = areaFiltered(all()).filter(t => isOpen(t) && t.myDay !== T && (t.status === "next" || t.status === "inbox") && !sec.fromPrev.includes(t) && !sec.tomorrow.includes(t) && !planned(t) && base.some(x => x.id === t.id) && (t.starred || t.priority >= 4 || (t.due && dateOf(t.due) === T))).sort(byDefault).slice(0, 6);
   if (sugg.length) h += `<div class="group"><div class="group-h">Suggestions<span class="n">${sugg.length}</span></div>${listHTML(sugg, t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }))}</div>`;
   return h + onboarding();
 };
