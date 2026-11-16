@@ -267,9 +267,9 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     if (st.tagMeta === undefined) st.tagMeta = {};
     if (st.tagOrder === undefined) st.tagOrder = [];
   }
-  let normBusy = false;
+  let normBusy = false, scopeDepth = 0, scopeRender = false;
   function normalizeAll(full) {
-    if (normBusy || !S.settings) return; normBusy = true;
+    if (normBusy || scopeDepth || !S.settings) return; normBusy = true;
     try { settingsDefaults(); normAreas(full); normColl("tasks"); normColl("projects"); } catch (e) { console.error(e); } finally { normBusy = false; }
   }
   /** Every workspace's data, as plain objects (sync snapshots, js/sync.js syncLiveState). */
@@ -280,18 +280,50 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     return { tasks: plainColl(S.tasks), projects: plainColl(S.projects), settings };
   };
   window.wsActive = activeWs;
+  /** Every workspace's records as arrays (backups, exports, reminders, import dedupe; see CONTRACT.md "Workspaces"). */
+  window.wsAllData = function () {
+    const f = window.wsFullState();
+    return { tasks: Object.values(f.tasks), projects: Object.values(f.projects), areas: f.settings.areas || [], settings: f.settings };
+  };
+  /** Run fn (synchronously) with every workspace visible: Object.values(S.tasks), all(), S.settings.areas and the views'
+   *  helpers then see every record (the lifecycle sweep, SWEEP_HOOKS, "all workspaces" search). Renders asked for meanwhile
+   *  are deferred until the scope ends; the open workspace is hidden again afterwards. Nested calls share one scope. */
+  window.wsAllScope = function (fn) {
+    if (!multi() && !everHidden && !hiddenAreas.length) return fn();
+    if (scopeDepth === 0) {
+      normalizeAll(true);
+      ["tasks", "projects"].forEach(n => { const c = S[n]; if (c && typeof c === "object") Object.getOwnPropertyNames(c).forEach(k => { if (k !== "toJSON") setVis(c, k, true); }); });
+      const st = S.settings; const every = Array.from(st.areas || []).concat(hiddenAreas); hiddenAreas = [];
+      Object.defineProperty(every, MANAGED, { value: true }); Object.defineProperty(every, "toJSON", { value: areasJSON, writable: true, configurable: true });
+      st.areas = every; seen.settings = st;
+    }
+    scopeDepth++;
+    try { return fn(); } finally {
+      if (--scopeDepth === 0) { normalizeAll(true); if (scopeRender) { scopeRender = false; if (typeof scheduleRender === "function") scheduleRender(); } }
+    }
+  };
+  /** Records carried over by a restore: when the incoming collection holds only the open workspace (an older or
+   *  single-workspace backup), the other workspaces' records are kept; a full backup replaces everything. */
+  window.wsCarryOver = function (name, incoming) {
+    const prev = S[name]; if (!incoming || !prev || prev === incoming || !multi()) return incoming;
+    const act = activeWs();
+    if (!allRecords(incoming).some(r => wsOf(r) !== act)) allRecords(prev).forEach(r => { if (r.id && wsOf(r) !== act && !own(incoming, r.id)) incoming[r.id] = r; });
+    return incoming;
+  };
   // Hooks: render (every redraw), saves (stamp new records), persist (hide records that arrive for other workspaces)
-  if (typeof render === "function") render = (orig => function () { normalizeAll(); return orig.apply(this, arguments); })(render); // eslint-disable-line no-global-assign
-  if (typeof renderBody === "function") renderBody = (orig => function () { normalizeAll(); return orig.apply(this, arguments); })(renderBody); // eslint-disable-line no-global-assign
+  if (typeof render === "function") render = (orig => function () { if (scopeDepth) { scopeRender = true; return; } normalizeAll(); return orig.apply(this, arguments); })(render); // eslint-disable-line no-global-assign
+  if (typeof renderBody === "function") renderBody = (orig => function () { if (scopeDepth) { scopeRender = true; return; } normalizeAll(); return orig.apply(this, arguments); })(renderBody); // eslint-disable-line no-global-assign
   const stampNew = (coll, r, isTask) => {
     if (!r || !r.id || own(coll, r.id) || r.workspaceId !== undefined || !multi()) return;
+    // a repeat's next copy (or a duplicate) stays with its original, wherever it was made (sweep, reminder, other workspace)
+    const src = isTask && r.copiedFrom && S.tasks[r.copiedFrom];
     const p = isTask && r.projectId && S.projects[r.projectId];
-    const ws = p ? wsOf(p) : activeWs(); if (ws !== DEF) r.workspaceId = ws;
+    const ws = src ? wsOf(src) : p ? wsOf(p) : activeWs(); if (ws !== DEF) r.workspaceId = ws;
   };
   saveTask = (orig => function (t) { try { stampNew(S.tasks, t, true); } catch (e) {} return orig.apply(this, arguments); })(saveTask); // eslint-disable-line no-global-assign
   saveProject = (orig => function (p) { try { stampNew(S.projects, p, false); } catch (e) {} return orig.apply(this, arguments); })(saveProject); // eslint-disable-line no-global-assign
-  persistTask = (orig => function (t, del) { const r = orig.apply(this, arguments); try { if (!del && t && own(S.tasks, t.id)) setVis(S.tasks, t.id, visibleIn(S.tasks[t.id])); if (!del && multi()) ensureToJSON(S.tasks); } catch (e) {} return r; })(persistTask); // eslint-disable-line no-global-assign
-  persistProject = (orig => function (p, del) { const r = orig.apply(this, arguments); try { if (!del && p && own(S.projects, p.id)) setVis(S.projects, p.id, visibleIn(S.projects[p.id])); if (!del && multi()) ensureToJSON(S.projects); } catch (e) {} return r; })(persistProject); // eslint-disable-line no-global-assign
+  persistTask = (orig => function (t, del) { const r = orig.apply(this, arguments); if (scopeDepth) return r; try { if (!del && t && own(S.tasks, t.id)) setVis(S.tasks, t.id, visibleIn(S.tasks[t.id])); if (!del && multi()) ensureToJSON(S.tasks); } catch (e) {} return r; })(persistTask); // eslint-disable-line no-global-assign
+  persistProject = (orig => function (p, del) { const r = orig.apply(this, arguments); if (scopeDepth) return r; try { if (!del && p && own(S.projects, p.id)) setVis(S.projects, p.id, visibleIn(S.projects[p.id])); if (!del && multi()) ensureToJSON(S.projects); } catch (e) {} return r; })(persistProject); // eslint-disable-line no-global-assign
   persistSettings = (orig => function () { normalizeAll(); return orig.apply(this, arguments); })(persistSettings); // eslint-disable-line no-global-assign
   if (typeof applySnapshot === "function") applySnapshot = (orig => function () { const r = orig.apply(this, arguments); normalizeAll(true); return r; })(applySnapshot); // eslint-disable-line no-global-assign
   normalizeAll();
@@ -336,7 +368,15 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     normalizeAll(true); rerender();
     return tasks.length + projects.length;
   }
-  window.OrgWs = { switchTo: switchWs, add: addWs, list: wsList, active: activeWs, move: moveToWs, counts: wsCounts, multi };
+  /** Show a task wherever it lives: a task of another workspace switches to that workspace first. */
+  function revealTask(id) {
+    const t = id && S.tasks[id]; if (!t || !multi()) return false;
+    const ws = wsOf(t); if (ws === activeWs() || (ws !== DEF && !wsList().some(w => w.id === ws))) return false;
+    switchWs(ws); return true;
+  }
+  // Opening a task of another workspace (a reminder, a notification, a deep link, an "all workspaces" search hit) switches to it.
+  if (typeof openDrawer === "function") openDrawer = (orig => function (id) { try { if (!scopeDepth) revealTask(id); } catch (e) {} return orig.apply(this, arguments); })(openDrawer); // eslint-disable-line no-global-assign
+  window.OrgWs = { switchTo: switchWs, add: addWs, list: wsList, active: activeWs, move: moveToWs, counts: wsCounts, multi, reveal: revealTask, name: wsName, of: wsOf };
   ACT["ox-ws-switch"] = el => switchWs(el.value);
   ACT["form:ox-ws-add"] = f => { const w = addWs(f.name.value); if (!w) return; f.name.value = ""; toast(IT("wsAdded", "Added the workspace {name}. Switch to it from the top of the sidebar.", { name: w.name })); blurBody(); };
   ACT["ox-ws-go"] = (el, e, c) => switchWs(c.v);
@@ -362,6 +402,26 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     if (el.dataset.kind === "project" && curRoute() === "project-" + el.dataset.id && el.value !== activeWs()) go(S.settings.homeRoute || "focus");
     if (el.dataset.kind === "task" && S.openId === el.dataset.id && el.value !== activeWs() && typeof closeDrawer === "function") closeDrawer();
     toast(IT("wsMoved", "Moved {count} items to {name}", { count: n, name: wsName(el.value) })); };
+  /* Search across workspaces: the Search page and the command palette search the open workspace; a per-device toggle
+     ("All workspaces") widens them to every workspace. A hit from another workspace shows its name and opening it switches. */
+  const searchAllWs = () => multi() && lpGet("oxSearchAllWs", false) === true;
+  window.wsSearchAll = searchAllWs;
+  window.wsSearchTasks = () => (searchAllWs() ? window.wsAllData().tasks.filter(t => !t.deletedAt) : all());
+  window.wsTaskHint = t => (t && multi() && wsOf(t) !== activeWs() ? wsName(wsOf(t)) : "");
+  const wsAllToggle = cls => `<label class="switch ox-ws-all ${cls || ""}"><input type="checkbox" data-act-change="ox-ws-searchall" ${searchAllWs() ? "checked" : ""}><span>${esc(IT("wsSearchAll", "Search all workspaces"))}</span></label>`;
+  window.wsPalToggleHTML = () => (multi() ? wsAllToggle("ox-ws-all-pal") : "");
+  ACT["ox-ws-searchall"] = el => {
+    lpSet("oxSearchAllWs", el.checked ? true : null);
+    const q = document.getElementById("pl-pal-q"); if (q && el.closest(".pl-pal")) { q.dispatchEvent(new Event("input", { bubbles: true })); q.focus(); return; }
+    headKey = null; renderBody();
+  };
+  if (BODY.search) BODY.search = (orig => function () {
+    if (!multi()) return orig.apply(this, arguments);
+    const args = arguments; const html = searchAllWs() ? window.wsAllScope(() => orig.apply(this, args)) : orig.apply(this, args);
+    return `<div class="ox-ws-search">${wsAllToggle()}</div>` + html;
+  })(BODY.search);
+  ROW_META.push(t => { const n = window.wsTaskHint(t); return n ? `<span class="ox-ws-chip" title="${esc(IT("wsSwitch", "Workspace"))}">${ic("folder")}${esc(n)}</span>` : ""; });
+
   function wsSettingsHTML() {
     const list = ensureDefaultEntry(); const act = activeWs(); const u = ui();
     const rows = list.map(w => {
@@ -375,7 +435,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     return `<p class="muted ox-small">${esc(IT("wsHelp", "Each workspace has its own projects, areas and tasks, like separate libraries for Personal and Work. Switch at the top of the sidebar. Contexts, tags, saved filters and settings are shared, and every workspace syncs. This device remembers which one is open."))}</p>
       ${multi() ? `<div class="ox-ws-list">${rows}</div>` : `<p class="muted ox-small">${esc(IT("wsNone", "You have one workspace. Add another to keep a separate set of lists."))}</p>`}
       <form class="fl-inline" data-form="ox-ws-add" autocomplete="off"><input class="ctl" name="name" placeholder="${esc(IT("wsAddPh", "New workspace, e.g. Work"))}" aria-label="${esc(IT("wsAddLabel", "New workspace name"))}" maxlength="60"><button class="btn">${ic("plus")}${esc(IT("wsAdd", "Add workspace"))}</button></form>
-      <p class="muted ox-small">${esc(IT("wsBackupNote", "Backups and exports from Settings → Data cover the workspace that is open."))}</p>`;
+      <p class="muted ox-small">${esc(IT("wsBackupNote", "Backups, recovery snapshots and exports from Settings → Data include every workspace, and reminders fire for every workspace."))}</p>`;
   }
   SETTINGS_SECTIONS.push({ id: "ox-ws", title: () => IT("wsTitle", "Workspaces"), html: wsSettingsHTML });
   function wsPickerHTML() {
@@ -881,7 +941,7 @@ trellis.command(id, label, fn) adds a button here · trellis.on("taskCompleted",
   /* ---------- styles ---------- */
   addStyle(`
   .ox-small{font-size:12px}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-  .ox-ws-side{padding:0 10px 8px}.ox-ws-pick select{width:100%}
+  .ox-ws-side{padding:0 10px 8px}.ox-ws-pick select{width:100%}.ox-ws-search{margin:0 0 8px}.ox-ws-all-pal{margin-top:8px;font-size:12px}.ox-ws-chip{display:inline-flex;align-items:center;gap:3px}
   .ox-ws-list{display:flex;flex-direction:column;gap:6px}.ox-ws-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line);border-radius:8px}.ox-ws-row.on{border-color:var(--accent)}.ox-ws-row .sp,.ox-plg .sp,.ox-arch-row .sp{flex:1}
   .ox-ws-row .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
   .ox-move-ws{display:inline-flex;align-items:center;gap:6px}.ox-pbtns{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}.ox-pbtns .n{font-size:11px;opacity:.8}

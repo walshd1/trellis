@@ -369,7 +369,7 @@ const TrellisPlatform = (() => {
   }
   function upcoming() {
     if (!hasS() || !S.ready || !has("activeReminderTimes")) return [];
-    const tasks = Object.values(S.tasks || {});
+    const tasks = has("allWorkspacesData") ? W.allWorkspacesData().tasks : Object.values(S.tasks || {}); // every workspace (js/org-extra.js)
     return computeSchedule(tasks, new Date(), W.activeReminderTimes, { format: has("fmtWhen") ? W.fmtWhen : undefined });
   }
   async function reschedule() {
@@ -638,7 +638,7 @@ const TrellisPlatform = (() => {
   function buildSnap() {
     const fn = syncFn("buildSnapshot") ? (has("buildSnapshot") ? W.buildSnapshot : null) : null; // the browser glue in sync.js takes no arguments
     let s = fn ? fn() : null;
-    if (!s || !s.tasks) s = { format: "trellis-sync", version: 1, tasks: Object.assign({}, S.tasks), projects: Object.assign({}, S.projects), settings: S.settings, tombstones: {} };
+    if (!s || !s.tasks) s = { format: "trellis-sync", version: 1, tasks: JSON.parse(JSON.stringify(S.tasks)), projects: JSON.parse(JSON.stringify(S.projects)), settings: S.settings, tombstones: {} }; // JSON keeps every workspace
     return Object.assign({ format: "trellis-sync", version: 1, deviceName: deviceName(), savedAt: Date.now() }, s, { deviceId: s.deviceId || deviceId() });
   }
   function applySnap(snap) {

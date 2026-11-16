@@ -456,12 +456,27 @@ const SWEEP_HOOKS = []; // fns() run on each sweep (hourly + on load)
 const COMPLETE_HOOKS = []; // fns(task, nextInstance|null) after a task is completed
 function sweep() {
   if (!S.ready) return;
-  SWEEP_HOOKS.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
-  const l = Engine.lifecycle(Object.values(S.tasks), S.projects, new Date(), S.settings);
-  l.archive.forEach(id => { const t = S.tasks[id]; t.status = "archived"; t.archivedAt = Date.now(); saveTask(t); });
-  l.purge.forEach(purgeTask);
-  l.purgeProjects.forEach(purgeProject);
+  inAllWorkspaces(() => { // js/org-extra.js: the sweep and its hooks see every workspace, not only the open one
+    SWEEP_HOOKS.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
+    const l = Engine.lifecycle(Object.values(S.tasks), S.projects, new Date(), S.settings);
+    l.archive.forEach(id => { const t = S.tasks[id]; t.status = "archived"; t.archivedAt = Date.now(); saveTask(t); });
+    l.purge.forEach(purgeTask);
+    l.purgeProjects.forEach(purgeProject);
+  });
 }
+
+/* ---------- every workspace (js/org-extra.js hides other workspaces' records from Object.values / all()) ---------- */
+/** {tasks, projects, areas, settings} of every workspace: backups, full exports, reminders, import dedupe. */
+function allWorkspacesData() {
+  if (typeof wsAllData === "function") return wsAllData();
+  return { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings };
+}
+/** Run fn synchronously with every workspace visible to Object.values(S.tasks), all() and S.settings.areas. */
+function inAllWorkspaces(fn) { return typeof wsAllScope === "function" ? wsAllScope(fn) : fn(); }
+/** Every record of a collection, hidden workspaces included. */
+const ownRecords = coll => Object.getOwnPropertyNames(coll || {}).filter(k => k !== "toJSON").map(k => coll[k]).filter(x => x && typeof x === "object");
+/** Before a restore replaces S[name] with `incoming`: keeps other workspaces' records when the backup only has the open one. */
+function keepOtherWorkspaces(name, incoming) { return typeof wsCarryOver === "function" ? wsCarryOver(name, incoming) : incoming; }
 
 /* ---------- toasts ---------- */
 function toast(msg, undo) {

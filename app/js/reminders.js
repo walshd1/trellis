@@ -32,13 +32,15 @@ function relLabel(r) {
   const m = Math.abs(r.offsetMin || 0); const unit = m % 1440 === 0 && m ? `${m / 1440} day${m === 1440 ? "" : "s"}` : m % 60 === 0 && m ? `${m / 60} hour${m === 60 ? "" : "s"}` : `${m} min`;
   return r.offsetMin === 0 ? `At ${r.anchor} time` : `${unit} ${r.offsetMin < 0 ? "before" : "after"} ${r.anchor === "due" ? "due" : r.anchor}`;
 }
+/** Live tasks of every workspace (js/org-extra.js): reminders and digests fire whichever workspace is open. */
+const remTasks = () => (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).filter(t => !t.deletedAt);
 function remindersChanged(t) { if (S.settings.gcal) calSync(t); scheduleRender(); }
 
 /* ---------- alert engine ---------- */
 function checkReminders() {
   if (!S.ready) return;
   const now = nowStr(); const weekAgo = toLocal(new Date(wallNow().getTime() - 7 * 864e5));
-  all().forEach(t => {
+  remTasks().forEach(t => {
     const due = activeReminderTimes(t).filter(x => !x.nag && x.at <= now && x.at >= weekAgo && !(t.firedKeys || {})[`${x.key}@${x.at}`]);
     if (!due.length) return;
     t.firedKeys = t.firedKeys || {}; due.forEach(x => { t.firedKeys[`${x.key}@${x.at}`] = true; });
@@ -49,13 +51,14 @@ function checkReminders() {
 function fireReminder(t, x) {
   S.alerts = S.alerts.filter(a => a.id !== t.id);
   S.alerts.push({ type: "task", id: t.id, at: x.at, label: x.label });
-  renderAlerts(); chime(); sysNotify(`${x.label}: ${t.title}`, t.due ? "Due " + fmtWhen(t.due) : "Trellis Tasks");
+  renderAlerts(); chime(); const ws = typeof wsTaskHint === "function" ? wsTaskHint(t) : "";
+  sysNotify(`${x.label}: ${t.title}`, (t.due ? "Due " + fmtWhen(t.due) : "Trellis Tasks") + (ws ? " · " + ws : ""), t.id);
 }
 function checkDigests() {
   const d = S.settings.digests || {}; const T = today(); const hm = nowStr().slice(11, 16);
   S.settings.digestFired = S.settings.digestFired || {};
   const fire = (kind, title, body) => { const k = `${T}:${kind}`; if (S.settings.digestFired[k]) return; S.settings.digestFired[k] = true; Object.keys(S.settings.digestFired).forEach(x => { if (x < addDays(T, -7)) delete S.settings.digestFired[x]; }); saveSettings(); S.alerts.push({ type: "digest", kind, title, body }); renderAlerts(); chime(); sysNotify(title, body); };
-  const c = ctx(); const ts = all();
+  const c = ctx(); const ts = remTasks();
   if (d.morning && hm >= d.morning) {
     const dueToday = ts.filter(t => isOpen(t) && t.due && dateOf(t.due) === T).length, overdue = ts.filter(t => isOpen(t) && t.due && dateOf(t.due) < T).length, foc = ts.filter(t => t.focused && isOpen(t)).length;
     fire("morning", "Morning briefing", `${dueToday} due today · ${overdue} overdue · ${foc} in Today's Focus`);
@@ -74,8 +77,8 @@ function renderAlerts() {
   S.alerts = S.alerts.filter(a => a.type !== "task" || (S.tasks[a.id] && isOpen(S.tasks[a.id])));
   el.innerHTML = S.alerts.map((a, i) => {
     if (a.type === "digest") return `<div class="alert" role="alert"><div class="a-k">${ic("bell")}${esc(a.title)}</div><div>${esc(a.body)}</div><div class="a-btns">${a.kind === "weekly" ? `<button class="btn sm primary" data-act="al-go" data-v="review" data-i="${i}">Start review</button>` : a.kind === "evening" ? `<button class="btn sm primary" data-act="al-go" data-v="daily" data-i="${i}">Daily review</button>` : `<button class="btn sm primary" data-act="al-go" data-v="focus" data-i="${i}">Open Focus</button>`}<span style="flex:1"></span><button class="icon-btn" data-act="al-dismiss" data-i="${i}" aria-label="Dismiss">${ic("x")}</button></div></div>`;
-    const t = S.tasks[a.id]; const missed = wallNow().getTime() - remDate(a.at).getTime() > 30 * 60000;
-    return `<div class="alert ${missed ? "missed" : ""}" role="alert"><div class="a-k">${ic("bell")}${missed ? "Missed · " + esc(fmtWhen(a.at)) : esc(a.label)}</div><div class="a-t">${esc(t.title)}</div>${t.due ? `<div class="row-meta"><span>${ic("today")}Due ${fmtWhen(t.due)}</span></div>` : ""}
+    const t = S.tasks[a.id]; const wsN = typeof wsTaskHint === "function" ? wsTaskHint(t) : ""; const missed = wallNow().getTime() - remDate(a.at).getTime() > 30 * 60000;
+    return `<div class="alert ${missed ? "missed" : ""}" role="alert"><div class="a-k">${ic("bell")}${missed ? "Missed · " + esc(fmtWhen(a.at)) : esc(a.label)}</div><div class="a-t">${esc(t.title)}</div>${wsN ? `<div class="row-meta a-ws"><span>${ic("folder")}${esc(wsN)}</span></div>` : ""}${t.due ? `<div class="row-meta"><span>${ic("today")}Due ${fmtWhen(t.due)}</span></div>` : ""}
       <div class="a-btns"><button class="btn sm primary" data-act="al-done" data-id="${t.id}">${ic("check")}Done</button><button class="btn sm" data-act="al-snooze" data-id="${t.id}" data-v="10">10 min</button><button class="btn sm" data-act="al-snooze" data-id="${t.id}" data-v="60">1 hour</button><button class="btn sm" data-act="al-snooze" data-id="${t.id}" data-v="tomorrow">Tomorrow</button><button class="btn sm" data-act="al-open" data-id="${t.id}">Open</button><span style="flex:1"></span><button class="icon-btn" data-act="al-dismiss" data-i="${i}" aria-label="Dismiss reminder">${ic("x")}</button></div></div>`;
   }).join("");
   const n = S.alerts.length; const want = n ? `(${n}) Trellis Tasks` : "Trellis Tasks"; if (document.title !== want) document.title = want;
@@ -92,7 +95,8 @@ function chime() {
   if (!S.settings.sound || !AC) return;
   try { const t0 = AC.currentTime; [[784, 0], [1175, 0.16], [1568, 0.32]].forEach(([f, dt]) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.22, t0 + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.7); o.connect(g); g.connect(AC.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.75); }); } catch (e) {}
 }
-function sysNotify(title, body) { try { if (window.Notification && Notification.permission === "granted") new Notification(title, { body }); } catch (e) {} }
+/** taskId: clicking the notification opens the task (switching workspace if needed, js/org-extra.js wraps openDrawer). */
+function sysNotify(title, body, taskId) { try { if (window.Notification && Notification.permission === "granted") { const n = new Notification(title, { body }); if (taskId) n.onclick = () => { try { window.focus(); } catch (e) {} if (S.tasks[taskId]) openDrawer(taskId); }; } } catch (e) {} }
 
 /* ---------- Google Calendar mirroring ---------- */
 const GCAL = "Google Calendar"; let MCP; const calBusy = {}, calAgain = {};
@@ -154,7 +158,7 @@ async function calSync(task) {
 }
 async function gcalSyncAll(btn) {
   if (!S.settings.gcal) { setCalStatus("Turn on Google Calendar first."); return; }
-  const list = all().filter(t => activeReminderTimes(t).some(x => !x.nag && x.at > nowStr()));
+  const list = remTasks().filter(t => activeReminderTimes(t).some(x => !x.nag && x.at > nowStr()));
   if (!list.length) { setCalStatus("No upcoming reminders to sync."); return; }
   if (btn) btn.disabled = true; let n = 0;
   for (const t of list) { setCalStatus(`Syncing ${++n} of ${list.length}…`); await calSync(t); }
