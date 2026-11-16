@@ -52,7 +52,9 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   ok((await search("tomorrow")).includes("Planned tmrw"), "B4: 'tomorrow' finds a planned-tomorrow task");
   ok((await search("7 days")).includes("Planned tmrw"), "B4: '7 days' finds planned tasks");
   const od = await search("overdue");
-  ok(od.includes("Old bill") && !od.includes("Old planned"), "B4: 'overdue' is about deadlines only");
+  // Round-2 audit (Todoist R73b/R23b): in the Todoist style a passed *date* (stored as planned) is overdue too, as in Todoist
+  // (Settings → "Treat past planned dates as overdue", default on for this style). This replaces "'overdue' is about deadlines only".
+  ok(od.includes("Old bill") && od.includes("Old planned"), "B4: Todoist style: 'overdue' finds past deadlines and passed dates");
   ok((await search("today")).includes("Old planned"), "B4: an earlier planned day rolls into 'today'");
   ok(!(await search("no date")).includes("Planned tmrw"), "B4: 'no date' leaves planned tasks out");
   ok((await search("@errands")).includes("Call the plumber"), "B4: '@errands' matches the label in Todoist mode");

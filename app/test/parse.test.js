@@ -166,8 +166,14 @@ qa("mindwtr", "Call vendor +Home Reno today", { projectId: "reno", title: "Call 
 qa("mindwtr", "+Office Move pack boxes", { projectId: "move", title: "pack boxes" });
 qa("mindwtr", "+\"Office Move\" call Bob", { projectId: "move", title: "call Bob" });
 qa("mindwtr", "+home reno paint", { projectId: "reno", title: "paint" });
-qa("mindwtr", "Plant +Garden", { title: "Plant +Garden", absent: ["projectId", "newProjectName"], warn: true });
-qa("mindwtr", "Plant +\"Big Garden\"", { title: "Plant +\"Big Garden\"", absent: ["projectId"], warn: true });
+// Mindwtr capture: a +Name that matches no project creates it (getting-started.md "Call vendor +HomeReno"; audit R2-03).
+// This replaces the earlier rule that kept an unknown +Name in the title with a warning.
+qa("mindwtr", "Plant +Garden", { title: "Plant", newProjectName: "Garden", absent: ["projectId"], warn: false, chips: [["project", "Garden (new project)"]] });
+qa("mindwtr", "Call vendor +HomeReno", { title: "Call vendor", projectId: "reno", absent: ["newProjectName"] }); // existing "Home Reno" (spaces ignored)
+qa("mindwtr", "Call vendor +Kitchen", { title: "Call vendor", newProjectName: "Kitchen", absent: ["projectId"] });
+qa("mindwtr", "Plant +\"Big Garden\" soon", { title: "Plant soon", newProjectName: "Big Garden", absent: ["projectId"] });
+qa("mindwtr", "Total +5 points", { title: "Total +5 points", absent: ["projectId", "newProjectName"] });
+qa("mindwtr", "Call vendor +Home +Garden", { projectId: "home", title: "Call vendor +Garden", absent: ["newProjectName"] });
 qa("mindwtr", "Plan roadmap !Work", { areaId: "aw", title: "Plan roadmap" });
 qa("mindwtr", "Invoice !\"Side Gigs\"", { areaId: "as", title: "Invoice" });
 qa("mindwtr", "Invoice !Side Gigs", { areaId: "as", title: "Invoice" });

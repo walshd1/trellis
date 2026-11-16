@@ -248,7 +248,7 @@ function helpModal() {
   const rows = [["/ or Ctrl+K", "Search"], ["?", "This help"], ["g i / g n / g f", "Go to Inbox / Next / Focus"], ["a, o or q", "Add task"], ["j / k", "Move selection"], ["Enter", "Open task"], [vim ? "e" : "F2", vim ? "Edit" : "Rename"], [vim ? "x" : "e", "Done / not done"], [vim ? "—" : "x", "Select for bulk actions"], ["S", "Toggle Today's Focus"],
     [vim ? "dd" : "#", "Delete"], ["z or Ctrl+Z", "Undo"], ["s i / s n / s w / s s / s d / s a", "Set status: inbox, next, waiting, someday, done, archived"], ["1–9 / 0", "Filter by area / clear"], ["Ctrl+\\", "Focus mode (hide the sidebar)"], ["Esc", "Close / clear"]];
   if (vim) rows.push(["yy / yi", "Copy title / title and notes"]);
-  rows.push(["Ctrl+C", "Copy highlighted task titles"], ["Shift+F10", "Task menu"], ["Ctrl+Alt+S", "Sync now"], ["Shift+A then 1–9", "Area filter (chord)"]);
+  rows.push(["Ctrl+C", "Copy highlighted task titles"], ["Shift+F10", "Task menu"], ["m", "Quick Move: move the highlighted task to a list or project"], ["Ctrl+Alt+S", "Sync now"], ["Shift+A then 1–9", "Area filter (chord)"]);
   openModal(`<h2>Keyboard shortcuts</h2><p class="sub">${vim ? "Vim" : "Standard"} preset. Change it in Settings.</p><div class="help-grid">${rows.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join("")}</div>${qaHelpTable()}<div class="row-btns"><button class="btn primary" data-act="close-modal">Close</button></div>`);
 }
 /** Quick-add keys and syntax for the current quick-add style (ends the ? sheet, as in Mindwtr). */

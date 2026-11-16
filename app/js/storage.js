@@ -59,9 +59,10 @@ const TrellisStorage = (() => {
   /* ---------- localStorage: one blob, debounced ---------- */
   function LocalStorageStorage(opts = {}) {
     const getState = opts.getState || (() => ({ tasks: {}, projects: {}, settings: {} }));
-    let timer = null;
-    const save = () => { clearTimeout(timer); timer = setTimeout(flush, 250); };
-    function flush() { clearTimeout(timer); timer = null; if (!hasLS()) return; try { const s = getState(); localStorage.setItem(LS_KEY, JSON.stringify({ tasks: s.tasks, projects: s.projects, settings: s.settings })); } catch (e) { if (opts.onWriteError) opts.onWriteError(e); } }
+    let timer = null, dirty = false;
+    const save = () => { dirty = true; clearTimeout(timer); timer = setTimeout(flush, 250); };
+    // flush() writes only when a save is pending (pagehide calls it; data written by someone else is left alone otherwise)
+    function flush() { clearTimeout(timer); timer = null; if (!dirty || !hasLS()) return; dirty = false; try { const s = getState(); localStorage.setItem(LS_KEY, JSON.stringify({ tasks: s.tasks, projects: s.projects, settings: s.settings })); } catch (e) { if (opts.onWriteError) opts.onWriteError(e); } }
     return withTombstones({
       kind: "local",
       init() {
@@ -138,13 +139,38 @@ const TrellisStorage = (() => {
     const ws = db.doc(`data/users/${uid}/ws`);
     const tasksCol = ws.collection("tasks"), projCol = ws.collection("projects"), settingsDoc = db.doc(`data/users/${uid}/settings`);
     const inflight = {}, pendingW = {};
-    function dbWrite(ref, data) {
+    /* Write journal: task/project writes not yet acknowledged by the db are mirrored to localStorage (on pagehide via
+       flush(), else within a second), so a capture made just before the tab closes is re-sent on the next load. */
+    const JKEY = "trellis-db-journal-v1:" + uid;
+    let journal = {}; let jTimer = null, jSeq = 0;
+    if (hasLS()) { try { journal = JSON.parse(localStorage.getItem(JKEY) || "{}") || {}; } catch (e) { journal = {}; } }
+    Object.values(journal).forEach(j => { if (j) j.seq = 0; });
+    const replayFrom = clone(journal);
+    function jSave() {
+      clearTimeout(jTimer); jTimer = null; if (!hasLS()) return;
+      try { if (Object.keys(journal).length) localStorage.setItem(JKEY, JSON.stringify(journal)); else localStorage.removeItem(JKEY); } catch (e) {}
+    }
+    const jLater = () => { if (!jTimer) jTimer = setTimeout(jSave, 1000); };
+    function dbWrite(ref, data, jr) {
       const key = ref.path;
+      if (jr) { journal[key] = { c: jr.c, id: jr.id, data: data || null, at: Date.now(), seq: ++jSeq }; jLater(); }
       if (inflight[key]) { pendingW[key] = { ref, data }; return; }
       inflight[key] = true;
+      const seq = journal[key] ? journal[key].seq : null;
       const p = data ? ref.set(clone(data)) : ref.delete();
-      Promise.resolve(p).catch(e => { if (opts.onWriteError) opts.onWriteError(e); })
+      Promise.resolve(p).then(() => { if (journal[key] && journal[key].seq === seq && !pendingW[key]) { delete journal[key]; jLater(); } }, e => { if (opts.onWriteError) opts.onWriteError(e); })
         .finally(() => { inflight[key] = false; if (pendingW[key]) { const n = pendingW[key]; delete pendingW[key]; dbWrite(n.ref, n.data); } });
+    }
+    /** Re-send journaled writes that the stored data doesn't have yet (newer updatedAt, or a delete of an older doc). */
+    function replay(state) {
+      Object.keys(journal).forEach(k => { if (!journal[k] || !journal[k].seq) delete journal[k]; }); // entries from the last session
+      jLater();
+      Object.values(replayFrom).forEach(j => {
+        if (!j || !j.id || (j.c !== "t" && j.c !== "p")) return;
+        const coll = j.c === "t" ? state.tasks : state.projects; const col = j.c === "t" ? tasksCol : projCol; const remote = coll[j.id];
+        if (j.data) { if (!remote || (remote.updatedAt || 0) < (j.data.updatedAt || 0)) { coll[j.id] = j.data; dbWrite(col.doc(j.id), j.data, j); } }
+        else if (remote && (remote.updatedAt || 0) <= j.at) { delete coll[j.id]; dbWrite(col.doc(j.id), null, j); }
+      });
     }
     const busy = ref => !!(inflight[ref.path] || pendingW[ref.path]);
     let listener = null, resolved = false;
@@ -157,7 +183,7 @@ const TrellisStorage = (() => {
           const emit = part => {
             if (resolved) { if (listener) listener(part); return; }
             Object.assign(latest, part);
-            if (got.t && got.p && got.s) { resolved = true; resolve(latest); }
+            if (got.t && got.p && got.s) { resolved = true; try { replay(latest); } catch (e) {} resolve(latest); }
           };
           const onErr = e => { if (!resolved) reject(e || new Error("load failed")); else if (opts.onError) opts.onError(e); };
           tasksCol.onSnapshot(snap => {
@@ -179,9 +205,10 @@ const TrellisStorage = (() => {
         });
       },
       subscribe(fn) { listener = fn; },
-      putTask: t => dbWrite(tasksCol.doc(t.id), t), deleteTask: id => dbWrite(tasksCol.doc(id), null),
-      putProject: p => dbWrite(projCol.doc(p.id), p), deleteProject: id => dbWrite(projCol.doc(id), null),
+      putTask: t => dbWrite(tasksCol.doc(t.id), t, { c: "t", id: t.id }), deleteTask: id => dbWrite(tasksCol.doc(id), null, { c: "t", id }),
+      putProject: p => dbWrite(projCol.doc(p.id), p, { c: "p", id: p.id }), deleteProject: id => dbWrite(projCol.doc(id), null, { c: "p", id }),
       putSettings: s => dbWrite(settingsDoc, s),
+      flush: jSave, // synchronous: called on pagehide (js/fixes-data.js)
     });
   }
 

@@ -130,7 +130,7 @@
     const p = parseQuick(token + " x"); const patch = {};
     if ((p.contexts || []).length) patch.contexts = [...new Set([...(t.contexts || []), ...p.contexts.map(ensureContext)])];
     if ((p.tags || []).length) patch.tags = [...new Set([...(t.tags || []), ...p.tags.map(ensureTag)])];
-    ["projectId", "areaId", "priority", "energy", "status", "due", "start", "reviewAt"].forEach(k => { if (p[k] !== undefined && p[k] !== null) patch[k] = p[k]; });
+    ["projectId", "areaId", "priority", "energy", "status", "due", "start", "reviewAt", "planned"].forEach(k => { if (p[k] !== undefined && p[k] !== null) patch[k] = p[k]; }); // planned: SP @date / Todoist date
     if (p.assignee) patch.assignee = ensurePerson(p.assignee);
     if (p.myDay) patch.myDay = today();
     if (!Object.keys(patch).length) return false;
@@ -278,7 +278,8 @@
     if (CM.panel) {
       h += mb("back", esc(IT("interact.back", "Back")), "", `class="cm-back"`);
       if (CM.panel === "status") h += Object.entries(STATUS).map(([k, v]) => mb("status", esc(v), ts.every(t => t.status === k) ? "check" : "", `data-v="${k}"`)).join("");
-      if (CM.panel === "project") h += mb("project", esc(IT("interact.noProject", "No project")), ts.every(t => !t.projectId) ? "check" : "", `data-v=""`) + activeProjects().slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => mb("project", esc(p.name), ts.every(t => t.projectId === p.id) ? "check" : "", `data-v="${esc(p.id)}"`)).join("");
+      if (CM.panel === "project") h += mb("project", esc(IT("interact.noProject", "No project")), ts.every(t => !t.projectId) ? "check" : "", `data-v=""`) + activeProjects().slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => mb("project", esc(p.name), ts.every(t => t.projectId === p.id) ? "check" : "", `data-v="${esc(p.id)}"`)).join("")
+        + `<hr><form class="mg-newproj cm-date cm-newproj" data-form="cm-newproj" autocomplete="off"><span>${esc(IT("interact.newProject", "New project"))}</span><input class="ctl sm" name="name" placeholder="${esc(IT("interact.newProjectPh", "Create and move here…"))}" aria-label="${esc(IT("interact.newProjectAria", "Create a project and move the task there"))}"></form>`;
       if (CM.panel === "dates") {
         const T = today();
         h += [["start", T, "interact.startToday", "Start today"], ["start", addDays(T, 1), "interact.startTomorrow", "Start tomorrow"], ["due", T, "interact.dueToday", "Due today"], ["due", addDays(T, 1), "interact.dueTomorrow", "Due tomorrow"], ["due", addDays(T, 7), "interact.dueNextWeek", "Due next week"], ["reviewAt", addDays(T, 7), "interact.reviewNextWeek", "Review next week"]]
@@ -369,6 +370,13 @@
     if (S.openId && typeof renderDrawer === "function" && S.tasks[S.openId]) renderDrawer();
     scheduleRender();
   }
+  // "New project" inside Move to project (right-click menu, row ⋯ menu, Shift+F10): create it and move the menu's tasks there.
+  ACT["form:cm-newproj"] = f => {
+    const name = f.name.value.trim(); if (!name) return; const prev = targets().map(t => [t.id, t.projectId || null, t.sectionId || null]);
+    const p = createProject({ name }); prev.forEach(([id]) => updateTask(id, { projectId: p.id }));
+    closeMenu(); toast(IT("interact.movedNewProject", "Created {name} and moved {count} there", { name, count: prev.length }), () => { prev.forEach(([id, pid, sid]) => { if (S.tasks[id]) updateTask(id, { projectId: pid, sectionId: sid }); }); if (typeof purgeProject === "function") purgeProject(p.id); });
+    scheduleRender();
+  };
   const rowOf = el => (el && el.closest ? el.closest(ROW_SEL) : null);
   document.addEventListener("contextmenu", e => {
     const row = rowOf(e.target); if (!row || isTyping(e.target) || e.shiftKey) return; // Shift+right-click keeps the browser menu
@@ -387,7 +395,7 @@
       else if (e.key === "ArrowDown") { (items[(i + 1) % items.length] || items[0]).focus(); }
       else if (e.key === "ArrowUp") { (items[(i - 1 + items.length) % items.length] || items[0]).focus(); }
       else if (e.key === "ArrowRight" && document.activeElement && document.activeElement.dataset.cm === "panel") document.activeElement.click();
-      else if ((e.key === "ArrowLeft" || e.key === "Backspace") && CM.panel) runMenu("back");
+      else if ((e.key === "ArrowLeft" || e.key === "Backspace") && CM.panel && !isTyping(e.target)) runMenu("back");
       else if (e.key === "Tab") { closeMenu(); return; }
       else return;
       e.preventDefault(); e.stopImmediatePropagation(); return;

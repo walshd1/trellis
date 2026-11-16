@@ -127,9 +127,15 @@ function navCatalog() {
   };
   // Every module-registered route (NAV_EXTRA, any group) lands in Extras.
   NAV_EXTRA.forEach(x => { if (!core[x.route]) core[x.route] = { route: x.route, label: x.label, icon: x.icon, count: x.count, extra: true }; });
-  const extras = NAV_EXTRAS_ORDER.filter(k => core[k]).concat(Object.keys(core).filter(k => core[k].extra && !NAV_EXTRAS_ORDER.includes(k)));
-  return { items: core, groups: { top: ["inbox", "focus"], lists: ["next", "waiting", "someday", "reference", "projects"], organize: ["contexts", "calendar", "board", "review"], extras } };
+  const smart = smartNavKeys().filter(k => core[k]);
+  const extras = NAV_EXTRAS_ORDER.filter(k => core[k]).concat(Object.keys(core).filter(k => core[k].extra && !NAV_EXTRAS_ORDER.includes(k))).filter(k => !smart.includes(k));
+  return { items: core, groups: { top: ["inbox", "focus"], lists: ["next", "waiting", "someday", "reference", "projects"], smart, organize: ["contexts", "calendar", "board", "review"], extras } };
 }
+/* "Smart lists" sidebar group (open by default): date and collection lists people look for first. Which lists it holds is a
+   per-device choice (Settings → Appearance → Sidebar lists); the rest stay in Extras. */
+const SMART_NAV_ALL = ["today", "tomorrow", "upcoming", "myday", "important", "planned", "all", "anytime", "forecast", "outline"];
+const SMART_NAV_DEFAULT = ["today", "tomorrow", "upcoming", "myday", "important", "planned", "all", "forecast", "outline"];
+const smartNavKeys = () => { const v = lpGet("smartNav", null); return Array.isArray(v) ? SMART_NAV_ALL.filter(k => v.includes(k)) : SMART_NAV_DEFAULT.slice(); };
 const navHidden = () => lpGet("navHidden", []);
 const navFolded = g => { const f = lpGet("navFolded", {}); return f[g] !== undefined ? f[g] : g === "extras"; };
 function navItemsHTML(cat, keys) {
@@ -147,6 +153,7 @@ function renderSide() {
   h += `<button class="btn side-add" data-act="capture">${ic("plus")}${esc(L("nav.addTask"))}</button>`;
   h += `<div class="nav-group">${navItemsHTML(cat, cat.groups.top)}</div>`;
   h += navGroupHTML("lists", L("nav.lists"), navItemsHTML(cat, cat.groups.lists));
+  h += navGroupHTML("smart", LX("nav.smart", "Smart lists"), navItemsHTML(cat, cat.groups.smart));
   const areas = st.areas || [];
   const roots = activeProjects().filter(p => !p.parentId || !S.projects[p.parentId] || S.projects[p.parentId].deletedAt || S.projects[p.parentId].status === "archived");
   let ph = "";
@@ -362,6 +369,9 @@ function renderBody() {
   const m = routeMeta(S.search ? "search" : S.route);
   if (headKeyOf(m) !== headKey) renderHead(m);
   if (!S.ready) { vb.innerHTML = S.loadError ? `<div class="banner">Couldn't reach your saved tasks. Check your connection, then reopen this page.</div>` : `<div class="empty"><p>Opening your lists…</p></div>`; return; }
+  // Routes registered by scripts that load after main.js (e.g. #calendar-week-<date>, #tomorrow) are unknown while the page
+  // is still parsing: wait for the rest of the scripts instead of falling back to Focus (bookmarked / reloaded URLs).
+  if (!m && document.readyState === "loading") { vb.innerHTML = `<div class="empty"><p>Opening your lists…</p></div>`; if (!S._routeWait) { S._routeWait = true; document.addEventListener("DOMContentLoaded", () => { S._routeWait = false; headKey = null; render(); }, { once: true }); } return; }
   if (!m) { const home = S.settings.homeRoute; go(home && home !== S.route && routeMeta(home) ? home : "focus"); return; }
   let h = "";
   if (S.mode === "local" && !S.ui.bannerHidden) h += `<div class="banner local-banner"><span>${esc(L("shell.localBanner"))}</span><button type="button" class="icon-btn sm" data-act="banner-hide" aria-label="${esc(L("shell.hideBanner"))}" title="${esc(L("shell.hideBanner"))}">${ic("x")}</button></div>`;
@@ -403,8 +413,9 @@ BODY.myday = () => {
 BODY.today = () => {
   const T = today(); const ts = heldOut(areaFiltered(all()).filter(t => t.due && dateOf(t.due) <= T && !["someday", "reference"].includes(t.status)));
   const eve = typeof eveningList === "function" ? eveningList() : []; const notEve = t => !eve.includes(t); // Things "This Evening" (js/ui-plan.js)
-  const plan = (typeof plannedTodayList === "function" ? plannedTodayList() : []).filter(notEve);
-  const over = ts.filter(t => isOpen(t) && dateOf(t.due) < T && notEve(t)).sort(byDefault), tod = ts.filter(t => isOpen(t) && dateOf(t.due) === T && notEve(t)).sort((a, b) => (a.due || "").localeCompare(b.due || "") || byDefault(a, b));
+  const pod = (typeof plannedOverdueTasks === "function" ? plannedOverdueTasks() : []).filter(notEve); // past planned dates as overdue (js/fixes-data.js)
+  const plan = (typeof plannedTodayList === "function" ? plannedTodayList() : []).filter(t => notEve(t) && !pod.includes(t));
+  const over = ts.filter(t => isOpen(t) && dateOf(t.due) < T && notEve(t)).concat(pod).sort(byDefault), tod = ts.filter(t => isOpen(t) && dateOf(t.due) === T && notEve(t)).sort((a, b) => (a.due || "").localeCompare(b.due || "") || byDefault(a, b));
   const done = all().filter(t => t.status === "done" && t.completedAt && ymd(new Date(t.completedAt)) === T && t.due && dateOf(t.due) <= T);
   let h = groupHTML("Overdue", over, { cls: "overdue" }) + groupHTML(`Today <span class="n">${parseYmd(T).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, tod);
   h += groupHTML(esc(LX("today.planned", "Planned for today")), plan, { key: "today-planned" });
@@ -419,9 +430,9 @@ BODY.upcoming = () => {
   const upDay = t => typeof upcomingDay === "function" ? upcomingDay(t, T) : (t.due ? dateOf(t.due) : null); // planned day or due day (ui-outline.js)
   const inRange = ts.filter(t => { const k = upDay(t); return k && k >= rs.from && k <= end; });
   let h = `<div class="filters"><span class="lbl">Show</span>${[7, 14, 30].map(d => `<button class="chip btnchip ${u.days === d ? "on" : ""}" data-act="up-days" data-v="${d}">Next ${d} days</button>`).join("")}<label class="chip btnchip ${u.overdue ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="overdue" ${u.overdue ? "checked" : ""} hidden>Overdue</label><label class="chip btnchip ${u.undated ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="undated" ${u.undated ? "checked" : ""} hidden>Without dates</label>${typeof upRangeHTML === "function" ? upRangeHTML() : ""}</div>`;
-  if (u.overdue) h += groupHTML("Overdue", ts.filter(t => t.due && dateOf(t.due) < T).sort(byDefault), { cls: "overdue" });
+  if (u.overdue) h += groupHTML("Overdue", ts.filter(t => (t.due && dateOf(t.due) < T) || (typeof isPlannedOverdue === "function" && isPlannedOverdue(t))).sort(byDefault), { cls: "overdue" });
   const reps = typeof upcomingRepeats === "function" ? upcomingRepeats(ts, rs.from, end, upDay) : {}; // future repeats (js/ui-plan.js)
-  for (let d = rs.from; d <= end; d = addDays(d, 1)) { const g = inRange.filter(t => upDay(t) === d).sort((a, b) => (a.due || "").localeCompare(b.due || "")); const ev = typeof calEventsDayHTML === "function" ? calEventsDayHTML(d) : ""; const rp = reps[d] || ""; let gh = groupHTML(`${fmtDate(d)} <span class="n">${parseYmd(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, g, ev || rp ? { always: true } : {}); if (rp) gh = gh.replace(/<\/div>$/, rp + "</div>"); h += ev ? gh.replace("</div>", "</div>" + ev) : gh; } // ev: read-only calendar events (js/bench.js)
+  for (let d = rs.from; d <= end; d = addDays(d, 1)) { const g = inRange.filter(t => upDay(t) === d).sort((a, b) => (a.due || "").localeCompare(b.due || "")); const ev = typeof calEventsDayHTML === "function" ? calEventsDayHTML(d) : ""; const rp = reps[d] || ""; let gh = groupHTML(`${fmtDate(d)} <span class="n">${parseYmd(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, g, ev || rp ? { always: true } : d < addDays(rs.from, 14) ? { always: true, emptyText: esc(LX("up.emptyDay", "Nothing planned. Drop a task here.")) } : {}); if (gh) gh = gh.replace('<div class="group">', `<div class="group up-day" data-tt-day="${d}">`); if (rp) gh = gh.replace(/<\/div>$/, rp + "</div>"); h += ev ? gh.replace("</div>", "</div>" + ev) : gh; } // ev: read-only calendar events (js/bench.js)
   if (u.undated) h += groupHTML("Without a due date", ts.filter(t => !t.due && !t.planned).sort(byDefault), { key: "up-undated" });
   if (!inRange.length) h += `<p class="muted">Nothing due in the next ${u.days} days.</p>`;
   return h + onboarding();
@@ -554,7 +565,7 @@ BODY.next = () => {
   let h = "";
   if (!avail.length) h += emptyHTML("next", "Nothing to do here", "Clear a filter, process your inbox, or add the next step for a project.");
   else if (how === "none") h += listHTML(avail);
-  else groupBy(avail, how).forEach(g => { h += groupHTML(esc(g.label), g.items, { rowOpts: { noProject: how === "project" } }); });
+  else groupBy(avail, how).forEach(g => { h += groupHTML(esc(g.label), g.items, { key: `ng-${how}-${g.key}`, rowOpts: { noProject: how === "project" } }); }); // foldable, remembered per grouping
   const deferred = areaFiltered(all()).filter(t => t.status === "next" && !Engine.isAvailable(t, c, later) && !later.has(t.id)).length;
   if (deferred) h += `<p class="muted" style="margin-top:14px">${deferred} deferred action${deferred > 1 ? "s" : ""} will appear on their start date. See Upcoming or Focus.</p>`;
   return h + onboarding();
@@ -565,7 +576,7 @@ BODY.waiting = () => {
   const srt = viewSort("waiting") !== "default";
   const due = ts.filter(t => Engine.followUpDue(t, c)), notYet = ts.filter(t => !Engine.followUpDue(t, c));
   const groups = {}; due.forEach(t => { const k = t.assignee || "Someone"; (groups[k] = groups[k] || []).push(t); });
-  let h = Object.keys(groups).sort().map(k => groupHTML(`${ic("person")} ${esc(k)}`, srt ? groups[k] : groups[k].sort(byDefault), { rowOpts: { noPerson: true } })).join("");
+  let h = Object.keys(groups).sort().map(k => groupHTML(`${ic("person")} ${esc(k)}`, srt ? groups[k] : groups[k].sort(byDefault), { key: "wp-" + k, rowOpts: { noPerson: true } })).join("");
   if (!due.length) h += emptyHTML("wait", notYet.length ? "No follow-ups due" : "Not waiting on anyone", notYet.length ? "Everything you're waiting for has a later follow-up date." : "Delegate a task from its details panel or while processing your inbox.");
   h += groupHTML("Not due yet", srt ? notYet : notYet.sort((a, b) => (a.reviewAt || a.start || "").localeCompare(b.reviewAt || b.start || "")), { key: "wait-notyet", collapsed: true });
   h += projectsGroupHTML(L("lists.waitingProjects"), Object.values(S.projects).filter(p => !p.deletedAt && p.status === "waiting"), "wait-projects");

@@ -17,10 +17,11 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
 
   /* sidebar groups */
   const groups = await ev(() => [...document.querySelectorAll("#side [data-nav-group]")].map(g => g.dataset.navGroup));
-  ok(JSON.stringify(groups) === JSON.stringify(["lists", "projects", "organize", "filters", "extras"]), "sidebar groups in Mindwtr order: " + groups.join(","));
+  ok(JSON.stringify(groups) === JSON.stringify(["lists", "smart", "projects", "organize", "filters", "extras"]), "sidebar groups in Mindwtr order, plus Smart lists after Lists: " + groups.join(","));
   const order = await ev(() => [...document.querySelectorAll("#side .nav[data-route]")].map(x => x.dataset.route));
   ok(order.indexOf("inbox") < order.indexOf("focus") && order.indexOf("focus") < order.indexOf("next") && order.indexOf("board") < order.indexOf("review-home"), "Inbox, Focus, lists, then organize");
-  ok(await ev(() => ["myday", "trash", "jira", "worklog", "analytics"].every(r => document.querySelector(`#side [data-nav-group="extras"] [data-route="${r}"]`))), "Trellis extras and NAV_EXTRA routes land in Extras");
+  ok(await ev(() => ["trash", "jira", "worklog", "analytics"].every(r => document.querySelector(`#side [data-nav-group="extras"] [data-route="${r}"]`))), "Trellis extras and NAV_EXTRA routes land in Extras");
+  ok(await ev(() => ["today", "upcoming", "myday", "important", "tomorrow", "planned", "all"].every(r => document.querySelector(`#side [data-nav-group="smart"] [data-route="${r}"]`)) && !document.querySelector('#side [data-nav-group="smart"] .nav-items').hidden), "smart lists sit in the open Smart lists group (not hidden in Extras)");
   ok(await ev(() => document.querySelector('#side [data-nav-group="extras"] .nav-items').hidden), "Extras folded by default");
   await p.click('#side [data-act="nav-fold"][data-v="lists"]'); await wait();
   ok(await ev(() => document.querySelector('#side [data-nav-group="lists"] .nav-items').hidden && JSON.parse(localStorage.getItem("trellis-layout-v1")).navFolded.lists === true), "fold persists per device");

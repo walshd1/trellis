@@ -125,9 +125,17 @@ const Engine = (() => {
   }
   /** settings.tagHold = {tag: true, "@context": true}; a held context also pauses its sub-contexts ("@work" holds "work/calls"). */
   function tagHeld(t, settings) {
+    if (tagDropped(t, settings)) return true;
     const h = settings && settings.tagHold; if (!h) return false;
     if ((t.tags || []).some(g => h[g])) return true;
     return (t.contexts || []).some(c => { const parts = c.split("/"); for (let i = 1; i <= parts.length; i++) if (h["@" + parts.slice(0, i).join("/")]) return true; return false; });
+  }
+  /** settings.tagDropped = {tag: true, "@context": true} (OmniFocus dropped tag; a dropped context also drops its
+   *  sub-contexts). A task is unavailable when every tag and context it has is dropped; one active tag keeps it available. */
+  function tagDropped(t, settings) {
+    const d = settings && settings.tagDropped; if (!d) return false;
+    const keys = (t.tags || []).map(g => [g]).concat((t.contexts || []).map(c => { const parts = c.split("/"); return parts.map((x, i) => "@" + parts.slice(0, i + 1).join("/")); }));
+    return keys.length > 0 && keys.every(ks => ks.some(k => d[k]));
   }
   /** Paused by its project (needs `later` from laterMap) or by an on-hold tag/context. */
   function isHeld(t, c, later) { return !!(later && later.held && later.held.has(t.id)) || tagHeld(t, c && c.settings) || !!(t.backlog && t.projectId); } // backlog: Super Productivity per-project backlog (js/bench.js)
@@ -577,7 +585,7 @@ const Engine = (() => {
     orderedSteps, laterInSequence, laterMap, isAvailable, surfaceDate, laterInGroup, projectDeferredUntil, deferredByProject,
     eveningOn, isAnytime, availabilityFilter, projectNextDates, sortNext, sortToday, focusSections, focusLimit,
     followUpDue, notDueYet, clarifyQueue, staleItems, projectHasNextAction,
-    HELD_PROJECT, projectHeld, heldByProject, tagHeld, isHeld, plannedDay, plannedBy,
+    HELD_PROJECT, projectHeld, heldByProject, tagHeld, tagDropped, isHeld, plannedDay, plannedBy,
     reviewInterval, addInterval, nextReviewDate, reviewDueDate, projectsDueForReview,
     applyEditRules, computeRelStart, complete, buildNext, resumeNext, detachOccurrence, reopen, lifecycle, trashDaysLeft,
     RELATIONS, relate, unrelate, isBlocked, duplicateTask,

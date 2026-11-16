@@ -373,16 +373,18 @@
     const gh = $1("#viewBody .group-h.overdue"); if (!gh || gh.querySelector('[data-act="tt-resched"]')) return;
     gh.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm tt-resched" data-act="tt-resched">${ic("cal")}${esc(TT("resched", "Reschedule"))}</button>`);
   });
-  const overdueTasks = () => { const T = today(); return heldOut(areaFiltered(all()).filter(t => isOpen(t) && t.due && dateOf(t.due) < T && !["someday", "reference"].includes(t.status))); };
+  // Past-deadline tasks, plus tasks whose planned date passed when that counts as overdue (Todoist date; js/fixes-data.js).
+  const overdueTasks = () => { const T = today(); return heldOut(areaFiltered(all()).filter(t => isOpen(t) && ((t.due && dateOf(t.due) < T) || (typeof isPlannedOverdue === "function" && isPlannedOverdue(t))) && !["someday", "reference"].includes(t.status))); };
+  const reschedField = t => (t.due && dateOf(t.due) < today()) || !t.planned ? "due" : "planned";
   ACT["tt-resched"] = () => {
     const n = overdueTasks().length; if (!n) return; const T = today();
     openModal(`<h2>${esc(TT("reschedTitle", "Reschedule {count} overdue tasks", { count: n }))}</h2><p class="sub">${esc(TT("reschedSub", "Each task keeps its time of day."))}</p><div class="choice-grid">${[[T, TT("bToday", "Today")], [addDays(T, 1), TT("bTomorrow", "Tomorrow")], [addDays(T, 7), TT("nextWeek", "Next week")]].map(([d, l]) => `<button class="choice" data-act="tt-resched-go" data-v="${d}"><b>${esc(l)}</b><span class="muted">${esc(shortDate(d))}</span></button>`).join("")}</div><form class="hstack" data-form="tt-resched"><input class="ctl" type="date" name="d" required aria-label="${esc(TT("pickDate", "Pick a date"))}"><button class="btn primary">${esc(TT("reschedBtn", "Reschedule"))}</button></form><div class="row-btns"><button class="btn" data-act="close-modal">${esc(TT("cancel", "Cancel"))}</button></div>`);
   };
   function reschedTo(d) {
     const ts = overdueTasks(); if (!ts.length || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
-    const before = ts.map(t => [t.id, t.due]);
-    ts.forEach(t => updateTask(t.id, { due: d + String(t.due).slice(10) }));
-    closeModal(); toast(TT("reschedDone", "Moved {count} tasks to {when}", { count: ts.length, when: fmtDate(d).toLowerCase() }), () => before.forEach(([id, v]) => updateTask(id, { due: v })));
+    const before = ts.map(t => { const f = reschedField(t); return [t.id, f, t[f]]; });
+    before.forEach(([id, f, v]) => updateTask(id, { [f]: d + String(v).slice(10) }));
+    closeModal(); toast(TT("reschedDone", "Moved {count} tasks to {when}", { count: ts.length, when: fmtDate(d).toLowerCase() }), () => before.forEach(([id, f, v]) => updateTask(id, { [f]: v })));
   }
   ACT["tt-resched-go"] = (el, e, c) => reschedTo(c.v);
   ACT["form:tt-resched"] = f => reschedTo(f.d.value);

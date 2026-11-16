@@ -102,6 +102,23 @@ tagKeys: {[tag]: "a".."z"|"0".."9"}             // Things tag shortcuts: ' + key
                                                 // on the highlighted/open task (js/ui-plan.js)
 upcomingRepeats: bool                           // default true: future repeats of repeating tasks show (read-only) in Upcoming and Forecast
 ```
+Round-2 audit fixes (js/fixes-data.js):
+```
+confirmDelete: bool        // default true (MS To Do): delete buttons need a second click, delete keys a second press
+rowPlay: "track"|"pomodoro" // default "track": the row play button starts plain time tracking (idle detection on);
+                           // "pomodoro" starts a Mindwtr focus session when the focus timer is in Pomodoro mode
+plannedOverdue: bool|unset // past planned dates count as overdue (Today Overdue group, Upcoming, "overdue" filter word,
+                           // Reschedule). Unset = on only in the Todoist quick-add style (Todoist "date" is stored as planned)
+dueSoonDays: number        // default 2 (OmniFocus due-soon window, 0 = today only): Due soon view, Forecast, row colour
+tagDropped: {[tag]: true, ["@" + context]: true}   // OmniFocus dropped tags (synced). Hidden from pickers (allTags/allContexts
+                           // unless {withDropped:true}); a task whose tags/contexts are ALL dropped is unavailable (Engine.tagDropped)
+projectAutoComplete: bool  // default false: new projects get autoComplete
+```
+Project `autoComplete: bool` — OmniFocus "Complete when completing last action": completing the project's last open task
+completes the project (COMPLETE_HOOKS); otherwise the Mindwtr next-action prompt runs as before.
+Storage: every backend has `flush()`; js/fixes-data.js calls it (and saves debounced task edits) on pagehide /
+visibilitychange(hidden) / beforeunload. The claude.ai db backend journals unacknowledged task/project writes in
+localStorage (`trellis-db-journal-v1:<uid>`) and re-sends them on the next load when the stored copy is older.
 Per-device (localStorage layout prefs, not synced): `subCollapsed` {taskId: true}, `hideDoneSub` bool,
 `pfocus` {projects: id[], areas: id[]} (OmniFocus Focus: every list except Inbox is scoped to these via areaFiltered → focusScoped).
 Session UI state (S.ui): `tagBar` {route: tag} (tag filter bar per list), `avail` {view: "available"|"remaining"|"first"}, `fcDay`.

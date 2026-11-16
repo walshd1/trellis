@@ -699,6 +699,8 @@ const TrellisPlatform = (() => {
     if (G.pending && (s.startsWith(G.pending.redirect) || /^http:\/\/127\.0\.0\.1:\d+\/oauth2redirect/.test(s))) { const p = G.pending; G.pending = null; p.resolve(s); return; }
     const d = parseDeepLink(s); if (!d) return;
     if (!ready()) { DL.queue.push(s); return; }
+    // Things-style commands (update / show / json, and add with when/list/tags…) live in js/fixes-ui.js.
+    if (typeof W.trellisUrlAction === "function" && W.trellisUrlAction(d.action, d.params, s)) return;
     if (d.action === "add") addToInbox(d.text, d.notes);
     else if (d.action === "open" && d.params.id && has("openDrawer")) openDrawer(d.params.id);
     else if ((d.action === "go" || d.action === "view") && d.params.route && has("go")) go(d.params.route);

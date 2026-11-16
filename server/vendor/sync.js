@@ -19,7 +19,7 @@
 "use strict";
 const TrellisSync = (() => {
   const FORMAT = "trellis-sync", VERSION = 1;
-  const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "countdowns"];
+  const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns"];
   const DATE_KEYS = { log: true, metrics: true };
   const TTL = 90 * 864e5;
   const FOLDER = "Trellis Sync", PREFIX = "trellis-sync-";

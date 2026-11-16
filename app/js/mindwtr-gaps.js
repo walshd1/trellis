@@ -6,7 +6,7 @@
  *   5. Right-click menu for projects in the sidebar; Convert project to section; section notes
  *   6. Calendar: view and date in the URL (#calendar-<mode>-<date>), create a task from an external event
  *   7. Timeline: drag / resize bars, status filter, Alt+Up/Down reorder that shares the project order
- *   8. Row play button starts a Pomodoro focus session in Pomodoro mode (stopwatch otherwise), with a session count
+ *   8. Row play button starts a Pomodoro focus session in Pomodoro mode when settings.rowPlay is "pomodoro" (stopwatch otherwise), with a session count
  *   9. Search Filters panel extras (status, scope, location, include Done / Archived) and the Contexts browser with
  *      Ctrl-click multi-select, Any / All, status and project filters, and saved Context filters
  *  10. Smaller rows: complete-as-of from the row, checklist paste, inline project create, Markdown checkboxes,
@@ -238,21 +238,31 @@
     const dests = activeProjects().filter(x => x.id !== pid && !kids.includes(x.id)).sort((a, b) => a.name.localeCompare(b.name));
     openModal(`<h2>${esc(MGX("tsTitle", "Convert “{name}” to a section", { name: p.name }))}</h2>
       ${simple ? `<p class="sub">${esc(MGX("tsSub", "Its tasks move into a new section named “{name}” in the project you choose, and this project moves to Trash. You can undo right after.", { name: p.name }))}</p>
-      <form data-form="mg-tosec" data-v="${esc(pid)}" class="stack"><label class="lbl">${esc(MGX("tsDest", "Destination project"))}<select class="ctl" name="dest" required>${dests.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")}</select></label>
+      <form data-form="mg-tosec" data-v="${esc(pid)}" class="stack"><label class="lbl">${esc(MGX("tsDest", "Destination project"))}<select class="ctl" name="dest" required data-act-change="mg-tosec-review">${dests.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")}</select></label>
+      <label class="lbl">${esc(MGX("tsName", "Section name"))}<input class="ctl" name="section" required maxlength="200" value="${esc(p.name)}" data-act-change="mg-tosec-review"></label>
+      <p class="callout mg-tosec-review" aria-live="polite">${esc(convertReviewText(pid, dests[0] && dests[0].id, p.name))}</p>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(MGX("cancel", "Cancel"))}</button><button class="btn primary" ${dests.length ? "" : "disabled"}>${esc(MGX("tsGo", "Convert to section"))}</button></div></form>`
       : `<p class="sub">${esc(MGX("tsNotSimple", "Only a simple project can become a section: move its sub-projects and sections out first."))}</p><div class="row-btns"><button class="btn primary" data-act="close-modal">${esc(MGX("close", "Close"))}</button></div>`}`);
   }
   window.convertToSectionAsk = convertToSectionAsk;
+  /** Review line shown before confirming: how many tasks move, into which section of which project. */
+  function convertReviewText(pid, destId, name) {
+    const ts = Object.values(S.tasks).filter(t => t.projectId === pid && !t.deletedAt); const done = ts.filter(isDoneStatus).length; const d = S.projects[destId];
+    return MGX("tsReview", "{count} tasks ({done} completed) will move into the section “{section}” of {dest}.", { count: ts.length, done, section: String(name || "").trim() || "…", dest: d ? d.name : "…" });
+  }
+  ACT["mg-tosec-review"] = el => { const f = el.form; const r = f && f.querySelector(".mg-tosec-review"); if (r) r.textContent = convertReviewText(f.dataset.v, f.dest.value, f.section.value); };
+  document.addEventListener("input", e => { if (e.target && e.target.name === "section" && e.target.closest('[data-form="mg-tosec"]')) ACT["mg-tosec-review"](e.target); });
   ACT["form:mg-tosec"] = f => {
     const pid = f.dataset.v, dest = S.projects[f.dest.value], p = S.projects[pid]; if (!p || !dest) return;
     const beforeDest = clone(dest), beforeP = clone(p); const moved = Object.values(S.tasks).filter(t => t.projectId === pid && !t.deletedAt);
     const beforeTasks = moved.map(t => clone(t));
-    const sec = { id: newId(), title: p.name }; if (p.notes) sec.notes = p.notes;
+    const secName = (f.section && f.section.value.trim()) || p.name;
+    const sec = { id: newId(), title: secName }; if (p.notes) sec.notes = p.notes;
     dest.sections = (dest.sections || []).concat([sec]); saveProject(dest);
     moved.forEach(t => { const x = S.tasks[t.id]; x.projectId = dest.id; x.sectionId = sec.id; x.buckets = {}; if (typeof placeInBuckets === "function") placeInBuckets(x, "new"); saveTask(x); });
     p.deletedAt = Date.now(); p.trashedWith = pid; saveProject(p);
     closeModal(); go("project-" + dest.id);
-    toast(MGX("tsDone", "“{name}” is now a section of {dest}", { name: p.name, dest: dest.name }), () => { S.projects[dest.id] = beforeDest; saveProject(beforeDest); S.projects[pid] = beforeP; saveProject(beforeP); beforeTasks.forEach(b => { S.tasks[b.id] = b; saveTask(b); }); go("project-" + pid); });
+    toast(MGX("tsDone", "“{name}” is now a section of {dest}", { name: secName, dest: dest.name }), () => { S.projects[dest.id] = beforeDest; saveProject(beforeDest); S.projects[pid] = beforeP; saveProject(beforeP); beforeTasks.forEach(b => { S.tasks[b.id] = b; saveTask(b); }); go("project-" + pid); });
   };
   ACT["pj-to-section"] = () => { const p = curProject(); if (p) convertToSectionAsk(p.id); };
   /* Section notes (Mindwtr: section headers carry notes). */
@@ -304,9 +314,10 @@
   /* ======================================================================
      7. Timeline: drag / resize bars, status filter, reorder (Alt+Up/Down)
      ====================================================================== */
-  window.tlStatusOk = t => !S.ui.tlStatus || t.status === S.ui.tlStatus;
-  window.tlExtraCtlHTML = () => `<label class="lbl tl-status">${esc(MGX("tlStatus", "Status"))}<select class="ctl sm" data-act-change="tl-status" aria-label="${esc(MGX("tlStatusAria", "Show tasks with status"))}">${[["", MGX("tlAll", "All open")], ["next", STATUS.next], ["waiting", STATUS.waiting], ["someday", STATUS.someday], ["inbox", STATUS.inbox]].map(([v, l]) => `<option value="${v}" ${(S.ui.tlStatus || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><span class="muted tl-hint">${esc(MGX("tlHint", "Drag a bar to move it, drag its right edge to change the end. Alt+Up/Down reorders."))}</span>`;
-  ACT["tl-status"] = el => { S.ui.tlStatus = el.value || null; renderBody(); };
+  const tlSel = () => { const v = S.ui.tlStatus; return Array.isArray(v) ? v : v ? [v] : []; }; // multi-select (Mindwtr: several statuses at once)
+  window.tlStatusOk = t => { const v = tlSel(); return !v.length || v.includes(t.status); };
+  window.tlExtraCtlHTML = () => `<label class="lbl tl-status">${esc(MGX("tlStatus", "Status"))}<select class="ctl sm tl-multi" multiple size="5" data-act-change="tl-status" aria-label="${esc(MGX("tlStatusAria", "Show tasks with status (Ctrl/Cmd-click to pick several)"))}" title="${esc(MGX("tlStatusTip", "Ctrl/Cmd-click to pick several statuses"))}">${[["", MGX("tlAll", "All open")], ["next", STATUS.next], ["waiting", STATUS.waiting], ["someday", STATUS.someday], ["inbox", STATUS.inbox]].map(([v, l]) => `<option value="${v}" ${(v ? tlSel().includes(v) : !tlSel().length) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><span class="muted tl-hint">${esc(MGX("tlHint", "Drag a bar to move it, drag its right edge to change the end. Alt+Up/Down reorders."))}</span>`;
+  ACT["tl-status"] = el => { const v = [...el.selectedOptions].map(o => o.value); S.ui.tlStatus = v.includes("") && v.length === 1 || !v.length ? null : v.filter(Boolean); renderBody(); };
   function tlApply(id, mode, days) {
     const t = S.tasks[id]; if (!t || !days) return false; const patch = {};
     if (mode === "move") ["start", "end", "due", "planned"].forEach(k => { if (t[k]) patch[k] = addDays(t[k], days); });
@@ -351,9 +362,15 @@
         const x0 = e.clientX, left0 = parseFloat(bar.style.left), w0 = parseFloat(bar.style.width); let days = 0, moved = false;
         S.dragging = true; bar.classList.add("dragging"); try { bar.setPointerCapture(e.pointerId); } catch (err) {}
         const mv = ev => { const dx = ev.clientX - x0; if (Math.abs(dx) > 3) moved = true; days = Math.round(dx / DW); if (resize) { days = Math.max(days, -Math.round(w0 / DW) + 1); bar.style.width = w0 + days * DW + "px"; } else bar.style.left = left0 + days * DW + "px"; };
+        // Escape cancels the drag or resize in progress: the bar goes back and nothing is saved (Mindwtr).
+        const esc0 = ev => { if (ev.key !== "Escape") return; ev.preventDefault(); ev.stopImmediatePropagation(); bar.style.left = left0 + "px"; bar.style.width = w0 + "px"; days = 0; moved = false; cancelled = true; up(); };
+        let cancelled = false;
+        window.addEventListener("keydown", esc0, true);
         const up = () => {
-          bar.removeEventListener("pointermove", mv); bar.removeEventListener("pointerup", up); bar.removeEventListener("pointercancel", up);
+          bar.removeEventListener("pointermove", mv); bar.removeEventListener("pointerup", up); bar.removeEventListener("pointercancel", up); window.removeEventListener("keydown", esc0, true);
+          try { bar.releasePointerCapture(e.pointerId); } catch (err) {}
           S.dragging = false; bar.classList.remove("dragging");
+          if (cancelled) return;
           if (!moved) { if (typeof openDrawer === "function") openDrawer(id); return; }
           if (!tlApply(id, resize ? "resize" : "move", days)) renderBody();
         };
@@ -371,7 +388,9 @@
   /* ======================================================================
      8. Row play button → Pomodoro focus session (Mindwtr) when the timer is in Pomodoro mode
      ====================================================================== */
-  const rowPlayPomodoro = () => typeof POMO !== "undefined" && typeof pomoStartFor === "function" && pomoCfg().enabled !== false && POMO.kind === "pomodoro";
+  // Only when Settings → Time tracking → "Row play button starts" is "Pomodoro focus session" (S.settings.rowPlay, js/fixes-data.js);
+  // the default is plain time tracking (Super Productivity), which keeps idle detection working.
+  const rowPlayPomodoro = () => S.settings.rowPlay === "pomodoro" && typeof POMO !== "undefined" && typeof pomoStartFor === "function" && pomoCfg().enabled !== false && POMO.kind === "pomodoro";
   window.rowPlayPomodoro = rowPlayPomodoro;
   function sessionCounts() { const c = {}; Object.values(S.settings.metrics || {}).forEach(d => ((d && d.focusSessions) || []).forEach(s => { if (s && s.taskId) c[s.taskId] = (c[s.taskId] || 0) + 1; })); return c; }
   window.focusSessionCount = id => sessionCounts()[id] || 0;
@@ -762,7 +781,7 @@
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast(MGX("cardSaved", "Reflection card saved"));
   };
-  AFTER.push(() => { const r = $1("#viewBody #flReflect"); if (r && !$1("#viewBody .mg-share")) r.insertAdjacentHTML("afterend", `<div class="fl-inline mg-share"><button type="button" class="btn sm" data-act="rv-share-card">${ic("copy")}${esc(MGX("shareCard", "Share my reflection card"))}</button><span class="muted" style="font-size:12px">${esc(MGX("shareCardSub", "An image with this week's count and your note."))}</span></div>`); });
+  AFTER.push(() => { const r = $1("#viewBody #flReflect"); if (r && !$1("#viewBody .mg-share")) r.insertAdjacentHTML("afterend", `<div class="fl-inline mg-share"><button type="button" class="btn sm" data-act="rv-share-card">${ic("copy")}${esc(MGX("shareCard", "Share my reflection card"))}</button><span class="muted" style="font-size:12px">${esc(MGX("shareCardSub", "An image of your note in the style you pick. No task data goes on it."))}</span></div>`); });
   const reflObs = new MutationObserver(() => { const r = $1("#modalWrap #flReflect"); if (r && !$1("#modalWrap .mg-share")) r.insertAdjacentHTML("afterend", `<div class="fl-inline mg-share"><button type="button" class="btn sm" data-act="rv-share-card">${ic("copy")}${esc(MGX("shareCard", "Share my reflection card"))}</button></div>`); });
   if ($1("#modalWrap")) reflObs.observe($1("#modalWrap"), { childList: true, subtree: true });
   /* Create project from task (Mindwtr): opt-in “Turn checklist items into project tasks”, unchecked each time. */

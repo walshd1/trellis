@@ -215,8 +215,10 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
     await p.focus(`#viewBody [data-tlkey="${second}"]`); await p.keyboard.press("Alt+ArrowUp"); await wait(200);
     const after = await order(); ok(after[0] === second && await ev(i => S.tasks[i].order === 0, second), "Alt+Up reorders and stores the shared project order");
   });
-  /* MG-11 Row play starts a Pomodoro session in Pomodoro mode; stopwatch otherwise (row 106) */
+  /* MG-11 Row play starts a Pomodoro session in Pomodoro mode; stopwatch otherwise (row 106). Since the round-2 audit the
+     row play button only does this with Settings → "Row play button starts: Pomodoro focus session" (default: plain tracking). */
   await T("MG-11", async ({ p, ev, ok, go, wait }) => {
+    await ev(() => { S.settings.rowPlay = "pomodoro"; saveSettings(); });
     await go("next"); const id = await ev(() => document.querySelector("#viewBody .row[data-id] .sp-play").dataset.id);
     await p.click(`#viewBody .row[data-id="${id}"] .sp-play`); await wait(200);
     ok(await ev(i => POMO.running && POMO.kind === "pomodoro" && S.ui.focusTask === i && S.tracking && S.tracking.taskId === i, id), "Pomodoro mode: row play starts a focus session linked to the task (and tracks time)");

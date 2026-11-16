@@ -197,6 +197,9 @@ async function boot(b, opts = {}) {
   const victim = await p.$$eval(rowSel, e => e[e.length - 1].dataset.id);
   await p.click(`${rowSel}[data-id="${victim}"] .row-title`, { button: 'right' }); await wait();
   await p.click('#ctxMenu [data-cm="trash"]'); await wait(150);
+  // Confirm before deleting is on by default (Settings → General, js/fixes-data.js): the first click arms the item
+  ok(await ev(id => !S.tasks[id].deletedAt, victim), 'menu Move to Trash asks for a second click first');
+  await p.click('#ctxMenu [data-cm="trash"]'); await wait(150);
   ok(await ev(id => !!S.tasks[id].deletedAt, victim), 'menu Move to Trash');
   await ev(id => restoreTask(id), victim); await wait(150);
 

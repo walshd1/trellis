@@ -999,11 +999,11 @@ ${text.slice(0, 6000)}`;
   function sidebarHTML() {
     if (typeof navCatalog !== "function") return "";
     const cat = navCatalog(); const hid = navHidden();
-    const keys = [...cat.groups.top, ...cat.groups.lists, ...cat.groups.organize, ...cat.groups.extras].filter(k => cat.items[k] && !cat.items[k].fixed);
+    const keys = [...cat.groups.top, ...cat.groups.lists, ...(cat.groups.smart || []), ...cat.groups.organize, ...cat.groups.extras].filter(k => cat.items[k] && !cat.items[k].fixed);
     const slot = lpGet("tabSlot", "review");
     const slotKeys = Object.keys(cat.items).filter(k => !["inbox", "focus"].includes(k));
     const slotHTML = `<label class="fl-field">${esc(L("settings.tabSlot"))}<select class="ctl" data-act-change="tab-slot" style="max-width:240px">${slotKeys.map(k => `<option value="${esc(k)}" ${slot === k ? "selected" : ""}>${esc(cat.items[k].label)}</option>`).join("")}</select><span class="sub">${esc(L("settings.tabSlotSub"))}</span></label>`;
-    return slotHTML + `<p class="muted" style="margin:0;font-size:12px">${esc(L("settings.sidebarSub"))}</p><div class="st-check">${keys.map(k => `<label class="switch"><input type="checkbox" data-act-change="nav-hide" data-v="${esc(k)}" ${hid.includes(k) ? "" : "checked"}><span>${esc(cat.items[k].label)}</span></label>`).join("")}</div>`;
+    return slotHTML + `<p class="muted" style="margin:0;font-size:12px">${esc(L("settings.sidebarSub"))}</p><div class="st-check">${keys.map(k => `<label class="switch"><input type="checkbox" data-act-change="nav-hide" data-v="${esc(k)}" ${hid.includes(k) ? "" : "checked"}><span>${esc(cat.items[k].label)}</span></label>`).join("")}</div>${typeof smartNavSettingsHTML === "function" ? smartNavSettingsHTML(cat) : ""}`;
   }
   ACT["tab-slot"] = el => { lpSet("tabSlot", el.value === "review" ? null : el.value); if (typeof renderTabbar === "function") renderTabbar(); };
   ACT["nav-hide"] = el => { const k = el.dataset.v; const hid = navHidden().filter(x => x !== k); if (!el.checked) hid.push(k); lpSet("navHidden", hid.length ? hid : null); renderSide(); };

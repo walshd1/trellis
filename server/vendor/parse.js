@@ -736,13 +736,14 @@ const { QuickAdd, Filter } = (() => {
       // Quoted names: +"X" !"X" @"x" #"x" %"X"
       take(/(?<=\s)([+!@#%])"([^"]+)"(?=[\s,;:!?.)]|$)/g, mm => {
         const v = mm[2].trim();
-        if (mm[1] === "+") { const p = findBy(projects, v); if (p) r.projectId = p.id; else { warn(`Unknown project "${v}"`); return false; } }
+        if (mm[1] === "+") { const p = findBy(projects, v); if (p) r.projectId = p.id; else r.newProjectName = v; }
         else if (mm[1] === "!") { const a = findBy(areas, v); if (a) r.areaId = a.id; else { warn(`Unknown area "${v}"`); return false; } }
         else if (mm[1] === "@") addCtx(v);
         else if (mm[1] === "#") addTag(v);
         else r.assignee = v;
       });
-      takeGreedy("+", projects.map(p => p.name), n => { r.projectId = findBy(projects, n).id; }, w => { warn(`Unknown project "${w}"`); return false; });
+      // A +Name that matches no project names a new one (Mindwtr capture creates it on save); a single word unless quoted.
+      takeGreedy("+", projects.map(p => p.name), n => { r.projectId = findBy(projects, n).id; delete r.newProjectName; }, w => { if (!/^\p{L}/u.test(w) || r.projectId || r.newProjectName) return false; r.newProjectName = w; });
       takeGreedy("!", areas.map(a => a.name), n => { r.areaId = findBy(areas, n).id; }, w => { if (!/^\p{L}/u.test(w)) return false; warn(`Unknown area "${w}"`); return false; });
       takeGreedy("%", people, n => { r.assignee = n; }, w => { r.assignee = w; });
       take(/(?<=\s)@([\p{L}\p{N}_\-/.]+)/gu, mm => addCtx(mm[1]));
@@ -1089,7 +1090,7 @@ const { QuickAdd, Filter } = (() => {
   function fctx(ctx) {
     ctx = ctx || {};
     const now = ctx.now instanceof Date ? ctx.now : new Date();
-    return { now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis" };
+    return { now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis", plannedOverdue: ctx.plannedOverdue == null ? ctx.mode === "todoist" : !!ctx.plannedOverdue };
   }
   // Project ids matching a name or id, plus all their descendants.
   function projectIds(F, v) {
@@ -1501,7 +1502,7 @@ const { QuickAdd, Filter } = (() => {
       // day in the past rolls to today, as in the Today view. Overdue is about deadlines only.
       const plannedDay = t => { const d = dayOf(t.planned); return d && d < T ? T : d; };
       if (a === "today") return t => dayOf(t.due) === T || plannedDay(t) === T;
-      if (a === "overdue" || a === "od") return t => !!t.due && (String(t.due).length > 10 ? toDate(t.due) < F.now : dayOf(t.due) < T);
+      if (a === "overdue" || a === "od") return t => (!!t.due && (String(t.due).length > 10 ? toDate(t.due) < F.now : dayOf(t.due) < T)) || (F.plannedOverdue && !t.due && !!t.planned && (String(t.planned).length > 10 ? toDate(t.planned) < F.now : dayOf(t.planned) < T));
       if (a === "tomorrow") { const d = ymd(addD(F.today, 1)); return t => dayOf(t.due) === d || plannedDay(t) === d; }
       if (a === "no date") return t => !t.due && !t.planned;
       if (a === "no due date") return t => !t.due;
@@ -1511,7 +1512,8 @@ const { QuickAdd, Filter } = (() => {
       // "#tag +project", Todoist "#project @label" (a context of that name matches too), otherwise "#project +tag @context".
       const projPrefix = n => t => { const p = F.projects[t.projectId]; return !!p && norm(p.name).startsWith(n); };
       const tagFirst = F.mode === "mindwtr" || F.mode === "superprod";
-      if (a[0] === "#" && a.length > 1) { if (tagFirst) { const n = a.slice(1); return t => hier(t.tags, n); } return projPrefix(norm(a.slice(1))); }
+      if (a[0] === "#" && a.length > 1) { if (tagFirst || F.mode === "ticktick") { const n = a.slice(1); return t => hier(t.tags, n); } return projPrefix(norm(a.slice(1))); }
+      if (a[0] === "~" && a.length > 1 && F.mode === "ticktick") return projPrefix(norm(a.slice(1)));
       if (a[0] === "@" && a.length > 1) { const n = a.slice(1); if (F.mode === "todoist") return t => hier(t.tags, n) || hier(t.contexts, n); return t => hier(t.contexts, n); }
       if (a[0] === "+" && a.length > 1) { if (tagFirst) return projPrefix(norm(a.slice(1))); const n = a.slice(1); return t => hier(t.tags, n); }
       if (["starred", "important", "star"].includes(a)) return t => !!t.starred;
