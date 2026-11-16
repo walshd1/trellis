@@ -722,7 +722,7 @@ if (typeof module !== "undefined") module.exports = GX;
   // Trellis's own synced events stay out of the read-only Google Calendar overlay.
   if (typeof pxNormEvents === "function") {
     const oNorm = pxNormEvents;
-    pxNormEvents = function (list) { const mine = new Set(Object.values(S.tasks).map(t => t.gxCal && t.gxCal.id).filter(Boolean)); return oNorm.call(this, (list || []).filter(e => e && !mine.has(e.id) && !GX.cal.MARKER.test(String(e.description || "")))); }; // eslint-disable-line no-global-assign
+    pxNormEvents = function (list) { const mine = new Set((typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).map(t => t.gxCal && t.gxCal.id).filter(Boolean)); return oNorm.call(this, (list || []).filter(e => e && !mine.has(e.id) && !GX.cal.MARKER.test(String(e.description || "")))); }; // eslint-disable-line no-global-assign
   }
 
   /* ---------------- Task sources: GitHub / GitLab / Microsoft 365 (SP-D07, MS To Do 47 / 12 / 48) ---------------- */
@@ -740,7 +740,7 @@ if (typeof module !== "undefined") module.exports = GX;
     if (def.graph) o.auth = authFor("gxMs", "microsoft");
     const p = Object.assign({}, src, def.graph && acct("gxMs").graphBase ? { graphBase: acct("gxMs").graphBase } : {});
     const items = await def.fetch(p, o);
-    const plan = GX.planSource(items, Object.values(S.tasks), { system: def.system, now: Date.now(), writeBack: !!src.writeBack, sourceId: src.id });
+    const plan = GX.planSource(items, (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)), { system: def.system, now: Date.now(), writeBack: !!src.writeBack, sourceId: src.id });
     const r = { created: 0, updated: 0, completed: 0, reopened: 0, closedRemote: 0, reopenedRemote: 0, unchanged: plan.unchanged, conflicts: plan.conflicts };
     const stamp = (id, ext) => { const t = S.tasks[id]; if (t) { t.ext = Object.assign({}, t.ext, ext, { syncedAt: Date.now() + 5 }); saveTask(t); } };
     for (const op of plan.ops) {
