@@ -548,7 +548,7 @@ t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){retu
     return new Promise(res => { dlg.queue.push({ r, kind, spec, res }); if (!dlg.cur) nextDialog(); });
   }
   function nextDialog() {
-    const d = dlg.queue.shift(); dlg.cur = d || null; if (!d) return;
+    if (dlg.cur) return; const d = dlg.queue.shift(); if (!d) return; dlg.cur = d;
     const s = d.spec; const head = `<p class="muted w5b-small w5b-plg-from">${ic("lock")}${esc(IT("plgFrom", "From the plug-in “{name}”", { name: d.r.name }))}</p>`;
     let body = "";
     if (d.kind === "form") body = `<form class="stack" data-form="w5b-plg-form">${s.fields.map(f => { const id = "w5bf-" + f.key; const lab = `<span>${esc(f.label)}</span>`;
@@ -598,7 +598,7 @@ t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){retu
     "ui.form": ([spec], r) => showDialog(r, "form", formSpec(spec)),
   };
   if (window.OrgPlugins && window.OrgPlugins.API) Object.assign(window.OrgPlugins.API, API_X);
-  W.API_X = API_X; W.dlg = dlg;
+  W.API_X = API_X;
   let plgSig = null;
   const plgWatch = () => { const sig = J(shared().map(p => [p.id, p.hash])); if (sig !== plgSig) { plgSig = sig; if (window.OrgPlugins && window.OrgPlugins.sync) try { window.OrgPlugins.sync(); } catch (e) {} } };
   ACT["w5b-plg-share"] = el => {
