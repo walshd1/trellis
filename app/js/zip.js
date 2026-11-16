@@ -122,6 +122,27 @@ const Zip = (() => {
     return files.filter(f => re.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name) && !/(^|\/)\._/.test(f.name))
       .map(f => ({ name: f.name.split("/").pop(), path: f.name, text: utf8(f.data).replace(/^﻿/, "") }));
   }
-  return { entries, inflateRaw, read, textFiles, isZip };
+  /* ---------- writer (stored entries; small exports such as TaskNotes) ---------- */
+  let CRC = null;
+  const crc32 = b => { if (!CRC) CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; }); let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const enc = s => (typeof TextEncoder !== "undefined" ? new TextEncoder().encode(s) : new Uint8Array(Buffer.from(s, "utf8")));
+  /** files: [{name, data: string|Uint8Array}] → Uint8Array of a ZIP archive (no compression, UTF-8 names). */
+  function write(files) {
+    const parts = [], central = []; let off = 0;
+    const u16b = v => [v & 255, (v >> 8) & 255], u32b = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+    for (const f of files) {
+      const name = enc(f.name), data = typeof f.data === "string" ? enc(f.data) : f.data, crc = crc32(data);
+      const head = [...u16b(20), ...u16b(0x800), ...u16b(0), ...u16b(0), ...u16b(0x21), ...u32b(crc), ...u32b(data.length), ...u32b(data.length), ...u16b(name.length), ...u16b(0)];
+      parts.push(new Uint8Array([0x50, 0x4b, 3, 4, ...head]), name, data);
+      central.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16b(20), ...head, ...u16b(0), ...u16b(0), ...u16b(0), ...u32b(0), ...u32b(off)]), name);
+      off += 30 + name.length + data.length;
+    }
+    const cdLen = central.reduce((n, x) => n + x.length, 0);
+    const end = new Uint8Array([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16b(files.length), ...u16b(files.length), ...u32b(cdLen), ...u32b(off), 0, 0]);
+    const all = parts.concat(central, [end]); const out = new Uint8Array(all.reduce((n, x) => n + x.length, 0)); let p = 0;
+    for (const x of all) { out.set(x, p); p += x.length; }
+    return out;
+  }
+  return { entries, inflateRaw, read, textFiles, isZip, write };
 })();
 if (typeof module !== "undefined") module.exports = Zip;

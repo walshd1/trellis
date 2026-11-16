@@ -142,7 +142,7 @@ const seed = () => {
   // handler functions
   const T2 = await page.evaluate(() => addDays(today(), 2));
   await page.evaluate(d => calMoveBlock(ids.standup, d, 14 * 60 + 7), T2);
-  ok("calMoveBlock snaps & moves day", await page.evaluate(() => S.tasks[ids.standup].start) === T2 + "T14:00");
+  ok("calMoveBlock snaps to 5 minutes (Mindwtr) & moves day", await page.evaluate(() => S.tasks[ids.standup].start) === T2 + "T14:05");
   await page.evaluate(() => calResizeBlock(ids.report, 92));
   ok("calResizeBlock sets estimate", await page.evaluate(() => S.tasks[ids.report].estimate) === 90);
   // click opens drawer

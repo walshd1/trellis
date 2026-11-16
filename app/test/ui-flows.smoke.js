@@ -96,7 +96,8 @@ task,Buy milk,,2,1,,,every week,en,
 
   // ---------- 1. clarify ----------
   console.log("clarify");
-  await ev(() => go("inbox"));
+  // This suite types Trellis-style tokens (+tag, #Project); Mindwtr-style coverage lives in mindwtr-gaps.smoke.js.
+  await ev(() => { S.settings.quickAddMode = "trellis"; saveSettings(); go("inbox"); });
   await page.click('[data-act="process"]');
   await page.waitForSelector("#flClTitle");
   check(await page.inputValue("#flClTitle") === "Plan the summer vacation", "first inbox item is shown");

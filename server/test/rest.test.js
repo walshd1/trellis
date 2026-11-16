@@ -33,6 +33,30 @@ describe("REST tasks and projects", () => {
     assert.equal((await h.api("POST", "/v1/tasks", { body: { title: "x", props: { priority: 9 } } })).status, 400);
   });
 
+  test("areas and sections REST (Mindwtr cloud API): CRUD, projectId filter, delete repairs references", async () => {
+    const a = await h.api("POST", "/v1/areas", { body: { name: "Work", color: "#3570C6" } });
+    assert.equal(a.status, 201);
+    assert.equal((await h.api("GET", "/v1/areas")).json.areas.some(x => x.id === a.json.id && x.name === "Work"), true);
+    assert.equal((await h.api("PATCH", `/v1/areas/${a.json.id}`, { body: { name: "Office" } })).json.name, "Office");
+    assert.equal((await h.api("POST", "/v1/areas", { body: {} })).status, 400);
+    const p = await h.api("POST", "/v1/projects", { body: { name: "Launch" } });
+    const sec = await h.api("POST", "/v1/sections", { body: { projectId: p.json.id, title: "Prep", notes: "first" } });
+    assert.equal(sec.status, 201);
+    assert.equal(sec.json.projectId, p.json.id);
+    assert.equal((await h.api("GET", `/v1/sections?projectId=${p.json.id}`)).json.total, 1);
+    assert.equal((await h.api("GET", "/v1/sections?projectId=nope")).json.total, 0);
+    assert.equal((await h.api("PATCH", `/v1/sections/${sec.json.id}`, { body: { name: "Preparation" } })).json.title, "Preparation");
+    const t = await h.api("POST", "/v1/tasks", { body: { title: "In section", props: { projectId: p.json.id, sectionId: sec.json.id, areaId: a.json.id } } });
+    assert.equal((await h.api("DELETE", `/v1/sections/${sec.json.id}`)).status, 200);
+    assert.equal((await h.api("GET", `/v1/sections/${sec.json.id}`)).status, 404);
+    assert.equal((await h.api("GET", `/v1/tasks/${t.json.id}`)).json.sectionId, null);
+    assert.equal((await h.api("DELETE", `/v1/areas/${a.json.id}`)).status, 200);
+    assert.equal((await h.api("GET", `/v1/areas/${a.json.id}`)).status, 404);
+    const data = (await h.api("GET", "/v1/data")).json;
+    assert.ok(data.settingsTombstones.areas[a.json.id], "area delete leaves a settings tombstone for sync");
+    await h.api("DELETE", `/v1/tasks/${t.json.id}`); await h.api("DELETE", `/v1/projects/${p.json.id}`); // leave the shared server as it was
+  });
+
   test("quick-add input is parsed with the Trellis parser", async () => {
     const c = await h.api("POST", "/v1/tasks", { body: { input: "Call mom tomorrow 5pm @phone" } });
     assert.equal(c.status, 201);

@@ -9,6 +9,7 @@ const { createService } = require("./service");
 const { createMcpHandler } = require("./mcp");
 const { createBroker } = require("./broker");
 const { buildIcs } = require("./ics");
+const { handleAreasSections } = require("./areas-sections");
 const { readInbound, emailToTask } = require("./email-in");
 const { createLogger, redactPath } = require("./log");
 const T = require("./trellis");
@@ -183,6 +184,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
     }
 
     // ---- projects ----
+    if ((seg[0] === "areas" || seg[0] === "sections") && await handleAreasSections({ M, seg, q, ns, req, res, service, readJson, send, config, truthy })) return;
     if (seg[0] === "projects") {
       const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
       if (seg.length === 1 && M === "GET") {

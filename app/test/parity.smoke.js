@@ -171,7 +171,7 @@ function stubs() {
   /* ---------- sync: two fake devices over MemoryTransport ---------- */
   await ev(() => {
     window.__mem = TrellisSync.MemoryTransport();
-    const B = { tasks: { tb1: { id: "tb1", v: 2, title: "From phone B", status: "next", contexts: [], tags: [], steps: [], reminders: [], links: [], relations: [], createdAt: 1, updatedAt: Date.now() - 1000, deletedAt: null } }, projects: {}, settings: { contexts: ["home", "garden"] } };
+    const B = { tasks: { tb1: { id: "tb1", v: 2, title: "From phone B", status: "next", contexts: [], tags: [], steps: [], reminders: [], links: [], relations: [], createdAt: 1, updatedAt: Date.now() - 120000, deletedAt: null } }, projects: {}, settings: { contexts: ["home", "garden"] } }; // last edited 2 min ago: outside the 30 s delete-vs-live window when B purges it below
     window.__devB = { state: B, meta: { deviceId: "phoneB", deviceName: "Phone B" } };
     registerSyncProvider({ id: "mem-test", label: "Memory (test)", kind: "files", available: () => true, sync: (local, c) => TrellisSync.runFileSync({ transport: __mem, local, deviceId: local.deviceId, since: c.since, now: c.now }) });
   });

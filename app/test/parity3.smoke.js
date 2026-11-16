@@ -33,7 +33,7 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   }, [src, dst, o]);
 
   /* ---------- 19: quick-add token suggestions in the task title and the clarify title ---------- */
-  const tid = await ev(() => createTask({ title: "Fix the gate", status: "next" }).id);
+  const tid = await ev(() => { S.settings.quickAddMode = "trellis"; saveSettings(); return createTask({ title: "Fix the gate", status: "next" }).id; }); // Trellis-style #Project tokens below
   await ev(i => openDrawer(i), tid); await wait();
   ok(await ev(() => $("#d-title").matches(Interact.SUGGEST_SEL)), "the drawer title field is wired to the token suggestions");
   await p.click("#d-title"); await p.keyboard.press("End"); await p.keyboard.type(" @hom"); await wait();

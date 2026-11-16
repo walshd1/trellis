@@ -89,7 +89,8 @@ async function boot(b, opts = {}) {
   await ev(() => closeDrawer()); await wait();
 
   /* ---------- 3. suggestions popup ---------- */
-  await ev(() => go('inbox')); await wait();
+  await ev(() => { S.settings.quickAddMode = 'trellis'; saveSettings(); headKey = null; go('inbox'); }); await wait(); // Trellis-style tokens first; Mindwtr mode below
+
   await p.click('#qa'); await p.type('#qa', 'Buy paint @ho');
   await wait();
   ok(await p.isVisible('#qaTokens'), 'trellis mode: @ opens the suggestion list');

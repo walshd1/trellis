@@ -932,7 +932,7 @@ const { QuickAdd, Filter } = (() => {
       const nonEmpty = lines.map(l => l.trim().replace(MARKER, "").trim()).filter(Boolean);
       if (!nonEmpty.length) return [];
       if (/\n[ \t]*\n/.test(raw.trim())) { const line = nonEmpty.join(" "); return [{ line, depth: 0, parent: null, parsed: parse(line, opts) }]; }
-      return nonEmpty.map(line => ({ line, depth: 0, parent: null, parsed: parse(line, opts) }));
+      // otherwise one task per line; indentation still makes subtasks (a Trellis feature in every token style)
     }
     const out = [], stack = []; // stack of {indent, index}
     raw.split("\n").forEach(l => {

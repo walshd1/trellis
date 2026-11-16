@@ -7,7 +7,7 @@ const path = require('path');
   await p.goto('file://' + path.resolve(__dirname, '../index.html'));
   await p.waitForTimeout(600);
   const add = async (t) => { await p.fill('#qa', t); await p.press('#qa', 'Enter'); await p.waitForTimeout(120); };
-  await p.evaluate(() => { location.hash = 'inbox'; }); await p.waitForTimeout(200);
+  await p.evaluate(() => { S.settings.quickAddMode = 'trellis'; saveSettings(); location.hash = 'inbox'; }); await p.waitForTimeout(200); // Trellis-style tokens; Mindwtr style: mindwtr-gaps.smoke.js
   await add('Call mom tomorrow 5pm p1 #Family @phone every week ~15m *');
   await add('Buy sun cream');
   await p.fill('#qa', 'Plan trip\n  Book flights\n  Book hotel'); await p.press('#qa', 'Enter'); await p.waitForTimeout(200);
