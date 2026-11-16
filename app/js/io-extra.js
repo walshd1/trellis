@@ -748,7 +748,10 @@ if (typeof module !== "undefined") module.exports = IOX;
       toast(IT("saved", "Saved {name}", { name: filename }));
     } catch (e) { toast(IT("notSaved", "The file wasn't saved.")); }
   }
-  const dataNow = () => ({ tasks: Object.values(S.tasks).filter(t => !t.deletedAt), projects: Object.values(S.projects).filter(p => !p.deletedAt), areas: S.settings.areas || [] });
+  // Exports cover every workspace (js/org-extra.js) unless "Only the open workspace" is ticked (per device).
+  const wsOnly = () => typeof lpGet === "function" && lpGet("ioExpWsOnly", false) === true && typeof OrgWs !== "undefined" && OrgWs.multi();
+  const everyWs = () => (typeof allWorkspacesData === "function" ? allWorkspacesData() : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings });
+  const dataNow = () => { const d = wsOnly() ? { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: Array.from(S.settings.areas || []) } : everyWs(); return { tasks: d.tasks.filter(t => !t.deletedAt), projects: d.projects.filter(p => !p.deletedAt), areas: d.areas || [] }; };
   const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
 
   /* ---------- importers: reading files ---------- */
@@ -797,7 +800,8 @@ if (typeof module !== "undefined") module.exports = IOX;
   }
 
   /* ---------- importers: matching, apply, undo ---------- */
-  function extIndex() { const m = new Map(); Object.values(S.tasks).forEach(t => { if (!t.deletedAt && t.ext && t.ext.system) m.set(t.ext.system + "\u0001" + t.ext.id, t); }); return m; }
+  // dedupe against every workspace (js/org-extra.js); new items land in the open one
+  function extIndex() { const m = new Map(); everyWs().tasks.forEach(t => { if (!t.deletedAt && t.ext && t.ext.system) m.set(t.ext.system + "\u0001" + t.ext.id, t); }); return m; }
   function existingFor(pt, idx) { if (pt.matchId && S.tasks[pt.matchId] && !S.tasks[pt.matchId].deletedAt) return S.tasks[pt.matchId]; return pt.ext ? idx.get(pt.ext.system + "\u0001" + pt.ext.id) || null : null; }
   const liveProjects = () => Object.values(S.projects).filter(p => !p.deletedAt);
   const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
@@ -955,6 +959,7 @@ if (typeof module !== "undefined") module.exports = IOX;
   ACT["io-export-taskpaper"] = () => deliver(`trellis-${today()}.taskpaper`, IOX.toTaskPaper(dataNow(), { includeDone: lpOk && lpGet("ioExpDone", false) }), "text/plain");
   ACT["io-export-html"] = () => deliver(`trellis-${today()}.html`, IOX.toHTML(dataNow(), { includeDone: lpOk && lpGet("ioExpDone", false), now: new Date(), title: IT("htmlTitle", "Trellis tasks") }), "text/html");
   ACT["io-exp-done"] = el => { if (lpOk) lpSet("ioExpDone", el.checked || null); };
+  ACT["io-exp-ws"] = el => { if (lpOk) lpSet("ioExpWsOnly", el.checked || null); };
   ACT["io-export-todoist"] = () => {
     const d = dataNow(); const used = new Set(); const files = [];
     const add = (name, csv) => { let n = safeName(name), i = 2; while (used.has(n.toLowerCase())) n = `${safeName(name)} ${i++}`; used.add(n.toLowerCase()); files.push({ name: n + ".csv", data: csv }); };
@@ -993,7 +998,7 @@ if (typeof module !== "undefined") module.exports = IOX;
   async function metaPut(v) { const d = await db(); if (d) await tx(d, "meta", "readwrite", s => s.put(v)); }
   async function metaDel(id) { const d = await db(); if (d) await tx(d, "meta", "readwrite", s => s.delete(id)); }
   async function loadList() { const rows = await bkAll(); W.list = rows.map(r => ({ id: r.id, at: r.at, label: r.label, counts: r.counts, size: r.size })); return W.list; }
-  const payload = () => JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings });
+  const payload = () => { const d = everyWs(); return JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }); }; // every workspace
   let busy = null;
   async function runBackup(reason) {
     if (busy) return busy;
@@ -1002,7 +1007,7 @@ if (typeof module !== "undefined") module.exports = IOX;
       const data = payload(); const hash = IOX.fnv(JSON.stringify([S.tasks, S.projects, S.settings.areas || []])); // settings hold volatile bookkeeping (digestFired…)
       if (reason !== "manual" && rows[0] && rows[0].hash === hash) { if (lpOk) lpSet("ioBackupAt", Date.now()); return null; }
       const r = { id: newId(), at: Date.now(), label: reason === "manual" ? "manual" : "auto", hash, size: data.length, data,
-        counts: { tasks: Object.values(S.tasks).filter(t => !t.deletedAt).length, projects: Object.values(S.projects).filter(p => !p.deletedAt).length } };
+        counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(everyWs()) };
       await bkPut(r);
       const { drop } = IOX.rotate(rows.concat(r), c.keep); for (const x of drop) await bkDel(x.id);
       if (lpOk) lpSet("ioBackupAt", r.at); W.backups++;
@@ -1045,17 +1050,18 @@ if (typeof module !== "undefined") module.exports = IOX;
     const r = (await bkAll()).find(x => x.id === el.dataset.v); if (!r) return;
     const v = Importers.backup(r.data); if (!v.ok) return toast(v.error);
     if (typeof recoverySnapshot === "function") recoverySnapshot("Before restoring a backup");
-    const prev = JSON.parse(JSON.stringify({ tasks: Object.values(S.tasks), projects: Object.values(S.projects), settings: S.settings }));
+    const prev = JSON.parse(JSON.stringify((d => ({ tasks: d.tasks, projects: d.projects, settings: d.settings }))(everyWs())));
     replaceAll(v.data);
     toast(IT("bkRestored", "Restored the backup from {when}", { when: new Date(r.at).toLocaleString() }), () => replaceAll(prev));
     refresh();
   });
   function replaceAll(d) {
     const byId = l => { const o = {}; (l || []).forEach(x => { o[x.id] = x; }); return o; };
-    const tasks = byId(d.tasks), projects = byId(d.projects);
-    Object.values(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); });
-    Object.values(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
-    const settings = Object.assign(defaultSettings(), d.settings || S.settings); if (Array.isArray(d.areas)) settings.areas = d.areas;
+    const keep = typeof keepOtherWorkspaces === "function" ? keepOtherWorkspaces : (n, x) => x; const recs = typeof ownRecords === "function" ? ownRecords : c => Object.values(c);
+    const tasks = keep("tasks", byId(d.tasks)), projects = keep("projects", byId(d.projects));
+    recs(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace: a full backup replaces them all
+    recs(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
+    const settings = keep("settings", Object.assign(defaultSettings(), d.settings || S.settings)); if (Array.isArray(d.areas)) settings.areas = d.areas;
     S.tasks = tasks; S.projects = projects; S.settings = settings;
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     if (typeof migrateIfNeeded === "function") migrateIfNeeded();
@@ -1087,6 +1093,7 @@ if (typeof module !== "undefined") module.exports = IOX;
     const projects = liveProjects().filter(p => p.status !== "archived").sort((a, b) => a.name.localeCompare(b.name));
     return `<p class="muted io-small">${esc(IT("expSub", "Take your tasks to other apps or onto paper. These exports include open tasks; tick the box to add completed ones to TaskPaper and HTML."))}</p>
     <label class="switch"><input type="checkbox" data-act-change="io-exp-done" ${lpOk && lpGet("ioExpDone", false) ? "checked" : ""}><span>${esc(IT("expDone", "Include completed tasks"))}</span></label>
+    ${typeof OrgWs !== "undefined" && OrgWs.multi() ? `<label class="switch"><input type="checkbox" data-act-change="io-exp-ws" ${wsOnly() ? "checked" : ""}><span>${esc(IT("expWsOnly", "Only the open workspace (otherwise every workspace)"))}</span></label>` : ""}
     <div class="fl-inline io-btns"><button type="button" class="btn sm" data-act="io-export-taskpaper">${ic("note")}${esc(IT("expTp", "Export TaskPaper"))}</button><button type="button" class="btn sm" data-act="io-export-html">${ic("note")}${esc(IT("expHtml", "Export HTML (printable)"))}</button><button type="button" class="btn sm" data-act="io-export-todoist">${ic("archive")}${esc(IT("expTd", "Export Todoist CSV (ZIP, one file per project)"))}</button></div>
     <div class="fl-inline io-btns"><label class="io-field">${esc(IT("tplLabel", "Project template"))}<select class="ctl" data-io-tpl>${projects.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("") || `<option value="">${esc(IT("tplNone", "No projects yet"))}</option>`}</select></label><button type="button" class="btn sm" data-act="io-export-template" ${projects.length ? "" : "disabled"}>${ic("table")}${esc(IT("expTpl", "Export as Todoist template (CSV)"))}</button></div>
     <p class="muted io-small">${esc(IT("expTdSub", "Todoist imports these files with “Import from template”; Trellis re-imports them with the Todoist importer. Templates leave out dates and assignees."))}</p>`;

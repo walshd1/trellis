@@ -851,7 +851,8 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     if (typeof palScopedItems === "function") { const sc = palScopedItems(q); if (sc) return sc; } // scoped search (+project *label …), js/ui-sp-vik.js
     const groups = ["Contextual", "Navigate", "Create", "Tasks"]; const lim = q.trim() ? 8 : 6;
     let scored = palAll().map(it => Object.assign(it, { score: P.fuzzyScore(q, it.label + " " + it.hint) })).filter(it => it.score > 0);
-    if (q.trim()) all().filter(t => !isDoneStatus(t) || q.length > 2).forEach(t => { const s = P.fuzzyScore(q, t.title); if (s >= 300) scored.push({ group: "Tasks", label: t.title, hint: STATUS[t.status], score: s, run: () => openDrawer(t.id) }); });
+    const wsHint = t => { const n = typeof wsTaskHint === "function" ? wsTaskHint(t) : ""; return n ? " · " + n : ""; }; // js/org-extra.js: "Search all workspaces"
+    if (q.trim()) (typeof wsSearchTasks === "function" ? wsSearchTasks() : all()).filter(t => !isDoneStatus(t) || q.length > 2).forEach(t => { const s = P.fuzzyScore(q, t.title); if (s >= 300) scored.push({ group: "Tasks", label: t.title, hint: STATUS[t.status] + wsHint(t), score: s, run: () => openDrawer(t.id) }); });
     const out = [];
     groups.forEach(g => { out.push(...scored.filter(x => x.group === g).sort((a, b) => b.score - a.score).slice(0, g === "Contextual" && !q.trim() ? 8 : lim)); });
     return out;
@@ -867,7 +868,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   function palRun(i) { const it = PAL[i]; if (!it) return; closeModal(); try { it.run(); } catch (e) { console.error(e); toast("That command didn't work. Try again."); } }
   function openPalette() {
     ui().palSel = 0;
-    openModal(`<div class="pl-pal"><input id="pl-pal-q" class="ctl" placeholder="Type a command, a page or a task…" aria-label="Command palette" autocomplete="off" role="combobox" aria-controls="pl-pal-list" aria-expanded="true"><div id="pl-pal-list" class="pl-pal-list" role="listbox"></div><p class="muted pl-small pl-pal-foot">↑ ↓ to move · Enter to run · Esc to close</p></div>`);
+    openModal(`<div class="pl-pal"><input id="pl-pal-q" class="ctl" placeholder="Type a command, a page or a task…" aria-label="Command palette" autocomplete="off" role="combobox" aria-controls="pl-pal-list" aria-expanded="true"><div id="pl-pal-list" class="pl-pal-list" role="listbox"></div><p class="muted pl-small pl-pal-foot">↑ ↓ to move · Enter to run · Esc to close</p>${typeof wsPalToggleHTML === "function" ? wsPalToggleHTML() : ""}</div>`);
     const md = $("#modalWrap .modal"); if (md) md.classList.add("pl-pal-modal");
     palRender("");
   }

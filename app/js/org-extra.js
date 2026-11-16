@@ -304,10 +304,18 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   };
   /** Records carried over by a restore: when the incoming collection holds only the open workspace (an older or
    *  single-workspace backup), the other workspaces' records are kept; a full backup replaces everything. */
+  let carried = false;
   window.wsCarryOver = function (name, incoming) {
+    if (name === "settings") { // called last: a restore that kept other workspaces' records keeps their workspace entries too
+      const did = carried; carried = false;
+      if (!did || !incoming || typeof incoming !== "object") return incoming;
+      const inc = Array.isArray(incoming.workspaces) ? incoming.workspaces.slice() : [];
+      ensureDefaultEntry().forEach(w => { if (!inc.some(x => x && x.id === w.id)) inc.push(w); });
+      incoming.workspaces = inc; return incoming;
+    }
     const prev = S[name]; if (!incoming || !prev || prev === incoming || !multi()) return incoming;
     const act = activeWs();
-    if (!allRecords(incoming).some(r => wsOf(r) !== act)) allRecords(prev).forEach(r => { if (r.id && wsOf(r) !== act && !own(incoming, r.id)) incoming[r.id] = r; });
+    if (!allRecords(incoming).some(r => wsOf(r) !== act)) allRecords(prev).forEach(r => { if (r.id && wsOf(r) !== act && !own(incoming, r.id)) { incoming[r.id] = r; carried = true; } });
     return incoming;
   };
   // Hooks: render (every redraw), saves (stamp new records), persist (hide records that arrive for other workspaces)

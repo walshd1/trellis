@@ -794,7 +794,7 @@ const Integrations = (() => {
       const jql = buildJql(c.jql || JQL_DEFAULT, keys);
       const issues = normalizeIssues(await callJira("searchJiraIssuesUsingJql", { cloudId: c.cloudId, jql, maxResults: 100, searchFields: ["summary", "status", "duedate", "priority", "description", "updated", "project", "issuetype"] }, { read: true, essential: ["jql"] }), c.siteUrl)
         .filter(is => !keys.length || keys.includes(is.projectKey));
-      const plan = planJiraSync(issues, Object.values(S.tasks));
+      const plan = planJiraSync(issues, allWorkspacesData().tasks); // linked tasks in every workspace (no duplicates)
       const r = applyOps(plan.ops);
       const w = cfgW(); w.lastSync = Date.now(); saveSettings();
       UI().result = Object.assign(r, { unchanged: plan.unchanged, conflicts: plan.conflicts, total: issues.length, at: Date.now() });
@@ -975,7 +975,7 @@ const Integrations = (() => {
     if (kind === "omniplan") return omniplanCSV(text, { fileName: name });
     return { error: "Unknown import type." };
   }
-  function findExt(ext) { return ext && all().find(x => x.ext && x.ext.system === ext.system && String(x.ext.id) === String(ext.id)); }
+  function findExt(ext) { return ext && allWorkspacesData().tasks.filter(t => !t.deletedAt).find(x => x.ext && x.ext.system === ext.system && String(x.ext.id) === String(ext.id)); }
   function previewModal() {
     const pd = S.ui.intPending; if (!pd) return;
     const pl = pd.plan;

@@ -72,17 +72,17 @@
     if (!S.ready) return null;
     const list = recList(); const last = list[list.length - 1];
     if (last && last.label === label && Date.now() - last.at < 3000) return last; // one snapshot per action
-    const snap = { id: newId(), at: Date.now(), label: String(label || "Snapshot"), counts: { tasks: Object.values(S.tasks).filter(t => !t.deletedAt).length, projects: Object.values(S.projects).filter(p => !p.deletedAt).length }, data: clone({ tasks: S.tasks, projects: S.projects, settings: S.settings }) };
+    const snap = { id: newId(), at: Date.now(), label: String(label || "Snapshot"), counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(allWorkspacesData()), data: clone({ tasks: S.tasks, projects: S.projects, settings: S.settings }) }; // clone (JSON) keeps every workspace
     list.push(snap); recSave(list); dlog("info", "Recovery snapshot: " + snap.label);
     return snap;
   }
   window.recoverySnapshot = recoverySnapshot;
   window.recoverySnapshots = () => recList().map(s => ({ id: s.id, at: s.at, label: s.label, counts: s.counts }));
   function replaceAll(d) {
-    const tasks = d.tasks || {}, projects = d.projects || {};
-    Object.values(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); });
-    Object.values(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
-    S.tasks = tasks; S.projects = projects; S.settings = Object.assign(defaultSettings(), d.settings || {});
+    const tasks = keepOtherWorkspaces("tasks", d.tasks || {}), projects = keepOtherWorkspaces("projects", d.projects || {});
+    ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace
+    ownRecords(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
+    S.tasks = tasks; S.projects = projects; S.settings = keepOtherWorkspaces("settings", Object.assign(defaultSettings(), d.settings || {}));
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     persistSettings(); headKey = null; S.sel.clear(); scheduleRender();
   }
@@ -136,7 +136,7 @@
      ====================================================================== */
   function retentionEligible(days) {
     const s = Object.assign({}, S.settings, { archiveRetentionDays: days, trashDays: 1e9, autoArchiveDays: null });
-    return Engine.lifecycle(Object.values(S.tasks), {}, new Date(), s).purge.map(id => S.tasks[id]).filter(Boolean);
+    return Engine.lifecycle(allWorkspacesData().tasks, {}, new Date(), s).purge.map(id => S.tasks[id]).filter(Boolean); // every workspace, like the sweep
   }
   window.confirmRetention = v => {
     v = v == null || v === "" ? null : Number(v); const cur = S.settings.archiveRetentionDays || null;
@@ -835,7 +835,7 @@
   }
   window.taskNotesFiles = () => {
     const used = new Set();
-    return Object.values(S.tasks).filter(t => !t.deletedAt).map(t => {
+    return allWorkspacesData().tasks.filter(t => !t.deletedAt).map(t => { // every workspace
       let base = String(t.title || "Untitled").replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled"; let name = base, i = 2;
       while (used.has(name.toLowerCase())) name = `${base} ${i++}`; used.add(name.toLowerCase());
       return { name: `TaskNotes/${name}.md`, data: taskNoteMD(t) };

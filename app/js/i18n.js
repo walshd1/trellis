@@ -2160,7 +2160,7 @@ const I18n = (() => {
     "ox.wsAddPh": "New workspace, e.g. Work",
     "ox.wsAddLabel": "New workspace name",
     "ox.wsAdd": "Add workspace",
-    "ox.wsBackupNote": "Backups and exports from Settings → Data cover the workspace that is open.",
+    "ox.wsBackupNote": "Backups, recovery snapshots and exports from Settings → Data include every workspace, and reminders fire for every workspace.",
     "ox.wsTitle": "Workspaces",
     "ox.wsSwitch": "Workspace",
     "ox.wsMoveTo": "Workspace",
@@ -2430,6 +2430,10 @@ const I18n = (() => {
     "gx.srcTitle": "Issues and Microsoft 365 tasks",
     "gx.autoTitle": "Automatic sync on this page",
     /* gx:end */
+    /* wsx:begin */
+    "ox.wsSearchAll": "Search all workspaces",
+    "io.expWsOnly": "Only the open workspace (otherwise every workspace)",
+    /* wsx:end */
   };
   const LOCALES = { en: EN };
   let lang = "en";

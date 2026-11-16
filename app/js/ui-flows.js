@@ -1071,7 +1071,7 @@ ${text.slice(0, 6000)}`;
   DO["gcal-sync"] = (el) => { if (typeof gcalSyncAll === "function") gcalSyncAll(el); };
 
   /* ---------- data: export / restore ---------- */
-  const exportObj = () => ({ version: 2, exportedAt: new Date().toISOString(), tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings });
+  const exportObj = () => { const d = allWorkspacesData(); return { version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }; }; // every workspace (js/org-extra.js)
   function deliver(filename, data, type) {
     if (CAP.downloads && CAP.downloads.save) {
       Promise.resolve(CAP.downloads.save({ filename, data, mimeType: type })).then(() => toast(`Saved ${filename}`), () => toast("The file wasn't saved."));
@@ -1088,13 +1088,15 @@ ${text.slice(0, 6000)}`;
   };
   DO["export-json"] = () => deliver(`trellis-backup-${T0()}.json`, JSON.stringify(exportObj(), null, 2), "application/json");
   DO["export-mwcsv"] = () => {
-    const csv = Importers.toMindwtrCSV({ tasks: liveTasks(), projects: Object.values(S.projects).filter(p => !p.deletedAt), areas: S.settings.areas || [] });
+    const d = allWorkspacesData(); // every workspace
+    const csv = Importers.toMindwtrCSV({ tasks: d.tasks.filter(t => !t.deletedAt), projects: d.projects.filter(p => !p.deletedAt), areas: d.areas || [] });
     deliver(`trellis-mindwtr-${T0()}.csv`, csv, "text/csv");
   };
   const FL = { snapshot: null, restore: null, plan: null, lastImport: null, csv: null };
   function replaceState(tasks, projects, settings) {
-    Object.values(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); });
-    Object.values(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
+    tasks = keepOtherWorkspaces("tasks", tasks); projects = keepOtherWorkspaces("projects", projects); settings = keepOtherWorkspaces("settings", settings);
+    ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace: a full backup replaces them all
+    ownRecords(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
     S.tasks = tasks; S.projects = projects; S.settings = settings;
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     if (typeof migrateIfNeeded === "function") migrateIfNeeded();
@@ -1173,7 +1175,7 @@ ${text.slice(0, 6000)}`;
   DO["imp-mindwtr"] = async (el) => {
     const [f] = await readFiles(el); if (!f) return;
     const existingIds = new Set(), existingFingerprints = new Set();
-    Object.values(S.tasks).forEach(t => { if (!t.importId) return; (t.importIdKind === "fingerprint" ? existingFingerprints : existingIds).add(t.importId); });
+    allWorkspacesData().tasks.forEach(t => { if (!t.importId) return; /* dedupe across every workspace */ (t.importIdKind === "fingerprint" ? existingFingerprints : existingIds).add(t.importId); });
     const plan = Importers.mindwtrCSV(f.text, { existingIds, existingFingerprints, fileName: f.name });
     if (plan.error) return planError("Mindwtr CSV", plan.error);
     showPlan(plan, "Mindwtr CSV");
@@ -1181,7 +1183,7 @@ ${text.slice(0, 6000)}`;
   DO["imp-dgt"] = async (el) => {
     const f = pickFile(await readFiles(el), /\.json$/i); if (!f) return;
     if (f.zipError) return planError("DGT GTD", f.zipError);
-    const existingIds = new Set(Object.values(S.tasks).filter(t => t.importIdKind === "dgt" && t.importId).map(t => t.importId));
+    const existingIds = new Set(allWorkspacesData().tasks.filter(t => t.importIdKind === "dgt" && t.importId).map(t => t.importId));
     const plan = Importers.dgtGTD(f.text, { existingIds });
     if (plan.error) return planError("DGT GTD", plan.error);
     showPlan(plan, "DGT GTD");
