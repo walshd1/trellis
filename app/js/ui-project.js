@@ -250,7 +250,7 @@
     const nTasks = ts.length;
     let menu = "";
     if (u.confirm === "pcomplete") menu = `<p class="pj-confirm">Complete “${esc(p.name)}”? ${open ? `Its ${open} open task${open === 1 ? "" : "s"} will be marked done.` : "It has no open tasks."}</p><div class="row-btns"><button class="btn primary sm" data-act="pj-complete">Complete project</button><button class="btn sm" data-act="pj-back">Back</button></div>`;
-    else if (u.confirm === "pdel") menu = `<p class="pj-confirm">Delete “${esc(p.name)}”${projectDescendants(p.id).length ? " and its sub-projects" : ""}? It moves to Trash for ${S.settings.trashDays || 90} days.</p><div class="stack"><button class="btn danger sm" data-act="pj-del" data-v="1">Move ${nTasks} task${nTasks === 1 ? "" : "s"} to Trash too</button><button class="btn sm" data-act="pj-del" data-v="0">Keep tasks (unassigned)</button><button class="btn sm" data-act="pj-back">Back</button></div>`;
+    else if (u.confirm === "pdel") menu = `<p class="pj-confirm">Delete “${esc(p.name)}”${projectDescendants(p.id).length ? ` and its ${projectDescendants(p.id).length} sub-project${projectDescendants(p.id).length === 1 ? "" : "s"}` : ""}? It moves to Trash for ${S.settings.trashDays || 90} days.</p><div class="stack"><button class="btn danger sm" data-act="pj-del" data-v="1">Move ${nTasks} task${nTasks === 1 ? "" : "s"} to Trash too</button><button class="btn sm" data-act="pj-del" data-v="0">Keep tasks (unassigned)</button><button class="btn sm" data-act="pj-back">Back</button></div>`;
     else {
       if (!ro) menu += mi("pj-complete-ask", "Complete project", "done") + mi("pj-cancel", "Cancel project", "x");
       if (ro && (p.completedAt || p.cancelled)) menu += mi("pj-reactivate", "Reactivate", "review");
@@ -393,6 +393,7 @@
   }
   const kanbanTasks = (R, v, tasks) => tasks.filter(fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
   function kanbanGroups(R, v, tasks) {
+    if (v.bucketMode === "filter" && typeof kbFilterGroups === "function") return kbFilterGroups(R, v, kanbanTasks(R, v, tasks), fCompile); // Vikunja filter-based buckets (js/ui-sp-vik.js)
     const g = {}; v.buckets.forEach(b => { g[b.id] = []; });
     kanbanTasks(R, v, tasks).forEach(t => { const b = bucketOf(v, t); if (g[b]) g[b].push(t); });
     Object.values(g).forEach(list => list.sort(posCmp(v.id)));
@@ -427,7 +428,7 @@
       const menu = popHTML(pop, `<form data-form="pj-b-limit" data-v="${esc(b.id)}" class="pj-limit"><label class="lbl">WIP limit <input class="ctl sm" type="number" min="0" name="limit" value="${lim || ""}" placeholder="None" aria-label="WIP limit"></label><button class="btn sm">Set</button></form>
         ${mi("pj-b-rename", "Rename", "edit", `data-v="${esc(b.id)}"`)}${mi("pj-b-done", v.doneBucket === b.id ? "Unmark as done column" : "Mark as done column", "done", `data-v="${esc(b.id)}"`)}${def === b.id && v.defaultBucket === b.id ? "" : mi("pj-b-default", "Make default column", "inbox", `data-v="${esc(b.id)}"`)}${mi("pj-b-collapse", "Collapse", "arrowd", `data-v="${esc(b.id)}"`)}
         ${i > 0 ? mi("pj-b-move", "Move left", "", `data-v="${esc(b.id)}" data-d="-1"`) : ""}${i < v.buckets.length - 1 ? mi("pj-b-move", "Move right", "", `data-v="${esc(b.id)}" data-d="1"`) : ""}
-        <div class="pj-sep"></div>${v.buckets.length > 1 ? (u.confirm === "bdel:" + b.id ? `<p class="pj-confirm">Its ${n} task${n === 1 ? "" : "s"} move to the default column.</p><button class="btn danger sm" data-act="pj-b-del" data-v="${esc(b.id)}">Delete column</button>` : mi("pj-b-del-ask", "Delete", "trash", `data-v="${esc(b.id)}"`)) : `<p class="muted pj-confirm">The last column can't be deleted.</p>`}`);
+        ${typeof kbBucketMenuExtra === "function" ? kbBucketMenuExtra(R, v, b) : ""}<div class="pj-sep"></div>${v.buckets.length > 1 ? (u.confirm === "bdel:" + b.id ? `<p class="pj-confirm">Its ${n} task${n === 1 ? "" : "s"} move to the default column.</p><button class="btn danger sm" data-act="pj-b-del" data-v="${esc(b.id)}">Delete column</button>` : mi("pj-b-del-ask", "Delete", "trash", `data-v="${esc(b.id)}"`)) : `<p class="muted pj-confirm">The last column can't be deleted.</p>`}`);
       return `<div class="kb-col ${full ? "is-full" : ""}" data-bucket="${esc(b.id)}">
         <div class="kb-h">${renaming ? `<form data-form="pj-b-name" data-v="${esc(b.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(b.name)}" aria-label="Column name"></form>` : `<button class="kb-name" ${R.ro ? "disabled" : `data-act="pj-b-rename" data-v="${esc(b.id)}"`} title="Rename">${esc(b.name)}</button>`}
           ${count ? `<span class="n kb-count ${full ? "full" : ""}" title="${lim ? `Limit ${lim}` : "Tasks"}">${esc(count)}</span>` : ""}${v.doneBucket === b.id ? `<span class="kb-role" title="Tasks moved here are marked done">${ic("check")}Done</span>` : ""}${def === b.id ? `<span class="kb-role" title="New tasks land here">Default</span>` : ""}
@@ -442,6 +443,7 @@
     const o = realOwner(kind, oid), t = S.tasks[taskId]; if (!o || !t) return false;
     if (kind === "project" && o.status === "archived") return false;
     const v = (o.views || []).find(x => x.id === vid); if (!v || !v.buckets.some(b => b.id === toBucket)) return false;
+    if (v.bucketMode === "filter") { if (typeof kbNoDragNote === "function") kbNoDragNote(); return false; } // filter-based buckets: no dragging
     const R = { kind, o };
     const groups = kanbanGroups(R, v, ownerTasks(kind, o));
     const from = bucketOf(v, t), b = v.buckets.find(x => x.id === toBucket);
@@ -1099,7 +1101,7 @@
 
   /* ---------- saved filter modal ---------- */
   function filterModalHTML(f) {
-    const isNew = !f, u = ui(); f = f || { name: "", description: "", query: "done = false", includeNulls: false, favorite: false };
+    const isNew = !f, u = ui(); f = f || { name: "", description: "", query: "done = false", includeNulls: true, favorite: false }; // Vikunja: "include tasks without a value" starts on
     return `<div class="pj-modal"><h2>${isNew ? "New saved filter" : "Edit saved filter"}</h2><p class="sub">A saved filter shows matching tasks from every project, with its own list, kanban, table and gantt views.</p>
       <form class="stack" data-form="pj-filter" data-id="${isNew ? "" : esc(f.id)}" autocomplete="off">
         <label class="lbl">Name<input class="ctl" name="name" value="${esc(f.name)}" required maxlength="250"></label>

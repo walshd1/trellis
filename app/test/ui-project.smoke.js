@@ -208,6 +208,7 @@ const assert = require('node:assert');
   // 11. saved filter page
   await p.click('[data-act="new-filter"]'); await wait();
   await p.fill('#modalWrap [name="name"]', 'Hot');
+  await p.uncheck('#modalWrap [name="includeNulls"]'); // new filters start with "include tasks without a value" on (Vikunja); this check counts without them
   await p.fill('#modalWrap [name="query"]', 'priority >= 3 && done = false'); await wait();
   ok(await p.$eval('#modalWrap [data-pj-fq-out]', e => /2 matching tasks/.test(e.textContent)), 'live match count in filter modal');
   await p.click('#modalWrap button.primary'); await wait(250);

@@ -444,7 +444,7 @@ const { QuickAdd, Filter } = (() => {
 
   function parse(text, opts) {
     opts = opts || {};
-    const mode = ["trellis", "mindwtr", "vikunja", "todoist", "superprod"].includes(opts.mode) ? opts.mode : "trellis";
+    const mode = ["trellis", "mindwtr", "vikunja", "todoist", "superprod", "ticktick"].includes(opts.mode) ? opts.mode : "trellis";
     const C = makeCtx(opts);
     // Sections store their heading as `title` (older data: `name`); read either.
     const projects = (opts.projects || []).map(p => (p && (p.sections || []).length ? Object.assign({}, p, { sections: p.sections.filter(Boolean).map(x => Object.assign({}, x, { name: x.title || x.name || "" })) }) : p));
@@ -779,6 +779,30 @@ const { QuickAdd, Filter } = (() => {
       // SP "!deadline" (opt-in in SP): "!friday" sets a hard deadline separate from the @ date.
       { let m; const re = /(?<=\s)!(?=\S)/g; while ((m = re.exec(s))) { const at = m.index, got = readDate(s.slice(at + 1)); if (!got.v) { re.lastIndex = at + 1; continue; } deadlineVal = got.v; splice(at, at + 1 + got.end); re.lastIndex = at; } }
       superprod();
+    } else if (mode === "ticktick") {
+      // TickTick smart recognition (behaviour from TickTick's help): ~List, ^Section, #tag, !high/!medium/!low/!none,
+      // natural dates and times, and a time range ("3pm-4pm", "15:00-16:30") that blocks the time on the calendar.
+      take(/(?<=\s)~"([^"]+)"/g, mm => { const p = findBy(projects, mm[1]); if (p) r.projectId = p.id; else { warn(`Unknown list "${mm[1]}"`); return false; } });
+      takeGreedy("~", projects.map(p => p.name), n => { r.projectId = findBy(projects, n).id; }, w => { warn(`Unknown list "${w}"`); return false; });
+      {
+        const secs = r.projectId ? ((projects.find(x => x.id === r.projectId) || {}).sections || []).map(x => Object.assign({ pid: r.projectId }, x)) : [].concat(...projects.map(p => (p.sections || []).map(x => Object.assign({ pid: p.id }, x))));
+        takeGreedy("^", secs.map(x => x.name), n => { const hits = secs.filter(x => x.name === n); if (hits.length === 1 || r.projectId) { r.sectionId = hits[0].id; r.projectId = hits[0].pid; } else warn(`Section "${n}" exists in several lists; add the list too`); }, w => { warn(`Unknown section "${w}"`); return false; });
+      }
+      take(/(?<=\s)!(high|medium|med|low|none)(?=\s)/gi, mm => { r.priority = { high: 3, medium: 2, med: 2, low: 1, none: 0 }[mm[1].toLowerCase()]; });
+      take(/(?<=\s)#([\p{L}\p{N}_\-/.]+)/gu, mm => addTag(mm[1]));
+      const TM = "(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a|p)?";
+      take(new RegExp(`(?<=\\s)(?:from\\s+)?${TM}\\s*(?:-|–|to|until)\\s*${TM}(?=[\\s,.;]|$)`, "gi"), mm => {
+        const [, h1, m1, a1, h2, m2, a2] = mm;
+        if (!a1 && !a2 && !m1 && !m2) return false; // "2-3" stays text
+        const to24 = (h, ap) => { h = +h; if (!ap) return h; ap = ap[0].toLowerCase(); return ap === "p" ? (h % 12) + 12 : h % 12; };
+        let s1 = to24(h1, a1 || a2) * 60 + +(m1 || 0); const s2 = to24(h2, a2 || a1) * 60 + +(m2 || 0);
+        if (!a1 && a2 && s1 >= s2) s1 -= 12 * 60; // "11-1pm" → 11am to 1pm
+        if (s1 < 0 || s2 > 24 * 60 || s2 <= s1 || +h1 > 24 || +h2 > 24) return false;
+        r.__range = [s1, s2];
+      });
+      scanRepeat();
+      repeatModifiers();
+      scanDates();
     } else { // todoist
       take(/(?<=\s)#([^\s#@+]+)/, mm => { const p = findProjectPrefix(mm[1]); if (p) r.projectId = p.id; else r.newProjectName = mm[1].replace(/_/g, " "); });
       // "/Section" after "#Project": only names of that project's sections count (other "/words" stay in the title).
@@ -786,6 +810,9 @@ const { QuickAdd, Filter } = (() => {
       take(/(?<=\s)@([\p{L}\p{N}_\-/]+)/gu, mm => addTag(mm[1]));
       takeGreedy("+", people, n => { r.assignee = n; }, w => { r.assignee = w.replace(/_/g, " "); });
       take(/(?<=\s)[pP]([1-4])(?=\s)/, mm => { r.priority = TODOIST_P[mm[1]]; });
+      // Reminders: "!3pm", "!15:30", "!30 min before", "!1h before" (before the task's time)
+      take(/(?<=\s)!(\d+)\s*(m|mins?|minutes?|h|hrs?|hours?|d|days?)(\s+before)?(?=[\s,.;]|$)/gi, mm => { pendingRem.push({ kind: "r", val: mm[1] + mm[2][0].toLowerCase(), raw: mm[0], before: true }); });
+      take(/(?<=\s)!(\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2})(?=[\s,.;]|$)/gi, mm => { pendingRem.push({ kind: "r", val: mm[1].replace(/\s+/g, "").toLowerCase(), raw: mm[0] }); });
       // Duration: "for 45 min", "for 1h", "for 1h 30m" (sets the estimate)
       take(/(?<=\s)for\s+(\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|m|mins?|minutes?)(?:\s*\d+\s*(?:m|mins?|minutes?))?)(?=[\s,.;]|$)/gi, mm => { const d = parseDur(mm[1].replace(/\s+(?=[a-z])/gi, ""), false); if (!d) return false; r.estimate = d; });
       scanRepeat();
@@ -847,6 +874,12 @@ const { QuickAdd, Filter } = (() => {
       }
     }
 
+    // TickTick time range: start and end on the typed day (today if none); the task is due that day.
+    if (r.__range) {
+      const [a, b] = r.__range; delete r.__range;
+      const day = r.due ? r.due.slice(0, 10) : ymd(C.today), hhmm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+      r.start = `${day}T${hhmm(a)}`; r.end = `${day}T${hhmm(b)}`; r.estimate = b - a; r.due = day;
+    }
     // ---- reminders ----
     const dueTimed = r.due && r.due.length > 10, startTimed = r.start && r.start.length > 10;
     const putBack = [];
@@ -857,12 +890,13 @@ const { QuickAdd, Filter } = (() => {
         if ((m = /^(\d+)([mhdw])$/.exec(v))) {
           const off = +m[1] * UNIT_MIN[m[2]];
           if (dueTimed) r.reminders.push({ id: rid(), type: "rel", anchor: "due", offsetMin: -off });
+          else if (p.before && r.planned && r.planned.length > 10) { const t = new Date(toDate(r.planned).getTime() - off * 60000); r.reminders.push({ id: rid(), type: "abs", at: ymd(t) + "T" + hm(t) }); } // Todoist "!30 min before" a dated (planned) task
           else { const t = new Date(C.now.getTime() + off * 60000); r.reminders.push({ id: rid(), type: "abs", at: ymd(t) + "T" + hm(t) }); }
           continue;
         }
         const t = matchStart(TIME_PATS, v, C);
         if (t && t.len === v.length) {
-          let day = r.due ? toDate(r.due.slice(0, 10)) : resolveTimeOnly(t.val, C);
+          let day = r.due ? toDate(r.due.slice(0, 10)) : r.planned ? toDate(r.planned.slice(0, 10)) : resolveTimeOnly(t.val, C);
           r.reminders.push({ id: rid(), type: "abs", at: ymd(day) + "T" + t.val });
           continue;
         }
@@ -966,6 +1000,7 @@ const { QuickAdd, Filter } = (() => {
     ["/template:Name", "Create from a saved template"],
   ];
   function help(mode) {
+    if (mode === "ticktick") return TICKTICK_HELP.concat(DATE_HELP, COMMON_HELP);
     if (mode === "mindwtr") return [
       ["@context · @work/meetings · @\"two words\"", "Context (nested with /)"],
       ["#tag · #\"two words\"", "Tag"],
@@ -1026,6 +1061,15 @@ const { QuickAdd, Filter } = (() => {
     ].concat(DATE_HELP, COMMON_HELP);
   }
 
+  const TICKTICK_HELP = [
+    ["~List", "List (project)"],
+    ["^Section", "Section of the list"],
+    ["#tag", "Tag"],
+    ["!high · !medium · !low · !none", "Priority"],
+    ["tomorrow 3pm · next fri", "Date and time"],
+    ["3pm-4pm · 15:00-16:30", "Time range: start and end on that day"],
+    ["every monday · daily", "Repeat"],
+  ];
   const parseDate = (text, now, settings) => {
     const C = makeCtx({ now, settings });
     const v = parseDatePhrase(text, C);
@@ -1044,7 +1088,7 @@ const { QuickAdd, Filter } = (() => {
   function fctx(ctx) {
     ctx = ctx || {};
     const now = ctx.now instanceof Date ? ctx.now : new Date();
-    return { now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis" };
+    return { now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis" };
   }
   // Project ids matching a name or id, plus all their descendants.
   function projectIds(F, v) {
@@ -1060,9 +1104,12 @@ const { QuickAdd, Filter } = (() => {
   VK_FIELDS.forEach(f => { VK_ALIAS[f.toLowerCase()] = f; VK_ALIAS[f.replace(/[A-Z]/g, c => "_" + c.toLowerCase())] = f; });
   const MW_KEYS = ["status", "context", "tag", "assigned", "person", "project", "area", "location", "where", "id", "due", "planned", "start", "created", "updated", "review"];
 
+  // Todoist phrases ("due before: …", "date: …", "assigned to: …") would otherwise look like Mindwtr key:value terms.
+  const TODOIST_PHRASE = /(?:^|[\s(!&|,])(?:(?:date|due|deadline|created)\s+(?:before|after)\s*:|date\s*:|assigned\s+(?:to|by)\s*:)[^&|()!,]*/gi;
   function dialect(q) {
     q = String(q || "");
     if (/&&|\|\|/.test(q)) return "vikunja";
+    q = q.replace(TODOIST_PHRASE, " ");
     const fields = Object.keys(VK_ALIAS).join("|");
     if (new RegExp(`(?:^|[\\s(])(?:${fields})\\s*(?:!=|>=|<=|=|>|<|\\s+(?:like|in|not\\s+in)\\s)`, "i").test(q)) return "vikunja";
     // near-miss field names still pick the dialect so validate() can say "Did you mean …?"
@@ -1365,6 +1412,66 @@ const { QuickAdd, Filter } = (() => {
     return { fn, errors, wantsDone: /\b(done|archived)\b/i.test(q) };
   }
 
+  /* ---- Todoist filter extras (trellis dialect, every quick-add mode) ----
+     ##Project (and its sub-projects), /Section (and /* = any section), date before:/after:/:, due before:/after:,
+     deadline before:/after:, created before:/after:/:, assigned to: me|others|<name>, assigned, subtask, no time,
+     no deadline, no priority, next N days, #Inbox. "*" in a name is a wildcard. Returns null for other atoms. */
+  function todoistAtom(a, F, errors) {
+    let m;
+    const dayOf = v => (v ? String(v).slice(0, 10) : null);
+    const pat = v => { const n = norm(v); if (!n.includes("*")) return x => { const y = norm(x); return y === n || y.startsWith(n); }; const re = new RegExp("^" + n.split("*").map(escRe).join(".*") + "$"); return x => re.test(norm(x)); };
+    if (a.startsWith("##") && a.length > 2) {
+      const v = a.slice(2).trim(), test = pat(v), ids = new Set();
+      Object.keys(F.projects).forEach(id => { if (test(F.projects[id].name)) projectIds(F, id).forEach(x => ids.add(x)); });
+      return t => ids.has(t.projectId);
+    }
+    if (a === "#inbox" && !Object.keys(F.projects).some(id => norm(F.projects[id].name) === "inbox")) return t => !t.projectId && t.status === "inbox";
+    if (a[0] === "/" && a.length > 1) {
+      const v = a.slice(1).trim();
+      if (v === "*") return t => !!(t.sectionId && F.sections[t.sectionId] != null);
+      const test = pat(v); return t => !!t.sectionId && F.sections[t.sectionId] != null && test(F.sections[t.sectionId]);
+    }
+    const C = makeCtx({ now: F.now, settings: { weekStart: F.ws } });
+    const bound = raw => {
+      const v = raw.trim(); if (!v) return null;
+      const k = /^([+-]?)(\d+)\s*(days?|weeks?|hours?)$/.exec(v);
+      if (k) { const n = (k[1] === "-" ? -1 : 1) * +k[2]; if (/^h/.test(k[3])) { const d = new Date(F.now.getTime() + n * 3600000); return ymd(d) + "T" + hm(d); } return ymd(addD(F.today, /^w/.test(k[3]) ? 7 * n : n)); }
+      if (v === "yesterday") return ymd(addD(F.today, -1));
+      const p = parseDatePhrase(v, C); if (!p) return null;
+      return ymd(p.date || resolveTimeOnly(p.time, C)) + (p.time ? "T" + p.time : "");
+    };
+    const cmp = (val, op, b) => { if (!val) return false; val = String(val); const timed = b.length > 10 && val.length > 10; const x = timed ? val.slice(0, 16) : dayOf(val), y = timed ? b : b.slice(0, 10); return op === "before" ? x < y : op === "after" ? x > y : x === y; };
+    if ((m = /^(date|due|deadline|created)\s*(before|after)?\s*:\s*(.+)$/.exec(a))) {
+      const field = m[1], op = m[2] || "on", b = bound(m[3]);
+      if (field === "due" && op === "on") return null; // "due:" belongs to the Mindwtr dialect
+      if (!b) { errors.push(`Couldn't read the date '${m[3].trim()}' in ${field} ${m[2] ? m[2] + ":" : ":"}. Try today, next monday, Nov 20 or -7 days.`); return () => false; }
+      if (field === "created") return t => !!t.createdAt && cmp(ymd(new Date(t.createdAt)), op, b);
+      if (field === "deadline") return t => cmp(t.due, op, b);
+      return t => cmp(t.due, op, b) || cmp(t.planned, op, b);
+    }
+    if ((m = /^assigned\s+to\s*:\s*(.+)$/.exec(a))) {
+      const who = m[1].trim();
+      if (who === "me") return t => !t.assignee || lc(t.assignee) === "me";
+      if (who === "others" || who === "anyone") return t => !!t.assignee && lc(t.assignee) !== "me";
+      return t => !!t.assignee && lc(t.assignee).startsWith(who);
+    }
+    if (a === "assigned" || /^assigned\s+by\s*:/.test(a)) return t => !!t.assignee;
+    if (a === "subtask" || a === "subtasks") return t => (t.relations || []).some(r => r.kind === "parenttask");
+    if (a === "no time") return t => { const d = t.due || t.planned; return !!d && String(d).length <= 10; };
+    if (a === "no deadline") return t => !t.due;
+    if (a === "no labels" || a === "no tags") return t => !(t.tags || []).length;
+    if (a === "no priority") return t => !(t.priority > 1);
+    if ((m = /^next\s+(\d+)\s*days?$/.exec(a))) { const T = F.T, e = ymd(addD(F.today, +m[1])); const inR = d => !!d && d >= T && d <= e; return t => inR(dayOf(t.due)) || inR(dayOf(t.planned) && dayOf(t.planned) < T ? T : dayOf(t.planned)); }
+    if (a === "all" || a === "view all") return () => true;
+    return null;
+  }
+  /** Split a query on top-level commas (Todoist: one list per part). Commas inside quotes or parentheses don't split. */
+  function splitLists(q) {
+    const out = []; let cur = "", depth = 0, inQ = false;
+    for (let i = 0; i < q.length; i++) { const ch = q[i]; if (ch === '"') inQ = !inQ; else if (!inQ && ch === "(") depth++; else if (!inQ && ch === ")") depth--; if (ch === "," && !inQ && depth <= 0) { out.push(cur); cur = ""; continue; } cur += ch; }
+    out.push(cur); return out.map(x => x.trim());
+  }
+
   /* ---- trellis dialect (legacy app behaviour) ---- */
   function compileTrellis(q, F) {
     const errors = [];
@@ -1388,6 +1495,7 @@ const { QuickAdd, Filter } = (() => {
     const atom = raw => {
       const a = raw.trim().toLowerCase(); let m;
       if (!a || a === ")" || a === "&" || a === "|") return () => true;
+      const tdx = todoistAtom(a, F, errors); if (tdx) return tdx;
       // Date words look at the deadline (due) and the planned day (Todoist "date", Things When, SP planned): a planned
       // day in the past rolls to today, as in the Today view. Overdue is about deadlines only.
       const plannedDay = t => { const d = dayOf(t.planned); return d && d < T ? T : d; };
@@ -1433,7 +1541,7 @@ const { QuickAdd, Filter } = (() => {
       if (a === "no project") return t => !t.projectId;
       if (a === "no context") return t => !(t.contexts || []).length;
       if (a === "no tag" || a === "no label") return t => !(t.tags || []).length;
-      const w = a.replace(/^search:/, "").replace(/^"(.*)"$/, "$1");
+      const w = a.replace(/^search:\s*/, "").replace(/^"(.*)"$/, "$1");
       return t => textOf(t).includes(w);
     };
     const fn = toks.length ? expr() : () => true;
@@ -1444,6 +1552,14 @@ const { QuickAdd, Filter } = (() => {
     const q = String(query == null ? "" : query);
     const F = fctx(ctx);
     const d = dialect(q);
+    // Todoist: "today, overdue" shows one list per comma-separated part (a Mindwtr "status:next,waiting" keeps its comma).
+    if (d !== "vikunja" && q.includes(",")) {
+      const parts = splitLists(q);
+      if (parts.length > 1 && parts.every(Boolean) && (d === "trellis" || /,\s/.test(q))) {
+        const cs = parts.map(p => Object.assign(compileQuery(p, ctx), { query: p }));
+        return { dialect: d, errors: [].concat(...cs.map(c => c.errors)), parts: cs.map(c => ({ query: c.query, test: c.test })), test: task => cs.some(c => c.test(task)) };
+      }
+    }
     const c = d === "vikunja" ? compileVikunja(q, F) : d === "mindwtr" ? compileMindwtr(q, F) : compileTrellis(q, F);
     const fn = c.fn;
     return {

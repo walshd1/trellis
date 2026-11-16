@@ -18,36 +18,37 @@ Scope: everything one person uses. Plugins, OS-level tray/global hotkeys, lock s
 
 | Status | Rows |
 |---|---|
-| Present | 131 |
-| Partial | 39 |
-| Missing | 20 |
+| Present | 160 |
+| Partial | 22 |
+| Missing | 8 |
 | Different by design | 9 |
 | N/A (web) | 3 |
 | Native — not testable here | 0 |
 | **Total rows** | **202** |
 
-- **Coverage = Present ÷ (all − N/A − Native) = 131 ÷ 199 = 65.8%**
-- **Coverage incl. partial = (Present + 0.5 × Partial) ÷ 199 = 75.6%**
+- **Coverage = Present ÷ (all − N/A − Native) = 160 ÷ 199 = 80.4%**
+- **Coverage incl. partial = (Present + 0.5 × Partial) ÷ 199 = 85.9%**
+- Re-scored on 2026-11-16 after the gap work (see *Closed after the audit*); rows marked **Present (fixed)** count as Present.
 - Tests run: 150 (every Present row has one; 19 more confirm a Partial/Missing gap). All 150 passed in the final run.
 
 ## Group breakdown
 
 | Group | Rows | Present | Partial | Missing | Different | N/A | Native | Coverage | Incl. partial |
 |---|---|---|---|---|---|---|---|---|---|
-| Capture & short syntax | 24 | 16 | 2 | 5 | 1 | 0 | 0 | 66.7% | 70.8% |
-| Today & daily planning | 12 | 7 | 4 | 0 | 1 | 0 | 0 | 58.3% | 75.0% |
-| Planner & schedule | 12 | 7 | 4 | 1 | 0 | 0 | 0 | 58.3% | 75.0% |
-| Task attributes | 30 | 20 | 6 | 2 | 2 | 0 | 0 | 66.7% | 76.7% |
-| Subtasks | 10 | 7 | 1 | 2 | 0 | 0 | 0 | 70.0% | 75.0% |
-| Repeating tasks | 15 | 9 | 5 | 0 | 1 | 0 | 0 | 60.0% | 76.7% |
-| Time tracking | 15 | 10 | 1 | 3 | 1 | 0 | 0 | 66.7% | 70.0% |
+| Capture & short syntax | 24 | 21 | 2 | 0 | 1 | 0 | 0 | 87.5% | 91.7% |
+| Today & daily planning | 12 | 11 | 0 | 0 | 1 | 0 | 0 | 91.7% | 91.7% |
+| Planner & schedule | 12 | 8 | 4 | 0 | 0 | 0 | 0 | 66.7% | 83.3% |
+| Task attributes | 30 | 25 | 2 | 1 | 2 | 0 | 0 | 83.3% | 86.7% |
+| Subtasks | 10 | 10 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
+| Repeating tasks | 15 | 14 | 0 | 0 | 1 | 0 | 0 | 93.3% | 93.3% |
+| Time tracking | 15 | 12 | 1 | 1 | 1 | 0 | 0 | 80.0% | 83.3% |
 | Idle & breaks | 10 | 7 | 1 | 1 | 0 | 1 | 0 | 77.8% | 83.3% |
 | Focus mode | 12 | 9 | 1 | 2 | 0 | 0 | 0 | 75.0% | 79.2% |
-| Reminders | 5 | 4 | 1 | 0 | 0 | 0 | 0 | 80.0% | 90.0% |
+| Reminders | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Finish day & metrics | 11 | 7 | 2 | 1 | 0 | 1 | 0 | 70.0% | 80.0% |
-| Worklog & history | 8 | 5 | 2 | 0 | 1 | 0 | 0 | 62.5% | 75.0% |
+| Worklog & history | 8 | 6 | 1 | 0 | 1 | 0 | 0 | 75.0% | 81.2% |
 | Boards & habits | 10 | 7 | 2 | 1 | 0 | 0 | 0 | 70.0% | 80.0% |
-| Selection & keyboard | 11 | 8 | 2 | 1 | 0 | 0 | 0 | 72.7% | 81.8% |
+| Selection & keyboard | 11 | 10 | 1 | 0 | 0 | 0 | 0 | 90.9% | 95.5% |
 | Data, sync & settings | 17 | 8 | 5 | 1 | 2 | 1 | 0 | 50.0% | 65.6% |
 
 ## Full table
@@ -73,19 +74,19 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | SP-C15 | Capture & short syntax | Settings switch individual syntax forms (tag/project/due/deadline/priority) on or off | `docs/wiki/3.02-Settings-and-Preferences.md` | **Partial** | code review | Only a global syntax mode and a date-detection switch; no per-form toggles. |
 | SP-C16 | Capture & short syntax | Detected tokens highlighted inline in the input while typing | `docs/wiki/3.04-Short-Syntax.md` | **Partial** | SP-C16 → `sp1.js:SP-C16` pass | Shown as preview chips under the input (verified chips appear), not highlighted inline. |
 | SP-C17 | Capture & short syntax | Add-bar autocomplete for tags, projects and dates | `docs/wiki/3.04-Short-Syntax.md` | **Present** | SP-C17 → `sp1.js:SP-C17` pass |  |
-| SP-C18 | Capture & short syntax | Toggle adds the new task at the top or bottom of the list | `docs/wiki/3.04-Short-Syntax.md` | **Missing** | code review | No position toggle; new tasks follow list sort. |
-| SP-C19 | Capture & short syntax | Ctrl+1..9 in add bar open project/schedule/tags/estimate/repeat/deadline pickers | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Missing** | code review | No add-bar picker shortcuts. |
-| SP-C20 | Capture & short syntax | Add-bar note field (Ctrl+Enter) to capture notes with the task | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Missing** | code review | Notes only via drawer after creation (or // notes syntax in Trellis mode, not SP). |
-| SP-C21 | Capture & short syntax | Add bar search mode adds an existing task/issue to the current context | `docs/wiki/2.03-Add-Tasks.md` | **Missing** | code review |  |
+| SP-C18 | Capture & short syntax | Toggle adds the new task at the top or bottom of the list | `docs/wiki/3.04-Short-Syntax.md` | **Present (fixed)** | SV-04 → `app/test/sp-vik.smoke.js:SV-04` pass | Add-bar toggle (Alt+3) and setting: new tasks at the top or in list order. |
+| SP-C19 | Capture & short syntax | Ctrl+1..9 in add bar open project/schedule/tags/estimate/repeat/deadline pickers | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present (fixed)** | SV-04 → `app/test/sp-vik.smoke.js:SV-04` pass | Alt+1…9 in the add bar (Ctrl+digits are kept by browsers; Ctrl works where delivered): search, note, top, project, plan date, tags, estimate, repeat, deadline. |
+| SP-C20 | Capture & short syntax | Add-bar note field (Ctrl+Enter) to capture notes with the task | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present (fixed)** | SV-04 → `app/test/sp-vik.smoke.js:SV-04` pass | Alt+2 shows a note field; Ctrl/Cmd+Enter in it adds the task with the note. |
+| SP-C21 | Capture & short syntax | Add bar search mode adds an existing task/issue to the current context | `docs/wiki/2.03-Add-Tasks.md` | **Present (fixed)** | SV-04 → `app/test/sp-vik.smoke.js:SV-04` pass | Alt+1 search mode adds an existing task to the current list (its project, My Day, status …). Issue search: see SP-D07. |
 | SP-C22 | Capture & short syntax | Adding inside a project / tag / Today assigns that context | `docs/wiki/2.03-Add-Tasks.md` | **Present** | SP-C22 → `sp1.js:SP-C22` pass |  |
 | SP-C23 | Capture & short syntax | Share-sheet / URL-scheme titles stored literally (no syntax) | `docs/wiki/3.04-Short-Syntax.md` | **Different by design** | code review | Trellis parses shared text with quick-add syntax. |
-| SP-C24 | Capture & short syntax | Editing a title re-parses short syntax (priority/tags/date) | `docs/wiki/3.04-Short-Syntax.md` | **Missing** | code review | Drawer title edits store text literally. |
+| SP-C24 | Capture & short syntax | Editing a title re-parses short syntax (priority/tags/date) | `docs/wiki/3.04-Short-Syntax.md` | **Present (fixed)** | SV-05 → `app/test/sp-vik.smoke.js:SV-05` pass | Editing the title in the details panel re-reads explicit tokens (tags, contexts, project, priority, estimate) in the current syntax; Settings switch. |
 | SP-T01 | Today & daily planning | Today lists tasks planned/due today plus tasks added to Today | `docs/wiki/4.01-The-Today-View.md` | **Present** | SP-T01 → `sp2.js:SP-T01` pass |  |
-| SP-T02 | Today & daily planning | Start-of-next-day setting moves the day boundary past midnight (Today and tracking use the logical day) | `docs/wiki/3.02-Settings-and-Preferences.md` | **Partial** | SP-T02 → `sp2.js:SP-T02` pass | Only time tracking / worklog use the logical day (spDay); today(), My Day and Today views still switch at midnight. |
-| SP-T03 | Today & daily planning | Manual order of Today's list (drag / move keys) is saved | `docs/wiki/4.01-The-Today-View.md` | **Partial** | code review | Focus list has manual order; My Day/Today lists sort by default rules, no saved Today order. |
-| SP-T04 | Today & daily planning | Tasks timed later today are separated into a 'Later today' section | `docs/wiki/4.01-The-Today-View.md` | **Partial** | SP-T04 → `sp2.js:SP-T04` pass | Works for due/start times; a planned time (SP @4pm, stored as planned) does not go to Later today. |
+| SP-T02 | Today & daily planning | Start-of-next-day setting moves the day boundary past midnight (Today and tracking use the logical day) | `docs/wiki/3.02-Settings-and-Preferences.md` | **Present (fixed)** | B10 → `app/test/bugs.smoke.js:B10` pass | Fixed in a075328: today() (My Day, Today, tracking) honours Start of next day. |
+| SP-T03 | Today & daily planning | Manual order of Today's list (drag / move keys) is saved | `docs/wiki/4.01-The-Today-View.md` | **Present (fixed)** | SV-01 → `app/test/sp-vik.smoke.js:SV-01` pass | Move keys give My Day (and every list) a saved hand-made order. |
+| SP-T04 | Today & daily planning | Tasks timed later today are separated into a 'Later today' section | `docs/wiki/4.01-The-Today-View.md` | **Present (fixed)** | B10 → `app/test/bugs.smoke.js:B10` pass | Fixed in a075328: a planned time goes to Later today. |
 | SP-T05 | Today & daily planning | Unfinished tasks from previous days offered for today (add one / add all) | `docs/wiki/4.01-The-Today-View.md` | **Present** | SP-T05 → `sp2.js:SP-T05` pass |  |
-| SP-T06 | Today & daily planning | Offer to pull tomorrow's planned tasks into today | `src/app/features/add-tasks-for-tomorrow` | **Partial** | SP-T06 → `sp2.js:SP-T06` pass | Offered for tasks with a deadline (due) tomorrow or My Day tomorrow; tasks *planned* for tomorrow (the SP @date, stored as planned) are not offered. |
+| SP-T06 | Today & daily planning | Offer to pull tomorrow's planned tasks into today | `src/app/features/add-tasks-for-tomorrow` | **Present (fixed)** | B10 → `app/test/bugs.smoke.js:B10` pass | Fixed in a075328: tasks planned for tomorrow are offered. |
 | SP-T07 | Today & daily planning | Shift+T adds the focused task to Today | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-T07 → `sp2.js:SP-T07` pass | Super Productivity key preset only. |
 | SP-T08 | Today & daily planning | One-click Today / Tomorrow / Next week schedule buttons | `docs/wiki/2.05-Manage-Scheduled-Tasks.md` | **Present** | SP-T08 → `sp2.js:SP-T08` pass |  |
 | SP-T09 | Today & daily planning | Starting time tracking adds the task to Today | `docs/wiki/4.14-How-Time-Is-Logged.md` | **Present** | SP-T09 → `sp2.js:SP-T09` pass |  |
@@ -95,7 +96,7 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | SP-P01 | Planner & schedule | Planner board: rolling multi-day columns of planned tasks, drag between days | `docs/wiki/4.03-Planner-View.md` | **Partial** | code review | Calendar week (2–7 days) / month views; no dedicated rolling planner columns of untimed planned tasks. |
 | SP-P02 | Planner & schedule | Planner capacity: planned workload vs available work hours with % | `docs/wiki/4.03-Planner-View.md` | **Present** | SP-P02 → `sp2.js:SP-P02` pass |  |
 | SP-P03 | Planner & schedule | Future instances of repeating tasks projected on their days | `docs/wiki/4.03-Planner-View.md` | **Present** | SP-P03 → `sp2.js:SP-P03` pass | Needs the 'show future repeats' setting. |
-| SP-P04 | Planner & schedule | Timed task running past midnight continues on the next day | `docs/wiki/4.04-Schedule-View.md` | **Missing** | SP-P04 (neg) → `sp2.js:SP-P04` pass | Blocks are clamped at midnight (calBlockHTML Math.min(1440,…)); nothing on the next day. |
+| SP-P04 | Planner & schedule | Timed task running past midnight continues on the next day | `docs/wiki/4.04-Schedule-View.md` | **Present (fixed)** | B13 (SP-P04) → `app/test/bugs.smoke.js:B13 (SP-P04)` pass | Fixed in a075328: a block past midnight continues on the next day. |
 | SP-P05 | Planner & schedule | Schedule flows untimed tasks around fixed events within work hours using estimates | `docs/wiki/4.04-Schedule-View.md` | **Present** | SP-P05 → `sp2.js:SP-P05` pass |  |
 | SP-P06 | Planner & schedule | Work start/end and lunch break block the schedule | `docs/wiki/4.04-Schedule-View.md` | **Present** | SP-P06 → `sp2.js:SP-P06` pass |  |
 | SP-P07 | Planner & schedule | Day header warns when planned work exceeds available time | `docs/wiki/4.03-Planner-View.md` | **Present** | SP-P07 → `sp2.js:SP-P07` pass |  |
@@ -106,8 +107,8 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | SP-P12 | Planner & schedule | Planner keyboard: arrows between cards, Ctrl+Shift+Left/Right moves a card a day | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Partial** | SP-P12 → `sp2.js:SP-P12` pass | Alt+Arrow moves/resizes timed blocks in week/day view; no keyboard move for all-day/untimed cards. |
 | SP-A01 | Task attributes | Enter on the focused task edits its title | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-A01 → `sp3.js:SP-A01` pass | SP key preset (Standard preset uses F2). |
 | SP-A02 | Task attributes | Markdown task notes rendered | `docs/wiki/4.10-Task-Notes.md` | **Present** | SP-A02 → `sp3.js:SP-A02` pass |  |
-| SP-A03 | Task attributes | Configurable default notes template for new tasks | `docs/wiki/3.02-Settings-and-Preferences.md` | **Missing** | code review | No notes template setting (task templates exist, but not a default note). |
-| SP-A04 | Task attributes | Markdown checklist in notes shows x/y progress; check all / clear completed | `src/app/features/markdown-checklist` | **Partial** | code review | Separate steps checklist with progress; notes `- [ ]` lines are not counted; no check-all / clear-completed. |
+| SP-A03 | Task attributes | Configurable default notes template for new tasks | `docs/wiki/3.02-Settings-and-Preferences.md` | **Present (fixed)** | SV-20 → `app/test/sp-vik.smoke.js:SV-20` pass | Settings → Quick add: default notes for new tasks. |
+| SP-A04 | Task attributes | Markdown checklist in notes shows x/y progress; check all / clear completed | `src/app/features/markdown-checklist` | **Present (fixed)** | SV-08 → `app/test/sp-vik.smoke.js:SV-08` pass | x/y chip on rows; details panel ticks items, Check all, Uncheck all, Clear completed (helpers adapted from SP, MIT). |
 | SP-A05 | Task attributes | Priority High/Medium/Low from context menu or bulk; icon on row | `docs/wiki/4.09-Task-Attributes.md` | **Present** | SP-A05 → `sp3.js:SP-A05` pass |  |
 | SP-A06 | Task attributes | Priority icon preset (chevrons / numbers) | `default-global-config.const.ts priorityIconPreset` | **Present** | SP-A06 → `sp3.js:SP-A06` pass | Label styles (P1–P4 / Low–Urgent / 1–5) rather than icon shapes. |
 | SP-A07 | Task attributes | Attach files or links to a task (L) | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Partial** | SP-A07 → `sp3.js:SP-A07` pass | Links work (L in SP preset focuses link field); file attachments need the host asset store, unavailable in local/web mode. |
@@ -115,10 +116,10 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | SP-A09 | Task attributes | Project notes | `docs/wiki/4.06-Project-View.md` | **Present** | SP-A09 → `sp3.js:SP-A09` pass | One notes field per project, not a list of notes. |
 | SP-A10 | Task attributes | Project colour / theme | `docs/wiki/4.06-Project-View.md` | **Present** | SP-A10 → `sp3.js:SP-A10` pass |  |
 | SP-A11 | Task attributes | Tags with colours | `docs/wiki/4.07-Tag-View.md` | **Present** | SP-A11 → `sp3.js:SP-A11` pass |  |
-| SP-A12 | Task attributes | Open a tag to see its tasks across projects (with project badge) | `docs/wiki/4.07-Tag-View.md` | **Partial** | SP-A12 → `sp3.js:SP-A12` pass | No tag page. Search `tag:home` works and rows show the project, but the tag link on Contexts & Tags runs `#home`, which the search treats as a project filter and returns 0 results (bug). |
+| SP-A12 | Task attributes | Open a tag to see its tasks across projects (with project badge) | `docs/wiki/4.07-Tag-View.md` | **Present (fixed)** | B3 → `app/test/bugs.smoke.js:B3` pass | Fixed in a075328: the tag link lists the tag's tasks across projects (rows show the project). |
 | SP-A13 | Task attributes | Filter by tags: any (OR), all (AND), no tags | `docs/wiki/4.07-Tag-View.md` | **Present** | SP-A13 → `sp3.js:SP-A13` pass | Through search/saved-filter syntax, not a tag-chip picker. |
 | SP-A14 | Task attributes | Project folders in the sidebar | `docs/wiki/4.06-Project-View.md` | **Different by design** | code review | Areas (one level) plus nested sub-projects serve the same grouping goal. |
-| SP-A15 | Task attributes | Hide a single project from the sidebar without archiving | `docs/wiki/4.06-Project-View.md` | **Partial** | code review | Nav sections can be hidden; no per-project hide (only someday/on-hold/archive). |
+| SP-A15 | Task attributes | Hide a single project from the sidebar without archiving | `docs/wiki/4.06-Project-View.md` | **Present (fixed)** | SV-20 → `app/test/sp-vik.smoke.js:SV-20` pass | Project header: Hide from sidebar / Show in sidebar (stays active, on the Projects page and in search). |
 | SP-A16 | Task attributes | Complete project: choose what happens to open tasks, then summary/celebration | `docs/wiki/4.06-Project-View.md` | **Partial** | SP-A16 → `sp3.js:SP-A16` pass | Complete asks for confirmation (inline) but offers no open-task choice and shows no stats screen. |
 | SP-A17 | Task attributes | Project backlog: separate list, B toggles view, Shift+B moves task; hidden from Today | `docs/wiki/4.06-Project-View.md` | **Present** | SP-A17 → `sp3.js:SP-A17` pass |  |
 | SP-A18 | Task attributes | E opens move-to-project for the focused task | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-A18 → `sp3.js:SP-A18` pass |  |
@@ -126,7 +127,7 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | SP-A20 | Task attributes | Ctrl+D duplicates the task with its subtasks | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-A20 → `sp3.js:SP-A20` pass |  |
 | SP-A21 | Task attributes | Delete (Backspace) shows an Undo snack | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-A21 → `sp3.js:SP-A21` pass |  |
 | SP-A22 | Task attributes | Recently deleted tasks (30 days) findable in search and restorable | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Different by design** | code review | Trash page with restore (configurable retention) instead of search results. |
-| SP-A23 | Task attributes | Ctrl+C copies the task and subtasks as a markdown checklist | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Partial** | SP-A23 → `sp3.js:SP-A23` pass | Copies plain titles of highlighted tasks; no `- [ ]` checklist or subtasks. |
+| SP-A23 | Task attributes | Ctrl+C copies the task and subtasks as a markdown checklist | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present (fixed)** | SV-17 → `app/test/sp-vik.smoke.js:SV-17` pass | SP preset: Ctrl+C copies the highlighted/selected tasks with subtasks as a - [ ] / - [x] checklist. |
 | SP-A24 | Task attributes | Q opens the task context menu | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-A24 → `sp3.js:SP-A24` pass | SP preset (Standard: Shift+F10). |
 | SP-A25 | Task attributes | I / ArrowRight toggles the task detail panel | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-A25 → `sp3.js:SP-A25` pass | I in SP preset; ArrowRight not mapped (Enter opens). |
 | SP-A26 | Task attributes | Reminder relative to a timed due: at start / 5 / 10 / 15 / 30 min / 1 h before | `docs/wiki/2.05-Manage-Scheduled-Tasks.md` | **Present** | SP-A26 → `sp3.js:SP-A26` pass | Chips for 5/15/30/60 min; 10 min and 'at start' via custom offset or the default-reminder setting. |
@@ -137,27 +138,27 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | SP-S01 | Subtasks | Subtasks are real tasks (own status/time) shown nested under the parent | `docs/wiki/4.11-Subtasks.md` | **Present** | SP-S01 → `sp4.js:SP-S01` pass |  |
 | SP-S02 | Subtasks | A adds a subtask to the focused task | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-S02 → `sp4.js:SP-S02` pass | SP preset; opens a small dialog rather than an inline row. |
 | SP-S03 | Subtasks | Expand/collapse subtasks and hide done subtasks | `docs/wiki/2.04-Manage-Subtasks.md` | **Present** | SP-S03 → `sp4.js:SP-S03` pass |  |
-| SP-S04 | Subtasks | Reorder subtasks within the parent (Ctrl+Shift+Arrows / drag) | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Missing** | code review | No move-up/down for subtasks; order follows list sort. |
+| SP-S04 | Subtasks | Reorder subtasks within the parent (Ctrl+Shift+Arrows / drag) | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present (fixed)** | SV-03 → `app/test/sp-vik.smoke.js:SV-03` pass | Same keys reorder a subtask inside its parent (the parent's subtask order, which sequential groups follow). |
 | SP-S05 | Subtasks | Convert a subtask into a main task | `docs/wiki/2.04-Manage-Subtasks.md` | **Present** | SP-S05 → `sp4.js:SP-S05` pass |  |
-| SP-S06 | Subtasks | Parent shows the sum of its subtasks' time; estimates aggregate | `docs/wiki/4.11-Subtasks.md` | **Partial** | SP-S06 → `sp4.js:SP-S06` pass | Time spent rolls up; the parent's estimate does not sum subtask estimates. |
+| SP-S06 | Subtasks | Parent shows the sum of its subtasks' time; estimates aggregate | `docs/wiki/4.11-Subtasks.md` | **Present (fixed)** | SV-05 → `app/test/sp-vik.smoke.js:SV-05` pass | Parent rows show Σ of their open subtasks' estimates next to the rolled-up time. |
 | SP-S07 | Subtasks | Starting a parent starts its first open subtask | `docs/wiki/4.11-Subtasks.md` | **Present** | SP-S07 → `sp4.js:SP-S07` pass |  |
 | SP-S08 | Subtasks | Deleting a parent deletes its subtasks | `docs/wiki/2.04-Manage-Subtasks.md` | **Present** | SP-S08 → `sp4.js:SP-S08` pass | Asks via toast ('Trash subtasks too') instead of always cascading. |
 | SP-S09 | Subtasks | Option: mark the parent done when all subtasks are done | `docs/wiki/4.11-Subtasks.md` | **Present** | SP-S09 → `sp4.js:SP-S09` pass |  |
-| SP-S10 | Subtasks | Moving a parent to another project moves its subtasks | `docs/wiki/4.06-Project-View.md` | **Missing** | SP-S10 (neg) → `sp4.js:SP-S10` pass | Changing the parent's project (drawer or sidebar drag) leaves subtasks in the old project. |
+| SP-S10 | Subtasks | Moving a parent to another project moves its subtasks | `docs/wiki/4.06-Project-View.md` | **Present (fixed)** | B11 → `app/test/bugs.smoke.js:B11` pass | Fixed in a075328: subtasks follow their parent to the new project (with Undo). |
 | SP-R01 | Repeating tasks | Repeat config: daily/weekly(weekdays)/monthly/yearly with interval | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present** | SP-R01 → `sp4.js:SP-R01` pass |  |
 | SP-R02 | Repeating tasks | Instances get the configured start time and reminder | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present** | SP-R02 → `sp4.js:SP-R02` pass |  |
 | SP-R03 | Repeating tasks | Repeat ends on a date | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present** | SP-R03 → `sp4.js:SP-R03` pass |  |
 | SP-R04 | Repeating tasks | Instances are created by date whether or not the previous one is done | `docs/wiki/4.13-Repeating-Tasks.md` | **Different by design** | code review | Trellis creates the next instance on completion (plus 'fall behind' roll-forward). |
 | SP-R05 | Repeating tasks | If you fall behind: only keep the latest occurrence | `docs/wiki/4.13-Repeating-Tasks.md` | **Present** | SP-R05 → `sp4.js:SP-R05` pass |  |
-| SP-R06 | Repeating tasks | If you fall behind: keep every missed occurrence as its own task | `docs/wiki/4.13-Repeating-Tasks.md` | **Partial** | SP-R06 → `sp4.js:SP-R06` pass | 'Keep all' only stops rolling forward; missed occurrences are not created as separate tasks. |
+| SP-R06 | Repeating tasks | If you fall behind: keep every missed occurrence as its own task | `docs/wiki/4.13-Repeating-Tasks.md` | **Present (fixed)** | SV-06 → `app/test/sp-vik.smoke.js:SV-06` pass | 'Keep every missed occurrence' adds one open copy per missed date (sweep); the old copy completes without a duplicate. |
 | SP-R07 | Repeating tasks | Wait until the current one is done before the next appears | `docs/wiki/4.13-Repeating-Tasks.md` | **Present** | SP-R07 → `sp4.js:SP-R07` pass |  |
-| SP-R08 | Repeating tasks | Skip a single (future) date of the series | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Partial** | SP-R08 → `sp4.js:SP-R08` pass | Skips the current occurrence only; no skip for an arbitrary future date from a projection. |
+| SP-R08 | Repeating tasks | Skip a single (future) date of the series | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present (fixed)** | SV-07 → `app/test/sp-vik.smoke.js:SV-07` pass | Details panel lists coming dates with Skip and Separate task; skipped dates leave Upcoming/Forecast and the series jumps over them. |
 | SP-R09 | Repeating tasks | Make one occurrence a separate (one-off) task | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present** | SP-R09 → `sp4.js:SP-R09` pass |  |
 | SP-R10 | Repeating tasks | Pause a repeat (no new copies) and resume | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present** | SP-R10 → `sp4.js:SP-R10` pass |  |
-| SP-R11 | Repeating tasks | Repeat config sets tags/priority/estimate of new copies | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Partial** | code review | Copies inherit the current task's values; no separate template on the config. |
-| SP-R12 | Repeating tasks | New instance recreates subtasks of the latest instance | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Partial** | SP-R12 → `sp4.js:SP-R12` pass | Checklist steps reset and carry over; subtask tasks are not recreated. |
+| SP-R11 | Repeating tasks | Repeat config sets tags/priority/estimate of new copies | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present (fixed)** | SV-06 → `app/test/sp-vik.smoke.js:SV-06` pass | Repeat section in the details panel: tags, priority, estimate and default notes for new copies. |
+| SP-R12 | Repeating tasks | New instance recreates subtasks of the latest instance | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present (fixed)** | SV-06 → `app/test/sp-vik.smoke.js:SV-06` pass | 'Recreate this task's subtasks on each new copy' option. |
 | SP-R13 | Repeating tasks | Remove the repeat config | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present** | SP-R13 → `sp4.js:SP-R13` pass |  |
-| SP-R14 | Repeating tasks | Overview panel of all recurring tasks | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Partial** | code review | No dedicated overview; a saved filter/search can approximate it. |
+| SP-R14 | Repeating tasks | Overview panel of all recurring tasks | `docs/wiki/2.06-Manage-Repeating-Tasks.md` | **Present (fixed)** | SV-07 → `app/test/sp-vik.smoke.js:SV-07` pass | Recurring tasks page (sidebar Extras): every series with rule, next date and fall-behind choice. |
 | SP-R15 | Repeating tasks | New instance starts with zero time spent | `docs/wiki/4.13-Repeating-Tasks.md` | **Present** | SP-R15 → `sp4.js:SP-R15` pass |  |
 | SP-TT01 | Time tracking | Start/stop tracking one task at a time (play button and Y) | `docs/wiki/4.14-How-Time-Is-Logged.md` | **Present** | SP-TT01 → `sp5.js:SP-TT01` pass |  |
 | SP-TT02 | Time tracking | Time stored per calendar day | `docs/wiki/4.14-How-Time-Is-Logged.md` | **Present** | SP-TT02 → `sp5.js:SP-TT02` pass |  |
@@ -170,8 +171,8 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | SP-TT09 | Time tracking | Duration strings: 1h 30m, 90m, 1.5h, 1:30, bare numbers | `docs/wiki/4.08-Time-Estimates.md` | **Present** | SP-TT09 → `sp5.js:SP-TT09` pass |  |
 | SP-TT10 | Time tracking | Notification when time spent exceeds the estimate | `docs/wiki/4.08-Time-Estimates.md` | **Present** | SP-TT10 → `sp5.js:SP-TT10` pass |  |
 | SP-TT11 | Time tracking | Task shows spent vs estimate (2h / 3h) | `docs/wiki/4.08-Time-Estimates.md` | **Present** | SP-TT11 → `sp5.js:SP-TT11` pass |  |
-| SP-TT12 | Time tracking | Default estimate for new tasks and subtasks | `default-global-config.const.ts` | **Missing** | code review |  |
-| SP-TT13 | Time tracking | Tracking reminder when no task is tracked for N minutes | `src/app/features/tracking-reminder` | **Missing** | code review |  |
+| SP-TT12 | Time tracking | Default estimate for new tasks and subtasks | `default-global-config.const.ts` | **Present (fixed)** | SV-05 → `app/test/sp-vik.smoke.js:SV-05` pass | Settings → Quick add: default estimate for new tasks and for new subtasks. |
+| SP-TT13 | Time tracking | Tracking reminder when no task is tracked for N minutes | `src/app/features/tracking-reminder` | **Present (fixed)** | SV-17 → `app/test/sp-vik.smoke.js:SV-17` pass | Settings → Reminders: remind when no task is tracked for N minutes. |
 | SP-TT14 | Time tracking | Turn the time tracking feature off | `docs/wiki/3.02-Settings-and-Preferences.md` | **Partial** | code review | Module toggle hides nav entries; play buttons and strip remain. |
 | SP-TT15 | Time tracking | Domina mode: periodically speaks the current task | `default-global-config.const.ts dominaMode` | **Missing** | code review |  |
 | SP-I01 | Idle & breaks | After N minutes without activity while tracking, ask how to count the time | `docs/wiki/4.17-Idle-Time.md` | **Present** | SP-I01 → `sp5.js:SP-I01` pass | Web: page activity only. |
@@ -198,7 +199,7 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | SP-F12 | Focus mode | Banner counts down N minutes before a timed task starts | `src/app/features/schedule` | **Present** | SP-F12 → `sp5.js:SP-F12` pass |  |
 | SP-RM01 | Reminders | Reminder card: start tracking, add to Today, move to tomorrow | `src/app/features/reminder` | **Present** | SP-RM01 → `sp5.js:SP-RM01` pass |  |
 | SP-RM02 | Reminders | Snooze a reminder | `src/app/features/reminder` | **Present** | SP-RM02 → `sp5.js:SP-RM02` pass |  |
-| SP-RM03 | Reminders | Global switch disables all reminders | `docs/wiki/3.02-Settings-and-Preferences.md` | **Partial** | code review | Automatic start/due reminders can be turned off; reminders set on a task have no global off switch. |
+| SP-RM03 | Reminders | Global switch disables all reminders | `docs/wiki/3.02-Settings-and-Preferences.md` | **Present (fixed)** | SV-09 → `app/test/sp-vik.smoke.js:SV-09` pass | Settings → Reminders: 'Turn off every reminder' (task reminders included). |
 | SP-RM04 | Reminders | Daily notification at a set hour for tasks due that day | `default-global-config.const.ts` | **Present** | SP-RM04 → `sp5.js:SP-RM04` pass | Morning digest (counts due/overdue). |
 | SP-RM05 | Reminders | Desktop/OS notifications for reminders | `src/app/features/reminder` | **Present** | SP-RM05 → `sp5.js:SP-RM05` pass |  |
 | SP-FD01 | Finish day & metrics | Finish Day summary: done tasks, time worked, breaks, start/end of work | `docs/wiki/4.18-Reflection.md` | **Present** | SP-FD01 → `sp6.js:SP-FD01` pass |  |
@@ -218,7 +219,7 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | SP-W04 | Worklog & history | Restore an archived task from history | `docs/wiki/4.21-Worklog.md` | **Present** | SP-W04 → `sp6.js:SP-W04` pass |  |
 | SP-W05 | Worklog & history | Export worklog CSV/text: columns, group by, rounding, separator, range, project | `docs/wiki/4.21-Worklog.md` | **Present** | SP-W05 → `sp6.js:SP-W05` pass |  |
 | SP-W06 | Worklog & history | Export directly from a month/week row | `docs/wiki/4.21-Worklog.md` | **Partial** | code review | Export dialog has a date range; no per-row export button. |
-| SP-W07 | Worklog & history | Time per project / tag breakdown | `docs/wiki/4.21-Worklog.md` | **Partial** | SP-W07 → `sp6.js:SP-W07` pass | Time per project table on the Worklog page; no per-tag breakdown. |
+| SP-W07 | Worklog & history | Time per project / tag breakdown | `docs/wiki/4.21-Worklog.md` | **Present (fixed)** | SV-09 → `app/test/sp-vik.smoke.js:SV-09` pass | Worklog adds a Time per tag table. |
 | SP-W08 | Worklog & history | Two-tier archive (recent/old) synced as operations | `docs/wiki/4.20-Task-Archiving.md` | **Different by design** | code review | Single store; archived tasks kept in the main data. |
 | SP-B01 | Boards & habits | Boards with panels filled by rules (tags, done, scheduled, priority, project) | `docs/wiki/4.05-Board-View.md` | **Present** | SP-B01 → `sp6.js:SP-B01` pass |  |
 | SP-B02 | Boards & habits | Eisenhower and Kanban board presets | `docs/wiki/4.05-Board-View.md` | **Present** | SP-B02 → `sp6.js:SP-B02` pass |  |
@@ -235,11 +236,11 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | SP-K03 | Selection & keyboard | Bulk add/remove a tag on all selected tasks | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-K03 → `sp6.js:SP-K03` pass | Separate Add/Remove entries instead of one toggle. |
 | SP-K04 | Selection & keyboard | J/K select next/previous task | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-K04 → `sp6.js:SP-K04` pass |  |
 | SP-K05 | Selection & keyboard | D toggles done on the focused task | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-K05 → `sp6.js:SP-K05` pass | SP key preset (Standard: e). |
-| SP-K06 | Selection & keyboard | Move task up/down/top/bottom with Ctrl+Shift/Alt+Arrows | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Missing** | code review |  |
+| SP-K06 | Selection & keyboard | Move task up/down/top/bottom with Ctrl+Shift/Alt+Arrows | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present (fixed)** | SV-01 → `app/test/sp-vik.smoke.js:SV-01` pass, SV-02 → `app/test/sp-vik.smoke.js:SV-02` pass | Ctrl+Shift+↑/↓ move up/down, Ctrl+Alt+↑/↓ to top/bottom in every list (project lists use their manual order, Focus its focus order); E still moves to a project. All presets. |
 | SP-K07 | Selection & keyboard | Rebind every shortcut | `docs/wiki/3.02-Settings-and-Preferences.md` | **Partial** | code review | Choice of presets (Standard, Vim, Emacs, Todoist, Things, SP, Vikunja); no per-key rebinding. |
 | SP-K08 | Selection & keyboard | ? shows a cheat sheet of the current shortcuts | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-K08 → `sp6.js:SP-K08` pass |  |
 | SP-K09 | Selection & keyboard | Shift+F opens search over open tasks, option to include done/archived | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-K09 → `sp6.js:SP-K09` pass |  |
-| SP-K10 | Selection & keyboard | C opens the list's filter/group/sort menu | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Partial** | SP-K10 → `sp6.js:SP-K10` pass | Sort/group/filter menus exist on lists; the C key does nothing (listed in the SP preset help but not bound). |
+| SP-K10 | Selection & keyboard | C opens the list's filter/group/sort menu | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present (fixed)** | B13 (SP-K10) → `app/test/bugs.smoke.js:B13 (SP-K10)` pass | Fixed in a075328: C opens the list's sort/group/filter menu. |
 | SP-K11 | Selection & keyboard | Global keys: Shift+P new project, Shift+D focus sidebar, W work view | `docs/wiki/3.03-Keyboard-Shortcuts.md` | **Present** | SP-K11 → `sp6.js:SP-K11` pass | SP key preset. |
 | SP-D01 | Data, sync & settings | Export a full JSON backup | `docs/wiki/4.23-Managing-Your-Data.md` | **Present** | SP-D01 → `sp6.js:SP-D01` pass |  |
 | SP-D02 | Data, sync & settings | Import (restore) a backup file | `docs/wiki/2.02-Restore-Data-From-Backup.md` | **Present** | SP-D02 → `sp6.js:SP-D02` pass |  |
@@ -258,6 +259,49 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | SP-D15 | Data, sync & settings | Plugins, global OS shortcuts and tray timer | `docs/wiki/2.21-Manage-Plugins.md` | **N/A (web)** | code review |  |
 | SP-D16 | Data, sync & settings | Local REST API / MCP for AI assistants | `docs/wiki/2.23-Connect-an-AI-Assistant.md` | **Different by design** | code review | Runs inside claude.ai; the assistant uses the artifact directly. |
 | SP-D17 | Data, sync & settings | Phone bottom navigation bar | `src/app/features/mobile` | **Present** | SP-D17 → `sp6.js:SP-D17` pass |  |
+
+## Closed after the audit
+
+Re-tested on branch `feat/sync-and-native`: bug-fix commit `a075328` plus the uncommitted gap work in `app/js/ui-sp-vik.js`
+(small call sites in ui-project.js, ui-plane.js, ui-sp.js and mindwtr-gaps.js). Evidence: `app/test/sp-vik.smoke.js` (SV-xx, new) and
+`app/test/bugs.smoke.js` (Bx, regression checks for the bugs listed at the top, which are all fixed); both run in `scripts/run-tests.js`.
+29 rows closed: coverage 65.8% → 80.4% (incl. partial 75.6% → 85.9%).
+
+Still open: SP-C15 per-form syntax switches, SP-C16 inline token highlight, SP-P01/P08/P11/P12 planner columns, tray and keyboard,
+SP-A07 file attachments without an asset store, SP-A08 project bookmarks bar, SP-A16 complete-project choice and stats, SP-TT14/TT15,
+SP-I09/I10, SP-F06/F07/F10, SP-FD09–FD11, SP-W06, SP-B04–B06, SP-K07, SP-D03/D04/D07/D08/D10/D13 (see the gap list).
+
+| Row | Was | Now | Evidence |
+|---|---|---|---|
+| SP-K06 | Missing | Present (fixed) | SV-01, SV-02 (`app/test/sp-vik.smoke.js`) |
+| SP-S04 | Missing | Present (fixed) | SV-03 (`app/test/sp-vik.smoke.js`) |
+| SP-T03 | Partial | Present (fixed) | SV-01 (`app/test/sp-vik.smoke.js`) |
+| SP-C18 | Missing | Present (fixed) | SV-04 (`app/test/sp-vik.smoke.js`) |
+| SP-C19 | Missing | Present (fixed) | SV-04 (`app/test/sp-vik.smoke.js`) |
+| SP-C20 | Missing | Present (fixed) | SV-04 (`app/test/sp-vik.smoke.js`) |
+| SP-C21 | Missing | Present (fixed) | SV-04 (`app/test/sp-vik.smoke.js`) |
+| SP-C24 | Missing | Present (fixed) | SV-05 (`app/test/sp-vik.smoke.js`) |
+| SP-TT12 | Missing | Present (fixed) | SV-05 (`app/test/sp-vik.smoke.js`) |
+| SP-S06 | Partial | Present (fixed) | SV-05 (`app/test/sp-vik.smoke.js`) |
+| SP-R06 | Partial | Present (fixed) | SV-06 (`app/test/sp-vik.smoke.js`) |
+| SP-R11 | Partial | Present (fixed) | SV-06 (`app/test/sp-vik.smoke.js`) |
+| SP-R12 | Partial | Present (fixed) | SV-06 (`app/test/sp-vik.smoke.js`) |
+| SP-R08 | Partial | Present (fixed) | SV-07 (`app/test/sp-vik.smoke.js`) |
+| SP-R14 | Partial | Present (fixed) | SV-07 (`app/test/sp-vik.smoke.js`) |
+| SP-A04 | Partial | Present (fixed) | SV-08 (`app/test/sp-vik.smoke.js`) |
+| SP-RM03 | Partial | Present (fixed) | SV-09 (`app/test/sp-vik.smoke.js`) |
+| SP-W07 | Partial | Present (fixed) | SV-09 (`app/test/sp-vik.smoke.js`) |
+| SP-A23 | Partial | Present (fixed) | SV-17 (`app/test/sp-vik.smoke.js`) |
+| SP-TT13 | Missing | Present (fixed) | SV-17 (`app/test/sp-vik.smoke.js`) |
+| SP-T02 | Partial | Present (fixed) | B10 (`app/test/bugs.smoke.js`) |
+| SP-T04 | Partial | Present (fixed) | B10 (`app/test/bugs.smoke.js`) |
+| SP-T06 | Partial | Present (fixed) | B10 (`app/test/bugs.smoke.js`) |
+| SP-P04 | Missing | Present (fixed) | B13 (SP-P04) (`app/test/bugs.smoke.js`) |
+| SP-A12 | Partial | Present (fixed) | B3 (`app/test/bugs.smoke.js`) |
+| SP-S10 | Missing | Present (fixed) | B11 (`app/test/bugs.smoke.js`) |
+| SP-K10 | Partial | Present (fixed) | B13 (SP-K10) (`app/test/bugs.smoke.js`) |
+| SP-A03 | Missing | Present (fixed) | SV-20 (`app/test/sp-vik.smoke.js`) |
+| SP-A15 | Partial | Present (fixed) | SV-20 (`app/test/sp-vik.smoke.js`) |
 
 ## Changed vs previous report (`docs/BENCH-SUPERPROD.md`)
 
@@ -297,15 +341,15 @@ Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week.
 
 | # | Gap | Rows | Effort | What to do |
 |---|---|---|---|---|
-| 1 | Subtasks must follow their parent when it moves project (drawer field and sidebar drag) | SP-S10 | S | Cascade projectId (and section) to Engine.subtreeIds in updateTask/drag-drop handlers. |
-| 2 | Tag page: fix the Contexts & Tags tag link and add a cross-project tag view | SP-A12, SP-A13 | S | Make the link search `tag:x` (or route `tag-x`); a tag route can reuse listHTML with the project chip. |
-| 3 | My Day should treat the planned date like SP's due day | SP-T04, SP-T06, SP-T02 | S | Use t.planned in mydaySections (later-today and tomorrow) and make today()/My Day honour startOfNextDay. |
-| 4 | Reordering keys: move task up/down/top/bottom; reorder subtasks | SP-K06, SP-S04, SP-T03 | M | Add Ctrl+Shift/Alt+Arrows in the SP preset writing a manual order (pos) for the current list, incl. My Day. |
-| 5 | Add-bar extras: top/bottom toggle, note field (Ctrl+Enter), Ctrl+1..9 pickers, search-and-add existing task | SP-C18–SP-C21 | M | Small toolbar under #qa; pickers can reuse drawer controls. |
+| 1 | **Done** — Subtasks must follow their parent when it moves project (drawer field and sidebar drag) | SP-S10 | S | Cascade projectId (and section) to Engine.subtreeIds in updateTask/drag-drop handlers. |
+| 2 | **Done** — Tag page: fix the Contexts & Tags tag link and add a cross-project tag view | SP-A12, SP-A13 | S | Make the link search `tag:x` (or route `tag-x`); a tag route can reuse listHTML with the project chip. |
+| 3 | **Done** — My Day should treat the planned date like SP's due day | SP-T04, SP-T06, SP-T02 | S | Use t.planned in mydaySections (later-today and tomorrow) and make today()/My Day honour startOfNextDay. |
+| 4 | **Done** — Reordering keys: move task up/down/top/bottom; reorder subtasks | SP-K06, SP-S04, SP-T03 | M | Add Ctrl+Shift/Alt+Arrows in the SP preset writing a manual order (pos) for the current list, incl. My Day. |
+| 5 | **Done** — Add-bar extras: top/bottom toggle, note field (Ctrl+Enter), Ctrl+1..9 pickers, search-and-add existing task | SP-C18–SP-C21 | M | Small toolbar under #qa; pickers can reuse drawer controls. |
 | 6 | Re-parse short syntax when a title is edited; per-form syntax toggles | SP-C24, SP-C15 | S | Run QuickAdd.parse on title change (SP mode) and apply priority/tags/date; settings for each token kind. |
-| 7 | Repeat model gaps: keep every missed occurrence, skip an arbitrary future date, instance template, recreate subtasks, recurring overview | SP-R06, SP-R08, SP-R11, SP-R12, SP-R14 | M | Add exDates to Rule (skip from calendar ghosts), clone subtask tree on completion, a filter page for recurrence != null. |
-| 8 | Notes markdown checklist progress and markdown copy (Ctrl+C) with subtasks | SP-A04, SP-A23 | S | Count `- [ ]`/`- [x]` lines in ROW_META; build a `- [ ]` tree for copy. |
-| 9 | Time-tracking options: keep tracking when done, default estimate, tracking reminder | SP-TT05, SP-TT12, SP-TT13 | S | Settings flags checked in COMPLETE_HOOKS, createTask and spTick. |
-| 10 | Calendar: continue timed blocks past midnight; bind the C key; board/planner keyboard nav | SP-P04, SP-K10, SP-B06, SP-P12 | M | Split blocks at midnight in calItems; add 'c' to KP superprod; arrow navigation across cards. |
+| 7 | **Done** — Repeat model gaps: keep every missed occurrence, skip an arbitrary future date, instance template, recreate subtasks, recurring overview | SP-R06, SP-R08, SP-R11, SP-R12, SP-R14 | M | Add exDates to Rule (skip from calendar ghosts), clone subtask tree on completion, a filter page for recurrence != null. |
+| 8 | **Done** — Notes markdown checklist progress and markdown copy (Ctrl+C) with subtasks | SP-A04, SP-A23 | S | Count `- [ ]`/`- [x]` lines in ROW_META; build a `- [ ]` tree for copy. |
+| 9 | **Partly done (SP-TT12, SP-TT13)** — Time-tracking options: keep tracking when done, default estimate, tracking reminder | SP-TT05, SP-TT12, SP-TT13 | S | Settings flags checked in COMPLETE_HOOKS, createTask and spTick. |
+| 10 | **Partly done (SP-P04, SP-K10)** — Calendar: continue timed blocks past midnight; bind the C key; board/planner keyboard nav | SP-P04, SP-K10, SP-B06, SP-P12 | M | Split blocks at midnight in calItems; add 'c' to KP superprod; arrow navigation across cards. |
 | 11 | Dedicated planner columns with an untimed tray and free-time line | SP-P01, SP-P08 | L | New route rendering N day columns of planned tasks with capacity bars. |
 | 12 | Metrics charts (impact/energy trends), share summary, celebration | SP-FD09–SP-FD11 | M | Data already in S.settings.metrics. |

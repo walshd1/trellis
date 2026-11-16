@@ -11,30 +11,32 @@
 
 | Rows | Present | Partial | Missing | Different by design | N/A (web) | Native — not testable | Denominator | Coverage | Coverage incl. partial |
 |---|---|---|---|---|---|---|---|---|---|
-| 107 | 73 | 21 | 8 | 0 | 4 | 1 | 102 | **71.6%** | **81.9%** |
+| 107 | 89 | 13 | 0 | 0 | 4 | 1 | 102 | **87.3%** | **93.6%** |
 
 Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Present + 0.5 × Partial) ÷ same denominator.
+
+**Follow-up (gap closing, same day, branch feat/sync-and-native, uncommitted):** 16 Partial/Missing rows were closed and are marked **Present (fixed)** with the test that proves them — `TT-xx` in `app/test/todo-tt.smoke.js` (new module `app/js/ui-todo-tt.js`, TickTick quick-add style in `app/js/parse.js`). Present is now 89; coverage **87.3%** (93.6% incl. partial). The counts above are recomputed from the full table.
 
 ## Group breakdown
 
 | Group | Rows | Present | Partial | Missing | Different | N/A | Native | Coverage | Incl. partial |
 |---|---|---|---|---|---|---|---|---|---|
-| Capture | 8 | 4 | 2 | 1 | 0 | 0 | 1 | 57.1% | 71.4% |
+| Capture | 8 | 6 | 1 | 0 | 0 | 0 | 1 | 85.7% | 92.9% |
 | Lists | 7 | 6 | 1 | 0 | 0 | 0 | 0 | 85.7% | 92.9% |
-| Smart lists | 9 | 6 | 3 | 0 | 0 | 0 | 0 | 66.7% | 83.3% |
+| Smart lists | 9 | 8 | 1 | 0 | 0 | 0 | 0 | 88.9% | 94.4% |
 | Filters | 4 | 3 | 1 | 0 | 0 | 0 | 0 | 75.0% | 87.5% |
 | Tags | 4 | 3 | 1 | 0 | 0 | 0 | 0 | 75.0% | 87.5% |
-| Tasks | 15 | 11 | 4 | 0 | 0 | 0 | 0 | 73.3% | 86.7% |
+| Tasks | 15 | 12 | 3 | 0 | 0 | 0 | 0 | 80.0% | 90.0% |
 | Reminders | 5 | 4 | 0 | 0 | 0 | 1 | 0 | 100.0% | 100.0% |
-| Recurrence | 6 | 3 | 1 | 2 | 0 | 0 | 0 | 50.0% | 58.3% |
-| Calendar | 12 | 10 | 1 | 1 | 0 | 0 | 0 | 83.3% | 87.5% |
+| Recurrence | 6 | 5 | 1 | 0 | 0 | 0 | 0 | 83.3% | 91.7% |
+| Calendar | 12 | 11 | 1 | 0 | 0 | 0 | 0 | 91.7% | 95.8% |
 | Views | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Eisenhower | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
-| Pomodoro | 9 | 3 | 2 | 2 | 0 | 2 | 0 | 42.9% | 57.1% |
-| Habits | 7 | 5 | 1 | 1 | 0 | 0 | 0 | 71.4% | 78.6% |
-| Countdown | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0.0% | 0.0% |
+| Pomodoro | 9 | 7 | 0 | 0 | 0 | 2 | 0 | 100.0% | 100.0% |
+| Habits | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
+| Countdown | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Sticky notes | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0.0% | 50.0% |
-| Templates | 2 | 1 | 1 | 0 | 0 | 0 | 0 | 50.0% | 75.0% |
+| Templates | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Statistics | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Customisation | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Platform | 4 | 1 | 2 | 0 | 0 | 1 | 0 | 33.3% | 66.7% |
@@ -52,9 +54,9 @@ Required areas checked against the checklist before scoring. Added rows are mark
 | # | Group | Feature (reference behaviour) | Source | Status | Evidence (test id → result; file:function) | Gap note | Previous |
 |---|---|---|---|---|---|---|---|
 | 1 | Capture | Quick add recognises dates and times typed in the title ("tomorrow 3pm") and strips them | knowledge-based | Present | K-qa-date pass (tests-ui.js:T['K-qa-date']); parse.js QuickAdd.parse via #qa |  | Present #1 |
-| 2 | Capture | Quick-add symbols: #tag, ~list, !priority, ^section set fields while typing | knowledge-based | Partial | K-qa-symbols pass (tests-ui.js:T['K-qa-symbols']); parse.js trellis mode (#project, +tag, p1, /section) | No TickTick-style mode: ~list, !high/!low and ^section are not recognised; the same fields use other symbols. | Partial #2 |
+| 2 | Capture | Quick-add symbols: #tag, ~list, !priority, ^section set fields while typing | knowledge-based | **Present (fixed)** | TT-07 · TT-00 (app/test/todo-tt.smoke.js) · was: K-qa-symbols pass (tests-ui.js:T['K-qa-symbols']); parse.js trellis mode (#project, +tag, p1, /section) | New TickTick quick-add style (Settings → Quick add): ~List, ^Section, #tag, !high/!medium/!low/!none, natural dates; ~ and # autocomplete. | Partial #2 |
 | 3 | Capture | Natural-language repeat in quick add ("every Monday", "daily") | knowledge-based | Present | K-qa-repeat pass (tests-ui.js:T['K-qa-repeat']); parse.js recurrence phrases |  | new |
-| 4 | Capture | Time range in quick add sets start and end ("3pm-5pm") (uncertain) | knowledge-based | Missing | K-qa-range fail (tests-ui.js:T['K-qa-range']); parse.js | A "3pm-5pm" range is not read as a start/end pair. | new |
+| 4 | Capture | Time range in quick add sets start and end ("3pm-5pm") (uncertain) | knowledge-based | **Present (fixed)** | TT-07 · TT-00 (app/test/todo-tt.smoke.js) · was: K-qa-range fail (tests-ui.js:T['K-qa-range']); parse.js | In the TickTick style "3pm-4pm", "11-1pm" or "15:00-16:30" sets start and end on the typed day (today if none), the estimate, and the day as due; "2-3" without a time stays text. | new |
 | 5 | Capture | Voice input: dictate a task | knowledge-based | Partial | parity.js DICT uses the claude.ai dictation capability only | Works only inside claude.ai (window.claude.use("dictation")); no Web Speech or native speech in local, PWA or native builds. | Present #3 |
 | 6 | Capture | Email tasks to a personal TickTick address | knowledge-based | Present | S-email-in pass (tests-server.js:T['S-email-in']); server/src/email-in.js; real server run | Needs the self-hosted sync server. | Present (fixed) #4 |
 | 7 | Capture | Global quick-add hotkey on desktop | knowledge-based | Native — not testable here | desktop/src-tauri/src/lib.rs DEFAULT_SHORTCUT CommandOrControl+Shift+Space opens capture window |  | Partial #5 |
@@ -67,9 +69,9 @@ Required areas checked against the checklist before scoring. Added rows are mark
 | 14 | Lists | List colour and icon | knowledge-based | Present | G-project-color-icon pass (tests-ui.js:T['G-project-color-icon']); project colour + bench.js emoji icon |  | Present #12 |
 | 15 | Lists | Archive a list | knowledge-based | Present | G-project-archive pass (tests-ui.js:T['G-project-archive']); core.js archiveProject |  | Present #13 |
 | 16 | Smart lists | Today: tasks due today plus overdue | knowledge-based | Present | K-today pass (tests-ui.js:T['K-today']); ui-base.js BODY.today |  | Present #15 |
-| 17 | Smart lists | Tomorrow smart list | knowledge-based | Partial | K-tomorrow-filter pass (tests-ui.js:T['K-tomorrow-filter']); Upcoming groups by day; filter query due = tomorrow | No built-in Tomorrow list; a saved filter is needed. | Partial #16 |
+| 17 | Smart lists | Tomorrow smart list | knowledge-based | **Present (fixed)** | TT-04 (app/test/todo-tt.smoke.js) · was: K-tomorrow-filter pass (tests-ui.js:T['K-tomorrow-filter']); Upcoming groups by day; filter query due = tomorrow | Built-in Tomorrow smart list: tasks due, planned or starting tomorrow. | Partial #16 |
 | 18 | Smart lists | Next 7 Days grouped by day | knowledge-based | Present | K-next7 pass (tests-ui.js:T['K-next7']); ui-base.js BODY.upcoming |  | Present #17 |
-| 19 | Smart lists | All: every open task in one list | knowledge-based | Partial | saved filter or search | No built-in All list. | Partial #18 |
+| 19 | Smart lists | All: every open task in one list | knowledge-based | **Present (fixed)** | TT-04 (app/test/todo-tt.smoke.js) · was: saved filter or search | Built-in All smart list grouped by list. | Partial #18 |
 | 20 | Smart lists | Completed list | knowledge-based | Present | G-logbook pass (tests-ui.js:T['G-logbook']); ui-views.js BODY.history |  | Present #19 |
 | 21 | Smart lists | Won't Do: mark a task abandoned and list it separately | knowledge-based | Present | G-cancel pass (tests-ui.js:T['G-cancel']); core.js cancelTask; History |  | Present #20 |
 | 22 | Smart lists | Trash with restore | knowledge-based | Present | G-trash pass (tests-ui.js:T['G-trash']); ui-views.js trash |  | Present #21 |
@@ -93,7 +95,7 @@ Required areas checked against the checklist before scoring. Added rows are mark
 | 40 | Tasks | Start and end date (duration) | knowledge-based | Present | K-start-end pass (tests-ui.js:T['K-start-end']); task.start/end; drawer fields |  | Present #39 |
 | 41 | Tasks | All-day vs timed tasks | knowledge-based | Present | K-allday-timed pass (tests-ui.js:T['K-allday-timed']); date-only vs timed strings; drawer date+time inputs |  | Present #40 |
 | 42 | Tasks | Duplicate, move to another list, convert to note | knowledge-based | Partial | G-duplicate pass (tests-ui.js:T['G-duplicate']); G-move pass (tests-ui.js:T['G-move']); d-dup, d-proj | No convert-to-note; reference status is the nearest. | Partial #41 |
-| 43 | Tasks | Estimated pomodoros per task | knowledge-based | Partial | task.estimate in minutes | Estimate is minutes, not a pomodoro count; no estimated-vs-done pomo display. | Partial #42 |
+| 43 | Tasks | Estimated pomodoros per task | knowledge-based | **Present (fixed)** | TT-18 (app/test/todo-tt.smoke.js) · was: task.estimate in minutes | Estimated pomodoros field in the task details; rows show pomodoros done / estimated (done = Pomodoro sessions linked to the task). | Partial #42 |
 | 44 | Tasks | Task activity history | knowledge-based | Present | G-activity pass (tests-ui.js:T['G-activity']); core.js logActivity; drawer activity feed |  | Present #43 |
 | 45 | Tasks | Multi-select and batch edit | knowledge-based | Present | G-multiselect pass (tests-ui.js:T['G-multiselect']); ui-interact.js bulk bar |  | new |
 | 46 | Tasks | Manual drag-and-drop ordering in a list | knowledge-based | Present | G-drag-order pass (tests-ui.js:T['G-drag-order']); project list drag (pos) |  | new |
@@ -105,16 +107,16 @@ Required areas checked against the checklist before scoring. Added rows are mark
 | 52 | Reminders | Daily planning reminder notification | knowledge-based | Present | K-digest pass (tests-ui.js:T['K-digest']); reminders.js digests.morning |  | Present #48 |
 | 53 | Recurrence | Repeat daily / weekly / monthly / yearly / custom | knowledge-based | Present | G-repeat-rules pass (tests-ui.js:T['G-repeat-rules']); recur.js; drawer repeat editor |  | Present #49 |
 | 54 | Recurrence | Repeat from completion date | knowledge-based | Present | G-repeat-fluid pass (tests-ui.js:T['G-repeat-fluid']); recur.js strategy fluid |  | Present #50 |
-| 55 | Recurrence | Ebbinghaus forgetting-curve repeat | knowledge-based | Missing | - |  | Missing #51 |
+| 55 | Recurrence | Ebbinghaus forgetting-curve repeat | knowledge-based | **Present (fixed)** | TT-21 (app/test/todo-tt.smoke.js) · was: - | Special repeat "Forgetting curve" in the task details: completing it adds the next review after 1, 2, 4, 7, 15 and 30 days, then stops. | Missing #51 |
 | 56 | Recurrence | Workdays-only / skip-holidays repeat (uncertain) | knowledge-based | Partial | K-weekday-repeat pass (tests-ui.js:T['K-weekday-repeat']); every weekday rule | No holiday calendar. | Partial #52 |
-| 57 | Recurrence | Lunar calendar repeat | knowledge-based | Missing | - |  | Missing #53 |
+| 57 | Recurrence | Lunar calendar repeat | knowledge-based | **Present (fixed)** | TT-21 (app/test/todo-tt.smoke.js) · was: - | Special repeat "Every year on this lunar date" (Chinese calendar via Intl): completing it adds a copy on the same lunar month and day next year. | Missing #53 |
 | 58 | Recurrence | End repeat on a date or after N times | knowledge-based | Present | G-repeat-ends pass (tests-ui.js:T['G-repeat-ends']); recur.js ends |  | Present #54 |
 | 59 | Calendar | Month view | knowledge-based | Present | K-cal-month pass (tests-ui2.js:T['K-cal-month']); ui-calendar.js |  | Present #55 |
 | 60 | Calendar | Week time grid | knowledge-based | Present | K-cal-week pass (tests-ui2.js:T['K-cal-week']); ui-calendar.js |  | Present #56 |
 | 61 | Calendar | Day view | knowledge-based | Present | K-cal-day pass (tests-ui2.js:T['K-cal-day']); ui-calendar.js |  | Present #57 |
 | 62 | Calendar | Multi-day (N-day) view | knowledge-based | Present | K-cal-ndays pass (tests-ui2.js:T['K-cal-ndays']); ui-calendar.js tc-days |  | Present #58 |
 | 63 | Calendar | Agenda / list view | knowledge-based | Present | K-cal-agenda pass (tests-ui2.js:T['K-cal-agenda']); ui-calendar.js schedule mode |  | Present #59 |
-| 64 | Calendar | Year view | knowledge-based | Missing | K-cal-year fail (tests-ui2.js:T['K-cal-year']); - |  | Missing #60 |
+| 64 | Calendar | Year view | knowledge-based | **Present (fixed)** | TT-12 (app/test/todo-tt.smoke.js) · was: K-cal-year fail (tests-ui2.js:T['K-cal-year']); - | Calendar Year view: twelve months with busy days shaded, year navigation, #calendar-year-<date> in the URL; a day opens Day view. | Missing #60 |
 | 65 | Calendar | Time blocking: drag a task onto a time slot | knowledge-based | Present | K-cal-block pass (tests-ui2.js:T['K-cal-block']); ui-calendar.js |  | Present #61 |
 | 66 | Calendar | Resize a block to change its duration | knowledge-based | Present | K-cal-resize pass (tests-ui2.js:T['K-cal-resize']); ui-calendar.js calResizeBlock |  | Present #62 |
 | 67 | Calendar | Arrange-tasks panel of unscheduled tasks beside the calendar | knowledge-based | Present | K-cal-panel pass (tests-ui2.js:T['K-cal-panel']); ui-calendar.js tc-panel |  | Present #63 |
@@ -132,23 +134,23 @@ Required areas checked against the checklist before scoring. Added rows are mark
 | 79 | Pomodoro | Pomodoro timer with breaks and long breaks | knowledge-based | Present | K-pomo pass (tests-ui2.js:T['K-pomo']); ui-views.js POMO |  | Present #75 |
 | 80 | Pomodoro | Stopwatch (count-up) focus mode | knowledge-based | Present | K-stopwatch pass (tests-ui2.js:T['K-stopwatch']); ui-views.js flowtime |  | Present #76 |
 | 81 | Pomodoro | Link a focus session to a task | knowledge-based | Present | K-pomo pass (tests-ui2.js:T['K-pomo']); pomoStartFor → timeSpent |  | Present #77 |
-| 82 | Pomodoro | Pomodoro settings: lengths, long-break interval, auto-start | knowledge-based | Partial | K-pomo-settings pass (tests-ui2.js:T['K-pomo-settings']); Settings → Focus timer presets 15/3, 25/5, 50/10, custom | Work and short-break minutes only; long break (15 min) and its interval (every 4) are fixed, and there is no auto-start for the next focus session. | new |
-| 83 | Pomodoro | White noise / ambient sounds | knowledge-based | Missing | - |  | Missing #78 |
-| 84 | Pomodoro | Focus statistics: daily/weekly time, sessions, trend charts | knowledge-based | Partial | K-worklog pass (tests-ui.js:T['K-worklog']); Worklog, Finish Day, Progress "Focus time logged" | Totals and lists, no focus trend charts or per-task focus distribution. | Partial #79 |
-| 85 | Pomodoro | Note on a focus record | knowledge-based | Missing | - |  | Missing #80 |
+| 82 | Pomodoro | Pomodoro settings: lengths, long-break interval, auto-start | knowledge-based | **Present (fixed)** | TT-11 (app/test/todo-tt.smoke.js) · was: K-pomo-settings pass (tests-ui2.js:T['K-pomo-settings']); Settings → Focus timer presets 15/3, 25/5, 50/10, custom | Settings → Pomodoro breaks and sounds: long-break length, sessions before a long break, auto-start breaks, auto-start the next focus session. | new |
+| 83 | Pomodoro | White noise / ambient sounds | knowledge-based | **Present (fixed)** | TT-18 (app/test/todo-tt.smoke.js) · was: - | Ambient sound during focus (white noise, rain, brown noise) generated in the browser; plays only while a focus phase runs. | Missing #78 |
+| 84 | Pomodoro | Focus statistics: daily/weekly time, sessions, trend charts | knowledge-based | **Present (fixed)** | TT-10 (app/test/todo-tt.smoke.js) · was: K-worklog pass (tests-ui.js:T['K-worklog']); Worklog, Finish Day, Progress "Focus time logged" | Focus statistics page: today / sessions / 7- or 30-day totals and average, a daily bar chart, time per task, all-time total. | Partial #79 |
+| 85 | Pomodoro | Note on a focus record | knowledge-based | **Present (fixed)** | TT-10 (app/test/todo-tt.smoke.js) · was: - | Each focus record has a Note button; the note is saved with the session and shown in the records list. | Missing #80 |
 | 86 | Pomodoro | Strict mode / app blocking | knowledge-based | N/A (web) | - | OS-level. | N/A #81 |
 | 87 | Pomodoro | Focus timer on watch / widget | knowledge-based | N/A (web) | - | No watch app or widget, native or web. | Missing #82 |
 | 88 | Habits | Habit tracker with daily check-in | knowledge-based | Present | K-habit pass (tests-ui2.js:T['K-habit']); ui-sp.js counters |  | Present #83 |
 | 89 | Habits | Habit goal amount per day with unit | knowledge-based | Present | K-habit-goal pass (tests-ui2.js:T['K-habit-goal']); ui-sp.js streakMin + unit |  | Present (fixed) #84 |
 | 90 | Habits | Habit frequency: specific weekdays or X days per week | knowledge-based | Present | K-habit-sched pass (tests-ui2.js:T['K-habit-sched']); ui-sp.js streakWeekDays / weeklyTarget |  | Present (fixed) #85 |
 | 91 | Habits | Habit reminder at a clock time | knowledge-based | Present | K-habit-remind pass (tests-ui2.js:T['K-habit-remind']); ui-sp.js spHabitReminders |  | Present (fixed) #86 |
-| 92 | Habits | Habit streaks, monthly calendar, completion rate; check in past days | knowledge-based | Partial | K-habit-streak pass (tests-ui2.js:T['K-habit-streak']); streak calc + 14-day sparkline | No monthly calendar, completion rate, or back-filling a past day. | Partial #87 |
+| 92 | Habits | Habit streaks, monthly calendar, completion rate; check in past days | knowledge-based | **Present (fixed)** | TT-09 (app/test/todo-tt.smoke.js) · was: K-habit-streak pass (tests-ui2.js:T['K-habit-streak']); streak calc + 14-day sparkline | Habit Calendar: month grid, completion rate, days met, current and best streak, total check-ins; tap a past day to back-fill or clear it. | Partial #87 |
 | 93 | Habits | Habit log note per check-in | knowledge-based | Present | K-habit-note pass (tests-ui2.js:T['K-habit-note']); ui-sp.js sp-c-note |  | Present (fixed) #88 |
-| 94 | Habits | Habit sections (morning / afternoon / evening) | knowledge-based | Missing | - |  | Missing #89 |
-| 95 | Countdown | Countdowns: days until / since an event (uncertain) | knowledge-based | Missing | ui-sp.js countdown counters are interval timers, not day countdowns |  | Missing #90 |
+| 94 | Habits | Habit sections (morning / afternoon / evening) | knowledge-based | **Present (fixed)** | TT-09 (app/test/todo-tt.smoke.js) · was: - | Habits have a Section (Morning / Afternoon / Evening / Any time) and the Habits page groups by it. | Missing #89 |
+| 95 | Countdown | Countdowns: days until / since an event (uncertain) | knowledge-based | **Present (fixed)** | TT-08 (app/test/todo-tt.smoke.js) · was: ui-sp.js countdown counters are interval timers, not day countdowns | Countdowns page: days until / since a date, optional yearly repeat (birthdays), synced with settings. | Missing #90 |
 | 96 | Sticky notes | Sticky notes floating on the desktop | knowledge-based | Partial | K-stickies pass (tests-ui2.js:T['K-stickies']); ui-plane.js Stickies page | In-app page, not floating desktop windows. | Partial #91 |
 | 97 | Templates | Task templates | knowledge-based | Present | G-task-template pass (tests-ui2.js:T['G-task-template']); templates.js |  | Present (fixed) #92 |
-| 98 | Templates | List (project) templates | knowledge-based | Partial | G-project-template fail (tests-ui2.js:T['G-project-template']); templates.js fromProject/applyTemplate | Bug: templates read section.name, but imported and example projects store headings as section.title, so a project made from such a template gets "Untitled section" headings. Works for projects whose sections were added in the UI. | Present (fixed) #93 |
+| 98 | Templates | List (project) templates | knowledge-based | **Present (fixed)** | TT-20 (app/test/todo-tt.smoke.js) · was: G-project-template fail (tests-ui2.js:T['G-project-template']); templates.js fromProject/applyTemplate | Fixed in wave 1 (templates read section.title); re-checked: a template of the example project keeps Plan / Buy / Paint. | Present (fixed) #93 |
 | 99 | Statistics | Achievement score and completion statistics | knowledge-based | Present | K-progress pass (tests-ui2.js:T['K-progress']); ui-views.js Progress; ui-plane.js Analytics |  | Present #94 |
 | 100 | Customisation | Keyboard shortcuts | knowledge-based | Present | G-keys pass (tests-ui2.js:T['G-keys']); main.js |  | Present #95 |
 | 101 | Customisation | Colour themes (incl. dark) | knowledge-based | Present | G-accent pass (tests-ui2.js:T['G-accent']); G-dark pass (tests-ui2.js:T['G-dark']); bench.js accent colours; dark theme | No seasonal / photo themes. | Present (fixed) #96 |
@@ -273,13 +275,13 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week.
 
 | Priority | Gap | Current status | Effort |
 |---|---|---|---|
-| 1 | Countdowns (days until / since a date) as a list or Progress widget | Missing | S |
-| 2 | Habit monthly calendar, completion rate, back-fill past days, habit sections | Missing | M |
-| 3 | Focus statistics charts (daily/weekly trend, per-task distribution) and focus-record notes | Missing | M |
-| 4 | Year view in the calendar; Tomorrow and All smart lists | Missing | S |
-| 5 | TickTick quick-add mode (~list, !priority, ^section, "3pm-5pm" ranges) | Missing | S |
-| 6 | Fix project templates losing heading names for imported/example projects (section.title vs name) | Partial | S |
-| 7 | Pomodoro long-break length/interval and auto-start settings; white noise | Partial | S |
+| 1 | Countdowns (days until / since a date) as a list or Progress widget | Closed (TT-08) | S |
+| 2 | Habit monthly calendar, completion rate, back-fill past days, habit sections | Closed (TT-09) | M |
+| 3 | Focus statistics charts (daily/weekly trend, per-task distribution) and focus-record notes | Closed (TT-10) | M |
+| 4 | Year view in the calendar; Tomorrow and All smart lists | Closed (TT-12, TT-04) | S |
+| 5 | TickTick quick-add mode (~list, !priority, ^section, "3pm-5pm" ranges) | Closed (TT-07, TT-00) | S |
+| 6 | Fix project templates losing heading names for imported/example projects (section.title vs name) | Closed (wave 1; TT-20) | S |
+| 7 | Pomodoro long-break length/interval and auto-start settings; white noise | Closed (TT-11, TT-18) | S |
 | 8 | Attachments and voice input outside claude.ai (local storage / Web Speech) | Partial | M |
-| 9 | Ebbinghaus and lunar repeats; holiday-aware workday repeats | Missing | M |
+| 9 | Ebbinghaus and lunar repeats; holiday-aware workday repeats | Ebbinghaus and lunar closed (TT-21); holidays open | M |
 | 10 | Point-and-click builder for saved sidebar filters | Partial | M |

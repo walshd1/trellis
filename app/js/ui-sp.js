@@ -320,7 +320,7 @@ const SP = (() => {
   }
 
   /* ----- repeat: "If you fall behind" ----- */
-  const behindMode = r => (r && r.behind) || (r && r.freq === "day" ? "latest" : "all");
+  const behindMode = r => (r && r.behind) || (r && r.freq === "day" ? "latest" : "one"); // "one": keep this copy until done; "all" (explicit) adds every missed copy (js/ui-sp-vik.js)
   /** For a strict repeating task under "latest": roll its dates to the most recent occurrence ≤ today. Returns patch or null. */
   function behindRoll(t, today, Rec) {
     const r = t.recurrence; if (!r || isDone(t) || t.deletedAt || (r.strategy && r.strategy !== "strict") || behindMode(r) !== "latest" || !Rec) return null;
@@ -564,7 +564,7 @@ DRAWER_SECTIONS.push(t => {
     <span class="chip">Today <b data-sp-t="${t.id}" data-mode="today">${H(spDaySec(t))}</b></span><span class="chip">Total <b data-sp-t="${t.id}">${H(spTotalSec(t))}</b>${t.estimate ? ` / ${esc(fmtEst(t.estimate))}` : ""}</span></div>
     ${subs.length ? `<div class="muted" style="font-size:12px">Includes ${subs.length} subtask${subs.length > 1 ? "s" : ""}. Starting this task starts its first open subtask.</div>` : ""}
     <div class="hstack"><button class="btn sm" data-act="sp-dur" data-id="${t.id}">${ic("clock")}Duration…</button><button class="btn sm" data-act="sp-focus" data-id="${t.id}">${ic("focus")}Focus session</button></div>
-    ${r ? `<label class="lbl">If you fall behind <select class="ctl sm" data-act-change="sp-behind" data-id="${t.id}">${[["latest", "Only keep the latest occurrence"], ["all", "Keep every missed occurrence"], ["wait", "Wait until I complete it"]].map(([v, l]) => `<option value="${v}" ${SP.behindMode(r) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
+    ${r ? `<label class="lbl">If you fall behind <select class="ctl sm" data-act-change="sp-behind" data-id="${t.id}">${[["latest", "Only keep the latest occurrence"], ["one", L("spv.repKeepOne")], ["all", "Keep every missed occurrence"], ["wait", "Wait until I complete it"]].map(([v, l]) => `<option value="${v}" ${SP.behindMode(r) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
   </div></div>`;
 });
 ACT["sp-dur"] = (el, e, c) => spDurDialog(c.id);

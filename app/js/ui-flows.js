@@ -932,6 +932,7 @@ ${text.slice(0, 6000)}`;
     mindwtr: "Call Ana @phone #work +Launch /due:friday /priority:high",
     vikunja: "Call Ana friday at 15:00 *work +Launch !3",
     todoist: "Call Ana friday 3pm @work #Launch p2",
+    ticktick: "Call Ana friday 3pm-4pm #work ~Launch !high", // js/ui-todo-tt.js
   };
   const fileBtn = (doName, label, accept, multi) => `<label class="btn" style="cursor:pointer">${ic("note")}${label}<input type="file" hidden accept="${accept}" ${multi ? "multiple" : ""} data-act-change="fl-change" data-do="${doName}"></label>`;
   /** HTML of the settings sections in one category (all categories when `only` is empty), in display order. */
@@ -948,7 +949,7 @@ ${text.slice(0, 6000)}`;
     if (want("look")) h += sec("look", esc(L("settings.theme")), themeHTML());
     if (want("keys")) h += sec("keys", esc(L("settings.keys")), `<div class="fl-grid">${selc("keyPreset", L("settings.keyPreset"), [["standard", L("settings.keyStandard")], ["vim", L("settings.keyVim")], ["emacs", L("settings.keyEmacs")]].concat(typeof KEY_PRESET_LABELS !== "undefined" ? [["todoist", KEY_PRESET_LABELS.todoist], ["things", KEY_PRESET_LABELS.things], ["superprod", KEY_PRESET_LABELS.superprod], ["vikunja", KEY_PRESET_LABELS.vikunja]] : []), "str", "standard")}</div><div><button type="button" class="btn" data-act="help">${ic("list")}${esc(L("settings.keyShow"))}</button></div>`);
     if (want("about")) h += sec("about", esc(L("settings.about")), aboutHTML());
-    h += sec("qa", esc(L("settings.qa")), `<div class="fl-field">Syntax style${["mindwtr", "trellis", "vikunja", "todoist"].map(m => `<label class="switch" style="margin-top:4px"><input type="radio" name="flQaMode" value="${m}" ${mode === m ? "checked" : ""} data-act-change="fl-change" data-do="set" data-k="quickAddMode" data-type="str"><span>${m[0].toUpperCase() + m.slice(1)}<div class="fl-ex">${esc(QA_EX[m])}</div>${mode === m ? exChips(m) : ""}</span></label>`).join("")}</div>
+    h += sec("qa", esc(L("settings.qa")), `<div class="fl-field">Syntax style${["mindwtr", "trellis", "vikunja", "todoist", "ticktick"].map(m => `<label class="switch" style="margin-top:4px"><input type="radio" name="flQaMode" value="${m}" ${mode === m ? "checked" : ""} data-act-change="fl-change" data-do="set" data-k="quickAddMode" data-type="str"><span>${m[0].toUpperCase() + m.slice(1)}<div class="fl-ex">${esc(QA_EX[m])}</div>${mode === m ? exChips(m) : ""}</span></label>`).join("")}</div>
       ${swc("detectDates", "Detect natural dates", "Words like “tomorrow” or “next fri 3pm” set the date.", true)}
       ${swc("cleanDates", "Clean up date text", "Remove recognised date words from the title.", true)}
       ${timec("defaultDueTime", "Default due time (leave empty for date-only)")}`, o("qa"));

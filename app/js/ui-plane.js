@@ -848,6 +848,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     return items;
   }
   function palFilter(q) {
+    if (typeof palScopedItems === "function") { const sc = palScopedItems(q); if (sc) return sc; } // scoped search (+project *label …), js/ui-sp-vik.js
     const groups = ["Contextual", "Navigate", "Create", "Tasks"]; const lim = q.trim() ? 8 : 6;
     let scored = palAll().map(it => Object.assign(it, { score: P.fuzzyScore(q, it.label + " " + it.hint) })).filter(it => it.score > 0);
     if (q.trim()) all().filter(t => !isDoneStatus(t) || q.length > 2).forEach(t => { const s = P.fuzzyScore(q, t.title); if (s >= 300) scored.push({ group: "Tasks", label: t.title, hint: STATUS[t.status], score: s, run: () => openDrawer(t.id) }); });

@@ -10,19 +10,21 @@
 
 | Rows | Present | Partial | Missing | Different by design | N/A (web) | Native — not testable | Denominator | Coverage | Coverage incl. partial |
 |---|---|---|---|---|---|---|---|---|---|
-| 70 | 40 | 15 | 13 | 1 | 0 | 1 | 69 | **58.0%** | **68.8%** |
+| 70 | 50 | 9 | 9 | 1 | 0 | 1 | 69 | **72.5%** | **79.0%** |
 
 Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Present + 0.5 × Partial) ÷ same. Tests run for this tool: 43 rows carry a test id; 40 of those pass every check (the rest are failing checks that document a Partial/Missing gap).
+
+**Follow-up (gap closing, same day, branch feat/sync-and-native, uncommitted):** 10 Partial/Missing rows were closed and are marked **Present (fixed)** with the test that proves them — `TT-xx` in `app/test/todo-tt.smoke.js` (new module `app/js/ui-todo-tt.js`). Present is now 50; coverage **72.5%** (79.0% incl. partial). The counts above are recomputed from the full table.
 
 ## Group breakdown
 
 | Group | Rows | Present | Partial | Missing | Different | N/A | Native | Coverage | Incl. partial |
 |---|---|---|---|---|---|---|---|---|---|
-| My Day | 6 | 4 | 1 | 1 | 0 | 0 | 0 | 66.7% | 75.0% |
-| Smart lists | 9 | 4 | 3 | 2 | 0 | 0 | 0 | 44.4% | 61.1% |
-| Lists | 10 | 5 | 2 | 3 | 0 | 0 | 0 | 50.0% | 60.0% |
-| Tasks | 24 | 18 | 3 | 2 | 1 | 0 | 0 | 75.0% | 81.3% |
-| Views | 5 | 4 | 0 | 1 | 0 | 0 | 0 | 80.0% | 80.0% |
+| My Day | 6 | 5 | 0 | 1 | 0 | 0 | 0 | 83.3% | 83.3% |
+| Smart lists | 9 | 7 | 1 | 1 | 0 | 0 | 0 | 77.8% | 83.3% |
+| Lists | 10 | 7 | 1 | 2 | 0 | 0 | 0 | 70.0% | 75.0% |
+| Tasks | 24 | 21 | 1 | 1 | 1 | 0 | 0 | 87.5% | 89.6% |
+| Views | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Integrations | 4 | 0 | 2 | 2 | 0 | 0 | 0 | 0.0% | 25.0% |
 | Settings | 5 | 3 | 2 | 0 | 0 | 0 | 0 | 60.0% | 80.0% |
 | Keyboard | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0.0% | 50.0% |
@@ -36,11 +38,11 @@ Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Prese
 | 2 | My Day | Add any task to My Day (sun button / menu) | knowledge-based | Present | M2 pass (t-mstodo.js); ui-detail.js myday-toggle |  |
 | 3 | My Day | My Day starts empty each morning | knowledge-based | Present | M3 pass (t-mstodo.js); ui-sp.js mydaySections "From previous days" | Yesterday's unfinished items are offered in a "From previous days" group rather than vanishing. |
 | 4 | My Day | Suggestions pane (leftovers, due today/soon, starred) | knowledge-based | Present | M4 pass (t-mstodo.js); BODY.myday Suggestions | Heuristic differs (starred, priority ≥ 4, due by tomorrow). |
-| 5 | My Day | Setting to auto-show tasks due today in My Day | knowledge-based | Partial | Suggestions include due-today | Suggested, never auto-added. |
+| 5 | My Day | Setting to auto-show tasks due today in My Day | knowledge-based | **Present (fixed)** | TT-15 (app/test/todo-tt.smoke.js) · was: Suggestions include due-today | Settings → Smart lists: "Add tasks due today to My Day" adds due-today and overdue tasks automatically; a task you take out stays out until tomorrow. |
 | 6 | My Day | Daily background image for My Day | knowledge-based | Missing | - |  |
 | 7 | Smart lists | Important: starred tasks from all lists | knowledge-based | Present | M7 pass (t-mstodo.js); ui-base.js BODY.important |  |
-| 8 | Smart lists | Planned: dated tasks grouped Earlier / Today / Tomorrow / This week / Later | knowledge-based | Partial | BODY.upcoming (per-day for 7/14/30 days) | No "Later" bucket; far-future tasks need a custom range. |
-| 9 | Smart lists | All: every open task in one list | knowledge-based | Partial | search / saved filter | No built-in All list. |
+| 8 | Smart lists | Planned: dated tasks grouped Earlier / Today / Tomorrow / This week / Later | knowledge-based | **Present (fixed)** | TT-03 (app/test/todo-tt.smoke.js) · was: BODY.upcoming (per-day for 7/14/30 days) | Planned smart list with Earlier / Today / Tomorrow / This week / Later buckets (due date, or planned date), in date order; adding there dates the task today. |
+| 9 | Smart lists | All: every open task in one list | knowledge-based | **Present (fixed)** | TT-04 (app/test/todo-tt.smoke.js) · was: search / saved filter | All smart list: every open task (inbox, next, waiting, someday) grouped by list, completed ones behind a toggle. |
 | 10 | Smart lists | Completed smart list | knowledge-based | Present | M10 pass (t-mstodo.js); ui-views.js BODY.history |  |
 | 11 | Smart lists | Assigned to me | knowledge-based | Missing | - | No sharing or assignment between people; possible on the web, so not N/A. |
 | 12 | Smart lists | Flagged email from Outlook appears as tasks | knowledge-based | Partial | parity.js Gmail label import (connector) | Gmail labels via claude.ai connector; no Outlook flags. |
@@ -53,13 +55,13 @@ Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Prese
 | 19 | Lists | Rename, duplicate and delete a list | knowledge-based | Present | M19 pass (t-mstodo.js); ui-project.js edit, pj-dup, pj-del |  |
 | 20 | Lists | Reorder lists by dragging in the sidebar | knowledge-based | Partial | T135 FAIL (t-todoist.js); ui-project.js projectsReorder | Order set on the Projects page; sidebar ignores it for lists without an area (Todoist T135). |
 | 21 | Lists | Share a list with other people | knowledge-based | Missing | - | Single-user; not N/A on the web. |
-| 22 | Lists | Print a list | knowledge-based | Missing | - |  |
-| 23 | Lists | Send a list by email | knowledge-based | Partial | Ctrl+C copies titles (ui-interact.js) | No email action. |
+| 22 | Lists | Print a list | knowledge-based | **Present (fixed)** | TT-17 (app/test/todo-tt.smoke.js) · was: - | Print list button in list headers; print styles leave only the list. |
+| 23 | Lists | Send a list by email | knowledge-based | **Present (fixed)** | TT-17 (app/test/todo-tt.smoke.js) · was: Ctrl+C copies titles (ui-interact.js) | Email list opens a mail (mailto:) with the list title as subject and the tasks as a checklist. |
 | 24 | Tasks | Add a task in a list with Enter | knowledge-based | Present | M24 pass (t-mstodo.js); #qa in a project page |  |
 | 25 | Tasks | Setting: add new tasks on top | knowledge-based | Missing | - |  |
-| 26 | Tasks | Complete with the circle and a completion sound | knowledge-based | Partial | row toggle; chime() for alerts only | No completion sound. |
+| 26 | Tasks | Complete with the circle and a completion sound | knowledge-based | **Present (fixed)** | TT-15 (app/test/todo-tt.smoke.js) · was: row toggle; chime() for alerts only | Opt-in completion sound (Settings → Smart lists and completion). |
 | 27 | Tasks | Steps inside a task | knowledge-based | Present | M27 pass (t-mstodo.js); ui-detail.js d-newstep, stepDone |  |
-| 28 | Tasks | Promote a step to a task | knowledge-based | Missing | steps: add/toggle/edit/delete only |  |
+| 28 | Tasks | Promote a step to a task | knowledge-based | **Present (fixed)** | TT-05 (app/test/todo-tt.smoke.js) · was: steps: add/toggle/edit/delete only | Each checklist step has a Promote to task button: a new task in the same list (tags, contexts, section kept) and the step leaves the checklist, with Undo. |
 | 29 | Tasks | Note per task | knowledge-based | Present | M29 pass (t-mstodo.js); ui-detail.js #d-notes |  |
 | 30 | Tasks | Attach files to a task | knowledge-based | Partial | ui-detail.js uploadFiles (CAP.assets) | Only inside claude.ai. |
 | 31 | Tasks | Due date: Today / Tomorrow / Next week / pick a date | knowledge-based | Present | M31 pass (t-mstodo.js); ui-detail.js d-qdate + date input |  |
@@ -68,7 +70,7 @@ Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Prese
 | 34 | Tasks | Coloured categories | knowledge-based | Present | M34 pass (t-mstodo.js); tags + tagColors | Not shared with Outlook. |
 | 35 | Tasks | Star to mark important | knowledge-based | Present | M35 pass (t-mstodo.js); row star button |  |
 | 36 | Tasks | Move a task to another list | knowledge-based | Present | M36 pass (t-mstodo.js); ui-detail.js #d-proj |  |
-| 37 | Tasks | Drag a task onto a list or My Day in the sidebar | knowledge-based | Partial | M37 FAIL (t-mstodo.js); ui-interact.js sideTarget (projects, contexts) | Drop on a list works; drop on My Day does nothing (M37). |
+| 37 | Tasks | Drag a task onto a list or My Day in the sidebar | knowledge-based | **Present (fixed)** | TT-06 (app/test/todo-tt.smoke.js) · was: M37 FAIL (t-mstodo.js); ui-interact.js sideTarget (projects, contexts) | Dropping rows on My Day adds them to My Day; dropping on Important stars them (with Undo). |
 | 38 | Tasks | Duplicate a task | knowledge-based | Present | M38 pass (t-mstodo.js); ui-detail.js d-dup |  |
 | 39 | Tasks | Confirm before deleting | knowledge-based | Different by design | Trash + undo toast | No confirmation; deleted tasks go to a restorable trash instead. |
 | 40 | Tasks | Created and completed dates shown | knowledge-based | Present | M40 pass (t-mstodo.js); ui-detail.js footer / d-done-at |  |
@@ -85,7 +87,7 @@ Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Prese
 | 51 | Settings | Light / dark theme | knowledge-based | Present | M51 pass (t-mstodo.js); ui-layout.js set-theme |  |
 | 52 | Settings | Notification / reminder settings | knowledge-based | Present | M52 pass (t-mstodo.js); Settings → Reminders |  |
 | 53 | Settings | First day of the week | knowledge-based | Present | M53 pass (t-mstodo.js); settings.weekStart → calendar |  |
-| 54 | Settings | Toggles: confirm before deleting, completion sound | knowledge-based | Partial | chime setting (alerts) | Neither toggle exists as such. |
+| 54 | Settings | Toggles: confirm before deleting, completion sound | knowledge-based | Partial | TT-15 (app/test/todo-tt.smoke.js) · chime setting (alerts) | Completion sound toggle now exists; there is no confirm-before-deleting toggle (deletes go to a restorable trash with Undo). |
 | 55 | Settings | Interface language | knowledge-based | Partial | M55 FAIL (t-mstodo.js); i18n.js; locales/en.json | The language picker exists but only English ships ("More languages coming") (M55). |
 | 56 | Keyboard | Shortcuts (Ctrl+N new, Ctrl+T My Day, Ctrl+D due…) | knowledge-based | Partial | keys.js presets | Different keys; no To Do preset, no My Day key. |
 | 57 | Platform | Apps on Windows, macOS, iOS, Android and web | knowledge-based | Native — not testable here | desktop/ Tauri, mobile/ Capacitor; web page tested throughout | Native builds cannot run here. |
@@ -94,8 +96,8 @@ Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Prese
 | 60 | Platform | Import from other apps (Wunderlist/Todoist) | knowledge-based | Present | T115 pass (t-todoist.js); Settings → Data → Todoist CSV | No Wunderlist (retired). |
 | 61 | Platform | Apple Watch app | knowledge-based | Missing | - |  |
 | 62 | Platform | AI suggestions (Copilot) (uncertain) | knowledge-based | Partial | ui-flows.js CAP.sample | Only inside claude.ai. |
-| 63 | Smart lists | Auto-hide empty smart lists | knowledge-based | Missing | nav-hide is manual only |  |
-| 64 | Views | Reverse sort order | knowledge-based | Missing | SORTS has no direction toggle |  |
+| 63 | Smart lists | Auto-hide empty smart lists | knowledge-based | **Present (fixed)** | TT-15 (app/test/todo-tt.smoke.js) · was: nav-hide is manual only | Setting "Hide empty smart lists": My Day, Today, Important, Tomorrow, Planned and All leave the sidebar while empty. |
+| 64 | Views | Reverse sort order | knowledge-based | **Present (fixed)** | TT-16 (app/test/todo-tt.smoke.js) · was: SORTS has no direction toggle | Reverse order toggle in the list toolbar once a sort is chosen, remembered per list. |
 | 65 | Tasks | Step count on the task row ("1 of 2") | knowledge-based | Present | M65 pass (t-mstodo.js); row meta n/m |  |
 | 66 | Tasks | Overdue due dates shown in red | knowledge-based | Present | M66 pass (t-mstodo.js); .m-over |  |
 | 67 | Tasks | Reminder notification with snooze | knowledge-based | Present | M67 pass (t-mstodo.js); reminders.js al-snooze |  |
@@ -129,14 +131,14 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week.
 
 | Priority | Gap (rows) | Effort | Why it matters |
 |---|---|---|---|
-| 1 | Planned smart list with Earlier / Today / Tomorrow / This week / Later buckets and an "All" list (8, 9) | S | Two of To Do's five default smart lists. |
-| 2 | Promote a step to a task (28) | S | Common To Do action. |
-| 3 | Drop a task on My Day in the sidebar (37) | S | Drag handler already exists for lists. |
+| 1 | Planned smart list with Earlier / Today / Tomorrow / This week / Later buckets and an "All" list (8, 9) | S | Two of To Do's five default smart lists. **Closed (TT-xx, app/test/todo-tt.smoke.js).** |
+| 2 | Promote a step to a task (28) | S | Common To Do action. **Closed (TT-xx, app/test/todo-tt.smoke.js).** |
+| 3 | Drop a task on My Day in the sidebar (37) | S | Drag handler already exists for lists. **Closed (TT-xx, app/test/todo-tt.smoke.js).** |
 | 4 | Sidebar honours manual list order (20) | S | Same fix as Todoist row 135. |
-| 5 | Reverse sort, add-on-top setting, completion sound, auto-hide empty smart lists (64, 25, 26, 63) | S | Small settings users notice. |
+| 5 | Reverse sort, add-on-top setting, completion sound, auto-hide empty smart lists (64, 25, 26, 63) | S | Small settings users notice. **64, 26, 63 closed; add-on-top (25) open.** |
 | 6 | Per-list colour/photo themes and My Day background (18, 6) | M | To Do's signature look. |
 | 7 | Ship at least one more language (55) | M | Picker exists with nothing to pick. |
-| 8 | Attachments outside claude.ai; print and email a list (30, 22, 23) | M | File storage needs a local/server store. |
+| 8 | Attachments outside claude.ai; print and email a list (30, 22, 23) | M | File storage needs a local/server store. **Print and email (22, 23) closed; attachments (30) open.** |
 | 9 | Outlook / Microsoft Graph integration: tasks, flagged email, Planner (47, 12, 48) | L | Big integration. |
 | 10 | Sharing and Assigned to me (21, 11) | L | Multi-user model. |
 | 11 | Widgets and watch app (58, 61) | L | Native work. |
