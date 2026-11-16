@@ -256,5 +256,33 @@ test("fromSimple", () => {
   for (const s of ["", "sometimes", "every blah", "every 0 days", "every 40th", "tomorrow"]) eq(Recur.fromSimple(s), null, s);
 });
 
+// ---------- defer another (OmniFocus): next start counted from completion, due shifts by the same delta ----------
+test("defer weekly: start = completion + 1 week, due keeps its 2-day gap", () => {
+  const r = Recur.next(T({ start: "2026-11-08", due: "2026-11-10" }, R("week", { strategy: "defer" })), { now: D(2026, 11, 16), completedAt: D(2026, 11, 16) });
+  eq([r.start, r.due, r.occurrence], ["2026-11-23", "2026-11-25", 2]);
+});
+test("defer differs from fluid (fluid counts the due date from completion)", () => {
+  const task = d => T({ start: "2026-11-08", due: "2026-11-10" }, R("week", { strategy: d }));
+  const at = { now: D(2026, 11, 16), completedAt: D(2026, 11, 16) };
+  eq([Recur.next(task("fluid"), at).start, Recur.next(task("fluid"), at).due], ["2026-11-21", "2026-11-23"]);
+  eq([Recur.next(task("defer"), at).start, Recur.next(task("defer"), at).due], ["2026-11-23", "2026-11-25"]);
+});
+test("defer keeps a timed start's time of day and shifts a timed due by the same minutes", () => {
+  const r = Recur.next(T({ start: "2026-11-01T08:00", due: "2026-11-02T17:00" }, R("day", { interval: 3, strategy: "defer" })), { now: D(2026, 11, 15, 20), completedAt: D(2026, 11, 15, 20) });
+  eq([r.start, r.due], ["2026-11-18T08:00", "2026-11-19T17:00"]);
+});
+test("defer without a start date behaves like fluid on the due date", () =>
+  eq(nextDue(T({ due: "2026-11-10" }, R("day", { interval: 3, strategy: "defer" }))), "2026-11-18"));
+test("defer respects ends after N", () => {
+  const r = Recur.next(T({ start: "2026-11-08" }, R("week", { strategy: "defer", occurrence: 2, ends: { type: "after", count: 2 } })), { now: NOW });
+  eq(r.ended, true);
+});
+test("defer round-trips through RRULE and describe", () => {
+  const rule = R("week", { strategy: "defer" });
+  eq(Recur.toRRule(rule), "FREQ=WEEKLY;X-MINDWTR-STRATEGY=DEFER");
+  eq(Recur.fromRRule("FREQ=WEEKLY;X-MINDWTR-STRATEGY=DEFER").strategy, "defer");
+  eq(Recur.describe(rule), "Every week · defer from completion");
+});
+
 console.log(`${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

@@ -123,7 +123,7 @@
   "shell.hideBanner": "Hide this notice",
   "capture.title": "Capture",
   "capture.add": "Add",
-  "capture.placeholder": "What's on your mind? Quick-add syntax works, e.g. Call Sam fri @phone",
+  "capture.placeholder": "What's on your mind? Quick-add syntax works, e.g. Call Sam @phone #errands +Groceries /due:friday",
   "capture.goesTo": "Goes to: {where}",
   "capture.newProject": "new project {name}",
   "capture.many": "{count, plural, one {# task will be added} other {# tasks will be added}}",

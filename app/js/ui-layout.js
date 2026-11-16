@@ -56,7 +56,7 @@ function capturePreview() {
 function openCapture(text = "") {
   let w = $("#capSheet");
   if (!w) { w = document.createElement("div"); w.id = "capSheet"; w.className = "cap-wrap"; w.hidden = true; document.body.appendChild(w); w.addEventListener("click", e => { if (e.target === w) closeCapture(); }); }
-  const mode = S.settings.quickAddMode || "trellis";
+  const mode = S.settings.quickAddMode || "mindwtr";
   w.innerHTML = `<form class="cap" role="dialog" aria-modal="true" aria-labelledby="capT" data-form="cap" autocomplete="off">
     <div class="cap-top"><button type="button" class="btn sm" data-act="cap-close">${esc(L("common.cancel"))}</button><h2 id="capT">${esc(L("capture.title"))}</h2><button type="submit" class="btn sm primary">${esc(L("capture.add"))}</button></div>
     <textarea id="capText" data-qa-suggest class="cap-text" rows="3" placeholder="${esc(L("capture.placeholder"))}" aria-label="${esc(L("capture.title"))}"></textarea>

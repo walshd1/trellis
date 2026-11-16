@@ -1,0 +1,127 @@
+/* Trellis ZIP reader for imports (Todoist, TickTick, DGT GTD and OmniFocus backups).
+ * Reads the central directory, then inflates each entry with DecompressionStream("deflate-raw") where the browser has
+ * it, else with the small pure-JS inflate below (RFC 1951: stored, fixed and dynamic Huffman blocks). No libraries.
+ *   Zip.entries(bytes)                 → [{name, method, size, csize, offset}]   (sync, throws on a bad archive)
+ *   Zip.inflateRaw(bytes)              → Uint8Array                              (sync, pure JS)
+ *   Zip.read(bytesOrBlob)              → Promise<[{name, data: Uint8Array}]>     (files only, no directories)
+ *   Zip.textFiles(fileOrBytes, re)     → Promise<[{name, text}]>                 (entries whose name matches re)
+ *   Zip.isZip(bytes)                   → bool (starts with PK\x03\x04)
+ */
+"use strict";
+const Zip = (() => {
+  /* ---------- inflate (raw deflate) ---------- */
+  const LBASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+  const LEXT = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+  const DBASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+  const DEXT = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+  const CLORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+  /** Canonical Huffman table from code lengths: {count[len], symbol[] sorted by code}. */
+  function table(lengths) {
+    const count = new Uint16Array(16), offs = new Uint16Array(16), symbol = new Uint16Array(lengths.length);
+    for (const l of lengths) count[l]++;
+    count[0] = 0;
+    for (let i = 1; i < 16; i++) offs[i] = offs[i - 1] + count[i - 1];
+    lengths.forEach((l, s) => { if (l) symbol[offs[l]++] = s; });
+    return { count, symbol };
+  }
+  let FIXED = null;
+  function fixedTables() {
+    if (FIXED) return FIXED;
+    const l = new Array(288); for (let i = 0; i < 288; i++) l[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+    FIXED = { lit: table(l), dist: table(new Array(30).fill(5)) };
+    return FIXED;
+  }
+  function inflateRaw(src) {
+    src = src instanceof Uint8Array ? src : new Uint8Array(src);
+    let pos = 0, bit = 0, out = new Uint8Array(Math.max(1024, src.length * 4)), n = 0;
+    const need = k => { if (n + k > out.length) { let sz = out.length * 2; while (sz < n + k) sz *= 2; const o = new Uint8Array(sz); o.set(out.subarray(0, n)); out = o; } };
+    const bits = k => { let v = 0; for (let i = 0; i < k; i++) { if (pos >= src.length) throw new Error("ZIP data ended early"); v |= ((src[pos] >> bit) & 1) << i; if (++bit === 8) { bit = 0; pos++; } } return v; };
+    const decode = h => { let code = 0, first = 0, index = 0; for (let len = 1; len < 16; len++) { code |= bits(1); const c = h.count[len]; if (code - c < first) return h.symbol[index + (code - first)]; index += c; first = (first + c) << 1; code <<= 1; } throw new Error("Bad deflate code"); };
+    let last = 0;
+    while (!last) {
+      last = bits(1); const type = bits(2);
+      if (type === 0) {
+        if (bit) { bit = 0; pos++; }
+        if (pos + 4 > src.length) throw new Error("ZIP data ended early");
+        const len = src[pos] | (src[pos + 1] << 8); pos += 4;
+        if (pos + len > src.length) throw new Error("ZIP data ended early");
+        need(len); out.set(src.subarray(pos, pos + len), n); n += len; pos += len;
+        continue;
+      }
+      let lit, dist;
+      if (type === 1) ({ lit, dist } = fixedTables());
+      else if (type === 2) {
+        const hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+        const cl = new Array(19).fill(0); for (let i = 0; i < hclen; i++) cl[CLORDER[i]] = bits(3);
+        const clt = table(cl); const lens = [];
+        while (lens.length < hlit + hdist) {
+          const sym = decode(clt);
+          if (sym < 16) lens.push(sym);
+          else if (sym === 16) { if (!lens.length) throw new Error("Bad deflate lengths"); const p = lens[lens.length - 1]; for (let r = 3 + bits(2); r > 0; r--) lens.push(p); }
+          else if (sym === 17) for (let r = 3 + bits(3); r > 0; r--) lens.push(0);
+          else for (let r = 11 + bits(7); r > 0; r--) lens.push(0);
+        }
+        lit = table(lens.slice(0, hlit)); dist = table(lens.slice(hlit, hlit + hdist));
+      } else throw new Error("Bad deflate block");
+      for (;;) {
+        const sym = decode(lit);
+        if (sym < 256) { need(1); out[n++] = sym; }
+        else if (sym === 256) break;
+        else {
+          const li = sym - 257; if (li >= 29) throw new Error("Bad deflate length");
+          const len = LBASE[li] + bits(LEXT[li]); const di = decode(dist); if (di >= 30) throw new Error("Bad deflate distance");
+          const d = DBASE[di] + bits(DEXT[di]); if (d > n) throw new Error("Bad deflate distance");
+          need(len); for (let i = 0; i < len; i++) { out[n] = out[n - d]; n++; }
+        }
+      }
+    }
+    return out.slice(0, n);
+  }
+
+  /* ---------- archive ---------- */
+  const u16 = (b, i) => b[i] | (b[i + 1] << 8);
+  const u32 = (b, i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0;
+  const isZip = b => !!b && b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4;
+  const utf8 = b => (typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : { decode: x => Buffer.from(x).toString("utf8") }).decode(b);
+  function entries(bytes) {
+    const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let e = -1; for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (u32(b, i) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error("That file isn't a ZIP archive, or it's damaged.");
+    const count = u16(b, e + 10); let p = u32(b, e + 16); const out = [];
+    for (let k = 0; k < count; k++) {
+      if (u32(b, p) !== 0x02014b50) throw new Error("The ZIP archive's directory is damaged.");
+      const method = u16(b, p + 10), flags = u16(b, p + 8), csize = u32(b, p + 20), size = u32(b, p + 24), nl = u16(b, p + 28), xl = u16(b, p + 30), cl = u16(b, p + 32), offset = u32(b, p + 42);
+      const name = utf8(b.subarray(p + 46, p + 46 + nl));
+      if (flags & 1) throw new Error("Encrypted ZIP archives aren't supported. Export it again without a password.");
+      if (!/\/$/.test(name)) out.push({ name, method, size, csize, offset });
+      p += 46 + nl + xl + cl;
+    }
+    return out;
+  }
+  function rawOf(b, en) { const p = en.offset; if (u32(b, p) !== 0x04034b50) throw new Error("The ZIP archive is damaged."); const start = p + 30 + u16(b, p + 26) + u16(b, p + 28); return b.subarray(start, start + en.csize); }
+  async function inflateAsync(raw) {
+    if (typeof DecompressionStream === "function" && typeof Blob !== "undefined" && typeof Response !== "undefined") {
+      try { const s = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw")); return new Uint8Array(await new Response(s).arrayBuffer()); } catch (e) { /* fall back to the JS inflate */ }
+    }
+    return inflateRaw(raw);
+  }
+  async function toBytes(x) { if (x instanceof Uint8Array) return x; if (x instanceof ArrayBuffer) return new Uint8Array(x); if (x && x.arrayBuffer) return new Uint8Array(await x.arrayBuffer()); return new Uint8Array(await new Response(x).arrayBuffer()); }
+  async function read(src) {
+    const b = await toBytes(src); const out = [];
+    for (const en of entries(b)) {
+      const raw = rawOf(b, en);
+      if (en.method === 0) out.push({ name: en.name, data: raw.slice() });
+      else if (en.method === 8) out.push({ name: en.name, data: await inflateAsync(raw) });
+      else throw new Error(`“${en.name}” uses a ZIP compression method Trellis can't read.`);
+    }
+    return out;
+  }
+  /** Text entries of a ZIP (default: CSV, JSON and text files; skips macOS resource forks). */
+  async function textFiles(src, re = /\.(csv|json|txt|tsv)$/i) {
+    const files = await read(src);
+    return files.filter(f => re.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name) && !/(^|\/)\._/.test(f.name))
+      .map(f => ({ name: f.name.split("/").pop(), path: f.name, text: utf8(f.data).replace(/^﻿/, "") }));
+  }
+  return { entries, inflateRaw, read, textFiles, isZip };
+})();
+if (typeof module !== "undefined") module.exports = Zip;

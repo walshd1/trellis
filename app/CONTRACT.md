@@ -33,6 +33,10 @@ start, due, end, reviewAt: date strings or null
 planned: date string or null  // "I plan to do it on" (Things When / OmniFocus planned / Todoist date / SP planned). Never hides the task
                               // (unlike start); Today, Focus "Today" and Upcoming place it on that day (past days roll to today).
                               // `due` stays the deadline (overdue colour, reminders). Engine.plannedBy / Engine.plannedDay.
+evening: date string or null   // Things "This Evening": the day it was put there (setEvening also sets planned = that day). While
+                              // open and evening <= today it shows in Today's "This Evening" section (Engine.eveningOn), not the other groups.
+sequential: bool              // OmniFocus sequential action group: only the parent's first open subtask (relation order) is available;
+                              // the rest are later-in-sequence (Engine.laterInGroup, part of Engine.laterMap). Independent of project flow.
 relations: {kind, taskId}[]   // Engine.RELATIONS kinds; "subtask"/"parenttask" nest tasks in every list (Engine.nestTasks)
 relStart: {amount:number(<=0), unit:"minute"|"hour"|"day"|"week"} | null   // Mindwtr relative start lead time
 recurrence: Rule | null
@@ -60,6 +64,8 @@ createdAt, updatedAt, completedAt, archivedAt, deletedAt  (epoch ms or null)
       // strict = Mindwtr default: fixed schedule; when completed late, skip missed occurrences keeping cadence
       // fluid  = Mindwtr "repeat after completion" / Vikunja "from completion date"
       // exact  = Vikunja default mode: add the interval once to the task's current dates (no skipping)
+      // defer  = OmniFocus "defer another": next start = completion + interval (start keeps its time of day), every other
+      //          date moves by the same delta; without a start it acts like fluid on the due date. RRULE: X-MINDWTR-STRATEGY=DEFER
   anchorDay?: number          // remembered original day-of-month (month-end anchoring)
   ends: {type:"never"} | {type:"on", date:"YYYY-MM-DD"} | {type:"after", count:number}
   occurrence?: number         // 1-based index of the current instance (for "after N", count includes current)
@@ -78,6 +84,13 @@ reviewAt: date|null                // next review date
 reviewEvery: {n: integer>=1, unit: "day"|"week"|"month"} | null   // per-project review interval (OmniFocus);
                                    // null = settings.reviewEvery. "Mark reviewed" sets reviewAt = today + interval.
 lastReviewedAt: epoch ms|null
+start: date|null                   // project defer / Things When date: while it (or an ancestor's) is after today, the project's
+                                   // tasks are not available (Engine.laterMap(...).deferred, Engine.projectDeferredUntil) and Upcoming /
+                                   // Focus list them on that day.
+recurrence: Rule|null              // repeating project (Things): completeProject() then creates the next copy of the project and its
+                                   // tasks (open, checklists reset, dates moved by the same delta, subtask links kept) dated by
+                                   // Engine.projectNextDates (Recur.next on the project's start/due). strategy strict|fluid.
+repeatedTo / repeatedFrom: id      // links between a completed repeating project and its next copy (stops a second copy).
 ```
 
 ## Settings added by the bench-gap work
@@ -85,8 +98,18 @@ lastReviewedAt: epoch ms|null
 tagHold: {[tag]: true, ["@" + context]: true}  // on-hold tags/contexts; a held context also holds its sub-contexts. Synced (SYNC_KEYS).
 autoCompleteParent: bool                        // default false: completing the last open subtask completes the parent
 reviewEvery: {n, unit}                          // default project review interval (default {n:1, unit:"week"})
+tagKeys: {[tag]: "a".."z"|"0".."9"}             // Things tag shortcuts: ' + key filters the current list by the tag, " + key toggles it
+                                                // on the highlighted/open task (js/ui-plan.js)
+upcomingRepeats: bool                           // default true: future repeats of repeating tasks show (read-only) in Upcoming and Forecast
 ```
-Per-device (localStorage layout prefs, not synced): `subCollapsed` {taskId: true}, `hideDoneSub` bool.
+Per-device (localStorage layout prefs, not synced): `subCollapsed` {taskId: true}, `hideDoneSub` bool,
+`pfocus` {projects: id[], areas: id[]} (OmniFocus Focus: every list except Inbox is scoped to these via areaFiltered → focusScoped).
+Session UI state (S.ui): `tagBar` {route: tag} (tag filter bar per list), `avail` {view: "available"|"remaining"|"first"}, `fcDay`.
+
+## Planning views (js/ui-plan.js)
+Routes `anytime` (Things Anytime: Engine.isAnytime), `forecast` (14-day strip + Past due, counts of due/planned/defer/repeats/events),
+`outline` (areas → projects → sections → action groups → actions, Engine.availabilityFilter). Hooks used by ui-base.js:
+`eveningList()` (Today), `upcomingRepeats(ts, from, to, upDay)` (Upcoming ghost rows, Recur.occurrences), `focusScoped(list)`.
 
 ## Reminder
 ```

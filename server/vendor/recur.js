@@ -222,7 +222,13 @@ const Recur = (() => {
     const aDay = resolveAnchorDay(rule, ap);
     const strategy = rule.strategy || "strict";
     let np;
-    if (strategy === "fluid") {
+    if (strategy === "defer") {
+      // OmniFocus "defer another": the next start (defer) date is counted from completion; the due date moves by the
+      // same amount. Without a start date it behaves like "fluid" on the due date.
+      const sp = parse(task.start);
+      if (sp) return build(task, rule, sp, fluidNext(rule, c, sp.min), occ);
+      np = fluidNext(rule, c, ap.min);
+    } else if (strategy === "fluid") {
       np = fluidNext(rule, c, ap.min);
     } else if (strategy === "exact") {
       np = step(rule, ap, aDay);
@@ -299,6 +305,7 @@ const Recur = (() => {
       }
     }
     if (rule.strategy === "fluid") s += " after completion";
+    if (rule.strategy === "defer") s += " · defer from completion";
     const e = rule.ends;
     if (e && e.type === "on" && e.date) s += " · until " + fmtLongDate(e.date);
     if (e && e.type === "after") s += " · " + (e.count === 1 ? "once" : `${e.count} times`);
@@ -368,6 +375,7 @@ const Recur = (() => {
     if (kv["X-MINDWTR-STRATEGY"] != null) {
       const s = kv["X-MINDWTR-STRATEGY"];
       if (s === "FLUID") rule.strategy = "fluid";
+      else if (s === "DEFER") rule.strategy = "defer";
       else if (s !== "STRICT") return null;
     }
     return rule;
@@ -392,6 +400,7 @@ const Recur = (() => {
     if (e && e.type === "after" && e.count >= 1) parts.push("COUNT=" + e.count);
     if (e && e.type === "on" && parse(e.date)) parts.push("UNTIL=" + e.date.slice(0, 10).replace(/-/g, ""));
     if (rule.strategy === "fluid") parts.push("X-MINDWTR-STRATEGY=FLUID");
+    if (rule.strategy === "defer") parts.push("X-MINDWTR-STRATEGY=DEFER");
     return parts.join(";");
   }
 

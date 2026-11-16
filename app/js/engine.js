@@ -62,11 +62,46 @@ const Engine = (() => {
     }
     return later;
   }
-  /** Later-in-sequence ids. The returned Set also carries `.held`: ids of tasks in paused (on-hold / someday) projects. */
-  function laterMap(projects, tasks) {
+  /* ---------- sequential action groups (OmniFocus): a parent task with `sequential: true` unlocks its subtasks one at a time ---------- */
+  /** Ids of a sequential group's open children after the first open one (children in relation order). */
+  function laterInGroup(parent, byId) {
+    const later = new Set(); if (!parent || !parent.sequential || !isLive(parent)) return later;
+    let head = false;
+    (parent.relations || []).filter(r => r.kind === "subtask").forEach(r => {
+      const k = byId[r.taskId]; if (!k || !isOpen(k) || k.status === "reference" || k.status === "someday") return;
+      if (head) later.add(k.id); else head = true;
+    });
+    return later;
+  }
+  /* ---------- deferred projects (OmniFocus project defer date / Things project When date) ---------- */
+  /** The future start day that holds a project's tasks back (its own or an ancestor's, latest wins), or null. */
+  function projectDeferredUntil(p, projects, c) {
+    let x = p, best = null; const seen = new Set();
+    while (x && !seen.has(x.id)) { seen.add(x.id); if (x.start && dateOf(x.start) > c.today && (!best || dateOf(x.start) > best)) best = dateOf(x.start); x = x.parentId ? (projects || {})[x.parentId] : null; }
+    return best;
+  }
+  /** Map task id → day its project opens, for tasks of projects that start later. */
+  function deferredByProject(projects, tasks, c) {
+    const out = new Map(); const memo = {};
+    (tasks || []).forEach(t => {
+      const p = t.projectId && projects ? projects[t.projectId] : null; if (!p) return;
+      if (!(p.id in memo)) memo[p.id] = projectDeferredUntil(p, projects, c);
+      if (memo[p.id]) out.set(t.id, memo[p.id]);
+    });
+    return out;
+  }
+  /**
+   * Later-in-sequence ids (sequential projects, sections and action groups). The returned Set also carries `.held`
+   * (ids of tasks in paused projects) and `.deferred` (Map id → day, tasks of projects whose start date is later).
+   * `c` (ctxOf) dates the project defer check; it defaults to the current time.
+   */
+  function laterMap(projects, tasks, c) {
     const all = new Set();
     Object.values(projects || {}).forEach(p => { if (!p.deletedAt) laterInSequence(p, tasks).forEach(id => all.add(id)); });
+    const byId = {}; (tasks || []).forEach(t => { byId[t.id] = t; });
+    (tasks || []).forEach(t => { if (t.sequential) laterInGroup(t, byId).forEach(id => all.add(id)); });
     all.held = heldByProject(projects, tasks);
+    all.deferred = deferredByProject(projects, tasks, c || ctxOf(new Date()));
     return all;
   }
 
@@ -100,12 +135,17 @@ const Engine = (() => {
   /** Planned day for list placement: a past planned day rolls forward to today while the task is open. */
   function plannedDay(t, today) { if (!t.planned) return null; const d = dateOf(t.planned); return isOpen(t) && d < today ? today : d; }
   const plannedBy = (t, today) => !!t.planned && dateOf(t.planned) <= today;
+  /** Things "This Evening": t.evening holds the day it was put there; it stays in the evening bucket while open. */
+  const eveningOn = (t, today) => !!t.evening && isOpen(t) && dateOf(t.evening) <= today;
+  /** Things Anytime: available now and not scheduled (When / planned) for a later day. */
+  function isAnytime(t, c, later) { return isAvailable(t, c, later) && !(t.planned && dateOf(t.planned) > c.today); }
 
   /* ---------- availability (Mindwtr Focus rules) ---------- */
   function isAvailable(t, c, later) {
     if (!isLive(t) || t.status !== "next" || t.cancelled) return false;
     if (!startPassed(t, c)) return false;
     if (later && later.has(t.id)) return false;
+    if (later && later.deferred && later.deferred.has(t.id)) return false;
     if (isHeld(t, c, later)) return false;
     if (t.recurrence && !t.start) {
       const gates = [t.due, t.reviewAt].filter(Boolean).map(dateOf).sort();
@@ -114,8 +154,10 @@ const Engine = (() => {
     return true;
   }
   /** Date a not-yet-available next task will surface (for Upcoming), or null. */
-  function surfaceDate(t, c) {
-    if (t.start && !startPassed(t, c)) return dateOf(t.start);
+  function surfaceDate(t, c, later) {
+    const pd = later && later.deferred && later.deferred.get(t.id);
+    if (t.start && !startPassed(t, c)) return pd && pd > dateOf(t.start) ? pd : dateOf(t.start);
+    if (pd) return pd;
     if (t.recurrence && !t.start) { const g = [t.due, t.reviewAt].filter(Boolean).map(dateOf).sort()[0]; if (g && g > c.today) return g; }
     return null;
   }
@@ -145,7 +187,7 @@ const Engine = (() => {
    */
   function focusSections(tasks, projects, c) {
     const s = c.settings || {};
-    const later = laterMap(projects, tasks);
+    const later = laterMap(projects, tasks, c);
     const usePriority = !!s.priorities;
     const used = new Set();
     const live = tasks.filter(isLive);
@@ -158,7 +200,7 @@ const Engine = (() => {
     const avail = live.filter(t => !used.has(t.id) && isAvailable(t, c, later));
     const today = sortToday(avail.filter(t => (t.due && dateOf(t.due) <= c.today) || (includeStarting && t.start && dateOf(t.start) === c.today) || plannedBy(t, c.today)), usePriority);
     today.forEach(t => used.add(t.id));
-    const laterToday = sortToday(live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled && hasTime(t.start) && dateOf(t.start) === c.today && t.start > c.nowStr && !later.has(t.id) && !isHeld(t, c, later)), usePriority);
+    const laterToday = sortToday(live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled && hasTime(t.start) && dateOf(t.start) === c.today && t.start > c.nowStr && !later.has(t.id) && !later.deferred.has(t.id) && !isHeld(t, c, later)), usePriority);
     laterToday.forEach(t => used.add(t.id));
     // A review date that has arrived is a tickler: the task waits in Review Due (Mindwtr), not in Next Actions.
     const reviewArrived = t => !!t.reviewAt && dateOf(t.reviewAt) <= c.today;
@@ -167,7 +209,7 @@ const Engine = (() => {
     const reviewDue = live.filter(t => !used.has(t.id) && isOpen(t) && t.reviewAt && dateOf(t.reviewAt) <= c.today).sort((a, b) => cmpStr(a.reviewAt, b.reviewAt));
     reviewDue.forEach(t => used.add(t.id));
     const end = addDays(c.today, 7);
-    const upcoming = live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled && !isHeld(t, c, later)).map(t => ({ task: t, day: surfaceDate(t, c) }))
+    const upcoming = live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled && !isHeld(t, c, later)).map(t => ({ task: t, day: surfaceDate(t, c, later) }))
       .filter(x => x.day && x.day > c.today && x.day <= end).sort((a, b) => cmpStr(a.day, b.day));
     return { focus, queued, today, laterToday, next, reviewDue, upcoming, later };
   }
@@ -300,6 +342,35 @@ const Engine = (() => {
       cur = nx;
     }
     return null;
+  }
+  /**
+   * OmniFocus availability modes for a project's tasks. mode: "available" (actionable now), "remaining" (every open
+   * task, including deferred, blocked and later-in-sequence ones), "first" (the first available task of each project),
+   * "all" (also completed). Returns the filtered list (input order kept).
+   */
+  function availabilityFilter(list, mode, c, later, projects) {
+    if (mode === "all") return list.filter(isLive);
+    if (mode === "remaining") return list.filter(t => isOpen(t) && t.status !== "reference");
+    const avail = list.filter(t => isAvailable(t, c, later));
+    if (mode !== "first") return avail;
+    const seen = new Set(); const order = {};
+    Object.values(projects || {}).forEach(p => orderedSteps(p, list).forEach((t, i) => { order[t.id] = i; }));
+    const sorted = avail.slice().sort((a, b) => (order[a.id] ?? 1e9) - (order[b.id] ?? 1e9));
+    const keep = new Set(sorted.filter(t => { const k = t.projectId || "__single:" + t.id; if (seen.has(k)) return false; seen.add(k); return true; }).map(t => t.id));
+    return avail.filter(t => keep.has(t.id));
+  }
+  /**
+   * Repeating projects (Things): dates for the next copy of a project whose `recurrence` rule fires on completion.
+   * Uses the project's start/due like a task's dates. Returns {start, due, occurrence, delta (minutes, or null when
+   * the project had no dates), ended} or null when the project does not repeat.
+   */
+  function projectNextDates(p, { now, completedAt }) {
+    if (!p || !p.recurrence || typeof Recur === "undefined") return null;
+    const pseudo = { start: p.start || null, due: p.due || null, end: null, reviewAt: null, recurrence: p.recurrence };
+    const r = Recur.next(pseudo, { now, completedAt: completedAt || now });
+    if (!r || r.ended) return { ended: true, start: null, due: null, occurrence: null, delta: null };
+    const a = p.due || p.start; const b = r.due || r.start;
+    return { ended: false, start: r.start || null, due: r.due || null, occurrence: r.occurrence, delta: a && b ? minutesBetween(a, b) : null, anchorDay: r.anchorDay };
   }
   /**
    * Detach the current occurrence (Super Productivity "separate task for this date"): it becomes a one-off
@@ -502,7 +573,8 @@ const Engine = (() => {
   return {
     ymd, stamp, addDays, dateOf, hasTime, toDate, shiftStr, minutesBetween,
     isOpen, isLive, isDone, ctxOf, startPassed, startDayArrived,
-    orderedSteps, laterInSequence, laterMap, isAvailable, surfaceDate, sortNext, sortToday, focusSections, focusLimit,
+    orderedSteps, laterInSequence, laterMap, isAvailable, surfaceDate, laterInGroup, projectDeferredUntil, deferredByProject,
+    eveningOn, isAnytime, availabilityFilter, projectNextDates, sortNext, sortToday, focusSections, focusLimit,
     followUpDue, notDueYet, clarifyQueue, staleItems, projectHasNextAction,
     HELD_PROJECT, projectHeld, heldByProject, tagHeld, isHeld, plannedDay, plannedBy,
     reviewInterval, addInterval, nextReviewDate, reviewDueDate, projectsDueForReview,

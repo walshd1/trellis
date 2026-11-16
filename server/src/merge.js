@@ -11,8 +11,9 @@
  *
  *  - Records (tasks, projects) are matched by id. Only on one side -> kept.
  *  - Both sides: the newer `updatedAt` wins. A soft delete's operation time is
- *    max(updatedAt, deletedAt, createdAt), so a delete wins over any older edit and loses to a
- *    newer one. Exact ties are broken deterministically by content so every device
+ *    max(updatedAt, deletedAt, createdAt). Delete vs live edit: more than 30 s apart the newer
+ *    operation wins; inside that window the live edit is kept unless it is an unchanged copy of
+ *    the deleted record (or a lower `rev`), as Mindwtr documents. Exact ties are broken deterministically by content so every device
  *    converges on the same winner.
  *  - `tombstones` ({id: deletedAtMs}) record hard-purged ids. A record whose
  *    operation time is not newer than its tombstone is dropped. Tombstones older than
@@ -63,8 +64,24 @@ function makeClock(now) {
 /** Operation time of a record: max(updatedAt, deletedAt, createdAt) — as in the app's js/sync.js. */
 function opTime(r, clock) { return Math.max(clock.ts(r.updatedAt, r.id), r.deletedAt ? clock.ts(r.deletedAt, r.id) : 0, clock.ts(r.createdAt, r.id)); }
 
+/* Delete-vs-live window (Mindwtr; same rule as the app's js/sync.js): more than 30 s apart the newer operation wins;
+   inside the window a higher `rev` wins when present, an unchanged live copy lets the delete win, otherwise the live
+   edit is kept. */
+const DELETE_WINDOW_MS = 30 * 1000;
+const TRASH_FIELDS = ["updatedAt", "deletedAt", "focused", "activity", "trashedWith", "firedKeys", "calEvents", "rev"];
+const bodyOf = r => { const o = Object.assign({}, r); TRASH_FIELDS.forEach(k => { delete o[k]; }); return stable(o); };
+function liveSurvives(live, delAt, del, clock) {
+  const lt = opTime(live, clock);
+  if (Math.abs(lt - delAt) > DELETE_WINDOW_MS) return lt > delAt;
+  const rl = Number(live.rev) || 0, rd = del ? Number(del.rev) || 0 : 0;
+  if (del && (rl || rd) && rl !== rd) return rl > rd;
+  if (del && bodyOf(del) === bodyOf(live)) return false;
+  return true;
+}
+
 /** Pick the winner of two versions of one record. Returns "a" | "b". */
 function pickWinner(a, b, clock) {
+  if (!!a.deletedAt !== !!b.deletedAt) { const del = a.deletedAt ? a : b, live = del === a ? b : a; const keepLive = liveSurvives(live, opTime(del, clock), del, clock); return (keepLive ? live : del) === a ? "a" : "b"; }
   const ta = opTime(a, clock), tb = opTime(b, clock);
   if (ta !== tb) return ta > tb ? "a" : "b";
   // Same operation time: a delete beats a live edit; then deterministic content order.
@@ -85,7 +102,7 @@ function mergeRecords(A, B, tombstones, clock, kind, stats) {
     } else rec = a || b;
     if (!isObj(rec)) continue;
     const tomb = tombstones[id];
-    if (tomb && opTime(rec, clock) <= tomb) continue; // hard-purged elsewhere
+    if (tomb && (rec.deletedAt ? opTime(rec, clock) <= tomb : !liveSurvives(rec, tomb, null, clock))) continue; // hard-purged elsewhere
     out[id] = rec;
   }
   return out;

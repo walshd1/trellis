@@ -61,7 +61,7 @@ const I18n = (() => {
     "tab.capture": "Capture", "tab.more": "More",
     "common.close": "Close", "common.cancel": "Cancel",
     "shell.hideBanner": "Hide this notice",
-    "capture.title": "Capture", "capture.add": "Add", "capture.placeholder": "What's on your mind? Quick-add syntax works, e.g. Call Sam fri @phone",
+    "capture.title": "Capture", "capture.add": "Add", "capture.placeholder": "What's on your mind? Quick-add syntax works, e.g. Call Sam @phone #errands +Groceries /due:friday",
     "capture.goesTo": "Goes to: {where}", "capture.newProject": "new project {name}", "capture.many": "{count, plural, one {# task will be added} other {# tasks will be added}}", "capture.syntax": "Quick-add syntax",
     "filters.button": "Filters", "filters.clear": "Clear filters", "filters.triHint": "Click: include, then exclude, then off",
     "filters.contexts": "Contexts", "filters.noContext": "No context", "filters.tags": "Tags", "filters.energy": "Energy I have", "filters.time": "Time I have",

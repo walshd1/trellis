@@ -61,6 +61,7 @@ function renderSync() {
 /* ---------- area filter (Mindwtr: Selected → Excluded → Off; not applied to Inbox) ---------- */
 function taskAreaId(t) { const p = S.projects[t.projectId]; return (p && p.areaId) || t.areaId || null; }
 function areaFiltered(list) {
+  if (typeof focusScoped === "function" && S.route !== "inbox") list = focusScoped(list); // OmniFocus "Focus" on projects/areas (js/ui-plan.js)
   const f = S.ui.areaFilter || {}; const sel = Object.keys(f).filter(k => f[k] === "in"), exc = Object.keys(f).filter(k => f[k] === "out");
   if (!sel.length && !exc.length || S.route === "inbox") return list;
   return list.filter(t => { const a = taskAreaId(t) || "__none"; if (exc.includes(a)) return false; return !sel.length || sel.includes(a); });
@@ -86,7 +87,7 @@ function counts() {
   return r;
 }
 function navBtn(route, label, icon, n, hot, on) {
-  const active = on !== undefined ? on : S.route === route;
+  const active = on !== undefined ? on : S.route === route || (route === "calendar" && /^calendar-/.test(S.route || ""));
   return `<button class="nav ${active ? "on" : ""}" data-act="nav" data-route="${esc(route)}" ${active ? 'aria-current="page"' : ""}>${ic(icon)}<span class="t">${esc(label)}</span>${n ? `<span class="n ${hot ? "hot" : ""}">${esc(n)}</span>` : ""}</button>`;
 }
 function projectNav(p, c, depth) {
@@ -172,16 +173,22 @@ function compileFilter(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
   const areas = {}; (S.settings.areas || []).forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined") return { test: () => true, errors: [] };
-  return Filter.compile(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "trellis" });
+  return Filter.compile(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "mindwtr" });
 }
 
 /* ---------- task rows ---------- */
+/** Exact date (and time) for hover titles next to relative labels such as "Thursday" (Mindwtr: exact date on hover). */
+function fmtExact(s) {
+  if (!s) return ""; const d = parseYmd(dateOf(s));
+  const txt = typeof fmtDateCustom === "function" && S.settings.dateFormat ? fmtDateCustom(dateOf(s), true) : d.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
+  return txt + (String(s).length > 10 ? " " + fmtTime(String(s).slice(11, 16)) : "");
+}
 function rowMeta(t, o = {}) {
   const T = today(); const p = S.projects[t.projectId]; const meta = [];
   const overdue = isOpen(t) && t.due && dateOf(t.due) < T;
-  if (t.due) meta.push(`<span class="${overdue ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}">${overdue ? ic("clock") : ic("today")}${fmtWhen(t.due)}</span>`);
+  if (t.due) meta.push(`<span class="${overdue ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}" title="${esc("Due " + fmtExact(t.due))}">${overdue ? ic("clock") : ic("today")}${fmtWhen(t.due)}</span>`);
   if (t.recurrence) meta.push(`<span title="${esc(typeof Recur !== "undefined" ? Recur.describe(t.recurrence) : "Repeats")}">${ic("repeat")}</span>`);
-  if (t.start && !Engine.startPassed(t, ctx())) meta.push(`<span>${ic("play")}Starts ${fmtWhen(t.start)}</span>`);
+  if (t.start && !Engine.startPassed(t, ctx())) meta.push(`<span title="${esc("Starts " + fmtExact(t.start))}">${ic("play")}Starts ${fmtWhen(t.start)}</span>`);
   if (t.reviewAt && isOpen(t)) meta.push(`<span class="${dateOf(t.reviewAt) <= T ? "m-today" : ""}">${ic("review")}Review ${fmtDate(t.reviewAt)}</span>`);
   const rems = activeReminderTimes(t).filter(x => x.at > nowStr());
   if (rems.length && isOpen(t)) meta.push(`<span title="Reminder">${ic("bell")}${fmtWhen(rems[0].at)}${rems.length > 1 ? ` +${rems.length - 1}` : ""}</span>`);
@@ -272,7 +279,8 @@ function routeMeta(route) {
     people: { kind: "people", title: L("route.people.title"), noQuickAdd: true },
     board: { kind: "board", title: L("route.board.title"), sub: L("route.board.sub"), defaults: { status: "inbox" }, wide: true,
       get actions() { return typeof boardActions === "function" ? boardActions() : ""; }, get headKey() { return filterKey("board"); } },
-    search: { kind: "search", title: L("route.search.title"), noQuickAdd: true, noHead: true },
+    search: { kind: "search", title: L("route.search.title"), noQuickAdd: true, noHead: typeof searchHeadActions !== "function", get toolbar() { return typeof searchHeadActions === "function" ? "search" : undefined; },
+      get actions() { return typeof searchHeadActions === "function" ? searchHeadActions() : ""; }, get headKey() { return filterKey("search") + "|" + S.search; } },
   };
   return M[route] || null;
 }
@@ -286,7 +294,7 @@ function renderHead(m) {
   const tt = $("#topTitle"); if (tt) tt.textContent = m ? m.title || "" : "";
   const qaOld = $("#qa"); const qaVal = qaOld ? qaOld.value : ""; const qaFocus = qaOld && document.activeElement === qaOld;
   if (!m || m.noHead) { vh.innerHTML = ""; return; }
-  const mode = S.settings.quickAddMode || "trellis";
+  const mode = S.settings.quickAddMode || "mindwtr";
   vh.innerHTML = `${m.customHead ? "" : `<div class="vh"><div class="vh-t"><h1>${esc(m.title)}</h1>${m.sub ? `<div class="sub ${m.subMono ? "mono" : ""}">${esc(m.sub)}</div>` : ""}</div><div class="vh-actions">${m.actions || ""}${m.toolbar ? listToolbarHTML(m.toolbar) : ""}</div></div>`}
     ${m.noQuickAdd ? "" : `<form class="qa" id="qaForm" autocomplete="off"><span class="plus">${ic("plus")}</span><textarea id="qa" rows="1" placeholder="${esc(m.placeholder || "Add a task")}" aria-label="Add a task"></textarea><button type="button" class="icon-btn" data-act="qa-help" aria-label="Quick add syntax" title="Quick add syntax (${esc(mode)} style)"><span class="mono" style="font-size:13px;width:18px;text-align:center">?</span></button></form>
     <div class="qa-preview" id="qaPreview"></div>
@@ -294,7 +302,7 @@ function renderHead(m) {
   const qa = $("#qa"); if (qa && qaVal) { qa.value = qaVal; if (qaFocus) qa.focus(); }
 }
 function qaOpts() {
-  return { mode: S.settings.quickAddMode || "trellis", now: new Date(), projects: activeProjects().map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: (S.settings.areas || []).map(a => ({ id: a.id, name: a.name })),
+  return { mode: S.settings.quickAddMode || "mindwtr", now: new Date(), projects: activeProjects().map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: (S.settings.areas || []).map(a => ({ id: a.id, name: a.name })),
     people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 } };
 }
 function parseQuick(text) {
@@ -364,7 +372,7 @@ function renderBody() {
 }
 function onboarding() {
   if (Object.keys(S.tasks).length || Object.keys(S.projects).length) return "";
-  return `<div class="callout" style="margin-top:18px"><p><b>Your lists are empty.</b> Type in the box above to capture your first task, or load a few example tasks to see how everything fits together.</p><button class="btn primary" data-act="examples">Load example tasks</button></div>`;
+  return `<div class="callout" style="margin-top:18px"><p><b>Your lists are empty.</b> Type in the box above to capture your first task, or load a few example tasks to see how everything fits together.</p><p class="muted">Quick add understands tokens, for example <code>Call Sam @phone #errands +Groceries /due:friday</code>: <code>@</code> context, <code>#</code> tag, <code>+</code> project, <code>!</code> area, <code>%</code> person. Change the style in Settings → Quick add.</p><div class="row-btns" style="justify-content:flex-start"><button class="btn primary" data-act="examples">Load example tasks</button>${ACT["getting-started"] ? `<button class="btn" data-act="getting-started">Start with a Getting Started project</button>` : ""}</div></div>`;
 }
 
 /* ---------- list views ---------- */
@@ -375,7 +383,7 @@ BODY.inbox = m => {
   const created = (a, b) => (a.createdAt || 0) - (b.createdAt || 0);
   const ts = sortedFor("inbox", all().filter(t => t.status === "inbox"), created);
   const back = Engine.clarifyQueue(all(), ctx()).filter(t => t.status === "someday");
-  const session = all().filter(t => (S.sessionDone || []).includes(t.id));
+  const session = all().filter(t => (S.sessionDone || []).includes(t.id) && isDoneStatus(t)); // reopened tasks leave the recap
   const zero = emptyHTML("inbox", "Inbox zero", "Nothing waiting to be clarified. Capture anything on your mind above, or run a Mind Sweep.");
   let h = toolbarList("inbox", ts, { native: created, empty: zero }) ?? (ts.length ? listHTML(ts) : zero);
   if (back.length) h += groupHTML("Back to clarify", back, { rowOpts: { showStatus: true } });
@@ -394,12 +402,14 @@ BODY.myday = () => {
 };
 BODY.today = () => {
   const T = today(); const ts = heldOut(areaFiltered(all()).filter(t => t.due && dateOf(t.due) <= T && !["someday", "reference"].includes(t.status)));
-  const plan = typeof plannedTodayList === "function" ? plannedTodayList() : [];
-  const over = ts.filter(t => isOpen(t) && dateOf(t.due) < T).sort(byDefault), tod = ts.filter(t => isOpen(t) && dateOf(t.due) === T).sort((a, b) => (a.due || "").localeCompare(b.due || "") || byDefault(a, b));
+  const eve = typeof eveningList === "function" ? eveningList() : []; const notEve = t => !eve.includes(t); // Things "This Evening" (js/ui-plan.js)
+  const plan = (typeof plannedTodayList === "function" ? plannedTodayList() : []).filter(notEve);
+  const over = ts.filter(t => isOpen(t) && dateOf(t.due) < T && notEve(t)).sort(byDefault), tod = ts.filter(t => isOpen(t) && dateOf(t.due) === T && notEve(t)).sort((a, b) => (a.due || "").localeCompare(b.due || "") || byDefault(a, b));
   const done = all().filter(t => t.status === "done" && t.completedAt && ymd(new Date(t.completedAt)) === T && t.due && dateOf(t.due) <= T);
   let h = groupHTML("Overdue", over, { cls: "overdue" }) + groupHTML(`Today <span class="n">${parseYmd(T).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, tod);
   h += groupHTML(esc(LX("today.planned", "Planned for today")), plan, { key: "today-planned" });
-  if (!over.length && !tod.length && !plan.length) h += emptyHTML("today", "Nothing due today", "Enjoy the space, or pick something from Next Actions.");
+  h += groupHTML(`${ic("moon")}${esc(LX("today.evening", "This Evening"))}`, eve, { key: "today-evening", cls: "evening" });
+  if (!over.length && !tod.length && !plan.length && !eve.length) h += emptyHTML("today", "Nothing due today", "Enjoy the space, or pick something from Next Actions.");
   return h + doneToggle("today", done) + onboarding();
 };
 /* Vikunja Upcoming: date range (default today → +7 days) with "show overdue" and "show tasks without dates" */
@@ -410,7 +420,8 @@ BODY.upcoming = () => {
   const inRange = ts.filter(t => { const k = upDay(t); return k && k >= rs.from && k <= end; });
   let h = `<div class="filters"><span class="lbl">Show</span>${[7, 14, 30].map(d => `<button class="chip btnchip ${u.days === d ? "on" : ""}" data-act="up-days" data-v="${d}">Next ${d} days</button>`).join("")}<label class="chip btnchip ${u.overdue ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="overdue" ${u.overdue ? "checked" : ""} hidden>Overdue</label><label class="chip btnchip ${u.undated ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="undated" ${u.undated ? "checked" : ""} hidden>Without dates</label>${typeof upRangeHTML === "function" ? upRangeHTML() : ""}</div>`;
   if (u.overdue) h += groupHTML("Overdue", ts.filter(t => t.due && dateOf(t.due) < T).sort(byDefault), { cls: "overdue" });
-  for (let d = rs.from; d <= end; d = addDays(d, 1)) { const g = inRange.filter(t => upDay(t) === d).sort((a, b) => (a.due || "").localeCompare(b.due || "")); const ev = typeof calEventsDayHTML === "function" ? calEventsDayHTML(d) : ""; const gh = groupHTML(`${fmtDate(d)} <span class="n">${parseYmd(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, g, ev ? { always: true } : {}); h += ev ? gh.replace("</div>", "</div>" + ev) : gh; } // ev: read-only calendar events (js/bench.js)
+  const reps = typeof upcomingRepeats === "function" ? upcomingRepeats(ts, rs.from, end, upDay) : {}; // future repeats (js/ui-plan.js)
+  for (let d = rs.from; d <= end; d = addDays(d, 1)) { const g = inRange.filter(t => upDay(t) === d).sort((a, b) => (a.due || "").localeCompare(b.due || "")); const ev = typeof calEventsDayHTML === "function" ? calEventsDayHTML(d) : ""; const rp = reps[d] || ""; let gh = groupHTML(`${fmtDate(d)} <span class="n">${parseYmd(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, g, ev || rp ? { always: true } : {}); if (rp) gh = gh.replace(/<\/div>$/, rp + "</div>"); h += ev ? gh.replace("</div>", "</div>" + ev) : gh; } // ev: read-only calendar events (js/bench.js)
   if (u.undated) h += groupHTML("Without a due date", ts.filter(t => !t.due && !t.planned).sort(byDefault), { key: "up-undated" });
   if (!inRange.length) h += `<p class="muted">Nothing due in the next ${u.days} days.</p>`;
   return h + onboarding();
@@ -421,6 +432,7 @@ BODY.important = () => { const ts = areaFiltered(all()).filter(t => t.starred); 
    Mindwtr: filter selections are shared across the task lists (Focus + Next share S.ui.nextFilter); Board keeps its own. */
 function contextMatch(t, sel) { return (t.contexts || []).some(c => c === sel || c.startsWith(sel + "/")); }
 function filterState(scope) {
+  if (scope === "search") { S.ui.searchFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "", status: [], scope: "all", loc: "", incDone: true, incArch: true }, S.ui.searchFilter || {}); return S.ui.searchFilter; } // Mindwtr search Filters panel (js/mindwtr-gaps.js)
   if (scope === "board") { S.ui.boardFilter = Object.assign({ ctx: [], ctxMode: "any", noContext: false, tags: [], project: "", area: "", due: "", q: "" }, S.ui.boardFilter || {}); return S.ui.boardFilter; }
   const f = S.ui.nextFilter; if (!f.tags) f.tags = []; if (!f.ctx) f.ctx = []; return f;
 }
@@ -443,7 +455,7 @@ function applyNextFilters(list, f = filterState("next")) {
 }
 function activeFilterCount(scope) {
   const f = filterState(scope);
-  return f.ctx.length + (f.noContext ? 1 : 0) + (f.tags || []).length + (f.energy ? 1 : 0) + (f.time ? 1 : 0) + (f.project ? 1 : 0) + (f.area ? 1 : 0) + ((f.prio || []).length ? 1 : 0) + (f.due ? 1 : 0) + (scope === "focus" && (S.ui.focusRange || "any") !== "any" ? 1 : 0);
+  return f.ctx.length + (f.noContext ? 1 : 0) + (f.tags || []).length + (f.energy ? 1 : 0) + (f.time ? 1 : 0) + (f.project ? 1 : 0) + (f.area ? 1 : 0) + ((f.prio || []).length ? 1 : 0) + (f.due ? 1 : 0) + (scope === "focus" && (S.ui.focusRange || "any") !== "any" ? 1 : 0) + (scope === "search" && typeof searchExtraCount === "function" ? searchExtraCount(f) : 0);
 }
 const filterKey = scope => JSON.stringify([Object.assign({}, filterState(scope), { q: undefined }), S.ui.fpop === scope, scope === "focus" ? [S.ui.focusRange, S.ui.focusSaved, (S.settings.focusFilters || []).length] : 0]);
 /** Old inline chip rows (kept for other modules that still call it). */
@@ -457,13 +469,14 @@ function filterBodyHTML(scope) {
   if (scope !== "board") h += `<div class="fp-sec"><div class="fp-h">${esc(L("filters.energy"))}</div><div class="fp-chips">${["low", "medium", "high"].map(e => `<button type="button" class="chip btnchip ${f.energy === e ? "on" : ""}" data-act="nf" data-k="energy" data-v="${e}">${ic("bolt")}${e}</button>`).join("")}</div></div>
     <div class="fp-sec"><div class="fp-h">${esc(L("filters.time"))}</div><div class="fp-chips">${[15, 30, 60].map(v => `<button type="button" class="chip btnchip ${f.time === v ? "on" : ""}" data-act="nf" data-k="time" data-v="${v}">≤ ${fmtEst(v)}</button>`).join("")}</div></div>`;
   const projSel = `<label class="lbl">${esc(L("filters.project"))}<select class="ctl sm" data-act-change="f-project"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.project === "__none" ? "selected" : ""}>${esc(L("filters.noProject"))}</option>${activeProjects().map(p => `<option value="${esc(p.id)}" ${f.project === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>`;
-  if (scope !== "board") {
+  const wide = scope === "board" || scope === "search";
+  if (!wide) {
     // Mindwtr saved Focus filters cover projects and priority too.
     h += `<div class="fp-sec fp-grid fp-proj">${projSel}</div>`;
     if (S.settings.priorities !== false && typeof prioChoices === "function") h += `<div class="fp-sec"><div class="fp-h">${esc(LX("filters.priority", "Priority"))}</div><div class="fp-chips fp-prio">${prioChoices().filter(([v]) => v > 0).map(([v, l]) => `<button type="button" class="chip btnchip ${(f.prio || []).includes(v) ? "on" : ""}" data-act="f-prio" data-v="${v}" aria-pressed="${(f.prio || []).includes(v)}">${esc(l)}</button>`).join("")}</div></div>`;
   }
-  if (scope === "board") h += `<div class="fp-sec"><div class="fp-h">${esc(LX("filters.due", "Due date"))}</div><div class="fp-chips fp-due">${[["overdue", "Overdue"], ["today", "Today"], ["week", "This week"], ["none", "No due date"]].map(([v, l]) => `<button type="button" class="chip btnchip ${f.due === v ? "on" : ""}" data-act="f-due" data-v="${v}" aria-pressed="${f.due === v}">${esc(LX("filters.due." + v, l))}</button>`).join("")}</div></div>`;
-  if (scope === "board") h += `<div class="fp-sec fp-grid"><label class="lbl">${esc(L("filters.project"))}<select class="ctl sm" data-act-change="f-project"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.project === "__none" ? "selected" : ""}>${esc(L("filters.noProject"))}</option>${activeProjects().map(p => `<option value="${esc(p.id)}" ${f.project === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+  if (wide) h += `<div class="fp-sec"><div class="fp-h">${esc(LX("filters.due", "Due date"))}</div><div class="fp-chips fp-due">${[["overdue", "Overdue"], ["today", "Today"], ["week", "This week"], ["none", "No due date"]].map(([v, l]) => `<button type="button" class="chip btnchip ${f.due === v ? "on" : ""}" data-act="f-due" data-v="${v}" aria-pressed="${f.due === v}">${esc(LX("filters.due." + v, l))}</button>`).join("")}</div></div>`;
+  if (wide) h += `<div class="fp-sec fp-grid"><label class="lbl">${esc(L("filters.project"))}<select class="ctl sm" data-act-change="f-project"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.project === "__none" ? "selected" : ""}>${esc(L("filters.noProject"))}</option>${activeProjects().map(p => `<option value="${esc(p.id)}" ${f.project === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
     <label class="lbl">${esc(L("filters.area"))}<select class="ctl sm" data-act-change="f-area"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.area === "__none" ? "selected" : ""}>${esc(L("filters.noArea"))}</option>${(S.settings.areas || []).map(a => `<option value="${esc(a.id)}" ${f.area === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></div>`;
   return h;
 }
@@ -594,7 +607,10 @@ BODY.search = () => {
   let errs = [];
   try { const f = typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q); errs = f.errors || []; list = Object.values(S.tasks).filter(t => !t.deletedAt).filter(f.test); } catch (e) { errs = [String(e.message || e)]; }
   if (!list.length && !errs.length) { const w = q.toLowerCase(); list = all().filter(t => (t.title + " " + (t.notes || "") + " " + (t.assignee || "")).toLowerCase().includes(w)); }
+  if (typeof searchFilterList === "function") list = searchFilterList(list, q); // Filters panel (js/mindwtr-gaps.js)
   list = sortedFor("search", list, byDefault);
+  if (typeof searchHeadActions === "function") return `<div class="filters search-sub"><span class="muted">${list.length} result${list.length === 1 ? "" : "s"} for <span class="mono">${esc(q)}</span>${errs.length ? ` · ${esc(errs[0])}` : ""}</span><button class="btn sm" data-act="save-search">${ic("filter")}Save as filter</button></div>
+    <p class="muted" style="font-size:12px">Search operators: <span class="code">status:next</span> <span class="code">@phone</span> <span class="code">#tag</span> <span class="code">project:Home</span> <span class="code">due:&lt;=7d</span> <span class="code">-status:done</span> <span class="code">OR</span>, or Vikunja filters like <span class="code">priority &gt;= 3 &amp;&amp; dueDate &lt; now+7d</span>.</p>` + (toolbarList("search", list, { native: byDefault, rowOpts: { showStatus: true }, empty: emptyHTML("filter", "No results", "Try a different word or operator, or change the filters.") }) ?? (list.length ? listHTML(list, { showStatus: true }) : emptyHTML("filter", "No results", "Try a different word or operator, or change the filters.")));
   return `<div class="vh"><div class="vh-t"><h1>Search</h1><div class="sub">${list.length} result${list.length === 1 ? "" : "s"} for <span class="mono">${esc(q)}</span>${errs.length ? ` · ${esc(errs[0])}` : ""}</div></div><div class="vh-actions"><button class="btn sm" data-act="save-search">${ic("filter")}Save as filter</button>${listToolbarHTML("search")}</div></div>
     <p class="muted" style="font-size:12px">Search operators: <span class="code">status:next</span> <span class="code">@phone</span> <span class="code">#tag</span> <span class="code">project:Home</span> <span class="code">due:&lt;=7d</span> <span class="code">-status:done</span> <span class="code">OR</span>, or Vikunja filters like <span class="code">priority &gt;= 3 &amp;&amp; dueDate &lt; now+7d</span>.</p>` + (toolbarList("search", list, { native: byDefault, rowOpts: { showStatus: true }, empty: emptyHTML("filter", "No results", "Try a different word or operator.") }) ?? (list.length ? listHTML(list, { showStatus: true }) : emptyHTML("filter", "No results", "Try a different word or operator.")));
 };

@@ -29,14 +29,17 @@ test("record only on one side is kept; newest updatedAt wins", () => {
   assert.deepEqual(mergeSnapshots(b, a, { now: NOW }).snapshot.tasks, snapshot.tasks);
 });
 
-test("deletedAt wins over older edits and loses to newer ones", () => {
-  const live = task("t1", "edited", { updatedAt: 100 });
-  const del = task("t1", "x", { updatedAt: 50, deletedAt: 150 });
-  assert.equal(mergeSnapshots(snap("A", { t1: live }), snap("B", { t1: del }), { now: NOW }).snapshot.tasks.t1.deletedAt, 150);
-  const later = task("t1", "edited later", { updatedAt: 300 });
+test("deletedAt wins over edits more than 30 s older and loses to newer ones (Mindwtr delete-vs-live window)", () => {
+  const live = task("t1", "edited", { updatedAt: 100000 });
+  const del = task("t1", "x", { updatedAt: 50000, deletedAt: 150000 });
+  assert.equal(mergeSnapshots(snap("A", { t1: live }), snap("B", { t1: del }), { now: NOW }).snapshot.tasks.t1.deletedAt, 150000);
+  const later = task("t1", "edited later", { updatedAt: 300000 });
   assert.equal(mergeSnapshots(snap("A", { t1: later }), snap("B", { t1: del }), { now: NOW }).snapshot.tasks.t1.deletedAt, null);
   const r = mergeSnapshots(snap("A", { t1: live }), snap("B", { t1: del }), { now: NOW });
   assert.equal(r.stats.tasksDeleted, 1);
+  // inside 30 s a concurrent live edit is preserved
+  const close = task("t1", "edited 10 s before the delete", { updatedAt: 140000 });
+  assert.equal(mergeSnapshots(snap("A", { t1: close }), snap("B", { t1: del }), { now: NOW }).snapshot.tasks.t1.deletedAt, null);
 });
 
 test("exact ties converge deterministically", () => {
@@ -47,7 +50,7 @@ test("exact ties converge deterministically", () => {
 });
 
 test("tombstones drop purged records, are unioned, and expire after 90 days", () => {
-  const a = snap("A", { t1: task("t1", "purged elsewhere", { updatedAt: NOW - 10000 }), t2: task("t2", "edited after purge", { updatedAt: NOW - 10 }) });
+  const a = snap("A", { t1: task("t1", "purged elsewhere", { updatedAt: NOW - 60000 }), t2: task("t2", "edited after purge", { updatedAt: NOW - 10 }) });
   const b = snap("B", {}, { tombstones: { t1: NOW - 5000, t2: NOW - 1000, old: NOW - TOMBSTONE_TTL_MS - 1 } });
   const { snapshot, stats } = mergeSnapshots(a, b, { now: NOW });
   assert.equal(snapshot.tasks.t1, undefined);

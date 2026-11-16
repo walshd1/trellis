@@ -7,11 +7,13 @@
 - **Auditor:** independent; statuses per fullbench/RUBRIC.md. Previous report (docs/BENCH-CLOSED.md) used only as a starting checklist.
 - **Tests:** `fullbench/ticktick-things-of/` — single runner `run.js` (Playwright, Chromium, 1280×860, clock pinned to 2026-11-16 10:00, fresh page with `ACT.examples()` per test; phone checks at 400×860, dark checks with `colorScheme: 'dark'`; server tests start the real `server/` app on a random local port; share-target, URL-scheme and PWA-sync tests use `dist/web-pwa` built with `node scripts/build-web.js pwa`). Results: `results.json`. 56 tests cited by this checklist: 54 pass, 2 fail (failing tests back Partial/Missing rows only). Any page error fails a test.
 
+> **Update 2026-11-16 (fixes):** rows marked "Present (fixed)" were closed after this audit and are proven by `app/test/things-of.smoke.js` (check ids `TO-*`, 54 checks), `app/test/plan-engine.test.js` and `app/test/recur.test.js`, plus a rerun of the auditor runner (`H-project-when` now passes; `O-repeat-modes` unchanged). Scores below are recomputed.
+
 ## Score
 
 | Rows | Present | Partial | Missing | Different by design | N/A (web) | Native — not testable | Denominator | Coverage | Coverage incl. partial |
 |---|---|---|---|---|---|---|---|---|---|
-| 76 | 46 | 21 | 3 | 2 | 3 | 1 | 72 | **63.9%** | **78.5%** |
+| 76 | 53 | 14 | 3 | 2 | 3 | 1 | 72 | **73.6%** | **83.3%** |
 
 Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Present + 0.5 × Partial) ÷ same denominator.
 
@@ -19,13 +21,13 @@ Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Prese
 
 | Group | Rows | Present | Partial | Missing | Different | N/A | Native | Coverage | Incl. partial |
 |---|---|---|---|---|---|---|---|---|---|
-| Perspectives | 15 | 9 | 5 | 0 | 0 | 1 | 0 | 64.3% | 82.1% |
-| Projects | 10 | 6 | 3 | 0 | 1 | 0 | 0 | 60.0% | 75.0% |
-| Actions | 14 | 11 | 3 | 0 | 0 | 0 | 0 | 78.6% | 89.3% |
+| Perspectives | 15 | 12 | 2 | 0 | 0 | 1 | 0 | 85.7% | 92.9% |
+| Projects | 10 | 7 | 2 | 0 | 1 | 0 | 0 | 70.0% | 80.0% |
+| Actions | 14 | 12 | 2 | 0 | 0 | 0 | 0 | 85.7% | 92.9% |
 | Tags | 5 | 2 | 1 | 1 | 0 | 1 | 0 | 50.0% | 62.5% |
-| Repeat | 6 | 5 | 1 | 0 | 0 | 0 | 0 | 83.3% | 91.7% |
+| Repeat | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Review | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
-| Focus | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0.0% | 50.0% |
+| Focus | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Capture | 5 | 3 | 1 | 0 | 0 | 0 | 1 | 75.0% | 87.5% |
 | Automation | 5 | 0 | 3 | 1 | 1 | 0 | 0 | 0.0% | 30.0% |
 | Sync | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 100.0% | 100.0% |
@@ -47,9 +49,9 @@ Required areas checked against the checklist before scoring. Added rows are mark
 | # | Group | Feature (reference behaviour) | Source | Status | Evidence (test id → result; file:function) | Gap note | Previous |
 |---|---|---|---|---|---|---|---|
 | 1 | Perspectives | Inbox perspective for unprocessed items | knowledge-based | Present | G-inbox pass (tests-ui.js:T['G-inbox']); ui-base.js BODY.inbox |  | Present #1 |
-| 2 | Perspectives | Projects perspective: one outline of folders, projects and actions | knowledge-based | Partial | projects page + project pages | No single outline of every folder, project and action. | Partial #2 |
+| 2 | Perspectives | Projects perspective: one outline of folders, projects and actions | knowledge-based | Present (fixed) | TO-outline pass (app/test/things-of.smoke.js); route outline (ui-plan.js BODY.outline): areas → projects → sections → action groups → actions, collapsible |  | Partial #2 |
 | 3 | Perspectives | Tags perspective: actions grouped by tag | knowledge-based | Present | O-tags-persp pass (tests-ui2.js:T['O-tags-persp']); ui-flows.js BODY.contexts; Next grouped by context |  | Present #3 |
-| 4 | Perspectives | Forecast: day strip with due, deferred, planned items and calendar events | knowledge-based | Partial | O-forecast pass (tests-ui2.js:T['O-forecast']); Calendar day/week + Upcoming | No day strip with per-day counts combining due, defer and planned; events only from overlays. | Partial #4 |
+| 4 | Perspectives | Forecast: day strip with due, deferred, planned items and calendar events | knowledge-based | Present (fixed) | TO-forecast pass (app/test/things-of.smoke.js); route forecast: 14-day strip + Past due with per-day counts of due, planned, defer, repeats and events; clicking a day lists them |  | Partial #4 |
 | 5 | Perspectives | Forecast tag: actions with a chosen tag show in Forecast today | knowledge-based | Partial | Today's Focus star | No tag-driven rule. | Partial #5 |
 | 6 | Perspectives | Flagged perspective | knowledge-based | Present | O-flag pass (tests-ui2.js:T['O-flag']); Important view |  | Present #6 |
 | 7 | Perspectives | Review perspective | knowledge-based | Present | O-review-persp pass (tests-ui2.js:T['O-review-persp']); review-projects route; Weekly Review |  | Present #7 |
@@ -60,18 +62,18 @@ Required areas checked against the checklist before scoring. Added rows are mark
 | 12 | Perspectives | Grouping and sorting in perspectives | knowledge-based | Present | G-sort-group pass (tests-ui2.js:T['G-sort-group']); ltb-group / ltb-sort |  | Present #12 |
 | 13 | Perspectives | Perspective layouts (outline / columns) | knowledge-based | Present | O-layouts pass (tests-ui2.js:T['O-layouts']); filter views list/kanban/table/gantt |  | Present #13 |
 | 14 | Perspectives | Perspective icons and sidebar order | knowledge-based | Partial | G-project-color-icon pass (tests-ui.js:T['G-project-color-icon']); emoji icon for saved filters; favourites | No drag ordering of perspectives in the sidebar. | Partial #14 |
-| 15 | Perspectives | Availability filter: available / remaining / first available / all | knowledge-based | Partial | Next = available; search shows all | No first-available or remaining switch in a view. | Partial #15 |
+| 15 | Perspectives | Availability filter: available / remaining / first available / all | knowledge-based | Present (fixed) | TO-avail pass (app/test/things-of.smoke.js); Available / Remaining / First available switch in Projects outline and Anytime (Engine.availabilityFilter) |  | Partial #15 |
 | 16 | Projects | Folders nest projects | knowledge-based | Present | G-areas pass (tests-ui.js:T['G-areas']); areas + sub-projects |  | Present #16 |
 | 17 | Projects | Parallel projects | knowledge-based | Present | O-parallel pass (tests-ui2.js:T['O-parallel']); flow parallel |  | Present #17 |
 | 18 | Projects | Sequential projects: only the first action is available | knowledge-based | Present | O-sequential pass (tests-ui2.js:T['O-sequential']); engine.js flow seq-all |  | Present #18 |
 | 19 | Projects | Single-action lists | knowledge-based | Different by design | parallel project / area | Same as a parallel project; no exemption from stalled checks. | Different by design #19 |
 | 20 | Projects | Project status: active / on hold / completed / dropped | knowledge-based | Present | G-held-project pass (tests-ui2.js:T['G-held-project']); G-project-complete pass (tests-ui2.js:T['G-project-complete']); Engine.isHeld; completeProject / cancelProject |  | Present (fixed) #20 |
-| 21 | Projects | Project defer and due dates | knowledge-based | Partial | H-project-when fail (tests-ui2.js:T['H-project-when']); project.start / due | A future project defer date does not hide its actions (see test). | Present #21 |
+| 21 | Projects | Project defer and due dates | knowledge-based | Present (fixed) | TO-project-when pass (app/test/things-of.smoke.js); H-project-when pass (rerun); project.start defers the whole project (Engine.laterMap .deferred); project.due |  | Present #21 |
 | 22 | Projects | Project notes | knowledge-based | Present | H-project-notes pass (tests-ui2.js:T['H-project-notes']); project.notes |  | Present #22 |
 | 23 | Projects | Complete project when its last action is done | knowledge-based | Partial | ui-flows.js nextActionPrompt asks | Prompts; no per-project auto-complete setting. | Partial #23 |
 | 24 | Projects | Stalled project detection | knowledge-based | Present | O-stalled pass (tests-ui2.js:T['O-stalled']); Weekly Review project cards | A project whose only task is Waiting For counts as having a next action. | Present #24 |
 | 25 | Projects | Project templates (via plug-ins) (uncertain) | knowledge-based | Partial | G-project-template fail (tests-ui2.js:T['G-project-template']); templates.js | Bug: headings of imported/example projects come back as "Untitled section". | Present (fixed) #25 |
-| 26 | Actions | Action groups: nested actions, each group sequential or parallel | knowledge-based | Partial | G-subtasks pass (tests-ui.js:T['G-subtasks']); subtasks nest; sections can be sequential | A subtask group cannot be made sequential on its own. | Partial #26 |
+| 26 | Actions | Action groups: nested actions, each group sequential or parallel | knowledge-based | Present (fixed) | TO-action-group pass (app/test/things-of.smoke.js); task.sequential (drawer switch) → Engine.laterInGroup; plan-engine.test.js |  | Partial #26 |
 | 27 | Actions | Outline editing: indent / outdent | knowledge-based | Present | O-indent pass (tests-ui2.js:T['O-indent']); ui-outline.js Tab / Shift+Tab |  | Present (fixed) #27 |
 | 28 | Actions | Group completes when its last child completes | knowledge-based | Present | O-autocomplete-parent pass (tests-ui2.js:T['O-autocomplete-parent']); settings.autoCompleteParent |  | new |
 | 29 | Actions | Defer date hides an action until then | knowledge-based | Present | O-defer pass (tests-ui2.js:T['O-defer']); task.start |  | Present #28 |
@@ -91,7 +93,7 @@ Required areas checked against the checklist before scoring. Added rows are mark
 | 43 | Tags | Location tags | knowledge-based | N/A (web) | - | Needs location services. | N/A #42 |
 | 44 | Tags | Order tags by drag | knowledge-based | Missing | - |  | Missing #43 |
 | 45 | Repeat | Repeat on a fixed schedule | knowledge-based | Present | O-repeat-modes pass (tests-ui2.js:T['O-repeat-modes']); strategy strict/exact |  | Present #44 |
-| 46 | Repeat | Defer another: next defer counted from completion | knowledge-based | Partial | O-repeat-modes pass (tests-ui2.js:T['O-repeat-modes']); strategy fluid | Fluid counts the due date from completion and keeps the start offset (start 11-21, due 11-23); no mode counts the defer date from completion. | Present #45 |
+| 46 | Repeat | Defer another: next defer counted from completion | knowledge-based | Present (fixed) | TO-defer-another pass (app/test/things-of.smoke.js); recur.test.js defer cases; Recur strategy "defer" (start = completion + interval, due shifted by the same delta); repeat editor option |  | Present #45 |
 | 47 | Repeat | Due again: next due counted from completion | knowledge-based | Present | O-repeat-modes pass (tests-ui2.js:T['O-repeat-modes']); strategy fluid |  | Partial #46 |
 | 48 | Repeat | End a repeat on a date or after N times | knowledge-based | Present | G-repeat-ends pass (tests-ui.js:T['G-repeat-ends']); recur.js ends |  | Present #47 |
 | 49 | Repeat | Catch up automatically: skip missed occurrences (uncertain) | knowledge-based | Present | O-repeat-modes pass (tests-ui2.js:T['O-repeat-modes']); strategy strict skips missed |  | Present #48 |
@@ -99,7 +101,7 @@ Required areas checked against the checklist before scoring. Added rows are mark
 | 51 | Review | Per-project review interval | knowledge-based | Present | O-review-interval pass (tests-ui2.js:T['O-review-interval']); project.reviewEvery |  | Present (fixed) #50 |
 | 52 | Review | Mark reviewed schedules the next review date | knowledge-based | Present | O-review-interval pass (tests-ui2.js:T['O-review-interval']); ui-outline.js markProjectReviewed |  | Present (fixed) #51 |
 | 53 | Review | Review perspective sorted by next review date | knowledge-based | Present | O-review-persp pass (tests-ui2.js:T['O-review-persp']); review-projects route |  | Present (fixed) #52 |
-| 54 | Focus | Focus on chosen folders or projects, hiding everything else | knowledge-based | Partial | O-focus-area pass (tests-ui2.js:T['O-focus-area']); area filter (keys 1–9) | Focus works on areas (folders) only, not on individual projects. | Present #53 |
+| 54 | Focus | Focus on chosen folders or projects, hiding everything else | knowledge-based | Present (fixed) | TO-focus pass (app/test/things-of.smoke.js); Focus picker (projects and/or areas) scopes every list (areaFiltered → focusScoped); banner with Clear focus |  | Present #53 |
 | 55 | Capture | Quick Entry window (global on Mac) | knowledge-based | Native — not testable here | O-quick-entry pass (tests-ui2.js:T['O-quick-entry']); desktop global shortcut + capture window (native); in-app destination picker tested |  | Partial #54 |
 | 56 | Capture | Clippings / share extension | knowledge-based | Present | G-share-target pass (tests-ui2.js:T['G-share-target']); PWA share_target; Android share |  | Partial #55 |
 | 57 | Capture | Mail Drop: email to a private address | knowledge-based | Present | S-email-in pass (tests-server.js:T['S-email-in']); server email-in | Needs the self-hosted server. | Present (fixed) #56 |
@@ -209,12 +211,7 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week.
 
 | Priority | Gap | Current status | Effort |
 |---|---|---|---|
-| 1 | Project defer date that makes the whole project unavailable until then | Partial | S |
-| 2 | Defer-another repeat mode (next defer counted from completion) | Partial | S |
-| 3 | Sequential action groups (a parent task whose subtasks unlock one at a time) | Partial | M |
-| 4 | Forecast perspective: day strip with per-day counts of due, deferred and planned items plus events | Partial | M |
-| 5 | Focus on individual projects, not only areas | Partial | S |
-| 6 | Availability switch in views (available / remaining / first available); Projects outline of everything | Partial | M |
+| — | Closed 2026-11-16 (rows 2, 4, 15, 21, 26, 46, 54): project defer date, defer another, sequential action groups, Forecast strip, Focus on projects, availability switch, Projects outline | Present (fixed) | — |
 | 7 | Dropped state for tags; drag ordering of tags and perspectives | Partial | S |
 | 8 | Fix project templates losing heading names (section.title vs name) | Partial | S |
 | 9 | In-app automation (scripts/plug-ins) and a fuller URL scheme | Missing | L |

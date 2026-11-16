@@ -313,7 +313,7 @@
       if (S.settings.priorities !== false) h += sub("prio", IT("interact.setPriority", "Set priority"), "bolt");
       h += sub("labels", IT("interact.labels", "Add context or tag"), "tag");
       if (one && typeof taskMenuExtrasHTML === "function") h += taskMenuExtrasHTML(one, mb); // ui-outline.js: subtasks + repeat controls
-      if (one && one.status === "inbox" && !one.deletedAt) h += mb("to-checklist", esc(IT("interact.toChecklist", "Add to checklist…")), "steps");
+      if (one && one.status === "inbox" && !one.deletedAt && !(one.notes || "").trim() && !(one.steps || []).length && !(one.links || []).length && !(one.attachments || []).length) h += mb("to-checklist", esc(IT("interact.toChecklist", "Add to checklist…")), "steps");
       h += "<hr>" + (one ? mb("dup", esc(IT("interact.duplicate", "Duplicate")), "copy") : "") + mb("copy-title", esc(one ? IT("interact.copyTitle", "Copy title") : IT("interact.copyTitles", "Copy titles")), "copy") + (one ? mb("copy-link", esc(IT("interact.copyLink", "Copy link")), "link") : "");
       h += "<hr>" + mb("archive", esc(IT("interact.archive", "Archive")), "archive") + mb("cancel", esc(IT("interact.cancel", "Cancel task")), "x") + mb("trash", esc(IT("interact.trash", "Move to Trash")), "trash", `class="danger"`);
     }
@@ -554,10 +554,11 @@
         the task menu's "Move to project" and "Add context or tag".
      ===================================================================================== */
   const TD = { ids: null, mine: false };
-  const sideTarget = el => { const pj = el.closest && el.closest("#side [data-proj-drag]"); if (pj) { const p = S.projects[pj.dataset.projDrag]; return p && p.status !== "archived" && !p.deletedAt ? { el: pj, kind: "project", v: p.id } : null; } const cx = el.closest && el.closest("#side [data-ctx-drop]"); return cx ? { el: cx, kind: "context", v: cx.dataset.ctxDrop } : null; };
+  const sideTarget = el => { const st = el.closest && el.closest("#side .nav[data-route]"); if (st && typeof STATUS_DROP !== "undefined" && STATUS_DROP[st.dataset.route]) return { el: st, kind: "status", v: st.dataset.route }; const pj = el.closest && el.closest("#side [data-proj-drag]"); if (pj) { const p = S.projects[pj.dataset.projDrag]; return p && p.status !== "archived" && !p.deletedAt ? { el: pj, kind: "project", v: p.id } : null; } const cx = el.closest && el.closest("#side [data-ctx-drop]"); return cx ? { el: cx, kind: "context", v: cx.dataset.ctxDrop } : null; };
   const tdClear = () => $$("#side .td-over").forEach(x => x.classList.remove("td-over"));
   function dropTasks(ids, kind, v) {
     const ts = ids.map(id => S.tasks[id]).filter(Boolean); if (!ts.length) return false;
+    if (kind === "status") return typeof dropOnStatus === "function" && dropOnStatus(ts, v); // js/mindwtr-gaps.js
     if (kind === "project") {
       const p = S.projects[v]; if (!p || p.status === "archived") return false;
       const prev = ts.map(t => [t.id, t.projectId || null, t.sectionId || null, t.status]);

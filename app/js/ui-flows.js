@@ -269,7 +269,7 @@
       <label class="fl-field">Refine the task<input id="flClTitle" class="ctl fl-title" data-qa-suggest value="${esc(CL.title)}" autocomplete="off" aria-label="Task title"></label>
       <div class="fl-hint">Quick-add syntax works here. Contexts and tags you type are added to the ones already picked.</div>
       ${t.notes ? `<div class="fl-box"><h4>Notes</h4><div style="white-space:pre-wrap;font-size:13px;max-height:90px;overflow:auto">${esc(t.notes)}</div></div>` : ""}
-      ${(t.links || []).length ? `<div class="fl-box"><h4>Links</h4>${t.links.map(l => `<div><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a></div>`).join("")}</div>` : ""}
+      <div class="fl-box fl-links"><h4>Links</h4><div class="fl-linklist">${(t.links || []).map(l => `<div><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a></div>`).join("")}</div><div class="fl-inline" style="margin-top:6px"><input class="ctl sm" id="flClLink" type="url" placeholder="Add a link (https://…)" aria-label="Add a link" style="flex:1;min-width:0"><button type="button" class="btn sm" data-act="cl-add-link" data-id="${esc(t.id)}">${ic("link")}Add link</button></div></div>
       ${sim.length ? `<div class="fl-box"><h4>Similar tasks</h4>${sim.map(x => `<div class="fl-sim"><span>${esc(x.title)}</span><span class="chip">${esc(x.deletedAt ? "Trash" : STATUS[x.status] || x.status)}</span></div>`).join("")}</div>` : ""}
       ${CAP.sample ? (CL.ai ? `<div class="fl-box"><h4>AI suggestion</h4><div style="font-size:14px">${esc(CL.ai.nextAction)}</div><div class="fl-chips" style="margin-top:6px">${CL.ai.contexts.map(c => `<span class="chip">@${esc(c)}</span>`).join("")}${CL.ai.tags.map(c => `<span class="chip">#${esc(c)}</span>`).join("")}</div><div class="fl-foot" style="margin-top:8px">${b("cl-ai-apply", "Apply suggestion", { cls: "sm primary" })}${b("cl-ai-dismiss", "Dismiss", { cls: "sm" })}</div></div>` : `<div style="margin-top:8px">${b("cl-ai", "Clarify with AI", { cls: "sm", icon: "spark" })}</div>`) : ""}
       <div class="fl-step">${stepHTML(t)}</div>
@@ -883,7 +883,7 @@
   DO["bd-ai"] = async (el) => {
     const text = (($("#flBdText") || {}).value || "").trim(); if (!text) { toast("Type or paste something first."); return; }
     el.disabled = true; el.innerHTML = `${ic("spark")}Thinking…`;
-    const mode = S.settings.quickAddMode || "trellis";
+    const mode = S.settings.quickAddMode || "mindwtr";
     const help = (typeof QuickAdd !== "undefined" && QuickAdd.help ? QuickAdd.help(mode) : []).map(([a, c]) => `- ${a}: ${c}`).join("\n");
     const prompt = `Turn this brain dump into separate tasks for a GTD task manager. Write each task as one line of quick-add text in the "${mode}" syntax below, adding tokens only when the text clearly implies them. Phrase each action so it starts with a verb. Merge duplicates. Reply with only a JSON array of strings.
 Syntax:
@@ -939,7 +939,7 @@ ${text.slice(0, 6000)}`;
     const st = S.settings; const o = () => false; const want = id => !only || catOf(id) === only;
     const sec = (id, title, body) => want(id) ? secBox(id, title, body) : "";
     let h = "";
-    const mode = st.quickAddMode || "trellis";
+    const mode = st.quickAddMode || "mindwtr";
     const exChips = m => { if (typeof QuickAdd === "undefined") return ""; try { const p = QuickAdd.parse(QA_EX[m], Object.assign(qaOpts(), { mode: m })); return `<span class="qa-preview" style="display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px">${previewChips(p)}</span>`; } catch (e) { return ""; } };
     const pomo = st.pomo || {}; const preset = pomo.preset || `${pomo.work || 25}/${pomo.brk || 5}`;
     const examples = liveTasks().filter(t => (t.tags || []).includes("example")).length;
@@ -948,7 +948,7 @@ ${text.slice(0, 6000)}`;
     if (want("look")) h += sec("look", esc(L("settings.theme")), themeHTML());
     if (want("keys")) h += sec("keys", esc(L("settings.keys")), `<div class="fl-grid">${selc("keyPreset", L("settings.keyPreset"), [["standard", L("settings.keyStandard")], ["vim", L("settings.keyVim")], ["emacs", L("settings.keyEmacs")]].concat(typeof KEY_PRESET_LABELS !== "undefined" ? [["todoist", KEY_PRESET_LABELS.todoist], ["things", KEY_PRESET_LABELS.things], ["superprod", KEY_PRESET_LABELS.superprod], ["vikunja", KEY_PRESET_LABELS.vikunja]] : []), "str", "standard")}</div><div><button type="button" class="btn" data-act="help">${ic("list")}${esc(L("settings.keyShow"))}</button></div>`);
     if (want("about")) h += sec("about", esc(L("settings.about")), aboutHTML());
-    h += sec("qa", esc(L("settings.qa")), `<div class="fl-field">Syntax style${["trellis", "mindwtr", "vikunja", "todoist"].map(m => `<label class="switch" style="margin-top:4px"><input type="radio" name="flQaMode" value="${m}" ${mode === m ? "checked" : ""} data-act-change="fl-change" data-do="set" data-k="quickAddMode" data-type="str"><span>${m[0].toUpperCase() + m.slice(1)}<div class="fl-ex">${esc(QA_EX[m])}</div>${mode === m ? exChips(m) : ""}</span></label>`).join("")}</div>
+    h += sec("qa", esc(L("settings.qa")), `<div class="fl-field">Syntax style${["mindwtr", "trellis", "vikunja", "todoist"].map(m => `<label class="switch" style="margin-top:4px"><input type="radio" name="flQaMode" value="${m}" ${mode === m ? "checked" : ""} data-act-change="fl-change" data-do="set" data-k="quickAddMode" data-type="str"><span>${m[0].toUpperCase() + m.slice(1)}<div class="fl-ex">${esc(QA_EX[m])}</div>${mode === m ? exChips(m) : ""}</span></label>`).join("")}</div>
       ${swc("detectDates", "Detect natural dates", "Words like “tomorrow” or “next fri 3pm” set the date.", true)}
       ${swc("cleanDates", "Clean up date text", "Remove recognised date words from the title.", true)}
       ${timec("defaultDueTime", "Default due time (leave empty for date-only)")}`, o("qa"));
@@ -982,8 +982,8 @@ ${text.slice(0, 6000)}`;
       <p class="muted" style="margin:0;font-size:12px">Restore checks the file first, then lets you replace your data or merge it in. You can undo right after.</p>
       ${examples ? `<div>${U().confirm === "rm-examples" ? b("rm-examples", `Confirm: remove ${plural(examples, "example task")}`, { cls: "danger", icon: "trash" }) : b("rm-examples", "Remove example tasks", { icon: "trash" })}</div>` : `<div>${b("load-examples", "Load example tasks", { icon: "plus" })}</div>`}`, o("data"));
     h += sec("import", esc(L("settings.import")), `<p class="muted" style="margin:0;font-size:12px">Every import shows a preview with counts and warnings first, and can be undone afterwards.</p>
-      <div class="fl-inline">${fileBtn("imp-todoist", "Todoist CSV", ".csv,.zip,text/csv", true)}${fileBtn("imp-ticktick", "TickTick CSV", ".csv,text/csv")}${fileBtn("imp-mindwtr", "Mindwtr CSV", ".csv,text/csv")}${fileBtn("imp-generic", "Other CSV…", ".csv,.tsv,.txt,text/csv")}${fileBtn("imp-dgt", "DGT GTD (JSON)", ".json,application/json")}</div>
-      <p class="muted" style="margin:0;font-size:12px">Todoist: choose one or more “Export as CSV” files (one per project). ZIP backups aren't supported here; unzip first and pick the CSV files.</p>
+      <div class="fl-inline">${fileBtn("imp-todoist", "Todoist CSV or ZIP", ".csv,.zip,text/csv,application/zip", true)}${fileBtn("imp-ticktick", "TickTick CSV or ZIP", ".csv,.zip,text/csv,application/zip")}${fileBtn("imp-mindwtr", "Mindwtr CSV", ".csv,text/csv")}${fileBtn("imp-generic", "Other CSV…", ".csv,.tsv,.txt,text/csv")}${fileBtn("imp-dgt", "DGT GTD (JSON or ZIP)", ".json,.zip,application/json,application/zip")}</div>
+      <p class="muted" style="margin:0;font-size:12px">Todoist: choose a backup ZIP, or one or more “Export as CSV” files (one per project). ZIP backups from TickTick and DGT GTD work too; they are unpacked on this device.</p>
       <div>${b("export-mwcsv", "Export Mindwtr CSV", { icon: "table" })}</div>`, o("import"));
     if (typeof Integrations !== "undefined" && Integrations.settingsHTML) h += sec("integrations", esc(L("settings.integrations")), Integrations.settingsHTML(), o("integrations"));
     if (typeof spSettingsHTML === "function") h += sec("sp", esc(L("settings.sp")), spSettingsHTML(), o("sp"));
@@ -993,7 +993,7 @@ ${text.slice(0, 6000)}`;
   }
   function themeHTML() {
     const cur = lpGet("theme", "system");
-    return `<div class="fl-field">${esc(L("settings.themeLabel"))}<span class="seg theme-seg" role="radiogroup" aria-label="${esc(L("settings.themeLabel"))}">${[["system", L("settings.themeSystem")], ["light", L("settings.themeLight")], ["dark", L("settings.themeDark")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" data-act="set-theme" data-v="${v}">${esc(l)}</button>`).join("")}</span><div class="sub" style="margin-top:4px">${esc(L("settings.themeSub"))}</div></div>`;
+    return `<div class="fl-field">${esc(L("settings.themeLabel"))}<span class="seg theme-seg" role="radiogroup" aria-label="${esc(L("settings.themeLabel"))}">${[["system", L("settings.themeSystem")], ["light", L("settings.themeLight")], ["dark", L("settings.themeDark")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" data-act="set-theme" data-v="${v}">${esc(l)}</button>`).join("")}</span><div class="sub" style="margin-top:4px">${esc(L("settings.themeSub"))}</div></div>${typeof paletteHTML === "function" ? paletteHTML() : ""}`;
   }
   function sidebarHTML() {
     if (typeof navCatalog !== "function") return "";
@@ -1048,7 +1048,10 @@ ${text.slice(0, 6000)}`;
     else if (ty === "numnull") v = el.value === "" ? null : Number(el.value);
     else if (ty === "strnull") v = el.value || null;
     else v = el.value;
+    // Mindwtr: turning on (or shortening) archive retention asks first, listing what would be deleted (js/mindwtr-gaps.js).
+    if (k === "archiveRetentionDays" && typeof confirmRetention === "function" && confirmRetention(v)) { refreshPage(); return; }
     setK(k, v);
+    if (k === "quickAddMode") S.settings.quickAddModeChosen = true; // an explicit choice is never migrated (core.js migrateQuickAddMode)
     if (k === "trashDays") S.settings.trashDaysSet = true; // an explicit choice is never migrated to a new default
     if (k === "pomo.custom.work" || k === "pomo.custom.brk") { const p = S.settings.pomo; if (p.preset === "custom") { p.work = p.custom.work; p.brk = p.custom.brk; } }
     saveSettings();
@@ -1115,6 +1118,7 @@ ${text.slice(0, 6000)}`;
   }
   DO["restore-replace"] = () => {
     const d = FL.restore; if (!d) return;
+    if (typeof recoverySnapshot === "function") recoverySnapshot("Before restore (replace)");
     FL.snapshot = clone({ tasks: S.tasks, projects: S.projects, settings: S.settings });
     const settings = Object.assign(defaultSettings(), d.settings || clone(S.settings));
     if (Array.isArray(d.areas)) settings.areas = d.areas.filter(a => !a.deletedAt);
@@ -1123,6 +1127,7 @@ ${text.slice(0, 6000)}`;
   };
   DO["restore-merge"] = () => {
     const d = FL.restore; if (!d) return;
+    if (typeof recoverySnapshot === "function") recoverySnapshot("Before restore (merge)");
     FL.snapshot = clone({ tasks: S.tasks, projects: S.projects, settings: S.settings });
     const r = Importers.mergeBackupWithStats(clone(exportObj()), clone(Object.assign({}, d, { settings: undefined })));
     const settings = clone(S.settings); if (Array.isArray(r.data.areas)) settings.areas = r.data.areas;
@@ -1136,16 +1141,29 @@ ${text.slice(0, 6000)}`;
   };
 
   /* ---------- imports ---------- */
-  const readFiles = async el => { const fs = [...(el.files || [])]; const out = []; for (const f of fs) out.push({ name: f.name, text: /\.zip$/i.test(f.name) ? "" : await f.text() }); el.value = ""; return out; };
+  // ZIP backups (Todoist, TickTick, DGT GTD) are unpacked in the browser (js/zip.js); each CSV/JSON entry becomes a file.
+  const readFiles = async el => {
+    const fs = [...(el.files || [])]; const out = []; el.value = "";
+    for (const f of fs) {
+      if (/\.zip$/i.test(f.name) && typeof Zip !== "undefined") { try { const inner = await Zip.textFiles(f); out.push(...(inner.length ? inner : [{ name: f.name, text: "", zipError: "That ZIP file has no CSV or JSON files inside." }])); } catch (e) { out.push({ name: f.name, text: "", zipError: String((e && e.message) || e) }); } }
+      else out.push({ name: f.name, text: /\.zip$/i.test(f.name) ? "" : await f.text() });
+    }
+    if (out.length && typeof recoverySnapshot === "function") recoverySnapshot("Before import");
+    return out;
+  };
+  const zipErr = files => (files.find(f => f.zipError) || {}).zipError;
+  const pickFile = (files, re) => files.find(f => re.test(f.name) && !f.zipError) || files[0];
   DO["imp-todoist"] = async (el) => {
     const files = await readFiles(el); if (!files.length) return;
-    const zips = files.filter(f => /\.zip$/i.test(f.name)).length;
-    const plan = Importers.todoist(files, { now: new Date() });
-    if (zips) plan.warnings.unshift("ZIP backups aren't supported. Unzip the export and choose the CSV files inside.");
+    const zerr = zipErr(files); const ok = files.filter(f => !f.zipError);
+    if (!ok.length && zerr) return planError("Todoist", zerr);
+    const plan = Importers.todoist(ok, { now: new Date() });
+    if (zerr) plan.warnings.unshift(zerr);
     showPlan(plan, "Todoist");
   };
   DO["imp-ticktick"] = async (el) => {
-    const [f] = await readFiles(el); if (!f) return;
+    const f = pickFile(await readFiles(el), /\.csv$/i); if (!f) return;
+    if (f.zipError) return planError("TickTick", f.zipError);
     const plan = Importers.ticktick(f.text, { now: new Date() });
     if (plan.error) return planError("TickTick", plan.error);
     showPlan(plan, "TickTick");
@@ -1159,7 +1177,8 @@ ${text.slice(0, 6000)}`;
     showPlan(plan, "Mindwtr CSV");
   };
   DO["imp-dgt"] = async (el) => {
-    const [f] = await readFiles(el); if (!f) return;
+    const f = pickFile(await readFiles(el), /\.json$/i); if (!f) return;
+    if (f.zipError) return planError("DGT GTD", f.zipError);
     const existingIds = new Set(Object.values(S.tasks).filter(t => t.importIdKind === "dgt" && t.importId).map(t => t.importId));
     const plan = Importers.dgtGTD(f.text, { existingIds });
     if (plan.error) return planError("DGT GTD", plan.error);

@@ -55,13 +55,24 @@ test("newest updatedAt wins; conflicts counted when both sides edited since last
   assert.strictEqual(A.state.tasks.t1.title, "Edited on B");
 });
 
-test("soft delete beats an older edit; a newer edit beats an older delete; tie prefers the delete", () => {
-  const a = { format: "trellis-sync", version: 1, tasks: { x: task("x", "old edit", 100), y: task("y", "new edit", 300), z: task("z", "same", 200) } };
-  const b = { format: "trellis-sync", version: 1, tasks: { x: task("x", "x", 100, { deletedAt: 150 }), y: task("y", "y", 100, { deletedAt: 200 }), z: task("z", "same", 200, { deletedAt: 200 }) } };
+test("delete vs live (Mindwtr 30 s window): >30 s apart the newer operation wins; inside the window a concurrent live edit is kept, an unchanged copy lets the delete win", () => {
+  const s = 1000;
+  const a = { format: "trellis-sync", version: 1, tasks: { x: task("x", "old edit", 100 * s), y: task("y", "new edit", 300 * s), z: task("z", "same", 200 * s), w: task("w", "edited on A", 200 * s), r: task("r", "rev 3", 200 * s, { rev: 3 }) } };
+  const b = { format: "trellis-sync", version: 1, tasks: { x: task("x", "x", 100 * s, { deletedAt: 150 * s }), y: task("y", "y", 100 * s, { deletedAt: 200 * s }), z: task("z", "same", 200 * s, { deletedAt: 210 * s }), w: task("w", "w", 190 * s, { deletedAt: 215 * s }), r: task("r", "rev 5", 190 * s, { rev: 5, deletedAt: 215 * s }) } };
   const m = S.mergeSnapshots(a, b, { now: T0 }).snapshot;
-  assert.strictEqual(m.tasks.x.deletedAt, 150);
-  assert.strictEqual(m.tasks.y.deletedAt, null);
-  assert.strictEqual(m.tasks.z.deletedAt, 200);
+  assert.strictEqual(m.tasks.x.deletedAt, 150 * s, "delete 50 s after the edit wins");
+  assert.strictEqual(m.tasks.y.deletedAt, null, "edit 100 s after the delete wins");
+  assert.strictEqual(m.tasks.z.deletedAt, 210 * s, "inside the window, an unchanged live copy is the same revision: the delete wins");
+  assert.strictEqual(m.tasks.w.deletedAt, null, "inside the window a concurrent live edit survives the delete");
+  assert.strictEqual(m.tasks.r.deletedAt, 215 * s, "inside the window a higher revision wins");
+  const m2 = S.mergeSnapshots(b, a, { now: T0 }).snapshot;
+  assert.deepStrictEqual(m2.tasks, m.tasks, "symmetric");
+  // tombstones (hard purge) follow the same window
+  const c = { format: "trellis-sync", version: 1, tasks: {}, tombstones: { p: T0, q: T0 } };
+  const d = { format: "trellis-sync", version: 1, tasks: { p: task("p", "edited 10 s before the purge", T0 - 10 * s), q: task("q", "edited 2 min before", T0 - 120 * s) } };
+  const m3 = S.mergeSnapshots(c, d, { now: T0 + 100 }).snapshot;
+  assert.ok(m3.tasks.p, "live edit inside the window survives a purge");
+  assert.ok(!m3.tasks.q, "older edit outside the window is purged");
 });
 
 test("purged records travel as tombstones and remove older copies; edits after the purge survive; tombstones expire after 90 days", () => {

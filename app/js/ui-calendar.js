@@ -4,7 +4,8 @@
 "use strict";
 
 const CAL_HOUR = 48;                 // px per hour in the time grid
-const CAL_SNAP = 15;                 // minutes
+const CAL_SNAP = 5;                  // minutes: drag/resize snap (Mindwtr: 5-minute snap)
+const CAL_MIN = 15;                  // minutes: shortest block and keyboard step
 const CAL_DAY_LO = 9 * 60, CAL_DAY_HI = 18 * 60; // planning window for "Schedule"
 const CAL_MODES = [["month", "Month"], ["week", "Week"], ["day", "Day"], ["schedule", "Schedule"]];
 
@@ -48,7 +49,7 @@ function calItems(lo, hi) {
   const push = (t, kind, s, ghost) => {
     const day = dateOf(s); const min = calMinOf(s);
     if (kind === "start" && min != null) kind = "block";
-    const dur = kind === "block" ? Math.max(CAL_SNAP, t.estimate || 30) : 0;
+    const dur = kind === "block" ? Math.max(CAL_MIN, t.estimate || 30) : 0;
     if (inR(day)) out.push({ t, id: t.id, kind, ghost: !!ghost, day, min, dur });
     // A timed block that runs past midnight continues at the top of the next day (read-only part; drag the first part).
     if (kind === "block" && min + dur > 1440) { const nd = addDays(day, 1); if (inR(nd)) out.push({ t, id: t.id, kind, ghost: !!ghost, cont: true, day: nd, min: 0, dur: Math.min(1440, min + dur - 1440) }); }
@@ -91,21 +92,21 @@ function calShiftTask(id, days) {
 /** Move a time block to `day` at `min` minutes after midnight; duration (estimate) unchanged. */
 function calMoveBlock(id, day, min) {
   const t = S.tasks[id]; if (!t) return null;
-  min = Math.max(0, Math.min(1440 - CAL_SNAP, calSnap(min)));
+  min = Math.max(0, Math.min(1440 - CAL_MIN, calSnap(min)));
   return updateTask(id, { start: `${day}T${calHHMM(min)}`, relStart: null });
 }
-/** Change a block's duration by setting its estimate (snapped, at least 15 min). */
+/** Change a block's duration by setting its estimate (snapped to 5 min, at least 15 min). */
 function calResizeBlock(id, minutes) {
   const t = S.tasks[id]; if (!t) return null;
-  return updateTask(id, { estimate: Math.max(CAL_SNAP, calSnap(minutes)) });
+  return updateTask(id, { estimate: Math.max(CAL_MIN, calSnap(minutes)) });
 }
 /** Earliest free slot of `dur` minutes on `day` (09:00–18:00; after `now` when the day is today). Returns minutes or null. */
 function calFindSlot(day, dur, exceptId, now = new Date()) {
-  let lo = CAL_DAY_LO, hi = CAL_DAY_HI;
+  let lo = typeof calDayStart === "function" ? calDayStart(CAL_DAY_LO) : CAL_DAY_LO, hi = CAL_DAY_HI; // Settings → Calendar → Default schedule time
   if (day === ymd(now)) { lo = Math.max(lo, calCeil(now.getHours() * 60 + now.getMinutes())); if (lo + dur > hi) hi = 1440; }
   if (day < ymd(now)) return null;
   const busy = areaFiltered(all()).filter(t => isOpen(t) && t.id !== exceptId && t.start && hasTime(t.start) && dateOf(t.start) === day)
-    .map(t => { const s = calMinOf(t.start); return [s, s + Math.max(CAL_SNAP, t.estimate || 30)]; }).sort((a, b) => a[0] - b[0]);
+    .map(t => { const s = calMinOf(t.start); return [s, s + Math.max(CAL_MIN, t.estimate || 30)]; }).sort((a, b) => a[0] - b[0]);
   let cand = lo;
   for (const [s, e] of busy) {
     if (e <= cand) continue;
@@ -117,7 +118,7 @@ function calFindSlot(day, dur, exceptId, now = new Date()) {
 /** Put a task into the earliest free slot on `day`. Returns the new start string or null. */
 function calScheduleTask(id, day = calDay(), now = new Date()) {
   const t = S.tasks[id]; if (!t) return null;
-  const dur = Math.max(CAL_SNAP, t.estimate || 30);
+  const dur = Math.max(CAL_MIN, t.estimate || 30);
   const slot = calFindSlot(day, dur, id, now);
   if (slot == null) { toast(day < ymd(now) ? "That day has passed. Pick today or a later day to schedule." : `No free ${fmtEst(dur)} slot left on ${fmtDate(day)} between ${calTime(CAL_DAY_LO)} and ${calTime(CAL_DAY_HI)}.`); return null; }
   const start = `${day}T${calHHMM(slot)}`;
@@ -267,7 +268,7 @@ function calLayout(blocks) {
 }
 function calBlockHTML(b) {
   const t = b.t; const endMin = Math.min(1440, b.min + b.dur);
-  const top = b.min / 60 * CAL_HOUR, height = Math.max(CAL_SNAP, endMin - b.min) / 60 * CAL_HOUR - 2;
+  const top = b.min / 60 * CAL_HOUR, height = Math.max(CAL_MIN, endMin - b.min) / 60 * CAL_HOUR - 2;
   const w = 100 / b.n; const lbl = b.cont ? `… – ${calTime(endMin % 1440)}` : `${calTime(b.min)} – ${calTime(endMin % 1440)}`;
   const fixed = b.ghost || b.cont;
   const aria = `${t.title || "Untitled"}, ${b.ghost ? "future repeat, " : ""}${b.cont ? "continued from the day before, " : ""}${lbl}${fixed ? "" : ". Drag to move, drag the bottom edge to resize, or use Alt and arrow keys"}`;
@@ -390,11 +391,11 @@ function calBindPointer(root) {
       if (!moved) { moved = true; S.dragging = true; blk.classList.add("dragging"); }
       ev.preventDefault();
       if (resize) {
-        dur = Math.max(CAL_SNAP, calSnap(dur0 + dy / CAL_HOUR * 60));
+        dur = Math.max(CAL_MIN, calSnap(dur0 + dy / CAL_HOUR * 60));
         blk.style.height = (Math.min(dur, 1440 - min0) / 60 * CAL_HOUR - 2) + "px";
         blk.querySelector(".tc-bm").textContent = `${calTime(min0)} – ${calTime((min0 + dur) % 1440)}`;
       } else {
-        min = Math.max(0, Math.min(1440 - CAL_SNAP, calSnap(min0 + dy / CAL_HOUR * 60)));
+        min = Math.max(0, Math.min(1440 - CAL_MIN, calSnap(min0 + dy / CAL_HOUR * 60)));
         blk.style.visibility = "hidden"; const col = calColAt(ev.clientX, ev.clientY); blk.style.visibility = "";
         if (col && col !== blk.parentElement) { col.appendChild(blk); blk.style.left = "2px"; blk.style.width = "calc(100% - 4px)"; }
         if (col) day = col.dataset.calCol;
@@ -442,8 +443,8 @@ function calBindKeys(root) {
     if (!blk || !e.altKey || !/^Arrow/.test(e.key)) return;
     e.preventDefault();
     const id = blk.dataset.calBlock, min = Number(blk.dataset.min), dur = Number(blk.dataset.dur), day = blk.dataset.day;
-    if (e.shiftKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) calResizeBlock(id, dur + (e.key === "ArrowDown" ? CAL_SNAP : -CAL_SNAP));
-    else if (e.key === "ArrowUp" || e.key === "ArrowDown") calMoveBlock(id, day, min + (e.key === "ArrowDown" ? CAL_SNAP : -CAL_SNAP));
+    if (e.shiftKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) calResizeBlock(id, dur + (e.key === "ArrowDown" ? CAL_MIN : -CAL_MIN));
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") calMoveBlock(id, day, min + (e.key === "ArrowDown" ? CAL_MIN : -CAL_MIN));
     else calMoveBlock(id, addDays(day, e.key === "ArrowRight" ? 1 : -1), min);
     S.ui.calRefocus = id;
   });

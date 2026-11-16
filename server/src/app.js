@@ -16,8 +16,16 @@ const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy,
 
 const VERSION = require("../package.json").version;
 const ORPHAN_GRACE_MS = 5 * 60 * 1000;
+/* Capture webhook audio (Mindwtr): accepted recording types, by extension. */
+const AUDIO_TYPES = { ".m4a": "audio/mp4", ".mp4": "audio/mp4", ".aac": "audio/aac", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".webm": "audio/webm" };
+const AUDIO_BY_MIME = { "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/m4a": ".m4a", "video/mp4": ".mp4", "audio/aac": ".aac", "audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav", "audio/ogg": ".ogg", "audio/webm": ".webm", "video/webm": ".webm" };
+function captureAudioExt(filename, contentType) {
+  const ext = path.extname(String(filename || "")).toLowerCase();
+  if (AUDIO_TYPES[ext]) return ext;
+  return AUDIO_BY_MIME[String(contentType || "").toLowerCase().split(";")[0].trim()] || null;
+}
 const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
-  ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".json": "application/json", ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4", ".webm": "video/webm" };
+  ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".json": "application/json", ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4", ".webm": "video/webm", ".aac": "audio/aac", ".ogg": "audio/ogg" };
 const CLAUDE_ORIGINS = [/^https:\/\/claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*claude\.com$/];
 
 /** Fixed-window counter keyed by string (IP). */
@@ -223,12 +231,16 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
     if (seg[0] === "capture" && seg.length === 1 && M === "POST") {
       const ctype = String(req.headers["content-type"] || "").toLowerCase();
       const buf = await readBody(req, ctype.startsWith("multipart/") ? config.maxAttachment : config.maxJsonBody);
-      let fields = {};
+      let fields = {}, audio = null;
       if (ctype.startsWith("multipart/form-data")) {
         const parts = parseMultipart(buf, req.headers["content-type"]);
-        const audio = parts.find(x => x.filename !== null || x.name === "audio");
-        if (audio && (audio.name === "audio" || /^(audio|video)\//.test(audio.contentType || ""))) {
-          throw new HttpError(415, "Audio capture is not supported by Trellis Sync Server. Transcribe on the device and send the text as `text` (or `transcription`) instead.");
+        // Mindwtr: an `audio` part (m4a, mp4, aac, mp3, wav, ogg, webm) is attached to the created task; no transcription.
+        const a = parts.find(x => x.name === "audio" || (x.filename !== null && /^(audio|video)\//.test(x.contentType || "")));
+        if (a && a.data.length) {
+          const ext = captureAudioExt(a.filename, a.contentType);
+          if (!ext) throw new HttpError(415, "unsupported audio type: send m4a, mp4, aac, mp3, wav, ogg or webm");
+          if (a.data.length > config.maxAttachment) throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment });
+          audio = { data: a.data, ext, name: String(a.filename || "voice-note" + ext).replace(/[^\w. -]/g, "_").slice(0, 120), type: AUDIO_TYPES[ext] };
         }
         for (const x of parts) if (x.filename === null) fields[x.name] = x.data.toString("utf8");
       } else if (ctype.startsWith("application/json")) {
@@ -238,7 +250,16 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
         fields = { text: buf.toString("utf8") };
       } else throw new HttpError(415, "send text/plain, application/json or multipart/form-data");
       const text = [fields.text, fields.transcription, fields.title].find(v => typeof v === "string" && v.trim());
-      const r = await service.capture(ns, { text, captureId: fields.captureId ?? null, recordedAt: fields.recordedAt ?? null });
+      let attachment = null;
+      if (audio) {
+        // Store the recording first (orphan cleanup skips files younger than ORPHAN_GRACE_MS), then reference it.
+        const file = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}${audio.ext}`;
+        const dir = path.join(path.resolve(store.attachmentsDir(ns)), "capture");
+        await fsp.mkdir(dir, { recursive: true });
+        await fsp.writeFile(path.join(dir, file), audio.data);
+        attachment = { id: "capture/" + file, name: audio.name, type: audio.type, size: audio.data.length, url: "/v1/attachments/capture/" + file, kind: "audio", source: "capture" };
+      }
+      const r = await service.capture(ns, { text, attachment, captureId: fields.captureId ?? null, recordedAt: fields.recordedAt ?? null });
       return send(res, r.replayed ? 200 : 201, r.replayed ? Object.assign({ replayed: true }, r.task) : r.task);
     }
 

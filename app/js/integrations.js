@@ -1052,8 +1052,8 @@ const Integrations = (() => {
         <label class="lbl">OpenProject address (optional, for links)<input class="ctl" data-act-change="op-base" value="${esc(opCfg().baseUrl || "")}" placeholder="https://openproject.example.com"></label>
         <div class="int-btns">${fileBtn("openproject", ".csv,text/csv", "Import CSV")}<button class="btn sm" data-act="op-export" data-v="all">Export all as CSV</button>${S.sel.size ? `<button class="btn sm" data-act="op-export" data-v="sel">Export ${S.sel.size} selected</button>` : ""}</div>
         <p class="muted small">OpenProject reads CSV through its importer or its API; the export uses its column names (Subject, Status, Finish date…).</p></div>
-      <div class="card int-card"><h3>OmniFocus</h3><p class="muted small">Import an OmniFocus CSV export (UTF-8 or UTF-16) or an Omni Automation JSON export. Folders become areas, tags become contexts, flagged actions become starred and high priority.</p>
-        <div class="int-btns">${fileBtn("omnifocus", ".csv,.json,.txt,text/csv,application/json", "Import CSV or JSON")}</div></div>
+      <div class="card int-card"><h3>OmniFocus</h3><p class="muted small">Import an OmniFocus CSV export (UTF-8 or UTF-16), an Omni Automation JSON export, or a ZIP holding either. Folders become areas, tags become contexts, flagged actions become starred and high priority.</p>
+        <div class="int-btns">${fileBtn("omnifocus", ".csv,.json,.txt,.zip,text/csv,application/json,application/zip", "Import CSV, JSON or ZIP")}</div></div>
       <div class="card int-card"><h3>OmniPlan</h3><p class="muted small">Import an OmniPlan CSV export. The outline (WBS) becomes subtasks, effort becomes the time estimate and 100% complete tasks are marked done.</p>
         <div class="int-btns">${fileBtn("omniplan", ".csv,text/csv", "Import CSV")}</div></div>
       ${last ? `<div class="callout"><p>Last import: ${esc(last.summary)}</p><button class="btn sm" data-act="int-undo">Undo import</button></div>` : ""}
@@ -1104,7 +1104,10 @@ const Integrations = (() => {
     "int-file": async el => {
       const file = el.files && el.files[0]; const kind = el.dataset.kind; if (!file) return;
       try {
-        const text = await readFile(file);
+        let text;
+        if (/\.zip$/i.test(file.name) && typeof Zip !== "undefined") { const inner = (await Zip.read(file)).filter(f => /\.(csv|json|txt)$/i.test(f.name) && !/(^|\/)(__MACOSX\/|\._)/.test(f.name)); if (!inner.length) throw new Error("no files"); text = decodeBytes(inner[0].data); }
+        else text = await readFile(file);
+        if (typeof recoverySnapshot === "function") recoverySnapshot("Before import");
         S.ui.intPending = { kind, name: file.name, text, plan: parseKind(kind, text, file.name) };
       } catch (err) { S.ui.intPending = { kind, name: file.name, text: "", plan: { error: "The file couldn't be read." } }; }
       el.value = ""; previewModal();

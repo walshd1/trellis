@@ -62,7 +62,7 @@
   function fOpts(includeNulls) {
     const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
     const areas = {}; (S.settings.areas || []).forEach(a => { areas[a.id] = { name: a.name }; });
-    return { now: new Date(), projects, areas, includeNulls: !!includeNulls, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "trellis" };
+    return { now: new Date(), projects, areas, includeNulls: !!includeNulls, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "mindwtr" };
   }
   function fCompile(q, includeNulls) {
     q = String(q || "").trim();
@@ -255,7 +255,7 @@
       if (!ro) menu += mi("pj-complete-ask", "Complete project", "done") + mi("pj-cancel", "Cancel project", "x");
       if (ro && (p.completedAt || p.cancelled)) menu += mi("pj-reactivate", "Reactivate", "review");
       menu += ro ? (p.completedAt || p.cancelled ? "" : mi("pj-unarchive", "Unarchive", "archive")) : mi("pj-archive", "Archive", "archive");
-      menu += `<div class="pj-sep"></div>` + mi("pj-views", "Manage views", "table") + (!ro ? mi("new-project", "Create sub-project", "folder", `data-parent="${esc(p.id)}"`) : "") + mi("pj-dup", "Duplicate", "copy") + (typeof Template !== "undefined" ? mi("tpl-save-project", "Save as template", "copy", `data-id="${esc(p.id)}"`) : "");
+      menu += `<div class="pj-sep"></div>` + mi("pj-views", "Manage views", "table") + (!ro ? mi("new-project", "Create sub-project", "folder", `data-parent="${esc(p.id)}"`) : "") + mi("pj-dup", "Duplicate", "copy") + (!ro && typeof convertToSectionAsk === "function" ? mi("pj-to-section", "Convert to section…", "list") : "") + (typeof Template !== "undefined" ? mi("tpl-save-project", "Save as template", "copy", `data-id="${esc(p.id)}"`) : "");
       menu += mi("pj-focus", p.focused ? "Unstar priority project" : "Star as priority project", "focus") + mi("pj-fav", p.favorite ? "Remove from favourites" : "Add to favourites", "star");
       menu += `<div class="pj-sep"></div>` + mi("pj-del-ask", "Delete", "trash", `class="pj-mi danger"`);
     }
@@ -346,11 +346,11 @@
         const moves = g.sec && !R.ro && sn > 1 ? `<button class="icon-btn sm pj-secmove" data-act="pj-sec-move" data-v="${esc(g.sec.id)}" data-d="-1" ${si === 0 ? "disabled" : ""} aria-label="${esc(PT("projects.secUp", "Move section {name} up", { name: secName }))}" title="${esc(PT("projects.moveUp", "Move up"))}">↑</button><button class="icon-btn sm pj-secmove" data-act="pj-sec-move" data-v="${esc(g.sec.id)}" data-d="1" ${si === sn - 1 ? "disabled" : ""} aria-label="${esc(PT("projects.secDown", "Move section {name} down", { name: secName }))}" title="${esc(PT("projects.moveDown", "Move down"))}">↓</button>` : "";
         const flowTag = g.sec && p.flow === "per-section" ? `<button class="chip btnchip pj-secflow" data-act="pj-sec-flow" data-v="${esc(g.sec.id)}" ${R.ro ? "disabled" : ""} title="Section flow mode">${g.sec.flow === "sequential" ? "Sequential" : "Parallel"}</button>` : "";
         const addBtn = !R.ro ? `<button class="icon-btn sm pj-secadd" data-act="pj-sec-add" data-v="${esc(g.id)}" aria-label="${esc(PT("projects.addToSection", "Add a task to {section}", { section: g.sec ? (g.sec.title || g.sec.name || "") : PT("projects.noSection", "No section") }))}" title="${esc(PT("projects.addTask", "Add task"))}">${ic("plus")}</button>` : "";
-        const tools = g.sec && !R.ro ? `<span class="pj-sectools">${addBtn}${moves}${u.confirm === "secdel:" + g.sec.id ? `<button class="btn danger sm" data-act="pj-sec-del" data-v="${esc(g.sec.id)}">Delete section</button><button class="btn sm" data-act="pj-back">Keep</button>` : `<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${esc(g.sec.id)}" aria-label="Rename section" title="Rename">${ic("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${esc(g.sec.id)}" aria-label="Delete section" title="Delete section (tasks move to No section)">${ic("trash")}</button>`}</span>` : "";
+        const tools = g.sec && !R.ro ? `<span class="pj-sectools">${addBtn}${moves}${u.confirm === "secdel:" + g.sec.id ? `<button class="btn danger sm" data-act="pj-sec-del" data-v="${esc(g.sec.id)}">Delete section</button><button class="btn sm" data-act="pj-back">Keep</button>` : `${typeof secNoteBtnHTML === "function" ? secNoteBtnHTML(p, g.sec) : ""}<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${esc(g.sec.id)}" aria-label="Rename section" title="Rename">${ic("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${esc(g.sec.id)}" aria-label="Delete section" title="Delete section (tasks move to No section)">${ic("trash")}</button>`}</span>` : "";
         head = `<div class="group-h pj-sec-h" ${g.sec ? `data-sec-head="${esc(g.sec.id)}"` : ""}>${order}<button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse section">${ic("arrowr")}</button>${renaming ? `<form data-form="pj-sec-name" data-v="${esc(g.sec.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(g.sec.title || g.sec.name || "")}" aria-label="Section name"></form>` : `<span>${g.sec ? esc(g.sec.title || g.sec.name || "Untitled section") : "No section"}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools || (addBtn ? `<span class="pj-sectools">${addBtn}</span>` : "")}</div>`;
       }
       const adding = !R.ro && isP && u.secAdd === (g.id || "__none") ? `<form class="pj-secaddform" data-form="pj-sec-add" data-v="${esc(g.id)}"><input class="ctl sm" name="t" placeholder="${esc(PT("projects.secAddPh", "Add a task to this section, then press Enter"))}" aria-label="${esc(PT("projects.addTask", "Add task"))}" autocomplete="off"></form>` : "";
-      h += `<div class="group pj-sec">${head}${adding}${collapsed ? "" : `<div class="list pj-sec-list" data-sec="${esc(g.id)}">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(g.items, rowOpts) : g.items.map(t => rowHTML(t, rowOpts(t))).join("")}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? "Drop tasks here" : "No tasks"}</p>` : ""}</div>`}</div>`;
+      h += `<div class="group pj-sec">${head}${g.sec && g.sec.notes && typeof secNotesHTML === "function" ? secNotesHTML(g.sec) : ""}${adding}${collapsed ? "" : `<div class="list pj-sec-list" data-sec="${esc(g.id)}">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(g.items, rowOpts) : g.items.map(t => rowHTML(t, rowOpts(t))).join("")}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? "Drop tasks here" : "No tasks"}</p>` : ""}</div>`}</div>`;
     });
     h += `</div>`;
     const totalShown = groups.reduce((n, g) => n + g.items.length, 0);
@@ -615,7 +615,7 @@
     const from = addDays(T, -z.back), n = z.back + z.ahead + 1, W = n * DWZ;
     const pos = (s, e) => { const a = diffDays(from, s), b = diffDays(from, e); return { a, b, left: a * DWZ, width: Math.max(DWZ, (b - a + 1) * DWZ), visible: b >= 0 && a <= n - 1 }; };
     const open = t => !t.deletedAt && !t.cancelled && !isDoneStatus(t) && t.status !== "reference";
-    const live = areaFiltered(all()).filter(open);
+    const live = areaFiltered(all()).filter(open).filter(t => typeof tlStatusOk !== "function" || tlStatusOk(t)); // Timeline status filter (js/mindwtr-gaps.js)
     const projs = activeProjects().filter(p => p.status === "active" || p.status === "waiting" || p.status === "someday");
     let scale = "", m0 = null;
     for (let i = 0; i < n; i++) {
@@ -625,21 +625,21 @@
       else if (st.zoom === "week" && dt.getDay() === (S.settings.weekStart ?? 1)) scale += `<div class="g-day tl-wk" style="left:${i * DWZ}px">${dt.getDate()}</div>`;
     }
     const taskRow = t => { const sp = span(t); const g = pos(sp.s, sp.e); const p = S.projects[t.projectId];
-      const bar = g.visible ? `<div class="g-bar tl-bar ${sp.fade ? "fade-" + sp.fade : ""} ${sp.s === sp.e && sp.fade ? "tl-mark" : ""}" data-tlbar="${esc(t.id)}" data-act="open" data-id="${esc(t.id)}" style="left:${g.left}px;width:${g.width}px;--bc:${esc(t.color || (p && (p.color || areaColor(p.areaId))) || areaColor(t.areaId) || "var(--accent)")}" title="${esc(t.title)} · ${esc(fmtDate(sp.s))}${sp.e !== sp.s ? " → " + esc(fmtDate(sp.e)) : ""}"><span class="g-lbl">${esc(t.title)}</span></div>`
+      const bar = g.visible ? `<div class="g-bar tl-bar ${sp.fade ? "fade-" + sp.fade : ""} ${sp.s === sp.e && sp.fade ? "tl-mark" : ""}" data-tlbar="${esc(t.id)}" data-drag="tl" data-id="${esc(t.id)}" style="left:${g.left}px;width:${g.width}px;--bc:${esc(t.color || (p && (p.color || areaColor(p.areaId))) || areaColor(t.areaId) || "var(--accent)")}" title="${esc(t.title)} · ${esc(fmtDate(sp.s))}${sp.e !== sp.s ? " → " + esc(fmtDate(sp.e)) : ""}"><span class="g-lbl">${esc(t.title)}</span><span class="tl-rs" data-tlrs aria-hidden="true"></span></div>`
         : `<span class="g-off ${g.a < 0 ? "l" : "r"}">${g.a < 0 ? "◂" : "▸"} ${esc(fmtDate(sp.s))}</span>`;
-      return `<div class="g-row"><div class="g-name" style="padding-left:22px"><button class="g-open" data-act="open" data-id="${esc(t.id)}" title="${esc(t.title)}">${esc(t.title) || "Untitled"}</button></div><div class="g-track" style="width:${W}px">${bar}</div></div>`; };
-    const order = (a, b) => span(a).s.localeCompare(span(b).s) || (a.createdAt || 0) - (b.createdAt || 0);
+      return `<div class="g-row" data-tlrow="${esc(t.id)}"><div class="g-name" style="padding-left:22px"><button class="g-open" data-act="open" data-id="${esc(t.id)}" data-tlkey="${esc(t.id)}" title="${esc(t.title)}${typeof tlStatusOk === "function" ? " (Alt+Up/Down to reorder)" : ""}">${esc(t.title) || "Untitled"}</button></div><div class="g-track" style="width:${W}px">${bar}</div></div>`; };
+    const order = (a, b) => (typeof tlStatusOk === "function" ? (a.order ?? 1e9) - (b.order ?? 1e9) : 0) || span(a).s.localeCompare(span(b).s) || (a.createdAt || 0) - (b.createdAt || 0); // Mindwtr: the Timeline shares the project's manual order
     let body = "", any = false;
     projs.slice().sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.name.localeCompare(b.name)).forEach(p => {
       const ts = live.filter(t => t.projectId === p.id && span(t)).sort(order); const psp = projectSpan(p, all().filter(t => t.projectId === p.id));
       if (!psp && !ts.length) return; any = true;
-      body += `<div class="g-row g-prow"><div class="g-name"><button class="g-open g-pname" data-act="nav" data-route="project-${esc(p.id)}" title="${esc(p.name)}">${ic("folder")}${esc(p.name)}</button></div><div class="g-track" style="width:${W}px">${psp ? projBarHTML(p, psp, pos) : ""}</div></div>`;
+      body += `<div class="g-row g-prow" data-tlprow="${esc(p.id)}"><div class="g-name"><button class="g-open g-pname" data-act="nav" data-route="project-${esc(p.id)}" data-tlpkey="${esc(p.id)}" title="${esc(p.name)}">${ic("folder")}${esc(p.name)}</button></div><div class="g-track" style="width:${W}px">${psp ? projBarHTML(p, psp, pos) : ""}</div></div>`;
       body += ts.map(taskRow).join("");
     });
     const loose = live.filter(t => (!t.projectId || !projs.some(p => p.id === t.projectId)) && span(t)).sort(order);
     if (loose.length) { any = true; body += `<div class="g-row g-prow"><div class="g-name"><span class="g-pname muted">${esc(PT("timeline.noProject", "No project"))}</span></div><div class="g-track" style="width:${W}px"></div></div>` + loose.map(taskRow).join(""); }
     const ti = diffDays(from, T);
-    const ctl = `<div class="filters pj-toolbar tl-ctl"><span class="seg sm" role="group" aria-label="${esc(PT("timeline.zoom", "Zoom"))}">${[["day", "Day"], ["week", "Week"], ["month", "Month"]].map(([k, l]) => `<button type="button" class="${st.zoom === k ? "on" : ""}" data-act="tl-zoom" data-v="${k}" aria-pressed="${st.zoom === k}">${esc(PT("timeline." + k, l))}</button>`).join("")}</span><button type="button" class="btn sm" data-act="tl-today">${esc(PT("timeline.today", "Today"))}</button></div>`;
+    const ctl = `<div class="filters pj-toolbar tl-ctl"><span class="seg sm" role="group" aria-label="${esc(PT("timeline.zoom", "Zoom"))}">${[["day", "Day"], ["week", "Week"], ["month", "Month"]].map(([k, l]) => `<button type="button" class="${st.zoom === k ? "on" : ""}" data-act="tl-zoom" data-v="${k}" aria-pressed="${st.zoom === k}">${esc(PT("timeline." + k, l))}</button>`).join("")}</span><button type="button" class="btn sm" data-act="tl-today">${esc(PT("timeline.today", "Today"))}</button>${typeof tlExtraCtlHTML === "function" ? tlExtraCtlHTML() : ""}</div>`;
     if (!any) return ctl + emptyHTML("gantt", PT("timeline.emptyT", "Nothing dated yet"), PT("timeline.empty", "Give a project a start or due date, or give tasks dates, and they show up here."));
     return ctl + `<div class="g-wrap tl-wrap" data-tl data-zoom="${st.zoom}"><div class="g-grid" style="width:calc(var(--gn) + ${W}px)">
       <div class="g-head"><div class="g-corner">${esc(PT("timeline.corner", "Project / task"))}</div><div class="g-scale tl-scale" style="width:${W}px">${scale}</div></div>

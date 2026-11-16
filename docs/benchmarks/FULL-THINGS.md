@@ -7,11 +7,13 @@
 - **Auditor:** independent; statuses per fullbench/RUBRIC.md. Previous report (docs/BENCH-CLOSED.md) used only as a starting checklist.
 - **Tests:** `fullbench/ticktick-things-of/` — single runner `run.js` (Playwright, Chromium, 1280×860, clock pinned to 2026-11-16 10:00, fresh page with `ACT.examples()` per test; phone checks at 400×860, dark checks with `colorScheme: 'dark'`; server tests start the real `server/` app on a random local port; share-target, URL-scheme and PWA-sync tests use `dist/web-pwa` built with `node scripts/build-web.js pwa`). Results: `results.json`. 49 tests cited by this checklist: 46 pass, 3 fail (failing tests back Partial/Missing rows only). Any page error fails a test.
 
+> **Update 2026-11-16 (fixes):** rows marked "Present (fixed)" were closed after this audit and are proven by `app/test/things-of.smoke.js` (check ids `TO-*`, 54 checks) plus a rerun of the auditor runner (`H-project-when`, `H-upcoming-repeat`, `H-paste-checklist`, `H-when` now pass). Scores below are recomputed.
+
 ## Score
 
 | Rows | Present | Partial | Missing | Different by design | N/A (web) | Native — not testable | Denominator | Coverage | Coverage incl. partial |
 |---|---|---|---|---|---|---|---|---|---|
-| 62 | 36 | 15 | 7 | 2 | 1 | 1 | 60 | **60.0%** | **72.5%** |
+| 62 | 44 | 10 | 4 | 2 | 1 | 1 | 60 | **73.3%** | **81.7%** |
 
 Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Present + 0.5 × Partial) ÷ same denominator.
 
@@ -19,9 +21,9 @@ Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Prese
 
 | Group | Rows | Present | Partial | Missing | Different | N/A | Native | Coverage | Incl. partial |
 |---|---|---|---|---|---|---|---|---|---|
-| Lists | 11 | 7 | 4 | 0 | 0 | 0 | 0 | 63.6% | 81.8% |
-| Structure | 10 | 8 | 1 | 1 | 0 | 0 | 0 | 80.0% | 85.0% |
-| To-dos | 17 | 10 | 3 | 3 | 1 | 0 | 0 | 58.8% | 67.6% |
+| Lists | 11 | 9 | 2 | 0 | 0 | 0 | 0 | 81.8% | 90.9% |
+| Structure | 10 | 9 | 0 | 1 | 0 | 0 | 0 | 90.0% | 90.0% |
+| To-dos | 17 | 15 | 1 | 0 | 1 | 0 | 0 | 88.2% | 91.2% |
 | Capture | 6 | 2 | 1 | 2 | 0 | 0 | 1 | 40.0% | 50.0% |
 | Navigation | 7 | 6 | 1 | 0 | 0 | 0 | 0 | 85.7% | 92.9% |
 | Automation | 4 | 0 | 3 | 0 | 1 | 0 | 0 | 0.0% | 37.5% |
@@ -41,9 +43,9 @@ Required areas checked against the checklist before scoring. Added rows are mark
 |---|---|---|---|---|---|---|---|
 | 1 | Lists | Inbox for unsorted to-dos | knowledge-based | Present | G-inbox pass (tests-ui.js:T['G-inbox']); ui-base.js BODY.inbox |  | Present #1 |
 | 2 | Lists | Today: to-dos whose When is today plus deadlines due, in one list | knowledge-based | Present | H-today pass (tests-ui2.js:T['H-today']); task.planned → Today "Planned for today"; due today/overdue in Today |  | Present #2 |
-| 3 | Lists | This Evening: a manual bucket at the bottom of Today | knowledge-based | Partial | H-evening pass (tests-ui2.js:T['H-evening']); My Day / Focus "Later today" (time-based) | Grouping is by clock time; a to-do cannot be put in This Evening by hand. | Partial #3 |
+| 3 | Lists | This Evening: a manual bucket at the bottom of Today | knowledge-based | Present (fixed) | TO-evening pass (app/test/things-of.smoke.js); ui-plan.js setEvening / eveningList; task.evening → This Evening section at the bottom of Today; Things preset Alt+E |  | Partial #3 |
 | 4 | Lists | Upcoming: future to-dos by day, then by month | knowledge-based | Present | H-upcoming pass (tests-ui2.js:T['H-upcoming']); ui-base.js BODY.upcoming | No month roll-up past the range. | Present #4 |
-| 5 | Lists | Upcoming shows future repeats of repeating to-dos | knowledge-based | Partial | H-upcoming-repeat fail (tests-ui2.js:T['H-upcoming-repeat']); settings.showFutureRecurrence (Calendar only) | Future occurrences show in the Calendar, not in the Upcoming list. | new |
+| 5 | Lists | Upcoming shows future repeats of repeating to-dos | knowledge-based | Present (fixed) | TO-upcoming-repeat pass (app/test/things-of.smoke.js); H-upcoming-repeat pass (rerun); ui-plan.js upcomingRepeats (Recur.occurrences ghost rows per day) |  | new |
 | 6 | Lists | Calendar events shown read-only in Today and Upcoming | knowledge-based | Partial | H-cal-events pass (tests-ui2.js:T['H-cal-events']); bench.js calEventsTodayHTML / calEventsDayHTML | Rendering works (tested with an injected overlay), but events only come from the claude.ai Google Calendar connector or native-app ICS feeds; the local page and PWA have no event source. | Present (fixed) #5 |
 | 7 | Lists | Anytime: everything available now | knowledge-based | Present | H-anytime pass (tests-ui2.js:T['H-anytime']); ui-base.js BODY.next |  | Present #6 |
 | 8 | Lists | Someday: parked to-dos | knowledge-based | Present | H-someday pass (tests-ui2.js:T['H-someday']); status someday |  | Present #7 |
@@ -56,23 +58,23 @@ Required areas checked against the checklist before scoring. Added rows are mark
 | 15 | Structure | Heading actions: archive heading, convert heading to project | knowledge-based | Missing | pj-sec-* has rename/move/delete/flow only |  | Missing #14 |
 | 16 | Structure | Project notes | knowledge-based | Present | H-project-notes pass (tests-ui2.js:T['H-project-notes']); project.notes |  | Present #15 |
 | 17 | Structure | Project deadline | knowledge-based | Present | H-project-deadline pass (tests-ui2.js:T['H-project-deadline']); project.due |  | Present #16 |
-| 18 | Structure | Project When date; later projects stay out of Today/Anytime until then | knowledge-based | Partial | H-project-when fail (tests-ui2.js:T['H-project-when']); project.start | A future project start date does not hide its to-dos from Next/Focus. | Present #17 |
+| 18 | Structure | Project When date; later projects stay out of Today/Anytime until then | knowledge-based | Present (fixed) | TO-project-when pass (app/test/things-of.smoke.js); H-project-when pass (rerun); Engine.laterMap(...).deferred / projectDeferredUntil; tasks listed in Upcoming on the start day |  | Present #17 |
 | 19 | Structure | Someday projects hide their to-dos from Anytime | knowledge-based | Present | G-held-project pass (tests-ui2.js:T['G-held-project']); Engine.isHeld |  | new |
 | 20 | Structure | Complete or cancel a project (remaining to-dos follow) | knowledge-based | Present | G-project-complete pass (tests-ui2.js:T['G-project-complete']); core.js completeProject / cancelProject |  | new |
 | 21 | Structure | Convert a to-do into a project | knowledge-based | Present | H-to-project pass (tests-ui2.js:T['H-to-project']); ui-detail.js d-to-project |  | Present #18 |
 | 22 | To-dos | Notes with Markdown formatting | knowledge-based | Present | G-markdown pass (tests-ui.js:T['G-markdown']); parity.js markdown |  | Present #19 |
 | 23 | To-dos | Checklists inside a to-do | knowledge-based | Present | G-checklist pass (tests-ui.js:T['G-checklist']); task.steps |  | Present #20 |
-| 24 | To-dos | Paste several lines into a checklist to make several items | knowledge-based | Missing | H-paste-checklist fail (tests-ui2.js:T['H-paste-checklist']); ui-detail.js #d-newstep | Pasting three lines makes one item "MilkEggsBread". | Partial #21 |
-| 25 | To-dos | When date: the day you plan to do it | knowledge-based | Partial | H-when pass (tests-ui2.js:T['H-when']); H-upcoming pass (tests-ui2.js:T['H-upcoming']); task.planned (Upcoming, then Today on the day) / task.start (hidden until then) | Things splits into two Trellis fields: a planned to-do stays in Anytime/Next before its day; a start-dated one is hidden but is missing from the Upcoming list (only Focus shows it). | Present #22 |
+| 24 | To-dos | Paste several lines into a checklist to make several items | knowledge-based | Present (fixed) | TO-paste pass (app/test/things-of.smoke.js); H-paste-checklist pass (rerun); ui-plan.js paste handler on #d-newstep (list markers stripped) |  | Partial #21 |
+| 25 | To-dos | When date: the day you plan to do it | knowledge-based | Present (fixed) | TO-when pass (app/test/things-of.smoke.js); TO-anytime pass; H-when pass (rerun); drawer When control (Today / This Evening / Tomorrow / Anytime / Someday / day) → task.planned; a later When leaves Anytime (Engine.isAnytime) and shows in Upcoming; start-dated tasks also show in Upcoming (ui-outline.js upcomingDay) |  | Present #22 |
 | 26 | To-dos | Deadline separate from When, with days-left indicator | knowledge-based | Present | H-deadline pass (tests-ui2.js:T['H-deadline']); task.due vs task.planned |  | Present #23 |
 | 27 | To-dos | Reminder at a time on the When date | knowledge-based | Present | G-multi-reminders pass (tests-ui.js:T['G-multi-reminders']); reminders.js abs/rel |  | Present #24 |
 | 28 | To-dos | Tags on to-dos, projects and areas | knowledge-based | Partial | G-tags pass (tests-ui.js:T['G-tags']); task tags; project editor Tags field | No tags on areas; project tags do not flow to their to-dos. | Partial #25 |
 | 29 | To-dos | Nested tags | knowledge-based | Present | G-nested-tags pass (tests-ui.js:T['G-nested-tags']); parse.js hier() |  | Present #26 |
-| 30 | To-dos | Tag keyboard shortcuts (assign a key to a tag) | knowledge-based | Missing | - |  | Missing #27 |
-| 31 | To-dos | Filter any list by tag | knowledge-based | Partial | H-tag-filter pass (tests-ui2.js:T['H-tag-filter']); filter popover on Next/Focus/Board | Tag filter only on Next, Focus and Board; Today has no filter button (tested). | Present #28 |
+| 30 | To-dos | Tag keyboard shortcuts (assign a key to a tag) | knowledge-based | Present (fixed) | TO-tagkeys pass (app/test/things-of.smoke.js); settings.tagKeys (Settings → Tags & planning); ' + key filters the list, " + key tags the task (ui-plan.js openTagJump) |  | Missing #27 |
+| 31 | To-dos | Filter any list by tag | knowledge-based | Present (fixed) | TO-tagbar pass (app/test/things-of.smoke.js); ui-plan.js tag filter bar on every list (Today, Upcoming, Inbox, projects, Anytime, Forecast…) |  | Present #28 |
 | 32 | To-dos | Repeating to-dos: fixed schedule or after completion | knowledge-based | Present | G-repeat-rules pass (tests-ui.js:T['G-repeat-rules']); G-repeat-fluid pass (tests-ui.js:T['G-repeat-fluid']); recur.js |  | Present #29 |
 | 33 | To-dos | Repeating template you edit for future instances | knowledge-based | Different by design | next occurrence spawned on completion | Edits go to the live instance; no separate template object. | Different by design #30 |
-| 34 | To-dos | Repeating projects | knowledge-based | Missing | - |  | Missing #31 |
+| 34 | To-dos | Repeating projects | knowledge-based | Present (fixed) | TO-project-repeat pass (app/test/things-of.smoke.js); project.recurrence (project editor Repeat field); completeProject → repeatProject; Engine.projectNextDates |  | Missing #31 |
 | 35 | To-dos | Duplicate | knowledge-based | Present | G-duplicate pass (tests-ui.js:T['G-duplicate']); d-dup |  | Present #32 |
 | 36 | To-dos | Move to another project or area | knowledge-based | Present | G-move pass (tests-ui.js:T['G-move']); drawer project/area fields |  | Present #33 |
 | 37 | To-dos | Cancel a to-do (kept in Logbook as cancelled) | knowledge-based | Present | G-cancel pass (tests-ui.js:T['G-cancel']); core.js cancelTask |  | new |
@@ -181,12 +183,8 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week.
 
 | Priority | Gap | Current status | Effort |
 |---|---|---|---|
-| 1 | One "When" field: a future When should leave Anytime and appear in Upcoming (today planned stays visible; start-dated tasks are missing from Upcoming) | Partial | M |
-| 2 | Manual This Evening bucket in Today (toggle per to-do, keyboard shortcut) | Partial | S |
-| 3 | Multi-line paste into a checklist; tag keyboard shortcuts | Missing | S |
-| 4 | Project When date that hides the project's to-dos until then; repeating projects | Partial | M |
-| 5 | Tag filter on every list (Today, Upcoming, Inbox, projects); tags on areas | Partial | S |
-| 6 | Future repeats of repeating to-dos in the Upcoming list | Partial | S |
+| — | Closed 2026-11-16 (rows 3, 5, 18, 24, 25, 30, 31, 34): When/Anytime/Upcoming, This Evening, checklist paste, tag shortcuts, project When, repeating projects, tag filter bar, future repeats in Upcoming | Present (fixed) | — |
+| 5 | Tags on areas; project tags flowing to their to-dos | Partial | S |
 | 7 | Heading actions: archive heading, convert heading to project | Missing | S |
 | 8 | Magic Plus (drag to insert) and Quick Entry with Autofill | Missing | L |
 | 9 | URL scheme update/show/json commands | Partial | M |

@@ -253,7 +253,7 @@ function helpModal() {
 }
 /** Quick-add keys and syntax for the current quick-add style (ends the ? sheet, as in Mindwtr). */
 function qaHelpTable() {
-  const mode = S.settings.quickAddMode || "trellis";
+  const mode = S.settings.quickAddMode || "mindwtr";
   const syn = typeof QuickAdd !== "undefined" ? QuickAdd.help(mode) : [];
   const keys = [["Enter", "Add the task"], ["Shift+Enter", "Add it and keep the destination"], ["Ctrl/Cmd+Enter", "Add it and open it in the editor"]];
   return `<h3 class="help-h">Quick add (${esc(mode)} style)</h3><div class="help-grid">${keys.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join("")}${syn.map(([a, b]) => `<div><code>${esc(a)}</code> ${esc(b)}</div>`).join("")}</div>`;

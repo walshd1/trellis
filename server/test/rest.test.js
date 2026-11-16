@@ -125,13 +125,30 @@ describe("capture", () => {
     assert.equal((await m.json()).title, "From the watch");
   });
 
-  test("audio is unsupported (415), empty is 400, captureId replays", async () => {
+  test("audio is attached to the created task (Mindwtr), bad audio types are 415, empty is 400, captureId replays", async () => {
     const fd = new FormData();
     fd.append("transcription", "note");
     fd.append("audio", new Blob([Buffer.from("fake")], { type: "audio/mp4" }), "note.m4a");
     const a = await fetch(h.base + "/v1/capture", { method: "POST", headers: { Authorization: `Bearer ${TOKEN_A}` }, body: fd });
-    assert.equal(a.status, 415);
-    assert.match((await a.json()).error, /Audio capture is not supported/);
+    assert.equal(a.status, 201);
+    const at = await a.json();
+    assert.equal(at.title, "note");
+    assert.equal(at.attachments.length, 1);
+    assert.equal(at.attachments[0].type, "audio/mp4");
+    assert.equal(at.attachments[0].kind, "audio");
+    const file = await fetch(h.base + at.attachments[0].url, { headers: { Authorization: `Bearer ${TOKEN_A}` } });
+    assert.equal(file.status, 200);
+    assert.equal(Buffer.from(await file.arrayBuffer()).toString(), "fake");
+    const only = new FormData();
+    only.append("audio", new Blob([Buffer.from("ogg")], { type: "audio/ogg" }), "memo.ogg");
+    const o = await fetch(h.base + "/v1/capture", { method: "POST", headers: { Authorization: `Bearer ${TOKEN_A}` }, body: only });
+    assert.equal(o.status, 201);
+    const oj = await o.json();
+    assert.equal(oj.title, "Voice note");
+    assert.equal(oj.attachments[0].type, "audio/ogg");
+    const bad = new FormData();
+    bad.append("audio", new Blob([Buffer.from("x")], { type: "application/zip" }), "x.zip");
+    assert.equal((await fetch(h.base + "/v1/capture", { method: "POST", headers: { Authorization: `Bearer ${TOKEN_A}` }, body: bad })).status, 415);
     assert.equal((await h.api("POST", "/v1/capture", { body: {} })).status, 400);
     const id = "3f1c2d1e-8a4b-4c3e-9f2a-1b2c3d4e5f60";
     const first = await h.api("POST", "/v1/capture", { body: { text: "Once", captureId: id, recordedAt: FIXED.getTime() - 60000 } });

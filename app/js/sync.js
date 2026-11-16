@@ -85,8 +85,24 @@ const TrellisSync = (() => {
 
   /* ---------- merge (pure) ---------- */
   const opTime = r => Math.max(num(r.updatedAt), num(r.deletedAt), num(r.createdAt));
+  /* Delete-vs-live window (Mindwtr): when a delete and a live edit are more than 30 s apart the newer operation wins;
+     inside the window a higher revision wins when records carry one (`rev`), otherwise the live item is kept so a
+     concurrent edit on another device is not silently lost. A live copy whose body equals the deleted one (the same
+     record before it was trashed, so no concurrent edit) counts as an older revision and lets the delete win. */
+  const DELETE_WINDOW = 30 * 1000;
+  const TRASH_FIELDS = ["updatedAt", "deletedAt", "focused", "activity", "trashedWith", "firedKeys", "calEvents", "rev"];
+  const bodyOf = r => { const o = Object.assign({}, r); TRASH_FIELDS.forEach(k => { delete o[k]; }); return J(o); };
+  /** true when the live record should survive a delete made at `delAt` (soft delete `del`, or a tombstone when del is null). */
+  function liveSurvives(live, delAt, del) {
+    const lt = opTime(live);
+    if (Math.abs(lt - delAt) > DELETE_WINDOW) return lt > delAt;
+    if (del && (num(del.rev) || num(live.rev)) && num(del.rev) !== num(live.rev)) return num(live.rev) > num(del.rev);
+    if (del && bodyOf(del) === bodyOf(live)) return false;
+    return true;
+  }
   function pick(x, y) {
     if (!x) return y; if (!y) return x;
+    if (!!x.deletedAt !== !!y.deletedAt) { const del = x.deletedAt ? x : y, live = del === x ? y : x; return liveSurvives(live, opTime(del), del) ? live : del; }
     const ox = opTime(x), oy = opTime(y);
     if (ox !== oy) return ox > oy ? x : y;
     const dx = !!x.deletedAt, dy = !!y.deletedAt;
@@ -113,7 +129,7 @@ const TrellisSync = (() => {
       new Set([...Object.keys(A), ...Object.keys(B)]).forEach(id => {
         const x = A[id], y = B[id]; const w = pick(x, y);
         const tomb = out.tombstones[id];
-        const keep = !(tomb && tomb >= opTime(w));
+        const keep = !tomb || (w.deletedAt ? opTime(w) > tomb : liveSurvives(w, tomb, null));
         if (x && y && J(x) !== J(y) && since != null && num(x.updatedAt) > since && num(y.updatedAt) > since) { stats.conflicts++; stats.conflictIds.push(id); }
         if (keep) {
           out[col][id] = clone(w);

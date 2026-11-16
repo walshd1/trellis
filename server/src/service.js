@@ -83,20 +83,21 @@ function createService(store, config, clock = () => new Date()) {
   }
 
   /** Create an Inbox task from captured text (first line = title, full text = notes). */
-  async function capture(ns, { text, captureId = null, recordedAt = null }) {
+  async function capture(ns, { text, captureId = null, recordedAt = null, attachment = null }) {
     text = typeof text === "string" ? text.replace(/\r\n/g, "\n").trim() : "";
-    if (!text) throw new HttpError(400, "send the captured text in `text` (or `transcription` / `title`)");
+    if (!text && !attachment) throw new HttpError(400, "send the captured text in `text` (or `transcription` / `title`), or an `audio` recording");
     if (text.length > 20000) throw new HttpError(413, "captured text is too long", { limitBytes: 20000 });
     if (captureId !== null && (typeof captureId !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(captureId))) throw new HttpError(400, "captureId must be a UUID");
     return mutate(ns, (s, now) => {
       if (captureId && s.tasks && s.tasks[captureId]) return { __noWrite: true, value: { task: s.tasks[captureId], replayed: true } };
-      const [first, ...rest] = text.split("\n");
+      const [first, ...rest] = (text || "Voice note").split("\n");
       let createdAt = null;
       if (recordedAt != null) {
         const ms = /^\d+$/.test(String(recordedAt)) ? Number(recordedAt) : Date.parse(recordedAt);
         if (Number.isFinite(ms) && ms <= now.getTime()) createdAt = ms;
       }
       const task = T.createTask(s, { title: first.trim().slice(0, 500), notes: rest.length ? text : "", status: "inbox" }, now, { explicitStatus: true, id: captureId, createdAt, by: "capture" });
+      if (attachment) task.attachments = (task.attachments || []).concat([Object.assign({ addedAt: now.getTime() }, attachment)]);
       return { task, replayed: false };
     });
   }

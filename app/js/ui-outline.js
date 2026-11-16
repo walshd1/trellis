@@ -194,7 +194,12 @@ function plannedTodayList() {
 function upcomingDay(t, T) {
   const due = t.due ? dateOf(t.due) : null; if (due && due < T) return null;
   const pl = Engine.plannedDay(t, T);
-  return pl && (!due || pl <= due) ? pl : due;
+  // Things "When": a later start (defer) day also places the task in Upcoming, and so does a project that starts later.
+  const st = t.start && dateOf(t.start) > T ? dateOf(t.start) : null;
+  let d = pl && (!due || pl <= due) ? pl : st && (!due || st <= due) ? st : due;
+  const p = t.projectId && S.projects[t.projectId]; const pd = p ? Engine.projectDeferredUntil(p, S.projects, ctx()) : null;
+  if (pd && (!d || d < pd) && !(due && due < pd)) d = pd;
+  return d;
 }
 ROW_META.push(t => {
   if (!t.planned || !isOpen(t)) return "";

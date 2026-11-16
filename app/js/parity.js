@@ -166,7 +166,7 @@ function pxDiagnostics() {
   const ts = Object.values(S.tasks);
   return ["Trellis diagnostics", `When: ${new Date().toISOString()}`, `Build: ${b.version || "page"} ${b.commit || ""}`.trim(), `Platform: ${window.TRELLIS_PLATFORM || "web page"} · ${navigator.userAgent}`,
     `Storage: ${S.mode}`, `Language: ${typeof I18n !== "undefined" ? I18n.lang : "en"}`, `Tasks: ${ts.filter(t => !t.deletedAt).length} live, ${ts.filter(t => t.deletedAt).length} in Trash · Projects: ${Object.keys(S.projects).length}`,
-    `Quick add: ${S.settings.quickAddMode || "trellis"} · Keys: ${S.settings.keyPreset || "standard"} · Density: ${S.settings.density || "comfortable"}`,
+    `Quick add: ${S.settings.quickAddMode || "mindwtr"} · Keys: ${S.settings.keyPreset || "standard"} · Density: ${S.settings.density || "comfortable"}`,
     `Sync: ${cfg.provider || "off"}${cfg.auto ? " (auto)" : ""} · last ${cfg.lastSyncAt ? new Date(cfg.lastSyncAt).toISOString() : "never"}${cfg.lastError ? ` · last error ${cfg.lastError.code}` : ""} · encryption ${enc.on ? (enc.unlocked ? "on" : "locked") : "off"}`,
     ...(pxMeta().get("syncHistory", []) || []).slice(-5).map(x => `  ${new Date(x.at).toISOString()} ${x.ok ? `ok +${x.added} ~${x.updated} -${x.removed}` : "failed " + x.code}`)].join("\n");
 }
@@ -332,7 +332,7 @@ ACT["px-dict-smart"] = el => { S.settings.dictSmart = !!el.checked; saveSettings
    5. AI COPILOT (suggest contexts / tags / estimate while typing)
    ====================================================================== */
 function pxTokenFor(kind, v) {
-  const mode = S.settings.quickAddMode || "trellis"; const q = s => (/\s/.test(s) ? `"${s}"` : s);
+  const mode = S.settings.quickAddMode || "mindwtr"; const q = s => (/\s/.test(s) ? `"${s}"` : s);
   if (kind === "context") return mode === "trellis" || mode === "mindwtr" ? "@" + q(v) : null;
   if (kind === "tag") return { trellis: "+", mindwtr: "#", vikunja: "*", todoist: "@" }[mode] + q(v);
   if (kind === "estimate") { const s = v >= 60 ? (v % 60 ? `${Math.floor(v / 60)}h${v % 60}m` : `${v / 60}h`) : `${v}m`; return mode === "trellis" ? "~" + s : mode === "mindwtr" ? "/estimate:" + s : null; }

@@ -23,6 +23,7 @@ function fmtDate(s) {
   if (n === 0) return "Today"; if (n === 1) return "Tomorrow"; if (n === -1) return "Yesterday";
   const d = parseYmd(s);
   if (n > 1 && n < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
+  if (typeof fmtDateCustom === "function" && S.settings.dateFormat) return fmtDateCustom(s); // Settings → Date format (js/mindwtr-gaps.js)
   const o = { month: "short", day: "numeric" }; if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
   return d.toLocaleDateString(undefined, o);
 }
@@ -108,7 +109,7 @@ const defaultSettings = () => ({
     { id: "f-week", name: "Due this week", query: "done = false && dueDate < now+7d/d" },
     { id: "f-low", name: "Low energy", query: "energy:low & next" },
   ],
-  quickAddMode: "trellis", priorityStyle: "todoist", priorities: true, cleanDates: true, detectDates: true, defaultDueTime: null, weekStart: 1,
+  quickAddMode: "mindwtr", priorityStyle: "todoist", priorities: true, cleanDates: true, detectDates: true, defaultDueTime: null, weekStart: 1,
   focusLimit: 5, includeStartingToday: true, autoArchiveDays: 7, trashDays: 90, archiveRetentionDays: null,
   clarifyMode: "guided", clarifySteps: { twoMin: true, projectEarly: true, contexts: true, schedule: true, reference: true },
   remindAtStart: true, remindAtDue: true, digests: { morning: "", evening: "", weeklyDay: "", weeklyTime: "17:00" },
@@ -156,10 +157,19 @@ function migrateIfNeeded() {
 }
 /** One-off default changes for existing users (rev 1: Trash keeps items 90 days like Mindwtr, unless the user chose a value). */
 function migrateDefaults(raw) {
-  if (raw && (raw.defaultsRev || 0) >= 1) return;
+  if (raw && (raw.defaultsRev || 0) >= 1) { if (migrateQuickAddMode(raw)) persistSettings(); return; }
   if (raw && raw.trashDays === 30 && !raw.trashDaysSet) S.settings.trashDays = 90;
   S.settings.defaultsRev = 1;
+  migrateQuickAddMode(raw);
   if (raw) persistSettings();
+}
+/** Mindwtr is the default quick-add style. Existing data that still carries the old "trellis" default, and where the
+ *  user never picked a style in Settings (no quickAddModeChosen), moves to "mindwtr" once (quickAddModeMigrated). */
+function migrateQuickAddMode(raw) {
+  if (!raw || raw.quickAddModeMigrated) return false;
+  S.settings.quickAddModeMigrated = true;
+  if (raw.quickAddMode === "trellis" && !raw.quickAddModeChosen) S.settings.quickAddMode = "mindwtr";
+  return true;
 }
 async function initBackend() {
   const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
