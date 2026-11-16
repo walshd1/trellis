@@ -10,7 +10,7 @@
  *   4. In-app audio recording (MediaRecorder) kept as a task attachment (≤ 5 MB local store), in the task panel and the
  *      quick-add bar (new Inbox task with the recording); a clear message when recording isn't available.
  *   5. Drop files onto a task row or the task panel to attach them (Vikunja).
- *   6. Confirm before deleting (Microsoft To Do, default on): delete buttons ask for a second click, delete keys for a
+ *   6. Confirm before deleting (Microsoft To Do; off by default, deletes keep their Undo): delete buttons ask for a second click, delete keys for a
  *      second press.
  *   7. OmniFocus: dropped tags (hidden from pickers; a task whose tags are all dropped is unavailable — Engine.tagDropped),
  *      a due-soon threshold (row colour, Forecast, Due soon view) and "Complete when completing last action" per project.
@@ -168,10 +168,10 @@
   }, true);
 
   /* ======================================================================
-     6. Confirm before deleting (Microsoft To Do, default on)
+     6. Confirm before deleting (Microsoft To Do toggle; off by default because deletes already offer Undo)
      ====================================================================== */
-  SETTINGS_SECTIONS.push({ id: "fd-del", title: () => FD("delTitle", "Deleting"), html: () => sw("confirmDelete", S.settings.confirmDelete !== false, FD("confirmDel", "Confirm before deleting"), FD("confirmDelSub", "Delete buttons ask for a second click, and delete keys for a second press, before a task moves to Trash.")) });
-  const confirmOn = () => S.settings.confirmDelete !== false;
+  SETTINGS_SECTIONS.push({ id: "fd-del", title: () => FD("delTitle", "Deleting"), html: () => sw("confirmDelete", S.settings.confirmDelete === true, FD("confirmDel", "Confirm before deleting"), FD("confirmDelSub", "Delete buttons ask for a second click, and delete keys for a second press, before a task moves to Trash.")) });
+  const confirmOn = () => S.settings.confirmDelete === true;
   const DEL_SEL = '[data-act="d-trash"], [data-act="bulk-trash"], #ctxMenu [data-cm="trash"], [data-sw-act="delete"]';
   const ARM_MS = 4000;
   function arm(el) {

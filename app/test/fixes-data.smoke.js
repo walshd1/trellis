@@ -145,7 +145,11 @@ const T = async (id, fn, o = {}) => {
   /* FD-09 Confirm before deleting (default on; second click / second key press) */
   await T("FD-09", async ({ ev, ok, p, go }) => {
     await go("settings/general");
-    ok(/Confirm before deleting/i.test(await p.locator("#viewBody").innerText()) && await ev(() => S.settings.confirmDelete === true), "toggle in Settings → General, on by default");
+    ok(/Confirm before deleting/i.test(await p.locator("#viewBody").innerText()) && await ev(() => S.settings.confirmDelete === false), "toggle in Settings → General, off by default (deletes keep Undo)");
+    const id0 = await ev(() => createTask({ title: "Default delete", status: "next" }).id); await ev(i => openDrawer(i), id0); await p.waitForTimeout(150);
+    await p.click('#drawer [data-act="d-trash"]'); await p.waitForTimeout(150);
+    ok(await ev(i => !!S.tasks[i].deletedAt, id0), "default: one click deletes (with Undo), as before");
+    await p.check('input[data-k="confirmDelete"]').catch(() => {}); await ev(() => { S.settings.confirmDelete = true; saveSettings(); });
     const id = await ev(() => createTask({ title: "Delete me", status: "next" }).id); await ev(i => openDrawer(i), id); await p.waitForTimeout(150);
     await p.click('#drawer [data-act="d-trash"]'); await p.waitForTimeout(100);
     ok(await ev(i => !S.tasks[i].deletedAt, id) && /Confirm delete/.test(await p.locator('#drawer [data-act="d-trash"]').innerText()), "first click asks for confirmation");

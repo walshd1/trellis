@@ -325,6 +325,8 @@
     const bottom = tbr && tbr.height ? Math.min(window.innerHeight, tbr.top) : window.innerHeight; // keep clear of the phone tab bar
     m.style.maxHeight = Math.max(160, bottom - 16) + "px";
     m.style.top = Math.max(8, Math.min(CM.y, bottom - Math.min(hh, bottom - 16) - 8)) + "px";
+    // Other modules (e.g. inline "New project") add rows after this runs: re-clamp once they have.
+    requestAnimationFrame(() => { if (m.hidden) return; const h2 = m.offsetHeight; m.style.top = Math.max(8, Math.min(parseFloat(m.style.top) || 8, bottom - h2 - 8)) + "px"; });
   }
   function setStatus(t, v) { if (v === "done") completeTask(t.id); else if (isDoneStatus(t) && v !== "archived") { reopenTask(t.id); updateTask(t.id, { status: v }); } else updateTask(t.id, { status: v }); }
   function runMenu(cm, v) {

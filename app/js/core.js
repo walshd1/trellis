@@ -118,7 +118,7 @@ const defaultSettings = () => ({
   showFutureRecurrence: true, alwaysShowBucketCount: false, homeRoute: "focus", keyPreset: "standard", estimateStyle: "presets",
   timeline: false, wipWarn: true,
   autoCompleteParent: false, reviewEvery: { n: 1, unit: "week" }, // ui-outline.js (tagHold: {tag|"@context": true} is created on first use)
-  confirmDelete: true, rowPlay: "track", dueSoonDays: 2, tagDropped: {}, // js/fixes-data.js (plannedOverdue: unset = on in the Todoist quick-add style)
+  confirmDelete: false, rowPlay: "track", dueSoonDays: 2, tagDropped: {}, // js/fixes-data.js (plannedOverdue: unset = on in the Todoist quick-add style)
 });
 const S = {
   tasks: {}, projects: {}, settings: defaultSettings(), mode: "loading", ready: false, openId: null, route: "focus", search: "",
