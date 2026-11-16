@@ -46,10 +46,12 @@ function calItems(lo, hi) {
   const inR = d => d && d >= lo && d <= hi;
   const ts = areaFiltered(all());
   const push = (t, kind, s, ghost) => {
-    const day = dateOf(s); if (!inR(day)) return;
-    const min = calMinOf(s);
+    const day = dateOf(s); const min = calMinOf(s);
     if (kind === "start" && min != null) kind = "block";
-    out.push({ t, id: t.id, kind, ghost: !!ghost, day, min, dur: kind === "block" ? Math.max(CAL_SNAP, t.estimate || 30) : 0 });
+    const dur = kind === "block" ? Math.max(CAL_SNAP, t.estimate || 30) : 0;
+    if (inR(day)) out.push({ t, id: t.id, kind, ghost: !!ghost, day, min, dur });
+    // A timed block that runs past midnight continues at the top of the next day (read-only part; drag the first part).
+    if (kind === "block" && min + dur > 1440) { const nd = addDays(day, 1); if (inR(nd)) out.push({ t, id: t.id, kind, ghost: !!ghost, cont: true, day: nd, min: 0, dur: Math.min(1440, min + dur - 1440) }); }
   };
   ts.forEach(t => {
     if (isOpen(t)) {
@@ -266,10 +268,11 @@ function calLayout(blocks) {
 function calBlockHTML(b) {
   const t = b.t; const endMin = Math.min(1440, b.min + b.dur);
   const top = b.min / 60 * CAL_HOUR, height = Math.max(CAL_SNAP, endMin - b.min) / 60 * CAL_HOUR - 2;
-  const w = 100 / b.n; const lbl = `${calTime(b.min)} – ${calTime(endMin % 1440)}`;
-  const aria = `${t.title || "Untitled"}, ${b.ghost ? "future repeat, " : ""}${lbl}${b.ghost ? "" : ". Drag to move, drag the bottom edge to resize, or use Alt and arrow keys"}`;
-  return `<button type="button" class="tc-block ${calPrio(t)} ${b.ghost ? "ghost" : ""} ${height < 30 ? "short" : ""} ${S.openId === t.id ? "sel" : ""}" style="top:${top}px;height:${height}px;left:calc(${b.col * w}% + 2px);width:calc(${w}% - 4px)" data-act="open" data-id="${t.id}" ${b.ghost ? "" : `data-cal-block="${t.id}" data-day="${b.day}" data-min="${b.min}" data-dur="${b.dur}"`} aria-label="${esc(aria)}">
-    <span class="tc-bt">${esc(t.title) || "Untitled"}</span><span class="tc-bm">${esc(lbl)}</span>${b.ghost ? "" : `<span class="tc-resize" data-cal-resize="${t.id}" aria-hidden="true"></span>`}</button>`;
+  const w = 100 / b.n; const lbl = b.cont ? `… – ${calTime(endMin % 1440)}` : `${calTime(b.min)} – ${calTime(endMin % 1440)}`;
+  const fixed = b.ghost || b.cont;
+  const aria = `${t.title || "Untitled"}, ${b.ghost ? "future repeat, " : ""}${b.cont ? "continued from the day before, " : ""}${lbl}${fixed ? "" : ". Drag to move, drag the bottom edge to resize, or use Alt and arrow keys"}`;
+  return `<button type="button" class="tc-block ${calPrio(t)} ${b.ghost ? "ghost" : ""} ${b.cont ? "cont" : ""} ${height < 30 ? "short" : ""} ${S.openId === t.id ? "sel" : ""}" style="top:${top}px;height:${height}px;left:calc(${b.col * w}% + 2px);width:calc(${w}% - 4px)" data-act="open" data-id="${t.id}" ${fixed ? (b.cont ? `data-cal-cont="${t.id}"` : "") : `data-cal-block="${t.id}" data-day="${b.day}" data-min="${b.min}" data-dur="${b.dur}"`} aria-label="${esc(aria)}">
+    <span class="tc-bt">${esc(t.title) || "Untitled"}</span><span class="tc-bm">${esc(lbl)}</span>${fixed ? "" : `<span class="tc-resize" data-cal-resize="${t.id}" aria-hidden="true"></span>`}</button>`;
 }
 function calDueHTML(i) {
   const t = i.t; const top = i.min / 60 * CAL_HOUR;

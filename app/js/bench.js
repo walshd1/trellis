@@ -296,8 +296,9 @@ setTimeout(() => { const o = ACT["save-search"]; if (o) ACT["save-search"] = fun
    ====================================================================== */
 function compileSearchQuery(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
+  const areas = {}; (S.settings.areas || []).forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined" || !Filter.search) return compileFilter(q);
-  return Filter.search(q, { now: new Date(), projects, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "trellis" });
+  return Filter.search(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "trellis" });
 }
 const HOVER = { timer: null, id: null };
 function hoverHide() { clearTimeout(HOVER.timer); HOVER.id = null; const el = $("#hoverPrev"); if (el) el.hidden = true; }

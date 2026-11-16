@@ -41,6 +41,7 @@ const I18n = (() => {
     "shell.synced": "Synced to your account", "shell.openingLists": "Opening your lists…", "shell.local": "Saved in this browser", "shell.device": "Saved on this device", "shell.opening": "Opening…",
     "shell.localBanner": "You're not signed in here, so tasks are saved in this browser only. Open this page signed in to keep them in your account.",
     "toast.undo": "Undo",
+    "toast.subtasksMoved": "{count, plural, one {Moved # subtask with it} other {Moved # subtasks with it}}",
     "toast.saveQuota": "Storage is full. Empty the trash or delete old tasks to keep saving.",
     "toast.saveFailed": "Couldn't save a change. Check your connection; it retries on your next edit.",
     "toast.doneNextDue": "Done. Next one is due {when}.", "toast.doneNextStarts": "Done. Next one starts {when}.", "toast.doneNextReady": "Done. Next one is ready.",

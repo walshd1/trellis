@@ -161,7 +161,9 @@ const Engine = (() => {
     today.forEach(t => used.add(t.id));
     const laterToday = sortToday(live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled && hasTime(t.start) && dateOf(t.start) === c.today && t.start > c.nowStr && !later.has(t.id) && !isHeld(t, c, later)), usePriority);
     laterToday.forEach(t => used.add(t.id));
-    const next = sortNext(avail.filter(t => !used.has(t.id)), c, usePriority);
+    // A review date that has arrived is a tickler: the task waits in Review Due (Mindwtr), not in Next Actions.
+    const reviewArrived = t => !!t.reviewAt && dateOf(t.reviewAt) <= c.today;
+    const next = sortNext(avail.filter(t => !used.has(t.id) && !reviewArrived(t)), c, usePriority);
     next.forEach(t => used.add(t.id));
     const reviewDue = live.filter(t => !used.has(t.id) && isOpen(t) && t.reviewAt && dateOf(t.reviewAt) <= c.today).sort((a, b) => cmpStr(a.reviewAt, b.reviewAt));
     reviewDue.forEach(t => used.add(t.id));

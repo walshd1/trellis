@@ -39,7 +39,7 @@ const Template = (() => {
   }
   /** Build a project template: project fields, sections, tasks (with subtask nesting inside the project). */
   function fromProject(p, ptasks, childrenOf, name) {
-    const sections = (p.sections || []).map((s, i) => ({ key: "s" + i, id: s.id, name: s.name }));
+    const sections = (p.sections || []).map((s, i) => ({ key: "s" + i, id: s.id, name: s.title || s.name || "" })); // sections store `title` (older data: `name`)
     const secKey = id => (sections.find(s => s.id === id) || {}).key || null;
     const ids = new Set(ptasks.map(t => t.id)); const isChild = new Set();
     ptasks.forEach(t => childrenOf(t).forEach(c => { if (ids.has(c.id)) isChild.add(c.id); }));
@@ -116,7 +116,7 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
     let project = null; const secMap = {};
     if (tpl.kind === "project") {
       const pj = tpl.project; const n = TP.shiftFor(tpl, o.anchor, o.kind || "start");
-      const sections = pj.sections.map(s => { const id = newId(); secMap[s.key] = id; return { id, name: s.name }; });
+      const sections = (pj.sections || []).map(s => { const id = newId(); secMap[s.key] = id; const nm = s.name || s.title || ""; return { id, title: nm, name: nm }; });
       project = createProject({ name: o.name || pj.name || tpl.name, notes: pj.notes || "", flow: pj.flow || "parallel", sections, tags: pj.tags || [], start: pj.start ? TP.addD(pj.start, n) : null, due: pj.due ? TP.addD(pj.due, n) : null, ...(pj.color ? { color: pj.color } : {}), ...(o.areaId ? { areaId: o.areaId } : {}) });
     }
     const made = {}; const list = [];

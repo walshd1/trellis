@@ -266,6 +266,8 @@ addStyle(`.row.kb{box-shadow:inset 3px 0 0 var(--accent);background:var(--surfac
 if (!ACT.settings) ACT.settings = () => go("settings");
 if (!ACT.examples) ACT.examples = () => toast("Examples are still loading.");
 S.route = location.hash.slice(1) || S.settings.homeRoute || "focus";
+// Saved settings arrive later (initBackend); remember that no hash was given so the saved start page can apply then.
+S._homePending = location.hash.slice(1) ? null : S.route;
 render();
 initBackend();
 setInterval(checkReminders, 15000); setTimeout(checkReminders, 2500);

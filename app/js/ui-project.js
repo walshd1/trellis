@@ -62,7 +62,7 @@
   function fOpts(includeNulls) {
     const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
     const areas = {}; (S.settings.areas || []).forEach(a => { areas[a.id] = { name: a.name }; });
-    return { now: new Date(), projects, areas, includeNulls: !!includeNulls, weekStart: S.settings.weekStart || 1 };
+    return { now: new Date(), projects, areas, includeNulls: !!includeNulls, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "trellis" };
   }
   function fCompile(q, includeNulls) {
     q = String(q || "").trim();
@@ -502,11 +502,15 @@
   }
   function ganttRows(R, v, tasks) {
     const shown = tasks.filter(fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
-    const dated = shown.filter(span), undated = shown.filter(t => !span(t));
+    let dated = shown.filter(span), undated = shown.filter(t => !span(t));
     const ids = new Set(dated.map(t => t.id));
     const kidsOf = t => (t.relations || []).filter(r => r.kind === "subtask" && ids.has(r.taskId) && r.taskId !== t.id).map(r => S.tasks[r.taskId]).filter(Boolean);
+    // An undated parent whose subtasks have dates still heads their group, with a summary bar over the subtasks' span.
+    const undatedParents = undated.filter(t => kidsOf(t).length);
+    if (undatedParents.length) { undatedParents.forEach(t => ids.add(t.id)); dated = dated.concat(undatedParents); undated = undated.filter(t => !ids.has(t.id)); }
     const child = new Set(); dated.forEach(t => kidsOf(t).forEach(k => child.add(k.id)));
-    const order = (a, b) => span(a).s.localeCompare(span(b).s) || (a.createdAt || 0) - (b.createdAt || 0);
+    const startOf = t => (span(t) || extent(t) || { s: "9999-12-31" }).s;
+    const order = (a, b) => startOf(a).localeCompare(startOf(b)) || (a.createdAt || 0) - (b.createdAt || 0);
     const rows = [], seen = new Set();
     const hide = t => { if (seen.has(t.id)) return; seen.add(t.id); kidsOf(t).forEach(hide); };
     const extent = (t, vis = new Set()) => { if (vis.has(t.id)) return null; vis.add(t.id); let s = span(t); s = s && { s: s.s, e: s.e }; kidsOf(t).forEach(k => { const x = extent(k, vis); if (x) s = s ? { s: x.s < s.s ? x.s : s.s, e: x.e > s.e ? x.e : s.e } : x; }); return s; };
@@ -678,9 +682,10 @@
     });
   }
   function limitOf(kind, oid, vid, bid) { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); return b ? b.limit : 0; }
+  const ganttTap = { id: null, at: 0 };
   function bindGantt(root) {
     root.querySelectorAll("[data-gbar]").forEach(bar => {
-      bar.addEventListener("dblclick", () => openDrawer(bar.dataset.gbar));
+      bar.addEventListener("dblclick", () => { if (S.openId !== bar.dataset.gbar) openDrawer(bar.dataset.gbar); });
       bar.addEventListener("pointerdown", e => {
         if (e.button !== 0) return;
         const mode = e.target.closest("[data-grs]") ? "resize" : "move";
@@ -696,7 +701,16 @@
         const up = () => {
           bar.removeEventListener("pointermove", mv); bar.removeEventListener("pointerup", up); bar.removeEventListener("pointercancel", up);
           S.dragging = false; bar.classList.remove("dragging");
-          if (!ganttApply(bar.dataset.gbar, mode, days)) renderBody();
+          const id = bar.dataset.gbar;
+          if (!days) {
+            // A click, not a drag: leave the bar in the DOM (a re-render would swallow the browser's dblclick) and detect
+            // the double-click here, since the second press may land on a freshly rendered bar.
+            const now = Date.now();
+            if (ganttTap.id === id && now - ganttTap.at < 450) { ganttTap.id = null; openDrawer(id); } else { ganttTap.id = id; ganttTap.at = now; }
+            return;
+          }
+          ganttTap.id = null;
+          if (!ganttApply(id, mode, days)) renderBody();
         };
         bar.addEventListener("pointermove", mv); bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
         e.preventDefault();

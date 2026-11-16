@@ -446,7 +446,9 @@ const { QuickAdd, Filter } = (() => {
     opts = opts || {};
     const mode = ["trellis", "mindwtr", "vikunja", "todoist", "superprod"].includes(opts.mode) ? opts.mode : "trellis";
     const C = makeCtx(opts);
-    const projects = opts.projects || [], areas = opts.areas || [], people = opts.people || [];
+    // Sections store their heading as `title` (older data: `name`); read either.
+    const projects = (opts.projects || []).map(p => (p && (p.sections || []).length ? Object.assign({}, p, { sections: p.sections.filter(Boolean).map(x => Object.assign({}, x, { name: x.title || x.name || "" })) }) : p));
+    const areas = opts.areas || [], people = opts.people || [];
     const r = { title: "", contexts: [], tags: [], reminders: [], links: [], chips: [], warnings: [] };
     text = String(text == null ? "" : text);
 
@@ -780,7 +782,7 @@ const { QuickAdd, Filter } = (() => {
     } else { // todoist
       take(/(?<=\s)#([^\s#@+]+)/, mm => { const p = findProjectPrefix(mm[1]); if (p) r.projectId = p.id; else r.newProjectName = mm[1].replace(/_/g, " "); });
       // "/Section" after "#Project": only names of that project's sections count (other "/words" stay in the title).
-      if (r.projectId) { const pj = projects.find(x => x.id === r.projectId); const secs = (pj && pj.sections) || []; if (secs.length) takeGreedy("/", secs.map(x => x.name), n => { r.sectionId = secs.find(x => x.name === n).id; }, () => false); }
+      if (r.projectId) { const pj = projects.find(x => x.id === r.projectId); const secs = (pj && pj.sections) || []; if (secs.length) takeGreedy("/", secs.map(x => x.name), n => { r.sectionId = (secs.find(x => x.name === n) || {}).id; }, () => false); }
       take(/(?<=\s)@([\p{L}\p{N}_\-/]+)/gu, mm => addTag(mm[1]));
       takeGreedy("+", people, n => { r.assignee = n; }, w => { r.assignee = w.replace(/_/g, " "); });
       take(/(?<=\s)[pP]([1-4])(?=\s)/, mm => { r.priority = TODOIST_P[mm[1]]; });
@@ -1042,7 +1044,7 @@ const { QuickAdd, Filter } = (() => {
   function fctx(ctx) {
     ctx = ctx || {};
     const now = ctx.now instanceof Date ? ctx.now : new Date();
-    return { now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart };
+    return { now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis" };
   }
   // Project ids matching a name or id, plus all their descendants.
   function projectIds(F, v) {
@@ -1325,7 +1327,9 @@ const { QuickAdd, Filter } = (() => {
           }
           case "context": { const c = lv.replace(/^@/, ""); return t => hier(t.contexts, c); }
           case "tag": { const c = lv.replace(/^#/, ""); return t => hier(t.tags, c); }
-          case "assigned": case "person": { const p = lv.replace(/^%/, ""); return t => lc(t.assignee) === p; }
+          case "assigned": { const p = lv.replace(/^%/, ""); return t => lc(t.assignee) === p; }
+          // Mindwtr person view: the assignee, or an @Name context (agenda items for that person).
+          case "person": { const p = lv.replace(/^[%@]/, "").trim(), dash = p.replace(/\s+/g, "-"); return t => lc(t.assignee) === p || (t.contexts || []).some(c => { c = lc(c); return c === p || c === dash; }); }
           case "project": { const ids = projectIds(F, val); if (!ids.size) errors.push(`Unknown project '${val}'.`); return t => !!t.projectId && ids.has(t.projectId); }
           case "area": return t => {
             const pa = F.projects[t.projectId], aid = t.areaId || (pa && pa.areaId);
@@ -1340,7 +1344,7 @@ const { QuickAdd, Filter } = (() => {
             if (!val.startsWith("//")) { const s = suggest(key, MW_KEYS); errors.push(`Unknown search operator '${key}:'.${s ? ` Did you mean ${s}:?` : ""}`); }
         }
       }
-      if (v[0] === "@" && v.length > 1) { const c = lc(v.slice(1)); return t => hier(t.contexts, c); }
+      if (v[0] === "@" && v.length > 1) { const c = lc(v.slice(1)); return F.mode === "todoist" ? t => hier(t.contexts, c) || hier(t.tags, c) : t => hier(t.contexts, c); }
       if (v[0] === "#" && v.length > 1) { const c = lc(v.slice(1)); return t => hier(t.tags, c); }
       if (v[0] === "%" && v.length > 1) { const p = lc(v.slice(1)); return t => lc(t.assignee) === p; }
       const w = lc(v);
@@ -1384,15 +1388,23 @@ const { QuickAdd, Filter } = (() => {
     const atom = raw => {
       const a = raw.trim().toLowerCase(); let m;
       if (!a || a === ")" || a === "&" || a === "|") return () => true;
-      if (a === "today") return t => dayOf(t.due) === T;
+      // Date words look at the deadline (due) and the planned day (Todoist "date", Things When, SP planned): a planned
+      // day in the past rolls to today, as in the Today view. Overdue is about deadlines only.
+      const plannedDay = t => { const d = dayOf(t.planned); return d && d < T ? T : d; };
+      if (a === "today") return t => dayOf(t.due) === T || plannedDay(t) === T;
       if (a === "overdue" || a === "od") return t => !!t.due && (String(t.due).length > 10 ? toDate(t.due) < F.now : dayOf(t.due) < T);
-      if (a === "tomorrow") return t => dayOf(t.due) === ymd(addD(F.today, 1));
-      if (a === "no date" || a === "no due date") return t => !t.due;
-      if ((m = a.match(/^(\d+)\s*days?$/))) { const e = ymd(addD(F.today, +m[1])); return t => !!t.due && dayOf(t.due) >= T && dayOf(t.due) <= e; }
+      if (a === "tomorrow") { const d = ymd(addD(F.today, 1)); return t => dayOf(t.due) === d || plannedDay(t) === d; }
+      if (a === "no date") return t => !t.due && !t.planned;
+      if (a === "no due date") return t => !t.due;
+      if ((m = a.match(/^(\d+)\s*days?$/))) { const e = ymd(addD(F.today, +m[1])); const inR = d => !!d && d >= T && d <= e; return t => inR(dayOf(t.due)) || inR(plannedDay(t)); }
       if ((m = a.match(/^p([1-4])$/))) { const p = +m[1]; return t => { const v = t.priority || 0; return p === 1 ? v >= 4 : p === 2 ? v === 3 : p === 3 ? v === 2 : v <= 1; }; }
-      if (a[0] === "#") { const n = norm(a.slice(1)); return t => { const p = F.projects[t.projectId]; return !!p && norm(p.name).startsWith(n); }; }
-      if (a[0] === "@") { const n = a.slice(1); return t => hier(t.contexts, n); }
-      if (a[0] === "+") { const n = a.slice(1); return t => hier(t.tags, n); }
+      // Sigils follow the active quick-add mode, so a query reads the way capture writes: Mindwtr / Super Productivity
+      // "#tag +project", Todoist "#project @label" (a context of that name matches too), otherwise "#project +tag @context".
+      const projPrefix = n => t => { const p = F.projects[t.projectId]; return !!p && norm(p.name).startsWith(n); };
+      const tagFirst = F.mode === "mindwtr" || F.mode === "superprod";
+      if (a[0] === "#" && a.length > 1) { if (tagFirst) { const n = a.slice(1); return t => hier(t.tags, n); } return projPrefix(norm(a.slice(1))); }
+      if (a[0] === "@" && a.length > 1) { const n = a.slice(1); if (F.mode === "todoist") return t => hier(t.tags, n) || hier(t.contexts, n); return t => hier(t.contexts, n); }
+      if (a[0] === "+" && a.length > 1) { if (tagFirst) return projPrefix(norm(a.slice(1))); const n = a.slice(1); return t => hier(t.tags, n); }
       if (["starred", "important", "star"].includes(a)) return t => !!t.starred;
       if (a === "myday" || a === "my day") return t => t.myDay === T;
       if (a === "focused" || a === "focus") return t => !!t.focused;

@@ -639,6 +639,41 @@ test("help lists the shared tokens in every mode", () => { ["trellis", "mindwtr"
   test("vikunja plannedDate", () => { assert.strictEqual(Filter.dialect("plannedDate < now+2d"), "vikunja"); assert.deepStrictEqual(ids("plannedDate < now+2d && done = false"), [1]); });
 }
 
+/* full-benchmark bug regressions (see test/bugs.smoke.js) */
+{
+  const kp = [{ id: "k", name: "Kitchen", sections: [{ id: "s1", title: "Plan" }, { id: "s2", title: "Buy" }] }, { id: "o", name: "Old", sections: [{ id: "s3", name: "Legacy" }] }];
+  test("bug1: todoist '#Project /Section' with title-only sections", () => {
+    const r = QuickAdd.parse("Pick tiles #Kitchen /Buy", opts("todoist", { projects: kp }));
+    assert.strictEqual(r.projectId, "k"); assert.strictEqual(r.sectionId, "s2"); assert.strictEqual(r.title, "Pick tiles");
+    assert.ok(r.chips.some(c => c.kind === "section" && c.label === "/Buy"));
+  });
+  test("bug1: legacy sections with name only still work", () => {
+    const r = QuickAdd.parse("Fix #Old /Legacy", opts("todoist", { projects: kp })); assert.strictEqual(r.sectionId, "s3");
+  });
+  test("bug1: section token in trellis mode reads title", () => {
+    const r = QuickAdd.parse("Fix /section:Plan +Kitchen", opts("trellis", { projects: kp })); assert.strictEqual(r.sectionId, "s1");
+  });
+  const T = "2026-11-15";
+  const TS = [
+    { id: 1, title: "due today", status: "next", due: T }, { id: 2, title: "planned today", status: "next", planned: T },
+    { id: 3, title: "planned before", status: "next", planned: "2026-11-10" }, { id: 4, title: "due before", status: "next", due: "2026-11-10" },
+    { id: 5, title: "planned tmrw", status: "next", planned: "2026-11-16" }, { id: 6, title: "undated", status: "next" },
+    { id: 7, title: "label", status: "next", tags: ["errands"] }, { id: 8, title: "ctx", status: "next", contexts: ["errands"] },
+    { id: 9, title: "tagged", status: "next", tags: ["health/diet"], projectId: "fam" }, { id: 10, title: "Ask Tom", status: "waiting", assignee: "Tom" },
+    { id: 11, title: "Agenda", status: "next", contexts: ["tom"] },
+  ];
+  const ids = (q, mode) => TS.filter(Filter.compile(q, { now: NOW, mode, projects: { fam: { name: "Family" } } }).test).map(t => t.id);
+  const sids = (q, mode) => TS.filter(Filter.search(q, { now: NOW, mode, projects: { fam: { name: "Family" } } }).test).map(t => t.id);
+  test("bug4: today = due today or planned on/before today", () => assert.deepStrictEqual(ids("today"), [1, 2, 3]));
+  test("bug4: overdue = deadlines only", () => assert.deepStrictEqual(ids("overdue"), [4]));
+  test("bug4: tomorrow / 7 days include planned", () => { assert.deepStrictEqual(ids("tomorrow"), [5]); assert.deepStrictEqual(ids("7 days"), [1, 2, 3, 5]); });
+  test("bug4: no date excludes planned; no due date keeps them", () => { assert.ok(!ids("no date").includes(5)); assert.ok(ids("no due date").includes(5)); });
+  test("bug4: todoist @label matches tags (and contexts)", () => { assert.deepStrictEqual(ids("@errands", "todoist"), [7, 8]); assert.deepStrictEqual(ids("@errands"), [8]); });
+  test("bug3: #tag in mindwtr / superprod mode", () => { assert.deepStrictEqual(sids("#health", "mindwtr"), [9]); assert.deepStrictEqual(ids("#health", "superprod"), [9]); assert.deepStrictEqual(ids("+Family", "mindwtr"), [9]); assert.deepStrictEqual(ids("#Family"), [9]); });
+  test("bug3: tag: operator works in every mode", () => { ["trellis", "todoist", "mindwtr", "vikunja", "superprod"].forEach(m => assert.deepStrictEqual(sids("tag:health", m), [9], m)); });
+  test("bug9: person: matches assignee or @Name context", () => { assert.deepStrictEqual(ids('person:"Tom"'), [10, 11]); assert.deepStrictEqual(ids("assigned:Tom"), [10]); });
+}
+
 /* ======================= report ======================= */
 failures.forEach(f => console.log(f));
 console.log(`\n${pass} passed, ${fail} failed${typeof Recur !== "undefined" ? " (with js/recur.js)" : " (standalone Recur fallback)"}`);

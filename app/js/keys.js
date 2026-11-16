@@ -102,6 +102,8 @@ const KP = (() => {
         i: () => { const t = cur(); if (!t) return false; if (S.openId === t.id) closeDrawer(); else openDrawer(t.id); }, n: () => field(cur(), notes),
         s: () => field(cur(), "#d-planned", "#d-due"), d: () => done(cur()), a: () => addSubtask(cur()), "Ctrl+d": () => { const t = cur(); if (!t) return false; duplicateTaskAction(t.id); },
         l: () => field(cur(), "#d-linkurl"), Enter: () => field(cur(), "#d-title"), Backspace: () => del(cur()), Delete: () => del(cur()), e: () => field(cur(), "#d-proj"), q: () => rowMenu(cur()),
+        // C: the current list's sort/group/filter menu (list toolbar, filter popover or a project's Sort menu).
+        c: () => { const b = $('#viewBody [data-act="ltb-more"], #viewHead [data-act="ltb-more"], #viewBody [data-act="fpop"], #viewHead [data-act="fpop"], #viewBody [data-act="pj-pop"][data-v="sort"]'); if (!b) return false; b.click(); },
         u: () => unschedule(cur()), B: () => { const t = cur(); if (!t) return false; if (typeof toggleBacklog === "function") toggleBacklog(t.id); },
       },
       help: [["Shift+A", "Open the add bar"], ["Shift+P", "New project"], ["Shift+F or /", "Search"], ["Shift+D", "Focus the sidebar"], ["C", "Sort, group and filter menu"], ["B", "Show/hide the project backlog"], ["W", "Work view (first task)"], ["F", "Focus"], ["Shift+T", "Task: add to My Day · no task: go to My Day"], ["Shift+S", "Task: deadline · no task: Calendar"], ["Shift+L", "Planner (Calendar)"], ["Ctrl+S", "Sync now"],

@@ -1286,7 +1286,10 @@ ${text.slice(0, 6000)}`;
     }).join("");
     return h;
   };
-  DO["search"] = (el) => openSearch(el.dataset.v);
+  // Tag links search with the explicit tag: operator, which means the same in every quick-add mode ("#x" is a project
+  // in the Trellis/Todoist dialects); contexts use context: for the same reason.
+  const opQ = (op, v) => op + (/[\s"]/.test(v) ? `"${v.replace(/"/g, "")}"` : v);
+  DO["search"] = (el) => { const v = el.dataset.v || ""; openSearch(v[0] === "#" && v.length > 1 ? opQ("tag:", v.slice(1)) : v[0] === "@" && v.length > 1 ? opQ("context:", v.slice(1)) : v); };
   DO["person-add"] = (form) => { const n = fv(form, "name").value.trim(); if (!n) return; if ((S.settings.people || []).some(p => sameName(p.name, n))) { toast(`${n} is already in your list.`); return; } ensurePerson(n); fv(form, "name").value = ""; fv(form, "name").blur(); renderBody(); };
   DO["person-edit"] = (el) => { U().peopleEdit = el.dataset.id; renderBody(); };
   DO["person-cancel"] = () => { U().peopleEdit = null; renderBody(); };

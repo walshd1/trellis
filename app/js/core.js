@@ -6,7 +6,9 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const pad = n => String(n).padStart(2, "0");
 const ymd = Engine.ymd, stamp = Engine.stamp, addDays = Engine.addDays, dateOf = Engine.dateOf, hasTime = Engine.hasTime;
-const today = () => ymd(new Date());
+/** Today's date. With Settings → "Start of next day" (Super Productivity) set after midnight, the day only turns over then. */
+const sondMin = () => { let m = null; try { m = S.settings && /^(\d{1,2}):(\d{2})$/.exec(S.settings.startOfNextDay || ""); } catch (e) { /* S not set up yet */ } const v = m ? +m[1] * 60 + +m[2] : 0; return v > 0 && v < 720 ? v : 0; };
+const today = () => { const off = sondMin(); return ymd(off ? new Date(Date.now() - off * 60000) : new Date()); };
 const nowStr = () => stamp(new Date());
 const parseYmd = s => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
 const diffDays = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
@@ -178,6 +180,9 @@ async function initBackend() {
   clearTimeout(timer);
   S.tasks = data.tasks || {}; S.projects = data.projects || {}; S.settings = Object.assign(defaultSettings(), data.settings || {});
   migrateDefaults(data.settings);
+  // Start page (Settings → General, or a saved filter set as home): apply once saved settings are known, unless the
+  // app was opened with a hash or the user has already navigated.
+  if (S._homePending != null) { const home = S.settings.homeRoute; if (home && S.route === S._homePending && home !== S.route) { S.route = home; headKey = null; } S._homePending = null; }
   S.ready = true; S.loadError = false; migrateIfNeeded(); sweep(); render();
   if (store.subscribe) store.subscribe(part => {
     if (part.tasks) { S.tasks = part.tasks; if (Object.values(part.tasks).some(t => t.v !== 2)) migrateIfNeeded(); }
@@ -246,11 +251,21 @@ function updateTask(id, patch, opts = {}) {
   Engine.applyEditRules(prev, t, "status" in patch);
   if (t.status !== prev.status) clearBoardPos(t); // Mindwtr: a status change clears the card's old column order
   if (!opts.soon) diffActivity(prev, t, opts.by);
-  if ("projectId" in patch && patch.projectId !== prev.projectId) { t.buckets = {}; t.sectionId = null; placeInBuckets(t, "new"); }
+  const moved = "projectId" in patch && patch.projectId !== prev.projectId;
+  if (moved) { t.buckets = {}; t.sectionId = null; placeInBuckets(t, "new"); }
   if (prev.status === "done" && t.status !== "done" && t.status !== "archived") placeInBuckets(t, "reopen");
   if (opts.soon) saveTaskSoon(t); else saveTask(t);
   if (["due", "start", "end", "reminders", "status", "title", "remindMode"].some(k => k in patch)) remindersChanged(t);
+  if (moved && !opts.noCascade) moveSubtasksWith(t);
   return t;
+}
+/** Subtasks follow their parent to its new project (Super Productivity); one toast offers Undo for the subtasks. */
+function moveSubtasksWith(t) {
+  const kids = Engine.subtreeIds(t.id, S.tasks).slice(1).map(k => S.tasks[k]).filter(k => k && !k.deletedAt && (k.projectId || null) !== (t.projectId || null));
+  if (!kids.length) return;
+  const before = kids.map(k => clone(k));
+  kids.forEach(k => { const p = clone(k); k.projectId = t.projectId || null; k.sectionId = null; if (!t.projectId && t.areaId !== undefined) k.areaId = t.areaId || null; k.buckets = {}; placeInBuckets(k, "new"); diffActivity(p, k); saveTask(k); });
+  toast(tx("toast.subtasksMoved", { count: kids.length }), () => before.forEach(b => { const k = S.tasks[b.id]; if (!k) return; Object.assign(k, { projectId: b.projectId, sectionId: b.sectionId, areaId: b.areaId, buckets: b.buckets }); saveTask(k); }));
 }
 function logCompletion(delta) { const k = today(); S.settings.log = S.settings.log || {}; S.settings.log[k] = Math.max(0, (S.settings.log[k] || 0) + delta); saveSettings(); }
 function completeTask(id, opts = {}) {

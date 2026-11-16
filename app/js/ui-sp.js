@@ -309,12 +309,12 @@ const SP = (() => {
   function mydaySections(tasks, T, nowS) {
     const open = t => !isDone(t) && !t.cancelled && t.status !== "reference";
     const dd = s => (s ? s.slice(0, 10) : null);
-    const timedLater = t => [t.due, t.start].some(x => x && x.length > 10 && dd(x) === T && x > nowS);
+    const timedLater = t => [t.due, t.start, t.planned].some(x => x && x.length > 10 && dd(x) === T && x > nowS);
     const mine = tasks.filter(t => t.myDay === T);
     const fromPrev = tasks.filter(t => open(t) && t.myDay !== T && ((t.myDay && t.myDay < T) || (t.due && dd(t.due) < T)));
     const later = mine.filter(t => open(t) && timedLater(t));
     const main = mine.filter(t => open(t) && !later.includes(t));
-    const tomorrow = tasks.filter(t => open(t) && t.myDay !== T && (dd(t.due) === addDays(T, 1) || t.myDay === addDays(T, 1)));
+    const tomorrow = tasks.filter(t => open(t) && t.myDay !== T && (dd(t.due) === addDays(T, 1) || dd(t.planned) === addDays(T, 1) || t.myDay === addDays(T, 1)));
     const done = mine.filter(t => isDone(t));
     return { fromPrev, main, later, tomorrow, done };
   }
@@ -659,7 +659,7 @@ BODY.myday = () => {
   let h = "";
   if (sec.fromPrev.length) h += groupHTML("From previous days", ss(sec.fromPrev), { key: "md-prev", cls: "overdue", right: `<button class="btn sm" data-act="sp-md-addall" style="margin-left:auto">${ic("plus")}Add all to My Day</button>`, rowOpts: t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }) });
   h += sec.main.length ? listHTML(ss(sec.main)) : emptyHTML("sun", "Plan your day", "Add a few tasks you want to finish today. My Day starts fresh every morning.");
-  if (sec.later.length) h += groupHTML("Later today", sec.later.sort((a, b) => ([a.start, a.due].filter(x => hasTime(x)).sort()[0] || "").localeCompare([b.start, b.due].filter(x => hasTime(x)).sort()[0] || "")), { key: "md-later" });
+  if (sec.later.length) h += groupHTML("Later today", sec.later.sort((a, b) => ([a.start, a.due, a.planned].filter(x => hasTime(x)).sort()[0] || "").localeCompare([b.start, b.due, b.planned].filter(x => hasTime(x)).sort()[0] || "")), { key: "md-later" });
   if (sec.tomorrow.length) h += `<button class="more-toggle" data-act="sp-md-tomorrow">${ic("plus")}Add ${sec.tomorrow.length} task${sec.tomorrow.length > 1 ? "s" : ""} planned for tomorrow</button>`;
   if (sec.done.length) h += groupHTML("Completed", sec.done.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)), { key: "md-done", collapsed: true });
   const sugg = areaFiltered(all()).filter(t => isOpen(t) && t.myDay !== T && (t.status === "next" || t.status === "inbox") && !sec.fromPrev.includes(t) && !sec.tomorrow.includes(t) && !planned(t) && base.some(x => x.id === t.id) && (t.starred || t.priority >= 4 || (t.due && dateOf(t.due) === T))).sort(byDefault).slice(0, 6);

@@ -90,7 +90,7 @@ function navBtn(route, label, icon, n, hot, on) {
   return `<button class="nav ${active ? "on" : ""}" data-act="nav" data-route="${esc(route)}" ${active ? 'aria-current="page"' : ""}>${ic(icon)}<span class="t">${esc(label)}</span>${n ? `<span class="n ${hot ? "hot" : ""}">${esc(n)}</span>` : ""}</button>`;
 }
 function projectNav(p, c, depth) {
-  const kids = activeProjects().filter(x => x.parentId === p.id).sort((a, b) => a.name.localeCompare(b.name));
+  const kids = activeProjects().filter(x => x.parentId === p.id).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.name.localeCompare(b.name));
   const open = S.ui.expanded["p-" + p.id] !== false;
   let h = `<div class="pnav" style="--depth:${depth}" draggable="true" data-proj-drag="${p.id}">${kids.length ? `<button class="twisty ${open ? "open" : ""}" data-act="twist" data-v="p-${p.id}" aria-label="Show sub-projects">${ic("arrowr")}</button>` : `<span class="twisty"></span>`}<button class="nav ${S.route === "project-" + p.id ? "on" : ""}" data-act="nav" data-route="project-${p.id}"><span class="dot" style="background:${esc(p.color || areaColor(p.areaId) || "var(--muted)")}"></span><span class="t">${esc(p.name)}</span>${p.focused ? ic("focus", "i mini") : ""}${p.status !== "active" ? `<span class="n">${esc(p.status)}</span>` : c.proj[p.id] ? `<span class="n">${c.proj[p.id]}</span>` : ""}</button></div>`;
   if (open) kids.forEach(k => { h += projectNav(k, c, depth + 1); });
@@ -149,14 +149,14 @@ function renderSide() {
   const areas = st.areas || [];
   const roots = activeProjects().filter(p => !p.parentId || !S.projects[p.parentId] || S.projects[p.parentId].deletedAt || S.projects[p.parentId].status === "archived");
   let ph = "";
-  const favs = roots.filter(p => p.favorite);
+  const favs = roots.filter(p => p.favorite).sort((x, y) => (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
   if (favs.length) ph += `<div class="area-name">${ic("star", "i mini")} ${esc(L("nav.favourites"))}</div>` + favs.map(p => projectNav(p, c, 0)).join("");
   areas.forEach(a => {
     const ps = roots.filter(p => p.areaId === a.id && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
     const f = (S.ui.areaFilter || {})[a.id];
     ph += `<div class="area-name area-drop" data-area-drop="${a.id}"><button class="area-filter ${f || ""}" data-act="area-cycle" data-v="${a.id}" title="Filter by area: selected → excluded → off">${f === "in" ? ic("check", "i mini") : f === "out" ? ic("x", "i mini") : `<span class="dot" style="background:${esc(a.color || "var(--muted)")};margin:0"></span>`}</button><span>${esc(a.name)}</span></div>` + ps.map(p => projectNav(p, c, 0)).join("");
   });
-  const loose = roots.filter(p => (!p.areaId || !areaById(p.areaId)) && !p.favorite).sort((x, y) => (y.focused - x.focused) || x.name.localeCompare(y.name));
+  const loose = roots.filter(p => (!p.areaId || !areaById(p.areaId)) && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
   if (loose.length) ph += `<div class="area-name area-drop" data-area-drop="">${areas.length ? esc(L("nav.noArea")) : ""}</div>` + loose.map(p => projectNav(p, c, 0)).join("");
   h += navGroupHTML("projects", L("nav.projects"), ph || `<div class="area-name">${esc(L("nav.noProjects"))}</div>`, `<button data-act="new-area" aria-label="${esc(L("nav.newArea"))}" title="${esc(L("nav.newArea"))}">${ic("area")}</button><button data-act="new-project" aria-label="${esc(L("nav.newProject"))}" title="${esc(L("nav.newProject"))}">${ic("plus")}</button>`);
   const dropCtx = allContexts();
@@ -172,7 +172,7 @@ function compileFilter(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
   const areas = {}; (S.settings.areas || []).forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined") return { test: () => true, errors: [] };
-  return Filter.compile(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1 });
+  return Filter.compile(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "trellis" });
 }
 
 /* ---------- task rows ---------- */
@@ -294,7 +294,7 @@ function renderHead(m) {
   const qa = $("#qa"); if (qa && qaVal) { qa.value = qaVal; if (qaFocus) qa.focus(); }
 }
 function qaOpts() {
-  return { mode: S.settings.quickAddMode || "trellis", now: new Date(), projects: activeProjects().map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.name })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: (S.settings.areas || []).map(a => ({ id: a.id, name: a.name })),
+  return { mode: S.settings.quickAddMode || "trellis", now: new Date(), projects: activeProjects().map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: (S.settings.areas || []).map(a => ({ id: a.id, name: a.name })),
     people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 } };
 }
 function parseQuick(text) {
@@ -354,7 +354,7 @@ function renderBody() {
   const m = routeMeta(S.search ? "search" : S.route);
   if (headKeyOf(m) !== headKey) renderHead(m);
   if (!S.ready) { vb.innerHTML = S.loadError ? `<div class="banner">Couldn't reach your saved tasks. Check your connection, then reopen this page.</div>` : `<div class="empty"><p>Opening your lists…</p></div>`; return; }
-  if (!m) { go(S.settings.homeRoute || "focus"); return; }
+  if (!m) { const home = S.settings.homeRoute; go(home && home !== S.route && routeMeta(home) ? home : "focus"); return; }
   let h = "";
   if (S.mode === "local" && !S.ui.bannerHidden) h += `<div class="banner local-banner"><span>${esc(L("shell.localBanner"))}</span><button type="button" class="icon-btn sm" data-act="banner-hide" aria-label="${esc(L("shell.hideBanner"))}" title="${esc(L("shell.hideBanner"))}">${ic("x")}</button></div>`;
   const fn = BODY[m.kind];
