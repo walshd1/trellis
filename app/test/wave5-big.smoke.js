@@ -197,7 +197,7 @@ const T = async (id, fn, o = {}) => {
     await p.fill("#modalWrap input[name=title]", "Post the parcel"); await p.check("#modalWrap input[name=urgent]"); await p.selectOption("#modalWrap select[name=when]", "later");
     await p.click("#modalWrap button.primary");
     await p.waitForSelector('#modalWrap [data-act="w5b-plg-dlg"][data-v="ok"]', { timeout: 5000 });
-    await p.click('#modalWrap [data-act="w5b-plg-dlg"][data-v="ok"]');
+    await p.click('#modalWrap [data-act="w5b-plg-dlg"][data-v="ok"]'); console.log('DBG', await ev(() => [W5BUI.dlg.cur && W5BUI.dlg.cur.kind, W5BUI.dlg.queue.length, Object.keys(OrgPlugins.running).length, document.querySelectorAll('#oxPluginHost iframe').length]));
     await p.waitForFunction(() => Object.values(S.tasks).some(t => /^Post the parcel/.test(t.title)), null, { timeout: 5000 });
     const r = await ev(() => { const t = Object.values(S.tasks).find(t => /^Post the parcel/.test(t.title)); const pr = S.projects[t.projectId]; return { title: t.title, proj: pr && pr.name, status: pr && pr.status, color: pr && pr.color, pv: (S.settings.filters || []).map(f => f.name + "=" + f.query) }; });
     ok(/^Post the parcel \(urgent\) later tags=.*\berrand:1\b.* pv=1 yes=true$/.test(r.title) && r.proj === "From plug-in" && r.status === "someday" && r.color === "#336699" && r.pv.includes("Errands=#errand"), "projects, tags, perspectives, form and confirm work: " + JSON.stringify(r));

@@ -598,7 +598,7 @@ t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){retu
     "ui.form": ([spec], r) => showDialog(r, "form", formSpec(spec)),
   };
   if (window.OrgPlugins && window.OrgPlugins.API) Object.assign(window.OrgPlugins.API, API_X);
-  W.API_X = API_X;
+  W.API_X = API_X; W.dlg = dlg;
   let plgSig = null;
   const plgWatch = () => { const sig = J(shared().map(p => [p.id, p.hash])); if (sig !== plgSig) { plgSig = sig; if (window.OrgPlugins && window.OrgPlugins.sync) try { window.OrgPlugins.sync(); } catch (e) {} } };
   ACT["w5b-plg-share"] = el => {

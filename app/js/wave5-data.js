@@ -45,6 +45,7 @@ const Wave5Data = (() => {
   };
   window.spStarted = (id, opts = {}) => {
     if (opts.silent || !focusOnTrack() || typeof pomoStartFor !== "function" || typeof POMO === "undefined") return;
+    if (S.settings.trackFocus == null && POMO.kind !== "pomodoro") return; // derived from "Row play: Pomodoro": only in Pomodoro mode (like the row button)
     if (typeof pomoCfg === "function" && pomoCfg().enabled === false) return;
     if (POMO.running && POMO.mode === "work") return; // a session is already running
     setTimeout(() => {
