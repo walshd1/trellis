@@ -1,6 +1,8 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
+const { smtpFromEnv } = require("./smtp");
+const { findWebDir } = require("./webapp");
 
 const TOKEN_RE = /^[A-Za-z0-9._~+/=-]{20,512}$/;
 
@@ -46,6 +48,9 @@ function loadConfig(env = process.env) {
     brokerRequireSig: bool(env.TRELLIS_SYNC_BROKER_REQUIRE_SIG),
     logLevel: env.TRELLIS_SYNC_LOG_LEVEL || "info",
     logRequests: bool(env.TRELLIS_SYNC_LOG_REQUESTS),
+    smtp: smtpFromEnv(env),
+    webDir: findWebDir(env),
+    integrationsTickMs: int(env.TRELLIS_SYNC_INTEGRATIONS_TICK_MS, 60000),
   };
 }
 

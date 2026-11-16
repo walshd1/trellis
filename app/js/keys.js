@@ -130,6 +130,7 @@ const KP = (() => {
   };
   /** Handle a key for the active preset; returns true when it was used. */
   function handle(e) {
+    if (typeof window.uxKeyHook === "function" && window.uxKeyHook(e)) return true; // per-key rebinding (js/ui-extra.js) runs before every preset
     const p = P[S.settings.keyPreset]; if (!p) return false;
     if (e.isComposing || e.key === "Escape" || e.key === "Shift" || e.key === "Control" || e.key === "Alt" || e.key === "Meta") return false;
     if (typing(e.target) || !$("#modalWrap").hidden || (typeof closeSheets === "function" && document.querySelector(".cap-wrap:not([hidden])"))) return false;

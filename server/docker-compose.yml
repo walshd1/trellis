@@ -4,7 +4,10 @@
 #   3. docker compose up -d
 services:
   trellis-sync:
-    build: .
+    # The image also contains the Trellis web app (served at /), so it is built from the repository root.
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
     image: trellis-sync-server:latest
     restart: unless-stopped
     env_file: .env

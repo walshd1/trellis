@@ -108,6 +108,10 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   await ev(() => { document.getElementById("alerts").querySelector('[data-act="sp-brk"][data-v="did"]').click(); });
   ok("already did resets + credits break", await ev(() => SPX.noBreak < 5 && S.settings.workDays[spDay()].bt >= 300));
   // idle: no activity for 5+ minutes
+  // Deterministic: the task must hold more tracked time today than the 12 idle minutes subtracted below. Otherwise the
+  // subtraction empties the day (tsd entry deleted → undefined) and the check depended on how much time had leaked in
+  // from the naturally ticking fake clock across the reload above.
+  await ev(id => { const t = S.tasks[id]; t.tsd[spDay()] = (t.tsd[spDay()] || 0) + 30 * 60; }, ids.b);
   const secBefore = await ev(id => S.tasks[id].tsd[spDay()], ids.b);
   await ev(() => { SPX.lastActivity = Date.now() - 12 * 60000; }); await tick(1100);
   ok("idle detected", await ev(() => !!SPX.idle));
@@ -115,7 +119,7 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   ok("idle dialog shown", /You were away for/.test(await page.locator("#modalWrap").innerText()));
   await page.click('[data-act="sp-idle-choice"][data-v="break"]'); await page.click('[data-act="sp-idle-ok"]'); await tick(200);
   const secAfter = await ev(id => S.tasks[id].tsd[spDay()], ids.b);
-  ok("idle as break subtracts time from task", secAfter < secBefore, [secBefore, secAfter]);
+  ok("idle as break subtracts time from task", typeof secAfter === "number" && secAfter < secBefore && secBefore - secAfter >= 12 * 60 - 5, [secBefore, secAfter]);
   ok("idle break added to day's breaks", await ev(() => S.settings.workDays[spDay()].b >= 2));
 
   /* 3. Finish day */

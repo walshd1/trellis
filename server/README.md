@@ -10,13 +10,19 @@ A small sync backend for the [Trellis](../README.md) task manager that you host 
 - **Calendar feed**: a secret read-only `.ics` URL.
 - **MCP endpoint**, so the Trellis page on claude.ai can sync through a custom connector named "Trellis Sync".
 - **OmniProject broker**: the broker HTTP binding, so OmniProject can use Trellis as a backend.
+- **CalDAV tasks** (`/dav/`): one VTODO calendar per project, so Apple Reminders, Thunderbird, DAVx5 / Tasks.org and other CalDAV clients sync with Trellis.
+- **E-mail reminders and a daily digest** of overdue and due-today tasks, per account and opt-in, sent over SMTP (no dependencies).
+- **Task sources**: the server fetches GitHub / GitLab issues assigned to you and Microsoft To Do tasks, flagged Outlook mail and Planner tasks, and keeps them in sync as Trellis tasks.
+- **The Trellis web app at `/`** when a build is present (the Docker image includes one), on the same origin as the API.
+- **A local MCP helper** (`src/mcp-stdio.js`, stdio transport) for desktop AI clients, over a sync folder, a backup file or this server.
 
 License: MIT. The design follows the *documented behaviour* of Mindwtr Cloud. No Mindwtr code was used.
 
 ```
 server/
-  src/            server code (server.js entry, app.js routes, merge.js, store.js, mcp.js, broker.js, ics.js …)
-  vendor/         pure Trellis modules copied from ../js by `npm run vendor` (engine, recur, parse, sync)
+  src/            server code (server.js entry, app.js routes, merge.js, store.js, mcp.js, broker.js, ics.js, caldav.js, ical.js,
+                  integrations.js, smtp.js, webapp.js, mcp-stdio.js …)
+  vendor/         pure Trellis modules copied from ../app/js by `npm run vendor -- ../app` (engine, recur, parse, sync, integrations-extra)
   client/         trellis-sync-http.js: drop-in providers for Trellis apps
   test/           node --test suites
 ```
@@ -46,18 +52,20 @@ cp .env.example .env            # set TRELLIS_SYNC_DOMAIN and TRELLIS_SYNC_TOKEN
 docker compose up -d            # Caddy gets a Let's Encrypt certificate for the domain
 ```
 
-The image is `node:22-alpine` and runs as the non-root `node` user. Data lives in the `/data` volume, and a healthcheck calls `/health`. Without Compose:
+The image is `node:22-alpine` and runs as the non-root `node` user. Data lives in the `/data` volume, and a healthcheck calls `/health`. The image also holds the Trellis web app (the PWA build, made in a first build stage by `scripts/build-web.js pwa`) and serves it at `https://your-domain/`, so the build context is the **repository root** (Compose already sets this). Without Compose, from the repository root:
 
 ```bash
-docker build -t trellis-sync .
+docker build -f server/Dockerfile -t trellis-sync .
 docker run -d -p 8787:8787 -v trellis-data:/data -e TRELLIS_SYNC_TOKENS=… trellis-sync
 ```
+
+Open `https://your-domain/`, then in Trellis choose Settings → Sync → Trellis Sync server with this address and your token.
 
 Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`). Set the proxy's body limit to at least `TRELLIS_SYNC_MAX_BODY` (nginx: `client_max_body_size 60m;`).
 
 ### Railway (or Render or Fly)
 
-1. Create a service from this repository and set the **root directory** to `server/`. The Dockerfile is detected automatically.
+1. Create a service from this repository. Keep the root directory at the repository root and set the Dockerfile path to `server/Dockerfile` (Railway: variable `RAILWAY_DOCKERFILE_PATH=server/Dockerfile`), because the image builds the web app from `app/`.
 2. Add a **volume** mounted at `/data`.
 3. Set the variables `TRELLIS_SYNC_TOKENS`, `TRELLIS_SYNC_PUBLIC_URL=https://<your-app>.up.railway.app` and, optionally, `TZ`. Railway provides `PORT` itself.
 4. The platform terminates HTTPS. Set `TRELLIS_SYNC_TRUST_PROXY=1` so that rate limiting sees real client IPs.
@@ -83,6 +91,14 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_BROKER_PSK` | none | Same value as OmniProject's `BROKER_PSK`. Enables PSK envelopes, request-signature checks and response signing. |
 | `TRELLIS_SYNC_BROKER_REQUIRE_SIG` | off | Reject unsigned broker calls (OmniProject's `BROKER_REQUIRE_SIG` counterpart). |
 | `TZ` | system | Time zone for quick-add dates ("tomorrow 5pm"), recurrence and the completion log. Trellis dates are wall-clock values. |
+| `TRELLIS_SYNC_WEB_DIR` | `./web` (Docker), else `../dist/web-pwa` or `../dist/web` | Static Trellis web build served at `/` (API, CalDAV, calendar, MCP and broker routes keep priority). `off` disables it. |
+| `TRELLIS_SYNC_SMTP_HOST` / `_PORT` | none / 587 (465 with `_SECURE`) | SMTP server for e-mail reminders and digests. Without a host, e-mail is off and the e-mail routes answer `501`. |
+| `TRELLIS_SYNC_SMTP_SECURE` | off | Implicit TLS (port 465). |
+| `TRELLIS_SYNC_SMTP_STARTTLS` | `auto` | `auto` upgrades when the server offers STARTTLS, `require` insists, `off` never upgrades. |
+| `TRELLIS_SYNC_SMTP_USER` / `TRELLIS_SYNC_SMTP_PASS` | none | AUTH PLAIN or AUTH LOGIN credentials. |
+| `TRELLIS_SYNC_SMTP_FROM` | the user name, else `Trellis <trellis@localhost>` | Sender, e.g. `Trellis <trellis@example.com>`. |
+| `TRELLIS_SYNC_SMTP_TLS_REJECT_UNAUTHORIZED` | on | `0` accepts self-signed SMTP certificates (local relays only). |
+| `TRELLIS_SYNC_INTEGRATIONS_TICK_MS` | 60000 | How often the scheduler checks reminders, digests and scheduled source syncs (`0` turns the scheduler off). |
 | `TRELLIS_SYNC_LOG_LEVEL` / `TRELLIS_SYNC_LOG_REQUESTS` | `info` / off | Structured JSON logs. By default only failed and slow requests are logged. Logs never contain tokens, path secrets or task content. |
 
 ## API
@@ -95,12 +111,12 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET /v1/data` | The namespace snapshot, or an empty one. Sends a strong `ETag`; `If-None-Match` returns `304`. |
 | `PUT /v1/data` | Body: a `trellis-sync` snapshot. The server validates it, **merges** it with the stored copy and writes atomically under a per-namespace lock. Returns `{ok, stats:{tasksAdded, tasksUpdated, tasksDeleted, projectsAdded, projectsUpdated, projectsDeleted, conflicts, conflictIds, futureTimestampClamps, maxClockSkewMs}, clockSkewWarning}` and the new `ETag`. With `If-Match`, the server returns `412` if the stored copy changed. |
 | `PUT /v1/data` (encrypted) | Body: an end-to-end encrypted envelope `{format:"trellis-sync-enc", v:1, kdf, salt, iv, data}` made by a Trellis app with sync encryption on. The server can't read it, so it **stores it as-is without merging**; the devices decrypt, merge locally and upload a new envelope. Once the namespace has data, the upload must carry `If-Match` with the current `ETag` (`428` without it, `412` if stale). `GET /v1/data` returns the envelope unchanged. While the data is encrypted, a plain snapshot is refused with `409 {encrypted:true}` unless it carries a matching `If-Match` (that is how a device turns encryption off), and routes that need task data (tasks, projects, search, capture, calendar feed, attachments cleanup, MCP search/capture, the broker) answer `409`. |
-| `GET /v1/tasks` | Query: `query`, `status`, `projectId`, `all=1` (include done), `deleted=1`, `limit` (≤1000), `offset`. Returns `{tasks, total, limit, offset}`. |
+| `GET /v1/tasks` | Query: `query`, `status`, `projectId`, `workspace` (an app workspace id; `default` = records without `workspaceId`), `all=1` (include done), `deleted=1`, `limit` (≤1000), `offset`. Returns `{tasks, total, limit, offset}`. |
 | `POST /v1/tasks` | `{title, props}` or `{input: "quick add text", props}`. `props` takes Trellis task fields (`status`, `projectId`, `due`, `priority` 0–5, `tags`, `recurrence` …). The server manages `id`, `createdAt`, `updatedAt`, `completedAt` and `deletedAt` itself. |
 | `GET/PATCH/DELETE /v1/tasks/:id` | `GET` sends an `ETag`. `PATCH` accepts `If-Match` (`412` on mismatch) and applies Trellis edit rules. For example, setting a start date moves an Inbox task to Next, and `status:"done"` completes the task. `DELETE` is a soft delete. |
 | `POST /v1/tasks/:id/complete` | Completes the task the way Trellis does. A repeating task returns `{task, next}`, where `next` is the new occurrence. |
 | `POST /v1/tasks/:id/archive` | |
-| `GET/POST /v1/projects`, `GET/PATCH/DELETE /v1/projects/:id` | Same pattern as tasks, including `ETag` and `If-Match` on `PATCH`. |
+| `GET/POST /v1/projects`, `GET/PATCH/DELETE /v1/projects/:id` | Same pattern as tasks, including `ETag` and `If-Match` on `PATCH`; the list also takes `workspace`. Tasks and projects accept `workspaceId` (the app's workspaces); a task created in a project takes the project's workspace. |
 | `GET/POST /v1/areas`, `GET/PATCH/DELETE /v1/areas/:id`; `GET/POST /v1/sections`, `GET/PATCH/DELETE /v1/sections/:id` | Areas (`{name, color, order}`) and project sections (`{projectId, title, notes}`; list takes `projectId`). Lists take `limit`, `offset`, `deleted=1`. Deleting an area leaves a sync tombstone and clears it from projects and tasks; deleting a section moves its tasks to No section. |
 | `GET /v1/search?query=` | `{tasks, projects, taskTotal, projectTotal}`. Takes `limit`/`offset` and independent `taskLimit`/`taskOffset`/`projectLimit`/`projectOffset`. |
 | `POST /v1/capture` | JSON `{text}` (`transcription` and `title` also work), `text/plain`, or multipart with a `text` field. Creates an Inbox task: the first line becomes the title and the full text the notes. Optional `captureId` (a retry returns `200 {replayed:true}`) and `recordedAt`. A multipart `audio` part (m4a, mp4, aac, mp3, wav, ogg or webm, up to the attachment limit) is stored under `/v1/attachments/capture/…` and attached to the new task (no transcription; with no text the title is “Voice note”). Other audio types return `415`. |
@@ -113,6 +129,11 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET /calendar/<secret>.ics` | No auth. Read-only iCalendar. A timed start becomes an event lasting the task's estimate (30 min if none), and a due date becomes an all-day event. Done, archived, reference, cancelled and deleted tasks are left out, as are tasks in projects that are not active. Events carry **titles only**. |
 | `GET/POST/DELETE /v1/mcp-url` | Creates, rotates or revokes the MCP connector URL (`/mcp/<secret>`). |
 | `GET/POST/DELETE /v1/broker-url` | Creates, rotates or revokes the OmniProject broker URL (`/broker/<secret>`). |
+| `GET/PATCH /v1/integrations` | Per-account integration settings: `{email:{to, reminders, digest, digestTime:"HH:MM"}, sources:[{id?, type, token?, baseUrl?, projectName?, writeBack?}], sourcesAuto: minutes}`. Tokens are write-only (`hasToken` comes back); omit `token` to keep the saved one. See [E-mail reminders](#e-mail-reminders-and-daily-digest) and [Task sources](#task-sources-github-gitlab-microsoft-365). |
+| `POST /v1/integrations/email/test`, `POST /v1/integrations/email/digest` | Send a test e-mail, or the digest now. `501` without SMTP. |
+| `POST /v1/integrations/sources/sync` | `{ids?}`. Fetch the saved sources now; returns per-source counts (`created, updated, completed, reopened, closedRemote, reopenedRemote, unchanged, conflicts, error`). |
+| `/.well-known/caldav`, `/dav/…` | CalDAV (see [CalDAV](#caldav-apple-reminders-thunderbird-davx5-tasksorg)). HTTP Basic with the sync token as the password (any user name), or `Bearer`. |
+| `GET /` and other paths | The Trellis web app, when a build is present. |
 
 Snapshot format: `{format:"trellis-sync", version:1, deviceId, deviceName, savedAt, tasks:{id:task}, projects:{id:project}, settings:{…}, settingsMeta, settingsTombstones, tombstones:{id:purgedAtMs}}`. Merge rules come from the app's `js/sync.js`:
 
@@ -167,6 +188,7 @@ The endpoint uses MCP Streamable HTTP (protocol `2025-06-18`, also `2025-03-26` 
 - `trellis_put_data`: takes `{snapshot, ifMatch?}`, merges it, and returns stats.
 - `trellis_capture`: takes `{text}`.
 - `trellis_search`: takes `{query, limit?}`.
+- `trellis_sync_sources`: takes `{sources?, ids?}`; fetches the configured [task sources](#task-sources-github-gitlab-microsoft-365) on the server and returns per-source counts (tokens are never echoed).
 
 To revoke the connector, call `DELETE /v1/mcp-url`; `POST` issues a new URL. Requests that carry an `Origin` header must come from claude.ai or claude.com, or from an origin in `TRELLIS_SYNC_CORS_ORIGINS`.
 
@@ -213,9 +235,71 @@ Priority maps as 0→`none`, 1→`low`, 2→`medium`, 3→`high`, 4 and 5→`urg
 
 **Conformance.** OmniProject's suite (`broker/conformance.ts` and `http-conformance.test.ts`) drives its own TypeScript `ReferenceBroker` class and needs the whole pnpm workspace, so it is not run here. `test/broker.test.js` reproduces its read-only checks and the HTTP write-path and error-taxonomy test over real HTTP. It also covers PSK and signature handling (sealed and unsealed, session-bound and static key, bad signature, replay, stale timestamp, legacy `p1`).
 
+## CalDAV (Apple Reminders, Thunderbird, DAVx5, Tasks.org)
+
+Add a CalDAV account with the server address (`https://sync.example.com/`, or `https://sync.example.com/dav/` for clients without discovery), any user name and **your sync token as the password**. The server offers:
+
+- `/.well-known/caldav` → `/dav/`; `current-user-principal` `/dav/principal/`; `calendar-home-set` `/dav/calendars/`.
+- One VTODO collection per live, non-archived project (`/dav/calendars/<projectId>/`, name and colour from the project) and `/dav/calendars/inbox/` named "Trellis" for tasks without a project. Open tasks and tasks completed in the last 60 days are listed; reference, archived and deleted tasks are not.
+- `PROPFIND` (Depth 0/1; `getctag`, `sync-token`, `supported-calendar-component-set`, `calendar-color`, privileges), `REPORT` `calendar-query` (honours `COMPLETED is-not-defined`), `calendar-multiget` and `sync-collection` (changes and deletions since a token), `GET` / `PUT` / `DELETE` with strong ETags, `If-Match` and `If-None-Match: *` (`412` on mismatch), `MKCALENDAR` (creates a project), `PROPPATCH` (rename / recolour), `DELETE` on a collection (deletes the project), `OPTIONS` (`DAV: 1, 2, 3, calendar-access`).
+- Mapping: `SUMMARY`↔title, `DESCRIPTION`↔notes, `DTSTART`↔start, `DUE`↔due (date-only stays `VALUE=DATE`; times are floating, incoming UTC / `TZID` times convert to the server's `TZ`), `STATUS:COMPLETED`/`COMPLETED`↔done (a repeating task gets its next occurrence the Trellis way), `STATUS:CANCELLED`↔cancelled, `PERCENT-COMPLETE`, `PRIORITY` 1–9↔Trellis 5–1, `CATEGORIES`↔tags (`@name`↔contexts), `RRULE`↔recurrence, `LOCATION`, `VALARM` (relative to `DUE`/`DTSTART`, or absolute)↔reminders, `RELATED-TO;RELTYPE=PARENT`↔subtask. Other properties a client sends (`X-APPLE-SORT-ORDER`, `CLASS` …) are kept and returned. `VEVENT`s are refused (`403 supported-calendar-component`).
+- Like RFC 4791 asks, a `PUT` answer carries no `ETag` (the stored copy is re-serialised); clients fetch it again.
+
+## E-mail reminders and daily digest
+
+Set the `TRELLIS_SYNC_SMTP_*` variables, then each account opts in:
+
+```bash
+curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"email":{"to":"me@example.com","reminders":true,"digest":true,"digestTime":"07:30"}}' https://sync.example.com/v1/integrations
+curl -X POST -H "Authorization: Bearer $TOKEN" https://sync.example.com/v1/integrations/email/test
+```
+
+- **Reminders**: every task reminder (absolute, or relative to a timed due / start / end) that comes due is e-mailed once, within two hours of its time; several due at once share one message.
+- **Daily digest**: at `digestTime` (server `TZ`) once a day, a list of overdue and due-today open tasks (tasks in on-hold or someday projects are left out). Nothing is sent on days with neither.
+- Messages are plain text, `Auto-Submitted: auto-generated`, with a line saying how to turn them off. Encrypted accounts get no e-mail (the server can't read them).
+
+## Task sources (GitHub, GitLab, Microsoft 365)
+
+The server can fetch work items and keep them as Trellis tasks (each in a project, default named after the source, with a link back). This is how the claude.ai page gets them (it can't reach those hosts; the Trellis apps can also call them directly from Settings → Integrations).
+
+```bash
+curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" https://sync.example.com/v1/integrations -d '{
+  "sources": [
+    {"type":"github", "token":"ghp_…", "writeBack":true},
+    {"type":"gitlab", "token":"glpat-…", "baseUrl":"https://gitlab.example.com", "projectName":"Work issues"},
+    {"type":"mstodo", "token":"<Graph access token>", "refreshToken":"…", "clientId":"<app id>"},
+    {"type":"outlookMail", "token":"…"}, {"type":"planner", "token":"…"}
+  ], "sourcesAuto": 30 }'
+curl -X POST -H "Authorization: Bearer $TOKEN" https://sync.example.com/v1/integrations/sources/sync
+```
+
+| Type | Fetches | Completing the task (with `writeBack`) |
+| --- | --- | --- |
+| `github` | `GET /issues?filter=assigned&state=all` (pull requests skipped; `baseUrl` for GitHub Enterprise, e.g. `https://ghe.example.com/api/v3`) | closes the issue |
+| `gitlab` | `GET /api/v4/issues?scope=assigned_to_me&state=all` (`PRIVATE-TOKEN`) | closes the issue |
+| `mstodo` | Microsoft To Do lists and tasks (title, notes, due, importance, categories, checklist) | marks it completed |
+| `outlookMail` | flagged messages (`flag/flagStatus ne 'notFlagged'`) as tasks with an "Open in Outlook" link | marks the flag complete |
+| `planner` | Planner tasks assigned to you | sets 100 % (with the task's ETag) |
+
+On every sync, remote changes (title, due date, closed / reopened) update the task; a task completed or reopened in Trellis after the item's last change is written back; when both changed, the newer change wins. Microsoft Graph tokens expire after about an hour: save a `refreshToken` and `clientId` (public client, `offline_access` scope) and the server refreshes it. The MCP tool `trellis_sync_sources` does the same (optionally saving `sources` first), so the claude.ai page can start it through the "Trellis Sync" connector. `sourcesAuto` (minutes, ≥ 5) syncs on a schedule.
+
+## Local MCP helper (desktop AI clients)
+
+`src/mcp-stdio.js` (`trellis-mcp`) is an MCP server over stdio. It is **read-only by default**; `--write` adds `trellis_add_task` (quick-add `input` or fields), `trellis_complete_task`, `trellis_update_task` and `trellis_delete_task`. Read tools: `trellis_list_tasks`, `trellis_get_task`, `trellis_list_projects`, `trellis_search`.
+
+```jsonc
+// Claude Desktop: claude_desktop_config.json
+{ "mcpServers": { "trellis": { "command": "node", "args": ["/path/to/trellis/server/src/mcp-stdio.js", "--folder", "/path/to/Trellis Sync"] } } }
+```
+
+- `--folder DIR`: the folder the Trellis apps sync to (Settings → Sync → Folder on this device, Syncthing, iCloud Drive …). It merges every `trellis-sync-*.json` with the apps' merge rules and, with `--write`, writes its own `trellis-sync-mcp-<host>.json`, which the apps merge on their next sync. Other devices' files are never rewritten.
+- `--file PATH`: one snapshot or backup JSON file (rewritten in place with `--write`).
+- `--url URL --token TOKEN`: cloud mode through this server's REST API (env `TRELLIS_SYNC_URL`, `TRELLIS_SYNC_TOKEN`).
+
 ## Backup and restore
 
-The whole state is in `TRELLIS_SYNC_DATA_DIR`: one `data.json` plus `attachments/` per namespace, and `_secrets.json`, which holds only sha256 hashes of capture tokens and calendar, MCP, broker and email-in URLs. Writes are atomic (temp file, fsync, rename), so a plain file copy is consistent:
+The whole state is in `TRELLIS_SYNC_DATA_DIR`: one `data.json`, `integrations.json` (e-mail settings, source tokens) and `attachments/` per namespace, and `_secrets.json`, which holds only sha256 hashes of capture tokens and calendar, MCP, broker and email-in URLs. Writes are atomic (temp file, fsync, rename), so a plain file copy is consistent:
 
 ```bash
 docker run --rm -v trellis-data:/data -v "$PWD":/backup alpine tar czf /backup/trellis-$(date +%F).tgz -C /data .
@@ -241,3 +325,5 @@ To restore, stop the server, unpack the archive into the volume and start it aga
 - Server-side quick-add (`POST /v1/tasks` with `input`) uses the Trellis quick-add style, because the per-device `quickAddMode` setting is not synced.
 - The calendar feed uses floating local times, because Trellis stores no time zone.
 - The MCP endpoint does not offer SSE streams or server-initiated messages, and does not support OAuth.
+- CalDAV covers tasks (VTODO) only; scheduling (iTIP), free-busy and shared calendars are not offered. Clients that need `VEVENT` calendars should use the read-only calendar feed.
+- Task-source tokens are stored in the data directory in plain text (like the data itself); protect the volume.

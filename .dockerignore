@@ -1,0 +1,12 @@
+# Build context for server/Dockerfile (built from the repository root).
+.git
+**/node_modules
+dist
+desktop
+mobile
+docs
+server/data
+**/.env
+**/*.log
+app/test
+app/vendor

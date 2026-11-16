@@ -137,6 +137,63 @@ Per-device (localStorage layout prefs, not synced): `subCollapsed` {taskId: true
 `pfocus` {projects: id[], areas: id[]} (OmniFocus Focus: every list except Inbox is scoped to these via areaFiltered → focusScoped).
 Session UI state (S.ui): `tagBar` {route: tag} (tag filter bar per list), `avail` {view: "available"|"remaining"|"first"}, `fcDay`.
 
+## Workspaces and organisation extras (js/org-extra.js)
+**Workspaces** (Mindwtr "separate libraries"). A workspace is a separate set of projects, areas and tasks.
+```
+task.workspaceId, project.workspaceId, area.workspaceId: string | absent   // absent (or "default") = the default workspace
+settings.workspaces: [{id, name, color, updatedAt}]   // synced (SYNC_KEYS "workspaces"); id "default" = the default
+                                                       // workspace's entry (created with the first extra workspace)
+device meta "workspace" (TrellisStorage.meta): the workspace open on this device (not synced); default "default"
+```
+- One workspace (the default, and every existing library): no record carries `workspaceId` and nothing changes.
+- All workspaces stay in one dataset, so storage backends, sync snapshots, the merge and the server are unchanged (records just
+  carry one more field; the server's REST lists take `?workspace=`). There is no migration: absent = default.
+- In memory every record stays in `S.tasks` / `S.projects`, but records of other workspaces are **non-enumerable**:
+  `Object.values/keys`, `all()` and every view, count and filter see only the open workspace, while lookups by id
+  (`S.tasks[id]`), `JSON.stringify` (the collections get a non-enumerable `toJSON` returning every record) and
+  `wsFullState()` (used by js/sync.js `syncLiveState`) still reach all of them. `settings.areas` holds the open workspace's
+  areas; its `toJSON` adds the others back. Records stay hidden or visible through wrappers on render/renderBody,
+  saveTask/saveProject (a new record gets the open workspace, or its project's), persistTask/persistProject (a record that
+  arrives from sync for another workspace is hidden at once), persistSettings and applySnapshot.
+- Code that copies a collection with `Object.assign({}, S.tasks)` / spread / `Object.values` gets the open workspace only;
+  use `JSON.parse(JSON.stringify(S.tasks))` or `wsFullState()` when every workspace is needed. Backups and exports from
+  Settings → Data cover the open workspace (a restore keeps the other workspaces).
+- Shared by all workspaces: contexts, tags (and their details), saved filters, Inbox sections and every setting.
+- `OrgWs.move(kind, id, workspace)` moves a task (with subtasks), a project (with sub-projects and tasks) or an area (with
+  its projects); deleting a workspace moves its records to the default one.
+
+**Settings sync groups** (js/sync.js `SYNC_GROUPS`, `skippedKeys(groups)`). Device meta `syncGroups: {group: bool}` picks
+which groups this device sends (buildSnapshotFrom) and applies (planApply `{skip}`, trackAfterApply). Groups: tags
+(contexts, tagColors, tagHold, tagDropped, tagMeta, tagOrder, forecastTag; on), filters (on), stats (log, metrics, counters;
+on), gtd (focusLimit, review interval, archiving, clarify steps, start page …; off), appearance (language, priority style,
+date format, density, estimate style; off), calendar (week start, repeats, holidayCountry, holidayDates; off). Keys in no
+group (areas, people, workspaces, inboxSections, boards, …) always sync. Plain-value settings merge by settingsMeta: the
+newer change wins, a tie keeps the local value.
+
+**Other fields** (all synced through their record or SYNC_KEYS):
+```
+settings.tagMeta: {[tag]: {desc?, fav?, parent?, updatedAt}}  // label description (Vikunja), favourite (Todoist), nesting (TickTick)
+settings.tagOrder: string[]                                    // manual tag order (OmniFocus); unlisted tags follow A–Z
+settings.forecastTag: string                                   // OmniFocus Forecast tag: its open tasks show in Forecast today
+settings.inboxSections: [{id, name, archived?, updatedAt}]     // Todoist sections in the Inbox; tasks: status inbox, no
+                                                               // projectId, sectionId = the section's id
+settings.holidayCountry: ""|"auto"|"none"|"US"|"GB"|"CA"|"AU"|"DE"|"FR"|"ES"|"NL"   // ""/auto = from the browser locale
+settings.holidayDates: ("YYYY-MM-DD" | "MM-DD")[]              // own days off ("MM-DD" = every year)
+area.tags: string[]                                            // Things: tags on areas; project/area tags count as the
+                                                               // task's tags in tag lists and the tag bar (effectiveTags)
+project.comments: [{id, text, at, by}]                         // Todoist project comments
+project.bookmarks: [{id, title, url}]                          // Super Productivity project bookmarks (http(s)/mailto only)
+section.archived: epoch ms                                     // archived section: hidden; archiving completed its open tasks
+                                                               // (task.completedBySection = section id, reopened on unarchive)
+filter.order: number, filter.availability: ""|"available"|"remaining"|"first"   // perspective order and availability
+recurrence.skipHolidays: bool                                  // workday repeat: the next occurrence moves past holidays;
+                                                               // default on for "every weekday" (weekly Mon–Fri) rules
+```
+Routes: `activity` (activity log across projects), `tag-<encoded tag>` (one tag's tasks, nested tags included).
+Plugins (Settings → Integrations): stored per device in localStorage `trellis-plugins-v1`, never synced, off by default;
+each runs in `<iframe sandbox="allow-scripts">` and calls a checked postMessage API (tasks.list/add/update/complete,
+projects.list, toast, command, on("taskCompleted")).
+
 ## Planning views (js/ui-plan.js)
 Routes `anytime` (Things Anytime: Engine.isAnytime), `forecast` (14-day strip + Past due, counts of due/planned/defer/repeats/events),
 `outline` (areas → projects → sections → action groups → actions, Engine.availabilityFilter). Hooks used by ui-base.js:
@@ -152,3 +209,18 @@ Routes `anytime` (Things Anytime: Engine.isAnytime), `forecast` (14-day strip + 
 - `Recur` → `js/recur.js`
 - `QuickAdd` and `Filter` → `js/parse.js` (two globals in one file is fine here: `const QuickAdd = ...; const Filter = ...; module.exports = {QuickAdd, Filter}`)
 - `Importers` → `js/importers.js` (may call `Recur.fromRRule` / `Recur.toRRule`; in Node tests `require("../js/recur.js")` if it exists, otherwise stub)
+
+## Appearance, editor and keyboard (js/ui-extra.js)
+```
+project.theme: {bg, dim} | null        // list background (synced with the project). bg: "preset:<id>" | "daily" | "img:<id>" | "none";
+                                       // dim 0..80 = % of --bg laid over the background (default 20)
+settings.listThemes: {[route]: {bg, dim}}   // same for built-in lists / saved filters (synced). My Day defaults to {bg: "daily"}
+settings.editorLayout: {mode: "panel"|"popup"|"inrow", notes: "preview"|"edit"|"rich", hidden: {[field]: true},
+                        order: [section keys], fields: [field keys]}            // Mindwtr task editor layout (synced)
+settings.qaTokens: {[kind]: false}     // switched-off short-syntax kinds stay in the title (synced); settings.qaHighlight false = no inline highlight
+settings.keyMap: {[action]: keyName | ""}   // per-key rebinding over the preset ("" = no key; synced). keyName as KP.keyName
+```
+Photos for `img:` backgrounds live only in this device's IndexedDB (`trellis-ux-bg-v1`). `parseQuick` is wrapped: literal
+(un-highlighted) ranges of #qa / #capText and switched-off kinds are masked before parsing. js/keys.js calls
+`window.uxKeyHook(e)` first for every keydown; `typingIn()` treats contenteditable (the rich notes editor) as typing.
+Key preset `mstodo` (Microsoft To Do) is added to `KP.P` / `KEY_PRESET_IDS`.

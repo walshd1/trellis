@@ -10,7 +10,7 @@ const path = require("node:path");
 const FILES = ["engine.js", "recur.js", "parse.js"];
 // sync.js holds the app's pure snapshot merge; the server uses it when present so
 // server-side and client-side merges are the same code (src/merge.js falls back otherwise).
-const OPTIONAL = ["sync.js"];
+const OPTIONAL = ["sync.js", "integrations-extra.js"]; // integrations-extra.js: task sources (GitHub/GitLab/Microsoft Graph) for src/integrations.js
 const here = path.resolve(__dirname, "..");
 const candidates = [process.argv[2], process.env.TRELLIS_APP_DIR, path.join(here, ".."), path.join(here, "..", "..", "trellis")].filter(Boolean);
 const src = candidates.map(p => path.resolve(p)).find(dir => FILES.every(f => fs.existsSync(path.join(dir, "js", f))));

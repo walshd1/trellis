@@ -46,13 +46,27 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 200 } }, required: ["query"], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
+  {
+    name: "trellis_sync_sources",
+    title: "Sync issue and Microsoft 365 sources",
+    description: "Fetch the task sources configured on this Trellis Sync server (GitHub / GitLab issues assigned to you, Microsoft To Do, Outlook flagged mail, Planner) and import or update them as Trellis tasks. Pass `sources` to save source settings first (tokens are stored on the server and never returned). Returns per-source counts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        sources: { type: "array", description: "Optional source settings to save before syncing: [{id?, type: 'github'|'gitlab'|'mstodo'|'outlookMail'|'planner', token?, baseUrl?, projectName?, writeBack?}]. Omit to sync what is saved.", items: { type: "object" } },
+        ids: { type: "array", items: { type: "string" }, description: "Only sync these source ids." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  },
 ];
 
 const rpcError = (id, code, message, data) => ({ jsonrpc: "2.0", id: id ?? null, error: Object.assign({ code, message }, data ? { data } : {}) });
 const rpcResult = (id, result) => ({ jsonrpc: "2.0", id, result });
 const toolResult = (obj, isError = false) => ({ content: [{ type: "text", text: JSON.stringify(obj) }], structuredContent: obj, isError });
 
-function createMcpHandler(service) {
+function createMcpHandler(service, { integrations = null } = {}) {
   async function callTool(ns, name, args) {
     args = args && typeof args === "object" ? args : {};
     try {
@@ -74,6 +88,12 @@ function createMcpHandler(service) {
         case "trellis_search": {
           const limit = Number.isInteger(args.limit) ? Math.min(200, Math.max(1, args.limit)) : 50;
           return toolResult(await service.search(ns, { query: String(args.query || ""), taskLimit: limit, projectLimit: limit }));
+        }
+        case "trellis_sync_sources": {
+          if (!integrations) return toolResult({ error: "task sources aren't available on this server" }, true);
+          if (Array.isArray(args.sources)) await integrations.update(ns, c => { integrations.applyPatch(c, { sources: args.sources }); });
+          const r = await integrations.syncSources(ns, { only: Array.isArray(args.ids) ? args.ids : null });
+          return toolResult(Object.assign({ ok: true }, r, { sources: integrations.view(await integrations.load(ns)).sources }));
         }
         default:
           return null;

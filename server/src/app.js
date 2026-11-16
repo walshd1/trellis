@@ -12,6 +12,9 @@ const { buildIcs } = require("./ics");
 const { handleAreasSections } = require("./areas-sections");
 const { readInbound, emailToTask } = require("./email-in");
 const { createLogger, redactPath } = require("./log");
+const { createCalDav } = require("./caldav");
+const { createIntegrations } = require("./integrations");
+const { createWebApp } = require("./webapp");
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
 
@@ -46,10 +49,14 @@ function createLimiter(windowMs, max) {
   };
 }
 
-function createApp(config, { logger = createLogger(config.logLevel), clock = () => new Date() } = {}) {
+function createApp(config, opts = {}) {
+  const { logger = createLogger(config.logLevel), clock = () => new Date() } = opts;
   const store = new Store(config.dataDir);
   const service = createService(store, config, clock);
-  const mcp = createMcpHandler(service);
+  const integrations = createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || (typeof fetch === "function" ? fetch : null) });
+  const mcp = createMcpHandler(service, { integrations });
+  const caldav = createCalDav(service, config, clock);
+  const webapp = createWebApp(config.webDir || null);
   const broker = createBroker(service, config, clock);
   const tokenHashes = config.tokens.map(t => Buffer.from(sha256(t), "hex"));
   const nsSet = new Set(config.tokens.map(sha256));
@@ -80,6 +87,16 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
     };
   }
 
+  /** Full token from HTTP Basic (CalDAV clients): the password, or the user name when the password is empty. */
+  function basicToken(req) {
+    const m = /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(req.headers.authorization || "");
+    if (!m) return null;
+    const dec = Buffer.from(m[1], "base64").toString("utf8"); const i = dec.indexOf(":");
+    const user = i < 0 ? dec : dec.slice(0, i), pass = i < 0 ? "" : dec.slice(i + 1);
+    const presented = [pass, user].filter(Boolean);
+    for (const tok of presented) { const h = Buffer.from(sha256(tok), "hex"); let ok = false; tokenHashes.forEach(x => { if (crypto.timingSafeEqual(x, h)) ok = true; }); if (ok) return h.toString("hex"); }
+    return null;
+  }
   /** Bearer auth: full tokens (constant-time over every configured token) or capture-only tokens. */
   async function authenticate(req) {
     const m = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");
@@ -132,7 +149,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
       if (seg.length === 1 && M === "GET") {
         if (q.status && !T.STATUSES.includes(q.status)) throw new HttpError(400, "unknown status");
         const { snapshot } = await service.getPlain(ns);
-        const list = T.listTasks(snapshot, { query: q.query || "", status: q.status || null, all: truthy(q.all), deleted: truthy(q.deleted), projectId: q.projectId === undefined ? undefined : q.projectId || null });
+        const list = T.listTasks(snapshot, { query: q.query || "", status: q.status || null, all: truthy(q.all), deleted: truthy(q.deleted), projectId: q.projectId === undefined ? undefined : q.projectId || null, workspace: q.workspace });
         return send(res, 200, { tasks: list.slice(offset, offset + limit), total: list.length, limit, offset });
       }
       if (seg.length === 1 && M === "POST") {
@@ -189,7 +206,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
       const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
       if (seg.length === 1 && M === "GET") {
         const { snapshot } = await service.getPlain(ns);
-        const list = T.listProjects(snapshot, { deleted: truthy(q.deleted), query: q.query || "" });
+        const list = T.listProjects(snapshot, { deleted: truthy(q.deleted), query: q.query || "", workspace: q.workspace });
         return send(res, 200, { projects: list.slice(offset, offset + limit), total: list.length, limit, offset });
       }
       if (seg.length === 1 && M === "POST") {
@@ -303,6 +320,9 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
     // ---- attachments ----
     if (seg[0] === "attachments") return attachments(req, res, ns, seg.slice(1), p);
 
+    // ---- integrations: e-mail reminders / digest, server-side task sources ----
+    if (seg[0] === "integrations") return integrations.route(req, res, { seg, M, ns, readJson, send });
+
     throw new HttpError(404, "not found");
   }
 
@@ -390,6 +410,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
 
+    if (req.method === "OPTIONS" && (p === "/dav" || p.startsWith("/dav/"))) return send(res, 200, "", { DAV: "1, 2, 3, calendar-access, extended-mkcol", Allow: "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCALENDAR, MKCOL" });
     if (req.method === "OPTIONS") return send(res, 204, null);
     if (requests.hit(ip) > config.rateMax && config.rateMax > 0) return send(res, 429, { error: "too many requests" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
     if (p === "/health" || p === "/v1/health") return send(res, 200, { ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() });
@@ -415,6 +436,20 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
       const auth = await authenticate(req);
       if (!auth) { authFailed(); return send(res, 401, { error: "missing or invalid bearer token" }, { "WWW-Authenticate": 'Bearer realm="trellis-sync"' }); }
       return v1(req, res, url, auth);
+    }
+
+    // CalDAV (VTODO collections per project) for Apple Reminders, Thunderbird, DAVx5 / Tasks.org …
+    if (p === "/.well-known/caldav" || p === "/.well-known/caldav/") return send(res, 301, "", { Location: "/dav/" });
+    if (p === "/dav" || p.startsWith("/dav/")) {
+      if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" });
+      const bm = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");
+      let ns = basicToken(req);
+      if (!ns && bm) { const a = await authenticate(req); if (a && a.kind === "full") ns = a.ns; }
+      if (!ns) {
+        if (req.method === "OPTIONS") return send(res, 200, "", { DAV: "1, 2, 3, calendar-access" });
+        authFailed(); return send(res, 401, { error: "sign in with your sync token as the password" }, { "WWW-Authenticate": 'Basic realm="Trellis CalDAV", charset="UTF-8"' });
+      }
+      return caldav.handle(req, res, ns, url);
     }
 
     let m;
@@ -452,6 +487,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
       return send(res, r.status, r.wire, r.headers);
     }
 
+    if (webapp && await webapp.serve(req, res, p)) return;
     throw new HttpError(404, "not found");
   }
 
@@ -469,7 +505,7 @@ function createApp(config, { logger = createLogger(config.logLevel), clock = () 
     });
   });
   server.requestTimeout = 120000;
-  return { server, store, service, broker, mcp };
+  return { server, store, service, broker, mcp, caldav, integrations, webapp };
 }
 
 module.exports = { createApp, VERSION };

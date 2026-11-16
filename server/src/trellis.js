@@ -55,7 +55,10 @@ const TASK_FIELDS = {
   percent: v => typeof v === "number" && v >= 0 && v <= 100,
   pushCount: v => Number.isInteger(v) && v >= 0, timeSpent: v => typeof v === "number" && v >= 0,
   order: v => typeof v === "number", focusOrder: v => typeof v === "number",
+  workspaceId: v => v === null || (typeof v === "string" && v.length <= 80), // app workspaces (js/org-extra.js); absent = default
 };
+/** Workspace filter (?workspace=): "default" (or "") matches records without workspaceId. */
+const inWorkspace = (r, ws) => ws === undefined || ((r.workspaceId || "default") === (ws || "default"));
 function cleanTaskFields(input, { allowTitle = true } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new HttpError(400, "fields must be an object");
   const out = {};
@@ -76,16 +79,17 @@ function textMatch(t, q) {
   const hay = [t.title, t.notes, t.assignee, t.location, ...(t.tags || []), ...(t.contexts || [])].filter(Boolean).join(" ").toLowerCase();
   return q.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w.replace(/^[@#]/, "")));
 }
-function listTasks(s, { query = "", status = null, all = false, deleted = false, projectId } = {}) {
+function listTasks(s, { query = "", status = null, all = false, deleted = false, projectId, workspace } = {}) {
   return Object.values(s.tasks || {})
     .filter(t => deleted || !t.deletedAt)
+    .filter(t => inWorkspace(t, workspace))
     .filter(t => (status ? t.status === status : all || deleted || !isDone(t)))
     .filter(t => projectId === undefined || (t.projectId || null) === projectId)
     .filter(t => textMatch(t, query))
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
 }
-function listProjects(s, { deleted = false, query = "" } = {}) {
-  return Object.values(s.projects || {}).filter(p => deleted || !p.deletedAt)
+function listProjects(s, { deleted = false, query = "", workspace } = {}) {
+  return Object.values(s.projects || {}).filter(p => deleted || !p.deletedAt).filter(p => inWorkspace(p, workspace))
     .filter(p => !query || [p.name, p.notes].filter(Boolean).join(" ").toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
 }
@@ -135,6 +139,7 @@ function createTask(s, fields, now, { explicitStatus = !!fields.status, id = nul
   if (id) t.id = id;
   if (createdAt) t.createdAt = createdAt;
   if (t.projectId && !(s.projects && s.projects[t.projectId] && !s.projects[t.projectId].deletedAt)) throw new HttpError(400, "projectId does not reference a live project");
+  if (t.projectId && t.workspaceId === undefined && s.projects[t.projectId].workspaceId) t.workspaceId = s.projects[t.projectId].workspaceId; // same workspace as its project
   t.activity = [{ at: now.getTime(), field: "created", from: null, to: null, by }];
   Engine.applyEditRules(null, t, explicitStatus);
   assignNumber(s, t, now);
@@ -198,6 +203,7 @@ const PROJECT_FIELDS = {
   name: v => typeof v === "string" && v.trim().length > 0 && v.length <= 300,
   notes: v => typeof v === "string", status: v => typeof v === "string" && v.length <= 40,
   color: v => v === null || typeof v === "string", areaId: v => v === null || typeof v === "string",
+  workspaceId: v => v === null || (typeof v === "string" && v.length <= 80),
   parentId: v => v === null || typeof v === "string", flow: v => ["parallel", "seq-all", "seq-section", "per-section"].includes(v),
   reviewAt: dateOrNull, start: dateOrNull, due: dateOrNull, identifier: v => typeof v === "string" && v.length <= 20,
   focused: v => typeof v === "boolean", favorite: v => typeof v === "boolean", cancelled: v => typeof v === "boolean",

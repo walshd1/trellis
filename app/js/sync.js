@@ -9,6 +9,9 @@
  *   - settings arrays/maps merge per item id (contexts by name, tagColors by tag); a changed item comes from the side whose
  *     setting changed most recently (settingsMeta); items removed on a device travel as settingsTombstones.
  *   - log / metrics merge by date key keeping the larger counts.
+ *   - plain-value settings (numbers, strings, booleans) take the side whose settingsMeta is newer; a tie keeps side a.
+ *   - settings groups (SYNC_GROUPS, Settings → Sync): a device with a group off leaves its keys out of its snapshot and
+ *     ignores them on apply (meta.syncGroups); records may carry workspaceId (js/org-extra.js), which merges like any field.
  * File layout (Drive / WebDAV / folder): folder "Trellis Sync" with one file per device, trellis-sync-<deviceId>.json.
  *   A sync: list → read every device's file (including our own previous one) → merge into local → write our own file.
  * Providers (registerSyncProvider) decide where snapshots live. A "files" provider uses runFileSync with a transport
@@ -21,6 +24,8 @@ const TrellisSync = (() => {
   const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns",
     // js/org-extra.js: workspaces, label/tag details, tag order, Inbox sections, Forecast tag, holiday calendar
     "workspaces", "tagMeta", "tagOrder", "inboxSections", "forecastTag", "holidayCountry", "holidayDates",
+    // js/ui-extra.js: per-key shortcuts, list themes (My Day and other built-in lists), task editor layout, quick-add token switches
+    "keyMap", "listThemes", "editorLayout", "qaTokens",
     // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
     "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute",
     "language", "priorityStyle", "dateFormat", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats"];

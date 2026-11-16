@@ -38,7 +38,7 @@ const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width
 /* ---------- render loop ---------- */
 let rq = false, bodyDeferred = false, headKey = null;
 function scheduleRender() { if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; render(); }); }
-function typingIn(el) { const ae = document.activeElement; return ae && el.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !["checkbox", "radio", "file", "button"].includes(ae.type); }
+function typingIn(el) { const ae = document.activeElement; return ae && el.contains(ae) && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !["checkbox", "radio", "file", "button"].includes(ae.type)); } // contenteditable: rich notes editor (js/ui-extra.js)
 function render() {
   if (document.body) {
     const dn = S.settings.density; const b = document.body.classList;

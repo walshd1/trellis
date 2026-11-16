@@ -314,11 +314,11 @@
   }
   const unescIcs = s => String(s).replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
   function parseICS(text) {
-    const lines = String(text || "").replace(/\r?\n[ \t]/g, "").split(/\r?\n/); const out = []; let cur = null;
+    const lines = String(text || "").replace(/\r?\n[ \t]/g, "").split(/\r?\n/); const out = []; let cur = null; let calColor = null;
     for (const ln of lines) {
       if (/^BEGIN:VEVENT/i.test(ln)) { cur = { exdates: [] }; continue; }
       if (/^END:VEVENT/i.test(ln)) { if (cur && cur.start && !/CANCELLED/i.test(cur.status || "")) out.push(cur); cur = null; continue; }
-      if (!cur) continue;
+      if (!cur) { const cm = /^(?:X-APPLE-CALENDAR-COLOR|COLOR)(?:;[^:]*)?:\s*(#[0-9a-f]{6})/i.exec(ln); if (cm) calColor = cm[1]; continue; } // gx: feed colour (js/integrations-extra.js)
       const i = ln.indexOf(":"); if (i < 0) continue;
       const [name, ...ps] = ln.slice(0, i).split(";"); const val = ln.slice(i + 1); const params = {}; ps.forEach(p => { const j = p.indexOf("="); if (j > 0) params[p.slice(0, j).toUpperCase()] = p.slice(j + 1); });
       switch (name.toUpperCase()) {
@@ -330,13 +330,18 @@
         case "RRULE": cur.rrule = Object.fromEntries(val.split(";").map(kv => kv.split("=")).filter(x => x.length === 2).map(([a, b]) => [a.toUpperCase(), b])); break;
         case "EXDATE": val.split(",").forEach(v => { const t = icsTime(v, params); if (t) cur.exdates.push(t); }); break;
         case "STATUS": cur.status = val; break;
+        case "CATEGORIES": cur.categories = (cur.categories || []).concat(val.split(/(?<!\\),/).map(x => unescIcs(x).trim()).filter(Boolean)); break; // gx: category calendars
+        case "COLOR": case "X-FOSSIFY-COLOR": if (/^#[0-9a-f]{6}/i.test(val.trim())) cur.color = val.trim().slice(0, 7); break;
+        case "LOCATION": cur.location = unescIcs(val); break;
+        case "DESCRIPTION": cur.description = unescIcs(val).slice(0, 4000); break;
       }
     }
+    if (calColor) out.forEach(e => { e.feedColor = calColor; });
     return out;
   }
   const WD = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
   /** Occurrences of parsed events between lo and hi (day strings, inclusive). */
-  function expandICS(evs, lo, hi, source) {
+  function expandICS(evs, lo, hi, source, feedIdArg) {
     const out = [];
     evs.forEach(ev => {
       const allDay = ev.start.length === 10; const s0 = toDt(ev.start);
@@ -344,7 +349,7 @@
       const emit = day => {
         const st = allDay ? day : day + ev.start.slice(10); if ((ev.exdates || []).some(x => x.slice(0, 10) === day)) return;
         const en = locStr(new Date(toDt(st).getTime() + durMs), !allDay);
-        if (st.slice(0, 10) <= hi && en.slice(0, 10) >= lo) out.push({ id: (ev.uid || ev.title) + "@" + st, title: ev.title || "(no title)", start: st, end: en, allDay, source });
+        if (st.slice(0, 10) <= hi && en.slice(0, 10) >= lo) out.push({ id: (ev.uid || ev.title) + "@" + st, title: ev.title || "(no title)", start: st, end: en, allDay, source, feedId: feedIdArg || null, categories: ev.categories || null, color: ev.color || null, catColor: ev.categories && ev.color ? ev.color : null, feedColor: ev.feedColor || null, location: ev.location || "", description: ev.description || "" });
       };
       const r = ev.rrule; const d0 = ev.start.slice(0, 10);
       if (!r || !r.FREQ) { emit(d0); return; }
@@ -364,7 +369,7 @@
     return out;
   }
   W.parseICS = parseICS; W.expandICS = expandICS;
-  function vxOverlay(lo, hi) { const out = []; feeds().forEach(f => { const c = icsCache[f.id]; if (c && c.events) out.push(...expandICS(c.events, lo, hi, f.name || VT("calendar", "Calendar"))); }); return out; }
+  function vxOverlay(lo, hi) { const out = []; feeds().forEach(f => { const c = icsCache[f.id]; if (c && c.events) out.push(...expandICS(c.events, lo, hi, f.name || VT("calendar", "Calendar"), f.id)); }); return out; }
   Object.assign(vxOverlay, { id: "vx-ics", label: "Calendar subscriptions" });
   function syncOverlay() {
     const list = window.TRELLIS_CALENDAR_OVERLAYS = window.TRELLIS_CALENDAR_OVERLAYS || [];

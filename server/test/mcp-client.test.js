@@ -37,9 +37,9 @@ describe("MCP endpoint", () => {
     assert.equal((await rpc({ jsonrpc: "2.0", id: 5, method: "ping" }, { "MCP-Protocol-Version": "1999-01-01" })).status, 400);
   });
 
-  test("tools/list exposes the four Trellis tools", async () => {
+  test("tools/list exposes the Trellis tools", async () => {
     const r = await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" });
-    assert.deepEqual(r.json.result.tools.map(t => t.name).sort(), ["trellis_capture", "trellis_get_data", "trellis_put_data", "trellis_search"]);
+    assert.deepEqual(r.json.result.tools.map(t => t.name).sort(), ["trellis_capture", "trellis_get_data", "trellis_put_data", "trellis_search", "trellis_sync_sources"]);
     for (const t of r.json.result.tools) assert.equal(t.inputSchema.type, "object");
   });
 

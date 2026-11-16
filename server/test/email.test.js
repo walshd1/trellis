@@ -1,0 +1,145 @@
+"use strict";
+/* E-mail reminders and the daily overdue digest (Vikunja VK-D04) over a fake SMTP server (node:net). Test ids EM-xx. */
+const { test, describe, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const net = require("node:net");
+const { startApp, TOKEN_A } = require("./helpers");
+const { sendMail, buildMessage } = require("../src/smtp");
+
+/** Fake SMTP server: EHLO with AUTH PLAIN LOGIN, records each message. */
+function fakeSmtp({ requireAuth = true, authMech = "PLAIN LOGIN", failRcpt = false } = {}) {
+  const messages = []; const sessions = [];
+  const server = net.createServer(sock => {
+    const s = { lines: [], auth: null }; sessions.push(s);
+    let buf = "", data = false, body = [], mail = null, rcpt = [], loginStep = 0, loginUser = "";
+    sock.write("220 fake.smtp ESMTP ready\r\n");
+    sock.on("data", d => {
+      buf += d.toString("utf8"); let i;
+      while ((i = buf.indexOf("\r\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (data) { if (line === ".") { data = false; messages.push({ from: mail, to: rcpt.slice(), raw: body.join("\r\n"), auth: s.auth }); body = []; sock.write("250 2.0.0 queued as 42\r\n"); } else body.push(line.startsWith("..") ? line.slice(1) : line); continue; }
+        s.lines.push(line);
+        if (loginStep === 1) { loginUser = Buffer.from(line, "base64").toString(); loginStep = 2; sock.write("334 UGFzc3dvcmQ6\r\n"); continue; }
+        if (loginStep === 2) { s.auth = { user: loginUser, pass: Buffer.from(line, "base64").toString(), mech: "LOGIN" }; loginStep = 0; sock.write("235 ok\r\n"); continue; }
+        const up = line.toUpperCase();
+        if (up.startsWith("EHLO")) sock.write(`250-fake.smtp\r\n250-AUTH ${authMech}\r\n250 8BITMIME\r\n`);
+        else if (up.startsWith("AUTH PLAIN ")) { const p = Buffer.from(line.slice(11), "base64").toString().split("\0"); s.auth = { user: p[1], pass: p[2], mech: "PLAIN" }; sock.write("235 2.7.0 ok\r\n"); }
+        else if (up === "AUTH LOGIN") { loginStep = 1; sock.write("334 VXNlcm5hbWU6\r\n"); }
+        else if (up.startsWith("MAIL FROM:")) { if (requireAuth && !s.auth) sock.write("530 auth required\r\n"); else { mail = /<([^>]*)>/.exec(line)[1]; rcpt = []; sock.write("250 ok\r\n"); } }
+        else if (up.startsWith("RCPT TO:")) { if (failRcpt) sock.write("550 no such user\r\n"); else { rcpt.push(/<([^>]*)>/.exec(line)[1]); sock.write("250 ok\r\n"); } }
+        else if (up === "DATA") { data = true; sock.write("354 go ahead\r\n"); }
+        else if (up === "QUIT") { sock.write("221 bye\r\n"); sock.end(); }
+        else sock.write("502 unknown\r\n");
+      }
+    });
+    sock.on("error", () => {});
+  });
+  return new Promise(r => server.listen(0, "127.0.0.1", () => r({ server, port: server.address().port, messages, sessions, close: () => new Promise(c => server.close(c)) })));
+}
+const bodyOf = raw => Buffer.from(raw.split("\r\n\r\n").slice(1).join("").replace(/\r\n/g, ""), "base64").toString("utf8");
+const subjectOf = raw => { const m = /^Subject: (.*)$/m.exec(raw); const v = m ? m[1] : ""; const e = /^=\?UTF-8\?B\?(.*)\?=$/.exec(v); return e ? Buffer.from(e[1], "base64").toString("utf8") : v; };
+
+describe("SMTP client", () => {
+  test("EM-01 AUTH PLAIN, AUTH LOGIN, dot-stuffing, UTF-8 subject; SMTP errors reject", async () => {
+    const smtp = await fakeSmtp();
+    try {
+      const r = await sendMail({ host: "127.0.0.1", port: smtp.port, starttls: false, user: "bot@example.com", pass: "s3cret", from: "Trellis <bot@example.com>", to: "me@example.com", subject: "Fällig: Bericht", text: "line one\n.leading dot\nend" });
+      assert.deepEqual(r.accepted, ["me@example.com"]);
+      const m = smtp.messages[0];
+      assert.equal(m.from, "bot@example.com"); assert.deepEqual(m.to, ["me@example.com"]);
+      assert.deepEqual(m.auth, { user: "bot@example.com", pass: "s3cret", mech: "PLAIN" });
+      assert.equal(subjectOf(m.raw), "Fällig: Bericht");
+      assert.equal(bodyOf(m.raw), "line one\r\n.leading dot\r\nend");
+      assert.match(m.raw, /^Auto-Submitted: auto-generated$/m);
+    } finally { await smtp.close(); }
+    const login = await fakeSmtp({ authMech: "LOGIN" });
+    try {
+      await sendMail({ host: "127.0.0.1", port: login.port, starttls: false, user: "u", pass: "p", from: "a@b.co", to: ["x@y.co", "z@y.co"], subject: "s", text: "t" });
+      assert.deepEqual(login.messages[0].auth, { user: "u", pass: "p", mech: "LOGIN" });
+      assert.deepEqual(login.messages[0].to, ["x@y.co", "z@y.co"]);
+    } finally { await login.close(); }
+    const bad = await fakeSmtp({ failRcpt: true });
+    try { await assert.rejects(sendMail({ host: "127.0.0.1", port: bad.port, starttls: false, user: "u", pass: "p", from: "a@b.co", to: "x@y.co", subject: "s", text: "t" }), /RCPT failed: 550/); }
+    finally { await bad.close(); }
+    assert.match(buildMessage({ from: "a@b.co", to: ["c@d.co"], subject: "plain", text: "x" }), /^Subject: plain$/m);
+  });
+});
+
+describe("e-mail reminders and digest on the server", () => {
+  let h, smtp, now;
+  const clock = () => new Date(now);
+  before(async () => {
+    smtp = await fakeSmtp();
+    now = new Date(2026, 10, 16, 7, 0, 0);
+    h = await startApp({ TRELLIS_SYNC_SMTP_HOST: "127.0.0.1", TRELLIS_SYNC_SMTP_PORT: String(smtp.port), TRELLIS_SYNC_SMTP_STARTTLS: "off", TRELLIS_SYNC_SMTP_USER: "bot@example.com", TRELLIS_SYNC_SMTP_PASS: "pw", TRELLIS_SYNC_SMTP_FROM: "Trellis <bot@example.com>", TRELLIS_SYNC_WEB_DIR: "off" }, { clock });
+    await h.api("POST", "/v1/tasks", { body: { title: "Pay rent", props: { due: "2026-11-14" } } });
+    await h.api("POST", "/v1/tasks", { body: { title: "Dentist", props: { due: "2026-11-16T15:00", reminders: [{ id: "r1", type: "rel", anchor: "due", offsetMin: -30 }, { id: "r2", type: "abs", at: "2026-11-16T07:30" }] } } });
+    await h.api("POST", "/v1/tasks", { body: { title: "Later", props: { due: "2026-11-30" } } });
+    const done = await h.api("POST", "/v1/tasks", { body: { title: "Old done", props: { due: "2026-11-10" } } });
+    await h.api("POST", `/v1/tasks/${done.json.id}/complete`);
+  });
+  after(async () => { await h.close(); await smtp.close(); });
+
+  test("EM-02 settings: opt-in per account, validation, test e-mail", async () => {
+    const g = await h.api("GET", "/v1/integrations");
+    assert.equal(g.json.smtpConfigured, true); assert.equal(g.json.email.reminders, false);
+    assert.equal((await h.api("PATCH", "/v1/integrations", { body: { email: { reminders: true } } })).status, 400, "needs an address first");
+    assert.equal((await h.api("PATCH", "/v1/integrations", { body: { email: { to: "not-an-address" } } })).status, 400);
+    assert.equal((await h.api("PATCH", "/v1/integrations", { body: { email: { digestTime: "25:00" } } })).status, 400);
+    const p = await h.api("PATCH", "/v1/integrations", { body: { email: { to: "me@example.com", reminders: true, digest: true, digestTime: "08:00" } } });
+    assert.equal(p.status, 200); assert.equal(p.json.email.digest, true);
+    const t = await h.api("POST", "/v1/integrations/email/test");
+    assert.equal(t.status, 200);
+    assert.equal(subjectOf(smtp.messages.at(-1).raw), "Trellis test e-mail");
+    assert.equal((await h.api("GET", "/v1/integrations", { token: "token-bravo-0123456789abcdef" })).json.email.to, "", "other accounts are separate");
+  });
+
+  test("EM-03 scheduler: reminders are mailed once when due; the digest goes out once a day at its time with overdue and due-today tasks", async () => {
+    const before = smtp.messages.length;
+    now = new Date(2026, 10, 16, 7, 10);
+    let r = await h.app.integrations.tick(now);
+    assert.equal(r.reminders, 0); assert.equal(r.digests, 0);
+    now = new Date(2026, 10, 16, 7, 31);
+    r = await h.app.integrations.tick(now);
+    assert.equal(r.reminders, 1);
+    let m = smtp.messages.at(-1);
+    assert.equal(subjectOf(m.raw), "Reminder: Dentist"); assert.match(bodyOf(m.raw), /2026-11-16 07:30: Dentist/);
+    r = await h.app.integrations.tick(new Date(2026, 10, 16, 7, 40));
+    assert.equal(r.reminders, 0, "not sent twice");
+    now = new Date(2026, 10, 16, 8, 0);
+    r = await h.app.integrations.tick(now);
+    assert.equal(r.digests, 1);
+    m = smtp.messages.at(-1);
+    assert.equal(subjectOf(m.raw), "Trellis: 1 overdue, 1 due today");
+    const body = bodyOf(m.raw);
+    assert.match(body, /Overdue \(1\):\r?\n  - Pay rent \(due 2026-11-14\)/);
+    assert.match(body, /Due today \(1\):\r?\n  - Dentist/);
+    assert.doesNotMatch(body, /Later|Old done/);
+    r = await h.app.integrations.tick(new Date(2026, 10, 16, 9, 0));
+    assert.equal(r.digests, 0, "one digest a day");
+    now = new Date(2026, 10, 16, 14, 31);
+    r = await h.app.integrations.tick(now);
+    assert.equal(r.reminders, 1);
+    assert.match(subjectOf(smtp.messages.at(-1).raw), /Reminder: Dentist/);
+    assert.match(bodyOf(smtp.messages.at(-1).raw), /Due 2026-11-16 14:30/);
+    assert.equal(smtp.messages.length - before, 3);
+    // opt out
+    await h.api("PATCH", "/v1/integrations", { body: { email: { reminders: false, digest: false } } });
+    r = await h.app.integrations.tick(new Date(2026, 10, 17, 9, 0));
+    assert.equal(r.digests + r.reminders, 0);
+    const d = await h.api("POST", "/v1/integrations/email/digest");
+    assert.equal(d.status, 200); assert.equal(d.json.sent, true);
+  });
+
+  test("EM-04 without SMTP configured the e-mail routes answer 501 and the scheduler skips mail", async () => {
+    const h2 = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" });
+    try {
+      await h2.api("PATCH", "/v1/integrations", { body: { email: { to: "me@example.com", digest: true } } });
+      assert.equal((await h2.api("GET", "/v1/integrations")).json.smtpConfigured, false);
+      assert.equal((await h2.api("POST", "/v1/integrations/email/test")).status, 501);
+      const r = await h2.app.integrations.tick(new Date(2026, 10, 16, 23, 0));
+      assert.equal(r.digests, 0);
+    } finally { await h2.close(); }
+    assert.equal(TOKEN_A.length > 0, true);
+  });
+});
