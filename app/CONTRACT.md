@@ -18,6 +18,20 @@ App root: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratch
 - Local wall-clock strings, no timezone: date-only `"YYYY-MM-DD"` or timed `"YYYY-MM-DDTHH:MM"`.
 - A date-only value must stay date-only after any transformation; a timed value stays timed.
 - Functions that need "now" take it as a `Date` argument (local time).
+- **Time zone** (Settings → Appearance → Language and region, `settings.timeZone`, js/i18n-extra.js; `""` = this device's
+  zone, the default). Stored date/time strings stay floating wall-clock values: they are read as wall-clock time in the
+  chosen zone, and changing the zone never rewrites them (a task due at 09:00 stays due at 09:00 in the new zone).
+  "Now" in UI code is `wallNow()` (core.js): a `Date` whose *local* fields carry the current date and time in that zone
+  (`tzWallNow()` → `I18nX.wallNowTz()`), so `today()`, `nowStr()`, `ctx()`, quick-add (`qaOpts().now`), filter compilation,
+  sidebar counts and reminders (`checkReminders`, snooze, nag, missed) all follow it. Code that needs "now" must use
+  `wallNow()` / `today()` / `nowStr()`, never `new Date()`, for anything compared with stored dates. Epoch timestamps
+  (`createdAt`, `completedAt`, comments, sync stamps) stay real UTC instants and are displayed in the device's zone.
+  Not synced (per device/account settings).
+- **Language** (`settings.language`: `"auto"`/unset = the browser's language, or `en|es|de|fr|pt-BR|ar`). UI strings go
+  through `I18n.t` (catalogues: locales/<code>.json, embedded in js/i18n-extra.js); `toLocale*String()` calls without a
+  locale use the chosen language's locale (Automatic keeps the browser's); `<html lang dir>` follow it (`ar` is RTL).
+  `settings.weekStartAuto: true` derives `weekStart` from the locale (Intl week info); otherwise `weekStart` is explicit.
+  Quick add passes the UI language as `opts.lang`, so js/parse.js also reads that language's date words.
 
 ## Task (v2 data model) — fields relevant to modules
 ```

@@ -80,7 +80,7 @@ Every Present row has at least one auditor test that ran and passed in this roun
 | 11 | Capture | Backslash escaping (\@ \# …) — Keeps symbol literal | `start/getting-started.md` | P | **Present** | CAP-03 (t-capture.js) |  |
 | 12 | Capture | Trailing natural-language date becomes due — Only the end of the text is read; words kept unless Clean up is on (default off) | `use/desktop.md` | DbD | **Different by design** | CAP-04 (t-capture.js) | Trailing date detection works; Trellis strips the recognised words by default (Clean up on), Mindwtr keeps them by default. |
 | 13 | Capture | Detect natural-language dates toggle — Setting to keep dates literal | `use/desktop.md` | P | **Present** | CAP-04 (t-capture.js) |  |
-| 14 | Capture | Localized date phrases (de, es, fr, ja, zh…) — Non-English date words detected when UI runs in that language | `use/desktop.md` | M | **Missing** | SET-02 ✗ (t-misc.js) | Parser is English-only ("morgen" not detected). |
+| 14 | Capture | Localized date phrases (de, es, fr, ja, zh…) — Non-English date words detected when UI runs in that language | `use/desktop.md` | M | **Present (fixed)** | IX-04 (app/test/i18n-extra.smoke.js), IX-U6 (app/test/i18n-extra.test.js) | The quick-add parser reads the UI language's date words in every quick-add style (de, es, fr, pt-BR, ar: today/tomorrow/day after/tonight/weekday names/next week/next month/weekend/end of month/in N days-weeks-months); English always works. No ja/zh. |
 | 15 | Capture | Day-first numeric dates (26.06., 26.06.2026) — Accepted date formats | `use/desktop.md` | P | **Present** | CAP-03 (t-capture.js) |  |
 | 16 | Capture | Live preview chips under capture field, warning chip — Shows what was recognised before saving | `start/getting-started.md` | P | **Present** | CAP-05 (t-capture.js) |  |
 | 17 | Capture | Start date on new capture puts task in Next — Unless a status is chosen; Someday/Waiting lists keep status | `start/getting-started.md` | P | **Present** | CAP-06 (t-capture.js) |  |
@@ -313,7 +313,7 @@ Every Present row has at least one auditor test that ran and passed in this roun
 | 244 | Integrations | Email capture (desktop IMAP folder watch) — Each message → Inbox task | `power-users/email-capture.md` | DbD | **Different by design** | — | Gmail label import through the connector instead of an IMAP folder watch. |
 | 245 | Integrations | Email forwarding to self-hosted capture — n8n, Zapier, Power Automate recipes | `power-users/email-capture.md` | P | **Present** | SRV-06 (server-tests.js) |  |
 | 246 | Integrations | Apple Shortcuts actions (Capture, Open list, Get tasks) — App Intents | `power-users/apple-shortcuts.md` | Nat | **Native — not testable here** | — | Apple Shortcuts via deep links |
-| 247 | Integrations | Obsidian vault tasks (watch, deep links, limited write-back) — Desktop file integration | `power-users/obsidian.md` | M | **Missing** | — | No Obsidian vault integration. |
+| 247 | Integrations | Obsidian vault tasks (watch, deep links, limited write-back) — Desktop file integration | `power-users/obsidian.md` | M | **Partial (improved)** | IO-S06 (io-extra.smoke.js); IO-U10, IO-U11 (io-extra.test.js) | Vault import from a folder or ZIP: inline checkboxes (nesting, #tags + frontmatter tags, Tasks-plugin dates/priority/repeat, Dataview [due:: ]), TaskNotes files take precedence, required-tag filter, Open in Obsidian deep links; re-import dedupes and can update completions. Left: no file watching and no write-back to the vault. |
 | 248 | Integrations | Jira capture (automation email/web request) — One-way capture | `power-users/jira-capture.md` | DbD | **Different by design** | — | Pulls Jira issues through the Atlassian connector instead of Jira automation pushing to the server. |
 | 249 | Integrations | Local REST API (desktop, bearer token, full task CRUD) — Scripts on localhost | `power-users/local-api.md` | Nat | **Native — not testable here** | — | local capture endpoint in apps |
 | 250 | Integrations | MCP server (local SQLite or cloud mode, read-only by default) — AI agent access | `power-users/mcp.md` | Pa | **Partial** | — | MCP works through the self-hosted server (initialize, tools/list, tools/call); no local desktop MCP helper. |
@@ -351,7 +351,7 @@ Every Present row has at least one auditor test that ran and passed in this roun
 | 281 | Keyboard shortcuts — Emacs preset | Emacs keybinding preset — Third preset | `use/desktop.md` | P | **Present** | KB-07 (t-misc.js) |  |
 | 282 | Settings | Appearance themes (System, Light, Dark, E-Ink, Nord, Dracula, Gruvbox, Sepia, OLED …) — Theme picker | `use/desktop.md` | Pa | **Present** | SET-01p (t-misc.js), R2-282 (t-r2.js) |  |
 | 283 | Settings | Font picker — System fonts | `use/desktop.md` | N/A | **N/A (web)** | — | System font picker |
-| 285 | Settings | Language (23 languages) — UI language | `use/desktop.md` | Pa | **Partial** | SET-02 ✗ (t-misc.js) | English only ("More languages coming"). |
+| 285 | Settings | Language (23 languages) — UI language | `use/desktop.md` | Pa | **Present (fixed)** | IX-01, IX-02, IX-09 (app/test/i18n-extra.smoke.js), IX-U1/U3 (app/test/i18n-extra.test.js) | Settings → Appearance → Language: Automatic (browser) plus English, Español, Deutsch, Français, Português (Brasil), العربية; switches live without a reload. 6 languages, not 23; strings still hard-coded in older modules fall back to English unless they match a catalogue string. |
 | 286 | Settings | Date format — System or explicit format | `use/mobile.md` | M | **Present** | SET-03 (t-misc.js), R2-286 (t-r2.js) |  |
 | 287 | Settings | Week start — Calendar week layout | `use/daily-review.md` | P | **Present** | SET-04 (t-misc.js) |  |
 | 288 | Settings | Sidebar views (hide entries) — Per-device nav pruning | `use/desktop.md` | P | **Present** | SET-05 (t-misc.js) |  |
@@ -371,7 +371,7 @@ Every Present row has at least one auditor test that ran and passed in this roun
 | 305 | Accessibility & i18n | Keyboard focus outlines, aria labels, aria-live toasts — Accessible controls | `use/desktop.md` | P | **Present** | A11Y-01 (t-misc.js) |  |
 | 306 | Accessibility & i18n | Reduced motion — Respect OS setting | `—` | P | **Present** | A11Y-01 (t-misc.js) |  |
 | 307 | Accessibility & i18n | Screen-reader row actions (swipe equivalents) — Actions menu per row | `use/mobile.md` | P | **Present** | A11Y-01 (t-misc.js) |  |
-| 308 | Accessibility & i18n | Translations and RTL languages (Arabic, Persian) — Localised UI | `use/desktop.md` | M | **Missing** | SET-02 ✗ (t-misc.js) | No translations or RTL. |
+| 308 | Accessibility & i18n | Translations and RTL languages (Arabic, Persian) — Localised UI | `use/desktop.md` | M | **Present (fixed)** | IX-01, IX-03 (app/test/i18n-extra.smoke.js) | Full catalogues for es/de/fr/pt-BR/ar; Arabic sets `<html dir=rtl>` and RTL overrides move the sidebar, drawer, alerts, menus and row details (no horizontal scroll at 400px). No Persian. |
 | 310 | Platforms | Desktop app (Windows, macOS, Linux) — Native Tauri app | `start/desktop-installation.md` | Nat | **Native — not testable here** | — | Tauri desktop app |
 | 311 | Platforms | Mobile apps (Android, iOS) — Native app | `start/mobile-installation.md` | Nat | **Native — not testable here** | — | Capacitor mobile app |
 | 312 | Platforms | Web app / PWA (manifest, service worker, offline shell) — Browser install | `power-users/web-app-pwa.md` | P | **Present** | PWA-01 (pwa-tests.js) |  |
@@ -505,7 +505,7 @@ Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week. Ordered by how much a Mindwtr use
 | 10 | Task editor layout (visible fields, sections, In-row vs Pop-up, open in Preview/Edit) | 295 | M | Personalisation of the most-used screen |
 | 11 | External calendars: per-area visibility, ICS CATEGORIES and feed colours, calendar link on projects. Event → task does not copy the calendar name | 199, 200, 128, (198) | M | Calendar-heavy users |
 | 12 | Audio capture inside the app keeps no recording. Only the self-hosted webhook attaches audio | 30 | M | Voice notes are lost unless captured through the server |
-| 13 | Localisation: UI languages, RTL, non-English date words | 14, 285, 308 | L | English only |
+| 13 | Localisation: UI languages, RTL, non-English date words | 14, 285, 308 | L | Fixed (js/i18n-extra.js; IX-01..IX-09) |
 | 14 | Workspaces (separate libraries) | 241 | L | Personal/Work separation |
 | 15 | Obsidian vault integration (TaskNotes export exists, import/sync does not). No local desktop MCP helper. Docker image without the web app | 247, 250, 315 | M–L | Power-user integrations |
 

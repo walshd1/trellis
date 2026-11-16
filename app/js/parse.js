@@ -38,6 +38,8 @@
  *  - Super Productivity mode: "!<date>" is a deadline (see above); a repeat whose start time already
  *    passed today starts a period later; "@2monday" counts today as the 1st Monday until noon;
  *    "@tomorrow @14:00" merges the time into the date.
+ *  - opts.lang ("es", "de", "fr", "pt", "ar"; also opts.locale or settings.lang) adds that language's date
+ *    words (hoy, morgen, demain, amanhã, غدا, weekday names, "in N days"…) to the English ones (LOC_WORDS).
  *  - Filter.search: Vikunja scoped prefixes (*label, +project, !3) apply when the quick-add mode is
  *    vikunja, or always when a query starts with * or !1-!5 (in other modes +word keeps its Trellis
  *    meaning, a tag).
@@ -173,6 +175,84 @@ const { QuickAdd, Filter } = (() => {
   compile(DATE_PATS, DATE_PREFIX);
   compile(TIME_PATS, TIME_PREFIX);
 
+  /* ================= localized date words (UI languages, js/i18n-extra.js) =================
+   * English always works. When opts.lang (or opts.locale / settings.lang) is one of these, that language's
+   * words are read as well: today, tomorrow, the day after tomorrow, tonight (20:00), next week (next weekStart day),
+   * next month (the 1st), this weekend (coming Saturday), end of month, weekday names (next such day strictly after
+   * today, optionally with "next"), and "in N days/weeks/months". Same meanings as the English words above. */
+  const LOC_WORDS = {
+    es: {
+      prefix: "el|para(?:\\s+el)?|hasta(?:\\s+el)?", today: "hoy", tomorrow: "ma[ñn]ana", dayAfter: "pasado\\s+ma[ñn]ana", tonight: "esta\\s+noche",
+      nextWeek: "(?:la\\s+)?(?:pr[óo]xima\\s+semana|semana\\s+que\\s+viene)", nextMonth: "(?:el\\s+)?(?:pr[óo]ximo\\s+mes|mes\\s+que\\s+viene)",
+      weekend: "(?:este\\s+)?fin\\s+de\\s+semana", endMonth: "(?:a\\s+)?fin(?:al)?\\s+de(?:l)?\\s+mes",
+      wd: ["domingo", "lunes", "martes", "mi[ée]rcoles", "jueves", "viernes", "s[áa]bado"], nextPre: "(?:el\\s+)?pr[óo]ximo|este", nextPost: "que\\s+viene|pr[óo]ximo",
+      inPre: "en|dentro\\s+de", units: { day: "d[íi]as?", week: "semanas?", month: "mes(?:es)?" },
+      nums: { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 },
+    },
+    de: {
+      prefix: "am|bis(?:\\s+(?:am|zum))?", today: "heute", tomorrow: "morgen", dayAfter: "[üu]bermorgen|uebermorgen", tonight: "heute\\s+abend",
+      nextWeek: "(?:n[äa]chste|naechste|kommende)\\s+woche", nextMonth: "(?:n[äa]chsten|naechsten|kommenden)\\s+monat",
+      weekend: "(?:(?:am|dieses)\\s+)?wochenende", endMonth: "ende\\s+des\\s+monats|monatsende",
+      wd: ["sonntag", "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag|sonnabend"], nextPre: "(?:am\\s+)?(?:n[äa]chsten|naechsten|kommenden)|n[äa]chster|kommender|diesen", nextPost: "",
+      inPre: "in", units: { day: "tag(?:en)?|tage", week: "wochen?", month: "monat(?:en)?" },
+      nums: { einem: 1, einer: 1, ein: 1, eine: 1, zwei: 2, drei: 3, vier: 4, "f[üu]nf": 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10 },
+    },
+    fr: {
+      prefix: "le|pour(?:\\s+le)?|d'ici(?:\\s+le)?|avant(?:\\s+le)?", today: "aujourd['’]hui", tomorrow: "demain", dayAfter: "apr[èe]s[-\\s]demain", tonight: "ce\\s+soir",
+      nextWeek: "(?:la\\s+)?semaine\\s+prochaine", nextMonth: "(?:le\\s+)?mois\\s+prochain", weekend: "ce\\s+week[-\\s]?end", endMonth: "(?:[àa]\\s+la\\s+)?fin\\s+du\\s+mois",
+      wd: ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"], nextPre: "ce", nextPost: "prochain",
+      inPre: "dans", units: { day: "jours?", week: "semaines?", month: "mois" },
+      nums: { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10 },
+    },
+    pt: {
+      prefix: "n[ao]|para(?:\\s+[ao])?|at[ée](?:\\s+[ao])?", today: "hoje", tomorrow: "amanh[ãa]", dayAfter: "depois\\s+de\\s+amanh[ãa]", tonight: "hoje\\s+[àa]\\s+noite",
+      nextWeek: "(?:na\\s+)?(?:pr[óo]xima\\s+semana|semana\\s+que\\s+vem)", nextMonth: "(?:no\\s+)?(?:pr[óo]ximo\\s+m[êe]s|m[êe]s\\s+que\\s+vem)",
+      weekend: "(?:(?:neste|este|no)\\s+)?fim\\s+de\\s+semana", endMonth: "(?:no\\s+)?fim\\s+do\\s+m[êe]s",
+      wd: ["domingo", "segunda(?:[-\\s]feira)?", "ter[çc]a(?:[-\\s]feira)?", "quarta(?:[-\\s]feira)?", "quinta(?:[-\\s]feira)?", "sexta(?:[-\\s]feira)?", "s[áa]bado"],
+      nextPre: "(?:n[ao]\\s+)?pr[óo]xim[ao]|nest[ae]", nextPost: "que\\s+vem",
+      inPre: "em|daqui\\s+a", units: { day: "dias?", week: "semanas?", month: "m[êe]s(?:es)?" },
+      nums: { um: 1, uma: 1, dois: 2, duas: 2, "tr[êe]s": 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 },
+    },
+    ar: {
+      prefix: "في|يوم|بحلول", today: "اليوم", tomorrow: "غدا|غداً|غدًا|بكرة|بكره", dayAfter: "بعد\\s+غد|بعد\\s+غدٍ|بعد\\s+بكرة", tonight: "الليلة|هذه\\s+الليلة",
+      nextWeek: "الأسبوع\\s+(?:القادم|المقبل|الجاي)|الاسبوع\\s+(?:القادم|المقبل|الجاي)", nextMonth: "الشهر\\s+(?:القادم|المقبل|الجاي)",
+      weekend: "(?:في\\s+)?(?:عطلة\\s+)?نهاية\\s+(?:هذا\\s+)?الأسبوع|(?:في\\s+)?(?:عطلة\\s+)?نهاية\\s+الاسبوع", endMonth: "(?:في\\s+)?نهاية\\s+الشهر|آخر\\s+الشهر",
+      wd: ["الأحد|الاحد", "الإثنين|الاثنين", "الثلاثاء", "الأربعاء|الاربعاء", "الخميس", "الجمعة", "السبت"], nextPre: "يوم", nextPost: "القادم|المقبل|الجاي",
+      inPre: "بعد|خلال", units: { day: "أيام|ايام|يوما|يومًا|يوم", week: "أسابيع|اسابيع|أسبوع|اسبوع", month: "أشهر|اشهر|شهور|شهر" },
+      dual: { day: "يومين", week: "أسبوعين|اسبوعين", month: "شهرين" },
+      nums: { واحد: 1, اثنين: 2, ثلاثة: 3, أربعة: 4, اربعة: 4, خمسة: 5, ستة: 6, سبعة: 7, ثمانية: 8, تسعة: 9, عشرة: 10 },
+    },
+  };
+  const locKey = l => { l = String(l || "").toLowerCase().slice(0, 2); return LOC_WORDS[l] ? l : null; };
+  const LOC_PATS = {};
+  const locPats = l => {
+    if (LOC_PATS[l]) return LOC_PATS[l];
+    const W = LOC_WORDS[l], P = W.prefix ? `(?:(?:${W.prefix})\\s+)?` : "";
+    const numKeys = Object.keys(W.nums || {});
+    const NUM = `[0-9\\u0660-\\u0669]+${numKeys.length ? "|" + numKeys.join("|") : ""}`;
+    const toN = s => { if (/^[0-9٠-٩]+$/.test(s)) return +s.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 0x660); const k = numKeys.find(x => new RegExp(`^(?:${x})$`, "i").test(s)); return k ? W.nums[k] : null; };
+    const unitOf = u => (new RegExp(`^(?:${W.units.day})$`, "i").test(u) ? "day" : new RegExp(`^(?:${W.units.week})$`, "i").test(u) ? "week" : "month");
+    const step = (C, unit, n) => D(unit === "day" ? addD(C.today, n) : unit === "week" ? addD(C.today, 7 * n) : addM(C.today, n));
+    const wdIdx = s => W.wd.findIndex(x => new RegExp(`^(?:${x})$`, "i").test(s));
+    const WDALL = W.wd.join("|");
+    const pats = [
+      { src: P + `(?:${W.tonight})`, fn: (g, p, C) => D(C.today, "20:00") },
+      { src: P + `(?:${W.today})`, fn: (g, p, C) => D(C.today) },
+      { src: P + `(?:${W.dayAfter})`, fn: (g, p, C) => D(addD(C.today, 2)) },
+      { src: P + `(?:${W.tomorrow})`, fn: (g, p, C) => D(addD(C.today, 1)) },
+      { src: `(?:${W.nextWeek})`, fn: (g, p, C) => D(nextWd(C.today, C.ws, true)) },
+      { src: `(?:${W.nextMonth})`, fn: (g, p, C) => D(new Date(C.today.getFullYear(), C.today.getMonth() + 1, 1)) },
+      { src: `(?:${W.weekend})`, fn: (g, p, C) => D(nextWd(C.today, 6, false)) },
+      { src: `(?:${W.endMonth})`, fn: (g, p, C) => D(new Date(C.today.getFullYear(), C.today.getMonth() + 1, 0)) },
+      { src: `(?:${W.inPre})\\s+(${NUM})\\s+(${W.units.day}|${W.units.week}|${W.units.month})`, fn: (g, p, C) => { const n = toN(g[0]); return n == null ? null : step(C, unitOf(g[1]), n); } },
+      { src: P + (W.nextPre ? `(?:(?:${W.nextPre})\\s+)?` : "") + `(${WDALL})` + (W.nextPost ? `(?:\\s+(?:${W.nextPost}))?` : ""), fn: (g, p, C) => { const i = wdIdx(g[0]); return i < 0 ? null : D(nextWd(C.today, i, true)); } },
+    ];
+    if (W.dual) pats.push({ src: `(?:${W.inPre})\\s+(${W.dual.day}|${W.dual.week}|${W.dual.month})`, fn: (g, p, C) => step(C, new RegExp(`^(?:${W.dual.day})$`).test(g[0]) ? "day" : new RegExp(`^(?:${W.dual.week})$`).test(g[0]) ? "week" : "month", 2) });
+    compile(pats, DATE_PREFIX);
+    return (LOC_PATS[l] = DATE_PATS.concat(pats));
+  };
+  const DPof = C => (C && C.DP) || DATE_PATS;
+
   // Longest pattern match anchored at the start of s.
   const matchStart = (pats, s, C) => {
     let best = null;
@@ -202,7 +282,7 @@ const { QuickAdd, Filter } = (() => {
   const parseDatePhrase = (s, C) => {
     s = String(s || "").trim();
     if (!s) return null;
-    const d = matchStart(DATE_PATS, s, C);
+    const d = matchStart(DPof(C), s, C);
     if (d) {
       const rest = s.slice(d.len).trim();
       if (!rest) return d.val;
@@ -213,7 +293,7 @@ const { QuickAdd, Filter } = (() => {
     if (t) {
       const rest = s.slice(t.len).trim();
       if (!rest) return { date: null, time: t.val };
-      const d2 = matchStart(DATE_PATS, rest, C);
+      const d2 = matchStart(DPof(C), rest, C);
       if (d2 && !rest.slice(d2.len).trim()) return { date: d2.val.date, time: t.val };
     }
     return null;
@@ -397,7 +477,7 @@ const { QuickAdd, Filter } = (() => {
       const time = `${pad(h)}:${pad(m)}`;
       let len = ht[0].length, day = time > nowHm ? C.today : addD(C.today, 1);
       const rest = content.slice(len), lead = rest.match(/^\s*/)[0].length;
-      const dd = matchStart(DATE_PATS, rest.slice(lead), C);
+      const dd = matchStart(DPof(C), rest.slice(lead), C);
       if (dd && !dd.val.time) { day = dd.val.date; len += lead + dd.len; }
       return { due: ymd(day) + "T" + time, len };
     }
@@ -439,7 +519,8 @@ const { QuickAdd, Filter } = (() => {
     opts = opts || {};
     const now = opts.now instanceof Date ? opts.now : new Date();
     const settings = Object.assign({ detectDates: true, cleanDates: true, defaultDueTime: null, weekStart: 1 }, opts.settings || {});
-    return { now, today: sod(now), ws: settings.weekStart == null ? 1 : settings.weekStart, settings, opts };
+    const lk = locKey(opts.lang || opts.locale || settings.lang);
+    return { now, today: sod(now), ws: settings.weekStart == null ? 1 : settings.weekStart, settings, opts, DP: lk ? locPats(lk) : DATE_PATS };
   }
 
   function parse(text, opts) {
@@ -646,7 +727,7 @@ const { QuickAdd, Filter } = (() => {
       for (let i = 1; i < s.length; i++) {
         if (!/\s/.test(s[i - 1]) || /\s/.test(s[i])) continue;
         const sub = s.slice(i);
-        if (!date) { const d = matchStart(DATE_PATS, sub, C); if (d) { date = d.val; cuts.push([i, i + d.len]); i += d.len - 1; continue; } }
+        if (!date) { const d = matchStart(DPof(C), sub, C); if (d) { date = d.val; cuts.push([i, i + d.len]); i += d.len - 1; continue; } }
         if (!time) { const t = matchStart(TIME_PATS, sub, C); if (t) { time = t.val; cuts.push([i, i + t.len]); i += t.len - 1; continue; } }
       }
       for (const [a, b] of cuts.reverse()) splice(a, b);
@@ -665,7 +746,7 @@ const { QuickAdd, Filter } = (() => {
           if (m) { const rule = ruleFromPhrase(m[1]); if (rule) { rep = rule; work = work.slice(0, m.index + m[0].length - m[1].length).replace(/\s+$/, ""); cut = work.length; continue; } }
         }
         if (!time) { const t = matchEnd(TIME_PATS, work, C); if (t) { time = t.val; work = work.slice(0, t.start).replace(/\s+$/, ""); cut = work.length; continue; } }
-        if (!date) { const d = matchEnd(DATE_PATS, work, C); if (d && !(d.val.time && time)) { date = d.val; work = work.slice(0, d.start).replace(/\s+$/, ""); cut = work.length; continue; } }
+        if (!date) { const d = matchEnd(DPof(C), work, C); if (d && !(d.val.time && time)) { date = d.val; work = work.slice(0, d.start).replace(/\s+$/, ""); cut = work.length; continue; } }
         break;
       }
       if (!date && !time && !rep) return;

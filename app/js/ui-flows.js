@@ -925,7 +925,8 @@ ${text.slice(0, 6000)}`;
   window.SETTINGS_CATEGORY_OF = SEC_CAT;
   const catOf = id => SETTINGS_CATS.some(c => c[0] === SEC_CAT[id]) ? SEC_CAT[id] : "general";
   const isSettingsRoute = () => /^settings(\/|$)/.test(S.route || "") && !S.search;
-  const routeCat = () => { const c = String(S.route || "").split("/")[1]; return SETTINGS_CATS.some(x => x[0] === c) ? c : null; };
+  const CAT_ALIAS = { import: "data", export: "data", backup: "data" }; // #settings/import etc. (js/io-extra.js) open Data
+  const routeCat = () => { const c0 = String(S.route || "").split("/")[1]; const c = CAT_ALIAS[c0] || c0; return SETTINGS_CATS.some(x => x[0] === c) ? c : null; };
   ROUTES.push(route => /^settings(\/|$)/.test(route) ? { kind: "settings", title: L("settings.title"), sub: L("settings.sub"), noQuickAdd: true, headKey: route } : null);
   const QA_EX = {
     trellis: "Call Ana fri 3pm @phone +work #Launch p2",

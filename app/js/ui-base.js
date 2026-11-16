@@ -69,7 +69,7 @@ function areaFiltered(list) {
 
 /* ---------- sidebar ---------- */
 function counts() {
-  const c = Engine.ctxOf(new Date(), S.settings); const ts = areaFiltered(all()); const later = Engine.laterMap(S.projects, all());
+  const c = Engine.ctxOf(wallNow(), S.settings); const ts = areaFiltered(all()); const later = Engine.laterMap(S.projects, all());
   const r = { inbox: all().filter(t => t.status === "inbox").length, myday: 0, today: 0, important: 0, next: 0, waiting: 0, someday: 0, reference: 0, focus: 0, proj: {} };
   ts.forEach(t => {
     if (t.status === "reference") r.reference++;
@@ -162,7 +162,7 @@ function renderSide() {
   areas.forEach(a => {
     const ps = roots.filter(p => p.areaId === a.id && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
     const f = (S.ui.areaFilter || {})[a.id];
-    ph += `<div class="area-name area-drop" data-area-drop="${a.id}"><button class="area-filter ${f || ""}" data-act="area-cycle" data-v="${a.id}" title="Filter by area: selected → excluded → off">${f === "in" ? ic("check", "i mini") : f === "out" ? ic("x", "i mini") : `<span class="dot" style="background:${esc(a.color || "var(--muted)")};margin:0"></span>`}</button><span>${esc(a.name)}</span></div>` + ps.map(p => projectNav(p, c, 0)).join("");
+    ph += `<div class="area-name area-drop" data-area-drop="${a.id}"><button class="area-filter ${f || ""}" data-act="area-cycle" data-v="${a.id}" title="${esc(LX("ix.areaFilter", "Filter by area: selected → excluded → off"))}">${f === "in" ? ic("check", "i mini") : f === "out" ? ic("x", "i mini") : `<span class="dot" style="background:${esc(a.color || "var(--muted)")};margin:0"></span>`}</button><span>${esc(a.name)}</span></div>` + ps.map(p => projectNav(p, c, 0)).join("");
   });
   const loose = roots.filter(p => (!p.areaId || !areaById(p.areaId)) && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
   if (loose.length) ph += `<div class="area-name area-drop" data-area-drop="">${areas.length ? esc(L("nav.noArea")) : ""}</div>` + loose.map(p => projectNav(p, c, 0)).join("");
@@ -180,7 +180,7 @@ function compileFilter(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
   const areas = {}; (S.settings.areas || []).forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined") return { test: () => true, errors: [] };
-  return Filter.compile(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "mindwtr" });
+  return Filter.compile(q, { now: wallNow(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "mindwtr" });
 }
 
 /* ---------- task rows ---------- */
@@ -193,12 +193,12 @@ function fmtExact(s) {
 function rowMeta(t, o = {}) {
   const T = today(); const p = S.projects[t.projectId]; const meta = [];
   const overdue = isOpen(t) && t.due && dateOf(t.due) < T;
-  if (t.due) meta.push(`<span class="${overdue ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}" title="${esc("Due " + fmtExact(t.due))}">${overdue ? ic("clock") : ic("today")}${fmtWhen(t.due)}</span>`);
+  if (t.due) meta.push(`<span class="${overdue ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}" title="${esc(LX("drawer.sum.due", "Due {when}", { when: fmtExact(t.due) }))}">${overdue ? ic("clock") : ic("today")}${fmtWhen(t.due)}</span>`);
   if (t.recurrence) meta.push(`<span title="${esc(typeof Recur !== "undefined" ? Recur.describe(t.recurrence) : "Repeats")}">${ic("repeat")}</span>`);
-  if (t.start && !Engine.startPassed(t, ctx())) meta.push(`<span title="${esc("Starts " + fmtExact(t.start))}">${ic("play")}Starts ${fmtWhen(t.start)}</span>`);
+  if (t.start && !Engine.startPassed(t, ctx())) meta.push(`<span title="${esc(LX("drawer.sum.start", "Starts {when}", { when: fmtExact(t.start) }))}">${ic("play")}${esc(LX("drawer.sum.start", "Starts {when}", { when: fmtWhen(t.start) }))}</span>`);
   if (t.reviewAt && isOpen(t)) meta.push(`<span class="${dateOf(t.reviewAt) <= T ? "m-today" : ""}">${ic("review")}Review ${fmtDate(t.reviewAt)}</span>`);
   const rems = activeReminderTimes(t).filter(x => x.at > nowStr());
-  if (rems.length && isOpen(t)) meta.push(`<span title="Reminder">${ic("bell")}${fmtWhen(rems[0].at)}${rems.length > 1 ? ` +${rems.length - 1}` : ""}</span>`);
+  if (rems.length && isOpen(t)) meta.push(`<span title="${esc(LX("ix.lit.reminder", "Reminder"))}">${ic("bell")}${fmtWhen(rems[0].at)}${rems.length > 1 ? ` +${rems.length - 1}` : ""}</span>`);
   if (t.myDay === T && S.route !== "myday") meta.push(`<span>${ic("sun")}My Day</span>`);
   if (t.assignee && !o.noPerson) meta.push(`<span>${ic("person")}${esc(t.assignee)}</span>`);
   (t.contexts || []).forEach(c => meta.push(`<span>@${esc(c)}</span>`));
@@ -253,12 +253,12 @@ const listHTML = (ts, o) => `<div class="list">${typeof nestedRowsHTML === "func
 function groupHTML(title, ts, o = {}) {
   if (!ts.length && !o.always) return "";
   const key = o.key; const collapsed = key && S.ui.expanded[key] === false || (key && o.collapsed && S.ui.expanded[key] !== true);
-  return `<div class="group"><div class="group-h ${o.cls || ""}">${key ? `<button class="twisty ${collapsed ? "" : "open"}" data-act="twist" data-v="${esc(key)}" data-default="${o.collapsed ? "closed" : "open"}" aria-label="Toggle group">${ic("arrowr")}</button>` : ""}${title}<span class="n">${ts.length}</span>${o.right || ""}</div>${collapsed ? "" : ts.length ? listHTML(ts, o.rowOpts || o) : (o.emptyText ? `<p class="muted pad">${o.emptyText}</p>` : "")}</div>`;
+  return `<div class="group"><div class="group-h ${o.cls || ""}">${key ? `<button class="twisty ${collapsed ? "" : "open"}" data-act="twist" data-v="${esc(key)}" data-default="${o.collapsed ? "closed" : "open"}" aria-label="${esc(LX("ix.toggleGroup", "Toggle group"))}">${ic("arrowr")}</button>` : ""}${title}<span class="n">${ts.length}</span>${o.right || ""}</div>${collapsed ? "" : ts.length ? listHTML(ts, o.rowOpts || o) : (o.emptyText ? `<p class="muted pad">${o.emptyText}</p>` : "")}</div>`;
 }
 function doneToggle(key, done, o) {
   if (!done.length) return "";
   const on = S.ui.showDone[key];
-  return `<button class="more-toggle" data-act="show-done" data-v="${esc(key)}">${ic(on ? "x" : "done")}${on ? "Hide" : "Show"} completed (${done.length})</button>${on ? listHTML(done.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)), o) : ""}`;
+  return `<button class="more-toggle" data-act="show-done" data-v="${esc(key)}">${ic(on ? "x" : "done")}${esc(on ? LX("ix.hideDone", "Hide completed ({count})", { count: done.length }) : LX("ix.showDone", "Show completed ({count})", { count: done.length }))}</button>${on ? listHTML(done.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)), o) : ""}`;
 }
 function emptyHTML(icon, title, text) { return `<div class="empty">${ic(icon, "art i")}<h3>${title}</h3><p>${text}</p></div>`; }
 
@@ -267,18 +267,18 @@ function routeMeta(route) {
   for (const fn of ROUTES) { const m = fn(route); if (m) return m; }
   const T = today();
   const M = {
-    inbox: { kind: "inbox", title: L("route.inbox.title"), sub: L("route.inbox.sub"), defaults: { status: "inbox" }, placeholder: "Capture a thought, task or idea…", get actions() { return inboxActions(); }, toolbar: "inbox" },
-    focus: { kind: "focus", title: L("route.focus.title"), sub: L("route.focus.sub"), defaults: { status: "next" }, placeholder: "Add a next action", toolbar: "focus",
+    inbox: { kind: "inbox", title: L("route.inbox.title"), sub: L("route.inbox.sub"), defaults: { status: "inbox" }, get placeholder() { return LX("ix.ph.inbox", "Capture a thought, task or idea…"); }, get actions() { return inboxActions(); }, toolbar: "inbox" },
+    focus: { kind: "focus", title: L("route.focus.title"), sub: L("route.focus.sub"), defaults: { status: "next" }, get placeholder() { return LX("ix.ph.focus", "Add a next action"); }, toolbar: "focus",
       get actions() { return typeof focusActions === "function" ? focusActions() : ""; }, get headKey() { return typeof focusHeadKey === "function" ? focusHeadKey() : ""; } },
-    myday: { kind: "myday", title: L("route.myday.title"), sub: parseYmd(T).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), defaults: { myDay: T, status: "next" }, placeholder: "Add a task for today" },
-    today: { kind: "today", title: L("route.today.title"), sub: L("route.today.sub"), get defaults() { return { due: today(), status: "next" }; }, placeholder: "Add a task due today" },
-    upcoming: { kind: "upcoming", title: L("route.upcoming.title"), sub: L("route.upcoming.sub"), get defaults() { return { due: addDays(today(), 1), status: "next" }; }, placeholder: "Add a task (defaults to tomorrow)" },
-    important: { kind: "important", title: L("route.important.title"), sub: L("route.important.sub"), defaults: { starred: true, status: "next" }, placeholder: "Add an important task" },
-    next: { kind: "next", title: L("route.next.title"), sub: L("route.next.sub"), defaults: { status: "next" }, placeholder: "Add a next action, e.g. Call Sam about quote @phone", toolbar: "next",
+    myday: { kind: "myday", title: L("route.myday.title"), sub: parseYmd(T).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), defaults: { myDay: T, status: "next" }, get placeholder() { return LX("ix.ph.myday", "Add a task for today"); } },
+    today: { kind: "today", title: L("route.today.title"), sub: L("route.today.sub"), get defaults() { return { due: today(), status: "next" }; }, get placeholder() { return LX("ix.ph.today", "Add a task due today"); } },
+    upcoming: { kind: "upcoming", title: L("route.upcoming.title"), sub: L("route.upcoming.sub"), get defaults() { return { due: addDays(today(), 1), status: "next" }; }, get placeholder() { return LX("ix.ph.upcoming", "Add a task (defaults to tomorrow)"); } },
+    important: { kind: "important", title: L("route.important.title"), sub: L("route.important.sub"), defaults: { starred: true, status: "next" }, get placeholder() { return LX("ix.ph.important", "Add an important task"); } },
+    next: { kind: "next", title: L("route.next.title"), sub: L("route.next.sub"), defaults: { status: "next" }, get placeholder() { return LX("ix.ph.next", "Add a next action, e.g. Call Sam about quote @phone"); }, toolbar: "next",
       get actions() { return filtersPopHTML("next"); }, get headKey() { return filterKey("next"); } },
-    waiting: { kind: "waiting", title: L("route.waiting.title"), sub: L("route.waiting.sub"), defaults: { status: "waiting" }, placeholder: "What are you waiting for?", toolbar: "waiting" },
-    someday: { kind: "someday", title: L("route.someday.title"), sub: L("route.someday.sub"), defaults: { status: "someday" }, placeholder: "Add an idea for someday", toolbar: "someday" },
-    reference: { kind: "reference", title: L("route.reference.title"), sub: L("route.reference.sub"), defaults: { status: "reference" }, placeholder: "Add reference material", toolbar: "reference" },
+    waiting: { kind: "waiting", title: L("route.waiting.title"), sub: L("route.waiting.sub"), defaults: { status: "waiting" }, get placeholder() { return LX("ix.ph.waiting", "What are you waiting for?"); }, toolbar: "waiting" },
+    someday: { kind: "someday", title: L("route.someday.title"), sub: L("route.someday.sub"), defaults: { status: "someday" }, get placeholder() { return LX("ix.ph.someday", "Add an idea for someday"); }, toolbar: "someday" },
+    reference: { kind: "reference", title: L("route.reference.title"), sub: L("route.reference.sub"), defaults: { status: "reference" }, get placeholder() { return LX("ix.ph.reference", "Add reference material"); }, toolbar: "reference" },
     history: { kind: "history", title: L("route.history.title"), noQuickAdd: true, toolbar: "history" },
     trash: { kind: "trash", title: L("route.trash.title"), noQuickAdd: true },
     progress: { kind: "progress", title: L("route.progress.title"), noQuickAdd: true },
@@ -303,13 +303,13 @@ function renderHead(m) {
   if (!m || m.noHead) { vh.innerHTML = ""; return; }
   const mode = S.settings.quickAddMode || "mindwtr";
   vh.innerHTML = `${m.customHead ? "" : `<div class="vh"><div class="vh-t"><h1>${esc(m.title)}</h1>${m.sub ? `<div class="sub ${m.subMono ? "mono" : ""}">${esc(m.sub)}</div>` : ""}</div><div class="vh-actions">${m.actions || ""}${m.toolbar ? listToolbarHTML(m.toolbar) : ""}</div></div>`}
-    ${m.noQuickAdd ? "" : `<form class="qa" id="qaForm" autocomplete="off"><span class="plus">${ic("plus")}</span><textarea id="qa" rows="1" placeholder="${esc(m.placeholder || "Add a task")}" aria-label="Add a task"></textarea><button type="button" class="icon-btn" data-act="qa-help" aria-label="Quick add syntax" title="Quick add syntax (${esc(mode)} style)"><span class="mono" style="font-size:13px;width:18px;text-align:center">?</span></button></form>
+    ${m.noQuickAdd ? "" : `<form class="qa" id="qaForm" autocomplete="off"><span class="plus">${ic("plus")}</span><textarea id="qa" rows="1" placeholder="${esc(m.placeholder || LX("ix.addTask", "Add a task"))}" aria-label="${esc(LX("ix.addTask", "Add a task"))}"></textarea><button type="button" class="icon-btn" data-act="qa-help" aria-label="${esc(LX("ix.qaSyntax", "Quick add syntax"))}" title="${esc(LX("ix.qaSyntaxStyle", "Quick add syntax ({mode} style)", { mode }))}"><span class="mono" style="font-size:13px;width:18px;text-align:center">?</span></button></form>
     <div class="qa-preview" id="qaPreview"></div>
     <div class="qa-help" id="qaHelp" ${S.ui.qaHelp ? "" : "hidden"}>${(typeof QuickAdd !== "undefined" ? QuickAdd.help(mode) : []).map(([a, b]) => `<div><code>${esc(a)}</code> ${esc(b)}</div>`).join("")}<div class="muted">Style: <b>${esc(mode)}</b>. Change it in Settings. Enter adds the task, Shift+Enter adds it and keeps the destination, Ctrl/Cmd+Enter adds it and opens it. Paste several lines to add one task per line (Shift+Enter then adds a line); indent a line to make it a subtask.</div></div>`}`;
   const qa = $("#qa"); if (qa && qaVal) { qa.value = qaVal; if (qaFocus) qa.focus(); }
 }
 function qaOpts() {
-  return { mode: S.settings.quickAddMode || "mindwtr", now: new Date(), projects: activeProjects().map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: (S.settings.areas || []).map(a => ({ id: a.id, name: a.name })),
+  return { mode: S.settings.quickAddMode || "mindwtr", now: wallNow(), lang: typeof I18n !== "undefined" ? I18n.lang : "en", projects: activeProjects().map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: (S.settings.areas || []).map(a => ({ id: a.id, name: a.name })),
     people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 } };
 }
 function parseQuick(text) {
@@ -417,7 +417,7 @@ BODY.today = () => {
   const plan = (typeof plannedTodayList === "function" ? plannedTodayList() : []).filter(t => notEve(t) && !pod.includes(t));
   const over = ts.filter(t => isOpen(t) && dateOf(t.due) < T && notEve(t)).concat(pod).sort(byDefault), tod = ts.filter(t => isOpen(t) && dateOf(t.due) === T && notEve(t)).sort((a, b) => (a.due || "").localeCompare(b.due || "") || byDefault(a, b));
   const done = all().filter(t => t.status === "done" && t.completedAt && ymd(new Date(t.completedAt)) === T && t.due && dateOf(t.due) <= T);
-  let h = groupHTML("Overdue", over, { cls: "overdue" }) + groupHTML(`Today <span class="n">${parseYmd(T).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, tod);
+  let h = groupHTML(esc(LX("ix.overdue", "Overdue")), over, { cls: "overdue" }) + groupHTML(`${esc(LX("ix.today", "Today"))} <span class="n">${parseYmd(T).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, tod);
   h += groupHTML(esc(LX("today.planned", "Planned for today")), plan, { key: "today-planned" });
   h += groupHTML(`${ic("moon")}${esc(LX("today.evening", "This Evening"))}`, eve, { key: "today-evening", cls: "evening" });
   if (!over.length && !tod.length && !plan.length && !eve.length) h += emptyHTML("today", "Nothing due today", "Enjoy the space, or pick something from Next Actions.");
@@ -429,11 +429,11 @@ BODY.upcoming = () => {
   const ts = heldOut(areaFiltered(all()).filter(isOpen).filter(t => t.status !== "reference"));
   const upDay = t => typeof upcomingDay === "function" ? upcomingDay(t, T) : (t.due ? dateOf(t.due) : null); // planned day or due day (ui-outline.js)
   const inRange = ts.filter(t => { const k = upDay(t); return k && k >= rs.from && k <= end; });
-  let h = `<div class="filters"><span class="lbl">Show</span>${[7, 14, 30].map(d => `<button class="chip btnchip ${u.days === d ? "on" : ""}" data-act="up-days" data-v="${d}">Next ${d} days</button>`).join("")}<label class="chip btnchip ${u.overdue ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="overdue" ${u.overdue ? "checked" : ""} hidden>Overdue</label><label class="chip btnchip ${u.undated ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="undated" ${u.undated ? "checked" : ""} hidden>Without dates</label>${typeof upRangeHTML === "function" ? upRangeHTML() : ""}</div>`;
-  if (u.overdue) h += groupHTML("Overdue", ts.filter(t => (t.due && dateOf(t.due) < T) || (typeof isPlannedOverdue === "function" && isPlannedOverdue(t))).sort(byDefault), { cls: "overdue" });
+  let h = `<div class="filters"><span class="lbl">${esc(LX("ix.show", "Show"))}</span>${[7, 14, 30].map(d => `<button class="chip btnchip ${u.days === d ? "on" : ""}" data-act="up-days" data-v="${d}">${esc(LX("ix.nextDays", "Next {count} days", { count: d }))}</button>`).join("")}<label class="chip btnchip ${u.overdue ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="overdue" ${u.overdue ? "checked" : ""} hidden>${esc(LX("ix.overdue", "Overdue"))}</label><label class="chip btnchip ${u.undated ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="undated" ${u.undated ? "checked" : ""} hidden>${esc(LX("ix.withoutDates", "Without dates"))}</label>${typeof upRangeHTML === "function" ? upRangeHTML() : ""}</div>`;
+  if (u.overdue) h += groupHTML(esc(LX("ix.overdue", "Overdue")), ts.filter(t => (t.due && dateOf(t.due) < T) || (typeof isPlannedOverdue === "function" && isPlannedOverdue(t))).sort(byDefault), { cls: "overdue" });
   const reps = typeof upcomingRepeats === "function" ? upcomingRepeats(ts, rs.from, end, upDay) : {}; // future repeats (js/ui-plan.js)
   for (let d = rs.from; d <= end; d = addDays(d, 1)) { const g = inRange.filter(t => upDay(t) === d).sort((a, b) => (a.due || "").localeCompare(b.due || "")); const ev = typeof calEventsDayHTML === "function" ? calEventsDayHTML(d) : ""; const rp = reps[d] || ""; let gh = groupHTML(`${fmtDate(d)} <span class="n">${parseYmd(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, g, ev || rp ? { always: true } : d < addDays(rs.from, 14) ? { always: true, emptyText: esc(LX("up.emptyDay", "Nothing planned. Drop a task here.")) } : {}); if (gh) gh = gh.replace('<div class="group">', `<div class="group up-day" data-tt-day="${d}">`); if (rp) gh = gh.replace(/<\/div>$/, rp + "</div>"); h += ev ? gh.replace("</div>", "</div>" + ev) : gh; } // ev: read-only calendar events (js/bench.js)
-  if (u.undated) h += groupHTML("Without a due date", ts.filter(t => !t.due && !t.planned).sort(byDefault), { key: "up-undated" });
+  if (u.undated) h += groupHTML(esc(LX("ix.withoutDue", "Without a due date")), ts.filter(t => !t.due && !t.planned).sort(byDefault), { key: "up-undated" });
   if (!inRange.length) h += `<p class="muted">Nothing due in the next ${u.days} days.</p>`;
   return h + onboarding();
 };
@@ -563,11 +563,11 @@ BODY.next = () => {
   const avail = sortedFor("next", Engine.sortNext(applyNextFilters(areaFiltered(all()).filter(t => Engine.isAvailable(t, c, later))), c, S.settings.priorities));
   const g = viewGroup("next"); const how = g === "default" ? (S.ui.nextGroup || "context") : g;
   let h = "";
-  if (!avail.length) h += emptyHTML("next", "Nothing to do here", "Clear a filter, process your inbox, or add the next step for a project.");
+  if (!avail.length) h += emptyHTML("next", esc(LX("ix.nextEmpty", "Nothing to do here")), esc(LX("ix.nextEmptySub", "Clear a filter, process your inbox, or add the next step for a project.")));
   else if (how === "none") h += listHTML(avail);
   else groupBy(avail, how).forEach(g => { h += groupHTML(esc(g.label), g.items, { key: `ng-${how}-${g.key}`, rowOpts: { noProject: how === "project" } }); }); // foldable, remembered per grouping
   const deferred = areaFiltered(all()).filter(t => t.status === "next" && !Engine.isAvailable(t, c, later) && !later.has(t.id)).length;
-  if (deferred) h += `<p class="muted" style="margin-top:14px">${deferred} deferred action${deferred > 1 ? "s" : ""} will appear on their start date. See Upcoming or Focus.</p>`;
+  if (deferred) h += `<p class="muted" style="margin-top:14px">${esc(LX("ix.deferred", "{count, plural, one {# deferred action} other {# deferred actions}} will appear on their start date. See Upcoming or Focus.", { count: deferred }))}</p>`;
   return h + onboarding();
 };
 BODY.waiting = () => {

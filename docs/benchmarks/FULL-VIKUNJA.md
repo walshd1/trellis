@@ -85,7 +85,7 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | VK-T11 | Tasks | Task colour shown in Kanban and Gantt | `help/tasks.mdx` | Present | **Present** | VK-T11 → `vk1.js:VK-T11` pass |  |
 | VK-T12 | Tasks | Start, end and due dates; typed dates accepted without the picker | `help/dates-and-reminders.mdx` | Present | **Present** | VK-T12 → `vk1.js:VK-T12` pass |  |
 | VK-T13 | Tasks | Upload attachments (f key, drag into editor) | `help/tasks.mdx` | Partial | **Partial** | VK-T13 (neg) → `ovr-vk.js:VK-T13` pass | Upload works now in local mode too (files up to 5 MB kept in the task) and pasting an image into the notes attaches it; f focuses Attach (Vikunja preset). Dropping a file onto the task/editor does nothing. |
-| VK-T14 | Tasks | Attachment previews: image zoom, PDF, video, audio | `help/tasks.mdx` | Partial | **Partial** | VK-T14 (neg) → `ovr-vk.js:VK-T14` pass | Image thumbnails and an audio player in the details panel; PDF and video show only a file link; no image zoom/lightbox. |
+| VK-T14 | Tasks | Attachment previews: image zoom, PDF, video, audio | `help/tasks.mdx` | Partial | Present (fixed) | VK-T14 (neg) → `ovr-vk.js:VK-T14` pass; VX-13 views-extra.smoke.js (js/views-extra.js) | Details panel: video player, inline PDF preview with View larger, click an image for a zoomable view. |
 | VK-T15 | Tasks | Add a relation; the other task shows the inverse automatically | `help/relation_kinds.mdx` | Present | **Present** | VK-T15 → `vk1.js:VK-T15` pass |  |
 | VK-T16 | Tasks | All relation kinds: subtask/parent, related, duplicate of/duplicates, blocking/blocked by, precedes/follows, copied from/to | `help/relation_kinds.mdx` | Present | **Present** | VK-T16 → `vk1.js:VK-T16` pass |  |
 | VK-T17 | Tasks | Remove a relation | `help/relation_kinds.mdx` | Present | **Present** | VK-T17 → `vk1.js:VK-T17` pass |  |
@@ -142,7 +142,7 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | VK-V19 | Views | Kanban: drag cards between buckets | `help/views.mdx` | Present | **Present** | VK-V19 → `vk2.js:VK-V19` pass |  |
 | VK-V20 | Views | Kanban: create buckets and rename inline | `help/views.mdx` | Present | **Present** | VK-V20 → `vk2.js:VK-V20` pass |  |
 | VK-V21 | Views | Kanban: collapse a bucket | `help/views.mdx` | Present | **Present** | VK-V21 → `vk2.js:VK-V21` pass |  |
-| VK-V22 | Views | Kanban: reorder buckets by dragging headers | `help/views.mdx` | Partial | **Partial** | VK-V22 (neg) → `ovr-vk.js:VK-V22` pass | Move left/right from the column menu; bucket headers are not draggable. |
+| VK-V22 | Views | Kanban: reorder buckets by dragging headers | `help/views.mdx` | Partial | Present (fixed) | VK-V22 (neg) → `ovr-vk.js:VK-V22` pass; VX-12 views-extra.smoke.js (js/views-extra.js) | Kanban bucket headers are draggable; dropping on another column reorders the buckets. |
 | VK-V23 | Views | Kanban: WIP limit — count turns red, add disabled, drag-in refused | `help/views.mdx` | Present | **Present** | VK-V23 → `vk2.js:VK-V23` pass |  |
 | VK-V24 | Views | Kanban: default bucket receives new tasks; deleting a bucket moves its tasks there; last bucket can't be deleted | `help/views.mdx` | Present | **Present** | VK-V24 → `vk2.js:VK-V24` pass |  |
 | VK-V25 | Views | Kanban: done bucket — moving in marks done; done elsewhere moves in; reopen moves to default | `help/views.mdx` | Present | **Present** | VK-V25 → `vk2.js:VK-V25` pass |  |
@@ -191,17 +191,17 @@ Evidence: test id → `file:row-test` (Playwright in Chromium against `file:///h
 | VK-TR06 | Trash | Opening a deleted task shows an 'in the trash' notice with deletion date, days left, Restore | `help/trash.mdx` | Partial | **Present** | VK-TR06 → `ovr-vk.js:VK-TR06` pass |  |
 | VK-TR07 | Trash | A task whose project is in the trash can't be restored on its own (restore the project first) | `help/trash.mdx` | Present | **Present** | VK-TR07 → `vk3.js:VK-TR07` pass |  |
 | VK-S01 | Import, export & settings | Export all data as a ZIP | `help/import-and-export.mdx` | Different by design | **Different by design** | code review | JSON backup and CSV export (verified SP-D01). |
-| VK-S02 | Import, export & settings | Import a Vikunja export | `help/import-and-export.mdx` | Missing | **Missing** | VK-S02 (neg) → `ovr-vk.js:VK-S02` pass |  |
+| VK-S02 | Import, export & settings | Import a Vikunja export | `help/import-and-export.mdx` | Missing | **Present (fixed)** | IO-S02 (io-extra.smoke.js); IO-U01 (io-extra.test.js) | Settings → Data → More importers: Vikunja export ZIP or data.json; projects (with parents), buckets → sections, labels, repeats, reminders, subtasks, comments. Preview + field mapping, re-import dedupe (skip/update), undo. Attachments and saved filters are reported, not imported. |
 | VK-S03 | Import, export & settings | CSV import: delimiter/date-format detection, column mapping, skip rows, preview | `help/import-and-export.mdx` | Present | **Present** | VK-S03 → `vk3.js:VK-S03` pass |  |
 | VK-S04 | Import, export & settings | Import from Todoist and TickTick | `help/import-and-export.mdx` | Present | **Present** | VK-S04 → `vk3.js:VK-S04` pass | Same importers as SP-D06 (re-run here). |
-| VK-S05 | Import, export & settings | Import from Trello, Microsoft To Do, WeKan, Planka | `help/import-and-export.mdx` | Missing | **Missing** | VK-S05 (neg) → `ovr-vk.js:VK-S05` pass |  |
+| VK-S05 | Import, export & settings | Import from Trello, Microsoft To Do, WeKan, Planka | `help/import-and-export.mdx` | Missing | **Present (fixed)** | IO-S03 (io-extra.smoke.js); IO-U02–IO-U05 (io-extra.test.js) | File-based: Trello and WeKan board JSON, Planka board JSON (closed/archive lists → done, trash skipped), Microsoft To Do Graph JSON. Planka can also be read from a server URL + API key in the desktop/mobile apps (blocked on the claude.ai page). Microsoft To Do has no OAuth import (no Graph sign-in): a JSON export is needed. |
 | VK-S06 | Import, export & settings | Colour scheme: System / Light / Dark | `help/settings.mdx` | Present | **Present** | VK-S06 → `vk3.js:VK-S06` pass |  |
 | VK-S07 | Import, export & settings | Week start day | `help/settings.mdx` | Present | **Present** | VK-S07 → `vk3.js:VK-S07` pass | Verified in SP-D11 (Sunday); re-run with Monday here. |
 | VK-S08 | Import, export & settings | Minimum priority shown as a badge | `help/settings.mdx` | Present | **Present** | VK-S08 → `vk3.js:VK-S08` pass |  |
 | VK-S09 | Import, export & settings | Quick Add Magic mode setting (Vikunja / Todoist) | `help/settings.mdx` | Present | **Present** | VK-S09 → `vk3.js:VK-S09` pass |  |
 | VK-S10 | Import, export & settings | Turn the completion sound off | `help/settings.mdx` | Present | **Present** | VK-S10 → `vk3.js:VK-S10` pass |  |
-| VK-S11 | Import, export & settings | Interface language | `help/settings.mdx` | Partial | **Partial** | VK-S11 (neg) → `ovr-vk.js:VK-S11` pass | i18n framework, English only. |
-| VK-S12 | Import, export & settings | Timezone setting | `help/settings.mdx` | Partial | **Partial** | VK-S12 (neg) → `ovr-vk.js:VK-S12` pass | Uses the device timezone; no timezone setting. |
+| VK-S11 | Import, export & settings | Interface language | `help/settings.mdx` | Partial | **Present (fixed)** | IX-01, IX-09 (app/test/i18n-extra.smoke.js) | Settings → Appearance → Language: Automatic, English, Español, Deutsch, Français, Português (Brasil), العربية; live switch. (The old negative probe VK-S11 now finds the languages.) |
+| VK-S12 | Import, export & settings | Timezone setting | `help/settings.mdx` | Partial | **Present (fixed)** | IX-07 (app/test/i18n-extra.smoke.js), IX-U5 (app/test/i18n-extra.test.js) | Settings → Appearance → Language and region → Time zone (default: this device). Today, overdue, quick-add dates and reminders follow it; semantics in app/CONTRACT.md. |
 | VK-S13 | Import, export & settings | Date format setting | `help/settings.mdx` | Missing | **Present** | VK-S13 → `ovr-vk.js:VK-S13` pass | Applies to dates beyond the coming week; relative names (Today, Tomorrow, weekday) stay. |
 | VK-S14 | Import, export & settings | Default project setting | `help/settings.mdx` | Present | **Present** | VK-S14 → `vk3.js:VK-S14` pass |  |
 | VK-S15 | Import, export & settings | MCP server and API tokens | `help/mcp.mdx` | Different by design | **Different by design** | code review | Runs inside claude.ai; no tokens needed. |
@@ -259,4 +259,4 @@ Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week.
 | 5 | Importers: Vikunja export, Trello, Microsoft To Do, WeKan, Planka | VK-S02, VK-S05 | L | Each is its own parser in importers.js. |
 | 6 | E-mail reminders / overdue digest | VK-D04 | M | Needs the sync server to send mail. |
 | 7 | WYSIWYG description editor | VK-T04 | M | Optional rich editor over the markdown notes. |
-| 8 | Interface languages and a timezone setting | VK-S11, VK-S12 | L | Translations for the i18n tables; tz-aware date helpers. |
+| 8 | Interface languages and a timezone setting | VK-S11, VK-S12 | L | Fixed (js/i18n-extra.js; IX-01, IX-07). |

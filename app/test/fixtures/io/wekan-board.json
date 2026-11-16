@@ -1,0 +1,12 @@
+{"_id": "wb1", "title": "Sprint 12", "description": "Example sprint board", "swimlanes": [{"_id": "sw1", "title": "Default"}],
+ "lists": [{"_id": "wl1", "title": "To Do", "sort": 0}, {"_id": "wl2", "title": "Done", "sort": 1}],
+ "labels": [{"_id": "lab1", "name": "bug", "color": "red"}],
+ "users": [{"_id": "u1", "username": "kim", "profile": {"fullname": "Kim Sample"}}],
+ "cards": [
+   {"_id": "wc1", "title": "Fix login bug", "description": "Happens on Safari", "listId": "wl1", "swimlaneId": "sw1", "sort": 0, "labelIds": ["lab1"], "assignees": ["u1"], "dueAt": "2026-11-25T10:00:00.000Z", "startAt": "2026-11-17T00:00:00.000Z", "archived": false, "createdAt": "2026-11-01T08:00:00.000Z"},
+   {"_id": "wc2", "title": "Write release notes", "listId": "wl2", "sort": 1, "archived": false},
+   {"_id": "wc3", "title": "Archived one", "listId": "wl1", "sort": 2, "archived": true}
+ ],
+ "checklists": [{"_id": "ck1", "cardId": "wc1", "title": "Steps", "sort": 0}],
+ "checklistItems": [{"_id": "ci1", "checklistId": "ck1", "cardId": "wc1", "title": "Reproduce", "isFinished": true, "sort": 0}, {"_id": "ci2", "checklistId": "ck1", "cardId": "wc1", "title": "Patch", "isFinished": false, "sort": 1}],
+ "comments": [{"cardId": "wc1", "userId": "u1", "text": "Only on iOS 18"}]}

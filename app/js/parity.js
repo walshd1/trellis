@@ -561,8 +561,8 @@ SETTINGS_SECTIONS.push(
   { id: "sync", title: () => pxT("settings.sync"), html: pxSyncHTML },
   { id: "appearance", title: () => pxT("settings.appearance"), html: () => {
     const d = S.settings.density || "comfortable";
-    return `<div class="fl-grid"><label>List density<select class="ctl" data-act-change="px-density">${DENSITIES.map(x => `<option value="${x}" ${d === x ? "selected" : ""}>${esc(pxT("density." + x))}</option>`).join("")}</select></label>
-      <label>Language<select class="ctl" data-act-change="px-lang">${(typeof I18n !== "undefined" ? I18n.languages() : [{ code: "en", name: "English" }]).map(l => `<option value="${esc(l.code)}" ${(S.settings.language || "en") === l.code ? "selected" : ""}>${esc(l.name)}</option>`).join("")}<option disabled>${esc(pxT("lang.more"))}</option></select></label></div>
+    return `<div class="fl-grid"><label>${esc(pxT("ix.density"))}<select class="ctl" data-act-change="px-density">${DENSITIES.map(x => `<option value="${x}" ${d === x ? "selected" : ""}>${esc(pxT("density." + x))}</option>`).join("")}</select></label>
+      ${typeof ixLangPickerHTML === "function" ? ixLangPickerHTML() : `<label>Language<select class="ctl" data-act-change="px-lang">${(typeof I18n !== "undefined" ? I18n.languages() : [{ code: "en", name: "English" }]).map(l => `<option value="${esc(l.code)}" ${(S.settings.language || "en") === l.code ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>`}</div>
       <p class="muted" style="margin:0;font-size:12px">Press <span class="kbd">Ctrl+Shift+C</span> (<span class="kbd">⌘⇧C</span> on a Mac) to cycle list density.</p>`;
   } },
   { id: "ai", title: () => pxT("settings.ai"), html: () => `${CAP.sample ? "" : `<p class="muted" style="margin:0;font-size:12px">AI features appear when this page can ask Claude (open it in claude.ai).</p>`}

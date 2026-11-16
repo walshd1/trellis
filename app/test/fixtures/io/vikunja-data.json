@@ -1,0 +1,17 @@
+[
+  {"id": 1, "title": "Home", "description": "<p>Things around the <b>house</b></p>", "identifier": "HOME", "hex_color": "4caf50", "parent_project_id": 0, "is_archived": false,
+   "views": [{"id": 3, "title": "Kanban", "view_kind": "kanban", "done_bucket_id": 12, "buckets": [{"id": 10, "title": "To-Do"}, {"id": 11, "title": "Doing"}, {"id": 12, "title": "Done"}]}],
+   "tasks": [
+     {"id": 101, "title": "Fix the leaking tap", "description": "<p>Washer size <em>15mm</em></p>", "done": false, "done_at": "0001-01-01T00:00:00Z", "due_date": "2026-11-20T15:00:00Z", "start_date": "0001-01-01T00:00:00Z", "end_date": "0001-01-01T00:00:00Z",
+      "priority": 3, "labels": [{"title": "DIY"}, {"title": "Urgent stuff"}], "is_favorite": true, "percent_done": 0.5, "bucket_id": 11, "repeat_after": 0, "repeat_mode": 0,
+      "reminders": [{"reminder": "2026-11-20T08:00:00Z", "relative_period": 0, "relative_to": ""}, {"reminder": "0001-01-01T00:00:00Z", "relative_period": -3600, "relative_to": "due_date"}],
+      "assignees": [{"username": "sam", "name": "Sam Example"}], "created": "2026-10-01T09:00:00Z", "updated": "2026-10-02T09:00:00Z",
+      "related_tasks": {"subtask": [{"id": 102}]}, "comments": [{"comment": "<p>Bought the washers</p>", "author": {"name": "Sam Example"}}], "attachments": [{"id": 5}]},
+     {"id": 102, "title": "Buy washers", "description": "", "done": true, "done_at": "2026-11-10T10:00:00Z", "due_date": "0001-01-01T00:00:00Z", "priority": 0, "labels": null, "bucket_id": 12,
+      "related_tasks": {"parenttask": [{"id": 101}]}},
+     {"id": 103, "title": "Water the plants", "done": false, "due_date": "2026-11-18T00:00:00Z", "repeat_after": 259200, "repeat_mode": 2, "bucket_id": 10, "priority": 1}
+   ]},
+  {"id": 2, "title": "Garden", "description": "", "parent_project_id": 1, "is_archived": false, "buckets": [],
+   "tasks": [{"id": 201, "title": "Rake leaves", "done": false, "repeat_after": 0, "repeat_mode": 1, "due_date": "2026-11-30T00:00:00Z", "priority": 2}]},
+  {"id": 3, "title": "Old stuff", "parent_project_id": 0, "is_archived": true, "tasks": []}
+]

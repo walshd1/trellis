@@ -89,7 +89,7 @@ Coverage = Present ÷ (rows − N/A − Native). Coverage incl. partial = (Prese
 | 52 | Settings | Notification / reminder settings | knowledge-based | Present | Present | M52 pass (t-mstodo.js); Settings → Reminders |  |
 | 53 | Settings | First day of the week | knowledge-based | Present | Present | M53 pass (t-mstodo.js); settings.weekStart → calendar |  |
 | 54 | Settings | Toggles: confirm before deleting, completion sound | knowledge-based | Partial | Partial | Q54 FAIL (t-round2.js); chime setting (alerts) | Completion-sound toggle now exists (Q26); there is still no confirm-before-delete toggle (Q54). |
-| 55 | Settings | Interface language | knowledge-based | Partial | Partial | M55 FAIL (t-mstodo.js); Q55 FAIL (t-round2.js); i18n.js; locales/en.json | The language picker exists but only English ships ("More languages coming") (M55). |
+| 55 | Settings | Interface language | knowledge-based | Partial | Present (fixed) | IX-01, IX-02 (app/test/i18n-extra.smoke.js); js/i18n-extra.js; locales/{es,de,fr,pt-BR,ar}.json | Language picker with Automatic (browser language) and 6 languages; the sidebar and views switch live (M55's check). |
 | 56 | Keyboard | Shortcuts (Ctrl+N new, Ctrl+T My Day, Ctrl+D due…) | knowledge-based | Partial | Partial | Q56 FAIL (t-round2.js); keys.js presets | Key presets: Standard, Vim, Emacs, Todoist, Things, Super Productivity, Vikunja; no To Do preset, no My Day key (Q56). |
 | 57 | Platform | Apps on Windows, macOS, iOS, Android and web | knowledge-based | Native — not testable here | Native — not testable here | desktop/ Tauri, mobile/ Capacitor; web page tested throughout | Native builds cannot run here. |
 | 58 | Platform | Widgets / live tiles | knowledge-based | Missing | Missing | G-widget INFO (run.js code probe); - |  |
@@ -151,7 +151,7 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week.
 | Priority | Gap (rows) | Effort | Why it matters |
 |---|---|---|---|
 | 1 | Per-list colour/photo themes and a My Day background (18, 6) | M | To Do's signature look. |
-| 2 | Ship at least one more interface language (55) | M | The picker exists with nothing to pick. |
+| 2 | Ship at least one more interface language (55) | M | Fixed: es, de, fr, pt-BR, ar (IX-01). |
 | 3 | Microsoft To Do keyboard preset (Ctrl+N, Ctrl+T My Day, Ctrl+D due…) (56) | S | Muscle memory for switchers. |
 | 4 | Confirm-before-delete setting (54) | S | Trash + undo covers the goal; the toggle itself is missing. |
 | 5 | Show My Day / Important / Planned / All outside the collapsed "Extras" group by default for To Do users | S | Core To Do smart lists are hidden on first run (affects 1, 7, 8, 9, 37 usability, not scored). |

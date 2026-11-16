@@ -22,7 +22,7 @@ function activeReminderTimes(t) {
   if (wantDue && hasTime(t.due)) out.push({ key: "due", at: t.due, label: "Due now" });
   if (t.nagMin && hasTime(t.due) && t.due <= nowStr()) {
     const step = t.nagMin * 60000; const dueMs = remDate(t.due).getTime();
-    const k = Math.floor((Date.now() - dueMs) / step);
+    const k = Math.floor((wallNow().getTime() - dueMs) / step);
     if (k >= 1) out.push({ key: "nag", at: toLocal(new Date(dueMs + k * step)), label: "Still due" });
     out.push({ key: "nag-next", at: toLocal(new Date(dueMs + (k + 1) * step)), label: "Still due", nag: true });
   }
@@ -37,7 +37,7 @@ function remindersChanged(t) { if (S.settings.gcal) calSync(t); scheduleRender()
 /* ---------- alert engine ---------- */
 function checkReminders() {
   if (!S.ready) return;
-  const now = nowStr(); const weekAgo = toLocal(new Date(Date.now() - 7 * 864e5));
+  const now = nowStr(); const weekAgo = toLocal(new Date(wallNow().getTime() - 7 * 864e5));
   all().forEach(t => {
     const due = activeReminderTimes(t).filter(x => !x.nag && x.at <= now && x.at >= weekAgo && !(t.firedKeys || {})[`${x.key}@${x.at}`]);
     if (!due.length) return;
@@ -61,10 +61,10 @@ function checkDigests() {
     fire("morning", "Morning briefing", `${dueToday} due today · ${overdue} overdue · ${foc} in Today's Focus`);
   }
   if (d.evening && hm >= d.evening) { const doneToday = (S.settings.log || {})[T] || 0; const inbox = ts.filter(t => t.status === "inbox").length; fire("evening", "Evening review", `${doneToday} completed today · ${inbox} in your inbox to clarify`); }
-  if (d.weeklyDay !== "" && d.weeklyDay != null && +d.weeklyDay === new Date().getDay() && hm >= (d.weeklyTime || "17:00") && S.settings.lastReview !== T) fire("weekly", "Time for your weekly review", "Clear your inbox, check your projects and plan the week ahead.");
+  if (d.weeklyDay !== "" && d.weeklyDay != null && +d.weeklyDay === wallNow().getDay() && hm >= (d.weeklyTime || "17:00") && S.settings.lastReview !== T) fire("weekly", "Time for your weekly review", "Clear your inbox, check your projects and plan the week ahead.");
 }
 function snooze(t, v) {
-  const at = v === "tomorrow" ? `${addDays(today(), 1)}T09:00` : toLocal(new Date(Date.now() + (+v) * 60000));
+  const at = v === "tomorrow" ? `${addDays(today(), 1)}T09:00` : toLocal(new Date(wallNow().getTime() + (+v) * 60000));
   t.reminders = (t.reminders || []).concat([{ id: newId(), type: "abs", at, snooze: true }]);
   t.reminders = t.reminders.filter(r => !(r.snooze && r.at < nowStr()));
   saveTask(t); remindersChanged(t); S.alerts = S.alerts.filter(a => a.id !== t.id); renderAlerts(); toast(`Snoozed until ${fmtWhen(at)}`);
@@ -74,7 +74,7 @@ function renderAlerts() {
   S.alerts = S.alerts.filter(a => a.type !== "task" || (S.tasks[a.id] && isOpen(S.tasks[a.id])));
   el.innerHTML = S.alerts.map((a, i) => {
     if (a.type === "digest") return `<div class="alert" role="alert"><div class="a-k">${ic("bell")}${esc(a.title)}</div><div>${esc(a.body)}</div><div class="a-btns">${a.kind === "weekly" ? `<button class="btn sm primary" data-act="al-go" data-v="review" data-i="${i}">Start review</button>` : a.kind === "evening" ? `<button class="btn sm primary" data-act="al-go" data-v="daily" data-i="${i}">Daily review</button>` : `<button class="btn sm primary" data-act="al-go" data-v="focus" data-i="${i}">Open Focus</button>`}<span style="flex:1"></span><button class="icon-btn" data-act="al-dismiss" data-i="${i}" aria-label="Dismiss">${ic("x")}</button></div></div>`;
-    const t = S.tasks[a.id]; const missed = Date.now() - remDate(a.at).getTime() > 30 * 60000;
+    const t = S.tasks[a.id]; const missed = wallNow().getTime() - remDate(a.at).getTime() > 30 * 60000;
     return `<div class="alert ${missed ? "missed" : ""}" role="alert"><div class="a-k">${ic("bell")}${missed ? "Missed · " + esc(fmtWhen(a.at)) : esc(a.label)}</div><div class="a-t">${esc(t.title)}</div>${t.due ? `<div class="row-meta"><span>${ic("today")}Due ${fmtWhen(t.due)}</span></div>` : ""}
       <div class="a-btns"><button class="btn sm primary" data-act="al-done" data-id="${t.id}">${ic("check")}Done</button><button class="btn sm" data-act="al-snooze" data-id="${t.id}" data-v="10">10 min</button><button class="btn sm" data-act="al-snooze" data-id="${t.id}" data-v="60">1 hour</button><button class="btn sm" data-act="al-snooze" data-id="${t.id}" data-v="tomorrow">Tomorrow</button><button class="btn sm" data-act="al-open" data-id="${t.id}">Open</button><span style="flex:1"></span><button class="icon-btn" data-act="al-dismiss" data-i="${i}" aria-label="Dismiss reminder">${ic("x")}</button></div></div>`;
   }).join("");

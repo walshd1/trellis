@@ -1,0 +1,17 @@
+{"item": {"id": "900", "name": "Office move", "projectId": "800"},
+ "included": {
+   "projects": [{"id": "800", "name": "Operations"}],
+   "lists": [{"id": "l1", "name": "Planned", "type": "active", "position": 1}, {"id": "l2", "name": "Closed", "type": "closed", "position": 2}, {"id": "l3", "name": "Trash", "type": "trash", "position": 3}],
+   "cards": [
+     {"id": "c1", "listId": "l1", "name": "Book movers", "description": "Get three quotes", "dueDate": "2026-12-01T09:00:00.000Z", "position": 1, "createdAt": "2026-11-02T10:00:00.000Z"},
+     {"id": "c2", "listId": "l2", "name": "Measure new office", "position": 2},
+     {"id": "c3", "listId": "l3", "name": "Deleted card", "position": 3}
+   ],
+   "labels": [{"id": "lb1", "name": "Admin", "color": "berry-red"}],
+   "cardLabels": [{"cardId": "c1", "labelId": "lb1"}],
+   "taskLists": [{"id": "tl1", "cardId": "c1", "name": "Quotes"}],
+   "tasks": [{"id": "t1", "taskListId": "tl1", "name": "Mover A", "isCompleted": true, "position": 1}, {"id": "t2", "taskListId": "tl1", "name": "Mover B", "isCompleted": false, "position": 2}],
+   "users": [{"id": "us1", "name": "Pat Sample"}],
+   "cardMemberships": [{"cardId": "c1", "userId": "us1"}],
+   "comments": [{"cardId": "c1", "userId": "us1", "text": "Prefer mornings"}]
+ }}

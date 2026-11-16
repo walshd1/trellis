@@ -8,30 +8,32 @@ const pad = n => String(n).padStart(2, "0");
 const ymd = Engine.ymd, stamp = Engine.stamp, addDays = Engine.addDays, dateOf = Engine.dateOf, hasTime = Engine.hasTime;
 /** Today's date. With Settings → "Start of next day" (Super Productivity) set after midnight, the day only turns over then. */
 const sondMin = () => { let m = null; try { m = S.settings && /^(\d{1,2}):(\d{2})$/.exec(S.settings.startOfNextDay || ""); } catch (e) { /* S not set up yet */ } const v = m ? +m[1] * 60 + +m[2] : 0; return v > 0 && v < 720 ? v : 0; };
-const today = () => { const off = sondMin(); return ymd(off ? new Date(Date.now() - off * 60000) : new Date()); };
-const nowStr = () => stamp(new Date());
+/** Wall-clock "now" in Settings → Time zone (js/i18n-extra.js tzWallNow; default = this device's zone). See CONTRACT.md. */
+const wallNow = () => { try { if (typeof tzWallNow === "function") return tzWallNow(); } catch (e) { /* fall back to the device clock */ } return new Date(); };
+const today = () => { const off = sondMin(); const n = wallNow(); return ymd(off ? new Date(n.getTime() - off * 60000) : n); };
+const nowStr = () => stamp(wallNow());
 const parseYmd = s => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
 const diffDays = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
 const addMonths = (s, n) => { const d = parseYmd(s); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return ymd(d); };
 const norm = s => String(s || "").toLowerCase().replace(/[\s_\-]+/g, "");
 const clone = o => JSON.parse(JSON.stringify(o));
-const ctx = () => Engine.ctxOf(new Date(), S.settings);
+const ctx = () => Engine.ctxOf(wallNow(), S.settings);
 
 function fmtDate(s) {
   if (!s) return "";
   const n = diffDays(today(), s);
-  if (n === 0) return "Today"; if (n === 1) return "Tomorrow"; if (n === -1) return "Yesterday";
+  if (n === 0) return tx("ix.today"); if (n === 1) return tx("ix.tomorrow"); if (n === -1) return tx("ix.yesterday");
   const d = parseYmd(s);
   if (n > 1 && n < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
   if (typeof fmtDateCustom === "function" && S.settings.dateFormat) return fmtDateCustom(s); // Settings → Date format (js/mindwtr-gaps.js)
-  const o = { month: "short", day: "numeric" }; if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
+  const o = { month: "short", day: "numeric" }; if (d.getFullYear() !== wallNow().getFullYear()) o.year = "numeric";
   return d.toLocaleDateString(undefined, o);
 }
 function fmtTime(t) { if (!t) return ""; const [h, m] = t.split(":").map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); }
 function fmtWhen(s) { if (!s) return ""; return fmtDate(s) + (hasTime(s) ? " " + fmtTime(s.slice(11, 16)) : ""); }
 function fmtEst(m) { if (!m) return ""; if (m > 240 && S.settings.estimateStyle !== "exact") return "4h+"; return m >= 60 ? (m % 60 ? `${Math.floor(m / 60)}h${m % 60}m` : `${m / 60}h`) : `${m}m`; }
 function fmtSize(b) { if (b == null) return ""; return b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`; }
-function fmtAgo(ms) { const d = Math.floor((Date.now() - ms) / 864e5); return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; }
+function fmtAgo(ms) { const d = Math.floor((Date.now() - ms) / 864e5); return d <= 0 ? tx("ix.agoToday") : d === 1 ? tx("ix.agoYesterday") : tx("ix.agoDays", { count: d }); }
 
 const ICONS = {
   inbox: '<path d="M3 13h5l1.5 2.5h5L16 13h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/>',
@@ -118,6 +120,7 @@ const defaultSettings = () => ({
   showFutureRecurrence: true, alwaysShowBucketCount: false, homeRoute: "focus", keyPreset: "standard", estimateStyle: "presets",
   timeline: false, wipWarn: true,
   autoCompleteParent: false, reviewEvery: { n: 1, unit: "week" }, // ui-outline.js (tagHold: {tag|"@context": true} is created on first use)
+  timeZone: "", // js/i18n-extra.js: "" = this device's zone (see CONTRACT.md "Time zone"); language: "auto" when unset
   confirmDelete: false, rowPlay: "track", dueSoonDays: 2, tagDropped: {}, // js/fixes-data.js (plannedOverdue: unset = on in the Todoist quick-add style)
 });
 const S = {
