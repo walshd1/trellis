@@ -35,7 +35,7 @@ const TOOLS = [
   {
     name: "trellis_capture",
     title: "Capture to Trellis Inbox",
-    description: "Create a Trellis Inbox task. The first line of `text` becomes the title, the full text the notes.",
+    description: "Create a Trellis Inbox task. The first line of `text` becomes the title (read with the user's quick-add style: default Mindwtr, e.g. dates, @context, #tag, +Project), the full text the notes.",
     inputSchema: { type: "object", properties: { text: { type: "string", minLength: 1 } }, required: ["text"], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   },
@@ -59,6 +59,20 @@ const TOOLS = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  },
+  {
+    name: "trellis_notifications",
+    title: "E-mail reminders and digest",
+    description: "Read or change this account's e-mail notifications on the Trellis Sync server (reminders when they come due, and a daily digest of overdue and due-today tasks). Send `email` to change settings, `test: true` to send a test e-mail, `digest: true` to send the digest now. Returns the current settings and whether the server can send mail.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        email: { type: "object", properties: { to: { type: "string" }, reminders: { type: "boolean" }, digest: { type: "boolean" }, digestTime: { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" } }, additionalProperties: false },
+        test: { type: "boolean" }, digest: { type: "boolean" },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
 ];
 
@@ -95,6 +109,17 @@ function createMcpHandler(service, { integrations = null } = {}) {
           const r = await integrations.syncSources(ns, { only: Array.isArray(args.ids) ? args.ids : null });
           return toolResult(Object.assign({ ok: true }, r, { sources: integrations.view(await integrations.load(ns)).sources }));
         }
+        case "trellis_notifications": {
+          if (!integrations) return toolResult({ error: "e-mail notifications aren't available on this server" }, true);
+          if (args.email && typeof args.email === "object") await integrations.update(ns, c => { integrations.applyPatch(c, { email: args.email }); });
+          const out = {};
+          try {
+            if (args.test) out.test = await integrations.testMail(ns);
+            if (args.digest) out.digest = await integrations.sendDigest(ns, { force: true });
+          } catch (e) { if (e.status) return toolResult({ error: e.message, status: e.status }, true); throw e; } // 501: no SMTP on this server
+          const v = integrations.view(await integrations.load(ns));
+          return toolResult(Object.assign({ ok: true, smtpConfigured: v.smtpConfigured, email: v.email }, out));
+        }
         default:
           return null;
       }
@@ -124,7 +149,7 @@ function createMcpHandler(service, { integrations = null } = {}) {
           protocolVersion,
           capabilities: { tools: { listChanged: false } },
           serverInfo: SERVER_INFO,
-          instructions: "Trellis Sync: use trellis_get_data to read the user's Trellis snapshot and trellis_put_data to merge changes back (it merges, never overwrites). trellis_capture adds an Inbox task; trellis_search finds tasks and projects.",
+          instructions: "Trellis Sync: use trellis_get_data to read the user's Trellis snapshot and trellis_put_data to merge changes back (it merges, never overwrites). trellis_capture adds an Inbox task; trellis_search finds tasks and projects; trellis_notifications reads or changes e-mail reminders and the daily digest.",
         });
       }
       case "ping": return rpcResult(id, {});

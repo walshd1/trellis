@@ -377,6 +377,7 @@ function spSubtractRecent(t, sec) { if (!t) return; if (!t.tsd) t.tsd = Object.a
 /* ---------- tracking ---------- */
 function spStart(id, opts = {}) {
   let t = S.tasks[id]; if (!t || t.deletedAt) return;
+  if (typeof window.spStartGuard === "function" && window.spStartGuard(id, opts) === false) return; // js/wave5-data.js: Time tracking off blocks every start path (SP-TT14)
   const subs = spSubIds(t).map(x => S.tasks[x]).filter(x => !isDoneStatus(x));
   if (subs.length) t = subs[0];
   if (isDoneStatus(t)) reopenTask(t.id);
@@ -392,6 +393,7 @@ function spStart(id, opts = {}) {
   saveSettings();
   if (!opts.silent) toast(`Tracking time on “${t.title.slice(0, 40)}”`);
   spLive();
+  if (typeof window.spStarted === "function") window.spStarted(t.id, opts); // js/wave5-data.js: optional focus session (SP-F06)
 }
 function spStop(opts = {}) {
   const tr = S.settings.tracking; if (!tr) return;
@@ -425,7 +427,7 @@ function spTick(force) {
     if (st.idleOn && !SPX.idle && !spFocusing() && now - SPX.lastActivity >= Math.max(1, st.idleMin) * 60000) SPX.idle = { start: SPX.lastActivity, credited: true, taskId: tr.taskId };
     if (!SPX.idle) SPX.noBreak += dt;
     if (st.notifyEstimate && t.estimate && !t.estWarned && spOwnSec(t) >= t.estimate * 60) { t.estWarned = true; persistTask(t); toast(`You've reached the ${fmtEst(t.estimate)} estimate for “${t.title.slice(0, 40)}”.`); }
-    if (st.breakOn && !SPX.breakAlert && SPX.noBreak >= st.breakMin * 60 && SPX.noBreak >= SPX.snoozeUntil) { SPX.breakAlert = true; chime(); sysNotify("Time for a break", `You've been working for ${H(SPX.noBreak)} without a break.`); renderAlerts(); }
+    if (st.breakOn && !SPX.breakAlert && SPX.noBreak >= st.breakMin * 60 && SPX.noBreak >= SPX.snoozeUntil) { SPX.breakAlert = true; if (typeof spBreakAlertFx === "function") spBreakAlertFx(H(SPX.noBreak)); else { chime(); sysNotify("Time for a break", `You've been working for ${H(SPX.noBreak)} without a break.`); } renderAlerts(); }
     if (force || now - SPX.lastSave >= 10000) { SPX.lastSave = now; persistTask(t); persistSettings(); }
   } else if (now - SPX.untrackedSince >= st.breakReset * 60000 && SPX.noBreak) { SPX.noBreak = 0; SPX.breakAlert = false; SPX.snoozeUntil = 0; }
   if (!force) { spCounterTick(now); spCountdownCheck(now); spLive(); }

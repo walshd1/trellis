@@ -160,13 +160,31 @@ const T = async (id, fn, o = {}) => {
 
   /* IX-09 Every shipped language renders the main views without errors and translates the shell. */
   await T("IX-09", async ({ p, ev, ok, go, lang }) => {
-    const want = { es: "Hoy", de: "Heute", fr: "Aujourd’hui", "pt-BR": "Hoje", ar: "اليوم" };
+    const want = { es: "Hoy", de: "Heute", fr: "Aujourd’hui", "pt-BR": "Hoje", ar: "اليوم", it: "Oggi", nl: "Vandaag", pl: "Dzisiaj", ja: "今日", "zh-CN": "今天", ko: "오늘", ru: "Сегодня", tr: "Bugün", fa: "امروز" };
     for (const c of Object.keys(want)) {
       await lang(c);
       for (const r of ["focus", "today", "upcoming", "calendar", "projects", "settings/general"]) await go(r);
       await go("today"); ok((await p.textContent("#viewHead")).includes(want[c]), c + ": Today view title " + want[c]);
       ok(await ev(() => Object.keys(I18n.EN).filter(k => I18n.t(k) === k).length === 0), c + ": every key resolves");
     }
+  });
+
+  /* IX-10 Mindwtr 285: 15 languages in the picker (native names), Persian right-to-left, CJK quick-add dates and
+     locale formatting in the page. */
+  await T("IX-10", async ({ p, ev, ok, go, lang }) => {
+    await go("settings/appearance");
+    const opts = await ev(() => [...document.querySelector('#viewBody select[data-act-change="px-lang"]').options].map(o => o.value + "=" + o.textContent));
+    ok(opts.length === 16, "Automatic + 15 languages: " + opts.length);
+    ok(["Italiano", "Nederlands", "Polski", "日本語", "简体中文", "한국어", "Русский", "Türkçe", "فارسی"].every(x => opts.some(o => o.endsWith("=" + x))), "native names of the new languages");
+    await lang("fa");
+    ok(await ev(() => document.documentElement.dir === "rtl" && document.documentElement.lang === "fa"), "Persian: html dir=rtl lang=fa");
+    ok(/صندوق ورودی/.test(await p.textContent("#side")), "Persian sidebar");
+    await lang("ja");
+    ok(await ev(() => document.documentElement.dir === "ltr"), "Japanese: back to left-to-right");
+    ok(/インボックス/.test(await p.textContent("#side")), "Japanese sidebar");
+    ok(await ev(() => QuickAdd.parse("牛乳を買う明日", { now: new Date(2026, 10, 16, 10) }).due === "2026-11-17"), "Japanese quick-add 明日 without spaces uses the UI language");
+    ok(await ev(() => /年/.test(new Date(2026, 11, 31).toLocaleDateString(undefined, { dateStyle: "long" }))), "dates format in Japanese");
+    await lang("ru"); ok(await ev(() => I18n.t("io.go", { count: 5 }) === "Импортировать 5 задач" && I18n.t("io.go", { count: 3 }) === "Импортировать 3 задачи"), "Russian plural forms (few/many)");
   });
 
   console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `i18n-extra.smoke.js: ${n} checks passed`);

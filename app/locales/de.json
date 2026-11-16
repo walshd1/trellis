@@ -2521,5 +2521,7 @@
   "gx.srcTitle": "Issues und Microsoft-365-Aufgaben",
   "gx.autoTitle": "Automatische Synchronisierung auf dieser Seite",
   "ox.wsSearchAll": "Alle Arbeitsbereiche durchsuchen",
-  "io.expWsOnly": "Nur der geöffnete Arbeitsbereich (sonst alle Arbeitsbereiche)"
+  "io.expWsOnly": "Nur der geöffnete Arbeitsbereich (sonst alle Arbeitsbereiche)",
+  "ux.rt.table": "Tabelle (in einer Tabelle: Zeile hinzufügen)",
+  "ux.rt.image": "Bild aus den Anhängen"
 }

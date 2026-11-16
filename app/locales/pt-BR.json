@@ -2521,5 +2521,7 @@
   "gx.srcTitle": "Issues e tarefas do Microsoft 365",
   "gx.autoTitle": "Sincronização automática nesta página",
   "ox.wsSearchAll": "Pesquisar em todos os espaços de trabalho",
-  "io.expWsOnly": "Só o espaço de trabalho aberto (senão, todos os espaços de trabalho)"
+  "io.expWsOnly": "Só o espaço de trabalho aberto (senão, todos os espaços de trabalho)",
+  "ux.rt.table": "Tabela (dentro de uma tabela: adicionar uma linha)",
+  "ux.rt.image": "Imagem dos anexos"
 }

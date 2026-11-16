@@ -24,8 +24,12 @@ const TrellisSync = (() => {
   const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns",
     // js/org-extra.js: workspaces, label/tag details, tag order, Inbox sections, Forecast tag, holiday calendar
     "workspaces", "tagMeta", "tagOrder", "inboxSections", "forecastTag", "holidayCountry", "holidayDates",
+    // js/wave5-data.js: the quick-add syntax style, so the sync server parses captures (REST input, MCP, e-mail-in, webhook) the same way
+    "quickAddMode",
     // js/ui-extra.js: per-key shortcuts, list themes (My Day and other built-in lists), task editor layout, quick-add token switches
     "keyMap", "listThemes", "editorLayout", "qaTokens",
+    // js/wave5-big.js: plug-ins shared on purpose (each device still has to allow them), list background photos (small JPEGs)
+    "syncedPlugins", "bgPhotos",
     // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
     "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute",
     "language", "priorityStyle", "dateFormat", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats"];

@@ -44,7 +44,7 @@ const TASK_FIELDS = {
   energy: v => v === null || ["low", "medium", "high"].includes(v),
   assignee: v => typeof v === "string" && v.length <= 200,
   estimate: v => v === null || (typeof v === "number" && v >= 0),
-  start: dateOrNull, due: dateOrNull, end: dateOrNull, reviewAt: dateOrNull,
+  start: dateOrNull, due: dateOrNull, end: dateOrNull, reviewAt: dateOrNull, planned: dateOrNull, // planned = Todoist/Things "date" (app data model)
   relStart: v => v === null || (typeof v === "object" && !Array.isArray(v)),
   recurrence: v => v === null || (typeof v === "object" && !Array.isArray(v) && typeof v.freq === "string"),
   reminders: Array.isArray, steps: Array.isArray, links: Array.isArray, attachments: Array.isArray,
@@ -110,8 +110,8 @@ function assignNumber(s, t, now) {
 function quickAddOptions(s, now) {
   const st = s.settings || {};
   return {
-    mode: st.quickAddMode || "trellis", now,
-    projects: Object.values(s.projects || {}).filter(p => !p.deletedAt && p.status !== "archived").map(p => ({ id: p.id, name: p.name })),
+    mode: st.quickAddMode || "mindwtr", now, // the app's default style; settings.quickAddMode syncs (app/js/sync.js SYNC_KEYS)
+    projects: Object.values(s.projects || {}).filter(p => !p.deletedAt && p.status !== "archived").map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })),
     areas: (st.areas || []).map(a => ({ id: a.id, name: a.name })),
     people: (st.people || []).map(p => p.name),
     settings: { detectDates: st.detectDates !== false, cleanDates: st.cleanDates !== false, defaultDueTime: st.defaultDueTime || null, weekStart: st.weekStart || 1 },
@@ -123,7 +123,7 @@ function fieldsFromQuickAdd(s, input, now) {
   const p = QuickAdd.parse(String(input).trim(), quickAddOptions(s, now));
   const f = { title: p.title || String(input).trim() };
   if (p.newProjectName) f.projectId = createProject(s, { name: p.newProjectName.replace(/_/g, " ") }, now).id;
-  ["projectId", "areaId", "priority", "energy", "estimate", "start", "due", "end", "reviewAt", "recurrence", "notes", "status", "focused", "starred", "assignee"].forEach(k => { if (p[k] !== undefined && p[k] !== null) f[k] = p[k]; });
+  ["projectId", "sectionId", "areaId", "priority", "energy", "estimate", "start", "due", "planned", "end", "reviewAt", "recurrence", "notes", "status", "focused", "starred", "assignee"].forEach(k => { if (p[k] !== undefined && p[k] !== null) f[k] = p[k]; });
   if (p.contexts && p.contexts.length) f.contexts = p.contexts;
   if (p.tags && p.tags.length) f.tags = p.tags;
   if (p.links && p.links.length) f.links = p.links;
@@ -131,6 +131,17 @@ function fieldsFromQuickAdd(s, input, now) {
   if (p.myDay) f.myDay = Engine.ymd(now);
   if (f.recurrence && !f.recurrence.ends) f.recurrence.ends = { type: "never" };
   return { fields: f, explicitStatus: !!p.status, parsed: { chips: p.chips || [], warnings: p.warnings || [] } };
+}
+
+/** Fields for an Inbox capture (capture webhook, MCP trellis_capture, e-mail-in): the first line / subject is read with the
+ *  user's quick-add style (as typing it into the app's Inbox would); the task stays in the Inbox unless the text sets a status. */
+function captureFields(s, line, now) {
+  const text = String(line || "").trim();
+  if (!text) return { fields: { title: "", status: "inbox" } };
+  let r; try { r = fieldsFromQuickAdd(s, text, now); } catch { r = { fields: { title: text } }; }
+  const f = r.fields; if (!f.title) f.title = text;
+  if (!f.status) f.status = "inbox";
+  return { fields: f, parsed: r.parsed };
 }
 
 function createTask(s, fields, now, { explicitStatus = !!fields.status, id = null, createdAt = null, by = "api" } = {}) {
@@ -247,6 +258,6 @@ function deleteProject(s, id, now) {
 
 module.exports = {
   Engine, Recur, QuickAdd, STATUSES, HttpError, newId, blankTask, isDone, liveTasks,
-  cleanTaskFields, listTasks, listProjects, textMatch, getTask, getProject, fieldsFromQuickAdd, createTask,
+  cleanTaskFields, listTasks, listProjects, textMatch, getTask, getProject, fieldsFromQuickAdd, captureFields, quickAddOptions, createTask,
   completeTask, patchTask, archiveTask, deleteTask, createProject, patchProject, deleteProject,
 };

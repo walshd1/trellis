@@ -96,6 +96,7 @@ const IOX = (() => {
     p.mapping = [["Projects", "Projects (child projects keep their parent)"], ["Kanban buckets", "Sections"], ["Labels", "Tags"], ["Priority 1–5", "Priority 1–5"], ["Favorite", "Starred"], ["Repeat", "Repeat"], ["Reminders", "Reminders"], ["Subtask relations", "Subtasks"], ["Comments", "Notes"]];
     const byId = new Map(), tKey = new Map(), parents = [];
     let attachments = 0, otherRel = 0;
+    p.attachments = []; p.filters = []; // wave 5 (VK-S02): attachment files are copied from the ZIP and saved filters imported on apply
     list.forEach(vp => { const pr = project(p, vp.title, { notes: htmlText(vp.description), status: vp.is_archived || vp.archived ? "archived" : "active" }); if (vp.hex_color) pr.color = "#" + String(vp.hex_color).replace(/^#/, ""); byId.set(vp.id, pr); });
     list.forEach(vp => { const par = byId.get(vp.parent_project_id); if (par && par !== byId.get(vp.id)) byId.get(vp.id).parentKey = par.key; });
     list.forEach(vp => {
@@ -129,6 +130,7 @@ const IOX = (() => {
         }
         (vt.comments || []).forEach(c => addNote(t, `${(c.author && (c.author.name || c.author.username)) || "Comment"}: ${htmlText(c.comment)}`));
         attachments += (vt.attachments || []).length;
+        (vt.attachments || []).forEach(a => { const fl = (a && a.file) || {}; if (fl.id != null) p.attachments.push({ taskKey: t.key, fileId: String(fl.id), name: String(fl.name || "attachment-" + fl.id).slice(0, 200), type: fl.mime || "", size: +fl.size || 0 }); });
         const rel = vt.related_tasks || {};
         const par = (rel.parenttask || [])[0]; if (par) parents.push([t, String(par.id)]);
         Object.keys(rel).forEach(k => { if (k !== "parenttask" && k !== "subtask") otherRel += (rel[k] || []).length; });
@@ -136,9 +138,15 @@ const IOX = (() => {
       });
     });
     parents.forEach(([t, id]) => { if (tKey.has(id)) t.parentKey = tKey.get(id); });
-    if (attachments) p.warnings.push(`${plural(attachments, "attachment")} not imported (files stay in the Vikunja export).`);
+    const fromZip = Array.isArray(input) && input.some(x => x && x.zip);
+    if (attachments) p.warnings.push(fromZip ? `${plural(attachments, "attachment")}: the files in the ZIP are copied to the tasks (up to 5 MB each on this device).` : `${plural(attachments, "attachment")} not imported (choose the export ZIP to copy the files too).`);
     if (otherRel) p.warnings.push(`${plural(otherRel, "task relation")} other than subtasks not imported.`);
-    if (extra.some(f => /filters\.json$/i.test(f.name))) p.warnings.push("Saved filters in the export were not imported; recreate them as Trellis filters.");
+    const ff = extra.find(f => /filters\.json$/i.test(f.name));
+    if (ff) {
+      let fl = null; try { fl = parseJSON(ff.text); } catch (e) { fl = null; }
+      (Array.isArray(fl) ? fl : []).forEach(x => { const q = x && (typeof x.filters === "string" ? x.filters : x.filters && (x.filters.filter || x.filters.s)); if (x && x.title && q) p.filters.push({ name: String(x.title).slice(0, 80), query: String(q).slice(0, 1000), favorite: !!x.is_favorite }); });
+      p.warnings.push(p.filters.length ? `${plural(p.filters.length, "saved filter")} added to Filters.` : "The saved filters in the export couldn't be read.");
+    }
     return finish(p);
   }
 
@@ -653,7 +661,7 @@ const IOX = (() => {
     const dt = v => String(v || "").replace("T", " ");
     const row = (t, indent) => {
       const labels = (t.tags || []).concat(t.contexts || []).map(x => " @" + String(x).replace(/\s+/g, "_")).join("");
-      const date = opts.template ? "" : t.recurrence ? ruleText(t.recurrence) + (t.planned || t.due ? " starting " + dt(t.planned || t.due).slice(0, 10) : "") : dt(t.planned || t.due);
+      const date = opts.template ? "" : t.recurrence ? ruleText(t.recurrence) + (String(t.planned || t.due || "").length > 10 ? " at " + String(t.planned || t.due).slice(11, 16) : "") + (t.planned || t.due ? " starting " + dt(t.planned || t.due).slice(0, 10) : "") : dt(t.planned || t.due);
       const deadline = opts.template || !t.planned || !t.due ? "" : dt(t.due).slice(0, 10);
       const pr = t.priority >= 4 ? 4 : t.priority === 3 ? 3 : t.priority === 2 ? 2 : 1;
       rows.push(["task", String(t.title || "").replace(/\s+/g, " ").trim() + labels, String(t.notes || ""), String(pr), String(indent), "", opts.template ? "" : t.assignee || "", date, date ? "en" : "", "", t.estimate ? String(t.estimate) : "", t.estimate ? "minute" : "", deadline, deadline ? "en" : ""]);
@@ -765,6 +773,7 @@ if (typeof module !== "undefined") module.exports = IOX;
         const inner = await Zip.textFiles(f, /\.(json|md|markdown|ics|csv|txt|taskpaper)$/i);
         inner.forEach(x => out.push({ name: x.name, path: x.path, text: x.text, zip: f.name }));
       } else out.push({ name: f.name, path: rel, text: await f.text() });
+      if (/\.zip$/i.test(f.name)) out.forEach(x => { if (x.zip === f.name && !x.zipSrc) Object.defineProperty(x, "zipSrc", { value: f, enumerable: false }); }); // binary entries (Vikunja attachments)
     }
     return out;
   }
@@ -862,6 +871,25 @@ if (typeof module !== "undefined") module.exports = IOX;
       const child = S.tasks[tId[pt.key]]; if ((child.relations || []).some(r => r.kind === "parenttask")) return;
       relateTasks(tId[pt.parentKey], tId[pt.key], "subtask");
     });
+    // Saved filters (Vikunja filters.json): added unless a filter with the same name exists.
+    rec.filters = [];
+    (plan.filters || []).forEach(x => { if ((S.settings.filters || []).some(f => sameName(f.name, x.name))) return; const f = { id: newId(), name: x.name, query: x.query }; if (x.favorite) f.favorite = true; S.settings.filters = (S.settings.filters || []).concat([f]); rec.filters.push(f.id); });
+    if (rec.filters.length) saveSettings();
+    // Attachments (Vikunja export ZIP): copied into the attachment store of the new tasks.
+    if ((plan.attachments || []).length && opts.zip && typeof Zip !== "undefined" && typeof uploadFiles === "function") {
+      rec.attachments = 0;
+      rec.attachP = (async () => {
+        let entries = []; try { entries = await Zip.read(opts.zip); } catch (e) { return 0; }
+        const byName = new Map(); entries.forEach(en => { const b = en.name.split("/").pop(); if (!byName.has(b)) byName.set(b, en); });
+        for (const a of plan.attachments) {
+          const t = S.tasks[tId[a.taskKey]]; const en = byName.get(a.fileId); if (!t || !en || !rec.tasks.includes(t.id)) continue;
+          const before = (t.attachments || []).length;
+          try { await uploadFiles(t, [new File([en.data], a.name, { type: a.type || "application/octet-stream" })]); } catch (e) { continue; }
+          if (((S.tasks[t.id] || {}).attachments || []).length > before) rec.attachments++;
+        }
+        scheduleRender(); return rec.attachments;
+      })();
+    }
     return rec;
   }
   function undoImport(rec) {
@@ -869,10 +897,12 @@ if (typeof module !== "undefined") module.exports = IOX;
     rec.tasks.forEach(id => { if (S.tasks[id]) purgeTask(id); });
     rec.updated.forEach(old => { S.tasks[old.id] = old; saveTask(old); });
     rec.sections.forEach(({ pid, sid }) => { const p = S.projects[pid]; if (p && !Object.values(S.tasks).some(t => t.sectionId === sid && !t.deletedAt)) { p.sections = (p.sections || []).filter(s => s.id !== sid); saveProject(p); } });
+    if ((rec.filters || []).length) { S.settings.filters = (S.settings.filters || []).filter(f => !rec.filters.includes(f.id)); saveSettings(); }
     rec.projects.slice().reverse().forEach(id => { const p = S.projects[id]; if (p && !Object.values(S.tasks).some(t => t.projectId === id && !t.deletedAt)) { delete S.projects[id]; persistProject(p, true); } });
     scheduleRender();
   }
   W.applyPlan = applyPlan; W.undoImport = undoImport; W.parseKind = parseKind;
+  W.preview = () => preview(); // js/wave5-big.js: sign-in importers (Trello, Microsoft To Do) reuse the preview
 
   /* ---------- importers: preview modal ---------- */
   function preview() {
@@ -919,7 +949,7 @@ if (typeof module !== "undefined") module.exports = IOX;
     const pd = W.pending; if (!pd || pd.plan.error) return; W.pending = null;
     if (typeof recoverySnapshot === "function") recoverySnapshot("Before import");
     const src = pd.plan.src || SRC[pd.kind];
-    const rec = applyPlan(pd.plan, { update: pd.update, src, batch: newId() }); W.last = rec;
+    const rec = applyPlan(pd.plan, { update: pd.update, src, batch: newId(), zip: ((pd.files || []).find(f => f.zipSrc) || {}).zipSrc || null }); W.last = rec;
     const parts = [IT("rNew", "{count, plural, one {# task} other {# tasks}} added", { count: rec.tasks.length })];
     if (rec.updated.length) parts.push(IT("rUpd", "{n} updated", { n: rec.updated.length })); if (rec.skipped) parts.push(IT("rSkip", "{n} already there", { n: rec.skipped }));
     if (rec.projects.length) parts.push(IT("rProj", "{count, plural, one {# project} other {# projects}} created", { count: rec.projects.length }));
@@ -1018,7 +1048,7 @@ if (typeof module !== "undefined") module.exports = IOX;
     try { return await busy; } finally { busy = null; }
   }
   async function checkDue() {
-    if (typeof S === "undefined" || !S.ready) return null; const c = bkCfg(); if (!c.on) return null;
+    if (typeof S === "undefined" || !S.ready || window.W5B_SANDBOX) return null; const c = bkCfg(); if (!c.on) return null; // no backups of the sandbox (js/wave5-big.js)
     const last = (lpOk && lpGet("ioBackupAt", 0)) || 0;
     if (!IOX.backupDue(last, c.every, Date.now())) return null;
     return runBackup("auto");

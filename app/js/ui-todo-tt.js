@@ -329,6 +329,7 @@
   /* Ambient noise generated in the browser (no files): white, pink-ish "rain" and brown noise while a focus session runs. */
   const NOISE = { ctx: null, src: null, kind: null };
   function noiseBuffer(ac, kind) {
+    if (typeof w5uNoiseBuffer === "function") { const extra = w5uNoiseBuffer(ac, kind); if (extra) return extra; } // more ambient sounds (js/wave5-ui.js)
     const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0); let last = 0, b0 = 0, b1 = 0, b2 = 0;
     for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; if (kind === "brown") { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else if (kind === "rain") { b0 = 0.997 * b0 + 0.029 * w; b1 = 0.985 * b1 + 0.032 * w; b2 = 0.95 * b2 + 0.048 * w; d[i] = (b0 + b1 + b2 + w * 0.05) * 0.6; } else d[i] = w * 0.5; }
     return buf;
@@ -419,7 +420,7 @@
   /* Completion sound (Microsoft To Do). */
   function doneSound() {
     W.sounds++;
-    try { const AC2 = window.AudioContext || window.webkitAudioContext; const ac = (typeof AC !== "undefined" && AC) || (NOISE.ctx = NOISE.ctx || (AC2 ? new AC2() : null)); if (!ac) return; const t0 = ac.currentTime; [[660, 0], [990, 0.09]].forEach(([f, dt]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = "triangle"; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.18, t0 + dt + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.25); o.connect(g); g.connect(ac.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.3); }); } catch (e) {}
+    try { const AC2 = window.AudioContext || window.webkitAudioContext; const ac = (typeof AC !== "undefined" && AC) || (NOISE.ctx = NOISE.ctx || (AC2 ? new AC2() : null)); if (!ac) return; const t0 = ac.currentTime; const pitch = typeof w5uDonePitch === "function" ? w5uDonePitch() : 1; [[660, 0], [990, 0.09]].forEach(([f, dt]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = "triangle"; o.frequency.value = f * pitch; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.18, t0 + dt + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.25); o.connect(g); g.connect(ac.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.3); }); } catch (e) {}
   }
   COMPLETE_HOOKS.push(() => { if (S.settings.completeSound) doneSound(); });
 

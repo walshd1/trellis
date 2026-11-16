@@ -110,7 +110,7 @@
     let t = target.kind === "task" ? S.tasks[target.id] : null;
     if (target.kind === "capture") {
       const typed = ($1("#qa") || {}).value || "";
-      t = typed.trim() && typeof quickAdd === "function" ? quickAdd(typed.trim(), (typeof routeMeta === "function" && routeMeta().defaults) || {}) : null;
+      t = typed.trim() && typeof quickAdd === "function" ? quickAdd(typed.trim(), (typeof routeMeta === "function" && (routeMeta(S.route) || {}).defaults) || { status: "inbox" }) : null;
       if (t && t.id) { const qa = $1("#qa"); if (qa) qa.value = ""; } else t = createTask({ title: FD("recTitle", "Voice note {time}", { time: `${pad(stamp.getHours())}:${pad(stamp.getMinutes())}` }), status: "inbox" });
     }
     if (!t) return;

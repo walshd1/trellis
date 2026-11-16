@@ -146,24 +146,32 @@ function nsMap(xml) {
   while ((x = re.exec(xml))) m[x[1] || ""] = x[2];
   return m;
 }
-/** Requested properties inside the first <prop> element: [{ns, name}]. */
+/** Requested properties inside the first DAV:prop element: [{ns, name}]. Namespaces are resolved with XML scoping: a prefix
+ *  (or the default namespace) declared on an element applies to that element and its children only, so a body that
+ *  re-declares `d:` on one child element resolves that child under its own declaration. */
 function requestedProps(xml) {
-  const map = nsMap(xml);
-  const pm = /<(?:[\w.-]+:)?prop(?:\s[^>]*)?>([\s\S]*?)<\/(?:[\w.-]+:)?prop>/.exec(xml);
-  if (!pm) return null;
-  const out = []; const re = /<(?:([\w.-]+):)?([\w.-]+)(?:\s[^>]*?)?\/?>/g; let x;
-  const inner = pm[1];
-  let depth = 0;
-  // Only top-level children of <prop> are property names (calendar-data may have nested <comp>/<prop> children).
-  const tokens = inner.match(/<\/?(?:[\w.-]+:)?[\w.-]+(?:\s[^>]*?)?\/?>/g) || [];
+  const tokens = String(xml).replace(/<!--[\s\S]*?-->/g, "").replace(/<\?[\s\S]*?\?>/g, "").match(/<\/?(?:[\w.-]+:)?[\w.-]+(?:\s[^>]*?)?\/?>/g) || [];
+  const stack = [{}]; // namespace scopes
+  const resolve = (pre, scope) => (pre ? scope[pre] : scope[""]);
+  let inProp = -1; const out = [];
   for (const tok of tokens) {
-    const closing = tok.startsWith("</"), selfClose = tok.endsWith("/>");
-    if (closing) { depth--; continue; }
-    re.lastIndex = 0; const mm = re.exec(tok); if (!mm) continue;
-    if (depth === 0) out.push({ ns: map[mm[1] || ""] || "DAV:", name: mm[2] });
-    if (!selfClose) depth++;
+    if (tok.startsWith("</")) {
+      stack.pop();
+      if (inProp >= 0 && stack.length - 1 < inProp) return out; // left the <prop> element
+      continue;
+    }
+    const selfClose = tok.endsWith("/>");
+    const mm = /^<(?:([\w.-]+):)?([\w.-]+)/.exec(tok); if (!mm) continue;
+    const scope = Object.assign({}, stack[stack.length - 1]);
+    const re = /xmlns(?::([\w.-]+))?\s*=\s*["']([^"']*)["']/g; let x;
+    while ((x = re.exec(tok))) scope[x[1] || ""] = x[2];
+    const ns = resolve(mm[1], scope);
+    const depth = stack.length; // depth of this element (1 = root)
+    if (inProp < 0 && mm[2] === "prop" && (ns === "DAV:" || ns === undefined)) { inProp = depth; if (selfClose) return out; stack.push(scope); continue; }
+    if (inProp >= 0 && depth === inProp + 1) out.push({ ns: ns === undefined ? "DAV:" : ns, name: mm[2] });
+    if (!selfClose) stack.push(scope);
   }
-  return out;
+  return inProp >= 0 ? out : null;
 }
 const reportType = xml => { const m = /<(?:[\w.-]+:)?(calendar-query|calendar-multiget|sync-collection|principal-property-search|expand-property|free-busy-query|principal-search-property-set)\b/.exec(xml); return m ? m[1] : null; };
 const hrefs = xml => [...xml.matchAll(/<(?:[\w.-]+:)?href>\s*([^<]+?)\s*<\/(?:[\w.-]+:)?href>/g)].map(m => xmlUnesc(m[1]));

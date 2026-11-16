@@ -34,11 +34,12 @@ const TrellisPlatform = (() => {
     if (h.includes(":")) return h === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(h) || /^fe[89ab][0-9a-f]?:/.test(h);
     return false;
   }
-  /** Returns an error message, or "" when the URL is allowed. */
-  function checkUrl(raw) {
+  /** Returns an error message, or "" when the URL is allowed. allowInsecure: the user's "Allow insecure connections (HTTP)"
+   *  override (Mindwtr): plain http to any host (VPN / Tailscale names), used for sync servers only. */
+  function checkUrl(raw, allowInsecure) {
     let u; try { u = new URL(raw); } catch (e) { return "Enter a full address that starts with https://"; }
     if (u.protocol === "https:") return "";
-    if (u.protocol === "http:") return isPrivateHost(u.hostname) ? "" : "Use an https:// address. Plain http only works for addresses on your local network.";
+    if (u.protocol === "http:") return isPrivateHost(u.hostname) || allowInsecure ? "" : "Use an https:// address. Plain http only works for addresses on your local network, or turn on “Allow insecure connections (HTTP)”.";
     return "Enter a full address that starts with https://";
   }
 
@@ -270,7 +271,11 @@ const TrellisPlatform = (() => {
   const log = (...a) => { if (W.TRELLIS_DEBUG) console.log("[platform]", ...a); };
 
   /* ---------- per-device config (never synced) ---------- */
-  const CFG_KEY = "trellis-platform-v1";
+  /* Workspace isolation (js/storage.js wsPrefix, js/wave5-big.js): a workspace with its own sync target keeps its own copy of
+     this config and its own secrets; it starts from the shared config with sync turned off. Switching to or from it reloads. */
+  const WS_NS = (() => { try { const t = W.TrellisStorage || (typeof TrellisStorage !== "undefined" ? TrellisStorage : null); return t && t.meta && t.meta.wsPrefix ? t.meta.wsPrefix() : ""; } catch (e) { return ""; } })(); // eslint-disable-line no-undef
+  const CFG_KEY = "trellis-platform-v1" + (WS_NS ? ":" + WS_NS : "");
+  try { if (WS_NS && !W.localStorage.getItem(CFG_KEY)) { const o = JSON.parse(W.localStorage.getItem("trellis-platform-v1") || "null"); if (o) { delete o.sync; W.localStorage.setItem(CFG_KEY, JSON.stringify(o)); } } } catch (e) {}
   const defaults = () => ({
     deviceId: (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).replace(/[^a-z0-9]/g, ""),
     deviceName: "",
@@ -289,6 +294,7 @@ const TrellisPlatform = (() => {
   /* ---------- secrets: OS keychain (desktop), secure storage / Preferences (mobile) ---------- */
   const secrets = {
     async get(k) {
+      k = WS_NS + k;
       const e = env();
       try {
         if (e.tauri) return await invoke("secret_get", { key: k });
@@ -299,6 +305,7 @@ const TrellisPlatform = (() => {
     },
     async set(k, v) {
       if (v == null || v === "") return this.del(k);
+      k = WS_NS + k;
       const e = env();
       if (e.tauri) return invoke("secret_set", { key: k, value: v });
       const SS = capPlugin("SecureStoragePlugin"); if (SS) return SS.set({ key: k, value: v });
@@ -306,6 +313,7 @@ const TrellisPlatform = (() => {
       try { W.localStorage.setItem("trellis-secret:" + k, v); } catch (x) {}
     },
     async del(k) {
+      k = WS_NS + k;
       const e = env();
       try {
         if (e.tauri) return await invoke("secret_delete", { key: k });
@@ -471,7 +479,7 @@ const TrellisPlatform = (() => {
   async function webdavTransport() {
     const c = webdavCfg(); const base = c.url.trim().replace(/\/+$/, ""); const user = c.username; const pass = (await secrets.get("webdav-pass")) || c.password;
     if (!base) throw { code: "selection_required", message: "Enter your WebDAV address first." };
-    const bad = checkUrl(base); if (bad) throw { code: "selection_required", message: bad };
+    const bad = checkUrl(base, !!cfg.sync.allowInsecure); if (bad) throw { code: "selection_required", message: bad };
     const dir = /\/Trellis(%20| )Sync$/i.test(base) ? base.replace(/ /g, "%20") : `${base}/Trellis%20Sync`;
     const H = user || pass ? { Authorization: "Basic " + b64(`${user}:${pass || ""}`) } : {};
     const req = (method, url, extra = {}, body) => http(url, { method, headers: Object.assign({}, H, extra), body });
@@ -509,7 +517,7 @@ const TrellisPlatform = (() => {
     settingsHTML: () => { const c = webdavCfg(); return `<p class="muted pf-note">Use a WebDAV folder such as Nextcloud (Files → Settings → WebDAV), ownCloud, Synology or Fastmail. Create an app password rather than using your main password.${env().app ? "" : " In the browser the server must allow cross-origin requests; the desktop and mobile apps don't need that."}</p>
       <div class="fl-grid pf-grid"><label class="fl-field">WebDAV folder address<input class="ctl" type="url" placeholder="https://cloud.example.com/remote.php/dav/files/me/" value="${esc2(c.url)}" data-px-webdav="url" data-act-change="pf-webdav" data-k="url"></label>
       <label class="fl-field">Username<input class="ctl" autocomplete="username" value="${esc2(c.username)}" data-px-webdav="username" data-act-change="pf-webdav" data-k="username"></label>
-      <label class="fl-field">App password<input class="ctl" type="password" autocomplete="new-password" placeholder="${S_SET.has("webdav-pass") ? "Saved. Type to replace" : ""}" data-act-change="pf-secret" data-key="webdav-pass"></label></div>`; },
+      <label class="fl-field">App password<input class="ctl" type="password" autocomplete="new-password" placeholder="${S_SET.has("webdav-pass") ? "Saved. Type to replace" : ""}" data-act-change="pf-secret" data-key="webdav-pass"></label></div>${insecureHTML()}`; },
     sync: async (local, ctx) => runFiles(await webdavTransport(), local, ctx),
   });
 
@@ -599,20 +607,22 @@ const TrellisPlatform = (() => {
   async function selfHostedClient() {
     const baseUrl = (cfg.sync.selfhosted.url || "").trim().replace(/\/+$/, ""); const token = await secrets.get("selfhosted-token");
     if (!baseUrl) throw { code: "selection_required", message: "Enter your sync server address first." };
-    const bad = checkUrl(baseUrl); if (bad) throw { code: "selection_required", message: bad };
+    const bad = checkUrl(baseUrl, !!cfg.sync.allowInsecure); if (bad) throw { code: "selection_required", message: bad };
     const factory = typeof W.createSelfHostedProvider === "function" ? W.createSelfHostedProvider : (typeof TrellisSyncHttp !== "undefined" && TrellisSyncHttp.createSelfHostedProvider) || null; // eslint-disable-line no-undef
     if (factory) return factory({ baseUrl, token, fetch: env().app ? nativeFetch : undefined });
     const H = { Authorization: `Bearer ${token || ""}`, "Content-Type": "application/json" };
     const call = async (method, body) => { const r = await http(`${baseUrl}/v1/data`, { method, headers: H, body: body ? JSON.stringify(body) : null }); if (r.status === 401 || r.status === 403) throw { code: "needs_reauth", message: "The sync server rejected the token." }; if (r.status === 404) return null; if (r.status < 200 || r.status >= 300) throw { code: "server_unavailable", message: `Sync server error (HTTP ${r.status}).` }; return r.text ? JSON.parse(r.text) : null; };
     return { pull: async () => ({ snapshot: await call("GET"), etag: null }), push: s => call("PUT", s), health: async () => ({ ok: true }) };
   }
+  /** Mindwtr "Allow insecure connections (HTTP)": per device, off by default, with a warning while on. */
+  const insecureHTML = () => `<label class="switch"><input type="checkbox" ${cfg.sync.allowInsecure ? "checked" : ""} data-act-change="pf-set" data-k="sync.allowInsecure" data-type="bool"><span>Allow insecure connections (HTTP)<div class="sub">Lets this device use a plain http:// sync address on any host, such as a VPN or Tailscale name. Your tasks and access token then travel unencrypted: use it only on a network you trust. Local addresses work without it.</div></span></label>${cfg.sync.allowInsecure ? `<p class="px-msg err pf-note" role="alert">Insecure connections are allowed: anyone on the network path can read your tasks and token.</p>` : ""}`;
   const unwrapSnap = r => r && (r.format === "trellis-sync" ? r : (r.snapshot || r.merged || null));
   PROVIDERS.push({
     id: "selfhosted", label: "Trellis Sync Server (self-hosted)", kind: "server",
     available: () => true,
     settingsHTML: () => `<p class="muted pf-note">Run the Trellis Sync Server from the server/ folder on your own machine or VPS. Use https, or plain http only on your local network.${env().app ? "" : " In the browser the server must allow this site (CORS)."}</p>
       <div class="fl-grid pf-grid"><label class="fl-field">Server address<input class="ctl" type="url" placeholder="https://sync.example.com" value="${esc2(cfg.sync.selfhosted.url)}" data-act-change="pf-set" data-k="sync.selfhosted.url"></label>
-      <label class="fl-field">Access token<input class="ctl" type="password" placeholder="${S_SET.has("selfhosted-token") ? "Saved. Type to replace" : ""}" data-act-change="pf-secret" data-key="selfhosted-token"></label></div>
+      <label class="fl-field">Access token<input class="ctl" type="password" placeholder="${S_SET.has("selfhosted-token") ? "Saved. Type to replace" : ""}" data-act-change="pf-secret" data-key="selfhosted-token"></label></div>${insecureHTML()}
       <div class="pf-inline"><button type="button" class="btn sm" data-act="pf" data-do="selfhosted-test">Test connection</button></div>`,
     sync: async (local, ctx = {}) => {
       const c = await selfHostedClient();
@@ -969,7 +979,7 @@ const TrellisPlatform = (() => {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", onDomReady); else setTimeout(onDomReady, 0);
 
   return Object.assign({}, pure, {
-    env, config: () => cfg, saveConfig: saveCfg, secrets, http, nativeFetch, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
+    env, config: () => cfg, saveConfig: saveCfg, secrets, http, nativeFetch, selfHostedClient, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
     handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI, buildSnapshot: buildSnap, applySnapshot: applySnap,
   });
 })();

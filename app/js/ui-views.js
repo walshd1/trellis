@@ -309,7 +309,7 @@ BODY.progress = () => {
   const T = today(); const log = S.settings.log || {}; const goal = S.settings.dailyGoal || 5;
   const total = Object.values(log).reduce((a, b) => a + b, 0);
   let streak = 0; if (typeof goalStreak === "function") streak = goalStreak(log, goal, T); /* days off / vacation pause it (js/bench.js) */ else for (let d = (log[T] || 0) >= goal ? T : addDays(T, -1); (log[d] || 0) >= goal; d = addDays(d, -1)) streak++;
-  const karma = total * 5 + streak * 10; let lvl = LEVELS[0][1], nextAt = null;
+  const karma = Math.max(0, total * 5 + streak * 10 - (typeof karmaPenalty === "function" ? karmaPenalty() : 0)); let lvl = LEVELS[0][1], nextAt = null;
   LEVELS.forEach(([n, name], i) => { if (karma >= n) { lvl = name; nextAt = LEVELS[i + 1] ? LEVELS[i + 1][0] : null; } });
   const days = Array.from({ length: 7 }, (_, i) => addDays(T, i - 6)); const max = Math.max(goal, ...days.map(d => log[d] || 0));
   const spent = all().reduce((a, t) => a + (t.timeSpent || 0), 0);
@@ -319,7 +319,7 @@ BODY.progress = () => {
   <div class="stat"><div class="k">Focus time logged</div><div class="v mono">${fmtEst(spent) || "0m"}</div></div>
   <div class="stat"><div class="k">Growth level</div><div class="v">${lvl}</div><div class="k mono">${karma} pts${nextAt ? ` · ${nextAt - karma} to next` : ""}</div></div></div>
   <div class="card" style="margin-top:12px"><div class="section-t">Last 7 days</div><div class="week">${days.map(d => { const v = log[d] || 0; return `<div class="b"><em>${v}</em><i class="${v < goal ? "under" : ""}" style="height:${Math.round(v / max * 100)}%"></i><span>${parseYmd(d).toLocaleDateString(undefined, { weekday: "short" })}</span></div>`; }).join("")}</div>
-  <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Solid bars met your daily goal of ${goal}. Points: 5 per completed task, plus 10 per streak day.</p></div>${typeof progressExtrasHTML === "function" ? progressExtrasHTML() : ""}`;
+  <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Solid bars met your daily goal of ${goal}. Points: 5 per completed task, plus 10 per streak day${typeof karmaPenaltyNote === "function" ? karmaPenaltyNote() : "."}</p></div>${typeof progressExtrasHTML === "function" ? progressExtrasHTML() : ""}`;
 };
 
 /* ---------- Board (Mindwtr: Inbox, Next, Waiting, Someday, Done; manual order per column) ---------- */

@@ -33,26 +33,33 @@ function varsInto(s, out) {
 const vars = s => [...varsInto(String(s), new Set())].sort().join(",");
 
 const EN = JSON.parse(fs.readFileSync(path.join(ROOT, "locales/en.json"), "utf8"));
-const CODES = ["es", "de", "fr", "pt-BR", "ar"];
+const CODES = Embed.CODES; // every shipped non-English catalogue
+const NEW = ["it", "nl", "pl", "ja", "zh-CN", "ko", "ru", "tr", "fa"];
 const cats = {}; CODES.forEach(c => { cats[c] = JSON.parse(fs.readFileSync(path.join(ROOT, "locales", c + ".json"), "utf8")); });
 
 /* IX-U1: every shipped locale has every EN key, with the same placeholders and plural variables.
-   Keys that other modules add to EN after the last translation pass are in no locale yet: they fall back to English and
-   are listed as a note (translate them and run node scripts/i18n-embed.js). A key translated in one locale but missing
-   in another is an error. */
+   Strict: a key added to EN (js/i18n.js + locales/en.json) must be translated in every locale in the same change, or be
+   listed in locales/pending.json (exact key or "block.*"), which lets it fall back to English for now. Stale pending
+   entries (already translated everywhere, or no longer in EN) fail too, so the list cannot rot. */
+const PENDING = JSON.parse(fs.readFileSync(path.join(ROOT, "locales/pending.json"), "utf8")).keys || [];
+const isPending = k => PENDING.some(p => (p.endsWith("*") ? k.startsWith(p.slice(0, -1)) : k === p));
 T("IX-U1 every locale covers every EN key with identical placeholders", () => {
   const problems = [];
-  const untranslated = Object.keys(EN).filter(k => CODES.every(c => cats[c][k] === undefined));
-  if (untranslated.length) console.log(`  note: ${untranslated.length} EN keys added after the last translation pass fall back to English (${untranslated.slice(0, 8).join(", ")}${untranslated.length > 8 ? ", …" : ""})`);
   for (const c of CODES) {
-    const missing = Object.keys(EN).filter(k => cats[c][k] === undefined && !untranslated.includes(k));
-    if (missing.length) problems.push(`${c}: ${missing.length} missing (${missing.slice(0, 5).join(", ")})`);
+    const missing = Object.keys(EN).filter(k => cats[c][k] === undefined && !isPending(k));
+    if (missing.length) problems.push(`${c}: ${missing.length} EN keys missing (${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ", …" : ""}) — translate them in locales/${c}.json or list them in locales/pending.json`);
     for (const k of Object.keys(cats[c])) {
       if (EN[k] === undefined) { problems.push(`${c}: extra key ${k}`); continue; }
       if (vars(cats[c][k]) !== vars(EN[k])) problems.push(`${c} ${k}: {${vars(cats[c][k])}} vs EN {${vars(EN[k])}}`);
       if (!String(cats[c][k]).trim()) problems.push(`${c} ${k}: empty`);
     }
   }
+  for (const p of PENDING) {
+    const hit = Object.keys(EN).filter(k => (p.endsWith("*") ? k.startsWith(p.slice(0, -1)) : k === p));
+    if (!hit.length) problems.push(`pending.json: "${p}" matches no EN key`);
+    else if (hit.every(k => CODES.every(c => cats[c][k] !== undefined))) problems.push(`pending.json: "${p}" is translated everywhere; remove it`);
+  }
+  if (PENDING.length) console.log(`  note: ${PENDING.length} pending entries in locales/pending.json fall back to English`);
   assert.deepStrictEqual(problems, []);
 });
 
@@ -68,6 +75,7 @@ T("IX-U2 embedded catalogues match locales/*.json", () => {
 T("IX-U3 I18n lists and switches the shipped languages", () => {
   const codes = I18n.languages().map(l => l.code);
   for (const c of ["en"].concat(CODES)) assert.ok(codes.includes(c), "language " + c);
+  assert.strictEqual(CODES.length, 14, "14 languages besides English");
   assert.strictEqual(I18n.setLanguage("de"), "de"); assert.strictEqual(I18n.t("nav.inbox"), "Eingang");
   assert.strictEqual(I18n.t("toast.subtasksMoved", { count: 2 }), "2 Unteraufgaben mit verschoben");
   assert.strictEqual(I18n.setLanguage("es"), "es"); assert.strictEqual(I18n.t("nav.today"), "Hoy");
@@ -77,15 +85,21 @@ T("IX-U3 I18n lists and switches the shipped languages", () => {
   assert.strictEqual(I18n.t("no.such.key"), "no.such.key");
   const names = Object.fromEntries(I18n.languages().map(l => [l.code, l.name]));
   assert.deepStrictEqual([names.de, names.es, names.fr, names.ar], ["Deutsch", "Español", "Français", "العربية"]);
+  assert.deepStrictEqual(NEW.map(c => names[c]), ["Italiano", "Nederlands", "Polski", "日本語", "简体中文", "한국어", "Русский", "Türkçe", "فارسی"], "native names");
+  const today = { it: "Oggi", nl: "Vandaag", pl: "Dzisiaj", ja: "今日", "zh-CN": "今天", ko: "오늘", ru: "Сегодня", tr: "Bugün", fa: "امروز" };
+  for (const c of NEW) { assert.strictEqual(I18n.setLanguage(c), c); assert.strictEqual(I18n.t("nav.today"), today[c], c); assert.notStrictEqual(I18n.t("ux.f.notes"), "Notes", c + " covers the late blocks"); }
+  assert.deepStrictEqual(I18nX.LANGS.filter(l => l[2] === "rtl").map(l => l[0]), ["ar", "fa"], "Arabic and Persian are right-to-left");
   assert.strictEqual(I18n.setLanguage("auto"), "en", "automatic resolves to the browser language (none in Node → English)");
 });
 
 /* IX-U4: language resolution and first day of the week per locale. */
 T("IX-U4 resolve language codes and week starts", () => {
   assert.strictEqual(I18nX.resolve("de-AT"), "de"); assert.strictEqual(I18nX.resolve("pt-PT"), "pt-BR"); assert.strictEqual(I18nX.resolve("es-MX"), "es");
-  assert.strictEqual(I18nX.resolve("ar-EG"), "ar"); assert.strictEqual(I18nX.resolve("ja"), "en"); assert.strictEqual(I18nX.resolve("auto"), "en");
+  assert.strictEqual(I18nX.resolve("ar-EG"), "ar"); assert.strictEqual(I18nX.resolve("ja"), "ja"); assert.strictEqual(I18nX.resolve("auto"), "en");
+  assert.strictEqual(I18nX.resolve("zh-TW"), "zh-CN"); assert.strictEqual(I18nX.resolve("fa-IR"), "fa"); assert.strictEqual(I18nX.resolve("pl-PL"), "pl"); assert.strictEqual(I18nX.resolve("sv"), "en");
   assert.strictEqual(I18nX.weekStartFor("de"), 1); assert.strictEqual(I18nX.weekStartFor("fr"), 1); assert.strictEqual(I18nX.weekStartFor("en-US"), 0);
   assert.strictEqual(I18nX.weekStartFor("pt-BR"), 0); assert.strictEqual(I18nX.weekStartFor("ar"), 6);
+  assert.strictEqual(I18nX.weekStartFor("fa"), 6); assert.strictEqual(I18nX.weekStartFor("ja"), 0); assert.strictEqual(I18nX.weekStartFor("ru"), 1); assert.strictEqual(I18nX.weekStartFor("it"), 1);
 });
 
 /* IX-U5: wall-clock time in another zone (Settings → Time zone). */
@@ -120,6 +134,51 @@ T("IX-U6 localized quick-add date words", () => {
   assert.strictEqual(due("Buy milk tomorrow", "de")[0], "2026-11-17");
   assert.strictEqual(due("Milch kaufen morgen", "en")[0], null);
   assert.strictEqual(due("Milch kaufen morgen", undefined)[0], null);
+});
+
+/* IX-U7 (Mindwtr 285): plural forms follow Intl.PluralRules per language (Polish/Russian one/few/many, CJK one form). */
+T("IX-U7 plural rules per language", () => {
+  const t = (c, k, n) => { I18n.setLanguage(c); return I18n.t(k, { count: n }); };
+  assert.deepStrictEqual([1, 3, 5, 22, 25].map(n => t("pl", "io.go", n)), ["Importuj 1 zadanie", "Importuj 3 zadania", "Importuj 5 zadań", "Importuj 22 zadania", "Importuj 25 zadań"]);
+  assert.deepStrictEqual([1, 2, 5, 21, 11].map(n => t("ru", "io.go", n)), ["Импортировать 1 задачу", "Импортировать 2 задачи", "Импортировать 5 задач", "Импортировать 21 задачу", "Импортировать 11 задач"]);
+  assert.deepStrictEqual([1, 7].map(n => t("ja", "io.go", n)), ["1 件のタスクをインポート", "7 件のタスクをインポート"]);
+  assert.deepStrictEqual([1, 4].map(n => t("it", "tt.cdLeft", n)), ["Manca 1 giorno", "Mancano 4 giorni"]);
+  assert.deepStrictEqual([1, 4].map(n => t("nl", "sync.devices", n)), ["1 apparaat", "4 apparaten"]);
+  assert.strictEqual(t("tr", "sync.conflicts", 0), "Çakışma yok", "=0 branch kept");
+  // every plural message in a Polish/Russian catalogue has the few and many forms its numbers need
+  for (const c of ["pl", "ru"]) for (const [k, v] of Object.entries(cats[c])) if (/plural,/.test(v) && /\bone\s*\{/.test(v)) assert.ok(/\bfew\s*\{/.test(v) && /\bmany\s*\{/.test(v), `${c} ${k} lacks few/many`);
+  I18n.setLanguage("en");
+});
+
+/* IX-U8 (Mindwtr 285): quick-add date words for the new languages; CJK has no spaces between words. */
+T("IX-U8 quick-add date words in Italian, Dutch, Polish, Russian, Turkish, Persian, Japanese, Chinese, Korean", () => {
+  const now = new Date(2026, 10, 16, 10, 0); // Monday
+  const due = (text, lang, mode) => { const r = QuickAdd.parse(text, { now, lang, mode: mode || "mindwtr" }); return [r.due || r.planned || null, r.title]; };
+  const cases = [
+    ["it", "Comprare il pane domani", "2026-11-17", "Comprare il pane"], ["it", "Riunione lunedì prossimo", "2026-11-23"], ["it", "Pagare tra 3 giorni", "2026-11-19"], ["it", "Rapporto la settimana prossima", "2026-11-23"], ["it", "Cena venerdì", "2026-11-20"],
+    ["nl", "Melk kopen morgen", "2026-11-17", "Melk kopen"], ["nl", "Vergadering volgende maandag", "2026-11-23"], ["nl", "Betalen over 2 weken", "2026-11-30"], ["nl", "Rapport overmorgen", "2026-11-18"],
+    ["pl", "Kupić mleko jutro", "2026-11-17", "Kupić mleko"], ["pl", "Spotkanie w przyszły piątek", "2026-11-20"], ["pl", "Zapłacić za 3 dni", "2026-11-19"], ["pl", "Raport pojutrze", "2026-11-18"], ["pl", "Zadzwonić dziś", "2026-11-16"],
+    ["ru", "Купить молоко завтра", "2026-11-17", "Купить молоко"], ["ru", "Встреча в следующую пятницу", "2026-11-20"], ["ru", "Оплатить через 3 дня", "2026-11-19"], ["ru", "Отчёт послезавтра", "2026-11-18"], ["ru", "Позвонить во вторник", "2026-11-17"], ["ru", "Купить хлеб Завтра", "2026-11-17"],
+    ["tr", "Süt al yarın", "2026-11-17", "Süt al"], ["tr", "Toplantı gelecek cuma", "2026-11-20"], ["tr", "Fatura 3 gün sonra", "2026-11-19"], ["tr", "Rapor haftaya", "2026-11-23"], ["tr", "Toplantı cumartesi", "2026-11-21"], ["tr", "Rapor cumaya", "2026-11-20"],
+    ["fa", "خرید شیر فردا", "2026-11-17", "خرید شیر"], ["fa", "جلسه پس‌فردا", "2026-11-18"], ["fa", "پرداخت ۳ روز دیگر", "2026-11-19"], ["fa", "جلسه سه‌شنبه", "2026-11-17"], ["fa", "جلسه سه شنبه", "2026-11-17"], ["fa", "تماس شنبه", "2026-11-21"], ["fa", "گزارش هفته بعد", "2026-11-23"],
+    ["ja", "牛乳を買う明日", "2026-11-17", "牛乳を買う"], ["ja", "レポート明後日", "2026-11-18"], ["ja", "支払い3日後", "2026-11-19"], ["ja", "会議来週の金曜日", "2026-11-27"], ["ja", "会議金曜日", "2026-11-20"], ["ja", "提出明日までに", "2026-11-17", "提出"],
+    ["zh-CN", "买牛奶明天", "2026-11-17", "买牛奶"], ["zh-CN", "开会下周五", "2026-11-27"], ["zh-CN", "付款3天后", "2026-11-19"], ["zh-CN", "交报告两周后", "2026-11-30"], ["zh-CN", "报告后天", "2026-11-18"],
+    ["ko", "우유 사기 내일", "2026-11-17", "우유 사기"], ["ko", "회의 다음 주 금요일", "2026-11-27"], ["ko", "결제 3일 후", "2026-11-19"], ["ko", "보고서 내일까지", "2026-11-17", "보고서"], ["ko", "보고서 모레", "2026-11-18"],
+  ];
+  for (const [lang, text, want, title] of cases) {
+    const [d, t] = due(text, lang); assert.strictEqual(d && d.slice(0, 10), want, `${lang} "${text}" → ${d}`);
+    if (title) assert.strictEqual(t, title, `${lang} "${text}" title`); else assert.ok(t && t.length < text.length, `date words removed from "${t}"`);
+  }
+  // CJK in the other quick-add styles: date words anywhere, even with no spaces, and no gap is left behind
+  assert.deepStrictEqual(due("明日牛乳を買う", "ja", "trellis"), ["2026-11-17", "牛乳を買う"]);
+  assert.deepStrictEqual(due("牛乳を明日買う", "ja", "ticktick"), ["2026-11-17", "牛乳を買う"]);
+  assert.deepStrictEqual(due("明天买牛奶", "zh-CN", "todoist"), ["2026-11-17", "买牛奶"]);
+  assert.strictEqual(due("Spesa domani", "it", "vikunja")[0], "2026-11-17");
+  assert.strictEqual(QuickAdd.parseDate("завтра 15:00", now, { lang: "ru" }), "2026-11-17T15:00", "parseDate with time");
+  // English keeps working; words of another language stay literal without it
+  assert.strictEqual(due("Buy milk tomorrow", "ja")[0], "2026-11-17");
+  assert.strictEqual(due("牛乳を買う明日", "en")[0], null);
+  assert.strictEqual(due("Kupić mleko jutro", "ru")[0], null);
 });
 
 console.log(fails.length ? `\n${fails.length} failed, ${n} passed` : `i18n-extra.test.js: ${n} checks passed`);

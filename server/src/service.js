@@ -96,7 +96,9 @@ function createService(store, config, clock = () => new Date()) {
         const ms = /^\d+$/.test(String(recordedAt)) ? Number(recordedAt) : Date.parse(recordedAt);
         if (Number.isFinite(ms) && ms <= now.getTime()) createdAt = ms;
       }
-      const task = T.createTask(s, { title: first.trim().slice(0, 500), notes: rest.length ? text : "", status: "inbox" }, now, { explicitStatus: true, id: captureId, createdAt, by: "capture" });
+      const { fields } = T.captureFields(s, first.trim().slice(0, 500), now); // first line read with the user's quick-add style
+      if (!fields.title) fields.title = "Voice note";
+      const task = T.createTask(s, Object.assign(fields, { notes: rest.length ? text : (fields.notes || "") }), now, { explicitStatus: true, id: captureId, createdAt, by: "capture" });
       if (attachment) task.attachments = (task.attachments || []).concat([Object.assign({ addedAt: now.getTime() }, attachment)]);
       return { task, replayed: false };
     });
@@ -106,7 +108,8 @@ function createService(store, config, clock = () => new Date()) {
   async function emailIn(ns, { title, notes = "", captureId = null }) {
     return mutate(ns, (s, now) => {
       if (captureId && s.tasks && s.tasks[captureId]) return { __noWrite: true, value: { task: s.tasks[captureId], replayed: true } };
-      const task = T.createTask(s, { title, notes, status: "inbox" }, now, { explicitStatus: true, id: captureId, by: "email" });
+      const { fields } = T.captureFields(s, title, now); // the subject is read with the user's quick-add style
+      const task = T.createTask(s, Object.assign(fields, { title: fields.title || title, notes: [fields.notes, notes].filter(Boolean).join("\n\n") }), now, { explicitStatus: true, id: captureId, by: "email" });
       return { task, replayed: false };
     });
   }

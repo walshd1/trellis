@@ -3,7 +3,7 @@
 A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 22 process with no npm dependencies. It stores each account as a JSON file on disk and offers:
 
 - **Snapshot sync** (`GET`/`PUT /v1/data`). The server merges each upload into its own copy with the same merge code the Trellis apps use (`vendor/sync.js`). It never overwrites blindly.
-- **REST convenience API** for tasks, projects and search. Completing a task follows Trellis's own completion and recurrence rules, and `input` is parsed with the Trellis quick-add parser.
+- **REST convenience API** for tasks, projects and search. Completing a task follows Trellis's own completion and recurrence rules, and `input` is parsed with the Trellis quick-add parser in the user's quick-add style (the app's Settings → Quick add, synced as `settings.quickAddMode`; default Mindwtr: `@context`, `#tag`, `+Project`). The capture webhook, `trellis_capture` and e-mail-in read the first line / subject the same way (the task stays in the Inbox).
 - **Capture webhook** (`POST /v1/capture`), with optional capture-only tokens for watches, Shortcuts and automations.
 - **Email-in capture** (`POST /v1/email-in/<secret>`): forward mail to an inbound-mail service (Cloudflare Email Workers, Mailgun, Postmark, SendGrid) and each message becomes an Inbox task.
 - **Attachments** stored in each account's namespace, with orphan cleanup.
@@ -188,6 +188,7 @@ The endpoint uses MCP Streamable HTTP (protocol `2025-06-18`, also `2025-03-26` 
 - `trellis_put_data`: takes `{snapshot, ifMatch?}`, merges it, and returns stats.
 - `trellis_capture`: takes `{text}`.
 - `trellis_search`: takes `{query, limit?}`.
+- `trellis_notifications`: takes `{email?: {to, reminders, digest, digestTime}, test?, digest?}`; reads or changes the account's [e-mail notifications](#e-mail-reminders-and-daily-digest) (the app's Settings → Reminders → E-mail notifications uses it on claude.ai).
 - `trellis_sync_sources`: takes `{sources?, ids?}`; fetches the configured [task sources](#task-sources-github-gitlab-microsoft-365) on the server and returns per-source counts (tokens are never echoed).
 
 To revoke the connector, call `DELETE /v1/mcp-url`; `POST` issues a new URL. Requests that carry an `Origin` header must come from claude.ai or claude.com, or from an origin in `TRELLIS_SYNC_CORS_ORIGINS`.
@@ -247,7 +248,7 @@ Add a CalDAV account with the server address (`https://sync.example.com/`, or `h
 
 ## E-mail reminders and daily digest
 
-Set the `TRELLIS_SYNC_SMTP_*` variables, then each account opts in:
+Set the `TRELLIS_SYNC_SMTP_*` variables, then each account opts in, in the app (Settings → Reminders → E-mail notifications) or with the API:
 
 ```bash
 curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -255,8 +256,8 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 curl -X POST -H "Authorization: Bearer $TOKEN" https://sync.example.com/v1/integrations/email/test
 ```
 
-- **Reminders**: every task reminder (absolute, or relative to a timed due / start / end) that comes due is e-mailed once, within two hours of its time; several due at once share one message.
-- **Daily digest**: at `digestTime` (server `TZ`) once a day, a list of overdue and due-today open tasks (tasks in on-hold or someday projects are left out). Nothing is sent on days with neither.
+- **Reminders**: every task reminder (absolute, or relative to a timed due / start / end), and a timed planned date (the Todoist-style date), that comes due is e-mailed once, within two hours of its time; several due at once share one message.
+- **Daily digest**: at `digestTime` (server `TZ`) once a day, a list of overdue and due-today open tasks; a task without a deadline counts by its planned date (planned today or earlier is listed for today; past planned dates are overdue when the user treats them so, the default in the Todoist style). Tasks in on-hold or someday projects are left out. Nothing is sent on days with neither.
 - Messages are plain text, `Auto-Submitted: auto-generated`, with a line saying how to turn them off. Encrypted accounts get no e-mail (the server can't read them).
 
 ## Task sources (GitHub, GitLab, Microsoft 365)
@@ -278,9 +279,9 @@ curl -X POST -H "Authorization: Bearer $TOKEN" https://sync.example.com/v1/integ
 | --- | --- | --- |
 | `github` | `GET /issues?filter=assigned&state=all` (pull requests skipped; `baseUrl` for GitHub Enterprise, e.g. `https://ghe.example.com/api/v3`) | closes the issue |
 | `gitlab` | `GET /api/v4/issues?scope=assigned_to_me&state=all` (`PRIVATE-TOKEN`) | closes the issue |
-| `mstodo` | Microsoft To Do lists and tasks (title, notes, due, importance, categories, checklist) | marks it completed |
+| `mstodo` | Microsoft To Do lists and tasks (title, notes, due, importance, categories, checklist) | marks it completed; also two-way: renames, notes / due / priority edits, new tasks in the source's project and deletions are written to To Do |
 | `outlookMail` | flagged messages (`flag/flagStatus ne 'notFlagged'`) as tasks with an "Open in Outlook" link | marks the flag complete |
-| `planner` | Planner tasks assigned to you | sets 100 % (with the task's ETag) |
+| `planner` | Planner tasks assigned to you | sets 100 % (with the task's ETag); title / due / priority edits are written back too |
 
 On every sync, remote changes (title, due date, closed / reopened) update the task; a task completed or reopened in Trellis after the item's last change is written back; when both changed, the newer change wins. Microsoft Graph tokens expire after about an hour: save a `refreshToken` and `clientId` (public client, `offline_access` scope) and the server refreshes it. The MCP tool `trellis_sync_sources` does the same (optionally saving `sources` first), so the claude.ai page can start it through the "Trellis Sync" connector. `sourcesAuto` (minutes, ≥ 5) syncs on a schedule.
 

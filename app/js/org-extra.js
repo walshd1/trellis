@@ -623,7 +623,13 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   /* ======================================================================
      4. Forecast tag (OmniFocus): tasks with the tag show in Forecast today
      ====================================================================== */
-  const forecastTagged = T => { const g = S.settings.forecastTag; if (!g) return []; return heldOut(areaFiltered(all()).filter(t => isOpen(t) && t.status !== "reference" && tagHas(t, g))); };
+  // Only available actions (OmniFocus): a deferred action (own start later, or a deferred project) or one later in a sequence stays out.
+  const forecastTagged = T => {
+    const g = S.settings.forecastTag; if (!g) return [];
+    const later = Engine.laterMap(S.projects, all()); const now = typeof nowStr === "function" ? nowStr() : T;
+    const deferred = t => !!t.start && (t.start.length > 10 ? t.start > now : t.start > T);
+    return heldOut(areaFiltered(all()).filter(t => isOpen(t) && t.status !== "reference" && t.status !== "someday" && tagHas(t, g) && !deferred(t) && !later.has(t.id) && !(later.deferred && later.deferred.has(t.id))));
+  };
   if (typeof forecastData === "function") forecastData = (orig => function () { // eslint-disable-line no-global-assign
     const F = orig.apply(this, arguments); const day = F.day;
     F.day = d => { const x = day(d); if (d === F.T && S.settings.forecastTag) { const have = new Set([...x.due, ...x.planned, ...x.defer].map(t => t.id)); x.planned = x.planned.concat(forecastTagged(F.T).filter(t => !have.has(t.id))); } return x; };
@@ -803,7 +809,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     if (host && !host.querySelector(".ox-pbtns")) host.insertAdjacentHTML("afterbegin", `<span class="ox-pbtns"><button type="button" class="btn sm ${u.pcom ? "on" : ""}" data-act="ox-pcomments" aria-pressed="${!!u.pcom}" aria-label="${esc(IT("pcomLabel", "Project comments"))}">${ic("note")}${esc(IT("pcomBtn", "Comments"))}${nC ? ` <span class="n">${nC}</span>` : ""}</button><button type="button" class="btn sm ${u.bm ? "on" : ""}" data-act="ox-bookmarks" aria-pressed="${!!u.bm}">${ic("link")}${esc(IT("bmBtn", "Bookmarks"))}</button>${multi() ? moveSelHTML("project", p.id, wsOf(p)) : ""}</span>`);
     const vb = $("#viewBody"); if (!vb || vb.querySelector(".ox-bmbar")) return;
     let h = "";
-    if (nB || u.bm) h += `<div class="ox-bmbar" role="list" aria-label="${esc(IT("bmBar", "Project bookmarks"))}">${ic("link")}${(p.bookmarks || []).map((b, i) => `<span class="ox-bm" role="listitem"><a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" data-act="ox-bm-open" title="${esc(b.url)}">${esc(b.title)}</a>${u.bm && !ro ? `<button type="button" class="icon-btn sm" data-act="ox-bm-move" data-id="${esc(p.id)}" data-v="${esc(b.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="${esc(IT("bmLeft", "Move bookmark left"))}">‹</button><button type="button" class="icon-btn sm" data-act="ox-bm-del" data-id="${esc(p.id)}" data-v="${esc(b.id)}" aria-label="${esc(IT("bmDel", "Remove bookmark {name}", { name: b.title }))}">${ic("x")}</button>` : ""}</span>`).join("")}${!nB ? `<span class="muted ox-small">${esc(IT("bmEmpty", "No bookmarks yet. Add links to documents, boards or folders this project uses."))}</span>` : ""}</div>`;
+    if (nB || u.bm) h += `<div class="ox-bmbar" role="list" aria-label="${esc(IT("bmBar", "Project bookmarks"))}">${ic("link")}${(p.bookmarks || []).map((b, i) => `<span class="ox-bm" role="listitem">${b.kind && b.kind !== "link" && typeof window.w5bBookmarkHTML === "function" ? window.w5bBookmarkHTML(p, b) : `<a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" data-act="ox-bm-open" title="${esc(b.url)}">${esc(b.title)}</a>`}${u.bm && !ro ? `<button type="button" class="icon-btn sm" data-act="ox-bm-move" data-id="${esc(p.id)}" data-v="${esc(b.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="${esc(IT("bmLeft", "Move bookmark left"))}">‹</button><button type="button" class="icon-btn sm" data-act="ox-bm-del" data-id="${esc(p.id)}" data-v="${esc(b.id)}" aria-label="${esc(IT("bmDel", "Remove bookmark {name}", { name: b.title }))}">${ic("x")}</button>` : ""}</span>`).join("")}${!nB ? `<span class="muted ox-small">${esc(IT("bmEmpty", "No bookmarks yet. Add links to documents, boards or folders this project uses."))}</span>` : ""}</div>`;
     if (u.bm && !ro) h += `<form class="fl-inline ox-bmform" data-form="ox-bm-add" data-id="${esc(p.id)}" autocomplete="off"><input class="ctl sm" name="url" placeholder="${esc(IT("bmUrl", "https://…"))}" aria-label="${esc(IT("bmUrlLabel", "Bookmark link"))}"><input class="ctl sm" name="title" placeholder="${esc(IT("bmTitle", "Title (optional)"))}" aria-label="${esc(IT("bmTitleLabel", "Bookmark title"))}"><button class="btn sm">${ic("plus")}${esc(IT("bmAdd", "Add bookmark"))}</button></form>`;
     if (u.pcom) {
       const cs = (p.comments || []).slice().sort((a, b) => a.at - b.at);
@@ -870,7 +876,7 @@ trellis.command("count", "Count open tasks", async () => {
   trellis.toast(tasks.length + " open tasks");
 });
 trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: " + t.title; });`;
-  function srcdoc(code) { const safe = String(code).replace(/<\/script/gi, "<\\/script"); return `<!doctype html><html><head><meta charset="utf-8"><style>body{font:13px system-ui,sans-serif;margin:8px;color:#333;background:#fff}</style></head><body><script>${BOOT}<\/script><script>${safe}<\/script></body></html>`; }
+  function srcdoc(code) { const safe = String(code).replace(/<\/script/gi, "<\\/script"); return `<!doctype html><html><head><meta charset="utf-8"><style>body{font:13px system-ui,sans-serif;margin:8px;color:#333;background:#fff}</style></head><body><script>${BOOT}${String(window.OXPLG_BOOT || "").replace(/<\/script/gi, "<\\/script")}<\/script><script>${safe}<\/script></body></html>`; }
   function host() {
     let h = document.getElementById("oxPluginHost");
     if (!h) { h = document.createElement("div"); h.id = "oxPluginHost"; h.hidden = true; h.setAttribute("aria-label", IT("plgPanels", "Plugin panels")); document.body.appendChild(h); }
@@ -884,9 +890,10 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   }
   function stopPlugin(id) { const r = running[id]; if (r) { r.frame.remove(); delete running[id]; } }
   function syncPlugins() {
-    const s = pstate(); const want = new Set(s.enabled ? s.list.filter(p => p.on).map(p => p.id) : []);
+    const s = pstate(); const list = s.list.concat(typeof window.OXPLG_EXTRA === "function" ? window.OXPLG_EXTRA() : []); // + plug-ins shared through sync that this device allowed (js/wave5-big.js)
+    const want = new Set(s.enabled ? list.filter(p => p.on).map(p => p.id) : []);
     Object.keys(running).forEach(id => { if (!want.has(id)) stopPlugin(id); });
-    s.list.forEach(p => { if (want.has(p.id) && !running[p.id]) startPlugin(p); });
+    list.forEach(p => { if (want.has(p.id) && !running[p.id]) startPlugin(p); });
   }
   const API = {
     "tasks.list": ([q]) => { let list = all(); if (q) { const f = compileFilter(String(q)); list = list.filter(f.test); } return list.slice(0, 500).map(t => OrgX.pluginTask(t, S.projects)); },
@@ -904,7 +911,8 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     if (!pstate().enabled) return reply({ error: "plugins are turned off" });
     const now = Date.now(); if (now - r.windowStart > 1000) { r.windowStart = now; r.calls = 0; } if (++r.calls > 60) return reply({ error: "too many calls" });
     const fn = own(API, d.oxCall) ? API[d.oxCall] : null; if (!fn) return reply({ error: "unknown call " + String(d.oxCall).slice(0, 40) });
-    try { const args = Array.isArray(d.args) ? d.args.slice(0, 3) : []; reply({ result: JSON.parse(JSON.stringify(fn(args, r) ?? null)) }); } catch (err) { reply({ error: String(err && err.message || err).slice(0, 300) }); }
+    const fail = err => reply({ error: String(err && err.message || err).slice(0, 300) });
+    try { const args = Array.isArray(d.args) ? d.args.slice(0, 3) : []; Promise.resolve(fn(args, r)).then(v => reply({ result: JSON.parse(JSON.stringify(v ?? null)) }), fail); } catch (err) { fail(err); } // calls may answer later (dialogs)
   });
   COMPLETE_HOOKS.push(t => { Object.values(running).forEach(r => { try { r.frame.contentWindow.postMessage({ oxEvent: "taskCompleted", data: OrgX.pluginTask(t, S.projects) }, "*"); } catch (e) {} }); });
   ACT["ox-plg-enable"] = el => { const s = pstate(); s.enabled = !!el.checked; psave(s); syncPlugins(); renderBody(); };
@@ -928,7 +936,7 @@ trellis.projects.list() · trellis.toast(text)
 trellis.command(id, label, fn) adds a button here · trellis.on("taskCompleted", fn)</pre></details>`;
   } });
   syncPlugins();
-  window.OrgPlugins = { running, sync: syncPlugins };
+  window.OrgPlugins = { running, sync: syncPlugins, API }; // API: js/wave5-big.js adds projects, tags, perspectives and dialogs
 
   /* ======================================================================
      12. Drag to reorder (tags on the Tags page and in the sidebar; perspectives in the sidebar)

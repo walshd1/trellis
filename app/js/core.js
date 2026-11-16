@@ -312,7 +312,9 @@ function afterProjectStepDone(t) {
   const scopeSection = p.flow === "seq-section" || (p.flow === "per-section");
   const rest = all().filter(x => x.projectId === p.id && x.status === "next" && !x.cancelled && (!scopeSection || x.sectionId === t.sectionId));
   if (rest.length) return;
-  if (typeof nextActionPrompt === "function") setTimeout(() => nextActionPrompt(p, scopeSection ? t.sectionId : null), 350);
+  // Only in context (js/wave5-ui.js napInContext): not when a completion made elsewhere (API, sync) would pop over an unrelated page.
+  const ok = typeof napInContext === "function" ? napInContext(p, t) : () => true;
+  if (typeof nextActionPrompt === "function") setTimeout(() => { if (ok()) nextActionPrompt(p, scopeSection ? t.sectionId : null); }, 350);
 }
 function cancelTask(id) { const t = S.tasks[id]; if (!t) return; const prev = clone(t); Object.assign(t, { prevStatus: t.status, status: "archived", cancelled: true, archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); toast(tx("toast.cancelled"), () => { Object.assign(t, prev); saveTask(t); remindersChanged(t); }); }
 function archiveTask(id) { const t = S.tasks[id]; if (!t) return; Object.assign(t, { status: "archived", archivedAt: Date.now(), focused: false }); saveTask(t); remindersChanged(t); }

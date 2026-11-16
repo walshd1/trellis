@@ -40,21 +40,42 @@ function reminderTimes(t) {
       out.push({ key: `${t.id}|${r.id || ""}|${at}`, at, label: r.anchor === "start" ? "Starts" : "Due" });
     }
   }
+  // A timed planned date (the Todoist "date", e.g. "tomorrow at 7am" in the Todoist quick-add style) reminds at that time,
+  // like Todoist's automatic reminder, unless the task's reminder mode says otherwise.
+  const mode = t.remindMode || "default";
+  if (typeof t.planned === "string" && t.planned.length > 10 && !["skip", "start", "due"].includes(mode) && !(typeof t.due === "string" && t.due.slice(0, 16) === t.planned.slice(0, 16)))
+    out.push({ key: `${t.id}|planned|${t.planned.slice(0, 16)}`, at: t.planned.slice(0, 16), label: "Planned" });
   return out;
 }
 const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
 
-/** Overdue and due-today tasks (date part of `due`; planned dates are not deadlines). */
+/** The date that puts a task in the digest: its deadline (`due`), else its planned date (the Todoist/Things "date").
+ *  {at, kind: "due"|"planned"} or null. */
+function digestDate(t) {
+  if (typeof t.due === "string" && t.due.length >= 10) return { at: t.due, kind: "due" };
+  if (typeof t.planned === "string" && t.planned.length >= 10) return { at: t.planned, kind: "planned" };
+  return null;
+}
+/** Overdue and due-today tasks. Deadlines (`due`) past today are overdue. A planned date (no deadline) on or before today
+ *  lists the task under today, as the app's Today does; a past planned date counts as overdue when the user treats past
+ *  planned dates as overdue (settings.plannedOverdue, or unset in the Todoist quick-add style, like the app). */
 function digestOf(snapshot, now) {
   const today = localDay(now);
-  const projects = snapshot.projects || {};
+  const projects = snapshot.projects || {}; const st = snapshot.settings || {};
+  const plannedOver = st.plannedOverdue == null ? st.quickAddMode === "todoist" : !!st.plannedOverdue;
   const live = Object.values(snapshot.tasks || {}).filter(openTask).filter(t => !(t.projectId && projects[t.projectId] && (projects[t.projectId].deletedAt || ["someday", "waiting", "archived"].includes(projects[t.projectId].status))));
-  const withDue = live.filter(t => typeof t.due === "string" && t.due.length >= 10).sort((a, b) => a.due.localeCompare(b.due) || (b.priority || 0) - (a.priority || 0));
-  return { overdue: withDue.filter(t => t.due.slice(0, 10) < today), today: withDue.filter(t => t.due.slice(0, 10) === today) };
+  const dated = live.map(t => ({ t, d: digestDate(t) })).filter(x => x.d).sort((a, b) => a.d.at.localeCompare(b.d.at) || (b.t.priority || 0) - (a.t.priority || 0));
+  const overdue = [], due = [];
+  for (const { t, d } of dated) {
+    const day = d.at.slice(0, 10);
+    if (day < today && (d.kind === "due" || plannedOver)) overdue.push(t);
+    else if (day === today || (day < today && d.kind === "planned")) due.push(t);
+  }
+  return { overdue, today: due };
 }
 function digestText(d, snapshot, publicUrl) {
   const pn = t => (t.projectId && snapshot.projects && snapshot.projects[t.projectId] ? ` [${snapshot.projects[t.projectId].name}]` : "");
-  const line = t => `  - ${t.title}${pn(t)} (due ${t.due.length > 10 ? t.due.replace("T", " ") : t.due})`;
+  const line = t => { const d = digestDate(t); return `  - ${t.title}${pn(t)} (${d.kind === "due" ? "due" : "planned"} ${d.at.replace("T", " ")})`; };
   const parts = [];
   if (d.overdue.length) parts.push(`Overdue (${d.overdue.length}):`, ...d.overdue.slice(0, 50).map(line), d.overdue.length > 50 ? `  … and ${d.overdue.length - 50} more` : "", "");
   if (d.today.length) parts.push(`Due today (${d.today.length}):`, ...d.today.slice(0, 50).map(line), "");
@@ -164,8 +185,6 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         const items = await def.fetch(p, o);
         const writeBacks = [];
         await service.mutate(ns, (s, n) => {
-          const plan = GX.planSource(items, Object.values(s.tasks || {}), { system: def.system, now: n.getTime(), writeBack: src.writeBack, sourceId: src.id });
-          res.unchanged = plan.unchanged; res.conflicts = plan.conflicts;
           let projectId = null;
           const projectName = src.projectName || def.label;
           const findProject = () => {
@@ -173,6 +192,9 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
             const ex = Object.values(s.projects || {}).find(x => !x.deletedAt && x.status !== "archived" && String(x.name).toLowerCase() === projectName.toLowerCase());
             projectId = (ex || T.createProject(s, { name: projectName }, n)).id; return projectId;
           };
+          const pushOn = !!(src.writeBack && def.push); // two-way sources (Microsoft To Do, Planner edits)
+          const plan = GX.planSource(items, Object.values(s.tasks || {}), { system: def.system, now: n.getTime(), writeBack: src.writeBack, sourceId: src.id, push: pushOn ? def.push : false, projectId: pushOn && def.push === true ? findProject() : null });
+          res.unchanged = plan.unchanged; res.conflicts = plan.conflicts;
           for (const op of plan.ops) {
             const t = op.id && s.tasks[op.id];
             if (op.type === "create") {
@@ -184,14 +206,19 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
               t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 });
             } else if (op.type === "complete" && t) { T.completeTask(s, t.id, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.completed++; }
             else if (op.type === "reopen" && t) { T.patchTask(s, t.id, { status: "next" }, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.reopened++; }
-            else if ((op.type === "close-remote" || op.type === "reopen-remote") && t) writeBacks.push(op);
+            else if (["close-remote", "reopen-remote", "update-remote", "create-remote", "delete-remote"].includes(op.type) && t) writeBacks.push(op);
           }
           return {};
         });
         for (const op of writeBacks) {
-          await def[op.type === "close-remote" ? "close" : "reopen"](p, op.item, o);
-          await service.mutate(ns, (s, n) => { const t = s.tasks[op.id]; if (t) t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); return {}; });
-          res[op.type === "close-remote" ? "closedRemote" : "reopenedRemote"]++;
+          let ext = op.ext;
+          if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); ext = Object.assign({}, op.ext, { sig: GX.itemSig(Object.assign({}, op.item, op.fields)), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) }); }
+          else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); ext = { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: GX.itemSig(it), state: it.state, ref: it.ref || null, source: src.id }; }
+          else if (op.type === "delete-remote") await def.remove(p, op.item, o);
+          else await def[op.type === "close-remote" ? "close" : "reopen"](p, op.item, o);
+          await service.mutate(ns, (s, n) => { const t = s.tasks[op.id]; if (t) { t.ext = Object.assign({}, t.ext, ext, { syncedAt: n.getTime() + 1 }); t.updatedAt = Math.max(t.updatedAt || 0, n.getTime() + 1); } return {}; });
+          const k = { "close-remote": "closedRemote", "reopen-remote": "reopenedRemote", "update-remote": "pushed", "create-remote": "createdRemote", "delete-remote": "deletedRemote" }[op.type];
+          res[k] = (res[k] || 0) + 1;
         }
       } catch (e) {
         if (e && e.status >= 500 && !e.code) throw e;
@@ -207,6 +234,8 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     return { results };
   }
 
+  async function testMail(ns) { const c = await load(ns); if (!c.email.to) throw new HttpError(400, "set email.to first"); await mail(c.email.to, "Trellis test e-mail", "E-mail from your Trellis sync server works."); return { ok: true, to: c.email.to }; }
+
   /* ---------- REST: /v1/integrations ---------- */
   async function route(req, res, { seg, M, ns, readJson, send }) {
     if (seg.length === 1) {
@@ -214,7 +243,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
       if (M === "PATCH" || M === "PUT") { const body = await readJson(req, config.maxJsonBody); const c = await update(ns, cc => applyPatch(cc, body)); return send(res, 200, view(c)); }
       throw new HttpError(405, "method not allowed");
     }
-    if (seg[1] === "email" && seg[2] === "test" && M === "POST") { const c = await load(ns); if (!c.email.to) throw new HttpError(400, "set email.to first"); await mail(c.email.to, "Trellis test e-mail", "E-mail from your Trellis sync server works."); return send(res, 200, { ok: true, to: c.email.to }); }
+    if (seg[1] === "email" && seg[2] === "test" && M === "POST") return send(res, 200, await testMail(ns));
     if (seg[1] === "email" && seg[2] === "digest" && M === "POST") return send(res, 200, await sendDigest(ns, { force: true }));
     if (seg[1] === "sources" && seg[2] === "sync" && M === "POST") { const body = await readJson(req, config.maxJsonBody); return send(res, 200, await syncSources(ns, { only: Array.isArray(body.ids) ? body.ids : null })); }
     throw new HttpError(404, "not found");
@@ -246,7 +275,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { route, tick, start, stop, load, update, applyPatch, syncSources, sendDigest, view, digestOf, reminderTimes };
+  return { route, tick, start, stop, load, update, applyPatch, syncSources, sendDigest, testMail, view, digestOf, reminderTimes };
 }
 
 module.exports = { createIntegrations, digestOf, reminderTimes, SOURCE_TYPES };

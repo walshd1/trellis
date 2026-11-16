@@ -132,8 +132,9 @@ ROUTES.push(route => route === "calendar" ? {
   kind: "calendar", title: "Calendar", wide: true,
   sub: "Deadlines, scheduled time blocks and next actions to plan.",
   get headKey() { return calMode(); },
-  get defaults() { return { due: calDay(), status: "next" }; },
-  placeholder: "Add a task due on the selected day",
+  // Todoist quick-add style: a task added on a picked day gets the Todoist "date" (planned), not a deadline.
+  get defaults() { return S.settings.quickAddMode === "todoist" ? { planned: calDay(), status: "next" } : { due: calDay(), status: "next" }; },
+  get placeholder() { return S.settings.quickAddMode === "todoist" ? "Add a task on the selected day" : "Add a task due on the selected day"; },
 } : null);
 
 /* ---------- toolbar ---------- */

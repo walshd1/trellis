@@ -413,7 +413,7 @@
   ACT["vx-ics-del"] = (el, e, c) => { S.settings.vxIcs = feeds().filter(x => x.id !== c.v); delete icsCache[c.v]; saveSettings(); saveCache(); if (typeof window.refreshSettings === "function") window.refreshSettings(); };
   ACT["vx-ics-file"] = el => {
     const file = el.files && el.files[0]; if (!file) return;
-    file.text().then(text => { const f = { id: newId(), name: file.name.replace(/\.ics$/i, ""), url: "" }; try { addFeedText(f, text); feeds().push(f); saveSettings(); toast(VT("imported", "Imported {count, plural, one {# event} other {# events}}", { count: icsCache[f.id].events.length })); } catch (e) { delete icsCache[f.id]; toast(e.message); } if (typeof window.refreshSettings === "function") window.refreshSettings(); });
+    file.text().then(text => { const f = { id: newId(), name: file.name.replace(/\.ics$/i, ""), url: "" }; try { feeds().push(f); addFeedText(f, text); saveSettings(); toast(VT("imported", "Imported {count, plural, one {# event} other {# events}}", { count: icsCache[f.id].events.length })); } catch (e) { delete icsCache[f.id]; S.settings.vxIcs = feeds().filter(x => x.id !== f.id); toast(e.message); } if (typeof window.refreshSettings === "function") window.refreshSettings(); });
   };
   // Calendar capacity chips: events take time away from the day.
   if (typeof calCapHTML === "function") {
@@ -953,6 +953,9 @@
     const m = badgeMode(); if (m === "off") return 0; const c = typeof counts === "function" ? counts() : { today: 0, inbox: 0 };
     if (m === "inbox") return c.inbox; if (m === "today-inbox") return c.today + c.inbox;
     if (m === "overdue") { const T = today(); return heldOut(all().filter(t => isOpen(t) && t.due && dateOf(t.due) < T && !["someday", "reference"].includes(t.status))).length; }
+    // OmniFocus badge options (wave 5, js/wave5-data.js tests): Due soon = overdue + due inside the due-soon window; Flagged = open flagged.
+    if (m === "duesoon") { const T = today(); return heldOut(all().filter(t => isOpen(t) && !["someday", "reference"].includes(t.status) && t.due && (dateOf(t.due) < T || (typeof isDueSoon === "function" && isDueSoon(t))))).length; }
+    if (m === "flagged") return heldOut(all().filter(t => isOpen(t) && t.starred && !["someday", "reference"].includes(t.status))).length;
     return c.today;
   }
   let badgeLast = null;
@@ -964,7 +967,7 @@
   W.updateBadge = updateBadge;
   let badgeT = null; AFTER.push(() => { clearTimeout(badgeT); badgeT = setTimeout(() => updateBadge(false), 400); });
   setInterval(() => updateBadge(true), 60000);
-  SETTINGS_SECTIONS.push({ id: "vx-badge", title: () => VT("badgeTitle", "App icon badge"), html: () => `<label class="lbl">${esc(VT("badgeShow", "Badge count on the app icon"))}<select class="ctl" data-act-change="vx-set-sel" data-k="badgeCount" style="max-width:280px">${[["today", VT("bToday", "Today")], ["today-inbox", VT("bTodayInbox", "Today and Inbox")], ["inbox", VT("bInbox", "Inbox")], ["overdue", VT("bOverdue", "Overdue")], ["off", VT("bOff", "Off")]].map(([v, l]) => `<option value="${v}" ${badgeMode() === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted vx-note">${esc(VT("badgeSub", "Shows on the installed app (desktop or home-screen web app) where the system supports badges."))}</p>` });
+  SETTINGS_SECTIONS.push({ id: "vx-badge", title: () => VT("badgeTitle", "App icon badge"), html: () => `<label class="lbl">${esc(VT("badgeShow", "Badge count on the app icon"))}<select class="ctl" data-act-change="vx-set-sel" data-k="badgeCount" style="max-width:280px">${[["today", VT("bToday", "Today")], ["today-inbox", VT("bTodayInbox", "Today and Inbox")], ["inbox", VT("bInbox", "Inbox")], ["overdue", VT("bOverdue", "Overdue")], ["duesoon", typeof LX === "function" ? LX("w5d.badgeSoon", "Overdue and due soon") : "Overdue and due soon"], ["flagged", typeof LX === "function" ? LX("w5d.badgeFlagged", "Flagged") : "Flagged"], ["off", VT("bOff", "Off")]].map(([v, l]) => `<option value="${v}" ${badgeMode() === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted vx-note">${esc(VT("badgeSub", "Shows on the installed app (desktop or home-screen web app) where the system supports badges."))}</p>` });
 
   /* ======================================================================
      Styles (tokens only; works at 400px and in both themes)

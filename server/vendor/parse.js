@@ -39,8 +39,9 @@
  *  - Super Productivity mode: "!<date>" is a deadline (see above); a repeat whose start time already
  *    passed today starts a period later; "@2monday" counts today as the 1st Monday until noon;
  *    "@tomorrow @14:00" merges the time into the date.
- *  - opts.lang ("es", "de", "fr", "pt", "ar"; also opts.locale or settings.lang) adds that language's date
- *    words (hoy, morgen, demain, amanhã, غدا, weekday names, "in N days"…) to the English ones (LOC_WORDS).
+ *  - opts.lang ("es", "de", "fr", "pt", "ar", "it", "nl", "pl", "ru", "tr", "fa", "ja", "zh", "ko"; also opts.locale or
+ *    settings.lang) adds that language's date words (hoy, morgen, demain, amanhã, غدا, domani, jutro, завтра, yarın,
+ *    فردا, 明日/明天, 내일, weekday names, "in N days" / "3日後"…) to the English ones (LOC_WORDS).
  *  - Filter.search: Vikunja scoped prefixes (*label, +project, !3) apply when the quick-add mode is
  *    vikunja, or always when a query starts with * or !1-!5 (in other modes +word keeps its Trellis
  *    meaning, a tag).
@@ -223,15 +224,88 @@ const { QuickAdd, Filter } = (() => {
       dual: { day: "يومين", week: "أسبوعين|اسبوعين", month: "شهرين" },
       nums: { واحد: 1, اثنين: 2, ثلاثة: 3, أربعة: 4, اربعة: 4, خمسة: 5, ستة: 6, سبعة: 7, ثمانية: 8, تسعة: 9, عشرة: 10 },
     },
+    it: {
+      prefix: "il|per(?:\\s+il)?|entro(?:\\s+il)?", today: "oggi", tomorrow: "domani", dayAfter: "dopodomani|dopo\\s+domani", tonight: "stasera|questa\\s+sera",
+      nextWeek: "(?:la\\s+)?(?:settimana\\s+prossima|prossima\\s+settimana)", nextMonth: "(?:il\\s+)?(?:mese\\s+prossimo|prossimo\\s+mese)",
+      weekend: "(?:questo\\s+|nel\\s+|il\\s+)?(?:fine\\s+settimana|weekend)", endMonth: "(?:a\\s+|alla\\s+)?fine\\s+(?:del\\s+)?mese",
+      wd: ["domenica", "luned[ìi]", "marted[ìi]", "mercoled[ìi]", "gioved[ìi]", "venerd[ìi]", "sabato"], nextPre: "(?:il\\s+|la\\s+)?prossim[oa]|quest[oa]", nextPost: "prossim[oa]",
+      inPre: "tra|fra|entro", units: { day: "giorn[oi]", week: "settiman[ae]", month: "mes[ei]" },
+      nums: { un: 1, uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10 },
+    },
+    nl: {
+      prefix: "op|voor|uiterlijk(?:\\s+op)?", today: "vandaag", tomorrow: "morgen", dayAfter: "overmorgen", tonight: "vanavond",
+      nextWeek: "(?:volgende|komende)\\s+week", nextMonth: "(?:volgende|komende)\\s+maand",
+      weekend: "(?:dit\\s+|in\\s+het\\s+)?weekend", endMonth: "(?:aan\\s+het\\s+)?einde?\\s+van\\s+de\\s+maand|eind\\s+deze\\s+maand",
+      wd: ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"], nextPre: "volgende|aanstaande|komende|deze", nextPost: "",
+      inPre: "over|binnen", units: { day: "dag(?:en)?", week: "weken|week", month: "maand(?:en)?" },
+      nums: { "[eé][eé]n": 1, twee: 2, drie: 3, vier: 4, vijf: 5, zes: 6, zeven: 7, acht: 8, negen: 9, tien: 10 },
+    },
+    pl: {
+      prefix: "w|we|do|na", today: "dzisiaj|dzi[śs]", tomorrow: "jutro", dayAfter: "pojutrze", tonight: "(?:dzisiaj|dzi[śs])\\s+wieczorem",
+      nextWeek: "(?:w\\s+)?przysz[łl]ym\\s+tygodniu|przysz[łl]y\\s+tydzie[ńn]", nextMonth: "(?:w\\s+)?przysz[łl]ym\\s+miesi[ąa]cu|przysz[łl]y\\s+miesi[ąa]c",
+      weekend: "(?:w\\s+|na\\s+)?(?:ten\\s+)?weekend", endMonth: "(?:na\\s+|pod\\s+)?koniec\\s+miesi[ąa]ca",
+      wd: ["niedziel[aęe]", "poniedzia[łl]ek", "wtorek", "[śs]rod[aęe]", "czwartek", "pi[ąa]tek", "sobot[aęe]"], nextPre: "przysz[łl][yąa]|nast[ęe]pn[yąa]|ten|t[ęe]", nextPost: "",
+      inPre: "za", units: { day: "dni|dzie[ńn]", week: "tygodni(?:e)?|tydzie[ńn]", month: "miesi[ąa]c(?:e|y)?|miesi[ęe]cy" },
+      nums: { jeden: 1, "jedn[ąa]": 1, dwa: 2, dwie: 2, trzy: 3, cztery: 4, "pi[ęe][ćc]": 5, "sze[śs][ćc]": 6, siedem: 7, osiem: 8, "dziewi[ęe][ćc]": 9, "dziesi[ęe][ćc]": 10 },
+    },
+    ru: {
+      prefix: "в|во|до|к|на", today: "сегодня", tomorrow: "завтра", dayAfter: "послезавтра", tonight: "сегодня\\s+вечером",
+      nextWeek: "(?:на\\s+)?(?:следующей|будущей)\\s+неделе|следующая\\s+неделя", nextMonth: "(?:в\\s+)?(?:следующем|будущем)\\s+месяце|следующий\\s+месяц",
+      weekend: "(?:на|в)\\s+выходные|на\\s+выходных", endMonth: "(?:в\\s+конце|к\\s+концу)\\s+месяца|конец\\s+месяца",
+      wd: ["воскресенье", "понедельник", "вторник", "сред[ау]", "четверг", "пятниц[ау]", "суббот[ау]"], nextPre: "следующ(?:ий|ую|ее|ая)|ближайш(?:ий|ую|ее|ая)|эт(?:от|у|о)", nextPost: "",
+      inPre: "через", units: { day: "дн(?:я|ей)|день", week: "недел(?:ю|и|ь)", month: "месяц(?:а|ев)?" },
+      nums: { один: 1, одну: 1, два: 2, две: 2, три: 3, четыре: 4, пять: 5, шесть: 6, семь: 7, восемь: 8, девять: 9, десять: 10 },
+    },
+    tr: {
+      prefix: "", today: "bug[üu]n", tomorrow: "yar[ıi]n", dayAfter: "[öo]b[üu]r\\s+g[üu]n|yar[ıi]ndan\\s+sonra", tonight: "bu\\s+ak[şs]am",
+      nextWeek: "(?:gelecek|[öo]n[üu]m[üu]zdeki)\\s+hafta|haftaya", nextMonth: "(?:gelecek|[öo]n[üu]m[üu]zdeki)\\s+ay",
+      weekend: "(?:bu\\s+)?hafta\\s+sonu", endMonth: "ay\\s+sonu",
+      wd: ["pazar", "pazartesi", "sal[ıi]", "[çc]ar[şs]amba", "per[şs]embe", "cuma", "cumartesi"], nextPre: "gelecek|[öo]n[üu]m[üu]zdeki|bu|haftaya", nextPost: "",
+      inPost: "sonra|i[çc]inde", units: { day: "g[üu]n", week: "hafta", month: "ay" }, suffix: "y?[ae]|da|de|ta|te",
+      nums: { bir: 1, iki: 2, "[üu][çc]": 3, "d[öo]rt": 4, "be[şs]": 5, "alt[ıi]": 6, yedi: 7, sekiz: 8, dokuz: 9, on: 10 },
+    },
+    fa: {
+      prefix: "تا|در|روز", today: "امروز", tomorrow: "فردا", dayAfter: "پس[\\u200c\\s]?فردا", tonight: "امشب",
+      nextWeek: "هفته(?:\\u0654|[\\u200c\\s]?ی)?\\s+(?:بعد|بعدی|آینده|دیگر)", nextMonth: "ماه(?:\\u0654|[\\u200c\\s]?ی)?\\s+(?:بعد|بعدی|آینده|دیگر)",
+      weekend: "آخر\\s+هفته", endMonth: "آخر\\s+ماه",
+      wd: ["یک[\\u200c\\s]?شنبه", "دو[\\u200c\\s]?شنبه", "سه[\\u200c\\s]?شنبه", "چهار[\\u200c\\s]?شنبه", "پنج[\\u200c\\s]?شنبه", "جمعه", "شنبه"].map(w => w + "(?:\\u0654|\\u200cی)?"), nextPre: "", nextPost: "آینده|بعد|بعدی",
+      inPre: "ظرف|طی", inPost: "دیگر|بعد", units: { day: "روز", week: "هفته", month: "ماه" },
+      nums: { یک: 1, دو: 2, سه: 3, چهار: 4, پنج: 5, شش: 6, هفت: 7, هشت: 8, نه: 9, ده: 10 },
+    },
+    // Japanese, Chinese: no spaces between words (cjk: date words match inside the text); Korean has spaces but particles.
+    ja: {
+      cjk: true, prefix: "", today: "今日|きょう|本日", tomorrow: "明日|あした|あす", dayAfter: "明後日|あさって", tonight: "今夜|今晩|今日の夜",
+      nextWeek: "来週", nextMonth: "来月", weekend: "今週末|週末", endMonth: "今月末|月末",
+      wd: ["日曜(?:日)?", "月曜(?:日)?", "火曜(?:日)?", "水曜(?:日)?", "木曜(?:日)?", "金曜(?:日)?", "土曜(?:日)?"], nextWeekPre: "来週の?", nextPre: "今週の?|次の", nextPost: "",
+      inPost: "後", units: { day: "日", week: "週間|週", month: "[かヶカヵケ]?月" }, suffix: "までに|まで|に",
+      nums: { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 },
+    },
+    zh: {
+      cjk: true, prefix: "", today: "今天|今日", tomorrow: "明天|明日", dayAfter: "后天|後天", tonight: "今晚|今天晚上",
+      nextWeek: "下(?:个)?(?:周|星期|礼拜)", nextMonth: "下(?:个)?月", weekend: "这个周末|本周末|周末", endMonth: "本?月底",
+      wd: ["周日|周天|星期日|星期天|礼拜日|礼拜天", "周一|星期一|礼拜一", "周二|星期二|礼拜二", "周三|星期三|礼拜三", "周四|星期四|礼拜四", "周五|星期五|礼拜五", "周六|星期六|礼拜六"],
+      nextWeekPre: "下个?", nextPre: "这个?|本", nextPost: "",
+      inPost: "以后|之后|后|後", units: { day: "天|日", week: "个?(?:星期|礼拜)|周", month: "个?月" }, suffix: "之前|前",
+      nums: { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 },
+    },
+    ko: {
+      prefix: "", today: "오늘", tomorrow: "내일", dayAfter: "모레|내일\\s*모레", tonight: "오늘\\s*(?:밤|저녁)",
+      nextWeek: "다음\\s*주", nextMonth: "다음\\s*달", weekend: "(?:이번\\s*)?주말", endMonth: "월말|이번\\s*달\\s*말",
+      wd: ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"], nextWeekPre: "다음\\s*주", nextPre: "이번\\s*주|다음|이번", nextPost: "",
+      inPost: "후|뒤|이후", units: { day: "일", week: "주일|주", month: "개월|달" }, suffix: "까지|에는|에",
+      nums: {},
+    },
   };
   const locKey = l => { l = String(l || "").toLowerCase().slice(0, 2); return LOC_WORDS[l] ? l : null; };
   const LOC_PATS = {};
   const locPats = l => {
     if (LOC_PATS[l]) return LOC_PATS[l];
-    const W = LOC_WORDS[l], P = W.prefix ? `(?:(?:${W.prefix})\\s+)?` : "";
+    // SP: the gap between words (CJK writes none); SFX: optional trailing particle (까지, までに, Turkish -e/-ya).
+    const W = LOC_WORDS[l], SP = W.cjk ? "\\s*" : "\\s+", P = W.prefix ? `(?:(?:${W.prefix})${SP})?` : "", SFX = W.suffix ? `(?:${W.suffix})?` : "";
     const numKeys = Object.keys(W.nums || {});
-    const NUM = `[0-9\\u0660-\\u0669]+${numKeys.length ? "|" + numKeys.join("|") : ""}`;
-    const toN = s => { if (/^[0-9٠-٩]+$/.test(s)) return +s.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 0x660); const k = numKeys.find(x => new RegExp(`^(?:${x})$`, "i").test(s)); return k ? W.nums[k] : null; };
+    const NUM = `[0-9\\u0660-\\u0669\\u06f0-\\u06f9\\uff10-\\uff19]+${numKeys.length ? "|" + numKeys.join("|") : ""}`;
+    const digit = c => { const n = c.charCodeAt(0); return n >= 0xff10 ? n - 0xff10 : n >= 0x6f0 ? n - 0x6f0 : n >= 0x660 ? n - 0x660 : n - 48; };
+    const toN = s => { if (/^[0-9٠-٩۰-۹０-９]+$/.test(s)) return +s.replace(/./g, digit); const k = numKeys.find(x => new RegExp(`^(?:${x})$`, "i").test(s)); return k ? W.nums[k] : null; };
     const unitOf = u => (new RegExp(`^(?:${W.units.day})$`, "i").test(u) ? "day" : new RegExp(`^(?:${W.units.week})$`, "i").test(u) ? "week" : "month");
     const step = (C, unit, n) => D(unit === "day" ? addD(C.today, n) : unit === "week" ? addD(C.today, 7 * n) : addM(C.today, n));
     const wdIdx = s => W.wd.findIndex(x => new RegExp(`^(?:${x})$`, "i").test(s));
@@ -245,11 +319,20 @@ const { QuickAdd, Filter } = (() => {
       { src: `(?:${W.nextMonth})`, fn: (g, p, C) => D(new Date(C.today.getFullYear(), C.today.getMonth() + 1, 1)) },
       { src: `(?:${W.weekend})`, fn: (g, p, C) => D(nextWd(C.today, 6, false)) },
       { src: `(?:${W.endMonth})`, fn: (g, p, C) => D(new Date(C.today.getFullYear(), C.today.getMonth() + 1, 0)) },
-      { src: `(?:${W.inPre})\\s+(${NUM})\\s+(${W.units.day}|${W.units.week}|${W.units.month})`, fn: (g, p, C) => { const n = toN(g[0]); return n == null ? null : step(C, unitOf(g[1]), n); } },
-      { src: P + (W.nextPre ? `(?:(?:${W.nextPre})\\s+)?` : "") + `(${WDALL})` + (W.nextPost ? `(?:\\s+(?:${W.nextPost}))?` : ""), fn: (g, p, C) => { const i = wdIdx(g[0]); return i < 0 ? null : D(nextWd(C.today, i, true)); } },
-    ];
+      W.inPre ? { src: `(?:${W.inPre})${SP}(${NUM})${SP}(${W.units.day}|${W.units.week}|${W.units.month})`, fn: (g, p, C) => { const n = toN(g[0]); return n == null ? null : step(C, unitOf(g[1]), n); } } : null,
+      // "3日後", "3 gün sonra", "3일 후", "۳ روز دیگر": the number and unit come before the word for "later"
+      W.inPost ? { src: `(${NUM})\\s*(${W.units.day}|${W.units.week}|${W.units.month})\\s*(?:${W.inPost})`, fn: (g, p, C) => { const n = toN(g[0]); return n == null ? null : step(C, unitOf(g[1]), n); } } : null,
+      // "来週の金曜日", "下周五", "다음 주 금요일": that weekday in next week (weeks start on the weekStart setting)
+      W.nextWeekPre ? { src: P + `(?:${W.nextWeekPre})${SP}(${WDALL})`, fn: (g, p, C) => { const i = wdIdx(g[0]); if (i < 0) return null; const st = nextWd(C.today, C.ws, true); return D(addD(st, (i - C.ws + 7) % 7)); } } : null,
+      { src: P + (W.nextPre ? `(?:(?:${W.nextPre})${SP})?` : "") + `(${WDALL})` + (W.nextPost ? `(?:\\s+(?:${W.nextPost}))?` : ""), fn: (g, p, C) => { const i = wdIdx(g[0]); return i < 0 ? null : D(nextWd(C.today, i, true)); } },
+    ].filter(Boolean);
+    if (SFX) pats.forEach(p => { p.src += SFX; });
     if (W.dual) pats.push({ src: `(?:${W.inPre})\\s+(${W.dual.day}|${W.dual.week}|${W.dual.month})`, fn: (g, p, C) => step(C, new RegExp(`^(?:${W.dual.day})$`).test(g[0]) ? "day" : new RegExp(`^(?:${W.dual.week})$`).test(g[0]) ? "week" : "month", 2) });
-    compile(pats, DATE_PREFIX);
+    if (W.cjk) pats.forEach(p => { // no word boundaries: "牛乳を買う明日", "明日までに提出"
+      p.start = new RegExp(`^(?:(${DATE_PREFIX})\\s+)?(?:${p.src})`, "i");
+      p.end = new RegExp(`((?:(?:${DATE_PREFIX})\\s+)?(?:${p.src}))[.,;!?。、！？]?$`, "i");
+    });
+    else compile(pats, DATE_PREFIX);
     return (LOC_PATS[l] = DATE_PATS.concat(pats));
   };
   const DPof = C => (C && C.DP) || DATE_PATS;
@@ -521,7 +604,7 @@ const { QuickAdd, Filter } = (() => {
     const now = opts.now instanceof Date ? opts.now : new Date();
     const settings = Object.assign({ detectDates: true, cleanDates: true, defaultDueTime: null, weekStart: 1 }, opts.settings || {});
     const lk = locKey(opts.lang || opts.locale || settings.lang);
-    return { now, today: sod(now), ws: settings.weekStart == null ? 1 : settings.weekStart, settings, opts, DP: lk ? locPats(lk) : DATE_PATS };
+    return { now, today: sod(now), ws: settings.weekStart == null ? 1 : settings.weekStart, settings, opts, DP: lk ? locPats(lk) : DATE_PATS, cjk: !!(lk && LOC_WORDS[lk].cjk) };
   }
 
   function parse(text, opts) {
@@ -544,7 +627,8 @@ const { QuickAdd, Filter } = (() => {
     const esc = [];
     let s = " " + text.replace(/\\([@#+!%/*~^{])/g, (m, ch) => { esc.push(ch); return String.fromCharCode(0xe000 + esc.length - 1); }).replace(/[\r\n\t]+/g, " ") + " ";
     const restore = str => str.replace(/[-]/g, c => esc[c.charCodeAt(0) - 0xe000]);
-    const splice = (a, b) => { s = s.slice(0, a) + " " + s.slice(b); };
+    const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/; // Japanese/Chinese: cutting a word out of "牛乳を明日買う" leaves no gap
+    const splice = (a, b) => { s = s.slice(0, a) + (C.cjk && CJK.test(s[a - 1] || "") && CJK.test(s[b] || "") ? "" : " ") + s.slice(b); };
     const warn = w => r.warnings.push(w);
     const take = (re, fn) => { s = s.replace(re, (...m) => (fn(m) === false ? m[0] : " ")); };
     const addCtx = c => { c = c.toLowerCase().replace(/^@/, "").replace(/[./]+$/, ""); if (c && !r.contexts.includes(c)) r.contexts.push(c); };
@@ -726,12 +810,14 @@ const { QuickAdd, Filter } = (() => {
       if (!C.settings.detectDates) return;
       let date = null, time = null; const cuts = [];
       for (let i = 1; i < s.length; i++) {
-        if (!/\s/.test(s[i - 1]) || /\s/.test(s[i])) continue;
+        // Japanese/Chinese write no spaces, so date words may start anywhere (but not inside a Latin word or number).
+        if (/\s/.test(s[i]) || (!/\s/.test(s[i - 1]) && (!C.cjk || /[A-Za-z0-9]/.test(s[i - 1])))) continue;
         const sub = s.slice(i);
         if (!date) { const d = matchStart(DPof(C), sub, C); if (d) { date = d.val; cuts.push([i, i + d.len]); i += d.len - 1; continue; } }
         if (!time) { const t = matchStart(TIME_PATS, sub, C); if (t) { time = t.val; cuts.push([i, i + t.len]); i += t.len - 1; continue; } }
       }
-      for (const [a, b] of cuts.reverse()) splice(a, b);
+      // TickTick "Clean up date text" off: the recognised date words stay in the title (they still set the date).
+      if (C.settings.cleanDates !== false || mode !== "ticktick") for (const [a, b] of cuts.reverse()) splice(a, b);
       if (!date && !time) return;
       if (explicitDue) return;
       setDue({ date: date ? date.date : null, time: time || (date && date.time) || null });

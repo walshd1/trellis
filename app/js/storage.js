@@ -33,11 +33,18 @@ const TrellisStorage = (() => {
     if (hasLS()) { try { localStorage.setItem(META_KEY, JSON.stringify(metaObj)); } catch (e) {} }
     if (metaMirror) { try { metaMirror(clone(metaObj)); } catch (e) {} }
   }
+  /* Workspace isolation (js/wave5-big.js, CONTRACT.md "Workspace isolation"): while a workspace with its own sync target
+     is open on this device (meta.workspace + meta.wsConf[id].sync === "own"), these sync keys read and write "ws:<id>:<key>",
+     so its sync target, credentials, encryption and sync bookkeeping are its own. Other keys are shared. */
+  const WS_KEYS = ["sync", "webdav", "syncEnc", "syncEncKeys", "settingsTrack", "settingsTombstones", "tombstones", "syncGroups", "syncHistory", "gxDropbox", "gxMs", "gxAutoSync"];
+  function wsPrefix() { const o = loadMeta(); const w = o.workspace; const c = w && w !== "default" && o.wsConf && o.wsConf[w]; return c && c.sync === "own" ? "ws:" + w + ":" : ""; }
+  const mk = k => (WS_KEYS.includes(k) ? wsPrefix() + k : k);
   const meta = {
-    get(k, def) { const v = loadMeta()[k]; return v === undefined ? def : v; },
-    set(k, v) { loadMeta()[k] = v; saveMeta(); return v; },
-    patch(k, obj) { const cur = Object.assign({}, loadMeta()[k] || {}, obj); return meta.set(k, cur); },
-    all() { return clone(loadMeta()); },
+    get(k, def) { const v = loadMeta()[mk(k)]; return v === undefined ? def : v; },
+    set(k, v) { loadMeta()[mk(k)] = v; saveMeta(); return v; },
+    patch(k, obj) { const cur = Object.assign({}, loadMeta()[mk(k)] || {}, obj); return meta.set(k, cur); },
+    all() { const o = clone(loadMeta()); const p = wsPrefix(); if (p) WS_KEYS.forEach(k => { if (o[p + k] === undefined) delete o[k]; else o[k] = o[p + k]; }); return o; },
+    wsPrefix, WS_KEYS,
     _replace(o) { metaObj = o || {}; },
   };
   function deviceId() {

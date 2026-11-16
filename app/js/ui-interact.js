@@ -282,7 +282,7 @@
         + `<hr><form class="mg-newproj cm-date cm-newproj" data-form="cm-newproj" autocomplete="off"><span>${esc(IT("interact.newProject", "New project"))}</span><input class="ctl sm" name="name" placeholder="${esc(IT("interact.newProjectPh", "Create and move here…"))}" aria-label="${esc(IT("interact.newProjectAria", "Create a project and move the task there"))}"></form>`;
       if (CM.panel === "dates") {
         const T = today();
-        h += [["start", T, "interact.startToday", "Start today"], ["start", addDays(T, 1), "interact.startTomorrow", "Start tomorrow"], ["due", T, "interact.dueToday", "Due today"], ["due", addDays(T, 1), "interact.dueTomorrow", "Due tomorrow"], ["due", addDays(T, 7), "interact.dueNextWeek", "Due next week"], ["reviewAt", addDays(T, 7), "interact.reviewNextWeek", "Review next week"]]
+        h += [["start", T, "interact.startToday", "Start today"], ["start", addDays(T, 1), "interact.startTomorrow", "Start tomorrow"], ["start", "+7", "w5d.deferWeek", "Defer by a week"], ["due", T, "interact.dueToday", "Due today"], ["due", addDays(T, 1), "interact.dueTomorrow", "Due tomorrow"], ["due", addDays(T, 7), "interact.dueNextWeek", "Due next week"], ["reviewAt", addDays(T, 7), "interact.reviewNextWeek", "Review next week"]]
           .map(([f, d, k, fb]) => mb("date", esc(IT(k, fb)), ts.every(t => dateOf(t[f] || "") === d) ? "check" : "", `data-v="${f}:${d}"`)).join("");
         h += "<hr>" + mb("date", esc(IT("interact.clearStart", "Clear start date")), "", `data-v="start:"`) + mb("date", esc(IT("interact.clearDue", "Clear due date")), "", `data-v="due:"`);
         if (ts.some(t => t.end || (t.start && t.start.length > 10))) h += mb("unschedule", esc(IT("interact.unschedule", "Remove from calendar")), "x");
@@ -349,8 +349,10 @@
         break;
       }
       case "date": {
-        const [f, d] = v.split(":"); const prev = ts.map(t => [t.id, t[f] ?? null, t.status]);
-        ts.forEach(t => updateTask(t.id, { [f]: d ? (f !== "reviewAt" && t[f] && t[f].length > 10 ? d + t[f].slice(10) : d) : null }));
+        const [f, d0] = v.split(":"); const prev = ts.map(t => [t.id, t[f] ?? null, t.status]);
+        // "+N" (OmniFocus "Defer by a week"): N days after the task's own date, or after today when it has none
+        const rel = /^\+(\d+)$/.exec(d0 || ""); const dFor = t => rel ? addDays(t[f] && dateOf(t[f]) > today() ? dateOf(t[f]) : today(), +rel[1]) : d0; const d = d0;
+        ts.forEach(t => updateTask(t.id, { [f]: d ? (f !== "reviewAt" && t[f] && t[f].length > 10 ? dFor(t) + t[f].slice(10) : dFor(t)) : null }));
         toast(d ? IT("interact.dateSet", "Dates updated") : IT("interact.dateCleared", "Date cleared"), () => prev.forEach(([id, x, st]) => { if (S.tasks[id]) updateTask(id, { [f]: x, status: st }); }));
         break;
       }

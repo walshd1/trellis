@@ -63,7 +63,9 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     ok(/Two-way calendar sync/.test(t) && /External calendars: areas, categories and colours/.test(t), "Calendar: two-way sync and external calendar settings");
     await go("settings/sync");
     const opts = await ev(() => [...document.querySelectorAll('select[data-act-change="px-sync-provider"] option')].map(o => o.value + (o.disabled ? ":off" : "")));
-    ok(opts.includes("dropbox:off") && opts.includes("onedrive:off"), "Dropbox and OneDrive providers listed (apps only here): " + opts.join(","));
+    // Updated (wave 5, SP gap 10 / MS To Do gap 4): the plain web page reaches Dropbox and Microsoft Graph directly (browser CORS),
+    // so the providers are available here; on the claude.ai page they stay "apps only" (w5d W5D-11b).
+    ok(opts.includes("dropbox") && opts.includes("onedrive"), "Dropbox and OneDrive providers listed and available on the plain web page: " + opts.join(","));
     ok(/Automatic sync on this page/.test(await p.locator("#viewBody").innerText()), "auto-sync section");
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1), "no horizontal scroll at 400 px");
     await p.screenshot({ path: path.resolve(__dirname, "integrations-extra-400-dark.png") });

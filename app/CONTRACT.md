@@ -27,11 +27,20 @@ App root: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratch
   `wallNow()` / `today()` / `nowStr()`, never `new Date()`, for anything compared with stored dates. Epoch timestamps
   (`createdAt`, `completedAt`, comments, sync stamps) stay real UTC instants and are displayed in the device's zone.
   Not synced (per device/account settings).
-- **Language** (`settings.language`: `"auto"`/unset = the browser's language, or `en|es|de|fr|pt-BR|ar`). UI strings go
-  through `I18n.t` (catalogues: locales/<code>.json, embedded in js/i18n-extra.js); `toLocale*String()` calls without a
-  locale use the chosen language's locale (Automatic keeps the browser's); `<html lang dir>` follow it (`ar` is RTL).
+- **Language** (`settings.language`: `"auto"`/unset = the browser's language, or
+  `en|es|de|fr|pt-BR|ar|it|nl|pl|ja|zh-CN|ko|ru|tr|fa`). UI strings go through `I18n.t` (catalogues: locales/<code>.json,
+  embedded in js/i18n-extra.js); `toLocale*String()` calls without a locale use the chosen language's locale (Automatic
+  keeps the browser's); `<html lang dir>` follow it (`ar` and `fa` are RTL). Plurals use ICU `{count, plural, …}` with
+  the language's Intl.PluralRules categories (Polish/Russian one/few/many/other, CJK other only).
   `settings.weekStartAuto: true` derives `weekStart` from the locale (Intl week info); otherwise `weekStart` is explicit.
-  Quick add passes the UI language as `opts.lang`, so js/parse.js also reads that language's date words.
+  Quick add passes the UI language as `opts.lang`, so js/parse.js also reads that language's date words (`LOC_WORDS`;
+  Japanese/Chinese match without spaces).
+- **Adding UI strings — translations are required.** test/i18n-extra.test.js (IX-U1) fails when any shipped locale lacks
+  an EN key. When you add keys to EN (js/i18n.js + locales/en.json), either add the translation to every
+  `app/locales/<code>.json` (keep `{placeholders}` and plural variables identical) and run `node scripts/i18n-embed.js`,
+  or — if you cannot translate now — list the keys (or `"block.*"`) in `app/locales/pending.json`; pending keys fall back
+  to English and the test passes. Remove pending entries once translated (stale entries fail the test).
+  `node scripts/i18n-embed.js` warns about untranslated keys.
 
 ## Task (v2 data model) — fields relevant to modules
 ```
@@ -222,7 +231,7 @@ recurrence.skipHolidays: bool                                  // workday repeat
                                                                // default on for "every weekday" (weekly Mon–Fri) rules
 ```
 Routes: `activity` (activity log across projects), `tag-<encoded tag>` (one tag's tasks, nested tags included).
-Plugins (Settings → Integrations): stored per device in localStorage `trellis-plugins-v1`, never synced, off by default;
+Plugins (Settings → Integrations): stored per device in localStorage `trellis-plugins-v1`, off by default (since wave 5 a plug-in can be shared on purpose through `settings.syncedPlugins`; each device must allow it, see “Wave 5”);
 each runs in `<iframe sandbox="allow-scripts">` and calls a checked postMessage API (tasks.list/add/update/complete,
 projects.list, toast, command, on("taskCompleted")).
 
@@ -252,7 +261,75 @@ settings.editorLayout: {mode: "panel"|"popup"|"inrow", notes: "preview"|"edit"|"
 settings.qaTokens: {[kind]: false}     // switched-off short-syntax kinds stay in the title (synced); settings.qaHighlight false = no inline highlight
 settings.keyMap: {[action]: keyName | ""}   // per-key rebinding over the preset ("" = no key; synced). keyName as KP.keyName
 ```
-Photos for `img:` backgrounds live only in this device's IndexedDB (`trellis-ux-bg-v1`). `parseQuick` is wrapped: literal
+Photos for `img:` backgrounds live only in this device's IndexedDB (`trellis-ux-bg-v1`). Since wave 5 an uploaded photo is also kept small in synced `settings.bgPhotos` (js/wave5-big.js), so other devices show it. `parseQuick` is wrapped: literal
 (un-highlighted) ranges of #qa / #capText and switched-off kinds are masked before parsing. js/keys.js calls
 `window.uxKeyHook(e)` first for every keydown; `typingIn()` treats contenteditable (the rich notes editor) as typing.
 Key preset `mstodo` (Microsoft To Do) is added to `KP.P` / `KEY_PRESET_IDS`.
+
+## Wave 5 (js/wave5-big.js, prefix w5b)
+**Workspace isolation** (Mindwtr 241). Per device, in device meta (never synced):
+```
+meta.wsConf: {[workspaceId]: {sync: "shared"|"own", settings: "shared"|"own", values: {key: value}}}   // absent = shared/shared
+```
+- `sync: "own"` (not offered for the default workspace): js/storage.js `meta.get/set/patch/all` redirect the sync keys
+  `TrellisStorage.meta.WS_KEYS` (sync, webdav, syncEnc, syncEncKeys, settingsTrack, settingsTombstones, tombstones, syncGroups,
+  syncHistory, gxDropbox, gxMs, gxAutoSync) to `"ws:<id>:<key>"` while that workspace is open (`meta.wsPrefix()`), so it has its
+  own provider, credentials, encryption, sync history and tombstones. js/platform.js uses `trellis-platform-v1:ws:<id>:` for its
+  config (copied from the shared config with `sync` removed the first time) and prefixes its secrets the same way.
+  Switching to or from an isolated workspace flushes storage and reloads the page (SyncEnc and platform read their config at load).
+- Sync while an isolated workspace is open (`syncLiveState` / `applySnapshot` wrappers): the snapshot holds only that workspace's
+  tasks, projects and areas **without `workspaceId`** (a plain library, so another device can use that target as its main
+  library), plus its preference keys when it has its own settings; incoming records and areas are stamped with the workspace.
+  Shared settings (contexts, tags, filters, workspaces …) are neither sent nor applied. While a shared workspace is open, the
+  snapshot leaves out every isolated workspace's records and areas, and incoming copies of them are ignored (areas kept).
+  Copies already on the shared target stay there. The desktop sync folder (one per device) is unavailable to isolated workspaces.
+- Reminders: with any isolated workspace, `activeReminderTimes` returns nothing for tasks of isolated workspaces that are not
+  open, and while an isolated workspace is open only its tasks remind (Mindwtr: only the open workspace reminds).
+- `settings: "own"`: the preference keys (`W5BUI.PREF_KEYS`: the gtd / appearance / calendar sync groups plus timeZone,
+  quickAddMode, keyMap, listThemes, editorLayout, qaTokens, weekStartAuto, remindAtStart, remindAtDue) take the workspace's
+  values (`wsConf[id].values`, only keys that differ) while it is open. `S.settings` gets a non-enumerable `toJSON` that
+  restores the shared values, so storage, backups and the shared snapshot keep the shared ones; a shared sync that changes a
+  preference updates the shared value and leaves the workspace's own value on screen.
+- The window title ends with “ — <workspace name>” when there are two or more workspaces (“ — Sandbox” in the sandbox).
+
+**Sandbox** (Mindwtr A18): `W5BUI.enterSandbox()` swaps `store` for a no-op backend, replaces `S.tasks/S.projects/S.settings` with
+sample data (ACT.examples plus a few more; preference keys kept), detaches the live-storage subscription and sets
+`window.W5B_SANDBOX`. Sync (`syncNow`), reminders, recovery snapshots, automatic backups (io-extra checkDue), calendar two-way
+sync and task sources refuse to run. Reset rebuilds the samples; Exit (or any reload) returns to the library, which was never touched.
+
+**Data fields**
+```
+task.tz: IANA zone | absent        // Todoist fixed time zone; absent = floating (times follow settings.timeZone / the device).
+                                   // Stored strings stay wall-clock values in task.tz; activeReminderTimes, calItems and the row chip
+                                   // convert to the app zone (W5B.convertWall). Filters / list grouping still read the stored wall time.
+comment.reactions: {emoji: ["you"]}, comment.mentions: string[] (people / assignee names), comment.voice: attachment id
+attachment.commentVoice: true       // the recording of a comment voice note (removed with the comment)
+task.obsVault: vault name           // task imported by the Obsidian watcher (deleted notes remove these tasks)
+task.wlSent: {"YYYY-MM-DD": seconds}  // worklog already uploaded to the linked issue (from task.tsd)
+project.bookmarks[]: {id, title, kind: "file"|"command", target}   // besides {id, title, url} links
+settings.syncedPlugins: [{id, name, code, hash, by, updatedAt}]    // SYNC_KEYS: plug-ins shared on purpose
+settings.bgPhotos: [{id, name, type, size, data (JPEG data URL ≤ 400 KB), addedAt, updatedAt}]  // SYNC_KEYS: ≤ 6 photos, 1.6 MB
+```
+Notes Markdown: pipe tables (`| a | b |` + `| --- | --- |`) and images `![alt](attachment:<attachment id>)` (or `https://`) round-trip
+through the rich editor (js/ui-extra.js mdToHtml / htmlToMd use `W5B.splitTables` / `W5B.tableToMd`); the Markdown preview
+resolves `attachment:` images to the task's file.
+
+**Per device (not synced)**: localStorage `w5b-plg-ok-v1` {pluginId: code hash} (shared plug-ins this device allowed),
+`w5b-bm-ok-v1` {bookmarkId: hash of kind + target} (confirmed file / command bookmarks), `w5b-obs-v1` {group, requiredTag,
+writeBack, vault}; IndexedDB `w5b-obs` (the vault folder handle); layout pref `w5bBgSync` (default on); device meta `w5bTrello`
+{key, token}.
+
+**Plug-ins** (js/org-extra.js runs them): `OrgPlugins.API` gained projects.add / update / complete, tags.list / rename,
+perspectives.list / add / open / tasks and ui.alert / confirm / prompt / form (calls may return promises; dialogs name the
+plug-in). `window.OXPLG_BOOT` extends the iframe's `trellis` object; `window.OXPLG_EXTRA()` adds shared plug-ins that this device
+allowed with the current code hash. Still `sandbox="allow-scripts"`, off by default per device.
+
+**Issue sources**: `GX.SOURCES.gitea` / `GX.SOURCES.redmine` (needs baseUrl + token) and `comment(p, ref, body, o)` on
+github / gitlab / gitea, `timeEntry(...)` on redmine, used by the worklog upload. Labels come from `window.GX_SRC_LABELS()`.
+The sync server's source runner (vendored integrations-extra.js) does not include Gitea / Redmine.
+
+**Desktop shell** (desktop/src-tauri/src/lib.rs): `bookmark_open_path(path)` and `bookmark_run(program, args)` show a native
+confirmation every time, then open the path / spawn the program (no shell).
+
+**Imports by signing in**: Trello REST (`/members/me/boards`, `/boards/<id>?lists&cards&checklists…`) and Microsoft Graph To Do
+lists feed IOX.trello / IOX.msTodo and the usual preview (`IOXUI.preview`).

@@ -204,9 +204,16 @@
   /* ======================================================================
      2. RICH-TEXT NOTES EDITOR (round-trips to Markdown)
      ====================================================================== */
-  const inl = s => (typeof mdInline === "function" ? mdInline(s) : esc(s));
+  const inl1 = s => (typeof mdInline === "function" ? mdInline(s) : esc(s));
+  /* Images (js/wave5-big.js): ![alt](attachment:<id>) shows the task's attached image; ![alt](https://…) a web image. */
+  const IMG_RE = /!\[([^\]\n]*)\]\((attachment:[A-Za-z0-9_-]+|https:\/\/[^\s)]+)\)/g;
+  const imgHTML = (alt, src) => { if (src.startsWith("attachment:")) { const id = src.slice(11); const d = window.W5BRich ? W5BRich.attData(id) : ""; return `<img src="${esc(d)}" alt="${esc(alt)}" data-att="${esc(id)}">`; } return `<img src="${esc(src)}" alt="${esc(alt)}">`; };
+  const inl = s => { s = String(s); if (!s.includes("![")) return inl1(s); let out = "", last = 0; s.replace(IMG_RE, (m, alt, src, i) => { out += inl1(s.slice(last, i)) + imgHTML(alt, src); last = i + m.length; return m; }); return out + inl1(s.slice(last)); };
+  /* Tables (js/wave5-big.js W5B.splitTables): pipe tables become <table>; the rest goes through the block renderer. */
+  const tableHTML = tb => `<table class="ux-table"><thead><tr>${tb.head.map(c => `<th>${inl(c)}</th>`).join("")}</tr></thead><tbody>${tb.rows.map(r => `<tr>${tb.head.map((_, i) => `<td>${inl(r[i] || "") || "<br>"}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  function mdToHtml(src) { const segs = typeof W5B !== "undefined" && W5B.splitTables ? W5B.splitTables(src) : [{ text: String(src || "") }]; return segs.map(g => (g.table ? tableHTML(g.table) : mdBlocksHtml(g.text))).join(""); }
   /** Markdown → editor HTML. Every piece of text goes through esc()/mdInline, so the output is safe by construction. */
-  function mdToHtml(src) {
+  function mdBlocksHtml(src) {
     const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n");
     let out = "", para = [], code = null; const stack = [];
     const flushP = () => { if (para.length) { out += `<p>${para.map(inl).join("<br>")}</p>`; para = []; } };
@@ -238,8 +245,8 @@
     flushP(); closeTo(-1);
     return out;
   }
-  const RT_TAGS = ["p", "br", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "s", "del", "strike", "code", "pre", "a", "ul", "ol", "li", "blockquote", "hr", "input", "span", "div"];
-  const purify = html => (window.DOMPurify && typeof window.DOMPurify.sanitize === "function" ? window.DOMPurify.sanitize(html, { ALLOWED_TAGS: RT_TAGS, ALLOWED_ATTR: ["href", "type", "checked", "class"] }) : null);
+  const RT_TAGS = ["p", "br", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "s", "del", "strike", "code", "pre", "a", "ul", "ol", "li", "blockquote", "hr", "input", "span", "div", "table", "thead", "tbody", "tr", "th", "td", "img"];
+  const purify = html => (window.DOMPurify && typeof window.DOMPurify.sanitize === "function" ? window.DOMPurify.sanitize(html, { ALLOWED_TAGS: RT_TAGS, ALLOWED_ATTR: ["href", "type", "checked", "class", "src", "alt", "data-att"] }) : null);
   /** Editor HTML (safe) for Markdown notes: our escape-based renderer, then DOMPurify as a second pass when it loaded. */
   const editorHTML = md => { const h = mdToHtml(md); const p = purify(h); return p == null ? h : p; };
   /* Editor DOM → Markdown. Only the constructs below survive; everything else becomes plain text. */
@@ -251,6 +258,7 @@
       const tag = n.tagName;
       if (tag === "BR") { s += "\n"; return; }
       if (tag === "INPUT") return;
+      if (tag === "IMG") { const id = n.getAttribute("data-att"), src = n.getAttribute("src") || "", alt = (n.getAttribute("alt") || "").replace(/[[\]\n]/g, ""); s += id ? `![${alt}](attachment:${id})` : /^https:\/\//i.test(src) ? `![${alt}](${src})` : ""; return; }
       const inner = inlMd(n);
       const wrap = mk => { if (!inner.trim()) return inner; const lead = inner.match(/^\s*/)[0], trail = inner.match(/\s*$/)[0]; return lead + mk + inner.trim() + mk + trail; };
       if (tag === "STRONG" || tag === "B") s += wrap("**");
@@ -292,6 +300,7 @@
         else if (tag === "BLOCKQUOTE") { const inner = blocksMd(n).join("\n\n"); if (inner.trim()) out.push(inner.split("\n").map(l => "> " + l).join("\n")); }
         else if (tag === "PRE") out.push("```\n" + n.textContent.replace(/\n$/, "") + "\n```");
         else if (tag === "HR") out.push("---");
+        else if (tag === "TABLE") { const rows = [...n.querySelectorAll("tr")].map(r => [...r.children].map(c => inlMd(c).replace(/\s*\n\s*/g, " ").trim())); const t = typeof W5B !== "undefined" && W5B.tableToMd ? W5B.tableToMd(rows) : rows.map(r => r.join(" | ")).join("\n"); if (t.trim()) out.push(t); }
         else { const t = inlMd(n).trim(); if (t) out.push(t); }
       } else run.push(n);
     });
@@ -299,7 +308,7 @@
     return out;
   }
   const htmlToMd = root => blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").trim();
-  W.mdToHtml = mdToHtml; W.htmlToMd = htmlToMd;
+  W.mdToHtml = mdToHtml; W.htmlToMd = htmlToMd; W.saveRich = ed => saveRich(ed);
   W.roundTrip = md => { const d = document.createElement("div"); d.innerHTML = editorHTML(md); return htmlToMd(d); };
 
   const EL_DEF = { mode: "panel", notes: "preview", hidden: {}, order: ["scheduling", "organization", "details"], fields: [] };
@@ -313,7 +322,7 @@
       return od0.apply(this, arguments);
     };
   }
-  const RT_BTNS = [["bold", "B", "Bold"], ["italic", "I", "Italic"], ["strike", "S", "Strikethrough"], ["h1", "H1", "Heading"], ["h2", "H2", "Subheading"], ["ul", "•", "Bulleted list"], ["ol", "1.", "Numbered list"], ["task", "☐", "Checklist"], ["quote", "❝", "Quote"], ["code", "</>", "Code"], ["link", "🔗", "Link"]];
+  const RT_BTNS = [["bold", "B", "Bold"], ["italic", "I", "Italic"], ["strike", "S", "Strikethrough"], ["h1", "H1", "Heading"], ["h2", "H2", "Subheading"], ["ul", "•", "Bulleted list"], ["ol", "1.", "Numbered list"], ["task", "☐", "Checklist"], ["quote", "❝", "Quote"], ["code", "</>", "Code"], ["link", "🔗", "Link"], ["table", "▦", "Table (inside a table: add a row)"], ["image", "🖼", "Image from attachments"]];
   function decorateNotes() {
     const dr = $1("#drawer"); const t = S.tasks[S.openId]; if (!dr || !t) return;
     const host = $1("#d-notes", dr) || $1("#d-notes-preview", dr); if (!host) return;
@@ -365,6 +374,7 @@
     else if (v === "quote") block("blockquote");
     else if (v === "task") makeTask(ed);
     else if (v === "code") { const txt = String(getSelection()); document.execCommand("insertHTML", false, `<code>${esc(txt || "code")}</code>&#8203;`); }
+    else if ((v === "table" || v === "image") && window.W5BRich) { W5BRich.cmd(v, ed); return; } // js/wave5-big.js
     else if (v === "link") { const s = getSelection(); W.range = s.rangeCount ? s.getRangeAt(0).cloneRange() : null; S.ui.uxLink = true; const f = $1("#drawer .ux-rt-link"); if (f) { f.hidden = false; f.url.focus(); } return; }
     saveRich(ed);
   }
@@ -749,7 +759,9 @@
     ["goNext", "Go to Next actions", () => go("next")], ["goFocus", "Go to Focus", () => go("focus")], ["goImportant", "Go to Important", () => go("important")], ["goCalendar", "Go to Calendar", () => go("calendar")], ["goSettings", "Go to Settings", () => go("settings")],
   ];
   const ACT_BY = Object.fromEntries(ACTIONS.map(a => [a[0], a]));
-  const actLabel = id => UT("k." + id, (ACT_BY[id] || [id, id])[1]);
+  const actLabel = id => { const a = ACT_BY[id]; return a && typeof a[3] === "function" ? a[3]() : UT("k." + id, (a || [id, id])[1]); };
+  /** More rebindable actions from later modules: [id, English label, run, label()] plus default keys per preset (js/wave5-ui.js). */
+  W.addKeyActions = (list, defs) => { (list || []).forEach(a => { if (!ACT_BY[a[0]]) { ACTIONS.push(a); ACT_BY[a[0]] = a; } }); Object.keys(defs || {}).forEach(p => { KDEF[p] = Object.assign(KDEF[p] || {}, defs[p]); }); };
   /* Default keys per preset (the keys each preset's code handles; presets fall through to Standard for the rest). */
   const KDEF = {
     standard: { search: "/", help: "?", add: "a", down: "j", up: "k", open: "Enter", complete: "e", select: "x", focusStar: "S", delete: "#", undo: "z", rename: "F2", quickMove: "m", palette: "Ctrl+k", sync: "Ctrl+Alt+s", zen: "Ctrl+\\", density: "Ctrl+Shift+c" },
@@ -857,7 +869,7 @@
   }
 
   /** i18n keys built at run time (for the EN catalogue; see test/ui-extra.smoke.js). */
-  W.dynKeys = () => [].concat(PRESETS.map(p => ["bg." + p[0], p[1]]), RT_BTNS.map(b => ["rt." + b[0], b[2]]), FIELDS.map(f => ["f." + f[0], f[1]]), SECTIONS.map(x => ["sec." + x[0], x[1]]), TOKEN_KINDS.map(x => ["tok." + x[0], x[1]]), ACTIONS.map(a => ["k." + a[0], a[1]]));
+  W.dynKeys = () => [].concat(PRESETS.map(p => ["bg." + p[0], p[1]]), RT_BTNS.map(b => ["rt." + b[0], b[2]]), FIELDS.map(f => ["f." + f[0], f[1]]), SECTIONS.map(x => ["sec." + x[0], x[1]]), TOKEN_KINDS.map(x => ["tok." + x[0], x[1]]), ACTIONS.filter(a => typeof a[3] !== "function").map(a => ["k." + a[0], a[1]]));
 
   /* ======================================================================
      6. HOOKS AND STYLES

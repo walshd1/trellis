@@ -2521,5 +2521,7 @@
   "gx.srcTitle": "Tickets et tâches Microsoft 365",
   "gx.autoTitle": "Synchronisation automatique sur cette page",
   "ox.wsSearchAll": "Rechercher dans tous les espaces de travail",
-  "io.expWsOnly": "Seulement l’espace de travail ouvert (sinon tous les espaces de travail)"
+  "io.expWsOnly": "Seulement l’espace de travail ouvert (sinon tous les espaces de travail)",
+  "ux.rt.table": "Tableau (dans un tableau : ajouter une ligne)",
+  "ux.rt.image": "Image des pièces jointes"
 }

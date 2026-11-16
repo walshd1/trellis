@@ -483,6 +483,81 @@ fn open_url(url: String) -> Result<(), String> {
     tauri_plugin_opener::open_url(u.as_str(), None::<&str>).map_err(|e| e.to_string())
 }
 
+/* ---------------------------------------------------------------- project bookmarks: files and commands */
+// Super Productivity-style bookmarks (js/wave5-big.js). The web app asks once per bookmark; this shell also shows a native
+// confirmation every time, so nothing opens or runs without the person seeing the exact target here.
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn bookmark_open_path(app: AppHandle, path: String) -> Result<bool, String> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    let raw = path.trim().to_string();
+    let expanded = if let Some(rest) = raw.strip_prefix("~/") {
+        std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).map(|h| PathBuf::from(h).join(rest)).unwrap_or_else(|_| PathBuf::from(&raw))
+    } else {
+        PathBuf::from(&raw)
+    };
+    if raw.is_empty() || !expanded.is_absolute() {
+        return Err("Use a full path".into());
+    }
+    if !expanded.exists() {
+        return Err("That file or folder doesn't exist on this computer".into());
+    }
+    let ok = app
+        .dialog()
+        .message(format!("Open this file or folder?\n\n{}", expanded.display()))
+        .title("Trellis bookmark")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancel)
+        .blocking_show();
+    if !ok {
+        return Ok(false);
+    }
+    tauri_plugin_opener::open_path(&expanded, None::<&str>).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn bookmark_run(app: AppHandle, program: String, args: Vec<String>) -> Result<bool, String> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    let program = program.trim().to_string();
+    if program.is_empty() || args.len() > 64 {
+        return Err("Enter a command".into());
+    }
+    let shown = std::iter::once(program.clone()).chain(args.iter().cloned()).collect::<Vec<_>>().join(" ");
+    let ok = app
+        .dialog()
+        .message(format!("Run this command?\n\n{}\n\nIt runs with your account's permissions.", shown))
+        .title("Trellis bookmark")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancel)
+        .blocking_show();
+    if !ok {
+        return Ok(false);
+    }
+    std::process::Command::new(&program)
+        .args(&args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+fn bookmark_open_path(_path: String) -> Result<bool, String> {
+    Err("Not available on this device".into())
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+fn bookmark_run(_program: String, _args: Vec<String>) -> Result<bool, String> {
+    Err("Not available on this device".into())
+}
+
 /* ---------------------------------------------------------------- local capture endpoint (off by default) */
 
 #[derive(Serialize)]
@@ -762,6 +837,8 @@ pub fn run() {
             http_request,
             oauth_loopback,
             open_url,
+            bookmark_open_path,
+            bookmark_run,
             capture_server_start,
             capture_server_stop,
             capture_server_status,

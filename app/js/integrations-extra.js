@@ -220,6 +220,17 @@ const GX = (() => {
       due: t.dueDateTime ? wall(t.dueDateTime).slice(0, 10) : null, labels: [], priority: t.priority != null && t.priority <= 1 ? 4 : t.priority <= 4 ? 3 : 0, list: "Planner", ref: { id: t.id, etag: t["@odata.etag"] || "" },
     }));
   }
+  const IMP_OUT = pr => (pr >= 3 ? "high" : pr === 1 ? "low" : "normal");
+  /** Graph todoTask body for Trellis fields {title, notes, due, priority} (only the keys present). */
+  function todoBody(f, full) {
+    const b = {};
+    if ("title" in f || full) b.title = String(f.title || "Untitled").slice(0, 255);
+    if ("notes" in f) b.body = { content: String(f.notes || ""), contentType: "text" };
+    if ("priority" in f) b.importance = IMP_OUT(f.priority || 0);
+    if ("due" in f) b.dueDateTime = f.due ? { dateTime: String(f.due).slice(0, 10) + "T00:00:00", timeZone: "UTC" } : null;
+    if (full && !f.due) delete b.dueDateTime;
+    return b;
+  }
   const graphAuth = (p, o) => o.auth || makeAuth({ accessToken: p.token, refreshToken: p.refreshToken, clientId: p.clientId, tenant: p.tenant, expiresAt: p.expiresAt }, { fetch: o.fetch, provider: "microsoft", onUpdate: o.onTokens });
   const SOURCES = {
     github: {
@@ -247,6 +258,29 @@ const GX = (() => {
       },
       async close(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(item.ref.listId)}/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify({ status: "completed" }) })); },
       async reopen(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(item.ref.listId)}/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify({ status: "notStarted" }) })); },
+      // Two-way (MS To Do 47): Trellis edits, new tasks in the source's project and deletions are written to To Do.
+      push: true,
+      async update(p, item, fields, o) {
+        const a = graphAuth(p, o);
+        const r = await a.with(tok => http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(item.ref.listId)}/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify(todoBody(fields)) }));
+        return { updatedAt: msOf(r.json && r.json.lastModifiedDateTime) || 0 };
+      },
+      async create(p, fields, o, hint = {}) {
+        const a = graphAuth(p, o);
+        return a.with(async tok => {
+          let listId = hint.listId || null, listName = hint.list || "";
+          if (!listId) {
+            const lists = await pages(o.fetch, `${GRAPH(p)}/me/todo/lists`, bearer(tok), j => (j && j.value) || []);
+            const l = lists.find(x => x.wellknownListName === "defaultList") || lists[0];
+            if (!l) throw { code: "not_found", message: "Microsoft To Do has no task list." };
+            listId = l.id; listName = l.displayName || "";
+          }
+          const r = await http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(listId)}/tasks`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify(todoBody(fields, true)) });
+          if (!r.json || !r.json.id) throw { code: "tool_error", message: "To Do didn't return the new task." };
+          return normalizeTodo([r.json], listName, listId)[0];
+        });
+      },
+      async remove(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(item.ref.listId)}/tasks/${encodeURIComponent(item.ref.id)}`, { method: "DELETE", headers: bearer(tok), okStatus: [404] })); },
     },
     outlookMail: {
       label: "Flagged email (Outlook)", system: "outlook-mail", graph: true,
@@ -262,6 +296,17 @@ const GX = (() => {
       async fetch(p, o) { const a = graphAuth(p, o); return a.with(async tok => normalizePlanner(await pages(o.fetch, `${GRAPH(p)}/me/planner/tasks`, bearer(tok), j => (j && j.value) || []))); },
       async close(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify({ percentComplete: 100 }) })); },
       async reopen(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify({ percentComplete: 0 }) })); },
+      // Planner (MS To Do 48): title and due-date edits are written back (If-Match ETag). New Planner tasks need a plan
+      // and bucket, so tasks created in Trellis are not pushed.
+      push: "edit",
+      async update(p, item, fields, o) {
+        const a = graphAuth(p, o); const body = {};
+        if ("title" in fields) body.title = fields.title;
+        if ("due" in fields) body.dueDateTime = fields.due ? String(fields.due).slice(0, 10) + "T00:00:00Z" : null;
+        if ("priority" in fields) body.priority = fields.priority >= 4 ? 1 : fields.priority === 3 ? 3 : fields.priority === 1 ? 9 : 5;
+        await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify(body) }));
+        return { updatedAt: 0 };
+      },
     },
   };
   const itemSig = it => fnv(JSON.stringify([it.title, it.due || null, it.state]));
@@ -281,13 +326,30 @@ const GX = (() => {
    * ops: {type:"create", item, fields, ext} | {type:"update", id, patch, ext} | {type:"complete"|"reopen", id, ext}
    *      | {type:"close-remote"|"reopen-remote", id, item, ext}
    */
+  /** The fields a two-way source compares and pushes: title, notes, due (date), priority (as the service's importance). */
+  const pushFields = t => ({ title: String(t.title || "Untitled").slice(0, 500), notes: String(t.notes || "").replace(/\r\n/g, "\n").trim().slice(0, 4000), due: t.due ? String(t.due).slice(0, 10) : null, priority: t.priority || 0 });
+  function pushDiff(t, it, kind) {
+    const a = pushFields(t), out = {};
+    if (a.title !== String(it.title || "")) out.title = a.title;
+    if ((a.due || null) !== (it.due ? String(it.due).slice(0, 10) : null)) out.due = a.due;
+    if (kind === true && a.notes !== String(it.notes || "")) out.notes = a.notes;
+    if (kind === true ? IMP_OUT(a.priority) !== IMP_OUT(it.priority || 0) : (a.priority >= 3) !== ((it.priority || 0) >= 3)) out.priority = a.priority;
+    return out;
+  }
   function planSource(items, tasks, opts = {}) {
     const system = opts.system; const now = opts.now || Date.now(); const ops = []; let unchanged = 0, conflicts = 0;
-    const byKey = new Map(); (tasks || []).forEach(t => { if (t && !t.deletedAt && t.ext && t.ext.system === system && t.ext.id != null) byKey.set(String(t.ext.id), t); });
+    // opts.push: the source writes Trellis changes back (true = edits, new tasks and deletions; "edit" = edits only); needs writeBack.
+    const push = opts.writeBack ? opts.push || false : false;
+    const byKey = new Map(); (tasks || []).forEach(t => { if (t && t.ext && t.ext.system === system && t.ext.id != null && (!t.deletedAt || !byKey.has(String(t.ext.id)))) byKey.set(String(t.ext.id), t); });
+    const seen = new Set();
     for (const it of items || []) {
-      const t = byKey.get(String(it.key));
+      const t = byKey.get(String(it.key)); seen.add(String(it.key));
       const ext = { system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: itemSig(it), state: it.state, syncedAt: now, ref: it.ref || null, source: opts.sourceId || null };
       if (!t) { if (it.state === "open" || opts.includeClosed) ops.push({ type: "create", item: it, fields: Object.assign(sourceFields(it, system), it.state === "closed" ? { status: "done" } : {}), ext }); continue; }
+      if (t.deletedAt) { // deleted in Trellis: never re-imported; a two-way source deletes it there too
+        if (push === true && !(t.ext && t.ext.removed)) ops.push({ type: "delete-remote", id: t.id, item: it, ext: Object.assign({}, ext, { removed: true }) }); else unchanged++;
+        continue;
+      }
       const prev = t.ext || {};
       const remoteChanged = (it.updatedAt || 0) > (prev.updatedAt || 0) || (prev.sig && prev.sig !== ext.sig);
       const localChanged = (t.updatedAt || 0) > (prev.syncedAt || 0);
@@ -313,9 +375,18 @@ const GX = (() => {
         else if (remoteWins) stateOp = "reopen";
       }
       if (Object.keys(patch).length) ops.push({ type: "update", id: t.id, patch, ext });
+      // Edited in Trellis since the last sync and newer than the remote change → write the edit there.
+      const pushed = push && localChanged && !remoteWins ? pushDiff(t, it, push) : {};
+      if (Object.keys(pushed).length) ops.push({ type: "update-remote", id: t.id, item: it, fields: pushed, ext });
       if (stateOp === "complete" || stateOp === "reopen") ops.push({ type: stateOp, id: t.id, ext });
       if (stateOp === "close-remote" || stateOp === "reopen-remote") ops.push({ type: stateOp, id: t.id, item: it, ext: Object.assign({}, ext, { state: stateOp === "close-remote" ? "closed" : "open" }) });
-      if (!Object.keys(patch).length && !stateOp) { unchanged++; if (remoteChanged) ops.push({ type: "update", id: t.id, patch: {}, ext }); }
+      if (!Object.keys(patch).length && !stateOp && !Object.keys(pushed).length) { unchanged++; if (remoteChanged) ops.push({ type: "update", id: t.id, patch: {}, ext }); }
+    }
+    // New open tasks in the source's project (opts.projectId) that aren't linked yet → create them there.
+    if (push === true && opts.projectId) {
+      const hint = (items || []).find(it => it.ref && it.ref.listId) || null;
+      for (const t of tasks || []) if (t && !t.deletedAt && !t.ext && t.projectId === opts.projectId && !isDone(t) && !t.cancelled && String(t.title || "").trim())
+        ops.push({ type: "create-remote", id: t.id, fields: pushFields(t), hint: hint ? { listId: hint.ref.listId, list: hint.list || "" } : {} });
     }
     return { ops, unchanged, conflicts };
   }
@@ -327,7 +398,7 @@ const GX = (() => {
   const markerLine = id => `Trellis task: trellis:task/${id}`;
   function eligible(t, cfg, projects) {
     if (!t || t.deletedAt || isDone(t) || t.cancelled || t.status === "reference") return false;
-    if (!t.start && !t.due) return false;
+    if (!t.start && !t.due && !t.planned) return false; // planned = the Todoist/Things "date" (Todoist quick-add style stores dates there)
     if (t.projectId) { const p = projects && projects[t.projectId]; return !!(p && !p.deletedAt && p.gxCalSync); }
     return !!(cfg && cfg.inbox);
   }
@@ -335,7 +406,9 @@ const GX = (() => {
   function taskToEvent(t) {
     let field, start, allDay;
     if (t.start && t.start.length > 10) { field = "start"; start = t.start; }
+    else if (t.planned && t.planned.length > 10) { field = "plannedTime"; start = t.planned; }
     else if (t.due && t.due.length > 10) { field = "dueTime"; start = t.due; }
+    else if (t.planned) { field = "planned"; start = t.planned.slice(0, 10); allDay = true; }
     else if (t.due) { field = "due"; start = t.due.slice(0, 10); allDay = true; }
     else { field = "startDate"; start = t.start.slice(0, 10); allDay = true; }
     const end = allDay ? addDays(start, 1) : addMin(start, t.estimate > 0 ? Math.round(t.estimate) : 30);
@@ -353,10 +426,12 @@ const GX = (() => {
     if (ev.allDay) {
       const d = ev.start.slice(0, 10);
       if (field === "start" || field === "startDate") { if (t.start !== d) patch.start = d; }
+      else if (field === "planned" || field === "plannedTime") { if (t.planned !== d) patch.planned = d; }
       else if (t.due !== d) patch.due = d;
     } else {
       const dur = Math.round((toDate(ev.end || addMin(ev.start, 30)) - toDate(ev.start)) / 60000);
       if (field === "dueTime") { if (t.due !== ev.start) patch.due = ev.start; }
+      else if (field === "planned" || field === "plannedTime") { if (t.planned !== ev.start) patch.planned = ev.start; }
       else if (t.start !== ev.start) patch.start = ev.start;
       if (dur > 0 && dur < 1440 && dur !== (t.estimate || 30)) patch.estimate = dur;
     }
@@ -430,7 +505,7 @@ const GX = (() => {
         else if (op.type === "link") { const t = apply.get(op.taskId); const body = taskToEvent(t); apply.setMap(op.taskId, { id: op.event.id, field: body.field, sig: taskSig(t), esig: evSig(op.event), upd: op.event.updated || 0, at: now.getTime(), start: body.start, cal: cfg.calendarId || "" }); }
         else if (op.type === "delete-remote") { await adapter.remove(op.eventId); if (op.taskId) apply.setMap(op.taskId, null); r.deletedRemote++; }
         else if (op.type === "unlink") apply.setMap(op.taskId, null);
-        else if (op.type === "unschedule") { const fld = op.field; apply.patch(op.taskId, fld === "start" || fld === "startDate" ? { start: null } : { due: null }); apply.setMap(op.taskId, null); r.unscheduled++; }
+        else if (op.type === "unschedule") { const fld = op.field; apply.patch(op.taskId, fld === "start" || fld === "startDate" ? { start: null } : fld === "planned" || fld === "plannedTime" ? { planned: null } : { due: null }); apply.setMap(op.taskId, null); r.unscheduled++; }
         else if (op.type === "import") {
           const t = apply.create(importFields(op.event, cfg));
           const body = taskToEvent(t);
@@ -554,7 +629,7 @@ const GX = (() => {
 
   return {
     http, OAUTH, pkcePair, authUrl, exchangeCode, refreshToken, makeAuth, dbxArg, DropboxTransport, OneDriveTransport,
-    SOURCES, normalizeGithub, normalizeGitlab, normalizeTodo, normalizeMail, normalizePlanner, planSource, sourceFields, itemSig,
+    SOURCES, normalizeGithub, normalizeGitlab, normalizeTodo, normalizeMail, normalizePlanner, planSource, sourceFields, itemSig, pushFields, todoBody,
     cal: { MARKER, markerLine, eligible, taskToEvent, eventToPatch, evSig, taskSig, plan: planCal, run: runCal, importFields, gcalAdapter, graphAdapter, normGoogle, eventIdOf },
     feeds: { calendarsOf, keyOf, colorOf, autoColor, inAreas, PALETTE },
     backoffMs, wall, fnv, addDays, addMin,
@@ -571,6 +646,11 @@ if (typeof module !== "undefined") module.exports = GX;
   const W = window.GXUI = { msg: {}, busy: {}, calRuns: 0, last: {}, hiddenAreaCap: 0, autoRuns: [], fetch: null };
   const META = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : { get: (k, d) => { try { const v = JSON.parse(localStorage.getItem("gx-meta-" + k) || "null"); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("gx-meta-" + k, JSON.stringify(v)); } catch (e) {} }, patch(k, v) { this.set(k, Object.assign({}, this.get(k, {}), v)); } });
   const apps = () => !!window.TRELLIS_PLATFORM;
+  /* Plain web page / self-hosted web app (not the claude.ai artifact, whose CSP blocks other hosts): Dropbox and Microsoft
+     Graph answer browser CORS requests, so Dropbox / OneDrive sync, Graph task sources and Outlook calendar run directly here. */
+  const webDirect = () => !apps() && !(window.claude && window.claude.use) && typeof fetch === "function";
+  const direct = () => apps() || webDirect();
+  W.direct = direct;
   const net = () => W.fetch || (typeof fetch === "function" ? fetch.bind(window) : null);
   const refresh = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
   const say = (k, msg, kind = "") => { W.msg[k] = { msg, kind }; refresh(); scheduleRender(); };
@@ -584,7 +664,7 @@ if (typeof module !== "undefined") module.exports = GX;
   function errText(e, service) {
     const c = e && e.code;
     if (c === "no_mcp") return IT("errNoMcp", "{service} works through your claude.ai connector. Open this page in claude.ai.", { service });
-    if (c === "no_network") return apps() ? IT("errNet", "Couldn't reach {service}. Check the connection and try again.", { service }) : IT("errNetPage", "This page can't reach {service} directly. Use the Trellis apps, or let your Trellis Sync server fetch it.", { service });
+    if (c === "no_network") return direct() ? IT("errNet", "Couldn't reach {service}. Check the connection and try again.", { service }) : IT("errNetPage", "This page can't reach {service} directly. Use the Trellis apps, or let your Trellis Sync server fetch it.", { service });
     if (c === "needs_reauth") return IT("errAuth", "{service} refused the sign-in. Sign in again or paste a new token.", { service });
     if (c === "server_not_connected" || c === "server_not_found") return IT("errConn", "Add the {service} connector in claude.ai Settings → Connectors first.", { service });
     if (c === "not_in_manifest" || c === "approval_required" || c === "consent_required") return IT("errConsent", "This page isn't allowed to use {service} yet. Allow it when claude.ai asks, then try again.", { service });
@@ -630,8 +710,8 @@ if (typeof module !== "undefined") module.exports = GX;
         <label>${esc(provider === "dropbox" ? IT("appKey", "App key (client ID)") : IT("clientId", "Application (client) ID"))}<input class="ctl" data-gx-acct-f="${k}:clientId" value="${esc(a.clientId || "")}" autocomplete="off" spellcheck="false"></label>
         ${provider === "microsoft" ? `<label>${esc(IT("tenant", "Tenant (optional)"))}<input class="ctl" data-gx-acct-f="${k}:tenant" value="${esc(a.tenant || "")}" placeholder="common" autocomplete="off"></label>` : ""}
         <label>${esc(IT("accessToken", "Or paste an access token"))}<input class="ctl" type="password" data-gx-acct-f="${k}:accessToken" value="" placeholder="${signed ? esc(IT("tokenSaved", "Saved — paste to replace")) : ""}" autocomplete="off"></label></div>
-      <div class="fl-inline"><button type="button" class="btn sm" data-act="gx-signin" data-v="${k}:${provider}" ${apps() ? "" : "disabled"}>${esc(IT("signIn", "Sign in with {name}", { name }))}</button>${signed ? `<span class="chip on">${esc(IT("connected", "Connected"))}</span><button type="button" class="btn sm" data-act="gx-signout" data-v="${k}">${esc(IT("signOut", "Sign out"))}</button>` : ""}</div>
-      <p class="muted gx-note">${esc(apps() ? IT("acctNoteApps", "Saved on this device only. Sign-in uses PKCE (no app secret); register this page's address as the redirect URI.") : IT("acctNotePage", "The claude.ai page can't reach {name}. Use the Trellis apps, or a token pasted here is used by the apps on this device.", { name }))}</p>${msgHTML(k)}</div>`;
+      <div class="fl-inline"><button type="button" class="btn sm" data-act="gx-signin" data-v="${k}:${provider}" ${direct() ? "" : "disabled"}>${esc(IT("signIn", "Sign in with {name}", { name }))}</button>${signed ? `<span class="chip on">${esc(IT("connected", "Connected"))}</span><button type="button" class="btn sm" data-act="gx-signout" data-v="${k}">${esc(IT("signOut", "Sign out"))}</button>` : ""}</div>
+      <p class="muted gx-note">${esc(direct() ? IT("acctNoteApps", "Saved on this device only. Sign-in uses PKCE (no app secret); register this page's address as the redirect URI.") : IT("acctNotePage", "The claude.ai page can't reach {name}. Use the Trellis apps, or a token pasted here is used by the apps on this device.", { name }))}</p>${msgHTML(k)}</div>`;
   }
   document.addEventListener("change", e => {
     const f = e.target && e.target.dataset && e.target.dataset.gxAcctF; if (!f) return;
@@ -645,12 +725,12 @@ if (typeof module !== "undefined") module.exports = GX;
   /* ---------------- Dropbox / OneDrive sync providers (SP-D04) ---------------- */
   if (typeof registerSyncProvider === "function" && typeof TrellisSync !== "undefined") {
     registerSyncProvider({
-      id: "dropbox", label: "Dropbox (apps only)", kind: "files", appsOnly: true, available: () => apps(),
+      id: "dropbox", get label() { return direct() ? "Dropbox" : "Dropbox (apps only)"; }, kind: "files", appsOnly: true, available: () => direct(),
       settingsHTML: () => accountHTML("gxDropbox", "dropbox", "Dropbox") + `<p class="muted gx-note">${esc(IT("dbxNote", "Trellis keeps one file per device in the Dropbox folder “Trellis Sync” (inside the app folder for app-folder keys)."))}</p>`,
       sync: (local, ctx) => TrellisSync.runFileSync({ transport: GX.DropboxTransport(Object.assign({ fetch: net(), auth: authFor("gxDropbox", "dropbox") }, acct("gxDropbox").apiBase ? { apiBase: acct("gxDropbox").apiBase, contentBase: acct("gxDropbox").contentBase } : {})), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }),
     });
     registerSyncProvider({
-      id: "onedrive", label: "OneDrive (apps only)", kind: "files", appsOnly: true, available: () => apps(),
+      id: "onedrive", get label() { return direct() ? "OneDrive" : "OneDrive (apps only)"; }, kind: "files", appsOnly: true, available: () => direct(),
       settingsHTML: () => accountHTML("gxMs", "microsoft", "Microsoft") + `<p class="muted gx-note">${esc(IT("odNote", "Trellis keeps one file per device in OneDrive → Apps → (your app) → Trellis Sync."))}</p>`,
       sync: (local, ctx) => TrellisSync.runFileSync({ transport: GX.OneDriveTransport(Object.assign({ fetch: net(), auth: authFor("gxMs", "microsoft") }, acct("gxMs").graphBase ? { base: acct("gxMs").graphBase } : {})), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }),
     });
@@ -700,7 +780,7 @@ if (typeof module !== "undefined") module.exports = GX;
     const gcalOk = !apps() && !!(window.claude && window.claude.use);
     return `<p class="muted gx-note">${esc(IT("calSub", "Tasks with a date in the projects you choose become calendar events. Edits on either side carry over: move or rename the event and the task follows; change the task and the event follows. When both changed, the newest change wins. Completing or deleting a task removes its event; deleting the event removes the task's date."))}</p>
       ${sw("gx-cal-on", !!c.on, IT("calOn", "Two-way calendar sync"), "")}
-      <div class="fl-grid"><label>${esc(IT("calWith", "Calendar"))}<select class="ctl" data-act-change="gx-cal-provider"><option value="gcal" ${c.provider !== "outlook" ? "selected" : ""}>${esc(IT("gcalConn", "Google Calendar (claude.ai connector)"))}${gcalOk ? "" : " — " + esc(IT("claudeOnly", "claude.ai only"))}</option><option value="outlook" ${c.provider === "outlook" ? "selected" : ""}>${esc(IT("outlookGraph", "Outlook / Microsoft 365 (apps)"))}</option></select></label>
+      <div class="fl-grid"><label>${esc(IT("calWith", "Calendar"))}<select class="ctl" data-act-change="gx-cal-provider"><option value="gcal" ${c.provider !== "outlook" ? "selected" : ""}>${esc(IT("gcalConn", "Google Calendar (claude.ai connector)"))}${gcalOk ? "" : " — " + esc(IT("claudeOnly", "claude.ai only"))}</option><option value="outlook" ${c.provider === "outlook" ? "selected" : ""}>${esc(direct() && typeof LX === "function" ? LX("w5d.outlookDirect", "Outlook / Microsoft 365") : IT("outlookGraph", "Outlook / Microsoft 365 (apps)"))}</option></select></label>
         <label>${esc(IT("calId", "Calendar ID (empty = main calendar)"))}<input class="ctl" data-act-change="gx-cal-id" value="${esc(c.calendarId || "")}" placeholder="primary" spellcheck="false"></label></div>
       <div class="gx-projs" role="group" aria-label="${esc(IT("calProjects", "Projects that sync"))}"><div class="lbl">${esc(IT("calProjects", "Projects that sync"))}</div>
         <label class="switch"><input type="checkbox" data-act-change="gx-cal-inbox" ${c.inbox ? "checked" : ""}><span>${esc(IT("noProject", "Tasks without a project"))}</span></label>
@@ -728,7 +808,7 @@ if (typeof module !== "undefined") module.exports = GX;
   /* ---------------- Task sources: GitHub / GitLab / Microsoft 365 (SP-D07, MS To Do 47 / 12 / 48) ---------------- */
   const srcList = () => META().get("gxSources", []) || [];
   const srcSave = l => META().set("gxSources", l);
-  const SRC_LABEL = () => ({ github: IT("srcGithub", "GitHub issues assigned to me"), gitlab: IT("srcGitlab", "GitLab issues assigned to me"), mstodo: IT("srcTodo", "Microsoft To Do"), outlookMail: IT("srcMail", "Flagged email (Outlook)"), planner: IT("srcPlanner", "Microsoft Planner") });
+  const SRC_LABEL = () => Object.assign({ github: IT("srcGithub", "GitHub issues assigned to me"), gitlab: IT("srcGitlab", "GitLab issues assigned to me"), mstodo: IT("srcTodo", "Microsoft To Do"), outlookMail: IT("srcMail", "Flagged email (Outlook)"), planner: IT("srcPlanner", "Microsoft Planner") }, typeof window.GX_SRC_LABELS === "function" ? window.GX_SRC_LABELS() : {}); // + Gitea / Redmine (js/wave5-big.js)
   function srcProject(src, def) {
     const name = src.projectName || def.label;
     const ex = liveProjects().find(p => String(p.name).toLowerCase() === name.toLowerCase());
@@ -740,8 +820,9 @@ if (typeof module !== "undefined") module.exports = GX;
     if (def.graph) o.auth = authFor("gxMs", "microsoft");
     const p = Object.assign({}, src, def.graph && acct("gxMs").graphBase ? { graphBase: acct("gxMs").graphBase } : {});
     const items = await def.fetch(p, o);
-    const plan = GX.planSource(items, (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)), { system: def.system, now: Date.now(), writeBack: !!src.writeBack, sourceId: src.id });
-    const r = { created: 0, updated: 0, completed: 0, reopened: 0, closedRemote: 0, reopenedRemote: 0, unchanged: plan.unchanged, conflicts: plan.conflicts };
+    const pushOn = !!(src.writeBack && def.push);
+    const plan = GX.planSource(items, (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)), { system: def.system, now: Date.now(), writeBack: !!src.writeBack, sourceId: src.id, push: pushOn ? def.push : false, projectId: pushOn && def.push === true ? srcProject(src, def) : null });
+    const r = { created: 0, updated: 0, completed: 0, reopened: 0, closedRemote: 0, reopenedRemote: 0, pushed: 0, createdRemote: 0, deletedRemote: 0, unchanged: plan.unchanged, conflicts: plan.conflicts };
     const stamp = (id, ext) => { const t = S.tasks[id]; if (t) { t.ext = Object.assign({}, t.ext, ext, { syncedAt: Date.now() + 5 }); saveTask(t); } };
     for (const op of plan.ops) {
       if (op.type === "create") { const f = Object.assign({}, op.fields); const done = f.status === "done"; f.status = "next"; f.projectId = srcProject(src, def); f.ext = op.ext; const t = createTask(f, { by: def.system }); if (done) completeTask(t.id); stamp(t.id, op.ext); r.created++; }
@@ -749,6 +830,9 @@ if (typeof module !== "undefined") module.exports = GX;
       else if (op.type === "complete") { completeTask(op.id); stamp(op.id, op.ext); r.completed++; }
       else if (op.type === "reopen") { reopenTask(op.id); stamp(op.id, op.ext); r.reopened++; }
       else if (op.type === "close-remote" || op.type === "reopen-remote") { await def[op.type === "close-remote" ? "close" : "reopen"](p, op.item, o); stamp(op.id, op.ext); r[op.type === "close-remote" ? "closedRemote" : "reopenedRemote"]++; }
+      else if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); const it2 = Object.assign({}, op.item, op.fields); stamp(op.id, Object.assign({}, op.ext, { sig: GX.itemSig(it2), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) })); r.pushed++; }
+      else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); stamp(op.id, { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: GX.itemSig(it), state: it.state, ref: it.ref || null, source: src.id }); r.createdRemote++; }
+      else if (op.type === "delete-remote") { await def.remove(p, op.item, o); const t = S.tasks[op.id]; if (t) { t.ext = Object.assign({}, t.ext, op.ext); if (typeof persistTask === "function") persistTask(t); else saveTask(t); } r.deletedRemote++; }
     }
     return r;
   }
@@ -804,9 +888,9 @@ if (typeof module !== "undefined") module.exports = GX;
         <label>${esc(IT("srcBase", "Server address (GitHub Enterprise / self-managed GitLab)"))}<input class="ctl" name="baseUrl" placeholder="https://api.github.com · https://gitlab.com" spellcheck="false"></label>
         <label>${esc(IT("srcProject", "Project in Trellis"))}<input class="ctl" name="projectName" placeholder="${esc(IT("srcProjectPh", "Default: the source's name"))}"></label></div>
         <div class="fl-inline"><button class="btn sm" type="submit">${esc(IT("addSource", "Add source"))}</button></div></form>
-      <div class="fl-inline">${apps() ? `<button type="button" class="btn primary" data-act="gx-src-sync" ${W.busy.src || !list.length ? "disabled" : ""}>${esc(W.busy.src ? IT("syncing", "Syncing…") : IT("syncNow", "Sync now"))}</button>` : ""}
-        <button type="button" class="btn ${apps() ? "sm" : "primary"}" data-act="gx-src-server" ${W.busy.src || (apps() && !list.length) ? "disabled" : ""}>${esc(IT("viaServer", "Sync through my Trellis Sync server"))}</button></div>
-      ${apps() ? sw("gx-src-auto", !!META().get("gxSourcesAuto", false), IT("srcAuto", "Sync sources every 30 minutes while Trellis is open"), "") : `<p class="muted gx-note">${esc(IT("srcPage", "This page can't reach GitHub, GitLab or Microsoft directly. With the Trellis Sync server connected (Settings → Sync), the server fetches them for you; tokens you add here are sent to your server once and kept there."))}</p>`}
+      <div class="fl-inline">${direct() ? `<button type="button" class="btn primary" data-act="gx-src-sync" ${W.busy.src || !list.length ? "disabled" : ""}>${esc(W.busy.src ? IT("syncing", "Syncing…") : IT("syncNow", "Sync now"))}</button>` : ""}
+        <button type="button" class="btn ${direct() ? "sm" : "primary"}" data-act="gx-src-server" ${W.busy.src || (direct() && !list.length) ? "disabled" : ""}>${esc(IT("viaServer", "Sync through my Trellis Sync server"))}</button></div>
+      ${direct() ? sw("gx-src-auto", !!META().get("gxSourcesAuto", false), IT("srcAuto", "Sync sources every 30 minutes while Trellis is open"), "") : `<p class="muted gx-note">${esc(IT("srcPage", "This page can't reach GitHub, GitLab or Microsoft directly. With the Trellis Sync server connected (Settings → Sync), the server fetches them for you; tokens you add here are sent to your server once and kept there."))}</p>`}
       ${anyGraph ? accountHTML("gxMs", "microsoft", "Microsoft") : ""}${msgHTML("src")}`;
   }
   ACT["form:gx-src-add"] = f => {
@@ -821,7 +905,7 @@ if (typeof module !== "undefined") module.exports = GX;
   ACT["gx-src-sync"] = () => syncSources(null, true);
   ACT["gx-src-server"] = () => syncSourcesOnServer();
   ACT["gx-src-auto"] = el => META().set("gxSourcesAuto", !!el.checked);
-  setInterval(() => { if (apps() && META().get("gxSourcesAuto", false) && !document.hidden && srcList().length && Date.now() - Math.max(0, ...srcList().map(s => s.lastSync || 0)) >= 30 * 60000) syncSources(null, false); }, 60000);
+  setInterval(() => { if (direct() && META().get("gxSourcesAuto", false) && !document.hidden && srcList().length && Date.now() - Math.max(0, ...srcList().map(s => s.lastSync || 0)) >= 30 * 60000) syncSources(null, false); }, 60000);
 
   /* ---------------- External calendars: categories, colours, Show in Areas (Mindwtr 199 / 200) ---------------- */
   const HID_KEY = "trellis-gx-hidden-cal-v1";

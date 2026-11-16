@@ -329,6 +329,25 @@ const Importers = (() => {
     return { title: title || content.trim(), labels };
   }
 
+  /** Todoist recurring DATE text ("every monday", "every! 2 weeks starting 2026-11-23", "every day at 9am") → {rule, first}
+   *  with the quick-add parser's Todoist dialect (js/parse.js) when it is loaded; {rule:null} otherwise (kept as text). */
+  function todoistRecurrence(text, now) {
+    const QA = typeof QuickAdd !== "undefined" ? QuickAdd : null;
+    if (!QA || typeof QA.parse !== "function") return { rule: null };
+    const m = /^(.*?)\s+(?:starting(?:\s+on)?|starts?(?:\s+on)?|from)\s+(.+)$/i.exec(String(text).trim());
+    const recText = m ? m[1] : String(text).trim();
+    let q; try { q = QA.parse("x " + recText, { mode: "todoist", now, projects: [], settings: { detectDates: true, cleanDates: true, weekStart: 1 } }); } catch (e) { q = null; }
+    if (!q || !q.recurrence || (q.title && q.title !== "x")) return { rule: null };
+    let first = q.planned || q.due || null;
+    if (m) {
+      const d = parseDate(m[2], "YMD", { now, numeric: false });
+      if (!d) return { rule: null };
+      first = d.value.length > 10 || !first || first.length <= 10 ? d.value : d.value.slice(0, 10) + first.slice(10);
+    }
+    const rule = Object.assign({}, q.recurrence); if (!rule.ends) rule.ends = { type: "never" };
+    return { rule, first };
+  }
+
   /**
    * files: [{name, text}] — one Todoist "Export as CSV" file per project.
    * opts: { now: Date } (year for year-less due dates like "Nov 20").
@@ -396,7 +415,9 @@ const Importers = (() => {
         }
         const dateText = col(r, "date");
         if (dateText) {
-          if (TODOIST_RECUR.test(dateText)) {
+          const rec = TODOIST_RECUR.test(dateText) ? todoistRecurrence(dateText, now) : null;
+          if (rec && rec.rule) { t.recurrence = rec.rule; if (rec.first) t.due = rec.first; }
+          else if (rec) {
             recurring++;
             appendNotes(t, `Todoist recurrence: ${dateText}`);
           } else {
