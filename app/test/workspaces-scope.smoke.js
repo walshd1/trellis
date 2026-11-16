@@ -149,7 +149,7 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
       sweep(); SWEEP_HOOKS.pop();
       return { seen, areas, briefStatus: S.tasks[brief.id] && S.tasks[brief.id].status, inboxGone: !S.tasks[inbox.id], after: Object.values(S.tasks).map(t => t.title).join(), afterAreas: S.settings.areas.map(a => a.name).join(), json: JSON.parse(JSON.stringify(S.settings.areas)).length };
     });
-    ok(r.seen === "Home chore,Inbox at work,Write brief" || r.seen === "Home chore,Write brief", "SWEEP_HOOKS see every workspace's tasks: " + r.seen);
+    ok(r.seen === "Home chore,Write brief", "SWEEP_HOOKS see every workspace's tasks: " + r.seen);
     ok(r.areas === "Home,Office", "…and every workspace's areas");
     ok(r.briefStatus === "archived", "a done Work task is auto-archived while Personal is open");
     ok(r.inboxGone, "a Work task trashed 100 days ago is purged");

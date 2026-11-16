@@ -156,8 +156,40 @@ device meta "workspace" (TrellisStorage.meta): the workspace open on this device
   saveTask/saveProject (a new record gets the open workspace, or its project's), persistTask/persistProject (a record that
   arrives from sync for another workspace is hidden at once), persistSettings and applySnapshot.
 - Code that copies a collection with `Object.assign({}, S.tasks)` / spread / `Object.values` gets the open workspace only;
-  use `JSON.parse(JSON.stringify(S.tasks))` or `wsFullState()` when every workspace is needed. Backups and exports from
-  Settings → Data cover the open workspace (a restore keeps the other workspaces).
+  use `JSON.parse(JSON.stringify(S.tasks))` or `wsFullState()` when every workspace is needed. Helpers (js/core.js, falling
+  back to plain `S` without org-extra): `allWorkspacesData()` → `{tasks[], projects[], areas[], settings}` of every
+  workspace; `inAllWorkspaces(fn)` runs `fn` synchronously with every record enumerable (so `all()`, `Object.values` and
+  `S.settings.areas` see everything; renders asked for meanwhile are deferred, the open workspace is hidden again after);
+  `ownRecords(coll)` lists every record of a collection; `keepOtherWorkspaces(name, incoming)` before a restore replaces
+  `S.tasks` / `S.projects` / `S.settings` (call "settings" last).
+- **Whole-dataset operations** (regression tests: test/workspaces-scope.smoke.js WS-S01…S04):
+  - Backups and exports cover **every workspace**: JSON backup, automatic/manual backups (IndexedDB + folder), recovery
+    snapshots, Mindwtr CSV, TaskNotes ZIP, TaskPaper, HTML, Todoist CSV ZIP. Settings → Data → Export formats has a per-device
+    option "Only the open workspace" (localStorage layout key `ioExpWsOnly`) for TaskPaper/HTML/Todoist. Project templates are
+    one project (open workspace). Restoring a full backup (Replace, automatic backup, recovery snapshot) replaces every
+    workspace, deleting records the backup lacks; a backup holding only the open workspace's records (older, or made
+    before workspaces) replaces the open workspace and keeps the others and their workspace entries. Merge uses the full
+    dataset as its base.
+  - Reminders (`checkReminders`, digests, Google Calendar "sync all") and the native schedule handed to Tauri/Capacitor
+    (js/platform.js `upcoming`) cover every workspace. An alert or system notification for another workspace names it;
+    `openDrawer(id)` is wrapped so opening a task of another workspace (alert Open, notification click/"open" action, deep
+    link, search hit) switches to that workspace first (`OrgWs.reveal(id)`). The server ICS feed is unchanged (every workspace).
+  - The lifecycle sweep (auto-archive, trash/retention purge, purged projects) and every `SWEEP_HOOKS` entry (snoozes,
+    cycles, stale automations, missed repeat copies, My Day auto-add, SP roll-over, backup schedule) run inside
+    `inAllWorkspaces`. The archive-retention preview counts every workspace too.
+  - New records: a task with `copiedFrom` (a repeat's next copy, a duplicate) takes its original's workspace, else its
+    project's, else the open one — so completing a repeat from a reminder while another workspace is open keeps the copy
+    where it belongs.
+  - Search page and Ctrl+K palette search the **open workspace** by default; a per-device toggle "Search all workspaces"
+    (layout key `oxSearchAllWs`, on the search page and in the palette footer) widens them; hits from another workspace show
+    its name (row chip / palette hint) and opening one switches.
+  - Import dedupe (io-extra ext ids, Mindwtr CSV import ids, DGT ids, Jira issue links) checks every workspace; imported
+    items, projects and areas land in the open workspace (project/area name reuse stays within the open workspace).
+    Known gap: js/integrations-extra.js source sync (`GX.planSource`) still matches against the open workspace only.
+  - Sync: snapshots, merge, conflicts and apply work on `wsFullState()` (every workspace); the platform fallback snapshot
+    uses a JSON copy. Unchanged.
+  - Scoped on purpose (the open workspace): every view and count, stats/Progress/analytics built from tasks, the app badge
+    and title counts, the sidebar. Completion counters in `settings.log` are shared settings, so they count every workspace.
 - Shared by all workspaces: contexts, tags (and their details), saved filters, Inbox sections and every setting.
 - `OrgWs.move(kind, id, workspace)` moves a task (with subtasks), a project (with sub-projects and tasks) or an area (with
   its projects); deleting a workspace moves its records to the default one.
