@@ -18,7 +18,29 @@
 "use strict";
 const TrellisSync = (() => {
   const FORMAT = "trellis-sync", VERSION = 1;
-  const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns"];
+  const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns",
+    // js/org-extra.js: workspaces, label/tag details, tag order, Inbox sections, Forecast tag, holiday calendar
+    "workspaces", "tagMeta", "tagOrder", "inboxSections", "forecastTag", "holidayCountry", "holidayDates",
+    // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
+    "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute",
+    "language", "priorityStyle", "dateFormat", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats"];
+  /* Settings groups a device can choose to sync (Mindwtr "settings sync options"). Keys not in any group (areas, people,
+     workspaces, Inbox sections, boards …) are library data and always sync. A device with a group off neither sends nor
+     applies its keys (meta.syncGroups = {group: bool}); `on` is the default. */
+  const SYNC_GROUPS = [
+    { id: "tags", on: true, keys: ["contexts", "tagColors", "tagHold", "tagDropped", "tagMeta", "tagOrder", "forecastTag"] },
+    { id: "filters", on: true, keys: ["filters"] },
+    { id: "stats", on: true, keys: ["log", "metrics", "counters"] },
+    { id: "gtd", on: false, keys: ["focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute"] },
+    { id: "appearance", on: false, keys: ["language", "priorityStyle", "dateFormat", "density", "estimateStyle"] },
+    { id: "calendar", on: false, keys: ["weekStart", "showFutureRecurrence", "upcomingRepeats", "holidayCountry", "holidayDates"] },
+  ];
+  /** Keys this device does not sync, from its group choices (meta.syncGroups). */
+  function skippedKeys(groups) {
+    const g = groups && typeof groups === "object" ? groups : {}; const out = [];
+    SYNC_GROUPS.forEach(x => { if (!(x.id in g ? !!g[x.id] : x.on)) out.push(...x.keys); });
+    return out;
+  }
   const DATE_KEYS = { log: true, metrics: true };
   const TTL = 90 * 864e5;
   const FOLDER = "Trellis Sync", PREFIX = "trellis-sync-";
@@ -55,9 +77,9 @@ const TrellisSync = (() => {
   /** state {tasks, projects, settings}; meta {deviceId, deviceName, tombstones, settingsTrack, settingsTombstones}. Returns {snapshot, meta}. */
   function buildSnapshotFrom(state, meta = {}, now = Date.now()) {
     const st = state.settings || {}; const track = Object.assign({}, meta.settingsTrack || {}); const stombs = clone(meta.settingsTombstones || {}) || {};
-    const settings = {}, settingsMeta = {};
+    const settings = {}, settingsMeta = {}; const skip = skippedKeys(meta.syncGroups);
     SYNC_KEYS.forEach(k => {
-      if (st[k] === undefined) return;
+      if (st[k] === undefined || skip.includes(k)) return;
       settings[k] = clone(st[k]);
       const h = J(st[k]); const tr = track[k]; const ids = [...itemsOf(k, st[k]).keys()];
       let stamp;
@@ -78,8 +100,8 @@ const TrellisSync = (() => {
   function pruneSettingsTombs(stombs, now) { Object.keys(stombs).forEach(k => { Object.keys(stombs[k] || {}).forEach(id => { if (now - stombs[k][id] > TTL) delete stombs[k][id]; }); if (!Object.keys(stombs[k] || {}).length) delete stombs[k]; }); }
   /** After applying a merged snapshot locally, remember its settings so the next build doesn't mistake them for local edits. */
   function trackAfterApply(meta, merged) {
-    const track = Object.assign({}, meta.settingsTrack || {});
-    SYNC_KEYS.forEach(k => { if (merged.settings && merged.settings[k] !== undefined) track[k] = { hash: J(merged.settings[k]), stamp: (merged.settingsMeta || {})[k] || 1, ids: [...itemsOf(k, merged.settings[k]).keys()] }; });
+    const track = Object.assign({}, meta.settingsTrack || {}); const skip = skippedKeys(meta.syncGroups);
+    SYNC_KEYS.forEach(k => { if (merged.settings && merged.settings[k] !== undefined && !skip.includes(k)) track[k] = { hash: J(merged.settings[k]), stamp: (merged.settingsMeta || {})[k] || 1, ids: [...itemsOf(k, merged.settings[k]).keys()] }; });
     return Object.assign({}, meta, { settingsTrack: track, settingsTombstones: clone(merged.settingsTombstones || {}), tombstones: clone(merged.tombstones || {}) });
   }
 
@@ -145,6 +167,8 @@ const TrellisSync = (() => {
       if (va === undefined) { out.settings[k] = clone(vb); return; }
       if (vb === undefined) { out.settings[k] = clone(va); return; }
       if (DATE_KEYS[k]) { out.settings[k] = mergeMax(va, vb, sb > sa); return; }
+      // plain values (numbers, strings, booleans, null): the side whose setting changed last wins; on a tie, a's value
+      if (va === null || vb === null || typeof va !== "object" || typeof vb !== "object") { out.settings[k] = clone(sb > sa ? vb : va); return; }
       const tombs = {}; [a.settingsTombstones[k], b.settingsTombstones[k]].forEach(t => Object.entries(t || {}).forEach(([id, ts]) => { tombs[id] = Math.max(tombs[id] || 0, ts); }));
       const ia = itemsOf(k, va), ib = itemsOf(k, vb); const bFirst = sb > sa;
       const order = bFirst ? [...ib.keys(), ...[...ia.keys()].filter(id => !ib.has(id))] : [...ia.keys(), ...[...ib.keys()].filter(id => !ia.has(id))];
@@ -177,15 +201,15 @@ const TrellisSync = (() => {
     return s;
   }
   /** Pure: what to write locally so `state` matches `merged`. */
-  function planApply(state, merged) {
-    const plan = { putTasks: [], delTasks: [], putProjects: [], delProjects: [], settings: {} };
+  function planApply(state, merged, opts = {}) {
+    const plan = { putTasks: [], delTasks: [], putProjects: [], delProjects: [], settings: {} }; const skip = opts.skip || [];
     const tb = merged.tombstones || {};
     [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"]].forEach(([col, put, del]) => {
       const L = state[col] || {}, M = merged[col] || {};
       Object.keys(M).forEach(id => { if (J(L[id]) !== J(M[id])) plan[put].push(clone(M[id])); });
       Object.keys(L).forEach(id => { if (!M[id]) plan[del].push([id, tb[id] || Date.now()]); });
     });
-    SYNC_KEYS.forEach(k => { if (merged.settings && merged.settings[k] !== undefined && J((state.settings || {})[k]) !== J(merged.settings[k])) plan.settings[k] = clone(merged.settings[k]); });
+    SYNC_KEYS.forEach(k => { if (merged.settings && merged.settings[k] !== undefined && !skip.includes(k) && J((state.settings || {})[k]) !== J(merged.settings[k])) plan.settings[k] = clone(merged.settings[k]); });
     return plan;
   }
 
@@ -448,7 +472,7 @@ const TrellisSync = (() => {
     return { merged, stats: Object.assign({ conflicts: 0 }, diffStats(local, merged), stats || {}), devices: r.devices || [], skipped: r.skipped || [] };
   }
 
-  return { FORMAT, VERSION, SYNC_KEYS, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
+  return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
     runFileSync, runServerSync, runProvider, MemoryTransport,
     ENC_FORMAT, ENC_ITER, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
     providers, registerSyncProvider };
@@ -465,7 +489,7 @@ function buildSnapshot(state, meta, now) {
   const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   const m = TS ? TS.meta.all() : {};
   m.deviceId = TS ? TS.deviceId() : (m.deviceId || "browser"); m.deviceName = m.deviceName || defaultDeviceName();
-  const r = TrellisSync.buildSnapshotFrom({ tasks: S.tasks, projects: S.projects, settings: S.settings }, m, Date.now());
+  const r = TrellisSync.buildSnapshotFrom(syncLiveState(), m, Date.now());
   if (TS) ["settingsTrack", "settingsTombstones", "tombstones"].forEach(k => TS.meta.set(k, r.meta[k]));
   return r.snapshot;
 }
@@ -476,8 +500,11 @@ function defaultDeviceName() {
   return /Android/i.test(ua) ? "Android browser" : /iPhone|iPad/i.test(ua) ? "iOS browser" : /Mac/i.test(ua) ? "Mac browser" : /Windows/i.test(ua) ? "Windows browser" : "Browser";
 }
 /** Write a merged snapshot into the live state and storage without bumping updatedAt. Returns the apply plan. */
+/** Live state for sync: every workspace's records (js/org-extra.js keeps other workspaces' records hidden in S). */
+function syncLiveState() { return typeof wsFullState === "function" ? wsFullState() : { tasks: S.tasks, projects: S.projects, settings: S.settings }; }
 function applySnapshot(snapshot) {
-  const plan = TrellisSync.planApply({ tasks: S.tasks, projects: S.projects, settings: S.settings }, snapshot);
+  const TS0 = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
+  const plan = TrellisSync.planApply(syncLiveState(), snapshot, { skip: TrellisSync.skippedKeys(TS0 ? TS0.meta.get("syncGroups", null) : null) });
   plan.putTasks.forEach(t => { S.tasks[t.id] = t; persistTask(t); });
   plan.delTasks.forEach(([id, ts]) => { delete S.tasks[id]; persistTask({ id, deletedAt: ts }, true); });
   plan.putProjects.forEach(p => { S.projects[p.id] = p; persistProject(p); });
