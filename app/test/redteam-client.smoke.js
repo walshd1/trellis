@@ -188,6 +188,18 @@ const PLG = {
     await p.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/dompurify\//, r => r.fulfill({ status: 200, contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: fs.readFileSync(PURIFY) }));
   } });
 
+  /* RTC-07 (security builder follow-up): with marked + DOMPurify loaded, raw HTML in a note can't smuggle the app's own
+     data-act / data-* attributes (ALLOW_DATA_ATTR: false in notesMarkdownHTML); the app's own [[task:…]] links still work. */
+  await T("RTC-07", async ({ ev, ok }) => {
+    const r = await ev(() => { const id = createTask({ title: "Linked task", status: "next" }).id; const h = notesMarkdownHTML('<a href="#x" data-act="open" data-id="' + id + '">raw</a> <span data-act="nav" data-route="project-p1" data-foo="1">s</span> <button data-act="md-restore" data-v="task:' + id + '">b</button>\n\n[[task:' + id + '|my link]] **bold**'); const d = document.createElement("div"); d.innerHTML = h; return { libs: !!(window.marked && window.DOMPurify), acts: [...d.querySelectorAll("[data-act]")].map(e => e.textContent + ":" + e.dataset.act), anyData: [...d.querySelectorAll("*")].filter(e => [...e.attributes].some(a => /^data-/.test(a.name)) && !e.classList.contains("md-link")).length, bold: !!d.querySelector("strong") }; });
+    ok(r.libs, "marked and DOMPurify (the genuine pinned files) are loaded for this test");
+    ok(JSON.stringify(r.acts) === '["my link:open"]' && r.anyData === 0 && r.bold, "only the app's own [[task:…]] link carries data-act; raw HTML's data-* attributes are gone: " + JSON.stringify(r.acts));
+  }, { route: async p => {
+    const V = n => path.join(ROOT, "vendor", n); if (!fs.existsSync(V("purify.min.js")) || !fs.existsSync(V("marked.min.js"))) return;
+    await p.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/dompurify\//, r => r.fulfill({ status: 200, contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: fs.readFileSync(V("purify.min.js")) }));
+    await p.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/marked\//, r => r.fulfill({ status: 200, contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: fs.readFileSync(V("marked.min.js")) }));
+  } });
+
   /* RTC-04 (WEB-03 / SUP-05, poc/sup05_plaintext_secrets.js): plain secrets from before the fix are moved into the vault on
      first load and deleted; new ones never reach localStorage in clear; they survive a reload; exports and sync don't carry them. */
   const SECRETS = { tok: "tok-PLAINTEXT-a1b2c3d4e5", dav: "dav-pass-PLAIN-778899", keys: "cnRjLXN5bmMta2V5LVBMQUlOLTMyLWJ5dGVzLTAwMDE=", trello: "ATTA" + "f00d".repeat(16), pf: "pf-selfhosted-PLAIN-424242", ms: "ms-refresh-PLAIN-0099" };

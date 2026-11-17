@@ -83,7 +83,9 @@ const T = async (id, fn, o = {}) => {
     await ev(() => W5BUI.enterSandbox()); await wait(400);
     const en = await ev(() => ({ chk: Object.values(S.tasks).filter(t => (t.steps || []).length).map(t => t.title + ":" + t.steps.length), proj: Object.values(S.projects).map(p => p.name) }));
     ok(en.chk.length >= 3 && en.chk.some(x => /^Renew the passport:3/.test(x)), "samples include checklists " + JSON.stringify(en.chk));
-    await ev(() => ACT["w5b-sb-exit"]()); await ev(() => { S.settings.language = "it"; if (typeof applyLanguage === "function") applyLanguage(); else I18n.setLanguage("it"); W5BUI.sandbox = false; window.W5B_SANDBOX = false; W5BUI.enterSandbox(); }); await wait(400);
+    // wave 11: languages load on demand (file:// page: locales/it.js), so load the Italian catalogue before the samples are made
+    await ev(() => ACT["w5b-sb-exit"]()); await ev(() => { S.settings.language = "it"; return typeof I18nX !== "undefined" && I18nX.preload ? I18nX.preload().then(() => null) : null; });
+    await ev(() => { S.settings.language = "it"; if (typeof applyLanguage === "function") applyLanguage(); else I18n.setLanguage("it"); W5BUI.sandbox = false; window.W5B_SANDBOX = false; W5BUI.enterSandbox(); }); await wait(400);
     const it = await ev(() => { const kit = I18n.t("w6u.sb.kitchen"), stp = I18n.t("w6u.sb.s22a"); return { kit, stp, proj: Object.values(S.projects).map(p => p.name), step: (Object.values(S.tasks).find(t => (t.steps || []).some(s => s.text === stp)) || {}).title }; });
     ok(it.kit !== "Refresh the kitchen" && it.proj.includes(it.kit) && !!it.step, "titles and checklist items come from the language catalogue " + JSON.stringify(it));
   });

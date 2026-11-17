@@ -207,6 +207,8 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
     await p.fill("#modalWrap .w10a-gal-q", "wedding"); await wait(120);
     ok(await ev(() => [...document.querySelectorAll("#modalWrap .w10a-gal-row:not([hidden]) b")].map(b => b.textContent).join()) === "Wedding planning", "search in the dialog");
     // names and descriptions come from the catalogue (German UI)
+    // wave 11: languages load on demand, so load the German catalogue first (file:// page: locales/de.js)
+    await ev(() => { I18nX.ensure("de"); return I18nX.fetching.de ? Promise.resolve(I18nX.fetching.de).then(() => null) : null; });
     await ev(() => { I18n.setLanguage("de"); }); await wait(300);
     const de = await ev(() => { const t = W10A.allTemplates().find(x => x.id === "gallery-meeting"); return t.name; });
     ok(de && de !== "Meeting agenda and follow-up", "template names are translated (de: " + de + ")");

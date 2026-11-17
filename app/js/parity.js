@@ -218,7 +218,7 @@ function notesMarkdownHTML(src) {
   const links = [];
   const text = String(src || "").replace(/\[\[(task|project):([A-Za-z0-9_-]+)(?:\|([^\]]+))?\]\]/gi, (m, kind, id, label) => { links.push({ kind: kind.toLowerCase(), id, label }); return `TRELLISLINK${links.length - 1}X`; });
   let html;
-  if (mdLibs()) { try { html = window.DOMPurify.sanitize(window.marked.parse(text, { gfm: true, breaks: true, async: false }), { USE_PROFILES: { html: true } }); } catch (e) { html = mdFallback(text); } }
+  if (mdLibs()) { try { html = window.DOMPurify.sanitize(window.marked.parse(text, { gfm: true, breaks: true, async: false }), { USE_PROFILES: { html: true }, ALLOW_DATA_ATTR: false }); /* rtc: raw HTML in notes can't carry data-act / data-* (the app adds its own links after this) */ } catch (e) { html = mdFallback(text); } }
   else html = mdFallback(text);
   html = html.replace(/TRELLISLINK(\d+)X/g, (m, i) => {
     const l = links[+i]; if (!l) return "";
