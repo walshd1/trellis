@@ -388,7 +388,7 @@ const { QuickAdd, Filter } = (() => {
       prefix: "pe|p[âa]n[ăa]\\s+(?:pe|[îi]n)|[îi]n", today: "azi|ast[ăa]zi", tomorrow: "m[âa]ine", dayAfter: "poim[âa]ine", tonight: "disear[ăa]|ast[ăa]\\s+sear[ăa]",
       nextWeek: "s[ăa]pt[ăa]m[âa]na\\s+(?:viitoare|urm[ăa]toare)", nextMonth: "luna\\s+(?:viitoare|urm[ăa]toare)",
       weekend: "(?:[îi]n\\s+)?weekend(?:ul\\s+[ăa]sta)?|la\\s+sf[âa]r[șş]itul\\s+s[ăa]pt[ăa]m[âa]nii", endMonth: "(?:la\\s+)?sf[âa]r[șş]itul\\s+lunii",
-      wd: ["duminic[ăa]", "luni", "mar[țţ]i", "miercuri", "joi", "vineri", "s[âa]mb[ăa]t[ăa]"], nextPre: "", nextPost: "viitoare|viitor|urm[ăa]toare|[ăa]sta",
+      wd: ["duminic[ăa]|duminica", "lunea|luni", "mar[țţ]ea|mar[țţ]i", "miercurea|miercuri", "joia|joi", "vinerea|vineri", "s[âa]mb[ăa]ta|s[âa]mb[ăa]t[ăa]"], nextPre: "", nextPost: "viitoare|viitor|urm[ăa]toare|[ăa]sta",
       inPre: "[îi]n|peste", units: { day: "zile|zi", week: "s[ăa]pt[ăa]m[âa]ni|s[ăa]pt[ăa]m[âa]n[ăa]", month: "luni|lun[ăa]" },
       nums: { "o|un|unu": 1, "dou[ăa]|doi": 2, trei: 3, patru: 4, cinci: 5, "[șş]ase": 6, "[șş]apte": 7, opt: 8, "nou[ăa]": 9, zece: 10 },
     },
@@ -445,7 +445,7 @@ const { QuickAdd, Filter } = (() => {
       W.inPost ? { src: `(${NUM})\\s*(${W.units.day}|${W.units.week}|${W.units.month})\\s*(?:${W.inPost})`, fn: (g, p, C) => { const n = toN(g[0]); return n == null ? null : step(C, unitOf(g[1]), n); } } : null,
       // "来週の金曜日", "下周五", "다음 주 금요일": that weekday in next week (weeks start on the weekStart setting)
       W.nextWeekPre ? { src: P + `(?:${W.nextWeekPre})${SP}(${WDALL})`, fn: (g, p, C) => { const i = wdIdx(g[0]); if (i < 0) return null; const st = nextWd(C.today, C.ws, true); return D(addD(st, (i - C.ws + 7) % 7)); } } : null,
-      { src: P + (W.nextPre ? `(?:(?:${W.nextPre})${SP})?` : "") + `(${WDALL})` + (W.nextPost ? `(?:\\s+(?:${W.nextPost}))?` : ""), fn: (g, p, C) => { const i = wdIdx(g[0]); return i < 0 ? null : D(nextWd(C.today, i, true)); } },
+      { src: P + (W.nextPre ? `(?:(?:${W.nextPre})${SP})?` : "") + `(${WDALL})` + (W.nextPost ? `(?:${SP}(?:${W.nextPost}))?` : ""), fn: (g, p, C) => { const i = wdIdx(g[0]); return i < 0 ? null : D(nextWd(C.today, i, true)); } },
     ].filter(Boolean);
     if (SFX) pats.forEach(p => { p.src += SFX; });
     if (W.dual) pats.push({ src: `(?:${W.inPre})\\s+(${W.dual.day}|${W.dual.week}|${W.dual.month})`, fn: (g, p, C) => step(C, new RegExp(`^(?:${W.dual.day})$`).test(g[0]) ? "day" : new RegExp(`^(?:${W.dual.week})$`).test(g[0]) ? "week" : "month", 2) });
@@ -489,7 +489,7 @@ const { QuickAdd, Filter } = (() => {
     da: { pre: "kl\\.?|klokken", unit: "", pm: "om\\s+aftenen|om\\s+eftermiddagen", am: "om\\s+morgenen" },
     hu: { pre: "", unit: "-?kor|\\s*[óo]rakor|\\s*[óo]ra", pm: "", am: "", periodFirst: true, pmPre: "d[ée]lut[áa]n|este", amPre: "reggel|d[ée]lel[őo]tt" },
     id: { pre: "jam|pukul|pkl\\.?", unit: "", pm: "sore|malam", am: "pagi" },
-    th: { cjk: true, pre: "เวลา|ตอน", unit: "น\\.|นาฬิกา", pm: "", am: "", periodFirst: true, pmPre: "บ่าย", amPre: "" },
+    th: { cjk: true, pre: "เวลา|ตอน", unit: "น\\.|นาฬิกา|โมง", pm: "", am: "", periodFirst: true, pmPre: "บ่าย", amPre: "" },
     el: { pre: "στις|κατά\\s+τις|γύρω\\s+στις", unit: "", pm: "μ\\.?μ\\.?|το\\s+βράδυ|το\\s+απόγευμα", am: "π\\.?μ\\.?|το\\s+πρωί" },
     ro: { pre: "la\\s+ora|ora|pe\\s+la", weak: "la", unit: "h", pm: "seara|după-amiaza", am: "dimineața|dimineata" },
     he: { pre: "בשעה|ב-?(?=\\d)", unit: "", pm: "בערב|אחר\\s+הצהריים|אחה\"צ", am: "בבוקר" },
@@ -525,6 +525,8 @@ const { QuickAdd, Filter } = (() => {
     if (W.pre) inner.push(`(?:${W.pre})${OS}${PP}${H}${MM}?${UNIT ? `(?:${OS}${UNIT}${AFTER})?` : ""}${PA}`);
     // 2. an ambiguous word + hour + minutes or unit                            "à 15h", "à 15:30", "v 15:00", "в 15 ч"
     if (W.weak) inner.push(`(?:${W.weak})${SP}${H}(?:${MM}${UNIT ? `(?:${OS}${UNIT})?` : ""}|${OS}${UNIT || "(?!)"}${AFTER})${PA}`);
+    // 2b. an ambiguous word + hour[:mm] + a period word                     "la 3 seara", "в 3 следобед"
+    if (W.weak && (W.pm || W.am)) inner.push(`(?:${W.weak})${SP}${H}${MM}?${OS}(?<pa>${[W.pm, W.am].filter(Boolean).join("|")})`);
     // 3. [period] hour[:mm] + unit [minutes | half] [period]                  "15 Uhr", "15h30", "下午3点半", "오후 3시 30분", "3 बजे"
     if (UNIT) inner.push(`${PP}${H}${MM}?${OS}${UNIT}${AFTER}${PA}`);
     const pats = inner.map(src => { const re = new RegExp(`^(?:${src})$`, "i"); return { src: `(${src})`, fn: g => { const x = re.exec(g[0]); return x ? mk(x.groups) : null; } }; });

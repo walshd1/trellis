@@ -318,7 +318,7 @@ const Wave5Data = (() => {
     const fs = filters().slice().sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
     if (!fs.length) return emptyHTML("filter", esc(W5("filtersEmpty", "No saved filters yet")), esc(W5("filtersEmptyText", "Search for something, then choose Save as filter.")));
     return `<div class="w5d-filters">${fs.map(f => `<div class="w5d-frow" data-w5d-filter="${esc(f.id)}"><span class="w5d-fdot" style="background:${esc(f.color || "var(--muted)")}"></span>
-      <button type="button" class="w5d-fname" data-act="nav" data-route="filter-${esc(f.id)}">${esc(f.name)}</button><span class="mono muted w5d-fq">${esc(f.query || "")}</span>
+      <button type="button" class="w5d-fname" data-act="nav" data-route="filter-${esc(f.id)}">${esc(typeof filterLabel === "function" ? filterLabel(f) : f.name)}</button><span class="mono muted w5d-fq">${esc(f.query || "")}</span>
       <label class="w5d-fcol">${esc(W5("colour", "Colour"))}<select class="ctl sm" data-act-change="w5d-filter-color" data-id="${esc(f.id)}" aria-label="${esc(W5("colourOf", "Colour of {name}", { name: f.name }))}"><option value="">${esc(W5("noColour", "None"))}</option>${FILTER_COLORS.map(c => `<option value="${c}" ${f.color === c ? "selected" : ""} style="color:${c}">● ${c}</option>`).join("")}</select></label>
       <button type="button" class="icon-btn ${f.favorite ? "on" : ""}" data-act="w5d-filter-fav" data-id="${esc(f.id)}" aria-label="${esc(W5("fav", "Favourite"))}" title="${esc(W5("fav", "Favourite"))}">${ic("star")}</button></div>`).join("")}</div>`;
   };

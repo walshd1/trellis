@@ -4103,6 +4103,12 @@ const I18n = (() => {
     "i7.s.Starts": "Starts",
     "i7.t.Removed": "Removed @{c}",
     "i7.s.Contextual": "Contextual",
+    "i7.actShowAll": "Show all {n}",
+    "i7.actBy": "by {name}",
+    "i7.actCreatedAs": "Created as {what}",
+    "i7.actChanged": "{field} changed from {from} to {to}",
+    "i7.drCreatedOn": "Created {date}",
+    "i7.drPostponed": "postponed {n}×",
     /* i7:end */
     /* w7u:begin (js/wave7-ui.js; keep locales/en.json in the same order) */
     "w7u.wkShort": "W{n}",

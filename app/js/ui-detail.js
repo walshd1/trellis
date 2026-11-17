@@ -170,7 +170,7 @@ function renderDrawer() {
         ${DRAWER_SECTIONS.map(fn => { try { return fn(t) || ""; } catch (e) { console.error(e); return ""; } }).join("")}`;
       })()}
     </div>
-    <div class="d-foot"><span>Created ${new Date(t.createdAt).toLocaleDateString()}${t.completedAt ? ` · <button class="d-done-at" data-act="d-done-edit" title="${esc(DT("drawer.editCompleted", "Change when this was completed"))}">${esc(DT("drawer.doneAt", "Done {when}", { when: new Date(t.completedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }))}</button>` : ""}${t.pushCount ? ` · postponed ${t.pushCount}×` : ""}</span>${t.deletedAt ? `<button class="btn sm" data-act="d-restore">${ic("review")}Restore</button>` : `<button class="btn sm danger" data-act="d-trash">${ic("trash")}Delete</button>`}</div>`;
+    <div class="d-foot"><span>${esc(I7("drCreatedOn", "Created {date}", { date: new Date(t.createdAt).toLocaleDateString() }))}${t.completedAt ? ` · <button class="d-done-at" data-act="d-done-edit" title="${esc(DT("drawer.editCompleted", "Change when this was completed"))}">${esc(DT("drawer.doneAt", "Done {when}", { when: new Date(t.completedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }))}</button>` : ""}${t.pushCount ? ` · ${esc(I7("drPostponed", "postponed {n}×", { n: t.pushCount }))}` : ""}</span>${t.deletedAt ? `<button class="btn sm" data-act="d-restore">${ic("review")}${esc(I7s("Restore"))}</button>` : `<button class="btn sm danger" data-act="d-trash">${ic("trash")}${esc(I7s("Delete"))}</button>`}</div>`;
   autosize($("#d-title"));
 }
 function autosize(el) { if (!el) return; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
@@ -338,7 +338,8 @@ async function uploadFiles(t, files) {
 }
 
 /* Plane-style activity feed with filter chips (Updates / Status) */
-const ACT_LABEL = { title: "title", status: "status", priority: "priority", due: "due date", planned: "planned date", start: "start date", end: "end date", reviewAt: "review date", projectId: "project", sectionId: "section", assignee: "assignee", tags: "tags", contexts: "contexts", estimate: "estimate", points: "estimate points", cycleId: "cycle", modules: "modules", recurrence: "repeat", completedAt: "completion time", created: "created", deleted: "moved to Trash" };
+// field names in the activity feed, translated through I7s when shown
+const ACT_LABEL = { title: "Title", status: "Status", priority: "Priority", due: "Due date", planned: "Planned date", start: "Start date", end: "End date", reviewAt: "Review date", projectId: "Project", sectionId: "Section", assignee: "Assignee", tags: "Tags", contexts: "Contexts", estimate: "Estimate", points: "Estimate points", cycleId: "Cycle", modules: "Modules", recurrence: "Repeat", completedAt: "Completed", created: "Created", deleted: "Moved to Trash" };
 function actValue(field, v) {
   if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "none";
   if (field === "projectId") return (S.projects[v] || {}).name || "a deleted project";
@@ -352,13 +353,19 @@ function actValue(field, v) {
   if (typeof v === "object") return "changed";
   return String(v).slice(0, 60);
 }
+/** "Due date changed from <b>x</b> to <b>y</b>" in the UI language (the values are escaped and set in bold). */
+function actChangedHTML(a) {
+  const mark = ["\u0001F\u0001", "\u0001A\u0001", "\u0001B\u0001"];
+  const s = esc(I7("actChanged", "{field} changed from {from} to {to}", { field: mark[0], from: mark[1], to: mark[2] }));
+  return s.replace(mark[0], esc(I7s(ACT_LABEL[a.field] || a.field))).replace(mark[1], `<b>${esc(actValue(a.field, a.from))}</b>`).replace(mark[2], `<b>${esc(actValue(a.field, a.to))}</b>`);
+}
 function activityFeed(t) {
   const f = S.ui.actFilter || "all"; const items = (t.activity || []).filter(a => f === "all" || (f === "status" ? a.field === "status" : a.field !== "status"));
   if (!(t.activity || []).length) return "";
   const shown = S.ui.actAll ? items : items.slice(-6);
-  return `<details class="activity" ${S.ui.actOpen ? "open" : ""}><summary data-act="act-open">${esc(I7("activityN", "Activity ({n})", { n: t.activity.length }))}</summary><div class="hstack" style="margin:6px 0">${[["all", "All"], ["updates", "Updates"], ["status", "Status"]].map(([k, l]) => `<button class="chip btnchip ${f === k ? "on" : ""}" data-act="act-filter" data-v="${k}">${l}</button>`).join("")}</div>
-    ${items.length > shown.length ? `<button class="more-toggle" data-act="act-all">Show all ${items.length}</button>` : ""}
-    ${shown.slice().reverse().map(a => `<div class="cmt"><span class="when">${esc(new Date(a.at).toLocaleString())}${a.by && a.by !== "you" ? ` · by ${esc(a.by)}` : ""}</span><span>${a.field === "created" ? `Created${a.to ? " as " + esc(a.to) : ""}` : a.field === "deleted" ? "Moved to Trash" : `Changed ${esc(ACT_LABEL[a.field] || a.field)} from <b>${esc(actValue(a.field, a.from))}</b> to <b>${esc(actValue(a.field, a.to))}</b>`}</span></div>`).join("")}</details>`;
+  return `<details class="activity" ${S.ui.actOpen ? "open" : ""}><summary data-act="act-open">${esc(I7("activityN", "Activity ({n})", { n: t.activity.length }))}</summary><div class="hstack" style="margin:6px 0">${[["all", "All"], ["updates", "Updates"], ["status", "Status"]].map(([k, l]) => `<button class="chip btnchip ${f === k ? "on" : ""}" data-act="act-filter" data-v="${k}">${esc(I7s(l))}</button>`).join("")}</div>
+    ${items.length > shown.length ? `<button class="more-toggle" data-act="act-all">${esc(I7("actShowAll", "Show all {n}", { n: items.length }))}</button>` : ""}
+    ${shown.slice().reverse().map(a => `<div class="cmt"><span class="when">${esc(new Date(a.at).toLocaleString())}${a.by && a.by !== "you" ? ` · ${esc(I7("actBy", "by {name}", { name: a.by }))}` : ""}</span><span>${a.field === "created" ? esc(a.to ? I7("actCreatedAs", "Created as {what}", { what: a.to }) : I7s("Created")) : a.field === "deleted" ? esc(I7s("Moved to Trash")) : actChangedHTML(a)}</span></div>`).join("")}</details>`;
 }
 ACT["act-filter"] = (el, e, c) => { S.ui.actFilter = c.v; S.ui.actOpen = true; renderDrawer(); };
 ACT["act-all"] = () => { S.ui.actAll = true; S.ui.actOpen = true; renderDrawer(); };

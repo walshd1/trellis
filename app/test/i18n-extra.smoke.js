@@ -169,17 +169,21 @@ const T = async (id, fn, o = {}) => {
     }
   });
 
-  /* IX-10 Mindwtr 285: 23 languages in the picker (native names), Persian right-to-left, CJK quick-add dates and
+  /* IX-10 Mindwtr 285: 30 languages in the picker (native names), Persian right-to-left, CJK quick-add dates and
      locale formatting in the page. */
   await T("IX-10", async ({ p, ev, ok, go, lang }) => {
     await go("settings/appearance");
     const opts = await ev(() => [...document.querySelector('#viewBody select[data-act-change="px-lang"]').options].map(o => o.value + "=" + o.textContent));
-    ok(opts.length === 24, "Automatic + 23 languages: " + opts.length);
+    ok(opts.length === 31, "Automatic + 30 languages: " + opts.length);
+    ok(["Bahasa Indonesia", "ไทย", "Ελληνικά", "Română", "עברית", "Български", "Suomi"].every(x => opts.some(o => o.endsWith("=" + x))), "native names of the seven languages added in wave 7");
     ok(["繁體中文", "हिन्दी", "Tiếng Việt", "Українська", "Čeština", "Svenska", "Dansk", "Magyar"].every(x => opts.some(o => o.endsWith("=" + x))), "native names of the eight languages added last");
     ok(["Italiano", "Nederlands", "Polski", "日本語", "简体中文", "한국어", "Русский", "Türkçe", "فارسی"].every(x => opts.some(o => o.endsWith("=" + x))), "native names of the new languages");
     await lang("fa");
     ok(await ev(() => document.documentElement.dir === "rtl" && document.documentElement.lang === "fa"), "Persian: html dir=rtl lang=fa");
     ok(/صندوق ورودی/.test(await p.textContent("#side")), "Persian sidebar");
+    await lang("he");
+    ok(await ev(() => document.documentElement.dir === "rtl" && document.documentElement.lang === "he"), "Hebrew: html dir=rtl lang=he");
+    ok(/היום/.test(await p.textContent("#side")), "Hebrew sidebar");
     await lang("ja");
     ok(await ev(() => document.documentElement.dir === "ltr"), "Japanese: back to left-to-right");
     ok(/インボックス/.test(await p.textContent("#side")), "Japanese sidebar");
