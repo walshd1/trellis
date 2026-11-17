@@ -1,23 +1,39 @@
 # Trellis benchmark scorecard
 
-**Round 6:** Trellis commit `307fb75`, audited 2026-11-17 by five independent auditors following [RUBRIC.md](RUBRIC.md), each on a frozen copy of that commit. AppFlowy joined in this cycle (its round 1 was commit `e8cf2f7`).
+**Round 7:** Trellis commit `54a489e` (wave 9), audited 2026-11-17 by five independent auditors following [RUBRIC.md](RUBRIC.md), each on a frozen copy of that commit.
 Every row scored **Present** has a test the auditor wrote and ran (browser, or a real sync-server / PWA / desktop-web run). Builder claims were re-tested, not trusted. Integrations that need outside accounts (Google, Microsoft, Dropbox, GitHub, Gitea, Redmine, Trello, Unsplash, hosted AI providers) were tested against local fakes of those services only.
 
 **Coverage** = Present ÷ (all rows − N/A − native-only). **Incl. partial** counts Partial as half.
 
-| Tool | Basis | Rows | Present | Partial | Missing | By design | N/A | Native | Coverage | Incl. partial | Round 5 | Round 1 | Report |
+| Tool | Basis | Rows | Present | Partial | Missing | By design | N/A | Native | Coverage | Incl. partial | Round 6 | Round 1 | Report |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Vikunja (single-user) | docs | 150 | 144 | 1 | 0 | 4 | 0 | 1 | **96.6%** | 97.0% | 96.0% | 75.7% | [FULL-VIKUNJA](FULL-VIKUNJA.md) |
-| Super Productivity | docs + code | 207 | 195 | 2 | 0 | 7 | 2 | 1 | **95.6%** | 96.1% | 94.1% | 65.8% | [FULL-SUPERPROD](FULL-SUPERPROD.md) |
-| TickTick | knowledge | 119 | 109 | 5 | 0 | 0 | 4 | 1 | **95.6%** | 97.8% | 95.6% | 71.6% | [FULL-TICKTICK](FULL-TICKTICK.md) |
-| Mindwtr | docs | 340 | 305 | 3 | 0 | 13 | 8 | 11 | **95.0%** | 95.5% | 94.1% | 72.1% | [FULL-MINDWTR](FULL-MINDWTR.md) |
-| OmniFocus 4 | knowledge | 80 | 71 | 4 | 0 | 1 | 3 | 1 | **93.4%** | 96.1% | 94.7% | 63.9% | [FULL-OMNIFOCUS](FULL-OMNIFOCUS.md) |
-| AppFlowy | release notes + code | 167 | 148 | 9 | 0 | 2 | 5 | 3 | **93.1%** | 95.9% | — | 45.3% | [FULL-APPFLOWY](FULL-APPFLOWY.md) |
-| Todoist | knowledge | 148 | 135 | 5 | 3 | 2 | 1 | 2 | **93.1%** | 94.8% | 91.7% | 62.1% | [FULL-TODOIST](FULL-TODOIST.md) |
-| Microsoft To Do | knowledge | 77 | 70 | 3 | 3 | 0 | 0 | 1 | **92.1%** | 94.1% | 88.2% | 58.0% | [FULL-MSTODO](FULL-MSTODO.md) |
-| Things 3 | knowledge | 69 | 59 | 5 | 1 | 2 | 1 | 1 | **88.1%** | 91.8% | 90.8% | 60.0% | [FULL-THINGS](FULL-THINGS.md) |
+| Vikunja (single-user) | docs | 150 | 148 | 0 | 0 | 1 | 0 | 1 | **99.3%** | 99.3% | 96.6% | 75.7% | [FULL-VIKUNJA](FULL-VIKUNJA.md) |
+| Super Productivity | docs + code | 208 | 198 | 2 | 1 | 4 | 2 | 1 | **96.6%** | 97.1% | 95.6% | 65.8% | [FULL-SUPERPROD](FULL-SUPERPROD.md) |
+| TickTick | knowledge | 119 | 110 | 4 | 0 | 0 | 4 | 1 | **96.5%** | 98.2% | 95.6% | 71.6% | [FULL-TICKTICK](FULL-TICKTICK.md) |
+| OmniFocus 4 | knowledge | 80 | 73 | 2 | 0 | 1 | 3 | 1 | **96.1%** | 97.4% | 93.4% | 63.9% | [FULL-OMNIFOCUS](FULL-OMNIFOCUS.md) |
+| AppFlowy | release notes + code | 169 | 154 | 4 | 1 | 2 | 5 | 3 | **95.7%** | 96.9% | 93.1% | 45.3% | [FULL-APPFLOWY](FULL-APPFLOWY.md) |
+| Mindwtr | docs | 350 | 311 | 5 | 3 | 11 | 9 | 11 | **94.2%** | 95.0% | 95.0% | 72.1% | [FULL-MINDWTR](FULL-MINDWTR.md) |
+| Todoist | knowledge | 149 | 137 | 4 | 3 | 2 | 1 | 2 | **93.8%** | 95.2% | 93.1% | 62.1% | [FULL-TODOIST](FULL-TODOIST.md) |
+| Microsoft To Do | knowledge | 78 | 71 | 3 | 3 | 0 | 0 | 1 | **92.2%** | 94.2% | 92.1% | 58.0% | [FULL-MSTODO](FULL-MSTODO.md) |
+| Things 3 | knowledge | 69 | 61 | 3 | 1 | 2 | 1 | 1 | **91.0%** | 93.3% | 88.1% | 60.0% | [FULL-THINGS](FULL-THINGS.md) |
 
-OmniFocus and Things dip against round 5 only because auditors added checklist rows that are Partial; on round-5 rows alone they are 94.7% and 90.8% (unchanged), TickTick 96.5%. No row went down.
+Mindwtr's headline dips only because the auditor added 10 rows from Mindwtr's current feature map (3 Missing: settings search, task age, 12/24-hour format); on the 340 round-6 rows it is 96.0%.
+
+## Builder claims re-tested in round 7
+
+| Tool | Claimed since round 6 | Confirmed | Rejected |
+|---|---|---|---|
+| Mindwtr | 5 | 5 | 0 |
+| Super Productivity | 6 | 5 | 1 (SP-X05: moving tracking between devices loses time) |
+| Vikunja | 5 | 5 | 0 |
+| Todoist | 1 | 1 | 0 |
+| Microsoft To Do | 2 | 2 | 0 |
+| TickTick | 2 | 2 | 0 |
+| Things 3 | 4 | 4 | 0 |
+| OmniFocus 4 | 4 | 4 | 0 |
+| AppFlowy | 10 | 10 | 0 |
+
+**Regressions found in round 7 (wave 9):** a Replace backup restore no longer reset document pages (fixed in `7ac2196`, test `restore-pages.smoke.js`); with a sync server connected, tracked time stopped growing after ~9–10 minutes (SP-X06, fix in progress).
 
 ## Builder claims re-tested in round 6
 
