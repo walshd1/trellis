@@ -493,3 +493,35 @@ Export: `W9D.buildZip()` → {bytes, manifest} (backup.json, manifest.json, atta
 - **PDF**: page More menu → Export as PDF (`ACT["w9p-pdf"]`, `W9P.pagePdf(id)`, pure `Wave9Pages.PDF.build(title, md)` → `{bytes, pages, bad}`):
   PDF 1.4, A4, Helvetica / Helvetica-Bold / Helvetica-Oblique / Courier with WinAnsi text, headings, lists, to-dos, quotes, code, rules,
   tables as rows, page numbers; emoji and block ids are left out. Text outside WinAnsi (`bad`) falls back to the print dialog.
+
+## Zettelkasten (js/zettel.js, prefix zk)
+- **Mode**: `settings.zk = {on: bool, ws: {[workspaceId]: bool}, idStyle: "time"|"luhmann", wordLimit: number (default 500)}`, a synced
+  settings key (SYNC_KEYS "zk"). `Zettel.on()` / `ZK.on()`: the open workspace's entry in `ws` wins over `on`. Off (the default): no
+  sidebar section, the `zk*` routes resolve to nothing, pages render unchanged, no palette entries or shortcuts.
+- **Notes are pages** (no new collection): a slip-box note is a record in `S.pages` with a `zk` sub-object, so storage, sync (block
+  merge; whole-page fields such as `zk` follow the newer copy), trash / restore, backups and workspace hiding apply unchanged.
+  ```
+  page.zk = {id: "202611171000" | "1a2",                 // unique note ID (timestamp YYYYMMDDHHmm, next free minute; or Folgezettel)
+             type: "fleeting"|"literature"|"permanent"|"structure",
+             src?: {author, title, year, url, page},     // literature notes (strings)
+             up?: noteId, rel?: "seq"|"branch",          // "New note after this" / "New branch from this" origin
+             tags?: string[],                            // front-matter tags (lower case, no "#"); #tags / #a/b in the body count too
+             seen?: ms, processed?: ms, mergedInto?: noteId}
+  page.zk = {box: true}        // the open workspace's "Slip box" container page; new notes are filed under it (it stays collapsed)
+  task.zkNote = pageId         // task made from a line of a note; its notes start with [[page:<id>|Title]]
+  ```
+- **Links** in note bodies: `[[ID]]`, `[[ID Title]]` (resolved by ID, so renames don't break them), `[[Title]]` (Obsidian style, by
+  title) and the pages' `[[page:<id>|Title]]`. Code spans / fences are skipped. In the editor they show as `.afe-atom.zk-atom` chips
+  that keep their Markdown in `data-md`. Folgezettel parent: a Luhmann ID's prefix (1a2 → 1a) when that note exists, else `up`
+  (a branch hangs under it, a sequence note beside it). "After" takes the next ID in the sequence, or a branch when it is taken.
+- Routes `zk` (notes: search, type and tag filters), `zk-inbox` (process fleeting notes, counts per type), `zk-graph` (canvas,
+  own Barnes–Hut force layout; local graph via `S.ui.zkG.center` + depth 1–2), `zk-tree`, `zk-review`, `zk-tags`. Session state:
+  `S.ui.zkQ / zkType / zkTag / zkG / zkSkip / zkLit`. The note page (route `page-<id>`) gets the ID, type picker, word count, source
+  fields, tools and a panel (sequence, backlinks with context, unlinked mentions, orphan notice, open tasks) through a wrapper
+  on `BODY["afp-page"]`.
+- API `window.ZK` (= `Zettel`): `core` (pure `ZettelCore`: tsId, seqId, branchId, lhParent, natCmp, parseLinks, hashtags,
+  frontMatter, parseFileName, tagCounts, layout), `on`, `cfg`, `setCfg`, `createNote(f)`, `setZk`, `setType`, `newRelated(pid, rel)`,
+  `addToBox`, `index()`, `backlinks`, `unlinked`, `linkMention`, `orphans`, `noOutgoing`, `unrevisited`, `search(q, {type, tag})`,
+  `randomNote`, `tagTree`, `splitText`, `merge(targetId, srcId)`, `taskLines`, `lineToTask`, `noteTasks`, `importFiles([{name, text}])`,
+  `exportZip()` ("ID Title.md" files with front matter), `noteMd`. Shortcuts (rebindable): Alt+Shift+Z new note, Alt+Shift+R random,
+  Alt+Shift+G graph, Alt+Shift+I process inbox. Tests: test/zettel.smoke.js (ZK-01…ZK-11).

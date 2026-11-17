@@ -35,6 +35,8 @@ const TrellisSync = (() => {
     "trackPresence",
     // js/appflowy-pages.js: document pages ({id: page}); merged per page id like any settings map, purged pages travel as settings tombstones
     "pages",
+    // js/zettel.js: Zettelkasten mode switch, per-workspace choices, note-ID style and word limit
+    "zk",
     // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
     "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute",
     "language", "priorityStyle", "dateFormat", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats"];
