@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Zettelkasten feldolgozása",
   "w10a.g.zkprocD": "Rendszeres alkalom, hogy a futó jegyzetekből tartós jegyzetek legyenek.",
   "w10a.g.zkwrite": "Jegyzetekből vázlat",
-  "w10a.g.zkwriteD": "Írj cikket vagy fejezetet összekapcsolt jegyzetekből."
+  "w10a.g.zkwriteD": "Írj cikket vagy fejezetet összekapcsolt jegyzetekből.",
+  "gx.errNeedsServer": "A(z) {service} weboldalról nem érhető el. Csatlakoztass egy Trellis Sync szervert (Beállítások → Szinkronizálás), vagy használd a Trellis asztali alkalmazást.",
+  "w10i.needsServer": "A(z) {name} nem fogad kéréseket weboldalról. Csatlakoztass egy Trellis Sync szervert (Beállítások → Szinkronizálás), és a Trellis azon keresztül szinkronizálja a(z) {name} szolgáltatást, vagy használd a Trellis asztali alkalmazást.",
+  "w10i.srvNoSources": "A Trellis Sync szervered még nem tud feladatforrásokat futtatni; frissítsd.",
+  "w10i.slackUnreach": "Az összefoglaló nem lett elküldve: {e}",
+  "zk.renamedLinks": "{count, plural, one {# hivatkozás} other {# hivatkozás}} frissítve erre: „{title}”.",
+  "zk.attImported": "{count, plural, one {# melléklet} other {# melléklet}} hozzáadva a jegyzetekhez.",
+  "zk.attSkipped": "{count, plural, one {# fájl} other {# fájl}} nagyobb 2 MB-nál, ezért kimaradt."
 }

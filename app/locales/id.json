@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Memproses Zettelkasten",
   "w10a.g.zkprocD": "Sesi rutin untuk mengubah catatan sekilas menjadi permanen.",
   "w10a.g.zkwrite": "Dari catatan ke draf",
-  "w10a.g.zkwriteD": "Gunakan catatan yang saling terhubung untuk menulis artikel atau bab."
+  "w10a.g.zkwriteD": "Gunakan catatan yang saling terhubung untuk menulis artikel atau bab.",
+  "gx.errNeedsServer": "{service} tidak bisa dijangkau dari halaman web. Hubungkan server Trellis Sync (Pengaturan → Sinkronisasi) atau gunakan aplikasi desktop Trellis.",
+  "w10i.needsServer": "{name} tidak menerima permintaan dari halaman web. Hubungkan server Trellis Sync (Pengaturan → Sinkronisasi) agar Trellis menyinkronkan {name} melaluinya, atau gunakan aplikasi desktop Trellis.",
+  "w10i.srvNoSources": "Server Trellis Sync Anda belum bisa menjalankan sumber tugas; perbarui server.",
+  "w10i.slackUnreach": "Ringkasan tidak terkirim: {e}",
+  "zk.renamedLinks": "{count, plural, other {# tautan}} diperbarui ke “{title}”.",
+  "zk.attImported": "{count, plural, other {# lampiran}} ditambahkan ke catatan.",
+  "zk.attSkipped": "{count, plural, other {# file}} lebih dari 2 MB dan tidak diimpor."
 }

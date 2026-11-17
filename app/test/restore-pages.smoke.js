@@ -150,9 +150,10 @@ const state = (h, id) => h.ev(id => { const p = AppflowyPages.get(id); return p 
     await h.ev(id => AppflowyPages.update(id, { body: "Newer local note" }), s.hub);
     const json = JSON.parse(buf.toString()); const add = "zkFromOtherDevice"; json.settings.pages[add] = Object.assign({}, json.settings.pages[s.perm], { id: add, title: "From the other device", zk: { id: "209901010000", type: "permanent" }, body: `See [[${s.litZk}]]`, updatedAt: Date.now() });
     await restore(h, Buffer.from(JSON.stringify(json)), "Merge");
-    h.ok(/^live: Newer local note/.test(await noteState(h, s.hub)) && /^live: See/.test(await noteState(h, add)) && /bl 3$/.test(await noteState(h, s.lit)), "Merge keeps the newer local note and adds the other device's note with its link: " + await noteState(h, s.lit));
+    const linked = () => h.ev(([lit, add]) => ZK.backlinks(lit).some(x => x.p.id === add), [s.lit, add]);
+    h.ok(/^live: Newer local note/.test(await noteState(h, s.hub)) && /^live: See/.test(await noteState(h, add)) && await linked(), "Merge keeps the newer local note and adds the other device's note with its link: " + await noteState(h, s.lit));
     await h.p.click('#modalWrap button:has-text("Undo restore")'); await h.wait(600);
-    h.ok(await noteState(h, add) === "gone" && /bl 2$/.test(await noteState(h, s.lit)), "Undo restore removes the merged note again");
+    h.ok(await noteState(h, add) === "gone" && !(await linked()) && /^live: Newer local note/.test(await noteState(h, s.hub)), "Undo restore removes the merged note again and keeps the local edit");
   });
   await browser.close();
   console.log(`\n${n} checks, ${fails.length} failed`);

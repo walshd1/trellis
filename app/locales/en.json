@@ -5729,5 +5729,8 @@
   "gx.errNeedsServer": "{service} can't be reached from a web page. Connect a Trellis Sync server (Settings → Sync), or use the Trellis desktop app.",
   "w10i.needsServer": "{name} doesn't accept requests from a web page. Connect a Trellis Sync server (Settings → Sync) and Trellis syncs {name} through it, or use the Trellis desktop app.",
   "w10i.srvNoSources": "Your Trellis Sync server can't run task sources yet; update it.",
-  "w10i.slackUnreach": "The digest wasn't posted: {e}"
+  "w10i.slackUnreach": "The digest wasn't posted: {e}",
+  "zk.renamedLinks": "{count, plural, one {Updated # link} other {Updated # links}} to “{title}”.",
+  "zk.attImported": "{count, plural, one {# attachment} other {# attachments}} added to the notes.",
+  "zk.attSkipped": "{count, plural, one {# file is} other {# files are}} over 2 MB and stayed out."
 }

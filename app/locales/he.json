@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "עיבוד ה-Zettelkasten",
   "w10a.g.zkprocD": "מפגש קבוע להפיכת הערות חולפות להערות קבועות.",
   "w10a.g.zkwrite": "מהערות לטיוטה",
-  "w10a.g.zkwriteD": "לכתוב מאמר או פרק בעזרת הערות מקושרות."
+  "w10a.g.zkwriteD": "לכתוב מאמר או פרק בעזרת הערות מקושרות.",
+  "gx.errNeedsServer": "אי אפשר לגשת אל {service} מדף אינטרנט. חברו שרת Trellis Sync (הגדרות ← סנכרון) או השתמשו באפליקציית Trellis למחשב.",
+  "w10i.needsServer": "{name} לא מקבל בקשות מדף אינטרנט. חברו שרת Trellis Sync (הגדרות ← סנכרון) ו-Trellis יסנכרן את {name} דרכו, או השתמשו באפליקציית Trellis למחשב.",
+  "w10i.srvNoSources": "שרת ה-Trellis Sync שלכם עדיין לא יכול להריץ מקורות משימות; עדכנו אותו.",
+  "w10i.slackUnreach": "הסיכום לא פורסם: {e}",
+  "zk.renamedLinks": "{count, plural, one {קישור אחד עודכן} other {# קישורים עודכנו}} ל„{title}”.",
+  "zk.attImported": "{count, plural, one {קובץ מצורף אחד נוסף} other {# קבצים מצורפים נוספו}} לפתקים.",
+  "zk.attSkipped": "{count, plural, one {קובץ אחד גדול} other {# קבצים גדולים}} מ־2 MB ולא יובאו."
 }

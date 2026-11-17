@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Elaborazione dello Zettelkasten",
   "w10a.g.zkprocD": "Una sessione regolare per trasformare note volanti in note permanenti.",
   "w10a.g.zkwrite": "Dalle note a una bozza",
-  "w10a.g.zkwriteD": "Usa note collegate per scrivere un articolo o un capitolo."
+  "w10a.g.zkwriteD": "Usa note collegate per scrivere un articolo o un capitolo.",
+  "gx.errNeedsServer": "{service} non è raggiungibile da una pagina web. Collega un server Trellis Sync (Impostazioni → Sincronizzazione) oppure usa l'app desktop di Trellis.",
+  "w10i.needsServer": "{name} non accetta richieste da una pagina web. Collega un server Trellis Sync (Impostazioni → Sincronizzazione) e Trellis sincronizzerà {name} tramite esso, oppure usa l'app desktop di Trellis.",
+  "w10i.srvNoSources": "Il tuo server Trellis Sync non può ancora eseguire le fonti di attività; aggiornalo.",
+  "w10i.slackUnreach": "Il riepilogo non è stato pubblicato: {e}",
+  "zk.renamedLinks": "{count, plural, one {Aggiornato # link} other {Aggiornati # link}} a «{title}».",
+  "zk.attImported": "{count, plural, one {# allegato aggiunto} other {# allegati aggiunti}} alle note.",
+  "zk.attSkipped": "{count, plural, one {# file supera} other {# file superano}} i 2 MB e sono stati esclusi."
 }

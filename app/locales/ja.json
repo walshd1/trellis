@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Zettelkasten の整理",
   "w10a.g.zkprocD": "一時的なメモを永久ノートに変える定期的な時間。",
   "w10a.g.zkwrite": "ノートから下書きへ",
-  "w10a.g.zkwriteD": "つながったノートを使って記事や章を書きます。"
+  "w10a.g.zkwriteD": "つながったノートを使って記事や章を書きます。",
+  "gx.errNeedsServer": "ウェブページからは {service} に接続できません。Trellis Sync サーバーを接続する（設定 → 同期）か、Trellis デスクトップアプリを使ってください。",
+  "w10i.needsServer": "{name} はウェブページからのリクエストを受け付けません。Trellis Sync サーバーを接続すると（設定 → 同期）、Trellis はそのサーバー経由で {name} を同期します。または Trellis デスクトップアプリを使ってください。",
+  "w10i.srvNoSources": "お使いの Trellis Sync サーバーはまだタスクソースを実行できません。サーバーを更新してください。",
+  "w10i.slackUnreach": "ダイジェストは投稿されませんでした: {e}",
+  "zk.renamedLinks": "{count, plural, other {# 件のリンク}}を「{title}」に更新しました。",
+  "zk.attImported": "{count, plural, other {# 件の添付ファイル}}をノートに追加しました。",
+  "zk.attSkipped": "{count, plural, other {# 件のファイル}}は 2 MB を超えるため取り込みませんでした。"
 }

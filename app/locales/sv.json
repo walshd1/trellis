@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Bearbeta Zettelkasten",
   "w10a.g.zkprocD": "En regelbunden stund för att göra flyktiga anteckningar permanenta.",
   "w10a.g.zkwrite": "Från anteckningar till utkast",
-  "w10a.g.zkwriteD": "Använd länkade anteckningar för att skriva en artikel eller ett kapitel."
+  "w10a.g.zkwriteD": "Använd länkade anteckningar för att skriva en artikel eller ett kapitel.",
+  "gx.errNeedsServer": "{service} går inte att nå från en webbsida. Anslut en Trellis Sync-server (Inställningar → Synkronisering) eller använd Trellis skrivbordsapp.",
+  "w10i.needsServer": "{name} tar inte emot förfrågningar från en webbsida. Anslut en Trellis Sync-server (Inställningar → Synkronisering) så synkar Trellis {name} via den, eller använd Trellis skrivbordsapp.",
+  "w10i.srvNoSources": "Din Trellis Sync-server kan inte köra uppgiftskällor ännu; uppdatera den.",
+  "w10i.slackUnreach": "Sammanfattningen publicerades inte: {e}",
+  "zk.renamedLinks": "{count, plural, one {# länk} other {# länkar}} uppdaterade till ”{title}”.",
+  "zk.attImported": "{count, plural, one {# bilaga} other {# bilagor}} lades till i anteckningarna.",
+  "zk.attSkipped": "{count, plural, one {# fil är} other {# filer är}} större än 2 MB och togs inte med."
 }

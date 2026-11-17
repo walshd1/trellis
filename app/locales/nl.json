@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Zettelkasten verwerken",
   "w10a.g.zkprocD": "Een vaste sessie om losse notities om te zetten in blijvende notities.",
   "w10a.g.zkwrite": "Van notities naar een concept",
-  "w10a.g.zkwriteD": "Gebruik verbonden notities om een artikel of hoofdstuk te schrijven."
+  "w10a.g.zkwriteD": "Gebruik verbonden notities om een artikel of hoofdstuk te schrijven.",
+  "gx.errNeedsServer": "{service} is niet bereikbaar vanaf een webpagina. Koppel een Trellis Sync-server (Instellingen → Synchronisatie) of gebruik de Trellis-desktopapp.",
+  "w10i.needsServer": "{name} accepteert geen verzoeken van een webpagina. Koppel een Trellis Sync-server (Instellingen → Synchronisatie), dan synchroniseert Trellis {name} via die server, of gebruik de Trellis-desktopapp.",
+  "w10i.srvNoSources": "Je Trellis Sync-server kan nog geen taakbronnen uitvoeren; werk hem bij.",
+  "w10i.slackUnreach": "Het overzicht is niet geplaatst: {e}",
+  "zk.renamedLinks": "{count, plural, one {# link} other {# links}} bijgewerkt naar ‘{title}’.",
+  "zk.attImported": "{count, plural, one {# bijlage} other {# bijlagen}} aan de notities toegevoegd.",
+  "zk.attSkipped": "{count, plural, one {# bestand is} other {# bestanden zijn}} groter dan 2 MB en overgeslagen."
 }

@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Zettelkasten 정리",
   "w10a.g.zkprocD": "임시 메모를 영구 노트로 바꾸는 정기적인 시간.",
   "w10a.g.zkwrite": "노트에서 초안으로",
-  "w10a.g.zkwriteD": "연결된 노트로 글이나 한 장을 씁니다."
+  "w10a.g.zkwriteD": "연결된 노트로 글이나 한 장을 씁니다.",
+  "gx.errNeedsServer": "웹 페이지에서는 {service}에 연결할 수 없습니다. Trellis Sync 서버를 연결하거나(설정 → 동기화) Trellis 데스크톱 앱을 사용하세요.",
+  "w10i.needsServer": "{name}은(는) 웹 페이지의 요청을 받지 않습니다. Trellis Sync 서버를 연결하면(설정 → 동기화) Trellis가 서버를 통해 {name}을(를) 동기화합니다. 또는 Trellis 데스크톱 앱을 사용하세요.",
+  "w10i.srvNoSources": "Trellis Sync 서버에서 아직 작업 소스를 실행할 수 없습니다. 서버를 업데이트하세요.",
+  "w10i.slackUnreach": "요약이 게시되지 않았습니다: {e}",
+  "zk.renamedLinks": "{count, plural, other {링크 #개}}를 “{title}”(으)로 업데이트했습니다.",
+  "zk.attImported": "{count, plural, other {첨부 파일 #개}}를 노트에 추가했습니다.",
+  "zk.attSkipped": "{count, plural, other {파일 #개}}는 2MB를 넘어 가져오지 않았습니다."
 }

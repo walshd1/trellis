@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "整理 Zettelkasten",
   "w10a.g.zkprocD": "定期把临时笔记变成永久笔记。",
   "w10a.g.zkwrite": "从笔记到草稿",
-  "w10a.g.zkwriteD": "用相互关联的笔记写一篇文章或一章。"
+  "w10a.g.zkwriteD": "用相互关联的笔记写一篇文章或一章。",
+  "gx.errNeedsServer": "无法从网页访问 {service}。请连接 Trellis Sync 服务器（设置 → 同步），或使用 Trellis 桌面应用。",
+  "w10i.needsServer": "{name} 不接受来自网页的请求。连接 Trellis Sync 服务器（设置 → 同步）后，Trellis 会通过它同步 {name}；也可以使用 Trellis 桌面应用。",
+  "w10i.srvNoSources": "你的 Trellis Sync 服务器还不能运行任务来源；请更新它。",
+  "w10i.slackUnreach": "摘要未发布：{e}",
+  "zk.renamedLinks": "已将 {count, plural, other {# 个链接}}更新为“{title}”。",
+  "zk.attImported": "已向笔记添加 {count, plural, other {# 个附件}}。",
+  "zk.attSkipped": "{count, plural, other {# 个文件}}超过 2 MB，未导入。"
 }

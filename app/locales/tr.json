@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Zettelkasten işleme",
   "w10a.g.zkprocD": "Geçici notları kalıcı notlara dönüştürmek için düzenli bir oturum.",
   "w10a.g.zkwrite": "Notlardan taslağa",
-  "w10a.g.zkwriteD": "Bağlantılı notlarla bir makale ya da bölüm yaz."
+  "w10a.g.zkwriteD": "Bağlantılı notlarla bir makale ya da bölüm yaz.",
+  "gx.errNeedsServer": "{service} bir web sayfasından erişilemez. Bir Trellis Sync sunucusu bağlayın (Ayarlar → Eşitleme) veya Trellis masaüstü uygulamasını kullanın.",
+  "w10i.needsServer": "{name} bir web sayfasından gelen istekleri kabul etmiyor. Bir Trellis Sync sunucusu bağlayın (Ayarlar → Eşitleme); Trellis {name} hizmetini onun üzerinden eşitler. Ya da Trellis masaüstü uygulamasını kullanın.",
+  "w10i.srvNoSources": "Trellis Sync sunucunuz henüz görev kaynaklarını çalıştıramıyor; sunucuyu güncelleyin.",
+  "w10i.slackUnreach": "Özet gönderilmedi: {e}",
+  "zk.renamedLinks": "{count, plural, one {# bağlantı} other {# bağlantı}} “{title}” olarak güncellendi.",
+  "zk.attImported": "Notlara {count, plural, one {# ek} other {# ek}} eklendi.",
+  "zk.attSkipped": "{count, plural, one {# dosya} other {# dosya}} 2 MB’tan büyük olduğu için alınmadı."
 }

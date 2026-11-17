@@ -7,13 +7,15 @@
  *   page.zk = {id: "202611171000" | "1a2" (unique note ID), type: "fleeting"|"literature"|"permanent"|"structure",
  *              src?: {author, title, year, url, page} (literature notes), up?: note ID it continues or branches from,
  *              rel?: "seq"|"branch", tags?: string[] (front-matter tags; #tags in the body count too),
+ *              aliases?: string[] (front-matter aliases; [[Alias]] resolves after IDs and titles),
  *              seen?: epoch ms (last opened, for "Oldest unrevisited"), processed?: epoch ms (left the inbox),
  *              mergedInto?: note ID (a note merged into another and moved to the Trash)}
  *   page.zk = {box: true}                the per-workspace "Slip box" container page new notes are filed under
  *   task.zkNote = page id                a task made from a line of a note (its notes link back with [[page:<id>|Title]])
  *   settings.zk = {on: bool, ws: {[workspaceId]: bool}, idStyle: "time"|"luhmann", wordLimit: number}   (synced, SYNC_KEYS)
  * Links in a note body: [[ID]], [[ID Title]] (resolved by ID, so they survive renames), [[Title]] (Obsidian style, by title)
- * and the pages' own [[page:<id>|Title]] tokens. */
+ * and the pages' own [[page:<id>|Title]] tokens. Renaming a note in its title field rewrites [[Old title]] links in every page
+ * (renameLinks, with an Undo toast). */
 "use strict";
 const ZettelCore = (() => {
   const pad = n => String(n).padStart(2, "0");
@@ -445,7 +447,8 @@ const Zettel = (() => {
     });
     made.forEach(m => { if (m.old) byOld.set(m.old, m); byName.set(m.base.toLowerCase(), m); byTitle.set(m.title.toLowerCase(), m); m.aliases.forEach(a => { if (!byAlias.has(a.toLowerCase())) byAlias.set(a.toLowerCase(), m); }); });
     // attachments: by path and by file name (Obsidian finds ![[name.png]] anywhere in the vault)
-    const atts = files.filter(f => !isNoteFile(f.name) && f.data && f.data.length != null).map(f => ({ path: normPath(f.name), name: f.name.split("/").pop(), data: f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data), type: f.type || MIME[extOf(f.name)] || "application/octet-stream", url: null }));
+    const u8 = d => (d instanceof Uint8Array ? d : d instanceof ArrayBuffer ? new Uint8Array(d) : Array.isArray(d) ? Uint8Array.from(d) : null); // {length} alone: a file too big to read
+    const atts = files.filter(f => !isNoteFile(f.name) && f.data && (f.data.length != null || f.data.byteLength != null)).map(f => ({ path: normPath(f.name), name: f.name.split("/").pop(), data: u8(f.data), size: f.data.length != null ? f.data.length : f.data.byteLength, type: f.type || MIME[extOf(f.name)] || "application/octet-stream", url: null }));
     const attByName = new Map(); atts.forEach(a => { const k = a.name.toLowerCase(); if (!attByName.has(k)) attByName.set(k, a); });
     const stats = { notes: 0, attachments: 0, skipped: 0 }; const used = new Set(), big = new Set();
     const findAtt = (notePath, ref) => {
@@ -454,17 +457,17 @@ const Zettel = (() => {
       const dir = String(notePath).split("/").slice(0, -1).join("/"); const lr = normPath(r).toLowerCase();
       return atts.find(a => a.path.toLowerCase() === normPath(dir + "/" + r).toLowerCase()) || atts.find(a => a.path.toLowerCase() === lr || a.path.toLowerCase().endsWith("/" + lr)) || attByName.get(r.split("/").pop().toLowerCase()) || null;
     };
-    const urlOf = a => { if (a.data.length > ATT_MAX) { big.add(a); return null; } used.add(a); if (!a.url) a.url = `data:${a.type};base64,${b64(a.data)}`; return a.url; };
+    const urlOf = a => { if (!a.data || a.size > ATT_MAX) { big.add(a); return null; } used.add(a); if (!a.url) a.url = `data:${a.type};base64,${b64(a.data)}`; return a.url; };
     const kindOf = a => (/^image\//.test(a.type) ? "image" : /^video\//.test(a.type) ? "video" : /^audio\//.test(a.type) ? "audio" : a.type === "application/pdf" ? "pdf" : "file");
     const clean = t => String(t).replace(/[[\]\n]/g, "").trim();
     made.forEach(m => {
       if (!atts.length) return;
       m.body = m.body.split("\n").map(ln => {
         const alone = /^\s*!?\[\[[^\]\n]+\]\]\s*$/.test(ln) || /^\s*!?\[[^\]\n]*\]\([^)\n]+\)\s*$/.test(ln);
-        const embed = (a, label, bang) => { const u = urlOf(a); if (!u) return null; const k = kindOf(a); const nm = clean(label || a.name);
-          if (bang && k === "image") return `![${clean(label || a.name.replace(/\.[^.]+$/, ""))}](${u})`;
+        const embed = (a, label, bang) => { const u = urlOf(a); if (!u) return null; const k = kindOf(a); const nm = clean(label || a.name); // label null: ![[file]] without alt text
+          if (bang && k === "image") return `![${clean(label != null ? label : a.name.replace(/\.[^.]+$/, ""))}](${u})`;
           return alone && bang ? `[${nm}](${u} "${k}")` : `[${nm}](${u})`; };
-        return ln.replace(/(!?)\[\[([^\]\n|#]+)(?:#[^\]\n|]*)?(?:\|([^\]\n]*))?\]\]/g, (all0, bang, inner, alias) => { const a = findAtt(m.path, inner); if (!a) return all0; const lab = alias && !/^\d+(x\d+)?$/.test(alias.trim()) ? alias : ""; return embed(a, lab, !!bang) || all0; })
+        return ln.replace(/(!?)\[\[([^\]\n|#]+)(?:#[^\]\n|]*)?(?:\|([^\]\n]*))?\]\]/g, (all0, bang, inner, alias) => { const a = findAtt(m.path, inner); if (!a) return all0; const lab = alias && !/^\d+(x\d+)?$/.test(alias.trim()) ? alias : null; return embed(a, lab, !!bang) || all0; })
           .replace(/(!?)\[([^\]\n]*)\]\(([^)\s]+|<[^>\n]+>)(?:\s+"[^"\n]*")?\)/g, (all0, bang, t, u) => { if (/^data:/i.test(u)) return all0; const a = findAtt(m.path, u); if (!a) return all0; return embed(a, t, !!bang) || all0; });
       }).join("\n");
     });
@@ -826,13 +829,19 @@ const Zettel = (() => {
     openModal(`<h2>${esc(IT("makeTask", "Make a task from a line"))}</h2><p class="sub">${esc(IT("makeTaskSub", "The task goes to your Inbox and links back to this note."))}</p><div class="stack zk-picks">${ls.length ? ls.map(l => `<button type="button" class="choice" data-act="zk-task-do" data-v="${esc(p.id)}" data-i="${l.i}" ${made.has(l.text.slice(0, 500)) ? "disabled" : ""}><b>${esc(l.text)}</b>${made.has(l.text.slice(0, 500)) ? `<span>${esc(IT("already", "Already a task"))}</span>` : ""}</button>`).join("") : `<p class="muted">${esc(IT("noLines", "Write something in the note first."))}</p>`}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
   };
   ACT["zk-task-do"] = (el, e, c) => { closeModal(); const t = lineToTask(c.v, el.dataset.i); if (t) toastT("taskMade", "Added “{title}” to the Inbox.", { title: t.title.slice(0, 40) }); };
-  ACT["zk-import"] = () => openModal(`<h2>${esc(IT("importTitle", "Import a slip box"))}</h2><p class="sub">${esc(IT("importSub", "Markdown files from Obsidian, Zettlr or The Archive. IDs come from file names (“202011171000 Title.md”) or front matter, tags from front matter and #tags; [[links]] keep working."))}</p><div class="hstack zk-wrap"><label class="btn primary">${esc(IT("pickFiles", "Choose files"))}<input type="file" multiple accept=".md,.markdown,.txt,.zip" hidden data-act-change="zk-import-files"></label><label class="btn">${esc(IT("pickFolder", "Choose a folder"))}<input type="file" webkitdirectory multiple hidden data-act-change="zk-import-files"></label></div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
+  ACT["zk-import"] = () => openModal(`<h2>${esc(IT("importTitle", "Import a slip box"))}</h2><p class="sub">${esc(IT("importSub", "Markdown files from Obsidian, Zettlr or The Archive. IDs come from file names (“202011171000 Title.md”) or front matter, tags from front matter and #tags; [[links]] keep working."))}</p><div class="hstack zk-wrap"><label class="btn primary">${esc(IT("pickFiles", "Choose files"))}<input type="file" multiple accept=".md,.markdown,.txt,.zip,image/*,.pdf" hidden data-act-change="zk-import-files"></label><label class="btn">${esc(IT("pickFolder", "Choose a folder"))}<input type="file" webkitdirectory multiple hidden data-act-change="zk-import-files"></label></div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
   ACT["zk-import-files"] = async el => {
     const fs = [...(el.files || [])]; el.value = ""; if (!fs.length) return; closeModal();
     try {
       const list = [];
-      for (const f of fs) { if (/\.zip$/i.test(f.name) && typeof Zip !== "undefined") { (await Zip.read(f)).forEach(x => { if (/\.(md|markdown|txt)$/i.test(x.name)) list.push({ name: x.name, text: new TextDecoder().decode(x.data) }); }); } else list.push({ name: f.webkitRelativePath || f.name, text: await f.text() }); }
-      const made = importFiles(list); toastT("imported", "{count, plural, one {Imported # note} other {Imported # notes}}.", { count: made.length }); go("zk");
+      // Markdown as text; other files (images, PDFs … that notes embed) as bytes for importFiles' attachments
+      for (const f of fs) {
+        if (/\.zip$/i.test(f.name) && typeof Zip !== "undefined") { (await Zip.read(f)).forEach(x => { if (hiddenPath(x.name) || /\/$/.test(x.name)) return; if (isNoteFile(x.name)) list.push({ name: x.name, text: new TextDecoder().decode(x.data) }); else if (extOf(x.name)) list.push({ name: x.name, data: x.data }); }); }
+        else if (isNoteFile(f.name)) list.push({ name: f.webkitRelativePath || f.name, text: await f.text() });
+        else if (extOf(f.name) && !hiddenPath(f.webkitRelativePath || f.name)) list.push({ name: f.webkitRelativePath || f.name, data: f.size > ATT_MAX ? { length: f.size } : new Uint8Array(await f.arrayBuffer()), type: f.type || "" });
+      }
+      const made = importFiles(list); const li = W.lastImport || {};
+      toast([IT("imported", "{count, plural, one {Imported # note} other {Imported # notes}}.", { count: made.length }), li.attachments ? IT("attImported", "{count, plural, one {# attachment} other {# attachments}} added to the notes.", { count: li.attachments }) : "", li.skipped ? IT("attSkipped", "{count, plural, one {# file is} other {# files are}} over 2 MB and stayed out.", { count: li.skipped }) : ""].filter(Boolean).join(" ")); go("zk");
     } catch (x) { console.error(x); toastT("importErr", "Those files couldn't be imported."); }
   };
   ACT["zk-export"] = () => { const f = exportZip(); void f; };

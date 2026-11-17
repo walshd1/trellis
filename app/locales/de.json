@@ -5723,5 +5723,12 @@
   "w10i.idxPh": "Katalogadresse (JSON-Index); leer: der eingebaute",
   "w10i.idxLbl": "Katalogadresse",
   "w10i.idxUse": "Diesen Katalog verwenden",
-  "w10i.idxReset": "Eingebauter Katalog"
+  "w10i.idxReset": "Eingebauter Katalog",
+  "gx.errNeedsServer": "{service} ist von einer Webseite aus nicht erreichbar. Verbinde einen Trellis-Sync-Server (Einstellungen → Synchronisierung) oder nutze die Trellis-Desktop-App.",
+  "w10i.needsServer": "{name} nimmt keine Anfragen von einer Webseite an. Verbinde einen Trellis-Sync-Server (Einstellungen → Synchronisierung), dann synchronisiert Trellis {name} darüber, oder nutze die Trellis-Desktop-App.",
+  "w10i.srvNoSources": "Dein Trellis-Sync-Server kann noch keine Aufgabenquellen ausführen; aktualisiere ihn.",
+  "w10i.slackUnreach": "Die Zusammenfassung wurde nicht gepostet: {e}",
+  "zk.renamedLinks": "{count, plural, one {# Link} other {# Links}} auf „{title}“ aktualisiert.",
+  "zk.attImported": "{count, plural, one {# Anhang} other {# Anhänge}} zu den Notizen hinzugefügt.",
+  "zk.attSkipped": "{count, plural, one {# Datei ist} other {# Dateien sind}} größer als 2 MB und wurden ausgelassen."
 }

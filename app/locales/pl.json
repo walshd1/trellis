@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Przetwarzanie Zettelkastenu",
   "w10a.g.zkprocD": "Regularna sesja zamiany ulotnych notatek w trwałe.",
   "w10a.g.zkwrite": "Od notatek do szkicu",
-  "w10a.g.zkwriteD": "Użyj powiązanych notatek, by napisać artykuł lub rozdział."
+  "w10a.g.zkwriteD": "Użyj powiązanych notatek, by napisać artykuł lub rozdział.",
+  "gx.errNeedsServer": "Nie można połączyć się z {service} ze strony internetowej. Połącz serwer Trellis Sync (Ustawienia → Synchronizacja) albo użyj aplikacji Trellis na komputer.",
+  "w10i.needsServer": "{name} nie przyjmuje żądań ze strony internetowej. Połącz serwer Trellis Sync (Ustawienia → Synchronizacja), a Trellis będzie synchronizować {name} przez niego, albo użyj aplikacji Trellis na komputer.",
+  "w10i.srvNoSources": "Twój serwer Trellis Sync nie obsługuje jeszcze źródeł zadań; zaktualizuj go.",
+  "w10i.slackUnreach": "Podsumowanie nie zostało opublikowane: {e}",
+  "zk.renamedLinks": "{count, plural, one {Zaktualizowano # link} few {Zaktualizowano # linki} many {Zaktualizowano # linków} other {Zaktualizowano # linku}} do „{title}”.",
+  "zk.attImported": "{count, plural, one {Dodano # załącznik} few {Dodano # załączniki} many {Dodano # załączników} other {Dodano # załącznika}} do notatek.",
+  "zk.attSkipped": "{count, plural, one {# plik przekracza} few {# pliki przekraczają} many {# plików przekracza} other {# pliku przekracza}} 2 MB i został pominięty."
 }

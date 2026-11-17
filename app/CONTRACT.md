@@ -509,13 +509,15 @@ Export: `W9D.buildZip()` → {bytes, manifest} (backup.json, manifest.json, atta
              src?: {author, title, year, url, page},     // literature notes (strings)
              up?: noteId, rel?: "seq"|"branch",          // "New note after this" / "New branch from this" origin
              tags?: string[],                            // front-matter tags (lower case, no "#"); #tags / #a/b in the body count too
+             aliases?: string[],                         // front-matter aliases (Obsidian): [[Alias]] resolves after IDs and titles
              seen?: ms, processed?: ms, mergedInto?: noteId}
   page.zk = {box: true}        // the open workspace's "Slip box" container page; new notes are filed under it (it stays collapsed)
   task.zkNote = pageId         // task made from a line of a note; its notes start with [[page:<id>|Title]]
   ```
 - **Links** in note bodies: `[[ID]]`, `[[ID Title]]` (resolved by ID, so renames don't break them), `[[Title]]` (Obsidian style, by
   title) and the pages' `[[page:<id>|Title]]`. Code spans / fences are skipped. In the editor they show as `.afe-atom.zk-atom` chips
-  that keep their Markdown in `data-md`. Folgezettel parent: a Luhmann ID's prefix (1a2 → 1a) when that note exists, else `up`
+  that keep their Markdown in `data-md` (a `[[x|alias]]` chip shows the alias). Renaming a note in its title field rewrites
+  `[[Old]]`, `[[Old|alias]]` and `[[Old#heading]]` links in every page (`ZK.renameLinks`, Undo toast). Folgezettel parent: a Luhmann ID's prefix (1a2 → 1a) when that note exists, else `up`
   (a branch hangs under it, a sequence note beside it). "After" takes the next ID in the sequence, or a branch when it is taken.
 - Routes `zk` (notes: search, type and tag filters), `zk-inbox` (process fleeting notes, counts per type), `zk-graph` (canvas,
   own Barnes–Hut force layout; local graph via `S.ui.zkG.center` + depth 1–2), `zk-tree`, `zk-review`, `zk-tags`. Session state:

@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Traitement du Zettelkasten",
   "w10a.g.zkprocD": "Une séance régulière pour transformer les notes éphémères en notes permanentes.",
   "w10a.g.zkwrite": "Des notes au brouillon",
-  "w10a.g.zkwriteD": "Utiliser des notes reliées pour écrire un article ou un chapitre."
+  "w10a.g.zkwriteD": "Utiliser des notes reliées pour écrire un article ou un chapitre.",
+  "gx.errNeedsServer": "{service} n'est pas joignable depuis une page web. Connectez un serveur Trellis Sync (Réglages → Synchronisation) ou utilisez l'application de bureau Trellis.",
+  "w10i.needsServer": "{name} n'accepte pas les requêtes d'une page web. Connectez un serveur Trellis Sync (Réglages → Synchronisation) et Trellis synchronisera {name} par son intermédiaire, ou utilisez l'application de bureau Trellis.",
+  "w10i.srvNoSources": "Votre serveur Trellis Sync ne peut pas encore exécuter de sources de tâches ; mettez-le à jour.",
+  "w10i.slackUnreach": "Le récapitulatif n'a pas été publié : {e}",
+  "zk.renamedLinks": "{count, plural, one {# lien mis à jour} other {# liens mis à jour}} vers « {title} ».",
+  "zk.attImported": "{count, plural, one {# pièce jointe ajoutée} other {# pièces jointes ajoutées}} aux notes.",
+  "zk.attSkipped": "{count, plural, one {# fichier dépasse} other {# fichiers dépassent}} 2 Mo et n’ont pas été importés."
 }

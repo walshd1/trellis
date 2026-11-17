@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Behandling af Zettelkasten",
   "w10a.g.zkprocD": "En fast session, hvor flygtige noter bliver til permanente.",
   "w10a.g.zkwrite": "Fra noter til udkast",
-  "w10a.g.zkwriteD": "Brug forbundne noter til at skrive en artikel eller et kapitel."
+  "w10a.g.zkwriteD": "Brug forbundne noter til at skrive en artikel eller et kapitel.",
+  "gx.errNeedsServer": "{service} kan ikke nås fra en webside. Forbind en Trellis Sync-server (Indstillinger → Synkronisering), eller brug Trellis' skrivebordsapp.",
+  "w10i.needsServer": "{name} tager ikke imod forespørgsler fra en webside. Forbind en Trellis Sync-server (Indstillinger → Synkronisering), så synkroniserer Trellis {name} via den, eller brug Trellis' skrivebordsapp.",
+  "w10i.srvNoSources": "Din Trellis Sync-server kan ikke køre opgavekilder endnu; opdater den.",
+  "w10i.slackUnreach": "Oversigten blev ikke sendt: {e}",
+  "zk.renamedLinks": "{count, plural, one {# link} other {# links}} opdateret til “{title}”.",
+  "zk.attImported": "{count, plural, one {# vedhæftet fil} other {# vedhæftede filer}} føjet til noterne.",
+  "zk.attSkipped": "{count, plural, one {# fil er} other {# filer er}} over 2 MB og blev udeladt."
 }

@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Procesarea Zettelkastenului",
   "w10a.g.zkprocD": "O sesiune regulată pentru a transforma notițele trecătoare în permanente.",
   "w10a.g.zkwrite": "De la notițe la o ciornă",
-  "w10a.g.zkwriteD": "Folosește notițe conectate pentru a scrie un articol sau un capitol."
+  "w10a.g.zkwriteD": "Folosește notițe conectate pentru a scrie un articol sau un capitol.",
+  "gx.errNeedsServer": "{service} nu poate fi accesat dintr-o pagină web. Conectează un server Trellis Sync (Setări → Sincronizare) sau folosește aplicația desktop Trellis.",
+  "w10i.needsServer": "{name} nu acceptă cereri de la o pagină web. Conectează un server Trellis Sync (Setări → Sincronizare) și Trellis va sincroniza {name} prin el, sau folosește aplicația desktop Trellis.",
+  "w10i.srvNoSources": "Serverul tău Trellis Sync nu poate rula încă surse de sarcini; actualizează-l.",
+  "w10i.slackUnreach": "Rezumatul nu a fost publicat: {e}",
+  "zk.renamedLinks": "{count, plural, one {# link actualizat} few {# linkuri actualizate} other {# de linkuri actualizate}} la „{title}”.",
+  "zk.attImported": "{count, plural, one {# atașament adăugat} few {# atașamente adăugate} other {# de atașamente adăugate}} la notițe.",
+  "zk.attSkipped": "{count, plural, one {# fișier depășește} few {# fișiere depășesc} other {# de fișiere depășesc}} 2 MB și au fost omise."
 }

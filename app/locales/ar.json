@@ -5723,5 +5723,12 @@
   "w10i.idxPh": "عنوان الفهرس (فهرس JSON)؛ فارغ: الفهرس المدمج",
   "w10i.idxLbl": "عنوان الفهرس",
   "w10i.idxUse": "استخدام هذا الفهرس",
-  "w10i.idxReset": "الفهرس المدمج"
+  "w10i.idxReset": "الفهرس المدمج",
+  "gx.errNeedsServer": "لا يمكن الوصول إلى {service} من صفحة ويب. اربط خادم Trellis Sync (الإعدادات ← المزامنة) أو استخدم تطبيق Trellis لسطح المكتب.",
+  "w10i.needsServer": "لا يقبل {name} الطلبات من صفحة ويب. اربط خادم Trellis Sync (الإعدادات ← المزامنة) وسيزامن Trellis {name} من خلاله، أو استخدم تطبيق Trellis لسطح المكتب.",
+  "w10i.srvNoSources": "لا يستطيع خادم Trellis Sync لديك تشغيل مصادر المهام بعد؛ حدّثه.",
+  "w10i.slackUnreach": "لم يُنشر الملخص: {e}",
+  "zk.renamedLinks": "{count, plural, one {تم تحديث رابط واحد} other {تم تحديث # روابط}} إلى «{title}».",
+  "zk.attImported": "{count, plural, one {أُضيف مرفق واحد} other {أُضيفت # مرفقات}} إلى الملاحظات.",
+  "zk.attSkipped": "{count, plural, one {ملف واحد يتجاوز} other {# ملفات تتجاوز}} 2 ميغابايت ولم تُستورد."
 }

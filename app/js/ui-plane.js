@@ -845,7 +845,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     add("Create", I7s("New module"), () => moduleModal(null), "n m");
     add("Create", "New filter", () => callAct("new-filter"));
     add("Create", I7s("New sticky"), () => { go("stickies"); ACT["pl-st-add"](); });
-    (window.PAL_EXTRA || []).forEach(x => { try { add(x.group || "Help", typeof x.label === "function" ? x.label() : x.label, x.run, typeof x.hint === "function" ? x.hint() : x.hint); } catch (e) {} }); // extra commands (e.g. Quick tour, js/wave7-ui.js)
+    (window.PAL_EXTRA || []).forEach(x => { try { add(x.group || "Help", typeof x.label === "function" ? x.label() : x.label, x.run, typeof x.hint === "function" ? x.hint() : x.hint); if (x.w10u) items[items.length - 1].setting = true; } catch (e) {} }); // extra commands (e.g. Quick tour, js/wave7-ui.js)
     return items;
   }
   function palFilter(q) {
@@ -857,7 +857,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     // Exact and prefix label matches rank first (audit round 8: "new project" + Enter ran a settings-search hit from the
     // Navigate group instead of the "New project" command). Their group moves to the top; inside a group they lead.
     const qn = q.trim().toLowerCase().replace(/\s+/g, " ");
-    const tier = it => { if (!qn || it.group === "Tasks") return 0; const l = String(it.label || "").trim().toLowerCase().replace(/\s+/g, " "); return l === qn ? 2 : l.startsWith(qn) ? 1 : 0; };
+    const tier = it => { if (!qn || it.group === "Tasks" || it.setting) return 0; /* settings-search hits (js/wave10-ui.js) never jump ahead */ const l = String(it.label || "").trim().toLowerCase().replace(/\s+/g, " "); return l === qn ? 2 : l.startsWith(qn) ? 1 : 0; };
     scored.forEach(it => { it.tier = tier(it); });
     const best = g => Math.max(0, ...scored.filter(x => x.group === g).map(x => x.tier));
     const order = groups.map((g, i) => ({ g, i, t: best(g) })).sort((a, b) => b.t - a.t || a.i - b.i).map(x => x.g);

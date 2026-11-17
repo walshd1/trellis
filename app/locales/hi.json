@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Zettelkasten की प्रोसेसिंग",
   "w10a.g.zkprocD": "अस्थायी नोट्स को स्थायी नोट्स में बदलने का नियमित सत्र।",
   "w10a.g.zkwrite": "नोट्स से मसौदे तक",
-  "w10a.g.zkwriteD": "जुड़े हुए नोट्स से लेख या अध्याय लिखें।"
+  "w10a.g.zkwriteD": "जुड़े हुए नोट्स से लेख या अध्याय लिखें।",
+  "gx.errNeedsServer": "वेब पेज से {service} तक नहीं पहुँचा जा सकता। Trellis Sync सर्वर जोड़ें (सेटिंग्स → सिंक) या Trellis डेस्कटॉप ऐप इस्तेमाल करें।",
+  "w10i.needsServer": "{name} वेब पेज से आने वाले अनुरोध स्वीकार नहीं करता। Trellis Sync सर्वर जोड़ें (सेटिंग्स → सिंक), फिर Trellis उसके ज़रिए {name} को सिंक करेगा, या Trellis डेस्कटॉप ऐप इस्तेमाल करें।",
+  "w10i.srvNoSources": "आपका Trellis Sync सर्वर अभी टास्क स्रोत नहीं चला सकता; इसे अपडेट करें।",
+  "w10i.slackUnreach": "सारांश पोस्ट नहीं हुआ: {e}",
+  "zk.renamedLinks": "{count, plural, one {# लिंक} other {# लिंक}} “{title}” पर अपडेट किए गए।",
+  "zk.attImported": "नोट्स में {count, plural, one {# अटैचमेंट} other {# अटैचमेंट}} जोड़े गए।",
+  "zk.attSkipped": "{count, plural, one {# फ़ाइल} other {# फ़ाइलें}} 2 MB से बड़ी होने के कारण छोड़ दी गईं।"
 }

@@ -342,6 +342,104 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(await ev(() => ZK.index().ns.map(p => p.title).join() === "Synced"), "the default workspace doesn't see the other workspace's notes");
   });
 
+  /* ZK-12 (audit bug 3, row 99): renaming a note in its title field rewrites [[Old title]] links everywhere, with Undo. */
+  await T("ZK-12", async ({ p, ev, ok, wait }) => {
+    const mk = f => ev(f => { const n = ZK.createNote(f); W9P.flush(); return { id: n.id, zk: n.zk.id }; }, f);
+    const a = await mk({ title: "Original idea", type: "permanent", body: "x" });
+    const b = await mk({ title: "By title", body: "See [[Original idea]], [[original idea|the alias]] and [[Original idea#Why]].\n\n`[[Original idea]]` stays code." });
+    const c = await mk({ title: "By id", body: `[[${a.zk}]] and [[${a.zk} Original idea]]` });
+    const pg = await ev(() => { const g = AFP.create({ title: "Plain page", body: "Also [[Original idea]] here.\n```\n[[Original idea]]\n```" }); W9P.flush(); return g.id; });
+    await ev(id => go("page-" + id), a.id); await wait(400);
+    await p.fill(`[data-afp-title="${a.id}"]`, "Better name"); await p.keyboard.press("Tab"); await wait(500);
+    const r = await ev(([b, c, pg, a]) => ({ b: AFP.get(b).body, c: AFP.get(c).body, pg: AFP.get(pg).body, bl: ZK.backlinks(a).map(x => x.p.title).sort(), toast: document.querySelector("#toasts").innerText }), [b.id, c.id, pg, a.id]);
+    ok(r.b === "See [[Better name]], [[Better name|the alias]] and [[Better name#Why]].\n\n`[[Original idea]]` stays code.", "[[Title]], [[Title|alias]] and [[Title#heading]] links are rewritten; code is left alone: " + r.b);
+    ok(r.pg === "Also [[Better name]] here.\n```\n[[Original idea]]\n```", "links in ordinary pages are rewritten too, fenced code is not: " + JSON.stringify(r.pg));
+    ok(r.c === `[[${a.zk}]] and [[${a.zk} Original idea]]`, "[[ID]] and [[ID Title]] links are not touched (they resolve by ID)");
+    ok(r.bl.join() === "By id,By title", "the backlinks survive the rename: " + r.bl);
+    ok(/Updated 4 links to “Better name”/.test(r.toast), "a toast says how many links changed: " + r.toast);
+    await p.click('#toasts button'); await wait(500);
+    const u = await ev(([a, b]) => ({ t: AFP.get(a).title, b: AFP.get(b).body }), [a.id, b.id]);
+    ok(u.t === "Original idea" && u.b.startsWith("See [[Original idea]], [[original idea|the alias]]"), "Undo puts back the old title and the old links: " + JSON.stringify(u));
+    // a title with characters a link can't hold → [[ID Title]]; another note with the old title → links are left alone
+    const d = await mk({ title: "Dup", body: "y" }); const e = await mk({ title: "Linker", body: "[[Dup]]" });
+    await ev(id => ZK.renameNote(id, "A|B [x]"), d.id);
+    ok(await ev(id => AFP.get(id).body, e.id) === `[[${d.zk} A B x]]`, "a new title with | or [ ] becomes an [[ID Title]] link");
+    const f1 = await mk({ title: "Twin", body: "1" }); await mk({ title: "Twin", body: "2" }); const g = await mk({ title: "Twin user", body: "[[Twin]]" });
+    await ev(id => ZK.renameNote(id, "Solo"), f1.id);
+    ok(await ev(id => AFP.get(id).body, g.id) === "[[Twin]]", "while another note keeps the old title, [[Old]] links stay (they now mean that note)");
+    // typing a new title key by key rewrites once, when the field is left
+    await ev(id => go("page-" + id), a.id); await wait(400);
+    await p.click(`[data-afp-title="${a.id}"]`); await p.keyboard.press("End"); await p.keyboard.type(" v2", { delay: 60 }); await wait(700);
+    ok(await ev(id => AFP.get(id).body, b.id) === "See [[Original idea]], [[original idea|the alias]] and [[Original idea#Why]].\n\n`[[Original idea]]` stays code.", "nothing is rewritten while the title is still being typed");
+    await p.keyboard.press("Enter"); await wait(500);
+    ok(/^See \[\[Original idea v2\]\], \[\[Original idea v2\|the alias\]\]/.test(await ev(id => AFP.get(id).body, b.id)), "Enter in the title field commits the rename and rewrites the links");
+  });
+
+  /* ZK-13 (audit rows 21, 22): front-matter aliases are link targets; [[target|alias]] chips show the alias. */
+  await T("ZK-13", async ({ p, ev, ok, wait }) => {
+    const made = await ev(() => ZK.importFiles([{ name: "Smart notes.md", text: "---\naliases: [SN, Zettel method]\n---\nbody" }, { name: "User.md", text: "see [[SN]] and [[Zettel method|the method]]" }]).map(p => p.id));
+    const r = await ev(() => { const by = t => Object.values(S.pages).find(p => p.title === t); const t = by("Smart notes"), u = by("User"); return { al: t.zk.aliases, body: u.body, bl: ZK.backlinks(t.id).length }; });
+    ok(JSON.stringify(r.al) === '["SN","Zettel method"]', "front-matter aliases are kept on the note: " + JSON.stringify(r.al));
+    ok(/\[\[\d{12} SN\]\]/.test(r.body) && /\[\[\d{12} the method\]\]/.test(r.body) && r.bl === 1, "[[Alias]] links resolve on import: " + r.body);
+    const n = await ev(() => { const t = Object.values(S.pages).find(p => p.title === "Smart notes"); const w = ZK.createNote({ title: "Hand written", body: "Typed [[SN]] and [[zettel method]] later. Also [[Smart notes|short]] and [[" + t.zk.id + "|by id]]." }); W9P.flush(); return { w: w.id, t: t.id, bl: ZK.backlinks(t.id).length }; });
+    ok(n.bl === 2, "an alias typed later resolves like a title (case-insensitive)");
+    await ev(id => go("page-" + id), n.w); await wait(500);
+    const chips = await ev(id => [...document.querySelectorAll(`.afp-doc[data-afp-page="${id}"] .zk-atom`)].map(x => x.textContent), n.w);
+    ok(chips.join("|") === "Smart notes|Smart notes|short|by id", "[[x|alias]] chips show the alias; plain links show the title: " + chips.join("|"));
+    const md = await ev(id => ZK.noteMd(AFP.get(id)), n.t);
+    ok(/\naliases: \["SN", "Zettel method"\]\n/.test(md), "export writes the aliases to front matter");
+    const rt = await ev(md => { const m = ZK.importFiles([{ name: "x/Again.md", text: md.replace(/id: "\d+"/, 'id: "199901010000"') }]); return m[0].zk.aliases; }, md);
+    ok(JSON.stringify(rt) === '["SN","Zettel method"]', "and import reads them back");
+  });
+
+  /* ZK-14 (audit row 106): a Zettlr ID written in the body (pattern (\d{14})) becomes the note ID, so [[ID]] links keep working. */
+  await T("ZK-14", async ({ ev, ok }) => {
+    const r = await ev(() => { ZK.importFiles([{ name: "z/Thinking.md", text: "# Thinking\n\n@ID:20201117100512\nThinking needs writing. See [[20201117100633]]." }, { name: "z/Writing.md", text: "20201117100633\n\nWriting is thinking. Back to [[Thinking]]." }, { name: "z/Linker.md", text: "Only links: [[20201117100512]] and `20201117100999` in code." }]);
+      const by = t => Object.values(S.pages).find(p => p.title === t); return ["Thinking", "Writing", "Linker"].map(t => ({ t, id: by(t).zk.id, in: ZK.backlinks(by(t).id).length })); });
+    ok(r[0].id === "20201117100512" && r[1].id === "20201117100633", "IDs written in the body (\"@ID:…\" or a line of its own) are used: " + JSON.stringify(r));
+    ok(r[0].in === 2 && r[1].in === 1, "[[ID]] links to those notes resolve");
+    ok(r[2].id !== "20201117100512" && r[2].id !== "20201117100999", "an ID inside a [[link]] or code is not the note's own ID");
+  });
+
+  /* ZK-15 (audit row 108): export → import keeps the Folgezettel origin (branch-of / follows) of timestamp-ID notes. */
+  await T("ZK-15", async ({ ev, ok }) => {
+    const files = await ev(async () => { const a = ZK.createNote({ title: "Origin", type: "permanent" }); const s = ZK.newRelated(a.id, "seq"); const b = ZK.newRelated(a.id, "branch"); W9P.flush(); const f = ZK.exportZip(); return f.map(x => ({ name: x.name, text: x.data })); });
+    ok(files.some(f => /\nfollows: "202611171000"\n/.test(f.text)) && files.some(f => /\nbranch-of: "202611171000"\n/.test(f.text)), "export writes follows / branch-of");
+    // the same profile already holds these IDs: import into the same box renumbers them, and up follows the new IDs
+    const same = await ev(f => { const m = ZK.importFiles(f); const by = t => m.find(p => p.title === t); return { o: by("Origin").zk.id, ups: m.filter(p => p.zk.up).map(p => p.zk.up + ":" + p.zk.rel).sort() }; }, files);
+    ok(same.ups.length === 2 && same.ups.every(u => u.startsWith(same.o + ":")), "renumbered on import, the origin still points at the imported Origin note: " + JSON.stringify(same));
+    const fresh = await ev(f => { Object.values(S.pages).filter(p => p.zk && p.zk.id).forEach(p => AFP.purge(p.id)); W9P.flush(); const m = ZK.importFiles(f); return { ups: m.filter(p => p.zk.up).map(p => p.zk.up + ":" + p.zk.rel).sort(), roots: ZK.tree().roots.map(p => p.title), kids: (ZK.tree().kids.get(m.find(p => p.title === "Origin").id) || []).length }; }, files);
+    ok(JSON.stringify(fresh.ups) === '["202611171000:branch","202611171000:seq"]', "into an empty box: IDs kept, follows → sequence, branch-of → branch: " + JSON.stringify(fresh.ups));
+    ok(fresh.kids === 1 && fresh.roots.length === 2, "the Sequences tree is rebuilt (the branch hangs under its origin): " + JSON.stringify(fresh));
+  });
+
+  /* ZK-16 (audit row 109): Obsidian attachments (![[img.png]], ![](img.png), [[file.pdf]]) come across from a vault ZIP or files. */
+  await T("ZK-16", async ({ p, ev, ok, wait, go }) => {
+    const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEklEQVR4nGP8z4AATEhsPBwAM9EBBzDn4UwAAAAASUVORK5CYII=";
+    const bytes = await ev(png => { const bin = Uint8Array.from(atob(png), c => c.charCodeAt(0)); const big = new Uint8Array(2 * 1024 * 1024 + 10);
+      return Array.from(Zip.write([
+        { name: "Vault/.obsidian/app.json", data: "{}" },
+        { name: "Vault/Notes/Diagram note.md", data: "# Diagram note\n\n![[diagram.png]]\n\nInline ![[diagram.png|120]] and ![alt text](../Assets/photo%201.png).\n\n![[paper.pdf]]\n\nSee [[paper.pdf]] and the huge ![[huge.png]]. Missing: ![[nowhere.png]]" },
+        { name: "Vault/Assets/diagram.png", data: bin }, { name: "Vault/Assets/photo 1.png", data: bin }, { name: "Vault/Assets/paper.pdf", data: new TextEncoder().encode("%PDF-1.4 tiny") }, { name: "Vault/Assets/huge.png", data: big }])); }, PNG);
+    await go("settings/general");
+    await p.click('#viewBody [data-act="zk-import"]'); await wait(250);
+    await p.setInputFiles('#modalWrap input[type=file]:not([webkitdirectory])', { name: "vault.zip", mimeType: "application/zip", buffer: Buffer.from(bytes) }); await wait(900);
+    const r = await ev(() => { const n = Object.values(S.pages).find(p => p.title === "Diagram note"); return { body: n.body, last: ZK.lastImport, toast: document.querySelector("#toasts").innerText, n: ZK.index().ns.length }; });
+    const lines = r.body.split("\n");
+    ok(r.n === 1 && /^!\[diagram\]\(data:image\/png;base64,iVBOR[^)]+\)$/.test(lines[0]), "![[diagram.png]] on its own line becomes an image block with the file inside: " + lines[0].slice(0, 60));
+    ok(/Inline !\[diagram\]\(data:image\/png;base64,[^)]+\) and !\[alt text\]\(data:image\/png;base64,[^)]+\)\./.test(r.body), "inline ![[img|120]] and a relative ![alt](../Assets/photo%201.png) are rewritten too");
+    ok(/^\[paper\.pdf\]\(data:application\/pdf;base64,[^)\s]+ "pdf"\)$/.test(lines[4]) && /See \[paper\.pdf\]\(data:application\/pdf;base64,[^)\s]+\)/.test(r.body), "![[paper.pdf]] becomes a PDF block, [[paper.pdf]] a link to the file");
+    ok(r.body.includes("![[huge.png]]") && r.body.includes("![[nowhere.png]]"), "a file over 2 MB and a missing file stay as text");
+    ok(r.last.attachments === 3 && r.last.skipped === 1 && /3 attachments/.test(r.toast) && /over 2 MB/.test(r.toast), "the toast counts attachments and files left out: " + r.toast);
+    await ev(() => go("page-" + Object.values(S.pages).find(p => p.title === "Diagram note").id)); await wait(500);
+    const img = await ev(() => [...document.querySelectorAll(".afp-doc img")].map(i => i.naturalWidth));
+    ok(img.length >= 2 && img.every(w => w === 4), "the imported images show in the note: " + img);
+    // the same from loose files (Choose files / Choose a folder)
+    await go("settings/general"); await p.click('#viewBody [data-act="zk-import"]'); await wait(250);
+    await p.setInputFiles('#modalWrap input[type=file]:not([webkitdirectory])', [{ name: "Loose.md", mimeType: "text/markdown", buffer: Buffer.from("Look ![](dot.png)") }, { name: "dot.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") }]); await wait(900);
+    ok(/^Look !\[\]\(data:image\/png;base64,iVBOR/.test(await ev(() => Object.values(S.pages).find(p => p.title === "Loose").body)), "an image chosen with the Markdown files is imported as well");
+  });
+
   await browser.close();
   console.log(`\n${n} checks, ${fails.length} failed`);
   if (fails.length) { fails.forEach(f => console.log("  - " + f)); process.exit(1); }

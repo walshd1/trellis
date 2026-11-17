@@ -5723,5 +5723,12 @@
   "w10i.idxPh": "Luettelon osoite (JSON-hakemisto); tyhjä: sisäänrakennettu",
   "w10i.idxLbl": "Luettelon osoite",
   "w10i.idxUse": "Käytä tätä luetteloa",
-  "w10i.idxReset": "Sisäänrakennettu luettelo"
+  "w10i.idxReset": "Sisäänrakennettu luettelo",
+  "gx.errNeedsServer": "{service} ei ole tavoitettavissa verkkosivulta. Yhdistä Trellis Sync -palvelin (Asetukset → Synkronointi) tai käytä Trellisin työpöytäsovellusta.",
+  "w10i.needsServer": "{name} ei hyväksy pyyntöjä verkkosivulta. Yhdistä Trellis Sync -palvelin (Asetukset → Synkronointi), niin Trellis synkronoi {name}-palvelun sen kautta, tai käytä Trellisin työpöytäsovellusta.",
+  "w10i.srvNoSources": "Trellis Sync -palvelimesi ei vielä osaa ajaa tehtävälähteitä; päivitä se.",
+  "w10i.slackUnreach": "Koostetta ei lähetetty: {e}",
+  "zk.renamedLinks": "{count, plural, one {# linkki} other {# linkkiä}} päivitetty muotoon ”{title}”.",
+  "zk.attImported": "{count, plural, one {# liite} other {# liitettä}} lisätty muistiinpanoihin.",
+  "zk.attSkipped": "{count, plural, one {# tiedosto on} other {# tiedostoa on}} yli 2 Mt, eikä niitä tuotu."
 }

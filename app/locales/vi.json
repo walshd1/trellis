@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Xử lý Zettelkasten",
   "w10a.g.zkprocD": "Một buổi định kỳ để biến ghi chú tạm thành ghi chú lâu dài.",
   "w10a.g.zkwrite": "Từ ghi chú đến bản nháp",
-  "w10a.g.zkwriteD": "Dùng các ghi chú liên kết để viết một bài báo hoặc một chương."
+  "w10a.g.zkwriteD": "Dùng các ghi chú liên kết để viết một bài báo hoặc một chương.",
+  "gx.errNeedsServer": "Không thể truy cập {service} từ một trang web. Hãy kết nối máy chủ Trellis Sync (Cài đặt → Đồng bộ) hoặc dùng ứng dụng Trellis cho máy tính.",
+  "w10i.needsServer": "{name} không chấp nhận yêu cầu từ trang web. Hãy kết nối máy chủ Trellis Sync (Cài đặt → Đồng bộ) để Trellis đồng bộ {name} qua máy chủ đó, hoặc dùng ứng dụng Trellis cho máy tính.",
+  "w10i.srvNoSources": "Máy chủ Trellis Sync của bạn chưa chạy được nguồn công việc; hãy cập nhật nó.",
+  "w10i.slackUnreach": "Bản tóm tắt chưa được đăng: {e}",
+  "zk.renamedLinks": "Đã cập nhật {count, plural, other {# liên kết}} thành “{title}”.",
+  "zk.attImported": "Đã thêm {count, plural, other {# tệp đính kèm}} vào ghi chú.",
+  "zk.attSkipped": "{count, plural, other {# tệp}} lớn hơn 2 MB nên không được nhập."
 }

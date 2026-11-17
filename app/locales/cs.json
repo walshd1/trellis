@@ -5723,5 +5723,12 @@
   "w10a.g.zkproc": "Zpracování Zettelkastenu",
   "w10a.g.zkprocD": "Pravidelné sezení, kdy z letmých poznámek uděláte trvalé.",
   "w10a.g.zkwrite": "Od poznámek ke konceptu",
-  "w10a.g.zkwriteD": "Napište článek nebo kapitolu z propojených poznámek."
+  "w10a.g.zkwriteD": "Napište článek nebo kapitolu z propojených poznámek.",
+  "gx.errNeedsServer": "{service} není z webové stránky dostupný. Připojte server Trellis Sync (Nastavení → Synchronizace) nebo použijte desktopovou aplikaci Trellis.",
+  "w10i.needsServer": "{name} nepřijímá požadavky z webové stránky. Připojte server Trellis Sync (Nastavení → Synchronizace) a Trellis bude {name} synchronizovat přes něj, nebo použijte desktopovou aplikaci Trellis.",
+  "w10i.srvNoSources": "Váš server Trellis Sync zatím neumí spouštět zdroje úkolů; aktualizujte ho.",
+  "w10i.slackUnreach": "Souhrn nebyl odeslán: {e}",
+  "zk.renamedLinks": "{count, plural, one {Aktualizován # odkaz} few {Aktualizovány # odkazy} many {Aktualizováno # odkazu} other {Aktualizováno # odkazů}} na „{title}“.",
+  "zk.attImported": "{count, plural, one {Přidána # příloha} few {Přidány # přílohy} many {Přidáno # přílohy} other {Přidáno # příloh}} k poznámkám.",
+  "zk.attSkipped": "{count, plural, one {# soubor je větší} few {# soubory jsou větší} many {# souboru je větší} other {# souborů je větších}} než 2 MB a nebyly importovány."
 }

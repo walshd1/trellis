@@ -5688,6 +5688,11 @@ const I18n = (() => {
     "w10i.srvNoSources": "Your Trellis Sync server can't run task sources yet; update it.",
     "w10i.slackUnreach": "The digest wasn't posted: {e}",
     /* a8:end */
+    /* zkf:begin */
+    "zk.renamedLinks": "{count, plural, one {Updated # link} other {Updated # links}} to “{title}”.",
+    "zk.attImported": "{count, plural, one {# attachment} other {# attachments}} added to the notes.",
+    "zk.attSkipped": "{count, plural, one {# file is} other {# files are}} over 2 MB and stayed out.",
+    /* zkf:end */
   };
   const LOCALES = { en: EN };
   let lang = "en";

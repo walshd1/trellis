@@ -63,7 +63,7 @@
 | 4 | IDs & naming | File / note name "ID Title" | Archive | **Present** | ZB-ID4 ✓ (t-1-ids.js) | Applies to the exported .md files; inside the app the ID is a separate field. |
 | 5 | IDs & naming | One-step copy of the note ID or a ready [[link]] to the clipboard | Archive, Zettlr, Obsidian | **Partial** | ZB-ID5 ✓ (t-1-ids.js) | The ID is shown and selectable, and its tooltip shows the link syntax. There is no copy-ID or copy-link command. |
 | 6 | IDs & naming | Luhmann alphanumeric Folgezettel IDs (1, 1a, 1a1, 1b) | Luhmann | **Present** | ZB-ID3 ✓ (t-1-ids.js) |  |
-| 7 | IDs & naming | Renaming a note does not break links to it by ID | All | **Present** | ZB-REN ✓ (t-1-ids.js) | [[ID]], [[ID Title]] and [[page:…]] links survive a rename. [[Title]] links break (row 99). |
+| 7 | IDs & naming | Renaming a note does not break links to it by ID | All | **Present** | ZB-REN ✓ (t-1-ids.js), ZK-12 | [[ID]], [[ID Title]] and [[page:…]] links survive a rename. [[Title]] links are now rewritten too (row 99). |
 | 8 | IDs & naming | Change a note's ID or file name and have links follow | Archive, Obsidian | **Missing** | ZB-ID8 ✓ (t-1-ids.js) | The ID cannot be edited anywhere in the UI. |
 | 9 | Note types & inbox | Fleeting / literature / permanent note types | Ahrens | **Present** | ZB-TYP ✓ (t-1-ids.js), ZB-INB ✓ (t-1-ids.js) | There is also a fourth type, structure. |
 | 10 | Note types & inbox | Capture a fleeting note quickly from anywhere | Ahrens, Obsidian | **Present** | ZB-CAP ✓ (t-1-ids.js) | Alt+Shift+Z from any view. |
@@ -77,8 +77,8 @@
 | 18 | Linking | [[ID]] links resolve | Archive, Zettlr | **Present** | ZB-LNK ✓ (t-2-links.js) |  |
 | 19 | Linking | [[ID Title]] links resolve by ID | Archive, Zettlr | **Present** | ZB-LNK ✓ (t-2-links.js), ZB-REN ✓ (t-1-ids.js) |  |
 | 20 | Linking | [[Title]] wiki links by note title | Obsidian | **Present** | ZB-LNK ✓ (t-2-links.js) |  |
-| 21 | Linking | [[target\|alias]] shows the alias text | Obsidian | **Partial** | ZB-ALI ✓ (t-2-links.js) | The link resolves, but the chip shows the target's title instead of the alias. |
-| 22 | Linking | Note aliases (front-matter "aliases") usable as link targets | Obsidian | **Missing** | ZB-ALS ✓ (t-2-links.js) | "aliases" is ignored and [[Alias]] does not resolve. |
+| 21 | Linking | [[target\|alias]] shows the alias text | Obsidian | **Present (fixed)** | ZB-ALI (t-2-links.js), ZK-13 | Fixed after f8b0fa1: the chip shows the alias (its tooltip keeps the ID and title); plain links still show the title. |
+| 22 | Linking | Note aliases (front-matter "aliases") usable as link targets | Obsidian | **Present (fixed)** | ZB-ALS (t-2-links.js), ZK-13 | Fixed after f8b0fa1: `aliases` / `alias` front matter is kept as `zk.aliases`, [[Alias]] resolves (case-insensitive, after IDs and titles) on import and when typed later, and export writes `aliases:` back. There is no UI to edit aliases yet. |
 | 23 | Linking | Link autocompletion while typing [[ (search by title or ID; keyboard pick) | All | **Partial** | ZB-AC ✓ (t-2-links.js) | Typing [[ opens a modal page picker that searches titles only (not IDs). Arrow+Enter does not pick, so you need the mouse. It inserts [[page:id\|Title]], which is rename-safe but not the [[ID]] form. "New page" makes a plain page, not a note. Obsidian, Zettlr and The Archive show an inline list you pick with the keyboard. |
 | 24 | Linking | Link-a-note picker that inserts [[ID Title]] at the caret | Archive, Zettlr | **Present** | ZB-LN2 ✓ (t-2-links.js) | "Link a note" toolbar button (searches by ID or title). |
 | 25 | Linking | Click a link to open the note | All | **Present** | ZB-LNK ✓ (t-2-links.js) |  |
@@ -155,20 +155,20 @@
 | 96 | Editor | Images and attachments in notes | All | **Present** | ZB-IMG ✓ (t-4-write.js) |  |
 | 97 | Editor | LaTeX math | Zettlr, Obsidian | **Present** | ZB-ED ✓ (t-4-write.js) | Built-in MathML when the CDN is blocked. |
 | 98 | Editor | Undo / redo | All | **Present** | ZB-ED ✓ (t-4-write.js) |  |
-| 99 | Rename & history | Renaming a note rewrites [[Title]] links to it | Obsidian | **Missing** | ZB-REN ✓ (t-1-ids.js) | Data integrity: [[Title]] links (written by hand or imported from Obsidian) silently stop resolving. [[ID]] links are safe (row 7). |
+| 99 | Rename & history | Renaming a note rewrites [[Title]] links to it | Obsidian | **Present (fixed)** | ZB-REN (t-1-ids.js), ZK-12 | Fixed after f8b0fa1: when the title field is left (blur, Enter, leaving the page), [[Old]], [[Old\|alias]] and [[Old#heading]] in every page become the new title, outside code; [[ID]] links are untouched. A toast counts the links and Undo restores title and links. A new title with \| [ ] # becomes [[ID Title]]. While another note still has the old title, links are left alone. |
 | 100 | Rename & history | Delete to Trash, restore, and links come back | All | **Present** | ZB-DEL ✓ (t-4-write.js) |  |
 | 101 | Rename & history | Per-note version history / file recovery | Obsidian (File recovery) | **Missing** | ZB-HIST ✓ (t-4-write.js) | Only whole-app backups and snapshots exist. |
 | 102 | Storage & portability | Notes are plain-text Markdown files in a folder you own | All | **Partial** | ZB-STO ✓ (t-5-port.js), ZB-EXP ✓ (t-5-port.js) | Notes live in browser storage (local-first, works offline). Markdown exists only as an export/import, with no live folder of .md files. |
 | 103 | Storage & portability | Export the whole box as "ID Title.md" files with YAML front matter | Archive, Zettlr, Obsidian | **Present** | ZB-EXP ✓ (t-5-port.js) |  |
-| 104 | Storage & portability | Import an Obsidian vault (front-matter and nested tags, [[Title]], [[file\|alias]], [text](file.md)) | Obsidian | **Present** | ZB-OBS ✓ (t-5-port.js) | The heading part of [[file#heading]] is dropped. Aliases (row 22) and attachments (row 109) are not imported. |
+| 104 | Storage & portability | Import an Obsidian vault (front-matter and nested tags, [[Title]], [[file\|alias]], [text](file.md)) | Obsidian | **Present** | ZB-OBS ✓ (t-5-port.js), ZK-13, ZK-16 | The heading part of [[file#heading]] is dropped. Aliases (row 22) and attachments (row 109) are imported since the round-8 fixes. |
 | 105 | Storage & portability | Import a The Archive folder ("ID Title.md/.txt", [[ID]]) | Archive | **Present** | ZB-ARC ✓ (t-5-port.js) |  |
-| 106 | Storage & portability | Import a Zettlr folder (ID written in the file body) | Zettlr | **Partial** | ZB-ZTL ✓ (t-5-port.js) | IDs in file names (8–14 digits) work. An ID written only in the body (Zettlr's default) is not found, so [[ID]] links to such notes break. |
+| 106 | Storage & portability | Import a Zettlr folder (ID written in the file body) | Zettlr | **Present (fixed)** | ZB-ZTL (t-5-port.js), ZK-14 | Fixed after f8b0fa1: with no front-matter or file-name ID, the first match of Zettlr's default ID regex `(\d{14})` in the body (e.g. a line `20231105143012` or `@ID:…`), outside links and code, becomes the note ID, so [[ID]] links resolve. A custom Zettlr ID pattern is not read (row 3). |
 | 107 | Storage & portability | Import a zipped vault | All | **Present** | ZB-ZIP ✓ (t-5-port.js) |  |
-| 108 | Storage & portability | Export → import round trip keeps IDs, types, tags, sources and links | All | **Partial** | ZB-RT ✓ (t-5-port.js) | The Folgezettel origin (branch-of / follows) is written but not read back, so sequences of timestamp-ID notes are lost. |
-| 109 | Storage & portability | Obsidian attachment embeds (![[image.png]]) come across | Obsidian | **Missing** | ZB-OBS ✓ (t-5-port.js) | Image files are skipped and the embed stays as text. |
+| 108 | Storage & portability | Export → import round trip keeps IDs, types, tags, sources and links | All | **Present (fixed)** | ZB-RT (t-5-port.js), ZK-15 | Fixed after f8b0fa1: `branch-of` / `follows` are read back (branch / sequence), and point at the renumbered ID when an import has to give the origin a new one. Aliases round-trip too. |
+| 109 | Storage & portability | Obsidian attachment embeds (![[image.png]]) come across | Obsidian | **Present (fixed)** | ZK-16 | Fixed after f8b0fa1: from a vault ZIP, a folder or chosen files, ![[file.png]] (anywhere in the vault, \|width ignored), ![alt](relative/path.png) and [[file.pdf]] become image blocks, PDF/audio/video/file blocks or links with the file stored in the note (data: URL, as the editor stores an uploaded file). Files over 2 MB stay as text and the import toast says how many. |
 | 110 | Storage & portability | Export a single note (Markdown, PDF) | All | **Present** | ZB-ONE ✓ (t-5-port.js) | The single-note Markdown has no slip-box front matter (id, type). |
 | 111 | Storage & portability | Compile a sequence or hub into one manuscript | Zettlr (projects), Ahrens | **Missing** | ZB-CMP ✓ (t-5-port.js) |  |
-| 112 | Storage & portability | Backups include notes and restore them | All | **Partial** | ZB-BAK ✓ (t-5-port.js), ZB-BAK2 ✓ (t-5-port.js) | Replace into an empty profile works. Merge restores no notes (bug 1), and Replace on the same device does not undo an edit or a purge (bug 2). |
+| 112 | Storage & portability | Backups include notes and restore them | All | **Present (fixed)** | ZB-BAK (t-5-port.js), RP-04, RP-05, RP-06 (test/restore-pages.smoke.js) | Fixed after f8b0fa1: Merge merges pages and notes per id (newer `updatedAt` wins, missing ones are added, a page purged here after the backup stays purged) and Undo restore takes it back (bug 1). Bug 2 was not reproducible in the app: Replace on the same device does undo a note edit and a purge, also with the note open and after a reload (RP-05 passes at f8b0fa1 too). ZB-BAK2's confirm step clicks the first button matching /Restore/i, which on the result screen is **Undo restore**, so the test undid its own restore. |
 | 113 | Keyboard | Shortcut for a new note | All | **Present** | ZB-CAP ✓ (t-1-ids.js) |  |
 | 114 | Keyboard | Shortcuts for random note, graph and inbox | Obsidian | **Present** | ZB-KEY ✓ (t-5-port.js), ZB-REV ✓ (t-3-struct.js) |  |
 | 115 | Keyboard | Rebind shortcuts | Obsidian | **Present** | ZB-RBD ✓ (t-5-port.js) |  |
@@ -226,24 +226,24 @@ Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week. The # column uses the row numbers 
 **Page errors:** none in 80 tests. That includes the sync profiles, the second-profile import and restore tests, and the second tab.
 
 **Data loss and integrity:**
-1. **Merge restore of a backup drops every note (data loss).**
+1. **Merge restore of a backup drops every note (data loss).** *Fixed (RP-04, RP-06).*
    - Steps: `W9D.buildZip()` in profile A makes a backup ZIP whose `backup.json` carries the notes as `settings.pages`. In a fresh profile B, restore it and choose **Merge**.
    - Result: 0 notes, and still 0 after a reload. **Replace** in the same fresh profile brings all 4 notes back with IDs, types and links.
    - The restore screen counts only tasks, projects and areas, and never mentions pages or notes (ZB-BAK). Size S.
-2. **Replace restore does not undo note edits or purges on the same device.**
+2. **Replace restore does not undo note edits or purges on the same device.** *Round-8 fix pass: not reproducible; see row 112 (harness clicked "Undo restore").*
    - Steps: back up, edit a note, purge another note, then Replace-restore the backup.
    - Result: the edited text stays and the purged note stays gone. A backup therefore cannot recover a slip-box mistake (ZB-BAK2). This is the AppFlowy round-3 bug 1, still present. Size S.
-3. **Renaming a note silently breaks [[Title]] links to it.**
+3. **Renaming a note silently breaks [[Title]] links to it.** *Fixed (ZK-12).*
    - Hand-written or Obsidian-imported [[Title]] links are not rewritten, and the backlink disappears without warning (ZB-REN).
    - [[ID]] links and links inserted through the picker are safe. Size M.
-4. **Export → import loses the Folgezettel structure of timestamp-ID notes.**
+4. **Export → import loses the Folgezettel structure of timestamp-ID notes.** *Fixed (ZK-15).*
    - `branch-of:` / `follows:` are written to the front matter but ignored on import (ZB-RT). Luhmann-style IDs carry the structure themselves and are fine. Size S.
-5. **Zettlr folders lose links.** An ID written only in the file body (Zettlr's default) is not detected. The note gets a new ID and every [[ID]] link to it breaks (ZB-ZTL). Size S.
+5. **Zettlr folders lose links.** *Fixed (ZK-14).* An ID written only in the file body (Zettlr's default) is not detected. The note gets a new ID and every [[ID]] link to it breaks (ZB-ZTL). Size S.
 
 **Behaviour bugs:**
 6. In the [[ picker, ArrowDown+Enter does not pick a result; only a mouse click does. "New page “…”" creates a plain page, not a slip-box note (ZB-AC).
 7. A search for "#reading" returns nothing, although "reading" finds the tagged notes (ZB-TAG).
-8. `[[target|alias]]` chips show the target title, not the alias (ZB-ALI).
+8. `[[target|alias]]` chips show the target title, not the alias (ZB-ALI). *Fixed (ZK-13).*
 
 **Cosmetic:**
 9. Backlink and unlinked-mention context shows raw list markers ("- …") and drops "#" from tags (ZB-BL, screenshot `zk-400-light.png`).
