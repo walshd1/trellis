@@ -82,7 +82,11 @@ const until = async (p, fn, arg, ms = 5000) => { try { await p.waitForFunction(f
     // the plan's own tasks are read too (a Planner task created elsewhere, unassigned, in the default plan)
     await ev(() => __G.tasks.push({ id: "P20", title: "Unassigned in plan", percentComplete: 0, planId: "PLAN1", "@odata.etag": 'W/"e20"', assignments: {} }));
     await ev(() => GXUI.syncSources(null, true)); await wait(300);
-    ok(await ev(() => all().some(t => t.title === "Unassigned in plan")), "with a default plan, the plan's own tasks (/planner/plans/{id}/tasks) are read too");
+    // wave 9 (W9D-09, MS To Do 11): unassigned plan tasks import only when the source opts in
+    ok(await ev(() => !all().some(t => t.title === "Unassigned in plan")), "an unassigned plan task stays out by default (wave 9)");
+    await ev(() => GXUI.srcSave(GXUI.srcList().map(s => Object.assign({}, s, { includeUnassigned: true }))));
+    await ev(() => GXUI.syncSources(null, true)); await wait(300);
+    ok(await ev(() => all().some(t => t.title === "Unassigned in plan")), "with a default plan and the opt-in, the plan's own tasks (/planner/plans/{id}/tasks) are read too");
     // GET /me unavailable: the user id comes from the assignments in /me/planner/tasks
     const id2 = await ev(() => { __G.noMe = true; const f0 = GXUI.fetch; GXUI.fetch = (url, o) => (new URL(url).pathname.replace(/^\/v1\.0/, "") === "/me" ? Promise.resolve(new Response("{}", { status: 404 })) : f0(url, o)); const pj = Object.values(S.projects).find(x => x.name === "Planner"); return createTask({ title: "Third", status: "next", projectId: pj.id }).id; });
     await ev(() => GXUI.syncSources(null, true)); await wait(300);

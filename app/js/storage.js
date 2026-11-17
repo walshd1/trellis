@@ -1,8 +1,10 @@
 /* Trellis storage seam. Loaded before core.js.
  *
  * A storage backend implements:
- *   { kind, init() → Promise<{tasks, projects, settings}>, putTask(t), deleteTask(id, ts?), putProject(p), deleteProject(id, ts?),
- *     putSettings(s), subscribe?(onChange({tasks?, projects?, settings?})), flush?() }
+ *   { kind, init() → Promise<{tasks, projects, pages, settings}>, putTask(t), deleteTask(id, ts?), putProject(p), deleteProject(id, ts?),
+ *     putPage(p), deletePage(id, ts?), putSettings(s), subscribe?(onChange({tasks?, projects?, pages?, settings?})), flush?() }
+ * Pages (document pages, js/appflowy-pages.js + js/wave9-pages.js) are a record collection like tasks and projects:
+ * localStorage blob key "pages", IndexedDB object store "pages" (schema version 2), claude.ai db collection ws/pages.
  * `settings` from init/subscribe is the raw stored object (or null when nothing is stored); core merges it over defaults.
  *
  * Built-ins:
@@ -61,6 +63,7 @@ const TrellisStorage = (() => {
   const withTombstones = store => Object.assign(store, {
     deleteTask: (orig => (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deleteTask),
     deleteProject: (orig => (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deleteProject),
+    deletePage: (orig => (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deletePage),
   });
 
   /* ---------- localStorage: one blob, debounced ---------- */
@@ -69,14 +72,14 @@ const TrellisStorage = (() => {
     let timer = null, dirty = false;
     const save = () => { dirty = true; clearTimeout(timer); timer = setTimeout(flush, 250); };
     // flush() writes only when a save is pending (pagehide calls it; data written by someone else is left alone otherwise)
-    function flush() { clearTimeout(timer); timer = null; if (!dirty || !hasLS()) return; dirty = false; try { const s = getState(); localStorage.setItem(LS_KEY, JSON.stringify({ tasks: s.tasks, projects: s.projects, settings: s.settings })); } catch (e) { if (opts.onWriteError) opts.onWriteError(e); } }
+    function flush() { clearTimeout(timer); timer = null; if (!dirty || !hasLS()) return; dirty = false; try { const s = getState(); localStorage.setItem(LS_KEY, JSON.stringify({ tasks: s.tasks, projects: s.projects, pages: s.pages || {}, settings: s.settings })); } catch (e) { if (opts.onWriteError) opts.onWriteError(e); } }
     return withTombstones({
       kind: "local",
       init() {
         let o = null; if (hasLS()) { try { const raw = localStorage.getItem(LS_KEY); if (raw) o = JSON.parse(raw); } catch (e) { o = null; } }
-        return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, settings: (o && o.settings) || null });
+        return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, pages: (o && o.pages) || {}, settings: (o && o.settings) || null });
       },
-      putTask: save, deleteTask: save, putProject: save, deleteProject: save, putSettings: save, flush,
+      putTask: save, deleteTask: save, putProject: save, deleteProject: save, putPage: save, deletePage: save, putSettings: save, flush,
     });
   }
 
@@ -90,8 +93,8 @@ const TrellisStorage = (() => {
       if (dbp) return dbp;
       dbp = new Promise((res, rej) => {
         if (!idb) { rej(new Error("IndexedDB unavailable")); return; }
-        const r = idb.open(name, 1);
-        r.onupgradeneeded = () => { const d = r.result; ["tasks", "projects"].forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: "id" }); }); if (!d.objectStoreNames.contains("kv")) d.createObjectStore("kv"); };
+        const r = idb.open(name, 2); // v2: + "pages"
+        r.onupgradeneeded = () => { const d = r.result; ["tasks", "projects", "pages"].forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: "id" }); }); if (!d.objectStoreNames.contains("kv")) d.createObjectStore("kv"); };
         r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
       });
       return dbp;
@@ -103,7 +106,7 @@ const TrellisStorage = (() => {
       while (queue.length) {
         const ops = queue.splice(0, queue.length);
         await new Promise((res, rej) => {
-          const tx = d.transaction(["tasks", "projects", "kv"], "readwrite");
+          const tx = d.transaction(["tasks", "projects", "pages", "kv"], "readwrite");
           ops.forEach(([store, kind, v, key]) => { const os = tx.objectStore(store); if (kind === "put") os.put(clone(v), key); else os.delete(key); });
           tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
         }).catch(e => { if (opts.onWriteError) opts.onWriteError(e); });
@@ -115,23 +118,25 @@ const TrellisStorage = (() => {
       kind: "indexeddb",
       async init() {
         const d = await open();
-        const tx = d.transaction(["tasks", "projects", "kv"], "readonly");
-        const [ts, ps, settings, m] = await Promise.all([req2p(tx.objectStore("tasks").getAll()), req2p(tx.objectStore("projects").getAll()), req2p(tx.objectStore("kv").get("settings")), req2p(tx.objectStore("kv").get("meta"))]);
+        const tx = d.transaction(["tasks", "projects", "pages", "kv"], "readonly");
+        const [ts, ps, gs, settings, m] = await Promise.all([req2p(tx.objectStore("tasks").getAll()), req2p(tx.objectStore("projects").getAll()), req2p(tx.objectStore("pages").getAll()), req2p(tx.objectStore("kv").get("settings")), req2p(tx.objectStore("kv").get("meta"))]);
         if (m && !Object.keys(loadMeta()).length) { meta._replace(m); saveMeta(); }
-        const tasks = {}, projects = {}; ts.forEach(t => { tasks[t.id] = t; }); ps.forEach(p => { projects[p.id] = p; });
+        const tasks = {}, projects = {}, pages = {}; ts.forEach(t => { tasks[t.id] = t; }); ps.forEach(p => { projects[p.id] = p; }); gs.forEach(g => { pages[g.id] = g; });
         if (!ts.length && !ps.length && !settings && hasLS()) {
           // first run of an app build on an origin that used the browser fallback: adopt that data once
           try { const o = JSON.parse(localStorage.getItem(LS_KEY) || "null"); if (o && (Object.keys(o.tasks || {}).length || Object.keys(o.projects || {}).length)) {
             Object.values(o.tasks || {}).forEach(t => { tasks[t.id] = t; enqueue(["tasks", "put", t]); });
             Object.values(o.projects || {}).forEach(p => { projects[p.id] = p; enqueue(["projects", "put", p]); });
+            Object.values(o.pages || {}).forEach(g => { pages[g.id] = g; enqueue(["pages", "put", g]); });
             if (o.settings) enqueue(["kv", "put", o.settings, "settings"]);
-            return { tasks, projects, settings: o.settings || null };
+            return { tasks, projects, pages, settings: o.settings || null };
           } } catch (e) {}
         }
-        return { tasks, projects, settings: settings || null };
+        return { tasks, projects, pages, settings: settings || null };
       },
       putTask: t => enqueue(["tasks", "put", t]), deleteTask: id => enqueue(["tasks", "del", null, id]),
       putProject: p => enqueue(["projects", "put", p]), deleteProject: id => enqueue(["projects", "del", null, id]),
+      putPage: g => enqueue(["pages", "put", g]), deletePage: id => enqueue(["pages", "del", null, id]),
       putSettings: s => enqueue(["kv", "put", s, "settings"]),
       flush: () => flushing || Promise.resolve(),
       _open: open,
@@ -144,7 +149,7 @@ const TrellisStorage = (() => {
     const current = opts.current || (() => ({ tasks: {}, projects: {} }));
     const keepLocal = opts.keepLocal || (() => false);
     const ws = db.doc(`data/users/${uid}/ws`);
-    const tasksCol = ws.collection("tasks"), projCol = ws.collection("projects"), settingsDoc = db.doc(`data/users/${uid}/settings`);
+    const tasksCol = ws.collection("tasks"), projCol = ws.collection("projects"), pagesCol = ws.collection("pages"), settingsDoc = db.doc(`data/users/${uid}/settings`);
     const inflight = {}, pendingW = {};
     /* Write journal: task/project writes not yet acknowledged by the db are mirrored to localStorage (on pagehide via
        flush(), else within a second), so a capture made just before the tab closes is re-sent on the next load. */
@@ -173,24 +178,24 @@ const TrellisStorage = (() => {
       Object.keys(journal).forEach(k => { if (!journal[k] || !journal[k].seq) delete journal[k]; }); // entries from the last session
       jLater();
       Object.values(replayFrom).forEach(j => {
-        if (!j || !j.id || (j.c !== "t" && j.c !== "p")) return;
-        const coll = j.c === "t" ? state.tasks : state.projects; const col = j.c === "t" ? tasksCol : projCol; const remote = coll[j.id];
+        if (!j || !j.id || (j.c !== "t" && j.c !== "p" && j.c !== "g")) return;
+        const coll = j.c === "t" ? state.tasks : j.c === "g" ? (state.pages = state.pages || {}) : state.projects; const col = j.c === "t" ? tasksCol : j.c === "g" ? pagesCol : projCol; const remote = coll[j.id];
         if (j.data) { if (!remote || (remote.updatedAt || 0) < (j.data.updatedAt || 0)) { coll[j.id] = j.data; dbWrite(col.doc(j.id), j.data, j); } }
         else if (remote && (remote.updatedAt || 0) <= j.at) { delete coll[j.id]; dbWrite(col.doc(j.id), null, j); }
       });
     }
     const busy = ref => !!(inflight[ref.path] || pendingW[ref.path]);
     let listener = null, resolved = false;
-    const latest = { tasks: {}, projects: {}, settings: null };
+    const latest = { tasks: {}, projects: {}, pages: {}, settings: null };
     return withTombstones({
       kind: "db",
       init() {
         return new Promise((resolve, reject) => {
-          const got = { t: false, p: false, s: false };
+          const got = { t: false, p: false, g: false, s: false };
           const emit = part => {
             if (resolved) { if (listener) listener(part); return; }
             Object.assign(latest, part);
-            if (got.t && got.p && got.s) { resolved = true; try { replay(latest); } catch (e) {} resolve(latest); }
+            if (got.t && got.p && got.g && got.s) { resolved = true; try { replay(latest); } catch (e) {} resolve(latest); }
           };
           const onErr = e => { if (!resolved) reject(e || new Error("load failed")); else if (opts.onError) opts.onError(e); };
           tasksCol.onSnapshot(snap => {
@@ -204,6 +209,15 @@ const TrellisStorage = (() => {
             snap.docs.forEach(d => { const r = projCol.doc(d.id); next[d.id] = busy(r) && cur[d.id] ? cur[d.id] : d.data(); });
             got.p = true; emit({ projects: next });
           }, onErr);
+          const pagesOff = e => { if (!got.g) { got.g = true; emit({ pages: {} }); } else if (opts.onError) opts.onError(e); }; // a db without the pages collection must not block the load
+          try {
+            pagesCol.onSnapshot(snap => {
+              const cur = resolved ? (current().pages || {}) : latest.pages; const next = {};
+              snap.docs.forEach(d => { const r = pagesCol.doc(d.id); next[d.id] = busy(r) && cur[d.id] ? cur[d.id] : d.data(); });
+              Object.keys(cur).forEach(id => { if (!next[id] && busy(pagesCol.doc(id))) next[id] = cur[id]; });
+              got.g = true; emit({ pages: next });
+            }, pagesOff);
+          } catch (e) { pagesOff(e); }
           settingsDoc.onSnapshot(snap => {
             const skip = busy(settingsDoc); got.s = true;
             if (skip && resolved) return;
@@ -214,6 +228,7 @@ const TrellisStorage = (() => {
       subscribe(fn) { listener = fn; },
       putTask: t => dbWrite(tasksCol.doc(t.id), t, { c: "t", id: t.id }), deleteTask: id => dbWrite(tasksCol.doc(id), null, { c: "t", id }),
       putProject: p => dbWrite(projCol.doc(p.id), p, { c: "p", id: p.id }), deleteProject: id => dbWrite(projCol.doc(id), null, { c: "p", id }),
+      putPage: g => dbWrite(pagesCol.doc(g.id), g, { c: "g", id: g.id }), deletePage: id => dbWrite(pagesCol.doc(id), null, { c: "g", id }),
       putSettings: s => dbWrite(settingsDoc, s),
       flush: jSave, // synchronous: called on pagehide (js/fixes-data.js)
     });

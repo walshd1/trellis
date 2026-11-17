@@ -55,6 +55,8 @@ function loadConfig(env = process.env) {
     icsFetchMaxBytes: int(env.TRELLIS_SYNC_ICS_FETCH_MAX_BYTES, 5 * MB),
     icsFetchTimeoutMs: int(env.TRELLIS_SYNC_ICS_FETCH_TIMEOUT_MS, 10000),
     integrationsTickMs: int(env.TRELLIS_SYNC_INTEGRATIONS_TICK_MS, 60000),
+    linkPreview: env.TRELLIS_SYNC_LINK_PREVIEW !== "off" && env.TRELLIS_SYNC_LINK_PREVIEW !== "0", // GET /v1/link-preview (src/link-preview.js)
+    unsplashKey: (env.TRELLIS_SYNC_UNSPLASH_KEY || "").trim(), // operator's Unsplash access key for /v1/unsplash (src/unsplash.js)
   };
 }
 

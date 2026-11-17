@@ -27,7 +27,9 @@
  *
  * Snapshot format:
  *   {format:"trellis-sync", version:1, deviceId, deviceName, savedAt,
- *    tasks:{id:Task}, projects:{id:Project}, settings:{...}, tombstones:{id:ms}}
+ *    tasks:{id:Task}, projects:{id:Project}, pages:{id:Page}, settings:{...}, tombstones:{id:ms}}
+ *  Pages (wave 9, document pages) are records like tasks; the app's merge combines two edited copies of a page block by
+ *  block, the fallback keeps the newer whole page.
  */
 
 const FORMAT = "trellis-sync";
@@ -39,7 +41,7 @@ const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const num = v => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v && !Number.isNaN(Date.parse(v)) ? Date.parse(v) : 0);
 
 function emptySnapshot(now = Date.now()) {
-  return { format: FORMAT, version: VERSION, deviceId: null, deviceName: null, savedAt: now, tasks: {}, projects: {}, settings: {}, tombstones: {} };
+  return { format: FORMAT, version: VERSION, deviceId: null, deviceName: null, savedAt: now, tasks: {}, projects: {}, pages: {}, settings: {}, tombstones: {} };
 }
 
 /** Stable JSON (sorted keys) used for content comparison and deterministic tie-breaks. */
@@ -222,16 +224,18 @@ function mergeSnapshotsFallback(a, b, opts = {}) {
   const clock = makeClock(now);
   const stats = {
     tasksAdded: 0, tasksUpdated: 0, tasksDeleted: 0,
-    projectsAdded: 0, projectsUpdated: 0, projectsDeleted: 0,
+    projectsAdded: 0, projectsUpdated: 0, projectsDeleted: 0, pagesAdded: 0, pagesUpdated: 0, pagesDeleted: 0,
     conflicts: 0, conflictIds: [], futureTimestampClamps: 0, maxClockSkewMs: 0,
   };
   const tombstones = mergeTombstones(a.tombstones, b.tombstones, now);
   const tasks = mergeRecords(a.tasks, b.tasks, tombstones, clock, "tasks", stats);
   const projects = mergeRecords(a.projects, b.projects, tombstones, clock, "projects", stats);
+  const pages = mergeRecords(a.pages, b.pages, tombstones, clock, "pages", stats);
   const aNewer = settingsTime(a) >= settingsTime(b);
   const settings = mergeSettings(a.settings, b.settings, aNewer);
   diffStats(a.tasks, tasks, "tasks", stats);
   diffStats(a.projects, projects, "projects", stats);
+  diffStats(a.pages, pages, "pages", stats);
   stats.futureTimestampClamps = clock.clamped.size;
   stats.maxClockSkewMs = clock.maxSkew;
   stats.conflictIds = stats.conflictIds.slice(0, 50);
@@ -240,7 +244,7 @@ function mergeSnapshotsFallback(a, b, opts = {}) {
     format: FORMAT, version: VERSION,
     deviceId: newer.deviceId ?? null, deviceName: newer.deviceName ?? null,
     savedAt: Math.max(num(a.savedAt), num(b.savedAt)) || now,
-    tasks, projects, settings, tombstones,
+    tasks, projects, pages, settings, tombstones,
   };
   // Pass through the app's settings bookkeeping (per-key change times, removed-item tombstones).
   if (isObj(a.settingsMeta) || isObj(b.settingsMeta)) snapshot.settingsMeta = maxByDate(a.settingsMeta, b.settingsMeta);
@@ -262,7 +266,7 @@ try {
 function clampFuture(s, now, info) {
   if (!isObj(s)) return s;
   const out = Object.assign({}, s);
-  for (const col of ["tasks", "projects"]) {
+  for (const col of ["tasks", "projects", "pages"]) {
     if (!isObj(s[col])) continue;
     let copy = null;
     for (const [id, r] of Object.entries(s[col])) {
@@ -298,15 +302,16 @@ function mergeSnapshots(a, b, opts = {}) {
   snapshot.deviceName = newer.deviceName ?? snapshot.deviceName ?? null;
   snapshot.savedAt = snapshot.savedAt || now;
   const stats = {
-    tasksAdded: 0, tasksUpdated: 0, tasksDeleted: 0, projectsAdded: 0, projectsUpdated: 0, projectsDeleted: 0,
+    tasksAdded: 0, tasksUpdated: 0, tasksDeleted: 0, projectsAdded: 0, projectsUpdated: 0, projectsDeleted: 0, pagesAdded: 0, pagesUpdated: 0, pagesDeleted: 0,
     conflicts: 0, conflictIds: [], futureTimestampClamps: info.ids.size, maxClockSkewMs: info.maxSkew,
   };
-  for (const col of ["tasks", "projects"]) {
+  for (const col of ["tasks", "projects", "pages"]) {
     const A = isObj(a[col]) ? a[col] : {}, B = isObj(b[col]) ? b[col] : {};
     for (const id of Object.keys(A)) if (B[id] && stable(A[id]) !== stable(B[id])) { stats.conflicts++; if (stats.conflictIds.length < 50) stats.conflictIds.push(id); }
   }
   diffStats(a.tasks, snapshot.tasks || {}, "tasks", stats);
   diffStats(a.projects, snapshot.projects || {}, "projects", stats);
+  diffStats(a.pages, snapshot.pages || {}, "pages", stats);
   return { snapshot, stats, engine: "trellis-app" };
 }
 
@@ -315,7 +320,7 @@ function validateSnapshot(s, { maxItems = 50000 } = {}) {
   if (!isObj(s)) return "snapshot must be a JSON object";
   if (s.format !== undefined && s.format !== FORMAT) return `format must be "${FORMAT}"`;
   if (s.version !== undefined && s.version !== VERSION) return `unsupported snapshot version ${s.version} (this server speaks ${VERSION})`;
-  for (const k of ["tasks", "projects"]) {
+  for (const k of ["tasks", "projects", "pages"]) {
     if (s[k] === undefined) continue;
     if (!isObj(s[k])) return `${k} must be an object keyed by id`;
     const entries = Object.entries(s[k]);
@@ -325,6 +330,7 @@ function validateSnapshot(s, { maxItems = 50000 } = {}) {
       if (typeof r.id !== "string" || r.id !== id) return `${k}.${id}.id must equal its key`;
       if (r.title !== undefined && typeof r.title !== "string") return `${k}.${id}.title must be a string`;
       if (r.name !== undefined && typeof r.name !== "string") return `${k}.${id}.name must be a string`;
+      if (k === "pages" && r.body !== undefined && r.body !== null && typeof r.body !== "string") return `${k}.${id}.body must be a string`;
       if (r.updatedAt !== undefined && r.updatedAt !== null && typeof r.updatedAt !== "number" && typeof r.updatedAt !== "string") return `${k}.${id}.updatedAt must be epoch ms`;
     }
   }

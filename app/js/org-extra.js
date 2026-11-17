@@ -211,7 +211,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   function fullJSON() { const o = {}; Object.getOwnPropertyNames(this).forEach(k => { if (k !== "toJSON") o[k] = this[k]; }); return o; }
   function ensureToJSON(coll) { if (!own(coll, "toJSON")) Object.defineProperty(coll, "toJSON", { value: fullJSON, writable: true, configurable: true, enumerable: false }); }
   const allRecords = coll => Object.getOwnPropertyNames(coll).filter(k => k !== "toJSON").map(k => coll[k]).filter(Boolean);
-  const seen = { tasks: null, projects: null, settings: null };
+  const seen = { tasks: null, projects: null, pages: null, settings: null }; // pages: document pages (js/wave9-pages.js), hidden like tasks
   let hiddenAreas = [], knownAreaIds = new Set();
   /** A collection object replaced wholesale (load, live snapshot, restore): records of other workspaces that a
    *  single-workspace dataset (a backup of one workspace) does not mention are carried over from the previous object. */
@@ -270,14 +270,14 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   let normBusy = false, scopeDepth = 0, scopeRender = false;
   function normalizeAll(full) {
     if (normBusy || scopeDepth || !S.settings) return; normBusy = true;
-    try { settingsDefaults(); normAreas(full); normColl("tasks"); normColl("projects"); } catch (e) { console.error(e); } finally { normBusy = false; }
+    try { settingsDefaults(); normAreas(full); normColl("tasks"); normColl("projects"); if (S.pages) normColl("pages"); } catch (e) { console.error(e); } finally { normBusy = false; }
   }
   /** Every workspace's data, as plain objects (sync snapshots, js/sync.js syncLiveState). */
   window.wsFullState = function () {
     normalizeAll();
     const plainColl = coll => { const o = {}; Object.getOwnPropertyNames(coll || {}).forEach(k => { if (k !== "toJSON") o[k] = coll[k]; }); return o; };
     const settings = Object.assign({}, S.settings, { areas: Array.from(S.settings.areas || []).concat(hiddenAreas) });
-    return { tasks: plainColl(S.tasks), projects: plainColl(S.projects), settings };
+    return { tasks: plainColl(S.tasks), projects: plainColl(S.projects), pages: plainColl(S.pages), settings };
   };
   window.wsActive = activeWs;
   /** Every workspace's records as arrays (backups, exports, reminders, import dedupe; see CONTRACT.md "Workspaces"). */
@@ -292,7 +292,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     if (!multi() && !everHidden && !hiddenAreas.length) return fn();
     if (scopeDepth === 0) {
       normalizeAll(true);
-      ["tasks", "projects"].forEach(n => { const c = S[n]; if (c && typeof c === "object") Object.getOwnPropertyNames(c).forEach(k => { if (k !== "toJSON") setVis(c, k, true); }); });
+      ["tasks", "projects", "pages"].forEach(n => { const c = S[n]; if (c && typeof c === "object") Object.getOwnPropertyNames(c).forEach(k => { if (k !== "toJSON") setVis(c, k, true); }); });
       const st = S.settings; const every = Array.from(st.areas || []).concat(hiddenAreas); hiddenAreas = [];
       Object.defineProperty(every, MANAGED, { value: true }); Object.defineProperty(every, "toJSON", { value: areasJSON, writable: true, configurable: true });
       st.areas = every; seen.settings = st;
@@ -333,6 +333,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   persistTask = (orig => function (t, del) { const r = orig.apply(this, arguments); if (scopeDepth) return r; try { if (!del && t && own(S.tasks, t.id)) setVis(S.tasks, t.id, visibleIn(S.tasks[t.id])); if (!del && multi()) ensureToJSON(S.tasks); } catch (e) {} return r; })(persistTask); // eslint-disable-line no-global-assign
   persistProject = (orig => function (p, del) { const r = orig.apply(this, arguments); if (scopeDepth) return r; try { if (!del && p && own(S.projects, p.id)) setVis(S.projects, p.id, visibleIn(S.projects[p.id])); if (!del && multi()) ensureToJSON(S.projects); } catch (e) {} return r; })(persistProject); // eslint-disable-line no-global-assign
   persistSettings = (orig => function () { normalizeAll(); return orig.apply(this, arguments); })(persistSettings); // eslint-disable-line no-global-assign
+  if (typeof persistPage === "function") persistPage = (orig => function (g, del) { const r = orig.apply(this, arguments); if (scopeDepth) return r; try { if (!del && g && S.pages && own(S.pages, g.id)) setVis(S.pages, g.id, visibleIn(S.pages[g.id])); if (!del && multi() && S.pages) ensureToJSON(S.pages); } catch (e) {} return r; })(persistPage); // eslint-disable-line no-global-assign
   if (typeof applySnapshot === "function") applySnapshot = (orig => function () { const r = orig.apply(this, arguments); normalizeAll(true); return r; })(applySnapshot); // eslint-disable-line no-global-assign
   normalizeAll();
 

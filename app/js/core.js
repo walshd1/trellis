@@ -129,7 +129,7 @@ const defaultSettings = () => ({
   confirmDelete: false, rowPlay: "track", dueSoonDays: 2, tagDropped: {}, // js/fixes-data.js (plannedOverdue: unset = on in the Todoist quick-add style)
 });
 const S = {
-  tasks: {}, projects: {}, settings: defaultSettings(), mode: "loading", ready: false, openId: null, route: "focus", search: "",
+  tasks: {}, projects: {}, pages: {}, settings: defaultSettings(), mode: "loading", ready: false, openId: null, route: "focus", search: "",
   alerts: [], sel: new Set(), dragging: false, calStatus: "",
   ui: { showDone: {}, expanded: {}, nextFilter: { ctx: [], ctxMode: "any", energy: null, time: null }, focusGroup: "none", focusRange: "any", areaFilter: {}, qaHelp: false, calMonth: null, calDay: null, calMode: "month", focusTask: null, bd: null, upcoming: { days: 7, overdue: true, undated: false }, sorts: {}, histTab: "done", trashTab: "tasks" },
 };
@@ -148,12 +148,14 @@ let store = null; // active TrellisStorage backend
 const saveErr = e => toast(e && e.code === "quota_exceeded" ? tx("toast.saveQuota") : tx("toast.saveFailed"));
 /* Fallback when storage.js isn't loaded (test harnesses): the original single-blob localStorage store. */
 function fallbackLocalStore() {
-  let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify({ tasks: S.tasks, projects: S.projects, settings: S.settings })); } catch (e) {} }, 250); };
-  return { kind: "local", init: () => { let o = null; try { o = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) {} return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, settings: (o && o.settings) || null }); }, putTask: save, deleteTask: save, putProject: save, deleteProject: save, putSettings: save };
+  let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify({ tasks: S.tasks, projects: S.projects, pages: S.pages, settings: S.settings })); } catch (e) {} }, 250); };
+  return { kind: "local", init: () => { let o = null; try { o = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) {} return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, pages: (o && o.pages) || {}, settings: (o && o.settings) || null }); }, putTask: save, deleteTask: save, putProject: save, deleteProject: save, putPage: save, deletePage: save, putSettings: save };
 }
 function persistTask(t, del) { if (!store) store = fallbackLocalStore(); if (del) store.deleteTask(t.id, t.deletedAt || Date.now()); else store.putTask(t); }
 function persistProject(p, del) { if (!store) store = fallbackLocalStore(); if (del) store.deleteProject(p.id, p.deletedAt || Date.now()); else store.putProject(p); }
 function persistSettings() { if (!store) store = fallbackLocalStore(); store.putSettings(S.settings); }
+/** Document pages are a record collection (S.pages, js/wave9-pages.js): put / delete one page in the storage backend. */
+function persistPage(g, del) { if (!store) store = fallbackLocalStore(); if (del) { if (store.deletePage) store.deletePage(g.id, g.deletedAt || Date.now()); } else if (store.putPage) store.putPage(g); }
 
 function migrateIfNeeded() {
   const needs = Object.values(S.tasks).some(t => t.v !== 2) || Object.values(S.projects).some(p => p.v !== 2) || S.settings.schema !== 2;
@@ -197,7 +199,7 @@ async function initBackend() {
   try { data = await store.init(); }
   catch (e) { clearTimeout(timer); S.loadError = true; render(); return; }
   clearTimeout(timer);
-  S.tasks = data.tasks || {}; S.projects = data.projects || {}; S.settings = Object.assign(defaultSettings(), data.settings || {});
+  S.tasks = data.tasks || {}; S.projects = data.projects || {}; S.pages = data.pages || {}; S.settings = Object.assign(defaultSettings(), data.settings || {});
   migrateDefaults(data.settings);
   // Start page (Settings → General, or a saved filter set as home): apply once saved settings are known, unless the
   // app was opened with a hash or the user has already navigated.
@@ -206,6 +208,7 @@ async function initBackend() {
   if (store.subscribe) store.subscribe(part => {
     if (part.tasks) { S.tasks = part.tasks; if (Object.values(part.tasks).some(t => t.v !== 2)) migrateIfNeeded(); }
     if (part.projects) S.projects = part.projects;
+    if (part.pages) S.pages = part.pages;
     if ("settings" in part) S.settings = part.settings ? Object.assign(defaultSettings(), part.settings) : defaultSettings();
     scheduleRender();
   });
@@ -475,8 +478,11 @@ function sweep() {
 /* ---------- every workspace (js/org-extra.js hides other workspaces' records from Object.values / all()) ---------- */
 /** {tasks, projects, areas, settings} of every workspace: backups, full exports, reminders, import dedupe. */
 function allWorkspacesData() {
-  if (typeof wsAllData === "function") return wsAllData();
-  return { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings };
+  const d = typeof wsAllData === "function" ? wsAllData() : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings };
+  // Document pages (S.pages) of every workspace; backups carry them as settings.pages, which a restore migrates back (js/wave9-pages.js)
+  const pages = ownRecords(S.pages); d.pages = pages;
+  if (pages.length) { const map = {}; pages.forEach(g => { map[g.id] = g; }); d.settings = Object.assign({}, d.settings, { pages: map }); }
+  return d;
 }
 /** Run fn synchronously with every workspace visible to Object.values(S.tasks), all() and S.settings.areas. */
 function inAllWorkspaces(fn) { return typeof wsAllScope === "function" ? wsAllScope(fn) : fn(); }

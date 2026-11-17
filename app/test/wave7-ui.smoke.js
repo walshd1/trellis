@@ -134,10 +134,14 @@ const calMode = async (ev, wait, m) => { await ev(m => { S.ui.calMode = m; rende
     ok(await ev(() => document.querySelector("#w7u-tour").dataset.target === "capture" && document.activeElement && !!document.activeElement.closest("#w7u-tour-card")), "step 1 points at quick add; focus is in the tour");
     const card = await ev(() => document.querySelector("#w7u-tour-card").getAttribute("role") + "/" + document.querySelector("#w7u-tour-card").getAttribute("aria-modal"));
     ok(card === "dialog/true", "it is a modal dialog for assistive tech");
-    const targets = [];
-    for (let i = 0; i < 7; i++) { targets.push(await ev(() => document.querySelector("#w7u-tour").dataset.target)); if (i < 6) { await p.keyboard.press("Enter"); await wait(120); } }
-    ok(targets.join() === "capture,lists,sidebar,details,search,settings,help", "steps in order: " + targets.join());
-    const spot = await ev(() => { const s = document.querySelector("#w7u-tour-spot").getBoundingClientRect(); const h = document.querySelector('.top [data-act="help"]').getBoundingClientRect(); return s.left <= h.left && s.right >= h.right && s.top <= h.top && s.bottom >= h.bottom; });
+    const steps = []; // wave 9: time tracking and Planner steps after "details" (SP-X04)
+    for (let i = 0; i < 9; i++) { steps.push(await ev(() => document.querySelector("#w7u-tour").dataset.target + ":" + document.querySelector("#w7u-tour-h").textContent)); if (i < 8) { await p.keyboard.press("Enter"); await wait(120); } }
+    const targets = steps.map(x => x.split(":")[0]);
+    ok(steps.map(x => x.split(":")[1]).join() === "Capture,Lists,Sidebar,Task details,Time tracking,Planner,Search,Settings,Help", "steps in order: " + steps.join());
+    ok(targets[5] === "planner" && targets.join().endsWith("search,settings,help"), "the Planner step points at its sidebar entry: " + targets.join());
+    // The highlight animates into place (0.18 s transition): wait until its box stops moving before comparing (robust under load).
+    await p.waitForFunction(() => { const s = document.querySelector("#w7u-tour-spot").getBoundingClientRect(); const k = [s.left, s.top, s.width, s.height].map(Math.round).join(); const same = window.__spotK === k; window.__spotK = k; return same; }, null, { polling: 100, timeout: 5000 });
+    const spot = await ev(() => { const s = document.querySelector("#w7u-tour-spot").getBoundingClientRect(); const h = document.querySelector('.top [data-act="help"]').getBoundingClientRect(); return s.left <= h.left + 0.5 && s.right >= h.right - 0.5 && s.top <= h.top + 0.5 && s.bottom >= h.bottom - 0.5; });
     ok(spot, "the highlight surrounds the real Help button");
     await p.keyboard.press("Escape"); await wait(150);
     ok(await ev(() => !document.querySelector("#w7u-tour")), "Esc skips the tour");
@@ -161,7 +165,7 @@ const calMode = async (ev, wait, m) => { await ev(m => { S.ui.calMode = m; rende
   await T("W7U-07", async ({ ev, ok, wait }) => {
     await ev(() => { S.settings.language = "ar"; saveSettings(); if (typeof I18n !== "undefined" && I18n.setLang) I18n.setLang("ar"); render(); }); await wait(300);
     await ev(() => W7U.startTour()); await wait(200);
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 9; i++) { // 9 steps since wave 9 (time tracking, Planner)
       const r = await ev(() => { const c = document.querySelector("#w7u-tour-card").getBoundingClientRect(); return { l: c.left, r: c.right, t: c.top, b: c.bottom, vw: innerWidth, vh: innerHeight, sx: document.documentElement.scrollWidth - document.documentElement.clientWidth, dir: document.documentElement.dir, tgt: document.querySelector("#w7u-tour").dataset.target }; });
       ok(r.tgt && r.l >= 0 && r.r <= r.vw && r.t >= 0 && r.b <= r.vh && r.sx <= 1, `step ${i + 1} (${r.tgt}) fits at 400 px, dir=${r.dir} ` + JSON.stringify(r));
       await ev(() => ACT["w7u-tour"](null, null, { v: "next" })); await wait(80);

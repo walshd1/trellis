@@ -47,8 +47,10 @@ const AFA = (() => {
      PROVIDER LAYER
      ====================================================================== */
   const CFG_KEY = "trellis-afa-ai-v1", KEY_KEY = "trellis-afa-ai-key-v1";
-  const DEF = { anthropic: { baseUrl: "https://api.anthropic.com", model: "claude-opus-5-5" }, openai: { baseUrl: "https://api.openai.com/v1", model: "" } };
-  const cfg = () => Object.assign({ enabled: false, provider: "anthropic", baseUrl: "", model: "", images: false, imageModel: "", sttModel: "" }, lsGet(CFG_KEY, {}) || {});
+  const DEF = { anthropic: { baseUrl: "https://api.anthropic.com", model: "claude-opus-5-5" }, openai: { baseUrl: "https://api.openai.com/v1", model: "" }, gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash" } };
+  /* Wave 9 (w9a, FULL-MINDWTR 259): timeout (s), reasoning effort ("" = provider default | low | medium | high), extra request
+     parameters (a JSON object merged into every chat request body), Gemini as a named provider, model list from the endpoint. */
+  const cfg = () => Object.assign({ enabled: false, provider: "anthropic", baseUrl: "", model: "", images: false, imageModel: "", sttModel: "", timeout: 60, effort: "", extra: "" }, lsGet(CFG_KEY, {}) || {});
   const setCfg = patch => { lsSet(CFG_KEY, Object.assign(cfg(), patch)); applyWeb(); };
   const isHost = () => !!(W.claude && typeof W.claude.use === "function");
   const isApp = () => !!(W.__TAURI__ && W.__TAURI__.core) || !!(W.Capacitor && typeof W.Capacitor.isNativePlatform === "function" && W.Capacitor.isNativePlatform());
@@ -99,12 +101,21 @@ const AFA = (() => {
 
   /* ---------- web provider (fetch; PWA / browser / self-hosted builds) ---------- */
   const err = (code, message) => Object.assign(new Error(message), { code });
-  const base = c => (c.baseUrl || DEF[c.provider === "openai" ? "openai" : "anthropic"].baseUrl).trim().replace(/\/+$/, "");
-  const modelOf = c => c.model || DEF[c.provider === "openai" ? "openai" : "anthropic"].model;
+  const defOf = c => DEF[c.provider] || DEF.anthropic;
+  const base = c => (c.baseUrl || defOf(c).baseUrl).trim().replace(/\/+$/, "");
+  const modelOf = c => c.model || defOf(c).model;
+  /* fetch with the configured request timeout (Settings → AI); a timeout is its own error */
+  async function timedFetch(url, init) {
+    const sec = Math.max(5, +cfg().timeout || 60); const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const tm = ctl ? setTimeout(() => ctl.abort(), sec * 1000) : null;
+    try { return await fetch(url, Object.assign({}, init, ctl ? { signal: ctl.signal } : {})); }
+    catch (e) { if (ctl && ctl.signal.aborted) throw err("timeout", LX("w9a.errTimeout", "The AI provider didn't answer within {s} seconds. Try again or raise the timeout in Settings → AI.", { s: sec })); throw err("network", IT("errNet", "Couldn't reach the AI provider. Check the address and your connection.")); }
+    finally { if (tm) clearTimeout(tm); }
+  }
+  /** The "extra request parameters" JSON object (Settings → AI), or {} when empty or not an object. */
+  const extraParams = c => { try { const o = JSON.parse(c.extra || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
   async function postJSON(url, headers, body) {
-    let r;
-    try { r = await fetch(url, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, headers), body: JSON.stringify(body) }); }
-    catch (e) { throw err("network", IT("errNet", "Couldn't reach the AI provider. Check the address and your connection.")); }
+    const r = await timedFetch(url, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, headers), body: JSON.stringify(body) });
     let j = {}; try { j = await r.json(); } catch (e) {}
     if (r.status === 429) throw err("rate_limited", IT("errRate", "Too many AI requests right now. Try again in a minute."));
     if (!r.ok) throw err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", "The AI provider answered with an error (HTTP {status}).", { status: r.status }));
@@ -114,12 +125,20 @@ const AFA = (() => {
   async function webText(input, o = {}) {
     const c = cfg(); const key = await KS.get(); const model = modelOf(c);
     if (!model) throw err("config", IT("errModel", "Enter a model name in Settings → AI."));
-    const system = o.system || SYS;
+    const system = o.system || SYS; const xp = extraParams(c); const eff = ["low", "medium", "high"].includes(c.effort) ? c.effort : "";
     if (c.provider === "openai") {
-      const j = await postJSON(base(c) + "/chat/completions", key ? { Authorization: "Bearer " + key } : {}, { model, messages: [{ role: "system", content: system }].concat(toMsgs(input)) });
+      const j = await postJSON(base(c) + "/chat/completions", key ? { Authorization: "Bearer " + key } : {}, Object.assign({ model, messages: [{ role: "system", content: system }].concat(toMsgs(input)) }, eff ? { reasoning_effort: eff } : {}, xp));
       return (((j.choices || [])[0] || {}).message || {}).content || "";
     }
-    const j = await postJSON(base(c) + "/v1/messages", { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, { model, max_tokens: o.maxTokens || 4096, system, messages: toMsgs(input) });
+    if (c.provider === "gemini") {
+      const gc = Object.assign({}, eff ? { thinkingConfig: { thinkingBudget: { low: 1024, medium: 8192, high: 24576 }[eff] } } : {}, xp.generationConfig || {});
+      const body = Object.assign({ systemInstruction: { parts: [{ text: system }] }, contents: toMsgs(input).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content) }] })) }, xp, Object.keys(gc).length ? { generationConfig: gc } : {});
+      const j = await postJSON(base(c) + "/models/" + encodeURIComponent(model.replace(/^models\//, "")) + ":generateContent", key ? { "x-goog-api-key": key } : {}, body);
+      const cand = (j.candidates || [])[0] || {};
+      if (!cand.content && j.promptFeedback && j.promptFeedback.blockReason) throw err("refusal", IT("errRefuse", "The model declined this request."));
+      return ((cand.content || {}).parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
+    }
+    const j = await postJSON(base(c) + "/v1/messages", { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, Object.assign({ model, max_tokens: o.maxTokens || (eff ? 16000 : 4096), system, messages: toMsgs(input) }, eff ? { output_config: { effort: eff } } : {}, xp));
     if (j.stop_reason === "refusal") throw err("refusal", IT("errRefuse", "The model declined this request."));
     return (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
   }
@@ -147,7 +166,7 @@ const AFA = (() => {
   function status() {
     if (hostSample()) return { ok: true, kind: "host", label: IT("stHost", "Claude, through this page") };
     if (appAdapter()) return { ok: true, kind: "app", label: IT("stApp", "Your own AI provider (set in this app)") };
-    if (webOn()) { const c = cfg(); const oa = c.provider === "openai"; return { ok: true, kind: "web", label: IT("stWeb", "Your own AI provider: {name}", { name: (oa ? "OpenAI-compatible" : "Anthropic") + " · " + (modelOf(c) || "?") }), images: oa && !!c.images, stt: oa }; }
+    if (webOn()) { const c = cfg(); const oa = c.provider === "openai"; return { ok: true, kind: "web", label: IT("stWeb", "Your own AI provider: {name}", { name: (oa ? "OpenAI-compatible" : c.provider === "gemini" ? "Gemini" : "Anthropic") + " · " + (modelOf(c) || "?") }), images: oa && !!c.images, stt: oa }; }
     const why = isHost() ? IT("whyHost", "AI is off for this page. Allow Claude from the page's permissions, or open Trellis in claude.ai.")
       : isApp() ? IT("whyApp", "Turn on \"Use my own AI provider\" in Settings → Sync (this app's section) and add your key.")
       : IT("whyWeb", "Add an Anthropic or OpenAI-compatible endpoint and your key in Settings → AI.");
@@ -196,10 +215,21 @@ const AFA = (() => {
     const st = status(); if (!st.stt) throw err("unavailable", IT("noStt", "Transcribing recordings needs an OpenAI-compatible endpoint with speech to text."));
     const c = cfg(); const key = await KS.get(); const fd = new FormData();
     fd.append("file", blob, name || "audio.webm"); fd.append("model", c.sttModel || "whisper-1");
-    let r; try { r = await fetch(base(c) + "/audio/transcriptions", { method: "POST", headers: key ? { Authorization: "Bearer " + key } : {}, body: fd }); }
-    catch (e) { throw err("network", IT("errNet", "Couldn't reach the AI provider. Check the address and your connection.")); }
+    const r = await timedFetch(base(c) + "/audio/transcriptions", { method: "POST", headers: key ? { Authorization: "Bearer " + key } : {}, body: fd });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw err("http", (j.error && j.error.message) || IT("errHttp", "The AI provider answered with an error (HTTP {status}).", { status: r.status }));
     return String(j.text || "");
+  }
+  /** Model ids the configured endpoint offers (OpenAI-compatible GET /models, Anthropic GET /v1/models, Gemini GET /models). */
+  async function listModels() {
+    const c = cfg(); const key = await KS.get(); let url, headers = {};
+    if (c.provider === "openai") { url = base(c) + "/models"; if (key) headers.Authorization = "Bearer " + key; }
+    else if (c.provider === "gemini") { url = base(c) + "/models?pageSize=200"; if (key) headers["x-goog-api-key"] = key; }
+    else { url = base(c) + "/v1/models?limit=100"; headers = { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }; }
+    const r = await timedFetch(url, { headers }); const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", "The AI provider answered with an error (HTTP {status}).", { status: r.status }));
+    const ids = c.provider === "gemini" ? (j.models || []).filter(m => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes("generateContent")).map(m => String(m.name || "").replace(/^models\//, ""))
+      : (j.data || j.models || []).map(m => typeof m === "string" ? m : m.id || m.name);
+    return [...new Set(ids.filter(Boolean))].sort();
   }
 
   /* ======================================================================
@@ -469,7 +499,7 @@ const AFA = (() => {
   async function fillField(taskId, prop, kind) {
     const t = S.tasks[taskId]; if (!t || AF.busy[taskId + prop.id]) return; AF.busy[taskId + prop.id] = true;
     try {
-      const lang = (prop.options && prop.options.lang) || prop.lang || WS.lang || "English";
+      const pl = prop.lang || (prop.options && !Array.isArray(prop.options) && prop.options.lang) || ""; const lang = LANGS.includes(pl) ? pl : WS.lang || "English";
       const p = kind === "aiTranslate" ? `Translate this task into ${lang}. Reply with only the translation.\n\n"""\n${srcText(t).slice(0, 4000)}\n"""` : `Summarise this task in one or two short sentences (under 200 characters), in its own language.\n\n"""\n${srcText(t).slice(0, 4000)}\n"""`;
       setV(taskId, prop, (await ask(p, { tier: "quick" })).trim().slice(0, 2000));
     } catch (e) { toast(errText(e)); }
@@ -488,7 +518,14 @@ const AFA = (() => {
     parse: s => String(s == null ? "" : s),
     compare: (a, b) => String((a && a.text) || a || "").localeCompare(String((b && b.text) || b || "")),
     fill: (task, prop) => fillField(task.id, prop, kind),
+    /* wave 9 (w9a, FULL-APPFLOWY 112): each AI translation property has its own target language (field.lang), set in the Properties dialog */
+    pmRow: kind !== "aiTranslate" ? undefined : f => `<select class="ctl sm w9a-trlang" data-act-change="w9a-tr-lang" data-x="${esc(f.id)}" aria-label="${esc(LX("w9a.trLang", "Translate into"))}" title="${esc(LX("w9a.trLang", "Translate into"))}"><option value="">${esc(LX("w9a.trLangDef", "Writer's language ({lang})", { lang: langLabel(WS.lang || "English") }))}</option>${LANGS.map(l => `<option value="${esc(l)}" ${f.lang === l ? "selected" : ""}>${esc(langLabel(l))}</option>`).join("")}</select>`,
   });
+  ACT["w9a-tr-lang"] = el => {
+    const id = el.dataset.x; const p = Object.values(S.projects).find(x => (x.fields || []).some(f => f.id === id)); if (!p) return;
+    const f = p.fields.find(x => x.id === id); if (el.value && LANGS.includes(el.value)) f.lang = el.value; else delete f.lang;
+    saveProject(p); if (typeof toast === "function") toast(LX("w9a.trLangSet", "{name} translates into {lang}", { name: f.name, lang: langLabel(f.lang || WS.lang || "English") }));
+  };
   function registerProps() {
     if (typeof PROP_TYPES !== "object" || !PROP_TYPES) return false;
     const reg = (id, def) => { try { if (W.AFDB && typeof W.AFDB.registerType === "function") W.AFDB.registerType(id, def); else PROP_TYPES[id] = def; } catch (e) { PROP_TYPES[id] = def; } };
@@ -680,13 +717,16 @@ const AFA = (() => {
     let h = `<p class="afa-st ${st.ok ? "ok" : ""}" role="status"><strong>${esc(IT("stLabel", "AI assistant"))}:</strong> ${esc(st.ok ? st.label : IT("unavailable", "AI unavailable"))}${st.ok ? "" : ` · ${esc(st.why)}`}</p>`;
     h += `<p class="muted afa-small">${esc(IT("aiWhere", "AI writer: the AI button on any note (or Ctrl+J, or /ai at the start of a line). AI chat is in the sidebar under Extras; search results offer an AI overview."))}</p>`;
     if (!webAllowed()) return h;
-    const def = DEF[c.provider === "openai" ? "openai" : "anthropic"];
+    const def = defOf(c);
     h += `<label class="switch"><input type="checkbox" data-act-change="afa-cfg" data-k="enabled" ${c.enabled ? "checked" : ""}><span>${esc(IT("useOwn", "Use my own AI provider"))}<div class="sub">${esc(IT("useOwnSub", "For the web app and self-hosted Trellis. Notes, tasks and questions you send go to this provider, only when you use an AI action."))}</div></span></label>`;
     if (c.enabled) {
-      h += `<div class="fl-grid"><label>${esc(IT("provider", "Provider"))}<select class="ctl" data-act-change="afa-cfg" data-k="provider"><option value="anthropic" ${c.provider !== "openai" ? "selected" : ""}>Anthropic</option><option value="openai" ${c.provider === "openai" ? "selected" : ""}>${esc(IT("openaiCompat", "OpenAI-compatible (OpenAI, Ollama, LM Studio, OpenRouter…)"))}</option></select></label>
+      h += `<div class="fl-grid"><label>${esc(IT("provider", "Provider"))}<select class="ctl" data-act-change="afa-cfg" data-k="provider"><option value="anthropic" ${c.provider !== "openai" && c.provider !== "gemini" ? "selected" : ""}>Anthropic</option><option value="openai" ${c.provider === "openai" ? "selected" : ""}>${esc(IT("openaiCompat", "OpenAI-compatible (OpenAI, Ollama, LM Studio, OpenRouter…)"))}</option><option value="gemini" ${c.provider === "gemini" ? "selected" : ""}>Google Gemini</option></select></label>
         <label>${esc(IT("baseUrl", "Endpoint address"))}<input class="ctl" type="url" data-act-change="afa-cfg" data-k="baseUrl" value="${esc(c.baseUrl)}" placeholder="${esc(def.baseUrl)}"></label>
-        <label>${esc(IT("model", "Model"))}<input class="ctl" data-act-change="afa-cfg" data-k="model" value="${esc(c.model)}" placeholder="${esc(def.model || "model name")}"></label>
+        <label>${esc(IT("model", "Model"))}<span class="hstack w9a-model"><input class="ctl" data-act-change="afa-cfg" data-k="model" value="${esc(c.model)}" placeholder="${esc(def.model || "model name")}" list="w9aModelList"><button type="button" class="btn sm" data-act="w9a-models" title="${esc(LX("w9a.modelsTip", "Ask the endpoint which models it offers"))}">${esc(LX("w9a.models", "Load models"))}</button></span>${AIS.models && AIS.models.length ? `<datalist id="w9aModelList">${AIS.models.map(m => `<option value="${esc(m)}">`).join("")}</datalist><select class="ctl" data-act-change="afa-cfg" data-k="model" aria-label="${esc(LX("w9a.pickModel", "Pick a model"))}"><option value="">${esc(LX("w9a.pickModelN", "{count, plural, one {# model available} other {# models available}}", { count: AIS.models.length }))}</option>${AIS.models.map(m => `<option value="${esc(m)}" ${c.model === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>` : ""}</label>
+        <label>${esc(LX("w9a.timeout", "Request timeout"))}<select class="ctl" data-act-change="afa-cfg" data-k="timeout">${[30, 60, 120, 300].map(n => `<option value="${n}" ${+c.timeout === n ? "selected" : ""}>${esc(LX("w9a.seconds", "{n} seconds", { n }))}</option>`).join("")}</select></label>
+        <label>${esc(LX("w9a.effort", "Reasoning effort (thinking)"))}<select class="ctl" data-act-change="afa-cfg" data-k="effort">${[["", LX("w9a.effDef", "Provider default")], ["low", LX("w9a.effLow", "Low")], ["medium", LX("w9a.effMed", "Medium")], ["high", LX("w9a.effHigh", "High")]].map(([v, l]) => `<option value="${v}" ${(c.effort || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
         <label>${esc(IT("apiKey", "API key"))}<input class="ctl" type="password" autocomplete="off" id="afaKey" data-act-change="afa-key" placeholder="${esc(KS.has ? IT("keySaved", "Saved on this device (encrypted)") : IT("keyPh", "Paste your key"))}"></label></div>
+        <label class="w9a-extra">${esc(LX("w9a.extra", "Extra request parameters (JSON)"))}<textarea class="ctl" rows="2" data-act-change="w9a-extra" placeholder='{"temperature": 0.2}' spellcheck="false">${esc(c.extra || "")}</textarea><span class="muted afa-small">${esc(AIS.extraErr || LX("w9a.extraSub", "Added to every chat request, for example a temperature or a provider option. Leave empty for none."))}</span></label>
         <p class="muted afa-small">${esc(IT("keyNote", "Your key is encrypted on this device and never synced or included in backups. Leave it empty for local servers that need none."))}${KS.has ? ` <button type="button" class="btn sm" data-act="afa-key-clear">${esc(IT("keyClear", "Remove key"))}</button>` : ""}</p>`;
       if (c.provider === "openai") h += `<label class="switch"><input type="checkbox" data-act-change="afa-cfg" data-k="images" ${c.images ? "checked" : ""}><span>${esc(IT("imgOn", "This endpoint can generate images"))}<div class="sub">${esc(IT("imgSub", "Shows Generate image in the AI writer. Transcribing recordings uses the same endpoint's speech to text."))}</div></span></label>${c.images ? `<label>${esc(IT("imgModel", "Image model"))}<input class="ctl" data-act-change="afa-cfg" data-k="imageModel" value="${esc(c.imageModel)}" placeholder="gpt-image-1" style="max-width:240px"></label>` : ""}`;
       h += `<div class="hstack"><button type="button" class="btn sm" data-act="afa-test">${esc(IT("test", "Test connection"))}</button><span class="muted afa-small" id="afaTestMsg">${esc(AIS.msg)}</span></div>`;
@@ -694,7 +734,9 @@ const AFA = (() => {
     return h;
   }
   SETTINGS_SECTIONS.push({ id: "afa-ai", title: () => IT("setTitle", "AI provider"), html: aiSettingsHTML }); cat("afa-ai", "ai");
-  ACT["afa-cfg"] = el => { const k = el.dataset.k; setCfg({ [k]: el.type === "checkbox" ? el.checked : el.value.trim() }); AIS.msg = ""; refreshSet(); };
+  ACT["afa-cfg"] = el => { const k = el.dataset.k; if (k === "model" && el.tagName === "SELECT" && !el.value) return; if (k === "provider") AIS.models = null; setCfg({ [k]: el.type === "checkbox" ? el.checked : k === "timeout" ? +el.value : el.value.trim() }); AIS.msg = ""; refreshSet(); };
+  ACT["w9a-extra"] = el => { const v = el.value.trim(); let o = null; try { o = v ? JSON.parse(v) : {}; } catch (e) {} if (!o || typeof o !== "object" || Array.isArray(o)) { AIS.extraErr = LX("w9a.extraBad", "That isn't a JSON object (names and values in curly brackets). Nothing was saved."); refreshSet(); return; } AIS.extraErr = ""; setCfg({ extra: v }); refreshSet(); };
+  ACT["w9a-models"] = async () => { AIS.msg = IT("thinking", "Thinking…"); const m = $1("#afaTestMsg"); if (m) m.textContent = AIS.msg; try { AIS.models = await listModels(); AIS.msg = AIS.models.length ? "" : LX("w9a.noModels", "The endpoint listed no models. Type the model name."); } catch (e) { AIS.models = null; AIS.msg = errText(e); } refreshSet(); };
   ACT["afa-key"] = async el => { const v = el.value; el.value = ""; const how = await KS.set(v); AIS.msg = how === "memory" ? IT("keyMem", "Key kept for this session only: this browser can't store it encrypted.") : how === "cleared" ? "" : IT("keyOk", "Key saved (encrypted on this device)."); applyWeb(); refreshSet(); };
   ACT["afa-key-clear"] = async () => { await KS.set(""); AIS.msg = ""; refreshSet(); };
   ACT["afa-test"] = async () => { const m = $1("#afaTestMsg"); if (m) m.textContent = IT("thinking", "Thinking…"); try { const r = await ask("Reply with the single word OK."); AIS.msg = /ok/i.test(r) ? IT("testOk", "Working") : IT("testOdd", "Got a reply: {text}", { text: r.slice(0, 60) }); } catch (e) { AIS.msg = errText(e); } const m2 = $1("#afaTestMsg"); if (m2) m2.textContent = AIS.msg; };
@@ -857,7 +899,7 @@ const AFA = (() => {
   const late = () => { registerProps(); registerSlash(); applyWeb(); };
   late(); setTimeout(late, 0); W.addEventListener("load", late);
 
-  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, importTheme, themeJSON, applyLook, registerProps, mentionsIn, allMentions, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe };
+  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, importTheme, themeJSON, applyLook, registerProps, mentionsIn, allMentions, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels };
   W.AFA = api;
   return api;
 })();

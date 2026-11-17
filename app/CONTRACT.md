@@ -399,9 +399,8 @@ settings.sp.breakPics: [{id, name, data}]   // ≤ 4 own break pictures, JPEG da
 - Routes `ai-chat` (AI chat) and `mentions` (tasks whose notes or comments @mention a known person).
 
 ## AppFlowy package B: document pages and the page tree (js/appflowy-pages.js, prefix afp)
-- `settings.pages` = `{[id]: page}` (SYNC_KEYS "pages", no settings group: always syncs). Merged per page id like any settings map
-  (newer `updatedAt` wins, whole page); a purged page travels as a settings tombstone; JSON backups carry it with the settings.
-  Page: `{id, title, body, parentId|null, order, icon ("" | emoji | "img:<data URL>"), cover: null | {kind: "color"|"gradient"|"img"|"url",
+- Since wave 9 pages are a record collection, `S.pages` = `{[id]: page}` (see "Wave 9 pages collection" below); the wave-8
+  `settings.pages` map is migrated into it and stays an empty legacy sync key. Page: `{id, title, body, parentId|null, order, icon ("" | emoji | "img:<data URL>"), cover: null | {kind: "color"|"gradient"|"img"|"url",
   v, y (0..100), credit?}, full, locked, favorite, workspaceId? (absent = default), createdAt, updatedAt, deletedAt|null, trashedWith?}`.
 - Body = Markdown + tokens: `[[page:<id>|Title]]` (inline mention; alone on a line = page card), `[[view:project|filter:<id>:<viewId|cal>]]`
   (linked view), `[[toc]]` (outline). Task notes previews render `[[page:…]]` as links (notesMarkdownHTML wrapper).
@@ -410,8 +409,7 @@ settings.sp.breakPics: [{id, name, data}]   // ≤ 4 own break pictures, JPEG da
   moveWs, duplicate, segments/joinSegs, backlinks, importMarkdown(files), importNotion(files), pageMd(page), search(q).
 - Page bodies use builder A's `AFE.mount` (slash items Sub-page, Link to page, Linked view, Outline via `AFE.registerSlash`); without it,
   a small rich editor on `UX.mdToHtml`/`UX.htmlToMd`. Per device: localStorage `afp-recent-v1` (sidebar Recent).
-- Known limits: pages of a workspace with its own sync target (wave 5 isolation) stay in the shared settings, so they sync with the shared
-  target only; two devices editing the same page at once keep the newer whole page (no block-level merge).
+- (Wave 9 lifted the wave-8 limits: pages follow wave-5 workspace isolation and merge block by block.)
 
 ## AppFlowy package C: user-defined properties and database views (js/appflowy-db.js, prefix afd)
 - `project.fields = [{id, name, type, icon, options:[{id, name, color}], format:{style: plain|thousands|percent|currency, currency, decimals, time},
@@ -444,3 +442,54 @@ settings.sp.breakPics: [{id, name, data}]   // ≤ 4 own break pictures, JPEG da
   `@remind(YYYY-MM-DD HH:MM)` (also writes an `abs` reminder), trailing ` ^blockid`, leading U+200E/U+200F for paragraph direction.
 - `notesMarkdownHTML` is wrapped so previews render the extensions; `mdFallback` (CDN blocked) is the editor's own block renderer.
   KaTeX 0.16.9 and Mermaid 10.9.1 load lazily from cdnjs; without them math uses a built-in MathML renderer and diagrams show a note.
+
+## Wave 9 data (js/wave9-data.js, prefix w9d)
+```
+recurrence.mode: absent | "copy" | "byDate" | "inPlace"   // Engine.complete: byDate → no successor on completion (the sweep adds each
+                                   // instance on its date, done or not; strict only); inPlace → Engine.advanceInPlace: the same task stays
+                                   // open with its dates / reminders / checklist moved to the next occurrence (lastDoneAt, doneCount)
+area.parentId: area id | absent    // nested project folders (sidebar, Projects page, Area filter includes nested areas)
+settings.defaultStartTime / defaultPlannedTime: "HH:MM" | null   // with defaultDueTime: a date-only value set by the user (updateTask
+                                   // without opts.by, typed quick-add start / planned) gets the field's default time
+settings.w9dCalHide: {feedId: true}   // subscribed calendars left out of Today / Upcoming (still in Calendar)
+settings.keepTrackingOnDone: bool  // completing the tracked task keeps the timer running (js/ui-sp.js)
+settings.myName: string|null       // "Assigned to me" (route assigned) also lists tasks whose assignee is this name
+gx source.includeUnassigned: bool  // Planner: import the default plan's unassigned tasks (default off); ext.ref carries planId, plan,
+                                   // bucketId, bucket, mine, unassigned
+```
+Plug-in API (OrgPlugins.API): task objects also carry flagged / starred, focused, recurrence, repeat, rrule, reminders, reviewAt,
+attachments (metadata), createdAt / updatedAt / completedAt; tasks.add / update validate the full model (W9D.modelFields): unknown
+fields and changed read-only fields are errors and nothing is applied. New calls: tasks.addMany / updateMany (≤ 100 items), tasks.page
+(query, {offset, limit ≤ 500}), limits(); projects.update takes reviewEvery and rejects unknown fields. New tasks: 500 a minute.
+Export: `W9D.buildZip()` → {bytes, manifest} (backup.json, manifest.json, attachments/<owner>/<id>-<name>); `W9D.restoreZip(file)`.
+
+## Wave 9 pages collection, sync-server tokens / previews / Unsplash, PDF export (js/wave9-pages.js, prefix w9p)
+- **Pages are records** like tasks and projects: `S.pages` = `{[id]: page}`. Storage backends implement `putPage(p)` / `deletePage(id, ts)`
+  (localStorage blob key `pages`, IndexedDB store `pages` in schema version 2, claude.ai db collection `data/users/<uid>/ws/pages`; a db that
+  can't open that collection still loads). core.js `persistPage(p, del)`; deletes leave record tombstones (device meta `tombstones`, a WS_KEYS
+  key, so an isolated workspace keeps its own). Snapshots carry `pages: {id: page}` (`TrellisSync.buildSnapshotFrom`, `planApply` →
+  `putPages` / `delPages`, `applySnapshot`); the sync server stores, validates and merges them (vendored sync.js; `GET /v1/pages`).
+- **Workspaces**: js/org-extra.js hides other workspaces' pages exactly like tasks (non-enumerable, `toJSON`, `wsFullState().pages`,
+  `inAllWorkspaces`); js/wave5-big.js puts only the open isolated workspace's pages (without `workspaceId`) in its snapshot and leaves
+  isolated workspaces' pages out of the shared one. A deleted workspace's pages move to the default workspace.
+- **Saving**: js/appflowy-pages.js edits page objects in place and calls `W9P.flush()`, which writes every page whose JSON changed since it
+  was stored (removed keys → deletes) and, when a body changed, updates `page.blk = {unitId: ±ms}` with `TrellisSync.stampPageBlocks`.
+  `syncLiveState` flushes first. Code that changes pages directly should call `W9P.flush()` (or `persistPage`).
+- **Block-level merge** (`TrellisSync.pageUnits` / `mergePageBodies` / `pickPage`): a body splits into units (a block with ` ^id` = that id;
+  other blocks — paragraphs, list items, headings, tables, fences, callouts, toggles, columns — = hash of their Markdown + occurrence).
+  Two live copies merge unit by unit (units one side added are kept unless the other side removed them later; ` ^id` blocks edited on both
+  sides take the newer stamp); when both sides rewrote the same block, or neither copy has `blk`, the newest whole page wins.
+- **Migration** (`W9P.migrate`, also lazily from every AFP read): `settings.pages` entries move into `S.pages` keeping id and `updatedAt`,
+  unless the collection has a copy at least as new or a tombstone is newer; then `settings.pages = {}` (its settings tombstones clear the
+  legacy copies on other devices). Idempotent; two devices migrating at once write identical records. Backups carry pages as
+  `settings.pages` (core.js `allWorkspacesData()` adds them, plus `.pages`), so restoring merges them back (newer copy wins); recovery
+  snapshots replace them (`W9P.replacePages`).
+- **API tokens** (Settings → Sync → API tokens): `/v1/api-tokens` on the user's Trellis Sync server (`W6D.syncServer()`), scopes read / write /
+  capture, optional project ids, expiry (7/30/90/365 days or never). Server rules: server/README.md.
+- **Link cards**: with a sync server, `.afe-e-card` links get title / description / site name / https image from `GET /v1/link-preview`
+  (DOM only, the Markdown is unchanged); device cache localStorage `w9p-lp-v1` (7 days, 150 entries).
+- **Unsplash**: without an own key (`w7dUnsplash`), js/wave7-data.js searches through `/v1/unsplash/search` when the server reports
+  `{available: true}` (`W9P.unsplashServer()` / `unsplashReady()` / `unsplashPing(dl)`).
+- **PDF**: page More menu → Export as PDF (`ACT["w9p-pdf"]`, `W9P.pagePdf(id)`, pure `Wave9Pages.PDF.build(title, md)` → `{bytes, pages, bad}`):
+  PDF 1.4, A4, Helvetica / Helvetica-Bold / Helvetica-Oblique / Courier with WinAnsi text, headings, lists, to-dos, quotes, code, rules,
+  tables as rows, page numbers; emoji and block ids are left out. Text outside WinAnsi (`bad`) falls back to the print dialog.

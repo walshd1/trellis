@@ -243,11 +243,38 @@ const GX = (() => {
     if (id) plannerMeCache[k] = id;
     return id;
   }
-  function normalizePlanner(list) {
-    return (Array.isArray(list) ? list : []).filter(t => t && t.id).map(t => ({
-      key: t.id, title: t.title || "Planner task", notes: "", url: "", state: t.percentComplete === 100 ? "closed" : "open", updatedAt: msOf(t.completedDateTime || t.createdDateTime),
-      due: t.dueDateTime ? wall(t.dueDateTime).slice(0, 10) : null, labels: [], priority: t.priority != null && t.priority <= 1 ? 4 : t.priority <= 4 ? 3 : 0, list: "Planner", ref: { id: t.id, etag: t["@odata.etag"] || "" },
-    }));
+  /** names: {plans: {id: title}, buckets: {id: name}}; me: the signed-in user's id (ref.mine: assigned to me). The plan and
+   *  bucket ids and names ride on ref, so imported tasks can show them (js/wave9-data.js, MS To Do 48). */
+  function normalizePlanner(list, names = {}, me = "") {
+    const pl = names.plans || {}, bk = names.buckets || {};
+    return (Array.isArray(list) ? list : []).filter(t => t && t.id).map(t => {
+      const who = Object.keys(t.assignments || {});
+      const ref = { id: t.id, etag: t["@odata.etag"] || "" };
+      if (t.planId) { ref.planId = t.planId; if (pl[t.planId]) ref.plan = String(pl[t.planId]).slice(0, 120); }
+      if (t.bucketId) { ref.bucketId = t.bucketId; if (bk[t.bucketId]) ref.bucket = String(bk[t.bucketId]).slice(0, 120); }
+      ref.mine = me ? who.includes(me) : who.length > 0 ? true : false;
+      if (!who.length) ref.unassigned = true;
+      return {
+        key: t.id, title: t.title || "Planner task", notes: "", url: "", state: t.percentComplete === 100 ? "closed" : "open", updatedAt: msOf(t.completedDateTime || t.createdDateTime),
+        due: t.dueDateTime ? wall(t.dueDateTime).slice(0, 10) : null, labels: [], priority: t.priority != null && t.priority <= 1 ? 4 : t.priority <= 4 ? 3 : 0, list: ref.plan || "Planner", ref,
+      };
+    });
+  }
+  /** Plan titles and bucket names for the plans in `list` (GET /me/planner/plans, /planner/plans/{id}/buckets), cached
+   *  for 10 minutes per Graph base + token; failures just leave the names out. */
+  const plannerNameCache = {};
+  async function plannerNames(p, tok, o, list) {
+    const k = GRAPH(p) + "|" + String(tok).slice(-24); const now = Date.now();
+    let c = plannerNameCache[k]; if (!c || now - c.at > 600000) c = plannerNameCache[k] = { at: now, plans: {}, buckets: {}, loaded: {}, listed: false };
+    const ids = [...new Set((list || []).map(t => t && t.planId).filter(Boolean))].slice(0, 20);
+    if (!ids.length) return c;
+    if (!c.listed) { c.listed = true; try { (await pages(o.fetch, `${GRAPH(p)}/me/planner/plans`, bearer(tok), j => (j && j.value) || [], 2)).forEach(x => { if (x && x.id) c.plans[x.id] = x.title || ""; }); } catch (e) { /* names are optional */ } }
+    for (const id of ids) {
+      if (c.loaded[id]) continue; c.loaded[id] = true;
+      if (!c.plans[id]) { try { const r = await http(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(id)}?$select=id,title`, { headers: bearer(tok) }); if (r.json && r.json.title) c.plans[id] = r.json.title; } catch (e) { /* */ } }
+      try { (await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(id)}/buckets`, bearer(tok), j => (j && j.value) || [], 2)).forEach(b => { if (b && b.id) c.buckets[b.id] = b.name || ""; }); } catch (e) { /* */ }
+    }
+    return c;
   }
   const IMP_OUT = pr => (pr >= 3 ? "high" : pr === 1 ? "low" : "normal");
   /** Graph todoTask body for Trellis fields {title, notes, due, priority} (only the keys present). */
@@ -330,10 +357,13 @@ const GX = (() => {
           const mine = await pages(o.fetch, `${GRAPH(p)}/me/planner/tasks`, bearer(tok), j => (j && j.value) || []);
           let plan = [];
           if (p.planId) { try { plan = await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(p.planId)}/tasks`, bearer(tok), j => (j && j.value) || []); } catch (e) { plan = []; } }
-          // from the plan: unassigned tasks and tasks assigned to me (not other people's work)
-          const me = plan.length ? await plannerMe(p, tok, o).catch(() => "") : "";
+          // from the plan: tasks assigned to me, and unassigned tasks only when the source opts in (p.includeUnassigned,
+          // Settings → Integrations → Microsoft Planner: new tasks); never other people's work (w9d: MS To Do 48 / 11)
+          const me = await plannerMe(p, tok, o).catch(() => "");
           const seen = new Set(mine.map(t => t && t.id));
-          return normalizePlanner(mine.concat(plan.filter(t => t && t.id && !seen.has(t.id) && (() => { const ks = Object.keys(t.assignments || {}); return !ks.length || (me && ks.includes(me)); })())));
+          const all = mine.concat(plan.filter(t => t && t.id && !seen.has(t.id) && (() => { const ks = Object.keys(t.assignments || {}); return ks.length ? !!(me && ks.includes(me)) : !!p.includeUnassigned; })()));
+          const names = await plannerNames(p, tok, o, all).catch(() => ({}));
+          return normalizePlanner(all, names, me);
         });
       },
       async close(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify({ percentComplete: 100 }) })); },
@@ -922,7 +952,7 @@ if (typeof module !== "undefined") module.exports = GX;
       const m = await getMcp(); if (!m) throw { code: "no_mcp" };
       const ms = acct("gxMs");
       const sources = srcList().map(s => {
-        const o = { id: s.id, type: s.type, baseUrl: s.baseUrl || undefined, projectName: s.projectName || undefined, writeBack: !!s.writeBack, planId: s.planId || undefined, bucketId: s.bucketId || undefined };
+        const o = { id: s.id, type: s.type, baseUrl: s.baseUrl || undefined, projectName: s.projectName || undefined, writeBack: !!s.writeBack, planId: s.planId || undefined, bucketId: s.bucketId || undefined, includeUnassigned: s.includeUnassigned ? true : undefined };
         if (!s.sentToServer && s.token) o.token = s.token;
         if (!s.sentToServer && GX.SOURCES[s.type] && GX.SOURCES[s.type].graph && ms.accessToken) Object.assign(o, { token: ms.accessToken, refreshToken: ms.refreshToken || undefined, clientId: ms.clientId || undefined, tenant: ms.tenant || undefined });
         return o;

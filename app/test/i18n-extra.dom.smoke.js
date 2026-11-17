@@ -28,7 +28,7 @@ const isCode = s => /^[A-Z][a-z]+(\/[A-Za-z_ -]+)+$/.test(s) // time zones
   || /^[@#%+!][\w-]+$/.test(s) || /\bQq\w*/.test(s) // contexts/tags and the test's own data
   || /^(Ctrl|Shift|Alt|Cmd|Enter|Esc|Tab|⌘)[+\w↑↓←→\\/]*$/.test(s) || /^[a-z],/.test(s) // shortcuts
   || /^https?:|^[\w.-]+@|^●|^#[0-9A-F]{6}$|^[\d\s:.,%·/×+−-]+$/i.test(s)
-  || /^Call Ana /.test(s) || /[=&|<>]/.test(s) || s === "primary" // quick-add examples, filter queries, calendar id
+  || /[=&|<>]/.test(s) || s === "primary" // filter queries, calendar id (the quick-add example titles are localised since wave 9)
   || /^\d+ \w{3} \d{4}$|^\w+ \d{4}$/.test(s); // dates rendered by Intl in a language without month-name changes
 
 const T = async (id, fn, o = {}) => {
@@ -42,10 +42,10 @@ async function render(b, lang, routes, extras) {
   await p.route(/^https?:\/\//, r => r.abort());
   await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
   await p.goto(APP + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
-  await p.evaluate(() => { const pr = createProject({ name: "Qqproj" }); createTask({ title: "Qq1", status: "next", projectId: pr.id, due: "2026-11-17" }); createTask({ title: "Qq2", status: "inbox" }); createTask({ title: "Qq3", status: "waiting", assignee: "Qqperson" }); createTask({ title: "Qq4", status: "someday" }); });
+  await p.evaluate(() => { const pr = createProject({ name: "Qqproj" }); createTask({ title: "Qq1", status: "next", projectId: pr.id, due: "2026-11-17" }); createTask({ title: "Qq2", status: "inbox" }); createTask({ title: "Qq3", status: "waiting", assignee: "Qqperson" }); createTask({ title: "Qq4", status: "someday" }); const r = createTask({ title: "Qq5", status: "next", due: "2026-11-18", recurrence: { freq: "week", interval: 2, byDay: [3], strategy: "strict", ends: { type: "after", count: 5 } } }); logActivity(S.tasks[r.id], "state", "Qqa", "Qqb"); logActivity(S.tasks[r.id], "snoozedUntil", null, "2026-11-20"); saveTask(S.tasks[r.id]); });
   await p.evaluate(c => ACT["px-lang"]({ value: c }), lang); await p.waitForTimeout(250);
   const collect = () => p.evaluate(() => {
-    const out = []; const SKIP = ".row-title,.row-notes,.notes-line,.pnav,code,pre,textarea,.md,[data-ix-skip],.kbd,.mono,.fl-ex,.qa-preview,option[lang],.toast";
+    const out = []; const SKIP = ".row-title,.row-notes,.notes-line,.pnav,code,pre,textarea,.md,[data-ix-skip],.kbd,.mono,option[lang],.toast"; // .fl-ex / .qa-preview (quick-add examples and chips) are scanned since wave 9
     const add = (s, w) => { s = String(s).replace(/\s+/g, " ").trim(); if (s.length >= 3 && /[A-Za-z]{2}/.test(s)) out.push(s + "\t" + w); };
     const walk = n => {
       if (n.nodeType === 3) { if (!n.parentElement.closest(SKIP)) add(n.textContent, "text"); return; }
@@ -63,6 +63,8 @@ async function render(b, lang, routes, extras) {
   if (extras) {
     const step = async (name, f) => { try { await p.evaluate(f); await p.waitForTimeout(300); res[name] = await collect(); } catch (e) { res[name] = []; } await p.evaluate(() => { try { closeModal(); } catch (e) { /* */ } try { closeDrawer(); } catch (e) { /* */ } }); await p.waitForTimeout(100); };
     await step("drawer", () => { go("next"); const t = Object.values(S.tasks).find(x => x.title === "Qq1"); openDrawer(t.id); });
+    // wave 9 (w9a): a repeating task with state / snooze activity: the repeat summary, the unit select and the activity field names
+    await step("drawer-repeat", () => { go("next"); const t = Object.values(S.tasks).find(x => x.title === "Qq5"); openDrawer(t.id); const sch = document.querySelector('#drawer [data-dsec="scheduling"]:not(.open) [data-act="d-sec"]'); if (sch) sch.click(); });
     await step("clarify", () => { go("inbox"); ACT.process(); });
     await step("clarify-no", () => { go("inbox"); ACT.process(); const btn = [...document.querySelectorAll('#modalWrap [data-do="cl-go"]')].find(x => x.dataset.v === "no"); if (btn) btn.click(); });
     await step("sweep", () => ACT.mindsweep());

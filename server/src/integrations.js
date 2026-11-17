@@ -96,7 +96,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     return {
       smtpConfigured: !!(smtp && smtp.host),
       email: { to: c.email.to, reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null },
-      sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, hasToken: !!(s.token || s.refreshToken), lastSync: s.lastSync || null, lastError: s.lastError || null })),
+      sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, hasToken: !!(s.token || s.refreshToken), lastSync: s.lastSync || null, lastError: s.lastError || null })),
       sourcesAuto: c.sourcesAuto || 0, lastSourceSync: c.lastSourceSync || null, lastSourceResult: c.lastSourceResult || null, sourceTypes: SOURCE_TYPES, sourcesAvailable: !!GX,
     };
   }
@@ -121,7 +121,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         if (base && !/^https?:\/\/[^\s]+$/i.test(base)) throw new HttpError(400, "baseUrl must be an http(s) URL");
         next.push({ id: prev.id || (typeof s.id === "string" && /^[\w-]{1,40}$/.test(s.id) ? s.id : crypto.randomUUID()), type: s.type, label: s.label ? String(s.label).slice(0, 80) : prev.label || null, baseUrl: base,
           projectName: s.projectName ? String(s.projectName).slice(0, 120) : prev.projectName || "", writeBack: "writeBack" in s ? !!s.writeBack : !!prev.writeBack,
-          planId: typeof s.planId === "string" ? s.planId.slice(0, 200) : prev.planId || "", bucketId: typeof s.bucketId === "string" ? s.bucketId.slice(0, 200) : prev.bucketId || "",
+          planId: typeof s.planId === "string" ? s.planId.slice(0, 200) : prev.planId || "", bucketId: typeof s.bucketId === "string" ? s.bucketId.slice(0, 200) : prev.bucketId || "", includeUnassigned: "includeUnassigned" in s ? !!s.includeUnassigned : !!prev.includeUnassigned,
           token: typeof s.token === "string" && s.token ? s.token.trim().slice(0, 4096) : prev.token || "", refreshToken: typeof s.refreshToken === "string" && s.refreshToken ? s.refreshToken.slice(0, 8192) : prev.refreshToken || "",
           clientId: s.clientId ? String(s.clientId).slice(0, 200) : prev.clientId || "", tenant: s.tenant ? String(s.tenant).slice(0, 200) : prev.tenant || "", expiresAt: prev.expiresAt || null,
           lastSync: prev.lastSync || null, lastError: null });

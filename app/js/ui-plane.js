@@ -282,7 +282,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   function planeStateOf(t) { const st = t && projectStates(t.projectId); return st ? st.find(s => s.id === t.state) || null : null; }
   function planeGroupOf(t) { const s = planeStateOf(t); return s ? s.group : P.fallbackGroup(t); }
   window.planeStateOf = planeStateOf; window.planeGroupOf = planeGroupOf;
-  if (typeof ACT_LABEL !== "undefined") Object.assign(ACT_LABEL, { state: "state", snoozedUntil: "snooze" });
+  if (typeof ACT_LABEL !== "undefined") Object.assign(ACT_LABEL, { state: "State", snoozedUntil: "Snooze" }); // capitalised: the i7.s.State / i7.s.Snooze catalogue keys translate them (wave 9)
   /* Reverse sync: every save brings t.state in line with the GTD status, whoever changed it. */
   function reconcileTask(t) { const st = projectStates(t.projectId); if (!st || t.deletedAt) return; const id = P.reconcileState(st, t); if (id !== t.state) t.state = id; }
   const baseSaveTask = saveTask;

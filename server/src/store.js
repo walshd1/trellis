@@ -95,14 +95,14 @@ class Store {
    * Create a secret of `kind` for `ns`. With `replace`, earlier secrets of that kind are
    * revoked (one live calendar feed / MCP URL / broker URL per namespace).
    */
-  createSecret(ns, kind, { label = null, replace = false, prefix = "ts_", max = 0 } = {}) {
+  createSecret(ns, kind, { label = null, replace = false, prefix = "ts_", max = 0, extra = null } = {}) {
     return this.withLock("secrets", async () => {
       const all = await this.loadSecrets();
       const mine = Object.entries(all).filter(([, e]) => e.ns === ns && e.kind === kind);
       if (replace) mine.forEach(([h]) => delete all[h]);
       else if (max && mine.length >= max) { const err = new Error(`limit of ${max} reached`); err.status = 409; throw err; }
       const secret = randomSecret(prefix);
-      const entry = { id: crypto.randomUUID(), ns, kind, label: label ? String(label).slice(0, 100) : null, createdAt: new Date().toISOString() };
+      const entry = Object.assign({ id: crypto.randomUUID(), ns, kind, label: label ? String(label).slice(0, 100) : null, createdAt: new Date().toISOString() }, extra || {}); // extra: API token scopes / projects / expiresAt (wave 9)
       all[sha256(secret)] = entry;
       await atomicWrite(this.secretsFile(), JSON.stringify(all));
       return { secret, entry };
@@ -110,7 +110,7 @@ class Store {
   }
   async listSecrets(ns, kind) {
     const all = await this.loadSecrets();
-    return Object.values(all).filter(e => e.ns === ns && e.kind === kind).map(({ id, label, createdAt }) => ({ id, label, createdAt }));
+    return Object.values(all).filter(e => e.ns === ns && e.kind === kind).map(({ id, label, createdAt, scopes, projects, expiresAt }) => Object.assign({ id, label, createdAt }, scopes ? { scopes, projects: projects || [], expiresAt: expiresAt || null } : {}));
   }
   /** Revoke by id, or every secret of the kind when id is null. Returns the number removed. */
   revokeSecret(ns, kind, id = null) {

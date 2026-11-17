@@ -163,7 +163,7 @@ function completeTask(s, id, now) {
   if (isDone(t)) return { task: t, next: null, ended: false, already: true };
   const r = Engine.complete(t, { now, newId });
   Object.assign(t, r.task);
-  t.activity = (t.activity || []).concat([{ at: now.getTime(), field: "status", from: r.task.prevStatus, to: "done", by: "api" }]).slice(-200);
+  t.activity = (t.activity || []).concat([{ at: now.getTime(), field: r.inPlace ? "repeat" : "status", from: r.inPlace ? null : r.task.prevStatus, to: r.inPlace ? t.due || t.start || null : "done", by: "api" }]).slice(-200);
   let next = null;
   if (r.next) {
     next = r.next;

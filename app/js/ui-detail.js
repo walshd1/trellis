@@ -40,7 +40,7 @@ function recurEditor(t) {
   const monthMode = r.freq !== "month" ? "" : r.nthWeekday ? "nth" : r.lastWeekdayOfMonth ? "lastwd" : (r.byMonthDay && r.byMonthDay.length) ? "days" : "same";
   const occ = typeof Recur !== "undefined" && (t.due || t.start || t.reviewAt) ? Recur.occurrences(t, today(), addDays(today(), 400), 3) : [];
   return `<div class="sec-row">
-    <div class="hstack"><span>${esc(I7s("Every"))}</span><input type="number" min="1" max="999" class="ctl" style="flex:0 0 64px;min-width:0" data-f="rec-interval" value="${r.interval || 1}" aria-label="Interval"><select class="ctl" data-f="rec-freq" aria-label="Unit">${["hour", "day", "week", "month", "year"].map(u => `<option value="${u}" ${r.freq === u ? "selected" : ""}>${u}${(r.interval || 1) > 1 ? "s" : ""}</option>`).join("")}</select><button class="icon-btn sm" data-act="rec-clear" aria-label="${esc(I7s("Stop repeating"))}">${ic("x")}</button></div>
+    <div class="hstack"><span>${esc(I7s("Every"))}</span><input type="number" min="1" max="999" class="ctl" style="flex:0 0 64px;min-width:0" data-f="rec-interval" value="${r.interval || 1}" aria-label="Interval"><select class="ctl" data-f="rec-freq" aria-label="Unit">${["hour", "day", "week", "month", "year"].map(u => `<option value="${u}" ${r.freq === u ? "selected" : ""}>${typeof W9A !== "undefined" && W9A.unitLabel ? esc(W9A.unitLabel(u, r.interval)) : u + ((r.interval || 1) > 1 ? "s" : "")}</option>`).join("")}</select><button class="icon-btn sm" data-act="rec-clear" aria-label="${esc(I7s("Stop repeating"))}">${ic("x")}</button></div>
     ${r.freq === "week" ? `<div class="hstack">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button class="chip btnchip ${(r.byDay || []).includes(d) ? "on" : ""}" data-act="rec-day" data-v="${d}">${WD_SHORT[d]}</button>`).join("")}</div>` : ""}
     ${r.freq === "month" ? `<div class="hstack"><select class="ctl" data-f="rec-mmode" aria-label="${esc(I7s("Monthly on"))}"><option value="same" ${monthMode === "same" ? "selected" : ""}>${esc(I7s("Same day each month"))}</option><option value="days" ${monthMode === "days" ? "selected" : ""}>${esc(I7s("On days…"))}</option><option value="nth" ${monthMode === "nth" ? "selected" : ""}>${esc(I7s("On the nth weekday"))}</option><option value="lastwd" ${monthMode === "lastwd" ? "selected" : ""}>${esc(I7s("Last weekday (Mon–Fri)"))}</option></select>
       ${monthMode === "days" ? `<input class="ctl" data-f="rec-mdays" value="${esc((r.byMonthDay || []).map(d => d === -1 ? "last" : d).join(", "))}" placeholder="${esc(I7s("1, 16, last"))}" aria-label="${esc(I7s("Days of month"))}">` : ""}
@@ -49,7 +49,7 @@ function recurEditor(t) {
     <div class="hstack"><select class="ctl" data-f="rec-ends" aria-label="${esc(I7s("Ends"))}"><option value="never" ${r.ends.type === "never" ? "selected" : ""}>${esc(I7s("Never ends"))}</option><option value="on" ${r.ends.type === "on" ? "selected" : ""}>${esc(I7s("Ends on date"))}</option><option value="after" ${r.ends.type === "after" ? "selected" : ""}>${esc(I7s("Ends after"))}</option></select>
       ${r.ends.type === "on" ? `<input type="date" class="ctl" data-f="rec-until" value="${esc(r.ends.date || "")}" aria-label="End date">` : ""}${r.ends.type === "after" ? `<input type="number" min="1" class="ctl" style="flex:0 0 70px;min-width:0" data-f="rec-count" value="${r.ends.count || 5}" aria-label="${esc(I7s("Occurrences"))}"><span>${esc(I7s("times"))}</span>` : ""}</div>
     <label class="switch"><input type="checkbox" data-f="rec-reset" ${r.resetChecklist !== false ? "checked" : ""}><span>${esc(I7s("Reset checklist for the next occurrence"))}</span></label>
-    <div class="muted" style="font-size:12px">${esc(typeof Recur !== "undefined" ? Recur.describe(r) : "")}${r.occurrence ? ` · occurrence ${r.occurrence}` : ""}${occ.length ? ` · then ${occ.map(fmtDate).join(", ")}` : ""}</div>
+    <div class="muted" style="font-size:12px">${esc(typeof Recur !== "undefined" ? Recur.describe(r) : "")}${typeof W9A !== "undefined" && W9A.recurTail ? esc(W9A.recurTail(r.occurrence, occ.map(fmtDate))) : `${r.occurrence ? ` · occurrence ${r.occurrence}` : ""}${occ.length ? ` · then ${occ.map(fmtDate).join(", ")}` : ""}`}</div>
     <div class="hstack">${r.strategy !== "fluid" ? `<button class="btn sm" data-act="d-skip">Skip this occurrence</button>` : ""}${typeof repeatControlsHTML === "function" ? repeatControlsHTML(t) : ""}<button class="btn sm" data-act="d-cancel-series">${esc(I7s("Cancel series"))}</button></div></div>`;
 }
 function remindersEditor(t) {
@@ -341,10 +341,10 @@ async function uploadFiles(t, files) {
 // field names in the activity feed, translated through I7s when shown
 const ACT_LABEL = { title: "Title", status: "Status", priority: "Priority", due: "Due date", planned: "Planned date", start: "Start date", end: "End date", reviewAt: "Review date", projectId: "Project", sectionId: "Section", assignee: "Assignee", tags: "Tags", contexts: "Contexts", estimate: "Estimate", points: "Estimate points", cycleId: "Cycle", modules: "Modules", recurrence: "Repeat", completedAt: "Completed", created: "Created", deleted: "Moved to Trash" };
 function actValue(field, v) {
-  if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "none";
+  if (v == null || v === "" || (Array.isArray(v) && !v.length)) return LX("w9a.actNone", "none");
   if (field === "projectId") return (S.projects[v] || {}).name || "a deleted project";
   if (field === "status") return STATUS[v] || v;
-  if (field === "priority") return prioLabel(v) || "none";
+  if (field === "priority") return prioLabel(v) || LX("w9a.actNone", "none");
   if (["due", "start", "end", "reviewAt"].includes(field)) return fmtWhen(v);
   if (field === "estimate") return fmtEst(v);
   if (field === "completedAt") return new Date(v).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });

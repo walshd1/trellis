@@ -23,6 +23,9 @@
      @date(2026-11-18) / @remind(2026-11-18 09:00)      inline date chip; @remind also wrote a real Trellis reminder
      text ^ab12cd                         block id (for "Copy link to block"), Obsidian-style
      U+200F / U+200E at the start of a paragraph        right-to-left / left-to-right paragraph (default: automatic)
+     <!-- trellis:table widths=160,0,90 -->            line right before a pipe table: column widths in px, 0 = automatic
+                                          (wave 9, js/wave9-ui.js; other Markdown tools hide the comment)
+     | - [ ] a<br>- [x] b | - c<br>1. d | cell lines split by <br>: "- " bullet, "- [ ] "/"- [x] " to-do, "1. " numbered
 */
 (function () {
   "use strict";
@@ -245,12 +248,14 @@
      ====================================================================== */
   const LIST_RE = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/;
   const SEP_RE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+  const TMETA_RE = /^\s*<!--\s*trellis:table\b([^>]*?)-->\s*$/; // table extras line before a pipe table (column widths; js/wave9-ui.js)
+  const TBL = () => window.W9UTable || null;
   const EMBED_RE = /^\s*\[([^\]\n]*)\]\((\S+)\s+"(file|video|audio|pdf|card)"\)\s*$/;
   const IMGLINE_RE = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)\s*$/;
   const indentOf = s => s.replace(/\t/g, "    ").length;
   function isStart(L, i) {
     const ln = L[i];
-    return /^\s*(`{3,}|~{3,})/.test(ln) || /^\s*\$\$/.test(ln) || /^:{3,}\s*[a-z]+\s*$/i.test(ln) || /^\s*<details\b/i.test(ln) || /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln) || /^#{1,6}\s/.test(ln) || /^\s{0,3}>/.test(ln) || LIST_RE.test(ln) || (ln.includes("|") && i + 1 < L.length && SEP_RE.test(L[i + 1]));
+    return /^\s*(`{3,}|~{3,})/.test(ln) || /^\s*\$\$/.test(ln) || /^:{3,}\s*[a-z]+\s*$/i.test(ln) || /^\s*<details\b/i.test(ln) || /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln) || /^#{1,6}\s/.test(ln) || /^\s{0,3}>/.test(ln) || LIST_RE.test(ln) || (ln.includes("|") && i + 1 < L.length && SEP_RE.test(L[i + 1])) || TMETA_RE.test(ln);
   }
   const splitRow = r => { let x = r.trim(); if (x.startsWith("|")) x = x.slice(1); if (x.endsWith("|") && !x.endsWith("\\|")) x = x.slice(0, -1); return x.split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|")); };
   function stripMeta(text) { // trailing block id and leading direction mark
@@ -298,11 +303,12 @@
       }
       if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln)) { push({ t: "hr" }, i + 1); continue; }
       if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); push({ t: "h", level: m[1].length, text: x.text, bid: x.bid, dir: x.dir }, i + 1); continue; }
-      if (ln.includes("|") && i + 1 < b && SEP_RE.test(L[i + 1])) {
-        const head = splitRow(ln); const align = splitRow(L[i + 1]).map(c => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : /^:-/.test(c) ? "left" : ""));
-        let j = i + 2; const rows = []; while (j < b && L[j].includes("|") && L[j].trim()) rows.push(splitRow(L[j++]));
+      const tmeta = TMETA_RE.exec(ln); const h0 = tmeta && i + 2 < b && L[i + 1].includes("|") && SEP_RE.test(L[i + 2]) ? i + 1 : i;
+      if (L[h0].includes("|") && h0 + 1 < b && SEP_RE.test(L[h0 + 1])) {
+        const head = splitRow(L[h0]); const meta = h0 > i && TBL() ? TBL().meta(tmeta[1]) : null; const align = splitRow(L[h0 + 1]).map(c => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : /^:-/.test(c) ? "left" : ""));
+        let j = h0 + 2; const rows = []; while (j < b && L[j].includes("|") && L[j].trim()) rows.push(splitRow(L[j++]));
         const noHead = head.every(c => !c) && rows.length > 0;
-        push({ t: "table", head: noHead ? rows[0].map(() => "") : head, rows, align, noHead }, j); continue;
+        push({ t: "table", head: noHead ? rows[0].map(() => "") : head, rows, align, noHead, meta }, j); continue;
       }
       if (/^\s{0,3}>/.test(ln)) {
         let j = i; const body = []; while (j < b && /^\s{0,3}>/.test(L[j])) body.push(L[j++].replace(/^\s{0,3}> ?/, ""));
@@ -407,10 +413,10 @@
         }
         case "math": return `<div class="afe-math" data-tex="${E(b.tex)}"${mode === "edit" ? ` contenteditable="false" data-afe-cmd="math-edit" tabindex="-1" title="${E(IT("mathEdit", "Click to edit the formula"))}"` : ""}>${mathHTML(b.tex, true)}</div>`;
         case "table": {
-          const al = k => (b.align && b.align[k] ? ` style="text-align:${b.align[k]}"` : "");
-          const cell = (tag, c, k) => `<${tag}${al(k)}>${inl(c, mode) || (mode === "edit" ? "<br>" : "")}</${tag}>`;
-          const body = b.rows.map(r => `<tr>${b.head.map((_, k) => cell("td", r[k] || "", k)).join("")}</tr>`).join("");
-          return `<table class="ux-table${b.noHead ? " afe-nohead" : ""}"${b.align && b.align.some(Boolean) ? ` data-align="${E(b.align.join(","))}"` : ""}>${b.noHead ? "" : `<thead><tr>${b.head.map((c, k) => cell("th", c, k)).join("")}</tr></thead>`}<tbody>${body}</tbody></table>`;
+          const wd = (b.meta && b.meta.widths) || []; const al = (k, first) => { const st = (b.align && b.align[k] ? `text-align:${b.align[k]};` : "") + (first && wd[k] > 0 ? `width:${wd[k]}px;min-width:${wd[k]}px;` : ""); return st ? ` style="${st}"` : ""; };
+          const cell = (tag, c, k, first) => `<${tag}${al(k, first)}>${(TBL() ? TBL().cellHTML(c, mode, inl) : inl(c, mode)) || (mode === "edit" ? "<br>" : "")}</${tag}>`;
+          const body = b.rows.map((r, ri) => `<tr>${b.head.map((_, k) => cell("td", r[k] || "", k, b.noHead && !ri)).join("")}</tr>`).join("");
+          return `<table class="ux-table${b.noHead ? " afe-nohead" : ""}"${b.align && b.align.some(Boolean) ? ` data-align="${E(b.align.join(","))}"` : ""}>${b.noHead ? "" : `<thead><tr>${b.head.map((c, k) => cell("th", c, k, true)).join("")}</tr></thead>`}<tbody>${body}</tbody></table>`;
         }
         case "img": return figHTML(b, mode);
         case "gallery": return galleryHTML(b, mode);
@@ -483,7 +489,7 @@
     return lines.join("\n");
   }
   const BLOCK_TAGS = /^(P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|PRE|HR|TABLE|DETAILS|FIGURE|SECTION|ARTICLE)$/;
-  const cellMd = c => inlMd(c).replace(/\s*\n\s*/g, " ").trim().replace(/\|/g, "\\|");
+  const cellMd = c => (TBL() ? TBL().cellMd(c, inlOf) : inlMd(c).replace(/\s*\n\s*/g, " ").trim()).replace(/\|/g, "\\|");
   function textOf(el) { // pre contents with <br>/<div> line breaks
     let s = ""; const walk = n => { n.childNodes.forEach(c => { if (c.nodeType === 3) s += c.nodeValue; else if (c.nodeName === "BR") s += "\n"; else if (c.nodeType === 1) { if (c.nodeName === "DIV" && s && !s.endsWith("\n")) s += "\n"; walk(c); } }); };
     walk(el); return s.replace(ZW, "").replace(/\u00a0/g, " ");
@@ -530,7 +536,7 @@
         const al = (n.dataset.align || "").split(","); const sep = Array.from({ length: w }, (_, k) => (al[k] === "center" ? ":---:" : al[k] === "right" ? "---:" : al[k] === "left" ? ":---" : "---"));
         const line = r => "| " + Array.from({ length: w }, (_, k) => r[k] || "").join(" | ") + " |";
         const head = hasHead ? rows.shift() : Array(w).fill("");
-        out.push([line(head), "| " + sep.join(" | ") + " |"].concat(rows.map(line)).join("\n"));
+        const meta = TBL() ? TBL().metaLine(n) : ""; out.push((meta ? meta + "\n" : "") + [line(head), "| " + sep.join(" | ") + " |"].concat(rows.map(line)).join("\n"));
       }
       else if (tag === "FIGURE") { const img = $1("img", n); if (img) out.push(inlMd(n).trim()); }
       else { const t = inlMd(n).trim(); if (t) out.push(t); }
@@ -543,13 +549,13 @@
   /* ======================================================================
      8. MARKDOWN PREVIEW (wraps notesMarkdownHTML) AND THE OFFLINE FALLBACK RENDERER
      ====================================================================== */
-  const EXT_BLOCK = b => b.t === "callout" || b.t === "toggle" || b.t === "math" || b.t === "cols" || b.t === "gallery" || b.t === "embed" || b.t === "img" || (b.t === "code" && b.lang === "mermaid");
+  const EXT_BLOCK = b => (b.t === "table" && (b.meta || [b.head].concat(b.rows).some(r => r.some(c => /<br\s*\/?>/i.test(c))))) || b.t === "callout" || b.t === "toggle" || b.t === "math" || b.t === "cols" || b.t === "gallery" || b.t === "embed" || b.t === "img" || (b.t === "code" && b.lang === "mermaid");
   function previewWrap(orig) {
     return function (src) {
       const text = String(src || "");
       let html;
       try {
-        if (/\[!|<details|\$\$|:::|"(?:file|video|audio|pdf|card)"\)|```mermaid|!\[[^\]]*\|/i.test(text)) {
+        if (/\[!|<details|\$\$|:::|<!--\s*trellis:table|\|[^\n]*<br|"(?:file|video|audio|pdf|card)"\)|```mermaid|!\[[^\]]*\|/i.test(text)) {
           const L = text.replace(/\r\n?/g, "\n").split("\n"); const blocks = parseLines(L, 0, L.length); let parts = [], buf = [], last = 0;
           const flushBuf = () => { if (buf.length) { parts.push(orig.call(this, buf.join("\n"))); buf = []; } };
           blocks.forEach(b => {
@@ -1386,7 +1392,7 @@
     const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-panel afe-media-pop"; el.dataset.kind = kind;
     el.innerHTML = `<div class="afe-pop-h">${E(title)}</div>
       <form class="afe-media-url hstack"><input class="ctl" name="url" type="url" placeholder="https://…" aria-label="${E(IT("mediaUrl", "Web address"))}"><button class="btn sm primary">${E(kind === "card" ? IT("insert", "Insert") : IT("embed", "Embed"))}</button></form>
-      ${kind === "card" ? `<p class="muted afe-small">${E(IT("cardNote", "The card shows the page's address; previews are not fetched, so nothing leaves your device."))}</p>` : `<label class="btn sm afe-media-up">${E(IT("upload", "Upload from this device…"))}<input type="file" hidden ${accept ? `accept="${accept}"` : ""} class="afe-media-file"></label>
+      ${kind === "card" ? `<p class="muted afe-small">${E((window.W9P && W9P.cardNote && W9P.cardNote()) || IT("cardNote", "The card shows the page's address; previews are not fetched, so nothing leaves your device."))}</p>` : `<label class="btn sm afe-media-up">${E(IT("upload", "Upload from this device…"))}<input type="file" hidden ${accept ? `accept="${accept}"` : ""} class="afe-media-file"></label>
       ${atts.length ? `<div class="afe-small muted">${E(IT("fromAtt", "From this item's attachments"))}</div><div class="afe-media-atts">${atts.map(a => `<button type="button" class="afe-att" data-id="${E(a.id)}" title="${E(a.name)}">${/^image\//.test(a.type || "") ? `<img src="${E(attData(a.id) || (typeof attSrc === "function" ? attSrc(a) : ""))}" alt="">` : "📎"}<span>${E(a.name)}</span></button>`).join("")}</div>` : ""}`}`;
     st.wrap.appendChild(el); posIn(st, el, caretRect(st)); st.panel = { el, kind };
     const restore = () => { st.ed.focus(); if (st.savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.savedRange); } };
@@ -1574,8 +1580,8 @@
     else if (v === "delCol") { if (row.children.length <= 1) return; rows.forEach(r => { if (r.children[ci]) r.children[ci].remove(); }); al.splice(ci, 1); table.dataset.align = al.join(","); placeCaret(row.children[Math.max(0, ci - 1)]); }
     else if (v === "head") {
       const thead = table.tHead;
-      if (thead && !table.classList.contains("afe-nohead")) { const hr = thead.rows[0]; const nr = document.createElement("tr"); [...hr.children].forEach(c => { const d = document.createElement("td"); d.innerHTML = c.innerHTML; d.style.textAlign = c.style.textAlign; nr.appendChild(d); }); const tb = table.tBodies[0] || table.appendChild(document.createElement("tbody")); tb.insertBefore(nr, tb.firstChild); thead.remove(); table.classList.add("afe-nohead"); }
-      else { const tb = table.tBodies[0]; const fr = tb && tb.rows[0]; if (!fr) return; const th = document.createElement("thead"); const nr = document.createElement("tr"); [...fr.children].forEach(c => { const h = document.createElement("th"); h.innerHTML = c.innerHTML; h.style.textAlign = c.style.textAlign; nr.appendChild(h); }); th.appendChild(nr); table.insertBefore(th, tb); fr.remove(); table.classList.remove("afe-nohead"); }
+      if (thead && !table.classList.contains("afe-nohead")) { const hr = thead.rows[0]; const nr = document.createElement("tr"); [...hr.children].forEach(c => { const d = document.createElement("td"); d.innerHTML = c.innerHTML; d.style.textAlign = c.style.textAlign; d.style.width = c.style.width; d.style.minWidth = c.style.minWidth; nr.appendChild(d); }); const tb = table.tBodies[0] || table.appendChild(document.createElement("tbody")); tb.insertBefore(nr, tb.firstChild); thead.remove(); table.classList.add("afe-nohead"); }
+      else { const tb = table.tBodies[0]; const fr = tb && tb.rows[0]; if (!fr) return; const th = document.createElement("thead"); const nr = document.createElement("tr"); [...fr.children].forEach(c => { const h = document.createElement("th"); h.innerHTML = c.innerHTML; h.style.textAlign = c.style.textAlign; h.style.width = c.style.width; h.style.minWidth = c.style.minWidth; nr.appendChild(h); }); th.appendChild(nr); table.insertBefore(th, tb); fr.remove(); table.classList.remove("afe-nohead"); }
     }
     else if (v === "alignL" || v === "alignC" || v === "alignR") setAl(ci, { alignL: "left", alignC: "center", alignR: "right" }[v]);
     else if (v === "delTable") { const n = table.nextElementSibling; table.remove(); if (st.tbar) { st.tbar.remove(); st.tbar = null; } normalize(st); if (n) placeCaret(n); }
@@ -1750,7 +1756,9 @@
     stats, parseWhen, highlight, texToMathML, sanitizeHTML, fallbackRender,
     /** Other modules may add slash-menu items: {id, label (string|fn), keywords, icon, run(st)} — e.g. "Sub-page" from js/appflowy-pages.js. */
     registerSlash: item => { if (item && item.id && typeof item.run === "function" && !EXTRA_SLASH.some(x => x.id === item.id)) EXTRA_SLASH.push(item); },
-    insertHTML: (st, html) => insertBlock(st, html), state: el => STATES.get(el), CDN, noCdn: false, COLORS
+    insertHTML: (st, html) => insertBlock(st, html), state: el => STATES.get(el), CDN, noCdn: false, COLORS,
+    /** Record an outside DOM change (undo step + save), e.g. table column resize / row drag in js/wave9-ui.js. */
+    commit: st => { if (st && st.ed) { normalize(st); commit(st, true); } }
   };
   if (typeof renderDrawer === "function") {
     const rd0 = renderDrawer;

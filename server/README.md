@@ -101,6 +101,8 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_ICS_FETCH` | on | `off` turns off `GET /v1/fetch-ics` (calendar feeds fetched for the web app). |
 | `TRELLIS_SYNC_ICS_FETCH_ALLOW_HOSTS` | (none) | Comma-separated host names or addresses that `/v1/fetch-ics` may reach even though they are private (a calendar on your LAN). Public addresses never need it. |
 | `TRELLIS_SYNC_ICS_FETCH_MAX_BYTES` / `TRELLIS_SYNC_ICS_FETCH_TIMEOUT_MS` | 5 MB / 10000 | Size and time limit for one calendar fetch. |
+| `TRELLIS_SYNC_LINK_PREVIEW` | on | `off` turns off `GET /v1/link-preview` (title, description and image for the app's link cards; same SSRF rules and allow list as `/v1/fetch-ics`). |
+| `TRELLIS_SYNC_UNSPLASH_KEY` | (none) | An Unsplash **Access Key**. With it, the app's theme and page-cover dialogs search Unsplash through `/v1/unsplash/…`, so users need no key of their own; the key never leaves the server. |
 | `TRELLIS_SYNC_INTEGRATIONS_TICK_MS` | 60000 | How often the scheduler checks reminders, digests and scheduled source syncs (`0` turns the scheduler off). |
 | `TRELLIS_SYNC_LOG_LEVEL` / `TRELLIS_SYNC_LOG_REQUESTS` | `info` / off | Structured JSON logs. By default only failed and slow requests are logged. Logs never contain tokens, path secrets or task content. |
 
@@ -124,6 +126,10 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET /v1/search?query=` | `{tasks, projects, taskTotal, projectTotal}`. Takes `limit`/`offset` and independent `taskLimit`/`taskOffset`/`projectLimit`/`projectOffset`. |
 | `POST /v1/capture` | JSON `{text}` (`transcription` and `title` also work), `text/plain`, or multipart with a `text` field. Creates an Inbox task: the first line becomes the title and the full text the notes. Optional `captureId` (a retry returns `200 {replayed:true}`) and `recordedAt`. A multipart `audio` part (m4a, mp4, aac, mp3, wav, ogg or webm, up to the attachment limit) is stored under `/v1/attachments/capture/…` and attached to the new task (no transcription; with no text the title is “Voice note”). Other audio types return `415`. |
 | `POST/GET /v1/capture-tokens`, `DELETE /v1/capture-tokens/:id` | Capture-only tokens (`tcap_…`, shown once, at most 20). They work only on `POST /v1/capture` and get `403` everywhere else. |
+| `POST/GET /v1/api-tokens`, `DELETE /v1/api-tokens/:id` | Named API tokens (`tapi_…`, shown once, at most 50; the app's Settings → Sync → API tokens). `POST {label, scopes:["read"\|"write"\|"capture"…], projects?:[projectId…], expiresAt? \| expiresInDays?}`. **read**: `GET`/`HEAD` on tasks, projects, areas, sections, search, pages, attachments, `/v1/data`, link previews and Unsplash search; **write**: the other methods on those (`PUT /v1/data` also needs read); **capture**: `POST /v1/capture` (write includes it). A token with `projects` sees and changes only those projects and their tasks (`/v1/tasks`, `/v1/projects`, `/v1/search`, `/v1/capture` only; new tasks default to its first project). Expired or revoked tokens get `401`; tokens, secret URLs, capture tokens, integrations and `fetch-ics` stay with the server-config tokens (`403`). `GET` lists API and capture tokens (without secrets); `DELETE` revokes either kind. |
+| `GET /v1/pages`, `GET /v1/pages/:id` | Document pages (read-only). The list takes `workspace`, `query`, `deleted=1`, `body=1` (include the Markdown), `limit`, `offset`; pages saved by older apps in `settings.pages` are included. |
+| `GET /v1/link-preview?url=` | `{url, title, description, image, siteName}` from a web page's Open Graph / Twitter / `<title>` tags, for the app's link cards. Same SSRF protection as `fetch-ics` (public addresses only, pinned connection, checked redirects, time limit); reads at most 512 KB of an HTML page; `422` when the address isn't a web page. Cached for an hour. |
+| `GET /v1/unsplash`, `GET /v1/unsplash/search?query=&page=`, `POST /v1/unsplash/download {url}` | Unsplash through the operator's key (`TRELLIS_SYNC_UNSPLASH_KEY`): `{available}`, a trimmed search result (12 landscape photos, cached 10 minutes), and the download ping Unsplash's guidelines ask for (only `api.unsplash.com/photos/…/download` links). `404` without a key. |
 | `PUT/GET/HEAD/DELETE /v1/attachments/<path>` | Files inside the namespace. Path segments must match `[A-Za-z0-9][A-Za-z0-9._-]*`, so traversal attempts fail with `400`. Size limit applies. |
 | `POST /v1/attachments/orphans` (dry run), `DELETE /v1/attachments/orphans` | Remove files that the snapshot no longer references. Files modified in the last 5 minutes are skipped. |
 | `GET/POST/DELETE /v1/calendar-feed` | `POST` creates a new secret URL (`/calendar/<secret>.ics`) and revokes the previous one; `DELETE` revokes it. The URL is shown once. |
@@ -139,7 +145,9 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `/.well-known/caldav`, `/dav/…` | CalDAV (see [CalDAV](#caldav-apple-reminders-thunderbird-davx5-tasksorg)). HTTP Basic with the sync token as the password (any user name), or `Bearer`. |
 | `GET /` and other paths | The Trellis web app, when a build is present. |
 
-Snapshot format: `{format:"trellis-sync", version:1, deviceId, deviceName, savedAt, tasks:{id:task}, projects:{id:project}, settings:{…}, settingsMeta, settingsTombstones, tombstones:{id:purgedAtMs}}`. Merge rules come from the app's `js/sync.js`:
+Snapshot format: `{format:"trellis-sync", version:1, deviceId, deviceName, savedAt, tasks:{id:task}, projects:{id:project}, pages:{id:page}, settings:{…}, settingsMeta, settingsTombstones, tombstones:{id:purgedAtMs}}`. Merge rules come from the app's `js/sync.js`:
+
+- Document pages merge like other records, except that two edited copies of one page are combined block by block (each device's edited blocks are kept; a block rewritten on both devices keeps the newest whole page).
 
 - For each record, the newest operation time (`max(updatedAt, deletedAt, createdAt)`) wins.
 - A soft delete beats an older edit.

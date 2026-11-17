@@ -176,7 +176,7 @@ const Wave7UI = (() => {
      4. CHECKLIST ITEMS: MOVE TO TOP / BOTTOM, ADD ITEM BELOW (Mindwtr A23)
      ====================================================================== */
   const stepsOf = () => { const t = S.tasks[S.openId]; return t ? t.steps || [] : []; };
-  const newStepIds = new Set();
+  const newStepIds = new Set(); W.newSteps = newStepIds; // js/wave9-ui.js drops an empty one when the drawer closes (Esc)
   function focusStep(sid, grip) {
     const f = () => { const el = $1(grip ? `#drawer .w6u-grip[data-v="${CSS.escape(sid)}"]` : `#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); if (el && document.activeElement !== el) el.focus(); };
     f(); setTimeout(f, 0); setTimeout(f, 60);
@@ -265,7 +265,7 @@ const Wave7UI = (() => {
     { id: "search", title: IT("tSearchT", "Search"), text: IT("tSearch", "Search titles and notes, or type a filter such as due:today. Press / to jump here."), target: () => firstVisible(["#search", ".search-btn"]) },
     { id: "settings", title: IT("tSetT", "Settings"), text: IT("tSet", "Language, theme, keyboard shortcuts, sync and backups."), target: () => firstVisible([".top-settings", '#side [data-route="settings"]', '#tabbar [data-act="menu"]']), more: true },
     { id: "help", title: IT("tHelpT", "Help"), text: IT("tHelp", "Keyboard shortcuts and this tour are under Help (?). Open it any time to see the tour again."), target: () => firstVisible(['.top [data-act="help"]', '[data-act="help"]', '#tabbar [data-act="menu"]']), more: true },
-  ];
+  ].reduce((out, st, i, all) => { out.push(st); (typeof window.tourExtraSteps === "function" ? window.tourExtraSteps(firstVisible, narrow) : []).filter(x => x.after === st.id).forEach(x => out.push(x)); return out; }, []); // wave 9 adds time tracking and Planner after "details" (js/wave9-ui.js)
   W.TOUR = TOUR;
   const TS = { on: false, i: 0, back: null };
   function tourPlace() {

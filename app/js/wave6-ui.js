@@ -366,6 +366,7 @@ const Wave6UI = (() => {
     (typeof allTags === "function" ? allTags() : []).forEach(tg => out.push({ kind: "tag", label: "#" + tg, route: "tag-" + encodeURIComponent(tg), hint: IT("qoTag", "Tag") }));
     (S.settings.filters || []).forEach(f => out.push({ kind: "perspective", label: f.name, route: "filter-" + f.id, hint: IT("qoPersp", "Perspective") }));
     PERSPECTIVES().forEach(([r, k, fb]) => { if (typeof routeMeta === "function" && !routeMeta(r)) return; out.push({ kind: "perspective", label: label(k, fb), route: r, hint: IT("qoBuiltin", "Built-in perspective") }); });
+    if (typeof window.qoExtraItems === "function") try { out.push(...window.qoExtraItems()); } catch (e) {} // pages and more (js/wave9-ui.js)
     return out;
   }
   function qoScore(q, s) {
@@ -376,10 +377,10 @@ const Wave6UI = (() => {
   }
   function qoRender() {
     const inp = $1("#w6u-qo-q"), box = $1("#w6u-qo-list"); if (!inp || !box) return; const q = inp.value;
-    const ord = { project: 0, tag: 1, perspective: 2 };
+    const ord = { project: 0, page: 1, tag: 2, perspective: 3 };
     QO.items = qoAll().map(x => Object.assign(x, { s: qoScore(q, x.label) })).filter(x => x.s > 0).sort((a, b) => (q.trim() ? b.s - a.s : (typeof window.qoRecentRank === "function" ? window.qoRecentRank(a.route) - window.qoRecentRank(b.route) : 0)) || ord[a.kind] - ord[b.kind]).slice(0, q.trim() ? 12 : 30);
     QO.sel = Math.max(0, Math.min(QO.items.length - 1, QO.sel));
-    box.innerHTML = QO.items.map((x, i) => `<button type="button" class="w6u-qo-it ${i === QO.sel ? "on" : ""}" role="option" id="w6u-qo-${i}" aria-selected="${i === QO.sel}" data-act="w6u-qo-go" data-v="${i}"><span class="w6u-qo-k">${ic(x.kind === "project" ? "folder" : x.kind === "tag" ? "at" : "filter")}</span><span class="w6u-qo-l">${esc(x.label)}</span><span class="muted w6u-qo-h">${esc(x.hint)}</span></button>`).join("") || `<p class="muted">${esc(IT("qoNone", "Nothing matches. Quick Open finds projects, tags and perspectives; use Ctrl+K for commands and tasks."))}</p>`;
+    box.innerHTML = QO.items.map((x, i) => `<button type="button" class="w6u-qo-it ${i === QO.sel ? "on" : ""}" role="option" id="w6u-qo-${i}" aria-selected="${i === QO.sel}" data-act="w6u-qo-go" data-v="${i}"><span class="w6u-qo-k">${x.icon || ic(x.kind === "project" ? "folder" : x.kind === "tag" ? "at" : "filter")}</span><span class="w6u-qo-l">${esc(x.label)}</span><span class="muted w6u-qo-h">${esc(x.hint)}</span></button>`).join("") || `<p class="muted">${esc(IT("qoNone", "Nothing matches. Quick Open finds projects, tags and perspectives; use Ctrl+K for commands and tasks."))}</p>`;
     inp.setAttribute("aria-activedescendant", QO.items.length ? "w6u-qo-" + QO.sel : "");
     const on = box.querySelector(".on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
   }

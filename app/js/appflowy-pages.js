@@ -1,9 +1,10 @@
 /* AppFlowy parity, package B (prefix afp): document pages and the page tree. Tests: test/appflowy-pages.smoke.js (AFP-xx ids
  * cited in docs/benchmarks/FULL-APPFLOWY.md). AppFlowy is AGPL-3.0: behaviour only, nothing copied.
  *
- * Data: `settings.pages` = {[id]: Page}, a synced settings map (js/sync.js SYNC_KEYS "pages"). Like trackPresence it merges per
- * page id (the newer `updatedAt` wins) and a purged page travels as a settings tombstone, so pages sync through every provider and
- * the sync server (vendored sync.js) and are part of JSON backups. Page:
+ * Data (wave 9, js/wave9-pages.js): `S.pages` = {[id]: Page}, a record collection like tasks and projects: its own storage
+ * (localStorage blob / IndexedDB store / claude.ai db collection), sync snapshots (`snapshot.pages`, merged block by block,
+ * purged pages travel as record tombstones), the sync server, and workspace hiding (org-extra.js). The wave-8 settings map
+ * `settings.pages` is migrated into it once (W9P.migrate) and stays an empty legacy sync key. Page:
  *   {id, title, body (Markdown + Trellis tokens), parentId|null, order, icon ("" | emoji | "img:<data URL>"),
  *    cover: null | {kind: "color"|"gradient"|"img"|"url", v, y (0..100 vertical position), credit?},
  *    full: bool (full width), locked: bool (read-only), favorite: bool, workspaceId? (absent = default workspace),
@@ -38,8 +39,10 @@ const AppflowyPages = (() => {
   /* ======================================================================
      1. DATA
      ====================================================================== */
-  const map = () => { const m = S.settings && S.settings.pages; return m && typeof m === "object" && !Array.isArray(m) ? m : {}; };
-  const ensureMap = () => { if (!S.settings.pages || typeof S.settings.pages !== "object" || Array.isArray(S.settings.pages)) S.settings.pages = {}; return S.settings.pages; };
+  const w9p = () => (window.W9P && typeof W9P.flush === "function" ? W9P : null);
+  const map = () => { if (w9p()) W9P.migrateIfNeeded(); if (!S.pages || typeof S.pages !== "object") S.pages = {}; return S.pages; }; // wave 9: S.pages (js/wave9-pages.js)
+  const ensureMap = map;
+  const vals = () => (typeof ownRecords === "function" ? ownRecords(map()) : Object.values(map())); // every workspace (others' pages are non-enumerable)
   const get = id => (id && Object.prototype.hasOwnProperty.call(map(), id) ? map()[id] : null);
   const OW = () => (typeof OrgWs !== "undefined" && OrgWs && typeof OrgWs.active === "function" ? OrgWs : null);
   const multiWs = () => { const o = OW(); return !!(o && o.multi()); };
@@ -48,16 +51,16 @@ const AppflowyPages = (() => {
   const visible = p => !multiWs() || wsOf(p) === activeWs();
   const searchAllWs = () => multiWs() && typeof lpGet === "function" && lpGet("oxSearchAllWs", false) === true;
   /** Live pages of the open workspace (or every workspace with {all: true}). */
-  const pages = (o = {}) => Object.values(map()).filter(p => p && p.id && !p.deletedAt && (o.all || visible(p)));
+  const pages = (o = {}) => vals().filter(p => p && p.id && !p.deletedAt && (o.all || visible(p)));
   const titleOf = p => (p && String(p.title || "").trim()) || IT("untitled", "Untitled");
   const byOrder = (a, b) => (a.order ?? 1e15) - (b.order ?? 1e15) || (a.createdAt || 0) - (b.createdAt || 0);
   const parentOk = p => p.parentId && get(p.parentId) && !get(p.parentId).deletedAt;
   const children = (id, o) => pages(o).filter(p => (id ? p.parentId === id : !parentOk(p))).sort(byOrder);
-  const descendants = id => { const out = []; const walk = pid => Object.values(map()).forEach(p => { if (p && p.parentId === pid && !out.includes(p)) { out.push(p); walk(p.id); } }); walk(id); return out; };
+  const descendants = id => { const out = []; const walk = pid => vals().forEach(p => { if (p && p.parentId === pid && !out.includes(p)) { out.push(p); walk(p.id); } }); walk(id); return out; };
   const ancestors = p => { const out = []; let c = p; const seen = new Set(); while (c && c.parentId && !seen.has(c.parentId)) { seen.add(c.parentId); c = get(c.parentId); if (c) out.unshift(c); } return out; };
 
   let saveTimer = null;
-  function persistNow() { clearTimeout(saveTimer); saveTimer = null; if (typeof saveSettings === "function") saveSettings(); }
+  function persistNow() { clearTimeout(saveTimer); saveTimer = null; if (w9p()) { W9P.flush(); if (typeof scheduleRender === "function") scheduleRender(); } else if (typeof saveSettings === "function") saveSettings(); }
   const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 400); };
   const touch = p => { p.updatedAt = Math.max(Date.now(), (p.updatedAt || 0) + 1); };
   /** Copy-on-write so the settings map always holds fresh objects (sync hashes compare JSON, so in place would also work). */
@@ -82,15 +85,15 @@ const AppflowyPages = (() => {
   }
   function restore(id) {
     const p = get(id); if (!p || !p.deletedAt) return 0;
-    Object.values(map()).forEach(k => { if (k && k.trashedWith === id) { k.deletedAt = null; delete k.trashedWith; touch(k); } });
+    vals().forEach(k => { if (k && k.trashedWith === id) { k.deletedAt = null; delete k.trashedWith; touch(k); } });
     p.deletedAt = null; delete p.trashedWith;
     if (p.parentId && (!get(p.parentId) || get(p.parentId).deletedAt)) p.parentId = null; // its parent is gone: back to the top level
     put(p); return 1;
   }
   function purge(id) {
     const m = ensureMap(); const p = m[id]; if (!p) return 0; let n = 0;
-    Object.values(m).forEach(k => { if (k && (k.trashedWith === id || (k.parentId === id && k.deletedAt))) { delete m[k.id]; n++; } });
-    Object.values(m).forEach(k => { if (k && k.parentId === id) { k.parentId = null; touch(k); } });
+    vals().forEach(k => { if (k && (k.trashedWith === id || (k.parentId === id && k.deletedAt))) { delete m[k.id]; n++; } });
+    vals().forEach(k => { if (k && k.parentId === id) { k.parentId = null; touch(k); } });
     delete m[id]; persistNow(); return n + 1;
   }
   /** Move a page under another page (null = top level) at index; refuses cycles. */
@@ -115,7 +118,7 @@ const AppflowyPages = (() => {
   /* Trash retention: pages deleted more than settings.trashDays ago are purged (like tasks). */
   if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(() => {
     const days = S.settings.trashDays || 90; const now = Date.now(); let n = 0;
-    Object.values(map()).forEach(p => { if (p && p.deletedAt && !p.trashedWith && now - p.deletedAt > days * 864e5) n += purge(p.id); });
+    vals().forEach(p => { if (p && p.deletedAt && !p.trashedWith && now - p.deletedAt > days * 864e5) n += purge(p.id); });
     return n;
   });
   // Unsaved page edits are written when the page is hidden or closed (js/fixes-data.js then flushes the storage backend).
@@ -605,7 +608,7 @@ const AppflowyPages = (() => {
       if (!route.startsWith("afpcover-")) return o.apply(this, arguments);
       const id = route.slice(9); const ph = ((window.W7D && W7D.uns && W7D.uns.results) || []).find(x => x.id === el.dataset.v); if (!ph || !IMG_SAFE(ph.url)) return;
       update(id, { cover: { kind: "url", v: ph.url, y: 50, credit: { author: ph.author, authorUrl: /^https:\/\/unsplash\.com\//.test(ph.authorUrl || "") ? ph.authorUrl : "https://unsplash.com", id: ph.id } } });
-      try { const key = ((TrellisStorage.meta.get("w7dUnsplash", {}) || {}).key); if (ph.dl && key && /^https:\/\/api\.unsplash\.com\//.test(ph.dl)) Promise.resolve(((window.W7D && W7D.test && W7D.test.fetch) || fetch)(ph.dl, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } })).catch(() => {}); } catch (x) {}
+      try { const key = ((TrellisStorage.meta.get("w7dUnsplash", {}) || {}).key); if (ph.dl && key && /^https:\/\/api\.unsplash\.com\//.test(ph.dl)) Promise.resolve(((window.W7D && W7D.test && W7D.test.fetch) || fetch)(ph.dl, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } })).catch(() => {}); else if (ph.dl && !key && window.W9P && W9P.unsplashPing) W9P.unsplashPing(ph.dl); } catch (x) {} // wave 9: through the sync server's Unsplash proxy
       closeModal();
     };
     ACT["w7d-uns-use"].afp = true;
@@ -634,7 +637,7 @@ const AppflowyPages = (() => {
     let m;
     if ((m = /^page-(.+)$/.exec(r))) { const p = get(m[1]); return p && !p.deletedAt && visible(p) ? { label: titleOf(p), icon: navIcon(p) } : null; }
     if ((m = /^taskpage-(.+)$/.exec(r))) { const t = S.tasks[m[1]]; return t && !t.deletedAt ? { label: t.title, icon: ic("done") } : null; }
-    if ((m = /^project-(.+)$/.exec(r))) { const p = Object.prototype.propertyIsEnumerable.call(S.projects, m[1]) ? S.projects[m[1]] : null; return p && !p.deletedAt ? { label: p.name, icon: p.icon ? iconHTML(p.icon) : ic("folder") } : null; }
+    if ((m = /^project-(.+)$/.exec(r))) { const p = Object.prototype.propertyIsEnumerable.call(S.projects, m[1]) ? S.projects[m[1]] : null; return p && !p.deletedAt && p.status !== "archived" && !p.sideHidden ? { label: p.name, icon: p.icon ? iconHTML(p.icon) : ic("folder") } : null; } // wave 9: archived and hidden projects stay out of Recent (TickTick #15, SP-A15)
     if ((m = /^filter-(.+)$/.exec(r))) { const f = (S.settings.filters || []).find(x => x.id === m[1]); return f ? { label: f.name, icon: f.icon ? iconHTML(f.icon) : ic("filter") } : null; }
     return null;
   }
@@ -730,7 +733,7 @@ const AppflowyPages = (() => {
     }, 0);
   });
   if (BODY.trash) BODY.trash = (orig => function () {
-    const tab = S.ui.trashTab || "tasks"; const tp = Object.values(map()).filter(p => p && p.deletedAt && !p.trashedWith && visible(p)).sort((a, b) => b.deletedAt - a.deletedAt);
+    const tab = S.ui.trashTab || "tasks"; const tp = vals().filter(p => p && p.deletedAt && !p.trashedWith && visible(p)).sort((a, b) => b.deletedAt - a.deletedAt);
     if (tab !== "pages") {
       const html = orig.apply(this, arguments);
       return html.replace(/(<div class="tabbar trash-bar">(?:<button[^>]*>[^<]*<\/button>)+)/, `$1<button class="" data-act="trash-tab" data-v="pages">${esc(IT("trashPages", "Pages ({n})", { n: tp.length }))}</button>`);

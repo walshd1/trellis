@@ -72,7 +72,7 @@
     if (!S.ready) return null;
     const list = recList(); const last = list[list.length - 1];
     if (last && last.label === label && Date.now() - last.at < 3000) return last; // one snapshot per action
-    const snap = { id: newId(), at: Date.now(), label: String(label || "Snapshot"), counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(allWorkspacesData()), data: clone({ tasks: S.tasks, projects: S.projects, settings: S.settings }) }; // clone (JSON) keeps every workspace
+    const snap = { id: newId(), at: Date.now(), label: String(label || "Snapshot"), counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(allWorkspacesData()), data: clone({ tasks: S.tasks, projects: S.projects, pages: S.pages || {}, settings: S.settings }) }; // clone (JSON) keeps every workspace (and document pages, wave 9)
     list.push(snap); recSave(list); dlog("info", "Recovery snapshot: " + snap.label);
     return snap;
   }
@@ -83,6 +83,7 @@
     ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace
     ownRecords(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
     S.tasks = tasks; S.projects = projects; S.settings = keepOtherWorkspaces("settings", Object.assign(defaultSettings(), d.settings || {}));
+    if (d.pages && typeof d.pages === "object") { if (window.W9P && W9P.replacePages) W9P.replacePages(d.pages); else S.settings.pages = Object.assign({}, S.settings.pages || {}, d.pages); } // document pages (js/wave9-pages.js)
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     persistSettings(); headKey = null; S.sel.clear(); scheduleRender();
   }
@@ -738,7 +739,7 @@
       e.preventDefault(); e.stopImmediatePropagation(); if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
       if (rows.includes(target)) { S.kb = rows.indexOf(target); rows.forEach(r => r.classList.toggle("kb", r === target)); }
       target.focus();
-    } else if (inList && (e.key === "ArrowLeft" || (vim && e.key === "h")) && !ae.closest(".seg, [role=radiogroup], [role=tablist], [data-gbar]")) { // Gantt bars use ←/→ themselves (js/ui-sp-vik.js)
+    } else if (inList && (e.key === "ArrowLeft" || (vim && e.key === "h")) && !ae.closest(".seg, [role=radiogroup], [role=tablist], [data-gbar], [data-afd-grid], [role=grid], .ProseMirror, [data-w9u-keys]")) { // Gantt bars and database grids use ←/→ themselves (js/ui-sp-vik.js, js/appflowy-db.js; wave 9)
       const n = $1("#side .nav.on") || $1("#side .nav"); if (!n) return; e.preventDefault(); e.stopImmediatePropagation(); n.focus();
     }
   }, true);

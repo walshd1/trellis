@@ -286,10 +286,12 @@ trellis.command("snooze-week", "Snooze a week", async t => {
   const IMG_OK = u => /^https:\/\/images\.unsplash\.com\/[A-Za-z0-9\-._~/?=&%:+,]+$/.test(String(u || ""));
   W.uns = { results: [], q: "" };
   async function unsSearch(q) {
-    const key = UNS().key; if (!key) { say("uns", IT("unsNeedKey", "Add your Unsplash access key first."), "err"); return; }
+    const key = UNS().key; const srv = !key && window.W9P && W9P.unsplashServer ? await W9P.unsplashServer() : null; // wave 9: the sync server's Unsplash proxy (operator key)
+    if (!key && !srv) { say("uns", IT("unsNeedKey", "Add your Unsplash access key first."), "err"); return; }
     W.busy.uns = true; W.uns.q = q; reUns();
     try {
-      const r = await (W.test.fetch || fetch)(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(q)}&per_page=12&orientation=landscape&content_filter=high`, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } });
+      const r = srv ? await (W.test.fetch || fetch)(`${srv.base}/v1/unsplash/search?query=${encodeURIComponent(q)}`, { headers: { Authorization: "Bearer " + srv.token } })
+        : await (W.test.fetch || fetch)(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(q)}&per_page=12&orientation=landscape&content_filter=high`, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } });
       if (r.status === 401 || r.status === 403) throw new Error(IT("unsBadKey", "Unsplash refused the access key."));
       if (!r.ok) throw new Error("HTTP " + r.status);
       const j = await r.json();
@@ -300,12 +302,12 @@ trellis.command("snooze-week", "Snooze a week", async t => {
   }
   function unsHTML(route) {
     if (!directNet()) return `<div class="w7d-uns"><div class="lbl">${esc(IT("unsTitle", "Photos from Unsplash"))}</div><p class="muted w7d-small">${esc(IT("unsPage", "Unsplash search needs the Trellis apps or the installed web app; this page can't reach Unsplash."))}</p></div>`;
-    const key = UNS().key; const th = window.UX && UX.themeOf ? UX.themeOf(route) || {} : {}; const cr = th.credit && String(th.bg || "") === "url:" + th.credit.url ? th.credit : null;
+    const ownKey = UNS().key; const key = ownKey || (window.W9P && W9P.unsplashReady && W9P.unsplashReady()); const th = window.UX && UX.themeOf ? UX.themeOf(route) || {} : {}; const cr = th.credit && String(th.bg || "") === "url:" + th.credit.url ? th.credit : null;
     return `<div class="w7d-uns"><div class="lbl">${esc(IT("unsTitle", "Photos from Unsplash"))}</div>
       ${cr ? `<p class="w7d-small w7d-uns-cur">${creditHTML(cr)}</p>` : ""}
       ${key ? `<form class="hstack w7d-uns-f" data-form="w7d-uns-q" data-route="${esc(route)}" autocomplete="off"><input class="ctl" name="q" value="${esc(W.uns.q || "")}" placeholder="${esc(IT("unsPh", "Search photos, e.g. mountains"))}" aria-label="${esc(IT("unsPh", "Search photos, e.g. mountains"))}"><button class="btn sm" ${W.busy.uns ? "disabled" : ""}>${esc(W.busy.uns ? IT("unsBusy", "Searching…") : IT("unsGo", "Search"))}</button></form>
         <div class="w7d-uns-grid">${W.uns.results.map(p => `<figure class="w7d-uns-p"><button type="button" class="ux-sw" data-act="w7d-uns-use" data-route="${esc(route)}" data-v="${esc(p.id)}" title="${esc(p.alt || p.author)}" aria-label="${esc(IT("unsUse", "Use this photo by {name}", { name: p.author }))}"><span class="ux-sw-img" style="background-image:url(&quot;${esc(p.thumb)}&quot;);background-size:cover"></span></button><figcaption class="w7d-small"><a href="${esc(withUtm(p.authorUrl))}" target="_blank" rel="noopener">${esc(p.author)}</a></figcaption></figure>`).join("")}</div>
-        <p class="muted w7d-small">${IT("unsPowered", "Photos from {unsplash}. The photographer is credited under the list.", { unsplash: `<a href="https://unsplash.com/?${UTM}" target="_blank" rel="noopener">Unsplash</a>` })} <button type="button" class="btn sm link" data-act="w7d-uns-forget">${esc(IT("unsForget", "Forget my key"))}</button></p>`
+        <p class="muted w7d-small">${IT("unsPowered", "Photos from {unsplash}. The photographer is credited under the list.", { unsplash: `<a href="https://unsplash.com/?${UTM}" target="_blank" rel="noopener">Unsplash</a>` })} ${ownKey ? `<button type="button" class="btn sm link" data-act="w7d-uns-forget">${esc(IT("unsForget", "Forget my key"))}</button>` : ""}</p>`
         : `<p class="muted w7d-small">${esc(IT("unsKeyHelp", "Search Unsplash with your own access key (free at unsplash.com/developers → New application → Access Key). It is kept on this device."))}</p><form class="hstack" data-form="w7d-uns-key" autocomplete="off"><input class="ctl" name="key" placeholder="${esc(IT("unsKeyPh", "Unsplash access key"))}" aria-label="${esc(IT("unsKeyPh", "Unsplash access key"))}"><button class="btn sm">${esc(IT("unsSave", "Save"))}</button></form>`}
       ${msgHTML("uns")}</div>`;
   }
@@ -326,6 +328,7 @@ trellis.command("snooze-week", "Snooze a week", async t => {
     else { const lt = Object.assign({}, S.settings.listThemes || {}); if (lt[route]) { lt[route] = Object.assign({}, lt[route], { credit }); S.settings.listThemes = lt; saveSettings(); } }
     // Unsplash API guideline: tell Unsplash the photo was used (download endpoint)
     const key = UNS().key; if (p.dl && key && /^https:\/\/api\.unsplash\.com\//.test(p.dl)) Promise.resolve((W.test.fetch || fetch)(p.dl, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } })).catch(() => {});
+    else if (p.dl && !key && window.W9P && W9P.unsplashPing) W9P.unsplashPing(p.dl); // wave 9: through the sync server
     reUns(); drawCredit();
   };
   function drawCredit() {

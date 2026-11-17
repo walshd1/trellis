@@ -257,26 +257,27 @@ if (typeof module !== "undefined") module.exports = W5B;
       const keep = r => wsOf(r) === iso;
       const settings = { areas: (full.settings.areas || []).filter(keep).map(stripWs) };
       if (confOf(iso).settings === "own") Object.assign(settings, pickPrefs(S.settings));
-      return { tasks: pick(full.tasks, keep), projects: pick(full.projects, keep), settings };
+      return { tasks: pick(full.tasks, keep), projects: pick(full.projects, keep), pages: pick(full.pages, keep), settings }; // document pages travel like tasks (wave 9)
     }
     const keep = r => !own.has(wsOf(r));
     const settings = Object.assign({}, full.settings, { areas: (full.settings.areas || []).filter(keep) });
     if (sp) PREF_KEYS.forEach(k => { if (k in sp) settings[k] = sp[k]; else delete settings[k]; });
-    return { tasks: pick(full.tasks, keep), projects: pick(full.projects, keep), settings };
+    return { tasks: pick(full.tasks, keep), projects: pick(full.projects, keep), pages: pick(full.pages, keep), settings };
   });
   let isoApplying = null;
   wrapGlobal("persistTask", orig => function (t, del) { if (isoApplying && t && !del && t.workspaceId !== isoApplying) t.workspaceId = isoApplying; return orig.apply(this, arguments); });
   wrapGlobal("persistProject", orig => function (p, del) { if (isoApplying && p && !del && p.workspaceId !== isoApplying) p.workspaceId = isoApplying; return orig.apply(this, arguments); });
+  wrapGlobal("persistPage", orig => function (g, del) { if (isoApplying && g && !del && g.workspaceId !== isoApplying) g.workspaceId = isoApplying; return orig.apply(this, arguments); });
   wrapGlobal("applySnapshot", orig => function (snap) {
     const iso = isIso(activeWs()) ? activeWs() : null; const own = isoIds(); const sp = sharedPrefsNow();
-    if (W.sandbox) return { putTasks: [], delTasks: [], putProjects: [], delProjects: [], settings: {} };
+    if (W.sandbox) return { putTasks: [], delTasks: [], putProjects: [], delProjects: [], putPages: [], delPages: [], settings: {} };
     if ((!iso && !own.size && !sp) || !snap) return orig.apply(this, arguments);
     const allAreas = () => (typeof allWorkspacesData === "function" ? allWorkspacesData().areas : S.settings.areas || []);
     if (iso) {
       const allowed = ["areas"].concat(confOf(iso).settings === "own" ? PREF_KEYS : []);
       const st = {}; Object.keys(snap.settings || {}).forEach(k => { if (allowed.includes(k)) st[k] = snap.settings[k]; });
       const areas = st.areas; delete st.areas;
-      const s2 = Object.assign({}, snap, { tasks: snap.tasks || {}, projects: snap.projects || {}, settings: st });
+      const s2 = Object.assign({}, snap, { tasks: snap.tasks || {}, projects: snap.projects || {}, pages: snap.pages || {}, settings: st });
       let r; isoApplying = iso; try { r = orig.call(this, s2); } finally { isoApplying = null; }
       if (Array.isArray(areas)) {
         const mine = areas.map(a => Object.assign(clone(a), { workspaceId: iso }));
@@ -292,7 +293,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     const st = Object.assign({}, snap.settings || {});
     if (own.size && Array.isArray(st.areas)) st.areas = st.areas.filter(keep).concat(allAreas().filter(a => !keep(a)));
     const before = sp ? pickPrefs(S.settings) : null;
-    const r = orig.call(this, Object.assign({}, snap, { tasks: filt(snap.tasks), projects: filt(snap.projects), settings: st }));
+    const r = orig.call(this, Object.assign({}, snap, { tasks: filt(snap.tasks), projects: filt(snap.projects), pages: filt(snap.pages), settings: st }));
     if (sp && OWN.shared) { const vals = confOf(OWN.id).values || {}; PREF_KEYS.forEach(k => { if (J(S.settings[k]) !== J(before[k])) { OWN.shared[k] = clone(S.settings[k]); if (k in vals) S.settings[k] = clone(vals[k]); } }); }
     return r;
   });
@@ -362,7 +363,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     return Object.assign(base, keep, { areas: [], people: [], filters: [], workspaces: [], inboxSections: [], syncedPlugins: [], bgPhotos: real.bgPhotos || [] });
   }
   function fillSandbox() {
-    S.tasks = {}; S.projects = {};
+    S.tasks = {}; S.projects = {}; S.pages = {}; // wave 9: document pages are a record collection too
     S.settings = sandboxSettings();
     try { if (typeof ACT.examples === "function") ACT.examples(); } catch (e) { console.error(e); }
     const extra = [["Sketch the garden plan", "next", ["home"]], ["Reply to the venue about dates", "waiting", []], ["Renew the passport", "next", ["errands"]]];

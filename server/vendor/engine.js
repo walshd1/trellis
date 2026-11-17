@@ -312,9 +312,20 @@ const Engine = (() => {
     const done = Object.assign({}, t, { prevStatus: t.status, status: "done", completedAt: at.getTime(), focused: false, percent: 100, updatedAt: now.getTime() });
     if (t.recurrence && t.recurrence.paused) return { task: done, next: null, ended: false, paused: true }; // paused series: no successor
     if (!t.recurrence || typeof Recur === "undefined") return { task: done, next: null, ended: false };
+    // Repeat modes (js/wave9-data.js): "byDate" (Super Productivity) adds each instance on its date whether or not the
+    // previous one is done, so completing adds nothing; "inPlace" (Vikunja) moves this same task's dates forward.
+    if (t.recurrence.mode === "byDate") return { task: done, next: null, ended: false, byDate: true };
     const r = Recur.next(t, { now, completedAt: at });
     if (!r || r.ended) return { task: done, next: null, ended: true };
+    if (t.recurrence.mode === "inPlace") return { task: advanceInPlace(t, r, now, at, newId), next: null, ended: false, inPlace: true };
     return { task: done, next: buildNext(t, r, now, newId), ended: false };
+  }
+  /** Vikunja repeat: the same task (same id, comments, relations, history) stays open with its dates moved to the next
+   *  occurrence; reminders, checklist and start move like a new instance would. lastDoneAt / doneCount record it. */
+  function advanceInPlace(t, r, now, at, newId) {
+    const nx = buildNext(t, r, now, newId);
+    return Object.assign({}, nx, { id: t.id, status: OPEN.has(t.status) ? t.status : "next", createdAt: t.createdAt, copiedFrom: t.copiedFrom || undefined,
+      relations: t.relations || [], comments: t.comments || [], timeSpent: t.timeSpent || 0, myDay: null, lastDoneAt: at.getTime(), doneCount: (t.doneCount || 0) + 1 });
   }
   /** The next live instance of a series from a Recur result `r` (dates, occurrence, reset checklist, shifted reminders). */
   function buildNext(t, r, now, newId) {
@@ -590,7 +601,7 @@ const Engine = (() => {
     followUpDue, notDueYet, clarifyQueue, staleItems, projectHasNextAction,
     HELD_PROJECT, projectHeld, heldByProject, tagHeld, tagDropped, isHeld, plannedDay, plannedBy,
     reviewInterval, addInterval, nextReviewDate, reviewDueDate, projectsDueForReview,
-    applyEditRules, computeRelStart, complete, buildNext, resumeNext, detachOccurrence, reopen, lifecycle, trashDaysLeft,
+    applyEditRules, computeRelStart, complete, buildNext, advanceInPlace, resumeNext, detachOccurrence, reopen, lifecycle, trashDaysLeft,
     RELATIONS, relate, unrelate, isBlocked, duplicateTask,
     parentOf, childrenOf, ancestorsOf, subtreeIds, nestTasks, duplicateTree,
     migrateTask, migrateProject, migrateTaskBuckets, migrateAll,

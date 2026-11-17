@@ -16,6 +16,9 @@ const { createCalDav } = require("./caldav");
 const { createIntegrations } = require("./integrations");
 const { createWebApp } = require("./webapp");
 const { createIcsFetcher } = require("./fetch-ics");
+const { createLinkPreview } = require("./link-preview");
+const { createUnsplash } = require("./unsplash");
+const Pages = require("./pages");
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
 
@@ -57,6 +60,8 @@ function createApp(config, opts = {}) {
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
   const integrations = createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || (typeof fetch === "function" ? fetch : null) });
   const mcp = createMcpHandler(service, { integrations });
+  const linkPreview = createLinkPreview(config, icsFetcher); // wave 9: link cards (same SSRF-safe fetch as calendar feeds)
+  const unsplash = createUnsplash(config, { fetchImpl: opts.fetch || (typeof fetch === "function" ? fetch : null) }); // wave 9: operator-key proxy
   const caldav = createCalDav(service, config, clock);
   const webapp = createWebApp(config.webDir || null);
   const broker = createBroker(service, config, clock);
@@ -109,7 +114,33 @@ function createApp(config, opts = {}) {
     if (match >= 0) return { ns: presented.toString("hex"), kind: "full" };
     const e = await store.lookupSecret(m[1]);
     if (e && e.kind === "capture" && nsSet.has(e.ns)) return { ns: e.ns, kind: "capture" };
+    // wave 9: in-app API tokens with scopes (read / write / capture), optional project limits and an expiry
+    if (e && e.kind === "api" && nsSet.has(e.ns)) {
+      if (e.expiresAt && Date.parse(e.expiresAt) <= clock().getTime()) return null;
+      return { ns: e.ns, kind: "api", id: e.id, scopes: Array.isArray(e.scopes) ? e.scopes : [], projects: Array.isArray(e.projects) ? e.projects : [] };
+    }
     return null;
+  }
+  /* ---- API token scopes (wave 9, Vikunja-style API tokens) ----
+     read: GET/HEAD of tasks, projects, areas, sections, search, pages, attachments, the snapshot, link previews, Unsplash search
+     (fetch-ics stays with full tokens).
+     write: everything else on those (and PUT /v1/data, which also needs read). capture: POST /v1/capture (write includes it).
+     Token management, secret URLs, capture tokens and integrations stay with the server-config (full) tokens.
+     A token limited to projects sees and changes only those projects and their tasks (capture still lands in the Inbox). */
+  const API_SCOPES = ["read", "write", "capture"];
+  const LIMITED_OK = new Set(["tasks", "projects", "search", "capture"]);
+  function checkScope(auth, M, seg) {
+    if (auth.kind !== "api") return;
+    const has = s => auth.scopes.includes(s);
+    const top = seg[0] || "";
+    const deny = msg => { throw new HttpError(403, msg || "this API token is not allowed to do that"); };
+    if (auth.projects.length && !LIMITED_OK.has(top)) deny("this API token is limited to some projects: it can use /v1/tasks, /v1/projects, /v1/search and /v1/capture only");
+    if (top === "capture" && M === "POST" && seg.length === 1) { if (!has("capture") && !has("write")) deny("this API token has no capture permission"); return; }
+    const readish = ["tasks", "projects", "areas", "sections", "search", "pages", "attachments", "data", "link-preview", "unsplash"];
+    if (!readish.includes(top)) deny("API tokens can't manage tokens, secret addresses or integrations; use the server's own token");
+    const write = !(M === "GET" || M === "HEAD") && !(top === "unsplash" && seg[1] === "download");
+    if (!has("read") && (!write || top === "data")) deny("this API token has no read permission");
+    if (write && !has("write")) deny("this API token has no write permission");
   }
   /** Path-secret auth (calendar, MCP, broker). The owning token must still be configured. */
   async function secretNs(secret, kind) {
@@ -127,9 +158,14 @@ function createApp(config, opts = {}) {
     const now = () => clock();
 
     if (auth.kind === "capture" && !(seg[0] === "capture" && seg.length === 1 && M === "POST")) throw new HttpError(403, "capture-only token: accepted on POST /v1/capture only");
+    checkScope(auth, M, seg);
+    const lim = auth.kind === "api" && auth.projects.length ? new Set(auth.projects) : null; // project-limited API token
+    const limTask = t => { if (lim && !(t && lim.has(t.projectId))) throw new HttpError(404, "task not found"); return t; };
+    const limProject = id => { if (lim && !lim.has(id)) throw new HttpError(404, "project not found"); };
 
     // ---- snapshot sync ----
     if (seg[0] === "data" && seg.length === 1) {
+      if (M === "PUT" && auth.kind === "api" && !auth.scopes.includes("read")) throw new HttpError(403, "syncing the whole library needs the read and write permissions");
       if (M === "GET" || M === "HEAD") {
         const { snapshot, etag } = await service.getData(ns);
         const inm = req.headers["if-none-match"];
@@ -151,7 +187,8 @@ function createApp(config, opts = {}) {
       if (seg.length === 1 && M === "GET") {
         if (q.status && !T.STATUSES.includes(q.status)) throw new HttpError(400, "unknown status");
         const { snapshot } = await service.getPlain(ns);
-        const list = T.listTasks(snapshot, { query: q.query || "", status: q.status || null, all: truthy(q.all), deleted: truthy(q.deleted), projectId: q.projectId === undefined ? undefined : q.projectId || null, workspace: q.workspace });
+        let list = T.listTasks(snapshot, { query: q.query || "", status: q.status || null, all: truthy(q.all), deleted: truthy(q.deleted), projectId: q.projectId === undefined ? undefined : q.projectId || null, workspace: q.workspace });
+        if (lim) list = list.filter(t => lim.has(t.projectId));
         return send(res, 200, { tasks: list.slice(offset, offset + limit), total: list.length, limit, offset });
       }
       if (seg.length === 1 && M === "POST") {
@@ -165,6 +202,7 @@ function createApp(config, opts = {}) {
           else fields = { title: body.title.trim() };
           const extra = T.cleanTaskFields(props, { allowTitle: false });
           if ("status" in extra) explicitStatus = true;
+          if (lim) { const pid = extra.projectId !== undefined ? extra.projectId : fields.projectId; if (!pid) extra.projectId = auth.projects[0]; else if (!lim.has(pid)) throw new HttpError(403, "this API token can't add tasks to that project"); }
           const task = T.createTask(s, Object.assign(fields, extra), n, { explicitStatus: !!explicitStatus });
           return { task, parsed };
         });
@@ -174,29 +212,30 @@ function createApp(config, opts = {}) {
       const id = seg[1];
       if (seg.length === 2 && (M === "GET" || M === "HEAD")) {
         const { snapshot } = await service.getPlain(ns);
-        const t = T.getTask(snapshot, id, { includeDeleted: truthy(q.deleted) });
+        const t = limTask(T.getTask(snapshot, id, { includeDeleted: truthy(q.deleted) }));
         return send(res, 200, t, { ETag: etagOf(JSON.stringify(t)) });
       }
       if (seg.length === 2 && M === "PATCH") {
         const body = await readJson(req, config.maxJsonBody);
         const ifMatch = req.headers["if-match"];
         const r = await service.mutate(ns, (s, n) => {
-          const cur = T.getTask(s, id);
+          const cur = limTask(T.getTask(s, id));
+          if (lim && body && body.projectId !== undefined && !lim.has(body.projectId)) throw new HttpError(403, "this API token can't move tasks to that project");
           if (ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== etagOf(JSON.stringify(cur))) throw new HttpError(412, "task changed since it was read (If-Match mismatch)");
           return T.patchTask(s, id, body, n);
         });
         return send(res, 200, r.task, Object.assign({ ETag: etagOf(JSON.stringify(r.task)) }, r.next ? { "X-Trellis-Next-Task-Id": r.next.id } : {}));
       }
       if (seg.length === 2 && M === "DELETE") {
-        const t = await service.mutate(ns, (s, n) => T.deleteTask(s, id, n));
+        const t = await service.mutate(ns, (s, n) => { if (lim) limTask(T.getTask(s, id)); return T.deleteTask(s, id, n); });
         return send(res, 200, { ok: true, task: t });
       }
       if (seg.length === 3 && M === "POST" && seg[2] === "complete") {
-        const r = await service.mutate(ns, (s, n) => T.completeTask(s, id, n));
+        const r = await service.mutate(ns, (s, n) => { if (lim) limTask(T.getTask(s, id)); return T.completeTask(s, id, n); });
         return send(res, 200, r);
       }
       if (seg.length === 3 && M === "POST" && seg[2] === "archive") {
-        const t = await service.mutate(ns, (s, n) => T.archiveTask(s, id, n));
+        const t = await service.mutate(ns, (s, n) => { if (lim) limTask(T.getTask(s, id)); return T.archiveTask(s, id, n); });
         return send(res, 200, t);
       }
       throw new HttpError(404, "not found");
@@ -208,15 +247,18 @@ function createApp(config, opts = {}) {
       const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
       if (seg.length === 1 && M === "GET") {
         const { snapshot } = await service.getPlain(ns);
-        const list = T.listProjects(snapshot, { deleted: truthy(q.deleted), query: q.query || "", workspace: q.workspace });
+        let list = T.listProjects(snapshot, { deleted: truthy(q.deleted), query: q.query || "", workspace: q.workspace });
+        if (lim) list = list.filter(p => lim.has(p.id));
         return send(res, 200, { projects: list.slice(offset, offset + limit), total: list.length, limit, offset });
       }
       if (seg.length === 1 && M === "POST") {
+        if (lim) throw new HttpError(403, "this API token is limited to some projects and can't create projects");
         const body = await readJson(req, config.maxJsonBody);
         const p = await service.mutate(ns, (s, n) => T.createProject(s, body, n));
         return send(res, 201, p, { ETag: etagOf(JSON.stringify(p)) });
       }
       const id = seg[1];
+      if (seg.length >= 2) limProject(id);
       if (seg.length === 2 && (M === "GET" || M === "HEAD")) {
         const { snapshot } = await service.getPlain(ns);
         const pr = T.getProject(snapshot, id, { includeDeleted: truthy(q.deleted) });
@@ -240,11 +282,17 @@ function createApp(config, opts = {}) {
     }
 
     if (seg[0] === "search" && seg.length === 1 && M === "GET") {
-      const lim = (v, d) => Math.min(1000, Math.max(1, parseInt(v, 10) || d));
-      const base = lim(q.limit, 50), off = Math.max(0, parseInt(q.offset, 10) || 0);
+      const clamp = (v, d) => Math.min(1000, Math.max(1, parseInt(v, 10) || d));
+      const base = clamp(q.limit, 50), off = Math.max(0, parseInt(q.offset, 10) || 0);
+      if (lim) { // project-limited token: search only inside its projects
+        const { snapshot } = await service.getPlain(ns); const query = q.query || q.q || "";
+        const tasks = T.listTasks(snapshot, { query, all: true }).filter(t => lim.has(t.projectId)); const projects = T.listProjects(snapshot, { query }).filter(p => lim.has(p.id));
+        const tl = clamp(q.taskLimit, base), to = Math.max(0, parseInt(q.taskOffset, 10) || off), pl = clamp(q.projectLimit, base), po = Math.max(0, parseInt(q.projectOffset, 10) || off);
+        return send(res, 200, { query, tasks: tasks.slice(to, to + tl), projects: projects.slice(po, po + pl), taskTotal: tasks.length, projectTotal: projects.length, taskLimit: tl, taskOffset: to, projectLimit: pl, projectOffset: po });
+      }
       return send(res, 200, await service.search(ns, {
-        query: q.query || q.q || "", taskLimit: lim(q.taskLimit, base), taskOffset: Math.max(0, parseInt(q.taskOffset, 10) || off),
-        projectLimit: lim(q.projectLimit, base), projectOffset: Math.max(0, parseInt(q.projectOffset, 10) || off),
+        query: q.query || q.q || "", taskLimit: clamp(q.taskLimit, base), taskOffset: Math.max(0, parseInt(q.taskOffset, 10) || off),
+        projectLimit: clamp(q.projectLimit, base), projectOffset: Math.max(0, parseInt(q.projectOffset, 10) || off),
       }));
     }
 
@@ -282,6 +330,63 @@ function createApp(config, opts = {}) {
       }
       const r = await service.capture(ns, { text, attachment, captureId: fields.captureId ?? null, recordedAt: fields.recordedAt ?? null });
       return send(res, r.replayed ? 200 : 201, r.replayed ? Object.assign({ replayed: true }, r.task) : r.task);
+    }
+
+    // ---- document pages (wave 9; read-only REST view of snapshot.pages, src/pages.js) ----
+    if (seg[0] === "pages") {
+      if (M !== "GET" && M !== "HEAD") throw new HttpError(405, "pages are read-only over REST; edit them in the app");
+      const { snapshot } = await service.getPlain(ns);
+      if (seg.length === 1) {
+        const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
+        const list = Pages.listPages(snapshot, { workspace: q.workspace, query: q.query || "", deleted: truthy(q.deleted), body: truthy(q.body) });
+        return send(res, 200, { pages: list.slice(offset, offset + limit), total: list.length, limit, offset });
+      }
+      if (seg.length === 2) { const pg = Pages.getPage(snapshot, decodeURIComponent(seg[1]), { includeDeleted: truthy(q.deleted) }); return send(res, 200, pg, { ETag: etagOf(JSON.stringify(pg)) }); }
+      throw new HttpError(404, "not found");
+    }
+
+    // ---- in-app API tokens (wave 9): named, scoped (read / write / capture), optional project limits and expiry ----
+    if (seg[0] === "api-tokens") {
+      if (seg.length === 1 && M === "POST") {
+        const body = await readJson(req, config.maxJsonBody);
+        const label = typeof body.label === "string" ? body.label.trim().slice(0, 100) : "";
+        if (!label) throw new HttpError(400, "send a `label` (a name for the token)");
+        const scopes = [...new Set(Array.isArray(body.scopes) ? body.scopes : [])];
+        if (!scopes.length || scopes.some(s => !API_SCOPES.includes(s))) throw new HttpError(400, "`scopes` must list one or more of read, write, capture");
+        const projects = [...new Set(Array.isArray(body.projects) ? body.projects : [])];
+        if (projects.some(x => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(x)) || projects.length > 100) throw new HttpError(400, "`projects` must be a list of project ids");
+        let expiresAt = null;
+        if (body.expiresAt != null && body.expiresAt !== "") { const t = Date.parse(body.expiresAt); if (!Number.isFinite(t)) throw new HttpError(400, "`expiresAt` must be a date"); expiresAt = new Date(t).toISOString(); }
+        else if (body.expiresInDays != null) { const d = Number(body.expiresInDays); if (!(d > 0 && d <= 3650)) throw new HttpError(400, "`expiresInDays` must be 1-3650"); expiresAt = new Date(clock().getTime() + d * 864e5).toISOString(); }
+        if (expiresAt && Date.parse(expiresAt) <= clock().getTime()) throw new HttpError(400, "the expiry date is in the past");
+        const { secret, entry } = await store.createSecret(ns, "api", { label, prefix: "tapi_", max: 50, extra: { scopes, projects, expiresAt } });
+        return send(res, 201, { id: entry.id, token: secret, label: entry.label, scopes, projects, expiresAt, createdAt: entry.createdAt });
+      }
+      if (seg.length === 1 && M === "GET") {
+        const api = await store.listSecrets(ns, "api"); const cap = await store.listSecrets(ns, "capture");
+        return send(res, 200, { tokens: api.map(t => Object.assign({ kind: "api" }, t)).concat(cap.map(t => Object.assign({ kind: "capture", scopes: ["capture"], projects: [], expiresAt: null }, t))) });
+      }
+      if (seg.length === 2 && M === "DELETE") {
+        const n = (await store.revokeSecret(ns, "api", seg[1])) + (await store.revokeSecret(ns, "capture", seg[1]));
+        if (!n) throw new HttpError(404, "token not found");
+        return send(res, 200, { ok: true });
+      }
+      throw new HttpError(404, "not found");
+    }
+
+    // ---- link previews for the app's link cards (wave 9; SSRF-safe like fetch-ics) ----
+    if (seg[0] === "link-preview" && seg.length === 1) {
+      if (M !== "GET") throw new HttpError(405, "method not allowed");
+      try { return send(res, 200, await linkPreview.preview(q.url), { "Cache-Control": "private, max-age=3600" }); }
+      catch (e) { if (e instanceof HttpError) return send(res, e.status, { error: e.message }); throw e; }
+    }
+
+    // ---- Unsplash proxy with the operator's key (wave 9) ----
+    if (seg[0] === "unsplash") {
+      if (seg.length === 1 && M === "GET") return send(res, 200, { available: unsplash.available() });
+      if (seg.length === 2 && seg[1] === "search" && M === "GET") return send(res, 200, await unsplash.search(q.query || q.q, q.page), { "Cache-Control": "private, max-age=600" });
+      if (seg.length === 2 && seg[1] === "download" && M === "POST") { const body = await readJson(req, config.maxJsonBody); return send(res, 200, await unsplash.download(body.url)); }
+      throw new HttpError(404, "not found");
     }
 
     // ---- capture-only tokens ----

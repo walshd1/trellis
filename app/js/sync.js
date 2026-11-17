@@ -107,7 +107,7 @@ const TrellisSync = (() => {
     const tombstones = {}; Object.entries(meta.tombstones || {}).forEach(([id, ts]) => { if (now - ts <= TTL) tombstones[id] = ts; });
     pruneSettingsTombs(stombs, now);
     const snapshot = { format: FORMAT, version: VERSION, deviceId: meta.deviceId || "unknown", deviceName: meta.deviceName || "", savedAt: now,
-      tasks: clone(state.tasks || {}), projects: clone(state.projects || {}), tombstones, settings, settingsMeta, settingsTombstones: stombs };
+      tasks: clone(state.tasks || {}), projects: clone(state.projects || {}), pages: clone(state.pages || {}), tombstones, settings, settingsMeta, settingsTombstones: stombs };
     return { snapshot, meta: Object.assign({}, meta, { settingsTrack: track, settingsTombstones: stombs, tombstones }) };
   }
   function pruneSettingsTombs(stombs, now) { Object.keys(stombs).forEach(k => { Object.keys(stombs[k] || {}).forEach(id => { if (now - stombs[k][id] > TTL) delete stombs[k][id]; }); if (!Object.keys(stombs[k] || {}).length) delete stombs[k]; }); }
@@ -144,28 +144,112 @@ const TrellisSync = (() => {
     if (dx !== dy) return dx ? x : y;
     return J(x) >= J(y) ? x : y;
   }
+  /* ---------- document pages: block-level merge (js/wave9-pages.js) ----------
+     A page body is split into merge units: a block with a trailing ` ^id` (appflowy-editor block id) is identified by that id;
+     any other block (paragraph, list item, heading, table, code fence, callout, toggle, column group…) by a hash of its
+     Markdown plus its occurrence number, so an edit is "remove the old block, add the new one". page.blk = {unitId: stamp}
+     records when this device added (+ms) or removed (-ms) a unit (stampPageBlocks, called when a page is saved). Two live
+     copies of a page merge unit by unit: units only one side has are kept unless the other side removed them later; an
+     explicit-id unit edited on both sides takes the newer stamp. When both sides rewrote the same block (each removed it
+     and added its own text) the newest whole page wins, as before. */
+  const BID_RE = /\s\^([a-z0-9]{4,12})\s*$/;
+  const LIST_LINE = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/;
+  function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+  /** Body → [{id, md, sep, explicit}] (sep = the newlines before the unit). */
+  function pageUnits(body) {
+    const L = String(body || "").replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
+    const raw = []; let cur = null; let blank = 0;
+    const open = ln => { cur = { lines: [ln], sep: raw.length ? "\n".repeat(blank + 1) : "\n".repeat(blank) }; raw.push(cur); blank = 0; };
+    for (let i = 0; i < L.length; i++) {
+      const ln = L[i];
+      if (!ln.trim()) { cur = null; blank++; continue; }
+      let m, end = -1;
+      if ((m = /^\s*(`{3,}|~{3,})/.exec(ln))) { const f = m[1]; const re = new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$"); for (let j = i + 1; j < L.length; j++) if (re.test(L[j])) { end = j; break; } if (end < 0) end = L.length - 1; }
+      else if (/^\s*\$\$/.test(ln) && !/^\s*\$\$.+\$\$\s*$/.test(ln)) { for (let j = i + 1; j < L.length; j++) if (/\$\$/.test(L[j])) { end = j; break; } if (end < 0) end = L.length - 1; }
+      else if (/^\s*<details\b/i.test(ln) && !/<\/details>\s*$/i.test(ln)) { let d = 0; for (let j = i + 1; j < L.length; j++) { if (/^\s*<details\b/i.test(L[j]) && !/<\/details>\s*$/i.test(L[j])) d++; else if (/^\s*<\/details>\s*$/i.test(L[j])) { if (d) d--; else { end = j; break; } } } if (end < 0) end = L.length - 1; }
+      else if ((m = /^(:{3,})\s*[a-z]+\s*$/i.exec(ln))) { const n = m[1].length; let d = 0; for (let j = i + 1; j < L.length; j++) { const mm = /^(:{3,})\s*([a-z]*)\s*$/i.exec(L[j]); if (!mm || mm[1].length !== n) continue; if (mm[2]) d++; else if (d) d--; else { end = j; break; } } if (end < 0) end = L.length - 1; }
+      if (end >= 0) { open(L.slice(i, end + 1).join("\n")); cur.done = true; cur = null; i = end; continue; }
+      const isItem = LIST_LINE.test(ln), isHead = /^#{1,6}\s/.test(ln);
+      if (!cur || cur.done || isItem || isHead || (cur.item && !/^\s/.test(ln))) { open(ln); cur.item = isItem; }
+      else cur.lines.push(ln);
+      if (isHead || BID_RE.test(ln)) cur.done = true;
+    }
+    const seen = {}, ids = new Set();
+    return raw.map(r => {
+      const md = r.lines.join("\n").replace(/[ \t]+$/gm, "");
+      const last = md.split("\n").pop(); const m = BID_RE.exec(last);
+      let id = m ? "b" + m[1] : null;
+      if (!id || ids.has(id)) { const k = (seen[md] = (seen[md] || 0) + 1) - 1; id = "h" + fnv(md) + "." + k; }
+      ids.add(id);
+      return { id, md, sep: r.sep, explicit: id[0] === "b" };
+    });
+  }
+  const joinUnits = us => us.map((u, i) => (i ? (u.sep && u.sep.length ? u.sep : "\n\n") : u.sep || "") + u.md).join("");
+  /** blk after a local save: units added (+now) or removed (-now) since the previous body; stamps older than the TTL drop. */
+  function stampPageBlocks(oldBody, newBody, blk, now = Date.now()) {
+    const out = Object.assign({}, blk || {});
+    if (String(oldBody || "") !== String(newBody || "")) {
+      const o = new Map(pageUnits(oldBody).map(u => [u.id, u.md])); const n = pageUnits(newBody); const nIds = new Set(n.map(u => u.id));
+      n.forEach(u => { if (!o.has(u.id) || o.get(u.id) !== u.md) out[u.id] = now; });
+      o.forEach((md, id) => { if (!nIds.has(id)) out[id] = -now; });
+    }
+    Object.keys(out).forEach(k => { if (typeof out[k] !== "number" || !isFinite(out[k]) || now - Math.abs(out[k]) > TTL) delete out[k]; });
+    return out;
+  }
+  function mergeBlk(a, b) { const o = Object.assign({}, a || {}); Object.entries(b || {}).forEach(([k, v]) => { if (typeof v === "number" && (!(k in o) || Math.abs(v) > Math.abs(o[k]))) o[k] = v; }); return o; }
+  /** Two live copies of one page → the block-merged page, or null when only the newest whole page will do. */
+  function mergePageBodies(x, y) {
+    if (!x.blk && !y.blk) return null; // never edited block-aware on either side
+    const w = pick(x, y), o = w === x ? y : x;
+    const sw = w.blk || {}, so = o.blk || {}; const st = (m, id) => num(m[id]);
+    if (String(w.body || "") === String(o.body || "")) return Object.assign(clone(w), { blk: mergeBlk(sw, so) });
+    const uw = pageUnits(w.body), uo = pageUnits(o.body); const mw = new Map(uw.map(u => [u.id, u])), mo = new Map(uo.map(u => [u.id, u]));
+    // the same block rewritten on both sides (each removed it at a different time and added its own units): no block merge
+    const bothDel = Object.keys(sw).some(id => sw[id] < 0 && num(so[id]) < 0 && sw[id] !== so[id]);
+    if (bothDel && uw.some(u => !mo.has(u.id) && st(sw, u.id) > 0) && uo.some(u => !mw.has(u.id) && st(so, u.id) > 0)) return null;
+    const res = [];
+    uw.forEach(u => {
+      const v = mo.get(u.id);
+      if (v) { res.push(u.explicit && v.md !== u.md && Math.abs(st(so, u.id)) > Math.abs(st(sw, u.id)) ? Object.assign({}, v, { sep: u.sep }) : u); return; }
+      if (st(so, u.id) < 0 && -st(so, u.id) > st(sw, u.id)) return; // removed on the other side after it was added here
+      res.push(u);
+    });
+    uo.forEach((u, i) => {
+      if (mw.has(u.id)) return;
+      if (st(sw, u.id) < 0 && -st(sw, u.id) >= st(so, u.id)) return; // removed here after the other side added it
+      let at = 0; for (let k = i - 1; k >= 0; k--) { const j = res.findIndex(r => r.id === uo[k].id); if (j >= 0) { at = j + 1; break; } }
+      const ins = Object.assign({}, u); if (at === 0) { ins.sep = res.length ? (res[0].sep || "") : ins.sep; if (res.length) res[0] = Object.assign({}, res[0], { sep: "\n\n" }); }
+      res.splice(at, 0, ins);
+    });
+    return Object.assign(clone(w), { body: joinUnits(res), blk: mergeBlk(sw, so), updatedAt: Math.max(num(x.updatedAt), num(y.updatedAt)) });
+  }
+  /** pick() for pages: two differing live copies merge block by block when they can. */
+  function pickPage(x, y) {
+    if (!x || !y || x.deletedAt || y.deletedAt || J(x) === J(y)) return pick(x, y);
+    return mergePageBodies(x, y) || pick(x, y);
+  }
   function validSnapshot(s) { return !!s && typeof s === "object" && s.format === FORMAT && typeof s.version === "number" && s.version <= VERSION && s.tasks && typeof s.tasks === "object"; }
   function parseSnapshot(text) {
     let s; try { s = typeof text === "string" ? JSON.parse(text) : text; } catch (e) { throw { code: "bad_file", message: "Not valid JSON" }; }
     if (!validSnapshot(s)) throw { code: "bad_file", message: s && s.format === FORMAT ? "Made by a newer version of Trellis" : "Not a Trellis sync file" };
-    return Object.assign({ projects: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, s);
+    return Object.assign({ projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, s);
   }
   /** Merge snapshot b into a. opts {now, since}: since = last successful sync on this device (counts true conflicts). Stats are relative to a. */
   function mergeSnapshots(a, b, opts = {}) {
     const now = opts.now || Date.now(); const since = opts.since;
-    a = Object.assign({ tasks: {}, projects: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, a || {});
-    b = Object.assign({ tasks: {}, projects: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, b || {});
+    a = Object.assign({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, a || {});
+    b = Object.assign({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, b || {});
     const out = { format: FORMAT, version: VERSION, deviceId: a.deviceId || b.deviceId, deviceName: a.deviceName || "", savedAt: Math.max(num(a.savedAt), num(b.savedAt)),
-      tasks: {}, projects: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} };
+      tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} };
     const stats = { added: 0, updated: 0, removed: 0, conflicts: 0, conflictIds: [] };
     [a.tombstones, b.tombstones].forEach(tb => Object.entries(tb || {}).forEach(([id, ts]) => { if (now - ts <= TTL) out.tombstones[id] = Math.max(out.tombstones[id] || 0, ts); }));
-    ["tasks", "projects"].forEach(col => {
+    ["tasks", "projects", "pages"].forEach(col => {
       const A = a[col] || {}, B = b[col] || {};
       new Set([...Object.keys(A), ...Object.keys(B)]).forEach(id => {
-        const x = A[id], y = B[id]; const w = pick(x, y);
+        const x = A[id], y = B[id]; const w = col === "pages" ? pickPage(x, y) : pick(x, y);
         const tomb = out.tombstones[id];
         const keep = !tomb || (w.deletedAt ? opTime(w) > tomb : liveSurvives(w, tomb, null));
-        if (x && y && J(x) !== J(y) && since != null && num(x.updatedAt) > since && num(y.updatedAt) > since) { stats.conflicts++; stats.conflictIds.push(id); }
+        if (x && y && J(x) !== J(y) && (w === x || w === y) && since != null && num(x.updatedAt) > since && num(y.updatedAt) > since) { stats.conflicts++; stats.conflictIds.push(id); }
         if (keep) {
           out[col][id] = clone(w);
           if (col === "tasks") { if (!x) stats.added++; else if (w === y && J(x) !== J(y)) stats.updated++; }
@@ -215,9 +299,9 @@ const TrellisSync = (() => {
   }
   /** Pure: what to write locally so `state` matches `merged`. */
   function planApply(state, merged, opts = {}) {
-    const plan = { putTasks: [], delTasks: [], putProjects: [], delProjects: [], settings: {} }; const skip = opts.skip || [];
+    const plan = { putTasks: [], delTasks: [], putProjects: [], delProjects: [], putPages: [], delPages: [], settings: {} }; const skip = opts.skip || [];
     const tb = merged.tombstones || {};
-    [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"]].forEach(([col, put, del]) => {
+    [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([col, put, del]) => {
       const L = state[col] || {}, M = merged[col] || {};
       Object.keys(M).forEach(id => { if (J(L[id]) !== J(M[id])) plan[put].push(clone(M[id])); });
       Object.keys(L).forEach(id => { if (!M[id]) plan[del].push([id, tb[id] || Date.now()]); });
@@ -313,7 +397,7 @@ const TrellisSync = (() => {
     for (let attempt = 0; ; attempt++) {
       const { snapshot: remote, etag } = (await client.pull()) || {};
       let remoteSnap = null;
-      if (remote && (isEnvelope(remote) || (remote.tasks && Object.keys(remote.tasks).length) || (remote.projects && Object.keys(remote.projects).length) || remote.settings && Object.keys(remote.settings).length)) {
+      if (remote && (isEnvelope(remote) || (remote.tasks && Object.keys(remote.tasks).length) || (remote.projects && Object.keys(remote.projects).length) || (remote.pages && Object.keys(remote.pages).length) || remote.settings && Object.keys(remote.settings).length)) {
         remoteSnap = parseSnapshot(await codec.decode(isEnvelope(remote) ? JSON.stringify(remote) : JSON.stringify(Object.assign({ format: FORMAT, version: VERSION }, remote))));
       }
       let merged = local, conflicts = 0, conflictIds = [];
@@ -486,6 +570,7 @@ const TrellisSync = (() => {
   }
 
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
+    pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     runFileSync, runServerSync, runProvider, MemoryTransport,
     ENC_FORMAT, ENC_ITER, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
     providers, registerSyncProvider };
@@ -514,7 +599,7 @@ function defaultDeviceName() {
 }
 /** Write a merged snapshot into the live state and storage without bumping updatedAt. Returns the apply plan. */
 /** Live state for sync: every workspace's records (js/org-extra.js keeps other workspaces' records hidden in S). */
-function syncLiveState() { return typeof wsFullState === "function" ? wsFullState() : { tasks: S.tasks, projects: S.projects, settings: S.settings }; }
+function syncLiveState() { return typeof wsFullState === "function" ? wsFullState() : { tasks: S.tasks, projects: S.projects, pages: S.pages || {}, settings: S.settings }; }
 function applySnapshot(snapshot) {
   const TS0 = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   const plan = TrellisSync.planApply(syncLiveState(), snapshot, { skip: TrellisSync.skippedKeys(TS0 ? TS0.meta.get("syncGroups", null) : null) });
@@ -522,6 +607,11 @@ function applySnapshot(snapshot) {
   plan.delTasks.forEach(([id, ts]) => { delete S.tasks[id]; persistTask({ id, deletedAt: ts }, true); });
   plan.putProjects.forEach(p => { S.projects[p.id] = p; persistProject(p); });
   plan.delProjects.forEach(([id, ts]) => { delete S.projects[id]; persistProject({ id, deletedAt: ts }, true); });
+  if (typeof persistPage === "function") { // document pages (js/wave9-pages.js)
+    if (!S.pages) S.pages = {};
+    plan.putPages.forEach(g => { S.pages[g.id] = g; persistPage(g); });
+    plan.delPages.forEach(([id, ts]) => { delete S.pages[id]; persistPage({ id, deletedAt: ts }, true); });
+  }
   if (Object.keys(plan.settings).length) { Object.assign(S.settings, plan.settings); persistSettings(); }
   const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   if (TS) { const m = TrellisSync.trackAfterApply(TS.meta.all(), snapshot); ["settingsTrack", "settingsTombstones", "tombstones"].forEach(k => TS.meta.set(k, m[k])); }

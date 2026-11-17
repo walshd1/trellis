@@ -629,6 +629,7 @@ AFTER.push(m => {
 COMPLETE_HOOKS.push((t, next) => {
   if (next) { next.tsd = {}; next.timeSpent = 0; next.estWarned = false; saveTask(next); }
   const tr = S.settings.tracking; if (!tr || tr.taskId !== t.id) return;
+  if (S.settings.keepTrackingOnDone) return; // Super Productivity option (js/wave9-data.js, SP-TT05): the timer keeps running
   if (S.settings.autoStartNext) {
     const nxt = all().filter(x => isOpen(x) && x.myDay === today() && x.id !== t.id && x.status !== "reference").sort(byDefault)[0];
     if (nxt) { spStart(nxt.id, { silent: true }); toast(I7("t.Nowtracking", "Now tracking “{title}”", { title: nxt.title.slice(0, 40) })); return; }
