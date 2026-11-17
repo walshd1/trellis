@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "Örneğin YYYY-MM-DD veya dddd D MMMM YYYY. Bugün: {ex}",
   "afe.balign.left": "Sola hizala",
   "afe.balign.center": "Ortala",
-  "afe.balign.right": "Sağa hizala"
+  "afe.balign.right": "Sağa hizala",
+  "rtc.imgHeld": "{host} kaynağından görsel (yüklenmedi). Yükle",
+  "rtc.aiRemoteImg": "Bu metin başka sitelerden görseller gösteriyor ({hosts}). Metin her gösterildiğinde yüklenir ve bu siteler bunu görür. Beklemiyorsanız kaldırın.",
+  "rtc.plgReapprove": "Paylaşılan eklentiler artık bu cihazda bir kez yeniden onay gerektiriyor (daha güçlü bir kod denetimi). Ayarlar → Entegrasyonlar → Eklenti paylaşımı: {names}",
+  "rtc.plgNoCrypto": "Bu tarayıcı eklenti kodunun parmak izini hesaplayamıyor (Web Crypto yok), bu yüzden paylaşılan eklentiler burada kapalı.",
+  "rtc.plgMoved": "Siz okurken {name} kodu değişti. Yeni kodu inceleyin.",
+  "rtc.plgChecking": "Kod denetleniyor…",
+  "rtc.plgChanged": "Bu cihazda izin verdiğinizden beri kod değişti, bu yüzden durduruldu. Neyin değiştiğini aşağıda inceleyin.",
+  "rtc.plgLegacy": "Trellis artık paylaşılan eklentileri daha güçlü bir parmak iziyle (SHA-256) denetliyor. Önceki onayınız artık geçerli değil: kodu inceleyin ve bir kez daha izin verin.",
+  "rtc.plgDiff": "Neler değişti",
+  "rtc.plgTooBig": "Bu eklenti burada incelenemeyecek kadar büyük, bu yüzden izin verilemez."
 }

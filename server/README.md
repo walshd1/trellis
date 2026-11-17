@@ -92,6 +92,7 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` | 2 GB | Storage budget per namespace over all attachments, capture recordings and large-attachment blobs, reserved before each upload (`507` past it). `TRELLIS_SYNC_BLOB_QUOTA_BYTES`, the older blob-only setting, is used when only it is set. |
 | `TRELLIS_SYNC_MAX_MCP_BODY` | 4 MB | Largest MCP connector or broker request. |
 | `TRELLIS_SYNC_HSTS` | off | Always send `Strict-Transport-Security` (it is sent anyway on TLS connections and behind a trusted proxy that reports https). |
+| `TRELLIS_SYNC_WEB_CSP` | on | `off` serves the web app's pages without their Content-Security-Policy (troubleshooting only; the API's own headers stay). |
 | `TRELLIS_SYNC_TRUST_PROXY` | off | Trust `X-Forwarded-For`, `-Proto` and `-Host`. Enable it only when the proxy is the server's only peer. |
 | `TRELLIS_SYNC_BROKER_PSK` | none | Same value as OmniProject's `BROKER_PSK`. Enables PSK envelopes, request-signature checks and response signing. |
 | `TRELLIS_SYNC_BROKER_REQUIRE_SIG` | off | Reject unsigned broker calls (OmniProject's `BROKER_REQUIRE_SIG` counterpart). |

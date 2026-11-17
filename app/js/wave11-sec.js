@@ -122,14 +122,18 @@
   const SEL = EVENTS.map(e => `[${e}]`).concat(["[*|href]", "[src]", "[action]", "[formaction]", "[data]", "[poster]", "[background]", "[srcdoc]", "iframe", "frame", "object", "embed", "base", "meta[http-equiv]", "link[rel~=import]"]).join(",");
   const inPlugin = el => !!(el.closest && el.closest("#oxPluginHost"));
   const stats = W.stats = { scrubbed: 0, removed: 0 };
+  // The one script URL the app makes on purpose: the "add to Trellis" bookmarklet in Settings (js/ui-sp-vik.js), recognised by
+  // its class and its exact prefix for this page's address.
+  const ownBookmarklet = el => { try { return el.tagName === "A" && el.classList.contains("spv-bm-link") && String(el.getAttribute("href") || "").startsWith("javascript:(function(){var u=" + JSON.stringify(String(location.href).split(/[?#]/)[0]) + ";"); } catch (e) { return false; } };
   function fix(el) {
     if (inPlugin(el)) return;
+    const bm = ownBookmarklet(el);
     const tag = el.tagName ? el.tagName.toUpperCase() : "";
     if (tag === "IFRAME" || tag === "FRAME" || tag === "BASE" || (tag === "META" && el.hasAttribute("http-equiv")) || (tag === "LINK" && /\bimport\b/i.test(el.getAttribute("rel") || ""))) { el.remove(); stats.removed++; return; }
     if ((tag === "OBJECT" || tag === "EMBED") && dangerousUrl(el.getAttribute("data") || el.getAttribute("src") || "")) { el.remove(); stats.removed++; return; }
     for (const a of [...el.attributes]) {
       const nm = a.name.toLowerCase();
-      if (nm.startsWith("on") || nm === "srcdoc" || (URL_ATTRS.includes(nm) && dangerousUrl(a.value))) { el.removeAttribute(a.name); stats.scrubbed++; }
+      if (nm.startsWith("on") || nm === "srcdoc" || (URL_ATTRS.includes(nm) && dangerousUrl(a.value) && !(bm && nm === "href"))) { el.removeAttribute(a.name); stats.scrubbed++; }
     }
   }
   /** Scrub one subtree (also called directly by tests and by renderers that want it synchronously). */

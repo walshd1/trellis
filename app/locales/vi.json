@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "Ví dụ YYYY-MM-DD hoặc dddd D MMMM YYYY. Hôm nay: {ex}",
   "afe.balign.left": "Căn trái",
   "afe.balign.center": "Căn giữa",
-  "afe.balign.right": "Căn phải"
+  "afe.balign.right": "Căn phải",
+  "rtc.imgHeld": "Hình ảnh từ {host} (chưa tải). Tải",
+  "rtc.aiRemoteImg": "Văn bản này hiển thị hình ảnh từ các trang khác ({hosts}). Chúng được tải, và các trang đó biết điều này, mỗi khi văn bản được hiển thị. Hãy xóa chúng nếu bạn không mong đợi.",
+  "rtc.plgReapprove": "Các plug-in được chia sẻ giờ cần được duyệt lại một lần trên thiết bị này (kiểm tra mã chặt chẽ hơn). Cài đặt → Tích hợp → Chia sẻ plug-in: {names}",
+  "rtc.plgNoCrypto": "Trình duyệt này không thể tính dấu vân tay của mã plug-in (thiếu Web Crypto), nên plug-in được chia sẻ bị tắt ở đây.",
+  "rtc.plgMoved": "Mã của {name} đã thay đổi trong lúc bạn đang đọc. Hãy xem lại mã mới.",
+  "rtc.plgChecking": "Đang kiểm tra mã…",
+  "rtc.plgChanged": "Mã đã thay đổi kể từ khi bạn cho phép trên thiết bị này, nên plug-in đã dừng. Xem những gì đã thay đổi bên dưới.",
+  "rtc.plgLegacy": "Trellis giờ kiểm tra plug-in được chia sẻ bằng dấu vân tay mạnh hơn (SHA-256). Lần duyệt trước của bạn không còn hiệu lực: hãy xem mã và cho phép thêm một lần.",
+  "rtc.plgDiff": "Những gì đã thay đổi",
+  "rtc.plgTooBig": "Plug-in này quá lớn để xem ở đây, nên không thể cho phép."
 }

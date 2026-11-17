@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "예: YYYY-MM-DD 또는 dddd D MMMM YYYY. 오늘: {ex}",
   "afe.balign.left": "왼쪽 정렬",
   "afe.balign.center": "가운데 정렬",
-  "afe.balign.right": "오른쪽 정렬"
+  "afe.balign.right": "오른쪽 정렬",
+  "rtc.imgHeld": "{host}의 이미지(불러오지 않음). 불러오기",
+  "rtc.aiRemoteImg": "이 텍스트에는 다른 사이트({hosts})의 이미지가 있습니다. 텍스트가 표시될 때마다 이미지를 불러오며 해당 사이트도 이를 알게 됩니다. 예상한 것이 아니라면 삭제하세요.",
+  "rtc.plgReapprove": "공유 플러그인은 이제 이 기기에서 한 번 다시 승인해야 합니다(더 강력한 코드 검사). 설정 → 연동 → 플러그인 공유: {names}",
+  "rtc.plgNoCrypto": "이 브라우저는 플러그인 코드의 지문을 계산할 수 없어(Web Crypto 없음) 여기서는 공유 플러그인이 꺼져 있습니다.",
+  "rtc.plgMoved": "읽는 동안 {name}의 코드가 바뀌었습니다. 새 코드를 검토하세요.",
+  "rtc.plgChecking": "코드 확인 중…",
+  "rtc.plgChanged": "이 기기에서 허용한 뒤 코드가 바뀌어 중지되었습니다. 아래에서 바뀐 내용을 검토하세요.",
+  "rtc.plgLegacy": "Trellis는 이제 더 강력한 지문(SHA-256)으로 공유 플러그인을 확인합니다. 이전 승인은 더 이상 유효하지 않습니다. 코드를 검토하고 한 번 더 허용하세요.",
+  "rtc.plgDiff": "바뀐 내용",
+  "rtc.plgTooBig": "이 플러그인은 너무 커서 여기서 검토할 수 없으므로 허용할 수 없습니다."
 }

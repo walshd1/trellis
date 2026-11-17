@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "Till exempel YYYY-MM-DD eller dddd D MMMM YYYY. I dag: {ex}",
   "afe.balign.left": "Vänsterjustera",
   "afe.balign.center": "Centrera",
-  "afe.balign.right": "Högerjustera"
+  "afe.balign.right": "Högerjustera",
+  "rtc.imgHeld": "Bild från {host} (inte inläst). Läs in",
+  "rtc.aiRemoteImg": "Den här texten visar bilder från andra webbplatser ({hosts}). De läses in, och de webbplatserna märker det, varje gång texten visas. Ta bort dem om du inte väntar dig dem.",
+  "rtc.plgReapprove": "Delade tillägg behöver nu ett nytt godkännande på den här enheten (en starkare kodkontroll). Inställningar → Integrationer → Dela tillägg: {names}",
+  "rtc.plgNoCrypto": "Den här webbläsaren kan inte beräkna ett fingeravtryck av tilläggskod (Web Crypto saknas), så delade tillägg är avstängda här.",
+  "rtc.plgMoved": "Koden för {name} ändrades medan du läste den. Granska den nya koden.",
+  "rtc.plgChecking": "Kontrollerar koden…",
+  "rtc.plgChanged": "Koden har ändrats sedan du tillät den på den här enheten, så tillägget är stoppat. Se vad som ändrats nedan.",
+  "rtc.plgLegacy": "Trellis kontrollerar nu delade tillägg med ett starkare fingeravtryck (SHA-256). Ditt tidigare godkännande gäller inte längre: granska koden och tillåt den en gång till.",
+  "rtc.plgDiff": "Vad som ändrats",
+  "rtc.plgTooBig": "Tillägget är för stort för att granskas här, så det kan inte tillåtas."
 }

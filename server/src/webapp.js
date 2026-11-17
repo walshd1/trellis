@@ -56,7 +56,7 @@ function createWebApp(dir) {
     if (path.basename(full) === "sw.js") headers["Service-Worker-Allowed"] = "/";
     const inm = req.headers["if-none-match"];
     if (inm && inm.split(",").map(s => s.trim()).includes(etag)) { res.writeHead(304, { ETag: etag }); res.end(); return true; }
-    if (html) {
+    if (html && process.env.TRELLIS_SYNC_WEB_CSP !== "off") {
       // Each answer gets a fresh nonce on every <script> tag and in the CSP. A 304 above carries no CSP, so a browser keeps
       // the policy stored with the cached page, whose nonce matches that page.
       const nonce = newNonce();

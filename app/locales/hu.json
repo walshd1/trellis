@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "Például YYYY-MM-DD vagy dddd D MMMM YYYY. Ma: {ex}",
   "afe.balign.left": "Balra igazítás",
   "afe.balign.center": "Középre igazítás",
-  "afe.balign.right": "Jobbra igazítás"
+  "afe.balign.right": "Jobbra igazítás",
+  "rtc.imgHeld": "Kép innen: {host} (nincs betöltve). Betöltés",
+  "rtc.aiRemoteImg": "Ez a szöveg más webhelyek képeit mutatja ({hosts}). Minden megjelenítéskor betöltődnek, és ezek a webhelyek ezt látják. Távolítsd el őket, ha nem számítasz rájuk.",
+  "rtc.plgReapprove": "A megosztott bővítményeknek most egyszer újra jóváhagyás kell ezen az eszközön (erősebb kódellenőrzés). Beállítások → Integrációk → Bővítmények megosztása: {names}",
+  "rtc.plgNoCrypto": "Ez a böngésző nem tud ujjlenyomatot számolni a bővítmények kódjáról (hiányzik a Web Crypto), ezért itt ki vannak kapcsolva a megosztott bővítmények.",
+  "rtc.plgMoved": "A(z) {name} kódja megváltozott, miközben olvastad. Nézd át az új kódot.",
+  "rtc.plgChecking": "A kód ellenőrzése…",
+  "rtc.plgChanged": "A kód megváltozott azóta, hogy engedélyezted ezen az eszközön, ezért le van állítva. Alább láthatod, mi változott.",
+  "rtc.plgLegacy": "A Trellis mostantól erősebb ujjlenyomattal (SHA-256) ellenőrzi a megosztott bővítményeket. A korábbi jóváhagyásod már nem érvényes: nézd át a kódot, és engedélyezd még egyszer.",
+  "rtc.plgDiff": "Mi változott",
+  "rtc.plgTooBig": "Ez a bővítmény túl nagy ahhoz, hogy itt átnézd, ezért nem engedélyezhető."
 }

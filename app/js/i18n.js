@@ -5938,6 +5938,18 @@ const I18n = (() => {
     "afe.balign.center": "Align centre",
     "afe.balign.right": "Align right",
     /* w11n:end */
+    /* rtc:begin */
+    "rtc.imgHeld": "Image from {host} (not loaded). Load it",
+    "rtc.aiRemoteImg": "This text shows images from other sites ({hosts}). They load, and those sites see it, whenever the text is displayed. Remove them unless you expect them.",
+    "rtc.plgReapprove": "Shared plug-ins now need one new approval on this device (a stronger code check). Settings → Integrations → Plug-in sharing: {names}",
+    "rtc.plgNoCrypto": "This browser can't fingerprint plug-in code (Web Crypto is missing), so shared plug-ins are off here.",
+    "rtc.plgMoved": "The code of {name} changed while you were reading it. Review the new code.",
+    "rtc.plgChecking": "Checking the code…",
+    "rtc.plgChanged": "The code changed since you allowed it on this device, so it is stopped. Review what changed below.",
+    "rtc.plgLegacy": "Trellis now checks shared plug-ins with a stronger fingerprint (SHA-256). Your earlier approval doesn't count any more: review the code and allow it once more.",
+    "rtc.plgDiff": "What changed",
+    "rtc.plgTooBig": "This plug-in is too large to review here, so it can't be allowed.",
+    /* rtc:end */
   };
   const LOCALES = { en: EN };
   let lang = "en";

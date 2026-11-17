@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "Esimerkiksi YYYY-MM-DD tai dddd D MMMM YYYY. Tänään: {ex}",
   "afe.balign.left": "Tasaa vasemmalle",
   "afe.balign.center": "Keskitä",
-  "afe.balign.right": "Tasaa oikealle"
+  "afe.balign.right": "Tasaa oikealle",
+  "rtc.imgHeld": "Kuva lähteestä {host} (ei ladattu). Lataa",
+  "rtc.aiRemoteImg": "Tässä tekstissä on kuvia muilta sivustoilta ({hosts}). Ne latautuvat, ja nämä sivustot huomaavat sen, aina kun teksti näytetään. Poista ne, jos et odota niitä.",
+  "rtc.plgReapprove": "Jaetut laajennukset tarvitsevat nyt yhden uuden hyväksynnän tällä laitteella (vahvempi koodin tarkistus). Asetukset → Integraatiot → Laajennusten jakaminen: {names}",
+  "rtc.plgNoCrypto": "Tämä selain ei pysty laskemaan laajennuskoodin sormenjälkeä (Web Crypto puuttuu), joten jaetut laajennukset ovat täällä pois päältä.",
+  "rtc.plgMoved": "Laajennuksen {name} koodi muuttui, kun luit sitä. Tarkista uusi koodi.",
+  "rtc.plgChecking": "Tarkistetaan koodia…",
+  "rtc.plgChanged": "Koodi on muuttunut sen jälkeen, kun sallit sen tällä laitteella, joten se on pysäytetty. Katso alta, mikä muuttui.",
+  "rtc.plgLegacy": "Trellis tarkistaa nyt jaetut laajennukset vahvemmalla sormenjäljellä (SHA-256). Aiempi hyväksyntäsi ei enää kelpaa: tarkista koodi ja salli se vielä kerran.",
+  "rtc.plgDiff": "Mikä muuttui",
+  "rtc.plgTooBig": "Tämä laajennus on liian suuri tarkistettavaksi täällä, joten sitä ei voi sallia."
 }

@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "Por exemplo YYYY-MM-DD ou dddd D MMMM YYYY. Hoje: {ex}",
   "afe.balign.left": "Alinhar à esquerda",
   "afe.balign.center": "Centralizar",
-  "afe.balign.right": "Alinhar à direita"
+  "afe.balign.right": "Alinhar à direita",
+  "rtc.imgHeld": "Imagem de {host} (não carregada). Carregar",
+  "rtc.aiRemoteImg": "Este texto mostra imagens de outros sites ({hosts}). Elas carregam, e esses sites ficam sabendo, sempre que o texto é exibido. Remova-as se não as esperava.",
+  "rtc.plgReapprove": "Os plug-ins compartilhados agora precisam de uma nova aprovação neste dispositivo (uma verificação de código mais forte). Configurações → Integrações → Compartilhar plug-ins: {names}",
+  "rtc.plgNoCrypto": "Este navegador não consegue calcular a impressão digital do código dos plug-ins (falta Web Crypto), então os plug-ins compartilhados ficam desativados aqui.",
+  "rtc.plgMoved": "O código de {name} mudou enquanto você o lia. Revise o novo código.",
+  "rtc.plgChecking": "Verificando o código…",
+  "rtc.plgChanged": "O código mudou desde que você o permitiu neste dispositivo, por isso ele está parado. Veja abaixo o que mudou.",
+  "rtc.plgLegacy": "O Trellis agora verifica plug-ins compartilhados com uma impressão digital mais forte (SHA-256). Sua aprovação anterior não vale mais: revise o código e permita-o mais uma vez.",
+  "rtc.plgDiff": "O que mudou",
+  "rtc.plgTooBig": "Este plug-in é grande demais para ser revisado aqui, então não pode ser permitido."
 }

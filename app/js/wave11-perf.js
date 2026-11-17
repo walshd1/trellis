@@ -1,6 +1,6 @@
 /* Trellis wave 11: performance at scale (prefix w11p). Benchmark: test/perf-app.js (`npm run perf`, scripts/perf.js) with the
  * dataset of test/perf-data.js (10,000 tasks, 5,000 slip-box notes with ~15,000 links, 500 pages, a year of tracked time);
- * budgets in test/perf-budget.json. Behaviour tests: test/wave11-perf.smoke.js (W11P-xx).
+ * budgets in test/perf-budget.json. Behaviour tests: test/perf-w11p.smoke.js (W11P-xx).
  *
  *  1. Render passes. render() / renderBody() / renderSide() run as one "pass": all() (core.js ALL_MEMO) scans S.tasks once
  *     per pass instead of dozens of times, and the sidebar counts are computed once per pass.
@@ -36,7 +36,7 @@ const W11P = (() => {
   }
   ["render", "renderBody", "renderSide", "renderDrawer"].forEach(n => wrapGlobal(n, orig => function () { return inPass(orig, this, arguments); }));
   // anything that changes tasks drops the scan, even inside a pass
-  ["saveTask", "saveTaskSoon", "persistTask", "createTask", "deleteTask", "purgeTask", "restoreTask", "applySnapshot", "migrateIfNeeded", "inAllWorkspaces", "wsAllScope"].forEach(n => wrapGlobal(n, orig => function () {
+  ["saveTask", "saveTaskSoon", "persistTask", "createTask", "deleteTask", "trashTask", "purgeTask", "restoreTask", "applySnapshot", "migrateIfNeeded", "inAllWorkspaces", "wsAllScope"].forEach(n => wrapGlobal(n, orig => function () {
     drop(); try { return orig.apply(this, arguments); } finally { drop(); }
   }));
   wrapGlobal("counts", orig => function () {

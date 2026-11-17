@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "Na przykład YYYY-MM-DD lub dddd D MMMM YYYY. Dziś: {ex}",
   "afe.balign.left": "Wyrównaj do lewej",
   "afe.balign.center": "Wyśrodkuj",
-  "afe.balign.right": "Wyrównaj do prawej"
+  "afe.balign.right": "Wyrównaj do prawej",
+  "rtc.imgHeld": "Obraz z {host} (niewczytany). Wczytaj",
+  "rtc.aiRemoteImg": "Ten tekst pokazuje obrazy z innych witryn ({hosts}). Wczytują się, a te witryny o tym wiedzą, za każdym razem, gdy tekst jest wyświetlany. Usuń je, jeśli się ich nie spodziewasz.",
+  "rtc.plgReapprove": "Udostępnione wtyczki wymagają teraz jednego nowego zatwierdzenia na tym urządzeniu (silniejsze sprawdzanie kodu). Ustawienia → Integracje → Udostępnianie wtyczek: {names}",
+  "rtc.plgNoCrypto": "Ta przeglądarka nie może obliczyć odcisku kodu wtyczek (brak Web Crypto), więc udostępnione wtyczki są tu wyłączone.",
+  "rtc.plgMoved": "Kod wtyczki {name} zmienił się, gdy go czytałeś. Przejrzyj nowy kod.",
+  "rtc.plgChecking": "Sprawdzanie kodu…",
+  "rtc.plgChanged": "Kod zmienił się od czasu, gdy zezwoliłeś na niego na tym urządzeniu, więc wtyczka jest zatrzymana. Poniżej widać, co się zmieniło.",
+  "rtc.plgLegacy": "Trellis sprawdza teraz udostępnione wtyczki silniejszym odciskiem (SHA-256). Wcześniejsze zatwierdzenie już się nie liczy: przejrzyj kod i zezwól na niego jeszcze raz.",
+  "rtc.plgDiff": "Co się zmieniło",
+  "rtc.plgTooBig": "Ta wtyczka jest za duża, by ją tu przejrzeć, więc nie można na nią zezwolić."
 }

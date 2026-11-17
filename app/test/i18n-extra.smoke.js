@@ -17,7 +17,8 @@ const T = async (id, fn, o = {}) => {
   if (!o.noExamples) { await p.evaluate(() => ACT.examples()); await p.waitForTimeout(250); }
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 200) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(250));
-  const lang = c => ev(c => ACT["px-lang"]({ value: c }), c).then(() => wait(250));
+  // wave 11: languages load on demand (file:// pages: locales/<code>.js), so wait for the catalogue, then for the re-render
+  const lang = c => ev(c => { ACT["px-lang"]({ value: c }); const f = I18nX.fetching[I18nX.resolve(c)]; return f ? Promise.resolve(f).then(() => null) : null; }, c).then(() => wait(250));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try { await fn({ p, ctx, ev, wait, ok, go, lang }); if (errs.length) throw new Error("page errors: " + errs.join(" | ")); }
   catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }

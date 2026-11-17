@@ -74,7 +74,10 @@ function upRangeHTML() {
 }
 ACT["up-range"] = el => { S.ui.upcoming[el.dataset.v] = el.value || null; renderBody(); };
 ACT["up-range-clear"] = () => { S.ui.upcoming.from = S.ui.upcoming.to = null; renderBody(); };
-setTimeout(() => { const o = ACT["up-days"]; if (o) ACT["up-days"] = (el, e, c) => { S.ui.upcoming.from = S.ui.upcoming.to = null; o(el, e, c); }; }, 0); // main.js defines up-days after this file
+/* Hooks that need definitions from files loaded after this one run once every script has run (DOMContentLoaded): a bare
+   setTimeout(0) can fire between two script loads, e.g. when a CSP makes the browser fetch each script asynchronously. */
+const afterAllScripts = f => (typeof document !== "undefined" && document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", () => setTimeout(f, 0), { once: true }) : setTimeout(f, 0));
+afterAllScripts(() => { const o = ACT["up-days"]; if (o) ACT["up-days"] = (el, e, c) => { S.ui.upcoming.from = S.ui.upcoming.to = null; o(el, e, c); }; }); // main.js defines up-days after this file
 
 /* ======================================================================
    2. Email-in capture (Settings → Integrations)
@@ -284,12 +287,12 @@ if (typeof quickAdd === "function") quickAdd = (orig => function (text, defaults
   return orig.call(this, text, defaults, opts);
 })(quickAdd);
 // main.js (which defines go) loads after this file: wrap it once every script has run.
-setTimeout(() => { if (typeof go === "function" && !go.benchWrapped) { go = (orig => { const w = function (route) {
+afterAllScripts(() => { if (typeof go === "function" && !go.benchWrapped) { go = (orig => { const w = function (route) {
   const kind = S.settings.defaultView;
   if (kind && typeof route === "string" && route.startsWith("project-") && route !== S.route) { const p = S.projects[route.slice(8)]; const v = p && (p.views || []).find(x => x.kind === kind); if (v) p.viewId = v.id; }
   return orig.apply(this, arguments);
 }; w.benchWrapped = true; return w; })(go); } }, 0);
-setTimeout(() => { const o = ACT["save-search"]; if (o) ACT["save-search"] = function () { const n = (S.settings.filters || []).length; o.apply(this, arguments); const f = (S.settings.filters || [])[n]; if (f && typeof Filter !== "undefined" && Filter.dialect(f.query) === "vikunja" && f.includeNulls === undefined) { f.includeNulls = true; saveSettings(); } }; }, 0); // main.js defines save-search after this file
+afterAllScripts(() => { const o = ACT["save-search"]; if (o) ACT["save-search"] = function () { const n = (S.settings.filters || []).length; o.apply(this, arguments); const f = (S.settings.filters || [])[n]; if (f && typeof Filter !== "undefined" && Filter.dialect(f.query) === "vikunja" && f.includeNulls === undefined) { f.includeNulls = true; saveSettings(); } }; }, 0); // main.js defines save-search after this file
 
 /* ======================================================================
    7. Search box: Vikunja scoped prefixes; hover preview

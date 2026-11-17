@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "Bijvoorbeeld YYYY-MM-DD of dddd D MMMM YYYY. Vandaag: {ex}",
   "afe.balign.left": "Links uitlijnen",
   "afe.balign.center": "Centreren",
-  "afe.balign.right": "Rechts uitlijnen"
+  "afe.balign.right": "Rechts uitlijnen",
+  "rtc.imgHeld": "Afbeelding van {host} (niet geladen). Laden",
+  "rtc.aiRemoteImg": "Deze tekst toont afbeeldingen van andere sites ({hosts}). Ze worden geladen, en die sites merken dat, telkens als de tekst wordt getoond. Verwijder ze als je ze niet verwacht.",
+  "rtc.plgReapprove": "Gedeelde plug-ins hebben op dit apparaat nu één nieuwe goedkeuring nodig (een sterkere codecontrole). Instellingen → Integraties → Plug-ins delen: {names}",
+  "rtc.plgNoCrypto": "Deze browser kan geen vingerafdruk van plug-incode maken (Web Crypto ontbreekt), dus gedeelde plug-ins staan hier uit.",
+  "rtc.plgMoved": "De code van {name} is veranderd terwijl je hem las. Bekijk de nieuwe code.",
+  "rtc.plgChecking": "Code wordt gecontroleerd…",
+  "rtc.plgChanged": "De code is veranderd sinds je hem op dit apparaat toestond, dus de plug-in is gestopt. Hieronder zie je wat er veranderd is.",
+  "rtc.plgLegacy": "Trellis controleert gedeelde plug-ins nu met een sterkere vingerafdruk (SHA-256). Je eerdere goedkeuring telt niet meer: bekijk de code en sta hem nog één keer toe.",
+  "rtc.plgDiff": "Wat er veranderd is",
+  "rtc.plgTooBig": "Deze plug-in is te groot om hier te bekijken en kan dus niet worden toegestaan."
 }

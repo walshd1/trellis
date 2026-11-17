@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "例: YYYY-MM-DD や dddd D MMMM YYYY。今日: {ex}",
   "afe.balign.left": "左揃え",
   "afe.balign.center": "中央揃え",
-  "afe.balign.right": "右揃え"
+  "afe.balign.right": "右揃え",
+  "rtc.imgHeld": "{host} の画像（未読み込み）。読み込む",
+  "rtc.aiRemoteImg": "このテキストには他のサイト（{hosts}）の画像が含まれています。テキストが表示されるたびに読み込まれ、それらのサイトに伝わります。心当たりがなければ削除してください。",
+  "rtc.plgReapprove": "共有プラグインは、このデバイスで一度だけ再承認が必要になりました（より強力なコードチェック）。設定 → 連携 → プラグインの共有: {names}",
+  "rtc.plgNoCrypto": "このブラウザーはプラグインのコードの指紋を計算できない（Web Crypto がない）ため、ここでは共有プラグインはオフです。",
+  "rtc.plgMoved": "読んでいる間に {name} のコードが変更されました。新しいコードを確認してください。",
+  "rtc.plgChecking": "コードを確認しています…",
+  "rtc.plgChanged": "このデバイスで許可した後にコードが変更されたため、停止しています。変更点を下で確認してください。",
+  "rtc.plgLegacy": "Trellis は共有プラグインをより強力な指紋（SHA-256）で確認するようになりました。以前の承認は無効です。コードを確認して、もう一度許可してください。",
+  "rtc.plgDiff": "変更点",
+  "rtc.plgTooBig": "このプラグインは大きすぎてここでは確認できないため、許可できません。"
 }

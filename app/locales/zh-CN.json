@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "例如 YYYY-MM-DD 或 dddd D MMMM YYYY。今天：{ex}",
   "afe.balign.left": "左对齐",
   "afe.balign.center": "居中",
-  "afe.balign.right": "右对齐"
+  "afe.balign.right": "右对齐",
+  "rtc.imgHeld": "来自 {host} 的图片（未加载）。加载",
+  "rtc.aiRemoteImg": "此文本显示来自其他网站的图片（{hosts}）。每次显示文本时都会加载这些图片，这些网站也会知道。如果不是你预期的，请删除它们。",
+  "rtc.plgReapprove": "共享插件现在需要在此设备上重新批准一次（更强的代码检查）。设置 → 集成 → 插件共享：{names}",
+  "rtc.plgNoCrypto": "此浏览器无法计算插件代码的指纹（缺少 Web Crypto），因此这里关闭了共享插件。",
+  "rtc.plgMoved": "你阅读时 {name} 的代码发生了变化。请查看新代码。",
+  "rtc.plgChecking": "正在检查代码…",
+  "rtc.plgChanged": "自你在此设备上允许后代码已更改，因此已停止运行。请在下方查看更改内容。",
+  "rtc.plgLegacy": "Trellis 现在使用更强的指纹（SHA-256）检查共享插件。你之前的批准不再有效：请查看代码并再允许一次。",
+  "rtc.plgDiff": "更改内容",
+  "rtc.plgTooBig": "此插件太大，无法在这里查看，因此不能允许。"
 }

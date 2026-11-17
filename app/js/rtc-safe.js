@@ -150,7 +150,7 @@
   const lsSet = (k, v) => { try { if (v == null) W.localStorage.removeItem(k); else W.localStorage.setItem(k, v); return true; } catch (e) { return false; } };
   const b64 = buf => { let s = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-  const V = { mode: "pending", cache: new Map(), pending: new Map(), stats: { migrated: 0, decrypted: 0, failed: 0 } };
+  const V = { mode: "pending", cache: new Map(), pending: new Map(), ver: new Map(), stats: { migrated: 0, decrypted: 0, failed: 0 } };
   const readStore = () => { try { const o = JSON.parse(lsGet(VKEY) || "null"); return o && o.items && typeof o.items === "object" ? o.items : {}; } catch (e) { return {}; } };
   const writeStore = items => lsSet(VKEY, Object.keys(items).length ? JSON.stringify({ v: 1, items }) : null);
   let keyP = null;
@@ -188,6 +188,7 @@
     name = String(name);
     const v = value == null || value === "" ? null : String(value);
     if (v == null) V.cache.delete(name); else V.cache.set(name, v);
+    V.ver.set(name, (V.ver.get(name) || 0) + 1); // a decrypt that started earlier must not overwrite this
     V.pending.set(name, (V.pending.get(name) || 0) + 1);
     const job = chain.then(async () => {
       try {
@@ -201,12 +202,13 @@
     return job;
   }
   async function decryptAll(onlyMissing) {
-    const items = readStore(); const names = new Set(Object.keys(items));
-    for (const name of names) {
+    const items = readStore(); const v0 = new Map(V.ver);
+    const same = name => (V.ver.get(name) || 0) === (v0.get(name) || 0) && !V.pending.has(name);
+    for (const name of Object.keys(items)) {
       if (V.pending.has(name) || (onlyMissing && V.cache.has(name))) continue;
-      try { V.cache.set(name, await dec(items[name])); V.stats.decrypted++; } catch (e) { V.stats.failed++; }
+      try { const pt = await dec(items[name]); if (same(name)) V.cache.set(name, pt); V.stats.decrypted++; } catch (e) { V.stats.failed++; }
     }
-    if (!onlyMissing) for (const name of [...V.cache.keys()]) if (!names.has(name) && !V.pending.has(name) && V.mode !== "memory") V.cache.delete(name);
+    if (!onlyMissing && V.mode !== "memory") { const now = readStore(); for (const name of [...V.cache.keys()]) if (!(name in now) && same(name)) V.cache.delete(name); }
   }
   /* plain "trellis-secret:<name>" values (js/platform.js web fallback, before this fix) → vault "pf:<name>" */
   async function migratePlainSecrets() {
@@ -234,6 +236,7 @@
   Vault.ready = (async () => {
     try { await deviceKey(); V.mode = "encrypted"; } catch (e) { V.mode = "memory"; }
     if (V.mode === "encrypted") { await decryptAll(true); await migratePlainSecrets(); }
+    V.loaded = true;
     return V.mode;
   })();
   W.TrellisVault = Vault;
@@ -261,10 +264,12 @@
       if (spec === "*") { vset(vname(k), v == null ? null : JSON.stringify(v)); s0(k, undefined); return v; }
       if (v == null || typeof v !== "object") { spec.forEach(f => vset(vname(k, f), null)); return s0(k, v); }
       const copy = Object.assign({}, v);
-      spec.forEach(f => { if (f in copy) { const x = copy[f]; vset(vname(k, f), x == null || x === "" ? null : typeof x === "string" ? x : JSON.stringify(x)); delete copy[f]; } });
+      // like the plain meta it replaces, set() replaces the whole value: a field left out is cleared (once the vault has
+      // loaded; before that, a field left out may just not have been decrypted yet, so it is kept)
+      spec.forEach(f => { if (f in copy) { const x = copy[f]; vset(vname(k, f), x == null || x === "" ? null : typeof x === "string" ? x : JSON.stringify(x)); delete copy[f]; } else if (V.loaded && Vault.has(vname(k, f))) vset(vname(k, f), null); });
       s0(k, copy); return v;
     };
-    M.patch = function (k, obj) { if (SECRET_META[k] === "*") return M.set(k, Object.assign({}, M.get(k, {}) || {}, obj)); return p0(k, obj); };
+    M.patch = function (k, obj) { if (SECRET_META[k]) return M.set(k, Object.assign({}, M.get(k, {}) || {}, obj)); return p0(k, obj); };
     M._rtc = true;
     /* move plain credential fields of every workspace's meta into the vault (first load after the fix, and after the
        IndexedDB mirror restored an older copy) */
@@ -298,6 +303,10 @@
         store.init = async function () {
           const r = await i0.apply(this, arguments);
           try { await bounded(Vault.ready, 3000); if (Vault.migrateMeta) Vault.migrateMeta(); } catch (e) { /* start anyway */ }
+          // Start only once every module has loaded. With a CSP <meta> the browser stops preloading the scripts and fetches each
+          // one when the parser reaches it, so without this wait the app could become ready (and render, and accept a
+          // #token= return) before later modules had registered their hooks.
+          try { if (typeof document !== "undefined" && document.readyState === "loading") await bounded(new Promise(res => document.addEventListener("DOMContentLoaded", res, { once: true })), 15000); } catch (e) { /* */ }
           try { if (r) { cleanData(r.tasks); cleanData(r.projects); cleanData(r.pages); cleanData(r.settings); } } catch (e) { /* */ }
           return r;
         };

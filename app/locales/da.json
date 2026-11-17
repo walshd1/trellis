@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "For eksempel YYYY-MM-DD eller dddd D MMMM YYYY. I dag: {ex}",
   "afe.balign.left": "Venstrejustér",
   "afe.balign.center": "Centrér",
-  "afe.balign.right": "Højrejustér"
+  "afe.balign.right": "Højrejustér",
+  "rtc.imgHeld": "Billede fra {host} (ikke indlæst). Indlæs det",
+  "rtc.aiRemoteImg": "Denne tekst viser billeder fra andre websteder ({hosts}). De indlæses, og de websteder opdager det, hver gang teksten vises. Fjern dem, hvis du ikke forventer dem.",
+  "rtc.plgReapprove": "Delte plug-ins skal nu godkendes én gang til på denne enhed (en stærkere kodekontrol). Indstillinger → Integrationer → Deling af plug-ins: {names}",
+  "rtc.plgNoCrypto": "Denne browser kan ikke beregne et fingeraftryk af plug-in-kode (Web Crypto mangler), så delte plug-ins er slået fra her.",
+  "rtc.plgMoved": "Koden til {name} ændrede sig, mens du læste den. Gennemgå den nye kode.",
+  "rtc.plgChecking": "Kontrollerer koden…",
+  "rtc.plgChanged": "Koden er ændret, siden du tillod den på denne enhed, så den er stoppet. Se nedenfor, hvad der er ændret.",
+  "rtc.plgLegacy": "Trellis kontrollerer nu delte plug-ins med et stærkere fingeraftryk (SHA-256). Din tidligere godkendelse gælder ikke længere: gennemgå koden og tillad den én gang til.",
+  "rtc.plgDiff": "Hvad der er ændret",
+  "rtc.plgTooBig": "Dette plug-in er for stort til at blive gennemgået her, så det kan ikke tillades."
 }

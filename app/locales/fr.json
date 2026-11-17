@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "Par exemple YYYY-MM-DD ou dddd D MMMM YYYY. Aujourd’hui : {ex}",
   "afe.balign.left": "Aligner à gauche",
   "afe.balign.center": "Centrer",
-  "afe.balign.right": "Aligner à droite"
+  "afe.balign.right": "Aligner à droite",
+  "rtc.imgHeld": "Image de {host} (non chargée). La charger",
+  "rtc.aiRemoteImg": "Ce texte affiche des images d’autres sites ({hosts}). Elles se chargent, et ces sites le savent, chaque fois que le texte s’affiche. Supprimez-les si vous ne les attendiez pas.",
+  "rtc.plgReapprove": "Les plug-ins partagés ont désormais besoin d’une nouvelle autorisation sur cet appareil (une vérification du code plus sûre). Réglages → Intégrations → Partage de plug-ins : {names}",
+  "rtc.plgNoCrypto": "Ce navigateur ne peut pas calculer l’empreinte du code des plug-ins (Web Crypto manque) : les plug-ins partagés sont donc désactivés ici.",
+  "rtc.plgMoved": "Le code de {name} a changé pendant que vous le lisiez. Examinez le nouveau code.",
+  "rtc.plgChecking": "Vérification du code…",
+  "rtc.plgChanged": "Le code a changé depuis que vous l’avez autorisé sur cet appareil : il est donc arrêté. Voyez ci-dessous ce qui a changé.",
+  "rtc.plgLegacy": "Trellis vérifie désormais les plug-ins partagés avec une empreinte plus sûre (SHA-256). Votre autorisation précédente ne compte plus : examinez le code et autorisez-le une fois de plus.",
+  "rtc.plgDiff": "Ce qui a changé",
+  "rtc.plgTooBig": "Ce plug-in est trop volumineux pour être examiné ici, il ne peut donc pas être autorisé."
 }

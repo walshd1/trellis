@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "Misalnya YYYY-MM-DD atau dddd D MMMM YYYY. Hari ini: {ex}",
   "afe.balign.left": "Rata kiri",
   "afe.balign.center": "Rata tengah",
-  "afe.balign.right": "Rata kanan"
+  "afe.balign.right": "Rata kanan",
+  "rtc.imgHeld": "Gambar dari {host} (tidak dimuat). Muat",
+  "rtc.aiRemoteImg": "Teks ini menampilkan gambar dari situs lain ({hosts}). Gambar dimuat, dan situs tersebut mengetahuinya, setiap kali teks ditampilkan. Hapus jika Anda tidak mengharapkannya.",
+  "rtc.plgReapprove": "Plug-in bersama kini perlu disetujui sekali lagi di perangkat ini (pemeriksaan kode yang lebih kuat). Pengaturan → Integrasi → Berbagi plug-in: {names}",
+  "rtc.plgNoCrypto": "Browser ini tidak dapat menghitung sidik jari kode plug-in (Web Crypto tidak ada), jadi plug-in bersama dinonaktifkan di sini.",
+  "rtc.plgMoved": "Kode {name} berubah saat Anda membacanya. Tinjau kode yang baru.",
+  "rtc.plgChecking": "Memeriksa kode…",
+  "rtc.plgChanged": "Kode berubah sejak Anda mengizinkannya di perangkat ini, jadi plug-in dihentikan. Tinjau perubahannya di bawah.",
+  "rtc.plgLegacy": "Trellis kini memeriksa plug-in bersama dengan sidik jari yang lebih kuat (SHA-256). Persetujuan Anda sebelumnya tidak berlaku lagi: tinjau kode dan izinkan sekali lagi.",
+  "rtc.plgDiff": "Yang berubah",
+  "rtc.plgTooBig": "Plug-in ini terlalu besar untuk ditinjau di sini, jadi tidak dapat diizinkan."
 }

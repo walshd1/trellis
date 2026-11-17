@@ -135,6 +135,9 @@ function startupWeight() {
     };
     if (want("views")) {
       console.log("views");
+      // the slip-box graph the first time it opens (layout of 5,000 notes; later visits reuse it)
+      await ev(() => go("trash")); await ev(FRAME);
+      rec("view.graphFirstMs", await ev(`(() => { const t0 = performance.now(); go("zk-graph"); return ${FRAME}.then(() => performance.now() - t0); })()`), "main thread blocked until the first frame");
       rec("view.inboxMs", await sw("inbox"));
       rec("view.nextMs", await sw("next"));
       const setKind = kind => `(pid => { const pr = S.projects[pid]; if (!pr.views) { go("project-" + pid); } const v = (S.projects[pid].views || []).find(x => x.kind === ${JSON.stringify(kind)}); if (v) S.projects[pid].viewId = v.id; })`;

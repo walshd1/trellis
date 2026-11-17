@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "Zum Beispiel YYYY-MM-DD oder dddd D MMMM YYYY. Heute: {ex}",
   "afe.balign.left": "Linksbündig",
   "afe.balign.center": "Zentriert",
-  "afe.balign.right": "Rechtsbündig"
+  "afe.balign.right": "Rechtsbündig",
+  "rtc.imgHeld": "Bild von {host} (nicht geladen). Laden",
+  "rtc.aiRemoteImg": "Dieser Text zeigt Bilder von anderen Websites ({hosts}). Sie werden geladen, und diese Websites bemerken es, sobald der Text angezeigt wird. Entferne sie, wenn du sie nicht erwartest.",
+  "rtc.plgReapprove": "Geteilte Plug-ins brauchen auf diesem Gerät jetzt einmal eine neue Freigabe (eine stärkere Codeprüfung). Einstellungen → Integrationen → Plug-ins teilen: {names}",
+  "rtc.plgNoCrypto": "Dieser Browser kann keinen Fingerabdruck von Plug-in-Code bilden (Web Crypto fehlt), daher sind geteilte Plug-ins hier aus.",
+  "rtc.plgMoved": "Der Code von {name} hat sich geändert, während du ihn gelesen hast. Prüfe den neuen Code.",
+  "rtc.plgChecking": "Code wird geprüft…",
+  "rtc.plgChanged": "Der Code hat sich geändert, seit du ihn auf diesem Gerät erlaubt hast, deshalb ist das Plug-in gestoppt. Unten siehst du, was sich geändert hat.",
+  "rtc.plgLegacy": "Trellis prüft geteilte Plug-ins jetzt mit einem stärkeren Fingerabdruck (SHA-256). Deine frühere Freigabe zählt nicht mehr: Prüfe den Code und erlaube ihn noch einmal.",
+  "rtc.plgDiff": "Was sich geändert hat",
+  "rtc.plgTooBig": "Dieses Plug-in ist zu groß, um es hier zu prüfen, daher kann es nicht erlaubt werden."
 }

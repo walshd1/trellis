@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "De exemplu YYYY-MM-DD sau dddd D MMMM YYYY. Azi: {ex}",
   "afe.balign.left": "Aliniază la stânga",
   "afe.balign.center": "Centrează",
-  "afe.balign.right": "Aliniază la dreapta"
+  "afe.balign.right": "Aliniază la dreapta",
+  "rtc.imgHeld": "Imagine de la {host} (neîncărcată). Încarc-o",
+  "rtc.aiRemoteImg": "Acest text afișează imagini de pe alte site-uri ({hosts}). Se încarcă, iar acele site-uri află, de fiecare dată când textul este afișat. Elimină-le dacă nu te aștepți la ele.",
+  "rtc.plgReapprove": "Pluginurile partajate au nevoie acum de o nouă aprobare pe acest dispozitiv (o verificare mai strictă a codului). Setări → Integrări → Partajarea pluginurilor: {names}",
+  "rtc.plgNoCrypto": "Acest browser nu poate calcula amprenta codului pluginurilor (lipsește Web Crypto), așa că pluginurile partajate sunt oprite aici.",
+  "rtc.plgMoved": "Codul pentru {name} s-a schimbat în timp ce îl citeai. Verifică noul cod.",
+  "rtc.plgChecking": "Se verifică codul…",
+  "rtc.plgChanged": "Codul s-a schimbat de când l-ai permis pe acest dispozitiv, așa că este oprit. Vezi mai jos ce s-a schimbat.",
+  "rtc.plgLegacy": "Trellis verifică acum pluginurile partajate cu o amprentă mai puternică (SHA-256). Aprobarea ta anterioară nu mai contează: verifică codul și permite-l încă o dată.",
+  "rtc.plgDiff": "Ce s-a schimbat",
+  "rtc.plgTooBig": "Acest plugin este prea mare pentru a fi verificat aici, așa că nu poate fi permis."
 }

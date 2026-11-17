@@ -5969,5 +5969,15 @@
   "w11n.dayFmtSub": "Například YYYY-MM-DD nebo dddd D MMMM YYYY. Dnes: {ex}",
   "afe.balign.left": "Zarovnat vlevo",
   "afe.balign.center": "Zarovnat na střed",
-  "afe.balign.right": "Zarovnat vpravo"
+  "afe.balign.right": "Zarovnat vpravo",
+  "rtc.imgHeld": "Obrázek z {host} (nenačtený). Načíst",
+  "rtc.aiRemoteImg": "Tento text zobrazuje obrázky z jiných webů ({hosts}). Načtou se, a ty weby se to dozvědí, pokaždé, když se text zobrazí. Odstraňte je, pokud je nečekáte.",
+  "rtc.plgReapprove": "Sdílené pluginy teď na tomto zařízení potřebují jedno nové schválení (silnější kontrola kódu). Nastavení → Integrace → Sdílení pluginů: {names}",
+  "rtc.plgNoCrypto": "Tento prohlížeč neumí spočítat otisk kódu pluginů (chybí Web Crypto), proto jsou tu sdílené pluginy vypnuté.",
+  "rtc.plgMoved": "Kód pluginu {name} se změnil, zatímco jste ho četli. Zkontrolujte nový kód.",
+  "rtc.plgChecking": "Kontrola kódu…",
+  "rtc.plgChanged": "Kód se změnil od chvíle, kdy jste ho na tomto zařízení povolili, proto je zastavený. Níže uvidíte, co se změnilo.",
+  "rtc.plgLegacy": "Trellis teď kontroluje sdílené pluginy silnějším otiskem (SHA-256). Dřívější schválení už neplatí: zkontrolujte kód a povolte ho ještě jednou.",
+  "rtc.plgDiff": "Co se změnilo",
+  "rtc.plgTooBig": "Tento plugin je příliš velký na to, aby se tu dal zkontrolovat, proto ho nelze povolit."
 }
