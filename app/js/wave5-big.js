@@ -436,17 +436,18 @@ if (typeof module !== "undefined") module.exports = W5B;
   const tzShort = z => String(z).split("/").pop().replace(/_/g, " ");
   const hm = s => (typeof fmtTime === "function" ? fmtTime(s.slice(11, 16)) : s.slice(11, 16));
   DRAWER_SECTIONS.push(t => {
-    if (!t || (!taskTz(t) && ![t.due, t.start, t.end].some(x => x && x.length > 10))) return "";
+    if (!t || (!taskTz(t) && ![t.due, t.start, t.end, t.planned].some(x => x && x.length > 10))) return ""; /* w6d: planned (Todoist date) too */
     const z = taskTz(t); const here = appZone();
     const opts = [`<option value="">${esc(IT("tzFloat", "Floating: follows your time zone ({zone})", { zone: tzShort(here) }))}</option>`].concat(zoneList().map(x => `<option value="${esc(x)}" ${x === z ? "selected" : ""}>${esc(x.replace(/_/g, " "))}</option>`));
-    const lines = z ? ["due", "start", "end"].filter(k => t[k] && t[k].length > 10).map(k => { const loc = toHere(t, t[k]); return `<div class="w5b-tzline">${esc(IT("tzLine", "{what}: {time} in {zone} = {here} your time", { what: IT("tzF." + k, { due: "Due", start: "Start", end: "End" }[k]), time: hm(t[k]), zone: tzShort(z), here: (loc.slice(0, 10) !== t[k].slice(0, 10) ? fmtDate(loc.slice(0, 10)) + " " : "") + hm(loc) }))}</div>`; }).join("") : "";
+    const lines = z ? ["due", "planned", "start", "end"].filter(k => t[k] && t[k].length > 10).map(k => { const loc = toHere(t, t[k]); return `<div class="w5b-tzline">${esc(IT("tzLine", "{what}: {time} in {zone} = {here} your time", { what: k === "planned" ? (typeof LX === "function" ? LX("w6d.tzPlanned", "Date") : "Date") : IT("tzF." + k, { due: "Due", start: "Start", end: "End" }[k]), time: hm(t[k]), zone: tzShort(z), here: (loc.slice(0, 10) !== t[k].slice(0, 10) ? fmtDate(loc.slice(0, 10)) + " " : "") + hm(loc) }))}</div>`; }).join("") : "";
     return `<div class="w5b-tz"><div class="section-t">${esc(IT("tzTitle", "Time zone"))}</div><select class="ctl sm" data-act-change="w5b-tz" aria-label="${esc(IT("tzTitle", "Time zone"))}">${opts.join("")}</select>${lines}<p class="muted w5b-small">${esc(IT("tzHelp", "A fixed zone keeps the task at that clock time in that place (a call at 9:00 in New York); floating tasks stay at the same clock time wherever you are."))}</p></div>`;
   });
   ACT["w5b-tz"] = el => { const t = S.tasks[S.openId]; if (!t) return; const v = el.value && W5B.validTz(el.value) ? el.value : null; if (v) t.tz = v; else delete t.tz; saveTask(t); if (typeof remindersChanged === "function") remindersChanged(t); renderDrawer(); };
   ROW_META.push(t => {
-    const z = taskTz(t); if (!z || !t.due || t.due.length <= 10 || z === appZone()) return "";
-    const loc = toHere(t, t.due);
-    return `<span class="w5b-tzchip" title="${esc(IT("tzChip", "{time} in {zone}", { time: hm(t.due), zone: z }))}">🌐 ${esc(IT("tzHere", "{time} here", { time: (loc.slice(0, 10) !== t.due.slice(0, 10) ? fmtDate(loc.slice(0, 10)) + " " : "") + hm(loc) }))}</span>`;
+    const z = taskTz(t); const d = t && t.due && t.due.length > 10 ? t.due : t && t.planned && t.planned.length > 10 ? t.planned : null; /* w6d: planned too */
+    if (!z || !d || z === appZone()) return "";
+    const loc = toHere(t, d);
+    return `<span class="w5b-tzchip" title="${esc(IT("tzChip", "{time} in {zone}", { time: hm(d), zone: z }))}">🌐 ${esc(IT("tzHere", "{time} here", { time: (loc.slice(0, 10) !== d.slice(0, 10) ? fmtDate(loc.slice(0, 10)) + " " : "") + hm(loc) }))}</span>`;
   });
 
   /* ======================================================================
@@ -661,7 +662,7 @@ await trellis.ui.form({title, submit, fields: [{key, label, type: text|textarea|
       let res = { created: 0, updated: 0, removed: 0 };
       if (changed.length && typeof IOX !== "undefined" && window.IOXUI && window.IOXUI.applyPlan) {
         const texts = []; for (const f of changed) texts.push({ path: f.path, name: f.path.split("/").pop(), text: await f.file.text() });
-        const plan = IOX.obsidian(texts, { vault, group: cfg.group, requiredTag: cfg.requiredTag, now: new Date() });
+        const plan = IOX.obsidian(texts, { vault, group: cfg.group, requiredTag: cfg.requiredTag, now: new Date(), keepTags: true }); /* w6d: tags stay in titles (Mindwtr) */
         if (!plan.error) { const rec = window.IOXUI.applyPlan(plan, { update: true, src: "Obsidian", batch: "obs-watch" }); res.created = rec.tasks.length; res.updated = rec.updated.length; rec.tasks.forEach(id => { const t = S.tasks[id]; if (t) { t.obsVault = vault; saveTask(t); } }); }
       }
       if (gone.length) everyTask().filter(t => !t.deletedAt && t.ext && t.ext.system === "obsidian" && t.obsVault === vault && gone.includes(String(t.ext.id).split("#")[0])).forEach(t => { trashTask(t.id, { silent: true }); res.removed++; });

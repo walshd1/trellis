@@ -12,7 +12,8 @@
  *  - "this weekend" = the coming Saturday (today when today is Saturday).
  *  - "next week" = the next weekStart day strictly after today.
  *  - Bare weekday names ("friday", "tue") mean the next such day strictly after today.
- *    mon/wed/sat/sun abbreviations only count after "on", "by", "due", "next" or "this".
+ *    mon/wed/sat/sun abbreviations only count after "on", "by", "due", "next" or "this"; in the Todoist style they
+ *    also count at the end of the text or before a time ("Dentist wed at 3pm"), not before another word ("sun cream").
  *  - "Feb 17", "17 Feb", "26.06." without a year roll over to next year when already past;
  *    "17th" means that day of this month, or of the next month that has it when past.
  *  - A time without a date means today if still ahead of "now", else tomorrow.
@@ -138,7 +139,9 @@ const { QuickAdd, Filter } = (() => {
     {
       src: `(?:(next|this)\\s+)?(${WD_ANY})`,
       fn: (g, p, C) => {
-        if (/^(mon|wed|sat|sun)$/i.test(g[1]) && !g[0] && !p) return null; // avoid "sun cream"
+        // avoid "sun cream". Todoist style reads them like Todoist does when they end the text or a time follows
+        // ("Dentist wed at 3pm", "Call mum sun"), but not when another word follows ("sun cream", "sat nav").
+        if (/^(mon|wed|sat|sun)$/i.test(g[1]) && !g[0] && !p && !(C && C.opts && C.opts.mode === "todoist" && C.after != null && /^\s*(?:$|at\s|\d{1,2}(?::\d{2})?\s?(?:am|pm|a\.m\.|p\.m\.)(?![a-z])|\d{1,2}:\d{2}|noon|midday|tonight)/i.test(C.after))) return null;
         return D(nextWd(C.today, wdi(g[1]), true));
       },
     },
@@ -405,6 +408,7 @@ const { QuickAdd, Filter } = (() => {
     for (const p of pats) {
       const m = p.start.exec(s);
       if (!m) continue;
+      if (C) C.after = s.slice(m[0].length); // text after the phrase (Todoist bare weekdays)
       const val = p.fn(m.slice(2), m[1], C);
       if (val && (!best || m[0].length > best.len)) best = { len: m[0].length, val };
     }
@@ -418,6 +422,7 @@ const { QuickAdd, Filter } = (() => {
       if (!m) continue;
       const m2 = p.start.exec(m[1]);
       if (!m2) continue;
+      if (C) C.after = "";
       const val = p.fn(m2.slice(2), m2[1], C);
       if (val && (!best || m[1].length > best.len)) best = { len: m[1].length, val, start: m.index + m[0].indexOf(m[1]) };
     }

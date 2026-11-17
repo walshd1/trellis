@@ -600,11 +600,14 @@ const IOX = (() => {
           s = s.replace(/🔁️?\s*([^📅🗓⏳🛫✅➕❌🔺⏫🔼🔽⏬#\n]+)/u, (x, r) => { meta.repeat = r.trim(); return " "; });
           s = s.replace(/(🔺|⏫|🔼|🔽|⏬)/gu, (x, e) => { meta.pri = PRI_EMO[e]; return " "; });
           s = s.replace(/(🆔|⛔)️?\s*\S+/gu, " ");
-          const title = s.replace(/(^|\s)#([^\s#.,;:!?()[\]{}"'`]+)/g, (x, sp, tg) => (/^\d+$/.test(tg) ? x : sp)).replace(/\s+/g, " ").trim();
-          if (!title) return;
+          const bare = s.replace(/(^|\s)#([^\s#.,;:!?()[\]{}"'`]+)/g, (x, sp, tg) => (/^\d+$/.test(tg) ? x : sp)).replace(/\s+/g, " ").trim();
+          if (!bare) return;
+          // o.keepTags (vault watching, like Mindwtr): the inline #tags stay visible in the title; the source id still
+          // hashes the tag-free text so ids stay stable.
+          const title = o.keepTags ? s.replace(/\s+/g, " ").trim() : bare;
           while (stack.length && stack[stack.length - 1].width >= width) stack.pop();
           if (pr === undefined) pr = projFor(f.path);
-          const norm = title.toLowerCase(); seen[norm] = (seen[norm] || 0) + 1;
+          const norm = bare.toLowerCase(); seen[norm] = (seen[norm] || 0) + 1;
           const t = task(p, title, { ext: { system: "obsidian", id: `${f.path}#${fnv(norm)}${seen[norm] > 1 ? "-" + seen[norm] : ""}` }, status: pr ? "next" : "inbox", links: [{ title: "Open in Obsidian", url: uri(f.path) }] });
           if (pr) t.projectKey = pr.key;
           t.notes = `From ${f.path} (line ${i + 1})`;

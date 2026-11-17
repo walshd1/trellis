@@ -224,7 +224,11 @@ const Wave5Data = (() => {
   ACT["w5d-mail-digest"] = () => mailRun("digest");
   ACT["form:w5d-mail"] = f => {
     const to = f.to ? f.to.value.trim() : ""; const email = { to, reminders: !!(f.reminders && f.reminders.checked), digest: !!(f.digest && f.digest.checked), digestTime: (f.digestTime && f.digestTime.value) || "08:00" };
-    if ((email.reminders || email.digest) && !to) { say("mail", W5("mailNeedTo", "Enter the address to send to first."), "err"); return; }
+    if ((email.reminders || email.digest) && !to) {
+      // w6d (VK-D04 bug): keep what the user just ticked/typed when the form re-renders with the error.
+      if (W.mail) W.mail = Object.assign({}, W.mail, { email: Object.assign({}, W.mail.email, email) });
+      say("mail", W5("mailNeedTo", "Enter the address to send to first."), "err"); return;
+    }
     mailRun("save", email);
   };
 
@@ -294,7 +298,9 @@ const Wave5Data = (() => {
   // Todoist takes karma away for tasks that stay overdue (4 days or more). Each day the app sees such tasks it records
   // 2 points per task for that day (the day's highest count wins); the total is subtracted from the karma score.
   const KARMA_DAYS = 4, KARMA_PTS = 2;
-  const overdueLong = () => { const T = today(); const lim = addDays(T, -KARMA_DAYS); return all().filter(t => isOpen(t) && !["someday", "reference"].includes(t.status) && t.due && dateOf(t.due) <= lim).length; };
+  // w6d (Todoist 89): a passed Todoist date (planned, no deadline) counts too whenever past planned dates count as overdue.
+  const plannedCounts = () => S.settings.plannedOverdue == null ? S.settings.quickAddMode === "todoist" : !!S.settings.plannedOverdue;
+  const overdueLong = () => { const T = today(); const lim = addDays(T, -KARMA_DAYS); const pc = plannedCounts(); return all().filter(t => isOpen(t) && !["someday", "reference"].includes(t.status) && (t.due ? dateOf(t.due) <= lim : pc && !!t.planned && dateOf(t.planned) <= lim)).length; };
   function karmaLedger() {
     const T = today(); const led = Object.assign({}, META().get("w5dKarma", {}) || {});
     const n = overdueLong() * KARMA_PTS;
