@@ -223,6 +223,7 @@ const T = async (id, fn, o = {}) => {
 
   /* W5B-S06 Mindwtr 247: watch a vault folder (File System Access handle), pick up changes and deletions, write completions
      back to the checkbox line only */
+  // Wave 6 (W6D-11, Mindwtr 247 note): the watch keeps inline #tags visible in titles, like Mindwtr, so titles below include them.
   await T("W5B-S06", async ({ ev, ok, wait }) => {
     await ev(() => {
       const store = { "Projects/Website.md": "# Website\n- [ ] Draft homepage copy 📅 2026-11-25 #writing\n  - [ ] Collect quotes\n- [x] Pick domain name\n", "Errands.md": "- [ ] Buy stamps #errand\n" };
@@ -235,18 +236,18 @@ const T = async (id, fn, o = {}) => {
       window.__vault = { store, mt, root: dirH("", "testvault") };
     });
     await ev(() => W5BUI.obsConnect(window.__vault.root, false)); await wait(300);
-    const r1 = await ev(() => { const g = x => Object.values(S.tasks).find(t => t.title === x && !t.deletedAt); return { draft: g("Draft homepage copy") && g("Draft homepage copy").due, stamps: !!g("Buy stamps"), done: g("Pick domain name") && g("Pick domain name").status, vault: g("Buy stamps") && g("Buy stamps").obsVault }; });
+    const r1 = await ev(() => { const g = x => Object.values(S.tasks).find(t => t.title === x && !t.deletedAt); return { draft: g("Draft homepage copy #writing") && g("Draft homepage copy #writing").due, stamps: !!g("Buy stamps #errand"), done: g("Pick domain name") && g("Pick domain name").status, vault: g("Buy stamps #errand") && g("Buy stamps #errand").obsVault }; });
     ok(r1.draft === "2026-11-25" && r1.stamps && r1.done === "done" && r1.vault === "testvault", "vault tasks imported when connected: " + JSON.stringify(r1));
-    await ev(() => completeTask(Object.values(S.tasks).find(t => t.title === "Draft homepage copy").id)); await ev(() => W5BUI.lastWb);
+    await ev(() => completeTask(Object.values(S.tasks).find(t => t.title === "Draft homepage copy #writing").id)); await ev(() => W5BUI.lastWb);
     let text = await ev(() => window.__vault.store["Projects/Website.md"]);
     ok(text === "# Website\n- [x] Draft homepage copy 📅 2026-11-25 #writing\n  - [ ] Collect quotes\n- [x] Pick domain name\n", "completing writes only the checkbox marker back");
-    await ev(() => reopenTask(Object.values(S.tasks).find(t => t.title === "Draft homepage copy").id)); await ev(() => W5BUI.lastWb);
+    await ev(() => reopenTask(Object.values(S.tasks).find(t => t.title === "Draft homepage copy #writing").id)); await ev(() => W5BUI.lastWb);
     ok((await ev(() => window.__vault.store["Projects/Website.md"])).includes("- [ ] Draft homepage copy"), "reopening clears it again");
     ok(await ev(() => W5BUI.obs.writes) === 2, "two writes");
     // an external edit in Obsidian: a new checkbox and a completed one
     await ev(() => { const v = window.__vault; v.store["Errands.md"] = "- [x] Buy stamps #errand\n- [ ] Return library books #errand\n"; v.mt["Errands.md"] += 5; });
     const res = await ev(() => W5BUI.obsScan(false));
-    const r2 = await ev(() => ({ stamps: Object.values(S.tasks).find(t => t.title === "Buy stamps").status, books: Object.values(S.tasks).some(t => t.title === "Return library books" && !t.deletedAt) }));
+    const r2 = await ev(() => ({ stamps: Object.values(S.tasks).find(t => t.title === "Buy stamps #errand").status, books: Object.values(S.tasks).some(t => t.title === "Return library books #errand" && !t.deletedAt) }));
     ok(r2.stamps === "done" && r2.books && res.created === 1, "changed notes are re-read: " + JSON.stringify(Object.assign(r2, res)));
     // TaskNotes: a new TaskNotes file is picked up; completing it changes the frontmatter status
     await ev(() => { const v = window.__vault; v.store["Tasks/Review.md"] = "---\ntitle: Review quarterly report\nstatus: open\ntags: [task]\n---\n## Notes\n"; v.mt["Tasks/Review.md"] = 2000; });
