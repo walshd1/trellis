@@ -1133,16 +1133,21 @@ ${text.slice(0, 6000)}`;
   DO["restore-replace"] = () => {
     const d = FL.restore; if (!d) return;
     if (typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before restore (replace)"));
-    FL.snapshot = clone({ tasks: S.tasks, projects: S.projects, settings: S.settings });
+    FL.snapshot = clone({ tasks: S.tasks, projects: S.projects, settings: S.settings, pages: S.pages || null });
     const settings = Object.assign(defaultSettings(), d.settings || clone(S.settings));
     if (Array.isArray(d.areas)) settings.areas = d.areas.filter(a => !a.deletedAt);
+    // Document pages (js/wave9-pages.js) live in S.pages; backups carry them as settings.pages. Replace must put the
+    // backup's pages back exactly — the one-time migration would keep newer local copies and skip purged pages.
+    const bPages = settings.pages && typeof settings.pages === "object" && window.W9P && W9P.replacePages ? clone(settings.pages) : null;
+    if (bPages) settings.pages = {};
     replaceState(byId(clone(d.tasks)), byId(clone(d.projects || [])), settings);
+    if (bPages) W9P.replacePages(bPages);
     afterRestore(`Restored ${plural(d.tasks.filter(t => !t.deletedAt).length, "task")} from the backup`);
   };
   DO["restore-merge"] = () => {
     const d = FL.restore; if (!d) return;
     if (typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before restore (merge)"));
-    FL.snapshot = clone({ tasks: S.tasks, projects: S.projects, settings: S.settings });
+    FL.snapshot = clone({ tasks: S.tasks, projects: S.projects, settings: S.settings, pages: S.pages || null });
     const r = Importers.mergeBackupWithStats(clone(exportObj()), clone(Object.assign({}, d, { settings: undefined })));
     const settings = clone(S.settings); if (Array.isArray(r.data.areas)) settings.areas = r.data.areas;
     replaceState(byId(r.data.tasks), byId(r.data.projects || []), settings);
@@ -1151,6 +1156,7 @@ ${text.slice(0, 6000)}`;
   DO["restore-undo"] = () => {
     const s = FL.snapshot; if (!s) return;
     FL.snapshot = null; replaceState(s.tasks, s.projects, s.settings);
+    if (s.pages && window.W9P && W9P.replacePages) W9P.replacePages(s.pages); // undo puts document pages back too
     toast("Your previous data is back."); if (modalKind() === "restore") closeModal();
   };
 
