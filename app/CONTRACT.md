@@ -382,3 +382,65 @@ settings.sp.breakPics: [{id, name, data}]   // ≤ 4 own break pictures, JPEG da
   `trellis.perspectives.{rules,update,remove}`; filter objects may carry `rules: {match, rules:[{field, op, value, not}]}`.
 - HTTP sync banner on the main views, dismissed per destination origin in device meta `w6dHttpHidden`.
 - Obsidian watch: `IOX.obsidian(files, {keepTags: true})` keeps inline #tags in titles (ids hash the tag-free text).
+
+## AppFlowy package D: AI and settings extras (js/appflowy-ai.js, prefix afa)
+- Provider order (`AFA.status()` / `AFA.ask(input, {system, tier})` / `AFA.askJSON(prompt)`): the claude.ai host model
+  (`CAP.sample`), then the apps' bring-your-own-key adapter (`window.TRELLIS_AI`, js/platform.js), then the web provider
+  (PWA / browser / self-hosted: Anthropic or OpenAI-compatible endpoint). None → `{ok: false, why}` and an "AI unavailable" state.
+  When the web provider is on and there is no host model it is also `CAP.sample`, so the older AI buttons use it.
+- Per device, never synced: localStorage `trellis-afa-ai-v1` {enabled, provider, baseUrl, model, images, imageModel, sttModel};
+  `trellis-afa-ai-key-v1` {v, iv, data} = the API key AES-GCM-encrypted with a non-extractable key in IndexedDB `trellis-afa`
+  (store `keys`, id `device`); `afa-lang` (last translate language). Layout prefs (lpGet): `afaChatSrc` (chat sources),
+  `afaTheme` {name, colors:{light, dark}} (imported theme colours, token names only, colour values only), `afaFont`, `afaScale`.
+- AI property types `aiSummary` / `aiTranslate` are registered into `PROP_TYPES` (AFDB.registerType); values are strings in
+  `task.cf[fieldId]`; `prop.options.lang` picks the translation language.
+- Theme file: `{format: "trellis-theme", version: 1, name, mode, palette, accent, listTint, font: {family, scale}, colors: {light, dark}}`.
+- `AFA.openWriter({text, sel: {start, end, text} | null, apply(newText), current(), title, taskId?})` opens the AI writer on any text.
+- Routes `ai-chat` (AI chat) and `mentions` (tasks whose notes or comments @mention a known person).
+
+## AppFlowy package B: document pages and the page tree (js/appflowy-pages.js, prefix afp)
+- `settings.pages` = `{[id]: page}` (SYNC_KEYS "pages", no settings group: always syncs). Merged per page id like any settings map
+  (newer `updatedAt` wins, whole page); a purged page travels as a settings tombstone; JSON backups carry it with the settings.
+  Page: `{id, title, body, parentId|null, order, icon ("" | emoji | "img:<data URL>"), cover: null | {kind: "color"|"gradient"|"img"|"url",
+  v, y (0..100), credit?}, full, locked, favorite, workspaceId? (absent = default), createdAt, updatedAt, deletedAt|null, trashedWith?}`.
+- Body = Markdown + tokens: `[[page:<id>|Title]]` (inline mention; alone on a line = page card), `[[view:project|filter:<id>:<viewId|cal>]]`
+  (linked view), `[[toc]]` (outline). Task notes previews render `[[page:…]]` as links (notesMarkdownHTML wrapper).
+- Routes `page-<id>`, `taskpage-<taskId>` (a task as a full page; `task.pageFav` = sidebar favourite), `pages` (index).
+- API `window.AFP` (= `AppflowyPages`): pages(o), get, create(f), update(id, patch), trash/restore/purge, move(id, parentId, index),
+  moveWs, duplicate, segments/joinSegs, backlinks, importMarkdown(files), importNotion(files), pageMd(page), search(q).
+- Page bodies use builder A's `AFE.mount` (slash items Sub-page, Link to page, Linked view, Outline via `AFE.registerSlash`); without it,
+  a small rich editor on `UX.mdToHtml`/`UX.htmlToMd`. Per device: localStorage `afp-recent-v1` (sidebar Recent).
+- Known limits: pages of a workspace with its own sync target (wave 5 isolation) stay in the shared settings, so they sync with the shared
+  target only; two devices editing the same page at once keep the newer whole page (no block-level merge).
+
+## AppFlowy package C: user-defined properties and database views (js/appflowy-db.js, prefix afd)
+- `project.fields = [{id, name, type, icon, options:[{id, name, color}], format:{style: plain|thousands|percent|currency, currency, decimals, time},
+  relation:{projectId}, rollup:{rel, target, targetName, fn}}]`; values in `task.cf = {fieldId: value}` (shapes per type in the module header:
+  text/url/person string, number, select option id, multi [option id], date "YYYY-MM-DD[THH:MM]", daterange {start, end}, checkbox true,
+  checklist [{id, text, done}], relation [task id], files [{id, name, url | "att:<attachment id>"}]; created/modified/rollup are computed).
+  Both ride on the project/task records, so they sync, merge (newest record wins), back up and duplicate with them.
+- Global `PROP_TYPES` (typeId → {label, icon, render(task, prop), edit(task, prop, el), parse(str, prop), compare(a, b, prop), text(value, prop),
+  calc: "number"|"check"|"date"|"text", value(task, prop)? (computed), inline? (grid editor kind), group?, options?}); `AFDB.registerType(id, def)`.
+  `AFDB.get/set(task, prop[, value])`, `AFDB.fieldsOf(project)`, `AFDB.openProperties(projectId)`.
+- View settings (project/filter `views[]`): `cols` (built-in keys and `cf:<fieldId>`), `hiddenProps`, `colW {key: px}`, `calcs {key: fn}`, `groupBy`
+  (list, kanban, table), `cardProps`, `cardCover` ("" | "att" | "cf:<id>"), `dateProp`, `hideWeekends` (calendar), `chart {type, by, metric}`,
+  `form {title, desc, fields}`. New view kinds `gallery`, `feed`, `form`, `chart` (pushed into `ProjectUI.KINDS`).
+- js/ui-project.js hooks: `window.PROJECT_VIEW_EXT(R, view, tasks)` → HTML or null (null = built-in renderer), `window.PROJECT_WIDE_KINDS`;
+  `ProjectUI` also exports TCOLS, DEFAULT_COLS, KINDS, cmpBy, manualCmp, popHTML, ctxOf, ownerTasks, realOwner, activeView, cardHTML,
+  kanbanHTML, listViewHTML.
+- Filters: `cf.<Name> <op> <value>` (also `cf."Long name"`), ops = != > >= < <= like, `is [not]`, value `empty`; combine with && / || and other
+  Vikunja-style conditions (`Filter.compile/search/validate` are wrapped; Mindwtr key:value terms can't be mixed in). Plain-word search also matches property text.
+
+## Block editor for notes (js/appflowy-editor.js, wave 8 package A)
+- `AFE.mount(el, {value, onChange(md), readOnly, placeholder, label, task?, attach?(file) → Promise<{src, name}>, onReminder?(at, text),
+  blockLink?(blockId) → url, count?: false})` → `{el, getValue(), setValue(md), setReadOnly(bool), focus(), undo(), redo(), destroy()}`.
+  The task drawer's Rich text notes (`#ux-rich`) use the same engine (`data-afe` marks an AFE editor; js/ui-extra.js leaves those alone and its
+  `htmlToMd` delegates to `AFE.htmlToMd`). `AFE.registerSlash({id, label, keywords, icon, run(state)})` adds slash-menu items.
+  Also `AFE.parse(md)` (block list), `AFE.renderHTML(md)` (read-only HTML), `AFE.mdToHtml`, `AFE.htmlToMd(root)`, `AFE.roundTrip(md)`, `AFE.stats(md)`.
+- Value format: plain Markdown that syncs as-is, with Trellis extensions (full list in the module header): `> [!NOTE] 💡` callouts,
+  `<details>`/`<summary>` toggles (`<summary><h2>` = toggle heading), ```` ```lang ```` code (```` ```mermaid ```` diagrams), `$$…$$` / `$…$` math,
+  `<u>`, `==…==`, `<span class="afe-c-<colour>">`, `<mark class="afe-bg-<colour>">`, `![caption|50%|center](src)` images, `:::gallery`,
+  `:::: columns` / `::: column`, `[name](src "file"|"video"|"audio"|"pdf"|"card")`, `[label](url "mention")`, `@date(YYYY-MM-DD)` /
+  `@remind(YYYY-MM-DD HH:MM)` (also writes an `abs` reminder), trailing ` ^blockid`, leading U+200E/U+200F for paragraph direction.
+- `notesMarkdownHTML` is wrapped so previews render the extensions; `mdFallback` (CDN blocked) is the editor's own block renderer.
+  KaTeX 0.16.9 and Mermaid 10.9.1 load lazily from cdnjs; without them math uses a built-in MathML renderer and diagrams show a note.

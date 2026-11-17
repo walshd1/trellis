@@ -309,7 +309,7 @@
     flush();
     return out;
   }
-  const htmlToMd = root => blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").trim();
+  const htmlToMd = root => (window.AFE && AFE.htmlToMd ? AFE.htmlToMd(root) : blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").trim()); // wave 8: js/appflowy-editor.js owns the format when loaded
   W.mdToHtml = mdToHtml; W.htmlToMd = htmlToMd; W.saveRich = ed => saveRich(ed);
   W.roundTrip = md => { const d = document.createElement("div"); d.innerHTML = editorHTML(md); return htmlToMd(d); };
 
@@ -408,7 +408,7 @@
     const txt = node.nodeValue.slice(0, sel.anchorOffset).replace(/ /g, " ");
     const m = /(\*\*([^*\n]+)\*\*|~~([^~\n]+)~~|`([^`\n]+)`|(?:^|[^*])\*([^*\s][^*\n]*)\*) $/.exec(txt);
     if (m) {
-      const whole = m[1] || m[0].replace(/^[^*]/, "").replace(/ $/, ""); const start = txt.length - 1 - whole.length;
+      const whole = m[5] !== undefined ? "*" + m[5] + "*" : m[1]; const start = txt.length - 1 - whole.length; // wave 8: keep the character before *italic*
       const html = m[2] ? `<strong>${esc(m[2])}</strong>` : m[3] ? `<del>${esc(m[3])}</del>` : m[4] ? `<code>${esc(m[4])}</code>` : `<em>${esc(m[5])}</em>`;
       const rr = document.createRange(); rr.setStart(node, start); rr.setEnd(node, sel.anchorOffset);
       sel.removeAllRanges(); sel.addRange(rr); document.execCommand("insertHTML", false, html + "&nbsp;");
@@ -417,14 +417,14 @@
     return false;
   }
   document.addEventListener("input", e => {
-    const ed = e.target; if (!ed || ed.id !== "ux-rich") return;
+    const ed = e.target; if (!ed || ed.id !== "ux-rich" || ed.hasAttribute("data-afe")) return; // data-afe: js/appflowy-editor.js handles it
     if (e.inputType === "insertText" && e.data === " ") mdShortcut(ed);
     saveRich(ed);
   });
-  document.addEventListener("change", e => { const ed = e.target && e.target.closest && e.target.closest("#ux-rich"); if (ed) saveRich(ed); });
-  document.addEventListener("click", e => { const cb = e.target; if (cb && cb.tagName === "INPUT" && cb.type === "checkbox" && cb.closest("#ux-rich")) { const ed = cb.closest("#ux-rich"); ed.focus({ preventScroll: true }); setTimeout(() => saveRich(ed), 0); } });
+  document.addEventListener("change", e => { const ed = e.target && e.target.closest && e.target.closest("#ux-rich:not([data-afe])"); if (ed) saveRich(ed); });
+  document.addEventListener("click", e => { const cb = e.target; if (cb && cb.tagName === "INPUT" && cb.type === "checkbox" && cb.closest("#ux-rich:not([data-afe])")) { const ed = cb.closest("#ux-rich"); ed.focus({ preventScroll: true }); setTimeout(() => saveRich(ed), 0); } });
   document.addEventListener("paste", e => {
-    const ed = e.target && e.target.closest && e.target.closest("#ux-rich"); if (!ed || !e.clipboardData) return;
+    const ed = e.target && e.target.closest && e.target.closest("#ux-rich:not([data-afe])"); if (!ed || !e.clipboardData) return;
     if ([...(e.clipboardData.files || [])].length) return; // images: the attachment paste handler (js/mindwtr-gaps.js)
     const html = e.clipboardData.getData("text/html"), text = e.clipboardData.getData("text/plain");
     e.preventDefault();

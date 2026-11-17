@@ -1079,6 +1079,13 @@ ${text.slice(0, 6000)}`;
       Promise.resolve(CAP.downloads.save({ filename, data, mimeType: type })).then(() => toast(I7("t.Saved", "Saved {filename}", { filename: filename })), () => toast("The file wasn't saved."));
       return;
     }
+    if (!(window.claude && window.claude.use)) { // plain browser, PWA, apps, file://: download like the other exports (js/io-extra.js)
+      try {
+        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = filename; document.body.appendChild(a); a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+        toast(I7("t.Saved", "Saved {filename}", { filename: filename })); return;
+      } catch (e) { /* fall back to the copy box */ }
+    }
     mShow("export", `<h2>${esc(I7s("Copy your export"))}</h2><p class="sub">${esc(I7s("Downloads aren't available on this page, so copy the text below and save it as"))} <span class="mono">${esc(filename)}</span>.</p>
       <textarea class="ctl mono" id="flExportText" readonly style="min-height:220px;font-size:12px">${esc(data)}</textarea>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">Close</button>${b("copy-export", "Copy text", { cls: "primary", icon: "copy" })}</div>`);

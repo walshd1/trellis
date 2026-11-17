@@ -117,7 +117,7 @@
   ROUTES.push(route => {
     const r = routeOwner(route); if (!r) return null;
     const v = activeView(r.o) || {};
-    const wide = ["kanban", "table", "gantt"].includes(v.kind);
+    const wide = ["kanban", "table", "gantt"].concat(window.PROJECT_WIDE_KINDS || []).includes(v.kind);
     if (r.kind === "project") {
       const p = r.o, ro = p.status === "archived";
       return { kind: "project", pid: p.id, title: p.name, customHead: true, wide, noQuickAdd: ro, headKey: `${v.id}:${ro ? "ro" : "rw"}`, placeholder: `Add a task to ${p.name}`, get defaults() { return { projectId: p.id, status: "next" }; } };
@@ -289,7 +289,8 @@
     if (!view) return emptyHTML("list", "No views", "Add a view to see tasks here.");
     const R = { kind, o, ro: kind === "project" && o.status === "archived" };
     const errs = view.filter ? fValidate(view.filter) : [];
-    const inner = view.kind === "kanban" ? kanbanHTML(R, view, tasks) : view.kind === "table" ? tableHTML(R, view, tasks) : view.kind === "gantt" ? ganttHTML(R, view, tasks) : listViewHTML(R, view, tasks);
+    const ext = typeof window.PROJECT_VIEW_EXT === "function" ? window.PROJECT_VIEW_EXT(R, view, tasks) : null; // js/appflowy-db.js: property grid, grouped board/list, gallery, feed, form, chart
+    const inner = ext != null ? ext : view.kind === "kanban" ? kanbanHTML(R, view, tasks) : view.kind === "table" ? tableHTML(R, view, tasks) : view.kind === "gantt" ? ganttHTML(R, view, tasks) : listViewHTML(R, view, tasks);
     return `<div class="pv pv-${esc(view.kind)} ${R.ro ? "ro" : ""}" data-pv data-ok="${kind}" data-oid="${esc(o.id)}" data-vid="${esc(view.id)}">${errs.length ? `<div class="banner">This view's filter has a problem: ${esc(errs[0])}</div>` : ""}${inner}</div>`;
   }
   window.projectViewHTML = projectViewHTML;
@@ -1145,7 +1146,8 @@
   document.addEventListener("change", e => { const el = e.target; if (el && el.matches && el.matches("[data-pj-fq-nulls]")) { const form = el.closest("form"); form.querySelector("[data-pj-fq-out]").innerHTML = fqStatus(form.query.value, el.checked); } });
 
   /* ---------- exports for other modules and tests ---------- */
-  window.ProjectUI = { projectsReorder, sectionsReorder, projectSpan, timelineHTML, projProgress, projNextAction, projectViewHTML, listReorder, kanbanMove, bucketOf, ganttApply, ganttRows, span, moveProjectToArea, nestProject, deleteBucket: (kind, oid, vid, bid) => { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); if (b) { deleteBucket({ view: v }, b); saveOwner(kind, o); } }, makeView, fValidate, fCompile, identifierError, deleteFilter, FOCUS_MAX };
+  window.ProjectUI = { projectsReorder, sectionsReorder, projectSpan, timelineHTML, projProgress, projNextAction, projectViewHTML, listReorder, kanbanMove, bucketOf, ganttApply, ganttRows, span, moveProjectToArea, nestProject, deleteBucket: (kind, oid, vid, bid) => { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); if (b) { deleteBucket({ view: v }, b); saveOwner(kind, o); } }, makeView, fValidate, fCompile, identifierError, deleteFilter, FOCUS_MAX,
+    TCOLS, DEFAULT_COLS, KINDS, cmpBy, manualCmp, popHTML, ctxOf, ownerTasks, realOwner, activeView, cardHTML, kanbanHTML, listViewHTML }; // the last line: used by js/appflowy-db.js
 
   /* ---------- styles ---------- */
   addStyle(`

@@ -108,7 +108,8 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR
   ok("UX-02 pasted Markdown converted", await ev(() => !!document.querySelector("#ux-rich h3")) && /### Pasted/.test(await ev(id => S.tasks[id].notes, nid)) && /- alpha\n- beta/.test(await ev(id => S.tasks[id].notes, nid)));
   ok("UX-02 tests run with the CDN blocked (no DOMPurify)", await ev(() => !window.DOMPurify));
   await ev(() => { const dt = new DataTransfer(); dt.setData("text/html", '<b>safe</b><img src=x onerror="window.__xss=1"><script>window.__xss=2<\/script>'); dt.setData("text/plain", "safe text"); document.querySelector("#ux-rich").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }); await wait(700);
-  ok("UX-02 pasted HTML without DOMPurify falls back to plain text", await ev(() => !document.querySelector("#ux-rich img, #ux-rich script") && !window.__xss) && /safe text/.test(await ev(id => S.tasks[id].notes, nid)));
+  // wave 8 (js/appflowy-editor.js, AFE-06): pasted HTML is sanitised by the editor's own allow-list and round-tripped through Markdown, so it no longer needs DOMPurify; formatting (bold) is kept, scripts and handlers never are.
+  ok("UX-02 pasted HTML is sanitised without DOMPurify (bold kept, no image handler or script)", await ev(() => !document.querySelector("#ux-rich img, #ux-rich script") && !window.__xss) && /\*\*safe\*\*/.test(await ev(id => S.tasks[id].notes, nid)));
   const xid = await ev(() => createTask({ title: "XSS", status: "next", notes: '<img src=x onerror="window.__xss=3"> **x**' }).id);
   await ev(id => { S.ui.notesMode[id] = "rich"; openDrawer(id); }, xid); await wait(300);
   ok("UX-02 HTML in notes is shown as text, never run", await ev(() => !document.querySelector("#ux-rich img") && !window.__xss && /<img/.test(document.querySelector("#ux-rich").textContent)));

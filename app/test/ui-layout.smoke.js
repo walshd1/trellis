@@ -17,7 +17,7 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
 
   /* sidebar groups */
   const groups = await ev(() => [...document.querySelectorAll("#side [data-nav-group]")].map(g => g.dataset.navGroup));
-  ok(JSON.stringify(groups) === JSON.stringify(["lists", "smart", "projects", "organize", "ox-tags", "filters", "extras"]), "sidebar groups in Mindwtr order, plus Smart lists after Lists and Tags (TickTick, js/org-extra.js) before Filters: " + groups.join(","));
+  ok(JSON.stringify(groups) === JSON.stringify(["lists", "smart", "projects", "afp-pages", "organize", "ox-tags", "filters", "extras"]), "sidebar groups in Mindwtr order, plus Smart lists after Lists, Pages after Projects (AppFlowy, js/appflowy-pages.js) and Tags (TickTick, js/org-extra.js) before Filters: " + groups.join(","));
   const order = await ev(() => [...document.querySelectorAll("#side .nav[data-route]")].map(x => x.dataset.route));
   ok(order.indexOf("inbox") < order.indexOf("focus") && order.indexOf("focus") < order.indexOf("next") && order.indexOf("board") < order.indexOf("review-home"), "Inbox, Focus, lists, then organize");
   ok(await ev(() => ["trash", "jira", "worklog", "analytics"].every(r => document.querySelector(`#side [data-nav-group="extras"] [data-route="${r}"]`))), "Trellis extras and NAV_EXTRA routes land in Extras");
