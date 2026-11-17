@@ -1,5 +1,6 @@
 "use strict";
 const { HttpError } = require("./trellis");
+const { safeJsonParse } = require("./security"); // no __proto__ / constructor / prototype keys (wave 11)
 
 /** Read the whole request body, failing with 413 {error, limitBytes} past `limit`. */
 function readBody(req, limit) {
@@ -25,7 +26,7 @@ function readBody(req, limit) {
 async function readJson(req, limit) {
   const buf = await readBody(req, limit);
   if (!buf.length) return {};
-  try { return JSON.parse(buf.toString("utf8")); } catch { throw new HttpError(400, "invalid JSON body"); }
+  try { return safeJsonParse(buf.toString("utf8")); } catch { throw new HttpError(400, "invalid JSON body"); }
 }
 
 function send(res, status, body, headers = {}) {

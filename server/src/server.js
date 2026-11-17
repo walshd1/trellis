@@ -14,7 +14,7 @@ const { server, integrations, w10i } = createApp(config, { logger });
 if (config.integrationsTickMs > 0) integrations.start(config.integrationsTickMs); // e-mail reminders, daily digest, scheduled task-source sync
 if (config.integrationsTickMs > 0) w10i.start(config.integrationsTickMs); // wave 10: Web Push reminders, webhook retries, Slack digest
 server.listen(config.port, config.host, () => {
-  logger.info("listening", { version: VERSION, host: config.host, port: config.port, dataDir: config.dataDir, namespaces: config.tokens.length, cors: config.corsOrigins, brokerPsk: !!config.brokerPsk, smtp: !!config.smtp, webApp: config.webDir || null });
+  logger.info("listening", { version: VERSION, host: config.host, port: config.port, dataDir: config.dataDir, namespaces: (config.tokenHashes || config.tokens).length, cors: config.corsOrigins, brokerPsk: !!config.brokerPsk, smtp: !!config.smtp, webApp: config.webDir || null });
 });
 const stop = sig => { logger.info("shutting down", { signal: sig }); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 5000).unref(); };
 process.on("SIGTERM", () => stop("SIGTERM"));

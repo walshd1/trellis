@@ -279,8 +279,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     if (running) return { skipped: true };
     running = true; const out = { reminders: 0, digests: 0, sources: 0 };
     try {
-      for (const tok of config.tokens) {
-        const ns = sha256(tok);
+      for (const ns of (config.tokenHashes || config.tokens.map(sha256))) { // wave 11: hashed tokens too
         let c; try { c = await load(ns); } catch { continue; }
         try {
           if (mailOn() && c.email.to && c.email.reminders) out.reminders += await sendReminders(ns, c, now);

@@ -24,6 +24,8 @@ const { createW10Data } = require("./w10-data"); // wave 10: SSE push channel + 
 const Pages = require("./pages");
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
+// wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
+const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, safeJsonParse, stripProtoKeys } = require("./security");
 
 const VERSION = require("../package.json").version;
 const ORPHAN_GRACE_MS = 5 * 60 * 1000;
@@ -39,26 +41,16 @@ const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
   ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".json": "application/json", ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4", ".webm": "video/webm", ".aac": "audio/aac", ".ogg": "audio/ogg" };
 const CLAUDE_ORIGINS = [/^https:\/\/claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*claude\.com$/];
 
-/** Fixed-window counter keyed by string (IP). */
-function createLimiter(windowMs, max) {
-  const hits = new Map();
-  const now = () => Date.now();
-  return {
-    count(key) { const e = hits.get(key); return e && now() - e.start < windowMs ? e.n : 0; },
-    hit(key) {
-      const t = now(); let e = hits.get(key);
-      if (!e || t - e.start >= windowMs) { e = { start: t, n: 0 }; hits.set(key, e); }
-      e.n++;
-      if (hits.size > 10000) for (const [k, v] of hits) if (t - v.start >= windowMs) hits.delete(k);
-      return e.n;
-    },
-    over(key) { return max > 0 && this.count(key) >= max; },
-  };
-}
+/* createLimiter: src/security.js (fixed window per key). */
+/** Routes the per-IP API limit applies to; everything else is the web app's static files (exempt: several devices installing
+    the PWA behind one NAT must not hit 429), counted only when no file answered. */
+const API_PATH = /^\/(v1|dav|mcp|broker|calendar|push|hooks|\.well-known)(\/|$)/;
 
 function createApp(config, opts = {}) {
   const { logger = createLogger(config.logLevel), clock = () => new Date() } = opts;
   const store = new Store(config.dataDir);
+  const audit = createAudit(config, logger);
+  auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
   const service = createService(store, config, clock);
   const w10d = createW10Data({ service, store, config, clock, logger }); // wraps the service's write paths to send "changed" nudges
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
@@ -71,10 +63,14 @@ function createApp(config, opts = {}) {
   const webapp = createWebApp(config.webDir || null);
   const broker = createBroker(service, config, clock);
   const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
-  const tokenHashes = config.tokens.map(t => Buffer.from(sha256(t), "hex"));
-  const nsSet = new Set(config.tokens.map(sha256));
+  const nsList = config.tokenHashes || config.tokens.map(sha256); // plain tokens hashed + TRELLIS_SYNC_TOKEN_HASHES
+  const tokenHashes = nsList.map(h => Buffer.from(h, "hex"));
+  const nsSet = new Set(nsList);
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
   const requests = createLimiter(config.rateWindowMs, config.rateMax);
+  const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax);
+  const tokenKey = auth => auth.kind === "full" ? "ns:" + auth.ns : `${auth.kind}:${auth.id || auth.ns}`;
+  const tooMany = (res, msg) => send(res, 429, { error: msg || "too many requests" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
 
   const clientIp = req => {
     if (config.trustProxy) { const f = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim(); if (f) return f; }
@@ -119,7 +115,7 @@ function createApp(config, opts = {}) {
     tokenHashes.forEach((h, i) => { if (crypto.timingSafeEqual(h, presented) && match < 0) match = i; });
     if (match >= 0) return { ns: presented.toString("hex"), kind: "full" };
     const e = await store.lookupSecret(m[1]);
-    if (e && e.kind === "capture" && nsSet.has(e.ns)) return { ns: e.ns, kind: "capture" };
+    if (e && e.kind === "capture" && nsSet.has(e.ns)) return { ns: e.ns, kind: "capture", id: e.id };
     // wave 9: in-app API tokens with scopes (read / write / capture), optional project limits and an expiry
     if (e && e.kind === "api" && nsSet.has(e.ns)) {
       if (e.expiresAt && Date.parse(e.expiresAt) <= clock().getTime()) return null;
@@ -320,7 +316,7 @@ function createApp(config, opts = {}) {
         }
         for (const x of parts) if (x.filename === null) fields[x.name] = x.data.toString("utf8");
       } else if (ctype.startsWith("application/json")) {
-        try { fields = buf.length ? JSON.parse(buf.toString("utf8")) : {}; } catch { throw new HttpError(400, "invalid JSON body"); }
+        try { fields = buf.length ? safeJsonParse(buf.toString("utf8")) : {}; } catch { throw new HttpError(400, "invalid JSON body"); }
         if (!fields || typeof fields !== "object") fields = {};
       } else if (ctype.startsWith("text/plain") || !ctype) {
         fields = { text: buf.toString("utf8") };
@@ -528,13 +524,13 @@ function createApp(config, opts = {}) {
     const ip = clientIp(req);
     const cors = corsHeaders(req);
     for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
+    applyBaseHeaders(req, res, config); // nosniff, no-referrer, no framing, API CSP, HSTS over TLS (src/security.js)
+    const api = API_PATH.test(p);
 
     if (req.method === "OPTIONS" && (p === "/dav" || p.startsWith("/dav/"))) return send(res, 200, "", { DAV: "1, 2, 3, calendar-access, extended-mkcol", Allow: "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCALENDAR, MKCOL" });
     if (req.method === "OPTIONS") return send(res, 204, null);
-    if (requests.hit(ip) > config.rateMax && config.rateMax > 0) return send(res, 429, { error: "too many requests" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
     if (p === "/health" || p === "/v1/health") return send(res, 200, { ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() });
+    if (api && requests.exceeded(ip)) return tooMany(res);
 
     const authFailed = () => { authFails.hit(ip); };
     const throttled = () => authFails.over(ip);
@@ -558,6 +554,7 @@ function createApp(config, opts = {}) {
       if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
       const auth = await authenticate(req);
       if (!auth) { authFailed(); return send(res, 401, { error: "missing or invalid bearer token" }, { "WWW-Authenticate": 'Bearer realm="trellis-sync"' }); }
+      if (perToken.exceeded(tokenKey(auth))) return tooMany(res, "too many requests for this token; try again later");
       return v1(req, res, url, auth);
     }
 
@@ -572,6 +569,7 @@ function createApp(config, opts = {}) {
         if (req.method === "OPTIONS") return send(res, 200, "", { DAV: "1, 2, 3, calendar-access" });
         authFailed(); return send(res, 401, { error: "sign in with your sync token as the password" }, { "WWW-Authenticate": 'Basic realm="Trellis CalDAV", charset="UTF-8"' });
       }
+      if (perToken.exceeded("ns:" + ns)) return tooMany(res, "too many requests for this token; try again later");
       return caldav.handle(req, res, ns, url);
     }
 
@@ -594,8 +592,8 @@ function createApp(config, opts = {}) {
       if (req.method === "DELETE") return send(res, 204, null);
       if (req.method !== "POST") throw new HttpError(405, "method not allowed");
       let body;
-      const buf = await readBody(req, config.maxBody);
-      try { body = JSON.parse(buf.toString("utf8")); } catch { return send(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }); }
+      const buf = await readBody(req, config.maxMcpBody || config.maxJsonBody);
+      try { body = safeJsonParse(buf.toString("utf8")); } catch { return send(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }); }
       const r = await mcp.handle(ns, body, req.headers);
       return send(res, r.status, r.body === undefined ? null : r.body, r.headers || {});
     }
@@ -605,12 +603,13 @@ function createApp(config, opts = {}) {
       const ns = await secretNs(m[1], "broker");
       if (!ns) { authFailed(); return send(res, 404, { success: false, message: "not found" }); }
       if (req.method !== "POST") return send(res, 405, { success: false, message: "POST only" }, { Allow: "POST" });
-      const buf = await readBody(req, config.maxBody);
+      const buf = await readBody(req, Math.max(config.maxMcpBody || 0, config.maxJsonBody));
       const r = await broker.handle(ns, buf.toString("utf8"), req.headers);
       return send(res, r.status, r.wire, r.headers);
     }
 
     if (webapp && await webapp.serve(req, res, p)) return;
+    if (!api && requests.exceeded(ip)) return tooMany(res); // unknown paths still count toward the per-IP limit
     throw new HttpError(404, "not found");
   }
 
@@ -621,7 +620,7 @@ function createApp(config, opts = {}) {
       const ms = Date.now() - t0;
       if (config.logRequests || res.statusCode >= 500 || ms > 2000) logger[res.statusCode >= 500 ? "error" : "info"]("request", { method: req.method, path: redactPath(req.url), status: res.statusCode, ms });
     });
-    route(req, res).catch(err => {
+    requestContext.run({ ip: clientIp(req), ua: req.headers["user-agent"] || "" }, () => route(req, res)).catch(err => {
       if (!err.status || err.status >= 500) logger.error("handler error", { path: redactPath(req.url), err: String(err && err.stack || err).slice(0, 2000) });
       if (res.headersSent) { res.destroy(); return; }
       sendError(res, err);

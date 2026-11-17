@@ -34,7 +34,7 @@ const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived",
 const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: [], index: null, log: [] }, slack: { url: "", digest: false, time: "08:00", lastDigest: null, lastError: null } });
 
 function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null }) {
-  const nsSet = () => new Set(config.tokens.map(sha256));
+  const nsSet = () => new Set(config.tokenHashes || config.tokens.map(sha256));
   // Every webhook, Slack and Web Push request goes through the SSRF-safe fetcher (src/safe-fetch.js): the address is
   // resolved and checked on every delivery, the connection is pinned to the checked address, and redirects are never
   // followed. TRELLIS_SYNC_HOOK_ALLOW_HOSTS lists receivers an operator allows on a private network (or over plain http).
@@ -461,8 +461,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     if (running) return { skipped: true };
     running = true; const out = { pushed: 0, delivered: 0, slack: 0 };
     try {
-      for (const tok of config.tokens) {
-        const ns = sha256(tok);
+      for (const ns of (config.tokenHashes || config.tokens.map(sha256))) { // wave 11: hashed tokens too
         let c; try { c = await load(ns); } catch { continue; }
         try {
           out.pushed += await pushReminders(ns, c, now);

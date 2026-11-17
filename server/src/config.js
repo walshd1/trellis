@@ -1,6 +1,7 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { smtpFromEnv } = require("./smtp");
 const { findWebDir } = require("./webapp");
 
@@ -23,13 +24,20 @@ function loadConfig(env = process.env) {
   const bad = tokens.filter(t => !TOKEN_RE.test(t));
   if (bad.length) throw new Error(`${bad.length} configured token(s) are invalid: each must be 20-512 characters of letters, digits or . _ ~ + / = -`);
   const allowInsecureDev = bool(env.TRELLIS_SYNC_ALLOW_INSECURE_DEV);
-  if (!tokens.length && !allowInsecureDev) {
+  // wave 11: TRELLIS_SYNC_TOKEN_HASHES lists sha256 hex digests of tokens, so the server's own configuration need not hold a
+  // token in plain text (a namespace is the token's sha256 anyway). `node -e 'console.log(require("crypto").createHash("sha256").update(process.argv[1]).digest("hex"))' <token>`
+  const tokenHashes = list(env.TRELLIS_SYNC_TOKEN_HASHES).map(h => h.toLowerCase());
+  const badHash = tokenHashes.filter(h => !/^[a-f0-9]{64}$/.test(h));
+  if (badHash.length) throw new Error(`${badHash.length} entries in TRELLIS_SYNC_TOKEN_HASHES are not sha256 hex digests (64 hex characters)`);
+  if (!tokens.length && !tokenHashes.length && !allowInsecureDev) {
     throw new Error("No tokens configured. Set TRELLIS_SYNC_TOKENS (comma-separated) or TRELLIS_SYNC_TOKENS_FILE. For local development only, TRELLIS_SYNC_ALLOW_INSECURE_DEV=1 starts with a fixed dev token.");
   }
-  if (!tokens.length) tokens.push("dev-insecure-token-change-me-0000");
+  if (!tokens.length && !tokenHashes.length) tokens.push("dev-insecure-token-change-me-0000");
   const MB = 1024 * 1024;
   return {
     tokens: [...new Set(tokens)],
+    // every accepted token as its sha256 hex (= its namespace): plain tokens hashed here, plus TRELLIS_SYNC_TOKEN_HASHES
+    tokenHashes: [...new Set(tokens.map(t => crypto.createHash("sha256").update(t).digest("hex")).concat(tokenHashes))],
     allowInsecureDev,
     port: int(env.PORT || env.TRELLIS_SYNC_PORT, 8787),
     host: env.TRELLIS_SYNC_HOST || "0.0.0.0",
@@ -42,7 +50,10 @@ function loadConfig(env = process.env) {
     maxItems: int(env.TRELLIS_SYNC_MAX_ITEMS, 50000),
     authFailMax: int(env.TRELLIS_SYNC_AUTH_FAILURE_MAX, 30),
     rateWindowMs: int(env.TRELLIS_SYNC_RATE_WINDOW_MS, 60000),
-    rateMax: int(env.TRELLIS_SYNC_RATE_MAX, 600),
+    rateMax: int(env.TRELLIS_SYNC_RATE_MAX, 600), // per client IP, API routes only (the web app's static files are exempt)
+    tokenRateMax: int(env.TRELLIS_SYNC_TOKEN_RATE_MAX, 1200), // per token (several devices share one), same window; 0 = off
+    maxMcpBody: int(env.TRELLIS_SYNC_MAX_MCP_BODY, 4 * MB), // MCP connector and broker requests
+    hsts: bool(env.TRELLIS_SYNC_HSTS), // force Strict-Transport-Security (it is sent anyway on TLS / a trusted https proxy)
     trustProxy: bool(env.TRELLIS_SYNC_TRUST_PROXY),
     brokerPsk: (env.TRELLIS_SYNC_BROKER_PSK || "").trim(),
     brokerRequireSig: bool(env.TRELLIS_SYNC_BROKER_REQUIRE_SIG),

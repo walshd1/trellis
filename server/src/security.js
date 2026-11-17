@@ -1,0 +1,139 @@
+"use strict";
+/**
+ * Security helpers for the sync server (wave 11, prefix w11x; threat model in docs/SECURITY-MODEL.md). Node built-ins only.
+ *
+ *  - Response headers on every answer (applyBaseHeaders): nosniff, no-referrer, no framing, a locked-down CSP for API
+ *    answers (JSON, attachments, calendars), HSTS once the request arrived over TLS (directly, behind a trusted proxy that
+ *    says so, or a public https:// address).
+ *  - The web app's own CSP (webAppCsp): a per-response nonce for the inline <script>s of index.html (injectNonce), the CDN
+ *    hosts the artifact build loads marked / DOMPurify / KaTeX / Mermaid from, and an open connect-src because the app
+ *    talks to whatever sync server, CalDAV / WebDAV folder or AI endpoint its user configures.
+ *  - JSON without prototype keys (safeJsonParse / stripProtoKeys): "__proto__", "constructor" and "prototype" never reach
+ *    a merge or an Object.assign.
+ *  - Per-key fixed-window limiter (per IP, per token).
+ *  - An audit trail of token and secret-address creation / revocation (DATA_DIR/_audit.log, JSON lines, mode 0600).
+ */
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { AsyncLocalStorage } = require("node:async_hooks");
+
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const isUnsafeKey = k => UNSAFE_KEYS.has(k);
+
+/** JSON.parse that drops prototype keys at every depth. */
+function safeJsonParse(text) {
+  return JSON.parse(text, (k, v) => (isUnsafeKey(k) ? undefined : v));
+}
+/** Remove prototype keys in place, at every depth (objects built by JSON.parse elsewhere, MCP arguments …). Returns `v`. */
+function stripProtoKeys(v, depth = 0) {
+  if (!v || typeof v !== "object" || depth > 64) return v;
+  if (Array.isArray(v)) { for (const x of v) stripProtoKeys(x, depth + 1); return v; }
+  for (const k of Object.keys(v)) { if (isUnsafeKey(k)) delete v[k]; else stripProtoKeys(v[k], depth + 1); }
+  return v;
+}
+
+/* ---------- headers ---------- */
+const CDN_SCRIPT = ["https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", "https://unpkg.com"];
+const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox";
+const HSTS = "max-age=31536000";
+
+/** True when this request reached us over TLS (directly, or through a trusted proxy that says so). */
+function overTls(req, config) {
+  if (req.socket && req.socket.encrypted) return true;
+  if (config.trustProxy && /^https$/i.test(String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim())) return true;
+  return false;
+}
+/** Headers every answer carries; route-specific code may override them (writeHead wins over setHeader). */
+function applyBaseHeaders(req, res, config) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Content-Security-Policy", API_CSP);
+  if (overTls(req, config) || (config.hsts === true)) res.setHeader("Strict-Transport-Security", HSTS);
+}
+/** CSP for the served web app (index.html and other pages). */
+function webAppCsp(nonce) {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' ${CDN_SCRIPT.join(" ")}`,
+    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com ${CDN_SCRIPT.join(" ")}`,
+    `font-src 'self' data: https://fonts.gstatic.com ${CDN_SCRIPT.join(" ")}`,
+    "img-src * data: blob:",
+    "media-src * data: blob:",
+    "connect-src * data: blob:",
+    "worker-src 'self' blob:",
+    "child-src 'self' blob:",
+    "frame-src 'self' blob: data:",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+  ].join("; ");
+}
+const newNonce = () => crypto.randomBytes(18).toString("base64");
+/** Add nonce="…" to every <script> tag of an HTML page (inline scripts need it; external ones don't mind). */
+function injectNonce(html, nonce) {
+  return String(html).replace(/<script(?![^>]*\bnonce=)(?=[\s>])/gi, `<script nonce="${nonce}"`);
+}
+
+/* ---------- rate limits ---------- */
+/** Fixed-window counter keyed by string (IP, token id). max 0 = off. */
+function createLimiter(windowMs, max, clock = Date.now) {
+  const hits = new Map();
+  return {
+    count(key) { const e = hits.get(key); return e && clock() - e.start < windowMs ? e.n : 0; },
+    hit(key) {
+      const t = clock(); let e = hits.get(key);
+      if (!e || t - e.start >= windowMs) { e = { start: t, n: 0 }; hits.set(key, e); }
+      e.n++;
+      if (hits.size > 10000) for (const [k, v] of hits) if (t - v.start >= windowMs) hits.delete(k);
+      return e.n;
+    },
+    over(key) { return max > 0 && this.count(key) >= max; },
+    exceeded(key) { return max > 0 && this.hit(key) > max; },
+    max, windowMs,
+  };
+}
+
+/* ---------- audit trail ---------- */
+const requestContext = new AsyncLocalStorage(); // {ip, ua} of the request being handled (set in app.js)
+/**
+ * audit(event, fields): one JSON line in DATA_DIR/_audit.log and an "audit" log line. Never pass secrets: callers give
+ * ids, labels, scopes and a short namespace prefix only.
+ */
+function createAudit(config, logger) {
+  const file = path.join(config.dataDir, "_audit.log");
+  return function audit(event, fields = {}) {
+    const ctx = requestContext.getStore() || {};
+    const line = Object.assign({ t: new Date().toISOString(), event }, fields, ctx.ip ? { ip: ctx.ip } : {}, ctx.ua ? { ua: String(ctx.ua).slice(0, 120) } : {});
+    if (line.ns) line.ns = String(line.ns).slice(0, 12); // a namespace is sha256(token): log a prefix only
+    try { fs.appendFileSync(file, JSON.stringify(line) + "\n", { mode: 0o600 }); } catch (e) { /* the log line below still records it */ }
+    try { if (logger) logger.info("audit", line); } catch (e) { /* never fail the request */ }
+    return line;
+  };
+}
+/** Wrap store.createSecret / revokeSecret so every token and secret address change is audited, whoever makes it. */
+function auditSecrets(store, audit) {
+  const create = store.createSecret.bind(store), revoke = store.revokeSecret.bind(store);
+  store.createSecret = async function (ns, kind, opts = {}) {
+    const r = await create(ns, kind, opts);
+    audit("secret.create", { ns, kind, id: r.entry.id, label: r.entry.label || null, scopes: r.entry.scopes, projects: r.entry.projects && r.entry.projects.length ? r.entry.projects.length : undefined, expiresAt: r.entry.expiresAt || undefined, replaced: opts.replace ? true : undefined });
+    return r;
+  };
+  store.revokeSecret = async function (ns, kind, id = null) {
+    const n = await revoke(ns, kind, id);
+    if (n) audit("secret.revoke", { ns, kind, id: id || "all", count: n });
+    return n;
+  };
+  return store;
+}
+
+/** Constant-time string comparison (equal length or not). */
+function safeEqual(a, b) {
+  const x = crypto.createHash("sha256").update(String(a)).digest(), y = crypto.createHash("sha256").update(String(b)).digest();
+  return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
+}
+
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, createAudit, auditSecrets, requestContext, safeEqual, API_CSP, HSTS };
