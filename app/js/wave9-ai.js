@@ -214,7 +214,9 @@ Tags: ${tags.join(", ") || "none"}`;
   }
   function rbAdd() {
     const picks = [...document.querySelectorAll("[data-w9a-rb]:checked")].map(x => RB.items[+x.dataset.w9aRb]).filter(Boolean); if (!picks.length) return;
-    const made = picks.map(x => createTask(Object.assign({ title: x.title, status: "inbox" }, x.due ? { due: x.due } : {}, x.projectId ? { projectId: x.projectId } : {}), { implicitStatus: true }));
+    /* w10d (FULL-TODOIST #148): a spoken day is the task's date — planned in Todoist style (a plain date there means "do it that day"), due otherwise */
+    const dk = (S.settings.quickAddMode || "mindwtr") === "todoist" ? "planned" : "due";
+    const made = picks.map(x => createTask(Object.assign({ title: x.title, status: "inbox" }, x.due ? { [dk]: x.due } : {}, x.projectId ? { projectId: x.projectId } : {}), { implicitStatus: true }));
     RB.state = "idle"; RB.items = null; RB.transcript = ""; closeModal();
     toast(IT("rbMade", "{count, plural, one {Added # task to the Inbox} other {Added # tasks to the Inbox}}", { count: made.length }));
     if (typeof scheduleRender === "function") scheduleRender();

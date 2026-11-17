@@ -29,6 +29,29 @@ test("record only on one side is kept; newest updatedAt wins", () => {
   assert.deepEqual(mergeSnapshots(b, a, { now: NOW }).snapshot.tasks, snapshot.tasks);
 });
 
+test("w10d: tracked time (tsd + timeSpent) merges on task.tsdAt, whichever copy wins the record; never goes back (SP-X06)", () => {
+  const T0 = 1000000;
+  const stale = task("t1", "Long session", { updatedAt: T0, timeSpent: 9, tsd: { "2026-11-15": 540 }, tsdAt: T0 + 540e3 });
+  const fresh = task("t1", "Long session", { updatedAt: T0, timeSpent: 10, tsd: { "2026-11-15": 600 }, tsdAt: T0 + 600e3 });
+  for (const [x, y] of [[stale, fresh], [fresh, stale]]) {
+    const m = mergeSnapshots(snap("A", { t1: x }), snap("B", { t1: y }), { now: NOW }).snapshot.tasks.t1;
+    assert.deepEqual([m.tsd, m.timeSpent, m.tsdAt], [{ "2026-11-15": 600 }, 10, T0 + 600e3]);
+  }
+  // the other device renamed the task later (wins the record) but its time is older: the title comes from it, the time does not
+  const renamed = task("t1", "Renamed on B", { updatedAt: T0 + 650e3, timeSpent: 9, tsd: { "2026-11-15": 540 }, tsdAt: T0 + 540e3 });
+  for (const [x, y] of [[fresh, renamed], [renamed, fresh]]) {
+    const m = mergeSnapshots(snap("A", { t1: x }), snap("B", { t1: y }), { now: NOW }).snapshot.tasks.t1;
+    assert.equal(m.title, "Renamed on B");
+    assert.deepEqual([m.tsd, m.timeSpent, m.tsdAt], [{ "2026-11-15": 600 }, 10, T0 + 600e3]);
+  }
+  // no stamps (older clients): the record winner's time, as before
+  const a0 = task("t1", "x", { updatedAt: 100, timeSpent: 3 }), b0 = task("t1", "x", { updatedAt: 200, timeSpent: 5 });
+  assert.equal(mergeSnapshots(snap("A", { t1: a0 }), snap("B", { t1: b0 }), { now: NOW }).snapshot.tasks.t1.timeSpent, 5);
+  // a deleted winner keeps its own fields
+  const del = task("t1", "x", { updatedAt: T0 + 900e3, deletedAt: T0 + 900e3, timeSpent: 1, tsdAt: 1 });
+  assert.equal(mergeSnapshots(snap("A", { t1: fresh }), snap("B", { t1: del }), { now: NOW }).snapshot.tasks.t1.timeSpent, 1);
+});
+
 test("deletedAt wins over edits more than 30 s older and loses to newer ones (Mindwtr delete-vs-live window)", () => {
   const live = task("t1", "edited", { updatedAt: 100000 });
   const del = task("t1", "x", { updatedAt: 50000, deletedAt: 150000 });

@@ -91,6 +91,19 @@ function pickWinner(a, b, clock) {
   return stable(a) >= stable(b) ? "a" : "b";
 }
 
+/* Tracked time (app js/sync.js withTime, CONTRACT task.tsdAt): t.tsd / t.timeSpent change on the tracking device without
+   bumping updatedAt, so they merge on their own stamp t.tsdAt. The copy whose time is counted further (newer tsdAt) gives
+   tsd + timeSpent + tsdAt, whichever copy wins the rest of the record. Equal or missing stamps keep the winner's time.
+   Deleted copies are left alone. */
+const TSD_FIELDS = ["tsd", "timeSpent", "tsdAt"];
+const tsdNum = v => (Number.isFinite(+v) ? +v : 0);
+function withTime(w, src) {
+  if (!isObj(w) || !isObj(src) || w === src || w.deletedAt || src.deletedAt || tsdNum(src.tsdAt) <= tsdNum(w.tsdAt)) return w;
+  const o = Object.assign({}, w);
+  for (const k of TSD_FIELDS) { if (src[k] === undefined) delete o[k]; else o[k] = JSON.parse(JSON.stringify(src[k])); }
+  return o;
+}
+
 function mergeRecords(A, B, tombstones, clock, kind, stats) {
   const out = {};
   const ids = new Set([...Object.keys(A || {}), ...Object.keys(B || {})]);
@@ -100,6 +113,7 @@ function mergeRecords(A, B, tombstones, clock, kind, stats) {
     if (a && b) {
       const same = stable(a) === stable(b);
       rec = same ? a : pickWinner(a, b, clock) === "a" ? a : b;
+      if (!same && kind === "tasks") rec = withTime(rec, rec === a ? b : a);
       if (!same) { stats.conflicts++; stats.conflictIds.push(id); }
     } else rec = a || b;
     if (!isObj(rec)) continue;
