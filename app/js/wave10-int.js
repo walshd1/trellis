@@ -388,7 +388,13 @@ if (typeof module !== "undefined") module.exports = W10I;
   const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} w10i-msg" role="status" data-w10i-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
   const cat = (id, c) => { if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF[id] = c; };
   const PF = () => (typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null);
-  const apps = () => !!window.TRELLIS_PLATFORM;
+  // The native Trellis apps only: desktop (Tauri) and mobile (Capacitor). The installed web app (TRELLIS_PLATFORM "pwa") is a
+  // browser page with the push-capable sw.js, so it is not one of them.
+  const apps = () => {
+    const w = window;
+    if ((w.__TAURI__ && w.__TAURI__.core) || (w.Capacitor && typeof w.Capacitor.isNativePlatform === "function" && w.Capacitor.isNativePlatform())) return true;
+    return ["desktop", "android", "ios", "mobile"].includes(w.TRELLIS_PLATFORM);
+  };
   const artifact = () => !apps() && !!(window.claude && window.claude.use);
   const errMsg = e => (e && e.code === "no_server" ? IT("noServer", "Connect a Trellis Sync server first (Settings → Sync → Trellis Sync Server, direct).") : String((e && (e.message || e.code)) || e || "error").slice(0, 200));
 
