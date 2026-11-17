@@ -369,7 +369,7 @@ trellis.command("flag", "Flag this task", async t => { if (t) await trellis.task
     const ny = await cell("2027-02-06"); const eve = await cell("2027-02-05"); const plain = await cell("2027-02-10");
     ok(ny && /Spring Festival/.test(ny[0]) && /正月 初一/.test(ny[1]), "Feb 6 2027 is Lunar New Year: " + JSON.stringify(ny));
     ok(eve && /New Year's Eve/.test(eve[0]), "Feb 5 2027 is New Year's Eve: " + JSON.stringify(eve));
-    ok(plain && plain[0] === "初五", "an ordinary day shows the lunar day: " + JSON.stringify(plain));
+    ok(plain && plain[0] === "5" && /初五/.test(plain[1]), "an ordinary day shows the lunar day (a number in the English UI since wave 10, W10U-08): " + JSON.stringify(plain));
     await ev(() => { S.ui.calDay = "2026-12-10"; render(); }); await wait(300);
     const ws = await cell("2026-12-22"); ok(ws && /Winter Solstice/.test(ws[0]) && /冬至/.test(ws[1]), "solar term on Dec 22 2026: " + JSON.stringify(ws));
     await ev(() => { S.ui.calDay = "2026-09-10"; render(); }); await wait(300);

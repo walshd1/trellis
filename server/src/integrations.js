@@ -16,10 +16,14 @@ const T = require("./trellis");
 const { HttpError } = T;
 let GX = null;
 try { GX = require("../vendor/integrations-extra.js"); } catch { GX = null; }
+// wave 10 (SP-D07): Jira Cloud, OpenProject, Azure DevOps, Linear, Gitea and Redmine runners (vendor/wave10-int.js; Gitea /
+// Redmine normalizers from vendor/wave5-big.js)
+let W10I_SOURCES = [];
+try { if (GX) { const W5B = (() => { try { return require("../vendor/wave5-big.js"); } catch { return null; } })(); W10I_SOURCES = require("../vendor/wave10-int.js").installSources(GX, W5B); } } catch { W10I_SOURCES = []; }
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
-const SOURCE_TYPES = ["github", "gitlab", "mstodo", "outlookMail", "planner"];
+const SOURCE_TYPES = ["github", "gitlab", "mstodo", "outlookMail", "planner"].concat(W10I_SOURCES);
 const pad = n => String(n).padStart(2, "0");
 const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const localIso = d => `${localDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -96,7 +100,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     return {
       smtpConfigured: !!(smtp && smtp.host),
       email: { to: c.email.to, reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null },
-      sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, hasToken: !!(s.token || s.refreshToken), lastSync: s.lastSync || null, lastError: s.lastError || null })),
+      sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, user: s.user || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, hasToken: !!(s.token || s.refreshToken), lastSync: s.lastSync || null, lastError: s.lastError || null })),
       sourcesAuto: c.sourcesAuto || 0, lastSourceSync: c.lastSourceSync || null, lastSourceResult: c.lastSourceResult || null, sourceTypes: SOURCE_TYPES, sourcesAvailable: !!GX,
     };
   }
@@ -120,7 +124,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         const base = s.baseUrl ? String(s.baseUrl).trim() : (prev.baseUrl || "");
         if (base && !/^https?:\/\/[^\s]+$/i.test(base)) throw new HttpError(400, "baseUrl must be an http(s) URL");
         next.push({ id: prev.id || (typeof s.id === "string" && /^[\w-]{1,40}$/.test(s.id) ? s.id : crypto.randomUUID()), type: s.type, label: s.label ? String(s.label).slice(0, 80) : prev.label || null, baseUrl: base,
-          projectName: s.projectName ? String(s.projectName).slice(0, 120) : prev.projectName || "", writeBack: "writeBack" in s ? !!s.writeBack : !!prev.writeBack,
+          projectName: s.projectName ? String(s.projectName).slice(0, 120) : prev.projectName || "", user: typeof s.user === "string" ? s.user.trim().slice(0, 254) : prev.user || "", writeBack: "writeBack" in s ? !!s.writeBack : !!prev.writeBack,
           planId: typeof s.planId === "string" ? s.planId.slice(0, 200) : prev.planId || "", bucketId: typeof s.bucketId === "string" ? s.bucketId.slice(0, 200) : prev.bucketId || "", includeUnassigned: "includeUnassigned" in s ? !!s.includeUnassigned : !!prev.includeUnassigned,
           token: typeof s.token === "string" && s.token ? s.token.trim().slice(0, 4096) : prev.token || "", refreshToken: typeof s.refreshToken === "string" && s.refreshToken ? s.refreshToken.slice(0, 8192) : prev.refreshToken || "",
           clientId: s.clientId ? String(s.clientId).slice(0, 200) : prev.clientId || "", tenant: s.tenant ? String(s.tenant).slice(0, 200) : prev.tenant || "", expiresAt: prev.expiresAt || null,

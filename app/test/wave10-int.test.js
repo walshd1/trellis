@@ -1,0 +1,97 @@
+/* Wave 10 integrations, pure part (js/wave10-int.js): service-worker push handlers, plug-in packages, catalogue index,
+   provider normalizers. Test ids W10I-Uxx. Run: node test/wave10-int.test.js */
+"use strict";
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const W10I = require(path.join(__dirname, "..", "js", "wave10-int.js"));
+const Zip = require(path.join(__dirname, "..", "js", "zip.js"));
+let n = 0; const fails = [];
+const T = async (id, name, fn) => { try { await fn(); n++; console.log(`  ok - ${id} ${name}`); } catch (e) { fails.push(`${id}: ${e.message}`); console.log(`FAIL ${id} ${name}: ${e.stack}`); } };
+
+/** A fake ServiceWorkerGlobalScope. */
+function fakeSW() {
+  const L = {}; const shown = []; const fetched = []; const opened = []; const posted = []; let windows = [];
+  const sw = {
+    addEventListener: (t, f) => { L[t] = f; },
+    registration: { showNotification: (title, opts) => { shown.push({ title, opts }); return Promise.resolve(); } },
+    fetch: (u, o) => { fetched.push({ u, o }); return Promise.resolve({ status: 0, type: "opaque" }); },
+    clients: { matchAll: () => Promise.resolve(windows), openWindow: u => { opened.push(u); return Promise.resolve({}); } },
+  };
+  const fire = async (type, ev) => { const waits = []; L[type](Object.assign({ waitUntil: p => waits.push(p) }, ev)); await Promise.all(waits); };
+  return { sw, L, shown, fetched, opened, posted, fire, setWindows: w => { windows = w; } };
+}
+
+(async () => {
+  await T("W10I-U01", "service worker shows a pushed reminder with Complete / Snooze actions in the user's words", async () => {
+    const f = fakeSW(); assert.equal(W10I.swInstall(f.sw), true);
+    const payload = { title: "Call the dentist", body: "Fällig 08:20", tag: "trellis-t1", taskId: "t1", at: "2026-11-17T08:20", actionUrl: "https://sync.example/push/action/abc.def", labels: { complete: "Erledigt", snooze: "Später" }, snoozeMin: 10 };
+    await f.fire("push", { data: { json: () => payload } });
+    assert.equal(f.shown.length, 1);
+    const o = f.shown[0].opts;
+    assert.equal(f.shown[0].title, "Call the dentist"); assert.equal(o.body, "Fällig 08:20"); assert.equal(o.tag, "trellis-t1"); assert.equal(o.renotify, true);
+    assert.deepEqual(o.actions, [{ action: "complete", title: "Erledigt" }, { action: "snooze", title: "Später" }]);
+    assert.equal(o.data.taskId, "t1");
+  });
+  await T("W10I-U02", "Complete and Snooze call the secret action URL (POST, no-cors, no credentials); a plain click focuses or opens Trellis", async () => {
+    const f = fakeSW(); W10I.swInstall(f.sw);
+    const data = { taskId: "t1", actionUrl: "https://sync.example/push/action/abc.def", snoozeMin: 15 };
+    let closed = 0; const note = () => ({ data, close: () => { closed++; } });
+    await f.fire("notificationclick", { action: "complete", notification: note() });
+    await f.fire("notificationclick", { action: "snooze", notification: note() });
+    assert.deepEqual(f.fetched.map(x => x.u), ["https://sync.example/push/action/abc.def?a=complete", "https://sync.example/push/action/abc.def?a=snooze&m=15"]);
+    assert.ok(f.fetched.every(x => x.o.method === "POST" && x.o.mode === "no-cors" && x.o.credentials === "omit"));
+    assert.equal(closed, 2);
+    await f.fire("notificationclick", { action: "", notification: note() });
+    assert.deepEqual(f.opened, ["./#task/t1"]);
+    const msgs = []; let focused = 0; f.setWindows([{ postMessage: m => msgs.push(m), focus: () => { focused++; return Promise.resolve(); } }]);
+    await f.fire("notificationclick", { action: "", notification: note() });
+    assert.deepEqual(msgs, [{ type: "trellis-open-task", id: "t1" }]); assert.equal(focused, 1);
+    // a push without data or JSON still shows something (browsers require a visible notification)
+    await f.fire("push", { data: { json: () => { throw new Error("x"); }, text: () => "plain text" } });
+    assert.equal(f.shown.at(-1).title, "Trellis"); assert.equal(f.shown.at(-1).opts.body, "plain text"); assert.deepEqual(f.shown.at(-1).opts.actions, []);
+  });
+  await T("W10I-U03", "plug-in ZIP: manifest checked (id, name, version, main, minTrellis), code read, warnings for extra files", async () => {
+    const manifest = { manifestVersion: 1, id: "com.example.counter", name: "Counter", version: "1.2.0", main: "src/main.js", description: "Counts", author: "Ana", homepage: "https://example.org", permissions: ["tasks.read", "teleport"] };
+    const zip = Zip.write([{ name: "counter/manifest.json", data: JSON.stringify(manifest) }, { name: "counter/src/main.js", data: "trellis.toast('hi')" }, { name: "counter/src/extra.js", data: "x" }]);
+    const pkg = await W10I.unzipPlugin(zip, Zip);
+    assert.equal(pkg.manifest.id, "com.example.counter"); assert.equal(pkg.files["src/main.js"], "trellis.toast('hi')");
+    const r = W10I.checkManifest(pkg.manifest, pkg.files, { appVersion: "2.0.0" });
+    assert.equal(r.ok, true); assert.equal(r.plugin.code, "trellis.toast('hi')"); assert.deepEqual(r.plugin.permissions, ["tasks.read"]);
+    assert.ok(r.warnings.some(w => /teleport/.test(w))); assert.ok(r.warnings.some(w => /extra\.js/.test(w)));
+    const bad = W10I.checkManifest(Object.assign({}, manifest, { id: "../x", version: "1", minTrellis: "9.0.0", main: "../evil.js" }), pkg.files, { appVersion: "2.0.0" });
+    assert.equal(bad.ok, false); assert.equal(bad.errors.length, 5, bad.errors.join(" | "));
+    assert.equal(W10I.checkManifest(null, {}).ok, false);
+    assert.equal(W10I.checkManifest({ id: "a.b", name: "X", version: "1.0.0" }, { "plugin.js": " " }).ok, false, "empty code");
+    await assert.rejects(W10I.unzipPlugin(Zip.write([{ name: "readme.txt", data: "x" }]), Zip), /manifest\.json/);
+    await assert.rejects(W10I.unzipPlugin(new TextEncoder().encode("not a zip"), Zip), /ZIP/);
+  });
+  await T("W10I-U04", "catalogue index: format checked, bad entries skipped with reasons; built-in catalogue is valid; SHA-256 helper", async () => {
+    const r = W10I.parseIndex({ format: "trellis-plugin-index", name: "Community", plugins: [
+      { id: "a.one", name: "One", version: "1.0.0", url: "https://example.org/one.zip", sha256: "a".repeat(64) },
+      { id: "a.two", name: "Two", version: "x" },
+      { id: "a.three", name: "Three", version: "1.0.0", url: "ftp://x" },
+      { id: "a.four", name: "Four", version: "1.0.0", url: "https://example.org/4.zip", sha256: "nothex" },
+    ] });
+    assert.equal(r.name, "Community"); assert.deepEqual(r.plugins.map(p => p.id), ["a.one"]); assert.equal(r.errors.length, 3);
+    assert.equal(W10I.parseIndex("{oops").errors.length, 1);
+    assert.equal(W10I.parseIndex({ plugins: [] }).errors.length, 1);
+    const d = W10I.parseIndex(W10I.DEFAULT_INDEX);
+    assert.equal(d.errors.length, 0); assert.ok(d.plugins.length >= 2);
+    for (const p of d.plugins) assert.equal(W10I.checkManifest(p.manifest, { [p.manifest.main]: p.code }, { appVersion: "2.0.0" }).ok, true, p.id);
+    assert.equal(await W10I.sha256Hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    assert.equal(W10I.cmpVer("1.10.0", "1.9.9") > 0, true);
+  });
+  await T("W10I-U05", "provider normalizers: Jira ADF text and status categories, OpenProject closed statuses, Azure state categories, Linear state types", async () => {
+    assert.equal(W10I.adfText({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "a" }, { type: "hardBreak" }, { type: "text", text: "b" }] }, { type: "heading", content: [{ type: "text", text: "H" }] }] }), "a\nb\nH");
+    const j = W10I.normalizeJira([{ key: "X-1", fields: { summary: "S", status: { statusCategory: { key: "done" } }, priority: { name: "Lowest" } } }], "https://t.atlassian.net");
+    assert.deepEqual([j[0].state, j[0].url, j[0].priority], ["closed", "https://t.atlassian.net/browse/X-1", 1]);
+    const o = W10I.normalizeOpenProject([{ id: 1, subject: "W", _links: { status: { href: "/api/v3/statuses/9", title: "Erledigt" } } }], "https://op", [{ id: 9, isClosed: true }]);
+    assert.equal(o[0].state, "closed");
+    const a = W10I.normalizeAzdo([{ id: 3, fields: { "System.Title": "T", "System.State": "Fertig", "System.WorkItemType": "Task", "System.TeamProject": "P" } }], "https://dev.azure.com/o", new Set(["P|Task|Fertig"]));
+    assert.deepEqual([a[0].state, a[0].url], ["closed", "https://dev.azure.com/o/P/_workitems/edit/3"]);
+    const l = W10I.normalizeLinear([{ id: "i", identifier: "E-1", title: "T", state: { type: "canceled" }, priority: 1 }]);
+    assert.deepEqual([l[0].state, l[0].priority, l[0].title], ["closed", 4, "T (E-1)"]);
+  });
+  console.log(fails.length ? `\n${fails.length} failed` : `\n${n} checks passed`);
+  process.exit(fails.length ? 1 : 0);
+})();

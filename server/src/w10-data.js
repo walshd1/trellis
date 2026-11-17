@@ -1,0 +1,188 @@
+"use strict";
+/**
+ * Wave 10 data features of the sync server (prefix w10d; app side: app/js/wave10-data.js). Node built-ins only.
+ *
+ *  1. Push channel (FULL-SUPERPROD SP-X05): GET /v1/events is a Server-Sent Events stream per namespace.
+ *       event: hello     {device, presence:[…]}                    once, on connect
+ *       event: changed   {by, at, enc}                             the stored data changed (snapshot PUT, REST, MCP,
+ *                                                                  capture, e-mail in, task sources…); `by` = the device
+ *                                                                  that wrote it (X-Trellis-Device header or the
+ *                                                                  snapshot's deviceId), null for server-side changes
+ *       event: presence  {device, deviceName, on, taskId, since, at} a device started / stopped tracking
+ *     A plain snapshot PUT that leaves tasks, projects, pages, settings and tombstones as they were sends no "changed"
+ *     (content hash), so devices answering a nudge with a sync do not nudge each other forever. Encrypted data can't be
+ *     compared; those nudges carry enc:true and the app rate-limits them. A ": ping" comment every 25 s keeps proxies
+ *     from closing the stream. At most 32 streams per namespace and 1000 in all (503 beyond).
+ *     POST /v1/presence {on, taskId, since, deviceName} publishes this device's tracking state (kept in memory 18 h);
+ *     GET /v1/presence lists it. Server-config tokens only (API tokens are refused by the scope check).
+ *  2. Blob store for large attachments (FULL-TICKTICK 37 / FULL-OMNIFOCUS 36): PUT /v1/attachments/blobs/<sha256 hex>
+ *     stores a file under its own SHA-256. The body must hash to the name (422 otherwise); a blob that already exists is
+ *     not uploaded again ({dedup:true}, the body is discarded). Limits: the attachment limit per file
+ *     (TRELLIS_SYNC_MAX_ATTACHMENT_BYTES, 413) and a per-namespace total for blobs (TRELLIS_SYNC_BLOB_QUOTA_BYTES,
+ *     default 2 GB, 507). GET / HEAD / DELETE and the orphan cleanup are the ordinary attachment routes.
+ */
+const fs = require("node:fs");
+const fsp = require("node:fs/promises");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { HttpError } = require("./http-util");
+
+const ENC_FORMAT = "trellis-sync-enc";
+const HASH_RE = /^[0-9a-f]{64}$/;
+const DEV_RE = /^[A-Za-z0-9._:-]{1,80}$/;
+const PRESENCE_TTL_MS = 18 * 3600e3;
+const MAX_PER_NS = 32, MAX_TOTAL = 1000, PING_MS = 25000;
+const GB = 1024 * 1024 * 1024;
+
+function contentHash(snap) {
+  if (!snap || typeof snap !== "object") return "none";
+  if (snap.format === ENC_FORMAT) return null; // can't compare encrypted data
+  const pick = { tasks: snap.tasks || {}, projects: snap.projects || {}, pages: snap.pages || {}, settings: snap.settings || {}, tombstones: snap.tombstones || {}, settingsTombstones: snap.settingsTombstones || {} };
+  return crypto.createHash("sha256").update(JSON.stringify(pick)).digest("hex");
+}
+const cleanDev = v => (typeof v === "string" && DEV_RE.test(v) ? v : null);
+
+function createW10Data({ service, store, config, clock = () => new Date(), logger = null, env = process.env }) {
+  const quota = () => { const v = Number(config.blobQuotaBytes != null ? config.blobQuotaBytes : env.TRELLIS_SYNC_BLOB_QUOTA_BYTES); return Number.isFinite(v) && v > 0 ? v : 2 * GB; };
+  const subs = new Map(); // ns -> Set<{res, device, ping}>
+  const presence = new Map(); // ns -> Map(device -> entry)
+  const hashes = new Map(); // ns -> last content hash
+  const pending = new Map(); // ns -> {timer, by:Set}
+  let total = 0, seq = 0;
+  const now = () => clock().getTime();
+
+  /* ---------- events ---------- */
+  function write(sub, event, data) {
+    try { sub.res.write(`id: ${++seq}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch (e) { /* closed */ }
+  }
+  function broadcast(ns, event, data, exceptDevice = null) {
+    const set = subs.get(ns); if (!set) return 0; let n = 0;
+    for (const s of set) { if (exceptDevice && s.device === exceptDevice) continue; write(s, event, data); n++; }
+    return n;
+  }
+  function livePresence(ns) {
+    const m = presence.get(ns); if (!m) return [];
+    const t = now(); for (const [k, v] of m) if (t - v.at > PRESENCE_TTL_MS) m.delete(k);
+    return [...m.values()];
+  }
+  async function currentHash(ns) {
+    try { const { snapshot } = await service.getData(ns); return contentHash(snapshot); } catch (e) { return undefined; }
+  }
+  /** Called after anything that may have changed the stored data. Coalesces bursts (100 ms) and drops no-op writes. */
+  function dataTouched(ns, by) {
+    let p = pending.get(ns);
+    if (!p) { p = { by: new Set() }; pending.set(ns, p); p.timer = setTimeout(() => flush(ns), 100); if (p.timer.unref) p.timer.unref(); }
+    p.by.add(by || "");
+  }
+  async function flush(ns) {
+    const p = pending.get(ns); pending.delete(ns); if (!p) return;
+    const h = await currentHash(ns); if (h === undefined) return;
+    const prev = hashes.get(ns);
+    if (h !== null) { hashes.set(ns, h); if (prev === h) return; }
+    const by = p.by.size === 1 ? [...p.by][0] || null : null;
+    broadcast(ns, "changed", { by, at: now(), enc: h === null });
+  }
+  /* every write path of the service nudges the subscribed devices (the snapshot PUT names its device) */
+  for (const name of ["putData", "mutate", "capture", "emailIn"]) {
+    const f = service[name]; if (typeof f !== "function") continue;
+    service[name] = async function (ns, ...args) {
+      const r = await f.call(this, ns, ...args);
+      try {
+        const by = name === "putData" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].deviceId)) : null;
+        if (subs.has(ns)) dataTouched(ns, by); else hashes.delete(ns);
+      } catch (e) { /* never fail the write */ }
+      return r;
+    };
+  }
+
+  function openStream(req, res, ns, q) {
+    const set = subs.get(ns) || new Set();
+    if (set.size >= MAX_PER_NS || total >= MAX_TOTAL) throw new HttpError(503, "too many open event streams", { retryAfterMs: 30000 });
+    const device = cleanDev(q.device) || cleanDev(req.headers["x-trellis-device"]);
+    res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no", Connection: "keep-alive" });
+    if (res.socket && res.socket.setNoDelay) res.socket.setNoDelay(true);
+    const sub = { res, device };
+    set.add(sub); subs.set(ns, set); total++;
+    res.write(`retry: 5000\n\n`);
+    write(sub, "hello", { device, presence: livePresence(ns), at: now() });
+    if (!hashes.has(ns)) currentHash(ns).then(h => { if (h !== undefined && h !== null && !hashes.has(ns)) hashes.set(ns, h); });
+    sub.ping = setInterval(() => { try { res.write(`: ping\n\n`); } catch (e) { /* closed */ } }, PING_MS);
+    if (sub.ping.unref) sub.ping.unref();
+    let done = false;
+    const end = () => { if (done) return; done = true; clearInterval(sub.ping); set.delete(sub); total--; if (!set.size) subs.delete(ns); };
+    req.on("close", end); res.on("close", end); res.on("error", end);
+  }
+
+  async function presencePost(req, res, ns, readJson, send) {
+    const b = await readJson(req, 16 * 1024);
+    const device = cleanDev(req.headers["x-trellis-device"]) || cleanDev(b && b.device);
+    if (!device) throw new HttpError(400, "send the device id (X-Trellis-Device header or `device`)");
+    const e = { device, deviceName: String((b && b.deviceName) || "").slice(0, 80), on: !!(b && b.on), taskId: b && typeof b.taskId === "string" ? b.taskId.slice(0, 80) : null, since: Number.isFinite(+(b && b.since)) ? +b.since : null, at: now() };
+    const m = presence.get(ns) || new Map(); m.set(device, e); presence.set(ns, m);
+    const n = broadcast(ns, "presence", e, device);
+    return send(res, 200, { ok: true, delivered: n });
+  }
+
+  /* ---------- blob store ---------- */
+  async function dirSize(dir) {
+    let sum = 0; let list = [];
+    try { list = await fsp.readdir(dir, { withFileTypes: true }); } catch (e) { if (e.code === "ENOENT") return 0; throw e; }
+    for (const d of list) if (d.isFile() && !d.name.endsWith(".tmp")) { try { sum += (await fsp.stat(path.join(dir, d.name))).size; } catch (e) { /* gone */ } }
+    return sum;
+  }
+  async function blobPut(req, res, ns, hash, send) {
+    if (!HASH_RE.test(hash)) { req.resume(); throw new HttpError(400, "a blob is named by the SHA-256 of its content (64 lowercase hex characters)"); }
+    const dir = path.join(path.resolve(store.attachmentsDir(ns)), "blobs");
+    const full = path.join(dir, hash);
+    try { const st = await fsp.stat(full); if (st.isFile()) { req.resume(); return send(res, 200, { ok: true, dedup: true, path: "blobs/" + hash, size: st.size }); } } catch (e) { /* new */ }
+    const declared = Number(req.headers["content-length"]);
+    if (Number.isFinite(declared) && declared > config.maxAttachment) { req.resume(); throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment }); }
+    const used = await dirSize(dir); const room = quota() - used;
+    if (Number.isFinite(declared) && declared > room) { req.resume(); throw new HttpError(507, "the server's space for large attachments is full", { quotaBytes: quota(), usedBytes: used }); }
+    await fsp.mkdir(dir, { recursive: true });
+    const tmp = `${full}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+    const sha = crypto.createHash("sha256");
+    const size = await new Promise((resolve, reject) => {
+      const out = fs.createWriteStream(tmp, { mode: 0o600 });
+      let n = 0, failed = false;
+      const fail = e => { if (failed) return; failed = true; req.unpipe(out); out.destroy(); req.resume(); fsp.unlink(tmp).catch(() => {}); reject(e); };
+      req.on("data", c => { n += c.length; sha.update(c); if (n > config.maxAttachment) fail(new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment })); else if (n > room) fail(new HttpError(507, "the server's space for large attachments is full", { quotaBytes: quota(), usedBytes: used })); });
+      req.on("error", fail); out.on("error", fail);
+      out.on("finish", () => { if (!failed) resolve(n); });
+      req.pipe(out);
+    });
+    const got = sha.digest("hex");
+    if (got !== hash) { await fsp.unlink(tmp).catch(() => {}); throw new HttpError(422, "the content does not match its SHA-256 name", { sha256: got }); }
+    await fsp.rename(tmp, full);
+    return send(res, 201, { ok: true, dedup: false, path: "blobs/" + hash, size });
+  }
+
+  /** v1 routes: events, presence, PUT attachments/blobs/<hash>. */
+  async function route(req, res, { seg, M, ns, q, readJson, send }) {
+    if (seg[0] === "events" && seg.length === 1) {
+      if (M !== "GET") throw new HttpError(405, "method not allowed");
+      return openStream(req, res, ns, q || {});
+    }
+    if (seg[0] === "presence" && seg.length === 1) {
+      if (M === "GET") return send(res, 200, { presence: livePresence(ns) });
+      if (M === "POST") return presencePost(req, res, ns, readJson, send);
+      throw new HttpError(405, "method not allowed");
+    }
+    if (seg[0] === "attachments" && seg[1] === "blobs" && seg.length === 3 && M === "PUT") return blobPut(req, res, ns, seg[2], send);
+    throw new HttpError(404, "not found");
+  }
+  const handles = (seg, M) => seg[0] === "events" || seg[0] === "presence" || (seg[0] === "attachments" && seg[1] === "blobs" && seg.length === 3 && M === "PUT");
+
+  /** Open streams would keep server.close() waiting forever: end them first. */
+  function attach(server) {
+    const c0 = server.close.bind(server);
+    server.close = function (cb) { closeAll(); return c0(cb); };
+    return server;
+  }
+  function closeAll() { for (const set of subs.values()) for (const s of [...set]) { try { s.res.end(); } catch (e) { /* ignore */ } } }
+  const stats = () => ({ streams: total, namespaces: subs.size });
+
+  return { route, handles, attach, closeAll, stats, dataTouched, contentHash };
+}
+
+module.exports = { createW10Data, contentHash };

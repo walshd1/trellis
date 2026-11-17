@@ -18,6 +18,7 @@ toggle the Nth item) are adapted from `src/app/features/markdown-checklist/check
 | SortableJS 1.15.2 | MIT | Touch-friendly drag and drop (Kanban, boards) |
 | marked | MIT | Markdown rendering in task notes |
 | DOMPurify | Apache-2.0 / MPL-2.0 | Sanitising rendered Markdown |
+| DejaVu Sans 2.37 (`dejavu-fonts-ttf@2.37.3`, jsDelivr) | Bitstream Vera / DejaVu font licence (free, embedding allowed) | Subset into exported PDFs for non-Latin text (`app/js/wave10-ai.js`); fetched only when a page needs it |
 
 ## Clean-room reimplementations (no code copied)
 

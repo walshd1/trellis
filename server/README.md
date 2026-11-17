@@ -103,6 +103,9 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_ICS_FETCH_MAX_BYTES` / `TRELLIS_SYNC_ICS_FETCH_TIMEOUT_MS` | 5 MB / 10000 | Size and time limit for one calendar fetch. |
 | `TRELLIS_SYNC_LINK_PREVIEW` | on | `off` turns off `GET /v1/link-preview` (title, description and image for the app's link cards; same SSRF rules and allow list as `/v1/fetch-ics`). |
 | `TRELLIS_SYNC_UNSPLASH_KEY` | (none) | An Unsplash **Access Key**. With it, the app's theme and page-cover dialogs search Unsplash through `/v1/unsplash/…`, so users need no key of their own; the key never leaves the server. |
+| `TRELLIS_SYNC_HOOK_ALLOW_HOSTS` | (none) | Host names or addresses that outgoing webhooks, the Slack digest and Web Push endpoints may use even when private or plain `http://` (a receiver on your LAN). See [docs/automation.md](../docs/automation.md). |
+| `TRELLIS_SYNC_VAPID_SUBJECT` | `mailto:trellis@<public host>` | Contact sent to push services in the VAPID token. |
+| `TRELLIS_SYNC_VAPID_PUBLIC_KEY` / `TRELLIS_SYNC_VAPID_PRIVATE_KEY` | generated | Web Push key pair (base64url P-256). By default the server makes one on first use and keeps it in `DATA_DIR/_vapid.json`; changing it signs every device out of push. |
 | `TRELLIS_SYNC_INTEGRATIONS_TICK_MS` | 60000 | How often the scheduler checks reminders, digests and scheduled source syncs (`0` turns the scheduler off). |
 | `TRELLIS_SYNC_LOG_LEVEL` / `TRELLIS_SYNC_LOG_REQUESTS` | `info` / off | Structured JSON logs. By default only failed and slow requests are logged. Logs never contain tokens, path secrets or task content. |
 
@@ -131,6 +134,9 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET /v1/link-preview?url=` | `{url, title, description, image, siteName}` from a web page's Open Graph / Twitter / `<title>` tags, for the app's link cards. Same SSRF protection as `fetch-ics` (public addresses only, pinned connection, checked redirects, time limit); reads at most 512 KB of an HTML page; `422` when the address isn't a web page. Cached for an hour. |
 | `GET /v1/unsplash`, `GET /v1/unsplash/search?query=&page=`, `POST /v1/unsplash/download {url}` | Unsplash through the operator's key (`TRELLIS_SYNC_UNSPLASH_KEY`): `{available}`, a trimmed search result (12 landscape photos, cached 10 minutes), and the download ping Unsplash's guidelines ask for (only `api.unsplash.com/photos/…/download` links). `404` without a key. |
 | `PUT/GET/HEAD/DELETE /v1/attachments/<path>` | Files inside the namespace. Path segments must match `[A-Za-z0-9][A-Za-z0-9._-]*`, so traversal attempts fail with `400`. Size limit applies. |
+| `PUT /v1/attachments/blobs/<sha256>` | Blob store for large attachments (the app uploads files over 5 MB here). The name must be the SHA-256 of the body (`422` otherwise); a blob that exists is not stored again (`200 {dedup:true}`). Per-file limit as above (`413`), per-namespace total `TRELLIS_SYNC_BLOB_QUOTA_BYTES` (default 2 GB, `507`). Read and delete with the ordinary attachment routes. |
+| `GET /v1/events` | Server-Sent Events push channel (server-config tokens): `hello {device, presence}`, `changed {by, at, enc}` when the stored data changed (an upload that changes nothing sends none; `by` is the writing device from the `X-Trellis-Device` header or the snapshot's `deviceId`), `presence` when a device starts or stops tracking. `?device=<id>` names the listening device. Ping comment every 25 s; at most 32 streams per namespace. |
+| `POST /v1/presence`, `GET /v1/presence` | `{on, taskId, since, deviceName}` with `X-Trellis-Device`: tells the other devices' event streams at once (kept in memory for 18 h). |
 | `POST /v1/attachments/orphans` (dry run), `DELETE /v1/attachments/orphans` | Remove files that the snapshot no longer references. Files modified in the last 5 minutes are skipped. |
 | `GET/POST/DELETE /v1/calendar-feed` | `POST` creates a new secret URL (`/calendar/<secret>.ics`) and revokes the previous one; `DELETE` revokes it. The URL is shown once. |
 | `GET/POST/DELETE /v1/email-in` | `POST` creates the secret capture URL (`/v1/email-in/<secret>`, shown once) and revokes the previous one; `DELETE` revokes it; `GET` says whether one exists. |
@@ -296,6 +302,23 @@ curl -X POST -H "Authorization: Bearer $TOKEN" https://sync.example.com/v1/integ
 | `planner` | Planner tasks assigned to you | sets 100 % (with the task's ETag); title / due / priority edits are written back too |
 
 On every sync, remote changes (title, due date, closed / reopened) update the task; a task completed or reopened in Trellis after the item's last change is written back; when both changed, the newer change wins. Microsoft Graph tokens expire after about an hour: save a `refreshToken` and `clientId` (public client, `offline_access` scope) and the server refreshes it. The MCP tool `trellis_sync_sources` does the same (optionally saving `sources` first), so the claude.ai page can start it through the "Trellis Sync" connector. `sourcesAuto` (minutes, ≥ 5) syncs on a schedule.
+
+More providers (wave 10; written from the public API docs and tested against local fakes, **unverified against the real services**):
+
+| Type | Auth | Fetches | Completing the task (with `writeBack`) |
+| --- | --- | --- | --- |
+| `jira` | `baseUrl` (`https://your-team.atlassian.net`), `user` (account e-mail) + API token | `GET /rest/api/3/search/jql?jql=assignee = currentUser()` (ADF description → text) | transitions it to a status in the *done* category (reopen: back to *new* / *in progress*) |
+| `openproject` | `baseUrl` + API key (Basic `apikey:<key>`) | `GET /api/v3/work_packages` filtered to assignee *me* | sets the first closed status (`PATCH` with the current `lockVersion`) |
+| `azdo` | `baseUrl` (`https://dev.azure.com/<org>`) + personal access token | WIQL `[System.AssignedTo] = @Me`, then `GET /_apis/wit/workitems` | sets the work item type's *Completed* state (JSON Patch) |
+| `linear` | personal API key (or OAuth token) | GraphQL `viewer.assignedIssues` | moves it to the team's *completed* workflow state |
+| `gitea` | `baseUrl` + token | `GET /api/v1/repos/issues/search?assigned=true` | closes the issue |
+| `redmine` | `baseUrl` + API key | `GET /issues.json?assigned_to_id=me` | sets the first closed status |
+
+## Web Push, webhooks and plug-in downloads
+
+The server sends due reminders to subscribed devices as **Web Push** messages (VAPID + RFC 8291 encryption, Node's own crypto), so the installed web app shows them while Trellis is closed; the notification's Complete / Snooze buttons call a secret per-reminder address (`POST /push/action/<token>?a=complete|snooze`). Devices subscribe from Settings → Reminders → Notifications with Trellis closed (`GET /v1/push`, `POST|DELETE /v1/push/subscriptions`, `POST /v1/push/test`).
+
+Outgoing webhooks on task events, incoming webhook addresses that create tasks and a Slack daily digest live under `/v1/hooks`; recipes for Zapier, Make, IFTTT and Slack, and how to check the signature, are in [docs/automation.md](../docs/automation.md). `POST /v1/plugins/fetch {url}` downloads a plug-in package or catalogue for the app (same SSRF rules as `/v1/fetch-ics`). All of these need a server token (API tokens are refused).
 
 ## Local MCP helper (desktop AI clients)
 

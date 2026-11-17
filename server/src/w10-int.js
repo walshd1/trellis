@@ -1,0 +1,467 @@
+"use strict";
+/**
+ * Wave 10 integrations on the sync server (builder D):
+ *   - Web Push reminders (Todoist #35, Mindwtr 170): VAPID keys, per-device push subscriptions, reminders pushed by the
+ *     scheduler (src/webpush.js), and secret per-reminder action URLs for the service worker's Complete / Snooze buttons.
+ *   - Automation hooks (Todoist #101): outgoing webhooks on task events (created / completed / updated / deleted),
+ *     HMAC-SHA-256 signed, retried with back-off; incoming webhook URLs that create tasks (Zapier, IFTTT, Make generic
+ *     webhook steps); a Slack incoming-webhook daily digest.
+ *   - Plug-in download for the app (SP-D15): POST /v1/plugins/fetch fetches a plug-in ZIP / manifest / catalogue index
+ *     with the SSRF-safe fetcher (src/fetch-ics.js), for pages that can't reach other hosts.
+ * State: DATA_DIR/<ns>/w10i.json; DATA_DIR/_vapid.json (VAPID key pair); DATA_DIR/_w10i.key (action-URL signing key).
+ * Routes (full tokens only): /v1/push…, /v1/hooks…, /v1/plugins/fetch. Public: POST /push/action/<token>, POST /hooks/in/<secret>.
+ */
+const fs = require("node:fs");
+const fsp = require("node:fs/promises");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const net = require("node:net");
+const { atomicWrite, sha256 } = require("./store");
+const { readBody, send, HttpError } = require("./http-util");
+const { ipBlocked } = require("./fetch-ics");
+const WP = require("./webpush");
+const T = require("./trellis");
+const { digestOf, reminderTimes } = require("./integrations");
+
+const pad = n => String(n).padStart(2, "0");
+const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const localIso = d => `${localDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const EVENTS = ["task.created", "task.completed", "task.updated", "task.deleted"];
+const RETRY_MIN = [1, 5, 30, 120, 720]; // minutes after attempt 1, 2, … (6 attempts in all)
+const isDone = t => t.status === "done" || t.status === "archived";
+const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
+const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: [], index: null, log: [] }, slack: { url: "", digest: false, time: "08:00", lastDigest: null, lastError: null } });
+
+function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = (typeof fetch === "function" ? fetch : null), icsFetcher = null }) {
+  const nsSet = () => new Set(config.tokens.map(sha256));
+  const allowHosts = new Set((config.hookAllowHosts || []).map(h => String(h).toLowerCase()));
+  const file = ns => path.join(store.nsDir(ns), "w10i.json");
+  async function load(ns) {
+    try { const c = Object.assign(DEFAULT(), JSON.parse(await fsp.readFile(file(ns), "utf8"))); c.push = Object.assign(DEFAULT().push, c.push); c.hooks = Object.assign(DEFAULT().hooks, c.hooks); c.slack = Object.assign(DEFAULT().slack, c.slack); return c; }
+    catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); }
+  }
+  const update = (ns, fn) => store.withLock("w10i:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), JSON.stringify(c)); return r === undefined ? c : r; });
+
+  /* ---------- keys ---------- */
+  let vapid = null, actKey = null;
+  function keys() {
+    if (vapid) return vapid;
+    const subject = config.vapidSubject || (config.publicUrl ? `mailto:trellis@${new URL(config.publicUrl).hostname}` : "mailto:admin@localhost");
+    if (config.vapidPublicKey && config.vapidPrivateKey) return (vapid = { publicKey: config.vapidPublicKey, privateKey: config.vapidPrivateKey, subject });
+    const f = path.join(config.dataDir, "_vapid.json");
+    let k = null; try { k = JSON.parse(fs.readFileSync(f, "utf8")); } catch { k = null; }
+    if (!k || !k.publicKey || !k.privateKey) { k = Object.assign(WP.generateVapidKeys(), { createdAt: new Date().toISOString() }); fs.writeFileSync(f, JSON.stringify(k), { mode: 0o600 }); }
+    return (vapid = { publicKey: k.publicKey, privateKey: k.privateKey, subject });
+  }
+  function signKey() {
+    if (actKey) return actKey;
+    const f = path.join(config.dataDir, "_w10i.key");
+    try { actKey = Buffer.from(fs.readFileSync(f, "utf8").trim(), "base64url"); } catch { actKey = null; }
+    if (!actKey || actKey.length < 32) { actKey = crypto.randomBytes(32); fs.writeFileSync(f, actKey.toString("base64url"), { mode: 0o600 }); }
+    return actKey;
+  }
+  const mac = s => crypto.createHmac("sha256", signKey()).update(s).digest().subarray(0, 18).toString("base64url");
+  /** Secret action URL token for one task (7 days). */
+  function actionToken(ns, taskId, now) {
+    const body = Buffer.from(JSON.stringify([ns, taskId, now + 7 * 864e5])).toString("base64url");
+    return `${body}.${mac(body)}`;
+  }
+  function readActionToken(tok) {
+    const [body, sig] = String(tok || "").split(".");
+    if (!body || !sig) return null;
+    const want = Buffer.from(mac(body)); const got = Buffer.from(sig);
+    if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return null;
+    let v; try { v = JSON.parse(Buffer.from(body, "base64url").toString("utf8")); } catch { return null; }
+    if (!Array.isArray(v) || v.length !== 3 || v[2] < clock().getTime() || !nsSet().has(v[0])) return null;
+    return { ns: v[0], taskId: String(v[1]) };
+  }
+
+  /* ---------- outbound address checks ---------- */
+  function checkTarget(raw, { httpsOnly = false, what = "webhook" } = {}) {
+    let u; try { u = new URL(String(raw || "").trim()); } catch { throw new HttpError(400, `the ${what} address isn't a valid URL`); }
+    const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    const allowed = allowHosts.has(host);
+    if (u.protocol !== "https:" && !(u.protocol === "http:" && (allowed || !httpsOnly))) throw new HttpError(400, `the ${what} address must start with https://`);
+    if (u.username || u.password) throw new HttpError(400, `the ${what} address can't contain a user name or password`);
+    if (!allowed && (host === "localhost" || host.endsWith(".localhost") || (net.isIP(host) && ipBlocked(host)))) throw new HttpError(400, `the ${what} address is on a private network (allow it with TRELLIS_SYNC_HOOK_ALLOW_HOSTS)`);
+    return u.href;
+  }
+
+  /* ---------- Web Push ---------- */
+  function pushView(c) {
+    return { available: !!fetchImpl, publicKey: keys().publicKey, subscriptions: c.push.subs.map(s => ({ id: s.id, label: s.label || null, endpointHost: (() => { try { return new URL(s.endpoint).host; } catch { return ""; } })(), createdAt: s.createdAt, lastOk: s.lastOk || null, lastError: s.lastError || null })) };
+  }
+  function cleanSub(body, base) {
+    const s = body && (body.subscription || body);
+    if (!s || typeof s.endpoint !== "string" || !s.keys || typeof s.keys.p256dh !== "string" || typeof s.keys.auth !== "string") throw new HttpError(400, "send the browser's PushSubscription as {subscription: {endpoint, keys: {p256dh, auth}}}");
+    const endpoint = checkTarget(s.endpoint, { httpsOnly: true, what: "push service" });
+    if (WP.unb64u(s.keys.p256dh).length !== 65 || WP.unb64u(s.keys.auth).length < 16) throw new HttpError(400, "the subscription keys aren't valid");
+    const L = body.labels && typeof body.labels === "object" ? body.labels : {};
+    const labels = {}; ["complete", "snooze", "due", "starts", "planned", "reminder"].forEach(k => { if (typeof L[k] === "string" && L[k].trim()) labels[k] = L[k].trim().slice(0, 40); });
+    return { endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, label: body.label ? String(body.label).slice(0, 80) : null, labels, base: String(base || config.publicUrl || "").replace(/\/+$/, "") };
+  }
+  async function pushTo(ns, subs, payload, now) {
+    const res = { sent: 0, failed: 0, removed: 0 };
+    const out = [];
+    for (const s of subs) {
+      let r; try { r = await WP.sendPush(s, payload, { vapid: keys(), fetchImpl, now: now.getTime(), ttl: 6 * 3600, topic: payload.tag ? sha256(String(payload.tag)).slice(0, 32) : null }); }
+      catch (e) { r = { ok: false, status: 0, gone: false, error: String(e && e.message || e).slice(0, 120) }; }
+      out.push({ id: s.id, r });
+      if (r.ok) res.sent++; else if (r.gone) res.removed++; else res.failed++;
+    }
+    await update(ns, c => {
+      c.push.subs = c.push.subs.filter(s => { const o = out.find(x => x.id === s.id); return !(o && o.r.gone); });
+      for (const { id, r } of out) { const s = c.push.subs.find(x => x.id === id); if (s) { if (r.ok) { s.lastOk = now.getTime(); s.lastError = null; } else s.lastError = r.error || `HTTP ${r.status}`; } }
+    });
+    return res;
+  }
+  /** Reminders that came due in the last two hours and weren't pushed yet. */
+  async function pushReminders(ns, c, now) {
+    if (!c.push.subs.length || !fetchImpl) return 0;
+    let snapshot; try { ({ snapshot } = await service.getPlain(ns)); } catch (e) { if (e && e.status === 409) return 0; throw e; }
+    const nowS = localIso(now), floor = localIso(new Date(now.getTime() - 2 * 3600000));
+    const due = [];
+    for (const t of Object.values(snapshot.tasks || {})) if (openTask(t)) for (const r of reminderTimes(t)) if (r.at <= nowS && r.at > floor && !c.push.sent[r.key]) due.push({ t, r });
+    due.sort((a, b) => a.r.at.localeCompare(b.r.at));
+    let n = 0;
+    for (const { t, r } of due.slice(0, 20)) {
+      const groups = new Map(); // one payload per (base, labels) so each device gets its own words and callback address
+      for (const s of c.push.subs) { const k = s.base + "|" + JSON.stringify(s.labels || {}); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
+      for (const subs of groups.values()) {
+        const s0 = subs[0]; const L = s0.labels || {};
+        const word = r.label === "Due" ? L.due || "Due" : r.label === "Starts" ? L.starts || "Starts" : r.label === "Planned" ? L.planned || "Planned" : L.reminder || "Reminder";
+        const payload = { title: String(t.title || "Task").slice(0, 200), body: `${word} ${r.at.slice(11, 16)}${t.notes ? " · " + String(t.notes).split("\n")[0].slice(0, 120) : ""}`, tag: `trellis-${t.id}`, taskId: t.id, at: r.at,
+          actionUrl: s0.base ? `${s0.base}/push/action/${actionToken(ns, t.id, now.getTime())}` : null, labels: { complete: L.complete || "Complete", snooze: L.snooze || "Snooze 10 min" }, snoozeMin: 10 };
+        await pushTo(ns, subs, payload, now);
+      }
+      n++;
+    }
+    if (due.length) await update(ns, cc => { const cut = now.getTime() - 3 * 864e5; for (const [k, v] of Object.entries(cc.push.sent)) if (v < cut) delete cc.push.sent[k]; for (const { r } of due.slice(0, 20)) cc.push.sent[r.key] = now.getTime(); });
+    return n;
+  }
+  /** Service-worker callback: complete the task, or snooze it (an extra absolute reminder m minutes from now). */
+  async function pushAction(tok, action, minutes) {
+    const a = readActionToken(tok);
+    if (!a) throw new HttpError(404, "this reminder link has expired");
+    if (action === "complete") { const r = await service.mutate(a.ns, (s, n) => T.completeTask(s, a.taskId, n)); return { ok: true, action, id: a.taskId, status: r.task.status }; }
+    if (action === "snooze") {
+      const m = Math.min(Math.max(parseInt(minutes, 10) || 10, 1), 7 * 1440);
+      const at = await service.mutate(a.ns, (s, n) => {
+        const t = T.getTask(s, a.taskId); const iso = localIso(new Date(n.getTime() + m * 60000)); const nowS = localIso(n);
+        t.reminders = (t.reminders || []).filter(r => !(r && r.snooze && r.at < nowS)).concat([{ id: T.newId(), type: "abs", at: iso, snooze: true }]);
+        t.updatedAt = n.getTime(); return iso;
+      });
+      return { ok: true, action, id: a.taskId, at };
+    }
+    throw new HttpError(400, "action must be complete or snooze");
+  }
+
+  /* ---------- outgoing webhooks ---------- */
+  const brief = (t, s) => ({ id: t.id, title: t.title, notes: t.notes || "", status: t.status, priority: t.priority || 0, due: t.due || null, planned: t.planned || null, start: t.start || null,
+    projectId: t.projectId || null, project: t.projectId && s.projects && s.projects[t.projectId] ? s.projects[t.projectId].name : null, tags: t.tags || [], contexts: t.contexts || [], completedAt: t.completedAt || null, updatedAt: t.updatedAt || null, createdAt: t.createdAt || null });
+  const indexOf = s => { const ix = {}; for (const t of Object.values(s.tasks || {})) if (t && t.id) ix[t.id] = [t.updatedAt || 0, isDone(t) ? 1 : 0, t.deletedAt ? 1 : 0]; return ix; };
+  /** Task events between the stored index and a snapshot. */
+  function diffEvents(ix, s) {
+    const ev = [];
+    for (const t of Object.values(s.tasks || {})) {
+      if (!t || !t.id) continue; const p = ix[t.id];
+      if (!p) { if (!t.deletedAt) ev.push({ event: "task.created", t }); continue; }
+      if (t.deletedAt && !p[2]) { ev.push({ event: "task.deleted", t }); continue; }
+      if (t.deletedAt) continue;
+      if (isDone(t) && !p[1]) ev.push({ event: "task.completed", t });
+      else if ((t.updatedAt || 0) !== p[0]) ev.push({ event: "task.updated", t });
+    }
+    return ev;
+  }
+  const sign = (secret, ts, body) => "sha256=" + crypto.createHmac("sha256", secret).update(`${ts}.${body}`).digest("hex");
+  async function deliver(hook, item, now) {
+    const ts = Math.floor(now.getTime() / 1000);
+    const headers = { "Content-Type": "application/json", "User-Agent": "TrellisSync-Webhooks/1", "X-Trellis-Event": item.event, "X-Trellis-Delivery": item.id, "X-Trellis-Timestamp": String(ts), "X-Trellis-Signature": sign(hook.secret, ts, item.body) };
+    try {
+      const r = await fetchImpl(hook.url, { method: "POST", headers, body: item.body, redirect: "manual", signal: AbortSignal.timeout(10000) });
+      try { await r.arrayBuffer(); } catch { /* */ }
+      return { ok: r.status >= 200 && r.status < 300, status: r.status };
+    } catch (e) { return { ok: false, status: 0, error: String(e && e.message || e).slice(0, 120) }; }
+  }
+  /** Try every queued delivery that is due (first attempts right away, retries on schedule). */
+  async function flush(ns, now = clock()) {
+    if (!fetchImpl) return 0;
+    const c = await load(ns);
+    const due = c.hooks.queue.filter(q => q.nextAt <= now.getTime());
+    if (!due.length) return 0;
+    const results = [];
+    for (const q of due) { const h = c.hooks.out.find(x => x.id === q.hookId && x.active !== false); results.push({ q, r: h ? await deliver(h, q, now) : { ok: false, status: 0, dropped: true } }); }
+    await update(ns, cc => {
+      for (const { q, r } of results) {
+        const cur = cc.hooks.queue.find(x => x.id === q.id && x.hookId === q.hookId); if (!cur) continue;
+        cur.attempt = (cur.attempt || 0) + 1;
+        const h = cc.hooks.out.find(x => x.id === q.hookId);
+        if (h) Object.assign(h, { lastAt: now.getTime(), lastStatus: r.status, lastError: r.ok ? null : r.error || `HTTP ${r.status}` });
+        const gaveUp = !r.ok && (r.dropped || cur.attempt > RETRY_MIN.length);
+        if (r.ok || gaveUp) cc.hooks.queue = cc.hooks.queue.filter(x => x !== cur);
+        else cur.nextAt = now.getTime() + RETRY_MIN[cur.attempt - 1] * 60000;
+        cc.hooks.log = [{ id: q.id, hookId: q.hookId, event: q.event, at: now.getTime(), attempt: cur.attempt, status: r.status, ok: r.ok, gaveUp }].concat(cc.hooks.log).slice(0, 50);
+      }
+    });
+    return results.length;
+  }
+  const enqueue = (c, ev, s, now) => {
+    for (const h of c.hooks.out) {
+      if (h.active === false) continue;
+      for (const e of ev) {
+        if (!(h.events || EVENTS).includes(e.event)) continue;
+        const id = crypto.randomUUID();
+        c.hooks.queue.push({ id, hookId: h.id, event: e.event, attempt: 0, nextAt: now.getTime(), body: JSON.stringify({ id, event: e.event, createdAt: now.toISOString(), task: brief(e.t, s) }) });
+      }
+    }
+    if (c.hooks.queue.length > 1000) c.hooks.queue = c.hooks.queue.slice(-1000);
+  };
+  /** After every snapshot write: diff against the stored index and queue events for the namespace's webhooks. */
+  async function onWrite(ns, snapshot) {
+    if (!snapshot || snapshot.format === "trellis-sync-enc") return;
+    const c0 = await load(ns);
+    if (!c0.hooks.index && !c0.hooks.out.some(h => h.active !== false)) return; // no webhooks: nothing to track
+    let any = false;
+    await update(ns, c => {
+      if (!c.hooks.out.some(h => h.active !== false)) { c.hooks.index = null; return; }
+      const now = clock();
+      const ev = c.hooks.index ? diffEvents(c.hooks.index, snapshot).slice(0, 200) : [];
+      c.hooks.index = indexOf(snapshot);
+      if (ev.length) { enqueue(c, ev, snapshot, now); any = true; }
+    });
+    if (any) await flush(ns);
+  }
+  // Every write path (REST, MCP, CalDAV, snapshot sync, capture, e-mail-in, broker) goes through store.update.
+  const origUpdate = store.update.bind(store);
+  const pending = new Map();
+  store.update = function (ns, fn) {
+    return origUpdate(ns, fn).then(r => {
+      if (r && r.write !== false && r.snapshot && typeof ns === "string") {
+        const prev = pending.get(ns) || Promise.resolve();
+        const p = prev.then(() => onWrite(ns, r.snapshot)).catch(e => { if (logger) logger.warn("webhook queue failed", { err: String(e && e.message || e).slice(0, 200) }); });
+        pending.set(ns, p); p.then(() => { if (pending.get(ns) === p) pending.delete(ns); });
+      }
+      return r;
+    });
+  };
+  const idle = async () => { while (pending.size) await Promise.all([...pending.values()]); };
+
+  function hooksView(c, incoming, extra = {}) {
+    return Object.assign({ events: EVENTS, outgoing: c.hooks.out.map(h => ({ id: h.id, url: h.url, events: h.events || EVENTS, active: h.active !== false, label: h.label || null, lastAt: h.lastAt || null, lastStatus: h.lastStatus || null, lastError: h.lastError || null })),
+      queued: c.hooks.queue.length, incoming, slack: { configured: !!c.slack.url, digest: !!c.slack.digest, time: c.slack.time, lastDigest: c.slack.lastDigest || null, lastError: c.slack.lastError || null }, deliveries: c.hooks.log.slice(0, 20) }, extra);
+  }
+  async function patchHooks(ns, body) {
+    if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
+    const secrets = {};
+    let seed = false;
+    const c = await update(ns, async cc => {
+      if (Array.isArray(body.outgoing)) {
+        if (body.outgoing.length > 10) throw new HttpError(400, "at most 10 outgoing webhooks");
+        const next = [];
+        for (const h of body.outgoing) {
+          const prev = cc.hooks.out.find(x => h && x.id === h.id) || null;
+          const url = h && h.url ? checkTarget(h.url) : prev && prev.url;
+          if (!url) throw new HttpError(400, "each webhook needs a url");
+          const events = Array.isArray(h.events) ? h.events.filter(e => EVENTS.includes(e)) : prev ? prev.events : EVENTS;
+          if (!events.length) throw new HttpError(400, `events must list some of ${EVENTS.join(", ")}`);
+          let secret = prev ? prev.secret : null;
+          if (typeof h.secret === "string" && h.secret.length >= 16) secret = h.secret.slice(0, 200);
+          if (!secret || h.rotateSecret) secret = "whsec_" + crypto.randomBytes(24).toString("base64url");
+          const id = prev ? prev.id : crypto.randomUUID();
+          if (!prev || secret !== prev.secret) secrets[id] = secret;
+          next.push({ id, url, events, active: h.active !== false, label: h.label ? String(h.label).slice(0, 80) : prev ? prev.label || null : null, secret, lastAt: prev ? prev.lastAt : null, lastStatus: prev ? prev.lastStatus : null, lastError: prev ? prev.lastError : null });
+        }
+        cc.hooks.out = next;
+        cc.hooks.queue = cc.hooks.queue.filter(q => next.some(h => h.id === q.hookId));
+        seed = next.some(h => h.active !== false);
+        if (!seed) cc.hooks.index = null;
+      }
+      if (body.slack && typeof body.slack === "object") {
+        const s = body.slack;
+        if ("url" in s) cc.slack.url = s.url ? checkTarget(s.url, { httpsOnly: true, what: "Slack webhook" }) : "";
+        if ("digest" in s) cc.slack.digest = !!s.digest;
+        if ("time" in s) { if (!TIME_RE.test(String(s.time))) throw new HttpError(400, "slack.time must be HH:MM"); cc.slack.time = s.time; }
+        if (cc.slack.digest && !cc.slack.url) throw new HttpError(400, "set slack.url before turning on the Slack digest");
+      }
+    });
+    if (seed) { // start the event index from the current tasks, so turning hooks on doesn't replay the whole library
+      let snap = null; try { snap = (await service.getPlain(ns)).snapshot; } catch { snap = null; }
+      await update(ns, cc => { if (!cc.hooks.index && snap) cc.hooks.index = indexOf(snap); });
+    }
+    return { c: await load(ns), secrets };
+  }
+  async function testHook(ns, id, now = clock()) {
+    const c = await load(ns); const h = c.hooks.out.find(x => x.id === id);
+    if (!h) throw new HttpError(404, "webhook not found");
+    const did = crypto.randomUUID();
+    const r = await deliver(h, { id: did, event: "ping", body: JSON.stringify({ id: did, event: "ping", createdAt: now.toISOString(), task: null }) }, now);
+    await update(ns, cc => { const x = cc.hooks.out.find(y => y.id === id); if (x) Object.assign(x, { lastAt: now.getTime(), lastStatus: r.status, lastError: r.ok ? null : r.error || `HTTP ${r.status}` }); });
+    return { ok: r.ok, status: r.status, error: r.error || null };
+  }
+
+  /* ---------- Slack daily digest ---------- */
+  function slackText(d, s, base) {
+    const pn = t => (t.projectId && s.projects && s.projects[t.projectId] ? ` _${s.projects[t.projectId].name}_` : "");
+    const esc = x => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const line = t => `• ${esc(t.title)}${pn(t)}${t.due ? ` (due ${String(t.due).replace("T", " ")})` : ""}`;
+    const parts = [`*Trellis — ${d.overdue.length} overdue, ${d.today.length} due today*`];
+    if (d.overdue.length) parts.push("*Overdue*", ...d.overdue.slice(0, 25).map(line));
+    if (d.today.length) parts.push("*Today*", ...d.today.slice(0, 25).map(line));
+    if (!d.overdue.length && !d.today.length) parts.push("Nothing is overdue or due today.");
+    if (base) parts.push(`<${base}/|Open Trellis>`);
+    return parts.join("\n");
+  }
+  async function slackDigest(ns, now = clock()) {
+    const c = await load(ns); if (!c.slack.url) throw new HttpError(400, "set the Slack webhook address first");
+    const { snapshot } = await service.getPlain(ns);
+    const d = digestOf(snapshot, now);
+    let r; try { r = await fetchImpl(c.slack.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: slackText(d, snapshot, config.publicUrl) }), signal: AbortSignal.timeout(10000) }); await r.text(); } catch (e) { r = { status: 0, error: String(e && e.message || e) }; }
+    const ok = r.status >= 200 && r.status < 300;
+    await update(ns, cc => { cc.slack.lastDigest = localDay(now); cc.slack.lastError = ok ? null : r.error || `HTTP ${r.status}`; });
+    return { ok, status: r.status, overdue: d.overdue.length, today: d.today.length };
+  }
+
+  /* ---------- incoming webhooks ---------- */
+  const pick = (o, ks) => { for (const k of ks) if (o[k] != null && String(o[k]).trim() !== "") return o[k]; return null; };
+  function parseInbound(buf, ctype) {
+    const text = buf.toString("utf8"); ctype = String(ctype || "").toLowerCase();
+    if (/json/.test(ctype) || /^\s*[{[]/.test(text)) { try { const j = JSON.parse(text || "{}"); return Array.isArray(j) ? j[0] || {} : j || {}; } catch { throw new HttpError(400, "invalid JSON body"); } }
+    if (/x-www-form-urlencoded/.test(ctype)) return Object.fromEntries(new URLSearchParams(text));
+    return { title: text };
+  }
+  async function hookIn(ns, body) {
+    const title = pick(body, ["title", "text", "name", "summary", "content", "value1"]);
+    if (!title) throw new HttpError(400, "send the task in `title` (or text / name / summary / content / value1)");
+    const notes = pick(body, ["notes", "description", "body", "value2"]);
+    const due = pick(body, ["due", "due_date", "dueDate", "value3"]);
+    const ext = pick(body, ["id", "external_id", "externalId"]);
+    const id = ext ? "hk" + sha256(ns + "|" + String(ext)).slice(0, 24) : null;
+    return service.mutate(ns, (s, n) => {
+      if (id && s.tasks && s.tasks[id]) return { __noWrite: true, value: { task: s.tasks[id], replayed: true } };
+      const raw = body.raw === true || body.raw === "true" || body.raw === "1";
+      const fields = raw ? { title: String(title).trim().slice(0, 500), status: "inbox" } : T.captureFields(s, String(title).split("\n")[0].slice(0, 500), n).fields;
+      if (notes) fields.notes = [fields.notes, String(notes).slice(0, 20000)].filter(Boolean).join("\n\n");
+      if (due) { const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/.exec(String(due).trim()); if (m) fields.due = m[2] ? `${m[1]}T${m[2]}` : m[1]; }
+      const pr = parseInt(body.priority, 10); if (pr >= 0 && pr <= 5) fields.priority = pr;
+      const tags = Array.isArray(body.tags) ? body.tags : typeof body.tags === "string" ? body.tags.split(",") : [];
+      if (tags.length) fields.tags = [...new Set((fields.tags || []).concat(tags.map(x => String(x).trim().toLowerCase().replace(/^#/, "")).filter(Boolean)))].slice(0, 20);
+      const pname = pick(body, ["project", "list"]);
+      if (pname) { const nm = String(pname).trim().slice(0, 120); const ex = Object.values(s.projects || {}).find(p => !p.deletedAt && p.status !== "archived" && String(p.name).toLowerCase() === nm.toLowerCase()); fields.projectId = (ex || T.createProject(s, { name: nm }, n)).id; if (fields.status === "inbox") fields.status = "next"; }
+      const task = T.createTask(s, fields, n, { explicitStatus: true, id, by: "webhook" });
+      return { task, replayed: false };
+    });
+  }
+
+  /* ---------- plug-in download ---------- */
+  async function fetchPlugin(url) {
+    if (!icsFetcher) throw new HttpError(501, "plug-in download isn't available on this server");
+    const r = await icsFetcher.fetchText(url, { what: "plug-in", maxBytes: 2 * 1024 * 1024, accept: "application/zip, application/json, text/javascript, */*;q=0.5", agent: "TrellisSync-plugin-fetch", encoding: "base64" });
+    return { url: r.url, contentType: r.contentType, base64: r.body, size: Buffer.from(r.body, "base64").length };
+  }
+
+  /* ---------- REST ---------- */
+  async function route(req, res, { seg, M, ns, readJson, base }) {
+    if (seg[0] === "push") {
+      if (seg.length === 1 && M === "GET") return send(res, 200, pushView(await load(ns)));
+      if (seg[1] === "subscriptions" && seg.length === 2 && M === "POST") {
+        const sub = cleanSub(await readJson(req, config.maxJsonBody), base);
+        const c = await update(ns, cc => {
+          const ex = cc.push.subs.find(s => s.endpoint === sub.endpoint);
+          if (ex) Object.assign(ex, sub); else { if (cc.push.subs.length >= 20) throw new HttpError(409, "at most 20 devices"); cc.push.subs.push(Object.assign({ id: crypto.randomUUID(), createdAt: clock().toISOString() }, sub)); }
+        });
+        return send(res, 201, Object.assign(pushView(c), { id: c.push.subs.find(s => s.endpoint === sub.endpoint).id }));
+      }
+      if (seg[1] === "subscriptions" && M === "DELETE") {
+        const body = seg.length === 2 ? await readJson(req, config.maxJsonBody) : {};
+        let n = 0;
+        const c = await update(ns, cc => { const before = cc.push.subs.length; cc.push.subs = cc.push.subs.filter(s => !(s.id === seg[2] || (body.endpoint && s.endpoint === body.endpoint))); n = before - cc.push.subs.length; });
+        return send(res, 200, Object.assign(pushView(c), { removed: n }));
+      }
+      if (seg[1] === "test" && M === "POST") {
+        const c = await load(ns); if (!c.push.subs.length) throw new HttpError(400, "no device is subscribed");
+        const L = c.push.subs[0].labels || {};
+        return send(res, 200, await pushTo(ns, c.push.subs, { title: "Trellis", body: L.reminder ? `${L.reminder}: test` : "Test notification from your Trellis Sync server", tag: "trellis-test" }, clock()));
+      }
+      throw new HttpError(404, "not found");
+    }
+    if (seg[0] === "hooks") {
+      const incoming = async () => store.listSecrets(ns, "hookin");
+      if (seg.length === 1 && M === "GET") return send(res, 200, hooksView(await load(ns), await incoming()));
+      if (seg.length === 1 && (M === "PATCH" || M === "PUT")) { const { c, secrets } = await patchHooks(ns, await readJson(req, config.maxJsonBody)); return send(res, 200, hooksView(c, await incoming(), { secrets })); }
+      if (seg[1] === "test" && M === "POST") { const b = await readJson(req, config.maxJsonBody); return send(res, 200, await testHook(ns, b.id)); }
+      if (seg[1] === "incoming" && seg.length === 2 && M === "POST") {
+        const b = await readJson(req, config.maxJsonBody);
+        const { secret, entry } = await store.createSecret(ns, "hookin", { label: b.label || null, prefix: "thin_", max: 10 }).catch(e => { if (e.status === 409) throw new HttpError(409, "at most 10 incoming webhooks"); throw e; });
+        return send(res, 201, { id: entry.id, label: entry.label, url: `${base}/hooks/in/${secret}`, createdAt: entry.createdAt });
+      }
+      if (seg[1] === "incoming" && seg.length === 3 && M === "DELETE") return send(res, 200, { ok: true, revoked: await store.revokeSecret(ns, "hookin", seg[2]) });
+      if (seg[1] === "slack" && seg[2] === "test" && M === "POST") return send(res, 200, await slackDigest(ns));
+      if (seg[1] === "flush" && M === "POST") return send(res, 200, { attempted: await flush(ns) });
+      throw new HttpError(404, "not found");
+    }
+    if (seg[0] === "plugins" && seg[1] === "fetch" && M === "POST") { const b = await readJson(req, config.maxJsonBody); return send(res, 200, await fetchPlugin(b.url)); }
+    throw new HttpError(404, "not found");
+  }
+
+  /** Public endpoints (no bearer token): push actions and incoming webhooks. → true when handled. */
+  async function publicRoute(req, res, p, { throttled, authFailed }) {
+    let m;
+    if ((m = /^\/push\/action\/([A-Za-z0-9_-]{20,400}\.[A-Za-z0-9_-]{16,40})\/?$/.exec(p))) {
+      const cors = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+      if (req.method === "OPTIONS") { send(res, 204, null, Object.assign({ "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type" }, cors)); return true; }
+      if (throttled()) { send(res, 429, { error: "too many requests" }, cors); return true; }
+      if (req.method !== "POST") { send(res, 405, { error: "POST only" }, Object.assign({ Allow: "POST" }, cors)); return true; }
+      const u = new URL(req.url, "http://x");
+      let a = u.searchParams.get("a"), mins = u.searchParams.get("m");
+      const buf = await readBody(req, 4096);
+      if (!a && buf.length) { try { const j = JSON.parse(buf.toString("utf8")); a = j.action; mins = j.minutes; } catch { /* */ } }
+      try { send(res, 200, await pushAction(m[1], a, mins), cors); }
+      catch (e) { if (e.status === 404) authFailed(); send(res, e.status || 500, { error: e.status ? e.message : "internal error" }, cors); }
+      return true;
+    }
+    if ((m = /^\/hooks\/in\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
+      const cors = { "Access-Control-Allow-Origin": "*" };
+      if (req.method === "OPTIONS") { send(res, 204, null, Object.assign({ "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type" }, cors)); return true; }
+      if (throttled()) { send(res, 429, { error: "too many requests" }); return true; }
+      const e = await store.lookupSecret(m[1]);
+      const ns = e && e.kind === "hookin" && nsSet().has(e.ns) ? e.ns : null;
+      if (!ns) { authFailed(); send(res, 404, { error: "not found" }); return true; }
+      if (req.method !== "POST") { send(res, 405, { error: "POST only" }, { Allow: "POST" }); return true; }
+      const body = parseInbound(await readBody(req, config.maxJsonBody), req.headers["content-type"]);
+      const r = await hookIn(ns, body);
+      send(res, r.replayed ? 200 : 201, { ok: true, id: r.task.id, title: r.task.title, replayed: !!r.replayed }, cors);
+      return true;
+    }
+    return false;
+  }
+
+  /* ---------- scheduler ---------- */
+  let running = false;
+  async function tick(now = clock()) {
+    if (running) return { skipped: true };
+    running = true; const out = { pushed: 0, delivered: 0, slack: 0 };
+    try {
+      for (const tok of config.tokens) {
+        const ns = sha256(tok);
+        let c; try { c = await load(ns); } catch { continue; }
+        try {
+          out.pushed += await pushReminders(ns, c, now);
+          if (c.hooks.queue.length) out.delivered += await flush(ns, now);
+          if (c.slack.url && c.slack.digest && c.slack.lastDigest !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= c.slack.time) { await slackDigest(ns, now); out.slack++; }
+        } catch (e) {
+          if (e && e.status === 409) continue;
+          if (logger) logger.warn("w10i tick failed", { err: String(e && e.message || e).slice(0, 300) });
+        }
+      }
+    } finally { running = false; }
+    return out;
+  }
+  let timer = null;
+  function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
+  function stop() { if (timer) clearInterval(timer); timer = null; }
+
+  return { route, publicRoute, tick, start, stop, load, flush, idle, keys, actionToken, pushAction, diffEvents, sign, slackText, EVENTS };
+}
+
+module.exports = { createW10Int, EVENTS };

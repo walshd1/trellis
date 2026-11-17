@@ -953,7 +953,7 @@ if (typeof module !== "undefined") module.exports = GX;
       const m = await getMcp(); if (!m) throw { code: "no_mcp" };
       const ms = acct("gxMs");
       const sources = srcList().map(s => {
-        const o = { id: s.id, type: s.type, baseUrl: s.baseUrl || undefined, projectName: s.projectName || undefined, writeBack: !!s.writeBack, planId: s.planId || undefined, bucketId: s.bucketId || undefined, includeUnassigned: s.includeUnassigned ? true : undefined };
+        const o = { id: s.id, type: s.type, baseUrl: s.baseUrl || undefined, user: s.user || undefined /* w10i: Jira e-mail */, projectName: s.projectName || undefined, writeBack: !!s.writeBack, planId: s.planId || undefined, bucketId: s.bucketId || undefined, includeUnassigned: s.includeUnassigned ? true : undefined };
         if (!s.sentToServer && s.token) o.token = s.token;
         if (!s.sentToServer && GX.SOURCES[s.type] && GX.SOURCES[s.type].graph && ms.accessToken) Object.assign(o, { token: ms.accessToken, refreshToken: ms.refreshToken || undefined, clientId: ms.clientId || undefined, tenant: ms.tenant || undefined });
         return o;

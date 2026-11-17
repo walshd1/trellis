@@ -113,7 +113,7 @@ function createIcsFetcher(config = {}, deps = {}) {
         if (o.types && !o.types.some(re => re.test(ctype))) { res.destroy(); return reject(new HttpError(422, `that address did not return a ${what}`)); }
         const len = +res.headers["content-length"]; if (len > limit) { if (o.truncate) { /* read only the first part */ } else { res.destroy(); return reject(new HttpError(413, `the ${what} is too large`)); } }
         const chunks = []; let n = 0; let done = false;
-        const finish = () => { if (done) return; done = true; resolveP({ body: Buffer.concat(chunks).toString("utf8"), contentType: ctype }); };
+        const finish = () => { if (done) return; done = true; resolveP({ body: Buffer.concat(chunks).toString(o.encoding || "utf8"), contentType: ctype }); /* w10i: encoding "base64" for plug-in ZIPs */ };
         res.on("data", c => { if (done) return; n += c.length; if (n > limit) { if (o.truncate) { chunks.push(c.subarray(0, c.length - (n - limit))); res.destroy(); finish(); return; } res.destroy(); reject(new HttpError(413, `the ${what} is too large`)); return; } chunks.push(c); });
         res.on("end", finish);
         res.on("error", reject);

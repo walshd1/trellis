@@ -383,6 +383,7 @@
       if (b.kind === "video" && ok) inner = `<video controls preload="metadata" src="${E(real)}"></video>${link}`;
       else if (b.kind === "audio" && ok) inner = `<audio controls preload="metadata" src="${E(real)}"></audio>${link}`;
       else if (b.kind === "pdf" && ok && !/^https?:/i.test(real)) inner = `<object type="application/pdf" data="${E(real)}" aria-label="${E(name)}"></object>${link}`;
+      else if (b.kind === "pdf" && ok && window.W10A && W10A.pdfUrlOk && W10A.pdfUrlOk(real)) inner = `<object class="w10a-pdf" type="application/pdf" data="${E(real)}" aria-label="${E(name)}"></object>${link}`; // w10a: PDF by web address where the CSP allows
       else inner = link + (ok ? "" : ` <span class="muted afe-small">${E(IT("fileMissing", "File not available on this device"))}</span>`);
     }
     return `<div class="afe-embed afe-e-${b.kind}"${mode === "edit" ? ` contenteditable="false" data-md="${E(md)}"` : ""}>${inner}</div>`;
@@ -1568,7 +1569,20 @@
       el.innerHTML = b("rowAbove", "↑+", IT("t.rowAbove", "Add row above")) + b("rowBelow", "↓+", IT("t.rowBelow", "Add row below")) + b("colLeft", "←+", IT("t.colLeft", "Add column left")) + b("colRight", "→+", IT("t.colRight", "Add column right")) + b("delRow", "−row", IT("t.delRow", "Delete row")) + b("delCol", "−col", IT("t.delCol", "Delete column")) + b("head", "H", IT("t.head", "Header row on/off")) + b("alignL", "⇤", IT("t.alignL", "Align column left")) + b("alignC", "↔", IT("t.alignC", "Centre column")) + b("alignR", "⇥", IT("t.alignR", "Align column right")) + b("delTable", "🗑", IT("t.delTable", "Delete table"));
       st.wrap.appendChild(el); st.tbar = el;
     }
-    const w = st.wrap.getBoundingClientRect(), tr = table.getBoundingClientRect(); st.tbar.style.top = (tr.bottom - w.top + 2) + "px"; st.tbar.style.left = Math.max(0, tr.left - w.left) + "px";
+    placeTableBar(st, table);
+  }
+  /** Put the table toolbar under the table, inside the editor and the visible window (the narrow task drawer included), and
+   *  follow the table when it changes size (a column resize, a cell that wraps) — w10u, AppFlowy bug 3. */
+  function placeTableBar(st, table) {
+    const bar = st.tbar; if (!bar || !table || !table.isConnected) return;
+    const w = st.wrap.getBoundingClientRect(), tr = table.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const room = Math.max(0, Math.min(w.right, vw - 4) - w.left); bar.style.maxWidth = room + "px";
+    bar.style.top = (tr.bottom - w.top + 2) + "px";
+    bar.style.left = Math.max(0, Math.min(tr.left - w.left, room - bar.offsetWidth)) + "px";
+    if (typeof ResizeObserver === "undefined") return;
+    if (!st.tbarRO) st.tbarRO = new ResizeObserver(() => { if (st.tbar && st.tbarT && st.tbarT.isConnected) placeTableBar(st, st.tbarT); });
+    if (st.tbarT !== table) { st.tbarRO.disconnect(); st.tbarRO.observe(table); st.tbarRO.observe(st.wrap); st.tbarT = table; }
   }
   function tableCmd(st, v) {
     const cell = st.tcell; if (!cell || !cell.isConnected) return; const table = cell.closest("table"); const row = cell.parentElement; const ci = [...row.children].indexOf(cell);

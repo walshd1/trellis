@@ -269,6 +269,8 @@ self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== FONT_CACHE && k.startsWith("trellis-")).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener("message", e => { if (e.data === "skip-waiting") self.skipWaiting(); });
+// Web Push reminders with Trellis closed (js/wave10-int.js: Complete / Snooze actions call back to the sync server).
+try { importScripts("./js/wave10-int.js"); if (typeof W10I !== "undefined") W10I.swInstall(self); } catch (e) { /* push reminders unavailable */ }
 self.addEventListener("fetch", e => {
   const req = e.request; if (req.method !== "GET") return;
   const url = new URL(req.url);

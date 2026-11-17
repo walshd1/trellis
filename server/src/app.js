@@ -18,6 +18,8 @@ const { createWebApp } = require("./webapp");
 const { createIcsFetcher } = require("./fetch-ics");
 const { createLinkPreview } = require("./link-preview");
 const { createUnsplash } = require("./unsplash");
+const { createW10Int } = require("./w10-int"); // wave 10: Web Push, webhooks, plug-in download
+const { createW10Data } = require("./w10-data"); // wave 10: SSE push channel + presence, large-attachment blob store
 const Pages = require("./pages");
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
@@ -57,6 +59,7 @@ function createApp(config, opts = {}) {
   const { logger = createLogger(config.logLevel), clock = () => new Date() } = opts;
   const store = new Store(config.dataDir);
   const service = createService(store, config, clock);
+  const w10d = createW10Data({ service, store, config, clock, logger }); // wraps the service's write paths to send "changed" nudges
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
   const integrations = createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || (typeof fetch === "function" ? fetch : null) });
   const mcp = createMcpHandler(service, { integrations });
@@ -65,6 +68,7 @@ function createApp(config, opts = {}) {
   const caldav = createCalDav(service, config, clock);
   const webapp = createWebApp(config.webDir || null);
   const broker = createBroker(service, config, clock);
+  const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || (typeof fetch === "function" ? fetch : null) });
   const tokenHashes = config.tokens.map(t => Buffer.from(sha256(t), "hex"));
   const nsSet = new Set(config.tokens.map(sha256));
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
@@ -88,7 +92,7 @@ function createApp(config, opts = {}) {
     return {
       "Access-Control-Allow-Origin": o, Vary: "Origin",
       "Access-Control-Allow-Methods": "GET, HEAD, PUT, POST, PATCH, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, X-Trellis-Device",
       "Access-Control-Expose-Headers": "ETag, Mcp-Session-Id, Retry-After",
       "Access-Control-Max-Age": "600",
     };
@@ -164,6 +168,7 @@ function createApp(config, opts = {}) {
     const limProject = id => { if (lim && !lim.has(id)) throw new HttpError(404, "project not found"); };
 
     // ---- snapshot sync ----
+    if (w10d.handles(seg, M)) return w10d.route(req, res, { seg, M, ns, q, readJson, send }); // wave 10: /v1/events, /v1/presence, blob PUT (src/w10-data.js)
     if (seg[0] === "data" && seg.length === 1) {
       if (M === "PUT" && auth.kind === "api" && !auth.scopes.includes("read")) throw new HttpError(403, "syncing the whole library needs the read and write permissions");
       if (M === "GET" || M === "HEAD") {
@@ -174,7 +179,7 @@ function createApp(config, opts = {}) {
       }
       if (M === "PUT") {
         const body = await readJson(req, config.maxBody);
-        const r = await service.putData(ns, body, { ifMatch: req.headers["if-match"] || null });
+        const r = await service.putData(ns, body, { ifMatch: req.headers["if-match"] || null, device: req.headers["x-trellis-device"] || null });
         const { etag, ...out } = r;
         return send(res, 200, out, { ETag: etag });
       }
@@ -429,6 +434,7 @@ function createApp(config, opts = {}) {
 
     // ---- integrations: e-mail reminders / digest, server-side task sources ----
     if (seg[0] === "integrations") return integrations.route(req, res, { seg, M, ns, readJson, send });
+    if (seg[0] === "push" || seg[0] === "hooks" || (seg[0] === "plugins" && seg[1] === "fetch")) return w10i.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); // wave 10 (src/w10-int.js)
     // Calendar feeds whose hosts block browser CORS (app js/wave6-data.js): SSRF-safe fetch, src/fetch-ics.js.
     if (seg[0] === "fetch-ics" && seg.length === 1) {
       if (M !== "GET") throw new HttpError(405, "method not allowed");
@@ -531,6 +537,8 @@ function createApp(config, opts = {}) {
     const authFailed = () => { authFails.hit(ip); };
     const throttled = () => authFails.over(ip);
 
+    if ((p.startsWith("/push/action/") || p.startsWith("/hooks/in/")) && await w10i.publicRoute(req, res, p, { throttled, authFailed })) return; // wave 10: push actions, incoming webhooks
+
     // Inbound email webhook: the path secret is the credential (no bearer token; mail services can't send one).
     let em;
     if ((em = /^\/v1\/email-in\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
@@ -618,7 +626,8 @@ function createApp(config, opts = {}) {
     });
   });
   server.requestTimeout = 120000;
-  return { server, store, service, broker, mcp, caldav, integrations, webapp };
+  w10d.attach(server); // open event streams end on close
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d };
 }
 
 module.exports = { createApp, VERSION };

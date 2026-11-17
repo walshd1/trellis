@@ -129,6 +129,6 @@ describe("server-side task sources", () => {
     const r = await h.app.integrations.tick(new Date(Date.now() + 3600e3));
     assert.equal(r.sources, 1);
     assert.ok(api.calls.length > n0);
-    assert.equal((await h.api("PATCH", "/v1/integrations", { body: { sources: [{ type: "jira" }] } })).status, 400);
+    assert.equal((await h.api("PATCH", "/v1/integrations", { body: { sources: [{ type: "trello" }] } })).status, 400); // w10i: jira is a real source type now (test/wave10-sources.test.js)
   });
 });

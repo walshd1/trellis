@@ -83,7 +83,7 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week. Rows still Partial / Missing first, then 
 | 6 | Calendar URL feeds without CORS still need a sync server or the desktop shell in the plain web build | Present | M |
 | 7 | Ctrl/Cmd+Shift+N (new heading) works only in the desktop app; in a browser tab it is Alt+Shift+N | Present | S |
 | 8 | Convert to project: checklist box is off by default unless the Things keys are on | Present | S |
-| 9 | Pasting several lines splits only in the new to-do field, not in a to-do's title | Present | S |
+| 9 | Pasting several lines splits only in the new to-do field, not in a to-do's title | Present (wave 10: also in the inline new-task fields of projects, sections and boards and in Add a subtask, W10U-09; a to-do's own title still does not split) | S |
 | 10 | Quick Entry window exists only in the desktop shell (not testable here) | Native — not testable here | S |
 
 ## Round-6 bugs, regressions and other findings
@@ -170,7 +170,7 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week. Rows still Partial / Missing first, then 
 | 66 | Navigation | Reorder projects and areas in the sidebar by drag | knowledge-based | Present | TH4-side-reorder pass (tests-r4.js:T['TH4-side-reorder']); TH6-side-nest pass (tests-r6.js:T['TH6-side-nest']); wave6-ui.js §7 sidebar drop zones; wave7-ui.js §9 nesting needs a 0.6 s hover on the middle (or Alt) | Things has no sub-projects; here holding 0.6 s on the middle of a project (or Alt) still makes one, with a "Hold to make a sub-project" hint first. | new | new | new | Partial | Present | Present |  |
 | 67 | To-dos | Reorder checklist items by drag | knowledge-based | Present | TH5-step-reorder pass (tests-r5.js:T['TH5-step-reorder']); wave6-ui.js §1 step grip (pointer drag, Alt+↑/↓ in a step field), W6U.moveStep |  | new | new | new | new | Present | Present |  |
 | 68 | Lists | Choose which calendars show in Today and Upcoming | knowledge-based | Present | TH6-cal-choose pass (tests-r6.js:T['TH6-cal-choose']); TH7-cal-choose pass (tests-r7.js:T['TH7-cal-choose']); wave9-data.js §3 settings.w9dCalHide; Settings → Calendar → each subscription has "Show in Today and Upcoming" (W9D-03) |  | new | new | new | new | new | Partial | Present (fixed) |
-| 69 | Capture | Paste several lines of text into a list to create several to-dos | knowledge-based | Present | TH7-paste-project pass (tests-r7.js:T['TH7-paste-project']); K7-paste-lines pass (tests-r7.js:T['K7-paste-lines']); wave9-ui.js §11 paste handler on the new to-do field (W9U-14) | Works in the new to-do field of any list; pasting into a to-do's own title does not split. | new | new | new | new | new | Partial | Present (fixed) |
+| 69 | Capture | Paste several lines of text into a list to create several to-dos | knowledge-based | Present | TH7-paste-project pass (tests-r7.js:T['TH7-paste-project']); K7-paste-lines pass (tests-r7.js:T['K7-paste-lines']); wave9-ui.js §11 paste handler on the new to-do field (W9U-14) | Works in the new to-do field of any list; pasting into a to-do's own title does not split. Wave 10 (W10U-09): the inline add fields in projects (per heading), boards and Add a subtask ask too. | new | new | new | new | new | Partial | Present (fixed) |
 
 ### Test observations (round 7)
 

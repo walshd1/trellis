@@ -528,3 +528,20 @@ Export: `W9D.buildZip()` → {bytes, manifest} (backup.json, manifest.json, atta
   `randomNote`, `tagTree`, `splitText`, `merge(targetId, srcId)`, `taskLines`, `lineToTask`, `noteTasks`, `importFiles([{name, text}])`,
   `exportZip()` ("ID Title.md" files with front matter), `noteMd`. Shortcuts (rebindable): Alt+Shift+Z new note, Alt+Shift+R random,
   Alt+Shift+G graph, Alt+Shift+I process inbox. Tests: test/zettel.smoke.js (ZK-01…ZK-11).
+
+## Wave 10 data (js/wave10-data.js, prefix w10d; server/src/w10-data.js)
+```
+settings.w10dDateRem: {time: "HH:MM", start: bool, due: bool} | null   // date-only start / due dates remind at `time` on their
+                                   // day (activeReminderTimes keys "start-day" / "due-day"); the dates stay date-only; today and later
+attachment.blob: sha256 hex        // a large (local:"idb") file is also in the sync server's blob store
+                                   // (PUT/GET /v1/attachments/blobs/<sha256>); other devices download it on demand into IndexedDB
+```
+- Sync (js/sync.js): `planApply(state, merged, {base})` — `base` = the snapshot the sync uploaded; records created or edited and
+  settings changed while the sync was in flight are kept / merged again instead of deleted or put back (`applySnapshot(merged, base)`).
+  `syncNow()` called during a run whose snapshot misses newer local changes returns one shared follow-up run (`_syncInFlight` covers it).
+- Sync server push: `GET /v1/events` (SSE: `hello`, `changed {by, at, enc}`, `presence`), `POST/GET /v1/presence`. The app's
+  self-hosted client sends `X-Trellis-Device` on every request; an upload that changes no data sends no `changed`.
+- API `window.W10D`: `remCfg`, `dateOnlyTimes(t)`, `server()`, `blobHandles(a)`, `uploadPending()`, `download(a, force)`,
+  `loadDownloaded()`, `push` (state "off" | "connecting" | "live" | "polling", nudges, syncs, presence), `connect`, `disconnect`,
+  `pushTick`, `onEvent`, `parseStream`, `publishPresence`. Tests: test/wave10-data.smoke.js (W10D-01, 04–07), test/wave10-data.test.js,
+  server/test/wave10-data.test.js.

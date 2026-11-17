@@ -10,8 +10,9 @@ const logger = createLogger(config.logLevel);
 if (config.allowInsecureDev && !process.env.TRELLIS_SYNC_TOKENS && !process.env.TRELLIS_SYNC_TOKENS_FILE) {
   logger.warn("INSECURE DEV MODE: no tokens configured; accepting the fixed dev token 'dev-insecure-token-change-me-0000'. Never expose this server.");
 }
-const { server, integrations } = createApp(config, { logger });
+const { server, integrations, w10i } = createApp(config, { logger });
 if (config.integrationsTickMs > 0) integrations.start(config.integrationsTickMs); // e-mail reminders, daily digest, scheduled task-source sync
+if (config.integrationsTickMs > 0) w10i.start(config.integrationsTickMs); // wave 10: Web Push reminders, webhook retries, Slack digest
 server.listen(config.port, config.host, () => {
   logger.info("listening", { version: VERSION, host: config.host, port: config.port, dataDir: config.dataDir, namespaces: config.tokens.length, cors: config.corsOrigins, brokerPsk: !!config.brokerPsk, smtp: !!config.smtp, webApp: config.webDir || null });
 });

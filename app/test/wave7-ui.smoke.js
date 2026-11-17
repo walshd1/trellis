@@ -187,7 +187,7 @@ const calMode = async (ev, wait, m) => { await ev(m => { S.ui.calMode = m; rende
     await ev(() => ACT["new-project"](document.createElement("button"))); await wait(200);
     ok(await ev(() => !!document.querySelector('#modalWrap .w7u-galbtn')), "New project dialog offers the gallery");
     await p.click('#modalWrap .w7u-galbtn'); await wait(200);
-    ok(await ev(() => document.querySelectorAll('#modalWrap .w7u-gal-pick .choice').length === 5), "gallery picker lists the five templates");
+    ok(await ev(() => document.querySelectorAll('#modalWrap .w7u-gal-pick .choice').length >= 40), "gallery picker lists every template (five originals plus the wave-10 gallery, js/wave10-ai.js)");
     await p.click('#modalWrap .w7u-gal-pick [data-v="gallery-reading"]'); await wait(150); await p.click('#modalWrap form[data-form="w7u-gal"] button.primary'); await wait(300);
     ok(await ev(() => { const pr = Object.values(S.projects).find(x => x.name === "Reading list"); return !!pr && Object.values(S.tasks).filter(t => t.projectId === pr.id).length === 3; }), "undated template creates its project right away");
   });

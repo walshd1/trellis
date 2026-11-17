@@ -231,9 +231,12 @@ const TrellisSync = (() => {
       if (mw.has(u.id)) return;
       if (st(sw, u.id) < 0 && -st(sw, u.id) >= st(so, u.id)) return; // removed here after the other side added it
       let at = 0; for (let k = i - 1; k >= 0; k--) { const j = res.findIndex(r => r.id === uo[k].id); if (j >= 0) { at = j + 1; break; } }
-      const ins = Object.assign({}, u); if (at === 0) { ins.sep = res.length ? (res[0].sep || "") : ins.sep; if (res.length) res[0] = Object.assign({}, res[0], { sep: "\n\n" }); }
+      const ins = Object.assign({}, u); if (at === 0 && res.length && !res[0].sep) res[0] = Object.assign({}, res[0], { sep: "\n\n" });
       res.splice(at, 0, ins);
     });
+    /* the merged body starts with its first unit, never with that unit's old separator: a unit that was not first on its side
+       (the first block was edited, so its old copy was dropped) used to bring its "\n\n" to the top (FULL-APPFLOWY 162, w10d) */
+    if (res.length) res[0] = Object.assign({}, res[0], { sep: "" });
     return Object.assign(clone(w), { body: joinUnits(res), blk: mergeBlk(sw, so), updatedAt: Math.max(num(x.updatedAt), num(y.updatedAt)) });
   }
   /** pick() for pages: two differing live copies merge block by block when they can. */
@@ -315,16 +318,32 @@ const TrellisSync = (() => {
   function planApply(state, merged, opts = {}) {
     const plan = { putTasks: [], delTasks: [], putProjects: [], delProjects: [], putPages: [], delPages: [], settings: {} }; const skip = opts.skip || [];
     const tb = merged.tombstones || {};
+    /* opts.base = the local snapshot this sync uploaded. A record created or edited here while the sync was in flight is
+       not in (or older in) the merged result: it is kept (created) or merged again with the result (edited) instead of
+       being deleted or put back; the next sync uploads it. Same for a setting changed meanwhile (w10d, FULL-MINDWTR 223). */
+    const base = opts.base || null;
     [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([col, put, del]) => {
-      const L = state[col] || {}, M = merged[col] || {};
+      const L = state[col] || {}, M = merged[col] || {}; const B = base ? base[col] || {} : null;
+      const movedOn = id => !!(B && L[id] && J(L[id]) !== J(B[id]));
       Object.keys(M).forEach(id => {
+        let m = M[id];
+        if (movedOn(id)) m = col === "pages" ? pickPage(L[id], m) : pick(L[id], m);
         // a task whose time kept counting here while the sync was in flight keeps that newer time (see withTime)
-        const m = col === "tasks" ? withTime(M[id], L[id]) : M[id];
+        if (col === "tasks") m = withTime(m, L[id]);
         if (J(L[id]) !== J(m)) plan[put].push(clone(m));
       });
-      Object.keys(L).forEach(id => { if (!M[id]) plan[del].push([id, tb[id] || Date.now()]); });
+      Object.keys(L).forEach(id => {
+        if (M[id]) return;
+        if (B && !B[id] && L[id] && !(num(tb[id]) && liveSurvives(L[id], num(tb[id]), null) === false)) return; // created here during the sync
+        plan[del].push([id, tb[id] || Date.now()]);
+      });
     });
-    SYNC_KEYS.forEach(k => { if (merged.settings && merged.settings[k] !== undefined && !skip.includes(k) && J((state.settings || {})[k]) !== J(merged.settings[k])) plan.settings[k] = clone(merged.settings[k]); });
+    const bs = base && base.settings;
+    SYNC_KEYS.forEach(k => {
+      if (!merged.settings || merged.settings[k] === undefined || skip.includes(k) || J((state.settings || {})[k]) === J(merged.settings[k])) return;
+      if (bs && J((state.settings || {})[k]) !== J(bs[k])) return; // changed here during the sync: the next sync carries it
+      plan.settings[k] = clone(merged.settings[k]);
+    });
     return plan;
   }
 
@@ -618,9 +637,9 @@ function defaultDeviceName() {
 /** Write a merged snapshot into the live state and storage without bumping updatedAt. Returns the apply plan. */
 /** Live state for sync: every workspace's records (js/org-extra.js keeps other workspaces' records hidden in S). */
 function syncLiveState() { return typeof wsFullState === "function" ? wsFullState() : { tasks: S.tasks, projects: S.projects, pages: S.pages || {}, settings: S.settings }; }
-function applySnapshot(snapshot) {
+function applySnapshot(snapshot, base) {
   const TS0 = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
-  const plan = TrellisSync.planApply(syncLiveState(), snapshot, { skip: TrellisSync.skippedKeys(TS0 ? TS0.meta.get("syncGroups", null) : null) });
+  const plan = TrellisSync.planApply(syncLiveState(), snapshot, { skip: TrellisSync.skippedKeys(TS0 ? TS0.meta.get("syncGroups", null) : null), base: base || null });
   plan.putTasks.forEach(t => { S.tasks[t.id] = t; persistTask(t); });
   plan.delTasks.forEach(([id, ts]) => { delete S.tasks[id]; persistTask({ id, deletedAt: ts }, true); });
   plan.putProjects.forEach(p => { S.projects[p.id] = p; persistProject(p); });
@@ -728,17 +747,37 @@ const SyncEnc = (() => {
 
 /** Sync now with a provider id (default: the one chosen in device meta). Resolves {merged, stats, devices}; rejects with {code}. */
 let _syncInFlight = null;
-/** Run a sync; concurrent callers (manual button, web auto-sync, native auto-sync) share one in-flight run. */
+/** Run a sync; concurrent callers (manual button, web auto-sync, native auto-sync) share one in-flight run.
+    A caller that arrives while a run is in flight and finds local data changed since that run took its snapshot gets one
+    follow-up run after it (shared by every such caller), so its changes are not left out. Without this the first sync of a
+    new device raced the apps' start-up sync (js/platform.js, 1.5 s after load): a task created and synced by hand while
+    that run was in flight was missing from the uploaded file (FULL-MINDWTR 223 note; app/test/wave10-data.smoke.js W10D-05). */
+let _syncMark = null, _syncQueued = null;
+function _syncLocalMark() {
+  try {
+    const st = syncLiveState(); const n = v => (typeof v === "number" && isFinite(v) ? v : 0); let out = "";
+    ["tasks", "projects", "pages"].forEach(k => { const c = st[k] || {}; let cnt = 0, mx = 0; for (const id in c) { const r = c[id]; if (!r) continue; cnt++; mx = Math.max(mx, n(r.updatedAt), n(r.deletedAt), n(r.tsdAt)); } out += k + cnt + ":" + mx + ";"; });
+    return out + JSON.stringify(st.settings || {});
+  } catch (e) { return String(Math.random()); }
+}
+function _syncStart(providerId) {
+  const p = _syncNowImpl(providerId).finally(() => { if (_syncInFlight === p) _syncInFlight = null; });
+  _syncInFlight = p; return p;
+}
 function syncNow(providerId) {
-  if (_syncInFlight) return _syncInFlight;
-  _syncInFlight = _syncNowImpl(providerId).finally(() => { _syncInFlight = null; });
-  return _syncInFlight;
+  if (!_syncInFlight) return _syncStart(providerId);
+  if (_syncQueued) return _syncQueued;
+  if (_syncMark !== null && _syncLocalMark() === _syncMark) return _syncInFlight;
+  const prev = _syncInFlight;
+  _syncQueued = prev.then(() => {}, () => {}).then(() => { _syncQueued = null; return _syncStart(providerId); });
+  _syncInFlight = _syncQueued; // callers polling _syncInFlight wait for the follow-up too
+  return _syncQueued;
 }
 async function _syncNowImpl(providerId) {
   const TS = TrellisStorage; const cfg = TS.meta.get("sync", {});
   const id = providerId || cfg.provider; const p = SYNC_PROVIDERS.find(x => x.id === id);
   if (!p) throw { code: "selection_required", message: "Choose where to sync first." };
-  const local = buildSnapshot(); const now = Date.now();
+  const local = buildSnapshot(); const now = Date.now(); _syncMark = _syncLocalMark();
   const ctx = { deviceId: local.deviceId, deviceName: local.deviceName, since: cfg.lastSyncAt || null, now, providerState: (SyncEnv[id] = SyncEnv[id] || {}) };
   let r;
   try { r = await TrellisSync.runProvider(p, local, ctx); }
@@ -747,7 +786,7 @@ async function _syncNowImpl(providerId) {
     throw e;
   }
   SyncEnc.persist();
-  applySnapshot(r.merged);
+  applySnapshot(r.merged, local); // local = what this run uploaded: changes made meanwhile survive (planApply opts.base)
   const seen = Object.assign({}, cfg.devices || {}); r.devices.forEach(d => { seen[d.deviceId] = d; });
   TS.meta.patch("sync", { lastSyncAt: now, lastStats: r.stats, devices: seen, lastError: null, lastProvider: id });
   return r;

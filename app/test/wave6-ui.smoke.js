@@ -100,7 +100,7 @@ const T = async (id, fn, o = {}) => {
     await p.check('#viewBody [data-act-change="w6u-set"][data-k="calLunar"]'); await wait(200);
     await go("calendar"); await wait(200);
     const lun = await ev(() => { const c = document.querySelector('#viewBody .tc-cell[data-v="2026-12-10"] .w6u-lunar'); return c && c.textContent; });
-    ok(lun === "初二", "lunar date on Dec 10 2026 = " + lun);
+    ok(lun === "2", "lunar date on Dec 10 2026 = " + lun + " (day 2; numbers in the English UI since wave 10, W10U-08)");
     await ev(() => { S.ui.calMode = "schedule"; S.ui.calDay = "2026-12-24"; createTask({ title: "Wrap gifts", status: "next", due: "2026-12-25" }); render(); }); await wait(300);
     ok(/Christmas Day/.test(await ev(() => document.querySelector("#viewBody").innerText)), "schedule view names the holiday");
     await ev(() => { S.settings.calHolidays = false; saveSettings(); S.ui.calMode = "month"; render(); }); await wait(200);
