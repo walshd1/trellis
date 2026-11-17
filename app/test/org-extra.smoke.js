@@ -308,11 +308,12 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     const code = `trellis.command("probe", "Probe", async () => {
       let blocked = false; try { void parent.S.tasks; } catch (e) { blocked = true; }
       let ls = "none"; try { ls = typeof localStorage.getItem("trellis-tasks-v1"); } catch (e) { ls = "blocked"; }
-      const t = await trellis.tasks.add({ title: "From plugin", tags: ["#bot"], due: "2026-11-20", deletedAt: 1 });
+      let unk = ""; try { await trellis.tasks.add({ title: "Sneaky", deletedAt: 1 }); } catch (e) { unk = e.message; } // wave 9 (W9D-01): unknown fields are errors, not silently dropped
+      const t = await trellis.tasks.add({ title: "From plugin", tags: ["#bot"], due: "2026-11-20" });
       const open = await trellis.tasks.list("done = false");
       let err = ""; try { await trellis.tasks.add({ title: "" }); } catch (e) { err = e.message; }
       await trellis.tasks.update(t.id, { priority: 3 });
-      trellis.toast("blocked=" + blocked + " ls=" + ls + " open=" + open.length + " err=" + err);
+      trellis.toast("blocked=" + blocked + " ls=" + ls + " open=" + open.length + " err=" + err + " unk=" + unk);
     });`;
     await p.fill('form[data-form="ox-plg-add"] input[name="name"]', "Probe"); await p.fill('form[data-form="ox-plg-add"] textarea[name="code"]', code);
     await p.click('form[data-form="ox-plg-add"] button.primary'); await wait(500);
@@ -320,9 +321,9 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     await p.waitForSelector('[data-act="ox-plg-run"][data-v="probe"]', { timeout: 5000 });
     await p.click('[data-act="ox-plg-run"][data-v="probe"]'); await wait(800);
     const toast = await p.locator("#toasts").innerText();
-    ok(/blocked=true/.test(toast) && /ls=blocked/.test(toast) && /err=title must be text/.test(toast), "plugin cannot reach the page or storage; bad input refused: " + toast.replace(/\s+/g, " "));
+    ok(/blocked=true/.test(toast) && /ls=blocked/.test(toast) && /err=title must be text/.test(toast) && /unk=unsupported field: deletedAt/.test(toast), "plugin cannot reach the page or storage; bad input refused: " + toast.replace(/\s+/g, " "));
     const t = await ev(() => Object.values(S.tasks).find(x => x.title === "From plugin"));
-    ok(t && JSON.stringify(t.tags) === '["bot"]' && t.due === "2026-11-20" && t.priority === 3 && !t.deletedAt && t.status === "inbox", "task added and updated through the API only");
+    ok(await ev(() => !Object.values(S.tasks).some(x => x.title === "Sneaky")) && t && JSON.stringify(t.tags) === '["bot"]' && t.due === "2026-11-20" && t.priority === 3 && !t.deletedAt && t.status === "inbox", "task added and updated through the API only");
     ok(/plugin Probe/.test(JSON.stringify(t.activity)), "activity records the plugin");
     await p.locator('input[data-act-change="ox-plg-enable"]').uncheck(); await wait(200);
     ok(await ev(() => !document.querySelector("#oxPluginHost iframe")), "turning plugins off stops them");
