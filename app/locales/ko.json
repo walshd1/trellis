@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "요약이 게시되지 않았습니다: {e}",
   "zk.renamedLinks": "{count, plural, other {링크 #개}}를 “{title}”(으)로 업데이트했습니다.",
   "zk.attImported": "{count, plural, other {첨부 파일 #개}}를 노트에 추가했습니다.",
-  "zk.attSkipped": "{count, plural, other {파일 #개}}는 2MB를 넘어 가져오지 않았습니다."
+  "zk.attSkipped": "{count, plural, other {파일 #개}}는 2MB를 넘어 가져오지 않았습니다.",
+  "w10i.pushDueToday": "오늘 마감",
+  "w10i.pushStartsToday": "오늘 시작"
 }

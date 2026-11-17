@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "O resumo não foi publicado: {e}",
   "zk.renamedLinks": "{count, plural, one {# link atualizado} other {# links atualizados}} para “{title}”.",
   "zk.attImported": "{count, plural, one {# anexo adicionado} other {# anexos adicionados}} às notas.",
-  "zk.attSkipped": "{count, plural, one {# arquivo passa} other {# arquivos passam}} de 2 MB e ficaram de fora."
+  "zk.attSkipped": "{count, plural, one {# arquivo passa} other {# arquivos passam}} de 2 MB e ficaram de fora.",
+  "w10i.pushDueToday": "Vence hoje",
+  "w10i.pushStartsToday": "Começa hoje"
 }

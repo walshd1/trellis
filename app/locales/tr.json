@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Özet gönderilmedi: {e}",
   "zk.renamedLinks": "{count, plural, one {# bağlantı} other {# bağlantı}} “{title}” olarak güncellendi.",
   "zk.attImported": "Notlara {count, plural, one {# ek} other {# ek}} eklendi.",
-  "zk.attSkipped": "{count, plural, one {# dosya} other {# dosya}} 2 MB’tan büyük olduğu için alınmadı."
+  "zk.attSkipped": "{count, plural, one {# dosya} other {# dosya}} 2 MB’tan büyük olduğu için alınmadı.",
+  "w10i.pushDueToday": "Bugün son gün",
+  "w10i.pushStartsToday": "Bugün başlıyor"
 }

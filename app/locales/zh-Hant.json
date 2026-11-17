@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "摘要未發佈：{e}",
   "zk.renamedLinks": "已將 {count, plural, other {# 個連結}}更新為「{title}」。",
   "zk.attImported": "已為筆記加入 {count, plural, other {# 個附件}}。",
-  "zk.attSkipped": "{count, plural, other {# 個檔案}}超過 2 MB，未匯入。"
+  "zk.attSkipped": "{count, plural, other {# 個檔案}}超過 2 MB，未匯入。",
+  "w10i.pushDueToday": "今天到期",
+  "w10i.pushStartsToday": "今天開始"
 }

@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Сводка не опубликована: {e}",
   "zk.renamedLinks": "{count, plural, one {Обновлена # ссылка} few {Обновлены # ссылки} many {Обновлено # ссылок} other {Обновлено # ссылки}} на «{title}».",
   "zk.attImported": "{count, plural, one {Добавлено # вложение} few {Добавлено # вложения} many {Добавлено # вложений} other {Добавлено # вложения}} к заметкам.",
-  "zk.attSkipped": "{count, plural, one {# файл больше} few {# файла больше} many {# файлов больше} other {# файла больше}} 2 МБ и не импортированы."
+  "zk.attSkipped": "{count, plural, one {# файл больше} few {# файла больше} many {# файлов больше} other {# файла больше}} 2 МБ и не импортированы.",
+  "w10i.pushDueToday": "Срок сегодня",
+  "w10i.pushStartsToday": "Начинается сегодня"
 }

@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Обобщението не беше публикувано: {e}",
   "zk.renamedLinks": "{count, plural, one {Обновена е # връзка} other {Обновени са # връзки}} към „{title}“.",
   "zk.attImported": "{count, plural, one {Добавен е # прикачен файл} other {Добавени са # прикачени файла}} към бележките.",
-  "zk.attSkipped": "{count, plural, one {# файл е} other {# файла са}} над 2 MB и не бяха импортирани."
+  "zk.attSkipped": "{count, plural, one {# файл е} other {# файла са}} над 2 MB и не бяха импортирани.",
+  "w10i.pushDueToday": "Срок днес",
+  "w10i.pushStartsToday": "Започва днес"
 }

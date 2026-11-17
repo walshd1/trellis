@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "ไม่ได้โพสต์สรุป: {e}",
   "zk.renamedLinks": "อัปเดต {count, plural, other {# ลิงก์}} เป็น “{title}” แล้ว",
   "zk.attImported": "เพิ่ม {count, plural, other {# ไฟล์แนบ}} ในโน้ตแล้ว",
-  "zk.attSkipped": "{count, plural, other {# ไฟล์}} มีขนาดเกิน 2 MB จึงไม่ได้นำเข้า"
+  "zk.attSkipped": "{count, plural, other {# ไฟล์}} มีขนาดเกิน 2 MB จึงไม่ได้นำเข้า",
+  "w10i.pushDueToday": "ครบกำหนดวันนี้",
+  "w10i.pushStartsToday": "เริ่มวันนี้"
 }

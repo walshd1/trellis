@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Bản tóm tắt chưa được đăng: {e}",
   "zk.renamedLinks": "Đã cập nhật {count, plural, other {# liên kết}} thành “{title}”.",
   "zk.attImported": "Đã thêm {count, plural, other {# tệp đính kèm}} vào ghi chú.",
-  "zk.attSkipped": "{count, plural, other {# tệp}} lớn hơn 2 MB nên không được nhập."
+  "zk.attSkipped": "{count, plural, other {# tệp}} lớn hơn 2 MB nên không được nhập.",
+  "w10i.pushDueToday": "Đến hạn hôm nay",
+  "w10i.pushStartsToday": "Bắt đầu hôm nay"
 }

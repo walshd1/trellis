@@ -21,6 +21,7 @@ const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const WP = require("./webpush");
 const T = require("./trellis");
 const { digestOf, reminderTimes } = require("./integrations");
+const { cleanPrefs, pushReminderTimes } = require("./push-reminders");
 
 const pad = n => String(n).padStart(2, "0");
 const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -105,8 +106,8 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     const endpoint = await checkTarget(s.endpoint, { httpsOnly: true, what: "push service" });
     if (WP.unb64u(s.keys.p256dh).length !== 65 || WP.unb64u(s.keys.auth).length < 16) throw new HttpError(400, "the subscription keys aren't valid");
     const L = body.labels && typeof body.labels === "object" ? body.labels : {};
-    const labels = {}; ["complete", "snooze", "due", "starts", "planned", "reminder"].forEach(k => { if (typeof L[k] === "string" && L[k].trim()) labels[k] = L[k].trim().slice(0, 40); });
-    return { endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, label: body.label ? String(body.label).slice(0, 80) : null, labels, base: String(base || config.publicUrl || "").replace(/\/+$/, "") };
+    const labels = {}; ["complete", "snooze", "due", "starts", "planned", "reminder", "dueToday", "startsToday"].forEach(k => { if (typeof L[k] === "string" && L[k].trim()) labels[k] = L[k].trim().slice(0, 40); });
+    return { endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, label: body.label ? String(body.label).slice(0, 80) : null, labels, prefs: cleanPrefs(body.prefs), base: String(base || config.publicUrl || "").replace(/\/+$/, "") };
   }
   async function pushTo(ns, subs, payload, now) {
     const res = { sent: 0, failed: 0, removed: 0 };
@@ -124,28 +125,38 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     });
     return res;
   }
-  /** Reminders that came due in the last two hours and weren't pushed yet. */
+  /** Reminders that came due in the last two hours and weren't pushed yet, computed per device from its reminder
+      preferences (explicit reminders, "Due now"/"Starts now", date-only reminders; server/src/push-reminders.js).
+      One notification per task per tick, carrying the latest due moment; all due keys are marked sent. */
   async function pushReminders(ns, c, now) {
     if (!c.push.subs.length || !fetchImpl) return 0;
     let snapshot; try { ({ snapshot } = await service.getPlain(ns)); } catch (e) { if (e && e.status === 409) return 0; throw e; }
-    const nowS = localIso(now), floor = localIso(new Date(now.getTime() - 2 * 3600000));
-    const due = [];
-    for (const t of Object.values(snapshot.tasks || {})) if (openTask(t)) for (const r of reminderTimes(t)) if (r.at <= nowS && r.at > floor && !c.push.sent[r.key]) due.push({ t, r });
-    due.sort((a, b) => a.r.at.localeCompare(b.r.at));
+    const nowS = localIso(now), floor = localIso(new Date(now.getTime() - 2 * 3600000)), today = localDay(now);
+    const byTask = new Map(); // task id -> {t, at, keys, per: sub id -> latest reminder due on that device}
+    for (const t of Object.values(snapshot.tasks || {})) {
+      if (!openTask(t)) continue;
+      for (const s of c.push.subs) for (const r of pushReminderTimes(t, s.prefs, today)) {
+        if (!(r.at <= nowS && r.at > floor) || c.push.sent[r.key]) continue;
+        let e = byTask.get(t.id); if (!e) byTask.set(t.id, e = { t, at: r.at, keys: new Set(), per: new Map() });
+        e.keys.add(r.key); if (r.at > e.at) e.at = r.at;
+        const cur = e.per.get(s.id); if (!cur || r.at >= cur.at) e.per.set(s.id, r);
+      }
+    }
+    const due = [...byTask.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 20);
     let n = 0;
-    for (const { t, r } of due.slice(0, 20)) {
-      const groups = new Map(); // one payload per (base, labels) so each device gets its own words and callback address
-      for (const s of c.push.subs) { const k = s.base + "|" + JSON.stringify(s.labels || {}); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
-      for (const subs of groups.values()) {
+    for (const { t, per } of due) {
+      const groups = new Map(); // one payload per (base, labels, reminder) so each device gets its own words and callback address
+      for (const s of c.push.subs) { const r = per.get(s.id); if (!r) continue; const k = s.base + "|" + JSON.stringify(s.labels || {}) + "|" + r.key; if (!groups.has(k)) groups.set(k, { r, subs: [] }); groups.get(k).subs.push(s); }
+      for (const { r, subs } of groups.values()) {
         const s0 = subs[0]; const L = s0.labels || {};
-        const word = r.label === "Due" ? L.due || "Due" : r.label === "Starts" ? L.starts || "Starts" : r.label === "Planned" ? L.planned || "Planned" : L.reminder || "Reminder";
-        const payload = { title: String(t.title || "Task").slice(0, 200), body: `${word} ${r.at.slice(11, 16)}${t.notes ? " · " + String(t.notes).split("\n")[0].slice(0, 120) : ""}`, tag: `trellis-${t.id}`, taskId: t.id, at: r.at,
+        const word = r.label === "Due" ? L.due || "Due" : r.label === "Starts" ? L.starts || "Starts" : r.label === "Planned" ? L.planned || "Planned" : r.label === "Due today" ? L.dueToday || "Due today" : r.label === "Starts today" ? L.startsToday || "Starts today" : L.reminder || "Reminder";
+        const payload = { title: String(t.title || "Task").slice(0, 200), body: `${word}${r.dateOnly ? "" : " " + r.at.slice(11, 16)}${t.notes ? " · " + String(t.notes).split("\n")[0].slice(0, 120) : ""}`, tag: `trellis-${t.id}`, taskId: t.id, at: r.at,
           actionUrl: s0.base ? `${s0.base}/push/action/${actionToken(ns, t.id, now.getTime())}` : null, labels: { complete: L.complete || "Complete", snooze: L.snooze || "Snooze 10 min" }, snoozeMin: 10 };
         await pushTo(ns, subs, payload, now);
       }
       n++;
     }
-    if (due.length) await update(ns, cc => { const cut = now.getTime() - 3 * 864e5; for (const [k, v] of Object.entries(cc.push.sent)) if (v < cut) delete cc.push.sent[k]; for (const { r } of due.slice(0, 20)) cc.push.sent[r.key] = now.getTime(); });
+    if (due.length) await update(ns, cc => { const cut = now.getTime() - 3 * 864e5; for (const [k, v] of Object.entries(cc.push.sent)) if (v < cut) delete cc.push.sent[k]; for (const { keys } of due) for (const k of keys) cc.push.sent[k] = now.getTime(); });
     return n;
   }
   /** Service-worker callback: complete the task, or snooze it (an extra absolute reminder m minutes from now). */

@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "הסיכום לא פורסם: {e}",
   "zk.renamedLinks": "{count, plural, one {קישור אחד עודכן} other {# קישורים עודכנו}} ל„{title}”.",
   "zk.attImported": "{count, plural, one {קובץ מצורף אחד נוסף} other {# קבצים מצורפים נוספו}} לפתקים.",
-  "zk.attSkipped": "{count, plural, one {קובץ אחד גדול} other {# קבצים גדולים}} מ־2 MB ולא יובאו."
+  "zk.attSkipped": "{count, plural, one {קובץ אחד גדול} other {# קבצים גדולים}} מ־2 MB ולא יובאו.",
+  "w10i.pushDueToday": "לביצוע עד היום",
+  "w10i.pushStartsToday": "מתחיל היום"
 }

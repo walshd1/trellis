@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "خلاصه ارسال نشد: {e}",
   "zk.renamedLinks": "{count, plural, one {# پیوند} other {# پیوند}} به «{title}» به‌روز شد.",
   "zk.attImported": "{count, plural, one {# پیوست} other {# پیوست}} به یادداشت‌ها افزوده شد.",
-  "zk.attSkipped": "{count, plural, one {# پرونده} other {# پرونده}} بزرگ‌تر از ۲ مگابایت است و وارد نشد."
+  "zk.attSkipped": "{count, plural, one {# پرونده} other {# پرونده}} بزرگ‌تر از ۲ مگابایت است و وارد نشد.",
+  "w10i.pushDueToday": "موعد امروز",
+  "w10i.pushStartsToday": "امروز شروع می‌شود"
 }

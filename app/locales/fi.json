@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Koostetta ei lähetetty: {e}",
   "zk.renamedLinks": "{count, plural, one {# linkki} other {# linkkiä}} päivitetty muotoon ”{title}”.",
   "zk.attImported": "{count, plural, one {# liite} other {# liitettä}} lisätty muistiinpanoihin.",
-  "zk.attSkipped": "{count, plural, one {# tiedosto on} other {# tiedostoa on}} yli 2 Mt, eikä niitä tuotu."
+  "zk.attSkipped": "{count, plural, one {# tiedosto on} other {# tiedostoa on}} yli 2 Mt, eikä niitä tuotu.",
+  "w10i.pushDueToday": "Erääntyy tänään",
+  "w10i.pushStartsToday": "Alkaa tänään"
 }

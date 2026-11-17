@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Podsumowanie nie zostało opublikowane: {e}",
   "zk.renamedLinks": "{count, plural, one {Zaktualizowano # link} few {Zaktualizowano # linki} many {Zaktualizowano # linków} other {Zaktualizowano # linku}} do „{title}”.",
   "zk.attImported": "{count, plural, one {Dodano # załącznik} few {Dodano # załączniki} many {Dodano # załączników} other {Dodano # załącznika}} do notatek.",
-  "zk.attSkipped": "{count, plural, one {# plik przekracza} few {# pliki przekraczają} many {# plików przekracza} other {# pliku przekracza}} 2 MB i został pominięty."
+  "zk.attSkipped": "{count, plural, one {# plik przekracza} few {# pliki przekraczają} many {# plików przekracza} other {# pliku przekracza}} 2 MB i został pominięty.",
+  "w10i.pushDueToday": "Termin dziś",
+  "w10i.pushStartsToday": "Zaczyna się dziś"
 }

@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Rezumatul nu a fost publicat: {e}",
   "zk.renamedLinks": "{count, plural, one {# link actualizat} few {# linkuri actualizate} other {# de linkuri actualizate}} la „{title}”.",
   "zk.attImported": "{count, plural, one {# atașament adăugat} few {# atașamente adăugate} other {# de atașamente adăugate}} la notițe.",
-  "zk.attSkipped": "{count, plural, one {# fișier depășește} few {# fișiere depășesc} other {# de fișiere depășesc}} 2 MB și au fost omise."
+  "zk.attSkipped": "{count, plural, one {# fișier depășește} few {# fișiere depășesc} other {# de fișiere depășesc}} 2 MB și au fost omise.",
+  "w10i.pushDueToday": "Scadent azi",
+  "w10i.pushStartsToday": "Începe azi"
 }

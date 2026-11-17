@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Het overzicht is niet geplaatst: {e}",
   "zk.renamedLinks": "{count, plural, one {# link} other {# links}} bijgewerkt naar ‘{title}’.",
   "zk.attImported": "{count, plural, one {# bijlage} other {# bijlagen}} aan de notities toegevoegd.",
-  "zk.attSkipped": "{count, plural, one {# bestand is} other {# bestanden zijn}} groter dan 2 MB en overgeslagen."
+  "zk.attSkipped": "{count, plural, one {# bestand is} other {# bestanden zijn}} groter dan 2 MB en overgeslagen.",
+  "w10i.pushDueToday": "Vandaag verloopt",
+  "w10i.pushStartsToday": "Begint vandaag"
 }

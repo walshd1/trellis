@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Ringkasan tidak terkirim: {e}",
   "zk.renamedLinks": "{count, plural, other {# tautan}} diperbarui ke “{title}”.",
   "zk.attImported": "{count, plural, other {# lampiran}} ditambahkan ke catatan.",
-  "zk.attSkipped": "{count, plural, other {# file}} lebih dari 2 MB dan tidak diimpor."
+  "zk.attSkipped": "{count, plural, other {# file}} lebih dari 2 MB dan tidak diimpor.",
+  "w10i.pushDueToday": "Jatuh tempo hari ini",
+  "w10i.pushStartsToday": "Mulai hari ini"
 }

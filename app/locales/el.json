@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Η σύνοψη δεν δημοσιεύτηκε: {e}",
   "zk.renamedLinks": "{count, plural, one {Ενημερώθηκε # σύνδεσμος} other {Ενημερώθηκαν # σύνδεσμοι}} σε «{title}».",
   "zk.attImported": "{count, plural, one {Προστέθηκε # συνημμένο} other {Προστέθηκαν # συνημμένα}} στις σημειώσεις.",
-  "zk.attSkipped": "{count, plural, one {# αρχείο ξεπερνά} other {# αρχεία ξεπερνούν}} τα 2 MB και δεν εισήχθησαν."
+  "zk.attSkipped": "{count, plural, one {# αρχείο ξεπερνά} other {# αρχεία ξεπερνούν}} τα 2 MB και δεν εισήχθησαν.",
+  "w10i.pushDueToday": "Λήγει σήμερα",
+  "w10i.pushStartsToday": "Ξεκινά σήμερα"
 }

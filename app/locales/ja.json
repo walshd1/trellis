@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "ダイジェストは投稿されませんでした: {e}",
   "zk.renamedLinks": "{count, plural, other {# 件のリンク}}を「{title}」に更新しました。",
   "zk.attImported": "{count, plural, other {# 件の添付ファイル}}をノートに追加しました。",
-  "zk.attSkipped": "{count, plural, other {# 件のファイル}}は 2 MB を超えるため取り込みませんでした。"
+  "zk.attSkipped": "{count, plural, other {# 件のファイル}}は 2 MB を超えるため取り込みませんでした。",
+  "w10i.pushDueToday": "今日が期限",
+  "w10i.pushStartsToday": "今日開始"
 }

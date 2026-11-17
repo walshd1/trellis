@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "لم يُنشر الملخص: {e}",
   "zk.renamedLinks": "{count, plural, one {تم تحديث رابط واحد} other {تم تحديث # روابط}} إلى «{title}».",
   "zk.attImported": "{count, plural, one {أُضيف مرفق واحد} other {أُضيفت # مرفقات}} إلى الملاحظات.",
-  "zk.attSkipped": "{count, plural, one {ملف واحد يتجاوز} other {# ملفات تتجاوز}} 2 ميغابايت ولم تُستورد."
+  "zk.attSkipped": "{count, plural, one {ملف واحد يتجاوز} other {# ملفات تتجاوز}} 2 ميغابايت ولم تُستورد.",
+  "w10i.pushDueToday": "مستحق اليوم",
+  "w10i.pushStartsToday": "يبدأ اليوم"
 }

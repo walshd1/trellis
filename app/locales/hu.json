@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Az összefoglaló nem lett elküldve: {e}",
   "zk.renamedLinks": "{count, plural, one {# hivatkozás} other {# hivatkozás}} frissítve erre: „{title}”.",
   "zk.attImported": "{count, plural, one {# melléklet} other {# melléklet}} hozzáadva a jegyzetekhez.",
-  "zk.attSkipped": "{count, plural, one {# fájl} other {# fájl}} nagyobb 2 MB-nál, ezért kimaradt."
+  "zk.attSkipped": "{count, plural, one {# fájl} other {# fájl}} nagyobb 2 MB-nál, ezért kimaradt.",
+  "w10i.pushDueToday": "Ma esedékes",
+  "w10i.pushStartsToday": "Ma kezdődik"
 }

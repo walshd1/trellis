@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Il riepilogo non è stato pubblicato: {e}",
   "zk.renamedLinks": "{count, plural, one {Aggiornato # link} other {Aggiornati # link}} a «{title}».",
   "zk.attImported": "{count, plural, one {# allegato aggiunto} other {# allegati aggiunti}} alle note.",
-  "zk.attSkipped": "{count, plural, one {# file supera} other {# file superano}} i 2 MB e sono stati esclusi."
+  "zk.attSkipped": "{count, plural, one {# file supera} other {# file superano}} i 2 MB e sono stati esclusi.",
+  "w10i.pushDueToday": "Scade oggi",
+  "w10i.pushStartsToday": "Inizia oggi"
 }

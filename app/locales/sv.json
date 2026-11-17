@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Sammanfattningen publicerades inte: {e}",
   "zk.renamedLinks": "{count, plural, one {# länk} other {# länkar}} uppdaterade till ”{title}”.",
   "zk.attImported": "{count, plural, one {# bilaga} other {# bilagor}} lades till i anteckningarna.",
-  "zk.attSkipped": "{count, plural, one {# fil är} other {# filer är}} större än 2 MB och togs inte med."
+  "zk.attSkipped": "{count, plural, one {# fil är} other {# filer är}} större än 2 MB och togs inte med.",
+  "w10i.pushDueToday": "Förfaller i dag",
+  "w10i.pushStartsToday": "Börjar i dag"
 }

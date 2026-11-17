@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Die Zusammenfassung wurde nicht gepostet: {e}",
   "zk.renamedLinks": "{count, plural, one {# Link} other {# Links}} auf „{title}“ aktualisiert.",
   "zk.attImported": "{count, plural, one {# Anhang} other {# Anhänge}} zu den Notizen hinzugefügt.",
-  "zk.attSkipped": "{count, plural, one {# Datei ist} other {# Dateien sind}} größer als 2 MB und wurden ausgelassen."
+  "zk.attSkipped": "{count, plural, one {# Datei ist} other {# Dateien sind}} größer als 2 MB und wurden ausgelassen.",
+  "w10i.pushDueToday": "Heute fällig",
+  "w10i.pushStartsToday": "Beginnt heute"
 }

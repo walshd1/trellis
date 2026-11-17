@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "सारांश पोस्ट नहीं हुआ: {e}",
   "zk.renamedLinks": "{count, plural, one {# लिंक} other {# लिंक}} “{title}” पर अपडेट किए गए।",
   "zk.attImported": "नोट्स में {count, plural, one {# अटैचमेंट} other {# अटैचमेंट}} जोड़े गए।",
-  "zk.attSkipped": "{count, plural, one {# फ़ाइल} other {# फ़ाइलें}} 2 MB से बड़ी होने के कारण छोड़ दी गईं।"
+  "zk.attSkipped": "{count, plural, one {# फ़ाइल} other {# फ़ाइलें}} 2 MB से बड़ी होने के कारण छोड़ दी गईं।",
+  "w10i.pushDueToday": "आज देय",
+  "w10i.pushStartsToday": "आज शुरू"
 }

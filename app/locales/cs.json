@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Souhrn nebyl odeslán: {e}",
   "zk.renamedLinks": "{count, plural, one {Aktualizován # odkaz} few {Aktualizovány # odkazy} many {Aktualizováno # odkazu} other {Aktualizováno # odkazů}} na „{title}“.",
   "zk.attImported": "{count, plural, one {Přidána # příloha} few {Přidány # přílohy} many {Přidáno # přílohy} other {Přidáno # příloh}} k poznámkám.",
-  "zk.attSkipped": "{count, plural, one {# soubor je větší} few {# soubory jsou větší} many {# souboru je větší} other {# souborů je větších}} než 2 MB a nebyly importovány."
+  "zk.attSkipped": "{count, plural, one {# soubor je větší} few {# soubory jsou větší} many {# souboru je větší} other {# souborů je větších}} než 2 MB a nebyly importovány.",
+  "w10i.pushDueToday": "Termín dnes",
+  "w10i.pushStartsToday": "Začíná dnes"
 }

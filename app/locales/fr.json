@@ -5730,5 +5730,7 @@
   "w10i.slackUnreach": "Le récapitulatif n'a pas été publié : {e}",
   "zk.renamedLinks": "{count, plural, one {# lien mis à jour} other {# liens mis à jour}} vers « {title} ».",
   "zk.attImported": "{count, plural, one {# pièce jointe ajoutée} other {# pièces jointes ajoutées}} aux notes.",
-  "zk.attSkipped": "{count, plural, one {# fichier dépasse} other {# fichiers dépassent}} 2 Mo et n’ont pas été importés."
+  "zk.attSkipped": "{count, plural, one {# fichier dépasse} other {# fichiers dépassent}} 2 Mo et n’ont pas été importés.",
+  "w10i.pushDueToday": "À faire aujourd’hui",
+  "w10i.pushStartsToday": "Commence aujourd’hui"
 }
