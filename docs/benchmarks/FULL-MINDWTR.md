@@ -1,194 +1,202 @@
-# Full benchmark: Trellis vs Mindwtr (round 7)
+# Full benchmark: Trellis vs Mindwtr (round 8)
 
 - **Tool:** Mindwtr, a GTD app (AGPL). Its docs and source were read for behaviour only; nothing was copied.
-- **Source basis:** docs + code.
-  - Mindwtr English docs: start/, use/, data-sync/, import/, power-users/; README.
-  - New this round: Mindwtr's `docs/feature-map/{desktop,mobile}.md` and its ADRs, from a shallow clone of the current repository (17 Nov 2026), used to re-check the checklist.
-- **Date:** 2026-11-17 · **Trellis commit:** `54a489e` (branch feat/sync-and-native).
-  - Tested from a frozen `git archive` copy in `fullbench/mindwtr/trellis-r7/`. The vendored libraries were copied from the round-6 tree because the CDN is blocked here.
-  - The PWA `pwa/` was rebuilt from that copy; the round-6 build is kept in `r6keep/`.
-  - `/home/user/trellis` was not modified.
-  - Earlier rounds: R6 `307fb75`, R5 `c5b1d82`, R4 `d4d5aea`, R3 `124042b`/`d297ac0`, R2 `e27fa60`, R1 `103e6cb`.
-- **Auditor stance:** independent. These were treated as unverified:
-  - the builders' wave-9 claims in `docs/benchmarks/FULL-MINDWTR.md` (rows 258 and 259 "Present (fixed)", A15 "Present (fixed)", the 285 leftovers, A23 W9U-12, gap items 1, 2, 3, 7 and 10);
-  - the wave-9 modules.
-  - The builders' smoke tests were read for selectors only; they mock `fetch` inside the page. Every decision rests on the auditor's own tests: real Playwright runs, and a real local HTTP server for every AI call (OpenAI-compatible, Anthropic `/v1/messages`, Gemini `generateContent`, `/models`, Whisper `/audio/transcriptions`).
-- **Tests:** 328 tests. Runner: `run-r7.sh` (lanes a/b/c/x5/x6/x7, restartable through `r7done/`).
-  - Re-runs of rounds 1–6 on the 54a489e tree: `results-r7a.json` (t-*.js), `results-r7b.json` (t-r2), `results-r7r3.json`, `results-r7-r4.json`, `results-r7r5.json`, `results-r7r6.json`, `results-r7extra.json`.
-  - Real servers and builds: `results-server.json`, `results-r3srv.json`, `results-r4srv.json` (MCP stdio), `results-pwa.json`.
-  - New round-7 tests: `t-r7.js` → `results-r7x.json`.
-  - Decisions: `mk_dec_r7.py` → `dec-r7.json` + `new-rows-r7.json`; `gen_r7.py` → `rows-r7.json` and the tables below.
-- **Harness updates (noted in the code):**
-  - R6-259 now accepts a third provider: Gemini was added on purpose.
-  - ADD-07 (round 1: Select button) now passes as written.
-- **Result:** 327 of 328 live tests pass.
-  - The one live failure is R7-A24 (settings search), a new row scored Missing.
-  - The 4 known superseded expectations (CAL-05, PLT-04, PRJ-10, R2-195) fail as before.
-  - PWA-02 (WebDAV two-device round trip) failed once in the parallel run. It then passed in 15 of 15 isolated repeats and in a full PWA re-run, so it is recorded as a flake under load (see bugs).
-  - No page errors in any passing test.
+- **Source basis:** docs + code. Mindwtr English docs (start/, use/, data-sync/, import/, power-users/ incl. jira-capture.md), README, `docs/feature-map/{desktop,mobile,ios-native,android-native}.md` and ADRs from the 17 Nov 2026 clone.
+- **Date:** 2026-11-17 · **Trellis commit:** `f8b0fa1` (branch feat/sync-and-native).
+  - Tested from a frozen `git archive f8b0fa1` copy in `fullbench/mindwtr/trellis-r8/`. The three vendored libraries were copied from the round-7 tree because the CDN is blocked here. The PWA (`pwa/`) and a plain web build (`webbuild/`) were built from that copy with `scripts/build-web.js`.
+  - `/home/user/trellis` was not modified, and nothing was written there. Near the end of the audit (17:15 UTC), someone else left uncommitted edits in the working tree: `app/js/wave10-int.js` (an `apps()` change aimed at bug 2 below) and `server/test/fixtures/dns-shim.js`. They are not part of f8b0fa1 and were not audited.
+  - Earlier rounds: R7 `54a489e`, R6 `307fb75`, R5 `c5b1d82`, R4 `d4d5aea`, R3 `124042b`/`d297ac0`, R2 `e27fa60`, R1 `103e6cb`.
+- **Auditor stance:** independent. The builders' wave-10 claims in `docs/benchmarks/FULL-MINDWTR.md` were treated as unverified. These were rows 170, A24, A26, A27, A28, A30 and A31 "Present (fixed)", row 29 "Partial (improved)", the A15 and 223 notes, and gap items 1–10. The builders' smoke tests were read for selectors only; every decision rests on the auditor's own tests.
+  - **Real servers in every server-side test:** the real sync server process, a local HTTPS fake push service with the auditor's own RFC 8291 decryption and VAPID check, a local OpenAI-compatible / Gemini server, and the real WebDAV round trip in the PWA.
+  - **Browser:** the service-worker notification test needs headful Chromium, run under Xvfb, because headless Chromium refuses notifications.
+- **Tests:** 348 tests. Runner: `run-r8.sh`, with lanes a/b/c/x5/x6/x7/x8/r8srv; it can be restarted (progress is kept in `r8done/`).
+  - Re-runs of rounds 1–7 on the f8b0fa1 tree: `results-r8a.json` (t-*.js), `results-r8b.json` (t-r2), `results-r8r3.json`, `results-r8-r4.json`, `results-r8r5.json`, `results-r8r6.json`, `results-r8r7.json`, `results-r8extra.json`, plus `results-server.json`, `results-r3srv.json`, `results-r4srv.json` (MCP stdio) and `results-pwa.json`.
+  - New round-8 tests: browser tests in `t-r8.js` → `results-r8x.json`; server, push and SSRF tests in `r8-server.js` → `results-r8srv.json` (the DNS fake is `r8fx/dnsfake.js`). The WebDAV stress runs are in `r8pwa02/`.
+  - Decisions: `mk_dec_r8.py` → `dec-r8.json` + `new-rows-r8.json`; `gen_r8.py` → `rows-r8.json` and the tables below; `report_r8.py` assembles this file.
+- **Result:** 342 of 348 tests pass.
+  - The 4 known superseded round-1/2 expectations (CAL-05, PLT-04, PRJ-10, R2-195) fail as before.
+  - Two new tests fail, and both record real defects: **R8-170ui** (Web Push can't be turned on from any web build) and **R8-SEC-ssrf** (outgoing integrations reach private addresses through host names).
+  - All round-1–7 tests pass on f8b0fa1, including R7-A24, which failed in round 7. No page errors in any passing test.
 
 ## Score
 
-| Status | R1 | R2 | R3 | R4 | R5 | R6 | **R7** |
-|---|---|---|---|---|---|---|---|
-| Present | 225 | 273 | 290 | 294 | 301 | 305 | 311 |
-| Partial | 48 | 14 | 6 | 4 | 2 | 3 | 5 |
-| Missing | 22 | 9 | 2 | 1 | 0 | 0 | 3 |
-| Different by design | 17 | 17 | 17 | 17 | 17 | 13 | 11 |
-| N/A (web) | 8 | 8 | 8 | 8 | 8 | 8 | 9 |
-| Native — not testable here | 13 | 13 | 13 | 13 | 12 | 11 | 11 |
-| **Total rows** | **333** | **334** | **336** | **337** | **340** | **340** | **350** |
+| Status | R1 | R2 | R3 | R4 | R5 | R6 | R7 | **R8** |
+|---|---|---|---|---|---|---|---|---|
+| Present | 225 | 273 | 290 | 294 | 301 | 305 | 311 | 319 |
+| Partial | 48 | 14 | 6 | 4 | 2 | 3 | 5 | 3 |
+| Missing | 22 | 9 | 2 | 1 | 0 | 0 | 3 | 2 |
+| Different by design | 17 | 17 | 17 | 17 | 17 | 13 | 11 | 10 |
+| N/A (web) | 8 | 8 | 8 | 8 | 8 | 8 | 9 | 8 |
+| Native — not testable here | 13 | 13 | 13 | 13 | 12 | 11 | 11 | 11 |
+| **Total rows** | **333** | **334** | **336** | **337** | **340** | **340** | **350** | **353** |
 
-| | R1 | R2 | R3 | R4 | R5 | R6 | **R7** |
-|---|---|---|---|---|---|---|---|
-| **Coverage** = Present ÷ (all − N/A − Native) | 225/312 = **72.1%** | 273/313 = **87.2%** | 290/315 = **92.1%** | 294/316 = **93.0%** | 301/320 = **94.1%** | 305/321 = **95.0%** | 311/330 = **94.2%** |
-| **Coverage incl. partial** | **79.8%** | **89.5%** | **93.0%** | **93.7%** | **94.4%** | **95.5%** | **95.0%** |
+| | R1 | R2 | R3 | R4 | R5 | R6 | R7 | **R8** |
+|---|---|---|---|---|---|---|---|---|
+| **Coverage** = Present ÷ (all − N/A − Native) | 225/312 = **72.1%** | 273/313 = **87.2%** | 290/315 = **92.1%** | 294/316 = **93.0%** | 301/320 = **94.1%** | 305/321 = **95.0%** | 311/330 = **94.2%** | 319/334 = **95.5%** |
+| **Coverage incl. partial** | **79.8%** | **89.5%** | **93.0%** | **93.7%** | **94.4%** | **95.5%** | **95.0%** | **96.0%** |
 
-Like-for-like on the 340 round-6 rows: Present 308/321 = **96.0%** (incl. partial **96.3%**), up from 95.0% / 95.5%. The 10 rows added this round (A24–A33) pull the headline down because three of them are Missing.
+Like-for-like on the 350 round-7 rows: Present 318/331 = **96.1%** (incl. partial **96.5%**), up from 94.2% / 95.0%. The 3 rows added this round (A34–A36) include two Missing.
 
-## Group breakdown (round 7)
+## Group breakdown (round 8)
 
-| Group | Rows | Present | Partial | Missing | DbD | N/A | Native | Coverage | Cov. incl. partial | R6 coverage |
+| Group | Rows | Present | Partial | Missing | DbD | N/A | Native | Coverage | Cov. incl. partial | R7 coverage |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Capture | 37 | 29 | 1 | 0 | 1 | 2 | 4 | 94% | 95% | 94% |
 | Clarify | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
-| Organize / lists | 44 | 42 | 1 | 0 | 1 | 0 | 0 | 95% | 97% | 95% |
+| Organize / lists | 44 | 43 | 0 | 0 | 1 | 0 | 0 | 98% | 98% | 95% |
 | Focus | 24 | 24 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
 | Projects & sections | 27 | 25 | 0 | 0 | 2 | 0 | 0 | 93% | 93% | 93% |
 | Areas, contexts, tags, people | 14 | 13 | 0 | 0 | 1 | 0 | 0 | 93% | 93% | 93% |
 | Dates & status rules | 9 | 9 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
 | Recurrence | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
-| Reminders & notifications | 11 | 8 | 2 | 0 | 0 | 1 | 0 | 80% | 90% | 88% |
+| Reminders & notifications | 11 | 9 | 1 | 0 | 0 | 1 | 0 | 90% | 95% | 80% |
 | Reviews | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
 | Search & filters | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
-| Calendar | 16 | 15 | 0 | 0 | 1 | 0 | 0 | 94% | 94% | 93% |
+| Calendar | 16 | 15 | 0 | 0 | 1 | 0 | 0 | 94% | 94% | 94% |
 | Board & Timeline | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
 | Import, export, backup | 14 | 12 | 0 | 0 | 1 | 1 | 0 | 92% | 92% | 92% |
-| Sync | 24 | 19 | 1 | 0 | 1 | 2 | 1 | 90% | 93% | 95% |
-| Integrations | 13 | 9 | 0 | 0 | 2 | 0 | 2 | 82% | 82% | 82% |
-| AI | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 50% |
+| Sync | 24 | 20 | 0 | 0 | 1 | 2 | 1 | 95% | 95% | 90% |
+| Integrations | 13 | 10 | 0 | 0 | 1 | 0 | 2 | 91% | 91% | 82% |
+| AI | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
 | Keyboard shortcuts — Standard preset | 19 | 18 | 0 | 0 | 1 | 0 | 0 | 95% | 95% | 95% |
 | Keyboard shortcuts — Vim preset | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
 | Keyboard shortcuts — Emacs preset | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
-| Settings | 25 | 18 | 0 | 3 | 0 | 2 | 2 | 86% | 86% | 100% |
+| Settings | 28 | 22 | 1 | 2 | 0 | 1 | 2 | 88% | 90% | 86% |
 | Accessibility & i18n | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
 | Platforms | 12 | 9 | 0 | 0 | 0 | 1 | 2 | 100% | 100% | 100% |
 
-## Changed vs round 6
+## Changed vs round 7
 
-| # | Feature | Round 6 | Round 7 | Reason / evidence |
+| # | Feature | Round 7 | Round 8 | Reason / evidence |
 |---|---|---|---|---|
-| 29 | Audio capture with transcription (cloud or offline Whisper, Smart Parse) | Different by design | **Partial (improved)** | Was Different by design (browser or host dictation only). Wave 9 adds Ramble. With an OpenAI-compatible provider, Quick Add shows a microphone button: it records the microphone, POSTs the audio to <base>/audio/transcriptions (Whisper API, model whisper-1, Bearer key), shows the editable transcript, and has the model split it into tasks with dates (a "smart parse"). The chosen tasks go to the Inbox with their due dates (R7-29, fake microphone plus a local server). Missing compared with Mindwtr: offline/local Whisper; speech-to-text through Gemini or Anthropic (no Ramble button with those providers); a speech-to-text model or audio-language setting in the UI; keeping the recording as an audio attachment from Quick Add. The notes mic is browser/host dictation, not the provider's speech-to-text. — R7-29 (t-r7.js) **Wave 10 (W10A-02/03):** Settings → AI → Voice capture sets the speech-to-text model and the audio language (sent as `language` to /audio/transcriptions, or named in the Gemini prompt); Ramble now works with Gemini (audio as inline data to generateContent; WebM/Opus converted to 16 kHz WAV on the device); "Keep the recording as an attachment" (default in settings, per recording in the review step) attaches the audio to every task Ramble creates. Left: offline/local Whisper is not feasible here (smallest useful model ~75 MB plus a WebAssembly runtime; not loadable in the claude.ai build); Anthropic has no speech-to-text API, which Settings explains. |
-| 258 | AI Copilot suggestions (contexts, tags, estimates) | Partial | **Present** | Builders' wave-9 claim confirmed. Quick Add part as in round 6 (R6-258). New: with "Suggest while typing" on, the task panel shows "Suggest contexts, tags and time" under the title. One request with the title goes to the user's provider; the chips are existing contexts and tags only, plus the estimate rounded to a preset (14 → 15). Nothing changes until a chip is clicked; clicked chips are applied and saved (after reload), unclicked ones are not. A pause after editing the title asks again with the new title. With the switch off the panel shows nothing (R7-258). Tested against a local OpenAI-compatible HTTP server; not verified against the real services. — R6-258 (t-r6.js), R7-258 (t-r7.js) |
-| 259 | BYOK providers (OpenAI, Gemini, Anthropic, OpenAI-compatible local) | Partial | **Present** | Builders' wave-9 claim confirmed against a real local HTTP server (not an in-page mock). Settings → AI now offers Anthropic, OpenAI-compatible and Google Gemini. Request timeout 30/60/120/300 s is enforced: with 30 s chosen, an endpoint that answers after 45 s stops at 30 s with a clear message. Reasoning effort (default/low/medium/high) is sent as reasoning_effort (OpenAI-compatible), output_config.effort (Anthropic) and a thinking budget (Gemini). "Load models" does GET <base>/models with the key and fills a pick list (Gemini lists only generateContent models). Extra request parameters must be a JSON object (invalid input refused) and are merged into every chat request, also from Breakdown. Gemini uses generateContent with x-goog-api-key, and Breakdown works through it. These settings stay on the device. From round 6: AES-GCM key storage, not synced (R6-259, R7-259). Not verified against the real OpenAI/Anthropic/Gemini services or their CORS rules; there is no separate "Copilot model" setting. — R6-259 (t-r6.js), R7-259 (t-r7.js) |
-| A15 | Select mode button in list headers for bulk actions | Different by design | **Present** | Was Different by design. Builders' wave-9 claim confirmed. Next, Inbox, project views and Focus show a Select button in the list header. In select mode every row has a checkbox, a click selects instead of opening, and the bar offers Select all and Done. Bulk Move → Someday applied to the selection. The header Done, Esc and changing lists all end select mode. Ctrl-click still selects. At 400 px (touch, dark) the button is visible, a tap selects, and the bar fits (R7-A15, R7-A15m). Small wart: a row picked in select mode stays selected after you leave the list, so the bulk bar is still shown on the next list. The round-1 probe ADD-07 now passes too. — ADD-07 (t-misc.js), R7-A15 (t-r7.js), R7-A15m (t-r7.js) Wave 10 (W10U-06): changing lists, or the back button, now also clears the selection, so the bulk bar no longer carries over. |
-| A24 | Settings search box (type to find a setting; Enter opens its page and highlights | (new row) | **Present (fixed)** | No search box on the Settings pages. Ctrl+K and Quick Open do not find settings: "Text size" and "density" give "No matches" (R7-A24). Users browse 13 categories instead. — R7-A24 ✗ (t-r7.js) Wave 10 (W10U-01, W10U-02, W10U-12): a "Search settings" box above the Settings pages lists matching settings, buttons and sections with their category; ↑/↓ and Enter or a click open the category, scroll to the setting, highlight it and focus its control. Ctrl/Cmd+K lists matching settings too ("Setting · Appearance › …"); "Text size" and "density" are found. |
-| A25 | Text size for the whole interface | (new row) | **Present** | Settings → Appearance → Text size (85–135%) scales the whole interface: a row is 139 px at 135% and 93 px at 90%. The choice is kept after a reload; it is a per-device setting (R7-A25). — R7-A25 (t-r7.js) |
-| A26 | Show task age in rows (Look & Feel setting) | (new row) | **Present (fixed)** | No "show task age" setting, and a 40-day-old task shows no age in its row (R7-A26-27). — R7-A26-27 (t-r7.js) Wave 10 (W10U-04): Settings → Appearance → Show task age; open task rows show "3 days old", "5 weeks old" and so on (not done tasks, not tasks added today). |
-| A27 | Time format setting (12-hour / 24-hour) independent of language | (new row) | **Present (fixed)** | No 12/24-hour setting. Times follow the browser locale ("Friday 2:30 PM" in en-US); a user cannot pick a 24-hour clock with an English UI (R7-A26-27). — R7-A26-27 (t-r7.js) Wave 10 (W10U-03): Settings → Appearance → Time format: Follow the language, 12-hour or 24-hour, independent of the language (12-hour also with German). Applies to every time the app formats (rows, task panel, calendar, reminders, history); kept after reload. Native time inputs still follow the device. |
-| A28 | Date-only start/due reminders at a chosen local time (off by default) | (new row) | **Present (fixed)** | Wave-9 "Default times" (Settings → General: Due / Start / Planned) give a date set without a time that time. A due date typed in the task panel became 2026-11-17T09:00, and its reminder fired at 09:00 (R7-A28). Mindwtr keeps the task date-only and reminds at the chosen time. In Trellis a task that was already date-only (or one that comes in from import or sync) gets no reminder, and the data changes from date-only to timed. — R7-A28 (t-r7.js) (Wave 10, fixed: Settings → Reminders → "Reminders for dates without a time" — a start or due date without a time reminds at the chosen time on its day; existing, imported and synced date-only tasks included, the date stays date-only, off by default, today and later only — W10D-01 in app/test/wave10-data.smoke.js.) |
-| A29 | Calendar "Completed" toggle shows done and archived tasks on their completion da | (new row) | **Present** | Calendar toolbar → Completed: done and archived tasks appear only while it is on, on their completion day (15 Nov), not on their due date (R7-A29). — R7-A29 (t-r7.js) |
-| A30 | Bulk selection: Export selected tasks as CSV | (new row) | **Present (fixed)** | The bulk bar has Export CSV. The output holds a header and exactly the selected tasks, in Mindwtr CSV columns (R7-A30). In the plain web page it is copied to the clipboard ("CSV copied") rather than saved as a file; it saves a file only where CAP.downloads exists. Mindwtr saves a file, and Trellis's own Export backup does save a file in the same page. — R7-A30 (t-r7.js) Wave 10 (W10U-07): in a plain browser, the PWA and the apps, bulk Export CSV saves trellis-<date>.csv (header + the selected tasks). In claude.ai it uses the downloads capability, or the clipboard where there is none. |
-| A31 | Save-failure banner ("Your latest changes could not be saved") with Try again | (new row) | **Present (fixed)** | When saves fail (storage made to throw), a toast says "Couldn't save a change … it retries on your next edit", and the task survives once saving works again (R7-A31). Mindwtr shows a banner that stays, with Try again; Trellis's toast disappears after about 4 s and has no retry button. — R7-A31 (t-r7.js) Wave 10 (W10U-05): a banner "Your latest changes could not be saved" (role=alert) stays, with Try again and Hide. Try again writes every task, project, page and the settings again; while storage still fails it says "Still couldn't save…", and it closes with "Your changes are saved" once a full write works. The next edit retries in the background. |
-| A32 | Wearable companion (Apple Watch: capture, Focus, Pomodoro) | (new row) | **N/A (web)** | Watch companion apps need native watchOS/Wear OS code; Trellis has no native watch target. — — |
-| A33 | Task reminder actions: Complete and Snooze from the reminder | (new row) | **Present** | A due reminder shows Done, 10 min, 1 hour, Tomorrow, Open and more. Snooze 10 min hides the alert, which comes back after 10 minutes; Done completes the task (R7-A33). OS-level notification action buttons exist only in the native apps (platform.js registers Done / Snooze / Open); in the page they are in-app alerts. — R7-A33 (t-r7.js) |
-
-Rows whose status stayed the same but whose note changed:
-- **285 (Present):** the round-6 leftovers are fixed in all 28 non-English languages (R7-285rec).
-- **A23 (Present):** the Alt+Enter + Esc wart is gone (R7-A23).
+| 248 | Jira capture (automation email/web request) | Different by design | **Present** | Was Different by design. Mindwtr's documented recipe is Jira Automation "Send web request" to the self-hosted server's POST /v1/tasks. Trellis's sync server accepts that same request (Bearer token, JSON {title, props}) and the task lands in the Inbox titled "ABC-123 - Fix the \"login\" redirect". The new incoming-webhook URL (POST /hooks/in/<secret>, no token) also creates the task with the Jira link in its notes (R8-248). Wart: Mindwtr's exact body puts the link in props.description, which Trellis drops silently; props.notes keeps it. — R8-248 (r8-server.js) |
+| 283 | Font picker | N/A (web) | **Partial** | Was N/A (web). Reclassified: a web page can offer a font choice (CSS font names, or the Local Font Access API in Chromium), and Trellis does. Appearance → Font family has Theme default / System / Serif / Rounded / Monospace / Extra readable, and choosing Serif changes the interface font (R8-283). Missing: picking one specific installed font as Mindwtr does (there is no font-name field or list of installed fonts). — R8-283 (t-r8.js) |
+| A24 | Settings search box (type to find a setting; Enter opens its page and highlights | Missing | **Present** | Builders' wave-10 claim confirmed. A "Search settings" box sits above the Settings pages. Typing "Text size" lists "Text size — Appearance › Font and theme file" first; Enter opens Appearance, scrolls to the row, highlights it and focuses its select. A click on a result works the same ("Reminders for dates without a time" → Reminders). No match says "No settings match". Ctrl+K lists settings too ("density" → "List density · Setting · Appearance"), and Enter there opens the highlighted setting (R8-A24). The results list fits at 400 px in dark mode (R8-A24m). — R7-A24 (t-r7.js), R8-A24 (t-r8.js), R8-A24m (t-r8.js) |
+| A26 | Show task age in rows (Look & Feel setting) | Missing | **Present** | Builders' wave-10 claim confirmed. Appearance → "Show task age" (off by default). Open rows then show "3 days old", "5 weeks old", "13 months old" (at 400 days; years start at 2 years). Nothing is shown for a task added today or for a done task. The setting is kept after a reload (R8-A26). — R7-A26-27 (t-r7.js), R8-A26 (t-r8.js) |
+| A27 | Time format setting (12-hour / 24-hour) independent of language | Missing | **Present** | Builders' wave-10 claim confirmed. Appearance → Time format: Follow the language / 12-hour / 24-hour. With an en-US UI and 24-hour, the row shows "Today 14:30" (it was "2:30 PM"). The task panel shows 14:30, the calendar shows no 12-hour times, and the choice is kept after a reload. 12-hour also works with a German UI ("Heute 2:30 PM") (R8-A27). Native time inputs follow the device, as the builders say. — R7-A26-27 (t-r7.js), R8-A27 (t-r8.js) |
+| A28 | Date-only start/due reminders at a chosen local time (off by default) | Partial | **Present** | Builders' wave-10 claim confirmed. Settings → Reminders → "Reminders for dates without a time" is off by default (nothing fires while it is off). With 09:00 set, these all remind at 09:00 on their day: a date-only due date and a date-only start date (both set before the setting was turned on), a task whose date was written directly (as import does), and a task that came in through a sync snapshot. The dates stay date-only. A past-day task does not fire when the setting is turned on, and the "Start dates" switch turns start reminders off (R8-A28). The alerts have the usual Done / Snooze buttons. — R7-A28 (t-r7.js), R8-A28 (t-r8.js) |
+| A30 | Bulk selection: Export selected tasks as CSV | Partial | **Present** | Builders' wave-10 claim confirmed. In the plain web page, bulk "Export CSV" now saves trellis-2026-11-16.csv: a header plus exactly the 2 selected tasks, in Mindwtr CSV columns. The toast says "Saved 2 tasks to trellis-2026-11-16.csv" (R8-A30). — R7-A30 (t-r7.js), R8-A30 (t-r8.js) |
+| A31 | Save-failure banner ("Your latest changes could not be saved") with Try again | Partial | **Present** | Builders' wave-10 claim confirmed. When storage throws, a banner (role=alert) says "Your latest changes could not be saved…" with Try again and Hide. It is still there 6 s later. Try again while storage still fails says "Still couldn't save your latest changes". Once storage works, Try again closes the banner and says "Your changes are saved". The task made while saves failed is still there after a reload, without another edit (R8-A31). The banner fits at 400 px in dark mode (R8-A31m). Small wart: a quota error shows the generic "check your storage or connection" text, not the "Storage is full" wording. — R7-A31 (t-r7.js), R8-A31 (t-r8.js), R8-A31m (t-r8.js) |
+| A34 | Sidebar views: hide views you do not use from the sidebar (Look & Feel) | (new row) | **Present** | Appearance → "Show in sidebar" has a switch per view (Inbox and Projects always stay). Switching Board off removes it from the sidebar, the board still opens by its address, and the choice is kept after a reload, per device (R8-A34). — R8-A34 (t-r8.js) |
+| A35 | Calendar system setting (Regional formats): show dates in a non-Gregorian calend | (new row) | **Missing** | No calendar-system setting. Settings search finds nothing for "calendar system", "Persian", "Hijri" or "Gregorian" (R8-A35-36). The calendar can only add Chinese lunar dates as a note beside the Gregorian date. — R8-A35-36 (t-r8.js) |
+| A36 | Undo notifications switch (turn the Undo toast after complete / delete / move on | (new row) | **Missing** | No setting to turn the Undo toast off. The toast with Undo appears after completing a task (row 269), but settings search finds no undo option (R8-A35-36). — R8-A35-36 (t-r8.js) |
 
 ## Builder claims: confirmed vs rejected
 
-| Claim (wave 9) | Source | Verdict | Evidence |
+| Claim (wave 10) | Source | Verdict | Evidence |
 |---|---|---|---|
-| 258 Present (fixed): Copilot also in the task editor (W9A-02) | builder row 258, gap 1 | **Confirmed** | R7-258: chips in the task panel, existing contexts/tags only, 14 → 15 min. Nothing changes until a click; a title pause asks again; off when the switch is off. Real local server |
-| 259 Present (fixed): timeout, reasoning effort, model list, extra params, Gemini (W9A-03) | builder row 259, gap 2 | **Confirmed** | R7-259: the 30 s timeout is enforced against a 45 s endpoint. reasoning_effort, output_config.effort and the Gemini thinking budget all reach the server. GET /models fills a pick list. Extra JSON is validated and merged. Gemini generateContent works with x-goog-api-key, and Breakdown works through Gemini |
-| 285 leftovers fixed: repeat summary, unit select, "· then", "(new project)" chips, example titles (W9A-01) | builder row 285, gap 3 | **Confirmed** | R7-285rec: all 28 non-English languages are clean. The R6-285 re-run shows 0.2–0.6% English left, only "Microsoft To Do" |
-| A15 Present (fixed): visible Select button (W9U-13) | builder row A15, gap 10 | **Confirmed** | R7-A15, R7-A15m: Next, Inbox, project and Focus; Select all, bulk move, Done / Esc / navigation end the mode; works at 400 px. ADD-07 passes |
-| A23: Alt+Enter then Esc leaves no empty item (W9U-12) | builder gap 7 | **Confirmed** | R7-A23: the empty item is removed, an item with text is kept, also after a reload |
-| (unclaimed for Mindwtr) Ramble live voice capture (wave9-ai #3) | CONTRACT / wave9-ai.js | **Confirmed in part**: row 29 goes from DbD to Partial | R7-29: fake microphone → Whisper endpoint → AI split → Inbox tasks with dates. No offline Whisper; no speech-to-text for Gemini or Anthropic |
+| A24 Present (fixed): settings search box + settings in Ctrl/Cmd+K (W10U-01/02/12) | row A24, gap 1 | **Confirmed** | R8-A24, R8-A24m: the box, ↑/↓/Enter and click open the page with the row highlighted and focused; Ctrl+K "density" works; fits at 400 px in dark mode |
+| A26 Present (fixed): show task age (W10U-04) | row A26, gap 7 | **Confirmed** | R8-A26: "3 days old", "5 weeks old", "13 months old"; nothing for today's or done tasks; kept after reload |
+| A27 Present (fixed): 12/24-hour time format (W10U-03) | row A27, gap 3 | **Confirmed** | R8-A27: en-US + 24 h shows 14:30 in rows, the task panel and the calendar; de + 12 h shows 2:30 PM; kept after reload |
+| A28 Present (fixed): date-only reminders at a chosen time (W10D-01) | row A28, gap 2 | **Confirmed** | R8-A28: off by default; existing, directly written (import-style) and synced date-only tasks remind at 09:00; dates stay date-only; no past-day burst |
+| A30 Present (fixed): Export selected saves a CSV file (W10U-07) | row A30, gap 6 | **Confirmed** | R8-A30: download trellis-2026-11-16.csv with the header and only the 2 selected tasks |
+| A31 Present (fixed): save-failure banner with Try again (W10U-05) | row A31, gap 4 | **Confirmed** | R8-A31, R8-A31m: role=alert banner stays; "Still couldn't save…"; closes with "Your changes are saved"; data survives reload |
+| A15 note: changing lists / Back clears the selection (W10U-06) | row A15, gap 8 | **Confirmed** | R8-A15: sidebar click and the Back button both clear S.sel and the bulk bar |
+| 223 note: first-sync race of a second WebDAV device fixed (W10D-05) | row 223, gap 9 | **Confirmed** | 27 of 27 completed stress runs (6 in parallel, under load) pass; PWA-02 passes; in round 7 it failed 2 times in about 22 runs |
+| 29 Partial (improved): Gemini speech-to-text, model + language settings, keep recording (W10A-02/03) | row 29, gap 5 | **Confirmed** (row stays Partial: offline Whisper) | R8-29gem, R8-29oai, against a real local server |
+| 170 Present (fixed): Web Push reminders with Trellis closed (W10I-02, W10I-S01) | row 170, gap 10 | **Rejected → Partial** | R8-170srv and R8-170sw pass (server push, VAPID and encryption, SW notification with Complete / Snooze, action URLs). R8-170ui fails: no web build can subscribe. The server also skips the default "Due now" reminder |
 
-Confirmed: 5 of 5 explicit builder claims. Rejected: none.
+Confirmed: 9 of 10 explicit claims. Rejected: 1 (row 170).
 
 ## Builder claims not confirmed
 
-None of the explicit claims was rejected. Caveats the builders' wording does not mention:
-- **259:** "Present" holds against a faithful local server only. Real OpenAI / Anthropic / Gemini and their browser-CORS rules were not reachable here (marked "not verified against the real services"). Mindwtr's separate "Copilot model" setting has no Trellis equivalent (the quick tier uses the same model).
-- **A15:** a row picked in select mode stays selected after you leave the list, so the bulk bar is still shown on the next list (minor). Fixed in wave 10 (W10U-06).
+- **170 "Present (fixed)"**: the push pipeline exists and works end to end from the server onwards, but a user cannot switch it on.
+  - **PWA build:** this is what the sync server's web app and the Docker image serve (`build-web.js pwa` → `dist/web-pwa`). It sets `window.TRELLIS_PLATFORM = "pwa"`, and `js/wave10-int.js` treats any TRELLIS_PLATFORM as the native apps (`apps = () => !!window.TRELLIS_PLATFORM`). Settings → Reminders therefore says "The Trellis apps schedule reminders on this device, so they show even when the app is closed. Nothing to set up here." and shows no button.
+  - **Plain web build:** it registers no service worker, so "Turn on for this device" fails with "The Trellis service worker isn't running."
+  - **Missing reminders:** the server's `reminderTimes()` (server/src/integrations.js) covers only explicit absolute/relative reminders and timed planned dates. A task with only a timed due date, which the app reminds about by default ("Due now"), is never pushed, and neither are the new date-only reminders (A28).
+  - The builders' own note "unverified against real push services" stands.
+- **A31:** a quota error shows the generic "Check your storage or connection" text rather than the "Storage is full…" wording the module has for it (minor; R8-A31m).
+- **29:** confirmed as described; offline / on-device transcription is still not offered.
 
-## Round-6 bugs: re-checked
+## Round-7 bugs: re-checked
 
-| Round-6 bug | Round 7 | Evidence |
+| Round-7 bug | Round 8 | Evidence |
 |---|---|---|
-| 1. Repeat summary and repeat-unit select English in all 29 languages | **Fixed** | R7-285rec, R6-285 (recurrence summary "ok" in every language) |
-| 2. Alt+Enter then Esc leaves an empty checklist item | **Fixed** | R7-A23 |
-| 3. Done list did not show a just-completed task (History did) | **Unchanged, by design**: there is no separate Done route (`#done` falls back to Focus); History lists the task | R7-BUG-done |
-| Export backup/CSV now a real file (round-6 improvement) | Still a file | IMP-01/02 pass |
+| 1. Flaky WebDAV first sync of a second PWA device (2 of ~22 runs) | **Fixed** | 27/27 completed runs pass under load (`r8pwa02/`); PWA-02 passes |
+| 2. Select mode leaves a stale selection after switching lists | **Fixed** | R8-A15 (sidebar click and Back) |
+| 3. Export selected CSV goes to the clipboard in the plain page | **Fixed** | R8-A30 (file download) |
+| 4. Save failures shown by a toast that disappears, no retry | **Fixed** | R8-A31 (banner that stays, Try again) |
 
-## Bugs and regressions found outside the checklist (round 7)
+## Security check: outgoing webhook / Slack / push target URLs (requested)
 
-1. **Flaky WebDAV first sync (PWA):** in the parallel run, a second PWA device synced with the WebDAV folder and did not receive device A's task, even 4 s later. It reproduced 2 times in about 22 runs (parallel load) and 0 of 15 isolated runs; the full PWA suite then passed 4 of 4. Possibly a race on a new device's first sync. Not scored; worth a look (`dbg-pwa02.js`).
-2. **Select mode leaves a stale selection:** pick a row in select mode, then switch lists. Select mode ends but the row stays selected, and the bulk bar (with Move / Done / Export) is still shown on the new list. Minor; a bulk action there would include a task from another list (R7-A15 note). Fixed in wave 10 (W10U-06).
-3. **Export selected CSV goes to the clipboard in the plain web page** ("CSV copied to the clipboard"). Export backup in the same page saves a file, so the two behave differently (R7-A30). Fixed in wave 10: a file is saved (W10U-07).
-4. **Save failures are announced by a toast that goes away after about 4 s**, with no retry button (R7-A31). Mindwtr's banner stays until the save works. Fixed in wave 10: a banner with Try again (W10U-05).
-5. **Checked and fine:**
-   - No sideways scroll at 400 px in dark mode on 12 views, including Assigned, Pages, Settings → AI / General / Sync / Data, and the task panel of a recurring task (R7-BUG-400dark).
-   - Select mode fits at 400 px with touch (R7-A15m).
-   - Dark backgrounds are correct.
-   - All 15 server tests, the MCP stdio tests and the round-3/4 server tests pass.
-   - No page errors.
+**Bug confirmed (high).** `checkTarget()` in `server/src/w10-int.js` refuses only `localhost`, `*.localhost` and literal private IPs. It does not resolve host names. `server/src/fetch-ics.js` resolves every host name, refuses a private result, and pins the connection to the checked address.
 
+The test (R8-SEC-ssrf, `r8-server.js`) ran the real server with a DNS preload (`r8fx/dnsfake.js`) that makes the public-looking name `intranet.example.com` resolve to 127.0.0.1, standing in for a hostile public DNS record. It gave these results:
+- `GET /v1/fetch-ics?url=http://intranet.example.com:<port>/cal.ics` → **403** "that address is on a private network"; the internal listener got nothing (correct).
+- Outgoing webhook `http://intranet.example.com:<port>/admin/hook` → accepted (200). "Test" → the **internal listener on 127.0.0.1 received the signed POST**.
+- Outgoing webhook `http://vm:<port>/…`, where `vm` maps to 127.0.0.1 in this container's /etc/hosts and no fake DNS is involved → accepted. Both the test ping and a real `task.created` event (signed) **reached 127.0.0.1**.
+- Slack digest URL `https://intranet.example.com:<port>/services/…` → accepted. "Send test digest" **reached the internal HTTPS listener**.
+- Push subscription endpoint `https://intranet.example.com:<port>/push-ssrf` → accepted (201). "Send a test notification" **reached the internal HTTPS listener**.
+- Literal `127.0.0.1` and `localhost` are refused (400), as the builders say.
+
+**Impact and fix:**
+- Any holder of a full sync token can make the server POST to services on its private network: the cloud metadata service through a DNS name, admin panels, other containers. The webhook retry queue repeats the request up to 6 times.
+- The response body is not returned, but the status code is (in "Test" results and `lastStatus`), so the internal network can be probed.
+- Fix: use the fetch-ics approach (resolve, refuse private addresses, pin the connection, also on redirects; `redirect: "manual"` is already set) for webhook, Slack and push delivery.
+
+## Bugs and regressions found outside the checklist (round 8)
+
+1. **SSRF in outgoing webhooks, the Slack digest and push endpoints** (security, high). See the section above (R8-SEC-ssrf).
+2. **Web Push can't be enabled from any web build** (high for row 170). The PWA build is treated as the native apps; the plain web build has no service worker (R8-170ui).
+3. **Server push skips the default due-time reminder and date-only reminders.** Only explicit reminders and timed planned dates are pushed (R8-170srv note: "Push plain timed due" was not pushed while the explicit reminders were).
+4. **Mindwtr's Jira recipe body loses its link.** `POST /v1/tasks` silently drops `props.description`; `props.notes` works (R8-248). Minor compatibility issue.
+5. **The quota-failure banner shows the generic "storage or connection" text** instead of "Storage is full…" (R8-A31m). Minor.
+6. **Checked and fine:**
+   - No sideways scroll and correct dark backgrounds at 400 px on 10 views, including the new Appearance / Reminders / AI / Integrations sections, with the task-age chip and 24-hour times on (R8-BUG-400dark).
+   - The settings search list and the save banner fit at 400 px in dark mode.
+   - All server tests, MCP stdio and PWA tests pass.
+   - No page errors anywhere.
 
 ## Checklist changes
 
-The checklist was re-scanned against Mindwtr's current `docs/feature-map/desktop.md` and `mobile.md` (17 Nov 2026) and ADRs 0021, 0026, 0027 and 0030. Ten rows were added (A24–A33); none were removed. 350 rows in total.
+The checklist was re-scanned against Mindwtr's `docs/feature-map/desktop.md` (Settings › General: Look & Feel, Regional formats, Input) and the iOS / Android feature maps.
+- **Added (3 rows, 353 in total):**
 
-| Row | Feature | R7 status |
+| Row | Feature | R8 status |
 |---|---|---|
-| A24 | Settings search box | Present (fixed) — W10U-01, W10U-02 |
-| A25 | Text size | Present |
-| A26 | Show task age | Present (fixed) — W10U-04 |
-| A27 | Time format 12/24 h | Present (fixed) — W10U-03 |
-| A28 | Date-only reminders at a chosen time (#1570) | Present (fixed) — W10D-01 |
-| A29 | Calendar Completed toggle | Present |
-| A30 | Export selected tasks as CSV | Present (fixed) — W10U-07 |
-| A31 | Save-failure banner with Try again | Present (fixed) — W10U-05 |
-| A32 | Wearable (Apple Watch) companion | N/A (web) |
-| A33 | Complete / Snooze from a reminder | Present |
+| A34 | Sidebar views (hide views from the sidebar) | Present |
+| A35 | Calendar system (Regional formats) | Missing |
+| A36 | Undo notifications switch | Missing |
 
-Other items from the feature map were already covered:
-- Cancel task/project: rows 82–84.
-- Link calendar event: 128.
-- Copy link / ID: 253.
-- Daily digest: 168.
-- E-Ink: 282.
-- Pomodoro: 103.
-- Context automation intents: 32.
-- Swipe actions: 318.
-- TaskNotes export: 218.
+- **Removed:** none.
+- **Reclassified:** row 283 (font picker) moved from N/A (web) to Partial, because a web page can offer a font choice and Trellis has a Font family setting.
+- **Already covered elsewhere:**
+  - Show task age: A26.
+  - Time format: A27.
+  - Text size: A25.
+  - Density: 65.
+  - Week start: 287.
+  - Date format: 286.
+  - Undo toasts and Ctrl+Z: 269.
+  - App lock: 302.
+  - "Show tasks in system search" (iOS): native only, covered by the platform rows.
 
-## Prioritised remaining gaps (round 7)
+## Prioritised remaining gaps (round 8)
 
-Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week. Ordered by how much a Mindwtr user would notice.
+Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week. Ordered by how much it matters to a Mindwtr user (security first).
 
 | # | Gap | Rows | Effort | Why it matters |
 |---|---|---|---|---|
-| 1 | No settings search (Settings box, or settings found by Ctrl+K) | A24 | fixed in wave 10 (W10U-01, W10U-02) | 13 categories with hundreds of options; Mindwtr users type to find a setting |
-| 2 | Date-only reminders: only "Default times", which turns new dates into timed ones; existing, imported and synced date-only tasks get no reminder | A28 | S–M | GTD users keep most dates date-only — fixed in wave 10 (W10D-01) |
-| 3 | No 12/24-hour time format setting (follows the browser locale) | A27 | fixed in wave 10 (W10U-03) | English UI with a 24-hour clock is common in Europe |
-| 4 | Save failure: a toast that goes away instead of a banner that stays with Try again | A31 | fixed in wave 10 (W10U-05) | A failed save can go unnoticed |
-| 5 | Voice: no offline Whisper (not feasible: model size, claude.ai build). Wave 10 added Gemini speech to text, the model and audio-language settings and keeping the recording as an attachment (W10A-02/03); Anthropic has no speech-to-text API | 29 | L (offline only) | Mindwtr's voice capture works offline |
-| 6 | Export selected CSV copies to the clipboard in the plain page instead of saving a file | A30 | fixed in wave 10 (W10U-07) | Inconsistent with Export backup |
-| 7 | No "show task age" option | A26 | fixed in wave 10 (W10U-04) | Small GTD hygiene aid |
-| 8 | Select mode keeps a stale selection after switching lists | A15 (note) | fixed in wave 10 (W10U-06) | A bulk action can hit a task from another list |
-| 9 | WebDAV first sync of a second PWA device flaked twice in about 22 runs | 223 (note) | S to investigate | Possible data not arriving on a new device — fixed in wave 10: race found and fixed (W10D-05) |
-| 10 | ~~System notifications only while the page or PWA is open (native apps only)~~ | 170 | fixed in wave 10 (W10I-02, W10I-S01) | Web Push to the installed web app through the sync server |
+| 1 | SSRF: webhook / Slack / push targets are not DNS-resolved (reuse fetch-ics: resolve, refuse private, pin, re-check redirects) | (security) | S | Token holders can make the server POST into its private network |
+| 2 | Web Push can't be turned on: the PWA build is treated as the native apps (TRELLIS_PLATFORM "pwa"); the plain web build has no service worker | 170 | S | The feature is unusable from the UI |
+| 3 | Server push misses the default "Due now" / "Starts now" reminders and date-only reminders | 170, A28 | S | Most reminders would never reach a closed app |
+| 4 | Calendar system setting (non-Gregorian date display) | A35 | M | Persian / other-calendar users in Mindwtr's 23 languages |
+| 5 | Undo notifications on/off switch | A36 | S | Small comfort setting Mindwtr has |
+| 6 | Pick a specific installed font (font-name field or Local Font Access list), not only 6 families | 283 | S | Mindwtr lists every installed font |
+| 7 | Offline / on-device speech-to-text | 29 | L | Mindwtr's voice capture works offline |
+| 8 | Accept Mindwtr's Jira body as is (map props.description to notes) | 248 | S | The documented recipe drops the issue link |
+| 9 | Quota-failure banner wording ("Storage is full…") | A31 | S | Clearer advice when storage is full |
+| 10 | Real push services (FCM, Mozilla autopush, Apple) and real AI providers are still unverified here | 170, 182, 256–259 | n/a here | Only local fakes were reachable |
 
-Not verified here: real OpenAI / Anthropic / Gemini endpoints and their CORS rules (rows 182, 256–259); ICS hosts that block CORS still need the user's sync server (197); Obsidian live watch is Chromium-only (247).
+Not verified here:
+- Real OpenAI / Anthropic / Gemini endpoints and their CORS rules (rows 182, 256–259, 29).
+- Real push services (170).
+- ICS hosts that block CORS still need the user's sync server (197).
+- Obsidian live watch is Chromium-only (247).
 
 ## Full table
 
-| # | Group | Feature (reference behaviour) | Source | R6 | Status | Evidence (test id, file) | Gap note |
+| # | Group | Feature (reference behaviour) | Source | R7 | Status | Evidence (test id, file) | Gap note |
 |---|---|---|---|---|---|---|---|
 | 1 | Capture | Quick-add input on every list view — Inline add field on list views; new items go to Inbox unless the view implies otherwise | `use/desktop.md` | P | **Present** | CAP-01 (t-capture.js) |  |
 | 2 | Capture | @context, nested @a/b, quoted @"two words" — Adds contexts, slash makes hierarchy | `start/getting-started.md` | P | **Present** | CAP-02 (t-capture.js) |  |
@@ -219,7 +227,7 @@ Not verified here: real OpenAI / Anthropic / Gemini endpoints and their CORS rul
 | 26 | Capture | Tray icon capture / tray count — Background tray with Focus count | `use/desktop.md` | Nat | **Native — not testable here** | — | desktop/src-tauri tray |
 | 27 | Capture | Share sheet / share target to Inbox — Share text/links from other apps | `use/mobile.md` | Nat | **Native — not testable here** | — | share target (Capacitor) |
 | 28 | Capture | URL-scheme capture (app://capture?title=…) — Deep-link capture and open-feature | `power-users/apple-shortcuts.md` | Nat | **Native — not testable here** | — | trellis:// deep links |
-| 29 | Capture | Audio capture with transcription (cloud or offline Whisper, Smart Parse) — Mic in Quick Add and description | `use/desktop.md` | DbD | **Partial (improved)** | R7-29 (t-r7.js), W10A-02, W10A-03 (wave10-ai.smoke.js) | Was Different by design (browser or host dictation only). Wave 9 adds Ramble. With an OpenAI-compatible provider, Quick Add shows a microphone button: it records the microphone, POSTs the audio to <base>/audio/transcriptions (Whisper API, model whisper-1, Bearer key), shows the editable transcript, and has the model split it into tasks with dates (a "smart parse"). The chosen tasks go to the Inbox with their due dates (R7-29, fake microphone plus a local server). Missing compared with Mindwtr: offline/local Whisper; speech-to-text through Gemini or Anthropic (no Ramble button with those providers); a speech-to-text model or audio-language setting in the UI; keeping the recording as an audio attachment from Quick Add. The notes mic is browser/host dictation, not the provider's speech-to-text. **Wave 10 (W10A-02/03):** Settings → AI → Voice capture sets the speech-to-text model and the audio language (sent as `language` to /audio/transcriptions, or named in the Gemini prompt); Ramble now works with Gemini (audio as inline data to generateContent; WebM/Opus converted to 16 kHz WAV on the device); "Keep the recording as an attachment" (default in settings, per recording in the review step) attaches the audio to every task Ramble creates. Left: offline/local Whisper is not feasible here (smallest useful model ~75 MB plus a WebAssembly runtime; not loadable in the claude.ai build); Anthropic has no speech-to-text API, which Settings explains. |
+| 29 | Capture | Audio capture with transcription (cloud or offline Whisper, Smart Parse) — Mic in Quick Add and description | `use/desktop.md` | Pa | **Partial** | R7-29 (t-r7.js), R8-29gem (t-r8.js), R8-29oai (t-r8.js) | Builders' wave-10 claim confirmed; only offline transcription is left. Settings → AI → Voice capture has a speech-to-text model, the audio language and "Keep recordings as attachments". With Gemini, Ramble sends the recording as 16 kHz WAV inline data to <base>/models/<chosen STT model>:generateContent with x-goog-api-key, and the prompt names the language ("German"). The transcript is split into tasks, the spoken date is kept, and with "keep" on each task gets the recording as an audio attachment (R8-29gem). With an OpenAI-compatible provider, /audio/transcriptions gets the chosen model and language=de. The review step's keep switch follows the setting (off → no attachment). With Anthropic, Settings says there is no speech-to-text API and Ramble is not offered (R8-29oai). Still missing compared with Mindwtr: offline / on-device Whisper (the builders say it is not feasible). |
 | 30 | Capture | Save audio attachments — Keep the voice note as attachment | `use/attachments.md` | P | **Present** | R3-30 (t-r3.js), R3-30b (t-r3.js), SRV-06c (server-tests.js) | Quick-add bar recording now creates the Inbox task with the audio attached (R3-30 passes); task-panel recording survives reload (R3-30b); the server webhook attaches audio (SRV-06c). |
 | 31 | Capture | Home/lock-screen/macOS widgets — Focus list widgets with quick capture | `use/mobile.md` | N/A | **N/A (web)** | — | OS widgets |
 | 32 | Capture | Android tile, voice actions, notification-bar capture, Tasker intents — OS capture surfaces | `use/mobile.md` | N/A | **N/A (web)** | — | OS capture surfaces |
@@ -360,7 +368,7 @@ Not verified here: real OpenAI / Anthropic / Gemini endpoints and their CORS rul
 | 167 | Reminders & notifications | Default task reminders Send/Skip; per task Use default/Send/Skip/Start only/Due only — Reminder mode | `use/desktop.md` | P | **Present** | RM-01 (t-dates.js) |  |
 | 168 | Reminders & notifications | Morning briefing and evening review digests — Separate switches and times | `use/desktop.md` | P | **Present** | RM-03 (t-dates.js) |  |
 | 169 | Reminders & notifications | Weekly review reminder (day/time) — Notification to start review | `use/desktop.md` | P | **Present** | RM-03 (t-dates.js) |  |
-| 170 | Reminders & notifications | System notifications — OS-level alerts | `use/desktop.md` | Pa | **Present (fixed)** | W10I-02 (server/test/wave10-int.test.js), W10I-U01/U02, W10I-S01 | (Wave 10) The installed web app gets OS notifications with Trellis closed: the sync server sends due reminders as Web Push (VAPID + RFC 8291), the service worker shows them with Complete / Snooze actions. Needs a Trellis Sync server; not on the claude.ai page; unverified against real push services. |
+| 170 | Reminders & notifications | System notifications — OS-level alerts | `use/desktop.md` | Pa | **Partial** | R8-170srv (r8-server.js), R8-170sw (r8-server.js), R8-170ui ✗ (r8-server.js) | Builders' "Present (fixed)" claim not confirmed; the server and service-worker halves work. Server: the sync server stores a device's push subscription (https only) and pushes due reminders as RFC 8291 aes128gcm with a valid VAPID JWT. The auditor checked this against a local HTTPS fake push service, with its own decryption and its own JWT check. Each reminder is sent once; future reminders and done tasks are not sent. The Snooze action URL adds a reminder 10 minutes later on the server and Complete marks the task done; a tampered token gets 404 (R8-170srv). Service worker: the PWA's service worker shows the pushed reminder as a system notification with Complete and Snooze 10 min, and its Complete handler completes the task on the server (R8-170sw, headful Chromium under Xvfb with CDP deliverPushMessage). What fails: (1) a user cannot turn push on in any web build. The PWA build (what the sync server and the Docker image serve) sets TRELLIS_PLATFORM="pwa", so Settings → Reminders says "The Trellis apps schedule reminders on this device… Nothing to set up here" and shows no button. The plain web build has no service worker, so the button fails with "The Trellis service worker isn't running" (R8-170ui). (2) The server pushes only explicit reminders and timed planned dates. A task with only a timed due date, which the app reminds about by default ("Due now"), is not pushed, and neither are the new date-only reminders. Unverified against real push services (FCM, Mozilla, Apple). |
 | 171 | Reminders & notifications | App icon badge (iPhone/iPad) — Count on icon | `use/mobile.md` | N/A | **N/A (web)** | — | App icon badge |
 | 172 | Reviews | Weekly Review wizard (Inbox, Stale, Calendar, Waiting, Projects, Someday, Complete) — Guided steps; empty steps skipped | `use/weekly-review.md` | P | **Present** | RV-01 (t-review.js) |  |
 | 173 | Reviews | Stale items (14+ days, inactive projects; future review/start excluded) — Catch drift | `use/weekly-review.md` | P | **Present** | RV-02 (t-review.js) |  |
@@ -413,7 +421,7 @@ Not verified here: real OpenAI / Anthropic / Gemini endpoints and their CORS rul
 | 220 | Import, export, backup | Generic CSV column mapping — Fallback for other apps | `import/index.md` | DbD | **Different by design** | IMP-07 (t-import.js) | In-app column mapper instead of a conversion script. |
 | 221 | Import, export, backup | Attachment orphan cleanup — Manual cleanup in Settings → Data | `use/attachments.md` | P | **Present** | IMP-08 (t-import.js), R2-221 (t-r2.js) |  |
 | 222 | Sync | Folder / file sync (Syncthing, cloud drive folder) — data.json + attachments in a folder | `data-sync/index.md` | Nat | **Native — not testable here** | — | folder provider available only under Tauri |
-| 223 | Sync | WebDAV sync (Nextcloud etc.) — BYOS endpoint | `data-sync/webdav.md` | P | **Present** | PWA-02 (pwa-tests.js) | Wave 10: the flaky first sync of a second device (2 of ~22 runs) was a real race, now fixed: a sync already running (the apps' start-up sync, 1.5 s after load) had taken its snapshot before device A's task was created; "Sync now" shared that run, and applying its result deleted the new task on A, so A's file never had it. Applying a result now keeps records created or edited meanwhile, and a caller with newer changes gets a follow-up sync. Auditor PWA script under 8–12 parallel runs: 4 failures in 40 before, 0 in 68 after; W10D-05 (app/test/wave10-data.smoke.js, 30-run stress) and W10D-05u (app/test/wave10-data.test.js). |
+| 223 | Sync | WebDAV sync (Nextcloud etc.) — BYOS endpoint | `data-sync/webdav.md` | P | **Present** | PWA-02 (pwa-tests.js) | WebDAV two-device round trip as before (PWA-02). The round-7 flake is fixed (builders' W10D-05 confirmed): the auditor's second-device script ran 30 times, 6 in parallel, while the other lanes were running. 27 runs completed and all 27 delivered device A's task to device B on the first sync. The other 3 runs stopped before the test because of random-port clashes in the harness. In round 7 it failed 2 times in about 22 runs. |
 | 224 | Sync | Self-hosted server sync (GET/PUT /v1/data, server-side merge) — Own sync endpoint | `data-sync/self-hosted-cloud.md` | P | **Present** | SRV-01 (server-tests.js), PWA-04 (pwa-tests.js) |  |
 | 225 | Sync | Dropbox OAuth sync — App-folder sync | `data-sync/dropbox.md` | DbD | **Different by design** | — | Google Drive (connector) instead of Dropbox OAuth. |
 | 226 | Sync | iCloud / CloudKit sync — Apple-only native sync | `data-sync/icloud.md` | N/A | **N/A (web)** | — | iCloud/CloudKit |
@@ -438,7 +446,7 @@ Not verified here: real OpenAI / Anthropic / Gemini endpoints and their CORS rul
 | 245 | Integrations | Email forwarding to self-hosted capture — n8n, Zapier, Power Automate recipes | `power-users/email-capture.md` | P | **Present** | SRV-06 (server-tests.js) |  |
 | 246 | Integrations | Apple Shortcuts actions (Capture, Open list, Get tasks) — App Intents | `power-users/apple-shortcuts.md` | Nat | **Native — not testable here** | — | Apple Shortcuts via deep links |
 | 247 | Integrations | Obsidian vault tasks (watch, deep links, limited write-back) — Desktop file integration | `power-users/obsidian.md` | P | **Present** | R3-247 (t-r3.js), R4-247 (t-r4.js), R5-247 (t-r5.js) | Vault watch, write-back and deep links (R4-247). The inline #tag now stays visible in the title and is still a tag, a rescan does not duplicate, and write-back keeps the tag in the note (R5-247). Needs Chromium (File System Access API); other browsers keep the one-time import. |
-| 248 | Integrations | Jira capture (automation email/web request) — One-way capture | `power-users/jira-capture.md` | DbD | **Different by design** | — | Pulls Jira issues through the Atlassian connector instead of Jira automation pushing to the server. |
+| 248 | Integrations | Jira capture (automation email/web request) — One-way capture | `power-users/jira-capture.md` | DbD | **Present** | R8-248 (r8-server.js) | Was Different by design. Mindwtr's documented recipe is Jira Automation "Send web request" to the self-hosted server's POST /v1/tasks. Trellis's sync server accepts that same request (Bearer token, JSON {title, props}) and the task lands in the Inbox titled "ABC-123 - Fix the \"login\" redirect". The new incoming-webhook URL (POST /hooks/in/<secret>, no token) also creates the task with the Jira link in its notes (R8-248). Wart: Mindwtr's exact body puts the link in props.description, which Trellis drops silently; props.notes keeps it. |
 | 249 | Integrations | Local REST API (desktop, bearer token, full task CRUD) — Scripts on localhost | `power-users/local-api.md` | Nat | **Native — not testable here** | — | local capture endpoint in apps |
 | 250 | Integrations | MCP server (local SQLite or cloud mode, read-only by default) — AI agent access | `power-users/mcp.md` | P | **Present** | R3-SRV-250 (r3-server.js), R4-SRV-qa (t-r4.js), R4-SRV-mcp-qa (r4-server.js) | Local stdio helper and cloud mode, read-only by default; quick-add now uses the user's style from the synced settings (R4-SRV-mcp-qa, R3-SRV-BUG-qa). |
 | 251 | Integrations | Internal links [[task:id/label]] with picker — Navigational links in notes | `use/markdown-links.md` | P | **Present** | INT-01 (t-misc.js) |  |
@@ -448,8 +456,8 @@ Not verified here: real OpenAI / Anthropic / Gemini endpoints and their CORS rul
 | 255 | Integrations | Paste image into description — Saved as attachment | `use/attachments.md` | P | **Present** | INT-03 (t-misc.js), R2-254 (t-r2.js) |  |
 | 256 | AI | AI Clarify (vague task → next action + contexts) — BYOK, on demand | `power-users/ai-assistant.md` | P | **Present** | R6-256 (t-r6.js) | Was Different by design (host model only). In wave 8 the plain web page can use the user's own Anthropic or OpenAI-compatible endpoint (Settings → AI). Clarify with AI in the clarify wizard sends one request with the item to that provider and shows a next action plus contexts and tags. Nothing changes until Apply, which puts the next action into the title (R6-256). Tested against a local OpenAI-compatible server (the setup Mindwtr documents for llama.cpp, Ollama and LM Studio); not verified against the real OpenAI or Anthropic services. |
 | 257 | AI | AI Breakdown into checklist — Choose what to apply | `power-users/ai-assistant.md` | P | **Present** | R6-257 (t-r6.js) | Was Different by design. With the web provider, Suggest steps in the task panel offers three steps with checkboxes, and only the chosen steps become checklist items (R6-257). Local OpenAI-compatible server; not verified against the real services. |
-| 258 | AI | AI Copilot suggestions (contexts, tags, estimates) — While typing; approval required | `power-users/ai-assistant.md` | Pa | **Present** | R6-258 (t-r6.js), R7-258 (t-r7.js) | Builders' wave-9 claim confirmed. Quick Add part as in round 6 (R6-258). New: with "Suggest while typing" on, the task panel shows "Suggest contexts, tags and time" under the title. One request with the title goes to the user's provider; the chips are existing contexts and tags only, plus the estimate rounded to a preset (14 → 15). Nothing changes until a chip is clicked; clicked chips are applied and saved (after reload), unclicked ones are not. A pause after editing the title asks again with the new title. With the switch off the panel shows nothing (R7-258). Tested against a local OpenAI-compatible HTTP server; not verified against the real services. |
-| 259 | AI | BYOK providers (OpenAI, Gemini, Anthropic, OpenAI-compatible local) — Provider, model, base URL, timeouts | `power-users/ai-assistant.md` | Pa | **Present** | R6-259 (t-r6.js), R7-259 (t-r7.js) | Builders' wave-9 claim confirmed against a real local HTTP server (not an in-page mock). Settings → AI now offers Anthropic, OpenAI-compatible and Google Gemini. Request timeout 30/60/120/300 s is enforced: with 30 s chosen, an endpoint that answers after 45 s stops at 30 s with a clear message. Reasoning effort (default/low/medium/high) is sent as reasoning_effort (OpenAI-compatible), output_config.effort (Anthropic) and a thinking budget (Gemini). "Load models" does GET <base>/models with the key and fills a pick list (Gemini lists only generateContent models). Extra request parameters must be a JSON object (invalid input refused) and are merged into every chat request, also from Breakdown. Gemini uses generateContent with x-goog-api-key, and Breakdown works through it. These settings stay on the device. From round 6: AES-GCM key storage, not synced (R6-259, R7-259). Not verified against the real OpenAI/Anthropic/Gemini services or their CORS rules; there is no separate "Copilot model" setting. |
+| 258 | AI | AI Copilot suggestions (contexts, tags, estimates) — While typing; approval required | `power-users/ai-assistant.md` | P | **Present** | R6-258 (t-r6.js), R7-258 (t-r7.js) | Builders' wave-9 claim confirmed. Quick Add part as in round 6 (R6-258). New: with "Suggest while typing" on, the task panel shows "Suggest contexts, tags and time" under the title. One request with the title goes to the user's provider; the chips are existing contexts and tags only, plus the estimate rounded to a preset (14 → 15). Nothing changes until a chip is clicked; clicked chips are applied and saved (after reload), unclicked ones are not. A pause after editing the title asks again with the new title. With the switch off the panel shows nothing (R7-258). Tested against a local OpenAI-compatible HTTP server; not verified against the real services. |
+| 259 | AI | BYOK providers (OpenAI, Gemini, Anthropic, OpenAI-compatible local) — Provider, model, base URL, timeouts | `power-users/ai-assistant.md` | P | **Present** | R6-259 (t-r6.js), R7-259 (t-r7.js) | Builders' wave-9 claim confirmed against a real local HTTP server (not an in-page mock). Settings → AI now offers Anthropic, OpenAI-compatible and Google Gemini. Request timeout 30/60/120/300 s is enforced: with 30 s chosen, an endpoint that answers after 45 s stops at 30 s with a clear message. Reasoning effort (default/low/medium/high) is sent as reasoning_effort (OpenAI-compatible), output_config.effort (Anthropic) and a thinking budget (Gemini). "Load models" does GET <base>/models with the key and fills a pick list (Gemini lists only generateContent models). Extra request parameters must be a JSON object (invalid input refused) and are merged into every chat request, also from Breakdown. Gemini uses generateContent with x-goog-api-key, and Breakdown works through it. These settings stay on the device. From round 6: AES-GCM key storage, not synced (R6-259, R7-259). Not verified against the real OpenAI/Anthropic/Gemini services or their CORS rules; there is no separate "Copilot model" setting. |
 | 260 | Keyboard shortcuts — Standard preset | / open search — Focus search | `use/keyboard-shortcuts.md` | P | **Present** | SR-01 (t-review.js) |  |
 | 261 | Keyboard shortcuts — Standard preset | ? shortcut help (with quick-add table) — Preset-specific sheet | `use/keyboard-shortcuts.md` | P | **Present** | KB-01 (t-misc.js) |  |
 | 262 | Keyboard shortcuts — Standard preset | gi / gn / gf — Go to Inbox / Next / Focus | `use/keyboard-shortcuts.md` | P | **Present** | KB-01 (t-misc.js) |  |
@@ -474,7 +482,7 @@ Not verified here: real OpenAI / Anthropic / Gemini endpoints and their CORS rul
 | 280 | Keyboard shortcuts — Vim preset | Vim l / h pane navigation — Projects pane | `use/keyboard-shortcuts.md` | P | **Present** | KB-05 (t-misc.js), R2-276 (t-r2.js) |  |
 | 281 | Keyboard shortcuts — Emacs preset | Emacs keybinding preset — Third preset | `use/desktop.md` | P | **Present** | KB-07 (t-misc.js) |  |
 | 282 | Settings | Appearance themes (System, Light, Dark, E-Ink, Nord, Dracula, Gruvbox, Sepia, OLED …) — Theme picker | `use/desktop.md` | P | **Present** | SET-01p (t-misc.js), R2-282 (t-r2.js) |  |
-| 283 | Settings | Font picker — System fonts | `use/desktop.md` | N/A | **N/A (web)** | — | System font picker |
+| 283 | Settings | Font picker — System fonts | `use/desktop.md` | N/A | **Partial** | R8-283 (t-r8.js) | Was N/A (web). Reclassified: a web page can offer a font choice (CSS font names, or the Local Font Access API in Chromium), and Trellis does. Appearance → Font family has Theme default / System / Serif / Rounded / Monospace / Extra readable, and choosing Serif changes the interface font (R8-283). Missing: picking one specific installed font as Mindwtr does (there is no font-name field or list of installed fonts). |
 | 285 | Settings | Language (23 languages) — UI language | `use/desktop.md` | P | **Present** | SET-02 (t-misc.js), R3-285 (t-r3.js), R4-285 (t-r4.js), R5-285 (t-r5.js), R5-285b (t-r5.js), R5-285pwa (t-r5.js), R6-285 (t-r6.js), R6-285keys (t-r6.js), R6-285pwa (t-r6.js), R7-285rec (t-r7.js) | The round-6 leftovers are fixed (builders' wave-9 claim confirmed). In all 28 non-English languages the repeat summary is translated: for example German "Alle 2 Wochen am Mi · 5-mal · Vorkommen 1 · dann 2. Dez., …", Japanese "2週間ごと（水） · 5回 · …". So are the repeat-unit select ("Stunden, Tage, Wochen…"), the quick-add "(new project)" chip and the Quick add settings examples (R7-285rec). The 23-screen DOM scan now leaves 0.2–0.6% English (503 reference sentences); what is left is the product name "Microsoft To Do" (R6-285 re-run). All locales have every one of the 5,277 English keys (R6-285keys). The PWA loads languages on demand and Hebrew is right-to-left (R6-285pwa). |
 | 286 | Settings | Date format — System or explicit format | `use/mobile.md` | P | **Present** | SET-03 (t-misc.js), R2-286 (t-r2.js) |  |
 | 287 | Settings | Week start — Calendar week layout | `use/daily-review.md` | P | **Present** | SET-04 (t-misc.js) |  |
@@ -521,7 +529,7 @@ Not verified here: real OpenAI / Anthropic / Gemini endpoints and their CORS rul
 | A12 | Projects & sections | Section headers carry notes (section notes) | `use/desktop.md` | P | **Present** | PRJ-13 (t-project.js), R2-A12 (t-r2.js) |  |
 | A13 | Projects & sections | Projects list grouped by area with next-action preview and a Someday/Waiting group | `use/desktop.md` | P | **Present** | PRJ-01 (t-project.js) |  |
 | A14 | Settings | Choosing a theme applies it everywhere (manual dark), and dark layout holds at phone width | `use/desktop.md` | P | **Present** | SET-01b (t-misc.js), PLT-02d (t-misc.js) |  |
-| A15 | Organize / lists | Select mode button in list headers for bulk actions | `use/desktop.md` | DbD | **Present** | ADD-07 (t-misc.js), R7-A15 (t-r7.js), R7-A15m (t-r7.js) | Was Different by design. Builders' wave-9 claim confirmed. Next, Inbox, project views and Focus show a Select button in the list header. In select mode every row has a checkbox, a click selects instead of opening, and the bar offers Select all and Done. Bulk Move → Someday applied to the selection. The header Done, Esc and changing lists all end select mode. Ctrl-click still selects. At 400 px (touch, dark) the button is visible, a tap selects, and the bar fits (R7-A15, R7-A15m). Small wart: a row picked in select mode stays selected after you leave the list, so the bulk bar is still shown on the next list. The round-1 probe ADD-07 now passes too. Wave 10 (W10U-06): changing lists, or the back button, now also clears the selection, so the bulk bar no longer carries over. |
+| A15 | Organize / lists | Select mode button in list headers for bulk actions | `use/desktop.md` | P | **Present** | ADD-07 (t-misc.js), R7-A15 (t-r7.js), R7-A15m (t-r7.js), R8-A15 (t-r8.js) | Was Different by design. Builders' wave-9 claim confirmed. Next, Inbox, project views and Focus show a Select button in the list header. In select mode every row has a checkbox, a click selects instead of opening, and the bar offers Select all and Done. Bulk Move → Someday applied to the selection. The header Done, Esc and changing lists all end select mode. Ctrl-click still selects. At 400 px (touch, dark) the button is visible, a tap selects, and the bar fits (R7-A15, R7-A15m). The round-7 wart is fixed (builders' W10U-06 confirmed): after a row is picked in select mode, a sidebar click to another list clears the selection and hides the bulk bar, and so does the Back button (R8-A15). |
 | A16 | Capture | Mindwtr token meanings out of the box: #tag, +Project, !Area, %Person (rows 2–5 were tested with the Mindwtr syntax selected) | `start/getting-started.md` | P | **Present** | R2-A16 (t-r2.js), R2-A16b (t-r2.js), EXT-01 (x-extra.js), EXT-02 (x-extra.js) |  |
 | A17 | Organize / lists | Drop a task on Calendar in the sidebar to open the calendar (today) with the task in hand for scheduling | `use/desktop.md` | P | **Present** | R2-A17 (t-r2.js), R3-A17 (t-r3.js) |  |
 | A18 | Settings | Open sandbox: a separate sample workspace for screenshots/recordings, with Reset and Exit; edits never sync or touch the real library | `data-sync/diagnostics-logs.md` | P | **Present** | R3-A18 (superseded) (t-r3.js), R4-A18 (t-r4.js), R5-A18 (t-r5.js), R6-A18 (t-r6.js) | Sandbox flow as in round 4 (R4-A18). The samples have checklists. The round-5 gap is fixed: with the UI in de/fr/es/ru/zh-CN the sample projects and all 22 sample tasks are localised ("Die Küche auffrischen", "翻新厨房"), as Mindwtr does for the same five languages (R6-A18). |
@@ -530,13 +538,16 @@ Not verified here: real OpenAI / Anthropic / Gemini endpoints and their CORS rul
 | A21 | Projects & sections | Duplicate task: fresh copy keeps fields and checked checklist items; done source → copy in Inbox; out of Focus; own recurrence series | `use/reusable-lists.md` | P | **Present** | R5-A21 (t-r5.js), R6-A21 (t-r6.js) | As in round 5 (R5-A21). The wave-7 differences are fixed: a file attachment stays with the original, checklist items get new ids and keep their checked state, and links are still copied. Completed rows in History show a copy button on hover; clicking it makes an open Inbox copy (R6-A21). |
 | A22 | Projects & sections | Reset checklist: unchecks every item in place and reopens a done task | `use/reusable-lists.md` | P | **Present** | R5-A22 (t-r5.js) | Task menu → Reset checklist unchecks every item, updates the same task and reopens a done task (R5-A22). |
 | A23 | Projects & sections | Reorder checklist items with a drag handle (text and checkmark move with the item) | `use/reusable-lists.md` | P | **Present** | R5-A23 (t-r5.js), R6-A23 (t-r6.js), R7-A23 (t-r7.js) | Drag handle as in round 5 (R5-A23). Wave 7 adds what was missing: a ⋯ menu on every item with Move to top / Move to bottom / Add item below (the checkmark moves with the item). Alt+Shift+↑/↓ move an item to the top or bottom. Alt+Enter adds an item below, focus goes into it, and an added item left empty disappears when you leave it. The order is kept after reload (R6-A23). The round-6 wart is fixed: Alt+Enter followed by Esc closes the panel and the empty item is removed. An item with text typed before Esc is kept, also after a reload (R7-A23, W9U-12 claim confirmed). |
-| A24 | Settings | Settings search box (type to find a setting; Enter opens its page and highlights the row) | `docs/feature-map/desktop.md (Settings search)` | new | **Present (fixed)** | R7-A24 ✗ (t-r7.js) | No search box on the Settings pages. Ctrl+K and Quick Open do not find settings: "Text size" and "density" give "No matches" (R7-A24). Users browse 13 categories instead. Wave 10 (W10U-01, W10U-02, W10U-12): a "Search settings" box above the Settings pages lists matching settings, buttons and sections with their category; ↑/↓ and Enter or a click open the category, scroll to the setting, highlight it and focus its control. Ctrl/Cmd+K lists matching settings too ("Setting · Appearance › …"); "Text size" and "density" are found. |
-| A25 | Settings | Text size for the whole interface | `docs/feature-map/desktop.md (Settings › General)` | new | **Present** | R7-A25 (t-r7.js) | Settings → Appearance → Text size (85–135%) scales the whole interface: a row is 139 px at 135% and 93 px at 90%. The choice is kept after a reload; it is a per-device setting (R7-A25). |
-| A26 | Settings | Show task age in rows (Look & Feel setting) | `docs/feature-map/desktop.md (Settings › General)` | new | **Present (fixed)** | R7-A26-27 (t-r7.js) | No "show task age" setting, and a 40-day-old task shows no age in its row (R7-A26-27). Wave 10 (W10U-04): Settings → Appearance → Show task age; open task rows show "3 days old", "5 weeks old" and so on (not done tasks, not tasks added today). |
-| A27 | Settings | Time format setting (12-hour / 24-hour) independent of language | `docs/feature-map/desktop.md (Regional formats)` | new | **Present (fixed)** | R7-A26-27 (t-r7.js) | No 12/24-hour setting. Times follow the browser locale ("Friday 2:30 PM" in en-US); a user cannot pick a 24-hour clock with an English UI (R7-A26-27). Wave 10 (W10U-03): Settings → Appearance → Time format: Follow the language, 12-hour or 24-hour, independent of the language (12-hour also with German). Applies to every time the app formats (rows, task panel, calendar, reminders, history); kept after reload. Native time inputs still follow the device. |
-| A28 | Reminders & notifications | Date-only start/due reminders at a chosen local time (off by default) | `docs/feature-map/desktop.md (#1570)` | new | **Present (fixed)** | R7-A28 (t-r7.js), W10D-01 (app/test/wave10-data.smoke.js) | Wave-9 "Default times" (Settings → General: Due / Start / Planned) give a date set without a time that time. A due date typed in the task panel became 2026-11-17T09:00, and its reminder fired at 09:00 (R7-A28). Mindwtr keeps the task date-only and reminds at the chosen time. In Trellis a task that was already date-only (or one that comes in from import or sync) gets no reminder, and the data changes from date-only to timed. (Wave 10, fixed: Settings → Reminders → "Reminders for dates without a time" — a start or due date without a time reminds at the chosen time on its day; existing, imported and synced date-only tasks included, the date stays date-only, off by default, today and later only — W10D-01 in app/test/wave10-data.smoke.js.) |
-| A29 | Calendar | Calendar "Completed" toggle shows done and archived tasks on their completion day | `docs/feature-map/desktop.md (Calendar)` | new | **Present** | R7-A29 (t-r7.js) | Calendar toolbar → Completed: done and archived tasks appear only while it is on, on their completion day (15 Nov), not on their due date (R7-A29). |
-| A30 | Organize / lists | Bulk selection: Export selected tasks as CSV | `docs/feature-map/desktop.md (Bulk selection)` | new | **Present (fixed)** | R7-A30 (t-r7.js) | The bulk bar has Export CSV. The output holds a header and exactly the selected tasks, in Mindwtr CSV columns (R7-A30). In the plain web page it is copied to the clipboard ("CSV copied") rather than saved as a file; it saves a file only where CAP.downloads exists. Mindwtr saves a file, and Trellis's own Export backup does save a file in the same page. Wave 10 (W10U-07): in a plain browser, the PWA and the apps, bulk Export CSV saves trellis-<date>.csv (header + the selected tasks). In claude.ai it uses the downloads capability, or the clipboard where there is none. |
-| A31 | Sync | Save-failure banner ("Your latest changes could not be saved") with Try again | `docs/feature-map/desktop.md (Save failure banner)` | new | **Present (fixed)** | R7-A31 (t-r7.js) | When saves fail (storage made to throw), a toast says "Couldn't save a change … it retries on your next edit", and the task survives once saving works again (R7-A31). Mindwtr shows a banner that stays, with Try again; Trellis's toast disappears after about 4 s and has no retry button. Wave 10 (W10U-05): a banner "Your latest changes could not be saved" (role=alert) stays, with Try again and Hide. Try again writes every task, project, page and the settings again; while storage still fails it says "Still couldn't save…", and it closes with "Your changes are saved" once a full write works. The next edit retries in the background. |
-| A32 | Platforms | Wearable companion (Apple Watch: capture, Focus, Pomodoro) | `docs/adr/0026-watch-companion-boundary.md; README comparison` | new | **N/A (web)** | — | Watch companion apps need native watchOS/Wear OS code; Trellis has no native watch target. |
-| A33 | Reminders & notifications | Task reminder actions: Complete and Snooze from the reminder | `docs/feature-map/mobile.md (Notification actions)` | new | **Present** | R7-A33 (t-r7.js) | A due reminder shows Done, 10 min, 1 hour, Tomorrow, Open and more. Snooze 10 min hides the alert, which comes back after 10 minutes; Done completes the task (R7-A33). OS-level notification action buttons exist only in the native apps (platform.js registers Done / Snooze / Open); in the page they are in-app alerts. |
+| A24 | Settings | Settings search box (type to find a setting; Enter opens its page and highlights the row) | `docs/feature-map/desktop.md (Settings search)` | M | **Present** | R7-A24 (t-r7.js), R8-A24 (t-r8.js), R8-A24m (t-r8.js) | Builders' wave-10 claim confirmed. A "Search settings" box sits above the Settings pages. Typing "Text size" lists "Text size — Appearance › Font and theme file" first; Enter opens Appearance, scrolls to the row, highlights it and focuses its select. A click on a result works the same ("Reminders for dates without a time" → Reminders). No match says "No settings match". Ctrl+K lists settings too ("density" → "List density · Setting · Appearance"), and Enter there opens the highlighted setting (R8-A24). The results list fits at 400 px in dark mode (R8-A24m). |
+| A25 | Settings | Text size for the whole interface | `docs/feature-map/desktop.md (Settings › General)` | P | **Present** | R7-A25 (t-r7.js) | Settings → Appearance → Text size (85–135%) scales the whole interface: a row is 139 px at 135% and 93 px at 90%. The choice is kept after a reload; it is a per-device setting (R7-A25). |
+| A26 | Settings | Show task age in rows (Look & Feel setting) | `docs/feature-map/desktop.md (Settings › General)` | M | **Present** | R7-A26-27 (t-r7.js), R8-A26 (t-r8.js) | Builders' wave-10 claim confirmed. Appearance → "Show task age" (off by default). Open rows then show "3 days old", "5 weeks old", "13 months old" (at 400 days; years start at 2 years). Nothing is shown for a task added today or for a done task. The setting is kept after a reload (R8-A26). |
+| A27 | Settings | Time format setting (12-hour / 24-hour) independent of language | `docs/feature-map/desktop.md (Regional formats)` | M | **Present** | R7-A26-27 (t-r7.js), R8-A27 (t-r8.js) | Builders' wave-10 claim confirmed. Appearance → Time format: Follow the language / 12-hour / 24-hour. With an en-US UI and 24-hour, the row shows "Today 14:30" (it was "2:30 PM"). The task panel shows 14:30, the calendar shows no 12-hour times, and the choice is kept after a reload. 12-hour also works with a German UI ("Heute 2:30 PM") (R8-A27). Native time inputs follow the device, as the builders say. |
+| A28 | Reminders & notifications | Date-only start/due reminders at a chosen local time (off by default) | `docs/feature-map/desktop.md (#1570)` | Pa | **Present** | R7-A28 (t-r7.js), R8-A28 (t-r8.js) | Builders' wave-10 claim confirmed. Settings → Reminders → "Reminders for dates without a time" is off by default (nothing fires while it is off). With 09:00 set, these all remind at 09:00 on their day: a date-only due date and a date-only start date (both set before the setting was turned on), a task whose date was written directly (as import does), and a task that came in through a sync snapshot. The dates stay date-only. A past-day task does not fire when the setting is turned on, and the "Start dates" switch turns start reminders off (R8-A28). The alerts have the usual Done / Snooze buttons. |
+| A29 | Calendar | Calendar "Completed" toggle shows done and archived tasks on their completion day | `docs/feature-map/desktop.md (Calendar)` | P | **Present** | R7-A29 (t-r7.js) | Calendar toolbar → Completed: done and archived tasks appear only while it is on, on their completion day (15 Nov), not on their due date (R7-A29). |
+| A30 | Organize / lists | Bulk selection: Export selected tasks as CSV | `docs/feature-map/desktop.md (Bulk selection)` | Pa | **Present** | R7-A30 (t-r7.js), R8-A30 (t-r8.js) | Builders' wave-10 claim confirmed. In the plain web page, bulk "Export CSV" now saves trellis-2026-11-16.csv: a header plus exactly the 2 selected tasks, in Mindwtr CSV columns. The toast says "Saved 2 tasks to trellis-2026-11-16.csv" (R8-A30). |
+| A31 | Sync | Save-failure banner ("Your latest changes could not be saved") with Try again | `docs/feature-map/desktop.md (Save failure banner)` | Pa | **Present** | R7-A31 (t-r7.js), R8-A31 (t-r8.js), R8-A31m (t-r8.js) | Builders' wave-10 claim confirmed. When storage throws, a banner (role=alert) says "Your latest changes could not be saved…" with Try again and Hide. It is still there 6 s later. Try again while storage still fails says "Still couldn't save your latest changes". Once storage works, Try again closes the banner and says "Your changes are saved". The task made while saves failed is still there after a reload, without another edit (R8-A31). The banner fits at 400 px in dark mode (R8-A31m). Small wart: a quota error shows the generic "check your storage or connection" text, not the "Storage is full" wording. |
+| A32 | Platforms | Wearable companion (Apple Watch: capture, Focus, Pomodoro) | `docs/adr/0026-watch-companion-boundary.md; README comparison` | N/A | **N/A (web)** | — | Watch companion apps need native watchOS/Wear OS code; Trellis has no native watch target. |
+| A33 | Reminders & notifications | Task reminder actions: Complete and Snooze from the reminder | `docs/feature-map/mobile.md (Notification actions)` | P | **Present** | R7-A33 (t-r7.js) | A due reminder shows Done, 10 min, 1 hour, Tomorrow, Open and more. Snooze 10 min hides the alert, which comes back after 10 minutes; Done completes the task (R7-A33). OS-level notification action buttons exist only in the native apps (platform.js registers Done / Snooze / Open); in the page they are in-app alerts. |
+| A34 | Settings | Sidebar views: hide views you do not use from the sidebar (Look & Feel) | `docs/feature-map/desktop.md (Settings › General, Sidebar)` | new | **Present** | R8-A34 (t-r8.js) | Appearance → "Show in sidebar" has a switch per view (Inbox and Projects always stay). Switching Board off removes it from the sidebar, the board still opens by its address, and the choice is kept after a reload, per device (R8-A34). |
+| A35 | Settings | Calendar system setting (Regional formats): show dates in a non-Gregorian calendar | `docs/feature-map/desktop.md (Settings › General › Regional formats)` | new | **Missing** | R8-A35-36 (t-r8.js) | No calendar-system setting. Settings search finds nothing for "calendar system", "Persian", "Hijri" or "Gregorian" (R8-A35-36). The calendar can only add Chinese lunar dates as a note beside the Gregorian date. |
+| A36 | Settings | Undo notifications switch (turn the Undo toast after complete / delete / move on or off) | `docs/feature-map/desktop.md (Undo; Settings › General › Input)` | new | **Missing** | R8-A35-36 (t-r8.js) | No setting to turn the Undo toast off. The toast with Undo appears after completing a task (row 269), but settings search finds no undo option (R8-A35-36). |
