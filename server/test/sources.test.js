@@ -42,7 +42,7 @@ describe("server-side task sources", () => {
   before(async () => {
     api = await fakeApi();
     now = new Date(2026, 10, 16, 9, 0);
-    h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" }, { clock: () => new Date(now) });
+    h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_SOURCE_ALLOW_HOSTS: "127.0.0.1" /* local fake APIs (SSRF allow-list) */ }, { clock: () => new Date(now) });
   });
   after(async () => { await h.close(); await api.close(); });
   const tasks = async () => (await h.api("GET", "/v1/tasks?all=1&limit=1000")).json.tasks;

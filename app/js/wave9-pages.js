@@ -265,7 +265,22 @@ const Wave9Pages = (() => {
     Object.keys(map).forEach(id => { const g = clone(map[id]); g.id = id; c[id] = g; persistPage(g); });
     if (typeof scheduleRender === "function") scheduleRender();
   }
-  Object.assign(W, { flush, migrate, migrateIfNeeded, replacePages, syncCache, _cache: last });
+  /** A "Merge" restore: the backup's pages join the collection page by page. A page missing here is added, unless this device
+   *  purged it after the backup's copy was saved (its tombstone is newer); a page on both sides keeps the copy with the newer
+   *  updatedAt (a trash or restore counts as an edit). Returns {added, updated, skipped}. */
+  function mergePages(map) {
+    syncCache(); const c = coll(); const tombs = (TS() && TS().meta.get("tombstones", {})) || {}; const st = { added: 0, updated: 0, skipped: 0 };
+    Object.keys(map && typeof map === "object" ? map : {}).forEach(id => {
+      const p = map[id]; if (!p || typeof p !== "object" || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) return;
+      const cur = own(c, id) ? c[id] : null;
+      if (!cur && tombs[id] && tombs[id] >= (Number(p.updatedAt) || 0)) { st.skipped++; return; }
+      if (cur && (Number(cur.updatedAt) || 0) >= (Number(p.updatedAt) || 0)) return;
+      const g = clone(p); g.id = id; c[id] = g; persistPage(g); st[cur ? "updated" : "added"]++;
+    });
+    if ((st.added || st.updated) && typeof scheduleRender === "function") scheduleRender();
+    return st;
+  }
+  Object.assign(W, { flush, migrate, migrateIfNeeded, replacePages, mergePages, syncCache, _cache: last });
   // hooks: settings writes (a sync or restore may bring settings.pages back), sync snapshots (stamp pending edits first), the sweep
   if (typeof persistSettings === "function") persistSettings = (orig => function () { const r = orig.apply(this, arguments); if (!migrating) { try { migrateIfNeeded(); } catch (e) { console.error(e); } } return r; })(persistSettings); // eslint-disable-line no-global-assign
   if (typeof syncLiveState === "function") syncLiveState = (orig => function () { try { flush(); } catch (e) { console.error(e); } return orig.apply(this, arguments); })(syncLiveState); // eslint-disable-line no-global-assign

@@ -105,7 +105,7 @@ function createMcpHandler(service, { integrations = null } = {}) {
         }
         case "trellis_sync_sources": {
           if (!integrations) return toolResult({ error: "task sources aren't available on this server" }, true);
-          if (Array.isArray(args.sources)) await integrations.update(ns, c => { integrations.applyPatch(c, { sources: args.sources }); });
+          if (Array.isArray(args.sources)) { await integrations.checkSources(args.sources); await integrations.update(ns, c => { integrations.applyPatch(c, { sources: args.sources }); }); } // base URLs SSRF-checked
           const r = await integrations.syncSources(ns, { only: Array.isArray(args.ids) ? args.ids : null });
           return toolResult(Object.assign({ ok: true }, r, { sources: integrations.view(await integrations.load(ns)).sources }));
         }

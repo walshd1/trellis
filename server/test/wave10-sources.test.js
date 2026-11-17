@@ -115,7 +115,7 @@ function fakes(stamp) {
 
 describe("W10I-S issue providers on the sync server", () => {
   let h, api, now;
-  before(async () => { api = await fakes(() => new Date(now.getTime() - 30000).toISOString()); now = new Date(2026, 10, 17, 9, 0); h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" }, { clock: () => new Date(now) }); });
+  before(async () => { api = await fakes(() => new Date(now.getTime() - 30000).toISOString()); now = new Date(2026, 10, 17, 9, 0); h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_SOURCE_ALLOW_HOSTS: "127.0.0.1" /* local fake APIs (SSRF allow-list) */ }, { clock: () => new Date(now) }); });
   after(async () => { await h.close(); await api.close(); });
   const tasks = async () => (await h.api("GET", "/v1/tasks?all=1&limit=1000")).json.tasks;
   const bySys = async s => (await tasks()).filter(t => t.ext && t.ext.system === s);

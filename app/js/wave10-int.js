@@ -428,7 +428,23 @@ if (typeof module !== "undefined") module.exports = W10I;
     if (!env().supported()) return IT("pushNoSupport", "This browser can't receive push notifications here. Install Trellis as a web app (Add to Home Screen / Install) from an https address and try again.");
     return "";
   }
-  const labels = () => ({ complete: IT("pushComplete", "Complete"), snooze: IT("pushSnooze", "Snooze 10 min"), due: IT("pushDue", "Due"), starts: IT("pushStarts", "Starts"), planned: IT("pushPlanned", "Planned"), reminder: IT("pushReminder", "Reminder") });
+  const labels = () => ({ complete: IT("pushComplete", "Complete"), snooze: IT("pushSnooze", "Snooze 10 min"), due: IT("pushDue", "Due"), starts: IT("pushStarts", "Starts"), planned: IT("pushPlanned", "Planned"), reminder: IT("pushReminder", "Reminder"), dueToday: IT("pushDueToday", "Due today"), startsToday: IT("pushStartsToday", "Starts today") });
+  /** This device's reminder preferences, which the server applies to what it pushes here (server/src/push-reminders.js). */
+  const pushPrefs = () => { const st = S.settings || {}; const d = st.w10dDateRem; return { remindAtStart: st.remindAtStart !== false, remindAtDue: st.remindAtDue !== false, off: !!st.spvRemOff, dateRem: d && typeof d === "object" && /^\d{2}:\d{2}$/.test(d.time || "") ? { time: d.time, start: d.start !== false, due: d.due !== false } : null }; };
+  /** Re-send this device's subscription when its reminder preferences changed since they were last sent. */
+  async function pushPrefsSync() {
+    const mine = META().get("w10iPush", null); if (!mine || W.busy.push || pushBlocker()) return;
+    const prefs = pushPrefs(); if (JSON.stringify(prefs) === JSON.stringify(mine.prefs || null)) return;
+    try {
+      const reg = await env().registration(); const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null; if (!sub) return;
+      const json = typeof sub.toJSON === "function" ? sub.toJSON() : sub;
+      await api("POST", "/v1/push/subscriptions", { subscription: json, labels: labels(), prefs });
+      META().set("w10iPush", Object.assign({}, mine, { prefs }));
+    } catch (e) { /* tried again on the next settings change or start */ }
+  }
+  W.pushPrefs = pushPrefs; W.pushPrefsSync = pushPrefsSync;
+  if (typeof window.saveSettings === "function") { const prevSave = window.saveSettings; window.saveSettings = function () { const r = prevSave.apply(this, arguments); clearTimeout(W.prefsTimer); W.prefsTimer = setTimeout(pushPrefsSync, 1500); return r; }; }
+  setTimeout(pushPrefsSync, 5000);
   async function pushLoad() { try { const v = await api("GET", "/v1/push"); W.push.subs = v.subscriptions || []; W.push.key = v.publicKey; } catch (e) { W.push.subs = null; W.push.err = errMsg(e); } refresh(); }
   async function pushSubscribe() {
     if (W.busy.push) return; W.busy.push = true; say("push", IT("pushWorking", "Setting up…"));
@@ -443,8 +459,8 @@ if (typeof module !== "undefined") module.exports = W10I;
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(v.publicKey) });
       const json = typeof sub.toJSON === "function" ? sub.toJSON() : sub;
       const name = (navigator.userAgentData && navigator.userAgentData.platform) || (/Android/.test(navigator.userAgent) ? "Android" : /iPhone|iPad/.test(navigator.userAgent) ? "iOS" : /Mac/.test(navigator.userAgent) ? "Mac" : /Windows/.test(navigator.userAgent) ? "Windows" : "Browser");
-      const r = await api("POST", "/v1/push/subscriptions", { subscription: json, label: IT("pushDevice", "{name} web app", { name }), labels: labels() });
-      META().set("w10iPush", { endpoint: json.endpoint, id: r.id, at: Date.now() });
+      const r = await api("POST", "/v1/push/subscriptions", { subscription: json, label: IT("pushDevice", "{name} web app", { name }), labels: labels(), prefs: pushPrefs() });
+      META().set("w10iPush", { endpoint: json.endpoint, id: r.id, at: Date.now(), prefs: pushPrefs() });
       W.push.subs = r.subscriptions; W.push.here = true;
       say("push", IT("pushOn", "Done. Reminders now reach this device even when Trellis is closed."), "ok");
     } catch (e) { say("push", errMsg(e), "err"); }
@@ -516,6 +532,35 @@ if (typeof module !== "undefined") module.exports = W10I;
     };
   }
 
+  /* ---------------- 2b. Jira / OpenProject in the installed web app (audit round 8) ----------------
+     Jira Cloud (API tokens) and OpenProject send no CORS headers for browser requests, so a plain web page can't call them.
+     With a Trellis Sync server connected, the page hands these sources to the server's runner (PATCH /v1/integrations once
+     with the token, then POST /v1/integrations/sources/sync) and a normal sync brings the tasks here. Without one it says
+     plainly that a sync server or the desktop app is needed. The Trellis apps (native fetch) keep calling them directly. */
+  const SERVER_ONLY = { jira: "Jira", openproject: "OpenProject" };
+  const webPage = () => !apps() && !artifact();
+  async function serverRunner(src) {
+    if (!src || !SERVER_ONLY[src.type] || !webPage()) return null;
+    const name = SERVER_ONLY[src.type];
+    const s = await server();
+    if (!s) throw { code: "needs_server", message: IT("needsServer", "{name} doesn't accept requests from a web page. Connect a Trellis Sync server (Settings → Sync) and Trellis syncs {name} through it, or use the Trellis desktop app.", { name }) };
+    const cur = await api("GET", "/v1/integrations");
+    if (cur && cur.sourcesAvailable === false) throw { code: "tool_error", message: IT("srvNoSources", "Your Trellis Sync server can't run task sources yet; update it.") };
+    const mine = { id: src.id, type: src.type, baseUrl: src.baseUrl || undefined, user: src.user || undefined, projectName: src.projectName || undefined, writeBack: !!src.writeBack };
+    if (!src.sentToServer && src.token) mine.token = src.token;
+    const others = ((cur && cur.sources) || []).filter(x => x.id !== src.id).map(x => ({ id: x.id, type: x.type }));
+    await api("PATCH", "/v1/integrations", { sources: others.concat([mine]) });
+    src.sentToServer = true;
+    const res = await api("POST", "/v1/integrations/sources/sync", { ids: [src.id] });
+    const r = ((res && res.results) || []).find(x => x.id === src.id) || {};
+    if (r.error) { const m = /^([a-z_]+):\s*(.*)$/.exec(String(r.error)); throw { code: m ? m[1] : "tool_error", message: m ? m[2] : String(r.error), viaServer: true }; }
+    W.lastServerRun = { id: src.id, at: Date.now() };
+    if (typeof syncNow === "function") { const pv = (META().get("sync", {}) || {}).provider; if (pv) { try { await syncNow(pv); } catch (e) { /* the tasks arrive with the next sync */ } } }
+    return { created: r.created || 0, updated: r.updated || 0, completed: r.completed || 0, reopened: r.reopened || 0, closedRemote: r.closedRemote || 0, reopenedRemote: r.reopenedRemote || 0, unchanged: r.unchanged || 0, conflicts: r.conflicts || 0, viaServer: true };
+  }
+  if (window.GXUI) window.GXUI.serverRunner = serverRunner;
+  W.serverRunner = serverRunner;
+
   /* ---------------- 3. Automation: webhooks, incoming URLs, Slack digest ---------------- */
   const EV = () => ({ "task.created": IT("evCreated", "Task created"), "task.completed": IT("evCompleted", "Task completed"), "task.updated": IT("evUpdated", "Task changed"), "task.deleted": IT("evDeleted", "Task deleted") });
   async function hooksLoad() { W.busy.hooks = true; refresh(); try { W.hooks = await api("GET", "/v1/hooks"); } catch (e) { W.hooks = null; say("hooks", errMsg(e), "err"); } finally { W.busy.hooks = false; refresh(); } }
@@ -541,7 +586,7 @@ if (typeof module !== "undefined") module.exports = W10I;
     const body = { slack: { digest: !!f.digest.checked, time: f.time.value || "08:00" } }; const u = f.url.value.trim(); if (u) body.slack.url = u;
     try { W.hooks = await api("PATCH", "/v1/hooks", body); f.url.value = ""; say("hooks", IT("slackSaved", "Slack digest saved."), "ok"); } catch (e) { say("hooks", errMsg(e), "err"); }
   };
-  ACT["w10i-slack-now"] = async () => { try { const r = await api("POST", "/v1/hooks/slack/test"); say("hooks", r.ok ? IT("slackSent", "Digest posted to Slack ({overdue} overdue, {today} today).", r) : IT("slackFail", "Slack didn't accept the digest (HTTP {status}).", r), r.ok ? "ok" : "err"); } catch (e) { say("hooks", errMsg(e), "err"); } };
+  ACT["w10i-slack-now"] = async () => { try { const r = await api("POST", "/v1/hooks/slack/test"); say("hooks", r.ok ? IT("slackSent", "Digest posted to Slack ({overdue} overdue, {today} today).", r) : r.status ? IT("slackFail", "Slack didn't accept the digest (HTTP {status}).", r) : IT("slackUnreach", "The digest wasn't posted: {e}", { e: r.error || "error" }), r.ok ? "ok" : "err"); } catch (e) { say("hooks", errMsg(e), "err"); } };
   ACT["w10i-slack-off"] = async () => { try { W.hooks = await api("PATCH", "/v1/hooks", { slack: { url: "", digest: false } }); refresh(); } catch (e) { say("hooks", errMsg(e), "err"); } };
   SETTINGS_SECTIONS.push({ id: "w10i-hooks", title: () => IT("hooksTitle", "Automation (Zapier, Make, IFTTT, Slack)"), html: () => {
     const intro = `<p class="muted w10i-small">${esc(IT("hooksHelp", "Your Trellis Sync server can tell other apps when tasks are created, changed or completed (signed webhooks, retried when the other side is down), take new tasks from them through a private address, and post a daily digest to a Slack channel. Recipes: docs/automation.md."))}</p>`;

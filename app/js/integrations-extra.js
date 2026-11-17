@@ -756,6 +756,7 @@ if (typeof module !== "undefined") module.exports = GX;
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "gx-cal": "calendar", "gx-feeds": "calendar", "gx-ms": "integrations", "gx-sources": "integrations", "gx-auto": "sync" });
   function errText(e, service) {
     const c = e && e.code;
+    if (c === "needs_server") return String((e && e.message) || IT("errNeedsServer", "{service} can't be reached from a web page. Connect a Trellis Sync server (Settings → Sync), or use the Trellis desktop app.", { service }));
     if (c === "no_mcp") return IT("errNoMcp", "{service} works through your claude.ai connector. Open this page in claude.ai.", { service });
     if (c === "no_network") return direct() ? IT("errNet", "Couldn't reach {service}. Check the connection and try again.", { service }) : IT("errNetPage", "This page can't reach {service} directly. Use the Trellis apps, or let your Trellis Sync server fetch it.", { service });
     if (c === "needs_reauth") return IT("errAuth", "{service} refused the sign-in. Sign in again or paste a new token.", { service });
@@ -909,6 +910,7 @@ if (typeof module !== "undefined") module.exports = GX;
   }
   async function syncSource(src) {
     const def = GX.SOURCES[src.type]; if (!def) return null;
+    if (typeof W.serverRunner === "function") { const viaServer = await W.serverRunner(src); if (viaServer) return viaServer; } // Jira / OpenProject on a web page: the sync server runs them (js/wave10-int.js)
     const o = { fetch: net() };
     if (def.graph) o.auth = authFor("gxMs", "microsoft");
     const p = Object.assign({}, src, def.graph && acct("gxMs").graphBase ? { graphBase: acct("gxMs").graphBase } : {});

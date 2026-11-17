@@ -12,6 +12,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { sendMail } = require("./smtp");
+const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const T = require("./trellis");
 const { HttpError } = T;
 let GX = null;
@@ -87,7 +88,23 @@ function digestText(d, snapshot, publicUrl) {
   return parts.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n");
 }
 
-function createIntegrations({ store, service, config, clock = () => new Date(), fetchImpl = (typeof fetch === "function" ? fetch : null), logger = null, smtp = null }) {
+function createIntegrations({ store, service, config, clock = () => new Date(), fetchImpl = null, logger = null, smtp = null, lookup = null }) {
+  // Task-source requests (the base URL is the user's: a self-hosted Jira, Gitea, GitLab …) go through the SSRF-safe
+  // fetcher (src/safe-fetch.js): every request resolves and checks the host, pins the connection to the checked address
+  // and re-checks each redirect hop. TRELLIS_SYNC_SOURCE_ALLOW_HOSTS lists trackers an operator allows on a private
+  // network. fetchImpl is a test seam only (the app passes none).
+  const safe = createSafeFetch({ allowHosts: config.sourceAllowHosts || [], allowEnv: "TRELLIS_SYNC_SOURCE_ALLOW_HOSTS", redirect: "follow", timeoutMs: 30000, maxBytes: 20 * 1024 * 1024, agent: "TrellisSync-sources", lookup: lookup || undefined });
+  fetchImpl = fetchImpl || safe.fetch;
+  /** Check the base URLs of sources about to be saved (also checked again on every request). → throws HttpError(400). */
+  async function checkSources(list) {
+    for (const s of Array.isArray(list) ? list : []) {
+      const raw = s && s.baseUrl ? String(s.baseUrl).trim() : "";
+      if (!raw) continue;
+      let u; try { u = safe.checkSyntax(raw, { what: "baseUrl" }); } catch (e) { throw new HttpError(400, e.message); }
+      try { await safe.vet(u, { what: "baseUrl" }); }
+      catch (e) { if (isBlocked(e)) throw new HttpError(400, "the source's baseUrl is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)"); }
+    }
+  }
   const file = ns => path.join(store.nsDir(ns), "integrations.json");
   async function load(ns) {
     try { return Object.assign(DEFAULT(), JSON.parse(await fsp.readFile(file(ns), "utf8"))); }
@@ -246,7 +263,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   async function route(req, res, { seg, M, ns, readJson, send }) {
     if (seg.length === 1) {
       if (M === "GET") return send(res, 200, view(await load(ns)));
-      if (M === "PATCH" || M === "PUT") { const body = await readJson(req, config.maxJsonBody); const c = await update(ns, cc => applyPatch(cc, body)); return send(res, 200, view(c)); }
+      if (M === "PATCH" || M === "PUT") { const body = await readJson(req, config.maxJsonBody); if (body && Array.isArray(body.sources)) await checkSources(body.sources); const c = await update(ns, cc => applyPatch(cc, body)); return send(res, 200, view(c)); }
       throw new HttpError(405, "method not allowed");
     }
     if (seg[1] === "email" && seg[2] === "test" && M === "POST") return send(res, 200, await testMail(ns));
@@ -281,7 +298,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { route, tick, start, stop, load, update, applyPatch, syncSources, sendDigest, testMail, view, digestOf, reminderTimes };
+  return { route, tick, start, stop, load, update, applyPatch, checkSources, syncSources, sendDigest, testMail, view, digestOf, reminderTimes };
 }
 
 module.exports = { createIntegrations, digestOf, reminderTimes, SOURCE_TYPES };

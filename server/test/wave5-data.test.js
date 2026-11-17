@@ -137,7 +137,7 @@ describe("W5S-05 Microsoft To Do / Planner two-way on the server", () => {
     });
     return new Promise(r => server.listen(0, "127.0.0.1", () => r({ base: `http://127.0.0.1:${server.address().port}`, calls, todo, planner, close: () => new Promise(c => server.close(c)) })));
   }
-  before(async () => { api = await fake(); now = new Date(2026, 10, 16, 9, 0); h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" }, { clock: () => new Date(now) }); });
+  before(async () => { api = await fake(); now = new Date(2026, 10, 16, 9, 0); h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_SOURCE_ALLOW_HOSTS: "127.0.0.1" /* local fake APIs (SSRF allow-list) */ }, { clock: () => new Date(now) }); });
   after(async () => { await h.close(); await api.close(); });
   const tasks = async () => (await h.api("GET", "/v1/tasks?all=1&limit=1000")).json.tasks;
 

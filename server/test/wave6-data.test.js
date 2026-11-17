@@ -93,7 +93,7 @@ describe("W6S-02 Planner default plan on the server: new Trellis tasks are creat
     });
     await new Promise(r => server.listen(0, "127.0.0.1", r));
     api = { base: `http://127.0.0.1:${server.address().port}`, planner, calls, close: () => new Promise(c => server.close(c)) };
-    now = new Date(2026, 10, 16, 9, 0); h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" }, { clock: () => new Date(now) });
+    now = new Date(2026, 10, 16, 9, 0); h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_SOURCE_ALLOW_HOSTS: "127.0.0.1" /* local fake APIs (SSRF allow-list) */ }, { clock: () => new Date(now) });
   });
   after(async () => { await h.close(); await api.close(); });
   test("planId/bucketId are kept on the source; create and delete reach Planner", async () => {

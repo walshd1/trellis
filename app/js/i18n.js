@@ -5678,6 +5678,10 @@ const I18n = (() => {
     "w10i.idxUse": "Use this catalogue",
     "w10i.idxReset": "Built-in catalogue",
     /* w10i:end */
+    /* r8push:begin */
+    "w10i.pushDueToday": "Due today",
+    "w10i.pushStartsToday": "Starts today",
+    /* r8push:end */
   };
   const LOCALES = { en: EN };
   let lang = "en";

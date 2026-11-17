@@ -1163,7 +1163,10 @@ ${text.slice(0, 6000)}`;
     const r = Importers.mergeBackupWithStats(clone(exportObj()), clone(Object.assign({}, d, { settings: undefined })));
     const settings = clone(S.settings); if (Array.isArray(r.data.areas)) settings.areas = r.data.areas;
     replaceState(byId(r.data.tasks), byId(r.data.projects || []), settings);
-    afterRestore(`Merged: ${r.stats.added} added, ${r.stats.updated} updated`);
+    // Document pages (slip-box notes included) travel as settings.pages (S.pages since wave 9): merged page by page, newer copy wins
+    const bp = d.settings && d.settings.pages && typeof d.settings.pages === "object" && !Array.isArray(d.settings.pages) ? d.settings.pages : Array.isArray(d.pages) ? byId(d.pages) : null;
+    const ps = bp && window.W9P && W9P.mergePages ? W9P.mergePages(clone(bp)) : { added: 0, updated: 0 };
+    afterRestore(`Merged: ${r.stats.added + ps.added} added, ${r.stats.updated + ps.updated} updated`);
   };
   DO["restore-undo"] = () => {
     const s = FL.snapshot; if (!s) return;

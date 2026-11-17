@@ -54,7 +54,7 @@ function verify(req, rawBody, secret) {
 }
 ```
 
-Webhook addresses must be public `https://` (or `http://`) addresses. A receiver on your own network (`localhost`, `10.x`, `192.168.x` …) only works when the server operator lists it in `TRELLIS_SYNC_HOOK_ALLOW_HOSTS`.
+Webhook addresses must be public `https://` (or `http://`) addresses. A receiver on your own network (`localhost`, `10.x`, `192.168.x` …) only works when the server operator lists it in `TRELLIS_SYNC_HOOK_ALLOW_HOSTS`. The same rule applies to the Slack digest and Web Push endpoints. The server checks the address's DNS when you save it and again before every delivery (a name that later points at a private address is refused), connects only to the address it checked, and does not follow redirects. A delivery that could not reach its target shows "the address could not be reached", without details.
 
 ### Zapier
 

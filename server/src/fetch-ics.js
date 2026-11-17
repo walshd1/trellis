@@ -21,45 +21,8 @@ const https = require("node:https");
 const dns = require("node:dns");
 const net = require("node:net");
 const { HttpError } = require("./http-util");
-
-function v4Blocked(ip) {
-  const p = ip.split(".").map(Number);
-  if (p.length !== 4 || p.some(n => !(n >= 0 && n <= 255))) return true;
-  const [a, b, c] = p;
-  return a === 0 || a === 10 || a === 127 || a >= 224 // this-network, private, loopback, multicast + reserved + broadcast
-    || (a === 100 && b >= 64 && b <= 127) // CGNAT
-    || (a === 169 && b === 254) // link-local (cloud metadata)
-    || (a === 172 && b >= 16 && b <= 31)
-    || (a === 192 && b === 168)
-    || (a === 192 && b === 0 && (c === 0 || c === 2)) // IETF protocol assignments, TEST-NET-1
-    || (a === 192 && b === 88 && c === 99) // 6to4 relay
-    || (a === 198 && (b === 18 || b === 19)) // benchmarking
-    || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113); // TEST-NET-2/3
-}
-function expand6(ip) {
-  let s = ip.toLowerCase().split("%")[0];
-  const v4 = /(\d+\.\d+\.\d+\.\d+)$/.exec(s);
-  if (v4) { const p = v4[1].split(".").map(Number); s = s.slice(0, -v4[1].length) + ((p[0] << 8) | p[1]).toString(16) + ":" + ((p[2] << 8) | p[3]).toString(16); }
-  const [h, t] = s.split("::"); const hp = h ? h.split(":") : [], tp = t !== undefined && t ? t.split(":") : [];
-  const fill = t !== undefined ? Array(8 - hp.length - tp.length).fill("0") : [];
-  return hp.concat(fill, tp).map(x => parseInt(x || "0", 16));
-}
-function v6Blocked(ip) {
-  const w = expand6(ip); if (w.length !== 8 || w.some(n => !(n >= 0 && n <= 0xffff))) return true;
-  const v4of = (hi, lo) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
-  if (w.slice(0, 7).every(n => n === 0)) return true; // :: and ::1 (and ::/96 compat)
-  if (w.slice(0, 5).every(n => n === 0) && w[5] === 0xffff) return v4Blocked(v4of(w[6], w[7])); // ::ffff:a.b.c.d
-  if (w[0] === 0x64 && w[1] === 0xff9b) return v4Blocked(v4of(w[6], w[7])); // NAT64
-  if (w[0] === 0x2002) return v4Blocked(v4of(w[1], w[2])); // 6to4
-  if ((w[0] & 0xfe00) === 0xfc00) return true; // ULA fc00::/7
-  if ((w[0] & 0xffc0) === 0xfe80 || (w[0] & 0xffc0) === 0xfec0) return true; // link-local, site-local
-  if ((w[0] & 0xff00) === 0xff00) return true; // multicast
-  if (w[0] === 0x2001 && w[1] === 0xdb8) return true; // documentation
-  if (w[0] === 0x2001 && w[1] === 0) return true; // Teredo
-  if (w[0] === 0x100 && w[1] === 0 && w[2] === 0 && w[3] === 0) return true; // discard-only
-  return false;
-}
-function ipBlocked(ip) { const f = net.isIP(ip); return f === 4 ? v4Blocked(ip) : f === 6 ? v6Blocked(ip) : true; }
+// Address checks, DNS vetting and connection pinning are shared with every other outgoing request (src/safe-fetch.js).
+const { createSafeFetch, ipBlocked, pinnedLookup, isBlocked } = require("./safe-fetch");
 
 /** Validate a feed URL → URL object, or throw HttpError(400). */
 function checkUrl(raw, what = "calendar") {
@@ -81,18 +44,13 @@ function createIcsFetcher(config = {}, deps = {}) {
   const maxBytes = config.icsFetchMaxBytes || 5 * 1024 * 1024;
   const allow = new Set((config.icsFetchAllowHosts || []).map(h => String(h).toLowerCase()));
 
+  const safe = createSafeFetch({ lookup, allowHosts: config.icsFetchAllowHosts || [] });
   async function resolve(u, what = "calendar") {
-    const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-    const allowed = allow.has(host);
-    let addrs;
-    if (net.isIP(host)) addrs = [{ address: host, family: net.isIP(host) }];
-    else {
-      if (host === "localhost" || host.endsWith(".localhost") || !host.includes(".")) { if (!allowed) throw new HttpError(403, "that address is on a private network"); }
-      try { addrs = await lookup(host); } catch (e) { throw new HttpError(502, `the ${what}'s host name could not be found`); }
+    try { return await safe.vet(u, { what }); }
+    catch (e) {
+      if (isBlocked(e)) throw new HttpError(403, "that address is on a private network");
+      throw new HttpError(502, `the ${what}'s host name could not be found`);
     }
-    if (!addrs || !addrs.length) throw new HttpError(502, `the ${what}'s host name could not be found`);
-    if (!allowed && addrs.some(a => ipBlocked(a.address))) throw new HttpError(403, "that address is on a private network");
-    return addrs[0];
   }
 
   function once(u, addr, deadline, o = {}) {
@@ -103,7 +61,7 @@ function createIcsFetcher(config = {}, deps = {}) {
       const req = mod.request({
         protocol: u.protocol, hostname: u.hostname.replace(/^\[|\]$/g, ""), port: u.port || undefined, path: u.pathname + u.search, method: "GET",
         servername: net.isIP(u.hostname) ? undefined : u.hostname,
-        lookup: (h, o, cb) => (o && o.all ? cb(null, [{ address: addr.address, family: addr.family }]) : cb(null, addr.address, addr.family)), // pinned
+        lookup: pinnedLookup(addr), agent: false, // pinned to the checked address
         headers: { Accept: o.accept || "text/calendar, text/plain;q=0.8, */*;q=0.5", "User-Agent": o.agent || "TrellisSync-calendar-fetch", "Accept-Encoding": "identity" },
         timeout: left,
       }, res => {

@@ -5723,5 +5723,7 @@
   "w10i.idxPh": "Catalogue address (JSON index); empty: the built-in one",
   "w10i.idxLbl": "Catalogue address",
   "w10i.idxUse": "Use this catalogue",
-  "w10i.idxReset": "Built-in catalogue"
+  "w10i.idxReset": "Built-in catalogue",
+  "w10i.pushDueToday": "Due today",
+  "w10i.pushStartsToday": "Starts today"
 }

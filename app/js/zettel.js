@@ -61,8 +61,8 @@ const ZettelCore = (() => {
         const inner = m[1].trim(); const pm = /^page:([A-Za-z0-9_-]+)/.exec(inner);
         if (pm) { out.push({ kind: "page", ref: pm[1] }); continue; }
         if (SKIP.test(inner)) continue;
-        const base = inner.split("|")[0].trim(); const sp = base.indexOf(" ");
-        out.push({ kind: "wiki", inner: base, first: sp < 0 ? base : base.slice(0, sp), rest: sp < 0 ? "" : base.slice(sp + 1).trim() });
+        const bar = inner.indexOf("|"); const base = (bar < 0 ? inner : inner.slice(0, bar)).trim(); const sp = base.indexOf(" ");
+        out.push({ kind: "wiki", inner: base, first: sp < 0 ? base : base.slice(0, sp), rest: sp < 0 ? "" : base.slice(sp + 1).trim(), alias: bar < 0 ? "" : inner.slice(bar + 1).trim() });
       }
     });
     return out;
@@ -100,6 +100,20 @@ const ZettelCore = (() => {
     if ((m = /^(.*?)\s+(\d{12,14})$/.exec(n))) return { id: m[2], title: m[1].trim() };
     if ((m = /^(\d{1,6}(?:[a-z]+\d*)+|\d{1,6})\s+(.+)$/.exec(n)) && isLuhmann(m[1])) return { id: m[1], title: m[2].trim() };
     return { id: "", title: n };
+  }
+  /** Zettlr's default ID (pattern %Y%M%D%h%m%s, found with the regex (\d{14})) written anywhere in the text, e.g. a line
+   * "20231105143012" or "@ID:20231105143012". Links, code and link targets are skipped, as Zettlr does. "" when none. */
+  function bodyId(text) {
+    const s = String(text || "").replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]*`|\[\[[^\]\n]*\]\]|\]\([^)\n]*\)/g, " ");
+    const m = /(?<![\p{L}\p{N}_])(\d{14})(?!\p{N})/u.exec(s); return m ? m[1] : "";
+  }
+  /** Apply fn(inner) to every [[inner]] / ![[inner]] outside code; fn returns the new inner text, or null to keep the link. */
+  function mapLinks(body, fn) {
+    let code = false;
+    return String(body || "").split("\n").map(ln => {
+      if (/^\s*```/.test(ln)) { code = !code; return ln; } if (code) return ln;
+      return ln.split(/(`[^`\n]*`)/).map((seg, i) => (i % 2 ? seg : seg.replace(/(!?)\[\[([^\]\n]+)\]\]/g, (all0, bang, inner) => { const r = fn(inner, bang); return r == null ? all0 : bang + "[[" + r + "]]"; }))).join("");
+    }).join("\n");
   }
   /** Tag counts per path for nested tags: "a/b" counts for "a" and "a/b". tagsOfNote: string[][] → {path: count}. */
   function tagCounts(tagsOfNote) {
@@ -154,7 +168,7 @@ const ZettelCore = (() => {
     }
     return { x, y };
   }
-  return { tsId, isLuhmann, lhParent, lhNext, lhBranch, nextLetters, seqId, branchId, natCmp, parseLinks, hashtags, frontMatter, parseFileName, tagCounts, layout };
+  return { tsId, isLuhmann, lhParent, lhNext, lhBranch, nextLetters, seqId, branchId, natCmp, parseLinks, hashtags, frontMatter, parseFileName, bodyId, mapLinks, tagCounts, layout };
 })();
 
 const Zettel = (() => {
@@ -197,7 +211,7 @@ const Zettel = (() => {
   const titleOf = p => AFP.titleOf(p);
   const plain = md => String(md || "").replace(/\[\[page:[^|\]]*\|?([^\]]*)\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, "$1").replace(/```[\s\S]*?```/g, " ").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s\^[a-z0-9]{4,12}$/gm, "");
   /** Plain text for previews, with [[ID]] links shown as the linked note's title. */
-  const plainR = md => plain(String(md || "").replace(/\[\[([^\]\n]+)\]\]/g, m => { const l = C.parseLinks(m)[0]; const q = l && l.kind === "wiki" && IX ? IX.resolve(l) : null; return q ? (l.rest || titleOf(q)) : m; }));
+  const plainR = md => plain(String(md || "").replace(/\[\[([^\]\n]+)\]\]/g, m => { const l = C.parseLinks(m)[0]; const q = l && l.kind === "wiki" && IX ? IX.resolve(l) : null; return q ? (l.alias || l.rest || titleOf(q)) : m; }));
   const words = md => (window.AFE && AFE.stats ? AFE.stats(md).words : (plain(md).match(/\S+/g) || []).length);
   let IX = null, IXK = "";
   /** Index of the open workspace's notes: by note ID / page id / title, links out and in, tags. Rebuilt when a note changes. */
@@ -205,14 +219,15 @@ const Zettel = (() => {
     const ns = notes(); let sum = 0; ns.forEach(p => { sum = (sum + (p.updatedAt || 0)) % 1e15; });
     const key = ns.length + ":" + sum + ":" + activeWs();
     if (IX && key === IXK) return IX;
-    const byZk = new Map(), byPid = new Map(), byTitle = new Map(), out = new Map(), inn = new Map(), tags = new Map();
+    const byZk = new Map(), byPid = new Map(), byTitle = new Map(), byAlias = new Map(), out = new Map(), inn = new Map(), tags = new Map();
     ns.forEach(p => { byZk.set(String(p.zk.id), p); byPid.set(p.id, p); const t = titleOf(p).toLowerCase(); if (!byTitle.has(t)) byTitle.set(t, p); out.set(p.id, new Set()); inn.set(p.id, new Set()); });
-    const resolve = l => (l.kind === "page" ? byPid.get(l.ref) : byZk.get(l.first) || byZk.get(l.inner) || byTitle.get(l.inner.toLowerCase()) || null);
+    ns.forEach(p => { (Array.isArray(p.zk.aliases) ? p.zk.aliases : []).forEach(a => { const k = String(a || "").trim().toLowerCase(); if (k && !byAlias.has(k)) byAlias.set(k, p); }); }); // front-matter aliases (Obsidian)
+    const resolve = l => (l.kind === "page" ? byPid.get(l.ref) : byZk.get(l.first) || byZk.get(l.inner) || byTitle.get(l.inner.toLowerCase()) || byAlias.get(l.inner.toLowerCase()) || null);
     ns.forEach(p => {
       C.parseLinks(p.body).forEach(l => { const q = resolve(l); if (q && q !== p) { out.get(p.id).add(q.id); inn.get(q.id).add(p.id); } });
       tags.set(p.id, [...new Set((Array.isArray(p.zk.tags) ? p.zk.tags.map(t => String(t).toLowerCase().replace(/^#/, "")) : []).concat(C.hashtags(p.body)))].filter(Boolean));
     });
-    IX = { ns, byZk, byPid, byTitle, out, inn, tags, resolve }; IXK = key; W.indexBuilds = (W.indexBuilds || 0) + 1;
+    IX = { ns, byZk, byPid, byTitle, byAlias, out, inn, tags, resolve }; IXK = key; W.indexBuilds = (W.indexBuilds || 0) + 1;
     return IX;
   }
   W.index = index;
@@ -336,6 +351,48 @@ const Zettel = (() => {
   }
   W.splitText = splitText; W.merge = merge;
 
+  /* ---------- rename: [[Old title]] links follow the note (Obsidian behaviour) ---------- */
+  const LSKIP = /^(page:|view:|task:|project:|toc$)/i;
+  /** After note `pid` was renamed from `oldTitle`, rewrite [[Old title]], [[Old title|alias]] and [[Old title#heading]] links in every
+   * page to the new title ([[ID Title]] when the new title has characters a link can't hold). Links that resolve by ID, and the old
+   * title while another note still has it, are left alone. Returns {count, changes, undo} or null; o.toast shows an Undo toast. */
+  function renameLinks(pid, oldTitle, o = {}) {
+    const p = AFP.get(pid); if (!isNote(p)) return null;
+    const from = String(oldTitle || "").trim(), raw = String(p.title || "").trim(); if (!from || !raw || from === raw) return null;
+    IXK = ""; const ix = index(); const lf = from.toLowerCase();
+    if (ix.ns.some(q => q !== p && titleOf(q).trim().toLowerCase() === lf) || (ix.byAlias.get(lf) && ix.byAlias.get(lf) !== p)) return null; // those links now mean another note
+    const to = /[[\]|#^\n]/.test(raw) ? `${p.zk.id} ${raw.replace(/[[\]|#^\n]/g, " ").replace(/\s+/g, " ").trim()}` : raw;
+    let count = 0; const changes = [];
+    allRecords().forEach(g => {
+      if (!g || !g.id || typeof g.body !== "string" || !g.body.includes("[[")) return;
+      const nb = C.mapLinks(g.body, inner => {
+        const bar = inner.indexOf("|"); const tgt = bar < 0 ? inner : inner.slice(0, bar); const hash = tgt.indexOf("#");
+        const base = (hash < 0 ? tgt : tgt.slice(0, hash)).trim(); if (base.toLowerCase() !== lf || LSKIP.test(base)) return null;
+        if (ix.byZk.get(base) || ix.byZk.get(base.split(" ")[0])) return null; // resolves by ID, not by title
+        count++; return to + (hash < 0 ? "" : tgt.slice(hash).trimEnd()) + (bar < 0 ? "" : inner.slice(bar));
+      });
+      if (nb !== g.body) changes.push({ id: g.id, before: g.body, after: nb });
+    });
+    if (!changes.length) return { count: 0, changes, undo: () => {} };
+    changes.forEach(c => AFP.update(c.id, { body: c.after }, true)); IXK = "";
+    const undo = () => {
+      changes.forEach(c => { const g = AFP.get(c.id); if (g && g.body === c.after) AFP.update(c.id, { body: c.before }, true); });
+      const q = AFP.get(pid); if (q && String(q.title || "").trim() === raw) AFP.update(pid, { title: String(oldTitle) }); else if (window.W9P && W9P.flush) W9P.flush();
+      IXK = ""; if (typeof scheduleRender === "function") scheduleRender();
+    };
+    if (o.toast) toast(IT("renamedLinks", "{count, plural, one {Updated # link} other {Updated # links}} to “{title}”.", { count, title: raw }), undo);
+    return { count, changes, undo };
+  }
+  /** Rename a note and rewrite [[Title]] links to it. */
+  function renameNote(pid, title, o = {}) { const p = AFP.get(pid); if (!isNote(p)) return null; const old = p.title || ""; AFP.update(pid, { title: String(title || "").slice(0, 300) }); return renameLinks(pid, old, o); }
+  W.renameLinks = renameLinks; W.renameNote = renameNote;
+  // the title field: remember the title when it gets focus, rewrite links once the edit is done (blur, Enter, leaving the page)
+  let renPend = null;
+  const commitRename = () => { const r = renPend; renPend = null; if (!r) return; const p = AFP.get(r.pid); if (p && String(p.title || "").trim() !== String(r.title).trim()) renameLinks(r.pid, r.title, { toast: true }); };
+  document.addEventListener("focusin", e => { const el = e.target; const id = el && el.dataset && el.dataset.afpTitle; if (!id) return; if (renPend && renPend.pid !== id) commitRename(); const p = AFP.get(id); if (isNote(p) && !renPend) renPend = { pid: id, title: p.title || "" }; }, true);
+  document.addEventListener("focusout", e => { const el = e.target; const id = el && el.dataset && el.dataset.afpTitle; if (id && renPend && renPend.pid === id) setTimeout(() => { const a = document.activeElement; if (!(a && a.dataset && a.dataset.afpTitle === id)) commitRename(); }, 0); }, true);
+  AFTER.push(() => { if (!renPend) return; const a = document.activeElement; if (!(a && a.dataset && a.dataset.afpTitle === renPend.pid)) commitRename(); });
+
   /* ---------- tasks bridge ---------- */
   /** Lines of a note that can become tasks (text outside code, without block tokens). */
   function taskLines(body) {
@@ -353,36 +410,79 @@ const Zettel = (() => {
 
   /* ---------- import / export ---------- */
   const TYPE_ALIASES = { fleeting: "fleeting", inbox: "fleeting", literature: "literature", lit: "literature", source: "literature", reference: "literature", permanent: "permanent", main: "permanent", evergreen: "permanent", structure: "structure", index: "structure", hub: "structure", moc: "structure" };
-  /** files: [{name, text}] (Obsidian vault, Zettlr or The Archive folder) → notes. IDs from file names or front matter, tags from
-   * front matter and #tags, [[ID]] / [[ID Title]] / [[Title]] / [[file|alias]] / [t](file.md) links rewritten to [[ID Title]]. */
+  /* Attachments (Obsidian ![[image.png]], ![](img.png), [[file.pdf]]): stored in the note's Markdown as data: URLs, the way
+     the page editor stores an uploaded image or file (2 MB each, like the editor; bigger files stay as text). */
+  const ATT_MAX = 2 * 1024 * 1024;
+  const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", bmp: "image/bmp", avif: "image/avif", ico: "image/x-icon", pdf: "application/pdf", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", flac: "audio/flac", mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", ogv: "video/ogg" };
+  const extOf = n => ((/\.([A-Za-z0-9]{1,8})$/.exec(String(n)) || [])[1] || "").toLowerCase();
+  const isNoteFile = n => /\.(md|markdown|txt)$/i.test(n);
+  const hiddenPath = n => /(^|\/)(\.|__MACOSX)/.test(n);
+  const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const normPath = p => { const out = []; String(p).split("/").forEach(x => { if (!x || x === ".") return; if (x === "..") out.pop(); else out.push(x); }); return out.join("/"); };
+  /** files: [{name, text}] (Obsidian vault, Zettlr or The Archive folder) plus attachment files [{name, data: Uint8Array}] → notes.
+   * IDs from front matter, file names or (Zettlr) the body; tags and aliases from front matter and #tags; the Folgezettel origin
+   * from branch-of / follows; [[ID]] / [[ID Title]] / [[Title]] / [[Alias]] / [[file|alias]] / [t](file.md) links rewritten to
+   * [[ID Title]]; attachment embeds become data: URLs. W.lastImport = {notes, attachments, skipped}. */
   function importFiles(files) {
-    const taken = takenIds(); const batch = new Set(); const made = []; const byOld = new Map(), byName = new Map(), byTitle = new Map();
-    files.filter(f => /\.(md|markdown|txt)$/i.test(f.name) && !/(^|\/)(\.|__MACOSX)/.test(f.name)).forEach(f => {
+    const taken = takenIds(); const batch = new Set(); const made = []; const byOld = new Map(), byName = new Map(), byTitle = new Map(), byAlias = new Map();
+    files = (files || []).filter(f => f && f.name && !hiddenPath(f.name));
+    files.filter(f => isNoteFile(f.name) && f.text != null).forEach(f => {
       const base = f.name.split("/").pop().replace(/\.(md|markdown|txt)$/i, "");
       const fm = C.frontMatter(f.text); const meta = fm.meta; const fn = C.parseFileName(base);
       let body = fm.body.replace(/^\n+/, ""); let title = String(meta.title || "").trim();
       const h = /^#\s+(.+)\n?/.exec(body); if (h) { if (!title) title = h[1].trim(); if (h[1].trim() === title) body = body.slice(h[0].length).replace(/^\n+/, ""); }
       if (!title) title = fn.title || base;
-      let old = String(meta.id || meta.zettel || fn.id || "").trim(); let id = old;
+      let old = String(meta.id || meta.zettel || fn.id || C.bodyId(body) || "").trim(); let id = old;
       if (!id || taken.has(id) || batch.has(id)) { id = cfg().idStyle === "luhmann" ? nextTopLuhmann(new Set([...taken, ...batch])) : C.tsId(typeof wallNow === "function" ? wallNow() : new Date(), new Set([...taken, ...batch])); }
       batch.add(id);
       const tagv = [].concat(meta.tags || [], meta.keywords || [], meta.tag || []).flatMap(t => String(t).split(/[,\s]+/)).map(t => t.replace(/^#/, "").toLowerCase()).filter(Boolean);
+      const aliases = [...new Set([].concat(meta.aliases || [], meta.alias || []).map(a => String(a).replace(/[[\]|\n]/g, "").trim().slice(0, 300)).filter(Boolean))];
       const tv = String(meta.type || meta.zktype || "").toLowerCase(); let type = TYPE_ALIASES[tv] || "";
       const src = {}; ["author", "year", "url", "page"].forEach(k => { if (meta[k] && !Array.isArray(meta[k])) src[k] = String(meta[k]).slice(0, 300); }); if (meta.source && !Array.isArray(meta.source)) src.title = String(meta.source).slice(0, 300);
       if (!type) type = Object.keys(src).length ? "literature" : "permanent";
-      made.push({ old, id, title, body, tags: [...new Set(tagv)], type, src: Object.keys(src).length ? src : null, base });
+      const upv = meta["branch-of"] || meta.follows; const up = upv && !Array.isArray(upv) ? String(upv).trim() : "";
+      made.push({ old, id, title, body, tags: [...new Set(tagv)], aliases, type, src: Object.keys(src).length ? src : null, base, path: f.name, up, rel: meta["branch-of"] ? "branch" : "seq" });
     });
-    made.forEach(m => { if (m.old) byOld.set(m.old, m); byName.set(m.base.toLowerCase(), m); byTitle.set(m.title.toLowerCase(), m); });
+    made.forEach(m => { if (m.old) byOld.set(m.old, m); byName.set(m.base.toLowerCase(), m); byTitle.set(m.title.toLowerCase(), m); m.aliases.forEach(a => { if (!byAlias.has(a.toLowerCase())) byAlias.set(a.toLowerCase(), m); }); });
+    // attachments: by path and by file name (Obsidian finds ![[name.png]] anywhere in the vault)
+    const atts = files.filter(f => !isNoteFile(f.name) && f.data && f.data.length != null).map(f => ({ path: normPath(f.name), name: f.name.split("/").pop(), data: f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data), type: f.type || MIME[extOf(f.name)] || "application/octet-stream", url: null }));
+    const attByName = new Map(); atts.forEach(a => { const k = a.name.toLowerCase(); if (!attByName.has(k)) attByName.set(k, a); });
+    const stats = { notes: 0, attachments: 0, skipped: 0 }; const used = new Set(), big = new Set();
+    const findAtt = (notePath, ref) => {
+      let r = String(ref || "").trim().replace(/^<|>$/g, ""); try { r = decodeURIComponent(r); } catch (e) { /* keep */ }
+      if (!r || /^[a-z][a-z0-9+.-]*:/i.test(r) || isNoteFile(r) || !extOf(r)) return null;
+      const dir = String(notePath).split("/").slice(0, -1).join("/"); const lr = normPath(r).toLowerCase();
+      return atts.find(a => a.path.toLowerCase() === normPath(dir + "/" + r).toLowerCase()) || atts.find(a => a.path.toLowerCase() === lr || a.path.toLowerCase().endsWith("/" + lr)) || attByName.get(r.split("/").pop().toLowerCase()) || null;
+    };
+    const urlOf = a => { if (a.data.length > ATT_MAX) { big.add(a); return null; } used.add(a); if (!a.url) a.url = `data:${a.type};base64,${b64(a.data)}`; return a.url; };
+    const kindOf = a => (/^image\//.test(a.type) ? "image" : /^video\//.test(a.type) ? "video" : /^audio\//.test(a.type) ? "audio" : a.type === "application/pdf" ? "pdf" : "file");
+    const clean = t => String(t).replace(/[[\]\n]/g, "").trim();
+    made.forEach(m => {
+      if (!atts.length) return;
+      m.body = m.body.split("\n").map(ln => {
+        const alone = /^\s*!?\[\[[^\]\n]+\]\]\s*$/.test(ln) || /^\s*!?\[[^\]\n]*\]\([^)\n]+\)\s*$/.test(ln);
+        const embed = (a, label, bang) => { const u = urlOf(a); if (!u) return null; const k = kindOf(a); const nm = clean(label || a.name);
+          if (bang && k === "image") return `![${clean(label || a.name.replace(/\.[^.]+$/, ""))}](${u})`;
+          return alone && bang ? `[${nm}](${u} "${k}")` : `[${nm}](${u})`; };
+        return ln.replace(/(!?)\[\[([^\]\n|#]+)(?:#[^\]\n|]*)?(?:\|([^\]\n]*))?\]\]/g, (all0, bang, inner, alias) => { const a = findAtt(m.path, inner); if (!a) return all0; const lab = alias && !/^\d+(x\d+)?$/.test(alias.trim()) ? alias : ""; return embed(a, lab, !!bang) || all0; })
+          .replace(/(!?)\[([^\]\n]*)\]\(([^)\s]+|<[^>\n]+>)(?:\s+"[^"\n]*")?\)/g, (all0, bang, t, u) => { if (/^data:/i.test(u)) return all0; const a = findAtt(m.path, u); if (!a) return all0; return embed(a, t, !!bang) || all0; });
+      }).join("\n");
+    });
+    stats.attachments = used.size; stats.skipped = big.size;
     made.forEach(m => {
       m.body = m.body.replace(/\[\[([^\]\n|#]+)(?:#[^\]\n|]*)?(?:\|([^\]\n]+))?\]\]/g, (all0, inner, alias) => {
         const s = inner.trim(); if (/^(page|view|task|project):/i.test(s)) return all0; const first = s.split(/\s+/)[0];
-        const q = byOld.get(s) || byOld.get(first) || byName.get(s.toLowerCase()) || byTitle.get(s.toLowerCase()) || (byOld.has(first) ? byOld.get(first) : null);
-        if (!q) return all0; const byId = q.old && (s === q.old || s.startsWith(q.old + " ")); const label = String(alias || (byId ? s.slice(q.old.length).trim() : q.title)).replace(/[[\]|\n]/g, "").trim(); return label ? `[[${q.id} ${label}]]` : `[[${q.id}]]`;
+        const viaAlias = !byOld.get(s) && !byOld.get(first) && !byName.get(s.toLowerCase()) && !byTitle.get(s.toLowerCase()) ? byAlias.get(s.toLowerCase()) : null;
+        const q = byOld.get(s) || byOld.get(first) || byName.get(s.toLowerCase()) || byTitle.get(s.toLowerCase()) || viaAlias || null;
+        if (!q) return all0; const byId = q.old && (s === q.old || s.startsWith(q.old + " ")); const label = String(alias || (byId ? s.slice(q.old.length).trim() : viaAlias ? s : q.title)).replace(/[[\]|\n]/g, "").trim(); return label ? `[[${q.id} ${label}]]` : `[[${q.id}]]`;
       }).replace(/(?<!!)\[([^\]\n]+)\]\(([^)\s]+\.md)\)/gi, (all0, t, u) => { if (/^[a-z]+:/i.test(u)) return all0; let k = u; try { k = decodeURIComponent(u); } catch (e) {} const q = byName.get(k.split("/").pop().replace(/\.md$/i, "").toLowerCase()); return q ? `[[${q.id} ${t.replace(/[[\]|\n]/g, "")}]]` : all0; });
     });
+    // Folgezettel origin: branch-of / follows name an ID of this batch (possibly renumbered) or a note already in the box
+    made.forEach(m => { if (!m.up) return; const q = byOld.get(m.up); m.upId = q ? q.id : taken.has(m.up) ? m.up : ""; if (m.upId === m.id) m.upId = ""; });
     const box = boxPage();
-    const pages = made.map(m => { const p = AFP.create({ title: m.title, body: m.body, parentId: box.id, soon: true }); p.zk = Object.assign({ id: m.id, type: m.type }, m.tags.length ? { tags: m.tags } : {}, m.src ? { src: m.src } : {}); return p; });
+    const pages = made.map(m => { const p = AFP.create({ title: m.title, body: m.body, parentId: box.id, soon: true }); p.zk = Object.assign({ id: m.id, type: m.type }, m.tags.length ? { tags: m.tags } : {}, m.aliases.length ? { aliases: m.aliases } : {}, m.src ? { src: m.src } : {}, m.upId ? { up: m.upId, rel: m.rel } : {}); return p; });
     pages.forEach(p => AFP.update(p.id, { zk: p.zk }, true)); if (window.W9P && W9P.flush) W9P.flush(); IXK = "";
+    stats.notes = pages.length; W.lastImport = stats;
     return pages;
   }
   const safeName = s => String(s || "").replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
@@ -391,6 +491,7 @@ const Zettel = (() => {
     let fm = `---\nid: "${z.id}"\ntitle: "${String(titleOf(p)).replace(/"/g, '\\"')}"\ntype: ${typeOf(p)}\n`;
     if (tags.length) fm += `tags: [${tags.join(", ")}]\n`;
     if (z.src) ["author", "title", "year", "url", "page"].forEach(k => { if (z.src[k]) fm += `${k === "title" ? "source" : k}: "${String(z.src[k]).replace(/"/g, '\\"')}"\n`; });
+    if (Array.isArray(z.aliases) && z.aliases.length) fm += `aliases: [${z.aliases.map(a => `"${String(a).replace(/"/g, '\\"')}"`).join(", ")}]\n`;
     if (z.up) fm += `${z.rel === "branch" ? "branch-of" : "follows"}: "${z.up}"\n`;
     fm += `created: ${new Date(p.createdAt || Date.now()).toISOString()}\n---\n\n`;
     const body = String(p.body || "").replace(/\[\[page:([A-Za-z0-9_-]+)(?:\|([^\]\n]*))?\]\]/g, (m, id, l) => { const q = ix.byPid.get(id); if (q) return `[[${q.zk.id} ${l || titleOf(q)}]]`; const g = AFP.get(id); return g ? (l || titleOf(g)) : l || ""; }).replace(/\[\[(view:[^\]]+|toc)\]\]\n?/g, "");
@@ -610,7 +711,7 @@ const Zettel = (() => {
     let n = 0;
     nodes.forEach(t => {
       const v = t.nodeValue; let h = "", last = 0, hit = false; const re = /\[\[([^\]\n]+)\]\]/g; let m;
-      while ((m = re.exec(v))) { const l = C.parseLinks(m[0])[0]; const q = l && l.kind === "wiki" ? ix.resolve(l) : null; if (!q) continue; hit = true; n++; h += esc(v.slice(last, m.index)) + `<span class="afe-atom zk-atom" contenteditable="false" data-md="${esc(m[0])}" data-act="nav" data-route="page-${esc(q.id)}" data-zk-prev="${esc(q.id)}" title="${esc(q.zk.id)}">${esc(titleOf(q))}</span>`; last = m.index + m[0].length; }
+      while ((m = re.exec(v))) { const l = C.parseLinks(m[0])[0]; const q = l && l.kind === "wiki" ? ix.resolve(l) : null; if (!q) continue; hit = true; n++; h += esc(v.slice(last, m.index)) + `<span class="afe-atom zk-atom" contenteditable="false" data-md="${esc(m[0])}" data-act="nav" data-route="page-${esc(q.id)}" data-zk-prev="${esc(q.id)}" title="${esc(q.zk.id + (l.alias ? " " + titleOf(q) : ""))}">${esc(l.alias || titleOf(q))}</span>`; last = m.index + m[0].length; }
       if (!hit) return; h += esc(v.slice(last)); const tpl = document.createElement("template"); tpl.innerHTML = h; t.replaceWith(tpl.content);
     });
     return n;

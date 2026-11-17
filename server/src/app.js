@@ -16,6 +16,7 @@ const { createCalDav } = require("./caldav");
 const { createIntegrations } = require("./integrations");
 const { createWebApp } = require("./webapp");
 const { createIcsFetcher } = require("./fetch-ics");
+const { createSafeFetch } = require("./safe-fetch"); // SSRF-safe outgoing requests (audit round 8)
 const { createLinkPreview } = require("./link-preview");
 const { createUnsplash } = require("./unsplash");
 const { createW10Int } = require("./w10-int"); // wave 10: Web Push, webhooks, plug-in download
@@ -61,14 +62,15 @@ function createApp(config, opts = {}) {
   const service = createService(store, config, clock);
   const w10d = createW10Data({ service, store, config, clock, logger }); // wraps the service's write paths to send "changed" nudges
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
-  const integrations = createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || (typeof fetch === "function" ? fetch : null) });
+  // Outgoing requests to user-supplied addresses use the SSRF-safe fetcher (src/safe-fetch.js); opts.fetch is a test seam.
+  const integrations = createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const mcp = createMcpHandler(service, { integrations });
   const linkPreview = createLinkPreview(config, icsFetcher); // wave 9: link cards (same SSRF-safe fetch as calendar feeds)
-  const unsplash = createUnsplash(config, { fetchImpl: opts.fetch || (typeof fetch === "function" ? fetch : null) }); // wave 9: operator-key proxy
+  const unsplash = createUnsplash(config, { fetchImpl: opts.fetch || createSafeFetch({ redirect: "follow", timeoutMs: 10000, maxBytes: 5 * 1024 * 1024, agent: "TrellisSync-unsplash", lookup: opts.icsLookup || undefined }).fetch }); // wave 9: operator-key proxy
   const caldav = createCalDav(service, config, clock);
   const webapp = createWebApp(config.webDir || null);
   const broker = createBroker(service, config, clock);
-  const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || (typeof fetch === "function" ? fetch : null) });
+  const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const tokenHashes = config.tokens.map(t => Buffer.from(sha256(t), "hex"));
   const nsSet = new Set(config.tokens.map(sha256));
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);

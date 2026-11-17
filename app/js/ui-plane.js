@@ -854,8 +854,15 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     let scored = palAll().map(it => Object.assign(it, { score: P.fuzzyScore(q, it.label + " " + it.hint) })).filter(it => it.score > 0);
     const wsHint = t => { const n = typeof wsTaskHint === "function" ? wsTaskHint(t) : ""; return n ? " · " + n : ""; }; // js/org-extra.js: "Search all workspaces"
     if (q.trim()) (typeof wsSearchTasks === "function" ? wsSearchTasks() : all()).filter(t => !isDoneStatus(t) || q.length > 2).forEach(t => { const s = P.fuzzyScore(q, t.title); if (s >= 300) scored.push({ group: "Tasks", label: t.title, hint: STATUS[t.status] + wsHint(t), score: s, run: () => openDrawer(t.id) }); });
+    // Exact and prefix label matches rank first (audit round 8: "new project" + Enter ran a settings-search hit from the
+    // Navigate group instead of the "New project" command). Their group moves to the top; inside a group they lead.
+    const qn = q.trim().toLowerCase().replace(/\s+/g, " ");
+    const tier = it => { if (!qn || it.group === "Tasks") return 0; const l = String(it.label || "").trim().toLowerCase().replace(/\s+/g, " "); return l === qn ? 2 : l.startsWith(qn) ? 1 : 0; };
+    scored.forEach(it => { it.tier = tier(it); });
+    const best = g => Math.max(0, ...scored.filter(x => x.group === g).map(x => x.tier));
+    const order = groups.map((g, i) => ({ g, i, t: best(g) })).sort((a, b) => b.t - a.t || a.i - b.i).map(x => x.g);
     const out = [];
-    groups.forEach(g => { out.push(...scored.filter(x => x.group === g).sort((a, b) => b.score - a.score).slice(0, g === "Contextual" && !q.trim() ? 8 : lim)); });
+    order.forEach(g => { out.push(...scored.filter(x => x.group === g).sort((a, b) => b.tier - a.tier || b.score - a.score).slice(0, g === "Contextual" && !q.trim() ? 8 : lim)); });
     return out;
   }
   function palRender(q) {

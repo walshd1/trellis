@@ -15,10 +15,9 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const net = require("node:net");
 const { atomicWrite, sha256 } = require("./store");
 const { readBody, send, HttpError } = require("./http-util");
-const { ipBlocked } = require("./fetch-ics");
+const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const WP = require("./webpush");
 const T = require("./trellis");
 const { digestOf, reminderTimes } = require("./integrations");
@@ -33,9 +32,18 @@ const isDone = t => t.status === "done" || t.status === "archived";
 const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
 const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: [], index: null, log: [] }, slack: { url: "", digest: false, time: "08:00", lastDigest: null, lastError: null } });
 
-function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = (typeof fetch === "function" ? fetch : null), icsFetcher = null }) {
+function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null }) {
   const nsSet = () => new Set(config.tokens.map(sha256));
-  const allowHosts = new Set((config.hookAllowHosts || []).map(h => String(h).toLowerCase()));
+  // Every webhook, Slack and Web Push request goes through the SSRF-safe fetcher (src/safe-fetch.js): the address is
+  // resolved and checked on every delivery, the connection is pinned to the checked address, and redirects are never
+  // followed. TRELLIS_SYNC_HOOK_ALLOW_HOSTS lists receivers an operator allows on a private network (or over plain http).
+  // fetchImpl is a test seam only (the app passes none).
+  const safe = createSafeFetch({ allowHosts: config.hookAllowHosts || [], allowEnv: "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", redirect: "manual", timeoutMs: 10000, maxBytes: 256 * 1024, agent: "TrellisSync-Webhooks/1", lookup: lookup || undefined });
+  fetchImpl = fetchImpl || safe.fetch;
+  /** The one error a caller sees for a delivery that didn't get an HTTP answer: a refused (private) address, a host name
+   *  that doesn't resolve, a refused connection and a timeout all look the same, so nothing about internal services leaks. */
+  const UNREACHABLE = "the address could not be reached";
+  const failure = e => { if (logger && isBlocked(e)) logger.warn("outgoing request refused", { reason: "private address" }); return { ok: false, status: 0, error: UNREACHABLE }; };
   const file = ns => path.join(store.nsDir(ns), "w10i.json");
   async function load(ns) {
     try { const c = Object.assign(DEFAULT(), JSON.parse(await fsp.readFile(file(ns), "utf8"))); c.push = Object.assign(DEFAULT().push, c.push); c.hooks = Object.assign(DEFAULT().hooks, c.hooks); c.slack = Object.assign(DEFAULT().slack, c.slack); return c; }
@@ -78,13 +86,12 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   }
 
   /* ---------- outbound address checks ---------- */
-  function checkTarget(raw, { httpsOnly = false, what = "webhook" } = {}) {
-    let u; try { u = new URL(String(raw || "").trim()); } catch { throw new HttpError(400, `the ${what} address isn't a valid URL`); }
-    const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-    const allowed = allowHosts.has(host);
-    if (u.protocol !== "https:" && !(u.protocol === "http:" && (allowed || !httpsOnly))) throw new HttpError(400, `the ${what} address must start with https://`);
-    if (u.username || u.password) throw new HttpError(400, `the ${what} address can't contain a user name or password`);
-    if (!allowed && (host === "localhost" || host.endsWith(".localhost") || (net.isIP(host) && ipBlocked(host)))) throw new HttpError(400, `the ${what} address is on a private network (allow it with TRELLIS_SYNC_HOOK_ALLOW_HOSTS)`);
+  /** Validate a webhook / Slack / push address when it is saved → normalized URL. Checked again on every delivery,
+   *  since DNS can change. A host name that doesn't resolve right now is accepted (deliveries re-check it). */
+  async function checkTarget(raw, { httpsOnly = false, what = "webhook" } = {}) {
+    let u; try { u = safe.checkSyntax(raw, { httpsOnly, what: `${what} address` }); } catch (e) { throw new HttpError(400, e.message); }
+    try { await safe.vet(u, { what: `${what} address` }); }
+    catch (e) { if (isBlocked(e)) throw new HttpError(400, `the ${what} address is on a private network (allow it with TRELLIS_SYNC_HOOK_ALLOW_HOSTS)`); }
     return u.href;
   }
 
@@ -92,10 +99,10 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   function pushView(c) {
     return { available: !!fetchImpl, publicKey: keys().publicKey, subscriptions: c.push.subs.map(s => ({ id: s.id, label: s.label || null, endpointHost: (() => { try { return new URL(s.endpoint).host; } catch { return ""; } })(), createdAt: s.createdAt, lastOk: s.lastOk || null, lastError: s.lastError || null })) };
   }
-  function cleanSub(body, base) {
+  async function cleanSub(body, base) {
     const s = body && (body.subscription || body);
     if (!s || typeof s.endpoint !== "string" || !s.keys || typeof s.keys.p256dh !== "string" || typeof s.keys.auth !== "string") throw new HttpError(400, "send the browser's PushSubscription as {subscription: {endpoint, keys: {p256dh, auth}}}");
-    const endpoint = checkTarget(s.endpoint, { httpsOnly: true, what: "push service" });
+    const endpoint = await checkTarget(s.endpoint, { httpsOnly: true, what: "push service" });
     if (WP.unb64u(s.keys.p256dh).length !== 65 || WP.unb64u(s.keys.auth).length < 16) throw new HttpError(400, "the subscription keys aren't valid");
     const L = body.labels && typeof body.labels === "object" ? body.labels : {};
     const labels = {}; ["complete", "snooze", "due", "starts", "planned", "reminder"].forEach(k => { if (typeof L[k] === "string" && L[k].trim()) labels[k] = L[k].trim().slice(0, 40); });
@@ -105,8 +112,9 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     const res = { sent: 0, failed: 0, removed: 0 };
     const out = [];
     for (const s of subs) {
-      let r; try { r = await WP.sendPush(s, payload, { vapid: keys(), fetchImpl, now: now.getTime(), ttl: 6 * 3600, topic: payload.tag ? sha256(String(payload.tag)).slice(0, 32) : null }); }
-      catch (e) { r = { ok: false, status: 0, gone: false, error: String(e && e.message || e).slice(0, 120) }; }
+      const pushFetch = (url, init) => fetchImpl(url, Object.assign({}, init, { redirect: "manual", httpsOnly: true }));
+      let r; try { r = await WP.sendPush(s, payload, { vapid: keys(), fetchImpl: pushFetch, now: now.getTime(), ttl: 6 * 3600, topic: payload.tag ? sha256(String(payload.tag)).slice(0, 32) : null }); }
+      catch (e) { r = Object.assign(failure(e), { gone: false }); }
       out.push({ id: s.id, r });
       if (r.ok) res.sent++; else if (r.gone) res.removed++; else res.failed++;
     }
@@ -182,7 +190,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       const r = await fetchImpl(hook.url, { method: "POST", headers, body: item.body, redirect: "manual", signal: AbortSignal.timeout(10000) });
       try { await r.arrayBuffer(); } catch { /* */ }
       return { ok: r.status >= 200 && r.status < 300, status: r.status };
-    } catch (e) { return { ok: false, status: 0, error: String(e && e.message || e).slice(0, 120) }; }
+    } catch (e) { return failure(e); }
   }
   /** Try every queued delivery that is due (first attempts right away, retries on schedule). */
   async function flush(ns, now = clock()) {
@@ -261,7 +269,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
         const next = [];
         for (const h of body.outgoing) {
           const prev = cc.hooks.out.find(x => h && x.id === h.id) || null;
-          const url = h && h.url ? checkTarget(h.url) : prev && prev.url;
+          const url = h && h.url ? await checkTarget(h.url) : prev && prev.url;
           if (!url) throw new HttpError(400, "each webhook needs a url");
           const events = Array.isArray(h.events) ? h.events.filter(e => EVENTS.includes(e)) : prev ? prev.events : EVENTS;
           if (!events.length) throw new HttpError(400, `events must list some of ${EVENTS.join(", ")}`);
@@ -279,7 +287,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       }
       if (body.slack && typeof body.slack === "object") {
         const s = body.slack;
-        if ("url" in s) cc.slack.url = s.url ? checkTarget(s.url, { httpsOnly: true, what: "Slack webhook" }) : "";
+        if ("url" in s) cc.slack.url = s.url ? await checkTarget(s.url, { httpsOnly: true, what: "Slack webhook" }) : "";
         if ("digest" in s) cc.slack.digest = !!s.digest;
         if ("time" in s) { if (!TIME_RE.test(String(s.time))) throw new HttpError(400, "slack.time must be HH:MM"); cc.slack.time = s.time; }
         if (cc.slack.digest && !cc.slack.url) throw new HttpError(400, "set slack.url before turning on the Slack digest");
@@ -316,10 +324,10 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     const c = await load(ns); if (!c.slack.url) throw new HttpError(400, "set the Slack webhook address first");
     const { snapshot } = await service.getPlain(ns);
     const d = digestOf(snapshot, now);
-    let r; try { r = await fetchImpl(c.slack.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: slackText(d, snapshot, config.publicUrl) }), signal: AbortSignal.timeout(10000) }); await r.text(); } catch (e) { r = { status: 0, error: String(e && e.message || e) }; }
+    let r; try { r = await fetchImpl(c.slack.url, { method: "POST", redirect: "manual", httpsOnly: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: slackText(d, snapshot, config.publicUrl) }), signal: AbortSignal.timeout(10000) }); await r.text(); } catch (e) { r = failure(e); }
     const ok = r.status >= 200 && r.status < 300;
     await update(ns, cc => { cc.slack.lastDigest = localDay(now); cc.slack.lastError = ok ? null : r.error || `HTTP ${r.status}`; });
-    return { ok, status: r.status, overdue: d.overdue.length, today: d.today.length };
+    return { ok, status: r.status, error: ok ? null : r.error || `HTTP ${r.status}`, overdue: d.overdue.length, today: d.today.length };
   }
 
   /* ---------- incoming webhooks ---------- */
@@ -365,7 +373,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     if (seg[0] === "push") {
       if (seg.length === 1 && M === "GET") return send(res, 200, pushView(await load(ns)));
       if (seg[1] === "subscriptions" && seg.length === 2 && M === "POST") {
-        const sub = cleanSub(await readJson(req, config.maxJsonBody), base);
+        const sub = await cleanSub(await readJson(req, config.maxJsonBody), base);
         const c = await update(ns, cc => {
           const ex = cc.push.subs.find(s => s.endpoint === sub.endpoint);
           if (ex) Object.assign(ex, sub); else { if (cc.push.subs.length >= 20) throw new HttpError(409, "at most 20 devices"); cc.push.subs.push(Object.assign({ id: crypto.randomUUID(), createdAt: clock().toISOString() }, sub)); }
