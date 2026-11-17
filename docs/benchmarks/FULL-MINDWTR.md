@@ -1,133 +1,153 @@
-# Full benchmark: Trellis vs Mindwtr — round 4
+# Full benchmark: Trellis vs Mindwtr — round 5
 
-- **Tool:** Mindwtr (GTD app; AGPL — docs and source read for behaviour only, nothing copied)
+- **Tool:** Mindwtr (GTD app; AGPL. Docs and source were read for behaviour only; nothing was copied)
 - **Source basis:** docs + code (Mindwtr English docs: start/, use/, data-sync/, import/, power-users/; README)
-- **Date:** 2026-11-17 · **Trellis commit:** `d4d5aea` (branch feat/sync-and-native), tested from a frozen `git archive` copy in `fullbench/mindwtr/tree-d4d5aea/` because the working tree kept changing during the audit (later WIP commits `db27540` and `274a3b7`, "translations for wave-5 strings and 8 more languages in progress", are NOT audited) · round 3 was `124042b`/`d297ac0`, round 2 `e27fa60`, round 1 `103e6cb`
-- **Auditor stance:** independent. The builders' "Present (fixed)" / "Partial (improved)" rows and "Wave 5" notes in `docs/benchmarks/FULL-MINDWTR.md` were treated as unverified. Builders' tests were read for selectors only; every decision rests on the auditor's own tests. No app code or docs changed.
-- **Tests** (`fullbench/mindwtr/`, 284 tests in this round, all run on the `d4d5aea` tree; `pwa/` rebuilt from it): every round-1–3 test re-run — `run.js` with `t-*.js` (round 1) → `results-r4a.json`, `t-r2.js` → `results-r4b.json`, `t-r3.js` → `results-r4r3.json`, `x-extra.js` → `results-r4extra.json`; `server-tests.js` → `results-server.json` (real server); `pwa-tests.js` → `results-pwa.json` (fresh PWA build); `r3-server.js` → `results-r3srv.json` (MCP stdio, Docker layout). New round-4 tests: `t-r4.js` → `results-r4x.json` (browser; real sync-server processes for workspace isolation, insecure HTTP to a VPN-style host name mapped with `--host-resolver-rules`, and server quick-add; Obsidian watch/write-back with a real File System Access directory handle on OPFS served from a local http origin) and `r4-server.js` → `results-r4srv.json` (MCP stdio quick-add style). Decisions: `gen_r4.py` → `rows-r4.json`. Round-3 artefacts kept in `r3keep/`.
+- **Date:** 2026-11-17 · **Trellis commit:** `c5b1d82` (branch feat/sync-and-native), tested from a frozen `git archive` copy in `fullbench/mindwtr/tree-c5b1d82/`. The PWA build `pwa/` was rebuilt from it. Earlier rounds: round 4 `d4d5aea`, round 3 `124042b`/`d297ac0`, round 2 `e27fa60`, round 1 `103e6cb`.
+- **Auditor stance:** independent. Treated as unverified: the builders' "Present (fixed)" rows and "Wave 6" notes in `docs/benchmarks/FULL-MINDWTR.md`, and the fix in commit 7d67c22. Builders' tests were read for selectors only; every decision rests on the auditor's own tests. No app code or docs were changed.
+- **Tests:** 298 tests in `fullbench/mindwtr/`; runner `run-r5.sh` (lanes a/b/c/x5, restartable through `r5done/` markers).
+  - Re-runs of rounds 1–4 on the c5b1d82 tree: `t-*.js` → `results-r5a.json`, `t-r2.js` → `results-r5b.json`, `t-r3.js` → `results-r5r3.json`, `t-r4.js` → `results-r5-r4.json`, `x-extra.js` → `results-r5extra.json`.
+  - Real servers and builds: `server-tests.js` → `results-server.json`, `r3-server.js` and `r4-server.js` → `results-r3srv.json` and `results-r4srv.json` (MCP stdio), `pwa-tests.js` → `results-pwa.json`.
+  - New round-5 tests: `t-r5.js` → `results-r5x.json`. These run in the browser against real sync-server processes. They cover the ICS fetch through the server's `/v1/fetch-ics`, the HTTP banner on VPN-style host names mapped with `--host-resolver-rules`, on-demand locale loading in the PWA build served over http, and the Obsidian watch on a real File System Access handle over OPFS.
+  - Decisions: `gen_r5.py` → `rows-r5.json`. Round-4 artefacts are kept in `r4keep/`.
+- **Result:** 296 tests pass. The 2 live failures are R5-285, which is why row 285 stays Partial, and ADD-07, which belongs to row A15 (Different by design, unchanged since round 2). The 4 known superseded expectations (CAL-05, PLT-04, PRJ-10, R2-195) fail as they did in round 4.
 
 ## Score
 
-| Status | Round 1 | Round 2 | Round 3 | Round 4 |
-|---|---|---|---|---|
-| Present | 225 | 273 | 290 | 294 |
-| Partial | 48 | 14 | 6 | 4 |
-| Missing | 22 | 9 | 2 | 1 |
-| Different by design | 17 | 17 | 17 | 17 |
-| N/A (web) | 8 | 8 | 8 | 8 |
-| Native — not testable here | 13 | 13 | 13 | 13 |
-| **Total rows** | **333** | **334** | **336** | **337** |
+| Status | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 |
+|---|---|---|---|---|---|
+| Present | 225 | 273 | 290 | 294 | 301 |
+| Partial | 48 | 14 | 6 | 4 | 2 |
+| Missing | 22 | 9 | 2 | 1 | 0 |
+| Different by design | 17 | 17 | 17 | 17 | 17 |
+| N/A (web) | 8 | 8 | 8 | 8 | 8 |
+| Native — not testable here | 13 | 13 | 13 | 13 | 12 |
+| **Total rows** | **333** | **334** | **336** | **337** | **340** |
 
-| | Round 1 | Round 2 | Round 3 | Round 4 |
-|---|---|---|---|---|
-| **Coverage** = Present ÷ (all − N/A − Native) | 225 ÷ 312 = **72.1%** | 273 ÷ 313 = **87.2%** | 290 ÷ 315 = **92.1%** | 294 ÷ 316 = **93.0%** |
-| **Coverage incl. partial** | **79.8%** | **89.5%** | **93.0%** | **93.7%** |
+| | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 |
+|---|---|---|---|---|---|
+| **Coverage** = Present ÷ (all − N/A − Native) | 225 ÷ 312 = **72.1%** | 273 ÷ 313 = **87.2%** | 290 ÷ 315 = **92.1%** | 294 ÷ 316 = **93.0%** | 301 ÷ 320 = **94.1%** |
+| **Coverage incl. partial** | **79.8%** | **89.5%** | **93.0%** | **93.7%** | **94.4%** |
 
-Builder claims this round: **7** (6 "Present (fixed)", 1 "Partial (improved)"), plus "Wave 5" bug-fix notes on rows 195, 232 and 250. Confirmed: **6** claims and all three bug-fix notes. Not confirmed: **1** (241). One row added (A20).
+## Group breakdown (round 5)
 
-A row is Present only if every non-superseded auditor test covering it passed in this round (✗ = failed check, explained in the gap note).
-
-## Group breakdown (round 4)
-
-| Group | Rows | Present | Partial | Missing | DbD | N/A | Native | Coverage | Cov. incl. partial | R3 coverage |
+| Group | Rows | Present | Partial | Missing | DbD | N/A | Native | Coverage | Cov. incl. partial | R4 coverage |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Capture | 37 | 28 | 1 | 0 | 2 | 2 | 4 | 90% | 92% | 87% |
+| Capture | 37 | 29 | 0 | 0 | 2 | 2 | 4 | 94% | 94% | 90% |
 | Clarify | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
-| Organize / lists | 43 | 40 | 0 | 1 | 2 | 0 | 0 | 93% | 93% | 95% |
+| Organize / lists | 43 | 41 | 0 | 0 | 2 | 0 | 0 | 95% | 95% | 93% |
 | Focus | 24 | 24 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
-| Projects & sections | 24 | 22 | 0 | 0 | 2 | 0 | 0 | 92% | 92% | 92% |
+| Projects & sections | 27 | 25 | 0 | 0 | 2 | 0 | 0 | 93% | 93% | 92% |
 | Areas, contexts, tags, people | 14 | 13 | 0 | 0 | 1 | 0 | 0 | 93% | 93% | 93% |
 | Dates & status rules | 9 | 9 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
 | Recurrence | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
 | Reminders & notifications | 9 | 7 | 1 | 0 | 0 | 1 | 0 | 88% | 94% | 88% |
 | Reviews | 12 | 11 | 0 | 0 | 1 | 0 | 0 | 92% | 92% | 92% |
 | Search & filters | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
-| Calendar | 15 | 13 | 0 | 0 | 1 | 0 | 1 | 93% | 93% | 93% |
+| Calendar | 15 | 14 | 0 | 0 | 1 | 0 | 0 | 93% | 93% | 93% |
 | Board & Timeline | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
 | Import, export, backup | 14 | 12 | 0 | 0 | 1 | 1 | 0 | 92% | 92% | 92% |
-| Sync | 23 | 18 | 1 | 0 | 1 | 2 | 1 | 90% | 92% | 85% |
-| Integrations | 13 | 9 | 0 | 0 | 2 | 0 | 2 | 82% | 82% | 73% |
+| Sync | 23 | 19 | 0 | 0 | 1 | 2 | 1 | 95% | 95% | 90% |
+| Integrations | 13 | 9 | 0 | 0 | 2 | 0 | 2 | 82% | 82% | 82% |
 | AI | 4 | 0 | 0 | 0 | 3 | 0 | 1 | 0% | 0% | 0% |
 | Keyboard shortcuts — Standard preset | 19 | 18 | 0 | 0 | 1 | 0 | 0 | 95% | 95% | 95% |
 | Keyboard shortcuts — Vim preset | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
 | Keyboard shortcuts — Emacs preset | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
-| Settings | 21 | 16 | 1 | 0 | 0 | 2 | 2 | 94% | 97% | 88% |
+| Settings | 21 | 16 | 1 | 0 | 0 | 2 | 2 | 94% | 97% | 94% |
 | Accessibility & i18n | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 100% | 100% | 100% |
 | Platforms | 11 | 9 | 0 | 0 | 0 | 0 | 2 | 100% | 100% | 100% |
 
+## Changed vs round 4
+
+| # | Feature | Round 4 | Round 5 | Reason / evidence |
+|---|---|---|---|---|
+| 14 | Localized date phrases (de, es, fr, ja, zh…) | Partial | **Present** | Date words now also work in the eight new UI languages, including Swedish, the last of Mindwtr's ten: sv "imorgon", "i övermorgon", "om 3 dagar", "nästa fredag"; da "i morgen"; hu "holnap", "3 nap múlva"; cs "zítra"; uk "завтра"; vi "ngày mai"; zh-Hant "明天" (no space); hi "परसों". The words are removed from the title, and English still works in a Swedish UI (R5-14). Round-4 languages are unchanged (R4-14). — SET-02 (t-misc.js), R3-14 (t-r3.js), R4-14 (t-r4.js), R5-14 (t-r5.js) |
+| 197 | External ICS subscriptions (read-only overlay, cached) | Native — not testable here | **Present** | Mindwtr Web supports ICS subscription URLs; the Trellis web page now does too. Settings → Calendar → subscribe by iCal URL. A feed host that sends no CORS headers is fetched by the user's sync server (W6D.lastIcsVia = "server"). Timed and all-day events show read-only in the week view, are not tasks, and stay cached after a reload with the feed offline. Server side: token required; loopback, 169.254.169.254 and file: are refused on a default server; a non-calendar body is refused (R5-197). Was "Native — not testable here". — R5-197 (t-r5.js) |
+| 241 | Workspaces (separate libraries) | Partial | **Present** | Round-4 leak fixed (7d67c22, w5dServer and issue sources now per workspace). Personal and an isolated Work each sync to their own real server. Personal's later sync no longer reaches Work's server, Work tasks keep their workspace, and a second device on Work's server gets only Work (R4-241). Separate libraries, per-workspace settings, reminders only for the open workspace and the title "— Work" still work (R3-241, R4-241b). Dropbox/OneDrive per-workspace credentials are unverified against the real services. — SY-03 (t-misc.js), R3-241 (t-r3.js), R4-241 (t-r4.js), R4-241b (t-r4.js) |
+| A20 | Project pickers list active projects first, then Someday and Waiting projects un | Missing | **Present** | Project pickers put active projects first and Someday/Waiting projects under a "Someday and waiting projects" heading at the end, and parked projects can still be chosen. Checked in the task panel, the quick-add destination, bulk move and the project-copy picker (R5-A20, R4-A20). The clarify wizard shows no project select on its first steps. The heading is English in every language (see 285). — R4-A20 (t-r4.js), R5-A20 (t-r5.js) |
+| A21 | Duplicate task: fresh copy keeps fields and checked checklist items; done source | (new row) | **Present** | Task menu → Duplicate keeps project, contexts, tags, start/due dates, description and links. Checked checklist items stay checked (v1.3.8). The copy leaves Today's Focus. A copy of a done task lands open in the Inbox. A recurring copy starts its own series (R5-A21). Differences: file attachments are copied (Mindwtr leaves them behind); the Done/History rows have no hover copy button (use the menu or Ctrl+D). — R5-A21 (t-r5.js) |
+| A22 | Reset checklist: unchecks every item in place and reopens a done task | (new row) | **Present** | Task menu → Reset checklist unchecks every item, updates the same task and reopens a done task (R5-A22). — R5-A22 (t-r5.js) |
+| A23 | Reorder checklist items with a drag handle (text and checkmark move with the ite | (new row) | **Present** | Every checklist item has a drag handle in the task panel. A mouse drag reorders and the text and checkmark move with the item; arrow keys on the focused handle (or Alt+↑/↓ in the text) move it; the order is saved (R5-A23). Mindwtr's mobile menu also has Move to top / Move to bottom / Add item below, which Trellis does not have. — R5-A23 (t-r5.js) |
+
+Rows whose status stayed the same but whose note changed:
+
+- 285: 23 languages and the wave-5 translations are now confirmed; keyless strings and wave-6 strings are still English.
+- A18: the samples now have checklists; they are still English only.
+- A19: the separate HTTP banner is added.
+- 247: the #tag now stays in the title.
+- 308: the stale Persian note is corrected.
+
 ## Checklist changes
 
-- Round-3 checklist (336 rows) kept; Mindwtr docs re-scanned (use/desktop.md incl. the newer sections, data-sync/, power-users/obsidian.md, use/markdown-links.md, use/reusable-lists.md).
-- **Added A20** (project pickers: active projects first, Someday/Waiting under their own heading; `use/desktop.md` → "Add an Inbox item to a checklist"). Missed before.
-- A18 and A19 re-read: Mindwtr's sandbox also allows temporary preference changes (discarded on exit) and its sample data is localised; Mindwtr also shows a dismissible HTTP-sync banner. Both are checked inside those rows rather than as new rows.
-- Net: **337 rows**.
+- The round-4 checklist (337 rows) was kept and the Mindwtr docs were re-scanned. This time `use/reusable-lists.md` was read in full, and three of its features had no row:
+  - **A21** Duplicate task with Mindwtr's rules: checked items stay checked, a done source becomes an Inbox copy, the copy leaves Focus, and a recurring copy starts its own series.
+  - **A22** Reset checklist.
+  - **A23** Reorder checklist items with a drag handle.
+- **Row 197** (ICS subscriptions) was re-classified from "Native — not testable here". Mindwtr's calendar doc lists ICS subscription URLs for Web, and the Trellis web page now subscribes through the user's sync server, so the row can be tested here.
+- Row 308's gap note is corrected: Persian has been offered since round 4.
+- Net: **340 rows**.
 
-## Changed vs round 3
+## Builder claims: confirmed vs rejected
 
-| # | Feature | Round 3 | Round 4 | Reason / evidence |
-|---|---|---|---|---|
-| 30 | Save audio attachments | Partial | **Present** | Quick-add bar recording now creates the Inbox task with the audio attached (R3-30 passes); task-panel recording survives reload (R3-30b); the server webhook attaches audio (SRV-06c). — R3-30 (t-r3.js), R3-30b (t-r3.js), SRV-06c (server-tests.js) |
-| 247 | Obsidian vault tasks (watch, deep links, limited write-back) | Partial | **Present** | Chromium/Edge (File System Access API; tested with a real directory handle over OPFS): connect the vault folder, import on connect, changed/new notes re-read automatically within ~5 s, deleted notes remove their tasks, completing/reopening writes back only that checkbox, no duplicates on rescan, Open in Obsidian links (R4-247). Other browsers keep the one-time import. Wave 6: the watch keeps the inline #tag visible in the title like Mindwtr (still a tag; source ids unchanged, so earlier imports update instead of duplicating) (W6D-11, wave6-data.smoke.js). — R3-247 (t-r3.js), R4-247 (t-r4.js) |
-| A18 | Open sandbox: a separate sample workspace for screenshots/recordings, with Reset | Missing | **Present** | Settings → Data → Open sandbox…, confirmation with Cancel, banner with Reset/Exit (fits at 400 px), title "— Sandbox", fictional tasks/projects/sections/areas/repeats/people/notes/dates, edits allowed, sync refused, preference changes discarded, Exit or reload returns to the untouched library (R4-A18). Differences: sample data has no checklists and is English only (Mindwtr localises it for de/fr/es/ru/zh). — R3-A18 (superseded) (t-r3.js), R4-A18 (t-r4.js) | **Wave 6:** the samples now include checklists (four tasks) and every sample title, note, heading, area and checklist item comes from the language catalogue (w6u.sb.* keys; English until translated) (W6U-04, wave6-ui.smoke.js).
-| A19 | "Allow insecure connections (HTTP)" switch to accept plain HTTP for a non-privat | Missing | **Present** | Settings → Sync → Trellis Sync Server (direct): plain http to a VPN/Tailscale-style host name is refused with a hint; "Allow insecure connections (HTTP)" (off by default, per device, kept after reload) shows a warning and then real sync to that host works (R4-A19, host mapped to a local server). Wave 6: a separate banner on the main views while the chosen sync provider talks plain HTTP to another computer, dismissible per server address (stays dismissed after reload; a different server shows it again; none for https or localhost) (W6D-09, wave6-data.smoke.js). — R3-A19 (superseded) (t-r3.js), R4-A19 (t-r4.js) |
-| A20 | Project pickers list active projects first, then Someday and Waiting projects un | (new row) | **Present (fixed)** | **Wave 6:** project pickers (task panel, quick-add destination, bulk move, clarify) list active projects first and put Someday / Waiting projects under a "Someday and waiting projects" heading at the end; they stay selectable (W6U-03, wave6-ui.smoke.js). Was: The task panel project picker lists every project alphabetically; Someday/Waiting projects are not grouped under their own heading (R4-A20). — R4-A20 ✗ (t-r4.js) |
-
-Rows whose status stayed the same but whose note changed: 14 (now only Swedish missing), 285 (15 languages, wave-5 strings untranslated), 195/232/250 (round-3 bugs fixed).
-
-## Builder claims not confirmed
-
-| # | Builder claim | Round-4 status | Why |
+| Claim | Source | Verdict | Evidence |
 |---|---|---|---|
-| 241 | Present (fixed): as a plain library, and the shared target never receives it; only the open isolated workspace reminds; switching to or from it saves and reloads; the window title shows the workspace. Tags, contexts and saved filters stay shared. — W5B-S01 (wave5-big.smoke.js) | **Partial** | Works: separate libraries with sidebar switcher, scoped search, backups of all workspaces (R3-241); per-device isolation choice; switching to/from an isolated workspace saves and reloads; window title "— Work"; own settings per workspace; only the open workspace reminds; a shared workspace's sync leaves isolated workspaces out; an isolated workspace syncs alone as a plain library (R4-241b, R4-241 first half). Broken: on the web page the self-hosted server provider ("Trellis Sync Server (direct)", meta key w5dServer) is not namespaced per workspace, so giving Work its own server overwrites Personal's address/token; back in Personal, sync then sends the whole Personal library to Work's server and pulls Work's tasks into Personal without their workspace (R4-241). Dropbox/OneDrive/WebDAV keys are namespaced but could not be run here. (SY-03 (t-misc.js), R3-241 (t-r3.js), R4-241 ✗ (t-r4.js), R4-241b (t-r4.js)) |
+| 14 Present (fixed): date words in zh-Hant, hi, vi, uk, cs, sv, da, hu | builder FULL-MINDWTR.md | **Confirmed** | R5-14: 12 phrases in 8 languages parsed and removed from the title |
+| 285 Present (fixed): 23 languages, full coverage of every EN key, wave-5 strings translated, on-demand loading | builder FULL-MINDWTR.md | **Rejected → Partial** | Confirmed: the 23 languages, the wave-5 translations, zh-TW → zh-Hant and on-demand `locales/*.json` in the PWA (R5-285b, R5-285pwa). Rejected: "every EN key" leaves out keyless strings and the pending w6u.*/w6d.* blocks. About 20% of the UI sentences sampled from 8 views are still English in all 22 languages (R5-285) |
+| A20 Present (fixed): project pickers group Someday/Waiting projects | builder FULL-MINDWTR.md (changed table; the builder's own full table still says Missing) | **Confirmed** | R5-A20, R4-A20 |
+| Wave 6 W6D-09: separate HTTP banner, dismissible per address | note on A19 | **Confirmed** | R5-A19 |
+| Wave 6 W6D-11: Obsidian watch keeps #tags in titles | note on 247 | **Confirmed** | R5-247 |
+| Wave 6 W6U-04: sandbox samples with checklists and localised names | CONTRACT.md "Wave 6" / note on A18 | **Half confirmed** | Checklists: yes. Localised: no. The `w6u.sb.*` keys are in no shipped locale (`locales/pending.json` exempts `w6u.*`), so de/fr/es/ru/zh show English samples. The builders' W6U-04 registers its own Italian strings (R5-A18) |
+| 7d67c22: workspace credential leak fixed (`w5dServer`, issue sources per workspace) | commit | **Confirmed** | R4-241 now passes end to end with two real servers and a second device |
+| Round-4 gap list items 2/3 marked fixed (wave-5 strings, 8 missing languages) | builder FULL-MINDWTR.md | **Confirmed** (as stated) | R5-285 (wave-5 sections translated, 23 languages); untranslated wave-6 strings remain |
 
-Confirmed claims: 30 (Present (fixed)), 247 (Present (fixed)), 250 (Present (fixed)), 285 (Partial (improved)), A18 (Present (fixed)), A19 (Present (fixed)). Confirmed "Wave 5" fix notes: 195 (calendar URL race), 232 and 250 (server and MCP quick-add use the user's style).
+Confirmed: 6 of 7 status claims and notes (14, A20, A19 banner, 247 tag, the 7d67c22 leak fix, round-4 gap items 2/3). Rejected: 285. Half confirmed: A18 localisation.
 
-### Superseded test expectations
+## Round-4 bugs: re-checked
 
-- **CAL-05** (t-calendar.js): round 1 looked for a slash URL form; replaced by R2-195/R3-195.
-- **PRJ-10** (t-project.js): round 1 expected automatic checklist expansion; Mindwtr makes it opt-in (R2-125).
-- **PLT-04** (t-misc.js): round 1 expected a Getting Started project without asking; Mindwtr offers it as a first-launch choice (R2-320).
-- **ADD-02** (t-misc.js): called the internal Interact.openMenu; replaced by the real right-click path (R2-A02).
-- **R3-A18** (t-r3.js): round 3 only looked for a sandbox entry in Settings → Data; replaced by the full flow in R4-A18.
-- **R3-A19** (t-r3.js): round 3 only looked for the switch text; replaced by a real sync over plain HTTP to a VPN host name in R4-A19.
-- **R2-195** (t-r2.js): its new-tab step opens the earlier *week* URL but expects month; it only passed in rounds 2-3 because of the race (the other tab's state won). Now that the bookmark wins, it shows week, as it should. Replaced by R3-195 and R4-195race.
-
-## Round-3 bugs: re-checked
-
-| Round-3 bug | Round 4 | Evidence |
+| Round-4 bug | Round 5 | Evidence |
 |---|---|---|
-| Quick-add bar voice recording crashed on stop and lost the recording | **Fixed.** The task is created with the `.webm` attached, no page error | R3-30 (t-r3.js) |
-| Server capture (REST `input`, MCP `trellis_add_task`) used Trellis syntax while the app defaults to Mindwtr syntax | **Fixed.** Default is `#tag` / `+Project`. When the user switches the app to Trellis syntax, the server follows after a sync. The local MCP helper reads the style from the synced settings | R4-SRV-qa (t-r4.js), R4-SRV-mcp-qa (r4-server.js), R3-SRV-BUG-qa (r3-server.js) |
-| Calendar URL race across tabs | **Fixed.** A bookmark opened 200 ms after a view change in another tab keeps its own view. The round-2 test R2-195 now fails, but only because it expected the race outcome; it is superseded | R4-195race (t-r4.js) |
+| Workspace isolation leak: `w5dServer` shared across workspaces, so Personal's library was pushed to Work's server and Work tasks lost their workspace | **Fixed** (7d67c22). Work's server receives nothing from Personal, Work tasks keep their `workspaceId`, and a second device on Work's server gets only Work | R4-241 (t-r4.js) |
+| Wave-5 strings untranslated | **Fixed**: 356 w5 keys in every locale; German Settings → Data shows no English wave-5 strings. **But** all 161 wave-6 strings are untranslated, and older keyless strings are still English (see bug 1 below) | R4-285, R5-285 |
+| Obsidian watch strips the inline #tag | **Fixed** | R5-247 |
+| Sandbox samples: no checklists, English only | **Half fixed**: checklists yes; still English only | R5-A18 |
 
-## Bugs and regressions found outside the checklist (round 4)
+## Bugs and regressions found outside the checklist (round 5)
 
-1. **Workspace isolation leaks data on the web page (row 241, new in wave 5).** The web page's self-hosted provider, "Trellis Sync Server (direct)", keeps its address and token in device meta `w5dServer`. That key is missing from `TrellisStorage.meta.WS_KEYS` (js/storage.js), so it is shared by every workspace. The provider *choice* (`sync`) is per workspace, but the credentials are not. Steps to reproduce: Personal syncs to server A; an isolated Work workspace is given server B; switch back to Personal and sync. Result: the whole Personal library is pushed to Work's server B, and Work's tasks are pulled into Personal as plain default-workspace records (their `workspaceId` is gone). A second device on Work's server then receives Personal's tasks (R4-241). This is the leak the feature exists to prevent. Fix (S): add `w5dServer` to `WS_KEYS` and repair records that already lost their workspace. js/storage.js and js/wave5-data.js are unchanged in the later WIP commits, so the bug is still there at `274a3b7`.
-2. **Wave-5 strings are not translated.** `locales/pending.json` exempts `w5b.*`, `w5d.*` and `w5u.*`, so the sandbox, workspace-isolation, insecure-HTTP and Obsidian-watch sections are English in all 14 other languages. Examples: German Settings → Data shows "Sandbox (sample data)", "Open sandbox…", "Workspace sync and settings"; Japanese Settings → Integrations shows about 15 English UI words (R4-285).
-3. Minor: Obsidian watch strips the inline `#tag` from the task title; Mindwtr keeps it visible (R4-247). *Wave 6: fixed (W6D-11).* The sandbox's sample data has no checklists and is English only (R4-A18).
-4. Checked and fine: no sideways scroll at 400 px in dark mode on 9 views, including the new wave-5 settings sections and a second workspace (R4-BUG-400dark); the sandbox banner fits at 400 px in dark mode (R4-A18); Persian RTL fits at 400 px (R4-285); no page errors in any passing round-4 test. A note for testers, not counted: raw `app/index.html` has no `<meta charset>`, so a plain static server that sends no charset garbles its scripts (IOX missing, page errors). The PWA build and the claude.ai artifact wrapper are not affected.
+1. **About 20% of the UI stays English in every non-English language.** This is a long-standing problem that round 4's word-list probe missed. With German, Swedish or Hindi on, the empty Inbox/Next still show these strings in English:
+   - "Nothing waiting to be clarified…", "Your lists are empty.", "Type in the box above…", "Quick add understands tokens…", "Load example tasks", "Start with a Getting Started project".
+   - Review shows "Process your inbox" / "Your inbox is empty."
+   - Settings → Integrations has 13 English sentences (Jira, OpenProject, Gmail labels, Microsoft Planner).
+   - Every wave-6 string is English: Markdown-in-names and the badge window under Appearance, Holidays and lunar dates under Calendar, the "Someday and waiting projects" heading and the HTTP banner.
+   - The same English strings appear at d4d5aea, so this is not a regression; the wave-6 part is new. First-run onboarding is the first thing a non-English user sees. (R5-285; script `dbg6.js`.)
+2. Minor: Duplicate copies file attachments and keeps the checklist item ids. Mindwtr leaves file attachments behind and issues new ids. Done/History rows have no hover copy button (R5-A21).
+3. Minor: the builders' own report is inconsistent. A20 is "Present (fixed)" in its change table but "Missing" in its full table.
+4. Checked and fine:
+   - No sideways scroll at 400 px in dark mode on 11 views, including the wave-6 Calendar/Appearance settings and a second workspace. Quick Open (Ctrl/Cmd+O) fits at 400 px (R5-BUG-400dark).
+   - The HTTP banner fits at 400 px in dark mode (R5-A19).
+   - Hindi, Ukrainian, Hungarian and Vietnamese fit at 400 px (R5-285b).
+   - Markdown in task names is rendered (bold, code, https links open in a new tab), while `javascript:` links and raw HTML are not rendered; the editor keeps the raw text (R5-BUG-md).
+   - The SSRF guard on `/v1/fetch-ics` refuses loopback, 169.254.169.254 and `file:`, and needs the token (R5-197).
+   - No page errors in any passing test.
 
-## Prioritised remaining gaps (round 4)
+## Prioritised remaining gaps (round 5)
 
 Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week. Ordered by how much a Mindwtr user would notice.
 
 | # | Gap | Rows | Effort | Why it matters |
 |---|---|---|---|---|
-| 1 | The self-hosted server credentials (`w5dServer`) are shared across workspaces on the web page, so an isolated workspace's server overwrites the others' and data crosses between them | 241 (bug) | S | It defeats the purpose of isolated workspaces and mixes two libraries |
-| 2 | Wave-5 UI strings (later WIP commits `db27540`/`274a3b7` start translating them; not audited) (sandbox, workspace isolation, insecure HTTP, Obsidian watch, comments) are untranslated in all 14 non-English languages | 285 | M (fixed: translated in all 22 languages, IX-U1) | New features show up in English for every non-English user |
-| 3 | 8 of Mindwtr's 23 UI languages are missing (zh-Hant, hi, vi, uk, cs, sv, da, hu) | 285 | L (fixed: all 8 added, IX-U9) | Speakers of those languages get English |
-| 4 | Swedish date words in quick add (comes with a Swedish UI) | 14 | S–M (tied to 3) | Natural-language capture for Swedish users |
-| 5 | Project pickers do not put Someday/Waiting projects under their own heading after the active ones | A20 | S | Parked projects get mixed into the choices when filing a task — **Fixed (wave 6):** grouped under their own heading (W6U-03). |
-| 6 | Sandbox sample data: no checklists, English only (Mindwtr localises for de/fr/es/ru/zh) | A18 (note) | S | Recordings in other languages show English samples |
-| 7 | ~~No separate HTTP-sync warning banner (dismissible per destination)~~ Fixed in wave 6 (W6D-09) | A19 (note) | S | Less visible reminder that sync is unencrypted |
-| 8 | ~~Obsidian watch drops the inline #tag from the title~~ (fixed in wave 6, W6D-11); it needs Chromium (Mindwtr: desktop app) | 247 (note) | S | Small fidelity difference; other browsers fall back to re-import |
-| 9 | System notifications while the page is closed (native apps only) | 170 | n/a here | A limitation of the web; the native apps cover it |
-| 10 | Workspace isolation is per device: each device must be set up separately, and Dropbox/OneDrive per-workspace credentials could not be verified here | 241 (note) | — | Unverified against the real services |
-
+| 1 | Keyless English strings in all 22 languages: empty-state onboarding, Review prompts, integration settings | 285 | M | The first screen a non-English user sees is partly English |
+| 2 | All 161 wave-6 strings untranslated (w6u.*/w6d.* pending): picker heading, HTTP banner, holidays/lunar, Markdown-in-names, Quick Open | 285, A19, A20 | M | New features appear in English everywhere |
+| 3 | Sandbox sample data not localised (`w6u.sb.*` missing from the de/fr/es/ru/zh locales) | A18 (note) | S (with 2) | Mindwtr records localised demos; Trellis shows English samples |
+| 4 | Duplicate copies file attachments (Mindwtr leaves them) and no hover copy button on Done/History rows | A21 (note) | S | Small fidelity differences in the template workflow |
+| 5 | Checklist item menu lacks Move to top / Move to bottom / Add item below (Mindwtr mobile) | A23 (note) | S | Long lists are slower to rearrange on touch |
+| 6 | ICS feeds whose host blocks CORS need the user's own Trellis sync server (or the desktop app); without one, the web page cannot load them | 197 (note) | — | Plain web users without a server must import the .ics file |
+| 7 | System notifications while the page is closed (native apps only) | 170 | n/a here | A web limitation; the native apps cover it |
+| 8 | Obsidian watch needs Chromium (File System Access API); other browsers re-import | 247 (note) | — | Firefox/Safari users lose live watching |
+| 9 | Workspace isolation is per device; Dropbox/OneDrive per-workspace credentials unverified against the real services | 241 (note) | — | Each device must be set up separately |
+| 10 | No visible "Select" button (multi-select via x / Ctrl-click / long-press) | A15 (DbD) | S | Discoverability only; same bulk workflow |
 
 ## Full table
 
-| # | Group | Feature (reference behaviour) | Source | R3 | Status | Evidence (test id, file) | Gap note |
+| # | Group | Feature (reference behaviour) | Source | R4 | Status | Evidence (test id, file) | Gap note |
 |---|---|---|---|---|---|---|---|
 | 1 | Capture | Quick-add input on every list view — Inline add field on list views; new items go to Inbox unless the view implies otherwise | `use/desktop.md` | P | **Present** | CAP-01 (t-capture.js) |  |
 | 2 | Capture | @context, nested @a/b, quoted @"two words" — Adds contexts, slash makes hierarchy | `start/getting-started.md` | P | **Present** | CAP-02 (t-capture.js) |  |
@@ -143,7 +163,7 @@ Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week. Ordered by how much a Mindwtr use
 | 11 | Capture | Backslash escaping (\@ \# …) — Keeps symbol literal | `start/getting-started.md` | P | **Present** | CAP-03 (t-capture.js) |  |
 | 12 | Capture | Trailing natural-language date becomes due — Only the end of the text is read; words kept unless Clean up is on (default off) | `use/desktop.md` | DbD | **Different by design** | CAP-04 (t-capture.js) | Trailing date detection works; Trellis strips the recognised words by default (Clean up on), Mindwtr keeps them by default. |
 | 13 | Capture | Detect natural-language dates toggle — Setting to keep dates literal | `use/desktop.md` | P | **Present** | CAP-04 (t-capture.js) |  |
-| 14 | Capture | Localized date phrases (de, es, fr, ja, zh…) — Non-English date words detected when UI runs in that language | `use/desktop.md` | Y | **Present (fixed)** | SET-02 (t-misc.js), R3-14 (t-r3.js), R4-14 (t-r4.js), IX-U9 (app/test/i18n-extra.test.js) | Date words work for de, es, fr, it, nl, pt-BR, ru, ja, zh-CN, ar, pl, ko, tr, fa and now also zh-Hant (no spaces, traditional characters), hi (Devanagari digits ३), vi, uk, cs, sv (imorgon, i övermorgon, nästa fredag, om 3 dagar), da and hu (holnap, pénteken, 3 nap múlva) when that UI language is on; English always works (IX-U9). |
+| 14 | Capture | Localized date phrases (de, es, fr, ja, zh…) — Non-English date words detected when UI runs in that language | `use/desktop.md` | Pa | **Present** | SET-02 (t-misc.js), R3-14 (t-r3.js), R4-14 (t-r4.js), R5-14 (t-r5.js) | Date words now also work in the eight new UI languages, including Swedish, the last of Mindwtr's ten: sv "imorgon", "i övermorgon", "om 3 dagar", "nästa fredag"; da "i morgen"; hu "holnap", "3 nap múlva"; cs "zítra"; uk "завтра"; vi "ngày mai"; zh-Hant "明天" (no space); hi "परसों". The words are removed from the title, and English still works in a Swedish UI (R5-14). Round-4 languages are unchanged (R4-14). |
 | 15 | Capture | Day-first numeric dates (26.06., 26.06.2026) — Accepted date formats | `use/desktop.md` | P | **Present** | CAP-03 (t-capture.js) |  |
 | 16 | Capture | Live preview chips under capture field, warning chip — Shows what was recognised before saving | `start/getting-started.md` | P | **Present** | CAP-05 (t-capture.js) |  |
 | 17 | Capture | Start date on new capture puts task in Next — Unless a status is chosen; Someday/Waiting lists keep status | `start/getting-started.md` | P | **Present** | CAP-06 (t-capture.js) |  |
@@ -159,7 +179,7 @@ Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week. Ordered by how much a Mindwtr use
 | 27 | Capture | Share sheet / share target to Inbox — Share text/links from other apps | `use/mobile.md` | Nat | **Native — not testable here** | — | share target (Capacitor) |
 | 28 | Capture | URL-scheme capture (app://capture?title=…) — Deep-link capture and open-feature | `power-users/apple-shortcuts.md` | Nat | **Native — not testable here** | — | trellis:// deep links |
 | 29 | Capture | Audio capture with transcription (cloud or offline Whisper, Smart Parse) — Mic in Quick Add and description | `use/desktop.md` | DbD | **Different by design** | — | Dictation through the claude.ai host instead of provider/offline Whisper settings. |
-| 30 | Capture | Save audio attachments — Keep the voice note as attachment | `use/attachments.md` | Pa | **Present** | R3-30 (t-r3.js), R3-30b (t-r3.js), SRV-06c (server-tests.js) | Quick-add bar recording now creates the Inbox task with the audio attached (R3-30 passes); task-panel recording survives reload (R3-30b); the server webhook attaches audio (SRV-06c). |
+| 30 | Capture | Save audio attachments — Keep the voice note as attachment | `use/attachments.md` | P | **Present** | R3-30 (t-r3.js), R3-30b (t-r3.js), SRV-06c (server-tests.js) | Quick-add bar recording now creates the Inbox task with the audio attached (R3-30 passes); task-panel recording survives reload (R3-30b); the server webhook attaches audio (SRV-06c). |
 | 31 | Capture | Home/lock-screen/macOS widgets — Focus list widgets with quick capture | `use/mobile.md` | N/A | **N/A (web)** | — | OS widgets |
 | 32 | Capture | Android tile, voice actions, notification-bar capture, Tasker intents — OS capture surfaces | `use/mobile.md` | N/A | **N/A (web)** | — | OS capture surfaces |
 | 33 | Capture | Add Inbox item to a task's checklist — Right-click → Add to checklist…; inbox item trashed; Undo | `use/desktop.md` | P | **Present** | CAP-13 (t-capture.js), R2-33 (t-r2.js) |  |
@@ -326,7 +346,7 @@ Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week. Ordered by how much a Mindwtr use
 | 194 | Calendar | Completed toggle (done tasks on completion day, muted, not draggable) — Look back | `use/calendar-integration.md` | P | **Present** | CAL-04 (t-calendar.js) |  |
 | 195 | Calendar | Calendar state in URL (view, date, month) — Bookmarkable windows | `use/calendar-integration.md` | P | **Present** | CAL-05 (superseded) (t-calendar.js), R2-195 (superseded) (t-r2.js), R3-195 (t-r3.js), R4-195race (t-r4.js) | Round-3 race fixed: a bookmark opened 200 ms after a view change in another tab shows its own view/date and keeps it (R4-195race); reload and bookmarks keep the window (R3-195). |
 | 196 | Calendar | Remove from calendar (task menu) — Clear schedule | `use/desktop.md` | P | **Present** | CAL-06 (t-calendar.js) |  |
-| 197 | Calendar | External ICS subscriptions (read-only overlay, cached) — Settings → Integrations → Calendar | `use/calendar-integration.md` | Nat | **Native — not testable here** | — | ICS feeds only when env().app |
+| 197 | Calendar | External ICS subscriptions (read-only overlay, cached) — Settings → Integrations → Calendar | `use/calendar-integration.md` | Nat | **Present** | R5-197 (t-r5.js) | Mindwtr Web supports ICS subscription URLs; the Trellis web page now does too. Settings → Calendar → subscribe by iCal URL. A feed host that sends no CORS headers is fetched by the user's sync server (W6D.lastIcsVia = "server"). Timed and all-day events show read-only in the week view, are not tasks, and stay cached after a reload with the feed offline. Server side: token required; loopback, 169.254.169.254 and file: are refused on a default server; a non-calendar body is refused (R5-197). Was "Native — not testable here". |
 | 198 | Calendar | Create task from an external event — Copies title, time, location, notes | `use/calendar-integration.md` | P | **Present** | R2-198 (t-r2.js), R3-128 (t-r3.js) |  |
 | 199 | Calendar | Show in Areas for external calendars — Area-scoped calendars | `use/calendar-integration.md` | P | **Present** | R3-199 (t-r3.js) |  |
 | 200 | Calendar | ICS CATEGORIES split into calendars, feed colours — Per-category toggles | `use/calendar-integration.md` | P | **Present** | R3-200 (t-r3.js) |  |
@@ -370,13 +390,13 @@ Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week. Ordered by how much a Mindwtr use
 | 238 | Sync | Server ETag / If-Match on task and project reads — Optimistic concurrency | `developers/cloud-api.md` | P | **Present** | SRV-02 (server-tests.js) |  |
 | 239 | Sync | Server MCP adapter — AI clients via your server | `power-users/mcp.md` | P | **Present** | SRV-08 (server-tests.js) |  |
 | 240 | Sync | HTTPS required except private hosts — Transport rule | `data-sync/self-hosted-cloud.md` | P | **Present** | PWA-03 (pwa-tests.js) |  |
-| 241 | Sync | Workspaces (separate libraries) — Personal/Work switcher | `use/desktop.md` | Pa | **Partial** | SY-03 (t-misc.js), R3-241 (t-r3.js), R4-241 ✗ (t-r4.js), R4-241b (t-r4.js) | Works: separate libraries with sidebar switcher, scoped search, backups of all workspaces (R3-241); per-device isolation choice; switching to/from an isolated workspace saves and reloads; window title "— Work"; own settings per workspace; only the open workspace reminds; a shared workspace's sync leaves isolated workspaces out; an isolated workspace syncs alone as a plain library (R4-241b, R4-241 first half). Broken: on the web page the self-hosted server provider ("Trellis Sync Server (direct)", meta key w5dServer) is not namespaced per workspace, so giving Work its own server overwrites Personal's address/token; back in Personal, sync then sends the whole Personal library to Work's server and pulls Work's tasks into Personal without their workspace (R4-241). Dropbox/OneDrive/WebDAV keys are namespaced but could not be run here. |
+| 241 | Sync | Workspaces (separate libraries) — Personal/Work switcher | `use/desktop.md` | Pa | **Present** | SY-03 (t-misc.js), R3-241 (t-r3.js), R4-241 (t-r4.js), R4-241b (t-r4.js) | Round-4 leak fixed (7d67c22, w5dServer and issue sources now per workspace). Personal and an isolated Work each sync to their own real server. Personal's later sync no longer reaches Work's server, Work tasks keep their workspace, and a second device on Work's server gets only Work (R4-241). Separate libraries, per-workspace settings, reminders only for the open workspace and the title "— Work" still work (R3-241, R4-241b). Dropbox/OneDrive per-workspace credentials are unverified against the real services. |
 | 242 | Sync | Desktop proxy URL — HTTP(S) proxy for sync | `data-sync/index.md` | N/A | **N/A (web)** | — | Desktop proxy setting |
 | 243 | Sync | Diagnostics / debug logs export — Bug report logs | `data-sync/diagnostics-logs.md` | P | **Present** | SY-01d (t-misc.js), R2-243 (t-r2.js) |  |
 | 244 | Integrations | Email capture (desktop IMAP folder watch) — Each message → Inbox task | `power-users/email-capture.md` | DbD | **Different by design** | — | Gmail label import through the connector instead of an IMAP folder watch. |
 | 245 | Integrations | Email forwarding to self-hosted capture — n8n, Zapier, Power Automate recipes | `power-users/email-capture.md` | P | **Present** | SRV-06 (server-tests.js) |  |
 | 246 | Integrations | Apple Shortcuts actions (Capture, Open list, Get tasks) — App Intents | `power-users/apple-shortcuts.md` | Nat | **Native — not testable here** | — | Apple Shortcuts via deep links |
-| 247 | Integrations | Obsidian vault tasks (watch, deep links, limited write-back) — Desktop file integration | `power-users/obsidian.md` | Pa | **Present** | R3-247 (t-r3.js), R4-247 (t-r4.js), W6D-11 (wave6-data.smoke.js) | Chromium/Edge (File System Access API; tested with a real directory handle over OPFS): connect the vault folder, import on connect, changed/new notes re-read automatically within ~5 s, deleted notes remove their tasks, completing/reopening writes back only that checkbox, no duplicates on rescan, Open in Obsidian links (R4-247). Other browsers keep the one-time import. Wave 6: the watch keeps the inline #tag visible in the title like Mindwtr (still a tag; source ids unchanged, so earlier imports update instead of duplicating) (W6D-11, wave6-data.smoke.js). |
+| 247 | Integrations | Obsidian vault tasks (watch, deep links, limited write-back) — Desktop file integration | `power-users/obsidian.md` | P | **Present** | R3-247 (t-r3.js), R4-247 (t-r4.js), R5-247 (t-r5.js) | Vault watch, write-back and deep links (R4-247). The inline #tag now stays visible in the title and is still a tag, a rescan does not duplicate, and write-back keeps the tag in the note (R5-247). Needs Chromium (File System Access API); other browsers keep the one-time import. |
 | 248 | Integrations | Jira capture (automation email/web request) — One-way capture | `power-users/jira-capture.md` | DbD | **Different by design** | — | Pulls Jira issues through the Atlassian connector instead of Jira automation pushing to the server. |
 | 249 | Integrations | Local REST API (desktop, bearer token, full task CRUD) — Scripts on localhost | `power-users/local-api.md` | Nat | **Native — not testable here** | — | local capture endpoint in apps |
 | 250 | Integrations | MCP server (local SQLite or cloud mode, read-only by default) — AI agent access | `power-users/mcp.md` | P | **Present** | R3-SRV-250 (r3-server.js), R4-SRV-qa (t-r4.js), R4-SRV-mcp-qa (r4-server.js) | Local stdio helper and cloud mode, read-only by default; quick-add now uses the user's style from the synced settings (R4-SRV-mcp-qa, R3-SRV-BUG-qa). |
@@ -414,7 +434,7 @@ Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week. Ordered by how much a Mindwtr use
 | 281 | Keyboard shortcuts — Emacs preset | Emacs keybinding preset — Third preset | `use/desktop.md` | P | **Present** | KB-07 (t-misc.js) |  |
 | 282 | Settings | Appearance themes (System, Light, Dark, E-Ink, Nord, Dracula, Gruvbox, Sepia, OLED …) — Theme picker | `use/desktop.md` | P | **Present** | SET-01p (t-misc.js), R2-282 (t-r2.js) |  |
 | 283 | Settings | Font picker — System fonts | `use/desktop.md` | N/A | **N/A (web)** | — | System font picker |
-| 285 | Settings | Language (23 languages) — UI language | `use/desktop.md` | Y | **Present (fixed)** | SET-02 (t-misc.js), R3-285 (t-r3.js), R4-285 (t-r4.js), IX-U3/IX-U9 (app/test/i18n-extra.test.js), IX-10 (app/test/i18n-extra.smoke.js), IX-B1/B2 (app/test/i18n-extra.build.test.js) | Language picker: Automatic + 23 languages, the same set as Mindwtr: en, es, de, fr, pt-BR, ar, it, nl, pl, ja, zh-CN, ko, ru, tr, fa plus Traditional Chinese (zh-Hant; zh-TW/zh-HK/zh-MO browsers pick it), Hindi, Vietnamese, Ukrainian, Czech, Swedish, Danish and Hungarian, each with its native name and full coverage of every EN key (2,881) with correct plural forms (uk one/few/many, cs one/few, hi/sv/da/hu one/other, vi/zh one form). The wave-5 strings (w5b/w5d/w5u) are translated in all 22 non-English languages; locales/pending.json lists only in-progress blocks. Web/PWA/desktop/mobile builds load each language from locales/<code>.json on demand (js/i18n-extra.js 25 KB instead of 2.6 MB); the claude.ai artifact keeps the embedded copy. |
+| 285 | Settings | Language (23 languages) — UI language | `use/desktop.md` | Pa | **Partial** | SET-02 (t-misc.js), R3-285 (t-r3.js), R4-285 (t-r4.js), R5-285 ✗ (t-r5.js), R5-285b (t-r5.js), R5-285pwa (t-r5.js) | Works: the picker offers all 23 of Mindwtr's languages with native names (R5-285, R4-285). A zh-TW browser opens in Traditional Chinese. The choice is kept after reload, Hindi/Ukrainian/Hungarian/Vietnamese fit at 400 px (R5-285b), and the PWA build fetches locales/<code>.json on demand (R5-285pwa). The wave-5 strings are now translated. Still English in every one of the 22 other languages: about 20% of the UI sentences sampled from 8 views (R5-285). Examples: the empty-state onboarding in Inbox/Next ("Your lists are empty.", "Load example tasks", "Start with a Getting Started project", "Quick add understands tokens…"), Review's "Process your inbox", the Jira/OpenProject/Gmail-label/Planner settings, and all 161 wave-6 strings (locales/pending.json lists w6u.*/w6d.*). The wave-6 strings include the "Someday and waiting projects" picker heading, the HTTP banner, Markdown-in-names and holiday settings. The empty-state and integration strings were already English at d4d5aea (round 4's word-list probe missed them). |
 | 286 | Settings | Date format — System or explicit format | `use/mobile.md` | P | **Present** | SET-03 (t-misc.js), R2-286 (t-r2.js) |  |
 | 287 | Settings | Week start — Calendar week layout | `use/daily-review.md` | P | **Present** | SET-04 (t-misc.js) |  |
 | 288 | Settings | Sidebar views (hide entries) — Per-device nav pruning | `use/desktop.md` | P | **Present** | SET-05 (t-misc.js) |  |
@@ -434,7 +454,7 @@ Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week. Ordered by how much a Mindwtr use
 | 305 | Accessibility & i18n | Keyboard focus outlines, aria labels, aria-live toasts — Accessible controls | `use/desktop.md` | P | **Present** | A11Y-01 (t-misc.js) |  |
 | 306 | Accessibility & i18n | Reduced motion — Respect OS setting | `—` | P | **Present** | A11Y-01 (t-misc.js) |  |
 | 307 | Accessibility & i18n | Screen-reader row actions (swipe equivalents) — Actions menu per row | `use/mobile.md` | P | **Present** | A11Y-01 (t-misc.js) |  |
-| 308 | Accessibility & i18n | Translations and RTL languages (Arabic, Persian) — Localised UI | `use/desktop.md` | P | **Present** | SET-02 (t-misc.js), R3-308 (t-r3.js), R4-285 (t-r4.js) | RTL works in Arabic (dir=rtl, mirrored sidebar/panel, no sideways scroll at 400 px, dark). Persian is not offered (counted under 285). |
+| 308 | Accessibility & i18n | Translations and RTL languages (Arabic, Persian) — Localised UI | `use/desktop.md` | P | **Present** | SET-02 (t-misc.js), R3-308 (t-r3.js), R4-285 (t-r4.js) | RTL works in Arabic and Persian: dir=rtl, mirrored layout, no sideways scroll at 400 px (R3-308, R4-285). Translation completeness is counted under 285. |
 | 310 | Platforms | Desktop app (Windows, macOS, Linux) — Native Tauri app | `start/desktop-installation.md` | Nat | **Native — not testable here** | — | Tauri desktop app |
 | 311 | Platforms | Mobile apps (Android, iOS) — Native app | `start/mobile-installation.md` | Nat | **Native — not testable here** | — | Capacitor mobile app |
 | 312 | Platforms | Web app / PWA (manifest, service worker, offline shell) — Browser install | `power-users/web-app-pwa.md` | P | **Present** | PWA-01 (pwa-tests.js) |  |
@@ -463,6 +483,9 @@ Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week. Ordered by how much a Mindwtr use
 | A15 | Organize / lists | Select mode button in list headers for bulk actions | `use/desktop.md` | DbD | **Different by design** | ADD-07 ✗ (t-misc.js) | No Select button; multi-select is reached with x, Ctrl/Cmd-click, Shift-click or long-press, which covers the same bulk workflow. |
 | A16 | Capture | Mindwtr token meanings out of the box: #tag, +Project, !Area, %Person (rows 2–5 were tested with the Mindwtr syntax selected) | `start/getting-started.md` | P | **Present** | R2-A16 (t-r2.js), R2-A16b (t-r2.js), EXT-01 (x-extra.js), EXT-02 (x-extra.js) |  |
 | A17 | Organize / lists | Drop a task on Calendar in the sidebar to open the calendar (today) with the task in hand for scheduling | `use/desktop.md` | P | **Present** | R2-A17 (t-r2.js), R3-A17 (t-r3.js) |  |
-| A18 | Settings | Open sandbox: a separate sample workspace for screenshots/recordings, with Reset and Exit; edits never sync or touch the real library | `data-sync/diagnostics-logs.md` | M | **Present** | R3-A18 (superseded) (t-r3.js), R4-A18 (t-r4.js) | Settings → Data → Open sandbox…, confirmation with Cancel, banner with Reset/Exit (fits at 400 px), title "— Sandbox", fictional tasks/projects/sections/areas/repeats/people/notes/dates, edits allowed, sync refused, preference changes discarded, Exit or reload returns to the untouched library (R4-A18). Differences: sample data has no checklists and is English only (Mindwtr localises it for de/fr/es/ru/zh). |
-| A19 | Sync | "Allow insecure connections (HTTP)" switch to accept plain HTTP for a non-private sync host | `data-sync/index.md` | M | **Present** | R3-A19 (superseded) (t-r3.js), R4-A19 (t-r4.js), W6D-09 (wave6-data.smoke.js) | Settings → Sync → Trellis Sync Server (direct): plain http to a VPN/Tailscale-style host name is refused with a hint; "Allow insecure connections (HTTP)" (off by default, per device, kept after reload) shows a warning and then real sync to that host works (R4-A19, host mapped to a local server). Wave 6: a separate banner on the main views while the chosen sync provider talks plain HTTP to another computer, dismissible per server address (stays dismissed after reload; a different server shows it again; none for https or localhost) (W6D-09, wave6-data.smoke.js). |
-| A20 | Organize / lists | Project pickers list active projects first, then Someday and Waiting projects under a "Someday / Waiting" heading | `use/desktop.md` | new | **Missing** | R4-A20 ✗ (t-r4.js) | The task panel project picker lists every project alphabetically; Someday/Waiting projects are not grouped under their own heading (R4-A20). |
+| A18 | Settings | Open sandbox: a separate sample workspace for screenshots/recordings, with Reset and Exit; edits never sync or touch the real library | `data-sync/diagnostics-logs.md` | P | **Present** | R3-A18 (superseded) (t-r3.js), R4-A18 (t-r4.js), R5-A18 (t-r5.js) | Sandbox flow as in round 4 (R4-A18). The samples now include checklists (R5-A18). Difference: the sample data is still English in de/fr/es/ru/zh, where Mindwtr localises it. The w6u.sb.* keys are in no shipped locale; the builders' W6U-04 registers its own Italian strings to pass. |
+| A19 | Sync | "Allow insecure connections (HTTP)" switch to accept plain HTTP for a non-private sync host | `data-sync/index.md` | P | **Present** | R3-A19 (superseded) (t-r3.js), R4-A19 (t-r4.js), R5-A19 (t-r5.js) | The switch plus real sync over plain HTTP to a VPN host name (R4-A19). Wave 6 adds a banner on the main views while syncing over plain HTTP to another computer. It can be dismissed, stays dismissed after reload, comes back for a different server, does not show for localhost, and fits at 400 px in dark mode (R5-A19). The banner text is English in other languages. |
+| A20 | Organize / lists | Project pickers list active projects first, then Someday and Waiting projects under a "Someday / Waiting" heading | `use/desktop.md` | M | **Present** | R4-A20 (t-r4.js), R5-A20 (t-r5.js) | Project pickers put active projects first and Someday/Waiting projects under a "Someday and waiting projects" heading at the end, and parked projects can still be chosen. Checked in the task panel, the quick-add destination, bulk move and the project-copy picker (R5-A20, R4-A20). The clarify wizard shows no project select on its first steps. The heading is English in every language (see 285). |
+| A21 | Projects & sections | Duplicate task: fresh copy keeps fields and checked checklist items; done source → copy in Inbox; out of Focus; own recurrence series | `use/reusable-lists.md` | new | **Present** | R5-A21 (t-r5.js) | Task menu → Duplicate keeps project, contexts, tags, start/due dates, description and links. Checked checklist items stay checked (v1.3.8). The copy leaves Today's Focus. A copy of a done task lands open in the Inbox. A recurring copy starts its own series (R5-A21). Differences: file attachments are copied (Mindwtr leaves them behind); the Done/History rows have no hover copy button (use the menu or Ctrl+D). |
+| A22 | Projects & sections | Reset checklist: unchecks every item in place and reopens a done task | `use/reusable-lists.md` | new | **Present** | R5-A22 (t-r5.js) | Task menu → Reset checklist unchecks every item, updates the same task and reopens a done task (R5-A22). |
+| A23 | Projects & sections | Reorder checklist items with a drag handle (text and checkmark move with the item) | `use/reusable-lists.md` | new | **Present** | R5-A23 (t-r5.js) | Every checklist item has a drag handle in the task panel. A mouse drag reorders and the text and checkmark move with the item; arrow keys on the focused handle (or Alt+↑/↓ in the text) move it; the order is saved (R5-A23). Mindwtr's mobile menu also has Move to top / Move to bottom / Add item below, which Trellis does not have. |
