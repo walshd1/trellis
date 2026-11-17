@@ -69,7 +69,7 @@ async function main() {
   copyDir(NEW, WEB);
   const port = 47000 + crypto.randomInt(2000); const base = `http://127.0.0.1:${port}`;
   const srv = spawn(process.execPath, ["src/server.js"], { cwd: path.join(ROOT, "server"), stdio: ["ignore", "pipe", "pipe"],
-    env: Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOK, TRELLIS_SYNC_DATA_DIR: DATA, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_WEB_DIR: WEB, TRELLIS_SYNC_HOOK_ALLOW_HOSTS: "127.0.0.1" }) });
+    env: Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOK, TRELLIS_SYNC_DATA_DIR: DATA, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_WEB_DIR: WEB, TRELLIS_SYNC_HOOK_ALLOW_HOSTS: "127.0.0.1", TRELLIS_SYNC_RATE_MAX: "100000" }) }); // every device installs ~110 files from one IP
   let log = ""; srv.stdout.on("data", d => { log += d; }); srv.stderr.on("data", d => { log += d; });
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base + "/healthz")).ok) break; } catch (e) { /* starting */ } await sleep(100); }
   const api = async (m, p, body) => { const r = await fetch(base + p, { method: m, headers: { Authorization: "Bearer " + TOK, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }); return r.json().catch(() => null); };
@@ -86,16 +86,19 @@ async function main() {
   const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
   async function device(open, opt = {}) {
     const ctx = await browser.newContext(Object.assign({ locale: "en-US", serviceWorkers: "allow", viewport: { width: 1280, height: 860 } }, opt.ctx || {})); open.push(ctx);
+    await ctx.route(u => !u.href.startsWith(base), r => r.abort()); // offline test: CDN / font hosts fail fast (else "load" waits on them)
     if (opt.init) await ctx.addInitScript(opt.init.fn, opt.init.arg);
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-    await p.goto(base + "/" + (opt.hash || "#inbox")); await ready(p);
-    await p.evaluate(() => navigator.serviceWorker.ready); await sleep(300);
-    if (!(await p.evaluate(() => !!navigator.serviceWorker.controller))) { await p.reload(); await ready(p); }
+    if (process.env.SWC_DEBUG) { p.on("console", m => console.log("    console." + m.type() + ": " + m.text().slice(0, 200))); p.on("requestfailed", r => console.log("    failed: " + r.url().slice(0, 120) + " " + (r.failure() || {}).errorText)); }
+    const dbg = m => { if (process.env.SWC_DEBUG) console.log("    [" + new Date().toISOString().slice(11, 19) + "] " + m); };
+    dbg("goto"); await p.goto(base + "/" + (opt.hash || "#inbox"), { waitUntil: "domcontentloaded" }); await ready(p); dbg("ready");
+    await p.evaluate(() => Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(r, 15000))])); await sleep(300); dbg("sw ready " + await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return JSON.stringify({ ctl: !!navigator.serviceWorker.controller, reg: !!r, inst: !!(r && r.installing), wait: !!(r && r.waiting), act: r && r.active && r.active.state, rs: document.readyState }); }));
+    if (!(await p.evaluate(() => !!navigator.serviceWorker.controller))) { await p.reload({ waitUntil: "domcontentloaded" }); await ready(p); }
     await p.evaluate(([u, tok]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: tok }); TrellisStorage.meta.set("sync", Object.assign({}, TrellisStorage.meta.get("sync", {}) || {}, { provider: "selfhosted-web" })); }, [base, TOK]);
     p.sync = () => p.evaluate(() => syncNow("selfhosted-web").then(() => "ok", e => "ERR " + (e && (e.message || e.code))));
     p.add = title => p.evaluate(t => createTask({ title: t, status: "next" }).id, title);
     p.has = title => p.evaluate(t => !!Object.values(S.tasks).find(x => x.title === t && !x.deletedAt), title);
-    p.reloadApp = async () => { await p.reload(); await ready(p); };
+    p.reloadApp = async () => { await p.reload({ waitUntil: "domcontentloaded" }); await ready(p); };
     p.apiCached = () => p.evaluate(async () => { const out = []; for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) { const u = new URL(r.url); if (u.origin === location.origin && !/^\/(js|css|vendor|assets|locales)\/|^\/(index\.html|offline\.html|manifest\.webmanifest)?$/.test(u.pathname)) out.push(k + " " + u.pathname); } } return out; });
     return p;
   }
@@ -132,7 +135,7 @@ async function main() {
     await T("SWC-02", async ({ ok, open }) => {
       const A = await device(open); await A.add("cache probe"); await A.sync(); await A.sync();
       // plain GETs too: no Authorization header, default cache mode
-      await A.evaluate(() => Promise.all(["/healthz", "/v1/data", "/v1/push", "/.well-known/caldav", "/caldav/", "/mcp", "/hooks/in/x", "/push/action/x"].map(u => fetch(u).catch(() => null))));
+      await A.evaluate(() => Promise.all(["/healthz", "/v1/data", "/v1/push", "/.well-known/caldav", "/caldav/", "/mcp", "/hooks/in/x", "/push/action/x"].map(u => { const c = new AbortController(); setTimeout(() => c.abort(), 3000); return fetch(u, { signal: c.signal }).then(r => r.text()).catch(() => null); }))); // /mcp GET is an event stream: give up after 3 s
       const bad = await A.apiCached();
       ok(bad.length === 0, "no cache holds an API or other dynamic answer: " + JSON.stringify(bad));
       const keys = await A.evaluate(() => caches.keys());
