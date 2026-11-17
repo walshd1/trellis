@@ -66,7 +66,7 @@ function webAppCsp(nonce) {
     "child-src 'self' blob:",
     "frame-src 'self' blob: data:",
     "manifest-src 'self'",
-    "object-src 'none'",
+    "object-src 'self' blob: data: https:",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'self'",

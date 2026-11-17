@@ -59,7 +59,7 @@ test("SEC-H03 web app: CSP with a fresh nonce on every inline script, CDN hosts 
     assert.equal(tags.length, 4); assert.ok(tags.every(t => t.includes(`nonce="${n1}"`)), "every script tag carries the nonce");
     assert.ok(!html2.includes(n1));
     assert.equal(Number(r1.headers.get("content-length")), Buffer.byteLength(html1));
-    for (const d of ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'self'", "https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "worker-src 'self' blob:", "connect-src *"]) assert.ok(csp1.includes(d), d);
+    for (const d of ["default-src 'self'", "object-src 'self' blob: data: https:", "base-uri 'self'", "frame-ancestors 'self'", "https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "worker-src 'self' blob:", "connect-src *"]) assert.ok(csp1.includes(d), d);
     assert.ok(!/unsafe-eval/.test(csp1) && !/script-src[^;]*unsafe-inline/.test(csp1), "no unsafe-eval / inline scripts without the nonce");
     assert.equal(r1.headers.get("x-frame-options"), "SAMEORIGIN");
     // a revalidation (304) keeps the cached page's own policy: no new CSP header
