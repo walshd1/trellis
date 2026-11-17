@@ -5682,6 +5682,12 @@ const I18n = (() => {
     "w10i.pushDueToday": "Due today",
     "w10i.pushStartsToday": "Starts today",
     /* r8push:end */
+    /* a8:begin */
+    "gx.errNeedsServer": "{service} can't be reached from a web page. Connect a Trellis Sync server (Settings → Sync), or use the Trellis desktop app.",
+    "w10i.needsServer": "{name} doesn't accept requests from a web page. Connect a Trellis Sync server (Settings → Sync) and Trellis syncs {name} through it, or use the Trellis desktop app.",
+    "w10i.srvNoSources": "Your Trellis Sync server can't run task sources yet; update it.",
+    "w10i.slackUnreach": "The digest wasn't posted: {e}",
+    /* a8:end */
   };
   const LOCALES = { en: EN };
   let lang = "en";

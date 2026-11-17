@@ -5725,5 +5725,9 @@
   "w10i.idxUse": "Use this catalogue",
   "w10i.idxReset": "Built-in catalogue",
   "w10i.pushDueToday": "Due today",
-  "w10i.pushStartsToday": "Starts today"
+  "w10i.pushStartsToday": "Starts today",
+  "gx.errNeedsServer": "{service} can't be reached from a web page. Connect a Trellis Sync server (Settings → Sync), or use the Trellis desktop app.",
+  "w10i.needsServer": "{name} doesn't accept requests from a web page. Connect a Trellis Sync server (Settings → Sync) and Trellis syncs {name} through it, or use the Trellis desktop app.",
+  "w10i.srvNoSources": "Your Trellis Sync server can't run task sources yet; update it.",
+  "w10i.slackUnreach": "The digest wasn't posted: {e}"
 }
