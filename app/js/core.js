@@ -201,6 +201,8 @@ async function initBackend() {
   clearTimeout(timer);
   S.tasks = data.tasks || {}; S.projects = data.projects || {}; S.pages = data.pages || {}; S.settings = Object.assign(defaultSettings(), data.settings || {});
   migrateDefaults(data.settings);
+  // Interface language: wait (briefly) for the saved language's catalogue so the first screen is not English (js/i18n-extra.js).
+  if (typeof I18nX !== "undefined" && I18nX.preload) { try { await I18nX.preload(); } catch (e) { /* English */ } }
   // Start page (Settings → General, or a saved filter set as home): apply once saved settings are known, unless the
   // app was opened with a hash or the user has already navigated.
   if (S._homePending != null) { const home = S.settings.homeRoute; if (home && S.route === S._homePending && home !== S.route) { S.route = home; headKey = null; } S._homePending = null; }

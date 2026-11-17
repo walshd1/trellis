@@ -27,7 +27,7 @@ function sectionFields(b, partial) {
   if (b.notes !== undefined) o.notes = b.notes === null ? "" : str(b.notes, 20000);
   return o;
 }
-function liveProject(s, id) { const p = (s.projects || {})[id]; if (!p || p.deletedAt) throw new HttpError(404, "project not found"); return p; }
+function liveProject(s, id) { const p = s.projects && Object.hasOwn(s.projects, id) ? s.projects[id] : null; /* own ids only (wave 11) */ if (!p || p.deletedAt) throw new HttpError(404, "project not found"); return p; }
 function findSection(s, id) {
   for (const p of Object.values(s.projects || {})) { const sec = (p.sections || []).find(x => x && x.id === id); if (sec) return { p, sec }; }
   throw new HttpError(404, "section not found");

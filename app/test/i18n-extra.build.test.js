@@ -1,6 +1,6 @@
-/* Interface languages in the browser builds (scripts/build-web.js): the web/PWA/desktop/mobile builds strip the
-   catalogues embedded in js/i18n-extra.js and load locales/<code>.json on demand; the artifact (app/index.html as-is)
-   keeps them embedded because it cannot fetch files.
+/* Interface languages in the browser builds (scripts/build-web.js): every page loads locales/<code>.json on demand
+   (wave 11: the plain app/index.html / artifact no longer embeds the catalogues either; where it cannot fetch its own files
+   it loads the generated locales/<code>.js). The builds fetch only and ship the JSON files.
    Run: node test/i18n-extra.build.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -22,23 +22,25 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
   try {
     for (const t of ["web", "pwa"]) outs[t] = await B.build(t, { out: path.join(tmp, t), quiet: true });
 
-    /* IX-B1: the builds ship a small i18n-extra.js plus one JSON file per language; the artifact keeps the embedded copy. */
-    await T("IX-B1 builds strip the embedded catalogues and ship locales/*.json", () => {
+    /* IX-B1: the builds ship a small i18n-extra.js (fetch only) plus one JSON file per language; the plain page's copy is
+       small too and adds the locales/<code>.js fallback. (Updated in wave 11: the plain page used to keep the embedded copy.) */
+    await T("IX-B1 builds load locales/*.json on demand; the page embeds no catalogue", () => {
       const art = path.join(ROOT, "js/i18n-extra.js");
       const artSrc = fs.readFileSync(art, "utf8");
-      assert.ok(/CATS\.__keys = "/.test(artSrc), "the artifact copy keeps the embedded catalogues");
+      assert.ok(!/CATS\.__keys\s*=/.test(artSrc) && /CATS\.__script = true/.test(artSrc), "the page copy embeds nothing and can fall back to locales/<code>.js");
+      assert.ok(kb(art) < 80, `page i18n-extra.js is ${kb(art)} KB`);
       for (const t of Object.keys(outs)) {
         const f = path.join(outs[t], "js/i18n-extra.js"); const src = fs.readFileSync(f, "utf8");
         assert.ok(!/CATS\.__keys\s*=/.test(src) && !/CATS\["/.test(src), t + ": no embedded catalogue left");
-        assert.ok(/CATS\.__fetch = true/.test(src), t + ": fetch mode on");
+        assert.ok(/CATS\.__fetch = true/.test(src) && !/__script = true/.test(src), t + ": fetch mode on, no script fallback");
         assert.ok(kb(f) < 80, `${t}: i18n-extra.js is ${kb(f)} KB`);
-        assert.ok(kb(art) > 10 * kb(f), `artifact ${kb(art)} KB vs build ${kb(f)} KB`);
         for (const c of ["en"].concat(Embed.CODES)) assert.ok(fs.existsSync(path.join(outs[t], "locales", c + ".json")), `${t}: locales/${c}.json`);
+        assert.ok(!fs.readdirSync(path.join(outs[t], "locales")).some(x => x.endsWith(".js")), t + ": the locales/<code>.js fallbacks are not shipped");
         assert.strictEqual(src, Embed.strip(artSrc), t + ": everything but the catalogue block is unchanged");
       }
       const sw = fs.readFileSync(path.join(outs.pwa, "sw.js"), "utf8");
       for (const c of Embed.CODES) assert.ok(sw.includes(`"./locales/${c}.json"`), "PWA precaches locales/" + c + ".json for offline use");
-      console.log(`  note: js/i18n-extra.js artifact ${kb(art)} KB, builds ${kb(path.join(outs.web, "js/i18n-extra.js"))} KB`);
+      console.log(`  note: js/i18n-extra.js page ${kb(art)} KB, builds ${kb(path.join(outs.web, "js/i18n-extra.js"))} KB`);
     });
 
     /* IX-B2: in a build, choosing a language fetches its JSON once, registers it and re-renders; English never fetches. */
@@ -72,15 +74,31 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
       assert.ok(warns.some(w => /locales\/xx\.json/.test(w)), "the failed fetch is reported once in the console");
     });
 
-    /* IX-B3: the artifact copy never fetches: every catalogue is already there. */
-    await T("IX-B3 the artifact copy works without fetch", () => {
-      const ctx = vm.createContext({ console, Intl, Promise, navigator: { language: "en-US", languages: ["en-US"] } });
-      vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n.js"), "utf8"), ctx);
-      vm.runInContext("var S = { settings: { language: 'auto' } }; function render() {}", ctx);
-      vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n-extra.js"), "utf8"), ctx);
-      vm.runInContext("S.settings.language = 'es'; render();", ctx);
-      assert.strictEqual(vm.runInContext("I18n.t('nav.today')", ctx), "Hoy");
-      assert.strictEqual(vm.runInContext("typeof fetch", ctx), "undefined");
+    /* IX-B3: the plain page (the artifact) fetches its published locales/<code>.json; where fetch fails it loads the
+       generated locales/<code>.js with a script tag; English needs neither. (Updated in wave 11: it used to embed them.) */
+    await T("IX-B3 the plain page loads a language by fetch, else by script", async () => {
+      const mk = fetchImpl => {
+        const fetched = [], scripts = [];
+        const ctx = vm.createContext({ console: Object.assign({}, console, { warn: () => {}, error: () => {} /* no DOM here for translateLiterals() */ }), Intl, Promise, setTimeout, navigator: { language: "en-US", languages: ["en-US"] }, location: { protocol: "https:" } });
+        ctx.window = ctx;
+        ctx.document = { querySelectorAll: () => [], head: { appendChild: el => { scripts.push(el.src); setTimeout(() => { try { vm.runInContext(fs.readFileSync(path.join(ROOT, el.src), "utf8"), ctx); el.onload(); } catch (e) { el.onerror(e); } }, 0); } }, createElement: () => ({}) };
+        if (fetchImpl) ctx.fetch = async url => { fetched.push(url); return fetchImpl(url); };
+        vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n.js"), "utf8"), ctx);
+        vm.runInContext("var S = { settings: { language: 'auto' } }; function render() {}", ctx);
+        vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n-extra.js"), "utf8"), ctx);
+        return { run: c => vm.runInContext(c, ctx), fetched, scripts };
+      };
+      const ok = url => { const txt = fs.readFileSync(path.join(ROOT, url), "utf8"); return { ok: true, status: 200, json: async () => JSON.parse(txt) }; };
+      let a = mk(ok);
+      assert.strictEqual(a.run("I18n.t('nav.today')"), "Today"); assert.deepStrictEqual(a.fetched, [], "English loads nothing");
+      a.run("S.settings.language = 'es'; render();"); await a.run("I18nX.fetching.es");
+      assert.strictEqual(a.run("I18n.t('nav.today')"), "Hoy"); assert.deepStrictEqual(a.fetched, ["locales/es.json"]); assert.deepStrictEqual(a.scripts, []);
+      a = mk(async () => { throw new TypeError("Failed to fetch"); });
+      a.run("S.settings.language = 'de'; render();"); await a.run("I18nX.fetching.de");
+      assert.strictEqual(a.run("I18n.t('nav.inbox')"), "Eingang", "fetch refused → locales/de.js"); assert.deepStrictEqual(a.scripts, ["locales/de.js"]);
+      a = mk(null); // no fetch at all
+      assert.strictEqual(await a.run("S.settings.language = 'fr'; I18nX.preload()"), "fr", "preload waits for the catalogue");
+      assert.strictEqual(a.run("render(); I18n.t('nav.inbox')"), "Boîte de réception", "the first render after start-up is French"); assert.deepStrictEqual(a.scripts, ["locales/fr.js"]);
     });
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   console.log(fails.length ? `\n${fails.length} failed, ${n} passed` : `i18n-extra.build.test.js: ${n} checks passed`);

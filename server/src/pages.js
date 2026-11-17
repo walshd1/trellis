@@ -37,7 +37,7 @@ function listPages(snapshot, { workspace, query = "", deleted = false, body = fa
     .map(p => summary(p, body));
 }
 function getPage(snapshot, id, { includeDeleted = false } = {}) {
-  const p = allPages(snapshot)[id];
+  const all = allPages(snapshot); const p = typeof id === "string" && Object.hasOwn(all, id) ? all[id] : null; // own ids only (wave 11)
   if (!p || (p.deletedAt && !includeDeleted)) throw new HttpError(404, "page not found");
   return p;
 }

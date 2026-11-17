@@ -877,7 +877,10 @@ trellis.command("count", "Count open tasks", async () => {
   trellis.toast(tasks.length + " open tasks");
 });
 trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: " + t.title; });`;
-  function srcdoc(code) { const safe = String(code).replace(/<\/script/gi, "<\\/script"); return `<!doctype html><html><head><meta charset="utf-8"><style>body{font:13px system-ui,sans-serif;margin:8px;color:#333;background:#fff}</style></head><body><script>${BOOT}${String(window.OXPLG_BOOT || "").replace(/<\/script/gi, "<\\/script")}<\/script><script>${safe}<\/script></body></html>`; }
+  // A srcdoc frame inherits the page's CSP: when the sync server serves the app with a script nonce (server/src/webapp.js),
+  // the plug-in's scripts carry the same nonce, or the browser would block them (wave 11, docs/SECURITY-MODEL.md).
+  const cspNonce = () => { try { const el = document.querySelector("script[nonce]"); const n = el && (el.nonce || el.getAttribute("nonce")); return n && /^[A-Za-z0-9+/=]+$/.test(n) ? ` nonce="${n}"` : ""; } catch (e) { return ""; } };
+  function srcdoc(code) { const safe = String(code).replace(/<\/script/gi, "<\\/script"); const N = cspNonce(); return `<!doctype html><html><head><meta charset="utf-8"><style>body{font:13px system-ui,sans-serif;margin:8px;color:#333;background:#fff}</style></head><body><script${N}>${BOOT}${String(window.OXPLG_BOOT || "").replace(/<\/script/gi, "<\\/script")}<\/script><script${N}>${safe}<\/script></body></html>`; }
   function host() {
     let h = document.getElementById("oxPluginHost");
     if (!h) { h = document.createElement("div"); h.id = "oxPluginHost"; h.hidden = true; h.setAttribute("aria-label", IT("plgPanels", "Plugin panels")); document.body.appendChild(h); }

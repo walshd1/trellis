@@ -428,10 +428,10 @@ async function build(targetArg = "web", opts = {}) {
   copyDir(path.join(APP, "js"), path.join(out, "js"), s => !/\.test\.js$|\.smoke\.js$/.test(s));
   copyDir(path.join(APP, "vendor"), path.join(out, "vendor"));
   copyDir(path.join(APP, "assets"), path.join(out, "assets"));
-  copyDir(path.join(APP, "locales"), path.join(out, "locales"));
+  copyDir(path.join(APP, "locales"), path.join(out, "locales"), s => !/\.js$/.test(s)); // the builds fetch the JSON; locales/<code>.js is the file:// page's fallback
   if (target === "web") fs.rmSync(path.join(out, "js", "platform.js"), { force: true });
-  // Interface languages: these builds can fetch, so js/i18n-extra.js loads locales/<code>.json on demand instead of
-  // carrying every catalogue (the artifact, app/index.html as-is, keeps the embedded copy because it cannot fetch).
+  // Interface languages: js/i18n-extra.js loads locales/<code>.json on demand (the plain page also falls back to the generated
+  // locales/<code>.js where it cannot fetch; the builds always can, so that fallback is switched off here).
   const ix = path.join(out, "js", "i18n-extra.js");
   if (fs.existsSync(ix)) { const before = fs.statSync(ix).size; fs.writeFileSync(ix, require("./i18n-embed.js").strip(fs.readFileSync(ix, "utf8"))); log(`js/i18n-extra.js ${(before / 1024).toFixed(0)} KB -> ${(fs.statSync(ix).size / 1024).toFixed(0)} KB (languages load from locales/*.json)`); }
   const extras = {

@@ -150,7 +150,7 @@ const AppflowyPages = (() => {
   const blockToken = s => (s.t === "page" ? `[[page:${s.id}${s.label ? "|" + cleanLabel(s.label) : ""}]]` : s.t === "view" ? `[[view:${s.ok}:${s.oid}:${s.vid}]]` : s.t === "toc" ? "[[toc]]" : s.md);
   const joinSegs = segs => segs.map(s => (s.t === "text" ? String(s.md || "").replace(/^\n+|\n+$/g, "") : blockToken(s))).filter(x => x && x.trim()).join("\n\n");
   const headingsOf = body => segments(body).filter(s => s.t === "text").flatMap(s => { let code = false; return s.md.split("\n").filter(l => { if (/^\s*```/.test(l)) code = !code; return !code; }).map(l => /^(#{1,3})\s+(.+)$/.exec(l)).filter(Boolean).map(m => ({ level: m[1].length, text: m[2].replace(/[*_`~]|\[\[page:[^|\]]*\|?|\]\]/g, "").trim() })); });
-  const plain = md => String(md || "").replace(MENTION_RE, (m, id, l) => l || (get(id) ? titleOf(get(id)) : "")).replace(/\[\[(view:[^\]]+|toc)\]\]/g, "").replace(/[#>*_`~]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "");
+  const plain = md => String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(MENTION_RE, (m, id, l) => l || (get(id) ? titleOf(get(id)) : "")).replace(/\[\[(view:[^\]]+|toc)\]\]/g, "").replace(/[#>*_`~]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "");
 
   /* ======================================================================
      3. DOCUMENTS: a page, or a task opened as a full page (same editor and blocks)
@@ -494,6 +494,7 @@ const AppflowyPages = (() => {
   let mentionRange = null;
   document.addEventListener("input", e => {
     const host = e.target && e.target.closest && e.target.closest(".afp-body .afp-seg"); if (!host || e.data !== "[") return;
+    if (window.W11N && typeof W11N.onBracket === "function" && W11N.onBracket(e)) return; // wave 11: inline [[ autocomplete (js/wave11-notes.js)
     const ta = e.target.tagName === "TEXTAREA" ? e.target : null;
     if (ta) { if (ta.value.slice(0, ta.selectionStart).endsWith("[[")) openMention({ ta }); return; }
     const sel = getSelection(); if (!sel || !sel.rangeCount || !sel.isCollapsed) return; const n = sel.anchorNode;

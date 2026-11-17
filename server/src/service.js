@@ -1,4 +1,5 @@
 "use strict";
+const { stripProtoKeys } = require("./security");
 /** Operations shared by the REST API, the MCP endpoint and the broker binding. */
 const { mergeSnapshots, validateSnapshot, SKEW_MS } = require("./merge");
 const T = require("./trellis");
@@ -39,6 +40,7 @@ function createService(store, config, clock = () => new Date()) {
       An encrypted envelope (or a plain snapshot replacing an encrypted one) is stored as-is, never merged:
       it needs If-Match with the current etag once the namespace has data, so a client can't overwrite a copy it hasn't merged. */
   async function putData(ns, incoming, { ifMatch = null } = {}) {
+    stripProtoKeys(incoming); // wave 11: no __proto__ / constructor / prototype keys reach the merge (src/security.js)
     const enc = isEncrypted(incoming);
     const err = enc ? (incoming && typeof incoming === "object" ? validateEnvelope(incoming, config.maxBody ? config.maxBody * 2 : undefined) : "snapshot must be a JSON object") : validateSnapshot(incoming, { maxItems: config.maxItems });
     if (err) throw new HttpError(400, err);

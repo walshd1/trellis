@@ -23,6 +23,8 @@
      @date(2026-11-18) / @remind(2026-11-18 09:00)      inline date chip; @remind also wrote a real Trellis reminder
      text ^ab12cd                         block id (for "Copy link to block"), Obsidian-style
      U+200F / U+200E at the start of a paragraph        right-to-left / left-to-right paragraph (default: automatic)
+     text <!-- align:center -->           paragraph / heading alignment (left|center|right; before any ^id), HTML comment
+                                          so other Markdown tools hide it (wave 11, FULL-APPFLOWY 170; default: start)
      <!-- trellis:table widths=160,0,90 -->            line right before a pipe table: column widths in px, 0 = automatic
                                           (wave 9, js/wave9-ui.js; other Markdown tools hide the comment)
      | - [ ] a<br>- [x] b | - c<br>1. d | cell lines split by <br>: "- " bullet, "- [ ] "/"- [x] " to-do, "1. " numbered
@@ -258,9 +260,10 @@
     return /^\s*(`{3,}|~{3,})/.test(ln) || /^\s*\$\$/.test(ln) || /^:{3,}\s*[a-z]+\s*$/i.test(ln) || /^\s*<details\b/i.test(ln) || /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln) || /^#{1,6}\s/.test(ln) || /^\s{0,3}>/.test(ln) || LIST_RE.test(ln) || (ln.includes("|") && i + 1 < L.length && SEP_RE.test(L[i + 1])) || TMETA_RE.test(ln);
   }
   const splitRow = r => { let x = r.trim(); if (x.startsWith("|")) x = x.slice(1); if (x.endsWith("|") && !x.endsWith("\\|")) x = x.slice(0, -1); return x.split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|")); };
-  function stripMeta(text) { // trailing block id and leading direction mark
-    const o = { text: String(text || ""), bid: "", dir: "" };
+  function stripMeta(text) { // trailing block id, trailing alignment comment and leading direction mark
+    const o = { text: String(text || ""), bid: "", dir: "", align: "" };
     const m = /\s\^([a-z0-9]{4,12})\s*$/.exec(o.text); if (m) { o.bid = m[1]; o.text = o.text.slice(0, m.index); }
+    const al = /\s*<!-- align:(left|center|right) -->\s*$/.exec(o.text); if (al) { o.align = al[1]; o.text = o.text.slice(0, al.index); }
     if (o.text[0] === "\u200f") { o.dir = "rtl"; o.text = o.text.slice(1); } else if (o.text[0] === "\u200e") { o.dir = "ltr"; o.text = o.text.slice(1); }
     return o;
   }
@@ -302,7 +305,7 @@
         push(toggleBlk(open, summary, parseLines(L, start, Math.min(j, b))), Math.min(j + 1, b)); continue;
       }
       if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln)) { push({ t: "hr" }, i + 1); continue; }
-      if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); push({ t: "h", level: m[1].length, text: x.text, bid: x.bid, dir: x.dir }, i + 1); continue; }
+      if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); push({ t: "h", level: m[1].length, text: x.text, bid: x.bid, dir: x.dir, align: x.align }, i + 1); continue; }
       const tmeta = TMETA_RE.exec(ln); const h0 = tmeta && i + 2 < b && L[i + 1].includes("|") && SEP_RE.test(L[i + 2]) ? i + 1 : i;
       if (L[h0].includes("|") && h0 + 1 < b && SEP_RE.test(L[h0 + 1])) {
         const head = splitRow(L[h0]); const meta = h0 > i && TBL() ? TBL().meta(tmeta[1]) : null; const align = splitRow(L[h0 + 1]).map(c => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : /^:-/.test(c) ? "left" : ""));
@@ -326,7 +329,7 @@
       if ((m = EMBED_RE.exec(ln))) { push({ t: "embed", kind: m[3], name: m[1], src: m[2] }, i + 1); continue; }
       if ((m = IMGLINE_RE.exec(ln)) && (m[1].includes("|") || m[3])) { const im = parseImgAlt(m[1]); push({ t: "img", cap: im.cap || m[3] || "", w: im.w, align: im.align, src: m[2] }, i + 1); continue; }
       const para = [ln]; let j = i + 1; while (j < b && L[j].trim() && !isStart(L, j)) para.push(L[j++]);
-      const x = stripMeta(para.join("\n")); push({ t: "p", text: x.text, bid: x.bid, dir: x.dir }, j);
+      const x = stripMeta(para.join("\n")); push({ t: "p", text: x.text, bid: x.bid, dir: x.dir, align: x.align }, j);
     }
     return out;
   }
@@ -353,6 +356,7 @@
      ====================================================================== */
   const dirAttr = (d, auto) => (d ? ` dir="${d}"` : auto ? ' dir="auto"' : "");
   const bidAttr = b => (b ? ` data-bid="${E(b)}"` : "");
+  const alAttr = a => (/^(left|center|right)$/.test(a || "") ? ` data-align="${a}"` : "");
   function itemsHTML(items, mode) {
     let out = "", i = 0;
     while (i < items.length) {
@@ -400,8 +404,8 @@
   function blocksHTML(blocks, mode) {
     return blocks.map(b => {
       switch (b.t) {
-        case "p": return `<p${dirAttr(b.dir, mode === "edit")}${bidAttr(b.bid)}>${inl(b.text, mode) || (mode === "edit" ? "<br>" : "")}</p>`;
-        case "h": return `<h${b.level}${dirAttr(b.dir)}${bidAttr(b.bid)}>${inl(b.text, mode)}</h${b.level}>`;
+        case "p": return `<p${dirAttr(b.dir, mode === "edit")}${alAttr(b.align)}${bidAttr(b.bid)}>${inl(b.text, mode) || (mode === "edit" ? "<br>" : "")}</p>`;
+        case "h": return `<h${b.level}${dirAttr(b.dir)}${alAttr(b.align)}${bidAttr(b.bid)}>${inl(b.text, mode)}</h${b.level}>`;
         case "hr": return "<hr>";
         case "list": return itemsHTML(b.items, mode);
         case "quote": return `<blockquote>${blocksHTML(b.blocks, mode) || (mode === "edit" ? emptyP() : "")}</blockquote>`;
@@ -471,7 +475,7 @@
     });
     return s;
   }
-  const lineMeta = (el, text) => (el.getAttribute && el.getAttribute("dir") === "rtl" ? "\u200f" : el.getAttribute && el.getAttribute("dir") === "ltr" ? "\u200e" : "") + text + (el.dataset && el.dataset.bid ? " ^" + el.dataset.bid : "");
+  const lineMeta = (el, text) => (el.getAttribute && el.getAttribute("dir") === "rtl" ? "\u200f" : el.getAttribute && el.getAttribute("dir") === "ltr" ? "\u200e" : "") + text + (el.dataset && /^(P|H[1-6])$/.test(el.tagName) && /^(left|center|right)$/.test(el.dataset.align || "") ? " <!-- align:" + el.dataset.align + " -->" : "") + (el.dataset && el.dataset.bid ? " ^" + el.dataset.bid : "");
   const inlOf = nodes => { const d = document.createElement("span"); nodes.forEach(n => d.appendChild(n.cloneNode(true))); return inlMd(d); };
   function listMd(list, indent) {
     const ordered = list.tagName === "OL"; let i = 1; const lines = [];
@@ -1008,6 +1012,7 @@
     const bid = from.dataset && from.dataset.bid; const dir = from.getAttribute && from.getAttribute("dir");
     const t = el.tagName === "DETAILS" ? $1(".afe-sum", el) && el : el.tagName === "BLOCKQUOTE" || el.classList.contains("afe-callout") ? $1("p", el) : /^(UL|OL)$/.test(el.tagName) ? $1("li", el) : el;
     if (!t) return; if (bid && t.tagName !== "DETAILS") t.dataset.bid = bid; if (dir && dir !== "auto") t.setAttribute("dir", dir);
+    const al = from.dataset && from.dataset.align; if (al && /^(P|H[1-6])$/.test(t.tagName)) t.dataset.align = al;
   }
   function buildBlock(kind, content) {
     const mk = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
@@ -1440,6 +1445,8 @@
   }
 
   /* ---------- floating selection toolbar ---------- */
+  const alSvg = d => `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="${d}"/></svg>`;
+  const ALIGN_SVG = { left: alSvg("M2 3h12M2 6.5h8M2 10h12M2 13.5h8"), center: alSvg("M2 3h12M4 6.5h8M2 10h12M4 13.5h8"), right: alSvg("M2 3h12M6 6.5h8M2 10h12M6 13.5h8") };
   function floatSoon(st) { clearTimeout(st.floatT); st.floatT = setTimeout(() => showFloat(st), 60); }
   function showFloat(st) {
     if (st.opts.readOnly) return;
@@ -1447,7 +1454,7 @@
     if (!st.float) {
       const el = document.createElement("div"); el.className = "afe-float afe-ui"; el.setAttribute("role", "toolbar"); el.setAttribute("aria-label", IT("floatBar", "Format selection"));
       const b = (v, l, n) => `<button type="button" class="afe-fb" data-fv="${v}" title="${E(n)}" aria-label="${E(n)}">${l}</button>`;
-      el.innerHTML = `<select class="afe-turn" aria-label="${E(IT("turnInto", "Turn into"))}"><option value="">${E(IT("turnInto", "Turn into"))}</option>${TURN.map(([k]) => `<option value="${k}">${E(turnLabel(k))}</option>`).join("")}</select>${b("bold", "<b>B</b>", IT("bold", "Bold") + " (Ctrl+B)")}${b("italic", "<i>I</i>", IT("italic", "Italic") + " (Ctrl+I)")}${b("underline", "<u>U</u>", IT("underline", "Underline") + " (Ctrl+U)")}${b("strike", "<s>S</s>", IT("strike", "Strikethrough") + " (Ctrl+Shift+S)")}${b("code", "&lt;/&gt;", IT("code", "Inline code") + " (Ctrl+E)")}${b("link", "🔗", IT("link", "Link") + " (Ctrl+K)")}${b("imath", "∑", IT("slash.imath", "Inline formula"))}${b("hl", "<mark>H</mark>", IT("highlight", "Highlight") + " (Ctrl+Shift+H)")}${b("color", '<span class="afe-c-red">A</span>', IT("colors", "Colours"))}`;
+      el.innerHTML = `<select class="afe-turn" aria-label="${E(IT("turnInto", "Turn into"))}"><option value="">${E(IT("turnInto", "Turn into"))}</option>${TURN.map(([k]) => `<option value="${k}">${E(turnLabel(k))}</option>`).join("")}</select>${b("bold", "<b>B</b>", IT("bold", "Bold") + " (Ctrl+B)")}${b("italic", "<i>I</i>", IT("italic", "Italic") + " (Ctrl+I)")}${b("underline", "<u>U</u>", IT("underline", "Underline") + " (Ctrl+U)")}${b("strike", "<s>S</s>", IT("strike", "Strikethrough") + " (Ctrl+Shift+S)")}${b("code", "&lt;/&gt;", IT("code", "Inline code") + " (Ctrl+E)")}${b("link", "🔗", IT("link", "Link") + " (Ctrl+K)")}${b("imath", "∑", IT("slash.imath", "Inline formula"))}${b("hl", "<mark>H</mark>", IT("highlight", "Highlight") + " (Ctrl+Shift+H)")}${b("color", '<span class="afe-c-red">A</span>', IT("colors", "Colours"))}${b("al-left", ALIGN_SVG.left, IT("align.left", "Align left"))}${b("al-center", ALIGN_SVG.center, IT("align.center", "Align centre"))}${b("al-right", ALIGN_SVG.right, IT("align.right", "Align right"))}`;
       st.wrap.appendChild(el); st.float = el;
     }
     const rect = r.getBoundingClientRect(); posIn(st, st.float, rect, true);
@@ -1461,6 +1468,7 @@
     else if (v === "link") openLink(st);
     else if (v === "hl") applyColor(st, "bg", "yellow");
     else if (v === "imath") { const r = selRange(st.ed); const tex = r ? r.toString() : ""; if (r) { r.deleteContents(); } const el = insertAtomHTML(st, atom("$" + tex + "$", "afe-imath", mathHTML(tex, false))); if (el) el.dataset.afeCmd = "math-edit"; }
+    else if (v.startsWith("al-")) { const bs = selBlocks(st); bs.forEach(el => setAlign(el, v.slice(3))); if (bs.length) commit(st, true); }
     else if (v === "color") { closePanel(st); const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-panel afe-color-pop"; el.innerHTML = colorPanelHTML(); st.wrap.appendChild(el); posIn(st, el, btn.getBoundingClientRect()); st.panel = { el }; }
     showFloat(st);
   }
@@ -1539,6 +1547,7 @@
     if (textual) TURN.forEach(([k]) => items.push({ icon: "↻", label: IT("turnIntoX", "Turn into: {name}", { name: turnLabel(k) }), v: "turn:" + k }));
     items.push({ icon: "⧉", label: IT("duplicate", "Duplicate"), v: "dup" }, { icon: "🗑", label: IT("delete", "Delete"), v: "del" }, { icon: "🔗", label: IT("copyLink", "Copy link to block"), v: "link" }, { icon: "↑", label: IT("moveUp", "Move up"), v: "up" }, { icon: "↓", label: IT("moveDown", "Move down"), v: "down" });
     if (textual) { items.push({ icon: "A", label: IT("colors", "Colours") + "…", v: "color" }); [["auto", "Text direction: automatic"], ["ltr", "Text direction: left to right"], ["rtl", "Text direction: right to left"]].forEach(([d, l]) => items.push({ icon: d === "rtl" ? "⇠" : d === "ltr" ? "⇢" : "⇄", label: IT("dir." + d, l), v: "dir:" + d })); }
+    if (/^(P|H[1-6])$/.test(blk.tagName)) [["left", "Align left", "⇤"], ["center", "Align centre", "↔"], ["right", "Align right", "⇥"]].forEach(([a, l, icon]) => items.push({ icon, label: IT("align." + a, l), v: "align:" + a }));
     const m = openMenu(st, "block", items, { label: IT("blockMenu", "Block menu"), onPick: it => blockAction(st, blk, it.v) });
     posIn(st, m.el, (st.hb || blk).getBoundingClientRect()); m.el.classList.add("afe-block-menu");
   }
@@ -1555,7 +1564,21 @@
       copyOut(link, IT("linkCopied", "Link to block copied")); return;
     }
     if (v === "color") { const r = document.createRange(); r.selectNodeContents(blk.tagName === "DETAILS" ? $1(".afe-sum", blk) : blk); const s = getSelection(); s.removeAllRanges(); s.addRange(r); floatCmd(st, "color", st.hb || blk); return; }
+    if (v.startsWith("align:")) { setAlign(blk, v.slice(6)); commit(st, true); return; }
     if (v.startsWith("dir:")) { const d = v.slice(4); const els = /^(UL|OL)$/.test(blk.tagName) ? $all("li", blk) : [blk]; els.forEach(x => { if (d === "auto") { if (x.tagName === "P") x.dir = "auto"; else x.removeAttribute("dir"); } else x.dir = d; }); commit(st, true); }
+  }
+
+  /** Paragraph / heading alignment (FULL-APPFLOWY 170): data-align, saved as a trailing <!-- align:x --> comment. Left is the
+   * default for left-to-right text, so it is only written for right-to-left paragraphs. */
+  function setAlign(el, a) {
+    if (!el || !/^(P|H[1-6])$/.test(el.tagName)) return;
+    if (a === "left" && el.getAttribute("dir") !== "rtl") delete el.dataset.align; else if (/^(left|center|right)$/.test(a)) el.dataset.align = a; else delete el.dataset.align;
+  }
+  /** Top-level paragraphs / headings the selection touches (for the floating toolbar's align buttons). */
+  function selBlocks(st) {
+    const r = selRange(st.ed); if (!r) return []; const out = [];
+    $all("p, h1, h2, h3, h4, h5, h6", st.ed).forEach(el => { if (!el.closest(".afe-ui") && r.intersectsNode(el)) out.push(el); });
+    return out;
   }
 
   /* ---------- table tools ---------- */
@@ -1858,6 +1881,9 @@
   .afe-hb{position:absolute;display:flex;gap:0;opacity:.0;transition:opacity .12s;pointer-events:none} .afe-wrap:hover .afe-hb:not([hidden]){opacity:1;pointer-events:auto} .afe-hb[hidden]{display:none}
   .afe-plus,.afe-grip{width:17px;height:22px;border-radius:5px;color:var(--muted);font:600 14px var(--f-body);cursor:pointer;line-height:1} .afe-grip{cursor:grab;letter-spacing:-3px;font-size:12px} .afe-plus:hover,.afe-grip:hover{background:var(--surface-2);color:var(--fg)}
   .afe-dragging{opacity:.4} .afe-drop{position:absolute;height:2px;background:var(--accent);border-radius:2px;pointer-events:none}
+  .md-notes p[data-align=center],.md-notes h1[data-align=center],.md-notes h2[data-align=center],.md-notes h3[data-align=center],.md-notes h4[data-align=center],.md-notes h5[data-align=center],.md-notes h6[data-align=center]{text-align:center}
+  .md-notes p[data-align=right],.md-notes h1[data-align=right],.md-notes h2[data-align=right],.md-notes h3[data-align=right],.md-notes h4[data-align=right],.md-notes h5[data-align=right],.md-notes h6[data-align=right]{text-align:right}
+  .md-notes p[data-align=left],.md-notes h1[data-align=left],.md-notes h2[data-align=left],.md-notes h3[data-align=left],.md-notes h4[data-align=left],.md-notes h5[data-align=left],.md-notes h6[data-align=left]{text-align:left}
   .afe-flash{animation:afeFlash 1.6s ease} @keyframes afeFlash{0%,60%{background:var(--accent-soft)}100%{background:transparent}}
   .afe-tbar{display:flex;flex-wrap:nowrap;gap:1px;padding:2px;max-width:100%;overflow-x:auto}
   .afe-find{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:4px;margin-bottom:4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)} .afe-find .ctl{flex:1 1 110px;min-width:0;height:28px} .afe-find-n{font-size:12px;min-width:56px}

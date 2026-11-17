@@ -1,4 +1,5 @@
 "use strict";
+const { stripProtoKeys } = require("./security");
 /**
  * Trellis snapshot merge (pure, no I/O).
  *
@@ -39,6 +40,10 @@ const SKEW_MS = 5 * 60 * 1000;
 
 const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const num = v => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v && !Number.isNaN(Date.parse(v)) ? Date.parse(v) : 0);
+
+/* wave 11: prototype keys never become merged keys, and only own properties are read (docs/SECURITY-MODEL.md) */
+const UNSAFE = k => k === "__proto__" || k === "constructor" || k === "prototype";
+const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
 
 function emptySnapshot(now = Date.now()) {
   return { format: FORMAT, version: VERSION, deviceId: null, deviceName: null, savedAt: now, tasks: {}, projects: {}, pages: {}, settings: {}, tombstones: {} };
@@ -108,6 +113,7 @@ function mergeRecords(A, B, tombstones, clock, kind, stats) {
   const out = {};
   const ids = new Set([...Object.keys(A || {}), ...Object.keys(B || {})]);
   for (const id of ids) {
+    if (UNSAFE(id)) continue;
     const a = A && A[id], b = B && B[id];
     let rec;
     if (a && b) {
@@ -149,6 +155,7 @@ function mergeArray(a, b, aNewer) {
 function maxByDate(a, b) {
   const out = Object.assign({}, isObj(a) ? a : {});
   for (const [k, v] of Object.entries(isObj(b) ? b : {})) {
+    if (UNSAFE(k)) continue;
     const cur = out[k];
     if (typeof v === "number" && typeof cur === "number") out[k] = Math.max(cur, v);
     else if (cur === undefined) out[k] = v;
@@ -161,10 +168,12 @@ function maxByDate(a, b) {
 function mergeMetrics(a, b) {
   const out = Object.assign({}, isObj(a) ? a : {});
   for (const [day, mb] of Object.entries(isObj(b) ? b : {})) {
+    if (UNSAFE(day)) continue;
     const ma = out[day];
     if (!isObj(ma) || !isObj(mb)) { out[day] = ma === undefined ? mb : typeof ma === "number" && typeof mb === "number" ? Math.max(ma, mb) : ma; continue; }
     const m = Object.assign({}, ma);
     for (const [k, v] of Object.entries(mb)) {
+      if (UNSAFE(k)) continue;
       const cur = m[k];
       if (typeof v === "number" && typeof cur === "number") m[k] = Math.max(cur, v);
       else if (Array.isArray(v) && Array.isArray(cur)) m[k] = v.length > cur.length ? v : cur;
@@ -181,7 +190,7 @@ function mergeSettingsValue(a, b, aNewer, depth) {
   if (Array.isArray(a) || Array.isArray(b)) return mergeArray(a, b, aNewer);
   if (isObj(a) && isObj(b) && depth < 4) {
     const out = {};
-    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) out[k] = mergeSettingsValue(a[k], b[k], aNewer, depth + 1);
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!UNSAFE(k)) out[k] = mergeSettingsValue(own(a, k), own(b, k), aNewer, depth + 1);
     return out;
   }
   return aNewer ? a : b;
@@ -191,9 +200,10 @@ function mergeSettings(sa, sb, aNewer) {
   sa = isObj(sa) ? sa : {}; sb = isObj(sb) ? sb : {};
   const out = {};
   for (const k of new Set([...Object.keys(sa), ...Object.keys(sb)])) {
+    if (UNSAFE(k)) continue;
     if (k === "log") out.log = maxByDate(sa.log, sb.log);
     else if (k === "metrics") out.metrics = mergeMetrics(sa.metrics, sb.metrics);
-    else out[k] = mergeSettingsValue(sa[k], sb[k], aNewer, 1);
+    else out[k] = mergeSettingsValue(own(sa, k), own(sb, k), aNewer, 1);
   }
   return out;
 }
@@ -201,6 +211,7 @@ function mergeSettings(sa, sb, aNewer) {
 function mergeTombstones(ta, tb, now) {
   const out = {};
   for (const src of [ta, tb]) for (const [id, v] of Object.entries(isObj(src) ? src : {})) {
+    if (UNSAFE(id)) continue;
     const t = num(v);
     if (!t || now - t > TOMBSTONE_TTL_MS) continue;
     out[id] = Math.max(out[id] || 0, t);
@@ -232,6 +243,7 @@ function diffStats(base, merged, kind, stats) {
  * @returns {{snapshot: object, stats: object}}
  */
 function mergeSnapshotsFallback(a, b, opts = {}) {
+  stripProtoKeys(a); stripProtoKeys(b); // wave 11: in place, before any Object.assign
   const now = opts.now != null ? num(opts.now) : Date.now();
   a = isObj(a) ? a : emptySnapshot(0);
   b = isObj(b) ? b : emptySnapshot(0);
@@ -304,6 +316,7 @@ function clampFuture(s, now, info) {
  */
 function mergeSnapshots(a, b, opts = {}) {
   if (!AppSync || opts.engine === "fallback") return Object.assign(mergeSnapshotsFallback(a, b, opts), { engine: "fallback" });
+  stripProtoKeys(a); stripProtoKeys(b); // wave 11: in place, before any Object.assign
   const now = opts.now != null ? num(opts.now) : Date.now();
   a = isObj(a) ? a : emptySnapshot(0);
   b = isObj(b) ? b : emptySnapshot(0);

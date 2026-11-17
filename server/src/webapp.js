@@ -9,6 +9,7 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { webAppCsp, newNonce, injectNonce } = require("./security"); // wave 11: CSP with a per-response nonce
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
   ".webmanifest": "application/manifest+json; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
@@ -44,12 +45,25 @@ function createWebApp(dir) {
     let etag = cache.get(key);
     if (!etag) { etag = `"${crypto.createHash("sha256").update(key).digest("hex").slice(0, 24)}"`; cache.set(key, etag); }
     const ext = path.extname(full).toLowerCase();
+    const html = ext === ".html";
+    // The API's locked-down CSP (src/security.js) is for JSON; pages get their own (with a nonce for their inline scripts),
+    // and other files none: a CSP on sw.js would limit what the service worker may fetch.
+    res.removeHeader("Content-Security-Policy");
+    if (!html) res.removeHeader("X-Frame-Options");
     const headers = { "Content-Type": TYPES[ext] || "application/octet-stream", "Content-Length": String(st.size), ETag: etag,
       "Cache-Control": ext === ".html" || path.basename(full) === "sw.js" || ext === ".webmanifest" ? "no-cache" : "public, max-age=3600", "X-Content-Type-Options": "nosniff" };
-    if (ext === ".html") headers["X-Frame-Options"] = "SAMEORIGIN";
+    if (html) headers["X-Frame-Options"] = "SAMEORIGIN";
     if (path.basename(full) === "sw.js") headers["Service-Worker-Allowed"] = "/";
     const inm = req.headers["if-none-match"];
     if (inm && inm.split(",").map(s => s.trim()).includes(etag)) { res.writeHead(304, { ETag: etag }); res.end(); return true; }
+    if (html) {
+      // Each answer gets a fresh nonce on every <script> tag and in the CSP. A 304 above carries no CSP, so a browser keeps
+      // the policy stored with the cached page, whose nonce matches that page.
+      const nonce = newNonce();
+      const body = Buffer.from(injectNonce(await fsp.readFile(full, "utf8"), nonce));
+      headers["Content-Security-Policy"] = webAppCsp(nonce); headers["Content-Length"] = String(body.length);
+      res.writeHead(200, headers); res.end(req.method === "HEAD" ? undefined : body); return true;
+    }
     res.writeHead(200, headers);
     if (req.method === "HEAD") { res.end(); return true; }
     await new Promise((resolve, reject) => { const s = fs.createReadStream(full); s.on("error", reject); s.on("end", resolve); s.pipe(res); });

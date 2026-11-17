@@ -63,12 +63,15 @@ T("IX-U1 every locale covers every EN key with identical placeholders", () => {
   assert.deepStrictEqual(problems, []);
 });
 
-/* IX-U2: the catalogues embedded in js/i18n-extra.js equal locales/<code>.json (the artifact cannot fetch them). */
-T("IX-U2 embedded catalogues match locales/*.json", () => {
-  const d = Embed.decode(I18nX.CATS);
-  for (const c of CODES) assert.deepStrictEqual(d[c], cats[c], c + " differs: run node scripts/i18n-embed.js");
+/* IX-U2: the page loads languages on demand (wave 11): js/i18n-extra.js embeds no catalogue any more, and the generated
+   locales/<code>.js fallback scripts (for pages that cannot fetch locales/<code>.json) equal locales/<code>.json.
+   (Updated in wave 11: this used to compare the catalogues embedded in js/i18n-extra.js.) */
+T("IX-U2 locale fallback scripts match locales/*.json; nothing embedded in the page", () => {
+  for (const c of CODES) assert.deepStrictEqual(Embed.readLocaleJs(c), cats[c], c + " differs: run node scripts/i18n-embed.js");
   const src = fs.readFileSync(path.join(ROOT, "js/i18n-extra.js"), "utf8");
-  assert.strictEqual(Embed.render(src), src, "embedded block out of date");
+  assert.strictEqual(Embed.render(src), src, "ix-catalogues block out of date");
+  assert.ok(!/CATS\.__keys\s*=/.test(src) && src.length < 120 * 1024, "js/i18n-extra.js carries no catalogue (" + Math.round(src.length / 1024) + " KB)");
+  assert.deepStrictEqual(Embed.pending(), [], "node scripts/i18n-embed.js --check");
 });
 
 /* IX-U3: the catalogues load into I18n, translate and keep English as fallback; native language names. */

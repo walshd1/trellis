@@ -5,6 +5,9 @@
  * Methods: initialize, notifications/*, ping, tools/list, tools/call.
  */
 const crypto = require("node:crypto");
+const { safeJsonParse, stripProtoKeys } = require("./security"); // wave 11: prototype-safe input
+/* Input caps (wave 11): JSON-RPC batch size and capture text length. */
+const MAX_BATCH = 50, MAX_TEXT = 20000;
 
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const LATEST = SUPPORTED[0];
@@ -91,17 +94,20 @@ function createMcpHandler(service, { integrations = null } = {}) {
         }
         case "trellis_put_data": {
           let snap = args.snapshot;
-          if (typeof snap === "string") { try { snap = JSON.parse(snap); } catch { return toolResult({ error: "snapshot is not valid JSON" }, true); } }
+          if (typeof snap === "string") { try { snap = safeJsonParse(snap); } catch { return toolResult({ error: "snapshot is not valid JSON" }, true); } }
+          else stripProtoKeys(snap);
           if (snap && typeof snap === "object") { snap = Object.assign({}, snap); delete snap.etag; }
           return toolResult(await service.putData(ns, snap, { ifMatch: typeof args.ifMatch === "string" ? args.ifMatch : null }));
         }
         case "trellis_capture": {
+          if (typeof args.text !== "string" || !args.text.trim()) return toolResult({ error: "send `text`", status: 400 }, true);
+          if (args.text.length > MAX_TEXT) return toolResult({ error: `text is longer than ${MAX_TEXT} characters`, status: 413 }, true);
           const r = await service.capture(ns, { text: args.text });
           return toolResult({ ok: true, task: r.task });
         }
         case "trellis_search": {
           const limit = Number.isInteger(args.limit) ? Math.min(200, Math.max(1, args.limit)) : 50;
-          return toolResult(await service.search(ns, { query: String(args.query || ""), taskLimit: limit, projectLimit: limit }));
+          return toolResult(await service.search(ns, { query: String(args.query || "").slice(0, 1000), taskLimit: limit, projectLimit: limit }));
         }
         case "trellis_sync_sources": {
           if (!integrations) return toolResult({ error: "task sources aren't available on this server" }, true);
@@ -174,6 +180,7 @@ function createMcpHandler(service, { integrations = null } = {}) {
     const batch = Array.isArray(body);
     const msgs = batch ? body : [body];
     if (!msgs.length) return { status: 400, body: rpcError(null, -32600, "Empty batch") };
+    if (msgs.length > MAX_BATCH) return { status: 413, body: rpcError(null, -32600, `Batch larger than ${MAX_BATCH} messages`) };
     const out = [];
     for (const m of msgs) { const r = await handleMessage(ns, m, session); if (r) out.push(r); }
     const h = {};

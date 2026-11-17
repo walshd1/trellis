@@ -25,7 +25,7 @@ const Pages = require("./pages");
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
-const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, safeJsonParse, stripProtoKeys } = require("./security");
+const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, safeJsonParse } = require("./security");
 
 const VERSION = require("../package.json").version;
 const ORPHAN_GRACE_MS = 5 * 60 * 1000;

@@ -149,7 +149,7 @@ function createTask(s, fields, now, { explicitStatus = !!fields.status, id = nul
   const t = Object.assign(blankTask(now), fields);
   if (id) t.id = id;
   if (createdAt) t.createdAt = createdAt;
-  if (t.projectId && !(s.projects && s.projects[t.projectId] && !s.projects[t.projectId].deletedAt)) throw new HttpError(400, "projectId does not reference a live project");
+  if (t.projectId && !(s.projects && Object.hasOwn(s.projects, t.projectId) && !s.projects[t.projectId].deletedAt)) throw new HttpError(400, "projectId does not reference a live project");
   if (t.projectId && t.workspaceId === undefined && s.projects[t.projectId].workspaceId) t.workspaceId = s.projects[t.projectId].workspaceId; // same workspace as its project
   t.activity = [{ at: now.getTime(), field: "created", from: null, to: null, by }];
   Engine.applyEditRules(null, t, explicitStatus);
@@ -182,7 +182,7 @@ function completeTask(s, id, now) {
 function patchTask(s, id, patch, now) {
   const t = getTask(s, id);
   const clean = cleanTaskFields(patch);
-  if (clean.projectId && !(s.projects && s.projects[clean.projectId] && !s.projects[clean.projectId].deletedAt)) throw new HttpError(400, "projectId does not reference a live project");
+  if (clean.projectId && !(s.projects && Object.hasOwn(s.projects, clean.projectId) && !s.projects[clean.projectId].deletedAt)) throw new HttpError(400, "projectId does not reference a live project");
   if (clean.status === "done" && !isDone(t)) {
     const rest = Object.assign({}, clean); delete rest.status;
     Object.assign(t, rest);

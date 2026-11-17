@@ -63,8 +63,9 @@ const ZettelCore = (() => {
         const inner = m[1].trim(); const pm = /^page:([A-Za-z0-9_-]+)/.exec(inner);
         if (pm) { out.push({ kind: "page", ref: pm[1] }); continue; }
         if (SKIP.test(inner)) continue;
-        const bar = inner.indexOf("|"); const base = (bar < 0 ? inner : inner.slice(0, bar)).trim(); const sp = base.indexOf(" ");
-        out.push({ kind: "wiki", inner: base, first: sp < 0 ? base : base.slice(0, sp), rest: sp < 0 ? "" : base.slice(sp + 1).trim(), alias: bar < 0 ? "" : inner.slice(bar + 1).trim() });
+        const bar = inner.indexOf("|"); const tgt = (bar < 0 ? inner : inner.slice(0, bar)).trim(); const hash = tgt.indexOf("#"); // [[Note#Heading]] / [[Note#^block]] (js/wave11-notes.js)
+        const base = (hash < 0 ? tgt : tgt.slice(0, hash)).trim(); if (!base) continue; const sp = base.indexOf(" ");
+        out.push({ kind: "wiki", inner: base, first: sp < 0 ? base : base.slice(0, sp), rest: sp < 0 ? "" : base.slice(sp + 1).trim(), alias: bar < 0 ? "" : inner.slice(bar + 1).trim(), frag: hash < 0 ? "" : tgt.slice(hash + 1).trim() });
       }
     });
     return out;
@@ -211,7 +212,7 @@ const Zettel = (() => {
   const allRecords = () => { const m = S.pages || {}; return typeof ownRecords === "function" ? ownRecords(m) : Object.values(m); };
   const takenIds = () => new Set(allRecords().filter(p => p && p.zk && p.zk.id).map(p => String(p.zk.id)));
   const titleOf = p => AFP.titleOf(p);
-  const plain = md => String(md || "").replace(/\[\[page:[^|\]]*\|?([^\]]*)\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, "$1").replace(/```[\s\S]*?```/g, " ").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s\^[a-z0-9]{4,12}$/gm, "");
+  const plain = md => String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\[\[page:[^|\]]*\|?([^\]]*)\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, "$1").replace(/```[\s\S]*?```/g, " ").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s\^[a-z0-9]{4,12}$/gm, "");
   /** Plain text for previews, with [[ID]] links shown as the linked note's title. */
   const plainR = md => plain(String(md || "").replace(/\[\[([^\]\n]+)\]\]/g, m => { const l = C.parseLinks(m)[0]; const q = l && l.kind === "wiki" && IX ? IX.resolve(l) : null; return q ? (l.alias || l.rest || titleOf(q)) : m; }));
   const words = md => (window.AFE && AFE.stats ? AFE.stats(md).words : (plain(md).match(/\S+/g) || []).length);
@@ -250,8 +251,10 @@ const Zettel = (() => {
   /** Create a note: {title, body, type, id, up, rel, src, tags, parentId}. */
   function createNote(f = {}) {
     const box = f.parentId ? null : boxPage();
-    const p = AFP.create({ title: f.title || "", body: f.body || "", parentId: f.parentId || box.id, soon: true });
     const zk = { id: f.id || newId({ from: f.up, rel: f.rel }), type: TYPES.includes(f.type) ? f.type : "fleeting" };
+    // a new empty note starts from its type's default template (js/wave11-notes.js); f.body === "" asks for no template
+    const tb = f.body == null && window.W11N && typeof W11N.typeBody === "function" ? W11N.typeBody(zk.type, { title: f.title || "", id: zk.id }) : "";
+    const p = AFP.create({ title: f.title || "", body: f.body || tb || "", parentId: f.parentId || box.id, soon: true });
     if (f.up) { zk.up = String(f.up); zk.rel = f.rel === "branch" ? "branch" : "seq"; }
     if (f.src) zk.src = f.src; if (f.tags && f.tags.length) zk.tags = f.tags;
     p.zk = zk; AFP.update(p.id, { zk }); IXK = ""; return p;
@@ -356,7 +359,8 @@ const Zettel = (() => {
   /* ---------- rename: [[Old title]] links follow the note (Obsidian behaviour) ---------- */
   const LSKIP = /^(page:|view:|task:|project:|toc$)/i;
   /** After note `pid` was renamed from `oldTitle`, rewrite [[Old title]], [[Old title|alias]] and [[Old title#heading]] links in every
-   * page to the new title ([[ID Title]] when the new title has characters a link can't hold). Links that resolve by ID, and the old
+   * page to the new title ([[ID Title]] when the new title has characters a link can't hold); embeds ![[Old title]], ![[Old title#heading]]
+   * and ![[Old title#^block]] follow too (mapLinks passes the "!" through; test W11N-07). Links that resolve by ID, and the old
    * title while another note still has it, are left alone. Returns {count, changes, undo} or null; o.toast shows an Undo toast. */
   function renameLinks(pid, oldTitle, o = {}) {
     const p = AFP.get(pid); if (!isNote(p)) return null;
@@ -473,11 +477,11 @@ const Zettel = (() => {
     });
     stats.attachments = used.size; stats.skipped = big.size;
     made.forEach(m => {
-      m.body = m.body.replace(/\[\[([^\]\n|#]+)(?:#[^\]\n|]*)?(?:\|([^\]\n]+))?\]\]/g, (all0, inner, alias) => {
+      m.body = m.body.replace(/\[\[([^\]\n|#]+)(#[^\]\n|]*)?(?:\|([^\]\n]+))?\]\]/g, (all0, inner, frag, alias) => { frag = frag && frag.length > 1 ? frag.replace(/[[\]|\n]/g, "") : ""; // the #heading / #^block part is kept (wave 11)
         const s = inner.trim(); if (/^(page|view|task|project):/i.test(s)) return all0; const first = s.split(/\s+/)[0];
         const viaAlias = !byOld.get(s) && !byOld.get(first) && !byName.get(s.toLowerCase()) && !byTitle.get(s.toLowerCase()) ? byAlias.get(s.toLowerCase()) : null;
         const q = byOld.get(s) || byOld.get(first) || byName.get(s.toLowerCase()) || byTitle.get(s.toLowerCase()) || viaAlias || null;
-        if (!q) return all0; const byId = q.old && (s === q.old || s.startsWith(q.old + " ")); const label = String(alias || (byId ? s.slice(q.old.length).trim() : viaAlias ? s : q.title)).replace(/[[\]|\n]/g, "").trim(); return label ? `[[${q.id} ${label}]]` : `[[${q.id}]]`;
+        if (!q) return all0; const byId = q.old && (s === q.old || s.startsWith(q.old + " ")); const label = String(alias || (byId ? s.slice(q.old.length).trim() : viaAlias ? s : q.title)).replace(/[[\]|\n]/g, "").trim(); return label ? `[[${q.id} ${label}${frag}]]` : `[[${q.id}${frag}]]`;
       }).replace(/(?<!!)\[([^\]\n]+)\]\(([^)\s]+\.md)\)/gi, (all0, t, u) => { if (/^[a-z]+:/i.test(u)) return all0; let k = u; try { k = decodeURIComponent(u); } catch (e) {} const q = byName.get(k.split("/").pop().replace(/\.md$/i, "").toLowerCase()); return q ? `[[${q.id} ${t.replace(/[[\]|\n]/g, "")}]]` : all0; });
     });
     // Folgezettel origin: branch-of / follows name an ID of this batch (possibly renumbered) or a note already in the box
@@ -714,7 +718,7 @@ const Zettel = (() => {
     let n = 0;
     nodes.forEach(t => {
       const v = t.nodeValue; let h = "", last = 0, hit = false; const re = /\[\[([^\]\n]+)\]\]/g; let m;
-      while ((m = re.exec(v))) { const l = C.parseLinks(m[0])[0]; const q = l && l.kind === "wiki" ? ix.resolve(l) : null; if (!q) continue; hit = true; n++; h += esc(v.slice(last, m.index)) + `<span class="afe-atom zk-atom" contenteditable="false" data-md="${esc(m[0])}" data-act="nav" data-route="page-${esc(q.id)}" data-zk-prev="${esc(q.id)}" title="${esc(q.zk.id + (l.alias ? " " + titleOf(q) : ""))}">${esc(l.alias || titleOf(q))}</span>`; last = m.index + m[0].length; }
+      while ((m = re.exec(v))) { if (v[m.index - 1] === "!" || /#/.test(m[1].split("|")[0])) continue; /* embeds and heading / block links: js/wave11-notes.js */ const l = C.parseLinks(m[0])[0]; const q = l && l.kind === "wiki" ? ix.resolve(l) : null; if (!q) continue; hit = true; n++; h += esc(v.slice(last, m.index)) + `<span class="afe-atom zk-atom" contenteditable="false" data-md="${esc(m[0])}" data-act="nav" data-route="page-${esc(q.id)}" data-zk-prev="${esc(q.id)}" title="${esc(q.zk.id + (l.alias ? " " + titleOf(q) : ""))}">${esc(l.alias || titleOf(q))}</span>`; last = m.index + m[0].length; }
       if (!hit) return; h += esc(v.slice(last)); const tpl = document.createElement("template"); tpl.innerHTML = h; t.replaceWith(tpl.content);
     });
     return n;

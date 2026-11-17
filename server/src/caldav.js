@@ -204,7 +204,7 @@ function createCalDav(service, config, clock = () => new Date()) {
     if (t.status === "done" && t.completedAt && nowMs - t.completedAt > DONE_WINDOW_MS) return false;
     return true;
   };
-  const liveProject = (s, id) => { const p = s.projects && s.projects[id]; return p && !p.deletedAt && p.status !== "archived" ? p : null; };
+  const liveProject = (s, id) => { const p = s.projects && Object.hasOwn(s.projects, id) ? s.projects[id] : null; return p && !p.deletedAt && p.status !== "archived" ? p : null; };
   function collections(s) {
     const list = [{ id: INBOX, name: "Trellis", color: null, order: -1 }];
     for (const p of Object.values(s.projects || {})) if (!p.deletedAt && p.status !== "archived") list.push({ id: p.id, name: p.name || "Project", color: p.color || null, order: p.createdAt || 0, project: p });

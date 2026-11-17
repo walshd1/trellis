@@ -40,13 +40,19 @@ function parseLine(line) {
 }
 
 /** Parse iCalendar text into a component tree: {name, props:[{name, params, value, raw}], children:[...]}. */
+/* Input caps (wave 11; CalDAV PUT bodies are also size-limited): content lines, component nesting, components in all. */
+const MAX_LINES = 50000, MAX_DEPTH = 12, MAX_COMPONENTS = 5000;
 function parse(text) {
   const lines = String(text || "").replace(/^\uFEFF/, "").replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
-  const root = { name: "ROOT", props: [], children: [] }; const stack = [root];
+  if (lines.length > MAX_LINES) throw Object.assign(new Error(`the calendar data has more than ${MAX_LINES} lines`), { status: 413 });
+  const root = { name: "ROOT", props: [], children: [] }; const stack = [root]; let comps = 0;
   for (const ln of lines) {
     if (!ln.trim()) continue;
     const p = parseLine(ln); if (!p) continue;
-    if (p.name === "BEGIN") { const c = { name: p.value.trim().toUpperCase(), props: [], children: [] }; stack[stack.length - 1].children.push(c); stack.push(c); continue; }
+    if (p.name === "BEGIN") {
+      if (stack.length > MAX_DEPTH || ++comps > MAX_COMPONENTS) throw Object.assign(new Error("the calendar data is nested too deeply or has too many components"), { status: 413 });
+      const c = { name: p.value.trim().toUpperCase(), props: [], children: [] }; stack[stack.length - 1].children.push(c); stack.push(c); continue;
+    }
     if (p.name === "END") { if (stack.length > 1) stack.pop(); continue; }
     stack[stack.length - 1].props.push(p);
   }
@@ -111,4 +117,4 @@ function minToDuration(min) {
   return `${neg ? "-" : ""}P${d ? d + "D" : ""}${h || mi ? "T" + (h ? h + "H" : "") + (mi ? mi + "M" : "") : ""}`;
 }
 
-module.exports = { escText, unescText, fold, parse, parseLine, find, prop, props, toTrellis, fromTrellis, utcStamp, parseUtc, durationMin, minToDuration, zonedToUtc, zoneOffset, pad };
+module.exports = { MAX_LINES, MAX_DEPTH, MAX_COMPONENTS, escText, unescText, fold, parse, parseLine, find, prop, props, toTrellis, fromTrellis, utcStamp, parseUtc, durationMin, minToDuration, zonedToUtc, zoneOffset, pad };
