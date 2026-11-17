@@ -758,24 +758,26 @@ await trellis.ui.form({title, submit, fields: [{key, label, type: text|textarea|
     ui().imgPick = false; renderPicker(); if (window.UX && UX.saveRich) UX.saveRich(ed);
   }
   ACT["w5b-rt-img"] = (el, e, c) => insertImg(attOf(c.v));
-  /** The same position in a copy of the editor (same innerHTML): follow the child-index path from the old root. */
-  function remapRange(r, from, to) {
-    if (!r || !from || !to) return null;
-    const path = n => { const p = []; while (n && n !== from) { const par = n.parentNode; if (!par) return null; p.unshift([...par.childNodes].indexOf(n)); n = par; } return n === from ? p : null; };
-    const walk = p => { let n = to; for (const i of p) { n = n && n.childNodes[i]; } return n || null; };
+  /** Wave 6: a saved range is live and collapses when the drawer re-renders during an upload, so keep its position as
+   *  child-index paths from the editor root and rebuild it in the new editor (same innerHTML). */
+  function snapRange(r) {
+    if (!r) return null; const isEd = n => n && n.id === "ux-rich";
+    const path = n => { const p = []; while (n && !isEd(n)) { const par = n.parentNode; if (!par) return null; p.unshift([...par.childNodes].indexOf(n)); n = par; } return isEd(n) ? p : null; };
+    const sp = path(r.startContainer), ep = path(r.endContainer); return sp && ep ? { sp, so: r.startOffset, ep, eo: r.endOffset } : null;
+  }
+  function restoreRange(snap, to) {
+    if (!snap || !to) return null; const walk = p => { let n = to; for (const i of p) { n = n && n.childNodes[i]; } return n || null; };
     try {
-      const sp = path(r.startContainer), ep = path(r.endContainer); if (!sp || !ep) return null;
-      const s = walk(sp), e = walk(ep); if (!s || !e) return null;
-      const len = n => (n.nodeType === 3 ? n.length : n.childNodes.length);
-      const nr = document.createRange(); nr.setStart(s, Math.min(r.startOffset, len(s))); nr.setEnd(e, Math.min(r.endOffset, len(e))); return nr;
+      const s = walk(snap.sp), e = walk(snap.ep); if (!s || !e) return null; const len = n => (n.nodeType === 3 ? n.length : n.childNodes.length);
+      const nr = document.createRange(); nr.setStart(s, Math.min(snap.so, len(s))); nr.setEnd(e, Math.min(snap.eo, len(e))); return nr;
     } catch (e) { return null; }
   }
   ACT["w5b-rt-up"] = async el => {
     const t = S.tasks[S.openId]; const f = el.files && el.files[0]; if (!t || !f) return; const before = new Set((t.attachments || []).map(a => a.id));
-    const keep = rtRange; const ed0 = $1("#ux-rich"); const html0 = ed0 ? ed0.innerHTML : null;
+    const keep = rtRange; const snap = snapRange(rtRange); const ed0 = $1("#ux-rich"); const html0 = ed0 ? ed0.innerHTML : null;
     await uploadFiles(t, [f]);
     const a = (S.tasks[t.id].attachments || []).find(x => !before.has(x.id)); if (!a) return;
-    rtRange = keep; const ed = $1("#ux-rich"); if (ed && html0 != null && ed !== ed0) { ed.innerHTML = html0; rtRange = remapRange(keep, ed0, ed); } // wave 6: keep the cursor position across the re-render
+    rtRange = keep; const ed = $1("#ux-rich"); if (ed && html0 != null && ed !== ed0) { ed.innerHTML = html0; rtRange = restoreRange(snap, ed); } // wave 6: keep the cursor position across the re-render
     insertImg(a);
   };
   document.addEventListener("keydown", e => {
@@ -959,7 +961,7 @@ await trellis.ui.form({title, submit, fields: [{key, label, type: text|textarea|
   const trCfg = () => META().get(TR_KEY, {}) || {};
   const trSet = p => META().set(TR_KEY, Object.assign(trCfg(), p));
   const trAuthUrl = key => { const ret = /^https?:/.test(location.protocol) ? `&callback_method=fragment&return_url=${encodeURIComponent(location.origin + location.pathname)}` : ""; return `https://trello.com/1/authorize?expiration=30days&name=Trellis&scope=read&response_type=token&key=${encodeURIComponent(key)}${ret}`; };
-  (function trReturn() { const m = /(?:^#|&)token=([0-9a-fA-F]{32,128})/.exec(location.hash || ""); if (m && sessionStorage.getItem("w5bTrelloPending")) { sessionStorage.removeItem("w5bTrelloPending"); trSet({ token: m[1] }); try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} } })();
+  (function trReturn() { const m = /(?:^#|&)token=([A-Za-z0-9]{32,256})(?=&|$)/.exec(location.hash || ""); /* w6d: current Trello tokens start with "ATTA" (not hex only) */ if (m && sessionStorage.getItem("w5bTrelloPending")) { sessionStorage.removeItem("w5bTrelloPending"); trSet({ token: m[1] }); try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} } })();
   const trApi = async (path, q) => { const c = trCfg(); const sep = path.includes("?") ? "&" : "?"; const r = await GX.http(net(), `https://api.trello.com/1${path}${sep}${q ? q + "&" : ""}key=${encodeURIComponent(c.key || "")}&token=${encodeURIComponent(c.token || "")}`, { headers: { Accept: "application/json" } }); return r.json; };
   ACT["form:w5b-tr-key"] = f => { trSet({ key: f.key.value.trim(), token: f.token.value.trim() || trCfg().token || "" }); W.imports.trBoards = null; say("imp", IT("trSaved", "Saved. Press Load boards."), "ok"); };
   ACT["w5b-tr-signin"] = () => { const c = trCfg(); if (!c.key) { say("imp", IT("trNeedKey", "Enter your Trello API key first (trello.com/power-ups/admin → your Power-Up → API key)."), "err"); return; } try { sessionStorage.setItem("w5bTrelloPending", "1"); } catch (e) {} const url = trAuthUrl(c.key); W.imports.lastAuth = url; if (W.test.noRedirect) return; if (/^https?:/.test(location.protocol) && !apps()) location.assign(url); else window.open(url, "_blank", "noopener"); };

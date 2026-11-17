@@ -68,10 +68,17 @@ const Wave6UI = (() => {
       el.insertAdjacentHTML("afterbegin", `<button type="button" class="w6u-grip grip icon-btn sm" data-act="w6u-step-move" data-v="${esc(inp.dataset.sid)}" aria-label="${esc(IT("stepGrip", "Move step (drag, or use the arrow keys)"))}" title="${esc(IT("stepGripT", "Drag to reorder"))}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/></svg></button>`);
     });
   }
-  wrapGlobal("renderDrawer", orig => function () { const r = orig.apply(this, arguments); try { decorateSteps(); } catch (e) { console.error(e); } return r; });
+  wrapGlobal("renderDrawer", orig => function () { const r = orig.apply(this, arguments); try { decorateSteps(); applyStepFocus(); } catch (e) { console.error(e); } return r; });
   ACT["w6u-step-move"] = () => {}; // the grip itself: drag or arrow keys
   const stepIdx = sid => { const t = S.tasks[S.openId]; return t ? (t.steps || []).findIndex(s => s.id === sid) : -1; };
-  const refocusGrip = sid => setTimeout(() => { const g = $1(`#drawer .w6u-grip[data-v="${CSS.escape(sid)}"]`); if (g) g.focus(); }, 0);
+  // Keep focus on the moved step across drawer re-renders (the move itself re-renders, and so may the next scheduled render).
+  let stepFocus = null;
+  const applyStepFocus = () => {
+    if (!stepFocus || Date.now() > stepFocus.until) { stepFocus = null; return; }
+    const sel = stepFocus.grip ? `#drawer .w6u-grip[data-v="${CSS.escape(stepFocus.sid)}"]` : `#drawer input[data-f="stepText"][data-sid="${CSS.escape(stepFocus.sid)}"]`;
+    const el = $1(sel); if (el && document.activeElement !== el) el.focus();
+  };
+  const refocusGrip = (sid, grip = true) => { stepFocus = { sid, grip, until: Date.now() + 1500 }; applyStepFocus(); setTimeout(applyStepFocus, 0); };
   document.addEventListener("keydown", e => {
     if (!S.openId || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     const el = e.target; if (!el || !el.closest || !el.closest("#drawer .steps")) return;
@@ -81,7 +88,7 @@ const Wave6UI = (() => {
     e.preventDefault(); e.stopPropagation();
     if (inStep && el.value !== (S.tasks[S.openId].steps[i] || {}).text) { const t = S.tasks[S.openId]; t.steps[i] = Object.assign({}, t.steps[i], { text: el.value }); }
     if (moveStep(S.openId, sid, i + (e.key === "ArrowUp" ? -1 : 1))) {
-      if (grip) refocusGrip(sid); else setTimeout(() => { const x = $1(`#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); if (x) x.focus(); }, 0);
+      refocusGrip(sid, grip);
       const t = S.tasks[S.openId]; const n = stepIdx(sid);
       const live = $1("#w6uLive"); if (live) live.textContent = IT("stepMoved", "Step moved to position {n} of {count}", { n: n + 1, count: t.steps.length });
     }
@@ -277,13 +284,16 @@ const Wave6UI = (() => {
     sibs.splice(i, 0, pid);
     p.parentId = parentId; p.areaId = areaId;
     sibs.forEach((id, k) => { const x = S.projects[id]; if (x.order !== k || id === pid) { x.order = k; saveProject(x); } });
-    if (typeof renderSide === "function") renderSide(); scheduleRender();
+    // after the drag has ended: re-rendering the sidebar mid-drop would detach the drag source (no dragend)
+    setTimeout(() => { if (typeof renderSide === "function") renderSide(); scheduleRender(); }, 0);
     return true;
   }
   W.sideReorder = sideReorder;
   const sideZone = (el, e) => { const r = el.getBoundingClientRect(); const y = e.clientY - r.top; if (e.altKey) return "in"; return y < r.height * 0.3 ? "before" : y > r.height * 0.7 ? "after" : "in"; };
   const clearSide = () => $all("#side .w6u-sd-before, #side .w6u-sd-after, #side .w6u-sd-in").forEach(x => x.classList.remove("w6u-sd-before", "w6u-sd-after", "w6u-sd-in"));
-  document.addEventListener("dragstart", e => { const el = e.target.closest && e.target.closest("#side [data-proj-drag]"); sdrag = el ? el.dataset.projDrag : null; }, true);
+  document.addEventListener("dragstart", e => { // the row may have been re-rendered (detached) between mousedown and dragstart
+    const el = e.target.closest && e.target.closest(".pnav[data-proj-drag]"); sdrag = el && (el.closest("#side") || !el.isConnected) ? el.dataset.projDrag : null;
+  }, true);
   document.addEventListener("dragover", e => {
     if (!sdrag) return; const el = e.target.closest && e.target.closest("#side [data-proj-drag]"); clearSide();
     if (!el || el.dataset.projDrag === sdrag) return;
@@ -319,6 +329,14 @@ const Wave6UI = (() => {
     if (typing(e.target) || !$1("#modalWrap").hidden) return;
     if (insertHeading() !== false) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
+  // Keyboard help (every preset): the two wave-6 keys and the sidebar drag rule.
+  wrapGlobal("helpModal", orig => function () {
+    const r = orig.apply(this, arguments);
+    try {
+      const g = $1("#modalWrap .help-grid"); if (g && !g.querySelector(".w6u-help")) g.insertAdjacentHTML("beforeend", [["Ctrl/Cmd+O", IT("helpQo", "Quick Open: jump to a project, tag or perspective")], ["Alt+Shift+N", IT("helpHd", "New heading in a project")], [IT("helpDragK", "Drag a project"), IT("helpDrag", "In the sidebar: drop on a project's top or bottom edge to reorder, on its middle (or hold Alt) to make it a sub-project")]].map(([k, d]) => `<div class="w6u-help"><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join(""));
+    } catch (e) {}
+    return r;
+  });
   if (typeof KP !== "undefined" && KP.P && KP.P.things) KP.P.things.help.push(["Alt+Shift+N", IT("thHeading", "New heading in a project (Cmd+Shift+N in Things; browsers keep Ctrl+Shift+N)")]);
 
   /* ======================================================================
@@ -533,6 +551,22 @@ const Wave6UI = (() => {
   .w6u-img-missing{color:var(--muted);font-style:italic}
   @media (max-width:520px){#qaForm .qa-cap{order:10}#qaForm .qa-cap .qa-dest{max-width:180px}#qaForm .qa-cap .qa-sec{max-width:140px}#qaForm #qa{min-width:0;flex:1 1 160px}}
   `);
+  /* 12. 400 px quick-add bar: a placeholder too long for the input becomes a short one (the full text stays as the tooltip). */
+  let phCanvas = null;
+  function fitPlaceholder() {
+    const q = $1("#qa"); if (!q || !q.clientWidth) return;
+    const full = q.dataset.w6uPh && (q.placeholder === q.dataset.w6uShort) ? q.dataset.w6uPh : q.placeholder; if (!full) return;
+    const cs = getComputedStyle(q); phCanvas = phCanvas || document.createElement("canvas"); const c = phCanvas.getContext("2d"); c.font = cs.fontSize + " " + cs.fontFamily;
+    const room = q.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 4;
+    if (window.innerWidth > 600 || c.measureText(full).width <= room) { if (q.placeholder !== full) q.placeholder = full; return; }
+    // the leading clause first ("Add next action, e.g. …" → "Add next action…"), then a generic short text
+    const lead = full.split(/,\s|\s[—–-]\s|[;:(]|\s(?:e\.g\.|z\. B\.|p\. ex\.|p\. ej\.)/)[0].replace(/[\s.…]+$/, "") + "…";
+    const short = lead.length < full.length && c.measureText(lead).width <= room ? lead : IT("qaShort", "Add a task…");
+    q.dataset.w6uPh = full; q.dataset.w6uShort = short; q.placeholder = short; q.title = full;
+  }
+  W.fitPlaceholder = fitPlaceholder;
+  AFTER.push(() => { try { fitPlaceholder(); } catch (e) {} });
+  window.addEventListener("resize", () => { try { fitPlaceholder(); } catch (e) {} });
   // Hint text for the "nest" drop zone
   AFTER.push(() => { $all("#side [data-proj-drag]:not([data-w6u-hint])").forEach(el => el.setAttribute("data-w6u-hint", IT("sideNest", "Make sub-project"))); });
   if (typeof renderSide === "function") wrapGlobal("renderSide", orig => function () { const r = orig.apply(this, arguments); try { $all("#side [data-proj-drag]").forEach(el => el.setAttribute("data-w6u-hint", IT("sideNest", "Make sub-project"))); } catch (e) {} return r; });

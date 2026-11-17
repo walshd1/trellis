@@ -79,16 +79,16 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week. Rows still Partial / Missing first, then 
 
 | Priority | Gap | Current status | Effort |
 |---|---|---|---|
-| 1 | Plug-in API: folders, tag hierarchy, perspective rules; a wider object model like Omni Automation | Partial | M |
+| 1 | ~~Plug-in API: folders, tag hierarchy, perspective rules~~ (wave 6, W6D-08); a wider object model like Omni Automation | Partial | M |
 | 2 | Native Shortcuts find / add / edit actions | Partial | L |
 | 3 | Watch / Vision apps (widgets N/A on the web) | Partial | L |
 | 4 | AppleScript (REST API / MCP instead) | Different by design | L |
 | 5 | Location tags and Nearby perspective (need native geofencing) | N/A (web) | L |
 | 6 | Global Quick Entry window (desktop shell only, not testable here) | Native — not testable here | S |
-| 7 | Plug-ins shared through sync: per-device approval flow not covered by my tests | Present | S |
-| 8 | Due-soon badge follows the app-wide due-soon window only | Present | S |
+| 7 | ~~Plug-ins shared through sync: per-device approval flow not covered by my tests~~ Covered in wave 6 (W6D-08b, second device simulated) | Present | S |
+| 8 | Due-soon badge follows the app-wide due-soon window only | Present | S — **Fixed (wave 6):** Settings → Appearance → App icon badge has its own "Due soon for the badge" window (default: same as the app) (W6U-09). |
 | 9 | Single-action list is a project switch, not a separate project type in the sidebar | Present | S |
-| 10 | Quick Open is the general command palette (projects, tasks, views mixed) | Present | S |
+| 10 | Quick Open is the general command palette (projects, tasks, views mixed) | Present | S — **Fixed (wave 6):** Ctrl/Cmd+O opens Quick Open, a jump list of projects, tags and perspectives only (saved filters and built-in perspectives); Ctrl/Cmd+K stays the command palette (W6U-09). |
 
 ## Round-3 bugs, regressions and other findings
 
@@ -162,7 +162,7 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week. Rows still Partial / Missing first, then 
 | 57 | Capture | Mail Drop: email to a private address | knowledge-based | Present | S-email-in pass (tests-server.js:T['S-email-in']); server email-in | Needs the self-hosted server. | Present | Present | Present |  |
 | 58 | Capture | Inbox processing / clean up | knowledge-based | Present | O-process pass (tests-ui2.js:T['O-process']); ui-flows.js Clarify |  | Present | Present | Present |  |
 | 59 | Capture | Natural-language dates typed in date fields | knowledge-based | Present | TH-nl-when pass (tests-r2b.js:T['TH-nl-when']); ui-todo-tt.js "Type a date" field (due, planned or start) | A separate typed field beside the date pickers. | Partial | Present | Present |  |
-| 60 | Automation | Omni Automation: JavaScript plug-ins inside the app | knowledge-based | Partial | OF-automation pass (tests-r3.js:T['OF-automation']); OF4-plugins pass (tests-r4.js:T['OF4-plugins']); org-extra.js plug-ins (Settings → Integrations, sandboxed iframe, postMessage API) | API now covers tasks, projects (add / update / complete), tags (list / rename), perspectives (list / add / open / tasks) and alert / confirm / prompt / form dialogs (tested). Still no folders, tag hierarchy or perspective-rule editing; sharing plug-ins through sync with per-device approval was not tested here. Omni Automation exposes the whole database. | Missing | Missing | Partial | Partial (improved) |
+| 60 | Automation | Omni Automation: JavaScript plug-ins inside the app | knowledge-based | Present (fixed) | OF-automation pass (tests-r3.js:T['OF-automation']); OF4-plugins pass (tests-r4.js:T['OF4-plugins']); org-extra.js plug-ins (Settings → Integrations, sandboxed iframe, postMessage API); W6D-08, W6D-08b (wave6-data.smoke.js); wave6-data.js plug-in API | API now covers tasks, projects (add / update / complete), tags (list / rename), perspectives (list / add / open / tasks) and alert / confirm / prompt / form dialogs (tested). Still no folders, tag hierarchy or perspective-rule editing; sharing plug-ins through sync with per-device approval was not tested here. Omni Automation exposes the whole database. Wave 6: folders (trellis.folders.list / add / update / move: areas holding projects), tag hierarchy (trellis.tags.tree / setParent, cycles refused), perspective rules (trellis.perspectives.rules / update with {match: all|any, rules: [{field, op, value, not}]} compiled to the filter query and validated, plus remove), all inside the same sandboxed iframe + checked postMessage calls (W6D-08). A plug-in shared through sync does not run on the second device until allowed there (two clicks), then runs; changed code from the other device stops it until approved again (W6D-08b). Narrower than Omni Automation by design (checked calls, no raw database access). | Missing | Missing | Partial | Present (fixed) |
 | 61 | Automation | AppleScript | knowledge-based | Different by design | server REST API |  | Different by design | Different by design | Different by design |  |
 | 62 | Automation | Shortcuts actions (find / add / edit) | knowledge-based | Partial | trellis://add only | URL scheme covers add / update / json; no native Shortcuts find / add / edit actions. | Partial | Partial | Partial |  |
 | 63 | Automation | URL scheme (omnifocus:///add, paste) | knowledge-based | Present | G-url-add pass (tests-ui2.js:T['G-url-add']); TH-url-update pass (tests-r3.js:T['TH-url-update']); OF4-paste pass (tests-r4.js:T['OF4-paste']); trellis://add, update (token), show, json, paste (wave5-data.js urlPaste) |  | Partial | Partial | Present | Present (fixed) |

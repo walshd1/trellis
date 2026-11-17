@@ -98,6 +98,9 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_SMTP_USER` / `TRELLIS_SYNC_SMTP_PASS` | none | AUTH PLAIN or AUTH LOGIN credentials. |
 | `TRELLIS_SYNC_SMTP_FROM` | the user name, else `Trellis <trellis@localhost>` | Sender, e.g. `Trellis <trellis@example.com>`. |
 | `TRELLIS_SYNC_SMTP_TLS_REJECT_UNAUTHORIZED` | on | `0` accepts self-signed SMTP certificates (local relays only). |
+| `TRELLIS_SYNC_ICS_FETCH` | on | `off` turns off `GET /v1/fetch-ics` (calendar feeds fetched for the web app). |
+| `TRELLIS_SYNC_ICS_FETCH_ALLOW_HOSTS` | (none) | Comma-separated host names or addresses that `/v1/fetch-ics` may reach even though they are private (a calendar on your LAN). Public addresses never need it. |
+| `TRELLIS_SYNC_ICS_FETCH_MAX_BYTES` / `TRELLIS_SYNC_ICS_FETCH_TIMEOUT_MS` | 5 MB / 10000 | Size and time limit for one calendar fetch. |
 | `TRELLIS_SYNC_INTEGRATIONS_TICK_MS` | 60000 | How often the scheduler checks reminders, digests and scheduled source syncs (`0` turns the scheduler off). |
 | `TRELLIS_SYNC_LOG_LEVEL` / `TRELLIS_SYNC_LOG_REQUESTS` | `info` / off | Structured JSON logs. By default only failed and slow requests are logged. Logs never contain tokens, path secrets or task content. |
 
@@ -129,9 +132,10 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET /calendar/<secret>.ics` | No auth. Read-only iCalendar. A timed start becomes an event lasting the task's estimate (30 min if none), and a due date becomes an all-day event. Done, archived, reference, cancelled and deleted tasks are left out, as are tasks in projects that are not active. Events carry **titles only**. |
 | `GET/POST/DELETE /v1/mcp-url` | Creates, rotates or revokes the MCP connector URL (`/mcp/<secret>`). |
 | `GET/POST/DELETE /v1/broker-url` | Creates, rotates or revokes the OmniProject broker URL (`/broker/<secret>`). |
-| `GET/PATCH /v1/integrations` | Per-account integration settings: `{email:{to, reminders, digest, digestTime:"HH:MM"}, sources:[{id?, type, token?, baseUrl?, projectName?, writeBack?}], sourcesAuto: minutes}`. Tokens are write-only (`hasToken` comes back); omit `token` to keep the saved one. See [E-mail reminders](#e-mail-reminders-and-daily-digest) and [Task sources](#task-sources-github-gitlab-microsoft-365). |
+| `GET/PATCH /v1/integrations` | Per-account integration settings: `{email:{to, reminders, digest, digestTime:"HH:MM"}, sources:[{id?, type, token?, baseUrl?, projectName?, writeBack?, planId?, bucketId?}], sourcesAuto: minutes}`. Tokens are write-only (`hasToken` comes back); omit `token` to keep the saved one. See [E-mail reminders](#e-mail-reminders-and-daily-digest) and [Task sources](#task-sources-github-gitlab-microsoft-365). |
 | `POST /v1/integrations/email/test`, `POST /v1/integrations/email/digest` | Send a test e-mail, or the digest now. `501` without SMTP. |
 | `POST /v1/integrations/sources/sync` | `{ids?}`. Fetch the saved sources now; returns per-source counts (`created, updated, completed, reopened, closedRemote, reopenedRemote, unchanged, conflicts, error`). |
+| `GET /v1/fetch-ics?url=` | Fetches a calendar feed (`http(s)://` or `webcal://`) for the web app when the calendar's host blocks browser requests (no CORS). SSRF-safe: full token only; no user:password URLs; ports 80, 443 or ≥ 1024; every address the host resolves to must be public (no loopback, private, link-local/metadata, CGNAT, multicast, ULA, mapped/NAT64 forms) and the connection is pinned to the checked address; at most 3 redirects, each checked; size and time limits; the body must be iCalendar. Returns `text/calendar`, or `{error}` with `400`, `403` (private address), `413`, `422` (not a calendar), `502`, `504`. |
 | `/.well-known/caldav`, `/dav/…` | CalDAV (see [CalDAV](#caldav-apple-reminders-thunderbird-davx5-tasksorg)). HTTP Basic with the sync token as the password (any user name), or `Bearer`. |
 | `GET /` and other paths | The Trellis web app, when a build is present. |
 

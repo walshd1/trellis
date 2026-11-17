@@ -333,3 +333,52 @@ confirmation every time, then open the path / spawn the program (no shell).
 
 **Imports by signing in**: Trello REST (`/members/me/boards`, `/boards/<id>?lists&cards&checklists…`) and Microsoft Graph To Do
 lists feed IOX.trello / IOX.msTodo and the usual preview (`IOXUI.preview`).
+
+## Wave 6 UI (js/wave6-ui.js, prefix w6u)
+New settings (synced with the rest of `S.settings`):
+```
+settings.mdTitles: false            // task names show raw Markdown in rows (default: rendered — **bold**, *italic*, `code`, ~~strike~~, [link](https://…))
+settings.calHolidays: false         // hide public holidays in calendar views (default shown; names from OrgX.COUNTRIES rules + settings.holidayDates)
+settings.calLunar: true             // show Chinese lunisolar dates (Intl "zh-u-ca-chinese") in calendar views (default off)
+settings.badgeSoonDays: 0..14|null  // due-soon window for the "Overdue and due soon" app badge; null = settings.dueSoonDays (window.badgeIsDueSoon)
+settings.sp.breakImgs: false        // no picture on the break card (default: a bundled SVG illustration, or one of sp.breakPics)
+settings.sp.breakPics: [{id, name, data}]   // ≤ 4 own break pictures, JPEG data URLs ≤ 480 px
+```
+- `rowHTML` is wrapped: the title text is replaced by inline Markdown (`mdInline`, escapes first) only when it contains markup;
+  links carry `data-act="w6u-link"` (open in a new tab, the row doesn't open). Inputs (drawer title) keep the raw text.
+- Checklist steps get a `.w6u-grip` (drag; ↑/↓ when focused) and `data-w6u-sid`; any vertical pointer drag from a step onto another
+  reorders (`W6U.moveStep(taskId, stepId, index)`); Alt+↑/↓ in a step's text field also moves it.
+- Every `<select>` holding project options (value `id` or `p:id`) is regrouped by a MutationObserver: Someday / Waiting projects go to a
+  trailing `<optgroup class="w6u-parked">`.
+- Sandbox: js/wave5-big.js `fillSandbox` calls `window.W6U_SB_FILL()`, which adds checklists and passes sample names through
+  `w6u.sb.*` keys.
+- Sidebar project drag: top / bottom 30 % of a project row → reorder among its siblings (`W6U.sideReorder(id, targetId, after)`, takes
+  the target's parent and area); the middle (or Alt held) → ui-project.js nests it as before.
+- Alt+Shift+N (all presets, not while typing): insert a heading in a project — above the highlighted to-do through Magic Plus's
+  inline form (`W5U.mpInsertAt`), otherwise a dialog adds it at the end. Things' Cmd+Shift+N is browser-reserved.
+- Ctrl/Cmd+O: Quick Open (`openQuickOpen()`), projects, tags (`tag-<name>` routes) and perspectives (saved filters, built-in
+  perspective routes) only. Ctrl/Cmd+K stays the command palette.
+- `notesMarkdownHTML` is wrapped (outermost): pipe tables (`W5B.splitTables`) and `![alt](attachment:id | https://…)` images become
+  placeholders before the existing marked/DOMPurify (or fallback) path and are replaced afterwards by HTML built with `esc()` /
+  `mdInline` here; image sources must be `data:image/…;base64`, `blob:` or `https:`, otherwise the alt text shows.
+- Rich editor: pasted Markdown pipe tables convert (ui-extra.js paste test); the image picker's upload keeps the cursor as a
+  child-index path (`snapRange` / `restoreRange` in wave5-big.js) across the drawer re-render.
+- `SMART_NAV_ALL` / `SMART_NAV_DEFAULT` gain `"summary"`. Below 520 px the quick-add destination picker moves to the second line
+  and a placeholder wider than the input becomes `w6u.qaShort` (full text as the tooltip).
+
+## Wave-6 data fixes (js/wave6-data.js, prefix w6d)
+- `task.tz` also applies to a timed `planned` date (Todoist date): Time zone section, row chip, calendar and reminders.
+- Karma penalty (`karmaPenalty`) counts passed `planned` dates (no `due`) when past planned dates count as overdue.
+- Todoist quick-add style: bare mon/wed/sat/sun are dates at the end of the text or before a time; before another word they
+  stay words (js/parse.js, `C.after`).
+- `nextActionPrompt` is skipped for projects fed by a live integration (`W6D.fedByIntegration`: task-source project name,
+  `gxCalSync`, calendar `importProjectId`, or any task with `ext.source` / `ext.syncedAt` / `gxCal` / `obsVault` / Jira).
+- `window.icsFetchText(url, feed)`: browser fetch → Tauri `fetch_ics` → the user's sync server `GET /v1/fetch-ics`
+  (`W6D.icsVia[feedId]` = "browser" | "desktop" | "server"). js/views-extra.js uses it for iCal subscriptions.
+- Planner sources: `src.planId` / `src.bucketId` (Settings → Integrations → "Microsoft Planner: new tasks"); with a plan,
+  `GX.SOURCES.planner.pushFor(src)` is `true` (create / delete in Planner), otherwise `"edit"`.
+- OneDrive reads use `@microsoft.graph.downloadUrl` without the Authorization header (fallback: `/content`).
+- Plug-in API adds `trellis.folders.{list,add,update,move}`, `trellis.tags.{tree,setParent}`,
+  `trellis.perspectives.{rules,update,remove}`; filter objects may carry `rules: {match, rules:[{field, op, value, not}]}`.
+- HTTP sync banner on the main views, dismissed per destination origin in device meta `w6dHttpHidden`.
+- Obsidian watch: `IOX.obsidian(files, {keepTags: true})` keeps inline #tags in titles (ids hash the tag-free text).

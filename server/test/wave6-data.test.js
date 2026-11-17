@@ -73,3 +73,48 @@ describe("W6S-01 calendar feed fetch through the sync server", () => {
     assert.equal(checkUrl("webcal://example.com/a.ics").protocol, "https:");
   });
 });
+
+describe("W6S-02 Planner default plan on the server: new Trellis tasks are created in Planner", () => {
+  let h, api, now;
+  before(async () => {
+    const planner = [{ id: "P1", title: "Q4 plan", percentComplete: 0, createdDateTime: "2026-11-10T07:00:00Z", "@odata.etag": 'W/"abc"' }]; let n = 1; const calls = [];
+    const server = http.createServer((req, res) => {
+      let body = ""; req.on("data", c => (body += c)); req.on("end", () => {
+        const u = new URL(req.url, "http://x"); calls.push({ m: req.method, path: u.pathname, body, ifMatch: req.headers["if-match"] || "" });
+        const json = (code, o) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(o === undefined ? "" : JSON.stringify(o)); };
+        if (req.headers.authorization !== "Bearer ms") return json(401, {});
+        if (u.pathname === "/graph/me/planner/tasks") return json(200, { value: planner });
+        if (u.pathname === "/graph/planner/tasks" && req.method === "POST") { const b = JSON.parse(body); const t = Object.assign({ id: "P" + (++n), percentComplete: 0, createdDateTime: "2026-11-16T09:00:00Z", "@odata.etag": 'W/"n' + n + '"' }, b); planner.push(t); return json(201, t); }
+        const m = /^\/graph\/planner\/tasks\/(\w+)$/.exec(u.pathname);
+        if (m && req.method === "DELETE") { const i = planner.findIndex(x => x.id === m[1]); if (i < 0) return json(404, {}); if (req.headers["if-match"] !== planner[i]["@odata.etag"]) return json(412, {}); planner.splice(i, 1); return json(204); }
+        if (m && req.method === "PATCH") return json(204);
+        json(404, {});
+      });
+    });
+    await new Promise(r => server.listen(0, "127.0.0.1", r));
+    api = { base: `http://127.0.0.1:${server.address().port}`, planner, calls, close: () => new Promise(c => server.close(c)) };
+    now = new Date(2026, 10, 16, 9, 0); h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" }, { clock: () => new Date(now) });
+  });
+  after(async () => { await h.close(); await api.close(); });
+  test("planId/bucketId are kept on the source; create and delete reach Planner", async () => {
+    await h.api("PATCH", "/v1/integrations", { body: { sources: [{ id: "pl", type: "planner", baseUrl: `${api.base}/graph`, token: "ms", writeBack: true, planId: "PLAN1", bucketId: "B1" }] } });
+    const cfg = (await h.api("GET", "/v1/integrations")).json;
+    assert.deepEqual([cfg.sources[0].planId, cfg.sources[0].bucketId], ["PLAN1", "B1"]);
+    let r = await h.api("POST", "/v1/integrations/sources/sync", { body: {} }); assert.equal(r.json.results[0].created, 1);
+    const q4 = (await h.api("GET", "/v1/tasks?all=1")).json.tasks.find(t => t.title === "Q4 plan");
+    now = new Date(2026, 10, 16, 9, 30);
+    const made = (await h.api("POST", "/v1/tasks", { body: { title: "Book venue", props: { projectId: q4.projectId, status: "next", due: "2026-12-02" } } })).json;
+    now = new Date(2026, 10, 16, 9, 40);
+    r = await h.api("POST", "/v1/integrations/sources/sync", { body: {} });
+    assert.equal(r.json.results[0].error, null); assert.equal(r.json.results[0].createdRemote, 1);
+    const p = api.planner.find(x => x.title === "Book venue");
+    assert.ok(p && p.planId === "PLAN1" && p.bucketId === "B1" && /^2026-12-02/.test(p.dueDateTime), JSON.stringify(p));
+    now = new Date(2026, 10, 16, 9, 50);
+    await h.api("DELETE", `/v1/tasks/${made.id}`);
+    now = new Date(2026, 10, 16, 10, 0);
+    r = await h.api("POST", "/v1/integrations/sources/sync", { body: {} });
+    assert.equal(r.json.results[0].deletedRemote, 1);
+    assert.ok(!api.planner.some(x => x.title === "Book venue"));
+    assert.ok(api.calls.some(c => c.m === "DELETE" && /^W\//.test(c.ifMatch)));
+  });
+});

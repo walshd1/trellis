@@ -57,7 +57,7 @@ const T = async (id, fn, o = {}) => {
     await p.locator("#drawer .step").nth(0).locator(".grip").dragTo(p.locator("#drawer .step").nth(2)); await wait(300);
     ok(await order() === "First/Second/Third", "dragging by the grip down to the last step: " + await order());
     await p.focus('#drawer .w6u-grip[data-v="s1"]'); await p.keyboard.press("ArrowDown"); await wait(200);
-    ok(await order() === "Second/First/Third" && await ev(() => document.activeElement && document.activeElement.dataset.v === "s1"), "grip + ArrowDown moves the step and keeps focus");
+    ok(await order() === "Second/First/Third" && await ev(() => document.activeElement && document.activeElement.dataset.v === "s1"), "grip + ArrowDown moves the step and keeps focus " + await order() + " " + await ev(() => document.activeElement && document.activeElement.outerHTML.slice(0, 90)));
     await p.focus('#drawer input[data-f="stepText"][data-sid="s3"]'); await p.keyboard.press("Alt+ArrowUp"); await wait(200);
     ok(await order() === "Second/Third/First", "Alt+ArrowUp inside a step moves it up: " + await order());
     ok(/position 2 of 3/.test(await ev(() => document.querySelector("#w6uLive").textContent)), "the move is announced");
@@ -122,14 +122,15 @@ const T = async (id, fn, o = {}) => {
     const box = await p.locator(`#side [data-proj-drag="${r.z}"]`).boundingBox();
     await p.locator(`#side [data-proj-drag="${r.y}"]`).dragTo(p.locator(`#side [data-proj-drag="${r.z}"]`), { targetPosition: { x: 20, y: box.height - 2 } }); await wait(400);
     ok(JSON.stringify(await order()) === JSON.stringify(["Alpha side", "Zeta side", "Omega side"]), "bottom edge: below Zeta " + JSON.stringify(await order()));
+    ok(await ev(r => !S.projects[r.y].parentId, r), "and not nested");
     await p.locator(`#side [data-proj-drag="${r.x}"]`).dragTo(p.locator(`#side [data-proj-drag="${r.z}"]`), { targetPosition: { x: 20, y: box.height / 2 } }); await wait(400);
     ok(await ev(r => S.projects[r.x].parentId === r.z, r), "middle: Alpha becomes a sub-project of Zeta");
     ok(await ev(() => /Make sub-project/.test(document.querySelector("#side [data-proj-drag]").getAttribute("data-w6u-hint"))), "the nest drop zone has a label");
     await ev(r => W6U.sideReorder(r.x, r.y, false), r); await wait(200);
-    ok(await ev(r => !S.projects[r.x].parentId, r) && (await order()).indexOf("Alpha side") === (await order()).indexOf("Omega side") - 1, "reordering a sub-project next to a top-level one takes it out again");
+    { const o = await order(); const pa = await ev(r => S.projects[r.x].parentId || null, r); ok(!pa && o.indexOf("Alpha side") === o.indexOf("Omega side") - 1, "reordering a sub-project next to a top-level one takes it out again " + JSON.stringify(o) + " parent=" + pa); }
     await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await wait(300);
     ok((await order()).join() === "Zeta side,Alpha side,Omega side", "kept after reload: " + (await order()).join());
-  });
+  }, { height: 1600 });
 
   /* W6U-08 Things: Alt+Shift+N inserts a heading (above the highlighted to-do, or at the end) */
   await T("W6U-08", async ({ p, ev, ok, wait, go, blur }) => {
@@ -143,24 +144,22 @@ const T = async (id, fn, o = {}) => {
     const st = await ev(pid => { const pj = S.projects[pid]; const sec = (pj.sections || []).find(s => s.title === "Later"); return sec && Object.values(S.tasks).filter(t => t.sectionId === sec.id).map(t => t.title).sort(); }, pid);
     ok(st && st.length >= 1 && st.includes(hl), "heading made; the highlighted to-do and those below join it " + JSON.stringify(st));
     await ev(() => { S.kb = -1; }); await go("project-" + pid); await blur(); await ev(() => { S.kb = -1; });
-    await ev(() => { window.kbTask0 = kbTask; }); await ev(() => { kbTask = () => null; }); // eslint-disable-line
     await p.keyboard.press("Alt+Shift+N"); await wait(200);
     ok(await ev(() => !!document.querySelector('#modalWrap form[data-form="w6u-hd"]')), "without a highlighted to-do a dialog asks for the name");
     await p.fill('#modalWrap form[data-form="w6u-hd"] input', "Wrap-up"); await p.press('#modalWrap form[data-form="w6u-hd"] input', "Enter"); await wait(200);
     ok(await ev(pid => S.projects[pid].sections.slice(-1)[0].title === "Wrap-up", pid), "heading added at the end");
-    await ev(() => { kbTask = window.kbTask0; S.settings.keyPreset = "things"; saveSettings(); }); // eslint-disable-line
     ok(await ev(() => KP.P.things.help.some(h => h[0] === "Alt+Shift+N")), "listed in the Things key help");
   });
 
   /* W6U-09 OmniFocus: due-soon badge window of its own; Quick Open lists projects, tags and perspectives only */
   await T("W6U-09", async ({ p, ev, ok, wait, go, blur }) => {
     await ev(() => { createTask({ title: "Due in 4", status: "next", due: addDays(today(), 4) }); createTask({ title: "Due tomorrow", status: "next", due: addDays(today(), 1), tags: ["errand"] }); S.settings.badgeCount = "duesoon"; saveSettings(); });
-    const c0 = await ev(() => all().filter(t => t.due && isOpen(t) && window.badgeIsDueSoon(t)).length);
+    const soon = () => ev(() => window.badgeIsDueSoon(Object.values(S.tasks).find(t => t.title === "Due in 4")));
+    ok(!(await soon()), "follows the app window (2 days) at first");
     await go("settings/appearance"); await wait(200);
     ok(await p.locator('#viewBody select[data-act-change="w6u-bsoon"]').count() === 1, "badge section has its own due-soon window");
     await p.selectOption('#viewBody select[data-act-change="w6u-bsoon"]', "7"); await wait(200);
-    const c1 = await ev(() => all().filter(t => t.due && isOpen(t) && window.badgeIsDueSoon(t)).length);
-    ok(c1 === c0 + 1 && await ev(() => S.settings.badgeSoonDays === 7 && (S.settings.dueSoonDays === undefined || S.settings.dueSoonDays === 2) && !isDueSoon(Object.values(S.tasks).find(t => t.title === "Due in 4"))), `badge window 7 days counts the +4d task (${c0} → ${c1}); the app-wide window is unchanged`);
+    ok(await soon() && await ev(() => S.settings.badgeSoonDays === 7 && (S.settings.dueSoonDays === undefined || S.settings.dueSoonDays === 2) && !isDueSoon(Object.values(S.tasks).find(t => t.title === "Due in 4"))), "badge window 7 days counts the +4d task; the app-wide window is unchanged");
     await go("inbox"); await blur(); await p.keyboard.press("Control+o"); await wait(200);
     ok(await p.locator("#w6u-qo-q").count() === 1, "Ctrl+O opens Quick Open");
     const kinds = await ev(() => [...document.querySelectorAll("#w6u-qo-list .w6u-qo-h")].map(x => x.textContent));
@@ -175,6 +174,8 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(() => S.route === "forecast"), "a perspective (Forecast)");
     await p.keyboard.press("Control+k"); await wait(200);
     ok(await p.locator("#pl-pal-q").count() === 1, "Ctrl+K still opens the command palette");
+    await ev(() => { closeModal(); helpModal(); }); await wait(150);
+    ok(await ev(() => /Ctrl\/Cmd\+O/.test(document.querySelector("#modalWrap").innerText) && /Alt\+Shift\+N/.test(document.querySelector("#modalWrap").innerText)), "keyboard help lists Quick Open and the heading key");
   });
 
   /* W6U-10 Super Productivity SP-I09: pictures with the break reminder (built-in SVGs, or your own) */

@@ -72,7 +72,7 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week. Rows still Partial / Missing first, then 
 | Priority | Gap | Current status | Effort |
 |---|---|---|---|
 | 1 | Sidebar drag should reorder projects (nest only on an explicit target / modifier) | Partial | S |
-| 2 | Calendar URL subscriptions without CORS: a fetch path through the sync server / desktop shell | Partial | S |
+| 2 | ~~Calendar URL subscriptions without CORS: a fetch path through the sync server / desktop shell~~ Fixed in wave 6 (W6D-05, W6S-01) | Partial | S |
 | 3 | Quick Entry with Autofill (link / title from the frontmost app) in the desktop shell | Missing | M |
 | 4 | Shortcuts actions and Siri intents in the native apps | Partial | L |
 | 5 | Watch / Vision apps (widgets N/A on the web) | Partial | L |
@@ -80,7 +80,7 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week. Rows still Partial / Missing first, then 
 | 7 | AppleScript (REST API / MCP instead) | Different by design | L |
 | 8 | Ctrl+Shift+M may be taken by the browser profile menu on some systems (Alt+Shift+M / M still work) | Present | S |
 | 9 | Convert to project keeps checklist items unchecked by default outside the Things keys | Present | S |
-| 10 | Magic Plus has no keyboard equivalent for "insert heading here" (menu Add task above / below covers to-dos) | Present | S |
+| 10 | Magic Plus has no keyboard equivalent for "insert heading here" (menu Add task above / below covers to-dos) | Present | S — **Fixed (wave 6):** Alt+Shift+N inserts a heading above the highlighted to-do (or at the end of the project), every preset; Things' Cmd+Shift+N is reserved by browsers (W6U-08). |
 
 ## Round-3 bugs, regressions and other findings
 
@@ -100,7 +100,7 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week. Rows still Partial / Missing first, then 
 | 3 | Lists | This Evening: a manual bucket at the bottom of Today | knowledge-based | Present | TH-evening pass (tests-r2b.js:T['TH-evening']); TH4-evening-cmd pass (tests-r4.js:T['TH4-evening-cmd']); ui-plan.js setEvening / This Evening group at the bottom of Today; Things preset Alt+E |  | Partial | Present | Present | Present (fixed) |
 | 4 | Lists | Upcoming: future to-dos by day, then by month | knowledge-based | Present | H-upcoming pass (tests-ui2.js:T['H-upcoming']); ui-base.js BODY.upcoming | No month roll-up past the range. | Present | Present | Present |  |
 | 5 | Lists | Upcoming shows future repeats of repeating to-dos | knowledge-based | Present | TH-upcoming-repeat pass (tests-r2b.js:T['TH-upcoming-repeat']); ui-plan.js upcomingRepeats ghost rows |  | Partial | Present | Present |  |
-| 6 | Lists | Calendar events shown read-only in Today and Upcoming | knowledge-based | Present | H-cal-events pass (tests-ui2.js:T['H-cal-events']); TH-ics-events pass (tests-r3.js:T['TH-ics-events']); G4-ics-first pass (tests-r4.js:T['G4-ics-first']); views-extra.js iCal subscriptions / .ics import (Settings → Calendar) | URL subscriptions only load from hosts that allow cross-origin requests (.ics file import and CORS-friendly feeds work). | Partial | Partial | Partial | Present (fixed) |
+| 6 | Lists | Calendar events shown read-only in Today and Upcoming | knowledge-based | Present | H-cal-events pass (tests-ui2.js:T['H-cal-events']); TH-ics-events pass (tests-r3.js:T['TH-ics-events']); G4-ics-first pass (tests-r4.js:T['G4-ics-first']); views-extra.js iCal subscriptions / .ics import (Settings → Calendar) | URL subscriptions only load from hosts that allow cross-origin requests (.ics file import and CORS-friendly feeds work). Wave 6: URL feeds whose host blocks browser requests (no CORS) now load through the user's Trellis Sync server (GET /v1/fetch-ics: authenticated, http(s) only, public addresses only incl. after DNS and redirects, 5 MB / 10 s limits) or the desktop shell (Tauri command fetch_ics); the app falls back automatically (W6D-05, W6D-05b, W6D-05c; server W6S-01). | Partial | Partial | Partial | Present (fixed) |
 | 7 | Lists | Anytime: everything available now | knowledge-based | Present | H-anytime pass (tests-ui2.js:T['H-anytime']); ui-base.js BODY.next |  | Present | Present | Present |  |
 | 8 | Lists | Someday: parked to-dos | knowledge-based | Present | H-someday pass (tests-ui2.js:T['H-someday']); status someday |  | Present | Present | Present |  |
 | 9 | Lists | Logbook: completed and cancelled items by date | knowledge-based | Present | G-logbook pass (tests-ui.js:T['G-logbook']); ui-views.js BODY.history |  | Present | Present | Present |  |
@@ -160,7 +160,7 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week. Rows still Partial / Missing first, then 
 | 63 | Navigation | Undo (Cmd+Z) | knowledge-based | Present | G-undo pass (tests-r2b.js:T['G-undo']); main.js Ctrl+Z → S.lastUndo |  | new | Present | Present |  |
 | 64 | Navigation | Quick Move: keyboard picker to move a to-do to another list | knowledge-based | Present | TH-quick-move pass (tests-r2b.js:T['TH-quick-move']); G-move pass (tests-ui.js:T['G-move']); TH4-quick-move pass (tests-r4.js:T['TH4-quick-move']); fixes-ui.js Quick Move (M; Alt+Shift+M in the Things preset) |  | new | Partial | Present | Present (fixed) |
 | 65 | Structure | Show logged (completed) items inside a project | knowledge-based | Present | TH3-logged pass (tests-r3.js:T['TH3-logged']); ui-base.js show-done toggle ("Show completed (n)") |  | new | new | Present |  |
-| 66 | Navigation | Reorder projects and areas in the sidebar by drag | knowledge-based | Partial | TH4-side-reorder fail (tests-r4.js:T['TH4-side-reorder']); ui-project.js sidebar drag (nestProject) and Projects page drag (projectsReorder) | Dropping a project on another in the sidebar nests it as a sub-project instead of reordering; reordering works on the Projects page and the sidebar follows (kept after reload). | new | new | new |  |
+| 66 | Navigation | Reorder projects and areas in the sidebar by drag | knowledge-based | Present (fixed) | TH4-side-reorder fail in round 4, passes after wave 6 (tests-r4.js:T['TH4-side-reorder']); ui-project.js sidebar drag (nestProject) and Projects page drag (projectsReorder); wave6-ui.js sidebar drop zones; W6U-07 (wave6-ui.smoke.js) | **Wave 6:** dropping a project on the top or bottom edge of another in the sidebar reorders it (a line shows where); the middle of a project, or holding Alt, nests it as a sub-project (dashed outline labelled "Make sub-project"); kept after reload. Was: Dropping a project on another in the sidebar nests it as a sub-project instead of reordering; reordering works on the Projects page and the sidebar follows (kept after reload). | new | new | new | Present (fixed)
 
 ### Test observations (round 4)
 
