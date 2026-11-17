@@ -1,5 +1,6 @@
 <title>Trellis Tasks</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://claude.ai https://*.claude.ai https://*.claudeusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src * data: blob:; media-src * data: blob:; connect-src * data: blob: ipc: http://ipc.localhost; worker-src 'self' blob:; frame-src 'self' blob: data: https://claude.ai https://*.claude.ai https://*.claudeusercontent.com; object-src 'self' blob: data:; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
@@ -580,9 +581,9 @@ body.cap-open{overflow:hidden}
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div class="alerts" id="alerts" aria-live="assertive"></div>
 <div id="bulkbar"></div>
-<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" integrity="sha384-BSxuMLxX+FCbTdYec3TbXlnMGEEM2QXTFdtDaveen71o+jswm2J36+xFqp8k4VHM" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js" integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a" crossorigin="anonymous"></script>
 <script src="js/engine.js"></script>
 <script src="js/recur.js"></script>
 <script src="js/parse.js"></script>
@@ -591,6 +592,7 @@ body.cap-open{overflow:hidden}
 <script src="js/i18n.js"></script>
 <script src="js/version.js"></script>
 <script src="js/storage.js"></script>
+<script src="js/rtc-safe.js"></script>
 <script src="js/core.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/trellis-sync-http.js"></script>
@@ -649,4 +651,6 @@ body.cap-open{overflow:hidden}
 <script src="js/wave11-notes.js"></script>
 <script src="js/wave11-search.js"></script>
 <script src="js/wave11-perf.js"></script>
+<script src="js/wave11-sec.js"></script>
+<script src="js/redteam-client.js"></script>
 <script src="js/lookfeel.js"></script>

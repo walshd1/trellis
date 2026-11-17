@@ -71,7 +71,7 @@ const W11NCore = (() => {
       if (last >= 0) score -= Math.min(15, j - last - 1) * 4; if (j === 0 || /[\s\-_/.(]/.test(s[j - 1])) score += 10;
       last = j; si = j + 1;
     }
-    return Math.max(1, score - Math.min(200, s.length) / 4);
+    score -= Math.min(200, s.length) / 4; return score >= 120 ? score : -1; // scattered letters are no match
   }
   /** "Note#Heading|alias" → {base, heading, block, alias, frag}. "Note#^ab12" → block "ab12". Nested #a#b keeps the last part. */
   function splitTarget(inner) {
@@ -155,7 +155,9 @@ const W11N = (() => {
   const todayYmd = () => (typeof today === "function" ? today() : ymdOf(now()));
   const shiftDay = (s, n) => { const d = dateOfYmd(s); d.setDate(d.getDate() + n); return ymdOf(d); };
   const TYPES = ["fleeting", "literature", "permanent", "structure"];
-  const typeLabel = t => ({ fleeting: IT("tFleeting", "Fleeting"), literature: IT("tLiterature", "Literature"), permanent: IT("tPermanent", "Permanent"), structure: IT("tStructure", "Structure") }[t] || t);
+  const AT = (k, fb) => (typeof LX === "function" ? LX("afp." + k, fb) : fb); // reuse js/appflowy-pages.js strings
+  const ZT = (k, fb) => (typeof LX === "function" ? LX("zk." + k, fb) : fb); // reuse js/zettel.js strings
+  const typeLabel = t => ({ fleeting: ZT("tFleeting", "Fleeting"), literature: ZT("tLiterature", "Literature"), permanent: ZT("tPermanent", "Permanent"), structure: ZT("tStructure", "Structure") }[t] || t);
   const flush = () => { if (window.W9P && W9P.flush) W9P.flush(); };
   const curPid = () => (/^page-(.+)$/.exec(String(S.route || "")) || [])[1] || null;
   if (typeof ICONS === "object") Object.assign(ICONS, { w11nday: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3v3H8z"/>' });
@@ -294,7 +296,7 @@ const W11N = (() => {
   function dayLabel(date) { const d = dateOfYmd(date); return d ? C.formatDate(d, "dddd D MMMM YYYY", lang()) : date; }
   function dayBarHTML(date) {
     const b = (act, v, label, inner, cls = "") => `<button type="button" class="btn sm ${cls}" data-act="${act}" data-v="${esc(v)}" aria-label="${esc(label)}" title="${esc(label)}">${inner}</button>`;
-    return `<div class="w11n-daybar" role="toolbar" aria-label="${esc(IT("dayNav", "Daily notes"))}">${b("w11n-day", shiftDay(date, -1), IT("prevDay", "Previous day"), "‹", "w11n-prev")}<span class="w11n-daylbl">${esc(dayLabel(date))}</span>${b("w11n-day", shiftDay(date, 1), IT("nextDay", "Next day"), "›", "w11n-next")}${date !== todayYmd() ? b("w11n-today", "", IT("today", "Today's note"), esc(IT("todayShort", "Today"))) : ""}${b("w11n-cal", date.slice(0, 7), IT("calendar", "Pick a day"), ic("w11nday"))}</div>`;
+    return `<div class="w11n-daybar" role="toolbar" aria-label="${esc(IT("dailyBox", "Daily notes"))}">${b("w11n-day", shiftDay(date, -1), IT("prevDay", "Previous day"), "‹", "w11n-prev")}<span class="w11n-daylbl">${esc(dayLabel(date))}</span>${b("w11n-day", shiftDay(date, 1), IT("nextDay", "Next day"), "›", "w11n-next")}${date !== todayYmd() ? b("w11n-today", "", IT("today", "Today's note"), esc(IT("todayShort", "Today"))) : ""}${b("w11n-cal", date.slice(0, 7), IT("calendar", "Pick a day"), ic("w11nday"))}</div>`;
   }
   /** Month grid: days with a daily note are marked; a click opens that day. */
   function calHTML(ym) {
@@ -304,12 +306,12 @@ const W11N = (() => {
     let cells = ""; for (let k = 0; k < lead; k++) cells += `<span class="w11n-cd out"></span>`;
     for (let d = 1; d <= days; d++) { const k = ym + "-" + pad(d); cells += `<button type="button" class="w11n-cd ${have.has(k) ? "has" : ""} ${k === T ? "now" : ""}" data-act="w11n-day" data-v="${k}" aria-label="${esc(dayLabel(k) + (have.has(k) ? " · " + IT("hasNote", "has a note") : ""))}">${d}</button>`; }
     const prev = ymdOf(new Date(first.getFullYear(), first.getMonth() - 1, 1)).slice(0, 7), next = ymdOf(new Date(first.getFullYear(), first.getMonth() + 1, 1)).slice(0, 7);
-    return `<div class="w11n-cal" id="w11n-cal" data-ym="${ym}"><div class="w11n-cal-h"><button type="button" class="icon-btn sm" data-act="w11n-cal" data-v="${prev}" aria-label="${esc(IT("prevMonth", "Previous month"))}">‹</button><b>${esc(C.formatDate(first, "MMMM YYYY", lang()))}</b><button type="button" class="icon-btn sm" data-act="w11n-cal" data-v="${next}" aria-label="${esc(IT("nextMonth", "Next month"))}">›</button></div><div class="w11n-cal-g">${wd.map(x => `<span class="w11n-cw">${esc(x)}</span>`).join("")}${cells}</div></div>`;
+    return `<div class="w11n-cal" id="w11n-cal" data-ym="${ym}"><div class="w11n-cal-h"><button type="button" class="icon-btn sm" data-act="w11n-cal" data-v="${prev}" aria-label="${esc(AT("prevMonth", "Previous month"))}">‹</button><b>${esc(C.formatDate(first, "MMMM YYYY", lang()))}</b><button type="button" class="icon-btn sm" data-act="w11n-cal" data-v="${next}" aria-label="${esc(AT("nextMonth", "Next month"))}">›</button></div><div class="w11n-cal-g">${wd.map(x => `<span class="w11n-cw">${esc(x)}</span>`).join("")}${cells}</div></div>`;
   }
   function openCal(ym) {
     ym = /^\d{4}-\d{2}$/.test(ym || "") ? ym : todayYmd().slice(0, 7);
     const box = $q("#w11n-cal"); if (box && $q("#modalWrap") && !$q("#modalWrap").hidden) { box.outerHTML = calHTML(ym); return; }
-    openModal(`<h2>${esc(IT("calTitle", "Daily notes"))}</h2><p class="sub">${esc(IT("calSub", "Pick a day to open its note. Marked days already have one."))}</p>${calHTML(ym)}<div class="row-btns"><button class="btn" data-act="w11n-today">${esc(IT("today", "Today's note"))}</button><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
+    openModal(`<h2>${esc(IT("dailyBox", "Daily notes"))}</h2><p class="sub">${esc(IT("calSub", "Pick a day to open its note. Marked days already have one."))}</p>${calHTML(ym)}<div class="row-btns"><button class="btn" data-act="w11n-today">${esc(IT("today", "Today's note"))}</button><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
   }
   ACT["w11n-day"] = (el, e, c) => openDay(c.v);
   ACT["w11n-day-new"] = (el, e, c) => openDay(c.v, { create: true });
@@ -341,6 +343,7 @@ const W11N = (() => {
   function resolve(inner, fromPid) { const t = C.splitTarget(inner); return Object.assign(t, { p: resolveBase(t.base, fromPid) }); }
   W.resolve = resolve; W.resolveBase = resolveBase;
   const SKIP = /^(view:|task:|project:|toc$)/i;
+  const FILE_RE = /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico|pdf|mp3|wav|ogg|m4a|flac|mp4|webm|mov|ogv|zip|docx?|xlsx?|pptx?|csv|txt|canvas)$/i;
   const labelOf = (r, inner, bang) => {
     const pageForm = /^page:/i.test(r.base);
     let l = r.p ? (r.alias && !pageForm ? r.alias : (!r.base && (r.heading || r.block) ? "" : titleOf(r.p))) : r.alias || r.base || inner;
@@ -399,9 +402,9 @@ const W11N = (() => {
     const nodes = []; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let nd;
     while ((nd = w.nextNode())) { const pe = nd.parentElement; if (!pe || pe.closest("code,pre,.afe-atom,a,textarea,.afe-ui,[data-afp-tok]") || pe.closest(".w11n-embed") !== own) continue; if (/\[\[[^\]\n]+\]\]/.test(nd.nodeValue)) nodes.push(nd); }
     nodes.forEach(t => {
-      if (!t.isConnected) return; const v = t.nodeValue; const re = /(!?)\[\[([^\]\n]+)\]\]/g; let m; const parts = []; let last = 0;
+      if (!t.parentNode) return; const v = t.nodeValue; const re = /(!?)\[\[([^\]\n]+)\]\]/g; let m; const parts = []; let last = 0;
       while ((m = re.exec(v))) {
-        const bang = m[1] === "!", inner = m[2].trim(); if (SKIP.test(inner)) continue;
+        const bang = m[1] === "!", inner = m[2].trim(); if (SKIP.test(inner) || FILE_RE.test(C.splitTarget(inner).base)) continue; // attachments that did not import stay as text
         parts.push([m.index, m[0].length, m[0], inner, bang]);
       }
       if (!parts.length) return;
@@ -440,7 +443,7 @@ const W11N = (() => {
     if (b) el = $qa(`.afp-seg [data-bid="${CSS.escape(b)}"]`, doc).find(mine) || null;
     else if (h) { const want = C.normH(h); el = $qa(".afp-seg h1, .afp-seg h2, .afp-seg h3, .afp-seg h4, .afp-seg h5, .afp-seg h6", doc).find(x => mine(x) && C.normH(x.textContent) === want) || null; }
     W.lastJump = { pid, h: h || "", b: b || "", ok: !!el, tag: el ? el.tagName : "" };
-    if (!el) { if (h || b) toast(h ? IT("noHeading", "The heading “{h}” is not in this note.", { h }) : IT("noBlock", "The block ^{b} is not in this note.", { b })); return false; }
+    if (!el) { if (h || b) { const p0 = AFP.get(pid); toast(h ? IT("embNoHeading", "The heading “{h}” is not in “{title}”.", { h, title: titleOf(p0) }) : IT("embNoBlock", "The block ^{b} is not in “{title}”.", { b, title: titleOf(p0) })); }; return false; }
     el.scrollIntoView({ block: "center" }); el.classList.remove("w11n-flash"); void el.offsetWidth; el.classList.add("w11n-flash"); setTimeout(() => el.classList.remove("w11n-flash"), 2200);
     return true;
   }
@@ -515,7 +518,7 @@ const W11N = (() => {
       let s = C.fuzzy(qt, titleOf(p)), via = "";
       if (p.zk && p.zk.id) { const si = C.fuzzy(qt, String(p.zk.id)); if (si > s) { s = si; via = ""; } }
       (p.zk && Array.isArray(p.zk.aliases) ? p.zk.aliases : []).forEach(a => { const sa = C.fuzzy(qt, a) - 5; if (sa > s) { s = sa; via = a; } });
-      if (zk && isNote(p)) s += 3;
+      if (zk && isNote(p) && s > 0) s += 3;
       return { p, s, sub: subOf(p, via) };
     }).filter(x => x.s > 0).sort((a, b) => b.s - a.s || (b.p.updatedAt || 0) - (a.p.updatedAt || 0));
   }
@@ -571,20 +574,22 @@ const W11N = (() => {
   }
   function pick() {
     if (!PK) return; const it = PK.items[PK.i]; if (!it || it.kind === "none") return; const st = PK;
+    const c0 = caretCtx(); st.rr = c0 && c0.ed === st.ed ? rangeBack(c0.blk, c0.r, c0.q.length + 2) : null; // before anything else can move the caret
     let text = "";
     if (it.kind === "page") text = linkFor(it.p, "", st.pid);
     else if (it.kind === "heading") text = linkFor(it.p, it.heading, st.pid);
     else if (it.kind === "block") text = linkFor(it.p, "^" + ensureBid(it.p, it), st.pid);
-    else if (it.kind === "create") { const p = createFromLink(it.title, { open: false }); if (!p) return; text = linkFor(p, "", st.pid); toast(zkOn() ? IT("createdNote", "Created the note “{title}”.", { title: it.title }) : IT("createdPage", "Created the page “{title}”.", { title: it.title })); }
+    else if (it.kind === "create") { const p = createFromLink(it.title, { open: false }); if (!p) return; text = linkFor(p, "", st.pid); toast(IT("created", "Created “{title}”.", { title: it.title })); }
     close(); insertLink(st, text);
   }
   function insertLink(st, text) {
     const ed = st.ed; if (!ed.isConnected) return; ed.focus();
-    const c = caretCtx(); if (!c || c.ed !== ed) return; const r = rangeBack(c.blk, c.r, c.q.length + 2); if (!r) return;
+    let r = st.rr && document.contains(st.rr.startContainer) ? st.rr : null;
+    if (!r) { const c = caretCtx(); if (!c || c.ed !== ed) return; r = rangeBack(c.blk, c.r, c.q.length + 2); } if (!r) return;
     const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("insertText", false, text + " ");
     // make the chip at once and keep the caret after it
     const s2 = getSelection(); const cr = s2.rangeCount ? s2.getRangeAt(0) : null; const tn = cr && cr.startContainer;
-    if (tn && tn.nodeType === 3 && tn.nodeValue.slice(0, cr.startOffset).endsWith(text + " ")) {
+    if (tn && tn.nodeType === 3 && /[ \u00a0]$/.test(tn.nodeValue.slice(0, cr.startOffset)) && tn.nodeValue.slice(0, cr.startOffset - 1).endsWith(text)) { // the space may be a no-break space
       const end = cr.startOffset - 1, start = end - text.length; const after = tn.splitText(end); tn.splitText(start); const linkNode = tn.nextSibling;
       const m = /^(!?)\[\[([^\]\n]+)\]\]$/.exec(text); const chip = chipEl(text, m[2], false, st.pid); linkNode.replaceWith(chip);
       const nr = document.createRange(); nr.setStart(after, Math.min(1, after.nodeValue.length)); nr.collapse(true); s2.removeAllRanges(); s2.addRange(nr);
@@ -640,22 +645,22 @@ const W11N = (() => {
   document.addEventListener("keydown", e => { const el = e.target; if (!el || !el.dataset || !el.dataset.w11nAliasIn || e.key !== "Enter" || e.isComposing) return; e.preventDefault(); aliasCommit(el); });
   document.addEventListener("change", e => { const el = e.target; if (el && el.dataset && el.dataset.w11nAliasIn) aliasCommit(el); });
 
-  const VARS_HELP = () => IT("varsHelp", "Variables: {{date}}, {{time}}, {{title}}, {{id}}, {{date:dddd D MMMM YYYY}}, {{time:HH:mm}} and {{cursor}} (where the caret goes).");
+  const VARS_HELP = () => IT("varsHelp", "Variables: {list}. {cursor} marks where the caret goes.", { list: "{{date}}, {{time}}, {{title}}, {{id}}, {{date:dddd D MMMM YYYY}}, {{time:HH:mm}}", cursor: "{{cursor}}" });
   function tplPanelHTML(p) {
     const tp = Object.assign({ types: [], daily: false }, p.tpl || {});
     const cb = (what, label, on) => `<label class="w11n-tpl-o"><input type="checkbox" data-act-change="w11n-tpl-def" data-v="${esc(p.id)}" data-what="${esc(what)}" ${on ? "checked" : ""}><span>${esc(label)}</span></label>`;
-    return `<div class="card w11n-tplpanel" data-w11n-tpl="${esc(p.id)}"><b>${esc(IT("isTpl", "This page is a template"))}</b><p class="muted w11n-small">${esc(VARS_HELP())}</p><div class="w11n-tpl-opts"><span class="w11n-small muted">${esc(IT("useFor", "Use it for new:"))}</span>${zkOn() ? TYPES.map(t => cb(t, IT("typeNotes", "{type} notes", { type: typeLabel(t) }), (tp.types || []).includes(t))).join("") : ""}${cb("daily", IT("dailyNotes", "Daily notes"), tp.daily)}</div><div class="hstack w11n-wrap"><button type="button" class="btn sm" data-act="w11n-tpl-use" data-v="${esc(p.id)}">${ic("plus")}<span>${esc(IT("newFromThis", "New page from this template"))}</span></button>${zkOn() ? `<button type="button" class="btn sm" data-act="w11n-tpl-use" data-v="${esc(p.id)}" data-kind="note">${ic("plus")}<span>${esc(IT("newNoteFromThis", "New note from this template"))}</span></button>` : ""}</div></div>`;
+    return `<div class="card w11n-tplpanel" data-w11n-tpl="${esc(p.id)}"><b>${esc(IT("isTpl", "This page is a template"))}</b><p class="muted w11n-small">${esc(VARS_HELP())}</p><div class="w11n-tpl-opts"><span class="w11n-small muted">${esc(IT("useFor", "Use it for new:"))}</span>${zkOn() ? TYPES.map(t => cb(t, IT("typeNotes", "{type} notes", { type: typeLabel(t) }), (tp.types || []).includes(t))).join("") : ""}${cb("daily", IT("dailyBox", "Daily notes"), tp.daily)}</div><div class="hstack w11n-wrap"><button type="button" class="btn sm" data-act="w11n-tpl-use" data-v="${esc(p.id)}">${ic("plus")}<span>${esc(IT("newFromThis", "New page from this template"))}</span></button>${zkOn() ? `<button type="button" class="btn sm" data-act="w11n-tpl-use" data-v="${esc(p.id)}" data-kind="note">${ic("plus")}<span>${esc(IT("newNoteFromThis", "New note from this template"))}</span></button>` : ""}</div></div>`;
   }
   function tplBoxHTML() {
     const ts = templates();
-    return `<div class="card w11n-tplpanel w11n-tplbox"><b>${esc(IT("tplBoxHead", "Templates for pages and notes"))}</b><p class="muted w11n-small">${esc(IT("tplBoxSub", "Each sub-page of this page is a template. Open one to choose what it is the default for."))} ${esc(VARS_HELP())}</p><div class="hstack w11n-wrap"><button type="button" class="btn sm" data-act="w11n-starters">${esc(IT("starters", "Add starter templates"))}</button><button type="button" class="btn sm" data-act="w11n-tpl-add">${ic("plus")}<span>${esc(IT("tplAdd", "New template"))}</span></button></div>${ts.length ? "" : `<p class="muted w11n-small">${esc(IT("noTpl", "No templates yet."))}</p>`}</div>`;
+    return `<div class="card w11n-tplpanel w11n-tplbox"><b>${esc(IT("tplBoxHead", "Templates for pages and notes"))}</b><p class="muted w11n-small">${esc(IT("tplBoxSub", "Each sub-page of this page is a template. Open one to choose what it is the default for."))} ${esc(VARS_HELP())}</p><div class="hstack w11n-wrap"><button type="button" class="btn sm" data-act="w11n-starters">${esc(IT("starters", "Add starter templates"))}</button><button type="button" class="btn sm" data-act="w11n-tpl-add">${ic("plus")}<span>${esc(IT("tplAdd", "New template"))}</span></button></div>${ts.length ? "" : `<p class="muted w11n-small">${esc(IT("noTplLong", "No templates yet. Add the starter templates or write your own under the Templates page."))}</p>`}</div>`;
   }
   ACT["w11n-tpl-def"] = el => {
     const what = el.dataset.what; const holder = what === "daily" ? dailyTpl() : tplFor(what);
     setDefault(what, el.checked ? el.dataset.v : holder && holder.id !== el.dataset.v ? holder.id : ""); renderBody();
   };
   ACT["w11n-starters"] = () => { const n = addStarters(); toast(n ? IT("startersDone", "{count, plural, one {Added # template} other {Added # templates}}.", { count: n }) : IT("startersHave", "The starter templates are already there.")); renderBody(); };
-  ACT["w11n-tpl-add"] = () => { const p = AFP.create({ title: IT("tplNew", "New template"), parentId: tplBox().id }); go("page-" + p.id); };
+  ACT["w11n-tpl-add"] = () => { const p = AFP.create({ title: IT("tplAdd", "New template"), parentId: tplBox().id }); go("page-" + p.id); };
   ACT["w11n-tpl-use"] = (el, e, c) => tplModal({ kind: el.dataset.kind === "note" ? "note" : "page", tid: c.v });
   ACT["w11n-tpl-open"] = () => { go("page-" + tplBox().id); };
 
@@ -691,7 +696,7 @@ const W11N = (() => {
       + `<label>${esc(IT("titleLbl", "Title"))}<input class="ctl" id="w11n-tpl-title" autocomplete="off"></label>`
       + (zk ? `<label>${esc(IT("kindLbl", "Make a"))}<select class="ctl" id="w11n-tpl-kind">${kinds.map(([v, l]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>` : "")
       + `<div class="stack w11n-tpl-list">${ts.length ? ts.map(t => `<button type="button" class="choice ${t.id === o.tid ? "on" : ""}" data-act="w11n-tpl-make" data-v="${esc(t.id)}"><b>${esc(titleOf(t))}</b><span>${esc(C.inlinePlain(String(t.body || "").split("\n").find(l => l.trim()) || "").slice(0, 80))}</span></button>`).join("") : `<p class="muted">${esc(IT("noTplLong", "No templates yet. Add the starter templates or write your own under the Templates page."))}</p><button type="button" class="btn" data-act="w11n-starters-m">${esc(IT("starters", "Add starter templates"))}</button>`}</div>`
-      + `<div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
+      + `<div class="row-btns"><button class="btn" data-act="close-modal">${esc(ZT("cancel", "Cancel"))}</button></div>`);
     setTimeout(() => { const t = $q("#w11n-tpl-title"); if (t) t.focus(); }, 30);
   }
   ACT["w11n-tpl-make"] = (el, e, c) => { const title = ($q("#w11n-tpl-title") || {}).value || ""; const k = ($q("#w11n-tpl-kind") || {}).value || "page"; closeModal(); newFromTemplate(c.v, k.startsWith("note:") ? { title, kind: "note", type: k.slice(5) } : { title, kind: "page" }); };
@@ -712,14 +717,14 @@ const W11N = (() => {
     if (!window.AFE || typeof AFE.registerSlash !== "function" || W.slashDone) return; W.slashDone = true;
     AFE.registerSlash({ id: "w11n-template", label: () => IT("slashTpl", "Template"), keywords: "template snippet insert boilerplate", icon: "📋", run: st => {
       const ts = templates(); if (!ts.length) { toast(IT("noTplLong", "No templates yet. Add the starter templates or write your own under the Templates page.")); return; }
-      slashSt = st; const sl = getSelection(); slashR = sl && sl.rangeCount && st.ed.contains(sl.getRangeAt(0).startContainer) ? sl.getRangeAt(0).cloneRange() : null; openModal(`<h2>${esc(IT("insTpl", "Insert a template"))}</h2><div class="stack w11n-tpl-list">${ts.map(t => `<button type="button" class="choice" data-act="w11n-tpl-ins" data-v="${esc(t.id)}"><b>${esc(titleOf(t))}</b></button>`).join("")}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
+      slashSt = st; const sl = getSelection(); slashR = sl && sl.rangeCount && st.ed.contains(sl.getRangeAt(0).startContainer) ? sl.getRangeAt(0).cloneRange() : null; openModal(`<h2>${esc(IT("insTpl", "Insert a template"))}</h2><div class="stack w11n-tpl-list">${ts.map(t => `<button type="button" class="choice" data-act="w11n-tpl-ins" data-v="${esc(t.id)}"><b>${esc(titleOf(t))}</b></button>`).join("")}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(ZT("cancel", "Cancel"))}</button></div>`);
     } });
   }
   ACT["w11n-tpl-ins"] = (el, e, c) => { closeModal(); const st = slashSt; slashSt = null; if (st && st.ed && st.ed.isConnected) setTimeout(() => insertTemplate(st, c.v), 0); };
   regSlash(); document.addEventListener("DOMContentLoaded", regSlash);
 
   const RUN = { w11nToday: () => openToday(), w11nCal: () => openCal(todayYmd().slice(0, 7)), w11nTplPage: () => tplModal({ kind: "page" }), w11nTplNote: () => tplModal({ kind: "note" }) };
-  const LBL = { w11nToday: () => IT("kToday", "Today's note"), w11nCal: () => IT("kCal", "Daily notes: pick a day"), w11nTplPage: () => IT("kTplPage", "New page from template"), w11nTplNote: () => IT("kTplNote", "Slip box: New note from template") };
+  const LBL = { w11nToday: () => IT("today", "Today's note"), w11nCal: () => IT("kCal", "Daily notes: pick a day"), w11nTplPage: () => IT("newPageTpl", "New page from a template"), w11nTplNote: () => IT("kTplNote", "Slip box: New note from template") };
   const KEYS = { w11nToday: "Alt+Shift+j" };
   window.PAL_EXTRA = (window.PAL_EXTRA || []).concat(Object.keys(RUN).map(k => ({ group: "Commands", label: () => { if (k === "w11nTplNote" && !zkOn()) throw new Error("off"); return LBL[k](); }, hint: () => (window.UX && UX.effKey ? UX.effKey(k) : KEYS[k] || ""), run: () => setTimeout(RUN[k], 0) })));
   if (window.UX && typeof UX.addKeyActions === "function") UX.addKeyActions(Object.keys(RUN).map(k => [k, LBL[k](), () => RUN[k](), LBL[k]]), { standard: Object.assign({}, KEYS) });
@@ -755,7 +760,8 @@ const W11N = (() => {
   .w11n-small{font-size:12px}
   .w11n-wrap{flex-wrap:wrap;gap:6px}
   .afe-atom.w11n-link{color:var(--accent);cursor:pointer;border-bottom:1px solid var(--accent-soft);white-space:normal}
-  .afe-atom.w11n-unres{color:var(--muted);cursor:pointer;border-bottom:1px dashed var(--muted);font-style:italic;white-space:normal;background:none;border-top:0;border-inline:0;padding:0;font:inherit}
+  .afe-atom.w11n-unres{font:inherit;color:var(--muted);cursor:pointer;background:none;border:0;border-bottom:1px dotted var(--muted);font-style:italic;white-space:normal;padding:0 1px;opacity:.9}
+  .afe-atom.w11n-unres::after{content:" +";font-style:normal;font-size:.85em}
   .afe-atom.w11n-unres:hover,.afe-atom.w11n-link:hover{background:var(--accent-soft)}
   .w11n-embed{margin:8px 0;border:1px solid var(--line);border-inline-start:3px solid var(--accent);border-radius:8px;background:var(--surface);max-width:100%;overflow-x:auto;user-select:text}
   .w11n-emb-h{display:flex;align-items:center;gap:8px;padding:4px 8px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}

@@ -402,7 +402,7 @@ const W11Bib = (() => {
     return f.length === 1 ? f[0] : f.length === 2 ? f[0] + " and " + f[1] : f.length === 3 ? f[0] + ", " + f[1] + ", and " + f[2] : f[0] + " et al.";
   }
   function locatorText(loc, style) {
-    if (!loc) return ""; const m = /^(p|pp|page|pages)\.?\s*(.+)$/i.exec(loc.trim());
+    if (!loc) return ""; const m = /^(pages|page|pp|p)\.?\s*(.+)$/i.exec(loc.trim());
     if (style === "apa") { if (m) return (/[-–,]/.test(m[2]) ? "pp. " : "p. ") + m[2].replace(/-/g, "–"); if (/^\d[\d\s–,-]*$/.test(loc)) return (/[-–,]/.test(loc) ? "pp. " : "p. ") + loc.replace(/-/g, "–"); return loc; }
     if (m) return m[2].replace(/-/g, "–"); return loc.replace(/^(\d+)-(\d+)$/, "$1–$2");
   }
@@ -494,8 +494,8 @@ const W11Bib = (() => {
       const items = m[1].split(";").map(parseItem); if (!items.length || items.some(x => !x)) continue;
       out.push({ start: m.index, end: m.index + m[0].length, raw: m[0], items, narrative: false }); taken.push([m.index, m.index + m[0].length]);
     }
-    const NR = /(^|[^\w@[\]/.\\])@([A-Za-z0-9_][\w:.#$%&+?<>~/-]*)/g;
-    while ((m = NR.exec(s))) {
+    const NR = /(^|[^\w@[\]/.\\])@([A-Za-z0-9_][\w:.#$%&+?<>~/-]*)/g; const sn = s.replace(/\[\[[^\]\n]*\]\]/g, x => " ".repeat(x.length)); // not inside [[links]]
+    while ((m = NR.exec(sn))) {
       const st = m.index + m[1].length; if (taken.some(([a, b]) => st >= a && st < b)) continue;
       const key = trimKey(m[2]); const end = st + 1 + key.length;
       if (s[end] === "(" || !has || !has(key)) continue;
@@ -741,7 +741,7 @@ const W11S = (() => {
   (() => {
     let base = Array.isArray(window.PAL_EXTRA) ? window.PAL_EXTRA.filter(x => !x.w11s) : [];
     const mine = () => saved().map(x => ({ w11s: true, group: "Navigate", label: x.name, hint: IT("savedOne", "Saved search"), run: () => ACT["w11s-run"](null, null, { v: x.id }) }))
-      .concat([{ w11s: true, group: "Navigate", label: () => IT("bibTitle", "Bibliography"), hint: IT("citeHint", "Citations"), run: () => go("w11s-bib") }]);
+      .concat([{ w11s: true, group: "Navigate", label: () => IT("bibTitle", "Bibliography"), hint: IT("setTitle", "Citations"), run: () => go("w11s-bib") }]);
     try { Object.defineProperty(window, "PAL_EXTRA", { configurable: true, get: () => base.concat(mine()), set: v => { base = (Array.isArray(v) ? v : []).filter(x => !x.w11s); } }); } catch (e) { /* keep the plain array */ }
   })();
   // The slip box: Save search, syntax help and saved-search chips in the search bar.
@@ -757,7 +757,7 @@ const W11S = (() => {
 
   /* ---------- syntax help ---------- */
   ACT["w11s-syntax"] = () => {
-    const B = IT("hBoth", "Notes and tasks"), N = IT("hNotes", "Notes and pages");
+    const B = IT("hBoth", "Notes and tasks");
     const rows = [
       ["memory chunks", IT("hWord", "Every word must appear"), B], ['"working memory"', IT("hPhrase", "Exact phrase"), B], ["memory -roses", IT("hNot", "Leave out results with this word"), B],
       ["gardening OR expertise", IT("hOr", "Either term"), B], ["(a OR b) -c", IT("hGroup", "Group terms with parentheses"), B], ["#reading  tag:reading/books", IT("hTag", "Tag, nested tags included"), B],

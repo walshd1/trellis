@@ -810,7 +810,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     if (host && !host.querySelector(".ox-pbtns")) host.insertAdjacentHTML("afterbegin", `<span class="ox-pbtns"><button type="button" class="btn sm ${u.pcom ? "on" : ""}" data-act="ox-pcomments" aria-pressed="${!!u.pcom}" aria-label="${esc(IT("pcomLabel", "Project comments"))}">${ic("note")}${esc(IT("pcomBtn", "Comments"))}${nC ? ` <span class="n">${nC}</span>` : ""}</button><button type="button" class="btn sm ${u.bm ? "on" : ""}" data-act="ox-bookmarks" aria-pressed="${!!u.bm}">${ic("link")}${esc(IT("bmBtn", "Bookmarks"))}</button>${multi() ? moveSelHTML("project", p.id, wsOf(p)) : ""}</span>`);
     const vb = $("#viewBody"); if (!vb || vb.querySelector(".ox-bmbar")) return;
     let h = "";
-    if (nB || u.bm) h += `<div class="ox-bmbar" role="list" aria-label="${esc(IT("bmBar", "Project bookmarks"))}">${ic("link")}${(p.bookmarks || []).map((b, i) => `<span class="ox-bm" role="listitem">${b.kind && b.kind !== "link" && typeof window.w5bBookmarkHTML === "function" ? window.w5bBookmarkHTML(p, b) : `<a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" data-act="ox-bm-open" title="${esc(b.url)}">${esc(b.title)}</a>`}${u.bm && !ro ? `<button type="button" class="icon-btn sm" data-act="ox-bm-move" data-id="${esc(p.id)}" data-v="${esc(b.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="${esc(IT("bmLeft", "Move bookmark left"))}">‹</button><button type="button" class="icon-btn sm" data-act="ox-bm-del" data-id="${esc(p.id)}" data-v="${esc(b.id)}" aria-label="${esc(IT("bmDel", "Remove bookmark {name}", { name: b.title }))}">${ic("x")}</button>` : ""}</span>`).join("")}${!nB ? `<span class="muted ox-small">${esc(IT("bmEmpty", "No bookmarks yet. Add links to documents, boards or folders this project uses."))}</span>` : ""}</div>`;
+    if (nB || u.bm) h += `<div class="ox-bmbar" role="list" aria-label="${esc(IT("bmBar", "Project bookmarks"))}">${ic("link")}${(p.bookmarks || []).map((b, i) => `<span class="ox-bm" role="listitem">${b.kind && b.kind !== "link" && typeof window.w5bBookmarkHTML === "function" ? window.w5bBookmarkHTML(p, b) : `<a ${safeUrl(b.url) ? `href="${esc(safeUrl(b.url))}"` : ""} target="_blank" rel="noopener noreferrer" data-act="ox-bm-open" title="${esc(b.url)}">${esc(b.title)}</a>`}${u.bm && !ro ? `<button type="button" class="icon-btn sm" data-act="ox-bm-move" data-id="${esc(p.id)}" data-v="${esc(b.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="${esc(IT("bmLeft", "Move bookmark left"))}">‹</button><button type="button" class="icon-btn sm" data-act="ox-bm-del" data-id="${esc(p.id)}" data-v="${esc(b.id)}" aria-label="${esc(IT("bmDel", "Remove bookmark {name}", { name: b.title }))}">${ic("x")}</button>` : ""}</span>`).join("")}${!nB ? `<span class="muted ox-small">${esc(IT("bmEmpty", "No bookmarks yet. Add links to documents, boards or folders this project uses."))}</span>` : ""}</div>`;
     if (u.bm && !ro) h += `<form class="fl-inline ox-bmform" data-form="ox-bm-add" data-id="${esc(p.id)}" autocomplete="off"><input class="ctl sm" name="url" placeholder="${esc(IT("bmUrl", "https://…"))}" aria-label="${esc(IT("bmUrlLabel", "Bookmark link"))}"><input class="ctl sm" name="title" placeholder="${esc(IT("bmTitle", "Title (optional)"))}" aria-label="${esc(IT("bmTitleLabel", "Bookmark title"))}"><button class="btn sm">${ic("plus")}${esc(IT("bmAdd", "Add bookmark"))}</button></form>`;
     if (u.pcom) {
       const cs = (p.comments || []).slice().sort((a, b) => a.at - b.at);
@@ -880,7 +880,11 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   // A srcdoc frame inherits the page's CSP: when the sync server serves the app with a script nonce (server/src/webapp.js),
   // the plug-in's scripts carry the same nonce, or the browser would block them (wave 11, docs/SECURITY-MODEL.md).
   const cspNonce = () => { try { const el = document.querySelector("script[nonce]"); const n = el && (el.nonce || el.getAttribute("nonce")); return n && /^[A-Za-z0-9+/=]+$/.test(n) ? ` nonce="${n}"` : ""; } catch (e) { return ""; } };
-  function srcdoc(code) { const safe = String(code).replace(/<\/script/gi, "<\\/script"); const N = cspNonce(); return `<!doctype html><html><head><meta charset="utf-8"><style>body{font:13px system-ui,sans-serif;margin:8px;color:#333;background:#fff}</style></head><body><script${N}>${BOOT}${String(window.OXPLG_BOOT || "").replace(/<\/script/gi, "<\\/script")}<\/script><script${N}>${safe}<\/script></body></html>`; }
+  // Package plug-ins (installed from a manifest, js/wave10-int.js) get only what their manifest asks for (wave 11): without
+  // the "network" permission their frame carries a CSP that blocks every request (fetch, images, sockets), and API calls
+  // outside their permissions are refused (PLG_PERM below). Pasted plug-ins keep the full API, as their warning says.
+  const NO_NET_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">`;
+  function srcdoc(code, perms) { const safe = String(code).replace(/<\/script/gi, "<\\/script"); const N = cspNonce(); const net = !Array.isArray(perms) || perms.includes("network"); return `<!doctype html><html><head><meta charset="utf-8">${net ? "" : NO_NET_CSP}<style>body{font:13px system-ui,sans-serif;margin:8px;color:#333;background:#fff}</style></head><body><script${N}>${BOOT}${String(window.OXPLG_BOOT || "").replace(/<\/script/gi, "<\\/script")}<\/script><script${N}>${safe}<\/script></body></html>`; }
   function host() {
     let h = document.getElementById("oxPluginHost");
     if (!h) { h = document.createElement("div"); h.id = "oxPluginHost"; h.hidden = true; h.setAttribute("aria-label", IT("plgPanels", "Plugin panels")); document.body.appendChild(h); }
@@ -889,8 +893,9 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   function startPlugin(pl) {
     stopPlugin(pl.id);
     const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts"); f.setAttribute("title", IT("plgFrame", "Plugin {name}", { name: pl.name })); f.dataset.plugin = pl.id; f.referrerPolicy = "no-referrer";
-    f.srcdoc = srcdoc(pl.code); host().appendChild(f);
-    running[pl.id] = { frame: f, commands: [], calls: 0, windowStart: Date.now(), adds: 0, name: pl.name };
+    const perms = pl.pkg && Array.isArray(pl.pkg.permissions) ? pl.pkg.permissions.map(String) : null;
+    f.srcdoc = srcdoc(pl.code, perms); host().appendChild(f);
+    running[pl.id] = { frame: f, commands: [], calls: 0, windowStart: Date.now(), adds: 0, name: pl.name, perms };
   }
   function stopPlugin(id) { const r = running[id]; if (r) { r.frame.remove(); delete running[id]; } }
   function syncPlugins() {
@@ -899,6 +904,18 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     Object.keys(running).forEach(id => { if (!want.has(id)) stopPlugin(id); });
     list.forEach(p => { if (want.has(p.id) && !running[p.id]) startPlugin(p); });
   }
+  /** The manifest permission an API call needs (package plug-ins only); null = always allowed (toast). */
+  const PLG_PERM = call => {
+    const c = String(call);
+    if (c === "toast") return null;
+    if (c === "tasks.list" || c === "tags.list" || c === "perspectives.list" || c === "perspectives.tasks") return "tasks.read";
+    if (/^(tasks|tags|perspectives)\./.test(c)) return c === "perspectives.open" ? "ui.commands" : "tasks.write";
+    if (c === "projects.list") return "projects.read";
+    if (/^projects\./.test(c)) return "projects.write";
+    if (c === "command") return "ui.commands";
+    if (/^ui\./.test(c)) return "ui.panel";
+    return "tasks.write";
+  };
   const API = {
     "tasks.list": ([q]) => { let list = all(); if (q) { const f = compileFilter(String(q)); list = list.filter(f.test); } return list.slice(0, 500).map(t => OrgX.pluginTask(t, S.projects)); },
     "tasks.add": ([f], r) => { if (++r.adds > 100) throw new Error("too many new tasks from one plugin"); const { fields, errors } = OrgX.pluginFields(f); if (errors.length) throw new Error(errors.join("; ")); if (!fields.title) throw new Error("title is required"); if (fields.projectId && !S.projects[fields.projectId]) delete fields.projectId; const t = createTask(Object.assign({ status: "inbox" }, fields), { by: "plugin " + r.name }); return OrgX.pluginTask(t, S.projects); },
@@ -915,6 +932,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     if (!pstate().enabled) return reply({ error: "plugins are turned off" });
     const now = Date.now(); if (now - r.windowStart > 1000) { r.windowStart = now; r.calls = 0; } if (++r.calls > 60) return reply({ error: "too many calls" });
     const fn = own(API, d.oxCall) ? API[d.oxCall] : null; if (!fn) return reply({ error: "unknown call " + String(d.oxCall).slice(0, 40) });
+    if (r.perms) { const need = PLG_PERM(d.oxCall); if (need && !r.perms.includes(need)) return reply({ error: `this plug-in's manifest doesn't ask for the ${need} permission` }); }
     const fail = err => reply({ error: String(err && err.message || err).slice(0, 300) });
     try { const args = Array.isArray(d.args) ? d.args.slice(0, 3) : []; Promise.resolve(fn(args, r)).then(v => reply({ result: JSON.parse(JSON.stringify(v ?? null)) }), fail); } catch (err) { fail(err); } // calls may answer later (dialogs)
   });
@@ -940,7 +958,7 @@ trellis.projects.list() · trellis.toast(text)
 trellis.command(id, label, fn) adds a button here · trellis.on("taskCompleted", fn)</pre></details>`;
   } });
   syncPlugins();
-  window.OrgPlugins = { running, sync: syncPlugins, API }; // API: js/wave5-big.js adds projects, tags, perspectives and dialogs
+  window.OrgPlugins = { running, sync: syncPlugins, API, PLG_PERM }; // API: js/wave5-big.js adds projects, tags, perspectives and dialogs
 
   /* ======================================================================
      12. Drag to reorder (tags on the Tags page and in the sidebar; perspectives in the sidebar)

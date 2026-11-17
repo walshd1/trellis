@@ -184,7 +184,7 @@ const AppflowyPages = (() => {
   /* ---------- the editor ---------- */
   const hasAFE = () => typeof AFE === "object" && AFE && typeof AFE.mount === "function";
   const UXc = () => (window.UX && typeof UX.mdToHtml === "function" && typeof UX.htmlToMd === "function" ? UX : null);
-  const purifyHTML = h => (window.DOMPurify && DOMPurify.sanitize ? DOMPurify.sanitize(h, { ALLOWED_TAGS: ["p", "br", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "s", "del", "code", "pre", "a", "ul", "ol", "li", "blockquote", "hr", "input", "span", "table", "thead", "tbody", "tr", "th", "td", "img"], ALLOWED_ATTR: ["href", "type", "checked", "class", "src", "alt", "data-att", "data-act", "data-route", "data-afp-tok", "contenteditable"] }) : h);
+  const purifyHTML = h => (window.DOMPurify && DOMPurify.sanitize ? DOMPurify.sanitize(h, { ALLOWED_TAGS: ["p", "br", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "s", "del", "code", "pre", "a", "ul", "ol", "li", "blockquote", "hr", "input", "span", "table", "thead", "tbody", "tr", "th", "td", "img"], ALLOWED_ATTR: ["href", "type", "checked", "class", "src", "alt", "data-att", "data-act", "data-route", "data-afp-tok", "contenteditable"] }) : window.TrellisSanitize ? TrellisSanitize.html(h, { data: { "data-att": /^[\w-]{1,80}$/, "data-act": /^[\w-]{1,60}$/, "data-route": /^[\w-]{1,120}$/, "data-afp-tok": /^[\w:-]{1,120}$/ } }) : h); // no DOMPurify: the allow-list sanitiser (js/wave11-sec.js, wave 11)
   /** Markdown → fallback editor HTML: js/ui-extra.js's escape-based renderer; page mentions become non-editable links. */
   /** A page mention inside an editor: a non-editable chip that keeps its token (data-md for builder A's editor, data-afp-tok for the fallback). */
   function atomHTML(tok, id, l) { const p = get(id); return `<span class="afe-atom afp-mention${p && !p.deletedAt ? "" : " gone"}" contenteditable="false" data-md="${esc(tok)}" data-afp-tok="${esc(tok)}" data-act="nav" data-route="page-${esc(id)}">${esc(p ? titleOf(p) : l || IT("missing", "Missing page"))}</span>`; }
@@ -318,7 +318,7 @@ const AppflowyPages = (() => {
     return `<div class="afp-body${hasAFE() ? " afp-afe" : ""}" data-afp-doc="${esc(key)}">${segs.map((s, i) => (s.t === "text" ? ((d.locked && !s.md.trim()) ? "" : `<div data-afp-slot="${i}" data-afp-doc="${esc(key)}"></div>`) : blockHTML(key, s, i, d.locked))).join("")}</div>`;
   }
   function backlinks(id) {
-    const re = new RegExp(`\\[\\[page:${id.replace(/[-]/g, "\\-")}(?:\\||\\]\\])`);
+    const re = new RegExp(`\\[\\[page:${id.replace(/[-]/g, "\\-")}(?:\\||\\]\\]|#)`); // #heading links count too (wave 11)
     const ps = pages().filter(p => p.id !== id && re.test(p.body || "")).map(p => ({ route: "page-" + p.id, label: titleOf(p), icon: navIcon(p) }));
     const ts = all().filter(t => re.test(t.notes || "")).map(t => ({ route: "taskpage-" + t.id, label: t.title, icon: ic("done") }));
     return ps.concat(ts);
@@ -621,12 +621,20 @@ const AppflowyPages = (() => {
   /* ======================================================================
      6. SIDEBAR: Pages tree (drag to nest / reorder), favourites, Recent
      ====================================================================== */
-  function treeHTML(id, depth) {
-    return children(id).map(p => {
-      const kids = children(p.id); const open = S.ui.expanded["pg-" + p.id] === true || (S.ui.expanded["pg-" + p.id] === undefined && String(S.route).startsWith("page-") && descendants(p.id).some(d => "page-" + d.id === S.route));
+  function treeHTML(id, depth, ix) {
+    if (!ix) { // wave 11 (js/wave11-perf.js): one pass over the pages, not children() / descendants() per node (O(n²): 25 s with 5,000 notes)
+      const by = new Map(); pages().forEach(p => { const k = parentOk(p) ? p.parentId : null; if (!by.has(k)) by.set(k, []); by.get(k).push(p); });
+      by.forEach(l => l.sort(byOrder));
+      const up = new Set(); const m = /^page-(.+)$/.exec(String(S.route || "")); const cur = m ? get(m[1]) : null; if (cur) ancestors(cur).forEach(a => up.add(a.id));
+      ix = { kids: k => by.get(k) || [], up };
+    }
+    const item = p => {
+      const kids = ix.kids(p.id); const open = S.ui.expanded["pg-" + p.id] === true || (S.ui.expanded["pg-" + p.id] === undefined && ix.up.has(p.id));
       return `<div class="afp-pnav" style="--depth:${depth}" draggable="true" data-afp-drag="${esc(p.id)}">${kids.length ? `<button class="twisty ${open ? "open" : ""}" data-act="twist" data-v="pg-${esc(p.id)}" data-default="closed" aria-expanded="${open}" aria-label="${esc(IT("showSub", "Show sub-pages"))}">${ic("arrowr")}</button>` : `<span class="twisty"></span>`}<button class="nav ${S.route === "page-" + p.id ? "on" : ""}" data-act="nav" data-route="page-${esc(p.id)}" ${S.route === "page-" + p.id ? 'aria-current="page"' : ""}><span class="afp-nic">${navIcon(p)}</span><span class="t">${esc(titleOf(p))}</span></button><button type="button" class="afp-nadd" data-act="afp-new" data-v="${esc(p.id)}" aria-label="${esc(IT("addSubOf", "Add a sub-page to {title}", { title: titleOf(p) }))}" title="${esc(IT("addSub", "Add a sub-page"))}">${ic("plus")}</button></div>`
-        + (open ? treeHTML(p.id, depth + 1) : "");
-    }).join("");
+        + (open ? treeHTML(p.id, depth + 1, ix) : "");
+    };
+    const list = ix.kids(id); // thousands of slip-box notes under one page: the rest come in as they scroll near (js/wave11-perf.js)
+    return typeof W11P !== "undefined" && W11P.win ? W11P.win(list, item, { kind: "nav", depth, keep: p => ix.up.has(p.id) || S.route === "page-" + p.id }) : list.map(item).join("");
   }
   const RKEY = "afp-recent-v1";
   const recentList = () => { const v = lsGet(RKEY, []); return Array.isArray(v) ? v : []; };

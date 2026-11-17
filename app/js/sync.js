@@ -65,7 +65,11 @@ const TrellisSync = (() => {
   const isSyncFile = n => typeof n === "string" && /^trellis-sync-[A-Za-z0-9_.-]+\.json$/.test(n);
   const deviceOfFile = n => (isSyncFile(n) ? n.slice(PREFIX.length, -5) : null);
   const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
-  const J = o => JSON.stringify(o === undefined ? null : o);
+  const J0 = o => JSON.stringify(o === undefined ? null : o);
+  /* While mergeSnapshots runs, each record's JSON is computed once (wave 11 perf: a no-op merge of 15,000 records serialised
+     every record three or four times). The memo lives for one merge only: records are not changed during it. */
+  let JM = null;
+  const J = o => { if (!JM || !o || typeof o !== "object") return J0(o); let v = JM.get(o); if (v === undefined) { v = J0(o); JM.set(o, v); } return v; };
   const num = v => (typeof v === "number" && isFinite(v) ? v : 0);
 
   /* ---------- settings items ---------- */
@@ -260,6 +264,10 @@ const TrellisSync = (() => {
   }
   /** Merge snapshot b into a. opts {now, since}: since = last successful sync on this device (counts true conflicts). Stats are relative to a. */
   function mergeSnapshots(a, b, opts = {}) {
+    const outer = JM; if (!JM) JM = new WeakMap();
+    try { return mergeSnapshotsImpl(a, b, opts); } finally { JM = outer; }
+  }
+  function mergeSnapshotsImpl(a, b, opts) {
     const now = opts.now || Date.now(); const since = opts.since;
     dropProtoKeys(a); dropProtoKeys(b);
     a = Object.assign({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, a || {});
@@ -275,9 +283,9 @@ const TrellisSync = (() => {
         const w = col !== "tasks" || !x || !y ? pw : pw === x ? withTime(x, y) : withTime(y, x);
         const tomb = out.tombstones[id];
         const keep = !tomb || (w.deletedAt ? opTime(w) > tomb : liveSurvives(w, tomb, null));
-        if (x && y && J(x) !== J(y) && (pw === x || pw === y) && since != null && num(x.updatedAt) > since && num(y.updatedAt) > since) { stats.conflicts++; stats.conflictIds.push(id); }
+        if (x && y && since != null && (pw === x || pw === y) && num(x.updatedAt) > since && num(y.updatedAt) > since && J(x) !== J(y)) { stats.conflicts++; stats.conflictIds.push(id); }
         if (keep) {
-          out[col][id] = clone(w);
+          out[col][id] = JSON.parse(J(w)); // = clone(w), reusing the memoised JSON
           if (col === "tasks") { if (!x) stats.added++; else if (w !== x && J(x) !== J(w)) stats.updated++; }
         } else if (x && col === "tasks") stats.removed++;
       });
@@ -790,6 +798,7 @@ const SyncEnc = (() => {
   TrellisSync.setCodec(ring);
   let remember = !!saved().remember; let pending = [];
   const loaded = (async () => {
+    if (typeof TrellisVault !== "undefined" && TrellisVault.ready) { try { await TrellisVault.ready; } catch (e) { /* none */ } } // rtc (WEB-03): remembered keys live in the vault (js/rtc-safe.js)
     const keys = M() && M().get("syncEncKeys", null);
     if (keys && typeof keys === "object") for (const [salt, raw] of Object.entries(keys)) { try { ring.setKey(salt, await TrellisSync.importKey(raw)); } catch (e) {} }
   })();

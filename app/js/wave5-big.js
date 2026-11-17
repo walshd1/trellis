@@ -529,14 +529,49 @@ if (typeof module !== "undefined") module.exports = W5B;
   /* ======================================================================
      5. Plug-ins (OmniFocus 60): wider API and shared plug-ins (js/org-extra.js runs and checks them)
      Shared plug-ins live in settings.syncedPlugins [{id, name, code, hash, by, updatedAt}]; a device runs one only after
-     someone allows it there (localStorage w5b-plg-ok-v1 {id: hash}); changed code needs a new approval.
+     someone allows it there; changed code needs a new approval.
+     Red-team fix (WEB-01 / SUP-01, js/rtc-safe.js, test/redteam-client.smoke.js RTC-01): the approval is the SHA-256 of
+     the exact code this device showed when the user allowed it (localStorage w5b-plg-ok-v2 {id: {sha, code, at}}), checked
+     against the SHA-256 of the code about to run, computed here. The synced `hash` is never trusted (the sync server
+     controls it). Approvals from before (w5b-plg-ok-v1, a 32-bit FNV hash that can be forged by collision) no longer
+     count: those plug-ins stop until they are reviewed and allowed again, and Settings says why.
      ====================================================================== */
-  const PLG_OK = "w5b-plg-ok-v1";
-  const okMap = () => { try { return JSON.parse(localStorage.getItem(PLG_OK) || "{}") || {}; } catch (e) { return {}; } };
-  const okSave = m => { try { localStorage.setItem(PLG_OK, JSON.stringify(m)); } catch (e) {} };
+  const PLG_OK = "w5b-plg-ok-v1", PLG_OK2 = "w5b-plg-ok-v2";
+  const okMap = () => { try { return JSON.parse(localStorage.getItem(PLG_OK) || "{}") || {}; } catch (e) { return {}; } }; // legacy (FNV): read only, to explain
+  const okSave = m => { try { if (Object.keys(m).length) localStorage.setItem(PLG_OK, JSON.stringify(m)); else localStorage.removeItem(PLG_OK); } catch (e) {} };
+  const ok2Map = () => { try { const m = JSON.parse(localStorage.getItem(PLG_OK2) || "{}") || {}; return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const ok2Save = m => { try { localStorage.setItem(PLG_OK2, JSON.stringify(m)); } catch (e) {} };
+  const shaMem = new Map(); // code → SHA-256 hex (computed on this device)
+  const PLG_MAX_REVIEW = 200000;
+  /** SHA-256 of plug-in code, from the cache; null while it is being computed (then the plug-ins are re-checked). */
+  const shaOf = code => {
+    code = String(code == null ? "" : code);
+    if (shaMem.has(code)) return shaMem.get(code) || null;
+    shaMem.set(code, ""); if (shaMem.size > 64) shaMem.delete(shaMem.keys().next().value);
+    const H = window.TrellisSafe && TrellisSafe.sha256Hex;
+    if (H) H(code).then(h => { if (!h) return; shaMem.set(code, h); plgSig = null; plgWatch(); refresh(); }, () => {});
+    return null;
+  };
+  const shaNow = async code => { const H = window.TrellisSafe && TrellisSafe.sha256Hex; const h = H ? await H(String(code)) : ""; if (h) shaMem.set(String(code), h); return h; };
+  const approvedHere = (p, ok2) => { const a = (ok2 || ok2Map())[p.id]; const h = shaOf(p.code); return !!(a && a.sha && h && a.sha === h); };
   const localPlugins = () => { try { return (JSON.parse(localStorage.getItem("trellis-plugins-v1") || "null") || { list: [] }).list || []; } catch (e) { return []; } };
-  const shared = () => (Array.isArray(S.settings.syncedPlugins) ? S.settings.syncedPlugins : []).filter(p => p && p.id && !p.deleted);
-  window.OXPLG_EXTRA = () => { if (W.sandbox) return []; const mine = new Set(localPlugins().map(p => p.id)); const ok = okMap(); return shared().filter(p => !mine.has(p.id) && ok[p.id] === p.hash && W5B.fnv(p.code) === p.hash).map(p => ({ id: p.id, name: p.name, code: p.code, on: true, shared: true })); };
+  const shared = () => (Array.isArray(S.settings.syncedPlugins) ? S.settings.syncedPlugins : []).filter(p => p && p.id && !p.deleted && typeof p.code === "string");
+  window.OXPLG_EXTRA = () => { if (W.sandbox) return []; const mine = new Set(localPlugins().map(p => p.id)); const ok2 = ok2Map(); return shared().filter(p => !mine.has(p.id) && approvedHere(p, ok2)).map(p => ({ id: p.id, name: p.name, code: p.code, on: true, shared: true })); };
+  /** Line diff (LCS; large inputs fall back to "all removed / all added") → [[" "|"-"|"+", line]]. */
+  function lineDiff(a, b) {
+    const A = String(a || "").split("\n"), B = String(b || "").split("\n");
+    if (A.length * B.length > 4e6) return A.map(x => ["-", x]).concat(B.map(x => ["+", x]));
+    const n = A.length, m = B.length; const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const out = []; let i = 0, j = 0;
+    while (i < n && j < m) { if (A[i] === B[j]) { out.push([" ", A[i]]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) out.push(["-", A[i++]]); else out.push(["+", B[j++]]); }
+    while (i < n) out.push(["-", A[i++]]); while (j < m) out.push(["+", B[j++]]);
+    return out;
+  }
+  W.lineDiff = lineDiff; W.shaOf = shaOf;
+  const RT = (k, fb, v) => (window.TrellisSafe && TrellisSafe.t ? TrellisSafe.t(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+  /* a once-per-session note when approvals from before the SHA-256 check exist for plug-ins that are still shared */
+  setTimeout(() => { try { const legacy = okMap(); const ok2 = ok2Map(); const stale = shared().filter(p => legacy[p.id] && !ok2[p.id]); if (stale.length && !W.plgLegacyToast && typeof toast === "function") { W.plgLegacyToast = true; toast(RT("plgReapprove", "Shared plug-ins now need one new approval on this device (a stronger code check). Settings → Integrations → Plug-in sharing: {names}", { names: stale.map(p => p.name).join(", ").slice(0, 120) })); } } catch (e) {} }, 2500);
   const BOOTX = `(function(){var n=0,p={};addEventListener("message",function(e){if(e.source!==parent)return;var d=e.data||{};if(d.oxReply&&p[d.oxReply]){var q=p[d.oxReply];delete p[d.oxReply];d.error?q.j(new Error(d.error)):q.r(d.result);}});function c(m,a){return new Promise(function(r,j){var id="x"+(++n);p[id]={r:r,j:j};parent.postMessage({oxCall:m,id:id,args:a},"*");});}
 var t=window.trellis;t.projects.add=function(f){return c("projects.add",[f])};t.projects.update=function(id,f){return c("projects.update",[id,f])};t.projects.complete=function(id){return c("projects.complete",[id])};
 t.tags={list:function(){return c("tags.list",[])},rename:function(a,b){return c("tags.rename",[a,b])}};
@@ -603,27 +638,44 @@ t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){retu
   if (window.OrgPlugins && window.OrgPlugins.API) Object.assign(window.OrgPlugins.API, API_X);
   W.API_X = API_X;
   let plgSig = null;
-  const plgWatch = () => { const sig = J(shared().map(p => [p.id, p.hash])); if (sig !== plgSig) { plgSig = sig; if (window.OrgPlugins && window.OrgPlugins.sync) try { window.OrgPlugins.sync(); } catch (e) {} } };
-  ACT["w5b-plg-share"] = el => {
+  const plgWatch = () => { const sig = J(shared().map(p => [p.id, p.code])); /* rtc: the code itself, not the synced hash */ if (sig !== plgSig) { plgSig = sig; if (window.OrgPlugins && window.OrgPlugins.sync) try { window.OrgPlugins.sync(); } catch (e) {} } };
+  ACT["w5b-plg-share"] = async el => {
     const p = localPlugins().find(x => x.id === el.dataset.v); if (!p) return;
     if (ui().plgShare !== p.id) { ui().plgShare = p.id; refresh(); return; }
     ui().plgShare = null;
-    const list = shared().filter(x => x.id !== p.id).concat([{ id: p.id, name: p.name, code: p.code, hash: W5B.fnv(p.code), by: META().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : ""), updatedAt: Date.now() }]);
+    const h = await shaNow(p.code); if (!h) { toast(RT("plgNoCrypto", "This browser can't fingerprint plug-in code (Web Crypto is missing), so shared plug-ins are off here.")); return; }
+    const list = shared().filter(x => x.id !== p.id).concat([{ id: p.id, name: p.name, code: p.code, hash: "sha256:" + h, by: META().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : ""), updatedAt: Date.now() }]);
     S.settings.syncedPlugins = list; saveSettings(); refresh(); toast(IT("plgShared", "{name} is shared. Each of your devices asks before running it.", { name: p.name }));
   };
   ACT["w5b-plg-unshare"] = el => { S.settings.syncedPlugins = shared().filter(x => x.id !== el.dataset.v); saveSettings(); plgWatch(); refresh(); };
-  ACT["w5b-plg-allow"] = el => {
+  /* The allow button carries the SHA-256 of the code shown next to it (data-sha): if sync replaced the code in between,
+     the click is refused and the new code is shown instead. */
+  ACT["w5b-plg-allow"] = async el => {
     const p = shared().find(x => x.id === el.dataset.v); if (!p) return;
     if (ui().plgAllow !== p.id) { ui().plgAllow = p.id; refresh(); return; }
-    ui().plgAllow = null; const m = okMap(); m[p.id] = p.hash; okSave(m); plgSig = null; plgWatch(); refresh(); toast(IT("plgAllowed", "{name} allowed on this device", { name: p.name }));
+    ui().plgAllow = null;
+    const h = await shaNow(p.code);
+    if (!h) { toast(RT("plgNoCrypto", "This browser can't fingerprint plug-in code (Web Crypto is missing), so shared plug-ins are off here.")); refresh(); return; }
+    if (p.code.length > PLG_MAX_REVIEW || (el.dataset.sha && el.dataset.sha !== h)) { toast(RT("plgMoved", "The code of {name} changed while you were reading it. Review the new code.", { name: p.name })); refresh(); return; }
+    const m = ok2Map(); m[p.id] = { sha: h, code: p.code.length <= PLG_MAX_REVIEW ? p.code : "", at: Date.now() }; ok2Save(m);
+    const legacy = okMap(); if (p.id in legacy) { delete legacy[p.id]; okSave(legacy); }
+    plgSig = null; plgWatch(); refresh(); toast(IT("plgAllowed", "{name} allowed on this device", { name: p.name }));
   };
-  ACT["w5b-plg-block"] = el => { const m = okMap(); delete m[el.dataset.v]; okSave(m); plgSig = null; plgWatch(); refresh(); };
+  ACT["w5b-plg-block"] = el => { const m = ok2Map(); delete m[el.dataset.v]; ok2Save(m); const legacy = okMap(); delete legacy[el.dataset.v]; okSave(legacy); plgSig = null; plgWatch(); refresh(); };
   SETTINGS_SECTIONS.push({ id: "w5b-plg", title: () => IT("plgTitle", "Plug-in sharing and API"), html: () => {
-    const mine = localPlugins(); const sh = shared(); const ok = okMap(); const u = ui(); const mineIds = new Set(mine.map(p => p.id));
+    const mine = localPlugins(); const sh = shared(); const ok = okMap(); const ok2 = ok2Map(); const u = ui(); const mineIds = new Set(mine.map(p => p.id));
     const incoming = sh.filter(p => !mineIds.has(p.id));
     return `<p class="muted w5b-small">${esc(IT("plgShareHelp", "Share a plug-in to send its code to your other devices through sync. Nothing runs there until someone allows it on that device after reading the code, and changed code needs a new approval. Plug-ins still need “Allow plugins on this device”."))}</p>
-      ${mine.length ? `<div class="stack w5b-plg-mine">${mine.map(p => { const s = sh.find(x => x.id === p.id); const stale = s && s.hash !== W5B.fnv(p.code); return `<div class="hstack w5b-plg-row"><b>${esc(p.name)}</b><span class="sp"></span>${s ? `<span class="chip on">${esc(stale ? IT("plgStale", "shared (older copy)") : IT("plgIsShared", "shared"))}</span>${stale ? `<button type="button" class="btn sm" data-act="w5b-plg-share" data-v="${esc(p.id)}">${esc(u.plgShare === p.id ? IT("plgShareConfirm", "Confirm: send this code to my devices") : IT("plgUpdate", "Share the new code"))}</button>` : ""}<button type="button" class="btn sm" data-act="w5b-plg-unshare" data-v="${esc(p.id)}">${esc(IT("plgUnshare", "Stop sharing"))}</button>` : `<button type="button" class="btn sm ${u.plgShare === p.id ? "danger" : ""}" data-act="w5b-plg-share" data-v="${esc(p.id)}">${esc(u.plgShare === p.id ? IT("plgShareConfirm", "Confirm: send this code to my devices") : IT("plgShare", "Share with my devices"))}</button>`}</div>`; }).join("")}</div>` : ""}
-      ${incoming.length ? `<div class="lbl">${esc(IT("plgIncoming", "Shared from your other devices"))}</div>${incoming.map(p => { const allowed = ok[p.id] === p.hash; return `<div class="w5b-plg-in card"><div class="hstack"><b>${esc(p.name)}</b><span class="muted w5b-small">${esc(IT("plgBy", "from {device}", { device: p.by || "?" }))}</span><span class="sp"></span>${allowed ? `<span class="chip on">${esc(IT("plgOk", "allowed here"))}</span><button type="button" class="btn sm" data-act="w5b-plg-block" data-v="${esc(p.id)}">${esc(IT("plgBlock", "Stop on this device"))}</button>` : `<button type="button" class="btn sm ${u.plgAllow === p.id ? "danger" : ""}" data-act="w5b-plg-allow" data-v="${esc(p.id)}">${esc(u.plgAllow === p.id ? IT("plgAllowConfirm", "I read the code: allow it here") : ok[p.id] ? IT("plgReallow", "Code changed: review and allow") : IT("plgAllow", "Review and allow"))}</button>`}</div>${u.plgAllow === p.id || !allowed ? `<details ${u.plgAllow === p.id ? "open" : ""}><summary>${esc(IT("plgCode", "Code ({size})", { size: fmtSize(p.code.length) }))}</summary><pre class="code w5b-code">${esc(p.code.slice(0, 20000))}</pre></details>` : ""}</div>`; }).join("")}` : ""}
+      ${mine.length ? `<div class="stack w5b-plg-mine">${mine.map(p => { const s = sh.find(x => x.id === p.id); const hs = shaOf(p.code); const stale = s && (!hs || s.hash !== "sha256:" + hs || s.code !== p.code); return `<div class="hstack w5b-plg-row"><b>${esc(p.name)}</b><span class="sp"></span>${s ? `<span class="chip on">${esc(stale ? IT("plgStale", "shared (older copy)") : IT("plgIsShared", "shared"))}</span>${stale ? `<button type="button" class="btn sm" data-act="w5b-plg-share" data-v="${esc(p.id)}">${esc(u.plgShare === p.id ? IT("plgShareConfirm", "Confirm: send this code to my devices") : IT("plgUpdate", "Share the new code"))}</button>` : ""}<button type="button" class="btn sm" data-act="w5b-plg-unshare" data-v="${esc(p.id)}">${esc(IT("plgUnshare", "Stop sharing"))}</button>` : `<button type="button" class="btn sm ${u.plgShare === p.id ? "danger" : ""}" data-act="w5b-plg-share" data-v="${esc(p.id)}">${esc(u.plgShare === p.id ? IT("plgShareConfirm", "Confirm: send this code to my devices") : IT("plgShare", "Share with my devices"))}</button>`}</div>`; }).join("")}</div>` : ""}
+      ${incoming.length ? `<div class="lbl">${esc(IT("plgIncoming", "Shared from your other devices"))}</div>${incoming.map(p => {
+        const h = shaOf(p.code); const a = ok2[p.id]; const allowed = approvedHere(p, ok2); const changed = !!(a && h && a.sha !== h); const legacy = !a && !!ok[p.id]; const big = p.code.length > PLG_MAX_REVIEW;
+        const why = !h ? `<p class="muted w5b-small rtc-plg-why">${esc(RT("plgChecking", "Checking the code…"))}</p>`
+          : changed ? `<p class="px-msg err w5b-small rtc-plg-why" role="status" data-rtc-plg="changed">${esc(RT("plgChanged", "The code changed since you allowed it on this device, so it is stopped. Review what changed below."))}</p>`
+          : legacy ? `<p class="px-msg w5b-small rtc-plg-why" role="status" data-rtc-plg="legacy">${esc(RT("plgLegacy", "Trellis now checks shared plug-ins with a stronger fingerprint (SHA-256). Your earlier approval doesn't count any more: review the code and allow it once more."))}</p>` : "";
+        const diff = changed && a.code ? `<details open class="rtc-plg-diff"><summary>${esc(RT("plgDiff", "What changed"))}</summary><pre class="code w5b-code rtc-diff">${lineDiff(a.code, p.code).filter((d, i, all) => d[0] !== " " || (all[i - 1] && all[i - 1][0] !== " ") || (all[i + 1] && all[i + 1][0] !== " ")).slice(0, 400).map(d => `<span class="rtc-d${d[0] === "+" ? "a" : d[0] === "-" ? "r" : "c"}">${esc(d[0] + " " + d[1])}</span>`).join("\n")}</pre></details>` : "";
+        const btn = allowed ? `<span class="chip on">${esc(IT("plgOk", "allowed here"))}</span><button type="button" class="btn sm" data-act="w5b-plg-block" data-v="${esc(p.id)}">${esc(IT("plgBlock", "Stop on this device"))}</button>`
+          : `<button type="button" class="btn sm ${u.plgAllow === p.id ? "danger" : ""}" data-act="w5b-plg-allow" data-v="${esc(p.id)}" data-sha="${esc(h || "")}" ${!h || big ? "disabled" : ""}>${esc(u.plgAllow === p.id ? IT("plgAllowConfirm", "I read the code: allow it here") : changed || legacy ? IT("plgReallow", "Code changed: review and allow") : IT("plgAllow", "Review and allow"))}</button>`;
+        return `<div class="w5b-plg-in card"><div class="hstack"><b>${esc(p.name)}</b><span class="muted w5b-small">${esc(IT("plgBy", "from {device}", { device: p.by || "?" }))}</span><span class="sp"></span>${btn}</div>${allowed ? "" : why}${diff}${u.plgAllow === p.id || !allowed ? `<details ${u.plgAllow === p.id ? "open" : ""}><summary>${esc(IT("plgCode", "Code ({size})", { size: fmtSize(p.code.length) }))}</summary>${big ? `<p class="px-msg err w5b-small">${esc(RT("plgTooBig", "This plug-in is too large to review here, so it can't be allowed."))}</p>` : ""}<pre class="code w5b-code">${esc(p.code.slice(0, PLG_MAX_REVIEW))}</pre>${h ? `<p class="muted w5b-small rtc-sha">SHA-256 <code class="mono">${esc(h)}</code></p>` : ""}</details>` : ""}</div>`; }).join("")}` : ""}
       <details class="w5b-small"><summary>${esc(IT("plgApiMore", "More plug-in API"))}</summary><pre class="code">trellis.projects.add({name, notes, color, status}) · trellis.projects.update(id, {name, notes, status, color, reviewAt}) · trellis.projects.complete(id)
 trellis.tags.list() → [{name, count, color, onHold, dropped}] · trellis.tags.rename(from, to)
 trellis.perspectives.list() · .add({name, query}) · .open(id) · .tasks(id)
@@ -852,19 +904,19 @@ await trellis.ui.form({title, submit, fields: [{key, label, type: text|textarea|
      ====================================================================== */
   const BM_OK = "w5b-bm-ok-v1";
   const bmOk = () => { try { return JSON.parse(localStorage.getItem(BM_OK) || "{}") || {}; } catch (e) { return {}; } };
-  const bmHash = b => W5B.fnv(b.kind + "\n" + b.target);
+  const bmHash = async b => { const H = window.TrellisSafe && TrellisSafe.sha256Hex; const h = H ? await H(b.kind + "\n" + b.target) : ""; return h ? "sha256:" + h : null; }; // rtc (WEB-01): SHA-256, not the forgeable 32-bit FNV; older FNV confirmations ask once more
   window.w5bBookmarkHTML = (p, b) => {
     const icon = b.kind === "command" ? "⌘" : "📄"; const can = tauri();
     const tip = can ? (b.kind === "command" ? IT("bmRunTip", "Run: {cmd}", { cmd: b.target }) : IT("bmOpenTip", "Open: {path}", { path: b.target })) : IT("bmWebTip", "Files and commands open only in the Trellis desktop app.");
     return `<button type="button" class="w5b-bm ${can ? "" : "w5b-bm-off"}" data-act="w5b-bm-run" data-id="${esc(p.id)}" data-v="${esc(b.id)}" title="${esc(tip)}" aria-label="${esc(b.title + " — " + tip)}" ${can ? "" : 'aria-disabled="true"'}>${icon} ${esc(b.title)}</button>`;
   };
-  ACT["w5b-bm-run"] = el => {
+  ACT["w5b-bm-run"] = async el => {
     const p = S.projects[el.dataset.id]; const b = p && (p.bookmarks || []).find(x => x.id === el.dataset.v); if (!b) return;
     if (!tauri()) { toast(IT("bmWeb", "“{name}” is a {kind} bookmark. Files and commands open only in the Trellis desktop app; a web page can't reach them.", { name: b.title, kind: b.kind === "command" ? IT("bmKCmd", "command") : IT("bmKFile", "file") })); return; }
-    if (bmOk()[b.id] === bmHash(b)) return runBookmark(b);
+    const bh = await bmHash(b); if (bh && bmOk()[b.id] === bh) return runBookmark(b);
     openModal(`<h2>${esc(b.kind === "command" ? IT("bmAskRun", "Run this command?") : IT("bmAskOpen", "Open this file?"))}</h2><p class="sub">${esc(IT("bmAskSub", "This bookmark may have been added on another device. Trellis runs it only if you confirm the exact target below, and asks again if it changes."))}</p><pre class="code w5b-code">${esc(b.target)}</pre><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="w5b-bm-confirm" data-id="${esc(p.id)}" data-v="${esc(b.id)}">${esc(b.kind === "command" ? IT("bmRun", "Run") : IT("bmOpen", "Open"))}</button></div>`);
   };
-  ACT["w5b-bm-confirm"] = el => { const p = S.projects[el.dataset.id]; const b = p && (p.bookmarks || []).find(x => x.id === el.dataset.v); if (!b) return; const m = bmOk(); m[b.id] = bmHash(b); try { localStorage.setItem(BM_OK, JSON.stringify(m)); } catch (e) {} closeModal(); runBookmark(b); };
+  ACT["w5b-bm-confirm"] = async el => { const p = S.projects[el.dataset.id]; const b = p && (p.bookmarks || []).find(x => x.id === el.dataset.v); if (!b) return; const m = bmOk(); const bh = await bmHash(b); if (bh) m[b.id] = bh; try { localStorage.setItem(BM_OK, JSON.stringify(m)); } catch (e) {} closeModal(); runBookmark(b); };
   async function runBookmark(b) {
     try {
       const inv = (c, a) => window.__TAURI__.core.invoke(c, a);
@@ -962,7 +1014,7 @@ await trellis.ui.form({title, submit, fields: [{key, label, type: text|textarea|
   const trCfg = () => META().get(TR_KEY, {}) || {};
   const trSet = p => META().set(TR_KEY, Object.assign(trCfg(), p));
   const trAuthUrl = key => { const ret = /^https?:/.test(location.protocol) ? `&callback_method=fragment&return_url=${encodeURIComponent(location.origin + location.pathname)}` : ""; return `https://trello.com/1/authorize?expiration=30days&name=Trellis&scope=read&response_type=token&key=${encodeURIComponent(key)}${ret}`; };
-  (function trReturn() { const m = /(?:^#|&)token=([A-Za-z0-9]{32,256})(?=&|$)/.exec(location.hash || ""); /* w6d: current Trello tokens start with "ATTA" (not hex only) */ /* w7d (VK-S05): the installed web app opens Trello in a new tab (noopener: no sessionStorage copy), so the pending marker also lives in localStorage (15 min) and the token is handed back to the original tab (js/wave7-data.js) */ let lsAt = 0; try { lsAt = +localStorage.getItem("w5bTrelloPendingAt") || 0; } catch (e) {} const same = !!sessionStorage.getItem("w5bTrelloPending"); if (m && (same || (lsAt && Math.abs(Date.now() - lsAt) < 15 * 60000))) { sessionStorage.removeItem("w5bTrelloPending"); try { localStorage.removeItem("w5bTrelloPendingAt"); localStorage.setItem("w5bTrelloHandoff", JSON.stringify({ token: m[1], at: Date.now() })); } catch (e) {} try { const bc = new BroadcastChannel("trellis-trello"); bc.postMessage({ type: "token", token: m[1] }); bc.close(); } catch (e) {} window.__w7dTrelloReturned = !same; trSet({ token: m[1] }); try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} } })();
+  (function trReturn() { const m = /(?:^#|&)token=([A-Za-z0-9]{32,256})(?=&|$)/.exec(location.hash || ""); /* w6d: current Trello tokens start with "ATTA" (not hex only) */ /* w7d (VK-S05): the installed web app opens Trello in a new tab (noopener: no sessionStorage copy), so the pending marker also lives in localStorage (15 min) and the token is handed back to the original tab (js/wave7-data.js) */ let lsAt = 0; try { lsAt = +localStorage.getItem("w5bTrelloPendingAt") || 0; } catch (e) {} const same = !!sessionStorage.getItem("w5bTrelloPending"); if (m && (same || (lsAt && Math.abs(Date.now() - lsAt) < 15 * 60000))) { sessionStorage.removeItem("w5bTrelloPending"); try { localStorage.removeItem("w5bTrelloPendingAt"); localStorage.setItem("w5bTrelloHandoff", JSON.stringify({ at: Date.now() })); /* rtc (SUP-05): a signal only; the token itself goes to the encrypted vault (trSet below) and over BroadcastChannel */ } catch (e) {} try { const bc = new BroadcastChannel("trellis-trello"); bc.postMessage({ type: "token", token: m[1] }); bc.close(); } catch (e) {} window.__w7dTrelloReturned = !same; trSet({ token: m[1] }); try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} } })();
   const trApi = async (path, q) => { const c = trCfg(); const sep = path.includes("?") ? "&" : "?"; const r = await GX.http(net(), `https://api.trello.com/1${path}${sep}${q ? q + "&" : ""}key=${encodeURIComponent(c.key || "")}&token=${encodeURIComponent(c.token || "")}`, { headers: { Accept: "application/json" } }); return r.json; };
   ACT["form:w5b-tr-key"] = f => { trSet({ key: f.key.value.trim(), token: f.token.value.trim() || trCfg().token || "" }); W.imports.trBoards = null; say("imp", IT("trSaved", "Saved. Press Load boards."), "ok"); };
   ACT["w5b-tr-signin"] = () => { const c = trCfg(); if (!c.key) { say("imp", IT("trNeedKey", "Enter your Trello API key first (trello.com/power-ups/admin → your Power-Up → API key)."), "err"); return; } try { sessionStorage.setItem("w5bTrelloPending", "1"); localStorage.setItem("w5bTrelloPendingAt", String(Date.now())); } catch (e) {} const url = trAuthUrl(c.key); W.imports.lastAuth = url; if (W.test.noRedirect) return; if (/^https?:/.test(location.protocol) && !apps()) location.assign(url); else window.open(url, "_blank", "noopener"); };

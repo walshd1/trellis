@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 // Runs every app/test/*.test.js (Node unit tests) and app/test/*.smoke.js (Playwright smoke tests).
-// Usage: node scripts/run-tests.js [--unit|--smoke]
+// Usage: node scripts/run-tests.js [--unit|--smoke] [--shard=K/N]
 const { readdirSync } = require("node:fs");
 const { join } = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const dir = join(__dirname, "..", "app", "test");
-const only = process.argv[2];
-const files = readdirSync(dir).filter(f => (only !== "--smoke" && f.endsWith(".test.js")) || (only !== "--unit" && f.endsWith(".smoke.js"))).sort();
+const only = process.argv.slice(2).find(a => a === "--smoke" || a === "--unit");
+// --shard=K/N (CI): run every Nth suite starting at K (1-based), so the slow smoke suites spread over parallel jobs
+const shardArg = (process.argv.find(a => a.startsWith("--shard=")) || "").slice(8);
+const [shardK, shardN] = shardArg ? shardArg.split("/").map(Number) : [1, 1];
+const files = readdirSync(dir).filter(f => (only !== "--smoke" && f.endsWith(".test.js")) || (only !== "--unit" && f.endsWith(".smoke.js"))).sort()
+  .filter((f, i) => !(shardN > 1) || i % shardN === shardK - 1);
 let failed = 0;
 for (const f of files) {
   const r = spawnSync(process.execPath, [join(dir, f)], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", timeout: 600000 });

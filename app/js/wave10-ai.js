@@ -450,6 +450,8 @@ const W10A = (() => {
      4. PDF EXPORT: EMBEDDED UNICODE FONT, IMAGES, TABLE GRID LINES
      ====================================================================== */
   const FONT_URL = { R: "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans.ttf", B: "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans-Bold.ttf" };
+  /* rtc (SUP-06): SRI of the pinned font files; a font that doesn't match is refused and the export uses the print dialog */
+  const FONT_SRI = { R: "sha384-WWCI8RVJmiZvis8EpwnSyGn7cTtzGfshxkxsg5ZuL9AUFpzKg99zhn/2lkFh2+vG", B: "sha384-NaVuSXCZeye4QyXzNedGU5Jz3B9xbAydt90g8TJAfHeosmQCXUNytQnYH5ZzJgKv" };
   /* scripts that need shaping or right-to-left layout, which this writer doesn't do: these pages use the print dialog */
   const COMPLEX = /[֐-ࣿऀ-෿฀-࿿က-႟ក-៿ᄀ-ᇿ⺀-鿿가-힯豈-﫿יִ-﷿ﹰ-﻿\u{20000}-\u{3ffff}]/u;
   const DROP = /[​-‏⁠︎️⃣]|\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u{1f1e6}-\u{1f1ff}]/gu;
@@ -507,7 +509,7 @@ const W10A = (() => {
     if (FONTS[k]) return FONTS[k];
     const p = (async () => {
       const ctl = typeof AbortController !== "undefined" ? new AbortController() : null; const tm = ctl ? setTimeout(() => ctl.abort(), 15000) : null;
-      try { const r = await fetch(FONT_URL[k], ctl ? { signal: ctl.signal } : {}); if (!r.ok) throw new Error("HTTP " + r.status); return parseTTF(await r.arrayBuffer()); }
+      try { const r = await fetch(FONT_URL[k], Object.assign({ integrity: (T.fontSri && typeof T.fontSri[k] === "string" && /^sha384-/.test(T.fontSri[k]) ? T.fontSri[k] : FONT_SRI[k]), mode: "cors", credentials: "omit", referrerPolicy: "no-referrer" }, ctl ? { signal: ctl.signal } : {})); if (!r.ok) throw new Error("HTTP " + r.status); return parseTTF(await r.arrayBuffer()); }
       finally { if (tm) clearTimeout(tm); }
     })().catch(() => { delete FONTS[k]; return null; });
     FONTS[k] = p; return p;

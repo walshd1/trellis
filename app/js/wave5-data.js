@@ -149,6 +149,8 @@ const Wave5Data = (() => {
         try {
           if (typeof TrellisSync !== "undefined" && TrellisSync.getCodec && TrellisSync.getCodec().on) return await TrellisSync.runServerSync({ client: c, local, since: ctx.since, now: ctx.now });
           const res = await c.push(local);
+          // the server says its merged copy is exactly what we sent: nothing to download (wave 11, js/wave11-perf.js)
+          if (res && res.upToDate === true) return { merged: local, stats: res.stats ? res.stats : undefined };
           const { snapshot } = await c.pull();
           return { merged: snapshot, stats: res && res.stats ? res.stats : undefined };
         } catch (e) {

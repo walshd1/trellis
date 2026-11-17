@@ -42,6 +42,9 @@ pub struct Reminder {
 struct DesktopConfig {
     sync_folder: Option<String>,
     shortcut: Option<String>,
+    /// Hosts the person approved for native HTTP (http, local network, or sending data); see guarded_fetch.
+    #[serde(default)]
+    trusted_hosts: Option<Vec<String>>,
 }
 
 #[derive(Default)]
@@ -58,6 +61,8 @@ struct AppState {
     config: Mutex<DesktopConfig>,
     capture: Mutex<CaptureServer>,
     quitting: AtomicBool,
+    net_denied: Mutex<HashSet<String>>,
+    net_ask: Mutex<()>,
 }
 
 fn now_ms() -> i64 {
@@ -309,31 +314,279 @@ fn sync_folder_write(state: tauri::State<'_, AppState>, name: String, contents: 
 }
 
 /* ---------------------------------------------------------------- native HTTP */
+// Red-team fix SUP-04 (mirrored in app/test/redteam-client.smoke.js RTC-05, Rust tests below). `http_request` lets the
+// webview reach hosts without CORS (WebDAV, Google Drive, the user's sync server, AI providers, link previews, ICS, issue
+// sources), so any script in the page could use it. It is guarded here, not in the page:
+//  - https only; plain http only to a host the person approved in a native dialog. No user:pass@ in addresses.
+//  - The shell resolves the host itself and checks every address: link-local (169.254/16, fe80::/10, cloud metadata),
+//    unspecified, multicast and reserved addresses are never reached; loopback / private / CGNAT / ULA addresses only for
+//    an approved host. The connection is pinned to the checked addresses (no DNS rebinding between check and connect).
+//  - Requests that send data (anything but GET / HEAD) go only to approved hosts or the app's own Google endpoints, so a
+//    script can't quietly post your data to a host you never set up.
+//  - Redirects are followed here (at most 5), each hop checked again; Authorization / cookies are dropped when the origin changes.
+//  - The response is capped while it streams (25 MB; calendars 10 MB).
+// Approvals are remembered in desktop.json ("trustedHosts"). Only the main window may call these commands (capabilities/).
+
+const HTTP_MAX: usize = 25 * 1024 * 1024;
+const ICS_MAX: usize = 10 * 1024 * 1024;
+const MAX_REDIRECTS: usize = 5;
+/// Hosts the app itself writes to (Google sign-in and Drive sync), allowed without a prompt.
+const BUILTIN_WRITE_HOSTS: &[&str] = &["oauth2.googleapis.com", "www.googleapis.com"];
+
+/// Addresses never reached, approved or not.
+fn ip_never(ip: &IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v) => {
+            let o = v.octets();
+            v.is_unspecified()
+                || v.is_link_local()
+                || v.is_multicast()
+                || v.is_broadcast()
+                || o[0] == 0
+                || o[0] >= 240
+                || (o[0] == 192 && o[1] == 0 && o[2] == 0)
+                || *v == std::net::Ipv4Addr::new(100, 100, 100, 200)
+        }
+        IpAddr::V6(v) => {
+            if let Some(m) = embedded_v4(v) {
+                return ip_never(&IpAddr::V4(m));
+            }
+            let s = v.segments();
+            v.is_unspecified() || v.is_multicast() || (s[0] & 0xffc0) == 0xfe80 || (s[0] & 0xffc0) == 0xfec0 || *v == "fd00:ec2::254".parse::<std::net::Ipv6Addr>().unwrap()
+        }
+    }
+}
+
+/// IPv4 inside an IPv6 address (mapped ::ffff:a.b.c.d, NAT64 64:ff9b::/96, 6to4 2002::/16).
+fn embedded_v4(v: &std::net::Ipv6Addr) -> Option<std::net::Ipv4Addr> {
+    if let Some(m) = v.to_ipv4_mapped() {
+        return Some(m);
+    }
+    let s = v.segments();
+    if s[0] == 0x64 && s[1] == 0xff9b && s[2..6] == [0, 0, 0, 0] {
+        return Some(std::net::Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8));
+    }
+    if s[0] == 0x2002 {
+        return Some(std::net::Ipv4Addr::new((s[1] >> 8) as u8, s[1] as u8, (s[2] >> 8) as u8, s[2] as u8));
+    }
+    None
+}
+
+/// The local network and this computer: allowed only for an approved host.
+fn ip_local(ip: &IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v) => {
+            let o = v.octets();
+            v.is_loopback() || v.is_private() || (o[0] == 100 && (64..128).contains(&o[1])) || (o[0] == 198 && (o[1] == 18 || o[1] == 19))
+        }
+        IpAddr::V6(v) => {
+            if let Some(m) = embedded_v4(v) {
+                return ip_local(&IpAddr::V4(m));
+            }
+            v.is_loopback() || (v.segments()[0] & 0xfe00) == 0xfc00
+        }
+    }
+}
 
 fn is_private_host(host: &str) -> bool {
     let h = host.trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
-    if h == "localhost" || h.ends_with(".localhost") || h.ends_with(".local") || h.ends_with(".lan") || h.ends_with(".home.arpa") {
+    if h == "localhost" || h.ends_with(".localhost") || h.ends_with(".local") || h.ends_with(".lan") || h.ends_with(".home.arpa") || h.ends_with(".internal") {
         return true;
     }
     match h.parse::<IpAddr>() {
-        Ok(IpAddr::V4(ip)) => {
-            let o = ip.octets();
-            ip.is_loopback() || ip.is_private() || ip.is_link_local() || (o[0] == 100 && (64..128).contains(&o[1]))
-        }
-        Ok(IpAddr::V6(ip)) => ip.is_loopback() || (ip.segments()[0] & 0xfe00) == 0xfc00 || (ip.segments()[0] & 0xffc0) == 0xfe80,
+        Ok(ip) => ip_local(&ip) || ip_never(&ip),
         Err(_) => false,
     }
 }
 
-/// Plain HTTP is only allowed to the local network (same rule as the web code).
-fn check_url(raw: &str) -> Result<url::Url, String> {
-    let u = url::Url::parse(raw).map_err(|e| format!("Invalid URL: {e}"))?;
-    match u.scheme() {
-        "https" => Ok(u),
-        "http" if u.host_str().map(is_private_host).unwrap_or(false) => Ok(u),
-        "http" => Err("Use an https:// address. Plain http is only allowed on your local network.".into()),
-        s => Err(format!("Unsupported URL scheme: {s}")),
+/// What a request needs before it may go out.
+#[derive(Debug, PartialEq)]
+enum Need {
+    Go,
+    Approve(String),
+}
+
+fn host_of(u: &url::Url) -> Result<String, String> {
+    let h = u.host_str().ok_or("The address has no host.")?;
+    Ok(h.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_ascii_lowercase())
+}
+
+/// Checks that need no DNS: scheme, credentials, literal addresses, local names, writes.
+fn check_target(u: &url::Url, writes: bool, approved: bool) -> Result<Need, String> {
+    if !u.username().is_empty() || u.password().is_some() {
+        return Err("Addresses with a user name or password are not fetched.".into());
     }
+    let host = host_of(u)?;
+    if host.is_empty() {
+        return Err("The address has no host.".into());
+    }
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        if ip_never(&ip) {
+            return Err(format!("Trellis doesn't connect to {host} (a link-local, metadata or reserved address)."));
+        }
+    }
+    let mut need = Need::Go;
+    match u.scheme() {
+        "https" => {}
+        "http" => {
+            if !approved {
+                need = Need::Approve(format!("Trellis wants to connect to {host} over plain http (unencrypted)."));
+            }
+        }
+        s => return Err(format!("Unsupported URL scheme: {s}")),
+    }
+    if need == Need::Go && !approved && is_private_host(&host) {
+        need = Need::Approve(format!("Trellis wants to connect to {host} on your local network or this computer."));
+    }
+    if need == Need::Go && writes && !approved && !BUILTIN_WRITE_HOSTS.contains(&host.as_str()) {
+        need = Need::Approve(format!("Trellis wants to send data to {host}."));
+    }
+    Ok(need)
+}
+
+/// Checks on the resolved addresses.
+fn check_addrs(host: &str, addrs: &[std::net::SocketAddr], approved: bool) -> Result<Need, String> {
+    if addrs.is_empty() {
+        return Err(format!("{host} could not be resolved."));
+    }
+    let mut need = Need::Go;
+    for a in addrs {
+        let ip = a.ip();
+        if ip_never(&ip) {
+            return Err(format!("Trellis doesn't connect to {host}: it points to a link-local, metadata or reserved address ({ip})."));
+        }
+        if ip_local(&ip) && !approved {
+            need = Need::Approve(format!("{host} points to your local network or this computer ({ip})."));
+        }
+    }
+    Ok(need)
+}
+
+async fn resolve(u: &url::Url) -> Result<Vec<std::net::SocketAddr>, String> {
+    use std::net::ToSocketAddrs;
+    let host = host_of(u)?;
+    let port = u.port_or_known_default().ok_or("The address has no port.")?;
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return Ok(vec![std::net::SocketAddr::new(ip, port)]);
+    }
+    tauri::async_runtime::spawn_blocking(move || (host.as_str(), port).to_socket_addrs().map(|i| i.collect::<Vec<_>>()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("DNS: {e}"))
+}
+
+fn host_approved(app: &AppHandle, host: &str) -> bool {
+    let st = app.state::<AppState>();
+    let cfg = st.config.lock().unwrap();
+    cfg.trusted_hosts.as_ref().map(|v| v.iter().any(|h| h == host)).unwrap_or(false)
+}
+
+/// Native dialog: only the person can approve a host; a script can't click it.
+async fn approve_host(app: &AppHandle, host: &str, reason: &str) -> Result<bool, String> {
+    let st = app.state::<AppState>();
+    if st.net_denied.lock().unwrap().contains(host) {
+        return Ok(false);
+    }
+    let a = app.clone();
+    let msg = format!("{reason}\n\nAllow Trellis to use {host}? Only allow addresses you set up yourself (your sync server, WebDAV folder, AI endpoint or issue tracker).");
+    let ok = tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+        let st = a.state::<AppState>();
+        let _one = st.net_ask.lock().unwrap(); // one prompt at a time
+        a.dialog().message(msg).title("Trellis network access").kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::OkCancel).blocking_show()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if ok {
+        let cfg = {
+            let mut c = st.config.lock().unwrap();
+            let list = c.trusted_hosts.get_or_insert_with(Vec::new);
+            if !list.iter().any(|h| h == host) {
+                list.push(host.to_string());
+            }
+            c.clone()
+        };
+        save_json(app, "desktop.json", &cfg);
+    } else {
+        st.net_denied.lock().unwrap().insert(host.to_string());
+    }
+    Ok(ok)
+}
+
+const DROP_HEADERS: &[&str] = &["host", "connection", "keep-alive", "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "content-length"];
+
+struct Fetched {
+    status: u16,
+    headers: HashMap<String, String>,
+    bytes: Vec<u8>,
+}
+
+/// The guarded fetch behind http_request and fetch_ics.
+async fn guarded_fetch(app: &AppHandle, method: &str, url: &str, headers: HashMap<String, String>, body: Option<String>, timeout: u64, cap: usize) -> Result<Fetched, String> {
+    let mut m = reqwest::Method::from_bytes(method.to_ascii_uppercase().as_bytes()).map_err(|e| e.to_string())?;
+    let mut u = url::Url::parse(url).map_err(|e| format!("Invalid URL: {e}"))?;
+    let mut hdrs: Vec<(String, String)> = headers.into_iter().filter(|(k, _)| !DROP_HEADERS.contains(&k.to_ascii_lowercase().as_str())).collect();
+    let mut body = body;
+    for _hop in 0..=MAX_REDIRECTS {
+        let writes = !(m == reqwest::Method::GET || m == reqwest::Method::HEAD);
+        let host = host_of(&u)?;
+        let approved = host_approved(app, &host);
+        let need = check_target(&u, writes, approved)?;
+        let addrs = resolve(&u).await?;
+        let need2 = check_addrs(&host, &addrs, approved)?;
+        let ask = match (need, need2) {
+            (Need::Approve(r), _) | (_, Need::Approve(r)) => Some(r),
+            _ => None,
+        };
+        if let Some(reason) = ask {
+            if !approve_host(app, &host, &reason).await? {
+                return Err(format!("Network access to {host} was not allowed."));
+            }
+        }
+        let mut cb = reqwest::Client::builder()
+            .timeout(Duration::from_secs(timeout))
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(concat!("Trellis/", env!("CARGO_PKG_VERSION")));
+        if host.parse::<IpAddr>().is_err() {
+            cb = cb.resolve_to_addrs(&host, &addrs);
+        }
+        let client = cb.build().map_err(|e| e.to_string())?;
+        let mut req = client.request(m.clone(), u.clone());
+        for (k, v) in &hdrs {
+            req = req.header(k.as_str(), v.as_str());
+        }
+        if let Some(b) = &body {
+            req = req.body(b.clone());
+        }
+        let mut res = req.send().await.map_err(|e| e.to_string())?;
+        let status = res.status().as_u16();
+        if matches!(status, 301 | 302 | 303 | 307 | 308) {
+            let loc = res.headers().get("location").and_then(|v| v.to_str().ok()).ok_or("Redirect without a location.")?.to_string();
+            let next = u.join(&loc).map_err(|e| format!("Bad redirect: {e}"))?;
+            if next.origin() != u.origin() {
+                hdrs.retain(|(k, _)| !matches!(k.to_ascii_lowercase().as_str(), "authorization" | "cookie" | "x-api-key" | "x-goog-api-key" | "api-key"));
+            }
+            if status == 303 || ((status == 301 || status == 302) && m == reqwest::Method::POST) {
+                m = reqwest::Method::GET;
+                body = None;
+            }
+            u = next;
+            continue;
+        }
+        if res.content_length().unwrap_or(0) as usize > cap {
+            return Err("Response too large".into());
+        }
+        let headers = res.headers().iter().map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or("").to_string())).collect();
+        let mut bytes: Vec<u8> = Vec::new();
+        while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
+            if bytes.len() + chunk.len() > cap {
+                return Err("Response too large".into());
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        return Ok(Fetched { status, headers, bytes });
+    }
+    Err("Too many redirects.".into())
 }
 
 #[derive(Serialize)]
@@ -344,63 +597,24 @@ struct HttpResponse {
 }
 
 #[tauri::command]
-async fn http_request(method: String, url: String, headers: Option<HashMap<String, String>>, body: Option<String>) -> Result<HttpResponse, String> {
-    let u = check_url(&url)?;
-    let m = reqwest::Method::from_bytes(method.to_ascii_uppercase().as_bytes()).map_err(|e| e.to_string())?;
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(45))
-        .user_agent(concat!("Trellis/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let mut req = client.request(m, u);
-    for (k, v) in headers.unwrap_or_default() {
-        req = req.header(k, v);
-    }
-    if let Some(b) = body {
-        req = req.body(b);
-    }
-    let res = req.send().await.map_err(|e| e.to_string())?;
-    let status = res.status().as_u16();
-    let headers = res
-        .headers()
-        .iter()
-        .map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or("").to_string()))
-        .collect();
-    let bytes = res.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > 25 * 1024 * 1024 {
-        return Err("Response too large".into());
-    }
-    Ok(HttpResponse { status, headers, body: String::from_utf8_lossy(&bytes).to_string() })
+async fn http_request(app: AppHandle, method: String, url: String, headers: Option<HashMap<String, String>>, body: Option<String>) -> Result<HttpResponse, String> {
+    let f = guarded_fetch(&app, &method, &url, headers.unwrap_or_default(), body, 45, HTTP_MAX).await?;
+    Ok(HttpResponse { status: f.status, headers: f.headers, body: String::from_utf8_lossy(&f.bytes).to_string() })
 }
 
 /// Calendar feed (iCal URL) for the web page's calendar subscriptions (app js/wave6-data.js): many calendar hosts
-/// send no CORS headers, so the webview cannot read them; the shell fetches them natively. GET only, https (webcal://
-/// is read as https://) or plain http on the local network, 20 s, 10 MB, and the body must be an iCalendar document.
+/// send no CORS headers, so the webview cannot read them; the shell fetches them natively. GET only (webcal:// is read
+/// as https://), the same guard as http_request, 20 s, 10 MB, and the body must be an iCalendar document.
 #[tauri::command]
-async fn fetch_ics(url: String) -> Result<String, String> {
+async fn fetch_ics(app: AppHandle, url: String) -> Result<String, String> {
     let raw = if url.to_ascii_lowercase().starts_with("webcal://") { format!("https://{}", &url[9..]) } else { url };
-    let u = check_url(&raw)?;
-    if !u.username().is_empty() || u.password().is_some() {
-        return Err("Addresses with a user name or password are not fetched.".into());
+    let mut h = HashMap::new();
+    h.insert("Accept".to_string(), "text/calendar, text/plain;q=0.8, */*;q=0.5".to_string());
+    let f = guarded_fetch(&app, "GET", &raw, h, None, 20, ICS_MAX).await?;
+    if !(200..300).contains(&f.status) {
+        return Err(format!("HTTP {}", f.status));
     }
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .redirect(reqwest::redirect::Policy::limited(3))
-        .user_agent(concat!("Trellis/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let res = client.get(u).header("Accept", "text/calendar, text/plain;q=0.8, */*;q=0.5").send().await.map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status().as_u16()));
-    }
-    if res.content_length().unwrap_or(0) > 10 * 1024 * 1024 {
-        return Err("The calendar is too large.".into());
-    }
-    let bytes = res.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > 10 * 1024 * 1024 {
-        return Err("The calendar is too large.".into());
-    }
-    let text = String::from_utf8_lossy(&bytes).to_string();
+    let text = String::from_utf8_lossy(&f.bytes).to_string();
     if !text.chars().take(2000).collect::<String>().to_ascii_uppercase().contains("BEGIN:VCALENDAR") {
         return Err("That address did not return a calendar (.ics).".into());
     }
@@ -915,9 +1129,46 @@ mod tests {
         assert!(is_private_host("[::1]"));
         assert!(!is_private_host("example.com"));
         assert!(!is_private_host("8.8.8.8"));
-        assert!(check_url("http://example.com/x").is_err());
-        assert!(check_url("https://example.com/x").is_ok());
-        assert!(check_url("http://192.168.0.2:8080/dav").is_ok());
+    }
+
+    fn u(s: &str) -> url::Url {
+        url::Url::parse(s).unwrap()
+    }
+    fn sa(s: &str) -> std::net::SocketAddr {
+        s.parse().unwrap()
+    }
+
+    /// Red-team SUP-04: the PoC's targets (LAN router page, cloud metadata, loopback services, DNS rebinding) are refused or
+    /// need the person's approval; https to public hosts still works.
+    #[test]
+    fn ssrf_guard() {
+        // https to a public host: fine for reading, sending data needs approval unless it is the app's own Google endpoint
+        assert_eq!(check_target(&u("https://example.com/x"), false, false), Ok(Need::Go));
+        assert!(matches!(check_target(&u("https://attacker.example/collect"), true, false), Ok(Need::Approve(_))));
+        assert_eq!(check_target(&u("https://attacker.example/collect"), true, true), Ok(Need::Go));
+        assert_eq!(check_target(&u("https://oauth2.googleapis.com/token"), true, false), Ok(Need::Go));
+        // plain http and local hosts need approval (the old rule let any script read http://192.168.x.x)
+        assert!(matches!(check_target(&u("http://192.168.1.1/"), false, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("https://192.168.1.1/"), false, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("http://example.com/"), false, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("https://nas.local/"), false, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("http://localhost:11434/api"), false, false), Ok(Need::Approve(_))));
+        assert_eq!(check_target(&u("http://192.168.1.20:8080/dav"), true, true), Ok(Need::Go));
+        // never: link-local / cloud metadata / unspecified / mapped forms, credentials in the URL, other schemes
+        for bad in ["http://169.254.169.254/latest/meta-data/", "https://169.254.169.254/", "http://[fe80::1]/", "http://0.0.0.0:8080/", "http://[::ffff:169.254.169.254]/", "http://100.100.100.200/", "http://[fd00:ec2::254]/", "http://[64:ff9b::a9fe:a9fe]/", "file:///etc/passwd", "ftp://example.com/", "https://user:pw@example.com/"] {
+            assert!(check_target(&u(bad), false, true).is_err(), "{bad}");
+        }
+        // after DNS: a public name that resolves to a private / loopback address needs approval (DNS rebinding);
+        // to link-local / metadata it is refused even when approved
+        assert_eq!(check_addrs("example.com", &[sa("93.184.216.34:443")], false), Ok(Need::Go));
+        assert!(matches!(check_addrs("rebind.example", &[sa("127.0.0.1:443")], false), Ok(Need::Approve(_))));
+        assert!(matches!(check_addrs("rebind.example", &[sa("93.184.216.34:443"), sa("10.0.0.5:443")], false), Ok(Need::Approve(_))));
+        assert!(check_addrs("rebind.example", &[sa("169.254.169.254:80")], true).is_err());
+        assert!(check_addrs("rebind.example", &[sa("[::ffff:a9fe:a9fe]:80")], true).is_err());
+        assert_eq!(check_addrs("nas.example", &[sa("192.168.1.5:443")], true), Ok(Need::Go));
+        assert!(check_addrs("none.example", &[], true).is_err());
+        assert!(ip_local(&"100.64.0.1".parse().unwrap()) && ip_local(&"[fd12::1]".trim_matches(|c| c == '[' || c == ']').parse().unwrap()));
+        assert!(ip_never(&"224.0.0.1".parse().unwrap()) && ip_never(&"255.255.255.255".parse().unwrap()) && ip_never(&"[2002:a9fe:a9fe::1]".trim_matches(|c| c == '[' || c == ']').parse().unwrap()));
     }
 
     #[test]

@@ -21,6 +21,7 @@
         // End-to-end encryption: the server can't merge ciphertext, so merge here and upload a sealed copy (If-Match guarded).
         if (typeof TrellisSync !== "undefined" && TrellisSync.getCodec().on) return await TrellisSync.runServerSync({ client: c, local, since: ctx.since, now: ctx.now });
         const res = await c.push(local);
+        if (res && res.upToDate === true) return { merged: local, stats: res.stats ? res.stats : undefined }; // nothing new on the server (wave 11)
         const { snapshot } = await c.pull();
         return { merged: snapshot, stats: res && res.stats ? res.stats : undefined };
       } catch (e) {

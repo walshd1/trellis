@@ -37,7 +37,7 @@ function calEventRow(e, d) {
   const time = allDay ? BX("allDay", "All day") : startsToday ? fmtTime(e.start.slice(11, 16)) + (e.end && e.end.slice(0, 10) === d && e.end.length > 10 ? "–" + fmtTime(e.end.slice(11, 16)) : "") : BX("continues", "Continues");
   const label = `${time} · ${e.title} (${e.source || "Calendar"}, read-only)`;
   const inner = `<span class="ev-time mono">${esc(time)}</span><span class="ev-title">${esc(e.title)}</span><span class="ev-src">${esc(e.source || "Calendar")}</span>`;
-  return e.url ? `<a class="ev-row" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer" title="${esc(label)}" aria-label="${esc(label)}">${ic("cal")}${inner}</a>`
+  return e.url && safeUrl(e.url) ? `<a class="ev-row" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer" title="${esc(label)}" aria-label="${esc(label)}">${ic("cal")}${inner}</a>`
     : `<div class="ev-row" role="listitem" title="${esc(label)}" aria-label="${esc(label)}">${ic("cal")}${inner}</div>`;
 }
 const calToggleBtn = n => `<button type="button" class="chip btnchip ev-toggle ${calEventsOnInLists() ? "on" : ""}" data-act="ev-toggle" aria-pressed="${calEventsOnInLists()}">${ic("cal")}${esc(BX("showEvents", "Show calendar events"))}${n != null && !calEventsOnInLists() ? ` (${n})` : ""}</button>`;

@@ -510,7 +510,7 @@ ACT["px-gcal-refresh"] = async () => {
   finally { PX.gcal.busy = false; scheduleRender(); pxRefresh(); }
 };
 const pxEvLabel = e => `${e.allDay ? I7s("All day") : fmtTime(e.start.slice(11, 16))} · ${e.title} (${e.source || "Google Calendar"}, ${I7("readOnlyLc", "read-only")})`;
-const pxEvChip = (e, cls = "gc-chip") => `<a class="${cls}" ${e.url ? `href="${esc(e.url)}" target="_blank" rel="noopener noreferrer"` : ""} title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}${e.allDay ? "" : `<span class="tc-ct">${esc(typeof calShort === "function" ? calShort(calMinOf(e.start)) : e.start.slice(11, 16))}</span>`}<span class="gc-n">${esc(e.title)}</span></a>`;
+const pxEvChip = (e, cls = "gc-chip") => `<a class="${cls}" ${e.url && safeUrl(e.url) ? `href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer"` : ""} title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}${e.allDay ? "" : `<span class="tc-ct">${esc(typeof calShort === "function" ? calShort(calMinOf(e.start)) : e.start.slice(11, 16))}</span>`}<span class="gc-n">${esc(e.title)}</span></a>`;
 function pxGcalToolbar() {
   const on = !!S.settings.gcalOverlay; const g = PX.gcal;
   return `<span class="gc-tools"><button class="chip btnchip ${on ? "on" : ""}" data-act="px-gcal-toggle" aria-pressed="${on}" title="Show events from Google Calendar (read-only)">${pxIc(PX_CALIC, "i mini")}Google Calendar</button>${on ? `<button class="btn sm" data-act="px-gcal-refresh" ${g.busy ? "disabled" : ""}>${ic("review")}${g.busy ? "Loading…" : "Refresh"}</button>${g.fetchedAt ? `<span class="muted gc-when">${esc(pxT("gcal.events", { count: g.events.length }))} · fetched ${esc(new Date(g.fetchedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }))}</span>` : ""}` : ""}</span>`;
@@ -541,7 +541,7 @@ AFTER.push(meta => {
       const d = col.dataset.calCol;
       pxEventsOn(d).filter(e => !e.allDay).forEach(e => {
         const sMin = e.start.slice(0, 10) < d ? 0 : calMinOf(e.start); const eMin = !e.end || e.end.slice(0, 10) > d ? 1440 : Math.max(sMin + 15, calMinOf(e.end) || sMin + 30);
-        col.insertAdjacentHTML("beforeend", `<a class="gc-block" ${e.url ? `href="${esc(e.url)}" target="_blank" rel="noopener noreferrer"` : ""} style="top:${sMin / 60 * CAL_HOUR}px;height:${Math.max(14, (eMin - sMin) / 60 * CAL_HOUR - 2)}px" title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}<span>${esc(e.title)}</span></a>`);
+        col.insertAdjacentHTML("beforeend", `<a class="gc-block" ${e.url && safeUrl(e.url) ? `href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer"` : ""} style="top:${sMin / 60 * CAL_HOUR}px;height:${Math.max(14, (eMin - sMin) / 60 * CAL_HOUR - 2)}px" title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}<span>${esc(e.title)}</span></a>`);
       });
     });
   }

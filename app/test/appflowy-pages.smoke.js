@@ -149,8 +149,9 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
     const [a, b] = await ev(() => [AFP.create({ title: "Supplier contacts", body: "Call Mia" }).id, AFP.create({ title: "Renovation" }).id]);
     await go("page-" + b);
     await typeBody(p, "See [[");
-    ok(await ev(() => !!document.getElementById("afp-pq")), "typing [[ opens the page picker");
-    await p.fill("#afp-pq", "Supplier"); await wait(200); await p.click(`[data-act="afp-pick"][data-v="${a}"]`); await wait(500);
+    // wave 11 (FULL-ZETTELKASTEN row 23): [[ opens an inline list at the caret (js/wave11-notes.js) instead of the modal picker
+    ok(await ev(() => !!document.getElementById("w11n-lp") && !document.getElementById("afp-pq")), "typing [[ opens the inline page picker");
+    await p.keyboard.type("Supplier"); await wait(250); await p.keyboard.press("Enter"); await wait(500);
     await blur(p); await wait(300);
     ok(await ev(([a, b]) => new RegExp("See \\[\\[page:" + a + "\\|Supplier contacts\\]\\]").test(AFP.get(b).body), [a, b]), "the mention token replaced the [[: " + await ev(b => AFP.get(b).body, b));
     await go("page-" + a);

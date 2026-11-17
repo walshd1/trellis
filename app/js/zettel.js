@@ -14,7 +14,7 @@
  *   task.zkNote = page id                a task made from a line of a note (its notes link back with [[page:<id>|Title]])
  *   settings.zk = {on: bool, ws: {[workspaceId]: bool}, idStyle: "time"|"luhmann", wordLimit: number}   (synced, SYNC_KEYS)
  * Links in a note body: [[ID]], [[ID Title]] (resolved by ID, so they survive renames), [[Title]] (Obsidian style, by title)
- * and the pages' own [[page:<id>|Title]] tokens. Renaming a note in its title field rewrites [[Old title]] links in every page
+ * and the pages' own [[page:<id>|Title]] tokens; [[…#Heading]], [[…#^block]] and ![[…]] embeds are rendered by js/wave11-notes.js. Renaming a note in its title field rewrites [[Old title]] links in every page
  * (renameLinks, with an Undo toast). */
 "use strict";
 const ZettelCore = (() => {
@@ -216,9 +216,13 @@ const Zettel = (() => {
   /** Plain text for previews, with [[ID]] links shown as the linked note's title. */
   const plainR = md => plain(String(md || "").replace(/\[\[([^\]\n]+)\]\]/g, m => { const l = C.parseLinks(m)[0]; const q = l && l.kind === "wiki" && IX ? IX.resolve(l) : null; return q ? (l.alias || (String(q.zk.id) === l.first ? l.rest : "") || titleOf(q)) : m; })); // [[Title with spaces]]: the title, not its last words (w11s)
   const words = md => (window.AFE && AFE.stats ? AFE.stats(md).words : (plain(md).match(/\S+/g) || []).length);
-  let IX = null, IXK = "";
+  let IX = null, IXK = "", IXhot = false;
   /** Index of the open workspace's notes: by note ID / page id / title, links out and in, tags. Rebuilt when a note changes. */
   function index() {
+    // wave 11 (js/wave11-perf.js): within one task the index is reused; checking freshness scans every note, and a list of
+    // 200 rows asked once per row (0.5 s with 5,000 notes). Note writes here clear IXK, which ends the reuse at once.
+    if (IX && IXK && IXhot) return IX;
+    IXhot = true; Promise.resolve().then(() => { IXhot = false; });
     const ns = notes(); let sum = 0; ns.forEach(p => { sum = (sum + (p.updatedAt || 0)) % 1e15; });
     const key = ns.length + ":" + sum + ":" + activeWs();
     if (IX && key === IXK) return IX;
@@ -233,7 +237,7 @@ const Zettel = (() => {
     IX = { ns, byZk, byPid, byTitle, byAlias, out, inn, tags, resolve }; IXK = key; W.indexBuilds = (W.indexBuilds || 0) + 1;
     return IX;
   }
-  W.index = index;
+  W.index = index; W.ixCool = () => { IXhot = false; }; // page writes end the reuse (js/wave11-perf.js wraps AFP writes)
   const byZkId = id => index().byZk.get(String(id)) || null;
   const nextTopLuhmann = taken => { let max = 0; taken.forEach(id => { if (/^\d+$/.test(id) && id.length < 7) max = Math.max(max, +id); }); return String(max + 1); };
   function newId(o = {}) {
@@ -548,7 +552,19 @@ const Zettel = (() => {
     const d = graphData(); const key = d.nodes.map(n => n.p.id).join(",") + "|" + d.edges.length + "|" + d.center;
     if (G.cache && key === G.key) { G.cache.nodes = d.nodes; return G.cache; }
     const prev = G.cache ? new Map(G.cache.nodes.map((n, i) => [n.p.id, [G.cache.x[i], G.cache.y[i]]])) : null;
-    const t0 = performance.now(); const L = C.layout(d.nodes.length, d.edges, { init: prev ? d.nodes.map(n => prev.get(n.p.id)) : null }); W.perf.layout = performance.now() - t0;
+    const init = prev ? d.nodes.map(n => prev.get(n.p.id)) : null;
+    // wave 11 (js/wave11-perf.js): a large graph is laid out in a worker (1.6 s for 5,000 notes would freeze the page); a quick
+    // provisional layout shows at once and the canvas redraws when the worker answers
+    if (d.nodes.length > 600 && typeof W11P !== "undefined" && typeof W11P.layoutAsync === "function") {
+      const t0 = performance.now(); const L0 = C.layout(d.nodes.length, d.edges, { init, iterations: 8 }); W.perf.layout = performance.now() - t0;
+      G.cache = Object.assign(d, { x: L0.x, y: L0.y, pending: true }); G.key = key;
+      W11P.layoutAsync(C.layout, d.nodes.length, d.edges, { init }).then(L => {
+        if (!L || G.key !== key || !G.cache) return; G.cache.x = L.x; G.cache.y = L.y; G.cache.pending = false; G.viewKey = ""; W.perf.layoutAsync = L.ms;
+        const cv = $q("#zk-canvas"); if (cv) drawGraph(cv);
+      });
+      return G.cache;
+    }
+    const t0 = performance.now(); const L = C.layout(d.nodes.length, d.edges, { init }); W.perf.layout = performance.now() - t0;
     G.cache = Object.assign(d, { x: L.x, y: L.y }); G.key = key; return G.cache;
   }
   const cssVar = (n, fb) => { try { return getComputedStyle(document.body).getPropertyValue(n).trim() || fb; } catch (e) { return fb; } };

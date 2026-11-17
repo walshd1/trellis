@@ -58,7 +58,7 @@ function createService(store, config, clock = () => new Date()) {
         return { snapshot: stored, result: { ok: true, stored: enc ? "encrypted" : "replaced", stats: null, clockSkewWarning: null } };
       }
       const now = clock().getTime();
-      const { snapshot, stats } = mergeSnapshots(cur.snapshot, incoming, { now });
+      const { snapshot, stats, upToDate } = mergeSnapshots(cur.snapshot, incoming, { now });
       const skew = typeof incoming.savedAt === "number" ? incoming.savedAt - now : 0;
       let clockSkewWarning = null;
       if (Math.abs(skew) > SKEW_MS || stats.futureTimestampClamps > 0) {
@@ -66,7 +66,7 @@ function createService(store, config, clock = () => new Date()) {
         clockSkewWarning = { skewMs: ms, message: `This device's clock looks about ${Math.round(ms / 60000)} minute(s) off the server's. Fix the device clock: newest-edit-wins merging depends on it.` };
       }
       snapshot.lastWriter = { deviceId: incoming.deviceId ?? null, deviceName: incoming.deviceName ?? null, at: now };
-      return { snapshot, result: { ok: true, stats, clockSkewWarning } };
+      return { snapshot, result: { ok: true, stats, clockSkewWarning, upToDate: upToDate === true } }; // upToDate: the uploader already has all of it
     }).then(r => Object.assign({}, r.result, { etag: r.etag }));
   }
 

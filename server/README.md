@@ -81,12 +81,17 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `PORT` / `TRELLIS_SYNC_HOST` | `8787` / `0.0.0.0` | Listen address. |
 | `TRELLIS_SYNC_PUBLIC_URL` | derived from the request | Base for generated calendar, MCP and broker URLs, e.g. `https://sync.example.com`. |
 | `TRELLIS_SYNC_CORS_ORIGINS` | none | Exact browser origins allowed by CORS, e.g. the PWA origin, `capacitor://localhost`, `tauri://localhost`. Use `*` only for testing. |
-| `TRELLIS_SYNC_MAX_BODY` | 50 MB | Largest `PUT /v1/data` (and MCP) request. Larger requests get `413 {error, limitBytes}`. |
+| `TRELLIS_SYNC_MAX_BODY` | 50 MB | Largest `PUT /v1/data` request. Larger requests get `413 {error, limitBytes}`. |
 | `TRELLIS_SYNC_MAX_JSON_BODY` | 2 MB | Largest REST, capture or token request. |
 | `TRELLIS_SYNC_MAX_ATTACHMENT_BYTES` | 50 MB | Largest attachment upload. |
-| `TRELLIS_SYNC_MAX_ITEMS` | 50000 | Largest number of tasks or projects per uploaded snapshot. |
+| `TRELLIS_SYNC_MAX_ITEMS` | 50000 | Largest number of tasks, projects or pages per uploaded snapshot, and the ceiling for records created on the server (REST, capture, e-mail in, webhooks, CalDAV, MCP; `507` past it). |
 | `TRELLIS_SYNC_AUTH_FAILURE_MAX` | 30 | Failed authentications (bad bearer token or unknown path secret) allowed per IP per window before `429`. |
-| `TRELLIS_SYNC_RATE_MAX` / `TRELLIS_SYNC_RATE_WINDOW_MS` | 600 / 60000 | General request limit per IP (`0` disables it). |
+| `TRELLIS_SYNC_RATE_MAX` / `TRELLIS_SYNC_RATE_WINDOW_MS` | 600 / 60000 | Request limit per IP for the API routes (`/v1`, `/dav`, `/mcp`, `/broker`, `/calendar`, `/push`, `/hooks`; `0` disables it). The web app's static files are exempt, so several devices installing the PWA behind one NAT don't hit `429`. |
+| `TRELLIS_SYNC_TOKEN_RATE_MAX` | 1200 | Request limit per token (server token, API token or capture token) in the same window, from any address (`0` disables it). |
+| `TRELLIS_SYNC_TOKEN_HASHES` | none | Comma-separated sha256 hex digests of tokens, accepted like `TRELLIS_SYNC_TOKENS` without the server configuration holding the token itself. |
+| `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` | 2 GB | Storage budget per namespace over all attachments, capture recordings and large-attachment blobs, reserved before each upload (`507` past it). `TRELLIS_SYNC_BLOB_QUOTA_BYTES`, the older blob-only setting, is used when only it is set. |
+| `TRELLIS_SYNC_MAX_MCP_BODY` | 4 MB | Largest MCP connector or broker request. |
+| `TRELLIS_SYNC_HSTS` | off | Always send `Strict-Transport-Security` (it is sent anyway on TLS connections and behind a trusted proxy that reports https). |
 | `TRELLIS_SYNC_TRUST_PROXY` | off | Trust `X-Forwarded-For`, `-Proto` and `-Host`. Enable it only when the proxy is the server's only peer. |
 | `TRELLIS_SYNC_BROKER_PSK` | none | Same value as OmniProject's `BROKER_PSK`. Enables PSK envelopes, request-signature checks and response signing. |
 | `TRELLIS_SYNC_BROKER_REQUIRE_SIG` | off | Reject unsigned broker calls (OmniProject's `BROKER_REQUIRE_SIG` counterpart). |
@@ -364,3 +369,7 @@ To restore, stop the server, unpack the archive into the volume and start it aga
 - The MCP endpoint does not offer SSE streams or server-initiated messages, and does not support OAuth.
 - CalDAV covers tasks (VTODO) only; scheduling (iTIP), free-busy and shared calendars are not offered. Clients that need `VEVENT` calendars should use the read-only calendar feed.
 - Task-source tokens are stored in the data directory in plain text (like the data itself); protect the volume.
+
+## Security
+
+The threat model, every mitigation with its file and the known residual risks are in [docs/SECURITY-MODEL.md](../docs/SECURITY-MODEL.md); how to report a vulnerability is in [SECURITY.md](../SECURITY.md). Token and secret-address creation and revocation are logged to `DATA_DIR/_audit.log` (JSON lines, ids and labels only, never a secret). Capture-only tokens add plain Inbox tasks: their text is not read as quick-add, so they can't create projects or set tags, contexts, priority or dates.

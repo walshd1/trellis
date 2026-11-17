@@ -1,0 +1,169 @@
+# Trellis security model
+
+Wave 11 security pass (prefix `w11x`), updated with the red-team findings on commit 41aa02e (CRY-01 to CRY-04, SRV-01, SRV-02).
+Reporting a vulnerability: [SECURITY.md](../SECURITY.md).
+
+Trellis is a local-first task and notes app. The app (`app/`) keeps its data on the device and syncs it through a provider the
+user picks: the self-hosted Trellis Sync server (`server/`), a WebDAV folder, Google Drive, Dropbox or OneDrive, or a local
+folder. The server is optional and small: Node built-ins only, one namespace per token.
+
+Tests for everything below: `server/test/security-*.test.js` (SEC-Hxx headers and CORS, SEC-Lxx limits and quotas, SEC-Ixx
+input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.js` (W11X-Uxx, sync crypto and ZIP caps),
+`app/test/wave11-sec.smoke.js` (W11X-Sxx, XSS, plug-ins, secrets, data safety) and `app/test/sync-crypto.test.js`.
+
+## 1. Assets
+
+| Asset | Where it lives | Why it matters |
+| --- | --- | --- |
+| Tasks, projects, areas | Device storage (localStorage / IndexedDB / Firestore in the artifact); sync snapshots; `DATA_DIR/<ns>/data.json` on the server | The user's plans, people, dates. Confidentiality and integrity. |
+| Notes and pages | The same snapshots (`pages`), attachments under `DATA_DIR/<ns>/attachments/` | Free text, often more sensitive than tasks. |
+| Sync tokens | Server config (`TRELLIS_SYNC_TOKENS`, or only hashes with `TRELLIS_SYNC_TOKEN_HASHES`); device settings (`w5dServer`, platform secrets) | A server token reads and writes the whole namespace. |
+| API, capture and path-secret tokens | `DATA_DIR/_secrets.json` as sha256 only; shown once at creation | Scoped access (read / write / capture, projects, expiry); calendar feed, MCP, broker, e-mail-in and webhook URLs. |
+| AI provider keys | Browser: AES-GCM ciphertext in localStorage under a non-extractable IndexedDB device key (`app/js/appflowy-ai.js`); apps: platform secret store | Billing and the user's AI account. |
+| Sync encryption passphrase and keys | Never stored. Derived keys in memory; raw keys in device meta (`syncEncKeys`) only with "Remember on this device" | Everything end-to-end encrypted depends on them. |
+| Integration credentials | Server: `DATA_DIR/<ns>/integrations.json`, `w10i.json` (task-source tokens, webhook signing secrets, Slack URL); file mode 0600 | Access to GitHub, Jira, Microsoft 365 and similar, and the ability to sign webhooks. |
+| Server keys | `DATA_DIR/_vapid.json` (Web Push), `DATA_DIR/_w10i.key` (push action URLs), mode 0600 | Forged push actions or notifications. |
+
+## 2. Actors
+
+| Actor | Trusted with | Must not be able to |
+| --- | --- | --- |
+| **Device owner** | Everything on their device and in their namespace | n/a (the user) |
+| **Server token holder** (each configured token = one namespace) | Full read/write of that namespace, token management, integrations | Reach another namespace, the server's files, or other hosts on the server's network (SSRF) |
+| **API token holder** (read / write / capture scopes, optional project list, expiry) | What the scopes and projects allow | Manage tokens, secret URLs or integrations; read outside its projects; sync the whole library without read+write |
+| **Capture-only token holder** (phone shortcut, `tcap_`) | Adding plain Inbox tasks (and a voice recording) | Read anything; create projects or set tags, contexts, priority or dates (SRV-02); fill the disk (SRV-01) |
+| **Webhook / e-mail caller** (knows a secret URL) | Adding Inbox tasks through that URL | Anything else; growing the library past the record ceiling |
+| **Other users on a shared server** | Their own namespaces | Read, guess or exhaust another namespace (disk, rate limits) |
+| **Malicious plug-in** | The plug-in API it was given (pasted: the documented API; package: its manifest permissions) | Touch the page, its storage, the sign-in or the sync keys; reach the network without the `network` permission (package plug-ins) |
+| **Malicious imported file** (backup JSON, Notion / Obsidian / ZIP export, ICS, plug-in ZIP) | Becoming data | Run script, pollute prototypes, exhaust memory (ZIP bombs) |
+| **Malicious web page** | Nothing | Read API answers cross-origin, frame the app, run script through rendered content |
+| **Hostile network** | Nothing | Read or change sync traffic (TLS; E2E encryption on top) |
+| **Malicious sync server or files provider** (red team CRY) | Storing the user's (encrypted) data | With E2E on: read it, inject or delete records, roll it back, learn which task is tracked, crash the client |
+
+## 3. Trust boundaries
+
+1. **Browser page ↔ the rest of the web.** The app's own origin; CDN scripts (marked, DOMPurify, SortableJS, KaTeX, Mermaid) in
+   the artifact build, vendored copies in the PWA / desktop / mobile builds.
+2. **Rendered content ↔ the app.** Everything a user, an import, an AI model, a link preview or another device wrote is data and
+   is rendered through escaping renderers and the sanitiser.
+3. **Plug-in frame ↔ the app.** `<iframe sandbox="allow-scripts">` (no same origin) and a checked postMessage API.
+4. **Device ↔ sync provider.** TLS; with sync encryption on, the provider only ever sees authenticated ciphertext.
+5. **Client ↔ server API.** Bearer tokens per namespace; scopes; per-IP and per-token limits; body limits.
+6. **Server ↔ outgoing requests to user-supplied URLs** (webhooks, Slack, Web Push, task sources, calendar feeds, link previews,
+   plug-in downloads): `server/src/safe-fetch.js` only.
+7. **Server process ↔ disk.** `DATA_DIR` per namespace, path checks, atomic writes, mode 0600/0700.
+
+## 4. Mitigations
+
+### Server (`server/`)
+
+| Threat | Mitigation | Where |
+| --- | --- | --- |
+| Clickjacking, MIME sniffing, referrer leaks | Every answer: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox` (JSON, attachments, calendars) | `src/security.js` `applyBaseHeaders`, `src/app.js` `route` |
+| Downgrade to http | `Strict-Transport-Security: max-age=31536000` on TLS sockets, behind a trusted proxy that reports https (`TRELLIS_SYNC_TRUST_PROXY`), or with `TRELLIS_SYNC_HSTS=1`; never from an untrusted `X-Forwarded-Proto` | `src/security.js` `overTls` |
+| XSS in the served web app | CSP for HTML pages with a fresh nonce on every `<script>` per answer (`script-src 'self' 'nonce-…'` + the three CDN hosts; no `unsafe-inline`/`unsafe-eval` for scripts), `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'self'`, `worker-src 'self' blob:`. `connect-src *` because the app talks to whatever sync server, CalDAV / WebDAV folder or AI endpoint its user sets. A 304 carries no CSP, so a cached page keeps the policy whose nonce it holds. `sw.js` and assets carry no CSP (it would limit the service worker). Plug-in srcdoc frames inherit the policy; their scripts carry the page nonce. | `src/webapp.js`, `src/security.js` `webAppCsp` / `injectNonce`, `app/js/org-extra.js` `cspNonce` |
+| CORS abuse | Only listed origins are echoed (with `Vary: Origin`); `*` echoes the caller's origin because `Authorization` needs it, but credentials (cookies, HTTP auth) are never allowed: auth is a bearer token the page must hold | `src/app.js` `corsHeaders` |
+| Large bodies | Every route that reads a body has a limit, checked on `Content-Length` and while streaming: snapshot `TRELLIS_SYNC_MAX_BODY`, JSON `TRELLIS_SYNC_MAX_JSON_BODY`, MCP and broker `TRELLIS_SYNC_MAX_MCP_BODY` (4 MB), attachments and capture audio `TRELLIS_SYNC_MAX_ATTACHMENT_BYTES`, presence 16 kB, push actions 4 kB, e-mail in 10 MB | `src/http-util.js` `readBody`, `src/app.js`, `src/w10-*.js` |
+| Brute force, floods | Failed authentications per IP (`TRELLIS_SYNC_AUTH_FAILURE_MAX`); requests per IP on API routes (static web-app files exempt: PWA installs behind one NAT); requests per token from any address (`TRELLIS_SYNC_TOKEN_RATE_MAX`) | `src/app.js` `API_PATH`, `perToken`, `src/security.js` `createLimiter` |
+| Disk exhaustion (SRV-01) | One storage budget per namespace over all of `attachments/` (files, capture audio, blobs), `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` (2 GB). Bytes are reserved under the namespace's quota lock against a running total before streaming, committed with the real size, released on failure, freed on delete; concurrent uploads can't pass it (the earlier blob quota was a check-then-write race). `507` past it. | `src/quota.js`, `src/app.js` attachments / capture, `src/w10-data.js` `blobPut` |
+| Library growth through creates | The record ceiling `TRELLIS_SYNC_MAX_ITEMS` applies to every server-side create (REST, capture, e-mail in, incoming webhooks, CalDAV, MCP), not only to uploads; `507`, nothing written | `src/service.js` `mutate` |
+| Capture tokens doing more than capture (SRV-02) | Capture-only tokens (and API tokens without `write`) add the text as typed: Inbox, no project, no quick-add (no new projects, tags, contexts, priority or dates) | `src/service.js` `capture({restricted})`, `src/app.js` |
+| Timing attacks on tokens | Server tokens: `crypto.timingSafeEqual` over sha256 digests of every configured token; CalDAV basic auth the same; broker signatures and push action URLs `timingSafeEqual`; API / capture / path secrets are looked up by their sha256 (no comparison of the secret itself) | `src/app.js` `authenticate` / `basicToken`, `src/broker.js`, `src/w10-int.js`, `src/store.js` `lookupSecret` |
+| Token theft from disk | API, capture and path-secret tokens are stored as sha256 only and shown once. Server tokens may be configured as hashes (`TRELLIS_SYNC_TOKEN_HASHES`), so no plaintext token needs to sit in the server's configuration | `src/store.js`, `src/config.js` |
+| Unaccountable token changes | Every token and secret-address creation and revocation (API, capture, calendar, MCP, broker, e-mail in, incoming webhooks) is written to `DATA_DIR/_audit.log` (JSON lines, mode 0600) and the structured log: event, kind, id, label, scopes, expiry, a 12-character namespace prefix, client IP and user agent; never a secret | `src/security.js` `createAudit` / `auditSecrets` |
+| Path traversal | Attachment paths: at most 8 segments matching `[A-Za-z0-9][A-Za-z0-9._-]*`, no `..`, resolved under the namespace root; blobs: 64 hex characters; web-app files: resolved under the web root, no dot-segments or NUL; page, task and project ids looked up as own properties only | `src/app.js` `attachmentPath`, `src/w10-data.js`, `src/webapp.js`, `src/pages.js`, `src/trellis.js`, `src/areas-sections.js`, `src/caldav.js` |
+| Prototype pollution | JSON bodies parsed without `__proto__` / `constructor` / `prototype` keys; uploaded snapshots and MCP arguments stripped in place; the merge (app engine and fallback) skips those keys and reads own properties only | `src/security.js` `safeJsonParse` / `stripProtoKeys`, `src/http-util.js`, `src/service.js`, `src/merge.js`, `src/mcp.js` |
+| MCP abuse | Batches of at most 50 messages; capture text ≤ 20 000 characters; search query ≤ 1000; snapshot strings parsed prototype-safe; path secret + Origin check (claude.ai / claude.com or `TRELLIS_SYNC_CORS_ORIGINS`) | `src/mcp.js`, `src/app.js` |
+| CalDAV abuse | Bodies ≤ `TRELLIS_SYNC_MAX_JSON_BODY`; iCalendar ≤ 50 000 lines, nesting ≤ 12, ≤ 5000 components (`413`); XML read with regular expressions only (no DTDs, no entity expansion) | `src/ical.js` `parse`, `src/caldav.js` |
+| SSRF | Every outgoing request to a user-supplied address resolves the name, refuses private / loopback / link-local / CGNAT / multicast / mapped addresses, pins the socket to the checked address (no DNS rebinding), caps size and time; redirects re-checked or refused. Operator allow-lists for LAN hosts. | `src/safe-fetch.js`, `test/ssrf.test.js` |
+| Plug-in downloads | Through `safe-fetch.js`, 2 MB cap | `src/w10-int.js` `fetchPlugin` |
+| Encrypted namespaces | The server stores the envelope (v1 or v2) as-is, needs `If-Match` to replace it, and refuses REST / MCP / CalDAV reads with `409` | `src/service.js` |
+
+### App (`app/`)
+
+| Threat | Mitigation | Where |
+| --- | --- | --- |
+| XSS through rendered Markdown / HTML | Renderers escape by construction (the page editor's block parser, list rows, cards). Markdown notes, comments, AI answers and chat go through `notesMarkdownHTML` (marked + DOMPurify, or the escaping fallback) and then a final scrub that removes scripts, frames, unsafe objects, event handlers, script URLs, `srcdoc`, `<base>` / `<meta>` / `<link>` while keeping the renderers' rich markup. Pages fall back to the allow-list sanitiser `TrellisSanitize.html` (allow-listed tags and attributes, http(s) / mailto / tel / attachment links, raster / blob / http(s) images, `data-*` only where the caller allows) when DOMPurify didn't load. Link-preview cards set text with `textContent` and keep only https images. Plug-in dialogs escape every string. | `app/js/wave11-sec.js` (`TrellisSanitize`), `app/js/parity.js`, `app/js/appflowy-pages.js`, `app/js/appflowy-editor.js`, `app/js/wave9-pages.js`, `app/js/wave5-big.js` |
+| A renderer letting something through | DOM safety net: a MutationObserver strips inline event handlers, `javascript:` / `vbscript:` / `data:text/html` URLs, `srcdoc`, stray `<iframe>`, unsafe `<object>` / `<embed>`, and late `<base>` / `<meta http-equiv>` from everything added to the page (plug-in frames in `#oxPluginHost` excepted) | `app/js/wave11-sec.js` `scrub` |
+| Transclusion | `![[Note]]` embeds render the source with the page editor's escaping renderer, read-only, depth- and cycle-guarded, and pass the safety net | `app/js/wave11-notes.js` (builder A), W11X-S04 |
+| Malicious imports | Backup JSON parsed without prototype keys; sync snapshots parsed without them and stripped before a merge; ZIP reading capped (20 000 entries, 1 GB total, 512 MB per entry by default, enforced while inflating even when the directory lies); plug-in ZIPs 200 entries / 4 MB | `app/js/importers.js`, `app/js/sync.js` `parseSnapshot` / `dropProtoKeys`, `app/js/zip.js`, `app/js/wave10-int.js` |
+| Plug-ins | See section 6 | `app/js/org-extra.js`, `app/js/wave5-big.js`, `app/js/wave10-int.js` |
+| Secrets in logs, toasts, backups, exports | The AI key and passphrase are never part of the data that is exported, backed up or synced (device-only storage). On top of that, the app learns its own credentials from its requests (Authorization / API-key headers, `?key=`), the AI key field, platform secret fields and the sync passphrase (in memory only), and redacts them and well-known key shapes (`sk-…`, `AIza…`, `tapi_` / `tcap_` / … Trellis tokens, `whsec_`, GitHub / GitLab / Slack tokens, `Bearer …`) from toasts, on-screen status messages, console output and the debug log | `app/js/wave11-sec.js` §3, W11X-S08 |
+| PWA treated as a native app | The installed web app (`TRELLIS_PLATFORM: "pwa"`) is a browser page; only Tauri / Capacitor (or the desktop / mobile builds) count as the native apps, so the direct server provider is offered in the PWA | `app/js/wave5-data.js` `apps()` (same fix as `app/js/wave10-int.js`) |
+
+### Data safety
+
+| Problem | Fix | Where |
+| --- | --- | --- |
+| A permanent delete that never went to the Trash came back (the merge keeps a live copy edited within 30 s of a delete) | `purgeTask` and `AppflowyPages.purge` on a never-trashed record stamp its tombstone just past the delete window after this device's newest operation on it: every copy this device saw loses, a later edit elsewhere still wins | `app/js/core.js` `purgeStamp` / `purgeTask`, `app/js/appflowy-pages.js` `purge`, W11X-S10 |
+| The restore summary counted only tasks, projects and areas | Pages and slip-box notes are counted too | `app/js/importers.js` `backup`, `app/js/ui-flows.js`, W11X-S11 |
+
+## 5. End-to-end sync encryption
+
+Code: `app/js/sync.js` (`Keyring`, `encryptText`, `openEnvelope`, `runServerSync`, `runFileSync`, `SyncEnc`). Review result and
+changes in wave 11:
+
+| Property | Before (≤ 41aa02e) | Now |
+| --- | --- | --- |
+| Cipher | AES-256-GCM, WebCrypto | unchanged |
+| KDF | PBKDF2-SHA256, 310 000 iterations (OWASP 2021 level; OWASP 2023 suggests 600 000), random 16-byte salt per sync space | unchanged default (raising it would lock out devices on older versions); iterations now read from the envelope, validated as an integer in 310 000 … 10 000 000 (no silent clamp of huge values, CRY-04); a device derives a separate key for another iteration count (`salt#iterations` key ids) |
+| Nonce | 96-bit random IV per encryption | unchanged (random IVs are safe far beyond the number of sync writes a key sees) |
+| Header integrity | format, version, salt, IV and KDF outside the authenticated data (CRY-04) | v2 envelopes bind `[format, v, kdf.name, kdf.hash, kdf.iterations, salt, iv]` as AES-GCM associated data |
+| Writer metadata | none | inside the ciphertext: `{deviceId, savedAt, ctr}`, `ctr` a monotonic counter per writing device; the server sees no device id |
+| Plaintext injection (CRY-01, High) | `decode()` returned any non-envelope text, so a server or files provider could serve a plain snapshot that was merged and re-encrypted | with encryption on, plain data is refused (`plaintext_rejected`): server sync stops with a clear message, file sync skips the file, lists it and shows a toast. One exception, made explicit: the first sync after turning encryption on (`migrate`, persisted until the encrypted copy is written) reads the existing plain data once |
+| Rollback / replay | not detected | the highest `ctr` seen per writer is kept on the device; an older envelope from the same writer is refused (`rollback`, visible error); once a v2 envelope was seen, v1 envelopes (no counter) are refused the same way |
+| Backward compatibility | v1 | v1 envelopes still decrypt on a device that never saw v2; the server accepts both |
+| Presence leak (CRY-02) | live presence sent task id, start time, device id and device name in clear | with E2E on: an opaque device id (derived from the device id and the salt) and only "tracking yes/no"; the details travel in the encrypted snapshot (`app/js/wave10-data.js` `wireDevice`) |
+| Download size (CRY-03) | none: a hostile server could crash the client | sync texts over 50 MB (`TrellisSync.setMaxBytes`) and snapshots over 200 000 records are refused before parsing; the HTTP client (`maxBytes`, default 50 MB) and WebDAV reads check `Content-Length` and stop while streaming |
+| Key rotation | only by turning encryption off (plain data on the server for a moment) and on | Settings → Sync → "Change sync passphrase" (`SyncEnc.rotate`): a new salt and key, used from the next write; keys for older salts stay so older data still opens; other devices ask for the new passphrase when they meet the new salt |
+
+**What still leaks to the sync provider with E2E on:** the size of the encrypted snapshot and of attachments, when and how often
+devices write, the number of device files (file providers name them `trellis-sync-<deviceId>.json`), the salt and KDF
+parameters, client IP addresses, and the "tracking yes/no" bit. Attachments and large-attachment blobs are **not** encrypted
+by sync encryption (blobs are content-addressed by their plaintext SHA-256).
+
+**What E2E does not protect against:** a provider that withholds data or serves the newest copy it has to some devices only
+(denial of service, not forgery); a compromised device; a weak passphrase (8 characters minimum, no strength meter); keys
+remembered on the device ("Remember on this device" stores raw keys in device storage).
+
+## 6. Plug-in sandbox
+
+A plug-in runs in `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has an opaque origin: no access to the
+page's DOM, cookies, localStorage, IndexedDB, the sync keys, the AI key or the sign-in. It can't open pop-ups or navigate the
+top window. It talks to Trellis only with `postMessage`; the page answers only messages from a running plug-in's frame, at most
+60 calls per second, 100 new items per plug-in run, arguments truncated, results structured-cloned.
+
+What it can reach through the API: list / add / update / complete tasks (500 per list), projects, tags, perspectives, toasts,
+command buttons and simple dialogs (`ui.alert`, `ui.confirm`, `ui.prompt`, `ui.form`, all escaped).
+
+Gaps closed in wave 11:
+- **Package plug-ins (installed from a manifest) now get only their manifest's permissions** (`tasks.read`, `tasks.write`,
+  `projects.read`, `projects.write`, `ui.commands`, `ui.panel`, `network`): API calls outside them are refused, and without
+  `network` the frame carries a CSP (`default-src 'none'`) that blocks every request, so it can't send task data anywhere.
+- In the PWA served by the sync server the page's CSP nonce is passed into the frame's scripts (srcdoc frames inherit the
+  policy).
+
+Still open (residual): pasted plug-ins (no manifest) keep the full API and can reach the internet, as their warning says; a
+plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins shared through sync need a per-device "Allow"
+(`app/js/wave5-big.js`; SHA-256 pinning of that approval is being added by the app red-team fixes).
+
+## 7. Known residual risks
+
+- **Artifact, `file://`, desktop and mobile builds have no CSP header.** The server's CSP only covers the PWA it serves. A CSP
+  meta tag for the other builds, SRI for CDN scripts and vendoring KaTeX / Mermaid / fonts are being added by the app
+  red-team fixes; the server policy should then be kept in line with that meta tag.
+- `style-src 'unsafe-inline'` (the app styles elements inline) and `connect-src *` (user-configured endpoints) in the web
+  app's CSP.
+- Task-source tokens, webhook signing secrets and the Slack URL are stored in plain text on the server (file mode 0600): the
+  server needs them to call those services. Server tokens in `TRELLIS_SYNC_TOKENS` are plain text in the environment (use
+  `TRELLIS_SYNC_TOKEN_HASHES`).
+- Client secrets in the browser (sync server token, WebDAV password) live in localStorage; moving them to encrypted IndexedDB is
+  being done by the app red-team fixes. The AI key is already encrypted under a non-extractable device key, which protects
+  against copying storage, not against script running in the page.
+- Rate limits and running totals are in memory: a restart resets them; several server processes don't share them.
+- Per-writer rollback detection can't tell an old copy written by a device it has not heard from before; the merge's
+  newest-edit-wins rules limit what a replayed older snapshot can do (it can't undo newer local edits or deletes).
+- The DOM safety net covers elements added after load; the event-attribute list is long but finite.
+- With DOMPurify loaded, `notesMarkdownHTML` keeps `data-*` attributes from raw HTML in a note (DOMPurify's default), so a note can contain a button carrying an app `data-act` (a click runs that in-app action, no script). Fix: `ALLOW_DATA_ATTR: false` in its DOMPurify call (`app/js/parity.js`, owned by the app red-team fixes; the app's own links are added after DOMPurify, so they are unaffected).
+- The server's `/v1/link-preview`, `/v1/fetch-ics` and plug-in download fetch public URLs on the user's behalf (SSRF-safe, but
+  they reveal the server's address to those hosts).

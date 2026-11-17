@@ -29,7 +29,7 @@ App root: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratch
   Not synced (per device/account settings).
 - **Language** (`settings.language`: `"auto"`/unset = the browser's language, or
   `en|es|de|fr|pt-BR|ar|it|nl|pl|ja|zh-CN|ko|ru|tr|fa`). UI strings go through `I18n.t` (catalogues: locales/<code>.json,
-  embedded in js/i18n-extra.js); `toLocale*String()` calls without a locale use the chosen language's locale (Automatic
+  loaded on first use by js/i18n-extra.js — fetched, or app/locales/<code>.js on file:// pages; wave 11); `toLocale*String()` calls without a locale use the chosen language's locale (Automatic
   keeps the browser's); `<html lang dir>` follow it (`ar` and `fa` are RTL). Plurals use ICU `{count, plural, …}` with
   the language's Intl.PluralRules categories (Polish/Russian one/few/many/other, CJK other only).
   `settings.weekStartAuto: true` derives `weekStart` from the locale (Intl week info); otherwise `weekStart` is explicit.
@@ -547,3 +547,105 @@ attachment.blob: sha256 hex        // a large (local:"idb") file is also in the 
   `loadDownloaded()`, `push` (state "off" | "connecting" | "live" | "polling", nudges, syncs, presence), `connect`, `disconnect`,
   `pushTick`, `onEvent`, `parseStream`, `publishPresence`. Tests: test/wave10-data.smoke.js (W10D-01, 04–07), test/wave10-data.test.js,
   server/test/wave10-data.test.js.
+
+## Wave 11 search and citations (js/wave11-search.js, prefix w11s)
+```
+settings.w11sSaved: [{id, name, q, where: "all"|"zk", pinned: bool, updatedAt}]   // saved searches (SYNC_KEYS, merged per id)
+settings.w11sBib:   {[citekey]: CSL-JSON item + updatedAt}                         // citation library (SYNC_KEYS, merged per key)
+settings.w11sStyle: "chicago" (author-date, default) | "apa"                       // citation style (SYNC_KEYS)
+page.w11sKey: citekey   // a literature *page* made from an entry while Zettelkasten mode is off (notes use page.zk.src.key)
+```
+- **Query language** (pure `W11Query`): words (AND), `"phrase"`, `-x` / `NOT x` / `-( … )`, `a OR b`, `( … )`, `#tag` / `tag:a/b`
+  (nested tags match), `type:` (fleeting | literature | permanent | structure | note | page | task), `title:` (word, "quoted", /re/),
+  `in:notes` (notes + pages) | `in:zk` | `in:pages` | `in:tasks`, `created:` / `modified:` (alias `updated:`) = day | month | year |
+  today | 7d (since that day) | >=X | <X | A..B (open ends), `id:` (prefix), `/regex/flags` (always case-insensitive; nested repeats,
+  overlapping quantified alternations and back-references are refused; a 250 ms budget per search stops it and the results say so).
+  `W11Query.compile(q, {now, ext(raw, doc), budget, clock})` → `{test(doc), hl, errors[{code, v, msg}], scope, needsAdvanced, timedOut}`;
+  `snippet(text, hl)` / `mark(s, hl)` give `<mark class="w11s-hl">` HTML.
+- **Where it applies**: the app-wide search (notes and pages group with snippets replaces js/appflowy-pages.js's Pages group), the
+  Ctrl+K palette's page hits, the slip-box search (js/zettel.js `resultsHTML` calls `window.zkResultsHTML(q, {type, tag}, {noteRow})`;
+  `ZK.search` is wrapped) and saved searches. **Tasks keep their filter dialects**: bench.js `compileSearchQuery` is wrapped and passes
+  every query to js/parse.js unchanged unless it needs something those dialects lack (parentheses, /regex/, `title:`, `type:`, `in:`,
+  `modified:`, a `created:`/`updated:` range with `..`); then task-only terms (status:, @ctx, project:, %person, +x, !n, cf. …) are
+  delegated term by term to js/parse.js. Queries with `&&`, `||` or `cf.` search tasks only (Vikunja / properties); `& | !` (trellis
+  operators) go to js/parse.js for tasks and to a plain word search for notes. Saved filters (`settings.filters`) keep the task syntax.
+- **Saved searches**: route `w11s-s-<id>` (editable query, notes + tasks results), sidebar group `data-nav-group="w11s"` (pinned ones),
+  palette Navigate entries (`window.PAL_EXTRA` is an accessor that appends them), slip-box chips; `W11S.searches.{list, add, patch, del}`.
+- **Citations** (pure `W11Bib`): `parseBibtex` / `bibToCsl` (BibTeX, biblatex, Better BibTeX), `parseCslJson`, `parseAny`,
+  `findCitations(md, has)` (Pandoc `[@key]`, `[see @a, p. 3; -@b]`, bare `@key` when known; code, `[[links]]`, e-mail, `@date(` skipped),
+  `cluster` (in-text), `entry` / `bibliography` ({md, html, text}), `renderText`. No CSL engine is loaded.
+  UI: route `w11s-bib` (import file / pasted text, filter, literature notes, delete), Settings → Citations, `[@` / `@` autocomplete
+  in AFE editors (`.w11s-ac`, ↑ ↓ Enter/Tab Esc), `.w11s-cite` atoms (keep `data-md`) with hover details, a References section on every
+  page that cites known keys (style switch, Insert into note → a `## References` section, Copy, Export with citations). `ZK.importFiles`
+  and the slip-box import take `.bib` / `.json`; `ZK.noteMd` → `W.noteMdExt` appends References (zip export keeps `[@key]`).
+- js/zettel.js fixes (audit): backlink / unlinked-mention context drops list, quote and task markers and keeps `#tags` (`ctxText`);
+  `[[Title with spaces]]` previews show the title; graph labels are placed most-important first with overlap culling, "…" truncation,
+  clamped inside the canvas, full title for the hovered node (`ZK.perf.labels`).
+- API `window.W11S`: `Q`, `B`, `plan(q)`, `compileSearchQuery`, `notesGroupHTML`, `searches`, `lib()`, `style()`, `importText`,
+  `addItems`, `litNote(key, open)`, `findLit`, `renderMd`, `refsMd`, `insertRefs(pid)`, `atomize`, `files` (exports), `test`
+  (`noDownload`, `popDelay`, `budget`, `clock`). Tests: test/wave11-search.smoke.js (W11S-01…12), test/wave11-search.test.js.
+
+## Wave 11 notes: templates, daily notes, [[ picker, heading / block links, embeds, aliases (js/wave11-notes.js, prefix w11n)
+- **Templates are pages** (no new collection or settings key, so they sync, back up and follow workspaces like pages): the
+  open workspace's container `page.tplBox = true` ("Templates"); its live children are templates, each with optional
+  `page.tpl = {types: ["fleeting"|"literature"|"permanent"|"structure"], daily: bool}` (one template per type / daily, `W11N.setDefault`).
+  Variables (pure `W11NCore.expand(tpl, {date, title, id, lang})` → `{text, marked, cursor}`): `{{date}}`, `{{time}}`, `{{title}}`,
+  `{{id}}`, `{{date:FORMAT}}`, `{{time:FORMAT}}` (`formatDate`: YYYY YY MMMM MMM MM M DD D dddd ddd HH H hh h mm ss A a ww, `[literal]`),
+  `{{cursor}}` (stored as U+2063 until the page opens; the caret goes there, or after Enter in an empty title). js/zettel.js
+  `createNote` calls `W11N.typeBody(type, {title, id})` when no body is given (`body: ""` = no template). UI: Settings → Templates and
+  daily notes, the template page's own panel, "New page / note from template" (palette, `W11N.tplModal`), slash item "Template".
+- **Daily notes**: pages under `page.dailyBox = {fmt}` ("Daily notes", title format default YYYY-MM-DD) with `page.daily = "YYYY-MM-DD"`.
+  "Today's note" (`W11N.openToday`, palette, Alt+Shift+J = key action `w11nToday`, Pages sidebar button); previous / next day and a
+  calendar picker (`W11N.openCal`); route `w11n-day-<date>` for a day without a note. Daily pages list that day's open tasks planned
+  or due on it and the tasks completed that day (`W11N.dayTasks(date)` → `{planned, done}`).
+- **Links**: `[[Note#Heading]]`, `[[Note#^blockid]]`, `[[#Heading]]` (same page), `[[page:<id>#Heading|Title]]`; `![[Note]]`,
+  `![[Note#Heading]]`, `![[Note#^id]]` embeds. js/zettel.js `parseLinks` drops the `#…` part for resolving (`frag`), its atomize leaves
+  embeds and `#` links to this module, import keeps `#heading`. Resolution (`W11N.resolve(inner, fromPid)`): `page:<id>`, then notes
+  (ID, "ID Title", title, alias) in Zettelkasten mode, then any page's note ID / title / alias. Chips: `.afe-atom.w11n-link`
+  (`data-act="w11n-go"`, `data-h` / `data-b`; also `.zk-atom` for notes in Zettelkasten mode), plain page mentions get
+  js/appflowy-pages.js's `.afp-mention` markup, unresolved `.afe-atom.w11n-unres` (`data-act="w11n-create"`: slip-box note in
+  Zettelkasten mode, else a sub-page). An embed alone in a top-level paragraph becomes a `div.w11n-embed[contenteditable=false]
+  [data-md]` block (the editor saves its `data-md`), rendered with `AFE.renderHTML` read-only, refreshed when a source's
+  `updatedAt` changes; `data-w11n-chain` keys (`pageId#heading^block`) guard cycles, depth ≤ 4. Attachment targets (`file.png` …) are left alone.
+- **[[ picker**: js/appflowy-pages.js's `[` input handler asks `W11N.onBracket(e)` first (the modal page picker stays only for the
+  Markdown-textarea fallback). `#w11n-lp` listbox; `W11N.items(q, pid)`; fuzzy `W11NCore.fuzzy`; writes `[[ID Title]]` for notes in
+  Zettelkasten mode, `[[page:<id>|Title]]` otherwise; after `#` headings, after `#^` blocks (a block without an id gets ` ^xxxxxx`).
+- **Aliases**: alias editor `.w11n-alias` in the note panel (`W11N.addAlias` / `delAlias` → `zk.aliases`).
+- **Alignment** (js/appflowy-editor.js): `data-align` on P / H1–H6, Markdown `text <!-- align:left|center|right --> ^id`; block menu
+  "Align …" and the floating toolbar's align buttons. Tests: test/wave11-notes.smoke.js (W11N-01…10), test/wave11-notes.test.js.
+
+## Wave 11 performance at scale (js/wave11-perf.js, prefix w11p)
+- **Benchmark**: `npm run perf` (scripts/perf.js → app/test/perf-app.js; not in `npm test`), data from app/test/perf-data.js (10,000
+  tasks / 50 projects, one with 2,000 tasks; 5,000 slip-box notes with ~15,000 links; 500 pages; a year of tracked time), stored in
+  IndexedDB (`TRELLIS_PLATFORM = "pwa"` set before load), served by the real sync server. Budgets and the pre-wave baseline:
+  app/test/perf-budget.json; a metric fails above budget + 20 % (`PERF_TOLERANCE`). Behaviour tests: test/perf-w11p.smoke.js (W11P-01…07).
+- **Languages load on demand.** The page carries English only (js/i18n.js). js/i18n-extra.js fetches `locales/<code>.json`; where the
+  page cannot fetch its own files (file://, fetch refused) it loads `locales/<code>.js` (generated by `node scripts/i18n-embed.js`, which
+  also keeps the `ix-catalogues` block = `CATS.__fetch/__script` current; `--check` in tests). The builds fetch only and do not ship the
+  .js copies. `I18nX.preload()`: core.js initBackend waits (≤ 4 s) for the saved language before `S.ready`, so the first screen is in
+  that language; localStorage `trellis-lang-v1` (per device, a hint only) starts loading last time's language while the page loads.
+  New UI strings still go into app/locales/*.json; nothing else changes for modules.
+- **Render passes**: `render` / `renderBody` / `renderSide` / `renderDrawer` run as one pass; `all()` (core.js `ALL_MEMO`) scans
+  `S.tasks` once per pass and returns a copy per call; `saveTask`, `createTask`, `trashTask`-style writes, `applySnapshot`,
+  `inAllWorkspaces` drop the scan. `counts()` is computed once per pass. Code that mutates `S.tasks` in place *during* a render and
+  reads `all()` again in the same pass must go through those functions.
+- **Windowed lists**: inside `renderBody`, `rowHTML` returns full rows for the first 150 rows (and the open task) and light rows after
+  that: `<div class="row w11p-ph" data-act="open" data-id>` with the title. Boards (js/ui-project.js cards), tables (ui-project.js,
+  js/appflowy-db.js grids) and the Pages sidebar tree use `W11P.win(items, render, {kind: "card"|"tr"|"nav", keep})` (lists of more
+  than 1.5× the limit only). Light items become full when near the screen (IntersectionObserver, one target in 8), when the keyboard
+  lands on them (`kbMove`) or get focus; `W11P.hydrateAll()` fills every one (tests, printing). Code that walks `.row[data-id]` sees
+  every task; code that needs a row's inner controls on a far row should call `W11P.hydrate(el)` first. Rows and cards use
+  `content-visibility: auto`.
+- **Other fixes**: js/appflowy-pages.js page tree in one pass (was O(n²): 25 s with 5,000 notes); js/zettel.js `index()` reused within
+  a task (`ZK.ixCool()` ends it; AFP writes call it); slip-box graphs over 600 notes are laid out in a Web Worker
+  (`W11P.layoutAsync`, main-thread fallback), with a provisional 8-iteration layout first; Date#toLocale*String formatters cached
+  (js/i18n-extra.js); js/wave6-ui.js placeholder fitting no longer forces a layout on wide windows.
+- **Sync**: server `mergeSnapshots` compares records without building sorted JSON (`sameStable`) and answers `upToDate: true` when its
+  merged copy equals the upload; the clients (wave5-data.js, sync-selfhosted.js, platform.js) then skip downloading the snapshot.
+  js/sync.js memoises each record's JSON during one merge.
+- **Upload at once while live** (TickTick #123): with the wave-10 live channel connected (`W10D.push.state === "live"`), local writes
+  (`persistTask/Project/Page/Settings`, not those made by `applySnapshot` or a sync) start a sync 1.5 s after the last one; at least
+  1.5 s (or 2× the last sync's duration) between uploads; tracked-time saves from the timer wait up to 60 s; a sync started by anything
+  else carries pending edits. Per device off switch: `W11P.setLiveUpload(false)` (device meta `w11pLiveUpload: false`). State:
+  `W11P.upload` {pending, runs, edits, lastMs, lastWhy}.
+

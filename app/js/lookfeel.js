@@ -128,6 +128,8 @@ const LF = (() => {
   }
 
   /* ---------- sidebar regrouping (wraps renderSide) ---------- */
+  /* closest shapes among Trellis's own icons (no proprietary icon sets) */
+  const ICON_SWAP = { things: { today: "star", someday: "archive", history: "done" }, mstodo: { important: "star", planned: "cal", all: "list" }, omnifocus: { forecast: "cal", important: "star", contexts: "tag" }, todoist: { filters: "tag" } };
   const folded = () => (typeof lpGet === "function" ? lpGet("lfFolded", {}) : {}) || {};
   function regroupSide() {
     const side = typeof document !== "undefined" && document.getElementById("side"); if (!side) return;
@@ -150,6 +152,7 @@ const LF = (() => {
       if (last && last.parentElement === side) last.after(g); else side.prepend(g);
       last = g;
     });
+    const sw = ICON_SWAP[m]; if (sw && typeof ICONS !== "undefined") Object.keys(sw).forEach(route => { const b = navOf(route); const svg = b && b.querySelector("svg.i"); if (svg && ICONS[sw[route]]) svg.innerHTML = ICONS[sw[route]]; });
     side.querySelectorAll(":scope > .nav-group:not(.lf-group)").forEach(g => { if (!g.querySelector(".nav, .pnav, .area-name, [data-route]")) g.classList.add("lf-empty"); });
   }
   if (typeof renderSide === "function") renderSide = (orig => function () { // eslint-disable-line no-global-assign

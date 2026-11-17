@@ -301,7 +301,9 @@ const TrellisPlatform = (() => {
         const SS = capPlugin("SecureStoragePlugin"); if (SS) { try { return (await SS.get({ key: k })).value; } catch (x) { return null; } }
         const P = capPlugin("Preferences"); if (P) return (await P.get({ key: "secret:" + k })).value || null;
       } catch (x) { return null; }
-      try { return W.localStorage.getItem("trellis-secret:" + k); } catch (x) { return null; }
+      // browser / PWA: AES-GCM vault with a non-extractable IndexedDB key (js/rtc-safe.js), never plain localStorage
+      if (W.TrellisVault) return W.TrellisVault.get("pf:" + k);
+      return null;
     },
     async set(k, v) {
       if (v == null || v === "") return this.del(k);
@@ -310,7 +312,7 @@ const TrellisPlatform = (() => {
       if (e.tauri) return invoke("secret_set", { key: k, value: v });
       const SS = capPlugin("SecureStoragePlugin"); if (SS) return SS.set({ key: k, value: v });
       const P = capPlugin("Preferences"); if (P) return P.set({ key: "secret:" + k, value: v });
-      try { W.localStorage.setItem("trellis-secret:" + k, v); } catch (x) {}
+      if (W.TrellisVault) return W.TrellisVault.set("pf:" + k, v);
     },
     async del(k) {
       k = WS_NS + k;
@@ -320,7 +322,8 @@ const TrellisPlatform = (() => {
         const SS = capPlugin("SecureStoragePlugin"); if (SS) return await SS.remove({ key: k });
         const P = capPlugin("Preferences"); if (P) return await P.remove({ key: "secret:" + k });
       } catch (x) {}
-      try { W.localStorage.removeItem("trellis-secret:" + k); } catch (x) {}
+      try { W.localStorage.removeItem("trellis-secret:" + k); } catch (x) {} // a plain copy from before the vault
+      if (W.TrellisVault) return W.TrellisVault.del("pf:" + k);
     },
   };
 
@@ -629,6 +632,7 @@ const TrellisPlatform = (() => {
       const TSy = syncNs();
       if (TSy && typeof TSy.getCodec === "function" && TSy.getCodec().on) return TSy.runServerSync({ client: c, local, since: ctx.since, now: ctx.now }); // encrypted: merge on the device
       const pushed = await c.push(local);
+      if (pushed && pushed.upToDate === true) return { merged: local, stats: pushed.stats }; // the server's copy is what we sent (wave 11)
       const remote = unwrapSnap(await c.pull());
       if (!remote) return { merged: local, stats: pushed && pushed.stats };
       return syncFn("runProvider") ? { remoteSnapshot: remote, stats: pushed && pushed.stats } : { merged: mergeAll(local, [remote]), stats: pushed && pushed.stats };

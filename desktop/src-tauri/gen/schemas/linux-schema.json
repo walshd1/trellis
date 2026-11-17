@@ -345,6 +345,354 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the autostart_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-autostart-get",
+          "markdownDescription": "Enables the autostart_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the autostart_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-autostart-set",
+          "markdownDescription": "Enables the autostart_set command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the bookmark_open_path command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-bookmark-open-path",
+          "markdownDescription": "Enables the bookmark_open_path command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the bookmark_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-bookmark-run",
+          "markdownDescription": "Enables the bookmark_run command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the capture_forward command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-capture-forward",
+          "markdownDescription": "Enables the capture_forward command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the capture_server_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-capture-server-start",
+          "markdownDescription": "Enables the capture_server_start command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the capture_server_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-capture-server-status",
+          "markdownDescription": "Enables the capture_server_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the capture_server_stop command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-capture-server-stop",
+          "markdownDescription": "Enables the capture_server_stop command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the deep_link_initial command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-deep-link-initial",
+          "markdownDescription": "Enables the deep_link_initial command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the fetch_ics command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-fetch-ics",
+          "markdownDescription": "Enables the fetch_ics command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the http_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-http-request",
+          "markdownDescription": "Enables the http_request command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the notify command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-notify",
+          "markdownDescription": "Enables the notify command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the oauth_loopback command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-oauth-loopback",
+          "markdownDescription": "Enables the oauth_loopback command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_capture_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-capture-window",
+          "markdownDescription": "Enables the open_capture_window command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-url",
+          "markdownDescription": "Enables the open_url command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the secret_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-secret-delete",
+          "markdownDescription": "Enables the secret_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the secret_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-secret-get",
+          "markdownDescription": "Enables the secret_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the secret_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-secret-set",
+          "markdownDescription": "Enables the secret_set command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_reminders command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-reminders",
+          "markdownDescription": "Enables the set_reminders command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the shortcut_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-shortcut-get",
+          "markdownDescription": "Enables the shortcut_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the shortcut_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-shortcut-set",
+          "markdownDescription": "Enables the shortcut_set command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the show_main_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-show-main-window",
+          "markdownDescription": "Enables the show_main_window command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_folder_clear command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-folder-clear",
+          "markdownDescription": "Enables the sync_folder_clear command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_folder_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-folder-get",
+          "markdownDescription": "Enables the sync_folder_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_folder_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-folder-list",
+          "markdownDescription": "Enables the sync_folder_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_folder_pick command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-folder-pick",
+          "markdownDescription": "Enables the sync_folder_pick command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_folder_read command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-folder-read",
+          "markdownDescription": "Enables the sync_folder_read command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_folder_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-folder-remove",
+          "markdownDescription": "Enables the sync_folder_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_folder_write command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-folder-write",
+          "markdownDescription": "Enables the sync_folder_write command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the autostart_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-autostart-get",
+          "markdownDescription": "Denies the autostart_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the autostart_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-autostart-set",
+          "markdownDescription": "Denies the autostart_set command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the bookmark_open_path command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-bookmark-open-path",
+          "markdownDescription": "Denies the bookmark_open_path command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the bookmark_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-bookmark-run",
+          "markdownDescription": "Denies the bookmark_run command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the capture_forward command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-capture-forward",
+          "markdownDescription": "Denies the capture_forward command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the capture_server_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-capture-server-start",
+          "markdownDescription": "Denies the capture_server_start command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the capture_server_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-capture-server-status",
+          "markdownDescription": "Denies the capture_server_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the capture_server_stop command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-capture-server-stop",
+          "markdownDescription": "Denies the capture_server_stop command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the deep_link_initial command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-deep-link-initial",
+          "markdownDescription": "Denies the deep_link_initial command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the fetch_ics command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-fetch-ics",
+          "markdownDescription": "Denies the fetch_ics command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the http_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-http-request",
+          "markdownDescription": "Denies the http_request command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the notify command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-notify",
+          "markdownDescription": "Denies the notify command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the oauth_loopback command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-oauth-loopback",
+          "markdownDescription": "Denies the oauth_loopback command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_capture_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-capture-window",
+          "markdownDescription": "Denies the open_capture_window command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-url",
+          "markdownDescription": "Denies the open_url command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the secret_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-secret-delete",
+          "markdownDescription": "Denies the secret_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the secret_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-secret-get",
+          "markdownDescription": "Denies the secret_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the secret_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-secret-set",
+          "markdownDescription": "Denies the secret_set command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_reminders command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-reminders",
+          "markdownDescription": "Denies the set_reminders command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the shortcut_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-shortcut-get",
+          "markdownDescription": "Denies the shortcut_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the shortcut_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-shortcut-set",
+          "markdownDescription": "Denies the shortcut_set command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the show_main_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-show-main-window",
+          "markdownDescription": "Denies the show_main_window command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_folder_clear command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-folder-clear",
+          "markdownDescription": "Denies the sync_folder_clear command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_folder_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-folder-get",
+          "markdownDescription": "Denies the sync_folder_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_folder_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-folder-list",
+          "markdownDescription": "Denies the sync_folder_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_folder_pick command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-folder-pick",
+          "markdownDescription": "Denies the sync_folder_pick command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_folder_read command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-folder-read",
+          "markdownDescription": "Denies the sync_folder_read command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_folder_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-folder-remove",
+          "markdownDescription": "Denies the sync_folder_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_folder_write command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-folder-write",
+          "markdownDescription": "Denies the sync_folder_write command without any pre-configured scope."
+        },
+        {
           "description": "This permission set configures if your\napplication can enable or disable auto\nstarting the application on boot.\n\n#### Granted Permissions\n\nIt allows all to check, enable and\ndisable the automatic start on boot.\n\n\n#### This default permission set includes:\n\n- `allow-enable`\n- `allow-disable`\n- `allow-is-enabled`",
           "type": "string",
           "const": "autostart:default",

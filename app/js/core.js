@@ -209,7 +209,13 @@ async function initBackend() {
   clearTimeout(timer);
   S.tasks = data.tasks || {}; S.projects = data.projects || {}; S.pages = data.pages || {}; S.settings = Object.assign(defaultSettings(), data.settings || {});
   migrateDefaults(data.settings);
-  // Interface language: wait (briefly) for the saved language's catalogue so the first screen is not English (js/i18n-extra.js).
+  // Interface language: wait (briefly) for the saved language's catalogue so the first screen is not English (js/i18n-extra.js
+  // loads it on demand; wave 11). With a fast store the page may still be loading its scripts here: then wait for them first,
+  // but only when the language is not English.
+  const wantLang = S.settings.language && S.settings.language !== "auto" ? S.settings.language : (typeof navigator !== "undefined" && navigator.language) || "en";
+  if (!/^en\b/i.test(wantLang) && typeof I18nX === "undefined" && typeof document !== "undefined" && document.readyState === "loading") {
+    await new Promise(r => { const done = () => { document.removeEventListener("DOMContentLoaded", done); window.removeEventListener("trellis-i18nx", done); r(); }; document.addEventListener("DOMContentLoaded", done); window.addEventListener("trellis-i18nx", done); });
+  }
   if (typeof I18nX !== "undefined" && I18nX.preload) { try { await I18nX.preload(); } catch (e) { /* English */ } }
   // Start page (Settings → General, or a saved filter set as home): apply once saved settings are known, unless the
   // app was opened with a hash or the user has already navigated.

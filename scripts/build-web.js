@@ -45,11 +45,15 @@ const TARGETS = {
 const ALIASES = { android: "mobile", ios: "mobile" };
 
 /* ---------- vendored libraries ---------- */
+// integrity: SHA-384 (SRI) of the exact pinned file, the same value app/index.html carries on the CDN <script> tag.
+// ensureVendor refuses a copy (node_modules or CDN) that doesn't match (red-team SUP-03; test/redteam-client.smoke.js RTC-03).
 const VENDOR = [
-  { pkg: "sortablejs", version: "1.15.2", file: "Sortable.min.js", from: "Sortable.min.js" },
-  { pkg: "marked", version: "12.0.2", file: "marked.min.js", from: "marked.min.js" },
-  { pkg: "dompurify", version: "3.1.6", file: "purify.min.js", from: "dist/purify.min.js" },
+  { pkg: "sortablejs", version: "1.15.2", file: "Sortable.min.js", from: "Sortable.min.js", integrity: "sha384-BSxuMLxX+FCbTdYec3TbXlnMGEEM2QXTFdtDaveen71o+jswm2J36+xFqp8k4VHM" },
+  { pkg: "marked", version: "12.0.2", file: "marked.min.js", from: "marked.min.js", integrity: "sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" },
+  { pkg: "dompurify", version: "3.1.6", file: "purify.min.js", from: "dist/purify.min.js", integrity: "sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a" },
 ];
+/** SRI string ("sha384-…") of a buffer. */
+const sri = buf => "sha384-" + crypto.createHash("sha384").update(buf).digest("base64");
 
 /* ======================================================================
    PNG encoder + lattice icon rasteriser
@@ -195,9 +199,14 @@ function buildHTML(fragment, target, extras = {}) {
   let head, body;
   if (isDoc) { const m = fragment.match(/<head[^>]*>([\s\S]*?)<\/head>[\s\S]*?<body[^>]*>([\s\S]*?)<\/body>/i); head = m ? [m[1].trim()] : []; body = m ? m[2].trim() : fragment; head = head.filter(h => !/<meta charset|name="viewport"/i.test(h)); }
   else ({ head, body } = splitFragment(fragment));
-  // Rewrite CDN scripts to vendored copies.
-  body = body.replace(/<script\b([^>]*?)\bsrc="(https?:\/\/[^"]+)"([^>]*)><\/script>/gi, (all, a, src, b) => { const v = vendorSrcFor(src); return v ? `<script${a}src="${v}"${b}></script>` : all; });
-  head = head.map(h => h.replace(/<script\b([^>]*?)\bsrc="(https?:\/\/[^"]+)"([^>]*)><\/script>/gi, (all, a, src, b) => { const v = vendorSrcFor(src); return v ? `<script${a}src="${v}"${b}></script>` : all; }));
+  // Rewrite CDN scripts to vendored copies (their SRI attributes go: ensureVendor checked the bytes against the same hash,
+  // and a CORS-mode request for a file on the app's own custom scheme can fail in the native shells).
+  const noSri = s => s.replace(/\s+integrity="[^"]*"/gi, "").replace(/\s+crossorigin(="[^"]*")?/gi, "");
+  const toVendor = (all, a, src, b) => { const v = vendorSrcFor(src); return v ? `<script${noSri(a)}src="${v}"${noSri(b)}></script>` : all; };
+  body = body.replace(/<script\b([^>]*?)\bsrc="(https?:\/\/[^"]+)"([^>]*)><\/script>/gi, toVendor);
+  head = head.map(h => h.replace(/<script\b([^>]*?)\bsrc="(https?:\/\/[^"]+)"([^>]*)><\/script>/gi, toVendor));
+  // The desktop shell has its own, stricter CSP (desktop/src-tauri/tauri.conf.json); the page's meta CSP is for browsers.
+  if (target === "desktop") head = head.filter(h => !/http-equiv="Content-Security-Policy"/i.test(h));
   const has = f => new RegExp(`src="${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`).test(body);
   // Optional modules from parallel work: make sure builds load them even if index.html doesn't yet.
   if (extras.storage && !has("js/storage.js")) body = body.replace(/(<script\b[^>]*src="js\/core\.js"[^>]*><\/script>)/, `<script src="js/storage.js"></script>\n$1`);
@@ -382,19 +391,27 @@ function download(url) {
     }).on("error", reject);
   });
 }
-/** Make sure app/vendor/ holds every library (from node_modules, else the CDN once). */
-async function ensureVendor(log) {
-  const dir = path.join(APP, "vendor"); fs.mkdirSync(dir, { recursive: true });
-  for (const v of VENDOR) {
+/** Make sure app/vendor/ holds every library (from node_modules, else the CDN once), each matching its pinned SHA-384. */
+async function ensureVendor(log, opts = {}) {
+  const dir = opts.dir || path.join(APP, "vendor"); fs.mkdirSync(dir, { recursive: true });
+  const get = opts.download || download; const list = opts.vendor || VENDOR; const root = opts.root || ROOT;
+  const ok = (buf, v) => !v.integrity || sri(buf) === v.integrity;
+  for (const v of list) {
     const dst = path.join(dir, v.file);
-    const nm = path.join(ROOT, "node_modules", v.pkg, v.from);
-    let ver = null; try { ver = JSON.parse(fs.readFileSync(path.join(ROOT, "node_modules", v.pkg, "package.json"), "utf8")).version; } catch (e) {}
-    if (fs.existsSync(nm) && ver === v.version) {
-      if (!fs.existsSync(dst) || !fs.readFileSync(dst).equals(fs.readFileSync(nm))) { fs.copyFileSync(nm, dst); log(`vendored ${v.pkg}@${v.version} from node_modules`); }
-    } else if (!fs.existsSync(dst)) {
+    const nm = path.join(root, "node_modules", v.pkg, v.from);
+    let ver = null; try { ver = JSON.parse(fs.readFileSync(path.join(root, "node_modules", v.pkg, "package.json"), "utf8")).version; } catch (e) {}
+    const have = fs.existsSync(dst) ? fs.readFileSync(dst) : null;
+    if (have && ok(have, v) && !(fs.existsSync(nm) && ver === v.version && !have.equals(fs.readFileSync(nm)) && ok(fs.readFileSync(nm), v))) continue;
+    if (have && !ok(have, v)) log(`app/vendor/${v.file} doesn't match its pinned SHA-384; replacing it`);
+    let buf = null, from = "";
+    if (fs.existsSync(nm) && ver === v.version) { const b = fs.readFileSync(nm); if (ok(b, v)) { buf = b; from = "node_modules"; } else log(`node_modules/${v.pkg}/${v.from} doesn't match its pinned SHA-384; not used`); }
+    if (!buf) {
       const url = `https://cdn.jsdelivr.net/npm/${v.pkg}@${v.version}/${v.from}`;
-      fs.writeFileSync(dst, await download(url)); log(`vendored ${v.pkg}@${v.version} from ${url}`);
+      const b = await get(url);
+      if (!ok(b, v)) throw new Error(`${url} doesn't match the pinned SHA-384 (${v.integrity}); refusing to vendor it`);
+      buf = b; from = url;
     }
+    fs.writeFileSync(dst, buf); log(`vendored ${v.pkg}@${v.version} from ${from}`);
   }
 }
 /** Wrap the self-hosted sync client (CommonJS or ESM) so it defines window.createSelfHostedProvider. */
@@ -462,7 +479,7 @@ function listFiles(dir, base = dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? listFiles(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name)).split(path.sep).join("/")]);
 }
 
-module.exports = { build, buildHTML, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
+module.exports = { build, buildHTML, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
 
 if (require.main === module) {
   const args = process.argv.slice(2); const oi = args.indexOf("--out"); const out = oi >= 0 ? args.splice(oi, 2)[1] : undefined;

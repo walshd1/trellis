@@ -325,7 +325,7 @@ const W10I = (() => {
   /** Read a plug-in ZIP (manifest.json at the root or inside one top folder) with js/zip.js → {manifest, files}. */
   async function unzipPlugin(bytes, Zip) {
     if (!Zip || !Zip.isZip(bytes)) throw new Error("That file isn't a ZIP archive.");
-    const ents = await Zip.read(bytes);
+    const ents = await Zip.read(bytes, { maxEntries: 200, maxTotal: 4e6, maxEntry: 2e6 }); // zip-bomb caps (wave 11): a plug-in is small
     const names = ents.map(e => e.name);
     let prefix = "";
     if (!names.includes("manifest.json")) { const m = names.find(n => /^[^/]+\/manifest\.json$/.test(n)); if (!m) throw new Error("The ZIP has no manifest.json."); prefix = m.slice(0, m.indexOf("/") + 1); }
@@ -649,7 +649,7 @@ if (typeof module !== "undefined") module.exports = W10I;
     const r = W10I.checkManifest(pkg.manifest, pkg.files, { appVersion: appVersion() });
     if (!r.ok) throw { message: IT("badPkg", "This plug-in can't be installed: {e}", { e: r.errors.join(" ") }) };
     const sha = await W10I.sha256Hex(rawBytes || r.plugin.code);
-    if (wantSha && sha && sha !== wantSha) throw { message: IT("shaBad", "The download doesn't match the catalogue's SHA-256, so it wasn't installed. It may have been changed.") };
+    if (wantSha && sha !== wantSha) throw /* rtc (SUP-01): fail closed when the hash can't be computed */ { message: IT("shaBad", "The download doesn't match the catalogue's SHA-256, so it wasn't installed. It may have been changed.") };
     W.plg.review = Object.assign({}, r.plugin, { warnings: r.warnings, sha, source });
     say("plg", "");
   }

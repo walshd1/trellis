@@ -89,7 +89,7 @@ function startupWeight() {
           const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" }); const p = await ctx.newPage(); watch(p, key); await block(p);
           if (lang) await p.addInitScript(l => { try { if (!localStorage.getItem("trellis-tasks-v1")) localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: {}, settings: { language: l } })); } catch (e) {} }, lang);
           runs.push(await coldStart(p, h.base + "/index.html#inbox"));
-          if (lang && !(await p.evaluate(() => /Eingang/.test(document.querySelector("#side").textContent)))) errors.push(key + ": German sidebar missing after start");
+          if (lang && !(await p.evaluate(() => /Eingang/.test(document.querySelector("#side").textContent)))) errors.push(key + ": German sidebar missing after start " + await p.evaluate(() => JSON.stringify({ lang: I18n.lang, set: S.settings.language, f: Object.keys(I18nX.fetching), side: document.querySelector("#side").textContent.slice(0, 80) })));
           await ctx.close();
         }
         rec(key, median(runs), "median of 3: " + runs.map(Math.round).join(", "));

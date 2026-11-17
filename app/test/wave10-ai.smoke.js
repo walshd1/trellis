@@ -60,6 +60,9 @@ const setupWeb = async (ev, wait, provider, extra = {}) => {
 const MIC = { clock: false, launch: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] }, permissions: ["microphone"] };
 const FONT = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"];
 const haveFont = fs.existsSync(FONT[0]);
+// The app checks the pinned CDN fonts by SRI (red-team SUP-06); this machine's DejaVu stands in for them, so the test tells
+// the page the stand-in's own SHA-384 (W10A.test.fontSri) and the integrity check still runs.
+const SYS_SRI = haveFont ? { R: "sha384-" + require("crypto").createHash("sha384").update(fs.readFileSync(FONT[0])).digest("base64"), B: fs.existsSync(FONT[1]) ? "sha384-" + require("crypto").createHash("sha384").update(fs.readFileSync(FONT[1])).digest("base64") : "" } : null;
 const serveFont = async p => {
   await p.route("https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/**", r => { const bold = /Bold/.test(r.request().url()); const f = FONT[bold ? 1 : 0]; if (!fs.existsSync(f)) return r.abort(); return r.fulfill({ status: 200, headers: { "content-type": "font/ttf", "access-control-allow-origin": "*" }, body: fs.readFileSync(f) }); });
 };
@@ -212,6 +215,7 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
   /* W10A-05 (AppFlowy 125): PDF export embeds a Unicode font, images and table grid lines. */
   await T("W10A-05", async ({ p, ev, wait, ok, go }) => {
     if (!haveFont) { ok(true, "SKIP: no DejaVu Sans on this machine"); return; }
+    await ev(h => { W10A.test.fontSri = h; }, SYS_SRI);
     const id = await ev(png => { W9P.test.noDownload = true; AFP.test.noPrint = true; return AFP.create({ title: "Заметки о поездке", body: `# Привет, мир\n\nΚαλημέρα — **жирный** текст and *italic* Ünïcödé.\n\n![Photo of the tent|50%](${png})\n\n| Item | Количество |\n| --- | --- |\n| Tent | 1 |\n| Спальник | 2 |\n\n- [x] Packed` }).id; }, PNG);
     await go("page-" + id); await p.click('.afp-tools [data-act="afp-more"]'); await wait(150); await p.click('#modalWrap [data-act="w9p-pdf"]'); await wait(1500);
     const info = await ev(() => W10A.test.lastPdf && { font: W10A.test.lastPdf.font, images: W10A.test.lastPdf.images, tables: W10A.test.lastPdf.tables, name: W9P.lastFile && W9P.lastFile.filename, fb: W9P.pdfFallback || 0 });

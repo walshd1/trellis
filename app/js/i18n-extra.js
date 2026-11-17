@@ -49,6 +49,8 @@ const I18nX = (() => {
    *    locales/<code>.js with a script tag (CATS.__script; the builds drop it). Then re-render.
    * Until it arrives (or if it cannot be loaded) strings fall back to English. preload() lets start-up wait for it. */
   const fetching = {};
+  const LANG_HINT = "trellis-lang-v1"; let hinted = null;
+  function rememberLang(code) { if (hinted === code) return; hinted = code; try { if (typeof localStorage !== "undefined") localStorage.setItem(LANG_HINT, code); } catch (e) { /* private mode */ } }
   /** Embedded values escape backslashes and line breaks (scripts/i18n-embed.js esc()). */
   const unesc = v => (v.indexOf("\\") < 0 ? v : v.replace(/\\(\\|n)/g, (m, c) => (c === "n" ? "\n" : "\\")));
   const G = typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : {};
@@ -187,6 +189,7 @@ const I18nX = (() => {
     }
     try { if (typeof S !== "undefined" && S.settings && S.settings.weekStartAuto) { const ws = weekStartFor(loc); if (S.settings.weekStart !== ws) S.settings.weekStart = ws; } } catch (e) { /* settings not loaded */ }
     applied = code + "|" + loc;
+    if (typeof S !== "undefined" && S && S.ready) rememberLang(code);
     if (changed) pendingFull = true;
     return changed;
   }
@@ -367,6 +370,9 @@ const I18nX = (() => {
 
   // Apply at load (settings may not be loaded yet; render() re-checks every time).
   try { sync(); } catch (e) { /* */ }
+  // Wave 11: the language this device showed last time starts loading now, while the rest of the page loads, so start-up
+  // (core.js → preload()) seldom waits for it. Per device (localStorage), only a hint: the settings still decide.
+  try { const last = typeof localStorage !== "undefined" ? localStorage.getItem(LANG_HINT) : null; if (last && last !== "en" && CODES.includes(last)) ensure(last); } catch (e) { /* no storage */ }
 
   /** Wall-clock now in the Settings time zone (cached per second). */
   function wallNowTz() {
@@ -382,3 +388,5 @@ function tzWallNow() { return I18nX.wallNowTz(); }
 /** Language picker for Settings → Appearance (js/parity.js). */
 function ixLangPickerHTML() { return I18nX.pickerHTML(); }
 if (typeof module !== "undefined") module.exports = I18nX;
+// core.js may be waiting for this script before the first screen (a language other than English; wave 11)
+try { if (typeof window !== "undefined" && typeof Event === "function") window.dispatchEvent(new Event("trellis-i18nx")); } catch (e) { /* */ }

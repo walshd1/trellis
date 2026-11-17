@@ -209,8 +209,9 @@ const T = async (id, fn, o = {}) => {
     // share it with my devices (two clicks), then act as another device: it does not run until allowed there
     await go("settings/integrations");
     await p.click('[data-act="w5b-plg-share"]'); await wait(100); await p.click('[data-act="w5b-plg-share"]'); await wait(200);
-    const sh = await ev(() => S.settings.syncedPlugins.map(x => x.name + ":" + (x.hash === W5B.fnv(x.code))));
-    ok(JSON.stringify(sh) === '["Errand helper:true"]', "shared copy is in settings.syncedPlugins (synced)");
+    // red-team fix (WEB-01 / SUP-01): the shared copy is labelled with the SHA-256 of its code, not the 32-bit FNV hash
+    const sh = await ev(async () => { const out = []; for (const x of S.settings.syncedPlugins) out.push(x.name + ":" + (x.hash === "sha256:" + await TrellisSafe.sha256Hex(x.code))); return out; });
+    ok(JSON.stringify(sh) === '["Errand helper:true"]', "shared copy is in settings.syncedPlugins (synced), labelled with its SHA-256");
     const pid = await ev(() => { const s = JSON.parse(localStorage.getItem("trellis-plugins-v1")); const id = s.list[0].id; s.list = []; localStorage.setItem("trellis-plugins-v1", JSON.stringify(s)); OrgPlugins.sync(); return id; });
     await go("settings/integrations");
     ok(!(await ev(id => !!OrgPlugins.running[id], pid)), "on a device that has not allowed it, the shared plug-in does not run");

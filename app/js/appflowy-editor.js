@@ -46,6 +46,13 @@
     katexCss: "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css",
     mermaid: "https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"
   };
+  /* rtc (SUP-03 / SUP-06): SHA-384 of the exact pinned files (SRI); a file that doesn't match is refused by the browser and
+     the feature falls back (built-in MathML, "diagram preview unavailable"). */
+  const SRI = {
+    katex: "sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8",
+    katexCss: "sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV",
+    mermaid: "sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr"
+  };
 
   /* ======================================================================
      1. URL SAFETY AND ATTACHMENTS
@@ -126,7 +133,7 @@
   function loadScript(key, url) {
     if (loaders[key]) return loaders[key];
     loaders[key] = new Promise(res => {
-      try { const s = document.createElement("script"); s.src = url; s.async = true; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s); setTimeout(() => res(false), 15000); } catch (e) { res(false); }
+      try { const s = document.createElement("script"); if (SRI[key]) { s.integrity = SRI[key]; s.crossOrigin = "anonymous"; } else if (/^https?:/i.test(url)) { res(false); return; } s.src = url; s.async = true; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s); setTimeout(() => res(false), 15000); } catch (e) { res(false); }
     });
     return loaders[key];
   }
@@ -134,7 +141,7 @@
     if (window.katex || AFE.noCdn) return;
     loadScript("katex", CDN.katex).then(ok => {
       if (!ok || !window.katex) return;
-      try { if (!$1('link[data-afe="katex"]')) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = CDN.katexCss; l.dataset.afe = "katex"; document.head.appendChild(l); } } catch (e) {}
+      try { if (!$1('link[data-afe="katex"]')) { const l = document.createElement("link"); l.rel = "stylesheet"; l.integrity = SRI.katexCss; l.crossOrigin = "anonymous"; l.href = CDN.katexCss; l.dataset.afe = "katex"; document.head.appendChild(l); } } catch (e) {}
       $all(".afe-math, .afe-imath").forEach(el => { const tex = el.dataset.tex || (el.dataset.md || "").replace(/^\$+|\$+$/g, ""); el.innerHTML = mathHTML(tex, el.classList.contains("afe-math")); });
     });
   }
@@ -1454,7 +1461,7 @@
     if (!st.float) {
       const el = document.createElement("div"); el.className = "afe-float afe-ui"; el.setAttribute("role", "toolbar"); el.setAttribute("aria-label", IT("floatBar", "Format selection"));
       const b = (v, l, n) => `<button type="button" class="afe-fb" data-fv="${v}" title="${E(n)}" aria-label="${E(n)}">${l}</button>`;
-      el.innerHTML = `<select class="afe-turn" aria-label="${E(IT("turnInto", "Turn into"))}"><option value="">${E(IT("turnInto", "Turn into"))}</option>${TURN.map(([k]) => `<option value="${k}">${E(turnLabel(k))}</option>`).join("")}</select>${b("bold", "<b>B</b>", IT("bold", "Bold") + " (Ctrl+B)")}${b("italic", "<i>I</i>", IT("italic", "Italic") + " (Ctrl+I)")}${b("underline", "<u>U</u>", IT("underline", "Underline") + " (Ctrl+U)")}${b("strike", "<s>S</s>", IT("strike", "Strikethrough") + " (Ctrl+Shift+S)")}${b("code", "&lt;/&gt;", IT("code", "Inline code") + " (Ctrl+E)")}${b("link", "🔗", IT("link", "Link") + " (Ctrl+K)")}${b("imath", "∑", IT("slash.imath", "Inline formula"))}${b("hl", "<mark>H</mark>", IT("highlight", "Highlight") + " (Ctrl+Shift+H)")}${b("color", '<span class="afe-c-red">A</span>', IT("colors", "Colours"))}${b("al-left", ALIGN_SVG.left, IT("align.left", "Align left"))}${b("al-center", ALIGN_SVG.center, IT("align.center", "Align centre"))}${b("al-right", ALIGN_SVG.right, IT("align.right", "Align right"))}`;
+      el.innerHTML = `<select class="afe-turn" aria-label="${E(IT("turnInto", "Turn into"))}"><option value="">${E(IT("turnInto", "Turn into"))}</option>${TURN.map(([k]) => `<option value="${k}">${E(turnLabel(k))}</option>`).join("")}</select>${b("bold", "<b>B</b>", IT("bold", "Bold") + " (Ctrl+B)")}${b("italic", "<i>I</i>", IT("italic", "Italic") + " (Ctrl+I)")}${b("underline", "<u>U</u>", IT("underline", "Underline") + " (Ctrl+U)")}${b("strike", "<s>S</s>", IT("strike", "Strikethrough") + " (Ctrl+Shift+S)")}${b("code", "&lt;/&gt;", IT("code", "Inline code") + " (Ctrl+E)")}${b("link", "🔗", IT("link", "Link") + " (Ctrl+K)")}${b("imath", "∑", IT("slash.imath", "Inline formula"))}${b("hl", "<mark>H</mark>", IT("highlight", "Highlight") + " (Ctrl+Shift+H)")}${b("color", '<span class="afe-c-red">A</span>', IT("colors", "Colours"))}${b("al-left", ALIGN_SVG.left, IT("balign.left", "Align left"))}${b("al-center", ALIGN_SVG.center, IT("balign.center", "Align centre"))}${b("al-right", ALIGN_SVG.right, IT("balign.right", "Align right"))}`;
       st.wrap.appendChild(el); st.float = el;
     }
     const rect = r.getBoundingClientRect(); posIn(st, st.float, rect, true);
@@ -1547,7 +1554,7 @@
     if (textual) TURN.forEach(([k]) => items.push({ icon: "↻", label: IT("turnIntoX", "Turn into: {name}", { name: turnLabel(k) }), v: "turn:" + k }));
     items.push({ icon: "⧉", label: IT("duplicate", "Duplicate"), v: "dup" }, { icon: "🗑", label: IT("delete", "Delete"), v: "del" }, { icon: "🔗", label: IT("copyLink", "Copy link to block"), v: "link" }, { icon: "↑", label: IT("moveUp", "Move up"), v: "up" }, { icon: "↓", label: IT("moveDown", "Move down"), v: "down" });
     if (textual) { items.push({ icon: "A", label: IT("colors", "Colours") + "…", v: "color" }); [["auto", "Text direction: automatic"], ["ltr", "Text direction: left to right"], ["rtl", "Text direction: right to left"]].forEach(([d, l]) => items.push({ icon: d === "rtl" ? "⇠" : d === "ltr" ? "⇢" : "⇄", label: IT("dir." + d, l), v: "dir:" + d })); }
-    if (/^(P|H[1-6])$/.test(blk.tagName)) [["left", "Align left", "⇤"], ["center", "Align centre", "↔"], ["right", "Align right", "⇥"]].forEach(([a, l, icon]) => items.push({ icon, label: IT("align." + a, l), v: "align:" + a }));
+    if (/^(P|H[1-6])$/.test(blk.tagName)) [["left", "Align left", "⇤"], ["center", "Align centre", "↔"], ["right", "Align right", "⇥"]].forEach(([a, l, icon]) => items.push({ icon, label: IT("balign." + a, l), v: "align:" + a }));
     const m = openMenu(st, "block", items, { label: IT("blockMenu", "Block menu"), onPick: it => blockAction(st, blk, it.v) });
     posIn(st, m.el, (st.hb || blk).getBoundingClientRect()); m.el.classList.add("afe-block-menu");
   }
@@ -1577,7 +1584,13 @@
   /** Top-level paragraphs / headings the selection touches (for the floating toolbar's align buttons). */
   function selBlocks(st) {
     const r = selRange(st.ed); if (!r) return []; const out = [];
-    $all("p, h1, h2, h3, h4, h5, h6", st.ed).forEach(el => { if (!el.closest(".afe-ui") && r.intersectsNode(el)) out.push(el); });
+    const edge = (el, atEnd) => { const x = document.createRange(); x.selectNodeContents(el); if (atEnd) x.setEnd(r.endContainer, r.endOffset); else x.setStart(r.startContainer, r.startOffset); return !x.toString(); };
+    $all("p, h1, h2, h3, h4, h5, h6", st.ed).forEach(el => {
+      if (el.closest(".afe-ui") || !r.intersectsNode(el)) return;
+      if (!r.collapsed && el.contains(r.endContainer) && !el.contains(r.startContainer) && edge(el, true)) return; // a triple-click selection ends at the start of the next block
+      if (!r.collapsed && el.contains(r.startContainer) && !el.contains(r.endContainer) && edge(el, false)) return;
+      out.push(el);
+    });
     return out;
   }
 

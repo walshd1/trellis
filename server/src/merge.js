@@ -56,6 +56,23 @@ function stable(v) {
   return JSON.stringify(v === undefined ? null : v);
 }
 
+/** stable(a) === stable(b), without building the strings (wave 11 perf: a no-op upload of 10,000 tasks compared every record
+    as sorted JSON, ~0.5 s per request). Same rules: key order ignored, undefined compares as null, primitives as JSON. */
+function sameStable(a, b, d = 0) {
+  if (a === b) return true;
+  if (d > 200) return stable(a) === stable(b);
+  const aa = Array.isArray(a), ba = Array.isArray(b);
+  if (aa || ba) { if (!aa || !ba || a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (!sameStable(a[i], b[i], d + 1)) return false; return true; }
+  const oa = isObj(a), ob = isObj(b);
+  if (oa || ob) {
+    if (!oa || !ob) return false;
+    const ka = Object.keys(a); if (ka.length !== Object.keys(b).length) return false;
+    for (const k of ka) { if (!Object.prototype.hasOwnProperty.call(b, k) || !sameStable(a[k], b[k], d + 1)) return false; }
+    return true;
+  }
+  return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+}
+
 function makeClock(now) {
   const limit = now + SKEW_MS;
   const clamped = new Set();
@@ -117,7 +134,7 @@ function mergeRecords(A, B, tombstones, clock, kind, stats) {
     const a = A && A[id], b = B && B[id];
     let rec;
     if (a && b) {
-      const same = stable(a) === stable(b);
+      const same = sameStable(a, b);
       rec = same ? a : pickWinner(a, b, clock) === "a" ? a : b;
       if (!same && kind === "tasks") rec = withTime(rec, rec === a ? b : a);
       if (!same) { stats.conflicts++; stats.conflictIds.push(id); }
@@ -229,7 +246,7 @@ function diffStats(base, merged, kind, stats) {
   for (const [id, r] of Object.entries(merged)) {
     const prev = B[id];
     if (!prev) { if (!r.deletedAt) stats[kind + "Added"]++; continue; }
-    if (stable(prev) === stable(r)) continue;
+    if (sameStable(prev, r)) continue;
     if (r.deletedAt && !prev.deletedAt) stats[kind + "Deleted"]++;
     else stats[kind + "Updated"]++;
   }
@@ -334,12 +351,15 @@ function mergeSnapshots(a, b, opts = {}) {
   };
   for (const col of ["tasks", "projects", "pages"]) {
     const A = isObj(a[col]) ? a[col] : {}, B = isObj(b[col]) ? b[col] : {};
-    for (const id of Object.keys(A)) if (B[id] && stable(A[id]) !== stable(B[id])) { stats.conflicts++; if (stats.conflictIds.length < 50) stats.conflictIds.push(id); }
+    for (const id of Object.keys(A)) if (B[id] && !sameStable(A[id], B[id])) { stats.conflicts++; if (stats.conflictIds.length < 50) stats.conflictIds.push(id); }
   }
   diffStats(a.tasks, snapshot.tasks || {}, "tasks", stats);
   diffStats(a.projects, snapshot.projects || {}, "projects", stats);
   diffStats(a.pages, snapshot.pages || {}, "pages", stats);
-  return { snapshot, stats, engine: "trellis-app" };
+  // upToDate: the merged copy holds exactly the uploaded data, so the uploader needs nothing back (wave 11 perf: it can skip
+  // downloading the whole snapshot again after a no-op or local-only sync)
+  const upToDate = ["tasks", "projects", "pages", "tombstones", "settings", "settingsMeta", "settingsTombstones"].every(k => sameStable(isObj(snapshot[k]) ? snapshot[k] : {}, isObj(b[k]) ? b[k] : {}));
+  return { snapshot, stats, engine: "trellis-app", upToDate };
 }
 
 /** Shape validation for an uploaded snapshot. Returns an error string or null. */

@@ -648,7 +648,7 @@ if (typeof module !== "undefined") module.exports = W10I;
     const r = W10I.checkManifest(pkg.manifest, pkg.files, { appVersion: appVersion() });
     if (!r.ok) throw { message: IT("badPkg", "This plug-in can't be installed: {e}", { e: r.errors.join(" ") }) };
     const sha = await W10I.sha256Hex(rawBytes || r.plugin.code);
-    if (wantSha && sha && sha !== wantSha) throw { message: IT("shaBad", "The download doesn't match the catalogue's SHA-256, so it wasn't installed. It may have been changed.") };
+    if (wantSha && sha !== wantSha) throw /* rtc (SUP-01): fail closed when the hash can't be computed */ { message: IT("shaBad", "The download doesn't match the catalogue's SHA-256, so it wasn't installed. It may have been changed.") };
     W.plg.review = Object.assign({}, r.plugin, { warnings: r.warnings, sha, source });
     say("plg", "");
   }

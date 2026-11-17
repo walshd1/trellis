@@ -132,3 +132,67 @@ test("SEC-L05 CalDAV inputs: iCalendar nesting, component and line caps (413), X
     assert.equal(pf.status, 207); assert.ok(!(await pf.text()).includes("aaaaaaaaaa"), "entities are never expanded");
   } finally { await h.close(); }
 });
+
+/* ---- red team SRV-01 / SRV-02 / item ceiling (wave 11) ---- */
+const crypto = require("node:crypto");
+const dirBytes = d => { let n = 0; if (!fs.existsSync(d)) return 0; for (const f of fs.readdirSync(d, { recursive: true })) { const p = path.join(d, String(f)); const st = fs.statSync(p); if (st.isFile()) n += st.size; } return n; };
+
+test("SEC-L06 one storage budget per namespace over attachments, capture audio and blobs; concurrent uploads can't pass it (SRV-01)", async () => {
+  const MB = 1024 * 1024;
+  const h = await startApp({ TRELLIS_SYNC_STORAGE_QUOTA_BYTES: String(MB), TRELLIS_SYNC_MAX_ATTACHMENT_BYTES: String(4 * MB) });
+  try {
+    const ns = crypto.createHash("sha256").update(TOKEN_A).digest("hex");
+    const att = path.join(h.dataDir, ns, "attachments");
+    // 8 concurrent 512 kB blob uploads against a 1 MB budget (the red team's blob_toctou.py stored 4 MB)
+    const bodies = Array.from({ length: 8 }, () => crypto.randomBytes(512 * 1024));
+    const codes = await Promise.all(bodies.map(b => h.api("PUT", "/v1/attachments/blobs/" + crypto.createHash("sha256").update(b).digest("hex"), { raw: b, headers: { "Content-Type": "application/octet-stream" } }).then(r => r.status)));
+    assert.equal(codes.filter(c => c === 201).length, 2, codes.join(","));
+    assert.ok(codes.filter(c => c === 507).length === 6, codes.join(","));
+    assert.ok(dirBytes(att) <= MB, `stored ${dirBytes(att)} bytes`);
+    // ordinary attachments and capture audio count toward the same budget
+    assert.equal((await h.api("PUT", "/v1/attachments/x.bin", { raw: crypto.randomBytes(1000), headers: { "Content-Type": "application/octet-stream" } })).status, 507);
+    const cap = await h.api("POST", "/v1/capture-tokens", { body: { label: "phone" } });
+    const fd = new FormData(); fd.append("text", "voice"); fd.append("audio", new Blob([crypto.randomBytes(2000)], { type: "audio/mp4" }), "a.m4a");
+    const r = await fetch(h.base + "/v1/capture", { method: "POST", headers: { Authorization: "Bearer " + cap.json.token }, body: fd });
+    assert.equal(r.status, 507, "capture-only tokens can't fill the disk either");
+    // deleting frees the budget again; concurrent attachment PUTs are held to it too
+    const blob0 = fs.readdirSync(path.join(att, "blobs")).filter(f => !f.endsWith(".tmp"))[0];
+    assert.equal((await h.api("DELETE", "/v1/attachments/blobs/" + blob0)).status, 200);
+    const puts = await Promise.all(Array.from({ length: 6 }, (_, i) => h.api("PUT", `/v1/attachments/f${i}.bin`, { raw: crypto.randomBytes(200 * 1024), headers: { "Content-Type": "application/octet-stream" } }).then(x => x.status)));
+    assert.equal(puts.filter(c => c === 201).length, 2, puts.join(",")); assert.ok(dirBytes(att) <= MB);
+    const u = await h.app.quota.usage(ns); assert.equal(u.reserved, 0); assert.equal(u.used, dirBytes(att), "the running total matches the disk");
+  } finally { await h.close(); }
+});
+
+test("SEC-L07 capture-only tokens add plain Inbox tasks: no quick-add, no new projects, tags or contexts (SRV-02)", async () => {
+  const h = await startApp();
+  try {
+    const cap = await h.api("POST", "/v1/capture-tokens", { body: { label: "phone" } });
+    const r = await h.api("POST", "/v1/capture", { token: cap.json.token, body: { text: "exfil note +NewProjFromCapture @home #urgent !1 tomorrow" } });
+    assert.equal(r.status, 201);
+    assert.equal(r.json.title, "exfil note +NewProjFromCapture @home #urgent !1 tomorrow"); assert.equal(r.json.status, "inbox");
+    assert.equal(r.json.projectId, null); assert.deepEqual(r.json.tags, []); assert.deepEqual(r.json.contexts, []);
+    assert.equal((await h.api("GET", "/v1/projects")).json.total, 0, "no project was created");
+    const api = await h.api("POST", "/v1/api-tokens", { body: { label: "cap", scopes: ["capture"] } });
+    const r2 = await h.api("POST", "/v1/capture", { token: api.json.token, body: { text: "x +AnotherProject" } });
+    assert.equal(r2.json.projectId, null); assert.equal((await h.api("GET", "/v1/projects")).json.total, 0);
+    const full = await h.api("POST", "/v1/capture", { body: { text: "mine +Real" } });
+    assert.ok(full.json.projectId, "the server's own token keeps quick-add");
+  } finally { await h.close(); }
+});
+
+test("SEC-L08 the record ceiling (TRELLIS_SYNC_MAX_ITEMS) holds for capture, e-mail in, incoming webhooks and REST creates", async () => {
+  const h = await startApp({ TRELLIS_SYNC_MAX_ITEMS: "3" });
+  try {
+    for (let i = 0; i < 3; i++) assert.equal((await h.api("POST", "/v1/capture", { body: { text: "t" + i } })).status, 201);
+    assert.equal((await h.api("POST", "/v1/capture", { body: { text: "t4" } })).status, 507);
+    assert.equal((await h.api("POST", "/v1/tasks", { body: { title: "t5" } })).status, 507);
+    const mail = (await h.api("POST", "/v1/email-in")).json.email.path;
+    assert.equal((await h.api("POST", mail, { token: null, body: { subject: "s", text: "b" } })).status, 507);
+    const hook = new URL((await h.api("POST", "/v1/hooks/incoming", { body: { label: "z" } })).json.url).pathname;
+    assert.equal((await h.api("POST", hook, { token: null, body: { title: "from zap" } })).status, 507);
+    assert.equal((await h.api("GET", "/v1/tasks")).json.total, 3, "nothing past the ceiling was written");
+    const t = (await h.api("GET", "/v1/tasks")).json.tasks[0];
+    assert.equal((await h.api("PATCH", "/v1/tasks/" + t.id, { body: { title: "edit" } })).status, 200, "edits still work at the ceiling");
+  } finally { await h.close(); }
+});

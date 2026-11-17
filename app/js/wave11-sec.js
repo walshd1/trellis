@@ -3,8 +3,9 @@
  *
  *  1. One HTML sanitiser for everything rendered from Markdown or HTML (window.TrellisSanitize.html): DOMPurify when it
  *     loaded, then an allow-list walker that also works offline (tags, attributes, URL schemes; data-* only where a caller
- *     allows them, so pasted HTML can't carry the app's own data-act="…" buttons). notesMarkdownHTML (notes, comments, AI
- *     answers and chat, Markdown previews) gets it as a final pass; js/appflowy-pages.js uses it when DOMPurify is missing.
+ *     allows them, so pasted HTML can't carry the app's own data-act="…" buttons); js/appflowy-pages.js uses it when
+ *     DOMPurify is missing. notesMarkdownHTML (notes, comments, AI answers and chat, Markdown previews) gets a final scrub
+ *     (scrubHTML) that removes whatever can act on its own and keeps its renderers' rich markup.
  *  2. A DOM safety net: a MutationObserver strips inline event handlers, javascript:/vbscript:/data:text/html URLs, stray
  *     iframes, <object>/<embed> with unsafe sources, and late <base>/<meta http-equiv> from anything the app renders
  *     (transclusions, link-preview cards, imported Notion / Obsidian pages and plug-in dialogs included). Plug-in frames
@@ -28,7 +29,7 @@
   const DROP = new Set("SCRIPT STYLE IFRAME FRAME FRAMESET OBJECT EMBED APPLET META LINK BASE TITLE HEAD NOSCRIPT NOEMBED NOFRAMES TEMPLATE SVG MATH FORM SELECT TEXTAREA OPTION XMP PLAINTEXT LISTING PORTAL PARAM SOURCE TRACK AUDIO VIDEO CANVAS DIALOG".split(" "));
   const GLOBAL_ATTR = new Set(["class", "title", "dir", "lang", "role", "id"]);
   const TAG_ATTR = { A: ["href", "target", "rel"], IMG: ["src", "alt", "width", "height", "loading"], INPUT: ["type", "checked", "disabled"], TD: ["colspan", "rowspan", "align"], TH: ["colspan", "rowspan", "align", "scope"], OL: ["start", "type"], LI: ["value"], DETAILS: ["open"], BUTTON: ["type", "disabled"], COL: ["span"], TIME: ["datetime"], ABBR: [] };
-  const CTRL = /[\u0000- \u007f-  ᠎ -  　﻿]/g;
+  const CTRL = /[\u0000-\u0020\u007f-\u00a0\u1680\u180e\u2000-\u2029\u205f\u3000\ufeff]/g;
   /** A link target that is safe to keep: http(s), mailto, tel, in-page and relative links, attachment:<id>. */
   function safeLink(u) {
     const s = String(u == null ? "" : u).replace(CTRL, "");
@@ -96,12 +97,22 @@
 
   /* notesMarkdownHTML (js/parity.js) renders notes, comments, AI answers and chat: a final pass over its output keeps the
      in-app links it adds itself ([[task:…]] / [[project:…]] / restore buttons) and nothing else that could act. */
-  const NOTES_DATA = { "data-act": /^(open|nav|md-restore)$/, "data-id": /^[\w-]{1,80}$/, "data-route": /^(project|page)-[\w-]{1,80}$/, "data-v": /^(task|project):[\w-]{1,80}$/ };
-  if (typeof window.notesMarkdownHTML === "function" && !window.notesMarkdownHTML._w11x) {
-    const n0 = window.notesMarkdownHTML;
-    const n1 = function (src) { return sanitizeHTML(n0.apply(this, arguments), { data: NOTES_DATA }); };
-    n1._w11x = true; window.notesMarkdownHTML = n1;
+  /* Its renderers (marked + DOMPurify, the page editor's preview, the slip-box) build rich markup on purpose (players, MathML,
+     cards, mentions, in-app buttons), so this pass removes only what can act on its own: scripts, frames, unsafe objects,
+     event handlers, script URLs, srcdoc, <base> / <meta> / <link>. */
+  function scrubHTML(html) {
+    if (typeof document === "undefined") return String(html == null ? "" : html);
+    const tpl = document.createElement("template"); tpl.innerHTML = String(html == null ? "" : html);
+    tpl.content.querySelectorAll("script, noscript, link, style[media], meta, base, iframe, frame, frameset").forEach(el => el.remove());
+    tpl.content.querySelectorAll(SEL).forEach(fix);
+    return tpl.innerHTML;
   }
+  W.scrubHTML = scrubHTML;
+  const wrapNotes = () => { if (typeof window.notesMarkdownHTML === "function" && !window.notesMarkdownHTML._w11x) {
+    const n0 = window.notesMarkdownHTML;
+    const n1 = function (src) { return scrubHTML(n0.apply(this, arguments)); };
+    n1._w11x = true; window.notesMarkdownHTML = n1;
+  } };
 
   /* ======================================================================
      2. DOM SAFETY NET
@@ -132,7 +143,6 @@
   W.scrub = scrub;
   const mo = new MutationObserver(recs => { for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1) scrub(n); });
   const start = () => { try { scrub(document.body); mo.observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { /* no DOM */ } };
-  if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
 
   /* ======================================================================
      3. SECRET REDACTION
@@ -237,4 +247,8 @@
       if (typeof window.refreshSettings === "function") window.refreshSettings();
     };
   }
+
+  wrapNotes(); // after section 2 (scrubHTML uses its selector)
+  // start the safety net last: it uses the redaction state defined above
+  if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
 })();

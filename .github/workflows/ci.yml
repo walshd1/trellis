@@ -1,5 +1,8 @@
 name: CI
 
+# Wave 11 (security pass): fast jobs on every push (server tests, app unit tests, build-web, secrets scan, dependency
+# audit), and the slow Playwright smoke suites split over parallel shards so no single job runs the ~40-minute suite.
+
 on:
   push:
   pull_request:
@@ -12,46 +15,122 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  server:
+    name: Server tests (Node built-ins only)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The sync server has no runtime or dev dependencies (Node built-ins only), so there is nothing to install or audit.
+      # This step fails if a dependency is ever added, so the policy stays explicit.
+      - name: The server stays dependency-free
+        working-directory: server
+        run: |
+          node -e 'const p=require("./package.json"); const d=Object.keys(Object.assign({}, p.dependencies, p.devDependencies, p.optionalDependencies)); if (d.length) { console.error("server/ must not have dependencies: " + d.join(", ")); process.exit(1); }'
+      - name: Vendored app modules are current
+        working-directory: server
+        run: |
+          node scripts/vendor.js ../app
+          git diff --exit-code -- vendor || (echo "server/vendor is out of date: run 'node scripts/vendor.js ../app' in server/" && exit 1)
+      - name: Server tests (incl. security-*.test.js and ssrf.test.js)
+        working-directory: server
+        run: node --test test/*.test.js
 
+  app-unit:
+    name: App unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - run: npm ci
+      - name: Unit tests (app/test/*.test.js)
+        run: node scripts/run-tests.js --unit
 
-      - name: Install dependencies
-        run: npm ci
-
+  build:
+    name: build-web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-
-      - name: App tests (unit + smoke, includes the PWA platform smoke)
-        run: npm test
-
       - name: Build script tests
-        run: npm run test:build
-
-      - name: Server tests
-        if: hashFiles('server/package.json') != ''
-        working-directory: server
-        run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install; fi
-          npm test
-
+        run: node scripts/build-web.test.js
+      - name: Locale fallback scripts are current
+        run: node scripts/i18n-embed.js --check
       - name: Build the PWA
         run: node scripts/build-web.js pwa
-
       - name: Platform smoke against the built PWA
         run: node app/test/platform.smoke.js
-
       - uses: actions/upload-artifact@v4
         with:
           name: web-pwa
           path: dist/web-pwa
           retention-days: 7
+
+  smoke:
+    name: App smoke tests (shard ${{ matrix.shard }}/6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Smoke tests (Playwright), one shard
+        run: node scripts/run-tests.js --smoke --shard=${{ matrix.shard }}/6
+
+  secrets-scan:
+    name: Secrets scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+      # A second, dependency-free check for the key shapes Trellis itself handles (AI keys, Trellis Sync tokens, webhook
+      # secrets, private keys). Test fixtures use obviously fake values; add real-looking ones only under app/test or
+      # server/test with "test" in the value.
+      - name: Trellis key shapes
+        run: |
+          if git grep -nIE '(sk-ant-api[0-9]{2}-[A-Za-z0-9_-]{40,}|sk-proj-[A-Za-z0-9_-]{40,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|xox[bp]-[0-9]{10,}-[A-Za-z0-9-]{20,}|ghp_[A-Za-z0-9]{36})' -- ':!*.md' ':!app/test/*' ':!server/test/*' ':!node_modules'; then
+            echo "Possible secret committed (see above)"; exit 1
+          fi
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Root devDependencies: Playwright for tests, and marked / DOMPurify / SortableJS, which build-web vendors into the
+      # PWA, desktop and mobile builds (so their advisories matter at runtime). The server has no dependencies (see the
+      # server job). Fails on high or critical advisories.
+      - name: npm audit (root)
+        run: npm audit --audit-level=high
 
   desktop-check:
     runs-on: ubuntu-22.04
