@@ -126,11 +126,34 @@ const I18nX = (() => {
   /* ---------- Intl: default locale for Date/Number toLocale* ---------- */
   let curLoc;
   const noLoc = l => l === undefined || l === null || (Array.isArray(l) && !l.length);
+  /* Wave 11 (js/wave11-perf.js): Date#toLocale*String builds a new Intl.DateTimeFormat on every call (~50 µs), and a list of
+     thousands of rows formats several dates per row. Formatters are cached per locale + options, with the same defaults the
+     built-ins apply (ECMA-402 ToDateTimeOptions); unusual options (dateStyle/timeStyle) and invalid dates take the built-in. */
+  const DTF = new Map();
+  const DATE_F = ["weekday", "year", "month", "day"], TIME_F = ["dayPeriod", "hour", "minute", "second", "fractionalSecondDigits"];
+  function fmtFor(fn, loc, opt) {
+    if (opt != null && typeof opt !== "object") return null;
+    if (opt && (opt.dateStyle || opt.timeStyle)) return null;
+    let key; try { key = fn + "|" + (Array.isArray(loc) ? loc.join(",") : loc === undefined ? "" : String(loc)) + "|" + (opt ? JSON.stringify(opt) : ""); } catch (e) { return null; }
+    let f = DTF.get(key); if (f) return f;
+    const o = Object.assign({}, opt || {}); const has = fs => fs.some(k => o[k] !== undefined);
+    const req = fn === "toLocaleDateString" ? "date" : fn === "toLocaleTimeString" ? "time" : "any";
+    let need = true; if (req !== "time" && has(DATE_F)) need = false; if (req !== "date" && has(TIME_F)) need = false;
+    if (need && req !== "time") { o.year = "numeric"; o.month = "numeric"; o.day = "numeric"; }
+    if (need && req !== "date") { o.hour = "numeric"; o.minute = "numeric"; o.second = "numeric"; }
+    try { f = new Intl.DateTimeFormat(loc, o); } catch (e) { return null; }
+    if (DTF.size > 500) DTF.clear(); DTF.set(key, f); return f;
+  }
   (function patchIntl() {
     const DP = Date.prototype, NP = Number.prototype;
     ["toLocaleDateString", "toLocaleTimeString", "toLocaleString"].forEach(fn => {
       const orig = DP[fn]; if (orig.__ix) return;
-      const w = function (loc, opt) { return orig.call(this, noLoc(loc) && curLoc ? curLoc : loc, opt); }; w.__ix = true; DP[fn] = w;
+      const w = function (loc, opt) {
+        const l = noLoc(loc) && curLoc ? curLoc : loc;
+        const t = this instanceof Date ? this.getTime() : NaN;
+        if (t === t) { const f = fmtFor(fn, l, opt); if (f) return f.format(t); } // NaN !== NaN: invalid dates keep the built-in text
+        return orig.call(this, l, opt);
+      }; w.__ix = true; DP[fn] = w;
     });
     const on = NP.toLocaleString; if (!on.__ix) { const w = function (loc, opt) { return on.call(this, noLoc(loc) && curLoc ? curLoc : loc, opt); }; w.__ix = true; NP.toLocaleString = w; }
   })();

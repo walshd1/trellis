@@ -105,7 +105,7 @@ function startupWeight() {
     await ctx.addInitScript(() => { window.TRELLIS_PLATFORM = "pwa"; window.TRELLIS_PLATFORM_AUTOSYNC = false; });
     const p = await ctx.newPage(); watch(p, "data"); await block(p);
     await p.goto(h.base + "/index.html#trash"); await readyPage(p);
-    await p.addScriptTag({ path: path.join(__dirname, "perf-data.js") });
+    await p.addScriptTag({ url: h.base + "/test/perf-data.js" }); // served from app/ (the page CSP allows same-origin scripts only)
     const t0 = Date.now();
     const stats = await p.evaluate(async () => {
       const d = PerfData.generate({ now: new Date() }); const st = TrellisStorage.current;

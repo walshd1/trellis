@@ -15,7 +15,7 @@ test("envelope: PBKDF2-SHA256 >= 310k, AES-GCM, random salt and iv; round trip",
   const key = await S.deriveKey("correct horse battery", salt);
   const e1 = await S.encryptText("hello tasks", key, salt);
   const e2 = await S.encryptText("hello tasks", key, salt);
-  assert.strictEqual(e1.format, "trellis-sync-enc"); assert.strictEqual(e1.v, 1);
+  assert.strictEqual(e1.format, "trellis-sync-enc"); assert.strictEqual(e1.v, 2); // v2 since wave 11: header bound as AEAD data, meta + counter inside
   assert.deepStrictEqual(e1.kdf, { name: "PBKDF2", hash: "SHA-256", iterations: 310000 });
   assert.ok(e1.iterations === undefined && e1.salt === salt && e1.iv && e1.data);
   assert.notStrictEqual(e1.iv, e2.iv); assert.notStrictEqual(e1.data, e2.data);
@@ -32,7 +32,10 @@ test("wrong passphrase → bad_passphrase; missing key → needs_passphrase with
   await assert.rejects(ring.decode(JSON.stringify(env)), e => e.code === "needs_passphrase" && e.salts[0] === salt);
   await assert.rejects(ring.encode("x"), e => e.code === "needs_passphrase");
   await assert.rejects(S.PLAIN.decode(JSON.stringify(env)), e => e.code === "needs_passphrase" && e.encryptedOff);
-  assert.strictEqual(await ring.decode('{"format":"trellis-sync"}'), '{"format":"trellis-sync"}', "plain files still read");
+  // wave 11 (red team CRY-01): with encryption on, plain data is refused, except during the one migrating sync
+  await assert.rejects(ring.decode('{"format":"trellis-sync"}'), e => e.code === "plaintext_rejected");
+  const mig = S.Keyring({ on: true, salt, migrate: true });
+  assert.strictEqual(await mig.decode('{"format":"trellis-sync"}'), '{"format":"trellis-sync"}', "plain data written before encryption was turned on is read once");
 });
 
 test("two devices sync through an encrypted folder; the files hold only ciphertext", async () => {
@@ -85,7 +88,7 @@ test("server sync: client-side merge, ciphertext on the server, If-Match retry o
       stored = body; n++; return { ok: true };
     },
   };
-  const ring = S.Keyring({ on: true }); await ring.unlock("server passphrase");
+  const ring = S.Keyring({ on: true, migrate: true }); await ring.unlock("server passphrase"); // just turned on: the plain server copy is read once
   const r = await S.runServerSync({ client, local: snap("A", { t1: task("t1", "Local", 100) }), now: T0, codec: ring });
   assert.deepStrictEqual(Object.keys(r.merged.tasks).sort(), ["s1", "t1"]);
   assert.strictEqual(stored.format, "trellis-sync-enc");

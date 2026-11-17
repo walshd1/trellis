@@ -11,7 +11,7 @@ const { HttpError } = T;
 const ENC_FORMAT = "trellis-sync-enc";
 const isEncrypted = s => !!s && typeof s === "object" && s.format === ENC_FORMAT;
 function validateEnvelope(s, maxLen = 64 * 1024 * 1024) {
-  if (s.v !== 1) return `unsupported encrypted envelope version ${s.v}`;
+  if (s.v !== 1 && s.v !== 2) return `unsupported encrypted envelope version ${s.v}`; // v2: wave 11 (header bound as AEAD data)
   const b64 = /^[A-Za-z0-9+/_-]+={0,2}$/;
   for (const k of ["salt", "iv", "data"]) if (typeof s[k] !== "string" || !s[k] || !b64.test(s[k])) return `${k} must be a base64 string`;
   if (s.data.length > maxLen) return "encrypted data is too large";

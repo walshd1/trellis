@@ -324,7 +324,7 @@ const W10I = (() => {
   /** Read a plug-in ZIP (manifest.json at the root or inside one top folder) with js/zip.js → {manifest, files}. */
   async function unzipPlugin(bytes, Zip) {
     if (!Zip || !Zip.isZip(bytes)) throw new Error("That file isn't a ZIP archive.");
-    const ents = await Zip.read(bytes);
+    const ents = await Zip.read(bytes, { maxEntries: 200, maxTotal: 4e6, maxEntry: 2e6 }); // zip-bomb caps (wave 11): a plug-in is small
     const names = ents.map(e => e.name);
     let prefix = "";
     if (!names.includes("manifest.json")) { const m = names.find(n => /^[^/]+\/manifest\.json$/.test(n)); if (!m) throw new Error("The ZIP has no manifest.json."); prefix = m.slice(0, m.indexOf("/") + 1); }

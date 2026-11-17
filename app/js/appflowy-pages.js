@@ -92,6 +92,8 @@ const AppflowyPages = (() => {
   }
   function purge(id) {
     const m = ensureMap(); const p = m[id]; if (!p) return 0; let n = 0;
+    // never trashed (wave 11): stamp its tombstone past the merge's delete window, like core.js purgeTask, so it travels
+    if (!p.deletedAt && typeof purgeStamp === "function") { try { const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null; const tb = TS && TS.meta.get("tombstones", {}); if (TS) TS.meta.set("tombstones", Object.assign({}, tb, { [id]: Math.max((tb && tb[id]) || 0, purgeStamp(p)) })); } catch (e) { /* storage unavailable */ } }
     vals().forEach(k => { if (k && (k.trashedWith === id || (k.parentId === id && k.deletedAt))) { delete m[k.id]; n++; } });
     vals().forEach(k => { if (k && k.parentId === id) { k.parentId = null; touch(k); } });
     delete m[id]; persistNow(); return n + 1;

@@ -987,7 +987,7 @@ const Importers = (() => {
   function backup(json, opts = {}) {
     let data = json;
     if (typeof json === "string") {
-      try { data = JSON.parse(stripBOM(json)); } catch (e) { return { ok: false, error: "The file is not valid JSON." }; }
+      try { data = JSON.parse(stripBOM(json), (k, v) => (k === "__proto__" || k === "constructor" || k === "prototype" ? undefined : v)); } catch (e) { return { ok: false, error: "The file is not valid JSON." }; } // no prototype keys (wave 11)
     }
     if (!data || typeof data !== "object" || Array.isArray(data)) return { ok: false, error: "The backup must be a JSON object." };
     if (!Array.isArray(data.tasks)) return { ok: false, error: "The backup has no tasks list." };
@@ -1015,6 +1015,11 @@ const Importers = (() => {
       doneTasks: data.tasks.filter((t) => !t.deletedAt && t.status === "done").length,
       hasSettings: !!data.settings,
     };
+    // wave 11: document pages and slip-box notes (pages with a `zk` note, js/zettel.js) travel in settings.pages
+    const pg = data.settings && data.settings.pages && typeof data.settings.pages === "object" && !Array.isArray(data.settings.pages) ? Object.values(data.settings.pages) : Array.isArray(data.pages) ? data.pages : data.pages && typeof data.pages === "object" ? Object.values(data.pages) : [];
+    const livePg = pg.filter(p => p && typeof p === "object" && !p.deletedAt && !(p.zk && p.zk.box));
+    summary.notes = livePg.filter(p => p.zk && typeof p.zk === "object").length;
+    summary.pages = livePg.length - summary.notes;
     return { ok: true, warnings, summary, data };
   }
 

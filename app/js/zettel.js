@@ -292,10 +292,12 @@ const Zettel = (() => {
   /* ---------- links: backlinks with context, unlinked mentions, orphans ---------- */
   const reEsc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const linkText = p => `[[${p.zk.id} ${String(titleOf(p)).replace(/[[\]|\n]/g, "").trim()}]]`;
+  /** Context text for previews: list / quote / heading markers dropped, "#tags" kept (wave 11 audit fix; w11s). */
+  const ctxText = md => plainR(String(md || "").split("\n").map(l => l.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "").replace(/^\s*>\s?/, "").replace(/^#{1,6}\s+/, "")).join("\n").replace(/(^|[\s(,;])#(?=[\p{L}\p{N}_])/gu, "$1\u0001")).replace(/\u0001/g, "#");
   /** The line of `src` around its link to `target` (link-context preview). */
   function contextOf(src, target) {
     const lines = String(src.body || "").split("\n"); const ix = index();
-    for (const ln of lines) { if (C.parseLinks(ln).some(l => ix.resolve(l) === target)) return plainR(ln).replace(/\s+/g, " ").trim().slice(0, 220); }
+    for (const ln of lines) { if (C.parseLinks(ln).some(l => ix.resolve(l) === target)) return ctxText(ln).replace(/\s+/g, " ").trim().slice(0, 220); }
     return "";
   }
   function backlinks(pid) { const ix = index(); const t = ix.byPid.get(pid); if (!t) return []; return [...(ix.inn.get(pid) || [])].map(id => ix.byPid.get(id)).filter(Boolean).map(p => ({ p, ctx: contextOf(p, t) })); }
@@ -307,7 +309,7 @@ const Zettel = (() => {
   function unlinked(pid) {
     const ix = index(); const t = ix.byPid.get(pid); if (!t) return []; const title = titleOf(t).trim(); if (title.length < 3) return [];
     const re = mentionRe(title); const linked = ix.inn.get(pid) || new Set();
-    return ix.ns.filter(p => p !== t && !linked.has(p.id)).map(p => { const r = runs(p.body).find(([s, prot]) => !prot && re.test(s)); if (!r) return null; const m = re.exec(r[0]); const i = m.index; return { p, ctx: plainR(r[0].slice(Math.max(0, i - 60), i + title.length + 60)).replace(/\s+/g, " ").trim() }; }).filter(Boolean);
+    return ix.ns.filter(p => p !== t && !linked.has(p.id)).map(p => { const r = runs(p.body).find(([s, prot]) => !prot && re.test(s)); if (!r) return null; const m = re.exec(r[0]); const i = m.index; const a = Math.max(0, i - 60); const ls = r[0].lastIndexOf("\n", i); return { p, ctx: ctxText(r[0].slice(ls >= a ? ls + 1 : a, i + title.length + 60)).replace(/\s+/g, " ").trim() }; }).filter(Boolean);
   }
   /** One-click link: the first plain mention of the target's title in `srcId` becomes [[ID mention]]. */
   function linkMention(srcId, targetId) {
@@ -502,7 +504,8 @@ const Zettel = (() => {
     if (z.up) fm += `${z.rel === "branch" ? "branch-of" : "follows"}: "${z.up}"\n`;
     fm += `created: ${new Date(p.createdAt || Date.now()).toISOString()}\n---\n\n`;
     const body = String(p.body || "").replace(/\[\[page:([A-Za-z0-9_-]+)(?:\|([^\]\n]*))?\]\]/g, (m, id, l) => { const q = ix.byPid.get(id); if (q) return `[[${q.zk.id} ${l || titleOf(q)}]]`; const g = AFP.get(id); return g ? (l || titleOf(g)) : l || ""; }).replace(/\[\[(view:[^\]]+|toc)\]\]\n?/g, "");
-    return `${fm}# ${titleOf(p)}\n\n${body.trim()}\n`;
+    const md = `${fm}# ${titleOf(p)}\n\n${body.trim()}\n`;
+    return typeof W.noteMdExt === "function" ? W.noteMdExt(p, md) : md; // js/wave11-search.js: References section
   }
   function exportZip() {
     const files = index().ns.map(p => ({ name: safeName(`${p.zk.id} ${titleOf(p)}`) + ".md", data: noteMd(p) }));
@@ -564,14 +567,29 @@ const Zettel = (() => {
     x.strokeStyle = cssVar("--muted", "#888"); x.globalAlpha = g.nodes.length > 400 ? 0.25 : 0.45; x.lineWidth = 1; x.beginPath();
     g.edges.forEach(([a, b]) => { x.moveTo(g.x[a] * v.s + v.tx, g.y[a] * v.s + v.ty); x.lineTo(g.x[b] * v.s + v.tx, g.y[b] * v.s + v.ty); }); x.stroke(); x.globalAlpha = 1;
     const fg = cssVar("--fg", "#222"), acc = cssVar("--accent", "#2C6A55"); const labels = g.nodes.length <= 60 || v.s > 1.6;
-    x.font = "11px " + (cssVar("--f-body", "sans-serif") || "sans-serif"); x.textAlign = "center";
+    x.font = "11px " + (cssVar("--f-body", "sans-serif") || "sans-serif"); x.textAlign = "left"; x.textBaseline = "alphabetic";
+    const cand = [];
     g.nodes.forEach((n, i) => {
       const sx = g.x[i] * v.s + v.tx, sy = g.y[i] * v.s + v.ty; if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) return;
       const r = Math.min(10, 3 + Math.sqrt(n.deg) * 1.4); x.beginPath(); x.arc(sx, sy, r, 0, Math.PI * 2); x.fillStyle = n.color; x.fill();
-      if (n.p.id === g.center || n.p.id === G.hover) { x.lineWidth = 2; x.strokeStyle = acc; x.stroke(); }
-      if (labels || n.p.id === G.hover || n.p.id === g.center) { x.fillStyle = fg; x.fillText(String(titleOf(n.p)).slice(0, 28), sx, sy + r + 11); }
+      const hot = n.p.id === g.center || n.p.id === G.hover; if (hot) { x.lineWidth = 2; x.strokeStyle = acc; x.stroke(); }
+      if (labels || hot) cand.push({ n, sx, sy, r, pri: n.p.id === G.hover ? 2 : n.p.id === g.center ? 1 : 0 });
     });
-    W.perf.draw = performance.now() - t0; void vk;
+    // Labels (wave 11 audit fix, w11s): most important first (hover, centre, then most linked); a label that would overlap one
+    // already placed is skipped; long titles end in "…" (the hovered note shows its full title, also in the tooltip); every
+    // label is shifted to stay inside the canvas instead of being cut at the edge.
+    const fit = (t, max) => { if (x.measureText(t).width <= max) return t; let lo = 0, hi = t.length; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (x.measureText(t.slice(0, mid).trimEnd() + "…").width <= max) lo = mid; else hi = mid - 1; } return t.slice(0, lo).trimEnd() + "…"; };
+    cand.sort((a, b) => b.pri - a.pri || b.n.deg - a.n.deg);
+    const placed = []; const maxW = Math.max(40, Math.min(150, w - 8));
+    cand.forEach(c => {
+      const full = String(titleOf(c.n.p) || ""); if (!full) return;
+      const t = fit(full, c.pri === 2 ? w - 8 : maxW); const tw = x.measureText(t).width;
+      const x0 = Math.max(4, Math.min(c.sx - tw / 2, w - 4 - tw)), y1 = Math.min(h - 3, c.sy + c.r + 13), box = { x0: x0 - 2, x1: x0 + tw + 2, y0: y1 - 11, y1: y1 + 2 };
+      if (c.pri < 2 && placed.some(o => box.x0 < o.x1 && box.x1 > o.x0 && box.y0 < o.y1 && box.y1 > o.y0)) return;
+      if (c.pri === 2) { x.fillStyle = cssVar("--surface", "#fff"); x.globalAlpha = 0.9; x.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); x.globalAlpha = 1; }
+      x.fillStyle = fg; x.fillText(t, x0, y1); placed.push(Object.assign(box, { id: c.n.p.id, text: t, full }));
+    });
+    W.perf.labels = placed; W.perf.draw = performance.now() - t0; void vk;
   }
   function nodeAt(cv, px, py) {
     const g = G.cache, v = G.view; if (!g || !v) return -1; let best = -1, bd = 144;
@@ -626,7 +644,8 @@ const Zettel = (() => {
     const seg = `<div class="seg zk-seg" role="radiogroup" aria-label="${esc(IT("type", "Type"))}"><button type="button" role="radio" aria-checked="${!type}" class="${type ? "" : "on"}" data-act="zk-ftype" data-v="">${esc(IT("allTypes", "All"))} <span class="muted">${ix.ns.length}</span></button>${TYPES.map(t => `<button type="button" role="radio" aria-checked="${type === t}" class="${type === t ? "on" : ""}" data-act="zk-ftype" data-v="${t}">${dot(t)}${esc(typeLabel(t))} <span class="muted">${counts[t]}</span></button>`).join("")}</div>`;
     return `<div class="zk-bar"><input id="zk-q" class="ctl" type="search" value="${esc(u.zkQ || "")}" placeholder="${esc(IT("searchPh", "Search the slip box"))}" aria-label="${esc(IT("searchPh", "Search the slip box"))}">${tag ? `<button type="button" class="chip on" data-act="zk-ftag" data-v="">#${esc(tag)} ×</button>` : ""}</div>${seg}<div id="zk-results">${resultsHTML()}</div>`;
   }
-  const resultsHTML = () => listOf(search(S.ui.zkQ || "", { type: S.ui.zkType || "", tag: S.ui.zkTag || "" }));
+  W.noteRow = noteRow;
+  const resultsHTML = () => { const q = S.ui.zkQ || "", o = { type: S.ui.zkType || "", tag: S.ui.zkTag || "" }; if (typeof window.zkResultsHTML === "function") { try { const h = window.zkResultsHTML(q, o, { noteRow }); if (h != null) return h; } catch (e) { console.error(e); } } return listOf(search(q, o)); }; // advanced search + snippets: js/wave11-search.js
   function inboxBody() {
     const ix = index(); const fl = ix.ns.filter(p => typeOf(p) === "fleeting").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     const counts = `<div class="zk-counts">${TYPES.map(t => `<div class="zk-count card"><b>${ix.ns.filter(p => typeOf(p) === t).length}</b><span>${dot(t)}${esc(typeLabel(t))}</span></div>`).join("")}</div>`;

@@ -557,8 +557,11 @@ const Wave6UI = (() => {
   /* 12. 400 px quick-add bar: a placeholder too long for the input becomes a short one (the full text stays as the tooltip). */
   let phCanvas = null;
   function fitPlaceholder() {
-    const q = $1("#qa"); if (!q || !q.clientWidth) return;
+    const q = $1("#qa"); if (!q) return;
     const full = q.dataset.w6uPh && (q.placeholder === q.dataset.w6uShort) ? q.dataset.w6uPh : q.placeholder; if (!full) return;
+    // wide windows keep the full text: decide before reading layout (clientWidth / getComputedStyle force a layout of the whole page)
+    if (window.innerWidth > 600) { if (q.placeholder !== full) q.placeholder = full; return; } // wave 11 (js/wave11-perf.js)
+    if (!q.clientWidth) return;
     const cs = getComputedStyle(q); phCanvas = phCanvas || document.createElement("canvas"); const c = phCanvas.getContext("2d"); c.font = cs.fontSize + " " + cs.fontFamily;
     const room = q.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 4;
     if (window.innerWidth > 600 || c.measureText(full).width <= room) { if (q.placeholder !== full) q.placeholder = full; return; }

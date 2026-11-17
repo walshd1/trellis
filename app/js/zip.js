@@ -31,10 +31,10 @@ const Zip = (() => {
     FIXED = { lit: table(l), dist: table(new Array(30).fill(5)) };
     return FIXED;
   }
-  function inflateRaw(src) {
+  function inflateRaw(src, cap = Infinity) {
     src = src instanceof Uint8Array ? src : new Uint8Array(src);
-    let pos = 0, bit = 0, out = new Uint8Array(Math.max(1024, src.length * 4)), n = 0;
-    const need = k => { if (n + k > out.length) { let sz = out.length * 2; while (sz < n + k) sz *= 2; const o = new Uint8Array(sz); o.set(out.subarray(0, n)); out = o; } };
+    let pos = 0, bit = 0, out = new Uint8Array(Math.max(1024, Math.min(src.length * 4, cap === Infinity ? src.length * 4 : cap + 1))), n = 0;
+    const need = k => { if (n + k > cap) throw Object.assign(new Error("A file in the ZIP archive unpacks to more than Trellis reads at once."), { code: "zip_limit" }); if (n + k > out.length) { let sz = out.length * 2; while (sz < n + k) sz *= 2; const o = new Uint8Array(sz); o.set(out.subarray(0, n)); out = o; } };
     const bits = k => { let v = 0; for (let i = 0; i < k; i++) { if (pos >= src.length) throw new Error("ZIP data ended early"); v |= ((src[pos] >> bit) & 1) << i; if (++bit === 8) { bit = 0; pos++; } } return v; };
     const decode = h => { let code = 0, first = 0, index = 0; for (let len = 1; len < 16; len++) { code |= bits(1); const c = h.count[len]; if (code - c < first) return h.symbol[index + (code - first)]; index += c; first = (first + c) << 1; code <<= 1; } throw new Error("Bad deflate code"); };
     let last = 0;
@@ -99,26 +99,46 @@ const Zip = (() => {
     return out;
   }
   function rawOf(b, en) { const p = en.offset; if (u32(b, p) !== 0x04034b50) throw new Error("The ZIP archive is damaged."); const start = p + 30 + u16(b, p + 26) + u16(b, p + 28); return b.subarray(start, start + en.csize); }
-  async function inflateAsync(raw) {
+  /* Zip-bomb and entry-count caps (wave 11 security pass): read(src, {maxEntries, maxTotal, maxEntry}). Sizes are checked
+     against the directory first and enforced again while inflating (a directory can lie). */
+  const LIMITS = { maxEntries: 20000, maxTotal: 1024 * 1024 * 1024, maxEntry: 512 * 1024 * 1024 };
+  const bomb = msg => Object.assign(new Error(msg), { code: "zip_limit" });
+  async function inflateAsync(raw, cap = Infinity) {
     if (typeof DecompressionStream === "function" && typeof Blob !== "undefined" && typeof Response !== "undefined") {
-      try { const s = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw")); return new Uint8Array(await new Response(s).arrayBuffer()); } catch (e) { /* fall back to the JS inflate */ }
+      let s;
+      try { s = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw")); } catch (e) { s = null; }
+      if (s) {
+        try {
+          const rd = s.getReader(); const parts = []; let n = 0;
+          for (;;) { const { value, done } = await rd.read(); if (done) break; n += value.length; if (n > cap) { try { rd.cancel(); } catch (x) { /* closed */ } throw bomb("A file in the ZIP archive unpacks to more than Trellis reads at once."); } parts.push(value); }
+          const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out;
+        } catch (e) { if (e && e.code === "zip_limit") throw e; /* fall back to the JS inflate */ }
+      }
     }
-    return inflateRaw(raw);
+    return inflateRaw(raw, cap);
   }
   async function toBytes(x) { if (x instanceof Uint8Array) return x; if (x instanceof ArrayBuffer) return new Uint8Array(x); if (x && x.arrayBuffer) return new Uint8Array(await x.arrayBuffer()); return new Uint8Array(await new Response(x).arrayBuffer()); }
-  async function read(src) {
+  async function read(src, opts = {}) {
+    const lim = Object.assign({}, LIMITS, opts);
     const b = await toBytes(src); const out = [];
-    for (const en of entries(b)) {
+    const list = entries(b);
+    if (list.length > lim.maxEntries) throw bomb(`The ZIP archive has more than ${lim.maxEntries} files.`);
+    let total = 0;
+    for (const en of list) {
+      if (en.size > lim.maxEntry || total + en.size > lim.maxTotal) throw bomb("The ZIP archive unpacks to more than Trellis reads at once.");
       const raw = rawOf(b, en);
-      if (en.method === 0) out.push({ name: en.name, data: raw.slice() });
-      else if (en.method === 8) out.push({ name: en.name, data: await inflateAsync(raw) });
+      const cap = Math.min(lim.maxEntry, lim.maxTotal - total);
+      let data;
+      if (en.method === 0) { if (raw.length > cap) throw bomb("The ZIP archive unpacks to more than Trellis reads at once."); data = raw.slice(); }
+      else if (en.method === 8) data = await inflateAsync(raw, cap);
       else throw new Error(`“${en.name}” uses a ZIP compression method Trellis can't read.`);
+      total += data.length; out.push({ name: en.name, data });
     }
     return out;
   }
   /** Text entries of a ZIP (default: CSV, JSON and text files; skips macOS resource forks). */
-  async function textFiles(src, re = /\.(csv|json|txt|tsv)$/i) {
-    const files = await read(src);
+  async function textFiles(src, re = /\.(csv|json|txt|tsv)$/i, opts) {
+    const files = await read(src, opts);
     return files.filter(f => re.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name) && !/(^|\/)\._/.test(f.name))
       .map(f => ({ name: f.name.split("/").pop(), path: f.name, text: utf8(f.data).replace(/^﻿/, "") }));
   }
@@ -143,6 +163,6 @@ const Zip = (() => {
     for (const x of all) { out.set(x, p); p += x.length; }
     return out;
   }
-  return { entries, inflateRaw, read, textFiles, isZip, write };
+  return { entries, inflateRaw, read, textFiles, isZip, write, LIMITS };
 })();
 if (typeof module !== "undefined") module.exports = Zip;

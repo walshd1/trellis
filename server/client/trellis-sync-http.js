@@ -21,7 +21,22 @@ const TrellisSyncHttp = (() => {
     return e;
   }
 
-  function createSelfHostedProvider({ baseUrl, token, fetch: fetchImpl, timeoutMs = 30000 } = {}) {
+  /* Answers larger than maxBytes are refused (declared Content-Length first, then while reading), so a hostile server can't
+     exhaust the device's memory (wave 11, red team CRY-03). Default 50 MB, like the server's own upload limit. */
+  const DEFAULT_MAX = 50 * 1024 * 1024;
+  async function readText(res, max) {
+    const declared = Number(res.headers && typeof res.headers.get === "function" ? res.headers.get("content-length") : NaN);
+    const big = n => httpError(`The Trellis Sync server's answer is larger than ${Math.round(max / 1048576)} MB, so it was not read.`, 413, { code: "too_large", size: n, limit: max });
+    if (Number.isFinite(declared) && declared > max) { try { if (res.body && res.body.cancel) await res.body.cancel(); } catch (e) { /* closed */ } throw big(declared); }
+    if (res.body && typeof res.body.getReader === "function" && typeof TextDecoder !== "undefined") {
+      const rd = res.body.getReader(); const dec = new TextDecoder(); let n = 0, out = "";
+      for (;;) { const { value, done } = await rd.read(); if (done) break; n += value.length; if (n > max) { try { await rd.cancel(); } catch (e) { /* closed */ } throw big(n); } out += dec.decode(value, { stream: true }); }
+      return out + dec.decode();
+    }
+    const t = await res.text(); if (t.length > max) throw big(t.length); return t;
+  }
+
+  function createSelfHostedProvider({ baseUrl, token, fetch: fetchImpl, timeoutMs = 30000, maxBytes = DEFAULT_MAX } = {}) {
     if (!baseUrl) throw new Error("baseUrl is required");
     const base = String(baseUrl).replace(/\/+$/, "").replace(/\/v1$/, "");
     const doFetch = fetchImpl || (typeof fetch !== "undefined" ? fetch.bind(globalThis) : null);
@@ -39,7 +54,7 @@ const TrellisSyncHttp = (() => {
       } catch (e) {
         throw httpError(`Trellis Sync server unreachable: ${e && e.message ? e.message : e}`, 0);
       } finally { if (timer) clearTimeout(timer); }
-      const text = await res.text();
+      const text = await readText(res, maxBytes > 0 ? maxBytes : DEFAULT_MAX);
       let json = null;
       try { json = text ? JSON.parse(text) : null; } catch { json = null; }
       if (!res.ok && res.status !== 304) throw httpError((json && json.error) || `HTTP ${res.status}`, res.status, json);

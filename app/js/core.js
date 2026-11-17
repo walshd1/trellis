@@ -134,7 +134,15 @@ const S = {
   ui: { showDone: {}, expanded: {}, nextFilter: { ctx: [], ctxMode: "any", energy: null, time: null }, focusGroup: "none", focusRange: "any", areaFilter: {}, qaHelp: false, calMonth: null, calDay: null, calMode: "month", focusTask: null, bd: null, upcoming: { days: 7, overdue: true, undated: false }, sorts: {}, histTab: "done", trashTab: "tasks" },
 };
 const CAP = { sample: null, assets: null, downloads: null };
-const all = () => Object.values(S.tasks).filter(t => !t.deletedAt);
+/* all(): the live tasks. During a render pass js/wave11-perf.js sets ALL_MEMO.on, and repeated calls reuse one scan of
+   S.tasks (a fresh copy each time, so callers may sort it); saves, deletes and workspace scope changes drop the scan. */
+const ALL_MEMO = { on: 0, list: null, tasks: null };
+const all = () => {
+  if (ALL_MEMO.on && ALL_MEMO.list && ALL_MEMO.tasks === S.tasks) return ALL_MEMO.list.slice();
+  const l = Object.values(S.tasks).filter(t => !t.deletedAt);
+  if (ALL_MEMO.on) { ALL_MEMO.list = l; ALL_MEMO.tasks = S.tasks; return l.slice(); }
+  return l;
+};
 const isOpen = Engine.isOpen;
 const activeProjects = () => Object.values(S.projects).filter(p => !p.deletedAt && p.status !== "archived");
 const areaById = id => (S.settings.areas || []).find(a => a.id === id);
@@ -341,8 +349,17 @@ function restoreTask(id) {
   if (p && p.deletedAt) { toast(tx("toast.restoreProjectFirst")); return; }
   t.deletedAt = null; placeInBuckets(t, isDoneStatus(t) ? "done" : "reopen"); saveTask(t); remindersChanged(t);
 }
+/* A permanent delete of a record that never went to the Trash must still reach other devices (wave 11, FULL-APPFLOWY
+   observation 1). The merge keeps a live copy edited within 30 s of a delete (js/sync.js liveSurvives), so the tombstone of
+   such a purge is stamped just past that window after this device's newest operation on the record: every copy this device
+   has seen loses; an edit made elsewhere later than that still wins. */
+function purgeStamp(r) {
+  const n = v => (typeof v === "number" ? v : Date.parse(v) || 0);
+  return Math.max(Date.now(), Math.max(n(r && r.updatedAt), n(r && r.createdAt)) + 31000);
+}
 function purgeTask(id) {
   const t = S.tasks[id]; if (!t) return;
+  if (!t.deletedAt) t.deletedAt = purgeStamp(t); // never trashed: the tombstone (persistTask(t, true)) must win over live copies
   calDeleteAll(t);
   (t.attachments || []).forEach(a => { if (CAP.assets) Promise.resolve(CAP.assets.delete(a.id)).catch(() => {}); });
   (t.relations || []).forEach(r => { const o = S.tasks[r.taskId]; if (o) { o.relations = (o.relations || []).filter(x => x.taskId !== id); saveTask(o); } });

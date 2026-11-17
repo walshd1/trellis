@@ -92,7 +92,13 @@ const Wave5Data = (() => {
   /* ======================================================================
      3. TRELLIS SYNC SERVER ON THE PLAIN WEB PAGE + "ALLOW INSECURE CONNECTIONS (HTTP)" (Mindwtr A19)
      ====================================================================== */
-  const apps = () => !!window.TRELLIS_PLATFORM;
+  // The native Trellis apps only: desktop (Tauri) and mobile (Capacitor). The installed web app (TRELLIS_PLATFORM "pwa") is a
+  // browser page, so it is not one of them (same fix as js/wave10-int.js after audit round 8; wave 11).
+  const apps = () => {
+    const w = window;
+    if ((w.__TAURI__ && w.__TAURI__.core) || (w.Capacitor && typeof w.Capacitor.isNativePlatform === "function" && w.Capacitor.isNativePlatform())) return true;
+    return ["desktop", "android", "ios", "mobile"].includes(w.TRELLIS_PLATFORM);
+  };
   const webDirect = () => !apps() && !(window.claude && window.claude.use) && typeof fetch === "function";
   function isPrivateHost(host) {
     const h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "");

@@ -62,7 +62,7 @@ describe("encrypted snapshots", () => {
 
   test("plain to encrypted: If-Match from the plain copy is accepted; malformed envelopes are rejected", async () => {
     assert.equal((await h.api("PUT", "/v1/data", { body: envelope("ABC", { iv: 5 }) })).status, 400);
-    assert.equal((await h.api("PUT", "/v1/data", { body: envelope("ABC", { v: 2 }) })).status, 400);
+    assert.equal((await h.api("PUT", "/v1/data", { body: envelope("ABC", { v: 3 }) })).status, 400); // v2 is the wave-11 envelope (header bound as AEAD data); v3 is unknown
     assert.equal((await h.api("PUT", "/v1/data", { body: envelope("ABC", { tasks: {} }) })).status, 400);
     const etag = (await h.api("GET", "/v1/data")).headers.get("etag");
     const r = await h.api("PUT", "/v1/data", { body: envelope("WFla"), headers: { "If-Match": etag } });
