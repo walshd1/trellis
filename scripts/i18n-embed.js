@@ -34,6 +34,13 @@ function render(src) {
   if (!re.test(src)) throw new Error("ix-catalogues markers not found in " + FILE);
   return src.replace(re, (m, a, b) => a + block() + b);
 }
+/** The same file without the embedded catalogues, for builds that can fetch app/locales/<code>.json (scripts/build-web.js):
+ * the block becomes CATS.__fetch = true and js/i18n-extra.js loads each language's JSON on first use. */
+function strip(src) {
+  const re = /(\/\* ix-catalogues:begin[^\n]*\*\/\n)[\s\S]*?(\s*\/\* ix-catalogues:end \*\/)/;
+  if (!re.test(src)) throw new Error("ix-catalogues markers not found");
+  return src.replace(re, (m, a, b) => a + "  CATS.__fetch = true; // catalogues are fetched from locales/<code>.json (stripped by scripts/build-web.js)" + b);
+}
 if (require.main === module) {
   const src = fs.readFileSync(FILE, "utf8"); const out = render(src);
   if (process.argv.includes("--check")) { if (out !== src) { console.error("app/js/i18n-extra.js is out of date: run node scripts/i18n-embed.js"); process.exit(1); } console.log("embedded catalogues up to date"); }
@@ -44,4 +51,4 @@ if (require.main === module) {
   const isPending = k => pending.some(p => (p.endsWith("*") ? k.startsWith(p.slice(0, -1)) : k === p));
   CODES.forEach(c => { const miss = Object.keys(en).filter(k => cats[c][k] === undefined && !isPending(k)); if (miss.length) console.warn(`warning: ${c} lacks ${miss.length} EN keys (${miss.slice(0, 4).join(", ")}…): translate them or list them in app/locales/pending.json`); });
 }
-module.exports = { render, CODES, decode, catalogues };
+module.exports = { render, strip, CODES, decode, catalogues };

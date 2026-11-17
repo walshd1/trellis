@@ -387,6 +387,10 @@ async function build(targetArg = "web", opts = {}) {
   copyDir(path.join(APP, "assets"), path.join(out, "assets"));
   copyDir(path.join(APP, "locales"), path.join(out, "locales"));
   if (target === "web") fs.rmSync(path.join(out, "js", "platform.js"), { force: true });
+  // Interface languages: these builds can fetch, so js/i18n-extra.js loads locales/<code>.json on demand instead of
+  // carrying every catalogue (the artifact, app/index.html as-is, keeps the embedded copy because it cannot fetch).
+  const ix = path.join(out, "js", "i18n-extra.js");
+  if (fs.existsSync(ix)) { const before = fs.statSync(ix).size; fs.writeFileSync(ix, require("./i18n-embed.js").strip(fs.readFileSync(ix, "utf8"))); log(`js/i18n-extra.js ${(before / 1024).toFixed(0)} KB -> ${(fs.statSync(ix).size / 1024).toFixed(0)} KB (languages load from locales/*.json)`); }
   const extras = {
     storage: fs.existsSync(path.join(APP, "js", "storage.js")),
     sync: fs.existsSync(path.join(APP, "js", "sync.js")),
