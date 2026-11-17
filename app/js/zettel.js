@@ -214,7 +214,7 @@ const Zettel = (() => {
   const titleOf = p => AFP.titleOf(p);
   const plain = md => String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\[\[page:[^|\]]*\|?([^\]]*)\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, "$1").replace(/```[\s\S]*?```/g, " ").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s\^[a-z0-9]{4,12}$/gm, "");
   /** Plain text for previews, with [[ID]] links shown as the linked note's title. */
-  const plainR = md => plain(String(md || "").replace(/\[\[([^\]\n]+)\]\]/g, m => { const l = C.parseLinks(m)[0]; const q = l && l.kind === "wiki" && IX ? IX.resolve(l) : null; return q ? (l.alias || l.rest || titleOf(q)) : m; }));
+  const plainR = md => plain(String(md || "").replace(/\[\[([^\]\n]+)\]\]/g, m => { const l = C.parseLinks(m)[0]; const q = l && l.kind === "wiki" && IX ? IX.resolve(l) : null; return q ? (l.alias || (String(q.zk.id) === l.first ? l.rest : "") || titleOf(q)) : m; })); // [[Title with spaces]]: the title, not its last words (w11s)
   const words = md => (window.AFE && AFE.stats ? AFE.stats(md).words : (plain(md).match(/\S+/g) || []).length);
   let IX = null, IXK = "";
   /** Index of the open workspace's notes: by note ID / page id / title, links out and in, tags. Rebuilt when a note changes. */
@@ -293,7 +293,7 @@ const Zettel = (() => {
   const reEsc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const linkText = p => `[[${p.zk.id} ${String(titleOf(p)).replace(/[[\]|\n]/g, "").trim()}]]`;
   /** Context text for previews: list / quote / heading markers dropped, "#tags" kept (wave 11 audit fix; w11s). */
-  const ctxText = md => plainR(String(md || "").split("\n").map(l => l.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "").replace(/^\s*>\s?/, "").replace(/^#{1,6}\s+/, "")).join("\n").replace(/(^|[\s(,;])#(?=[\p{L}\p{N}_])/gu, "$1\u0001")).replace(/\u0001/g, "#");
+  const ctxText = md => plainR(String(md || "").split("\n").map(l => l.replace(/^\s*(?:>\s?)+/, "").replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "").replace(/^#{1,6}\s+/, "")).join("\n").replace(/(^|[\s(,;])#(?=[\p{L}\p{N}_])/gu, "$1\u0001")).replace(/\u0001/g, "#");
   /** The line of `src` around its link to `target` (link-context preview). */
   function contextOf(src, target) {
     const lines = String(src.body || "").split("\n"); const ix = index();

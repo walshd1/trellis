@@ -220,8 +220,22 @@ const W11N = (() => {
   W.templates = templates; W.tplBox = tplBox; W.typeBody = typeBody; W.setDefault = setDefault; W.newFromTemplate = newFromTemplate; W.addStarters = addStarters; W.tplFor = tplFor; W.dailyTpl = dailyTpl;
 
   /* ---------- {{cursor}}: put the caret where the template asked, then drop the marker ---------- */
-  let pendCaret = null; // {pid, range} when the title still needs a name first
-  W.test.pend = () => pendCaret && { pid: pendCaret.pid, in: document.contains(pendCaret.range.startContainer) };
+  let pendCaret = null; // {pid, si, bi, off} when the title still needs a name first (a path, so editor re-mounts don't lose it)
+  /** Caret position as {si: segment index, bi: top-level block index, off: characters before it in that block}. */
+  function caretPath(r) {
+    const c = r.startContainer; const el = c.nodeType === 1 ? c : c.parentElement; const ed = el && el.closest("[contenteditable=true]"); const seg = ed && ed.closest(".afp-seg"); if (!seg) return null;
+    let blk = el; while (blk && blk.parentElement !== ed) blk = blk.parentElement; if (!blk) return null;
+    const pre = document.createRange(); pre.setStart(blk, 0); pre.setEnd(c, r.startOffset);
+    return { si: seg.dataset.afpI, bi: [...ed.children].indexOf(blk), off: pre.toString().length, empty: !blk.textContent.replace(/[\s\u200b]/g, "") };
+  }
+  function rangeAt(pid, path) {
+    const ed = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"] .afp-seg[data-afp-i="${CSS.escape(String(path.si))}"] [contenteditable=true]`); let blk = ed && ed.children[path.bi]; if (!ed) return null;
+    if (path.empty && !(blk && blk.tagName === "P" && !blk.textContent.replace(/[\s\u200b]/g, ""))) { const p = document.createElement("p"); p.dir = "auto"; p.innerHTML = "<br>"; if (blk) blk.before(p); else ed.appendChild(p); blk = p; } // the empty line went away when the editor re-mounted
+    if (!blk) return null;
+    const r = document.createRange(); const w = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT); let t, pos = 0;
+    while ((t = w.nextNode())) { if (pos + t.nodeValue.length >= path.off) { r.setStart(t, path.off - pos); r.collapse(true); return { ed, r }; } pos += t.nodeValue.length; }
+    r.setStart(blk, 0); r.collapse(true); return { ed, r };
+  }
   function placeCursor(pid) {
     const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"]`); if (!doc) return false;
     const eds = $qa(".afp-seg [contenteditable=true]", doc); let hit = null;
@@ -232,16 +246,17 @@ const W11N = (() => {
     if (blk && !blk.textContent.replace(/[\s​]/g, "") && !blk.querySelector("br,img,.afe-atom")) { hit.t.remove(); blk.appendChild(document.createElement("br")); r.setStart(blk, 0); r.collapse(true); } // an empty line needs a <br> to hold the caret
     const st = window.AFE && AFE.state ? AFE.state(hit.ed) : null; if (st && AFE.commit) AFE.commit(st); else hit.ed.dispatchEvent(new Event("input", { bubbles: true }));
     const p = AFP.get(pid); const ttl = $q(`[data-afp-title="${CSS.escape(pid)}"]`);
-    if (p && !String(p.title || "").trim() && ttl) { pendCaret = { pid, range: r }; setTimeout(() => ttl.focus(), 90); }
+    if (p && !String(p.title || "").trim() && ttl) { pendCaret = Object.assign({ pid }, caretPath(r) || {}); setTimeout(() => ttl.focus(), 90); }
     else { setTimeout(() => { hit.ed.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }, 90); }
     W.lastCursor = { pid, ok: true }; return true;
   }
   // Enter in the title of a page that waits for its caret: jump to the {{cursor}} place (js/appflowy-pages.js focuses the body first)
   document.addEventListener("keydown", e => {
     const el = e.target; if (!pendCaret || !el || !el.dataset || el.dataset.afpTitle !== pendCaret.pid || e.key !== "Enter") return;
-    const r = pendCaret.range; pendCaret = null; console.log("W11DBG enter", document.contains(r.startContainer)); if (!document.contains(r.startContainer)) return;
-    const put = () => { const c = r.startContainer; const el = c.nodeType === 1 ? c : c.parentElement; const ed = el && el.closest ? el.closest("[contenteditable=true]") : null; if (!ed || !document.contains(c)) return; if (document.activeElement !== ed) ed.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(r); };
-    setTimeout(put, 0); setTimeout(put, 40); // the editor may restore its own selection on focus first
+    const pc = pendCaret; pendCaret = null; if (pc.bi == null) return; let typed = false;
+    const mark = ev => { if (ev.target && ev.target.isContentEditable) typed = true; }; document.addEventListener("beforeinput", mark, true);
+    const put = () => { if (typed) return; const x = rangeAt(pc.pid, pc); if (!x) return; if (document.activeElement !== x.ed) x.ed.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(x.r); };
+    [0, 40, 120].forEach(ms => setTimeout(put, ms)); setTimeout(() => document.removeEventListener("beforeinput", mark, true), 400); // the editor may restore or re-mount first
   });
 
   /* ======================================================================

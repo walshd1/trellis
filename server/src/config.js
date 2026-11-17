@@ -53,7 +53,10 @@ function loadConfig(env = process.env) {
     rateMax: int(env.TRELLIS_SYNC_RATE_MAX, 600), // per client IP, API routes only (the web app's static files are exempt)
     tokenRateMax: int(env.TRELLIS_SYNC_TOKEN_RATE_MAX, 1200), // per token (several devices share one), same window; 0 = off
     maxMcpBody: int(env.TRELLIS_SYNC_MAX_MCP_BODY, 4 * MB), // MCP connector and broker requests
-    hsts: bool(env.TRELLIS_SYNC_HSTS), // force Strict-Transport-Security (it is sent anyway on TLS / a trusted https proxy)
+    hsts: bool(env.TRELLIS_SYNC_HSTS),
+    // per-namespace storage budget over all attachments, capture audio and blobs (src/quota.js); unset = 2 GB (or the older
+    // TRELLIS_SYNC_BLOB_QUOTA_BYTES when only that is set)
+    storageQuotaBytes: env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES ? int(env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES, undefined) : undefined, // force Strict-Transport-Security (it is sent anyway on TLS / a trusted https proxy)
     trustProxy: bool(env.TRELLIS_SYNC_TRUST_PROXY),
     brokerPsk: (env.TRELLIS_SYNC_BROKER_PSK || "").trim(),
     brokerRequireSig: bool(env.TRELLIS_SYNC_BROKER_REQUIRE_SIG),

@@ -76,8 +76,14 @@ function createService(store, config, clock = () => new Date()) {
       const s = cur.snapshot;
       if (isEncrypted(s)) throw encryptedError();
       const now = clock();
+      const count = () => ["tasks", "projects", "pages"].map(k => (s[k] && typeof s[k] === "object" ? Object.keys(s[k]).length : 0));
+      const before = count();
       const result = await fn(s, now, cur);
       if (result && result.__noWrite) return { write: false, result: result.value };
+      // the same record ceiling as a snapshot upload (TRELLIS_SYNC_MAX_ITEMS) for every server-side create: REST, capture,
+      // e-mail in, incoming webhooks, CalDAV, MCP (wave 11, red team SRV residual); nothing is written past it
+      const max = config.maxItems || 50000; const after = count();
+      if (after.some((n, i) => n > before[i] && n > max)) throw new HttpError(507, `this library already holds the most records the server keeps (${max} per kind)`, { maxItems: max });
       s.savedAt = now.getTime();
       return { snapshot: s, result };
     });
@@ -85,7 +91,10 @@ function createService(store, config, clock = () => new Date()) {
   }
 
   /** Create an Inbox task from captured text (first line = title, full text = notes). */
-  async function capture(ns, { text, captureId = null, recordedAt = null, attachment = null }) {
+  /* restricted (wave 11, red team SRV-02): the caller is a capture-only token (or an API token with only the capture scope).
+     Its text is not read as quick-add, so it can't create projects or set tags, contexts, priority or dates: the first line
+     is the title as typed, the task lands in the Inbox with no project. */
+  async function capture(ns, { text, captureId = null, recordedAt = null, attachment = null, restricted = false }) {
     text = typeof text === "string" ? text.replace(/\r\n/g, "\n").trim() : "";
     if (!text && !attachment) throw new HttpError(400, "send the captured text in `text` (or `transcription` / `title`), or an `audio` recording");
     if (text.length > 20000) throw new HttpError(413, "captured text is too long", { limitBytes: 20000 });
@@ -98,7 +107,7 @@ function createService(store, config, clock = () => new Date()) {
         const ms = /^\d+$/.test(String(recordedAt)) ? Number(recordedAt) : Date.parse(recordedAt);
         if (Number.isFinite(ms) && ms <= now.getTime()) createdAt = ms;
       }
-      const { fields } = T.captureFields(s, first.trim().slice(0, 500), now); // first line read with the user's quick-add style
+      const { fields } = restricted ? { fields: { title: first.trim().slice(0, 500), status: "inbox", projectId: null } } : T.captureFields(s, first.trim().slice(0, 500), now); // first line read with the user's quick-add style
       if (!fields.title) fields.title = "Voice note";
       const task = T.createTask(s, Object.assign(fields, { notes: rest.length ? text : (fields.notes || "") }), now, { explicitStatus: true, id: captureId, createdAt, by: "capture" });
       if (attachment) task.attachments = (task.attachments || []).concat([Object.assign({ addedAt: now.getTime() }, attachment)]);

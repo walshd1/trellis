@@ -22,6 +22,7 @@ const { createUnsplash } = require("./unsplash");
 const { createW10Int } = require("./w10-int"); // wave 10: Web Push, webhooks, plug-in download
 const { createW10Data } = require("./w10-data"); // wave 10: SSE push channel + presence, large-attachment blob store
 const Pages = require("./pages");
+const { createQuota } = require("./quota"); // wave 11 (SRV-01): one storage budget per namespace over all of attachments/
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
@@ -52,7 +53,8 @@ function createApp(config, opts = {}) {
   const audit = createAudit(config, logger);
   auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
   const service = createService(store, config, clock);
-  const w10d = createW10Data({ service, store, config, clock, logger }); // wraps the service's write paths to send "changed" nudges
+  const quota = createQuota({ store, config });
+  const w10d = createW10Data({ service, store, config, clock, logger, quota }); // wraps the service's write paths to send "changed" nudges
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
   // Outgoing requests to user-supplied addresses use the SSRF-safe fetcher (src/safe-fetch.js); opts.fetch is a test seam.
   const integrations = createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
@@ -327,11 +329,13 @@ function createApp(config, opts = {}) {
         // Store the recording first (orphan cleanup skips files younger than ORPHAN_GRACE_MS), then reference it.
         const file = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}${audio.ext}`;
         const dir = path.join(path.resolve(store.attachmentsDir(ns)), "capture");
-        await fsp.mkdir(dir, { recursive: true });
-        await fsp.writeFile(path.join(dir, file), audio.data);
+        const held = await quota.reserve(ns, audio.data.length); // 507 past the namespace's storage budget
+        try { await fsp.mkdir(dir, { recursive: true }); await fsp.writeFile(path.join(dir, file), audio.data); } catch (e) { await held.release(); throw e; }
+        await held.commit(audio.data.length);
         attachment = { id: "capture/" + file, name: audio.name, type: audio.type, size: audio.data.length, url: "/v1/attachments/capture/" + file, kind: "audio", source: "capture" };
       }
-      const r = await service.capture(ns, { text, attachment, captureId: fields.captureId ?? null, recordedAt: fields.recordedAt ?? null });
+      const restricted = auth.kind === "capture" || (auth.kind === "api" && !auth.scopes.includes("write")); // SRV-02: no quick-add for capture-only tokens
+      const r = await service.capture(ns, { text, attachment, captureId: fields.captureId ?? null, recordedAt: fields.recordedAt ?? null, restricted });
       return send(res, r.replayed ? 200 : 201, r.replayed ? Object.assign({ replayed: true }, r.task) : r.task);
     }
 
@@ -478,7 +482,7 @@ function createApp(config, opts = {}) {
         const st = await fsp.stat(f.full);
         if (t0 - st.mtimeMs < ORPHAN_GRACE_MS) { skippedRecent++; continue; }
         orphans.push(f.rel);
-        if (M === "DELETE") { await fsp.unlink(f.full); deleted.push(f.rel); }
+        if (M === "DELETE") { await fsp.unlink(f.full); deleted.push(f.rel); await quota.freed(ns, st.size); }
       }
       return send(res, 200, M === "DELETE" ? { deleted, skippedRecent } : { orphans, skippedRecent, dryRun: true });
     }
@@ -495,23 +499,31 @@ function createApp(config, opts = {}) {
     if (M === "PUT") {
       const declared = Number(req.headers["content-length"]);
       if (Number.isFinite(declared) && declared > config.maxAttachment) { req.resume(); throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment }); }
-      await fsp.mkdir(path.dirname(full), { recursive: true });
-      const tmp = `${full}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-      await new Promise((resolve, reject) => {
-        const out = fs.createWriteStream(tmp, { mode: 0o600 });
-        let size = 0, failed = false;
-        const fail = e => { if (failed) return; failed = true; req.unpipe(out); out.destroy(); req.resume(); fsp.unlink(tmp).catch(() => {}); reject(e); };
-        req.on("data", c => { size += c.length; if (size > config.maxAttachment) fail(new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment })); });
-        req.on("error", fail); out.on("error", fail);
-        out.on("finish", () => { if (!failed) resolve(size); });
-        req.pipe(out);
-      });
-      await fsp.rename(tmp, full);
+      // storage budget (SRV-01): reserve the declared size (or the per-file limit when none is declared) before streaming
+      let held; try { held = await quota.reserve(ns, Number.isFinite(declared) && declared >= 0 ? declared : config.maxAttachment); } catch (e) { req.resume(); throw e; }
+      let oldSize = 0; try { oldSize = (await fsp.stat(full)).size; } catch (e) { /* new file */ }
+      try {
+        await fsp.mkdir(path.dirname(full), { recursive: true });
+        const tmp = `${full}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+        await new Promise((resolve, reject) => {
+          const out = fs.createWriteStream(tmp, { mode: 0o600 });
+          let size = 0, failed = false;
+          const fail = e => { if (failed) return; failed = true; req.unpipe(out); out.destroy(); req.resume(); fsp.unlink(tmp).catch(() => {}); reject(e); };
+          req.on("data", c => { size += c.length; if (size > config.maxAttachment) fail(new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment })); else if (size > held.bytes) fail(new HttpError(413, "the upload is larger than its Content-Length")); });
+          req.on("error", fail); out.on("error", fail);
+          out.on("finish", () => { if (!failed) resolve(size); });
+          req.pipe(out);
+        });
+        await fsp.rename(tmp, full);
+      } catch (e) { await held.release(); throw e; }
       const st = await fsp.stat(full);
+      await held.commit(st.size, oldSize);
       return send(res, 201, { ok: true, path: rel, size: st.size });
     }
     if (M === "DELETE") {
+      let gone = 0; try { gone = (await fsp.stat(full)).size; } catch (e) { /* missing: 404 below */ }
       try { await fsp.unlink(full); } catch (e) { if (e.code === "ENOENT") throw new HttpError(404, "attachment not found"); throw e; }
+      await quota.freed(ns, gone);
       return send(res, 200, { ok: true });
     }
     throw new HttpError(405, "method not allowed");
@@ -628,7 +640,7 @@ function createApp(config, opts = {}) {
   });
   server.requestTimeout = 120000;
   w10d.attach(server); // open event streams end on close
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d };
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota };
 }
 
 module.exports = { createApp, VERSION };

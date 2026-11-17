@@ -868,7 +868,9 @@ const W11S = (() => {
     try { const p = AF() && AFP.get(m.pageId); if (!p || p.deletedAt || !Object.keys(lib()).length) return h; const r = refsHTML(p); if (!r) return h; const k = h.lastIndexOf("</article>"); h = k >= 0 ? h.slice(0, k) + r + h.slice(k) : h + r; } catch (e) { console.error(e); }
     return h;
   })(BODY["afp-page"]);
-  AFTER.push(m => { if (!m || m.kind !== "afp-page" || !Object.keys(lib()).length) return; $qa("#viewBody .afp-seg").forEach(citeAtomize); });
+  /** Re-render existing chips (style or library changed while the editor stayed mounted). */
+  function refreshChips(root) { $qa(".w11s-cite", root).forEach(el => { const c = W11Bib.findCitations(el.dataset.md || "", () => true)[0]; if (!c) return; const t = document.createElement("template"); t.innerHTML = chipHTML(c); const nw = t.content.firstChild; if (nw.textContent !== el.textContent || nw.className !== el.className || nw.title !== el.title) { el.textContent = nw.textContent; el.className = nw.className; el.title = nw.title; } }); }
+  AFTER.push(m => { if (!m || m.kind !== "afp-page" || !Object.keys(lib()).length) return; const vb = $q("#viewBody"); refreshChips(vb); $qa("#viewBody .afp-seg").forEach(citeAtomize); });
   document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (seg && Object.keys(lib()).length) setTimeout(() => { if (!seg.contains(document.activeElement)) citeAtomize(seg); }, 0); });
   // zip export (js/zettel.js noteMd): a References section after the body; [@key] stays as written (Pandoc).
   if (window.ZK) {
@@ -915,7 +917,7 @@ const W11S = (() => {
   function acRender() {
     if (!AC.el) { AC.el = document.createElement("div"); AC.el.className = "w11s-ac afe-pop"; AC.el.setAttribute("role", "listbox"); AC.el.setAttribute("aria-label", IT("acLabel", "Citation keys")); document.body.appendChild(AC.el); AC.el.addEventListener("mousedown", e => { const b = e.target.closest("[data-k]"); if (!b) return; e.preventDefault(); acPick(+b.dataset.k); }); }
     const st = style();
-    AC.el.innerHTML = AC.items.map((it, k) => `<button type="button" class="w11s-aci${k === AC.i ? " on" : ""}" role="option" aria-selected="${k === AC.i}" data-k="${k}"><span class="mono">@${esc(it.id)}</span><span class="muted">${esc(W11Bib.cluster([{ key: it.id }], lib(), st, true).text.replace(/^\(|\)$/g, ""))} · ${esc(String(it.title || "").slice(0, 60))}</span></button>`).join("");
+    AC.el.innerHTML = AC.items.map((it, k) => `<button type="button" class="w11s-aci${k === AC.i ? " on" : ""}" role="option" aria-selected="${k === AC.i}" data-k="${k}"><span class="mono">@${esc(it.id)}</span><span class="muted">${esc(W11Bib.cluster([{ key: it.id }], lib(), st, true).text)} · ${esc(String(it.title || "").slice(0, 60))}</span></button>`).join("");
     const r = AC.ctx && AC.ctx.rect; if (r) { const w = Math.min(380, window.innerWidth - 16); AC.el.style.width = w + "px"; AC.el.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px"; AC.el.style.top = (r.bottom + 4 + AC.el.offsetHeight > window.innerHeight ? Math.max(8, r.top - AC.el.offsetHeight - 4) : r.bottom + 4) + "px"; }
   }
   function acUpdate(ed) {

@@ -238,7 +238,7 @@ const LF = (() => {
   /* light / dark token sets: bg surface surface-2 line fg muted accent accent-ink accent-soft p1 p2 p3 p4 side divider */
   const THEMES = {
     mindwtr: [["#FFFFFF", "#FFFFFF", "#F1F5F9", "#D6D6DB", "#020817", "#61616B", "#0B5CE0", "#F8FAFC", "#EEF4FE", "#DC2626", "#C2410C", "#A16207", "#6B7280", "#FFFFFF", "#E8E8EC"],
-      ["#1D2025", "#23272E", "#31363F", "#434956", "#E5E7EB", "#A9AFBC", "#5593F7", "#1D2025", "#232E40", "#F87171", "#FB923C", "#FACC15", "#9CA3AF", "#23272E", "#31363F"]],
+      ["#1D2025", "#23272E", "#31363F", "#434956", "#E5E7EB", "#A9AFBC", "#66A0FA", "#1D2025", "#232E40", "#F87171", "#FB923C", "#FACC15", "#9CA3AF", "#23272E", "#31363F"]],
     todoist: [["#FFFFFF", "#FFFFFF", "#F5F3F1", "#E6E6E6", "#202020", "#666666", "#C3392C", "#FFFFFF", "#FFEFE5", "#D1453B", "#EB8909", "#246FE0", "#808080", "#FCFAF8", "#F0F0F0"],
       ["#1F1F1F", "#282828", "#333333", "#3D3D3D", "#E8E8E8", "#A3A3A3", "#FF7A6E", "#1F1F1F", "#3A2522", "#FF7066", "#FF9A14", "#5297FF", "#8A8A8A", "#282828", "#2E2E2E"]],
     mstodo: [["#F4F6FA", "#FFFFFF", "#F3F2F1", "#E1DFDD", "#252423", "#605E5C", "#2564CF", "#FFFFFF", "#EFF6FC", "#C4314B", "#CA5010", "#2564CF", "#8A8886", "#FAF9F8", "#EDEBE9"],
@@ -315,8 +315,8 @@ body.lf-mindwtr .nav:hover{background:color-mix(in srgb,var(--surface-2) 80%,tra
 body.lf-mindwtr .lf-group[data-lf-group="focus"] .nav,body.lf-mindwtr .nav[data-route="projects"]{color:var(--fg);font-weight:600}
 body.lf-mindwtr .lf-group[data-lf-group="focus"] .nav .i,body.lf-mindwtr .nav[data-route="projects"] .i{color:var(--accent)}
 body.lf-mindwtr .nav[data-route="history"],body.lf-mindwtr .nav[data-route="trash"]{color:var(--muted)}
-body.lf-mindwtr .nav.on{background:color-mix(in srgb,var(--accent) 7%,var(--lf-side));color:var(--accent);box-shadow:none;font-weight:500}
-body.lf-mindwtr .nav.on .i{color:var(--accent)}
+body.lf-mindwtr #side .nav.on{background:color-mix(in srgb,var(--accent) 7%,var(--lf-side));color:var(--accent);box-shadow:none;font-weight:500}
+body.lf-mindwtr #side .nav.on .i{color:var(--accent)}
 body.lf-mindwtr .nav .n{min-width:20px;height:20px;border-radius:999px;background:var(--surface-2);color:var(--muted);font:600 11px/20px var(--f-body);text-align:center;padding:0 6px}
 body.lf-mindwtr .nav.on .n{background:var(--accent);color:var(--accent-ink)}
 body.lf-mindwtr .nav-label{font-size:10px;letter-spacing:.16em;font-weight:600;height:28px;padding:0 10px}

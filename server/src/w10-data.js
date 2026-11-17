@@ -42,8 +42,8 @@ function contentHash(snap) {
 }
 const cleanDev = v => (typeof v === "string" && DEV_RE.test(v) ? v : null);
 
-function createW10Data({ service, store, config, clock = () => new Date(), logger = null, env = process.env }) {
-  const quota = () => { const v = Number(config.blobQuotaBytes != null ? config.blobQuotaBytes : env.TRELLIS_SYNC_BLOB_QUOTA_BYTES); return Number.isFinite(v) && v > 0 ? v : 2 * GB; };
+function createW10Data({ service, store, config, clock = () => new Date(), logger = null, env = process.env, quota = null }) {
+  const blobQuota = () => { const v = Number(config.blobQuotaBytes != null ? config.blobQuotaBytes : env.TRELLIS_SYNC_BLOB_QUOTA_BYTES); return Number.isFinite(v) && v > 0 ? v : 2 * GB; };
   const subs = new Map(); // ns -> Set<{res, device, ping}>
   const presence = new Map(); // ns -> Map(device -> entry)
   const hashes = new Map(); // ns -> last content hash
@@ -137,8 +137,13 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     try { const st = await fsp.stat(full); if (st.isFile()) { req.resume(); return send(res, 200, { ok: true, dedup: true, path: "blobs/" + hash, size: st.size }); } } catch (e) { /* new */ }
     const declared = Number(req.headers["content-length"]);
     if (Number.isFinite(declared) && declared > config.maxAttachment) { req.resume(); throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment }); }
-    const used = await dirSize(dir); const room = quota() - used;
-    if (Number.isFinite(declared) && declared > room) { req.resume(); throw new HttpError(507, "the server's space for large attachments is full", { quotaBytes: quota(), usedBytes: used }); }
+    // one storage budget for all of attachments/ (src/quota.js, wave 11 SRV-01): the bytes are reserved under the
+    // namespace's quota lock before streaming, so concurrent uploads can't pass it; without a quota object (older callers)
+    // the blob-only limit below still applies
+    let held = null, room;
+    if (quota) { try { held = await quota.reserve(ns, Number.isFinite(declared) && declared >= 0 ? declared : config.maxAttachment); } catch (e) { req.resume(); throw e; } room = held.bytes; }
+    else { const used = await dirSize(dir); room = blobQuota() - used; if (Number.isFinite(declared) && declared > room) { req.resume(); throw new HttpError(507, "the server's space for large attachments is full", { quotaBytes: blobQuota(), usedBytes: used }); } }
+    try {
     await fsp.mkdir(dir, { recursive: true });
     const tmp = `${full}.${crypto.randomBytes(4).toString("hex")}.tmp`;
     const sha = crypto.createHash("sha256");
@@ -146,15 +151,18 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
       const out = fs.createWriteStream(tmp, { mode: 0o600 });
       let n = 0, failed = false;
       const fail = e => { if (failed) return; failed = true; req.unpipe(out); out.destroy(); req.resume(); fsp.unlink(tmp).catch(() => {}); reject(e); };
-      req.on("data", c => { n += c.length; sha.update(c); if (n > config.maxAttachment) fail(new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment })); else if (n > room) fail(new HttpError(507, "the server's space for large attachments is full", { quotaBytes: quota(), usedBytes: used })); });
+      req.on("data", c => { n += c.length; sha.update(c); if (n > config.maxAttachment) fail(new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment })); else if (n > room) fail(held ? new HttpError(413, "the upload is larger than its Content-Length") : new HttpError(507, "the server's space for large attachments is full", { quotaBytes: blobQuota() })); });
       req.on("error", fail); out.on("error", fail);
       out.on("finish", () => { if (!failed) resolve(n); });
       req.pipe(out);
     });
     const got = sha.digest("hex");
     if (got !== hash) { await fsp.unlink(tmp).catch(() => {}); throw new HttpError(422, "the content does not match its SHA-256 name", { sha256: got }); }
+    let replaced = 0; try { replaced = (await fsp.stat(full)).size; } catch (e) { /* new */ } // a parallel upload of the same blob
     await fsp.rename(tmp, full);
+    if (held) await held.commit(size, replaced);
     return send(res, 201, { ok: true, dedup: false, path: "blobs/" + hash, size });
+    } catch (e) { if (held) await held.release(); throw e; }
   }
 
   /** v1 routes: events, presence, PUT attachments/blobs/<hash>. */

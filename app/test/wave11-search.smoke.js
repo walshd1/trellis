@@ -175,7 +175,7 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
     await p.setInputFiles('input[data-act-change="w11s-bibfile"]', { name: "zotero.json", mimeType: "application/json", buffer: Buffer.from(CSL) }); await wait(300);
     ok(await ev(() => !!S.settings.w11sBib.clear2018 && S.settings.w11sBib.clear2018.title === "Atomic Habits"), "a CSL JSON file (Better BibTeX citation-key) imports");
     const list = await ev(() => document.querySelector("#w11s-biblist").innerText);
-    ok(/Ahrens, Sönke\. 2017\. How to Take Smart Notes\. North Charleston: CreateSpace\./.test(list) && /3 references/.test(await ev(() => document.querySelector(".w11s-bibbar").innerText)), "the bibliography page lists formatted references");
+    ok(/Ahrens, Sönke\. 2017\. How to Take Smart Notes\. North Charleston: CreateSpace\./.test(list) && /3 references/.test(await ev(() => document.querySelector(".w11s-bibbar").innerText)), "the bibliography page lists formatted references: " + list.slice(0, 200) + " / " + await ev(() => document.querySelector(".w11s-bibbar").innerText));
     await p.fill("#w11s-bibq", "luhm"); await wait(150); ok(await ev(() => document.querySelectorAll(".w11s-bibitem").length) === 1, "filter the references");
     const zi = await ev(() => { const r = ZK.importFiles([{ name: "lib.bib", text: "@book{doe2020, author={Doe, Jane}, title={Notes}, year={2020}}" }, { name: "n.md", text: "# A note\nbody" }]); return { notes: r.length, bib: !!S.settings.w11sBib.doe2020 }; });
     ok(zi.notes === 1 && zi.bib, "ZK.importFiles takes .bib files into the bibliography (Markdown still becomes notes)");
@@ -217,7 +217,7 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
     ok(/Ahrens, Sönke\. 2017\. How to Take Smart Notes\. North Charleston: CreateSpace\./.test(r1.refs) && /Luhmann, Niklas\. 1981\. “Kommunikation mit Zettelkästen\.” Öffentliche Meinung 12 \(3\): 222–228\. https:\/\/doi\.org\/10\.1000\/zk\./.test(r1.refs) && /Not in your bibliography: nokey/.test(r1.refs), "the note lists its references (Chicago) and names unknown keys");
     await p.selectOption('.w11s-refs select[data-act-change="w11s-style"]', "apa"); await wait(300);
     const r2 = await ev(() => ({ chips: [...document.querySelectorAll("#viewBody .w11s-cite")].map(c => c.innerText), refs: document.querySelector(".w11s-refs").innerText, st: S.settings.w11sStyle }));
-    ok(r2.st === "apa" && r2.chips[0] === "(Ahrens, 2017, p. 12)" && /Ahrens, S\. \(2017\)\. How to Take Smart Notes\. CreateSpace\./.test(r2.refs) && /Luhmann, N\. \(1981\)\. Kommunikation mit Zettelkästen\. Öffentliche Meinung, 12\(3\), 222–228\. https:\/\/doi\.org\/10\.1000\/zk/.test(r2.refs), "APA-like style for citations and references");
+    ok(r2.st === "apa" && r2.chips[0] === "(Ahrens, 2017, p. 12)" && /Ahrens, S\. \(2017\)\. How to Take Smart Notes\. CreateSpace\./.test(r2.refs) && /Luhmann, N\. \(1981\)\. Kommunikation mit Zettelkästen\. Öffentliche Meinung, 12\(3\), 222–228\. https:\/\/doi\.org\/10\.1000\/zk/.test(r2.refs), "APA-like style for citations and references: " + JSON.stringify(r2));
     await p.click('[data-act="w11s-refs-insert"]'); await wait(300);
     const body = await ev(id => AFP.get(id).body, pid);
     ok(/\n\n## References\n\n- Ahrens, S\. \(2017\)\. \*How to Take Smart Notes\*\. CreateSpace\.\n- Luhmann/.test(body), "Insert into note adds a References section: " + JSON.stringify(body.slice(-160)));
@@ -276,7 +276,7 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
     const pid = await ev(() => ZK.createNote({ title: "Wide", type: "permanent", body: "A claim [@ahrens2017, pp. 12-15] and [@luhmann1981]." }).id);
     const noH = () => ev(() => ({ a: document.documentElement.scrollWidth <= document.documentElement.clientWidth, b: document.getElementById("scroll").scrollWidth <= document.getElementById("scroll").clientWidth + 1 }));
     const check = async what => { const r = await noH(); ok(r.a && r.b, what + " has no horizontal scroll at 400 px (" + (dark ? "dark" : "light") + ")"); };
-    await search("memory -roses /chunk(s|ing)/ OR gardening"); await check("the search page");
+    await ev(() => { const i = document.getElementById("search"); i.value = "memory -roses /chunk(s|ing)/ OR gardening"; i.dispatchEvent(new Event("input", { bubbles: true })); }); await wait(350); await check("the search page");
     await ev(() => W11S.searches.add({ name: "A saved search with a long name", q: "memory", pinned: true })); await ev(() => { S.search = ""; document.getElementById("search").value = ""; go("w11s-s-" + S.settings.w11sSaved[0].id); }); await wait(300); await check("a saved search");
     await go("w11s-bib"); await check("the bibliography");
     await go("page-" + pid); await wait(200); await check("a note with references"); await shot(p, "w11s-note-400-" + (dark ? "dark" : "light"));

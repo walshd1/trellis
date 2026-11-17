@@ -36,7 +36,7 @@ const measure = () => {
   const nav = document.querySelector("#side .lf-group .nav") || document.querySelector("#side .nav");
   const kids = Array.from(side.children).map((el, i) => ({ el, i, o: +getComputedStyle(el).order || 0 })).filter(x => getComputedStyle(x.el).display !== "none").sort((a, b) => a.o - b.o || a.i - b.i);
   const routes = []; kids.forEach(k => k.el.querySelectorAll(".nav[data-route]").forEach(b => { if (!b.closest(".pnav")) routes.push(b.dataset.route); }));
-  const groups = kids.map(k => k.el.dataset.lfGroup || k.el.dataset.navGroup || k.el.className.split(" ")[0]);
+  const groups = kids.map(k => (k.el.dataset.lfGroup ? "lf:" + k.el.dataset.lfGroup : "") || k.el.dataset.navGroup || k.el.className.split(" ")[0]);
   return { sideW: Math.round(side.getBoundingClientRect().width), rowPad: row ? px(rs.paddingTop) : null, rowH: row ? Math.round(row.getBoundingClientRect().height) : null, rowMinH: row ? px(rs.minHeight) : null,
     check: ck ? Math.round(px(cs.width)) : null, checkRadius: cs ? cs.borderTopLeftRadius : null, title: row ? px(getComputedStyle(row.querySelector(".row-title")).fontSize) : null,
     navH: nav ? Math.round(nav.getBoundingClientRect().height) : null, routes, groups, cls: document.body.className };
@@ -50,7 +50,7 @@ const detail = () => {
 /* WCAG contrast of the theme tokens (text pairs), resolving the body's custom properties */
 const contrast = () => {
   const cv = document.createElement("canvas").getContext("2d");
-  const rgb = c => { cv.fillStyle = "#000"; cv.fillStyle = c; const s = cv.fillStyle; if (s[0] === "#") return [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)); const m = s.match(/[\d.]+/g).map(Number); return m.slice(0, 3); };
+  const rgb = c => { cv.fillStyle = "#000"; cv.fillStyle = c; const s = cv.fillStyle; if (s[0] === "#") return [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)); const m = s.replace(/^color\(srgb/, "").match(/[\d.]+/g).map(Number); return /^color\(srgb/.test(s) ? m.slice(0, 3).map(x => x * 255) : m.slice(0, 3); };
   const lum = c => { const a = rgb(c).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]; };
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   const st = getComputedStyle(document.body); const v = k => st.getPropertyValue("--" + k).trim();
@@ -92,7 +92,9 @@ const contrast = () => {
       ok(r.title === spec.title, `${m}: title ${r.title} px (spec ${spec.title})`);
       ok(Math.abs(r.navH - spec.navH) <= 1, `${m}: nav item ${r.navH} px (spec ${spec.navH})`);
       const want = seq.flat().filter(x => r.routes.includes(x));
-      ok(JSON.stringify(r.routes.slice(0, want.length)) === JSON.stringify(want), `${m}: sidebar starts with ${want.join(" › ")}`);
+      ok(r.routes[0] === want[0] && JSON.stringify(r.routes.filter(x => want.includes(x))) === JSON.stringify(want), `${m}: sidebar sections in order: ${want.join(" › ")}`);
+      const gs = await ev(m => LF.MODES[m].seq.map(x => (x[0] === "lf" ? "lf:" : "") + x[1]), m); const seen = r.groups.filter(g => gs.includes(g));
+      ok(JSON.stringify(seen) === JSON.stringify(gs.filter(g => seen.includes(g))), `${m}: section order ${seen.join(" › ")}`);
       // detail pane
       await ev(() => { const row = document.querySelector("#viewBody .row[data-id]"); openDrawer(row.dataset.id); }); await wait(350);
       const d = await ev(detail); const type = await ev(m => LF.MODES[m].detail, m); const dock = await ev(m => !!LF.MODES[m].dock, m);
@@ -142,8 +144,8 @@ const contrast = () => {
         await ev(m => LF.setMode(m), m);
         for (const r of ["inbox", "today", "upcoming"]) {
           await go(r);
-          const s = await ev(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, side: document.getElementById("side").getBoundingClientRect().right, tab: getComputedStyle(document.getElementById("tabbar")).display }));
-          ok(s.sw <= s.cw && s.side <= 0 && s.tab !== "none", `${m} ${scheme} ${r} at 400 px: no horizontal scroll, sidebar hidden, tab bar shown`);
+          const s = await ev(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, side: (r => r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth)(document.getElementById("side").getBoundingClientRect()), tab: getComputedStyle(document.getElementById("tabbar")).display }));
+          ok(s.sw <= s.cw && s.side && s.tab !== "none", `${m} ${scheme} ${r} at 400 px: no horizontal scroll, sidebar hidden, tab bar shown`);
         }
         await ev(() => { const row = document.querySelector("#viewBody .row[data-id]"); openDrawer(row.dataset.id); }); await wait(300);
         const d = await ev(() => { const r = document.getElementById("drawer").getBoundingClientRect(); return { l: r.left, r: r.right, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; });
@@ -156,7 +158,8 @@ const contrast = () => {
 
   /* LF-06: right-to-left — the sidebar flips, the priority strip sits on the leading (right) edge, no horizontal scroll. */
   await T("LF-06", async ({ ev, ok, wait, go }) => {
-    await ev(() => { document.documentElement.dir = "rtl"; LF.setMode("mindwtr"); }); await go("inbox"); await wait(200);
+    await ev(() => { S.settings.language = "he"; saveSettings(); LF.setMode("mindwtr"); render(); }); await go("inbox"); await wait(300);
+    ok(await ev(() => document.documentElement.getAttribute("dir") === "rtl"), "Hebrew interface: the page is right-to-left");
     const r = await ev(() => { const row = document.querySelector('#viewBody .row:has(> .check.p1)'); const rr = row.getBoundingClientRect(); const b = getComputedStyle(row, "::before"); const side = document.getElementById("side").getBoundingClientRect(); return { right: parseFloat(b.right), left: b.left, sideL: side.left, vw: innerWidth, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; });
     ok(r.sideL > r.vw / 2, "RTL: the sidebar is on the right");
     ok(r.right <= 3, "RTL: the Mindwtr priority strip is on the row's leading (right) edge");

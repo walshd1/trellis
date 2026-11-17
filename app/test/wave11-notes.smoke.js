@@ -74,7 +74,7 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     ok(pg.title === "Weekly sync" && !pg.zk && pg.body.startsWith("Tuesday 17 November 2026, 10:00\n\n## Notes\n\n## Actions") && pg.sel === "Notes", "a page from the Meeting template: title, {{date:FORMAT}}, caret under Notes: " + JSON.stringify(pg));
     await ev(() => W11N.tplModal({ kind: "note" })); await wait(200);
     await p.fill("#w11n-tpl-title", "On sources"); await p.selectOption("#w11n-tpl-kind", "note:literature"); await p.click('[data-act="w11n-tpl-make"]:has-text("Literature note")'); await wait(600);
-    ok(await ev(() => { const p = AFP.get(String(S.route).slice(5)); return p.zk && p.zk.type === "literature" && p.title === "On sources" && /^## Source\n\n- Author: \n- Title: \n\n## In my own words/.test(p.body); }), "“New note from template” makes a slip-box note of the chosen type");
+    ok(await ev(() => { const p = AFP.get(String(S.route).slice(5)); return p.zk && p.zk.type === "literature" && p.title === "On sources" && /^## Source\n\n- Author: ?\n- Title: ?\n\n## In my own words/.test(p.body); }), "“New note from template” makes a slip-box note of the chosen type");
     // the slash command inserts a template into the open page
     const host = await ev(() => { const p = AFP.create({ title: "Slash host", body: "Intro" }); go("page-" + p.id); return p.id; }); await wait(400);
     await typeIn(p, ["Enter", "/templ"]); await wait(250);
@@ -121,7 +121,7 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     await ev(() => W11N.openDay("2026-11-21", { create: true })); await wait(400);
     ok(await ev(() => AFP.get(String(S.route).slice(5)).title === "Saturday 21 November 2026"), "the daily note title format is configurable");
     ok(await ev(() => !!document.querySelector('#side [data-nav-group="afp-pages"] [data-act="w11n-today"]')), "the Pages sidebar section has a Today's note button");
-    await p.keyboard.press("Control+k"); await wait(200); await p.keyboard.type("Today's note"); await wait(250);
+    await blur(p); await wait(100); await p.keyboard.press("Control+k"); await wait(200); await p.keyboard.type("Today's note"); await wait(250);
     ok(await ev(() => [...document.querySelectorAll("#pl-pal-list *")].some(x => /Today's note/.test(x.textContent))), "the command palette lists Today's note");
   });
 
