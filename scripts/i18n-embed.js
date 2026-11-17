@@ -37,7 +37,7 @@ function render(src) {
 if (require.main === module) {
   const src = fs.readFileSync(FILE, "utf8"); const out = render(src);
   if (process.argv.includes("--check")) { if (out !== src) { console.error("app/js/i18n-extra.js is out of date: run node scripts/i18n-embed.js"); process.exit(1); } console.log("embedded catalogues up to date"); }
-  else { if (out !== src) fs.writeFileSync(FILE, out); console.log(out !== src ? "updated app/js/i18n-extra.js" : "already up to date"); }
+  else { if (out !== src) { const tmp = FILE + ".tmp" + process.pid; fs.writeFileSync(tmp, out); fs.renameSync(tmp, FILE); } console.log(out !== src ? "updated app/js/i18n-extra.js" : "already up to date"); }
   // Untranslated EN keys make test/i18n-extra.test.js (IX-U1) fail unless listed in app/locales/pending.json.
   const en = JSON.parse(fs.readFileSync(path.join(APP, "locales", "en.json"), "utf8")), cats = catalogues();
   let pending = []; try { pending = JSON.parse(fs.readFileSync(path.join(APP, "locales", "pending.json"), "utf8")).keys || []; } catch (e) { /* none */ }

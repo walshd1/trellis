@@ -39,7 +39,8 @@
  *  - Super Productivity mode: "!<date>" is a deadline (see above); a repeat whose start time already
  *    passed today starts a period later; "@2monday" counts today as the 1st Monday until noon;
  *    "@tomorrow @14:00" merges the time into the date.
- *  - opts.lang ("es", "de", "fr", "pt", "ar", "it", "nl", "pl", "ru", "tr", "fa", "ja", "zh", "ko"; also opts.locale or
+ *  - opts.lang ("es", "de", "fr", "pt", "ar", "it", "nl", "pl", "ru", "tr", "fa", "ja", "zh", "zh-Hant", "ko", "hi", "vi", "uk",
+ *    "cs", "sv", "da", "hu"; also opts.locale or
  *    settings.lang) adds that language's date words (hoy, morgen, demain, amanhã, غدا, domani, jutro, завтра, yarın,
  *    فردا, 明日/明天, 내일, weekday names, "in N days" / "3日後"…) to the English ones (LOC_WORDS).
  *  - Filter.search: Vikunja scoped prefixes (*label, +project, !3) apply when the quick-add mode is
@@ -295,17 +296,79 @@ const { QuickAdd, Filter } = (() => {
       inPost: "후|뒤|이후", units: { day: "일", week: "주일|주", month: "개월|달" }, suffix: "까지|에는|에",
       nums: {},
     },
+    // Traditional Chinese (zh-Hant: Taiwan, Hong Kong): no spaces, traditional characters (simplified ones are read too).
+    zht: {
+      cjk: true, prefix: "", today: "今天|今日", tomorrow: "明天|明日", dayAfter: "後天|后天", tonight: "今晚|今天晚上",
+      nextWeek: "下(?:個|个)?(?:週|周|星期|禮拜|礼拜)", nextMonth: "下(?:個|个)?月", weekend: "這個週末|这个周末|本週末|本周末|週末|周末", endMonth: "本?月底",
+      wd: ["週日|周日|週天|星期日|星期天|禮拜日|禮拜天", "週一|周一|星期一|禮拜一", "週二|周二|星期二|禮拜二", "週三|周三|星期三|禮拜三", "週四|周四|星期四|禮拜四", "週五|周五|星期五|禮拜五", "週六|周六|星期六|禮拜六"],
+      nextWeekPre: "下(?:個|个)?", nextPre: "這個?|这个?|本", nextPost: "",
+      inPost: "以後|之後|以后|之后|後|后", units: { day: "天|日", week: "(?:個|个)?(?:星期|禮拜)|週|周", month: "(?:個|个)?月" }, suffix: "之前|前",
+      nums: { 一: 1, 二: 2, 兩: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 },
+    },
+    hi: {
+      prefix: "", today: "आज", tomorrow: "कल", dayAfter: "परसों", tonight: "आज\\s+रात(?:\\s+को)?",
+      nextWeek: "अगले\\s+(?:हफ़्ते|हफ्ते|सप्ताह)|अगला\\s+(?:हफ़्ता|हफ्ता|सप्ताह)", nextMonth: "अगले\\s+(?:महीने|माह)|अगला\\s+महीना",
+      weekend: "(?:इस\\s+)?(?:वीकेंड|वीकएंड|सप्ताहांत)(?:\\s+(?:पर|में))?", endMonth: "(?:इस\\s+)?महीने\\s+के\\s+(?:अंत|आख़िर|आखिर)(?:\\s+(?:में|तक))?",
+      wd: ["रविवार|इतवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार|बृहस्पतिवार", "शुक्रवार", "शनिवार"], nextPre: "अगले|अगला|इस|आने\\s+वाले", nextPost: "",
+      inPost: "में|बाद|के\\s+बाद", units: { day: "दिनों|दिन", week: "हफ़्तों|हफ्तों|हफ़्ते|हफ्ते|सप्ताह", month: "महीनों|महीने|महीना" }, suffix: "\\s+(?:को|तक)",
+      nums: { एक: 1, दो: 2, तीन: 3, चार: 4, "पाँच|पांच": 5, "छह|छः": 6, सात: 7, आठ: 8, नौ: 9, दस: 10 },
+    },
+    vi: {
+      prefix: "v[àa]o(?:\\s+ng[àa]y)?|tr[ưu][ớo]c|đ[ếe]n|h[ạa]n", today: "h[ôo]m\\s+nay", tomorrow: "ng[àa]y\\s+mai|mai", dayAfter: "ng[àa]y\\s+kia|ng[àa]y\\s+m[ốo]t|m[ốo]t", tonight: "t[ốo]i\\s+nay|đ[êe]m\\s+nay",
+      nextWeek: "tu[ầa]n\\s+(?:sau|t[ớo]i)", nextMonth: "th[áa]ng\\s+(?:sau|t[ớo]i)", weekend: "cu[ốo]i\\s+tu[ầa]n(?:\\s+n[àa]y)?", endMonth: "cu[ốo]i\\s+th[áa]ng(?:\\s+n[àa]y)?",
+      wd: ["ch[ủu]\\s+nh[ậa]t", "th[ứu]\\s+(?:hai|2)", "th[ứu]\\s+(?:ba|3)", "th[ứu]\\s+(?:t[ưu]|4)", "th[ứu]\\s+(?:n[ăa]m|5)", "th[ứu]\\s+(?:s[áa]u|6)", "th[ứu]\\s+(?:b[ảa]y|7)"], nextPre: "", nextPost: "t[ớo]i|n[àa]y",
+      inPre: "sau|trong", inPost: "n[ữu]a|sau", units: { day: "ng[àa]y", week: "tu[ầa]n", month: "th[áa]ng" },
+      nums: { "m[ộo]t": 1, hai: 2, ba: 3, "b[ốo]n": 4, "n[ăa]m": 5, "s[áa]u": 6, "b[ảa]y": 7, "t[áa]m": 8, "ch[íi]n": 9, "m[ưu][ờo]i": 10 },
+    },
+    uk: {
+      prefix: "в|у|до|на", today: "сьогодні", tomorrow: "завтра", dayAfter: "післязавтра", tonight: "сьогодні\\s+ввечері",
+      nextWeek: "(?:на\\s+)?наступному\\s+тижні|наступного\\s+тижня|наступний\\s+тиждень", nextMonth: "(?:(?:у|в)\\s+)?наступному\\s+місяці|наступного\\s+місяця|наступний\\s+місяць",
+      weekend: "(?:на|у|в)\\s+вихідні|на\\s+вихідних", endMonth: "(?:(?:у|в)\\s+кінці|до\\s+кінця)\\s+місяця|кінець\\s+місяця",
+      wd: ["неділ[яюі]", "понеділ(?:ок|ка)", "вівтор(?:ок|ка)", "серед[аиу]", "четвер(?:га)?", "п['’ʼ]?ятниц[яюі]", "субот[аиу]"], nextPre: "наступн(?:ий|у|е|ого|ої)|найближч(?:ий|у|е|ого|ої)|ц(?:ей|ю|е)", nextPost: "",
+      inPre: "через|за", units: { day: "дн(?:і|ів)|день", week: "тижн(?:і|ів)|тиждень", month: "місяц(?:і|ів)|місяць" },
+      nums: { один: 1, одну: 1, два: 2, дві: 2, три: 3, чотири: 4, "п['’ʼ]?ять": 5, шість: 6, сім: 7, вісім: 8, "дев['’ʼ]?ять": 9, десять: 10 },
+    },
+    cs: {
+      prefix: "v|ve|do|na", today: "dnes", tomorrow: "z[íi]tra", dayAfter: "poz[íi]t[řr][íi]", tonight: "dnes\\s+ve[čc]er",
+      nextWeek: "(?:v\\s+)?p[řr][íi][šs]t[íi]m\\s+t[ýy]dnu|p[řr][íi][šs]t[íi]\\s+t[ýy]den", nextMonth: "(?:v\\s+)?p[řr][íi][šs]t[íi]m\\s+m[ěe]s[íi]ci|p[řr][íi][šs]t[íi]\\s+m[ěe]s[íi]c",
+      weekend: "(?:(?:o|na|tento|tenhle)\\s+)?v[íi]kend(?:u)?", endMonth: "(?:na\\s+|ke\\s+)?konc[ie]\\s+m[ěe]s[íi]ce|konec\\s+m[ěe]s[íi]ce",
+      wd: ["ned[ěe]l[eiu]", "pond[ěe]l[íi]", "[úu]ter[ýy]", "st[řr]ed[auy]", "[čc]tvrt(?:ek|ka)", "p[áa]t(?:ek|ku)", "sobot[auy]"], nextPre: "p[řr][íi][šs]t[íi]|tento|tuto|tuhle|tenhle", nextPost: "",
+      inPre: "za|b[ěe]hem", units: { day: "dn[íyu]|den", week: "t[ýy]dn[ůuy]|t[ýy]den", month: "m[ěe]s[íi]c(?:e|[ůu])?" },
+      nums: { jeden: 1, jednu: 1, dva: 2, "dv[ěe]": 2, "t[řr]i": 3, "[čc]ty[řr]i": 4, "p[ěe]t": 5, "[šs]est": 6, sedm: 7, osm: 8, "dev[ěe]t": 9, deset: 10 },
+    },
+    sv: {
+      prefix: "p[åa]|till|senast(?:\\s+p[åa])?|f[öo]re", today: "i\\s*dag", tomorrow: "i\\s*morgon|imorn", dayAfter: "(?:i\\s+)?[öo]vermorgon", tonight: "i\\s*kv[äa]ll",
+      nextWeek: "n[äa]sta\\s+vecka", nextMonth: "n[äa]sta\\s+m[åa]nad", weekend: "(?:(?:i|nu\\s+i|till)\\s+)?helgen", endMonth: "(?:i\\s+|vid\\s+)?slutet\\s+av\\s+m[åa]naden",
+      wd: ["s[öo]ndag(?:en)?", "m[åa]ndag(?:en)?", "tisdag(?:en)?", "onsdag(?:en)?", "torsdag(?:en)?", "fredag(?:en)?", "l[öo]rdag(?:en)?"], nextPre: "n[äa]sta|kommande", nextPost: "",
+      inPre: "om|inom", units: { day: "dagar|dag", week: "veckor|vecka", month: "m[åa]nader|m[åa]nad" },
+      nums: { en: 1, ett: 1, "tv[åa]": 2, tre: 3, fyra: 4, fem: 5, sex: 6, sju: 7, "[åa]tta": 8, nio: 9, tio: 10 },
+    },
+    da: {
+      prefix: "p[åa]|til|senest(?:\\s+p[åa])?|inden|f[øo]r", today: "i\\s*dag", tomorrow: "i\\s*morgen", dayAfter: "(?:i\\s+)?overmorgen", tonight: "i\\s*aften",
+      nextWeek: "n[æa]ste\\s+uge", nextMonth: "n[æa]ste\\s+m[åa]ned", weekend: "(?:(?:i|denne|til)\\s+)?weekend(?:en)?", endMonth: "(?:i\\s+|ved\\s+)?slutningen\\s+af\\s+m[åa]neden|ultimo",
+      wd: ["s[øo]ndag(?:en)?", "mandag(?:en)?", "tirsdag(?:en)?", "onsdag(?:en)?", "torsdag(?:en)?", "fredag(?:en)?", "l[øo]rdag(?:en)?"], nextPre: "n[æa]ste|kommende", nextPost: "",
+      inPre: "om|inden\\s+for", units: { day: "dage|dag", week: "uger|uge", month: "m[åa]neder|m[åa]ned" },
+      nums: { en: 1, et: 1, to: 2, tre: 3, fire: 4, fem: 5, seks: 6, syv: 7, otte: 8, ni: 9, ti: 10 },
+    },
+    // Hungarian: no prepositions; case endings are part of the words (hétfőn, pénteken, holnapig).
+    hu: {
+      prefix: "", today: "ma", tomorrow: "holnap", dayAfter: "holnaput[áa]n", tonight: "ma\\s+este",
+      nextWeek: "j[öo]v[őo]\\s+h[ée]t(?:en)?", nextMonth: "j[öo]v[őo]\\s+h[óo]nap(?:ban)?", weekend: "(?:a\\s+|ezen\\s+a\\s+)?h[ée]tv[ée]g[ée](?:n)?", endMonth: "(?:a\\s+)?h[óo]nap\\s+v[ée]g[ée](?:n|ig)?",
+      wd: ["vas[áa]rnap", "h[ée]tf[őo]n?", "kedd(?:en)?", "szerd(?:a|[áa]n)", "cs[üu]t[öo]rt[öo]k(?:[öo]n)?", "p[ée]ntek(?:en)?", "szombat(?:on)?"], nextPre: "j[öo]v[őo]|k[öo]vetkez[őo]", nextPost: "",
+      inPost: "m[úu]lva|bel[üu]l", units: { day: "napon|nap", week: "h[ée]ten|h[ée]t", month: "h[óo]napon|h[óo]nap" }, suffix: "ig",
+      nums: { egy: 1, "k[ée]t|kett[őo]": 2, "h[áa]rom": 3, "n[ée]gy": 4, "[öo]t": 5, hat: 6, "h[ée]t": 7, nyolc: 8, kilenc: 9, "t[íi]z": 10 },
+    },
   };
-  const locKey = l => { l = String(l || "").toLowerCase().slice(0, 2); return LOC_WORDS[l] ? l : null; };
+  const locKey = l => { l = String(l || "").toLowerCase(); if (/^zh[-_](?:hant|tw|hk|mo)\b/.test(l)) return "zht"; l = l.slice(0, 2); return LOC_WORDS[l] ? l : null; };
   const LOC_PATS = {};
   const locPats = l => {
     if (LOC_PATS[l]) return LOC_PATS[l];
     // SP: the gap between words (CJK writes none); SFX: optional trailing particle (까지, までに, Turkish -e/-ya).
     const W = LOC_WORDS[l], SP = W.cjk ? "\\s*" : "\\s+", P = W.prefix ? `(?:(?:${W.prefix})${SP})?` : "", SFX = W.suffix ? `(?:${W.suffix})?` : "";
     const numKeys = Object.keys(W.nums || {});
-    const NUM = `[0-9\\u0660-\\u0669\\u06f0-\\u06f9\\uff10-\\uff19]+${numKeys.length ? "|" + numKeys.join("|") : ""}`;
-    const digit = c => { const n = c.charCodeAt(0); return n >= 0xff10 ? n - 0xff10 : n >= 0x6f0 ? n - 0x6f0 : n >= 0x660 ? n - 0x660 : n - 48; };
-    const toN = s => { if (/^[0-9٠-٩۰-۹０-９]+$/.test(s)) return +s.replace(/./g, digit); const k = numKeys.find(x => new RegExp(`^(?:${x})$`, "i").test(s)); return k ? W.nums[k] : null; };
+    const NUM = `[0-9\\u0660-\\u0669\\u06f0-\\u06f9\\u0966-\\u096f\\uff10-\\uff19]+${numKeys.length ? "|" + numKeys.join("|") : ""}`;
+    const digit = c => { const n = c.charCodeAt(0); return n >= 0xff10 ? n - 0xff10 : n >= 0x966 ? n - 0x966 : n >= 0x6f0 ? n - 0x6f0 : n >= 0x660 ? n - 0x660 : n - 48; };
+    const toN = s => { if (/^[0-9٠-٩۰-۹०-९０-９]+$/.test(s)) return +s.replace(/./g, digit); const k = numKeys.find(x => new RegExp(`^(?:${x})$`, "i").test(s)); return k ? W.nums[k] : null; };
     const unitOf = u => (new RegExp(`^(?:${W.units.day})$`, "i").test(u) ? "day" : new RegExp(`^(?:${W.units.week})$`, "i").test(u) ? "week" : "month");
     const step = (C, unit, n) => D(unit === "day" ? addD(C.today, n) : unit === "week" ? addD(C.today, 7 * n) : addM(C.today, n));
     const wdIdx = s => W.wd.findIndex(x => new RegExp(`^(?:${x})$`, "i").test(s));
