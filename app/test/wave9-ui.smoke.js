@@ -216,8 +216,9 @@ const addView = (h, pid, kind, title) => h.ev(([pid, kind, title]) => { const p 
     await p.click('#viewBody .afe-ed td:has-text("plain")'); await p.keyboard.press("End"); await p.keyboard.press("Enter"); await p.keyboard.type("- one", { delay: 10 }); await p.keyboard.press("Enter"); await p.keyboard.type("two", { delay: 10 });
     await p.keyboard.press("Enter"); await p.keyboard.press("Enter"); await p.keyboard.type("after", { delay: 10 }); await wait(700);
     b = await body(); ok(/\| plain<br>- one<br>- two<br>after \|/.test(b), "typing \"- \" starts a bullet in a cell, Enter continues it, Enter on an empty item ends it: " + (/\| plain[^\n]*/.exec(b) || [""])[0]);
-    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await wait(500);
-    ok(await ev(() => { const t = document.querySelector("#viewBody .afe-ed table"); return !!t && t.querySelectorAll(".afe-cl").length === 6 && parseInt(t.rows[0].cells[0].style.width, 10) === 180; }), "after reload the widths and cell blocks are back");
+    await wait(600); await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); // the page save is debounced (0.4 s)
+    const back = await p.waitForFunction(() => { const t = document.querySelector("#viewBody .afe-ed table"); return !!t && t.querySelectorAll(".afe-cl").length === 6 && parseInt(t.rows[0].cells[0].style.width, 10) === 180; }, null, { timeout: 8000 }).then(() => true, () => false);
+    ok(back, "after reload the widths and cell blocks are back " + (back ? "" : JSON.stringify(await ev(id => [(AFP.get(id) || {}).body, (document.querySelector("#viewBody .afe-ed table") || {}).outerHTML], id))));
   });
 
   /* W9U-11 AppFlowy row 40: project cover banner (colour, gradient, uploaded image, reposition, remove) */
