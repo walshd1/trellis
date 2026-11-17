@@ -67,7 +67,7 @@ const I18nX = (() => {
   function viaScript(code) {
     return new Promise(res => {
       if (typeof document === "undefined" || !document.createElement) { res(null); return; }
-      const el = document.createElement("script"); el.src = "locales/" + code + ".js"; el.async = true;
+      const el = document.createElement("script"); el.src = "locales/" + code + ".js"; el.async = true; el.charset = "utf-8"; // UTF-8 whatever the page was decoded as
       el.onload = () => { const c = G.TrellisLocales && G.TrellisLocales[code]; res(c ? arrived(code, c) : null); };
       el.onerror = () => { console.warn("i18n: could not load locales/" + code + ".js"); res(null); };
       (document.head || document.documentElement).appendChild(el);

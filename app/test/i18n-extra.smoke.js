@@ -28,7 +28,7 @@ const T = async (id, fn, o = {}) => {
 (async () => {
   /* IX-01 Mindwtr 285, MS To Do 55, Vikunja VK-S11, Super Productivity SP-D10: language picker with 6 languages,
      live switch without reload, html lang. */
-  await T("IX-01", async ({ p, ev, wait, ok, go }) => {
+  await T("IX-01", async ({ p, ev, wait, ok, go, lang }) => {
     await go("settings/appearance");
     const opts = await ev(() => { const s = document.querySelector('#viewBody select[data-act-change="px-lang"]'); return s ? [...s.options].map(o => o.value + "=" + o.textContent) : []; });
     ok(opts.length >= 7, "picker lists Automatic + 6 languages: " + opts.join(", "));
@@ -36,7 +36,7 @@ const T = async (id, fn, o = {}) => {
     ok(/auto=Automatic \(English\)/.test(opts.join("|")), "Automatic follows the browser language (en-US here)");
     ok(!/More languages coming/.test(await p.textContent("#viewBody")), "no 'More languages coming' placeholder");
     await ev(() => { window.__noReload = 1; });
-    await p.selectOption('#viewBody select[data-act-change="px-lang"]', "de"); await wait(300);
+    await p.selectOption('#viewBody select[data-act-change="px-lang"]', "de"); await ev(() => I18nX.fetching.de ? Promise.resolve(I18nX.fetching.de).then(() => null) : null); await wait(300);
     ok(await ev(() => S.settings.language === "de" && I18n.lang === "de" && document.documentElement.lang === "de"), "German chosen; html lang=de");
     const side = await p.textContent("#side");
     ok(/Eingang/.test(side) && /Nächste Schritte/.test(side) && /Einstellungen/.test(side) && !/Next Actions/.test(side), "sidebar switched live: " + side.slice(0, 60));
@@ -45,10 +45,10 @@ const T = async (id, fn, o = {}) => {
     await go("next"); ok(/Nächste Schritte/.test(await p.textContent("#viewHead")), "view title in German");
     ok(/Nächsten Schritt hinzufügen/.test(await ev(() => document.querySelector("#qa").placeholder)), "quick-add placeholder in German");
     ok(await ev(() => document.querySelector("#search").placeholder.startsWith("Suchen")), "top-bar search placeholder (static markup) in German");
-    await ev(() => ACT["px-lang"]({ value: "es" })); await wait(250); ok(/Bandeja de entrada/.test(await p.textContent("#side")), "Spanish sidebar");
-    await ev(() => ACT["px-lang"]({ value: "fr" })); await wait(250); ok(/Boîte de réception/.test(await p.textContent("#side")), "French sidebar");
-    await ev(() => ACT["px-lang"]({ value: "pt-BR" })); await wait(250); ok(/Caixa de entrada/.test(await p.textContent("#side")), "Portuguese sidebar");
-    await ev(() => ACT["px-lang"]({ value: "auto" })); await wait(250);
+    await lang("es"); ok(/Bandeja de entrada/.test(await p.textContent("#side")), "Spanish sidebar");
+    await lang("fr"); ok(/Boîte de réception/.test(await p.textContent("#side")), "French sidebar");
+    await lang("pt-BR"); ok(/Caixa de entrada/.test(await p.textContent("#side")), "Portuguese sidebar");
+    await lang("auto");
     ok(/Inbox/.test(await p.textContent("#side")) && await ev(() => I18n.lang === "en" && S.settings.language === "auto"), "back to Automatic → English");
     ok(await ev(() => !document.querySelector("#search").placeholder.startsWith("Suchen")), "search placeholder back in English");
   });

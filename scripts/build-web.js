@@ -198,7 +198,7 @@ function buildHTML(fragment, target, extras = {}) {
   const isDoc = /^\s*<!doctype/i.test(fragment);
   let head, body;
   if (isDoc) { const m = fragment.match(/<head[^>]*>([\s\S]*?)<\/head>[\s\S]*?<body[^>]*>([\s\S]*?)<\/body>/i); head = m ? [m[1].trim()] : []; body = m ? m[2].trim() : fragment; head = head.filter(h => !/<meta charset|name="viewport"/i.test(h)); }
-  else ({ head, body } = splitFragment(fragment));
+  else ({ head, body } = splitFragment(fragment.replace(/^\s*<meta charset="utf-8">\s*/i, ""))); // the page's own charset line (file:// pages); the build writes its own
   // Rewrite CDN scripts to vendored copies (their SRI attributes go: ensureVendor checked the bytes against the same hash,
   // and a CORS-mode request for a file on the app's own custom scheme can fail in the native shells).
   const noSri = s => s.replace(/\s+integrity="[^"]*"/gi, "").replace(/\s+crossorigin(="[^"]*")?/gi, "");
