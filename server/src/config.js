@@ -50,6 +50,10 @@ function loadConfig(env = process.env) {
     logRequests: bool(env.TRELLIS_SYNC_LOG_REQUESTS),
     smtp: smtpFromEnv(env),
     webDir: findWebDir(env),
+    icsFetch: env.TRELLIS_SYNC_ICS_FETCH !== "off" && env.TRELLIS_SYNC_ICS_FETCH !== "0", // GET /v1/fetch-ics (src/fetch-ics.js)
+    icsFetchAllowHosts: list(env.TRELLIS_SYNC_ICS_FETCH_ALLOW_HOSTS),
+    icsFetchMaxBytes: int(env.TRELLIS_SYNC_ICS_FETCH_MAX_BYTES, 5 * MB),
+    icsFetchTimeoutMs: int(env.TRELLIS_SYNC_ICS_FETCH_TIMEOUT_MS, 10000),
     integrationsTickMs: int(env.TRELLIS_SYNC_INTEGRATIONS_TICK_MS, 60000),
   };
 }

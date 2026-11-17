@@ -367,6 +367,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     try { if (typeof ACT.examples === "function") ACT.examples(); } catch (e) { console.error(e); }
     const extra = [["Sketch the garden plan", "next", ["home"]], ["Reply to the venue about dates", "waiting", []], ["Renew the passport", "next", ["errands"]]];
     extra.forEach(([title, status, contexts]) => createTask({ title, status, contexts, tags: ["example"], assignee: status === "waiting" ? "Priya" : "" }));
+    try { if (typeof window.W6U_SB_FILL === "function") window.W6U_SB_FILL(); } catch (e) { console.error(e); } // wave 6: localised samples with checklists (js/wave6-ui.js)
   }
   function enterSandbox() {
     if (W.sandbox) return;
@@ -757,12 +758,24 @@ await trellis.ui.form({title, submit, fields: [{key, label, type: text|textarea|
     ui().imgPick = false; renderPicker(); if (window.UX && UX.saveRich) UX.saveRich(ed);
   }
   ACT["w5b-rt-img"] = (el, e, c) => insertImg(attOf(c.v));
+  /** The same position in a copy of the editor (same innerHTML): follow the child-index path from the old root. */
+  function remapRange(r, from, to) {
+    if (!r || !from || !to) return null;
+    const path = n => { const p = []; while (n && n !== from) { const par = n.parentNode; if (!par) return null; p.unshift([...par.childNodes].indexOf(n)); n = par; } return n === from ? p : null; };
+    const walk = p => { let n = to; for (const i of p) { n = n && n.childNodes[i]; } return n || null; };
+    try {
+      const sp = path(r.startContainer), ep = path(r.endContainer); if (!sp || !ep) return null;
+      const s = walk(sp), e = walk(ep); if (!s || !e) return null;
+      const len = n => (n.nodeType === 3 ? n.length : n.childNodes.length);
+      const nr = document.createRange(); nr.setStart(s, Math.min(r.startOffset, len(s))); nr.setEnd(e, Math.min(r.endOffset, len(e))); return nr;
+    } catch (e) { return null; }
+  }
   ACT["w5b-rt-up"] = async el => {
     const t = S.tasks[S.openId]; const f = el.files && el.files[0]; if (!t || !f) return; const before = new Set((t.attachments || []).map(a => a.id));
     const keep = rtRange; const ed0 = $1("#ux-rich"); const html0 = ed0 ? ed0.innerHTML : null;
     await uploadFiles(t, [f]);
     const a = (S.tasks[t.id].attachments || []).find(x => !before.has(x.id)); if (!a) return;
-    rtRange = keep; const ed = $1("#ux-rich"); if (ed && html0 != null && ed !== ed0) { ed.innerHTML = html0; rtRange = null; }
+    rtRange = keep; const ed = $1("#ux-rich"); if (ed && html0 != null && ed !== ed0) { ed.innerHTML = html0; rtRange = remapRange(keep, ed0, ed); } // wave 6: keep the cursor position across the re-render
     insertImg(a);
   };
   document.addEventListener("keydown", e => {
@@ -861,6 +874,7 @@ await trellis.ui.form({title, submit, fields: [{key, label, type: text|textarea|
     if (kind === "file" && !/^(\/|[A-Za-z]:[\\/]|\\\\|~\/)/.test(target)) { toast(IT("bmPath", "Use a full path, like /Users/me/Plan.pdf or C:\\Docs\\Plan.pdf")); return; }
     const title = f.title.value.trim() || (kind === "file" ? target.split(/[\\/]/).pop() : W5B.splitCommand(target)[0]) || target;
     p.bookmarks = (p.bookmarks || []).concat([{ id: newId(), title: title.slice(0, 120), kind, target: target.slice(0, 2000) }]); saveProject(p); f.reset();
+    { const a = document.activeElement; if (a && a.blur && a !== document.body) a.blur(); } renderBody(); // wave 6: show the new bookmark right away
   };
   AFTER.push(() => {
     const form = $1("#viewBody form.ox-bmform"); if (!form || $1("#viewBody .w5b-bmform")) return;

@@ -169,12 +169,13 @@ const T = async (id, fn, o = {}) => {
     }
   });
 
-  /* IX-10 Mindwtr 285: 15 languages in the picker (native names), Persian right-to-left, CJK quick-add dates and
+  /* IX-10 Mindwtr 285: 23 languages in the picker (native names), Persian right-to-left, CJK quick-add dates and
      locale formatting in the page. */
   await T("IX-10", async ({ p, ev, ok, go, lang }) => {
     await go("settings/appearance");
     const opts = await ev(() => [...document.querySelector('#viewBody select[data-act-change="px-lang"]').options].map(o => o.value + "=" + o.textContent));
-    ok(opts.length === 16, "Automatic + 15 languages: " + opts.length);
+    ok(opts.length === 24, "Automatic + 23 languages: " + opts.length);
+    ok(["繁體中文", "हिन्दी", "Tiếng Việt", "Українська", "Čeština", "Svenska", "Dansk", "Magyar"].every(x => opts.some(o => o.endsWith("=" + x))), "native names of the eight languages added last");
     ok(["Italiano", "Nederlands", "Polski", "日本語", "简体中文", "한국어", "Русский", "Türkçe", "فارسی"].every(x => opts.some(o => o.endsWith("=" + x))), "native names of the new languages");
     await lang("fa");
     ok(await ev(() => document.documentElement.dir === "rtl" && document.documentElement.lang === "fa"), "Persian: html dir=rtl lang=fa");
@@ -185,6 +186,11 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(() => QuickAdd.parse("牛乳を買う明日", { now: new Date(2026, 10, 16, 10) }).due === "2026-11-17"), "Japanese quick-add 明日 without spaces uses the UI language");
     ok(await ev(() => /年/.test(new Date(2026, 11, 31).toLocaleDateString(undefined, { dateStyle: "long" }))), "dates format in Japanese");
     await lang("ru"); ok(await ev(() => I18n.t("io.go", { count: 5 }) === "Импортировать 5 задач" && I18n.t("io.go", { count: 3 }) === "Импортировать 3 задачи"), "Russian plural forms (few/many)");
+    await lang("zh-Hant");
+    ok(/收件匣/.test(await p.textContent("#side")) && await ev(() => document.documentElement.lang === "zh-TW"), "Traditional Chinese sidebar, html lang=zh-TW");
+    ok(await ev(() => QuickAdd.parse("買牛奶明天", { now: new Date(2026, 10, 16, 10) }).due === "2026-11-17"), "Traditional Chinese quick-add 明天 uses the UI language");
+    await lang("uk"); ok(/Вхідні/.test(await p.textContent("#side")) && await ev(() => I18n.t("sync.devices", { count: 5 }) === "5 пристроїв"), "Ukrainian sidebar and plural");
+    await lang("hi"); ok(/इनबॉक्स/.test(await p.textContent("#side")), "Hindi sidebar");
   });
 
   console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `i18n-extra.smoke.js: ${n} checks passed`);

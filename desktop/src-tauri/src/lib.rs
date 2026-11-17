@@ -373,6 +373,40 @@ async fn http_request(method: String, url: String, headers: Option<HashMap<Strin
     Ok(HttpResponse { status, headers, body: String::from_utf8_lossy(&bytes).to_string() })
 }
 
+/// Calendar feed (iCal URL) for the web page's calendar subscriptions (app js/wave6-data.js): many calendar hosts
+/// send no CORS headers, so the webview cannot read them; the shell fetches them natively. GET only, https (webcal://
+/// is read as https://) or plain http on the local network, 20 s, 10 MB, and the body must be an iCalendar document.
+#[tauri::command]
+async fn fetch_ics(url: String) -> Result<String, String> {
+    let raw = if url.to_ascii_lowercase().starts_with("webcal://") { format!("https://{}", &url[9..]) } else { url };
+    let u = check_url(&raw)?;
+    if !u.username().is_empty() || u.password().is_some() {
+        return Err("Addresses with a user name or password are not fetched.".into());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .redirect(reqwest::redirect::Policy::limited(3))
+        .user_agent(concat!("Trellis/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let res = client.get(u).header("Accept", "text/calendar, text/plain;q=0.8, */*;q=0.5").send().await.map_err(|e| e.to_string())?;
+    if !res.status().is_success() {
+        return Err(format!("HTTP {}", res.status().as_u16()));
+    }
+    if res.content_length().unwrap_or(0) > 10 * 1024 * 1024 {
+        return Err("The calendar is too large.".into());
+    }
+    let bytes = res.bytes().await.map_err(|e| e.to_string())?;
+    if bytes.len() > 10 * 1024 * 1024 {
+        return Err("The calendar is too large.".into());
+    }
+    let text = String::from_utf8_lossy(&bytes).to_string();
+    if !text.chars().take(2000).collect::<String>().to_ascii_uppercase().contains("BEGIN:VCALENDAR") {
+        return Err("That address did not return a calendar (.ics).".into());
+    }
+    Ok(text)
+}
+
 /* ---------------------------------------------------------------- tiny HTTP helpers (loopback only) */
 
 struct MiniRequest {
@@ -835,6 +869,7 @@ pub fn run() {
             sync_folder_read,
             sync_folder_write,
             http_request,
+            fetch_ics,
             oauth_loopback,
             open_url,
             bookmark_open_path,

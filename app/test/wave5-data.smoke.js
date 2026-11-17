@@ -224,12 +224,14 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
       const files = window.__od = new Map(); TrellisStorage.meta.set("gxMs", { accessToken: "od-token" });
       GXUI.fetch = async (url, o = {}) => {
         const u = new URL(url); const m = o.method || "GET"; const J = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
+        if (u.hostname === "dl.onedrive.test") { const f = files.get(decodeURIComponent(u.pathname.slice(1))); return f && !(o.headers || {}).Authorization ? new Response(f.text) : J({}, 401); } // pre-authenticated download URL (w6d)
         if ((o.headers || {}).Authorization !== "Bearer od-token") return J({ error: { code: "InvalidAuthenticationToken" } }, 401);
         const pth = decodeURIComponent(u.pathname.replace(/^\/v1\.0/, ""));
         if (/^\/me\/drive\/special\/approot:\/Trellis Sync:\/children$/.test(pth)) return J({ value: [...files.values()].map(f => ({ id: f.id, name: f.name, lastModifiedDateTime: "2026-11-16T10:00:00Z", file: {} })) });
         let mm = /^\/me\/drive\/special\/approot:\/Trellis Sync\/(.+):\/content$/.exec(pth);
         if (mm && m === "PUT") { const f = { id: "id-" + mm[1], name: mm[1], text: o.body }; files.set(f.id, f); return J({ id: f.id, name: f.name }); }
-        mm = /^\/me\/drive\/items\/(.+)\/content$/.exec(pth); if (mm) { const f = files.get(mm[1]); return f ? new Response(f.text) : J({}, 404); }
+        mm = /^\/me\/drive\/items\/(.+)\/content$/.exec(pth); if (mm) return new Response("", { status: 302, headers: { Location: "https://dl.onedrive.test/" + encodeURIComponent(mm[1]) } }); // real Graph: 302
+        mm = /^\/me\/drive\/items\/([^/]+)$/.exec(pth); if (mm && m === "GET") { const f = files.get(mm[1]); return f ? J({ id: f.id, name: f.name, "@microsoft.graph.downloadUrl": "https://dl.onedrive.test/" + encodeURIComponent(f.id) }) : J({}, 404); }
         return J({ error: { code: "itemNotFound", message: pth } }, 404);
       };
       createTask({ title: "Synced via OneDrive", status: "next" });

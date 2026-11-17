@@ -164,15 +164,20 @@ test("GX-U03 Dropbox sync provider transport (API v2 fake): two devices merge th
 });
 
 test("GX-U04 OneDrive sync provider transport (Graph app folder fake)", async () => {
-  const files = new Map(); let n = 0;
+  const files = new Map(); let n = 0; const dlCalls = []; let contentCalls = 0;
   const srv = await fakeServer((req, body, url) => {
-    if (req.headers.authorization !== "Bearer od") return { status: 401, json: { error: { message: "InvalidAuthenticationToken" } } };
     const p = decodeURIComponent(url.pathname);
+    // Pre-authenticated download URL (Graph @microsoft.graph.downloadUrl): no Authorization header expected (w6d).
+    let dm = /^\/dl\/([^/]+)$/.exec(p);
+    if (dm) { dlCalls.push(req.headers.authorization || ""); return url.searchParams.get("tempauth") === "ok" ? { text: files.get(dm[1]).text } : { status: 401, json: {} }; }
+    if (req.headers.authorization !== "Bearer od") return { status: 401, json: { error: { message: "InvalidAuthenticationToken" } } };
     if (p === "/me/drive/special/approot:/Trellis Sync:/children") return files.size ? { json: { value: [...files.values()].map(f => ({ id: f.id, name: f.name, lastModifiedDateTime: f.mod, file: {} })) } } : { status: 404, json: { error: { code: "itemNotFound" } } };
     let m = /^\/me\/drive\/special\/approot:\/Trellis Sync\/(.+):\/content$/.exec(p);
     if (m && req.method === "PUT") { const ex = [...files.values()].find(f => f.name === m[1]); const id = ex ? ex.id : "od" + (++n); files.set(id, { id, name: m[1], text: body, mod: "2026-11-16T10:00:00Z" }); return { status: ex ? 200 : 201, json: { id, name: m[1] } }; }
-    m = /^\/me\/drive\/items\/([^/]+)\/content$/.exec(p); if (m) return { text: files.get(m[1]).text };
+    // Real Graph: GET /content answers 302 to the download URL (the browser path Microsoft recommends avoiding).
+    m = /^\/me\/drive\/items\/([^/]+)\/content$/.exec(p); if (m) { contentCalls++; return { status: 302, headers: { Location: `http://${req.headers.host}/dl/${m[1]}?tempauth=ok` }, text: "" }; }
     m = /^\/me\/drive\/items\/([^/]+)$/.exec(p); if (m && req.method === "DELETE") { files.delete(m[1]); return { status: 204 }; }
+    if (m && req.method === "GET") return files.has(m[1]) ? { json: { id: m[1], name: files.get(m[1]).name, "@microsoft.graph.downloadUrl": `http://${req.headers.host}/dl/${m[1]}?tempauth=ok` } } : { status: 404, json: { error: { code: "itemNotFound" } } };
   });
   try {
     const tr = GX.OneDriveTransport({ fetch, auth: GX.makeAuth({ accessToken: "od" }, { fetch }), base: srv.base });
@@ -180,6 +185,7 @@ test("GX-U04 OneDrive sync provider transport (Graph app folder fake)", async ()
     const id = await tr.write("trellis-sync-dev1.json", '{"a":1}');
     assert.strictEqual((await tr.list())[0].name, "trellis-sync-dev1.json");
     assert.strictEqual(await tr.read(id), '{"a":1}');
+    assert.deepStrictEqual([dlCalls, contentCalls], [[""], 0], "read uses @microsoft.graph.downloadUrl without the Authorization header, not the 302 /content path");
     const r = await TS.runFileSync({ transport: tr, local: { format: "trellis-sync", version: 1, deviceId: "dev2", savedAt: 1, tasks: {}, projects: {}, settings: {}, tombstones: {} }, deviceId: "dev2", now: 5 });
     assert.deepStrictEqual(r.skipped, ["trellis-sync-dev1.json"], "unreadable file skipped, not fatal");
     assert.strictEqual(files.size, 2);

@@ -428,7 +428,7 @@
     e.preventDefault();
     const clean = html ? purify(html) : null; // pasted HTML only with DOMPurify; otherwise its plain text
     if (clean != null && clean.trim()) document.execCommand("insertHTML", false, clean);
-    else if (/^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:/m.test(text)) document.execCommand("insertHTML", false, editorHTML(text));
+    else if (/^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:|^\s*\|?[^\n]*\|[^\n]*\n\s*\|?\s*:?-{3,}/m.test(text)) document.execCommand("insertHTML", false, editorHTML(text)); // wave 6: pipe tables too
     else document.execCommand("insertText", false, text);
     saveRich(ed);
   }, true);

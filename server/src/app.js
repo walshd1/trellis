@@ -15,6 +15,7 @@ const { createLogger, redactPath } = require("./log");
 const { createCalDav } = require("./caldav");
 const { createIntegrations } = require("./integrations");
 const { createWebApp } = require("./webapp");
+const { createIcsFetcher } = require("./fetch-ics");
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
 
@@ -53,6 +54,7 @@ function createApp(config, opts = {}) {
   const { logger = createLogger(config.logLevel), clock = () => new Date() } = opts;
   const store = new Store(config.dataDir);
   const service = createService(store, config, clock);
+  const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
   const integrations = createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || (typeof fetch === "function" ? fetch : null) });
   const mcp = createMcpHandler(service, { integrations });
   const caldav = createCalDav(service, config, clock);
@@ -322,6 +324,12 @@ function createApp(config, opts = {}) {
 
     // ---- integrations: e-mail reminders / digest, server-side task sources ----
     if (seg[0] === "integrations") return integrations.route(req, res, { seg, M, ns, readJson, send });
+    // Calendar feeds whose hosts block browser CORS (app js/wave6-data.js): SSRF-safe fetch, src/fetch-ics.js.
+    if (seg[0] === "fetch-ics" && seg.length === 1) {
+      if (M !== "GET") throw new HttpError(405, "method not allowed");
+      try { return send(res, 200, await icsFetcher.fetchIcs(q.url), { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-store" }); }
+      catch (e) { if (e instanceof HttpError) return send(res, e.status, { error: e.message }); throw e; }
+    }
 
     throw new HttpError(404, "not found");
   }

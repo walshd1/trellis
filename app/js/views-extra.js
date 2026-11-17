@@ -388,9 +388,13 @@
     if (!f.url) return;
     const url = String(f.url).trim().replace(/^webcal:\/\//i, "https://");
     try {
-      const r = await fetch(url, { headers: { Accept: "text/calendar, text/plain, */*" } });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      addFeedText(f, await r.text());
+      // window.icsFetchText (js/wave6-data.js) falls back to the desktop shell / the user's sync server when CORS blocks it.
+      if (typeof window.icsFetchText === "function") { addFeedText(f, await window.icsFetchText(url, f)); }
+      else {
+        const r = await fetch(url, { headers: { Accept: "text/calendar, text/plain, */*" } });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        addFeedText(f, await r.text());
+      }
     } catch (e) {
       icsCache[f.id] = Object.assign({}, icsCache[f.id] || {}, { error: /HTTP|calendar/.test(e.message) ? e.message : VT("fetchFail", "Couldn't download it. The calendar's server may not allow browser requests, or this page can't reach other sites. Download the .ics file and use Import .ics file instead."), fetchedAt: Date.now() });
       saveCache();
@@ -954,7 +958,7 @@
     if (m === "inbox") return c.inbox; if (m === "today-inbox") return c.today + c.inbox;
     if (m === "overdue") { const T = today(); return heldOut(all().filter(t => isOpen(t) && t.due && dateOf(t.due) < T && !["someday", "reference"].includes(t.status))).length; }
     // OmniFocus badge options (wave 5, js/wave5-data.js tests): Due soon = overdue + due inside the due-soon window; Flagged = open flagged.
-    if (m === "duesoon") { const T = today(); return heldOut(all().filter(t => isOpen(t) && !["someday", "reference"].includes(t.status) && t.due && (dateOf(t.due) < T || (typeof isDueSoon === "function" && isDueSoon(t))))).length; }
+    if (m === "duesoon") { const T = today(); return heldOut(all().filter(t => isOpen(t) && !["someday", "reference"].includes(t.status) && t.due && (dateOf(t.due) < T || (typeof window.badgeIsDueSoon === "function" ? window.badgeIsDueSoon(t) : typeof isDueSoon === "function" && isDueSoon(t))))).length; } // badgeIsDueSoon: own window (js/wave6-ui.js)
     if (m === "flagged") return heldOut(all().filter(t => isOpen(t) && t.starred && !["someday", "reference"].includes(t.status))).length;
     return c.today;
   }

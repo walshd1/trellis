@@ -75,7 +75,7 @@ T("IX-U2 embedded catalogues match locales/*.json", () => {
 T("IX-U3 I18n lists and switches the shipped languages", () => {
   const codes = I18n.languages().map(l => l.code);
   for (const c of ["en"].concat(CODES)) assert.ok(codes.includes(c), "language " + c);
-  assert.strictEqual(CODES.length, 14, "14 languages besides English");
+  assert.strictEqual(CODES.length, 22, "22 languages besides English");
   assert.strictEqual(I18n.setLanguage("de"), "de"); assert.strictEqual(I18n.t("nav.inbox"), "Eingang");
   assert.strictEqual(I18n.t("toast.subtasksMoved", { count: 2 }), "2 Unteraufgaben mit verschoben");
   assert.strictEqual(I18n.setLanguage("es"), "es"); assert.strictEqual(I18n.t("nav.today"), "Hoy");
@@ -96,7 +96,7 @@ T("IX-U3 I18n lists and switches the shipped languages", () => {
 T("IX-U4 resolve language codes and week starts", () => {
   assert.strictEqual(I18nX.resolve("de-AT"), "de"); assert.strictEqual(I18nX.resolve("pt-PT"), "pt-BR"); assert.strictEqual(I18nX.resolve("es-MX"), "es");
   assert.strictEqual(I18nX.resolve("ar-EG"), "ar"); assert.strictEqual(I18nX.resolve("ja"), "ja"); assert.strictEqual(I18nX.resolve("auto"), "en");
-  assert.strictEqual(I18nX.resolve("zh-TW"), "zh-CN"); assert.strictEqual(I18nX.resolve("fa-IR"), "fa"); assert.strictEqual(I18nX.resolve("pl-PL"), "pl"); assert.strictEqual(I18nX.resolve("sv"), "en");
+  assert.strictEqual(I18nX.resolve("zh-TW"), "zh-Hant"); assert.strictEqual(I18nX.resolve("zh-SG"), "zh-CN"); assert.strictEqual(I18nX.resolve("fa-IR"), "fa"); assert.strictEqual(I18nX.resolve("pl-PL"), "pl"); assert.strictEqual(I18nX.resolve("th"), "en");
   assert.strictEqual(I18nX.weekStartFor("de"), 1); assert.strictEqual(I18nX.weekStartFor("fr"), 1); assert.strictEqual(I18nX.weekStartFor("en-US"), 0);
   assert.strictEqual(I18nX.weekStartFor("pt-BR"), 0); assert.strictEqual(I18nX.weekStartFor("ar"), 6);
   assert.strictEqual(I18nX.weekStartFor("fa"), 6); assert.strictEqual(I18nX.weekStartFor("ja"), 0); assert.strictEqual(I18nX.weekStartFor("ru"), 1); assert.strictEqual(I18nX.weekStartFor("it"), 1);
@@ -179,6 +179,55 @@ T("IX-U8 quick-add date words in Italian, Dutch, Polish, Russian, Turkish, Persi
   assert.strictEqual(due("Buy milk tomorrow", "ja")[0], "2026-11-17");
   assert.strictEqual(due("牛乳を買う明日", "en")[0], null);
   assert.strictEqual(due("Kupić mleko jutro", "ru")[0], null);
+});
+
+/* IX-U9 (Mindwtr 285): the eight languages added after Mindwtr's list — Traditional Chinese, Hindi, Vietnamese, Ukrainian,
+   Czech, Swedish, Danish, Hungarian: native names, browser detection, translations, plural rules, quick-add date words. */
+T("IX-U9 Traditional Chinese, Hindi, Vietnamese, Ukrainian, Czech, Swedish, Danish and Hungarian", () => {
+  const ADDED = ["zh-Hant", "hi", "vi", "uk", "cs", "sv", "da", "hu"];
+  for (const c of ADDED) assert.ok(CODES.includes(c), c + " shipped");
+  const names = Object.fromEntries(I18n.languages().map(l => [l.code, l.name]));
+  assert.deepStrictEqual(ADDED.map(c => names[c]), ["繁體中文", "हिन्दी", "Tiếng Việt", "Українська", "Čeština", "Svenska", "Dansk", "Magyar"], "native names");
+  for (const [l, c] of [["zh-TW", "zh-Hant"], ["zh-HK", "zh-Hant"], ["zh-MO", "zh-Hant"], ["zh-Hant-TW", "zh-Hant"], ["zh_TW", "zh-Hant"], ["zh-CN", "zh-CN"], ["zh", "zh-CN"], ["hi-IN", "hi"], ["vi-VN", "vi"], ["uk-UA", "uk"], ["cs-CZ", "cs"], ["sv-SE", "sv"], ["da-DK", "da"], ["hu-HU", "hu"]]) assert.strictEqual(I18nX.resolve(l), c, l);
+  const today = { "zh-Hant": "今天", hi: "आज", vi: "Hôm nay", uk: "Сьогодні", cs: "Dnes", sv: "Idag", da: "I dag", hu: "Ma" };
+  const inbox = { "zh-Hant": "收件匣", hi: "इनबॉक्स", vi: "Hộp thư đến", uk: "Вхідні", cs: "Doručené", sv: "Inkorg", da: "Indbakke", hu: "Beérkezett" };
+  for (const c of ADDED) { I18n.setLanguage(c); assert.strictEqual(I18n.t("nav.today"), today[c], c); assert.strictEqual(I18n.t("nav.inbox"), inbox[c], c); assert.notStrictEqual(I18n.t("w5u.qaDue"), "Add due date", c + " covers the newest blocks"); }
+  const t = (c, k, n) => { I18n.setLanguage(c); return I18n.t(k, { count: n }); };
+  assert.deepStrictEqual([1, 2, 5].map(n => t("uk", "sync.devices", n)), ["1 пристрій", "2 пристрої", "5 пристроїв"]);
+  assert.deepStrictEqual([1, 3, 7].map(n => t("cs", "gcal.events", n)), ["1 událost", "3 události", "7 událostí"]);
+  assert.deepStrictEqual([1, 2].map(n => t("sv", "alerts.count", n)), ["1 påminnelse", "2 påminnelser"]);
+  assert.deepStrictEqual([1, 2].map(n => t("da", "sync.devices", n)), ["1 enhed", "2 enheder"]);
+  assert.deepStrictEqual([1, 4].map(n => t("hu", "gcal.events", n)), ["1 esemény", "4 esemény"]);
+  assert.deepStrictEqual([1, 4].map(n => t("vi", "gcal.events", n)), ["1 sự kiện", "4 sự kiện"]);
+  assert.deepStrictEqual([1, 4].map(n => t("hi", "capture.many", n)), ["1 कार्य जोड़ा जाएगा", "4 कार्य जोड़े जाएँगे"]);
+  assert.strictEqual(t("vi", "sync.conflicts", 0), "Không có xung đột", "=0 branch kept");
+  // every plural message in a Ukrainian catalogue has the few and many forms; Czech has few
+  for (const [k, v] of Object.entries(cats.uk)) if (/plural,/.test(v) && /\bone\s*\{/.test(v)) assert.ok(/\bfew\s*\{/.test(v) && /\bmany\s*\{/.test(v), `uk ${k} lacks few/many`);
+  for (const [k, v] of Object.entries(cats.cs)) if (/plural,/.test(v) && /\bone\s*\{/.test(v)) assert.ok(/\bfew\s*\{/.test(v), `cs ${k} lacks few`);
+  I18n.setLanguage("en");
+  // quick-add date words
+  const now = new Date(2026, 10, 16, 10, 0); // Monday
+  const due = (text, lang, mode) => { const r = QuickAdd.parse(text, { now, lang, mode: mode || "mindwtr" }); return [r.due || r.planned || null, r.title]; };
+  const cases = [
+    ["zh-Hant", "買牛奶明天", "2026-11-17", "買牛奶"], ["zh-Hant", "開會下週五", "2026-11-27"], ["zh-Hant", "付款3天後", "2026-11-19"], ["zh-Hant", "交報告兩週後", "2026-11-30"], ["zh-Hant", "報告後天", "2026-11-18"], ["zh-Hant", "開會星期三", "2026-11-18"],
+    ["hi", "दूध खरीदना कल", "2026-11-17", "दूध खरीदना"], ["hi", "रिपोर्ट परसों", "2026-11-18"], ["hi", "भुगतान ३ दिन बाद", "2026-11-19"], ["hi", "भुगतान 3 दिन में", "2026-11-19"], ["hi", "बैठक अगले शुक्रवार", "2026-11-20"], ["hi", "बैठक अगले हफ़्ते", "2026-11-23"], ["hi", "बैठक शुक्रवार को", "2026-11-20"],
+    ["vi", "Mua sữa ngày mai", "2026-11-17", "Mua sữa"], ["vi", "Họp thứ sáu tới", "2026-11-20"], ["vi", "Trả tiền sau 3 ngày", "2026-11-19"], ["vi", "Báo cáo 2 tuần nữa", "2026-11-30"], ["vi", "Gọi điện hôm nay", "2026-11-16"], ["vi", "Báo cáo tuần sau", "2026-11-23"],
+    ["uk", "Купити молоко завтра", "2026-11-17", "Купити молоко"], ["uk", "Зустріч у наступну п'ятницю", "2026-11-20"], ["uk", "Оплатити через 3 дні", "2026-11-19"], ["uk", "Звіт післязавтра", "2026-11-18"], ["uk", "Подзвонити у вівторок", "2026-11-17"], ["uk", "Звіт наступного тижня", "2026-11-23"],
+    ["cs", "Koupit mléko zítra", "2026-11-17", "Koupit mléko"], ["cs", "Schůzka příští pátek", "2026-11-20"], ["cs", "Zaplatit za 3 dny", "2026-11-19"], ["cs", "Zpráva pozítří", "2026-11-18"], ["cs", "Zavolat ve středu", "2026-11-18"],
+    ["sv", "Köpa mjölk imorgon", "2026-11-17", "Köpa mjölk"], ["sv", "Möte i morgon", "2026-11-17"], ["sv", "Möte nästa fredag", "2026-11-20"], ["sv", "Betala om 3 dagar", "2026-11-19"], ["sv", "Rapport i övermorgon", "2026-11-18"], ["sv", "Middag på lördag", "2026-11-21"],
+    ["da", "Køb mælk i morgen", "2026-11-17", "Køb mælk"], ["da", "Møde næste fredag", "2026-11-20"], ["da", "Betal om 2 uger", "2026-11-30"], ["da", "Rapport i overmorgen", "2026-11-18"], ["da", "Ring i dag", "2026-11-16"],
+    ["hu", "Tejet venni holnap", "2026-11-17", "Tejet venni"], ["hu", "Megbeszélés pénteken", "2026-11-20"], ["hu", "Fizetés 3 nap múlva", "2026-11-19"], ["hu", "Jelentés holnapután", "2026-11-18"], ["hu", "Jelentés jövő héten", "2026-11-23"], ["hu", "Jelentés keddig", "2026-11-17"], ["hu", "Fizetés két hét múlva", "2026-11-30"],
+  ];
+  for (const [lang, text, want, title] of cases) {
+    const [d, tt] = due(text, lang); assert.strictEqual(d && d.slice(0, 10), want, `${lang} "${text}" → ${d}`);
+    if (title) assert.strictEqual(tt, title, `${lang} "${text}" title`); else assert.ok(tt && tt.length < text.length, `date words removed from "${tt}"`);
+  }
+  assert.deepStrictEqual(due("明天買牛奶", "zh-Hant", "todoist"), ["2026-11-17", "買牛奶"], "Traditional Chinese without spaces, anywhere");
+  assert.deepStrictEqual(due("明天買牛奶", "zh-TW", "todoist"), ["2026-11-17", "買牛奶"], "zh-TW locale reads the same words");
+  assert.strictEqual(QuickAdd.parseDate("holnap 15:00", now, { lang: "hu" }), "2026-11-17T15:00");
+  assert.strictEqual(QuickAdd.parseDate("कल 15:00", now, { lang: "hi" }), "2026-11-17T15:00");
+  assert.strictEqual(due("Köpa mjölk imorgon", "en")[0], null, "Swedish words stay literal in English");
+  assert.strictEqual(due("Buy milk tomorrow", "hu")[0], "2026-11-17", "English keeps working");
 });
 
 console.log(fails.length ? `\n${fails.length} failed, ${n} passed` : `i18n-extra.test.js: ${n} checks passed`);

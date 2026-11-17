@@ -155,7 +155,17 @@ const GX = (() => {
           return out;
         });
       },
-      async read(id) { return auth.with(async tok => (await http(f, `${base}/me/drive/items/${encodeURIComponent(id)}/content`, { headers: bearer(tok) })).text); },
+      // Microsoft's recommendation for browser apps: GET /content answers 302 to a pre-authenticated download URL
+      // (which a page cannot follow with CORS reliably), so read the item's @microsoft.graph.downloadUrl and fetch that
+      // without the Authorization header (the URL carries its own short-lived credential). Falls back to /content.
+      async read(id) {
+        return auth.with(async tok => {
+          const meta = await http(f, `${base}/me/drive/items/${encodeURIComponent(id)}?select=id,name,@microsoft.graph.downloadUrl`, { headers: bearer(tok) });
+          const dl = meta.json && meta.json["@microsoft.graph.downloadUrl"];
+          if (dl && /^https?:\/\//i.test(dl)) return (await http(f, dl, {})).text;
+          return (await http(f, `${base}/me/drive/items/${encodeURIComponent(id)}/content`, { headers: bearer(tok) })).text;
+        });
+      },
       async write(name, text) {
         return auth.with(async tok => {
           const r = await http(f, `${base}/me/drive/special/approot:/${encPath(folder + "/" + name)}:/content`, { method: "PUT", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: text });
@@ -297,17 +307,34 @@ const GX = (() => {
       async fetch(p, o) { const a = graphAuth(p, o); return a.with(async tok => normalizePlanner(await pages(o.fetch, `${GRAPH(p)}/me/planner/tasks`, bearer(tok), j => (j && j.value) || []))); },
       async close(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify({ percentComplete: 100 }) })); },
       async reopen(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify({ percentComplete: 0 }) })); },
-      // Planner (MS To Do 48): title and due-date edits are written back (If-Match ETag). New Planner tasks need a plan
-      // and bucket, so tasks created in Trellis are not pushed.
+      // Planner (MS To Do 48): title, due-date and priority edits are written back (If-Match ETag). With a default plan
+      // (and bucket) picked for the source (src.planId / src.bucketId, Settings → Integrations, js/wave6-data.js) the sync
+      // is fully two-way: tasks created in the source's project are created in Planner, deleted ones are deleted there.
       push: "edit",
+      pushFor: p => (p && p.planId ? true : "edit"),
       async update(p, item, fields, o) {
         const a = graphAuth(p, o); const body = {};
         if ("title" in fields) body.title = fields.title;
         if ("due" in fields) body.dueDateTime = fields.due ? String(fields.due).slice(0, 10) + "T00:00:00Z" : null;
         if ("priority" in fields) body.priority = fields.priority >= 4 ? 1 : fields.priority === 3 ? 3 : fields.priority === 1 ? 9 : 5;
+        if (!Object.keys(body).length) return { updatedAt: 0 }; // notes live in Planner's task details: not written
         await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify(body) }));
         return { updatedAt: 0 };
       },
+      async create(p, fields, o) {
+        if (!p.planId) throw { code: "selection_required", message: "Pick a Planner plan for new tasks first (Settings → Integrations)." };
+        const a = graphAuth(p, o); const body = { planId: p.planId, title: String(fields.title || "Untitled").slice(0, 255) };
+        if (p.bucketId) body.bucketId = p.bucketId;
+        if (fields.due) body.dueDateTime = String(fields.due).slice(0, 10) + "T00:00:00Z";
+        if (fields.priority) body.priority = fields.priority >= 4 ? 1 : fields.priority === 3 ? 3 : fields.priority === 1 ? 9 : 5;
+        const r = await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify(body) }));
+        if (!r.json || !r.json.id) throw { code: "tool_error", message: "Planner didn't return the new task." };
+        return normalizePlanner([r.json])[0];
+      },
+      async remove(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "DELETE", headers: Object.assign({ "If-Match": item.ref.etag || "*" }, bearer(tok)), okStatus: [404] })); },
+      /** Plans the user can see (GET /me/planner/plans) and a plan's buckets, for the default plan/bucket setting. */
+      async plans(p, o) { const a = graphAuth(p, o); return a.with(async tok => (await pages(o.fetch, `${GRAPH(p)}/me/planner/plans`, bearer(tok), j => (j && j.value) || [])).map(x => ({ id: x.id, title: x.title || "Plan" }))); },
+      async buckets(p, planId, o) { const a = graphAuth(p, o); return a.with(async tok => (await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(planId)}/buckets`, bearer(tok), j => (j && j.value) || [])).map(x => ({ id: x.id, name: x.name || "Bucket" }))); },
     },
   };
   const itemSig = it => fnv(JSON.stringify([it.title, it.due || null, it.state]));
@@ -821,8 +848,9 @@ if (typeof module !== "undefined") module.exports = GX;
     if (def.graph) o.auth = authFor("gxMs", "microsoft");
     const p = Object.assign({}, src, def.graph && acct("gxMs").graphBase ? { graphBase: acct("gxMs").graphBase } : {});
     const items = await def.fetch(p, o);
-    const pushOn = !!(src.writeBack && def.push);
-    const plan = GX.planSource(items, (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)), { system: def.system, now: Date.now(), writeBack: !!src.writeBack, sourceId: src.id, push: pushOn ? def.push : false, projectId: pushOn && def.push === true ? srcProject(src, def) : null });
+    const dpush = typeof def.pushFor === "function" ? def.pushFor(src) : def.push; // Planner: true once a default plan is set
+    const pushOn = !!(src.writeBack && dpush);
+    const plan = GX.planSource(items, (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)), { system: def.system, now: Date.now(), writeBack: !!src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? srcProject(src, def) : null });
     const r = { created: 0, updated: 0, completed: 0, reopened: 0, closedRemote: 0, reopenedRemote: 0, pushed: 0, createdRemote: 0, deletedRemote: 0, unchanged: plan.unchanged, conflicts: plan.conflicts };
     const stamp = (id, ext) => { const t = S.tasks[id]; if (t) { t.ext = Object.assign({}, t.ext, ext, { syncedAt: Date.now() + 5 }); saveTask(t); } };
     for (const op of plan.ops) {
@@ -851,6 +879,7 @@ if (typeof module !== "undefined") module.exports = GX;
     } finally { W.busy.src = false; refresh(); scheduleRender(); }
   }
   W.syncSources = syncSources;
+  W.srcList = srcList; W.srcSave = srcSave; W.authFor = authFor; W.net = net; W.acct = acct; // used by js/wave6-data.js (Planner plan/bucket)
   /** claude.ai page: the self-hosted Trellis Sync server fetches the sources (MCP tool), then a normal sync brings the tasks here. */
   async function syncSourcesOnServer() {
     if (W.busy.src) return; W.busy.src = true; say("src", IT("syncingServer", "Asking your Trellis Sync server…"));
@@ -858,7 +887,7 @@ if (typeof module !== "undefined") module.exports = GX;
       const m = await getMcp(); if (!m) throw { code: "no_mcp" };
       const ms = acct("gxMs");
       const sources = srcList().map(s => {
-        const o = { id: s.id, type: s.type, baseUrl: s.baseUrl || undefined, projectName: s.projectName || undefined, writeBack: !!s.writeBack };
+        const o = { id: s.id, type: s.type, baseUrl: s.baseUrl || undefined, projectName: s.projectName || undefined, writeBack: !!s.writeBack, planId: s.planId || undefined, bucketId: s.bucketId || undefined };
         if (!s.sentToServer && s.token) o.token = s.token;
         if (!s.sentToServer && GX.SOURCES[s.type] && GX.SOURCES[s.type].graph && ms.accessToken) Object.assign(o, { token: ms.accessToken, refreshToken: ms.refreshToken || undefined, clientId: ms.clientId || undefined, tenant: ms.tenant || undefined });
         return o;

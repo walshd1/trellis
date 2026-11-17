@@ -11,7 +11,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const APP = path.join(__dirname, "..", "app");
 const FILE = path.join(APP, "js", "i18n-extra.js");
-const CODES = ["es", "de", "fr", "pt-BR", "ar", "it", "nl", "pl", "ja", "zh-CN", "ko", "ru", "tr", "fa"];
+const CODES = ["es", "de", "fr", "pt-BR", "ar", "it", "nl", "pl", "ja", "zh-CN", "ko", "ru", "tr", "fa", "zh-Hant", "hi", "vi", "uk", "cs", "sv", "da", "hu"];
 
 /* One shared key list (the union of the catalogues' keys, in EN order where known) and, per language, the values in
  * that order joined by newlines ("" = missing, falls back to English). Keys are stored once to keep the page small. */
