@@ -332,6 +332,16 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
     ok(off, "stopping publishes at once too");
   });
 
+  /* W9D-11 the drawer's "Repeat mode" select fits a 400 px window (light and dark); it used to end at 428 px. */
+  for (const scheme of ["light", "dark"]) {
+    await T("W9D-11", async ({ ev, ok, wait }) => {
+      const id = await ev(() => createTask({ title: "Rep layout", status: "next", due: today(), recurrence: { freq: "day", interval: 1, strategy: "strict", ends: { type: "never" } } }).id);
+      await ev(id => openDrawer(id), id); await wait(400);
+      const m = await ev(() => { const s = document.querySelector('#drawer select[data-act-change="w9d-rmode"]'); const b = s && s.getBoundingClientRect(); const d = document.querySelector("#drawer"); return { sw: document.documentElement.scrollWidth, vw: innerWidth, sel: b ? [Math.round(b.left), Math.round(b.right)] : null, dsw: d ? d.scrollWidth - d.clientWidth : null }; });
+      ok(m.sel && m.sel[0] >= 0 && m.sel[1] <= m.vw && m.sw <= m.vw && m.dsw <= 0, `${scheme}: the repeat mode select stays inside the 400 px window: ${J(m)}`);
+    }, { width: 400, ctx: { colorScheme: scheme } });
+  }
+
   await browser.close();
   console.log(`\n${n} checks, ${fails.length} failed`);
   if (fails.length) { fails.forEach(f => console.log("  - " + f)); process.exit(1); }

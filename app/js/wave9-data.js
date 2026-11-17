@@ -701,7 +701,7 @@ var t=window.trellis;t.tasks.addMany=function(l){return c("tasks.addMany",[l])};
 .w9d-calshow{font-size:12px;margin-left:auto}
 .w9d-plan{display:inline-flex;align-items:center;gap:3px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .w9d-fold{background:none;border:0;color:var(--muted);padding:0 2px;margin-inline-start:auto;cursor:pointer;display:inline-flex}
-.w9d-rmode{margin-top:8px}.w9d-pl-un{margin-top:6px}.w9d-me{flex-wrap:wrap;align-items:flex-end;margin-bottom:10px}`);
+.w9d-rmode{margin-top:8px;min-width:0;max-width:100%}.w9d-rmode .lbl{display:block;min-width:0;max-width:100%}.w9d-rmode select{display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;text-overflow:ellipsis}.w9d-pl-un{margin-top:6px}.w9d-me{flex-wrap:wrap;align-items:flex-end;margin-bottom:10px}`);
 
   return { W, modelFields, withDefaults, buildZip, restoreZip, spawnByDate, areaOrder, assignedToMe, lightSync };
 })();

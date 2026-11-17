@@ -371,6 +371,7 @@ function spAddSec(t, d, sec) {
   t.tsd[d] = Math.max(0, (t.tsd[d] || 0) + sec);
   if (!t.tsd[d]) delete t.tsd[d];
   t.timeSpent = Math.round(SP.sumTsd(t.tsd) / 60);
+  t.tsdAt = Date.now(); // tracked time merges on this stamp, not on updatedAt (js/sync.js withTime, SP-X06)
 }
 function spSubtractRecent(t, sec) { if (!t) return; if (!t.tsd) t.tsd = Object.assign({}, spTsd(t)); let left = sec; Object.keys(t.tsd).sort().reverse().forEach(d => { if (left <= 0) return; const take = Math.min(left, t.tsd[d]); spAddSec(t, d, -take); left -= take; }); }
 
@@ -422,7 +423,7 @@ function spTick(force) {
     const t = S.tasks[tr.taskId];
     if (!t || t.deletedAt) { S.settings.tracking = null; saveSettings(); return; }
     dt = Math.max(0, (now - (tr.last || now)) / 1000);
-    if (dt > 0) { spAddSec(t, spDay(new Date(now)), dt); tr.last = now; }
+    if (dt > 0) { spAddSec(t, spDay(new Date(now)), dt); tr.last = now; t.tsdAt = now; }
     const wd = spWorkDay(); if (!wd.s) wd.s = now; wd.e = now;
     if (st.idleOn && !SPX.idle && !spFocusing() && now - SPX.lastActivity >= Math.max(1, st.idleMin) * 60000) SPX.idle = { start: SPX.lastActivity, credited: true, taskId: tr.taskId };
     if (!SPX.idle) SPX.noBreak += dt;

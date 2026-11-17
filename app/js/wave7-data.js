@@ -76,18 +76,41 @@ const Wave7Data = (() => {
     return Object.keys(P).filter(k => !k.startsWith("stop:") && k !== me).map(k => Object.assign({ id: k }, P[k]))
       .filter(e => e && e.on && e.taskId && e.since && now - e.since < STALE && !((P["stop:" + e.id] || {}).at >= e.since));
   }
-  function giveBack(taskId, fromMs) {
-    const t = S.tasks[taskId]; const sec = Math.round((Date.now() - fromMs) / 1000);
-    if (t && sec > 0 && sec < 12 * 3600 && typeof spSubtractRecent === "function") { spSubtractRecent(t, sec); saveTask(t); }
+  /* Stop here because tracking stopped / moved elsewhere at `fromMs`: this device's time after that moment is given back.
+     The task's time then counts up to fromMs (t.tsdAt = fromMs, js/sync.js withTime), so the other device's copy, which
+     counts further, wins the time at the next sync. If a sync already brought in a copy that counts further than this
+     device's last tick (t.tsdAt > tr.last: another device's time, which already holds ours up to fromMs), it is kept as is. */
+  function stopFrom(tr, fromMs) {
+    const t = S.tasks[tr.taskId]; const own = !t || !(Number(t.tsdAt) > Number(tr.last || 0));
+    if (!own) tr.last = Date.now(); // nothing more is counted on the other device's copy
+    spStop({ silent: true });
+    const sec = (Date.now() - fromMs) / 1000;
+    if (own && t && S.tasks[t.id] === t && sec > 0 && sec < 12 * 3600 && typeof spSubtractRecent === "function") { spSubtractRecent(t, sec); t.tsdAt = fromMs; saveTask(t); }
+  }
+  /* Taking over (Track here, or starting the same task another device is tracking): this device's copy of the task counts
+     time only up to t.tsdAt (the other device's last sync); the other device kept tracking until now, so that gap is
+     credited here. The other device gives back everything after this start (stopFrom), so nothing is counted twice. */
+  if (typeof window.spStart === "function") {
+    const s0 = window.spStart;
+    window.spStart = function () {
+      const before = S.settings.tracking ? S.settings.tracking.since : 0; const running = S.ready ? others() : [];
+      const r = s0.apply(this, arguments);
+      const tr = S.settings.tracking; const o = tr && tr.since !== before && running.find(e => e.taskId === tr.taskId); const t = o && S.tasks[tr.taskId];
+      if (t && typeof spAddSec === "function") {
+        const sec = (tr.since - Math.max(Number(t.tsdAt) || 0, o.since)) / 1000;
+        if (sec > 0 && sec < 12 * 3600) { spAddSec(t, typeof spDay === "function" ? spDay(new Date(tr.since)) : today(), sec); t.tsdAt = tr.since; tr.last = tr.since; saveTask(t); }
+      }
+      return r;
+    };
   }
   function presenceCheck() {
     if (!S.ready || typeof spStop !== "function") return;
     const me = deviceId(); const tr = S.settings.tracking; const P = pres(); const mine = P[me];
     if (tr) {
       const stop = P["stop:" + me];
-      if (stop && stop.at > tr.since) { const by = stop.by || ""; spStop({ silent: true }); giveBack(tr.taskId, stop.at); W.lastPresence = "stopped"; toast(IT("presStopped", "Tracking was stopped from {device}.", { device: by || IT("otherDevice", "another device") })); publish(); return; }
+      if (stop && stop.at > tr.since) { const by = stop.by || ""; stopFrom(tr, stop.at); W.lastPresence = "stopped"; toast(IT("presStopped", "Tracking was stopped from {device}.", { device: by || IT("otherDevice", "another device") })); publish(); return; }
       const newer = others().filter(e => e.since > tr.since).sort((a, b) => b.since - a.since)[0];
-      if (newer) { spStop({ silent: true }); giveBack(tr.taskId, newer.since); W.lastPresence = "moved"; toast(IT("presMoved", "Tracking moved to {device}.", { device: newer.device || IT("otherDevice", "another device") })); publish(); return; }
+      if (newer) { stopFrom(tr, newer.since); W.lastPresence = "moved"; toast(IT("presMoved", "Tracking moved to {device}.", { device: newer.device || IT("otherDevice", "another device") })); publish(); return; }
     }
     publish();
     drawPresence();
