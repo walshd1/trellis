@@ -21,7 +21,7 @@ const IOX = (() => {
   const pad2 = n => String(n).padStart(2, "0");
   const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   const fmt = (d, withTime) => ymd(d) + (withTime ? `T${pad2(d.getHours())}:${pad2(d.getMinutes())}` : "");
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
+  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many || one + "s"}`);
   function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
   const lower = list => [...new Set((list || []).map(x => String(x || "").trim().replace(/^[#@]/, "").toLowerCase()).filter(Boolean))];
   const nowMs = o => ((o && o.now) || new Date()).getTime();

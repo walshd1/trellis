@@ -10,8 +10,8 @@
   ACT["form:fl"] = (form, ev) => { if (ev && ev.preventDefault) ev.preventDefault(); const f = DO[form.dataset.do]; if (f) f(form, ev, {}); };
   const U = () => (S.ui.fl = S.ui.fl || { skipped: {}, confirm: null, ai: {}, finished: {}, peopleEdit: null, ctxEdit: null, tagEdit: null });
   const uniq = a => [...new Set(a.filter(Boolean))];
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + "s")}`;
-  const b = (doName, label, o = {}) => `<button type="${o.submit ? "submit" : "button"}" class="btn ${o.cls || ""}" data-act="fl" data-do="${doName}"${o.id ? ` data-id="${esc(o.id)}"` : ""}${o.v != null ? ` data-v="${esc(o.v)}"` : ""}${o.disabled ? " disabled" : ""}${o.attrs || ""}>${o.icon ? ic(o.icon) : ""}${label}</button>`;
+  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : (many || one + "s")}`);
+  const b = (doName, label, o = {}) => `<button type="${o.submit ? "submit" : "button"}" class="btn ${o.cls || ""}" data-act="fl" data-do="${doName}"${o.id ? ` data-id="${esc(o.id)}"` : ""}${o.v != null ? ` data-v="${esc(o.v)}"` : ""}${o.disabled ? " disabled" : ""}${o.attrs || ""}>${o.icon ? ic(o.icon) : ""}${I7h(label)}</button>`;
   const liveTasks = () => all();
   const nowMs = () => Date.now();
   const fv = (form, n) => form.querySelector(`[name="${n}"]`);
@@ -176,55 +176,55 @@
     const d = CL.draft;
     const known = uniq([...(S.settings.contexts || []), ...allContexts(), ...d.contexts]);
     const tags = uniq([...allTags().slice(0, 14), ...d.tags]);
-    return `<div class="fl-field">Contexts<div class="fl-chips">${known.map(c => `<button type="button" class="chip btnchip ${d.contexts.includes(c) ? "on" : ""}" data-act="fl" data-do="cl-ctx" data-v="${esc(c)}">@${esc(c)}</button>`).join("")}<input class="ctl" data-fd="newCtx" placeholder="+ context" aria-label="New context" style="width:110px;flex:none;padding:2px 8px;border-radius:999px" value="${esc(d.newCtx || "")}"></div></div>
-      <div class="fl-field" style="margin-top:8px">Tags<div class="fl-chips">${tags.map(c => `<button type="button" class="chip btnchip ${d.tags.includes(c) ? "on" : ""}" data-act="fl" data-do="cl-tag" data-v="${esc(c)}">#${esc(c)}</button>`).join("")}<input class="ctl" data-fd="newTag" placeholder="+ tag" aria-label="New tag" style="width:100px;flex:none;padding:2px 8px;border-radius:999px" value="${esc(d.newTag || "")}"></div></div>`;
+    return `<div class="fl-field">Contexts<div class="fl-chips">${known.map(c => `<button type="button" class="chip btnchip ${d.contexts.includes(c) ? "on" : ""}" data-act="fl" data-do="cl-ctx" data-v="${esc(c)}">@${esc(c)}</button>`).join("")}<input class="ctl" data-fd="newCtx" placeholder="${esc(I7s("+ context"))}" aria-label="New context" style="width:110px;flex:none;padding:2px 8px;border-radius:999px" value="${esc(d.newCtx || "")}"></div></div>
+      <div class="fl-field" style="margin-top:8px">Tags<div class="fl-chips">${tags.map(c => `<button type="button" class="chip btnchip ${d.tags.includes(c) ? "on" : ""}" data-act="fl" data-do="cl-tag" data-v="${esc(c)}">#${esc(c)}</button>`).join("")}<input class="ctl" data-fd="newTag" placeholder="${esc(I7s("+ tag"))}" aria-label="New tag" style="width:100px;flex:none;padding:2px 8px;border-radius:999px" value="${esc(d.newTag || "")}"></div></div>`;
   }
-  const energySeg = () => `<div class="fl-field">Energy<span class="seg">${["low", "medium", "high"].map(e => `<button type="button" class="${CL.draft.energy === e ? "on" : ""}" data-act="fl" data-do="cl-energy" data-v="${e}">${e[0].toUpperCase() + e.slice(1)}</button>`).join("")}</span></div>`;
-  const estSelect = () => `<label>Time estimate<select class="ctl" data-fd="estimate"><option value="">None</option>${ESTIMATES.map(m => `<option value="${m}" ${String(CL.draft.estimate) === String(m) ? "selected" : ""}>${fmtEst(m)}</option>`).join("")}</select></label>`;
-  const dateField = (k, label, timeK) => `<label>${label}<span class="hstack"><input type="date" class="ctl" data-fd="${k}" value="${esc(CL.draft[k] || "")}">${timeK ? `<input type="time" class="ctl" data-fd="${timeK}" value="${esc(CL.draft[timeK] || "")}" aria-label="${label} time" style="flex:0 1 110px;min-width:96px">` : ""}</span></label>`;
-  const choice = (doName, title, sub, v) => `<button type="button" class="choice" data-act="fl" data-do="${doName}"${v ? ` data-v="${esc(v)}"` : ""}><b>${title}</b>${sub ? `<span>${sub}</span>` : ""}</button>`;
+  const energySeg = () => `<div class="fl-field">${esc(I7s("Energy"))}<span class="seg">${["low", "medium", "high"].map(e => `<button type="button" class="${CL.draft.energy === e ? "on" : ""}" data-act="fl" data-do="cl-energy" data-v="${e}">${esc(e === "low" ? I7("enLow", "Low") : e === "high" ? I7("enHigh", "High") : I7("enMed", "Medium"))}</button>`).join("")}</span></div>`;
+  const estSelect = () => `<label>${esc(I7s("Time estimate"))}<select class="ctl" data-fd="estimate"><option value="">None</option>${ESTIMATES.map(m => `<option value="${m}" ${String(CL.draft.estimate) === String(m) ? "selected" : ""}>${fmtEst(m)}</option>`).join("")}</select></label>`;
+  const dateField = (k, label, timeK) => `<label>${I7h(label)}<span class="hstack"><input type="date" class="ctl" data-fd="${k}" value="${esc(CL.draft[k] || "")}">${timeK ? `<input type="time" class="ctl" data-fd="${timeK}" value="${esc(CL.draft[timeK] || "")}" aria-label="${esc(I7("fieldTime", "{label} time", { label: I7s(label) }))}" style="flex:0 1 110px;min-width:96px">` : ""}</span></label>`;
+  const choice = (doName, title, sub, v) => `<button type="button" class="choice" data-act="fl" data-do="${doName}"${v ? ` data-v="${esc(v)}"` : ""}><b>${I7h(title)}</b>${sub ? `<span>${I7h(sub)}</span>` : ""}</button>`;
 
   function stepHTML(t) {
     const st = steps(); const d = CL.draft;
     switch (CL.step) {
-      case "actionable": return `<h3>Is it actionable?</h3><p class="muted">Decide whether this needs any action from you.</p><div class="choice-grid">
+      case "actionable": return `<h3>${esc(I7s("Is it actionable?"))}</h3><p class="muted">${esc(I7s("Decide whether this needs any action from you."))}</p><div class="choice-grid">
         ${choice("cl-go", "Yes, it's actionable", "Decide the next physical step", "yes")}
         ${st.schedule ? choice("cl-go", "Yes, but not yet", "Start later: a next action with a start date", "later") : ""}
         ${choice("cl-go", "No", "Trash, someday, reference or incubate", "no")}</div>`;
-      case "no": return `<h3>What is it?</h3><p class="muted">No action needed now. Choose where it goes.</p><div class="choice-grid">
+      case "no": return `<h3>${esc(I7s("What is it?"))}</h3><p class="muted">${esc(I7s("No action needed now. Choose where it goes."))}</p><div class="choice-grid">
         ${choice("cl-trash", "Trash", "Delete it; you can restore from Trash")}
         ${choice("cl-someday", "Someday / Maybe", "Park it with no date")}
         ${st.reference ? choice("cl-go", "Reference", "Keep it as information", "reference") : ""}
         ${choice("cl-go", "Incubate", "Someday until a review date, then back to clarify", "incubate")}</div>`;
-      case "incubate": return `<h3>Incubate until when?</h3><p class="muted">It stays in Someday / Maybe and comes back to this pass marked “Back to clarify” on that day.</p>
+      case "incubate": return `<h3>${esc(I7s("Incubate until when?"))}</h3><p class="muted">${esc(I7s("It stays in Someday / Maybe and comes back to this pass marked “Back to clarify” on that day."))}</p>
         <div class="fl-grid">${dateField("reviewAt", "Review date")}</div>
-        <div class="fl-foot">${[[7, "In a week"], [30, "In a month"], [90, "In 3 months"]].map(([n, l]) => b("cl-incq", l, { cls: "sm", v: n })).join("")}<span class="sp"></span>${b("cl-incubate", "Incubate", { cls: "primary", icon: "someday" })}</div>`;
-      case "reference": return `<h3>File as reference</h3><p class="muted">Pick where the note belongs. Choosing a project files it there, so the area isn't needed.</p>
+        <div class="fl-foot">${[[7, "In a week"], [30, I7s("In a month")], [90, I7s("In 3 months")]].map(([n, l]) => b("cl-incq", l, { cls: "sm", v: n })).join("")}<span class="sp"></span>${b("cl-incubate", "Incubate", { cls: "primary", icon: "someday" })}</div>`;
+      case "reference": return `<h3>${esc(I7s("File as reference"))}</h3><p class="muted">${esc(I7s("Pick where the note belongs. Choosing a project files it there, so the area isn't needed."))}</p>
         <div class="fl-grid"><label>Project<select class="ctl" data-act-change="fl-change" data-do="cl-refresh" data-fd="projectId">${projOptions(d.projectId)}</select></label>${d.projectId ? "" : `<label>Area<select class="ctl" data-fd="areaId">${areaOptions(d.areaId)}</select></label>`}</div>
         <div class="fl-foot"><span class="sp"></span>${b("cl-reference", "Save as reference", { cls: "primary", icon: "ref" })}</div>`;
-      case "later": return `<h3>Start later</h3><p class="muted">It becomes a next action that stays hidden until its start date.</p>
+      case "later": return `<h3>${esc(I7s("Start later"))}</h3><p class="muted">${esc(I7s("It becomes a next action that stays hidden until its start date."))}</p>
         <div class="fl-grid">${dateField("start", "Start date", "startTime")}</div>
         <div class="fl-foot">${[[1, "Tomorrow"], [7, "Next week"], [30, "Next month"]].map(([n, l]) => b("cl-laterq", l, { cls: "sm", v: n })).join("")}<span class="sp"></span>${b("cl-later", "Save as next action", { cls: "primary", icon: "next" })}</div>`;
-      case "multi": return `<h3>More than one step?</h3><p class="muted">If finishing it takes several actions, make it a project.</p><div class="choice-grid">
+      case "multi": return `<h3>${esc(I7s("More than one step?"))}</h3><p class="muted">${esc(I7s("If finishing it takes several actions, make it a project."))}</p><div class="choice-grid">
         ${choice("cl-go", "Yes, make it a project", "Name it and choose its next action", "project")}
-        ${choice("cl-go", "No, it's a single action", "", "single")}</div>`;
+        ${choice("cl-go", I7s("No, it's a single action"), "", "single")}</div>`;
       case "project": {
         const pr = CL.proj || { name: t.title, next: "" };
-        return `<h3>Make it a project</h3><p class="muted">Your capture becomes the project's first next action. Further actions go to the Inbox with the project attached, so each gets its own clarify pass.</p>
-        <div class="stack"><label>Project name<input class="ctl" id="flProjName" value="${esc(pr.name)}"></label>
-        <label>Next action<input class="ctl" id="flProjNext" value="${esc(pr.next)}" placeholder="e.g. Call the dealer to book an appointment"></label>
-        <div class="fl-lines">${CL.extra.map((x, i) => `<input class="ctl" data-fl-line="${i}" value="${esc(x)}" placeholder="Another action" aria-label="Another action">`).join("")}</div>
+        return `<h3>${esc(I7s("Make it a project"))}</h3><p class="muted">${esc(I7s("Your capture becomes the project's first next action. Further actions go to the Inbox with the project attached, so each gets its own clarify pass."))}</p>
+        <div class="stack"><label>${esc(I7s("Project name"))}<input class="ctl" id="flProjName" value="${esc(pr.name)}"></label>
+        <label>${esc(I7s("Next action"))}<input class="ctl" id="flProjNext" value="${esc(pr.next)}" placeholder="${esc(I7s("e.g. Call the dealer to book an appointment"))}"></label>
+        <div class="fl-lines">${CL.extra.map((x, i) => `<input class="ctl" data-fl-line="${i}" value="${esc(x)}" placeholder="${esc(I7s("Another action"))}" aria-label="Another action">`).join("")}</div>
         <div>${b("cl-addline", "+ Add another action", { cls: "sm" })}</div>
         <label>Area<select class="ctl" data-fd="areaId">${areaOptions(d.areaId)}</select></label></div>
         <div class="fl-foot"><span class="sp"></span>${b("cl-project", "Create project &amp; add next action", { cls: "primary", icon: "folder" })}</div>`;
       }
-      case "twomin": return `<h3>Will it take less than 2 minutes?</h3><p class="muted">If so, do it now and mark it done.</p><div class="choice-grid">
+      case "twomin": return `<h3>${esc(I7s("Will it take less than 2 minutes?"))}</h3><p class="muted">${esc(I7s("If so, do it now and mark it done."))}</p><div class="choice-grid">
         ${choice("cl-donow", "Yes, I did it", "Mark it done now")}
-        ${choice("cl-go", "No, it takes longer", "", "who")}</div>`;
-      case "who": return `<h3>Who should do it?</h3><p class="muted">Keep it, or hand it to someone and track it in Waiting For.</p><div class="choice-grid">
+        ${choice("cl-go", I7s("No, it takes longer"), "", "who")}</div>`;
+      case "who": return `<h3>${esc(I7s("Who should do it?"))}</h3><p class="muted">${esc(I7s("Keep it, or hand it to someone and track it in Waiting For."))}</p><div class="choice-grid">
         ${choice("cl-go", "I'll do it", "Add contexts and file it under Next Actions", "me")}
         ${choice("cl-go", "Delegate it", "Pick a person and a follow-up date", "delegate")}</div>`;
-      case "me": return `<h3>Organize the next action</h3><p class="muted">Everything here is optional.</p>
+      case "me": return `<h3>${esc(I7s("Organize the next action"))}</h3><p class="muted">${esc(I7s("Everything here is optional."))}</p>
         ${st.contexts ? ctxChips() : ""}
         <div class="fl-grid" style="margin-top:12px"><label>Project<select class="ctl" data-act-change="fl-change" data-do="cl-refresh" data-fd="projectId">${projOptions(d.projectId)}</select></label>${sectionSelect(d.projectId, d.sectionId)}
         ${estSelect()}${st.schedule ? dateField("due", "Due", "dueTime") : ""}</div>
@@ -232,11 +232,11 @@
         <div class="fl-foot"><span class="sp"></span>${b("cl-me", "Add to Next Actions", { cls: "primary", icon: "next" })}</div>`;
       case "delegate": {
         const people = S.settings.people || [];
-        return `<h3>Delegate it</h3><p class="muted">It moves to Waiting For. Pick someone or type a new name.</p>
+        return `<h3>Delegate it</h3><p class="muted">${esc(I7s("It moves to Waiting For. Pick someone or type a new name."))}</p>
         <div class="fl-chips" style="margin-bottom:10px">${people.map(p => `<button type="button" class="chip btnchip ${d.assignee.toLowerCase() === p.name.toLowerCase() ? "on" : ""}" data-act="fl" data-do="cl-person" data-v="${esc(p.name)}">${ic("person")}${esc(p.name)}</button>`).join("")}</div>
         <div class="fl-grid"><label>Person<input class="ctl" data-fd="assignee" list="flPeople" value="${esc(d.assignee)}" placeholder="Name"><datalist id="flPeople">${people.map(p => `<option value="${esc(p.name)}">`).join("")}</datalist></label>
-        ${dateField("reviewAt", "Follow up on")}</div>
-        <label class="fl-field" style="margin-top:10px">Waiting note<input class="ctl" data-fd="note" value="${esc(d.note)}" placeholder="What are you waiting for?"></label>
+        ${dateField("reviewAt", I7s("Follow up on"))}</div>
+        <label class="fl-field" style="margin-top:10px">${esc(I7s("Waiting note"))}<input class="ctl" data-fd="note" value="${esc(d.note)}" placeholder="${esc(I7s("What are you waiting for?"))}"></label>
         <div class="fl-foot"><span class="sp"></span>${b("cl-delegate", "Move to Waiting For", { cls: "primary", icon: "wait" })}</div>`;
       }
       case "quick": return quickHTML();
@@ -245,33 +245,33 @@
   }
   function quickHTML() {
     const st = steps(); const d = CL.draft; const s = d.qstatus;
-    const opts = [["next", "Next action"], ["waiting", "Waiting for"], ["someday", "Someday"], ...(st.reference ? [["reference", "Reference"]] : []), ...(st.twoMin ? [["done", "Done (2 min)"]] : [])];
-    return `<h3>Process</h3><p class="muted">Pick a destination and fill in what helps.</p>
-      <div class="fl-field">Destination<span class="seg" style="flex-wrap:wrap;width:auto">${opts.map(([k, l]) => `<button type="button" class="${s === k ? "on" : ""}" data-act="fl" data-do="cl-qstatus" data-v="${k}">${l}</button>`).join("")}</span></div>
+    const opts = [["next", "Next action"], ["waiting", "Waiting for"], ["someday", "Someday"], ...(st.reference ? [["reference", "Reference"]] : []), ...(st.twoMin ? [["done", I7s("Done (2 min)")]] : [])];
+    return `<h3>${esc(I7s("Process"))}</h3><p class="muted">${esc(I7s("Pick a destination and fill in what helps."))}</p>
+      <div class="fl-field">${esc(I7s("Destination"))}<span class="seg" style="flex-wrap:wrap;width:auto">${opts.map(([k, l]) => `<button type="button" class="${s === k ? "on" : ""}" data-act="fl" data-do="cl-qstatus" data-v="${k}">${I7h(l)}</button>`).join("")}</span></div>
       ${st.contexts && s !== "reference" ? `<div style="margin-top:10px">${ctxChips()}</div>` : ""}
       <div class="fl-grid" style="margin-top:12px"><label>Project<select class="ctl" data-act-change="fl-change" data-do="cl-refresh" data-fd="projectId">${projOptions(d.projectId)}</select></label>${sectionSelect(d.projectId, d.sectionId)}${d.projectId ? "" : `<label>Area<select class="ctl" data-fd="areaId">${areaOptions(d.areaId)}</select></label>`}
       ${s === "next" || s === "waiting" ? estSelect() : ""}
       ${st.schedule && s === "next" ? dateField("start", "Start", "startTime") + dateField("due", "Due", "dueTime") : ""}
       ${s === "waiting" ? `<label>Person<input class="ctl" data-fd="assignee" list="flPeople" value="${esc(d.assignee)}" placeholder="Name"><datalist id="flPeople">${(S.settings.people || []).map(p => `<option value="${esc(p.name)}">`).join("")}</datalist></label>` : ""}
-      ${s === "waiting" || s === "someday" ? dateField("reviewAt", s === "waiting" ? "Follow up on" : "Review date (incubate)") : ""}</div>
+      ${s === "waiting" || s === "someday" ? dateField("reviewAt", s === "waiting" ? I7s("Follow up on") : I7s("Review date (incubate)")) : ""}</div>
       ${s === "next" ? `<div style="margin-top:10px">${energySeg()}</div>` : ""}
       <div class="fl-foot">${b("cl-trash", "Trash", { cls: "danger", icon: "trash" })}<span class="sp"></span>${b("cl-quick", "Save &amp; next", { cls: "primary", icon: "check" })}</div>`;
   }
   function clHTML() {
     if (CL.step === "zero") {
-      return `<div class="fl-zero">${ic("inbox", "i")}<h2>Inbox zero</h2><p class="sub">${CL.done ? `You clarified ${plural(CL.done, "item")}. ` : ""}Everything is out of your head and in the right place.</p>
+      return `<div class="fl-zero">${ic("inbox", "i")}<h2>${esc(I7("inboxZero", "Inbox zero"))}</h2><p class="sub">${CL.done ? esc(I7("youClarified", "You clarified {items}.", { items: plural(CL.done, "item") })) + " " : ""}${esc(I7s("Everything is out of your head and in the right place."))}</p>
         <div class="row-btns" style="justify-content:center">${b("sweep-open", "Run a mind sweep", { icon: "sweep" })}<button type="button" class="btn primary" data-act="fl" data-do="cl-close">Done</button></div></div>`;
     }
     const t = curTask(); const back = t.status === "someday";
     const sim = similarTasks(CL.title, t.id);
-    return `<div class="fl-top"><span>Item ${CL.i + 1} of ${CL.queue.length}</span>${CL.quick ? "<span>Quick mode</span>" : ""}<button type="button" class="icon-btn fl-x" data-act="fl" data-do="cl-close" aria-label="Close">${ic("x")}</button></div>
-      ${back ? `<div class="fl-back">${ic("review")}Back to clarify${t.reviewAt ? ` · incubated until ${esc(fmtDate(dateOf(t.reviewAt)))}` : ""}</div>` : ""}
-      <label class="fl-field">Refine the task<input id="flClTitle" class="ctl fl-title" data-qa-suggest value="${esc(CL.title)}" autocomplete="off" aria-label="Task title"></label>
-      <div class="fl-hint">Quick-add syntax works here. Contexts and tags you type are added to the ones already picked.</div>
+    return `<div class="fl-top"><span>${esc(I7("itemOf", "Item {n} of {total}", { n: CL.i + 1, total: CL.queue.length }))}</span>${CL.quick ? `<span>${esc(I7s("Quick mode"))}</span>` : ""}<button type="button" class="icon-btn fl-x" data-act="fl" data-do="cl-close" aria-label="Close">${ic("x")}</button></div>
+      ${back ? `<div class="fl-back">${ic("review")}${esc(I7s("Back to clarify"))}${t.reviewAt ? ` · ${esc(I7("incubatedUntil", "incubated until {date}", { date: fmtDate(dateOf(t.reviewAt)) }))}` : ""}</div>` : ""}
+      <label class="fl-field">${esc(I7s("Refine the task"))}<input id="flClTitle" class="ctl fl-title" data-qa-suggest value="${esc(CL.title)}" autocomplete="off" aria-label="${esc(I7s("Task title"))}"></label>
+      <div class="fl-hint">${esc(I7s("Quick-add syntax works here. Contexts and tags you type are added to the ones already picked."))}</div>
       ${t.notes ? `<div class="fl-box"><h4>Notes</h4><div style="white-space:pre-wrap;font-size:13px;max-height:90px;overflow:auto">${esc(t.notes)}</div></div>` : ""}
-      <div class="fl-box fl-links"><h4>Links</h4><div class="fl-linklist">${(t.links || []).map(l => `<div><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a></div>`).join("")}</div><div class="fl-inline" style="margin-top:6px"><input class="ctl sm" id="flClLink" type="url" placeholder="Add a link (https://…)" aria-label="Add a link" style="flex:1;min-width:0"><button type="button" class="btn sm" data-act="cl-add-link" data-id="${esc(t.id)}">${ic("link")}Add link</button></div></div>
-      ${sim.length ? `<div class="fl-box"><h4>Similar tasks</h4>${sim.map(x => `<div class="fl-sim"><span>${esc(x.title)}</span><span class="chip">${esc(x.deletedAt ? "Trash" : STATUS[x.status] || x.status)}</span></div>`).join("")}</div>` : ""}
-      ${CAP.sample ? (CL.ai ? `<div class="fl-box"><h4>AI suggestion</h4><div style="font-size:14px">${esc(CL.ai.nextAction)}</div><div class="fl-chips" style="margin-top:6px">${CL.ai.contexts.map(c => `<span class="chip">@${esc(c)}</span>`).join("")}${CL.ai.tags.map(c => `<span class="chip">#${esc(c)}</span>`).join("")}</div><div class="fl-foot" style="margin-top:8px">${b("cl-ai-apply", "Apply suggestion", { cls: "sm primary" })}${b("cl-ai-dismiss", "Dismiss", { cls: "sm" })}</div></div>` : `<div style="margin-top:8px">${b("cl-ai", "Clarify with AI", { cls: "sm", icon: "spark" })}</div>`) : ""}
+      <div class="fl-box fl-links"><h4>${esc(I7s("Links"))}</h4><div class="fl-linklist">${(t.links || []).map(l => `<div><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a></div>`).join("")}</div><div class="fl-inline" style="margin-top:6px"><input class="ctl sm" id="flClLink" type="url" placeholder="${esc(I7s("Add a link (https://…)"))}" aria-label="${esc(I7s("Add a link"))}" style="flex:1;min-width:0"><button type="button" class="btn sm" data-act="cl-add-link" data-id="${esc(t.id)}">${ic("link")}Add link</button></div></div>
+      ${sim.length ? `<div class="fl-box"><h4>${esc(I7s("Similar tasks"))}</h4>${sim.map(x => `<div class="fl-sim"><span>${esc(x.title)}</span><span class="chip">${esc(x.deletedAt ? "Trash" : STATUS[x.status] || x.status)}</span></div>`).join("")}</div>` : ""}
+      ${CAP.sample ? (CL.ai ? `<div class="fl-box"><h4>${esc(I7s("AI suggestion"))}</h4><div style="font-size:14px">${esc(CL.ai.nextAction)}</div><div class="fl-chips" style="margin-top:6px">${CL.ai.contexts.map(c => `<span class="chip">@${esc(c)}</span>`).join("")}${CL.ai.tags.map(c => `<span class="chip">#${esc(c)}</span>`).join("")}</div><div class="fl-foot" style="margin-top:8px">${b("cl-ai-apply", "Apply suggestion", { cls: "sm primary" })}${b("cl-ai-dismiss", "Dismiss", { cls: "sm" })}</div></div>` : `<div style="margin-top:8px">${b("cl-ai", "Clarify with AI", { cls: "sm", icon: "spark" })}</div>`) : ""}
       <div class="fl-step">${stepHTML(t)}</div>
       <div class="fl-foot">${CL.hist.length ? b("cl-back", "Back", { cls: "sm" }) : ""}<span class="sp"></span>${b("cl-skip", "Skip for now", { cls: "sm" })}</div>`;
   }
@@ -481,8 +481,8 @@
   /* ======================================================================
      3 + 4. WEEKLY AND DAILY REVIEW (route wizards)
      ====================================================================== */
-  ROUTES.push(route => route === "review" ? { kind: "review", title: "Weekly Review", noQuickAdd: true, get sub() { const l = S.settings.lastReview; return l ? `Last finished ${fmtDate(l).toLowerCase() === "today" ? "today" : fmtDate(l)}.` : "Get clear, get current, get creative."; } }
-    : route === "daily" ? { kind: "daily", title: "Daily Review", noQuickAdd: true, sub: "A few minutes to get current for today." }
+  ROUTES.push(route => route === "review" ? { kind: "review", get title() { return L("nav.weeklyReview"); }, noQuickAdd: true, get sub() { const l = S.settings.lastReview; return l ? I7("lastFinished", "Last finished {when}.", { when: fmtDate(l).toLowerCase() === "today" ? I7("todayLc", "today") : fmtDate(l) }) : I7("rvMotto", "Get clear, get current, get creative."); } }
+    : route === "daily" ? { kind: "daily", get title() { return L("nav.dailyReview"); }, noQuickAdd: true, get sub() { return I7("dailySub", "A few minutes to get current for today."); } }
     : route === "review-home" ? { kind: "review-home", title: L("review.title"), sub: L("review.sub"), noQuickAdd: true } : null);
   const c0 = () => ctx();
   const T0 = () => today();
@@ -539,9 +539,11 @@
     }
     return st;
   }
+  /** Review step texts in the UI language: i7.rv.<kind>.<step>.<label|title|desc|skip>. */
+  const rvT = (kind, s, f) => (s && s[f] ? I7("rv." + kind + "." + s.id + "." + f, s[f]) : "");
   function landFrom(kind, from, dir) {
     const list = STEPS[kind]; const skipped = []; let i = from + dir;
-    while (i >= 0 && i < list.length - 1 && list[i].empty()) { if (dir > 0 && list[i].skip) skipped.push(list[i].skip); i += dir; }
+    while (i >= 0 && i < list.length - 1 && list[i].empty()) { if (dir > 0 && list[i].skip) skipped.push(rvT(kind, list[i], "skip")); i += dir; }
     if (i < 0) i = 0;
     return { i, skipped };
   }
@@ -564,16 +566,16 @@
     const ci = shown.findIndex(s => s.id === step.id);
     const pct = Math.round(ci / Math.max(1, shown.length - 1) * 100);
     return `<div class="fl-wiz" data-wiz="${kind}"><div class="fl-stepof"><button type="button" data-act="nav" data-route="review-home">${ic("back", "i mini")}${esc(L("review.title"))}</button><span aria-live="polite">${esc(L("review.stepOf", { n: ci + 1, total: shown.length }))}</span></div>
-      <div class="fl-bar" role="progressbar" aria-label="${esc(L("review.progress"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}"><i style="width:${Math.min(100, pct)}%"></i></div><ol class="fl-prog" aria-label="Review progress">${shown.map((s, i) => `<li class="${i < ci ? "done" : ""} ${i === ci ? "on" : ""}" ${i === ci ? 'aria-current="step"' : ""}><span>${i < ci ? "✓" : i + 1}</span><b>${esc(s.label)}</b></li>`).join("")}</ol>
+      <div class="fl-bar" role="progressbar" aria-label="${esc(L("review.progress"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}"><i style="width:${Math.min(100, pct)}%"></i></div><ol class="fl-prog" aria-label="${esc(I7("rvProgress", "Review progress"))}">${shown.map((s, i) => `<li class="${i < ci ? "done" : ""} ${i === ci ? "on" : ""}" ${i === ci ? 'aria-current="step"' : ""}><span>${i < ci ? "✓" : i + 1}</span><b>${esc(rvT(kind, s, "label"))}</b></li>`).join("")}</ol>
       ${(u.skipped[kind] || []).map(m => `<div class="fl-skip">${ic("arrowr")}${esc(m)}</div>`).join("")}
-      <section class="fl-sbody" data-step="${step.id}"><h2>${esc(step.title)}</h2>${step.desc ? `<p class="muted">${esc(step.desc)}</p>` : ""}${step.body()}</section>
-      <div class="fl-nav">${cur > 0 ? `<button type="button" class="btn" data-act="fl" data-do="rv-nav" data-v="-1" data-k="${kind}">Back</button>` : "<span></span>"}
-      ${step.last ? `<button type="button" class="btn primary" data-act="fl" data-do="rv-finish" data-k="${kind}">${ic("check")}Finish review</button>` : `<button type="button" class="btn primary" data-act="fl" data-do="rv-nav" data-v="1" data-k="${kind}">Next${ic("arrowr")}</button>`}</div></div>`;
+      <section class="fl-sbody" data-step="${step.id}"><h2>${esc(rvT(kind, step, "title"))}</h2>${step.desc ? `<p class="muted">${esc(rvT(kind, step, "desc"))}</p>` : ""}${step.body()}</section>
+      <div class="fl-nav">${cur > 0 ? `<button type="button" class="btn" data-act="fl" data-do="rv-nav" data-v="-1" data-k="${kind}">${esc(I7("back", "Back"))}</button>` : "<span></span>"}
+      ${step.last ? `<button type="button" class="btn primary" data-act="fl" data-do="rv-finish" data-k="${kind}">${ic("check")}${esc(I7("finishReview", "Finish review"))}</button>` : `<button type="button" class="btn primary" data-act="fl" data-do="rv-nav" data-v="1" data-k="${kind}">${esc(I7("next", "Next"))}${ic("arrowr")}</button>`}</div></div>`;
   }
   function finishedHTML(kind) {
     const w = kind === "weekly";
-    return `<div class="fl-zero">${ic(w ? "review" : "sun", "i")}<h2>${w ? "Weekly review complete" : "Daily review complete"}</h2><p class="sub">${w ? "Your lists match reality again. Your next review is due in a week." : "Your lists are current for today."}</p>
-      <div class="row-btns" style="justify-content:center"><button type="button" class="btn" data-act="fl" data-do="rv-restart" data-k="${kind}">Start again</button><button type="button" class="btn primary" data-act="nav" data-route="focus">Go to Focus</button></div></div>`;
+    return `<div class="fl-zero">${ic(w ? "review" : "sun", "i")}<h2>${esc(w ? I7("weeklyDone", "Weekly review complete") : I7("dailyDone", "Daily review complete"))}</h2><p class="sub">${esc(w ? I7("weeklyDoneSub", "Your lists match reality again. Your next review is due in a week.") : I7("dailyDoneSub", "Your lists are current for today."))}</p>
+      <div class="row-btns" style="justify-content:center"><button type="button" class="btn" data-act="fl" data-do="rv-restart" data-k="${kind}">${esc(I7s("Start again"))}</button><button type="button" class="btn primary" data-act="nav" data-route="focus">${esc(I7s("Go to Focus"))}</button></div></div>`;
   }
   BODY.review = () => wizardHTML("weekly");
   BODY.daily = () => wizardHTML("daily");
@@ -622,24 +624,24 @@
   /* --- weekly steps --- */
   function rvInbox() {
     const q = Engine.clarifyQueue(liveTasks(), c0()); const n = q.filter(t => t.status === "inbox").length; const back = q.length - n;
-    if (!q.length) return `<div class="callout"><p><b>Your inbox is empty.</b> Anything still on your mind? A mind sweep walks you through common areas to catch loose ends.</p>${b("sweep-open", "Mind sweep", { icon: "sweep" })}</div>`;
-    return `<div class="callout"><p><b>${plural(n, "item")} in your inbox${back ? `, plus ${back} back to clarify` : ""}.</b> Clarify them one at a time, then come back here.</p>${b("rv-process", "Process inbox", { cls: "primary", icon: "arrowr" })}</div>` + listHTML(q.slice(0, 8), { showStatus: true }) + (q.length > 8 ? `<p class="muted">and ${q.length - 8} more</p>` : "");
+    if (!q.length) return `<div class="callout"><p><b>${esc(I7s("Your inbox is empty."))}</b> ${esc(I7s("Anything still on your mind? A mind sweep walks you through common areas to catch loose ends."))}</p>${b("sweep-open", "Mind sweep", { icon: "sweep" })}</div>`;
+    return `<div class="callout"><p><b>${esc(back ? I7("inInboxBack", "{items} in your inbox, plus {back} back to clarify.", { items: plural(n, "item"), back }) : I7("inInbox", "{items} in your inbox.", { items: plural(n, "item") }))}</b> ${esc(I7s("Clarify them one at a time, then come back here."))}</p>${b("rv-process", "Process inbox", { cls: "primary", icon: "arrowr" })}</div>` + listHTML(q.slice(0, 8), { showStatus: true }) + (q.length > 8 ? `<p class="muted">${esc(I7("andMore", "and {n} more", { n: q.length - 8 }))}</p>` : "");
   }
   DO["rv-process"] = () => startClarify({ onDone: () => scheduleRender() });
   DO["sweep-open"] = () => openSweep();
   function rvStale() {
     const s = stale(); const ai = U().ai || {};
-    if (!s.tasks.length && !s.projects.length) return `<p class="muted">Nothing left here. Everything stale has been handled.</p>`;
-    let h = CAP.sample && s.tasks.length ? `<div class="filters" style="margin:0 0 10px">${b("rv-ai", "Suggest with AI", { cls: "sm", icon: "spark" })}<span class="lbl">AI suggests; nothing changes until you click.</span></div>` : "";
+    if (!s.tasks.length && !s.projects.length) return `<p class="muted">${esc(I7s("Nothing left here. Everything stale has been handled."))}</p>`;
+    let h = CAP.sample && s.tasks.length ? `<div class="filters" style="margin:0 0 10px">${b("rv-ai", "Suggest with AI", { cls: "sm", icon: "spark" })}<span class="lbl">${esc(I7s("AI suggests; nothing changes until you click."))}</span></div>` : "";
     if (s.tasks.length) h += `<div class="list">${s.tasks.map(t => {
       const sg = ai[t.id];
       const acts = `<div class="fl-acts">${b("rv-keep", "Keep", { id: t.id })}${b("rv-someday", "Someday", { id: t.id })}${b("rv-archive", "Archive", { id: t.id })}${b("rv-break", "Break down", { id: t.id })}</div>`;
-      return rowHTML(t, { showStatus: true, actions: acts, extra: `<span>Untouched ${esc(fmtAgo(t.updatedAt || t.createdAt))}</span>` }) + (sg ? `<div class="fl-ai">${ic("spark")}<b>${esc(AI_LABEL[sg.action])}</b>${esc(sg.reason || "")}${b("rv-ai-apply", "Apply", { cls: "sm primary", id: t.id })}</div>` : "");
+      return rowHTML(t, { showStatus: true, actions: acts, extra: `<span>${esc(I7("untouched", "Untouched {ago}", { ago: fmtAgo(t.updatedAt || t.createdAt) }))}</span>` }) + (sg ? `<div class="fl-ai">${ic("spark")}<b>${esc(I7s(AI_LABEL[sg.action]))}</b>${esc(sg.reason || "")}${b("rv-ai-apply", "Apply", { cls: "sm primary", id: t.id })}</div>` : "");
     }).join("")}</div>`;
-    if (s.projects.length) h += `<h3 class="fl-h">Quiet projects</h3>` + s.projects.map(p => `<div class="fl-card"><h4><span class="dot" style="background:${esc(p.color || "var(--muted)")}"></span>${esc(p.name)}</h4><div class="meta">No activity for 14 days or more</div><div class="fl-inline">${b("rv-pkeep", "Still active", { cls: "sm", id: p.id })}<button type="button" class="btn sm" data-act="nav" data-route="project-${esc(p.id)}">Open project</button></div></div>`).join("");
+    if (s.projects.length) h += `<h3 class="fl-h">${esc(I7s("Quiet projects"))}</h3>` + s.projects.map(p => `<div class="fl-card"><h4><span class="dot" style="background:${esc(p.color || "var(--muted)")}"></span>${esc(p.name)}</h4><div class="meta">${esc(I7s("No activity for 14 days or more"))}</div><div class="fl-inline">${b("rv-pkeep", "Still active", { cls: "sm", id: p.id })}<button type="button" class="btn sm" data-act="nav" data-route="project-${esc(p.id)}">${esc(I7s("Open project"))}</button></div></div>`).join("");
     return h;
   }
-  const AI_LABEL = { someday: "Move to Someday", archive: "Archive", breakdown: "Break down", keep: "Keep" };
+  const AI_LABEL = { someday: I7s("Move to Someday"), archive: "Archive", breakdown: "Break down", keep: "Keep" };
   DO["rv-keep"] = (el) => { const t = S.tasks[el.dataset.id]; if (t) { delete (U().ai || {})[t.id]; saveTask(t); } };
   DO["rv-someday"] = (el) => { delete (U().ai || {})[el.dataset.id]; updateTask(el.dataset.id, { status: "someday", focused: false }); };
   DO["rv-archive"] = (el) => { delete (U().ai || {})[el.dataset.id]; archiveTask(el.dataset.id); toast("Archived"); };
@@ -668,11 +670,11 @@
   function rvCalendar() {
     const c = calLists();
     return `<div class="fl-cols"><div>${groupHTML("Past 14 days", c.past, { always: true, emptyText: "Nothing in the past two weeks.", rowOpts: { showStatus: true } })}</div><div>${groupHTML("Next 14 days", c.next, { always: true, emptyText: "Nothing coming up in the next two weeks." })}</div></div>
-      <p class="muted" style="font-size:12px">Spot a follow-up or something to prepare? Capture it from the Inbox; it waits there for your next clarify pass.</p>`;
+      <p class="muted" style="font-size:12px">${esc(I7s("Spot a follow-up or something to prepare? Capture it from the Inbox; it waits there for your next clarify pass."))}</p>`;
   }
   function waitingStep(pfx) {
     const due = waitingDue(), notYet = waitingAll().filter(t => !Engine.followUpDue(t, c0()));
-    let h = due.length ? listHTML(due.sort(byDefault), t => ({ actions: `<div class="fl-acts">${b("wf-done", "Follow up done → review in 1 week", { id: t.id })}${b("wf-next", "Got it → Next", { id: t.id })}</div>` })) : `<p class="muted">No follow-ups due right now.</p>`;
+    let h = due.length ? listHTML(due.sort(byDefault), t => ({ actions: `<div class="fl-acts">${b("wf-done", "Follow up done → review in 1 week", { id: t.id })}${b("wf-next", "Got it → Next", { id: t.id })}</div>` })) : `<p class="muted">${esc(I7s("No follow-ups due right now."))}</p>`;
     h += groupHTML("Not due yet", notYet.sort((a, c) => (a.reviewAt || a.start || "").localeCompare(c.reviewAt || c.start || "")), { key: pfx + "-wait-notyet", collapsed: true });
     return h;
   }
@@ -680,7 +682,7 @@
   DO["wf-next"] = (el) => { updateTask(el.dataset.id, { status: "next" }); };
   function rvProjects() {
     const ps = activeOnly().sort((a, c) => (Engine.projectHasNextAction(a, liveTasks()) - Engine.projectHasNextAction(c, liveTasks())) || a.name.localeCompare(c.name));
-    if (!ps.length) return `<p class="muted">No active projects.</p>`;
+    if (!ps.length) return `<p class="muted">${esc(I7s("No active projects."))}</p>`;
     const ts = liveTasks(); const u = U();
     return ps.map(p => {
       const has = Engine.projectHasNextAction(p, ts);
@@ -689,11 +691,11 @@
       const nexts = open.filter(t => t.status === "next" && !later.has(t.id));
       const waiting = open.filter(t => t.status === "waiting").length;
       const conf = u.confirm === "cp-" + p.id;
-      return `<div class="fl-card ${has ? "" : "flag"}" data-proj="${esc(p.id)}"><h4><span class="dot" style="background:${esc(p.color || "var(--muted)")}"></span><button type="button" class="nm" data-act="nav" data-route="project-${esc(p.id)}" style="font-weight:600">${esc(p.name)}</button>${has ? "" : `<span class="fl-flag">No next action</span>`}</h4>
-        <div class="meta"><span>${plural(nexts.length, "next action")}</span>${later.size ? `<span>Later in sequence: ${later.size}</span>` : ""}${waiting ? `<span>Waiting: ${waiting}</span>` : ""}<span>${plural(open.length, "open task")}</span></div>
+      return `<div class="fl-card ${has ? "" : "flag"}" data-proj="${esc(p.id)}"><h4><span class="dot" style="background:${esc(p.color || "var(--muted)")}"></span><button type="button" class="nm" data-act="nav" data-route="project-${esc(p.id)}" style="font-weight:600">${esc(p.name)}</button>${has ? "" : `<span class="fl-flag">${esc(I7s("No next action"))}</span>`}</h4>
+        <div class="meta"><span>${plural(nexts.length, "next action")}</span>${later.size ? `<span>${esc(I7("laterSeq", "Later in sequence: {n}", { n: later.size }))}</span>` : ""}${waiting ? `<span>${esc(I7("waitingN", "Waiting: {n}", { n: waiting }))}</span>` : ""}<span>${plural(open.length, "open task")}</span></div>
         ${nexts.length ? `<div class="row-meta" style="margin-top:4px">${nexts.slice(0, 3).map(t => `<span>${ic("next")}${esc(t.title)}</span>`).join("")}</div>` : ""}
-        ${has ? "" : `<form class="fl-inline" data-form="fl" data-do="rv-padd" data-id="${esc(p.id)}" autocomplete="off"><input class="ctl" name="text" placeholder="Add the next action and press Enter" aria-label="Next action for ${esc(p.name)}"><button type="button" class="btn sm" data-act="fl" data-do="rv-paddedit" data-id="${esc(p.id)}">Save &amp; edit</button></form>`}
-        <div class="fl-inline">${conf ? `<span class="fl-flag">Completing also completes ${plural(open.length, "open task")}.</span>${b("rv-pcomplete", "Confirm complete", { cls: "sm primary", id: p.id })}${b("rv-pcancel", "Cancel", { cls: "sm" })}` : b("rv-pcomplete", "Complete project", { cls: "sm", id: p.id, icon: "done" })}</div></div>`;
+        ${has ? "" : `<form class="fl-inline" data-form="fl" data-do="rv-padd" data-id="${esc(p.id)}" autocomplete="off"><input class="ctl" name="text" placeholder="${esc(I7s("Add the next action and press Enter"))}" aria-label="${esc(I7("nextActionFor", "Next action for {name}", { name: p.name }))}"><button type="button" class="btn sm" data-act="fl" data-do="rv-paddedit" data-id="${esc(p.id)}">${esc(I7s("Save & edit"))}</button></form>`}
+        <div class="fl-inline">${conf ? `<span class="fl-flag">${esc(I7("alsoCompletes", "Completing also completes {tasks}.", { tasks: plural(open.length, "open task") }))}</span>${b("rv-pcomplete", "Confirm complete", { cls: "sm primary", id: p.id })}${b("rv-pcancel", "Cancel", { cls: "sm" })}` : b("rv-pcomplete", "Complete project", { cls: "sm", id: p.id, icon: "done" })}</div></div>`;
     }).join("");
   }
   function rvAddTo(pid, edit) {
@@ -715,7 +717,7 @@
   };
   function rvSomeday() {
     const ready = somedayReady(), notYet = somedayAll().filter(t => Engine.notDueYet(t, c0()));
-    let h = ready.length ? listHTML(ready.sort((a, c) => (a.createdAt || 0) - (c.createdAt || 0)), t => ({ actions: `<div class="fl-acts">${b("sd-promote", "Promote", { id: t.id })}${b("rv-archive", "Archive", { id: t.id })}${b("sd-delete", "Delete", { id: t.id, cls: "danger" })}</div>` })) : `<p class="muted">Nothing left to review here.</p>`;
+    let h = ready.length ? listHTML(ready.sort((a, c) => (a.createdAt || 0) - (c.createdAt || 0)), t => ({ actions: `<div class="fl-acts">${b("sd-promote", "Promote", { id: t.id })}${b("rv-archive", "Archive", { id: t.id })}${b("sd-delete", "Delete", { id: t.id, cls: "danger" })}</div>` })) : `<p class="muted">${esc(I7s("Nothing left to review here."))}</p>`;
     h += groupHTML("Not due yet", notYet.sort((a, c) => (a.reviewAt || "").localeCompare(c.reviewAt || "")), { key: "rv-sd-notyet", collapsed: true });
     return h;
   }
@@ -733,18 +735,18 @@
     const oldWaiting = ts.filter(t => t.status === "waiting" && (t.updatedAt || t.createdAt || 0) < nowMs() - 14 * 864e5).length;
     let h = "";
     if (done.length) {
-      h += `<h3 class="fl-h" style="margin-top:4px">Since ${esc(weekStartDate().toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }))}</h3><div class="fl-kpis">
-        <div class="fl-kpi"><b>${done.length}</b><span>${done.length === 1 ? "action" : "actions"} completed</span></div>
-        <div class="fl-kpi"><b>${moved.length}</b><span>${moved.length === 1 ? "project" : "projects"} moved forward</span></div>
-        ${withEst.length ? `<div class="fl-kpi"><b>${esc(fmtEst(estSum) || "0m")}</b><span>estimated across ${plural(withEst.length, "task")}</span></div>` : ""}
-        ${spent ? `<div class="fl-kpi"><b>${esc(fmtEst(spent))}</b><span>tracked on those tasks</span></div>` : ""}</div>`;
+      h += `<h3 class="fl-h" style="margin-top:4px">${esc(I7("sinceDate", "Since {date}", { date: weekStartDate().toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }) }))}</h3><div class="fl-kpis">
+        <div class="fl-kpi"><b>${done.length}</b><span>${esc(I7("kpiActions", "{count, plural, one {action completed} other {actions completed}}", { count: done.length }))}</span></div>
+        <div class="fl-kpi"><b>${moved.length}</b><span>${esc(I7("kpiProjects", "{count, plural, one {project moved forward} other {projects moved forward}}", { count: moved.length }))}</span></div>
+        ${withEst.length ? `<div class="fl-kpi"><b>${esc(fmtEst(estSum) || "0m")}</b><span>${esc(I7("estAcross", "estimated across {tasks}", { tasks: plural(withEst.length, "task") }))}</span></div>` : ""}
+        ${spent ? `<div class="fl-kpi"><b>${esc(fmtEst(spent))}</b><span>${esc(I7s("tracked on those tasks"))}</span></div>` : ""}</div>`;
     }
-    h += `<h3 class="fl-h">Where your system stands</h3>`;
-    h += `<div class="fl-stat ${inboxN ? "warn" : ""}">${ic(inboxN ? "inbox" : "check")}<span>${inboxN ? `${plural(inboxN, "item")} still in your inbox.` : "Your inbox is empty."}</span></div>`;
-    if (activeOnly().length) h += `<div class="fl-stat ${noNext.length ? "warn" : ""}">${ic(noNext.length ? "folder" : "check")}<span>${noNext.length ? `${plural(noNext.length, "active project")} without a next action: ${noNext.slice(0, 4).map(p => esc(p.name)).join(", ")}${noNext.length > 4 ? "…" : ""}.` : "Every active project has a next action."}</span></div>`;
-    if (oldWaiting) h += `<div class="fl-stat warn">${ic("wait")}<span>${plural(oldWaiting, "Waiting For item")} untouched for more than two weeks.</span></div>`;
+    h += `<h3 class="fl-h">${esc(I7s("Where your system stands"))}</h3>`;
+    h += `<div class="fl-stat ${inboxN ? "warn" : ""}">${ic(inboxN ? "inbox" : "check")}<span>${esc(inboxN ? I7("stillInbox", "{items} still in your inbox.", { items: plural(inboxN, "item") }) : I7s("Your inbox is empty."))}</span></div>`;
+    if (activeOnly().length) h += `<div class="fl-stat ${noNext.length ? "warn" : ""}">${ic(noNext.length ? "folder" : "check")}<span>${noNext.length ? esc(I7("noNextList", "{projects} without a next action: {names}.", { projects: plural(noNext.length, "active project"), names: noNext.slice(0, 4).map(p => p.name).join(", ") + (noNext.length > 4 ? "…" : "") })) : esc(I7s("Every active project has a next action."))}</span></div>`;
+    if (oldWaiting) h += `<div class="fl-stat warn">${ic("wait")}<span>${esc(I7("oldWaiting", "{items} untouched for more than two weeks.", { items: plural(oldWaiting, "Waiting For item") }))}</span></div>`;
     const prev = (S.settings.reviewNotes || {})[T0()] || "";
-    h += `<label class="fl-field fl-ref" style="margin-top:16px">Reflection (optional, up to 140 characters)<textarea class="ctl" id="flReflect" maxlength="140" placeholder="What would make next week great?">${esc(prev)}</textarea></label>`;
+    h += `<label class="fl-field fl-ref" style="margin-top:16px">${esc(I7s("Reflection (optional, up to 140 characters)"))}<textarea class="ctl" id="flReflect" maxlength="140" placeholder="${esc(I7s("What would make next week great?"))}">${esc(prev)}</textarea></label>`;
     return h;
   }
 
@@ -755,39 +757,39 @@
   }
   function dvInbox() {
     const n = liveTasks().filter(t => t.status === "inbox").length;
-    if (!n) return `<p class="muted">Your inbox is clear.</p>`;
-    return `<div class="callout"><p><b>${plural(n, "item")} to clarify.</b></p>${b("rv-process", "Process inbox", { cls: "primary", icon: "arrowr" })}</div>`;
+    if (!n) return `<p class="muted">${esc(I7s("Your inbox is clear."))}</p>`;
+    return `<div class="callout"><p><b>${esc(I7("toClarify", "{items} to clarify.", { items: plural(n, "item") }))}</b></p>${b("rv-process", "Process inbox", { cls: "primary", icon: "arrowr" })}</div>`;
   }
   function dvFocus() {
     const lim = Engine.focusLimit(S.settings); const f = focusCandidates();
-    const star = t => `<div class="fl-acts">${b("dv-focus", t.focused ? "Remove from focus" : "Focus", { id: t.id, cls: t.focused ? "primary" : "", icon: "focus" })}</div>`;
-    let h = `<p class="muted">Pick up to ${lim} tasks for Today's Focus. <b>${f.focus.length} of ${lim}</b> chosen.</p>`;
+    const star = t => `<div class="fl-acts">${b("dv-focus", t.focused ? I7s("Remove from focus") : "Focus", { id: t.id, cls: t.focused ? "primary" : "", icon: "focus" })}</div>`;
+    let h = `<p class="muted">${esc(I7("pickUpTo", "Pick up to {n} tasks for Today's Focus.", { n: lim }))} <b>${esc(I7("nOfM", "{n} of {total}", { n: f.focus.length, total: lim }))}</b> ${esc(I7("chosen", "chosen."))}</p>`;
     if (f.focus.length) h += groupHTML("Today's Focus", f.focus, { rowOpts: t => ({ actions: star(t) }) });
-    h += f.cand.length ? `<div class="group"><div class="group-h">Candidates<span class="n">${f.cand.length}</span></div>${listHTML(f.cand, t => ({ actions: star(t) }))}</div>` : `<p class="muted">No available next actions right now.</p>`;
+    h += f.cand.length ? `<div class="group"><div class="group-h">${esc(I7s("Candidates"))}<span class="n">${f.cand.length}</span></div>${listHTML(f.cand, t => ({ actions: star(t) }))}</div>` : `<p class="muted">${esc(I7s("No available next actions right now."))}</p>`;
     return h;
   }
   DO["dv-focus"] = (el) => {
     const t = S.tasks[el.dataset.id]; if (!t) return;
     const lim = Engine.focusLimit(S.settings);
-    if (!t.focused && Engine.focusSections(liveTasks(), S.projects, c0()).focus.length >= lim) { toast(`Today's Focus is full (${lim}). Remove one first.`); return; }
+    if (!t.focused && Engine.focusSections(liveTasks(), S.projects, c0()).focus.length >= lim) { toast(I7("focusFull", "Today's Focus is full ({n}). Remove one first.", { n: lim })); return; }
     updateTask(t.id, { focused: !t.focused });
   };
   function dvComplete() {
     const f = Engine.focusSections(liveTasks(), S.projects, c0());
     const d = dailyToday();
-    return `<div class="fl-kpis"><div class="fl-kpi"><b>${f.focus.length}</b><span>in Today's Focus</span></div><div class="fl-kpi"><b>${d.due.length}</b><span>due or overdue</span></div><div class="fl-kpi"><b>${liveTasks().filter(t => t.status === "inbox").length}</b><span>in the inbox</span></div></div>
-      ${f.focus.length ? listHTML(f.focus) : `<p class="muted">No focus tasks picked. Focus still lists everything you can do now.</p>`}`;
+    return `<div class="fl-kpis"><div class="fl-kpi"><b>${f.focus.length}</b><span>${esc(I7s("in Today's Focus"))}</span></div><div class="fl-kpi"><b>${d.due.length}</b><span>${esc(I7s("due or overdue"))}</span></div><div class="fl-kpi"><b>${liveTasks().filter(t => t.status === "inbox").length}</b><span>${esc(I7s("in the inbox"))}</span></div></div>
+      ${f.focus.length ? listHTML(f.focus) : `<p class="muted">${esc(I7s("No focus tasks picked. Focus still lists everything you can do now."))}</p>`}`;
   }
 
   /* ======================================================================
      5. MIND SWEEP
      ====================================================================== */
   const SWEEP = [
-    { area: "Work", prompts: ["Commitments to your boss or team", "Projects started but not finished", "Emails, calls or messages to return", "Meetings to prepare for or follow up", "Reports, budgets or admin coming due"] },
-    { area: "Home", prompts: ["Repairs and maintenance", "Bills, banking and paperwork", "Shopping and supplies to restock", "Chores and cleaning", "Car, garden or appliances"] },
-    { area: "People", prompts: ["Calls to return", "Promises to family or friends", "Birthdays, gifts and cards", "Things to ask or tell someone", "People to thank or reconnect with"] },
-    { area: "Errands", prompts: ["Pickups and drop-offs", "Appointments to book", "Returns and exchanges", "Things to buy in town"] },
-    { area: "Someday", prompts: ["Places to visit", "Skills to learn", "Books, films or courses", "Things to build or make", "Ideas you keep coming back to"] },
+    { area: "Work", prompts: [I7s("Commitments to your boss or team"), I7s("Projects started but not finished"), I7s("Emails, calls or messages to return"), I7s("Meetings to prepare for or follow up"), I7s("Reports, budgets or admin coming due")] },
+    { area: "Home", prompts: [I7s("Repairs and maintenance"), I7s("Bills, banking and paperwork"), I7s("Shopping and supplies to restock"), I7s("Chores and cleaning"), I7s("Car, garden or appliances")] },
+    { area: "People", prompts: [I7s("Calls to return"), I7s("Promises to family or friends"), I7s("Birthdays, gifts and cards"), I7s("Things to ask or tell someone"), I7s("People to thank or reconnect with")] },
+    { area: "Errands", prompts: [I7s("Pickups and drop-offs"), I7s("Appointments to book"), I7s("Returns and exchanges"), I7s("Things to buy in town")] },
+    { area: "Someday", prompts: [I7s("Places to visit"), I7s("Skills to learn"), I7s("Books, films or courses"), I7s("Things to build or make"), I7s("Ideas you keep coming back to")] },
   ];
   let SW = null;
   function openSweep() { SW = { i: 0, vals: {}, made: null }; renderSweep(); }
@@ -799,17 +801,17 @@
     if (SW.made) {
       const by = SW.made;
       const total = Object.values(by).reduce((n, x) => n + x, 0);
-      mShow("sweep", `<div class="fl-zero">${ic("sweep", "i")}<h2>Mind sweep done</h2><p class="sub">${total ? `Captured ${plural(total, "item")} to your inbox.` : "Nothing captured this time. That's a clear head."}</p>
-        ${total ? `<div class="fl-chips" style="justify-content:center;margin-bottom:8px">${Object.entries(by).filter(([, n]) => n).map(([a, n]) => `<span class="chip">${esc(a)}: ${n}</span>`).join("")}</div>` : ""}
+      mShow("sweep", `<div class="fl-zero">${ic("sweep", "i")}<h2>${esc(I7s("Mind sweep done"))}</h2><p class="sub">${total ? esc(I7("captured", "Captured {items} to your inbox.", { items: plural(total, "item") })) : I7s("Nothing captured this time. That's a clear head.")}</p>
+        ${total ? `<div class="fl-chips" style="justify-content:center;margin-bottom:8px">${Object.entries(by).filter(([, n]) => n).map(([a, n]) => `<span class="chip">${esc(I7s(a))}: ${n}</span>`).join("")}</div>` : ""}
         <div class="row-btns" style="justify-content:center"><button type="button" class="btn" data-act="close-modal">Done</button>${total ? b("sweep-process", "Process inbox now", { cls: "primary", icon: "arrowr" }) : ""}</div></div>`);
       return;
     }
     const a = SWEEP[SW.i];
-    mShow("sweep", `<div class="fl-top"><span>Mind sweep · ${SW.i + 1} of ${SWEEP.length}</span><button type="button" class="icon-btn fl-x" data-act="close-modal" aria-label="Close">${ic("x")}</button></div>
-      <ol class="fl-prog">${SWEEP.map((x, i) => `<li class="${i < SW.i ? "done" : ""} ${i === SW.i ? "on" : ""}"><span>${i < SW.i ? "✓" : i + 1}</span><b>${esc(x.area)}</b></li>`).join("")}</ol>
-      <h2>${esc(a.area)}</h2><p class="sub">Write anything these bring to mind, one item per line. Don't organize yet; it all goes to your inbox.</p>
-      <div class="fl-sw">${a.prompts.map((p, j) => `<label class="fl-field"><b>${esc(p)}</b><textarea class="ctl" data-sw="${SW.i}-${j}" rows="2" aria-label="${esc(p)}">${esc(SW.vals[`${SW.i}-${j}`] || "")}</textarea></label>`).join("")}</div>
-      <div class="fl-foot">${SW.i ? b("sweep-nav", "Back", { v: -1 }) : ""}<span class="sp"></span><span class="muted" style="font-size:12px" id="flSwCount">${plural(sweepCount(), "item")} so far</span>${SW.i < SWEEP.length - 1 ? b("sweep-nav", "Next", { cls: "primary", v: 1 }) : b("sweep-finish", "Add to inbox", { cls: "primary", icon: "inbox" })}</div>`);
+    mShow("sweep", `<div class="fl-top"><span>${esc(I7("sweepOf", "Mind sweep · {n} of {total}", { n: SW.i + 1, total: SWEEP.length }))}</span><button type="button" class="icon-btn fl-x" data-act="close-modal" aria-label="Close">${ic("x")}</button></div>
+      <ol class="fl-prog">${SWEEP.map((x, i) => `<li class="${i < SW.i ? "done" : ""} ${i === SW.i ? "on" : ""}"><span>${i < SW.i ? "✓" : i + 1}</span><b>${esc(I7s(x.area))}</b></li>`).join("")}</ol>
+      <h2>${esc(I7s(a.area))}</h2><p class="sub">${esc(I7s("Write anything these bring to mind, one item per line. Don't organize yet; it all goes to your inbox."))}</p>
+      <div class="fl-sw">${a.prompts.map((p, j) => `<label class="fl-field"><b>${esc(I7s(p))}</b><textarea class="ctl" data-sw="${SW.i}-${j}" rows="2" aria-label="${esc(I7s(p))}">${esc(SW.vals[`${SW.i}-${j}`] || "")}</textarea></label>`).join("")}</div>
+      <div class="fl-foot">${SW.i ? b("sweep-nav", "Back", { v: -1 }) : ""}<span class="sp"></span><span class="muted" style="font-size:12px" id="flSwCount">${esc(I7("soFar", "{items} so far", { items: plural(sweepCount(), "item") }))}</span>${SW.i < SWEEP.length - 1 ? b("sweep-nav", "Next", { cls: "primary", v: 1 }) : b("sweep-finish", "Add to inbox", { cls: "primary", icon: "inbox" })}</div>`);
     const f = $("#modalWrap [data-sw]"); if (f) f.focus();
   }
   DO["sweep-nav"] = (el) => { sweepHarvest(); SW.i = Math.max(0, Math.min(SWEEP.length - 1, SW.i + +el.dataset.v)); renderSweep(); };
@@ -837,19 +839,19 @@
   }
   function openDump() {
     BD = { preview: null, source: null };
-    mShow("dump", `<h2>Paste a list</h2><p class="sub">Paste a list or type everything on your mind. With no blank lines, each line becomes its own task; if the text has a blank line, it's kept as one task. Quick-add syntax works on each line.</p>
-      <div class="stack"><textarea class="ctl" id="flBdText" style="min-height:170px;font:inherit" aria-label="List to add" placeholder="Call plumber about the leak tomorrow&#10;Buy a birthday gift for Ana&#10;Maybe learn Spanish"></textarea>
-      <div class="fl-hint" id="flBdHint">Nothing to add yet.</div>
+    mShow("dump", `<h2>${esc(I7s("Paste a list"))}</h2><p class="sub">${esc(I7s("Paste a list or type everything on your mind. With no blank lines, each line becomes its own task; if the text has a blank line, it's kept as one task. Quick-add syntax works on each line."))}</p>
+      <div class="stack"><textarea class="ctl" id="flBdText" style="min-height:170px;font:inherit" aria-label="${esc(I7s("List to add"))}" placeholder="${esc(I7("bdPh", "Call plumber about the leak tomorrow\nBuy a birthday gift for Ana\nMaybe learn Spanish"))}"></textarea>
+      <div class="fl-hint" id="flBdHint">${esc(I7s("Nothing to add yet."))}</div>
       <div id="flBdOut"></div>
-      <div class="row-btns" id="flBdBtns" style="margin-top:0"><label class="btn" style="margin-right:auto;cursor:pointer">${ic("note")}Import .txt file<input type="file" accept=".txt,text/plain" hidden data-act-change="fl-change" data-do="bd-file"></label><button type="button" class="btn" data-act="close-modal">Cancel</button>${b("bd-lines", "Add each line", { id: "x", attrs: ' id="flBdAdd"' })}${CAP.sample ? b("bd-ai", "Sort it out with AI", { cls: "primary", icon: "spark" }) : ""}</div></div>`);
+      <div class="row-btns" id="flBdBtns" style="margin-top:0"><label class="btn" style="margin-right:auto;cursor:pointer">${ic("note")}${esc(I7s("Import .txt file"))}<input type="file" accept=".txt,text/plain" hidden data-act-change="fl-change" data-do="bd-file"></label><button type="button" class="btn" data-act="close-modal">Cancel</button>${b("bd-lines", "Add each line", { id: "x", attrs: ' id="flBdAdd"' })}${CAP.sample ? b("bd-ai", "Sort it out with AI", { cls: "primary", icon: "spark" }) : ""}</div></div>`);
     const ta = $("#flBdText");
     if (ta) { ta.focus(); ta.addEventListener("input", bdHint); }
   }
   function bdHint() {
     const h = $("#flBdHint"); const add = $("#flBdAdd"); if (!h) return;
     const r = pasteSplit(($("#flBdText") || {}).value);
-    h.textContent = !r.items.length ? "Nothing to add yet." : r.single ? "This text has a blank line, so it will be added as one task." : `This adds ${plural(r.items.length, "task")}, one per line.`;
-    if (add) add.innerHTML = r.single ? "Add as one task" : r.items.length > 1 ? `Add ${r.items.length} tasks` : "Add each line";
+    h.textContent = !r.items.length ? "Nothing to add yet." : r.single ? I7s("This text has a blank line, so it will be added as one task.") : `This adds ${plural(r.items.length, "task")}, one per line.`;
+    if (add) add.innerHTML = r.single ? I7s("Add as one task") : r.items.length > 1 ? `Add ${r.items.length} tasks` : "Add each line";
   }
   ACT.braindump = () => openDump();
   function addLines(items, defaults = { status: "inbox" }) {
@@ -898,7 +900,7 @@ ${text.slice(0, 6000)}`;
       const arr = await CAP.sample.json(prompt, { modelTier: "default" });
       const lines = (Array.isArray(arr) ? arr : []).filter(x => typeof x === "string" && x.trim()).map(x => x.trim()).slice(0, 60);
       if (!lines.length) throw { code: "empty" };
-      bdPreview(lines, "Check the tasks to add");
+      bdPreview(lines, I7s("Check the tasks to add"));
     } catch (e) { aiErr(e); if (el.isConnected) { el.disabled = false; el.innerHTML = `${ic("spark")}Sort it out with AI`; } }
   };
 
@@ -911,10 +913,10 @@ ${text.slice(0, 6000)}`;
     for (let i = 0; i < parts.length - 1; i++) { o[parts[i]] = Object.assign({}, o[parts[i]] || {}); o = o[parts[i]]; }
     o[parts[parts.length - 1]] = v;
   }
-  const swc = (k, label, sub, def = false) => `<label class="switch"><input type="checkbox" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="bool" ${getK(k, def) ? "checked" : ""}><span>${label}${sub ? `<div class="sub">${sub}</div>` : ""}</span></label>`;
-  const selc = (k, label, opts, type = "str", def) => { const cur = getK(k, def); return `<label>${label}<select class="ctl" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="${type}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(cur ?? "") === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`; };
-  const numc = (k, label, min, max, def) => `<label>${label}<input class="ctl" type="number" min="${min}" max="${max}" value="${esc(getK(k, def) ?? "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="num" data-min="${min}" data-max="${max}" style="max-width:140px"></label>`;
-  const timec = (k, label) => `<label>${label}<input class="ctl" type="time" value="${esc(getK(k, "") || "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="strnull" style="max-width:160px"></label>`;
+  const swc = (k, label, sub, def = false) => `<label class="switch"><input type="checkbox" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="bool" ${getK(k, def) ? "checked" : ""}><span>${I7h(label)}${sub ? `<div class="sub">${I7h(sub)}</div>` : ""}</span></label>`;
+  const selc = (k, label, opts, type = "str", def) => { const cur = getK(k, def); return `<label>${I7h(label)}<select class="ctl" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="${type}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(cur ?? "") === String(v) ? "selected" : ""}>${esc(I7s(l))}</option>`).join("")}</select></label>`; };
+  const numc = (k, label, min, max, def) => `<label>${I7h(label)}<input class="ctl" type="number" min="${min}" max="${max}" value="${esc(getK(k, def) ?? "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="num" data-min="${min}" data-max="${max}" style="max-width:140px"></label>`;
+  const timec = (k, label) => `<label>${I7h(label)}<input class="ctl" type="time" value="${esc(getK(k, "") || "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="strnull" style="max-width:160px"></label>`;
   /* Settings is a routed page (#settings/<category>): category list on the left (a drill-in list on phones), sections on the right.
      Sections keep their ids; SEC_CAT maps each id (including SETTINGS_SECTIONS from other modules) to a category; unknown ids go to General. */
   const secBox = (id, title, body) => `<section class="fl-sec st-sec" data-sec="${id}"><h3>${title}</h3><div class="stack">${body}</div></section>`;
@@ -1074,10 +1076,10 @@ ${text.slice(0, 6000)}`;
   const exportObj = () => { const d = allWorkspacesData(); return { version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }; }; // every workspace (js/org-extra.js)
   function deliver(filename, data, type) {
     if (CAP.downloads && CAP.downloads.save) {
-      Promise.resolve(CAP.downloads.save({ filename, data, mimeType: type })).then(() => toast(`Saved ${filename}`), () => toast("The file wasn't saved."));
+      Promise.resolve(CAP.downloads.save({ filename, data, mimeType: type })).then(() => toast(I7("t.Saved", "Saved {filename}", { filename: filename })), () => toast("The file wasn't saved."));
       return;
     }
-    mShow("export", `<h2>Copy your export</h2><p class="sub">Downloads aren't available on this page, so copy the text below and save it as <span class="mono">${esc(filename)}</span>.</p>
+    mShow("export", `<h2>${esc(I7s("Copy your export"))}</h2><p class="sub">${esc(I7s("Downloads aren't available on this page, so copy the text below and save it as"))} <span class="mono">${esc(filename)}</span>.</p>
       <textarea class="ctl mono" id="flExportText" readonly style="min-height:220px;font-size:12px">${esc(data)}</textarea>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">Close</button>${b("copy-export", "Copy text", { cls: "primary", icon: "copy" })}</div>`);
   }
@@ -1107,7 +1109,7 @@ ${text.slice(0, 6000)}`;
     const f = el.files && el.files[0]; if (!f) return;
     const text = await f.text(); el.value = "";
     const r = Importers.backup(text);
-    if (!r.ok) { mShow("restore", `<h2>Can't restore this file</h2><p class="fl-err">${esc(r.error)}</p><p class="sub">Your data hasn't changed.</p><div class="row-btns">${b("back-settings", "Back to settings")}</div>`); return; }
+    if (!r.ok) { mShow("restore", `<h2>${esc(I7s("Can't restore this file"))}</h2><p class="fl-err">${esc(r.error)}</p><p class="sub">${esc(I7s("Your data hasn't changed."))}</p><div class="row-btns">${b("back-settings", "Back to settings")}</div>`); return; }
     FL.restore = r.data; const s = r.summary;
     mShow("restore", `<h2>Restore from backup</h2><p class="sub">${esc(f.name)}${s.exportedAt ? ` · exported ${esc(String(s.exportedAt).slice(0, 10))}` : ""}</p>
       <div class="fl-kpis"><div class="fl-kpi"><b>${s.tasks}</b><span>tasks (${s.doneTasks} done)</span></div><div class="fl-kpi"><b>${s.projects}</b><span>projects</span></div><div class="fl-kpi"><b>${s.areas}</b><span>areas</span></div></div>
@@ -1118,11 +1120,11 @@ ${text.slice(0, 6000)}`;
   DO["back-settings"] = () => { closeModal(); if (!isSettingsRoute()) go("settings/data"); };
   function afterRestore(msg) {
     toast(msg, () => DO["restore-undo"]());
-    mShow("restore", `<h2>${esc(msg)}</h2><p class="sub">Not what you expected? Undo puts your previous data back.</p><div class="row-btns">${b("restore-undo", "Undo restore", { icon: "history" })}<button type="button" class="btn primary" data-act="close-modal">Done</button></div>`);
+    mShow("restore", `<h2>${esc(msg)}</h2><p class="sub">${esc(I7s("Not what you expected? Undo puts your previous data back."))}</p><div class="row-btns">${b("restore-undo", "Undo restore", { icon: "history" })}<button type="button" class="btn primary" data-act="close-modal">Done</button></div>`);
   }
   DO["restore-replace"] = () => {
     const d = FL.restore; if (!d) return;
-    if (typeof recoverySnapshot === "function") recoverySnapshot("Before restore (replace)");
+    if (typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before restore (replace)"));
     FL.snapshot = clone({ tasks: S.tasks, projects: S.projects, settings: S.settings });
     const settings = Object.assign(defaultSettings(), d.settings || clone(S.settings));
     if (Array.isArray(d.areas)) settings.areas = d.areas.filter(a => !a.deletedAt);
@@ -1131,7 +1133,7 @@ ${text.slice(0, 6000)}`;
   };
   DO["restore-merge"] = () => {
     const d = FL.restore; if (!d) return;
-    if (typeof recoverySnapshot === "function") recoverySnapshot("Before restore (merge)");
+    if (typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before restore (merge)"));
     FL.snapshot = clone({ tasks: S.tasks, projects: S.projects, settings: S.settings });
     const r = Importers.mergeBackupWithStats(clone(exportObj()), clone(Object.assign({}, d, { settings: undefined })));
     const settings = clone(S.settings); if (Array.isArray(r.data.areas)) settings.areas = r.data.areas;
@@ -1149,10 +1151,10 @@ ${text.slice(0, 6000)}`;
   const readFiles = async el => {
     const fs = [...(el.files || [])]; const out = []; el.value = "";
     for (const f of fs) {
-      if (/\.zip$/i.test(f.name) && typeof Zip !== "undefined") { try { const inner = await Zip.textFiles(f); out.push(...(inner.length ? inner : [{ name: f.name, text: "", zipError: "That ZIP file has no CSV or JSON files inside." }])); } catch (e) { out.push({ name: f.name, text: "", zipError: String((e && e.message) || e) }); } }
+      if (/\.zip$/i.test(f.name) && typeof Zip !== "undefined") { try { const inner = await Zip.textFiles(f); out.push(...(inner.length ? inner : [{ name: f.name, text: "", zipError: I7s("That ZIP file has no CSV or JSON files inside.") }])); } catch (e) { out.push({ name: f.name, text: "", zipError: String((e && e.message) || e) }); } }
       else out.push({ name: f.name, text: /\.zip$/i.test(f.name) ? "" : await f.text() });
     }
-    if (out.length && typeof recoverySnapshot === "function") recoverySnapshot("Before import");
+    if (out.length && typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before import"));
     return out;
   };
   const zipErr = files => (files.find(f => f.zipError) || {}).zipError;
@@ -1194,10 +1196,10 @@ ${text.slice(0, 6000)}`;
     const c = plan.counts || {};
     const pname = {}; (plan.projects || []).forEach(p => { pname[p.key] = p.name; });
     const sample = (plan.tasks || []).slice(0, 10);
-    mShow("import", `<h2>Import from ${esc(src)}</h2><p class="sub">Check the preview. Nothing is added until you confirm.</p>
+    mShow("import", `<h2>Import from ${esc(src)}</h2><p class="sub">${esc(I7s("Check the preview. Nothing is added until you confirm."))}</p>
       <div class="fl-kpis"><div class="fl-kpi"><b>${c.tasks || 0}</b><span>tasks</span></div><div class="fl-kpi"><b>${c.projects || 0}</b><span>projects</span></div>${c.sections ? `<div class="fl-kpi"><b>${c.sections}</b><span>sections</span></div>` : ""}${c.areas ? `<div class="fl-kpi"><b>${c.areas}</b><span>areas</span></div>` : ""}${c.steps ? `<div class="fl-kpi"><b>${c.steps}</b><span>checklist items</span></div>` : ""}</div>
       ${(plan.warnings || []).length ? `<div class="fl-warn">${plural(plan.warnings.length, "warning")}<ul>${plan.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
-      ${sample.length ? `<div class="fl-scroll" style="margin-top:12px"><table class="fl-table"><thead><tr><th>Title</th><th>Project</th><th>Status</th><th>Due</th><th>Tags</th></tr></thead><tbody>${sample.map(t => `<tr><td>${esc(t.title)}</td><td>${esc(pname[t.projectKey] || "")}</td><td>${esc(STATUS[t.status] || t.status)}</td><td>${esc(t.due || "")}</td><td>${esc((t.tags || []).join(", "))}</td></tr>`).join("")}</tbody></table></div>${(plan.tasks || []).length > sample.length ? `<p class="muted" style="font-size:12px">and ${plan.tasks.length - sample.length} more</p>` : ""}` : `<p class="muted">No tasks found to import.</p>`}
+      ${sample.length ? `<div class="fl-scroll" style="margin-top:12px"><table class="fl-table"><thead><tr><th>Title</th><th>Project</th><th>Status</th><th>Due</th><th>Tags</th></tr></thead><tbody>${sample.map(t => `<tr><td>${esc(t.title)}</td><td>${esc(pname[t.projectKey] || "")}</td><td>${esc(STATUS[t.status] || t.status)}</td><td>${esc(t.due || "")}</td><td>${esc((t.tags || []).join(", "))}</td></tr>`).join("")}</tbody></table></div>${(plan.tasks || []).length > sample.length ? `<p class="muted" style="font-size:12px">and ${plan.tasks.length - sample.length} more</p>` : ""}` : `<p class="muted">${esc(I7s("No tasks found to import."))}</p>`}
       <div class="row-btns">${b("back-settings", "Cancel")}${b("imp-apply", `Import ${plural(c.tasks || 0, "task")}`, { cls: "primary", disabled: !(c.tasks || 0) })}</div>`, { wide: true });
   }
   /** Turn an importer plan into real projects/tasks. Returns created ids for undo. */
@@ -1260,11 +1262,11 @@ ${text.slice(0, 6000)}`;
   DO["imp-undo"] = () => { const m = FL.lastImport; FL.lastImport = null; undoImport(m); toast("Import undone"); closeModal(); };
 
   /* --- generic CSV wizard --- */
-  const CSV_FIELDS = [["ignore", "Ignore"], ["title", "Title"], ["description", "Description"], ["due", "Due date"], ["start", "Start date"], ["end", "End date"], ["priority", "Priority"], ["labels", "Labels / tags"], ["project", "Project"], ["reminder", "Reminder"], ["done", "Done"]];
+  const CSV_FIELDS = [["ignore", I7s("Ignore")], ["title", "Title"], ["description", "Description"], ["due", "Due date"], ["start", "Start date"], ["end", I7s("End date")], ["priority", "Priority"], ["labels", I7s("Labels / tags")], ["project", "Project"], ["reminder", "Reminder"], ["done", "Done"]];
   DO["imp-generic"] = async (el) => {
     const [f] = await readFiles(el); if (!f) return;
     const det = Importers.csvDetect(f.text);
-    if (!det.headers.length) return planError("CSV", "The file is empty.");
+    if (!det.headers.length) return planError("CSV", I7s("The file is empty."));
     FL.csv = { det, name: f.name, map: Object.assign({}, det.suggestedMap), skip: 0, fmt: det.dateFormat };
     renderCsv();
   };
@@ -1273,10 +1275,10 @@ ${text.slice(0, 6000)}`;
     const c = FL.csv; const rows = c.det.allRows.slice(c.skip); const head = rows[0] || [];
     const plan = csvPlan(); const pname = {}; (plan.projects || []).forEach(p => { pname[p.key] = p.name; });
     const sampleVal = i => { const r = rows.slice(1).find(x => String(x[i] || "").trim()); return r ? String(r[i]).trim() : ""; };
-    mShow("csv", `<h2>Import a CSV file</h2><p class="sub">${esc(c.name)} · ${plural(Math.max(0, rows.length - 1), "row")}. Match each column to a task field.</p>
-      <div class="fl-scroll"><table class="fl-table"><thead><tr><th>Column</th><th>Example</th><th>Field</th></tr></thead><tbody>${head.map((h, i) => `<tr><td>${esc(h || `Column ${i + 1}`)}</td><td>${esc(sampleVal(i))}</td><td><select class="ctl" data-act-change="fl-change" data-do="csv-map" data-i="${i}">${CSV_FIELDS.map(([v, l]) => `<option value="${v}" ${(c.map[i] || "ignore") === v ? "selected" : ""}>${l}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>
-      <div class="fl-grid" style="margin-top:12px"><label>Skip rows before the header<input class="ctl" type="number" min="0" max="50" value="${c.skip}" data-act-change="fl-change" data-do="csv-skip"></label>
-      <label>Date order<select class="ctl" data-act-change="fl-change" data-do="csv-fmt">${[["YMD", "Year-Month-Day"], ["DMY", "Day/Month/Year"], ["MDY", "Month/Day/Year"]].map(([v, l]) => `<option value="${v}" ${c.fmt === v ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+    mShow("csv", `<h2>${esc(I7s("Import a CSV file"))}</h2><p class="sub">${esc(c.name)} · ${plural(Math.max(0, rows.length - 1), "row")}. Match each column to a task field.</p>
+      <div class="fl-scroll"><table class="fl-table"><thead><tr><th>${esc(I7s("Column"))}</th><th>${esc(I7s("Example"))}</th><th>Field</th></tr></thead><tbody>${head.map((h, i) => `<tr><td>${esc(h || `Column ${i + 1}`)}</td><td>${esc(sampleVal(i))}</td><td><select class="ctl" data-act-change="fl-change" data-do="csv-map" data-i="${i}">${CSV_FIELDS.map(([v, l]) => `<option value="${v}" ${(c.map[i] || "ignore") === v ? "selected" : ""}>${l}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>
+      <div class="fl-grid" style="margin-top:12px"><label>${esc(I7s("Skip rows before the header"))}<input class="ctl" type="number" min="0" max="50" value="${c.skip}" data-act-change="fl-change" data-do="csv-skip"></label>
+      <label>${esc(I7s("Date order"))}<select class="ctl" data-act-change="fl-change" data-do="csv-fmt">${[["YMD", "Year-Month-Day"], ["DMY", "Day/Month/Year"], ["MDY", "Month/Day/Year"]].map(([v, l]) => `<option value="${v}" ${c.fmt === v ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
       <h3 class="fl-h">Preview</h3>
       ${plan.error ? `<p class="fl-err">${esc(plan.error)}</p>` : `<div class="fl-scroll"><table class="fl-table"><thead><tr><th>Title</th><th>Project</th><th>Due</th><th>Start</th><th>Priority</th><th>Tags</th><th>Done</th></tr></thead><tbody>${plan.tasks.slice(0, 10).map(t => `<tr><td>${esc(t.title)}</td><td>${esc(pname[t.projectKey] || "")}</td><td>${esc(t.due || "")}</td><td>${esc(t.start || "")}</td><td>${t.priority || ""}</td><td>${esc((t.tags || []).join(", "))}</td><td>${t.status === "done" ? "✓" : ""}</td></tr>`).join("")}</tbody></table></div>
       ${plan.warnings.length ? `<div class="fl-warn" style="margin-top:10px"><ul>${plan.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}`}
@@ -1295,17 +1297,17 @@ ${text.slice(0, 6000)}`;
   const sameName = (a, c) => String(a || "").toLowerCase() === String(c || "").toLowerCase();
   BODY.people = () => {
     const u = U(); const people = (S.settings.people || []).slice().sort((a, c) => a.name.localeCompare(c.name));
-    let h = `<form class="fl-inline" data-form="fl" data-do="person-add" autocomplete="off" style="margin-bottom:14px"><input class="ctl" name="name" placeholder="Add a person" aria-label="New person name"><button type="submit" class="btn">${ic("plus")}Add</button></form>`;
+    let h = `<form class="fl-inline" data-form="fl" data-do="person-add" autocomplete="off" style="margin-bottom:14px"><input class="ctl" name="name" placeholder="${esc(I7s("Add a person"))}" aria-label="${esc(I7s("New person name"))}"><button type="submit" class="btn">${ic("plus")}Add</button></form>`;
     if (!people.length) return h + emptyHTML("people", "No people yet", "Add someone here, or type a name when you delegate a task.");
     h += people.map(p => {
       const open = liveTasks().filter(t => isOpen(t) && sameName(t.assignee, p.name));
       const waiting = open.filter(t => t.status === "waiting").length;
-      if (u.peopleEdit === p.id) return `<div class="fl-card"><form class="stack" data-form="fl" data-do="person-save" data-id="${esc(p.id)}" autocomplete="off"><label>Name<input class="ctl" name="name" value="${esc(p.name)}" required></label><label>Note<input class="ctl" name="note" value="${esc(p.note || "")}" placeholder="Role, team, how to reach them"></label><label>Link<input class="ctl" name="link" value="${esc(p.link || "")}" placeholder="https://…"></label><div class="fl-inline"><button type="submit" class="btn primary">Save</button>${b("person-cancel", "Cancel")}</div></form></div>`;
+      if (u.peopleEdit === p.id) return `<div class="fl-card"><form class="stack" data-form="fl" data-do="person-save" data-id="${esc(p.id)}" autocomplete="off"><label>Name<input class="ctl" name="name" value="${esc(p.name)}" required></label><label>Note<input class="ctl" name="note" value="${esc(p.note || "")}" placeholder="${esc(I7s("Role, team, how to reach them"))}"></label><label>Link<input class="ctl" name="link" value="${esc(p.link || "")}" placeholder="https://…"></label><div class="fl-inline"><button type="submit" class="btn primary">Save</button>${b("person-cancel", "Cancel")}</div></form></div>`;
       const conf = u.confirm === "person-" + p.id;
-      return `<div class="fl-card"><div class="fl-person">${ic("person")}<b>${esc(p.name)}</b><button type="button" class="chip btnchip" data-act="fl" data-do="search" data-v="${esc(`%"${p.name}"`)}">${plural(open.length, "task")}${waiting ? ` · ${waiting} waiting` : ""}</button><span class="sp"></span>
+      return `<div class="fl-card"><div class="fl-person">${ic("person")}<b>${esc(p.name)}</b><button type="button" class="chip btnchip" data-act="fl" data-do="search" data-v="${esc(`%"${p.name}"`)}">${plural(open.length, "task")}${waiting ? ` · ${esc(I7("nWaiting", "{n} waiting", { n: waiting }))}` : ""}</button><span class="sp"></span>
         ${b("person-edit", "Edit", { cls: "sm", id: p.id, icon: "edit" })}${conf ? b("person-del", "Confirm delete", { cls: "sm danger", id: p.id }) : b("person-del", "Delete", { cls: "sm", id: p.id, icon: "trash" })}</div>
         ${p.note ? `<div class="fl-note">${esc(p.note)}</div>` : ""}${p.link ? `<div class="fl-note"><a href="${esc(/^https?:\/\//i.test(p.link) ? p.link : "https://" + p.link)}" target="_blank" rel="noopener">${esc(p.link)}</a></div>` : ""}
-        ${conf ? `<div class="fl-note">Their tasks stay; only the assignee is cleared.</div>` : ""}</div>`;
+        ${conf ? `<div class="fl-note">${esc(I7s("Their tasks stay; only the assignee is cleared."))}</div>` : ""}</div>`;
     }).join("");
     return h;
   };
@@ -1313,13 +1315,13 @@ ${text.slice(0, 6000)}`;
   // in the Trellis/Todoist dialects); contexts use context: for the same reason.
   const opQ = (op, v) => op + (/[\s"]/.test(v) ? `"${v.replace(/"/g, "")}"` : v);
   DO["search"] = (el) => { const v = el.dataset.v || ""; openSearch(v[0] === "#" && v.length > 1 ? opQ("tag:", v.slice(1)) : v[0] === "@" && v.length > 1 ? opQ("context:", v.slice(1)) : v); };
-  DO["person-add"] = (form) => { const n = fv(form, "name").value.trim(); if (!n) return; if ((S.settings.people || []).some(p => sameName(p.name, n))) { toast(`${n} is already in your list.`); return; } ensurePerson(n); fv(form, "name").value = ""; fv(form, "name").blur(); renderBody(); };
+  DO["person-add"] = (form) => { const n = fv(form, "name").value.trim(); if (!n) return; if ((S.settings.people || []).some(p => sameName(p.name, n))) { toast(I7("t.isalreadyinyourlist", "{name} is already in your list.", { name: n })); return; } ensurePerson(n); fv(form, "name").value = ""; fv(form, "name").blur(); renderBody(); };
   DO["person-edit"] = (el) => { U().peopleEdit = el.dataset.id; renderBody(); };
   DO["person-cancel"] = () => { U().peopleEdit = null; renderBody(); };
   DO["person-save"] = (form) => {
     const p = (S.settings.people || []).find(x => x.id === form.dataset.id); if (!p) return;
     const name = fv(form, "name").value.trim(); if (!name) { toast("A person needs a name."); return; }
-    if (!sameName(name, p.name) && S.settings.people.some(x => x.id !== p.id && sameName(x.name, name))) { toast(`${name} is already in your list.`); return; }
+    if (!sameName(name, p.name) && S.settings.people.some(x => x.id !== p.id && sameName(x.name, name))) { toast(I7("t.isalreadyinyourlist", "{name} is already in your list.", { name: name })); return; }
     const old = p.name;
     if (name !== old) liveTasks().forEach(t => { if (sameName(t.assignee, old)) updateTask(t.id, { assignee: name }); });
     Object.assign(p, { name, note: fv(form, "note").value.trim(), link: fv(form, "link").value.trim() });
@@ -1333,7 +1335,7 @@ ${text.slice(0, 6000)}`;
     const p = (S.settings.people || []).find(x => x.id === id); if (!p) return;
     liveTasks().forEach(t => { if (sameName(t.assignee, p.name)) updateTask(t.id, { assignee: "" }); });
     S.settings.people = S.settings.people.filter(x => x.id !== id); saveSettings();
-    toast(`Removed ${p.name}. Their tasks are kept.`);
+    toast(I7("t.RemovedTheirtasksarekept", "Removed {name}. Their tasks are kept.", { name: p.name }));
   };
 
   /* ======================================================================
@@ -1347,17 +1349,17 @@ ${text.slice(0, 6000)}`;
     let h = `<h3 class="fl-h" style="margin-top:4px">Contexts</h3><form class="fl-inline" data-form="fl" data-do="ctx-add" autocomplete="off"><input class="ctl" name="name" placeholder="Add a context, e.g. work/meetings" aria-label="New context"><button type="submit" class="btn">${ic("plus")}Add</button></form><div class="fl-tree" style="margin-top:8px">`;
     h += ctxs.length ? ctxs.map(c => {
       const depth = c.split("/").length - 1; const n = ts.filter(t => (t.contexts || []).some(x => under(x, c))).length;
-      if (u.ctxEdit === c) return `<form class="fl-node" style="--d:${depth}" data-form="fl" data-do="ctx-rename" data-v="${esc(c)}" autocomplete="off"><input class="ctl" name="name" value="${esc(c)}" aria-label="Rename context" style="flex:1;min-width:140px"><button type="submit" class="btn sm primary">Rename</button>${b("ctx-cancel", "Cancel", { cls: "sm" })}</form>`;
+      if (u.ctxEdit === c) return `<form class="fl-node" style="--d:${depth}" data-form="fl" data-do="ctx-rename" data-v="${esc(c)}" autocomplete="off"><input class="ctl" name="name" value="${esc(c)}" aria-label="${esc(I7s("Rename context"))}" style="flex:1;min-width:140px"><button type="submit" class="btn sm primary">Rename</button>${b("ctx-cancel", "Cancel", { cls: "sm" })}</form>`;
       const conf = u.confirm === "ctx-" + c;
       return `<div class="fl-node" style="--d:${depth}"><button type="button" class="nm" data-act="fl" data-do="search" data-v="@${esc(c)}">@${esc(depth ? c.split("/").pop() : c)}</button><span class="n">${n}</span><span class="sp"></span>${b("ctx-edit", "Rename", { cls: "sm", v: c })}${conf ? b("ctx-del", "Confirm delete", { cls: "sm danger", v: c }) : b("ctx-del", "Delete", { cls: "sm", v: c })}</div>`;
-    }).join("") : `<p class="muted">No contexts yet.</p>`;
+    }).join("") : `<p class="muted">${esc(I7s("No contexts yet."))}</p>`;
     h += `</div><h3 class="fl-h">Tags</h3><form class="fl-inline" data-form="fl" data-do="tag-add" autocomplete="off"><input class="ctl" name="name" placeholder="Add a tag" aria-label="New tag"><button type="submit" class="btn">${ic("plus")}Add</button></form><div class="fl-tree" style="margin-top:8px">`;
     const tags = allTags();
     h += tags.length ? tags.map(tg => {
       const n = ts.filter(t => (t.tags || []).includes(tg)).length; const col = (S.settings.tagColors || {})[tg];
-      if (u.tagEdit === tg) return `<form class="fl-node" data-form="fl" data-do="tag-rename" data-v="${esc(tg)}" autocomplete="off"><input class="ctl" name="name" value="${esc(tg)}" aria-label="Rename tag" style="flex:1;min-width:140px"><button type="submit" class="btn sm primary">Rename</button>${b("tag-cancel", "Cancel", { cls: "sm" })}</form>`;
+      if (u.tagEdit === tg) return `<form class="fl-node" data-form="fl" data-do="tag-rename" data-v="${esc(tg)}" autocomplete="off"><input class="ctl" name="name" value="${esc(tg)}" aria-label="${esc(I7s("Rename tag"))}" style="flex:1;min-width:140px"><button type="submit" class="btn sm primary">Rename</button>${b("tag-cancel", "Cancel", { cls: "sm" })}</form>`;
       const conf = u.confirm === "tag-" + tg;
-      return `<div class="fl-node"><input type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(col || "") ? col : "#6B7A72")}" data-act-change="fl-change" data-do="tag-color" data-v="${esc(tg)}" aria-label="Colour for #${esc(tg)}"><button type="button" class="nm" data-act="fl" data-do="search" data-v="#${esc(tg)}" style="color:${esc(tagColor(tg))}">#${esc(tg)}</button><span class="n">${n}</span><span class="sp"></span>${b("tag-edit", "Rename", { cls: "sm", v: tg })}${conf ? b("tag-del", "Confirm delete", { cls: "sm danger", v: tg }) : b("tag-del", "Delete", { cls: "sm", v: tg })}</div>`;
+      return `<div class="fl-node"><input type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(col || "") ? col : "#6B7A72")}" data-act-change="fl-change" data-do="tag-color" data-v="${esc(tg)}" aria-label="${esc(I7("colourForTag", "Colour for #{tag}", { tag: tg }))}"><button type="button" class="nm" data-act="fl" data-do="search" data-v="#${esc(tg)}" style="color:${esc(tagColor(tg))}">#${esc(tg)}</button><span class="n">${n}</span><span class="sp"></span>${b("tag-edit", "Rename", { cls: "sm", v: tg })}${conf ? b("tag-del", "Confirm delete", { cls: "sm danger", v: tg }) : b("tag-del", "Delete", { cls: "sm", v: tg })}</div>`;
     }).join("") : `<p class="muted">No tags yet.</p>`;
     return h + `</div>`;
   };
@@ -1381,7 +1383,7 @@ ${text.slice(0, 6000)}`;
     u.confirm = null;
     liveTasks().forEach(t => { if ((t.contexts || []).some(x => under(x, c))) updateTask(t.id, { contexts: t.contexts.filter(x => !under(x, c)) }); });
     S.settings.contexts = (S.settings.contexts || []).filter(x => !under(x, c)); saveSettings();
-    toast(`Removed @${c}`);
+    toast(I7("t.RemovedCtx", "Removed @{c}", { c: c }));
   };
   DO["tag-add"] = (form) => { const n = cleanName(fv(form, "name").value, /^[#+*]/); if (!n) return; ensureTag(n); fv(form, "name").value = ""; blurRender(); };
   DO["tag-edit"] = (el) => { U().tagEdit = el.dataset.v; renderBody(); const i = $("form[data-do='tag-rename'] input"); if (i) i.focus(); };
@@ -1392,7 +1394,7 @@ ${text.slice(0, 6000)}`;
     if (!to || to === from) { blurRender(); return; }
     liveTasks().forEach(t => { if ((t.tags || []).includes(from)) updateTask(t.id, { tags: uniq(t.tags.map(x => x === from ? to : x)) }); });
     const tc = Object.assign({}, S.settings.tagColors || {}); if (tc[from] && !tc[to]) tc[to] = tc[from]; delete tc[from]; S.settings.tagColors = tc;
-    saveSettings(); toast(`Renamed #${from} to #${to}`); blurRender();
+    saveSettings(); toast(I7("t.Renamedto", "Renamed #{from} to #{to}", { from: from, to: to })); blurRender();
   };
   DO["tag-del"] = (el) => {
     const tg = el.dataset.v; const u = U();
@@ -1400,7 +1402,7 @@ ${text.slice(0, 6000)}`;
     u.confirm = null;
     liveTasks().forEach(t => { if ((t.tags || []).includes(tg)) updateTask(t.id, { tags: t.tags.filter(x => x !== tg) }); });
     const tc = Object.assign({}, S.settings.tagColors || {}); delete tc[tg]; S.settings.tagColors = tc; saveSettings();
-    toast(`Removed #${tg}`);
+    toast(I7("t.RemovedTag", "Removed #{tg}", { tg: tg }));
   };
   DO["tag-color"] = (el) => { S.settings.tagColors = Object.assign({}, S.settings.tagColors || {}, { [el.dataset.v]: el.value }); saveSettings(); };
 

@@ -19,7 +19,7 @@
 (function () {
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + "s")}`;
+  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : (many || one + "s")}`);
   const MGX = (k, fb, v) => (typeof LX === "function" ? LX("mg." + k, fb, v) : fb);
   const refreshSettingsPage = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
   const curProject = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m ? S.projects[m[1]] : null; };

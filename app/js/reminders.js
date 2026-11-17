@@ -70,7 +70,7 @@ function snooze(t, v) {
   const at = v === "tomorrow" ? `${addDays(today(), 1)}T09:00` : toLocal(new Date(wallNow().getTime() + (+v) * 60000));
   t.reminders = (t.reminders || []).concat([{ id: newId(), type: "abs", at, snooze: true }]);
   t.reminders = t.reminders.filter(r => !(r.snooze && r.at < nowStr()));
-  saveTask(t); remindersChanged(t); S.alerts = S.alerts.filter(a => a.id !== t.id); renderAlerts(); toast(`Snoozed until ${fmtWhen(at)}`);
+  saveTask(t); remindersChanged(t); S.alerts = S.alerts.filter(a => a.id !== t.id); renderAlerts(); toast(I7("t.Snoozeduntil", "Snoozed until {v}", { v: fmtWhen(at) }));
 }
 function renderAlerts() {
   const el = $("#alerts"); if (!el) return;

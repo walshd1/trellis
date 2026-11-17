@@ -123,8 +123,12 @@ const T = async (id, fn, o = {}) => {
     await p.locator(`#side [data-proj-drag="${r.y}"]`).dragTo(p.locator(`#side [data-proj-drag="${r.z}"]`), { targetPosition: { x: 20, y: box.height - 2 } }); await wait(400);
     ok(JSON.stringify(await order()) === JSON.stringify(["Alpha side", "Zeta side", "Omega side"]), "bottom edge: below Zeta " + JSON.stringify(await order()));
     ok(await ev(r => !S.projects[r.y].parentId, r), "and not nested");
-    await p.locator(`#side [data-proj-drag="${r.x}"]`).dragTo(p.locator(`#side [data-proj-drag="${r.z}"]`), { targetPosition: { x: 20, y: box.height / 2 } }); await wait(400);
-    ok(await ev(r => S.projects[r.x].parentId === r.z, r), "middle: Alpha becomes a sub-project of Zeta");
+    { // wave 7 (Things): nesting needs a short hover on the middle (a quick drop there reorders), see W7U-11
+      const s0 = await p.locator(`#side [data-proj-drag="${r.x}"]`).boundingBox(), d0 = await p.locator(`#side [data-proj-drag="${r.z}"]`).boundingBox();
+      await p.mouse.move(s0.x + 20, s0.y + s0.height / 2); await p.mouse.down(); await p.mouse.move(s0.x + 24, s0.y + s0.height / 2 + 6, { steps: 3 });
+      await p.mouse.move(d0.x + 20, d0.y + d0.height / 2, { steps: 5 }); await wait(800); await p.mouse.move(d0.x + 22, d0.y + d0.height / 2, { steps: 2 }); await wait(100); await p.mouse.up(); await wait(400);
+    }
+    ok(await ev(r => S.projects[r.x].parentId === r.z, r), "middle (after a short hover): Alpha becomes a sub-project of Zeta");
     ok(await ev(() => /Make sub-project/.test(document.querySelector("#side [data-proj-drag]").getAttribute("data-w6u-hint"))), "the nest drop zone has a label");
     await ev(r => W6U.sideReorder(r.x, r.y, false), r); await wait(200);
     { const o = await order(); const pa = await ev(r => S.projects[r.x].parentId || null, r); ok(!pa && o.indexOf("Alpha side") === o.indexOf("Omega side") - 1, "reordering a sub-project next to a top-level one takes it out again " + JSON.stringify(o) + " parent=" + pa); }

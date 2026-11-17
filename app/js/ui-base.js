@@ -170,7 +170,7 @@ function renderSide() {
   const dropCtx = allContexts();
   if (dropCtx.length) h += `<div class="nav-ctx-drops" aria-hidden="true"><div class="area-name">${esc(LX("nav.dropContext", "Drop on a context to add it"))}</div>${dropCtx.map(x => `<div class="nav ctx-drop" data-ctx-drop="${esc(x)}">${ic("at")}<span class="t">@${esc(x)}</span></div>`).join("")}</div>`;
   h += navGroupHTML("organize", L("nav.organize"), navItemsHTML(cat, cat.groups.organize));
-  h += navGroupHTML("filters", L("nav.filters"), (st.filters || []).slice().sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.name.localeCompare(b.name)).map(f => navBtn("filter-" + f.id, f.name, f.favorite ? "star" : "filter", safeCount(f.query))).join(""), `<button data-act="new-filter" aria-label="${esc(L("nav.newFilter"))}" title="${esc(L("nav.newFilter"))}">${ic("plus")}</button>`);
+  h += navGroupHTML("filters", L("nav.filters"), (st.filters || []).slice().sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.name.localeCompare(b.name)).map(f => navBtn("filter-" + f.id, filterLabel(f), f.favorite ? "star" : "filter", safeCount(f.query))).join(""), `<button data-act="new-filter" aria-label="${esc(L("nav.newFilter"))}" title="${esc(L("nav.newFilter"))}">${ic("plus")}</button>`);
   h += navGroupHTML("extras", L("nav.extras"), navItemsHTML(cat, cat.groups.extras));
   h += `<div class="side-foot">${navBtn("settings", L("nav.settings"), "gear", "", false, /^settings/.test(S.route))}</div>`;
   $("#side").innerHTML = h;
@@ -226,7 +226,7 @@ function rowHTML(t, o = {}) {
   const full = o.details !== undefined ? o.details : detailsOn();
   const meta = full ? rowMeta(t, o) : compactMeta(t, o); const done = isDoneStatus(t);
   return `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}"${o.depth ? ` data-depth="${o.depth}"` : ""} ${t.color || o.depth ? `style="${t.color ? `--tc:${esc(t.color)};` : ""}${o.depth ? `--depth:${o.depth}` : ""}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : finePointer() ? `draggable="true" data-task-drag="${t.id}"` : ""}>
-    ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${t.id}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="Select task">` : ""}${o.twisty || ""}
+    ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${t.id}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="${esc(I7("selectTask", "Select task"))}">` : ""}${o.twisty || ""}
     <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${done ? "Mark not done" : "Complete"}">${ic("check")}</button>
     <div class="row-main ${full ? "" : "compact"}"><div class="row-title">${o.crumb || ""}${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${full && t.notes ? notesLineHTML(t.notes) : ""}${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
     ${o.actions || ""}<button type="button" class="row-acts" data-act="row-menu" data-id="${t.id}" aria-label="${esc(L("row.actions", { title: t.title || "" }))}">${esc(L("row.actionsShort"))}</button>
@@ -253,14 +253,14 @@ const listHTML = (ts, o) => `<div class="list">${typeof nestedRowsHTML === "func
 function groupHTML(title, ts, o = {}) {
   if (!ts.length && !o.always) return "";
   const key = o.key; const collapsed = key && S.ui.expanded[key] === false || (key && o.collapsed && S.ui.expanded[key] !== true);
-  return `<div class="group"><div class="group-h ${o.cls || ""}">${key ? `<button class="twisty ${collapsed ? "" : "open"}" data-act="twist" data-v="${esc(key)}" data-default="${o.collapsed ? "closed" : "open"}" aria-label="${esc(LX("ix.toggleGroup", "Toggle group"))}">${ic("arrowr")}</button>` : ""}${title}<span class="n">${ts.length}</span>${o.right || ""}</div>${collapsed ? "" : ts.length ? listHTML(ts, o.rowOpts || o) : (o.emptyText ? `<p class="muted pad">${o.emptyText}</p>` : "")}</div>`;
+  return `<div class="group"><div class="group-h ${o.cls || ""}">${key ? `<button class="twisty ${collapsed ? "" : "open"}" data-act="twist" data-v="${esc(key)}" data-default="${o.collapsed ? "closed" : "open"}" aria-label="${esc(LX("ix.toggleGroup", "Toggle group"))}">${ic("arrowr")}</button>` : ""}${I7h(title)}<span class="n">${ts.length}</span>${o.right || ""}</div>${collapsed ? "" : ts.length ? listHTML(ts, o.rowOpts || o) : (o.emptyText ? `<p class="muted pad">${I7h(o.emptyText)}</p>` : "")}</div>`;
 }
 function doneToggle(key, done, o) {
   if (!done.length) return "";
   const on = S.ui.showDone[key];
   return `<button class="more-toggle" data-act="show-done" data-v="${esc(key)}">${ic(on ? "x" : "done")}${esc(on ? LX("ix.hideDone", "Hide completed ({count})", { count: done.length }) : LX("ix.showDone", "Show completed ({count})", { count: done.length }))}</button>${on ? listHTML(done.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)), o) : ""}`;
 }
-function emptyHTML(icon, title, text) { return `<div class="empty">${ic(icon, "art i")}<h3>${title}</h3><p>${text}</p></div>`; }
+function emptyHTML(icon, title, text) { return `<div class="empty">${ic(icon, "art i")}<h3>${I7h(title)}</h3><p>${I7h(text)}</p></div>`; }
 
 /* ---------- route meta ---------- */
 function routeMeta(route) {
@@ -305,7 +305,7 @@ function renderHead(m) {
   vh.innerHTML = `${m.customHead ? "" : `<div class="vh"><div class="vh-t"><h1>${esc(m.title)}</h1>${m.sub ? `<div class="sub ${m.subMono ? "mono" : ""}">${esc(m.sub)}</div>` : ""}</div><div class="vh-actions">${m.actions || ""}${m.toolbar ? listToolbarHTML(m.toolbar) : ""}</div></div>`}
     ${m.noQuickAdd ? "" : `<form class="qa" id="qaForm" autocomplete="off"><span class="plus">${ic("plus")}</span><textarea id="qa" rows="1" placeholder="${esc(m.placeholder || LX("ix.addTask", "Add a task"))}" aria-label="${esc(LX("ix.addTask", "Add a task"))}"></textarea><button type="button" class="icon-btn" data-act="qa-help" aria-label="${esc(LX("ix.qaSyntax", "Quick add syntax"))}" title="${esc(LX("ix.qaSyntaxStyle", "Quick add syntax ({mode} style)", { mode }))}"><span class="mono" style="font-size:13px;width:18px;text-align:center">?</span></button></form>
     <div class="qa-preview" id="qaPreview"></div>
-    <div class="qa-help" id="qaHelp" ${S.ui.qaHelp ? "" : "hidden"}>${(typeof QuickAdd !== "undefined" ? QuickAdd.help(mode) : []).map(([a, b]) => `<div><code>${esc(a)}</code> ${esc(b)}</div>`).join("")}<div class="muted">Style: <b>${esc(mode)}</b>. Change it in Settings. Enter adds the task, Shift+Enter adds it and keeps the destination, Ctrl/Cmd+Enter adds it and opens it. Paste several lines to add one task per line (Shift+Enter then adds a line); indent a line to make it a subtask.</div></div>`}`;
+    <div class="qa-help" id="qaHelp" ${S.ui.qaHelp ? "" : "hidden"}>${(typeof QuickAdd !== "undefined" ? QuickAdd.help(mode) : []).map(([a, b]) => `<div><code>${esc(a)}</code> ${esc(b)}</div>`).join("")}<div class="muted">${esc(I7("qaStyle", "Style:"))} <b>${esc(mode)}</b>. ${esc(I7("qaHelpKeys", "Change it in Settings. Enter adds the task, Shift+Enter adds it and keeps the destination, Ctrl/Cmd+Enter adds it and opens it. Paste several lines to add one task per line (Shift+Enter then adds a line); indent a line to make it a subtask."))}</div></div>`}`;
   const qa = $("#qa"); if (qa && qaVal) { qa.value = qaVal; if (qaFocus) qa.focus(); }
 }
 function qaOpts() {
@@ -343,7 +343,7 @@ function quickAdd(text, defaults = {}, opts = {}) {
   if ((p.templateId || p.templateName) && typeof applyQuickTemplate === "function") return applyQuickTemplate(p, defaults, opts); // /template:Name (js/templates.js)
   if (!p.title) p.title = text.trim();
   const t = createTask(fieldsFromParsed(p, defaults), { implicitStatus: !p.status });
-  if (!opts.silent) toast(`Added to ${whereLabel(t)}`, () => purgeTask(t.id));
+  if (!opts.silent) toast(I7("t.Addedto", "Added to {v}", { v: whereLabel(t) }), () => purgeTask(t.id));
   return t;
 }
 function batchAdd(text, defaults, opts = {}) {
@@ -357,7 +357,7 @@ function batchAdd(text, defaults, opts = {}) {
     if (stack.length) relateTasks(stack[stack.length - 1].id, t.id, "subtask");
     stack.push({ id: t.id, depth: r.depth }); made.push(t);
   });
-  if (!opts.silent) toast(`Added ${made.length} task${made.length === 1 ? "" : "s"}`, () => made.forEach(t => purgeTask(t.id)));
+  if (!opts.silent) toast(I7("t.Addedtask", "{count, plural, one {Added # task} other {Added # tasks}}", { count: made.length }), () => made.forEach(t => purgeTask(t.id)));
   return made[0];
 }
 function whereLabel(t) { return t.status === "inbox" ? "Inbox" : t.projectId && S.projects[t.projectId] ? S.projects[t.projectId].name : STATUS[t.status]; }
@@ -382,7 +382,7 @@ function renderBody() {
 }
 function onboarding() {
   if (Object.keys(S.tasks).length || Object.keys(S.projects).length) return "";
-  return `<div class="callout" style="margin-top:18px"><p><b>Your lists are empty.</b> Type in the box above to capture your first task, or load a few example tasks to see how everything fits together.</p><p class="muted">Quick add understands tokens, for example <code>Call Sam @phone #errands +Groceries /due:friday</code>: <code>@</code> context, <code>#</code> tag, <code>+</code> project, <code>!</code> area, <code>%</code> person. Change the style in Settings → Quick add.</p><div class="row-btns" style="justify-content:flex-start"><button class="btn primary" data-act="examples">Load example tasks</button>${ACT["getting-started"] ? `<button class="btn" data-act="getting-started">Start with a Getting Started project</button>` : ""}</div></div>`;
+  return `<div class="callout" style="margin-top:18px"><p><b>${esc(I7("emptyLists", "Your lists are empty."))}</b> ${esc(I7("emptyListsSub", "Type in the box above to capture your first task, or load a few example tasks to see how everything fits together."))}</p><p class="muted">${esc(I7("qaTokens", "Quick add understands tokens, for example"))} <code>Call Sam @phone #errands +Groceries /due:friday</code>: <code>@</code> ${esc(I7("qaTokCtx", "context,"))} <code>#</code> ${esc(I7("qaTokTag", "tag,"))} <code>+</code> ${esc(I7("qaTokProj", "project,"))} <code>!</code> ${esc(I7("qaTokArea", "area,"))} <code>%</code> ${esc(I7("qaTokPerson", "person. Change the style in Settings → Quick add."))}</p><div class="row-btns" style="justify-content:flex-start"><button class="btn primary" data-act="examples">${esc(I7("loadExamples", "Load example tasks"))}</button>${ACT["getting-started"] ? `<button class="btn" data-act="getting-started">${esc(I7("gettingStarted", "Start with a Getting Started project"))}</button>` : ""}</div></div>`;
 }
 
 /* ---------- list views ---------- */
@@ -394,7 +394,7 @@ BODY.inbox = m => {
   const ts = sortedFor("inbox", all().filter(t => t.status === "inbox"), created);
   const back = Engine.clarifyQueue(all(), ctx()).filter(t => t.status === "someday");
   const session = all().filter(t => (S.sessionDone || []).includes(t.id) && isDoneStatus(t)); // reopened tasks leave the recap
-  const zero = emptyHTML("inbox", "Inbox zero", "Nothing waiting to be clarified. Capture anything on your mind above, or run a Mind Sweep.");
+  const zero = emptyHTML("inbox", I7("inboxZero", "Inbox zero"), I7("inboxZeroSub", "Nothing waiting to be clarified. Capture anything on your mind above, or run a Mind Sweep."));
   let h = toolbarList("inbox", ts, { native: created, empty: zero }) ?? (ts.length ? listHTML(ts) : zero);
   if (back.length) h += groupHTML("Back to clarify", back, { rowOpts: { showStatus: true } });
   if (session.length) h += groupHTML("Completed in this session", session, { key: "inbox-session", collapsed: true });
@@ -405,7 +405,7 @@ BODY.myday = () => {
   const T = today(); const ts = areaFiltered(all()).filter(t => t.myDay === T);
   const open = ts.filter(isOpen).sort(byDefault), done = ts.filter(t => !isOpen(t));
   const sugg = areaFiltered(all()).filter(t => isOpen(t) && t.myDay !== T && (t.status === "next" || t.status === "inbox") && ((t.due && dateOf(t.due) <= addDays(T, 1)) || t.starred || t.priority >= 4)).sort(byDefault).slice(0, 6);
-  let h = open.length ? listHTML(open) : emptyHTML("sun", "Plan your day", "Add a few tasks you want to finish today. My Day starts fresh every morning.");
+  let h = open.length ? listHTML(open) : emptyHTML("sun", I7("planDay", "Plan your day"), I7("planDaySub", "Add a few tasks you want to finish today. My Day starts fresh every morning."));
   h += doneToggle("myday", done);
   if (sugg.length) h += `<div class="group"><div class="group-h">Suggestions<span class="n">${sugg.length}</span></div>${listHTML(sugg, t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }))}</div>`;
   return h + onboarding();
@@ -420,7 +420,7 @@ BODY.today = () => {
   let h = groupHTML(esc(LX("ix.overdue", "Overdue")), over, { cls: "overdue" }) + groupHTML(`${esc(LX("ix.today", "Today"))} <span class="n">${parseYmd(T).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, tod);
   h += groupHTML(esc(LX("today.planned", "Planned for today")), plan, { key: "today-planned" });
   h += groupHTML(`${ic("moon")}${esc(LX("today.evening", "This Evening"))}`, eve, { key: "today-evening", cls: "evening" });
-  if (!over.length && !tod.length && !plan.length && !eve.length) h += emptyHTML("today", "Nothing due today", "Enjoy the space, or pick something from Next Actions.");
+  if (!over.length && !tod.length && !plan.length && !eve.length) h += emptyHTML("today", I7("nothingToday", "Nothing due today"), I7("nothingTodaySub", "Enjoy the space, or pick something from Next Actions."));
   return h + doneToggle("today", done) + onboarding();
 };
 /* Vikunja Upcoming: date range (default today → +7 days) with "show overdue" and "show tasks without dates" */
@@ -434,10 +434,10 @@ BODY.upcoming = () => {
   const reps = typeof upcomingRepeats === "function" ? upcomingRepeats(ts, rs.from, end, upDay) : {}; // future repeats (js/ui-plan.js)
   for (let d = rs.from; d <= end; d = addDays(d, 1)) { const g = inRange.filter(t => upDay(t) === d).sort((a, b) => (a.due || "").localeCompare(b.due || "")); const ev = typeof calEventsDayHTML === "function" ? calEventsDayHTML(d) : ""; const rp = reps[d] || ""; let gh = groupHTML(`${fmtDate(d)} <span class="n">${parseYmd(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, g, ev || rp ? { always: true } : d < addDays(rs.from, 14) ? { always: true, emptyText: esc(LX("up.emptyDay", "Nothing planned. Drop a task here.")) } : {}); if (gh) gh = gh.replace('<div class="group">', `<div class="group up-day" data-tt-day="${d}">`); if (rp) gh = gh.replace(/<\/div>$/, rp + "</div>"); h += ev ? gh.replace("</div>", "</div>" + ev) : gh; } // ev: read-only calendar events (js/bench.js)
   if (u.undated) h += groupHTML(esc(LX("ix.withoutDue", "Without a due date")), ts.filter(t => !t.due && !t.planned).sort(byDefault), { key: "up-undated" });
-  if (!inRange.length) h += `<p class="muted">Nothing due in the next ${u.days} days.</p>`;
+  if (!inRange.length) h += `<p class="muted">${esc(I7("nothingNextDays", "Nothing due in the next {n} days.", { n: u.days }))}</p>`;
   return h + onboarding();
 };
-BODY.important = () => { const ts = areaFiltered(all()).filter(t => t.starred); return (ts.filter(isOpen).length ? listHTML(ts.filter(isOpen).sort(byDefault), { showStatus: true }) : emptyHTML("star", "No important tasks", "Tap the star on any task to see it here.")) + doneToggle("important", ts.filter(t => !isOpen(t))); };
+BODY.important = () => { const ts = areaFiltered(all()).filter(t => t.starred); return (ts.filter(isOpen).length ? listHTML(ts.filter(isOpen).sort(byDefault), { showStatus: true }) : emptyHTML("star", I7("noImportant", "No important tasks"), I7("noImportantSub", "Tap the star on any task to see it here."))) + doneToggle("important", ts.filter(t => !isOpen(t))); };
 
 /* ---------- shared task filters (Focus, Next and Board): contexts and tags include/exclude, energy, time, project, area ----------
    Mindwtr: filter selections are shared across the task lists (Focus + Next share S.ui.nextFilter); Board keeps its own. */
@@ -502,22 +502,22 @@ function groupBy(list, how) {
   const T = today();
   list.forEach(t => {
     if (how === "context") { const cs = (t.contexts || []).length ? t.contexts : [null]; cs.forEach(c => add(c || "~", c ? "@" + c : "No context", t)); }
-    else if (how === "tag") { const cs = (t.tags || []).length ? t.tags : [null]; cs.forEach(c => add(c || "~", c ? "#" + c : "No tag", t)); }
-    else if (how === "project") { const p = S.projects[t.projectId]; add(p ? p.id : "~", p ? p.name : "No project", t); }
-    else if (how === "area") { const a = areaById(taskAreaId(t)); add(a ? a.id : "~", a ? a.name : "No area", t); }
-    else if (how === "energy") add(t.energy || "~", t.energy ? t.energy[0].toUpperCase() + t.energy.slice(1) + " energy" : "No energy set", t);
-    else if (how === "priority") add(String(9 - (t.priority || 0)), t.priority ? prioLabel(t.priority) : "No priority", t);
+    else if (how === "tag") { const cs = (t.tags || []).length ? t.tags : [null]; cs.forEach(c => add(c || "~", c ? "#" + c : I7("noTag", "No tag"), t)); }
+    else if (how === "project") { const p = S.projects[t.projectId]; add(p ? p.id : "~", p ? p.name : I7("noProject", "No project"), t); }
+    else if (how === "area") { const a = areaById(taskAreaId(t)); add(a ? a.id : "~", a ? a.name : I7("noArea", "No area"), t); }
+    else if (how === "energy") add(t.energy || "~", t.energy ? I7("energyGroup", "{level} energy", { level: t.energy === "low" ? I7("enLow", "Low") : t.energy === "high" ? I7("enHigh", "High") : t.energy === "medium" ? I7("enMed", "Medium") : t.energy }) : I7("noEnergy", "No energy set"), t);
+    else if (how === "priority") add(String(9 - (t.priority || 0)), t.priority ? prioLabel(t.priority) : I7("noPrio", "No priority"), t);
     else if (how === "completed") {
-      if (!t.completedAt) { add("~", "Not completed", t); return; }
+      if (!t.completedAt) { add("~", I7("notCompleted", "Not completed"), t); return; }
       const d = ymd(new Date(t.completedAt)); const ago = diffDays(d, T);
-      if (ago <= 0) add("0", "Today", t); else if (ago === 1) add("1", "Yesterday", t); else if (ago <= 7) add("2", "Previous 7 days", t);
+      if (ago <= 0) add("0", "Today", t); else if (ago === 1) add("1", I7("yesterday", "Yesterday"), t); else if (ago <= 7) add("2", I7("prev7", "Previous 7 days"), t);
       else { const dt = parseYmd(d); add("3" + (9999 - dt.getFullYear()) + String(99 - dt.getMonth()).padStart(2, "0"), dt.toLocaleDateString(undefined, { month: "long", year: "numeric" }), t); }
     }
     else add("all", "", t);
   });
   return [...groups.entries()].sort((a, b) => (a[0] === "~") - (b[0] === "~") || a[0].localeCompare(b[0])).map(([, g]) => g);
 }
-function groupSelect(cur, act) { return `<label class="lbl">Group by <select class="ctl sm" data-act-change="${act}">${["none", "context", "project", "area", "energy", "priority"].map(g => `<option value="${g}" ${cur === g ? "selected" : ""}>${g === "none" ? "Nothing" : g[0].toUpperCase() + g.slice(1)}</option>`).join("")}</select></label>`; }
+function groupSelect(cur, act) { return `<label class="lbl">${esc(I7("groupBy", "Group by"))} <select class="ctl sm" data-act-change="${act}">${["none", "context", "project", "area", "energy", "priority"].map(g => `<option value="${g}" ${cur === g ? "selected" : ""}>${g === "none" ? "Nothing" : g[0].toUpperCase() + g.slice(1)}</option>`).join("")}</select></label>`; }
 
 /* ---------- shared list toolbar: Sort · Group · Details · Density (Mindwtr list control row) ----------
    Sort and group are remembered per view on this device; "default" keeps each view's own order and grouping. */
@@ -572,13 +572,13 @@ BODY.next = () => {
 };
 BODY.waiting = () => {
   const c = ctx(); const ts = sortedFor("waiting", areaFiltered(all()).filter(t => t.status === "waiting"));
-  const tl = toolbarList("waiting", ts, { empty: emptyHTML("wait", "Not waiting on anyone", "Delegate a task from its details panel or while processing your inbox."), rowOpts: { showStatus: false } }); if (tl !== null) return tl;
+  const tl = toolbarList("waiting", ts, { empty: emptyHTML("wait", I7("notWaiting", "Not waiting on anyone"), I7("notWaitingSub", "Delegate a task from its details panel or while processing your inbox.")), rowOpts: { showStatus: false } }); if (tl !== null) return tl;
   const srt = viewSort("waiting") !== "default";
   const due = ts.filter(t => Engine.followUpDue(t, c)), notYet = ts.filter(t => !Engine.followUpDue(t, c));
-  const groups = {}; due.forEach(t => { const k = t.assignee || "Someone"; (groups[k] = groups[k] || []).push(t); });
+  const groups = {}; due.forEach(t => { const k = t.assignee || I7("someone", "Someone"); (groups[k] = groups[k] || []).push(t); });
   let h = Object.keys(groups).sort().map(k => groupHTML(`${ic("person")} ${esc(k)}`, srt ? groups[k] : groups[k].sort(byDefault), { key: "wp-" + k, rowOpts: { noPerson: true } })).join("");
-  if (!due.length) h += emptyHTML("wait", notYet.length ? "No follow-ups due" : "Not waiting on anyone", notYet.length ? "Everything you're waiting for has a later follow-up date." : "Delegate a task from its details panel or while processing your inbox.");
-  h += groupHTML("Not due yet", srt ? notYet : notYet.sort((a, b) => (a.reviewAt || a.start || "").localeCompare(b.reviewAt || b.start || "")), { key: "wait-notyet", collapsed: true });
+  if (!due.length) h += emptyHTML("wait", notYet.length ? I7("noFollowUps", "No follow-ups due") : I7("notWaiting", "Not waiting on anyone"), notYet.length ? I7("noFollowUpsSub", "Everything you're waiting for has a later follow-up date.") : I7("notWaitingSub", "Delegate a task from its details panel or while processing your inbox."));
+  h += groupHTML(I7("notDueYet", "Not due yet"), srt ? notYet : notYet.sort((a, b) => (a.reviewAt || a.start || "").localeCompare(b.reviewAt || b.start || "")), { key: "wait-notyet", collapsed: true });
   h += projectsGroupHTML(L("lists.waitingProjects"), Object.values(S.projects).filter(p => !p.deletedAt && p.status === "waiting"), "wait-projects");
   return h;
 };
@@ -590,7 +590,7 @@ function projectsGroupHTML(title, ps, key) {
 }
 BODY.someday = () => {
   const c = ctx(); const ts = sortedFor("someday", areaFiltered(all()).filter(t => t.status === "someday"));
-  const tl = toolbarList("someday", ts, { empty: emptyHTML("someday", "No someday ideas", "Park ideas here so they stop nagging you.") }); if (tl !== null) return tl;
+  const tl = toolbarList("someday", ts, { empty: emptyHTML("someday", I7("noSomeday", "No someday ideas"), I7("noSomedaySub", "Park ideas here so they stop nagging you.")) }); if (tl !== null) return tl;
   const ready = ts.filter(t => !Engine.notDueYet(t, c)), notYet = ts.filter(t => Engine.notDueYet(t, c));
   const secs = S.settings.somedaySections || [];
   let h = "";
@@ -599,9 +599,9 @@ BODY.someday = () => {
   h += secs.length ? groupHTML("Unsorted", loose, { key: "sd-none" }) : (loose.length ? listHTML(loose) : "");
   const sp = Object.values(S.projects).filter(p => !p.deletedAt && p.status === "someday");
   h += projectsGroupHTML(L("lists.somedayProjects"), sp, "sd-projects");
-  if (!ready.length && !sp.length) h += emptyHTML("someday", "No someday ideas", "Park ideas here so they stop nagging you.");
-  h += groupHTML("Not due yet", notYet, { key: "sd-notyet", collapsed: true });
-  h += `<form class="inline-add" data-form="sdsec"><input class="ctl" name="name" placeholder="+ New someday section" aria-label="New someday section"></form>`;
+  if (!ready.length && !sp.length) h += emptyHTML("someday", I7("noSomeday", "No someday ideas"), I7("noSomedaySub", "Park ideas here so they stop nagging you."));
+  h += groupHTML(I7("notDueYet", "Not due yet"), notYet, { key: "sd-notyet", collapsed: true });
+  h += `<form class="inline-add" data-form="sdsec"><input class="ctl" name="name" placeholder="${esc(I7("newSomedaySec", "+ New someday section"))}" aria-label="${esc(I7("newSomedaySecA", "New someday section"))}"></form>`;
   return h;
 };
 BODY.reference = () => {
@@ -609,9 +609,9 @@ BODY.reference = () => {
   const alpha = (a, b) => a.title.localeCompare(b.title);
   const inclArch = !!S.ui.refArchived; const archived = t => { const p = S.projects[t.projectId]; return !!(p && (p.status === "archived" || p.deletedAt)); };
   const ts = sortedFor("reference", areaFiltered(all()).filter(t => t.status === "reference" && (inclArch || !archived(t))).filter(t => q.every(w => (t.title + " " + (t.notes || "")).toLowerCase().includes(w))), alpha);
-  const none = emptyHTML("ref", "No reference items", "Keep notes and info here that need no action.");
+  const none = emptyHTML("ref", I7("noRef", "No reference items"), I7("noRefSub", "Keep notes and info here that need no action."));
   const nArch = all().filter(t => t.status === "reference" && archived(t)).length;
-  return `<div class="filters"><input class="ctl" id="refSearch" placeholder="Search reference…" value="${esc(S.ui.refSearch || "")}" aria-label="Search reference"><label class="switch ref-arch"><input type="checkbox" data-act-change="ref-archived" ${inclArch ? "checked" : ""}><span>${esc(L("ref.includeArchived", { count: nArch }))}</span></label></div>` + (toolbarList("reference", ts, { native: alpha, empty: none }) ?? (ts.length ? listHTML(ts) : none));
+  return `<div class="filters"><input class="ctl" id="refSearch" placeholder="${esc(I7("searchRefPh", "Search reference…"))}" value="${esc(S.ui.refSearch || "")}" aria-label="${esc(I7("searchRef", "Search reference"))}"><label class="switch ref-arch"><input type="checkbox" data-act-change="ref-archived" ${inclArch ? "checked" : ""}><span>${esc(L("ref.includeArchived", { count: nArch }))}</span></label></div>` + (toolbarList("reference", ts, { native: alpha, empty: none }) ?? (ts.length ? listHTML(ts) : none));
 };
 BODY.search = () => {
   const q = S.search; let list = [];

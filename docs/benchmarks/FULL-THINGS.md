@@ -76,8 +76,8 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week. Rows still Partial / Missing first, then 
 | 6 | Calendar URL feeds without CORS still need a sync server or the desktop shell in the plain web build | Present | M |
 | 7 | New heading key is Alt+Shift+N (Cmd+Shift+N is reserved by browsers) | Present | S |
 | 8 | Ctrl+Shift+M may be taken by the browser profile menu on some systems (Alt+Shift+M / M still work) | Present | S |
-| 9 | Convert to project keeps checklist items unchecked by default outside the Things keys | Present | S |
-| 10 | Sidebar drag: dropping on the middle of a project nests it (Things has no sub-projects); easy to nest by accident | Present | S |
+| 9 | Convert to project: checklist default follows the key preset (on with the Things keys); wave 7 says so in the dialog with a link to the setting (W7U-11) | Present | S |
+| 10 | Sidebar drag: nesting now needs a short hover (0.6 s) on a project's middle, or Alt; a quick drop reorders (wave 7, W7U-11) | Present | S |
 
 ## Round-4 bugs, regressions and other findings
 
@@ -159,7 +159,7 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week. Rows still Partial / Missing first, then 
 | 63 | Navigation | Undo (Cmd+Z) | knowledge-based | Present | G-undo pass (tests-r2b.js:T['G-undo']); main.js Ctrl+Z → S.lastUndo |  | new | Present | Present | Present |  |
 | 64 | Navigation | Quick Move: keyboard picker to move a to-do to another list | knowledge-based | Present | TH-quick-move pass (tests-r2b.js:T['TH-quick-move']); G-move pass (tests-ui.js:T['G-move']); TH4-quick-move pass (tests-r4.js:T['TH4-quick-move']); fixes-ui.js Quick Move (M; Alt+Shift+M in the Things preset) |  | new | Partial | Present | Present |  |
 | 65 | Structure | Show logged (completed) items inside a project | knowledge-based | Present | TH3-logged pass (tests-r3.js:T['TH3-logged']); ui-base.js show-done toggle ("Show completed (n)") |  | new | new | Present | Present |  |
-| 66 | Navigation | Reorder projects and areas in the sidebar by drag | knowledge-based | Present | TH4-side-reorder pass (tests-r4.js:T['TH4-side-reorder']); TH5-side-reorder pass (tests-r5.js:T['TH5-side-reorder']); wave6-ui.js §7 sidebar drop zones (top / bottom 30 % reorder, middle or Alt nests), ui-project.js Projects page drag | Things' Cmd-drag conventions differ: here the middle of a row (or Alt) makes a sub-project. | new | new | new | Partial | Present (fixed) |
+| 66 | Navigation | Reorder projects and areas in the sidebar by drag | knowledge-based | Present | TH4-side-reorder pass (tests-r4.js:T['TH4-side-reorder']); TH5-side-reorder pass (tests-r5.js:T['TH5-side-reorder']); wave6-ui.js §7 sidebar drop zones (top / bottom 30 % reorder, middle or Alt nests), ui-project.js Projects page drag; W7U-11 (test/wave7-ui.smoke.js) | Things' Cmd-drag conventions differ: here the middle of a row (or Alt) makes a sub-project. Wave 7: the middle nests only after a 0.6 s hover (the row shows the reorder line and "Hold to make a sub-project" meanwhile, then the dashed outline) or with Alt; a quick drop reorders, so accidental nesting is gone. Note: TH5-side-reorder's quick middle drop now reorders (by design) (W7U-11). | new | new | new | Partial | Present (fixed) |
 | 67 | To-dos | Reorder checklist items by drag | knowledge-based | Present | TH5-step-reorder pass (tests-r5.js:T['TH5-step-reorder']); wave6-ui.js §1 step grip (pointer drag, Alt+↑/↓ in a step field), W6U.moveStep |  | new | new | new | new |  |
 
 ### Test observations (round 5)

@@ -374,8 +374,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
     ok(n[0][0] === "2026-11-17T15:00" && n[0][1] === 2, "second review one day later (counted from today in this test)");
     const lid = await ev(() => createTask({ title: "Grandma's birthday", status: "next", due: "2026-02-17", ttRepeat: { kind: "lunar" } }).id);
     await ev(id => completeTask(id), lid); await wait(150);
-    const lr = await ev(() => { const f = d => new Intl.DateTimeFormat("en-u-ca-chinese", { month: "numeric", day: "numeric" }).format(parseYmd(d)); const t = all().find(t => t.title === "Grandma's birthday" && isOpen(t)); return t && { due: t.due, same: f(t.due) === f("2026-02-17"), gap: diffDays("2026-02-17", t.due) }; });
-    ok(lr && lr.same && lr.gap > 330 && lr.gap < 390 && lr.due.startsWith("2027-02-0"), "lunar yearly: the next copy falls on the same lunar month and day in 2027: " + JSON.stringify(lr));
+    const lr = await ev(() => { const f = d => W7Lunar.monthDayKey(d); /* w7d: embedded lunar table (ICU says 2027-02-07; published Lunar New Year is 2027-02-06) */ const t = all().find(t => t.title === "Grandma's birthday" && isOpen(t)); return t && { due: t.due, same: f(t.due) === f("2026-02-17"), gap: diffDays("2026-02-17", t.due) }; });
+    ok(lr && lr.same && lr.gap > 330 && lr.gap < 390 && lr.due === "2027-02-06", "lunar yearly: the next copy falls on the same lunar month and day in 2027: " + JSON.stringify(lr));
   });
 
   console.log(fails.length ? `\n${fails.length} failed:\n` + fails.join("\n") : `\n${n} checks passed`);

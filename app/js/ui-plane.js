@@ -258,7 +258,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   const moduleById = id => modules().find(m => m.id === id);
   const sd = s => s ? P.shortDate(s) : "";
   const range = (a, b) => a && b ? `${sd(a)} – ${sd(b)}` : a ? `From ${sd(a)}` : b ? `Until ${sd(b)}` : "No dates";
-  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const plural = (n, w) => (typeof I7p === "function" ? I7p(n, w) : `${n} ${w}${n === 1 ? "" : "s"}`);
   const projName = id => (S.projects[id] || {}).name || "a deleted project";
   const scopeName = o => o.projectId ? projName(o.projectId) : "All projects";
 
@@ -313,7 +313,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   /* ---------- 5. project settings (States, Estimates, Automations) ---------- */
   function statesHTML(p) {
     const st = projectStates(p.id);
-    let h = `<label class="switch"><input type="checkbox" data-act-change="pl-ps-states" data-pid="${p.id}" ${st ? "checked" : ""}><span>Use workflow states<span class="sub">Group work into Backlog, Unstarted, Started, Completed and Cancelled. Picking a state also sets the task's GTD status.</span></span></label>`;
+    let h = `<label class="switch"><input type="checkbox" data-act-change="pl-ps-states" data-pid="${p.id}" ${st ? "checked" : ""}><span>${esc(I7s("Use workflow states"))}<span class="sub">${esc(I7s("Group work into Backlog, Unstarted, Started, Completed and Cancelled. Picking a state also sets the task's GTD status."))}</span></span></label>`;
     if (!st) return h;
     const cf = ui().confirm;
     P.GROUPS.forEach(g => {
@@ -321,8 +321,8 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
       h += `<div class="pl-sg"><div class="pl-sg-h"><i class="pl-dot" style="background:${g.color}"></i>${g.label}<span class="muted">${list.length}</span></div>`;
       list.forEach((s, i) => {
         h += `<div class="pl-st-row" data-pid="${p.id}"><input type="color" class="pl-color" value="${esc(s.color)}" data-act-change="pl-ps-st-color" data-pid="${p.id}" data-v="${s.id}" aria-label="Colour of ${esc(s.name)}">
-          <input class="ctl sm pl-st-name" value="${esc(s.name)}" maxlength="40" data-act-change="pl-ps-st-name" data-pid="${p.id}" data-v="${s.id}" aria-label="State name">
-          <button class="chip btnchip ${s.isDefault ? "on" : ""}" data-act="pl-ps-st-default" data-pid="${p.id}" data-v="${s.id}" ${s.isDefault ? "aria-pressed=\"true\"" : ""} title="Default state for new tasks">${s.isDefault ? "Default" : "Make default"}</button>
+          <input class="ctl sm pl-st-name" value="${esc(s.name)}" maxlength="40" data-act-change="pl-ps-st-name" data-pid="${p.id}" data-v="${s.id}" aria-label="${esc(I7s("State name"))}">
+          <button class="chip btnchip ${s.isDefault ? "on" : ""}" data-act="pl-ps-st-default" data-pid="${p.id}" data-v="${s.id}" ${s.isDefault ? "aria-pressed=\"true\"" : ""} title="${esc(I7s("Default state for new tasks"))}">${s.isDefault ? "Default" : I7s("Make default")}</button>
           <span class="pl-st-acts">${list.length > 1 ? `<button class="icon-btn sm" data-act="pl-ps-st-move" data-pid="${p.id}" data-v="${s.id}" data-k="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up">${ic("up")}</button>
           <button class="icon-btn sm" data-act="pl-ps-st-move" data-pid="${p.id}" data-v="${s.id}" data-k="1" ${i === list.length - 1 ? "disabled" : ""} aria-label="Move down">${ic("arrowd")}</button>` : ""}
           <button class="btn sm ${cf === "st:" + s.id ? "danger" : ""}" data-act="pl-ps-st-del" data-pid="${p.id}" data-v="${s.id}" aria-label="Delete state ${esc(s.name)}">${cf === "st:" + s.id ? "Confirm delete" : ic("trash")}</button></span></div>`;
@@ -333,23 +333,23 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   }
   function estimatesHTML(p) {
     const est = p.estimate; const d = ui().estDraft[p.id];
-    let h = est ? `<p>Using <b>${P.EST_TYPES[est.type]}</b>: ${est.values.map(v => `<span class="chip">${esc(P.estLabel(est, v))}</span>`).join(" ")}</p>` : `<p class="muted">No estimates for this project yet.</p>`;
-    if (!d) return h + `<div class="hstack"><button class="btn sm" data-act="pl-ps-est-edit" data-pid="${p.id}">${est ? "Change estimates" : "Set up estimates"}</button>${est ? `<button class="btn sm" data-act="pl-ps-est-off" data-pid="${p.id}">Remove estimates</button>` : ""}</div>`;
+    let h = est ? `<p>${esc(I7s("Using"))} <b>${P.EST_TYPES[est.type]}</b>: ${est.values.map(v => `<span class="chip">${esc(P.estLabel(est, v))}</span>`).join(" ")}</p>` : `<p class="muted">${esc(I7s("No estimates for this project yet."))}</p>`;
+    if (!d) return h + `<div class="hstack"><button class="btn sm" data-act="pl-ps-est-edit" data-pid="${p.id}">${est ? I7s("Change estimates") : I7s("Set up estimates")}</button>${est ? `<button class="btn sm" data-act="pl-ps-est-off" data-pid="${p.id}">${esc(I7s("Remove estimates"))}</button>` : ""}</div>`;
     h += `<form class="stack pl-est" data-form="pl-ps-est"><input type="hidden" name="pid" value="${p.id}">
       <div class="seg sm">${Object.entries(P.EST_TYPES).map(([k, l]) => `<button type="button" class="${d.type === k ? "on" : ""}" data-act="pl-ps-est-type" data-pid="${p.id}" data-v="${k}">${l}</button>`).join("")}</div>
       <div class="hstack">${P.EST_TEMPLATES[d.type].map(tp => `<button type="button" class="chip btnchip" data-act="pl-ps-est-tpl" data-pid="${p.id}" data-v="${tp.key}">${tp.label}${tp.values.length ? ` <span class="muted">${tp.values.join(", ")}</span>` : ""}</button>`).join("")}</div>
-      <label>Values, separated by commas<input class="ctl" name="values" value="${esc(d.values)}" placeholder="${d.type === "categories" ? "S, M, L" : "1, 2, 3"}" aria-label="Estimate values"></label>
+      <label>${esc(I7s("Values, separated by commas"))}<input class="ctl" name="values" value="${esc(d.values)}" placeholder="${d.type === "categories" ? "S, M, L" : "1, 2, 3"}" aria-label="${esc(I7s("Estimate values"))}"></label>
       <p class="pl-err" role="alert">${esc(d.err || "")}</p>
-      <div class="hstack"><button class="btn sm primary">Save estimates</button><button type="button" class="btn sm" data-act="pl-ps-est-cancel" data-pid="${p.id}">Cancel</button></div></form>`;
+      <div class="hstack"><button class="btn sm primary">${esc(I7s("Save estimates"))}</button><button type="button" class="btn sm" data-act="pl-ps-est-cancel" data-pid="${p.id}">Cancel</button></div></form>`;
     return h;
   }
   function automationHTML(p) {
     const a = p.automation || {};
     const sel = (k, label) => `<label class="pl-auto">${label}<select class="ctl sm" data-act-change="pl-ps-auto" data-pid="${p.id}" data-k="${k}">${P.MONTH_CHOICES.map(n => `<option value="${n}" ${(a[k] || 0) === n ? "selected" : ""}>${n ? plural(n, "month") : "Never"}</option>`).join("")}</select></label>`;
-    return `${sel("archiveMonths", "Archive done tasks not updated for")}${sel("closeMonths", "Close open tasks not updated for")}<p class="muted pl-small">Closing cancels the task. Tasks in a current cycle, or in a module whose target date is still ahead, are left alone. Changes are logged as made by automation.</p>`;
+    return `${sel("archiveMonths", I7s("Archive done tasks not updated for"))}${sel("closeMonths", I7s("Close open tasks not updated for"))}<p class="muted pl-small">${esc(I7s("Closing cancels the task. Tasks in a current cycle, or in a module whose target date is still ahead, are left alone. Changes are logged as made by automation."))}</p>`;
   }
   function psHTML(p) {
-    return `<div class="pl-ps" data-pid="${p.id}"><section><h3>States</h3>${statesHTML(p)}</section><section><h3>Estimates</h3>${estimatesHTML(p)}</section><section><h3>Automations</h3>${automationHTML(p)}</section></div>`;
+    return `<div class="pl-ps" data-pid="${p.id}"><section><h3>${esc(I7s("States"))}</h3>${statesHTML(p)}</section><section><h3>${esc(I7s("Estimates"))}</h3>${estimatesHTML(p)}</section><section><h3>${esc(I7s("Automations"))}</h3>${automationHTML(p)}</section></div>`;
   }
   function planeProjectSettings(pid) {
     const p = S.projects[pid]; if (!p) return;
@@ -360,20 +360,20 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   function psRefresh() {
     const box = document.querySelector("#modalWrap .pl-ps-modal"); if (!box) return;
     const p = S.projects[box.dataset.pid]; if (!p) return;
-    box.innerHTML = `<h2>Project settings</h2><p class="sub">${esc(p.name)}</p>${psHTML(p)}<div class="row-btns"><button class="btn" data-act="pl-nav" data-v="project-settings-${p.id}">Open as page</button><button class="btn primary" data-act="close-modal">Done</button></div>`;
+    box.innerHTML = `<h2>Project settings</h2><p class="sub">${esc(p.name)}</p>${psHTML(p)}<div class="row-btns"><button class="btn" data-act="pl-nav" data-v="project-settings-${p.id}">${esc(I7s("Open as page"))}</button><button class="btn primary" data-act="close-modal">Done</button></div>`;
   }
   const psProject = el => S.projects[(el.closest("[data-pid]") || el).dataset.pid];
   const psSave = p => { saveProject(p); psRefresh(); };
   ROUTES.push(r => {
     if (!r.startsWith("project-settings-")) return null;
     const p = S.projects[r.slice(17)]; if (!p || p.deletedAt) return null;
-    return { kind: "pl-psettings", pid: p.id, title: "Project settings", sub: p.name, noQuickAdd: true, headKey: p.name, actions: `<button class="btn" data-act="nav" data-route="project-${p.id}">${ic("folder")}Back to project</button>` };
+    return { kind: "pl-psettings", pid: p.id, title: "Project settings", sub: p.name, noQuickAdd: true, headKey: p.name, actions: `<button class="btn" data-act="nav" data-route="project-${p.id}">${ic("folder")}${esc(I7s("Back to project"))}</button>` };
   });
   BODY["pl-psettings"] = m => { const p = S.projects[m.pid]; return p ? `<div class="card">${psHTML(p)}</div>` : ""; };
   AFTER.push(m => {
     if (!m || m.kind !== "project" || !S.route.startsWith("project-")) return;
     const box = document.querySelector("#view .pj-actions") || document.querySelector("#view .vh-actions");
-    if (box && !box.querySelector('[data-act="pl-ps"]')) box.insertAdjacentHTML("afterbegin", `<button class="btn" data-act="pl-ps" data-v="${esc(m.pid)}" title="States, estimates and automations">${ic("cog")}<span class="pl-hide-sm">Project settings</span></button>`);
+    if (box && !box.querySelector('[data-act="pl-ps"]')) box.insertAdjacentHTML("afterbegin", `<button class="btn" data-act="pl-ps" data-v="${esc(m.pid)}" title="${esc(I7s("States, estimates and automations"))}">${ic("cog")}<span class="pl-hide-sm">Project settings</span></button>`);
   });
   Object.assign(ACT, {
     "pl-ps": (el, e, c) => planeProjectSettings(c.v),
@@ -429,20 +429,20 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     const cur = planeStateOf(t); const cyc = cycleById(t.cycleId);
     const cOpts = cycleChoices(t); if (cyc && !cOpts.includes(cyc)) cOpts.unshift(cyc);
     let h = `<div class="pl-dr"><div class="section-t">Planning${p ? ` <button class="btn sm pl-link" data-act="pl-ps" data-v="${p.id}">${ic("cog")}Project settings</button>` : ""}</div><div class="pl-fields">`;
-    if (st) h += `<label for="pl-d-state">State</label><div class="hstack">${cur ? `<i class="pl-dot" style="background:${esc(cur.color)}"></i>` : ""}<select id="pl-d-state" class="ctl" data-act-change="pl-state" data-id="${t.id}">${P.sortStates(st).map(s => `<option value="${s.id}" ${t.state === s.id ? "selected" : ""}>${esc(s.name)} · ${P.groupInfo(s.group).label}</option>`).join("")}</select></div>`;
-    if (est) h += `<label for="pl-d-pts">Estimate</label><select id="pl-d-pts" class="ctl" data-act-change="pl-points" data-id="${t.id}"><option value="">None</option>${est.values.map((v, i) => `<option value="${i}" ${String(v) === String(t.points) ? "selected" : ""}>${esc(P.estLabel(est, v))}</option>`).join("")}</select>`;
+    if (st) h += `<label for="pl-d-state">${esc(I7s("State"))}</label><div class="hstack">${cur ? `<i class="pl-dot" style="background:${esc(cur.color)}"></i>` : ""}<select id="pl-d-state" class="ctl" data-act-change="pl-state" data-id="${t.id}">${P.sortStates(st).map(s => `<option value="${s.id}" ${t.state === s.id ? "selected" : ""}>${esc(s.name)} · ${P.groupInfo(s.group).label}</option>`).join("")}</select></div>`;
+    if (est) h += `<label for="pl-d-pts">${esc(I7s("Estimate"))}</label><select id="pl-d-pts" class="ctl" data-act-change="pl-points" data-id="${t.id}"><option value="">None</option>${est.values.map((v, i) => `<option value="${i}" ${String(v) === String(t.points) ? "selected" : ""}>${esc(P.estLabel(est, v))}</option>`).join("")}</select>`;
     h += `<label for="pl-d-cycle">Cycle</label><select id="pl-d-cycle" class="ctl" data-act-change="pl-cycle" data-id="${t.id}"><option value="">No cycle</option>${cOpts.map(c => `<option value="${c.id}" ${t.cycleId === c.id ? "selected" : ""}>${esc(c.name)} · ${esc(P.cycleStatusLabel(c, today()))}</option>`).join("")}</select>`;
     const mods = (t.modules || []).map(moduleById).filter(Boolean); const mOpts = moduleChoices(t);
-    h += `<label for="pl-d-mod">Modules</label><div class="hstack pl-wrap">${mods.map(m => `<span class="chip">${ic("module", "i mini")}${esc(m.name)}<button class="pl-x" data-act="pl-mod-del" data-id="${t.id}" data-v="${m.id}" aria-label="Remove from ${esc(m.name)}">${ic("x", "i mini")}</button></span>`).join("")}${mOpts.length ? `<select id="pl-d-mod" class="ctl sm" data-act-change="pl-mod-add" data-id="${t.id}"><option value="">Add to module…</option>${mOpts.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join("")}</select>` : mods.length ? "" : `<span class="muted pl-small">No modules yet. Create one under Modules.</span>`}</div>`;
+    h += `<label for="pl-d-mod">Modules</label><div class="hstack pl-wrap">${mods.map(m => `<span class="chip">${ic("module", "i mini")}${esc(m.name)}<button class="pl-x" data-act="pl-mod-del" data-id="${t.id}" data-v="${m.id}" aria-label="Remove from ${esc(m.name)}">${ic("x", "i mini")}</button></span>`).join("")}${mOpts.length ? `<select id="pl-d-mod" class="ctl sm" data-act-change="pl-mod-add" data-id="${t.id}"><option value="">${esc(I7s("Add to module…"))}</option>${mOpts.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join("")}</select>` : mods.length ? "" : `<span class="muted pl-small">No modules yet. Create one under Modules.</span>`}</div>`;
     const others = activeProjects().filter(x => x.id !== t.projectId).sort((a, b) => a.name.localeCompare(b.name));
     if (others.length) h += `<label for="pl-d-copy">Copy</label><select id="pl-d-copy" class="ctl" data-act-change="pl-copy" data-id="${t.id}"><option value="">Copy to another project…</option>${others.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select>`;
     h += `</div></div>`;
     if (t.status === "inbox") {
       const T = today(); const sn = P.snoozed(t, T); const cf = ui().confirm === "decline:" + t.id;
-      h += `<div class="pl-dr pl-intake"><div class="section-t">Intake</div>
-        <div class="hstack pl-wrap">${sn ? `<span class="chip">${ic("clock", "i mini")}Snoozed until ${esc(fmtDate(t.snoozedUntil))}</span><button class="btn sm" data-act="pl-unsnooze" data-id="${t.id}">Unsnooze</button>` : `<span class="pl-small muted">Snooze until</span><button class="chip btnchip" data-act="pl-snooze" data-id="${t.id}" data-v="${addDays(T, 1)}">Tomorrow</button><button class="chip btnchip" data-act="pl-snooze" data-id="${t.id}" data-v="${addDays(T, 7)}">Next week</button><input type="date" class="ctl sm" id="pl-snooze-date" min="${addDays(T, 1)}" aria-label="Snooze until date"><button class="btn sm" data-act="pl-snooze" data-id="${t.id}">Snooze</button>`}</div>
-        <div class="hstack pl-wrap"><input class="ctl sm" id="pl-dup-q" placeholder="Mark as duplicate of… (search)" aria-label="Find the original task" autocomplete="off"><span id="pl-dup-hits" class="hstack pl-wrap"></span></div>
-        <div class="hstack"><button class="btn sm ${cf ? "danger" : ""}" data-act="pl-decline" data-id="${t.id}">${ic("x")}${cf ? "Confirm decline" : "Decline"}</button><span class="pl-small muted">Declined items are archived and stay in History.</span></div></div>`;
+      h += `<div class="pl-dr pl-intake"><div class="section-t">${esc(I7s("Intake"))}</div>
+        <div class="hstack pl-wrap">${sn ? `<span class="chip">${ic("clock", "i mini")}Snoozed until ${esc(fmtDate(t.snoozedUntil))}</span><button class="btn sm" data-act="pl-unsnooze" data-id="${t.id}">${esc(I7s("Unsnooze"))}</button>` : `<span class="pl-small muted">${esc(I7s("Snooze until"))}</span><button class="chip btnchip" data-act="pl-snooze" data-id="${t.id}" data-v="${addDays(T, 1)}">Tomorrow</button><button class="chip btnchip" data-act="pl-snooze" data-id="${t.id}" data-v="${addDays(T, 7)}">Next week</button><input type="date" class="ctl sm" id="pl-snooze-date" min="${addDays(T, 1)}" aria-label="${esc(I7s("Snooze until date"))}"><button class="btn sm" data-act="pl-snooze" data-id="${t.id}">${esc(I7s("Snooze"))}</button>`}</div>
+        <div class="hstack pl-wrap"><input class="ctl sm" id="pl-dup-q" placeholder="${esc(I7s("Mark as duplicate of… (search)"))}" aria-label="${esc(I7s("Find the original task"))}" autocomplete="off"><span id="pl-dup-hits" class="hstack pl-wrap"></span></div>
+        <div class="hstack"><button class="btn sm ${cf ? "danger" : ""}" data-act="pl-decline" data-id="${t.id}">${ic("x")}${cf ? I7s("Confirm decline") : I7s("Decline")}</button><span class="pl-small muted">${esc(I7s("Declined items are archived and stay in History."))}</span></div></div>`;
     }
     return h;
   });
@@ -455,7 +455,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     if (f.points != null && !(p.estimate && p.estimate.values.some(v => String(v) === String(f.points)))) f.points = null;
     const copy = createTask(f, { implicitStatus: true });
     relateTasks(copy.id, t.id, "copiedfrom");
-    toast(`Copied to ${p.name}`, () => purgeTask(copy.id));
+    toast(I7("t.Copiedto", "Copied to {name}", { name: p.name }), () => purgeTask(copy.id));
     return copy;
   }
   function renderDupHits(q) {
@@ -473,10 +473,10 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     "pl-snooze": (el, e, c) => {
       const v = c.v || (document.getElementById("pl-snooze-date") || {}).value;
       if (!v || v <= today()) { toast("Pick a date after today to snooze until."); return; }
-      logActivity(c.task, "snoozedUntil", c.task.snoozedUntil || null, v); updateTask(c.id, { snoozedUntil: v }); toast(`Snoozed until ${fmtDate(v)}`, () => updateTask(c.id, { snoozedUntil: null }));
+      logActivity(c.task, "snoozedUntil", c.task.snoozedUntil || null, v); updateTask(c.id, { snoozedUntil: v }); toast(I7("t.Snoozeduntil", "Snoozed until {v}", { v: fmtDate(v) }), () => updateTask(c.id, { snoozedUntil: null }));
     },
     "pl-unsnooze": (el, e, c) => updateTask(c.id, { snoozedUntil: null }),
-    "pl-dup": (el, e, c) => { relateTasks(c.id, c.v, "duplicateof"); archiveTask(c.id); toast(`Marked as a duplicate of “${(S.tasks[c.v] || {}).title || ""}”`); },
+    "pl-dup": (el, e, c) => { relateTasks(c.id, c.v, "duplicateof"); archiveTask(c.id); toast(I7("t.Markedasaduplicateof", "Marked as a duplicate of “{v}”", { v: (S.tasks[c.v] || {}).title || "" })); },
     "pl-decline": (el, e, c) => {
       if (ui().confirm !== "decline:" + c.id) { ui().confirm = "decline:" + c.id; renderDrawer(); return; }
       ui().confirm = null; const t = c.task; t.declined = true; logActivity(t, "status", t.status, "archived"); archiveTask(c.id); toast("Declined and archived. Find it in History.");
@@ -488,7 +488,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   ROW_META.push(t => { const s = planeStateOf(t); return s ? `<span class="pl-chip" title="State: ${esc(s.name)}"><i class="pl-dot" style="background:${esc(s.color)}"></i>${esc(s.name)}</span>` : ""; });
   ROW_META.push(t => { if (t.points == null || t.points === "") return ""; const p = S.projects[t.projectId]; return `<span class="pl-chip" title="Estimate">${ic("chart")}${esc(P.estLabel(p && p.estimate, t.points))}</span>`; });
   ROW_META.push(t => (t.modules || []).map(moduleById).filter(Boolean).map(m => `<span class="pl-chip">${ic("module")}${esc(m.name)}</span>`).join(""));
-  ROW_META.push(t => t.declined ? `<span class="pl-chip">Declined</span>` : P.snoozed(t, today()) ? `<span class="pl-chip">${ic("clock")}Snoozed</span>` : "");
+  ROW_META.push(t => t.declined ? `<span class="pl-chip">${esc(I7s("Declined"))}</span>` : P.snoozed(t, today()) ? `<span class="pl-chip">${ic("clock")}Snoozed</span>` : "");
 
   /* ---------- shared progress widgets ---------- */
   function progressInfo(tasks) { return P.progress(tasks, planeGroupOf); }
@@ -515,11 +515,11 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   NAV_EXTRA.push({ group: "gtd", route: "cycles", label: "Cycles", icon: "cycle", count: () => cycles().filter(c => !c.archivedAt && P.cycleStatus(c, today()) === "current").length || "" });
   NAV_EXTRA.push({ group: "gtd", route: "modules", label: "Modules", icon: "module" });
   ROUTES.push(r => {
-    if (r === "cycles") return { kind: "pl-cycles", title: "Cycles", sub: "Time-boxed sprints. A task belongs to at most one cycle.", noQuickAdd: true, actions: `<button class="btn primary" data-act="pl-cycle-new">${ic("plus")}New cycle</button>` };
+    if (r === "cycles") return { kind: "pl-cycles", title: "Cycles", sub: I7s("Time-boxed sprints. A task belongs to at most one cycle."), noQuickAdd: true, actions: `<button class="btn primary" data-act="pl-cycle-new">${ic("plus")}New cycle</button>` };
     if (r.startsWith("cycle-")) {
       const c = cycleById(r.slice(6)); if (!c) return null; const T = today();
       return { kind: "pl-cycle", cid: c.id, title: c.name, sub: `${P.cycleStatusLabel(c, T)} · ${range(c.start, c.end)} · ${scopeName(c)}`, headKey: [c.name, c.start, c.end, c.projectId, P.cycleStatus(c, T)].join("|"),
-        placeholder: "Add a task to this cycle", get defaults() { return Object.assign({ cycleId: c.id, status: "next" }, c.projectId ? { projectId: c.projectId } : {}); },
+        placeholder: I7s("Add a task to this cycle"), get defaults() { return Object.assign({ cycleId: c.id, status: "next" }, c.projectId ? { projectId: c.projectId } : {}); },
         actions: `<button class="btn" data-act="pl-cycle-edit" data-v="${c.id}">${ic("edit")}Edit</button>` };
     }
     return null;
@@ -531,13 +531,13 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   }
   BODY["pl-cycles"] = () => {
     const T = today(); const live = cycles().filter(c => !c.archivedAt); const arch = cycles().filter(c => c.archivedAt);
-    let h = `<label class="switch pl-roll"><input type="checkbox" data-act-change="pl-rollover" ${S.settings.cycleAutoRollover ? "checked" : ""}><span>Move unfinished tasks to the next cycle automatically<span class="sub">When a cycle ends, its open tasks go to the next upcoming cycle in the same scope.</span></span></label>`;
+    let h = `<label class="switch pl-roll"><input type="checkbox" data-act-change="pl-rollover" ${S.settings.cycleAutoRollover ? "checked" : ""}><span>${esc(I7s("Move unfinished tasks to the next cycle automatically"))}<span class="sub">${esc(I7s("When a cycle ends, its open tasks go to the next upcoming cycle in the same scope."))}</span></span></label>`;
     if (!cycles().length) return h + emptyHTML("cycle", "No cycles yet", "Create a cycle to time-box a week or two of work, then add tasks to it from their details panel or the cycle page.");
-    [["current", "Current"], ["upcoming", "Upcoming"], ["draft", "Drafts"], ["completed", "Completed"]].forEach(([k, l]) => {
+    [["current", "Current"], ["upcoming", "Upcoming"], ["draft", I7s("Drafts")], ["completed", "Completed"]].forEach(([k, l]) => {
       const list = live.filter(c => P.cycleStatus(c, T) === k).sort((a, b) => (a.start || "").localeCompare(b.start || "") * (k === "completed" ? -1 : 1));
       if (list.length) h += `<div class="group"><div class="group-h">${l}<span class="n">${list.length}</span></div><div class="pl-cards">${list.map(cycleCard).join("")}</div></div>`;
     });
-    if (arch.length) { const open = S.ui.expanded["pl-carch"] === true; h += `<div class="group"><div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="twist" data-v="pl-carch" data-default="closed" aria-label="Toggle archived cycles">${ic("arrowr")}</button>Archived<span class="n">${arch.length}</span></div>${open ? `<div class="pl-cards">${arch.map(cycleCard).join("")}</div>` : ""}</div>`; }
+    if (arch.length) { const open = S.ui.expanded["pl-carch"] === true; h += `<div class="group"><div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="twist" data-v="pl-carch" data-default="closed" aria-label="${esc(I7s("Toggle archived cycles"))}">${ic("arrowr")}</button>Archived<span class="n">${arch.length}</span></div>${open ? `<div class="pl-cards">${arch.map(cycleCard).join("")}</div>` : ""}</div>`; }
     return h;
   };
   function snapshotOf(c) {
@@ -561,27 +561,27 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
       <text x="12" y="${(Tp + H - B) / 2}" text-anchor="middle" class="pl-ax" transform="rotate(-90 12 ${(Tp + H - B) / 2})">Remaining ${unit}</text>
       <polyline points="${pts(b.ideal)}" class="pl-ideal"/>
       ${b.actual.length ? `<polyline points="${pts(b.actual)}" class="pl-actual"/>${b.actual.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" class="pl-pt"><title>${esc(sd(b.days[i]))}: ${fmtNum(v)} ${unit} remaining (ideal ${fmtNum(b.ideal[i])})</title></circle>`).join("")}` : ""}
-    </svg></div><div class="pl-legend"><span><i class="pl-line pl-line-ideal"></i>Ideal</span><span><i class="pl-line"></i>Actual remaining</span></div>`;
+    </svg></div><div class="pl-legend"><span><i class="pl-line pl-line-ideal"></i>${esc(I7s("Ideal"))}</span><span><i class="pl-line"></i>${esc(I7s("Actual remaining"))}</span></div>`;
   }
   BODY["pl-cycle"] = m => {
     const c = cycleById(m.cid); if (!c) return "";
     const T = today(); const s = P.cycleStatus(c, T); const ts = cycleTasks(c); const u = ui();
     const open = ts.filter(t => !isDoneStatus(t)).sort(byDefault), done = ts.filter(isDoneStatus);
     if (s === "completed" && !c.snapshot) setTimeout(freezeSnapshots, 0);
-    let h = `<div class="hstack pl-wrap pl-toolbar">${s === "completed" && !c.archivedAt ? `<button class="btn sm" data-act="pl-cycle-archive" data-v="${c.id}">${ic("archive")}Archive</button>` : ""}${c.archivedAt ? `<button class="btn sm" data-act="pl-cycle-unarchive" data-v="${c.id}">Restore from archive</button>` : ""}<button class="btn sm ${u.confirm === "cdel:" + c.id ? "danger" : ""}" data-act="pl-cycle-del" data-v="${c.id}">${ic("trash")}${u.confirm === "cdel:" + c.id ? "Confirm delete" : "Delete"}</button></div>`;
+    let h = `<div class="hstack pl-wrap pl-toolbar">${s === "completed" && !c.archivedAt ? `<button class="btn sm" data-act="pl-cycle-archive" data-v="${c.id}">${ic("archive")}Archive</button>` : ""}${c.archivedAt ? `<button class="btn sm" data-act="pl-cycle-unarchive" data-v="${c.id}">${esc(I7s("Restore from archive"))}</button>` : ""}<button class="btn sm ${u.confirm === "cdel:" + c.id ? "danger" : ""}" data-act="pl-cycle-del" data-v="${c.id}">${ic("trash")}${u.confirm === "cdel:" + c.id ? "Confirm delete" : "Delete"}</button></div>`;
     if (c.description) h += `<p class="pl-desc">${esc(c.description)}</p>`;
     h += `<div class="card pl-sec"><div class="section-t">Progress</div>${progressBar(ts)}<div>${esc(progressText(ts))}</div>${groupLegend(ts)}`;
     if (c.snapshot) h += `<p class="pl-small muted">Frozen when the cycle ended: ${c.snapshot.done} of ${c.snapshot.total - (c.snapshot.cancelled || 0)} done${c.snapshot.points ? `, ${fmtNum(c.snapshot.pointsDone)} of ${fmtNum(c.snapshot.points)} points` : ""}.</p>`;
     if (s === "completed" && open.length) {
       const targets = cycles().filter(o => o.id !== c.id && !o.archivedAt && ["upcoming", "current"].includes(P.cycleStatus(o, T)));
-      h += u.transfer === c.id ? `<div class="hstack pl-wrap">${targets.length ? `<select class="ctl sm" id="pl-transfer-to" aria-label="Move to cycle">${targets.map(o => `<option value="${o.id}">${esc(o.name)} · ${esc(P.cycleStatusLabel(o, T))}</option>`).join("")}</select><button class="btn sm primary" data-act="pl-transfer-go" data-v="${c.id}">Move ${plural(open.length, "task")}</button>` : `<span class="muted">Create an upcoming cycle first, then transfer the tasks.</span>`}<button class="btn sm" data-act="pl-transfer" data-v="">Cancel</button></div>`
+      h += u.transfer === c.id ? `<div class="hstack pl-wrap">${targets.length ? `<select class="ctl sm" id="pl-transfer-to" aria-label="${esc(I7s("Move to cycle"))}">${targets.map(o => `<option value="${o.id}">${esc(o.name)} · ${esc(P.cycleStatusLabel(o, T))}</option>`).join("")}</select><button class="btn sm primary" data-act="pl-transfer-go" data-v="${c.id}">Move ${plural(open.length, "task")}</button>` : `<span class="muted">${esc(I7s("Create an upcoming cycle first, then transfer the tasks."))}</span>`}<button class="btn sm" data-act="pl-transfer" data-v="">Cancel</button></div>`
         : `<button class="btn sm" data-act="pl-transfer" data-v="${c.id}">${ic("next")}Transfer ${plural(open.length, "incomplete task")}</button>`;
     }
     h += `</div>`;
     const hasPts = ts.some(t => P.pointsOf(t));
     const mode = hasPts && u.burn === "points" ? "points" : "count";
     const b = P.burndown(ts, c, mode, T);
-    h += `<div class="card pl-sec"><div class="pl-card-h"><div class="section-t">Burndown</div>${hasPts ? `<span class="seg sm"><button class="${mode === "count" ? "on" : ""}" data-act="pl-burn" data-v="count">Tasks</button><button class="${mode === "points" ? "on" : ""}" data-act="pl-burn" data-v="points">Points</button></span>` : ""}</div>${b ? (b.scope ? burndownSVG(b, mode === "points" ? "points" : "tasks") : `<p class="muted">Add tasks to this cycle to see its burndown.</p>`) : `<p class="muted">Set start and end dates to see a burndown.</p>`}</div>`;
+    h += `<div class="card pl-sec"><div class="pl-card-h"><div class="section-t">${esc(I7s("Burndown"))}</div>${hasPts ? `<span class="seg sm"><button class="${mode === "count" ? "on" : ""}" data-act="pl-burn" data-v="count">Tasks</button><button class="${mode === "points" ? "on" : ""}" data-act="pl-burn" data-v="points">${esc(I7s("Points"))}</button></span>` : ""}</div>${b ? (b.scope ? burndownSVG(b, mode === "points" ? "points" : "tasks") : `<p class="muted">${esc(I7s("Add tasks to this cycle to see its burndown."))}</p>`) : `<p class="muted">${esc(I7s("Set start and end dates to see a burndown."))}</p>`}</div>`;
     h += groupHTML("Tasks", open, { always: true, emptyText: "No open tasks in this cycle. Add one above, or pick this cycle in a task's details." }) + doneToggle("pl-cycle-" + c.id, done);
     const hi = open.filter(t => (t.priority || 0) >= 3);
     h += groupHTML("High priority", hi, { key: "pl-chi-" + c.id });
@@ -592,12 +592,12 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   };
   function cycleModal(c) {
     const T = today();
-    openModal(`<h2>${c ? "Edit cycle" : "New cycle"}</h2><p class="sub">Leave both dates empty to save it as a draft.</p><form data-form="pl-cycle" class="stack"><input type="hidden" name="id" value="${c ? c.id : ""}">
-      <label>Name<input class="ctl" name="name" maxlength="120" value="${esc(c ? c.name : "")}" placeholder="e.g. Sprint 12" required></label>
+    openModal(`<h2>${c ? I7s("Edit cycle") : I7s("New cycle")}</h2><p class="sub">${esc(I7s("Leave both dates empty to save it as a draft."))}</p><form data-form="pl-cycle" class="stack"><input type="hidden" name="id" value="${c ? c.id : ""}">
+      <label>Name<input class="ctl" name="name" maxlength="120" value="${esc(c ? c.name : "")}" placeholder="${esc(I7s("e.g. Sprint 12"))}" required></label>
       <label>Description<textarea class="ctl" name="description" rows="2">${esc(c ? c.description || "" : "")}</textarea></label>
       <div class="pl-2col"><label>Start date<input type="date" class="ctl" name="start" value="${c ? c.start || "" : T}"></label><label>End date<input type="date" class="ctl" name="end" value="${c ? c.end || "" : addDays(T, 13)}"></label></div>
       <label>Scope<select class="ctl" name="projectId"><option value="">All projects</option>${activeProjects().map(p => `<option value="${p.id}" ${c && c.projectId === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
-      <p class="pl-err" id="pl-err" role="alert"></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">${c ? "Save cycle" : "Create cycle"}</button></div></form>`);
+      <p class="pl-err" id="pl-err" role="alert"></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">${c ? I7s("Save cycle") : I7s("Create cycle")}</button></div></form>`);
   }
   function freshDefaults(T) { // next free two-week slot in the global scope
     let start = T; const g = cycles().filter(c => !c.projectId && c.end && c.end >= T);
@@ -614,16 +614,16 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
       if (err) { const el = document.getElementById("pl-err"); if (el) el.textContent = err; return; }
       if (old) { Object.assign(old, o); if (P.cycleStatus(old, today()) !== "completed") old.snapshot = null; } else S.settings.cycles = cycles().concat([Object.assign(o, { archivedAt: null, snapshot: null, createdAt: Date.now() })]);
       saveSettings(); closeModal(); headKey = null;
-      if (!old) { toast(`Created cycle “${o.name}”`); go("cycle-" + o.id); } else render();
+      if (!old) { toast(I7("t.Createdcycle", "Created cycle “{name}”", { name: o.name })); go("cycle-" + o.id); } else render();
     },
-    "pl-cycle-archive": (el, e, c) => { const cy = cycleById(c.v); if (!cy || P.cycleStatus(cy, today()) !== "completed") { toast("Only completed cycles can be archived."); return; } if (!cy.snapshot) cy.snapshot = snapshotOf(cy); cy.archivedAt = Date.now(); saveSettings(); toast(`Archived “${cy.name}”`); },
+    "pl-cycle-archive": (el, e, c) => { const cy = cycleById(c.v); if (!cy || P.cycleStatus(cy, today()) !== "completed") { toast("Only completed cycles can be archived."); return; } if (!cy.snapshot) cy.snapshot = snapshotOf(cy); cy.archivedAt = Date.now(); saveSettings(); toast(I7("t.Archived", "Archived “{name}”", { name: cy.name })); },
     "pl-cycle-unarchive": (el, e, c) => { const cy = cycleById(c.v); if (cy) { cy.archivedAt = null; saveSettings(); } },
     "pl-cycle-del": (el, e, c) => {
       const cy = cycleById(c.v); if (!cy) return;
       if (ui().confirm !== "cdel:" + cy.id) { ui().confirm = "cdel:" + cy.id; renderBody(); return; }
       ui().confirm = null; S.settings.cycles = cycles().filter(x => x.id !== cy.id);
       all().filter(t => t.cycleId === cy.id).forEach(t => { t.cycleId = null; saveTask(t); });
-      saveSettings(); toast(`Deleted cycle “${cy.name}”. Its tasks were kept.`); go("cycles");
+      saveSettings(); toast(I7("t.DeletedcycleItstaskswerekept", "Deleted cycle “{name}”. Its tasks were kept.", { name: cy.name })); go("cycles");
     },
     "pl-transfer": (el, e, c) => { ui().transfer = c.v || null; renderBody(); },
     "pl-transfer-go": (el, e, c) => {
@@ -648,11 +648,11 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   /* ---------- 4. modules ---------- */
   const moduleTasks = m => all().filter(t => (t.modules || []).includes(m.id));
   ROUTES.push(r => {
-    if (r === "modules") return { kind: "pl-modules", title: "Modules", sub: "Group related tasks into features. A task can be in several modules.", noQuickAdd: true, actions: `<button class="btn primary" data-act="pl-mod-new">${ic("plus")}New module</button>` };
+    if (r === "modules") return { kind: "pl-modules", title: "Modules", sub: I7s("Group related tasks into features. A task can be in several modules."), noQuickAdd: true, actions: `<button class="btn primary" data-act="pl-mod-new">${ic("plus")}New module</button>` };
     if (r.startsWith("module-")) {
       const m = moduleById(r.slice(7)); if (!m) return null; const si = P.moduleStatusInfo(m.status);
       return { kind: "pl-module", mid: m.id, title: m.name, sub: `${si.label} · ${range(m.start, m.target)} · ${scopeName(m)}`, headKey: [m.name, m.status, m.start, m.target, m.projectId].join("|"),
-        placeholder: "Add a task to this module", get defaults() { return Object.assign({ modules: [m.id], status: "next" }, m.projectId ? { projectId: m.projectId } : {}); },
+        placeholder: I7s("Add a task to this module"), get defaults() { return Object.assign({ modules: [m.id], status: "next" }, m.projectId ? { projectId: m.projectId } : {}); },
         actions: `<button class="btn" data-act="pl-mod-edit" data-v="${m.id}">${ic("edit")}Edit</button>` };
     }
     return null;
@@ -660,7 +660,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   const modStatusChip = m => { const si = P.moduleStatusInfo(m.status); return `<span class="chip pl-mchip" style="--mc:${si.color}"><i class="pl-dot" style="background:${si.color}"></i>${si.label}</span>`; };
   BODY["pl-modules"] = () => {
     const u = ui(); const live = modules().filter(m => !m.archivedAt); const arch = modules().filter(m => m.archivedAt);
-    let h = `<div class="filters"><span class="seg sm"><button class="${u.modView === "list" ? "on" : ""}" data-act="pl-mod-view" data-v="list">${ic("list", "i mini")} List</button><button class="${u.modView === "gallery" ? "on" : ""}" data-act="pl-mod-view" data-v="gallery">${ic("area", "i mini")} Gallery</button></span></div>`;
+    let h = `<div class="filters"><span class="seg sm"><button class="${u.modView === "list" ? "on" : ""}" data-act="pl-mod-view" data-v="list">${ic("list", "i mini")} ${esc(I7s("List"))}</button><button class="${u.modView === "gallery" ? "on" : ""}" data-act="pl-mod-view" data-v="gallery">${ic("area", "i mini")} ${esc(I7s("Gallery"))}</button></span></div>`;
     if (!modules().length) return h + emptyHTML("module", "No modules yet", "Create a module for a feature or deliverable, then add tasks to it. A task can belong to several modules.");
     const order = P.MODULE_STATUSES.map(x => x[0]);
     const sorted = list => list.slice().sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.name.localeCompare(b.name));
@@ -669,14 +669,14 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
       : `<div class="row pl-mrow" data-act="nav" data-route="module-${m.id}"><div class="row-main"><div class="row-title">${esc(m.name)}</div><div class="row-meta">${modStatusChip(m)}<span>${esc(range(m.start, m.target))}</span><span>${esc(scopeName(m))}</span><span>${esc(progressText(ts))}</span></div></div><div class="pl-mbar">${progressBar(ts)}</div></div>`; };
     const wrap = list => u.modView === "gallery" ? `<div class="pl-cards">${list.map(item).join("")}</div>` : `<div class="list">${list.map(item).join("")}</div>`;
     h += wrap(sorted(live));
-    if (arch.length) { const open = S.ui.expanded["pl-march"] === true; h += `<div class="group"><div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="twist" data-v="pl-march" data-default="closed" aria-label="Toggle archived modules">${ic("arrowr")}</button>Archived<span class="n">${arch.length}</span></div>${open ? wrap(sorted(arch)) : ""}</div>`; }
+    if (arch.length) { const open = S.ui.expanded["pl-march"] === true; h += `<div class="group"><div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="twist" data-v="pl-march" data-default="closed" aria-label="${esc(I7s("Toggle archived modules"))}">${ic("arrowr")}</button>Archived<span class="n">${arch.length}</span></div>${open ? wrap(sorted(arch)) : ""}</div>`; }
     return h;
   };
   BODY["pl-module"] = mt => {
     const m = moduleById(mt.mid); if (!m) return ""; const u = ui(); const ts = moduleTasks(m);
     const open = ts.filter(t => !isDoneStatus(t)).sort(byDefault), done = ts.filter(isDoneStatus);
     let h = `<div class="hstack pl-wrap pl-toolbar"><label class="lbl">Status <select class="ctl sm" data-act-change="pl-mod-status" data-v="${m.id}">${P.MODULE_STATUSES.map(([k, l]) => `<option value="${k}" ${m.status === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      ${m.archivedAt ? `<button class="btn sm" data-act="pl-mod-unarchive" data-v="${m.id}">Restore from archive</button>` : P.canArchiveModule(m) ? `<button class="btn sm" data-act="pl-mod-archive" data-v="${m.id}">${ic("archive")}Archive</button>` : ""}
+      ${m.archivedAt ? `<button class="btn sm" data-act="pl-mod-unarchive" data-v="${m.id}">${esc(I7s("Restore from archive"))}</button>` : P.canArchiveModule(m) ? `<button class="btn sm" data-act="pl-mod-archive" data-v="${m.id}">${ic("archive")}Archive</button>` : ""}
       <button class="btn sm ${u.confirm === "mdel:" + m.id ? "danger" : ""}" data-act="pl-mod-delete" data-v="${m.id}">${ic("trash")}${u.confirm === "mdel:" + m.id ? "Confirm delete" : "Delete"}</button></div>`;
     if (m.description) h += `<p class="pl-desc">${esc(m.description)}</p>`;
     if ((m.links || []).length) h += `<div class="hstack pl-wrap">${m.links.map(l => `<a class="chip" href="${esc(/^https?:\/\//i.test(l.url) ? l.url : "https://" + l.url)}" target="_blank" rel="noopener">${ic("link", "i mini")}${esc(l.title || l.url)}</a>`).join("")}</div>`;
@@ -685,13 +685,13 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     return h;
   };
   function moduleModal(m) {
-    openModal(`<h2>${m ? "Edit module" : "New module"}</h2><p class="sub">A module groups the tasks for one feature or deliverable.</p><form data-form="pl-mod" class="stack"><input type="hidden" name="id" value="${m ? m.id : ""}">
+    openModal(`<h2>${m ? I7s("Edit module") : I7s("New module")}</h2><p class="sub">${esc(I7s("A module groups the tasks for one feature or deliverable."))}</p><form data-form="pl-mod" class="stack"><input type="hidden" name="id" value="${m ? m.id : ""}">
       <label>Name<input class="ctl" name="name" maxlength="120" value="${esc(m ? m.name : "")}" required></label>
       <label>Description<textarea class="ctl" name="description" rows="2">${esc(m ? m.description || "" : "")}</textarea></label>
       <div class="pl-2col"><label>Status<select class="ctl" name="status">${P.MODULE_STATUSES.map(([k, l]) => `<option value="${k}" ${(m ? m.status : "planned") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label><label>Scope<select class="ctl" name="projectId"><option value="">All projects</option>${activeProjects().map(p => `<option value="${p.id}" ${m && m.projectId === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>
-      <div class="pl-2col"><label>Start date<input type="date" class="ctl" name="start" value="${m ? m.start || "" : ""}"></label><label>Target date<input type="date" class="ctl" name="target" value="${m ? m.target || "" : ""}"></label></div>
-      <label>Links, one per line<textarea class="ctl" name="links" rows="2" placeholder="Spec | https://example.com/spec">${esc(m ? (m.links || []).map(l => l.title && l.title !== l.url ? `${l.title} | ${l.url}` : l.url).join("\n") : "")}</textarea></label>
-      <p class="pl-err" id="pl-err" role="alert"></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">${m ? "Save module" : "Create module"}</button></div></form>`);
+      <div class="pl-2col"><label>Start date<input type="date" class="ctl" name="start" value="${m ? m.start || "" : ""}"></label><label>${esc(I7s("Target date"))}<input type="date" class="ctl" name="target" value="${m ? m.target || "" : ""}"></label></div>
+      <label>${esc(I7s("Links, one per line"))}<textarea class="ctl" name="links" rows="2" placeholder="${esc(I7s("Spec | https://example.com/spec"))}">${esc(m ? (m.links || []).map(l => l.title && l.title !== l.url ? `${l.title} | ${l.url}` : l.url).join("\n") : "")}</textarea></label>
+      <p class="pl-err" id="pl-err" role="alert"></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">${m ? I7s("Save module") : I7s("Create module")}</button></div></form>`);
   }
   Object.assign(ACT, {
     "pl-mod-new": () => moduleModal(null),
@@ -704,34 +704,34 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
       const err = P.validateModule(o); if (err) { document.getElementById("pl-err").textContent = err; return; }
       if (old) Object.assign(old, o); else S.settings.modules = modules().concat([Object.assign(o, { archivedAt: null, createdAt: Date.now() })]);
       saveSettings(); closeModal(); headKey = null;
-      if (!old) { toast(`Created module “${o.name}”`); go("module-" + o.id); } else render();
+      if (!old) { toast(I7("t.Createdmodule", "Created module “{name}”", { name: o.name })); go("module-" + o.id); } else render();
     },
     "pl-mod-status": (el, e, c) => { const m = moduleById(c.v); if (!m) return; m.status = el.value; if (m.archivedAt && !P.canArchiveModule(m)) m.archivedAt = null; saveSettings(); headKey = null; },
-    "pl-mod-archive": (el, e, c) => { const m = moduleById(c.v); if (!m || !P.canArchiveModule(m)) { toast("Only completed or cancelled modules can be archived."); return; } m.archivedAt = Date.now(); saveSettings(); toast(`Archived “${m.name}”`); },
+    "pl-mod-archive": (el, e, c) => { const m = moduleById(c.v); if (!m || !P.canArchiveModule(m)) { toast("Only completed or cancelled modules can be archived."); return; } m.archivedAt = Date.now(); saveSettings(); toast(I7("t.Archived", "Archived “{name}”", { name: m.name })); },
     "pl-mod-unarchive": (el, e, c) => { const m = moduleById(c.v); if (m) { m.archivedAt = null; saveSettings(); } },
     "pl-mod-delete": (el, e, c) => {
       const m = moduleById(c.v); if (!m) return;
       if (ui().confirm !== "mdel:" + m.id) { ui().confirm = "mdel:" + m.id; renderBody(); return; }
       ui().confirm = null; S.settings.modules = modules().filter(x => x.id !== m.id);
       all().filter(t => (t.modules || []).includes(m.id)).forEach(t => { t.modules = t.modules.filter(x => x !== m.id); saveTask(t); });
-      saveSettings(); toast(`Deleted module “${m.name}”. Its tasks were kept.`); go("modules");
+      saveSettings(); toast(I7("t.DeletedmoduleItstaskswerekept", "Deleted module “{name}”. Its tasks were kept.", { name: m.name })); go("modules");
     },
   });
 
   /* ---------- 6. analytics ---------- */
   NAV_EXTRA.push({ group: "more", route: "analytics", label: "Analytics", icon: "chart" });
   NAV_EXTRA.push({ group: "more", route: "stickies", label: "Stickies", icon: "sticky", count: () => stickies().filter(s => !P.isEmptySticky(s)).length || "" });
-  ROUTES.push(r => r === "analytics" ? { kind: "pl-analytics", title: "Analytics", sub: "Counts by state group, plus a chart you can slice any way.", noQuickAdd: true } : null);
+  ROUTES.push(r => r === "analytics" ? { kind: "pl-analytics", title: "Analytics", sub: I7s("Counts by state group, plus a chart you can slice any way."), noQuickAdd: true } : null);
   const chartLookups = () => ({
     groupOf: planeGroupOf, statusLabel: s => STATUS[s] || s, prioLabel: p => prioLabel(p) || "None", projectName: projName,
-    areaOf: t => taskAreaId(t), areaName: id => (areaById(id) || {}).name || "Deleted area", cycleName: id => (cycleById(id) || {}).name || "Deleted cycle",
-    moduleName: id => (moduleById(id) || {}).name || "Deleted module", weekStart: S.settings.weekStart ?? 1,
+    areaOf: t => taskAreaId(t), areaName: id => (areaById(id) || {}).name || I7s("Deleted area"), cycleName: id => (cycleById(id) || {}).name || I7s("Deleted cycle"),
+    moduleName: id => (moduleById(id) || {}).name || I7s("Deleted module"), weekStart: S.settings.weekStart ?? 1,
   });
   function barChartSVG(data, yLabel, xLabel) {
     const n = data.length; const BW = 52; const L = 48, R = 12, Tp = 16, B = 64; const W = Math.max(480, L + R + n * BW); const H = 300;
     const ticks = P.axisTicks(Math.max(...data.map(d => d.value), 0)); const max = ticks[ticks.length - 1]; const y = v => Tp + (1 - v / max) * (H - Tp - B);
     const bw = Math.min(36, BW - 14);
-    return `<div class="pl-chart-scroll"><svg class="pl-chart pl-bars" viewBox="0 0 ${W} ${H}" style="width:${W}px;min-width:${W}px" role="img" aria-label="${esc(yLabel)} by ${esc(xLabel)}">
+    return `<div class="pl-chart-scroll"><svg class="pl-chart pl-bars" viewBox="0 0 ${W} ${H}" style="width:${W}px;min-width:${W}px" role="img" aria-label="${esc(I7("chartBy", "{y} by {x}", { y: yLabel, x: xLabel }))}">
       ${ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="pl-grid"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="pl-ax">${fmtNum(v)}</text>`).join("")}
       ${data.map((d, i) => { const cx = L + i * BW + BW / 2; const top = y(d.value); const lab = d.label.length > 9 ? d.label.slice(0, 8) + "…" : d.label;
         return `<g class="pl-barg"><rect x="${(cx - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw}" height="${Math.max(0, H - B - top).toFixed(1)}" rx="3" class="pl-bar-r"><title>${esc(d.label)}: ${fmtNum(d.value)}</title></rect><text x="${cx}" y="${H - B + 14}" text-anchor="middle" class="pl-ax">${esc(lab)}<title>${esc(d.label)}</title></text></g>`; }).join("")}
@@ -744,21 +744,21 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     const scope = all().filter(t => !ax.scope || t.projectId === ax.scope);
     const pr = progressInfo(scope);
     const tiles = [["Total", scope.filter(t => t.status !== "reference").length, ""], ["Backlog", pr.byGroup.backlog, "backlog"], ["Unstarted", pr.byGroup.unstarted, "unstarted"], ["Started", pr.byGroup.started, "started"], ["Completed", pr.byGroup.completed, "completed"]];
-    let h = `<div class="pl-tiles">${tiles.map(([l, n, g]) => `<div class="card pl-tile">${g ? `<i class="pl-dot" style="background:${P.groupInfo(g).color}"></i>` : ""}<span class="pl-small muted">${l}</span><b class="mono">${n}</b></div>`).join("")}</div>`;
-    h += `<p class="pl-small muted">Tasks in projects with workflow states use their state group. Others map from their GTD status: Someday is Backlog, Inbox is Unstarted, Next and Waiting are Started, Done is Completed.</p>`;
-    const xl = (P.X_AXES.find(x => x[0] === ax.x) || P.X_AXES[0])[1]; const yl = ax.y === "points" ? "Estimate points" : "Tasks";
-    h += `<div class="card pl-sec"><div class="filters pl-builder"><label class="lbl">X axis <select class="ctl sm" data-act-change="pl-ax" data-k="x">${P.X_AXES.map(([k, l]) => `<option value="${k}" ${ax.x === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label class="lbl">Y axis <select class="ctl sm" data-act-change="pl-ax" data-k="y"><option value="count" ${ax.y === "count" ? "selected" : ""}>Task count</option><option value="points" ${ax.y === "points" ? "selected" : ""}>Points sum</option></select></label>
-      <label class="lbl">Project <select class="ctl sm" data-act-change="pl-ax" data-k="scope"><option value="">All projects</option>${activeProjects().map(p => `<option value="${p.id}" ${ax.scope === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>`;
+    let h = `<div class="pl-tiles">${tiles.map(([l, n, g]) => `<div class="card pl-tile">${g ? `<i class="pl-dot" style="background:${P.groupInfo(g).color}"></i>` : ""}<span class="pl-small muted">${esc(I7s(l))}</span><b class="mono">${n}</b></div>`).join("")}</div>`;
+    h += `<p class="pl-small muted">${esc(I7s("Tasks in projects with workflow states use their state group. Others map from their GTD status: Someday is Backlog, Inbox is Unstarted, Next and Waiting are Started, Done is Completed."))}</p>`;
+    const xl = (P.X_AXES.find(x => x[0] === ax.x) || P.X_AXES[0])[1]; const yl = ax.y === "points" ? I7s("Estimate points") : I7s("Tasks"); const xl_ = I7s(xl);
+    h += `<div class="card pl-sec"><div class="filters pl-builder"><label class="lbl">${esc(I7s("X axis"))} <select class="ctl sm" data-act-change="pl-ax" data-k="x">${P.X_AXES.map(([k, l]) => `<option value="${k}" ${ax.x === k ? "selected" : ""}>${esc(I7s(l))}</option>`).join("")}</select></label>
+      <label class="lbl">${esc(I7s("Y axis"))} <select class="ctl sm" data-act-change="pl-ax" data-k="y"><option value="count" ${ax.y === "count" ? "selected" : ""}>${esc(I7s("Task count"))}</option><option value="points" ${ax.y === "points" ? "selected" : ""}>${esc(I7s("Points sum"))}</option></select></label>
+      <label class="lbl">${esc(I7s("Project"))} <select class="ctl sm" data-act-change="pl-ax" data-k="scope"><option value="">${esc(I7s("All projects"))}</option>${activeProjects().map(p => `<option value="${p.id}" ${ax.scope === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>`;
     const data = P.chartData(scope, ax.x, ax.y, chartLookups()).filter(d => ax.y !== "points" || d.value);
-    h += data.length ? barChartSVG(data, yl, xl) + `<p class="pl-small muted">${data.length} ${data.length === 1 ? "bar" : "bars"} · hover a bar for its value.</p>` : `<p class="muted">Nothing to chart for this combination yet.${ax.y === "points" ? " Set up estimates in a project's settings and give tasks points." : ""}</p>`;
+    h += data.length ? barChartSVG(data.map(d => Object.assign({}, d, { label: I7s(d.label) })), yl, xl_) + `<p class="pl-small muted">${esc(I7("barsHover", "{count, plural, one {# bar} other {# bars}} · hover a bar for its value.", { count: data.length }))}</p>` : `<p class="muted">${esc(I7s("Nothing to chart for this combination yet."))}${ax.y === "points" ? " " + esc(I7s("Set up estimates in a project's settings and give tasks points.")) : ""}</p>`;
     return h + `</div>`;
   };
   ACT["pl-ax"] = el => { ui().ax[el.dataset.k] = el.value; renderBody(); };
 
   /* ---------- 8. stickies ---------- */
   const STICKY_COLORS = ["#F5C443", "#7CB7F5", "#7FD19B", "#F59EB8", "#B9A3F2", "#BDBDBD"];
-  ROUTES.push(r => r === "stickies" ? { kind: "pl-stickies", title: "Stickies", sub: "Quick notes that aren't tasks.", noQuickAdd: true, actions: `<button class="btn primary" data-act="pl-st-add">${ic("plus")}Add sticky</button>` } : null);
+  ROUTES.push(r => r === "stickies" ? { kind: "pl-stickies", title: "Stickies", sub: I7s("Quick notes that aren't tasks."), noQuickAdd: true, actions: `<button class="btn primary" data-act="pl-st-add">${ic("plus")}${esc(I7s("Add sticky"))}</button>` } : null);
   const sortedStickies = () => stickies().slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   function filterStickies(q) {
     ui().stickyQ = q; const w = q.trim().toLowerCase();
@@ -766,13 +766,13 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   }
   BODY["pl-stickies"] = () => {
     const list = sortedStickies(); const q = (ui().stickyQ || "").trim().toLowerCase();
-    let h = `<div class="filters"><input class="ctl" id="pl-sticky-q" placeholder="Search stickies by title…" value="${esc(ui().stickyQ || "")}" aria-label="Search stickies"></div>`;
+    let h = `<div class="filters"><input class="ctl" id="pl-sticky-q" placeholder="${esc(I7s("Search stickies by title…"))}" value="${esc(ui().stickyQ || "")}" aria-label="${esc(I7s("Search stickies"))}"></div>`;
     if (!list.length) return h + emptyHTML("sticky", "No stickies yet", "Jot down a thought, a snippet or a reminder that doesn't need to be a task.");
     h += `<div class="pl-stickies">${list.map((s, i) => `<div class="pl-sticky" style="--sc:${esc(s.color || STICKY_COLORS[0])}" data-sticky="${s.id}" data-title="${esc((s.title || "").toLowerCase())}" ${q && !(s.title || "").toLowerCase().includes(q) ? "hidden" : ""}>
-      <input class="pl-st-title" maxlength="100" value="${esc(s.title || "")}" placeholder="Title" data-act-change="pl-st-title" data-v="${s.id}" aria-label="Sticky title">
-      <textarea class="pl-st-body" rows="4" placeholder="Write a note…" data-act-change="pl-st-body" data-v="${s.id}" aria-label="Sticky note">${esc(s.body || "")}</textarea>
+      <input class="pl-st-title" maxlength="100" value="${esc(s.title || "")}" placeholder="Title" data-act-change="pl-st-title" data-v="${s.id}" aria-label="${esc(I7s("Sticky title"))}">
+      <textarea class="pl-st-body" rows="4" placeholder="${esc(I7s("Write a note…"))}" data-act-change="pl-st-body" data-v="${s.id}" aria-label="${esc(I7s("Sticky note"))}">${esc(s.body || "")}</textarea>
       <div class="pl-st-foot"><span class="pl-swatches">${STICKY_COLORS.map(col => `<button class="pl-sw ${col === s.color ? "on" : ""}" style="background:${col}" data-act="pl-st-color" data-v="${s.id}" data-k="${col}" aria-label="Colour ${col}"></button>`).join("")}</span>
-      <span class="hstack"><button class="icon-btn sm" data-act="pl-st-move" data-v="${s.id}" data-k="-1" ${i === 0 ? "disabled" : ""} aria-label="Move earlier">${ic("up")}</button><button class="icon-btn sm" data-act="pl-st-move" data-v="${s.id}" data-k="1" ${i === list.length - 1 ? "disabled" : ""} aria-label="Move later">${ic("arrowd")}</button><button class="icon-btn sm" data-act="pl-st-del" data-v="${s.id}" aria-label="Delete sticky">${ic("trash")}</button></span></div></div>`).join("")}</div>`;
+      <span class="hstack"><button class="icon-btn sm" data-act="pl-st-move" data-v="${s.id}" data-k="-1" ${i === 0 ? "disabled" : ""} aria-label="${esc(I7s("Move earlier"))}">${ic("up")}</button><button class="icon-btn sm" data-act="pl-st-move" data-v="${s.id}" data-k="1" ${i === list.length - 1 ? "disabled" : ""} aria-label="${esc(I7s("Move later"))}">${ic("arrowd")}</button><button class="icon-btn sm" data-act="pl-st-del" data-v="${s.id}" aria-label="${esc(I7s("Delete sticky"))}">${ic("trash")}</button></span></div></div>`).join("")}</div>`;
     return h;
   };
   const stickyById = id => stickies().find(s => s.id === id);
@@ -828,7 +828,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
       (projectStates(t.projectId) || []).forEach(s => { if (s.id !== t.state) add("Contextual", `Set state: ${s.name}`, () => setTaskState(t.id, s.id), nm); });
       prioChoices().forEach(([v, l]) => { if (v !== (t.priority || 0)) add("Contextual", `Set priority: ${l}`, () => updateTask(t.id, { priority: v }), nm); });
       add("Contextual", t.focused ? "Remove from Today's Focus" : "Add to Today's Focus", () => toggleFocus(t.id), nm);
-      add("Contextual", "Copy task ID", () => { const p = S.projects[t.projectId]; const id = p && p.identifier && t.num ? `${p.identifier}-${t.num}` : t.id; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(id)).then(() => toast(`Copied ${id}`), () => toast(`Task ID: ${id}`)); }, nm);
+      add("Contextual", I7s("Copy task ID"), () => { const p = S.projects[t.projectId]; const id = p && p.identifier && t.num ? `${p.identifier}-${t.num}` : t.id; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(id)).then(() => toast(I7("t.Copied", "Copied {s}", { s: id })), () => toast(I7("t.TaskID", "Task ID: {id}", { id: id }))); }, nm);
       activeProjects().filter(p => p.id !== t.projectId).forEach(p => add("Contextual", `Move to project: ${p.name}`, () => updateTask(t.id, { projectId: p.id }), nm));
     }
     const seen = new Set();
@@ -836,20 +836,21 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     BASE_ROUTES.forEach(([r, l]) => nav(r, l));
     NAV_EXTRA.forEach(x => nav(x.route, x.label));
     activeProjects().forEach(p => nav("project-" + p.id, p.name, "Project"));
-    (S.settings.filters || []).forEach(f => nav("filter-" + f.id, f.name, "Filter"));
-    cycles().filter(c => !c.archivedAt).forEach(c => nav("cycle-" + c.id, c.name, "Cycle · " + P.cycleStatusLabel(c, today())));
+    (S.settings.filters || []).forEach(f => nav("filter-" + f.id, f.name, I7s("Filter")));
+    cycles().filter(c => !c.archivedAt).forEach(c => nav("cycle-" + c.id, c.name, I7s("Cycle · ") + P.cycleStatusLabel(c, today())));
     modules().filter(m => !m.archivedAt).forEach(m => nav("module-" + m.id, m.name, "Module"));
-    add("Create", "New task", () => { const m = routeMeta(S.route); if (!m || m.noQuickAdd || !$("#qa")) go("inbox"); setTimeout(() => { const q = $("#qa"); if (q) q.focus(); }, 30); }, "Focus quick add");
+    add("Create", I7s("New task"), () => { const m = routeMeta(S.route); if (!m || m.noQuickAdd || !$("#qa")) go("inbox"); setTimeout(() => { const q = $("#qa"); if (q) q.focus(); }, 30); }, I7s("Focus quick add"));
     add("Create", "New project", () => callAct("new-project"));
-    add("Create", "New cycle", () => ACT["pl-cycle-new"](), "n c");
-    add("Create", "New module", () => moduleModal(null), "n m");
+    add("Create", I7s("New cycle"), () => ACT["pl-cycle-new"](), "n c");
+    add("Create", I7s("New module"), () => moduleModal(null), "n m");
     add("Create", "New filter", () => callAct("new-filter"));
-    add("Create", "New sticky", () => { go("stickies"); ACT["pl-st-add"](); });
+    add("Create", I7s("New sticky"), () => { go("stickies"); ACT["pl-st-add"](); });
+    (window.PAL_EXTRA || []).forEach(x => { try { add(x.group || "Help", typeof x.label === "function" ? x.label() : x.label, x.run, typeof x.hint === "function" ? x.hint() : x.hint); } catch (e) {} }); // extra commands (e.g. Quick tour, js/wave7-ui.js)
     return items;
   }
   function palFilter(q) {
     if (typeof palScopedItems === "function") { const sc = palScopedItems(q); if (sc) return sc; } // scoped search (+project *label …), js/ui-sp-vik.js
-    const groups = ["Contextual", "Navigate", "Create", "Tasks"]; const lim = q.trim() ? 8 : 6;
+    const groups = ["Contextual", "Commands", "Navigate", "Create", "Help", "Tasks"]; /* "Commands": plug-in commands (js/wave7-data.js) */ const lim = q.trim() ? 8 : 6;
     let scored = palAll().map(it => Object.assign(it, { score: P.fuzzyScore(q, it.label + " " + it.hint) })).filter(it => it.score > 0);
     const wsHint = t => { const n = typeof wsTaskHint === "function" ? wsTaskHint(t) : ""; return n ? " · " + n : ""; }; // js/org-extra.js: "Search all workspaces"
     if (q.trim()) (typeof wsSearchTasks === "function" ? wsSearchTasks() : all()).filter(t => !isDoneStatus(t) || q.length > 2).forEach(t => { const s = P.fuzzyScore(q, t.title); if (s >= 300) scored.push({ group: "Tasks", label: t.title, hint: STATUS[t.status] + wsHint(t), score: s, run: () => openDrawer(t.id) }); });
@@ -861,14 +862,14 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     const box = document.getElementById("pl-pal-list"); if (!box) return;
     PAL = palFilter(q); const u = ui(); u.palSel = Math.max(0, Math.min(PAL.length - 1, u.palSel || 0));
     let g = null, h = "";
-    PAL.forEach((it, i) => { if (it.group !== g) { g = it.group; h += `<div class="pl-pal-g">${esc(g)}</div>`; } h += `<button class="pl-pal-item ${i === u.palSel ? "on" : ""}" role="option" aria-selected="${i === u.palSel}" data-act="pl-pal-run" data-v="${i}"><span>${esc(it.label)}</span>${it.hint ? `<span class="muted pl-small">${esc(it.hint)}</span>` : ""}</button>`; });
-    box.innerHTML = h || `<p class="muted pad">No matches. Try another word.</p>`;
+    PAL.forEach((it, i) => { if (it.group !== g) { g = it.group; h += `<div class="pl-pal-g">${esc(I7s(g))}</div>`; } h += `<button class="pl-pal-item ${i === u.palSel ? "on" : ""}" role="option" aria-selected="${i === u.palSel}" data-act="pl-pal-run" data-v="${i}"><span>${esc(it.label)}</span>${it.hint ? `<span class="muted pl-small">${esc(it.hint)}</span>` : ""}</button>`; });
+    box.innerHTML = h || `<p class="muted pad">${esc(I7s("No matches. Try another word."))}</p>`;
     const on = box.querySelector(".pl-pal-item.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
   }
   function palRun(i) { const it = PAL[i]; if (!it) return; closeModal(); try { it.run(); } catch (e) { console.error(e); toast("That command didn't work. Try again."); } }
   function openPalette() {
     ui().palSel = 0;
-    openModal(`<div class="pl-pal"><input id="pl-pal-q" class="ctl" placeholder="Type a command, a page or a task…" aria-label="Command palette" autocomplete="off" role="combobox" aria-controls="pl-pal-list" aria-expanded="true"><div id="pl-pal-list" class="pl-pal-list" role="listbox"></div><p class="muted pl-small pl-pal-foot">↑ ↓ to move · Enter to run · Esc to close</p>${typeof wsPalToggleHTML === "function" ? wsPalToggleHTML() : ""}</div>`);
+    openModal(`<div class="pl-pal"><input id="pl-pal-q" class="ctl" placeholder="${esc(I7s("Type a command, a page or a task…"))}" aria-label="Command palette" autocomplete="off" role="combobox" aria-controls="pl-pal-list" aria-expanded="true"><div id="pl-pal-list" class="pl-pal-list" role="listbox"></div><p class="muted pl-small pl-pal-foot">${esc(I7s("↑ ↓ to move · Enter to run · Esc to close"))}</p>${typeof wsPalToggleHTML === "function" ? wsPalToggleHTML() : ""}</div>`);
     const md = $("#modalWrap .modal"); if (md) md.classList.add("pl-pal-modal");
     palRender("");
   }

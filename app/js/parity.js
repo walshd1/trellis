@@ -34,7 +34,7 @@ function pxErr(e, server, what) {
     case "selection_required": return e.message && !e.server ? String(e.message) : `You have more than one ${server} connector. Choose one when claude.ai asks, then try again.`;
     case "tool_error": return `${server} reported a problem: ${String((e && e.message) || "no details").slice(0, 200)}`;
     case "server_unavailable": return `${server} didn't answer in time. Wait a moment and try again.`;
-    case "cancelled": return "The request was cancelled.";
+    case "cancelled": return I7s("The request was cancelled.");
     default: return `Couldn't reach ${server}${c ? ` (${c})` : ""}. Try again in a moment.`;
   }
 }
@@ -56,13 +56,13 @@ function pxSyncHTML() {
     <div class="fl-grid"><label>Sync with<select class="ctl" data-act-change="px-sync-provider" aria-label="Sync with">${opts}</select></label>
     <label>This device's name<input class="ctl" data-act-change="px-sync-devname" value="${esc(devName)}" maxlength="40"></label></div>`;
   if (cur && cur.settingsHTML) { try { h += cur.settingsHTML(); } catch (e) {} }
-  if (cur && cur.id === "gdrive") h += `<p class="muted" style="margin:0;font-size:12px">Uses your Google Drive connector in claude.ai. Trellis only reads and writes files named <span class="mono">trellis-sync-…json</span>.</p>`;
+  if (cur && cur.id === "gdrive") h += `<p class="muted" style="margin:0;font-size:12px">${esc(I7s("Uses your Google Drive connector in claude.ai. Trellis only reads and writes files named"))} <span class="mono">trellis-sync-…json</span>.</p>`;
   h += pxEncHTML(cur);
   h += `<div class="fl-inline"><button type="button" class="btn primary" data-act="px-sync-now" ${dis}>${ic("review")}${PX.syncBusy ? "Syncing…" : "Sync now"}</button>
     <label class="switch"><input type="checkbox" data-act-change="px-sync-auto" ${cfg.auto ? "checked" : ""}><span>Sync automatically while open<div class="sub">Every 5 minutes while this page is visible, after you've synced once since opening it.</div></span></label></div>`;
   h += pxMsg(PX.syncMsg, PX.syncKind);
   h += `<div class="px-kv"><span>Last synced</span><b>${cfg.lastSyncAt ? esc(pxWhen(cfg.lastSyncAt)) : esc(pxT("sync.never"))}</b>`;
-  if (st) h += `<span>Last result</span><b>${esc(pxT("sync.result", { added: st.added || 0, updated: st.updated || 0, removed: st.removed || 0 }))} · ${esc(pxT("sync.conflicts", { count: st.conflicts || 0 }))}</b>`;
+  if (st) h += `<span>${esc(I7s("Last result"))}</span><b>${esc(pxT("sync.result", { added: st.added || 0, updated: st.updated || 0, removed: st.removed || 0 }))} · ${esc(pxT("sync.conflicts", { count: st.conflicts || 0 }))}</b>`;
   h += `</div>`;
   h += pxSyncHistoryHTML();
   if (devs.length) h += `<div class="px-devs"><div class="lbl">Other devices (${esc(pxT("sync.devices", { count: devs.length }))})</div>${devs.map(d => `<div class="px-dev">${ic("people", "i mini")}<span>${esc(d.deviceName || d.deviceId)}</span><span class="muted">last seen ${esc(pxWhen(d.savedAt || Date.parse(d.modifiedTime || "")) || "unknown")}</span></div>`).join("")}</div>`;
@@ -279,9 +279,9 @@ if (typeof window !== "undefined" && window.claude && typeof window.claude.use =
 function dictationBtnHTML(target) {
   if (!DICT.ns || DICT.hidden) return "";
   const on = DICT.target === target && DICT.state !== "idle";
-  return `<button type="button" class="icon-btn dict-btn ${on ? "on" : ""}" data-act="px-dict" data-v="${target}" aria-pressed="${on}" aria-label="${on ? "Stop dictation" : "Dictate"}" title="${on ? "Stop dictation" : "Dictate"}">${pxIc(PX_MIC)}</button>`;
+  return `<button type="button" class="icon-btn dict-btn ${on ? "on" : ""}" data-act="px-dict" data-v="${target}" aria-pressed="${on}" aria-label="${on ? I7s("Stop dictation") : I7s("Dictate")}" title="${on ? I7s("Stop dictation") : I7s("Dictate")}">${pxIc(PX_MIC)}</button>`;
 }
-function pxDictButtons() { $$(".dict-btn").forEach(b => { const on = DICT.target === b.dataset.v && DICT.state !== "idle"; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", on ? "Stop dictation" : "Dictate"); }); if (DICT.hidden) $$(".dict-btn").forEach(b => b.remove()); }
+function pxDictButtons() { $$(".dict-btn").forEach(b => { const on = DICT.target === b.dataset.v && DICT.state !== "idle"; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", on ? I7s("Stop dictation") : I7s("Dictate")); }); if (DICT.hidden) $$(".dict-btn").forEach(b => b.remove()); }
 function pxDictInject() {
   const f = $("#qaForm"); if (!f || f.querySelector(".dict-btn")) return;
   const html = dictationBtnHTML("qa"); if (!html) return;
@@ -320,7 +320,7 @@ ACT["px-dict"] = (el, e, c) => {
   pxDictButtons();
   Promise.resolve(p).catch(err => {
     const code = err && err.code;
-    if (code === "not_granted" || code === "unavailable") { DICT.hidden = true; toast(code === "not_granted" ? "Dictation is off for this page. You can turn it on from the page's permissions." : "Dictation isn't available here."); }
+    if (code === "not_granted" || code === "unavailable") { DICT.hidden = true; toast(code === "not_granted" ? I7s("Dictation is off for this page. You can turn it on from the page's permissions.") : I7s("Dictation isn't available here.")); }
     else if (code === "rate_limited") toast("Too many dictations right now. Try again in a moment.");
     else if (code === "upstream_error") toast("The microphone or speech service failed. Try again.");
     DICT.target = null; pxDictButtons();
@@ -398,12 +398,12 @@ const GMAIL = "Gmail";
 const pxEmailCfg = () => Object.assign({ labelId: "", labelName: "", removeLabel: false }, S.settings.emailCapture || {});
 function pxEmailHTML() {
   const c = pxEmailCfg(); const labels = PX.labels;
-  const sel = labels ? `<select class="ctl" data-act-change="px-email-label" aria-label="Gmail label"><option value="">Choose a label</option>${labels.map(l => `<option value="${esc(l.labelId)}" ${l.labelId === c.labelId ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`
-    : `<span class="mono">${c.labelName ? esc(c.labelName) : "No label chosen"}</span>`;
-  return `<p class="muted" style="margin:0;font-size:12px">Label emails in Gmail (for example “Trellis”), then import them here as Inbox tasks. Each thread is imported once, with the sender, date, the start of the message and a link back to Gmail.</p>
-    <div class="fl-inline"><label class="lbl">Label ${sel}</label><button type="button" class="btn sm" data-act="px-email-labels" ${PX.emailBusy ? "disabled" : ""}>${ic("tag")}${labels ? "Reload labels" : "Load my labels"}</button></div>
-    <label class="switch"><input type="checkbox" data-act-change="px-email-remove" ${c.removeLabel ? "checked" : ""}><span>Remove the label after importing<div class="sub">Off by default. When on, Trellis takes the label off each imported thread in Gmail.</div></span></label>
-    <div><button type="button" class="btn primary" data-act="px-email-import" ${PX.emailBusy || !c.labelId ? "disabled" : ""}>${ic("inbox")}${PX.emailBusy ? "Working…" : "Import labelled emails"}</button></div>${pxMsg(PX.emailMsg, PX.emailKind)}`;
+  const sel = labels ? `<select class="ctl" data-act-change="px-email-label" aria-label="${esc(I7s("Gmail label"))}"><option value="">${esc(I7s("Choose a label"))}</option>${labels.map(l => `<option value="${esc(l.labelId)}" ${l.labelId === c.labelId ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`
+    : `<span class="mono">${c.labelName ? esc(c.labelName) : I7s("No label chosen")}</span>`;
+  return `<p class="muted" style="margin:0;font-size:12px">${esc(I7s("Label emails in Gmail (for example “Trellis”), then import them here as Inbox tasks. Each thread is imported once, with the sender, date, the start of the message and a link back to Gmail."))}</p>
+    <div class="fl-inline"><label class="lbl">${esc(I7("gmailLabel", "Label"))} ${sel}</label><button type="button" class="btn sm" data-act="px-email-labels" ${PX.emailBusy ? "disabled" : ""}>${ic("tag")}${labels ? I7s("Reload labels") : I7s("Load my labels")}</button></div>
+    <label class="switch"><input type="checkbox" data-act-change="px-email-remove" ${c.removeLabel ? "checked" : ""}><span>${esc(I7s("Remove the label after importing"))}<div class="sub">${esc(I7s("Off by default. When on, Trellis takes the label off each imported thread in Gmail."))}</div></span></label>
+    <div><button type="button" class="btn primary" data-act="px-email-import" ${PX.emailBusy || !c.labelId ? "disabled" : ""}>${ic("inbox")}${PX.emailBusy ? "Working…" : I7s("Import labelled emails")}</button></div>${pxMsg(PX.emailMsg, PX.emailKind)}`;
 }
 const pxArr = (p, ...keys) => { if (Array.isArray(p)) return p; if (!p || typeof p !== "object") return []; for (const k of keys) if (Array.isArray(p[k])) return p[k]; return []; };
 ACT["px-email-labels"] = async () => {
@@ -411,7 +411,7 @@ ACT["px-email-labels"] = async () => {
   try {
     const p = await pxCall(GMAIL, "list_labels", {});
     PX.labels = pxArr(p, "labels").filter(l => String(l.labelType || l.type || "").toUpperCase() === "USER").map(l => ({ labelId: String(l.labelId || l.id), name: String(l.name || l.labelId) })).sort((a, b) => a.name.localeCompare(b.name));
-    if (!PX.labels.length) { PX.emailMsg = "No labels of your own yet. Create one in Gmail (for example “Trellis”), then reload."; PX.emailKind = ""; }
+    if (!PX.labels.length) { PX.emailMsg = I7s("No labels of your own yet. Create one in Gmail (for example “Trellis”), then reload."); PX.emailKind = ""; }
   } catch (e) { PX.emailMsg = pxErr(e, GMAIL, "Email capture"); PX.emailKind = "err"; }
   finally { PX.emailBusy = false; pxRefresh(); }
 };
@@ -491,7 +491,7 @@ function pxCalRange() {
   const lo = typeof calMonthStart === "function" ? (calMonthStart() < addDays(d, -7) ? calMonthStart() : addDays(d, -7)) : addDays(d, -7);
   return { lo, hi: addDays(lo, 70) };
 }
-ACT["px-gcal-toggle"] = () => { S.settings.gcalOverlay = !S.settings.gcalOverlay; saveSettings(); if (S.settings.gcalOverlay && !PX.gcal.fetchedAt) PX.gcal.msg = "Click Refresh to load your Google Calendar events."; scheduleRender(); pxRefresh(); };
+ACT["px-gcal-toggle"] = () => { S.settings.gcalOverlay = !S.settings.gcalOverlay; saveSettings(); if (S.settings.gcalOverlay && !PX.gcal.fetchedAt) PX.gcal.msg = I7s("Click Refresh to load your Google Calendar events."); scheduleRender(); pxRefresh(); };
 ACT["px-gcal-refresh"] = async () => {
   if (PX.gcal.busy) return;
   PX.gcal.busy = true; PX.gcal.msg = ""; scheduleRender(); pxRefresh();
@@ -509,7 +509,7 @@ ACT["px-gcal-refresh"] = async () => {
   } catch (e) { PX.gcal.msg = pxErr(e, GCAL_SERVER, "The calendar overlay"); }
   finally { PX.gcal.busy = false; scheduleRender(); pxRefresh(); }
 };
-const pxEvLabel = e => `${e.allDay ? "All day" : fmtTime(e.start.slice(11, 16))} · ${e.title} (${e.source || "Google Calendar"}, read-only)`;
+const pxEvLabel = e => `${e.allDay ? I7s("All day") : fmtTime(e.start.slice(11, 16))} · ${e.title} (${e.source || "Google Calendar"}, ${I7("readOnlyLc", "read-only")})`;
 const pxEvChip = (e, cls = "gc-chip") => `<a class="${cls}" ${e.url ? `href="${esc(e.url)}" target="_blank" rel="noopener noreferrer"` : ""} title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}${e.allDay ? "" : `<span class="tc-ct">${esc(typeof calShort === "function" ? calShort(calMinOf(e.start)) : e.start.slice(11, 16))}</span>`}<span class="gc-n">${esc(e.title)}</span></a>`;
 function pxGcalToolbar() {
   const on = !!S.settings.gcalOverlay; const g = PX.gcal;
@@ -534,7 +534,7 @@ AFTER.push(meta => {
       const sec = root.querySelector(`.tc-ag-day[data-day="${d}"] .list`);
       if (sec) sec.insertAdjacentHTML("beforeend", evs.map(e => pxEvChip(e, "gc-row")).join("")); else missing.push([d, evs]);
     }
-    if (missing.length) root.querySelector(".tc-agenda").insertAdjacentHTML("beforeend", `<section class="gc-day"><div class="lbl">${pxIc(PX_CALIC, "i mini")}Other Google Calendar events</div>${missing.map(([d, evs]) => evs.map(e => `<div class="gc-dated"><span class="muted mono">${esc(fmtDate(d))}</span>${pxEvChip(e, "gc-row")}</div>`).join("")).join("")}</section>`);
+    if (missing.length) root.querySelector(".tc-agenda").insertAdjacentHTML("beforeend", `<section class="gc-day"><div class="lbl">${pxIc(PX_CALIC, "i mini")}${esc(I7s("Other Google Calendar events"))}</div>${missing.map(([d, evs]) => evs.map(e => `<div class="gc-dated"><span class="muted mono">${esc(fmtDate(d))}</span>${pxEvChip(e, "gc-row")}</div>`).join("")).join("")}</section>`);
   } else {
     root.querySelectorAll(".tc-ad[data-cal-drop]").forEach(cell => { const evs = pxEventsOn(cell.dataset.calDrop).filter(e => e.allDay); if (evs.length) cell.insertAdjacentHTML("afterbegin", evs.map(e => pxEvChip(e)).join("")); });
     root.querySelectorAll("[data-cal-col]").forEach(col => {
@@ -563,11 +563,11 @@ SETTINGS_SECTIONS.push(
     const d = S.settings.density || "comfortable";
     return `<div class="fl-grid"><label>${esc(pxT("ix.density"))}<select class="ctl" data-act-change="px-density">${DENSITIES.map(x => `<option value="${x}" ${d === x ? "selected" : ""}>${esc(pxT("density." + x))}</option>`).join("")}</select></label>
       ${typeof ixLangPickerHTML === "function" ? ixLangPickerHTML() : `<label>Language<select class="ctl" data-act-change="px-lang">${(typeof I18n !== "undefined" ? I18n.languages() : [{ code: "en", name: "English" }]).map(l => `<option value="${esc(l.code)}" ${(S.settings.language || "en") === l.code ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>`}</div>
-      <p class="muted" style="margin:0;font-size:12px">Press <span class="kbd">Ctrl+Shift+C</span> (<span class="kbd">⌘⇧C</span> on a Mac) to cycle list density.</p>`;
+      <p class="muted" style="margin:0;font-size:12px">${esc(I7("densityKeys", "Press {keys} ({mac} on a Mac) to cycle list density.", { keys: "\u0001", mac: "\u0002" })).replace("\u0001", '<span class="kbd">Ctrl+Shift+C</span>').replace("\u0002", '<span class="kbd">⌘⇧C</span>')}</p>`;
   } },
-  { id: "ai", title: () => pxT("settings.ai"), html: () => `${CAP.sample ? "" : `<p class="muted" style="margin:0;font-size:12px">AI features appear when this page can ask Claude (open it in claude.ai).</p>`}
-    <label class="switch"><input type="checkbox" data-act-change="px-ai-suggest" ${S.settings.aiSuggest ? "checked" : ""} ${CAP.sample ? "" : "disabled"}><span>Suggest while typing<div class="sub">After you pause in quick add, suggest contexts, tags and a time estimate from the ones you already use. Nothing is applied until you click a suggestion.</div></span></label>
-    ${DICT.ns && !DICT.hidden ? `<label class="switch"><input type="checkbox" data-act-change="px-dict-smart" ${S.settings.dictSmart ? "checked" : ""}><span>Smart parse dictation<div class="sub">When you stop dictating into quick add, add the task straight away, reading dates, projects and priority from what you said.</div></span></label>` : ""}` },
+  { id: "ai", title: () => pxT("settings.ai"), html: () => `${CAP.sample ? "" : `<p class="muted" style="margin:0;font-size:12px">${esc(I7s("AI features appear when this page can ask Claude (open it in claude.ai)."))}</p>`}
+    <label class="switch"><input type="checkbox" data-act-change="px-ai-suggest" ${S.settings.aiSuggest ? "checked" : ""} ${CAP.sample ? "" : "disabled"}><span>${esc(I7s("Suggest while typing"))}<div class="sub">${esc(I7s("After you pause in quick add, suggest contexts, tags and a time estimate from the ones you already use. Nothing is applied until you click a suggestion."))}</div></span></label>
+    ${DICT.ns && !DICT.hidden ? `<label class="switch"><input type="checkbox" data-act-change="px-dict-smart" ${S.settings.dictSmart ? "checked" : ""}><span>${esc(I7s("Smart parse dictation"))}<div class="sub">${esc(I7s("When you stop dictating into quick add, add the task straight away, reading dates, projects and priority from what you said."))}</div></span></label>` : ""}` },
   { id: "email", title: () => pxT("settings.email"), html: pxEmailHTML },
   { id: "gcal", title: () => pxT("settings.gcal"), html: pxGcalSettingsHTML },
 );

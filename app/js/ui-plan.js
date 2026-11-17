@@ -347,7 +347,7 @@ BODY.forecast = () => {
   let strip = cell("past", "!", PN("plan.pastDue", "Past"), F.past.length, F.past.length ? [`${F.past.length} due`] : [], F.past.length ? "fc-over" : "");
   for (let i = 0; i < FC_DAYS; i++) {
     const d = addDays(F.T, i); const x = F.day(d); const dt = parseYmd(d);
-    const parts = [x.due.length && `${x.due.length} due`, x.planned.length && `${x.planned.length} planned`, x.defer.length && `${x.defer.length} defer`, x.repeats.length && `${x.repeats.length} repeat`, x.events.length && `${x.events.length} events`].filter(Boolean);
+    const parts = [x.due.length && I7("fcDue", "{n} due", { n: x.due.length }), x.planned.length && I7("fcPlanned", "{n} planned", { n: x.planned.length }), x.defer.length && I7("fcDefer", "{n} defer", { n: x.defer.length }), x.repeats.length && I7("fcRepeat", "{n} repeat", { n: x.repeats.length }), x.events.length && I7("fcEvents", "{n} events", { n: x.events.length })].filter(Boolean);
     strip += cell(d, String(dt.getDate()), i === 0 ? PN("plan.today", "Today") : dt.toLocaleDateString(undefined, { weekday: "short" }), x.due.length + x.planned.length + x.defer.length + x.repeats.length + x.events.length, parts, i === 0 ? "fc-today" : "");
   }
   let h = `<div class="fc-strip-wrap"><div class="fc-strip" role="group" aria-label="${esc(PN("plan.forecastDays", "Days"))}">${strip}</div></div>`;

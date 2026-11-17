@@ -279,7 +279,7 @@ const Importers = (() => {
     };
     return p;
   }
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
+  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many || one + "s"}`);
   function locList(locs) {
     const shown = locs.slice(0, 5).join(", ");
     return locs.length > 5 ? `${shown} (+${locs.length - 5} more)` : shown;

@@ -84,6 +84,11 @@ const STATUS = { inbox: "Inbox", next: "Next action", waiting: "Waiting for", so
 const PALETTE = ["#2C6A55", "#3570C6", "#8E5BB5", "#C2477A", "#CF3E33", "#DA7B12", "#A8901A", "#3F9A8A", "#6B7A72"];
 const ESTIMATES = [5, 10, 15, 30, 60, 120, 180, 240, 300]; // Mindwtr presets (300 = "4hr+")
 const LEVELS = [[0, "Seedling"], [250, "Sprout"], [1000, "Sapling"], [2500, "Climber"], [5000, "Trellis"], [10000, "Canopy"], [25000, "Grove"]];
+/** Growth level name in the UI language (js/i18n.js I7, block i7). */
+const levelLabel = name => (typeof I7 === "function" ? I7("lvl" + name, name) : name);
+/** The three default saved filters keep their stored English names; show them in the UI language until renamed. */
+const DEFAULT_FILTER_NAMES = { "f-quick": ["filterQuick", "Quick wins"], "f-week": ["filterWeek", "Due this week"], "f-low": ["filterLow", "Low energy"] };
+function filterLabel(f) { const d = f && DEFAULT_FILTER_NAMES[f.id]; return d && f.name === d[1] && typeof I7 === "function" ? I7(d[0], d[1]) : (f && f.name) || ""; }
 
 /* Priority: stored on Vikunja's 0–5 scale; displayed in the chosen style */
 const PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"];
@@ -482,7 +487,7 @@ function keepOtherWorkspaces(name, incoming) { return typeof wsCarryOver === "fu
 
 /* ---------- toasts ---------- */
 function toast(msg, undo) {
-  const el = document.createElement("div"); el.className = "toast"; el.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button>${esc(tx("toast.undo"))}</button>` : ""}`;
+  const el = document.createElement("div"); el.className = "toast"; el.innerHTML = `<span>${esc(typeof msg === "string" && typeof I7s === "function" ? I7s(msg) : msg)}</span>${undo ? `<button>${esc(tx("toast.undo"))}</button>` : ""}`;
   if (undo) { S.lastUndo = () => { undo(); el.remove(); }; el.querySelector("button").onclick = () => { undo(); el.remove(); S.lastUndo = null; }; }
   $("#toasts").appendChild(el); setTimeout(() => el.remove(), undo ? 7000 : 3800);
   while ($("#toasts").children.length > 3) $("#toasts").firstChild.remove();

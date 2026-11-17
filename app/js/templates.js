@@ -86,7 +86,7 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
   const liveTask = id => { const t = S.tasks[id]; return t && !t.deletedAt ? t : null; };
   const childrenOf = t => (t.relations || []).filter(r => r.kind === "subtask").map(r => liveTask(r.taskId)).filter(Boolean);
   const routePid = () => { const r = String(S.route || ""); return r.startsWith("project-") ? r.slice(8) : null; };
-  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const plural = (n, w) => (typeof I7p === "function" ? I7p(n, w) : `${n} ${w}${n === 1 ? "" : "s"}`);
   const sumText = tpl => { const s = TP.summary(tpl); return [plural(s.tasks, "task"), s.subs ? plural(s.subs, "subtask") : "", s.steps ? plural(s.steps, "checklist item") : "", s.sections ? plural(s.sections, "section") : "", s.span ? TL("span", "dates span {n} days", { n: s.span }) : ""].filter(Boolean).join(" · "); };
 
   /* ---------- save ---------- */

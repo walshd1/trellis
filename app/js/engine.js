@@ -442,6 +442,9 @@ const Engine = (() => {
     const copy = Object.assign({}, JSON.parse(JSON.stringify(t)), { id: newId(), createdAt: now.getTime(), updatedAt: now.getTime(), comments: [], relations: [], firedKeys: {}, calEvents: {}, focused: false });
     if (isDone(t)) { copy.status = "inbox"; copy.completedAt = null; copy.archivedAt = null; copy.percent = 0; } // Mindwtr: done source → copy in Inbox
     copy.reminders = (copy.reminders || []).map(r => Object.assign({}, r, { id: newId() }));
+    // Mindwtr: file attachments stay with the original (link-type ones are kept); checklist items get fresh ids (w7d A21)
+    copy.attachments = (copy.attachments || []).filter(a => a && a.kind === "link");
+    copy.steps = (copy.steps || []).map(s => Object.assign({}, s, { id: newId() }));
     const [c2, src] = relate(copy, t, "copiedfrom");
     return { copy: c2, source: src };
   }

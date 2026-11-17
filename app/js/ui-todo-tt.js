@@ -23,7 +23,7 @@
   const dayKey = t => (t.due ? dateOf(t.due) : t.planned ? dateOf(t.planned) : null);
   const weekStart = () => (S.settings.weekStart === 0 ? 0 : 1);
   const endOfWeek = d => { const dow = parseYmd(d).getDay(); return addDays(d, 6 - ((dow - weekStart() + 7) % 7)); };
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many}`);
   const shortDate = d => parseYmd(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "tt-pomo": "time", "tt-lists": "general" });
 
@@ -463,7 +463,7 @@
 
   /* Special repeats (TickTick): the forgetting curve (review after 1, 2, 4, 7, 15 and 30 days) and yearly on a lunar date. */
   const EBB = [1, 1, 2, 3, 8, 15]; // gaps between reviews: days 1, 2, 4, 7, 15 and 30 after the first time
-  const lunarMD = d => { try { const p = new Intl.DateTimeFormat("en-u-ca-chinese", { month: "numeric", day: "numeric" }).formatToParts(parseYmd(d)); return (p.find(x => x.type === "month") || {}).value + "/" + (p.find(x => x.type === "day") || {}).value; } catch (e) { return null; } };
+  const lunarMD = d => { if (typeof W7Lunar !== "undefined") { const k = W7Lunar.monthDayKey(d); if (k) return k; } /* w7d: embedded 1900–2100 table, not ICU */ try { const p = new Intl.DateTimeFormat("en-u-ca-chinese", { month: "numeric", day: "numeric" }).formatToParts(parseYmd(d)); return (p.find(x => x.type === "month") || {}).value + "/" + (p.find(x => x.type === "day") || {}).value; } catch (e) { return null; } };
   function lunarNext(d) { const want = lunarMD(d); if (!want) return null; for (let i = 300; i <= 420; i++) { const x = addDays(d, i); if (lunarMD(x) === want) return x; } return null; }
   W.lunarNext = lunarNext;
   DRAWER_SECTIONS.push(t => {

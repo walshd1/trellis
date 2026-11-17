@@ -391,7 +391,7 @@ function spStart(id, opts = {}) {
   const wd = spWorkDay(); if (!wd.s) wd.s = now; wd.e = now;
   SPX.lastActivity = now;
   saveSettings();
-  if (!opts.silent) toast(`Tracking time on “${t.title.slice(0, 40)}”`);
+  if (!opts.silent) toast(I7("t.Trackingtimeon", "Tracking time on “{title}”", { title: t.title.slice(0, 40) }));
   spLive();
   if (typeof window.spStarted === "function") window.spStarted(t.id, opts); // js/wave5-data.js: optional focus session (SP-F06)
 }
@@ -403,7 +403,7 @@ function spStop(opts = {}) {
   if (opts.reason === "break") SPX.breakStart = Date.now();
   if (t) saveTask(t);
   saveSettings(); spLive();
-  if (!opts.silent && t) toast(`Stopped. ${H(spDaySec(t))} on “${t.title.slice(0, 40)}” today.`);
+  if (!opts.silent && t) toast(I7("t.Stoppedontoday", "Stopped. {v} on “{title}” today.", { v: H(spDaySec(t)), title: t.title.slice(0, 40) }));
 }
 function spToggle(id) { const tr = S.settings.tracking; if (tr && (tr.taskId === id || spSubIds(S.tasks[id] || {}).includes(tr.taskId))) spStop(); else spStart(id); }
 function spBoot() {
@@ -426,7 +426,7 @@ function spTick(force) {
     const wd = spWorkDay(); if (!wd.s) wd.s = now; wd.e = now;
     if (st.idleOn && !SPX.idle && !spFocusing() && now - SPX.lastActivity >= Math.max(1, st.idleMin) * 60000) SPX.idle = { start: SPX.lastActivity, credited: true, taskId: tr.taskId };
     if (!SPX.idle) SPX.noBreak += dt;
-    if (st.notifyEstimate && t.estimate && !t.estWarned && spOwnSec(t) >= t.estimate * 60) { t.estWarned = true; persistTask(t); toast(`You've reached the ${fmtEst(t.estimate)} estimate for “${t.title.slice(0, 40)}”.`); }
+    if (st.notifyEstimate && t.estimate && !t.estWarned && spOwnSec(t) >= t.estimate * 60) { t.estWarned = true; persistTask(t); toast(I7("t.Youvereachedtheestimatefor", "You've reached the {v} estimate for “{title}”.", { v: fmtEst(t.estimate), title: t.title.slice(0, 40) })); }
     if (st.breakOn && !SPX.breakAlert && SPX.noBreak >= st.breakMin * 60 && SPX.noBreak >= SPX.snoozeUntil) { SPX.breakAlert = true; if (typeof spBreakAlertFx === "function") spBreakAlertFx(H(SPX.noBreak)); else { chime(); sysNotify("Time for a break", `You've been working for ${H(SPX.noBreak)} without a break.`); } renderAlerts(); }
     if (force || now - SPX.lastSave >= 10000) { SPX.lastSave = now; persistTask(t); persistSettings(); }
   } else if (now - SPX.untrackedSince >= st.breakReset * 60000 && SPX.noBreak) { SPX.noBreak = 0; SPX.breakAlert = false; SPX.snoozeUntil = 0; }
@@ -448,10 +448,10 @@ function spIdleHTML() {
   const i = SPX.idle; const away = Math.max(0, (Date.now() - i.start) / 1000); const ch = S.ui.spIdleChoice || "task";
   const tasks = all().filter(t => isOpen(t)).sort((a, b) => (b.myDay === today()) - (a.myDay === today()) || byDefault(a, b)).slice(0, 40);
   const tid = S.ui.spIdleTask || i.taskId;
-  return `<h2>You were away for <span id="spAway">${H(away)}</span></h2><p class="sub">No activity since ${esc(new Date(i.start).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }))}. How should that time count?</p>
-    <div class="choice-grid">${[["task", "Working on a task", "Keep the time on a task"], ["break", "Taking a break", "Add it to today's breaks"], ["both", "A bit of both", "Split it"], ["skip", "Don't track", "Drop the time"]].map(([k, l, d]) => `<button class="choice ${ch === k ? "on" : ""}" data-act="sp-idle-choice" data-v="${k}" aria-pressed="${ch === k}"><b>${l}</b><span>${d}</span></button>`).join("")}</div>
+  return `<h2>${esc(I7s("You were away for"))} <span id="spAway">${H(away)}</span></h2><p class="sub">No activity since ${esc(new Date(i.start).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }))}. How should that time count?</p>
+    <div class="choice-grid">${[["task", I7s("Working on a task"), I7s("Keep the time on a task")], ["break", I7s("Taking a break"), I7s("Add it to today's breaks")], ["both", I7s("A bit of both"), I7s("Split it")], ["skip", I7s("Don't track"), I7s("Drop the time")]].map(([k, l, d]) => `<button class="choice ${ch === k ? "on" : ""}" data-act="sp-idle-choice" data-v="${k}" aria-pressed="${ch === k}"><b>${l}</b><span>${d}</span></button>`).join("")}</div>
     ${ch === "task" || ch === "both" ? `<label class="lbl" style="display:block;margin-top:10px">Task<select class="ctl" id="spIdleTask" data-act-change="sp-idle-task">${tasks.map(t => `<option value="${t.id}" ${t.id === tid ? "selected" : ""}>${esc(t.title.slice(0, 60))}</option>`).join("")}</select></label>` : ""}
-    ${ch === "both" ? `<label class="lbl" style="display:block;margin-top:10px">Share on the task: <b id="spIdlePct">${S.ui.spIdlePct ?? 50}%</b><input type="range" min="0" max="100" step="5" value="${S.ui.spIdlePct ?? 50}" id="spIdleRange" style="width:100%;accent-color:var(--accent)"></label>` : ""}
+    ${ch === "both" ? `<label class="lbl" style="display:block;margin-top:10px">${esc(I7s("Share on the task:"))} <b id="spIdlePct">${S.ui.spIdlePct ?? 50}%</b><input type="range" min="0" max="100" step="5" value="${S.ui.spIdlePct ?? 50}" id="spIdleRange" style="width:100%;accent-color:var(--accent)"></label>` : ""}
     <div class="row-btns"><button class="btn primary" data-act="sp-idle-ok">Apply</button></div>`;
 }
 function spOpenIdle() { if (!SPX.idle) return; SPX.idleOpen = true; S.ui.spIdleChoice = S.ui.spIdleChoice || "task"; openModal(spIdleHTML()); }
@@ -484,14 +484,14 @@ function spCountdownCheck(now) {
   all().forEach(t => {
     if (!isOpen(t) || !hasTime(t.start)) return;
     const at = Engine.toDate(t.start).getTime(); const key = t.id + "@" + t.start;
-    if (at > now && at - now <= st.countdownMin * 60000 && !SPX.cdSeen[key]) { SPX.cdSeen[key] = true; SPX.countdowns.push({ id: t.id, at, key }); toast(`“${t.title.slice(0, 40)}” starts in ${Math.ceil((at - now) / 60000)} min`); }
+    if (at > now && at - now <= st.countdownMin * 60000 && !SPX.cdSeen[key]) { SPX.cdSeen[key] = true; SPX.countdowns.push({ id: t.id, at, key }); toast(I7("t.startsinmin", "“{title}” starts in {v} min", { title: t.title.slice(0, 40), v: Math.ceil((at - now) / 60000) })); }
   });
   if (SPX.countdowns.length !== before) renderAlerts();
 }
 function spAlertCards() {
   let h = "";
-  if (SPX.breakAlert) h += `<div class="alert sp-break" role="alert"><div class="a-k">${ic("hourglass")}Take a break</div><div>You've been working for <b data-sp-live="nobreak">${H(SPX.noBreak)}</b> without a break.</div><div class="a-btns"><button class="btn sm primary" data-act="sp-brk" data-v="start">Start break</button><button class="btn sm" data-act="sp-brk" data-v="snooze">Snooze ${spc().breakSnooze} min</button><button class="btn sm" data-act="sp-brk" data-v="did">Already did</button></div></div>`;
-  SPX.countdowns.forEach(c => { const t = S.tasks[c.id]; if (!t) return; h += `<div class="alert sp-cd" role="alert"><div class="a-k">${ic("clock")}Starts in <span data-sp-cd="${c.at}">${mmss((c.at - Date.now()) / 1000)}</span></div><div class="a-t">${esc(t.title)}</div><div class="a-btns"><button class="btn sm primary" data-act="sp-cd-start" data-id="${t.id}">${ic("play")}Start now</button><button class="btn sm" data-act="al-open" data-id="${t.id}">Open</button><span style="flex:1"></span><button class="icon-btn" data-act="sp-cd-x" data-v="${esc(c.key)}" aria-label="Dismiss">${ic("x")}</button></div></div>`; });
+  if (SPX.breakAlert) h += `<div class="alert sp-break" role="alert"><div class="a-k">${ic("hourglass")}${esc(I7s("Take a break"))}</div><div>${esc(I7s("You've been working for"))} <b data-sp-live="nobreak">${H(SPX.noBreak)}</b> ${esc(I7s("without a break."))}</div><div class="a-btns"><button class="btn sm primary" data-act="sp-brk" data-v="start">${esc(I7s("Start break"))}</button><button class="btn sm" data-act="sp-brk" data-v="snooze">Snooze ${spc().breakSnooze} min</button><button class="btn sm" data-act="sp-brk" data-v="did">${esc(I7s("Already did"))}</button></div></div>`;
+  SPX.countdowns.forEach(c => { const t = S.tasks[c.id]; if (!t) return; h += `<div class="alert sp-cd" role="alert"><div class="a-k">${ic("clock")}Starts in <span data-sp-cd="${c.at}">${mmss((c.at - Date.now()) / 1000)}</span></div><div class="a-t">${esc(t.title)}</div><div class="a-btns"><button class="btn sm primary" data-act="sp-cd-start" data-id="${t.id}">${ic("play")}${esc(I7s("Start now"))}</button><button class="btn sm" data-act="al-open" data-id="${t.id}">Open</button><span style="flex:1"></span><button class="icon-btn" data-act="sp-cd-x" data-v="${esc(c.key)}" aria-label="Dismiss">${ic("x")}</button></div></div>`; });
   return h;
 }
 renderAlerts = (function (orig) {
@@ -501,7 +501,7 @@ renderAlerts = (function (orig) {
     $$(".alert", el).forEach(card => {
       const done = card.querySelector('[data-act="al-done"]'); if (!done || card.querySelector('[data-act="sp-al-start"]')) return;
       const id = done.dataset.id; const sp = card.querySelector(".a-btns > span");
-      const add = `<button class="btn sm" data-act="sp-al-start" data-id="${id}">${ic("play")}Start</button><button class="btn sm" data-act="sp-al-myday" data-id="${id}">${ic("sun")}My Day</button><button class="btn sm" data-act="sp-al-tomorrow" data-id="${id}">Move to tomorrow</button>`;
+      const add = `<button class="btn sm" data-act="sp-al-start" data-id="${id}">${ic("play")}Start</button><button class="btn sm" data-act="sp-al-myday" data-id="${id}">${ic("sun")}My Day</button><button class="btn sm" data-act="sp-al-tomorrow" data-id="${id}">${esc(I7s("Move to tomorrow"))}</button>`;
       if (sp) sp.insertAdjacentHTML("beforebegin", add); else card.querySelector(".a-btns").insertAdjacentHTML("beforeend", add);
     });
     const extra = spAlertCards(); if (extra) el.insertAdjacentHTML("beforeend", extra);
@@ -515,7 +515,7 @@ ACT["sp-al-tomorrow"] = (el, e, c) => {
   const t = c.task; spDropAlert(c.id); if (!t) return;
   const T1 = addDays(today(), 1); const a = (S.alerts.find(x => x.id === t.id) || {}).at;
   const due = t.due ? T1 + t.due.slice(10) : (a ? T1 + "T" + a.slice(11, 16) : T1);
-  updateTask(t.id, { due }); toast(`Moved to ${fmtWhen(due).toLowerCase()}`);
+  updateTask(t.id, { due }); toast(I7("t.Movedto", "Moved to {v}", { v: fmtWhen(due).toLowerCase() }));
 };
 ACT["sp-cd-start"] = (el, e, c) => { SPX.countdowns = SPX.countdowns.filter(x => x.id !== c.id); spStart(c.id); renderAlerts(); };
 ACT["sp-cd-x"] = (el, e, c) => { SPX.countdowns = SPX.countdowns.filter(x => x.key !== c.v); renderAlerts(); };
@@ -566,7 +566,7 @@ DRAWER_SECTIONS.push(t => {
     <span class="chip">Today <b data-sp-t="${t.id}" data-mode="today">${H(spDaySec(t))}</b></span><span class="chip">Total <b data-sp-t="${t.id}">${H(spTotalSec(t))}</b>${t.estimate ? ` / ${esc(fmtEst(t.estimate))}` : ""}</span></div>
     ${subs.length ? `<div class="muted" style="font-size:12px">Includes ${subs.length} subtask${subs.length > 1 ? "s" : ""}. Starting this task starts its first open subtask.</div>` : ""}
     <div class="hstack"><button class="btn sm" data-act="sp-dur" data-id="${t.id}">${ic("clock")}Duration…</button><button class="btn sm" data-act="sp-focus" data-id="${t.id}">${ic("focus")}Focus session</button></div>
-    ${r ? `<label class="lbl">If you fall behind <select class="ctl sm" data-act-change="sp-behind" data-id="${t.id}">${[["latest", "Only keep the latest occurrence"], ["one", L("spv.repKeepOne")], ["all", "Keep every missed occurrence"], ["wait", "Wait until I complete it"]].map(([v, l]) => `<option value="${v}" ${SP.behindMode(r) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
+    ${r ? `<label class="lbl">If you fall behind <select class="ctl sm" data-act-change="sp-behind" data-id="${t.id}">${[["latest", I7s("Only keep the latest occurrence")], ["one", L("spv.repKeepOne")], ["all", I7s("Keep every missed occurrence")], ["wait", I7s("Wait until I complete it")]].map(([v, l]) => `<option value="${v}" ${SP.behindMode(r) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
   </div></div>`;
 });
 ACT["sp-dur"] = (el, e, c) => spDurDialog(c.id);
@@ -585,11 +585,11 @@ document.addEventListener("keydown", e => {
 function spDurHTML(id) {
   const t = S.tasks[id]; const tsd = spTsd(t); const d = spDay();
   const days = Object.keys(tsd).filter(x => x !== d).sort().reverse();
-  return `<h2>Time for “${esc(t.title.slice(0, 60))}”</h2><p class="sub">Type durations like 1h 30m, 90m, 1.5h or 1:30. Bare numbers up to 8 are hours, larger ones minutes.</p>
-    <div class="stack"><label class="lbl">Estimate<input class="ctl" id="spEst" value="${esc(t.estimate ? SP.fmtHM(t.estimate * 60).replace(/^0h /, "") : "")}" placeholder="e.g. 1h 30m"></label>
-    <label class="lbl">Time spent today (${esc(fmtDate(d))})<input class="ctl" id="spToday" value="${esc(tsd[d] ? H(tsd[d]) : "")}" placeholder="0m"></label>
-    ${days.length ? `<div><div class="lbl">Other days</div><div class="stack" style="gap:6px">${days.map(x => `<div class="hstack"><span style="flex:1">${esc(fmtDate(x))} <span class="muted mono">${x}</span></span><input class="ctl sm" style="width:110px" value="${esc(H(tsd[x]))}" data-act-change="sp-dur-day" data-id="${id}" data-v="${x}" aria-label="Time on ${x}"><button class="icon-btn sm" data-act="sp-dur-del" data-id="${id}" data-v="${x}" aria-label="Delete entry for ${x}">${ic("x")}</button></div>`).join("")}</div></div>` : ""}
-    <div><div class="lbl">Add time for another day</div><div class="hstack"><input type="date" class="ctl sm" id="spAddDay" value="${addDays(d, -1)}" aria-label="Day"><input class="ctl sm" id="spAddDur" placeholder="30m" style="width:100px" aria-label="Duration"><button class="btn sm" data-act="sp-dur-add" data-id="${id}">Add</button></div></div></div>
+  return `<h2>Time for “${esc(t.title.slice(0, 60))}”</h2><p class="sub">${esc(I7s("Type durations like 1h 30m, 90m, 1.5h or 1:30. Bare numbers up to 8 are hours, larger ones minutes."))}</p>
+    <div class="stack"><label class="lbl">Estimate<input class="ctl" id="spEst" value="${esc(t.estimate ? SP.fmtHM(t.estimate * 60).replace(/^0h /, "") : "")}" placeholder="${esc(I7s("e.g. 1h 30m"))}"></label>
+    <label class="lbl">Time spent today (${esc(fmtDate(d))})<input class="ctl" id="spToday" value="${esc(tsd[d] ? H(tsd[d]) : "")}" placeholder="${esc(I7s("0m"))}"></label>
+    ${days.length ? `<div><div class="lbl">${esc(I7s("Other days"))}</div><div class="stack" style="gap:6px">${days.map(x => `<div class="hstack"><span style="flex:1">${esc(fmtDate(x))} <span class="muted mono">${x}</span></span><input class="ctl sm" style="width:110px" value="${esc(H(tsd[x]))}" data-act-change="sp-dur-day" data-id="${id}" data-v="${x}" aria-label="Time on ${x}"><button class="icon-btn sm" data-act="sp-dur-del" data-id="${id}" data-v="${x}" aria-label="Delete entry for ${x}">${ic("x")}</button></div>`).join("")}</div></div>` : ""}
+    <div><div class="lbl">${esc(I7s("Add time for another day"))}</div><div class="hstack"><input type="date" class="ctl sm" id="spAddDay" value="${addDays(d, -1)}" aria-label="Day"><input class="ctl sm" id="spAddDur" placeholder="${esc(I7s("30m"))}" style="width:100px" aria-label="${esc(I7s("Duration"))}"><button class="btn sm" data-act="sp-dur-add" data-id="${id}">Add</button></div></div></div>
     <div class="row-btns"><button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" data-act="sp-dur-save" data-id="${id}">Save</button></div>`;
 }
 function spDurDialog(id) { if (!S.tasks[id]) return; openModal(spDurHTML(id)); }
@@ -612,7 +612,7 @@ function spStripHTML(kind) {
   const tr = S.settings.tracking; const t = tr && S.tasks[tr.taskId]; const d = spDay();
   const worked = all().reduce((a, x) => a + (spTsd(x)[d] || 0), 0);
   const rem = SP.estimateRemaining(all().filter(x => x.myDay === today()));
-  const cur = t ? `<button class="sp-cur on" data-act="sp-play" data-id="${t.id}" title="Pause (Y)">${ic("pause")}<span class="sp-cur-t">${esc(t.title)}</span><b class="mono" data-sp-live="cur">${CLK(spDaySec(t))}</b></button>`
+  const cur = t ? `<button class="sp-cur on" data-act="sp-play" data-id="${t.id}" title="${esc(I7s("Pause (Y)"))}">${ic("pause")}<span class="sp-cur-t">${esc(t.title)}</span><b class="mono" data-sp-live="cur">${CLK(spDaySec(t))}</b></button>`
     : `<span class="sp-cur muted">${ic("clock")}Not tracking. Press Y on a task or use its play button.</span>`;
   const counters = kind === "focus" ? (S.settings.counters || []).filter(c => !c.hidden).map(c => `<button class="chip btnchip sp-cchip ${c.isOn ? "on" : ""}" data-act="${c.type === "click" ? "sp-c-inc" : "sp-c-toggle"}" data-v="${c.id}" title="${esc(c.title)}"><span class="sp-cdot" style="background:${esc(c.color || "var(--accent)")}"></span>${esc(c.icon || c.title.slice(0, 2))} <b data-sp-counter="${c.id}">${esc(spCounterVal(c))}</b></button>`).join("") : "";
   return `${cur}<span class="sp-stat">Working today <b data-sp-live="worked">${H(worked)}</b></span><span class="sp-stat">Estimate remaining <b data-sp-live="remaining">${H(rem)}</b></span><span class="sp-stat">Without break <b data-sp-live="nobreak">${H(SPX.noBreak)}</b></span>${counters ? `<span class="sp-counters">${counters}</span>` : ""}`;
@@ -631,7 +631,7 @@ COMPLETE_HOOKS.push((t, next) => {
   const tr = S.settings.tracking; if (!tr || tr.taskId !== t.id) return;
   if (S.settings.autoStartNext) {
     const nxt = all().filter(x => isOpen(x) && x.myDay === today() && x.id !== t.id && x.status !== "reference").sort(byDefault)[0];
-    if (nxt) { spStart(nxt.id, { silent: true }); toast(`Now tracking “${nxt.title.slice(0, 40)}”`); return; }
+    if (nxt) { spStart(nxt.id, { silent: true }); toast(I7("t.Nowtracking", "Now tracking “{title}”", { title: nxt.title.slice(0, 40) })); return; }
   }
   spStop({ silent: true });
 });
@@ -659,18 +659,18 @@ BODY.myday = () => {
   const sec = SP.mydaySections(base, T, nowStr());
   const ss = list => list.sort(byDefault);
   let h = "";
-  if (sec.fromPrev.length) h += groupHTML("From previous days", ss(sec.fromPrev), { key: "md-prev", cls: "overdue", right: `<button class="btn sm" data-act="sp-md-addall" style="margin-left:auto">${ic("plus")}Add all to My Day</button>`, rowOpts: t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }) });
+  if (sec.fromPrev.length) h += groupHTML("From previous days", ss(sec.fromPrev), { key: "md-prev", cls: "overdue", right: `<button class="btn sm" data-act="sp-md-addall" style="margin-left:auto">${ic("plus")}${esc(I7s("Add all to My Day"))}</button>`, rowOpts: t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }) });
   h += sec.main.length ? listHTML(ss(sec.main)) : emptyHTML("sun", "Plan your day", "Add a few tasks you want to finish today. My Day starts fresh every morning.");
   if (sec.later.length) h += groupHTML("Later today", sec.later.sort((a, b) => ([a.start, a.due, a.planned].filter(x => hasTime(x)).sort()[0] || "").localeCompare([b.start, b.due, b.planned].filter(x => hasTime(x)).sort()[0] || "")), { key: "md-later" });
-  if (sec.tomorrow.length) h += `<button class="more-toggle" data-act="sp-md-tomorrow">${ic("plus")}Add ${sec.tomorrow.length} task${sec.tomorrow.length > 1 ? "s" : ""} planned for tomorrow</button>`;
+  if (sec.tomorrow.length) h += `<button class="more-toggle" data-act="sp-md-tomorrow">${ic("plus")}${esc(I7("addTomorrow", "{count, plural, one {Add # task planned for tomorrow} other {Add # tasks planned for tomorrow}}", { count: sec.tomorrow.length }))}</button>`;
   if (sec.done.length) h += groupHTML("Completed", sec.done.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)), { key: "md-done", collapsed: true });
   const sugg = areaFiltered(all()).filter(t => isOpen(t) && t.myDay !== T && (t.status === "next" || t.status === "inbox") && !sec.fromPrev.includes(t) && !sec.tomorrow.includes(t) && !planned(t) && base.some(x => x.id === t.id) && (t.starred || t.priority >= 4 || (t.due && dateOf(t.due) === T))).sort(byDefault).slice(0, 6);
   if (sugg.length) h += `<div class="group"><div class="group-h">Suggestions<span class="n">${sugg.length}</span></div>${listHTML(sugg, t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }))}</div>`;
   return h + onboarding();
 };
 const spAddToDay = list => list.forEach(t => updateTask(t.id, Object.assign({ myDay: today() }, t.status === "inbox" ? { status: "next" } : {})));
-ACT["sp-md-addall"] = e => { const s = SP.mydaySections(areaFiltered(all()), today(), nowStr()); spAddToDay(s.fromPrev); toast(`Added ${s.fromPrev.length} to My Day`); };
-ACT["sp-md-tomorrow"] = () => { const s = SP.mydaySections(areaFiltered(all()), today(), nowStr()); spAddToDay(s.tomorrow); toast(`Added ${s.tomorrow.length} to My Day`); };
+ACT["sp-md-addall"] = e => { const s = SP.mydaySections(areaFiltered(all()), today(), nowStr()); spAddToDay(s.fromPrev); toast(I7("t.AddedtoMyDay", "Added {n} to My Day", { n: s.fromPrev.length })); };
+ACT["sp-md-tomorrow"] = () => { const s = SP.mydaySections(areaFiltered(all()), today(), nowStr()); spAddToDay(s.tomorrow); toast(I7("t.AddedtoMyDay", "Added {n} to My Day", { n: s.tomorrow.length })); };
 /* ---------- routes ---------- */
 NAV_EXTRA.push({ group: "gtd", route: "finish-day", label: "Finish day", icon: "done" });
 NAV_EXTRA.push({ group: "more", route: "worklog", label: "Worklog", icon: "clock" });
@@ -678,12 +678,12 @@ NAV_EXTRA.push({ group: "more", route: "habits", label: "Habits", icon: "chart" 
 NAV_EXTRA.push({ group: "more", route: "boards", label: "Boards", icon: "kanban" });
 const spIsFriday = () => (S.ui.fdWeek != null ? S.ui.fdWeek : new Date().getDay() === 5);
 ROUTES.push(route => {
-  if (route === "finish-day") return { kind: "finish-day", get title() { return spIsFriday() ? "Finish week" : "Finish day"; }, get headKey() { return spIsFriday() ? "w" : "d"; }, sub: parseYmd(today()).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), noQuickAdd: true, actions: `<button class="btn sm" data-act="nav" data-route="sp-settings">${ic("clock")}Time tracking settings</button>` };
-  if (route === "worklog") return { kind: "worklog", title: "Worklog", sub: "Tracked time by year, month, week and day.", noQuickAdd: true, actions: `<button class="btn sm" data-act="sp-export">${ic("copy")}Export</button><button class="btn sm" data-act="nav" data-route="sp-settings">${ic("clock")}Time tracking settings</button>` };
-  if (route === "habits") return { kind: "habits", title: "Habits", sub: "Simple counters, stopwatches and reminders with streaks.", noQuickAdd: true, actions: `<button class="btn sm primary" data-act="sp-c-new">${ic("plus")}New counter</button>` };
-  if (route === "boards") return { kind: "boards", title: "Boards", sub: "Panels filled by rules. Drop a task into a panel to make it match.", noQuickAdd: true, actions: `<button class="btn sm primary" data-act="sp-b-new">${ic("plus")}New board</button>` };
-  if (route.startsWith("board-")) { const b = (S.settings.boards || []).find(x => x.id === route.slice(6)); return b ? { kind: "sp-board", board: b, title: b.title, wide: true, noQuickAdd: true, headKey: b.title, actions: `<button class="btn sm" data-act="sp-b-edit" data-v="${b.id}">${ic("edit")}Edit board</button><button class="btn sm" data-act="nav" data-route="boards">All boards</button>` } : null; }
-  if (route === "sp-settings") return { kind: "sp-settings", title: "Time tracking & focus", sub: "Tracking, idle time, breaks, focus timer and work hours.", noQuickAdd: true };
+  if (route === "finish-day") return { kind: "finish-day", get title() { return spIsFriday() ? I7s("Finish week") : I7s("Finish day"); }, get headKey() { return spIsFriday() ? "w" : "d"; }, sub: parseYmd(today()).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), noQuickAdd: true, actions: `<button class="btn sm" data-act="nav" data-route="sp-settings">${ic("clock")}${esc(I7s("Time tracking settings"))}</button>` };
+  if (route === "worklog") return { kind: "worklog", title: "Worklog", sub: I7s("Tracked time by year, month, week and day."), noQuickAdd: true, actions: `<button class="btn sm" data-act="sp-export">${ic("copy")}Export</button><button class="btn sm" data-act="nav" data-route="sp-settings">${ic("clock")}${esc(I7s("Time tracking settings"))}</button>` };
+  if (route === "habits") return { kind: "habits", title: "Habits", sub: I7s("Simple counters, stopwatches and reminders with streaks."), noQuickAdd: true, actions: `<button class="btn sm primary" data-act="sp-c-new">${ic("plus")}New counter</button>` };
+  if (route === "boards") return { kind: "boards", title: "Boards", sub: I7s("Panels filled by rules. Drop a task into a panel to make it match."), noQuickAdd: true, actions: `<button class="btn sm primary" data-act="sp-b-new">${ic("plus")}New board</button>` };
+  if (route.startsWith("board-")) { const b = (S.settings.boards || []).find(x => x.id === route.slice(6)); return b ? { kind: "sp-board", board: b, title: b.title, wide: true, noQuickAdd: true, headKey: b.title, actions: `<button class="btn sm" data-act="sp-b-edit" data-v="${b.id}">${ic("edit")}Edit board</button><button class="btn sm" data-act="nav" data-route="boards">${esc(I7s("All boards"))}</button>` } : null; }
+  if (route === "sp-settings") return { kind: "sp-settings", title: I7s("Time tracking & focus"), sub: I7s("Tracking, idle time, breaks, focus timer and work hours."), noQuickAdd: true };
   return null;
 });
 AFTER.push(m => {
@@ -709,27 +709,27 @@ BODY["finish-day"] = () => {
   const counters = (S.settings.counters || []);
   const tab = S.ui.fdTab || "review";
   let h = `<div class="card sp-fd-head"><div class="sp-fd-grid">
-    <div><div class="k">Work time</div><div class="hstack"><input type="time" class="ctl sm" value="${spHM(wd.s)}" data-act-change="sp-fd-time" data-v="s" aria-label="Start of work">–<input type="time" class="ctl sm" value="${spHM(wd.e)}" data-act-change="sp-fd-time" data-v="e" aria-label="End of work"></div></div>
-    <div><div class="k">Tasks done</div><div class="v mono">${doneToday.length}<span class="muted"> / ${total}</span></div></div>
-    <div><div class="k">Time worked</div><div class="v mono">${H(sec)}<span class="muted"> / ${H(est)} est.</span></div></div>
-    <div><div class="k">Breaks</div><div class="hstack"><input type="number" min="0" class="ctl sm" style="width:64px" value="${wd.b || 0}" data-act-change="sp-fd-brk" data-v="b" aria-label="Number of breaks"><span class="muted">×</span><input type="number" min="0" class="ctl sm" style="width:72px" value="${Math.round((wd.bt || 0) / 60)}" data-act-change="sp-fd-brk" data-v="bt" aria-label="Break minutes"><span class="muted">min</span></div></div>
-    <div><div class="k">Focus sessions</div><div class="v mono">${sessions.length}<span class="muted"> · ${sessions.reduce((a, s) => a + (s.minutes || 0), 0)} min</span></div></div>
-    ${counters.length ? `<div><div class="k">Counters</div><div class="sp-mini">${counters.map(c => `<span class="chip"><span class="sp-cdot" style="background:${esc(c.color || "var(--accent)")}"></span>${esc(c.title)}: ${esc(spCounterVal(c, d))}</span>`).join("")}</div></div>` : ""}
+    <div><div class="k">${esc(I7s("Work time"))}</div><div class="hstack"><input type="time" class="ctl sm" value="${spHM(wd.s)}" data-act-change="sp-fd-time" data-v="s" aria-label="${esc(I7s("Start of work"))}">–<input type="time" class="ctl sm" value="${spHM(wd.e)}" data-act-change="sp-fd-time" data-v="e" aria-label="${esc(I7s("End of work"))}"></div></div>
+    <div><div class="k">${esc(I7s("Tasks done"))}</div><div class="v mono">${doneToday.length}<span class="muted"> / ${total}</span></div></div>
+    <div><div class="k">${esc(I7s("Time worked"))}</div><div class="v mono">${H(sec)}<span class="muted"> / ${H(est)} est.</span></div></div>
+    <div><div class="k">${esc(I7s("Breaks"))}</div><div class="hstack"><input type="number" min="0" class="ctl sm" style="width:64px" value="${wd.b || 0}" data-act-change="sp-fd-brk" data-v="b" aria-label="${esc(I7s("Number of breaks"))}"><span class="muted">×</span><input type="number" min="0" class="ctl sm" style="width:72px" value="${Math.round((wd.bt || 0) / 60)}" data-act-change="sp-fd-brk" data-v="bt" aria-label="Break minutes"><span class="muted">min</span></div></div>
+    <div><div class="k">${esc(I7s("Focus sessions"))}</div><div class="v mono">${sessions.length}<span class="muted"> · ${sessions.reduce((a, s) => a + (s.minutes || 0), 0)} min</span></div></div>
+    ${counters.length ? `<div><div class="k">${esc(I7s("Counters"))}</div><div class="sp-mini">${counters.map(c => `<span class="chip"><span class="sp-cdot" style="background:${esc(c.color || "var(--accent)")}"></span>${esc(c.title)}: ${esc(spCounterVal(c, d))}</span>`).join("")}</div></div>` : ""}
   </div></div>`;
-  h += `<div class="tabbar" role="tablist">${[["review", "Review tasks"], ["evaluate", "Evaluate"], ["plan", spIsFriday() ? "Plan next week" : "Plan tomorrow"]].map(([k, l]) => `<button role="tab" class="${tab === k ? "on" : ""}" data-act="sp-fd-tab" data-v="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div>`;
+  h += `<div class="tabbar" role="tablist">${[["review", I7s("Review tasks")], ["evaluate", I7s("Evaluate")], ["plan", spIsFriday() ? I7s("Plan next week") : I7s("Plan tomorrow")]].map(([k, l]) => `<button role="tab" class="${tab === k ? "on" : ""}" data-act="sp-fd-tab" data-v="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div>`;
   if (tab === "review") {
     const due = ts.filter(t => t.due && dateOf(t.due) === T);
     const list = [...new Set(worked.concat(due, doneToday))];
-    h += list.length ? spTable(list.map(t => `<tr><td><a href="#" data-act="open" data-id="${t.id}">${esc(t.title)}</a></td><td class="mono">${H(spTsd(t)[d] || 0)}</td><td class="mono">${t.estimate ? esc(fmtEst(t.estimate)) : "–"}</td><td>${isDoneStatus(t) ? "Done" : t.due && dateOf(t.due) === T ? "Due today" : "Worked on"}</td></tr>`), ["Task", "Today", "Estimate", "Status"]) : `<p class="muted">You didn't track time or finish tasks today yet.</p>`;
-    const tags = {}; worked.forEach(t => (t.tags && t.tags.length ? t.tags : ["(no tag)"]).forEach(g => { tags[g] = (tags[g] || 0) + spTsd(t)[d]; }));
-    if (Object.keys(tags).length) h += `<div class="section-t">Time by tag</div>` + spTable(Object.entries(tags).sort((a, b) => b[1] - a[1]).map(([g, s]) => `<tr><td>${g === "(no tag)" ? "<span class='muted'>No tag</span>" : "#" + esc(g)}</td><td class="mono">${H(s)}</td></tr>`), ["Tag", "Time"]);
+    h += list.length ? spTable(list.map(t => `<tr><td><a href="#" data-act="open" data-id="${t.id}">${esc(t.title)}</a></td><td class="mono">${H(spTsd(t)[d] || 0)}</td><td class="mono">${t.estimate ? esc(fmtEst(t.estimate)) : "–"}</td><td>${isDoneStatus(t) ? "Done" : t.due && dateOf(t.due) === T ? I7s("Due today") : I7s("Worked on")}</td></tr>`), ["Task", "Today", "Estimate", "Status"]) : `<p class="muted">${esc(I7s("You didn't track time or finish tasks today yet."))}</p>`;
+    const tags = {}; worked.forEach(t => (t.tags && t.tags.length ? t.tags : [I7s("(no tag)")]).forEach(g => { tags[g] = (tags[g] || 0) + spTsd(t)[d]; }));
+    if (Object.keys(tags).length) h += `<div class="section-t">${esc(I7s("Time by tag"))}</div>` + spTable(Object.entries(tags).sort((a, b) => b[1] - a[1]).map(([g, s]) => `<tr><td>${g === I7s("(no tag)") ? "<span class='muted'>No tag</span>" : "#" + esc(g)}</td><td class="mono">${H(s)}</td></tr>`), ["Tag", "Time"]);
     const wk = spWeekDays(d);
     h += `<div class="section-t">This week</div>` + spTable([`<tr>${wk.map(x => `<td class="mono ${x === d ? "sp-hl" : ""}">${H(ts.reduce((a, t) => a + (spTsd(t)[x] || 0), 0))}</td>`).join("")}</tr>`], wk.map(x => parseYmd(x).toLocaleDateString(undefined, { weekday: "short" })));
   } else if (tab === "evaluate") {
-    h += `<div class="stack"><div><div class="lbl">How much impact did today have?</div><div class="seg">${[1, 2, 3, 4].map(n => `<button class="${met.impact === n ? "on" : ""}" data-act="sp-fd-met" data-k="impact" data-v="${n}">${["Little", "Some", "Good", "Great"][n - 1]}</button>`).join("")}</div></div>
-      <div><div class="lbl">Energy at the end of the day</div><div class="seg">${[1, 2, 3].map(n => `<button class="${met.energy === n ? "on" : ""}" data-act="sp-fd-met" data-k="energy" data-v="${n}">${["Drained", "OK", "Energized"][n - 1]}</button>`).join("")}</div></div>
-      <label class="lbl">Reflection<textarea class="notes" id="spReflect" data-act-change="sp-fd-reflect" placeholder="What went well? What would you change tomorrow?">${esc(met.reflection || "")}</textarea></label>
-      <div><button class="btn sm" data-act="sp-fd-remind">${ic("bell")}Remind me tomorrow</button></div></div>`;
+    h += `<div class="stack"><div><div class="lbl">${esc(I7s("How much impact did today have?"))}</div><div class="seg">${[1, 2, 3, 4].map(n => `<button class="${met.impact === n ? "on" : ""}" data-act="sp-fd-met" data-k="impact" data-v="${n}">${[I7s("Little"), I7s("Some"), I7s("Good"), I7s("Great")][n - 1]}</button>`).join("")}</div></div>
+      <div><div class="lbl">${esc(I7s("Energy at the end of the day"))}</div><div class="seg">${[1, 2, 3].map(n => `<button class="${met.energy === n ? "on" : ""}" data-act="sp-fd-met" data-k="energy" data-v="${n}">${[I7s("Drained"), "OK", I7s("Energized")][n - 1]}</button>`).join("")}</div></div>
+      <label class="lbl">Reflection<textarea class="notes" id="spReflect" data-act-change="sp-fd-reflect" placeholder="${esc(I7s("What went well? What would you change tomorrow?"))}">${esc(met.reflection || "")}</textarea></label>
+      <div><button class="btn sm" data-act="sp-fd-remind">${ic("bell")}${esc(I7s("Remind me tomorrow"))}</button></div></div>`;
   } else {
     if (spIsFriday()) h += spWeekPlanHTML(d);
     else {
@@ -741,15 +741,15 @@ BODY["finish-day"] = () => {
       h += groupHTML("Tomorrow", tom.sort(byDefault), { always: true, emptyText: "Nothing planned for tomorrow yet." });
     }
   }
-  h += `<div class="row-btns" style="justify-content:flex-start;margin-top:18px"><button class="btn primary" data-act="sp-fd-save">${ic("check")}Save and go home</button><button class="btn sm" data-act="sp-fd-week">${spIsFriday() ? "Show day view" : "Finish week view"}</button></div>`;
+  h += `<div class="row-btns" style="justify-content:flex-start;margin-top:18px"><button class="btn primary" data-act="sp-fd-save">${ic("check")}${esc(I7s("Save and go home"))}</button><button class="btn sm" data-act="sp-fd-week">${spIsFriday() ? I7s("Show day view") : I7s("Finish week view")}</button></div>`;
   return h;
 };
 function spWeekPlanHTML(d) {
   const ts = all(); const wk = spWeekDays(d, 5); const next = spWeekDays(addDays(wk[0], 7), 5);
-  let h = `<div class="section-t">This week</div>` + spTable(wk.map(x => `<tr><td>${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "long" }))}</td><td class="mono">${H(Object.values(S.tasks).reduce((a, t) => a + (spTsd(t)[x] || 0), 0))}</td><td class="mono">${Object.values(S.tasks).filter(t => spDoneOn(t, x)).length}</td></tr>`), ["Day", "Worked", "Done"]);
+  let h = `<div class="section-t">This week</div>` + spTable(wk.map(x => `<tr><td>${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "long" }))}</td><td class="mono">${H(Object.values(S.tasks).reduce((a, t) => a + (spTsd(t)[x] || 0), 0))}</td><td class="mono">${Object.values(S.tasks).filter(t => spDoneOn(t, x)).length}</td></tr>`), ["Day", I7s("Worked"), "Done"]);
   const open = ts.filter(t => isOpen(t) && t.status !== "reference" && t.status !== "someday" && ((t.myDay && t.myDay >= wk[0] && t.myDay <= addDays(wk[0], 6)) || (t.due && dateOf(t.due) <= addDays(wk[0], 6))));
-  h += `<div class="section-t">Plan next week</div><p class="muted" style="font-size:12px">Unfinished tasks from this week. Pick a day to move each one.</p>`;
-  h += open.length ? `<div class="list">${open.sort(byDefault).map(t => rowHTML(t, { actions: `<span class="seg sm sp-days">${next.map(x => `<button class="${t.due && dateOf(t.due) === x ? "on" : ""}" data-act="sp-fd-day" data-id="${t.id}" data-v="${x}">${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "short" }))}</button>`).join("")}</span>` })).join("")}</div>` : `<p class="muted">No unfinished tasks this week.</p>`;
+  h += `<div class="section-t">Plan next week</div><p class="muted" style="font-size:12px">${esc(I7s("Unfinished tasks from this week. Pick a day to move each one."))}</p>`;
+  h += open.length ? `<div class="list">${open.sort(byDefault).map(t => rowHTML(t, { actions: `<span class="seg sm sp-days">${next.map(x => `<button class="${t.due && dateOf(t.due) === x ? "on" : ""}" data-act="sp-fd-day" data-id="${t.id}" data-v="${x}">${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "short" }))}</button>`).join("")}</span>` })).join("")}</div>` : `<p class="muted">${esc(I7s("No unfinished tasks this week."))}</p>`;
   h += `<div class="sp-mini" style="margin-top:8px">${next.map(x => `<span class="chip">${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "short" }))}: ${ts.filter(t => isOpen(t) && t.due && dateOf(t.due) === x).length}</span>`).join("")}</div>`;
   return h;
 }
@@ -777,7 +777,7 @@ ACT["sp-fd-move"] = () => {
   const T = today(), T1 = addDays(T, 1);
   const list = all().filter(t => isOpen(t) && t.status !== "reference" && (t.myDay === T || (t.due && dateOf(t.due) === T)));
   list.forEach(t => { const p = {}; if (t.myDay === T) p.myDay = T1; if (t.due && dateOf(t.due) <= T) p.due = T1 + t.due.slice(10); if (!t.due) p.due = T1; updateTask(t.id, p); });
-  toast(`Moved ${list.length} task${list.length === 1 ? "" : "s"} to tomorrow`);
+  toast(I7("t.Movedtasktotomorrow", "{count, plural, one {Moved # task to tomorrow} other {Moved # tasks to tomorrow}}", { count: list.length }));
 };
 ACT["sp-fd-day"] = (el, e, c) => { e.stopPropagation(); const t = c.task; updateTask(t.id, { due: c.v + (t.due ? t.due.slice(10) : ""), myDay: null }); };
 ACT["sp-fd-save"] = () => {
@@ -786,7 +786,7 @@ ACT["sp-fd-save"] = () => {
   done.forEach(t => { t.status = "archived"; t.archivedAt = Date.now(); saveTask(t); });
   spMetrics(d).finished = true; saveSettings();
   const el = document.createElement("div"); el.className = "toast";
-  el.innerHTML = `<span>Day saved. Archived ${done.length} completed task${done.length === 1 ? "" : "s"}.</span><button>View in History</button>`;
+  el.innerHTML = `<span>Day saved. Archived ${done.length} completed task${done.length === 1 ? "" : "s"}.</span><button>${esc(I7s("View in History"))}</button>`;
   el.querySelector("button").onclick = () => { S.ui.histTab = "archived"; go("history"); el.remove(); };
   $("#toasts").appendChild(el); setTimeout(() => el.remove(), 7000);
   S.ui.fdTab = "review"; go("focus");
@@ -806,12 +806,12 @@ BODY.worklog = () => {
       const wd = (S.settings.workDays || {})[D.key];
       return `<div class="sp-wl-day"><div class="sp-wl-dh"><b>${esc(parseYmd(D.key).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }))}</b>${wd && wd.s ? `<span class="muted mono">${spHM(wd.s)}–${spHM(wd.e)}</span>` : ""}<span class="mono">${H(D.total)}</span></div>${D.entries.map(en => {
         const t = S.tasks[en.taskId]; const k = D.key + "|" + en.taskId; const editing = S.ui.wlEdit === k;
-        return `<div class="sp-wl-e ${t && isDoneStatus(t) ? "is-done" : ""}"><a href="#" data-act="open" data-id="${t.id}">${esc(t.title)}</a>${t.status === "archived" ? `<button class="btn sm" data-act="sp-wl-restore" data-id="${t.id}">Restore</button>` : ""}${editing ? `<input class="ctl sm" style="width:90px" value="${esc(H(en.sec))}" data-act-change="sp-wl-set" data-id="${t.id}" data-v="${D.key}" aria-label="Time on ${D.key}" autofocus>` : `<button class="sp-wl-t mono" data-act="sp-wl-edit" data-v="${esc(k)}" title="Edit time">${H(en.sec)}</button>`}</div>`;
+        return `<div class="sp-wl-e ${t && isDoneStatus(t) ? "is-done" : ""}"><a href="#" data-act="open" data-id="${t.id}">${esc(t.title)}</a>${t.status === "archived" ? `<button class="btn sm" data-act="sp-wl-restore" data-id="${t.id}">Restore</button>` : ""}${editing ? `<input class="ctl sm" style="width:90px" value="${esc(H(en.sec))}" data-act-change="sp-wl-set" data-id="${t.id}" data-v="${D.key}" aria-label="Time on ${D.key}" autofocus>` : `<button class="sp-wl-t mono" data-act="sp-wl-edit" data-v="${esc(k)}" title="${esc(I7s("Edit time"))}">${H(en.sec)}</button>`}</div>`;
       }).join("")}</div>`;
     }).join(""))).join(""))).join(""));
   });
   const pt = {}; ts.forEach(t => { const s = spOwnSec(t); if (s) { const p = S.projects[t.projectId]; const k = p ? p.name : "No project"; pt[k] = (pt[k] || 0) + s; } });
-  if (Object.keys(pt).length > 1) h += `<div class="section-t">Time per project</div>` + spTable(Object.entries(pt).sort((a, b) => b[1] - a[1]).map(([k, s]) => `<tr><td>${esc(k)}</td><td class="mono">${H(s)}</td></tr>`), ["Project", "Time"]);
+  if (Object.keys(pt).length > 1) h += `<div class="section-t">${esc(I7s("Time per project"))}</div>` + spTable(Object.entries(pt).sort((a, b) => b[1] - a[1]).map(([k, s]) => `<tr><td>${esc(k)}</td><td class="mono">${H(s)}</td></tr>`), ["Project", "Time"]);
   return h;
 };
 ACT["sp-wl-tog"] = (el, e, c) => { e.preventDefault(); S.ui.wlOpen[c.v] = !S.ui.wlOpen[c.v]; renderBody(); };
@@ -828,15 +828,15 @@ function spExportOpts() { if (!S.ui.spEx) { const T = today(); S.ui.spEx = Objec
 function spExportOutput() { const o = spExportOpts(); const rows = SP.exportRows(spExportData(), o); const cells = SP.formatRows(rows, o); return { text: o.fmt === "csv" ? SP.toCSV(o.cols, cells) : SP.toText(o.cols, cells), n: rows.length }; }
 function spExportHTML() {
   const o = spExportOpts(); const out = spExportOutput();
-  const rnd = (k, l) => `<label class="lbl">${l}<select class="ctl sm" data-act-change="sp-ex" data-k="${k}">${[[0, "No rounding"], [5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"]].map(([v, t]) => `<option value="${v}" ${+o[k] === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
-  return `<h2>Export worklog</h2><p class="sub">${out.n} row${out.n === 1 ? "" : "s"}. Columns in the order you pick them.</p>
+  const rnd = (k, l) => `<label class="lbl">${l}<select class="ctl sm" data-act-change="sp-ex" data-k="${k}">${[[0, I7s("No rounding")], [5, I7s("5 min")], [15, I7s("15 min")], [30, I7s("30 min")], [60, I7s("1 hour")]].map(([v, t]) => `<option value="${v}" ${+o[k] === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
+  return `<h2>${esc(I7s("Export worklog"))}</h2><p class="sub">${out.n} row${out.n === 1 ? "" : "s"}. Columns in the order you pick them.</p>
     <div class="sp-ex-grid"><label class="lbl">From<input type="date" class="ctl sm" value="${o.from || ""}" data-act-change="sp-ex" data-k="from"></label><label class="lbl">To<input type="date" class="ctl sm" value="${o.to || ""}" data-act-change="sp-ex" data-k="to"></label>
     <label class="lbl">Project<select class="ctl sm" data-act-change="sp-ex" data-k="projectId"><option value="">All projects</option>${Object.values(S.projects).filter(p => !p.deletedAt).map(p => `<option value="${p.id}" ${o.projectId === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
-    <label class="lbl">Group by<select class="ctl sm" data-act-change="sp-ex" data-k="groupBy">${[["DATE", "Date"], ["PARENT", "Parent task"], ["TASK", "Task"], ["WORKLOG", "Worklog (no grouping)"]].map(([v, l]) => `<option value="${v}" ${o.groupBy === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-    ${rnd("roundTime", "Round time")}${rnd("roundStart", "Round start")}${rnd("roundEnd", "Round end")}
-    <label class="lbl">Separate tasks by<input class="ctl sm" value="${esc(o.sep)}" data-act-change="sp-ex" data-k="sep"></label>
-    <label class="lbl">Format<select class="ctl sm" data-act-change="sp-ex" data-k="fmt"><option value="csv" ${o.fmt === "csv" ? "selected" : ""}>CSV (semicolon)</option><option value="text" ${o.fmt === "text" ? "selected" : ""}>Plain text</option></select></label></div>
-    <div class="lbl" style="margin-top:8px">Columns</div><div class="hstack" style="flex-wrap:wrap">${SP.COLS.map(c => `<button class="chip btnchip ${o.cols.includes(c) ? "on" : ""}" data-act="sp-ex-col" data-v="${c}">${c}${o.cols.includes(c) ? ` <span class="mono">${o.cols.indexOf(c) + 1}</span>` : ""}</button>`).join("")}</div>
+    <label class="lbl">Group by<select class="ctl sm" data-act-change="sp-ex" data-k="groupBy">${[["DATE", "Date"], ["PARENT", "Parent task"], ["TASK", "Task"], ["WORKLOG", I7s("Worklog (no grouping)")]].map(([v, l]) => `<option value="${v}" ${o.groupBy === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    ${rnd("roundTime", I7s("Round time"))}${rnd("roundStart", I7s("Round start"))}${rnd("roundEnd", I7s("Round end"))}
+    <label class="lbl">${esc(I7s("Separate tasks by"))}<input class="ctl sm" value="${esc(o.sep)}" data-act-change="sp-ex" data-k="sep"></label>
+    <label class="lbl">${esc(I7s("Format"))}<select class="ctl sm" data-act-change="sp-ex" data-k="fmt"><option value="csv" ${o.fmt === "csv" ? "selected" : ""}>${esc(I7s("CSV (semicolon)"))}</option><option value="text" ${o.fmt === "text" ? "selected" : ""}>${esc(I7s("Plain text"))}</option></select></label></div>
+    <div class="lbl" style="margin-top:8px">${esc(I7s("Columns"))}</div><div class="hstack" style="flex-wrap:wrap">${SP.COLS.map(c => `<button class="chip btnchip ${o.cols.includes(c) ? "on" : ""}" data-act="sp-ex-col" data-v="${c}">${c}${o.cols.includes(c) ? ` <span class="mono">${o.cols.indexOf(c) + 1}</span>` : ""}</button>`).join("")}</div>
     <textarea class="notes mono" id="spExOut" readonly style="min-height:140px;margin-top:10px;font-size:12px">${esc(out.text)}</textarea>
     <div class="row-btns"><button class="btn" data-act="close-modal">Close</button>${CAP.downloads ? `<button class="btn" data-act="sp-ex-dl">Download</button>` : ""}<button class="btn primary" data-act="sp-ex-copy">${ic("copy")}Copy</button></div>`;
 }
@@ -864,7 +864,7 @@ function spCounterTick(now) {
     if (c.type === "stopwatch" && !SPX.idle) c.countOnDay[d] = (c.countOnDay[d] || 0) + dt;
     if (c.type === "countdown") {
       c.cdLeft = (c.cdLeft != null ? c.cdLeft : (c.countdownMin || 25) * 60) - dt;
-      if (c.cdLeft <= 0) { c.countOnDay[d] = (c.countOnDay[d] || 0) + 1; c.cdLeft = (c.countdownMin || 25) * 60; chime(); sysNotify(c.title, "Time's up."); toast(`${c.title}: time's up. Counted one.`); saveSettings(); }
+      if (c.cdLeft <= 0) { c.countOnDay[d] = (c.countOnDay[d] || 0) + 1; c.cdLeft = (c.countdownMin || 25) * 60; chime(); sysNotify(c.title, I7s("Time's up.")); toast(I7("t.timesupCountedone", "{title}: time's up. Counted one.", { title: c.title })); saveSettings(); }
     }
   });
   if (now - spCounterSave > 10000) { spCounterSave = now; persistSettings(); }
@@ -880,12 +880,12 @@ BODY.habits = () => {
   if (!cs.length) return emptyHTML("chart", "No counters yet", "Count habits like glasses of water, time on a stopwatch, or a reminder every 30 minutes to stretch.") + `<button class="btn primary" data-act="sp-c-new">${ic("plus")}New counter</button>`;
   return `<div class="sp-cards">${cs.map(c => {
     const st = c.trackStreaks ? SP.streak(c, new Date(), S.settings.startOfNextDay) : null;
-    const main = c.type === "click" ? `<button class="btn primary" data-act="sp-c-inc" data-v="${c.id}">${ic("plus")}1</button><button class="btn sm" data-act="sp-c-dec" data-v="${c.id}" aria-label="Subtract one">−1</button>`
+    const main = c.type === "click" ? `<button class="btn primary" data-act="sp-c-inc" data-v="${c.id}">${ic("plus")}1</button><button class="btn sm" data-act="sp-c-dec" data-v="${c.id}" aria-label="${esc(I7s("Subtract one"))}">−1</button>`
       : `<button class="btn ${c.isOn ? "" : "primary"}" data-act="sp-c-toggle" data-v="${c.id}">${ic(c.isOn ? "pause" : "play")}${c.isOn ? "Stop" : "Start"}</button>`;
     return `<div class="card sp-counter"><div class="sp-c-h"><span class="sp-cbadge" style="background:${esc(c.color || "var(--accent)")}">${esc(c.icon || c.title.slice(0, 2))}</span><b>${esc(c.title)}</b><span style="flex:1"></span><button class="icon-btn sm" data-act="sp-c-edit" data-v="${c.id}" aria-label="Edit ${esc(c.title)}">${ic("edit")}</button><button class="icon-btn sm" data-act="sp-c-del" data-v="${c.id}" aria-label="Delete ${esc(c.title)}">${ic("trash")}</button></div>
-      <div class="sp-c-v"><span class="mono" data-sp-counter="${c.id}">${esc(spCounterVal(c))}</span><span class="muted">${c.type === "countdown" ? (c.isOn ? "until the next reminder" : `every ${c.countdownMin || 25} min · ${(c.countOnDay || {})[spDay()] || 0} today`) : spHabitGoalText(c)}</span></div>
+      <div class="sp-c-v"><span class="mono" data-sp-counter="${c.id}">${esc(spCounterVal(c))}</span><span class="muted">${c.type === "countdown" ? (c.isOn ? I7s("until the next reminder") : `every ${c.countdownMin || 25} min · ${(c.countOnDay || {})[spDay()] || 0} today`) : spHabitGoalText(c)}</span></div>
       ${spHabitInfoHTML(c)}<div class="hstack">${main}<button class="btn sm" data-act="sp-c-note" data-v="${c.id}">${ic("note")}${(c.notes || {})[spDay()] ? "Edit note" : "Note"}</button></div>${spSpark(c)}
-      ${st != null ? `<div class="sp-streak">${ic("bolt")}${st} ${c.streakMode === "weekly" ? "day" + (st === 1 ? "" : "s") + " in weekly streak" : "day streak"}</div>` : ""}</div>`;
+      ${st != null ? `<div class="sp-streak">${ic("bolt")}${st} ${c.streakMode === "weekly" ? "day" + (st === 1 ? "" : "s") + " in weekly streak" : I7s("day streak")}</div>` : ""}</div>`;
   }).join("")}</div>`;
 };
 const spC = id => spCounters().find(c => c.id === id);
@@ -895,16 +895,16 @@ ACT["sp-c-toggle"] = (el, e, c) => { const x = spC(c.v); if (!x) return; x.isOn 
 ACT["sp-c-del"] = (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.innerHTML = `<span style="font-size:12px;color:var(--p1)">Delete?</span>`; setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.innerHTML = ic("trash"); } }, 3000); return; } S.settings.counters = spCounters().filter(x => x.id !== c.v); saveSettings(); };
 function spCounterForm(c) {
   c = c || { id: "", title: "", type: "click", icon: "", color: PALETTE[spCounters().length % PALETTE.length], trackStreaks: false, streakMin: 1, streakMode: "days", streakWeekDays: [1, 2, 3, 4, 5], weeklyTarget: 3, countdownMin: 30 };
-  return `<h2>${c.id ? "Edit counter" : "New counter"}</h2><form class="stack" data-form="sp-c-save" data-v="${c.id}">
-    <label class="lbl">Name<input class="ctl" name="title" value="${esc(c.title)}" required placeholder="Glasses of water"></label>
-    <label class="lbl">Type<select class="ctl" name="type">${[["click", "Click counter"], ["stopwatch", "Stopwatch"], ["countdown", "Repeating reminder (countdown)"]].map(([v, l]) => `<option value="${v}" ${c.type === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-    <div class="hstack"><label class="lbl">Short label<input class="ctl" name="icon" maxlength="3" value="${esc(c.icon || "")}" placeholder="H2O" style="width:80px"></label><label class="lbl">Colour<select class="ctl" name="color">${PALETTE.map(p => `<option value="${p}" ${c.color === p ? "selected" : ""} style="color:${p}">${p}</option>`).join("")}</select></label><label class="lbl">Countdown minutes<input class="ctl" type="number" min="1" name="countdownMin" value="${c.countdownMin || 30}" style="width:90px"></label></div>
-    <label class="switch"><input type="checkbox" name="trackStreaks" ${c.trackStreaks ? "checked" : ""}><span>Track streaks</span></label>
-    <div class="hstack"><label class="lbl">Daily goal (count, or minutes for stopwatches)<input class="ctl" type="number" min="1" name="streakMin" value="${c.streakMin || 1}" style="width:90px"></label><label class="lbl">Unit<input class="ctl" name="unit" maxlength="20" value="${esc(c.unit || "")}" placeholder="glasses" style="width:110px"></label><label class="lbl">Remind at<input class="ctl" type="time" name="remindAt" value="${esc(c.remindAt || "")}" style="width:120px"></label></div>
+  return `<h2>${c.id ? I7s("Edit counter") : I7s("New counter")}</h2><form class="stack" data-form="sp-c-save" data-v="${c.id}">
+    <label class="lbl">Name<input class="ctl" name="title" value="${esc(c.title)}" required placeholder="${esc(I7s("Glasses of water"))}"></label>
+    <label class="lbl">${esc(I7s("Type"))}<select class="ctl" name="type">${[["click", I7s("Click counter")], ["stopwatch", I7s("Stopwatch")], ["countdown", I7s("Repeating reminder (countdown)")]].map(([v, l]) => `<option value="${v}" ${c.type === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <div class="hstack"><label class="lbl">${esc(I7s("Short label"))}<input class="ctl" name="icon" maxlength="3" value="${esc(c.icon || "")}" placeholder="${esc(I7s("H2O"))}" style="width:80px"></label><label class="lbl">Colour<select class="ctl" name="color">${PALETTE.map(p => `<option value="${p}" ${c.color === p ? "selected" : ""} style="color:${p}">${p}</option>`).join("")}</select></label><label class="lbl">Countdown minutes<input class="ctl" type="number" min="1" name="countdownMin" value="${c.countdownMin || 30}" style="width:90px"></label></div>
+    <label class="switch"><input type="checkbox" name="trackStreaks" ${c.trackStreaks ? "checked" : ""}><span>${esc(I7s("Track streaks"))}</span></label>
+    <div class="hstack"><label class="lbl">${esc(I7s("Daily goal (count, or minutes for stopwatches)"))}<input class="ctl" type="number" min="1" name="streakMin" value="${c.streakMin || 1}" style="width:90px"></label><label class="lbl">Unit<input class="ctl" name="unit" maxlength="20" value="${esc(c.unit || "")}" placeholder="${esc(I7s("glasses"))}" style="width:110px"></label><label class="lbl">${esc(I7s("Remind at"))}<input class="ctl" type="time" name="remindAt" value="${esc(c.remindAt || "")}" style="width:120px"></label></div>
     <div class="hstack">
-    <label class="lbl">Streak<select class="ctl" name="streakMode"><option value="days" ${c.streakMode !== "weekly" ? "selected" : ""}>On chosen weekdays</option><option value="weekly" ${c.streakMode === "weekly" ? "selected" : ""}>Days per week</option></select></label>
-    <label class="lbl">Days per week<input class="ctl" type="number" min="1" max="7" name="weeklyTarget" value="${c.weeklyTarget || 3}" style="width:70px"></label></div>
-    <div class="lbl">Scheduled on (reminders and streaks use these days)</div><div class="hstack sp-days">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="chip btnchip"><input type="checkbox" name="wd${d}" ${(c.streakWeekDays || []).includes(d) ? "checked" : ""}>${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]}</label>`).join("")}</div>
+    <label class="lbl">${esc(I7s("Streak"))}<select class="ctl" name="streakMode"><option value="days" ${c.streakMode !== "weekly" ? "selected" : ""}>${esc(I7s("On chosen weekdays"))}</option><option value="weekly" ${c.streakMode === "weekly" ? "selected" : ""}>${esc(I7s("Days per week"))}</option></select></label>
+    <label class="lbl">${esc(I7s("Days per week"))}<input class="ctl" type="number" min="1" max="7" name="weeklyTarget" value="${c.weeklyTarget || 3}" style="width:70px"></label></div>
+    <div class="lbl">${esc(I7s("Scheduled on (reminders and streaks use these days)"))}</div><div class="hstack sp-days">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="chip btnchip"><input type="checkbox" name="wd${d}" ${(c.streakWeekDays || []).includes(d) ? "checked" : ""}>${[I7s("Sun"), I7s("Mon"), I7s("Tue"), I7s("Wed"), I7s("Thu"), I7s("Fri"), I7s("Sat")][d]}</label>`).join("")}</div>
     <div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">Save</button></div></form>`;
 }
 /* Habit scheduling (TickTick): scheduled weekdays, a clock-time reminder, a goal with a unit and a note per day. */
@@ -916,13 +916,13 @@ function spHabitGoalText(c) {
 }
 function spHabitInfoHTML(c) {
   const bits = [];
-  const days = c.streakWeekDays && c.streakWeekDays.length && c.streakWeekDays.length < 7 ? [1, 2, 3, 4, 5, 6, 0].filter(d => c.streakWeekDays.includes(d)).map(d => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]).join(", ") : "";
-  if (days) bits.push(`<span class="chip ${spScheduledOn(c) ? "" : "sp-off"}">${spScheduledOn(c) ? "Due today" : "Not scheduled today"} · ${esc(days)}</span>`);
+  const days = c.streakWeekDays && c.streakWeekDays.length && c.streakWeekDays.length < 7 ? [1, 2, 3, 4, 5, 6, 0].filter(d => c.streakWeekDays.includes(d)).map(d => [I7s("Sun"), I7s("Mon"), I7s("Tue"), I7s("Wed"), I7s("Thu"), I7s("Fri"), I7s("Sat")][d]).join(", ") : "";
+  if (days) bits.push(`<span class="chip ${spScheduledOn(c) ? "" : "sp-off"}">${spScheduledOn(c) ? I7s("Due today") : I7s("Not scheduled today")} · ${esc(days)}</span>`);
   if (c.remindAt) bits.push(`<span class="chip">${ic("bell")}${esc(fmtTime(c.remindAt))}</span>`);
   const note = (c.notes || {})[spDay()];
   return (bits.length ? `<div class="hstack sp-hinfo">${bits.join("")}</div>` : "") + (note ? `<p class="sp-hnote">${esc(note)}</p>` : "");
 }
-ACT["sp-c-note"] = (el, e, c) => { const x = spC(c.v); if (!x) return; openModal(`<h2>Note for ${esc(x.title)}</h2><p class="sub">${esc(fmtDate(spDay()))}</p><form class="stack" data-form="sp-c-note" data-v="${x.id}"><textarea class="ctl" name="note" rows="3" maxlength="1000" placeholder="How did it go?">${esc((x.notes || {})[spDay()] || "")}</textarea><div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">Save note</button></div></form>`); };
+ACT["sp-c-note"] = (el, e, c) => { const x = spC(c.v); if (!x) return; openModal(`<h2>Note for ${esc(x.title)}</h2><p class="sub">${esc(fmtDate(spDay()))}</p><form class="stack" data-form="sp-c-note" data-v="${x.id}"><textarea class="ctl" name="note" rows="3" maxlength="1000" placeholder="${esc(I7s("How did it go?"))}">${esc((x.notes || {})[spDay()] || "")}</textarea><div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">Save note</button></div></form>`); };
 ACT["form:sp-c-note"] = f => { const x = spC(f.dataset.v); if (!x) return; const d = spDay(); const v = f.note.value.trim(); x.notes = Object.assign({}, x.notes); if (v) x.notes[d] = v; else delete x.notes[d]; saveSettings(); closeModal(); };
 /** Clock-time habit reminders: once per scheduled day, unless today's goal is already met. */
 function spHabitReminders(now = new Date()) {
@@ -931,7 +931,7 @@ function spHabitReminders(now = new Date()) {
     if (!c.remindAt || c.remindedOn === d || hhmm < c.remindAt || !spScheduledOn(c, d)) return;
     const v = (c.countOnDay || {})[d] || 0; c.remindedOn = d; changed = true;
     if (c.streakMin && v >= (c.type === "stopwatch" ? c.streakMin * 60 : c.streakMin)) return;
-    if (typeof chime === "function") chime(); if (typeof sysNotify === "function") sysNotify(c.title, "Time for your habit."); toast(`Habit reminder: ${c.title}`);
+    if (typeof chime === "function") chime(); if (typeof sysNotify === "function") sysNotify(c.title, I7s("Time for your habit.")); toast(I7("t.Habitreminder", "Habit reminder: {title}", { title: c.title }));
   });
   if (changed) saveSettings();
 }
@@ -951,7 +951,7 @@ const spBoardTasks = () => all().filter(t => !t.cancelled && t.status !== "archi
 BODY.boards = () => {
   const bs = spBoards();
   let h = bs.length ? `<div class="sp-cards">${bs.map(b => `<button class="card sp-bcard" data-act="nav" data-route="board-${b.id}"><b>${esc(b.title)}</b><span class="muted">${b.panels.map(p => esc(p.title)).join(" · ")}</span></button>`).join("")}</div>` : emptyHTML("kanban", "No boards yet", "Boards collect tasks by rules, like tags, project, priority or whether they're done. Start from a preset.");
-  h += `<div class="hstack" style="margin-top:12px"><button class="btn" data-act="sp-b-preset" data-v="eisenhower">${ic("plus")}Eisenhower matrix</button><button class="btn" data-act="sp-b-preset" data-v="kanban">${ic("plus")}Kanban</button></div>`;
+  h += `<div class="hstack" style="margin-top:12px"><button class="btn" data-act="sp-b-preset" data-v="eisenhower">${ic("plus")}${esc(I7s("Eisenhower matrix"))}</button><button class="btn" data-act="sp-b-preset" data-v="kanban">${ic("plus")}Kanban</button></div>`;
   return h;
 };
 BODY["sp-board"] = m => {
@@ -959,7 +959,7 @@ BODY["sp-board"] = m => {
   return `<div class="sp-board" style="--n:${b.panels.length}">${b.panels.map(p => {
     const items = ts.filter(t => SP.matchPanel(t, p)).sort(byDefault).slice(0, 100);
     return `<div class="sp-panel" data-sp-panel="${p.id}"><div class="col-h"><span>${esc(p.title)}</span><span class="n">${items.length}</span></div><div class="sp-pbody">${items.map(t => `<div class="kcard ${isDoneStatus(t) ? "is-done" : ""}" data-act="open" data-id="${t.id}" draggable="true" data-sp-card="${t.id}"><button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="Complete">${ic("check")}</button><div class="row-main"><div class="row-title">${esc(t.title)}</div><div class="row-meta">${rowMeta(t).slice(0, 4).join("")}</div></div>
-      <select class="ctl sm sp-move" data-act-change="sp-b-move" data-id="${t.id}" aria-label="Move to panel"><option value="">Move…</option>${b.panels.filter(x => x.id !== p.id).map(x => `<option value="${x.id}">${esc(x.title)}</option>`).join("")}</select></div>`).join("") || `<p class="muted pad" style="font-size:12px">No matching tasks</p>`}</div></div>`;
+      <select class="ctl sm sp-move" data-act-change="sp-b-move" data-id="${t.id}" aria-label="${esc(I7s("Move to panel"))}"><option value="">${esc(I7s("Move…"))}</option>${b.panels.filter(x => x.id !== p.id).map(x => `<option value="${x.id}">${esc(x.title)}</option>`).join("")}</select></div>`).join("") || `<p class="muted pad" style="font-size:12px">No matching tasks</p>`}</div></div>`;
   }).join("")}</div>`;
 };
 function spApplyPanel(taskId, boardId, panelId) {
@@ -972,7 +972,7 @@ function spApplyPanel(taskId, boardId, panelId) {
   (r.patch.tags || []).forEach(ensureTag);
   if (Object.keys(r.patch).length) updateTask(t.id, r.patch);
   if (r.done === true) completeTask(t.id);
-  if (!SP.matchPanel(S.tasks[t.id], p)) { toast(`“${t.title.slice(0, 40)}” can't match “${p.title}”.`); return false; }
+  if (!SP.matchPanel(S.tasks[t.id], p)) { toast(I7("t.cantmatch", "“{title}” can't match “{title2}”.", { title: t.title.slice(0, 40), title2: p.title })); return false; }
   return true;
 }
 ACT["sp-b-move"] = (el, e, c) => { const m = routeMeta(S.route); if (m && m.board && el.value) spApplyPanel(c.id, m.board.id, el.value); };
@@ -988,23 +988,23 @@ AFTER.push(m => {
 });
 const spPanelIds = b => { b.panels.forEach(p => { if (!p.id) p.id = newId(); }); return b; };
 ACT["sp-b-preset"] = (el, e, c) => { const b = spPanelIds(Object.assign({ id: newId() }, SP.PRESETS[c.v]())); spBoards().push(b); if (c.v === "eisenhower") ["urgent", "important"].forEach(ensureTag); if (c.v === "kanban") ensureTag("in-progress"); saveSettings(); go("board-" + b.id); };
-ACT["sp-b-new"] = () => { const b = { id: newId(), title: "New board", panels: [{ id: newId(), title: "Open", includeTags: [], tagMode: "all", excludeTags: [], projectId: null, done: "no", scheduled: "any", priority: null }] }; S.ui.spBDraft = b; openModal(spBoardForm(b)); };
+ACT["sp-b-new"] = () => { const b = { id: newId(), title: I7s("New board"), panels: [{ id: newId(), title: "Open", includeTags: [], tagMode: "all", excludeTags: [], projectId: null, done: "no", scheduled: "any", priority: null }] }; S.ui.spBDraft = b; openModal(spBoardForm(b)); };
 ACT["sp-b-edit"] = (el, e, c) => { S.ui.spBDraft = clone(spBoards().find(x => x.id === c.v)); openModal(spBoardForm(S.ui.spBDraft)); };
 function spBoardForm(b) {
   const tags = l => (l || []).join(", ");
-  return `<h2>Edit board</h2><div class="stack"><label class="lbl">Board name<input class="ctl" id="bp-title" value="${esc(b.title)}"></label>
+  return `<h2>${esc(I7s("Edit board"))}</h2><div class="stack"><label class="lbl">${esc(I7s("Board name"))}<input class="ctl" id="bp-title" value="${esc(b.title)}"></label>
     ${b.panels.map((p, i) => `<fieldset class="card sp-pform"><legend>Panel ${i + 1}</legend><div class="sp-ex-grid">
       <label class="lbl">Title<input class="ctl sm" id="bp-${i}-title" value="${esc(p.title)}"></label>
-      <label class="lbl">Has tags (comma separated)<input class="ctl sm" id="bp-${i}-inc" value="${esc(tags(p.includeTags))}"></label>
-      <label class="lbl">Match<select class="ctl sm" id="bp-${i}-mode"><option value="all" ${p.tagMode !== "any" ? "selected" : ""}>All of these tags</option><option value="any" ${p.tagMode === "any" ? "selected" : ""}>Any of these tags</option></select></label>
-      <label class="lbl">Without tags<input class="ctl sm" id="bp-${i}-exc" value="${esc(tags(p.excludeTags))}"></label>
-      <label class="lbl">Project<select class="ctl sm" id="bp-${i}-proj"><option value="">Any project</option>${activeProjects().map(x => `<option value="${x.id}" ${p.projectId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
-      <label class="lbl">Done<select class="ctl sm" id="bp-${i}-done">${[["any", "Any"], ["no", "Not done"], ["yes", "Done"]].map(([v, l]) => `<option value="${v}" ${p.done === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label class="lbl">Scheduled<select class="ctl sm" id="bp-${i}-sch">${[["any", "Any"], ["yes", "Has a date"], ["no", "No date"]].map(([v, l]) => `<option value="${v}" ${p.scheduled === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="lbl">${esc(I7s("Has tags (comma separated)"))}<input class="ctl sm" id="bp-${i}-inc" value="${esc(tags(p.includeTags))}"></label>
+      <label class="lbl">Match<select class="ctl sm" id="bp-${i}-mode"><option value="all" ${p.tagMode !== "any" ? "selected" : ""}>${esc(I7s("All of these tags"))}</option><option value="any" ${p.tagMode === "any" ? "selected" : ""}>${esc(I7s("Any of these tags"))}</option></select></label>
+      <label class="lbl">${esc(I7s("Without tags"))}<input class="ctl sm" id="bp-${i}-exc" value="${esc(tags(p.excludeTags))}"></label>
+      <label class="lbl">Project<select class="ctl sm" id="bp-${i}-proj"><option value="">${esc(I7s("Any project"))}</option>${activeProjects().map(x => `<option value="${x.id}" ${p.projectId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+      <label class="lbl">Done<select class="ctl sm" id="bp-${i}-done">${[["any", "Any"], ["no", I7s("Not done")], ["yes", "Done"]].map(([v, l]) => `<option value="${v}" ${p.done === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="lbl">${esc(I7s("Scheduled"))}<select class="ctl sm" id="bp-${i}-sch">${[["any", "Any"], ["yes", I7s("Has a date")], ["no", "No date"]].map(([v, l]) => `<option value="${v}" ${p.scheduled === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="lbl">Priority<select class="ctl sm" id="bp-${i}-prio"><option value="">Any</option>${[0, 1, 2, 3, 4, 5].map(v => `<option value="${v}" ${p.priority != null && p.priority !== "" && +p.priority === v ? "selected" : ""}>${v ? esc(prioLabel(v) || String(v)) : "None"}</option>`).join("")}</select></label>
-    </div><button class="btn sm danger" data-act="sp-bp-del" data-v="${i}">Remove panel</button></fieldset>`).join("")}
-    <button class="btn sm" data-act="sp-bp-add">${ic("plus")}Add panel</button></div>
-    <div class="row-btns">${spBoards().some(x => x.id === b.id) ? `<button class="btn danger" data-act="sp-b-del" data-v="${b.id}" style="margin-right:auto">Delete board</button>` : ""}<button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" data-act="sp-b-save">Save board</button></div>`;
+    </div><button class="btn sm danger" data-act="sp-bp-del" data-v="${i}">${esc(I7s("Remove panel"))}</button></fieldset>`).join("")}
+    <button class="btn sm" data-act="sp-bp-add">${ic("plus")}${esc(I7s("Add panel"))}</button></div>
+    <div class="row-btns">${spBoards().some(x => x.id === b.id) ? `<button class="btn danger" data-act="sp-b-del" data-v="${b.id}" style="margin-right:auto">${esc(I7s("Delete board"))}</button>` : ""}<button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" data-act="sp-b-save">${esc(I7s("Save board"))}</button></div>`;
 }
 function spReadBoardForm() {
   const b = S.ui.spBDraft; const v = id => ($("#" + id) || {}).value || "";
@@ -1047,7 +1047,7 @@ ACT["sp-set"] = el => {
 new MutationObserver(() => {
   const mw = $("#modalWrap"); if (!mw || mw.hidden || $("#spSetSec", mw) || !$(".fl-sec", mw)) return;
   const last = $$(".fl-sec", mw).pop();
-  last.insertAdjacentHTML("afterend", `<details class="fl-sec" id="spSetSec"><summary>Time tracking, breaks and timers</summary>${spSettingsHTML()}</details>`);
+  last.insertAdjacentHTML("afterend", `<details class="fl-sec" id="spSetSec"><summary>${esc(I7s("Time tracking, breaks and timers"))}</summary>${spSettingsHTML()}</details>`);
 }).observe(document.getElementById("modalWrap") || document.body, { childList: true, subtree: true });
 
 /* ---------- styles ---------- */

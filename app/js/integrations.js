@@ -329,7 +329,7 @@ const Integrations = (() => {
       start: null, due: null, end: null, reviewAt: null, recurrence: null, reminders: [], steps: [], taskMode: "task", location: "", createdAt: null, completedAt: null };
   }
   const appendNotes = (t, s) => { if (s) t.notes = t.notes ? t.notes + "\n\n" + s : s; };
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
+  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many || one + "s"}`);
   function finish(p) {
     delete p._a; delete p._p; delete p._n;
     p.counts = { projects: p.projects.length, tasks: p.tasks.length, areas: p.areas.length, sections: 0,
@@ -670,18 +670,18 @@ const Integrations = (() => {
   function errMsg(e) {
     const srv = server(); const code = e && e.code;
     switch (code) {
-      case "no_mcp": return "Jira works through your Atlassian connector in claude.ai. Open this page in claude.ai to connect.";
-      case "schema_mismatch": case "tool_unavailable": return "Jira connector's tools changed; this action isn't available.";
+      case "no_mcp": return I7s("Jira works through your Atlassian connector in claude.ai. Open this page in claude.ai to connect.");
+      case "schema_mismatch": case "tool_unavailable": return I7s("Jira connector's tools changed; this action isn't available.");
       case "needs_reauth": return `Reconnect ${srv} in claude.ai Settings → Connectors, then try again.`;
       case "server_not_connected": case "server_not_found": return `Add the ${srv} connector in claude.ai Settings → Connectors to use Jira here.`;
       case "selection_required": return `You have more than one ${srv} connector. Choose one when claude.ai asks, then try again.`;
       case "not_in_manifest": case "consent_required": return `This page isn't allowed to use ${srv} for you. Allow the connector for this page in claude.ai, then try again.`;
-      case "approval_required": return "This Jira action needs your approval. claude.ai asks when the page is open there; click the button again to ask once more.";
-      case "blocked_by_policy": return "Your organization's policy blocks this Jira action.";
+      case "approval_required": return I7s("This Jira action needs your approval. claude.ai asks when the page is open there; click the button again to ask once more.");
+      case "blocked_by_policy": return I7s("Your organization's policy blocks this Jira action.");
       case "tool_error": return `Jira reported a problem: ${String((e && e.message) || "no details").slice(0, 240)}`;
-      case "server_unavailable": return "Jira didn't answer in time. Wait a moment and try again.";
-      case "not_granted": case "capability_disabled": case "capability_removed": return "Connectors aren't available in this view, so Jira can't be reached.";
-      case "cancelled": return "The Jira request was cancelled. Check Jira before trying again.";
+      case "server_unavailable": return I7s("Jira didn't answer in time. Wait a moment and try again.");
+      case "not_granted": case "capability_disabled": case "capability_removed": return I7s("Connectors aren't available in this view, so Jira can't be reached.");
+      case "cancelled": return I7s("The Jira request was cancelled. Check Jira before trying again.");
       default: return `Couldn't reach Jira${code ? ` (${code})` : ""}. Try again in a moment.`;
     }
   }
@@ -738,8 +738,8 @@ const Integrations = (() => {
     await busy("connect", async () => {
       const sites = normalizeSites(await callJira(PROBE, {}, { read: true }));
       const u = UI(); u.sites = sites; u.projects = null;
-      if (!sites.length) say("No Jira sites were found for your Atlassian account.", "err");
-      else say(sites.length === 1 ? "Choose the site to sync with." : `Found ${sites.length} sites. Choose the one to sync with.`);
+      if (!sites.length) say(I7s("No Jira sites were found for your Atlassian account."), "err");
+      else say(sites.length === 1 ? I7s("Choose the site to sync with.") : `Found ${sites.length} sites. Choose the one to sync with.`);
     });
   }
   async function chooseSite(id) {
@@ -752,7 +752,7 @@ const Integrations = (() => {
     await busy("projects", async () => {
       const pl = normalizeProjects(await callJira("getVisibleJiraProjects", { cloudId: cfg().cloudId, maxResults: 100 }, { read: true }));
       UI().projects = pl;
-      say(pl.length ? "Choose the Jira projects to sync and where their tasks go." : "No Jira projects are visible to your account on this site.", pl.length ? "info" : "err");
+      say(pl.length ? I7s("Choose the Jira projects to sync and where their tasks go.") : I7s("No Jira projects are visible to your account on this site."), pl.length ? "info" : "err");
     });
   }
   function getTrellisProject(key, name) {
@@ -806,7 +806,7 @@ const Integrations = (() => {
     const ext = { system: "jira", key: cf.issue.key, url: cf.issue.url, status: cf.issue.status, statusCategory: cf.issue.statusCategory, updated: cf.issue.updated, projectKey: cf.issue.projectKey };
     const forced = Object.assign({}, t, { ext: Object.assign({}, t.ext, { notesHash: fnv(t.notes || "") }) });
     applyOps(issueUpdateOps(forced, cf.issue, ext).map(o => o.type === "update" ? Object.assign(o, { changed: true }) : o));
-    u.result.conflicts = u.result.conflicts.filter(x => x.id !== id); toast(`Updated from ${cf.issue.key}`);
+    u.result.conflicts = u.result.conflicts.filter(x => x.id !== id); toast(I7("t.Updatedfrom", "Updated from {key}", { key: cf.issue.key }));
   }
 
   /* ---------------- push */
@@ -820,14 +820,14 @@ const Integrations = (() => {
         const pk = pickDoneTransition(list);
         if (!pk.pick) {
           if (!pk.candidates.length) { UI().dmsg[id] = { msg: `No transitions are available for ${t.ext.key}.`, kind: "err" }; return; }
-          openModal(`<h2>Close ${esc(t.ext.key)} in Jira</h2><p class="sub">Choose the transition to apply.</p><div class="choice-grid">${pk.candidates.map(x => `<button class="choice" data-act="jira-trans" data-id="${esc(id)}" data-v="${esc(x.id)}"><b>${esc(x.name)}</b><span>to ${esc(x.toName || x.name)}</span></button>`).join("")}</div><div class="row-btns"><button class="btn" data-act="close-modal">Cancel</button></div>`);
+          openModal(`<h2>Close ${esc(t.ext.key)} in Jira</h2><p class="sub">${esc(I7s("Choose the transition to apply."))}</p><div class="choice-grid">${pk.candidates.map(x => `<button class="choice" data-act="jira-trans" data-id="${esc(id)}" data-v="${esc(x.id)}"><b>${esc(x.name)}</b><span>to ${esc(x.toName || x.name)}</span></button>`).join("")}</div><div class="row-btns"><button class="btn" data-act="close-modal">Cancel</button></div>`);
           return;
         }
         tr = pk.pick.id; toName = pk.pick.toName || "Done";
       }
       await callJira("transitionJiraIssue", { cloudId: c.cloudId, issueIdOrKey: t.ext.key, transitionId: tr }, { essential: ["issueIdOrKey", "transitionId"] });
       const tt = S.tasks[id]; stampExt(tt, { statusCategory: "done", status: toName, updated: "" });
-      UI().dmsg[id] = { msg: `Closed ${tt.ext.key} in Jira.`, kind: "ok" }; toast(`Closed ${tt.ext.key} in Jira`);
+      UI().dmsg[id] = { msg: `Closed ${tt.ext.key} in Jira.`, kind: "ok" }; toast(I7("t.ClosedinJira", "Closed {key} in Jira", { key: tt.ext.key }));
     }, id);
   }
   async function createIssue(id, projectKey, issueType) {
@@ -840,17 +840,17 @@ const Integrations = (() => {
       });
       const r = payload && typeof payload === "object" ? (payload.issue || payload) : {};
       const key = r.key || (typeof payload === "string" ? (/[A-Z][A-Z0-9_]+-\d+/.exec(payload) || [])[0] : null);
-      if (!key) { UI().dmsg[id] = { msg: "Jira created the issue but didn't return its key. Check Jira and run Sync now to link it.", kind: "err" }; return; }
+      if (!key) { UI().dmsg[id] = { msg: I7s("Jira created the issue but didn't return its key. Check Jira and run Sync now to link it."), kind: "err" }; return; }
       const base = (c.siteUrl || originOf(r.self)).replace(/\/+$/, "");
       if (!S.projects[t.projectId] && !(c.projects || []).some(p => p.key === projectKey)) { /* keep unmapped */ }
       stampExt(S.tasks[id], { system: "jira", key, url: r.url || (base ? `${base}/browse/${key}` : ""), status: "", statusCategory: "new", updated: "", projectKey });
-      closeModal(); UI().dmsg[id] = { msg: `Created ${key}.`, kind: "ok" }; toast(`Created ${key} in Jira`);
+      closeModal(); UI().dmsg[id] = { msg: `Created ${key}.`, kind: "ok" }; toast(I7("t.CreatedinJira", "Created {key} in Jira", { key: key }));
     }, id);
   }
   async function commentToJira(id) {
     const t = jiraTask(id); if (!t) return;
     const cm = (t.comments || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0))[0];
-    if (!cm) { UI().dmsg[id] = { msg: "Add a comment to this task first; the latest one is posted to Jira.", kind: "err" }; renderDrawer(); return; }
+    if (!cm) { UI().dmsg[id] = { msg: I7s("Add a comment to this task first; the latest one is posted to Jira."), kind: "err" }; renderDrawer(); return; }
     await busy("comment", async () => {
       await callJira("addCommentToJiraIssue", { cloudId: cfg().cloudId, issueIdOrKey: t.ext.key, commentBody: cm.text }, { essential: ["issueIdOrKey", "commentBody"] });
       UI().dmsg[id] = { msg: `Posted your latest comment to ${t.ext.key}.`, kind: "ok" };
@@ -869,7 +869,7 @@ const Integrations = (() => {
     const t = jiraTask(id); if (!t) return;
     await busy("refresh", async () => {
       const raw = await callJira("getJiraIssue", { cloudId: cfg().cloudId, issueIdOrKey: t.ext.key }, { read: true, essential: ["issueIdOrKey"] });
-      const is = normalizeIssue(raw && raw.issue ? raw.issue : raw, cfg().siteUrl); if (!is) throw { code: "tool_error", message: "The issue couldn't be read." };
+      const is = normalizeIssue(raw && raw.issue ? raw.issue : raw, cfg().siteUrl); if (!is) throw { code: "tool_error", message: I7s("The issue couldn't be read.") };
       const plan = planJiraSync([is], [S.tasks[id]]);
       if (plan.conflicts.length) { UI().result = Object.assign(UI().result || { created: 0, updated: 0, completed: 0, unchanged: 0 }, { conflicts: plan.conflicts.concat(((UI().result || {}).conflicts || []).filter(x => x.id !== id)) }); UI().dmsg[id] = { msg: `${is.key} changed in both places. Your Trellis version was kept; see the Jira page to use Jira's.`, kind: "err" }; return; }
       applyOps(plan.ops); UI().dmsg[id] = { msg: plan.ops.length ? `Refreshed from ${is.key}.` : `${is.key} hasn't changed.`, kind: "ok" };
@@ -884,7 +884,7 @@ const Integrations = (() => {
       const r = origComplete.apply(this, arguments);
       const t = S.tasks[id];
       if (!quiet && wasOpen && t && isDoneStatus(t) && t.ext && t.ext.system === "jira" && t.ext.statusCategory !== "done" && connected())
-        setTimeout(() => actionToast(`${t.ext.key} is still open in Jira.`, "Also close in Jira", () => closeInJira(id)), 80);
+        setTimeout(() => actionToast(`${t.ext.key} is still open in Jira.`, I7s("Also close in Jira"), () => closeInJira(id)), 80);
       return r;
     };
   }
@@ -899,11 +899,11 @@ const Integrations = (() => {
       const e = t.ext; const done = e.statusCategory === "done";
       const link = e.url ? `<a class="mono int-key" href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.key)}</a>` : `<span class="mono int-key">${esc(e.key)}</span>`;
       return `<div class="int-sec"><div class="section-t">Jira</div><div class="int-line">${link}${e.status ? `<span class="chip int-st ${esc(e.statusCategory || "")}">${esc(e.status)}</span>` : ""}</div>
-        <div class="int-btns">${e.url ? `<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">${ic("link")}Open in Jira</a>` : ""}${connected() ? `${done ? "" : `<button class="btn sm" data-act="jira-close" data-id="${esc(t.id)}" ${dis}>${ic("check")}Close in Jira</button>`}<button class="btn sm" data-act="jira-comment" data-id="${esc(t.id)}" ${dis}>${ic("note")}Add comment to Jira</button><button class="btn sm" data-act="jira-push" data-id="${esc(t.id)}" ${dis}>${ic("arrowr")}Update Jira</button><button class="btn sm" data-act="jira-refresh" data-id="${esc(t.id)}" ${dis}>${ic("review")}Refresh</button>` : ""}</div>
-        ${u.busy && S.openId === t.id ? `<div class="int-msg">Working with Jira…</div>` : msg}${!connected() ? `<div class="int-msg">Connect Jira on the Jira page to update this issue from here.</div>` : ""}</div>`;
+        <div class="int-btns">${e.url ? `<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">${ic("link")}${esc(I7s("Open in Jira"))}</a>` : ""}${connected() ? `${done ? "" : `<button class="btn sm" data-act="jira-close" data-id="${esc(t.id)}" ${dis}>${ic("check")}${esc(I7s("Close in Jira"))}</button>`}<button class="btn sm" data-act="jira-comment" data-id="${esc(t.id)}" ${dis}>${ic("note")}${esc(I7s("Add comment to Jira"))}</button><button class="btn sm" data-act="jira-push" data-id="${esc(t.id)}" ${dis}>${ic("arrowr")}${esc(I7s("Update Jira"))}</button><button class="btn sm" data-act="jira-refresh" data-id="${esc(t.id)}" ${dis}>${ic("review")}Refresh</button>` : ""}</div>
+        ${u.busy && S.openId === t.id ? `<div class="int-msg">${esc(I7s("Working with Jira…"))}</div>` : msg}${!connected() ? `<div class="int-msg">${esc(I7s("Connect Jira on the Jira page to update this issue from here."))}</div>` : ""}</div>`;
     }
     if (t.ext && t.ext.system === "openproject") {
-      return `<div class="int-sec"><div class="section-t">OpenProject</div><div class="int-line"><span class="mono int-key">#${esc(t.ext.id)}</span>${t.ext.url ? `<a class="btn sm" href="${esc(t.ext.url)}" target="_blank" rel="noopener">${ic("link")}Open in OpenProject</a>` : ""}</div></div>`;
+      return `<div class="int-sec"><div class="section-t">OpenProject</div><div class="int-line"><span class="mono int-key">#${esc(t.ext.id)}</span>${t.ext.url ? `<a class="btn sm" href="${esc(t.ext.url)}" target="_blank" rel="noopener">${ic("link")}${esc(I7s("Open in OpenProject"))}</a>` : ""}</div></div>`;
     }
     if (connected() && mcpState === "ready") return `<div class="int-sec"><div class="section-t">Jira</div><div class="int-btns"><button class="btn sm" data-act="jira-new" data-id="${esc(t.id)}" ${dis}>${ic("plus")}Create Jira issue</button></div>${msg}</div>`;
     return "";
@@ -914,55 +914,55 @@ const Integrations = (() => {
     if (!ps.length) { toast("Choose Jira projects on the Jira page first."); return; }
     const types = k => { const p = ps.find(x => x.key === k); return p && p.issueTypes && p.issueTypes.length ? p.issueTypes : ["Task"]; };
     const first = ps[0].key; const tl = types(first);
-    openModal(`<h2>Create Jira issue</h2><p class="sub">From “${esc(t.title.slice(0, 80))}”. The task's notes become the description.</p>
+    openModal(`<h2>${esc(I7s("Create Jira issue"))}</h2><p class="sub">From “${esc(t.title.slice(0, 80))}”. The task's notes become the description.</p>
       <form class="stack" data-form="jira-create" data-id="${esc(id)}"><label class="lbl">Project<select class="ctl" name="project" data-act-change="jira-new-proj">${ps.map(p => `<option value="${esc(p.key)}">${esc(p.name)} (${esc(p.key)})</option>`).join("")}</select></label>
-      <label class="lbl">Issue type<select class="ctl" name="type">${tl.map(x => `<option ${x === "Task" ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary" type="submit">Create issue</button></div></form>`);
+      <label class="lbl">${esc(I7s("Issue type"))}<select class="ctl" name="type">${tl.map(x => `<option ${x === "Task" ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary" type="submit">${esc(I7s("Create issue"))}</button></div></form>`);
     S.ui.jiraTypes = types;
   }
 
   /* ---------------- Jira page + card */
   function statusLine() {
     const c = cfg();
-    if (mcpState === "none") return `<p class="muted">Jira works through your ${esc(server())} connector in claude.ai. Open this page in claude.ai with that connector added to sync.</p>`;
-    if (!connected()) return `<p class="muted">Not connected. Connect to choose a Jira site and the projects to sync. Nothing is sent to Jira until you click a button.</p>`;
-    return `<p>Connected to <b>${esc(c.siteName || c.siteUrl || "Jira")}</b>${c.siteUrl ? ` <span class="muted mono">${esc(c.siteUrl.replace(/^https?:\/\//, ""))}</span>` : ""}. ${c.projects.length ? `Syncing ${esc(c.projects.map(p => p.key).join(", "))}.` : "Syncing every project your search returns."}${c.lastSync ? ` <span class="muted">Last sync ${esc(new Date(c.lastSync).toLocaleString())}.</span>` : ""}</p>`;
+    if (mcpState === "none") return `<p class="muted">${esc(I7("jiraVia", "Jira works through your {name} connector in claude.ai. Open this page in claude.ai with that connector added to sync.", { name: server() }))}</p>`;
+    if (!connected()) return `<p class="muted">${esc(I7s("Not connected. Connect to choose a Jira site and the projects to sync. Nothing is sent to Jira until you click a button."))}</p>`;
+    return `<p>${esc(I7s("Connected to"))} <b>${esc(c.siteName || c.siteUrl || "Jira")}</b>${c.siteUrl ? ` <span class="muted mono">${esc(c.siteUrl.replace(/^https?:\/\//, ""))}</span>` : ""}. ${c.projects.length ? `Syncing ${esc(c.projects.map(p => p.key).join(", "))}.` : I7s("Syncing every project your search returns.")}${c.lastSync ? ` <span class="muted">Last sync ${esc(new Date(c.lastSync).toLocaleString())}.</span>` : ""}</p>`;
   }
-  function msgHTML() { const u = UI(); return u.busy ? `<div class="int-msg">Working with Jira…</div>` : u.msg ? `<div class="int-msg ${u.kind}" role="status">${esc(u.msg)}</div>` : ""; }
+  function msgHTML() { const u = UI(); return u.busy ? `<div class="int-msg">${esc(I7s("Working with Jira…"))}</div>` : u.msg ? `<div class="int-msg ${u.kind}" role="status">${esc(u.msg)}</div>` : ""; }
   function pickersHTML() {
     const u = UI(); const c = cfg(); let h = "";
     if (u.sites && u.sites.length) h += `<div class="int-pick"><div class="lbl">Jira site</div><div class="choice-grid">${u.sites.map(s => `<button class="choice" data-act="jira-site" data-v="${esc(s.id)}"><b>${esc(s.name)}</b><span>${esc(s.url.replace(/^https?:\/\//, ""))}</span></button>`).join("")}</div></div>`;
     if (u.projects && u.projects.length) {
       const opts = sel => `<option value="">New project</option>${activeProjects().map(p => `<option value="${esc(p.id)}" ${sel === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}`;
-      h += `<form class="int-pick" data-form="jira-projects"><div class="lbl">Projects to sync, and the Trellis project each goes to</div><div class="int-plist">${u.projects.map(p => { const m = (c.projects || []).find(x => x.key === p.key); return `<div class="int-prow"><label class="int-chk"><input type="checkbox" name="p" value="${esc(p.key)}" ${m ? "checked" : ""}><span><b>${esc(p.name)}</b> <span class="mono muted">${esc(p.key)}</span></span></label><select class="ctl sm" name="map-${esc(p.key)}" aria-label="Trellis project for ${esc(p.key)}">${opts(m && m.trellisProjectId)}</select></div>`; }).join("")}</div><div class="int-btns"><button class="btn primary sm" type="submit">Save projects</button><button class="btn sm" type="button" data-act="jira-cancel-pick">Cancel</button></div></form>`;
+      h += `<form class="int-pick" data-form="jira-projects"><div class="lbl">${esc(I7s("Projects to sync, and the Trellis project each goes to"))}</div><div class="int-plist">${u.projects.map(p => { const m = (c.projects || []).find(x => x.key === p.key); return `<div class="int-prow"><label class="int-chk"><input type="checkbox" name="p" value="${esc(p.key)}" ${m ? "checked" : ""}><span><b>${esc(p.name)}</b> <span class="mono muted">${esc(p.key)}</span></span></label><select class="ctl sm" name="map-${esc(p.key)}" aria-label="Trellis project for ${esc(p.key)}">${opts(m && m.trellisProjectId)}</select></div>`; }).join("")}</div><div class="int-btns"><button class="btn primary sm" type="submit">${esc(I7s("Save projects"))}</button><button class="btn sm" type="button" data-act="jira-cancel-pick">Cancel</button></div></form>`;
     }
     return h;
   }
   function jiraCard(compact) {
     const u = UI(); const c = cfg(); const dis = u.busy || mcpState !== "ready" ? "disabled" : "";
-    return `<div class="card int-card"><div class="int-h"><h3>${ic("link")} Jira</h3>${compact ? `<button class="btn sm" data-act="nav" data-route="jira">Open Jira page</button>` : ""}</div>${statusLine()}
-      <div class="int-btns"><button class="btn ${connected() ? "" : "primary"} sm" data-act="jira-connect" ${dis}>${connected() ? "Change site" : "Connect Jira"}</button>${connected() ? `<button class="btn sm" data-act="jira-projects" ${dis}>Choose projects</button><button class="btn primary sm" data-act="jira-sync" ${dis}>${ic("review")}Sync now</button><button class="btn sm" data-act="jira-disconnect">Disconnect</button>` : ""}</div>
+    return `<div class="card int-card"><div class="int-h"><h3>${ic("link")} Jira</h3>${compact ? `<button class="btn sm" data-act="nav" data-route="jira">${esc(I7s("Open Jira page"))}</button>` : ""}</div>${statusLine()}
+      <div class="int-btns"><button class="btn ${connected() ? "" : "primary"} sm" data-act="jira-connect" ${dis}>${connected() ? I7s("Change site") : I7s("Connect Jira")}</button>${connected() ? `<button class="btn sm" data-act="jira-projects" ${dis}>${esc(I7s("Choose projects"))}</button><button class="btn primary sm" data-act="jira-sync" ${dis}>${ic("review")}Sync now</button><button class="btn sm" data-act="jira-disconnect">Disconnect</button>` : ""}</div>
       ${msgHTML()}${pickersHTML()}
-      ${compact ? "" : `<details class="int-adv"><summary>Connector name</summary><label class="lbl">claude.ai connector to use<input class="ctl" data-act-change="jira-server" value="${esc(c.server || "")}" placeholder="${esc(ATLASSIAN)}"></label><p class="muted small">Leave empty to use “${esc(ATLASSIAN)}”.</p></details>`}</div>`;
+      ${compact ? "" : `<details class="int-adv"><summary>${esc(I7s("Connector name"))}</summary><label class="lbl">${esc(I7s("claude.ai connector to use"))}<input class="ctl" data-act-change="jira-server" value="${esc(c.server || "")}" placeholder="${esc(ATLASSIAN)}"></label><p class="muted small">${esc(I7("leaveEmptyUse", "Leave empty to use “{name}”.", { name: ATLASSIAN }))}</p></details>`}</div>`;
   }
   function jiraPage() {
     const u = UI(); const c = cfg(); const dis = u.busy || mcpState !== "ready" || !connected() ? "disabled" : "";
     let h = jiraCard(false);
     if (connected()) {
-      h += `<div class="card int-card"><h3>What to sync</h3><p class="muted small">Issues found by this search become Trellis tasks; it's limited to the projects you chose. Sync runs only when you click Sync now.</p>
-        <textarea class="ctl mono int-jql" rows="2" data-act-change="jira-jql" aria-label="Jira search (JQL)">${esc(c.jql || JQL_DEFAULT)}</textarea>
-        <div class="int-btns"><button class="btn primary sm" data-act="jira-sync" ${dis}>${ic("review")}Sync now</button>${c.jql && c.jql !== JQL_DEFAULT ? `<button class="btn sm" data-act="jira-jql-reset">Use default search</button>` : ""}</div></div>`;
+      h += `<div class="card int-card"><h3>${esc(I7s("What to sync"))}</h3><p class="muted small">${esc(I7s("Issues found by this search become Trellis tasks; it's limited to the projects you chose. Sync runs only when you click Sync now."))}</p>
+        <textarea class="ctl mono int-jql" rows="2" data-act-change="jira-jql" aria-label="${esc(I7s("Jira search (JQL)"))}">${esc(c.jql || JQL_DEFAULT)}</textarea>
+        <div class="int-btns"><button class="btn primary sm" data-act="jira-sync" ${dis}>${ic("review")}Sync now</button>${c.jql && c.jql !== JQL_DEFAULT ? `<button class="btn sm" data-act="jira-jql-reset">${esc(I7s("Use default search"))}</button>` : ""}</div></div>`;
     }
     const r = u.result;
     if (r) {
-      h += `<div class="card int-card"><h3>Last sync</h3><div class="int-stats">${[["Created", r.created], ["Updated", r.updated], ["Completed", r.completed], ["Unchanged", r.unchanged]].map(([k, v]) => `<div><b>${v || 0}</b><span>${k}</span></div>`).join("")}</div>
-        ${(r.conflicts || []).length ? `<div class="lbl" style="margin-top:12px">Changed in both places (your Trellis version was kept)</div><div class="int-conf">${r.conflicts.map(cf => `<div class="int-prow"><span><span class="mono">${esc(cf.key)}</span> ${esc((S.tasks[cf.id] || {}).title || cf.title)}</span><span class="int-btns"><button class="btn sm" data-act="open" data-id="${esc(cf.id)}">Open</button><button class="btn sm" data-act="jira-use-remote" data-id="${esc(cf.id)}">Use Jira version</button></span></div>`).join("")}</div>` : ""}</div>`;
+      h += `<div class="card int-card"><h3>${esc(I7s("Last sync"))}</h3><div class="int-stats">${[["Created", r.created], ["Updated", r.updated], ["Completed", r.completed], ["Unchanged", r.unchanged]].map(([k, v]) => `<div><b>${v || 0}</b><span>${esc(I7s(k))}</span></div>`).join("")}</div>
+        ${(r.conflicts || []).length ? `<div class="lbl" style="margin-top:12px">${esc(I7s("Changed in both places (your Trellis version was kept)"))}</div><div class="int-conf">${r.conflicts.map(cf => `<div class="int-prow"><span><span class="mono">${esc(cf.key)}</span> ${esc((S.tasks[cf.id] || {}).title || cf.title)}</span><span class="int-btns"><button class="btn sm" data-act="open" data-id="${esc(cf.id)}">Open</button><button class="btn sm" data-act="jira-use-remote" data-id="${esc(cf.id)}">${esc(I7s("Use Jira version"))}</button></span></div>`).join("")}</div>` : ""}</div>`;
     }
     const linked = all().filter(t => t.ext && t.ext.system === "jira");
     if (linked.length) h += groupHTML("Linked to Jira", linked.filter(isOpen).sort(byDefault), { always: true, emptyText: "Every linked task is done." }) + doneToggle("jira", linked.filter(t => !isOpen(t)));
     return h;
   }
-  ROUTES.push(route => route === "jira" ? { kind: "jira", title: "Jira", sub: "Pull your Jira issues into Trellis and send updates back.", noQuickAdd: true, actions: `<button class="btn" data-act="integrations">${ic("archive")}Import &amp; export</button>` } : null);
+  ROUTES.push(route => route === "jira" ? { kind: "jira", title: "Jira", sub: I7s("Pull your Jira issues into Trellis and send updates back."), noQuickAdd: true, actions: `<button class="btn" data-act="integrations">${ic("archive")}Import &amp; export</button>` } : null);
   BODY.jira = () => jiraPage();
   NAV_EXTRA.push({ group: "more", route: "jira", label: "Jira", icon: "link" });
 
@@ -973,7 +973,7 @@ const Integrations = (() => {
     if (kind === "openproject") return openProjectCSV(text, { baseUrl: opCfg().baseUrl, fileName: name });
     if (kind === "omnifocus") return omnifocusAuto(text);
     if (kind === "omniplan") return omniplanCSV(text, { fileName: name });
-    return { error: "Unknown import type." };
+    return { error: I7s("Unknown import type.") };
   }
   function findExt(ext) { return ext && allWorkspacesData().tasks.filter(t => !t.deletedAt).find(x => x.ext && x.ext.system === ext.system && String(x.ext.id) === String(ext.id)); }
   function previewModal() {
@@ -981,13 +981,13 @@ const Integrations = (() => {
     const pl = pd.plan;
     if (pl.error) { openModal(`<h2>Import from ${esc(KINDS[pd.kind])}</h2><p class="sub">${esc(pd.name)}</p><div class="int-msg err">${esc(pl.error)}</div><div class="row-btns"><button class="btn" data-act="close-modal">Close</button></div>`); return; }
     const c = pl.counts; const upd = pl.tasks.filter(t => findExt(t.ext)).length;
-    const chips = [[c.tasks - upd, "new tasks"], [upd, "updates"], [c.projects, "projects"], [c.areas, "areas"], [c.steps, "checklist steps"], [c.relations, "subtask links"], [c.done, "completed"]].filter(([n]) => n).map(([n, l]) => `<span class="chip">${n} ${l}</span>`).join("");
+    const chips = [[c.tasks - upd, "new tasks"], [upd, "updates"], [c.projects, "projects"], [c.areas, "areas"], [c.steps, "checklist steps"], [c.relations, "subtask links"], [c.done, "completed"]].filter(([n]) => n).map(([n, l]) => `<span class="chip">${n} ${esc(I7s(l))}</span>`).join("");
     openModal(`<h2>Import from ${esc(KINDS[pd.kind])}</h2><p class="sub">${esc(pd.name)}</p>
       <div class="int-chips">${chips || `<span class="chip">Nothing to import</span>`}</div>
-      ${pd.kind === "openproject" ? `<label class="lbl int-base">OpenProject address for links (optional)<input class="ctl" data-act-change="op-base-preview" value="${esc(opCfg().baseUrl || "")}" placeholder="https://openproject.example.com"></label>` : ""}
+      ${pd.kind === "openproject" ? `<label class="lbl int-base">${esc(I7s("OpenProject address for links (optional)"))}<input class="ctl" data-act-change="op-base-preview" value="${esc(opCfg().baseUrl || "")}" placeholder="${esc(I7s("https://openproject.example.com"))}"></label>` : ""}
       ${pl.warnings.length ? `<ul class="int-warn">${pl.warnings.slice(0, 8).map(w => `<li>${esc(w)}</li>`).join("")}${pl.warnings.length > 8 ? `<li>${pl.warnings.length - 8} more</li>` : ""}</ul>` : ""}
-      ${pl.tasks.length ? `<div class="lbl">First tasks</div><ul class="int-sample">${pl.tasks.slice(0, 6).map(t => `<li>${esc(t.title)}${t.status === "done" ? ` <span class="muted">(done)</span>` : ""}</li>`).join("")}</ul>` : ""}
-      <div class="row-btns"><button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" data-act="int-apply" ${pl.tasks.length || pl.projects.length ? "" : "disabled"}>Import</button></div>`);
+      ${pl.tasks.length ? `<div class="lbl">First tasks</div><ul class="int-sample">${pl.tasks.slice(0, 6).map(t => `<li>${esc(t.title)}${t.status === "done" ? ` <span class="muted">${esc(I7s("(done)"))}</span>` : ""}</li>`).join("")}</ul>` : ""}
+      <div class="row-btns"><button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" data-act="int-apply" ${pl.tasks.length || pl.projects.length ? "" : "disabled"}>${esc(I7s("Import"))}</button></div>`);
   }
   /** Apply a plan: map keys → ids, create areas/projects/tasks/relations; tasks with a known ext id are updated. Returns an undo record. */
   function applyPlan(pl, opts = {}) {
@@ -1048,14 +1048,14 @@ const Integrations = (() => {
     const fileBtn = (kind, accept, label) => `<label class="btn sm int-file">${ic("archive")}${label}<input type="file" accept="${accept}" data-act-change="int-file" data-kind="${kind}"></label>`;
     return `<div class="int-wrap">
       ${jiraCard(true)}
-      <div class="card int-card"><h3>OpenProject</h3><p class="muted small">There's no OpenProject connector, so this works with files. Export work packages as CSV in OpenProject, then import them here. Importing the same file again updates those tasks instead of adding copies.</p>
-        <label class="lbl">OpenProject address (optional, for links)<input class="ctl" data-act-change="op-base" value="${esc(opCfg().baseUrl || "")}" placeholder="https://openproject.example.com"></label>
-        <div class="int-btns">${fileBtn("openproject", ".csv,text/csv", "Import CSV")}<button class="btn sm" data-act="op-export" data-v="all">Export all as CSV</button>${S.sel.size ? `<button class="btn sm" data-act="op-export" data-v="sel">Export ${S.sel.size} selected</button>` : ""}</div>
-        <p class="muted small">OpenProject reads CSV through its importer or its API; the export uses its column names (Subject, Status, Finish date…).</p></div>
-      <div class="card int-card"><h3>OmniFocus</h3><p class="muted small">Import an OmniFocus CSV export (UTF-8 or UTF-16), an Omni Automation JSON export, or a ZIP holding either. Folders become areas, tags become contexts, flagged actions become starred and high priority.</p>
-        <div class="int-btns">${fileBtn("omnifocus", ".csv,.json,.txt,.zip,text/csv,application/json,application/zip", "Import CSV, JSON or ZIP")}</div></div>
-      <div class="card int-card"><h3>OmniPlan</h3><p class="muted small">Import an OmniPlan CSV export. The outline (WBS) becomes subtasks, effort becomes the time estimate and 100% complete tasks are marked done.</p>
-        <div class="int-btns">${fileBtn("omniplan", ".csv,text/csv", "Import CSV")}</div></div>
+      <div class="card int-card"><h3>OpenProject</h3><p class="muted small">${esc(I7s("There's no OpenProject connector, so this works with files. Export work packages as CSV in OpenProject, then import them here. Importing the same file again updates those tasks instead of adding copies."))}</p>
+        <label class="lbl">${esc(I7s("OpenProject address (optional, for links)"))}<input class="ctl" data-act-change="op-base" value="${esc(opCfg().baseUrl || "")}" placeholder="${esc(I7s("https://openproject.example.com"))}"></label>
+        <div class="int-btns">${fileBtn("openproject", ".csv,text/csv", I7s("Import CSV"))}<button class="btn sm" data-act="op-export" data-v="all">${esc(I7s("Export all as CSV"))}</button>${S.sel.size ? `<button class="btn sm" data-act="op-export" data-v="sel">Export ${S.sel.size} selected</button>` : ""}</div>
+        <p class="muted small">${esc(I7s("OpenProject reads CSV through its importer or its API; the export uses its column names (Subject, Status, Finish date…)."))}</p></div>
+      <div class="card int-card"><h3>OmniFocus</h3><p class="muted small">${esc(I7s("Import an OmniFocus CSV export (UTF-8 or UTF-16), an Omni Automation JSON export, or a ZIP holding either. Folders become areas, tags become contexts, flagged actions become starred and high priority."))}</p>
+        <div class="int-btns">${fileBtn("omnifocus", ".csv,.json,.txt,.zip,text/csv,application/json,application/zip", I7s("Import CSV, JSON or ZIP"))}</div></div>
+      <div class="card int-card"><h3>OmniPlan</h3><p class="muted small">${esc(I7s("Import an OmniPlan CSV export. The outline (WBS) becomes subtasks, effort becomes the time estimate and 100% complete tasks are marked done."))}</p>
+        <div class="int-btns">${fileBtn("omniplan", ".csv,text/csv", I7s("Import CSV"))}</div></div>
       ${last ? `<div class="callout"><p>Last import: ${esc(last.summary)}</p><button class="btn sm" data-act="int-undo">Undo import</button></div>` : ""}
     </div>`;
   }
@@ -1076,8 +1076,8 @@ const Integrations = (() => {
     "jira-cancel-pick": () => { const u = UI(); u.projects = null; u.sites = null; u.msg = ""; scheduleRender(); },
     "jira-sync": () => syncNow(),
     "jira-disconnect": (el) => {
-      if (el.dataset.confirm !== "1") { el.dataset.confirm = "1"; el.textContent = "Confirm disconnect"; el.classList.add("danger"); return; }
-      const keep = cfg().server; S.settings.jira = Object.assign(DEF_CFG(), { server: keep }); saveSettings(); Object.assign(UI(), { sites: null, projects: null, result: null, msg: "Disconnected. Linked tasks keep their Jira links.", kind: "info" }); scheduleRender();
+      if (el.dataset.confirm !== "1") { el.dataset.confirm = "1"; el.textContent = I7s("Confirm disconnect"); el.classList.add("danger"); return; }
+      const keep = cfg().server; S.settings.jira = Object.assign(DEF_CFG(), { server: keep }); saveSettings(); Object.assign(UI(), { sites: null, projects: null, result: null, msg: I7s("Disconnected. Linked tasks keep their Jira links."), kind: "info" }); scheduleRender();
     },
     "jira-server": el => { cfgW().server = el.value.trim(); descs = {}; saveSettings(); },
     "jira-jql": el => { cfgW().jql = el.value.trim() === JQL_DEFAULT ? "" : el.value.trim(); saveSettings(); },
@@ -1086,7 +1086,7 @@ const Integrations = (() => {
       const u = UI(); const checked = $$("input[name=p]:checked", f).map(x => x.value);
       const c = cfgW();
       c.projects = checked.map(k => { const p = (u.projects || []).find(x => x.key === k) || { key: k, name: k, issueTypes: [] }; const sel = f.querySelector(`[name="map-${CSS.escape(k)}"]`); return { key: k, name: p.name, trellisProjectId: (sel && sel.value) || null, issueTypes: p.issueTypes || [] }; });
-      saveSettings(); u.projects = null; say(checked.length ? `Saved. ${plural(checked.length, "project")} will sync.` : "Saved. With no projects chosen, every issue your search finds will sync.", "ok");
+      saveSettings(); u.projects = null; say(checked.length ? `Saved. ${plural(checked.length, "project")} will sync.` : I7s("Saved. With no projects chosen, every issue your search finds will sync."), "ok");
     },
     "jira-use-remote": (el, e, c) => { e.stopPropagation(); useJiraVersion(c.id); },
     "jira-close": (el, e, c) => closeInJira(c.id),
@@ -1097,7 +1097,7 @@ const Integrations = (() => {
     "jira-new": (el, e, c) => createIssueModal(c.id),
     "jira-new-proj": el => { const sel = el.form && el.form.type; if (!sel || !S.ui.jiraTypes) return; const tl = S.ui.jiraTypes(el.value); sel.innerHTML = tl.map(x => `<option ${x === "Task" ? "selected" : ""}>${esc(x)}</option>`).join(""); },
     "form:jira-create": f => createIssue(f.dataset.id, f.project.value, f.type.value),
-    integrations: () => openModal(`<h2>Import &amp; export</h2><p class="sub">Jira, OpenProject, OmniFocus and OmniPlan.</p>${settingsHTML()}<div class="row-btns"><button class="btn" data-act="close-modal">Close</button></div>`),
+    integrations: () => openModal(`<h2>${esc(I7s("Import & export"))}</h2><p class="sub">${esc(I7s("Jira, OpenProject, OmniFocus and OmniPlan."))}</p>${settingsHTML()}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(I7s("Close"))}</button></div>`),
     "op-base": el => { S.settings.openproject = { baseUrl: el.value.trim().replace(/\/+$/, "") }; saveSettings(); },
     "op-base-preview": el => { S.settings.openproject = { baseUrl: el.value.trim().replace(/\/+$/, "") }; saveSettings(); const pd = S.ui.intPending; if (pd) { pd.plan = parseKind(pd.kind, pd.text, pd.name); previewModal(); } },
     "op-export": (el, e, c) => exportOP(c.v),
@@ -1109,7 +1109,7 @@ const Integrations = (() => {
         else text = await readFile(file);
         if (typeof recoverySnapshot === "function") recoverySnapshot("Before import");
         S.ui.intPending = { kind, name: file.name, text, plan: parseKind(kind, text, file.name) };
-      } catch (err) { S.ui.intPending = { kind, name: file.name, text: "", plan: { error: "The file couldn't be read." } }; }
+      } catch (err) { S.ui.intPending = { kind, name: file.name, text: "", plan: { error: I7s("The file couldn't be read.") } }; }
       el.value = ""; previewModal();
     },
     "int-apply": () => {
@@ -1117,10 +1117,10 @@ const Integrations = (() => {
       const rec = applyPlan(pd.plan, { reuseProjects: pd.kind === "openproject", label: KINDS[pd.kind] });
       const summary = `${KINDS[pd.kind]}: ${plural(rec.tasks.length, "new task")}${rec.updated.length ? `, ${rec.updated.length} updated` : ""}${rec.projects.length ? `, ${plural(rec.projects.length, "project")}` : ""}`;
       S.ui.intLast = Object.assign(rec, { summary }); S.ui.intPending = null;
-      openModal(`<h2>Imported</h2><p class="sub">${esc(summary)}.</p>${pd.plan.warnings.length ? `<ul class="int-warn">${pd.plan.warnings.slice(0, 5).map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}<div class="row-btns"><button class="btn" data-act="int-undo">Undo import</button><button class="btn primary" data-act="close-modal">Done</button></div>`);
-      toast(`Imported ${summary}`, () => { undoImport(rec); if (S.ui.intLast === rec) S.ui.intLast = null; });
+      openModal(`<h2>${esc(I7s("Imported"))}</h2><p class="sub">${esc(summary)}.</p>${pd.plan.warnings.length ? `<ul class="int-warn">${pd.plan.warnings.slice(0, 5).map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}<div class="row-btns"><button class="btn" data-act="int-undo">Undo import</button><button class="btn primary" data-act="close-modal">Done</button></div>`);
+      toast(I7("t.Imported", "Imported {summary}", { summary: summary }), () => { undoImport(rec); if (S.ui.intLast === rec) S.ui.intLast = null; });
     },
-    "int-undo": () => { const rec = S.ui.intLast; if (!rec) return; undoImport(rec); S.ui.intLast = null; closeModal(); toast(`Undid the ${rec.label} import`); scheduleRender(); },
+    "int-undo": () => { const rec = S.ui.intLast; if (!rec) return; undoImport(rec); S.ui.intLast = null; closeModal(); toast(I7("t.Undidtheimport", "Undid the {label} import", { label: rec.label })); scheduleRender(); },
   });
 
   addStyle(`

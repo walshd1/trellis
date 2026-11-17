@@ -59,7 +59,7 @@ Object.assign(ACT, {
   help: () => helpModal(),
   "bulk-clear": () => { S.sel.clear(); render(); },
   "bulk-done": () => { [...S.sel].forEach(id => completeTask(id)); S.sel.clear(); render(); },
-  "bulk-trash": () => { const ids = [...S.sel]; ids.forEach(id => trashTask(id, { silent: true })); S.sel.clear(); toast(`Moved ${ids.length} to Trash`, () => ids.forEach(restoreTask)); render(); },
+  "bulk-trash": () => { const ids = [...S.sel]; ids.forEach(id => trashTask(id, { silent: true })); S.sel.clear(); toast(I7("t.MovedtoTrash", "Moved {n} to Trash", { n: ids.length }), () => ids.forEach(restoreTask)); render(); },
   "bulk-export": () => {
     const ids = [...S.sel]; const tasks = ids.map(id => S.tasks[id]); const csv = Importers.toMindwtrCSV({ tasks, projects: Object.values(S.projects), areas: S.settings.areas || [] });
     if (CAP.downloads) Promise.resolve(CAP.downloads.save({ filename: `trellis-${today()}.csv`, data: csv })).then(() => toast("CSV saved"), () => toast("CSV wasn't saved."));
@@ -96,7 +96,7 @@ function renderBulkBar() {
 }
 ACT["trash-bulk-restore"] = () => trashBulk("restore");
 ACT["trash-bulk-purge"] = el => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = L("trash.deleteSelConfirm", { count: S.sel.size }); setTimeout(() => { if (el.isConnected) delete el.dataset.confirm; }, 3500); return; } trashBulk("purge"); };
-ACT["bulk-status"] = el => { if (!el.value) return; [...S.sel].forEach(id => updateTask(id, { status: el.value })); toast(`Moved ${S.sel.size} to ${STATUS[el.value]}`); };
+ACT["bulk-status"] = el => { if (!el.value) return; [...S.sel].forEach(id => updateTask(id, { status: el.value })); toast(I7("t.MovedNto", "Moved {n} to {v}", { n: S.sel.size, v: STATUS[el.value] })); };
 ACT["bulk-project"] = el => { const v = el.value; if (!v) return; [...S.sel].forEach(id => updateTask(id, v === "__none" ? { projectId: null, areaId: null } : v.startsWith("area:") ? { projectId: null, areaId: v.slice(5) } : v.startsWith("sd:") ? { status: "someday", somedaySection: v.slice(3) } : { projectId: v })); toast("Moved"); };
 /* Bulk organize dates (Mindwtr mobile bulk sheet): set or clear Start, Due or Review on every selected task. */
 const BULK_DATE_FIELDS = [["due", "bulk.due"], ["start", "bulk.start"], ["reviewAt", "bulk.review"]];
@@ -241,7 +241,7 @@ function helpModal() {
   if (typeof presetHelp === "function" && presetHelp(preset)) return; // Todoist / Things / Super Productivity / Vikunja (js/keys.js)
   if (preset === "emacs") {
     const rows = [["M-n / M-p", "Move selection"], ["Enter", "Open task"], ["C-d", "Done / not done"], ["C-k", "Delete"], ["M-s", "Toggle Today's Focus"], ["M-a", "Add task"], ["C-s", "Search"], ["M-x", "Commands"], ["C-g", "Cancel / close"], ["C-/", "Undo"], ["C-c i / n / f", "Go to Inbox / Next / Focus"], ["s i / s n / s w / s s / s d / s a", "Set status (with undo)"], ["Ctrl+Alt+S", "Sync now"], ["Shift+F10", "Task menu"]];
-    openModal(`<h2>Keyboard shortcuts</h2><p class="sub">Emacs preset (M = Alt / Option). Change it in Settings.</p><div class="help-grid">${rows.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join("")}</div>${qaHelpTable()}<div class="row-btns"><button class="btn primary" data-act="close-modal">Close</button></div>`);
+    openModal(`<h2>${esc(I7s("Keyboard shortcuts"))}</h2><p class="sub">${esc(I7s("Emacs preset (M = Alt / Option). Change it in Settings."))}</p><div class="help-grid">${rows.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(I7s(d))}</div>`).join("")}</div>${qaHelpTable()}<div class="row-btns"><button class="btn primary" data-act="close-modal">Close</button></div>`);
     return;
   }
   const vim = preset === "vim";
@@ -249,14 +249,14 @@ function helpModal() {
     [vim ? "dd" : "#", "Delete"], ["z or Ctrl+Z", "Undo"], ["s i / s n / s w / s s / s d / s a", "Set status: inbox, next, waiting, someday, done, archived"], ["1–9 / 0", "Filter by area / clear"], ["Ctrl+\\", "Focus mode (hide the sidebar)"], ["Esc", "Close / clear"]];
   if (vim) rows.push(["yy / yi", "Copy title / title and notes"]);
   rows.push(["Ctrl+C", "Copy highlighted task titles"], ["Shift+F10", "Task menu"], ["m", "Quick Move: move the highlighted task to a list or project"], ["Ctrl+Alt+S", "Sync now"], ["Shift+A then 1–9", "Area filter (chord)"]);
-  openModal(`<h2>Keyboard shortcuts</h2><p class="sub">${vim ? "Vim" : "Standard"} preset. Change it in Settings.</p><div class="help-grid">${rows.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join("")}</div>${qaHelpTable()}<div class="row-btns"><button class="btn primary" data-act="close-modal">Close</button></div>`);
+  openModal(`<h2>${esc(I7s("Keyboard shortcuts"))}</h2><p class="sub">${esc(vim ? I7s("Vim preset. Change it in Settings.") : I7s("Standard preset. Change it in Settings."))}</p><div class="help-grid">${rows.map(([k, d]) => `<div><span class="kbd">${esc(I7s(k))}</span> ${esc(I7s(d))}</div>`).join("")}</div>${qaHelpTable()}<div class="row-btns"><button class="btn primary" data-act="close-modal">Close</button></div>`);
 }
 /** Quick-add keys and syntax for the current quick-add style (ends the ? sheet, as in Mindwtr). */
 function qaHelpTable() {
   const mode = S.settings.quickAddMode || "mindwtr";
   const syn = typeof QuickAdd !== "undefined" ? QuickAdd.help(mode) : [];
   const keys = [["Enter", "Add the task"], ["Shift+Enter", "Add it and keep the destination"], ["Ctrl/Cmd+Enter", "Add it and open it in the editor"]];
-  return `<h3 class="help-h">Quick add (${esc(mode)} style)</h3><div class="help-grid">${keys.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join("")}${syn.map(([a, b]) => `<div><code>${esc(a)}</code> ${esc(b)}</div>`).join("")}</div>`;
+  return `<h3 class="help-h">${esc(I7("qaStyleH", "Quick add ({mode} style)", { mode }))}</h3><div class="help-grid">${keys.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(I7s(d))}</div>`).join("")}${syn.map(([a, b]) => `<div><code>${esc(a)}</code> ${esc(b)}</div>`).join("")}</div>`;
 }
 addStyle(`.help-h{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}`);
 addStyle(`.row.kb{box-shadow:inset 3px 0 0 var(--accent);background:var(--surface)} body.zen .side{display:none} body.zen .app{grid-template-columns:minmax(0,1fr)} body.zen .view{max-width:800px}`);

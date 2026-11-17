@@ -87,6 +87,8 @@
     if (bg === "daily") { const p = presetOf(DAILY[((dayNum(day) % DAILY.length) + DAILY.length) % DAILY.length]); return { css: p[2], tile: !!p[3], preset: p[0] }; }
     if (bg.startsWith("preset:")) { const p = presetOf(bg.slice(7)); return p ? { css: p[2], tile: !!p[3], preset: p[0] } : null; }
     if (bg.startsWith("img:")) { const u = W.imgs.get(bg.slice(4)); return u ? { css: `url("${u}")`, tile: false } : { missing: true }; }
+    // w7d (VK-P06): an Unsplash photo used by its own URL (hotlinked, as the Unsplash API guidelines ask); js/wave7-data.js
+    if (bg.startsWith("url:")) { const u = bg.slice(4); return /^https:\/\/images\.unsplash\.com\/[A-Za-z0-9\-._~/?=&%:+,]+$/.test(u) ? { css: `url("${u}")`, tile: false } : null; }
     return null;
   }
   function applyTheme() {

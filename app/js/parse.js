@@ -360,6 +360,62 @@ const { QuickAdd, Filter } = (() => {
       inPost: "m[úu]lva|bel[üu]l", units: { day: "napon|nap", week: "h[ée]ten|h[ée]t", month: "h[óo]napon|h[óo]nap" }, suffix: "ig",
       nums: { egy: 1, "k[ée]t|kett[őo]": 2, "h[áa]rom": 3, "n[ée]gy": 4, "[öo]t": 5, hat: 6, "h[ée]t": 7, nyolc: 8, kilenc: 9, "t[íi]z": 10 },
     },
+    /* Wave 7 languages: Indonesian, Thai, Greek, Romanian, Hebrew, Bulgarian, Finnish. */
+    id: {
+      prefix: "pada|hari|sampai|paling\\s+lambat", today: "hari\\s+ini", tomorrow: "besok|esok", dayAfter: "lusa|besok\\s+lusa", tonight: "nanti\\s+malam|malam\\s+ini",
+      nextWeek: "minggu\\s+depan|pekan\\s+depan", nextMonth: "bulan\\s+depan", weekend: "(?:akhir\\s+pekan|akhir\\s+minggu)(?:\\s+ini)?", endMonth: "akhir\\s+bulan",
+      wd: ["minggu|ahad", "senin", "selasa", "rabu", "kamis", "jumat|jum'at", "sabtu"], nextPre: "", nextPost: "depan|ini",
+      inPre: "dalam", inPost: "lagi", units: { day: "hari", week: "minggu|pekan", month: "bulan" },
+      nums: { satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10 },
+    },
+    // Thai writes no spaces between words (like Japanese/Chinese): date words may start anywhere.
+    th: {
+      cjk: true, prefix: "ภายใน|วัน", today: "วันนี้", tomorrow: "พรุ่งนี้", dayAfter: "มะรืนนี้|มะรืน", tonight: "คืนนี้",
+      nextWeek: "สัปดาห์หน้า|อาทิตย์หน้า", nextMonth: "เดือนหน้า", weekend: "สุดสัปดาห์นี้|สุดสัปดาห์|เสาร์อาทิตย์นี้", endMonth: "สิ้นเดือน|ปลายเดือน",
+      wd: ["(?:วัน)?อาทิตย์", "(?:วัน)?จันทร์", "(?:วัน)?อังคาร", "(?:วัน)?พุธ", "(?:วัน)?พฤหัส(?:บดี)?", "(?:วัน)?ศุกร์", "(?:วัน)?เสาร์"], nextPre: "", nextPost: "หน้า|นี้",
+      inPre: "อีก|ในอีก", inPost: "", units: { day: "วัน", week: "สัปดาห์|อาทิตย์", month: "เดือน" },
+      nums: { หนึ่ง: 1, สอง: 2, สาม: 3, สี่: 4, ห้า: 5, หก: 6, เจ็ด: 7, แปด: 8, เก้า: 9, สิบ: 10 },
+    },
+    el: {
+      prefix: "την|τη|το|στις|ως\\s+(?:την|τη|το)|μέχρι\\s+(?:την|τη|το)", today: "σήμερα|σημερα", tomorrow: "αύριο|αυριο", dayAfter: "μεθαύριο|μεθαυριο", tonight: "απόψε|αποψε",
+      nextWeek: "(?:την\\s+)?(?:επόμενη|επομενη|ερχόμενη|ερχομενη)\\s+εβδομάδα|(?:την\\s+)?άλλη\\s+εβδομάδα", nextMonth: "(?:τον\\s+)?(?:επόμενο|επομενο|ερχόμενο|ερχομενο|άλλο)\\s+μήνα",
+      weekend: "(?:(?:το|αυτό\\s+το)\\s+)?σαββατοκύριακο", endMonth: "(?:στο\\s+)?τέλος\\s+του\\s+μήνα",
+      wd: ["κυριακή|κυριακη", "δευτέρα|δευτερα", "τρίτη|τριτη", "τετάρτη|τεταρτη", "πέμπτη|πεμπτη", "παρασκευή|παρασκευη", "σάββατο|σαββατο"], nextPre: "(?:την\\s+|το\\s+)?(?:επόμενη|επομενη|επόμενο|επομενο|ερχόμενη|ερχόμενο)", nextPost: "",
+      inPre: "σε|μέσα\\s+σε", units: { day: "μέρες|μέρα|ημέρες|ημέρα|μερες|μερα", week: "εβδομάδες|εβδομάδα|εβδομαδες|εβδομαδα", month: "μήνες|μήνα|μηνες|μηνα" },
+      nums: { "μία|μια|ένα|ενα": 1, "δύο|δυο": 2, "τρεις|τρία|τρια": 3, "τέσσερις|τεσσερις": 4, "πέντε|πεντε": 5, "έξι|εξι": 6, "επτά|εφτά|επτα": 7, "οκτώ|οχτώ|οκτω": 8, "εννέα|εννιά": 9, "δέκα|δεκα": 10 },
+    },
+    ro: {
+      prefix: "pe|p[âa]n[ăa]\\s+(?:pe|[îi]n)|[îi]n", today: "azi|ast[ăa]zi", tomorrow: "m[âa]ine", dayAfter: "poim[âa]ine", tonight: "disear[ăa]|ast[ăa]\\s+sear[ăa]",
+      nextWeek: "s[ăa]pt[ăa]m[âa]na\\s+(?:viitoare|urm[ăa]toare)", nextMonth: "luna\\s+(?:viitoare|urm[ăa]toare)",
+      weekend: "(?:[îi]n\\s+)?weekend(?:ul\\s+[ăa]sta)?|la\\s+sf[âa]r[șş]itul\\s+s[ăa]pt[ăa]m[âa]nii", endMonth: "(?:la\\s+)?sf[âa]r[șş]itul\\s+lunii",
+      wd: ["duminic[ăa]", "luni", "mar[țţ]i", "miercuri", "joi", "vineri", "s[âa]mb[ăa]t[ăa]"], nextPre: "", nextPost: "viitoare|viitor|urm[ăa]toare|[ăa]sta",
+      inPre: "[îi]n|peste", units: { day: "zile|zi", week: "s[ăa]pt[ăa]m[âa]ni|s[ăa]pt[ăa]m[âa]n[ăa]", month: "luni|lun[ăa]" },
+      nums: { "o|un|unu": 1, "dou[ăa]|doi": 2, trei: 3, patru: 4, cinci: 5, "[șş]ase": 6, "[șş]apte": 7, opt: 8, "nou[ăa]": 9, zece: 10 },
+    },
+    // Hebrew: prepositions are written onto the word (ב / עד / ל), so they are part of the patterns.
+    he: {
+      prefix: "עד|ב", today: "היום", tomorrow: "מחר", dayAfter: "מחרתיים", tonight: "הערב|הלילה",
+      nextWeek: "(?:ב)?שבוע\\s+הבא", nextMonth: "(?:ב)?חודש\\s+הבא", weekend: "(?:ב)?סוף\\s+השבוע|(?:ב)?סופ\"ש", endMonth: "(?:ב)?סוף\\s+החודש",
+      wd: ["(?:ב)?(?:יום\\s+)?ראשון", "(?:ב)?(?:יום\\s+)?שני", "(?:ב)?(?:יום\\s+)?שלישי", "(?:ב)?(?:יום\\s+)?רביעי", "(?:ב)?(?:יום\\s+)?חמישי", "(?:ב)?(?:יום\\s+)?שישי", "(?:ב)?(?:יום\\s+)?שבת"], nextPre: "", nextPost: "הבא|הקרוב",
+      inPre: "בעוד|תוך", units: { day: "ימים|יום", week: "שבועות|שבוע", month: "חודשים|חודש" },
+      dual: { day: "יומיים", week: "שבועיים", month: "חודשיים" },
+      nums: { "אחד|אחת": 1, "שניים|שתיים|שני|שתי": 2, "שלושה|שלוש": 3, "ארבעה|ארבע": 4, "חמישה|חמש": 5, "שישה|שש": 6, "שבעה|שבע": 7, "שמונה": 8, "תשעה|תשע": 9, "עשרה|עשר": 10 },
+    },
+    bg: {
+      prefix: "в|във|на|до", today: "днес", tomorrow: "утре", dayAfter: "вдругиден|други\\s+ден", tonight: "довечера|тази\\s+вечер",
+      nextWeek: "(?:следващата|другата)\\s+седмица", nextMonth: "(?:следващия|другия)\\s+месец", weekend: "(?:този\\s+|през\\s+)?уикенд(?:а)?", endMonth: "(?:в\\s+)?края\\s+на\\s+месеца",
+      wd: ["неделя", "понеделник", "вторник", "сряда", "четвъртък", "петък", "събота"], nextPre: "следващ(?:ия|ата|ият)?|този|тази", nextPost: "",
+      inPre: "след|за", units: { day: "дни|ден", week: "седмици|седмица", month: "месеца|месец" },
+      nums: { "един|една|едно": 1, "два|две": 2, "три": 3, "четири": 4, "пет": 5, "шест": 6, "седем": 7, "осем": 8, "девет": 9, "десет": 10 },
+    },
+    // Finnish: case endings are part of the words (huomenna, maanantaina, viikon päästä).
+    fi: {
+      prefix: "", today: "t[äa]n[äa][äa]n", tomorrow: "huomenna", dayAfter: "ylihuomenna", tonight: "t[äa]n[äa]\\s+iltana",
+      nextWeek: "ensi\\s+viikolla|ensi\\s+viikko", nextMonth: "ensi\\s+kuussa|ensi\\s+kuu", weekend: "(?:t[äa]n[äa]\\s+)?viikonloppuna|viikonloppu", endMonth: "kuun\\s+lopussa|kuun\\s+loppuun",
+      wd: ["sunnuntai(?:na)?", "maanantai(?:na)?", "tiistai(?:na)?", "keskiviikko(?:na)?", "torstai(?:na)?", "perjantai(?:na)?", "lauantai(?:na)?"], nextPre: "ensi|t[äa]n[äa]", nextPost: "",
+      inPost: "p[äa][äa]st[äa]|kuluttua", units: { day: "p[äa]iv[äa]n|p[äa]iv[äa][äa]", week: "viikon|viikkoa", month: "kuukauden|kuukautta" },
+      nums: { "yhden|yksi": 1, "kahden|kaksi": 2, "kolmen|kolme": 3, "nelj[äa]n|nelj[äa]": 4, "viiden|viisi": 5, "kuuden|kuusi": 6, "seitsem[äa]n": 7, "kahdeksan": 8, "yhdeks[äa]n": 9, "kymmenen": 10 },
+    },
   };
   const locKey = l => { l = String(l || "").toLowerCase(); if (/^zh[-_](?:hant|tw|hk|mo)\b/.test(l)) return "zht"; l = l.slice(0, 2); return LOC_WORDS[l] ? l : null; };
   const LOC_PATS = {};
@@ -401,6 +457,85 @@ const { QuickAdd, Filter } = (() => {
     return (LOC_PATS[l] = DATE_PATS.concat(pats));
   };
   const DPof = C => (C && C.DP) || DATE_PATS;
+  /* ================= localized time phrases (Todoist 146) =================
+   * With a UI language, "um 15 Uhr", "à 15h30", "a las 15:00", "om 15 uur", "alle 15", "às 15h", "15時", "下午3点", "오후 3시",
+   * "в 15:00", "klo 15"… set the time, and the whole phrase leaves the title. English times ("3pm", "15:00", "at 9") always work.
+   *   pre:  words before the hour that only ever introduce a time ("um", "klo", "saat")
+   *   weak: words before the hour that also mean other things ("à", "v", "в"): then minutes or the unit word are required
+   *   unit: the word after the hour ("Uhr", "uur", "h", "時", "点", "시"); minutes may follow it ("15h30", "3点半", "15 giờ 30")
+   *   pm / am: day-period words after (or, with periodFirst, before) the hour; pm adds 12 to hours 1–11
+   *   half: "half past" after the unit ("半", "반") */
+  const TIME_WORDS = {
+    es: { pre: "a\\s+las|a\\s+la|sobre\\s+las|hacia\\s+las", unit: "h|hrs?|horas?", pm: "de\\s+la\\s+tarde|de\\s+la\\s+noche|p\\.?\\s?m\\.?", am: "de\\s+la\\s+ma[ñn]ana|a\\.?\\s?m\\.?" },
+    de: { pre: "um|gegen|ab", unit: "uhr|h", pm: "abends|nachmittags", am: "morgens|vormittags|fr[üu]h" },
+    fr: { pre: "vers|[àa]\\s+partir\\s+de", weak: "[àa]", unit: "h(?:eures?)?|heures?", pm: "du\\s+soir|de\\s+l'apr[èe]s-midi", am: "du\\s+matin" },
+    pt: { pre: "[àa]s|por\\s+volta\\s+das", weak: "[àa]|ao", unit: "h(?:oras?)?|horas?", pm: "da\\s+tarde|da\\s+noite", am: "da\\s+manh[ãa]" },
+    ar: { pre: "الساعة|في\\s+الساعة|عند\\s+الساعة", unit: "", pm: "مساءً|مساءا|مساء|م", am: "صباحًا|صباحا|صباح|ص" },
+    it: { pre: "alle(?:\\s+ore)?|all['’]|verso\\s+le|ore", unit: "h", pm: "di\\s+sera|del\\s+pomeriggio", am: "di\\s+mattina|del\\s+mattino" },
+    nl: { pre: "om|rond|vanaf", unit: "uur|u", pm: "'s\\s+avonds|'s\\s+middags", am: "'s\\s+ochtends|'s\\s+morgens" },
+    pl: { pre: "o\\s+godz(?:inie|\\.)?|godz\\.?|ok\\.?\\s+godz\\.?", weak: "o|na", unit: "h", pm: "po\\s+po[łl]udniu|wieczorem", am: "rano" },
+    ru: { pre: "к", weak: "в|во|на", unit: "ч(?:\\.|аса?|асов)?", pm: "вечера|дня", am: "утра|ночи" },
+    uk: { pre: "об|о", weak: "на", unit: "год(?:\\.|ині|ина)?", pm: "вечора|дня", am: "ранку|ночі" },
+    tr: { pre: "saat", unit: "['’]?(?:te|ta|de|da|e|a|ye|ya)", pm: "ak[şs]am", am: "sabah" },
+    fa: { pre: "ساعت", unit: "", pm: "بعدازظهر|بعد\\s+از\\s+ظهر|عصر|شب", am: "صبح" },
+    hi: { pre: "", unit: "बजे", periodFirst: true, pm: "दोपहर|शाम|रात", am: "सुबह" },
+    vi: { pre: "lúc|vào\\s+lúc|vào", unit: "giờ|g|h", pm: "chiều|tối", am: "sáng" },
+    ja: { cjk: true, pre: "", unit: "時", min: "分", half: "半", periodFirst: true, pm: "午後|夜|夕方", am: "午前|朝" },
+    zh: { cjk: true, pre: "", unit: "点|點|时|時", min: "分", half: "半", periodFirst: true, pm: "下午|晚上|傍晚|中午", am: "上午|早上|凌晨" },
+    zht: { cjk: true, pre: "", unit: "點|点|時|时", min: "分", half: "半", periodFirst: true, pm: "下午|晚上|傍晚|中午", am: "上午|早上|凌晨" },
+    ko: { pre: "", unit: "시", min: "분", half: "반", periodFirst: true, pm: "오후|저녁|밤", am: "오전|아침|새벽" },
+    cs: { pre: "ve?\\s+(?=\\d{1,2}[:.]\\d{2})|o\\s+(?=\\d)", weak: "v|ve|na", unit: "h|hod(?:\\.|in)?", pm: "ve[čc]er|odpoledne", am: "r[áa]no|dopoledne" },
+    sv: { pre: "kl\\.?|klockan", unit: "", pm: "på\\s+kvällen|på\\s+eftermiddagen", am: "på\\s+morgonen" },
+    da: { pre: "kl\\.?|klokken", unit: "", pm: "om\\s+aftenen|om\\s+eftermiddagen", am: "om\\s+morgenen" },
+    hu: { pre: "", unit: "-?kor|\\s*[óo]rakor|\\s*[óo]ra", pm: "", am: "", periodFirst: true, pmPre: "d[ée]lut[áa]n|este", amPre: "reggel|d[ée]lel[őo]tt" },
+    id: { pre: "jam|pukul|pkl\\.?", unit: "", pm: "sore|malam", am: "pagi" },
+    th: { cjk: true, pre: "เวลา|ตอน", unit: "น\\.|นาฬิกา", pm: "", am: "", periodFirst: true, pmPre: "บ่าย", amPre: "" },
+    el: { pre: "στις|κατά\\s+τις|γύρω\\s+στις", unit: "", pm: "μ\\.?μ\\.?|το\\s+βράδυ|το\\s+απόγευμα", am: "π\\.?μ\\.?|το\\s+πρωί" },
+    ro: { pre: "la\\s+ora|ora|pe\\s+la", weak: "la", unit: "h", pm: "seara|după-amiaza", am: "dimineața|dimineata" },
+    he: { pre: "בשעה|ב-?(?=\\d)", unit: "", pm: "בערב|אחר\\s+הצהריים|אחה\"צ", am: "בבוקר" },
+    bg: { pre: "в\\s+часа|към|около", weak: "в|от", unit: "ч\\.?|часа", pm: "вечерта|следобед", am: "сутринта" },
+    fi: { pre: "klo|kello", unit: "", pm: "illalla", am: "aamulla" },
+  };
+  const LOC_TPATS = {};
+  const locTimePats = l => {
+    if (LOC_TPATS[l]) return LOC_TPATS[l];
+    const W = TIME_WORDS[l]; if (!W) return (LOC_TPATS[l] = TIME_PATS);
+    const SP = W.cjk ? "\\s*" : "\\s+", OS = "\\s*";
+    const DIG = "[0-9\\u0660-\\u0669\\u06f0-\\u06f9\\u0966-\\u096f\\uff10-\\uff19]";
+    const num = c => String(c).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6f0).replace(/[०-९]/g, d => d.charCodeAt(0) - 0x966).replace(/[０-９]/g, d => d.charCodeAt(0) - 0xff10);
+    const H = `(?<h>${DIG}{1,2})`, MM = `(?:[:.h](?<m>${DIG}{2}))`;
+    const UNIT = W.unit ? `(?:${W.unit})` : null;
+    const AFTER = W.min ? `(?:${OS}(?<m2>${DIG}{1,2})${OS}(?:${W.min})|${OS}(?<half>${W.half}))?` : W.half ? `(?:${OS}(?<half>${W.half}))?` : `(?:${OS}(?<m2>${DIG}{2})(?![0-9]))?`;
+    const PA = W.pm || W.am ? `(?:${OS}(?<pa>${[W.pm, W.am].filter(Boolean).join("|")}))?` : "";
+    const PP = W.periodFirst && (W.pmPre || W.amPre || W.pm || W.am) ? `(?:(?<pp>${[W.pmPre || W.pm, W.amPre || W.am].filter(Boolean).join("|")})${OS})?` : "";
+    const isPm = p => !!p && new RegExp(`^(?:${W.pmPre || W.pm || "(?!)"}|${W.pm || "(?!)"})$`, "i").test(p);
+    const isAm = p => !!p && new RegExp(`^(?:${W.amPre || "(?!)"}|${W.am || "(?!)"})$`, "i").test(p);
+    const mk = x => {
+      if (!x) return null;
+      let h = +num(x.h); const m = x.half ? 30 : x.m != null ? +num(x.m) : x.m2 != null ? +num(x.m2) : 0;
+      if (!(h >= 0 && h <= 24) || !(m >= 0 && m <= 59)) return null;
+      const per = x.pp || x.pa;
+      if (per && isPm(per) && !isAm(per) && h >= 1 && h < 12) h += 12;
+      if (per && isAm(per) && h === 12) h = 0;
+      if (h === 24) h = 0;
+      return `${pad(h)}:${pad(m)}`;
+    };
+    const inner = [];
+    // 1. a word that only introduces a time + hour[:mm] [unit [mm]] [period]  "um 15 Uhr", "klo 15.30", "a las 3 de la tarde"
+    if (W.pre) inner.push(`(?:${W.pre})${OS}${PP}${H}${MM}?${UNIT ? `(?:${OS}${UNIT}${AFTER})?` : ""}${PA}`);
+    // 2. an ambiguous word + hour + minutes or unit                            "à 15h", "à 15:30", "v 15:00", "в 15 ч"
+    if (W.weak) inner.push(`(?:${W.weak})${SP}${H}(?:${MM}${UNIT ? `(?:${OS}${UNIT})?` : ""}|${OS}${UNIT || "(?!)"}${AFTER})${PA}`);
+    // 3. [period] hour[:mm] + unit [minutes | half] [period]                  "15 Uhr", "15h30", "下午3点半", "오후 3시 30분", "3 बजे"
+    if (UNIT) inner.push(`${PP}${H}${MM}?${OS}${UNIT}${AFTER}${PA}`);
+    const pats = inner.map(src => { const re = new RegExp(`^(?:${src})$`, "i"); return { src: `(${src})`, fn: g => { const x = re.exec(g[0]); return x ? mk(x.groups) : null; } }; });
+    if (W.cjk) pats.forEach(p => {
+      p.start = new RegExp(`^(?:(${TIME_PREFIX})\\s+)?(?:${p.src})`, "i");
+      p.end = new RegExp(`((?:(?:${TIME_PREFIX})\\s+)?(?:${p.src}))[.,;!?。、！？]?$`, "i");
+    });
+    else compile(pats, TIME_PREFIX);
+    return (LOC_TPATS[l] = TIME_PATS.concat(pats));
+  };
+  const TPof = C => (C && C.TP) || TIME_PATS;
 
   // Longest pattern match anchored at the start of s.
   const matchStart = (pats, s, C) => {
@@ -437,10 +572,10 @@ const { QuickAdd, Filter } = (() => {
     if (d) {
       const rest = s.slice(d.len).trim();
       if (!rest) return d.val;
-      const t = matchStart(TIME_PATS, rest, C);
+      const t = matchStart(TPof(C), rest, C);
       if (t && !rest.slice(t.len).trim() && !d.val.time) return { date: d.val.date, time: t.val };
     }
-    const t = matchStart(TIME_PATS, s, C);
+    const t = matchStart(TPof(C), s, C);
     if (t) {
       const rest = s.slice(t.len).trim();
       if (!rest) return { date: null, time: t.val };
@@ -573,7 +708,7 @@ const { QuickAdd, Filter } = (() => {
   const spWd = u => { u = u.toLowerCase().replace(/s$/, ""); return wdi(u === "tue" || u === "tues" ? "tue" : u); };
   const spCycle = u => u.startsWith("day") ? "day" : u.startsWith("week") ? "week" : u.startsWith("month") ? "month" : "year";
   // Leading time phrase of a remainder ("3pm", "19:00"), returns {time, len} or null
-  const spLeadTime = (rest, C) => { const lead = rest.match(/^\s*/)[0].length; const t = matchStart(TIME_PATS, rest.slice(lead), C); return t ? { time: t.val, len: lead + t.len } : null; };
+  const spLeadTime = (rest, C) => { const lead = rest.match(/^\s*/)[0].length; const t = matchStart(TPof(C), rest.slice(lead), C); return t ? { time: t.val, len: lead + t.len } : null; };
   /** Parse the content after "@". Returns {due, rule, len} or null. */
   function spDue(content, C) {
     const nowHm = hm(C.now);
@@ -671,7 +806,7 @@ const { QuickAdd, Filter } = (() => {
     const now = opts.now instanceof Date ? opts.now : new Date();
     const settings = Object.assign({ detectDates: true, cleanDates: true, defaultDueTime: null, weekStart: 1 }, opts.settings || {});
     const lk = locKey(opts.lang || opts.locale || settings.lang);
-    return { now, today: sod(now), ws: settings.weekStart == null ? 1 : settings.weekStart, settings, opts, DP: lk ? locPats(lk) : DATE_PATS, cjk: !!(lk && LOC_WORDS[lk].cjk) };
+    return { now, today: sod(now), ws: settings.weekStart == null ? 1 : settings.weekStart, settings, opts, DP: lk ? locPats(lk) : DATE_PATS, TP: lk ? locTimePats(lk) : TIME_PATS, cjk: !!(lk && LOC_WORDS[lk].cjk) };
   }
 
   function parse(text, opts) {
@@ -881,7 +1016,7 @@ const { QuickAdd, Filter } = (() => {
         if (/\s/.test(s[i]) || (!/\s/.test(s[i - 1]) && (!C.cjk || /[A-Za-z0-9]/.test(s[i - 1])))) continue;
         const sub = s.slice(i);
         if (!date) { const d = matchStart(DPof(C), sub, C); if (d) { date = d.val; cuts.push([i, i + d.len]); i += d.len - 1; continue; } }
-        if (!time) { const t = matchStart(TIME_PATS, sub, C); if (t) { time = t.val; cuts.push([i, i + t.len]); i += t.len - 1; continue; } }
+        if (!time) { const t = matchStart(TPof(C), sub, C); if (t) { time = t.val; cuts.push([i, i + t.len]); i += t.len - 1; continue; } }
       }
       // TickTick "Clean up date text" off: the recognised date words stay in the title (they still set the date).
       if (C.settings.cleanDates !== false || mode !== "ticktick") for (const [a, b] of cuts.reverse()) splice(a, b);
@@ -899,7 +1034,7 @@ const { QuickAdd, Filter } = (() => {
           const m = REP_END.exec(work);
           if (m) { const rule = ruleFromPhrase(m[1]); if (rule) { rep = rule; work = work.slice(0, m.index + m[0].length - m[1].length).replace(/\s+$/, ""); cut = work.length; continue; } }
         }
-        if (!time) { const t = matchEnd(TIME_PATS, work, C); if (t) { time = t.val; work = work.slice(0, t.start).replace(/\s+$/, ""); cut = work.length; continue; } }
+        if (!time) { const t = matchEnd(TPof(C), work, C); if (t) { time = t.val; work = work.slice(0, t.start).replace(/\s+$/, ""); cut = work.length; continue; } }
         if (!date) { const d = matchEnd(DPof(C), work, C); if (d && !(d.val.time && time)) { date = d.val; work = work.slice(0, d.start).replace(/\s+$/, ""); cut = work.length; continue; } }
         break;
       }
@@ -1130,7 +1265,7 @@ const { QuickAdd, Filter } = (() => {
           else { const t = new Date(C.now.getTime() + off * 60000); r.reminders.push({ id: rid(), type: "abs", at: ymd(t) + "T" + hm(t) }); }
           continue;
         }
-        const t = matchStart(TIME_PATS, v, C);
+        const t = matchStart(TPof(C), v, C);
         if (t && t.len === v.length) {
           let day = r.due ? toDate(r.due.slice(0, 10)) : r.planned ? toDate(r.planned.slice(0, 10)) : resolveTimeOnly(t.val, C);
           r.reminders.push({ id: rid(), type: "abs", at: ymd(day) + "T" + t.val });

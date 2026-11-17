@@ -225,6 +225,25 @@ const GX = (() => {
       updatedAt: msOf(m.lastModifiedDateTime), due: m.flag.dueDateTime ? wall(m.flag.dueDateTime.dateTime, true) : null, labels: [], list: "Outlook", ref: { id: m.id },
     }));
   }
+  /** The signed-in user's id for Planner assignments: GET /me, else the one assignee shared by every task in
+   *  /me/planner/tasks (all of them are assigned to the user). Cached per Graph base + token. */
+  const plannerMeCache = {};
+  async function plannerMe(p, tok, o) {
+    const k = GRAPH(p) + "|" + String(tok).slice(-24);
+    if (plannerMeCache[k]) return plannerMeCache[k];
+    let id = "";
+    try { const r = await http(o.fetch, `${GRAPH(p)}/me?$select=id`, { headers: bearer(tok) }); id = (r.json && r.json.id) || ""; } catch (e) { id = ""; }
+    if (!id) {
+      try {
+        const list = await pages(o.fetch, `${GRAPH(p)}/me/planner/tasks`, bearer(tok), j => (j && j.value) || [], 2);
+        let common = null;
+        for (const t of list) { const ks = Object.keys((t && t.assignments) || {}); if (!ks.length) continue; common = common ? common.filter(x => ks.includes(x)) : ks; }
+        if (common && common.length === 1) id = common[0];
+      } catch (e) { id = ""; }
+    }
+    if (id) plannerMeCache[k] = id;
+    return id;
+  }
   function normalizePlanner(list) {
     return (Array.isArray(list) ? list : []).filter(t => t && t.id).map(t => ({
       key: t.id, title: t.title || "Planner task", notes: "", url: "", state: t.percentComplete === 100 ? "closed" : "open", updatedAt: msOf(t.completedDateTime || t.createdDateTime),
@@ -304,7 +323,20 @@ const GX = (() => {
     },
     planner: {
       label: "Microsoft Planner", system: "planner", graph: true,
-      async fetch(p, o) { const a = graphAuth(p, o); return a.with(async tok => normalizePlanner(await pages(o.fetch, `${GRAPH(p)}/me/planner/tasks`, bearer(tok), j => (j && j.value) || []))); },
+      // GET /me/planner/tasks lists only tasks assigned to the signed-in user (Graph docs), so with a default plan the
+      // plan's own tasks (/planner/plans/{id}/tasks) are read too (w7d: MS To Do 48) and merged by id.
+      async fetch(p, o) {
+        const a = graphAuth(p, o);
+        return a.with(async tok => {
+          const mine = await pages(o.fetch, `${GRAPH(p)}/me/planner/tasks`, bearer(tok), j => (j && j.value) || []);
+          let plan = [];
+          if (p.planId) { try { plan = await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(p.planId)}/tasks`, bearer(tok), j => (j && j.value) || []); } catch (e) { plan = []; } }
+          // from the plan: unassigned tasks and tasks assigned to me (not other people's work)
+          const me = plan.length ? await plannerMe(p, tok, o).catch(() => "") : "";
+          const seen = new Set(mine.map(t => t && t.id));
+          return normalizePlanner(mine.concat(plan.filter(t => t && t.id && !seen.has(t.id) && (() => { const ks = Object.keys(t.assignments || {}); return !ks.length || (me && ks.includes(me)); })())));
+        });
+      },
       async close(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify({ percentComplete: 100 }) })); },
       async reopen(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify({ percentComplete: 0 }) })); },
       // Planner (MS To Do 48): title, due-date and priority edits are written back (If-Match ETag). With a default plan
@@ -327,6 +359,10 @@ const GX = (() => {
         if (p.bucketId) body.bucketId = p.bucketId;
         if (fields.due) body.dueDateTime = String(fields.due).slice(0, 10) + "T00:00:00Z";
         if (fields.priority) body.priority = fields.priority >= 4 ? 1 : fields.priority === 3 ? 3 : fields.priority === 1 ? 9 : 5;
+        // Assign the new task to the signed-in user (as Planner does for "Assigned to me" tasks), so it stays in
+        // /me/planner/tasks and later completions/deletions reach Planner (w7d: MS To Do 48).
+        const me = await a.with(tok => plannerMe(p, tok, o)).catch(() => "");
+        if (me) body.assignments = { [me]: { "@odata.type": "#microsoft.graph.plannerAssignment", orderHint: " !" } };
         const r = await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify(body) }));
         if (!r.json || !r.json.id) throw { code: "tool_error", message: "Planner didn't return the new task." };
         return normalizePlanner([r.json])[0];

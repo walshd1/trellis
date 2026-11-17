@@ -5,7 +5,7 @@
 (() => {
   const DW = 30, RH = 34;           // gantt: px per day, px per row
   const FOCUS_MAX = 5;              // priority (starred) projects across all projects
-  const FLOWS = [["parallel", "Parallel"], ["seq-all", "Sequential across sections"], ["seq-section", "Sequential within sections"], ["per-section", "Per section"]];
+  const FLOWS_ = () => [["parallel", I7("flowParallel", "Parallel")], ["seq-all", I7("flowSeqAll", "Sequential across sections")], ["seq-section", I7("flowSeqSec", "Sequential within sections")], ["per-section", I7("flowPerSec", "Per section")]];
   const SORTS = [["manual", "Manual"], ["title", "Title"], ["due", "Due date"], ["start", "Start date"], ["end", "End date"], ["priority", "Priority"], ["percent", "% done"], ["createdAt", "Created"], ["updatedAt", "Updated"]];
   const KINDS = [["list", "List"], ["kanban", "Kanban"], ["table", "Table"], ["gantt", "Gantt"]];
   const DEFAULT_COLS = ["done", "title", "priority", "tags", "due", "start", "end", "percent"];
@@ -225,7 +225,7 @@
 
   /* ---------- header (rendered into #viewHead above quick add) ---------- */
   function tabsHTML(kind, o) {
-    return `<div class="tabs pj-tabs" role="tablist">${o.views.map(v => `<button class="tab ${v.id === o.viewId ? "on" : ""}" role="tab" aria-selected="${v.id === o.viewId}" data-act="pj-view" data-v="${esc(v.id)}">${ic(v.kind)}${esc(v.title || v.kind)}</button>`).join("")}<button class="tab pj-tab-manage" data-act="pj-views" title="Add, rename, filter or reorder views">${ic("edit")}Views</button></div>`;
+    return `<div class="tabs pj-tabs" role="tablist">${o.views.map(v => `<button class="tab ${v.id === o.viewId ? "on" : ""}" role="tab" aria-selected="${v.id === o.viewId}" data-act="pj-view" data-v="${esc(v.id)}">${ic(v.kind)}${esc(v.title || v.kind)}</button>`).join("")}<button class="tab pj-tab-manage" data-act="pj-views" title="${esc(I7("viewsTip", "Add, rename, filter or reorder views"))}">${ic("edit")}${esc(I7("viewsTab", "Views"))}</button></div>`;
   }
   function popHTML(name, inner, cls = "") { return ui().pop === name ? `<div class="pj-pop ${cls}" role="menu">${inner}</div>` : ""; }
   const mi = (act, label, icon, extra = "") => `<button class="pj-mi" data-act="${act}" ${extra}>${icon ? ic(icon) : ""}<span>${label}</span></button>`;
@@ -237,10 +237,10 @@
     const area = areaById(p.areaId), parent = p.parentId && S.projects[p.parentId];
     const ro = p.status === "archived", u = ui(), T = today();
     const chips = [];
-    if (area) chips.push(`<button class="chip btnchip" data-act="edit-area" data-id="${esc(area.id)}" title="Edit area"><span class="dot" style="background:${esc(area.color || "var(--muted)")};margin:0"></span>${esc(area.name)}</button>`);
+    if (area) chips.push(`<button class="chip btnchip" data-act="edit-area" data-id="${esc(area.id)}" title="${esc(I7("editArea", "Edit area"))}"><span class="dot" style="background:${esc(area.color || "var(--muted)")};margin:0"></span>${esc(area.name)}</button>`);
     if (parent) chips.push(`<button class="chip btnchip" data-act="nav" data-route="project-${esc(parent.id)}">${ic("folder")}${esc(parent.name)}</button>`);
     chips.push(`<span class="chip pj-st st-${st}">${esc(st[0].toUpperCase() + st.slice(1))}</span>`);
-    chips.push(`<span class="chip">${open} open · ${pct}% done</span>`);
+    chips.push(`<span class="chip">${esc(I7("openPct", "{open} open · {pct}% done", { open, pct }))}</span>`);
     projTags(p).forEach(l => chips.push(`<button class="chip btnchip pj-tagchip" data-act="pj-tag-filter" data-v="${esc(l)}" style="color:${esc(tagColor(l))}" title="${esc(PT("projects.showTagged", "Show projects tagged #{tag}", { tag: l }))}">#${esc(l)}</button>`));
     if (p.status === "active" && !Engine.projectHasNextAction(p, all())) chips.push(`<span class="chip warnchip" title="Add a next action so this project keeps moving">${ic("next")}No next action</span>`);
     if (typeof projectReviewChipHTML === "function") chips.push(projectReviewChipHTML(p, ro)); // ui-outline.js: review interval + Mark reviewed
@@ -262,12 +262,12 @@
     return `<div class="vh pj-head"><div class="pj-title"><h1><span class="pj-dot" style="background:${esc(p.color || areaColor(p.areaId) || "var(--muted)")}"></span>${esc(p.name)}${p.identifier ? ` <span class="pj-ident mono">${esc(p.identifier)}</span>` : ""}${p.favorite ? ` <span class="pj-fav" title="Favourite">${ic("star")}</span>` : ""}</h1>
       <div class="pj-progrow">${progressBar({ done, total: work.length, pct })}<span class="mono">${esc(PT("projects.progress", "{done} of {total} done", { done, total: work.length }))}</span><button class="btn sm pj-alllink" data-act="nav" data-route="projects">${ic("folder")}${esc(PT("projects.all", "All projects"))}</button></div>
       <div class="pj-chips">${chips.join("")}</div>${p.notes ? `<div class="pj-notes">${nl2br(p.notes)}</div>` : ""}</div>
-      <div class="vh-actions pj-actions">${ro ? "" : `<button class="btn" data-act="edit-project" data-id="${esc(p.id)}">${ic("edit")}Edit</button>`}<span class="pj-popwrap"><button class="icon-btn" data-act="pj-pop" data-v="menu" aria-label="More project actions" aria-expanded="${u.pop === "menu"}">${ic("dots")}</button>${popHTML("menu", menu, "right")}</span></div></div>${tabsHTML("project", p)}`;
+      <div class="vh-actions pj-actions">${ro ? "" : `<button class="btn" data-act="edit-project" data-id="${esc(p.id)}">${ic("edit")}Edit</button>`}<span class="pj-popwrap"><button class="icon-btn" data-act="pj-pop" data-v="menu" aria-label="${esc(I7("moreProjActs", "More project actions"))}" aria-expanded="${u.pop === "menu"}">${ic("dots")}</button>${popHTML("menu", menu, "right")}</span></div></div>${tabsHTML("project", p)}`;
   }
   function filterHeadHTML(f) {
     const u = ui(), home = S.settings.homeRoute === "filter-" + f.id;
-    return `<div class="vh pj-head"><div class="pj-title"><h1>${ic("filter", "i pj-ficon")}${esc(f.name)}${f.favorite ? ` <span class="pj-fav">${ic("star")}</span>` : ""}</h1>${f.description ? `<div class="pj-notes">${nl2br(f.description)}</div>` : ""}<div class="sub mono">${esc(f.query)}</div></div>
-      <div class="vh-actions pj-actions">${(activeView(f) || { kind: "list" }).kind === "list" ? listToolbarHTML("filter-" + f.id) : ""}<button class="btn" data-act="edit-filter" data-id="${esc(f.id)}">${ic("edit")}Edit filter</button><button class="icon-btn ${f.favorite ? "on" : ""}" data-act="pj-f-fav" aria-label="${f.favorite ? "Remove from favourites" : "Add to favourites"}" title="Favourite">${ic("star")}</button><button class="btn ${home ? "on" : ""}" data-act="pj-f-home" ${home ? "disabled" : ""}>${home ? "Home view" : "Set as home"}</button><button class="btn ${u.confirm === "fdel" ? "danger" : ""}" data-act="pj-f-del">${ic("trash")}${u.confirm === "fdel" ? "Confirm delete" : "Delete"}</button></div></div>${tabsHTML("filter", f)}`;
+    return `<div class="vh pj-head"><div class="pj-title"><h1>${ic("filter", "i pj-ficon")}${esc(filterLabel(f))}${f.favorite ? ` <span class="pj-fav">${ic("star")}</span>` : ""}</h1>${f.description ? `<div class="pj-notes">${nl2br(f.description)}</div>` : ""}<div class="sub mono">${esc(f.query)}</div></div>
+      <div class="vh-actions pj-actions">${(activeView(f) || { kind: "list" }).kind === "list" ? listToolbarHTML("filter-" + f.id) : ""}<button class="btn" data-act="edit-filter" data-id="${esc(f.id)}">${ic("edit")}${esc(I7("editFilter", "Edit filter"))}</button><button class="icon-btn ${f.favorite ? "on" : ""}" data-act="pj-f-fav" aria-label="${f.favorite ? "Remove from favourites" : "Add to favourites"}" title="Favourite">${ic("star")}</button><button class="btn ${home ? "on" : ""}" data-act="pj-f-home" ${home ? "disabled" : ""}>${home ? "Home view" : "Set as home"}</button><button class="btn ${u.confirm === "fdel" ? "danger" : ""}" data-act="pj-f-del">${ic("trash")}${u.confirm === "fdel" ? "Confirm delete" : "Delete"}</button></div></div>${tabsHTML("filter", f)}`;
   }
   AFTER.push(m => {
     const u = ui();
@@ -327,11 +327,11 @@
     const later = isP ? Engine.laterInSequence(p, all()) : new Set();
     const { groups, refs, hiddenDone } = listGroups(R, view, tasks);
     const rowOpts = t => ({ later: later.has(t.id), noProject: isP, drag: canDrag && !isDoneStatus(t) });
-    const sortLabel = (SORTS.find(x => x[0] === s.by) || SORTS[0])[1] + (manual ? "" : s.dir === "desc" ? " ↓" : " ↑");
+    const sortLabel = I7s((SORTS.find(x => x[0] === s.by) || SORTS[0])[1]) + (manual ? "" : s.dir === "desc" ? " ↓" : " ↑");
     const sortMenu = SORTS.map(([k, l]) => k === "manual" ? `<button class="pj-mi ${manual ? "on" : ""}" data-act="pj-sort" data-v="manual:asc">${l}</button>`
       : `<div class="pj-sortrow"><span>${l}</span>${["asc", "desc"].map(d => `<button class="chip btnchip ${s.by === k && s.dir === d ? "on" : ""}" data-act="pj-sort" data-v="${k}:${d}">${d === "asc" ? (k === "title" ? "A–Z" : k === "createdAt" || k === "updatedAt" ? "Oldest" : k === "priority" || k === "percent" ? "Lowest" : "Earliest") : (k === "title" ? "Z–A" : k === "createdAt" || k === "updatedAt" ? "Newest" : k === "priority" || k === "percent" ? "Highest" : "Latest")}</button>`).join("")}</div>`).join("");
-    let h = `<div class="filters pj-toolbar">${isP ? `<label class="lbl">Flow <select class="ctl sm" data-act-change="pj-flow" ${R.ro ? "disabled" : ""} aria-label="Flow mode">${FLOWS.map(([k, l]) => `<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
-      <span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="sort" aria-expanded="${u.pop === "sort"}">${ic("list")}Sort: ${esc(sortLabel)}</button>${popHTML("sort", sortMenu)}</span></div>`;
+    let h = `<div class="filters pj-toolbar">${isP ? `<label class="lbl">${esc(I7("flowLbl", "Flow"))} <select class="ctl sm" data-act-change="pj-flow" ${R.ro ? "disabled" : ""} aria-label="${esc(I7("flowMode", "Flow mode"))}">${FLOWS_().map(([k, l]) => `<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>` : ""}
+      <span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="sort" aria-expanded="${u.pop === "sort"}">${ic("list")}${esc(I7("sortPre", "Sort:"))} ${esc(sortLabel)}</button>${popHTML("sort", sortMenu)}</span></div>`;
     h += `<div class="pj-list">`;
     groups.forEach(g => {
       const key = g.sec ? "sec-" + g.sec.id : "sec-none-" + p.id;
@@ -344,18 +344,18 @@
         const secName = g.sec ? (g.sec.title || g.sec.name || "") : "";
         const order = g.sec && !R.ro && sn > 1 ? `<span class="pj-secgrip" draggable="true" data-sec-drag="${esc(g.sec.id)}" title="${esc(PT("projects.secDrag", "Drag to reorder sections"))}" aria-hidden="true">⋮⋮</span>` : "";
         const moves = g.sec && !R.ro && sn > 1 ? `<button class="icon-btn sm pj-secmove" data-act="pj-sec-move" data-v="${esc(g.sec.id)}" data-d="-1" ${si === 0 ? "disabled" : ""} aria-label="${esc(PT("projects.secUp", "Move section {name} up", { name: secName }))}" title="${esc(PT("projects.moveUp", "Move up"))}">↑</button><button class="icon-btn sm pj-secmove" data-act="pj-sec-move" data-v="${esc(g.sec.id)}" data-d="1" ${si === sn - 1 ? "disabled" : ""} aria-label="${esc(PT("projects.secDown", "Move section {name} down", { name: secName }))}" title="${esc(PT("projects.moveDown", "Move down"))}">↓</button>` : "";
-        const flowTag = g.sec && p.flow === "per-section" ? `<button class="chip btnchip pj-secflow" data-act="pj-sec-flow" data-v="${esc(g.sec.id)}" ${R.ro ? "disabled" : ""} title="Section flow mode">${g.sec.flow === "sequential" ? "Sequential" : "Parallel"}</button>` : "";
+        const flowTag = g.sec && p.flow === "per-section" ? `<button class="chip btnchip pj-secflow" data-act="pj-sec-flow" data-v="${esc(g.sec.id)}" ${R.ro ? "disabled" : ""} title="${esc(I7("secFlowMode", "Section flow mode"))}">${g.sec.flow === "sequential" ? I7("sequential", "Sequential") : "Parallel"}</button>` : "";
         const addBtn = !R.ro ? `<button class="icon-btn sm pj-secadd" data-act="pj-sec-add" data-v="${esc(g.id)}" aria-label="${esc(PT("projects.addToSection", "Add a task to {section}", { section: g.sec ? (g.sec.title || g.sec.name || "") : PT("projects.noSection", "No section") }))}" title="${esc(PT("projects.addTask", "Add task"))}">${ic("plus")}</button>` : "";
-        const tools = g.sec && !R.ro ? `<span class="pj-sectools">${addBtn}${moves}${u.confirm === "secdel:" + g.sec.id ? `<button class="btn danger sm" data-act="pj-sec-del" data-v="${esc(g.sec.id)}">Delete section</button><button class="btn sm" data-act="pj-back">Keep</button>` : `${typeof secNoteBtnHTML === "function" ? secNoteBtnHTML(p, g.sec) : ""}<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${esc(g.sec.id)}" aria-label="Rename section" title="Rename">${ic("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${esc(g.sec.id)}" aria-label="Delete section" title="Delete section (tasks move to No section)">${ic("trash")}</button>`}</span>` : "";
+        const tools = g.sec && !R.ro ? `<span class="pj-sectools">${addBtn}${moves}${u.confirm === "secdel:" + g.sec.id ? `<button class="btn danger sm" data-act="pj-sec-del" data-v="${esc(g.sec.id)}">${esc(I7("delSecBtn", "Delete section"))}</button><button class="btn sm" data-act="pj-back">${esc(I7("keep", "Keep"))}</button>` : `${typeof secNoteBtnHTML === "function" ? secNoteBtnHTML(p, g.sec) : ""}<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${esc(g.sec.id)}" aria-label="${esc(I7("renameSec", "Rename section"))}" title="Rename">${ic("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${esc(g.sec.id)}" aria-label="${esc(I7("delSecA", "Delete section"))}" title="${esc(I7("delSecT", "Delete section (tasks move to No section)"))}">${ic("trash")}</button>`}</span>` : "";
         head = `<div class="group-h pj-sec-h" ${g.sec ? `data-sec-head="${esc(g.sec.id)}"` : ""}>${order}<button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse section">${ic("arrowr")}</button>${renaming ? `<form data-form="pj-sec-name" data-v="${esc(g.sec.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(g.sec.title || g.sec.name || "")}" aria-label="Section name"></form>` : `<span>${g.sec ? esc(g.sec.title || g.sec.name || "Untitled section") : "No section"}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools || (addBtn ? `<span class="pj-sectools">${addBtn}</span>` : "")}</div>`;
       }
       const adding = !R.ro && isP && u.secAdd === (g.id || "__none") ? `<form class="pj-secaddform" data-form="pj-sec-add" data-v="${esc(g.id)}"><input class="ctl sm" name="t" placeholder="${esc(PT("projects.secAddPh", "Add a task to this section, then press Enter"))}" aria-label="${esc(PT("projects.addTask", "Add task"))}" autocomplete="off"></form>` : "";
-      h += `<div class="group pj-sec">${head}${g.sec && g.sec.notes && typeof secNotesHTML === "function" ? secNotesHTML(g.sec) : ""}${adding}${collapsed ? "" : `<div class="list pj-sec-list" data-sec="${esc(g.id)}">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(g.items, rowOpts) : g.items.map(t => rowHTML(t, rowOpts(t))).join("")}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? "Drop tasks here" : "No tasks"}</p>` : ""}</div>`}</div>`;
+      h += `<div class="group pj-sec">${head}${g.sec && g.sec.notes && typeof secNotesHTML === "function" ? secNotesHTML(g.sec) : ""}${adding}${collapsed ? "" : `<div class="list pj-sec-list" data-sec="${esc(g.id)}">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(g.items, rowOpts) : g.items.map(t => rowHTML(t, rowOpts(t))).join("")}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? I7("dropHere", "Drop tasks here") : I7("noTasks", "No tasks")}</p>` : ""}</div>`}</div>`;
     });
     h += `</div>`;
     const totalShown = groups.reduce((n, g) => n + g.items.length, 0);
     if (!totalShown && !refs.length) h += isP ? emptyHTML("list", R.ro ? "Nothing here" : "No tasks yet", R.ro ? "This project has no open tasks." : "Add the first next action above.") : emptyHTML("filter", "No matching tasks", "Nothing matches this filter right now.");
-    if (isP && !R.ro) h += `<form class="inline-add" data-form="pj-add-sec"><input class="ctl" name="name" placeholder="+ Add section" aria-label="Add section"></form>`;
+    if (isP && !R.ro) h += `<form class="inline-add" data-form="pj-add-sec"><input class="ctl" name="name" placeholder="${esc(I7("addSecPh", "+ Add section"))}" aria-label="${esc(I7("addSec", "Add section"))}"></form>`;
     if (refs.length) {
       const key = "refs-" + view.id, collapsed = S.ui.expanded[key] === false;
       h += `<div class="group pj-refs"><div class="group-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse references">${ic("arrowr")}</button>${ic("ref")} References<span class="n">${refs.length}</span></div>${collapsed ? "" : listHTML(refs, { noProject: isP })}</div>`;
@@ -448,7 +448,7 @@
     const groups = kanbanGroups(R, v, ownerTasks(kind, o));
     const from = bucketOf(v, t), b = v.buckets.find(x => x.id === toBucket);
     const lim = +b.limit || 0;
-    if (from !== toBucket && lim > 0 && (groups[toBucket] || []).length >= lim) { toast(`That column is full (limit ${lim})`); return false; }
+    if (from !== toBucket && lim > 0 && (groups[toBucket] || []).length >= lim) { toast(I7("t.Thatcolumnisfulllimit", "That column is full (limit {limit}).", { limit: lim })); return false; }
     const ids = (groups[toBucket] || []).map(x => x.id).filter(id => id !== taskId);
     ids.splice(Math.max(0, Math.min(index == null ? ids.length : index, ids.length)), 0, taskId);
     t.buckets = Object.assign({}, t.buckets, { [v.id]: toBucket });
@@ -675,7 +675,7 @@
           sortables.push(window.Sortable.create(el, {
             group: "kb-" + vid, animation: 150, draggable: ".kb-card",
             onStart: () => { S.dragging = true; },
-            onMove: evt => { if (evt.from === evt.to) return true; const col = evt.to.closest(".kb-col"); return !(col && col.classList.contains("is-full")) || (toast(`That column is full (limit ${limitOf(kind, oid, vid, evt.to.dataset.bucket)})`), false); },
+            onMove: evt => { if (evt.from === evt.to) return true; const col = evt.to.closest(".kb-col"); return !(col && col.classList.contains("is-full")) || (toast(I7("t.Thatcolumnisfulllimit", "That column is full (limit {limit}).", { limit: limitOf(kind, oid, vid, evt.to.dataset.bucket) })), false); },
             onEnd: evt => { S.dragging = false; kanbanMove(kind, oid, vid, evt.item.dataset.kbCard, evt.to.dataset.bucket, evt.newDraggableIndex ?? evt.newIndex); renderBody(); },
           }));
         });
@@ -812,7 +812,7 @@
     const p = S.projects[pid], parent = S.projects[parentId]; if (!p || !parent) return false;
     if (pid === parentId || projectDescendants(pid).includes(parentId)) { toast("A project can't go inside itself or one of its sub-projects."); return false; }
     p.parentId = parentId; p.areaId = parent.areaId || null; saveProject(p);
-    toast(`“${p.name}” is now a sub-project of “${parent.name}”`);
+    toast(I7("t.isnowasubprojectof", "“{name}” is now a sub-project of “{name2}”", { name: p.name, name2: parent.name }));
     return true;
   }
 
@@ -838,12 +838,12 @@
   ACT["pj-complete"] = withP(p => { closePop(); completeProject(p.id); });
   ACT["pj-cancel"] = withP(p => { closePop(); cancelProject(p.id); });
   ACT["pj-reactivate"] = withP(p => { closePop(); reactivateProject(p.id); });
-  ACT["pj-archive"] = withP(p => { closePop(); archiveProject(p.id, true); toast(`Archived “${p.name}”. It's read-only until you unarchive it.`, () => archiveProject(p.id, false)); });
+  ACT["pj-archive"] = withP(p => { closePop(); archiveProject(p.id, true); toast(I7("t.ArchivedItsreadonlyuntilyouunarchiveit", "Archived “{name}”. It's read-only until you unarchive it.", { name: p.name }), () => archiveProject(p.id, false)); });
   ACT["pj-unarchive"] = withP(p => { closePop(); archiveProject(p.id, false); });
   ACT["pj-dup"] = withP(p => { closePop(); const np = duplicateProject(p.id); if (np) go("project-" + np.id); });
   ACT["pj-focus"] = withP(p => {
     closePop();
-    if (!p.focused && Object.values(S.projects).filter(x => !x.deletedAt && x.focused).length >= FOCUS_MAX) { toast(`You can star up to ${FOCUS_MAX} priority projects. Unstar one first.`); scheduleRender(); return; }
+    if (!p.focused && Object.values(S.projects).filter(x => !x.deletedAt && x.focused).length >= FOCUS_MAX) { toast(I7("t.YoucanstaruptopriorityprojectsUnstaronef", "You can star up to {FOCUS_MAX} priority projects. Unstar one first.", { FOCUS_MAX: FOCUS_MAX })); scheduleRender(); return; }
     p.focused = !p.focused; saveProject(p);
   });
   ACT["pj-fav"] = withP(p => { closePop(); p.favorite = !p.favorite; saveProject(p); });
@@ -916,7 +916,7 @@
     const c = ctxOf(form); const text = form.t.value; if (!c || c.ro || c.kind !== "project" || !text.trim()) return;
     const v = c.view, bid = form.dataset.v, b = v.buckets.find(x => x.id === bid); if (!b) return;
     const n = kanbanGroups(c, v, ownerTasks(c.kind, c.o))[bid].length;
-    if (b.limit > 0 && n >= b.limit) { toast(`That column is full (limit ${b.limit})`); return; }
+    if (b.limit > 0 && n >= b.limit) { toast(I7("t.Thatcolumnisfulllimit", "That column is full (limit {limit}).", { limit: b.limit })); return; }
     const isDone = v.doneBucket === bid;
     quickAdd(text, Object.assign({ projectId: c.o.id, status: isDone ? "done" : "next", buckets: { [v.id]: bid }, pos: { [v.id]: n } }, isDone ? { completedAt: Date.now(), percent: 100 } : {}), { silent: true });
     form.t.value = ""; focusLater(`[data-form="pj-add-card"][data-v="${bid}"] input`);
@@ -957,7 +957,7 @@
   // saved filter header
   const withF = fn => el => { const r = routeOwner(); if (!r || r.kind !== "filter") return; fn(r.o, el); };
   ACT["pj-f-fav"] = withF(f => { f.favorite = !f.favorite; saveSettings(); });
-  ACT["pj-f-home"] = withF(f => { S.settings.homeRoute = "filter-" + f.id; saveSettings(); toast(`“${f.name}” is now your home view`); });
+  ACT["pj-f-home"] = withF(f => { S.settings.homeRoute = "filter-" + f.id; saveSettings(); toast(I7("t.isnowyourhomeview", "“{name}” is now your home view", { name: f.name })); });
   ACT["pj-f-del"] = withF(f => {
     const u = ui(); if (u.confirm !== "fdel") { u.confirm = "fdel"; scheduleRender(); return; }
     u.confirm = null; deleteFilter(f.id);
@@ -966,7 +966,7 @@
     const f = filterById(id); if (!f) return;
     S.settings.filters = S.settings.filters.filter(x => x.id !== id);
     if (S.settings.homeRoute === "filter-" + id) S.settings.homeRoute = "focus";
-    saveSettings(); toast(`Deleted filter “${f.name}”`);
+    saveSettings(); toast(I7("t.Deletedfilter", "Deleted filter “{name}”", { name: f.name }));
     if (S.route === "filter-" + id) go(S.settings.homeRoute || "focus");
   }
 
@@ -1022,7 +1022,7 @@
         <div class="lbl">Colour${swatches(p.inheritColor ? "" : p.color).replace('<div class="pj-swatches" role="radiogroup" aria-label="Colour">', `<div class="pj-swatches" role="radiogroup" aria-label="Colour"><label class="pj-sw pj-sw-area" title="${esc(PT("projects.useAreaColour", "Use the area's colour"))}"><input type="radio" name="color" value="__area" ${p.inheritColor ? "checked" : ""}><span>${esc(PT("projects.areaColourShort", "Area"))}</span></label>`)}</div>
         <div class="pj-grid2"><label class="lbl">Identifier<input class="ctl mono" name="identifier" value="${esc(p.identifier || "")}" maxlength="10" placeholder="e.g. MOVE" data-pj-upper><span class="pj-err" data-err="identifier"></span></label>
         <label class="lbl">Status<select class="ctl" name="status">${[["active", "Active"], ["waiting", "Waiting"], ["someday", "Someday"]].map(([k, l]) => `<option value="${k}" ${st === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
-        <label class="lbl">Flow<select class="ctl" name="flow">${FLOWS.map(([k, l]) => `<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="lbl">${esc(I7("flowLbl", "Flow"))}<select class="ctl" name="flow">${FLOWS_().map(([k, l]) => `<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
         <div class="pj-grid3"><label class="lbl">Start<input class="ctl" type="date" name="start" value="${esc(p.start ? dateOf(p.start) : "")}"></label><label class="lbl">Due<input class="ctl" type="date" name="due" value="${esc(p.due ? dateOf(p.due) : "")}"></label><label class="lbl">Review on<input class="ctl" type="date" name="reviewAt" value="${esc(p.reviewAt ? dateOf(p.reviewAt) : "")}"></label></div>${typeof reviewEveryFieldHTML === "function" ? reviewEveryFieldHTML(p) : ""}
         <label class="lbl">${esc(PT("projects.tagsField", "Tags"))}<input class="ctl" name="tags" value="${esc(projTags(p).join(", "))}" placeholder="${esc(PT("projects.tagsPh", "e.g. client, q3 (comma separated)"))}" list="pjTagList" autocomplete="off"><datalist id="pjTagList">${[...new Set(Object.values(S.projects).flatMap(projTags).concat(allTags()))].sort().map(x => `<option value="${esc(x)}">`).join("")}</datalist></label>
         <label class="lbl">Support notes<textarea class="ctl" name="notes" rows="4" placeholder="Planning notes and reference material (markdown)">${esc(p.notes || "")}</textarea></label>
@@ -1096,7 +1096,7 @@
     Object.values(S.tasks).filter(t => t.areaId === id).forEach(t => { t.areaId = null; saveTask(t); });
     S.settings.areas = S.settings.areas.filter(x => x.id !== id);
     if (S.ui.areaFilter) delete S.ui.areaFilter[id];
-    saveSettings(); closeModal(); toast(`Deleted area “${a.name}”. Its projects are kept under No area.`);
+    saveSettings(); closeModal(); toast(I7("t.DeletedareaItsprojectsarekeptunderNoarea", "Deleted area “{name}”. Its projects are kept under No area.", { name: a.name }));
   };
 
   /* ---------- saved filter modal ---------- */

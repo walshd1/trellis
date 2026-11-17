@@ -244,6 +244,7 @@ const Wave6UI = (() => {
   let lunarFmt = null;
   /** Chinese lunisolar date (Intl): day 1 shows the month name. → {text, label} | null */
   function lunarOf(d) {
+    if (typeof window.w7dLunarOf === "function") { const r = window.w7dLunarOf(d); if (r) return r; } // w7d: embedded table + festivals and solar terms (js/wave7-data.js)
     try {
       if (!lunarFmt) lunarFmt = new Intl.DateTimeFormat("zh-u-ca-chinese", { month: "long", day: "numeric" });
       const p = lunarFmt.formatToParts(parseYmd(d)); const day = +((p.find(x => x.type === "day") || {}).value); const mon = (p.find(x => x.type === "month") || {}).value || "";
@@ -369,13 +370,14 @@ const Wave6UI = (() => {
   }
   function qoScore(q, s) {
     q = String(q || "").toLowerCase().trim(); s = String(s || "").toLowerCase().replace(/^[#@]/, ""); if (!q) return 1;
+    if (s === q) return 500; // exact name (wave 7: exact > prefix > word > partial, whatever the type)
     if (s.startsWith(q)) return 400 - s.length / 100; if (s.split(/[\s/-]+/).some(w => w.startsWith(q))) return 300; if (s.includes(q)) return 200;
     let i = 0; for (const ch of s) { if (ch === q[i]) i++; if (i === q.length) return 100; } return 0;
   }
   function qoRender() {
     const inp = $1("#w6u-qo-q"), box = $1("#w6u-qo-list"); if (!inp || !box) return; const q = inp.value;
     const ord = { project: 0, tag: 1, perspective: 2 };
-    QO.items = qoAll().map(x => Object.assign(x, { s: qoScore(q, x.label) })).filter(x => x.s > 0).sort((a, b) => (q.trim() ? b.s - a.s : 0) || ord[a.kind] - ord[b.kind]).slice(0, q.trim() ? 12 : 30);
+    QO.items = qoAll().map(x => Object.assign(x, { s: qoScore(q, x.label) })).filter(x => x.s > 0).sort((a, b) => (q.trim() ? b.s - a.s : (typeof window.qoRecentRank === "function" ? window.qoRecentRank(a.route) - window.qoRecentRank(b.route) : 0)) || ord[a.kind] - ord[b.kind]).slice(0, q.trim() ? 12 : 30);
     QO.sel = Math.max(0, Math.min(QO.items.length - 1, QO.sel));
     box.innerHTML = QO.items.map((x, i) => `<button type="button" class="w6u-qo-it ${i === QO.sel ? "on" : ""}" role="option" id="w6u-qo-${i}" aria-selected="${i === QO.sel}" data-act="w6u-qo-go" data-v="${i}"><span class="w6u-qo-k">${ic(x.kind === "project" ? "folder" : x.kind === "tag" ? "at" : "filter")}</span><span class="w6u-qo-l">${esc(x.label)}</span><span class="muted w6u-qo-h">${esc(x.hint)}</span></button>`).join("") || `<p class="muted">${esc(IT("qoNone", "Nothing matches. Quick Open finds projects, tags and perspectives; use Ctrl+K for commands and tasks."))}</p>`;
     inp.setAttribute("aria-activedescendant", QO.items.length ? "w6u-qo-" + QO.sel : "");

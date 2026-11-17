@@ -31,6 +31,8 @@ const TrellisSync = (() => {
     "keyMap", "listThemes", "editorLayout", "qaTokens",
     // js/wave5-big.js: plug-ins shared on purpose (each device still has to allow them), list background photos (small JPEGs)
     "syncedPlugins", "bgPhotos",
+    // js/wave7-data.js: which device is tracking time right now (each device writes only its own entry; SP-X05)
+    "trackPresence",
     // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
     "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute",
     "language", "priorityStyle", "dateFormat", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats"];

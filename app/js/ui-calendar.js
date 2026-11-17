@@ -78,7 +78,7 @@ function calItems(lo, hi) {
 }
 function calByDay(items) { const m = {}; items.forEach(i => { (m[i.day] = m[i.day] || []).push(i); }); return m; }
 const calSort = (a, b) => (a.min == null ? -1 : a.min) - (b.min == null ? -1 : b.min) || (b.t.priority || 0) - (a.t.priority || 0) || a.t.title.localeCompare(b.t.title);
-const calKindLabel = i => i.kind === "due" ? "Due" : i.kind === "planned" ? "Planned" : i.kind === "block" ? "Scheduled" : i.kind === "start" ? "Starts" : "Completed";
+const calKindLabel = i => I7s(i.kind === "due" ? "Due" : i.kind === "planned" ? "Planned" : i.kind === "block" ? "Scheduled" : i.kind === "start" ? "Starts" : "Completed");
 
 /* ---------- mutations (exposed for tests and keyboard use) ---------- */
 /** Shift every date of a task by `days` whole days, keeping clock times (month drag). */
@@ -123,7 +123,7 @@ function calScheduleTask(id, day = calDay(), now = new Date()) {
   if (slot == null) { toast(day < ymd(now) ? "That day has passed. Pick today or a later day to schedule." : `No free ${fmtEst(dur)} slot left on ${fmtDate(day)} between ${calTime(CAL_DAY_LO)} and ${calTime(CAL_DAY_HI)}.`); return null; }
   const start = `${day}T${calHHMM(slot)}`;
   updateTask(id, { start, relStart: null });
-  toast(`Scheduled “${t.title.slice(0, 40)}” for ${fmtDate(day).toLowerCase()} at ${calTime(slot)}`);
+  toast(I7("t.Scheduledforat", "Scheduled “{title}” for {v} at {v2}", { title: t.title.slice(0, 40), v: fmtDate(day).toLowerCase(), v2: calTime(slot) }));
   return start;
 }
 
@@ -160,7 +160,7 @@ function calToolbar() {
       <div class="seg" role="group" aria-label="Calendar view">${CAL_MODES.map(([k, l]) => `<button class="${m === k ? "on" : ""}" data-act="tc-mode" data-v="${k}" aria-pressed="${m === k}">${l}</button>`).join("")}</div>
       ${m === "week" ? `<label class="lbl tc-days">Days <select class="ctl sm" data-act-change="tc-days" aria-label="Days shown in week view">${[2, 3, 4, 5, 6, 7].map(n => `<option value="${n}" ${calDaysCount() === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>` : ""}
       <button class="chip btnchip ${S.ui.calShowDone ? "on" : ""}" data-act="tc-done" aria-pressed="${!!S.ui.calShowDone}">${ic("done")}Completed</button>
-      ${tm && typeof SP !== "undefined" ? `<button class="chip btnchip ${S.ui.calFlow ? "on" : ""}" data-act="tc-flow" aria-pressed="${!!S.ui.calFlow}" title="Lay out today's unscheduled tasks in your free time">${ic("spark")}Flow my day</button>` : ""}
+      ${tm && typeof SP !== "undefined" ? `<button class="chip btnchip ${S.ui.calFlow ? "on" : ""}" data-act="tc-flow" aria-pressed="${!!S.ui.calFlow}" title="Lay out today's unscheduled tasks in your free time">${ic("spark")}${esc(I7s("Flow my day"))}</button>` : ""}
       ${tm ? `<button class="chip btnchip ${S.ui.calPanelClosed ? "" : "on"}" data-act="tc-panel" aria-pressed="${!S.ui.calPanelClosed}" aria-controls="calPlan">${ic("next")}Plan</button>` : ""}
     </div></div>`;
 }
@@ -171,7 +171,7 @@ function calChip(i, opts = {}) {
   const drag = !i.ghost && !done;
   const time = i.min != null ? `<span class="tc-ct">${esc(calShort(i.min))}</span>` : "";
   const icon = i.kind === "due" ? (i.min == null ? ic("today", "i mini") : "") : i.kind === "start" || i.kind === "block" ? ic("play", "i mini") : "";
-  const label = `${t.title || "Untitled"}, ${i.ghost ? "future repeat, " : ""}${calKindLabel(i).toLowerCase()}${i.min != null ? " " + calTime(i.min) : ""}`;
+  const label = `${t.title || I7s("Untitled")}, ${i.ghost ? I7("futureRepeat", "future repeat") + ", " : ""}${calKindLabel(i).toLowerCase()}${i.min != null ? " " + calTime(i.min) : ""}`;
   return `<button type="button" class="tc-chip ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "planned" ? "planned" : ""} ${done ? "done" : ""} ${S.openId === t.id ? "sel" : ""}" data-act="open" data-id="${t.id}" ${drag ? `draggable="true" data-cal-drag="${t.id}" data-from="${i.day}"` : ""} aria-label="${esc(label)}" title="${esc(label)}">${icon}${time}<span class="tc-cn">${esc(t.title) || "Untitled"}</span></button>`;
 }
 function calUniq(list) {
@@ -272,13 +272,13 @@ function calBlockHTML(b) {
   const top = b.min / 60 * CAL_HOUR, height = Math.max(CAL_MIN, endMin - b.min) / 60 * CAL_HOUR - 2;
   const w = 100 / b.n; const lbl = b.cont ? `… – ${calTime(endMin % 1440)}` : `${calTime(b.min)} – ${calTime(endMin % 1440)}`;
   const fixed = b.ghost || b.cont;
-  const aria = `${t.title || "Untitled"}, ${b.ghost ? "future repeat, " : ""}${b.cont ? "continued from the day before, " : ""}${lbl}${fixed ? "" : ". Drag to move, drag the bottom edge to resize, or use Alt and arrow keys"}`;
+  const aria = `${t.title || I7s("Untitled")}, ${b.ghost ? I7("futureRepeat", "future repeat") + ", " : ""}${b.cont ? I7("contPrev", "continued from the day before") + ", " : ""}${lbl}${fixed ? "" : ". " + I7("calDragHint", "Drag to move, drag the bottom edge to resize, or use Alt and arrow keys")}`;
   return `<button type="button" class="tc-block ${calPrio(t)} ${b.ghost ? "ghost" : ""} ${b.cont ? "cont" : ""} ${height < 30 ? "short" : ""} ${S.openId === t.id ? "sel" : ""}" style="top:${top}px;height:${height}px;left:calc(${b.col * w}% + 2px);width:calc(${w}% - 4px)" data-act="open" data-id="${t.id}" ${fixed ? (b.cont ? `data-cal-cont="${t.id}"` : "") : `data-cal-block="${t.id}" data-day="${b.day}" data-min="${b.min}" data-dur="${b.dur}"`} aria-label="${esc(aria)}">
     <span class="tc-bt">${esc(t.title) || "Untitled"}</span><span class="tc-bm">${esc(lbl)}</span>${fixed ? "" : `<span class="tc-resize" data-cal-resize="${t.id}" aria-hidden="true"></span>`}</button>`;
 }
 function calDueHTML(i) {
   const t = i.t; const top = i.min / 60 * CAL_HOUR;
-  return `<div class="tc-due ${calPrio(t)} ${i.ghost ? "ghost" : ""}" style="top:${top}px"><button type="button" class="tc-flag" data-act="open" data-id="${t.id}" aria-label="${esc(`${t.title || "Untitled"}, ${i.ghost ? "future repeat, " : ""}due ${calTime(i.min)}`)}">${ic("today", "i mini")}${esc(calShort(i.min))} ${esc(t.title) || "Untitled"}</button></div>`;
+  return `<div class="tc-due ${calPrio(t)} ${i.ghost ? "ghost" : ""}" style="top:${top}px"><button type="button" class="tc-flag" data-act="open" data-id="${t.id}" aria-label="${esc(`${t.title || I7s("Untitled")}, ${i.ghost ? I7("futureRepeat", "future repeat") + ", " : ""}${I7s("Due").toLowerCase()} ${calTime(i.min)}`)}">${ic("today", "i mini")}${esc(calShort(i.min))} ${esc(t.title) || "Untitled"}</button></div>`;
 }
 function calWeekHTML() {
   const { start, n } = calRange(); const end = addDays(start, n - 1); const T = today(); const sel = calDay();
@@ -309,7 +309,7 @@ function calPlanList() {
 }
 function calPlanHTML() {
   const closed = !!S.ui.calPanelClosed; const d = calDay();
-  if (closed) return `<aside class="tc-plan closed" id="calPlan" aria-label="Plan next actions"><button class="btn sm" data-act="tc-panel" aria-expanded="false">${ic("next")}Plan next actions</button></aside>`;
+  if (closed) return `<aside class="tc-plan closed" id="calPlan" aria-label="Plan next actions"><button class="btn sm" data-act="tc-panel" aria-expanded="false">${ic("next")}${esc(I7s("Plan next actions"))}</button></aside>`;
   const list = calPlanList();
   return `<aside class="tc-plan" id="calPlan" aria-label="Plan next actions">
     <div class="tc-plan-h"><b>Plan next actions</b><button class="icon-btn sm" data-act="tc-panel" aria-expanded="true" aria-label="Collapse planning panel" title="Collapse">${ic("x")}</button></div>
@@ -331,9 +331,10 @@ function calScheduleHTML() {
   const flushGap = () => { if (!gap) return; h += `<div class="tc-gap">${esc(gap[0] === gap[1] ? fmtS(gap[0]) : `${fmtS(gap[0])} – ${fmtS(gap[1])}`)}: nothing scheduled</div>`; gap = null; };
   for (let d = start; d <= end; d = addDays(d, 1)) {
     const its = (by[d] || []).slice().sort(calSort);
-    if (!its.length) { gap = gap ? [gap[0], d] : [d, d]; continue; }
+    const hol = !its.length && typeof window.calHolidayAt === "function" ? window.calHolidayAt(d) : ""; // a holiday shows even on an empty day (js/wave7-ui.js)
+    if (!its.length && !hol) { gap = gap ? [gap[0], d] : [d, d]; continue; }
     flushGap();
-    h += `<section class="tc-ag-day ${d === T ? "today" : ""}" data-day="${d}"><h3>${esc(fmtDate(d))}<span class="muted"> ${esc(calLong(d, { weekday: "short", month: "short", day: "numeric" }))}</span></h3><div class="list">`;
+    h += `<section class="tc-ag-day ${d === T ? "today" : ""} ${hol ? "tc-ag-holonly" : ""}" data-day="${d}"><h3>${esc(fmtDate(d))}<span class="muted"> ${esc(calLong(d, { weekday: "short", month: "short", day: "numeric" }))}</span></h3><div class="list">`;
     its.forEach(i => {
       const t = i.t; const when = i.min == null ? "All day" : i.kind === "block" ? `${calTime(i.min)} – ${calTime(Math.min(1439, i.min + i.dur))}` : calTime(i.min);
       h += `<button type="button" class="tc-ag ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "done" ? "done" : ""}" data-act="open" data-id="${t.id}"><span class="tc-ag-t mono">${esc(when)}</span><span class="tc-ag-n">${esc(t.title) || "Untitled"}</span><span class="tc-ag-k">${i.ghost ? ic("repeat", "i mini") + "Repeat · " : ""}${esc(calKindLabel(i))}${i.kind === "block" ? " · " + esc(fmtEst(i.dur)) : ""}</span></button>`;
@@ -371,7 +372,7 @@ ACT["tc-done"] = () => { S.ui.calShowDone = !S.ui.calShowDone; scheduleRender();
 ACT["tc-panel"] = () => { S.ui.calPanelClosed = !S.ui.calPanelClosed; scheduleRender(); };
 ACT["tc-sched"] = (el, e, c) => { calScheduleTask(c.id, calDay()); };
 ACT["tc-flow"] = () => { S.ui.calFlow = !S.ui.calFlow; scheduleRender(); };
-ACT["tc-pin"] = (el, e, c) => { e.stopPropagation(); const [day, min] = c.v.split("|"); const t = S.tasks[c.id]; if (!t) return; updateTask(c.id, { start: `${day}T${calHHMM(+min)}`, relStart: null }); toast(`Pinned “${t.title.slice(0, 40)}” at ${calTime(+min)}`); };
+ACT["tc-pin"] = (el, e, c) => { e.stopPropagation(); const [day, min] = c.v.split("|"); const t = S.tasks[c.id]; if (!t) return; updateTask(c.id, { start: `${day}T${calHHMM(+min)}`, relStart: null }); toast(I7("t.Pinnedat", "Pinned “{title}” at {v}", { title: t.title.slice(0, 40), v: calTime(+min) })); };
 
 /* ---------- drag & drop, scroll, keyboard ---------- */
 let calDragInfo = null, calSwallowClick = 0;
