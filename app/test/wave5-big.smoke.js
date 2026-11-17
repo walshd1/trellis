@@ -39,6 +39,7 @@ const T = async (id, fn, o = {}) => {
      workspace with its own settings keeps its preferences while storage keeps the shared ones; the title names the workspace. */
   await T("W5B-S01", async ({ p, ev, ok, go, wait, reloaded }) => {
     await ev(() => { createTask({ title: "Personal errand", status: "next" }); TrellisStorage.meta.patch("sync", { provider: "shared-mem", lastSyncAt: 111 }); OrgWs.add("Work"); OrgWs.add("Lab"); });
+    await ev(() => { TrellisStorage.meta.set("w5dServer", { url: "https://personal.example", token: "tok-personal" }); TrellisStorage.meta.set("gxSources", [{ id: "src-personal" }]); });
     const ids = await ev(() => ({ work: OrgWs.list().find(w => w.name === "Work").id, lab: OrgWs.list().find(w => w.name === "Lab").id }));
     await ev(w => { OrgWs.switchTo(w); S.settings.areas.push({ id: "a-off", name: "Office", color: "#CF3E33" }); saveSettings(); createTask({ title: "Work report", status: "next", due: "2026-11-16T09:00", reminders: [] }); OrgWs.switchTo("default"); }, ids.work);
     await wait(300);
@@ -56,6 +57,9 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(() => OrgWs.active()) === ids.work && await ev(() => TrellisStorage.meta.wsPrefix()) === "ws:" + ids.work + ":", "after the reload Work is open with its own device-meta namespace");
     ok(JSON.stringify(await ev(() => TrellisStorage.meta.get("sync", {}))) === "{}", "Work starts with sync off (the shared provider is not inherited)");
     ok(/Work/.test(await ev(() => document.title)), "title: " + await ev(() => document.title));
+    // audit round 4: the direct sync-server address/token and issue sources must not leak between isolated workspaces
+    ok(JSON.stringify(await ev(() => TrellisStorage.meta.get("w5dServer", {}))) === "{}" && JSON.stringify(await ev(() => TrellisStorage.meta.get("gxSources", []))) === "[]", "Work does not inherit Personal's sync-server credentials or issue sources");
+    await ev(() => { TrellisStorage.meta.set("w5dServer", { url: "https://work.example", token: "tok-work" }); TrellisStorage.meta.set("gxSources", [{ id: "src-work" }]); });
     // a sync provider for Work: it receives only Work's records, without workspaceId
     const res = await ev(async () => {
       const T = TrellisSync.MemoryTransport(); window.__memT = T;
@@ -76,6 +80,7 @@ const T = async (id, fn, o = {}) => {
     // back to Personal: reload, the shared sync settings are back and the shared snapshot still leaves Work out
     await Promise.all([reloaded(), ev(() => OrgWs.switchTo("default"))]);
     ok(await ev(() => TrellisStorage.meta.get("sync", {}).provider) === "shared-mem" && await ev(() => TrellisStorage.meta.wsPrefix()) === "", "Personal uses the shared sync settings again");
+    ok(await ev(() => TrellisStorage.meta.get("w5dServer", {}).token) === "tok-personal" && await ev(() => TrellisStorage.meta.get("gxSources", [])[0].id) === "src-personal", "Personal's sync-server credentials and issue sources were not overwritten by Work's");
     st = await ev(() => Object.values(syncLiveState().tasks).map(t => t.title));
     ok(!st.includes("From the Work laptop") && !st.includes("Work report") && st.includes("Personal errand"), "shared snapshot after switching back: " + JSON.stringify(st));
     // a remote shared snapshot that still carries an old Work copy does not overwrite Work, and Work's areas survive
