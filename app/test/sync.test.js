@@ -55,6 +55,27 @@ test("newest updatedAt wins; conflicts counted when both sides edited since last
   assert.strictEqual(A.state.tasks.t1.title, "Edited on B");
 });
 
+test("tracked time (tsd) merges on its own stamp tsdAt: the copy that counts further wins, whichever record wins; never back (SP-X06)", () => {
+  // same updatedAt (tracking does not bump it); the old content tie-break preferred "timeSpent":9 over "timeSpent":10
+  const stale = task("t1", "Long session", T0, { timeSpent: 9, tsd: { "2026-11-15": 540 }, tsdAt: T0 + 540e3 });
+  const fresh = task("t1", "Long session", T0, { timeSpent: 10, tsd: { "2026-11-15": 600 }, tsdAt: T0 + 600e3 });
+  for (const [a, b] of [[stale, fresh], [fresh, stale]]) {
+    const m = S.mergeSnapshots({ tasks: { t1: a } }, { tasks: { t1: b } }, { now: T0 + 700e3 }).snapshot.tasks.t1;
+    assert.deepStrictEqual([m.tsd, m.timeSpent, m.tsdAt], [{ "2026-11-15": 600 }, 10, T0 + 600e3]);
+  }
+  // a newer edit elsewhere (title) keeps its fields, the time comes from the copy that counts further
+  const edited = task("t1", "Renamed on B", T0 + 650e3, { timeSpent: 9, tsd: { "2026-11-15": 540 }, tsdAt: T0 + 540e3 });
+  const m2 = S.mergeSnapshots({ tasks: { t1: fresh } }, { tasks: { t1: edited } }, { now: T0 + 700e3 }).snapshot.tasks.t1;
+  assert.strictEqual(m2.title, "Renamed on B"); assert.strictEqual(m2.tsd["2026-11-15"], 600);
+  // planApply keeps time counted locally while the sync was in flight
+  const live = { tasks: { t1: task("t1", "Long session", T0, { timeSpent: 10, tsd: { "2026-11-15": 605 }, tsdAt: T0 + 605e3 }) }, projects: {}, settings: {} };
+  const plan = S.planApply(live, { tasks: { t1: fresh }, projects: {}, settings: {} });
+  assert.strictEqual(plan.putTasks.length, 0);
+  // no stamps (older clients): the record winner's time, as before
+  const o1 = task("t1", "x", T0 + 1, { tsd: { d: 5 } }), o2 = task("t1", "x", T0 + 2, { tsd: { d: 3 } });
+  assert.deepStrictEqual(S.mergeSnapshots({ tasks: { t1: o1 } }, { tasks: { t1: o2 } }, { now: T0 + 10 }).snapshot.tasks.t1.tsd, { d: 3 });
+});
+
 test("delete vs live (Mindwtr 30 s window): >30 s apart the newer operation wins; inside the window a concurrent live edit is kept, an unchanged copy lets the delete win", () => {
   const s = 1000;
   const a = { format: "trellis-sync", version: 1, tasks: { x: task("x", "old edit", 100 * s), y: task("y", "new edit", 300 * s), z: task("z", "same", 200 * s), w: task("w", "edited on A", 200 * s), r: task("r", "rev 3", 200 * s, { rev: 3 }) } };

@@ -138,6 +138,17 @@ const TrellisSync = (() => {
     if (del && bodyOf(del) === bodyOf(live)) return false;
     return true;
   }
+  /* Tracked time (js/ui-sp.js): t.tsd {day: seconds} + t.timeSpent (minutes) change every second on the tracking device
+     without bumping updatedAt, so they merge on their own stamp t.tsdAt = "the moment up to which this copy counts time".
+     The copy whose time is counted further wins those fields, whichever copy wins the rest of the record; a server copy
+     taken a minute ago can therefore never put the time back (SP-X06). Equal stamps (or none: older clients) keep the
+     record winner's time, as before. */
+  const TSD_FIELDS = ["tsd", "timeSpent", "tsdAt"];
+  function withTime(w, src) {
+    if (!w || !src || w === src || w.deletedAt || src.deletedAt || num(src.tsdAt) <= num(w.tsdAt)) return w;
+    const o = Object.assign({}, w); TSD_FIELDS.forEach(k => { if (src[k] === undefined) delete o[k]; else o[k] = clone(src[k]); });
+    return o;
+  }
   function pick(x, y) {
     if (!x) return y; if (!y) return x;
     if (!!x.deletedAt !== !!y.deletedAt) { const del = x.deletedAt ? x : y, live = del === x ? y : x; return liveSurvives(live, opTime(del), del) ? live : del; }
@@ -249,13 +260,14 @@ const TrellisSync = (() => {
     ["tasks", "projects", "pages"].forEach(col => {
       const A = a[col] || {}, B = b[col] || {};
       new Set([...Object.keys(A), ...Object.keys(B)]).forEach(id => {
-        const x = A[id], y = B[id]; const w = col === "pages" ? pickPage(x, y) : pick(x, y);
+        const x = A[id], y = B[id]; const pw = col === "pages" ? pickPage(x, y) : pick(x, y);
+        const w = col !== "tasks" || !x || !y ? pw : pw === x ? withTime(x, y) : withTime(y, x);
         const tomb = out.tombstones[id];
         const keep = !tomb || (w.deletedAt ? opTime(w) > tomb : liveSurvives(w, tomb, null));
-        if (x && y && J(x) !== J(y) && (w === x || w === y) && since != null && num(x.updatedAt) > since && num(y.updatedAt) > since) { stats.conflicts++; stats.conflictIds.push(id); }
+        if (x && y && J(x) !== J(y) && (pw === x || pw === y) && since != null && num(x.updatedAt) > since && num(y.updatedAt) > since) { stats.conflicts++; stats.conflictIds.push(id); }
         if (keep) {
           out[col][id] = clone(w);
-          if (col === "tasks") { if (!x) stats.added++; else if (w === y && J(x) !== J(y)) stats.updated++; }
+          if (col === "tasks") { if (!x) stats.added++; else if (w !== x && J(x) !== J(w)) stats.updated++; }
         } else if (x && col === "tasks") stats.removed++;
       });
     });
@@ -306,7 +318,11 @@ const TrellisSync = (() => {
     const tb = merged.tombstones || {};
     [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([col, put, del]) => {
       const L = state[col] || {}, M = merged[col] || {};
-      Object.keys(M).forEach(id => { if (J(L[id]) !== J(M[id])) plan[put].push(clone(M[id])); });
+      Object.keys(M).forEach(id => {
+        // a task whose time kept counting here while the sync was in flight keeps that newer time (see withTime)
+        const m = col === "tasks" ? withTime(M[id], L[id]) : M[id];
+        if (J(L[id]) !== J(m)) plan[put].push(clone(m));
+      });
       Object.keys(L).forEach(id => { if (!M[id]) plan[del].push([id, tb[id] || Date.now()]); });
     });
     SYNC_KEYS.forEach(k => { if (merged.settings && merged.settings[k] !== undefined && !skip.includes(k) && J((state.settings || {})[k]) !== J(merged.settings[k])) plan.settings[k] = clone(merged.settings[k]); });

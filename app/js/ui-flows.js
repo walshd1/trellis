@@ -1113,6 +1113,16 @@ ${text.slice(0, 6000)}`;
     persistSettings(); headKey = null; scheduleRender();
   }
   const byId = list => { const o = {}; (list || []).forEach(x => { o[x.id] = x; }); return o; };
+  /* A restore must win over deletes made elsewhere: a task or page purged on another device after the backup leaves a
+     sync tombstone newer than the backup's copy, which would delete the restored record again at the next sync. Restored
+     records get a fresh updatedAt (so they are the newest operation everywhere) and this device forgets its own
+     tombstones for them. */
+  function freshen(...maps) {
+    const now = Date.now(); const ids = [];
+    maps.forEach(m => Object.keys(m || {}).forEach(id => { const r = m[id]; if (r && typeof r === "object") { r.updatedAt = Math.max(now, Number(r.updatedAt) || 0); ids.push(id); } }));
+    const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null; const tb = TS && TS.meta.get("tombstones", null);
+    if (tb && ids.some(id => id in tb)) { const o = Object.assign({}, tb); ids.forEach(id => { delete o[id]; }); TS.meta.set("tombstones", o); }
+  }
   DO["restore-file"] = async (el) => {
     const f = el.files && el.files[0]; if (!f) return;
     const text = await f.text(); el.value = "";
@@ -1140,7 +1150,9 @@ ${text.slice(0, 6000)}`;
     // backup's pages back exactly — the one-time migration would keep newer local copies and skip purged pages.
     const bPages = settings.pages && typeof settings.pages === "object" && window.W9P && W9P.replacePages ? clone(settings.pages) : null;
     if (bPages) settings.pages = {};
-    replaceState(byId(clone(d.tasks)), byId(clone(d.projects || [])), settings);
+    const rTasks = byId(clone(d.tasks)), rProjects = byId(clone(d.projects || []));
+    freshen(rTasks, rProjects, bPages);
+    replaceState(rTasks, rProjects, settings);
     if (bPages) W9P.replacePages(bPages);
     afterRestore(`Restored ${plural(d.tasks.filter(t => !t.deletedAt).length, "task")} from the backup`);
   };
@@ -1155,7 +1167,9 @@ ${text.slice(0, 6000)}`;
   };
   DO["restore-undo"] = () => {
     const s = FL.snapshot; if (!s) return;
-    FL.snapshot = null; replaceState(s.tasks, s.projects, s.settings);
+    FL.snapshot = null;
+    freshen(s.tasks, s.projects, s.pages); // records the restore removed left tombstones; the undone state must win over them at the next sync
+    replaceState(s.tasks, s.projects, s.settings);
     if (s.pages && window.W9P && W9P.replacePages) W9P.replacePages(s.pages); // undo puts document pages back too
     toast("Your previous data is back."); if (modalKind() === "restore") closeModal();
   };

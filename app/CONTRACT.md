@@ -306,6 +306,9 @@ comment.reactions: {emoji: ["you"]}, comment.mentions: string[] (people / assign
 attachment.commentVoice: true       // the recording of a comment voice note (removed with the comment)
 task.obsVault: vault name           // task imported by the Obsidian watcher (deleted notes remove these tasks)
 task.wlSent: {"YYYY-MM-DD": seconds}  // worklog already uploaded to the linked issue (from task.tsd)
+task.tsdAt: epoch ms                // the moment up to which task.tsd / timeSpent count time (set on every change of tracked time;
+                                   // tracking does not bump updatedAt). Sync merges tsd + timeSpent + tsdAt from the copy with the
+                                   // newer tsdAt, whichever copy wins the rest of the record (js/sync.js withTime, SP-X06).
 project.bookmarks[]: {id, title, kind: "file"|"command", target}   // besides {id, title, url} links
 settings.syncedPlugins: [{id, name, code, hash, by, updatedAt}]    // SYNC_KEYS: plug-ins shared on purpose
 settings.bgPhotos: [{id, name, type, size, data (JPEG data URL ≤ 400 KB), addedAt, updatedAt}]  // SYNC_KEYS: ≤ 6 photos, 1.6 MB

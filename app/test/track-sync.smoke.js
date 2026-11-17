@@ -73,7 +73,9 @@ const T = async (id, fn) => {
 
 (async () => {
   browser = await chromium.launch();
-  const T0 = Math.floor(Date.now() / 1000) * 1000;
+  // Fake page clocks start 40 minutes in the past: the server clamps record times more than 5 minutes ahead of its own
+  // (real) clock, and no test here runs a page clock past the real time.
+  const T0 = Math.floor(Date.now() / 1000) * 1000 - 40 * 60000;
 
   await T("TS-01", async ({ ok, dev }) => {
     const A = await dev("Laptop", T0);
@@ -90,10 +92,10 @@ const T = async (id, fn) => {
     });
     const polls = (await A.ev(() => W9D.polls)) - polls0;
     ok(polls >= 10, `background syncs ran while tracking (${polls} polls in 13 min)`);
-    ok(!back, "tracked time never went backwards" + (back ? ": " + back : "") + "; per-minute " + samples.join(","));
     await A.ev(() => spStop({ silent: true })); await sync(A);
     const here = await total(A, id);
-    ok(Math.abs(here - 780) <= 2, `13 min tracked are stored as ${here} s (expected 780 ± 2)`);
+    ok(Math.abs(here - 780) <= 2, `13 min tracked are stored as ${here} s (expected 780 ± 2); per-minute ${samples.join(",")}`);
+    ok(!back, "tracked time never went backwards" + (back ? ": " + back : ""));
     const B = await dev("Phone", T0 + 13 * 60000 + 5000);
     await sync(B);
     const there = await total(B, id);
@@ -110,47 +112,47 @@ const T = async (id, fn) => {
     ok(await B.ev(() => !!document.querySelector('#w7dPresence [data-act="w7d-pres-here"]')), "B shows A's timer with Track here");
     let prevA = 0, backA = null;
     await run([A, B], 10 * 60, async s => { const v = await exact(A, id); if (v + 1e-6 < prevA && !backA) backA = `${s} s: ${prevA.toFixed(1)} → ${v.toFixed(1)}`; prevA = v; });
-    ok(!backA, "A's time never went backwards while tracking with B polling" + (backA ? ": " + backA : ""));
-    const a10 = await total(A, id);
-    ok(Math.abs(a10 - 600) <= 2, `A has 10 min after 10 min (${a10} s)`);
+    const a10 = await total(A, id), b10 = await total(B, id);
+    ok(Math.abs(a10 - 600) <= 2, `A has 10 min after 10 min (${a10} s; B's synced copy has ${b10} s)`);
     await B.ev(() => { render(); W7D.presenceCheck(); });
     await B.p.click('#w7dPresence [data-act="w7d-pres-here"]');
     ok(await B.ev(id => S.settings.tracking && S.settings.tracking.taskId === id, id), "Track here starts tracking on B");
     let prevB = 0, backB = null;
     await run([A, B], 5 * 60, async s => { const v = await exact(B, id); if (v + 1e-6 < prevB && !backB) backB = `${s} s: ${prevB.toFixed(1)} → ${v.toFixed(1)}`; prevB = v; });
     ok(await A.ev(() => !S.settings.tracking && W7D.lastPresence === "moved"), "A stopped: tracking moved to B");
-    ok(!backB, "B's time never went backwards after the takeover" + (backB ? ": " + backB : ""));
     await B.ev(() => spStop({ silent: true }));
     await sync(B); await sync(A); await sync(B);
     const ta = await total(A, id), tb = await total(B, id);
     ok(Math.abs(ta - 900) <= 3 && Math.abs(tb - 900) <= 3, `10 min on A + 5 min on B = 15 min on both devices (A ${ta} s, B ${tb} s)`);
+    ok(!backA, "A's time never went backwards while tracking with B polling" + (backA ? ": " + backA : ""));
+    ok(!backB, "B's time never went backwards after the takeover" + (backB ? ": " + backB : ""));
   });
 
   await T("TS-03", async ({ ok, dev }) => {
     const A = await dev("Laptop", T0), B = await dev("Phone", T0);
     const ids = await A.ev(() => ({ t: createTask({ title: "Keep me", status: "next" }).id, g: AppflowyPages.create({ title: "Trip notes", body: "Passport and charger" }).id }));
-    await A.p.clock.runFor(1000); await sync(A); await sync(B);
+    await A.p.clock.runFor(2000); await A.p.waitForTimeout(100); await sync(A); await sync(B);
     const has = (D) => D.ev(ids => ({ t: !!(S.tasks[ids.t] && !S.tasks[ids.t].deletedAt), g: !!(S.pages && S.pages[ids.g] && !S.pages[ids.g].deletedAt) }), ids);
     ok(JSON.stringify(await has(B)) === '{"t":true,"g":true}', "task and page reached B");
     const backup = await A.ev(() => { const d = allWorkspacesData(); return JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }); });
     ok(backup.includes("Passport and charger") && backup.includes("Keep me"), "A's backup holds the task and the page");
     // five minutes later B purges both and syncs
     for (const D of [A, B]) await D.p.clock.runFor(5 * 60000);
-    await B.ev(ids => { purgeTask(ids.t); AppflowyPages.purge(ids.g); }, ids); await B.p.waitForTimeout(300);
+    await B.ev(ids => { purgeTask(ids.t); AppflowyPages.purge(ids.g); }, ids); await B.p.clock.runFor(2000); await B.p.waitForTimeout(100);
     ok(JSON.stringify(await has(B)) === '{"t":false,"g":false}', "B purged the task and the page");
     await sync(B);
     // a minute later A restores its backup with Replace, then syncs
     for (const D of [A, B]) await D.p.clock.runFor(60000);
     await A.ev(async json => {
       const el = document.createElement("input"); el.type = "file"; el.dataset.do = "restore-file"; Object.defineProperty(el, "files", { value: [new File([json], "backup.json", { type: "application/json" })] });
-      ACT.fl(el); await new Promise(r => setTimeout(r, 0));
+      ACT.fl(el);
     }, backup);
-    await A.p.waitForFunction(() => document.querySelector('[data-do="restore-replace"]'), null, { timeout: 5000 });
-    await A.ev(() => { const el = document.createElement("button"); el.dataset.do = "restore-replace"; ACT.fl(el); }); await A.p.waitForTimeout(300);
+    for (let i = 0; i < 20 && !(await A.ev(() => !!document.querySelector('[data-do="restore-replace"]'))); i++) { await A.p.clock.runFor(100); await A.p.waitForTimeout(50); }
+    await A.ev(() => { const el = document.createElement("button"); el.dataset.do = "restore-replace"; ACT.fl(el); }); await A.p.clock.runFor(1000); await A.p.waitForTimeout(100);
     ok(JSON.stringify(await has(A)) === '{"t":true,"g":true}', "Replace put the task and the page back on A");
-    await sync(A); await A.p.waitForTimeout(200);
+    await sync(A); await A.p.clock.runFor(1000);
     ok(JSON.stringify(await has(A)) === '{"t":true,"g":true}', "the next sync on A keeps the restored task and page (B's purge does not delete them again): " + JSON.stringify(await has(A)));
-    await sync(B); await B.p.waitForTimeout(200);
+    await sync(B); await B.p.clock.runFor(1000);
     ok(JSON.stringify(await has(B)) === '{"t":true,"g":true}', "B gets them back too: " + JSON.stringify(await has(B)));
     await sync(A); await sync(B);
     ok(JSON.stringify(await has(A)) === '{"t":true,"g":true}' && JSON.stringify(await has(B)) === '{"t":true,"g":true}', "and they stay after another round of syncs");
