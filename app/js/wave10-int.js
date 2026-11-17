@@ -633,8 +633,10 @@ if (typeof module !== "undefined") module.exports = W10I;
       say("cat", r.errors.length ? IT("idxWarn", "Some catalogue entries were skipped: {e}", { e: r.errors.slice(0, 3).join("; ") }) : "", r.errors.length ? "err" : "");
     } catch (e) { W.plg.index = null; say("cat", errMsg(e), "err"); }
   }
+  // The built-in catalogue is parsed once here (no network); a catalogue at a URL loads only when the user asks (Load / Use).
+  if (!indexUrl()) { const r0 = W10I.parseIndex(W10I.DEFAULT_INDEX); W.plg.index = Object.assign({ from: "" }, r0); }
   ACT["form:w10i-idx"] = async f => { META().set("w10iIndexUrl", f.url.value.trim()); W.plg.index = null; await loadIndex(); };
-  ACT["w10i-idx-load"] = () => loadIndex();
+  ACT["w10i-idx-load"] = async () => { if (W.busy.idx) return; W.busy.idx = true; refresh(); try { await loadIndex(); } finally { W.busy.idx = false; refresh(); } };
   ACT["w10i-idx-reset"] = async () => { META().set("w10iIndexUrl", ""); await loadIndex(); };
   ACT["w10i-cat-pick"] = async el => {
     const e = W.plg.index && W.plg.index.plugins.find(x => x.id === el.dataset.v); if (!e) return;
@@ -645,7 +647,6 @@ if (typeof module !== "undefined") module.exports = W10I;
   };
   SETTINGS_SECTIONS.push({ id: "w10i-plg", title: () => IT("plgTitle", "Install plug-ins"), html: () => {
     const p = W.plg.review; const s = pstate(); const pk = s.list.filter(x => x.pkg);
-    if (!W.plg.index && !W.busy.idx) { W.busy.idx = true; loadIndex().finally(() => { W.busy.idx = false; }); }
     const idx = W.plg.index;
     const rev = p ? `<div class="card w10i-review" data-w10i-review="${esc(p.id)}"><div class="hstack"><b data-ix-skip>${esc(p.name)}</b> <span class="muted">${esc(p.version)}</span><span class="w10i-grow"></span><span class="muted mono w10i-small">${esc(p.id)}</span></div>
         ${p.description ? `<p class="w10i-small" data-ix-skip>${esc(p.description)}</p>` : ""}${p.author ? `<p class="muted w10i-small">${esc(IT("by", "By {a}", { a: p.author }))}</p>` : ""}
@@ -661,7 +662,7 @@ if (typeof module !== "undefined") module.exports = W10I;
       ${rev}${msgHTML("plg")}
       ${pk.length ? `<p class="muted w10i-small" data-ix-skip>${esc(IT("pkgInstalled", "Installed packages: {list}", { list: pk.map(x => `${x.name} ${x.v || ""}`).join(", ") }))}</p>` : ""}
       <h4 class="w10i-h">${esc(IT("catTitle", "Curated catalogue"))}${idx && idx.name ? ` <span class="muted w10i-small" data-ix-skip>${esc(idx.name)}</span>` : ""}</h4>
-      ${idx ? `<div class="stack w10i-cat">${idx.plugins.map(e => { const inst = s.list.find(x => x.id === "pkg-" + e.id); const upd = inst && W10I.cmpVer(e.version, inst.v || "0.0.0") > 0; return `<div class="hstack w10i-row" data-w10i-cat="${esc(e.id)}"><span class="w10i-grow" data-ix-skip><b>${esc(e.name)}</b> <span class="muted">${esc(e.version)}</span><br><span class="muted w10i-small">${esc(e.description)}</span></span>${inst && !upd ? `<span class="chip on">${esc(IT("isInst", "installed"))}</span>` : `<button type="button" class="btn sm" data-act="w10i-cat-pick" data-v="${esc(e.id)}">${esc(upd ? IT("catUpdate", "Review update") : IT("catReview", "Review"))}</button>`}</div>`; }).join("") || `<p class="muted w10i-small">${esc(IT("catEmpty", "This catalogue lists no plug-ins."))}</p>`}</div>` : `<p class="muted w10i-small">${esc(IT("catLoading", "Loading the catalogue…"))}</p>`}
+      ${idx ? `<div class="stack w10i-cat">${idx.plugins.map(e => { const inst = s.list.find(x => x.id === "pkg-" + e.id); const upd = inst && W10I.cmpVer(e.version, inst.v || "0.0.0") > 0; return `<div class="hstack w10i-row" data-w10i-cat="${esc(e.id)}"><span class="w10i-grow" data-ix-skip><b>${esc(e.name)}</b> <span class="muted">${esc(e.version)}</span><br><span class="muted w10i-small">${esc(e.description)}</span></span>${inst && !upd ? `<span class="chip on">${esc(IT("isInst", "installed"))}</span>` : `<button type="button" class="btn sm" data-act="w10i-cat-pick" data-v="${esc(e.id)}">${esc(upd ? IT("catUpdate", "Review update") : IT("catReview", "Review"))}</button>`}</div>`; }).join("") || `<p class="muted w10i-small">${esc(IT("catEmpty", "This catalogue lists no plug-ins."))}</p>`}</div>` : `<div class="fl-inline"><button type="button" class="btn sm" data-act="w10i-idx-load" ${W.busy.idx ? "disabled" : ""}>${esc(W.busy.idx ? IT("catLoading", "Loading the catalogue…") : IT("idxUse", "Use this catalogue"))}</button></div>`}
       <form class="fl-inline w10i-form" data-form="w10i-idx" autocomplete="off"><input class="ctl sm w10i-grow" name="url" type="url" value="${esc(indexUrl())}" placeholder="${esc(IT("idxPh", "Catalogue address (JSON index); empty: the built-in one"))}" aria-label="${esc(IT("idxLbl", "Catalogue address"))}" spellcheck="false"><button class="btn sm">${esc(IT("idxUse", "Use this catalogue"))}</button>${indexUrl() ? `<button type="button" class="btn sm" data-act="w10i-idx-reset">${esc(IT("idxReset", "Built-in catalogue"))}</button>` : ""}</form>${msgHTML("cat")}`;
   } });
   cat("w10i-plg", "integrations");
