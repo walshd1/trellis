@@ -104,15 +104,23 @@ function opTime(r, clock) { return Math.max(clock.ts(r.updatedAt, r.id), r.delet
 
 /* Delete-vs-live window (Mindwtr; same rule as the app's js/sync.js): more than 30 s apart the newer operation wins;
    inside the window a higher `rev` wins when present, an unchanged live copy lets the delete win, otherwise the live
-   edit is kept. */
+   edit is kept. A deleted copy with stale clocks (an older client trashed it) keeps the "@" of the version it was
+   trashed from: a live copy not newer than that version loses, one newer than it and than the delete wins (the app's
+   trashedFrom). */
 const DELETE_WINDOW_MS = 30 * 1000;
 const TRASH_FIELDS = ["updatedAt", "deletedAt", "focused", "activity", "trashedWith", "firedKeys", "calEvents", "rev"];
 const bodyOf = r => { const o = Object.assign({}, r); TRASH_FIELDS.forEach(k => { delete o[k]; }); return stable(o); };
+function trashedFrom(del, clock) {
+  const c = del && del._clk; if (!isObj(c)) return 0;
+  const a = c["@"]; return typeof a === "number" && Number.isFinite(a) && a > 0 && a !== clock.ts(del.updatedAt, del.id) ? a : 0;
+}
 function liveSurvives(live, delAt, del, clock) {
   const lt = opTime(live, clock);
   if (Math.abs(lt - delAt) > DELETE_WINDOW_MS) return lt > delAt;
   const rl = Number(live.rev) || 0, rd = del ? Number(del.rev) || 0 : 0;
   if (del && (rl || rd) && rl !== rd) return rl > rd;
+  const from = del ? trashedFrom(del, clock) : 0;
+  if (from) return lt > from && (lt > delAt || bodyOf(del) !== bodyOf(live));
   if (del && bodyOf(del) === bodyOf(live)) return false;
   return true;
 }

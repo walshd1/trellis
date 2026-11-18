@@ -13,6 +13,8 @@
        ends present iff no removal saw its newest version (a concurrent add or edit wins), with that version's content.
    Transports: the server (plain: the server merges), encrypted-style server sync (the client merges and writes back),
    file sync (every device merges every device's file), and edits made while a sync is in flight (planApply base).
+   Seeds also fix each device's HLC node id, so a failing seed replays exactly. CC-07 onwards are fixed cases minimised
+   from seeds that failed at larger seed counts (run with e.g. 2000 seeds to look for more).
    Run: node app/test/crdt-converge.test.js [seeds=40] [steps=250] */
 "use strict";
 const assert = require("node:assert");
@@ -51,7 +53,8 @@ function World(seed, kinds) {
   kinds.forEach((kind, i) => {
     delete require.cache[require.resolve("../js/store.js")]; const Store = require("../js/store.js");
     const S = { settings: {} }; Store.bind(() => S); Store.expose(S); COLLS.forEach(c => Store.commitAtLoad(c));
-    const m = { deviceId: "dev" + i }; const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => (m[k] = v) };
+    // the HLC node id comes from the seed too (lib/hlc.js deviceNode keeps meta "hlcNode"), so a failing seed replays exactly
+    const m = { deviceId: "dev" + i, hlcNode: H.newNode(rng(seed * 8 + i + 1)) }; const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => (m[k] = v) };
     const D = { name: "dev" + i, old: kind === "old", skew: int(-120000, 120000), Store, S, m, meta, lib: kind === "old" ? OLD : SM };
     D.now = () => W.T + D.skew;
     // the storage backend's tombstones (js/storage.js recordTombstone: every delete, local or remote)
@@ -232,5 +235,57 @@ ok("CC-06 merge laws on random record pairs: symmetric, idempotent, absorbing", 
     assert.strictEqual(stable(SM.pickRecord(m1, x, c)), stable(m1), "absorbs x"); assert.strictEqual(stable(SM.pickRecord(m1, y, c)), stable(m1), "absorbs y");
   }
   assert.ok(pairs > 10, "pairs checked: " + pairs);
+});
+
+/* Fixed cases, minimised from seeds that failed at larger seed counts. Each device holds its own copy of one record and
+   the group syncs in turn until nothing changes (bounded): "server" (the server merges, the device takes the result) or
+   "file" (each device merges every device's file with its own lib and writes its file). Old-format devices merge with the
+   frozen pre-CRDT code. */
+const sec = 1000, clockAt = ms => H.encode(ms, 0, "n1");
+const snapOf = (coll, r) => Object.assign(emptySnap(), { [coll]: r ? { [r.id]: clone(r) } : {} });
+function settle(coll, copies, mode) {
+  const id = copies[0].rec.id; let srv = snapOf(coll, null); const files = {}; const now = T0 + 120 * sec;
+  for (let round = 0; round < 10; round++) {
+    const before = stable(copies.map(c => c.rec));
+    copies.forEach((c, i) => {
+      if (mode === "server") { srv = serverMerge(clone(srv), snapOf(coll, c.rec), now); c.rec = clone(srv[coll][id]); return; }
+      let m = snapOf(coll, c.rec); Object.keys(files).sort().forEach(f => { m = c.lib.mergeSnapshots(m, clone(files[f]), { now }).snapshot; });
+      files[i] = clone(m); c.rec = clone(m[coll][id]);
+    });
+    if (stable(copies.map(c => c.rec)) === before && copies.every(c => stable(c.rec) === stable(copies[0].rec))) return copies[0].rec;
+  }
+  assert.fail(coll + " " + id + " never settled: " + copies.map(c => stable(c.rec)).join(" | "));
+}
+const same = (a, b) => stable(a) === stable(b);
+ok("CC-07 (CC-04 seed 4158) edit, trash, restore: a restore newer than the trash wins, so the delete window is not cyclic", () => {
+  // a new device writes the task (clocks), edits a field at 10 s; an old device trashes the first version at 20 s and
+  // restores it at 30 s; another old device still holds the trashed copy (its clocks are stale: "@" = the version it trashed)
+  const base = { id: "t1", title: "T", createdAt: T0, updatedAt: T0, _clk: { "@": T0, title: clockAt(T0) } };
+  const edit = Object.assign(clone(base), { due: "d", updatedAt: T0 + 10 * sec, _clk: { "@": T0 + 10 * sec, title: clockAt(T0), due: clockAt(T0 + 10 * sec) } });
+  const trash = Object.assign(clone(base), { deletedAt: T0 + 20 * sec, updatedAt: T0 + 20 * sec });
+  const restore = Object.assign(clone(base), { updatedAt: T0 + 30 * sec });
+  // the rule before: each copy beats the next (the edit survives the trash as a concurrent edit, the restore is newer than
+  // the edit, the trash beats the restore as an unchanged copy), so no server order settled
+  assert.ok(same(OLD.pick(edit, trash), edit) && same(OLD.pick(restore, edit), restore) && same(OLD.pick(trash, restore), trash), "the pre-CRDT rule is cyclic here");
+  assert.ok(same(SM.pick(trash, restore), restore), "a restore newer than the trash and than the version it trashed wins");
+  assert.ok(same(SM.pick(edit, trash), edit), "an edit newer than the trashed version, inside the window, still survives the trash");
+  const r = settle("tasks", [{ lib: OLD, rec: trash }, { lib: SM, rec: edit }, { lib: OLD, rec: restore }], "server");
+  assert.ok(same(r, restore), "everyone ends with the restored task");
+});
+ok("CC-09 (CC-04 seed 4523) a trash made from a version written with a fast clock beats it and every older live copy", () => {
+  // an old device edits an unclocked task at 1 s; a new device whose clock runs ahead writes a version at 6 s; an old
+  // device whose clock runs behind trashes that version at 0 s (keeping its clocks: "@" = 6 s)
+  const v0 = { id: "t2", title: "T", createdAt: T0 - 60 * sec, updatedAt: T0 - 60 * sec };
+  const older = Object.assign(clone(v0), { due: "d", updatedAt: T0 + 1 * sec });
+  const fast = Object.assign(clone(v0), { title: "T2", updatedAt: T0 + 6 * sec, _clk: { "@": T0 + 6 * sec, title: clockAt(T0 + 6 * sec) } });
+  const trash = Object.assign(clone(fast), { deletedAt: T0, updatedAt: T0 });
+  assert.ok(same(OLD.pick(fast, older), fast) && same(OLD.pick(older, trash), older) && same(OLD.pick(trash, fast), trash), "the pre-CRDT rule is cyclic here");
+  assert.ok(same(SM.pick(older, trash), trash), "a live copy not newer than the trashed version loses to the trash");
+  assert.ok(same(SM.pick(fast, trash), trash), "the trashed version itself loses (as before)");
+  const r = settle("tasks", [{ lib: OLD, rec: older }, { lib: SM, rec: fast }, { lib: OLD, rec: trash }], "server");
+  assert.ok(same(r, trash), "everyone ends with the trashed task");
+  // copies without clocks keep the rule as it was (older clients merge them themselves)
+  const bare = Object.assign(clone(trash)); delete bare._clk;
+  assert.ok(same(SM.pick(older, bare), OLD.pick(older, bare)), "no clocks: the rule of before");
 });
 console.log(`crdt-converge.test.js: ${n} checks passed (${total.edits} edits, ${total.syncs} syncs, ${total.checked} field values checked against their newest write; server merge: ${SRV ? "server/src/merge.js" : "lib only"})`);

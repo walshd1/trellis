@@ -339,15 +339,32 @@ const TrellisSyncMerge = (() => {
   /* Delete-vs-live window (Mindwtr): when a delete and a live edit are more than 30 s apart the newer operation wins;
      inside the window a higher revision wins when records carry one (`rev`), otherwise the live item is kept so a
      concurrent edit on another device is not silently lost. A live copy whose body equals the deleted one (the same
-     record before it was trashed, so no concurrent edit) counts as an older revision and lets the delete win. */
+     record before it was trashed, so no concurrent edit) counts as an older revision and lets the delete win.
+     A deleted copy an older client trashed from a copy with clocks still carries those clocks, stale: their "@" is the
+     updatedAt of the version that was trashed (trashedFrom). Inside the window that settles what the body comparison
+     can only guess: a live copy not newer than that version is it or an older one, so the delete wins; a live copy newer
+     than both that version and the delete (a restore) wins. Without it the rule is cyclic among three copies and a group
+     never settles, each device winning with its own copy against the server's (crdt-converge CC-07, CC-09):
+       - an edit at 10 s survives a trash at 20 s (a concurrent edit), a restore at 30 s beats the edit (newer), and the
+         trash beats the restore (an unchanged copy);
+       - an edit at 1 s on an older client survives a trash at 0 s, a version written at 6 s by a device with a fast clock
+         beats that edit (newer), and the trash (made from the 6 s version by a device with a slow clock) beats it.
+     Copies without clocks keep the rule as it was, so older clients, which merge them themselves, agree with it. */
   const DELETE_WINDOW = 30 * 1000;
   const TRASH_FIELDS = ["updatedAt", "deletedAt", "focused", "activity", "trashedWith", "firedKeys", "calEvents", "rev"];
   const bodyOf = r => { const o = Object.assign({}, r); TRASH_FIELDS.forEach(k => { delete o[k]; }); return J(o); };
+  /** The updatedAt of the version a deleted copy was trashed from, when its clocks are stale ones that say so (see above), else 0. */
+  function trashedFrom(del) {
+    const c = del && del._clk; if (!c || typeof c !== "object" || Array.isArray(c)) return 0;
+    const a = c["@"]; return typeof a === "number" && isFinite(a) && a > 0 && a !== timeOf(del.updatedAt) ? a : 0;
+  }
   /** true when the live record should survive a delete made at `delAt` (soft delete `del`, or a tombstone when del is null). */
   function liveSurvives(live, delAt, del) {
     const lt = opTime(live);
     if (Math.abs(lt - delAt) > DELETE_WINDOW) return lt > delAt;
     if (del && (num(del.rev) || num(live.rev)) && num(del.rev) !== num(live.rev)) return num(live.rev) > num(del.rev);
+    const from = del ? trashedFrom(del) : 0;
+    if (from) return lt > from && (lt > delAt || bodyOf(del) !== bodyOf(live));
     if (del && bodyOf(del) === bodyOf(live)) return false;
     return true;
   }

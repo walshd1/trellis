@@ -431,6 +431,12 @@ of one whole record winning.
   delete-vs-live rule as before, and purged records travel as tombstones that drop any copy whose operation time is not
   newer (the per-field merge's `updatedAt` is at most 1 ms past the newer copy's, so a tombstone compares as before). Concurrent field
   edits only merge between live copies; restoring a trashed record makes it live again (and a later edit merges per field).
+  Inside the 30 s window, a soft-deleted copy an older client trashed from a clocked copy keeps those clocks, stale: their
+  `"@"` is the `updatedAt` of the version it trashed (`trashedFrom`). A live copy not newer than that version loses to
+  the delete; one newer than both it and the delete (a restore) wins; anything else follows the body comparison as before.
+  Without it the window rule was cyclic among three copies (an edit survives a trash as a concurrent edit, a restore beats
+  the edit, the trash beats the unchanged restore) and a mixed group never settled (crdt-converge CC-07, CC-09). Copies
+  without clocks keep the rule of before, which older clients also apply.
 - **Compatibility**: the snapshot format and `VERSION` are unchanged; `_clk` is an ordinary field to older clients and to
   the server's fallback merge. Older clients keep `_clk` on the copies they receive and write back; their own edits make
   the copy stale, so it merges by the whole-record rule everywhere (never a per-field merge on clocks that do not
