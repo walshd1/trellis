@@ -1,0 +1,19 @@
+{
+  "//": "Type check only (npm run typecheck; docs/REFACTOR-PLAN.md step 0.3). Nothing is emitted: the app stays plain classic scripts. Only the files listed here that start with // @ts-check are checked; add a file to both to opt it in. Shared types: types/globals.d.ts.",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "target": "es2022",
+    "lib": ["dom", "es2022"],
+    "types": [],
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "files": [
+    "types/globals.d.ts",
+    "js/recur.js",
+    "js/zip.js",
+    "js/storage.js"
+  ]
+}

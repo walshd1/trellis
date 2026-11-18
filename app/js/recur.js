@@ -1,3 +1,4 @@
+// @ts-check
 /* Trellis — recurrence engine (pure). Clean-room implementation from public docs. */
 const Recur = (() => {
   "use strict";

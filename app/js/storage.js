@@ -1,3 +1,4 @@
+// @ts-check
 /* Trellis storage seam. Loaded before core.js.
  *
  * A storage backend implements:
