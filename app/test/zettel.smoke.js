@@ -429,10 +429,10 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(r.n === 1 && /^!\[diagram\]\(data:image\/png;base64,iVBOR[^)]+\)$/.test(lines[0]), "![[diagram.png]] on its own line becomes an image block with the file inside: " + lines[0].slice(0, 60));
     ok(/Inline !\[diagram\]\(data:image\/png;base64,[^)]+\) and !\[alt text\]\(data:image\/png;base64,[^)]+\)\./.test(r.body), "inline ![[img|120]] and a relative ![alt](../Assets/photo%201.png) are rewritten too");
     ok(/^\[paper\.pdf\]\(data:application\/pdf;base64,[^)\s]+ "pdf"\)$/.test(lines[4]) && /See \[paper\.pdf\]\(data:application\/pdf;base64,[^)\s]+\)/.test(r.body), "![[paper.pdf]] becomes a PDF block, [[paper.pdf]] a link to the file");
-    ok(r.body.includes("![[huge.png]]") && r.body.includes("![[nowhere.png]]"), "a file over 2 MB and a missing file stay as text");
-    ok(r.last.attachments === 3 && r.last.skipped === 1 && /3 attachments/.test(r.toast) && /over 2 MB/.test(r.toast), "the toast counts attachments and files left out: " + r.toast);
+    ok(/!\[huge\]\(attachment:zka\w+\)/.test(r.body) && r.body.includes("![[nowhere.png]]"), "a file over 2 MB goes to the large-file store as attachment:<id> (wave 12, round-9 audit row 109; see W12N-08); a missing file stays as text");
+    ok(r.last.attachments === 4 && r.last.skipped === 0 && r.last.large === 1 && /4 attachments/.test(r.toast), "the toast counts the attachments: " + r.toast);
     await ev(() => go("page-" + Object.values(S.pages).find(p => p.title === "Diagram note").id)); await wait(500);
-    const img = await ev(() => [...document.querySelectorAll(".afp-doc img")].map(i => i.naturalWidth));
+    const img = await ev(() => [...document.querySelectorAll(".afp-doc img")].filter(i => /^data:/.test(i.src)).map(i => i.naturalWidth));
     ok(img.length >= 2 && img.every(w => w === 4), "the imported images show in the note: " + img);
     // the same from loose files (Choose files / Choose a folder)
     await go("settings/general"); await p.click('#viewBody [data-act="zk-import"]'); await wait(250);
