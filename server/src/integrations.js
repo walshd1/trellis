@@ -21,6 +21,8 @@ try { GX = require("../vendor/integrations-extra.js"); } catch { GX = null; }
 // Redmine normalizers from vendor/wave5-big.js)
 let W10I_SOURCES = [];
 try { if (GX) { const W5B = (() => { try { return require("../vendor/wave5-big.js"); } catch { return null; } })(); W10I_SOURCES = require("../vendor/wave10-int.js").installSources(GX, W5B); } } catch { W10I_SOURCES = []; }
+// wave 12: ClickUp, Trello, Nextcloud Deck (vendor/wave12-sources.js)
+try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/wave12-sources.js").installSources(GX)); } catch { /* not vendored */ }
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
@@ -257,6 +259,35 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     return { results };
   }
 
+  /* ---------- worklogs (wave 12): a web page can't call Jira / OpenProject (no CORS), so it uploads tracked time here ---------- */
+  const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+  async function worklog(ns, body) {
+    if (!GX) throw new HttpError(501, "task sources need vendor/integrations-extra.js (run npm run vendor)");
+    if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
+    const c = await load(ns);
+    const src = c.sources.find(s => s.id === body.id);
+    if (!src) throw new HttpError(404, "unknown source");
+    const def = GX.SOURCES[src.type];
+    if (!def || typeof def.timeEntry !== "function") throw new HttpError(400, `${src.type} sources can't take worklogs`);
+    if (!src.token && !src.refreshToken) throw new HttpError(400, "no token saved for this source");
+    const ref = body.ref && typeof body.ref === "object" && !Array.isArray(body.ref) ? body.ref : null;
+    if (!ref || !Object.values(ref).some(v => typeof v === "string" || typeof v === "number") || JSON.stringify(ref).length > 500) throw new HttpError(400, "ref must be the issue's reference");
+    if (!DAY_RE.test(String(body.day || ""))) throw new HttpError(400, "day must be YYYY-MM-DD");
+    const seconds = Number(body.seconds);
+    if (!Number.isFinite(seconds) || seconds < 1 || seconds > 86400) throw new HttpError(400, "seconds must be between 1 and 86400");
+    const comment = typeof body.comment === "string" ? body.comment.slice(0, 255) : "";
+    const p = Object.assign({}, src);
+    const o = { fetch: fetchImpl, onTokens: tok => { src.token = tok.accessToken; src.refreshToken = tok.refreshToken || src.refreshToken; } };
+    try { await def.timeEntry(p, ref, body.day, Math.round(seconds), comment, o); }
+    catch (e) {
+      if (e instanceof HttpError) throw e;
+      // 424 Failed Dependency: the tracker said no (a 5xx here would reach the client only as "internal error")
+      const msg = (e && (e.code || e.message)) ? `${e.code || "error"}: ${String(e.message || "").slice(0, 200)}` : "error";
+      throw new HttpError(424, `the tracker refused the worklog (${msg})`);
+    }
+    return { ok: true, id: src.id, day: body.day, seconds: Math.round(seconds) };
+  }
+
   async function testMail(ns) { const c = await load(ns); if (!c.email.to) throw new HttpError(400, "set email.to first"); await mail(c.email.to, "Trellis test e-mail", "E-mail from your Trellis sync server works."); return { ok: true, to: c.email.to }; }
 
   /* ---------- REST: /v1/integrations ---------- */
@@ -268,6 +299,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     }
     if (seg[1] === "email" && seg[2] === "test" && M === "POST") return send(res, 200, await testMail(ns));
     if (seg[1] === "email" && seg[2] === "digest" && M === "POST") return send(res, 200, await sendDigest(ns, { force: true }));
+    if (seg[1] === "sources" && seg[2] === "worklog" && M === "POST") return send(res, 200, await worklog(ns, await readJson(req, config.maxJsonBody)));
     if (seg[1] === "sources" && seg[2] === "sync" && M === "POST") { const body = await readJson(req, config.maxJsonBody); return send(res, 200, await syncSources(ns, { only: Array.isArray(body.ids) ? body.ids : null })); }
     throw new HttpError(404, "not found");
   }
@@ -297,7 +329,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { route, tick, start, stop, load, update, applyPatch, checkSources, syncSources, sendDigest, testMail, view, digestOf, reminderTimes };
+  return { route, tick, start, stop, load, update, applyPatch, checkSources, syncSources, worklog, sendDigest, testMail, view, digestOf, reminderTimes };
 }
 
 module.exports = { createIntegrations, digestOf, reminderTimes, SOURCE_TYPES };

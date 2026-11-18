@@ -1451,6 +1451,11 @@
     const fr = new FileReader(); fr.onload = () => put({ src: fr.result, name: file.name }); fr.readAsDataURL(file);
   }
   function insertMediaFrom(st, kind, src, name) {
+    const cell = st.cellImg; st.cellImg = null;
+    if (kind === "image" && cell && cell.isConnected) { // wave 12: an image inside a table cell (stored as ![name](src) in the cell)
+      if (cell.innerHTML === "<br>") cell.innerHTML = ""; if (cell.lastChild && cell.lastChild.nodeName !== "BR" && cell.textContent.trim()) cell.appendChild(document.createElement("br"));
+      cell.insertAdjacentHTML("beforeend", inl(`![${String(name || "").replace(/[\[\]\n]/g, "")}](${src})`, "edit")); commit(st, true); return;
+    }
     if (kind === "image") { insertBlock(st, figHTML({ src, cap: "", w: "", align: "" }, "edit")); return; }
     if (kind === "gallery" || kind === "gallery-add") {
       const g = st.galTarget && st.galTarget.isConnected ? st.galTarget : null;
@@ -1666,7 +1671,7 @@
     if (!st.tbar) {
       const el = document.createElement("div"); el.className = "afe-tbar afe-ui"; el.setAttribute("role", "toolbar"); el.setAttribute("aria-label", IT("slash.table", "Table"));
       const b = (v, l, n) => `<button type="button" class="afe-tb" data-tv="${v}" title="${E(n)}" aria-label="${E(n)}">${l}</button>`;
-      el.innerHTML = b("rowAbove", "↑+", IT("t.rowAbove", "Add row above")) + b("rowBelow", "↓+", IT("t.rowBelow", "Add row below")) + b("colLeft", "←+", IT("t.colLeft", "Add column left")) + b("colRight", "→+", IT("t.colRight", "Add column right")) + b("delRow", "−row", IT("t.delRow", "Delete row")) + b("delCol", "−col", IT("t.delCol", "Delete column")) + b("head", "H", IT("t.head", "Header row on/off")) + b("alignL", "⇤", IT("t.alignL", "Align column left")) + b("alignC", "↔", IT("t.alignC", "Centre column")) + b("alignR", "⇥", IT("t.alignR", "Align column right")) + b("delTable", "🗑", IT("t.delTable", "Delete table"));
+      el.innerHTML = b("rowAbove", "↑+", IT("t.rowAbove", "Add row above")) + b("rowBelow", "↓+", IT("t.rowBelow", "Add row below")) + b("colLeft", "←+", IT("t.colLeft", "Add column left")) + b("colRight", "→+", IT("t.colRight", "Add column right")) + b("delRow", "−row", IT("t.delRow", "Delete row")) + b("delCol", "−col", IT("t.delCol", "Delete column")) + b("head", "H", IT("t.head", "Header row on/off")) + b("cellCode", "{ }", LX("w12u.cellCode", "Code block in this cell")) + b("cellImg", "🖼", LX("w12u.cellImg", "Image in this cell")) + b("alignL", "⇤", IT("t.alignL", "Align column left")) + b("alignC", "↔", IT("t.alignC", "Centre column")) + b("alignR", "⇥", IT("t.alignR", "Align column right")) + b("delTable", "🗑", IT("t.delTable", "Delete table"));
       st.wrap.appendChild(el); st.tbar = el;
     }
     placeTableBar(st, table);
@@ -1698,6 +1703,11 @@
       else { const tb = table.tBodies[0]; const fr = tb && tb.rows[0]; if (!fr) return; const th = document.createElement("thead"); const nr = document.createElement("tr"); [...fr.children].forEach(c => { const h = document.createElement("th"); h.innerHTML = c.innerHTML; h.style.textAlign = c.style.textAlign; h.style.width = c.style.width; h.style.minWidth = c.style.minWidth; nr.appendChild(h); }); th.appendChild(nr); table.insertBefore(th, tb); fr.remove(); table.classList.remove("afe-nohead"); }
     }
     else if (v === "alignL" || v === "alignC" || v === "alignR") setAl(ci, { alignL: "left", alignC: "center", alignR: "right" }[v]);
+    else if (v === "cellCode") { // wave 12 (js/wave12-ui.js, AppFlowy row 16): a code block inside the cell
+      if (cell.innerHTML === "<br>") cell.innerHTML = "";
+      const pre = document.createElement("pre"); pre.className = "afe-cl-code"; pre.dataset.k = "code"; pre.spellcheck = false; pre.innerHTML = "<code><br></code>"; cell.appendChild(pre); placeCaret(pre.firstChild);
+    }
+    else if (v === "cellImg") { st.cellImg = cell; openMedia(st, "image"); return; } // an image inside the cell (insertMediaFrom)
     else if (v === "delTable") { const n = table.nextElementSibling; table.remove(); if (st.tbar) { st.tbar.remove(); st.tbar = null; } normalize(st); if (n) placeCaret(n); }
     commit(st, true); tableBar(st);
   }

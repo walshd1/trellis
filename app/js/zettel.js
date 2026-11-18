@@ -128,7 +128,7 @@ const ZettelCore = (() => {
     const its = o.iterations || (n > 600 ? 140 : n > 200 ? 220 : 300); let seed = o.seed || 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const x = new Float64Array(n), y = new Float64Array(n), dx = new Float64Array(n), dy = new Float64Array(n);
-    const K = 34, K2 = K * K, R = Math.sqrt(n + 1) * K * 0.9, TH2 = 0.81;
+    const K = 34 * (o.dist > 0 ? o.dist : 1), K2 = K * K * (o.rep > 0 ? o.rep : 1), R = Math.sqrt(n + 1) * K * 0.9, TH2 = 0.81; // o.dist / o.rep: graph display settings (w12n)
     for (let i = 0; i < n; i++) { const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * R; x[i] = Math.cos(a) * r; y[i] = Math.sin(a) * r; if (o.init && o.init[i]) { x[i] = o.init[i][0]; y[i] = o.init[i][1]; } }
     let body, mass, cx, cy, x0, y0, sz, kids, cnt;
     const alloc = (ax, ay, s) => { const c = cnt++; body[c] = -1; mass[c] = 0; cx[c] = 0; cy[c] = 0; x0[c] = ax; y0[c] = ay; sz[c] = s; kids[c * 4] = kids[c * 4 + 1] = kids[c * 4 + 2] = kids[c * 4 + 3] = -1; return c; };
@@ -178,6 +178,7 @@ const Zettel = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined" || typeof AFP === "undefined" || !AFP.create) return { core: ZettelCore };
   const C = ZettelCore;
   const IT = (k, fb, v) => (typeof LX === "function" ? LX("zk." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+  const IW = (k, fb, v) => LX("w12n." + k, fb, v); // wave 12 strings (w12n block in js/i18n.js)
   const W = window.ZK = { core: C, test: {}, saved: [], perf: {} };
   const $q = (s, r) => (r || document).querySelector(s);
   const $qa = (s, r) => [...(r || document).querySelectorAll(s)];
@@ -194,7 +195,7 @@ const Zettel = (() => {
      ====================================================================== */
   const OW = () => (typeof OrgWs !== "undefined" && OrgWs && typeof OrgWs.active === "function" ? OrgWs : null);
   const activeWs = () => { const o = OW(); return o ? o.active() : DEF; };
-  const cfg = () => Object.assign({ on: false, ws: {}, idStyle: "time", wordLimit: 500 }, S.settings.zk || {});
+  const cfg = () => Object.assign({ on: false, ws: {}, idStyle: "time", wordLimit: 500, sort: "", sortRev: false }, S.settings.zk || {});
   function setCfg(patch) { S.settings.zk = Object.assign({}, S.settings.zk || {}, patch); saveSettings(); if (typeof renderSide === "function") renderSide(); }
   /** Is Zettelkasten mode on in the open workspace? A workspace's own choice wins over the global switch. */
   function on() { const c = cfg(); const w = c.ws && c.ws[activeWs()]; return typeof w === "boolean" ? w : !!c.on; }
@@ -332,10 +333,22 @@ const Zettel = (() => {
     let list = ix.ns;
     if (o.type) list = list.filter(p => typeOf(p) === o.type);
     if (o.tag) list = list.filter(p => (ix.tags.get(p.id) || []).some(t => t === o.tag || t.startsWith(o.tag + "/")));
-    if (!ws.length) return list.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    return list.map(p => { const src = p.zk.src ? Object.values(p.zk.src).join(" ") : ""; const t = (p.zk.id + " " + titleOf(p)).toLowerCase(); const hay = t + " " + plainR(p.body).toLowerCase() + " " + (ix.tags.get(p.id) || []).join(" ") + " " + src.toLowerCase(); return { p, ok: ws.every(w => hay.includes(w)), s: ws.filter(w => t.includes(w)).length }; })
-      .filter(x => x.ok).sort((a, b) => b.s - a.s || (b.p.updatedAt || 0) - (a.p.updatedAt || 0)).map(x => x.p);
+    if (!ws.length) return sortNotes(list, cfg().sort || "modified", cfg().sortRev);
+    return sortList(list.map(p => { const src = p.zk.src ? Object.values(p.zk.src).join(" ") : ""; const t = (p.zk.id + " " + titleOf(p)).toLowerCase(); const hay = t + " " + plainR(p.body).toLowerCase() + " " + (ix.tags.get(p.id) || []).join(" ") + " " + src.toLowerCase(); return { p, ok: ws.every(w => hay.includes(w)), s: ws.filter(w => t.includes(w)).length }; })
+      .filter(x => x.ok).sort((a, b) => b.s - a.s || (b.p.updatedAt || 0) - (a.p.updatedAt || 0)).map(x => x.p));
   }
+  /* Note list order (wave 12, w12n; The Archive / Obsidian sort menu): modified (default), created, ID, title, link count.
+     sortRev flips the direction. Search results keep their best-match order unless a sort was chosen (sortList). */
+  const SORTS = ["modified", "created", "id", "title", "links"];
+  function sortNotes(list, by, rev) {
+    const ix = index(); const lc = p => String(titleOf(p)).toLowerCase(); const deg = p => (ix.out.get(p.id) || new Set()).size + (ix.inn.get(p.id) || new Set()).size;
+    const cmp = { modified: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0), created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0) || C.natCmp(String(b.zk.id), String(a.zk.id)),
+      id: (a, b) => C.natCmp(String(a.zk.id), String(b.zk.id)), title: (a, b) => lc(a).localeCompare(lc(b)) || C.natCmp(String(a.zk.id), String(b.zk.id)), links: (a, b) => deg(b) - deg(a) || (b.updatedAt || 0) - (a.updatedAt || 0) }[SORTS.includes(by) ? by : "modified"];
+    const out = list.slice().sort(cmp); return rev ? out.reverse() : out;
+  }
+  /** Search hits in the chosen sort (unchanged when none was chosen). get(hit) → page. */
+  function sortList(hits, get) { const by = cfg().sort; if (!by) return hits; const f = get || (x => x); const ps = sortNotes(hits.map(f), by, cfg().sortRev); const at = new Map(ps.map((p, i) => [p.id, i])); return hits.slice().sort((a, b) => at.get(f(a).id) - at.get(f(b).id)); }
+  W.sortNotes = sortNotes; W.sortList = sortList; W.SORTS = SORTS;
   function randomNote(exceptId) { const ns = index().ns.filter(p => p.id !== exceptId); if (!ns.length) return null; const r = W.test.rand ? W.test.rand() : Math.random(); return ns[Math.floor(r * ns.length) % ns.length]; }
   function tagTree() { const ix = index(); return C.tagCounts(ix.ns.map(p => ix.tags.get(p.id) || [])); }
   W.search = search; W.randomNote = randomNote; W.tagTree = tagTree;
@@ -467,14 +480,20 @@ const Zettel = (() => {
       const dir = String(notePath).split("/").slice(0, -1).join("/"); const lr = normPath(r).toLowerCase();
       return atts.find(a => a.path.toLowerCase() === normPath(dir + "/" + r).toLowerCase()) || atts.find(a => a.path.toLowerCase() === lr || a.path.toLowerCase().endsWith("/" + lr)) || attByName.get(r.split("/").pop().toLowerCase()) || null;
     };
-    const urlOf = a => { if (!a.data || a.size > ATT_MAX) { big.add(a); return null; } used.add(a); if (!a.url) a.url = `data:${a.type};base64,${b64(a.data)}`; return a.url; };
+    // Files over 2 MB (wave 12, w12n): kept as separate files in the device's large-file store (js/wave7-data.js, IndexedDB,
+    // up to its per-device cap) and linked as attachment:<id>; the note records them in page.attachments. Without that store,
+    // or past the cap, they stay as text as before.
+    const store = window.W7D && W7D.files && W7D.files.putFile ? W7D.files : null; const cap = store ? store.capMB() * 1024 * 1024 : 0;
+    const urlOf = a => {
+      if (a.data && a.size > ATT_MAX && store && a.size <= cap) { used.add(a); if (!a.att) a.att = "zka" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); return "attachment:" + a.att; }
+      if (!a.data || a.size > ATT_MAX) { big.add(a); return null; } used.add(a); if (!a.url) a.url = `data:${a.type};base64,${b64(a.data)}`; return a.url; };
     const kindOf = a => (/^image\//.test(a.type) ? "image" : /^video\//.test(a.type) ? "video" : /^audio\//.test(a.type) ? "audio" : a.type === "application/pdf" ? "pdf" : "file");
     const clean = t => String(t).replace(/[[\]\n]/g, "").trim();
     made.forEach(m => {
       if (!atts.length) return;
       m.body = m.body.split("\n").map(ln => {
         const alone = /^\s*!?\[\[[^\]\n]+\]\]\s*$/.test(ln) || /^\s*!?\[[^\]\n]*\]\([^)\n]+\)\s*$/.test(ln);
-        const embed = (a, label, bang) => { const u = urlOf(a); if (!u) return null; const k = kindOf(a); const nm = clean(label || a.name); // label null: ![[file]] without alt text
+        const embed = (a, label, bang) => { const u = urlOf(a); if (!u) return null; if (a.att) (m.big || (m.big = new Set())).add(a); const k = kindOf(a); const nm = clean(label || a.name); // label null: ![[file]] without alt text
           if (bang && k === "image") return `![${clean(label != null ? label : a.name.replace(/\.[^.]+$/, ""))}](${u})`;
           return alone && bang ? `[${nm}](${u} "${k}")` : `[${nm}](${u})`; };
         return ln.replace(/(!?)\[\[([^\]\n|#]+)(?:#[^\]\n|]*)?(?:\|([^\]\n]*))?\]\]/g, (all0, bang, inner, alias) => { const a = findAtt(m.path, inner); if (!a) return all0; const lab = alias && !/^\d+(x\d+)?$/.test(alias.trim()) ? alias : null; return embed(a, lab, !!bang) || all0; })
@@ -495,8 +514,20 @@ const Zettel = (() => {
     const box = boxPage();
     const pages = made.map(m => { const p = AFP.create({ title: m.title, body: m.body, parentId: box.id, soon: true }); p.zk = Object.assign({ id: m.id, type: m.type }, m.tags.length ? { tags: m.tags } : {}, m.aliases.length ? { aliases: m.aliases } : {}, m.src ? { src: m.src } : {}, m.upId ? { up: m.upId, rel: m.rel } : {}); return p; });
     pages.forEach(p => AFP.update(p.id, { zk: p.zk }, true)); if (window.W9P && W9P.flush) W9P.flush(); IXK = "";
-    stats.notes = pages.length; W.lastImport = stats;
+    // large attachments: the record on the note (syncs; the file itself stays on this device), then the bytes into the store
+    const did = window.TrellisStorage && TrellisStorage.deviceId ? TrellisStorage.deviceId() : "browser"; let dname = ""; try { dname = (TrellisStorage.meta && TrellisStorage.meta.get("deviceName", "")) || ""; } catch (e) { /* none */ }
+    const toStore = [];
+    made.forEach((m, i) => { if (!m.big || !m.big.size) return; const recs = [...m.big].map(a => ({ id: a.att, name: a.name, size: a.size, type: a.type, local: "idb", device: did, deviceName: dname, addedAt: Date.now() })); AFP.update(pages[i].id, { attachments: recs }, true); m.big.forEach(a => { if (!toStore.some(x => x.att === a.att)) toStore.push(a); }); });
+    stats.large = toStore.length; stats.notes = pages.length; W.lastImport = stats;
+    stats.stored = toStore.length ? storeLarge(toStore) : Promise.resolve(0);
     return pages;
+  }
+  /** Put imported files into the large-file store (IndexedDB, js/wave7-data.js) and make blob: URLs for this session. */
+  async function storeLarge(list) {
+    const F = window.W7D && W7D.files; if (!F) return 0; let n = 0;
+    for (const a of list) { try { const blob = new Blob([a.data], { type: a.type }); await F.putFile(a.att, blob); if (F.urls && !F.urls.has(a.att)) F.urls.set(a.att, URL.createObjectURL(blob)); n++; } catch (e) { console.error(e); } }
+    if (n && /^page-/.test(String(S.route || ""))) scheduleRender();
+    return n;
   }
   const safeName = s => String(s || "").replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
   function noteMd(p) {
@@ -529,42 +560,50 @@ const Zettel = (() => {
      3. GRAPH (canvas, own force-directed layout)
      ====================================================================== */
   const G = { cache: null, key: "", view: null, viewKey: "" };
-  const gui = () => { S.ui.zkG = Object.assign({ color: "type", types: {}, tag: "", depth: 1, center: null }, S.ui.zkG || {}); return S.ui.zkG; };
+  // q: text filter, orphans: show notes without links, size / link: node and line scale, arrows, rep / dist: layout forces (w12n)
+  const gui = () => { S.ui.zkG = Object.assign({ color: "type", types: {}, tag: "", depth: 1, center: null, q: "", orphans: true, size: 1, link: 1, arrows: false, rep: 1, dist: 1 }, S.ui.zkG || {}); return S.ui.zkG; };
   const hashCol = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; const P = typeof PALETTE !== "undefined" ? PALETTE : ["#2C6A55", "#3570C6", "#8E5BB5", "#C2477A", "#CF3E33", "#DA7B12"]; return P[h % P.length]; };
   /** Graph data for the current filters: {nodes:[{p, color}], edges:[[a,b]]}; a local graph keeps the centre note and depth 1–2. */
   function graphData() {
     const ix = index(); const u = gui(); const offT = TYPES.filter(t => u.types[t] === false);
     let list = ix.ns.filter(p => !offT.includes(typeOf(p)));
     if (u.tag) list = list.filter(p => (ix.tags.get(p.id) || []).some(t => t === u.tag || t.startsWith(u.tag + "/")));
+    if (u.orphans === false) list = list.filter(p => ix.out.get(p.id).size || ix.inn.get(p.id).size);
+    const gq = String(u.q || "").trim().toLowerCase(); const c0 = u.center && ix.byPid.get(u.center);
+    if (gq) list = list.filter(p => (c0 && p === c0) || (p.zk.id + " " + titleOf(p) + " " + (ix.tags.get(p.id) || []).map(t => "#" + t).join(" ")).toLowerCase().includes(gq));
     let keep = new Set(list.map(p => p.id));
     const c = u.center && ix.byPid.get(u.center);
     if (c) {
       const near = new Set([c.id]); let front = [c.id];
-      for (let d = 0; d < (+u.depth === 2 ? 2 : 1); d++) { const nx = []; front.forEach(id => { [...ix.out.get(id), ...ix.inn.get(id)].forEach(q => { if (!near.has(q) && keep.has(q)) { near.add(q); nx.push(q); } }); }); front = nx; }
+      for (let d = 0; d < Math.max(1, Math.min(5, Math.round(+u.depth) || 1)); d++) { const nx = []; front.forEach(id => { [...ix.out.get(id), ...ix.inn.get(id)].forEach(q => { if (!near.has(q) && keep.has(q)) { near.add(q); nx.push(q); } }); }); front = nx; }
       keep = near;
     }
-    const nodes = ix.ns.filter(p => keep.has(p.id)); const at = new Map(nodes.map((p, i) => [p.id, i])); const edges = []; const seen = new Set();
-    nodes.forEach((p, i) => ix.out.get(p.id).forEach(q => { const j = at.get(q); if (j == null) return; const k = i < j ? i + ":" + j : j + ":" + i; if (!seen.has(k)) { seen.add(k); edges.push([i, j]); } }));
+    const nodes = ix.ns.filter(p => keep.has(p.id)); const at = new Map(nodes.map((p, i) => [p.id, i])); const edges = []; const seen = new Map();
+    // edges[k] = [from, to] in link direction; bi[k]: the notes link both ways (arrows at both ends)
+    const bi = []; nodes.forEach((p, i) => ix.out.get(p.id).forEach(q => { const j = at.get(q); if (j == null) return; const k = i < j ? i + ":" + j : j + ":" + i; if (!seen.has(k)) { seen.set(k, edges.length); edges.push([i, j]); bi.push(false); } else if (edges[seen.get(k)][0] !== i) bi[seen.get(k)] = true; }));
     const deg = new Array(nodes.length).fill(0); edges.forEach(([a, b]) => { deg[a]++; deg[b]++; });
-    return { nodes: nodes.map((p, i) => ({ p, deg: deg[i], color: u.color === "tag" ? ((ix.tags.get(p.id) || [])[0] ? hashCol((ix.tags.get(p.id) || [])[0].split("/")[0]) : "#8A8F98") : TYPE_COL[typeOf(p)] })), edges, center: c ? c.id : null };
+    return { nodes: nodes.map((p, i) => ({ p, deg: deg[i], color: u.color === "tag" ? ((ix.tags.get(p.id) || [])[0] ? hashCol((ix.tags.get(p.id) || [])[0].split("/")[0]) : "#8A8F98") : TYPE_COL[typeOf(p)] })), edges, bi, center: c ? c.id : null };
   }
   function computeGraph() {
-    const d = graphData(); const key = d.nodes.map(n => n.p.id).join(",") + "|" + d.edges.length + "|" + d.center;
-    if (G.cache && key === G.key) { G.cache.nodes = d.nodes; return G.cache; }
+    const d = graphData(); const u = gui(); const lo = { rep: +u.rep || 1, dist: +u.dist || 1 };
+    const key = d.nodes.map(n => n.p.id).join(",") + "|" + d.edges.length + "|" + d.center + "|" + lo.rep + "|" + lo.dist;
+    if (G.cache && key === G.key) { G.cache.nodes = d.nodes; G.cache.bi = d.bi; return G.cache; }
     const prev = G.cache ? new Map(G.cache.nodes.map((n, i) => [n.p.id, [G.cache.x[i], G.cache.y[i]]])) : null;
-    const init = prev ? d.nodes.map(n => prev.get(n.p.id)) : null;
+    const relayout = G.cache && G.lo && (G.lo.rep !== lo.rep || G.lo.dist !== lo.dist); G.lo = lo; if (relayout) G.pins = new Map();
+    const init = prev && !relayout ? d.nodes.map(n => (G.pins && G.pins.get(n.p.id)) || prev.get(n.p.id)) : null;
+    const pin = L => { if (G.pins && G.pins.size) d.nodes.forEach((n, i) => { const q = G.pins.get(n.p.id); if (q) { L.x[i] = q[0]; L.y[i] = q[1]; } }); return L; }; // dragged notes stay where they were put
     // wave 11 (js/wave11-perf.js): a large graph is laid out in a worker (1.6 s for 5,000 notes would freeze the page); a quick
     // provisional layout shows at once and the canvas redraws when the worker answers
     if (d.nodes.length > 600 && typeof W11P !== "undefined" && typeof W11P.layoutAsync === "function") {
-      const t0 = performance.now(); const L0 = C.layout(d.nodes.length, d.edges, { init, iterations: 8 }); W.perf.layout = performance.now() - t0;
+      const t0 = performance.now(); const L0 = pin(C.layout(d.nodes.length, d.edges, Object.assign({ init, iterations: 8 }, lo))); W.perf.layout = performance.now() - t0;
       G.cache = Object.assign(d, { x: L0.x, y: L0.y, pending: true }); G.key = key;
-      W11P.layoutAsync(C.layout, d.nodes.length, d.edges, { init }).then(L => {
-        if (!L || G.key !== key || !G.cache) return; G.cache.x = L.x; G.cache.y = L.y; G.cache.pending = false; G.viewKey = ""; W.perf.layoutAsync = L.ms;
+      W11P.layoutAsync(C.layout, d.nodes.length, d.edges, Object.assign({ init }, lo)).then(L => {
+        if (!L || G.key !== key || !G.cache) return; pin(L); G.cache.x = L.x; G.cache.y = L.y; G.cache.pending = false; G.viewKey = ""; W.perf.layoutAsync = L.ms;
         const cv = $q("#zk-canvas"); if (cv) drawGraph(cv);
       });
       return G.cache;
     }
-    const t0 = performance.now(); const L = C.layout(d.nodes.length, d.edges, { init }); W.perf.layout = performance.now() - t0;
+    const t0 = performance.now(); const L = pin(C.layout(d.nodes.length, d.edges, Object.assign({ init }, lo))); W.perf.layout = performance.now() - t0;
     G.cache = Object.assign(d, { x: L.x, y: L.y }); G.key = key; return G.cache;
   }
   const cssVar = (n, fb) => { try { return getComputedStyle(document.body).getPropertyValue(n).trim() || fb; } catch (e) { return fb; } };
@@ -580,14 +619,21 @@ const Zettel = (() => {
     const vk = G.key + "|" + w + "x" + h; if (!G.view || G.viewKey !== G.key) { G.view = fitView(g, w, h); G.viewKey = G.key; }
     const v = G.view; const x = cv.getContext("2d"); if (!x) return;
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
-    x.strokeStyle = cssVar("--muted", "#888"); x.globalAlpha = g.nodes.length > 400 ? 0.25 : 0.45; x.lineWidth = 1; x.beginPath();
-    g.edges.forEach(([a, b]) => { x.moveTo(g.x[a] * v.s + v.tx, g.y[a] * v.s + v.ty); x.lineTo(g.x[b] * v.s + v.tx, g.y[b] * v.s + v.ty); }); x.stroke(); x.globalAlpha = 1;
+    const u = gui(); const ns = Math.max(0.3, Math.min(3, +u.size || 1)), lw = Math.max(0.3, Math.min(4, +u.link || 1)); const rad = n => Math.min(10, 3 + Math.sqrt(n.deg) * 1.4) * ns;
+    x.strokeStyle = cssVar("--muted", "#888"); x.globalAlpha = g.nodes.length > 400 ? 0.25 : 0.45; x.lineWidth = lw; x.beginPath();
+    g.edges.forEach(([a, b]) => { x.moveTo(g.x[a] * v.s + v.tx, g.y[a] * v.s + v.ty); x.lineTo(g.x[b] * v.s + v.tx, g.y[b] * v.s + v.ty); }); x.stroke();
+    if (u.arrows && g.edges.length <= 4000) { // arrowheads at the linked note (both ends when the notes link each other)
+      x.fillStyle = cssVar("--muted", "#888"); x.beginPath();
+      const head = (a, b) => { const ax = g.x[a] * v.s + v.tx, ay = g.y[a] * v.s + v.ty, bx = g.x[b] * v.s + v.tx, by = g.y[b] * v.s + v.ty; const L = Math.hypot(bx - ax, by - ay); if (L < 1) return; const ux = (bx - ax) / L, uy = (by - ay) / L; const r = rad(g.nodes[b]) + 1.5, hs = 4 + lw * 1.5; const tx = bx - ux * r, ty = by - uy * r; x.moveTo(tx, ty); x.lineTo(tx - ux * hs - uy * hs * 0.55, ty - uy * hs + ux * hs * 0.55); x.lineTo(tx - ux * hs + uy * hs * 0.55, ty - uy * hs - ux * hs * 0.55); x.closePath(); };
+      g.edges.forEach(([a, b], k) => { head(a, b); if (g.bi && g.bi[k]) head(b, a); }); x.fill();
+    }
+    x.globalAlpha = 1;
     const fg = cssVar("--fg", "#222"), acc = cssVar("--accent", "#2C6A55"); const labels = g.nodes.length <= 60 || v.s > 1.6;
     x.font = "11px " + (cssVar("--f-body", "sans-serif") || "sans-serif"); x.textAlign = "left"; x.textBaseline = "alphabetic";
     const cand = [];
     g.nodes.forEach((n, i) => {
       const sx = g.x[i] * v.s + v.tx, sy = g.y[i] * v.s + v.ty; if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) return;
-      const r = Math.min(10, 3 + Math.sqrt(n.deg) * 1.4); x.beginPath(); x.arc(sx, sy, r, 0, Math.PI * 2); x.fillStyle = n.color; x.fill();
+      const r = rad(n); x.beginPath(); x.arc(sx, sy, r, 0, Math.PI * 2); x.fillStyle = n.color; x.fill();
       const hot = n.p.id === g.center || n.p.id === G.hover; if (hot) { x.lineWidth = 2; x.strokeStyle = acc; x.stroke(); }
       if (labels || hot) cand.push({ n, sx, sy, r, pri: n.p.id === G.hover ? 2 : n.p.id === g.center ? 1 : 0 });
     });
@@ -617,10 +663,17 @@ const Zettel = (() => {
   W.nodePos = pid => { const g = G.cache, v = G.view; if (!g || !v) return null; const i = g.nodes.findIndex(n => n.p.id === pid); if (i < 0) return null; const cv = $q("#zk-canvas"); const r = cv.getBoundingClientRect(); return { x: r.left + g.x[i] * v.s + v.tx, y: r.top + g.y[i] * v.s + v.ty }; };
   function bindCanvas(cv) {
     if (!cv || cv.dataset.zkBound) return; cv.dataset.zkBound = "1"; let drag = null;
-    cv.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, tx: G.view.tx, ty: G.view.ty, moved: false }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
+    cv.addEventListener("pointerdown", e => { const r = cv.getBoundingClientRect(); const ni = nodeAt(cv, e.clientX - r.left, e.clientY - r.top); drag = { x: e.clientX, y: e.clientY, tx: G.view.tx, ty: G.view.ty, moved: false, node: ni }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
     cv.addEventListener("pointermove", e => {
       const r = cv.getBoundingClientRect();
-      if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true; if (drag.moved) { G.view.tx = drag.tx + dx; G.view.ty = drag.ty + dy; drawGraph(cv); } return; }
+      if (drag) {
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true; if (!drag.moved) return;
+        if (drag.node >= 0 && G.cache && G.cache.nodes[drag.node]) { // drag a note (it stays there, also when the graph is laid out again)
+          const v = G.view, i = drag.node; const nx = (e.clientX - r.left - v.tx) / v.s, ny = (e.clientY - r.top - v.ty) / v.s; G.cache.x[i] = nx; G.cache.y[i] = ny;
+          if (!G.pins) G.pins = new Map(); G.pins.set(G.cache.nodes[i].p.id, [nx, ny]); cv.style.cursor = "grabbing"; drawGraph(cv); return;
+        }
+        G.view.tx = drag.tx + dx; G.view.ty = drag.ty + dy; drawGraph(cv); return;
+      }
       const i = nodeAt(cv, e.clientX - r.left, e.clientY - r.top); const id = i >= 0 ? G.cache.nodes[i].p.id : null; if (id !== G.hover) { G.hover = id; cv.style.cursor = id ? "pointer" : "grab"; cv.title = id ? titleOf(G.cache.nodes[i].p) : ""; drawGraph(cv); }
     });
     cv.addEventListener("pointerup", e => { const d = drag; drag = null; if (!d || d.moved) return; const r = cv.getBoundingClientRect(); const i = nodeAt(cv, e.clientX - r.left, e.clientY - r.top); if (i >= 0) openNote(G.cache.nodes[i].p.id); });
@@ -658,10 +711,27 @@ const Zettel = (() => {
     const u = S.ui; const type = u.zkType || ""; const tag = u.zkTag || ""; const ix = index();
     const counts = {}; TYPES.forEach(t => { counts[t] = ix.ns.filter(p => typeOf(p) === t).length; });
     const seg = `<div class="seg zk-seg" role="radiogroup" aria-label="${esc(IT("type", "Type"))}"><button type="button" role="radio" aria-checked="${!type}" class="${type ? "" : "on"}" data-act="zk-ftype" data-v="">${esc(IT("allTypes", "All"))} <span class="muted">${ix.ns.length}</span></button>${TYPES.map(t => `<button type="button" role="radio" aria-checked="${type === t}" class="${type === t ? "on" : ""}" data-act="zk-ftype" data-v="${t}">${dot(t)}${esc(typeLabel(t))} <span class="muted">${counts[t]}</span></button>`).join("")}</div>`;
-    return `<div class="zk-bar"><input id="zk-q" class="ctl" type="search" value="${esc(u.zkQ || "")}" placeholder="${esc(IT("searchPh", "Search the slip box"))}" aria-label="${esc(IT("searchPh", "Search the slip box"))}">${tag ? `<button type="button" class="chip on" data-act="zk-ftag" data-v="">#${esc(tag)} ×</button>` : ""}</div>${seg}<div id="zk-results">${resultsHTML()}</div>`;
+    const c = cfg(); const sortSel = `<span class="zk-sort"><select class="ctl sm" data-act-change="zk-sort" aria-label="${esc(IW("sortBy", "Sort notes by"))}">${[["", IW("sortDefault", "Modified (newest first)")], ["created", IW("sortCreated", "Created (newest first)")], ["id", IW("sortId", "ID")], ["title", IW("sortTitle", "Title (A–Z)")], ["links", IW("sortLinks", "Most links")]].map(([k, l]) => `<option value="${k}" ${(c.sort || "") === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><button type="button" class="icon-btn sm${c.sortRev ? " on" : ""}" data-act="zk-sort-rev" aria-pressed="${!!c.sortRev}" aria-label="${esc(IW("sortRev", "Reverse the order"))}" title="${esc(IW("sortRev", "Reverse the order"))}">⇅</button></span>`;
+    return `<div class="zk-bar"><input id="zk-q" class="ctl" type="search" value="${esc(u.zkQ || "")}" placeholder="${esc(IW("omniPh", "Search or create a note"))}" aria-label="${esc(IW("omniAria", "Search the slip box; Enter opens the note with this title or creates it"))}" enterkeyhint="go">${sortSel}${tag ? `<button type="button" class="chip on" data-act="zk-ftag" data-v="">#${esc(tag)} ×</button>` : ""}</div>${seg}<div id="zk-results">${resultsHTML()}</div>`;
   }
   W.noteRow = noteRow;
-  const resultsHTML = () => { const q = S.ui.zkQ || "", o = { type: S.ui.zkType || "", tag: S.ui.zkTag || "" }; if (typeof window.zkResultsHTML === "function") { try { const h = window.zkResultsHTML(q, o, { noteRow }); if (h != null) return h; } catch (e) { console.error(e); } } return listOf(search(q, o)); }; // advanced search + snippets: js/wave11-search.js
+  /* The main list pages through the whole box (wave 12, w12n): 200 rows, then "Show more" (also when it scrolls into view). */
+  const PAGE = 200;
+  const pageLim = () => Math.max(PAGE, +S.ui.zkLim || PAGE);
+  const moreBox = rest => (rest > 0 ? `<div class="zk-more"><button type="button" class="btn sm" data-act="zk-more">${esc(IW("showMore", "Show {n} more", { n: Math.min(PAGE, rest) }))}</button><span class="muted zk-small">${esc(IW("moreLeft", "{count, plural, one {# more note} other {# more notes}}", { count: rest }))}</span></div>` : "");
+  const pagedList = ps => { W.lastList = ps; const lim = pageLim(); return ps.length ? `<div class="list zk-list">${ps.slice(0, lim).map(p => noteRow(p)).join("")}</div>${moreBox(ps.length - lim)}` : `<p class="muted zk-small">${esc(IT("none", "No notes here."))}</p>`; };
+  /** "Create note “query”" (The Archive Omnibar): offered while no note has exactly this title. */
+  const exactNote = q => { const t = String(q || "").trim().toLowerCase(); return t ? index().ns.find(p => String(titleOf(p)).trim().toLowerCase() === t) || null : null; };
+  const omniHTML = q => { const t = String(q || "").trim(); if (!t || exactNote(t)) return ""; return `<button type="button" class="zk-omni" data-act="zk-omni">${ic("plus")}<span>${esc(IW("omniCreate", "Create note “{title}”", { title: t.slice(0, 200) }))}</span><kbd>Enter</kbd></button>`; };
+  const resultsHTML = () => { const q = S.ui.zkQ || "", o = { type: S.ui.zkType || "", tag: S.ui.zkTag || "" }; W.lastList = null; let h = null; if (typeof window.zkResultsHTML === "function") { try { h = window.zkResultsHTML(q, o, { noteRow, lim: pageLim(), moreHTML: moreBox, sort: hits => sortList(hits, x => x.p) }); } catch (e) { console.error(e); } } return omniHTML(q) + (h != null ? h : pagedList(search(q, o))); };
+  /** Enter in the search: open the note titled with the query, or create it (and open it ready to write). */
+  function omni(q) {
+    const t = String(q || "").trim().slice(0, 300); if (!t) return null; const ex = exactNote(t);
+    if (ex) { S.ui.zkQ = ""; openNote(ex.id); return ex; }
+    const p = createNote({ title: t }); S.ui.zkQ = ""; S.ui.zkLim = 0; openNote(p.id); toast(IW("omniMade", "Created “{title}”.", { title: t.slice(0, 60) }));
+    setTimeout(() => { const ed = $q(`.afp-doc[data-afp-page="${CSS.escape(p.id)}"] .afp-seg [contenteditable="true"]`); if (ed) ed.focus(); }, 120); return p;
+  }
+  W.omni = omni; W.pageLim = pageLim; // advanced search + snippets: js/wave11-search.js
   function inboxBody() {
     const ix = index(); const fl = ix.ns.filter(p => typeOf(p) === "fleeting").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     const counts = `<div class="zk-counts">${TYPES.map(t => `<div class="zk-count card"><b>${ix.ns.filter(p => typeOf(p) === t).length}</b><span>${dot(t)}${esc(typeLabel(t))}</span></div>`).join("")}</div>`;
@@ -681,8 +751,11 @@ const Zettel = (() => {
     const filt = `<div class="zk-gbar"><div class="zk-gtypes" role="group" aria-label="${esc(IT("type", "Type"))}">${TYPES.map(t => `<label class="zk-gt"><input type="checkbox" data-act-change="zk-g-type" data-v="${t}" ${u.types[t] === false ? "" : "checked"}>${dot(t)}${esc(typeLabel(t))}</label>`).join("")}</div>
       <label class="zk-gl">${esc(IT("tag", "Tag"))}<select class="ctl sm" data-act-change="zk-g-tag"><option value="">${esc(IT("anyTag", "Any tag"))}</option>${tagOpts.map(t => `<option value="${esc(t)}" ${u.tag === t ? "selected" : ""}>#${esc(t)}</option>`).join("")}</select></label>
       <label class="zk-gl">${esc(IT("colourBy", "Colour by"))}<select class="ctl sm" data-act-change="zk-g-color"><option value="type" ${u.color !== "tag" ? "selected" : ""}>${esc(IT("type", "Type"))}</option><option value="tag" ${u.color === "tag" ? "selected" : ""}>${esc(IT("tag", "Tag"))}</option></select></label>
-      ${c ? `<label class="zk-gl">${esc(IT("depth", "Depth"))}<select class="ctl sm" data-act-change="zk-g-depth"><option value="1" ${+u.depth !== 2 ? "selected" : ""}>1</option><option value="2" ${+u.depth === 2 ? "selected" : ""}>2</option></select></label><span class="chip">${esc(IT("localOf", "Local graph of {title}", { title: titleOf(c) }))}</span><button type="button" class="btn sm" data-act="zk-g-global">${esc(IT("global", "Global graph"))}</button>` : ""}
-      <span class="zk-gzoom"><button type="button" class="icon-btn sm" data-act="zk-g-zoom" data-v="1.25" aria-label="${esc(IT("zoomIn", "Zoom in"))}">+</button><button type="button" class="icon-btn sm" data-act="zk-g-zoom" data-v="0.8" aria-label="${esc(IT("zoomOut", "Zoom out"))}">−</button><button type="button" class="btn sm" data-act="zk-g-fit">${esc(IT("fit", "Fit"))}</button></span></div>`;
+      <input type="search" class="ctl sm zk-gq" data-zk-gq value="${esc(u.q || "")}" placeholder="${esc(IW("gFilter", "Filter notes"))}" aria-label="${esc(IW("gFilterAria", "Show only notes whose title, ID or tags contain this text"))}">
+      <label class="zk-gt"><input type="checkbox" data-act-change="zk-g-orphans" ${u.orphans === false ? "" : "checked"}>${esc(IW("gOrphans", "Orphans"))}</label>
+      ${c ? `<label class="zk-gl">${esc(IT("depth", "Depth"))}<select class="ctl sm" data-act-change="zk-g-depth">${[1, 2, 3, 4, 5].map(d => `<option value="${d}" ${(Math.round(+u.depth) || 1) === d ? "selected" : ""}>${d}</option>`).join("")}</select></label><span class="chip">${esc(IT("localOf", "Local graph of {title}", { title: titleOf(c) }))}</span><button type="button" class="btn sm" data-act="zk-g-global">${esc(IT("global", "Global graph"))}</button>` : ""}
+      <span class="zk-gzoom"><button type="button" class="icon-btn sm" data-act="zk-g-zoom" data-v="1.25" aria-label="${esc(IT("zoomIn", "Zoom in"))}">+</button><button type="button" class="icon-btn sm" data-act="zk-g-zoom" data-v="0.8" aria-label="${esc(IT("zoomOut", "Zoom out"))}">−</button><button type="button" class="btn sm" data-act="zk-g-fit">${esc(IT("fit", "Fit"))}</button></span></div>
+      <details class="zk-gset"${S.ui.zkGset ? " open" : ""}><summary data-act="zk-g-setopen">${esc(IW("gDisplay", "Display and forces"))}</summary><div class="zk-gset-g">${[["size", IW("gSize", "Node size"), 0.4, 3, 0.1], ["link", IW("gLink", "Link thickness"), 0.4, 4, 0.1], ["rep", IW("gRep", "Repel force"), 0.2, 4, 0.1], ["dist", IW("gDist", "Link distance"), 0.4, 3, 0.1]].map(([k, l, a, b, st]) => `<label class="zk-gl">${esc(l)}<input type="range" min="${a}" max="${b}" step="${st}" value="${esc(String(+u[k] || 1))}" data-act-change="zk-g-set" data-k="${k}"></label>`).join("")}<label class="zk-gt"><input type="checkbox" data-act-change="zk-g-arrows" ${u.arrows ? "checked" : ""}>${esc(IW("gArrows", "Arrows"))}</label><button type="button" class="btn sm" data-act="zk-g-reset">${esc(IW("gReset", "Reset"))}</button></div></details>`;
     const g = graphData();
     const legend = u.color === "tag" ? "" : `<div class="zk-legend">${TYPES.map(t => `<span>${dot(t)}${esc(typeLabel(t))}</span>`).join("")}</div>`;
     return filt + `<div class="zk-gwrap"><canvas id="zk-canvas" class="zk-canvas" tabindex="0" role="img" aria-label="${esc(IT("graphAria", "Graph of {nodes, plural, one {# note} other {# notes}} and {edges, plural, one {# link} other {# links}}. Click a note to open it; drag to pan, scroll or +/− to zoom.", { nodes: g.nodes.length, edges: g.edges.length }))}"></canvas></div>${legend}`;
@@ -710,28 +783,40 @@ const Zettel = (() => {
     const wc = words(p.body); const lim = +cfg().wordLimit || 0; const z = p.zk; const src = z.src || {};
     let h = `<div class="zk-head" data-zk-note="${esc(p.id)}"><span class="zk-id zk-id-big mono" title="${esc(IT("idTip", "Note ID. Link to this note with [[{id}]] or [[{id} Title]]", { id: z.id }))}">${esc(z.id)}</span>`
       + `<select class="ctl sm zk-type" data-act-change="zk-type" data-v="${esc(p.id)}" aria-label="${esc(IT("type", "Type"))}">${TYPES.map(t => `<option value="${t}" ${typeOf(p) === t ? "selected" : ""}>${esc(typeLabel(t))}</option>`).join("")}</select>`
-      + `<span class="zk-wc ${lim && wc > lim ? "warn" : ""}" data-zk-wc="${esc(p.id)}" title="${esc(IT("wcTip", "Keep notes atomic: one idea per note. Soft limit {limit} words.", { limit: lim }))}">${esc(wcText(wc, lim))}</span></div>`;
+      + `<span class="zk-wc ${lim && wc > lim ? "warn" : ""}" data-zk-wc="${esc(p.id)}" title="${esc(IT("wcTip", "Keep notes atomic: one idea per note. Soft limit {limit} words.", { limit: lim }))}">${esc(wcText(wc, lim))}</span>${extra(W.headExtra, p)}</div>`;
     if (typeOf(p) === "literature") h += `<div class="zk-src-g zk-srcbox">${SRC_FIELDS().map(([k, l]) => `<label>${esc(l)}<input class="ctl sm" data-zk-src="${k}" data-v="${esc(p.id)}" value="${esc(src[k] || "")}"></label>`).join("")}</div>`;
     const b = (act, icon, label, keep) => `<button type="button" class="btn sm ${keep ? "zk-keepsel" : ""}" data-act="${act}" data-v="${esc(p.id)}">${ic(icon)}<span>${esc(label)}</span></button>`;
     h += `<div class="zk-tools" role="toolbar" aria-label="${esc(IT("noteTools", "Note tools"))}">${b("zk-after", "plus", IT("after", "New note after this"))}${b("zk-branch", "zktree", IT("branch", "New branch from this"))}${b("zk-link-note", "link", IT("linkNote", "Link a note"), true)}${b("zk-split", "copy", IT("split", "Split selection into new note"), true)}${b("zk-merge", "zkbox", IT("merge", "Merge notes"))}${b("zk-task", "done", IT("makeTask", "Make a task from a line"))}${b("zk-local", "zkgraph", IT("local", "Local graph"))}</div>`;
     return h;
   }
+  /** Plug-in points for the note page (wave 12, js/wave12-notes.js): W.headExtra / W.panelTop / W.panelEnd are lists of p => html. */
+  W.headExtra = []; W.panelTop = []; W.panelEnd = [];
+  const extra = (list, p) => list.map(f => { try { return f(p) || ""; } catch (e) { console.error(e); return ""; } }).join("");
+  /** Outgoing links of a note: resolved targets (in order, once each) and names that match no note yet (row 31). */
+  function outgoing(pid) {
+    const p = AFP.get(pid); if (!isNote(p)) return { to: [], missing: [] }; const ix = index(); const to = [], missing = [], seen = new Set();
+    C.parseLinks(p.body).forEach(l => { const q = ix.resolve(l); if (q) { if (q !== p && !seen.has(q.id)) { seen.add(q.id); to.push(q); } return; } if (l.kind !== "wiki") return; const n = l.inner; if (/\.[A-Za-z0-9]{2,5}$/.test(n) || seen.has("?" + n.toLowerCase())) return; seen.add("?" + n.toLowerCase()); missing.push(n); });
+    return { to, missing };
+  }
+  W.outgoing = outgoing;
   const wcText = (n, lim) => (lim && n > lim ? IT("wcOver", "{count, plural, one {# word} other {# words}}, over the {limit}-word limit", { count: n, limit: lim }) : IT("wc", "{count, plural, one {# word} other {# words}}", { count: n }));
   function panelHTML(p) {
     const ix = index(); const t = tree(); const par = treeParent(p, ix); const kids = t.kids.get(p.id) || [];
     const sibs = par ? t.kids.get(par.id) || [] : /^\d{1,6}$/.test(String(p.zk.id)) ? t.roots.filter(x => /^\d{1,6}$/.test(String(x.zk.id))) : []; const i = sibs.indexOf(p); const prev = i > 0 ? sibs[i - 1] : null, next = i >= 0 && i < sibs.length - 1 ? sibs[i + 1] : null;
     const nb = (x, l) => (x ? `<button type="button" class="zk-nb" data-act="zk-open" data-v="${esc(x.id)}"${prevAttr(x)}><span class="muted zk-small">${esc(l)}</span><span class="zk-id mono">${esc(x.zk.id)}</span> ${esc(titleOf(x))}</button>` : "");
-    let h = `<section class="zk-panel">`;
+    let h = `<section class="zk-panel">` + extra(W.panelTop, p);
     if (par || prev || next || kids.length) h += `<div class="zk-sub"><h3>${esc(IT("sequence", "Sequence"))}</h3><div class="zk-nbs">${nb(par, IT("up", "Up"))}${nb(prev, IT("prev", "Previous"))}${nb(next, IT("next", "Next"))}</div>${kids.length ? `<div class="zk-small muted">${esc(IT("branches", "Branches"))}</div><div class="zk-nbs">${kids.map(k => nb(k, "↳")).join("")}</div>` : ""}</div>`;
     const bl = backlinks(p.id);
     h += `<div class="zk-sub"><h3>${esc(IT("backlinks", "Backlinks"))} <span class="muted">${bl.length}</span></h3>${bl.length ? bl.map(b => `<button type="button" class="zk-bl" data-act="zk-open" data-v="${esc(b.p.id)}"${prevAttr(b.p, b.ctx)}><b><span class="zk-id mono">${esc(b.p.zk.id)}</span> ${esc(titleOf(b.p))}</b>${b.ctx ? `<span class="zk-ctx">${esc(b.ctx)}</span>` : ""}</button>`).join("") : `<p class="muted zk-small">${esc(IT("noBacklinks", "No other note links here yet."))}</p>`}</div>`;
+    const og = outgoing(p.id); // outgoing links, unresolved ones dashed (click: create the note; js/wave11-notes.js w11n-create)
+    h += `<div class="zk-sub zk-out"><h3>${esc(IW("outgoing", "Outgoing links"))} <span class="muted">${og.to.length + og.missing.length}</span></h3>${og.to.length || og.missing.length ? og.to.map(q => `<button type="button" class="zk-bl zk-ol" data-act="zk-open" data-v="${esc(q.id)}"${prevAttr(q)}><b><span class="zk-id mono">${esc(q.zk.id)}</span> ${esc(titleOf(q))}</b></button>`).join("") + og.missing.map(n => `<button type="button" class="zk-bl zk-ol zk-unres" data-act="w11n-create" data-t="${esc(n)}" title="${esc(IW("unresTip", "No note has this name yet. Click to create it."))}"><b>${esc(n)}</b><span class="zk-ctx">${esc(IW("unres", "Not created yet"))}</span></button>`).join("") : `<p class="muted zk-small">${esc(IW("noOutgoing", "This note links to no other note yet."))}</p>`}</div>`;
     const um = unlinked(p.id);
     if (um.length) h += `<div class="zk-sub"><h3>${esc(IT("unlinked", "Unlinked mentions"))} <span class="muted">${um.length}</span></h3>${um.map(u => `<div class="zk-um"><button type="button" class="zk-bl" data-act="zk-open" data-v="${esc(u.p.id)}"${prevAttr(u.p, u.ctx)}><b>${esc(titleOf(u.p))}</b><span class="zk-ctx">${esc(u.ctx)}</span></button><button type="button" class="btn sm" data-act="zk-link-mention" data-v="${esc(u.p.id)}" data-to="${esc(p.id)}">${esc(IT("link", "Link"))}</button></div>`).join("")}</div>`;
     const outN = ix.out.get(p.id).size, inN = ix.inn.get(p.id).size;
     if (!outN && !inN) h += `<p class="zk-orphan">${esc(IT("orphanNote", "This note is an orphan: link it to a related note."))}</p>`;
     const ts = noteTasks(p.id);
     h += `<div class="zk-sub"><h3>${esc(IT("openTasks", "Open tasks"))} <span class="muted">${ts.length}</span></h3>${ts.length ? `<div class="list">${ts.map(x => (typeof rowHTML === "function" ? rowHTML(x) : `<div class="row" data-act="open" data-id="${esc(x.id)}">${esc(x.title)}</div>`)).join("")}</div>` : `<p class="muted zk-small">${esc(IT("noTasks", "No open tasks from this note."))}</p>`}</div>`;
-    return h + `</section>`;
+    return h + extra(W.panelEnd, p) + `</section>`;
   }
   if (BODY["afp-page"]) BODY["afp-page"] = (orig => function (m) {
     let h = orig.apply(this, arguments);
@@ -764,6 +849,7 @@ const Zettel = (() => {
     $qa("#viewBody .afp-seg").forEach(atomize);
     if (!p.zk.seen || Date.now() - p.zk.seen > 36e5) setTimeout(() => { const q = AFP.get(p.id); if (isNote(q) && String(S.route) === "page-" + q.id) setZk(q.id, { seen: Date.now() }); }, 50);
   });
+  AFTER.push(m => { if (m && m.kind === "zk" && m.zk === "zk") watchMore(); });
   AFTER.push(m => {
     if (!m || m.kind !== "zk" || m.zk !== "zk-graph") return; const cv = $q("#zk-canvas"); if (!cv) return;
     computeGraph(); bindCanvas(cv); drawGraph(cv);
@@ -773,7 +859,7 @@ const Zettel = (() => {
   let wcT = null;
   document.addEventListener("input", e => {
     const el = e.target; if (!el || !el.closest) return;
-    if (el.id === "zk-q") { S.ui.zkQ = el.value; const box = $q("#zk-results"); if (box) box.innerHTML = resultsHTML(); return; }
+    if (el.id === "zk-q") { S.ui.zkQ = el.value; S.ui.zkLim = 0; const box = $q("#zk-results"); if (box) { box.innerHTML = resultsHTML(); watchMore(); } return; }
     const doc = el.closest(".afp-doc[data-afp-page]"); if (!doc || !on()) return; clearTimeout(wcT);
     wcT = setTimeout(() => { const p = AFP.get(doc.dataset.afpPage); const wc = $q(`[data-zk-wc="${CSS.escape(doc.dataset.afpPage)}"]`); if (!p || !wc) return; const n = words(p.body), lim = +cfg().wordLimit || 0; wc.textContent = wcText(n, lim); wc.classList.toggle("warn", !!lim && n > lim); }, 250);
   });
@@ -827,8 +913,20 @@ const Zettel = (() => {
   ACT["zk-after"] = (el, e, c) => { const n = newRelated(c.v, "seq"); if (n) openNote(n.id); };
   ACT["zk-branch"] = (el, e, c) => { const n = newRelated(c.v, "branch"); if (n) openNote(n.id); };
   ACT["zk-local"] = (el, e, c) => { const u = gui(); u.center = c.v; go("zk-graph"); };
-  ACT["zk-ftype"] = (el, e, c) => { S.ui.zkType = c.v || ""; renderBody(); };
-  ACT["zk-ftag"] = (el, e, c) => { S.ui.zkTag = c.v || ""; if (S.route !== "zk") go("zk"); else renderBody(); };
+  ACT["zk-ftype"] = (el, e, c) => { S.ui.zkType = c.v || ""; S.ui.zkLim = 0; renderBody(); };
+  ACT["zk-sort"] = el => { S.ui.zkLim = 0; setCfg({ sort: SORTS.includes(el.value) && el.value !== "modified" ? el.value : "" }); renderBody(); };
+  ACT["zk-sort-rev"] = () => { S.ui.zkLim = 0; setCfg({ sortRev: !cfg().sortRev }); renderBody(); };
+  ACT["zk-omni"] = () => omni(S.ui.zkQ || ($q("#zk-q") || {}).value || "");
+  ACT["zk-more"] = () => {
+    const lim = pageLim(); S.ui.zkLim = lim + PAGE; const list = $q("#zk-results .zk-list"); const ps = W.lastList;
+    if (!ps || !list) { const box = $q("#zk-results"); if (box) { box.innerHTML = resultsHTML(); watchMore(); } return; } // search results: render again with the larger limit
+    list.insertAdjacentHTML("beforeend", ps.slice(lim, lim + PAGE).map(p => noteRow(p)).join("")); const mb = $q("#zk-results .zk-more"); if (mb) mb.outerHTML = moreBox(ps.length - lim - PAGE); watchMore();
+  };
+  // the "Show more" row loads the next page when it scrolls into view
+  let moreIO = null;
+  function watchMore() { const mb = $q("#zk-results .zk-more"); if (moreIO) moreIO.disconnect(); if (!mb || !window.IntersectionObserver || W.test.noAutoMore) return; moreIO = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { moreIO.disconnect(); ACT["zk-more"](); } }, { rootMargin: "300px 0px" }); moreIO.observe(mb); }
+  document.addEventListener("keydown", e => { const el = e.target; if (!el || el.id !== "zk-q" || e.key !== "Enter" || e.isComposing || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return; if (!String(el.value || "").trim()) return; e.preventDefault(); omni(el.value); });
+  ACT["zk-ftag"] = (el, e, c) => { S.ui.zkTag = c.v || ""; S.ui.zkLim = 0; if (S.route !== "zk") go("zk"); else renderBody(); };
   ACT["zk-skip"] = (el, e, c) => { S.ui.zkSkip = (S.ui.zkSkip || []).concat(c.v); S.ui.zkLit = null; renderBody(); };
   ACT["zk-proc"] = (el, e, c) => { const to = el.dataset.to; if (to === "literature") { S.ui.zkLit = c.v; renderBody(); setTimeout(() => { const f = $q("[data-zk-inbox-src]"); if (f) f.focus(); }, 30); return; } setType(c.v, to); toastT("processed", "Note type: {type}.", { type: typeLabel(to) }); renderBody(); };
   ACT["zk-proc-lit"] = (el, e, c) => { const src = {}; $qa("[data-zk-inbox-src]").forEach(i => { const v = i.value.trim().slice(0, 300); if (v) src[i.dataset.zkInboxSrc] = v; }); setZk(c.v, Object.keys(src).length ? { src } : {}); setType(c.v, "literature"); S.ui.zkLit = null; toastT("processed", "Note type: {type}.", { type: typeLabel("literature") }); renderBody(); };
@@ -837,7 +935,15 @@ const Zettel = (() => {
   ACT["zk-g-type"] = el => { const u = gui(); u.types = Object.assign({}, u.types, { [el.dataset.v]: el.checked ? undefined : false }); renderBody(); };
   ACT["zk-g-tag"] = el => { gui().tag = el.value; renderBody(); };
   ACT["zk-g-color"] = el => { gui().color = el.value; renderBody(); };
-  ACT["zk-g-depth"] = el => { gui().depth = +el.value; renderBody(); };
+  ACT["zk-g-depth"] = el => { gui().depth = Math.max(1, Math.min(5, +el.value || 1)); renderBody(); };
+  ACT["zk-g-orphans"] = el => { gui().orphans = !!el.checked; renderBody(); };
+  ACT["zk-g-arrows"] = el => { gui().arrows = !!el.checked; drawGraph($q("#zk-canvas")); };
+  ACT["zk-g-set"] = el => { const k = el.dataset.k; if (!["size", "link", "rep", "dist"].includes(k)) return; gui()[k] = Math.round((+el.value || 1) * 10) / 10; if (k === "rep" || k === "dist") { G.viewKey = ""; renderBody(); } else drawGraph($q("#zk-canvas")); };
+  ACT["zk-g-reset"] = () => { Object.assign(gui(), { size: 1, link: 1, rep: 1, dist: 1, arrows: false }); G.pins = new Map(); G.key = ""; G.viewKey = ""; renderBody(); };
+  ACT["zk-g-setopen"] = () => { setTimeout(() => { const d = $q(".zk-gset"); S.ui.zkGset = !!(d && d.open); }, 0); };
+  // graph text filter: redraw as you type, keeping the focus in the field
+  let gqT = null;
+  document.addEventListener("input", e => { const el = e.target; if (!el || !el.matches || !el.matches("[data-zk-gq]")) return; gui().q = el.value; clearTimeout(gqT); gqT = setTimeout(() => { const cv = $q("#zk-canvas"); if (!cv) return; computeGraph(); G.viewKey = ""; drawGraph(cv); const g = G.cache; cv.setAttribute("aria-label", IT("graphAria", "Graph of {nodes, plural, one {# note} other {# notes}} and {edges, plural, one {# link} other {# links}}. Click a note to open it; drag to pan, scroll or +/− to zoom.", { nodes: g.nodes.length, edges: g.edges.length })); }, W.test.gqDelay != null ? W.test.gqDelay : 120); });
   ACT["zk-g-global"] = () => { gui().center = null; renderBody(); };
   ACT["zk-g-zoom"] = (el, e, c) => zoomAt($q("#zk-canvas"), +c.v);
   ACT["zk-g-fit"] = () => { G.viewKey = ""; drawGraph($q("#zk-canvas")); };
@@ -877,11 +983,12 @@ const Zettel = (() => {
       for (const f of fs) {
         if (/\.zip$/i.test(f.name) && typeof Zip !== "undefined") { (await Zip.read(f)).forEach(x => { if (hiddenPath(x.name) || /\/$/.test(x.name)) return; if (isNoteFile(x.name)) list.push({ name: x.name, text: new TextDecoder().decode(x.data) }); else if (extOf(x.name)) list.push({ name: x.name, data: x.data }); }); }
         else if (isNoteFile(f.name)) list.push({ name: f.webkitRelativePath || f.name, text: await f.text() });
-        else if (extOf(f.name) && !hiddenPath(f.webkitRelativePath || f.name)) list.push({ name: f.webkitRelativePath || f.name, data: f.size > ATT_MAX ? { length: f.size } : new Uint8Array(await f.arrayBuffer()), type: f.type || "" });
+        else if (extOf(f.name) && !hiddenPath(f.webkitRelativePath || f.name)) list.push({ name: f.webkitRelativePath || f.name, data: f.size > ATT_MAX && !(window.W7D && W7D.files && f.size <= W7D.files.capMB() * 1048576) ? { length: f.size } : new Uint8Array(await f.arrayBuffer()), type: f.type || "" });
       }
       const made = importFiles(list); const li = W.lastImport || {};
-      toast([IT("imported", "{count, plural, one {Imported # note} other {Imported # notes}}.", { count: made.length }), li.attachments ? IT("attImported", "{count, plural, one {# attachment} other {# attachments}} added to the notes.", { count: li.attachments }) : "", li.skipped ? IT("attSkipped", "{count, plural, one {# file is} other {# files are}} over 2 MB and stayed out.", { count: li.skipped }) : ""].filter(Boolean).join(" ")); go("zk");
-    } catch (x) { console.error(x); toastT("importErr", "Those files couldn't be imported."); }
+      toast([IT("imported", "{count, plural, one {Imported # note} other {Imported # notes}}.", { count: made.length }), li.attachments ? IT("attImported", "{count, plural, one {# attachment} other {# attachments}} added to the notes.", { count: li.attachments }) : "", li.skipped ? IW("attSkipped", "{count, plural, one {# file is} other {# files are}} too large for this device's file storage and stayed out.", { count: li.skipped }) : ""].filter(Boolean).join(" ")); go("zk");
+      if (li.stored) await li.stored;
+    } catch (x) { console.error(x); toast(x && x.code === "zip_limit" && x.message ? x.message : IT("importErr", "Those files couldn't be imported.")); }
   };
   ACT["zk-export"] = () => { const f = exportZip(); void f; };
 
@@ -1014,6 +1121,20 @@ const Zettel = (() => {
   .zk-wsrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
   .zk-wsrow .ctl{width:auto}
   .zk-boxlink{display:flex;gap:6px}
+  .zk-sort{display:inline-flex;gap:4px;align-items:center;flex:none}
+  .zk-sort .ctl{width:auto;max-width:200px}
+  .zk-sort .icon-btn.on{color:var(--accent)}
+  .zk-omni{display:flex;align-items:center;gap:8px;width:100%;text-align:start;padding:8px 10px;margin-bottom:6px;border:1px dashed var(--accent);border-radius:8px;color:var(--accent);min-width:0}
+  .zk-omni span{flex:1;min-width:0;overflow-wrap:anywhere}
+  .zk-omni kbd{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+  .zk-omni:hover,.zk-omni:focus-visible{background:var(--accent-soft)}
+  .zk-more{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
+  .zk-gq{width:auto;min-width:0;flex:0 1 180px}
+  .zk-gset{margin-bottom:8px;font-size:13px}
+  .zk-gset summary{cursor:pointer;color:var(--muted)}
+  .zk-gset-g{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding-top:6px}
+  .zk-gset input[type=range]{width:110px}
+  .zk-unres b{font-weight:500;border-bottom:1px dashed var(--muted);color:var(--muted)}
   @media (max-width:520px){.zk-tools .btn span{display:none}.zk-canvas{height:60vh}.zk-gzoom{margin-inline-start:0}}
   `);
 

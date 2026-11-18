@@ -138,7 +138,14 @@ const W11P = (() => {
       try {
         const sc = document.getElementById("scroll");
         // a re-render while reading further down the same list: fill the rows on screen before this frame paints
-        if (sameRoute && sc && sc.scrollTop > 400) { const vh = window.innerHeight; document.querySelectorAll("#viewBody .w11p-ph").forEach(el => { const b = el.getBoundingClientRect(); if (b.bottom > -300 && b.top < vh + 300) hydrate(el); }); }
+        // (wave 12, js/wave12-ui.js item 6: binary search over the light rows, which sit in document order, and read every box before
+        // hydrating any, so a tick deep in a 2,000-task list measures ~10 rows once instead of re-laying out the page per row)
+        if (sameRoute && sc && sc.scrollTop > 400) {
+          const vh = window.innerHeight; const phs = document.querySelectorAll("#viewBody .w11p-ph"); let lo = 0, hi = phs.length;
+          while (lo < hi) { const mid = (lo + hi) >> 1; if (phs[mid].getBoundingClientRect().bottom > -300) hi = mid; else lo = mid + 1; }
+          const vis = []; for (let i = lo; i < phs.length; i++) { const b = phs[i].getBoundingClientRect(); if (b.top >= vh + 300) break; if (b.bottom > -300) vis.push(phs[i]); }
+          vis.forEach(hydrate);
+        }
         observe();
       } catch (e) { console.error(e); }
     }

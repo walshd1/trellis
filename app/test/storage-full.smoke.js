@@ -1,5 +1,7 @@
-/* A full localStorage on the plain web page says "Storage is full", not "Check your connection" (round-9 audit, Todoist:
-   core.js saveErr only recognised the app's own "quota_exceeded" code, while browsers throw code 22 / QuotaExceededError). */
+/* A full store on the plain web page says "Storage is full", not "Check your connection" (round-9 audit, Todoist:
+   core.js saveErr only recognised the app's own "quota_exceeded" code, while browsers throw code 22 / QuotaExceededError).
+   Wave 12: a full localStorage now moves the data to IndexedDB (js/storage.js; test/wave12-core.smoke.js W12C-01), so
+   "Storage is full" is only right when IndexedDB fails too: this test makes IndexedDB refuse to open. */
 const path = require("path");
 const { chromium } = require("playwright");
 (async () => {
@@ -7,6 +9,7 @@ const { chromium } = require("playwright");
   const ok = (c, m) => { n++; if (c) console.log("  ok - " + m); else { fails++; console.log("FAIL " + m); } };
   try {
     const ctx = await b.newContext({ locale: "en-US" }); const p = await ctx.newPage();
+    await p.addInitScript(() => { const fake = { open() { const q = {}; setTimeout(() => { q.error = new DOMException("full", "QuotaExceededError"); if (q.onerror) q.onerror({ target: q }); }, 0); return q; } }; Object.defineProperty(window, "indexedDB", { value: fake, configurable: true }); });
     await p.goto("file://" + path.join(__dirname, "..", "index.html") + "#inbox");
     await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
     const msg = await p.evaluate(async () => {
@@ -18,7 +21,7 @@ const { chromium } = require("playwright");
       const t = createTask({ title: "x".repeat(200000), status: "inbox" }); saveTask(t);
       await new Promise(r => setTimeout(r, 1500));
       if (TrellisStorage.current && TrellisStorage.current.flush) { try { TrellisStorage.current.flush(); } catch (e) {} }
-      await new Promise(r => setTimeout(r, 300));
+      await new Promise(r => setTimeout(r, 600));
       window.toast = o; for (let k = 0; k < 40; k++) localStorage.removeItem("filler-" + k); for (let k = 0; k < 64; k++) localStorage.removeItem("fillsmall-" + k);
       return seen;
     });

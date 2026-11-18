@@ -94,7 +94,7 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week. Rows still Partial / Missing first, then 
 | 3 | Floating sticky-note windows in the desktop shell | Partial | M |
 | 4 | Siri intents / Shortcuts actions in the native apps | Partial | L |
 | 5 | Watch app (and widgets, N/A on the web) | Partial | L |
-| 6 | Real-time sync needs a Trellis Sync server; add a Settings switch for live upload (today console-only) and faster uploads for WebDAV / folder / Drive sync | Present | S |
+| 6 | Real-time sync needs a Trellis Sync server; ~~add a Settings switch for live upload (today console-only)~~ (**wave 12: Settings → Sync → Live upload switch, W12C-04**) and faster uploads for WebDAV / folder / Drive sync | Present | S |
 | 7 | Large attachments reach other devices only with a Trellis Sync server (not in the claude.ai page or with WebDAV / folder sync) | Present | M |
 | 8 | Push notifications with the app closed need a sync server and the installed web app; unverified against the real browser push services | Present | M |
 | 9 | Voice input in Firefox (no Web Speech API; would need a server or native speech path) | Present | M |

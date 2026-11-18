@@ -397,7 +397,7 @@ trellis.command("snooze-week", "Snooze a week", async t => {
   async function delFile(id) { const meta = await fdo(["files"], "readonly", (tx, out) => { const rq = tx.objectStore("files").get(id); rq.onsuccess = () => out(rq.result); }).catch(() => null); await fdo(["chunks", "files"], "readwrite", tx => { for (let i = 0; i < ((meta && meta.n) || 0); i++) tx.objectStore("chunks").delete(id + ":" + i); tx.objectStore("files").delete(id); }).catch(() => {}); const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); } }
   W.files = { putFile, getFile, delFile, urls, capMB };
   const isBig = a => a && a.local === "idb";
-  const allAtts = () => { const out = []; Object.values(S.tasks).forEach(t => (t.attachments || []).forEach(a => out.push([t, a]))); Object.values(S.projects).forEach(p => (p.attachments || []).forEach(a => out.push([p, a]))); return out; };
+  const allAtts = () => { const out = []; Object.values(S.tasks).forEach(t => (t.attachments || []).forEach(a => out.push([t, a]))); Object.values(S.projects).forEach(p => (p.attachments || []).forEach(a => out.push([p, a]))); Object.values(S.pages || {}).forEach(p => (p && p.attachments || []).forEach(a => out.push([p, a]))); return out; }; // pages: large files of an imported vault (w12n)
   async function loadUrls() {
     const me = deviceId(); let n = 0;
     for (const [, a] of allAtts()) { if (!isBig(a) || a.device !== me || urls.has(a.id)) continue; try { const b = await getFile(a.id); if (b) { urls.set(a.id, URL.createObjectURL(b)); n++; } } catch (e) {} }

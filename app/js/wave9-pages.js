@@ -342,7 +342,7 @@ const Wave9Pages = (() => {
         <span class="muted w9p-small">${esc(IT("tokCreated", "Created {when}", { when: fmtDay(t.createdAt) }))} · ${esc(exp ? (expired ? IT("tokExpired", "Expired {when}", { when: fmtDay(exp) }) : IT("tokExpires", "Expires {when}", { when: fmtDay(exp) })) : IT("tokNever", "Never expires"))}${t.projects && t.projects.length ? " · " + esc(IT("tokProjects", "Projects: {names}", { names: t.projects.map(pName).join(", ") })) : ""}${t.lastUsedAt ? " · " + esc(IT("tokUsed", "Last used {when}", { when: fmtDay(t.lastUsedAt) })) : ""}</span></div>
         <button type="button" class="btn sm" data-act="w9p-tok-del" data-v="${esc(t.id)}">${esc(IT("tokRevoke", "Revoke"))}</button></div>`;
     }).join("");
-    const made = TK.made ? `<div class="banner w9p-made" role="status"><div><b>${esc(IT("tokMade", "Copy the new token now. It won't be shown again."))}</b><code class="w9p-secret" id="w9pSecret">${esc(TK.made)}</code></div><button type="button" class="btn sm" data-act="w9p-tok-copy">${esc(IT("copy", "Copy"))}</button><button type="button" class="btn sm" data-act="w9p-tok-done">${esc(IT("done", "Done"))}</button></div>` : "";
+    const made = TK.made ? `<div class="banner w9p-made" role="status"><div><b>${esc(IT("tokMade", "Copy the new token now. It won't be shown again."))}</b><input class="ctl w9p-secret" id="w9pSecret" readonly spellcheck="false" autocomplete="off" value="${esc(TK.made)}" aria-label="${esc(IT("tokTitle", "API tokens"))}"></div><button type="button" class="btn sm" data-act="w9p-tok-copy">${esc(IT("copy", "Copy"))}</button><button type="button" class="btn sm" data-act="w9p-tok-done">${esc(IT("done", "Done"))}</button></div>` : "";
     return `<p class="muted w9p-small">${esc(IT("tokHelp", "API tokens let scripts, shortcuts and other apps use your tasks through your Trellis Sync server's REST API (Authorization: Bearer <token>). Give each token only the access it needs; revoke it when you stop using it."))}</p>
       ${made}
       <div class="w9p-toks">${TK.busy && !TK.list ? `<p class="muted">${esc(IT("loading", "Loading…"))}</p>` : rows || `<p class="muted w9p-small" style="margin:0">${esc(IT("tokNone", "No API tokens yet."))}</p>`}</div>
@@ -378,7 +378,11 @@ const Wave9Pages = (() => {
     catch (e) { TK.err = IT("tokDelErr", "Couldn't revoke the token: {msg}", { msg: e.message }); }
     await loadTokens(true);
   };
-  ACT["w9p-tok-copy"] = () => { const v = TK.made || ""; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(() => toast(IT("copied", "Copied")), () => {}); else { const el = $1("#w9pSecret"); if (el) { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } } };
+  /* wave 12 (VK-S15): the token sits in a read-only field, not a text node, so the wave-11 redactor (which scrubs text in
+     role=status elements) leaves the one-time token readable; without the Clipboard API (plain http) Copy selects the
+     field and uses execCommand("copy"), so the real token is copied, never "[redacted]". */
+  const tokCopyFallback = () => { const el = $1("#w9pSecret"); if (!el) return; el.value = TK.made || el.value; el.focus(); el.select(); try { el.setSelectionRange(0, el.value.length); } catch (e) { /* */ } let ok = false; try { ok = document.execCommand("copy"); } catch (e) { /* the selection stays for Ctrl+C */ } if (ok) toast(IT("copied", "Copied")); };
+  ACT["w9p-tok-copy"] = () => { const v = TK.made || ""; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(() => toast(IT("copied", "Copied")), tokCopyFallback); else tokCopyFallback(); };
   ACT["w9p-tok-done"] = () => { TK.made = null; refreshSet(); };
 
   /* ======================================================================
@@ -482,7 +486,7 @@ const Wave9Pages = (() => {
   /* ---------- styles ---------- */
   const css = document.createElement("style");
   css.textContent = `.w9p-small{font-size:12px}.w9p-toks{display:flex;flex-direction:column;gap:6px;margin:8px 0}.w9p-tok{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.w9p-tok-t{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}.w9p-tok-t .muted{flex-basis:100%}.w9p-expired{opacity:.6}.w9p-sc{font-size:11px;padding:1px 6px}
-  .w9p-tok-form{display:flex;flex-direction:column;gap:8px;margin-top:8px}.w9p-scopes{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:4px}.w9p-made{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.w9p-secret{display:block;word-break:break-all;user-select:all;margin-top:4px;font-size:12px}
+  .w9p-tok-form{display:flex;flex-direction:column;gap:8px;margin-top:8px}.w9p-scopes{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:4px}.w9p-made{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.w9p-secret{display:block;width:100%;min-width:16em;box-sizing:border-box;user-select:all;margin-top:4px;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
   .afe-card-a.w9p-lp{align-items:stretch}.w9p-lp-d{white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:12.5px;color:var(--fg-2,var(--muted))}.w9p-lp-img{flex:none;width:96px;height:64px;object-fit:cover;border-radius:6px;margin-left:auto}
   @media (max-width:520px){.w9p-lp-img{width:64px;height:48px}.w9p-tok{flex-wrap:wrap}}`;
   document.head.appendChild(css);

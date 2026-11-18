@@ -181,6 +181,19 @@ const Wave9UI = (() => {
     cellHTML(c, mode, inl) {
       const lines = String(c || "").split(/<br\s*\/?>/i); const kindOf = ln => { for (const [k, re] of CL_RE) { const m = re.exec(ln); if (m) return [k, m]; } return null; };
       if (lines.length === 1 && !kindOf(lines[0])) return inl(c, mode);
+      // wave 12 (js/wave12-ui.js, AppFlowy row 16): a code block inside a cell — cell lines from "```lang" to "```"
+      const out = [];
+      for (let i = 0; i < lines.length; i++) {
+        const f = /^```([\w+#.-]{0,30})\s*$/.exec(lines[i]);
+        if (f) { let j = i + 1; while (j < lines.length && !/^```\s*$/.test(lines[j])) j++; out.push(`<pre class="afe-cl-code" data-k="code"${f[1] ? ` data-lang="${esc(f[1])}"` : ""} spellcheck="false"><code>${esc(lines.slice(i + 1, j).join("\n")) || (mode === "edit" ? "<br>" : "")}</code></pre>`); i = j; continue; }
+        out.push(null, lines[i]);
+      }
+      if (out.some(x => x && x.startsWith && x.startsWith("<pre"))) {
+        let h = ""; let prevBlock = true; const plain = [];
+        for (let i = 0; i < out.length; i++) { if (out[i] === null) { plain.push(out[++i]); continue; } if (plain.length) { h += (prevBlock ? "" : "<br>") + T9.cellHTML(plain.join("<br>"), mode, inl); plain.length = 0; } h += out[i]; prevBlock = true; }
+        if (plain.length) h += T9.cellHTML(plain.join("<br>"), mode, inl);
+        return h;
+      }
       return lines.map(ln => {
         const k = kindOf(ln); if (!k) return inl(ln, mode);
         const [kind, m] = k; const body = inl(kind === "todo" || kind === "ol" ? m[2] : m[1], mode);
@@ -195,6 +208,12 @@ const Wave9UI = (() => {
       cell.childNodes.forEach(n => {
         if (n.nodeType === 1 && n.classList.contains("afe-ui")) return;
         if (n.nodeType === 1 && n.tagName === "BR") { if (afterBlock && !run.length) afterBlock = false; else flush(); return; }
+        if (n.nodeType === 1 && n.tagName === "PRE") { // a code block in the cell (wave 12)
+          if (run.length && md(run)) flush(); run = []; afterBlock = true;
+          const code = n.innerText.replace(/\u200b/g, "").replace(/\n$/, "");
+          lines.push({ k: "code", t: "```" + (n.dataset.lang || ""), code: code.split("\n").map(x => x.replace(/<br\s*\/?>/gi, "")) });
+          return;
+        }
         const isCl = n.nodeType === 1 && n.classList.contains("afe-cl"), isDiv = n.nodeType === 1 && /^(DIV|P)$/.test(n.tagName);
         if (isCl || isDiv) {
           if (run.length && md(run)) flush(); run = []; afterBlock = true;
@@ -208,7 +227,7 @@ const Wave9UI = (() => {
       // drop trailing empty lines
       while (lines.length && !lines[lines.length - 1].t && !lines[lines.length - 1].k) lines.pop();
       if (lines.length <= 1 && !(lines[0] && lines[0].k)) return lines.length ? lines[0].t : "";
-      let n = 0; return lines.map(l => { if (l.k !== "ol") n = 0; return l.k === "todo" ? `- [${l.x ? "x" : " "}] ${l.t}` : l.k === "ul" ? `- ${l.t}` : l.k === "ol" ? `${++n}. ${l.t}` : l.t; }).join("<br>");
+      let n = 0; return lines.map(l => { if (l.k !== "ol") n = 0; return l.k === "code" ? [l.t].concat(l.code, ["```"]).join("<br>") : l.k === "todo" ? `- [${l.x ? "x" : " "}] ${l.t}` : l.k === "ul" ? `- ${l.t}` : l.k === "ol" ? `${++n}. ${l.t}` : l.t; }).join("<br>");
     },
   };
   const AFEok = () => typeof AFE === "object" && AFE && typeof AFE.state === "function";

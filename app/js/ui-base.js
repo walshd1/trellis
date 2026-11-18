@@ -37,6 +37,16 @@ const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width
 
 /* ---------- render loop ---------- */
 let rq = false, bodyDeferred = false, headKey = null;
+/* Sidebar after the view (wave 12, js/wave12-ui.js item 6): with a large library the sidebar (counts over every task) costs as much
+   as the list itself, so once a sidebar render took more than SIDE_SLOW_MS the view is drawn first and the sidebar right after
+   that frame. Small libraries keep the synchronous sidebar. */
+const SIDE_SLOW_MS = 40; let sideMs = 0, sideLater = false;
+function renderSideNow() { const t0 = performance.now(); renderSide(); sideMs = performance.now() - t0; }
+function renderSideSoon() {
+  if (sideMs <= SIDE_SLOW_MS) { renderSideNow(); return; }
+  if (sideLater) return; sideLater = true;
+  requestAnimationFrame(() => setTimeout(() => { sideLater = false; renderSideNow(); }, 0));
+}
 function scheduleRender() { if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; render(); }); }
 function typingIn(el) { const ae = document.activeElement; return ae && el.contains(ae) && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !["checkbox", "radio", "file", "button"].includes(ae.type)); } // contenteditable: rich notes editor (js/ui-extra.js)
 function render() {
@@ -45,7 +55,7 @@ function render() {
     b.toggle("dens-compact", dn === "compact"); b.toggle("dens-spacious", dn === "spacious"); b.toggle("dens-condensed", dn === "condensed");
     document.body.dataset.route = (S.search ? "search" : String(S.route || "").split(/[-/]/)[0]);
   }
-  renderSide(); renderSync();
+  renderSideSoon(); renderSync();
   if (typeof renderTabbar === "function") renderTabbar();
   if (S.dragging || typingIn($("#viewBody"))) bodyDeferred = true; else renderBody();
   const dr = $("#drawer"); if (S.openId && !dr.hidden && !typingIn(dr) && typeof renderDrawer === "function") renderDrawer();
@@ -162,7 +172,7 @@ function renderSide() {
   areas.forEach(a => {
     const ps = roots.filter(p => p.areaId === a.id && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
     const f = (S.ui.areaFilter || {})[a.id];
-    ph += `<div class="area-name area-drop" data-area-drop="${a.id}"><button class="area-filter ${f || ""}" data-act="area-cycle" data-v="${a.id}" title="${esc(LX("ix.areaFilter", "Filter by area: selected → excluded → off"))}">${f === "in" ? ic("check", "i mini") : f === "out" ? ic("x", "i mini") : `<span class="dot" style="background:${esc(a.color || "var(--muted)")};margin:0"></span>`}</button><span>${esc(a.name)}</span></div>` + ps.map(p => projectNav(p, c, 0)).join("");
+    ph += `<div class="area-name area-drop" data-area-drop="${a.id}"><button class="area-filter ${f || ""}" data-act="area-cycle" data-v="${a.id}" title="${esc(LX("ix.areaFilter", "Filter by area: selected → excluded → off"))}">${f === "in" ? ic("check", "i mini") : f === "out" ? ic("x", "i mini") : `<span class="dot" style="background:${esc(a.color || "var(--muted)")};margin:0"></span>`}</button><button type="button" class="w12u-alink" data-act="nav" data-route="area-${esc(a.id)}" title="${esc(LX("w12u.openArea", "Open the area: its projects and pages"))}">${esc(a.name)}</button></div>` + ps.map(p => projectNav(p, c, 0)).join("");
   });
   const loose = roots.filter(p => (!p.areaId || !areaById(p.areaId)) && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
   if (loose.length) ph += `<div class="area-name area-drop" data-area-drop="">${areas.length ? esc(L("nav.noArea")) : ""}</div>` + loose.map(p => projectNav(p, c, 0)).join("");
@@ -202,7 +212,7 @@ function rowMeta(t, o = {}) {
   if (t.myDay === T && S.route !== "myday") meta.push(`<span>${ic("sun")}My Day</span>`);
   if (t.assignee && !o.noPerson) meta.push(`<span>${ic("person")}${esc(t.assignee)}</span>`);
   (t.contexts || []).forEach(c => meta.push(`<span>@${esc(c)}</span>`));
-  (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))}">#${esc(l)}</span>`));
+  (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))};--tc:${esc(tagColor(l))}">#${esc(l)}</span>`)); // --tc: label pills (Vikunja look, js/wave12-ui.js)
   if (t.priority && S.settings.priorities && t.priority >= (S.settings.minPriorityBadge || 1)) meta.push(`<span class="prio ${prioClass(t.priority)}">${esc(prioLabel(t.priority))}</span>`);
   if (t.estimate && S.settings.estimates !== false) meta.push(`<span>${ic("clock")}${fmtEst(t.estimate)}</span>`);
   if (t.energy) meta.push(`<span>${ic("bolt")}${esc(t.energy)}</span>`);

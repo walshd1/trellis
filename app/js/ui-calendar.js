@@ -301,6 +301,8 @@ function calWeekHTML() {
 }
 
 /* ---------- Plan next actions ---------- */
+const CAL_PLAN_CAP = 50;
+ACT["tc-plan-more"] = () => { S.ui.calPlanCap = (S.ui.calPlanCap || CAL_PLAN_CAP) + CAL_PLAN_CAP * 4; scheduleRender(); };
 function calPlanList() {
   const d = calDay(); const T = today();
   const when = d > T ? new Date(parseYmd(d).getTime() + (23 * 60 + 59) * 60000) : new Date();
@@ -310,14 +312,15 @@ function calPlanList() {
 function calPlanHTML() {
   const closed = !!S.ui.calPanelClosed; const d = calDay();
   if (closed) return `<aside class="tc-plan closed" id="calPlan" aria-label="Plan next actions"><button class="btn sm" data-act="tc-panel" aria-expanded="false">${ic("next")}${esc(I7s("Plan next actions"))}</button></aside>`;
-  const list = calPlanList();
+  const full = calPlanList(); const cap = S.ui.calPlanCap || CAL_PLAN_CAP; const list = full.slice(0, cap); // wave 12: long lists in pages (10,000 tasks)
+  const more = full.length - list.length;
   return `<aside class="tc-plan" id="calPlan" aria-label="Plan next actions">
     <div class="tc-plan-h"><b>Plan next actions</b><button class="icon-btn sm" data-act="tc-panel" aria-expanded="true" aria-label="Collapse planning panel" title="Collapse">${ic("x")}</button></div>
     <p class="muted tc-plan-sub">Unscheduled actions for ${esc(fmtDate(d).toLowerCase())}. Schedule one, or drag it onto a time.</p>
     ${list.length ? `<ul class="tc-plan-list">${list.map(t => `<li class="tc-pi ${calPrio(t)}" draggable="true" data-cal-plan="${t.id}">
       <button type="button" class="tc-pt" data-act="open" data-id="${t.id}">${esc(t.title) || "Untitled"}</button>
       <span class="tc-pm">${t.estimate ? `${ic("clock", "i mini")}${esc(fmtEst(t.estimate))}` : `<span class="muted">30m</span>`}${t.due ? ` · ${ic("today", "i mini")}${esc(fmtWhen(t.due))}` : ""}</span>
-      <button type="button" class="btn sm" data-act="tc-sched" data-id="${t.id}" aria-label="Schedule ${esc(t.title)} on ${esc(fmtDate(d))}">Schedule</button></li>`).join("")}</ul>`
+      <button type="button" class="btn sm" data-act="tc-sched" data-id="${t.id}" aria-label="Schedule ${esc(t.title)} on ${esc(fmtDate(d))}">Schedule</button></li>`).join("")}</ul>${more ? `<button type="button" class="btn sm tc-plan-more" data-act="tc-plan-more">${esc(LX("w12u.planMore", "Show {count, plural, one {# more action} other {# more actions}}", { count: Math.min(more, CAL_PLAN_CAP * 4) }))}</button>` : ""}`
       : `<p class="muted tc-plan-sub">No unscheduled next actions. Everything available already has a time.</p>`}
   </aside>`;
 }

@@ -407,7 +407,11 @@ const W11Bib = (() => {
     if (m) return m[2].replace(/-/g, "–"); return loc.replace(/^(\d+)-(\d+)$/, "$1–$2");
   }
   /** Citation cluster → "(Ahrens 2017, 12; Luhmann 1981)" (Chicago) / "(Ahrens, 2017, p. 12; Luhmann, 1981)" (APA). Narrative: "Ahrens (2017)". */
-  function cluster(items, lib, style, narrative) {
+  /* More styles (wave 12, js/wave12-notes.js): EXT[id] = {label, numeric, cluster(items, lib, narrative, ctx), entry(it, ctx), bibliography(keys, lib)}
+     — CSL styles (built-in IEEE / Harvard, or loaded .csl files). ctx.order: the document's cited keys in order (numeric styles). */
+  const EXT = {};
+  function cluster(items, lib, style, narrative, ctx) {
+    if (EXT[style]) return EXT[style].cluster(items, lib, narrative, ctx);
     style = style === "apa" ? "apa" : "chicago";
     const one = c => {
       const it = lib[c.key]; if (!it) return { text: c.key + "?", miss: true };
@@ -421,7 +425,8 @@ const W11Bib = (() => {
     return { text: narrative ? text : "(" + text + ")", miss: parts.some(p => p.miss), missing: items.filter(c => !lib[c.key]).map(c => c.key) };
   }
   /** Bibliography entry as segments [[text, italic?], …] → {md, html, text}. */
-  function entry(it, style) {
+  function entry(it, style, ctx) {
+    if (EXT[style]) return EXT[style].entry(it, ctx);
     style = style === "apa" ? "apa" : "chicago"; const seg = []; const add = (t, i) => { if (t) seg.push([t, !!i]); };
     const as = it.author && it.author.length ? it.author : [];
     const eds = it.editor && it.editor.length ? it.editor : [];
@@ -464,6 +469,7 @@ const W11Bib = (() => {
   const sortKey = it => { const a = (it.author && it.author[0]) || (it.editor && it.editor[0]); return ((a ? fam(a) : it.title || it.id) + " " + yearOf(it)).toLowerCase(); };
   /** Items for keys (unique, in the library) sorted for a reference list → [{key, md, html, text}]. */
   function bibliography(keys, lib, style) {
+    if (EXT[style]) return EXT[style].bibliography(keys, lib);
     const ks = [...new Set(keys)].filter(k => lib[k]);
     return ks.map(k => lib[k]).sort((a, b) => sortKey(a).localeCompare(sortKey(b))).map(it => Object.assign({ key: it.id }, entry(it, style)));
   }
@@ -507,11 +513,13 @@ const W11Bib = (() => {
   /** Replace citations with rendered text (export). */
   function renderText(md, lib, style) {
     const s = String(md || ""); const cs = findCitations(s, k => !!lib[k]); let out = "", last = 0;
-    cs.forEach(c => { out += s.slice(last, c.start) + cluster(c.items, lib, style, c.narrative).text; last = c.end; });
+    const ctx = { order: keysIn(s, k => !!lib[k]), lib };
+    cs.forEach(c => { out += s.slice(last, c.start) + cluster(c.items, lib, style, c.narrative, ctx).text; last = c.end; });
     return out + s.slice(last);
   }
   const authorsLine = it => ((it.author && it.author.length ? it.author : it.editor) || []).map(n => n.literal || [n.given, n.family].filter(Boolean).join(" ")).join(", ");
-  return { delatex, parseBibtex, bibToCsl, parseCslJson, parseAny, names, yearOf, authorShort, cluster, entry, bibliography, findCitations, keysIn, renderText, authorsLine, locatorText, sortKey };
+  const styleList = () => [["chicago", "Chicago author-date"], ["apa", "APA"]].concat(Object.keys(EXT).map(k => [k, EXT[k].label || k]));
+  return { ext: EXT, styleList, delatex, parseBibtex, bibToCsl, parseCslJson, parseAny, names, yearOf, authorShort, cluster, entry, bibliography, findCitations, keysIn, renderText, authorsLine, locatorText, sortKey };
 })();
 if (typeof module !== "undefined") module.exports = { W11Query, W11Bib };
 
@@ -669,10 +677,10 @@ const W11S = (() => {
     let ns = ix.ns.slice();
     if (o && o.type) ns = ns.filter(p => (["fleeting", "literature", "permanent", "structure"].includes(p.zk.type) ? p.zk.type : "permanent") === o.type);
     if (o && o.tag) ns = ns.filter(p => (ix.tags.get(p.id) || []).some(t => t === o.tag || t.startsWith(o.tag + "/")));
-    const hits = searchDocs(c, ns, null);
-    const lim = 200;
+    const hits0 = searchDocs(c, ns, null); const hits = api && api.sort ? api.sort(hits0) : hits0; // the slip-box sort choice (w12n)
+    const lim = (api && api.lim) || 200;
     const rows = hits.slice(0, lim).map(h => { const sn = W11Query.snippet(docText(h.d), c.hl, { len: 170 }); const row = api && api.noteRow ? api.noteRow(h.p) : hitRow(h, c); return api && api.noteRow ? row.replace(/<\/div><\/div>$/, `<div class="w11s-snip">${sn.html}</div></div></div>`) : row; }).join("");
-    return errHTML(c) + (hits.length ? `<div class="list zk-list">${rows}</div>${moreHTML(hits.length - lim)}` : `<p class="muted zk-small">${esc(IT("noResults", "No results"))}</p>`);
+    return errHTML(c) + (hits.length ? `<div class="list zk-list">${rows}</div>${api && api.moreHTML ? api.moreHTML(hits.length - lim) : moreHTML(hits.length - lim)}` : `<p class="muted zk-small">${esc(IT("noResults", "No results"))}</p>`);
   };
   if (window.ZK && typeof ZK.search === "function") {
     const zs = ZK.search;
@@ -774,7 +782,7 @@ const W11S = (() => {
      Citations
      ====================================================================== */
   const lib = () => (S.settings.w11sBib && typeof S.settings.w11sBib === "object" && !Array.isArray(S.settings.w11sBib) ? S.settings.w11sBib : {});
-  const style = () => (S.settings.w11sStyle === "apa" ? "apa" : "chicago");
+  const style = () => (S.settings.w11sStyle === "apa" || W11Bib.ext[S.settings.w11sStyle] ? S.settings.w11sStyle : "chicago");
   const hasKey = k => !!lib()[k];
   function addItems(items) {
     const cur = Object.assign({}, lib()); let added = 0, updated = 0; const t = Date.now();
@@ -815,20 +823,22 @@ const W11S = (() => {
   W.litNote = litNote; W.findLit = findLit;
 
   /* ---------- citations in pages: chips, hover, references ---------- */
-  function chipHTML(c) {
-    const r = W11Bib.cluster(c.items, lib(), style(), c.narrative); const keys = c.items.map(i => i.key);
+  /** Cited keys of the page around a node, in order (numbers of numeric styles). */
+  const docCtx = root => { const d = root && root.closest && root.closest(".afp-doc[data-afp-page]"); const p = d && AF() ? AFP.get(d.dataset.afpPage) : null; return p ? { order: W11Bib.keysIn(stripRefs(p.body), hasKey), lib: lib() } : null; };
+  function chipHTML(c, ctx) {
+    const r = W11Bib.cluster(c.items, lib(), style(), c.narrative, ctx || undefined); const keys = c.items.map(i => i.key);
     const tip = keys.map(k => { const it = lib()[k]; return it ? W11Bib.entry(it, style()).text : k + " — " + IT("notFound", "Not in your bibliography"); }).join("\n");
     return `<span class="afe-atom w11s-cite${r.miss ? " w11s-cite-miss" : ""}" contenteditable="false" data-md="${esc(c.raw)}" data-w11s-keys="${esc(keys.join(" "))}" data-act="w11s-cite-pop" title="${esc(tip)}">${esc(r.text)}</span>`;
   }
   function citeAtomize(root) {
-    if (!root) return 0; const nodes = []; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let nd;
+    if (!root) return 0; const cx = docCtx(root); const nodes = []; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let nd;
     while ((nd = w.nextNode())) { if (nd.parentElement && nd.parentElement.closest("code,pre,.afe-atom,textarea,a,.w11s-ac")) continue; if (/@[A-Za-z0-9_]/.test(nd.nodeValue)) nodes.push(nd); }
     let n = 0;
     nodes.forEach(t => {
       const v = t.nodeValue; const cs = W11Bib.findCitations(v, hasKey).filter(c => !c.narrative || hasKey(c.items[0].key)); if (!cs.length) return;
       // bracketed citations with no known key stay plain text unless the library is empty (then nothing renders)
       const use = cs.filter(c => c.items.some(i => hasKey(i.key))); if (!use.length) return;
-      let h = "", last = 0; use.forEach(c => { h += esc(v.slice(last, c.start)) + chipHTML(c); last = c.end; n++; });
+      let h = "", last = 0; use.forEach(c => { h += esc(v.slice(last, c.start)) + chipHTML(c, cx); last = c.end; n++; });
       h += esc(v.slice(last)); const tpl = document.createElement("template"); tpl.innerHTML = h; t.replaceWith(tpl.content);
     });
     return n;
@@ -840,10 +850,10 @@ const W11S = (() => {
   function refsHTML(p) {
     const keys = pageCites(p); if (!keys.length) return "";
     const L = lib(); const items = W11Bib.bibliography(keys, L, style()); const miss = keys.filter(k => !L[k]);
-    return `<section class="w11s-refs" aria-label="${esc(IT("refs", "References"))}"><div class="w11s-refs-h"><h3>${esc(IT("refs", "References"))}</h3><select class="ctl sm" data-act-change="w11s-style" aria-label="${esc(IT("style", "Citation style"))}"><option value="chicago" ${style() === "chicago" ? "selected" : ""}>${esc(IT("chicago", "Chicago author-date"))}</option><option value="apa" ${style() === "apa" ? "selected" : ""}>${esc(IT("apa", "APA"))}</option></select></div>`
+    return `<section class="w11s-refs" aria-label="${esc(IT("refs", "References"))}"><div class="w11s-refs-h"><h3>${esc(IT("refs", "References"))}</h3><select class="ctl sm" data-act-change="w11s-style" aria-label="${esc(IT("style", "Citation style"))}"><option value="chicago" ${style() === "chicago" ? "selected" : ""}>${esc(IT("chicago", "Chicago author-date"))}</option><option value="apa" ${style() === "apa" ? "selected" : ""}>${esc(IT("apa", "APA"))}</option>${Object.keys(W11Bib.ext).map(k => `<option value="${esc(k)}" ${style() === k ? "selected" : ""} data-ix-skip>${esc(W11Bib.ext[k].label || k)}</option>`).join("")}</select></div>`
       + (items.length ? `<ul class="w11s-reflist">${items.map(e => `<li data-key="${esc(e.key)}">${e.html}</li>`).join("")}</ul>` : "")
       + (miss.length ? `<p class="w11s-err">${esc(IT("missing", "Not in your bibliography: {keys}", { keys: miss.join(", ") }))}</p>` : "")
-      + `<div class="w11s-refbtns"><button type="button" class="btn sm" data-act="w11s-refs-insert" data-v="${esc(p.id)}">${esc(IT("insert", "Insert into note"))}</button><button type="button" class="btn sm" data-act="w11s-refs-copy" data-v="${esc(p.id)}">${ic("copy")}${esc(IT("copy", "Copy"))}</button><button type="button" class="btn sm" data-act="w11s-refs-export" data-v="${esc(p.id)}">${esc(IT("export", "Export with citations"))}</button></div></section>`;
+      + `<div class="w11s-refbtns"><button type="button" class="btn sm" data-act="w11s-refs-insert" data-v="${esc(p.id)}">${esc(IT("insert", "Insert into note"))}</button><button type="button" class="btn sm" data-act="w11s-refs-copy" data-v="${esc(p.id)}">${ic("copy")}${esc(IT("copy", "Copy"))}</button><button type="button" class="btn sm" data-act="w11s-refs-export" data-v="${esc(p.id)}">${esc(IT("export", "Export with citations"))}</button><button type="button" class="btn sm" data-act="w12n-exp-pdf" data-v="${esc(p.id)}">${esc(LX("w12n.expPdf", "PDF with citations"))}</button><button type="button" class="btn sm" data-act="w12n-exp-docx" data-v="${esc(p.id)}">${esc(LX("w12n.expDocx", "Word with citations"))}</button></div></section>`;
   }
   function refsMd(md) { const items = W11Bib.bibliography(W11Bib.keysIn(stripRefs(md), hasKey), lib(), style()); return items.length ? `## ${IT("refs", "References")}\n\n` + items.map(e => "- " + e.md).join("\n") + "\n" : ""; }
   /** Markdown with citations rendered as text and a References section at the end (export). */
@@ -862,14 +872,14 @@ const W11S = (() => {
     try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/markdown" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(IT("savedFile", "Saved {name}", { name })); } catch (x) { /* blocked download */ }
   }
   ACT["w11s-refs-export"] = (el, e, c) => { const p = AF() && AFP.get(c.v); if (!p) return; const name = String(AFP.titleOf(p) || "note").replace(/[\\/:*?"<>|#^[\]]+/g, " ").trim().slice(0, 100) + ".md"; deliver(name, `# ${AFP.titleOf(p)}\n\n` + renderMd(p.body)); };
-  ACT["w11s-style"] = el => { S.settings.w11sStyle = el.value === "apa" ? "apa" : "chicago"; saveSettings(); if (typeof renderBody === "function") renderBody(); };
+  ACT["w11s-style"] = el => { S.settings.w11sStyle = el.value === "apa" || W11Bib.ext[el.value] ? el.value : "chicago"; saveSettings(); if (typeof renderBody === "function") renderBody(); };
   if (BODY["afp-page"]) BODY["afp-page"] = (orig => function (m) {
     let h = orig.apply(this, arguments);
     try { const p = AF() && AFP.get(m.pageId); if (!p || p.deletedAt || !Object.keys(lib()).length) return h; const r = refsHTML(p); if (!r) return h; const k = h.lastIndexOf("</article>"); h = k >= 0 ? h.slice(0, k) + r + h.slice(k) : h + r; } catch (e) { console.error(e); }
     return h;
   })(BODY["afp-page"]);
   /** Re-render existing chips (style or library changed while the editor stayed mounted). */
-  function refreshChips(root) { $qa(".w11s-cite", root).forEach(el => { const c = W11Bib.findCitations(el.dataset.md || "", () => true)[0]; if (!c) return; const t = document.createElement("template"); t.innerHTML = chipHTML(c); const nw = t.content.firstChild; if (nw.textContent !== el.textContent || nw.className !== el.className || nw.title !== el.title) { el.textContent = nw.textContent; el.className = nw.className; el.title = nw.title; } }); }
+  function refreshChips(root) { $qa(".w11s-cite", root).forEach(el => { const c = W11Bib.findCitations(el.dataset.md || "", () => true)[0]; if (!c) return; const t = document.createElement("template"); t.innerHTML = chipHTML(c, docCtx(el)); const nw = t.content.firstChild; if (nw.textContent !== el.textContent || nw.className !== el.className || nw.title !== el.title) { el.textContent = nw.textContent; el.className = nw.className; el.title = nw.title; } }); }
   AFTER.push(m => { if (!m || m.kind !== "afp-page" || !Object.keys(lib()).length) return; const vb = $q("#viewBody"); refreshChips(vb); $qa("#viewBody .afp-seg").forEach(citeAtomize); });
   document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (seg && Object.keys(lib()).length) setTimeout(() => { if (!seg.contains(document.activeElement)) citeAtomize(seg); }, 0); });
   // zip export (js/zettel.js noteMd): a References section after the body; [@key] stays as written (Pandoc).

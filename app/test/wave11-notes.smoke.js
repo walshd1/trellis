@@ -156,7 +156,7 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     items = await ev(() => [...document.querySelectorAll("#w11n-lp .w11n-lp-i")].map(b => b.textContent));
     ok(items[0].startsWith("Luhmann's slip box") && /alias: Zettelkasten method/.test(items[0]), "an alias finds the note: " + JSON.stringify(items[0]));
     await p.keyboard.press("Enter"); await wait(300);
-    for (const ch of ["[[", "Brand new thought"]) await p.keyboard.type(ch, { delay: 10 }); await wait(250);
+    for (const ch of [" [[", "Brand new thought"]) await p.keyboard.type(ch, { delay: 10 }); // wave 12: no automatic space after a picked link (round-9 audit row 23), so type it await wait(250);
     items = await ev(() => [...document.querySelectorAll("#w11n-lp .w11n-lp-i")].map(b => b.textContent));
     ok(items[items.length - 1] === "+Create note “Brand new thought”", "in Zettelkasten mode the last item is “Create note”: " + JSON.stringify(items));
     await p.keyboard.press("ArrowUp"); await p.keyboard.press("Enter"); await wait(400); await blur(p); await wait(300);
@@ -201,7 +201,7 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     let items = await ev(() => [...document.querySelectorAll("#w11n-lp .w11n-lp-i")].map(b => b.textContent));
     ok(items.length === 1 && items[0].startsWith("#Deep work"), "after # the list shows the note's headings: " + JSON.stringify(items));
     await p.keyboard.press("Enter"); await wait(300);
-    await p.keyboard.type("[[Meth", { delay: 10 }); await wait(250); await p.keyboard.press("Tab"); await wait(250);
+    await p.keyboard.type(" [[Meth", { delay: 10 }); await wait(250); await p.keyboard.press("Tab"); // wave 12: the space is typed (no automatic trailing space) await wait(250);
     ok(await ev(() => W11N.picker.open && /#$/.test(W11N.picker.q)), "Tab completes the note and continues with # for headings: " + JSON.stringify(await ev(() => W11N.picker.q)));
     await p.keyboard.type("^second", { delay: 10 }); await wait(250);
     items = await ev(() => [...document.querySelectorAll("#w11n-lp .w11n-lp-i")].map(b => b.textContent));

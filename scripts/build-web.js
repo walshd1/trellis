@@ -50,7 +50,7 @@ const ALIASES = { android: "mobile", ios: "mobile" };
 const VENDOR = [
   { pkg: "sortablejs", version: "1.15.2", file: "Sortable.min.js", from: "Sortable.min.js", integrity: "sha384-BSxuMLxX+FCbTdYec3TbXlnMGEEM2QXTFdtDaveen71o+jswm2J36+xFqp8k4VHM" },
   { pkg: "marked", version: "12.0.2", file: "marked.min.js", from: "marked.min.js", integrity: "sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" },
-  { pkg: "dompurify", version: "3.1.6", file: "purify.min.js", from: "dist/purify.min.js", integrity: "sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a" },
+  { pkg: "dompurify", version: "3.4.18", file: "purify.min.js", from: "dist/purify.min.js", integrity: "sha384-lkArbWjiZKuE+bzKbj1vOEF7DKYBDNvgwZMCt5OH8bdRB92zpzyNska9Q/XKPHQD" },
 ];
 /** SRI string ("sha384-…") of a buffer. */
 const sri = buf => "sha384-" + crypto.createHash("sha384").update(buf).digest("base64");
@@ -205,6 +205,8 @@ function buildHTML(fragment, target, extras = {}) {
   const toVendor = (all, a, src, b) => { const v = vendorSrcFor(src); return v ? `<script${noSri(a)}src="${v}"${noSri(b)}></script>` : all; };
   body = body.replace(/<script\b([^>]*?)\bsrc="(https?:\/\/[^"]+)"([^>]*)><\/script>/gi, toVendor);
   head = head.map(h => h.replace(/<script\b([^>]*?)\bsrc="(https?:\/\/[^"]+)"([^>]*)><\/script>/gi, toVendor));
+  // CDN preload links (scripts/preload-sync.js): builds load the vendored copies, so the CDN fetch would be wasted
+  head = head.filter(h => !(/^<link\b[^>]*\brel="preload"/i.test(h) && vendorSrcFor((h.match(/\bhref="(https?:\/\/[^"]+)"/i) || [])[1] || "")));
   // The desktop shell has its own, stricter CSP (desktop/src-tauri/tauri.conf.json); the page's meta CSP is for browsers.
   if (target === "desktop") head = head.filter(h => !/http-equiv="Content-Security-Policy"/i.test(h));
   const has = f => new RegExp(`src="${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`).test(body);

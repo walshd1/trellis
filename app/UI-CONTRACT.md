@@ -37,3 +37,4 @@ Read `CONTRACT.md` first (data model, Rule, Reminder, AGPL clean-room rule). The
 - `heldOut(list)` (ui-base.js) drops tasks paused by an on-hold/someday project or an on-hold tag; use it in any "what can I do now" list.
 - Row context menu extras: ui-interact.js calls `taskMenuExtrasHTML(task, mb)` and `runTaskMenuExtra(cm, v, ids)` (ui-outline.js).
 - `trashTask` calls `trashSubtasksPrompt(t)`, `duplicateTaskAction` calls `duplicateWithSubtasks(id)` when present.
+- `UX.drawerHooks.push(fn)` (js/ui-extra.js, wave 12) — runs after every task-editor render (after the layout decoration, before the in-row placement); js/wave12-ui.js uses it for the Things-look compact card.

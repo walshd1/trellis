@@ -24,7 +24,7 @@
   const UT = (k, fb, v) => (typeof LX === "function" ? LX("ux." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
-  const W = window.UX = { rec: null, imgs: new Map(), imgMeta: [] };
+  const W = window.UX = { rec: null, imgs: new Map(), imgMeta: [], drawerHooks: [] };
   const refresh = () => { if (typeof refreshSettings === "function") refreshSettings(); };
   const typingEl = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable);
   Object.assign(ICONS, Object.assign({
@@ -509,10 +509,10 @@
   }
   ACT["ux-more"] = () => { const id = S.openId; S.ui.uxMore = S.ui.uxMore === id ? null : id; renderDrawer(); };
   /* Editor mode: side panel (default), Pop-up (centred dialog) or In-row (opens under the task's row). */
-  let inrowRO = null;
+  let inrowRO = null, inrowPos = null;
   function placeEditor() {
     const mode = EL().mode; const dr = $1("#drawer"); if (!dr || !document.body) return;
-    document.body.dataset.uxEditor = mode;
+    document.body.dataset.uxEditor = mode; inrowPos = null;
     const sc = $1("#scroll");
     if (mode !== "inrow") {
       if (dr.parentElement !== document.body) document.body.appendChild(dr);
@@ -528,13 +528,19 @@
     let gap = row.nextElementSibling && row.nextElementSibling.classList.contains("ux-inrow-gap") ? row.nextElementSibling : null;
     if (!gap) { gap = document.createElement("div"); gap.className = "ux-inrow-gap"; gap.setAttribute("aria-hidden", "true"); row.after(gap); }
     const pos = () => {
-      if (!gap.isConnected) return;
+      if (!gap.isConnected || !row.isConnected) return;
       gap.style.height = dr.offsetHeight + 12 + "px";
       const sr = sc.getBoundingClientRect(), gr = gap.getBoundingClientRect(), rr = row.getBoundingClientRect();
       dr.style.top = gr.top - sr.top + sc.scrollTop + 4 + "px"; dr.style.left = rr.left - sr.left + sc.scrollLeft + "px"; dr.style.width = rr.width + "px";
     };
-    pos();
-    if (typeof ResizeObserver === "function") { if (!inrowRO) inrowRO = new ResizeObserver(() => { const g = $1(".ux-inrow-gap"); if (g && EL().mode === "inrow") { g.style.height = $1("#drawer").offsetHeight + 12 + "px"; } }); inrowRO.disconnect(); inrowRO.observe(dr); }
+    pos(); inrowPos = pos;
+    // wave 12 (R3-295 / R9-A37scroll): later render hooks and the list scrolling to the opened row move the row after this
+    // first measure, so re-measure on the next frames and whenever the editor or the list changes size
+    requestAnimationFrame(() => { if (inrowPos === pos) { pos(); requestAnimationFrame(() => { if (inrowPos === pos) pos(); }); } });
+    if (typeof ResizeObserver === "function") {
+      if (!inrowRO) inrowRO = new ResizeObserver(() => { const g = $1(".ux-inrow-gap"); if (g && EL().mode === "inrow" && inrowPos) inrowPos(); });
+      inrowRO.disconnect(); inrowRO.observe(dr); const vb = $1("#viewBody"); if (vb) inrowRO.observe(vb);
+    }
   }
   W.placeEditor = placeEditor;
   if (typeof closeDrawer === "function") {
@@ -547,6 +553,7 @@
       const r = rd0.apply(this, arguments);
       try { decorateNotes(); } catch (e) { console.error(e); }
       try { decorateLayout(); } catch (e) { console.error(e); }
+      W.drawerHooks.forEach(f => { try { f(); } catch (e) { console.error(e); } }); // wave 12: after-render hooks for the editor (js/wave12-ui.js)
       try { placeEditor(); } catch (e) { console.error(e); }
       return r;
     };

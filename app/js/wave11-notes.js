@@ -58,7 +58,8 @@ const W11NCore = (() => {
     });
     return { text: marked.replace(CUR, ""), marked, cursor: marked.indexOf(CUR) };
   }
-  const fold = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const FOLD = new Map(); // fold() runs for every title on every key of the [[ picker: memoised (w12n)
+  const fold = s => { s = String(s || ""); let v = FOLD.get(s); if (v === undefined) { v = s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); if (FOLD.size > 50000) FOLD.clear(); FOLD.set(s, v); } return v; };
   /** Fuzzy score of query q against s (higher is better; -1 = no match): prefix > word start > substring > subsequence. */
   function fuzzy(q, s) {
     q = fold(q).trim(); s = fold(s); if (!q) return 1; if (!s) return -1;
@@ -592,6 +593,7 @@ const W11N = (() => {
     if (tn && tn.nodeType === 3 && /[ \u00a0]$/.test(tn.nodeValue.slice(0, cr.startOffset)) && tn.nodeValue.slice(0, cr.startOffset - 1).endsWith(text)) { // the space may be a no-break space
       const end = cr.startOffset - 1, start = end - text.length; const after = tn.splitText(end); tn.splitText(start); const linkNode = tn.nextSibling;
       const m = /^(!?)\[\[([^\]\n]+)\]\]$/.exec(text); const chip = chipEl(text, m[2], false, st.pid); linkNode.replaceWith(chip);
+      if (/^[ \u00a0]/.test(after.nodeValue)) after.nodeValue = "\u200b" + after.nodeValue.slice(1); // no trailing space in the text: an invisible caret stop after the chip (dropped on save; w12n)
       const nr = document.createRange(); nr.setStart(after, Math.min(1, after.nodeValue.length)); nr.collapse(true); s2.removeAllRanges(); s2.addRange(nr);
       // "![[" before the inserted link: an embed. Alone in a top-level paragraph it becomes the live embed block at once.
       if (tn.nodeValue.endsWith("!")) {
@@ -605,6 +607,7 @@ const W11N = (() => {
         if (stE) AFE.commit(stE);
       }
     } else linkify(ed, { pid: st.pid, chain: [st.pid + "#^"], depth: 0, editor: true });
+    try { const stC = window.AFE && AFE.state ? AFE.state(ed) : null; if (stC) AFE.commit(stC); } catch (e) { /* saved with the next edit */ }
     W.lastInsert = text;
   }
   document.addEventListener("keydown", e => {

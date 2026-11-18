@@ -785,7 +785,7 @@ await trellis.ui.form({title, submit, fields: [{key, label, type: text|textarea|
   /* ======================================================================
      7. Rich editor: tables and images (hooks used by js/ui-extra.js), and list background photos that sync
      ====================================================================== */
-  const attOf = id => { const t = S.tasks[S.openId]; let a = t && (t.attachments || []).find(x => x.id === id); if (!a) { for (const x of everyTask()) { a = (x.attachments || []).find(y => y.id === id); if (a) break; } } return a || null; };
+  const attOf = id => { const t = S.tasks[S.openId]; let a = t && (t.attachments || []).find(x => x.id === id); if (!a) { for (const x of everyTask()) { a = (x.attachments || []).find(y => y.id === id); if (a) break; } } if (!a && window.AFP && AFP.pages) { for (const p of AFP.pages({ all: true })) { a = (p.attachments || []).find(y => y.id === id); if (a) break; } } return a || null; }; // pages too: large files of an imported vault (w12n)
   const attData = id => { const a = attOf(id); return a ? (typeof attSrc === "function" ? attSrc(a) : a.data || "") : ""; };
   let rtRange = null;
   function rtCmd(v, ed) {

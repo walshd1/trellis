@@ -10,7 +10,8 @@
  *
  * Built-ins:
  *   ClaudeDbStorage      — claude.ai `db` capability (the artifact, signed in). Live snapshots via subscribe().
- *   LocalStorageStorage  — one JSON blob in localStorage (the artifact, signed out; legacy key kept).
+ *   LocalStorageStorage  — one JSON blob in localStorage (the artifact signed out, the plain web page; legacy key kept);
+ *                          moves itself to IndexedDB "trellis-web" when the blob outgrows the quota (wave 12).
  *   IndexedDbStorage     — object stores tasks/projects/kv; used when window.TRELLIS_PLATFORM is set (desktop/android/ios/pwa).
  *
  * Device meta (deviceId, device name, sync tombstones, sync settings) is per device and never part of synced settings:
@@ -67,20 +68,78 @@ const TrellisStorage = (() => {
     deletePage: (orig => (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deletePage),
   });
 
-  /* ---------- localStorage: one blob, debounced ---------- */
+  /* ---------- localStorage: one blob, debounced; moves itself to IndexedDB when the blob outgrows the quota ---------- */
+  /* Wave 12 (round-9 audit): one localStorage blob stops saving at roughly 10,000 tasks (the per-origin quota), and every
+     later edit was lost on reload. Now a quota error moves the data to IndexedDB (database "trellis-web", the same
+     per-record stores as the native builds) and marks localStorage with BACKEND_KEY = "idb", so the next load reads
+     IndexedDB. When the data shrinks well below the quota again (SHRINK_BELOW), the load moves it back to the blob.
+     Each move writes the new place completely before the old one is dropped. "Storage is full" is reported only when
+     IndexedDB fails too (or is missing). The backend keeps kind "local"; where() says which store is in use. */
+  const BACKEND_KEY = "trellis-backend-v1";
+  const WEB_IDB = "trellis-web";
+  const SHRINK_BELOW = 1024 * 1024; // characters of JSON
   function LocalStorageStorage(opts = {}) {
     const getState = opts.getState || (() => ({ tasks: {}, projects: {}, settings: {} }));
+    const idbFactory = opts.indexedDB !== undefined ? opts.indexedDB : (globalThis.indexedDB || null);
     let timer = null, dirty = false;
+    /** "ls" (the blob) | "moving" (copying into IndexedDB; writes queue there) | "idb" */
+    let mode = "ls", idb = null, idbErr = null, moving = null;
+    const report = e => { if (opts.onWriteError) opts.onWriteError(e); };
+    const inner = () => idb || (idb = IndexedDbStorage({ name: opts.idbName || WEB_IDB, indexedDB: idbFactory, noMeta: true, adoptLocal: false, noTombstones: true,
+      onWriteError: e => { idbErr = e; if (mode === "idb") report(e); } }));
+    const marked = () => { try { return hasLS() && localStorage.getItem(BACKEND_KEY) === "idb"; } catch (e) { return false; } };
+    const snapshot = () => { const s = getState(); return { tasks: s.tasks || {}, projects: s.projects || {}, pages: s.pages || {}, settings: s.settings || null }; };
     const save = () => { dirty = true; clearTimeout(timer); timer = setTimeout(flush, 250); };
+    /** Copy everything into IndexedDB, then point the next load there and free localStorage. Rejects (and stays on the blob) on failure. */
+    function moveToIdb(cause) {
+      if (moving) return moving;
+      if (!idbFactory) return Promise.reject(cause || new Error("IndexedDB unavailable"));
+      mode = "moving"; idbErr = null; const st = inner();
+      moving = st._open().then(() => st._replaceAll(snapshot())).then(() => {
+        if (idbErr) throw idbErr;
+        try { localStorage.setItem(BACKEND_KEY, "idb"); } catch (e) { localStorage.removeItem(LS_KEY); localStorage.setItem(BACKEND_KEY, "idb"); }
+        try { localStorage.removeItem(LS_KEY); } catch (e) { /* the marker wins at load */ }
+        mode = "idb"; moving = null; dirty = false;
+      }).catch(e => { mode = "ls"; moving = null; dirty = true; throw (cause || e); });
+      return moving;
+    }
     // flush() writes only when a save is pending (pagehide calls it; data written by someone else is left alone otherwise)
-    function flush() { clearTimeout(timer); timer = null; if (!dirty || !hasLS()) return; dirty = false; try { const s = getState(); localStorage.setItem(LS_KEY, JSON.stringify({ tasks: s.tasks, projects: s.projects, pages: s.pages || {}, settings: s.settings })); } catch (e) { if (opts.onWriteError) opts.onWriteError(e); } }
+    function flush() {
+      if (mode !== "ls") return moving || inner().flush();
+      clearTimeout(timer); timer = null; if (!dirty || !hasLS()) return; dirty = false;
+      try { localStorage.setItem(LS_KEY, JSON.stringify(snapshot())); }
+      catch (e) {
+        if (!(e && (e.code === 22 || e.code === 1014 || e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED")) || !idbFactory) { report(e); return; }
+        return moveToIdb(e).catch(err => report(err)); // the blob outgrew localStorage: IndexedDB, or "Storage is full" when that fails too
+      }
+    }
+    /** Small data in IndexedDB goes back to the blob (written first; IndexedDB is cleared only after the marker is gone). */
+    function maybeMoveBack(d) {
+      if (!hasLS() || Object.keys(d.tasks).length + Object.keys(d.pages).length > 4000) return;
+      let json; try { json = JSON.stringify(d); } catch (e) { return; }
+      if (json.length >= SHRINK_BELOW) return;
+      try { localStorage.setItem(LS_KEY, json); localStorage.removeItem(BACKEND_KEY); }
+      catch (e) { try { if (marked()) localStorage.removeItem(LS_KEY); } catch (x) { /* stays in IndexedDB */ } return; }
+      mode = "ls"; inner()._replaceAll({ tasks: {}, projects: {}, pages: {}, settings: null });
+    }
+    const via = (k, rec) => { if (mode === "ls") save(); else inner()[k](rec); };
     return withTombstones({
       kind: "local",
-      init() {
+      where: () => (mode === "ls" ? "localStorage" : "indexeddb"),
+      async init() {
         let o = null; if (hasLS()) { try { const raw = localStorage.getItem(LS_KEY); if (raw) o = JSON.parse(raw); } catch (e) { o = null; } }
-        return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, pages: (o && o.pages) || {}, settings: (o && o.settings) || null });
+        if (marked() && idbFactory) {
+          try {
+            const d = await inner().init(); mode = "idb";
+            maybeMoveBack(d);
+            return d;
+          } catch (e) { if (!o) throw e; /* IndexedDB is unreadable: the last blob is all there is */ }
+        }
+        return { tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, pages: (o && o.pages) || {}, settings: (o && o.settings) || null };
       },
-      putTask: save, deleteTask: save, putProject: save, deleteProject: save, putPage: save, deletePage: save, putSettings: save, flush,
+      putTask: t => via("putTask", t), deleteTask: id => via("deleteTask", id), putProject: p => via("putProject", p), deleteProject: id => via("deleteProject", id),
+      putPage: g => via("putPage", g), deletePage: id => via("deletePage", id), putSettings: s => via("putSettings", s), flush,
+      _moveToIdb: () => moveToIdb(null),
     });
   }
 
@@ -103,19 +162,19 @@ const TrellisStorage = (() => {
     const queue = []; let flushing = null;
     function enqueue(op) { queue.push(op); if (!flushing) flushing = Promise.resolve().then(drain); return flushing; }
     async function drain() {
-      const d = await open();
+      let d; try { d = await open(); } catch (e) { queue.length = 0; flushing = null; if (opts.onWriteError) opts.onWriteError(e); return; }
       while (queue.length) {
         const ops = queue.splice(0, queue.length);
         await new Promise((res, rej) => {
           const tx = d.transaction(["tasks", "projects", "pages", "kv"], "readwrite");
-          ops.forEach(([store, kind, v, key]) => { const os = tx.objectStore(store); if (kind === "put") os.put(clone(v), key); else os.delete(key); });
+          ops.forEach(([store, kind, v, key]) => { const os = tx.objectStore(store); if (kind === "put") os.put(clone(v), key); else if (kind === "clear") os.clear(); else os.delete(key); });
           tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
         }).catch(e => { if (opts.onWriteError) opts.onWriteError(e); });
       }
       flushing = null;
     }
-    metaMirror = m => enqueue(["kv", "put", m, "meta"]);
-    return withTombstones({
+    if (!opts.noMeta) metaMirror = m => enqueue(["kv", "put", m, "meta"]);
+    return (opts.noTombstones ? (x => x) : withTombstones)({
       kind: "indexeddb",
       async init() {
         const d = await open();
@@ -123,7 +182,7 @@ const TrellisStorage = (() => {
         const [ts, ps, gs, settings, m] = await Promise.all([req2p(tx.objectStore("tasks").getAll()), req2p(tx.objectStore("projects").getAll()), req2p(tx.objectStore("pages").getAll()), req2p(tx.objectStore("kv").get("settings")), req2p(tx.objectStore("kv").get("meta"))]);
         if (m && !Object.keys(loadMeta()).length) { meta._replace(m); saveMeta(); }
         const tasks = {}, projects = {}, pages = {}; ts.forEach(t => { tasks[t.id] = t; }); ps.forEach(p => { projects[p.id] = p; }); gs.forEach(g => { pages[g.id] = g; });
-        if (!ts.length && !ps.length && !settings && hasLS()) {
+        if (opts.adoptLocal !== false && !ts.length && !ps.length && !settings && hasLS()) {
           // first run of an app build on an origin that used the browser fallback: adopt that data once
           try { const o = JSON.parse(localStorage.getItem(LS_KEY) || "null"); if (o && (Object.keys(o.tasks || {}).length || Object.keys(o.projects || {}).length)) {
             Object.values(o.tasks || {}).forEach(t => { tasks[t.id] = t; enqueue(["tasks", "put", t]); });
@@ -141,6 +200,11 @@ const TrellisStorage = (() => {
       putSettings: s => enqueue(["kv", "put", s, "settings"]),
       flush: () => flushing || Promise.resolve(),
       _open: open,
+      /** Replace every record (tasks, projects, pages, settings) in one queued transaction; resolves when written. */
+      _replaceAll(d) {
+        ["tasks", "projects", "pages"].forEach(st => { queue.push([st, "clear"]); Object.values(d[st] || {}).forEach(r => queue.push([st, "put", r])); });
+        return enqueue(d.settings ? ["kv", "put", d.settings, "settings"] : ["kv", "del", null, "settings"]);
+      },
     });
   }
 
@@ -241,7 +305,7 @@ const TrellisStorage = (() => {
     if (o.db && o.uid) return ClaudeDbStorage(o);
     return LocalStorageStorage(o);
   }
-  const api = { LocalStorageStorage, IndexedDbStorage, ClaudeDbStorage, choose, meta, deviceId, recordTombstone, LS_KEY, META_KEY, TOMBSTONE_TTL, current: null };
+  const api = { LocalStorageStorage, IndexedDbStorage, ClaudeDbStorage, choose, meta, deviceId, recordTombstone, LS_KEY, META_KEY, BACKEND_KEY, WEB_IDB, TOMBSTONE_TTL, current: null };
   return api;
 })();
 if (typeof window !== "undefined") window.TrellisStorage = TrellisStorage;

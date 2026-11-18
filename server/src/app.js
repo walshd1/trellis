@@ -198,7 +198,9 @@ function createApp(config, opts = {}) {
       }
       if (seg.length === 1 && M === "POST") {
         const body = await readJson(req, config.maxJsonBody);
-        const props = body.props && typeof body.props === "object" ? body.props : {};
+        let props = body.props && typeof body.props === "object" && !Array.isArray(body.props) ? body.props : {};
+        // Mindwtr's Jira recipe (power-users/jira-capture.md) sends the issue link as props.description: read it as the notes
+        if (typeof props.description === "string" && props.notes === undefined) props = Object.assign({}, props, { notes: props.description.slice(0, 20000) });
         if (typeof body.input !== "string" && (typeof body.title !== "string" || !body.title.trim())) throw new HttpError(400, "send `title` or quick-add `input`");
         if (typeof body.input === "string" && body.input.length > 2000) throw new HttpError(400, "input is too long");
         const r = await service.mutate(ns, (s, n) => {

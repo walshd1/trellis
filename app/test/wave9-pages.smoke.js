@@ -156,7 +156,7 @@ const FAKE = () => {
     await p.check('form[data-form="w9p-tok-new"] input[value="write"]');
     await p.selectOption('form[data-form="w9p-tok-new"] select[name="expiry"]', "90");
     await p.click('form[data-form="w9p-tok-new"] button.primary'); await wait(400);
-    const made = await ev(() => ({ secret: (document.querySelector("#w9pSecret") || {}).textContent, call: window.__fake.calls.find(c => c.method === "POST"), row: document.querySelector("[data-w9p-tok]") && document.querySelector("[data-w9p-tok]").innerText }));
+    const made = await ev(() => ({ secret: (document.querySelector("#w9pSecret") || {}).value, call: window.__fake.calls.find(c => c.method === "POST"), row: document.querySelector("[data-w9p-tok]") && document.querySelector("[data-w9p-tok]").innerText }));
     ok(made.secret === "tapi_SECRET_tk0" && made.call.body.scopes.join() === "read,write" && made.call.body.expiresInDays === 90 && made.call.auth === "Bearer full-token-0123456789", "creating sends name, permissions and expiry with the server's token, and shows the new token once");
     ok(/Home Assistant/.test(made.row) && /Read/.test(made.row) && /Write/.test(made.row) && /Expires/.test(made.row), "the token is listed with its permissions and expiry");
     await p.click('[data-act="w9p-tok-done"]'); await wait(200);

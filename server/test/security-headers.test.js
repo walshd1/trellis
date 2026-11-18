@@ -12,7 +12,7 @@ const { injectNonce, webAppCsp } = require("../src/security");
 function webDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-sec-web-"));
   fs.writeFileSync(path.join(dir, "index.html"), `<!doctype html><title>Trellis</title><script>window.TRELLIS_PLATFORM="pwa";</script>
-<script src="vendor/marked.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<script src="vendor/marked.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.4.18/purify.min.js"></script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>`);
   fs.writeFileSync(path.join(dir, "sw.js"), "self.addEventListener('fetch', () => {});");
   fs.mkdirSync(path.join(dir, "js")); fs.writeFileSync(path.join(dir, "js", "app.js"), "console.log(1)");

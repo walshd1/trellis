@@ -508,7 +508,8 @@ if (typeof module !== "undefined") module.exports = W10I;
   }
   {
     const prev = window.GX_SRC_LABELS;
-    window.GX_SRC_LABELS = () => Object.assign({}, typeof prev === "function" ? prev() : {}, { jira: IT("srcJira", "Jira issues assigned to me"), openproject: IT("srcOp", "OpenProject work packages assigned to me"), azdo: IT("srcAz", "Azure DevOps work items assigned to me"), linear: IT("srcLin", "Linear issues assigned to me") });
+    window.GX_SRC_LABELS = () => Object.assign({}, typeof prev === "function" ? prev() : {}, { jira: IT("srcJira", "Jira issues assigned to me"), openproject: IT("srcOp", "OpenProject work packages assigned to me"), azdo: IT("srcAz", "Azure DevOps work items assigned to me"), linear: IT("srcLin", "Linear issues assigned to me") },
+      (() => { try { return GX.SOURCES.clickup; } catch (e) { return null; } })() ? { clickup: LX("w12u.srcClickup", "ClickUp tasks assigned to me"), trello: LX("w12u.srcTrello", "Trello cards I'm a member of"), deck: LX("w12u.srcDeck", "Nextcloud Deck cards assigned to me") } : {}); // wave 12 (js/wave12-sources.js)
   }
   AFTER.push(() => {
     const f = $1('form[data-form="gx-src-add"]'); if (!f || f.querySelector('[name="w10iUser"]')) return;
@@ -540,7 +541,7 @@ if (typeof module !== "undefined") module.exports = W10I;
      With a Trellis Sync server connected, the page hands these sources to the server's runner (PATCH /v1/integrations once
      with the token, then POST /v1/integrations/sources/sync) and a normal sync brings the tasks here. Without one it says
      plainly that a sync server or the desktop app is needed. The Trellis apps (native fetch) keep calling them directly. */
-  const SERVER_ONLY = { jira: "Jira", openproject: "OpenProject" };
+  const SERVER_ONLY = { jira: "Jira", openproject: "OpenProject", clickup: "ClickUp", trello: "Trello", deck: "Nextcloud Deck" }; // wave 12: ClickUp, Trello, Deck (js/wave12-sources.js)
   const webPage = () => !apps() && !artifact();
   async function serverRunner(src) {
     if (!src || !SERVER_ONLY[src.type] || !webPage()) return null;

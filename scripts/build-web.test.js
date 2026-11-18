@@ -20,7 +20,7 @@ const FRAG = `<title>Trellis Tasks</title>
 <div class="app" id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
-<script src="https://unpkg.com/dompurify@3.1.6/dist/purify.min.js"></script>
+<script src="https://unpkg.com/dompurify@3.4.18/dist/purify.min.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/core.js"></script>
 <script src="js/main.js"></script>`;

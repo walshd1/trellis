@@ -22,7 +22,7 @@ App root: `app/` in the repository (`app/index.html` is the page: the claude.ai 
   start the sync server from `server/`). `node scripts/run-tests.js [--unit|--smoke] [--match=<regex>] [--shard=K/N]`.
 - Plain modern JS (ES2022). Runtime libraries: only the three CDN ones above; the server (`server/`) has no
   dependencies and vendors `engine.js`, `recur.js`, `parse.js`, `sync.js`, `integrations-extra.js`, `wave5-big.js` and
-  `wave10-int.js` by file name (`server/scripts/vendor.js`; CI fails when `server/vendor/` is stale, so re-run
+  `wave10-int.js` and `wave12-sources.js` (ClickUp, Trello, Nextcloud Deck sources) by file name (`server/scripts/vendor.js`; CI fails when `server/vendor/` is stale, so re-run
   `node scripts/vendor.js ../app` in `server/` after changing one of them).
 - Guardrails (refactor step 0): `node scripts/arch-metrics.js` counts global-function overrides, `wrapGlobal` calls,
   direct `S` writes, `typeof` guards and `window.X =`; `test/arch.test.js` fails when a count rises above
@@ -42,7 +42,7 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
   `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `keys.js`, `reminders.js`, `ui-detail.js`, `ui-views.js`,
   `ui-project.js`, `ui-calendar.js`, `ui-flows.js` (settings, import/export), then the later UI files up to `main.js`
   (boot).
-- **Feature waves** (after `main.js`): `mindwtr-gaps.js` … `wave11-sec.js`, `redteam-client.js`, `lookfeel.js`. Each
+- **Feature waves** (after `main.js`): `mindwtr-gaps.js` … `wave11-sec.js`, `wave12-*.js`, `redteam-client.js`, `lookfeel.js`. Each
   header lists its numbered features; they extend the shell through the registries and, today, by wrapping global
   functions (being replaced by Store events and hooks, docs/REFACTOR-PLAN.md phases 1-2).
 - **Builds only**: `platform.js` (desktop / mobile / PWA bridge, injected by scripts/build-web.js).
@@ -707,6 +707,42 @@ page.w11sKey: citekey   // a literature *page* made from an entry while Zettelka
 - **Upload at once while live** (TickTick #123): with the wave-10 live channel connected (`W10D.push.state === "live"`), local writes
   (Store change events from `persistTask/Project/Page/Settings`, not those with origin `remote` (`applySnapshot`) or `sync`) start a sync 1.5 s after the last one; at least
   1.5 s (or 2× the last sync's duration) between uploads; tracked-time saves from the timer wait up to 60 s; a sync started by anything
-  else carries pending edits. Per device off switch: `W11P.setLiveUpload(false)` (device meta `w11pLiveUpload: false`). State:
+  else carries pending edits. Per device off switch: Settings → Sync → Live upload (js/wave12-core.js) or `W11P.setLiveUpload(false)` (device meta `w11pLiveUpload: false`). State:
   `W11P.upload` {pending, runs, edits, lastMs, lastWhy}.
 
+## Wave 12 hardening + platform (js/wave12-core.js, prefix w12c)
+- **Script preloads**: the page's meta Content-Security-Policy turns off Chromium's preload scanner, so `index.html` carries a
+  generated `<link rel="preload" as="script">` block right after the CSP (every local script, and the pinned CDN scripts with
+  their SRI). **After adding, removing or reordering a `<script src>` tag run `node scripts/preload-sync.js`**
+  (test/wave12-core.test.js W12C-N03 fails otherwise). scripts/build-web.js drops the CDN preloads (builds use app/vendor).
+- **Plain-page storage overflow** (js/storage.js `LocalStorageStorage`, kind still `"local"`): a quota error on the blob moves
+  everything to IndexedDB database `trellis-web` (stores tasks / projects / pages / kv, written completely first), then sets
+  localStorage `trellis-backend-v1 = "idb"` and removes the blob; loads with that marker read IndexedDB and move small data
+  (< 1 M characters of JSON) back to the blob. `where()` → `"localStorage" | "indexeddb"`. "Storage is full" only when
+  IndexedDB fails too. Device meta stays in localStorage. Persist calls and Store events are unchanged.
+- **One-time secrets** shown to the user (the new API token) go in a read-only `<input>`, not a text node, so the wave-11
+  redactor (text inside role=status/alert) leaves them; copy falls back to select + `execCommand("copy")`.
+- **Live upload switch**: Settings → Sync → "Live upload" (`W12C.liveUpload()`, `W12C.setLiveUpload(on)`).
+
+## Wave 12 notes / Zettelkasten (js/wave12-notes.js, prefix w12n; surgical edits in js/zettel.js)
+- **Slip-box list** (js/zettel.js): `settings.zk.sort` = "" (modified) | "created" | "id" | "title" | "links", `settings.zk.sortRev`
+  (synced with settings.zk). `ZK.sortNotes(list, by, rev)`, `ZK.sortList(hits, get)` (search hits keep best-match order unless a
+  sort was chosen). The list renders 200 rows at a time (`S.ui.zkLim`, "Show more", auto-load on scroll; `ZK.test.noAutoMore`).
+  `window.zkResultsHTML(q, o, api)` now gets `api.lim`, `api.moreHTML`, `api.sort`. **Omnibar**: Enter in `#zk-q` → `ZK.omni(q)`
+  opens the note whose title equals the query (any case) or creates it (`.zk-omni` row offers it).
+- **Note page hooks**: `ZK.headExtra`, `ZK.panelTop`, `ZK.panelEnd` — arrays of `p => html` added to the note head / panel.
+  `ZK.outgoing(pid)` → `{to: pages, missing: names}` (panel section "Outgoing links").
+- **Graph**: `S.ui.zkG` adds `q` (text filter), `orphans`, `size`, `link`, `arrows`, `rep` / `dist` (layout forces, passed to
+  `ZettelCore.layout(n, edges, {rep, dist})` and the worker), depth 1–5; dragged notes are pinned in `ZK.graph().pins`.
+- **Vault attachments over 2 MB** (`ZK.importFiles`): stored with `W7D.files.putFile` (IndexedDB large-file store, per-device cap),
+  linked as `attachment:<id>`, recorded on the page as `page.attachments = [{id, name, size, type, local: "idb", device, deviceName}]`
+  (resolved by js/wave5-big.js attOf and loaded by js/wave7-data.js like task attachments). `ZK.lastImport.stored` is a promise.
+- **Note IDs**: `W12N.changeId(pid, id)` → `{count, changes, undo}` | `{error: "format"|"taken"|"note"}`.
+- **Per-note goal**: `page.zk.goal` (words). **Source mode**: `S.ui.w12nSrc = pid` (session only). Footnotes `[^id]` render as
+  `sup.afe-atom.w12n-fn` (data-md keeps the Markdown); ```query blocks get a `.w12n-qres.afe-ui` box (not saved).
+- **Citations**: `W11Bib.ext[id] = {label, numeric, cluster(items, lib, narrative, ctx), entry(it, ctx), bibliography(keys, lib)}`
+  extends js/wave11-search.js; `W11Bib.styleList()`. `W12Csl.compile(xml)` (pure, Node) is a CSL 1.0 subset processor; built-in
+  `ieee`, `harvard`; loaded styles in `settings.w12nCsl = {"csl:<id>": {title, xml, updatedAt}}` (device). `settings.w11sStyle` may
+  hold any registered id. Export with citations: `W12N.exportPdf(pid)` (W9P.PDF), `W12N.exportDocx(pid)` (own OOXML writer + Zip).
+- **Sidebar**: a page with `zk.box` and more than 150 children is not auto-expanded in the page tree (js/appflowy-pages.js).
+- Tests: test/wave12-notes.smoke.js (W12N-01…11, W12N-PERF), test/wave12-notes.test.js (W12N-U01…U05).

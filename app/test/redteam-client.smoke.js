@@ -139,7 +139,7 @@ const PLG = {
 
   /* RTC-03 (WEB-02 / SUP-03 / SUP-06): SRI + CSP. */
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  const CDN = [["sortablejs@1.15.2/Sortable.min.js", "Sortable.min.js"], ["marked/12.0.2/marked.min.js", "marked.min.js"], ["dompurify/3.1.6/purify.min.js", "purify.min.js"]];
+  const CDN = [["sortablejs@1.15.2/Sortable.min.js", "Sortable.min.js"], ["marked/12.0.2/marked.min.js", "marked.min.js"], ["dompurify/3.4.18/purify.min.js", "purify.min.js"]];
   await T("RTC-03", async ({ ok }) => {
     const B = require(path.join(ROOT, "..", "scripts", "build-web.js"));
     for (const [frag, file] of CDN) {
@@ -180,9 +180,9 @@ const PLG = {
   }, { route: async p => {
     await p.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/dompurify\//, r => r.fulfill({ status: 200, contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: "window.__CDN_PWNED=1;window.DOMPurify={sanitize:function(s){return s}};" }));
   } });
-  // the honest file passes: the integrity value is right for the real DOMPurify 3.1.6
+  // the honest file passes: the integrity value is right for the real DOMPurify 3.4.18
   await T("RTC-03c", async ({ ev, ok }) => {
-    ok(await ev(() => !!(window.DOMPurify && DOMPurify.version === "3.1.6")), "the genuine DOMPurify 3.1.6 matches its SRI and loads");
+    ok(await ev(() => !!(window.DOMPurify && DOMPurify.version === "3.4.18")), "the genuine DOMPurify 3.4.18 matches its SRI and loads");
   }, { route: async p => {
     if (!fs.existsSync(PURIFY)) return;
     await p.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/dompurify\//, r => r.fulfill({ status: 200, contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: fs.readFileSync(PURIFY) }));

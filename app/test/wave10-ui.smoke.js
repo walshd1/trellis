@@ -117,7 +117,8 @@ const paste = async (h, sel, text) => { await h.ev(t => navigator.clipboard.writ
     await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await wait(300);
     ok(await ev(i => !!S.tasks[i], id), "the task survives a reload");
     // the next edit retries in the background
-    await ev(() => { window.__fail = true; const ls = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (window.__fail && /^trellis-tasks/.test(k)) throw new DOMException("quota", "QuotaExceededError"); return ls.apply(this, arguments); }; });
+    // wave 12: a full localStorage alone now moves the data to IndexedDB (js/storage.js), so IndexedDB fails here too
+    await ev(() => { window.__fail = true; const ls = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (window.__fail && /^trellis-tasks/.test(k)) throw new DOMException("quota", "QuotaExceededError"); return ls.apply(this, arguments); }; const op = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function () { if (window.__fail) throw new DOMException("disk full", "UnknownError"); return op.apply(this, arguments); }; });
     const id2 = await ev(() => createTask({ title: "Second w10", status: "inbox" }).id); await p.clock.runFor(1000); await wait(200); ok(!!(await b()), "banner again");
     await ev(() => { window.__fail = false; }); await ev(i => updateTask(i, { notes: "later edit" }), id2); await p.clock.runFor(3000); await wait(300);
     ok(!(await b()), "the next edit after storage recovers closes it without a click");

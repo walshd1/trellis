@@ -406,7 +406,7 @@
     const p = S.projects[t.projectId], meta = [];
     if (t.due) meta.push(`<span class="${over ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}">${over ? ic("clock") : ic("today")}${esc(fmtWhen(t.due))}</span>`);
     if (t.priority && S.settings.priorities !== false && t.priority >= 2) meta.push(`<span class="prio ${prioClass(t.priority)}">${esc(prioLabel(t.priority))}</span>`);
-    (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))}">#${esc(l)}</span>`));
+    (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagColor(l))};--tc:${esc(tagColor(l))}">#${esc(l)}</span>`));
     if ((t.steps || []).length) { const d = t.steps.filter(s => s.done).length; meta.push(`<span class="${d === t.steps.length ? "m-today" : ""}">${ic("steps")}${d}/${t.steps.length}</span>`); }
     if (t.percent && !done) meta.push(`<span>${t.percent}%</span>`);
     if ((t.comments || []).length) meta.push(`<span title="Comments">${ic("note")}${t.comments.length}</span>`);
@@ -980,7 +980,7 @@
       <div class="pj-vlist">${o.views.map((v, i) => `<div class="pj-vrow" data-vrow="${esc(v.id)}"><span class="pj-vkind">${ic(v.kind)}${esc((KINDS.find(k => k[0] === v.kind) || [0, v.kind])[1])}</span>
         <input class="ctl sm" data-act-change="pj-v-title" data-v="${esc(v.id)}" value="${esc(v.title || "")}" aria-label="View title">
         <span class="pj-vf"><input class="ctl sm mono" data-act-change="pj-v-filter" data-pj-validate data-v="${esc(v.id)}" value="${esc(v.filter || "")}" placeholder="Filter, e.g. done = false" aria-label="View filter"><span class="pj-err">${esc((fValidate(v.filter)[0]) || "")}</span></span>
-        <span class="pj-vbtns"><button class="icon-btn sm" data-act="pj-v-move" data-v="${esc(v.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up" title="Move up">${ic("arrowr", "i up")}</button><button class="icon-btn sm" data-act="pj-v-move" data-v="${esc(v.id)}" data-d="1" ${i === o.views.length - 1 ? "disabled" : ""} aria-label="Move down" title="Move down">${ic("arrowd")}</button><button class="icon-btn sm" data-act="pj-v-del" data-v="${esc(v.id)}" ${o.views.length <= 1 ? "disabled title=\"A project needs at least one view\"" : `title="Delete view"`} aria-label="Delete view">${ic("trash")}</button></span></div>`).join("")}</div>
+        <span class="pj-vbtns"><button class="icon-btn sm" data-act="pj-v-move" data-v="${esc(v.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up" title="Move up">${ic("arrowr", "i up")}</button><button class="icon-btn sm" data-act="pj-v-move" data-v="${esc(v.id)}" data-d="1" ${i === o.views.length - 1 ? "disabled" : ""} aria-label="Move down" title="Move down">${ic("arrowd")}</button><button class="icon-btn sm" data-act="pj-v-dup" data-v="${esc(v.id)}" aria-label="${esc(LX("w12u.dupView", "Duplicate view"))}" title="${esc(LX("w12u.dupView", "Duplicate view"))}">${ic("copy")}</button><button class="icon-btn sm" data-act="pj-v-del" data-v="${esc(v.id)}" ${o.views.length <= 1 ? "disabled title=\"A project needs at least one view\"" : `title="Delete view"`} aria-label="Delete view">${ic("trash")}</button></span></div>`).join("")}</div>
       <form class="stack pj-addview" data-form="pj-add-view"><h3>Add a view</h3><div class="hstack"><input class="ctl" name="title" placeholder="Title" aria-label="View title" required><select class="ctl" name="kind" aria-label="View type">${KINDS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
         <input class="ctl mono" name="filter" data-pj-validate placeholder="Optional filter, e.g. priority >= 3 && done = false" aria-label="Filter"><span class="pj-err">${esc(errs)}</span>
         <div class="row-btns"><button class="btn primary">Add view</button><button type="button" class="btn" data-act="close-modal">Done</button></div></form></div>`;
@@ -992,6 +992,19 @@
   ACT["pj-v-filter"] = el => { const r = viewById(el.dataset.v); if (!r || !r.v) return; const errs = fValidate(el.value); const out = el.parentNode.querySelector(".pj-err"); if (out) out.textContent = errs[0] || ""; if (errs.length) return; r.v.filter = el.value.trim(); r.c.save(); };
   ACT["pj-v-move"] = el => { const r = viewById(el.dataset.v); if (!r || !r.v) return; const a = r.c.o.views, i = a.indexOf(r.v), j = i + (+el.dataset.d); if (j < 0 || j >= a.length) return; a.splice(i, 1); a.splice(j, 0, r.v); r.c.save(); reViews(); };
   ACT["pj-v-del"] = el => { const r = viewById(el.dataset.v); if (!r || !r.v) return; const o = r.c.o; if (o.views.length <= 1) { toast("Keep at least one view."); return; } o.views = o.views.filter(x => x !== r.v); if (o.viewId === r.v.id) o.viewId = o.views[0].id; r.c.save(); reViews(); };
+  /* Duplicate a view (AppFlowy grid.settings.duplicateView; wave 12, js/wave12-ui.js): a copy of its layout, filter, sorts,
+     columns and settings right after it; kanban cards keep their columns in the copy. */
+  ACT["pj-v-dup"] = el => {
+    const r = viewById(el.dataset.v); if (!r || !r.v) return;
+    const a = r.c.o.views; const nv = JSON.parse(JSON.stringify(r.v)); nv.id = newId();
+    nv.title = LX("w12u.viewCopy", "{title} (copy)", { title: r.v.title || (KINDS.find(k => k[0] === r.v.kind) || [0, "View"])[1] });
+    a.splice(a.indexOf(r.v) + 1, 0, nv); r.c.o.viewId = nv.id;
+    all().forEach(t => { // kanban columns and manual order follow into the copy
+      const b = t.buckets && t.buckets[r.v.id], p = t.pos && t.pos[r.v.id]; if (b == null && p == null) return;
+      if (b != null) t.buckets = Object.assign({}, t.buckets, { [nv.id]: b }); if (p != null) t.pos = Object.assign({}, t.pos, { [nv.id]: p }); saveTask(t);
+    });
+    r.c.save(); reViews();
+  };
   function makeView(title, kind, filter) {
     const v = { id: newId(), kind, title: title || (KINDS.find(k => k[0] === kind) || [0, "View"])[1] };
     if (filter) v.filter = filter; else if (kind === "list") v.filter = "done = false";

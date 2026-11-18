@@ -629,7 +629,7 @@ const AppflowyPages = (() => {
       ix = { kids: k => by.get(k) || [], up };
     }
     const item = p => {
-      const kids = ix.kids(p.id); const open = S.ui.expanded["pg-" + p.id] === true || (S.ui.expanded["pg-" + p.id] === undefined && ix.up.has(p.id));
+      const kids = ix.kids(p.id); const open = S.ui.expanded["pg-" + p.id] === true || (S.ui.expanded["pg-" + p.id] === undefined && ix.up.has(p.id) && !(p.zk && p.zk.box && kids.length > 150)); // w12n: a big slip box stays folded (thousands of rows in the sidebar made every edit re-lay out the page)
       return `<div class="afp-pnav" style="--depth:${depth}" draggable="true" data-afp-drag="${esc(p.id)}">${kids.length ? `<button class="twisty ${open ? "open" : ""}" data-act="twist" data-v="pg-${esc(p.id)}" data-default="closed" aria-expanded="${open}" aria-label="${esc(IT("showSub", "Show sub-pages"))}">${ic("arrowr")}</button>` : `<span class="twisty"></span>`}<button class="nav ${S.route === "page-" + p.id ? "on" : ""}" data-act="nav" data-route="page-${esc(p.id)}" ${S.route === "page-" + p.id ? 'aria-current="page"' : ""}><span class="afp-nic">${navIcon(p)}</span><span class="t">${esc(titleOf(p))}</span></button><button type="button" class="afp-nadd" data-act="afp-new" data-v="${esc(p.id)}" aria-label="${esc(IT("addSubOf", "Add a sub-page to {title}", { title: titleOf(p) }))}" title="${esc(IT("addSub", "Add a sub-page"))}">${ic("plus")}</button></div>`
         + (open ? treeHTML(p.id, depth + 1, ix) : "");
     };

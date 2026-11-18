@@ -186,9 +186,9 @@ S ≤ 1 day, M ≤ 1 week, L > 1 week.
 
 | Priority | Gap (rows) | Effort | Why it matters |
 |---|---|---|---|
-| 1 | Plain web page: recognise QuotaExceededError, show "Storage is full" and offer to move to IndexedDB (bug, all rows on the plain page) | S | At about 10,000 realistic tasks every save fails. The toast blames the connection, and edits are lost on reload (Y9quota). |
+| 1 | ~~Plain web page: recognise QuotaExceededError, show "Storage is full" and offer to move to IndexedDB (bug, all rows on the plain page)~~ **Fixed in wave 12 (W12C-01, W12C-02):** a quota error moves the data to IndexedDB automatically (and back when it shrinks); "Storage is full" only when IndexedDB fails too | S | At about 10,000 realistic tasks every save fails. The toast blames the connection, and edits are lost on reload (Y9quota). |
 | 2 | Live check of the Graph and AI integrations against a real Microsoft 365 tenant / AI account (12, 47, 48, 62) | S | All evidence comes from fakes. |
-| 3 | Make completing and adding tasks instant in large lists (performance) | M | About 1.9 s to tick a box in a 2,000-task list with 10,000 tasks on this machine (Y9perf). |
+| 3 | ~~Make completing and adding tasks instant in large lists (performance)~~ **Improved in wave 12 (W12U-10):** the sidebar is drawn right after the view once it is slow, the phone tab bar no longer counts every task, the light-row fill after a re-render reads ~10 rows instead of re-laying out each of ~2,000; on the builder's machine (10,000 tasks, IndexedDB) ticking the last row of the 2,000-task project went from ~270 ms to ~165 ms click-to-frame (~280–390 ms pointerdown-to-painted in the test), quick add ~290 → ~190 ms | M | About 1.9 s to tick a box in a 2,000-task list with 10,000 tasks on this machine (Y9perf). |
 | 4 | Voice capture through assistants (Siri / Cortana / Google), beyond dictation, Ramble and the Shortcuts URL (50) | M | Only in-app dictation and recording exist. |
 | 5 | Assignment inside shared lists (11) | L | Needs a multi-user model. "Assigned to me" covers Planner and your own name only. |
 | 6 | Share a list with other people (21) | L | Needs a multi-user model. |

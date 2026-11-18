@@ -34,7 +34,8 @@ function renderTabbar() {
 /* Fourth slot (Mindwtr Quick Access): Review by default; any sidebar view can take its place (Settings → Sidebar). */
 function slotTab(tab, r, navOpen, reviewDue) {
   const key = lpGet("tabSlot", "review");
-  const cat = typeof navCatalog === "function" ? navCatalog() : null; const it = cat && cat.items[key];
+  // (wave 12: the catalogue counts every task; the default Review slot doesn't need it)
+  const cat = key !== "review" ? navCatalog() : null; const it = cat && cat.items[key];
   if (!it || key === "review") return tab("review-home", "review", L("nav.review"), !navOpen && ["review-home", "review", "daily"].includes(r), reviewDue ? "•" : "");
   return tab(it.route, it.icon, it.label, !navOpen && (r === it.route || (key === "projects" && r.startsWith("project-"))), "");
 }
