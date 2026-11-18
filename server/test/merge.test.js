@@ -157,8 +157,8 @@ test("per-field clocks: validateSnapshot refuses a malformed _clk; the merge cla
   assert.match(validateSnapshot(rec({ title: 5 })), /clock strings/);
   assert.match(validateSnapshot(rec({ title: "x".repeat(41) })), /clock strings/);
   assert.match(validateSnapshot(rec({ "@": "5" })), /"@"/);
-  const huge = { "@": 5 }; for (let i = 0; i < 300; i++) huge["f" + i] = H(5);
-  assert.match(validateSnapshot(rec(huge)), /more than 257/);
+  const huge = { "@": 5 }; for (let i = 0; i < 1100; i++) huge["f" + i] = H(5);
+  assert.match(validateSnapshot(rec(huge)), /more than 1025/);
   if (M.engine !== "trellis-app") return;
   const evil = { id: "a", title: "evil", updatedAt: 9, _clk: { title: H(NOW + 365 * 864e5, "evil"), bogus: "NOT-A-CLOCK", "@": 9 } };
   const good = { id: "a", title: "mine", updatedAt: 8, _clk: { title: H(NOW - 1000, "good"), "@": 8 } };

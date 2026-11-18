@@ -17,13 +17,13 @@ ok("SM-01 js/sync.js re-exports the lib's functions (one implementation)", () =>
     assert.strictEqual(TS[k], SM[k], k);
 });
 
-ok("SM-02 a classic script in a page: no require, no module; defines only TrellisSyncMerge", () => {
+ok("SM-02 a classic script in a page (after lib/crdt-fields.js): no module; defines only TrellisSyncMerge", () => {
   const box = {}; vm.createContext(box);
-  vm.runInContext(fs.readFileSync(LIB, "utf8") + "\n;this.__M = TrellisSyncMerge;", box);
+  vm.runInContext(fs.readFileSync(path.join(path.dirname(LIB), "crdt-fields.js"), "utf8") + "\n" + fs.readFileSync(LIB, "utf8") + "\n;this.__M = TrellisSyncMerge;", box);
   assert.strictEqual(typeof box.__M.mergeSnapshots, "function");
   const r = box.__M.mergeSnapshots({ tasks: { a: { id: "a", updatedAt: 1 } } }, { tasks: { a: { id: "a", updatedAt: 2, title: "b" } } }, { now: 10 });
   assert.strictEqual(r.snapshot.tasks.a.title, "b");
-  assert.ok(!/\brequire\(/.test(fs.readFileSync(LIB, "utf8")), "the lib requires nothing");
+  assert.deepStrictEqual(fs.readFileSync(LIB, "utf8").match(/\brequire\([^)]*\)/g), ['require("./crdt-fields.js")'], "the lib requires nothing but its sibling (Node only)");
 });
 
 ok("SM-03 index.html loads lib/sync-merge.js right before js/sync.js", () => {
@@ -110,7 +110,7 @@ ok("SM-09 untrusted _clk: huge, malformed or far-future clocks are dropped or cl
   assert.strictEqual(c.title, H(NOW, "evil"), "a far-future clock is clamped to now (counter 0, same node)");
   assert.ok(!("junk" in c) && !("n" in c) && !("x".repeat(65) in c), "malformed entries and over-long keys are dropped");
   assert.strictEqual(evil._clk.title, far, "the input is not changed (copy on write)");
-  const huge = ed({ title: "big" }, NOW - 1000, "h"); for (let i = 0; i < 300; i++) huge._clk["f" + i] = H(NOW - 1000, "h");
+  const huge = ed({ title: "big" }, NOW - 1000, "h"); for (let i = 0; i < SM.MAX_CLK_KEYS + 10; i++) huge._clk["f" + i] = H(NOW - 1000, "h");
   assert.ok(!("_clk" in SM.clampFuture(snap({ r: huge }), NOW).tasks.r), "more than MAX_CLK_KEYS entries: _clk is dropped, the whole-record rule applies");
   for (const bad of [[H(NOW, "a")], "x", 7, null]) { const r = Object.assign({}, base, { _clk: bad }); assert.ok(!("_clk" in SM.clampFuture(snap({ r }), NOW).tasks.r), JSON.stringify(bad)); }
   const futAt = Object.assign(ed({ title: "A" }, NOW + 864e5, "a")); const fc = SM.clampFuture(snap({ r: futAt }), NOW).tasks.r;

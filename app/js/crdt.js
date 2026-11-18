@@ -40,6 +40,7 @@
 const TrellisCrdt = (() => {
   const H = (typeof TrellisHLC === "object" && TrellisHLC) || require("../lib/hlc.js");
   const M = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../lib/sync-merge.js");
+  const IDS = (typeof TrellisIds === "object" && TrellisIds) || require("./ids.js");
   const NO_STAMP = ["remote", "load", "migrate", "restore"];
   const REC = { tasks: true, projects: true, pages: true };
   const num = v => (typeof v === "number" && isFinite(v) ? v : 0);
@@ -122,7 +123,7 @@ const TrellisCrdt = (() => {
    */
   function create(o) {
     const store = o.store, meta = o.meta; const wall = o.now || (() => Date.now());
-    const SKIP = (o.merge || M).CLOCK_SKIP;
+    const SKIP = (o.merge || M).CLOCK_SKIP, CF = (o.merge && o.merge.CF) || M.CF;
     const node = H.deviceNode(meta);
     const clock = H.create({ node, now: wall, last: meta.get("hlcLast", "") });
     let saveT = null;
@@ -150,7 +151,7 @@ const TrellisCrdt = (() => {
       // a new HLC only when a field changed or a record was purged (a time-tracking tick changes neither: "@" only)
       const ticks = dels.length > 0 || todo.some(x => x.fields.length > 0);
       const now = wall();
-      if (ticks) todo.forEach(({ op }) => { const c = op.rec._clk; if (plain(c)) Object.keys(c).forEach(k => { if (k !== "@") clock.recv(c[k], now); }); });
+      if (ticks) todo.forEach(({ op }) => { const c = op.rec._clk; if (plain(c)) Object.keys(c).forEach(k => { if (k !== "@") CF.clocksIn(c[k]).forEach(h => clock.recv(h, now)); }); });
       const hlc = ticks ? clock.tick(now) : "";
       const logged = [];
       todo.forEach(x => {
@@ -160,6 +161,12 @@ const TrellisCrdt = (() => {
         if (!x.fields.length && (!plain(r._clk) || r._clk["@"] === at)) return;
         const clk = plain(r._clk) ? Object.assign({}, r._clk) : {};
         x.fields.forEach(k => { clk[k] = hlc; });
+        // CRDT step 2: nested arrays per item (ids for id-less items, item clocks, tombstones, order clock, digest)
+        if (x.fields.some(k => CF.kindOf(x.op.coll, k))) {
+          let prev = null; try { prev = x.op.prev ? JSON.parse(x.op.prev) : null; } catch (e) { prev = null; }
+          x.fields.forEach(k => { if (CF.kindOf(x.op.coll, k)) CF.stamp(x.op.coll, k, prev ? prev[k] : undefined, r, clk, hlc, { newId: IDS.newId, now }); });
+          CF.fit(clk);
+        }
         clk["@"] = at;
         r._clk = clk; x.hlc = hlc;
         store.recommit(x.op.coll, r);

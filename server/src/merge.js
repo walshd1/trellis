@@ -397,7 +397,10 @@ function mergeSnapshots(a, b, opts = {}) {
 /* Per-field clocks (app CRDT step 1, app/CONTRACT.md "Per-field clocks"): rec._clk = {field: hlc string, "@": updatedAt}.
    An upload whose _clk is not of that shape, or larger than any record needs, is refused; the shared merge
    (vendor/sync-merge.js cleanClk) then drops malformed entries and clamps clocks more than SKEW_MS ahead. */
-const MAX_CLK_KEYS = 257; // 256 fields + "@" (vendor/sync-merge.js MAX_CLK_KEYS)
+const MAX_CLK_KEYS = 1025; // 1024 entries + "@" (vendor/crdt-fields.js MAX_CLK_KEYS)
+/* CRDT step 2 (vendor/crdt-fields.js): nested arrays keep per-item entries in the same map: "<field>.<itemId>" (a clock or
+   a tombstone "~<hlc>[~<hlc>]", up to 59 characters), "<field>^" (order clock) and "<field>$" (digest). */
+const FAMILY_KEY = /^([A-Za-z][A-Za-z0-9_]{0,39})(?:[.#][A-Za-z0-9_-]{1,40}|[$^])$/;
 function clockError(c) {
   if (!isObj(c)) return "must be an object";
   const ks = Object.keys(c);
@@ -405,6 +408,7 @@ function clockError(c) {
   for (const f of ks) {
     const v = c[f];
     if (f === "@") { if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return "\"@\" must be epoch ms"; }
+    else if (/[.#$^]/.test(f)) { const m = FAMILY_KEY.exec(f); if (!m || UNSAFE(m[1]) || typeof v !== "string" || v.length > 64) return "has a malformed item entry"; }
     else if (f.length > 200 || typeof v !== "string" || v.length > 40) return "entries must be clock strings";
   }
   return null;

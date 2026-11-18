@@ -17,6 +17,7 @@
     "js/storage.js",
     "js/store.js",
     "js/ids.js",
+    "lib/crdt-fields.js",
     "lib/sync-merge.js",
     "lib/hlc.js"
   ]

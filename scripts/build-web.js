@@ -213,7 +213,7 @@ function buildHTML(fragment, target, extras = {}) {
   // Optional modules from parallel work: make sure builds load them even if index.html doesn't yet.
   if (extras.storage && !has("js/storage.js")) body = body.replace(/(<script\b[^>]*src="js\/core\.js"[^>]*><\/script>)/, `<script src="js/storage.js"></script>\n$1`);
   const after = [];
-  if (extras.sync && !has("js/sync.js")) after.push(...(has("lib/sync-merge.js") ? [] : [`<script src="lib/sync-merge.js"></script>`]), `<script src="js/sync.js"></script>`); // js/sync.js needs the pure merge first
+  if (extras.sync && !has("js/sync.js")) after.push(...(has("lib/sync-merge.js") ? [] : [`<script src="lib/crdt-fields.js"></script>`, `<script src="lib/sync-merge.js"></script>`]), `<script src="js/sync.js"></script>`); // js/sync.js needs the pure merge first
   if (extras.syncHttp && !has("js/trellis-sync-http.js")) after.push(`<script src="js/trellis-sync-http.js"></script>`);
   if (target !== "web") after.push(`<script src="js/platform.js"></script>`);
   if (after.length) {

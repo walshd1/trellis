@@ -24,7 +24,8 @@ ok("CR-01 a local save stamps exactly the fields it changed with one HLC, plus \
   const t = { id: "t", title: "a", notes: "n", tags: [], updatedAt: 1, v: 2 };
   d.Store.withOrigin("load", () => d.Store.replaceAll({ tasks: { t } }));
   t.title = "b"; t.tags.push("x"); d.Store.put("tasks", t);
-  assert.deepStrictEqual(Object.keys(t._clk).sort(), ["@", "tags", "title"], "only the changed fields (the load baseline)");
+  assert.deepStrictEqual(Object.keys(t._clk).filter(k => !SM.CF.parseKey(k)).sort(), ["@", "tags", "title"], "only the changed fields (the load baseline)");
+  assert.deepStrictEqual(Object.keys(t._clk).filter(k => SM.CF.parseKey(k)).map(k => k.replace(/\..*/, ".")).sort(), ["tags$", "tags."], "tags (a set) also gets its item clock and digest (CRDT step 2)");
   assert.strictEqual(t._clk.title, t._clk.tags); assert.ok(H.valid(t._clk.title)); assert.strictEqual(H.decode(t._clk.title).node, d.c.node);
   assert.strictEqual(t._clk["@"], t.updatedAt); assert.ok(SM.clkOf(t), "current clocks");
   assert.deepStrictEqual(d.persisted[0]._clk, t._clk, "PERSIST (after CRDT) writes the record with its clocks");

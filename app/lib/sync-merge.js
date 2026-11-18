@@ -15,6 +15,10 @@
  *                                          pick / pickPage (the whole-record rule); clkOf, cleanClk, validClock, clampClock */
 "use strict";
 const TrellisSyncMerge = (() => {
+  // CRDT step 2: nested arrays merged per item (lib/crdt-fields.js: a global loaded right before this file in the page, a
+  // CommonJS module next to it in Node and in the server's vendor/)
+  // @ts-ignore: neither name is known to the type check of this module
+  const CF = (typeof TrellisCrdtFields === "object" && TrellisCrdtFields) || require("./crdt-fields.js");
   const FORMAT = "trellis-sync", VERSION = 1;
   const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns",
     // js/org-extra.js: workspaces, label/tag details, tag order, Inbox sections, Forecast tag, holiday calendar
@@ -102,9 +106,12 @@ const TrellisSyncMerge = (() => {
      than MAX_CLK_KEYS keys is dropped (the record merges by the whole-record rule); an entry whose key is not a plain field
      name (prototype keys, longer than MAX_CLK_KEY_LEN) or whose value is not an HLC is dropped; an HLC more than SKEW_MS
      ahead of now is clamped to now (counter 0, same node), like every other time (clampFuture); "@" must be a finite
-     number >= 0 and is clamped like updatedAt, so a clamped record keeps a matching "@". */
+     number >= 0 and is clamped like updatedAt, so a clamped record keeps a matching "@".
+     CRDT step 2 (lib/crdt-fields.js): keys with ".", "#", "$" or "^" are family entries of a nested array ("steps.<id>",
+     "steps^", "steps$"); they must match CF's strict pattern and value grammar (CF.cleanEntry), else they are dropped; at
+     most CF.MAX_TOMBS tombstones per field are kept (CF.capTombs, newest first). */
   const CLK_RE = /^[0-9a-z]{13}[0-9a-z]{1,16}$/;
-  const MAX_CLK_KEYS = 256, MAX_CLK_KEY_LEN = 64;
+  const MAX_CLK_KEYS = CF.MAX_CLK_KEYS, MAX_CLK_KEY_LEN = 64;
   const validClock = h => typeof h === "string" && h.length <= 29 && CLK_RE.test(h);
   /** An HLC more than SKEW_MS ahead of now as now (counter 0, same node; lib/hlc.js clamp). */
   function clampClock(h, now) {
@@ -119,10 +126,15 @@ const TrellisSyncMerge = (() => {
     for (const k of ks) {
       const v = c[k]; let nv;
       if (k === "@") nv = typeof v === "number" && isFinite(v) && v >= 0 ? clampTime(v, now) : undefined;
-      else nv = UNSAFE_KEY(k) || k.length > MAX_CLK_KEY_LEN || !validClock(v) ? undefined : clampClock(v, now);
+      else {
+        const p = CF.parseKey(k); // a family entry of a nested array (lib/crdt-fields.js), a malformed one (false), or a field
+        if (p === false) nv = undefined;
+        else if (p) nv = CF.cleanEntry(p, v, (/** @type {string} */ h) => clampClock(h, now));
+        else nv = UNSAFE_KEY(k) || k.length > MAX_CLK_KEY_LEN || !validClock(v) ? undefined : clampClock(v, now);
+      }
       if (nv !== v) { o = o || Object.assign({}, c); if (nv === undefined) delete o[k]; else o[k] = nv; }
     }
-    return o || c;
+    return CF.capTombs(o || c);
   }
   /** The record's clocks when they are current ("@" = updatedAt), else null (no clocks, or stale: see above). */
   function clkOf(r) {
@@ -155,19 +167,28 @@ const TrellisSyncMerge = (() => {
     const val = (r, k) => (Object.prototype.hasOwnProperty.call(r, k) ? J(r[k]) : ABSENT);
     const out = clone(base);
     const blockMerged = coll === "pages" && base !== x && base !== y;
+    // CRDT step 2: nested arrays merge per item (CF.mergeField); fam = the result's family entries ("steps.<id>", …)
+    const gx = CF.groups(cx), gy = CF.groups(cy); /** @type {Record<string, string>} */ const fam = {};
+    const side = (/** @type {string} */ a, /** @type {string} */ b) => (ox !== oy ? (ox > oy ? "x" : "y") : a >= b ? "x" : "y");
     const keys = new Set(Object.keys(x)); Object.keys(y).forEach(k => keys.add(k));
     keys.forEach(k => {
-      if (CLOCK_SKIP[k] || UNSAFE_KEY(k) || (coll === "pages" && (k === "blk" || (k === "body" && blockMerged)))) return;
+      if (CLOCK_SKIP[k] || UNSAFE_KEY(k) || (coll === "pages" && k === "blk")) return;
+      const kind = CF.kindOf(coll, k);
+      if (kind) { const r = CF.mergeField(coll, k, x, y, gx, gy, side); if (r) { if (r.value === undefined) delete out[k]; else out[k] = clone(r.value); Object.assign(fam, r.entries); return; } }
+      if (coll === "pages" && k === "body" && blockMerged) return; // the block-merged body of pickPage
       const a = typeof cx[k] === "string" ? cx[k] : "", b = typeof cy[k] === "string" ? cy[k] : "";
-      const vx = val(x, k), vy = val(y, k); let src;
+      const vx = val(x, k), vy = val(y, k); let src = null;
       if (a !== b) src = a > b ? x : y;
-      else if (vx === vy) return; // the same value (base has it)
-      else src = ox !== oy ? (ox > oy ? x : y) : vx >= vy ? x : y;
+      else if (vx !== vy) src = ox !== oy ? (ox > oy ? x : y) : vx >= vy ? x : y;
+      // a family field merged as one value: its entries follow the value (equal values: the copy they describe)
+      if (kind) Object.assign(fam, familyOf(k, src || familySide(k, x, y, cx, cy, gx, gy, side), x, cx, cy, gx, gy));
+      if (!src) return; // the same value (base has it)
       if (!Object.prototype.hasOwnProperty.call(src, k)) delete out[k]; else out[k] = clone(src[k]);
     });
     if (coll === "pages" && (x.blk || y.blk)) out.blk = mergeBlk(x.blk, y.blk);
     const clk = {};
-    new Set([...Object.keys(cx), ...Object.keys(cy)]).forEach(k => { if (k === "@") return; const a = validClock(cx[k]) ? cx[k] : "", b = validClock(cy[k]) ? cy[k] : ""; const m = a >= b ? a : b; if (m) clk[k] = m; });
+    new Set([...Object.keys(cx), ...Object.keys(cy)]).forEach(k => { if (k === "@" || CF.parseKey(k) !== null) return; const a = validClock(cx[k]) ? cx[k] : "", b = validClock(cy[k]) ? cy[k] : ""; const m = a >= b ? a : b; if (m) clk[k] = m; });
+    Object.assign(clk, fam); CF.fit(clk);
     /* Older clients pick whole records by operation time (pick), so the merged copy must be what they pick too, or a
        group with an older client never settles (it keeps an input; with encrypted sync it even writes it back):
        - the result is the copy whose operation time is strictly newer (same fields apart from updatedAt and tracked time,
@@ -176,7 +197,7 @@ const TrellisSyncMerge = (() => {
        - otherwise (a real merge, or the result is the copy with the older operation time: a device with a slow clock
          edited it): the result with updatedAt 1 ms past both copies' operation times.
        Merging the result again with either copy then returns it unchanged. */
-    const sig = (r, c) => { const o = {}; Object.keys(r).sort().forEach(k => { if (!CLOCK_SKIP[k] || k === "deletedAt") o[k] = r[k]; }); const cc = {}; Object.keys(c).sort().forEach(k => { if (k !== "@" && validClock(c[k])) cc[k] = c[k]; }); return J0([o, cc]); };
+    const sig = (r, c) => { const o = {}; Object.keys(r).sort().forEach(k => { if (!CLOCK_SKIP[k] || k === "deletedAt") o[k] = r[k]; }); const cc = {}; Object.keys(c).sort().forEach(k => { if (k !== "@" && typeof c[k] === "string" && (CF.parseKey(k) || validClock(c[k]))) cc[k] = c[k]; }); return J0([o, cc]); };
     const so = sig(out, clk), sx = sig(x, cx), sy = sig(y, cy);
     if (so === sx && so === sy) return base;
     if (so === sx && ox > oy) return x;
@@ -184,6 +205,18 @@ const TrellisSyncMerge = (() => {
     out.updatedAt = Math.max(ox, oy) + 1;
     clk["@"] = out.updatedAt; out._clk = clk;
     return out;
+  }
+  /** Field k's family entries in the clocks of copy src (x or y). */
+  function familyOf(k, src, x, cx, cy, gx, gy) {
+    const g = (src === x ? gx : gy).get(k); const c = src === x ? cx : cy; const o = {};
+    if (g) g.keys.forEach(e => { if (typeof c[e] === "string") o[e] = c[e]; });
+    return o;
+  }
+  /** Equal values and field clocks: the copy whose family entries describe the value, else the tie rule on the entries. */
+  function familySide(k, x, y, cx, cy, gx, gy, side) {
+    const dx = CF.described(gx.get(k), x[k]), dy = CF.described(gy.get(k), y[k]);
+    if (dx !== dy) return dx ? x : y;
+    return side(J0(familyOf(k, x, x, cx, cy, gx, gy)), J0(familyOf(k, y, x, cx, cy, gx, gy))) === "x" ? x : y;
   }
   function clampSetting(v, now) {
     const item = x => (x && typeof x === "object" && !Array.isArray(x) && num(x.updatedAt) > now + SKEW_MS ? Object.assign({}, x, { updatedAt: now }) : x);
@@ -536,6 +569,6 @@ const TrellisSyncMerge = (() => {
 
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, DATE_KEYS, skippedKeys, TTL, SKEW_MS, MAX_DEPTH, pruneDeep, clone, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
     validSnapshot, UNSAFE_KEY, dropProtoKeys, clampFuture, opTime, liveSurvives, pick, withTime, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
-    pickRecord, clkOf, cleanClk, validClock, clampClock, CLOCK_SKIP, MAX_CLK_KEYS, MAX_CLK_KEY_LEN };
+    pickRecord, clkOf, cleanClk, validClock, clampClock, CLOCK_SKIP, MAX_CLK_KEYS, MAX_CLK_KEY_LEN, CF };
 })();
 if (typeof module === "object" && module) module.exports = TrellisSyncMerge;

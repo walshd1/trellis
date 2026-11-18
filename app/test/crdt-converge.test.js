@@ -16,6 +16,9 @@ const assert = require("node:assert");
 const path = require("node:path");
 const fs = require("node:fs");
 const SM = require("../lib/sync-merge.js");
+const CF = SM.CF;
+/** Fields merged per item or block (CRDT step 2): the oracle follows each item. */
+const FAM = (coll, f) => !!CF.kindOf(coll, f) && CF.kindOf(coll, f) !== "log";
 const OLD = require("./fixtures/sync-merge-pre-crdt.js");
 const C = require("../js/crdt.js");
 const H = require("../lib/hlc.js");
@@ -39,7 +42,7 @@ const emptySnap = () => ({ format: "trellis-sync", version: 1, deviceId: "server
 
 /** One simulated world: devices, the server copy, the sync folder, the clock, the oracle. */
 function World(seed, kinds) {
-  const R = rng(seed); const W = { T: T0, srv: emptySnap(), files: {}, devices: [], tainted: new Set(), writes: new Map(), n: 0, stats: { syncs: 0, edits: 0, merged: 0 } };
+  const R = rng(seed); const W = { T: T0, srv: emptySnap(), files: {}, devices: [], tainted: new Set(), writes: new Map(), items: new Map(), n: 0, stats: { syncs: 0, edits: 0, merged: 0 } };
   const int = (a, b) => a + Math.floor(R() * (b - a + 1)); const pick = a => a[Math.floor(R() * a.length)];
   W.R = R; W.int = int; W.pick = pick;
   kinds.forEach((kind, i) => {
@@ -55,19 +58,42 @@ function World(seed, kinds) {
     W.devices.push(D);
   });
   const key = (c, id) => c + "/" + id;
-  /** Record what a write did, for the oracle. */
-  function noteWrite(D, coll, rec, fields, before) {
+  /** One item's (or block's) history for the oracle: puts {h, v} and removals (the clock of the version they saw). */
+  const itemLog = (k, f, ik) => { const kf = k + "|" + f; let m = W.items.get(kf); if (!m) W.items.set(kf, (m = new Map())); let l = m.get(ik); if (!l) m.set(ik, (l = { puts: [], dels: [] })); return l; };
+  /** Record what a write did, for the oracle. prev: the record before the write (null: created). */
+  function noteWrite(D, coll, rec, fields, prev) {
     const k = key(coll, rec.id);
     if (D.old) { W.tainted.add(k); return; }
     let w = W.writes.get(k); if (!w) W.writes.set(k, (w = {}));
+    const before = (prev && prev._clk) || {};
     fields.forEach(f => {
-      const h = rec._clk && rec._clk[f]; if (before && before[f] === h) return; // the value did not change: no write
+      if (FAM(coll, f)) { // CRDT step 2: per item (lib/crdt-fields.js state: key -> {v, c, tomb})
+        if (W.tainted.has(k)) return;
+        const b = prev && prev[f] !== undefined ? CF.state(coll, f, prev) : new Map(), a = CF.state(coll, f, rec);
+        assert.ok(b && a, k + "." + f + ": a new device's copy is described by its entries (before " + !!b + ", after " + !!a + ")");
+        a.forEach((x, ik) => { if (x.tomb) return; const y = b.get(ik); if (!y || y.tomb || y.c !== x.c) { assert.ok(H.valid(x.c), "item stamped"); itemLog(k, f, ik).puts.push({ h: x.c, v: x.v }); } });
+        b.forEach((y, ik) => { if (y.tomb) return; const x = a.get(ik); if (!x || x.tomb) itemLog(k, f, ik).dels.push(y.c); });
+        return;
+      }
+      const h = rec._clk && rec._clk[f]; if (before[f] === h) return; // the value did not change: no write
       assert.ok(H.valid(h), "stamped " + f); if (!w[f] || h > w[f].h) w[f] = { h, v: rec[f] === undefined ? undefined : clone(rec[f]) };
     });
   }
-  const value = (coll, f) => {
+  const TAGS = ["x0", "x1", "x2", "x3", "x4", "x5"];
+  /** A checklist edit: add, remove, edit, tick or move one step (items keep their ids). */
+  const stepsEdit = cur => {
+    const a = clone(cur || []); const r = R();
+    if (!a.length || r < 0.3) a.splice(int(0, a.length), 0, { id: "s" + (++W.n), text: "step-" + W.n, done: false });
+    else if (r < 0.5) a.splice(int(0, a.length - 1), 1);
+    else if (r < 0.65) a[int(0, a.length - 1)].text = "step-" + (++W.n);
+    else if (r < 0.85) { const s = a[int(0, a.length - 1)]; s.done = !s.done; }
+    else { const s = a.splice(int(0, a.length - 1), 1)[0]; a.splice(int(0, a.length), 0, s); }
+    return a;
+  };
+  const value = (coll, f, cur) => {
+    if (f === "steps") return stepsEdit(cur);
+    if (f === "tags") { const t = new Set(cur || []); const x = pick(TAGS); if (t.has(x)) t.delete(x); else t.add(x); if (R() < 0.3) t.add(pick(TAGS)); return [...t]; } // an add-wins set
     if (R() < 0.08) return undefined; // a removed field
-    if (f === "tags" || f === "steps") return Array.from({ length: int(0, 3) }, () => "x" + int(0, 9));
     if (f === "priority") return int(0, 3);
     return f + "-" + (++W.n);
   };
@@ -77,7 +103,7 @@ function World(seed, kinds) {
       const id = coll[0] + (++W.n) + D.name; const rec = { id, createdAt: D.now() };
       FIELDS[coll].slice(0, 2).forEach(f => { rec[f] = f + "-" + (++W.n); });
       D.Store.put(coll, rec); W.stats.edits++;
-      noteWrite(D, coll, rec, Object.keys(rec).filter(f => !SM.CLOCK_SKIP[f]));
+      noteWrite(D, coll, rec, Object.keys(rec).filter(f => !SM.CLOCK_SKIP[f]), null);
       return;
     }
     const id = pick(ids); const rec = D.Store.get(coll, id);
@@ -86,10 +112,10 @@ function World(seed, kinds) {
     if (r < 0.23) { D.Store.delete(coll, { id, deletedAt: D.now() }); W.tainted.add(key(coll, id)); return; } // purge
     if (rec.deletedAt) return;
     const fs = R() < 0.25 ? [pick(FIELDS[coll]), pick(FIELDS[coll])] : [pick(FIELDS[coll])];
-    const before = Object.assign({}, rec._clk || {});
-    fs.forEach(f => { const v = value(coll, f); if (v === undefined) delete rec[f]; else rec[f] = v; });
+    const prev = clone(rec);
+    fs.forEach(f => { const v = value(coll, f, rec[f]); if (v === undefined) delete rec[f]; else rec[f] = v; });
     D.Store.put(coll, rec); W.stats.edits++;
-    noteWrite(D, coll, rec, [...new Set(fs)], before);
+    noteWrite(D, coll, rec, [...new Set(fs)], prev);
   });
   const state = D => ({ tasks: D.Store.all("tasks"), projects: D.Store.all("projects"), pages: D.Store.all("pages"), settings: D.S.settings });
   function build(D) { const r = D.lib.buildSnapshotFrom(state(D), D.m, D.now()); Object.assign(D.m, r.meta); return r.snapshot; }
@@ -147,6 +173,18 @@ function run(seed, kinds, modes, checkLost) {
       if (W.tainted.has(k)) continue; const [c, id] = k.split("/"); const rec = fin[c][id];
       assert.ok(rec, `seed ${seed}: ${k} exists`);
       for (const f of Object.keys(w)) { assert.strictEqual(stable(rec[f]), stable(w[f].v), `seed ${seed}: ${k}.${f} = its newest write (no lost edit)`); checked++; }
+    }
+    // items and blocks: kept iff no removal saw their newest version (add-wins), with that version's content
+    for (const [kf, items] of W.items) {
+      const [k, f] = kf.split("|"); if (W.tainted.has(k)) continue; const [c, id] = k.split("/"); const rec = fin[c][id];
+      assert.ok(rec, `seed ${seed}: ${k} exists`); const st = CF.state(c, f, rec); assert.ok(st, `seed ${seed}: ${k}.${f} is described at the end`);
+      items.forEach((l, ik) => {
+        if (!l.puts.length) return;
+        const P = l.puts.reduce((m, p) => (p.h > m.h ? p : m)); const want = l.dels.every(s => s < P.h); const got = st.get(ik);
+        assert.strictEqual(!!got && !got.tomb, want, `seed ${seed}: ${k}.${f} item ${ik} ${want ? "kept (a concurrent add or edit wins)" : "removed"}`);
+        if (want) assert.strictEqual(got.v, P.v, `seed ${seed}: ${k}.${f} item ${ik} = its newest version`);
+        checked++;
+      });
     }
   }
   return { rounds, checked, edits: W.stats.edits, syncs: W.stats.syncs };
