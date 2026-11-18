@@ -151,7 +151,47 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
   - Replace the three temporary `S.tasks` swaps with `Store.withView(filter, fn)` or explicit task lists.
   - Do it with a feature flag for one PR, then remove the flag.
   - Suites: `org-extra`, `wave5-big`, `wave5-data`, sync suites, `ui-plane`, and server `workspaces.test.js`.
+  - **Status and what steps 1.3-1.4 taught (read before starting 1.5).**
+    - Done: `Store.put` / `Store.delete` are the write funnel (interceptors → place in `S` for saves → listeners by
+      priority); core.js's storage adapter is the PERSIST listener and `scheduleRender` after saves the RENDER listener;
+      `persist*` are compat shims; every persist-chain wrapper and the workspace stamping (`stampNew`, `isoApplying`) are
+      Store hooks. Placing a saved record goes through one function, `Store.bind(() => S)` → `getState()[coll][id] = rec`:
+      in 1.5 point it at the canonical map and let a listener update the visible view.
+    - Writes that still bypass the funnel and must go through it before views can be derived (do 1.7 first, or as part
+      of 1.5): `saveTaskSoon` places the task in `S.tasks` at once and saves 450 ms later (the claude.ai db's live
+      snapshots keep that local copy via `keepLocal`; a view must show the unsaved copy too); 22 direct
+      `S.tasks|projects|pages[id] =` writes (applySnapshot, migrateIfNeeded and the restores place records, then call
+      `persist*`); 31 whole-collection replacements (`initBackend` load and `store.subscribe` live snapshots, the three
+      restores, the sandbox), which today org-extra only notices by object identity (`adoptColl` / `seen[name]`) on the
+      next `normalizeAll` (render, renderBody, settings write, applySnapshot). They need `Store.replaceAll(state, {origin})`.
+    - Visibility today is maintained from five places: the Store change listener (a written record), the settings
+      interceptor (`normalizeAll` before a settings write), the `render` / `renderBody` / `applySnapshot` wrappers
+      (`normalizeAll`), `switchWs`, and `wsAllScope` (which also defers renders). A view maintained from change events
+      replaces the first three only once every write and replacement is an event.
+    - The three temporary `S.tasks` swaps (org-extra.js `view` around the inbox/sectioned renderers, ui-plane.js inbox)
+      also capture saves: a `saveTask` during such a render places the record in the temporary object (unchanged from
+      before 1.3). Bind placing to the canonical map before removing the swaps.
+    - `settings.areas` is the same problem in miniature (managed array + `toJSON` + `hiddenAreas`, `normAreas`); the
+      wave5-big own-settings object (`OWN.obj`, `sharedSettingsJSON` toJSON) is a second settings view that depends on
+      `S.settings` identity. Both are settings, not records: keep them out of the first 1.5 PR.
+    - Interceptor order matters where several touch settings: redteam clean (INTERCEPT − 5) → wave5-big `ensureOwnObj`
+      (− 1) → org-extra `normalizeAll` (INTERCEPT), the order the old wrappers ran in (outermost = last loaded ran first).
+      OBSERVE listeners run in load order, so wave5-big's own-settings capture precedes wave9-pages' migration.
+    - Listeners run synchronously inside the put, nested writes from a listener dispatch nested change sets (W9P's
+      migration writes pages and settings from a settings listener), and nothing batches yet. A derived view updated
+      from events must cope with nested change sets and with `Store.batch` placing records before it stores them.
+    - The sync snapshot (`syncLiveState` → `wsFullState`) is still wrapped by wave9-pages (flush pages first) and
+      wave5-big (isolated workspaces); `Store.snapshot({allWorkspaces})` has to keep both behaviours.
 - **1.6 Settings key-level events (M).** `saveSettings` diffs top-level keys against the last committed copy and emits `{coll:"settings", keys}`. Sync's `settingsTrack`/`settingsMeta` is fed from the events instead of recomputed in `buildSnapshot`.
+  - **Not started; why it is not a behaviour-neutral step** (found while doing 1.3/1.4). `buildSnapshotFrom` stamps a
+    changed key with the time of the *sync* (`now`, when its hash differs from `settingsTrack`), and also records
+    settings tombstones for removed list items at that moment. Feeding `settingsMeta` from change events would stamp
+    the time of the *edit*, which changes which side wins a conflict, and it would miss the direct `S.settings.k = v`
+    writes that are never followed by `saveSettings` (the hash comparison catches them today). `buildSnapshotFrom` is
+    also vendored to the server. So: (a) first add `op.keys` to settings ops (the diff against the last committed
+    per-key JSON; settings can be large, e.g. `log`, so compute it lazily or only while a listener asks for it), with
+    no consumer; (b) ratchet the direct settings writes (1.7); (c) then switch `settingsMeta` to event times as a
+    deliberate sync-format decision with its own tests (track-sync, sync.test.js, server merge tests).
 - **1.7 Ratchet direct writes (S, then ongoing).** Route the 15+8+1 direct record writes and the 31 collection replacements through `Store.put` / `Store.replaceAll({origin})`, and lower the baseline.
 
 **Phase 2: hooks instead of wrap chains for the UI**
