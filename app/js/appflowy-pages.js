@@ -64,7 +64,11 @@ const AppflowyPages = (() => {
   const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 400); };
   const touch = p => { p.updatedAt = Math.max(Date.now(), (p.updatedAt || 0) + 1); };
   /** Copy-on-write so the settings map always holds fresh objects (sync hashes compare JSON, so in place would also work). */
-  function put(p, soon) { ensureMap(); touch(p); Store.place("pages", p); if (soon) { persistSoon(); if (typeof renderSide === "function") sideSoon(); } else persistNow(); return p; }
+  /** Write a page now through the Store (js/wave9-pages.js W9P.save: block stamps, Store.put), or place it and write it
+   *  400 ms later (soon: typing); without W9P (test harnesses) the page is placed and the settings are saved. */
+  function put(p, soon) { ensureMap(); touch(p); Store.place("pages", p); if (soon) { persistSoon(); if (typeof renderSide === "function") sideSoon(); } else { if (w9p()) W9P.save(p); persistNow(); } return p; }
+  /** A page changed together with another one (a trashed child, a re-ordered sibling): written now through the Store. */
+  const putAlso = k => { if (w9p()) W9P.save(k); };
   const sideSoon = (() => { let t = null; return () => { clearTimeout(t); t = setTimeout(() => { try { renderSide(); } catch (e) {} }, 250); }; })();
 
   function create(f = {}) {
@@ -79,13 +83,13 @@ const AppflowyPages = (() => {
   function trash(id) {
     const p = get(id); if (!p || p.deletedAt) return 0; const now = Date.now();
     const kids = descendants(id).filter(k => !k.deletedAt);
-    kids.forEach(k => { k.deletedAt = now; k.trashedWith = id; touch(k); });
+    kids.forEach(k => { k.deletedAt = now; k.trashedWith = id; touch(k); putAlso(k); });
     p.deletedAt = now; delete p.trashedWith; put(p);
     return 1 + kids.length;
   }
   function restore(id) {
     const p = get(id); if (!p || !p.deletedAt) return 0;
-    vals().forEach(k => { if (k && k.trashedWith === id) { k.deletedAt = null; delete k.trashedWith; touch(k); } });
+    vals().forEach(k => { if (k && k.trashedWith === id) { k.deletedAt = null; delete k.trashedWith; touch(k); putAlso(k); } });
     p.deletedAt = null; delete p.trashedWith;
     if (p.parentId && (!get(p.parentId) || get(p.parentId).deletedAt)) p.parentId = null; // its parent is gone: back to the top level
     put(p); return 1;
@@ -94,9 +98,10 @@ const AppflowyPages = (() => {
     const m = ensureMap(); const p = m[id]; if (!p) return 0; let n = 0;
     // never trashed (wave 11): stamp its tombstone past the merge's delete window, like core.js purgeTask, so it travels
     if (!p.deletedAt && typeof purgeStamp === "function") { try { const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null; const tb = TS && TS.meta.get("tombstones", {}); if (TS) TS.meta.set("tombstones", Object.assign({}, tb, { [id]: Math.max((tb && tb[id]) || 0, purgeStamp(p)) })); } catch (e) { /* storage unavailable */ } }
-    vals().forEach(k => { if (k && (k.trashedWith === id || (k.parentId === id && k.deletedAt))) { delete m[k.id]; n++; } });
-    vals().forEach(k => { if (k && k.parentId === id) { k.parentId = null; touch(k); } });
-    delete m[id]; persistNow(); return n + 1;
+    const gone = k => { if (w9p()) W9P.remove(k.id, now); else delete m[k.id]; }; const now = Date.now(); // js/store.js drops it (+ tombstone)
+    vals().forEach(k => { if (k && (k.trashedWith === id || (k.parentId === id && k.deletedAt))) { gone(k); n++; } });
+    vals().forEach(k => { if (k && k.parentId === id) { k.parentId = null; touch(k); putAlso(k); } });
+    gone(p); persistNow(); return n + 1;
   }
   /** Move a page under another page (null = top level) at index; refuses cycles. */
   function move(id, parentId, index) {
@@ -104,13 +109,15 @@ const AppflowyPages = (() => {
     if (parentId === id || (parentId && descendants(id).some(d => d.id === parentId))) return false;
     const par = parentId ? get(parentId) : null; if (parentId && !par) return false;
     const sibs = children(parentId).filter(s => s.id !== id); const at = Math.max(0, Math.min(sibs.length, index == null ? sibs.length : index));
-    sibs.splice(at, 0, p); sibs.forEach((s, i) => { if (s.order !== i + 1 || s === p) { s.order = i + 1; if (s !== p) touch(s); } });
-    p.parentId = parentId; if (par) { const w = wsOf(par); if (w === DEF) delete p.workspaceId; else p.workspaceId = w; descendants(id).forEach(d => { if (w === DEF) delete d.workspaceId; else d.workspaceId = w; touch(d); }); }
+    const moved = [];
+    sibs.splice(at, 0, p); sibs.forEach((s, i) => { if (s.order !== i + 1 || s === p) { s.order = i + 1; if (s !== p) { touch(s); moved.push(s); } } });
+    p.parentId = parentId; if (par) { const w = wsOf(par); if (w === DEF) delete p.workspaceId; else p.workspaceId = w; descendants(id).forEach(d => { if (w === DEF) delete d.workspaceId; else d.workspaceId = w; touch(d); moved.push(d); }); }
+    moved.forEach(putAlso);
     put(p); return true;
   }
   function moveWs(id, ws) {
     const p = get(id); if (!p) return; const set = x => { if (!ws || ws === DEF) delete x.workspaceId; else x.workspaceId = ws; touch(x); };
-    descendants(id).forEach(set); set(p); if (p.parentId && get(p.parentId) && wsOf(get(p.parentId)) !== (ws || DEF)) p.parentId = null; put(p);
+    descendants(id).forEach(d => { set(d); putAlso(d); }); set(p); if (p.parentId && get(p.parentId) && wsOf(get(p.parentId)) !== (ws || DEF)) p.parentId = null; put(p);
   }
   function duplicate(id) {
     const p = get(id); if (!p) return null;

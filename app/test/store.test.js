@@ -228,4 +228,36 @@ ok("ST-16 applyRemote: one remote change set; puts placed as they are (touch fal
   assert.strictEqual(Store.applyRemote([]), 0); assert.strictEqual(got.length, 2);
 });
 
+ok("ST-17 committed JSON per record: prev on later commits, lazy fields, dirty / committed, kept across replaces", Store => {
+  const S = { settings: {} }; Store.bind(() => S); Store.expose(S);
+  const ops = []; Store.on("change", cs => cs.ops.forEach(o => ops.push(o)));
+  const t = { id: "a", title: "x", tags: [] };
+  Store.put("tasks", t, { touch: false, place: true });
+  assert.strictEqual(ops[0].prev, undefined, "first commit: no prev");
+  assert.deepStrictEqual(ops[0].fields, ["id", "title", "tags"], "first commit: every key");
+  assert.ok(!Object.keys(ops[0]).includes("fields"), "fields is a lazy, non-enumerable getter");
+  assert.strictEqual(Store.committed("tasks", "a"), JSON.stringify(t)); assert.ok(!Store.dirty("tasks", t));
+  t.title = "y"; t.tags.push("k"); delete t.id; t.id = "a"; t.extra = 1; // in place, then saved
+  assert.ok(Store.dirty("tasks", t));
+  Store.put("tasks", t, { touch: false });
+  assert.strictEqual(ops[1].prev, '{"id":"a","title":"x","tags":[]}');
+  t.title = "changed after the commit"; // the op's fields describe the record as committed, not as it is now
+  assert.deepStrictEqual(ops[1].fields.slice().sort(), ["extra", "tags", "title"]);
+  delete t.extra; Store.put("tasks", t, { touch: false }); assert.deepStrictEqual(ops[2].fields.sort(), ["extra", "title"], "a removed key is a changed field");
+  Store.delete("tasks", { id: "a", deletedAt: 3 });
+  assert.strictEqual(ops[3].fields, null); assert.ok(ops[3].prev); assert.strictEqual(Store.committed("tasks", "a"), undefined);
+  assert.deepStrictEqual(Store.committedIds("tasks"), []);
+  // place writes nothing: not committed; a replace keeps what is known about records that stayed the same object
+  const b = { id: "b" }, c = { id: "c" }; Store.put("tasks", b, { touch: false, place: true }); Store.place("tasks", c);
+  assert.strictEqual(Store.committed("tasks", "c"), undefined); assert.ok(Store.dirty("tasks", c));
+  Store.replaceAll({ tasks: { b, d: { id: "d" } } });
+  assert.strictEqual(Store.committed("tasks", "b"), '{"id":"b"}'); assert.strictEqual(Store.committed("tasks", "d"), undefined, "lazy: a loaded task is recorded on its first commit");
+  Store.replaceAll({ tasks: { b: { id: "b" } } }); assert.strictEqual(Store.committed("tasks", "b"), undefined, "a different object: unknown");
+  // commitAtLoad: the collection's records are recorded now and at every replace
+  Store.place("pages", { id: "g", body: "x" }); Store.commitAtLoad("pages");
+  assert.strictEqual(Store.committed("pages", "g"), '{"id":"g","body":"x"}');
+  Store.replaceAll({ pages: { h: { id: "h", body: "y" } } }); assert.deepStrictEqual(Store.committedIds("pages"), ["h"]);
+  Store.note({ coll: "pages", rec: { id: "h", body: "z" } }); assert.strictEqual(ops[ops.length - 1].prev, '{"id":"h","body":"y"}', "Store.note commits too");
+});
+
 console.log(`store.test.js: ${n} checks passed`);

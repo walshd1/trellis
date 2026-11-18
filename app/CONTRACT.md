@@ -72,7 +72,7 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   `op.kind === "put"` / skip `"replace"`. Never assign `S.tasks` / `S.projects` / `S.pages` / `S.settings` or
   `S.tasks[id]` directly (app/test/arch.test.js counts both).
 - **State and views (step 1.5).** The Store holds the canonical maps of every workspace's records: `Store.get(coll, id)`,
-  `Store.has`, `Store.all(coll)` (the map: read it, do not write into it, except js/wave9-pages.js's page flush model),
+  `Store.has`, `Store.all(coll)` (the map: read it, never add or delete keys in it; pages are written with `W9P.save` / `W9P.remove`),
   `Store.records(coll)` (array), `Store.state()` (`{tasks, projects, pages, settings}`, live; the storage backends'
   `getState` / `current`) and `Store.snapshot()` (plain copies: sync). `S.tasks` / `S.projects` / `S.pages` are accessors
   (`Store.expose(S)` in core.js) for `Store.view(coll)`: with no filter the view is the canonical map; with
@@ -106,6 +106,16 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   and the others still run. `changeSet = {seq, origin, origins, at, ops}`; `op = {coll, id, kind: "put"|"delete", rec, ts,
   touch, stored}` (`rec` is the live record, the `{id, deletedAt}` stub for deletes, `S.settings` for settings; `stored`:
   reported with `Store.note`). Use `Store.from(changeSet, ...origins)` to test the origin chain.
+- **Committed JSON and changed fields.** The Store keeps the JSON of each record as last committed (a put, a delete,
+  `Store.note`): recorded on the record's first commit in the session, or at load for a collection registered with
+  `Store.commitAtLoad(coll)` (pages: js/wave9-pages.js). A replace keeps the entries of records that are still the same
+  object. Every record op carries `prev` (that JSON before this commit; absent on a first commit) and `fields`, a lazy,
+  non-enumerable getter: the top-level keys whose JSON differs between `prev` and the record as committed (every key
+  when there is no `prev`; `null` for a delete). Nothing is diffed unless a listener reads `fields`. Lookups:
+  `Store.committed(coll, id)` (JSON string or `undefined`), `Store.committedIds(coll)`, `Store.dirty(coll, rec)` (the
+  record differs from its committed JSON; never committed counts as dirty). Pages: `W9P.save(page)` stamps the changed
+  blocks against the committed body and calls `Store.put`; `W9P.remove(id)` is `Store.delete`; `W9P.flush()` writes
+  every dirty page (edits other modules made in place) and deletes committed pages that left the collection.
 - `Store.note(op)` reports a write that is already stored (`stored: true`; no PERSIST, nothing placed). Nothing in the app
   calls it any more; it stays for outside code and tests.
 - `Store.batch(fn)`: the writes inside are delivered as **one change set** when the outer batch ends (nested batches join

@@ -33,6 +33,8 @@
  *   Store.expose(obj)               core.js: obj.tasks / projects / pages become accessors for the views
  *   Store.withOrigin(origin, fn)    run fn with an origin (nested calls stack; the innermost names the change set)
  *   Store.batch(fn)                 one change set for all writes inside (nested batches join the outer one)
+ *   Store.committed(coll, id)       the record's JSON as last committed; dirty(coll, rec): differs from it; committedIds(coll);
+ *                                   commitAtLoad(coll): record a collection's records at load too (record ops: prev, lazy fields)
  *   Store.applyRemote(ops)          sync writes: origin "remote" + one batch of put {touch: false, place: true} / delete /
  *                                   settings patch (applySnapshot)
  *   Store.on("change", fn, prio?)   fn(changeSet) after each write / batch, by priority then registration → off()
@@ -50,7 +52,7 @@ const Store = (() => {
   /** @typedef {"local"|"remote"|"sync"|"load"|"migrate"|"restore"|"import"|"sandbox"|"timer"|"system"} Origin */
   /** @typedef {"tasks"|"projects"|"pages"|"settings"} Coll */
   /** @typedef {"tasks"|"projects"|"pages"} RecColl */
-  /** @typedef {{coll: Coll, id?: string, kind: "put"|"delete"|"replace", rec?: any, ts?: number, touch?: boolean, stored?: boolean, origins?: Origin[]}} Op */
+  /** @typedef {{coll: Coll, id?: string, kind: "put"|"delete"|"replace", rec?: any, ts?: number, touch?: boolean, stored?: boolean, origins?: Origin[], prev?: string, fields?: string[] | null}} Op */
   /** @typedef {{seq: number, origin: Origin, origins: Origin[], at: number, ops: Op[]}} ChangeSet */
   /** @typedef {(coll: RecColl, rec: any) => boolean} ViewFilter */
   /** @typedef {{filter: null | Partial<Record<RecColl, (rec: any) => boolean>>, views: Partial<Record<RecColl, any>>}} TempView */
@@ -256,6 +258,7 @@ const Store = (() => {
         if (touch || (opts && opts.place)) place(coll, o.rec);
         else if (own(canon[coll], o.id)) refresh(coll, o.id);
       }
+      track(o);
     }
     commit(o, os);
   }
@@ -270,6 +273,63 @@ const Store = (() => {
   }
   /** @param {RecColl} coll @param {string} id */
   function remove(coll, id) { if (own(canon[coll], id)) delete canon[coll][id]; refresh(coll, id); }
+
+  /* ---------- committed JSON and changed fields (docs/REFACTOR-PLAN.md section 5, "diffing despite in-place mutation") ----
+     Callers mutate a record and then save it, so the Store keeps the JSON of each record as it was last committed (written
+     or reported stored): set when the record is first committed in this session, or at load for the collections that ask
+     for it (Store.commitAtLoad: pages, whose flush diffs every page). A record op carries `prev` (that JSON before this
+     commit; absent on a first commit) and a lazy `fields` getter: the top-level keys whose JSON differs between `prev` and
+     the record as committed (every key when there is no `prev`; null for a delete). Nothing is computed unless a listener
+     reads it; storage and render never do. */
+  /** @type {Record<RecColl, Map<string, string>>} */
+  const committed = { tasks: new Map(), projects: new Map(), pages: new Map() };
+  /** @type {Set<RecColl>} */
+  const eager = new Set();
+  /** @param {any} r @returns {string | undefined} */
+  const J = r => { try { return JSON.stringify(r); } catch (e) { return undefined; } };
+  /** Keys whose JSON differs between two committed JSON strings. @param {string | undefined} a @param {string | undefined} b @returns {string[]} */
+  function diffFields(a, b) {
+    let x = null, y = null; try { x = a ? JSON.parse(a) : null; y = b ? JSON.parse(b) : null; } catch (e) { /* unreadable */ }
+    if (!y || typeof y !== "object") return [];
+    if (!x || typeof x !== "object") return Object.keys(y);
+    const out = []; const ks = Object.keys(y); for (const k of Object.keys(x)) if (!own(y, k)) ks.push(k);
+    for (const k of ks) if (JSON.stringify(x[k]) !== JSON.stringify(y[k])) out.push(k);
+    return out;
+  }
+  /** Record the op's record as committed; give the op prev and the lazy fields. @param {Op} o */
+  function track(o) {
+    const coll = o.coll; if (!isRec(coll) || o.id == null) return;
+    const m = committed[coll]; const prev = m.get(o.id); const del = o.kind === "delete";
+    /** @type {string | undefined} */ let next;
+    if (del) m.delete(o.id); else { next = J(o.rec); if (next === undefined) m.delete(o.id); else m.set(o.id, next); }
+    if (prev !== undefined) o.prev = prev;
+    /** @type {string[] | null | undefined} */ let memo;
+    Object.defineProperty(o, "fields", { configurable: true, enumerable: false, get: () => (memo !== undefined ? memo : (memo = del ? null : diffFields(prev, next))) });
+  }
+  /** A collection was replaced: keep what is known about records that stayed the same objects; record every record of an
+   * eager collection. @param {RecColl} coll @param {Record<string, any>} before */
+  function rebase(coll, before) {
+    const old = committed[coll]; /** @type {Map<string, string>} */ const m = new Map(); const c = canon[coll];
+    for (const id of Object.keys(c)) {
+      const r = c[id]; if (!r || typeof r !== "object") continue;
+      const was = old.get(id);
+      if (was !== undefined && own(before, id) && before[id] === r) m.set(id, was);
+      else if (eager.has(coll)) { const j = J(r); if (j !== undefined) m.set(id, j); }
+    }
+    committed[coll] = m;
+  }
+  /** Record a collection's records at load (and now): a later save knows what each one was. @param {RecColl} coll */
+  function commitAtLoad(coll) {
+    if (!isRec(coll) || eager.has(coll)) return;
+    eager.add(coll); const m = committed[coll];
+    for (const id of Object.keys(canon[coll])) { const r = canon[coll][id]; if (r && typeof r === "object" && !m.has(id)) { const j = J(r); if (j !== undefined) m.set(id, j); } }
+  }
+  /** The record's JSON as last committed (undefined: not committed in this session and not recorded at load). @param {RecColl} coll @param {string} id */
+  const committedJSON = (coll, id) => (isRec(coll) ? committed[coll].get(id) : undefined);
+  /** Ids with a committed JSON (deleted records drop out). @param {RecColl} coll @returns {string[]} */
+  const committedIds = coll => (isRec(coll) ? [...committed[coll].keys()] : []);
+  /** Whether the record differs from its committed JSON (a record never committed counts as changed). @param {RecColl} coll @param {any} rec */
+  const dirty = (coll, rec) => !!rec && rec.id != null && J(rec) !== committedJSON(coll, rec.id);
   const REPLACEABLE = /** @type {Coll[]} */ (["settings", "tasks", "projects", "pages"]);
   /**
    * Replace whole collections (start-up load, a storage backend's live snapshot, restores, the sandbox): state =
@@ -290,7 +350,7 @@ const Store = (() => {
       /** @type {Op} */
       const o = { coll, kind: "replace", rec: next[coll], ts: Date.now(), touch: false, stored: true };
       runInterceptors(o, os);
-      if (isRec(coll)) { canon[coll] = o.rec; rebuild(coll); } else { const st = getState ? getState() : null; if (st) st[coll] = o.rec; }
+      if (isRec(coll)) { const before = canon[coll]; canon[coll] = o.rec; rebuild(coll); rebase(coll, before); } else { const st = getState ? getState() : null; if (st) st[coll] = o.rec; }
       ops.push(o); stats.replaces++;
     }
     batch(() => ops.forEach(o => commit(o, os)));
@@ -326,6 +386,7 @@ const Store = (() => {
     /** @type {Op} */
     const o = { coll: op.coll, id: op.id != null ? op.id : op.rec && op.rec.id, kind: op.kind || "put", rec: op.rec, ts: op.ts || Date.now(), touch: false, stored: true };
     runInterceptors(o, os);
+    if (o.rec || o.kind === "delete") track(o);
     commit(o, os);
   }
   /** @param {() => any} fn */
@@ -362,7 +423,7 @@ const Store = (() => {
    */
   const from = (cs, ...os) => !!cs && Array.isArray(cs.origins) && cs.origins.some(o => os.includes(o));
 
-  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, get, has, all, records, view, setView, refreshView, withView, state, snapshot, collOf, expose,
+  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, committed: committedJSON, committedIds, dirty, commitAtLoad, get, has, all, records, view, setView, refreshView, withView, state, snapshot, collOf, expose,
     withOrigin, batch, on, intercept, note, bind, origin, origins, from, stats };
 })();
 

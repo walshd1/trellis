@@ -6,8 +6,10 @@
  *      every storage backend stores it (js/storage.js putPage / deletePage), sync snapshots carry `pages` (js/sync.js), purged
  *      pages leave record tombstones, the sync server stores and merges them, and js/org-extra.js hides other workspaces'
  *      pages like their tasks (non-enumerable; an isolated workspace syncs its own pages, js/wave5-big.js).
- *      Saving: js/appflowy-pages.js edits the objects in place and calls W9P.flush(), which writes every page whose JSON
- *      changed since it was last stored (deleted keys become deletes + tombstones). When a body changed, the page's `blk`
+ *      Saving: js/appflowy-pages.js writes each changed page through the Store (W9P.save → Store.put; W9P.remove →
+ *      Store.delete + tombstone). W9P.flush() is the safety net for pages other modules change in place: it writes every
+ *      page whose JSON differs from the Store's committed JSON (js/store.js Store.dirty; pages are recorded at load), and a
+ *      page that left the collection without a delete becomes one. When a body changed, the page's `blk`
  *      map records which blocks were added or removed (TrellisSync.stampPageBlocks), so two devices editing different blocks
  *      of one page both keep their edits when the snapshots merge (TrellisSync.mergePageBodies; ` ^id` block ids identify a
  *      block, other blocks are identified by their text; a block rewritten on both sides falls back to the newest whole page).
@@ -211,28 +213,31 @@ const Wave9Pages = (() => {
      ====================================================================== */
   const coll = () => Store.all("pages"); // every workspace's pages (js/store.js canonical map; S.pages is the open workspace's view)
   const recs = () => Object.values(coll()).filter(g => g && g.id);
-  const last = new Map(); // id → JSON of the copy last written to (or loaded from) storage
-  const lastBody = new Map();
-  const remember = g => { try { last.set(g.id, JSON.stringify(g)); lastBody.set(g.id, String(g.body || "")); } catch (e) {} };
-  const forget = id => { last.delete(id); lastBody.delete(id); };
-  let seenColl = null;
-  /** The pages collection replaced wholesale (load, live db snapshot): its contents are what storage holds. */
-  function syncCache() { const c = coll(); if (c === seenColl) return; seenColl = c; last.clear(); lastBody.clear(); recs().forEach(remember); }
-  // page memory: every page write (js/store.js change event from core.js's base persistPage) is what storage now holds
-  Store.on("change", cs => cs.ops.forEach(op => { if (op.coll !== "pages" || !op.rec || !op.id) return; try { if (op.kind === "delete") forget(op.id); else remember(op.rec); } catch (e) { /* */ } }));
-  /** Write every page that changed since it was stored; stamp changed blocks; deleted keys become deletes (+ tombstones). */
+  /* What storage holds is the Store's committed JSON of each page (js/store.js Store.committed; pages are recorded at load,
+     Store.commitAtLoad), so a page changed in place since it was last written is Store.dirty. */
+  Store.commitAtLoad("pages");
+  /** The body of the page as last written ("" for a page never written). */
+  const storedBody = id => { const j = Store.committed("pages", id); if (j === undefined) return ""; try { return String(JSON.parse(j).body || ""); } catch (e) { return ""; } };
+  /** Write one page through the Store (as it is: the caller stamped updatedAt), recording which blocks changed since it was
+   *  last written (TrellisSync.stampPageBlocks). In the sandbox the page is only placed. */
+  function save(g, now) {
+    if (!g || !g.id) return null;
+    if (window.W5B_SANDBOX) { Store.place("pages", g); return g; }
+    const ob = storedBody(g.id);
+    if (TSY() && TSY().stampPageBlocks && ob !== String(g.body || "")) g.blk = TSY().stampPageBlocks(ob, g.body, g.blk, now || Date.now());
+    Store.put("pages", g, { touch: false, place: true });
+    return g;
+  }
+  /** Delete a page (+ a tombstone in the backend). */
+  function remove(id, now) { if (!window.W5B_SANDBOX) Store.delete("pages", { id, deletedAt: now || Date.now() }); }
+  /** Write every page that changed since it was written (Store.dirty: edits made in place by other modules); a page that
+   *  left the collection without a delete becomes one (+ tombstone). Returns the number of writes. */
   function flush() {
     if (window.W5B_SANDBOX) return 0;
-    syncCache(); migrateIfNeeded();
+    migrateIfNeeded();
     const now = Date.now(); const c = coll(); let n = 0;
-    recs().forEach(g => {
-      let j; try { j = JSON.stringify(g); } catch (e) { return; }
-      if (last.get(g.id) === j) return;
-      const ob = lastBody.has(g.id) ? lastBody.get(g.id) : "";
-      if (TSY() && TSY().stampPageBlocks && ob !== String(g.body || "")) g.blk = TSY().stampPageBlocks(ob, g.body, g.blk, now);
-      persistPage(g); n++;
-    });
-    [...last.keys()].forEach(id => { if (!own(c, id)) { persistPage({ id, deletedAt: now }, true); n++; } });
+    recs().forEach(g => { if (Store.dirty("pages", g)) { save(g, now); n++; } });
+    Store.committedIds("pages").forEach(id => { if (!own(c, id)) { remove(id, now); n++; } });
     if (n) W.flushes++;
     return n;
   }
@@ -243,7 +248,6 @@ const Wave9Pages = (() => {
     const src = legacy(); if (!src || migrating) return 0;
     migrating = true; let n = 0;
     try {
-      syncCache();
       const c = coll(); const tombs = (TS() && TS().meta.get("tombstones", {})) || {};
       Object.keys(src).forEach(id => {
         const p = src[id]; if (!p || typeof p !== "object" || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) return;
@@ -261,7 +265,7 @@ const Wave9Pages = (() => {
   const migrateIfNeeded = () => { const m = legacy(); if (!m && S.settings && typeof S.settings === "object") S.settings.pages = {}; return m && Object.keys(m).length && !migrating ? migrate() : 0; }; // the legacy key stays an (empty) map
   /** A recovery snapshot (or another full restore) puts these pages back exactly: others are deleted. */
   function replacePages(map) {
-    syncCache(); const c = coll(); const now = Date.now(); map = map && typeof map === "object" ? map : {};
+    const now = Date.now(); map = map && typeof map === "object" ? map : {};
     recs().forEach(g => { if (!own(map, g.id)) persistPage({ id: g.id, deletedAt: now }, true); }); // js/store.js drops it
     Object.keys(map).forEach(id => { const g = clone(map[id]); g.id = id; Store.put("pages", g, { touch: false, place: true }); });
     if (typeof scheduleRender === "function") scheduleRender();
@@ -270,7 +274,7 @@ const Wave9Pages = (() => {
    *  purged it after the backup's copy was saved (its tombstone is newer); a page on both sides keeps the copy with the newer
    *  updatedAt (a trash or restore counts as an edit). Returns {added, updated, skipped}. */
   function mergePages(map) {
-    syncCache(); const c = coll(); const tombs = (TS() && TS().meta.get("tombstones", {})) || {}; const st = { added: 0, updated: 0, skipped: 0 };
+    const c = coll(); const tombs = (TS() && TS().meta.get("tombstones", {})) || {}; const st = { added: 0, updated: 0, skipped: 0 };
     Object.keys(map && typeof map === "object" ? map : {}).forEach(id => {
       const p = map[id]; if (!p || typeof p !== "object" || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) return;
       const cur = own(c, id) ? c[id] : null;
@@ -281,7 +285,7 @@ const Wave9Pages = (() => {
     if ((st.added || st.updated) && typeof scheduleRender === "function") scheduleRender();
     return st;
   }
-  Object.assign(W, { flush, migrate, migrateIfNeeded, replacePages, mergePages, syncCache, _cache: last });
+  Object.assign(W, { flush, save, remove, migrate, migrateIfNeeded, replacePages, mergePages });
   // hooks: settings writes (a sync or restore may bring settings.pages back), sync snapshots (stamp pending edits first), the sweep
   // settings writes (js/store.js listener; registered after js/wave5-big.js's own-settings capture, so it runs after it)
   Store.on("change", cs => { if (migrating || !cs.ops.some(op => op.coll === "settings" && !op.stored)) return; try { migrateIfNeeded(); } catch (e) { console.error(e); } }, Store.PRIO.OBSERVE);
@@ -291,12 +295,12 @@ const Wave9Pages = (() => {
   const wsFix = () => {
     if (typeof OrgWs === "undefined" || !OrgWs || typeof OrgWs.list !== "function") return 0;
     const ids = new Set(OrgWs.list().map(w => w.id)); let n = 0;
-    recs().forEach(g => { if (g.workspaceId && g.workspaceId !== "default" && !ids.has(g.workspaceId)) { delete g.workspaceId; g.updatedAt = Date.now(); n++; } });
-    if (n) flush(); return n;
+    recs().forEach(g => { if (g.workspaceId && g.workspaceId !== "default" && !ids.has(g.workspaceId)) { delete g.workspaceId; g.updatedAt = Date.now(); save(g); n++; } });
+    return n;
   };
   if (ACT["ox-ws-del"]) { const o = ACT["ox-ws-del"]; ACT["ox-ws-del"] = function () { const r = o.apply(this, arguments); try { wsFix(); } catch (e) {} return r; }; }
   W.wsFix = wsFix;
-  try { if (S.ready) { syncCache(); migrateIfNeeded(); } } catch (e) { console.error(e); }
+  try { if (S.ready) migrateIfNeeded(); } catch (e) { console.error(e); }
 
   /* ======================================================================
      2. THE USER'S SYNC SERVER (shared by tokens, link previews, Unsplash)

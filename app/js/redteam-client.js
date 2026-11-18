@@ -47,15 +47,6 @@
   // what is already in memory (loaded before this module, e.g. by a test's init script)
   try { if (typeof S !== "undefined" && S.ready) { TS.cleanData(S.tasks); TS.cleanData(S.projects); TS.cleanData(S.pages); TS.cleanData(S.settings); } } catch (e) { /* */ }
 
-  /* Boot now waits for every module (js/rtc-safe.js, DOMContentLoaded), so S.pages is replaced after the page store
-     (js/wave9-pages.js) first looked at it. Re-baseline that store right when the app becomes ready (core calls
-     migrateIfNeeded() straight after S.ready = true), or its next flush would take unsaved new pages for stored ones. */
-  if (typeof W.migrateIfNeeded === "function" && !W.migrateIfNeeded._rtc) {
-    const m0 = W.migrateIfNeeded; let based = false;
-    const m1 = function () { if (!based && typeof S !== "undefined" && S.ready) { based = true; try { if (W.W9P && typeof W9P.syncCache === "function") W9P.syncCache(); } catch (e) { /* */ } } return m0.apply(this, arguments); };
-    m1._rtc = true; W.migrateIfNeeded = m1;
-  }
-
   /* ---------- 4. styles ---------- */
   try {
     const st = document.createElement("style"); st.id = "rtc-style";

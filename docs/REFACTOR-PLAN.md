@@ -305,6 +305,19 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
 ```
 
 - **Diffing despite in-place mutation.** Callers mutate `t` and then call `saveTask(t)`, so the store keeps the last committed JSON string per record (set lazily on first commit or at load). It computes `fields` only when a listener asks: CRDT and debugging need it; persistence and render do not. This generalises `W9P.flush`'s JSON diff for pages. Watch memory and time against `test/perf-budget.json` (10k tasks): string snapshots are cheap compared with the existing per-save JSON in `LocalStorageStorage`.
+  **Done.** js/store.js keeps one JSON string per record as last committed (put, delete, `Store.note`): set on a record's
+  first commit in the session, or at load for collections that ask (`Store.commitAtLoad`; pages, whose flush needs it —
+  the same strings W9P's own cache held before, so memory is unchanged; tasks and projects stay lazy). A replace keeps
+  the entries of records that stayed the same object. Record ops carry `prev` (the JSON before the commit, absent on a
+  first commit) and a lazy, non-enumerable `fields` getter (keys whose JSON differs; every key without `prev`; `null`
+  for a delete). `Store.committed(coll, id)`, `Store.committedIds(coll)`, `Store.dirty(coll, rec)`. W9P's `last` /
+  `lastBody` cache, its page-memory listener and `syncCache` are gone: `W9P.save(page)` (block stamps against the
+  committed body, then `Store.put`) and `W9P.remove(id)` (`Store.delete`) are the page writes; js/appflowy-pages.js
+  writes each page it changes (the page, trashed / restored children, re-ordered siblings, moved descendants) through
+  them and purges with `W9P.remove` instead of deleting from `Store.all("pages")`; `W9P.flush()` remains as the safety
+  net for pages other modules edit in place (Store.dirty). js/redteam-client.js's re-baseline wrapper on
+  `migrateIfNeeded` went with `syncCache`. Cost: one `JSON.stringify` per committed record (storage backends already
+  serialise each write).
 - **Listener priorities, fixed:**
   1. INTERCEPT: workspace stamping, id/shape validation.
   2. CRDT (future): local ops become CRDT updates and are appended to an op log.
