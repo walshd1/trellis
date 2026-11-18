@@ -414,7 +414,7 @@ const FAM_VALUE = {
   "^": new RegExp(`^${HLC_SRC}$`),
   "$": /^[0-9a-z]{1,16}$/,
 };
-function clockError(c) {
+function clockError(c, rec, coll) {
   if (!isObj(c)) return "must be an object";
   const ks = Object.keys(c);
   if (ks.length > MAX_CLK_KEYS) return `has more than ${MAX_CLK_KEYS} entries`;
@@ -431,6 +431,10 @@ function clockError(c) {
     }
     else if (f.length > 200 || typeof v !== "string" || v.length > 40) return "entries must be clock strings";
   }
+  // R5-01: a tombstone for an item the record's value holds, in entries that describe that value, is never written by an
+  // honest client (it would delete the item at a later merge). Entries that no longer describe their value (a REST or MCP
+  // edit since) may hold one: the shared merge drops it (vendor/crdt-fields.js reconcile), so such data still syncs.
+  if (AppSync && AppSync.CF && rec) for (const [f, b] of AppSync.CF.contradictions(coll, rec, c)) if (b.described) return `has a tombstone for an item ${f} holds`;
   return null;
 }
 
@@ -468,7 +472,7 @@ function validateSnapshot(s, { maxItems = 50000 } = {}) {
       if (r.name !== undefined && typeof r.name !== "string") return `${k}.${id}.name must be a string`;
       if (k === "pages" && r.body !== undefined && r.body !== null && typeof r.body !== "string") return `${k}.${id}.body must be a string`;
       if (r.updatedAt !== undefined && r.updatedAt !== null && typeof r.updatedAt !== "number" && typeof r.updatedAt !== "string") return `${k}.${id}.updatedAt must be epoch ms`;
-      if (r._clk !== undefined) { const e = clockError(r._clk); if (e) return `${k}.${id}._clk ${e}`; }
+      if (r._clk !== undefined) { const e = clockError(r._clk, r, k); if (e) return `${k}.${id}._clk ${e}`; }
     }
   }
   if (s.settings !== undefined && !isObj(s.settings)) return "settings must be an object";

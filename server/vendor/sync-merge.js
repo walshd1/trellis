@@ -89,11 +89,11 @@ const TrellisSyncMerge = (() => {
     return copy || m;
   }
   const REC_TIMES = ["updatedAt", "deletedAt", "createdAt", "tsdAt"];
-  function clampRecord(r, now) {
+  function clampRecord(r, now, coll) {
     if (!r || typeof r !== "object") return r; let o = null;
     for (const k of REC_TIMES) if (timeOf(r[k]) > now + SKEW_MS) { o = o || Object.assign({}, r); o[k] = now; }
     if (r.blk && typeof r.blk === "object") { const b = clampMap(r.blk, now, true); if (b !== r.blk) { o = o || Object.assign({}, r); o.blk = b; } }
-    if (r._clk !== undefined) { const c = cleanClk(r._clk, now); if (c !== r._clk) { o = o || Object.assign({}, r); if (c === undefined) delete o._clk; else o._clk = c; } }
+    if (r._clk !== undefined) { const c = cleanClk(r._clk, now, coll, r); if (c !== r._clk) { o = o || Object.assign({}, r); if (c === undefined) delete o._clk; else o._clk = c; } }
     return o || r;
   }
 
@@ -111,7 +111,8 @@ const TrellisSyncMerge = (() => {
      CRDT step 2 (lib/crdt-fields.js): keys with ".", "#", "$" or "^" are family entries of a nested array ("steps.<id>",
      "steps^", "steps$"); they must match CF's strict pattern and value grammar (CF.cleanEntry), else they are dropped; at
      most CF.MAX_TOMBS tombstones per field are kept (CF.capTombs, newest first) and a field with more than
-     CF.MAX_FIELD_ENTRIES entries loses them all (it merges as one value). */
+     CF.MAX_FIELD_ENTRIES entries loses them all (it merges as one value); a tombstone for an item the record's value holds is
+     dropped (CF.reconcile, R5-01). */
   const CLK_RE = /^[0-9a-z]{13}[0-9a-z]{1,16}$/;
   const MAX_CLK_KEYS = CF.MAX_CLK_KEYS, MAX_CLK_KEY_LEN = 64;
   const validClock = h => typeof h === "string" && h.length <= 29 && CLK_RE.test(h);
@@ -120,8 +121,10 @@ const TrellisSyncMerge = (() => {
     if (!validClock(h) || parseInt(h.slice(0, 9), 36) <= now + SKEW_MS) return h;
     const t = Math.max(0, Math.floor(now)).toString(36); return (t.length >= 9 ? t.slice(-9) : "0".repeat(9 - t.length) + t) + "0000" + h.slice(13);
   }
-  /** Sanitised _clk (see above): the same object when nothing changed, a cleaned copy, or undefined (drop it). */
-  function cleanClk(c, now) {
+  /** Sanitised _clk (see above): the same object when nothing changed, a cleaned copy, or undefined (drop it). With coll and
+      rec (the record it belongs to; clampFuture), entries that contradict the value go too (CF.reconcile: a tombstone for
+      an item the value holds, R5-01). */
+  function cleanClk(c, now, coll, rec) {
     if (!c || typeof c !== "object" || Array.isArray(c)) return undefined;
     const ks = Object.keys(c); if (ks.length > MAX_CLK_KEYS + 1) return undefined;
     let o = null;
@@ -136,7 +139,8 @@ const TrellisSyncMerge = (() => {
       }
       if (nv !== v) { o = o || Object.assign({}, c); if (nv === undefined) delete o[k]; else o[k] = nv; }
     }
-    return CF.capTombs(o || c);
+    const t = CF.capTombs(o || c);
+    return coll && rec ? CF.reconcile(coll, rec, t) : t; // R5-01: no tombstone for an item the record's value holds
   }
   /** The record's clocks when they are current ("@" = updatedAt), else null (no clocks, or stale: see above). */
   function clkOf(r) {
@@ -183,7 +187,7 @@ const TrellisSyncMerge = (() => {
       if (a !== b) src = a > b ? x : y;
       else if (vx !== vy) src = ox !== oy ? (ox > oy ? x : y) : vx >= vy ? x : y;
       // a family field merged as one value: its entries follow the value (equal values: the copy they describe)
-      if (kind) Object.assign(fam, familyOf(k, src || familySide(k, x, y, cx, cy, gx, gy, side), x, cx, cy, gx, gy));
+      if (kind) Object.assign(fam, familyOf(k, src || familySide(k, x, y, cx, cy, gx, gy, side, coll), x, cx, cy, gx, gy, coll));
       if (!src) return; // the same value (base has it)
       if (!Object.prototype.hasOwnProperty.call(src, k)) delete out[k]; else out[k] = clone(src[k]);
     });
@@ -208,17 +212,18 @@ const TrellisSyncMerge = (() => {
     clk["@"] = out.updatedAt; out._clk = clk;
     return out;
   }
-  /** Field k's family entries in the clocks of copy src (x or y). */
-  function familyOf(k, src, x, cx, cy, gx, gy) {
+  /** Field k's family entries in the clocks of copy src (x or y), without a tombstone for an item src's value holds (R5-01,
+      CF.reconcileFamily), so the whole-value fallback never hands on a contradiction. */
+  function familyOf(k, src, x, cx, cy, gx, gy, coll) {
     const g = (src === x ? gx : gy).get(k); const c = src === x ? cx : cy; const o = {};
     if (g) g.keys.forEach(e => { if (typeof c[e] === "string") o[e] = c[e]; });
-    return o;
+    return g ? CF.reconcileFamily(coll, k, src[k], o) : o;
   }
   /** Equal values and field clocks: the copy whose family entries describe the value, else the tie rule on the entries. */
-  function familySide(k, x, y, cx, cy, gx, gy, side) {
+  function familySide(k, x, y, cx, cy, gx, gy, side, coll) {
     const dx = CF.described(gx.get(k), x[k]), dy = CF.described(gy.get(k), y[k]);
     if (dx !== dy) return dx ? x : y;
-    return side(J0(familyOf(k, x, x, cx, cy, gx, gy)), J0(familyOf(k, y, x, cx, cy, gx, gy))) === "x" ? x : y;
+    return side(J0(familyOf(k, x, x, cx, cy, gx, gy, coll)), J0(familyOf(k, y, x, cx, cy, gx, gy, coll))) === "x" ? x : y;
   }
   function clampSetting(v, now) {
     const item = x => (x && typeof x === "object" && !Array.isArray(x) && num(x.updatedAt) > now + SKEW_MS ? Object.assign({}, x, { updatedAt: now }) : x);
@@ -232,7 +237,7 @@ const TrellisSyncMerge = (() => {
     const out = Object.assign({}, snap);
     for (const col of ["tasks", "projects", "pages"]) {
       const c = snap[col]; if (!c || typeof c !== "object") continue; let copy = null;
-      for (const id of Object.keys(c)) { const r = clampRecord(c[id], now); if (r !== c[id]) { copy = copy || Object.assign({}, c); copy[id] = r; } }
+      for (const id of Object.keys(c)) { const r = clampRecord(c[id], now, col); if (r !== c[id]) { copy = copy || Object.assign({}, c); copy[id] = r; } }
       if (copy) out[col] = copy;
     }
     if (num(snap.savedAt) > now + SKEW_MS) out.savedAt = now;

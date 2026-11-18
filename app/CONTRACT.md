@@ -531,14 +531,20 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   `<field>.<id>` / `<field>#<id>` / `<field>^` / `<field>$` with field `[A-Za-z][A-Za-z0-9_]{0,39}` and id
   `[A-Za-z0-9_-]{1,40}`, neither a prototype key, and a value of their grammar (≤ 64 characters), else they are dropped;
   HLCs inside tombstones and blocks are clamped like any clock; a `_clk` with more than 1,024 entries (plus `"@"`) is
-  dropped; a field with more than 602 entries loses them all; at most 100 tombstones per field are kept. The server's
+  dropped; a field with more than 602 entries loses them all; at most 100 tombstones per field are kept. A tombstone for an
+  item (or ` ^id` block) the record's own value holds contradicts it (no stamp or merge writes one; kept, it would delete
+  the item a merge later, so the merge would not be idempotent: red team R5-01): `cleanClk` drops it (`CF.reconcile`, given
+  the record by `clampFuture`), the merge reads a copy's value as outranking such a tombstone, and the whole-value fallback
+  drops it from the entries it copies (`CF.reconcileFamily`). The server's
   `validateSnapshot` refuses the same violations (more than 1,025 entries, a malformed family key or value, more than 602
-  entries or 100 tombstones for one field). Merge structures are `Map`s; ids never index plain objects.
+  entries or 100 tombstones for one field) and a contradicting tombstone in entries that describe their value (only a
+  forged copy has one; entries left stale by a REST / MCP edit are accepted and cleaned by the merge). Merge structures
+  are `Map`s; ids never index plain objects.
 - **Compatibility.** Snapshot format and `VERSION` unchanged. Pre-CRDT clients carry the entries as data; their edits
   make the copy stale (whole-record rule). A step-1 client (or a server with the step-1 lib) would drop tombstones and
   digests in its `cleanClk` and keep live item clocks as field clocks: such copies are not described and merge the field
   as one value, so nothing is merged on entries that do not describe the value. The server merges with the vendored
-  `crdt-fields.js` (re-vendor after changing either lib file). Tests: test/crdt-fields.test.js (CF-01…10, CT-01…06),
+  `crdt-fields.js` (re-vendor after changing either lib file). Tests: test/crdt-fields.test.js (CF-01…11, CT-01…06),
   test/crdt-converge.test.js (random item and block edits incl. concurrent add / delete, reorders, old-format devices;
   oracle: an item or block is kept iff no removal saw its newest version, with that version's content),
   test/crdt-sync.smoke.js CS-04 (checklist ticks on two devices) and CS-05 (two paragraphs of one page),

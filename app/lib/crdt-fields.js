@@ -48,7 +48,8 @@
  *   kindOf(coll, field) → "id" | "set" | "log" | null;  parseKey(k) → {f, t, id} | null (plain field) | false (malformed)
  *   cleanEntry(parsed, value, clamp) → value | undefined;  capTombs(clk) → clk (copy when trimmed);  groups(clk) → Map
  *   described(group, value);  digest(value);  mergeField(coll, f, x, y, gx, gy, side) → {value, entries} | null
- *   stamp(coll, f, prev, rec, clk, hlc, {newId, now});  fit(clk);  clocksIn(value) → [hlc];  state(coll, f, rec) (tests) */
+ *   stamp(coll, f, prev, rec, clk, hlc, {newId, now});  fit(clk);  clocksIn(value) → [hlc];  state(coll, f, rec) (tests)
+ *   contradictions(coll, rec, clk) → Map;  reconcile(coll, rec, clk) → clk;  reconcileFamily(coll, f, value, entries) (R5-01) */
 "use strict";
 const TrellisCrdtFields = (() => {
   /** Array fields merged per item and text fields merged per block, by collection. */
@@ -170,12 +171,75 @@ const TrellisCrdtFields = (() => {
     return "v" + hash(typeof it === "string" ? it : stable(it));
   }
   /** @typedef {{keys: string[], items: Map<string, any>, vals: Map<string, string>, live: Map<string, string>, tombs: Map<string, {d: string, s: string}>, order: string}} State */
+  /** A copy's tombstones without those of items its value holds (R5-01: within one copy the value outranks a tombstone for
+   * an item it holds, which no stamp writes; the merge must not read it as "removed").
+   * @param {Map<string, {d: string, s: string}>} tombs @param {string[]} keys */
+  function ownTombs(tombs, keys) {
+    let o = null; for (const k of keys) if (tombs.has(k)) { o = o || new Map(tombs); o.delete(k); }
+    return o || tombs;
+  }
   /** @param {string} kind @param {any} arr @param {Group | undefined | null} g @returns {State | null} */
   function arrayState(kind, arr, g) {
     if (!Array.isArray(arr) || arr.length > MAX_ITEMS) return null;
     const keys = [], items = new Map(), vals = new Map();
     for (const it of arr) { const k = keyOf(kind, it); if (k === null || items.has(k)) return null; keys.push(k); items.set(k, it); vals.set(k, J(it)); }
-    return { keys, items, vals, live: g ? g.i.live : new Map(), tombs: g ? g.i.tombs : new Map(), order: g ? g.order : "" };
+    return { keys, items, vals, live: g ? g.i.live : new Map(), tombs: g ? ownTombs(g.i.tombs, keys) : new Map(), order: g ? g.order : "" };
+  }
+  /** The keys a value holds for a family field: item keys (id / set arrays) or the ids of explicit " ^id" blocks (text: any
+   * other block takes an id no tombstone has), null when the value is not of the field's type.
+   * @param {string} kind @param {any} v @returns {Set<string> | null} */
+  function presentKeys(kind, v) {
+    /** @type {Set<string>} */ const s = new Set();
+    if (kind === "text") { if (typeof v !== "string") return null; if (v.indexOf("^") >= 0) U.pageUnits(v).forEach(u => { if (u.explicit) s.add(u.id); }); return s; }
+    if (!Array.isArray(v)) return null;
+    for (const it of v) { const k = keyOf(kind, it); if (k !== null) s.add(k); }
+    return s;
+  }
+  /**
+   * R5-01: a record's family entries that contradict its own value: a tombstone for an item (block) the value holds. Neither
+   * stamp() nor mergeField() writes one; left in place it deletes that item at a later merge (a copy that takes the family
+   * whole, then merges per item, loses the item: the merge would not be idempotent). Returns Map field → {keys: the
+   * contradicting entry keys, described: whether the family describes the value, which no honest client writes}; empty
+   * when none. Only fields with a tombstone are looked at, so most records cost one pass over their clock keys.
+   * @param {string} coll @param {any} rec @param {any} clk @returns {Map<string, {keys: string[], described: boolean}>}
+   */
+  function contradictions(coll, rec, clk) {
+    /** @type {Map<string, {keys: string[], described: boolean}>} */ const out = new Map();
+    if (!plain(rec) || !plain(clk)) return out;
+    /** @type {Map<string, string[]>} */ const tombs = new Map();
+    for (const k of Object.keys(clk)) {
+      const v = clk[k]; if (typeof v !== "string" || v[0] !== "~") continue;
+      const p = parseKey(k); if (!p || (p.t !== "." && p.t !== "#")) continue;
+      const kind = kindOf(coll, p.f); if (!kind || kind === "log" || (kind === "text") !== (p.t === "#")) continue;
+      const l = tombs.get(p.f); if (l) l.push(p.id); else tombs.set(p.f, [p.id]);
+    }
+    tombs.forEach((ids, f) => {
+      const kind = /** @type {string} */ (kindOf(coll, f)); const keys = presentKeys(kind, rec[f]); if (!keys) return;
+      const t = kind === "text" ? "#" : "."; const bad = ids.filter(id => keys.has(id)).map(id => f + t + id);
+      if (bad.length) out.set(f, { keys: bad, described: typeof clk[f + "$"] === "string" && clk[f + "$"] === digest(rec[f]) });
+    });
+    return out;
+  }
+  /** lib/sync-merge.js cleanClk: clk without the entries that contradict rec's value (the same object when none).
+   * @param {string} coll @param {any} rec @param {Record<string, any>} clk */
+  function reconcile(coll, rec, clk) {
+    const bad = contradictions(coll, rec, clk); if (!bad.size) return clk;
+    const o = Object.assign({}, clk); bad.forEach(b => b.keys.forEach(k => { delete o[k]; }));
+    return o;
+  }
+  /** pickRecord's whole-value fallback: field f's entries (copied from one copy) without a tombstone for an item the kept
+   * value holds. (Nothing else goes: dropping entries must never turn entries that do not describe the value into an
+   * empty, "described" family.) @param {string} coll @param {string} f @param {any} value @param {Record<string, string>} entries */
+  function reconcileFamily(coll, f, value, entries) {
+    const kind = kindOf(coll, f); if (!kind || kind === "log") return entries;
+    const t = kind === "text" ? "#" : "."; let keys = null; let o = null;
+    for (const k of Object.keys(entries)) {
+      if (entries[k][0] !== "~") continue;
+      const p = parseKey(k); if (!p || p.f !== f || p.t !== t) continue;
+      if (!keys) keys = presentKeys(kind, value); if (!keys) return entries;
+      if (keys.has(p.id)) { o = o || Object.assign({}, entries); delete o[k]; }
+    }
+    return o || entries;
   }
   /** One key's merged state. @param {string} k @param {State} sx @param {State} sy @param {(a: string, b: string) => "x" | "y"} side */
   function joinKey(k, sx, sy, side) {
@@ -256,7 +320,7 @@ const TrellisCrdtFields = (() => {
       if (items.has(id)) return null;
       keys.push(id); items.set(id, Object.assign({}, u, { id, h })); vals.set(id, u.md);
     }
-    return { keys, items, vals, live: e ? e.live : new Map(), tombs: e ? e.tombs : new Map(), order: g ? g.order : "" };
+    return { keys, items, vals, live: e ? e.live : new Map(), tombs: e ? ownTombs(e.tombs, keys) : new Map(), order: g ? g.order : "" };
   }
   /** @param {string} f @param {string} vx @param {string} vy @param {Group | undefined} ex @param {Group | undefined} ey @param {(a: string, b: string) => "x" | "y"} side */
   function mergeText(f, vx, vy, ex, ey, side) {
@@ -427,6 +491,6 @@ const TrellisCrdtFields = (() => {
   /** lib/sync-merge.js hands in its Markdown block splitter. @param {{pageUnits: any, joinUnits: any}} d */
   const bind = d => { U.pageUnits = d.pageUnits; U.joinUnits = d.joinUnits; };
   return { bind, FIELDS, MAX_ITEMS, MAX_TOMBS, MAX_FIELD_ENTRIES, MAX_CLK_KEYS, LOG_CAP, TOMB_TTL, kindOf, parseKey, cleanEntry, capTombs, clocksIn, groups, described,
-    digest, hash, keyOf, mergeField, stamp, fit, state };
+    digest, hash, keyOf, mergeField, stamp, fit, state, contradictions, reconcile, reconcileFamily };
 })();
 if (typeof module === "object" && module) module.exports = TrellisCrdtFields;

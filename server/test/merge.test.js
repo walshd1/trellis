@@ -188,3 +188,18 @@ test("CRDT step 2: validateSnapshot checks item and block entries strictly; the 
   const r = M.mergeSnapshots(snap("X", { a: mk(1, NOW - 5000, "x") }), snap("Y", { a: mk(2, NOW - 4000, "y") }), { now: NOW }).snapshot.tasks.a;
   assert.deepEqual(r.steps.map(s => s.done), [true, true]);
 });
+
+test("red team R5-01: a tombstone for an item the value holds is refused when the entries describe the value, dropped by the merge otherwise", () => {
+  if (M.engine !== "trellis-app") return;
+  const digest = require("../vendor/crdt-fields.js").digest;
+  const steps = [{ id: "s1", text: "call bank" }];
+  const poison = { id: "a", title: "T", steps, updatedAt: NOW - 1000, _clk: { "@": NOW - 1000, "steps$": digest(steps), "steps.s1": "~" + H(NOW - 5000, "atk") } };
+  assert.match(validateSnapshot({ tasks: { a: poison } }), /tombstone for an item steps holds/);
+  // the same entries after an unstamped edit (REST / MCP) no longer describe the value: accepted, and the merge keeps s1
+  const stale = Object.assign({}, poison, { steps: steps.concat([{ id: "s2", text: "x" }]) });
+  assert.equal(validateSnapshot({ tasks: { a: stale } }), null);
+  const m1 = M.mergeSnapshots(snap("X", { a: stale }), snap("Y", { a: poison }), { now: NOW }).snapshot.tasks.a;
+  const ed = JSON.parse(JSON.stringify(m1)); ed.title = "renamed"; ed.updatedAt = NOW - 500; ed._clk["@"] = NOW - 500;
+  const m2 = M.mergeSnapshots(snap("X", { a: ed }), snap("Y", { a: poison }), { now: NOW }).snapshot.tasks.a;
+  assert.ok(m2.steps.some(s => s.id === "s1"), "s1 survives the second merge");
+});

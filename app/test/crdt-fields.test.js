@@ -313,4 +313,62 @@ ok("CF-10 malicious item and block entries: strict keys and values, prototype ke
   assert.deepStrictEqual(SM.pickRecord(tg, tg2, "tasks").tags.slice().sort(), ["__proto__", "constructor", "prototype"]);
 });
 
+/* ---------- red team R5-01: idempotence and symmetry for hostile and stale copies ---------- */
+ok("CF-11 hostile copies (stale digests, seen-less tombstones, tombstones for items the value holds, unstamped edits): merge(merge(X,Y),X) = merge(X,Y), symmetric, on the client and the server", () => {
+  const NOW = T0 + 1e6; let seed = 11; const R = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+  const pick = a => a[Math.floor(R() * a.length)];
+  const hc = () => H.encode(NOW + pick([-30 * 60000, -60000, 0, 60000, 10 * 60000]), Math.floor(R() * 3), pick(["n1", "n2", "a", "zzzz"]));
+  let SRV = null; try { SRV = require("../../server/src/merge.js"); } catch { SRV = null; }
+  /** A copy: honest (stamped) or hostile (any value with any entries: stale or forged digests, seen-less tombstones,
+   * tombstones for items it holds, unstamped edits after the stamp, a stale "@"). */
+  const copy = hostile => {
+    const rec = { id: "t", title: hostile ? "h" : "u", updatedAt: NOW - Math.floor(R() * 500000) }; const clk = { "@": rec.updatedAt };
+    const steps = []; ["s0", "s1", "s2", "s3"].forEach(id => { if (R() < 0.5) steps.push({ id, t: Math.floor(R() * 3) }); }); rec.steps = steps;
+    rec.tags = ["work", "home", "x"].filter(() => R() < 0.4);
+    rec.notes = ["Alpha.", "Beta ^b1", "Gamma.", "Delta ^b2"].filter(() => R() < 0.6).join("\n\n");
+    if (!hostile) {
+      ["steps", "tags", "notes"].forEach(f => CF.stamp("tasks", f, undefined, rec, clk, hc(), { newId: () => "r" + Math.floor(R() * 1e9), now: NOW }));
+      if (R() < 0.3) { rec.tags = rec.tags.concat(["late"]); } // an unstamped edit (REST / MCP / capture): the digest goes stale
+      rec._clk = clk; return rec;
+    }
+    const fam = (f, ids, t) => {
+      const d = R(); if (d < 0.4) clk[f + "$"] = CF.digest(rec[f]); else if (d < 0.7) clk[f + "$"] = CF.digest(f === "notes" ? "other" : ["other"]);
+      if (R() < 0.5) clk[f + "^"] = hc();
+      ids.forEach(id => { const r = R(); if (r < 0.35) clk[f + t + id] = t === "." ? hc() : hc() + ":" + CF.hash(pick(["Alpha.", "Beta ^b1", "Gamma."])); else if (r < 0.65) clk[f + t + id] = "~" + hc() + (R() < 0.5 ? "~" + hc() : ""); });
+    };
+    fam("steps", ["s0", "s1", "s2", "s3", "s9"], "."); fam("tags", ["work", "home", "x"].map(v => CF.keyOf("set", v)), "."); fam("notes", ["b1", "b2", "hz-0"], "#");
+    clk["@"] = R() < 0.85 ? rec.updatedAt : NOW; rec._clk = clk; return rec;
+  };
+  const snap = r => ({ format: "trellis-sync", version: 1, tasks: { t: r }, projects: {}, pages: {} });
+  const content = r => { if (!r) return "ABSENT"; const o = Object.assign({}, r); delete o._clk; delete o.updatedAt; return JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]])); };
+  const engines = [["client", (a, b) => SM.mergeSnapshots(snap(clone(a)), snap(clone(b)), { now: NOW }).snapshot.tasks.t], ["pickRecord", (a, b) => SM.pickRecord(clone(a), clone(b), "tasks")]];
+  if (SRV) engines.push(["server", (a, b) => SRV.mergeSnapshots(snap(clone(a)), snap(clone(b)), { now: NOW }).snapshot.tasks.t]);
+  let pairs = 0;
+  for (let i = 0; i < 1500; i++) {
+    const x = copy(R() < 0.5), y = copy(true);
+    for (const [name, m] of engines) {
+      const xy = m(x, y), yx = m(y, x);
+      assert.strictEqual(content(xy), content(yx), `${name} #${i}: symmetric`);
+      assert.strictEqual(content(m(xy, x)), content(xy), `${name} #${i}: merge(merge(X,Y),X) = merge(X,Y)`);
+      assert.strictEqual(content(m(xy, y)), content(xy), `${name} #${i}: merge(merge(X,Y),Y) = merge(X,Y)`);
+      assert.strictEqual(content(m(xy, xy)), content(xy), `${name} #${i}: idempotent`);
+    }
+    pairs++;
+  }
+  assert.ok(pairs >= 1500);
+  // the red team's case: a tag carried with a tombstone for it, taken whole once, then merged per item, stays
+  const kw = CF.keyOf("set", "work"); const at = NOW - 1000;
+  const X = { id: "t", title: "Buy milk", updatedAt: at, tags: ["work"], _clk: { "@": at, "tags$": CF.digest(["work"]), ["tags." + kw]: "~" + H.encode(NOW - 5000, 0, "atk") } };
+  const Y = { id: "t", title: "Buy milk", updatedAt: NOW - 2000, tags: ["work", "home"], _clk: { "@": NOW - 2000, "tags$": CF.digest(["work"]) } };
+  const m1 = SM.mergeSnapshots(snap(X), snap(Y), { now: NOW }).snapshot.tasks.t;
+  assert.deepStrictEqual(m1.tags, ["work"]); assert.ok(!(("tags." + kw) in m1._clk), "no tombstone for a tag the value holds");
+  const ed = clone(m1); ed.title = "Buy oat milk"; ed.updatedAt = NOW - 500; ed._clk["@"] = NOW - 500;
+  assert.deepStrictEqual(SM.mergeSnapshots(snap(ed), snap(X), { now: NOW }).snapshot.tasks.t.tags, ["work"], "the tag survives the next merge");
+  assert.deepStrictEqual(Object.keys(SM.cleanClk(X._clk, NOW, "tasks", X)).sort(), ["@", "tags$"], "cleanClk drops the contradicting tombstone");
+  if (SRV) {
+    assert.match(String(SRV.validateSnapshot(snap(X))), /tombstone for an item tags holds/, "the server refuses entries that describe the value and contradict it");
+    const stale = clone(X); stale.tags = ["work", "late"]; assert.strictEqual(SRV.validateSnapshot(snap(stale)), null, "stale entries (an unstamped edit since) still sync");
+  }
+});
+
 console.log(`crdt-fields.test.js: ${n} checks passed`);
