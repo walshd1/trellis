@@ -193,8 +193,15 @@ const Wave10Data = (() => {
   }
   W.download = download;
   /* attachment links: another device's file that the server holds opens from the downloaded copy */
+  /* a drawer opened before the first background check found the server: look it up now and redraw */
+  let srvKick = null;
+  function kickServer() {
+    if (srvCache || srvKick || typeof hasServerCfg !== "function" || !hasServerCfg()) return;
+    srvKick = server().then(s => { if (s && S.openId && typeof renderDrawer === "function") renderDrawer(); }).catch(() => {}).finally(() => { srvKick = null; });
+  }
   wrapGlobal("attSrc", s0 => a => {
     if (!isBig(a) || !a.blob) return s0(a);
+    if (!srvCache) kickServer();
     const files = F(); const u = files && files.urls.get(a.id); if (u) return u;
     if (a.device !== deviceId() && srvCache) { download(a); return "data:text/plain;charset=utf-8," + encodeURIComponent(IT("blobLoading", "{name} is downloading from your sync server. Try again in a moment.", { name: a.name })); }
     return s0(a);
@@ -202,6 +209,7 @@ const Wave10Data = (() => {
   /* new large files upload right away */
   wrapGlobal("localAttach", la0 => async function () { const r = await la0.apply(this, arguments); setTimeout(() => { uploadPending().catch(() => {}); }, 50); return r; });
   DRAWER_SECTIONS.push(t => {
+    if (!srvCache && ((t && t.attachments) || []).some(a => isBig(a) && a.blob)) kickServer();
     const list = ((t && t.attachments) || []).filter(blobHandles); if (!list.length) return "";
     const me = deviceId(); const files = F();
     return `<div class="w10d-blobs"><div class="section-t">${esc(IT("blobSection", "Large files"))}</div>${list.map(a => {
