@@ -1,8 +1,8 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 187,
-    "wrapGlobal": 42,
+    "overrides": 182,
+    "wrapGlobal": 39,
     "recordWrites": 22,
     "collReplace": 31,
     "typeofGuards": 1699,
@@ -40,14 +40,14 @@
       "overrides": 7
     },
     "org-extra.js": {
-      "overrides": 9
+      "overrides": 7
     },
     "integrations-extra.js": {
       "overrides": 6
     },
     "wave5-big.js": {
-      "overrides": 17,
-      "wrapGlobal": 16
+      "overrides": 14,
+      "wrapGlobal": 13
     },
     "wave5-ui.js": {
       "overrides": 8

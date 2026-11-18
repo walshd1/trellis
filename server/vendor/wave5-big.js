@@ -266,9 +266,8 @@ if (typeof module !== "undefined") module.exports = W5B;
     return { tasks: pick(full.tasks, keep), projects: pick(full.projects, keep), pages: pick(full.pages, keep), settings };
   });
   let isoApplying = null;
-  wrapGlobal("persistTask", orig => function (t, del) { if (isoApplying && t && !del && t.workspaceId !== isoApplying) t.workspaceId = isoApplying; return orig.apply(this, arguments); });
-  wrapGlobal("persistProject", orig => function (p, del) { if (isoApplying && p && !del && p.workspaceId !== isoApplying) p.workspaceId = isoApplying; return orig.apply(this, arguments); });
-  wrapGlobal("persistPage", orig => function (g, del) { if (isoApplying && g && !del && g.workspaceId !== isoApplying) g.workspaceId = isoApplying; return orig.apply(this, arguments); });
+  // records written while an isolated workspace's snapshot is applied belong to it (js/store.js interceptor, every put)
+  Store.intercept(op => { const r = op.rec; if (isoApplying && r && op.kind !== "delete" && op.coll !== "settings" && r.workspaceId !== isoApplying) r.workspaceId = isoApplying; }, Store.PRIO.INTERCEPT);
   wrapGlobal("applySnapshot", orig => function (snap) {
     const iso = isIso(activeWs()) ? activeWs() : null; const own = isoIds(); const sp = sharedPrefsNow();
     if (W.sandbox) return { putTasks: [], delTasks: [], putProjects: [], delProjects: [], putPages: [], delPages: [], settings: {} };

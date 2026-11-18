@@ -70,7 +70,9 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   lowest priority first (default `Store.PRIO.INTERCEPT` = 10); it may change `op.rec` in place. A throwing interceptor is
   logged and the write goes on. Interceptors today: js/redteam-client.js cleans every put (`TrellisSafe.cleanData`,
   priority INTERCEPT − 5, first), js/wave5-big.js re-enters a workspace's own settings before a settings write
-  (INTERCEPT − 1), js/org-extra.js normalises workspaces and areas before a settings write (INTERCEPT).
+  (INTERCEPT − 1), js/org-extra.js normalises workspaces and areas before a settings write (INTERCEPT), js/org-extra.js
+  gives a new task or project its workspace on a save (`touch`; INTERCEPT, step 1.4) and js/wave5-big.js stamps every
+  record put while an isolated workspace's snapshot is applied with that workspace (INTERCEPT, step 1.4).
 - `Store.on("change", fn, prio?)` → `off()`. `fn(changeSet)` runs synchronously after each write (or once at the end of
   `Store.batch(fn)`), in priority order (`Store.PRIO`: INTERCEPT 10, CRDT 20, PERSIST 30, OBSERVE 40 default, RENDER 50),
   then registration order (= load order). A listener at PERSIST or lower that throws stops the change set and the error
@@ -239,10 +241,11 @@ device meta "workspace" (TrellisStorage.meta): the workspace open on this device
   `Object.values/keys`, `all()` and every view, count and filter see only the open workspace, while lookups by id
   (`S.tasks[id]`), `JSON.stringify` (the collections get a non-enumerable `toJSON` returning every record) and
   `wsFullState()` (used by js/sync.js `syncLiveState`) still reach all of them. `settings.areas` holds the open workspace's
-  areas; its `toJSON` adds the others back. Records stay hidden or visible through wrappers on render/renderBody,
-  saveTask/saveProject (a new record gets the open workspace, or its project's) and applySnapshot, and through js/store.js
-  hooks: a Store change listener hides a written record that belongs to another workspace (one that arrives from sync is
-  hidden at once), and a Store interceptor normalises before every settings write.
+  areas; its `toJSON` adds the others back. Records stay hidden or visible through wrappers on render/renderBody
+  and applySnapshot, and through js/store.js hooks: a Store interceptor gives a new task or project saved here the open
+  workspace (or its project's, or its original's for repeats and duplicates), a Store change listener hides a written
+  record that belongs to another workspace (one that arrives from sync is hidden at once), and a Store interceptor
+  normalises before every settings write.
 - Code that copies a collection with `Object.assign({}, S.tasks)` / spread / `Object.values` gets the open workspace only;
   use `JSON.parse(JSON.stringify(S.tasks))` or `wsFullState()` when every workspace is needed. Helpers (js/core.js, falling
   back to plain `S` without org-extra): `allWorkspacesData()` → `{tasks[], projects[], areas[], settings}` of every
@@ -358,7 +361,7 @@ meta.wsConf: {[workspaceId]: {sync: "shared"|"own", settings: "shared"|"own", va
   Switching to or from an isolated workspace flushes storage and reloads the page (SyncEnc and platform read their config at load).
 - Sync while an isolated workspace is open (`syncLiveState` / `applySnapshot` wrappers): the snapshot holds only that workspace's
   tasks, projects and areas **without `workspaceId`** (a plain library, so another device can use that target as its main
-  library), plus its preference keys when it has its own settings; incoming records and areas are stamped with the workspace.
+  library), plus its preference keys when it has its own settings; incoming records and areas are stamped with the workspace (a js/store.js interceptor while the snapshot is applied).
   Shared settings (contexts, tags, filters, workspaces …) are neither sent nor applied. While a shared workspace is open, the
   snapshot leaves out every isolated workspace's records and areas, and incoming copies of them are ignored (areas kept).
   Copies already on the shared target stay there. The desktop sync folder (one per device) is unavailable to isolated workspaces.

@@ -328,8 +328,8 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     const p = isTask && r.projectId && S.projects[r.projectId];
     const ws = src ? wsOf(src) : p ? wsOf(p) : activeWs(); if (ws !== DEF) r.workspaceId = ws;
   };
-  saveTask = (orig => function (t) { try { stampNew(S.tasks, t, true); } catch (e) {} return orig.apply(this, arguments); })(saveTask); // eslint-disable-line no-global-assign
-  saveProject = (orig => function (p) { try { stampNew(S.projects, p, false); } catch (e) {} return orig.apply(this, arguments); })(saveProject); // eslint-disable-line no-global-assign
+  // a new task or project saved here gets its workspace (js/store.js interceptor on saves, before the record is placed in S)
+  Store.intercept(op => { if (op.touch && (op.coll === "tasks" || op.coll === "projects")) { try { stampNew(S[op.coll], op.rec, op.coll === "tasks"); } catch (e) { /* */ } } }, Store.PRIO.INTERCEPT);
   // js/store.js: a settings write normalises first (interceptor; after js/wave5-big.js's own-settings check, as when these
   // were persist* wrappers); a record that was written is hidden or shown for the open workspace (listener, after storage)
   Store.intercept(op => { if (op.coll === "settings") normalizeAll(); }, Store.PRIO.INTERCEPT);
