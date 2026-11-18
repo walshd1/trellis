@@ -454,6 +454,39 @@ function tooDeep(root, max, prune = false) {
   return found;
 }
 
+/* Merge budget (red team R5-02). The per-item / per-block merge (vendor/crdt-fields.js) runs for every record whose copies
+   differ, on the event loop, and costs a few microseconds per item or block. mergeWork(stored, incoming) bounds that work
+   before the merge: for every incoming record the stored copy also holds, each nested array or text field whose entries
+   carry a digest ("<field>$", the only fields merged per item) on either side counts its items (arrays) or lines (texts,
+   an upper bound of their blocks), at most 501 per side (larger values merge as one value). service.putData refuses an
+   upload above config.maxMergeItems (TRELLIS_SYNC_MAX_MERGE_ITEMS) with 413. Linear in the upload's size, no parsing. */
+const MERGE_CAP_PER_FIELD = 501;
+function fieldWork(kind, v) {
+  if (kind === "text") {
+    if (typeof v !== "string" || !v) return 0;
+    let n = 1; for (let i = v.indexOf("\n"); i >= 0 && n < MERGE_CAP_PER_FIELD; i = v.indexOf("\n", i + 1)) n++;
+    return n;
+  }
+  return Array.isArray(v) ? Math.min(v.length, MERGE_CAP_PER_FIELD) : 0;
+}
+function recordWork(coll, r, fields) {
+  if (!isObj(r) || !isObj(r._clk)) return 0;
+  let n = 0;
+  for (const f of Object.keys(fields)) if (fields[f] !== "log" && typeof r._clk[f + "$"] === "string") n += fieldWork(fields[f], r[f]);
+  return n;
+}
+/** The per-item merge work a merge of incoming into stored can need (see above). */
+function mergeWork(stored, incoming) {
+  const CF = AppSync && AppSync.CF; if (!CF || !isObj(incoming)) return 0;
+  let n = 0;
+  for (const coll of ["tasks", "projects", "pages"]) {
+    const B = incoming[coll], A = isObj(stored) ? stored[coll] : null, fields = CF.FIELDS[coll];
+    if (!isObj(B) || !isObj(A) || !fields) continue;
+    for (const id of Object.keys(B)) { const a = A[id]; if (a) n += recordWork(coll, a, fields) + recordWork(coll, B[id], fields); }
+  }
+  return n;
+}
+
 /** Shape validation for an uploaded snapshot. Returns an error string or null. */
 function validateSnapshot(s, { maxItems = 50000 } = {}) {
   if (!isObj(s)) return "snapshot must be a JSON object";
@@ -485,4 +518,4 @@ function validateSnapshot(s, { maxItems = 50000 } = {}) {
   return null;
 }
 
-module.exports = { FORMAT, VERSION, TOMBSTONE_TTL_MS, SKEW_MS, emptySnapshot, mergeSnapshots, mergeSnapshotsFallback, validateSnapshot, stable, engine: AppSync ? "trellis-app" : "fallback" };
+module.exports = { FORMAT, VERSION, TOMBSTONE_TTL_MS, SKEW_MS, emptySnapshot, mergeSnapshots, mergeSnapshotsFallback, validateSnapshot, mergeWork, stable, engine: AppSync ? "trellis-app" : "fallback" };

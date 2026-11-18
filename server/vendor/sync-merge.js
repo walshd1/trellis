@@ -171,16 +171,20 @@ const TrellisSyncMerge = (() => {
     if (!cx || !cy || J(x) === J(y)) return base;
     const ox = opTime(x), oy = opTime(y);
     const val = (r, k) => (Object.prototype.hasOwnProperty.call(r, k) ? J(r[k]) : ABSENT);
-    const out = clone(base);
+    const out = Object.assign({}, base); // values shared with the inputs (mergeSnapshots and planApply copy the result)
     const blockMerged = coll === "pages" && base !== x && base !== y;
     // CRDT step 2: nested arrays merge per item (CF.mergeField); fam = the result's family entries ("steps.<id>", …)
-    const gx = CF.groups(cx), gy = CF.groups(cy); /** @type {Record<string, string>} */ const fam = {};
+    const gx = CF.groups(cx), gy = CF.groups(cy);
+    // the result's clocks: the per-field maximum of the plain field clocks, then (below) the family entries
+    /** @type {Record<string, any>} */ const clk = {};
+    new Set([...Object.keys(cx), ...Object.keys(cy)]).forEach(k => { if (k === "@" || CF.isFamilyKey(k)) return; const a = validClock(cx[k]) ? cx[k] : "", b = validClock(cy[k]) ? cy[k] : ""; const m = a >= b ? a : b; if (m) clk[k] = m; });
+    const fam = clk;
     const side = (/** @type {string} */ a, /** @type {string} */ b) => (ox !== oy ? (ox > oy ? "x" : "y") : a >= b ? "x" : "y");
     const keys = new Set(Object.keys(x)); Object.keys(y).forEach(k => keys.add(k));
     keys.forEach(k => {
       if (CLOCK_SKIP[k] || UNSAFE_KEY(k) || (coll === "pages" && k === "blk")) return;
       const kind = CF.kindOf(coll, k);
-      if (kind) { const r = CF.mergeField(coll, k, x, y, gx, gy, side); if (r) { if (r.value === undefined) delete out[k]; else out[k] = clone(r.value); Object.assign(fam, r.entries); return; } }
+      if (kind) { const r = CF.mergeField(coll, k, x, y, gx, gy, side); if (r) { if (r.value === undefined) delete out[k]; else out[k] = r.value; Object.assign(fam, r.entries); return; } }
       if (coll === "pages" && k === "body" && blockMerged) return; // the block-merged body of pickPage
       const a = typeof cx[k] === "string" ? cx[k] : "", b = typeof cy[k] === "string" ? cy[k] : "";
       const vx = val(x, k), vy = val(y, k); let src = null;
@@ -189,12 +193,10 @@ const TrellisSyncMerge = (() => {
       // a family field merged as one value: its entries follow the value (equal values: the copy they describe)
       if (kind) Object.assign(fam, familyOf(k, src || familySide(k, x, y, cx, cy, gx, gy, side, coll), x, cx, cy, gx, gy, coll));
       if (!src) return; // the same value (base has it)
-      if (!Object.prototype.hasOwnProperty.call(src, k)) delete out[k]; else out[k] = clone(src[k]);
+      if (!Object.prototype.hasOwnProperty.call(src, k)) delete out[k]; else out[k] = src[k];
     });
     if (coll === "pages" && (x.blk || y.blk)) out.blk = mergeBlk(x.blk, y.blk);
-    const clk = {};
-    new Set([...Object.keys(cx), ...Object.keys(cy)]).forEach(k => { if (k === "@" || CF.parseKey(k) !== null) return; const a = validClock(cx[k]) ? cx[k] : "", b = validClock(cy[k]) ? cy[k] : ""; const m = a >= b ? a : b; if (m) clk[k] = m; });
-    Object.assign(clk, fam); CF.fit(clk);
+    CF.fit(clk);
     /* Older clients pick whole records by operation time (pick), so the merged copy must be what they pick too, or a
        group with an older client never settles (it keeps an input; with encrypted sync it even writes it back):
        - the result is the copy whose operation time is strictly newer (same fields apart from updatedAt and tracked time,
@@ -203,14 +205,28 @@ const TrellisSyncMerge = (() => {
        - otherwise (a real merge, or the result is the copy with the older operation time: a device with a slow clock
          edited it): the result with updatedAt 1 ms past both copies' operation times.
        Merging the result again with either copy then returns it unchanged. */
-    const sig = (r, c) => { const o = {}; Object.keys(r).sort().forEach(k => { if (!CLOCK_SKIP[k] || k === "deletedAt") o[k] = r[k]; }); const cc = {}; Object.keys(c).sort().forEach(k => { if (k !== "@" && typeof c[k] === "string" && (CF.parseKey(k) || validClock(c[k]))) cc[k] = c[k]; }); return J0([o, cc]); };
-    const so = sig(out, clk), sx = sig(x, cx), sy = sig(y, cy);
-    if (so === sx && so === sy) return base;
-    if (so === sx && ox > oy) return x;
-    if (so === sy && oy > ox) return y;
+    const ex = sameSig(out, clk, x, cx), ey = sameSig(out, clk, y, cy);
+    if (ex && ey) return base;
+    if (ex && ox > oy) return x;
+    if (ey && oy > ox) return y;
     out.updatedAt = Math.max(ox, oy) + 1;
     clk["@"] = out.updatedAt; out._clk = clk;
     return out;
+  }
+  /** Whether record o with clocks oc equals record r with clocks rc apart from updatedAt, tracked time and "@" (the same fields
+      with the same JSON, undefined ones ignored; the same valid clock entries). Fields are compared by reference first: the
+      merged copy shares its unchanged values with its inputs (red team R5-02: no whole-record serialisation). */
+  function sameSig(o, oc, r, rc) {
+    const fk = rec => Object.keys(rec).filter(k => (!CLOCK_SKIP[k] || k === "deletedAt") && rec[k] !== undefined);
+    const ka = fk(o); if (ka.length !== fk(r).length) return false;
+    for (const k of ka) {
+      const a = o[k], b = r[k]; if (a === b) continue;
+      if (b === undefined || (typeof a === "string" && typeof b === "string") || !Object.prototype.hasOwnProperty.call(r, k) || J(a) !== J(b)) return false;
+    }
+    const ck = c => Object.keys(c).filter(k => k !== "@" && typeof c[k] === "string" && (CF.parseKey(k) || validClock(c[k])));
+    const ca = ck(oc); if (ca.length !== ck(rc).length) return false;
+    for (const k of ca) if (rc[k] !== oc[k]) return false;
+    return true;
   }
   /** Field k's family entries in the clocks of copy src (x or y), without a tombstone for an item src's value holds (R5-01,
       CF.reconcileFamily), so the whole-value fallback never hands on a contradiction. */
@@ -367,31 +383,36 @@ const TrellisSyncMerge = (() => {
   const BID_RE = /\s\^([a-z0-9]{4,12})\s*$/;
   const LIST_LINE = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/;
   function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
-  /** Body → [{id, md, sep, explicit}] (sep = the newlines before the unit). */
-  function pageUnits(body) {
+  /** Body → [{id, md, sep, explicit}] (sep = the newlines before the unit). noIds (lib/crdt-fields.js, which keys other blocks
+      itself): a block without its own " ^id" gets id "" (no hash work).  @param {any} body @param {boolean} [noIds] */
+  function pageUnits(body, noIds) {
     const L = String(body || "").replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
     /** @typedef {{lines: string[], sep: string, done?: boolean, item?: boolean}} RawUnit */
     /** @type {RawUnit[]} */ const raw = []; /** @type {RawUnit | null} */ let cur = null; let blank = 0;
     /** @param {string} ln @returns {RawUnit} */ const open = ln => { const u = { lines: [ln], sep: raw.length ? "\n".repeat(blank + 1) : "\n".repeat(blank) }; raw.push(u); blank = 0; return u; };
     for (let i = 0; i < L.length; i++) {
-      const ln = L[i];
-      if (!ln.trim()) { cur = null; blank++; continue; }
-      let m, end = -1;
-      if ((m = /^\s*(`{3,}|~{3,})/.exec(ln))) { const f = m[1]; const re = new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$"); for (let j = i + 1; j < L.length; j++) if (re.test(L[j])) { end = j; break; } if (end < 0) end = L.length - 1; }
-      else if (/^\s*\$\$/.test(ln) && !/^\s*\$\$.+\$\$\s*$/.test(ln)) { for (let j = i + 1; j < L.length; j++) if (/\$\$/.test(L[j])) { end = j; break; } if (end < 0) end = L.length - 1; }
-      else if (/^\s*<details\b/i.test(ln) && !/<\/details>\s*$/i.test(ln)) { let d = 0; for (let j = i + 1; j < L.length; j++) { if (/^\s*<details\b/i.test(L[j]) && !/<\/details>\s*$/i.test(L[j])) d++; else if (/^\s*<\/details>\s*$/i.test(L[j])) { if (d) d--; else { end = j; break; } } } if (end < 0) end = L.length - 1; }
-      else if ((m = /^(:{3,})\s*[a-z]+\s*$/i.exec(ln))) { const n = m[1].length; let d = 0; for (let j = i + 1; j < L.length; j++) { const mm = /^(:{3,})\s*([a-z]*)\s*$/i.exec(L[j]); if (!mm || mm[1].length !== n) continue; if (mm[2]) d++; else if (d) d--; else { end = j; break; } } if (end < 0) end = L.length - 1; }
+      const ln = L[i]; const tr = ln.trim();
+      if (!tr) { cur = null; blank++; continue; }
+      // c0: the first non-blank character; each block-opening test below needs a particular one (red team R5-02: most lines
+      // then cost no regular expression at all)
+      let m, end = -1; const c0 = tr[0];
+      if ((c0 === "`" || c0 === "~") && (m = /^\s*(`{3,}|~{3,})/.exec(ln))) { const f = m[1]; const re = new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$"); for (let j = i + 1; j < L.length; j++) if (re.test(L[j])) { end = j; break; } if (end < 0) end = L.length - 1; }
+      else if (c0 === "$" && /^\s*\$\$/.test(ln) && !/^\s*\$\$.+\$\$\s*$/.test(ln)) { for (let j = i + 1; j < L.length; j++) if (/\$\$/.test(L[j])) { end = j; break; } if (end < 0) end = L.length - 1; }
+      else if (c0 === "<" && /^\s*<details\b/i.test(ln) && !/<\/details>\s*$/i.test(ln)) { let d = 0; for (let j = i + 1; j < L.length; j++) { if (/^\s*<details\b/i.test(L[j]) && !/<\/details>\s*$/i.test(L[j])) d++; else if (/^\s*<\/details>\s*$/i.test(L[j])) { if (d) d--; else { end = j; break; } } } if (end < 0) end = L.length - 1; }
+      else if (ln[0] === ":" && (m = /^(:{3,})\s*[a-z]+\s*$/i.exec(ln))) { const n = m[1].length; let d = 0; for (let j = i + 1; j < L.length; j++) { const mm = /^(:{3,})\s*([a-z]*)\s*$/i.exec(L[j]); if (!mm || mm[1].length !== n) continue; if (mm[2]) d++; else if (d) d--; else { end = j; break; } } if (end < 0) end = L.length - 1; }
       if (end >= 0) { cur = open(L.slice(i, end + 1).join("\n")); cur.done = true; cur = null; i = end; continue; }
-      const isItem = LIST_LINE.test(ln), isHead = /^#{1,6}\s/.test(ln);
+      const isItem = (c0 === "-" || c0 === "*" || c0 === "+" || (c0 >= "0" && c0 <= "9")) && LIST_LINE.test(ln), isHead = ln[0] === "#" && /^#{1,6}\s/.test(ln);
       if (!cur || cur.done || isItem || isHead || (cur.item && !/^\s/.test(ln))) { cur = open(ln); cur.item = isItem; }
       else cur.lines.push(ln);
-      if (isHead || BID_RE.test(ln)) cur.done = true;
+      if (isHead || (ln.indexOf("^") >= 0 && BID_RE.test(ln))) cur.done = true;
     }
     const seen = {}, ids = new Set();
     return raw.map(r => {
-      const md = r.lines.join("\n").replace(/[ \t]+$/gm, "");
-      const last = md.split("\n").pop(); const m = BID_RE.exec(last);
+      let md = r.lines.length === 1 ? r.lines[0] : r.lines.join("\n");
+      if (md.indexOf(" \n") >= 0 || md.indexOf("\t") >= 0 || md[md.length - 1] === " ") md = md.replace(/[ \t]+$/gm, "");
+      const m = md.indexOf("^") >= 0 ? BID_RE.exec(md.slice(md.lastIndexOf("\n") + 1)) : null;
       let id = m ? "b" + m[1] : null;
+      if (noIds) { if (id && ids.has(id)) id = null; if (id) ids.add(id); return { id: id || "", md, sep: r.sep, explicit: !!id }; }
       if (!id || ids.has(id)) { const k = (seen[md] = (seen[md] || 0) + 1) - 1; id = "h" + fnv(md) + "." + k; }
       ids.add(id);
       return { id, md, sep: r.sep, explicit: id[0] === "b" };
@@ -574,7 +595,7 @@ const TrellisSyncMerge = (() => {
     return plan;
   }
 
-  CF.bind({ pageUnits, joinUnits }); // CRDT step 2: text fields merge per block with the same splitter as pages
+  CF.bind({ pageUnits: (/** @type {any} */ s) => pageUnits(s, true), joinUnits }); // CRDT step 2: text fields merge per block with the same splitter as pages
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, DATE_KEYS, skippedKeys, TTL, SKEW_MS, MAX_DEPTH, pruneDeep, clone, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
     validSnapshot, UNSAFE_KEY, dropProtoKeys, clampFuture, opTime, liveSurvives, pick, withTime, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     pickRecord, clkOf, cleanClk, validClock, clampClock, CLOCK_SKIP, MAX_CLK_KEYS, MAX_CLK_KEY_LEN, CF };

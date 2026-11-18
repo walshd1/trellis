@@ -80,10 +80,12 @@ const TrellisCrdtFields = (() => {
     if (plain(v)) return "{" + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ":" + stable(v[k], d + 1)).join(",") + "}";
     return J(v);
   }
-  /** @param {string} s @param {number} h @param {number} m */
-  const h32 = (s, h, m) => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, m) >>> 0; } return (h >>> 0).toString(36); };
-  /** Two 32-bit FNV-style hashes, base 36 (at most 14 characters). @param {string} s */
-  const hash = s => h32(s, 0x811c9dc5, 0x01000193) + h32(s, 0x9747b28c, 0x5bd1e995);
+  /** Two 32-bit FNV-style hashes, base 36 (at most 14 characters), in one pass. @param {string} s */
+  const hash = s => {
+    let a = 0x811c9dc5, b = 0x9747b28c;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x5bd1e995); }
+    return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+  };
   /** @param {string} coll @param {string} f @returns {string | null} */
   const kindOf = (coll, f) => (own(FIELDS, coll) && own(FIELDS[coll], f) ? FIELDS[coll][f] : null);
   const isEmpty = (/** @type {any} */ v) => v === "" || (Array.isArray(v) && !v.length);
@@ -95,6 +97,8 @@ const TrellisCrdtFields = (() => {
   const maxS = (/** @type {string} */ a, /** @type {string} */ b) => (a >= b ? a : b);
 
   /* ---------- keys and values (untrusted input: lib/sync-merge.js cleanClk) ---------- */
+  /** Whether k is a family entry's key, well formed or not (parseKey(k) !== null). @param {string} k */
+  const isFamilyKey = k => SEP_RE.test(k);
   /** "steps.k" → {f: "steps", t: ".", id: "k"}; "steps^" → {f, t: "^", id: ""}; a plain field name → null; a key that looks
    * like a family entry but breaks the strict pattern (or names a prototype key) → false. @param {string} k */
   function parseKey(k) {
@@ -259,12 +263,17 @@ const TrellisCrdtFields = (() => {
    * @param {string[]} kx @param {string[]} ky @param {Map<string, any>} keep @param {boolean} baseIsX */
   function orderMerge(kx, ky, keep, baseIsX) {
     const bk = baseIsX ? kx : ky, ok = baseIsX ? ky : kx;
-    const res = bk.filter(k => keep.has(k)); const inRes = new Set(res);
-    ok.forEach((k, i) => {
-      if (!keep.has(k) || inRes.has(k)) return;
-      let at = 0; for (let j = i - 1; j >= 0; j--) { const p = res.indexOf(ok[j]); if (p >= 0) { at = p + 1; break; } }
-      res.splice(at, 0, k); inRes.add(k);
-    });
+    const base = bk.filter(k => keep.has(k)); const inRes = new Set(base);
+    // Linear (red team R5-02): an inserted key goes right after the nearest earlier key of its copy already placed (a base
+    // key or a key inserted before it), so each placed key is followed by at most one inserted key: a chain per anchor.
+    /** @type {Map<string, string>} */ const after = new Map(); const FRONT = "\u0000"; let last = FRONT;
+    for (const k of ok) {
+      if (keep.has(k) && !inRes.has(k)) { after.set(last, k); inRes.add(k); }
+      if (inRes.has(k)) last = k;
+    }
+    /** @type {string[]} */ const res = [];
+    const chain = (/** @type {string} */ a) => { for (let n = after.get(a); n !== undefined; n = after.get(n)) res.push(n); };
+    chain(FRONT); for (const k of base) { res.push(k); chain(k); }
     return res;
   }
   /** Join two described states. @param {string} prefix "<field>." @param {State} sx @param {State} sy @param {(a: string, b: string) => "x" | "y"} side @param {string} jx @param {string} jy */
@@ -309,16 +318,18 @@ const TrellisCrdtFields = (() => {
     if (typeof text !== "string") return null;
     const us = U.pageUnits(text); if (us.length > MAX_ITEMS) return null;
     const e = g ? g.b : null;
-    const explicit = new Set(us.filter(u => u.explicit).map(u => u.id)); const byHash = new Map();
-    if (e) [...e.hash.keys()].sort().forEach(id => { if (explicit.has(id)) return; const h = e.hash.get(id); const l = byHash.get(h); if (l) l.push(id); else byHash.set(h, [id]); });
+    const explicit = new Set(us.filter(u => u.explicit).map(u => u.id));
+    /** @type {Map<string, string[] & {i: number}>} */ const byHash = new Map(); /** @type {(string[] & {i: number})[]} */ const multi = [];
+    if (e) e.hash.forEach((h, id) => { if (explicit.has(id)) return; const l = byHash.get(h); if (l) { if (l.length === 1) multi.push(l); l.push(id); } else byHash.set(h, Object.assign([id], { i: 0 })); });
+    multi.forEach(l => l.sort()); // ids sharing a hash: sorted, so every device pairs them with the blocks alike
     const taken = new Set(explicit); if (e) { e.hash.forEach((_, id) => taken.add(id)); e.tombs.forEach((_, id) => taken.add(id)); }
     const keys = [], items = new Map(), vals = new Map(), seen = new Map();
     for (const u of us) {
       const h = hash(u.md); let id = null;
       if (u.explicit) id = u.id;
-      else { const l = byHash.get(h); if (l && l.length) id = l.shift(); else { let k = seen.get(h) || 0; while (taken.has((id = "h" + h + "-" + k))) k++; seen.set(h, k + 1); taken.add(id); } }
+      else { const l = byHash.get(h); if (l && l.i < l.length) id = l[l.i++]; else { let k = seen.get(h) || 0; while (taken.has((id = "h" + h + "-" + k))) k++; seen.set(h, k + 1); taken.add(id); } }
       if (items.has(id)) return null;
-      keys.push(id); items.set(id, Object.assign({}, u, { id, h })); vals.set(id, u.md);
+      keys.push(id); items.set(id, { id, md: u.md, sep: u.sep, explicit: u.explicit, h }); vals.set(id, u.md);
     }
     return { keys, items, vals, live: e ? e.live : new Map(), tombs: e ? ownTombs(e.tombs, keys) : new Map(), order: g ? g.order : "" };
   }
@@ -327,16 +338,17 @@ const TrellisCrdtFields = (() => {
     const sx = textState(vx, ex), sy = textState(vy, ey); if (!sx || !sy) return null;
     const r = mergeStates(f + "#", sx, sy, side, vx, vy);
     const units = r.keys.map(k => { const w = /** @type {{from: "x" | "y", c: string}} */ (r.keep.get(k)); return { w, u: (w.from === "x" ? sx : sy).items.get(k) }; });
-    const seq = (/** @type {string[]} */ keys, /** @type {(k: string) => string} */ md) => keys.map(k => k + "\u0000" + md(k)).join("\u0001");
-    const rs = seq(r.keys, k => /** @type {any} */ (units.find(x => x.u.id === k)).u.md);
+    // the result is one copy's text when it has that copy's blocks (ids and Markdown) in that copy's order: kept verbatim
+    const same = (/** @type {State} */ s) => s.keys.length === units.length && units.every(({ u }, i) => s.keys[i] === u.id && s.vals.get(u.id) === u.md);
     let text;
-    if (rs === seq(sx.keys, k => /** @type {string} */ (sx.vals.get(k)))) text = vx; // the result is one copy's text: kept verbatim
-    else if (rs === seq(sy.keys, k => /** @type {string} */ (sy.vals.get(k)))) text = vy;
+    if (same(sx)) text = vx;
+    else if (same(sy)) text = vy;
     else {
       // a block placed after a different block than in its copy is separated by a blank line, so it stays a block
+      /** @type {Map<string, number>} */ const px = new Map(), py = new Map(); sx.keys.forEach((k, i) => px.set(k, i)); sy.keys.forEach((k, i) => py.set(k, i));
       const out = units.map(({ w, u }, i) => {
         if (i === 0) return Object.assign({}, u, { sep: "" });
-        const src = w.from === "x" ? sx : sy; const j = src.keys.indexOf(u.id);
+        const src = w.from === "x" ? sx : sy; const j = /** @type {number} */ ((w.from === "x" ? px : py).get(u.id));
         return j > 0 && src.keys[j - 1] === r.keys[i - 1] && u.sep ? u : Object.assign({}, u, { sep: u.sep && u.sep.length >= 2 ? u.sep : "\n\n" });
       });
       text = U.joinUnits(out);
@@ -490,7 +502,7 @@ const TrellisCrdtFields = (() => {
   }
   /** lib/sync-merge.js hands in its Markdown block splitter. @param {{pageUnits: any, joinUnits: any}} d */
   const bind = d => { U.pageUnits = d.pageUnits; U.joinUnits = d.joinUnits; };
-  return { bind, FIELDS, MAX_ITEMS, MAX_TOMBS, MAX_FIELD_ENTRIES, MAX_CLK_KEYS, LOG_CAP, TOMB_TTL, kindOf, parseKey, cleanEntry, capTombs, clocksIn, groups, described,
+  return { bind, FIELDS, MAX_ITEMS, MAX_TOMBS, MAX_FIELD_ENTRIES, MAX_CLK_KEYS, LOG_CAP, TOMB_TTL, kindOf, parseKey, isFamilyKey, cleanEntry, capTombs, clocksIn, groups, described,
     digest, hash, keyOf, mergeField, stamp, fit, state, contradictions, reconcile, reconcileFamily };
 })();
 if (typeof module === "object" && module) module.exports = TrellisCrdtFields;

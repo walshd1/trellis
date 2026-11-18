@@ -1,7 +1,7 @@
 "use strict";
 const { stripProtoKeys } = require("./security");
 /** Operations shared by the REST API, the MCP endpoint and the broker binding. */
-const { mergeSnapshots, validateSnapshot, SKEW_MS } = require("./merge");
+const { mergeSnapshots, validateSnapshot, mergeWork, SKEW_MS } = require("./merge");
 const T = require("./trellis");
 const { HttpError } = T;
 
@@ -58,6 +58,12 @@ function createService(store, config, clock = () => new Date()) {
         return { snapshot: stored, result: { ok: true, stored: enc ? "encrypted" : "replaced", stats: null, clockSkewWarning: null } };
       }
       const now = clock().getTime();
+      // red team R5-02: one upload may not need more per-item merge work than the budget (the merge runs on the event loop)
+      const maxWork = config.maxMergeItems;
+      if (maxWork) {
+        const work = mergeWork(cur.snapshot, incoming);
+        if (work > maxWork) throw new HttpError(413, `this upload needs too much merge work: ${work} checklist items and text lines in changed records (the server merges at most ${maxWork} per upload; sync fewer changes at once, or raise TRELLIS_SYNC_MAX_MERGE_ITEMS)`, { mergeItems: work, maxMergeItems: maxWork });
+      }
       const { snapshot, stats, upToDate } = mergeSnapshots(cur.snapshot, incoming, { now });
       // the record ceiling holds for the merged library, not only for each upload (wave 11, red team SRV2-03): several
       // uploads of distinct records each under the cap no longer add up past it. A kind already over the cap (a lowered

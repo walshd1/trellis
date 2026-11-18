@@ -196,3 +196,26 @@ test("SEC-L08 the record ceiling (TRELLIS_SYNC_MAX_ITEMS) holds for capture, e-m
     assert.equal((await h.api("PATCH", "/v1/tasks/" + t.id, { body: { title: "edit" } })).status, 200, "edits still work at the ceiling");
   } finally { await h.close(); }
 });
+
+test("SEC-L09 merge budget (red team R5-02): an upload needing more per-item merge work than TRELLIS_SYNC_MAX_MERGE_ITEMS is refused with 413", async () => {
+  const CF = require("../vendor/crdt-fields.js");
+  const NOW = Date.now(); const H = n => n.toString(36).padStart(9, "0") + "0000dev";
+  const rec = (id, salt, at) => {
+    const steps = Array.from({ length: 30 }, (_, i) => ({ id: "s" + i, text: salt + i })); const r = { id, title: "t", steps, updatedAt: at };
+    r._clk = { "@": at, "steps$": CF.digest(steps) }; steps.forEach(s => { r._clk["steps." + s.id] = H(at); }); return r;
+  };
+  const up = (salt, at) => ({ format: "trellis-sync", version: 1, savedAt: at, tasks: { a: rec("a", salt, at), b: rec("b", salt, at) } });
+  const h = await startApp({ TRELLIS_SYNC_MAX_MERGE_ITEMS: "100" });
+  try {
+    assert.equal((await h.api("PUT", "/v1/data", { body: up("x", NOW - 5000) })).status, 200, "a first upload merges nothing per item");
+    const r = await h.api("PUT", "/v1/data", { body: up("y", NOW - 4000) }); // 2 records × (30 stored + 30 incoming) = 120 > 100
+    assert.equal(r.status, 413); assert.equal(r.json.maxMergeItems, 100); assert.equal(r.json.mergeItems, 120); assert.match(r.json.error, /merge work/);
+    const one = up("y", NOW - 4000); delete one.tasks.b;
+    assert.equal((await h.api("PUT", "/v1/data", { body: one })).status, 200, "one record (60) fits");
+  } finally { await h.close(); }
+  const h2 = await startApp({});
+  try {
+    assert.equal((await h2.api("PUT", "/v1/data", { body: up("x", NOW - 5000) })).status, 200);
+    assert.equal((await h2.api("PUT", "/v1/data", { body: up("y", NOW - 4000) })).status, 200, "the default budget is far above real data");
+  } finally { await h2.close(); }
+});

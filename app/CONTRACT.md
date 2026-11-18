@@ -539,7 +539,9 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   `validateSnapshot` refuses the same violations (more than 1,025 entries, a malformed family key or value, more than 602
   entries or 100 tombstones for one field) and a contradicting tombstone in entries that describe their value (only a
   forged copy has one; entries left stale by a REST / MCP edit are accepted and cleaned by the merge). Merge structures
-  are `Map`s; ids never index plain objects.
+  are `Map`s; ids never index plain objects. The merge is linear per field (map and position lookups; red team R5-02), and
+  the server refuses (`413`) an upload whose per-item work (items and text lines of fields with a digest entry, in records
+  both copies hold, at most 501 per field and copy) passes `TRELLIS_SYNC_MAX_MERGE_ITEMS` (300,000).
 - **Compatibility.** Snapshot format and `VERSION` unchanged. Pre-CRDT clients carry the entries as data; their edits
   make the copy stale (whole-record rule). A step-1 client (or a server with the step-1 lib) would drop tombstones and
   digests in its `cleanClk` and keep live item clocks as field clocks: such copies are not described and merge the field

@@ -48,6 +48,11 @@ function loadConfig(env = process.env) {
     maxJsonBody: int(env.TRELLIS_SYNC_MAX_JSON_BODY, 2 * MB),
     maxAttachment: int(env.TRELLIS_SYNC_MAX_ATTACHMENT_BYTES, 50 * MB),
     maxItems: int(env.TRELLIS_SYNC_MAX_ITEMS, 50000),
+    // red team R5-02: per-item merge work one upload may need (src/merge.js mergeWork: items and text lines of the nested
+    // fields merged per item, in records both copies hold); past it the upload is refused with 413; 0 = no budget. The
+    // 10,000-task benchmark library (app/test/perf-data.js) holds about 94,000 per copy (188,000 for a sync in which every
+    // record changed on both sides), so real data fits; at the default the worst-case merge takes about 2.5 s.
+    maxMergeItems: int(env.TRELLIS_SYNC_MAX_MERGE_ITEMS, 300000),
     // size budget of one namespace's synced library (data.json), checked on every write (507 past it); 0 = no budget
     maxDataBytes: int(env.TRELLIS_SYNC_MAX_DATA_BYTES, 100 * MB),
     authFailMax: int(env.TRELLIS_SYNC_AUTH_FAILURE_MAX, 30),
