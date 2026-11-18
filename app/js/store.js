@@ -34,7 +34,8 @@
  *   Store.withOrigin(origin, fn)    run fn with an origin (nested calls stack; the innermost names the change set)
  *   Store.batch(fn)                 one change set for all writes inside (nested batches join the outer one)
  *   Store.committed(coll, id)       the record's JSON as last committed; dirty(coll, rec): differs from it; committedIds(coll);
- *                                   commitAtLoad(coll): record a collection's records at load too (record ops: prev, lazy fields)
+ *                                   commitAtLoad(coll): record a collection's records at load too (record ops: prev, lazy fields);
+ *                                   settings ops: lazy keys (top-level keys changed since the last commit), committedSetting(k)
  *   Store.applyRemote(ops)          sync writes: origin "remote" + one batch of put {touch: false, place: true} / delete /
  *                                   settings patch (applySnapshot)
  *   Store.on("change", fn, prio?)   fn(changeSet) after each write / batch, by priority then registration → off()
@@ -52,7 +53,7 @@ const Store = (() => {
   /** @typedef {"local"|"remote"|"sync"|"load"|"migrate"|"restore"|"import"|"sandbox"|"timer"|"system"} Origin */
   /** @typedef {"tasks"|"projects"|"pages"|"settings"} Coll */
   /** @typedef {"tasks"|"projects"|"pages"} RecColl */
-  /** @typedef {{coll: Coll, id?: string, kind: "put"|"delete"|"replace", rec?: any, ts?: number, touch?: boolean, stored?: boolean, origins?: Origin[], prev?: string, fields?: string[] | null}} Op */
+  /** @typedef {{coll: Coll, id?: string, kind: "put"|"delete"|"replace", rec?: any, ts?: number, touch?: boolean, stored?: boolean, origins?: Origin[], prev?: string, fields?: string[] | null, keys?: string[]}} Op */
   /** @typedef {{seq: number, origin: Origin, origins: Origin[], at: number, ops: Op[]}} ChangeSet */
   /** @typedef {(coll: RecColl, rec: any) => boolean} ViewFilter */
   /** @typedef {{filter: null | Partial<Record<RecColl, (rec: any) => boolean>>, views: Partial<Record<RecColl, any>>}} TempView */
@@ -259,7 +260,7 @@ const Store = (() => {
         else if (own(canon[coll], o.id)) refresh(coll, o.id);
       }
       track(o);
-    }
+    } else if (coll === "settings" && kind === "put" && o.rec) trackSettings(o);
     commit(o, os);
   }
   /**
@@ -324,6 +325,36 @@ const Store = (() => {
     eager.add(coll); const m = committed[coll];
     for (const id of Object.keys(canon[coll])) { const r = canon[coll][id]; if (r && typeof r === "object" && !m.has(id)) { const j = J(r); if (j !== undefined) m.set(id, j); } }
   }
+  /* Settings ops carry `keys` the same way (refactor step 1.6): the top-level keys whose JSON differs from the settings as
+     last committed (written, or loaded / replaced). The Store keeps one JSON string per top-level key, taken from what is
+     stored (a settings object's own toJSON applies: js/wave5-big.js writes the shared values); `keys` is a lazy getter
+     (every key on the first write when nothing was loaded). A replace op has no keys: it starts a new baseline. */
+  /** @type {Map<string, string> | null} */
+  let settingsCommitted = null;
+  /** @param {any} st @returns {Map<string, string>} */
+  function keyJSON(st) {
+    /** @type {Map<string, string>} */ const m = new Map(); if (!st || typeof st !== "object") return m;
+    let src = st; try { if (st.toJSON && st.toJSON.call) src = st.toJSON(); } catch (e) { src = st; }
+    if (!src || typeof src !== "object") return m;
+    for (const k of Object.keys(src)) { const j = J(src[k]); if (j !== undefined) m.set(k, j); }
+    return m;
+  }
+  /** @param {Map<string, string> | null} a @param {Map<string, string>} b @returns {string[]} */
+  function diffKeys(a, b) {
+    if (!a) return [...b.keys()];
+    const out = []; for (const [k, v] of b) if (a.get(k) !== v) out.push(k);
+    for (const k of a.keys()) if (!b.has(k)) out.push(k);
+    return out;
+  }
+  /** @param {Op} o */
+  function trackSettings(o) {
+    const prev = settingsCommitted; const next = keyJSON(o.rec); settingsCommitted = next;
+    /** @type {string[] | undefined} */ let memo;
+    Object.defineProperty(o, "keys", { configurable: true, enumerable: false, get: () => (memo !== undefined ? memo : (memo = diffKeys(prev, next))) });
+  }
+  /** The JSON of a settings key as last committed (undefined: unknown or absent). @param {string} k */
+  const committedSetting = k => (settingsCommitted ? settingsCommitted.get(k) : undefined);
+
   /** The record's JSON as last committed (undefined: not committed in this session and not recorded at load). @param {RecColl} coll @param {string} id */
   const committedJSON = (coll, id) => (isRec(coll) ? committed[coll].get(id) : undefined);
   /** Ids with a committed JSON (deleted records drop out). @param {RecColl} coll @returns {string[]} */
@@ -350,7 +381,7 @@ const Store = (() => {
       /** @type {Op} */
       const o = { coll, kind: "replace", rec: next[coll], ts: Date.now(), touch: false, stored: true };
       runInterceptors(o, os);
-      if (isRec(coll)) { const before = canon[coll]; canon[coll] = o.rec; rebuild(coll); rebase(coll, before); } else { const st = getState ? getState() : null; if (st) st[coll] = o.rec; }
+      if (isRec(coll)) { const before = canon[coll]; canon[coll] = o.rec; rebuild(coll); rebase(coll, before); } else { const st = getState ? getState() : null; if (st) st[coll] = o.rec; settingsCommitted = keyJSON(o.rec); }
       ops.push(o); stats.replaces++;
     }
     batch(() => ops.forEach(o => commit(o, os)));
@@ -386,7 +417,8 @@ const Store = (() => {
     /** @type {Op} */
     const o = { coll: op.coll, id: op.id != null ? op.id : op.rec && op.rec.id, kind: op.kind || "put", rec: op.rec, ts: op.ts || Date.now(), touch: false, stored: true };
     runInterceptors(o, os);
-    if (o.rec || o.kind === "delete") track(o);
+    if (o.coll === "settings") { if (o.rec && o.kind === "put") trackSettings(o); }
+    else if (o.rec || o.kind === "delete") track(o);
     commit(o, os);
   }
   /** @param {() => any} fn */
@@ -423,7 +455,7 @@ const Store = (() => {
    */
   const from = (cs, ...os) => !!cs && Array.isArray(cs.origins) && cs.origins.some(o => os.includes(o));
 
-  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, committed: committedJSON, committedIds, dirty, commitAtLoad, get, has, all, records, view, setView, refreshView, withView, state, snapshot, collOf, expose,
+  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, committed: committedJSON, committedIds, dirty, commitAtLoad, committedSetting, get, has, all, records, view, setView, refreshView, withView, state, snapshot, collOf, expose,
     withOrigin, batch, on, intercept, note, bind, origin, origins, from, stats };
 })();
 

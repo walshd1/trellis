@@ -116,6 +116,13 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   record differs from its committed JSON; never committed counts as dirty). Pages: `W9P.save(page)` stamps the changed
   blocks against the committed body and calls `Store.put`; `W9P.remove(id)` is `Store.delete`; `W9P.flush()` writes
   every dirty page (edits other modules made in place) and deletes committed pages that left the collection.
+- **Settings keys (step 1.6).** A settings op carries `keys`, a lazy, non-enumerable getter: the top-level keys whose
+  JSON differs from the settings as last committed (every key on the first write when nothing was loaded; `[]` when
+  nothing changed). The Store keeps one JSON string per top-level key, taken from what is stored (the settings object's
+  own `toJSON` applies, so js/wave5-big.js's own-settings values are not reported as shared changes); a replaced settings
+  object (load, live snapshot, restore, sandbox) is a new baseline and its replace op has no `keys`.
+  `Store.committedSetting(key)` returns the committed JSON of one key. Writes that set `S.settings.k = v` without a save
+  produce no op: they show up in the next save's `keys`.
 - `Store.note(op)` reports a write that is already stored (`stored: true`; no PERSIST, nothing placed). Nothing in the app
   calls it any more; it stays for outside code and tests.
 - `Store.batch(fn)`: the writes inside are delivered as **one change set** when the outer batch ends (nested batches join

@@ -260,4 +260,26 @@ ok("ST-17 committed JSON per record: prev on later commits, lazy fields, dirty /
   Store.note({ coll: "pages", rec: { id: "h", body: "z" } }); assert.strictEqual(ops[ops.length - 1].prev, '{"id":"h","body":"y"}', "Store.note commits too");
 });
 
+ok("ST-18 settings ops carry lazy keys: the top-level keys changed since the settings were last committed (step 1.6)", Store => {
+  const S = { settings: { a: 1, log: { d1: 2 }, list: [1] } }; Store.bind(() => S); Store.expose(S);
+  const ops = []; Store.on("change", cs => cs.ops.forEach(o => ops.push(o)));
+  Store.put("settings", S.settings, { touch: false });
+  assert.deepStrictEqual(ops[0].keys, ["a", "log", "list"], "nothing loaded: every key");
+  assert.ok(!Object.keys(ops[0]).includes("keys"), "keys is a lazy, non-enumerable getter");
+  S.settings.a = 2; S.settings.list.push(2); Store.put("settings", S.settings, { touch: false });
+  S.settings.log.d1 = 3; // changed after the commit: not part of that op
+  assert.deepStrictEqual(ops[1].keys, ["a", "list"]);
+  delete S.settings.a; S.settings.b = true; Store.put("settings", S.settings, { touch: false });
+  assert.deepStrictEqual(ops[2].keys.sort(), ["a", "b", "log"], "an added, a removed and an in-place change");
+  Store.put("settings", S.settings, { touch: false }); assert.deepStrictEqual(ops[3].keys, [], "no change: no keys");
+  assert.strictEqual(Store.committedSetting("b"), "true");
+  // a replaced settings object is the new baseline (no keys on the replace op); a settings object's toJSON is what is stored
+  Store.replaceAll({ settings: { b: true, c: [1] } });
+  assert.strictEqual(ops[4].kind, "replace"); assert.strictEqual(ops[4].keys, undefined);
+  S.settings.c = [1]; Store.put("settings", S.settings, { touch: false }); assert.deepStrictEqual(ops[5].keys, []);
+  Object.defineProperty(S.settings, "toJSON", { value() { return { b: true, c: [1] }; }, configurable: true });
+  S.settings.c = [9]; Store.put("settings", S.settings, { touch: false }); assert.deepStrictEqual(ops[6].keys, [], "the stored (toJSON) values did not change");
+  Store.note({ coll: "settings", rec: { b: false, c: [1] } }); assert.deepStrictEqual(ops[7].keys, ["b"], "Store.note commits settings too");
+});
+
 console.log(`store.test.js: ${n} checks passed`);

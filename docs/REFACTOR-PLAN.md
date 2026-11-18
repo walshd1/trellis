@@ -228,6 +228,10 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
     per-key JSON; settings can be large, e.g. `log`, so compute it lazily or only while a listener asks for it), with
     no consumer; (b) ratchet the direct settings writes (1.7); (c) then switch `settingsMeta` to event times as a
     deliberate sync-format decision with its own tests (track-sync, sync.test.js, server merge tests).
+  - **(a) done.** Settings ops carry a lazy `keys` getter (the top-level keys whose JSON differs from the committed
+    per-key JSON the Store keeps; the settings object's own `toJSON` applies; a replace is a new baseline). No consumer in
+    this commit. Cost: one `JSON.stringify` per top-level key per settings write (storage serialises the whole object on
+    every write already).
 - **1.7 Ratchet direct writes (S, then ongoing).** Route the 15+8+1 direct record writes and the 31 collection replacements through `Store.put` / `Store.replaceAll({origin})`, and lower the baseline.
   - **Done.** `recordWrites` 22 → 0, `collReplace` 31 → 6 (the six left are the three temporary `S.tasks` swaps, removed
     in 1.5). New Store calls: `Store.put(coll, rec, {touch: false, place: true})` (core.js `placeRecord`: sync apply,
