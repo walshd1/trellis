@@ -324,6 +324,9 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   - Canonical all-workspace state, with no non-enumerable or `toJSON` tricks.
   - Settings key-level events.
   - Collision-safe ids: `core/ids.js` with 16 random characters and the old format still accepted.
+    **Done** as `js/ids.js` (`TrellisIds`, loaded before store.js): `newId()` = 16 characters from
+    `crypto.getRandomValues` (a letter, then `[0-9a-z]`); nothing parses ids, so every older format stays valid
+    (app/test/ids.test.js).
   - The pure merge kept in `lib/`.
 
 ## 6. Sizes and the first 3 steps

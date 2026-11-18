@@ -15,6 +15,7 @@
     "js/recur.js",
     "js/zip.js",
     "js/storage.js",
-    "js/store.js"
+    "js/store.js",
+    "js/ids.js"
   ]
 }

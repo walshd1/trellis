@@ -17,7 +17,7 @@ function buildHarness() {
   let css = ":root{--bg:#F3F5F1;--surface:#fff;--surface-2:#E9EDE6;--line:#D7DDD3;--fg:#17201B;--muted:#5B6860;--accent:#2C6A55;--accent-ink:#fff;--accent-soft:#DCEBE3;--p1:#CF3E33;--p2:#DA7B12;--p3:#3570C6;--p4:#8B948F;--ok:#2E7D4F;--warn:#B4532A}";
   const v1 = path.join(ROOT, "trellis.html");
   if (fs.existsSync(v1)) { const s = fs.readFileSync(v1, "utf8"); const m = /<style>([\s\S]*?)<\/style>/.exec(s); if (m) css = m[1]; }
-  const mods = ["engine", "recur", "parse", "importers", "store", "core", "ui-base"].filter(f => fs.existsSync(path.join(ROOT, "js", f + ".js")));
+  const mods = ["engine", "recur", "parse", "importers", "ids", "store", "core", "ui-base"].filter(f => fs.existsSync(path.join(ROOT, "js", f + ".js")));
   const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calendar harness</title><style>${css}</style>
 <div class="app" id="app"><aside class="side" id="side"></aside><div class="main"><div class="scroll" id="scroll"><div class="view" id="view"><div id="viewHead"></div><div id="viewBody"></div></div></div></div></div>
 <aside class="drawer" id="drawer" hidden></aside><div class="modal-wrap" id="modalWrap" hidden></div><div class="toasts" id="toasts"></div><div class="alerts" id="alerts"></div>

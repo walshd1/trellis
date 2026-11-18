@@ -3,7 +3,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const newId = () => TrellisIds.newId(); // js/ids.js: 16 random characters; older ids stay valid
 const pad = n => String(n).padStart(2, "0");
 const ymd = Engine.ymd, stamp = Engine.stamp, addDays = Engine.addDays, dateOf = Engine.dateOf, hasTime = Engine.hasTime;
 /** Today's date. With Settings → "Start of next day" (Super Productivity) set after midnight, the day only turns over then. */

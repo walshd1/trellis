@@ -6,7 +6,7 @@ const path = require("path");
 const { chromium } = require("playwright");
 
 const ROOT = path.join(__dirname, "..");
-const JS = ["engine", "recur", "parse", "importers", "store", "core", "ui-base", "ui-flows"].filter(n => fs.existsSync(path.join(ROOT, "js", n + ".js")));
+const JS = ["engine", "recur", "parse", "importers", "ids", "store", "core", "ui-base", "ui-flows"].filter(n => fs.existsSync(path.join(ROOT, "js", n + ".js")));
 
 function buildHarness() {
   const v1 = fs.readFileSync(path.join(ROOT, "trellis.html"), "utf8");

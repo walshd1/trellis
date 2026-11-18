@@ -34,8 +34,8 @@ App root: `app/` in the repository (`app/index.html` is the page: the claude.ai 
 Load order in `index.html`, by layer (a file may use only what loads before it; later files extend earlier ones):
 - **Pure libraries** (Node-requireable): `engine.js` (Engine), `recur.js` (Recur), `parse.js` (QuickAdd, Filter),
   `importers.js`, `zip.js`, `i18n.js` (I18n, English catalogue), `version.js`.
-- **Core**: `storage.js` (TrellisStorage backends: localStorage, IndexedDB, claude.ai db), `rtc-safe.js`,
-  `store.js` (Store: the write funnel with origins and change events, see "Store contract"), `core.js` (state `S`,
+- **Core**: `storage.js` (TrellisStorage backends: localStorage, IndexedDB, claude.ai db), `ids.js` (TrellisIds: record
+  ids, see "Store contract"), `store.js` (Store: the write funnel with origins and change events, see "Store contract"), `core.js` (state `S`,
   the storage adapter (a Store listener) and its `persist*` compat shims, mutations `saveTask` / `saveProject` /
   `saveSettings`, lifecycle), `sync.js` (pure `TrellisSync` merge plus
   the runtime `applySnapshot` / `syncNow`), `trellis-sync-http.js`, `sync-selfhosted.js`.
@@ -118,6 +118,13 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   `scheduleRender()` after saves (`touch`); then the test hook `window.TSTORE` (the last 50 change sets, ids only).
   `Store.stats` counts puts, notes and writes per origin. Still wrappers: W11P's `syncNow` wrapper (it carries pending
   edits into the sync and sets the `sync` origin) and wave11-perf's render-pass memo drop on `persistTask` / `saveTask`.
+
+- **Ids.** `newId()` (core.js) = `TrellisIds.newId()` (js/ids.js): 16 random characters from `crypto.getRandomValues`,
+  a letter then 15 of `[0-9a-z]` (about 82 bits; unbiased), so devices that create records offline do not collide. Every
+  older id stays valid everywhere and is never rewritten: the old `newId` (base-36 time + 5 random characters), the
+  server's (base-36 time + 8 hex), imported ids, `pg…` page ids. Nothing may parse or validate an id's shape;
+  `TrellisIds.isId(id)` only checks that a value is usable (non-empty string, no control characters, ≤ 200 characters)
+  and `TrellisIds.isNew(id)` is informational.
 
 ## Date/time representation (everywhere)
 - Local wall-clock strings, no timezone: date-only `"YYYY-MM-DD"` or timed `"YYYY-MM-DDTHH:MM"`.
