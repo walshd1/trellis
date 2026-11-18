@@ -906,16 +906,13 @@ const TrellisPlatform = (() => {
   /* =====================================================================
      Boot
      ===================================================================== */
-  function wrap(name, after) {
-    const orig = W[name]; if (typeof orig !== "function" || orig._pfWrapped) return;
-    const w = function () { const r = orig.apply(this, arguments); try { after.apply(this, arguments); } catch (e) {} return r; };
-    w._pfWrapped = true; W[name] = w;
-  }
   function onDomReady() {
     // Re-schedule after every task save; sync after edits.
-    wrap("persistTask", () => { rescheduleSoon(); syncAfterEdit(); });
-    wrap("persistProject", syncAfterEdit);
-    wrap("persistSettings", syncAfterEdit);
+    // every task / project / settings write (js/store.js listener, as the persist* wrappers were)
+    if (typeof Store !== "undefined" && !N.storeOff) N.storeOff = Store.on("change", cs => cs.ops.forEach(op => {
+      if (op.stored) return;
+      try { if (op.coll === "tasks") { rescheduleSoon(); syncAfterEdit(); } else if (op.coll === "projects" || op.coll === "settings") syncAfterEdit(); } catch (e) { /* */ }
+    }));
     // Avoid double OS notifications for task reminders already scheduled natively.
     if (env().app && has("fireReminder") && has("sysNotify")) {
       const origFire = W.fireReminder;

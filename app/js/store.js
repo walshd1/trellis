@@ -1,24 +1,34 @@
 // @ts-check
-/* Trellis store: change events for every write to synced data (docs/REFACTOR-PLAN.md step 1.1; CONTRACT.md "Store contract").
+/* Trellis store: the write funnel for synced data (docs/REFACTOR-PLAN.md steps 1.1-1.3; CONTRACT.md "Store contract").
  * Loaded after storage.js and before core.js.
  *
- * Observer mode: storage still happens in core.js's base persistTask / persistProject / persistPage / persistSettings,
- * which report each write here with Store.note(op) after the backend call. Code that wants to react to writes subscribes
- * with Store.on("change", fn) instead of wrapping persist*; code that writes on behalf of something other than the user
- * says so with Store.withOrigin(origin, fn), so listeners can tell a local edit from a sync, a restore or the timer.
+ * Every write to a task, project, page or the settings goes through Store.put / Store.delete: interceptors see the op
+ * first (they may change the record in place), then the record is placed in the app state (saves only), then the change
+ * listeners run by priority: PERSIST (core.js writes the storage backend), OBSERVE (live upload, save retry, page memory,
+ * workspace visibility …) and RENDER (core.js schedules a redraw after a save). core.js's persistTask / persistProject /
+ * persistPage / persistSettings are compat shims for Store.put({touch: false}); saveTask / saveProject / saveSettings call
+ * Store.put directly. Code that writes on behalf of something other than the user says so with Store.withOrigin(origin, fn),
+ * so listeners can tell a local edit from a sync, a restore or the timer.
  *
+ *   Store.put(coll, rec, {touch}?)  write a record (settings: rec = S.settings). touch (default true) = a save: stamps
+ *                                   updatedAt, places rec in S[coll] and asks for a render; false = rec is already in place
+ *   Store.delete(coll, rec)         delete ({id, deletedAt} stub or the record; the caller has removed it from S)
  *   Store.withOrigin(origin, fn)    run fn with an origin (nested calls stack; the innermost names the change set)
  *   Store.batch(fn)                 one change set for all writes inside (nested batches join the outer one)
  *   Store.on("change", fn, prio?)   fn(changeSet) after each write / batch, by priority then registration → off()
- *   Store.intercept(fn, prio?)      fn(op, origins) before the change listeners (observer mode: cannot stop the write)
- *   Store.note(op)                  report a write: {coll, id, kind: "put"|"delete", rec}
+ *   Store.intercept(fn, prio?)      fn(op, origins) before the write is placed and the listeners run, lowest prio first
+ *   Store.note(op)                  report a write that is already stored (no PERSIST): {coll, id, kind, rec}
+ *   Store.bind(getState)            core.js: where saves are placed (getState()[coll][id] = rec)
  *   Store.origin() / origins()      the current origin / the whole stack (outermost first)
  *   Store.from(changeSet, ...o)     true when any of the origins o is on the change set's origin stack
- * changeSet = {seq, origin, origins, at, ops: [{coll, id, kind, rec, ts}]}. Test hook: window.TSTORE. */
+ * changeSet = {seq, origin, origins, at, ops: [{coll, id, kind, rec, ts, touch, stored}]}. A listener at priority PERSIST or
+ * lower that throws stops the change set and the error reaches the writer (a failed save throws as before); later
+ * listeners are isolated (logged, the others still run). Test hook: window.TSTORE. */
 "use strict";
 const Store = (() => {
   /** @typedef {"local"|"remote"|"sync"|"load"|"migrate"|"restore"|"import"|"sandbox"|"timer"|"system"} Origin */
-  /** @typedef {{coll: "tasks"|"projects"|"pages"|"settings", id?: string, kind: "put"|"delete", rec?: any, ts?: number}} Op */
+  /** @typedef {"tasks"|"projects"|"pages"|"settings"} Coll */
+  /** @typedef {{coll: Coll, id?: string, kind: "put"|"delete", rec?: any, ts?: number, touch?: boolean, stored?: boolean}} Op */
   /** @typedef {{seq: number, origin: Origin, origins: Origin[], at: number, ops: Op[]}} ChangeSet */
   const ORIGINS = ["local", "remote", "sync", "load", "migrate", "restore", "import", "sandbox", "timer", "system"];
   const PRIO = Object.freeze({ INTERCEPT: 10, CRDT: 20, PERSIST: 30, OBSERVE: 40, RENDER: 50 });
@@ -31,7 +41,9 @@ const Store = (() => {
   let order = 0, seq = 0, depth = 0;
   /** @type {{op: Op, origins: Origin[]}[]} */
   let queue = [];
-  const stats = { notes: 0, sets: 0, errors: 0, byOrigin: /** @type {Record<string, number>} */ ({}) };
+  const stats = { puts: 0, notes: 0, sets: 0, errors: 0, byOrigin: /** @type {Record<string, number>} */ ({}) };
+  /** @type {null | (() => any)} */
+  let getState = null;
 
   const origin = () => /** @type {Origin} */ (stack.length ? stack[stack.length - 1] : "local");
   const origins = () => (stack.length ? stack.slice() : /** @type {Origin[]} */ (["local"]));
@@ -54,7 +66,9 @@ const Store = (() => {
   /** @param {ChangeSet} cs */
   function dispatch(cs) {
     stats.sets++; stats.byOrigin[cs.origin] = (stats.byOrigin[cs.origin] || 0) + cs.ops.length;
-    for (const l of listeners.slice()) { try { l.fn(cs); } catch (e) { report(e); } }
+    for (const l of listeners.slice()) {
+      try { l.fn(cs); } catch (e) { if (l.prio <= PRIO.PERSIST) throw e; report(e); } // storage failed: the writer sees it
+    }
   }
   /** Group queued ops into change sets of consecutive ops with the same origin stack. */
   function drain() {
@@ -78,16 +92,61 @@ const Store = (() => {
     try { return fn(); } finally { if (--depth === 0 && queue.length) drain(); }
   }
 
-  /** @param {Op} op */
+  /**
+   * @param {Op} o
+   * @param {Origin[]} os
+   */
+  function commit(o, os) {
+    if (depth) { queue.push({ op: o, origins: os }); return; }
+    dispatch({ seq: ++seq, origin: os[os.length - 1], origins: os, at: Date.now(), ops: [o] });
+  }
+  /**
+   * @param {Op} o
+   * @param {Origin[]} os
+   */
+  function runInterceptors(o, os) { for (const i of interceptors.slice()) { try { i.fn(o, os); } catch (e) { report(e); } } }
+
+  /**
+   * Write a record. touch (saves): stamp updatedAt and place it in the bound state after the interceptors.
+   * @param {Coll} coll
+   * @param {any} rec
+   * @param {{touch?: boolean, kind?: "put"|"delete", ts?: number}} [opts]
+   */
+  function put(coll, rec, opts) {
+    if (!coll) throw new Error("Store.put(coll, rec)");
+    const kind = (opts && opts.kind) || "put";
+    const touch = kind === "put" && !(opts && opts.touch === false);
+    stats.puts++;
+    const os = origins();
+    /** @type {Op} */
+    const o = { coll, id: rec && rec.id != null ? rec.id : undefined, kind, rec, ts: (opts && opts.ts) || Date.now(), touch };
+    runInterceptors(o, os);
+    if (touch && coll !== "settings" && o.rec) {
+      o.rec.updatedAt = Date.now();
+      const st = getState ? getState() : null; const c = st && st[coll];
+      if (c && o.id != null) c[o.id] = o.rec;
+    }
+    commit(o, os);
+  }
+  /**
+   * @param {Coll} coll
+   * @param {any} rec  the record or an {id, deletedAt} stub
+   */
+  const del = (coll, rec) => put(coll, rec, { kind: "delete", touch: false });
+
+  /** Report a write that is already stored (observer mode, kept for callers outside core.js): no PERSIST, no placing.
+   * @param {Op} op */
   function note(op) {
     if (!op || !op.coll) return;
     stats.notes++;
     const os = origins();
-    const o = { coll: op.coll, id: op.id != null ? op.id : op.rec && op.rec.id, kind: op.kind || "put", rec: op.rec, ts: op.ts || Date.now() };
-    for (const i of interceptors.slice()) { try { i.fn(o, os); } catch (e) { report(e); } }
-    if (depth) { queue.push({ op: o, origins: os }); return; }
-    dispatch({ seq: ++seq, origin: os[os.length - 1], origins: os, at: Date.now(), ops: [o] });
+    /** @type {Op} */
+    const o = { coll: op.coll, id: op.id != null ? op.id : op.rec && op.rec.id, kind: op.kind || "put", rec: op.rec, ts: op.ts || Date.now(), touch: false, stored: true };
+    runInterceptors(o, os);
+    commit(o, os);
   }
+  /** @param {() => any} fn */
+  function bind(fn) { getState = isFn(fn) ? fn : null; }
 
   /**
    * @param {"change"} ev
@@ -120,7 +179,7 @@ const Store = (() => {
    */
   const from = (cs, ...os) => !!cs && Array.isArray(cs.origins) && cs.origins.some(o => os.includes(o));
 
-  return { ORIGINS, PRIO, withOrigin, batch, on, intercept, note, origin, origins, from, stats };
+  return { ORIGINS, PRIO, put, delete: del, withOrigin, batch, on, intercept, note, bind, origin, origins, from, stats };
 })();
 
 /* Test hook: counts per origin and the last 50 change sets (ids only, so it holds no records). */

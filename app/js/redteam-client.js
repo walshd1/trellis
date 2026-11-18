@@ -5,7 +5,7 @@
  *     image, loaded without a referrer). js/appflowy-ai.js citeHTML calls TrellisSafe.aiHTML.
  *  2. Ordinary notes keep their images, loaded with referrerpolicy="no-referrer" (notesMarkdownHTML final pass).
  *  3. Records saved, imported or arriving by sync go through TrellisSafe.cleanData (invalid colour values and script URLs
- *     dropped) at the persistence seam (persistTask / persistProject / persistPage / persistSettings).
+ *     dropped) at the persistence seam (a js/store.js interceptor: every Store.put, i.e. saves and persist*).
  *  4. Styles for the notices (shared plug-in "code changed" diff in js/wave5-big.js, held-back AI images).
  */
 "use strict";
@@ -39,15 +39,11 @@
   }
 
   /* ---------- 3. clean records at the persistence seam ---------- */
-  const wrap = (name, pick) => {
-    const f = W[name]; if (typeof f !== "function" || f._rtc) return;
-    const g = function () { try { const o = pick.apply(this, arguments); if (o) RTC.stats.cleaned += TS.cleanData(o); } catch (e) { /* never block a save */ } return f.apply(this, arguments); };
-    g._rtc = true; W[name] = g;
-  };
-  wrap("persistTask", (t, del) => (del ? null : t));
-  wrap("persistProject", (p, del) => (del ? null : p));
-  wrap("persistPage", (g, del) => (del ? null : g));
-  wrap("persistSettings", () => (typeof S !== "undefined" ? S.settings : null));
+  // a js/store.js interceptor: every put (saves, persist*, sync, restore) is cleaned before it is placed and stored; it
+  // runs before the other interceptors, as the outermost persist* wrapper did
+  if (typeof Store !== "undefined" && !RTC.seam) {
+    RTC.seam = Store.intercept(op => { if (op.kind === "delete" || !op.rec) return; try { RTC.stats.cleaned += TS.cleanData(op.rec); } catch (e) { /* never block a save */ } }, Store.PRIO.INTERCEPT - 5);
+  }
   // what is already in memory (loaded before this module, e.g. by a test's init script)
   try { if (typeof S !== "undefined" && S.ready) { TS.cleanData(S.tasks); TS.cleanData(S.projects); TS.cleanData(S.pages); TS.cleanData(S.settings); } } catch (e) { /* */ }
 

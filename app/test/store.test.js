@@ -94,4 +94,40 @@ ok("ST-07 deletes, settings and stats", Store => {
   assert.ok(Store.ORIGINS.includes("timer") && Object.isFrozen(Store.PRIO));
 });
 
+ok("ST-08 put (a save): interceptors, then updatedAt and placing in the bound state, then listeners by priority", Store => {
+  const S = { tasks: {}, projects: {} }; Store.bind(() => S);
+  const seen = [];
+  Store.intercept(op => { seen.push("intercept:" + (op.id in S.tasks ? "placed" : "new")); op.rec.stamped = true; });
+  Store.on("change", cs => seen.push("persist:" + cs.ops[0].touch), Store.PRIO.PERSIST);
+  Store.on("change", () => seen.push("render"), Store.PRIO.RENDER);
+  const t = { id: "a", updatedAt: 1 };
+  Store.put("tasks", t);
+  assert.deepStrictEqual(seen, ["intercept:new", "persist:true", "render"]);
+  assert.strictEqual(S.tasks.a, t); assert.ok(t.updatedAt > 1 && t.stamped);
+  seen.length = 0; const u = { id: "b", updatedAt: 1 };
+  Store.put("tasks", u, { touch: false }); // persist*: written as it is, not placed
+  assert.deepStrictEqual(seen, ["intercept:new", "persist:false", "render"]);
+  assert.strictEqual(u.updatedAt, 1); assert.ok(!("b" in S.tasks));
+  Store.put("settings", { theme: "x" }); assert.ok(!("settings" in S), "settings are not placed");
+  assert.strictEqual(Store.stats.puts, 3);
+});
+
+ok("ST-09 delete: not placed, not touched; Store.note ops are marked stored", Store => {
+  const S = { tasks: {} }; Store.bind(() => S);
+  const got = []; Store.on("change", cs => got.push(cs.ops[0]));
+  Store.delete("tasks", { id: "z", deletedAt: 5 });
+  Store.note({ coll: "tasks", id: "y" });
+  assert.strictEqual(got[0].kind, "delete"); assert.strictEqual(got[0].touch, false); assert.ok(!("z" in S.tasks));
+  assert.strictEqual(got[1].stored, true); assert.strictEqual(got[0].stored, undefined);
+  assert.throws(() => Store.put(null, {}), /Store.put/);
+});
+
+ok("ST-10 a PERSIST listener that throws stops the change set and reaches the writer; later listeners are isolated", Store => {
+  const seen = [];
+  Store.on("change", () => { throw new Error("disk full"); }, Store.PRIO.PERSIST);
+  Store.on("change", () => seen.push("observe"));
+  assert.throws(() => Store.put("tasks", { id: "a" }, { touch: false }), /disk full/);
+  assert.deepStrictEqual(seen, [], "the observers did not run for a failed write");
+});
+
 console.log(`store.test.js: ${n} checks passed`);

@@ -298,7 +298,10 @@ if (typeof module !== "undefined") module.exports = W5B;
     if (sp && OWN.shared) { const vals = confOf(OWN.id).values || {}; PREF_KEYS.forEach(k => { if (J(S.settings[k]) !== J(before[k])) { OWN.shared[k] = clone(S.settings[k]); if (k in vals) S.settings[k] = clone(vals[k]); } }); }
     return r;
   });
-  wrapGlobal("persistSettings", orig => function () { ensureOwnObj(); const r = orig.apply(this, arguments); if (OWN.id && S.settings === OWN.obj) captureOwn(); return r; });
+  // settings writes (js/store.js): re-enter the workspace's own settings when S.settings was replaced (interceptor, before
+  // js/org-extra.js normalises), and keep its own values after storage (listener, before js/wave9-pages.js's migration)
+  Store.intercept(op => { if (op.coll === "settings") ensureOwnObj(); }, Store.PRIO.INTERCEPT - 1);
+  Store.on("change", cs => { if (cs.ops.some(op => op.coll === "settings" && !op.stored) && OWN.id && S.settings === OWN.obj) captureOwn(); }, Store.PRIO.OBSERVE);
   // Only the open workspace reminds when isolation is in use (Mindwtr: only the open workspace syncs and sends reminders).
   wrapGlobal("activeReminderTimes", orig => function (t) {
     if (W.sandbox) return [];

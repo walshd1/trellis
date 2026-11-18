@@ -35,8 +35,9 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
 - **Pure libraries** (Node-requireable): `engine.js` (Engine), `recur.js` (Recur), `parse.js` (QuickAdd, Filter),
   `importers.js`, `zip.js`, `i18n.js` (I18n, English catalogue), `version.js`.
 - **Core**: `storage.js` (TrellisStorage backends: localStorage, IndexedDB, claude.ai db), `rtc-safe.js`,
-  `store.js` (Store: change events with origins, see "Store contract"), `core.js` (state `S`, persistence seam
-  `persist*`, mutations `saveTask` / `saveProject` / `saveSettings`, lifecycle), `sync.js` (pure `TrellisSync` merge plus
+  `store.js` (Store: the write funnel with origins and change events, see "Store contract"), `core.js` (state `S`,
+  the storage adapter (a Store listener) and its `persist*` compat shims, mutations `saveTask` / `saveProject` /
+  `saveSettings`, lifecycle), `sync.js` (pure `TrellisSync` merge plus
   the runtime `applySnapshot` / `syncNow`), `trellis-sync-http.js`, `sync-selfhosted.js`.
 - **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
   `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `keys.js`, `reminders.js`, `ui-detail.js`, `ui-views.js`,
@@ -48,30 +49,48 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
 - **Builds only**: `platform.js` (desktop / mobile / PWA bridge, injected by scripts/build-web.js).
 
 ## Store contract
-`js/store.js` (refactor step 1.1) gives every write to synced data a change event. It is in **observer mode**: storage
-still happens in core.js's base `persistTask` / `persistProject` / `persistPage` / `persistSettings`, which report each
-write with `Store.note(op)` after the backend call. Nothing about saving changes.
+`js/store.js` is the write funnel for synced data (refactor steps 1.1-1.3). Every write to a task, project, page or the
+settings goes through `Store.put` / `Store.delete`: the interceptors see the op, a save places the record, then the
+change listeners run by priority, and one of them (core.js, priority PERSIST) writes the storage backend.
+- **Writing.** `Store.put(coll, rec, {touch}?)`, `coll` = `"tasks" | "projects" | "pages" | "settings"` (settings: `rec` is
+  `S.settings`). `touch` (default `true`) is a save: after the interceptors it stamps `updatedAt` (records), places the
+  record in `S[coll]` (`Store.bind(() => S)` in core.js) and asks for a redraw. `touch: false` writes the record as it is
+  (the caller has placed it, `updatedAt` unchanged: sync, load, migration, restores). `Store.delete(coll, rec)` takes the
+  record or an `{id, deletedAt}` stub that the caller has removed from `S`; the backend records a tombstone.
+  `saveTask` / `saveProject` / `saveSettings` call `Store.put(coll, rec)`; `persistTask(t, del?)` / `persistProject` /
+  `persistPage` / `persistSettings()` are compat shims for `Store.put(…, {touch: false})` / `Store.delete`. Do not wrap
+  them: use `Store.intercept` / `Store.on`. `saveTaskSoon` still places the task at once and saves it 450 ms later
+  (storage backends skip live snapshots of a task while its timer runs: `keepLocal`).
 - `Store.withOrigin(origin, fn)` runs `fn` with an origin; nested calls stack (the innermost names the change, all are
   listed). Origins: `local` (default: the user's edits), `remote` (`applySnapshot`), `sync` (the synchronous part of a
   `syncNow` run), `load` (start-up load and storage subscriptions in `initBackend`), `migrate` (`migrateIfNeeded`),
   `restore` (backup and recovery-snapshot restores), `import`, `sandbox` (filling the sandbox), `timer` (`spTick`, the
   time-tracking tick), `system`.
+- `Store.intercept(fn, prio?)` → `off()`: `fn(op, origins)` runs before the record is placed and before any listener,
+  lowest priority first (default `Store.PRIO.INTERCEPT` = 10); it may change `op.rec` in place. A throwing interceptor is
+  logged and the write goes on. Interceptors today: js/redteam-client.js cleans every put (`TrellisSafe.cleanData`,
+  priority INTERCEPT − 5, first), js/wave5-big.js re-enters a workspace's own settings before a settings write
+  (INTERCEPT − 1), js/org-extra.js normalises workspaces and areas before a settings write (INTERCEPT).
 - `Store.on("change", fn, prio?)` → `off()`. `fn(changeSet)` runs synchronously after each write (or once at the end of
   `Store.batch(fn)`), in priority order (`Store.PRIO`: INTERCEPT 10, CRDT 20, PERSIST 30, OBSERVE 40 default, RENDER 50),
-  then registration order; a listener that throws is logged and the others still run.
-  `changeSet = {seq, origin, origins, at, ops}`; `op = {coll: "tasks"|"projects"|"pages"|"settings", id, kind:
-  "put"|"delete", rec, ts}` (`rec` is the live record, or the `{id, deletedAt}` stub for deletes; `S.settings` for
-  settings). Use `Store.from(changeSet, ...origins)` to test the origin chain.
-- `Store.intercept(fn, prio?)`: in observer mode interceptors see each op before the change listeners (they cannot stop
-  the write yet; from step 1.3 they run before the commit).
+  then registration order (= load order). A listener at PERSIST or lower that throws stops the change set and the error
+  reaches the writer (a failed backend write throws from `saveTask` as before); a later listener that throws is logged
+  and the others still run. `changeSet = {seq, origin, origins, at, ops}`; `op = {coll, id, kind: "put"|"delete", rec, ts,
+  touch, stored}` (`rec` is the live record, the `{id, deletedAt}` stub for deletes, `S.settings` for settings; `stored`:
+  reported with `Store.note`). Use `Store.from(changeSet, ...origins)` to test the origin chain.
+- `Store.note(op)` reports a write that is already stored (`stored: true`; no PERSIST, nothing placed). Nothing in the app
+  calls it any more; it stays for outside code and tests.
 - `Store.batch(fn)`: the writes inside are delivered when it ends, one change set per run of writes with the same origins
-  (nested batches join the outer one). No caller batches yet.
-- Listeners today (docs/REFACTOR-PLAN.md step 1.2): `W11P` live upload (js/wave11-perf.js: once the app is ready and outside
-  the sandbox, every origin except `remote` / `sync` counts as an edit; `timer` waits up to 60 s), `W10U` save-failure retry (js/wave10-ui.js: task,
-  project and settings writes), `W9P` page memory (js/wave9-pages.js: page writes), and the test hook `window.TSTORE`
-  (the last 50 change sets, ids only); `Store.stats` counts writes per origin. Still wrappers: W9P's settings migration
-  hook on `persistSettings` and W11P's `syncNow` wrapper (it carries pending edits into the sync and sets the `sync`
-  origin).
+  (nested batches join the outer one); records are placed at once, stored at the end. No caller batches yet.
+- Listeners today, in order: PERSIST core.js storage adapter (`persistOp`); OBSERVE js/org-extra.js workspace visibility
+  (a written record is hidden or shown for the open workspace), js/wave5-big.js own-settings capture (settings writes),
+  `W9P` settings.pages migration and page memory (js/wave9-pages.js; the migration runs after the capture), `W10U`
+  save-failure retry (js/wave10-ui.js: task, project and settings writes), `W11P` live upload (js/wave11-perf.js: once the
+  app is ready and outside the sandbox, every origin except `remote` / `sync` counts as an edit; `timer` waits up to 60 s),
+  platform.js (builds: re-schedule notifications / sync after task, project and settings writes); RENDER core.js
+  `scheduleRender()` after saves (`touch`); then the test hook `window.TSTORE` (the last 50 change sets, ids only).
+  `Store.stats` counts puts, notes and writes per origin. Still wrappers: W11P's `syncNow` wrapper (it carries pending
+  edits into the sync and sets the `sync` origin) and wave11-perf's render-pass memo drop on `persistTask` / `saveTask`.
 
 ## Date/time representation (everywhere)
 - Local wall-clock strings, no timezone: date-only `"YYYY-MM-DD"` or timed `"YYYY-MM-DDTHH:MM"`.
@@ -221,8 +240,9 @@ device meta "workspace" (TrellisStorage.meta): the workspace open on this device
   (`S.tasks[id]`), `JSON.stringify` (the collections get a non-enumerable `toJSON` returning every record) and
   `wsFullState()` (used by js/sync.js `syncLiveState`) still reach all of them. `settings.areas` holds the open workspace's
   areas; its `toJSON` adds the others back. Records stay hidden or visible through wrappers on render/renderBody,
-  saveTask/saveProject (a new record gets the open workspace, or its project's), persistTask/persistProject (a record that
-  arrives from sync for another workspace is hidden at once), persistSettings and applySnapshot.
+  saveTask/saveProject (a new record gets the open workspace, or its project's) and applySnapshot, and through js/store.js
+  hooks: a Store change listener hides a written record that belongs to another workspace (one that arrives from sync is
+  hidden at once), and a Store interceptor normalises before every settings write.
 - Code that copies a collection with `Object.assign({}, S.tasks)` / spread / `Object.values` gets the open workspace only;
   use `JSON.parse(JSON.stringify(S.tasks))` or `wsFullState()` when every workspace is needed. Helpers (js/core.js, falling
   back to plain `S` without org-extra): `allWorkspacesData()` → `{tasks[], projects[], areas[], settings}` of every
@@ -705,7 +725,7 @@ page.w11sKey: citekey   // a literature *page* made from an entry while Zettelka
   merged copy equals the upload; the clients (wave5-data.js, sync-selfhosted.js, platform.js) then skip downloading the snapshot.
   js/sync.js memoises each record's JSON during one merge.
 - **Upload at once while live** (TickTick #123): with the wave-10 live channel connected (`W10D.push.state === "live"`), local writes
-  (Store change events from `persistTask/Project/Page/Settings`, not those with origin `remote` (`applySnapshot`) or `sync`) start a sync 1.5 s after the last one; at least
+  (Store change events, not those with origin `remote` (`applySnapshot`) or `sync`) start a sync 1.5 s after the last one; at least
   1.5 s (or 2× the last sync's duration) between uploads; tracked-time saves from the timer wait up to 60 s; a sync started by anything
   else carries pending edits. Per device off switch: Settings → Sync → Live upload (js/wave12-core.js) or `W11P.setLiveUpload(false)` (device meta `w11pLiveUpload: false`). State:
   `W11P.upload` {pending, runs, edits, lastMs, lastWhy}.

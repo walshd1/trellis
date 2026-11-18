@@ -1,11 +1,11 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 200,
-    "wrapGlobal": 43,
-    "recordWrites": 24,
+    "overrides": 187,
+    "wrapGlobal": 42,
+    "recordWrites": 22,
     "collReplace": 31,
-    "typeofGuards": 1701,
+    "typeofGuards": 1699,
     "windowAssign": 180
   },
   "files": {
@@ -40,14 +40,14 @@
       "overrides": 7
     },
     "org-extra.js": {
-      "overrides": 13
+      "overrides": 9
     },
     "integrations-extra.js": {
       "overrides": 6
     },
     "wave5-big.js": {
-      "overrides": 18,
-      "wrapGlobal": 17
+      "overrides": 17,
+      "wrapGlobal": 16
     },
     "wave5-ui.js": {
       "overrides": 8
@@ -85,7 +85,7 @@
       "overrides": 6
     },
     "wave9-pages.js": {
-      "overrides": 2
+      "overrides": 1
     },
     "wave9-data.js": {
       "overrides": 11
@@ -119,14 +119,11 @@
     "wave11-sec.js": {
       "overrides": 3
     },
-    "redteam-client.js": {
-      "overrides": 4
-    },
     "lookfeel.js": {
       "overrides": 1
     },
     "platform.js": {
-      "overrides": 4
+      "overrides": 1
     }
   }
 }

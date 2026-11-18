@@ -161,15 +161,31 @@ function fallbackLocalStore() {
   let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify({ tasks: S.tasks, projects: S.projects, pages: S.pages, settings: S.settings })); } catch (e) {} }, 250); };
   return { kind: "local", init: () => { let o = null; try { o = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) {} return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, pages: (o && o.pages) || {}, settings: (o && o.settings) || null }); }, putTask: save, deleteTask: save, putProject: save, deleteProject: save, putPage: save, deletePage: save, putSettings: save };
 }
-/* The base persist* below are the innermost link of each persist chain: every write path (saves, applySnapshot, migration,
-   restores) ends here, and each reports its write to js/store.js (Store.note) after the backend call, with the origin the
-   caller set (Store.withOrigin; default "local"). React to writes with Store.on("change", fn), not by wrapping these. */
-const storeNote = (coll, rec, del) => Store.note({ coll, id: rec && rec.id, kind: del ? "delete" : "put", rec });
-function persistTask(t, del) { if (!store) store = fallbackLocalStore(); if (del) store.deleteTask(t.id, t.deletedAt || Date.now()); else store.putTask(t); storeNote("tasks", t, del); }
-function persistProject(p, del) { if (!store) store = fallbackLocalStore(); if (del) store.deleteProject(p.id, p.deletedAt || Date.now()); else store.putProject(p); storeNote("projects", p, del); }
-function persistSettings() { if (!store) store = fallbackLocalStore(); store.putSettings(S.settings); storeNote("settings", S.settings, false); }
+/* Storage is a js/store.js listener (refactor step 1.3; CONTRACT.md "Store contract"). Every write goes through Store.put /
+   Store.delete, with the origin the caller set (Store.withOrigin; default "local"): interceptors first, then this adapter
+   at priority PERSIST writes the backend (synchronously, so the claude.ai db's echo suppression and keepLocal see the write
+   as before; a backend that throws makes the write throw), then the OBSERVE listeners, then a redraw after saves (RENDER).
+   persistTask / persistProject / persistPage / persistSettings are compat shims: "write this record as it is" (no
+   updatedAt, the caller has placed it in S). React to writes with Store.on("change", fn) / Store.intercept, not by
+   wrapping these. */
+Store.bind(() => S);
+function persistOp(op) {
+  if (op.stored) return; // Store.note: already written
+  if (!store) store = fallbackLocalStore();
+  const r = op.rec, del = op.kind === "delete";
+  if (op.coll === "tasks") { if (del) store.deleteTask(r.id, r.deletedAt || Date.now()); else store.putTask(r); }
+  else if (op.coll === "projects") { if (del) store.deleteProject(r.id, r.deletedAt || Date.now()); else store.putProject(r); }
+  else if (op.coll === "pages") { if (del) { if (store.deletePage) store.deletePage(r.id, r.deletedAt || Date.now()); } else if (store.putPage) store.putPage(r); }
+  else if (op.coll === "settings") store.putSettings(r);
+}
+Store.on("change", cs => cs.ops.forEach(persistOp), Store.PRIO.PERSIST);
+Store.on("change", cs => { if (cs.ops.some(op => op.touch) && typeof scheduleRender === "function") scheduleRender(); }, Store.PRIO.RENDER);
+const storePut = (coll, rec, del) => (del ? Store.delete(coll, rec) : Store.put(coll, rec, { touch: false }));
+function persistTask(t, del) { storePut("tasks", t, del); }
+function persistProject(p, del) { storePut("projects", p, del); }
+function persistSettings() { Store.put("settings", S.settings, { touch: false }); }
 /** Document pages are a record collection (S.pages, js/wave9-pages.js): put / delete one page in the storage backend. */
-function persistPage(g, del) { if (!store) store = fallbackLocalStore(); if (del) { if (store.deletePage) store.deletePage(g.id, g.deletedAt || Date.now()); } else if (store.putPage) store.putPage(g); storeNote("pages", g, del); }
+function persistPage(g, del) { storePut("pages", g, del); }
 
 function migrateIfNeeded() {
   const needs = Object.values(S.tasks).some(t => t.v !== 2) || Object.values(S.projects).some(p => p.v !== 2) || S.settings.schema !== 2;
@@ -247,10 +263,11 @@ async function initBackend() {
 }
 
 /* ---------- mutations ---------- */
-function saveTask(t) { clearTimeout(debTimers[t.id]); delete debTimers[t.id]; t.updatedAt = Date.now(); S.tasks[t.id] = t; persistTask(t); scheduleRender(); }
+/* Saves (js/store.js Store.put with touch): stamp updatedAt, place the record in S, store it, redraw. */
+function saveTask(t) { clearTimeout(debTimers[t.id]); delete debTimers[t.id]; Store.put("tasks", t); }
 function saveTaskSoon(t) { clearTimeout(debTimers[t.id]); S.tasks[t.id] = t; debTimers[t.id] = setTimeout(() => { delete debTimers[t.id]; saveTask(t); }, 450); }
-function saveProject(p) { p.updatedAt = Date.now(); S.projects[p.id] = p; persistProject(p); scheduleRender(); }
-function saveSettings() { persistSettings(); scheduleRender(); }
+function saveProject(p) { Store.put("projects", p); }
+function saveSettings() { Store.put("settings", S.settings); }
 
 function blankTask() {
   return { v: 2, id: newId(), title: "", notes: "", status: "inbox", cancelled: false, projectId: null, sectionId: null, areaId: null, contexts: [], tags: [], priority: 0, energy: null, assignee: "",

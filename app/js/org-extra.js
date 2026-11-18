@@ -318,7 +318,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     if (!allRecords(incoming).some(r => wsOf(r) !== act)) allRecords(prev).forEach(r => { if (r.id && wsOf(r) !== act && !own(incoming, r.id)) { incoming[r.id] = r; carried = true; } });
     return incoming;
   };
-  // Hooks: render (every redraw), saves (stamp new records), persist (hide records that arrive for other workspaces)
+  // Hooks: render (every redraw), saves (stamp new records), Store writes (hide records that arrive for other workspaces)
   if (typeof render === "function") render = (orig => function () { if (scopeDepth) { scopeRender = true; return; } normalizeAll(); return orig.apply(this, arguments); })(render); // eslint-disable-line no-global-assign
   if (typeof renderBody === "function") renderBody = (orig => function () { if (scopeDepth) { scopeRender = true; return; } normalizeAll(); return orig.apply(this, arguments); })(renderBody); // eslint-disable-line no-global-assign
   const stampNew = (coll, r, isTask) => {
@@ -330,10 +330,14 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   };
   saveTask = (orig => function (t) { try { stampNew(S.tasks, t, true); } catch (e) {} return orig.apply(this, arguments); })(saveTask); // eslint-disable-line no-global-assign
   saveProject = (orig => function (p) { try { stampNew(S.projects, p, false); } catch (e) {} return orig.apply(this, arguments); })(saveProject); // eslint-disable-line no-global-assign
-  persistTask = (orig => function (t, del) { const r = orig.apply(this, arguments); if (scopeDepth) return r; try { if (!del && t && own(S.tasks, t.id)) setVis(S.tasks, t.id, visibleIn(S.tasks[t.id])); if (!del && multi()) ensureToJSON(S.tasks); } catch (e) {} return r; })(persistTask); // eslint-disable-line no-global-assign
-  persistProject = (orig => function (p, del) { const r = orig.apply(this, arguments); if (scopeDepth) return r; try { if (!del && p && own(S.projects, p.id)) setVis(S.projects, p.id, visibleIn(S.projects[p.id])); if (!del && multi()) ensureToJSON(S.projects); } catch (e) {} return r; })(persistProject); // eslint-disable-line no-global-assign
-  persistSettings = (orig => function () { normalizeAll(); return orig.apply(this, arguments); })(persistSettings); // eslint-disable-line no-global-assign
-  if (typeof persistPage === "function") persistPage = (orig => function (g, del) { const r = orig.apply(this, arguments); if (scopeDepth) return r; try { if (!del && g && S.pages && own(S.pages, g.id)) setVis(S.pages, g.id, visibleIn(S.pages[g.id])); if (!del && multi() && S.pages) ensureToJSON(S.pages); } catch (e) {} return r; })(persistPage); // eslint-disable-line no-global-assign
+  // js/store.js: a settings write normalises first (interceptor; after js/wave5-big.js's own-settings check, as when these
+  // were persist* wrappers); a record that was written is hidden or shown for the open workspace (listener, after storage)
+  Store.intercept(op => { if (op.coll === "settings") normalizeAll(); }, Store.PRIO.INTERCEPT);
+  Store.on("change", cs => cs.ops.forEach(op => {
+    const coll = op.coll === "settings" ? null : S[op.coll];
+    if (!coll || op.kind === "delete" || scopeDepth || op.stored) return;
+    try { const r = op.rec; if (r && own(coll, r.id)) setVis(coll, r.id, visibleIn(coll[r.id])); if (multi()) ensureToJSON(coll); } catch (e) { /* */ }
+  }), Store.PRIO.OBSERVE);
   if (typeof applySnapshot === "function") applySnapshot = (orig => function () { const r = orig.apply(this, arguments); normalizeAll(true); return r; })(applySnapshot); // eslint-disable-line no-global-assign
   normalizeAll();
 
