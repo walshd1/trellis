@@ -93,7 +93,7 @@ const TrellisSyncMerge = (() => {
     if (!r || typeof r !== "object") return r; let o = null;
     for (const k of REC_TIMES) if (timeOf(r[k]) > now + SKEW_MS) { o = o || Object.assign({}, r); o[k] = now; }
     if (r.blk && typeof r.blk === "object") { const b = clampMap(r.blk, now, true); if (b !== r.blk) { o = o || Object.assign({}, r); o.blk = b; } }
-    if (r._clk !== undefined) { const c = cleanClk(r._clk, now, coll, r); if (c !== r._clk) { o = o || Object.assign({}, r); if (c === undefined) delete o._clk; else o._clk = c; } }
+    if (r._clk !== undefined) { const c = cleanClk(r._clk, now, coll, o || r); if (c !== r._clk) { o = o || Object.assign({}, r); if (c === undefined) delete o._clk; else o._clk = c; } }
     return o || r;
   }
 
@@ -122,8 +122,12 @@ const TrellisSyncMerge = (() => {
     const t = Math.max(0, Math.floor(now)).toString(36); return (t.length >= 9 ? t.slice(-9) : "0".repeat(9 - t.length) + t) + "0000" + h.slice(13);
   }
   /** Sanitised _clk (see above): the same object when nothing changed, a cleaned copy, or undefined (drop it). With coll and
-      rec (the record it belongs to; clampFuture), entries that contradict the value go too (CF.reconcile: a tombstone for
-      an item the value holds, R5-01). */
+      rec (the record it belongs to, its times already clamped; clampFuture), entries that contradict the value go too
+      (CF.reconcile: a tombstone for an item the value holds, R5-01), but only while the clocks are current ("@" = the
+      record's updatedAt). Stale clocks are not used by the merge (clkOf), and an older client that edited the value after
+      them keeps them as they are: had the merge rewritten them, that client's copy and the rewritten one would differ
+      only in _clk with the same updatedAt, the older client's whole-record rule could keep its own copy by the content
+      order while every newer device rewrote it again, and the group never settled (crdt-converge CC-08). */
   function cleanClk(c, now, coll, rec) {
     if (!c || typeof c !== "object" || Array.isArray(c)) return undefined;
     const ks = Object.keys(c); if (ks.length > MAX_CLK_KEYS + 1) return undefined;
@@ -140,7 +144,8 @@ const TrellisSyncMerge = (() => {
       if (nv !== v) { o = o || Object.assign({}, c); if (nv === undefined) delete o[k]; else o[k] = nv; }
     }
     const t = CF.capTombs(o || c);
-    return coll && rec ? CF.reconcile(coll, rec, t) : t; // R5-01: no tombstone for an item the record's value holds
+    // R5-01: no tombstone for an item the record's value holds (current clocks only, see above)
+    return coll && rec && t && t["@"] === timeOf(rec.updatedAt) ? CF.reconcile(coll, rec, t) : t;
   }
   /** The record's clocks when they are current ("@" = updatedAt), else null (no clocks, or stale: see above). */
   function clkOf(r) {

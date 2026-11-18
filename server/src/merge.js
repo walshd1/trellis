@@ -441,7 +441,8 @@ function clockError(c, rec, coll) {
   }
   // R5-01: a tombstone for an item the record's value holds, in entries that describe that value, is never written by an
   // honest client (it would delete the item at a later merge). Entries that no longer describe their value (a REST or MCP
-  // edit since) may hold one: the shared merge drops it (vendor/crdt-fields.js reconcile), so such data still syncs.
+  // edit since) may hold one: the shared merge leaves such stale clocks unused (and drops the tombstone once clocks are
+  // current again: vendor/sync-merge.js cleanClk), so such data still syncs.
   if (AppSync && AppSync.CF && rec) for (const [f, b] of AppSync.CF.contradictions(coll, rec, c)) if (b.described) return `has a tombstone for an item ${f} holds`;
   return null;
 }

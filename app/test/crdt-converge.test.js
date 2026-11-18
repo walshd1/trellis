@@ -272,6 +272,30 @@ ok("CC-07 (CC-04 seed 4158) edit, trash, restore: a restore newer than the trash
   const r = settle("tasks", [{ lib: OLD, rec: trash }, { lib: SM, rec: edit }, { lib: OLD, rec: restore }], "server");
   assert.ok(same(r, restore), "everyone ends with the restored task");
 });
+ok("CC-08 (CC-03 seed 3545) an older client re-adds a tag its stale clocks hold a tombstone for: file sync settles", () => {
+  // a new device tags a task x2 and x0, then removes x2 (a tombstone in its clocks); an old device adds x2 back: its copy
+  // keeps the clocks, stale, tombstone included. The merge used to drop that tombstone (R5-01) from the stale clocks too,
+  // so the old device's copy and the rewritten one differed only in _clk at the same updatedAt: the old device kept its
+  // own by the content order and every new device rewrote it again, for ever
+  const o = { newId: () => "q1", now: T0 };
+  const rec = { id: "t3", title: "T", tags: ["x2", "x0"], createdAt: T0, updatedAt: T0 }; const clk = { "@": T0, title: clockAt(T0), tags: clockAt(T0) };
+  CF.stamp("tasks", "tags", undefined, rec, clk, clockAt(T0), o);
+  const prev = clone(rec.tags); rec.tags = ["x0"]; rec.updatedAt = T0 + 10 * sec; clk.tags = clockAt(T0 + 10 * sec);
+  CF.stamp("tasks", "tags", prev, rec, clk, clockAt(T0 + 10 * sec), o);
+  clk.due = clockAt(T0 + 10 * sec); rec.due = "d"; clk["@"] = rec.updatedAt; rec._clk = clk;
+  const readd = Object.assign(clone(rec), { tags: ["x0", "x2"], updatedAt: T0 + 20 * sec });
+  assert.strictEqual(CF.contradictions("tasks", readd, readd._clk).size, 1, "the old device's stale clocks hold a tombstone for x2");
+  const keep = SM.clampFuture({ tasks: { t3: readd } }, T0).tasks.t3;
+  assert.strictEqual(keep, readd, "stale clocks are left as the older client wrote them");
+  for (const order of [[0, 1], [1, 0]]) {
+    const copies = [{ lib: SM, rec }, { lib: OLD, rec: readd }];
+    const r = settle("tasks", order.map(i => ({ lib: copies[i].lib, rec: clone(copies[i].rec) })), "file");
+    assert.deepStrictEqual(r.tags, ["x0", "x2"], "the re-added tag stays");
+  }
+  // current clocks still lose a contradicting tombstone (R5-01)
+  const forged = Object.assign(clone(rec), { tags: ["x0", "x2"] }); assert.strictEqual(CF.contradictions("tasks", forged, forged._clk).size, 1);
+  assert.strictEqual(CF.contradictions("tasks", forged, SM.clampFuture({ tasks: { t3: forged } }, T0).tasks.t3._clk).size, 0, "dropped from current clocks");
+});
 ok("CC-09 (CC-04 seed 4523) a trash made from a version written with a fast clock beats it and every older live copy", () => {
   // an old device edits an unclocked task at 1 s; a new device whose clock runs ahead writes a version at 6 s; an old
   // device whose clock runs behind trashes that version at 0 s (keeping its clocks: "@" = 6 s)

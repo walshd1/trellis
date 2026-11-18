@@ -558,12 +558,16 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   HLCs inside tombstones and blocks are clamped like any clock; a `_clk` with more than 1,024 entries (plus `"@"`) is
   dropped; a field with more than 602 entries loses them all; at most 100 tombstones per field are kept. A tombstone for an
   item (or ` ^id` block) the record's own value holds contradicts it (no stamp or merge writes one; kept, it would delete
-  the item a merge later, so the merge would not be idempotent: red team R5-01): `cleanClk` drops it (`CF.reconcile`, given
-  the record by `clampFuture`), the merge reads a copy's value as outranking such a tombstone, and the whole-value fallback
+  the item a merge later, so the merge would not be idempotent: red team R5-01): `cleanClk` drops it from current clocks
+  (`CF.reconcile`, given the record by `clampFuture`). Stale clocks keep it: an older client that edits the value (say,
+  adds a removed tag back) leaves its clocks as they were, the merge does not use them (`clkOf`), and rewriting them made
+  that client's copy differ from the rewritten one only in `_clk` at the same `updatedAt`, so the older client kept its
+  own by the content order and the group never settled (crdt-converge CC-08); a new device's stamp re-describes the
+  field it edits, and other fields stay undescribed until then. The merge reads a copy's value as outranking such a tombstone, and the whole-value fallback
   drops it from the entries it copies (`CF.reconcileFamily`). The server's
   `validateSnapshot` refuses the same violations (more than 1,025 entries, a malformed family key or value, more than 602
   entries or 100 tombstones for one field) and a contradicting tombstone in entries that describe their value (only a
-  forged copy has one; entries left stale by a REST / MCP edit are accepted and cleaned by the merge). Merge structures
+  forged copy has one; entries left stale by a REST / MCP edit are accepted: the merge does not use stale clocks). Merge structures
   are `Map`s; ids never index plain objects. The merge is linear per field (map and position lookups; red team R5-02), and
   the server refuses (`413`) an upload whose per-item work (items and text lines of fields with a digest entry, in records
   both copies hold, at most 501 per field and copy) passes `TRELLIS_SYNC_MAX_MERGE_ITEMS` (300,000).
