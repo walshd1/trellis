@@ -169,3 +169,22 @@ test("per-field clocks: validateSnapshot refuses a malformed _clk; the merge cla
   const later = { id: "a", title: "later", updatedAt: 10, _clk: { title: H(NOW + 1, "good"), "@": 10 } };
   assert.equal(M.mergeSnapshots(snap("X", { a: later }), snap("Y", { a: r }), { now: NOW + 1 }).snapshot.tasks.a.title, "later");
 });
+
+test("CRDT step 2: validateSnapshot checks item and block entries strictly; the merge keeps both devices' checklist ticks", () => {
+  const rec = c => ({ tasks: { a: { id: "a", updatedAt: 5, _clk: Object.assign({ "@": 5 }, c) } } });
+  assert.equal(validateSnapshot(rec({ "steps.s1": H(5), "steps.s2": `~${H(5)}~${H(4)}`, "notes#b1": `${H(5)}:abc`, "notes#b2": "0:abc", "steps^": H(5), "steps$": "a1b2" })), null);
+  for (const bad of [{ "steps.a b": H(5) }, { "__proto__.x": H(5) }, { "constructor.x": H(5) }, { "steps.__proto__": H(5) }, { "steps.": H(5) }, { "steps$x": "a" }])
+    assert.match(validateSnapshot(rec(bad)), /malformed item or block key/, JSON.stringify(bad));
+  for (const bad of [{ "steps.a": "nope" }, { "steps.a": `${H(5)}:abc` }, { "notes#a": H(5) }, { "steps^": "~" + H(5) }, { "steps$": "UPPER" }, { "steps.a": 5 }, { "notes#a": "x".repeat(70) }])
+    assert.match(validateSnapshot(rec(bad)), /malformed item or block entry/, JSON.stringify(bad));
+  const flood = {}; for (let i = 0; i < 101; i++) flood["steps.t" + i] = "~" + H(5);
+  assert.match(validateSnapshot(rec(flood)), /more than 100 tombstones for steps/);
+  const wide = {}; for (let i = 0; i < 603; i++) wide["steps.i" + i] = H(5);
+  assert.match(validateSnapshot(rec(wide)), /more than 602 entries for steps/);
+  if (M.engine !== "trellis-app") return;
+  // two devices ticked different steps of the same task: the server keeps both
+  const digest = require("../vendor/crdt-fields.js").digest;
+  const mk = (done, at, node) => { const steps = [{ id: "s1", text: "a", done: done === 1 }, { id: "s2", text: "b", done: done === 2 }]; return { id: "a", title: "T", steps, updatedAt: at, _clk: { steps: H(at, node), ["steps.s" + done]: H(at, node), "steps$": digest(steps), "@": at } }; };
+  const r = M.mergeSnapshots(snap("X", { a: mk(1, NOW - 5000, "x") }), snap("Y", { a: mk(2, NOW - 4000, "y") }), { now: NOW }).snapshot.tasks.a;
+  assert.deepEqual(r.steps.map(s => s.done), [true, true]);
+});

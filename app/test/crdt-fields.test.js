@@ -275,4 +275,42 @@ ok("CT-06 text merge laws on random block edits: symmetric, idempotent, absorbin
   }
 });
 
+/* ---------- untrusted input (CRDT step 2 caps; mirrors the step-1 handling) ---------- */
+ok("CF-10 malicious item and block entries: strict keys and values, prototype keys, forged ids, duplicates, huge arrays, tombstone floods", () => {
+  const NOW = T0 + 1e6; const h = (ms, node) => H.encode(ms, 0, node || "evil");
+  const clean = c => SM.cleanClk(c, NOW);
+  // strict key patterns and value grammar
+  const c1 = clean({ "@": 5, title: h(NOW), "steps.a": h(NOW), "steps.b": "~" + h(NOW) + "~" + h(NOW - 9), "notes#k1": h(NOW) + ":abc", "notes#k2": "0:abc", "steps^": h(NOW), "steps$": "a1b2",
+    "steps.a b": h(NOW), "steps.": h(NOW), "1steps.a": h(NOW), "steps.a": h(NOW), "steps.x": "~not-a-clock", "notes#k3": "nohash", "steps$x": "a", "steps.y": h(NOW) + ":abc", "notes#k4": "x".repeat(70),
+    "__proto__.a": h(NOW), "constructor.a": h(NOW), "steps.__proto__": h(NOW), "prototype$": "a1", ["steps.k" + "z".repeat(40)]: h(NOW) });
+  assert.deepStrictEqual(Object.keys(c1).sort(), ["@", "notes#k1", "notes#k2", "steps$", "steps.a", "steps.b", "steps^", "title"], "only well-formed entries stay: " + Object.keys(c1).join());
+  assert.ok(!Object.prototype.hasOwnProperty.call(c1, "__proto__") && Object.getPrototypeOf(c1) === Object.prototype, "no prototype pollution");
+  // far-future clocks inside tombstones and blocks are clamped like any clock
+  const far = h(NOW + 365 * 864e5); const c2 = clean({ "@": 5, "steps.a": "~" + far + "~" + far, "notes#b": far + ":abc", "steps^": far });
+  assert.strictEqual(c2["steps.a"], "~" + h(NOW) + "~" + h(NOW)); assert.strictEqual(c2["notes#b"], h(NOW) + ":abc"); assert.strictEqual(c2["steps^"], h(NOW));
+  // tombstone flood: more entries than a record may hold → no clocks at all (whole-record rule); many in one field → capped (newest)
+  const flood = { "@": 5 }; for (let i = 0; i < 5000; i++) flood["steps.t" + i] = "~" + h(NOW - i); assert.strictEqual(clean(flood), undefined, "an oversized _clk is dropped");
+  const many = { "@": 5 }; for (let i = 0; i < 300; i++) many["steps.t" + i] = "~" + h(NOW - i);
+  const c3 = clean(many); const kept = Object.keys(c3).filter(k => k !== "@");
+  assert.strictEqual(kept.length, CF.MAX_TOMBS, "at most MAX_TOMBS per field"); assert.ok(kept.includes("steps.t0") && !kept.includes("steps.t299"), "the newest kept");
+  const wide = { "@": 5 }; for (let i = 0; i < CF.MAX_FIELD_ENTRIES + 5; i++) wide["steps.i" + i] = h(NOW - i); wide.title = h(NOW);
+  assert.deepStrictEqual(Object.keys(clean(wide)).sort(), ["@", "title"], "a field with more entries than any value needs loses them all");
+  // forged / odd / duplicate ids and huge arrays: the field merges as one value (step-1 rule), never per item
+  const rec = (steps, node, at) => { const r = { id: "t", steps, updatedAt: at }; r._clk = { steps: h(at, node), "steps$": CF.digest(steps), "@": at }; steps.forEach(s => { if (s && s.id) r._clk["steps." + CF.keyOf("id", s)] = h(at, node); }); return r; };
+  const x = rec([{ id: "a", text: "x" }], "x", NOW - 5000);
+  const dup = rec([{ id: "a", text: "1" }, { id: "a", text: "2" }], "y", NOW - 4000);
+  assert.deepStrictEqual(SM.pickRecord(x, dup, "tasks").steps, dup.steps, "duplicate ids: whole value by the field clock");
+  const noId = rec([{ text: "no id" }], "y", NOW - 4000);
+  assert.deepStrictEqual(SM.pickRecord(x, noId, "tasks").steps, noId.steps, "an item without id: whole value");
+  const huge = rec(Array.from({ length: CF.MAX_ITEMS + 1 }, (_, i) => ({ id: "h" + i })), "y", NOW - 4000);
+  const t0 = Date.now(); const mh = SM.pickRecord(x, huge, "tasks"); assert.strictEqual(mh.steps.length, CF.MAX_ITEMS + 1, "huge arrays: whole value"); assert.ok(Date.now() - t0 < 1000, "and cheap");
+  const odd = rec([{ id: "__proto__", text: "p" }, { id: "has space/and:colon", text: "s" }, { id: 7, text: "n" }], "y", NOW - 4000);
+  const mo = SM.pickRecord(x, odd, "tasks"); assert.deepStrictEqual(mo.steps.map(s => s.text).sort(), ["n", "p", "s", "x"], "odd ids are keyed by their hash and merge per item");
+  assert.ok(Object.keys(mo._clk).every(k => !/__proto__|\s|:/.test(k)), "no odd id reaches a clock key");
+  // set items cannot pollute either
+  const tg = { id: "t", tags: ["__proto__", "constructor"], updatedAt: NOW - 3000, _clk: { tags: h(NOW - 3000), "@": NOW - 3000 } }; tg._clk["tags$"] = CF.digest(tg.tags);
+  const tg2 = Object.assign({}, tg, { tags: ["prototype"], updatedAt: NOW - 2000, _clk: { tags: h(NOW - 2000, "z"), "tags$": CF.digest(["prototype"]), "@": NOW - 2000 } });
+  assert.deepStrictEqual(SM.pickRecord(tg, tg2, "tasks").tags.slice().sort(), ["__proto__", "constructor", "prototype"]);
+});
+
 console.log(`crdt-fields.test.js: ${n} checks passed`);

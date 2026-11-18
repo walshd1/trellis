@@ -110,16 +110,22 @@ const TrellisCrdtFields = (() => {
     if (p.t === "^" || p.t === ".") return HLC_RE.test(v) ? clamp(v) : undefined;
     const m = BLOCK_RE.exec(v); return m ? (m[1] === "0" ? "0" : clamp(m[1])) + ":" + m[2] : undefined;
   }
-  /** At most MAX_TOMBS tombstones per field: the newest kept (by removal clock, then key). The same object when nothing
-   * goes. @param {Record<string, any>} c */
+  /** Bounds on untrusted family entries (lib/sync-merge.js cleanClk, after each entry was cleaned): a field with more
+   * than MAX_FIELD_ENTRIES entries loses them all (it merges as one value); at most MAX_TOMBS tombstones per field are
+   * kept, the newest (by removal clock, then key). The same object when nothing goes. @param {Record<string, any>} c */
   function capTombs(c) {
-    const per = new Map();
-    for (const k of Object.keys(c)) { const v = c[k]; if (typeof v !== "string" || v[0] !== "~") continue; const p = parseKey(k); if (!p) continue; const l = per.get(p.f); if (l) l.push(k); else per.set(p.f, [k]); }
+    /** @type {Map<string, {all: string[], tombs: string[]}>} */ const per = new Map();
+    for (const k of Object.keys(c)) {
+      const p = parseKey(k); if (!p) continue;
+      let l = per.get(p.f); if (!l) per.set(p.f, (l = { all: [], tombs: [] }));
+      l.all.push(k); const v = c[k]; if (typeof v === "string" && v[0] === "~") l.tombs.push(k);
+    }
     let o = null;
-    per.forEach(list => {
-      if (list.length <= MAX_TOMBS) return;
-      list.sort((a, b) => (c[a] < c[b] ? 1 : c[a] > c[b] ? -1 : a < b ? -1 : 1));
-      o = o || Object.assign({}, c); const out = o; list.slice(MAX_TOMBS).forEach(k => { delete out[k]; });
+    per.forEach(l => {
+      if (l.all.length > MAX_FIELD_ENTRIES) { o = o || Object.assign({}, c); const out = o; l.all.forEach(k => { delete out[k]; }); return; }
+      if (l.tombs.length <= MAX_TOMBS) return;
+      l.tombs.sort((a, b) => (c[a] < c[b] ? 1 : c[a] > c[b] ? -1 : a < b ? -1 : 1));
+      o = o || Object.assign({}, c); const out = o; l.tombs.slice(MAX_TOMBS).forEach(k => { delete out[k]; });
     });
     return o || c;
   }

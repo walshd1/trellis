@@ -109,7 +109,8 @@ const TrellisSyncMerge = (() => {
      number >= 0 and is clamped like updatedAt, so a clamped record keeps a matching "@".
      CRDT step 2 (lib/crdt-fields.js): keys with ".", "#", "$" or "^" are family entries of a nested array ("steps.<id>",
      "steps^", "steps$"); they must match CF's strict pattern and value grammar (CF.cleanEntry), else they are dropped; at
-     most CF.MAX_TOMBS tombstones per field are kept (CF.capTombs, newest first). */
+     most CF.MAX_TOMBS tombstones per field are kept (CF.capTombs, newest first) and a field with more than
+     CF.MAX_FIELD_ENTRIES entries loses them all (it merges as one value). */
   const CLK_RE = /^[0-9a-z]{13}[0-9a-z]{1,16}$/;
   const MAX_CLK_KEYS = CF.MAX_CLK_KEYS, MAX_CLK_KEY_LEN = 64;
   const validClock = h => typeof h === "string" && h.length <= 29 && CLK_RE.test(h);
