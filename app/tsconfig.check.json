@@ -17,6 +17,7 @@
     "js/storage.js",
     "js/store.js",
     "js/ids.js",
-    "lib/sync-merge.js"
+    "lib/sync-merge.js",
+    "lib/hlc.js"
   ]
 }

@@ -409,7 +409,10 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   `npm run perf:quick`: `mem.afterLoadMB` 58.8 → 58.8 (the perf dataset is migrated on load, so every task was committed
   already); a load alone (`--only data,memory`) 46.2 → 47.9 MB; `data.coldStartMs` 2175 → 2444 (budget 2500: one
   `JSON.stringify` per loaded task). (2) `ts` on ops is `Date.now()`: the HLC
-  and per-field clocks (`rec._clk`) do not exist yet. (3) `fields` is top-level: arrays such as `steps`, `reminders`,
+  and per-field clocks (`rec._clk`) do not exist yet. **HLC done (CRDT step 1, item 2):** `app/lib/hlc.js`
+  (`TrellisHLC`, pure, classic script + CommonJS, `@ts-check`): 9 base-36 characters of milliseconds + 4 of counter +
+  1-16 of node id, so string order is time order; `deviceNode(meta)` keeps the node id in device meta `hlcNode`;
+  `recv()` never adopts a time more than `MAX_SKEW` (= `SKEW_MS`, the clampFuture limit) ahead; app/test/hlc.test.js. (3) `fields` is top-level: arrays such as `steps`, `reminders`,
   `relations` are single registers, and `notes` / page bodies keep the block-id merge as their interim text merge.
   (4) Direct `S.settings.k = v` writes without a save still exist (step 1.7 note), so settings stamping keeps the hash
   fallback, and settings stay one object whose list keys merge per item. (5) The op log needs its IndexedDB store
