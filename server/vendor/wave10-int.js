@@ -335,7 +335,9 @@ const W10I = (() => {
     let manifest = null; try { manifest = JSON.parse(files["manifest.json"]); } catch (e) { throw new Error("manifest.json isn't valid JSON."); }
     return { manifest, files };
   }
-  /** Curated catalogue index → {name, plugins: [{id, name, version, description, author, url, sha256, homepage, code?, manifest?}], errors}. */
+  /** Curated catalogue index → {name, plugins: [{id, name, version, description, author, url, sha256, homepage, code?, manifest?}], errors}.
+   * sha256 pins what runs: the ZIP file for a ZIP url, manifest.json followed by its main file for a manifest.json url
+   * (SUP-R2-03), the code for an inline entry. */
   function parseIndex(j) {
     const errors = [];
     if (typeof j === "string") { try { j = JSON.parse(j); } catch (e) { return { name: "", plugins: [], errors: ["The catalogue isn't valid JSON."] }; } }
@@ -643,14 +645,22 @@ if (typeof module !== "undefined") module.exports = W10I;
     const main = (m && typeof m.main === "string" ? m.main : "plugin.js").replace(/^\.\//, "");
     if (/(^|\/)\.\.(\/|$)|^\/|^[a-z]+:/i.test(main)) throw { message: "main must be a .js file inside the package." };
     const d = await download(new URL(main, url).href);
-    return { manifest: m, files: { "manifest.json": txt(bytes), [main]: txt(d.bytes) } };
+    // SUP-R2-03: the code that runs comes in a second download, so the fingerprint covers manifest.json and that file
+    // (their bytes one after the other: the SHA-256 of "manifest.json then plugin.js"), never the manifest alone.
+    const both = new Uint8Array(bytes.length + d.bytes.length); both.set(bytes, 0); both.set(d.bytes, bytes.length);
+    return { manifest: m, files: { "manifest.json": txt(bytes), [main]: txt(d.bytes) }, hashBytes: both, covers: "manifest.json + " + main };
   }
+  /** pkg (+ the downloaded bytes) → the review card. The fingerprint is always over what runs: the ZIP, manifest.json + the
+   * main file (packageFrom's hashBytes) or the inline code. A pinned catalogue sha256 that doesn't match, or can't be
+   * computed, stops the install (fail closed). */
   async function review(pkg, source, wantSha, rawBytes) {
     const r = W10I.checkManifest(pkg.manifest, pkg.files, { appVersion: appVersion() });
     if (!r.ok) throw { message: IT("badPkg", "This plug-in can't be installed: {e}", { e: r.errors.join(" ") }) };
-    const sha = await W10I.sha256Hex(rawBytes || r.plugin.code);
-    if (wantSha && sha !== wantSha) throw /* rtc (SUP-01): fail closed when the hash can't be computed */ { message: IT("shaBad", "The download doesn't match the catalogue's SHA-256, so it wasn't installed. It may have been changed.") };
-    W.plg.review = Object.assign({}, r.plugin, { warnings: r.warnings, sha, source });
+    const zip = !!(rawBytes && isZip(rawBytes));
+    const sha = await W10I.sha256Hex(zip ? rawBytes : pkg.hashBytes || r.plugin.code);
+    if (wantSha && (!sha || sha !== wantSha)) throw /* rtc (SUP-01): fail closed when the hash can't be computed */ { message: IT("shaBad", "The download doesn't match the catalogue's SHA-256, so it wasn't installed. It may have been changed.") };
+    const covers = zip ? "zip" : pkg.hashBytes ? pkg.covers || "manifest.json" : "code";
+    W.plg.review = Object.assign({}, r.plugin, { warnings: r.warnings, sha, source, shaCovers: covers, shaPinned: !!wantSha });
     say("plg", "");
   }
   ACT["w10i-plg-file"] = async el => {
@@ -703,7 +713,7 @@ if (typeof module !== "undefined") module.exports = W10I;
     const rev = p ? `<div class="card w10i-review" data-w10i-review="${esc(p.id)}"><div class="hstack"><b data-ix-skip>${esc(p.name)}</b> <span class="muted">${esc(p.version)}</span><span class="w10i-grow"></span><span class="muted mono w10i-small">${esc(p.id)}</span></div>
         ${p.description ? `<p class="w10i-small" data-ix-skip>${esc(p.description)}</p>` : ""}${p.author ? `<p class="muted w10i-small">${esc(IT("by", "By {a}", { a: p.author }))}</p>` : ""}
         <p class="muted w10i-small">${esc(IT("perms", "Asks for: {p}", { p: p.permissions.length ? p.permissions.join(", ") : IT("permsNone", "nothing special") }))}</p>
-        <p class="muted w10i-small">SHA-256 <code class="mono w10i-wrap" data-w10i-sha>${esc(p.sha || "—")}</code></p>
+        <p class="muted w10i-small">SHA-256 <code class="mono w10i-wrap" data-w10i-sha>${esc(p.sha || "—")}</code> <span data-w10i-sha-covers="${esc(p.shaCovers || "")}">${esc(p.shaCovers === "zip" ? IT("shaOfZip", "(of the ZIP file)") : p.shaCovers === "code" ? IT("shaOfCode", "(of the code)") : IT("shaOfFiles", "(of {files})", { files: p.shaCovers || "manifest.json" }))}</span>${p.shaPinned ? ` <span class="chip on" data-w10i-sha-ok>${esc(IT("shaPinOk", "matches the catalogue"))}</span>` : ""}</p>
         ${p.warnings.length ? `<p class="px-msg err w10i-small">${esc(p.warnings.join("; "))}</p>` : ""}
         <details open><summary>${esc(IT("code", "Code ({n} characters)", { n: p.code.length }))}</summary><pre class="code w10i-code">${esc(p.code.slice(0, 20000))}</pre></details>
         <div class="row-btns"><button type="button" class="btn" data-act="w10i-plg-cancel">${esc(IT("cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="w10i-plg-install">${esc(IT("install", "I read the code: install"))}</button></div></div>` : "";
