@@ -5,14 +5,73 @@ Trellis is a single-page task manager published as a claude.ai Artifact. It reim
 - Vikunja: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/ref/src/website/src/content/` (`help/*.mdx`, `docs/integrations/filters.mdx`)
 
 ## Code layout
-App root: `/tmp/claude-0/-home-user/8387b6e4-aca0-5419-aa18-c1bc87381bfe/scratchpad/trellis/`
-- `js/*.js` — classic browser scripts (no bundler, no ES modules, no imports). Each pure module is ONE IIFE exposing ONE global const, and also exports for Node tests:
+App root: `app/` in the repository (`app/index.html` is the page: the claude.ai artifact and file:// run it as is).
+- `js/*.js` — classic browser scripts (no bundler, no ES modules, no imports; see docs/REFACTOR-PLAN.md section 4 for why).
+  `index.html` is the manifest: it loads three CDN libraries (SortableJS, marked, DOMPurify, pinned with SRI) and then
+  every `js/*.js` in a fixed order, and that order is the dependency order. scripts/build-web.js takes the script list
+  (and the service worker's precache) from it and vendors the CDN libraries into `app/vendor/` (gitignored) for the
+  PWA, desktop and mobile builds. Each pure module is ONE IIFE exposing ONE global const, and also exports for Node tests:
   ```js
   const Recur = (() => { /* ... */ return { next, ... }; })();
   if (typeof module !== "undefined") module.exports = Recur;
   ```
-- `test/*.test.js` — run with plain `node test/x.test.js` (use `node:assert`, no npm packages). Tests must pin "now" via parameters; never depend on the real clock.
-- Plain modern JS (ES2020). No external libraries.
+  Feature modules are IIFEs too and expose one hook object for tests (`W9P`, `W11P`, `AFP`, …). core.js, ui-base.js
+  and a few other early UI files still declare top-level functions (`saveTask`, `render`, `go`, …).
+- `test/*.test.js` — run with plain `node test/x.test.js` (use `node:assert`, no npm packages). Tests must pin "now" via
+  parameters; never depend on the real clock. `test/*.smoke.js` — Playwright against `file://…/app/index.html` (some
+  start the sync server from `server/`). `node scripts/run-tests.js [--unit|--smoke] [--match=<regex>] [--shard=K/N]`.
+- Plain modern JS (ES2022). Runtime libraries: only the three CDN ones above; the server (`server/`) has no
+  dependencies and vendors `engine.js`, `recur.js`, `parse.js`, `sync.js`, `integrations-extra.js`, `wave5-big.js` and
+  `wave10-int.js` by file name (`server/scripts/vendor.js`; CI fails when `server/vendor/` is stale, so re-run
+  `node scripts/vendor.js ../app` in `server/` after changing one of them).
+- Guardrails (refactor step 0): `node scripts/arch-metrics.js` counts global-function overrides, `wrapGlobal` calls,
+  direct `S` writes, `typeof` guards and `window.X =`; `test/arch.test.js` fails when a count rises above
+  `test/arch-baseline.json` (lower it with `--write-baseline` when counts fall). `test/globals.smoke.js` pins the public
+  test globals. `npm run typecheck` type-checks the files opted in with `// @ts-check` (`tsconfig.check.json`; shared
+  types in `types/globals.d.ts`).
+
+## Module map and layering
+Load order in `index.html`, by layer (a file may use only what loads before it; later files extend earlier ones):
+- **Pure libraries** (Node-requireable): `engine.js` (Engine), `recur.js` (Recur), `parse.js` (QuickAdd, Filter),
+  `importers.js`, `zip.js`, `i18n.js` (I18n, English catalogue), `version.js`.
+- **Core**: `storage.js` (TrellisStorage backends: localStorage, IndexedDB, claude.ai db), `rtc-safe.js`,
+  `store.js` (Store: change events with origins, see "Store contract"), `core.js` (state `S`, persistence seam
+  `persist*`, mutations `saveTask` / `saveProject` / `saveSettings`, lifecycle), `sync.js` (pure `TrellisSync` merge plus
+  the runtime `applySnapshot` / `syncNow`), `trellis-sync-http.js`, `sync-selfhosted.js`.
+- **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
+  `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `keys.js`, `reminders.js`, `ui-detail.js`, `ui-views.js`,
+  `ui-project.js`, `ui-calendar.js`, `ui-flows.js` (settings, import/export), then the later UI files up to `main.js`
+  (boot).
+- **Feature waves** (after `main.js`): `mindwtr-gaps.js` … `wave11-sec.js`, `redteam-client.js`, `lookfeel.js`. Each
+  header lists its numbered features; they extend the shell through the registries and, today, by wrapping global
+  functions (being replaced by Store events and hooks, docs/REFACTOR-PLAN.md phases 1-2).
+- **Builds only**: `platform.js` (desktop / mobile / PWA bridge, injected by scripts/build-web.js).
+
+## Store contract
+`js/store.js` (refactor step 1.1) gives every write to synced data a change event. It is in **observer mode**: storage
+still happens in core.js's base `persistTask` / `persistProject` / `persistPage` / `persistSettings`, which report each
+write with `Store.note(op)` after the backend call. Nothing about saving changes.
+- `Store.withOrigin(origin, fn)` runs `fn` with an origin; nested calls stack (the innermost names the change, all are
+  listed). Origins: `local` (default: the user's edits), `remote` (`applySnapshot`), `sync` (the synchronous part of a
+  `syncNow` run), `load` (start-up load and storage subscriptions in `initBackend`), `migrate` (`migrateIfNeeded`),
+  `restore` (backup and recovery-snapshot restores), `import`, `sandbox` (filling the sandbox), `timer` (`spTick`, the
+  time-tracking tick), `system`.
+- `Store.on("change", fn, prio?)` → `off()`. `fn(changeSet)` runs synchronously after each write (or once at the end of
+  `Store.batch(fn)`), in priority order (`Store.PRIO`: INTERCEPT 10, CRDT 20, PERSIST 30, OBSERVE 40 default, RENDER 50),
+  then registration order; a listener that throws is logged and the others still run.
+  `changeSet = {seq, origin, origins, at, ops}`; `op = {coll: "tasks"|"projects"|"pages"|"settings", id, kind:
+  "put"|"delete", rec, ts}` (`rec` is the live record, or the `{id, deletedAt}` stub for deletes; `S.settings` for
+  settings). Use `Store.from(changeSet, ...origins)` to test the origin chain.
+- `Store.intercept(fn, prio?)`: in observer mode interceptors see each op before the change listeners (they cannot stop
+  the write yet; from step 1.3 they run before the commit).
+- `Store.batch(fn)`: the writes inside are delivered when it ends, one change set per run of writes with the same origins
+  (nested batches join the outer one). No caller batches yet.
+- Listeners today (docs/REFACTOR-PLAN.md step 1.2): `W11P` live upload (js/wave11-perf.js: once the app is ready and outside
+  the sandbox, every origin except `remote` / `sync` counts as an edit; `timer` waits up to 60 s), `W10U` save-failure retry (js/wave10-ui.js: task,
+  project and settings writes), `W9P` page memory (js/wave9-pages.js: page writes), and the test hook `window.TSTORE`
+  (the last 50 change sets, ids only); `Store.stats` counts writes per origin. Still wrappers: W9P's settings migration
+  hook on `persistSettings` and W11P's `syncNow` wrapper (it carries pending edits into the sync and sets the `sync`
+  origin).
 
 ## Date/time representation (everywhere)
 - Local wall-clock strings, no timezone: date-only `"YYYY-MM-DD"` or timed `"YYYY-MM-DDTHH:MM"`.
@@ -646,7 +705,7 @@ page.w11sKey: citekey   // a literature *page* made from an entry while Zettelka
   merged copy equals the upload; the clients (wave5-data.js, sync-selfhosted.js, platform.js) then skip downloading the snapshot.
   js/sync.js memoises each record's JSON during one merge.
 - **Upload at once while live** (TickTick #123): with the wave-10 live channel connected (`W10D.push.state === "live"`), local writes
-  (`persistTask/Project/Page/Settings`, not those made by `applySnapshot` or a sync) start a sync 1.5 s after the last one; at least
+  (Store change events from `persistTask/Project/Page/Settings`, not those with origin `remote` (`applySnapshot`) or `sync`) start a sync 1.5 s after the last one; at least
   1.5 s (or 2× the last sync's duration) between uploads; tracked-time saves from the timer wait up to 60 s; a sync started by anything
   else carries pending edits. Per device off switch: `W11P.setLiveUpload(false)` (device meta `w11pLiveUpload: false`). State:
   `W11P.upload` {pending, runs, edits, lastMs, lastWhy}.

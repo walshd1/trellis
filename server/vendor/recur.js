@@ -1,4 +1,5 @@
 /* Vendored from the Trellis app (js/recur.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
+// @ts-check
 /* Trellis — recurrence engine (pure). Clean-room implementation from public docs. */
 const Recur = (() => {
   "use strict";

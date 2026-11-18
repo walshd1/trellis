@@ -78,7 +78,8 @@
   }
   window.recoverySnapshot = recoverySnapshot;
   window.recoverySnapshots = () => recList().map(s => ({ id: s.id, at: s.at, label: s.label, counts: s.counts }));
-  function replaceAll(d) {
+  function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/store.js origin
+  function replaceAllNow(d) {
     const tasks = keepOtherWorkspaces("tasks", d.tasks || {}), projects = keepOtherWorkspaces("projects", d.projects || {});
     ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace
     ownRecords(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });

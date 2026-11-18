@@ -10,6 +10,8 @@
     "test:smoke": "node scripts/run-tests.js --smoke",
     "test:build": "node scripts/build-web.test.js",
     "test:all": "node scripts/run-tests.js && node scripts/build-web.test.js",
+    "typecheck": "tsc -p app/tsconfig.check.json",
+    "arch": "node scripts/arch-metrics.js",
     "perf": "node scripts/perf.js",
     "perf:quick": "node scripts/perf.js --quick",
     "build:web": "node scripts/build-web.js web",
@@ -25,6 +27,7 @@
     "dompurify": "3.1.6",
     "marked": "12.0.2",
     "playwright": "1.63.0",
-    "sortablejs": "1.15.2"
+    "sortablejs": "1.15.2",
+    "typescript": "6.0.3"
   }
 }

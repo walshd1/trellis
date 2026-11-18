@@ -1,0 +1,132 @@
+{
+  "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
+  "totals": {
+    "overrides": 200,
+    "wrapGlobal": 43,
+    "recordWrites": 24,
+    "collReplace": 31,
+    "typeofGuards": 1702,
+    "windowAssign": 180
+  },
+  "files": {
+    "integrations.js": {
+      "overrides": 1
+    },
+    "ui-plane.js": {
+      "overrides": 1
+    },
+    "ui-plan.js": {
+      "overrides": 1
+    },
+    "mindwtr-gaps.js": {
+      "overrides": 4
+    },
+    "ui-todo-tt.js": {
+      "overrides": 8
+    },
+    "fixes-data.js": {
+      "overrides": 6
+    },
+    "fixes-ui.js": {
+      "overrides": 5
+    },
+    "i18n-extra.js": {
+      "overrides": 1
+    },
+    "views-extra.js": {
+      "overrides": 1
+    },
+    "ui-extra.js": {
+      "overrides": 7
+    },
+    "org-extra.js": {
+      "overrides": 13
+    },
+    "integrations-extra.js": {
+      "overrides": 6
+    },
+    "wave5-big.js": {
+      "overrides": 18,
+      "wrapGlobal": 17
+    },
+    "wave5-ui.js": {
+      "overrides": 8
+    },
+    "wave5-data.js": {
+      "overrides": 5
+    },
+    "wave6-ui.js": {
+      "overrides": 7,
+      "wrapGlobal": 7
+    },
+    "wave6-data.js": {
+      "overrides": 2
+    },
+    "wave7-ui.js": {
+      "overrides": 7,
+      "wrapGlobal": 6
+    },
+    "wave7-data.js": {
+      "overrides": 9
+    },
+    "appflowy-editor.js": {
+      "overrides": 3
+    },
+    "appflowy-pages.js": {
+      "overrides": 3
+    },
+    "appflowy-db.js": {
+      "overrides": 1
+    },
+    "appflowy-ai.js": {
+      "overrides": 4
+    },
+    "wave9-ui.js": {
+      "overrides": 6
+    },
+    "wave9-pages.js": {
+      "overrides": 2
+    },
+    "wave9-data.js": {
+      "overrides": 11
+    },
+    "wave9-ai.js": {
+      "overrides": 3
+    },
+    "zettel.js": {
+      "overrides": 2
+    },
+    "wave10-ui.js": {
+      "overrides": 10
+    },
+    "wave10-data.js": {
+      "overrides": 6,
+      "wrapGlobal": 5
+    },
+    "wave10-int.js": {
+      "overrides": 2
+    },
+    "wave11-notes.js": {
+      "overrides": 2
+    },
+    "wave11-search.js": {
+      "overrides": 2
+    },
+    "wave11-perf.js": {
+      "overrides": 21,
+      "wrapGlobal": 8
+    },
+    "wave11-sec.js": {
+      "overrides": 3
+    },
+    "redteam-client.js": {
+      "overrides": 4
+    },
+    "lookfeel.js": {
+      "overrides": 1
+    },
+    "platform.js": {
+      "overrides": 4
+    }
+  }
+}
