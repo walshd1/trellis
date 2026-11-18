@@ -141,19 +141,29 @@ const TrellisSyncMerge = (() => {
   }
 
   /* ---------- snapshot building (pure) ---------- */
-  /** state {tasks, projects, settings}; meta {deviceId, deviceName, tombstones, settingsTrack, settingsTombstones}. Returns {snapshot, meta}. */
+  /** state {tasks, projects, settings}; meta {deviceId, deviceName, tombstones, settingsTrack, settingsTombstones,
+   *  settingsEdits}. Returns {snapshot, meta}.
+   *  settingsMeta[k] (refactor step 1.6): a key changed since the last build (its hash differs from settingsTrack) is
+   *  stamped with the time it was edited, meta.settingsEdits[k] (js/sync.js records it from the Store's settings events),
+   *  when that time is known and newer than the key's previous stamp; otherwise (a write without a save, a client that
+   *  records no edit times) with the time of this build, as before. Items removed from a list key take the same stamp as
+   *  their settings tombstone. The snapshot format is unchanged: settingsMeta is {key: ms} either way and merges the same
+   *  (the newer stamp wins), so older clients and the server read it as before. The keys this build handled leave
+   *  meta.settingsEdits. */
   function buildSnapshotFrom(state, meta = {}, now = Date.now()) {
     const st = state.settings || {}; const track = Object.assign({}, meta.settingsTrack || {}); const stombs = clone(meta.settingsTombstones || {}) || {};
     const settings = {}, settingsMeta = {}; const skip = skippedKeys(meta.syncGroups);
+    const edits = meta.settingsEdits && typeof meta.settingsEdits === "object" ? meta.settingsEdits : {}; const leftEdits = Object.assign({}, edits);
     SYNC_KEYS.forEach(k => {
       if (st[k] === undefined || skip.includes(k)) return;
       settings[k] = clone(st[k]);
       const h = J(st[k]); const tr = track[k]; const ids = [...itemsOf(k, st[k]).keys()];
+      const edited = num(edits[k]); delete leftEdits[k];
       let stamp;
       if (!tr) stamp = 1; // never synced from this device: treat as old so established data elsewhere wins conflicts
       else if (tr.hash !== h) {
-        stamp = now;
-        if (!DATE_KEYS[k]) { const cur = new Set(ids); (tr.ids || []).forEach(id => { if (!cur.has(id)) { stombs[k] = stombs[k] || {}; stombs[k][id] = now; } }); }
+        stamp = edited > num(tr.stamp) && edited <= now ? edited : now; // the edit's time; unknown: this build's
+        if (!DATE_KEYS[k]) { const cur = new Set(ids); (tr.ids || []).forEach(id => { if (!cur.has(id)) { stombs[k] = stombs[k] || {}; stombs[k][id] = stamp; } }); }
       } else stamp = tr.stamp || 1;
       if (stombs[k]) ids.forEach(id => { if (stombs[k][id] && stombs[k][id] < stamp) delete stombs[k][id]; });
       settingsMeta[k] = stamp; track[k] = { hash: h, stamp, ids };
@@ -162,7 +172,7 @@ const TrellisSyncMerge = (() => {
     pruneSettingsTombs(stombs, now);
     const snapshot = { format: FORMAT, version: VERSION, deviceId: meta.deviceId || "unknown", deviceName: meta.deviceName || "", savedAt: now,
       tasks: clone(state.tasks || {}), projects: clone(state.projects || {}), pages: clone(state.pages || {}), tombstones, settings, settingsMeta, settingsTombstones: stombs };
-    return { snapshot, meta: Object.assign({}, meta, { settingsTrack: track, settingsTombstones: stombs, tombstones }) };
+    return { snapshot, meta: Object.assign({}, meta, { settingsTrack: track, settingsTombstones: stombs, tombstones, settingsEdits: leftEdits }) };
   }
   function pruneSettingsTombs(stombs, now) { Object.keys(stombs).forEach(k => { Object.keys(stombs[k] || {}).forEach(id => { if (now - stombs[k][id] > TTL) delete stombs[k][id]; }); if (!Object.keys(stombs[k] || {}).length) delete stombs[k]; }); }
   /** After applying a merged snapshot locally, remember its settings so the next build doesn't mistake them for local edits. */

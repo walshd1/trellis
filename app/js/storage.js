@@ -40,7 +40,7 @@ const TrellisStorage = (() => {
   /* Workspace isolation (js/wave5-big.js, CONTRACT.md "Workspace isolation"): while a workspace with its own sync target
      is open on this device (meta.workspace + meta.wsConf[id].sync === "own"), these sync keys read and write "ws:<id>:<key>",
      so its sync target, credentials, encryption and sync bookkeeping are its own. Other keys are shared. */
-  const WS_KEYS = ["sync", "webdav", "syncEnc", "syncEncKeys", "settingsTrack", "settingsTombstones", "tombstones", "syncGroups", "syncHistory", "gxDropbox", "gxMs", "gxAutoSync", "w5dServer", "gxSources", "gxSourcesAuto", "gxPkce"];
+  const WS_KEYS = ["sync", "webdav", "syncEnc", "syncEncKeys", "settingsTrack", "settingsTombstones", "tombstones", "settingsEdits", "syncGroups", "syncHistory", "gxDropbox", "gxMs", "gxAutoSync", "w5dServer", "gxSources", "gxSourcesAuto", "gxPkce"];
   function wsPrefix() { const o = loadMeta(); const w = o.workspace; const c = w && w !== "default" && o.wsConf && o.wsConf[w]; return c && c.sync === "own" ? "ws:" + w + ":" : ""; }
   const mk = k => (WS_KEYS.includes(k) ? wsPrefix() + k : k);
   const meta = {

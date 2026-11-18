@@ -482,9 +482,24 @@ function buildSnapshot(state, meta, now) {
   const m = TS ? TS.meta.all() : {};
   m.deviceId = TS ? TS.deviceId() : (m.deviceId || "browser"); m.deviceName = m.deviceName || defaultDeviceName();
   const r = TrellisSync.buildSnapshotFrom(syncLiveState(), m, Date.now());
-  if (TS) ["settingsTrack", "settingsTombstones", "tombstones"].forEach(k => TS.meta.set(k, r.meta[k]));
+  if (TS) ["settingsTrack", "settingsTombstones", "tombstones", "settingsEdits"].forEach(k => TS.meta.set(k, r.meta[k]));
   return r.snapshot;
 }
+/* settingsMeta stamps the time of each settings edit (refactor step 1.6; lib/sync-merge.js buildSnapshotFrom): the Store's
+   settings ops name the top-level keys a write changed (op.keys); a synced key's edit time goes to device meta
+   settingsEdits. Writes from a sync ("remote") or a load are not edits. */
+function recordSettingsEdits(cs) {
+  const TS = typeof TrellisStorage === "object" ? TrellisStorage : null; if (!TS) return;
+  let edits = null;
+  cs.ops.forEach(op => {
+    if (op.coll !== "settings" || op.kind !== "put") return;
+    const os = op.origins || cs.origins; if (os.includes("remote") || os.includes("load")) return;
+    const ks = op.keys; if (!ks || !ks.length) return;
+    ks.forEach(k => { if (TrellisSync.SYNC_KEYS.includes(k)) { edits = edits || Object.assign({}, TS.meta.get("settingsEdits", {}) || {}); edits[k] = cs.at; } });
+  });
+  if (edits) TS.meta.set("settingsEdits", edits);
+}
+if (typeof window === "object" && typeof Store === "object") Store.on("change", recordSettingsEdits, Store.PRIO.OBSERVE);
 function defaultDeviceName() {
   const p = typeof window !== "undefined" && window.TRELLIS_PLATFORM;
   if (p) return { desktop: "Desktop app", android: "Android", ios: "iPhone / iPad", pwa: "Installed web app" }[p] || p;

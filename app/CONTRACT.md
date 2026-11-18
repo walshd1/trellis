@@ -357,6 +357,16 @@ date format, density, estimate style; off), calendar (week start, repeats, holid
 group (areas, people, workspaces, inboxSections, boards, …) always sync. Plain-value settings merge by settingsMeta: the
 newer change wins, a tie keeps the local value.
 
+**settingsMeta format (refactor step 1.6).** `snapshot.settingsMeta = {key: ms}` and `settingsTombstones = {key: {itemId:
+ms}}`, unchanged in shape. Since step 1.6 a client stamps a key with the time it was **edited**: js/sync.js records the
+time of every settings write that changed a synced key (the Store's settings op `keys`; not sync applies or loads) in device
+meta `settingsEdits`, and `buildSnapshotFrom` (lib/sync-merge.js) uses it for a key whose hash differs from
+`settingsTrack`, when it is newer than the key's previous stamp and not in the future; otherwise (a write without a save,
+an old client) the stamp is the time of the snapshot build, as before. Removed list items are tombstoned with the same
+stamp. Compatibility: the merge is unchanged and both stamps are plain times, so old and new snapshots merge in either
+direction and converge; between new clients the later edit wins a conflict on one key, while an old client's stamp is
+still its sync time. Different keys never conflict. Tests: test/settings-meta.test.js, test/settings-meta.smoke.js.
+
 **Other fields** (all synced through their record or SYNC_KEYS):
 ```
 settings.tagMeta: {[tag]: {desc?, fav?, parent?, updatedAt}}  // label description (Vikunja), favourite (Todoist), nesting (TickTick)

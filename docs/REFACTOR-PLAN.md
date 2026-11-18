@@ -232,6 +232,19 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
     per-key JSON the Store keeps; the settings object's own `toJSON` applies; a replace is a new baseline). No consumer in
     this commit. Cost: one `JSON.stringify` per top-level key per settings write (storage serialises the whole object on
     every write already).
+  - **(c) done: settingsMeta stamps edit times (a deliberate sync-format change).** js/sync.js `recordSettingsEdits`
+    (a Store listener, OBSERVE) writes the time of each settings op that changed a synced key (`op.keys`; not `remote`
+    or `load` writes) to device meta `settingsEdits` (per isolated workspace like `settingsTrack`). `buildSnapshotFrom`
+    (lib/sync-merge.js) stamps a key whose hash changed with that edit time when it is known, newer than the key's
+    previous stamp and not ahead of the build; otherwise with the build time, exactly as before (writes without a save,
+    which (b) left in place, are still caught by the hash; old clients record nothing). Removed list items are tombstoned
+    with the same stamp. The snapshot format is unchanged (`settingsMeta` stays `{key: ms}`, the merge code is
+    unchanged), so old and new clients and the server merge each other's snapshots as before; what changes is which side
+    wins a conflict on the same key: the later *edit* between new clients, while an old client's stamp is still its
+    sync time (it can win against a later edit made on a new client, as it could before). Tests:
+    app/test/settings-meta.test.js (same and different settings, new+new, old+new both ways, tombstones, fallbacks,
+    format) and settings-meta.smoke.js. `settingsTrack` hashes stay as the change detector: feeding them from events too
+    would need every direct `S.settings.k = v` write to save first.
 - **1.7 Ratchet direct writes (S, then ongoing).** Route the 15+8+1 direct record writes and the 31 collection replacements through `Store.put` / `Store.replaceAll({origin})`, and lower the baseline.
   - **Done.** `recordWrites` 22 → 0, `collReplace` 31 → 6 (the six left are the three temporary `S.tasks` swaps, removed
     in 1.5). New Store calls: `Store.put(coll, rec, {touch: false, place: true})` (core.js `placeRecord`: sync apply,
