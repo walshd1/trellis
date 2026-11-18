@@ -604,7 +604,7 @@ body.dens-spacious .row{padding-top:15px;padding-bottom:15px}
 body.dens-spacious .row-meta{margin-top:6px;gap:6px 14px}
 .md-notes{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--surface);overflow-wrap:anywhere;max-width:100%;overflow-x:auto}
 .md-notes p,.md-notes ul,.md-notes ol,.md-notes blockquote,.md-notes pre{margin:6px 0}
-.md-notes h3,.md-notes h4,.md-notes h5,.md-notes h6,.md-notes h1,.md-notes h2{font-family:var(--f-display);margin:10px 0 4px;font-size:15px}
+.md-notes h1,.md-notes h2,.md-notes h3,.md-notes h4,.md-notes h5,.md-notes h6{font-family:var(--f-display);margin:.7em 0 .3em;line-height:1.25}.md-notes h1{font-size:1.6em}.md-notes h2{font-size:1.35em}.md-notes h3{font-size:1.15em}.md-notes h4{font-size:1em}.md-notes h5,.md-notes h6{font-size:.92em;text-transform:none}.md-notes h6{opacity:.8}
 .md-notes ul,.md-notes ol{padding-left:22px}
 .md-notes ul.md-tasks,.md-notes ul:has(> li > input[type=checkbox]){list-style:none;padding-left:4px}
 .md-notes input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;vertical-align:-2px}
