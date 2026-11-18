@@ -1,0 +1,276 @@
+# Trellis architecture refactor plan (from a read-only investigation of `feat/sync-and-native` @ b99e899)
+
+## 1. How the code is built today, with numbers
+
+**Size and layout**
+- `app/js/` has 73 classic scripts, about 52k lines (`i18n.js` alone is 6k). `app/index.html` loads 74 `<script>` tags in a fixed order (3 CDN libraries with SRI, then `js/*.js`).
+- 67 of the files are one IIFE each, exposing one global. The exceptions are `core.js` (114 top-level declarations), `ui-base.js` (86), `ui-sp.js` (72), `parity.js` (60), `ui-calendar.js` (59), `main.js`, `reminders.js`, `ui-detail.js`, `ui-views.js` and `ui-outline.js`. Together these put 405 top-level `function`s and about 298 top-level `const`/`let` into the shared global scope.
+- The "wave" files are grab-bags. Each header lists 3 to 10 numbered, unrelated features. For example, `wave5-big.js` holds workspace isolation, the sandbox, Gitea/Redmine normalizers and more. So moving to "feature folders" means **splitting** files, not renaming them.
+- `app/CONTRACT.md` is stale. Its "Code layout" section still points at a scratchpad path as the app root and says "no external libraries".
+
+**Monkey-patching (three styles, not just `wrapGlobal`)**
+- `wrapGlobal` is defined separately in 5 files (`wave5-big`, `wave6-ui`, `wave7-ui`, `wave10-data`, `wave11-perf`), with 41 call sites.
+- The other two styles are bare reassignment, `fn = (orig => function(){…})(fn)` (marked by `eslint-disable no-global-assign`), and `window.fn = …`.
+- In total, **163 override sites patch 73 distinct global functions**. The heaviest files are `wave5-big` 16, `org-extra` 13, `views-extra` 11, `ui-sp-vik` 8, `wave5-ui` 8, `ui-extra` 7, `integrations-extra` 7, `wave6-ui` 7 and `wave11-perf` 7.
+- Longest chains, by number of files patching the function:
+
+| Function | Files |
+|---|---|
+| `renderSide` | 13 (almost all only add DOM afterwards) |
+| `renderDrawer` | 11 |
+| `renderAlerts`, `notesMarkdownHTML` | 6 each |
+| `counts`, `completeTask`, `saveTask`, `go` | 5 each |
+| `persistSettings` | 4–5 |
+| `openModal` | 4 |
+| `persistTask`, `persistProject`, `persistPage`, `applySnapshot`, `syncNow`, `render`, `renderBody`, `rowHTML`, `helpModal`, `spSettingsHTML`, `activeReminderTimes`, `submitQuickAdd`, `parseQuick`, `fieldsFromParsed` | 3 each |
+
+- Some wrappers mark themselves to avoid double-wrapping (`_w11x`, `.w10u`).
+- There are **1,870 `typeof X === "function"/"undefined"` guards**. These are soft load-order dependencies, including backward ones: `ui-flows.js`, `ui-detail.js` and `ui-extra.js` reach forward to `W9P`, `W9A` and `W5B`.
+
+**The persist chain is already acting as a change-event bus**
+- `persistTask` is wrapped by `org-extra` (workspace visibility), `wave5-big` (stamps `workspaceId` while `isoApplying`), `wave10-ui` (save-failure retry) and `wave11-perf` (live upload after a local edit).
+- `persistSettings` is also wrapped by `wave9-pages` (migration) and `org-extra` (`normalizeAll`). `persistPage` is also wrapped by `wave9-pages` (page memory).
+- The wrappers tell local edits from sync writes with re-entrancy counters (`applying++` around `applySnapshot`/`syncNow`/`spTick` in `wave11-perf`, `scopeDepth` in `org-extra`). This is exactly what an origin-tagged store event should replace.
+
+**How state `S` is changed** (`core.js:131`, a plain object: `tasks`, `projects`, `pages`, `settings`, plus UI fields)
+- Records are mutated in place, then saved. About 647 `t.x = …` / `p.x = …` writes are followed by `saveTask(t)` (197 calls, 32 files), `saveProject` (115), `saveTaskSoon` (12, a 450 ms debounce) or `saveSettings` (239).
+- `saveTask` sets `updatedAt`, does `S.tasks[id] = t`, calls `persistTask`, then `scheduleRender()`.
+- Settings: 184 direct `S.settings.k = v` writes in 36 files, plus 9 nested writes, then `saveSettings()`.
+- Direct collection writes: `S.tasks[id] =` 15 times, `S.projects[id] =` 8, `S.pages[id] =` 1. `delete S.…` appears 24 times.
+- Whole-collection replacement happens at 31 sites: restore (`io-extra.js:1098`, `ui-flows.js:1110`, `mindwtr-gaps.js:85`), the sandbox (`wave5-big.js:366`) and load/subscribe in `core.js`.
+- **`S.tasks` is temporarily swapped for a filtered "view"** while rendering, at `org-extra.js:666` and `:709` and `ui-plane.js:800`.
+- **Workspaces hide records by making them non-enumerable inside `S.tasks`/`S.projects`/`S.pages`**, plus a custom `toJSON` (`org-extra.js:195-215`: `setVis`, `ensureToJSON`, `wsFullState`). Lists see only the active workspace; lookups by id, storage and sync see everything. This is the most CRDT-hostile piece in the codebase.
+- Pages are edited in place and flushed by a JSON diff (`W9P.flush`), with block-level merge (`TrellisSync.stampPageBlocks` / `mergePageBodies`).
+- UI state: 227 `S.ui.* =` writes. These are per-device and ephemeral.
+- `newId` = `Date.now().toString(36)` + 5 random base-36 characters. That is weak for multi-device CRDT ids.
+
+**Sync**
+- `TrellisSync` in `sync.js` is pure, with `module.exports`. Merging is per-record last-write-wins on `max(updatedAt, deletedAt)`, with tombstones and per-key `settingsMeta`.
+- `applySnapshot` (`sync.js:882`) writes `S` plus `persist*` directly and is wrapped 3 times.
+- Live push and upload are in `wave10-data` and `wave11-perf`.
+
+**Registries** (assignment/push counts)
+- `ACT` 1,067 (34 action names are assigned more than once, i.e. overridden).
+- `AFTER` 112, `SETTINGS_SECTIONS` 77, `BODY` 40, `ROUTES` 39, `NAV_EXTRA` 29, `DRAWER_SECTIONS` 25, `ROW_META` 21, `SETTINGS_CATEGORY_OF` 19, `COMPLETE_HOOKS` 13, `SWEEP_HOOKS` 11, `SYNC_PROVIDERS`.
+- The registries are defined in `ui-base.js:4-11` and `core.js:490-491`. This is the healthy pattern to extend.
+- There is no event bus: only `trellis-i18nx` and `trellis-vault-change` CustomEvents.
+
+**How tests reach internals**
+- `app/test` has 64 `*.smoke.js` and 27 `*.test.js` files, with 338 `page.evaluate` calls, all against `file://…/app/index.html`.
+- Globals the smoke tests use, by count:
+  - Functions: `go` 1,331, `today` 285, `all` 275, `saveSettings` 154, `openDrawer` 136, `render` 112, `completeTask` 64, `saveProject` 44, `saveTask` 40, `syncNow` 30, `renderBody` 16, `applySnapshot` 11, `quickAdd` 11, `scheduleRender` 10.
+  - Objects: `S` 2,291, `AFP` 225, `TrellisStorage` 135, `GXUI` 60, `IOXUI` 52, `ACT` 46, `W9P` 42, `AFDB` 41, `W7D` 36, `TrellisSync` 36, `W10A` 35, `AFE` 35, `AFA` 33, `W11N` 26, `POMO` 26, `W5BUI` 24, `W10D` 24, `Engine` 22, plus the rest of the `W5*`–`W11*` hook objects, `ZK`, `LF`, `FDX`, `TTX`, `CAP`, `SPX`, `TSY`.
+- **About 188 hard-coded `js/<file>.js` paths in tests:**
+  - About 45 `require()` calls of pure modules (`sync`, `recur`, `parse`, `engine`, `zip`, `importers`, `storage`, `wave5-big`, `wave10-int`, `wave11-notes`, …).
+  - `ui-calendar.smoke.js:20` and `ui-flows.smoke.js:9` build their own harness from a list of module names (with `existsSync` filtering).
+  - `redteam-client.smoke.js:234` reads `js/wave5-big.js`; `sw-cache.smoke.js:58` reads `js/wave10-int.js`; `platform.smoke.js:146` checks `js/storage.js`.
+- 7 test files seed data through the `trellis-tasks-v1` localStorage key, and 24 use `addInitScript`.
+
+**Server vendoring**
+- `server/scripts/vendor.js` copies `engine.js`, `recur.js` and `parse.js`, plus optionally `sync.js`, `integrations-extra.js`, `wave5-big.js` and `wave10-int.js`, by **file name from `app/js/`** into `server/vendor/`.
+- The server code requires `../vendor/<name>.js` (`trellis.js`, `merge.js`, `integrations.js`).
+- CI fails if `server/vendor` is out of date (`ci.yml`: "Vendored app modules are current").
+
+**Build and the "no build step" constraint: confirmed as real**
+- The README says "plain JavaScript, no build step". `build-web.js` says "no bundler", and the version.js comment says "the artifact has no build step".
+- The claude.ai artifact and file:// both run `app/index.html` directly.
+- `build-web.js` copies `app/` recursively, takes the script list from `index.html` (and the service-worker precache from that list), and anchors injections on the regexes `js/core.js`, `js/storage.js`, `js/sync.js`, `js/trellis-sync-http.js`, `js/sync-selfhosted.js` and `js/platform.js` (lines 212-226). `build-web.test.js` asserts those positions.
+- The service worker does `importScripts("./js/wave10-int.js")`, so that file must stay classic.
+- The CSP is `script-src 'self' 'unsafe-inline' + CDNs`.
+- There is no ESLint or TypeScript config, and no `typescript` in `node_modules`. The root `devDependencies` are playwright and the 3 vendored libraries. The server must stay dependency-free; the root may add dev dependencies.
+
+## 2. Target architecture
+
+The app stays as classic scripts and keeps `index.html` as the ordered manifest. It is reorganised into layers, each with a single direction of dependency:
+
+```
+app/js/
+  lib/        pure, Node-requireable, @ts-check (engine, recur, parse, importers, zip, lunar, query (W11Query),
+              sync-merge (pure TrellisSync), pdf, org (OrgX pure), sources (GX pure), w10i (pure part), w5b-normalizers)
+  core/       hooks.js (Hooks), store.js (Store, change events), core.js (domain mutations: saveTask, completeTask, …),
+              storage.js (backends), persist.js (storage adapter = Store listener), render.js (scheduler + registries),
+              util.js (LX/IT fallback i18n, $all, esc, a temporary single wrapGlobal), ids.js
+  sync/       sync.js (runtime, applySnapshot, syncNow), providers/*.js, enc.js, live.js (W10D push + W11P upload),
+              selfhosted.js, http.js
+  ui/         shell (ui-base, layout, keys, interact, outline, detail drawer, views, calendar, project, flows/settings)
+  features/   workspaces/, reminders/, time-tracking/ (pomo, sp, tt), calendar/, kanban-views/, notes/ (appflowy-*,
+              zettel, wave11-notes, wave11-search), ai/, integrations/, import-export/, look-and-feel/, security/
+              (rtc-safe, redteam-client, wave11-sec), i18n/
+  compat/     test-hooks.js (legacy W5U…W11X aliases if needed), legacy-globals.js
+  main.js     boot, last
+```
+
+Rules:
+- Each file is one IIFE that `@provides` one namespace and declares `@requires` in its header.
+- Extensions go through registries and `Hooks` only. No reassigning globals.
+- All writes to synced data go through `Store`. Persistence, render, live upload, workspace scoping and (later) CRDT are `Store` listeners or interceptors with a fixed priority.
+- `S` remains as a compatibility facade: `S.tasks` keeps working, but holds the store's visible view of the active workspace.
+- Every legacy global used by tests stays as an alias until the very end (a frozen "public test API").
+
+## 3. Steps (each independently mergeable, all suites green)
+
+Run before every step: `run-tests --unit`, the suites mapped to the touched files, `node scripts/build-web.test.js` and the server tests. CI shards run the full set. Size: S ≈ under 1 day, M ≈ 1–3 days, L ≈ more than 3 days.
+
+**Phase 0: guardrails (no behaviour change)**
+- **0.1 Architecture ratchet (S).**
+  - Add `scripts/arch-metrics.js`, a no-dependency Node script along the lines of the analysis above. It counts per file: override sites (all 3 styles), `wrapGlobal` calls, direct `S.tasks|projects|pages[...] =`, `S.(tasks|projects|settings|pages) =`, `typeof`-guards and `window.X =`.
+  - Add `app/test/arch.test.js`, which compares against `app/test/arch-baseline.json` and fails when any count rises (it prints "lower the baseline" when one falls).
+  - Add `app/test/globals.smoke.js`, which loads the app and asserts that every public test global exists with the right type (the list in section 1).
+  - Risk: none.
+- **0.2 Faster loop (S).** Add `--match=<regex>` to `scripts/run-tests.js`, plus a `scripts/suite-map.json` mapping files to suites (generated by grepping suite headers, which already name their files). This is needed to keep a 40-minute suite from being run on every small step.
+- **0.3 Type-check scaffolding (S/M).**
+  - Root dev dependency `typescript`, `app/tsconfig.check.json` (`allowJs`, `checkJs:false`, `noEmit`, `lib: dom,es2022`) and `npm run typecheck`, wired into CI's app-unit job.
+  - `app/types/globals.d.ts` with `Task`, `Project`, `Page`, `Settings` and `Rule` types taken from CONTRACT.md, plus declarations for `S`, the registries and `TrellisStorage`.
+  - Opt in with `// @ts-check` on `recur.js`, `zip.js`, `version.js` and `storage.js` first.
+  - Risk: none at runtime.
+- **0.4 Docs (S).** Fix CONTRACT.md's stale "Code layout" section, add a "Module map / layering" section and a "Store contract" placeholder.
+
+**Phase 1: Store (the CRDT unlock), in observer-first order**
+- **1.1 `core/store.js` as an observer only (M).**
+  - Loaded after `storage.js`, before `core.js`. It provides `Store.withOrigin`, `Store.batch`, `Store.on("change")`, `Store.intercept` and an internal `note(op)`.
+  - The base (innermost) `persistTask`/`persistProject`/`persistPage`/`persistSettings` in `core.js` call `Store.note`. That means every write path (save, `applySnapshot`, migrate, restore) is seen without touching the wrappers.
+  - Origins are set at: `initBackend` load/subscribe ("load"), `applySnapshot` ("remote"), `migrateIfNeeded` ("migrate"), the 3 restore sites ("restore"), the sandbox ("sandbox"), `spTick` ("timer"). The default is "local".
+  - Only `window.TSTORE` (a test hook) subscribes. Unit test: `app/test/store.test.js`.
+  - Add `store` to the harness lists in `ui-calendar.smoke.js` and `ui-flows.smoke.js`.
+  - Risk: low (append-only calls).
+- **1.2 Move persist-chain consumers onto Store events (S each, 3 PRs).**
+  - `wave11-perf` live upload becomes `Store.on`, filtered to `origin==="local"` and not "timer". This deletes the `applying`/`ticking` counters and 6 wraps.
+  - `wave10-ui` save-retry: 3 wraps.
+  - `wave9-pages` page memory and its `persistSettings` migration hook: 2 wraps.
+  - Tests stay valid because `W11P.upload`, `W10U` and `W9P` keep their APIs.
+  - Risk: low to medium. Ordering is now explicit by listener priority.
+- **1.3 Storage becomes a Store listener (M).**
+  - `core/persist.js` subscribes at priority PERSIST and calls `store.putTask` and the others.
+  - `persistTask` and friends remain as compat shims that call `Store.put`, so the 10–20 external callers and any remaining wrappers keep working.
+  - `saveTask`/`saveProject`/`saveSettings` call `Store.put`. Render scheduling becomes a RENDER-priority listener.
+  - Risk: medium. Watch `saveTaskSoon` / `keepLocal` and `ClaudeDbStorage` echo suppression.
+- **1.4 Workspace stamping becomes `Store.intercept` (M).** Covers `wave5-big` `isoApplying` (3 wraps) and `org-extra` `stampNew` on `saveTask`/`saveProject` (2 wraps).
+- **1.5 Workspaces as store views (L, highest risk).**
+  - The canonical map lives in `Store`. `S.tasks`/`S.projects`/`S.pages` become plain derived "visible" objects, rebuilt on workspace switch and updated incrementally from change events.
+  - Delete `setVis`, `ensureToJSON` and the `toJSON` hack. `wsFullState()` and `syncLiveState()` become `Store.snapshot()`.
+  - Replace the three temporary `S.tasks` swaps with `Store.withView(filter, fn)` or explicit task lists.
+  - Do it with a feature flag for one PR, then remove the flag.
+  - Suites: `org-extra`, `wave5-big`, `wave5-data`, sync suites, `ui-plane`, and server `workspaces.test.js`.
+- **1.6 Settings key-level events (M).** `saveSettings` diffs top-level keys against the last committed copy and emits `{coll:"settings", keys}`. Sync's `settingsTrack`/`settingsMeta` is fed from the events instead of recomputed in `buildSnapshot`.
+- **1.7 Ratchet direct writes (S, then ongoing).** Route the 15+8+1 direct record writes and the 31 collection replacements through `Store.put` / `Store.replaceAll({origin})`, and lower the baseline.
+
+**Phase 2: hooks instead of wrap chains for the UI**
+- **2.1 `core/hooks.js` (S).**
+  - `Hooks.after(name, fn)`, `Hooks.filter(name, fn)` (value passes through in registration order), `Hooks.around(name, fn)` (escape hatch, counted by the ratchet), error isolation, `Hooks.list()`.
+  - Ordering note: "after" code of old wrappers ran inner-to-outer, which equals load order, so registration order matches. "Before" code ran in reverse load order, so convert those carefully.
+- **2.2 `renderSide` (13 wraps) becomes `Hooks.after("side")` (M).** Nearly all wrappers are post-render DOM patches.
+- **2.3 `renderDrawer` (11) + `renderAlerts` (6) (M).** Prefer the existing `DRAWER_SECTIONS` where the wrapper only adds HTML.
+- **2.4 `notesMarkdownHTML` (6) (M).** Becomes a `Hooks.filter` chain with **sanitising as a fixed last stage** inside the base function (`TrellisSanitize.html`), not a hook. This keeps the `wave11-sec` guarantee independent of load order. Suites: `wave11-sec`, `redteam-client`, notes.
+- **2.5 Remaining UI chains (M, 2 PRs):** `counts`, `rowHTML`, `render`/`renderBody`, `go`, `openModal`, `openDrawer`, `helpModal`, `spSettingsHTML`, `taskMenuExtrasHTML`/`runTaskMenuExtra`, quick-add (`parseQuick`/`fieldsFromParsed`/`submitQuickAdd`).
+- **2.6 Domain chains (M):** `completeTask` (5) goes onto the existing `COMPLETE_HOOKS`; `syncNow` (3) gets `Hooks` "sync:before/after" or Store events; `activeReminderTimes` (3) becomes a filter.
+- After this phase, `wrapGlobal` is deleted. Remaining overrides are a ratcheted allow-list, aiming for 0.
+
+**Phase 3: physical reorganisation (behaviour-neutral moves)**
+- **3.1 Pure libraries to `app/js/lib/` (M).**
+  - Move `engine`, `recur`, `parse`, `importers`, `zip`, `wave7-lunar`, `sync`'s pure part split into `lib/sync-merge.js` (with `sync.js` keeping its runtime), and the pure parts of `wave11-search`, `wave9-pages` (PDF), `org-extra` (OrgX), `integrations-extra` (GX), `wave10-int` and `wave5-big` (W5B).
+  - Update `index.html`, about 45 test `require` paths, and `server/scripts/vendor.js`, which gains a `{from:"lib/engine.js", to:"engine.js"}` map so **the vendor output names and the server's requires do not change**. Re-vendor in the same PR.
+  - Keep the service worker's `importScripts` target as a classic file and update its template string in `build-web.js`.
+- **3.2 Split wave files into feature files, one wave per PR (M each, about 20 PRs).**
+  - Each numbered section moves to `features/<feature>/<name>.js`, loaded **in the same slot** in `index.html` as the original wave file, so order semantics are unchanged.
+  - Shared local helpers move to `core/util.js`.
+  - Hook objects are preserved by `const W = (window.W5U ||= {})` in each new file, so tests calling `W5U.x` are untouched.
+  - Order: `wave5-ui`, `wave6-ui`, `wave7-ui`, `wave9-ui`, `wave10-ui` (UI fixes, least coupled), then the data waves, then `fixes-*`, `*-extra`, `mindwtr-gaps`, `parity`, `bench`.
+  - Update the source-reading tests in the same PR (`redteam-client.smoke` reads `wave5-big`; `sw-cache.smoke` reads `wave10-int`).
+- **3.3 Core and UI files into `core/`, `ui/`, `sync/` (M).** Last, because `build-web.js`'s anchors (`js/core.js`, `js/storage.js`, `js/sync.js`, `js/trellis-sync-http.js`, `js/sync-selfhosted.js`, `js/platform.js`), `build-web.test.js` and `platform.smoke.js` hard-code them. Change the anchors to read from a `scripts/module-paths.json`.
+- **3.4 Path rewrite in docs and comments (S).** About 146 doc references and about 398 in-code comment references, done by a script with an old→new map. Also add a load-order test, `app/test/load-order.test.js`: it parses `index.html` and checks that every `@requires` is provided earlier.
+
+**Phase 4: typing (ongoing, S per file).** `@ts-check` on `core/store.js`, `core/hooks.js`, `lib/*` and `lib/sync-merge.js` first, then the core domain functions. Use JSDoc types from `globals.d.ts`. CI requires the checked set to stay clean.
+
+## 4. ES modules vs classic scripts
+
+**Recommendation: stay with classic scripts and emulate modules by convention.**
+- `<script type="module">` and dynamic `import()` are blocked on `file://` in Chromium and Firefox (CORS, origin `null`). All 64 smoke suites run on `file://`, and file:// is a supported way to run the app.
+- The artifact loads `index.html` plus files without a build step. Module support there is unverified, and the PWA service worker uses `importScripts`.
+- Node tests and the server use `require()`. ESM would force dual builds or a bundler, which is exactly the build step the project avoids.
+
+The convention:
+- One IIFE per file, one namespace global, the `if (typeof module !== "undefined") module.exports = X` footer for pure files, and `@provides`/`@requires` headers checked by `load-order.test.js`.
+- `index.html` stays the manifest. `build-web.js` already derives the script list and service-worker precache from it, and copies subfolders recursively, so feature folders cost nothing at runtime.
+- If a bundler is accepted later, this shape converts mechanically to ESM.
+- Avoid a runtime module loader: it adds async ordering problems for no gain.
+
+## 5. Store and change-event design for the later CRDT step
+
+```js
+/** @typedef {"local"|"remote"|"load"|"migrate"|"restore"|"import"|"sandbox"|"timer"|"system"} Origin */
+/** @typedef {{coll:"tasks"|"projects"|"pages", id:string, kind:"put"|"delete"|"purge",
+ *             rec?:object, prev?:string /*last committed JSON*/, fields?:string[] /*lazy*/, ts:number}} RecordOp */
+/** @typedef {{coll:"settings", keys:string[], prev?:object}} SettingsOp */
+/** @typedef {{seq:number, origin:Origin, at:number, ops:(RecordOp|SettingsOp)[]}} ChangeSet */
+Store.put(coll, rec, {touch=true})   // touch → updatedAt (saveTask semantics); remote/load use touch:false
+Store.delete(coll, id, ts)           // soft delete stays a put with deletedAt; purge emits a tombstone op
+Store.patchSettings(keys|obj)        // saveSettings diffs top-level keys
+Store.replaceAll(state, {origin})    // restore / import / sandbox
+Store.withOrigin(origin, fn); Store.batch(fn)        // one ChangeSet per batch / microtask
+Store.intercept(fn, prio)            // sync, before commit, may modify op.rec (workspace stamping, validation)
+Store.on("change", fn, prio)         // after commit
+Store.snapshot({allWorkspaces})      // replaces wsFullState / syncLiveState
+Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with touch:false
+```
+
+- **Diffing despite in-place mutation.** Callers mutate `t` and then call `saveTask(t)`, so the store keeps the last committed JSON string per record (set lazily on first commit or at load). It computes `fields` only when a listener asks: CRDT and debugging need it; persistence and render do not. This generalises `W9P.flush`'s JSON diff for pages. Watch memory and time against `test/perf-budget.json` (10k tasks): string snapshots are cheap compared with the existing per-save JSON in `LocalStorageStorage`.
+- **Listener priorities, fixed:**
+  1. INTERCEPT: workspace stamping, id/shape validation.
+  2. CRDT (future): local ops become CRDT updates and are appended to an op log.
+  3. PERSIST: the `TrellisStorage` adapter, plus tombstones from `recordTombstone`.
+  4. OBSERVE: save-retry (`wave10-ui`), page memory (`wave9-pages`), settingsMeta tracking, live upload (`wave11-perf`, local-only, debounced; "timer" waits 60 s as today), workspace visible-view maintenance.
+  5. RENDER: `scheduleRender`, with `headKey = null` on remote.
+- **Where sync plugs in.**
+  - Today: `applySnapshot` runs `Store.withOrigin("remote", () => Store.batch(plan → put/delete with touch:false))`. Persistence then happens via the listener, and upload is suppressed by origin instead of counters.
+  - With CRDT:
+    - A CRDT listener at priority 2 turns `RecordOp.fields` into per-field LWW-register updates (a per-record map CRDT keyed by HLC; the store stamps `rec._clk = {field: hlc}` behind a flag, step 1.x or the first CRDT step).
+    - Text fields (`notes`, page bodies) get a sequence CRDT, or the existing block-id merge as an interim.
+    - Incoming CRDT updates go to `Store.applyRemote`.
+    - The op log goes into a new IndexedDB store (schema v3) and claude.ai db collection.
+    - `lib/sync-merge.js` stays pure and vendored, so the server merges with the same code.
+- **Prerequisites the refactor delivers for CRDT:**
+  - A single write funnel with origins.
+  - Canonical all-workspace state, with no non-enumerable or `toJSON` tricks.
+  - Settings key-level events.
+  - Collision-safe ids: `core/ids.js` with 16 random characters and the old format still accepted.
+  - The pure merge kept in `lib/`.
+
+## 6. Sizes and the first 3 steps
+
+**Sizes**
+
+| Phase | Steps |
+|---|---|
+| 0 | 0.1 S · 0.2 S · 0.3 S/M · 0.4 S |
+| 1 | 1.1 M · 1.2 S×3 · 1.3 M · 1.4 M · 1.5 L · 1.6 M · 1.7 S+ |
+| 2 | 2.1 S · 2.2 M · 2.3 M · 2.4 M · 2.5 M×2 · 2.6 M |
+| 3 | 3.1 M · 3.2 M×~20 · 3.3 M · 3.4 S |
+| 4 | ongoing S |
+
+Phases 0–1 come first because they unblock CRDT. Phase 2 and Phase 3.2 can run in parallel with the CRDT work once Phase 1 has landed.
+
+**First 3 steps to execute now**
+1. **Guardrails (0.1 + 0.2 + 0.3, combined).**
+   - Add `scripts/arch-metrics.js`, `app/test/arch.test.js` with `app/test/arch-baseline.json`, and `app/test/globals.smoke.js`.
+   - Add `--match` to `scripts/run-tests.js`.
+   - Add `typescript` as a root dev dependency, `app/tsconfig.check.json` and `app/types/globals.d.ts`, with `@ts-check` on `recur.js`, `zip.js` and `storage.js`.
+   - Zero runtime change. It gives every later PR a measurable target.
+2. **`core/store.js` in observer mode (1.1).**
+   - Base `persist*` in `core.js` call `Store.note`.
+   - Set origins in `core.js` `initBackend`, `sync.js` `applySnapshot`, `migrateIfNeeded`, `io-extra.js:1098`, `ui-flows.js:1110`, `mindwtr-gaps.js:85`, `wave5-big.js:366` and `spTick`.
+   - Add the `store.test.js` unit test, and add `store` to the module lists in `ui-calendar.smoke.js` and `ui-flows.smoke.js`.
+   - Behaviour-neutral.
+3. **Move the persist-chain consumers onto Store events (1.2).**
+   - `wave11-perf.js` live upload, by origin; this removes the `applying`/`ticking` counters and the wraps of `persistTask`/`persistProject`/`persistPage`/`persistSettings`/`applySnapshot`/`spTick`.
+   - `wave10-ui.js` save-retry.
+   - `wave9-pages.js` page memory.
+   - That removes about 11 override sites and proves the event model on real consumers. Verify with the `perf-w11p`, `wave10-data` (live push), `wave10-ui`, `wave9-pages` and sync smoke suites, plus the server tests.
+
+### Critical files for implementation
+- /home/user/trellis/app/js/core.js
+- /home/user/trellis/app/js/sync.js
+- /home/user/trellis/app/js/org-extra.js
+- /home/user/trellis/app/js/wave11-perf.js
+- /home/user/trellis/app/index.html
+- /home/user/trellis/scripts/build-web.js and /home/user/trellis/server/scripts/vendor.js (needed for the Phase 3 moves)
+
