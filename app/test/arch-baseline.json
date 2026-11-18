@@ -5,7 +5,7 @@
     "wrapGlobal": 43,
     "recordWrites": 24,
     "collReplace": 31,
-    "typeofGuards": 1702,
+    "typeofGuards": 1701,
     "windowAssign": 180
   },
   "files": {

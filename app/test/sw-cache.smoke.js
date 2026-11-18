@@ -154,8 +154,9 @@ async function main() {
       ok(stale && poisoned, `before the update: C gets the stale snapshot (stale=${stale}) from a poisoned /v1/data cache entry (${poisoned})`);
       copyDir(NEW, WEB); // the server is updated
       await C.reloadApp(); // the browser checks sw.js on navigation; the new worker installs, skips waiting and claims
-      for (let i = 0; i < 50 && !(await C.evaluate(c => caches.keys().then(k => k.includes(c)), newCache)); i++) await sleep(200);
-      for (let i = 0; i < 50 && (await C.evaluate(() => caches.keys().then(k => k.includes("trellis-2.0.0-prefix0000")))); i++) await sleep(200);
+      // up to 40 s each: installing ~110 files can take 30 s on a loaded machine (round-9 audit saw 5.6 s and 32 s)
+      for (let i = 0; i < 200 && !(await C.evaluate(c => caches.keys().then(k => k.includes(c)), newCache)); i++) await sleep(200);
+      for (let i = 0; i < 200 && (await C.evaluate(() => caches.keys().then(k => k.includes("trellis-2.0.0-prefix0000")))); i++) await sleep(200);
       ok(await C.evaluate(c => caches.keys().then(k => k.includes(c) && !k.includes("trellis-2.0.0-prefix0000")), newCache), "after one reload the new worker is active and the old cache is deleted");
       ok((await C.apiCached()).length === 0, "the poisoned /v1/data entry is gone");
       await C.reloadApp();
