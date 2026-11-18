@@ -87,7 +87,8 @@ ok("CR-06 a page: stamps body and blk like other fields; recommit keeps W9P's co
   const d = device(); d.Store.commitAtLoad("pages");
   const g = { id: "g", title: "P", body: "x", updatedAt: 1 }; d.Store.withOrigin("load", () => d.Store.replaceAll({ pages: { g } }));
   g.body = "y"; d.Store.put("pages", g);
-  assert.deepStrictEqual(Object.keys(g._clk).sort(), ["@", "body"]);
+  assert.deepStrictEqual(Object.keys(g._clk).filter(k => !SM.CF.parseKey(k)).sort(), ["@", "body"]);
+  assert.deepStrictEqual(Object.keys(g._clk).filter(k => SM.CF.parseKey(k)).map(k => k.replace(/#.*/, "#")).sort(), ["body#", "body$"], "the body block clock and digest (CRDT step 2)");
   assert.strictEqual(d.Store.committed("pages", "g"), JSON.stringify(g)); assert.ok(!d.Store.dirty("pages", g));
 });
 

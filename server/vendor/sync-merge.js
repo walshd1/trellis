@@ -568,6 +568,7 @@ const TrellisSyncMerge = (() => {
     return plan;
   }
 
+  CF.bind({ pageUnits, joinUnits }); // CRDT step 2: text fields merge per block with the same splitter as pages
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, DATE_KEYS, skippedKeys, TTL, SKEW_MS, MAX_DEPTH, pruneDeep, clone, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
     validSnapshot, UNSAFE_KEY, dropProtoKeys, clampFuture, opTime, liveSurvives, pick, withTime, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     pickRecord, clkOf, cleanClk, validClock, clampClock, CLOCK_SKIP, MAX_CLK_KEYS, MAX_CLK_KEY_LEN, CF };

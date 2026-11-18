@@ -93,7 +93,7 @@ function World(seed, kinds) {
   const value = (coll, f, cur) => {
     if (f === "steps") return stepsEdit(cur);
     if (f === "tags") { const t = new Set(cur || []); const x = pick(TAGS); if (t.has(x)) t.delete(x); else t.add(x); if (R() < 0.3) t.add(pick(TAGS)); return [...t]; } // an add-wins set
-    if (R() < 0.08) return undefined; // a removed field
+    if (R() < 0.08 && !FAM(coll, f)) return undefined; // a removed field (family fields keep theirs: the oracle follows items)
     if (f === "priority") return int(0, 3);
     return f + "-" + (++W.n);
   };

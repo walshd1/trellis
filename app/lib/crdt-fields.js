@@ -1,7 +1,8 @@
 // @ts-check
-/* Trellis CRDT step 2: nested arrays merged per item (docs/REFACTOR-PLAN.md section 5; CONTRACT.md "Nested arrays and
- * block text"). Pure: no I/O, no globals besides its own name; a classic script loaded right before lib/sync-merge.js,
- * and a CommonJS module (sync-merge.js requires it in Node; the server vendors it next to vendor/sync-merge.js).
+/* Trellis CRDT step 2: nested arrays merged per item and text merged per block (docs/REFACTOR-PLAN.md section 5;
+ * CONTRACT.md "Nested arrays and block text"). Pure: no I/O, no globals besides its own name; a classic script loaded
+ * right before lib/sync-merge.js, and a CommonJS module (sync-merge.js requires it in Node and binds its Markdown block
+ * splitter, pageUnits / joinUnits, into it; the server vendors it next to vendor/sync-merge.js).
  *
  * Step 1 (lib/sync-merge.js pickRecord) merges two live copies with current clocks field by field; an array field was one
  * register. Here the id-keyed arrays of tasks, projects and pages (FIELDS) merge item by item, with the clocks kept in the
@@ -13,6 +14,14 @@
  * Kinds: "id" arrays (steps, reminders, …) key items by item.id (an id that is not [A-Za-z0-9_-]{1,40} is keyed by its hash);
  * "set" arrays (tags, contexts, relations) key items by a hash of their value, so the same tag added on two devices is one
  * item; "log" arrays (task activity) are an append-only union ordered by time and capped (no entries).
+ * "text" fields (task and project notes, page bodies) merge per Markdown block (sync-merge.js pageUnits: a paragraph, list
+ * item, heading, fence, table, callout, toggle, column group …), the same item rules applied to blocks:
+ *   "<field>#<blockId>" a block: "<clock>:<hash>" (clock "0" = none yet; hash = the block's Markdown hash), or a tombstone
+ * Block ids never enter the text: a block written with a trailing " ^id" (block links) is that id ("b" + id); any other
+ * block is found by its hash among its copy's entries, so its id stays the same while it is edited (the stamper moves
+ * the id to the edited text) and stays invisible to the editors, export and search. Concurrent edits of different
+ * blocks both survive; concurrent edits of the same block: the higher clock wins (the app keeps no conflict copy or
+ * version history of notes and pages to put the other text in).
  *
  * Merge of one item (both copies' entries joined; the result never depends on argument order):
  *   live clock c = the higher of the two copies' clocks for it ("" for an item without one); tombstone = (max del, max seen);
@@ -26,7 +35,9 @@
  * value with duplicate or missing ids, more than MAX_ITEMS items) the field merges by its step-1 clock as one value, and
  * its family entries follow the value they came with.
  *
- * Stamping (js/crdt.js calls stamp() for each changed field of a local write): ids for id-less items of "id" arrays
+ * Stamping (js/crdt.js calls stamp() for each changed field of a local write): for text, the new blocks are aligned with
+ * the old ones (equal blocks, then position inside each changed stretch: an edited block keeps its id, a new one gets a
+ * js/ids.js id) and every block gets an entry (a block nobody edited yet: clock "0"); for arrays, ids for id-less items of "id" arrays
  * (an item equal to an id-less item of the previous value keeps that item's deterministic id, "h" + hash of its JSON +
  * "-" + occurrence, so two devices give a legacy item the same id; a new id-less item gets a random id from js/ids.js);
  * the clock of every added or changed item; a tombstone (seen = the item's previous clock) for every removed item; the
@@ -40,17 +51,18 @@
  *   stamp(coll, f, prev, rec, clk, hlc, {newId, now});  fit(clk);  clocksIn(value) → [hlc];  state(coll, f, rec) (tests) */
 "use strict";
 const TrellisCrdtFields = (() => {
-  /** Array fields merged per item, by collection. */
+  /** Array fields merged per item and text fields merged per block, by collection. */
   const FIELDS = {
-    tasks: { steps: "id", reminders: "id", attachments: "id", comments: "id", links: "id", relations: "set", tags: "set", contexts: "set", activity: "log" },
-    projects: { sections: "id", views: "id", bookmarks: "id", comments: "id", links: "id", attachments: "id", fields: "id", states: "id", tags: "set", contexts: "set" },
-    pages: { attachments: "id" },
+    tasks: { steps: "id", reminders: "id", attachments: "id", comments: "id", links: "id", relations: "set", tags: "set", contexts: "set", activity: "log", notes: "text" },
+    projects: { sections: "id", views: "id", bookmarks: "id", comments: "id", links: "id", attachments: "id", fields: "id", states: "id", tags: "set", contexts: "set", notes: "text" },
+    pages: { attachments: "id", body: "text" },
   };
   const MAX_ITEMS = 500, MAX_TOMBS = 100, MAX_FIELD_ENTRIES = MAX_ITEMS + MAX_TOMBS + 2, MAX_CLK_KEYS = 1024, LOG_CAP = 200;
   const TOMB_TTL = 90 * 864e5;
   const HLC = "[0-9a-z]{13}[0-9a-z]{1,16}";
   const HLC_RE = new RegExp("^" + HLC + "$");
   const TOMB_RE = new RegExp("^~(" + HLC + ")(?:~(" + HLC + "))?$");
+  const BLOCK_RE = new RegExp("^(" + HLC + "|0):([0-9a-z]{1,16})$");
   const DIGEST_RE = /^[0-9a-z]{1,16}$/;
   const FAMILY_RE = /^([A-Za-z][A-Za-z0-9_]{0,39})(?:([.#])([A-Za-z0-9_-]{1,40})|([$^]))$/;
   const SEP_RE = /[.#$^]/;
@@ -96,7 +108,7 @@ const TrellisCrdtFields = (() => {
     if (p.t === "$") return DIGEST_RE.test(v) ? v : undefined;
     if (v[0] === "~") { if (p.t !== "." && p.t !== "#") return undefined; const m = TOMB_RE.exec(v); return m ? fmtTomb(clamp(m[1]), m[2] ? clamp(m[2]) : "") : undefined; }
     if (p.t === "^" || p.t === ".") return HLC_RE.test(v) ? clamp(v) : undefined;
-    return undefined;
+    const m = BLOCK_RE.exec(v); return m ? (m[1] === "0" ? "0" : clamp(m[1])) + ":" + m[2] : undefined;
   }
   /** At most MAX_TOMBS tombstones per field: the newest kept (by removal clock, then key). The same object when nothing
    * goes. @param {Record<string, any>} c */
@@ -116,7 +128,7 @@ const TrellisCrdtFields = (() => {
     if (typeof v !== "string") return [];
     if (HLC_RE.test(v)) return [v];
     const m = TOMB_RE.exec(v); if (m) return m[2] ? [m[1], m[2]] : [m[1]];
-    return [];
+    const b = BLOCK_RE.exec(v); return b && b[1] !== "0" ? [b[1]] : [];
   }
 
   /** @typedef {{live: Map<string, string>, tombs: Map<string, {d: string, s: string}>}} Entries */
@@ -135,6 +147,7 @@ const TrellisCrdtFields = (() => {
       const e = p.t === "." ? g.i : g.b;
       if (v[0] === "~") { const m = TOMB_RE.exec(v); if (m) e.tombs.set(p.id, { d: m[1], s: m[2] || "" }); }
       else if (p.t === "." && HLC_RE.test(v)) e.live.set(p.id, v);
+      else if (p.t === "#") { const m = BLOCK_RE.exec(v); if (m) { g.b.live.set(p.id, m[1] === "0" ? "" : m[1]); g.b.hash.set(p.id, m[2]); } }
     }
     return out;
   }
@@ -216,6 +229,52 @@ const TrellisCrdtFields = (() => {
     if (!isEmpty(value) || Object.keys(entries).length) entries[f + "$"] = digest(value);
     return { value, entries };
   }
+  /* ---------- text (per Markdown block) ---------- */
+  /** The Markdown block splitter of lib/sync-merge.js (bound at its load). */
+  /** @type {{pageUnits: (s: any) => {id: string, md: string, sep: string, explicit: boolean}[], joinUnits: (us: any[]) => string}} */
+  const U = { pageUnits: () => [], joinUnits: () => "" };
+  /** A text's blocks with their ids (see the header): explicit " ^id" blocks by that id, others by their hash among the
+   * entries (sorted ids first), else a deterministic id "h" + hash + "-" + occurrence. @param {any} text @param {Group | undefined | null} g @returns {State | null} */
+  function textState(text, g) {
+    if (typeof text !== "string") return null;
+    const us = U.pageUnits(text); if (us.length > MAX_ITEMS) return null;
+    const e = g ? g.b : null;
+    const explicit = new Set(us.filter(u => u.explicit).map(u => u.id)); const byHash = new Map();
+    if (e) [...e.hash.keys()].sort().forEach(id => { if (explicit.has(id)) return; const h = e.hash.get(id); const l = byHash.get(h); if (l) l.push(id); else byHash.set(h, [id]); });
+    const taken = new Set(explicit); if (e) { e.hash.forEach((_, id) => taken.add(id)); e.tombs.forEach((_, id) => taken.add(id)); }
+    const keys = [], items = new Map(), vals = new Map(), seen = new Map();
+    for (const u of us) {
+      const h = hash(u.md); let id = null;
+      if (u.explicit) id = u.id;
+      else { const l = byHash.get(h); if (l && l.length) id = l.shift(); else { let k = seen.get(h) || 0; while (taken.has((id = "h" + h + "-" + k))) k++; seen.set(h, k + 1); taken.add(id); } }
+      if (items.has(id)) return null;
+      keys.push(id); items.set(id, Object.assign({}, u, { id, h })); vals.set(id, u.md);
+    }
+    return { keys, items, vals, live: e ? e.live : new Map(), tombs: e ? e.tombs : new Map(), order: g ? g.order : "" };
+  }
+  /** @param {string} f @param {string} vx @param {string} vy @param {Group | undefined} ex @param {Group | undefined} ey @param {(a: string, b: string) => "x" | "y"} side */
+  function mergeText(f, vx, vy, ex, ey, side) {
+    const sx = textState(vx, ex), sy = textState(vy, ey); if (!sx || !sy) return null;
+    const r = mergeStates(f + "#", sx, sy, side, vx, vy);
+    const units = r.keys.map(k => { const w = /** @type {{from: "x" | "y", c: string}} */ (r.keep.get(k)); return { w, u: (w.from === "x" ? sx : sy).items.get(k) }; });
+    const seq = (/** @type {string[]} */ keys, /** @type {(k: string) => string} */ md) => keys.map(k => k + "\u0000" + md(k)).join("\u0001");
+    const rs = seq(r.keys, k => /** @type {any} */ (units.find(x => x.u.id === k)).u.md);
+    let text;
+    if (rs === seq(sx.keys, k => /** @type {string} */ (sx.vals.get(k)))) text = vx; // the result is one copy's text: kept verbatim
+    else if (rs === seq(sy.keys, k => /** @type {string} */ (sy.vals.get(k)))) text = vy;
+    else {
+      // a block placed after a different block than in its copy is separated by a blank line, so it stays a block
+      const out = units.map(({ w, u }, i) => {
+        if (i === 0) return Object.assign({}, u, { sep: "" });
+        const src = w.from === "x" ? sx : sy; const j = src.keys.indexOf(u.id);
+        return j > 0 && src.keys[j - 1] === r.keys[i - 1] && u.sep ? u : Object.assign({}, u, { sep: u.sep && u.sep.length >= 2 ? u.sep : "\n\n" });
+      });
+      text = U.joinUnits(out);
+      const back = U.pageUnits(text); if (back.length !== out.length || back.some((b, i) => b.md !== out[i].md)) return null; // cannot be written block for block
+    }
+    units.forEach(({ w, u }) => { if (w.c || !u.explicit) r.entries[f + "#" + u.id] = (w.c || "0") + ":" + u.h; });
+    return finish(f, text, r.entries, r.order);
+  }
   /**
    * Merge field f of two live copies with current clocks (lib/sync-merge.js pickRecord). gx / gy: groups() of their clocks;
    * side(a, b): the step-1 tie rule between two values' JSON. Returns {value, entries} (entries: the result's family
@@ -228,7 +287,7 @@ const TrellisCrdtFields = (() => {
     if (kind === "log") return mergeLog(vx, vy);
     const ex = gx.get(f), ey = gy.get(f);
     if (!described(ex, vx) || !described(ey, vy)) return null;
-    return mergeArray(f, kind, vx, vy, ex, ey, side);
+    return kind === "text" ? mergeText(f, vx, vy, ex, ey, side) : mergeArray(f, kind, vx, vy, ex, ey, side);
   }
 
   /* ---------- stamping (js/crdt.js) ---------- */
@@ -259,10 +318,11 @@ const TrellisCrdtFields = (() => {
   function stamp(coll, f, prev, rec, clk, hlc, o) {
     const kind = kindOf(coll, f); if (!kind || kind === "log") return;
     const g = groups(clk).get(f); const val = rec[f];
-    if (!Array.isArray(val)) { dropFamily(clk, g); return; }
+    if (kind === "text" ? typeof val !== "string" : !Array.isArray(val)) { dropFamily(clk, g); return; }
     // "diff": the entries describe the previous value; "claim": they do not (an unstamped change): every item takes this
     // write's clock, like a step-1 write of the whole field; "legacy": no entries yet, unchanged items stay without a clock
     const mode = prev === undefined || described(g, prev) ? "diff" : g && g.digest ? "claim" : "legacy";
+    if (kind === "text") { stampText(f, prev, val, g, mode, clk, hlc, o); return; }
     const pv = Array.isArray(prev) ? prev : [];
     let pa = pv;
     if (kind === "id") {
@@ -292,6 +352,54 @@ const TrellisCrdtFields = (() => {
     if (Object.keys(entries).length > MAX_FIELD_ENTRIES) return; // too many: the field merges as one value
     Object.assign(clk, entries);
   }
+  /** Old blocks → ids for the new blocks: equal blocks (common prefix and suffix, then a longest common subsequence)
+   * keep their ids; inside each changed stretch, new blocks take the old blocks' ids in order (an edited block keeps its
+   * id); the rest get o.newId(). Explicit " ^id" blocks keep their own id. @param {State} ps @param {{id: string, md: string, explicit: boolean}[]} nus @param {() => string} newId */
+  function align(ps, nus, newId) {
+    const P = ps.keys.map(k => ps.items.get(k)); const tok = (/** @type {any} */ u) => (u.explicit ? "\u0001" + u.id : u.md);
+    const a = P.map(tok), b = nus.map(tok); const match = new Array(b.length).fill(-1);
+    let s = 0; while (s < a.length && s < b.length && a[s] === b[s]) { match[s] = s; s++; }
+    let ea = a.length, eb = b.length; while (ea > s && eb > s && a[ea - 1] === b[eb - 1]) { ea--; eb--; match[eb] = ea; }
+    const n = ea - s, m = eb - s;
+    if (n && m && n * m <= 250000) {
+      const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[s + i] === b[s + j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      for (let i = 0, j = 0; i < n && j < m;) { if (a[s + i] === b[s + j]) { match[s + j] = s + i; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+    }
+    const usedP = new Set(match.filter(x => x >= 0)); const newExplicit = new Set(nus.filter(u => u.explicit).map(u => u.id));
+    const ids = new Array(b.length); const fresh = () => { let id; do id = newId(); while (newExplicit.has(id)); return id; };
+    for (let j = 0, pi = 0; j < b.length;) {
+      if (match[j] >= 0) { const id = P[match[j]].id; ids[j] = nus[j].explicit || !newExplicit.has(id) ? id : fresh(); pi = match[j] + 1; j++; continue; }
+      let j2 = j; while (j2 < b.length && match[j2] < 0) j2++;
+      const pEnd = j2 < b.length ? match[j2] : P.length; const pool = [];
+      for (let q = pi; q < pEnd; q++) if (!usedP.has(q) && !P[q].explicit && !newExplicit.has(P[q].id)) pool.push(P[q].id);
+      for (let q = j; q < j2; q++) ids[q] = nus[q].explicit ? nus[q].id : pool.shift() || fresh();
+      j = j2;
+    }
+    return ids;
+  }
+  /** stamp() for a text field (see the header). @param {string} f @param {any} prev @param {string} val @param {Group | undefined} g @param {string} mode @param {Record<string, any>} clk @param {string} hlc @param {{newId: () => string, now: number}} o */
+  function stampText(f, prev, val, g, mode, clk, hlc, o) {
+    const ps = textState(typeof prev === "string" ? prev : "", mode === "legacy" ? null : g); const nus = U.pageUnits(val);
+    if (!ps || nus.length > MAX_ITEMS) { dropFamily(clk, g); return; }
+    const ids = align(ps, nus, o.newId); const now = new Set(ids);
+    const oldLive = g ? g.b.live : new Map(); const tombs = new Map(g ? g.b.tombs : []);
+    /** @type {Record<string, string>} */ const entries = {};
+    nus.forEach((u, i) => {
+      const id = ids[i]; const pm = ps.vals.get(id); const changed = pm === undefined || pm !== u.md;
+      const c = changed || mode === "claim" ? hlc : mode === "diff" ? oldLive.get(id) || "" : "";
+      if (c || !u.explicit) entries[f + "#" + id] = (c || "0") + ":" + hash(u.md);
+      tombs.delete(id);
+    });
+    ps.keys.forEach(id => { if (!now.has(id)) tombs.set(id, { d: hlc, s: oldLive.get(id) || "" }); });
+    const kept = ps.keys.filter(k => now.has(k)), keptNew = ids.filter(k => ps.items.has(k));
+    const order = mode === "claim" || kept.join("\u0000") !== keptNew.join("\u0000") ? hlc : g ? g.order : "";
+    dropFamily(clk, g);
+    gcTombs(tombs, o.now).forEach(([k, t]) => { entries[f + "#" + k] = fmtTomb(t.d, t.s); });
+    finish(f, val, entries, order);
+    if (Object.keys(entries).length > MAX_FIELD_ENTRIES) return;
+    Object.assign(clk, entries);
+  }
   /** Keep a whole _clk within MAX_CLK_KEYS entries (plus "@"): drop the largest families first (those fields then merge
    * as one value). @param {Record<string, any>} clk */
   function fit(clk) {
@@ -300,17 +408,19 @@ const TrellisCrdtFields = (() => {
     for (const [, g] of gs) { if (n <= MAX_CLK_KEYS) break; dropFamily(clk, g); n -= g.keys.length; }
     return clk;
   }
-  /** Tests: a field's items as the merge sees them: Map key → {v: JSON, c: clock, tomb}; null when not described.
+  /** Tests: a field's items (or blocks) as the merge sees them: Map key → {v: JSON, c: clock, tomb}; null when not described.
    * @param {string} coll @param {string} f @param {any} rec */
   function state(coll, f, rec) {
     const kind = kindOf(coll, f); if (!kind || kind === "log") return null;
     const g = groups(rec && rec._clk).get(f); if (!described(g, rec[f])) return null;
-    const s = arrayState(kind, rec[f], g); if (!s) return null;
+    const s = kind === "text" ? textState(rec[f], g) : arrayState(kind, rec[f], g); if (!s) return null;
     const out = new Map(); s.keys.forEach(k => out.set(k, { v: s.vals.get(k), c: s.live.get(k) || "", tomb: null }));
     s.tombs.forEach((t, k) => { if (!out.has(k)) out.set(k, { v: null, c: "", tomb: t }); });
     return out;
   }
-  return { FIELDS, MAX_ITEMS, MAX_TOMBS, MAX_FIELD_ENTRIES, MAX_CLK_KEYS, LOG_CAP, TOMB_TTL, kindOf, parseKey, cleanEntry, capTombs, clocksIn, groups, described,
+  /** lib/sync-merge.js hands in its Markdown block splitter. @param {{pageUnits: any, joinUnits: any}} d */
+  const bind = d => { U.pageUnits = d.pageUnits; U.joinUnits = d.joinUnits; };
+  return { bind, FIELDS, MAX_ITEMS, MAX_TOMBS, MAX_FIELD_ENTRIES, MAX_CLK_KEYS, LOG_CAP, TOMB_TTL, kindOf, parseKey, cleanEntry, capTombs, clocksIn, groups, described,
     digest, hash, keyOf, mergeField, stamp, fit, state };
 })();
 if (typeof module === "object" && module) module.exports = TrellisCrdtFields;

@@ -185,4 +185,94 @@ ok("CF-09 merge laws on random item states: symmetric, idempotent, absorbing", (
   assert.ok(pairs >= 300);
 });
 
+/* ---------- text: per Markdown block ---------- */
+const NOTES = "Intro paragraph.\n\n- first item\n- second item\n\n## Plan\n\nClosing words.";
+
+ok("CT-01 two devices edit different paragraphs of one task's notes offline: both edits survive; no ids enter the text", () => {
+  reset(); const A = device("A"), B = device("B");
+  A.edit("tasks", "t", t => { t.title = "Notes"; t.notes = NOTES; }); A.sync(); B.sync();
+  A.edit("tasks", "t", t => { t.notes = t.notes.replace("Intro paragraph.", "Intro paragraph, edited on A."); });
+  B.edit("tasks", "t", t => { t.notes = t.notes.replace("Closing words.", "Closing words from B."); });
+  assert.strictEqual(A.get("tasks", "t").notes, NOTES.replace("Intro paragraph.", "Intro paragraph, edited on A."), "the stamper leaves the text exactly as typed");
+  A.sync(); B.sync(); A.sync();
+  const want = NOTES.replace("Intro paragraph.", "Intro paragraph, edited on A.").replace("Closing words.", "Closing words from B.");
+  for (const D of [A, B]) assert.strictEqual(D.get("tasks", "t").notes, want, D.name);
+  assert.strictEqual(srv.tasks.t.notes, want, "server");
+  const c = A.get("tasks", "t")._clk; const blocks = Object.keys(c).filter(k => /^notes#/.test(k));
+  assert.strictEqual(blocks.length, 5, "one entry per block: " + blocks.join()); assert.ok(!/\^/.test(want), "no block ids in the text");
+});
+
+ok("CT-02 the same block edited on both devices: the higher clock wins; other blocks still merge", () => {
+  reset(); const A = device("A"), B = device("B");
+  A.edit("tasks", "t", t => { t.notes = NOTES; }); A.sync(); B.sync();
+  A.edit("tasks", "t", t => { t.notes = t.notes.replace("Closing words.", "Closing (A)."); });
+  B.edit("tasks", "t", t => { t.notes = t.notes.replace("Closing words.", "Closing (B).").replace("## Plan", "## Plan B"); }); // later: wins the shared block
+  A.sync(); B.sync(); A.sync();
+  for (const D of [A, B]) assert.strictEqual(D.get("tasks", "t").notes, NOTES.replace("Closing words.", "Closing (B).").replace("## Plan", "## Plan B"), D.name);
+  // an edited block keeps its id across further edits
+  const id0 = Object.keys(A.get("tasks", "t")._clk).filter(k => /^notes#/.test(k) && A.get("tasks", "t")._clk[k].endsWith(":" + CF.hash("Closing (B).")))[0];
+  A.edit("tasks", "t", t => { t.notes = t.notes.replace("Closing (B).", "Closing, third version."); });
+  const c = A.get("tasks", "t")._clk; assert.ok(c[id0] && c[id0].endsWith(":" + CF.hash("Closing, third version.")), "the block's id moved with its text: " + id0);
+});
+
+ok("CT-03 add, remove, move: a paragraph added on one device and another removed on the other; an edit beats a concurrent removal", () => {
+  reset(); const A = device("A"), B = device("B");
+  A.edit("tasks", "t", t => { t.notes = "P1\n\nP2\n\nP3\n\nP4"; }); A.sync(); B.sync();
+  A.edit("tasks", "t", t => { t.notes = "P1\n\nP2\n\nNew after P2\n\nP3\n\nP4"; });
+  B.edit("tasks", "t", t => { t.notes = "P1\n\nP2\n\nP4"; }); // removes P3
+  A.sync(); B.sync(); A.sync();
+  for (const D of [A, B]) assert.strictEqual(D.get("tasks", "t").notes, "P1\n\nP2\n\nNew after P2\n\nP4", D.name);
+  A.edit("tasks", "t", t => { t.notes = "P1\n\nP2\n\nNew after P2"; }); // removes P4
+  B.edit("tasks", "t", t => { t.notes = "P1\n\nP2\n\nNew after P2\n\nP4 edited"; }); // edits P4 (A never saw it)
+  A.sync(); B.sync(); A.sync();
+  for (const D of [A, B]) assert.strictEqual(D.get("tasks", "t").notes, "P1\n\nP2\n\nNew after P2\n\nP4 edited", D.name + ": the edit wins (update-wins)");
+  A.edit("tasks", "t", t => { t.notes = "P2\n\nP1\n\nNew after P2\n\nP4 edited"; }); // moves P1 after P2
+  B.edit("tasks", "t", t => { t.notes = "P1\n\nP2\n\nNew after P2 (B)\n\nP4 edited"; });
+  A.sync(); B.sync(); A.sync();
+  for (const D of [A, B]) assert.strictEqual(D.get("tasks", "t").notes, "P2\n\nP1\n\nNew after P2 (B)\n\nP4 edited", D.name + ": the move and the edit");
+});
+
+ok("CT-04 page bodies: different paragraphs edited on two devices both survive; ` ^id` blocks keep their ids; blk still kept", () => {
+  reset(); const A = device("A"), B = device("B");
+  const body = "# Title\n\nFirst block ^aaaa1\n\nSecond block\n\nThird block";
+  A.edit("pages", "g", p => { p.title = "Page"; p.body = body; }); A.sync(); B.sync();
+  A.edit("pages", "g", p => { p.body = p.body.replace("First block", "First block (A)"); });
+  B.edit("pages", "g", p => { p.body = p.body.replace("Third block", "Third block (B)"); });
+  A.sync(); B.sync(); A.sync();
+  const want = body.replace("First block", "First block (A)").replace("Third block", "Third block (B)");
+  for (const D of [A, B]) assert.strictEqual(D.get("pages", "g").body, want, D.name);
+  const c = A.get("pages", "g")._clk; assert.ok(c["body#baaaa1"], "the explicit block is keyed by its own id");
+});
+
+ok("CT-05 legacy text (no clocks yet): both devices give its blocks the same ids, so their first edits merge per block", () => {
+  reset(); const A = device("A"), B = device("B");
+  const legacy = { id: "t", title: "L", notes: "Alpha\n\nBeta\n\nGamma\n\nBeta", updatedAt: T0 };
+  for (const D of [A, B]) D.Store.withOrigin("load", () => D.Store.replaceAll({ tasks: { t: clone(legacy) } }));
+  A.edit("tasks", "t", t => { t.notes = "Alpha (A)\n\nBeta\n\nGamma\n\nBeta"; });
+  B.edit("tasks", "t", t => { t.notes = "Alpha\n\nBeta\n\nGamma\n\nBeta (B)"; }); // the second "Beta"
+  const ka = Object.keys(A.get("tasks", "t")._clk).filter(k => /^notes#h/.test(k)).sort(), kb = Object.keys(B.get("tasks", "t")._clk).filter(k => /^notes#h/.test(k)).sort();
+  assert.deepStrictEqual(ka, kb, "the same block ids on both devices");
+  A.sync(); B.sync(); A.sync();
+  for (const D of [A, B]) assert.strictEqual(D.get("tasks", "t").notes, "Alpha (A)\n\nBeta\n\nGamma\n\nBeta (B)", D.name);
+});
+
+ok("CT-06 text merge laws on random block edits: symmetric, idempotent, absorbing; results describe themselves", () => {
+  let seed = 11; const R = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296); const int = (a, b) => a + Math.floor(R() * (b - a + 1));
+  for (let i = 0; i < 200; i++) {
+    reset(); const A = device("A"), B = device("B"); let k = 0;
+    A.edit("tasks", "t", t => { t.notes = ["a", "b", "c", "d"].map(x => "para " + x).join("\n\n"); }); A.sync(); B.sync();
+    for (const D of [A, B]) for (let e = 0; e < int(1, 4); e++) D.edit("tasks", "t", t => {
+      const ps = t.notes ? t.notes.split("\n\n") : []; const r = R();
+      if (!ps.length || r < 0.3) ps.splice(int(0, ps.length), 0, "new " + D.name + (++k)); else if (r < 0.5) ps.splice(int(0, ps.length - 1), 1);
+      else if (r < 0.8) { const j = int(0, ps.length - 1); ps[j] = ps[j] + " +" + D.name + (++k); } else { const s = ps.splice(int(0, ps.length - 1), 1)[0]; ps.splice(int(0, ps.length), 0, s); }
+      t.notes = ps.join("\n\n");
+    });
+    const x = A.get("tasks", "t"), y = B.get("tasks", "t"); const s = r => JSON.stringify(r);
+    const m1 = SM.pickRecord(x, y, "tasks"), m2 = SM.pickRecord(y, x, "tasks");
+    assert.strictEqual(s(m1), s(m2), "symmetric");
+    assert.strictEqual(s(SM.pickRecord(m1, x, "tasks")), s(m1), "absorbs x"); assert.strictEqual(s(SM.pickRecord(m1, y, "tasks")), s(m1), "absorbs y");
+    assert.ok(CF.state("tasks", "notes", m1), "described");
+  }
+});
+
 console.log(`crdt-fields.test.js: ${n} checks passed`);
