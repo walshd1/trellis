@@ -108,8 +108,18 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   reported with `Store.note`). Use `Store.from(changeSet, ...origins)` to test the origin chain.
 - `Store.note(op)` reports a write that is already stored (`stored: true`; no PERSIST, nothing placed). Nothing in the app
   calls it any more; it stays for outside code and tests.
-- `Store.batch(fn)`: the writes inside are delivered when it ends, one change set per run of writes with the same origins
-  (nested batches join the outer one); records are placed at once, stored at the end. No caller batches yet.
+- `Store.batch(fn)`: the writes inside are delivered as **one change set** when the outer batch ends (nested batches join
+  it; also when `fn` throws); records are placed at once, stored at the end. The change set's `origin` is the batch's own
+  (the stack when the outer batch began, else the first op's); `origins` adds every other origin an op inside carried, and
+  each op keeps its own stack in `op.origins`. Callers: `replaceAll`, `applyRemote`.
+- `Store.applyRemote(ops)`: writes from another device. `withOrigin("remote")` (not stacked again inside `applySnapshot`)
+  + one `Store.batch` of `{coll, rec}` → `put(coll, rec, {touch: false, place: true})`, `{coll, kind: "delete", id, ts}` /
+  `{coll, kind: "delete", rec: {id, deletedAt}}` → `Store.delete`, `{coll: "settings", patch}` → keys merged into
+  `S.settings` + `put("settings", …, {touch: false})`. `applySnapshot` (js/sync.js) writes its whole plan through it, and
+  platform.js's fallback merge too: storage writes the records at the end of the batch, and every listener sees one
+  `remote` change set. Upload listeners skip it by origin (W11P: `Store.from(cs, "remote", "sync")`); platform.js's
+  sync-after-edit still also checks its own `SY.applying` flag, which covers writes made in the tick after a sync (see
+  docs/REFACTOR-PLAN.md section 5).
 - Listeners today, in order: PERSIST core.js storage adapter (`persistOp`); OBSERVE js/org-extra.js view filter (after a
   settings write or replace: the workspace list may have changed), js/wave5-big.js own-settings capture (settings writes),
   `W9P` settings.pages migration and page memory (js/wave9-pages.js; the migration runs after the capture), `W10U`

@@ -33,14 +33,16 @@
  *   Store.expose(obj)               core.js: obj.tasks / projects / pages become accessors for the views
  *   Store.withOrigin(origin, fn)    run fn with an origin (nested calls stack; the innermost names the change set)
  *   Store.batch(fn)                 one change set for all writes inside (nested batches join the outer one)
+ *   Store.applyRemote(ops)          sync writes: origin "remote" + one batch of put {touch: false, place: true} / delete /
+ *                                   settings patch (applySnapshot)
  *   Store.on("change", fn, prio?)   fn(changeSet) after each write / batch, by priority then registration → off()
  *   Store.intercept(fn, prio?)      fn(op, origins) before the write is placed and the listeners run, lowest prio first
  *   Store.note(op)                  report a write that is already stored (no PERSIST): {coll, id, kind, rec}
  *   Store.bind(getState)            core.js: where the settings live (getState().settings)
  *   Store.origin() / origins()      the current origin / the whole stack (outermost first)
  *   Store.from(changeSet, ...o)     true when any of the origins o is on the change set's origin stack
- * changeSet = {seq, origin, origins, at, ops: [{coll, id, kind, rec, ts, touch, stored}]} (kind "replace": rec is the new
- * collection object, no id). A listener at priority PERSIST or lower that throws stops the change set and the error
+ * changeSet = {seq, origin, origins, at, ops: [{coll, id, kind, rec, ts, touch, stored, origins?}]} (kind "replace": rec is
+ * the new collection object, no id; origins: the op's own stack, on ops delivered by a batch). A listener at priority PERSIST or lower that throws stops the change set and the error
  * reaches the writer (a failed save throws as before); later listeners are isolated (logged, the others still run).
  * Test hook: window.TSTORE. */
 "use strict";
@@ -48,7 +50,7 @@ const Store = (() => {
   /** @typedef {"local"|"remote"|"sync"|"load"|"migrate"|"restore"|"import"|"sandbox"|"timer"|"system"} Origin */
   /** @typedef {"tasks"|"projects"|"pages"|"settings"} Coll */
   /** @typedef {"tasks"|"projects"|"pages"} RecColl */
-  /** @typedef {{coll: Coll, id?: string, kind: "put"|"delete"|"replace", rec?: any, ts?: number, touch?: boolean, stored?: boolean}} Op */
+  /** @typedef {{coll: Coll, id?: string, kind: "put"|"delete"|"replace", rec?: any, ts?: number, touch?: boolean, stored?: boolean, origins?: Origin[]}} Op */
   /** @typedef {{seq: number, origin: Origin, origins: Origin[], at: number, ops: Op[]}} ChangeSet */
   /** @typedef {(coll: RecColl, rec: any) => boolean} ViewFilter */
   /** @typedef {{filter: null | Partial<Record<RecColl, (rec: any) => boolean>>, views: Partial<Record<RecColl, any>>}} TempView */
@@ -63,6 +65,8 @@ const Store = (() => {
   /** @type {{fn: (op: Op, origins: Origin[]) => void, prio: number, n: number}[]} */
   let interceptors = [];
   let order = 0, seq = 0, depth = 0;
+  /** The origin stack when the outer batch began (null: none set). @type {Origin[] | null} */
+  let batchOrigins = null;
   /** @type {{op: Op, origins: Origin[]}[]} */
   let queue = [];
   const stats = { puts: 0, notes: 0, replaces: 0, sets: 0, errors: 0, rebuilds: 0, byOrigin: /** @type {Record<string, number>} */ ({}) };
@@ -169,26 +173,50 @@ const Store = (() => {
       try { l.fn(cs); } catch (e) { if (l.prio <= PRIO.PERSIST) throw e; report(e); } // storage failed: the writer sees it
     }
   }
-  /** Group queued ops into change sets of consecutive ops with the same origin stack. */
+  /** The queued ops of a batch as one change set. Its origin stack is the batch's own (the stack when the outer batch
+   * began, or the first op's when none was set), followed by any other origin an op inside carried, so Store.from also
+   * sees, say, a "migrate" write made inside a "remote" batch. Each op keeps its own stack in op.origins. */
   function drain() {
-    const q = queue; queue = [];
-    let cur = null, key = "";
-    for (const { op, origins: os } of q) {
-      const k = os.join(">");
-      if (!cur || k !== key) { if (cur) dispatch(cur); cur = { seq: ++seq, origin: os[os.length - 1], origins: os, at: Date.now(), ops: [] }; key = k; }
-      cur.ops.push(op);
-    }
-    if (cur) dispatch(cur);
+    const q = queue; queue = []; const bo = batchOrigins; batchOrigins = null;
+    if (!q.length) return;
+    const own = bo || q[0].origins; /** @type {Origin[]} */ const os = own.slice();
+    for (const x of q) { for (const o of x.origins) if (!os.includes(o)) os.push(o); x.op.origins = x.origins; }
+    dispatch({ seq: ++seq, origin: own[own.length - 1], origins: os, at: Date.now(), ops: q.map(x => x.op) });
   }
 
   /**
+   * Run fn and deliver every write inside it as one change set when the outer batch ends (nested batches join it).
+   * Records are placed at once; storage (PERSIST) and every other listener see the writes at the end, also when fn throws.
    * @template T
    * @param {() => T} fn
    * @returns {T}
    */
   function batch(fn) {
-    depth++;
-    try { return fn(); } finally { if (--depth === 0 && queue.length) drain(); }
+    if (depth++ === 0) batchOrigins = stack.length ? stack.slice() : null;
+    try { return fn(); } finally { if (--depth === 0) drain(); }
+  }
+
+  /**
+   * Apply writes that come from another device (sync): withOrigin("remote") + one batch of puts and deletes written as
+   * they are (touch false: updatedAt kept, nothing asks for a render). ops: {coll, rec} (place and write the record),
+   * {coll, kind: "delete", id, ts?} or {coll, kind: "delete", rec: {id, deletedAt}} (drop it; the backend records a
+   * tombstone), {coll: "settings", patch} (merge the keys into the bound settings object and write it). Returns the
+   * number of ops applied.
+   * @param {{coll: Coll, kind?: "put"|"delete", rec?: any, id?: string, ts?: number, patch?: Record<string, any>}[]} ops
+   */
+  function applyRemote(ops) {
+    const list = Array.isArray(ops) ? ops.filter(o => o && o.coll) : [];
+    if (!list.length) return 0;
+    const run = () => batch(() => list.forEach(o => {
+      if (o.coll === "settings") {
+        const st = getState ? getState() : null; if (!st || !st.settings) return;
+        if (o.patch && typeof o.patch === "object") Object.assign(st.settings, o.patch);
+        put("settings", st.settings, { touch: false });
+      } else if (o.kind === "delete") del(o.coll, o.rec && o.rec.id != null ? o.rec : { id: o.id, deletedAt: o.ts || Date.now() });
+      else if (o.rec) put(o.coll, o.rec, { touch: false, place: true });
+    }));
+    if (origin() === "remote") run(); else withOrigin("remote", run); // applySnapshot already runs as "remote"
+    return list.length;
   }
 
   /**
@@ -334,7 +362,7 @@ const Store = (() => {
    */
   const from = (cs, ...os) => !!cs && Array.isArray(cs.origins) && cs.origins.some(o => os.includes(o));
 
-  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, get, has, all, records, view, setView, refreshView, withView, state, snapshot, collOf, expose,
+  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, get, has, all, records, view, setView, refreshView, withView, state, snapshot, collOf, expose,
     withOrigin, batch, on, intercept, note, bind, origin, origins, from, stats };
 })();
 

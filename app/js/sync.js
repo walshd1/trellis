@@ -498,15 +498,15 @@ function applySnapshot(snapshot, base) { return Store.withOrigin("remote", () =>
 function applySnapshotNow(snapshot, base) {
   const TS0 = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   const plan = TrellisSync.planApply(syncLiveState(), snapshot, { skip: TrellisSync.skippedKeys(TS0 ? TS0.meta.get("syncGroups", null) : null), base: base || null });
-  plan.putTasks.forEach(t => placeRecord("tasks", t));
-  plan.delTasks.forEach(([id, ts]) => { delete S.tasks[id]; persistTask({ id, deletedAt: ts }, true); });
-  plan.putProjects.forEach(p => placeRecord("projects", p));
-  plan.delProjects.forEach(([id, ts]) => { delete S.projects[id]; persistProject({ id, deletedAt: ts }, true); });
-  if (typeof persistPage === "function") { // document pages (js/wave9-pages.js)
-    plan.putPages.forEach(g => placeRecord("pages", g));
-    plan.delPages.forEach(([id, ts]) => { delete S.pages[id]; persistPage({ id, deletedAt: ts }, true); });
-  }
-  if (Object.keys(plan.settings).length) { Object.assign(S.settings, plan.settings); persistSettings(); }
+  // one batch of "remote" writes (js/store.js Store.applyRemote): placed at once, stored and observed as one change set
+  const ops = [];
+  const puts = (coll, list) => list.forEach(rec => ops.push({ coll, rec }));
+  const dels = (coll, list) => list.forEach(([id, ts]) => ops.push({ coll, kind: "delete", rec: { id, deletedAt: ts } }));
+  puts("tasks", plan.putTasks); dels("tasks", plan.delTasks);
+  puts("projects", plan.putProjects); dels("projects", plan.delProjects);
+  puts("pages", plan.putPages); dels("pages", plan.delPages); // document pages (js/wave9-pages.js)
+  if (Object.keys(plan.settings).length) ops.push({ coll: "settings", patch: plan.settings });
+  Store.applyRemote(ops);
   const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   if (TS) { const m = TrellisSync.trackAfterApply(TS.meta.all(), snapshot); ["settingsTrack", "settingsTombstones", "tombstones"].forEach(k => TS.meta.set(k, m[k])); }
   if (typeof migrateIfNeeded === "function") migrateIfNeeded();

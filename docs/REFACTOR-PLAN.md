@@ -313,6 +313,12 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   5. RENDER: `scheduleRender`, with `headKey = null` on remote.
 - **Where sync plugs in.**
   - Today: `applySnapshot` runs `Store.withOrigin("remote", () => Store.batch(plan → put/delete with touch:false))`. Persistence then happens via the listener, and upload is suppressed by origin instead of counters.
+    **Done**: `Store.applyRemote(ops)` (origin `remote` + one batch of `put {touch: false, place: true}` / `delete` /
+    settings patch); `applySnapshot` and platform.js's fallback merge write through it, and `Store.batch` now delivers one
+    change set per batch (ops keep their own origin stack in `op.origins`). W11P's live upload was already suppressed by
+    origin. platform.js keeps its `SY.applying` flag next to the Store listener: it also covers the tick after a sync and
+    applies from other paths (a live-push sync) that an origin check would newly suppress, so dropping it is a behaviour
+    change left for later.
   - With CRDT:
     - A CRDT listener at priority 2 turns `RecordOp.fields` into per-field LWW-register updates (a per-record map CRDT keyed by HLC; the store stamps `rec._clk = {field: hlc}` behind a flag, step 1.x or the first CRDT step).
     - Text fields (`notes`, page bodies) get a sequence CRDT, or the existing block-id merge as an interim.

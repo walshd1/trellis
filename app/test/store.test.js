@@ -54,7 +54,7 @@ ok("ST-04 a listener that throws does not stop the others or the write", Store =
   assert.strictEqual(Store.stats.errors, 1);
 });
 
-ok("ST-05 batch: one change set per run of writes with the same origins, delivered when the outer batch ends", Store => {
+ok("ST-05 batch: one change set per batch, delivered when the outer batch ends; ops keep their own origins", Store => {
   const got = []; Store.on("change", cs => got.push(cs));
   const r = Store.batch(() => {
     Store.note({ coll: "tasks", id: "a" }); Store.note({ coll: "tasks", id: "b" });
@@ -64,13 +64,18 @@ ok("ST-05 batch: one change set per run of writes with the same origins, deliver
     return "done";
   });
   assert.strictEqual(r, "done");
-  assert.strictEqual(got.length, 2);
-  assert.deepStrictEqual(got[0].ops.map(o => o.id), ["a", "b", "p"]); assert.strictEqual(got[0].origin, "local");
-  assert.deepStrictEqual(got[1].ops.map(o => o.id), ["c"]); assert.strictEqual(got[1].origin, "remote");
+  assert.strictEqual(got.length, 1, "one change set for the whole batch");
+  assert.deepStrictEqual(got[0].ops.map(o => o.id), ["a", "b", "p", "c"]); assert.strictEqual(got[0].origin, "local");
+  assert.deepStrictEqual(got[0].origins, ["local", "remote"], "every origin inside is listed");
+  assert.deepStrictEqual(got[0].ops.map(o => o.origins.join(">")), ["local", "local", "local", "remote"]);
+  // the batch's own origin names the change set
+  Store.withOrigin("restore", () => Store.batch(() => { Store.note({ coll: "tasks", id: "e" }); Store.withOrigin("migrate", () => Store.note({ coll: "tasks", id: "f" })); }));
+  assert.strictEqual(got.length, 2); assert.strictEqual(got[1].origin, "restore"); assert.deepStrictEqual(got[1].origins, ["restore", "migrate"]);
   assert.ok(got[1].seq > got[0].seq);
-  // a batch that throws still delivers what it collected
+  // a batch that throws still delivers what it collected; an empty batch delivers nothing
   assert.throws(() => Store.batch(() => { Store.note({ coll: "tasks", id: "d" }); throw new Error("x"); }));
   assert.strictEqual(got.length, 3);
+  Store.batch(() => 0); assert.strictEqual(got.length, 3);
 });
 
 ok("ST-06 interceptors see each op (with its origins) before the change listeners", Store => {
@@ -200,6 +205,27 @@ ok("ST-15 replace interceptors may add records before the collection is replaced
   Store.intercept(op => { if (op.kind === "replace" && op.coll === "tasks") { const prev = Store.all("tasks"); Object.keys(prev).forEach(k => { if (!(k in op.rec)) op.rec[k] = prev[k]; }); } });
   Store.replaceAll({ tasks: { n: { id: "n" } } });
   assert.deepStrictEqual(Object.keys(S.tasks).sort(), ["keep", "n"]);
+});
+
+ok("ST-16 applyRemote: one remote change set; puts placed as they are (touch false), deletes dropped, settings patched", Store => {
+  const S = { settings: { a: 1, keep: true } }; Store.bind(() => S); Store.expose(S);
+  Store.place("tasks", { id: "gone", title: "x" });
+  const got = [], persisted = [];
+  Store.on("change", cs => cs.ops.forEach(op => persisted.push(op.coll + ":" + op.kind + ":" + (op.id || ""))), Store.PRIO.PERSIST);
+  Store.on("change", cs => got.push(cs));
+  const t = { id: "t1", updatedAt: 5 }, p = { id: "p1", updatedAt: 6 };
+  const n = Store.applyRemote([{ coll: "tasks", rec: t }, { coll: "tasks", kind: "delete", id: "gone", ts: 9 }, { coll: "projects", rec: p }, { coll: "settings", patch: { a: 2 } }, null]);
+  assert.strictEqual(n, 4);
+  assert.strictEqual(got.length, 1); assert.strictEqual(got[0].origin, "remote"); assert.deepStrictEqual(got[0].origins, ["remote"]);
+  assert.deepStrictEqual(persisted, ["tasks:put:t1", "tasks:delete:gone", "projects:put:p1", "settings:put:"]);
+  assert.ok(got[0].ops.every(o => o.touch === false), "nothing is touched: no updatedAt, no render request");
+  assert.strictEqual(S.tasks.t1, t); assert.strictEqual(t.updatedAt, 5); assert.ok(!Store.has("tasks", "gone"));
+  assert.strictEqual(got[0].ops[1].rec.deletedAt, 9);
+  assert.deepStrictEqual(S.settings, { a: 2, keep: true });
+  // inside applySnapshot (already "remote") the origin is not stacked twice; nothing to apply delivers nothing
+  Store.withOrigin("remote", () => Store.applyRemote([{ coll: "tasks", rec: { id: "t2" } }]));
+  assert.deepStrictEqual(got[1].origins, ["remote"]);
+  assert.strictEqual(Store.applyRemote([]), 0); assert.strictEqual(got.length, 2);
 });
 
 console.log(`store.test.js: ${n} checks passed`);

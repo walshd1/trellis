@@ -661,9 +661,12 @@ const TrellisPlatform = (() => {
       if (has("applySnapshot")) { if (typeof Store !== "undefined") Store.withOrigin("remote", () => W.applySnapshot(snap)); else W.applySnapshot(snap); return; } // js/store.js: not local edits
       const list = x => Array.isArray(x) ? x : Object.values(x || {});
       const stamp = o => Math.max(+o.updatedAt || 0, +o.deletedAt || 0);
-      list(snap.tasks).forEach(t => { const cur = S.tasks[t.id]; if (!cur || stamp(t) > stamp(cur)) Store.put("tasks", t, { touch: false, place: true }); }); // js/store.js: place and store as it is
-      list(snap.projects).forEach(p => { const cur = S.projects[p.id]; if (!cur || stamp(p) > stamp(cur)) Store.put("projects", p, { touch: false, place: true }); });
-      Object.keys(snap.tombstones || {}).forEach(id => { if (S.tasks[id]) { const t = S.tasks[id]; delete S.tasks[id]; if (has("persistTask")) W.persistTask(t, true); } if (S.projects[id]) { const p = S.projects[id]; delete S.projects[id]; if (has("persistProject")) W.persistProject(p, true); } });
+      const ops = []; // js/store.js Store.applyRemote: placed and stored as they are, one "remote" change set
+      const put = { tasks: {}, projects: {} }; const now = (coll, id) => put[coll][id] || S[coll][id]; // the copy a put above placed
+      list(snap.tasks).forEach(t => { const cur = S.tasks[t.id]; if (!cur || stamp(t) > stamp(cur)) { ops.push({ coll: "tasks", rec: t }); put.tasks[t.id] = t; } });
+      list(snap.projects).forEach(p => { const cur = S.projects[p.id]; if (!cur || stamp(p) > stamp(cur)) { ops.push({ coll: "projects", rec: p }); put.projects[p.id] = p; } });
+      Object.keys(snap.tombstones || {}).forEach(id => { if (now("tasks", id)) ops.push({ coll: "tasks", kind: "delete", rec: now("tasks", id) }); if (now("projects", id)) ops.push({ coll: "projects", kind: "delete", rec: now("projects", id) }); });
+      Store.applyRemote(ops);
       if (has("scheduleRender")) scheduleRender();
     } finally { setTimeout(() => { SY.applying = false; }, 0); }
   }
