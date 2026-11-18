@@ -69,17 +69,18 @@ function analyse() {
       if (!new RegExp(`[wW]rap${"[\\w$]*"}\\(\\s*${v}\\b|window\\[\\s*${v}\\s*\\]`).test(ahead)) continue;
       const names = [...x[1].matchAll(/["']([\w$]+)["']/g)].map(n => n[1]).filter(n => globals.has(n));
       names.forEach(n => { m.overrides++; hit(n, f); });
-      spans.push([x.index, x.index + ahead.length]);
+      spans.push({ a: x.index, b: x.index + ahead.length, v, names });
     }
-    const inSpan = i => spans.some(([a, b]) => i >= a && i < b);
+    // a site inside such a list's callback that the list already counted: wrap(n, …) / a line using the list's variable
+    const listed = (i, name, line) => spans.some(sp => i >= sp.a && i < sp.b && (name ? sp.names.includes(name) : new RegExp(`\\b${sp.v}\\b`).test(line)));
     // (a) wrap helpers called with a global's name
     for (const x of s.matchAll(new RegExp(`\\b(${ID})\\s*\\(\\s*["'](${ID})["']`, "g"))) {
-      if (!/[wW]rap/.test(x[1]) || !globals.has(x[2]) || inSpan(x.index)) continue;
+      if (!/[wW]rap/.test(x[1]) || !globals.has(x[2]) || listed(x.index, x[2])) continue;
       m.overrides++; hit(x[2], f);
     }
     // (c) bare reassignment of a global (marked for the linter)
     for (const x of s.matchAll(/^.*no-global-assign.*$/gm)) {
-      if (inSpan(x.index)) continue;
+      if (listed(x.index, null, x[0])) continue;
       m.overrides++;
       const a = new RegExp(`(?:^|[\\s;{(])(${ID})\\s*=\\s*(?:\\(|function\\b)`).exec(x[0]);
       hit(a && globals.has(a[1]) ? a[1] : null, f);
@@ -129,7 +130,7 @@ if (require.main === module) {
   const r = analyse(); const argv = process.argv.slice(2);
   if (argv.includes("--write-baseline")) { fs.writeFileSync(BASELINE, JSON.stringify(baselineOf(r), null, 2) + "\n"); console.log(`wrote ${path.relative(ROOT, BASELINE)}`); }
   if (argv.includes("--json")) console.log(JSON.stringify(r, null, 2));
-  else {
+  else if (!argv.includes("--write-baseline") || argv.includes("--by-fn")) {
     const rows = Object.entries(r.files).filter(([, m]) => METRICS.some(k => m[k]));
     const w = Math.max(...rows.map(([f]) => f.length), 5);
     console.log(["file".padEnd(w), ...METRICS.map(k => k.padStart(13))].join(" "));

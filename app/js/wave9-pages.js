@@ -218,7 +218,8 @@ const Wave9Pages = (() => {
   let seenColl = null;
   /** S.pages replaced wholesale (load, live db snapshot): its contents are what storage holds. */
   function syncCache() { const c = coll(); if (c === seenColl) return; seenColl = c; last.clear(); lastBody.clear(); recs().forEach(remember); }
-  if (typeof persistPage === "function") persistPage = (orig => function (g, del) { const r = orig.apply(this, arguments); try { if (g && g.id) { if (del) forget(g.id); else remember(g); } } catch (e) {} return r; })(persistPage); // eslint-disable-line no-global-assign
+  // page memory: every page write (js/store.js change event from core.js's base persistPage) is what storage now holds
+  Store.on("change", cs => cs.ops.forEach(op => { if (op.coll !== "pages" || !op.rec || !op.id) return; try { if (op.kind === "delete") forget(op.id); else remember(op.rec); } catch (e) { /* */ } }));
   /** Write every page that changed since it was stored; stamp changed blocks; deleted keys become deletes (+ tombstones). */
   function flush() {
     if (window.W5B_SANDBOX) return 0;

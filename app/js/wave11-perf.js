@@ -195,16 +195,16 @@ const W11P = (() => {
   const liveOn = () => { try { const m = meta(); const v = m && m.get("w11pLiveUpload", null); return v !== false; } catch (e) { return true; } };
   W.setLiveUpload = on => { const m = meta(); if (m) m.set("w11pLiveUpload", on ? null : false); };
   const live = () => !!(window.W10D && W10D.push && W10D.push.state === "live");
-  let applying = 0, timer = null;
-  // records written by a sync (applySnapshot) or loaded from storage are not local edits
-  wrapGlobal("applySnapshot", orig => function () { applying++; try { return orig.apply(this, arguments); } finally { applying--; } });
-  let ticking = 0;
-  // the timer's own saves (tracked time, every 10 s) wait up to a minute; starting / stopping it is an ordinary edit
-  wrapGlobal("spTick", orig => function () { ticking++; try { return orig.apply(this, arguments); } finally { ticking--; } });
-  function edited(why) {
-    if (applying || !S.ready || window.W5B_SANDBOX) return;
+  let timer = null;
+  /* Every write reaches js/store.js (core.js's base persist*), tagged with its origin. Records written by a sync
+     (applySnapshot: "remote"; the synchronous start of syncNow: "sync") are not local edits. The timer's own saves
+     (spTick: "timer", tracked time every 10 s) wait up to a minute; starting / stopping it is an ordinary edit. */
+  const WHY = { tasks: "persistTask", projects: "persistProject", pages: "persistPage", settings: "persistSettings" };
+  Store.on("change", cs => { cs.ops.forEach(op => { try { edited(WHY[op.coll] || op.coll, cs); } catch (e) { /* */ } }); });
+  function edited(why, cs) {
+    if (Store.from(cs, "remote", "sync") || !S.ready || window.W5B_SANDBOX) return;
     if (!liveOn() || !provider() || !live()) return;
-    if (ticking) { if (!U.pending) { U.pending = true; U.lastWhy = "tracking"; if (!timer) timer = setTimeout(flushUpload, 60000); } return; }
+    if (Store.from(cs, "timer")) { if (!U.pending) { U.pending = true; U.lastWhy = "tracking"; if (!timer) timer = setTimeout(flushUpload, 60000); } return; }
     U.edits++; U.pending = true; U.lastWhy = why;
     clearTimeout(timer); timer = setTimeout(flushUpload, U.delay);
   }
@@ -220,12 +220,12 @@ const W11P = (() => {
       .then(() => { if (U.pending && !timer) timer = setTimeout(flushUpload, U.delay); }); // edits made during the upload: one more
   }
   W.flushUpload = flushUpload;
-  ["persistTask", "persistProject", "persistPage", "persistSettings"].forEach(n => wrapGlobal(n, orig => function () { const r = orig.apply(this, arguments); try { edited(n); } catch (e) { /* */ } return r; }));
-  // the sync run itself writes settings / meta through persistSettings: not an edit
-  // any sync that starts now (Sync now, a push nudge, auto-sync) carries the edits made so far: no separate upload for them
+  // any sync that starts now (Sync now, a push nudge, auto-sync) carries the edits made so far: no separate upload for them;
+  // the sync run itself writes settings / meta through persistSettings: origin "sync", not an edit
   wrapGlobal("syncNow", orig => function () {
     if (U.pending) { U.pending = false; clearTimeout(timer); timer = null; U.carried = (U.carried || 0) + 1; }
-    applying++; let r; try { r = orig.apply(this, arguments); } finally { applying--; } return r;
+    const self = this, args = arguments;
+    return Store.withOrigin("sync", () => orig.apply(self, args));
   });
 
   /* ---------- styles ---------- */

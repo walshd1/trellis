@@ -64,9 +64,14 @@ write with `Store.note(op)` after the backend call. Nothing about saving changes
   settings). Use `Store.from(changeSet, ...origins)` to test the origin chain.
 - `Store.intercept(fn, prio?)`: in observer mode interceptors see each op before the change listeners (they cannot stop
   the write yet; from step 1.3 they run before the commit).
-- `Store.batch(fn)`: one change set for every write inside (nested batches join the outer one).
-- Listeners today: only the test hook `window.TSTORE` (the last 50 change sets, ids only); `Store.stats` counts writes
-  per origin. The persist-chain wrappers move onto Store events next (docs/REFACTOR-PLAN.md step 1.2).
+- `Store.batch(fn)`: the writes inside are delivered when it ends, one change set per run of writes with the same origins
+  (nested batches join the outer one). No caller batches yet.
+- Listeners today (docs/REFACTOR-PLAN.md step 1.2): `W11P` live upload (js/wave11-perf.js: once the app is ready and outside
+  the sandbox, every origin except `remote` / `sync` counts as an edit; `timer` waits up to 60 s), `W10U` save-failure retry (js/wave10-ui.js: task,
+  project and settings writes), `W9P` page memory (js/wave9-pages.js: page writes), and the test hook `window.TSTORE`
+  (the last 50 change sets, ids only); `Store.stats` counts writes per origin. Still wrappers: W9P's settings migration
+  hook on `persistSettings` and W11P's `syncNow` wrapper (it carries pending edits into the sync and sets the `sync`
+  origin).
 
 ## Date/time representation (everywhere)
 - Local wall-clock strings, no timezone: date-only `"YYYY-MM-DD"` or timed `"YYYY-MM-DDTHH:MM"`.
@@ -700,7 +705,7 @@ page.w11sKey: citekey   // a literature *page* made from an entry while Zettelka
   merged copy equals the upload; the clients (wave5-data.js, sync-selfhosted.js, platform.js) then skip downloading the snapshot.
   js/sync.js memoises each record's JSON during one merge.
 - **Upload at once while live** (TickTick #123): with the wave-10 live channel connected (`W10D.push.state === "live"`), local writes
-  (`persistTask/Project/Page/Settings`, not those made by `applySnapshot` or a sync) start a sync 1.5 s after the last one; at least
+  (Store change events from `persistTask/Project/Page/Settings`, not those with origin `remote` (`applySnapshot`) or `sync`) start a sync 1.5 s after the last one; at least
   1.5 s (or 2× the last sync's duration) between uploads; tracked-time saves from the timer wait up to 60 s; a sync started by anything
   else carries pending edits. Per device off switch: `W11P.setLiveUpload(false)` (device meta `w11pLiveUpload: false`). State:
   `W11P.upload` {pending, runs, edits, lastMs, lastWhy}.

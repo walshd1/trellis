@@ -272,15 +272,10 @@ const Wave10UI = (() => {
   W.retrySave = retrySave;
   ACT["w10u-save-retry"] = () => { retrySave(false); };
   ACT["w10u-save-hide"] = () => hideBanner();
-  // the next edit while saves are failing retries everything in the background
+  // the next edit while saves are failing retries everything in the background: any task, project or settings write
+  // (js/store.js change event from core.js's base persist*); the retry's own writes run while SV.busy
   const autoRetry = () => { if (!SV.failing || SV.busy) return; clearTimeout(SV.auto); SV.auto = setTimeout(() => retrySave(true), 1200); };
-  ["persistTask", "persistProject", "persistSettings"].forEach(name => {
-    try {
-      const o = window[name]; if (typeof o !== "function" || o.w10u) return;
-      const f = function () { const r = o.apply(this, arguments); if (!SV.busy) autoRetry(); return r; }; f.w10u = true;
-      if (name === "persistTask") persistTask = f; else if (name === "persistProject") persistProject = f; else persistSettings = f; // eslint-disable-line no-global-assign
-    } catch (e) { /* not reassignable in this build */ }
-  });
+  Store.on("change", cs => { if (!SV.busy && cs.ops.some(op => op.coll !== "pages")) autoRetry(); });
 
   /* ======================================================================
      5. SELECT MODE: CHANGING LISTS CLEARS THE SELECTION (Mindwtr A15 note)
