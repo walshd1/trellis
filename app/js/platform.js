@@ -658,7 +658,7 @@ const TrellisPlatform = (() => {
   function applySnap(snap) {
     SY.applying = true;
     try {
-      if (has("applySnapshot")) { W.applySnapshot(snap); return; }
+      if (has("applySnapshot")) { if (typeof Store !== "undefined") Store.withOrigin("remote", () => W.applySnapshot(snap)); else W.applySnapshot(snap); return; } // js/store.js: not local edits
       const list = x => Array.isArray(x) ? x : Object.values(x || {});
       const stamp = o => Math.max(+o.updatedAt || 0, +o.deletedAt || 0);
       list(snap.tasks).forEach(t => { const cur = S.tasks[t.id]; if (!cur || stamp(t) > stamp(cur)) { S.tasks[t.id] = t; if (has("persistTask")) W.persistTask(t); } });

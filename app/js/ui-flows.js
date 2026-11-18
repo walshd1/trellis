@@ -1103,7 +1103,8 @@ ${text.slice(0, 6000)}`;
     deliver(`trellis-mindwtr-${T0()}.csv`, csv, "text/csv");
   };
   const FL = { snapshot: null, restore: null, plan: null, lastImport: null, csv: null };
-  function replaceState(tasks, projects, settings) {
+  function replaceState(tasks, projects, settings) { return Store.withOrigin("restore", () => replaceStateNow(tasks, projects, settings)); } // js/store.js origin
+  function replaceStateNow(tasks, projects, settings) {
     tasks = keepOtherWorkspaces("tasks", tasks); projects = keepOtherWorkspaces("projects", projects); settings = keepOtherWorkspaces("settings", settings);
     ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace: a full backup replaces them all
     ownRecords(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });

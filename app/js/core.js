@@ -159,20 +159,26 @@ function fallbackLocalStore() {
   let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify({ tasks: S.tasks, projects: S.projects, pages: S.pages, settings: S.settings })); } catch (e) {} }, 250); };
   return { kind: "local", init: () => { let o = null; try { o = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) {} return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, pages: (o && o.pages) || {}, settings: (o && o.settings) || null }); }, putTask: save, deleteTask: save, putProject: save, deleteProject: save, putPage: save, deletePage: save, putSettings: save };
 }
-function persistTask(t, del) { if (!store) store = fallbackLocalStore(); if (del) store.deleteTask(t.id, t.deletedAt || Date.now()); else store.putTask(t); }
-function persistProject(p, del) { if (!store) store = fallbackLocalStore(); if (del) store.deleteProject(p.id, p.deletedAt || Date.now()); else store.putProject(p); }
-function persistSettings() { if (!store) store = fallbackLocalStore(); store.putSettings(S.settings); }
+/* The base persist* below are the innermost link of each persist chain: every write path (saves, applySnapshot, migration,
+   restores) ends here, and each reports its write to js/store.js (Store.note) after the backend call, with the origin the
+   caller set (Store.withOrigin; default "local"). React to writes with Store.on("change", fn), not by wrapping these. */
+const storeNote = (coll, rec, del) => Store.note({ coll, id: rec && rec.id, kind: del ? "delete" : "put", rec });
+function persistTask(t, del) { if (!store) store = fallbackLocalStore(); if (del) store.deleteTask(t.id, t.deletedAt || Date.now()); else store.putTask(t); storeNote("tasks", t, del); }
+function persistProject(p, del) { if (!store) store = fallbackLocalStore(); if (del) store.deleteProject(p.id, p.deletedAt || Date.now()); else store.putProject(p); storeNote("projects", p, del); }
+function persistSettings() { if (!store) store = fallbackLocalStore(); store.putSettings(S.settings); storeNote("settings", S.settings, false); }
 /** Document pages are a record collection (S.pages, js/wave9-pages.js): put / delete one page in the storage backend. */
-function persistPage(g, del) { if (!store) store = fallbackLocalStore(); if (del) { if (store.deletePage) store.deletePage(g.id, g.deletedAt || Date.now()); } else if (store.putPage) store.putPage(g); }
+function persistPage(g, del) { if (!store) store = fallbackLocalStore(); if (del) { if (store.deletePage) store.deletePage(g.id, g.deletedAt || Date.now()); } else if (store.putPage) store.putPage(g); storeNote("pages", g, del); }
 
 function migrateIfNeeded() {
   const needs = Object.values(S.tasks).some(t => t.v !== 2) || Object.values(S.projects).some(p => p.v !== 2) || S.settings.schema !== 2;
   if (!needs) return;
-  const m = Engine.migrateAll({ tasks: S.tasks, projects: S.projects, settings: S.settings }, newId);
-  S.settings = Object.assign(defaultSettings(), m.settings);
-  Object.values(m.projects).forEach(p => { S.projects[p.id] = p; persistProject(p); });
-  Object.values(m.tasks).forEach(t => { S.tasks[t.id] = t; persistTask(t); });
-  persistSettings();
+  Store.withOrigin("migrate", () => {
+    const m = Engine.migrateAll({ tasks: S.tasks, projects: S.projects, settings: S.settings }, newId);
+    S.settings = Object.assign(defaultSettings(), m.settings);
+    Object.values(m.projects).forEach(p => { S.projects[p.id] = p; persistProject(p); });
+    Object.values(m.tasks).forEach(t => { S.tasks[t.id] = t; persistTask(t); });
+    persistSettings();
+  });
 }
 /** One-off default changes for existing users (rev 1: Trash keeps items 90 days like Mindwtr, unless the user chose a value). */
 function migrateDefaults(raw) {
@@ -207,8 +213,10 @@ async function initBackend() {
   try { data = await store.init(); }
   catch (e) { clearTimeout(timer); S.loadError = true; render(); return; }
   clearTimeout(timer);
-  S.tasks = data.tasks || {}; S.projects = data.projects || {}; S.pages = data.pages || {}; S.settings = Object.assign(defaultSettings(), data.settings || {});
-  migrateDefaults(data.settings);
+  Store.withOrigin("load", () => {
+    S.tasks = data.tasks || {}; S.projects = data.projects || {}; S.pages = data.pages || {}; S.settings = Object.assign(defaultSettings(), data.settings || {});
+    migrateDefaults(data.settings);
+  });
   // Interface language: wait (briefly) for the saved language's catalogue so the first screen is not English (js/i18n-extra.js
   // loads it on demand; wave 11). With a fast store the page may still be loading its scripts here: then wait for them first,
   // but only when the language is not English.
@@ -221,13 +229,13 @@ async function initBackend() {
   // app was opened with a hash or the user has already navigated.
   if (S._homePending != null) { const home = S.settings.homeRoute; if (home && S.route === S._homePending && home !== S.route) { S.route = home; headKey = null; } S._homePending = null; }
   S.ready = true; S.loadError = false; migrateIfNeeded(); sweep(); render();
-  if (store.subscribe) store.subscribe(part => {
+  if (store.subscribe) store.subscribe(part => Store.withOrigin("load", () => { // a live snapshot from the storage backend
     if (part.tasks) { S.tasks = part.tasks; if (Object.values(part.tasks).some(t => t.v !== 2)) migrateIfNeeded(); }
     if (part.projects) S.projects = part.projects;
     if (part.pages) S.pages = part.pages;
     if ("settings" in part) S.settings = part.settings ? Object.assign(defaultSettings(), part.settings) : defaultSettings();
     scheduleRender();
-  });
+  }));
 }
 
 /* ---------- mutations ---------- */

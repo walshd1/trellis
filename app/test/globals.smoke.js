@@ -31,7 +31,7 @@ const OBJECTS = [
   "S", "CAP", "ACT", "BODY", "ROUTES", "NAV_EXTRA", "SWEEP_HOOKS", "SETTINGS_SECTIONS", "AFTER", "ROW_META", "STATUS", "ALL_MEMO",
   "SYNC_PROVIDERS", "PROP_TYPES",
   // pure modules
-  "Engine", "Recur", "Zip", "Importers", "I18n", "I18nX", "TrellisStorage", "TrellisSync", "SyncEnc", "TrellisSanitize",
+  "Engine", "Recur", "Zip", "Importers", "I18n", "I18nX", "TrellisStorage", "Store", "TSTORE", "TrellisSync", "SyncEnc", "TrellisSanitize",
   "W11Query", "W11Bib", "W11NCore", "W7Lunar", "Zettel", "Template",
   // feature modules and their test hooks
   "AFP", "AFE", "AFA", "AFDB", "AppflowyPages", "ZK", "SP", "SPX", "POMO", "OrgWs", "OrgX", "OrgPlugins", "GX", "GXUI", "IOX", "IOXUI",

@@ -5,8 +5,8 @@
     "wrapGlobal": 46,
     "recordWrites": 24,
     "collReplace": 31,
-    "typeofGuards": 1700,
-    "windowAssign": 179
+    "typeofGuards": 1704,
+    "windowAssign": 180
   },
   "files": {
     "integrations.js": {

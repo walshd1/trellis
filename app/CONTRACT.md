@@ -34,7 +34,8 @@ App root: `app/` in the repository (`app/index.html` is the page: the claude.ai 
 Load order in `index.html`, by layer (a file may use only what loads before it; later files extend earlier ones):
 - **Pure libraries** (Node-requireable): `engine.js` (Engine), `recur.js` (Recur), `parse.js` (QuickAdd, Filter),
   `importers.js`, `zip.js`, `i18n.js` (I18n, English catalogue), `version.js`.
-- **Core**: `storage.js` (TrellisStorage backends: localStorage, IndexedDB, claude.ai db), `rtc-safe.js`, `core.js` (state `S`, persistence seam
+- **Core**: `storage.js` (TrellisStorage backends: localStorage, IndexedDB, claude.ai db), `rtc-safe.js`,
+  `store.js` (Store: change events with origins, see "Store contract"), `core.js` (state `S`, persistence seam
   `persist*`, mutations `saveTask` / `saveProject` / `saveSettings`, lifecycle), `sync.js` (pure `TrellisSync` merge plus
   the runtime `applySnapshot` / `syncNow`), `trellis-sync-http.js`, `sync-selfhosted.js`.
 - **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
@@ -47,9 +48,25 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
 - **Builds only**: `platform.js` (desktop / mobile / PWA bridge, injected by scripts/build-web.js).
 
 ## Store contract
-Placeholder (docs/REFACTOR-PLAN.md phase 1): every write to synced data will go through `Store`, which emits change
-events tagged with an origin (`local`, `remote`, `load`, `migrate`, `restore`, `sandbox`, `timer`, …). Persistence, live
-upload, save retry and page memory become listeners instead of wrappers around `persistTask` and friends.
+`js/store.js` (refactor step 1.1) gives every write to synced data a change event. It is in **observer mode**: storage
+still happens in core.js's base `persistTask` / `persistProject` / `persistPage` / `persistSettings`, which report each
+write with `Store.note(op)` after the backend call. Nothing about saving changes.
+- `Store.withOrigin(origin, fn)` runs `fn` with an origin; nested calls stack (the innermost names the change, all are
+  listed). Origins: `local` (default: the user's edits), `remote` (`applySnapshot`), `sync` (the synchronous part of a
+  `syncNow` run), `load` (start-up load and storage subscriptions in `initBackend`), `migrate` (`migrateIfNeeded`),
+  `restore` (backup and recovery-snapshot restores), `import`, `sandbox` (filling the sandbox), `timer` (`spTick`, the
+  time-tracking tick), `system`.
+- `Store.on("change", fn, prio?)` → `off()`. `fn(changeSet)` runs synchronously after each write (or once at the end of
+  `Store.batch(fn)`), in priority order (`Store.PRIO`: INTERCEPT 10, CRDT 20, PERSIST 30, OBSERVE 40 default, RENDER 50),
+  then registration order; a listener that throws is logged and the others still run.
+  `changeSet = {seq, origin, origins, at, ops}`; `op = {coll: "tasks"|"projects"|"pages"|"settings", id, kind:
+  "put"|"delete", rec, ts}` (`rec` is the live record, or the `{id, deletedAt}` stub for deletes; `S.settings` for
+  settings). Use `Store.from(changeSet, ...origins)` to test the origin chain.
+- `Store.intercept(fn, prio?)`: in observer mode interceptors see each op before the change listeners (they cannot stop
+  the write yet; from step 1.3 they run before the commit).
+- `Store.batch(fn)`: one change set for every write inside (nested batches join the outer one).
+- Listeners today: only the test hook `window.TSTORE` (the last 50 change sets, ids only); `Store.stats` counts writes
+  per origin. The persist-chain wrappers move onto Store events next (docs/REFACTOR-PLAN.md step 1.2).
 
 ## Date/time representation (everywhere)
 - Local wall-clock strings, no timezone: date-only `"YYYY-MM-DD"` or timed `"YYYY-MM-DDTHH:MM"`.

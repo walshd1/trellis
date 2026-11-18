@@ -879,7 +879,8 @@ function defaultDeviceName() {
 /** Write a merged snapshot into the live state and storage without bumping updatedAt. Returns the apply plan. */
 /** Live state for sync: every workspace's records (js/org-extra.js keeps other workspaces' records hidden in S). */
 function syncLiveState() { return typeof wsFullState === "function" ? wsFullState() : { tasks: S.tasks, projects: S.projects, pages: S.pages || {}, settings: S.settings }; }
-function applySnapshot(snapshot, base) {
+function applySnapshot(snapshot, base) { return Store.withOrigin("remote", () => applySnapshotNow(snapshot, base)); } // writes are "remote" (js/store.js)
+function applySnapshotNow(snapshot, base) {
   const TS0 = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   const plan = TrellisSync.planApply(syncLiveState(), snapshot, { skip: TrellisSync.skippedKeys(TS0 ? TS0.meta.get("syncGroups", null) : null), base: base || null });
   plan.putTasks.forEach(t => { S.tasks[t.id] = t; persistTask(t); });
@@ -1046,7 +1047,9 @@ async function _syncNowImpl(providerId) {
     throw e;
   }
   SyncEnc.persist();
-  applySnapshot(r.merged, local); // local = what this run uploaded: changes made meanwhile survive (planApply opts.base)
+  // local = what this run uploaded: changes made meanwhile survive (planApply opts.base). The origin covers the wrappers of
+  // applySnapshot too (js/org-extra.js, js/wave5-big.js tidy up after it): none of it is a local edit.
+  Store.withOrigin("remote", () => applySnapshot(r.merged, local));
   const seen = Object.assign({}, cfg.devices || {}); r.devices.forEach(d => { seen[d.deviceId] = d; });
   TS.meta.patch("sync", { lastSyncAt: now, lastStats: r.stats, devices: seen, lastError: null, lastProvider: id });
   return r;

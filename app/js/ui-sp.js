@@ -413,8 +413,9 @@ function spBoot() {
   const now = Date.now(); const gap = now - (tr.last || tr.since || now);
   if (gap > spc().idleMin * 60000 && spc().idleOn) { SPX.idle = { start: tr.last || tr.since, credited: false, taskId: tr.taskId }; tr.last = now; setTimeout(spOpenIdle, 300); }
 }
-/** One tracking step (every second). */
-function spTick(force) {
+/** One tracking step (every second). Its saves (tracked time every 10 s) carry the "timer" origin (js/store.js). */
+function spTick(force) { return Store.withOrigin("timer", () => spTickNow(force)); }
+function spTickNow(force) {
   if (!S.ready) return;
   if (!SPX.booted) spBoot();
   const now = Date.now(); const st = spc(); const tr = S.settings.tracking;

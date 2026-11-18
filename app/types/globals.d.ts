@@ -176,6 +176,8 @@ declare var Buffer: any;
 interface Window {
   /** js/storage.js */
   TrellisStorage: typeof TrellisStorage;
+  /** js/store.js test hook: the last change sets (ids only). */
+  TSTORE: { log: { seq: number; origin: string; origins: string[]; ops: { coll: string; id?: string; kind: string }[] }[]; max: number; clear(): void };
   /** Native / PWA builds: "desktop" | "android" | "ios" | "pwa" (scripts/build-web.js). */
   TRELLIS_PLATFORM?: string;
 }

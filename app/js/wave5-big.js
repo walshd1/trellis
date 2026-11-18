@@ -362,7 +362,8 @@ if (typeof module !== "undefined") module.exports = W5B;
     const keep = pickPrefs(real); ["tagColors", "language", "timeZone", "quickAddMode", "priorityStyle", "dateFormat", "weekStart"].forEach(k => { if (real[k] !== undefined) keep[k] = real[k]; });
     return Object.assign(base, keep, { areas: [], people: [], filters: [], workspaces: [], inboxSections: [], syncedPlugins: [], bgPhotos: real.bgPhotos || [] });
   }
-  function fillSandbox() {
+  function fillSandbox() { Store.withOrigin("sandbox", fillSandboxNow); } // js/store.js origin
+  function fillSandboxNow() {
     S.tasks = {}; S.projects = {}; S.pages = {}; // wave 9: document pages are a record collection too
     S.settings = sandboxSettings();
     try { if (typeof ACT.examples === "function") ACT.examples(); } catch (e) { console.error(e); }

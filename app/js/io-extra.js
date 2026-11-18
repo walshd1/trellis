@@ -1088,7 +1088,8 @@ if (typeof module !== "undefined") module.exports = IOX;
     toast(IT("bkRestored", "Restored the backup from {when}", { when: new Date(r.at).toLocaleString() }), () => replaceAll(prev));
     refresh();
   });
-  function replaceAll(d) {
+  function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/store.js origin
+  function replaceAllNow(d) {
     const byId = l => { const o = {}; (l || []).forEach(x => { o[x.id] = x; }); return o; };
     const keep = typeof keepOtherWorkspaces === "function" ? keepOtherWorkspaces : (n, x) => x; const recs = typeof ownRecords === "function" ? ownRecords : c => Object.values(c);
     const tasks = keep("tasks", byId(d.tasks)), projects = keep("projects", byId(d.projects));
