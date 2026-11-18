@@ -537,6 +537,8 @@ settings.w10dDateRem: {time: "HH:MM", start: bool, due: bool} | null   // date-o
                                    // day (activeReminderTimes keys "start-day" / "due-day"); the dates stay date-only; today and later
 attachment.blob: sha256 hex        // a large (local:"idb") file is also in the sync server's blob store
                                    // (PUT/GET /v1/attachments/blobs/<sha256>); other devices download it on demand into IndexedDB
+attachment.blobEnc: {v: 1, salt}   // set when the blob was sealed under sync encryption (red team CRY-R2-04): `blob` is then the
+                                   // SHA-256 of the sealed body (TrellisSync.sealBlob / openBlob, key from the sync key of `salt`)
 ```
 - Sync (js/sync.js): `planApply(state, merged, {base})` — `base` = the snapshot the sync uploaded; records created or edited and
   settings changed while the sync was in flight are kept / merged again instead of deleted or put back (`applySnapshot(merged, base)`).

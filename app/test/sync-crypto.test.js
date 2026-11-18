@@ -32,10 +32,10 @@ test("wrong passphrase → bad_passphrase; missing key → needs_passphrase with
   await assert.rejects(ring.decode(JSON.stringify(env)), e => e.code === "needs_passphrase" && e.salts[0] === salt);
   await assert.rejects(ring.encode("x"), e => e.code === "needs_passphrase");
   await assert.rejects(S.PLAIN.decode(JSON.stringify(env)), e => e.code === "needs_passphrase" && e.encryptedOff);
-  // wave 11 (red team CRY-01): with encryption on, plain data is refused, except during the one migrating sync
+  // wave 11 (red team CRY-01): with encryption on, plain data is refused; round 2 (CRY-R2-01): also on the migrating sync
   await assert.rejects(ring.decode('{"format":"trellis-sync"}'), e => e.code === "plaintext_rejected");
   const mig = S.Keyring({ on: true, salt, migrate: true });
-  assert.strictEqual(await mig.decode('{"format":"trellis-sync"}'), '{"format":"trellis-sync"}', "plain data written before encryption was turned on is read once");
+  await assert.rejects(mig.decode('{"format":"trellis-sync"}'), e => e.code === "plaintext_rejected" && e.migrating === true, "plain server data is never read, not even right after turning encryption on");
 });
 
 test("two devices sync through an encrypted folder; the files hold only ciphertext", async () => {
@@ -52,8 +52,10 @@ test("two devices sync through an encrypted folder; the files hold only cipherte
   assert.strictEqual(err && err.code, "needs_passphrase");
   assert.strictEqual((await tr.list()).length, 1, "nothing written while keys are missing");
   await B.unlock("shared passphrase 1", err.salts);
-  assert.strictEqual(B.salt, A.salt, "a fresh device joins the existing salt");
+  assert.notStrictEqual(B.salt, A.salt, "a salt the sync data names is only read with until an envelope opened with it (CRY-R2-03)");
   const r2 = await S.runFileSync({ transport: tr, local, deviceId: "B", now: T0 + 2, codec: B });
+  assert.strictEqual(B.salt, A.salt, "a fresh device joins the existing salt once A's envelope opened");
+  assert.strictEqual(B.savedSalt, A.salt, "and saves it after the write under it succeeded");
   assert.deepStrictEqual(Object.keys(r2.merged.tasks).sort(), ["t1", "t2"]);
   const r3 = await S.runFileSync({ transport: tr, local: snap("A", { t1: task("t1", "Buy milk", 100) }), deviceId: "A", now: T0 + 3, codec: A });
   assert.deepStrictEqual(Object.keys(r3.merged.tasks).sort(), ["t1", "t2"]);
@@ -88,15 +90,15 @@ test("server sync: client-side merge, ciphertext on the server, If-Match retry o
       stored = body; n++; return { ok: true };
     },
   };
-  const ring = S.Keyring({ on: true, migrate: true }); await ring.unlock("server passphrase"); // just turned on: the plain server copy is read once
+  const ring = S.Keyring({ on: true, migrate: true }); await ring.unlock("server passphrase"); // just turned on: the plain server copy is replaced, never read (CRY-R2-01)
   const r = await S.runServerSync({ client, local: snap("A", { t1: task("t1", "Local", 100) }), now: T0, codec: ring });
-  assert.deepStrictEqual(Object.keys(r.merged.tasks).sort(), ["s1", "t1"]);
+  assert.deepStrictEqual(Object.keys(r.merged.tasks).sort(), ["t1"]);
   assert.strictEqual(stored.format, "trellis-sync-enc");
   assert.ok(!JSON.stringify(stored).includes("Server task"));
   // Second device reads the envelope back and merges
   const ring2 = S.Keyring({ on: true }); await ring2.unlock("server passphrase", [stored.salt]);
   const r2 = await S.runServerSync({ client, local: snap("B", { t2: task("t2", "Other", 100) }), now: T0 + 1, codec: ring2 });
-  assert.deepStrictEqual(Object.keys(r2.merged.tasks).sort(), ["s1", "t1", "t2"]);
+  assert.deepStrictEqual(Object.keys(r2.merged.tasks).sort(), ["t1", "t2"]);
   // Wrong passphrase: rejected, nothing stored
   const bad = S.Keyring({ on: true }); await bad.unlock("nope nope nope", [stored.salt]);
   const keep = JSON.stringify(stored);
