@@ -40,4 +40,81 @@ ok("SM-04 the server's vendored copy is the lib (run `cd server && node scripts/
   assert.ok(!fs.existsSync(path.join(path.dirname(vend), "sync.js")), "server/vendor/sync.js is gone (the server needs only the merge)");
 });
 
+/* ---------- per-field clocks (CRDT step 1; CONTRACT.md "Per-field clocks") ---------- */
+const NOW = Date.UTC(2026, 10, 18, 12, 0, 0);
+const H = (ms, node = "n", c = 0) => ms.toString(36).padStart(9, "0") + c.toString(36).padStart(4, "0") + node;
+const snap = (tasks, extra) => Object.assign({ format: "trellis-sync", version: 1, tasks, projects: {}, pages: {}, settings: {}, tombstones: {} }, extra || {});
+const both = (x, y, coll = "tasks") => { const a = SM.mergeSnapshots(snap({}, { [coll]: { r: x } }), snap({}, { [coll]: { r: y } }), { now: NOW }).snapshot[coll].r; const b = SM.mergeSnapshots(snap({}, { [coll]: { r: y } }), snap({}, { [coll]: { r: x } }), { now: NOW }).snapshot[coll].r; assert.deepStrictEqual(a, b, "the merge is symmetric"); return a; };
+const base = { id: "r", title: "t", notes: "n", tags: ["a"], updatedAt: NOW - 9000, createdAt: NOW - 9e5 };
+const ed = (fields, at, node, clk) => Object.assign({}, base, fields, { updatedAt: at, _clk: Object.assign({}, clk || {}, ...Object.keys(fields).map(k => ({ [k]: H(at, node) })), { "@": at }) });
+
+ok("SM-05 per-field merge: concurrent edits to different fields both survive; the same field takes the higher clock", () => {
+  const x = ed({ title: "X" }, NOW - 5000, "x"), y = ed({ tags: ["a", "b"], notes: "Y" }, NOW - 3000, "y");
+  const m = both(x, y);
+  assert.strictEqual(m.title, "X"); assert.deepStrictEqual(m.tags, ["a", "b"]); assert.strictEqual(m.notes, "Y");
+  assert.strictEqual(m.updatedAt, NOW - 3000);
+  assert.deepStrictEqual(m._clk, { title: H(NOW - 5000, "x"), tags: H(NOW - 3000, "y"), notes: H(NOW - 3000, "y"), "@": NOW - 3000 });
+  assert.ok(SM.clkOf(m), "the merged copy carries current clocks");
+  // the same field: the higher clock wins even when the other copy's updatedAt is newer
+  const p = ed({ title: "late wall clock" }, NOW - 1000, "p"), q = Object.assign(ed({ title: "higher clock" }, NOW - 2000, "q"), {}); q._clk.title = H(NOW - 500, "q");
+  assert.strictEqual(both(p, q).title, "higher clock");
+  // a removed field is a field change like any other
+  const r = ed({}, NOW - 1000, "r"); delete r.notes; r._clk.notes = H(NOW - 1000, "r");
+  assert.ok(!("notes" in both(r, x)));
+  // idempotent and absorbing: merging the result with either input again changes nothing
+  assert.deepStrictEqual(both(m, x), m); assert.deepStrictEqual(both(m, y), m); assert.deepStrictEqual(both(m, m), m);
+});
+
+ok("SM-06 a copy without clocks, or with stale clocks (updatedAt moved on), merges by the whole-record rule exactly", () => {
+  const x = ed({ title: "X" }, NOW - 5000, "x");
+  const old = Object.assign({}, base, { notes: "old client", updatedAt: NOW - 4000 });
+  assert.deepStrictEqual(both(x, old), SM.pick(x, old)); assert.deepStrictEqual(both(x, old), old);
+  const stale = Object.assign(ed({ tags: ["z"] }, NOW - 6000, "s"), { notes: "edited by an old client", updatedAt: NOW - 2000 });
+  assert.strictEqual(SM.clkOf(stale), null);
+  assert.deepStrictEqual(both(x, stale), stale, "stale clocks: the newer whole record");
+  assert.deepStrictEqual(SM.pickRecord(x, undefined, "tasks"), x);
+});
+
+ok("SM-07 deletes keep today's rules: a soft-deleted copy or a tombstone decides as before; tracked time merges on tsdAt", () => {
+  const x = ed({ title: "X" }, NOW - 120000, "x"), del = Object.assign(ed({ deletedAt: NOW - 1000 }, NOW - 1000, "d"));
+  assert.deepStrictEqual(both(x, del), del, "the newer delete wins (outside the 30 s window)");
+  const y = ed({ notes: "Y" }, NOW - 100000, "y");
+  const t = SM.mergeSnapshots(snap({ r: x }, { tombstones: { r: NOW - 50000 } }), snap({ r: y }), { now: NOW }).snapshot.tasks;
+  assert.ok(!t.r, "a tombstone newer than the merged copy drops it");
+  const tx = Object.assign(ed({ title: "X" }, NOW - 5000, "x"), { tsd: { "2026-11-18": 60 }, timeSpent: 1, tsdAt: NOW - 100 });
+  const ty = Object.assign(ed({ notes: "Y" }, NOW - 3000, "y"), { tsd: { "2026-11-18": 30 }, timeSpent: 0, tsdAt: NOW - 900 });
+  const m = both(tx, ty); assert.strictEqual(m.title, "X"); assert.strictEqual(m.notes, "Y"); assert.deepStrictEqual(m.tsd, { "2026-11-18": 60 }, "time from the copy counted further");
+});
+
+ok("SM-08 pages: body keeps the block merge where it applies, other fields merge per field; planApply re-merges per field", () => {
+  const pg = { id: "r", title: "Page", body: "one ^aaaa1\n\ntwo ^bbbb2", updatedAt: NOW - 9000 };
+  const x = Object.assign({}, pg, { title: "Renamed", updatedAt: NOW - 5000, _clk: { title: H(NOW - 5000, "x"), "@": NOW - 5000 } });
+  const y = Object.assign({}, pg, { body: "one ^aaaa1\n\ntwo ^bbbb2\n\nthree ^cccc3", blk: { bcccc3: NOW - 3000 }, updatedAt: NOW - 3000, _clk: { body: H(NOW - 3000, "y"), blk: H(NOW - 3000, "y"), "@": NOW - 3000 } });
+  const m = both(x, y, "pages"); assert.strictEqual(m.title, "Renamed"); assert.match(m.body, /three/);
+  // planApply: a record edited here during the sync (base differs) merges again with the result, per field
+  const local = ed({ notes: "edited during the sync" }, NOW - 100, "l");
+  const merged = snap({ r: ed({ title: "from the server" }, NOW - 2000, "s") });
+  const plan = SM.planApply({ tasks: { r: local }, projects: {}, pages: {}, settings: {} }, merged, { base: { tasks: { r: base }, projects: {}, pages: {} } });
+  assert.strictEqual(plan.putTasks[0].title, "from the server"); assert.strictEqual(plan.putTasks[0].notes, "edited during the sync");
+});
+
+ok("SM-09 untrusted _clk: huge, malformed or far-future clocks are dropped or clamped (clampFuture, both sides)", () => {
+  const far = H(NOW + 365 * 864e5, "evil");
+  const evil = ed({ title: "evil" }, NOW - 1000, "e"); evil._clk.title = far; evil._clk.junk = "NOT A CLOCK"; evil._clk.n = 5; evil._clk["x".repeat(65)] = H(NOW, "e");
+  const c = SM.clampFuture(snap({ r: evil }), NOW).tasks.r._clk;
+  assert.strictEqual(c.title, H(NOW, "evil"), "a far-future clock is clamped to now (counter 0, same node)");
+  assert.ok(!("junk" in c) && !("n" in c) && !("x".repeat(65) in c), "malformed entries and over-long keys are dropped");
+  assert.strictEqual(evil._clk.title, far, "the input is not changed (copy on write)");
+  const huge = ed({ title: "big" }, NOW - 1000, "h"); for (let i = 0; i < 300; i++) huge._clk["f" + i] = H(NOW - 1000, "h");
+  assert.ok(!("_clk" in SM.clampFuture(snap({ r: huge }), NOW).tasks.r), "more than MAX_CLK_KEYS entries: _clk is dropped, the whole-record rule applies");
+  for (const bad of [[H(NOW, "a")], "x", 7, null]) { const r = Object.assign({}, base, { _clk: bad }); assert.ok(!("_clk" in SM.clampFuture(snap({ r }), NOW).tasks.r), JSON.stringify(bad)); }
+  const futAt = Object.assign(ed({ title: "A" }, NOW + 864e5, "a")); const fc = SM.clampFuture(snap({ r: futAt }), NOW).tasks.r;
+  assert.strictEqual(fc.updatedAt, NOW); assert.strictEqual(fc._clk["@"], NOW, "\"@\" is clamped with updatedAt, so the copy keeps current clocks"); assert.ok(SM.clkOf(fc));
+  const badAt = Object.assign(ed({ title: "A" }, NOW - 5, "a")); badAt._clk["@"] = "NOW - 5"; assert.ok(!("@" in SM.clampFuture(snap({ r: badAt }), NOW).tasks.r._clk));
+  // a prototype key in _clk never reaches a merged object
+  const proto = JSON.parse(`{"id":"r","title":"p","updatedAt":${NOW - 10},"_clk":{"__proto__":{"polluted":1},"title":"${H(NOW - 10, "p")}","@":${NOW - 10}}}`);
+  const m = both(proto, ed({ notes: "q" }, NOW - 20, "q")); assert.strictEqual(({}).polluted, undefined); assert.strictEqual(m.title, "p");
+  assert.ok(SM.validClock(H(NOW, "a")) && !SM.validClock("A".repeat(14)) && SM.clampClock(far, NOW) === H(NOW, "evil"));
+});
+
 console.log(`sync-merge.test.js: ${n} checks passed`);

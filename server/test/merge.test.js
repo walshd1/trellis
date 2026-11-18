@@ -129,3 +129,43 @@ test("validateSnapshot rejects malformed input", () => {
   assert.match(validateSnapshot({ tasks: { a: { id: "a", title: 5 } } }), /title/);
   assert.match(validateSnapshot({ tasks: { a: { id: "a" }, b: { id: "b" } } }, { maxItems: 1 }), /more than/);
 });
+
+/* CRDT step 1 (app/CONTRACT.md "Per-field clocks"): the app's merge, vendored, merges records per field when both copies
+   carry current clocks; the server validates and clamps _clk like every other time. */
+const H = (n, node = "dev") => n.toString(36).padStart(9, "0") + "0000" + node; // an HLC at ms n
+test("per-field clocks: concurrent edits to different fields of a task both survive the server merge (either order)", () => {
+  if (M.engine !== "trellis-app") return;
+  const base = { id: "t1", title: "old", notes: "n", due: null, updatedAt: 100 };
+  const a = Object.assign({}, base, { title: "A title", updatedAt: 200, _clk: { title: H(200, "a"), "@": 200 } });
+  const b = Object.assign({}, base, { due: "2026-12-01", updatedAt: 300, _clk: { due: H(300, "b"), "@": 300 } });
+  for (const [x, y] of [[a, b], [b, a]]) {
+    const t = M.mergeSnapshots(snap("X", { t1: x }), snap("Y", { t1: y }), { now: NOW }).snapshot.tasks.t1;
+    assert.equal(t.title, "A title"); assert.equal(t.due, "2026-12-01"); assert.equal(t.updatedAt, 300);
+    assert.deepEqual(t._clk, { title: H(200, "a"), due: H(300, "b"), "@": 300 });
+  }
+  // a copy without clocks (an older client) merges by the whole-record rule, exactly as before
+  const old = Object.assign({}, base, { notes: "old client", updatedAt: 400 });
+  const t = M.mergeSnapshots(snap("X", { t1: a }), snap("Y", { t1: old }), { now: NOW }).snapshot.tasks.t1;
+  assert.deepEqual(t, old);
+});
+
+test("per-field clocks: validateSnapshot refuses a malformed _clk; the merge clamps future clocks and drops bad entries", () => {
+  const rec = c => ({ tasks: { a: { id: "a", updatedAt: 5, _clk: c } } });
+  assert.equal(validateSnapshot(rec({ title: H(5), "@": 5 })), null);
+  assert.match(validateSnapshot(rec([H(5)])), /_clk must be an object/);
+  assert.match(validateSnapshot(rec("x")), /_clk must be an object/);
+  assert.match(validateSnapshot(rec({ title: 5 })), /clock strings/);
+  assert.match(validateSnapshot(rec({ title: "x".repeat(41) })), /clock strings/);
+  assert.match(validateSnapshot(rec({ "@": "5" })), /"@"/);
+  const huge = { "@": 5 }; for (let i = 0; i < 300; i++) huge["f" + i] = H(5);
+  assert.match(validateSnapshot(rec(huge)), /more than 257/);
+  if (M.engine !== "trellis-app") return;
+  const evil = { id: "a", title: "evil", updatedAt: 9, _clk: { title: H(NOW + 365 * 864e5, "evil"), bogus: "NOT-A-CLOCK", "@": 9 } };
+  const good = { id: "a", title: "mine", updatedAt: 8, _clk: { title: H(NOW - 1000, "good"), "@": 8 } };
+  const r = M.mergeSnapshots(snap("X", { a: good }), snap("Y", { a: evil }), { now: NOW }).snapshot.tasks.a;
+  assert.equal(r._clk.title, H(NOW, "evil"), "a clock a year ahead is clamped to now");
+  assert.ok(!("bogus" in r._clk), "a malformed entry is dropped");
+  // clamped to now it still beats an older edit, but a later edit (after now) wins over it again
+  const later = { id: "a", title: "later", updatedAt: 10, _clk: { title: H(NOW + 1, "good"), "@": 10 } };
+  assert.equal(M.mergeSnapshots(snap("X", { a: later }), snap("Y", { a: r }), { now: NOW + 1 }).snapshot.tasks.a.title, "later");
+});

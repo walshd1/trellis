@@ -11,7 +11,9 @@
  *   mergeSnapshots(a, b, {now, since})     → {snapshot, stats}; symmetric records, stats relative to a
  *   planApply(state, merged, {skip, base}) → what to write locally so state matches merged
  *   diffStats, pick / pickPage, pageUnits / joinUnits / stampPageBlocks / mergePageBodies, clampFuture, validSnapshot,
- *   dropProtoKeys, skippedKeys, SYNC_KEYS, SYNC_GROUPS, FORMAT, VERSION, TTL, SKEW_MS */
+ *   dropProtoKeys, skippedKeys, SYNC_KEYS, SYNC_GROUPS, FORMAT, VERSION, TTL, SKEW_MS
+ *   pickRecord(x, y, coll)                 one record's merge: per field when both copies carry valid clocks (_clk), else
+ *                                          pick / pickPage (the whole-record rule); clkOf, cleanClk, validClock, clampClock */
 "use strict";
 const TrellisSyncMerge = (() => {
   const FORMAT = "trellis-sync", VERSION = 1;
@@ -87,7 +89,87 @@ const TrellisSyncMerge = (() => {
     if (!r || typeof r !== "object") return r; let o = null;
     for (const k of REC_TIMES) if (timeOf(r[k]) > now + SKEW_MS) { o = o || Object.assign({}, r); o[k] = now; }
     if (r.blk && typeof r.blk === "object") { const b = clampMap(r.blk, now, true); if (b !== r.blk) { o = o || Object.assign({}, r); o.blk = b; } }
+    if (r._clk !== undefined) { const c = cleanClk(r._clk, now); if (c !== r._clk) { o = o || Object.assign({}, r); if (c === undefined) delete o._clk; else o._clk = c; } }
     return o || r;
+  }
+
+  /* ---------- per-field clocks (CRDT step 1; CONTRACT.md "Per-field clocks") ----------
+     A record written by a client with per-field clocks carries _clk = {field: hlc, "@": updatedAt}: hlc is the hybrid
+     logical clock (lib/hlc.js: 9 base-36 characters of milliseconds, 4 of counter, 1-16 of node id; string order = time
+     order) of the last local edit of that field; "@" is the record's updatedAt when the clocks were last written. A copy
+     whose "@" differs from its updatedAt was edited afterwards by something that does not write clocks (an older client,
+     the sync server's REST API): its clocks are stale, and it counts as a copy without clocks (clkOf → null).
+     Untrusted input (cleanClk, run by clampFuture on both sides of every merge): _clk that is not a plain object or has more
+     than MAX_CLK_KEYS keys is dropped (the record merges by the whole-record rule); an entry whose key is not a plain field
+     name (prototype keys, longer than MAX_CLK_KEY_LEN) or whose value is not an HLC is dropped; an HLC more than SKEW_MS
+     ahead of now is clamped to now (counter 0, same node), like every other time (clampFuture); "@" must be a finite
+     number >= 0 and is clamped like updatedAt, so a clamped record keeps a matching "@". */
+  const CLK_RE = /^[0-9a-z]{13}[0-9a-z]{1,16}$/;
+  const MAX_CLK_KEYS = 256, MAX_CLK_KEY_LEN = 64;
+  const validClock = h => typeof h === "string" && h.length <= 29 && CLK_RE.test(h);
+  /** An HLC more than SKEW_MS ahead of now as now (counter 0, same node; lib/hlc.js clamp). */
+  function clampClock(h, now) {
+    if (!validClock(h) || parseInt(h.slice(0, 9), 36) <= now + SKEW_MS) return h;
+    const t = Math.max(0, Math.floor(now)).toString(36); return (t.length >= 9 ? t.slice(-9) : "0".repeat(9 - t.length) + t) + "0000" + h.slice(13);
+  }
+  /** Sanitised _clk (see above): the same object when nothing changed, a cleaned copy, or undefined (drop it). */
+  function cleanClk(c, now) {
+    if (!c || typeof c !== "object" || Array.isArray(c)) return undefined;
+    const ks = Object.keys(c); if (ks.length > MAX_CLK_KEYS + 1) return undefined;
+    let o = null;
+    for (const k of ks) {
+      const v = c[k]; let nv;
+      if (k === "@") nv = typeof v === "number" && isFinite(v) && v >= 0 ? clampTime(v, now) : undefined;
+      else nv = UNSAFE_KEY(k) || k.length > MAX_CLK_KEY_LEN || !validClock(v) ? undefined : clampClock(v, now);
+      if (nv !== v) { o = o || Object.assign({}, c); if (nv === undefined) delete o[k]; else o[k] = nv; }
+    }
+    return o || c;
+  }
+  /** The record's clocks when they are current ("@" = updatedAt), else null (no clocks, or stale: see above). */
+  function clkOf(r) {
+    const c = r && r._clk;
+    if (!c || typeof c !== "object" || Array.isArray(c) || typeof c["@"] !== "number") return null;
+    return c["@"] === timeOf(r.updatedAt) ? c : null;
+  }
+  /* Fields that never merge by their own clock: id, the clocks themselves, updatedAt (the merged copy takes the newer),
+     deletedAt (a copy with it merges by the whole-record rule), and tracked time (tsd / timeSpent / tsdAt merge on their
+     own stamp tsdAt, withTime). Page bodies (and their block stamps blk) keep the block merge where it applies. */
+  const CLOCK_SKIP = { id: 1, _clk: 1, updatedAt: 1, deletedAt: 1, tsd: 1, timeSpent: 1, tsdAt: 1 };
+  const ABSENT = "\u0000";
+  /**
+   * Merge two copies of one record (coll "tasks" | "projects" | "pages"). Per field when both are live and both carry
+   * current clocks (clkOf): each field comes from the copy whose clock for it is higher; a field neither copy stamped
+   * differently (equal clocks, both missing) comes from the copy with the newer operation time, then the larger JSON, so
+   * every device picks the same; a page body keeps the block merge (mergePageBodies) when it applies, else follows its
+   * clock like any field. The result's updatedAt is the newer one, its clocks the per-field maximum, "@" its updatedAt.
+   * Otherwise (a deleted copy, a copy without clocks or with stale ones, one copy only) exactly the whole-record rule:
+   * pick, or pickPage for pages.
+   */
+  function pickRecord(x, y, coll) {
+    const base = coll === "pages" ? pickPage(x, y) : pick(x, y);
+    if (!x || !y || x.deletedAt || y.deletedAt) return base;
+    const cx = clkOf(x), cy = clkOf(y);
+    if (!cx || !cy || J(x) === J(y)) return base;
+    const ox = opTime(x), oy = opTime(y);
+    const val = (r, k) => (Object.prototype.hasOwnProperty.call(r, k) ? J(r[k]) : ABSENT);
+    const out = clone(base);
+    const blockMerged = coll === "pages" && base !== x && base !== y;
+    const keys = new Set(Object.keys(x)); Object.keys(y).forEach(k => keys.add(k));
+    keys.forEach(k => {
+      if (CLOCK_SKIP[k] || UNSAFE_KEY(k) || (coll === "pages" && (k === "blk" || (k === "body" && blockMerged)))) return;
+      const a = typeof cx[k] === "string" ? cx[k] : "", b = typeof cy[k] === "string" ? cy[k] : "";
+      const vx = val(x, k), vy = val(y, k); let src;
+      if (a !== b) src = a > b ? x : y;
+      else if (vx === vy) return; // the same value (base has it)
+      else src = ox !== oy ? (ox > oy ? x : y) : vx >= vy ? x : y;
+      if (!Object.prototype.hasOwnProperty.call(src, k)) delete out[k]; else out[k] = clone(src[k]);
+    });
+    if (coll === "pages" && (x.blk || y.blk)) out.blk = mergeBlk(x.blk, y.blk);
+    const clk = {};
+    new Set([...Object.keys(cx), ...Object.keys(cy)]).forEach(k => { if (k === "@") return; const a = validClock(cx[k]) ? cx[k] : "", b = validClock(cy[k]) ? cy[k] : ""; const m = a >= b ? a : b; if (m) clk[k] = m; });
+    out.updatedAt = Math.max(timeOf(x.updatedAt), timeOf(y.updatedAt));
+    clk["@"] = out.updatedAt; out._clk = clk;
+    return out;
   }
   function clampSetting(v, now) {
     const item = x => (x && typeof x === "object" && !Array.isArray(x) && num(x.updatedAt) > now + SKEW_MS ? Object.assign({}, x, { updatedAt: now }) : x);
@@ -330,8 +412,9 @@ const TrellisSyncMerge = (() => {
     ["tasks", "projects", "pages"].forEach(col => {
       const A = a[col] || {}, B = b[col] || {};
       new Set([...Object.keys(A), ...Object.keys(B)]).forEach(id => {
-        const x = A[id], y = B[id]; const pw = col === "pages" ? pickPage(x, y) : pick(x, y);
-        const w = col !== "tasks" || !x || !y ? pw : pw === x ? withTime(x, y) : withTime(y, x);
+        const x = A[id], y = B[id]; const pw = pickRecord(x, y, col);
+        // tracked time merges on its own stamp (withTime); a per-field merge took it from the whole-record winner
+        const w = col !== "tasks" || !x || !y ? pw : pw === x ? withTime(x, y) : pw === y ? withTime(y, x) : withTime(withTime(pw, x), y);
         const tomb = out.tombstones[id];
         const keep = !tomb || (w.deletedAt ? opTime(w) > tomb : liveSurvives(w, tomb, null));
         if (x && y && since != null && (pw === x || pw === y) && num(x.updatedAt) > since && num(y.updatedAt) > since && J(x) !== J(y)) { stats.conflicts++; stats.conflictIds.push(id); }
@@ -395,7 +478,7 @@ const TrellisSyncMerge = (() => {
       const movedOn = id => !!(B && L[id] && J(L[id]) !== J(B[id]));
       Object.keys(M).forEach(id => {
         let m = M[id];
-        if (movedOn(id)) m = col === "pages" ? pickPage(L[id], m) : pick(L[id], m);
+        if (movedOn(id)) m = pickRecord(L[id], m, col);
         // a task whose time kept counting here while the sync was in flight keeps that newer time (see withTime)
         if (col === "tasks") m = withTime(m, L[id]);
         if (J(L[id]) !== J(m)) plan[put].push(clone(m));
@@ -416,6 +499,7 @@ const TrellisSyncMerge = (() => {
   }
 
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, DATE_KEYS, skippedKeys, TTL, SKEW_MS, clone, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
-    validSnapshot, UNSAFE_KEY, dropProtoKeys, clampFuture, opTime, liveSurvives, pick, withTime, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage };
+    validSnapshot, UNSAFE_KEY, dropProtoKeys, clampFuture, opTime, liveSurvives, pick, withTime, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
+    pickRecord, clkOf, cleanClk, validClock, clampClock, CLOCK_SKIP, MAX_CLK_KEYS, MAX_CLK_KEY_LEN };
 })();
 if (typeof module === "object" && module) module.exports = TrellisSyncMerge;

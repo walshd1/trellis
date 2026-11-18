@@ -74,6 +74,10 @@ ok("HLC-07 a classic script in a page: defines only TrellisHLC", () => {
   vm.runInContext(fs.readFileSync(LIB, "utf8") + "\n;this.__H = TrellisHLC;", box);
   assert.strictEqual(typeof box.__H.create, "function");
   assert.ok(!/\brequire\(/.test(fs.readFileSync(LIB, "utf8")), "the lib requires nothing");
+  // lib/sync-merge.js checks and clamps clocks itself (it vendors nothing): it must agree with this lib
+  const SM = require("../lib/sync-merge.js");
+  for (const h of [H.encode(T0, 0, "a"), H.encode(T0, 1, "a".repeat(16)), "x", "", H.encode(T0, 0, "a") + "A", H.encode(T0, 0, "a".repeat(16)) + "b"]) assert.strictEqual(SM.validClock(h), H.valid(h), h);
+  for (const h of [H.encode(T0 + 864e5, 3, "q"), H.encode(T0 + 1000, 3, "q")]) assert.strictEqual(SM.clampClock(h, T0), H.clamp(h, T0));
 });
 
 ok("HLC-08 deviceNode: made once and kept in device meta (hlcNode); a bad stored value is replaced", () => {

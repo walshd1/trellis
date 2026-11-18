@@ -39,7 +39,8 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
   the storage adapter (a Store listener) and its `persist*` compat shims, mutations `saveTask` / `saveProject` /
   `saveSettings`, lifecycle), `lib/sync-merge.js` (TrellisSyncMerge: the pure snapshot merge — build, merge, plan,
   page block merge; also vendored to the server as `server/vendor/sync-merge.js`), `sync.js` (`TrellisSync`: re-exports
-  the merge, plus files / encryption / providers and the runtime `applySnapshot` / `syncNow`), `trellis-sync-http.js`, `sync-selfhosted.js`.
+  the merge, plus files / encryption / providers and the runtime `applySnapshot` / `syncNow`), `lib/hlc.js` (TrellisHLC: hybrid logical clock) and `crdt.js` (TrellisCrdt:
+  per-field clocks, see "Per-field clocks"), `trellis-sync-http.js`, `sync-selfhosted.js`.
 - **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
   `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `keys.js`, `reminders.js`, `ui-detail.js`, `ui-views.js`,
   `ui-project.js`, `ui-calendar.js`, `ui-flows.js` (settings, import/export), then the later UI files up to `main.js`
@@ -144,7 +145,7 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   `remote` change set. Upload listeners skip it by origin (W11P: `Store.from(cs, "remote", "sync")`); platform.js's
   sync-after-edit still also checks its own `SY.applying` flag, which covers writes made in the tick after a sync (see
   docs/REFACTOR-PLAN.md section 5).
-- Listeners today, in order: PERSIST core.js storage adapter (`persistOp`); OBSERVE js/org-extra.js view filter (after a
+- Listeners today, in order: CRDT js/crdt.js per-field clock stamper (see "Per-field clocks"); PERSIST core.js storage adapter (`persistOp`); OBSERVE js/org-extra.js view filter (after a
   settings write or replace: the workspace list may have changed), js/wave5-big.js own-settings capture (settings writes),
   `W9P` settings.pages migration and page memory (js/wave9-pages.js; the migration runs after the capture), `W10U`
   save-failure retry (js/wave10-ui.js: task, project and settings writes), `W11P` live upload (js/wave11-perf.js: once the
@@ -386,6 +387,55 @@ an old client) the stamp is the time of the snapshot build, as before. Removed l
 stamp. Compatibility: the merge is unchanged and both stamps are plain times, so old and new snapshots merge in either
 direction and converge; between new clients the later edit wins a conflict on one key, while an old client's stamp is
 still its sync time. Different keys never conflict. Tests: test/settings-meta.test.js, test/settings-meta.smoke.js.
+
+**Per-field clocks (CRDT step 1).** Concurrent edits to different fields of the same task, project or page merge instead
+of one whole record winning.
+- **HLC** (`lib/hlc.js`, `TrellisHLC`): a string `TTTTTTTTT` + `CCCC` + `N…` = 9 base-36 characters of wall-clock ms, 4 of
+  counter, 1-16 of node id (`[0-9a-z]`), all fixed width, so plain string order is (time, counter, node) order and two
+  HLCs are equal only for the same event of the same device. Node id: device meta `hlcNode` (10 random characters,
+  `TrellisHLC.deviceNode`); the last HLC made is kept in device meta `hlcLast` (written at most once a second). `recv()`
+  never adopts a time more than `MAX_SKEW` = `SKEW_MS` (5 min, the clampFuture limit) ahead of the wall clock.
+- **`_clk` format**: `rec._clk = {field: hlc, …, "@": updatedAt}`. `field` is a top-level key of the record; its HLC is
+  the change set of the last local write that changed it (a removed field is stamped too). `"@"` is the record's
+  `updatedAt` when the clocks were last written. A copy whose `"@"` differs from its `updatedAt` was edited afterwards by
+  something that writes no clocks (an older client, the sync server's REST API, a device with clocks off): its clocks are
+  **stale** and it counts as a copy without clocks (`TrellisSyncMerge.clkOf` → null).
+- **Stamping** (`js/crdt.js`, a Store listener at `Store.PRIO.CRDT`): every record put whose origin stack holds none of
+  `remote`, `load`, `migrate`, `restore` (so local edits, and `sync` / `timer` / `import` writes) stamps the fields in
+  `op.fields` (tasks and projects are recorded at load, so the first edit of a loaded record names only what it changed)
+  with one HLC per change set, sets `"@"`, and re-commits the record (`Store.recommit`) before storage writes it. The new
+  HLC is greater than every clock the record carries (the clock receives them first), so a later local edit of a field
+  always beats the earlier one it followed. Never stamped: `id`, `updatedAt`, `deletedAt`, `_clk`, tracked time (`tsd`,
+  `timeSpent`, `tsdAt`; `TrellisSyncMerge.CLOCK_SKIP`), deletes, settings. Switch: device meta `crdt = {clocks: false}`
+  (`TrellisCrdt.setEnabled(false)`) stops stamping on this device; default on.
+- **Merge** (`TrellisSyncMerge.pickRecord(x, y, coll)`, used by `mergeSnapshots` and `planApply`, so the server merges the
+  same way): when both copies are live (no `deletedAt`) and both carry current clocks, each field (except `CLOCK_SKIP`)
+  comes from the copy with the higher clock for it; equal clocks with different values (neither copy stamped that field
+  since they diverged) fall back to the copy with the newer operation time, then the larger JSON of the value, so every
+  device picks the same. Tracked time comes from the copy counted further (`withTime`). Page bodies keep the block-id
+  merge (`mergePageBodies`) where it applies and otherwise follow `_clk.body`; `blk` is the union of both copies' block
+  stamps. Task `notes` (which had no block merge) and nested arrays (`steps`, `reminders`, `relations`, …) are single
+  values (a register each). The result has `updatedAt` = the newer one, `_clk` = the per-field maximum and `"@"` = its
+  `updatedAt`. In every other case (one copy only, a soft-deleted copy, a copy without or with stale clocks) the merge is
+  exactly the whole-record rule of before: `pick` (newest operation time, the 30 s delete window, ties by content) or
+  `pickPage`.
+- **Deletes**: `deletedAt` is a whole-record operation: as soon as either copy is soft-deleted the record merges by the
+  delete-vs-live rule as before, and purged records travel as tombstones that drop any copy whose operation time is not
+  newer (the per-field merge's `updatedAt` is the newer of the two, so a tombstone compares as before). Concurrent field
+  edits only merge between live copies; restoring a trashed record makes it live again (and a later edit merges per field).
+- **Compatibility**: the snapshot format and `VERSION` are unchanged; `_clk` is an ordinary field to older clients and to
+  the server's fallback merge. Older clients keep `_clk` on the copies they receive and write back; their own edits make
+  the copy stale, so it merges by the whole-record rule everywhere (never a per-field merge on clocks that do not
+  describe it). New clients and the server merge per field only between two current copies. An older client that merges two copies itself (file sync, encrypted server
+  sync) still picks one whole record, as before this step; the edit it drops survives on the copy it came from and
+  returns at the next merge by a new client or the server, unless that copy is gone.
+- **Untrusted input**: `clampFuture` (both sides of every merge, client and server) runs `cleanClk`: `_clk` that is not a
+  plain object or has more than 256 field entries is dropped (the whole-record rule applies); entries with prototype
+  keys, keys over 64 characters or values that are not HLCs are dropped; an HLC more than `SKEW_MS` ahead is clamped to
+  now (counter 0, same node); `"@"` must be a finite number ≥ 0 and is clamped like `updatedAt`. The sync server's
+  `validateSnapshot` refuses an upload whose `_clk` is not an object, has more than 257 entries, or holds values that are
+  not strings of ≤ 40 characters (`"@"`: epoch ms). js/rtc-safe.js `cleanData` leaves `_clk` alone (a `color` entry is a
+  clock). Tests: test/hlc.test.js, test/crdt.test.js, test/sync-merge.test.js (SM-05…09), server/test/merge.test.js.
 
 **Other fields** (all synced through their record or SYNC_KEYS):
 ```

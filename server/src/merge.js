@@ -392,6 +392,22 @@ function mergeSnapshots(a, b, opts = {}) {
   return { snapshot, stats, engine: "trellis-app", upToDate };
 }
 
+/* Per-field clocks (app CRDT step 1, app/CONTRACT.md "Per-field clocks"): rec._clk = {field: hlc string, "@": updatedAt}.
+   An upload whose _clk is not of that shape, or larger than any record needs, is refused; the shared merge
+   (vendor/sync-merge.js cleanClk) then drops malformed entries and clamps clocks more than SKEW_MS ahead. */
+const MAX_CLK_KEYS = 257; // 256 fields + "@" (vendor/sync-merge.js MAX_CLK_KEYS)
+function clockError(c) {
+  if (!isObj(c)) return "must be an object";
+  const ks = Object.keys(c);
+  if (ks.length > MAX_CLK_KEYS) return `has more than ${MAX_CLK_KEYS} entries`;
+  for (const f of ks) {
+    const v = c[f];
+    if (f === "@") { if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return "\"@\" must be epoch ms"; }
+    else if (f.length > 200 || typeof v !== "string" || v.length > 40) return "entries must be clock strings";
+  }
+  return null;
+}
+
 /** Shape validation for an uploaded snapshot. Returns an error string or null. */
 function validateSnapshot(s, { maxItems = 50000 } = {}) {
   if (!isObj(s)) return "snapshot must be a JSON object";
@@ -409,6 +425,7 @@ function validateSnapshot(s, { maxItems = 50000 } = {}) {
       if (r.name !== undefined && typeof r.name !== "string") return `${k}.${id}.name must be a string`;
       if (k === "pages" && r.body !== undefined && r.body !== null && typeof r.body !== "string") return `${k}.${id}.body must be a string`;
       if (r.updatedAt !== undefined && r.updatedAt !== null && typeof r.updatedAt !== "number" && typeof r.updatedAt !== "string") return `${k}.${id}.updatedAt must be epoch ms`;
+      if (r._clk !== undefined) { const e = clockError(r._clk); if (e) return `${k}.${id}._clk ${e}`; }
     }
   }
   if (s.settings !== undefined && !isObj(s.settings)) return "settings must be an object";

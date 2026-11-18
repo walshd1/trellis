@@ -74,6 +74,7 @@
           if (COLOR_KEY.test(k) && v && !safeColor(v)) { delete o[k]; n++; }
           else if (URL_KEY.test(k) && scriptUrl(v)) { delete o[k]; n++; }
         } else if (v && typeof v === "object") {
+          if (k === "_clk") continue; // per-field clocks (js/crdt.js): {field: hlc}, never rendered; a "color" entry is a clock, not a colour
           if (k === "tagColors" && !Array.isArray(v)) { for (const t of Object.keys(v)) if (typeof v[t] === "string" && v[t] && !safeColor(v[t])) { delete v[t]; n++; } }
           walk(v, d + 1);
         }

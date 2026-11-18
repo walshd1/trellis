@@ -412,7 +412,15 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   and per-field clocks (`rec._clk`) do not exist yet. **HLC done (CRDT step 1, item 2):** `app/lib/hlc.js`
   (`TrellisHLC`, pure, classic script + CommonJS, `@ts-check`): 9 base-36 characters of milliseconds + 4 of counter +
   1-16 of node id, so string order is time order; `deviceNode(meta)` keeps the node id in device meta `hlcNode`;
-  `recv()` never adopts a time more than `MAX_SKEW` (= `SKEW_MS`, the clampFuture limit) ahead; app/test/hlc.test.js. (3) `fields` is top-level: arrays such as `steps`, `reminders`,
+  `recv()` never adopts a time more than `MAX_SKEW` (= `SKEW_MS`, the clampFuture limit) ahead; app/test/hlc.test.js.
+  **Per-field clocks done (CRDT step 1, item 3):** js/crdt.js (`TrellisCrdt`, loaded after js/sync.js and lib/hlc.js)
+  stamps `rec._clk = {field: hlc, "@": updatedAt}` at `Store.PRIO.CRDT` for local record puts (never `remote` / `load` /
+  `migrate` / `restore`), then `Store.recommit`; `TrellisSyncMerge.pickRecord` merges two live copies with current clocks
+  per field and falls back to `pick` / `pickPage` exactly otherwise (a copy whose `"@"` ≠ `updatedAt` is stale: an older
+  client edited it); deletes and tombstones keep their rules (`deletedAt` is whole-record); `cleanClk` in `clampFuture`
+  drops malformed / oversized `_clk` and clamps future HLCs, the server's `validateSnapshot` refuses malformed `_clk`;
+  js/rtc-safe.js `cleanData` skips `_clk`. Default on (device meta `crdt.clocks: false` turns stamping off). Rules and
+  compatibility: CONTRACT.md "Per-field clocks". (3) `fields` is top-level: arrays such as `steps`, `reminders`,
   `relations` are single registers, and `notes` / page bodies keep the block-id merge as their interim text merge.
   (4) Direct `S.settings.k = v` writes without a save still exist (step 1.7 note), so settings stamping keeps the hash
   fallback, and settings stay one object whose list keys merge per item. (5) The op log needs its IndexedDB store
