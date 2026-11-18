@@ -84,6 +84,11 @@ const Wave10Data = (() => {
         devices download the file the first time it is opened or shown (up to their own large-file limit) and keep it in
         IndexedDB. Without a server, or where the server can't be reached (the claude.ai artifact can't), files stay on
         their device as before and the drawer says so.
+        With sync encryption on (red team CRY-R2-04) the file is sealed before upload with a key derived from the sync key
+        (TrellisSync.sealBlob, js/sync.js): the server stores and names the ciphertext (SHA-256 of the sealed body) and
+        never sees the file or a hash of it. The record carries a.blobEnc = {v: 1, salt} so other devices know to open it
+        with the sync key of that salt. While encryption is on but locked nothing is uploaded. Files uploaded before
+        encryption was turned on (no blobEnc) still download as before, checked against their plain SHA-256.
      ====================================================================== */
   const isBig = a => !!(a && a.local === "idb");
   const F = () => (window.W7D && W7D.files) || null;
@@ -103,16 +108,43 @@ const Wave10Data = (() => {
   const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
   async function sha256(blob) { const c = window.crypto && crypto.subtle; if (!c) throw new Error("no WebCrypto"); return hex(await c.digest("SHA-256", await blob.arrayBuffer())); }
   function owners() { const out = []; [["task", S.tasks], ["project", S.projects]].forEach(([kind, coll]) => Object.values(coll || {}).forEach(o => { if (o && !o.deletedAt) (o.attachments || []).forEach(a => out.push({ kind, o, a })); })); return out; }
-  function setBlob(kind, id, attId, hash) {
+  function setBlob(kind, id, attId, hash, enc) {
     const coll = kind === "project" ? S.projects : S.tasks; const o = coll[id]; if (!o) return false;
-    let hit = false; o.attachments = (o.attachments || []).map(x => (x.id === attId ? ((hit = true), Object.assign({}, x, { blob: hash })) : x));
+    let hit = false; o.attachments = (o.attachments || []).map(x => { if (x.id !== attId) return x; hit = true; const y = Object.assign({}, x, { blob: hash }); if (enc) y.blobEnc = enc; else delete y.blobEnc; return y; });
     if (!hit) return false;
     if (kind === "project") saveProject(o); else saveTask(o);
     return true;
   }
+  /* CRY-R2-04: the sync key that seals blobs (null while encryption is off), and the one that opens a sealed blob */
+  const codec = () => (typeof TrellisSync !== "undefined" && TrellisSync.getCodec ? TrellisSync.getCodec() : null);
+  /** → {key, salt} with encryption on and unlocked; null with it off; false with it on but locked (upload nothing). */
+  function sealKey() { const c = codec(); if (!c || !c.on) return null; const k = c.salt && typeof c.getKey === "function" ? c.getKey(c.salt) : null; return k ? { key: k, salt: c.salt } : false; }
+  W.sealKey = sealKey;
+  /** The bytes to upload for file b and its blob record: sealed with encryption on, the file itself with it off. */
+  async function blobBody(b) {
+    const sk = sealKey(); if (sk === false) return null;
+    if (!sk) return { body: b, hash: await sha256(b), enc: null };
+    const body = await TrellisSync.sealBlob(new Uint8Array(await b.arrayBuffer()), sk.key);
+    return { body: new Blob([body], { type: "application/octet-stream" }), hash: await TrellisSync.sha256Hex(body), enc: { v: 1, salt: sk.salt } };
+  }
+  W.blobBody = blobBody;
+  /** A downloaded body → the file: opened with the sync key when the record says it was sealed, else checked as plain. */
+  async function blobFile(a, raw) {
+    const bytes = new Uint8Array(await raw.arrayBuffer());
+    if (a.blobEnc) {
+      if ((await TrellisSync.sha256Hex(bytes)) !== a.blob) throw new Error(IT("blobBad", "{name} arrived damaged; try again.", { name: a.name }));
+      const c = codec(); const key = c && typeof c.getKey === "function" ? c.getKey(a.blobEnc.salt) : null;
+      if (!key) throw new Error(IT("blobLocked", "{name} is encrypted. Unlock sync encryption on this device to open it.", { name: a.name }));
+      return new Blob([await TrellisSync.openBlob(bytes, key)], { type: a.type || "application/octet-stream" });
+    }
+    if ((await sha256(raw)) !== a.blob) throw new Error(IT("blobBad", "{name} arrived damaged; try again.", { name: a.name }));
+    return new Blob([raw], { type: a.type || "application/octet-stream" });
+  }
+  W.blobFile = blobFile;
   /** Upload this device's large files that the server doesn't hold yet. Resolves the number uploaded. */
   async function uploadPending() {
     const srv = await server(); const files = F(); if (!srv || !files || W.blob.uploading) return 0;
+    if (sealKey() === false) return 0; // encryption on but locked: never upload a file in the clear
     const me = deviceId(); const list = owners().filter(x => isBig(x.a) && !x.a.blob && x.a.device === me && !W.blob.err[x.a.id]);
     if (!list.length) return 0;
     W.blob.uploading = true; let n = 0;
@@ -120,11 +152,12 @@ const Wave10Data = (() => {
       for (const { kind, o, a } of list) {
         try {
           const b = await files.getFile(a.id); if (!b) continue;
-          const hash = await sha256(b);
-          const r = await fetch(srv.base + "/v1/attachments/blobs/" + hash, { method: "PUT", headers: { Authorization: "Bearer " + srv.token, "Content-Type": "application/octet-stream" }, body: b });
+          const up = await blobBody(b); if (!up) break; // locked meanwhile
+          const hash = up.hash;
+          const r = await fetch(srv.base + "/v1/attachments/blobs/" + hash, { method: "PUT", headers: { Authorization: "Bearer " + srv.token, "Content-Type": "application/octet-stream" }, body: up.body });
           if (r.status === 413 || r.status === 507) { const j = await r.json().catch(() => ({})); W.blob.err[a.id] = r.status === 413 ? IT("blobTooBig", "{name} is larger than your sync server accepts ({limit}); it stays on this device.", { name: a.name, limit: fmtSize(j.limitBytes || 0) }) : IT("blobFull", "Your sync server's space for large files is full; {name} stays on this device.", { name: a.name }); continue; }
           if (!r.ok) throw new Error("HTTP " + r.status);
-          if (setBlob(kind, o.id, a.id, hash)) { n++; W.blob.up++; }
+          if (setBlob(kind, o.id, a.id, hash, up.enc)) { n++; W.blob.up++; }
         } catch (e) { W.blob.lastErr = String((e && e.message) || e); }
       }
     } finally { W.blob.uploading = false; }
@@ -146,9 +179,7 @@ const Wave10Data = (() => {
         if (!b) {
           const r = await fetch(srv.base + "/v1/attachments/blobs/" + a.blob, { headers: { Authorization: "Bearer " + srv.token } });
           if (!r.ok) throw new Error(r.status === 404 ? IT("blobGone", "The sync server doesn't have {name} (yet).", { name: a.name }) : "HTTP " + r.status);
-          const raw = await r.blob();
-          if ((await sha256(raw)) !== a.blob) throw new Error(IT("blobBad", "{name} arrived damaged; try again.", { name: a.name }));
-          b = new Blob([raw], { type: a.type || "application/octet-stream" });
+          b = await blobFile(a, await r.blob());
           try { await files.putFile(a.id, b); } catch (e) { /* storage full: still show it this session */ }
           W.blob.down++;
         }

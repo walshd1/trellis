@@ -9,7 +9,8 @@ folder. The server is optional and small: Node built-ins only, one namespace per
 
 Tests for everything below: `server/test/security-*.test.js` (SEC-Hxx headers and CORS, SEC-Lxx limits and quotas, SEC-Ixx
 input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.js` (W11X-Uxx, sync crypto and ZIP caps),
-`app/test/wave11-sec.smoke.js` (W11X-Sxx, XSS, plug-ins, secrets, data safety) and `app/test/sync-crypto.test.js`.
+`app/test/wave11-sec.smoke.js` (W11X-Sxx, XSS, plug-ins, secrets, data safety) `app/test/sync-crypto.test.js` and, for the round-2 crypto fixes, `app/test/redteam-crypto2.test.js` (RC2-Uxx) and
+`app/test/redteam-crypto2.smoke.js` (RC2-Sxx).
 
 ## 1. Assets
 
@@ -110,20 +111,30 @@ changes in wave 11:
 | Nonce | 96-bit random IV per encryption | unchanged (random IVs are safe far beyond the number of sync writes a key sees) |
 | Header integrity | format, version, salt, IV and KDF outside the authenticated data (CRY-04) | v2 envelopes bind `[format, v, kdf.name, kdf.hash, kdf.iterations, salt, iv]` as AES-GCM associated data |
 | Writer metadata | none | inside the ciphertext: `{deviceId, savedAt, ctr}`, `ctr` a monotonic counter per writing device; the server sees no device id |
-| Plaintext injection (CRY-01, High) | `decode()` returned any non-envelope text, so a server or files provider could serve a plain snapshot that was merged and re-encrypted | with encryption on, plain data is refused (`plaintext_rejected`): server sync stops with a clear message, file sync skips the file, lists it and shows a toast. One exception, made explicit: the first sync after turning encryption on (`migrate`, persisted until the encrypted copy is written) reads the existing plain data once |
-| Rollback / replay | not detected | the highest `ctr` seen per writer is kept on the device; an older envelope from the same writer is refused (`rollback`, visible error); once a v2 envelope was seen, v1 envelopes (no counter) are refused the same way |
+| Plaintext injection (CRY-01, High; round 2 CRY-R2-01, High) | `decode()` returned any non-envelope text, so a server or files provider could serve a plain snapshot that was merged and re-encrypted. Round 1 kept one exception, the first sync after turning encryption on (`migrate`), which a server could abuse to inject or delete records, and keep open by failing the push | with encryption on, plain data from the server or a folder is **never** merged, the first sync included (`plaintext_rejected`). What a device migrates is its own local state, which every sync uploads anyway; server sync drops a plain server copy and replaces it with the sealed copy (If-Match), with a toast unless it is the first pull after turning encryption on (the `migrate` flag now only silences that expected warning and ends after one pull); file sync skips plain files, lists them and shows a toast. Other devices keep their data and add it when they turn encryption on with the same passphrase (they read the sealed copy, merge their local state, write it back sealed). The message no longer suggests turning encryption off and on |
+| Rollback / replay | not detected | the highest `ctr` seen per writer is kept on the device, with the IV of the envelope that carried it; an older envelope from the same writer, or a different envelope with the same counter (CRY-R2-02), is refused (`rollback`, visible error); once a v2 envelope was seen, v1 envelopes (no counter) are refused the same way. Turning encryption off keeps the salt and this state (`seen`, `seenIv`, `ctr`, `seenV2`), so after turning it on again with the same passphrase an old sealed copy can't be replayed (CRY-R2-01) |
 | Backward compatibility | v1 | v1 envelopes still decrypt on a device that never saw v2; the server accepts both |
 | Presence leak (CRY-02) | live presence sent task id, start time, device id and device name in clear | with E2E on: an opaque device id (derived from the device id and the salt) and only "tracking yes/no"; the details travel in the encrypted snapshot (`app/js/wave10-data.js` `wireDevice`) |
 | Download size (CRY-03) | none: a hostile server could crash the client | sync texts over 50 MB (`TrellisSync.setMaxBytes`) and snapshots over 200 000 records are refused before parsing; the HTTP client (`maxBytes`, default 50 MB) and WebDAV reads check `Content-Length` and stop while streaming |
+| Salt choice (CRY-R2-03, Low) | a device without a salt adopted the salt the server's envelope named (unauthenticated) as its writing salt, and kept it even when the sync failed: a server could give every victim one salt and crack weak passphrases with one precomputed dictionary | a device makes its own random salt; a salt named by the sync data is only used to try to read. It joins another salt only after an envelope under it opened (proof the salt came from a device with the passphrase) and only while it has written nothing under its own; the joined salt is saved on the device (`syncEnc.salt`) only once a write under it succeeded. Joining an existing library therefore still ends with one shared salt |
+| Attachment blobs (CRY-R2-04, Medium) | large-attachment blobs went to the server in the clear, named by the SHA-256 of the file (the server could read them and confirm a known file) | with encryption on, a blob is sealed before upload: AES-256-GCM under a key derived from the sync key (HKDF-SHA256, info `trellis-blob-enc-v1`), IV = HMAC-SHA256(key derived with info `trellis-blob-iv-v1`, file)[0..12], body `TRB1` + IV + ciphertext; it is named by the SHA-256 of that body (the server's hash check is unchanged). The attachment record carries `blobEnc: {v: 1, salt}` inside the sealed snapshot. Nothing uploads while encryption is on but locked. Blobs uploaded with encryption off (no `blobEnc`) download as before, checked against their plain SHA-256; a plain body under a sealed record is refused (`app/js/sync.js` `sealBlob` / `openBlob`, `app/js/wave10-data.js`) |
+| Future timestamps in the client merge (server round 2 SRV2-01/02 follow-up) | the device merge used raw times, so with E2E or file sync (no server to clamp) one far-future `updatedAt`, tombstone, `savedAt` or settings stamp won every merge for ever | `mergeSnapshots` clamps every time more than 5 minutes ahead to now on both sides first (record times incl. ISO strings and `tsdAt`, tombstones, `savedAt`, `settingsMeta`, settings tombstones, settings item `updatedAt`, page block stamps), like `server/src/merge.js`; a device's own far-future tombstones are re-sent clamped; a far-future `savedAt` never wins the file-sync device pick (`clampFuture`) |
 | Key rotation | only by turning encryption off (plain data on the server for a moment) and on | Settings → Sync → "Change sync passphrase" (`SyncEnc.rotate`): a new salt and key, used from the next write; keys for older salts stay so older data still opens; other devices ask for the new passphrase when they meet the new salt |
 
 **What still leaks to the sync provider with E2E on:** the size of the encrypted snapshot and of attachments, when and how often
 devices write, the number of device files (file providers name them `trellis-sync-<deviceId>.json`), the salt and KDF
-parameters, client IP addresses, and the "tracking yes/no" bit. Attachments and large-attachment blobs are **not** encrypted
-by sync encryption (blobs are content-addressed by their plaintext SHA-256).
+parameters, client IP addresses, and the "tracking yes/no" bit. Large-attachment blobs uploaded while encryption is on are
+sealed, but their size, when they are uploaded, and whether two attachments are the same file (deterministic sealing, so
+the server stores a file once) still show. Blobs uploaded before encryption was turned on stay on the server in the clear
+under their plaintext SHA-256 until they are removed on the server (they are not re-encrypted). Smaller
+attachments kept inside task records travel in the sealed snapshot; files the server receives directly (capture audio,
+e-mail in, the REST attachments API) are not covered by E2E.
 
 **What E2E does not protect against:** a provider that withholds data or serves the newest copy it has to some devices only
-(denial of service, not forgery); a compromised device; a weak passphrase (8 characters minimum, no strength meter); keys
+(denial of service, not forgery): the counter catches an older or different copy from a writer the device has seen, but
+not a server that keeps serving the latest copy it chose to keep (freeze), nor an old genuine copy from a writer this device
+has never seen (first contact has nothing to compare with), so a deletion made on an isolated device can be hidden until
+that device's own copy arrives; a compromised device; a weak passphrase (8 characters minimum, no strength meter); keys
 remembered on the device ("Remember on this device" stores raw keys in device storage).
 
 ## 6. Plug-in sandbox

@@ -16,13 +16,19 @@ const empty = () => ({ projects: {}, pages: {}, tombstones: {}, settings: {}, se
 const snap = (deviceId, tasks, extra = {}) => Object.assign({ format: "trellis-sync", version: 1, deviceId, deviceName: deviceId, savedAt: Date.now() }, empty(), { tasks }, extra);
 const unlocked = async (pass = "correct horse battery staple", salts = []) => { const r = S.Keyring({ on: true }); await r.unlock(pass, salts); return r; };
 
-test("W11X-U01 CRY-01 server: a plaintext snapshot served to an encrypted client is refused; nothing is merged or pushed", async () => {
+test("W11X-U01 CRY-01 server: a plaintext snapshot served to an encrypted client is refused: nothing is merged, a warning is raised, the sealed copy replaces it", async () => {
   const ring = await unlocked();
   let pushed = null;
   const evil = { async pull() { return { snapshot: snap("attacker", { evil: { id: "evil", title: "Pay attacker", updatedAt: Date.now() + 1e9 } }, { tombstones: { real1: Date.now() + 1e9 } }), etag: 'W/"1"' }; }, async push(b) { pushed = b; return {}; } };
   const local = snap("victim", { real1: { id: "real1", title: "My private task", updatedAt: 1000 } });
-  await assert.rejects(S.runServerSync({ client: evil, local, now: Date.now(), codec: ring }), e => e.code === "plaintext_rejected");
-  assert.strictEqual(pushed, null, "nothing was uploaded");
+  let warned = null; S.setWarningHook(w => { warned = w; });
+  const r = await S.runServerSync({ client: evil, local, now: Date.now(), codec: ring });
+  S.setWarningHook(null);
+  assert.ok(!r.merged.tasks.evil && r.merged.tasks.real1, "nothing of the plain copy is merged");
+  assert.ok(warned && warned.server && warned.files[0].code === "plaintext_rejected", "a visible warning is raised");
+  assert.strictEqual(pushed.format, "trellis-sync-enc", "only a sealed copy was uploaded");
+  const pt = JSON.parse(await S.decryptEnvelope(pushed, ring.getKey(ring.salt)));
+  assert.ok(!pt.tasks.evil && pt.tasks.real1 && !pt.tombstones.real1, "the sealed copy holds only the victim's data");
 });
 
 test("W11X-U02 CRY-01 files provider: a plaintext file in an encrypted folder is skipped, reported, and never reaches the encrypted copy", async () => {
@@ -41,15 +47,19 @@ test("W11X-U02 CRY-01 files provider: a plaintext file in an encrypted folder is
   assert.ok(!pt.tasks.ev && pt.tasks.mine, "the encrypted file holds only the victim's data");
 });
 
-test("W11X-U03 migration: the one sync right after turning encryption on reads the plain data once, then plain data is refused", async () => {
+test("W11X-U03 migration: the sync right after turning encryption on uploads this device's data sealed and never reads the plain server copy", async () => {
   let stored = snap("old", { s1: { id: "s1", title: "from before", updatedAt: 5 } }); let n = 0;
   const client = { async pull() { return { snapshot: JSON.parse(JSON.stringify(stored)), etag: `"${n}"` }; }, async push(b) { stored = b; n++; return {}; } };
   const states = []; const ring = S.Keyring({ on: true, migrate: true, onState: s => states.push(s) }); await ring.unlock("migrating passphrase");
-  const r = await S.runServerSync({ client, local: snap("A", {}), now: Date.now(), codec: ring });
-  assert.ok(r.merged.tasks.s1, "existing plain data was read once"); assert.strictEqual(stored.format, "trellis-sync-enc");
+  let warned = null; S.setWarningHook(w => { warned = w; });
+  const r = await S.runServerSync({ client, local: snap("A", { a1: { id: "a1", title: "mine", updatedAt: 6 } }), now: Date.now(), codec: ring });
+  assert.ok(!r.merged.tasks.s1 && r.merged.tasks.a1, "only this device's own data is migrated (CRY-R2-01)"); assert.strictEqual(stored.format, "trellis-sync-enc");
+  assert.strictEqual(warned, null, "a plain copy is expected on the migrating sync: no warning");
   assert.strictEqual(ring.state().migrate, false, "the migration ended with the encrypted write"); assert.ok(states.length, "state changes are reported for saving");
   stored = snap("attacker", { x: { id: "x", title: "injected", updatedAt: Date.now() } });
-  await assert.rejects(S.runServerSync({ client, local: r.merged, now: Date.now(), codec: ring }), e => e.code === "plaintext_rejected");
+  const r2 = await S.runServerSync({ client, local: r.merged, now: Date.now(), codec: ring });
+  S.setWarningHook(null);
+  assert.ok(!r2.merged.tasks.x && warned && warned.server, "later plain copies are never merged and are warned about");
 });
 
 test("W11X-U04 rollback / replay: an older envelope from the same writer is refused; v1 after v2 is refused; equal is fine", async () => {

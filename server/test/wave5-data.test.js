@@ -28,7 +28,7 @@ describe("W5S-01 quick add uses the user's syntax style (default Mindwtr, like t
   });
 
   test("the synced quickAddMode setting switches the style (Todoist: date → planned, #Project, @label)", async () => {
-    const put = await h.api("PUT", "/v1/data", { body: snap("dev-a", {}, { settings: { quickAddMode: "todoist" }, settingsMeta: { quickAddMode: Date.now() } }) });
+    const put = await h.api("PUT", "/v1/data", { body: snap("dev-a", {}, { settings: { quickAddMode: "todoist" }, settingsMeta: { quickAddMode: FIXED.getTime() } }) });
     assert.equal(put.status, 200);
     const c = await h.api("POST", "/v1/tasks", { body: { input: "Leg day tomorrow at 7am #Gym @fitness" } });
     assert.equal(c.json.title, "Leg day");
@@ -36,7 +36,7 @@ describe("W5S-01 quick add uses the user's syntax style (default Mindwtr, like t
     assert.equal(c.json.due, null);
     assert.deepEqual(c.json.tags, ["fitness"]);
     assert.ok((await h.api("GET", "/v1/projects")).json.projects.some(p => p.name === "Gym" && p.id === c.json.projectId));
-    await h.api("PUT", "/v1/data", { body: snap("dev-a", {}, { settings: { quickAddMode: "mindwtr" }, settingsMeta: { quickAddMode: Date.now() + 10 } }) });
+    await h.api("PUT", "/v1/data", { body: snap("dev-a", {}, { settings: { quickAddMode: "mindwtr" }, settingsMeta: { quickAddMode: FIXED.getTime() + 10 } }) });
   });
 
   test("capture webhook and MCP trellis_capture read the first line with the style; the task stays in the Inbox", async () => {

@@ -228,6 +228,8 @@
   if (typeof TrellisSync !== "undefined" && TrellisSync.setWarningHook) {
     TrellisSync.setWarningHook(info => {
       W.lastSyncWarning = info;
+      // a plain copy on the sync server while encryption is on (red team CRY-R2-01): never merged, replaced by the sealed copy
+      if (info && info.kind === "rejected" && info.server && typeof window.toast === "function") { window.toast(L("syncServerPlain", "The sync server's copy was not encrypted, so it was not used. This device replaced it with its encrypted copy. Turn encryption on with the same passphrase on every device.")); return; }
       if (info && info.kind === "rejected" && typeof window.toast === "function") window.toast(L("syncRejected", "Sync left out {count} sync file(s) that were not encrypted or were older than data already seen. Turn encryption on on every device.", { count: info.files.length }));
     });
   }

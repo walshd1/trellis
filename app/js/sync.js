@@ -71,6 +71,56 @@ const TrellisSync = (() => {
   let JM = null;
   const J = o => { if (!JM || !o || typeof o !== "object") return J0(o); let v = JM.get(o); if (v === undefined) { v = J0(o); JM.set(o, v); } return v; };
   const num = v => (typeof v === "number" && isFinite(v) ? v : 0);
+  /* ---------- future-timestamp clamp (clock skew / hostile writer; mirrors server/src/merge.js clampFuture) ----------
+     With E2E or file sync no server can clamp, so the merge does: every time more than SKEW_MS ahead of now is taken as now
+     (record updatedAt / deletedAt / createdAt / tsdAt, ISO strings too; tombstones; savedAt; settingsMeta; settings
+     tombstones; settings item updatedAt; page block stamps). Unclamped, one far-future time won every merge for ever: a
+     record edit nobody could override, a tombstone that never expired and beat every re-creation, a pinned setting. Both
+     sides are clamped, so a value stored before this check heals at the next merge. */
+  const SKEW_MS = 5 * 60 * 1000;
+  const timeOf = v => (typeof v === "number" ? num(v) : typeof v === "string" && v ? (Date.parse(v) || 0) : 0);
+  const clampTime = (v, now) => (num(v) > now + SKEW_MS ? now : v);
+  /** {key: ms} with values more than SKEW_MS ahead clamped to now (a copy when anything changed, else the same object). */
+  function clampMap(m, now, signed) {
+    if (!m || typeof m !== "object") return m; let copy = null;
+    for (const k of Object.keys(m)) { const v = m[k]; if (typeof v === "number" && Math.abs(v) > now + SKEW_MS) { copy = copy || Object.assign({}, m); copy[k] = signed && v < 0 ? -now : now; } }
+    return copy || m;
+  }
+  const REC_TIMES = ["updatedAt", "deletedAt", "createdAt", "tsdAt"];
+  function clampRecord(r, now) {
+    if (!r || typeof r !== "object") return r; let o = null;
+    for (const k of REC_TIMES) if (timeOf(r[k]) > now + SKEW_MS) { o = o || Object.assign({}, r); o[k] = now; }
+    if (r.blk && typeof r.blk === "object") { const b = clampMap(r.blk, now, true); if (b !== r.blk) { o = o || Object.assign({}, r); o.blk = b; } }
+    return o || r;
+  }
+  function clampSetting(v, now) {
+    const item = x => (x && typeof x === "object" && !Array.isArray(x) && num(x.updatedAt) > now + SKEW_MS ? Object.assign({}, x, { updatedAt: now }) : x);
+    if (Array.isArray(v)) { let ch = false; const o = v.map(x => { const y = item(x); if (y !== x) ch = true; return y; }); return ch ? o : v; }
+    if (v && typeof v === "object") { let o = null; for (const k of Object.keys(v)) { const y = item(v[k]); if (y !== v[k]) { o = o || Object.assign({}, v); o[k] = y; } } return o || v; }
+    return v;
+  }
+  /** Copy of a snapshot with every time more than SKEW_MS in the future clamped to now (copy-on-write; input untouched). */
+  function clampFuture(snap, now) {
+    if (!snap || typeof snap !== "object") return snap;
+    const out = Object.assign({}, snap);
+    for (const col of ["tasks", "projects", "pages"]) {
+      const c = snap[col]; if (!c || typeof c !== "object") continue; let copy = null;
+      for (const id of Object.keys(c)) { const r = clampRecord(c[id], now); if (r !== c[id]) { copy = copy || Object.assign({}, c); copy[id] = r; } }
+      if (copy) out[col] = copy;
+    }
+    if (num(snap.savedAt) > now + SKEW_MS) out.savedAt = now;
+    if (snap.tombstones && typeof snap.tombstones === "object") out.tombstones = clampMap(snap.tombstones, now);
+    if (snap.settingsMeta && typeof snap.settingsMeta === "object") out.settingsMeta = clampMap(snap.settingsMeta, now);
+    if (snap.settingsTombstones && typeof snap.settingsTombstones === "object") {
+      let copy = null; for (const k of Object.keys(snap.settingsTombstones)) { const m = clampMap(snap.settingsTombstones[k], now); if (m !== snap.settingsTombstones[k]) { copy = copy || Object.assign({}, snap.settingsTombstones); copy[k] = m; } }
+      if (copy) out.settingsTombstones = copy;
+    }
+    if (snap.settings && typeof snap.settings === "object") {
+      let copy = null; for (const k of Object.keys(snap.settings)) { if (DATE_KEYS[k]) continue; const v = clampSetting(snap.settings[k], now); if (v !== snap.settings[k]) { copy = copy || Object.assign({}, snap.settings); copy[k] = v; } }
+      if (copy) out.settings = copy;
+    }
+    return out;
+  }
 
   /* ---------- settings items ---------- */
   function itemsOf(key, val) {
@@ -112,7 +162,7 @@ const TrellisSync = (() => {
       if (stombs[k]) ids.forEach(id => { if (stombs[k][id] && stombs[k][id] < stamp) delete stombs[k][id]; });
       settingsMeta[k] = stamp; track[k] = { hash: h, stamp, ids };
     });
-    const tombstones = {}; Object.entries(meta.tombstones || {}).forEach(([id, ts]) => { if (now - ts <= TTL) tombstones[id] = ts; });
+    const tombstones = {}; Object.entries(meta.tombstones || {}).forEach(([id, ts]) => { ts = clampTime(ts, now); if (now - ts <= TTL) tombstones[id] = ts; }); // far-future tombstones heal (clampFuture)
     pruneSettingsTombs(stombs, now);
     const snapshot = { format: FORMAT, version: VERSION, deviceId: meta.deviceId || "unknown", deviceName: meta.deviceName || "", savedAt: now,
       tasks: clone(state.tasks || {}), projects: clone(state.projects || {}), pages: clone(state.pages || {}), tombstones, settings, settingsMeta, settingsTombstones: stombs };
@@ -270,6 +320,7 @@ const TrellisSync = (() => {
   function mergeSnapshotsImpl(a, b, opts) {
     const now = opts.now || Date.now(); const since = opts.since;
     dropProtoKeys(a); dropProtoKeys(b);
+    a = clampFuture(a, now); b = clampFuture(b, now); // no time more than SKEW_MS ahead wins (see clampFuture)
     a = Object.assign({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, a || {});
     b = Object.assign({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, b || {});
     const out = { format: FORMAT, version: VERSION, deviceId: a.deviceId || b.deviceId, deviceName: a.deviceName || "", savedAt: Math.max(num(a.savedAt), num(b.savedAt)),
@@ -374,14 +425,25 @@ const TrellisSync = (() => {
        ENC_ITER and ENC_ITER_MAX; anything else is refused) → AES-256-GCM. The passphrase is never stored or synced; a Keyring
        keeps derived keys per salt (and iteration count, "salt#iterations" when it differs from ours) in memory, and only if
        the user asks, on this device. A wrong passphrase fails AES-GCM authentication → {code:"bad_passphrase"}.
-     Integrity of the sync stream (red team CRY-01):
-       - with encryption on, a plaintext snapshot from the server or a sync folder is refused ({code:"plaintext_rejected"};
-         file sync skips such files and lists them) — except during the one sync right after encryption was turned on
-         (cfg.migrate), which reads the existing plain data once and writes it back encrypted;
-       - rollback / replay: the keyring remembers the highest ctr seen per writing device and refuses an older envelope
-         ({code:"rollback"}); once a v2 envelope was seen, a v1 envelope (no counter) is refused the same way;
+     Integrity of the sync stream (red team CRY-01, round 2 CRY-R2-01/02/03):
+       - with encryption on, a plaintext snapshot from the server or a sync folder is never merged ({code:"plaintext_rejected"}),
+         not even on the first sync after encryption was turned on. The data this device had before encryption is its own
+         local state, which every sync uploads anyway, so nothing needs reading from the server: server sync drops a plain
+         server copy and replaces it with this device's sealed copy (a visible warning unless this is the first sync after
+         turning encryption on, cfg.migrate, when a plain copy is expected); file sync skips plain files and lists them.
+         Other devices keep their own data and add it when they turn encryption on with the same passphrase (they read the
+         sealed copy, merge their local state and write it back sealed); another device's plaintext is never merged;
+       - rollback / replay: the keyring remembers the highest ctr seen per writing device, and the IV of the envelope that
+         carried it, and refuses an older envelope, or a different envelope with the same counter ({code:"rollback"}); once a
+         v2 envelope was seen, a v1 envelope (no counter) is refused the same way. This state survives turning encryption
+         off and on again (the salt is kept), so an old sealed copy can't be replayed after re-enabling;
        - v1 envelopes (no associated data, no meta) still decrypt until then, so older data keeps opening.
+     Salt (CRY-R2-03): a device writes with its own random salt until it has opened an envelope under another salt, which
+       proves the salt came from a device that knows the passphrase (the server can't make one); then, if it has not written
+       yet, it joins that salt so the library keeps one salt and one key. The joined salt is only saved on the device once
+       a write under it succeeded (committed()); a salt the server merely names is only used to try to read.
      Size (CRY-03): sync texts over maxSyncBytes() (50 MB; TrellisSync.setMaxBytes) are refused before parsing ({code:"too_large"}). */
+  const PLAIN_REJECTED = "Sync encryption is on, but this sync data was not encrypted, so it was not used: it may have been written by a device without encryption, or replaced by someone with access to the server or folder. This device writes its own encrypted copy instead. Turn encryption on with the same passphrase on every device.";
   const ENC_FORMAT = "trellis-sync-enc", ENC_ITER = 310000, ENC_ITER_MAX = 10000000, ENC_V = 2, PT2 = "TRELLIS-ENC2\n";
   let MAX_SYNC_BYTES = 50 * 1024 * 1024; const MAX_RECORDS = 200000;
   const maxSyncBytes = () => MAX_SYNC_BYTES;
@@ -429,6 +491,46 @@ const TrellisSync = (() => {
   async function decryptEnvelope(env, key) { return (await openEnvelope(env, key)).text; }
   const exportKey = async key => toB64(await subtle().exportKey("raw", key));
   const importKey = b64 => subtle().importKey("raw", fromB64(b64), { name: "AES-GCM" }, true, ["encrypt", "decrypt"]);
+  /* ---------- attachment blobs under sync encryption (red team CRY-R2-04) ----------
+     With encryption on, a large attachment goes to the sync server's blob store sealed: body = "TRB1" + iv(12) + AES-256-GCM
+     ciphertext (associated data "TRB1"). The keys come from the sync key of the salt in use, through HKDF-SHA256 (separate
+     infos for the cipher key and the IV key), so a blob opens on every device that holds the sync key. The IV is
+     HMAC-SHA256(ivKey, file)[0..12] (deterministic, SIV style): the same file under the same key gives the same blob, so the
+     server still stores it once, and different files never share an IV. The blob's name is the SHA-256 of that body, so
+     the server's hash check still works but tells it nothing about the file (no known-file oracle). The attachment record
+     carries {blob: <sha256 of body>, blobEnc: {v: 1, salt}} inside the sealed snapshot. */
+  const BLOB_MAGIC = "TRB1"; const blobKeyCache = new WeakMap();
+  async function blobKeys(syncKey) {
+    if (blobKeyCache.has(syncKey)) return blobKeyCache.get(syncKey);
+    const raw = await subtle().exportKey("raw", syncKey);
+    const base = await subtle().importKey("raw", raw, "HKDF", false, ["deriveKey"]);
+    const hk = info => ({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: new TextEncoder().encode(info) });
+    const out = {
+      enc: await subtle().deriveKey(hk("trellis-blob-enc-v1"), base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]),
+      iv: await subtle().deriveKey(hk("trellis-blob-iv-v1"), base, { name: "HMAC", hash: "SHA-256", length: 256 }, false, ["sign"]),
+    };
+    blobKeyCache.set(syncKey, out); return out;
+  }
+  const blobBytes = b => (b instanceof Uint8Array ? b : b instanceof ArrayBuffer ? new Uint8Array(b) : ArrayBuffer.isView(b) ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : null);
+  /** Seal a file's bytes with the sync key → Uint8Array body for the blob store. */
+  async function sealBlob(bytes, syncKey) {
+    const pt = blobBytes(bytes); if (!pt) throw { code: "bad_file", message: "Not a file." };
+    const k = await blobKeys(syncKey); const magic = new TextEncoder().encode(BLOB_MAGIC);
+    const iv = new Uint8Array(await subtle().sign("HMAC", k.iv, pt)).slice(0, 12);
+    const ct = new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: magic }, k.enc, pt));
+    const out = new Uint8Array(magic.length + iv.length + ct.length); out.set(magic, 0); out.set(iv, magic.length); out.set(ct, magic.length + iv.length);
+    return out;
+  }
+  /** Open a sealed blob body → Uint8Array of the file. {code:"bad_file"} when it isn't one or doesn't authenticate. */
+  async function openBlob(bytes, syncKey) {
+    const b = blobBytes(bytes); const magic = new TextEncoder().encode(BLOB_MAGIC);
+    if (!b || b.length < magic.length + 12 + 16 || String.fromCharCode(...b.subarray(0, magic.length)) !== BLOB_MAGIC) throw { code: "bad_file", message: "The file from the sync server isn't an encrypted Trellis file." };
+    const k = await blobKeys(syncKey);
+    try { return new Uint8Array(await subtle().decrypt({ name: "AES-GCM", iv: b.slice(magic.length, magic.length + 12), additionalData: magic }, k.enc, b.subarray(magic.length + 12))); }
+    catch (e) { throw { code: "bad_file", message: "The file from the sync server couldn't be decrypted: it was changed, or needs another sync passphrase." }; }
+  }
+  /** SHA-256 hex of bytes (the blob store's name for a body). */
+  async function sha256Hex(bytes) { const h = new Uint8Array(await subtle().digest("SHA-256", blobBytes(bytes))); let o = ""; for (const x of h) o += x.toString(16).padStart(2, "0"); return o; }
   /** A codec turns sync text into what's stored (encode) and back (decode). PLAIN passes text through but refuses envelopes. */
   const PLAIN = {
     on: false,
@@ -438,7 +540,7 @@ const TrellisSync = (() => {
       const env = asEnvelope(text); if (env) throw { code: "needs_passphrase", salts: [env.salt], encryptedOff: true, message: "The sync data is encrypted. Turn on sync encryption and enter the passphrase." }; return text;
     },
   };
-  /** Keyring codec: cfg {on, salt, iterations, ctr, seen, seenV2, migrate, writePlain, onState}. Keys are CryptoKeys per key
+  /** Keyring codec: cfg {on, salt, iterations, ctr, seen, seenIv, seenV2, migrate, fresh, writePlain, onState}. Keys are CryptoKeys per key
       id (salt, or "salt#iterations" for another iteration count); the passphrase only passes through unlock(). */
   function Keyring(cfg = {}) {
     const keys = new Map();
@@ -446,28 +548,42 @@ const TrellisSync = (() => {
     const keyId = (salt, it) => (!it || it === ownIter() ? salt : salt + "#" + it);
     const splitId = id => { const s = String(id); const i = s.indexOf("#"); return i < 0 ? [s, null] : [s.slice(0, i), iterOf(Number(s.slice(i + 1)))]; };
     const changed = () => { try { if (typeof cfg.onState === "function") cfg.onState(kr.state()); } catch (e) { /* never fail a sync */ } };
+    /* CRY-R2-03: join the salt of an envelope that opened (only a passphrase holder can make one) while nothing was written
+       under ours yet; saved once a write under it succeeds (committed). */
+    const joinable = (env, id) => cfg.fresh && !cfg.adopted && env.salt && env.salt !== cfg.salt && id === env.salt;
+    const adopt = salt => { cfg.prevSalt = cfg.salt; cfg.salt = salt; cfg.adopted = true; };
     const rollback = (dev, v1) => ({ code: "rollback", device: dev || null, message: v1 ? "The sync data is an older, unprotected copy (or a Trellis version too old to sync with this one): it was not used. Update Trellis on every device, then sync again." : "The sync data is older than data this device has already seen, so it may have been rolled back or replayed: it was not used. Sync from a device that has your latest data." });
     const kr = {
       get on() { return !!cfg.on; }, get salt() { return cfg.salt || null; }, get iterations() { return ownIter(); },
+      /** The salt to save on this device: a joined salt (CRY-R2-03) only once a write under it succeeded. */
+      get savedSalt() { return (cfg.adopted ? cfg.prevSalt : cfg.salt) || null; },
       configure(c) { cfg = Object.assign({}, cfg, c); return kr; },
       hasKey(salt = cfg.salt) { return !!salt && keys.has(salt); },
       salts() { return [...keys.keys()]; },
       setKey(salt, key) { keys.set(salt, key); },
       getKey(salt) { return keys.get(salt) || null; },
       forget(salt) { if (salt) keys.delete(salt); else keys.clear(); },
-      /** Replay-protection state to persist on this device: {ctr, seen: {deviceId: ctr}, seenV2, migrate}. */
-      state() { return { ctr: cfg.ctr || 0, seen: Object.assign({}, cfg.seen || {}), seenV2: !!cfg.seenV2, migrate: !!cfg.migrate }; },
-      /** Derive keys for our salt and any other key ids the sync data uses. Adopts the first remote salt when we have none yet. */
+      /** Replay-protection state to persist on this device: {ctr, seen: {deviceId: ctr}, seenIv: {deviceId: iv}, seenV2,
+          migrate, fresh} (fresh: nothing written under the saved salt yet, so it may still join the library's salt). */
+      state() { return { ctr: cfg.ctr || 0, seen: Object.assign({}, cfg.seen || {}), seenIv: Object.assign({}, cfg.seenIv || {}), seenV2: !!cfg.seenV2, migrate: !!cfg.migrate, fresh: !!(cfg.adopted || cfg.fresh) }; },
+      /** Derive keys for our salt and for the other key ids the sync data names. Without a salt of our own we make a random
+          one; salts named by the sync data are only read with (a salt is joined after an envelope opened with it, CRY-R2-03). */
       async unlock(passphrase, salts = []) {
-        const plain = salts.map(s => splitId(s)[0]);
-        if (!cfg.salt) { cfg.salt = plain[0] || newSalt(); cfg.fresh = !salts.length; }
-        else if (cfg.fresh && salts.length && !plain.includes(cfg.salt)) { keys.delete(cfg.salt); cfg.salt = plain[0]; cfg.fresh = false; } // nothing written with our new salt yet: join the existing one
+        if (!cfg.salt) { cfg.salt = newSalt(); cfg.fresh = true; cfg.adopted = false; cfg.prevSalt = null; changed(); }
         const want = [...new Set([cfg.salt, ...salts])];
         for (const id of want) { const [s, it] = splitId(id); keys.set(id, await deriveKey(passphrase, s, it || ownIter())); }
         return cfg.salt;
       },
-      /** The encrypted copy was written: the one-time migration of plain data (cfg.migrate) is over. */
-      committed() { if (cfg.migrate && cfg.on && !cfg.writePlain) { cfg.migrate = false; changed(); } },
+      /** The first pull after turning encryption on is over (a plain server copy was expected then; later it is warned about). */
+      endMigration() { if (cfg.migrate) { cfg.migrate = false; changed(); } },
+      /** The encrypted copy was written: the migration is over, and a joined salt is now this device's salt (saved). */
+      committed() {
+        if (!cfg.on || cfg.writePlain) return;
+        let ch = false;
+        if (cfg.migrate) { cfg.migrate = false; ch = true; }
+        if (cfg.adopted) { if (cfg.prevSalt && cfg.prevSalt !== cfg.salt) keys.delete(cfg.prevSalt); cfg.adopted = false; cfg.prevSalt = null; ch = true; }
+        if (ch) changed();
+      },
       /** meta: {deviceId, savedAt} of the snapshot being written (sealed inside the envelope with a fresh counter). */
       async encode(text, meta = {}) {
         if (!cfg.on) return text;
@@ -477,16 +593,18 @@ const TrellisSync = (() => {
         cfg.fresh = false;
         const ctr = Math.max((Number(cfg.ctr) || 0) + 1, Date.now()); const dev = meta && typeof meta.deviceId === "string" ? meta.deviceId : null;
         cfg.ctr = ctr; cfg.seenV2 = true; // cfg.migrate ends in committed(), once the encrypted copy was written
-        if (dev) cfg.seen = Object.assign({}, cfg.seen, { [dev]: ctr });
+        const env = await encryptText(text, key, cfg.salt, ownIter(), { deviceId: dev, savedAt: meta && meta.savedAt != null ? meta.savedAt : null, ctr });
+        if (dev) { cfg.seen = Object.assign({}, cfg.seen, { [dev]: ctr }); cfg.seenIv = Object.assign({}, cfg.seenIv, { [dev]: env.iv }); }
         changed();
-        return JSON.stringify(await encryptText(text, key, cfg.salt, ownIter(), { deviceId: dev, savedAt: meta && meta.savedAt != null ? meta.savedAt : null, ctr }));
+        return JSON.stringify(env);
       },
       async decode(text) {
         if (typeof text === "string" && text.length > MAX_SYNC_BYTES) throw tooLarge(text.length);
         const env = asEnvelope(text);
         if (!env) {
-          if (cfg.on && !cfg.migrate && !cfg.writePlain) throw { code: "plaintext_rejected", message: "Sync encryption is on, but the sync data was not encrypted, so it was not used: it may have been replaced by someone with access to the server or folder. Sync again from a device with encryption on, or turn encryption off and on again on this device to encrypt the existing data." };
-          return text; // encryption off, or the one sync that encrypts existing plain data
+          // CRY-R2-01: never merged while encryption is on, not even on the first sync after turning it on (migrating)
+          if (cfg.on && !cfg.writePlain) throw { code: "plaintext_rejected", migrating: !!cfg.migrate, message: PLAIN_REJECTED };
+          return text; // encryption off, or turning it off (writePlain: read with the key, write plain)
         }
         if (!cfg.on) return PLAIN.decode(text);
         const it = env.v === 1 ? (env.kdf && env.kdf.iterations != null ? iterOf(env.kdf.iterations) : ENC_ITER) : iterOf(env.kdf && env.kdf.iterations);
@@ -495,13 +613,16 @@ const TrellisSync = (() => {
         const key = keys.get(id);
         if (!key) throw { code: "needs_passphrase", salts: [id], message: "Enter the sync passphrase to open the encrypted sync data." };
         const o = await openEnvelope(env, key);
-        if (o.v === 1) { if (cfg.seenV2) throw rollback(null, true); return o.text; }
+        if (o.v === 1) { if (cfg.seenV2) throw rollback(null, true); if (joinable(env, id)) { adopt(env.salt); changed(); } return o.text; }
         const dev = typeof o.meta.deviceId === "string" ? o.meta.deviceId : ""; const c = Number(o.meta.ctr) || 0;
-        const seen = cfg.seen || {};
-        if (dev && (Number(seen[dev]) || 0) > c) throw rollback(dev, false);
+        const seen = cfg.seen || {}, seenIv = cfg.seenIv || {}; const prev = Number(seen[dev]) || 0;
+        if (dev && prev > c) throw rollback(dev, false);
+        // CRY-R2-02: the same counter on a different envelope (another IV) is a replay or a forked writer, never the copy we saw
+        if (dev && c && prev === c && seenIv[dev] && seenIv[dev] !== env.iv) throw rollback(dev, false);
         let ch = false;
         if (!cfg.seenV2) { cfg.seenV2 = true; ch = true; }
-        if (dev && c > (Number(seen[dev]) || 0)) { cfg.seen = Object.assign({}, seen, { [dev]: c }); ch = true; }
+        if (dev && c && (c > prev || !seenIv[dev])) { cfg.seen = Object.assign({}, seen, { [dev]: c }); cfg.seenIv = Object.assign({}, seenIv, { [dev]: env.iv }); ch = true; }
+        if (joinable(env, id)) { adopt(env.salt); ch = true; }
         if (ch) changed();
         return o.text;
       },
@@ -526,15 +647,25 @@ const TrellisSync = (() => {
 
   /* ---------- server sync with client-side merge (used when encryption is on) ----------
      client: {pull() → {snapshot, etag}, push(body, {ifMatch})}. Pull, decrypt, merge locally, encrypt, push with If-Match;
-     a 412 (someone wrote in between) retries from the pull. */
+     a 412 (someone wrote in between) retries from the pull.
+     A plain server copy while encryption is on (CRY-R2-01) is never merged: this device's sealed copy replaces it (If-Match
+     guarded). That is expected on the first sync after turning encryption on (codec.state().migrate); any later time it
+     means a device without encryption or someone with access to the server wrote it, so a warning is raised. */
   async function runServerSync({ client, local, since, now = Date.now(), codec = activeCodec, retries = 2 }) {
     codec = codec || PLAIN;
+    const migrating = !!(codec.on && typeof codec.state === "function" && codec.state().migrate);
     for (let attempt = 0; ; attempt++) {
       const { snapshot: remote, etag } = (await client.pull()) || {};
       let remoteSnap = null;
       if (remote && (isEnvelope(remote) || (remote.tasks && Object.keys(remote.tasks).length) || (remote.projects && Object.keys(remote.projects).length) || (remote.pages && Object.keys(remote.pages).length) || remote.settings && Object.keys(remote.settings).length)) {
-        remoteSnap = parseSnapshot(await codec.decode(isEnvelope(remote) ? JSON.stringify(remote) : JSON.stringify(Object.assign({ format: FORMAT, version: VERSION }, remote))));
+        try { remoteSnap = parseSnapshot(await codec.decode(isEnvelope(remote) ? JSON.stringify(remote) : JSON.stringify(Object.assign({ format: FORMAT, version: VERSION }, remote)))); }
+        catch (e) {
+          if (!(e && e.code === "plaintext_rejected")) throw e;
+          remoteSnap = null; // overwritten by the sealed push below; nothing of it is merged
+          if (!migrating && typeof warnHook === "function") { try { warnHook({ kind: "rejected", server: true, files: [{ name: "server", code: e.code, message: e.message }] }); } catch (x) { /* UI only */ } }
+        }
       }
+      if (typeof codec.endMigration === "function") codec.endMigration();
       let merged = local, conflicts = 0, conflictIds = [];
       if (remoteSnap) { const m = mergeSnapshots(local, remoteSnap, { now, since }); merged = m.snapshot; conflicts = m.stats.conflicts; conflictIds = m.stats.conflictIds; }
       merged = Object.assign({}, merged, { deviceId: local.deviceId, deviceName: local.deviceName || "", savedAt: now });
@@ -554,6 +685,7 @@ const TrellisSync = (() => {
     const ownName = fileName(deviceId);
     const own = files.filter(f => f.name === ownName).sort((x, y) => String(y.modifiedTime || "").localeCompare(String(x.modifiedTime || "")));
     let merged = local; let conflicts = 0; const conflictIds = []; const devices = []; const skipped = []; const rejected = []; const needSalts = [];
+    const migrating = !!(codec.on && typeof codec.state === "function" && codec.state().migrate); // this device's own plain file is expected then
     for (const f of files) {
       let snap;
       try { snap = parseSnapshot(await codec.decode(await transport.read(f.id))); }
@@ -561,20 +693,21 @@ const TrellisSync = (() => {
         if (e && e.code === "needs_passphrase") { (e.salts || []).forEach(x => { if (!needSalts.includes(x)) needSalts.push(x); }); continue; }
         if (e && (e.code === "bad_file" || e.code === "too_large")) { skipped.push(f.name); continue; }
         // encryption on (wave 11, CRY-01): a plain file, or an envelope older than one already seen, is never merged
-        if (e && (e.code === "plaintext_rejected" || e.code === "rollback")) { skipped.push(f.name); rejected.push({ name: f.name, code: e.code, message: e.message }); continue; }
+        if (e && (e.code === "plaintext_rejected" || e.code === "rollback")) { skipped.push(f.name); if (!(migrating && e.code === "plaintext_rejected" && f.name === ownName)) rejected.push({ name: f.name, code: e.code, message: e.message }); continue; }
         throw e;
       }
       const r = mergeSnapshots(merged, snap, { now, since });
       merged = r.snapshot; conflicts += r.stats.conflicts; conflictIds.push(...r.stats.conflictIds);
-      if (snap.deviceId !== deviceId) devices.push({ deviceId: snap.deviceId, deviceName: snap.deviceName || "", savedAt: snap.savedAt || null, modifiedTime: f.modifiedTime || null });
+      if (snap.deviceId !== deviceId) devices.push({ deviceId: snap.deviceId, deviceName: snap.deviceName || "", savedAt: snap.savedAt != null && num(snap.savedAt) <= now + SKEW_MS ? snap.savedAt : null, modifiedTime: f.modifiedTime || null });
     }
     if (needSalts.length) throw { code: "needs_passphrase", salts: needSalts, message: "The sync files are encrypted. Enter the sync passphrase." }; // write nothing we can't merge
+    if (typeof codec.endMigration === "function") codec.endMigration();
     if (rejected.length && typeof warnHook === "function") { try { warnHook({ kind: "rejected", files: rejected.slice() }); } catch (e) { /* UI only */ } } // visible warning (js/wave11-sec.js)
     merged = Object.assign({}, merged, { deviceId, deviceName: local.deviceName || "", savedAt: now });
     const fileId = await transport.write(ownName, await codec.encode(JSON.stringify(merged), { deviceId, savedAt: now }), own[0] ? own[0].id : undefined);
     if (typeof codec.committed === "function") codec.committed();
     for (const f of own.slice(1)) { if (f.id !== fileId) { try { await transport.remove(f.id); } catch (e) {} } }
-    const byDev = new Map(); devices.forEach(d => { const p = byDev.get(d.deviceId); if (!p || num(d.savedAt) > num(p.savedAt)) byDev.set(d.deviceId, d); });
+    const byDev = new Map(); devices.forEach(d => { const p = byDev.get(d.deviceId); if (!p || num(d.savedAt) > num(p.savedAt)) byDev.set(d.deviceId, d); }); // far-future savedAt was dropped above: it never wins
     return { merged, stats: Object.assign(diffStats(local, merged), { conflicts, conflictIds }), devices: [...byDev.values()], skipped, rejected, fileId };
   }
 
@@ -712,7 +845,7 @@ const TrellisSync = (() => {
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
     pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     runFileSync, runServerSync, runProvider, MemoryTransport,
-    ENC_FORMAT, ENC_ITER, ENC_ITER_MAX, ENC_V, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
+    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_MAX, ENC_V, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
     providers, registerSyncProvider };
 })();
 const SYNC_PROVIDERS = TrellisSync.providers;
@@ -793,8 +926,10 @@ registerSyncProvider({
 const SyncEnc = (() => {
   const M = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : null);
   const saved = () => (M() && M().get("syncEnc", null)) || {};
-  // replay-protection state (ctr, seen, seenV2, migrate: wave 11) is kept with the rest and saved whenever it changes
-  const ring = TrellisSync.Keyring({ on: !!saved().on, salt: saved().salt || null, iterations: saved().iterations || TrellisSync.ENC_ITER, ctr: saved().ctr || 0, seen: saved().seen || {}, seenV2: !!saved().seenV2, migrate: !!saved().migrate, onState: () => persist() });
+  // replay-protection state (ctr, seen, seenIv, seenV2, migrate, fresh: wave 11 + red team round 2) is kept with the rest and
+  // saved whenever it changes. The salt saved is ring.savedSalt: a salt joined from the sync data only once a write under it
+  // succeeded (CRY-R2-03). Turning encryption off keeps the salt and the replay state (CRY-R2-01).
+  const ring = TrellisSync.Keyring({ on: !!saved().on, salt: saved().salt || null, iterations: saved().iterations || TrellisSync.ENC_ITER, ctr: saved().ctr || 0, seen: saved().seen || {}, seenIv: saved().seenIv || {}, seenV2: !!saved().seenV2, migrate: !!saved().migrate, fresh: !!saved().fresh, onState: () => persist() });
   TrellisSync.setCodec(ring);
   let remember = !!saved().remember; let pending = [];
   const loaded = (async () => {
@@ -802,7 +937,7 @@ const SyncEnc = (() => {
     const keys = M() && M().get("syncEncKeys", null);
     if (keys && typeof keys === "object") for (const [salt, raw] of Object.entries(keys)) { try { ring.setKey(salt, await TrellisSync.importKey(raw)); } catch (e) {} }
   })();
-  function persist() { if (M()) M().set("syncEnc", Object.assign({ on: ring.on, salt: ring.salt, iterations: ring.iterations, remember }, ring.state())); if (remember) storeKeys(); }
+  function persist() { if (M()) M().set("syncEnc", Object.assign({ on: ring.on, salt: ring.savedSalt, iterations: ring.iterations, remember }, ring.state())); if (remember) storeKeys(); }
   async function storeKeys() {
     if (!M()) return; const out = {};
     for (const s of ring.salts()) { try { out[s] = await TrellisSync.exportKey(ring.getKey(s)); } catch (e) {} }
@@ -834,7 +969,8 @@ const SyncEnc = (() => {
     /** Turn encryption on (keys derived now; the next sync writes encrypted data). */
     async enable(passphrase, opts = {}) {
       if (!passphrase || String(passphrase).length < 8) throw { code: "weak_passphrase", message: "Use a passphrase of at least 8 characters." };
-      // turning it on (not re-entering it): the next sync may read the existing plain data once and writes it back encrypted
+      // turning it on (not re-entering it): the next sync uploads this device's data sealed and replaces a plain server copy
+      // without a warning; plain data from the server is never read (CRY-R2-01)
       ring.configure({ on: true, writePlain: false, migrate: !ring.on || !!ring.state().migrate }); remember = !!opts.remember;
       if (opts.derive !== false) await ring.unlock(passphrase, pending);
       persist(); return true;
@@ -844,7 +980,9 @@ const SyncEnc = (() => {
     /** Turn encryption off. With `rewrite` (a function running one sync) the data is read with the key and written back plain first. */
     async disable(rewrite) {
       if (rewrite && ring.on) { ring.configure({ writePlain: true }); try { await rewrite(); } finally { ring.configure({ writePlain: false }); } }
-      ring.configure({ on: false, salt: null, fresh: false, migrate: false, seen: {}, seenV2: false, ctr: 0 }); ring.forget(); remember = false; pending = [];
+      // the salt and the replay state stay (CRY-R2-01): turning encryption on again with the same passphrase gives the same
+      // key, and an old sealed copy from before can't be replayed then; only the keys are dropped
+      ring.configure({ on: false, salt: ring.savedSalt, adopted: false, prevSalt: null, migrate: false }); ring.forget(); remember = false; pending = [];
       if (M()) M().set("syncEncKeys", null); persist();
     },
     lock() { ring.forget(); if (M()) M().set("syncEncKeys", null); remember = false; persist(); },
@@ -856,7 +994,7 @@ const SyncEnc = (() => {
       if (!newPassphrase || String(newPassphrase).length < 8) throw { code: "weak_passphrase", message: "Use a passphrase of at least 8 characters." };
       const salt = TrellisSync.newSalt();
       ring.setKey(salt, await TrellisSync.deriveKey(newPassphrase, salt, ring.iterations));
-      ring.configure({ salt, fresh: false }); persist(); return salt;
+      ring.configure({ salt, fresh: false, adopted: false, prevSalt: null }); persist(); return salt;
     },
   };
 })();
