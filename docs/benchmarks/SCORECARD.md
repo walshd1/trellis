@@ -15,7 +15,7 @@
 | Things 3 | 70 | **88.2%** | 91.9% | 91.0% | 60.0% | [FULL-THINGS](FULL-THINGS.md) |
 | Zettelkasten tools | 135 | **77.6%** | 83.2% | 62.8% | — | [FULL-ZETTELKASTEN](FULL-ZETTELKASTEN.md) |
 
-Builder claims re-tested in round 9: 40 confirmed, 2 rejected (Zettelkasten #86 citations on export — Markdown only, two styles; #109 Obsidian attachments over 2 MB not imported). All round-8 bugs confirmed fixed (SSRF incl. DNS rebinding, PWA cache, PWA Web Push, server push reminders, restore of pages/notes, link rename, Ctrl+K).
+Builder claims re-tested in round 9: 39 confirmed, 2 rejected (Zettelkasten #86 citations on export — Markdown only, two styles; #109 Obsidian attachments over 2 MB not imported). All round-8 bugs confirmed fixed (SSRF incl. DNS rebinding, PWA cache, PWA Web Push, server push reminders, restore of pages/notes, link rename, Ctrl+K).
 
 Dips: AppFlowy and the Zettelkasten checklist gained new rows that are gaps (AppFlowy on round-8 rows: 96.3%, unchanged). OmniFocus, Things and Mindwtr dropped from one regression — subscribed calendars vanished after a reload (start-up now waits for the language file) — fixed in `c6fb0c8` with a regression test. Vikunja dropped because the new secret redactor masked the "copy your new API token" banner.
 
