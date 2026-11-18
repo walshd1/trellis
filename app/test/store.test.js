@@ -130,4 +130,27 @@ ok("ST-10 a PERSIST listener that throws stops the change set and reaches the wr
   assert.deepStrictEqual(seen, [], "the observers did not run for a failed write");
 });
 
+ok("ST-11 place / put {place}: placed without a write or without updatedAt (step 1.7)", Store => {
+  const S = { tasks: {} }; Store.bind(() => S);
+  const got = []; Store.on("change", cs => got.push(cs.ops[0]));
+  const a = { id: "a", updatedAt: 1 }; Store.place("tasks", a);
+  assert.strictEqual(S.tasks.a, a); assert.strictEqual(got.length, 0, "place writes nothing");
+  const b = { id: "b", updatedAt: 1 }; Store.put("tasks", b, { touch: false, place: true });
+  assert.strictEqual(S.tasks.b, b); assert.strictEqual(b.updatedAt, 1); assert.strictEqual(got[0].touch, false);
+});
+
+ok("ST-12 replaceAll: collections replaced, interceptors see kind replace, one change set of stored ops (step 1.7)", Store => {
+  const S = { tasks: { old: {} }, projects: {}, pages: {}, settings: { a: 1 } }; Store.bind(() => S);
+  const seen = [], got = [];
+  Store.intercept(op => seen.push(op.kind + ":" + op.coll));
+  Store.on("change", cs => got.push(cs));
+  const tasks = { x: { id: "x" } }, settings = { b: 2 };
+  Store.replaceAll({ tasks, settings, projects: null }, { origin: "restore" });
+  assert.strictEqual(S.tasks, tasks); assert.strictEqual(S.settings, settings); assert.deepStrictEqual(S.projects, {}, "null leaves a collection alone");
+  assert.deepStrictEqual(seen, ["replace:settings", "replace:tasks"]);
+  assert.strictEqual(got.length, 1); assert.strictEqual(got[0].origin, "restore");
+  assert.deepStrictEqual(got[0].ops.map(o => [o.coll, o.kind, o.stored, o.id]), [["settings", "replace", true, undefined], ["tasks", "replace", true, undefined]]);
+  assert.strictEqual(Store.stats.replaces, 2);
+});
+
 console.log(`store.test.js: ${n} checks passed`);

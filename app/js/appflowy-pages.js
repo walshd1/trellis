@@ -40,7 +40,7 @@ const AppflowyPages = (() => {
      1. DATA
      ====================================================================== */
   const w9p = () => (window.W9P && typeof W9P.flush === "function" ? W9P : null);
-  const map = () => { if (w9p()) W9P.migrateIfNeeded(); if (!S.pages || typeof S.pages !== "object") S.pages = {}; return S.pages; }; // wave 9: S.pages (js/wave9-pages.js)
+  const map = () => { if (w9p()) W9P.migrateIfNeeded(); if (!S.pages || typeof S.pages !== "object") Store.replaceAll({ pages: {} }); return S.pages; }; // wave 9: S.pages (js/wave9-pages.js)
   const ensureMap = map;
   const vals = () => (typeof ownRecords === "function" ? ownRecords(map()) : Object.values(map())); // every workspace (others' pages are non-enumerable)
   const get = id => (id && Object.prototype.hasOwnProperty.call(map(), id) ? map()[id] : null);

@@ -447,7 +447,7 @@ const FixesUI = (() => {
     made.forEach(id => { const n = S.tasks[id]; if (n && n.sectionId === sec.id) { n.sectionId = null; saveTask(n); } });
     p.sections = (p.sections || []).filter(s => s.id !== sec.id); p.archivedSections = (p.archivedSections || []).concat([Object.assign({}, sec, { archivedAt: Date.now() })]); saveProject(p);
     closeModal();
-    toast(FX("secArchived", "Archived “{name}”", { name: sec.title }), () => { made.forEach(id => purgeTask(id)); S.projects[p.id] = before.p; saveProject(before.p); before.ts.forEach(b => { S.tasks[b.id] = b; saveTask(b); if (typeof remindersChanged === "function") remindersChanged(b); }); scheduleRender(); });
+    toast(FX("secArchived", "Archived “{name}”", { name: sec.title }), () => { made.forEach(id => purgeTask(id)); Store.place("projects", before.p); saveProject(before.p); before.ts.forEach(b => { Store.place("tasks", b); saveTask(b); if (typeof remindersChanged === "function") remindersChanged(b); }); scheduleRender(); });
     scheduleRender();
   };
   ACT["pj-sec-to-proj"] = el => {
@@ -456,7 +456,7 @@ const FixesUI = (() => {
     const np = createProject({ name: sec.title || FX("untitled", "Untitled"), areaId: p.areaId || null, notes: sec.notes || "" });
     secTasks(p, sec.id).forEach(t => { const x = S.tasks[t.id]; x.projectId = np.id; x.sectionId = null; x.buckets = {}; if (typeof placeInBuckets === "function") placeInBuckets(x, "new"); saveTask(x); });
     p.sections = (p.sections || []).filter(s => s.id !== sec.id); saveProject(p);
-    toast(FX("secToProjDone", "“{name}” is now a project with {count} to-dos", { name: np.name, count: before.ts.length }), () => { S.projects[p.id] = before.p; saveProject(before.p); before.ts.forEach(b => { S.tasks[b.id] = b; saveTask(b); }); if (typeof purgeProject === "function") purgeProject(np.id); scheduleRender(); });
+    toast(FX("secToProjDone", "“{name}” is now a project with {count} to-dos", { name: np.name, count: before.ts.length }), () => { Store.place("projects", before.p); saveProject(before.p); before.ts.forEach(b => { Store.place("tasks", b); saveTask(b); }); if (typeof purgeProject === "function") purgeProject(np.id); scheduleRender(); });
     scheduleRender();
   };
 

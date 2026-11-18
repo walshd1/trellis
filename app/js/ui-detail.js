@@ -302,7 +302,7 @@ ACT["d-to-project"] = () => {
   const p = createProject({ name: t.title, areaId: t.areaId || null, notes: t.notes || "" });
   (t.steps || []).forEach((s, i) => createTask({ title: s.text, projectId: p.id, status: s.done ? "done" : "next", completedAt: s.done ? Date.now() : null, order: i }, { implicitStatus: true }));
   const snapshot = clone(t); trashTask(t.id, { silent: true });
-  toast(`Created project “${p.name}”${(t.steps || []).length ? ` with ${t.steps.length} tasks` : ""}`, () => { S.tasks[snapshot.id] = snapshot; snapshot.deletedAt = null; saveTask(snapshot); purgeProject(p.id); projectTasks(p.id).forEach(x => purgeTask(x.id)); });
+  toast(`Created project “${p.name}”${(t.steps || []).length ? ` with ${t.steps.length} tasks` : ""}`, () => { Store.place("tasks", snapshot); snapshot.deletedAt = null; saveTask(snapshot); purgeProject(p.id); projectTasks(p.id).forEach(x => purgeTask(x.id)); });
   go("project-" + p.id);
 };
 ACT["copy-ident"] = () => { const t = cur(); const p = S.projects[t.projectId]; const s = `${p.identifier}-${t.num}`; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(s)).then(() => toast(I7("t.Copied", "Copied {s}", { s: s })), () => toast(s)); };

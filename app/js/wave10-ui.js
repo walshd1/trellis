@@ -275,7 +275,7 @@ const Wave10UI = (() => {
   // the next edit while saves are failing retries everything in the background: any task, project or settings write
   // (js/store.js change event from core.js's base persist*); the retry's own writes run while SV.busy
   const autoRetry = () => { if (!SV.failing || SV.busy) return; clearTimeout(SV.auto); SV.auto = setTimeout(() => retrySave(true), 1200); };
-  Store.on("change", cs => { if (!SV.busy && cs.ops.some(op => op.coll !== "pages")) autoRetry(); });
+  Store.on("change", cs => { if (!SV.busy && cs.ops.some(op => op.coll !== "pages" && op.kind !== "replace")) autoRetry(); });
 
   /* ======================================================================
      5. SELECT MODE: CHANGING LISTS CLEARS THE SELECTION (Mindwtr A15 note)

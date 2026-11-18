@@ -10,9 +10,13 @@
  * Store.put directly. Code that writes on behalf of something other than the user says so with Store.withOrigin(origin, fn),
  * so listeners can tell a local edit from a sync, a restore or the timer.
  *
- *   Store.put(coll, rec, {touch}?)  write a record (settings: rec = S.settings). touch (default true) = a save: stamps
- *                                   updatedAt, places rec in S[coll] and asks for a render; false = rec is already in place
+ *   Store.put(coll, rec, {touch, place}?)  write a record (settings: rec = S.settings). touch (default true) = a save:
+ *                                   stamps updatedAt, places rec in S[coll] and asks for a render; touch false = written as
+ *                                   it is (place: true also places it: sync apply, migration)
  *   Store.delete(coll, rec)         delete ({id, deletedAt} stub or the record; the caller has removed it from S)
+ *   Store.place(coll, rec)          place a record in S[coll] without writing it (saveTaskSoon before its delayed save)
+ *   Store.replaceAll(state, {origin}?)  replace whole collections ({tasks?, projects?, pages?, settings?}: load, live
+ *                                   snapshots, restores, the sandbox); one {kind: "replace", stored: true} op each
  *   Store.withOrigin(origin, fn)    run fn with an origin (nested calls stack; the innermost names the change set)
  *   Store.batch(fn)                 one change set for all writes inside (nested batches join the outer one)
  *   Store.on("change", fn, prio?)   fn(changeSet) after each write / batch, by priority then registration → off()
@@ -21,14 +25,15 @@
  *   Store.bind(getState)            core.js: where saves are placed (getState()[coll][id] = rec)
  *   Store.origin() / origins()      the current origin / the whole stack (outermost first)
  *   Store.from(changeSet, ...o)     true when any of the origins o is on the change set's origin stack
- * changeSet = {seq, origin, origins, at, ops: [{coll, id, kind, rec, ts, touch, stored}]}. A listener at priority PERSIST or
+ * changeSet = {seq, origin, origins, at, ops: [{coll, id, kind, rec, ts, touch, stored}]} (kind "replace": rec is the new
+ * collection object, no id). A listener at priority PERSIST or
  * lower that throws stops the change set and the error reaches the writer (a failed save throws as before); later
  * listeners are isolated (logged, the others still run). Test hook: window.TSTORE. */
 "use strict";
 const Store = (() => {
   /** @typedef {"local"|"remote"|"sync"|"load"|"migrate"|"restore"|"import"|"sandbox"|"timer"|"system"} Origin */
   /** @typedef {"tasks"|"projects"|"pages"|"settings"} Coll */
-  /** @typedef {{coll: Coll, id?: string, kind: "put"|"delete", rec?: any, ts?: number, touch?: boolean, stored?: boolean}} Op */
+  /** @typedef {{coll: Coll, id?: string, kind: "put"|"delete"|"replace", rec?: any, ts?: number, touch?: boolean, stored?: boolean}} Op */
   /** @typedef {{seq: number, origin: Origin, origins: Origin[], at: number, ops: Op[]}} ChangeSet */
   const ORIGINS = ["local", "remote", "sync", "load", "migrate", "restore", "import", "sandbox", "timer", "system"];
   const PRIO = Object.freeze({ INTERCEPT: 10, CRDT: 20, PERSIST: 30, OBSERVE: 40, RENDER: 50 });
@@ -41,7 +46,7 @@ const Store = (() => {
   let order = 0, seq = 0, depth = 0;
   /** @type {{op: Op, origins: Origin[]}[]} */
   let queue = [];
-  const stats = { puts: 0, notes: 0, sets: 0, errors: 0, byOrigin: /** @type {Record<string, number>} */ ({}) };
+  const stats = { puts: 0, notes: 0, replaces: 0, sets: 0, errors: 0, byOrigin: /** @type {Record<string, number>} */ ({}) };
   /** @type {null | (() => any)} */
   let getState = null;
 
@@ -110,7 +115,7 @@ const Store = (() => {
    * Write a record. touch (saves): stamp updatedAt and place it in the bound state after the interceptors.
    * @param {Coll} coll
    * @param {any} rec
-   * @param {{touch?: boolean, kind?: "put"|"delete", ts?: number}} [opts]
+   * @param {{touch?: boolean, place?: boolean, kind?: "put"|"delete", ts?: number}} [opts]
    */
   function put(coll, rec, opts) {
     if (!coll) throw new Error("Store.put(coll, rec)");
@@ -121,12 +126,39 @@ const Store = (() => {
     /** @type {Op} */
     const o = { coll, id: rec && rec.id != null ? rec.id : undefined, kind, rec, ts: (opts && opts.ts) || Date.now(), touch };
     runInterceptors(o, os);
-    if (touch && coll !== "settings" && o.rec) {
-      o.rec.updatedAt = Date.now();
-      const st = getState ? getState() : null; const c = st && st[coll];
-      if (c && o.id != null) c[o.id] = o.rec;
-    }
+    if (touch && coll !== "settings" && o.rec) o.rec.updatedAt = Date.now();
+    if ((touch || (opts && opts.place)) && coll !== "settings" && o.rec && kind === "put") place(coll, o.rec);
     commit(o, os);
+  }
+  /**
+   * Put a record in the app state without writing it (saveTaskSoon's copy before its delayed save).
+   * @param {Coll} coll
+   * @param {any} rec
+   */
+  function place(coll, rec) {
+    const st = getState ? getState() : null; const c = st && st[coll];
+    if (c && rec && rec.id != null) c[rec.id] = rec;
+  }
+  const REPLACEABLE = /** @type {Coll[]} */ (["settings", "tasks", "projects", "pages"]);
+  /**
+   * Replace whole collections (start-up load, a storage backend's live snapshot, restores, the sandbox): state =
+   * {tasks?, projects?, pages?, settings?}. Nothing is written to storage (the data is stored already, or the caller
+   * writes the records it means to keep); the change set carries one {kind: "replace", stored: true} op per collection.
+   * @param {Partial<Record<Coll, any>>} next
+   * @param {{origin?: Origin}} [opts]
+   */
+  function replaceAll(next, opts) {
+    if (opts && opts.origin) { const o = opts.origin; return withOrigin(o, () => replaceAll(next)); }
+    const st = getState ? getState() : null; if (!st || !next) return;
+    const os = origins(); /** @type {Op[]} */ const ops = [];
+    for (const coll of REPLACEABLE) {
+      if (!(coll in next) || !next[coll] || typeof next[coll] !== "object") continue;
+      /** @type {Op} */
+      const o = { coll, kind: "replace", rec: next[coll], ts: Date.now(), touch: false, stored: true };
+      runInterceptors(o, os);
+      st[coll] = o.rec; ops.push(o); stats.replaces++;
+    }
+    batch(() => ops.forEach(o => commit(o, os)));
   }
   /**
    * @param {Coll} coll
@@ -179,7 +211,7 @@ const Store = (() => {
    */
   const from = (cs, ...os) => !!cs && Array.isArray(cs.origins) && cs.origins.some(o => os.includes(o));
 
-  return { ORIGINS, PRIO, put, delete: del, withOrigin, batch, on, intercept, note, bind, origin, origins, from, stats };
+  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, withOrigin, batch, on, intercept, note, bind, origin, origins, from, stats };
 })();
 
 /* Test hook: counts per origin and the last 50 change sets (ids only, so it holds no records). */

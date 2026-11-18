@@ -332,7 +332,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   Store.intercept(op => { if (op.touch && (op.coll === "tasks" || op.coll === "projects")) { try { stampNew(S[op.coll], op.rec, op.coll === "tasks"); } catch (e) { /* */ } } }, Store.PRIO.INTERCEPT);
   // js/store.js: a settings write normalises first (interceptor; after js/wave5-big.js's own-settings check, as when these
   // were persist* wrappers); a record that was written is hidden or shown for the open workspace (listener, after storage)
-  Store.intercept(op => { if (op.coll === "settings") normalizeAll(); }, Store.PRIO.INTERCEPT);
+  Store.intercept(op => { if (op.coll === "settings" && op.kind !== "replace") normalizeAll(); }, Store.PRIO.INTERCEPT);
   Store.on("change", cs => cs.ops.forEach(op => {
     const coll = op.coll === "settings" ? null : S[op.coll];
     if (!coll || op.kind === "delete" || scopeDepth || op.stored) return;

@@ -3,8 +3,8 @@
   "totals": {
     "overrides": 182,
     "wrapGlobal": 39,
-    "recordWrites": 22,
-    "collReplace": 31,
+    "recordWrites": 0,
+    "collReplace": 6,
     "typeofGuards": 1699,
     "windowAssign": 180
   },

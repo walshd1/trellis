@@ -266,7 +266,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   });
   let isoApplying = null;
   // records written while an isolated workspace's snapshot is applied belong to it (js/store.js interceptor, every put)
-  Store.intercept(op => { const r = op.rec; if (isoApplying && r && op.kind !== "delete" && op.coll !== "settings" && r.workspaceId !== isoApplying) r.workspaceId = isoApplying; }, Store.PRIO.INTERCEPT);
+  Store.intercept(op => { const r = op.rec; if (isoApplying && r && op.kind === "put" && op.coll !== "settings" && r.workspaceId !== isoApplying) r.workspaceId = isoApplying; }, Store.PRIO.INTERCEPT);
   wrapGlobal("applySnapshot", orig => function (snap) {
     const iso = isIso(activeWs()) ? activeWs() : null; const own = isoIds(); const sp = sharedPrefsNow();
     if (W.sandbox) return { putTasks: [], delTasks: [], putProjects: [], delProjects: [], putPages: [], delPages: [], settings: {} };
@@ -298,7 +298,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   });
   // settings writes (js/store.js): re-enter the workspace's own settings when S.settings was replaced (interceptor, before
   // js/org-extra.js normalises), and keep its own values after storage (listener, before js/wave9-pages.js's migration)
-  Store.intercept(op => { if (op.coll === "settings") ensureOwnObj(); }, Store.PRIO.INTERCEPT - 1);
+  Store.intercept(op => { if (op.coll === "settings" && op.kind !== "replace") ensureOwnObj(); }, Store.PRIO.INTERCEPT - 1);
   Store.on("change", cs => { if (cs.ops.some(op => op.coll === "settings" && !op.stored) && OWN.id && S.settings === OWN.obj) captureOwn(); }, Store.PRIO.OBSERVE);
   // Only the open workspace reminds when isolation is in use (Mindwtr: only the open workspace syncs and sends reminders).
   wrapGlobal("activeReminderTimes", orig => function (t) {
@@ -366,8 +366,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   }
   function fillSandbox() { Store.withOrigin("sandbox", fillSandboxNow); } // js/store.js origin
   function fillSandboxNow() {
-    S.tasks = {}; S.projects = {}; S.pages = {}; // wave 9: document pages are a record collection too
-    S.settings = sandboxSettings();
+    Store.replaceAll({ tasks: {}, projects: {}, pages: {}, settings: sandboxSettings() }); // wave 9: document pages are a record collection too
     try { if (typeof ACT.examples === "function") ACT.examples(); } catch (e) { console.error(e); }
     const extra = [["Sketch the garden plan", "next", ["home"]], ["Reply to the venue about dates", "waiting", []], ["Renew the passport", "next", ["errands"]]];
     extra.forEach(([title, status, contexts]) => createTask({ title, status, contexts, tags: ["example"], assignee: status === "waiting" ? "Priya" : "" }));

@@ -209,7 +209,7 @@ const Wave9Pages = (() => {
   /* ======================================================================
      1. PAGES COLLECTION: write-through cache, block stamps, migration
      ====================================================================== */
-  const coll = () => { if (!S.pages || typeof S.pages !== "object" || Array.isArray(S.pages)) S.pages = {}; return S.pages; };
+  const coll = () => { if (!S.pages || typeof S.pages !== "object" || Array.isArray(S.pages)) Store.replaceAll({ pages: {} }); return S.pages; };
   const recs = () => (typeof ownRecords === "function" ? ownRecords(coll()) : Object.values(coll())).filter(g => g && g.id);
   const last = new Map(); // id → JSON of the copy last written to (or loaded from) storage
   const lastBody = new Map();

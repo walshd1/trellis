@@ -468,7 +468,7 @@ var t=window.trellis;t.tasks.addMany=function(l){return c("tasks.addMany",[l])};
       nx.activity = [{ at: Date.now(), field: "created", from: null, to: null, by: "automation" }];
       if (typeof placeInBuckets === "function") placeInBuckets(nx, "new");
       const p = S.projects[nx.projectId]; if (p) { nx.num = p.nextNum || 1; p.nextNum = nx.num + 1; saveProject(p); }
-      S.tasks[nx.id] = nx; saveTask(nx);
+      Store.place("tasks", nx); saveTask(nx);
       const real = S.tasks[t.id]; const [x, y] = Engine.relate(nx, real, "copiedfrom"); Object.assign(nx, x); Object.assign(real, y);
       real.repeatedTo = nx.id; saveTask(real); saveTask(nx); remindersChanged(nx);
       const pid = Engine.parentOf ? Engine.parentOf(real, S.tasks) : null; if (pid && typeof relateTasks === "function") relateTasks(pid, nx.id, "subtask");

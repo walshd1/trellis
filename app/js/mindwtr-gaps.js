@@ -83,7 +83,7 @@
     const tasks = keepOtherWorkspaces("tasks", d.tasks || {}), projects = keepOtherWorkspaces("projects", d.projects || {});
     ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace
     ownRecords(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
-    S.tasks = tasks; S.projects = projects; S.settings = keepOtherWorkspaces("settings", Object.assign(defaultSettings(), d.settings || {}));
+    Store.replaceAll({ tasks, projects, settings: keepOtherWorkspaces("settings", Object.assign(defaultSettings(), d.settings || {})) });
     if (d.pages && typeof d.pages === "object") { if (window.W9P && W9P.replacePages) W9P.replacePages(d.pages); else S.settings.pages = Object.assign({}, S.settings.pages || {}, d.pages); } // document pages (js/wave9-pages.js)
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     persistSettings(); headKey = null; S.sel.clear(); scheduleRender();
@@ -167,7 +167,7 @@
     const before = moving.map(t => clone(t)); const ids0 = new Set(Object.keys(S.tasks));
     moving.forEach(t => { if (st === "done") completeTask(t.id); else if (isDoneStatus(t)) { reopenTask(t.id); updateTask(t.id, { status: st }); } else updateTask(t.id, { status: st }); });
     const made = Object.keys(S.tasks).filter(id => !ids0.has(id)); // recurring successors
-    toast(MGX("droppedStatus", "Moved {count} to {where}", { count: moving.length, where: st === "done" ? "Done" : STATUS[st] }), () => { made.forEach(id => purgeTask(id)); before.forEach(b => { S.tasks[b.id] = b; saveTask(b); }); });
+    toast(MGX("droppedStatus", "Moved {count} to {where}", { count: moving.length, where: st === "done" ? "Done" : STATUS[st] }), () => { made.forEach(id => purgeTask(id)); before.forEach(b => { Store.place("tasks", b); saveTask(b); }); });
     if (S.openId && typeof renderDrawer === "function") renderDrawer();
     scheduleRender(); return true;
   };
@@ -264,7 +264,7 @@
     moved.forEach(t => { const x = S.tasks[t.id]; x.projectId = dest.id; x.sectionId = sec.id; x.buckets = {}; if (typeof placeInBuckets === "function") placeInBuckets(x, "new"); saveTask(x); });
     p.deletedAt = Date.now(); p.trashedWith = pid; saveProject(p);
     closeModal(); go("project-" + dest.id);
-    toast(MGX("tsDone", "“{name}” is now a section of {dest}", { name: secName, dest: dest.name }), () => { S.projects[dest.id] = beforeDest; saveProject(beforeDest); S.projects[pid] = beforeP; saveProject(beforeP); beforeTasks.forEach(b => { S.tasks[b.id] = b; saveTask(b); }); go("project-" + pid); });
+    toast(MGX("tsDone", "“{name}” is now a section of {dest}", { name: secName, dest: dest.name }), () => { Store.place("projects", beforeDest); saveProject(beforeDest); Store.place("projects", beforeP); saveProject(beforeP); beforeTasks.forEach(b => { Store.place("tasks", b); saveTask(b); }); go("project-" + pid); });
   };
   ACT["pj-to-section"] = () => { const p = curProject(); if (p) convertToSectionAsk(p.id); };
   /* Section notes (Mindwtr: section headers carry notes). */
@@ -800,7 +800,7 @@
     toast(expand ? MGX("tpMadeX", "Created project “{name}” with {count} tasks", { name: p.name, count: made.length }) : MGX("tpMade", "Created project “{name}”", { name: p.name }), () => {
       const changed = made.some(x => S.tasks[x.id] && S.tasks[x.id].updatedAt !== x.updatedAt);
       if (changed) { toast(MGX("tpNoUndo", "The new project was changed, so Undo won't overwrite it.")); return; }
-      made.forEach(x => purgeTask(x.id)); S.tasks[before.id] = before; saveTask(before); purgeProject(p.id);
+      made.forEach(x => purgeTask(x.id)); Store.place("tasks", before); saveTask(before); purgeProject(p.id);
     });
     go("project-" + p.id); return p;
   }

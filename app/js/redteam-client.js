@@ -42,7 +42,7 @@
   // a js/store.js interceptor: every put (saves, persist*, sync, restore) is cleaned before it is placed and stored; it
   // runs before the other interceptors, as the outermost persist* wrapper did
   if (typeof Store !== "undefined" && !RTC.seam) {
-    RTC.seam = Store.intercept(op => { if (op.kind === "delete" || !op.rec) return; try { RTC.stats.cleaned += TS.cleanData(op.rec); } catch (e) { /* never block a save */ } }, Store.PRIO.INTERCEPT - 5);
+    RTC.seam = Store.intercept(op => { if (op.kind !== "put" || !op.rec) return; try { RTC.stats.cleaned += TS.cleanData(op.rec); } catch (e) { /* never block a save */ } }, Store.PRIO.INTERCEPT - 5);
   }
   // what is already in memory (loaded before this module, e.g. by a test's init script)
   try { if (typeof S !== "undefined" && S.ready) { TS.cleanData(S.tasks); TS.cleanData(S.projects); TS.cleanData(S.pages); TS.cleanData(S.settings); } } catch (e) { /* */ }

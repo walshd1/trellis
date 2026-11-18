@@ -186,15 +186,17 @@ function persistProject(p, del) { storePut("projects", p, del); }
 function persistSettings() { Store.put("settings", S.settings, { touch: false }); }
 /** Document pages are a record collection (S.pages, js/wave9-pages.js): put / delete one page in the storage backend. */
 function persistPage(g, del) { storePut("pages", g, del); }
+/** Place a record in S and write it as it is (no updatedAt): sync apply, migration. */
+function placeRecord(coll, rec) { Store.put(coll, rec, { touch: false, place: true }); }
 
 function migrateIfNeeded() {
   const needs = Object.values(S.tasks).some(t => t.v !== 2) || Object.values(S.projects).some(p => p.v !== 2) || S.settings.schema !== 2;
   if (!needs) return;
   Store.withOrigin("migrate", () => {
     const m = Engine.migrateAll({ tasks: S.tasks, projects: S.projects, settings: S.settings }, newId);
-    S.settings = Object.assign(defaultSettings(), m.settings);
-    Object.values(m.projects).forEach(p => { S.projects[p.id] = p; persistProject(p); });
-    Object.values(m.tasks).forEach(t => { S.tasks[t.id] = t; persistTask(t); });
+    Store.replaceAll({ settings: Object.assign(defaultSettings(), m.settings) });
+    Object.values(m.projects).forEach(p => placeRecord("projects", p));
+    Object.values(m.tasks).forEach(t => placeRecord("tasks", t));
     persistSettings();
   });
 }
@@ -237,7 +239,7 @@ async function initBackend() {
   catch (e) { clearTimeout(timer); S.loadError = true; render(); return; }
   clearTimeout(timer);
   Store.withOrigin("load", () => {
-    S.tasks = data.tasks || {}; S.projects = data.projects || {}; S.pages = data.pages || {}; S.settings = Object.assign(defaultSettings(), data.settings || {});
+    Store.replaceAll({ tasks: data.tasks || {}, projects: data.projects || {}, pages: data.pages || {}, settings: Object.assign(defaultSettings(), data.settings || {}) });
     migrateDefaults(data.settings);
   });
   // Interface language: wait (briefly) for the saved language's catalogue so the first screen is not English (js/i18n-extra.js
@@ -254,10 +256,11 @@ async function initBackend() {
   S.ready = true; S.loadError = false; migrateIfNeeded(); sweep(); render();
   { const q = READY_Q.splice(0); q.forEach(fn => { try { fn(); } catch (e) { console.error(e); } }); }
   if (store.subscribe) store.subscribe(part => Store.withOrigin("load", () => { // a live snapshot from the storage backend
-    if (part.tasks) { S.tasks = part.tasks; if (Object.values(part.tasks).some(t => t.v !== 2)) migrateIfNeeded(); }
-    if (part.projects) S.projects = part.projects;
-    if (part.pages) S.pages = part.pages;
-    if ("settings" in part) S.settings = part.settings ? Object.assign(defaultSettings(), part.settings) : defaultSettings();
+    const next = {};
+    ["tasks", "projects", "pages"].forEach(k => { if (part[k]) next[k] = part[k]; });
+    if ("settings" in part) next.settings = part.settings ? Object.assign(defaultSettings(), part.settings) : defaultSettings();
+    Store.replaceAll(next);
+    if (part.tasks && Object.values(part.tasks).some(t => t.v !== 2)) migrateIfNeeded();
     scheduleRender();
   }));
 }
@@ -265,7 +268,7 @@ async function initBackend() {
 /* ---------- mutations ---------- */
 /* Saves (js/store.js Store.put with touch): stamp updatedAt, place the record in S, store it, redraw. */
 function saveTask(t) { clearTimeout(debTimers[t.id]); delete debTimers[t.id]; Store.put("tasks", t); }
-function saveTaskSoon(t) { clearTimeout(debTimers[t.id]); S.tasks[t.id] = t; debTimers[t.id] = setTimeout(() => { delete debTimers[t.id]; saveTask(t); }, 450); }
+function saveTaskSoon(t) { clearTimeout(debTimers[t.id]); Store.place("tasks", t); debTimers[t.id] = setTimeout(() => { delete debTimers[t.id]; saveTask(t); }, 450); }
 function saveProject(p) { Store.put("projects", p); }
 function saveSettings() { Store.put("settings", S.settings); }
 

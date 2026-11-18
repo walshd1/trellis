@@ -207,7 +207,7 @@ const W11P = (() => {
      (applySnapshot: "remote"; the synchronous start of syncNow: "sync") are not local edits. The timer's own saves
      (spTick: "timer", tracked time every 10 s) wait up to a minute; starting / stopping it is an ordinary edit. */
   const WHY = { tasks: "persistTask", projects: "persistProject", pages: "persistPage", settings: "persistSettings" };
-  Store.on("change", cs => { cs.ops.forEach(op => { try { edited(WHY[op.coll] || op.coll, cs); } catch (e) { /* */ } }); });
+  Store.on("change", cs => { cs.ops.forEach(op => { if (op.kind === "replace") return; try { edited(WHY[op.coll] || op.coll, cs); } catch (e) { /* */ } }); });
   function edited(why, cs) {
     if (Store.from(cs, "remote", "sync") || !S.ready || window.W5B_SANDBOX) return;
     if (!liveOn() || !provider() || !live()) return;

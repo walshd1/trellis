@@ -1108,7 +1108,7 @@ ${text.slice(0, 6000)}`;
     tasks = keepOtherWorkspaces("tasks", tasks); projects = keepOtherWorkspaces("projects", projects); settings = keepOtherWorkspaces("settings", settings);
     ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace: a full backup replaces them all
     ownRecords(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
-    S.tasks = tasks; S.projects = projects; S.settings = settings;
+    Store.replaceAll({ tasks, projects, settings });
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     if (typeof migrateIfNeeded === "function") migrateIfNeeded();
     persistSettings(); headKey = null; scheduleRender();

@@ -898,7 +898,7 @@ if (typeof module !== "undefined") module.exports = IOX;
   function undoImport(rec) {
     if (!rec) return;
     rec.tasks.forEach(id => { if (S.tasks[id]) purgeTask(id); });
-    rec.updated.forEach(old => { S.tasks[old.id] = old; saveTask(old); });
+    rec.updated.forEach(old => { Store.place("tasks", old); saveTask(old); });
     rec.sections.forEach(({ pid, sid }) => { const p = S.projects[pid]; if (p && !Object.values(S.tasks).some(t => t.sectionId === sid && !t.deletedAt)) { p.sections = (p.sections || []).filter(s => s.id !== sid); saveProject(p); } });
     if ((rec.filters || []).length) { S.settings.filters = (S.settings.filters || []).filter(f => !rec.filters.includes(f.id)); saveSettings(); }
     rec.projects.slice().reverse().forEach(id => { const p = S.projects[id]; if (p && !Object.values(S.tasks).some(t => t.projectId === id && !t.deletedAt)) { delete S.projects[id]; persistProject(p, true); } });
@@ -1096,7 +1096,7 @@ if (typeof module !== "undefined") module.exports = IOX;
     recs(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace: a full backup replaces them all
     recs(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
     const settings = keep("settings", Object.assign(defaultSettings(), d.settings || S.settings)); if (Array.isArray(d.areas)) settings.areas = d.areas;
-    S.tasks = tasks; S.projects = projects; S.settings = settings;
+    Store.replaceAll({ tasks, projects, settings });
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     if (typeof migrateIfNeeded === "function") migrateIfNeeded();
     persistSettings(); try { headKey = null; } catch (e) {} if (S.sel) S.sel.clear(); scheduleRender();

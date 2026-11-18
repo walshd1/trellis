@@ -884,13 +884,13 @@ function applySnapshot(snapshot, base) { return Store.withOrigin("remote", () =>
 function applySnapshotNow(snapshot, base) {
   const TS0 = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   const plan = TrellisSync.planApply(syncLiveState(), snapshot, { skip: TrellisSync.skippedKeys(TS0 ? TS0.meta.get("syncGroups", null) : null), base: base || null });
-  plan.putTasks.forEach(t => { S.tasks[t.id] = t; persistTask(t); });
+  plan.putTasks.forEach(t => placeRecord("tasks", t));
   plan.delTasks.forEach(([id, ts]) => { delete S.tasks[id]; persistTask({ id, deletedAt: ts }, true); });
-  plan.putProjects.forEach(p => { S.projects[p.id] = p; persistProject(p); });
+  plan.putProjects.forEach(p => placeRecord("projects", p));
   plan.delProjects.forEach(([id, ts]) => { delete S.projects[id]; persistProject({ id, deletedAt: ts }, true); });
   if (typeof persistPage === "function") { // document pages (js/wave9-pages.js)
-    if (!S.pages) S.pages = {};
-    plan.putPages.forEach(g => { S.pages[g.id] = g; persistPage(g); });
+    if (!S.pages) Store.replaceAll({ pages: {} });
+    plan.putPages.forEach(g => placeRecord("pages", g));
     plan.delPages.forEach(([id, ts]) => { delete S.pages[id]; persistPage({ id, deletedAt: ts }, true); });
   }
   if (Object.keys(plan.settings).length) { Object.assign(S.settings, plan.settings); persistSettings(); }

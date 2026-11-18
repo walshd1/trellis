@@ -661,8 +661,8 @@ const TrellisPlatform = (() => {
       if (has("applySnapshot")) { if (typeof Store !== "undefined") Store.withOrigin("remote", () => W.applySnapshot(snap)); else W.applySnapshot(snap); return; } // js/store.js: not local edits
       const list = x => Array.isArray(x) ? x : Object.values(x || {});
       const stamp = o => Math.max(+o.updatedAt || 0, +o.deletedAt || 0);
-      list(snap.tasks).forEach(t => { const cur = S.tasks[t.id]; if (!cur || stamp(t) > stamp(cur)) { S.tasks[t.id] = t; if (has("persistTask")) W.persistTask(t); } });
-      list(snap.projects).forEach(p => { const cur = S.projects[p.id]; if (!cur || stamp(p) > stamp(cur)) { S.projects[p.id] = p; if (has("persistProject")) W.persistProject(p); } });
+      list(snap.tasks).forEach(t => { const cur = S.tasks[t.id]; if (!cur || stamp(t) > stamp(cur)) Store.put("tasks", t, { touch: false, place: true }); }); // js/store.js: place and store as it is
+      list(snap.projects).forEach(p => { const cur = S.projects[p.id]; if (!cur || stamp(p) > stamp(cur)) Store.put("projects", p, { touch: false, place: true }); });
       Object.keys(snap.tombstones || {}).forEach(id => { if (S.tasks[id]) { const t = S.tasks[id]; delete S.tasks[id]; if (has("persistTask")) W.persistTask(t, true); } if (S.projects[id]) { const p = S.projects[id]; delete S.projects[id]; if (has("persistProject")) W.persistProject(p, true); } });
       if (has("scheduleRender")) scheduleRender();
     } finally { setTimeout(() => { SY.applying = false; }, 0); }

@@ -193,6 +193,21 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
     no consumer; (b) ratchet the direct settings writes (1.7); (c) then switch `settingsMeta` to event times as a
     deliberate sync-format decision with its own tests (track-sync, sync.test.js, server merge tests).
 - **1.7 Ratchet direct writes (S, then ongoing).** Route the 15+8+1 direct record writes and the 31 collection replacements through `Store.put` / `Store.replaceAll({origin})`, and lower the baseline.
+  - **Done.** `recordWrites` 22 → 0, `collReplace` 31 → 6 (the six left are the three temporary `S.tasks` swaps, removed
+    in 1.5). New Store calls: `Store.put(coll, rec, {touch: false, place: true})` (core.js `placeRecord`: sync apply,
+    migration, platform.js's fallback merge), `Store.place(coll, rec)` (`saveTaskSoon`'s unsaved copy; undo handlers
+    place their saved copy before `saveTask`, so the workspace interceptor does not take it for a new record, as before)
+    and `Store.replaceAll(state, {origin}?)` (load and live snapshots, the three restores, the sandbox, the migrated
+    settings object, the "no pages yet" guards). A replace writes nothing and emits one `{kind: "replace", stored: true}`
+    op per collection (settings first); interceptors and listeners that mean record writes skip it (redteam clean,
+    wave5-big stamping and own-settings check, org-extra normalising, W11P upload, W10U retry).
+  - Direct `S.settings.k = v` writes without a following `saveSettings`: of the 67 lines that write a setting without a
+    save on the same line, all but a handful save within the same handler. The rest are not safe to save at that point:
+    lazy initialisers that run while rendering (`S.settings.x = S.settings.x || []`, `rvState`), a value derived from
+    the language on every apply (i18n-extra `weekStart` while `weekStartAuto`), temporary swaps restored in a `finally`
+    (wave5-ui counters, ui-todo-tt sections), wave5-big's own-settings bookkeeping, and writes whose caller saves
+    (lookfeel `setEditorMode`, the `fl-change` wrapper). Saving them would add storage writes during renders and
+    change what sync stamps, so they stay for 1.6 (b), where settings events decide how unsaved writes are caught.
 
 **Phase 2: hooks instead of wrap chains for the UI**
 - **2.1 `core/hooks.js` (S).**

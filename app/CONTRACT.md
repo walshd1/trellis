@@ -55,12 +55,21 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
 - **Writing.** `Store.put(coll, rec, {touch}?)`, `coll` = `"tasks" | "projects" | "pages" | "settings"` (settings: `rec` is
   `S.settings`). `touch` (default `true`) is a save: after the interceptors it stamps `updatedAt` (records), places the
   record in `S[coll]` (`Store.bind(() => S)` in core.js) and asks for a redraw. `touch: false` writes the record as it is
-  (the caller has placed it, `updatedAt` unchanged: sync, load, migration, restores). `Store.delete(coll, rec)` takes the
-  record or an `{id, deletedAt}` stub that the caller has removed from `S`; the backend records a tombstone.
+  (`updatedAt` unchanged: restores, compat callers); `{touch: false, place: true}` also places it (sync apply, migration,
+  platform.js's fallback merge: core.js `placeRecord(coll, rec)`). `Store.delete(coll, rec)` takes the record or an
+  `{id, deletedAt}` stub that the caller has removed from `S`; the backend records a tombstone.
   `saveTask` / `saveProject` / `saveSettings` call `Store.put(coll, rec)`; `persistTask(t, del?)` / `persistProject` /
   `persistPage` / `persistSettings()` are compat shims for `Store.put(…, {touch: false})` / `Store.delete`. Do not wrap
-  them: use `Store.intercept` / `Store.on`. `saveTaskSoon` still places the task at once and saves it 450 ms later
-  (storage backends skip live snapshots of a task while its timer runs: `keepLocal`).
+  them: use `Store.intercept` / `Store.on`. `Store.place(coll, rec)` places a record without writing it: `saveTaskSoon`
+  places the task at once and saves it 450 ms later (storage backends skip live snapshots of a task while its timer runs:
+  `keepLocal`), and undo handlers place their saved copy before `saveTask` (so it is not taken for a new record).
+- **Replacing collections.** `Store.replaceAll({tasks?, projects?, pages?, settings?}, {origin}?)` replaces whole
+  collections: the start-up load and storage live snapshots (`load`), the three restores (`restore`), the sandbox
+  (`sandbox`), the settings object a migration builds (`migrate`). Nothing is written (the data is stored already, or
+  the caller writes what it keeps); interceptors and listeners see one `{coll, kind: "replace", rec: <the new object>,
+  stored: true}` op per collection, settings first. Interceptors and listeners that only mean record writes check
+  `op.kind === "put"` / skip `"replace"`. Never assign `S.tasks` / `S.projects` / `S.pages` / `S.settings` or
+  `S.tasks[id]` directly (app/test/arch.test.js counts both).
 - `Store.withOrigin(origin, fn)` runs `fn` with an origin; nested calls stack (the innermost names the change, all are
   listed). Origins: `local` (default: the user's edits), `remote` (`applySnapshot`), `sync` (the synchronous part of a
   `syncNow` run), `load` (start-up load and storage subscriptions in `initBackend`), `migrate` (`migrateIfNeeded`),

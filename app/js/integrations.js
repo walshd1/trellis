@@ -1034,7 +1034,7 @@ const Integrations = (() => {
   function undoImport(rec) {
     if (!rec) return;
     rec.tasks.forEach(id => { if (S.tasks[id]) purgeTask(id); });
-    rec.updated.forEach(old => { if (S.tasks[old.id]) { S.tasks[old.id] = old; saveTask(old); } });
+    rec.updated.forEach(old => { if (S.tasks[old.id]) { Store.place("tasks", old); saveTask(old); } });
     rec.projects.forEach(id => { const p = S.projects[id]; if (p) { delete S.projects[id]; persistProject(p, true); } });
     if (rec.areas.length) { S.settings.areas = (S.settings.areas || []).filter(a => !rec.areas.includes(a.id)); saveSettings(); }
     scheduleRender();
