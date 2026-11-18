@@ -137,12 +137,13 @@
     });
     return loaders[key];
   }
+  const texOf = el => el.dataset.tex || (el.dataset.md || "").replace(/^\$+|\$+$/g, "");
   function wantKatex() {
     if (window.katex || AFE.noCdn) return;
     loadScript("katex", CDN.katex).then(ok => {
       if (!ok || !window.katex) return;
       try { if (!$1('link[data-afe="katex"]')) { const l = document.createElement("link"); l.rel = "stylesheet"; l.integrity = SRI.katexCss; l.crossOrigin = "anonymous"; l.href = CDN.katexCss; l.dataset.afe = "katex"; document.head.appendChild(l); } } catch (e) {}
-      $all(".afe-math, .afe-imath").forEach(el => { const tex = el.dataset.tex || (el.dataset.md || "").replace(/^\$+|\$+$/g, ""); el.innerHTML = mathHTML(tex, el.classList.contains("afe-math")); });
+      $all(".afe-math, .afe-imath").forEach(el => { el.innerHTML = mathHTML(texOf(el), el.classList.contains("afe-math"), el.dataset.force === "1"); });
     });
   }
   const GREEK = "alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi pi varpi rho sigma tau upsilon phi varphi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega".split(" ");
@@ -192,9 +193,22 @@
     void peek;
     return `<math${block ? ' display="block"' : ""}><mrow>${out.join("")}</mrow></math>`;
   }
-  function mathHTML(tex, block) {
+  /* Formulas come from synced and imported notes, so their cost is bounded (red-team WEB-R3-02: KaTeX 0.16.9 renders a long
+     \verb in quadratic time). A formula over MATH_MAX characters shows its start and a "Render anyway" button; KaTeX gets a
+     small macro-expansion and size budget; and once KaTeX has spent MATH_BUDGET ms in one task, the remaining formulas of that
+     render use the built-in (linear) MathML renderer instead of freezing the page. */
+  const MATH_MAX = 4000, MATH_BUDGET = 1000, KATEX_OPTS = { throwOnError: false, output: "htmlAndMathml", maxExpand: 200, maxSize: 20 };
+  let katexSpent = 0, katexReset = false;
+  function mathHTML(tex, block, force) {
     tex = String(tex || "").trim(); if (!tex) return `<span class="afe-math-empty">${E(IT("mathEmpty", "Empty formula"))}</span>`;
-    if (window.katex && typeof window.katex.renderToString === "function") { try { return window.katex.renderToString(tex, { displayMode: !!block, throwOnError: false, output: "htmlAndMathml" }); } catch (e) {} }
+    if (!force && tex.length > MATH_MAX) return `<span class="afe-big"><code>${E(tex.slice(0, 80))}…</code> <span class="muted">${E(IT("mathBig", "This formula is too long to show automatically."))}</span> <button type="button" class="afe-big-go">${E(IT("renderAnyway", "Render anyway"))}</button></span>`;
+    if (window.katex && typeof window.katex.renderToString === "function") {
+      if (force || katexSpent < MATH_BUDGET) {
+        const t0 = Date.now();
+        try { return window.katex.renderToString(tex, Object.assign({ displayMode: !!block }, KATEX_OPTS)); } catch (e) {}
+        finally { katexSpent += Date.now() - t0; if (!katexReset) { katexReset = true; setTimeout(() => { katexSpent = 0; katexReset = false; }, 0); } }
+      }
+    }
     else wantKatex();
     try { return texToMathML(tex, block); } catch (e) { return `<code>${E(tex)}</code>`; }
   }
@@ -236,21 +250,71 @@
     }
     return out;
   }
-  let mermaidN = 0;
-  function renderMermaid(el, code) {
-    if (!el) return;
-    const fail = () => { el.innerHTML = `<span class="muted">${E(IT("mermaidOff", "Diagram preview needs the Mermaid library, which could not be loaded here. The diagram source is kept."))}</span>`; el.dataset.state = "off"; };
-    const go = () => {
-      try {
-        const id = "afe-mmd-" + (++mermaidN);
-        Promise.resolve(window.mermaid.render(id, code)).then(r => { el.innerHTML = r && r.svg ? r.svg : String(r || ""); el.dataset.state = "ok"; }, () => { el.innerHTML = `<span class="muted">${E(IT("mermaidErr", "This diagram has a syntax error."))}</span>`; el.dataset.state = "err"; });
-      } catch (e) { fail(); }
-    };
-    if (window.mermaid && typeof window.mermaid.render === "function") { go(); return; }
-    if (AFE.noCdn) { fail(); return; }
-    el.innerHTML = `<span class="muted">${E(IT("mermaidLoading", "Loading diagram preview…"))}</span>`;
-    loadScript("mermaid", CDN.mermaid).then(ok => { if (ok && window.mermaid) { try { window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: document.body.classList.contains("dark") || matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" }); } catch (e) {} go(); } else fail(); });
+  /* Diagrams come from synced and imported notes, so their layout cost is bounded (red-team WEB-R3-01: a 4.7 KB flowchart
+     under Mermaid's own 500-edge limit froze the page for 17 s). A diagram over MMD_MAX (source size, estimated edges or
+     nodes; measured at well under a second of layout) shows a "Render anyway" button instead; Mermaid itself is initialised
+     with a hard ceiling (MMD_HARD) that even "Render anyway" cannot pass. Diagrams render lazily, when they scroll into
+     view, and one at a time with a pause between them, so a page full of them cannot lock the tab in one go. */
+  const MMD_MAX = { chars: 4000, lines: 300, edges: 120, nodes: 150 }, MMD_HARD = { chars: 20000, edges: 250 };
+  const MMD_ARROW = /<?(?:-{2,}|={2,}|-\.+-|~{3,}|\.-+|->>|->)[>xo]?(?:\|[^|\n]*\|)?/;
+  function mermaidSize(code) {
+    const src = String(code || ""); let edges = 0, lines = 0; const nodes = new Set();
+    src.split(/\n|;/).forEach(raw => {
+      const ln = raw.replace(/%%.*$/, ""); if (!ln.trim()) return; lines++;
+      const bare = ln.replace(/"[^"\n]*"|\[[^\]\n]*\]|\([^)\n]*\)|\{[^}\n]*\}|\|[^|\n]*\|/g, " ").replace(/:.*$/, ""); // labels and message text are not nodes
+      const parts = bare.split(MMD_ARROW);
+      for (let i = 0; i + 1 < parts.length; i++) edges += ((parts[i].match(/&/g) || []).length + 1) * ((parts[i + 1].match(/&/g) || []).length + 1);
+      (bare.match(/[A-Za-z_][\w-]*/g) || []).forEach(w => nodes.add(w));
+    });
+    return { chars: src.length, lines, edges, nodes: nodes.size };
   }
+  const mermaidTooBig = code => { const z = mermaidSize(code); return z.chars > MMD_MAX.chars || z.lines > MMD_MAX.lines || z.edges > MMD_MAX.edges || z.nodes > MMD_MAX.nodes; };
+  let mermaidN = 0, mermaidInit = false, mmdBusy = false, mmdIO = null;
+  const mmdQ = [];
+  function mmdPump() {
+    if (mmdBusy) return;
+    let job; while ((job = mmdQ.shift()) && (job.el._afeJob !== job || !job.el.isConnected)) { /* stale: replaced or removed */ }
+    if (!job) return;
+    mmdBusy = true;
+    const done = () => { mmdBusy = false; setTimeout(mmdPump, 50); }; // a pause between diagrams lets input and painting through
+    try { Promise.resolve(job.run()).then(done, done); } catch (e) { done(); }
+  }
+  function mmdWhenVisible(el, job) {
+    if (typeof IntersectionObserver !== "function") { job.queued = true; mmdQ.push(job); mmdPump(); return; }
+    if (!mmdIO) mmdIO = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; mmdIO.unobserve(en.target); const j = en.target._afeJob; if (j && !j.queued) { j.queued = true; mmdQ.push(j); mmdPump(); } }), { rootMargin: "300px" });
+    mmdIO.unobserve(el); mmdIO.observe(el);
+  }
+  function renderMermaid(el, code, force) {
+    if (!el) return;
+    code = String(code || "");
+    const fail = () => { el.innerHTML = `<span class="muted">${E(IT("mermaidOff", "Diagram preview needs the Mermaid library, which could not be loaded here. The diagram source is kept."))}</span>`; el.dataset.state = "off"; };
+    const have = () => !!(window.mermaid && typeof window.mermaid.render === "function");
+    if (!have() && AFE.noCdn) { el._afeJob = null; fail(); return; }
+    if (!force && mermaidTooBig(code)) {
+      el._afeJob = null; el._afeSrc = code;
+      el.innerHTML = `<span class="muted">${E(IT("mermaidBig", "This diagram is too large to show automatically."))}</span> <button type="button" class="afe-big-go">${E(IT("renderAnyway", "Render anyway"))}</button>`;
+      el.dataset.state = "big"; return;
+    }
+    const job = { el, queued: false };
+    job.run = () => (have() ? Promise.resolve(true) : loadScript("mermaid", CDN.mermaid).then(ok => ok && have())).then(ok => {
+      if (!ok) { fail(); return; }
+      if (!mermaidInit) { mermaidInit = true; try { if (typeof window.mermaid.initialize === "function") window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", maxTextSize: MMD_HARD.chars, maxEdges: MMD_HARD.edges, theme: document.body.classList.contains("dark") || matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" }); } catch (e) {} }
+      if (el._afeJob !== job) return; // re-rendered meanwhile
+      const id = "afe-mmd-" + (++mermaidN);
+      return Promise.resolve(window.mermaid.render(id, code)).then(r => { if (el._afeJob !== job) return; el.innerHTML = r && r.svg ? r.svg : String(r || ""); el.dataset.state = "ok"; }, () => { if (el._afeJob !== job) return; const z = mermaidSize(code); el.innerHTML = `<span class="muted">${z.edges > MMD_HARD.edges || z.chars > MMD_HARD.chars ? E(IT("mermaidHuge", "This diagram is too large to draw.")) : E(IT("mermaidErr", "This diagram has a syntax error."))}</span>`; el.dataset.state = "err"; });
+    }).catch(fail);
+    el._afeJob = job;
+    if (!have() || el.dataset.state === "big") el.innerHTML = `<span class="muted">${E(IT("mermaidLoading", "Loading diagram preview…"))}</span>`;
+    if (force) { job.queued = true; mmdQ.push(job); mmdPump(); } else mmdWhenVisible(el, job);
+  }
+  /* "Render anyway" on an over-limit diagram or formula (read view, previews and the editor alike) */
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest(".afe-big-go"); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const m = b.closest(".afe-mermaid"); if (m) { renderMermaid(m, m._afeSrc != null ? m._afeSrc : m.dataset.src || "", true); return; }
+    const box = b.closest(".afe-math, .afe-imath"); if (!box) return;
+    box.dataset.force = "1"; box.innerHTML = mathHTML(texOf(box), box.classList.contains("afe-math"), true);
+  }, true);
 
   /* ======================================================================
      5. BLOCK PARSER (Markdown → block list)
@@ -1804,6 +1868,8 @@
     mount, parse, renderHTML, mdToHtml, htmlToMd: root => htmlToMd(root), toMarkdown: html => { const d = document.createElement("div"); d.innerHTML = html; return htmlToMd(d); },
     roundTrip: md => { const d = document.createElement("div"); d.innerHTML = mdToHtml(md); return htmlToMd(d); },
     stats, parseWhen, highlight, texToMathML, sanitizeHTML, fallbackRender,
+    /** Render-cost limits for untrusted diagrams and formulas (red-team WEB-R3-01/02). */
+    mermaidSize, mermaidTooBig, limits: { mermaid: MMD_MAX, mermaidHard: MMD_HARD, math: MATH_MAX, mathBudgetMs: MATH_BUDGET, katex: KATEX_OPTS },
     /** Other modules may add slash-menu items: {id, label (string|fn), keywords, icon, run(st)} — e.g. "Sub-page" from js/appflowy-pages.js. */
     registerSlash: item => { if (item && item.id && typeof item.run === "function" && !EXTRA_SLASH.some(x => x.id === item.id)) EXTRA_SLASH.push(item); },
     insertHTML: (st, html) => insertBlock(st, html), state: el => STATES.get(el), CDN, noCdn: false, COLORS,
@@ -1857,7 +1923,7 @@
   .afe-code-lang{font:12px var(--f-body);background:transparent;color:var(--fg);border:0} .afe-code-copy{font:12px var(--f-body);color:var(--muted);padding:2px 6px;border-radius:5px} .afe-code-copy:hover{background:var(--surface)}
   .afe-code pre{margin:0;padding:8px 10px;overflow-x:auto;white-space:pre;font:12.5px/1.5 var(--f-mono);background:transparent} .afe-code pre code{background:transparent;padding:0;font:inherit}
   .afe-tk-kw{color:#c2255c} .afe-tk-str{color:#2b8a3e} .afe-tk-com{color:var(--muted);font-style:italic} .afe-tk-num{color:#e8590c} .afe-tk-fn{color:#1971c2} .afe-tk-type{color:#7048e8}
-  .afe-mermaid{padding:8px;border-top:1px solid var(--line);background:var(--surface);overflow-x:auto;text-align:center;font-size:12.5px} .afe-mermaid svg{max-width:100%;height:auto}
+  .afe-mermaid{padding:8px;border-top:1px solid var(--line);background:var(--surface);overflow-x:auto;text-align:center;font-size:12.5px} .afe-mermaid svg{max-width:100%;height:auto} .afe-big-go{margin-inline-start:6px;font:inherit;font-size:12px;padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:inherit;cursor:pointer}
   .afe-math{margin:8px 0;padding:8px;text-align:center;overflow-x:auto;border-radius:6px;cursor:pointer} .afe-ed .afe-math:hover{background:var(--surface-2)} .afe-math math{font-size:1.15em}
   .afe-imath{padding:0 2px;border-radius:4px} .afe-ed .afe-imath{cursor:pointer} .afe-math-empty{color:var(--muted);font-style:italic}
   .afe-atom{white-space:nowrap} .afe-date{padding:1px 6px;border-radius:10px;background:var(--accent-soft);color:var(--fg);font-size:.92em;cursor:pointer} .afe-tlink{color:var(--accent);text-decoration:underline}

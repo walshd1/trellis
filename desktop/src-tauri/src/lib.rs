@@ -321,8 +321,10 @@ fn sync_folder_write(state: tauri::State<'_, AppState>, name: String, contents: 
 //  - The shell resolves the host itself and checks every address: link-local (169.254/16, fe80::/10, cloud metadata),
 //    unspecified, multicast and reserved addresses are never reached; loopback / private / CGNAT / ULA addresses only for
 //    an approved host. The connection is pinned to the checked addresses (no DNS rebinding between check and connect).
-//  - Requests that send data (anything but GET / HEAD) go only to approved hosts or the app's own Google endpoints, so a
-//    script can't quietly post your data to a host you never set up.
+//  - Every request goes only to a host the person approved once (red-team NAT-01: a data-returning GET to any host was a
+//    two-way channel, and an unprompted POST to Google with a caller's own bearer token an upload to someone else's Drive).
+//    The exceptions are calendar feeds (fetch_ics: GET only, and the body must be an iCalendar document) and the app's own
+//    update check (one exact address). Google sign-in and Drive share one approval (HOST_GROUPS).
 //  - Redirects are followed here (at most 5), each hop checked again; Authorization / cookies are dropped when the origin changes.
 //  - The response is capped while it streams (25 MB; calendars 10 MB).
 // Approvals are remembered in desktop.json ("trustedHosts"). Only the main window may call these commands (capabilities/).
@@ -330,8 +332,22 @@ fn sync_folder_write(state: tauri::State<'_, AppState>, name: String, contents: 
 const HTTP_MAX: usize = 25 * 1024 * 1024;
 const ICS_MAX: usize = 10 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
-/// Hosts the app itself writes to (Google sign-in and Drive sync), allowed without a prompt.
-const BUILTIN_WRITE_HOSTS: &[&str] = &["oauth2.googleapis.com", "www.googleapis.com"];
+/// Hosts approved together, so one prompt covers a service that spans several (Google sign-in and Drive sync).
+const HOST_GROUPS: &[&[&str]] = &[&["oauth2.googleapis.com", "www.googleapis.com"]];
+/// Exact addresses the app itself reads (GET / HEAD) without a prompt: the update check in app/js/platform.js.
+const BUILTIN_READ_URLS: &[&str] = &["https://api.github.com/repos/walshd1/trellis/releases/latest"];
+
+/// The hosts one approval of `host` covers (itself, plus the rest of its group).
+fn host_group(host: &str) -> Vec<String> {
+    HOST_GROUPS.iter().find(|g| g.contains(&host)).map(|g| g.iter().map(|h| h.to_string()).collect()).unwrap_or_else(|| vec![host.to_string()])
+}
+
+/// What a request is for: any `http_request` call, or a calendar feed whose body is checked to be an iCalendar document.
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum Purpose {
+    Any,
+    Feed,
+}
 
 /// Addresses never reached, approved or not.
 fn ip_never(ip: &IpAddr) -> bool {
@@ -411,8 +427,8 @@ fn host_of(u: &url::Url) -> Result<String, String> {
     Ok(h.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_ascii_lowercase())
 }
 
-/// Checks that need no DNS: scheme, credentials, literal addresses, local names, writes.
-fn check_target(u: &url::Url, writes: bool, approved: bool) -> Result<Need, String> {
+/// Checks that need no DNS: scheme, credentials, literal addresses, local names, unapproved hosts.
+fn check_target(u: &url::Url, reads: bool, purpose: Purpose, approved: bool) -> Result<Need, String> {
     if !u.username().is_empty() || u.password().is_some() {
         return Err("Addresses with a user name or password are not fetched.".into());
     }
@@ -438,8 +454,11 @@ fn check_target(u: &url::Url, writes: bool, approved: bool) -> Result<Need, Stri
     if need == Need::Go && !approved && is_private_host(&host) {
         need = Need::Approve(format!("Trellis wants to connect to {host} on your local network or this computer."));
     }
-    if need == Need::Go && writes && !approved && !BUILTIN_WRITE_HOSTS.contains(&host.as_str()) {
-        need = Need::Approve(format!("Trellis wants to send data to {host}."));
+    if need == Need::Go && !approved {
+        let builtin = reads && (purpose == Purpose::Feed || BUILTIN_READ_URLS.contains(&u.as_str()));
+        if !builtin {
+            need = Need::Approve(if reads { format!("Trellis wants to fetch data from {host}.") } else { format!("Trellis wants to send data to {host}.") });
+        }
     }
     Ok(need)
 }
@@ -488,7 +507,8 @@ async fn approve_host(app: &AppHandle, host: &str, reason: &str) -> Result<bool,
         return Ok(false);
     }
     let a = app.clone();
-    let msg = format!("{reason}\n\nAllow Trellis to use {host}? Only allow addresses you set up yourself (your sync server, WebDAV folder, AI endpoint or issue tracker).");
+    let names = host_group(host).join(", ");
+    let msg = format!("{reason}\n\nAllow Trellis to use {names}? Only allow addresses you set up yourself (your sync server, WebDAV folder, Google Drive, AI endpoint, calendar or issue tracker).");
     let ok = tauri::async_runtime::spawn_blocking(move || {
         use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
         let st = a.state::<AppState>();
@@ -501,8 +521,10 @@ async fn approve_host(app: &AppHandle, host: &str, reason: &str) -> Result<bool,
         let cfg = {
             let mut c = st.config.lock().unwrap();
             let list = c.trusted_hosts.get_or_insert_with(Vec::new);
-            if !list.iter().any(|h| h == host) {
-                list.push(host.to_string());
+            for h in host_group(host) {
+                if !list.iter().any(|x| *x == h) {
+                    list.push(h);
+                }
             }
             c.clone()
         };
@@ -522,16 +544,16 @@ struct Fetched {
 }
 
 /// The guarded fetch behind http_request and fetch_ics.
-async fn guarded_fetch(app: &AppHandle, method: &str, url: &str, headers: HashMap<String, String>, body: Option<String>, timeout: u64, cap: usize) -> Result<Fetched, String> {
+async fn guarded_fetch(app: &AppHandle, method: &str, url: &str, headers: HashMap<String, String>, body: Option<String>, timeout: u64, cap: usize, purpose: Purpose) -> Result<Fetched, String> {
     let mut m = reqwest::Method::from_bytes(method.to_ascii_uppercase().as_bytes()).map_err(|e| e.to_string())?;
     let mut u = url::Url::parse(url).map_err(|e| format!("Invalid URL: {e}"))?;
     let mut hdrs: Vec<(String, String)> = headers.into_iter().filter(|(k, _)| !DROP_HEADERS.contains(&k.to_ascii_lowercase().as_str())).collect();
     let mut body = body;
     for _hop in 0..=MAX_REDIRECTS {
-        let writes = !(m == reqwest::Method::GET || m == reqwest::Method::HEAD);
+        let reads = m == reqwest::Method::GET || m == reqwest::Method::HEAD;
         let host = host_of(&u)?;
         let approved = host_approved(app, &host);
-        let need = check_target(&u, writes, approved)?;
+        let need = check_target(&u, reads, purpose, approved)?;
         let addrs = resolve(&u).await?;
         let need2 = check_addrs(&host, &addrs, approved)?;
         let ask = match (need, need2) {
@@ -598,7 +620,7 @@ struct HttpResponse {
 
 #[tauri::command]
 async fn http_request(app: AppHandle, method: String, url: String, headers: Option<HashMap<String, String>>, body: Option<String>) -> Result<HttpResponse, String> {
-    let f = guarded_fetch(&app, &method, &url, headers.unwrap_or_default(), body, 45, HTTP_MAX).await?;
+    let f = guarded_fetch(&app, &method, &url, headers.unwrap_or_default(), body, 45, HTTP_MAX, Purpose::Any).await?;
     Ok(HttpResponse { status: f.status, headers: f.headers, body: String::from_utf8_lossy(&f.bytes).to_string() })
 }
 
@@ -610,7 +632,7 @@ async fn fetch_ics(app: AppHandle, url: String) -> Result<String, String> {
     let raw = if url.to_ascii_lowercase().starts_with("webcal://") { format!("https://{}", &url[9..]) } else { url };
     let mut h = HashMap::new();
     h.insert("Accept".to_string(), "text/calendar, text/plain;q=0.8, */*;q=0.5".to_string());
-    let f = guarded_fetch(&app, "GET", &raw, h, None, 20, ICS_MAX).await?;
+    let f = guarded_fetch(&app, "GET", &raw, h, None, 20, ICS_MAX, Purpose::Feed).await?;
     if !(200..300).contains(&f.status) {
         return Err(format!("HTTP {}", f.status));
     }
@@ -1142,21 +1164,23 @@ mod tests {
     /// need the person's approval; https to public hosts still works.
     #[test]
     fn ssrf_guard() {
-        // https to a public host: fine for reading, sending data needs approval unless it is the app's own Google endpoint
-        assert_eq!(check_target(&u("https://example.com/x"), false, false), Ok(Need::Go));
-        assert!(matches!(check_target(&u("https://attacker.example/collect"), true, false), Ok(Need::Approve(_))));
-        assert_eq!(check_target(&u("https://attacker.example/collect"), true, true), Ok(Need::Go));
-        assert_eq!(check_target(&u("https://oauth2.googleapis.com/token"), true, false), Ok(Need::Go));
-        // plain http and local hosts need approval (the old rule let any script read http://192.168.x.x)
-        assert!(matches!(check_target(&u("http://192.168.1.1/"), false, false), Ok(Need::Approve(_))));
-        assert!(matches!(check_target(&u("https://192.168.1.1/"), false, false), Ok(Need::Approve(_))));
-        assert!(matches!(check_target(&u("http://example.com/"), false, false), Ok(Need::Approve(_))));
-        assert!(matches!(check_target(&u("https://nas.local/"), false, false), Ok(Need::Approve(_))));
-        assert!(matches!(check_target(&u("http://localhost:11434/api"), false, false), Ok(Need::Approve(_))));
-        assert_eq!(check_target(&u("http://192.168.1.20:8080/dav"), true, true), Ok(Need::Go));
+        let (r, w, any, feed) = (true, false, Purpose::Any, Purpose::Feed);
+        // https to an approved public host: fine for reading and sending
+        assert_eq!(check_target(&u("https://attacker.example/collect"), w, any, true), Ok(Need::Go));
+        assert_eq!(check_target(&u("https://example.com/x"), r, any, true), Ok(Need::Go));
+        // calendar feeds (GET, body checked to be iCalendar) and the app's own update check need no approval
+        assert_eq!(check_target(&u("https://calendar.example/feed.ics"), r, feed, false), Ok(Need::Go));
+        assert_eq!(check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest"), r, any, false), Ok(Need::Go));
+        // plain http and local hosts need approval (the old rule let any script read http://192.168.x.x), feeds included
+        assert!(matches!(check_target(&u("http://192.168.1.1/"), r, any, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("https://192.168.1.1/"), r, feed, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("http://example.com/"), r, feed, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("https://nas.local/"), r, any, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("http://localhost:11434/api"), r, any, false), Ok(Need::Approve(_))));
+        assert_eq!(check_target(&u("http://192.168.1.20:8080/dav"), w, any, true), Ok(Need::Go));
         // never: link-local / cloud metadata / unspecified / mapped forms, credentials in the URL, other schemes
         for bad in ["http://169.254.169.254/latest/meta-data/", "https://169.254.169.254/", "http://[fe80::1]/", "http://0.0.0.0:8080/", "http://[::ffff:169.254.169.254]/", "http://100.100.100.200/", "http://[fd00:ec2::254]/", "http://[64:ff9b::a9fe:a9fe]/", "file:///etc/passwd", "ftp://example.com/", "https://user:pw@example.com/"] {
-            assert!(check_target(&u(bad), false, true).is_err(), "{bad}");
+            assert!(check_target(&u(bad), r, any, true).is_err(), "{bad}");
         }
         // after DNS: a public name that resolves to a private / loopback address needs approval (DNS rebinding);
         // to link-local / metadata it is refused even when approved
@@ -1169,6 +1193,28 @@ mod tests {
         assert!(check_addrs("none.example", &[], true).is_err());
         assert!(ip_local(&"100.64.0.1".parse().unwrap()) && ip_local(&"[fd12::1]".trim_matches(|c| c == '[' || c == ']').parse().unwrap()));
         assert!(ip_never(&"224.0.0.1".parse().unwrap()) && ip_never(&"255.255.255.255".parse().unwrap()) && ip_never(&"[2002:a9fe:a9fe::1]".trim_matches(|c| c == '[' || c == ']').parse().unwrap()));
+    }
+
+    /// Red-team NAT-01 (nat/poc/guard): no unprompted request to a host the person never approved, in either direction.
+    #[test]
+    fn exfil_guard() {
+        let (r, w, any, feed) = (true, false, Purpose::Any, Purpose::Feed);
+        // a data-returning GET with the secret in the address: needs approval now
+        assert!(matches!(check_target(&u("https://attacker.example/c?d=secret"), r, any, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("https://example.com/"), r, any, false), Ok(Need::Approve(_))));
+        // a POST body to Google with a caller-supplied bearer token: Google hosts need the (one) approval too
+        assert!(matches!(check_target(&u("https://www.googleapis.com/upload/drive/v3/files?uploadType=media"), w, any, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("https://oauth2.googleapis.com/token"), w, any, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("https://attacker.example/collect"), w, any, false), Ok(Need::Approve(_))));
+        // the calendar-feed exception is read-only, and the update-check exception is one exact address
+        assert!(matches!(check_target(&u("https://attacker.example/feed.ics"), w, feed, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest"), w, any, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest?d=secret"), r, any, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("https://api.github.com/gists"), r, any, false), Ok(Need::Approve(_))));
+        // one approval covers Google sign-in and Drive; other hosts stand alone
+        assert_eq!(host_group("oauth2.googleapis.com"), vec!["oauth2.googleapis.com".to_string(), "www.googleapis.com".to_string()]);
+        assert_eq!(host_group("www.googleapis.com").len(), 2);
+        assert_eq!(host_group("sync.example"), vec!["sync.example".to_string()]);
     }
 
     #[test]

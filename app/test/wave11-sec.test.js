@@ -151,7 +151,21 @@ test("W11X-U07 ZIP bombs and entry floods are capped (js/zip.js read options; pl
   const flood = build(Array.from({ length: 300 }, (_, i) => entry(`f${i}.txt`, Buffer.from("x"), 0, 1)));
   await assert.rejects(Zip.read(flood, { maxEntries: 200 }), e => e.code === "zip_limit");
   assert.strictEqual((await Zip.read(flood)).length, 300, "default caps leave normal archives alone");
-  assert.ok(Zip.LIMITS.maxEntries >= 10000 && Zip.LIMITS.maxTotal >= 256 * 1024 * 1024);
+  assert.ok(Zip.LIMITS.maxEntries >= 10000 && Zip.LIMITS.maxTotal >= 64 * 1024 * 1024);
+  // NAT-02 (nat/poc/zip_bomb.js): the client defaults fit a tab — a ~150 KB archive declaring 150 MB, or a 1000:1 entry
+  // under the size caps, is refused by the DEFAULT limits, fast and without allocating the output
+  assert.ok(Zip.LIMITS.maxTotal <= 256 * 1024 * 1024 && Zip.LIMITS.maxEntry <= 128 * 1024 * 1024 && Zip.LIMITS.maxRatio > 0 && Zip.LIMITS.maxRatio <= 1000, JSON.stringify(Zip.LIMITS));
+  const big = zlib.deflateRawSync(Buffer.alloc(150 * 1024 * 1024)); // 150 MB of zeros → ~150 KB
+  const t0 = Date.now();
+  await assert.rejects(Zip.read(build([entry("big.csv", big, 8, 150 * 1024 * 1024)])), e => e.code === "zip_limit", "150 MB declared: over the per-file default");
+  await assert.rejects(Zip.read(build([entry("big.csv", big, 8, 1000)])), e => e.code === "zip_limit", "150 MB behind a lying directory: the ratio cap stops inflation early");
+  assert.ok(Date.now() - t0 < 3000, "refused quickly: " + (Date.now() - t0) + " ms");
+  await assert.rejects(Zip.read(honest), e => e.code === "zip_limit" && /tightly/.test(e.message), "8 MB from 8 KB (1000:1) is a bomb even under the size caps");
+  const ok = zlib.deflateRawSync(Buffer.from(Array.from({ length: 40000 }, (_, i) => `row ${i},${(i * 7919) % 1000},Groceries`).join("\n")));
+  const okLen = zlib.inflateRawSync(ok).length;
+  assert.strictEqual((await Zip.read(build([entry("t.csv", ok, 8, okLen)])))[0].data.length, okLen, "an ordinary export still reads");
+  const tiny = zlib.deflateRawSync(Buffer.alloc(512 * 1024)); // small files may compress far better than the ratio
+  assert.strictEqual((await Zip.read(build([entry("blank.txt", tiny, 8, 512 * 1024)])))[0].data.length, 512 * 1024);
 });
 
 (async () => {

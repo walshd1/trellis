@@ -99,9 +99,12 @@ const Zip = (() => {
     return out;
   }
   function rawOf(b, en) { const p = en.offset; if (u32(b, p) !== 0x04034b50) throw new Error("The ZIP archive is damaged."); const start = p + 30 + u16(b, p + 26) + u16(b, p + 28); return b.subarray(start, start + en.csize); }
-  /* Zip-bomb and entry-count caps (wave 11 security pass): read(src, {maxEntries, maxTotal, maxEntry}). Sizes are checked
-     against the directory first and enforced again while inflating (a directory can lie). */
-  const LIMITS = { maxEntries: 20000, maxTotal: 1024 * 1024 * 1024, maxEntry: 512 * 1024 * 1024 };
+  /* Zip-bomb and entry-count caps (wave 11 security pass): read(src, {maxEntries, maxTotal, maxEntry, maxRatio}). Sizes are
+     checked against the directory first and enforced again while inflating (a directory can lie). The defaults fit what a
+     browser tab or a phone's webview can hold (red-team NAT-02: 512 MB / 1 GB let a ~1 MB file force a gigabyte of memory):
+     100 MB per file, 200 MB in all, and no file over 1 MB may unpack to more than maxRatio times its packed size. */
+  const LIMITS = { maxEntries: 20000, maxTotal: 200 * 1024 * 1024, maxEntry: 100 * 1024 * 1024, maxRatio: 200 };
+  const RATIO_FREE = 1024 * 1024; // small files may compress better than maxRatio (a run of blank lines, say)
   const bomb = msg => Object.assign(new Error(msg), { code: "zip_limit" });
   async function inflateAsync(raw, cap = Infinity) {
     if (typeof DecompressionStream === "function" && typeof Blob !== "undefined" && typeof Response !== "undefined") {
@@ -124,10 +127,12 @@ const Zip = (() => {
     const list = entries(b);
     if (list.length > lim.maxEntries) throw bomb(`The ZIP archive has more than ${lim.maxEntries} files.`);
     let total = 0;
+    const ratioCap = en => (lim.maxRatio > 0 ? Math.max(RATIO_FREE, en.csize * lim.maxRatio) : Infinity);
     for (const en of list) {
       if (en.size > lim.maxEntry || total + en.size > lim.maxTotal) throw bomb("The ZIP archive unpacks to more than Trellis reads at once.");
+      if (en.size > ratioCap(en)) throw bomb("A file in the ZIP archive is packed suspiciously tightly (a ZIP bomb?), so Trellis doesn't unpack it.");
       const raw = rawOf(b, en);
-      const cap = Math.min(lim.maxEntry, lim.maxTotal - total);
+      const cap = Math.min(lim.maxEntry, lim.maxTotal - total, ratioCap(en));
       let data;
       if (en.method === 0) { if (raw.length > cap) throw bomb("The ZIP archive unpacks to more than Trellis reads at once."); data = raw.slice(); }
       else if (en.method === 8) data = await inflateAsync(raw, cap);

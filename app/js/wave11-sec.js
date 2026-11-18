@@ -82,6 +82,7 @@
           let keep = GLOBAL_ATTR.has(nm) || own.includes(nm) || /^aria-[a-z-]+$/.test(nm);
           if (/^data-[a-z0-9-]+$/.test(nm)) keep = !!(allowData[nm] && allowData[nm].test(a.value));
           if (nm === "id" && !/^[A-Za-z][\w:-]{0,80}$/.test(a.value)) keep = false;
+          else if (nm === "id" && !a.value.startsWith("user-content-")) { n.setAttribute("id", "user-content-" + a.value); return; } // WEB-R3-03: never one of the app's own ids
           if (nm === "href" && !safeLink(a.value)) keep = false;
           if (nm === "src" && !safeImg(a.value)) keep = false;
           if (!keep) n.removeAttribute(a.name);
