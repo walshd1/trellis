@@ -409,4 +409,33 @@ ok("CF-12 a copy that shows a removed step with a fresh clock (clamped to now) d
   assert.strictEqual(engines[0](user, informed).steps.length, 1, "residual: evidence copied from the removal itself is accepted");
 });
 
+/* ---------- red team R5-04: 128-bit identity for set items, odd ids and digests ---------- */
+ok("CF-13 set keys, odd-id keys and digests use 128 bits of SHA-256 (pure JS, equal to node:crypto); legacy ids keep their FNV form; old digests fall back once", () => {
+  const crypto = require("node:crypto"); const sha = s => crypto.createHash("sha256").update(Buffer.from(new TextEncoder().encode(s))).digest("hex").slice(0, 32);
+  let seed = 13; const R = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+  const samples = ["", "a", "abc", "work", "x".repeat(55), "x".repeat(56), "x".repeat(64), "x".repeat(119), "é€😀", "\ud800x", "x\udc00", "\ud83d", "__proto__"];
+  for (let i = 0; i < 400; i++) { let s = ""; const L = Math.floor(R() * 300); for (let j = 0; j < L; j++) s += String.fromCharCode(R() < 0.8 ? 32 + Math.floor(R() * 90) : Math.floor(R() * 65536)); samples.push(s); }
+  samples.forEach(s => assert.strictEqual(CF.hash128(s), sha(s), "SHA-256 prefix of " + JSON.stringify(s.slice(0, 20))));
+  assert.strictEqual(CF.keyOf("set", "work"), "v" + sha("work")); assert.strictEqual(CF.keyOf("set", { b: 1, a: 2 }), "v" + sha('{"a":2,"b":1}'));
+  assert.strictEqual(CF.keyOf("id", { id: "has space" }), "x" + sha("has space")); assert.strictEqual(CF.keyOf("id", { id: "plain_id-1" }), "plain_id-1");
+  assert.strictEqual(CF.digest(["work"]), "a" + sha('["work"]')); assert.strictEqual(CF.digest("Text."), "t" + sha("Text."));
+  // ids already issued to id-less items stay: the deterministic legacy id is still "h" + the FNV pair + "-" + occurrence
+  const rec = { id: "t", reminders: [{ at: 5, text: "call" }, { at: 5, text: "call" }] }; const clk = {};
+  CF.stamp("tasks", "reminders", clone(rec.reminders), rec, clk, H.encode(T0, 0, "n1"), { newId: () => "NEW", now: T0 });
+  assert.deepStrictEqual(rec.reminders.map(r => r.id), ["h19b5m74illgpd-0", "h19b5m74illgpd-1"]);
+  // a family written before the switch (an FNV digest) no longer describes its value: the field merges as one value, and
+  // the next local stamp describes it again (every item takes that write's clock, as for any unstamped change)
+  const old = { id: "t", tags: ["work"], updatedAt: T0, _clk: { "@": T0, tags: H.encode(T0, 0, "n1"), "tags$": "a" + CF.hash('["work"]'), ["tags.v" + CF.hash("work")]: H.encode(T0, 0, "n1") } };
+  assert.strictEqual(CF.state("tasks", "tags", old), null, "not described");
+  const next = clone(old); next.tags = ["work", "home"]; CF.stamp("tasks", "tags", old.tags, next, next._clk, H.encode(T0 + 1000, 0, "n1"), { newId: () => "NEW", now: T0 });
+  assert.ok(CF.state("tasks", "tags", next), "described again after the next stamp");
+  assert.deepStrictEqual([...CF.state("tasks", "tags", next).keys()].sort(), [CF.keyOf("set", "home"), CF.keyOf("set", "work")].sort());
+  // speed (reported, loosely bounded): a short tag and a 15 KB note
+  const text = Array.from({ length: 500 }, (_, i) => "block a_" + i + " lorem ipsum dolor").join("\n\n");
+  const time = (fn, n) => { for (let i = 0; i < 20; i++) fn(); const t0 = process.hrtime.bigint(); for (let i = 0; i < n; i++) fn(); return Number(process.hrtime.bigint() - t0) / 1e3 / n; };
+  const tag = time(() => CF.hash128("work"), 20000), note = time(() => CF.hash128(text), 200);
+  console.log(`    hash128: ${tag.toFixed(2)} µs per tag, ${note.toFixed(0)} µs per ${text.length}-character note (FNV pair: ${time(() => CF.hash(text), 200).toFixed(0)} µs)`);
+  assert.ok(tag < 200 && note < 20000, "fast enough to run synchronously in every merge");
+});
+
 console.log(`crdt-fields.test.js: ${n} checks passed`);

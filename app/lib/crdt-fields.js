@@ -49,7 +49,7 @@
  *
  *   kindOf(coll, field) → "id" | "set" | "log" | null;  parseKey(k) → {f, t, id} | null (plain field) | false (malformed)
  *   cleanEntry(parsed, value, clamp) → value | undefined;  capTombs(clk) → clk (copy when trimmed);  groups(clk) → Map
- *   described(group, value);  digest(value);  mergeField(coll, f, x, y, gx, gy, side) → {value, entries} | null
+ *   described(group, value);  digest(value);  hash128(s) (R5-04);  mergeField(coll, f, x, y, gx, gy, side) → {value, entries} | null
  *   stamp(coll, f, prev, rec, clk, hlc, {newId, now});  fit(clk);  clocksIn(value) → [hlc];  state(coll, f, rec) (tests)
  *   contradictions(coll, rec, clk) → Map;  reconcile(coll, rec, clk) → clk;  reconcileFamily(coll, f, value, entries) (R5-01) */
 "use strict";
@@ -68,7 +68,7 @@ const TrellisCrdtFields = (() => {
   /** An item entry: its clock, then "+" and its evidence (red team R5-03: see joinKey). */
   const LIVE_RE = new RegExp("^(" + HLC + ")(?:\\+(" + HLC + "))?$");
   const BLOCK_RE = new RegExp("^(" + HLC + "|0):([0-9a-z]{1,16})$");
-  const DIGEST_RE = /^[0-9a-z]{1,16}$/;
+  const DIGEST_RE = /^[0-9a-z]{1,40}$/;
   const FAMILY_RE = /^([A-Za-z][A-Za-z0-9_]{0,39})(?:([.#])([A-Za-z0-9_-]{1,40})|([$^]))$/;
   const SEP_RE = /[.#$^]/;
   const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
@@ -84,17 +84,69 @@ const TrellisCrdtFields = (() => {
     if (plain(v)) return "{" + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ":" + stable(v[k], d + 1)).join(",") + "}";
     return J(v);
   }
-  /** Two 32-bit FNV-style hashes, base 36 (at most 14 characters), in one pass. @param {string} s */
+  /** Two 32-bit FNV-style hashes, base 36 (at most 14 characters), in one pass: block content hashes and the deterministic
+   * ids of legacy items and blocks ("h…-n"; ids already issued stay as they are). @param {string} s */
   const hash = s => {
     let a = 0x811c9dc5, b = 0x9747b28c;
     for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x5bd1e995); }
     return (a >>> 0).toString(36) + (b >>> 0).toString(36);
   };
+  /* SHA-256 (FIPS 180-4) of a string's UTF-8 bytes (lone surrogates as U+FFFD, as TextEncoder does), in pure JS so it runs
+     synchronously in the page, workers and Node alike. Red team R5-04: identity of set items, of ids that are not plain,
+     and the digest use its first 128 bits (32 hex characters) instead of the 64-bit FNV pair above, so two values cannot
+     be made to share a key or a digest. About 1 µs for a short tag, 15 µs per KB (see test CF-13). */
+  const SHA_K = new Int32Array([0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d,
+    0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+  const SHA_W = new Int32Array(64);
+  /** The string's UTF-8 bytes with SHA-256 padding. @param {string} s @returns {[Uint8Array, number]} */
+  function shaPad(s) {
+    const n = s.length; const buf = new Uint8Array(((n * 3 + 72) >> 6) << 6); let p = 0;
+    for (let i = 0; i < n; i++) {
+      let c = s.charCodeAt(i);
+      if (c < 0x80) { buf[p++] = c; continue; }
+      if (c < 0x800) { buf[p++] = 0xc0 | (c >> 6); buf[p++] = 0x80 | (c & 63); continue; }
+      if (c >= 0xd800 && c <= 0xdfff) {
+        const d = i + 1 < n ? s.charCodeAt(i + 1) : 0;
+        if (c <= 0xdbff && d >= 0xdc00 && d <= 0xdfff) { c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00); i++; buf[p++] = 0xf0 | (c >> 18); buf[p++] = 0x80 | ((c >> 12) & 63); buf[p++] = 0x80 | ((c >> 6) & 63); buf[p++] = 0x80 | (c & 63); continue; }
+        c = 0xfffd;
+      }
+      buf[p++] = 0xe0 | (c >> 12); buf[p++] = 0x80 | ((c >> 6) & 63); buf[p++] = 0x80 | (c & 63);
+    }
+    const len = p; buf[p++] = 0x80; const total = ((len + 72) >> 6) << 6;
+    const bits = len * 8, hi = Math.floor(bits / 4294967296);
+    buf[total - 8] = hi >>> 24; buf[total - 7] = (hi >>> 16) & 255; buf[total - 6] = (hi >>> 8) & 255; buf[total - 5] = hi & 255;
+    buf[total - 4] = bits >>> 24; buf[total - 3] = (bits >>> 16) & 255; buf[total - 2] = (bits >>> 8) & 255; buf[total - 1] = bits & 255;
+    return [buf, total];
+  }
+  /** The first 128 bits of SHA-256(s) as 32 hex characters. @param {string} s */
+  function hash128(s) {
+    const [buf, total] = shaPad(s); const W = SHA_W, K = SHA_K;
+    let h0 = 0x6a09e667 | 0, h1 = 0xbb67ae85 | 0, h2 = 0x3c6ef372 | 0, h3 = 0xa54ff53a | 0, h4 = 0x510e527f | 0, h5 = 0x9b05688c | 0, h6 = 0x1f83d9ab | 0, h7 = 0x5be0cd19 | 0;
+    for (let off = 0; off < total; off += 64) {
+      for (let t = 0; t < 16; t++) { const q = off + t * 4; W[t] = (buf[q] << 24) | (buf[q + 1] << 16) | (buf[q + 2] << 8) | buf[q + 3]; }
+      for (let t = 16; t < 64; t++) {
+        const x = W[t - 15], y = W[t - 2];
+        W[t] = (W[t - 16] + (((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3)) + W[t - 7] + (((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10))) | 0;
+      }
+      let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+      for (let t = 0; t < 64; t++) {
+        const t1 = (h + (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) + ((e & f) ^ (~e & g)) + K[t] + W[t]) | 0;
+        const t2 = ((((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      h0 = (h0 + a) | 0; h1 = (h1 + b) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0; h4 = (h4 + e) | 0; h5 = (h5 + f) | 0; h6 = (h6 + g) | 0; h7 = (h7 + h) | 0;
+    }
+    const hx = (/** @type {number} */ v) => { const x = (v >>> 0).toString(16); return "00000000".slice(x.length) + x; };
+    return hx(h0) + hx(h1) + hx(h2) + hx(h3);
+  }
   /** @param {string} coll @param {string} f @returns {string | null} */
   const kindOf = (coll, f) => (own(FIELDS, coll) && own(FIELDS[coll], f) ? FIELDS[coll][f] : null);
   const isEmpty = (/** @type {any} */ v) => v === "" || (Array.isArray(v) && !v.length);
-  /** The digest of a value its entries describe. @param {any} v */
-  const digest = v => (typeof v === "string" ? "t" + hash(v) : "a" + hash(J(v)));
+  /** The digest of a value its entries describe: "t" (text) or "a" (array) and 128 bits of SHA-256 (R5-04). @param {any} v */
+  const digest = v => (typeof v === "string" ? "t" + hash128(v) : "a" + hash128(J(v)));
   /** @param {string} d @param {string} s */
   const fmtTomb = (d, s) => "~" + d + (s ? "~" + s : "");
   const msOf = (/** @type {string} */ h) => parseInt(h.slice(0, 9), 36) || 0;
@@ -173,11 +225,11 @@ const TrellisCrdtFields = (() => {
   /* ---------- arrays ---------- */
   /** @param {any} it @returns {string | null} */
   function idOf(it) { const id = plain(it) ? it.id : undefined; return typeof id === "string" && id ? id : typeof id === "number" && isFinite(id) ? String(id) : null; }
-  const idKey = (/** @type {string} */ id) => (ID_RE.test(id) && !UNSAFE(id) ? id : "x" + hash(id));
+  const idKey = (/** @type {string} */ id) => (ID_RE.test(id) && !UNSAFE(id) ? id : "x" + hash128(id));
   /** @param {string} kind @param {any} it @returns {string | null} */
   function keyOf(kind, it) {
     if (kind === "id") { const id = idOf(it); return id === null ? null : idKey(id); }
-    return "v" + hash(typeof it === "string" ? it : stable(it));
+    return "v" + hash128(typeof it === "string" ? it : stable(it));
   }
   /** @typedef {{keys: string[], items: Map<string, any>, vals: Map<string, string>, live: Map<string, string>, ev: Map<string, string>, tombs: Map<string, {d: string, s: string}>, order: string}} State */
   /** A copy's tombstones without those of items its value holds (R5-01: within one copy the value outranks a tombstone for
@@ -526,6 +578,6 @@ const TrellisCrdtFields = (() => {
   /** lib/sync-merge.js hands in its Markdown block splitter. @param {{pageUnits: any, joinUnits: any}} d */
   const bind = d => { U.pageUnits = d.pageUnits; U.joinUnits = d.joinUnits; };
   return { bind, FIELDS, MAX_ITEMS, MAX_TOMBS, MAX_FIELD_ENTRIES, MAX_CLK_KEYS, LOG_CAP, TOMB_TTL, kindOf, parseKey, isFamilyKey, cleanEntry, capTombs, clocksIn, groups, described,
-    digest, hash, keyOf, mergeField, stamp, fit, state, contradictions, reconcile, reconcileFamily };
+    digest, hash, hash128, keyOf, mergeField, stamp, fit, state, contradictions, reconcile, reconcileFamily };
 })();
 if (typeof module === "object" && module) module.exports = TrellisCrdtFields;

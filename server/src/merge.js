@@ -402,7 +402,7 @@ const MAX_CLK_KEYS = 1025; // 1024 entries + "@" (vendor/crdt-fields.js MAX_CLK_
    per-item / per-block entries in the same map, with strict keys and values:
      "<field>.<itemId>"   an item clock "<hlc>" / "<hlc>+<evidence hlc>", or a tombstone "~<hlc>" / "~<hlc>~<hlc>"
      "<field>#<blockId>"  a block "<hlc|0>:<hash>", or a tombstone
-     "<field>^"           order clock (an hlc);  "<field>$"  digest ([0-9a-z]{1,16})
+     "<field>^"           order clock (an hlc);  "<field>$"  digest ([0-9a-z]{1,40}; "a"/"t" + 32 hex since R5-04)
    field: [A-Za-z][A-Za-z0-9_]{0,39} (no prototype key), id: [A-Za-z0-9_-]{1,40}. At most MAX_FIELD_ENTRIES entries and
    MAX_TOMBS tombstones per field (an honest client never writes more; the shared merge trims anything it lets through). */
 const MAX_TOMBS = 100, MAX_FIELD_ENTRIES = 602; // vendor/crdt-fields.js MAX_TOMBS, MAX_FIELD_ENTRIES
@@ -412,7 +412,7 @@ const FAM_VALUE = {
   ".": new RegExp(`^(?:${HLC_SRC}(?:\\+${HLC_SRC})?|~${HLC_SRC}(?:~${HLC_SRC})?)$`),
   "#": new RegExp(`^(?:(?:${HLC_SRC}|0):[0-9a-z]{1,16}|~${HLC_SRC}(?:~${HLC_SRC})?)$`),
   "^": new RegExp(`^${HLC_SRC}$`),
-  "$": /^[0-9a-z]{1,16}$/,
+  "$": /^[0-9a-z]{1,40}$/,
 };
 function clockError(c, rec, coll) {
   if (!isObj(c)) return "must be an object";

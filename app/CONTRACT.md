@@ -488,7 +488,11 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   `pos`, `tsd`; settings (they keep settingsMeta).
 - **Identity.** Id arrays: `item.id` (an id that is not `[A-Za-z0-9_-]{1,40}` or is a prototype key is keyed by its hash
   `x…`). Sets: a hash of the value (`v…`; objects by their sorted-key JSON), so the same tag added on two devices is one
-  item. Id-less items of id arrays get an id when a local write stamps the field: an item equal (JSON) to an id-less item
+  item. These hashes and the digest are the first 128 bits of SHA-256 over the UTF-8 text, 32 hex characters
+  (`CF.hash128`, pure JS, synchronous; about 1 µs per tag and 15 µs per KB), so no two values can be made to share a key
+  (red team R5-04; before: a 64-bit FNV pair). Block content hashes and the deterministic ids below keep the FNV pair
+  (`CF.hash`): ids already issued never change.
+  Id-less items of id arrays get an id when a local write stamps the field: an item equal (JSON) to an id-less item
   of the previous value takes that item's deterministic id `h<hash of its JSON>-<occurrence>`, so two devices give the
   same legacy item the same id; any other id-less item gets a `TrellisIds.newId()`. Existing ids are never changed.
   Text blocks: `TrellisSync.pageUnits` blocks; a block ending in ` ^id` is `b<id>`; every other block is found by its
@@ -557,11 +561,14 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   are `Map`s; ids never index plain objects. The merge is linear per field (map and position lookups; red team R5-02), and
   the server refuses (`413`) an upload whose per-item work (items and text lines of fields with a digest entry, in records
   both copies hold, at most 501 per field and copy) passes `TRELLIS_SYNC_MAX_MERGE_ITEMS` (300,000).
-- **Compatibility.** Snapshot format and `VERSION` unchanged. Pre-CRDT clients carry the entries as data; their edits
+- **Compatibility.** Snapshot format and `VERSION` unchanged. Entries written before the switch to 128-bit keys and
+  digests (R5-04; only builds of this feature branch wrote any) carry an FNV digest, which no longer matches: such a field
+  merges as one value (the stale-entries rule) until the next local write stamps it again (every item takes that write's
+  clock, as after any unstamped change); no key is read in both forms. Pre-CRDT clients carry the entries as data; their edits
   make the copy stale (whole-record rule). A step-1 client (or a server with the step-1 lib) would drop tombstones and
   digests in its `cleanClk` and keep live item clocks as field clocks: such copies are not described and merge the field
   as one value, so nothing is merged on entries that do not describe the value. The server merges with the vendored
-  `crdt-fields.js` (re-vendor after changing either lib file). Tests: test/crdt-fields.test.js (CF-01…12, CT-01…06),
+  `crdt-fields.js` (re-vendor after changing either lib file). Tests: test/crdt-fields.test.js (CF-01…13, CT-01…06),
   test/crdt-converge.test.js (random item and block edits incl. concurrent add / delete, reorders, old-format devices;
   oracle: an item or block is kept iff no removal saw its newest version, with that version's content),
   test/crdt-sync.smoke.js CS-04 (checklist ticks on two devices) and CS-05 (two paragraphs of one page),
