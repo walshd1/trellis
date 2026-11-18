@@ -995,8 +995,8 @@ const Integrations = (() => {
     const aMap = {}, pMap = {}, tMap = {};
     S.settings.areas = S.settings.areas || [];
     pl.areas.forEach(a => {
-      const ex = S.settings.areas.find(x => x.name.toLowerCase() === a.name.toLowerCase());
-      if (ex) aMap[a.key] = ex.id; else { const na = { id: newId(), name: a.name, color: PALETTE[S.settings.areas.length % PALETTE.length] }; S.settings.areas.push(na); aMap[a.key] = na.id; rec.areas.push(na.id); }
+      const ex = visibleAreas().find(x => x.name.toLowerCase() === a.name.toLowerCase());
+      if (ex) aMap[a.key] = ex.id; else { const na = { id: newId(), name: a.name, color: PALETTE[visibleAreas().length % PALETTE.length] }; S.settings.areas.push(na); aMap[a.key] = na.id; rec.areas.push(na.id); }
     });
     if (rec.areas.length) saveSettings();
     pl.projects.forEach(pp => {

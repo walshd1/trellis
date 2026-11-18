@@ -164,7 +164,7 @@ function renderSide() {
   h += `<div class="nav-group">${navItemsHTML(cat, cat.groups.top)}</div>`;
   h += navGroupHTML("lists", L("nav.lists"), navItemsHTML(cat, cat.groups.lists));
   h += navGroupHTML("smart", LX("nav.smart", "Smart lists"), navItemsHTML(cat, cat.groups.smart));
-  const areas = st.areas || [];
+  const areas = visibleAreas();
   const roots = activeProjects().filter(p => !p.parentId || !S.projects[p.parentId] || S.projects[p.parentId].deletedAt || S.projects[p.parentId].status === "archived");
   let ph = "";
   const favs = roots.filter(p => p.favorite).sort((x, y) => (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
@@ -188,7 +188,7 @@ function renderSide() {
 function safeCount(q) { try { return all().filter(compileFilter(q).test).length; } catch (e) { return ""; } }
 function compileFilter(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
-  const areas = {}; (S.settings.areas || []).forEach(a => { areas[a.id] = { name: a.name }; });
+  const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined") return { test: () => true, errors: [] };
   return Filter.compile(q, { now: wallNow(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "mindwtr" });
 }
@@ -319,7 +319,7 @@ function renderHead(m) {
   const qa = $("#qa"); if (qa && qaVal) { qa.value = qaVal; if (qaFocus) qa.focus(); }
 }
 function qaOpts() {
-  return { mode: S.settings.quickAddMode || "mindwtr", now: wallNow(), lang: typeof I18n !== "undefined" ? I18n.lang : "en", projects: activeProjects().map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: (S.settings.areas || []).map(a => ({ id: a.id, name: a.name })),
+  return { mode: S.settings.quickAddMode || "mindwtr", now: wallNow(), lang: typeof I18n !== "undefined" ? I18n.lang : "en", projects: activeProjects().map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: visibleAreas().map(a => ({ id: a.id, name: a.name })),
     people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 } };
 }
 function parseQuick(text) {
@@ -498,7 +498,7 @@ function filterBodyHTML(scope) {
   }
   if (wide) h += `<div class="fp-sec"><div class="fp-h">${esc(LX("filters.due", "Due date"))}</div><div class="fp-chips fp-due">${[["overdue", "Overdue"], ["today", "Today"], ["week", "This week"], ["none", "No due date"]].map(([v, l]) => `<button type="button" class="chip btnchip ${f.due === v ? "on" : ""}" data-act="f-due" data-v="${v}" aria-pressed="${f.due === v}">${esc(LX("filters.due." + v, l))}</button>`).join("")}</div></div>`;
   if (wide) h += `<div class="fp-sec fp-grid"><label class="lbl">${esc(L("filters.project"))}<select class="ctl sm" data-act-change="f-project"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.project === "__none" ? "selected" : ""}>${esc(L("filters.noProject"))}</option>${activeProjects().map(p => `<option value="${esc(p.id)}" ${f.project === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
-    <label class="lbl">${esc(L("filters.area"))}<select class="ctl sm" data-act-change="f-area"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.area === "__none" ? "selected" : ""}>${esc(L("filters.noArea"))}</option>${(S.settings.areas || []).map(a => `<option value="${esc(a.id)}" ${f.area === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></div>`;
+    <label class="lbl">${esc(L("filters.area"))}<select class="ctl sm" data-act-change="f-area"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.area === "__none" ? "selected" : ""}>${esc(L("filters.noArea"))}</option>${visibleAreas().map(a => `<option value="${esc(a.id)}" ${f.area === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></div>`;
   return h;
 }
 /** Filters button + popover. `extra` (Focus) adds saved filters and the date range. */

@@ -762,7 +762,7 @@ if (typeof module !== "undefined") module.exports = IOX;
   // Exports cover every workspace (js/org-extra.js) unless "Only the open workspace" is ticked (per device).
   const wsOnly = () => typeof lpGet === "function" && lpGet("ioExpWsOnly", false) === true && typeof OrgWs !== "undefined" && OrgWs.multi();
   const everyWs = () => (typeof allWorkspacesData === "function" ? allWorkspacesData() : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings });
-  const dataNow = () => { const d = wsOnly() ? { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: Array.from(S.settings.areas || []) } : everyWs(); return { tasks: d.tasks.filter(t => !t.deletedAt), projects: d.projects.filter(p => !p.deletedAt), areas: d.areas || [] }; };
+  const dataNow = () => { const d = wsOnly() ? { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: visibleAreas() } : everyWs(); return { tasks: d.tasks.filter(t => !t.deletedAt), projects: d.projects.filter(p => !p.deletedAt), areas: d.areas || [] }; };
   const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
 
   /* ---------- importers: reading files ---------- */

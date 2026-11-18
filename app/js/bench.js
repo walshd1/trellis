@@ -299,7 +299,7 @@ afterAllScripts(() => { const o = ACT["save-search"]; if (o) ACT["save-search"] 
    ====================================================================== */
 function compileSearchQuery(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
-  const areas = {}; (S.settings.areas || []).forEach(a => { areas[a.id] = { name: a.name }; });
+  const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined" || !Filter.search) return compileFilter(q);
   return Filter.search(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "mindwtr" });
 }

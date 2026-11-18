@@ -216,7 +216,7 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
       workspace): within noise of the run before 1.7 on every metric. With the same 10,000 tasks split over two
       workspaces (a probe, not in the suite): switching ~110 ms either way, a full render ~90 → ~83 ms (no per-render
       visibility pass), `inAllWorkspaces` ~11 → ~3 ms.
-    - Still out of scope: `settings.areas` (managed array + `toJSON` + `hiddenAreas`) and wave5-big's own-settings
+    - Still out of scope (done with step 1.6, below): `settings.areas` (managed array + `toJSON` + `hiddenAreas`) and wave5-big's own-settings
       object (`OWN.obj`, `sharedSettingsJSON`).
 - **1.6 Settings key-level events (M).** `saveSettings` diffs top-level keys against the last committed copy and emits `{coll:"settings", keys}`. Sync's `settingsTrack`/`settingsMeta` is fed from the events instead of recomputed in `buildSnapshot`.
   - **Not started; why it is not a behaviour-neutral step** (found while doing 1.3/1.4). `buildSnapshotFrom` stamps a
@@ -245,6 +245,14 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
     app/test/settings-meta.test.js (same and different settings, new+new, old+new both ways, tombstones, fallbacks,
     format) and settings-meta.smoke.js. `settingsTrack` hashes stay as the change detector: feeding them from events too
     would need every direct `S.settings.k = v` write to save first.
+  - **Settings views done.** `settings.areas` holds every workspace's areas as a plain array (no managed array, `toJSON`
+    or `hiddenAreas`); `visibleAreas()` (js/core.js, `Store.visible("areas", a)`, the records' view filter) is the open
+    workspace's view and replaced the reads in 16 files (lists, pickers, `areaById`, import name reuse); org-extra keeps
+    stamping new areas with the open workspace and carries other workspaces' areas into a restored one-workspace list
+    (a settings replace interceptor). wave5-big's own settings no longer compare settings objects: a settings replace op
+    clears `OWN.on` and the next write re-enters the own values; the shared-values `toJSON` on the settings object stays
+    (it is what storage writes). Tests that read the open workspace's areas through `S.settings.areas` now use
+    `visibleAreas()` (org-extra, workspaces-scope smoke).
 - **1.7 Ratchet direct writes (S, then ongoing).** Route the 15+8+1 direct record writes and the 31 collection replacements through `Store.put` / `Store.replaceAll({origin})`, and lower the baseline.
   - **Done.** `recordWrites` 22 → 0, `collReplace` 31 → 6 (the six left are the three temporary `S.tasks` swaps, removed
     in 1.5). New Store calls: `Store.put(coll, rec, {touch: false, place: true})` (core.js `placeRecord`: sync apply,

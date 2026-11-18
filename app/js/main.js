@@ -61,7 +61,7 @@ Object.assign(ACT, {
   "bulk-done": () => { [...S.sel].forEach(id => completeTask(id)); S.sel.clear(); render(); },
   "bulk-trash": () => { const ids = [...S.sel]; ids.forEach(id => trashTask(id, { silent: true })); S.sel.clear(); toast(I7("t.MovedtoTrash", "Moved {n} to Trash", { n: ids.length }), () => ids.forEach(restoreTask)); render(); },
   "bulk-export": () => {
-    const ids = [...S.sel]; const tasks = ids.map(id => S.tasks[id]); const csv = Importers.toMindwtrCSV({ tasks, projects: Object.values(S.projects), areas: S.settings.areas || [] });
+    const ids = [...S.sel]; const tasks = ids.map(id => S.tasks[id]); const csv = Importers.toMindwtrCSV({ tasks, projects: Object.values(S.projects), areas: visibleAreas() });
     if (CAP.downloads) Promise.resolve(CAP.downloads.save({ filename: `trellis-${today()}.csv`, data: csv })).then(() => toast("CSV saved"), () => toast("CSV wasn't saved."));
     else Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(csv)).then(() => toast("CSV copied to the clipboard"), () => toast("Couldn't copy the CSV."));
   },
@@ -194,7 +194,7 @@ document.addEventListener("keydown", e => {
     "#": () => t && trashTask(t.id), F2: () => { if (t) { openDrawer(t.id); setTimeout(() => $("#d-title") && $("#d-title").focus(), 0); } }, z: () => { if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } },
     "0": () => { S.ui.areaFilter = {}; render(); },
   };
-  if (/^[1-9]$/.test(k)) { const a = (S.settings.areas || [])[+k - 1]; if (a) return run(() => { S.ui.areaFilter = { [a.id]: "in" }; render(); }); }
+  if (/^[1-9]$/.test(k)) { const a = visibleAreas()[+k - 1]; if (a) return run(() => { S.ui.areaFilter = { [a.id]: "in" }; render(); }); }
   if (k === "A") { e.preventDefault(); return; } // Shift+A starts the area chord: Shift+A then 1–9 / 0
   if (one[k]) return run(one[k]);
 });

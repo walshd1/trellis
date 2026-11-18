@@ -167,7 +167,7 @@
     }).filter(x => x.shared >= 1 && (x.score >= 0.5 || x.shared >= 2)).sort((a, c) => c.score - a.score || c.shared - a.shared || (c.t.updatedAt || 0) - (a.t.updatedAt || 0)).slice(0, 3).map(x => x.t);
   }
   const projOptions = (sel, label = "No project") => `<option value="">${label}</option>` + activeProjects().filter(p => p.status === "active" || p.id === sel).sort((a, c) => a.name.localeCompare(c.name)).map(p => `<option value="${esc(p.id)}" ${p.id === sel ? "selected" : ""}>${esc(p.name)}</option>`).join("");
-  const areaOptions = sel => `<option value="">No area</option>` + (S.settings.areas || []).map(a => `<option value="${esc(a.id)}" ${a.id === sel ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+  const areaOptions = sel => `<option value="">No area</option>` + visibleAreas().map(a => `<option value="${esc(a.id)}" ${a.id === sel ? "selected" : ""}>${esc(a.name)}</option>`).join("");
   function sectionSelect(pid, sel) {
     const p = S.projects[pid]; if (!p || !(p.sections || []).length) return "";
     return `<label>Section<select class="ctl" data-fd="sectionId"><option value="">No section</option>${p.sections.map(s => `<option value="${esc(s.id)}" ${s.id === sel ? "selected" : ""}>${esc(s.title || s.name || "Section")}</option>`).join("")}</select></label>`;
@@ -1240,8 +1240,8 @@ ${text.slice(0, 6000)}`;
     const areaId = {}, projId = {}, secId = {}, taskId = {};
     S.settings.areas = S.settings.areas || [];
     (plan.areas || []).forEach(a => {
-      let ex = S.settings.areas.find(x => x.name.toLowerCase() === String(a.name).toLowerCase());
-      if (!ex) { ex = { id: newId(), name: a.name, color: PALETTE[S.settings.areas.length % PALETTE.length] }; S.settings.areas.push(ex); made.areas.push(ex.id); }
+      let ex = visibleAreas().find(x => x.name.toLowerCase() === String(a.name).toLowerCase());
+      if (!ex) { ex = { id: newId(), name: a.name, color: PALETTE[visibleAreas().length % PALETTE.length] }; S.settings.areas.push(ex); made.areas.push(ex.id); }
       areaId[a.key] = ex.id;
     });
     if (made.areas.length) saveSettings();
@@ -1447,7 +1447,7 @@ ${text.slice(0, 6000)}`;
     ensureTag("example");
     const tag = ["example"];
     S.settings.areas = S.settings.areas || [];
-    const area = name => { let a = S.settings.areas.find(x => sameName(x.name, name)); if (!a) { a = { id: newId(), name, color: PALETTE[S.settings.areas.length % PALETTE.length], example: true }; S.settings.areas.push(a); } return a.id; };
+    const area = name => { let a = visibleAreas().find(x => sameName(x.name, name)); if (!a) { a = { id: newId(), name, color: PALETTE[visibleAreas().length % PALETTE.length], example: true }; S.settings.areas.push(a); } return a.id; };
     const home = area("Home"), work = area("Work");
     ["home", "computer", "phone", "errands"].forEach(ensureContext);
     const priya = ensurePerson("Priya");
@@ -1499,7 +1499,7 @@ ${text.slice(0, 6000)}`;
       if (Object.values(S.tasks).some(t => t.projectId === p.id)) return;
       delete S.projects[p.id]; persistProject(p, true);
     });
-    S.settings.areas = (S.settings.areas || []).filter(a => !a.example || Object.values(S.projects).some(p => p.areaId === a.id));
+    S.settings.areas = (S.settings.areas || []).filter(a => !a.example || !Store.visible("areas", a) || Object.values(S.projects).some(p => p.areaId === a.id)); // the open workspace's example areas
     saveSettings(); toast("Example tasks removed."); refreshPage();
   };
 })();

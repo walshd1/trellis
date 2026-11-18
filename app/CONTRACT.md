@@ -98,7 +98,10 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   priority INTERCEPT − 5, first), js/wave5-big.js re-enters a workspace's own settings before a settings write
   (INTERCEPT − 1), js/org-extra.js normalises workspaces and areas before a settings write (INTERCEPT), js/org-extra.js
   gives a new task or project its workspace on a save (`touch`; INTERCEPT, step 1.4) and js/wave5-big.js stamps every
-  record put while an isolated workspace's snapshot is applied with that workspace (INTERCEPT, step 1.4).
+  record put while an isolated workspace's snapshot is applied with that workspace (INTERCEPT, step 1.4). On a settings replace:
+  js/wave5-big.js marks its own-settings values as no longer applied (INTERCEPT − 1) and js/org-extra.js carries other
+  workspaces' areas into a one-workspace area list (INTERCEPT). `Store.visible(coll, rec)` answers whether a record (or
+  an area: `coll` "areas") shows in the current view.
 - `Store.on("change", fn, prio?)` → `off()`. `fn(changeSet)` runs synchronously after each write (or once at the end of
   `Store.batch(fn)`), in priority order (`Store.PRIO`: INTERCEPT 10, CRDT 20, PERSIST 30, OBSERVE 40 default, RENDER 50),
   then registration order (= load order). A listener at PERSIST or lower that throws stops the change set and the error
@@ -308,12 +311,17 @@ device meta "workspace" (TrellisStorage.meta): the workspace open on this device
   changed, a delete, a replaced collection). A Store interceptor gives a new task or project saved here the open
   workspace (or its project's, or its original's for repeats and duplicates), another carries other workspaces' records
   over when a replaced collection holds only the open workspace's, and one normalises areas before every settings write.
-  `settings.areas` holds the open workspace's areas; its `toJSON` adds the others back (not a Store view yet).
+  `settings.areas` holds **every** workspace's areas (a plain array, no `toJSON`: storage, sync and backups serialise it
+  as it is); `visibleAreas()` (js/core.js) is its view, the open workspace's areas (`Store.visible("areas", a)`, the same
+  view filter as records; inside `inAllWorkspaces` every area). Lists, pickers, lookups (`areaById`) and name reuse in
+  imports use `visibleAreas()`; writes assign or push to `S.settings.areas`. A new area without `workspaceId` gets the
+  open workspace before the settings are written; a restored area list holding only the open workspace's areas keeps
+  the other workspaces' areas (a settings replace interceptor).
 - Code that copies a collection with `Object.assign({}, S.tasks)` / spread / `Object.values` / JSON gets the open
   workspace only; use `Store.records(coll)` / `Store.snapshot()` or `wsFullState()` when every workspace is needed.
   Helpers (js/core.js, falling back to plain `S` without org-extra): `allWorkspacesData()` → `{tasks[], projects[],
   areas[], settings}` of every workspace; `inAllWorkspaces(fn)` runs `fn` synchronously with every record listed
-  (`Store.withView(null, fn)`, so `all()`, `Object.values` and `S.settings.areas` see everything; renders asked for
+  (`Store.withView(null, fn)`, so `all()`, `Object.values` and `visibleAreas()` see everything; renders asked for
   meanwhile are deferred); `ownRecords(coll)` lists every record of a collection (`S.tasks` & co. map to the canonical
   map); `keepOtherWorkspaces(name, incoming)` before a restore replaces `S.tasks` / `S.projects` / `S.settings` (call
   "settings" last).

@@ -200,7 +200,7 @@ const FixesUI = (() => {
   const truthy = v => v === true || /^(1|true|yes)$/i.test(String(v || ""));
   const listArr = v => (Array.isArray(v) ? v : String(v || "").split(",")).map(x => String(x).trim().replace(/^[#@]/, "").toLowerCase()).filter(Boolean);
   const findProject = (id, name) => (id && S.projects[id] && !S.projects[id].deletedAt ? S.projects[id] : null) || (name ? activeProjects().find(p => p.name.toLowerCase() === String(name).trim().toLowerCase()) : null);
-  const findArea = (id, name) => (S.settings.areas || []).find(a => a.id === id || (name && a.name.toLowerCase() === String(name).trim().toLowerCase())) || null;
+  const findArea = (id, name) => visibleAreas().find(a => a.id === id || (name && a.name.toLowerCase() === String(name).trim().toLowerCase())) || null;
   /** Things `when` → patch fields. today | tomorrow | evening | anytime | someday | YYYY-MM-DD[@HH:MM] | empty (clear). */
   function whenPatch(w, t) {
     const s = String(w == null ? "" : w).trim().toLowerCase(); const T = T0(); const p = {};

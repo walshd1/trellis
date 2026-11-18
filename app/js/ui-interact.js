@@ -55,7 +55,7 @@
       case "context": return named(allContexts(), "");
       case "tag": return named(allTags(), "");
       case "project": return activeProjects().slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => ({ name: p.name, insert: fmt(p.name), hint: (areaById(p.areaId) || {}).name || "" }));
-      case "area": return named((S.settings.areas || []).map(a => a.name), "");
+      case "area": return named(visibleAreas().map(a => a.name), "");
       case "person": return named(people(), "");
       case "energy": return [["low", "Low energy"], ["med", "Medium energy"], ["high", "High energy"]].map(([v, h]) => ({ name: v, insert: v, hint: IT("interact.energy." + v, h) }));
       case "priority": return [1, 2, 3, 4, 5].map(v => ({ name: String(v), insert: String(v), hint: typeof prioLabel === "function" ? prioLabel(v) : "" }));
@@ -165,7 +165,7 @@
   const qs = () => (S.ui.qaCap = S.ui.qaCap || { star: false, dest: "", sec: "" });
   const secsOf = pid => ((S.projects[pid] || {}).sections || []);
   function destOptions(cur) {
-    const ps = activeProjects().slice().sort((a, b) => a.name.localeCompare(b.name)), as = S.settings.areas || [];
+    const ps = activeProjects().slice().sort((a, b) => a.name.localeCompare(b.name)), as = visibleAreas();
     return `<option value="" ${!cur ? "selected" : ""}>${esc(IT("qa.dest.default", "Default destination"))}</option><option value="none" ${cur === "none" ? "selected" : ""}>${esc(IT("qa.dest.none", "None (no project or area)"))}</option><option value="inbox" ${cur === "inbox" ? "selected" : ""}>${esc(IT("qa.dest.inbox", "Inbox"))}</option>`
       + (ps.length ? `<optgroup label="${esc(IT("qa.dest.projects", "Projects"))}">${ps.map(p => `<option value="p:${esc(p.id)}" ${cur === "p:" + p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>` : "")
       + (as.length ? `<optgroup label="${esc(IT("qa.dest.areas", "Areas"))}">${as.map(a => `<option value="a:${esc(a.id)}" ${cur === "a:" + a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</optgroup>` : "");

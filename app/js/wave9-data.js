@@ -523,7 +523,7 @@ var t=window.trellis;t.tasks.addMany=function(l){return c("tasks.addMany",[l])};
         device, layout pref w9dFold). The Area filter on a folder includes the folders inside it. Set it in the area
         dialog ("Inside"). Deleting a folder moves the folders inside it up a level.
      ====================================================================== */
-  const areasAll = () => (S.settings.areas || []).filter(Boolean);
+  const areasAll = () => visibleAreas().filter(Boolean);
   const parentOf = a => { const p = a && a.parentId && areasAll().find(x => x.id === a.parentId); return p || null; };
   function descendants(id) { const out = new Set(); let grew = true; while (grew) { grew = false; areasAll().forEach(a => { if (a.parentId && (a.parentId === id || out.has(a.parentId)) && !out.has(a.id) && a.id !== id) { out.add(a.id); grew = true; } }); } return out; }
   function depthOf(a) { let d = 0, cur = a; const seen = new Set(); while (cur && cur.parentId && !seen.has(cur.id) && d < 12) { seen.add(cur.id); cur = parentOf(cur); if (cur) d++; } return d; }

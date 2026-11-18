@@ -306,7 +306,7 @@ function setFocus(f) { lpSet("pfocus", f && ((f.projects || []).length || (f.are
 const focusNames = f => f.areas.map(id => (areaById(id) || {}).name).concat(f.projects.map(id => (S.projects[id] || {}).name)).filter(Boolean);
 function openFocusPicker() {
   const f = pfocus() || { projects: [], areas: [] };
-  const areas = S.settings.areas || []; const ps = activeProjects().sort((a, b) => a.name.localeCompare(b.name));
+  const areas = visibleAreas(); const ps = activeProjects().sort((a, b) => a.name.localeCompare(b.name));
   openModal(`<h2>${esc(PN("plan.focusTitle", "Focus on projects"))}</h2><p class="sub">${esc(PN("plan.focusSub", "Every list then shows only tasks from what you pick, until you clear the focus. The Inbox stays as it is."))}</p>
     <form class="stack" data-form="pf-pick">${areas.length ? `<div class="fp-h">${esc(PN("plan.areas", "Areas"))}</div><div class="pf-grid">${areas.map(a => `<label class="pj-check"><input type="checkbox" name="area" value="${esc(a.id)}" ${f.areas.includes(a.id) ? "checked" : ""}> ${esc(a.name)}</label>`).join("")}</div>` : ""}
     <div class="fp-h">${esc(PN("plan.projects", "Projects"))}</div><div class="pf-grid">${ps.map(p => `<label class="pj-check"><input type="checkbox" name="project" value="${esc(p.id)}" ${f.projects.includes(p.id) ? "checked" : ""}> ${esc(p.name)}</label>`).join("") || `<p class="muted">${esc(PN("plan.noProjects", "No projects yet."))}</p>`}</div>
@@ -397,7 +397,7 @@ BODY.outline = () => {
     }
     return `<div class="ol-proj" data-proj="${esc(p.id)}" style="--depth:${depth}"><div class="ol-ph"><button type="button" class="twisty ${open ? "open" : ""}" data-act="twist" data-v="${esc(key)}" data-default="open" aria-expanded="${open}" aria-label="${esc(PN("plan.toggleProject", "Show or hide this project's actions"))}">${ic("arrowr")}</button><span class="dot" style="background:${esc(p.color || "var(--muted)")}"></span><button type="button" class="ol-pname" data-act="nav" data-route="project-${esc(p.id)}">${esc(p.name)}</button><span class="ol-cnt muted">${esc(PN("plan.counts", "{a} available · {o} open", { a: nAvail, o: nOpen }))}</span><span class="ol-chips">${chips}</span><button type="button" class="btn sm ol-focus" data-act="pf-project" data-v="${esc(p.id)}" title="${esc(PN("plan.focusThis", "Focus on this project"))}">${ic("scope")}</button></div><div class="ol-pb">${body}</div></div>`;
   };
-  const areas = S.settings.areas || []; let h = "";
+  const areas = visibleAreas(); let h = "";
   areas.forEach(a => { const rs = roots.filter(p => p.areaId === a.id); if (rs.length) h += `<div class="ol-area"><div class="ol-ah">${ic("area")}${esc(a.name)}</div>${rs.map(p => node(p, 0)).join("")}</div>`; });
   const loose = roots.filter(p => !p.areaId || !areaById(p.areaId)); if (loose.length) h += `<div class="ol-area"><div class="ol-ah">${esc(areas.length ? PN("plan.noArea", "No area") : PN("plan.projects", "Projects"))}</div>${loose.map(p => node(p, 0)).join("")}</div>`;
   const single = Engine.availabilityFilter(live.filter(t => !t.projectId && t.status !== "inbox"), mode, c, later, S.projects).filter(t => !f);

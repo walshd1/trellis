@@ -752,7 +752,7 @@ if (typeof module !== "undefined") module.exports = GX;
   const when = ms => ms ? new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : IT("never", "never");
   const sw = (act, on, label, sub, extra = "") => `<label class="switch"><input type="checkbox" data-act-change="${act}" ${on ? "checked" : ""} ${extra}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;
   const liveProjects = () => Object.values(S.projects).filter(p => !p.deletedAt && p.status !== "archived").sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const areas = () => (S.settings.areas || []).filter(a => a && !a.deleted && !a.deletedAt);
+  const areas = () => visibleAreas().filter(a => a && !a.deleted && !a.deletedAt);
   const getMcp = () => (typeof syncGetMcp === "function" ? syncGetMcp() : (window.claude && window.claude.use ? Promise.resolve(window.claude.use("mcp")).catch(() => null) : Promise.resolve(null)));
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "gx-cal": "calendar", "gx-feeds": "calendar", "gx-ms": "integrations", "gx-sources": "integrations", "gx-auto": "sync" });
   function errText(e, service) {

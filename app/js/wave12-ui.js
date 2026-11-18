@@ -79,7 +79,7 @@ const W12U = (() => {
   /* ======================================================================
      2. APPFLOWY: AREA PAGE ("SPACE") WITH DUPLICATE, GRID WRAP TEXT
      ====================================================================== */
-  const areaOf = id => (S.settings.areas || []).find(a => a.id === id) || null;
+  const areaOf = id => visibleAreas().find(a => a.id === id) || null;
   const pagesApi = () => window.AFP || null;
   const areaPages = id => { const P = pagesApi(); return P ? P.pages().filter(p => !p.deletedAt && p.areaId === id) : []; };
   ROUTES.push(route => { const m = /^area-(.+)$/.exec(String(route || "")); const a = m && areaOf(m[1]); return a ? { kind: "w12u-area", title: a.name, areaId: a.id, noQuickAdd: true, headKey: "w12u-area-" + a.id + "-" + a.name,

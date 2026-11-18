@@ -296,7 +296,7 @@ const Wave10UI = (() => {
     const embedded = !!(window.claude && window.claude.use);
     if (downloadsCap || embedded || typeof Importers === "undefined") return oExport && oExport.apply(this, arguments); // claude.ai: its own save / copy path
     const ids = [...S.sel]; const tasks = ids.map(id => S.tasks[id]).filter(Boolean); if (!tasks.length) return;
-    const csv = Importers.toMindwtrCSV({ tasks, projects: Object.values(S.projects), areas: S.settings.areas || [] });
+    const csv = Importers.toMindwtrCSV({ tasks, projects: Object.values(S.projects), areas: visibleAreas() });
     const name = `trellis-${today()}.csv`;
     try {
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = name; document.body.appendChild(a); a.click();

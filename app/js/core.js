@@ -148,7 +148,10 @@ const all = () => {
 };
 const isOpen = Engine.isOpen;
 const activeProjects = () => Object.values(S.projects).filter(p => !p.deletedAt && p.status !== "archived");
-const areaById = id => (S.settings.areas || []).find(a => a.id === id);
+const areaById = id => visibleAreas().find(a => a.id === id);
+/** The open workspace's areas (js/store.js view filter, Store.visible): S.settings.areas holds every workspace's areas
+ *  (CONTRACT.md "Workspaces"); lists, pickers and lookups that show areas use this. Inside inAllWorkspaces: every area. */
+function visibleAreas() { const a = S.settings && S.settings.areas; return Array.isArray(a) ? a.filter(x => x && Store.visible("areas", x)) : []; }
 const tagColor = n => (S.settings.tagColors || {})[n] || "var(--muted)";
 
 /* ---------- persistence (storage seam: js/storage.js) ---------- */

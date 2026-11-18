@@ -95,7 +95,7 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
     await reload();
     ok(await everyTitle(ev) === ALL3, "the restore is stored for every workspace (after reload)");
     await ev(id => OrgWs.switchTo("default"), wid); await wait(200);
-    ok(await visible(ev) === "Home chore" && await ev(() => S.settings.areas.map(a => a.name).join()) === "Home", "Personal has its task and area back");
+    ok(await visible(ev) === "Home chore" && await ev(() => visibleAreas().map(a => a.name).join()) === "Home", "Personal has its task and area back");
     // recovery snapshot restore also covers every workspace
     await ev(() => { Object.values(Store.snapshot().tasks).forEach(t => purgeTask(t.id)); });
     ok(await everyTitle(ev) === "", "every task removed");
@@ -147,7 +147,7 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
       inbox.deletedAt = Date.now() - 100 * 864e5; saveTask(inbox); // trash purge after 90 days
       let seen = null, areas = null; SWEEP_HOOKS.push(() => { seen = all().map(t => t.title).sort().join(); areas = S.settings.areas.map(a => a.name).sort().join(); });
       sweep(); SWEEP_HOOKS.pop();
-      return { seen, areas, briefStatus: S.tasks[brief.id] && S.tasks[brief.id].status, inboxGone: !S.tasks[inbox.id], after: Object.values(S.tasks).map(t => t.title).join(), afterAreas: S.settings.areas.map(a => a.name).join(), json: JSON.parse(JSON.stringify(S.settings.areas)).length };
+      return { seen, areas, briefStatus: S.tasks[brief.id] && S.tasks[brief.id].status, inboxGone: !S.tasks[inbox.id], after: Object.values(S.tasks).map(t => t.title).join(), afterAreas: visibleAreas().map(a => a.name).join(), json: JSON.parse(JSON.stringify(S.settings.areas)).length };
     });
     ok(r.seen === "Home chore,Write brief", "SWEEP_HOOKS see every workspace's tasks: " + r.seen);
     ok(r.areas === "Home,Office", "…and every workspace's areas");

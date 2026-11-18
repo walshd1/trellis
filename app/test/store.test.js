@@ -282,4 +282,15 @@ ok("ST-18 settings ops carry lazy keys: the top-level keys changed since the set
   Store.note({ coll: "settings", rec: { b: false, c: [1] } }); assert.deepStrictEqual(ops[7].keys, ["b"], "Store.note commits settings too");
 });
 
+ok("ST-19 Store.visible: the view filter for any list (areas in the settings); everything inside withView(null)", Store => {
+  const S = { settings: {} }; Store.bind(() => S); Store.expose(S);
+  const home = { id: "a", ws: "home" }, work = { id: "b", ws: "work" };
+  assert.ok(Store.visible("areas", home) && Store.visible("areas", work), "no filter: everything");
+  Store.setView((coll, r) => r.ws === "home");
+  assert.ok(Store.visible("areas", home) && !Store.visible("areas", work));
+  Store.withView(null, () => assert.ok(Store.visible("areas", work), "inAllWorkspaces: every area"));
+  Store.withView({ tasks: () => false }, () => assert.ok(Store.visible("areas", home) && !Store.visible("areas", work), "a tasks-only narrowing leaves areas alone"));
+  assert.ok(!Store.visible("areas", null));
+});
+
 console.log(`store.test.js: ${n} checks passed`);

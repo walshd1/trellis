@@ -61,7 +61,7 @@
   /* ---------- filters ---------- */
   function fOpts(includeNulls) {
     const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId }; });
-    const areas = {}; (S.settings.areas || []).forEach(a => { areas[a.id] = { name: a.name }; });
+    const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
     return { now: new Date(), projects, areas, includeNulls: !!includeNulls, weekStart: S.settings.weekStart || 1, mode: S.settings.quickAddMode || "mindwtr" };
   }
   function fCompile(q, includeNulls) {
@@ -181,7 +181,7 @@
     let h = `<div class="filters pjl-bar"><span class="seg sm" role="group" aria-label="${esc(PT("projects.filterStatus", "Project status"))}">${PJL_STATUSES.map(([k, key, fb]) => `<button class="${f.status === k ? "on" : ""}" data-act="pjl-status" data-v="${k}" aria-pressed="${f.status === k}">${esc(PT(key, fb))} <span class="n">${counts[k]}</span></button>`).join("")}</span>
       <input class="ctl sm pjl-search" id="pjlSearch" type="search" placeholder="${esc(PT("projects.search", "Search projects"))}" value="${esc(f.q)}" aria-label="${esc(PT("projects.search", "Search projects"))}"></div>`;
     if (tags.length) h += `<div class="filters pjl-tags"><span class="lbl">${esc(PT("projects.tags", "Tags"))}</span><button class="chip btnchip ${!f.tag ? "on" : ""}" data-act="pjl-tag" data-v="">${esc(PT("projects.allTags", "All"))}</button>${tags.map(l => `<button class="chip btnchip ${f.tag === l ? "on" : ""}" data-act="pjl-tag" data-v="${esc(l)}" style="color:${esc(tagColor(l))}">#${esc(l)}</button>`).join("")}</div>`;
-    const areas = S.settings.areas || [];
+    const areas = visibleAreas();
     const groups = areas.map(a => ({ id: a.id, name: a.name, color: a.color, items: shown.filter(p => p.areaId === a.id) }));
     groups.push({ id: "", name: PT("projects.noArea", "No area"), color: null, items: shown.filter(p => !p.areaId || !areaById(p.areaId)) });
     const canDrag = f.status !== "archived";
@@ -1027,7 +1027,7 @@
     const isNew = !p; p = p || Object.assign({ name: "", color: PALETTE.find(c => !Object.values(S.projects).some(x => x.color === c)) || PALETTE[0], areaId: null, parentId: null, notes: "", status: "active", flow: "parallel", reviewAt: null, start: null, due: null, identifier: "", favorite: false }, preset);
     const banned = isNew ? [] : [p.id, ...projectDescendants(p.id)];
     const parents = Object.values(S.projects).filter(x => !x.deletedAt && !banned.includes(x.id)).sort((a, b) => a.name.localeCompare(b.name));
-    const areas = S.settings.areas || [];
+    const areas = visibleAreas();
     const st = ["active", "waiting", "someday"].includes(p.status) ? p.status : "active";
     return `<div class="pj-modal"><h2>${isNew ? "New project" : "Edit project"}</h2>
       <form class="stack" data-form="pj-project" data-id="${isNew ? "" : esc(p.id)}" autocomplete="off">
@@ -1083,8 +1083,8 @@
 
   /* ---------- area modal (Mindwtr: deleting an area never deletes its projects) ---------- */
   function areaModalHTML(a) {
-    const isNew = !a, u = ui(); a = a || { name: "", color: PALETTE[(S.settings.areas || []).length % PALETTE.length] };
-    const areas = S.settings.areas || [];
+    const isNew = !a, u = ui(); a = a || { name: "", color: PALETTE[visibleAreas().length % PALETTE.length] };
+    const areas = visibleAreas();
     const count = isNew ? 0 : Object.values(S.projects).filter(p => !p.deletedAt && p.areaId === a.id).length;
     return `<div class="pj-modal"><h2>${isNew ? "New area" : "Edit area"}</h2><p class="sub">Areas group projects by the parts of your life they belong to, like Work or Health.</p>
       <form class="stack" data-form="pj-area" data-id="${isNew ? "" : esc(a.id)}" autocomplete="off"><label class="lbl">Name<input class="ctl" name="name" value="${esc(a.name)}" required maxlength="120"></label><div class="lbl">Colour${swatches(a.color)}</div>

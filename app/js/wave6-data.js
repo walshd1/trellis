@@ -143,7 +143,7 @@ const Wave6Data = (() => {
      4. OMNIFOCUS PLUG-IN API: folders, tag hierarchy, perspective rules
      ====================================================================== */
   const txt = (v, n) => String(v == null ? "" : v).slice(0, n);
-  const areasL = () => (S.settings.areas || []).filter(a => a && !a.deleted && !a.deletedAt);
+  const areasL = () => visibleAreas().filter(a => a && !a.deleted && !a.deletedAt);
   const colorOk = c => typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c);
   const tagMetaOf = () => (S.settings.tagMeta && typeof S.settings.tagMeta === "object" ? S.settings.tagMeta : {});
   const tagsAll = () => (typeof allTags === "function" ? allTags({ withDropped: true }) : []);

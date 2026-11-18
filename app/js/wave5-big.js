@@ -206,25 +206,30 @@ if (typeof module !== "undefined") module.exports = W5B;
   })();
   W.PREF_KEYS = PREF_KEYS;
   const pickPrefs = o => { const r = {}; PREF_KEYS.forEach(k => { if (o && o[k] !== undefined) r[k] = clone(o[k]); }); return r; };
-  const OWN = { id: null, obj: null, shared: null };
-  function sharedSettingsJSON() { const o = Object.assign({}, this); if (OWN.shared && this === OWN.obj) PREF_KEYS.forEach(k => { if (k in OWN.shared) o[k] = OWN.shared[k]; else delete o[k]; }); return o; }
+  /* OWN.on: the open workspace's own values are applied to the current settings object. A replaced settings object (load,
+     live update, restore: the Store's replace op) carries the shared values, so OWN.on drops and the next settings write
+     re-enters them; nothing compares settings objects. OWN.token marks the object the own values were applied to. */
+  const OWN = { id: null, on: false, token: null, shared: null };
+  Store.intercept(op => { if (op.kind === "replace" && op.coll === "settings" && op.rec !== S.settings) OWN.on = false; }, Store.PRIO.INTERCEPT - 1);
   function captureOwn() {
     if (!OWN.id || !OWN.shared) return; const values = {};
     PREF_KEYS.forEach(k => { if (S.settings[k] !== undefined && J(S.settings[k]) !== J(OWN.shared[k])) values[k] = clone(S.settings[k]); });
     if (J(values) !== J(confOf(OWN.id).values || {})) setConf(OWN.id, { values });
   }
   function enterOwn(id) {
-    OWN.id = id; OWN.obj = S.settings; OWN.shared = pickPrefs(S.settings);
+    const token = {}; OWN.id = id; OWN.on = true; OWN.token = token; OWN.shared = pickPrefs(S.settings);
     Object.assign(S.settings, clone(confOf(id).values || {}));
-    Object.defineProperty(S.settings, "toJSON", { value: sharedSettingsJSON, writable: true, configurable: true, enumerable: false });
+    // storage and the shared sync keep the shared values of the own keys
+    const sharedJSON = function () { const o = Object.assign({}, this); if (OWN.shared && OWN.on && OWN.token === token) PREF_KEYS.forEach(k => { if (k in OWN.shared) o[k] = OWN.shared[k]; else delete o[k]; }); return o; };
+    Object.defineProperty(S.settings, "toJSON", { value: sharedJSON, writable: true, configurable: true, enumerable: false });
   }
   function leaveOwn() {
-    if (!OWN.id) return; if (S.settings === OWN.obj) { captureOwn(); PREF_KEYS.forEach(k => { if (k in OWN.shared) S.settings[k] = OWN.shared[k]; else delete S.settings[k]; }); try { delete S.settings.toJSON; } catch (e) {} }
-    OWN.id = null; OWN.obj = null; OWN.shared = null;
+    if (!OWN.id) return; if (OWN.on) { captureOwn(); PREF_KEYS.forEach(k => { if (k in OWN.shared) S.settings[k] = OWN.shared[k]; else delete S.settings[k]; }); try { delete S.settings.toJSON; } catch (e) {} }
+    OWN.id = null; OWN.on = false; OWN.token = null; OWN.shared = null;
   }
   /** The settings object was replaced (load, live update, restore): it carries the shared values; put the own ones back. */
-  function ensureOwnObj() { if (OWN.id && S.settings && S.settings !== OWN.obj) { const id = OWN.id; OWN.id = null; enterOwn(id); } }
-  const sharedPrefsNow = () => (OWN.id && S.settings === OWN.obj ? OWN.shared : null);
+  function ensureOwnObj() { if (OWN.id && S.settings && !OWN.on) { const id = OWN.id; OWN.id = null; enterOwn(id); } }
+  const sharedPrefsNow = () => (OWN.id && OWN.on ? OWN.shared : null);
   let lastWs = null, reloading = false;
   async function saveAndReload() {
     if (reloading) return; reloading = true;
@@ -299,7 +304,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   // settings writes (js/store.js): re-enter the workspace's own settings when S.settings was replaced (interceptor, before
   // js/org-extra.js normalises), and keep its own values after storage (listener, before js/wave9-pages.js's migration)
   Store.intercept(op => { if (op.coll === "settings" && op.kind !== "replace") ensureOwnObj(); }, Store.PRIO.INTERCEPT - 1);
-  Store.on("change", cs => { if (cs.ops.some(op => op.coll === "settings" && !op.stored) && OWN.id && S.settings === OWN.obj) captureOwn(); }, Store.PRIO.OBSERVE);
+  Store.on("change", cs => { if (cs.ops.some(op => op.coll === "settings" && !op.stored) && OWN.id && OWN.on) captureOwn(); }, Store.PRIO.OBSERVE);
   // Only the open workspace reminds when isolation is in use (Mindwtr: only the open workspace syncs and sends reminders).
   wrapGlobal("activeReminderTimes", orig => function (t) {
     if (W.sandbox) return [];

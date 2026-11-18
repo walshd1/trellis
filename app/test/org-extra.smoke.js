@@ -40,11 +40,11 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     await p.selectOption("#side .ox-ws-pick select", wid); await wait(300);
     ok(await ev(() => OrgWs.active()) !== "default", "switched to Work");
     ok(JSON.stringify(await titles(ev)) === "[]", "Work starts empty (Home chore hidden)");
-    ok(await ev(() => !document.querySelector('#side [data-route^="project-"]') && !(S.settings.areas || []).length), "no Personal projects or areas in the sidebar");
+    ok(await ev(() => !document.querySelector('#side [data-route^="project-"]') && !visibleAreas().length), "no Personal projects or areas in the sidebar");
     await ev(() => { S.settings.areas.push({ id: "a-office", name: "Office", color: "#CF3E33" }); saveSettings(); const pr = createProject({ name: "Launch", areaId: "a-office" }); createTask({ title: "Write brief", status: "next", projectId: pr.id }); createTask({ title: "Inbox at work", status: "inbox" }); });
     await wait(250);
     ok(JSON.stringify(await titles(ev)) === JSON.stringify(["Inbox at work", "Write brief"]), "Work tasks only");
-    ok(await ev(() => Object.values(S.tasks).every(t => t.workspaceId && t.workspaceId !== "default") && S.settings.areas.every(a => a.workspaceId === OrgWs.active())), "new tasks and areas carry workspaceId");
+    ok(await ev(() => Object.values(S.tasks).every(t => t.workspaceId && t.workspaceId !== "default") && visibleAreas().every(a => a.workspaceId === OrgWs.active())), "new tasks and areas carry workspaceId");
     ok(await ev(() => /Inbox at work/.test(document.querySelector("#viewBody").innerText) || (go("inbox"), true)), "work inbox");
     await go("inbox"); ok(/Inbox at work/.test(await p.locator("#viewBody").innerText()) && !/Home chore/.test(await p.locator("#viewBody").innerText()), "Inbox shows only Work");
     const stored = await ev(() => { const j = JSON.parse(JSON.stringify({ tasks: Store.state().tasks, projects: Store.state().projects, areas: S.settings.areas })); return [Object.keys(j.tasks).length, Object.keys(j.projects).length, j.areas.length]; });
@@ -54,7 +54,7 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     ok(JSON.stringify(await titles(ev)) === JSON.stringify(["Inbox at work", "Write brief"]), "after reload still only Work tasks");
     await p.selectOption("#side .ox-ws-pick select", "default"); await wait(300);
     ok(JSON.stringify(await titles(ev)) === JSON.stringify(["Home chore"]), "Personal shows only its own task");
-    const pa = await ev(() => [S.settings.areas.map(a => a.name).join(), Object.values(S.projects).map(p => p.name).join()]); ok(pa[0] === "Home" && pa[1] === "Garden", "Personal areas and projects: " + pa);
+    const pa = await ev(() => [visibleAreas().map(a => a.name).join(), Object.values(S.projects).map(p => p.name).join()]); ok(pa[0] === "Home" && pa[1] === "Garden", "Personal areas and projects: " + pa);
     // deleting an area in Personal keeps Work's areas
     await ev(() => { S.settings.areas = S.settings.areas.filter(a => a.id !== "a-home"); saveSettings(); });
     ok(await ev(() => JSON.parse(JSON.stringify(S.settings.areas)).map(a => a.id).join()) === "a-office", "removing a Personal area keeps the hidden Work area");

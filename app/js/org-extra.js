@@ -194,8 +194,9 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
      Records carry `workspaceId` (absent = the default workspace). js/store.js keeps every workspace's records in its
      canonical maps; this sets its view filter to the open workspace, so S.tasks / S.projects / S.pages (the views) list
      only the open workspace's records (every list, count and view), while a lookup by id still finds any record and
-     storage and sync read the canonical maps (Store.state() / Store.snapshot()). Areas live in settings.areas: the
-     visible array holds the active workspace's areas and its toJSON adds the others back (not yet a Store view).
+     storage and sync read the canonical maps (Store.state() / Store.snapshot()). Areas live in settings.areas, which holds
+     every workspace's areas (a plain array: storage, sync and backups serialise it as it is); the open workspace's areas
+     are the Store view of it, visibleAreas() (js/core.js; the same view filter, Store.visible("areas", a)).
      ====================================================================== */
   const DEF = OrgX.DEFAULT_WS;
   const wsList = () => (Array.isArray(S.settings.workspaces) ? S.settings.workspaces : []).filter(w => w && w.id && !w.deleted);
@@ -209,7 +210,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   const allRecords = name => Store.records(name);
   const recsOf = o => Object.values(o || {}).filter(Boolean);
   const seen = { settings: null };
-  let hiddenAreas = [], knownAreaIds = new Set();
+  const knownAreaIds = new Set();
   /** The views (js/store.js) show the open workspace while there is more than one; the filter is set again when the open
    *  workspace or the workspace list changes (switching, a settings write, a sync, a restore). */
   let viewKey = "";
@@ -226,35 +227,31 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     const act = activeWs();
     if (!recsOf(coll).some(r => wsOf(r) !== act)) Object.keys(prev).forEach(k => { if (!own(coll, k) && prev[k] && wsOf(prev[k]) !== act) coll[k] = prev[k]; });
   }, Store.PRIO.INTERCEPT);
-  const MANAGED = "__oxAreas";
-  function areasJSON() { return Array.from(this).concat(hiddenAreas); }
-  /** full: the list came with a new settings object or a sync apply (authoritative for every workspace). */
+  /** settings.areas holds every workspace's areas. An area added here without a workspace (not seen before, so not a
+   *  default-workspace area from storage or a sync) gets the open workspace; every area gets a tags list.
+   *  full: the list came with a sync apply (authoritative: nothing in it is new here). */
   function normAreas(full) {
     const st = S.settings; if (!st) return;
     const newObj = seen.settings !== st; seen.settings = st;
-    const arr = Array.isArray(st.areas) ? st.areas : (st.areas = []);
-    const act = activeWs(); const on = multi(); const managed = !!arr[MANAGED];
-    if (!on && !hiddenAreas.length && !managed) { arr.forEach(a => { if (!a) return; knownAreaIds.add(a.id); if (!Array.isArray(a.tags)) a.tags = []; }); return; }
-    let all0;
-    if (full || newObj) {
-      all0 = (managed ? Array.from(arr).concat(hiddenAreas) : Array.from(arr)).filter(Boolean);
-      const foreign = all0.filter(a => wsOf(a) !== act);
-      if (managed || foreign.length || !newObj || !on) hiddenAreas = foreign; // else a one-workspace list (restored backup): keep the others
-      all0 = all0.filter(a => wsOf(a) === act).concat(hiddenAreas);
-    } else {
-      const plain = Array.from(arr).filter(Boolean);
-      if (on) plain.forEach(a => { if (!a.workspaceId && !knownAreaIds.has(a.id)) a.workspaceId = act; }); // created here
-      const ids = new Set(plain.map(a => a.id));
-      all0 = plain.concat(hiddenAreas.filter(h => !ids.has(h.id)));
-    }
-    hiddenAreas = on ? all0.filter(a => wsOf(a) !== act) : [];
-    const vis = on ? all0.filter(a => wsOf(a) === act) : all0;
-    all0.forEach(a => { knownAreaIds.add(a.id); if (!Array.isArray(a.tags)) a.tags = []; });
-    if (vis.length !== arr.length || !managed || vis.some((a, i) => arr[i] !== a)) {
-      const next = vis.slice(); Object.defineProperty(next, MANAGED, { value: true }); Object.defineProperty(next, "toJSON", { value: areasJSON, writable: true, configurable: true });
-      st.areas = next;
-    }
+    if (!Array.isArray(st.areas)) st.areas = [];
+    const on = multi();
+    if (on && st.areas.some(a => !a)) st.areas = st.areas.filter(Boolean);
+    const arr = st.areas; const act = activeWs();
+    if (on && !full && !newObj) arr.forEach(a => { if (a && !a.workspaceId && !knownAreaIds.has(a.id)) a.workspaceId = act; }); // created here
+    arr.forEach(a => { if (!a) return; knownAreaIds.add(a.id); if (!Array.isArray(a.tags)) a.tags = []; });
   }
+  /** A replaced settings object (a restore) whose area list holds only the open workspace's areas (an older or
+   *  single-workspace backup) keeps the other workspaces' areas, as records are kept (js/store.js replace interceptor). */
+  Store.intercept(op => {
+    if (op.kind !== "replace" || op.coll !== "settings" || !op.rec || !S.settings || op.rec === S.settings) return;
+    const inc = op.rec; const wl = (Array.isArray(inc.workspaces) ? inc.workspaces : []).filter(w => w && w.id && !w.deleted);
+    if (!wl.some(w => w.id !== DEF)) return;
+    const act = active !== DEF && !wl.some(w => w.id === active) ? DEF : active;
+    const mine = (Array.isArray(inc.areas) ? inc.areas : []).filter(Boolean); if (mine.some(a => wsOf(a) !== act)) return; // a full list
+    const ids = new Set(mine.map(a => a.id));
+    const others = (Array.isArray(S.settings.areas) ? S.settings.areas : []).filter(a => a && wsOf(a) !== act && !ids.has(a.id));
+    if (others.length) inc.areas = mine.concat(others);
+  }, Store.PRIO.INTERCEPT);
   function settingsDefaults() {
     const st = S.settings; if (!st) return;
     if (st.forecastTag === undefined) st.forecastTag = "";
@@ -270,7 +267,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   window.wsFullState = function () {
     normalizeAll();
     const f = Store.snapshot(); // js/store.js: the canonical maps as plain objects
-    f.settings = Object.assign({}, S.settings, { areas: Array.from(S.settings.areas || []).concat(hiddenAreas) });
+    f.settings = Object.assign({}, S.settings, { areas: Array.from(S.settings.areas || []) });
     return f;
   };
   window.wsActive = activeWs;
@@ -283,13 +280,8 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
    *  helpers then see every record (the lifecycle sweep, SWEEP_HOOKS, "all workspaces" search; js/store.js withView(null)).
    *  Renders asked for meanwhile are deferred until the scope ends. Nested calls share one scope. */
   window.wsAllScope = function (fn) {
-    if (!multi() && !viewKey && !hiddenAreas.length) return fn();
-    if (scopeDepth === 0) {
-      normalizeAll(true);
-      const st = S.settings; const every = Array.from(st.areas || []).concat(hiddenAreas); hiddenAreas = [];
-      Object.defineProperty(every, MANAGED, { value: true }); Object.defineProperty(every, "toJSON", { value: areasJSON, writable: true, configurable: true });
-      st.areas = every; seen.settings = st;
-    }
+    if (!multi() && !viewKey) return fn();
+    if (scopeDepth === 0) normalizeAll(true);
     scopeDepth++;
     try { return Store.withView(null, fn); } finally {
       if (--scopeDepth === 0) { normalizeAll(true); if (scopeRender) { scopeRender = false; if (typeof scheduleRender === "function") scheduleRender(); } }
@@ -351,7 +343,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     const list = ensureDefaultEntry(); const w = { id: "ws" + newId(), name, color: PALETTE[list.length % PALETTE.length], updatedAt: Date.now() };
     list.push(w); S.settings.workspaces = list; saveSettings(); return w;
   }
-  const wsCounts = id => { const f = r => wsOf(r) === id && !r.deletedAt; return { tasks: allRecords("tasks").filter(f).length, projects: allRecords("projects").filter(f).length, areas: Array.from(S.settings.areas || []).concat(hiddenAreas).filter(f).length }; };
+  const wsCounts = id => { const f = r => wsOf(r) === id && !r.deletedAt; return { tasks: allRecords("tasks").filter(f).length, projects: allRecords("projects").filter(f).length, areas: Array.from(S.settings.areas || []).filter(f).length }; };
   /** Move records into another workspace (task + subtasks; project + sub-projects + their tasks; area + its projects). */
   function moveToWs(kind, id, target) {
     const tgt = target === DEF ? undefined : target; const set = r => { if (tgt) r.workspaceId = tgt; else delete r.workspaceId; };
@@ -363,8 +355,8 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
       const pids = new Set(projects.map(p => p.id));
       allRecords("tasks").forEach(t => { if (pids.has(t.projectId) || (kind === "area" && t.areaId === id && !t.projectId)) tasks.push(t); });
     }
-    if (kind === "area") { const a = Array.from(S.settings.areas || []).concat(hiddenAreas).find(x => x.id === id); if (a) { set(a); a.updatedAt = Date.now(); } }
-    const areaOk = aid => { if (!aid) return true; const a = Array.from(S.settings.areas || []).concat(hiddenAreas).find(x => x.id === aid); return a && wsOf(a) === target; };
+    if (kind === "area") { const a = Array.from(S.settings.areas || []).find(x => x.id === id); if (a) { set(a); a.updatedAt = Date.now(); } }
+    const areaOk = aid => { if (!aid) return true; const a = Array.from(S.settings.areas || []).find(x => x.id === aid); return a && wsOf(a) === target; };
     projects.forEach(p => { set(p); if (!areaOk(p.areaId)) p.areaId = null; saveProject(p); });
     tasks.forEach(t => { set(t); if (t.projectId && !projects.some(p => p.id === t.projectId) && S.projects[t.projectId] && wsOf(S.projects[t.projectId]) !== target) { t.projectId = null; t.sectionId = null; } if (!areaOk(t.areaId)) t.areaId = null; saveTask(t); });
     if (kind === "area") saveSettings();
@@ -393,7 +385,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     if (c0.tasks || c0.projects || c0.areas) { // move everything into the default workspace first
       allRecords("projects").filter(p => wsOf(p) === id).forEach(p => { delete p.workspaceId; saveProject(p); });
       allRecords("tasks").filter(t => wsOf(t) === id).forEach(t => { delete t.workspaceId; saveTask(t); });
-      Array.from(S.settings.areas || []).concat(hiddenAreas).filter(a => wsOf(a) === id).forEach(a => { delete a.workspaceId; a.updatedAt = Date.now(); });
+      Array.from(S.settings.areas || []).filter(a => wsOf(a) === id).forEach(a => { delete a.workspaceId; a.updatedAt = Date.now(); });
     }
     S.settings.workspaces = ensureDefaultEntry().filter(w => w.id !== id);
     if (active === id) { active = DEF; if (TS()) TS().meta.set("workspace", DEF); }

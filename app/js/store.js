@@ -25,6 +25,7 @@
  *   Store.get(coll, id) / has(coll, id) / all(coll) / records(coll)   canonical lookups (every workspace)
  *   Store.view(coll)                the current view (what S[coll] returns)
  *   Store.setView(filter|null)      filter(coll, rec) → visible; rebuilds the views. refreshView(): rebuild them
+ *   Store.visible(coll, rec)        whether rec shows in the current view (also coll "areas": lists kept in the settings)
  *   Store.withView(filter, fn)      run fn with temporary views: filter null = every record (the canonical maps), or
  *                                   {tasks?, projects?, pages?: rec → kept} narrowing the current view (plain objects)
  *   Store.state()                   {tasks, projects, pages, settings}: the live canonical maps (storage backends)
@@ -136,6 +137,14 @@ const Store = (() => {
       const tv = temps[i].views[coll]; if (!tv || tv === c || (i > 0 && tv === temps[i - 1].views[coll]) || (i === 0 && tv === views[coll])) continue;
       if (r !== undefined && visibleAt(i, coll, r)) tv[id] = r; else if (own(tv, id)) delete tv[id];
     }
+  }
+  /** Whether rec shows in the current view of coll: the view filter, or every record inside withView(null). Also for
+   * lists kept in the settings (coll "areas": js/core.js visibleAreas). Per-collection withView filters apply to their
+   * collection's views only. @param {string} coll @param {any} rec */
+  function isVisible(coll, rec) {
+    for (let i = temps.length - 1; i >= 0; i--) if (!temps[i].filter) return true;
+    if (!filter) return true; if (!rec || typeof rec !== "object") return false;
+    try { return !!filter(/** @type {RecColl} */ (coll), rec); } catch (e) { report(e); return true; }
   }
   /** @param {ViewFilter | null} f */
   function setView(f) { filter = isFn(f) ? f : null; RECS.forEach(rebuild); }
@@ -455,7 +464,7 @@ const Store = (() => {
    */
   const from = (cs, ...os) => !!cs && Array.isArray(cs.origins) && cs.origins.some(o => os.includes(o));
 
-  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, committed: committedJSON, committedIds, dirty, commitAtLoad, committedSetting, get, has, all, records, view, setView, refreshView, withView, state, snapshot, collOf, expose,
+  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, visible: isVisible, committed: committedJSON, committedIds, dirty, commitAtLoad, committedSetting, get, has, all, records, view, setView, refreshView, withView, state, snapshot, collOf, expose,
     withOrigin, batch, on, intercept, note, bind, origin, origins, from, stats };
 })();
 
