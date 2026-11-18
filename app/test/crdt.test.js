@@ -90,4 +90,12 @@ ok("CR-06 a page: stamps body and blk like other fields; recommit keeps W9P's co
   assert.strictEqual(d.Store.committed("pages", "g"), JSON.stringify(g)); assert.ok(!d.Store.dirty("pages", g));
 });
 
+ok("CR-07 a time-tracking tick (tracked time only, updatedAt unchanged) takes no new HLC and writes nothing", () => {
+  const d = device();
+  const t = { id: "t", title: "x", updatedAt: 1 }; d.Store.withOrigin("load", () => d.Store.replaceAll({ tasks: { t } }));
+  t.title = "y"; d.Store.put("tasks", t); const last = d.c.clock.last(); const clk = JSON.stringify(t._clk);
+  for (let i = 0; i < 5; i++) { t.tsd = { d: i }; t.tsdAt = i; d.Store.withOrigin("timer", () => d.Store.put("tasks", t, { touch: false })); }
+  assert.strictEqual(d.c.clock.last(), last, "no tick"); assert.strictEqual(JSON.stringify(t._clk), clk, "clocks unchanged");
+});
+
 setTimeout(() => console.log(`crdt.test.js: ${n} checks passed`), 1300);

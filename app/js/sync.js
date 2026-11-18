@@ -678,6 +678,8 @@ async function _syncNowImpl(providerId) {
   const id = providerId || cfg.provider; const p = SYNC_PROVIDERS.find(x => x.id === id);
   if (!p) throw { code: "selection_required", message: "Choose where to sync first." };
   const local = buildSnapshot(); const now = Date.now(); _syncMark = _syncLocalMark();
+  // the op log entries this snapshot covers (js/crdt.js; the debounced saves buildSnapshot flushed are in it)
+  const opMark = typeof TrellisCrdt === "object" && TrellisCrdt ? TrellisCrdt.oplog.mark() : "";
   const ctx = { deviceId: local.deviceId, deviceName: local.deviceName, since: cfg.lastSyncAt || null, now, providerState: (SyncEnv[id] = SyncEnv[id] || {}) };
   let r;
   try { r = await TrellisSync.runProvider(p, local, ctx); }
@@ -691,6 +693,7 @@ async function _syncNowImpl(providerId) {
   Store.withOrigin("remote", () => applySnapshot(r.merged, local));
   const seen = Object.assign({}, cfg.devices || {}); r.devices.forEach(d => { seen[d.deviceId] = d; });
   TS.meta.patch("sync", { lastSyncAt: now, lastStats: r.stats, devices: seen, lastError: null, lastProvider: id });
+  if (opMark) TrellisCrdt.oplog.compact(opMark); // the op log up to this snapshot is acknowledged (js/crdt.js)
   return r;
 }
 if (typeof module !== "undefined") module.exports = Object.assign({}, TrellisSync, { TrellisSync, buildSnapshot: TrellisSync.buildSnapshotFrom });

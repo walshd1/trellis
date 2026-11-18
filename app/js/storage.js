@@ -6,6 +6,12 @@
  *     putPage(p), deletePage(id, ts?), putSettings(s), subscribe?(onChange({tasks?, projects?, pages?, settings?})), flush?() }
  * Pages (document pages, js/appflowy-pages.js + js/wave9-pages.js) are a record collection like tasks and projects:
  * localStorage blob key "pages", IndexedDB object store "pages" (schema version 2), claude.ai db collection ws/pages.
+ * Op log (CRDT step 1, js/crdt.js TrellisCrdt.oplog; CONTRACT.md "Op log"): every backend also has
+ *   putOps(entries), delOps(ids), readOps() → Promise<entry[]>
+ * for this device's log of local change sets ({id: hlc, at, ops}): IndexedDB object store "oplog" (keyPath id, schema
+ * version 3: the upgrade only adds the store, existing data is untouched), localStorage key "trellis-oplog-v1" (a JSON
+ * array; in IndexedDB "trellis-web" once the blob moved there), claude.ai db collection ws/oplog (doc id = hlc). The log is
+ * bounded by its owner and best effort: a failed log write never fails a save.
  * `settings` from init/subscribe is the raw stored object (or null when nothing is stored); core merges it over defaults.
  *
  * Built-ins:
@@ -21,6 +27,10 @@
 const TrellisStorage = (() => {
   const LS_KEY = "trellis-tasks-v1";
   const META_KEY = "trellis-device-v1";
+  const OPLOG_KEY = "trellis-oplog-v1";
+  const IDB_VERSION = 3; // v2: + "pages"; v3: + "oplog" (CRDT step 1)
+  /** Entries as stored: objects with a string id (anything else is dropped on read). */
+  const validOps = list => (Array.isArray(list) ? list.filter(e => e && typeof e === "object" && typeof e.id === "string" && Array.isArray(e.ops)) : []);
   const TOMBSTONE_TTL = 90 * 864e5;
   const clone = o => JSON.parse(JSON.stringify(o));
   const hasLS = () => { try { return typeof localStorage !== "undefined" && !!localStorage; } catch (e) { return false; } };
@@ -105,6 +115,7 @@ const TrellisStorage = (() => {
     }
     // flush() writes only when a save is pending (pagehide calls it; data written by someone else is left alone otherwise)
     function flush() {
+      if (opsTimer) opsFlush(); // the op log (below)
       if (mode !== "ls") return moving || inner().flush();
       clearTimeout(timer); timer = null; if (!dirty || !hasLS()) return; dirty = false;
       try { localStorage.setItem(LS_KEY, JSON.stringify(snapshot())); }
@@ -123,6 +134,13 @@ const TrellisStorage = (() => {
       mode = "ls"; inner()._replaceAll({ tasks: {}, projects: {}, pages: {}, settings: null });
     }
     const via = (k, rec) => { if (mode === "ls") save(); else inner()[k](rec); };
+    /* op log: its own localStorage key while the data is the blob (kept in memory, written 250 ms after a change and on
+       flush); IndexedDB "trellis-web" once the data moved there (entries still under the key move over on the next read).
+       Best effort: a full localStorage drops the log write silently, it never reports a failed save. */
+    /** @type {any[] | null} */ let opsMem = null; let opsTimer = null;
+    const lsOps = () => { if (opsMem) return opsMem; let l = []; if (hasLS()) { try { l = validOps(JSON.parse(localStorage.getItem(OPLOG_KEY) || "[]")); } catch (e) { l = []; } } return (opsMem = l); };
+    const opsFlush = () => { clearTimeout(opsTimer); opsTimer = null; if (!opsMem || !hasLS()) return; try { if (opsMem.length) localStorage.setItem(OPLOG_KEY, JSON.stringify(opsMem)); else localStorage.removeItem(OPLOG_KEY); } catch (e) { /* best effort */ } };
+    const lsOpsWrite = list => { opsMem = list; clearTimeout(opsTimer); opsTimer = setTimeout(opsFlush, 250); };
     return withTombstones({
       kind: "local",
       where: () => (mode === "ls" ? "localStorage" : "indexeddb"),
@@ -139,6 +157,25 @@ const TrellisStorage = (() => {
       },
       putTask: t => via("putTask", t), deleteTask: id => via("deleteTask", id), putProject: p => via("putProject", p), deleteProject: id => via("deleteProject", id),
       putPage: g => via("putPage", g), deletePage: id => via("deletePage", id), putSettings: s => via("putSettings", s), flush,
+      putOps(entries) {
+        const list = validOps(entries); if (!list.length) return;
+        if (mode !== "ls") return inner().putOps(list);
+        const cur = lsOps(); const last = cur.length ? cur[cur.length - 1].id : "";
+        if (list.every(e => e.id > last)) lsOpsWrite(cur.concat(list)); // appends in HLC order: the usual case
+        else { const m = new Map(cur.map(e => [e.id, e])); list.forEach(e => m.set(e.id, e)); lsOpsWrite([...m.values()].sort((a, b) => (a.id < b.id ? -1 : 1))); }
+      },
+      delOps(ids) {
+        const del = new Set(Array.isArray(ids) ? ids : []); if (!del.size) return;
+        const left = lsOps(); if (left.some(e => del.has(e.id))) lsOpsWrite(left.filter(e => !del.has(e.id)));
+        if (mode !== "ls") return inner().delOps([...del]);
+      },
+      async readOps() {
+        const ls = lsOps().slice(); if (mode === "ls") return ls;
+        const db = await inner().readOps();
+        if (ls.length) { await inner().putOps(ls); lsOpsWrite([]); opsFlush(); }
+        const m = new Map(db.map(e => [e.id, e])); ls.forEach(e => m.set(e.id, e));
+        return [...m.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+      },
       _moveToIdb: () => moveToIdb(null),
     });
   }
@@ -153,8 +190,9 @@ const TrellisStorage = (() => {
       if (dbp) return dbp;
       dbp = new Promise((res, rej) => {
         if (!idb) { rej(new Error("IndexedDB unavailable")); return; }
-        const r = idb.open(name, 2); // v2: + "pages"
-        r.onupgradeneeded = () => { const d = r.result; ["tasks", "projects", "pages"].forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: "id" }); }); if (!d.objectStoreNames.contains("kv")) d.createObjectStore("kv"); };
+        const r = idb.open(name, IDB_VERSION); // v2: + "pages"; v3: + "oplog"
+        // every upgrade (from nothing, v1 or v2) only creates the stores that are missing: existing records stay as they are
+        r.onupgradeneeded = () => { const d = r.result; ["tasks", "projects", "pages", "oplog"].forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: "id" }); }); if (!d.objectStoreNames.contains("kv")) d.createObjectStore("kv"); };
         r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
       });
       return dbp;
@@ -166,8 +204,8 @@ const TrellisStorage = (() => {
       while (queue.length) {
         const ops = queue.splice(0, queue.length);
         await new Promise((res, rej) => {
-          const tx = d.transaction(["tasks", "projects", "pages", "kv"], "readwrite");
-          ops.forEach(([store, kind, v, key]) => { const os = tx.objectStore(store); if (kind === "put") os.put(clone(v), key); else if (kind === "clear") os.clear(); else os.delete(key); });
+          const tx = d.transaction(["tasks", "projects", "pages", "kv", "oplog"], "readwrite");
+          ops.forEach(([store, kind, v, key]) => { if (kind === "noop") return; const os = tx.objectStore(store); if (kind === "put") os.put(clone(v), key); else if (kind === "clear") os.clear(); else os.delete(key); });
           tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
         }).catch(e => { if (opts.onWriteError) opts.onWriteError(e); });
       }
@@ -198,6 +236,14 @@ const TrellisStorage = (() => {
       putProject: p => enqueue(["projects", "put", p]), deleteProject: id => enqueue(["projects", "del", null, id]),
       putPage: g => enqueue(["pages", "put", g]), deletePage: id => enqueue(["pages", "del", null, id]),
       putSettings: s => enqueue(["kv", "put", s, "settings"]),
+      putOps: entries => { validOps(entries).forEach(e => queue.push(["oplog", "put", e])); return enqueue(["oplog", "noop"]); },
+      delOps: ids => { (Array.isArray(ids) ? ids : []).forEach(id => { if (typeof id === "string") queue.push(["oplog", "del", null, id]); }); return enqueue(["oplog", "noop"]); },
+      async readOps() {
+        await (flushing || Promise.resolve()); // queued log writes first
+        const d = await open();
+        const list = await req2p(d.transaction(["oplog"], "readonly").objectStore("oplog").getAll());
+        return validOps(list).sort((a, b) => (a.id < b.id ? -1 : 1));
+      },
       flush: () => flushing || Promise.resolve(),
       _open: open,
       /** Replace every record (tasks, projects, pages, settings) in one queued transaction; resolves when written. */
@@ -215,6 +261,7 @@ const TrellisStorage = (() => {
     const keepLocal = opts.keepLocal || (() => false);
     const ws = db.doc(`data/users/${uid}/ws`);
     const tasksCol = ws.collection("tasks"), projCol = ws.collection("projects"), pagesCol = ws.collection("pages"), settingsDoc = db.doc(`data/users/${uid}/settings`);
+    let opsCol = null; const oplog = () => { if (!opsCol) opsCol = ws.collection("oplog"); return opsCol; }; // CRDT step 1: opened on first use
     const inflight = {}, pendingW = {};
     /* Write journal: task/project writes not yet acknowledged by the db are mirrored to localStorage (on pagehide via
        flush(), else within a second), so a capture made just before the tab closes is re-sent on the next load. */
@@ -295,6 +342,18 @@ const TrellisStorage = (() => {
       putProject: p => dbWrite(projCol.doc(p.id), p, { c: "p", id: p.id }), deleteProject: id => dbWrite(projCol.doc(id), null, { c: "p", id }),
       putPage: g => dbWrite(pagesCol.doc(g.id), g, { c: "g", id: g.id }), deletePage: id => dbWrite(pagesCol.doc(id), null, { c: "g", id }),
       putSettings: s => dbWrite(settingsDoc, s),
+      putOps: entries => { try { validOps(entries).forEach(e => dbWrite(oplog().doc(e.id), e)); } catch (e) { /* best effort */ } },
+      delOps: ids => { try { (Array.isArray(ids) ? ids : []).forEach(id => { if (typeof id === "string") dbWrite(oplog().doc(id), null); }); } catch (e) { /* best effort */ } },
+      /** One snapshot of ws/oplog (the subscription ends at once; nothing after 5 s or on an error: []). */
+      readOps() {
+        return new Promise(resolve => {
+          let off = null, done = false;
+          const finish = list => { if (done) return; done = true; clearTimeout(t); try { if (off && off.call) off(); } catch (e) { /* closed */ } resolve(validOps(list).sort((a, b) => (a.id < b.id ? -1 : 1))); };
+          const t = setTimeout(() => finish([]), 5000);
+          try { off = oplog().onSnapshot(snap => finish((snap && snap.docs ? snap.docs : []).map(d => d.data())), () => finish([])); } catch (e) { finish([]); }
+          if (done && off && off.call) { try { off(); } catch (e) { /* closed */ } }
+        });
+      },
       flush: jSave, // synchronous: called on pagehide (js/fixes-data.js)
     });
   }
@@ -305,7 +364,7 @@ const TrellisStorage = (() => {
     if (o.db && o.uid) return ClaudeDbStorage(o);
     return LocalStorageStorage(o);
   }
-  const api = { LocalStorageStorage, IndexedDbStorage, ClaudeDbStorage, choose, meta, deviceId, recordTombstone, LS_KEY, META_KEY, BACKEND_KEY, WEB_IDB, TOMBSTONE_TTL, current: null };
+  const api = { LocalStorageStorage, IndexedDbStorage, ClaudeDbStorage, choose, meta, deviceId, recordTombstone, LS_KEY, META_KEY, OPLOG_KEY, IDB_VERSION, BACKEND_KEY, WEB_IDB, TOMBSTONE_TTL, current: null };
   return api;
 })();
 if (typeof window !== "undefined") window.TrellisStorage = TrellisStorage;

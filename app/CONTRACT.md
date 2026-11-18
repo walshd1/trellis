@@ -437,6 +437,30 @@ of one whole record winning.
   not strings of ≤ 40 characters (`"@"`: epoch ms). js/rtc-safe.js `cleanData` leaves `_clk` alone (a `color` entry is a
   clock). Tests: test/hlc.test.js, test/crdt.test.js, test/sync-merge.test.js (SM-05…09), server/test/merge.test.js.
 
+**Op log (CRDT step 1).** This device's ordered log of local change sets, the basis for a later delta protocol. Nothing
+sends it yet: the snapshot sync stays the transport.
+- **Entries** (`js/crdt.js`, appended by the stamper for every change set it stamps or that purges a record locally):
+  `{id: hlc, at: ms, node, ops: [op]}`, keyed by the change set's HLC (unique, increasing on this device); `op` is
+  `{coll, id, kind: "put", set: {field: value}, unset?: [field]}` (the changed fields' new values, removed fields),
+  `{coll, id, kind: "put", fields: [field], big: true}` (an entry over 64,000 characters of JSON keeps only the names) or
+  `{coll, id, kind: "delete", at: deletedAt}` (a purge). Not logged: what is never stamped (remote / load / migrate /
+  restore writes, settings), saves that changed no field, anything while clocks are off, and anything without a
+  storage backend that keeps a log (the sandbox's `NOOP_STORE`).
+- **API**: `TrellisCrdt.oplog.read()` → Promise of every entry, oldest first (copies); `mark()` → the newest entry's HLC
+  (`""` when empty); `compact(mark)` → Promise of the number of entries up to and including `mark` it removed;
+  `stats()` → `{entries, chars, truncatedBefore}`. `syncNow` (js/sync.js) takes `mark()` right after building its
+  snapshot and calls `compact(mark)` once the sync succeeded: what that snapshot carried is acknowledged, edits made while
+  it was in flight stay. Other uploads (live upload, platform auto-sync) do not compact.
+- **Bounds**: at most 1,000 entries and 500,000 characters of JSON; past either the oldest entries are dropped and device
+  meta `oplogTrunc` (`stats().truncatedBefore`) keeps the newest dropped HLC, so a delta sender knows entries up to it are
+  missing and it must send a snapshot. Best effort: a failed log write never fails or reports a save.
+- **Storage** (js/storage.js, every backend: `putOps(entries)`, `delOps(ids)`, `readOps()` → Promise): IndexedDB object
+  store `oplog` (keyPath `id`) in schema **version 3**; the upgrade from v1 or v2 only creates the stores that are missing,
+  so every existing record and the settings stay. localStorage backend: key `trellis-oplog-v1` (a JSON array kept in
+  memory, written 250 ms after a change and on `flush()`), moved into IndexedDB `trellis-web` with the data when the blob
+  outgrew localStorage. claude.ai db: collection `data/users/<uid>/ws/oplog`, one doc per entry (doc id = HLC), read with
+  one snapshot. Tests: test/oplog.test.js, test/crdt-sync.smoke.js (CS-01 upgrade, CS-02 compaction).
+
 **Other fields** (all synced through their record or SYNC_KEYS):
 ```
 settings.tagMeta: {[tag]: {desc?, fav?, parent?, updatedAt}}  // label description (Vikunja), favourite (Todoist), nesting (TickTick)

@@ -424,7 +424,12 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   `relations` are single registers, and `notes` / page bodies keep the block-id merge as their interim text merge.
   (4) Direct `S.settings.k = v` writes without a save still exist (step 1.7 note), so settings stamping keeps the hash
   fallback, and settings stay one object whose list keys merge per item. (5) The op log needs its IndexedDB store
-  (schema v3) and claude.ai db collection; storage.js is unchanged. (6) Remaining wrappers around sync: wave10-data's and
+  (schema v3) and claude.ai db collection; storage.js is unchanged. **Done (CRDT step 1, item 4):** js/crdt.js appends
+  every stamped change set (and local purges) as `{id: hlc, at, node, ops}`; `TrellisCrdt.oplog` = `read()`, `mark()`,
+  `compact(mark)`, `stats()`; `syncNow` compacts up to the mark it took after building its snapshot once the sync
+  succeeded; bounded at 1,000 entries / 500,000 characters (`oplogTrunc` names the newest dropped HLC). Storage:
+  IndexedDB store `oplog` at schema version 3 (the upgrade only adds missing stores), localStorage key
+  `trellis-oplog-v1`, claude.ai db collection `ws/oplog`. No network protocol yet: CONTRACT.md "Op log". (6) Remaining wrappers around sync: wave10-data's and
   wave5-big's `syncNow`, platform.js's `SY.applying` flag, wave11-perf's memo drop on `persistTask` / `saveTask`.
 
 ## 6. Sizes and the first 3 steps
