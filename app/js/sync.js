@@ -23,7 +23,7 @@ const TrellisSync = (() => {
   /* The pure merge lives in lib/sync-merge.js (TrellisSyncMerge; also vendored to the server). In Node it is required. */
   const SM = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../lib/sync-merge.js");
   const { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, SKEW_MS, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
-    validSnapshot, UNSAFE_KEY, dropProtoKeys, clampFuture, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage } = SM;
+    validSnapshot, UNSAFE_KEY, dropProtoKeys, pruneDeep, clampFuture, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage } = SM;
   const FOLDER = "Trellis Sync", PREFIX = "trellis-sync-";
   const fileName = id => `${PREFIX}${id}.json`;
   const isSyncFile = n => typeof n === "string" && /^trellis-sync-[A-Za-z0-9_.-]+\.json$/.test(n);
@@ -31,6 +31,7 @@ const TrellisSync = (() => {
   function parseSnapshot(text) {
     if (typeof text === "string" && text.length > MAX_SYNC_BYTES) throw tooLarge(text.length); // wave 11 (CRY-03)
     let s; try { s = typeof text === "string" ? JSON.parse(text, (k, v) => (UNSAFE_KEY(k) ? undefined : v)) : dropProtoKeys(text); } catch (e) { throw { code: "bad_file", message: "Not valid JSON" }; }
+    pruneDeep(s); // R4-01: nothing nested deeper than MAX_DEPTH reaches the merge or storage
     if (s && typeof s === "object" && ["tasks", "projects", "pages"].reduce((n, k) => n + (s[k] && typeof s[k] === "object" ? Object.keys(s[k]).length : 0), 0) > MAX_RECORDS) throw { code: "too_large", message: "The sync data holds too many records, so this device didn't open it." };
     if (!validSnapshot(s)) throw { code: "bad_file", message: s && s.format === FORMAT ? "Made by a newer version of Trellis" : "Not a Trellis sync file" };
     return Object.assign({ projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, s);

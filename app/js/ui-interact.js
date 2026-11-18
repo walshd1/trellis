@@ -405,7 +405,7 @@
       e.preventDefault(); e.stopImmediatePropagation(); return;
     }
     if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && !isTyping(e.target) && !modalOpen()) {
-      const row = $("#viewBody .row.kb[data-id]") || (S.openId ? $(`#viewBody [data-id="${CSS.escape ? CSS.escape(S.openId) : S.openId}"]`) : null) || (S.sel.size ? $(`#viewBody [data-id="${[...S.sel][0]}"]`) : null);
+      const row = $("#viewBody .row.kb[data-id]") || (S.openId ? $(`#viewBody [data-id="${CSS.escape ? CSS.escape(S.openId) : S.openId}"]`) : null) || (S.sel.size ? $(`#viewBody [data-id="${CSS.escape(String([...S.sel][0]))}"]`) : null);
       if (!row) return; e.preventDefault(); const r = row.getBoundingClientRect(); openMenu(row.dataset.id, r.left + 24, r.top + Math.min(r.height, 28));
     }
   }, true);

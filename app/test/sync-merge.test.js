@@ -122,4 +122,20 @@ ok("SM-09 untrusted _clk: huge, malformed or far-future clocks are dropped or cl
   assert.ok(SM.validClock(H(NOW, "a")) && !SM.validClock("A".repeat(14)) && SM.clampClock(far, NOW) === H(NOW, "evil"));
 });
 
+ok("SM-10 R4-01: a snapshot nested thousands of levels deep is pruned, not a stack overflow (client merge, server merge, validation)", () => {
+  const nest = n => { let s = "1"; for (let i = 0; i < n; i++) s = '{"a":' + s + "}"; return JSON.parse(s); };
+  const mk = v => ({ format: SM.FORMAT, version: SM.VERSION, tasks: { t1: { id: "t1", title: "x", updatedAt: NOW - 10, meta: v } }, projects: {}, pages: {}, settings: { log: nest(15000) }, settingsMeta: { log: NOW - 5 }, tombstones: {} });
+  const mine = { format: SM.FORMAT, version: SM.VERSION, tasks: { t1: { id: "t1", title: "mine", updatedAt: NOW - 5000 } }, projects: {}, pages: {}, settings: { log: { "2026-01-01": 1 } }, settingsMeta: { log: NOW - 50 }, tombstones: {} };
+  const m = SM.mergeSnapshots(JSON.parse(JSON.stringify(mine)), mk(nest(15000)), { now: NOW });
+  assert.strictEqual(m.snapshot.tasks.t1.title, "x", "the merge completes and keeps the newer record");
+  let d = 0, o = m.snapshot.tasks.t1.meta; while (o && typeof o === "object") { o = o.a; d++; } assert.ok(d < SM.MAX_DEPTH, "the deep field is cut below MAX_DEPTH: " + d);
+  JSON.stringify(m.snapshot); // serialises without RangeError
+  const srv = require("../../server/src/merge.js");
+  assert.match(String(srv.validateSnapshot(mk(nest(15000)))), /nested more than/, "the server rejects the upload");
+  assert.ok(srv.mergeSnapshots(JSON.parse(JSON.stringify(mine)), mk(nest(15000)), { now: NOW }).snapshot.tasks.t1, "the server merge (folder files skip validation) completes too");
+  const ok40 = { a: 1 }; let cur = ok40; for (let i = 0; i < 30; i++) { cur.b = { c: i }; cur = cur.b; }
+  assert.strictEqual(SM.pruneDeep({ tasks: { t: { id: "t", x: ok40 } } }, SM.MAX_DEPTH, true), 0, "ordinary nesting is left alone");
+  assert.strictEqual(srv.validateSnapshot(Object.assign(mk(ok40), { settings: { log: { "2026-01-01": 1 } } })), null);
+});
+
 console.log(`sync-merge.test.js: ${n} checks passed`);

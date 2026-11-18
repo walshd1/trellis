@@ -42,6 +42,10 @@
   // a js/store.js interceptor: every put (saves, persist*, sync, restore) is cleaned before it is placed and stored; it
   // runs before the other interceptors, as the outermost persist* wrapper did
   if (typeof Store !== "undefined" && !RTC.seam) {
+    /* R4-01: a record (put) or a whole collection (replace: restore, import, load) nested deeper than the merge limit is pruned
+       before it is stored, so saving and syncing it can't overflow the stack. */
+    const SMx = TrellisSyncMerge; // lib/sync-merge.js loads before every js/ module (a top-level const, not a window property)
+    if (SMx && SMx.pruneDeep) Store.intercept(op => { if (!op.rec || typeof op.rec !== "object") return; try { RTC.stats.pruned = (RTC.stats.pruned || 0) + SMx.pruneDeep(op.rec, SMx.MAX_DEPTH - (op.kind === "replace" ? 2 : 3)); } catch (e) { /* never block a save */ } }, Store.PRIO.INTERCEPT - 6);
     RTC.seam = Store.intercept(op => { if (op.kind !== "put" || !op.rec) return; try { RTC.stats.cleaned += TS.cleanData(op.rec); } catch (e) { /* never block a save */ } }, Store.PRIO.INTERCEPT - 5);
   }
   // what is already in memory (loaded before this module, e.g. by a test's init script)

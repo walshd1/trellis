@@ -277,6 +277,7 @@ function diffStats(base, merged, kind, stats) {
  * @returns {{snapshot: object, stats: object}}
  */
 function mergeSnapshotsFallback(a, b, opts = {}) {
+  tooDeep(a, MAX_DEPTH, true); tooDeep(b, MAX_DEPTH, true); // R4-01: prune before anything recurses (folder files skip validateSnapshot)
   stripProtoKeys(a); stripProtoKeys(b); // wave 11: in place, before any Object.assign
   const now = opts.now != null ? num(opts.now) : Date.now();
   a = isObj(a) ? a : emptySnapshot(0);
@@ -363,6 +364,7 @@ function clampFuture(s, now, info = { ids: new Set(), maxSkew: 0 }) {
  */
 function mergeSnapshots(a, b, opts = {}) {
   if (!AppSync || opts.engine === "fallback") return Object.assign(mergeSnapshotsFallback(a, b, opts), { engine: "fallback" });
+  tooDeep(a, MAX_DEPTH, true); tooDeep(b, MAX_DEPTH, true); // R4-01: prune before anything recurses (folder files skip validateSnapshot)
   stripProtoKeys(a); stripProtoKeys(b); // wave 11: in place, before any Object.assign
   const now = opts.now != null ? num(opts.now) : Date.now();
   a = isObj(a) ? a : emptySnapshot(0);
@@ -408,9 +410,26 @@ function clockError(c) {
   return null;
 }
 
+/** R4-01: an iterative depth check (the merge and JSON.stringify recurse, so a deeply nested upload would overflow the stack). */
+const MAX_DEPTH = 64;
+function tooDeep(root, max, prune = false) {
+  if (!root || typeof root !== "object") return false;
+  let found = false; const stack = [[root, 0]];
+  while (stack.length) {
+    const [o, d] = stack.pop();
+    for (const k of Object.keys(o)) {
+      const v = o[k];
+      if (!v || typeof v !== "object") continue;
+      if (d + 1 >= max) { found = true; if (!prune) return true; o[k] = null; } else stack.push([v, d + 1]);
+    }
+  }
+  return found;
+}
+
 /** Shape validation for an uploaded snapshot. Returns an error string or null. */
 function validateSnapshot(s, { maxItems = 50000 } = {}) {
   if (!isObj(s)) return "snapshot must be a JSON object";
+  if (tooDeep(s, MAX_DEPTH)) return `snapshot is nested more than ${MAX_DEPTH} levels deep`; // R4-01
   if (s.format !== undefined && s.format !== FORMAT) return `format must be "${FORMAT}"`;
   if (s.version !== undefined && s.version !== VERSION) return `unsupported snapshot version ${s.version} (this server speaks ${VERSION})`;
   for (const k of ["tasks", "projects", "pages"]) {

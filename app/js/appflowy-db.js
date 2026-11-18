@@ -367,7 +367,7 @@ const PROP_TYPES = {};
   }
   const withTF = fn => (el, e) => {
     const t = S.tasks[el.dataset.id]; const f = t && fieldsOf(projOf(t)).find(x => x.id === el.dataset.x); if (!t || !f) return; fn(t, f, el, e);
-    if (el.closest && el.closest("#drawer") && el.tagName === "FORM" && typeof renderDrawer === "function") { const sel = `[data-form="${el.dataset.form}"][data-id="${t.id}"][data-x="${f.id}"] input`; st().refocus = null; renderDrawer(); const x = document.querySelector("#drawer " + sel); if (x) x.focus(); return; }
+    if (el.closest && el.closest("#drawer") && el.tagName === "FORM" && typeof renderDrawer === "function") { const sel = `[data-form="${CSS.escape(String(el.dataset.form))}"][data-id="${CSS.escape(String(t.id))}"][data-x="${CSS.escape(String(f.id))}"] input`; st().refocus = null; renderDrawer(); const x = document.querySelector("#drawer " + sel); if (x) x.focus(); return; }
     refreshModal();
   };
   ACT["afd-set"] = withTF((t, f, el) => { const d = typeOf(f); let v = el.type === "checkbox" ? el.checked : el.value; if (f.type === "date") v = el.value ? el.value : null; else if (f.type === "select") v = el.value || null; else if (f.type === "person") { v = el.value.trim(); if (v && typeof ensurePerson === "function") ensurePerson(v); } else if (f.type !== "checkbox") v = d.parse(v, f); setV(t, f, v); });
@@ -376,7 +376,7 @@ const PROP_TYPES = {};
   ACT["afd-range"] = withTF((t, f, el) => { const v = Object.assign({ start: null, end: null }, getV(t, f) || {}); v[el.dataset.v] = el.value || null; if (v.start && v.end && v.end < v.start) [v.start, v.end] = [v.end, v.start]; setV(t, f, v.start || v.end ? v : null); });
   ACT["afd-cl-tog"] = withTF((t, f, el) => setV(t, f, (getV(t, f) || []).map(i => (i.id === el.dataset.v ? Object.assign({}, i, { done: el.checked }) : i))));
   ACT["afd-cl-del"] = withTF((t, f, el) => setV(t, f, (getV(t, f) || []).filter(i => i.id !== el.dataset.v)));
-  ACT["form:afd-cl-add"] = withTF((t, f, form) => { const n = form.n.value.trim(); if (!n) return; setV(t, f, (getV(t, f) || []).concat([{ id: nid(), text: n, done: false }])); form.n.value = ""; st().refocus = `[data-form="afd-cl-add"][data-id="${t.id}"][data-x="${f.id}"] input`; });
+  ACT["form:afd-cl-add"] = withTF((t, f, form) => { const n = form.n.value.trim(); if (!n) return; setV(t, f, (getV(t, f) || []).concat([{ id: nid(), text: n, done: false }])); form.n.value = ""; st().refocus = `[data-form="afd-cl-add"][data-id="${CSS.escape(String(t.id))}"][data-x="${CSS.escape(String(f.id))}"] input`; });
   ACT["afd-rel-del"] = withTF((t, f, el) => setV(t, f, (getV(t, f) || []).filter(id => id !== el.dataset.v)));
   ACT["afd-rel-add"] = withTF((t, f, el) => { if (el.dataset.v === t.id) return; setV(t, f, [...new Set((getV(t, f) || []).concat([el.dataset.v]))]); });
   ACT["afd-file-del"] = withTF((t, f, el) => setV(t, f, (getV(t, f) || []).filter(x => x.id !== el.dataset.v)));

@@ -57,7 +57,7 @@ const KP = (() => {
     const c = createTask(fieldsFromParsed(p, { status: "next", projectId: parent.projectId || null, sectionId: parent.sectionId || null }), { implicitStatus: !p.status });
     relateTasks(parent.id, c.id, "subtask"); closeModal(); toast("Subtask added");
   };
-  const rowMenu = t => { if (!t) return; const b = $(`#viewBody .row[data-id="${t.id}"] .row-acts`); if (b) b.click(); else openDrawer(t.id); };
+  const rowMenu = t => { if (!t) return; const b = $(`#viewBody .row[data-id="${CSS.escape(String(t.id))}"] .row-acts`); if (b) b.click(); else openDrawer(t.id); };
   const typeTravel = k => { if (typeof openPalette !== "function") return false; openPalette(); const q = $("#pl-pal-q"); if (q) { q.value = k; q.dispatchEvent(new Event("input", { bubbles: true })); } return true; };
   const todayIt = t => t && updateTask(t.id, { myDay: today(), planned: today(), ...(t.status === "inbox" ? { status: "next" } : {}) });
   let dots = 0, dotT = 0;

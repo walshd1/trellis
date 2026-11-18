@@ -247,6 +247,7 @@ const TrellisSyncMerge = (() => {
    *  (the newer stamp wins), so older clients and the server read it as before. The keys this build handled leave
    *  meta.settingsEdits. */
   function buildSnapshotFrom(state, meta = {}, now = Date.now()) {
+    ["tasks", "projects", "pages", "settings"].forEach(k => pruneDeep(state[k], MAX_DEPTH - 2)); // R4-01: the live state, from any path
     const st = state.settings || {}; const track = Object.assign({}, meta.settingsTrack || {}); const stombs = clone(meta.settingsTombstones || {}) || {};
     const settings = {}, settingsMeta = {}; const skip = skippedKeys(meta.syncGroups);
     const edits = meta.settingsEdits && typeof meta.settingsEdits === "object" ? meta.settingsEdits : {}; const leftEdits = Object.assign({}, edits);
@@ -407,6 +408,26 @@ const TrellisSyncMerge = (() => {
   /* Prototype keys ("__proto__", "constructor", "prototype") from a sync file or server never reach Object.assign or a
      merged map (wave 11 security pass, docs/SECURITY-MODEL.md): dropped while parsing, and in place before a merge. */
   const UNSAFE_KEY = k => k === "__proto__" || k === "constructor" || k === "prototype";
+  /** R4-01 (red team round 4): untrusted snapshots, imports and restores can nest objects thousands of levels deep, and the
+   *  recursive clone / JSON.stringify / mergeMax calls below then overflow the stack on every device and on the server.
+   *  pruneDeep walks iteratively and replaces anything nested deeper than max levels below root with null (deterministic, so
+   *  every device prunes the same way and they still converge). check:true only counts, without changing anything.
+   *  Real Trellis data is under 15 levels deep. Returns the number of values pruned (or found). */
+  const MAX_DEPTH = 64;
+  function pruneDeep(root, max = MAX_DEPTH, check = false) {
+    if (!root || typeof root !== "object") return 0;
+    let n = 0; const stack = [[root, 0]];
+    while (stack.length) {
+      const [o, d] = stack.pop();
+      const keys = Array.isArray(o) ? o.map((_, i) => i) : Object.keys(o);
+      for (const k of keys) {
+        const v = o[k];
+        if (!v || typeof v !== "object") continue;
+        if (d + 1 >= max) { n++; if (check) return n; o[k] = null; } else stack.push([v, d + 1]);
+      }
+    }
+    return n;
+  }
   function dropProtoKeys(v, d = 0) { if (!v || typeof v !== "object" || d > 64) return v; if (Array.isArray(v)) { v.forEach(x => dropProtoKeys(x, d + 1)); return v; } Object.keys(v).forEach(k => { if (UNSAFE_KEY(k)) delete v[k]; else dropProtoKeys(v[k], d + 1); }); return v; }
   /** Merge snapshot b into a. opts {now, since}: since = last successful sync on this device (counts true conflicts). Stats are relative to a. */
   function mergeSnapshots(a, b, opts = {}) {
@@ -415,6 +436,7 @@ const TrellisSyncMerge = (() => {
   }
   function mergeSnapshotsImpl(a, b, opts) {
     const now = opts.now || Date.now(); const since = opts.since;
+    pruneDeep(a); pruneDeep(b); // R4-01: before anything below recurses into the data
     dropProtoKeys(a); dropProtoKeys(b);
     a = clampFuture(a, now); b = clampFuture(b, now); // no time more than SKEW_MS ahead wins (see clampFuture)
     a = Object.assign({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, a || {});
@@ -512,7 +534,7 @@ const TrellisSyncMerge = (() => {
     return plan;
   }
 
-  return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, DATE_KEYS, skippedKeys, TTL, SKEW_MS, clone, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
+  return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, DATE_KEYS, skippedKeys, TTL, SKEW_MS, MAX_DEPTH, pruneDeep, clone, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
     validSnapshot, UNSAFE_KEY, dropProtoKeys, clampFuture, opTime, liveSurvives, pick, withTime, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     pickRecord, clkOf, cleanClk, validClock, clampClock, CLOCK_SKIP, MAX_CLK_KEYS, MAX_CLK_KEY_LEN };
 })();

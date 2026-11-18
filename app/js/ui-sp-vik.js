@@ -63,7 +63,7 @@
   /** Move task `t` within its visible list. where: "up" | "down" | "top" | "bottom". Returns true when it moved. */
   function moveTask(t, where) {
     if (!t) { toast(T("moveNone")); return false; }
-    const row = $1(`#viewBody .row[data-id="${t.id}"]`); if (!row) { toast(T("moveNone")); return false; }
+    const row = $1(`#viewBody .row[data-id="${CSS.escape(String(t.id))}"]`); if (!row) { toast(T("moveNone")); return false; }
     const vk = viewKey(); if (!vk) return false;
     const list = row.parentElement; const depth = depthOf(row);
     const all_ = rowsIn(list);

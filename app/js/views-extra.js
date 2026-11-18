@@ -807,7 +807,7 @@
     }
     S.dragging = false; scheduleRender(); return true;
   }
-  W.reorderTo = (id, targetId, after) => { const row = $1(`#viewBody .row[data-id="${id}"]`); return !!row && reorderTo({ id, list: row.parentElement, depth: +(row.dataset.depth || 0) }, targetId, after); };
+  W.reorderTo = (id, targetId, after) => { const row = $1(`#viewBody .row[data-id="${CSS.escape(String(id))}"]`); return !!row && reorderTo({ id, list: row.parentElement, depth: +(row.dataset.depth || 0) }, targetId, after); };
   // Pinned tasks first in every plain list (after the hand-made order is applied).
   AFTER.push(() => {
     $all("#viewBody .list").forEach(list => {
