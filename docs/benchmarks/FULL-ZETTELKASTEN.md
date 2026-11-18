@@ -1,34 +1,37 @@
-# Full benchmark: Trellis vs Zettelkasten tools (The Archive, Zettlr, Obsidian as a Zettelkasten, Luhmann / Ahrens method)
+# Full benchmark: Trellis vs Zettelkasten tools (The Archive, Zettlr, Obsidian as a Zettelkasten, Luhmann / Ahrens method) — round 9
 
-- **Tools:** The Archive (macOS), Zettlr, and Obsidian used as a Zettelkasten. For Obsidian this means the core app plus the usual Zettelkasten conventions: unique-note IDs, backlinks, the graph, unlinked mentions, Note composer, Page preview, Random note, Daily notes, Templates, Canvas and File recovery. Community plug-ins are not counted. The method itself is Luhmann's slip box as described in Ahrens, *How to Take Smart Notes*.
-- **Source basis:** knowledge-based, plus Trellis code. The tools' doc sites (docs.zettlr.com, help.obsidian.md) could not be reached from this sandbox because DNS is blocked. Reference behaviour is written from product knowledge in the auditor's own words. The Trellis side was read from `app/CONTRACT.md` ("Zettelkasten") and `js/zettel.js`, `js/appflowy-pages.js`, `js/wave9-pages.js` and `js/appflowy-editor.js`.
-- **Date:** 2026-11-17 · **Trellis commit:** `f8b0fa1` (feat/sync-and-native, "Wave 10 complete").
-  - Tested from a frozen `git archive f8b0fa1` copy in `fullbench/zettel/trellis-copy/`. Nothing in /home/user/trellis was touched.
-- **Method:**
-  - The auditor wrote every test (80 tests, ids `ZB-*`, in `t-1-ids.js` … `t-5-port.js`). The builders' `test/zettel.smoke.js` was not used as evidence.
-  - Tests run in Playwright with Chromium, locale en-US, at 1280×860. Layout tests also run at 400×860 in light and dark, and in Hebrew (RTL).
-  - Every http(s) request is blocked (the CDN included), so the app runs on its offline fallbacks. The only exception is the sync test, which starts a real Trellis Sync server process from the copy on 127.0.0.1 and syncs two browser profiles.
-  - Tests use a real mouse and keyboard where a user would: the [[ picker, toolbar buttons, the inbox, graph clicks and drags, shortcuts, the palette, and file inputs for import, zip and image.
-  - Any page error fails a test.
-- **Runner:** `cd fullbench/zettel && NODE_PATH=/opt/node22/lib/node_modules node run.js [regex]` writes `results.json` (test id → pass/fail + message). The tables are built from it by `gen.py`, which asserts that every Present row's tests passed.
-  - **Result:** 80/80 tests pass. On a non-Present row, a passing test confirms the gap. For example, ZB-HB passes because the check is "the heading link does not resolve".
-- **Checklist:** 130 rows, all new; there was no previous Zettelkasten report. The Tool column names the reference tool. "All" means all three tools plus the method.
-  - Zettelkasten mode must be switched on in Settings → General (test ZB-MODE). The other tests switch it on through `ZK.setCfg`.
+- **Tools:** The Archive (macOS), Zettlr, and Obsidian used as a Zettelkasten (core app and core plug-ins: unique-note IDs, backlinks, graph, unlinked mentions, Note composer, Page preview, Random note, Daily notes, Templates, Canvas, File recovery, Bases). Community plug-ins are not counted. Method: Luhmann's slip box as described in Ahrens, *How to Take Smart Notes*.
+- **Source basis:** knowledge-based (the tools' doc sites are unreachable from this sandbox) plus Trellis code: `app/CONTRACT.md` (Zettelkasten, Wave 11 search/citations, Wave 11 notes, Wave 11 performance), `js/zettel.js`, `js/wave11-notes.js`, `js/wave11-search.js`, `js/wave11-perf.js`, `js/lookfeel.js`.
+- **Date:** 2026-11-18 · **Trellis commit:** `b99e899` (feat/sync-and-native, frozen). Tested from `git archive b99e899` in `fullbench/zettel/trellis-r9/` (+ the gitignored `app/vendor`). Nothing in /home/user/trellis was touched.
+- **Method:** the auditor's own Playwright tests (Chromium, locale en-US, 1280×860; layout tests at 400×860 light/dark and Hebrew RTL). Every http(s) request is blocked except the sync test, which runs the copy's real Trellis Sync server on 127.0.0.1 with two browser profiles. Real mouse/keyboard for the [[ picker, @ citations, title rename, embeds, saved searches, file inputs (vault ZIP, .bib, .json, backup ZIP), graph, palette and shortcuts. Any page error fails a test.
+  - Round 9 adds `t-6-r9.js` (every builder-claimed row and the round-8 bugs), `t-7-perf.js` (5,000 notes / ~15,000 links in IndexedDB on the file:// page, plus a 3,000-note import in the plain localStorage page) and `t-8-look.js` (Obsidian-, Zettlr- and The Archive-style notes looks, 1280 and 400 px, light and dark).
+  - Builders' benchmark `scripts/perf.js --quick --only data,views,typing,sync` was also run in the copy: all metrics within budget (e.g. graph first frame 366 ms, slip box 149 ms, note with backlinks 458 ms, search keystroke p95 296 ms, data cold start 2.27 s). Log: `perf-quick.log`.
+- **Runner:** `cd fullbench/zettel && NODE_PATH=/opt/node22/lib/node_modules node run.js [regex]` → `results.json` (test id → pass/fail + message). Tables are generated by `gen.py`, which asserts that every Present row's tests passed.
+  - **Result:** 114 tests, 106 pass. The 8 failures are round-8 pure gap-confirmation tests whose gap is now closed (ZB-AC, ZB-UNR, ZB-HB, ZB-EMB, ZB-SAV, ZB-CITE, ZB-TPL, ZB-DAY); `results.json` marks them `supersededBy` the round-9 test that now gives the evidence. ZB-BAK2 (round-8 bug 2) is retired: it passes, but only because its confirm step clicked "Undo restore" — ZR9-BAK replaces it. Ten other round-8 tests had a gap assertion flipped to the new expected behaviour (marked "r9 (flipped)" in their messages) and pass.
+- **Checklist:** 135 rows (130 from round 8 + 5 added, numbered 131–135 at the end so round-8 numbers stay valid): 131 embedded search query, 132 per-note writing target, 133 Obsidian Bases, 134 Obsidian/Zettlr-style note sidebar layout, 135 The Archive-style layout (the look rows are judged against the new "Notes look" modes). No rows removed.
 
 ## Score
 
+| Round | Commit | Rows | Present | Partial | Missing | DbD | Native | Coverage | Cov. incl. partial |
+|---|---|---|---|---|---|---|---|---|---|
+| 1–7 | — | — | — | — | — | — | — | not audited (Zettelkasten benchmark started in round 8) | — |
+| 8 | f8b0fa1 | 130 | 81 | 19 | 28 | 1 | 1 | 62.8% | 70.2% |
+| **9** | **b99e899** | **135** | **104** | **15** | **14** | **1** | **1** | **77.6%** | **83.2%** |
+| 9, round-8 rows only | b99e899 | 130 | 104 | 13 | 11 | 1 | 1 | 80.6% | 85.7% |
+
+Round 9 detail:
+
 | Status | Rows |
 |---|---|
-| Present | 81 |
-| Partial | 19 |
-| Missing | 28 |
+| Present | 104 |
+| Partial | 15 |
+| Missing | 14 |
 | Different by design | 1 |
 | N/A (web) | 0 |
 | Native — not testable here | 1 |
-| **Total rows** | **130** |
-| **Coverage** = Present ÷ (all − N/A − Native) | 81 ÷ 129 = **62.8%** |
-| **Coverage incl. partial** = (Present + 0.5 × Partial) ÷ same | (81 + 0.5 × 19) ÷ 129 = **70.2%** |
-
+| **Total rows** | **135** |
+| **Coverage** = Present ÷ (all − N/A − Native) | 104 ÷ 134 = **77.6%** |
+| **Coverage incl. partial** = (Present + 0.5 × Partial) ÷ same | (104 + 0.5 × 15) ÷ 134 = **83.2%** |
 
 ## Group breakdown
 
@@ -36,24 +39,24 @@
 |---|---|---|---|---|---|---|---|---|---|
 | IDs & naming | 8 | 5 | 2 | 1 | 0 | 0 | 0 | 62% | 75% |
 | Note types & inbox | 9 | 9 | 0 | 0 | 0 | 0 | 0 | 100% | 100% |
-| Linking | 21 | 12 | 4 | 5 | 0 | 0 | 0 | 57% | 67% |
+| Linking | 21 | 20 | 1 | 0 | 0 | 0 | 0 | 95% | 98% |
 | Structure & Folgezettel | 7 | 6 | 1 | 0 | 0 | 0 | 0 | 86% | 93% |
 | Graph | 10 | 8 | 0 | 2 | 0 | 0 | 0 | 80% | 80% |
-| Tags | 6 | 4 | 1 | 1 | 0 | 0 | 0 | 67% | 75% |
-| Search | 11 | 4 | 2 | 5 | 0 | 0 | 0 | 36% | 45% |
+| Tags | 6 | 5 | 0 | 1 | 0 | 0 | 0 | 83% | 83% |
+| Search | 12 | 9 | 1 | 2 | 0 | 0 | 0 | 75% | 79% |
 | Review | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 100% | 100% |
-| Atomicity | 7 | 5 | 1 | 1 | 0 | 0 | 0 | 71% | 79% |
-| Literature & sources | 5 | 2 | 0 | 3 | 0 | 0 | 0 | 40% | 40% |
-| Templates & daily notes | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0% | 0% |
+| Atomicity | 8 | 5 | 1 | 2 | 0 | 0 | 0 | 62% | 69% |
+| Literature & sources | 5 | 4 | 1 | 0 | 0 | 0 | 0 | 80% | 90% |
+| Templates & daily notes | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 100% | 100% |
 | Editor | 8 | 5 | 1 | 2 | 0 | 0 | 0 | 62% | 69% |
-| Rename & history | 3 | 1 | 0 | 2 | 0 | 0 | 0 | 33% | 33% |
-| Storage & portability | 11 | 5 | 4 | 2 | 0 | 0 | 0 | 45% | 64% |
+| Rename & history | 3 | 2 | 0 | 1 | 0 | 0 | 0 | 67% | 67% |
+| Storage & portability | 11 | 8 | 2 | 1 | 0 | 0 | 0 | 73% | 82% |
 | Keyboard | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 100% | 100% |
-| Platform | 12 | 6 | 3 | 1 | 1 | 0 | 1 | 55% | 68% |
+| Platform | 15 | 6 | 5 | 2 | 1 | 0 | 1 | 43% | 61% |
 
 ## Full table
 
-✓ = the test passed, ✗ = it failed. Every test passed. On a non-Present row, the passing test confirms the gap.
+✓ = the test passed, ✗ = it failed (only superseded round-8 gap tests fail; they are not cited as evidence). On a non-Present row, a passing test confirms the gap.
 
 | # | Group | Feature (reference behaviour) | Tool | Status | Evidence (test → file) | Gap note |
 |---|---|---|---|---|---|---|
@@ -63,7 +66,7 @@
 | 4 | IDs & naming | File / note name "ID Title" | Archive | **Present** | ZB-ID4 ✓ (t-1-ids.js) | Applies to the exported .md files; inside the app the ID is a separate field. |
 | 5 | IDs & naming | One-step copy of the note ID or a ready [[link]] to the clipboard | Archive, Zettlr, Obsidian | **Partial** | ZB-ID5 ✓ (t-1-ids.js) | The ID is shown and selectable, and its tooltip shows the link syntax. There is no copy-ID or copy-link command. |
 | 6 | IDs & naming | Luhmann alphanumeric Folgezettel IDs (1, 1a, 1a1, 1b) | Luhmann | **Present** | ZB-ID3 ✓ (t-1-ids.js) |  |
-| 7 | IDs & naming | Renaming a note does not break links to it by ID | All | **Present** | ZB-REN ✓ (t-1-ids.js), ZK-12 | [[ID]], [[ID Title]] and [[page:…]] links survive a rename. [[Title]] links are now rewritten too (row 99). |
+| 7 | IDs & naming | Renaming a note does not break links to it by ID | All | **Present** | ZB-REN ✓ (t-1-ids.js), ZR9-REN ✓ (t-6-r9.js) | [[ID]], [[ID Title]] and [[page:…]] links survive a rename; [[Title]] links are now rewritten too (row 99). |
 | 8 | IDs & naming | Change a note's ID or file name and have links follow | Archive, Obsidian | **Missing** | ZB-ID8 ✓ (t-1-ids.js) | The ID cannot be edited anywhere in the UI. |
 | 9 | Note types & inbox | Fleeting / literature / permanent note types | Ahrens | **Present** | ZB-TYP ✓ (t-1-ids.js), ZB-INB ✓ (t-1-ids.js) | There is also a fourth type, structure. |
 | 10 | Note types & inbox | Capture a fleeting note quickly from anywhere | Ahrens, Obsidian | **Present** | ZB-CAP ✓ (t-1-ids.js) | Alt+Shift+Z from any view. |
@@ -75,23 +78,23 @@
 | 16 | Note types & inbox | Turn an existing document into a slip-box note | Obsidian (any file) | **Present** | ZB-ADD ✓ (t-1-ids.js) |  |
 | 17 | Note types & inbox | Keep project work apart: make a task from a line of a note, linked back to it | Ahrens | **Present** | ZB-TASK ✓ (t-1-ids.js) | The task goes to the GTD Inbox, and the note lists its open tasks. |
 | 18 | Linking | [[ID]] links resolve | Archive, Zettlr | **Present** | ZB-LNK ✓ (t-2-links.js) |  |
-| 19 | Linking | [[ID Title]] links resolve by ID | Archive, Zettlr | **Present** | ZB-LNK ✓ (t-2-links.js), ZB-REN ✓ (t-1-ids.js) |  |
+| 19 | Linking | [[ID Title]] links resolve by ID | Archive, Zettlr | **Present** | ZB-LNK ✓ (t-2-links.js), ZR9-REN ✓ (t-6-r9.js) |  |
 | 20 | Linking | [[Title]] wiki links by note title | Obsidian | **Present** | ZB-LNK ✓ (t-2-links.js) |  |
-| 21 | Linking | [[target\|alias]] shows the alias text | Obsidian | **Present (fixed)** | ZB-ALI (t-2-links.js), ZK-13 | Fixed after f8b0fa1: the chip shows the alias (its tooltip keeps the ID and title); plain links still show the title. |
-| 22 | Linking | Note aliases (front-matter "aliases") usable as link targets | Obsidian | **Present (fixed)** | ZB-ALS (t-2-links.js), ZK-13, W11N-08 | Fixed after f8b0fa1: `aliases` / `alias` front matter is kept as `zk.aliases`, [[Alias]] resolves (case-insensitive, after IDs and titles) on import and when typed later, and export writes `aliases:` back. Wave 11: the note panel has an alias editor (Enter adds, × removes; link characters are dropped, duplicates refused) and the [[ picker finds notes by alias. |
-| 23 | Linking | Link autocompletion while typing [[ (search by title or ID; keyboard pick) | All | **Present (fixed)** | ZB-AC ✓ (t-2-links.js), W11N-03, AFP-06 | Wave 11: typing [[ opens an inline list at the caret (no modal). It fuzzy-matches titles, note IDs and aliases; arrows + Enter pick, Esc closes, Tab completes to "Title#" for headings. Notes are inserted as [[ID Title]] in Zettelkasten mode (pages as rename-safe [[page:id\|Title]]). The last item, "Create note “…”", makes a slip-box note in Zettelkasten mode (a sub-page otherwise). |
+| 21 | Linking | [[target\|alias]] shows the alias text | Obsidian | **Present** | ZB-ALI ✓ (t-2-links.js), ZR9-ALI ✓ (t-6-r9.js) | The chip shows the alias; a plain link shows the title. Fixed since round 8. |
+| 22 | Linking | Note aliases (front-matter "aliases") usable as link targets | Obsidian | **Present** | ZB-ALS ✓ (t-2-links.js), ZR9-ALS ✓ (t-6-r9.js) | Front-matter aliases resolve (case-insensitive) on import and when typed later; alias editor in the note panel; the [[ picker finds notes by alias; export writes aliases back. Fixed since round 8. |
+| 23 | Linking | Link autocompletion while typing [[ (search by title or ID; keyboard pick) | All | **Present** | ZR9-AC ✓ (t-6-r9.js), ZR9-PERF ✓ (t-7-perf.js) | Inline list at the caret; fuzzy search over titles, IDs and aliases; arrows + Enter; inserts [[ID Title]]; the last item creates a slip-box note. Perf: the first [[ after loading a 5,000-note box takes 1.3–1.6 s to open and 0.2–1.7 s per key for the first keys; afterwards about 50 ms per key. Cosmetic: the pick adds a trailing space. |
 | 24 | Linking | Link-a-note picker that inserts [[ID Title]] at the caret | Archive, Zettlr | **Present** | ZB-LN2 ✓ (t-2-links.js) | "Link a note" toolbar button (searches by ID or title). |
 | 25 | Linking | Click a link to open the note | All | **Present** | ZB-LNK ✓ (t-2-links.js) |  |
-| 26 | Linking | Create a new note from an unresolved link | Obsidian, Zettlr | **Present (fixed)** | ZB-UNR ✓ (t-2-links.js), W11N-04 | Wave 11: an unresolved [[Title]] is a chip; a click creates the note with that title (a slip-box note in Zettelkasten mode, a sub-page otherwise) and opens it. The link text is unchanged and resolves from then on. |
+| 26 | Linking | Create a new note from an unresolved link | Obsidian, Zettlr | **Present** | ZR9-UNR ✓ (t-6-r9.js) | A click on an unresolved chip creates the note (a slip-box note) with that title and opens it; the link text is unchanged and resolves from then on. |
 | 27 | Linking | Hover preview of a linked note | Obsidian (Page preview) | **Present** | ZB-HOV ✓ (t-2-links.js) |  |
 | 28 | Linking | Backlinks panel | All | **Present** | ZB-BL ✓ (t-2-links.js) |  |
-| 29 | Linking | Backlink context: the line around each link | Obsidian, Archive | **Present (fixed)** | W11S-10 (test/wave11-search.smoke.js); was ZB-BL ✓ (t-2-links.js) | Fixed: the context drops list, quote and task markers ("- ", "> 1. [ ] ") and keeps "#" on tags, for backlinks and unlinked mentions; a [[Title with spaces]] link shows its title instead of its last words. |
+| 29 | Linking | Backlink context: the line around each link | Obsidian, Archive | **Present** | ZB-BL ✓ (t-2-links.js), ZR9-BLC ✓ (t-6-r9.js) | Context now drops list / quote / task markers and keeps #tags (round-8 cosmetic bug fixed). |
 | 30 | Linking | Unlinked mentions, with one-click linking | Obsidian | **Present** | ZB-UM ✓ (t-2-links.js) | Text inside code is left alone. |
 | 31 | Linking | Outgoing links list for the open note | Obsidian (Outgoing links) | **Partial** | ZB-BL ✓ (t-2-links.js) | Only counts ("1 out · 0 in") in the list. The note panel has no outgoing-links list, and unresolved targets are not shown. |
-| 32 | Linking | Links to a heading ([[Note#Heading]]) | Obsidian, Zettlr | **Present (fixed)** | ZB-HB ✓ (t-2-links.js), W11N-05, W11N-07 | Wave 11: [[Note#Heading]] (also [[ID Title#Heading]], [[#Heading]] on the same page) opens the note, scrolls to the heading and highlights it. After # the [[ picker lists the target's headings. Obsidian import keeps the #heading part, and heading links count as backlinks. |
-| 33 | Linking | Links to a block ([[Note#^id]]) | Obsidian | **Present (fixed)** | ZB-HB ✓ (t-2-links.js), W11N-05 | Wave 11: [[Note#^id]] scrolls to and highlights the block. After #^ the picker lists the target's blocks; picking one without an id gives it a ^id first. |
-| 34 | Linking | Embed / transclude another note (![[Note]]) | Obsidian | **Present (fixed)** | ZB-EMB ✓ (t-2-links.js), W11N-06 | Wave 11: ![[Note]], ![[Note#Heading]] (the section with its sub-headings) and ![[Note#^id]] alone on a line render the content live and read-only with "Open source" (which jumps to the heading / block). Embeds follow source edits, a missing target offers to create it, and cycles (A → B → A, a note embedding itself) and nesting deeper than 4 are guarded. An embed inside a sentence is a link chip. |
-| 35 | Linking | Unresolved links look different from working ones | Obsidian | **Present (fixed)** | ZB-UNR ✓ (t-2-links.js), W11N-04 | Wave 11: unresolved links are muted, italic chips with a dotted underline and a "+" (resolved note links stay accent-coloured with a dashed underline), on notes and on ordinary pages. |
+| 32 | Linking | Links to a heading ([[Note#Heading]]) | Obsidian, Zettlr | **Present** | ZR9-HB ✓ (t-6-r9.js) | [[Note#Heading]] and [[ID Title#^id]] open the note and scroll to the target; after # / #^ the picker lists headings / blocks; Obsidian import keeps #heading; they count as backlinks. |
+| 33 | Linking | Links to a block ([[Note#^id]]) | Obsidian | **Present** | ZR9-HB ✓ (t-6-r9.js) | Picking a block without an id gives it a ^id. |
+| 34 | Linking | Embed / transclude another note (![[Note]]) | Obsidian | **Present** | ZR9-EMB ✓ (t-6-r9.js) | Whole note, heading section (with sub-headings) and block embeds render live and read-only with an Open-source control; they follow source edits; A↔B and self cycles are guarded; an embed inside a sentence is a link chip. |
+| 35 | Linking | Unresolved links look different from working ones | Obsidian | **Present** | ZR9-UNR ✓ (t-6-r9.js) | Unresolved links are muted italic chips with a different underline. |
 | 36 | Linking | Find orphan notes | Obsidian, Ahrens | **Present** | ZB-ORP ✓ (t-2-links.js) | Shown as a notice on the note and listed under Review → Orphan notes. |
 | 37 | Linking | Find notes without outgoing links | Ahrens | **Present** | ZB-ORP ✓ (t-2-links.js) |  |
 | 38 | Linking | [[…]] and #… inside code are not links or tags | All | **Present** | ZB-CODE ✓ (t-2-links.js) |  |
@@ -110,25 +113,25 @@
 | 51 | Graph | Zoom, pan and fit, also with the keyboard | Obsidian | **Present** | ZB-GR ✓ (t-3-struct.js) |  |
 | 52 | Graph | Graph text search filter and an orphans toggle | Obsidian | **Missing** | ZB-GX ✓ (t-3-struct.js) |  |
 | 53 | Graph | Graph display settings (forces, node size, link thickness, arrows) and dragging nodes | Obsidian | **Missing** | ZB-GX ✓ (t-3-struct.js) | Dragging pans the view; nodes cannot be moved. |
-| 54 | Graph | Graph stays usable with large boxes (1,500 notes) | Obsidian | **Present** | ZB-GP ✓ (t-3-struct.js) | 1,500 nodes laid out in about 1.4 s (Barnes–Hut). |
-| 55 | Graph | Hovering a node names it | Obsidian | **Present (fixed)** | W11S-11 (test/wave11-search.smoke.js); was ZB-GR ✓ (t-3-struct.js) | Fixed: labels are placed most-important first (hovered, centre, most linked) and a label that would overlap one already drawn is skipped; long titles end in "…" and stay inside the canvas; the hovered note shows its full title (label and tooltip). |
+| 54 | Graph | Graph stays usable with large boxes (1,500 notes) | Obsidian | **Present** | ZB-GP ✓ (t-3-struct.js), ZR9-PERF ✓ (t-7-perf.js) | Measured with 5,000 notes / ~15,000 links (IndexedDB): first frame 217–343 ms, full layout 1.5–1.9 s in a Web Worker (works on the file:// page, no CSP block), longest main-thread task during layout 186–277 ms, zoom frames 23–40 ms. |
+| 55 | Graph | Hovering a node names it | Obsidian | **Present** | ZB-GR ✓ (t-3-struct.js), ZR9-GLAB ✓ (t-6-r9.js), ZR9-GLAB400 ✓ (t-6-r9.js) | Labels no longer overlap and stay inside the canvas, long titles end in …, the hovered node shows its full title (round-8 cosmetic bug fixed, also at 400 px dark). |
 | 56 | Tags | #tags in the body are indexed | All | **Present** | ZB-TAG ✓ (t-3-struct.js), ZB-CODE ✓ (t-2-links.js) |  |
 | 57 | Tags | Nested tags (#a/b) with counts on the parent | Obsidian, Zettlr | **Present** | ZB-TAG ✓ (t-3-struct.js) |  |
 | 58 | Tags | Tags from front matter | Obsidian, Zettlr | **Present** | ZB-TAG ✓ (t-3-struct.js), ZB-OBS ✓ (t-5-port.js) |  |
 | 59 | Tags | Tag pane that filters notes on click | Obsidian, Zettlr | **Present** | ZB-TAG ✓ (t-3-struct.js) |  |
 | 60 | Tags | Tag autocompletion while typing # | Obsidian, Zettlr, Archive | **Missing** | ZB-TAC ✓ (t-3-struct.js) |  |
-| 61 | Tags | Search for a tag by typing "#tag" in search | Obsidian, Archive | **Present (fixed)** | W11S-02, W11S-03 (test/wave11-search.smoke.js); was ZB-TAG ✓ (t-3-struct.js) | Fixed: "#reading" (and tag:reading) finds notes tagged #reading and #reading/… in the slip box, the app-wide search and the palette. |
-| 62 | Search | Full-text search over title, body and ID | All | **Present** | ZB-SR ✓ (t-3-struct.js) |  |
+| 61 | Tags | Search for a tag by typing "#tag" in search | Obsidian, Archive | **Present** | ZB-TAG ✓ (t-3-struct.js), ZR9-SQ ✓ (t-6-r9.js) | "#reading" and tag:a/b work in the slip box, the app-wide search and the palette. |
+| 62 | Search | Full-text search over title, body and ID | All | **Present** | ZB-SR ✓ (t-3-struct.js), ZR9-SQ ✓ (t-6-r9.js) |  |
 | 63 | Search | Live results as you type | Archive (Omnibar) | **Present** | ZB-SR ✓ (t-3-struct.js) |  |
-| 64 | Search | Results show a snippet around the match | Obsidian, Zettlr | **Present (fixed)** | W11S-02, W11S-03, W11S-04 (test/wave11-search.smoke.js); was ZB-SN ✓ (t-3-struct.js) | Fixed: slip-box results, the app-wide search and the Ctrl+K palette show a snippet around the first match with every match highlighted. |
-| 65 | Search | Exact phrase search ("…") | All | **Present (fixed)** | W11S-01, W11S-02 (test/wave11-search.smoke.js); was ZB-SR ✓ (t-3-struct.js) | Fixed: "…" is an exact-phrase search (slip box, app-wide search, palette, saved searches). |
-| 66 | Search | Boolean operators (OR, -exclude) | Obsidian, Archive | **Present (fixed)** | W11S-01, W11S-02, W11S-03 (test/wave11-search.smoke.js); was ZB-SR ✓ (t-3-struct.js) | Fixed: -word, -"phrase", NOT, OR and ( … ) grouping, plus field filters tag:, type:, title:, in:notes / in:zk / in:tasks, created: / modified: ranges and id:. Task filter syntaxes (Mindwtr, Vikunja, cf.) are unchanged; the syntax help says where each applies. |
-| 67 | Search | Regular-expression search | Obsidian | **Present (fixed)** | W11S-01, W11S-02 (test/wave11-search.smoke.js); was ZB-SR ✓ (t-3-struct.js) | Fixed: /regex/ (case-insensitive) in every search box; patterns with nested repeats or back-references are refused, and a 250 ms budget stops a slow search with a notice. |
-| 68 | Search | Saved searches | Archive, Obsidian (bookmarked searches) | **Present (fixed)** | W11S-05 (test/wave11-search.smoke.js); was ZB-SAV ✓ (t-3-struct.js) | Fixed: Save search on the search page and in the slip box; saved searches have their own page (editable query, notes and tasks), can be pinned to a sidebar group, appear in the palette and as slip-box chips, and sync (settings.w11sSaved, merged per item). |
+| 64 | Search | Results show a snippet around the match | Obsidian, Zettlr | **Present** | ZB-SN ✓ (t-3-struct.js), ZR9-SQ ✓ (t-6-r9.js) | Slip-box results and the app-wide search show a snippet with the matches highlighted. |
+| 65 | Search | Exact phrase search ("…") | All | **Present** | ZB-SR ✓ (t-3-struct.js), ZR9-SQ ✓ (t-6-r9.js) | Order-sensitive. |
+| 66 | Search | Boolean operators (OR, -exclude) | Obsidian, Archive | **Present** | ZB-SR ✓ (t-3-struct.js), ZR9-SQ ✓ (t-6-r9.js) | -word, OR, NOT, ( … ) grouping, plus tag: / type: / title: / created: / modified: filters. |
+| 67 | Search | Regular-expression search | Obsidian | **Present** | ZB-SR ✓ (t-3-struct.js), ZR9-SQ ✓ (t-6-r9.js) | Case-insensitive; catastrophic patterns such as /(a+)+$/ are refused with a message. |
+| 68 | Search | Saved searches | Archive, Obsidian (bookmarked searches) | **Present** | ZR9-SAV ✓ (t-6-r9.js) | Save from the slip box or the app-wide search; pinned in a sidebar group; live results; survive a reload; synced setting (w11sSaved). A slip-box saved search opens in the slip box, an app-wide one on its own page. |
 | 69 | Search | App-wide search / palette finds notes | Obsidian | **Present** | ZB-PAL ✓ (t-3-struct.js), ZB-SN ✓ (t-3-struct.js) |  |
 | 70 | Search | Create a note titled with the search text when nothing matches | Archive (Omnibar) | **Missing** | ZB-OMNI ✓ (t-3-struct.js) |  |
 | 71 | Search | Find and replace inside a note | Obsidian, Zettlr | **Present** | ZB-FR ✓ (t-4-write.js) |  |
-| 72 | Search | Sort the note list (modified, created, ID, title) | Archive | **Partial** | ZB-REV ✓ (t-3-struct.js) | Sorted by last modified only, with no sort control. |
+| 72 | Search | Sort the note list (modified, created, ID, title) | Archive | **Partial** | ZB-REV ✓ (t-3-struct.js), ZR9-SORT ✓ (t-6-r9.js), ZR9-PERF ✓ (t-7-perf.js) | Sorted by last modified only, with no sort control. With 5,000 notes the list shows the first 200 and "4,800 more notes. Search to narrow the list.", so the box cannot be browsed in full. |
 | 73 | Review | Open a random note | Obsidian (core plugin) | **Present** | ZB-REV ✓ (t-3-struct.js) | Button and Alt+Shift+R. |
 | 74 | Review | Notes not revisited for a long time | Luhmann practice | **Present** | ZB-REV ✓ (t-3-struct.js) |  |
 | 75 | Review | Bookmarks / starred notes | Obsidian | **Present** | ZB-FAV ✓ (t-3-struct.js) | Favourites are shown in the sidebar. |
@@ -140,13 +143,13 @@
 | 81 | Atomicity | Extract a heading section into its own note | Obsidian (Note composer) | **Partial** | ZB-EXT ✓ (t-4-write.js) | Works by selecting the section and splitting it; the note is titled after the heading. There is no one-click command per heading. |
 | 82 | Atomicity | Writing statistics (words written, totals) | Zettlr | **Missing** | ZB-STAT ✓ (t-4-write.js) |  |
 | 83 | Literature & sources | Literature notes with source fields (author, title, year, URL, page) | Ahrens | **Present** | ZB-LIT ✓ (t-4-write.js), ZB-INB ✓ (t-1-ids.js) |  |
-| 84 | Literature & sources | Citation keys (@key) with autocomplete from a library | Zettlr | **Present (fixed)** | W11S-07 (test/wave11-search.smoke.js); was ZB-CITE ✓ (t-4-write.js) | Fixed: typing [@ or @ in a note offers keys from the bibliography (by key, author, title or year; ↑ ↓ Enter/Tab). Citations render as "(Author Year)" chips with hover details and keep their Pandoc Markdown. |
-| 85 | Literature & sources | Import a BibTeX / CSL JSON library | Zettlr | **Present (fixed)** | W11S-06 (test/wave11-search.smoke.js); was ZB-CITE ✓ (t-4-write.js) | Fixed: Bibliography page and Settings → Citations import a .bib (BibTeX / biblatex / Zotero Better BibTeX) or CSL JSON file or pasted text; the slip-box import and ZK.importFiles take them too. The library is a synced setting (settings.w11sBib, merged per key). New literature note fills the source fields from an entry (W11S-09). |
-| 86 | Literature & sources | Rendered citations and bibliography on export (citeproc) | Zettlr | **Present (fixed)** | W11S-08 (test/wave11-search.smoke.js); was ZB-CITE ✓ (t-4-write.js) | Fixed without a CSL engine: Chicago author-date and APA-like styles. Each note lists its References; Insert into note writes a References section; Export with citations renders the citations as text and appends the bibliography; the slip-box zip export appends References and keeps [@key]. Other CSL styles are not available. |
+| 84 | Literature & sources | Citation keys (@key) with autocomplete from a library | Zettlr | **Present** | ZR9-CITE ✓ (t-6-r9.js) | [@ and @ offer keys from the library (by key, author, title, year); keyboard pick inserts Pandoc [@key]; chips render (Author Year). |
+| 85 | Literature & sources | Import a BibTeX / CSL JSON library | Zettlr | **Present** | ZR9-CITE ✓ (t-6-r9.js) | BibTeX (LaTeX accents decoded) and CSL JSON files; synced setting (w11sBib). |
+| 86 | Literature & sources | Rendered citations and bibliography on export (citeproc) | Zettlr | **Partial** | ZR9-CITE ✓ (t-6-r9.js) | Each note lists its references; Export with citations renders the citations as text and appends only the cited references (Markdown). No CSL engine: two built-in styles (Chicago author-date, APA) and no CSL style files, locales or DOCX/PDF citation output as Zettlr's citeproc/Pandoc gives. |
 | 87 | Literature & sources | Find literature notes by author or source | Ahrens | **Present** | ZB-LIT ✓ (t-4-write.js) |  |
-| 88 | Templates & daily notes | Note templates | Obsidian, Zettlr (snippets) | **Present (fixed)** | ZB-TPL ✓ (t-4-write.js), W11N-01 | Wave 11: templates are pages under a "Templates" page (they sync and follow workspaces like pages); starter templates for each note type, a daily note and a meeting. New page / new note from a template (palette and modal), the editor's /Template inserts one at the caret, and each note type (fleeting, literature, permanent, structure) can have a default template that new slip-box notes start from (Settings → Templates and daily notes, or the template page itself). |
-| 89 | Templates & daily notes | Template variables ({{date}}, {{title}}) | Obsidian, Zettlr | **Present (fixed)** | ZB-TPL ✓ (t-4-write.js), W11N-01, W11N-U02 | Wave 11: {{date}}, {{time}}, {{title}}, {{id}}, {{date:FORMAT}} / {{time:FORMAT}} (Moment-style tokens: YYYY MM DD dddd MMMM HH mm ww …) and {{cursor}}, which puts the caret there when the note opens (after the title is named, Enter jumps to it). |
-| 90 | Templates & daily notes | Daily notes | Obsidian (core plugin) | **Present (fixed)** | ZB-DAY ✓ (t-4-write.js), W11N-02 | Wave 11: "Today's note" (palette, Alt+Shift+J, Pages sidebar button) opens or creates the day's note under "Daily notes" from the daily template; the title format is configurable. Each daily note has previous / next day, a month calendar picker that marks days with notes, and lists that day's planned or due tasks and the tasks completed that day (the GTD tie-in). A day without a note still shows its tasks and a "Create the note" button. |
+| 88 | Templates & daily notes | Note templates | Obsidian, Zettlr (snippets) | **Present** | ZR9-TPL ✓ (t-6-r9.js) | Templates are pages under "Templates" (live: editing one changes later notes); a default template per note type; new page / note from a template via the palette; /Template in the editor. |
+| 89 | Templates & daily notes | Template variables ({{date}}, {{title}}) | Obsidian, Zettlr | **Present** | ZR9-TPL ✓ (t-6-r9.js) | {{date:FORMAT}}, {{time}}, {{title}}, {{id}}, {{cursor}}. |
+| 90 | Templates & daily notes | Daily notes | Obsidian (core plugin) | **Present** | ZR9-DAY ✓ (t-6-r9.js) | Alt+Shift+J opens or creates the day's note from the daily template, without duplicates; previous / next day; the note lists that day's planned and completed tasks; a new day makes a new note. |
 | 91 | Editor | Markdown editing with live preview | Obsidian, Zettlr | **Present** | ZB-ED ✓ (t-4-write.js) |  |
 | 92 | Editor | Source mode (raw Markdown) toggle | Obsidian, Zettlr | **Missing** | ZB-SRC ✓ (t-4-write.js) |  |
 | 93 | Editor | Footnotes | Zettlr, Obsidian | **Missing** | ZB-SRC ✓ (t-4-write.js) | The text is kept, but [^1] is not rendered. |
@@ -155,20 +158,20 @@
 | 96 | Editor | Images and attachments in notes | All | **Present** | ZB-IMG ✓ (t-4-write.js) |  |
 | 97 | Editor | LaTeX math | Zettlr, Obsidian | **Present** | ZB-ED ✓ (t-4-write.js) | Built-in MathML when the CDN is blocked. |
 | 98 | Editor | Undo / redo | All | **Present** | ZB-ED ✓ (t-4-write.js) |  |
-| 99 | Rename & history | Renaming a note rewrites [[Title]] links to it | Obsidian | **Present (fixed)** | ZB-REN (t-1-ids.js), ZK-12 | Fixed after f8b0fa1: when the title field is left (blur, Enter, leaving the page), [[Old]], [[Old\|alias]] and [[Old#heading]] in every page become the new title, outside code; [[ID]] links are untouched. A toast counts the links and Undo restores title and links. A new title with \| [ ] # becomes [[ID Title]]. While another note still has the old title, links are left alone. Embeds ![[Old]], ![[Old#heading]] and ![[Old#^id]] follow too (W11N-07). |
+| 99 | Rename & history | Renaming a note rewrites [[Title]] links to it | Obsidian | **Present** | ZB-REN ✓ (t-1-ids.js), ZR9-REN ✓ (t-6-r9.js) | Leaving the title field rewrites [[Old]], [[Old\|alias]], [[Old#heading]] and ![[Old]] in every note, not inside code; [[ID]] untouched; Undo restores title and links. 200 links rewritten in 77 ms in a 5,000-note box. Fixed since round 8. |
 | 100 | Rename & history | Delete to Trash, restore, and links come back | All | **Present** | ZB-DEL ✓ (t-4-write.js) |  |
 | 101 | Rename & history | Per-note version history / file recovery | Obsidian (File recovery) | **Missing** | ZB-HIST ✓ (t-4-write.js) | Only whole-app backups and snapshots exist. |
-| 102 | Storage & portability | Notes are plain-text Markdown files in a folder you own | All | **Partial** | ZB-STO ✓ (t-5-port.js), ZB-EXP ✓ (t-5-port.js) | Notes live in browser storage (local-first, works offline). Markdown exists only as an export/import, with no live folder of .md files. |
+| 102 | Storage & portability | Notes are plain-text Markdown files in a folder you own | All | **Partial** | ZB-STO ✓ (t-5-port.js), ZB-EXP ✓ (t-5-port.js), ZR9-BIGLOCAL ✓ (t-7-perf.js) | Notes live in browser storage (local-first, works offline; 3,000 imported notes survive a reload even in the plain localStorage page). Markdown exists only as an export/import, with no live folder of .md files. |
 | 103 | Storage & portability | Export the whole box as "ID Title.md" files with YAML front matter | Archive, Zettlr, Obsidian | **Present** | ZB-EXP ✓ (t-5-port.js) |  |
-| 104 | Storage & portability | Import an Obsidian vault (front-matter and nested tags, [[Title]], [[file\|alias]], [text](file.md)) | Obsidian | **Present** | ZB-OBS ✓ (t-5-port.js), ZK-13, ZK-16 | Since wave 11 the #heading part of [[file#heading]] and ![[file#heading]] is kept (W11N-07). Aliases (row 22) and attachments (row 109) are imported since the round-8 fixes. |
+| 104 | Storage & portability | Import an Obsidian vault (front-matter and nested tags, [[Title]], [[file\|alias]], [text](file.md)) | Obsidian | **Present** | ZB-OBS ✓ (t-5-port.js), ZR9-HB ✓ (t-6-r9.js), ZR9-ALS ✓ (t-6-r9.js) | The #heading part of [[file#heading]] and front-matter aliases are now kept; attachments: row 109. |
 | 105 | Storage & portability | Import a The Archive folder ("ID Title.md/.txt", [[ID]]) | Archive | **Present** | ZB-ARC ✓ (t-5-port.js) |  |
-| 106 | Storage & portability | Import a Zettlr folder (ID written in the file body) | Zettlr | **Present (fixed)** | ZB-ZTL (t-5-port.js), ZK-14 | Fixed after f8b0fa1: with no front-matter or file-name ID, the first match of Zettlr's default ID regex `(\d{14})` in the body (e.g. a line `20231105143012` or `@ID:…`), outside links and code, becomes the note ID, so [[ID]] links resolve. A custom Zettlr ID pattern is not read (row 3). |
+| 106 | Storage & portability | Import a Zettlr folder (ID written in the file body) | Zettlr | **Present** | ZB-ZTL ✓ (t-5-port.js), ZR9-ZTL ✓ (t-6-r9.js) | An ID written in the body (e.g. @ID:… or a bare 14-digit line), outside links and code, becomes the note ID, so [[ID]] links resolve. A custom Zettlr ID pattern is not read (row 3). Fixed since round 8. |
 | 107 | Storage & portability | Import a zipped vault | All | **Present** | ZB-ZIP ✓ (t-5-port.js) |  |
-| 108 | Storage & portability | Export → import round trip keeps IDs, types, tags, sources and links | All | **Present (fixed)** | ZB-RT (t-5-port.js), ZK-15 | Fixed after f8b0fa1: `branch-of` / `follows` are read back (branch / sequence), and point at the renumbered ID when an import has to give the origin a new one. Aliases round-trip too. |
-| 109 | Storage & portability | Obsidian attachment embeds (![[image.png]]) come across | Obsidian | **Present (fixed)** | ZK-16 | Fixed after f8b0fa1: from a vault ZIP, a folder or chosen files, ![[file.png]] (anywhere in the vault, \|width ignored), ![alt](relative/path.png) and [[file.pdf]] become image blocks, PDF/audio/video/file blocks or links with the file stored in the note (data: URL, as the editor stores an uploaded file). Files over 2 MB stay as text and the import toast says how many. |
+| 108 | Storage & portability | Export → import round trip keeps IDs, types, tags, sources and links | All | **Present** | ZB-RT ✓ (t-5-port.js), ZR9-RT ✓ (t-6-r9.js) | branch-of / follows and aliases round-trip; a second import with clashing IDs re-points origins at the renumbered notes. Fixed since round 8. |
+| 109 | Storage & portability | Obsidian attachment embeds (![[image.png]]) come across | Obsidian | **Partial** | ZR9-ATT ✓ (t-6-r9.js) | From a vault ZIP, ![[pic.png\|300]] and ![alt](relative/path.png) become image blocks and [[paper.pdf]] a file link, stored inside the note as data: URLs. Files over 2 MB (common for phone photos) are left as text, and attachments are not kept as separate files. |
 | 110 | Storage & portability | Export a single note (Markdown, PDF) | All | **Present** | ZB-ONE ✓ (t-5-port.js) | The single-note Markdown has no slip-box front matter (id, type). |
 | 111 | Storage & portability | Compile a sequence or hub into one manuscript | Zettlr (projects), Ahrens | **Missing** | ZB-CMP ✓ (t-5-port.js) |  |
-| 112 | Storage & portability | Backups include notes and restore them | All | **Present (fixed)** | ZB-BAK (t-5-port.js), RP-04, RP-05, RP-06 (test/restore-pages.smoke.js) | Fixed after f8b0fa1: Merge merges pages and notes per id (newer `updatedAt` wins, missing ones are added, a page purged here after the backup stays purged) and Undo restore takes it back (bug 1). Bug 2 was not reproducible in the app: Replace on the same device does undo a note edit and a purge, also with the note open and after a reload (RP-05 passes at f8b0fa1 too). ZB-BAK2's confirm step clicks the first button matching /Restore/i, which on the result screen is **Undo restore**, so the test undid its own restore. |
+| 112 | Storage & portability | Backups include notes and restore them | All | **Present** | ZB-BAK ✓ (t-5-port.js), ZR9-BAK ✓ (t-6-r9.js) | Merge into a fresh profile restores the notes (also after a reload), the restore screen counts notes, and Replace on the same device undoes an edit and a purge. Round-8 bug 1 fixed; bug 2 was the auditor's test clicking "Undo restore". |
 | 113 | Keyboard | Shortcut for a new note | All | **Present** | ZB-CAP ✓ (t-1-ids.js) |  |
 | 114 | Keyboard | Shortcuts for random note, graph and inbox | Obsidian | **Present** | ZB-KEY ✓ (t-5-port.js), ZB-REV ✓ (t-3-struct.js) |  |
 | 115 | Keyboard | Rebind shortcuts | Obsidian | **Present** | ZB-RBD ✓ (t-5-port.js) |  |
@@ -187,71 +190,115 @@
 | 128 | Platform | Arbitrary note properties (typed front matter) | Obsidian (Properties) | **Partial** | ZB-MISC ✓ (t-5-port.js) | Only id, title, type, tags and source are kept. Other front-matter keys are dropped on import. |
 | 129 | Platform | Export to DOCX / HTML / PDF (Pandoc) | Zettlr | **Partial** | ZB-ONE ✓ (t-5-port.js) | PDF and Markdown only. |
 | 130 | Platform | Works offline / local-first | All | **Present** | ZB-STO ✓ (t-5-port.js) |  |
+| 131 | Search | Embed a live search query in a note (```query block) | Obsidian | **Missing** | ZR9-NEW ✓ (t-6-r9.js) | Shown as a code block. |
+| 132 | Atomicity | Per-note writing target (word goal) with progress | Zettlr | **Missing** | ZR9-NEW ✓ (t-6-r9.js) | Only the global soft word limit (row 77). |
+| 133 | Platform | Bases: table / card views of notes filtered and sorted by their properties | Obsidian (Bases) | **Missing** | ZR9-NEW ✓ (t-6-r9.js) | No table or card view of notes; notes have no custom properties (row 128). Trellis databases are a separate record type. |
+| 134 | Platform | Familiar notes layout: right sidebar beside the note with backlinks, outline and local graph (Obsidian / Zettlr look) | Obsidian, Zettlr | **Partial** | ZR9-LOOK-OBSl ✓ (t-8-look.js), ZR9-LOOK-OBSd ✓ (t-8-look.js), ZR9-LOOK-ZTL ✓ (t-8-look.js), ZR9-LOOK400-obsidianl ✓ (t-8-look.js), ZR9-LOOK400-obsidiand ✓ (t-8-look.js), ZR9-LOOK400-zettlrl ✓ (t-8-look.js), ZR9-LOOK400-zettlrd ✓ (t-8-look.js), ZR9-LOOK400-archivel ✓ (t-8-look.js), ZR9-LOOK400-archived ✓ (t-8-look.js) | Obsidian-style (dark first, purple accent, dark graph) and Zettlr-style (green accent, optional serif) put the note panel (backlinks, unlinked mentions, open tasks) in a 280 px right column. The outline and the local graph promised by the look descriptions are not in that sidebar. All three looks fit 400 px light and dark without horizontal scroll, contrast ≥ 11:1. |
+| 135 | Platform | The Archive layout: Omnibar search-or-create on top, compact note list, plain-text editor | Archive | **Partial** | ZR9-LOOK-ARC ✓ (t-8-look.js), ZR9-OMNI ✓ (t-6-r9.js) | The Archive-style look gives a sticky 16 px search bar, compact rows and a monospace editor. Enter in the bar does not create a note (row 70), and list and editor are separate screens instead of one window. |
 
-## Changed vs previous report
+## Changed vs round 8
 
-This is the first Zettelkasten audit, so there is no previous report and no status has changed. Checklist notes:
-- **Not counted:** community plug-ins such as Dataview, Tag Wrangler, Folgezettel, Zotero Integration, Readwise and Spaced Repetition. Obsidian Publish (a paid hosted service) is also left out.
-- **Counted as core:** Note composer, Page preview, Outgoing links, Canvas, File recovery, Templates and Daily notes are Obsidian core plug-ins, so they are counted.
+| # | Feature | Round 8 → 9 | Why (test) |
+|---|---|---|---|
+| 21 | [[target\|alias]] shows the alias | Partial → **Present** | Chips show the alias; click opens the target (ZR9-ALI, ZB-ALI flipped). |
+| 22 | Front-matter aliases as link targets | Missing → **Present** | Import, typed later, case-insensitive, alias editor, picker, export (ZR9-ALS). |
+| 23 | [[ autocompletion | Partial → **Present** | Inline list at the caret, fuzzy title/ID/alias search, keyboard pick, [[ID Title]], "Create note" makes a slip-box note (ZR9-AC). First use in a 5,000-note box is slow (see Perf). |
+| 26 | Create a note from an unresolved link | Missing → **Present** | ZR9-UNR. |
+| 32, 33 | Heading and block links | Missing → **Present** | Open, scroll into view, picker after # / #^, ^id created on pick, import keeps #heading (ZR9-HB). |
+| 34 | Embed / transclude | Partial → **Present** | Note, section and block embeds, live, cycle-guarded (ZR9-EMB). |
+| 35 | Unresolved links look different | Missing → **Present** | ZR9-UNR. |
+| 61 | "#tag" in search | Partial → **Present** | Slip box, app-wide search, palette (ZR9-SQ). |
+| 64 | Snippets in results | Partial → **Present** | ZR9-SQ, ZB-SN flipped. |
+| 65, 66, 67 | Phrase, boolean, regex search | Missing → **Present** | ZR9-SQ, ZB-SR flipped; ReDoS pattern refused. |
+| 68 | Saved searches | Missing → **Present** | ZR9-SAV. |
+| 84, 85 | Citation keys with autocomplete; BibTeX / CSL JSON import | Missing → **Present** | ZR9-CITE. |
+| 86 | Rendered citations + bibliography on export | Missing → **Partial** | Works in Markdown export with two built-in styles; no CSL engine / style files (ZR9-CITE). |
+| 88, 89, 90 | Templates, variables, daily notes | Missing → **Present** | ZR9-TPL, ZR9-DAY. |
+| 99 | Rename rewrites [[Title]] links | Missing → **Present** | ZR9-REN, ZB-REN flipped (round-8 bug 3 fixed). |
+| 106 | Zettlr folder import (ID in body) | Partial → **Present** | ZR9-ZTL, ZB-ZTL flipped (bug 5 fixed). |
+| 108 | Export → import round trip | Partial → **Present** | branch-of / follows / aliases round-trip, renumbering handled (ZR9-RT, ZB-RT flipped; bug 4 fixed). |
+| 109 | Obsidian attachment embeds | Missing → **Partial** | Images / PDFs come across from a vault ZIP, but files over 2 MB stay as text (ZR9-ATT). |
+| 112 | Backups include notes and restore them | Partial → **Present** | Merge restores notes (bug 1 fixed); Replace undoes an edit and a purge — round-8 bug 2 was an auditor test error (ZR9-BAK). |
+| 29, 54, 55 | (stay Present) | notes updated | Backlink context cleaned (ZR9-BLC); 5,000-note graph measured (ZR9-PERF); label overlap fixed (ZR9-GLAB, ZR9-GLAB400). |
+| 72 | Sort the note list | Partial (unchanged) | New note: with 5,000 notes only the first 200 are listed ("Search to narrow the list"). |
+| 131–135 | Added rows | new | 131–133 Missing, 134–135 Partial (ZR9-NEW, ZR9-LOOK-*). |
+
+## Builder claims (docs/benchmarks/FULL-ZETTELKASTEN.md "Present (fixed)")
+
+27 rows were claimed fixed: 21, 22, 23, 26, 29, 32, 33, 34, 35, 55, 61, 64, 65, 66, 67, 68, 84, 85, 86, 88, 89, 90, 99, 106, 108, 109, 112. **25 confirmed, 2 not confirmed:**
+
+- **86 (citeproc output) → Partial, not Present.** Citations render and Export with citations appends the cited references, but only in Markdown and only in two built-in styles (Chicago author-date, APA). There is no CSL engine, no CSL style files or locales, and no citation rendering in DOCX/PDF, which is the core of Zettlr's citeproc/Pandoc export. The builders' note admits this.
+- **109 (Obsidian attachments) → Partial, not Present.** `![[pic.png|300]]`, `![alt](rel/path.png)` and `[[paper.pdf]]` come across from a vault ZIP as data: URLs inside the note, but any file over 2 MB is left as `![[file]]` text. Phone photos are often larger than that, so many real vaults lose images.
+- Confirmed with a caveat: **23** — the [[ picker works as claimed, but the first [[ after loading a 5,000-note box takes 1.3–1.6 s to open and up to 1.7 s per key for the next few keys (three of four runs). After that it takes about 50 ms per key.
+- **112:** the builders are right that round-8 bug 2 came from the auditor's test: ZB-BAK2's confirm step clicked "Undo restore". Done properly, Replace undoes both the edit and the purge, also after a reload (ZR9-BAK).
+
+## Performance with 5,000 notes (ZR9-PERF, file:// page with IndexedDB storage, ~15,000 links, 500 tasks)
+
+| Measure | Result |
+|---|---|
+| Cold start (reload → ready) | 0.8–1.15 s |
+| Slip-box list | 51–71 ms (shows 200 of 5,000) |
+| Slip-box search, keystroke → frame | p50 38–66 ms, p95 105–184 ms |
+| Phrase / #tag / regex / boolean query | 21–131 ms |
+| Graph first frame / full layout | 217–343 ms / 1.5–1.95 s in a Web Worker (1 worker started, no CSP violation, longest main-thread task during layout 186–277 ms) |
+| Graph zoom frames | 23–40 ms |
+| Open the most-linked note (22 backlinks) | 364–427 ms |
+| Typing in a note | p50 ~70 ms, p95 ~90–98 ms |
+| New note + open | 185–388 ms |
+| App-wide search | 45–69 ms |
+| Rename rewriting 200 [[Title]] links | 77–81 ms |
+| [[ picker | first use 1.3–1.6 s to open, 0.25–1.7 s per key; warm 44–58 ms per key |
+| Plain localStorage page: import 3,000 notes | 2.5 s, 2.7 MB, survives a reload (ZR9-BIGLOCAL) |
+
+Verdict: the claim holds that the graph worker is used and the box stays usable at 5,000 notes. The one rough spot is the first [[ picker use. Long main-thread tasks of 0.4–1.4 s also showed up around the first picker use.
 
 ## Prioritised gap list
 
-Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week. The # column uses the row numbers of the table above.
+Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week. Row numbers as in the table.
 
 | Pri | Rows | Gap | Size |
 |---|---|---|---|
-| P1 | 112 | **Bug 1:** a Merge restore of a backup brings back no notes. See Bugs. | S |
-| P1 | 112 | **Bug 2:** a Replace restore on the same device keeps newer local note text and does not bring back purged notes. This was reported for pages in the AppFlowy round 3 and is still present at f8b0fa1. | S |
-| P1 | 99 | Rewrite [[Title]] and [[Title\|alias]] links when a note is renamed, or store them by ID. Today they silently stop resolving. | M |
-| P1 | 23, 26, 35 | [[ autocomplete. Needed: an inline list rather than a modal, arrow+Enter picking, search by ID as well as title, and the [[ID Title]] form. Also show unresolved links in their own style and let a click create the note. "New page" in the picker should make a slip-box note. | M |
-| P1 | 65–68, 61, 64, 70, 72 | Search: phrase, -exclude, OR and /regex/ queries; saved searches; the "#tag" form; snippets in the slip-box list; Enter creates a note from the query; a sort control. | M |
-| P2 | 32–34 | Heading links, block links and ![[ ]] transclusion of a note, heading or block. | L |
-| P2 | 88–90 | Note templates with variables and daily notes. | M |
-| P2 | 84–86 | Citations: BibTeX / CSL JSON import, @key autocomplete, and rendered citations plus bibliography on export. | L |
-| P2 | 22, 21 | Front-matter aliases as link targets; show the alias text in chips. | S |
-| P2 | 106, 108, 109 | Import: find IDs written in the body (Zettlr); read back `branch-of` / `follows`; import attachment files and rewrite ![[file]]. | S–M |
+| P1 | 70, 135 | Omnibar: Enter in the slip-box search creates a note titled with the query when nothing matches. The Archive-style look promises "search-or-create", but Enter does nothing. | S |
+| P1 | 72 | Sort control for the note list (modified / created / ID / title), and a way to browse past the first 200 notes (paging or windowed list). | S |
+| P1 | 109 | Import attachments over 2 MB (store as attachment blobs instead of data: URLs). | M |
+| P1 | 23 | Warm the [[ picker index at load or in idle time. The first use in a 5,000-note box takes 1.3–1.6 s, plus 1-second key stalls. | S |
 | P2 | 60 | Tag autocompletion while typing #. | S |
-| P2 | 8, 5 | Edit a note ID with links updated; a copy-ID / copy-link command. | S |
-| P3 | 101 | Per-note version history. | M |
-| P3 | 52, 53 | Graph: text-search filter, orphans toggle, force and size settings, draggable nodes, depth above 2. | M |
-| P3 | 92, 93, 95 | Source-mode toggle, footnotes, typewriter / full-screen mode. | M |
+| P2 | 5, 8 | Copy-ID / copy-[[link]] command; edit a note ID with links updated. | S–M |
+| P2 | 52, 53 | Graph text-search filter, orphans toggle, force / size / arrow settings, draggable nodes, local-graph depth above 2. | M |
+| P2 | 134 | Put the outline and local graph in the Obsidian / Zettlr-style right sidebar, as the look descriptions promise. | M |
+| P2 | 86 | CSL style files (citeproc-js) and citations in PDF / DOCX export. | M |
+| P2 | 31 | Outgoing-links list (with unresolved targets) in the note panel. | S |
+| P2 | 92, 93 | Source-mode toggle; footnotes. | M |
+| P3 | 101 | Per-note version history / file recovery. | M |
+| P3 | 3 | Configurable ID pattern and ID regex (Zettlr). | S |
 | P3 | 111, 129 | Compile a sequence or hub into one manuscript; DOCX / HTML export. | M |
-| P3 | 128, 31, 45 | Custom front-matter properties; an outgoing-links list in the note panel; a keyword-register view. | M |
-| P3 | 82, 81 | Writing statistics; an "Extract this heading" command. | S |
-| P3 | 124, 126 | CSS snippets; Canvas board. | L |
-| — | 102 | Live folder of .md files (vault on disk). Not possible in a claude.ai artifact. It could be done in desktop / PWA builds with the File System Access API. | L |
+| P3 | 131, 132 | Embedded live query blocks; per-note word goals. | M |
+| P3 | 128, 133 | Custom note properties; Bases-style table / card views of notes. | L |
+| P3 | 45, 81, 82, 95 | Register view; "Extract this heading"; writing statistics; typewriter / full-screen mode. | M |
+| P3 | 124, 126 | CSS snippets; Canvas. | L |
+| — | 102 | Live folder of .md files (File System Access API in desktop / PWA builds). | L |
 
-## Bugs found
+## Round-8 bugs: status at b99e899
 
-**Page errors:** none in 80 tests. That includes the sync profiles, the second-profile import and restore tests, and the second tab.
+| # | Round-8 bug | Status | Test |
+|---|---|---|---|
+| 1 | Merge restore drops every note | **Fixed**. 4 notes with links restored, also after a reload; the restore screen counts "4 notes". | ZR9-BAK, ZB-BAK flipped |
+| 2 | Replace restore keeps newer local edits / purges | **Not a bug**: the auditor's test clicked "Undo restore". A proper Replace undoes both. | ZR9-BAK |
+| 3 | Rename breaks [[Title]] links | **Fixed**, with Undo. | ZR9-REN |
+| 4 | Export → import loses the Folgezettel structure | **Fixed**. | ZR9-RT |
+| 5 | Zettlr body IDs not detected | **Fixed**. | ZR9-ZTL |
+| 6 | [[ picker: no keyboard pick; "New page" not a note | **Fixed**. | ZR9-AC |
+| 7 | "#reading" finds nothing | **Fixed**. | ZR9-SQ |
+| 8 | Alias chips show the title | **Fixed**. | ZR9-ALI |
+| 9 | Backlink context shows list markers and drops "#" | **Fixed**. | ZR9-BLC |
+| 10 | Graph labels overlap at 400 px | **Fixed**. | ZR9-GLAB400, `r9-graph-400-dark.png` |
 
-**Data loss and integrity:**
-1. **Merge restore of a backup drops every note (data loss).** *Fixed (RP-04, RP-06).*
-   - Steps: `W9D.buildZip()` in profile A makes a backup ZIP whose `backup.json` carries the notes as `settings.pages`. In a fresh profile B, restore it and choose **Merge**.
-   - Result: 0 notes, and still 0 after a reload. **Replace** in the same fresh profile brings all 4 notes back with IDs, types and links.
-   - The restore screen counts only tasks, projects and areas, and never mentions pages or notes (ZB-BAK). Size S. **Fixed in wave 11:** the restore screen also counts pages and slip-box notes (W11X-S11, app/test/wave11-sec.smoke.js).
-2. **Replace restore does not undo note edits or purges on the same device.** *Round-8 fix pass: not reproducible; see row 112 (harness clicked "Undo restore").*
-   - Steps: back up, edit a note, purge another note, then Replace-restore the backup.
-   - Result: the edited text stays and the purged note stays gone. A backup therefore cannot recover a slip-box mistake (ZB-BAK2). This is the AppFlowy round-3 bug 1, still present. Size S.
-3. **Renaming a note silently breaks [[Title]] links to it.** *Fixed (ZK-12).*
-   - Hand-written or Obsidian-imported [[Title]] links are not rewritten, and the backlink disappears without warning (ZB-REN).
-   - [[ID]] links and links inserted through the picker are safe. Size M.
-4. **Export → import loses the Folgezettel structure of timestamp-ID notes.** *Fixed (ZK-15).*
-   - `branch-of:` / `follows:` are written to the front matter but ignored on import (ZB-RT). Luhmann-style IDs carry the structure themselves and are fine. Size S.
-5. **Zettlr folders lose links.** *Fixed (ZK-14).* An ID written only in the file body (Zettlr's default) is not detected. The note gets a new ID and every [[ID]] link to it breaks (ZB-ZTL). Size S.
+## New bugs and observations (outside the checklist)
 
-**Behaviour bugs:**
-6. In the [[ picker, ArrowDown+Enter does not pick a result; only a mouse click does. "New page “…”" creates a plain page, not a slip-box note (ZB-AC). *Fixed (W11N-03): an inline list where arrows + Enter pick, and "Create note" makes a slip-box note.*
-7. A search for "#reading" returns nothing, although "reading" finds the tagged notes (ZB-TAG).
-8. `[[target|alias]]` chips show the target title, not the alias (ZB-ALI). *Fixed (ZK-13).*
-
-**Cosmetic:**
-9. Backlink and unlinked-mention context shows raw list markers ("- …") and drops "#" from tags (ZB-BL, screenshot `zk-400-light.png`).
-10. At 400 px the graph labels of nearby nodes overlap, and long labels are cut at the canvas edge (`zk-400-graph-dark.png`).
-
-**Layout at 400 px, light and dark (ZB-L400l, ZB-L400d):** no horizontal scroll on any slip-box screen or on a note page (Notes, Inbox, Graph, Sequences, Review, Tags). The note toolbar collapses to icons and fits (right edge at 376 of 400 px).
-- Light: body `rgb(243,245,241)`, text `rgb(23,32,27)`.
-- Dark: body `rgb(17,22,19)`, text `rgb(228,233,229)`. The ID chip in dark is `rgb(151,163,156)` on `rgb(33,40,35)`.
-- Screenshots: `zk-400-light.png`, `zk-400-dark.png`, `zk-400-graph-*.png`.
-
-**RTL (ZB-RTL):** the Hebrew UI sets `dir=rtl`, the sidebar moves to the right and the note types are translated (חולפת / ספרותית / קבועה / מבנית). Hebrew titles, links and the tag `#למידה` are indexed. There is no horizontal overflow on Notes, Inbox, Tags or the note pages (`zk-rtl.png`).
+- **Page errors:** none in 114 tests, including the sync profiles, second-profile import / restore, the 5,000-note IndexedDB run and all look modes.
+- **Perf:** the first [[ picker use in a large box stalls (above).
+- **Cosmetic:** a picked [[ link is followed by an extra space, so typing a space afterwards gives a double space ("[[ID Title]]  and").
+- **Cosmetic, pre-existing (round 8 too):** on the plain file:// page the body keeps the browser's default 8 px margin. The app shell sits 8 px in from the top and left, and the page scrolls by 8 px. This is most visible in the dark Obsidian look (`r9-look-obsidian-light.png`).
+- **By design:** the Obsidian look is dark even under a light system theme. It turns light only when Settings → Theme is set to Light, as the look's "Dark first" description says.
+- **Layout at 400 px:** no horizontal scroll on any slip-box screen or note page in all three notes looks, light and dark. Text contrast is 11.9–16.7 : 1 (ZR9-LOOK400-*). Round-8 400 px / dark / RTL tests still pass (ZB-L400l, ZB-L400d, ZB-RTL).
+- **Security hardening:** no Zettelkasten behaviour was lost to it. Heading links scroll correctly despite the "user-content-" id prefix, math still renders offline (ZB-ED) and imported images display (ZR9-ATT). No row is "Different by design" for security reasons.

@@ -1,5 +1,28 @@
 # Trellis benchmark scorecard
 
+**Round 9:** Trellis commit `b99e899` (wave 11: notes, search, look-and-feel modes, performance at scale; red-team rounds 1–3 hardening), audited 2026-11-18 by six independent auditors following [RUBRIC.md](RUBRIC.md), each on a frozen copy. Every Present row has a test the auditor wrote and ran; integrations needing outside accounts were tested against local fakes only. Auditors also checked whether the security hardening removed anything users rely on.
+
+| Tool | Rows | Coverage | Incl. partial | Round 8 | Round 1 | Report |
+|---|---|---|---|---|---|---|
+| Super Productivity | 209 | **98.1%** | 98.1% | 98.0% | 65.8% | [FULL-SUPERPROD](FULL-SUPERPROD.md) |
+| Vikunja (single-user) | 151 | **98.0%** | 98.7% | 99.3% | 75.7% | [FULL-VIKUNJA](FULL-VIKUNJA.md) |
+| TickTick | 124 | **96.6%** | 98.3% | 95.8% | 71.6% | [FULL-TICKTICK](FULL-TICKTICK.md) |
+| Todoist | 151 | **95.3%** | 95.9% | 93.9% | 62.1% | [FULL-TODOIST](FULL-TODOIST.md) |
+| OmniFocus 4 | 82 | **94.9%** | 96.8% | 96.1% | 63.9% | [FULL-OMNIFOCUS](FULL-OMNIFOCUS.md) |
+| Mindwtr | 354 | **94.6%** | 95.5% | 95.5% | 72.1% | [FULL-MINDWTR](FULL-MINDWTR.md) |
+| AppFlowy | 174 | **94.0%** | 95.5% | 96.3% | 45.3% | [FULL-APPFLOWY](FULL-APPFLOWY.md) |
+| Microsoft To Do | 80 | **92.4%** | 94.3% | 91.0% | 58.0% | [FULL-MSTODO](FULL-MSTODO.md) |
+| Things 3 | 70 | **88.2%** | 91.9% | 91.0% | 60.0% | [FULL-THINGS](FULL-THINGS.md) |
+| Zettelkasten tools | 135 | **77.6%** | 83.2% | 62.8% | — | [FULL-ZETTELKASTEN](FULL-ZETTELKASTEN.md) |
+
+Builder claims re-tested in round 9: 40 confirmed, 2 rejected (Zettelkasten #86 citations on export — Markdown only, two styles; #109 Obsidian attachments over 2 MB not imported). All round-8 bugs confirmed fixed (SSRF incl. DNS rebinding, PWA cache, PWA Web Push, server push reminders, restore of pages/notes, link rename, Ctrl+K).
+
+Dips: AppFlowy and the Zettelkasten checklist gained new rows that are gaps (AppFlowy on round-8 rows: 96.3%, unchanged). OmniFocus, Things and Mindwtr dropped from one regression — subscribed calendars vanished after a reload (start-up now waits for the language file) — fixed in `c6fb0c8` with a regression test. Vikunja dropped because the new secret redactor masked the "copy your new API token" banner.
+
+**Bugs found in round 9 (fixes in wave 12):** calendar subscriptions lost after reload (fixed `c6fb0c8`); plain web page can't save past the localStorage quota and showed a connection error (message fixed `c6fb0c8`, IndexedDB overflow pending); headings smaller than body text on pages (fixed `4783ca7`); new API token shown as "[redacted]"; in-row editor 30–66 px below its row after scrolling; Jira worklogs from a web page bypass the server; Mindwtr Jira `props.description` dropped; 6 security strings untranslated; empty-page cold start over budget; `[[` picker slow on first use in a 5,000-note box.
+
+## Round 8
+
 **Round 8:** Trellis commit `f8b0fa1` (wave 10 + Zettelkasten mode), audited 2026-11-17 by six independent auditors following [RUBRIC.md](RUBRIC.md), each on a frozen copy of that commit. A Zettelkasten benchmark (The Archive, Zettlr, Obsidian as a Zettelkasten, Luhmann/Ahrens method) joined this round.
 Every row scored **Present** has a test the auditor wrote and ran (browser, or a real sync-server / PWA / desktop-web run). Builder claims were re-tested, not trusted. Integrations that need outside accounts (Google, Microsoft, Dropbox, GitHub, Gitea, Redmine, Jira, OpenProject, Azure DevOps, Linear, Trello, Unsplash, Slack, push services, hosted AI providers) were tested against local fakes of those services only.
 
