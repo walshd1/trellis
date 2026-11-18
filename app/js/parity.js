@@ -213,12 +213,26 @@ function mdFallback(src) {
   return out;
 }
 const mdLibs = () => typeof window !== "undefined" && window.marked && typeof window.marked.parse === "function" && window.DOMPurify && typeof window.DOMPurify.sanitize === "function";
+/* Raw HTML written into a note (or arriving by sync, import or an AI answer) gets no CSS and no zero-click remote loads
+   besides images (WEB-R2-01 / SUP-R2-02): no <style>, no style / srcset / background / ping attributes, no popovers, and
+   class names only from the editor's own vocabulary (text / highlight colours, task items, code languages), so the app's
+   own position:fixed classes can't be borrowed for an overlay. Media get preload="none" in the final pass (js/wave11-sec.js). */
+const MD_PURIFY = { USE_PROFILES: { html: true }, ALLOW_DATA_ATTR: false, FORBID_TAGS: ["style", "link", "meta", "base", "picture", "track"], FORBID_ATTR: ["style", "srcset", "background", "ping", "lowsrc", "dynsrc", "poster", "autoplay", "popover", "popovertarget", "popovertargetaction"] };
+const MD_CLASS = /^(afe-c-[a-z]+|afe-bg-[a-z]+|ux-task|task-list-item(-checkbox)?|contains-task-list|language-[\w+#.-]{1,40})$/;
+function mdAuthorClean(html) {
+  if (typeof document === "undefined" || !/\sclass=|<(input|audio|video)\b/i.test(html)) return html;
+  const tpl = document.createElement("template"); tpl.innerHTML = html;
+  tpl.content.querySelectorAll("[class]").forEach(el => { const keep = [...el.classList].filter(c => MD_CLASS.test(c)); if (keep.length) el.className = keep.join(" "); else el.removeAttribute("class"); });
+  tpl.content.querySelectorAll("input[type=image i]").forEach(el => el.remove());
+  if (window.TrellisSafe && TrellisSafe.quietMedia) TrellisSafe.quietMedia(tpl.content);
+  return tpl.innerHTML;
+}
 /** Notes → safe HTML. [[task:id|label]] / [[project:id|label]] become in-app links (struck through when missing). Checkboxes are display-only. */
 function notesMarkdownHTML(src) {
   const links = [];
   const text = String(src || "").replace(/\[\[(task|project):([A-Za-z0-9_-]+)(?:\|([^\]]+))?\]\]/gi, (m, kind, id, label) => { links.push({ kind: kind.toLowerCase(), id, label }); return `TRELLISLINK${links.length - 1}X`; });
   let html;
-  if (mdLibs()) { try { html = window.DOMPurify.sanitize(window.marked.parse(text, { gfm: true, breaks: true, async: false }), { USE_PROFILES: { html: true }, ALLOW_DATA_ATTR: false }); /* rtc: raw HTML in notes can't carry data-act / data-* (the app adds its own links after this) */ } catch (e) { html = mdFallback(text); } }
+  if (mdLibs()) { try { html = mdAuthorClean(window.DOMPurify.sanitize(window.marked.parse(text, { gfm: true, breaks: true, async: false }), MD_PURIFY)); /* rtc: raw HTML in notes can't carry data-act / data-* (the app adds its own links after this) */ } catch (e) { html = mdFallback(text); } }
   else html = mdFallback(text);
   html = html.replace(/TRELLISLINK(\d+)X/g, (m, i) => {
     const l = links[+i]; if (!l) return "";

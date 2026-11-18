@@ -5,11 +5,13 @@
  *     loaded, then an allow-list walker that also works offline (tags, attributes, URL schemes; data-* only where a caller
  *     allows them, so pasted HTML can't carry the app's own data-act="…" buttons); js/appflowy-pages.js uses it when
  *     DOMPurify is missing. notesMarkdownHTML (notes, comments, AI answers and chat, Markdown previews) gets a final scrub
- *     (scrubHTML) that removes whatever can act on its own and keeps its renderers' rich markup.
+ *     (scrubHTML) that removes whatever can act on its own and keeps its renderers' rich markup; since red-team round 2 it
+ *     also removes <style>, keeps only allow-listed inline CSS (TrellisSafe.css) and quiets remote media (TrellisSafe.quietMedia).
  *  2. A DOM safety net: a MutationObserver strips inline event handlers, javascript:/vbscript:/data:text/html URLs, stray
  *     iframes, <object>/<embed> with unsafe sources, and late <base>/<meta http-equiv> from anything the app renders
  *     (transclusions, link-preview cards, imported Notion / Obsidian pages and plug-in dialogs included). Plug-in frames
- *     in #oxPluginHost (sandbox="allow-scripts", no same origin) are left alone.
+ *     in #oxPluginHost (sandbox="allow-scripts", no same origin) are left alone. Inside rendered notes and AI answers it
+ *     also removes <style>, unsafe inline CSS and remote media preloads.
  *  3. Secrets never shown or logged: the AI key, the sync passphrase, server and API tokens the app sends (learned from its
  *     own requests, kept in memory only) and well-known key shapes are redacted from toasts, status messages, console
  *     output and the debug log.
@@ -103,8 +105,13 @@
   function scrubHTML(html) {
     if (typeof document === "undefined") return String(html == null ? "" : html);
     const tpl = document.createElement("template"); tpl.innerHTML = String(html == null ? "" : html);
-    tpl.content.querySelectorAll("script, noscript, link, style[media], meta, base, iframe, frame, frameset").forEach(el => el.remove());
+    tpl.content.querySelectorAll("script, noscript, link, style, meta, base, iframe, frame, frameset").forEach(el => el.remove());
     tpl.content.querySelectorAll(SEL).forEach(fix);
+    // WEB-R2-01 / SUP-R2-02: no <style>, style attributes only with safe declarations (the renderers' own widths, table
+    // alignment and KaTeX layout: author CSS is already gone in notesMarkdownHTML), and no zero-click remote loads besides
+    // images (audio / video wait for play; srcset, background, ping, <input type=image>, <picture> sources removed).
+    if (window.TrellisSafe && TrellisSafe.cleanStyles) { TrellisSafe.cleanStyles(tpl.content); TrellisSafe.quietMedia(tpl.content); }
+    else tpl.content.querySelectorAll("[style], audio, video, picture, input[type=image i]").forEach(el => { el.removeAttribute("style"); if (el.matches("audio, video, picture, input")) el.remove(); }); // js/rtc-safe.js missing: fail closed
     return tpl.innerHTML;
   }
   W.scrubHTML = scrubHTML;
@@ -136,11 +143,31 @@
       if (nm.startsWith("on") || nm === "srcdoc" || (URL_ATTRS.includes(nm) && dangerousUrl(a.value) && !(bm && nm === "href"))) { el.removeAttribute(a.name); stats.scrubbed++; }
     }
   }
+  /* WEB-R2-01 backstop: inside read-only rendered notes and AI answers, CSS and media get the same treatment as in
+     scrubHTML even when a renderer skipped it. Diagrams (Mermaid draws its own SVG with <style> after rendering) are left
+     alone; the rest of the app keeps its inline styles. */
+  const RENDERED = "#d-notes-preview, .afa-msg, .afa-ov-t";
+  const keepCss = el => !!(el.closest && el.closest(".afe-mermaid"));
+  function cssNet(root) {
+    const TS = window.TrellisSafe; if (!TS || !TS.css) return;
+    const inside = root.closest && root.closest(RENDERED);
+    const areas = inside ? [root] : [...root.querySelectorAll(RENDERED)];
+    areas.forEach(a => {
+      [...(a.matches("style") ? [a] : []), ...a.querySelectorAll("style")].forEach(el => { if (!keepCss(el)) { el.remove(); stats.removed++; } });
+      [...(a.matches("[style]") ? [a] : []), ...a.querySelectorAll("[style]")].forEach(el => {
+        if (keepCss(el) || el.matches(RENDERED)) return;
+        const v = el.getAttribute("style"); const c = TS.css(v); if (c === v) return;
+        if (c) el.setAttribute("style", c); else el.removeAttribute("style"); stats.scrubbed++;
+      });
+      stats.scrubbed += TS.quietMedia(a);
+    });
+  }
   /** Scrub one subtree (also called directly by tests and by renderers that want it synchronously). */
   function scrub(root) {
     if (!root || root.nodeType !== 1) return 0;
     const before = stats.scrubbed + stats.removed;
     try { if (root.matches(SEL)) fix(root); root.querySelectorAll(SEL).forEach(fix); } catch (e) { /* detached */ }
+    try { cssNet(root); } catch (e) { /* detached */ }
     redactIn(root);
     return stats.scrubbed + stats.removed - before;
   }
