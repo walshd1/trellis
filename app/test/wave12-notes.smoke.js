@@ -71,8 +71,10 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
   await T("W12N-02", async ({ p, ev, ok, wait, go }) => {
     await ev(() => {
       const t0 = Date.now(); const mk = (title, i) => { const n = ZK.createNote({ title, type: "permanent", body: "x" }); AFP.update(n.id, { createdAt: t0 - (10 - i) * 864e5 }); return n; };
-      const c = mk("Charlie", 0), a = mk("alpha", 1), b = mk("Bravo", 2); AFP.update(c.id, { body: `[[${a.zk.id}]] [[${b.zk.id}]]` }); AFP.update(b.id, { body: `[[${a.zk.id}]]` }); AFP.update(a.id, { body: "last edited" }); W9P.flush();
-    });
+      const c = mk("Charlie", 0), a = mk("alpha", 1), b = mk("Bravo", 2); AFP.update(c.id, { body: `[[${a.zk.id}]] [[${b.zk.id}]]` }); return { a, b };
+    }).then(async () => {}); // edits below are spaced so "last modified" never ties within one millisecond
+    await ev(async () => { const pause = () => new Promise(r => setTimeout(r, 15)); const all = AFP.list ? AFP.list() : Object.values(S.pages); const by = t => all.find(n => n.title === t) || Object.values(S.pages).find(n => n.title === t);
+      await pause(); AFP.update(by("Bravo").id, { body: `[[${by("alpha").zk.id}]]` }); await pause(); AFP.update(by("alpha").id, { body: "last edited" }); W9P.flush(); });
     await go("zk");
     const order = () => ev(() => [...document.querySelectorAll("#zk-results .zk-row .row-title")].map(r => r.innerText.replace(/^\S+\s+/, "")));
     ok((await order()).join() === "alpha,Bravo,Charlie", "default: last modified first: " + await order());
