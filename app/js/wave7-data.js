@@ -235,7 +235,7 @@ t.tasks.completed=function(q){return c("tasks.completed",[q||{}])};t.tasks.archi
   cat("w7d-plgcmd", "integrations");
   // org-extra's ox-plg-run only finds the device's own plug-ins' frames through running[], which also holds shared ones
   ACT["ox-plg-run"] = el => { runCommand(el.dataset.id, el.dataset.v, null); };
-  setTimeout(() => { registerBoundKeys(); registerKeys(); wrapPalette(); }, 0);
+  whenReady(() => { registerBoundKeys(); registerKeys(); wrapPalette(); });
 
   /* ======================================================================
      4. PLUG-IN CATALOGUE (SP-D15): example plug-ins shipped with Trellis and reviewed in this repository. Installing one

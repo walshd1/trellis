@@ -153,7 +153,9 @@ const tx = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // i18n l
 const LS_KEY = "trellis-tasks-v1";
 const debTimers = {};
 let store = null; // active TrellisStorage backend
-const saveErr = e => toast(e && e.code === "quota_exceeded" ? tx("toast.saveQuota") : tx("toast.saveFailed"));
+/** Browsers report a full store as code 22 / QuotaExceededError (Chromium, Safari) or 1014 / NS_ERROR_DOM_QUOTA_REACHED (Firefox). */
+const isQuotaErr = e => !!e && (e.code === "quota_exceeded" || e.code === 22 || e.code === 1014 || e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
+const saveErr = e => toast(isQuotaErr(e) ? tx("toast.saveQuota") : tx("toast.saveFailed"));
 /* Fallback when storage.js isn't loaded (test harnesses): the original single-blob localStorage store. */
 function fallbackLocalStore() {
   let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify({ tasks: S.tasks, projects: S.projects, pages: S.pages, settings: S.settings })); } catch (e) {} }, 250); };
@@ -190,6 +192,11 @@ function migrateQuickAddMode(raw) {
   if (raw.quickAddMode === "trellis" && !raw.quickAddModeChosen) S.settings.quickAddMode = "mindwtr";
   return true;
 }
+/** Run fn once saved data and settings are loaded (S.ready); at once (next tick) when they already are. Modules that read
+    settings at load must use this: start-up can wait for the saved language, so a plain setTimeout(0) runs too early. */
+const READY_Q = [];
+function whenReady(fn) { if (S.ready) setTimeout(fn, 0); else READY_Q.push(fn); }
+
 async function initBackend() {
   const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   const platform = (typeof window !== "undefined" && window.TRELLIS_PLATFORM) || null; // native/PWA builds set "desktop"|"android"|"ios"|"pwa"
@@ -221,6 +228,7 @@ async function initBackend() {
   // app was opened with a hash or the user has already navigated.
   if (S._homePending != null) { const home = S.settings.homeRoute; if (home && S.route === S._homePending && home !== S.route) { S.route = home; headKey = null; } S._homePending = null; }
   S.ready = true; S.loadError = false; migrateIfNeeded(); sweep(); render();
+  { const q = READY_Q.splice(0); q.forEach(fn => { try { fn(); } catch (e) { console.error(e); } }); }
   if (store.subscribe) store.subscribe(part => {
     if (part.tasks) { S.tasks = part.tasks; if (Object.values(part.tasks).some(t => t.v !== 2)) migrateIfNeeded(); }
     if (part.projects) S.projects = part.projects;

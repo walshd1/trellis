@@ -430,7 +430,7 @@
     };
   }
   function dayCapacityEventsOnly(d) { const w = workHours(); const a = hm(w.start), b = hm(w.end); if (a == null || b == null || b <= a) return 0; return overlap(eventIntervals(d), a, b); }
-  setTimeout(() => { syncOverlay(); refreshAll(false); }, 0);
+  whenReady(() => { syncOverlay(); refreshAll(false); }); // after settings load (start-up may wait for the language file)
   setInterval(() => refreshAll(false), 10 * 60000);
 
   /* ======================================================================
