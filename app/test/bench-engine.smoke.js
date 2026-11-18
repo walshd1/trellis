@@ -101,7 +101,10 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   ok("menu: Outdent", await ev(id => Engine.parentOf(S.tasks[id], S.tasks) === null, Q.car));
   // search keeps matching children, with a breadcrumb
   await ev(() => { S.search = "Socks"; $("#search").value = "Socks"; headKey = null; renderBody(); }); await tick();
-  ok("search result shows the parent breadcrumb", (await row(Q.socks).locator(".sub-crumb").innerText()).includes("Plan trip › Pack bag"));
+  // under a loaded machine the filtered list can need a few more clock steps to draw; poll instead of reading once
+  let crumb = "";
+  for (let i = 0; i < 30 && !crumb.includes("Plan trip › Pack bag"); i++) { crumb = await ev(id => { const r = document.querySelector(`#viewBody .row[data-id="${id}"] .sub-crumb`); return r ? r.innerText : ""; }, Q.socks); if (!crumb.includes("Plan trip › Pack bag")) { await tick(); await new Promise(r => setTimeout(r, 100)); } }
+  ok("search result shows the parent breadcrumb", crumb.includes("Plan trip › Pack bag"));
   await ev(() => { S.search = ""; $("#search").value = ""; headKey = null; }); await go("next");
   // complete parent with open subtasks → offer
   await row(Q.trip).locator('[data-act="toggle"]').click(); await tick();
