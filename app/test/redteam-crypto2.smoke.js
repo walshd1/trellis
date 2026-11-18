@@ -129,6 +129,9 @@ const MK = `(name, marker) => { const n = 6 * 1024 * 1024 + 77; const u = new Ui
     ok((await B.until(id => !!W7D.files.urls.get(S.tasks[id].attachments[0].id), id, 20000)) >= 0, "B downloads and opens the sealed file");
     const got = await B.ev(async id => { const a = S.tasks[id].attachments[0]; const b = await (await fetch(attSrc(a))).blob(); return { size: b.size, head: await b.slice(0, 23).text() }; }, id);
     ok(got.size === att.size && got.head === MARK, "B gets the original bytes: " + J(got));
+    // SYNC-01 (r3): a body longer than the record says is refused before it is buffered
+    const cap = await B.ev(async () => { const r = (body, max) => W10D.readBlobCapped(new Response(body), max).then(b => b.size, e => "refused"); return [await r(new Uint8Array(1000), 100), await r(new Uint8Array(100), 100), await r(new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(65536)); } }), 200000)]; });
+    ok(cap[0] === "refused" && cap[1] === 100 && cap[2] === "refused", "an over-long or endless blob body is refused, an exact one passes: " + J(cap));
     // a file uploaded before encryption was turned on (plain blob, no blobEnc) still downloads
     const plain = Buffer.alloc(6 * 1024 * 1024 + 5, 7); plain.write("LEGACY-PLAIN-BLOB", 0); const ph = sha(plain);
     const put = await h.api("/v1/attachments/blobs/" + ph, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: plain });

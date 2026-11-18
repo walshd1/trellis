@@ -165,6 +165,18 @@ const Wave10Data = (() => {
     return n;
   }
   W.uploadPending = uploadPending;
+  /** A blob response read up to max bytes (the record's size plus the sealed-body overhead); a longer body is cut off and refused
+      before it is buffered, so a hostile server cannot exhaust memory with an endless file. */
+  async function readBlobCapped(r, max, name) {
+    const big = () => new Error(IT("blobBad", "{name} arrived damaged; try again.", { name: name || "" }));
+    const declared = Number(r.headers && r.headers.get ? r.headers.get("content-length") : NaN);
+    if (Number.isFinite(declared) && declared > max) { try { r.body && r.body.cancel && r.body.cancel(); } catch (e) { /* closed */ } throw big(); }
+    if (!r.body || typeof r.body.getReader !== "function") { const b = await r.blob(); if (b.size > max) throw big(); return b; }
+    const rd = r.body.getReader(); const parts = []; let n = 0;
+    for (;;) { const { value, done } = await rd.read(); if (done) break; n += value.length; if (n > max) { try { rd.cancel(); } catch (e) { /* closed */ } throw big(); } parts.push(value); }
+    return new Blob(parts);
+  }
+  W.readBlobCapped = readBlobCapped;
   /** Fetch another device's large file from the server (once), keep it in IndexedDB and show it. */
   async function download(a, force) {
     const files = F(); if (!isBig(a) || !a.blob || !files) return false;
@@ -179,7 +191,7 @@ const Wave10Data = (() => {
         if (!b) {
           const r = await fetch(srv.base + "/v1/attachments/blobs/" + a.blob, { headers: { Authorization: "Bearer " + srv.token } });
           if (!r.ok) throw new Error(r.status === 404 ? IT("blobGone", "The sync server doesn't have {name} (yet).", { name: a.name }) : "HTTP " + r.status);
-          b = await blobFile(a, await r.blob());
+          b = await blobFile(a, await readBlobCapped(r, (Number(a.size) || 0) + 64, a.name)); // SYNC-01 (red-team r3): never buffer more than the record says
           try { await files.putFile(a.id, b); } catch (e) { /* storage full: still show it this session */ }
           W.blob.down++;
         }

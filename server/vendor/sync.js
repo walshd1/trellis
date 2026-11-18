@@ -81,6 +81,12 @@ const TrellisSync = (() => {
   const SKEW_MS = 5 * 60 * 1000;
   const timeOf = v => (typeof v === "number" ? num(v) : typeof v === "string" && v ? (Date.parse(v) || 0) : 0);
   const clampTime = (v, now) => (num(v) > now + SKEW_MS ? now : v);
+  /** Tombstone times as epoch ms: ISO strings (accepted by the server) are parsed, unreadable values dropped, so a purge is never lost to a NaN compare. */
+  function tombMs(m) {
+    let copy = null;
+    for (const k of Object.keys(m)) { const v = m[k]; if (typeof v === "number" && isFinite(v)) continue; const t = typeof v === "string" ? Date.parse(v) : NaN; copy = copy || Object.assign({}, m); if (isFinite(t)) copy[k] = t; else delete copy[k]; }
+    return copy || m;
+  }
   /** {key: ms} with values more than SKEW_MS ahead clamped to now (a copy when anything changed, else the same object). */
   function clampMap(m, now, signed) {
     if (!m || typeof m !== "object") return m; let copy = null;
@@ -110,7 +116,7 @@ const TrellisSync = (() => {
       if (copy) out[col] = copy;
     }
     if (num(snap.savedAt) > now + SKEW_MS) out.savedAt = now;
-    if (snap.tombstones && typeof snap.tombstones === "object") out.tombstones = clampMap(snap.tombstones, now);
+    if (snap.tombstones && typeof snap.tombstones === "object") out.tombstones = clampMap(tombMs(snap.tombstones), now);
     if (snap.settingsMeta && typeof snap.settingsMeta === "object") out.settingsMeta = clampMap(snap.settingsMeta, now);
     if (snap.settingsTombstones && typeof snap.settingsTombstones === "object") {
       let copy = null; for (const k of Object.keys(snap.settingsTombstones)) { const m = clampMap(snap.settingsTombstones[k], now); if (m !== snap.settingsTombstones[k]) { copy = copy || Object.assign({}, snap.settingsTombstones); copy[k] = m; } }

@@ -222,6 +222,16 @@ test("RC2-U10 clamp: settingsMeta, settings tombstones, settings item updatedAt 
   assert.deepStrictEqual(names, ["@home", "@work"], "a later settings change wins and a re-added item survives the old tombstone");
 });
 
+test("SYNC-03 (r3) an ISO-string tombstone removes the record like an epoch one", () => {
+  const NOW = Date.now();
+  const a = { format: "trellis-sync", version: 1, tasks: { x: { id: "x", title: "t", updatedAt: NOW - 60e3 } }, tombstones: {} };
+  const b = { format: "trellis-sync", version: 1, tasks: {}, tombstones: { x: new Date(NOW - 1000).toISOString(), bad: "not a date" } };
+  const m = S.mergeSnapshots(a, b, { now: NOW }).snapshot;
+  assert.ok(!m.tasks.x, "the purged task is gone");
+  assert.strictEqual(typeof m.tombstones.x, "number", "the tombstone is stored as epoch ms");
+  assert.ok(!("bad" in m.tombstones), "an unreadable tombstone is dropped");
+});
+
 (async () => {
   for (const [name, fn] of queue) {
     try { await fn(); passed++; console.log("  ok   " + name); }
