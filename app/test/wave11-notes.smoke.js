@@ -201,7 +201,7 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     let items = await ev(() => [...document.querySelectorAll("#w11n-lp .w11n-lp-i")].map(b => b.textContent));
     ok(items.length === 1 && items[0].startsWith("#Deep work"), "after # the list shows the note's headings: " + JSON.stringify(items));
     await p.keyboard.press("Enter"); await wait(300);
-    await p.keyboard.type(" [[Meth", { delay: 10 }); await wait(250); await p.keyboard.press("Tab"); // wave 12: the space is typed (no automatic trailing space) await wait(250);
+    await p.keyboard.type(" [[Meth", { delay: 10 }); await wait(250); await p.keyboard.press("Tab"); await wait(250); // wave 12: the space is typed (no automatic trailing space)
     ok(await ev(() => W11N.picker.open && /#$/.test(W11N.picker.q)), "Tab completes the note and continues with # for headings: " + JSON.stringify(await ev(() => W11N.picker.q)));
     await p.keyboard.type("^second", { delay: 10 }); await wait(250);
     items = await ev(() => [...document.querySelectorAll("#w11n-lp .w11n-lp-i")].map(b => b.textContent));
