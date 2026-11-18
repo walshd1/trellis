@@ -41,6 +41,8 @@ function device(name, opts = {}) {
 }
 const reset = () => { srv = empty(); W = T0; };
 const texts = a => (a || []).map(s => (typeof s === "string" ? s : s.text + (s.done ? "+" : "")));
+/** An item entry "<hlc>" or "<hlc>+<evidence hlc>" (R5-03). */
+const liveClock = v => typeof v === "string" && v.split("+").length <= 2 && v.split("+").every(H.valid);
 
 ok("CF-01 two devices tick different checklist steps of one task offline: both ticks survive (and the server has them)", () => {
   reset(); const A = device("A"), B = device("B");
@@ -52,7 +54,7 @@ ok("CF-01 two devices tick different checklist steps of one task offline: both t
   for (const D of [A, B]) assert.deepStrictEqual(texts(D.get("tasks", "t").steps), ["passport+", "charger", "socks+"], D.name);
   assert.deepStrictEqual(texts(srv.tasks.t.steps), ["passport+", "charger", "socks+"], "server");
   assert.strictEqual(JSON.stringify(A.get("tasks", "t")), JSON.stringify(B.get("tasks", "t")), "identical records");
-  const clk = A.get("tasks", "t")._clk; assert.ok(H.valid(clk["steps.s1"]) && H.valid(clk["steps.s3"]) && clk["steps$"] === CF.digest(A.get("tasks", "t").steps), "item clocks and digest");
+  const clk = A.get("tasks", "t")._clk; assert.ok(liveClock(clk["steps.s1"]) && liveClock(clk["steps.s3"]) && clk["steps$"] === CF.digest(A.get("tasks", "t").steps), "item clocks and digest");
 });
 
 ok("CF-02 concurrent add and delete: an edit (or add) the remover never saw wins; a delete of the version it saw wins", () => {
@@ -63,7 +65,7 @@ ok("CF-02 concurrent add and delete: an edit (or add) the remover never saw wins
   B.edit("tasks", "t", t => { t.steps[0].text = "one (edited)"; t.steps.push({ id: "s4", text: "four" }); }); // edits s1, adds s4
   A.sync(); B.sync(); A.sync();
   for (const D of [A, B]) assert.deepStrictEqual(texts(D.get("tasks", "t").steps), ["one (edited)", "three", "four"], D.name + ": s1 survives with B's edit, s2 goes, s4 stays");
-  const c = A.get("tasks", "t")._clk; assert.ok(/^~/.test(c["steps.s2"]), "s2 leaves a tombstone"); assert.ok(H.valid(c["steps.s1"]), "s1 is live");
+  const c = A.get("tasks", "t")._clk; assert.ok(/^~/.test(c["steps.s2"]), "s2 leaves a tombstone"); assert.ok(liveClock(c["steps.s1"]), "s1 is live");
   // deleting the edited version afterwards (it was seen) removes it everywhere
   B.edit("tasks", "t", t => { t.steps = t.steps.filter(s => s.id !== "s1"); });
   B.sync(); A.sync();
@@ -314,7 +316,7 @@ ok("CF-10 malicious item and block entries: strict keys and values, prototype ke
 });
 
 /* ---------- red team R5-01: idempotence and symmetry for hostile and stale copies ---------- */
-ok("CF-11 hostile copies (stale digests, seen-less tombstones, tombstones for items the value holds, unstamped edits): merge(merge(X,Y),X) = merge(X,Y), symmetric, on the client and the server", () => {
+ok("CF-11 hostile copies (stale digests, seen-less tombstones, tombstones for items the value holds, unstamped edits, item evidence): merge(merge(X,Y),X) = merge(X,Y), symmetric, on the client and the server", () => {
   const NOW = T0 + 1e6; let seed = 11; const R = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
   const pick = a => a[Math.floor(R() * a.length)];
   const hc = () => H.encode(NOW + pick([-30 * 60000, -60000, 0, 60000, 10 * 60000]), Math.floor(R() * 3), pick(["n1", "n2", "a", "zzzz"]));
@@ -334,7 +336,7 @@ ok("CF-11 hostile copies (stale digests, seen-less tombstones, tombstones for it
     const fam = (f, ids, t) => {
       const d = R(); if (d < 0.4) clk[f + "$"] = CF.digest(rec[f]); else if (d < 0.7) clk[f + "$"] = CF.digest(f === "notes" ? "other" : ["other"]);
       if (R() < 0.5) clk[f + "^"] = hc();
-      ids.forEach(id => { const r = R(); if (r < 0.35) clk[f + t + id] = t === "." ? hc() : hc() + ":" + CF.hash(pick(["Alpha.", "Beta ^b1", "Gamma."])); else if (r < 0.65) clk[f + t + id] = "~" + hc() + (R() < 0.5 ? "~" + hc() : ""); });
+      ids.forEach(id => { const r = R(); if (r < 0.35) clk[f + t + id] = t === "." ? (R() < 0.4 ? hc() + "+" + hc() : hc()) : hc() + ":" + CF.hash(pick(["Alpha.", "Beta ^b1", "Gamma."])); else if (r < 0.65) clk[f + t + id] = "~" + hc() + (R() < 0.5 ? "~" + hc() : ""); });
     };
     fam("steps", ["s0", "s1", "s2", "s3", "s9"], "."); fam("tags", ["work", "home", "x"].map(v => CF.keyOf("set", v)), "."); fam("notes", ["b1", "b2", "hz-0"], "#");
     clk["@"] = R() < 0.85 ? rec.updatedAt : NOW; rec._clk = clk; return rec;
@@ -369,6 +371,42 @@ ok("CF-11 hostile copies (stale digests, seen-less tombstones, tombstones for it
     assert.match(String(SRV.validateSnapshot(snap(X))), /tombstone for an item tags holds/, "the server refuses entries that describe the value and contradict it");
     const stale = clone(X); stale.tags = ["work", "late"]; assert.strictEqual(SRV.validateSnapshot(snap(stale)), null, "stale entries (an unstamped edit since) still sync");
   }
+});
+
+/* ---------- red team R5-03: a removed checklist item needs evidence to come back ---------- */
+ok("CF-12 a copy that shows a removed step with a fresh clock (clamped to now) does not bring it back; edits of the removed version and re-adds over a known removal still do", () => {
+  const NOW = T0 + 1e6; const h = (ms, node) => H.encode(ms, 0, node);
+  const snap = r => ({ format: "trellis-sync", version: 1, tasks: { t: r }, projects: {}, pages: {} });
+  let SRV = null; try { SRV = require("../../server/src/merge.js"); } catch { SRV = null; }
+  const engines = [(a, b) => SM.mergeSnapshots(snap(clone(a)), snap(clone(b)), { now: NOW }).snapshot.tasks.t];
+  if (SRV) engines.push((a, b) => SRV.mergeSnapshots(snap(clone(a)), snap(clone(b)), { now: NOW }).snapshot.tasks.t);
+  // the user removed s1 (it saw the version added at userAdd); a peer shows s1 again with its own content and a clock of now
+  const userAdd = h(NOW - 100000, "u"), userDel = h(NOW - 50000, "u");
+  const user = { id: "t", title: "t", updatedAt: NOW - 50000, steps: [], _clk: { "@": NOW - 50000, "steps$": CF.digest([]), "steps.s1": "~" + userDel + "~" + userAdd } };
+  const forged = steps => ({ id: "t", title: "t", updatedAt: NOW - 10, steps, _clk: { "@": NOW - 10, "steps$": CF.digest(steps), "steps.s1": h(NOW + 3600e3, "atk") } }); // far future: clamped to now
+  const atk = forged([{ id: "s1", secret: "resurrected" }]);
+  for (const m of engines) { assert.deepStrictEqual(m(user, atk).steps, [], "no resurrection"); assert.deepStrictEqual(m(atk, user).steps, [], "either order"); }
+  // a concurrent edit of the version the removal saw wins (evidence = that version's clock)
+  const edit = forged([{ id: "s1", text: "one (edited)" }]); edit._clk["steps.s1"] = h(NOW - 20000, "b") + "+" + userAdd;
+  for (const m of engines) assert.deepStrictEqual(m(user, edit).steps, [{ id: "s1", text: "one (edited)" }], "update-wins for a real edit");
+  // through the devices: a step removed on A, re-added (undo) on A after syncing, wins over B still holding the removal
+  reset(); const A = device("A"), B = device("B");
+  A.edit("tasks", "t", t => { t.steps = [{ id: "s1", text: "one" }, { id: "s2", text: "two" }]; }); A.sync(); B.sync();
+  A.edit("tasks", "t", t => { t.steps = t.steps.filter(s => s.id !== "s1"); }); A.sync(); B.sync();
+  A.edit("tasks", "t", t => { t.steps.unshift({ id: "s1", text: "one" }); });
+  assert.ok(/\+/.test(A.get("tasks", "t")._clk["steps.s1"]), "the re-add names the removal it overrides: " + A.get("tasks", "t")._clk["steps.s1"]);
+  A.sync(); B.sync(); A.sync();
+  for (const D of [A, B]) assert.deepStrictEqual(texts(D.get("tasks", "t").steps), ["one", "two"], D.name + ": the re-added step is back");
+  // two devices: A removes s2 while B (offline) edits it: B's edit wins (CF-02 checks the same with a different order)
+  B.edit("tasks", "t", t => { t.steps[1].text = "two (B)"; }); A.edit("tasks", "t", t => { t.steps = t.steps.filter(s => s.id !== "s2"); });
+  A.sync(); B.sync(); A.sync();
+  for (const D of [A, B]) assert.deepStrictEqual(texts(D.get("tasks", "t").steps), ["one", "two (B)"], D.name);
+  // evidence must be below its clock; anything else is dropped (the entry keeps its clock)
+  const cl = SM.cleanClk({ "@": 5, "steps.a": h(NOW - 9, "x") + "+" + h(NOW, "y"), "steps.b": h(NOW, "x") + "+" + h(NOW - 9, "y"), "steps.c": h(NOW) + "+bad" }, NOW);
+  assert.deepStrictEqual([cl["steps.a"], cl["steps.b"], cl["steps.c"]], [h(NOW - 9, "x"), h(NOW, "x") + "+" + h(NOW - 9, "y"), undefined]);
+  // the bound (CONTRACT.md): a peer that read the removal can name it as evidence; tags stay an add-wins set
+  const informed = forged([{ id: "s1", secret: "x" }]); informed._clk["steps.s1"] = h(NOW, "atk") + "+" + userAdd;
+  assert.strictEqual(engines[0](user, informed).steps.length, 1, "residual: evidence copied from the removal itself is accepted");
 });
 
 console.log(`crdt-fields.test.js: ${n} checks passed`);

@@ -400,7 +400,7 @@ function mergeSnapshots(a, b, opts = {}) {
 const MAX_CLK_KEYS = 1025; // 1024 entries + "@" (vendor/crdt-fields.js MAX_CLK_KEYS)
 /* CRDT step 2 (vendor/crdt-fields.js, app/CONTRACT.md "Nested arrays and block text"): nested arrays and text keep
    per-item / per-block entries in the same map, with strict keys and values:
-     "<field>.<itemId>"   an item clock, or a tombstone "~<hlc>" / "~<hlc>~<hlc>"
+     "<field>.<itemId>"   an item clock "<hlc>" / "<hlc>+<evidence hlc>", or a tombstone "~<hlc>" / "~<hlc>~<hlc>"
      "<field>#<blockId>"  a block "<hlc|0>:<hash>", or a tombstone
      "<field>^"           order clock (an hlc);  "<field>$"  digest ([0-9a-z]{1,16})
    field: [A-Za-z][A-Za-z0-9_]{0,39} (no prototype key), id: [A-Za-z0-9_-]{1,40}. At most MAX_FIELD_ENTRIES entries and
@@ -409,7 +409,7 @@ const MAX_TOMBS = 100, MAX_FIELD_ENTRIES = 602; // vendor/crdt-fields.js MAX_TOM
 const HLC_SRC = "[0-9a-z]{13}[0-9a-z]{1,16}";
 const FAMILY_KEY = /^([A-Za-z][A-Za-z0-9_]{0,39})(?:([.#])([A-Za-z0-9_-]{1,40})|([$^]))$/;
 const FAM_VALUE = {
-  ".": new RegExp(`^(?:${HLC_SRC}|~${HLC_SRC}(?:~${HLC_SRC})?)$`),
+  ".": new RegExp(`^(?:${HLC_SRC}(?:\\+${HLC_SRC})?|~${HLC_SRC}(?:~${HLC_SRC})?)$`),
   "#": new RegExp(`^(?:(?:${HLC_SRC}|0):[0-9a-z]{1,16}|~${HLC_SRC}(?:~${HLC_SRC})?)$`),
   "^": new RegExp(`^${HLC_SRC}$`),
   "$": /^[0-9a-z]{1,16}$/,

@@ -172,10 +172,10 @@ test("per-field clocks: validateSnapshot refuses a malformed _clk; the merge cla
 
 test("CRDT step 2: validateSnapshot checks item and block entries strictly; the merge keeps both devices' checklist ticks", () => {
   const rec = c => ({ tasks: { a: { id: "a", updatedAt: 5, _clk: Object.assign({ "@": 5 }, c) } } });
-  assert.equal(validateSnapshot(rec({ "steps.s1": H(5), "steps.s2": `~${H(5)}~${H(4)}`, "notes#b1": `${H(5)}:abc`, "notes#b2": "0:abc", "steps^": H(5), "steps$": "a1b2" })), null);
+  assert.equal(validateSnapshot(rec({ "steps.s1": H(5), "steps.s3": `${H(5)}+${H(4)}`, "steps.s2": `~${H(5)}~${H(4)}`, "notes#b1": `${H(5)}:abc`, "notes#b2": "0:abc", "steps^": H(5), "steps$": "a1b2" })), null);
   for (const bad of [{ "steps.a b": H(5) }, { "__proto__.x": H(5) }, { "constructor.x": H(5) }, { "steps.__proto__": H(5) }, { "steps.": H(5) }, { "steps$x": "a" }])
     assert.match(validateSnapshot(rec(bad)), /malformed item or block key/, JSON.stringify(bad));
-  for (const bad of [{ "steps.a": "nope" }, { "steps.a": `${H(5)}:abc` }, { "notes#a": H(5) }, { "steps^": "~" + H(5) }, { "steps$": "UPPER" }, { "steps.a": 5 }, { "notes#a": "x".repeat(70) }])
+  for (const bad of [{ "steps.a": "nope" }, { "steps.a": `${H(5)}+x` }, { "steps.a": `${H(5)}+${H(4)}+${H(3)}` }, { "steps.a": `${H(5)}:abc` }, { "notes#a": H(5) }, { "steps^": "~" + H(5) }, { "steps$": "UPPER" }, { "steps.a": 5 }, { "notes#a": "x".repeat(70) }])
     assert.match(validateSnapshot(rec(bad)), /malformed item or block entry/, JSON.stringify(bad));
   const flood = {}; for (let i = 0; i < 101; i++) flood["steps.t" + i] = "~" + H(5);
   assert.match(validateSnapshot(rec(flood)), /more than 100 tombstones for steps/);

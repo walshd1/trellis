@@ -8,7 +8,8 @@
  * Step 1 (lib/sync-merge.js pickRecord) merges two live copies with current clocks field by field; an array field was one
  * register. Here the id-keyed arrays of tasks, projects and pages (FIELDS) merge item by item, with the clocks kept in the
  * same _clk map under extra keys of the field ("family entries"):
- *   "<field>.<itemId>"  an item: its clock (the HLC of the write that added or last changed it), or a tombstone
+ *   "<field>.<itemId>"  an item: its clock (the HLC of the write that added or last changed it), for id arrays optionally
+ *                       "+" its evidence (the clock of the version it was made from; joinKey), or a tombstone
  *                       "~<del>" / "~<del>~<seen>" (del: the HLC of the removal; seen: the clock of the version removed)
  *   "<field>^"          the order clock: the HLC of the last write that changed the relative order of kept items
  *   "<field>$"          digest: a hash of the value these entries describe (see "described" below)
@@ -27,7 +28,8 @@
  * Merge of one item (both copies' entries joined; the result never depends on argument order):
  *   live clock c = the higher of the two copies' clocks for it ("" for an item without one); tombstone = (max del, max seen);
  *   the item is kept iff some copy has it and c > seen, i.e. a removal only removes the version it saw: a concurrent add or
- *   edit (whose clock the remover never saw) wins (add-wins / update-wins); the content comes from the copy with the higher
+ *   edit (whose clock the remover never saw) wins (add-wins / update-wins); items of id arrays need their evidence to be at
+ *   least seen instead (red team R5-03: a bare fresh clock does not undo a removal); the content comes from the copy with the higher
  *   clock (equal clocks: the step-1 tie rule, newer operation time, then larger JSON).
  *   Order: the kept items in the order of the copy with the higher order clock (tie: the step-1 tie rule), each item only
  *   the other copy has inserted after its nearest predecessor there.
@@ -64,6 +66,8 @@ const TrellisCrdtFields = (() => {
   const HLC = "[0-9a-z]{13}[0-9a-z]{1,16}";
   const HLC_RE = new RegExp("^" + HLC + "$");
   const TOMB_RE = new RegExp("^~(" + HLC + ")(?:~(" + HLC + "))?$");
+  /** An item entry: its clock, then "+" and its evidence (red team R5-03: see joinKey). */
+  const LIVE_RE = new RegExp("^(" + HLC + ")(?:\\+(" + HLC + "))?$");
   const BLOCK_RE = new RegExp("^(" + HLC + "|0):([0-9a-z]{1,16})$");
   const DIGEST_RE = /^[0-9a-z]{1,16}$/;
   const FAMILY_RE = /^([A-Za-z][A-Za-z0-9_]{0,39})(?:([.#])([A-Za-z0-9_-]{1,40})|([$^]))$/;
@@ -113,7 +117,8 @@ const TrellisCrdtFields = (() => {
     if (typeof v !== "string" || v.length > 64) return undefined;
     if (p.t === "$") return DIGEST_RE.test(v) ? v : undefined;
     if (v[0] === "~") { if (p.t !== "." && p.t !== "#") return undefined; const m = TOMB_RE.exec(v); return m ? fmtTomb(clamp(m[1]), m[2] ? clamp(m[2]) : "") : undefined; }
-    if (p.t === "^" || p.t === ".") return HLC_RE.test(v) ? clamp(v) : undefined;
+    if (p.t === "^") return HLC_RE.test(v) ? clamp(v) : undefined;
+    if (p.t === ".") { const l = LIVE_RE.exec(v); if (!l) return undefined; const c = clamp(l[1]), e = l[2] ? clamp(l[2]) : ""; return e && e < c ? c + "+" + e : c; } // evidence below the clock
     const m = BLOCK_RE.exec(v); return m ? (m[1] === "0" ? "0" : clamp(m[1])) + ":" + m[2] : undefined;
   }
   /** Bounds on untrusted family entries (lib/sync-merge.js cleanClk, after each entry was cleaned): a field with more
@@ -138,12 +143,12 @@ const TrellisCrdtFields = (() => {
   /** Every HLC inside a _clk value (for the device clock to receive). @param {any} v @returns {string[]} */
   function clocksIn(v) {
     if (typeof v !== "string") return [];
-    if (HLC_RE.test(v)) return [v];
+    const l = LIVE_RE.exec(v); if (l) return l[2] ? [l[1], l[2]] : [l[1]];
     const m = TOMB_RE.exec(v); if (m) return m[2] ? [m[1], m[2]] : [m[1]];
     const b = BLOCK_RE.exec(v); return b && b[1] !== "0" ? [b[1]] : [];
   }
 
-  /** @typedef {{live: Map<string, string>, tombs: Map<string, {d: string, s: string}>}} Entries */
+  /** @typedef {{live: Map<string, string>, tombs: Map<string, {d: string, s: string}>, ev: Map<string, string>}} Entries */
   /** @typedef {{i: Entries, b: Entries & {hash: Map<string, string>}, digest: string, order: string, keys: string[]}} Group */
   /** _clk → Map field → its family entries. @param {any} clk @returns {Map<string, Group>} */
   function groups(clk) {
@@ -151,14 +156,14 @@ const TrellisCrdtFields = (() => {
     for (const k of Object.keys(clk)) {
       const p = parseKey(k); if (!p) continue;
       let g = out.get(p.f);
-      if (!g) out.set(p.f, (g = { i: { live: new Map(), tombs: new Map() }, b: { live: new Map(), tombs: new Map(), hash: new Map() }, digest: "", order: "", keys: [] }));
+      if (!g) out.set(p.f, (g = { i: { live: new Map(), tombs: new Map(), ev: new Map() }, b: { live: new Map(), tombs: new Map(), ev: new Map(), hash: new Map() }, digest: "", order: "", keys: [] }));
       g.keys.push(k);
       const v = clk[k]; if (typeof v !== "string") continue;
       if (p.t === "$") { g.digest = v; continue; }
       if (p.t === "^") { if (HLC_RE.test(v)) g.order = v; continue; }
       const e = p.t === "." ? g.i : g.b;
       if (v[0] === "~") { const m = TOMB_RE.exec(v); if (m) e.tombs.set(p.id, { d: m[1], s: m[2] || "" }); }
-      else if (p.t === "." && HLC_RE.test(v)) e.live.set(p.id, v);
+      else if (p.t === ".") { const l = LIVE_RE.exec(v); if (l) { e.live.set(p.id, l[1]); if (l[2] && l[2] < l[1]) e.ev.set(p.id, l[2]); } }
       else if (p.t === "#") { const m = BLOCK_RE.exec(v); if (m) { g.b.live.set(p.id, m[1] === "0" ? "" : m[1]); g.b.hash.set(p.id, m[2]); } }
     }
     return out;
@@ -175,7 +180,7 @@ const TrellisCrdtFields = (() => {
     if (kind === "id") { const id = idOf(it); return id === null ? null : idKey(id); }
     return "v" + hash(typeof it === "string" ? it : stable(it));
   }
-  /** @typedef {{keys: string[], items: Map<string, any>, vals: Map<string, string>, live: Map<string, string>, tombs: Map<string, {d: string, s: string}>, order: string}} State */
+  /** @typedef {{keys: string[], items: Map<string, any>, vals: Map<string, string>, live: Map<string, string>, ev: Map<string, string>, tombs: Map<string, {d: string, s: string}>, order: string}} State */
   /** A copy's tombstones without those of items its value holds (R5-01: within one copy the value outranks a tombstone for
    * an item it holds, which no stamp writes; the merge must not read it as "removed").
    * @param {Map<string, {d: string, s: string}>} tombs @param {string[]} keys */
@@ -188,7 +193,7 @@ const TrellisCrdtFields = (() => {
     if (!Array.isArray(arr) || arr.length > MAX_ITEMS) return null;
     const keys = [], items = new Map(), vals = new Map();
     for (const it of arr) { const k = keyOf(kind, it); if (k === null || items.has(k)) return null; keys.push(k); items.set(k, it); vals.set(k, J(it)); }
-    return { keys, items, vals, live: g ? g.i.live : new Map(), tombs: g ? ownTombs(g.i.tombs, keys) : new Map(), order: g ? g.order : "" };
+    return { keys, items, vals, live: g ? g.i.live : new Map(), ev: g ? g.i.ev : new Map(), tombs: g ? ownTombs(g.i.tombs, keys) : new Map(), order: g ? g.order : "" };
   }
   /** The keys a value holds for a family field: item keys (id / set arrays) or the ids of explicit " ^id" blocks (text: any
    * other block takes an id no tombstone has), null when the value is not of the field's type.
@@ -246,8 +251,19 @@ const TrellisCrdtFields = (() => {
     }
     return o || entries;
   }
-  /** One key's merged state. @param {string} k @param {State} sx @param {State} sy @param {(a: string, b: string) => "x" | "y"} side */
-  function joinKey(k, sx, sy, side) {
+  /**
+   * One key's merged state. Kept iff some copy holds the item and no removal outranks it:
+   *   blocks and set items (tags …): its clock c is above the removal's seen (add-wins / update-wins: a removal only removes
+   *   the version it saw);
+   *   items of id arrays (strict; red team R5-03): its evidence is at least the removal's seen. An item's evidence e is the
+   *   clock of the version it was made from (an edit: the previous version's clock; a re-add over a removal its device
+   *   knew: that removal's clock; a fresh add: ""; none at all for an item without a clock), carried as "<c>+<e>". A
+   *   concurrent edit of the version a removal saw (or of a later one) still wins, but a copy that just shows the item with
+   *   a fresh clock (a clock clamped to "now" is no evidence) does not bring back an item the removal took. Joined as the
+   *   maximum over the copies that hold the item, so the rule is one comparison of two joins (order independent).
+   * @param {string} k @param {State} sx @param {State} sy @param {(a: string, b: string) => "x" | "y"} side @param {boolean} strict
+   */
+  function joinKey(k, sx, sy, side, strict) {
     const px = sx.items.has(k), py = sy.items.has(k);
     const tx = sx.tombs.get(k), ty = sy.tombs.get(k);
     const tomb = tx && ty ? { d: maxS(tx.d, ty.d), s: maxS(tx.s, ty.s) } : tx || ty || null;
@@ -257,8 +273,10 @@ const TrellisCrdtFields = (() => {
       from = cx !== cy ? (cx > cy ? "x" : "y") : sx.vals.get(k) === sy.vals.get(k) ? "x" : side(sx.vals.get(k), sy.vals.get(k));
       c = from === "x" ? cx : cy;
     } else if (px) { from = "x"; c = sx.live.get(k) || ""; } else if (py) { from = "y"; c = sy.live.get(k) || ""; }
-    const keep = from !== null && (!tomb || c > tomb.s);
-    return { keep, from, c, tomb: keep ? null : tomb };
+    /** @type {string | null} */ let e = null; // the strongest evidence of a copy holding the item with a clock (null: none)
+    if (strict) for (const [p, st] of /** @type {[boolean, State][]} */ ([[px, sx], [py, sy]])) if (p && st.live.has(k)) { const v = st.ev.get(k) || ""; if (e === null || v > e) e = v; }
+    const keep = from !== null && (!tomb || (strict ? e !== null && e >= tomb.s : c > tomb.s));
+    return { keep, from, c, e: e || "", tomb: keep ? null : tomb };
   }
   /** Kept keys in the base copy's order, the other copy's own keys after their nearest kept predecessor there.
    * @param {string[]} kx @param {string[]} ky @param {Map<string, any>} keep @param {boolean} baseIsX */
@@ -277,12 +295,12 @@ const TrellisCrdtFields = (() => {
     chain(FRONT); for (const k of base) { res.push(k); chain(k); }
     return res;
   }
-  /** Join two described states. @param {string} prefix "<field>." @param {State} sx @param {State} sy @param {(a: string, b: string) => "x" | "y"} side @param {string} jx @param {string} jy */
-  function mergeStates(prefix, sx, sy, side, jx, jy) {
+  /** Join two described states. @param {string} prefix "<field>." @param {State} sx @param {State} sy @param {(a: string, b: string) => "x" | "y"} side @param {string} jx @param {string} jy @param {boolean} [strict] id-array items (joinKey) */
+  function mergeStates(prefix, sx, sy, side, jx, jy, strict = false) {
     const all = new Set([...sx.keys, ...sy.keys, ...sx.tombs.keys(), ...sy.tombs.keys()]);
-    /** @type {Map<string, {from: "x" | "y", c: string}>} */ const keep = new Map(); /** @type {[string, {d: string, s: string}][]} */ const tombs = [];
+    /** @type {Map<string, {from: "x" | "y", c: string, e: string}>} */ const keep = new Map(); /** @type {[string, {d: string, s: string}][]} */ const tombs = [];
     /** @type {Record<string, string>} */ const entries = {};
-    all.forEach(k => { const r = joinKey(k, sx, sy, side); if (r.keep && r.from) keep.set(k, { from: r.from, c: r.c }); else if (r.tomb) tombs.push([k, r.tomb]); });
+    all.forEach(k => { const r = joinKey(k, sx, sy, side, strict); if (r.keep && r.from) keep.set(k, { from: r.from, c: r.c, e: r.e }); else if (r.tomb) tombs.push([k, r.tomb]); });
     tombs.sort((a, b) => (a[1].d < b[1].d ? 1 : a[1].d > b[1].d ? -1 : a[0] < b[0] ? -1 : 1)).slice(0, MAX_TOMBS).forEach(([k, t]) => { entries[prefix + k] = fmtTomb(t.d, t.s); });
     const baseIsX = sx.order !== sy.order ? sx.order > sy.order : side(jx, jy) === "x";
     return { keys: orderMerge(sx.keys, sy.keys, keep, baseIsX), keep, entries, order: maxS(sx.order, sy.order) };
@@ -299,8 +317,8 @@ const TrellisCrdtFields = (() => {
   /** @param {string} f @param {string} kind @param {any} vx @param {any} vy @param {Group | undefined} ex @param {Group | undefined} ey @param {(a: string, b: string) => "x" | "y"} side */
   function mergeArray(f, kind, vx, vy, ex, ey, side) {
     const sx = arrayState(kind, vx, ex), sy = arrayState(kind, vy, ey); if (!sx || !sy) return null;
-    const r = mergeStates(f + ".", sx, sy, side, J(vx), J(vy));
-    const value = r.keys.map(k => { const w = /** @type {{from: "x" | "y", c: string}} */ (r.keep.get(k)); if (w.c) r.entries[f + "." + k] = w.c; return (w.from === "x" ? sx : sy).items.get(k); });
+    const r = mergeStates(f + ".", sx, sy, side, J(vx), J(vy), kind === "id");
+    const value = r.keys.map(k => { const w = /** @type {{from: "x" | "y", c: string, e: string}} */ (r.keep.get(k)); if (w.c) r.entries[f + "." + k] = w.e && w.e < w.c ? w.c + "+" + w.e : w.c; return (w.from === "x" ? sx : sy).items.get(k); });
     return finish(f, value, r.entries, r.order);
   }
   /** Order clock and digest of a merged value. @param {string} f @param {any} value @param {Record<string, string>} entries @param {string} order */
@@ -332,7 +350,7 @@ const TrellisCrdtFields = (() => {
       if (items.has(id)) return null;
       keys.push(id); items.set(id, { id, md: u.md, sep: u.sep, explicit: u.explicit, h }); vals.set(id, u.md);
     }
-    return { keys, items, vals, live: e ? e.live : new Map(), tombs: e ? ownTombs(e.tombs, keys) : new Map(), order: g ? g.order : "" };
+    return { keys, items, vals, live: e ? e.live : new Map(), ev: new Map(), tombs: e ? ownTombs(e.tombs, keys) : new Map(), order: g ? g.order : "" };
   }
   /** @param {string} f @param {string} vx @param {string} vy @param {Group | undefined} ex @param {Group | undefined} ey @param {(a: string, b: string) => "x" | "y"} side */
   function mergeText(f, vx, vy, ex, ey, side) {
@@ -417,11 +435,16 @@ const TrellisCrdtFields = (() => {
     const ns = arrayState(kind, val, null);
     if (!ns) { dropFamily(clk, g); return; }
     const ps = arrayState(kind, pa, null) || arrayState(kind, [], null);
-    const oldLive = g ? g.i.live : new Map();
-    /** @type {Map<string, string>} */ const live = new Map(); const tombs = new Map(g ? g.i.tombs : []);
+    const oldLive = g ? g.i.live : new Map(), oldEv = g ? g.i.ev : new Map();
+    /** @type {Map<string, string>} */ const live = new Map(); /** @type {Map<string, string>} */ const ev = new Map(); const tombs = new Map(g ? g.i.tombs : []);
     ns.keys.forEach(k => {
       const changed = !ps.vals.has(k) || ps.vals.get(k) !== ns.vals.get(k);
-      if (changed || mode === "claim") live.set(k, hlc); else if (mode === "diff" && oldLive.has(k)) live.set(k, /** @type {string} */ (oldLive.get(k)));
+      if (changed || mode === "claim") {
+        live.set(k, hlc);
+        // evidence (joinKey, id arrays): an edit names the version it changed, a re-add the removal it overrides
+        const t = tombs.get(k); const e = kind !== "id" ? "" : ps.items.has(k) ? oldLive.get(k) || "" : t ? t.d : "";
+        if (e) ev.set(k, e);
+      } else if (mode === "diff" && oldLive.has(k)) { live.set(k, /** @type {string} */ (oldLive.get(k))); if (oldEv.has(k)) ev.set(k, /** @type {string} */ (oldEv.get(k))); }
       tombs.delete(k);
     });
     ps.keys.forEach(k => { if (!ns.items.has(k)) tombs.set(k, { d: hlc, s: oldLive.get(k) || "" }); });
@@ -429,7 +452,7 @@ const TrellisCrdtFields = (() => {
     const order = mode === "claim" || kept.join("\u0000") !== now2.join("\u0000") ? hlc : g ? g.order : "";
     dropFamily(clk, g);
     /** @type {Record<string, string>} */ const entries = {};
-    live.forEach((c, k) => { entries[f + "." + k] = c; });
+    live.forEach((c, k) => { const e = ev.get(k); entries[f + "." + k] = e && e < c ? c + "+" + e : c; });
     gcTombs(tombs, o.now).forEach(([k, t]) => { entries[f + "." + k] = fmtTomb(t.d, t.s); });
     finish(f, val, entries, order);
     if (Object.keys(entries).length > MAX_FIELD_ENTRIES) return; // too many: the field merges as one value
