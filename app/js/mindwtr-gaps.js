@@ -72,7 +72,7 @@
     if (!S.ready) return null;
     const list = recList(); const last = list[list.length - 1];
     if (last && last.label === label && Date.now() - last.at < 3000) return last; // one snapshot per action
-    const snap = { id: newId(), at: Date.now(), label: String(label || "Snapshot"), counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(allWorkspacesData()), data: clone({ tasks: S.tasks, projects: S.projects, pages: S.pages || {}, settings: S.settings }) }; // clone (JSON) keeps every workspace (and document pages, wave 9)
+    const snap = { id: newId(), at: Date.now(), label: String(label || "Snapshot"), counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(allWorkspacesData()), data: clone(Store.snapshot()) }; // every workspace (js/store.js canonical maps) and document pages (wave 9)
     list.push(snap); recSave(list); dlog("info", "Recovery snapshot: " + snap.label);
     return snap;
   }

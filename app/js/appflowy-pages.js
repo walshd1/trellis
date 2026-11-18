@@ -40,9 +40,9 @@ const AppflowyPages = (() => {
      1. DATA
      ====================================================================== */
   const w9p = () => (window.W9P && typeof W9P.flush === "function" ? W9P : null);
-  const map = () => { if (w9p()) W9P.migrateIfNeeded(); if (!S.pages || typeof S.pages !== "object") Store.replaceAll({ pages: {} }); return S.pages; }; // wave 9: S.pages (js/wave9-pages.js)
+  const map = () => { if (w9p()) W9P.migrateIfNeeded(); return Store.all("pages"); }; // wave 9: every workspace's pages (js/store.js canonical map; S.pages is the open workspace's view)
   const ensureMap = map;
-  const vals = () => (typeof ownRecords === "function" ? ownRecords(map()) : Object.values(map())); // every workspace (others' pages are non-enumerable)
+  const vals = () => Object.values(map()); // every workspace
   const get = id => (id && Object.prototype.hasOwnProperty.call(map(), id) ? map()[id] : null);
   const OW = () => (typeof OrgWs !== "undefined" && OrgWs && typeof OrgWs.active === "function" ? OrgWs : null);
   const multiWs = () => { const o = OW(); return !!(o && o.multi()); };
@@ -64,7 +64,7 @@ const AppflowyPages = (() => {
   const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 400); };
   const touch = p => { p.updatedAt = Math.max(Date.now(), (p.updatedAt || 0) + 1); };
   /** Copy-on-write so the settings map always holds fresh objects (sync hashes compare JSON, so in place would also work). */
-  function put(p, soon) { const m = ensureMap(); touch(p); m[p.id] = p; if (soon) { persistSoon(); if (typeof renderSide === "function") sideSoon(); } else persistNow(); return p; }
+  function put(p, soon) { ensureMap(); touch(p); Store.place("pages", p); if (soon) { persistSoon(); if (typeof renderSide === "function") sideSoon(); } else persistNow(); return p; }
   const sideSoon = (() => { let t = null; return () => { clearTimeout(t); t = setTimeout(() => { try { renderSide(); } catch (e) {} }, 250); }; })();
 
   function create(f = {}) {

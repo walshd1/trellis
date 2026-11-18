@@ -47,8 +47,8 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     ok(await ev(() => Object.values(S.tasks).every(t => t.workspaceId && t.workspaceId !== "default") && S.settings.areas.every(a => a.workspaceId === OrgWs.active())), "new tasks and areas carry workspaceId");
     ok(await ev(() => /Inbox at work/.test(document.querySelector("#viewBody").innerText) || (go("inbox"), true)), "work inbox");
     await go("inbox"); ok(/Inbox at work/.test(await p.locator("#viewBody").innerText()) && !/Home chore/.test(await p.locator("#viewBody").innerText()), "Inbox shows only Work");
-    const stored = await ev(() => { const j = JSON.parse(JSON.stringify({ tasks: S.tasks, projects: S.projects, areas: S.settings.areas })); return [Object.keys(j.tasks).length, Object.keys(j.projects).length, j.areas.length]; });
-    ok(JSON.stringify(stored) === "[3,2,2]", "storage JSON keeps every workspace: " + stored);
+    const stored = await ev(() => { const j = JSON.parse(JSON.stringify({ tasks: Store.state().tasks, projects: Store.state().projects, areas: S.settings.areas })); return [Object.keys(j.tasks).length, Object.keys(j.projects).length, j.areas.length]; });
+    ok(JSON.stringify(stored) === "[3,2,2]", "storage state (Store.state()) keeps every workspace: " + stored);
     await reload();
     ok(await ev(() => OrgWs.active()) === wid, "the open workspace is remembered after a reload");
     ok(JSON.stringify(await titles(ev)) === JSON.stringify(["Inbox at work", "Write brief"]), "after reload still only Work tasks");
@@ -63,7 +63,7 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     await go("project-" + gid);
     await p.selectOption('.ox-move-ws select[data-kind="project"]', wid); await wait(300);
     ok(await ev(() => !/^project-/.test(S.route) && !Object.values(S.projects).some(x => x.name === "Garden")), "moved away: the page closes and Garden leaves Personal");
-    ok(await ev(w => { const t = Object.values(JSON.parse(JSON.stringify(S.tasks))).find(x => x.title === "Prune roses"); return t.workspaceId === w; }, wid), "its task moved too");
+    ok(await ev(w => { const t = Object.values(Store.snapshot().tasks).find(x => x.title === "Prune roses"); return t.workspaceId === w; }, wid), "its task moved too");
   });
 
   /* OX-S02 Workspaces with sync: snapshots carry every workspace; a remote task for a hidden workspace stays hidden; a

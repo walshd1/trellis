@@ -95,7 +95,7 @@ ok("ST-07 deletes, settings and stats", Store => {
 });
 
 ok("ST-08 put (a save): interceptors, then updatedAt and placing in the bound state, then listeners by priority", Store => {
-  const S = { tasks: {}, projects: {} }; Store.bind(() => S);
+  const S = {}; Store.bind(() => S); Store.expose(S);
   const seen = [];
   Store.intercept(op => { seen.push("intercept:" + (op.id in S.tasks ? "placed" : "new")); op.rec.stamped = true; });
   Store.on("change", cs => seen.push("persist:" + cs.ops[0].touch), Store.PRIO.PERSIST);
@@ -109,12 +109,14 @@ ok("ST-08 put (a save): interceptors, then updatedAt and placing in the bound st
   assert.deepStrictEqual(seen, ["intercept:new", "persist:false", "render"]);
   assert.strictEqual(u.updatedAt, 1); assert.ok(!("b" in S.tasks));
   Store.put("settings", { theme: "x" }); assert.ok(!("settings" in S), "settings are not placed");
+  assert.strictEqual(Store.get("tasks", "a"), t); assert.ok(Store.has("tasks", "a") && !Store.has("tasks", "b"));
   assert.strictEqual(Store.stats.puts, 3);
 });
 
-ok("ST-09 delete: not placed, not touched; Store.note ops are marked stored", Store => {
-  const S = { tasks: {} }; Store.bind(() => S);
+ok("ST-09 delete: dropped from the state, not touched; Store.note ops are marked stored", Store => {
+  const S = {}; Store.bind(() => S); Store.expose(S);
   const got = []; Store.on("change", cs => got.push(cs.ops[0]));
+  Store.place("tasks", { id: "z" }); assert.ok("z" in S.tasks);
   Store.delete("tasks", { id: "z", deletedAt: 5 });
   Store.note({ coll: "tasks", id: "y" });
   assert.strictEqual(got[0].kind, "delete"); assert.strictEqual(got[0].touch, false); assert.ok(!("z" in S.tasks));
@@ -131,7 +133,7 @@ ok("ST-10 a PERSIST listener that throws stops the change set and reaches the wr
 });
 
 ok("ST-11 place / put {place}: placed without a write or without updatedAt (step 1.7)", Store => {
-  const S = { tasks: {} }; Store.bind(() => S);
+  const S = {}; Store.bind(() => S); Store.expose(S);
   const got = []; Store.on("change", cs => got.push(cs.ops[0]));
   const a = { id: "a", updatedAt: 1 }; Store.place("tasks", a);
   assert.strictEqual(S.tasks.a, a); assert.strictEqual(got.length, 0, "place writes nothing");
@@ -140,7 +142,7 @@ ok("ST-11 place / put {place}: placed without a write or without updatedAt (step
 });
 
 ok("ST-12 replaceAll: collections replaced, interceptors see kind replace, one change set of stored ops (step 1.7)", Store => {
-  const S = { tasks: { old: {} }, projects: {}, pages: {}, settings: { a: 1 } }; Store.bind(() => S);
+  const S = { settings: { a: 1 } }; Store.bind(() => S); Store.expose(S); Store.place("tasks", { id: "old" });
   const seen = [], got = [];
   Store.intercept(op => seen.push(op.kind + ":" + op.coll));
   Store.on("change", cs => got.push(cs));
@@ -151,6 +153,53 @@ ok("ST-12 replaceAll: collections replaced, interceptors see kind replace, one c
   assert.strictEqual(got.length, 1); assert.strictEqual(got[0].origin, "restore");
   assert.deepStrictEqual(got[0].ops.map(o => [o.coll, o.kind, o.stored, o.id]), [["settings", "replace", true, undefined], ["tasks", "replace", true, undefined]]);
   assert.strictEqual(Store.stats.replaces, 2);
+});
+
+ok("ST-13 views (step 1.5): a filter lists the visible records; lookups by id, state() and snapshot() see every record", Store => {
+  const S = { settings: {} }; Store.bind(() => S); Store.expose(S);
+  const a = { id: "a", ws: "home" }, b = { id: "b", ws: "work" };
+  Store.place("tasks", a); Store.place("tasks", b);
+  assert.strictEqual(S.tasks, Store.all("tasks"), "no filter: the view is the canonical map");
+  Store.setView((coll, r) => r.ws === "home");
+  assert.deepStrictEqual(Object.keys(S.tasks), ["a"]); assert.strictEqual(S.tasks.b, b, "a hidden record is found by id");
+  assert.ok("b" in S.tasks && !Object.prototype.hasOwnProperty.call(S.tasks, "b"));
+  assert.deepStrictEqual(Object.keys(JSON.parse(JSON.stringify(S.tasks))), ["a"], "no toJSON: JSON of the view is the view");
+  assert.deepStrictEqual(Object.keys(Store.state().tasks).sort(), ["a", "b"]); assert.deepStrictEqual(Object.keys(Store.snapshot().tasks).sort(), ["a", "b"]);
+  assert.notStrictEqual(Store.snapshot().tasks, Store.all("tasks"), "snapshot copies");
+  // writes keep the view current: a save, a put of a record whose workspace changed, a delete
+  const c = { id: "c", ws: "work" }; Store.put("tasks", c); assert.deepStrictEqual(Object.keys(S.tasks), ["a"]);
+  b.ws = "home"; Store.put("tasks", b, { touch: false }); assert.deepStrictEqual(Object.keys(S.tasks).sort(), ["a", "b"]);
+  Store.delete("tasks", { id: "a", deletedAt: 1 }); assert.ok(!("a" in S.tasks) && !Store.has("tasks", "a"));
+  // replaceAll rebuilds; assigning a view back changes nothing; ownRecords-style lookups find the collection
+  const v = S.tasks; assert.strictEqual(Store.collOf(v), "tasks"); S.tasks = v; assert.ok(Store.has("tasks", "c"), "a view handed back is not a replace");
+  S.tasks = { x: { id: "x", ws: "home" }, y: { id: "y", ws: "work" } };
+  assert.deepStrictEqual(Object.keys(S.tasks), ["x"]); assert.deepStrictEqual(Store.records("tasks").map(r => r.id).sort(), ["x", "y"]);
+  Store.setView(null); assert.strictEqual(S.tasks, Store.all("tasks"));
+});
+
+ok("ST-14 withView: null = every record; a per-collection filter narrows the current view to a plain object; saves land in the state", Store => {
+  const S = { settings: {} }; Store.bind(() => S); Store.expose(S);
+  ["a", "b", "c"].forEach((id, i) => Store.place("tasks", { id, ws: i < 2 ? "home" : "work" })); Store.place("projects", { id: "p", ws: "work" });
+  Store.setView((coll, r) => r.ws === "home");
+  const projView = S.projects;
+  Store.withView(null, () => { assert.deepStrictEqual(Object.keys(S.tasks).sort(), ["a", "b", "c"]); assert.strictEqual(S.tasks, Store.all("tasks")); });
+  const r = Store.withView({ tasks: t => t.id !== "b" }, () => {
+    assert.deepStrictEqual(Object.keys(S.tasks), ["a"]); assert.strictEqual(S.tasks.c, undefined, "a narrowed view is a plain object");
+    assert.strictEqual(S.projects, projView, "collections without a filter keep their view");
+    const d = { id: "d", ws: "home" }; Store.put("tasks", d); assert.ok("d" in S.tasks, "a save shows in the narrowed view when it passes");
+    Store.withView(null, () => assert.ok(Object.keys(S.tasks).includes("c")));
+    return 7;
+  });
+  assert.strictEqual(r, 7); assert.deepStrictEqual(Object.keys(S.tasks).sort(), ["a", "b", "d"], "the view is back, with the save");
+  assert.throws(() => Store.withView(null, () => { throw new Error("x"); }), /x/); assert.deepStrictEqual(Object.keys(S.tasks).sort(), ["a", "b", "d"]);
+});
+
+ok("ST-15 replace interceptors may add records before the collection is replaced", Store => {
+  const S = { settings: {} }; Store.bind(() => S); Store.expose(S);
+  Store.place("tasks", { id: "keep", ws: "work" });
+  Store.intercept(op => { if (op.kind === "replace" && op.coll === "tasks") { const prev = Store.all("tasks"); Object.keys(prev).forEach(k => { if (!(k in op.rec)) op.rec[k] = prev[k]; }); } });
+  Store.replaceAll({ tasks: { n: { id: "n" } } });
+  assert.deepStrictEqual(Object.keys(S.tasks).sort(), ["keep", "n"]);
 });
 
 console.log(`store.test.js: ${n} checks passed`);

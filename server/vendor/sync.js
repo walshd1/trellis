@@ -878,8 +878,8 @@ function defaultDeviceName() {
   return /Android/i.test(ua) ? "Android browser" : /iPhone|iPad/i.test(ua) ? "iOS browser" : /Mac/i.test(ua) ? "Mac browser" : /Windows/i.test(ua) ? "Windows browser" : "Browser";
 }
 /** Write a merged snapshot into the live state and storage without bumping updatedAt. Returns the apply plan. */
-/** Live state for sync: every workspace's records (js/org-extra.js keeps other workspaces' records hidden in S). */
-function syncLiveState() { return typeof wsFullState === "function" ? wsFullState() : { tasks: S.tasks, projects: S.projects, pages: S.pages || {}, settings: S.settings }; }
+/** Live state for sync: every workspace's records (js/store.js Store.snapshot(); js/org-extra.js adds every workspace's areas). */
+function syncLiveState() { return typeof wsFullState === "function" ? wsFullState() : Store.snapshot(); }
 function applySnapshot(snapshot, base) { return Store.withOrigin("remote", () => applySnapshotNow(snapshot, base)); } // writes are "remote" (js/store.js)
 function applySnapshotNow(snapshot, base) {
   const TS0 = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
@@ -889,7 +889,6 @@ function applySnapshotNow(snapshot, base) {
   plan.putProjects.forEach(p => placeRecord("projects", p));
   plan.delProjects.forEach(([id, ts]) => { delete S.projects[id]; persistProject({ id, deletedAt: ts }, true); });
   if (typeof persistPage === "function") { // document pages (js/wave9-pages.js)
-    if (!S.pages) Store.replaceAll({ pages: {} });
     plan.putPages.forEach(g => placeRecord("pages", g));
     plan.delPages.forEach(([id, ts]) => { delete S.pages[id]; persistPage({ id, deletedAt: ts }, true); });
   }

@@ -652,7 +652,7 @@ const TrellisPlatform = (() => {
   function buildSnap() {
     const fn = syncFn("buildSnapshot") ? (has("buildSnapshot") ? W.buildSnapshot : null) : null; // the browser glue in sync.js takes no arguments
     let s = fn ? fn() : null;
-    if (!s || !s.tasks) s = { format: "trellis-sync", version: 1, tasks: JSON.parse(JSON.stringify(S.tasks)), projects: JSON.parse(JSON.stringify(S.projects)), settings: S.settings, tombstones: {} }; // JSON keeps every workspace
+    if (!s || !s.tasks) s = { format: "trellis-sync", version: 1, tasks: JSON.parse(JSON.stringify(Store.all("tasks"))), projects: JSON.parse(JSON.stringify(Store.all("projects"))), settings: S.settings, tombstones: {} }; // every workspace (js/store.js)
     return Object.assign({ format: "trellis-sync", version: 1, deviceName: deviceName(), savedAt: Date.now() }, s, { deviceId: s.deviceId || deviceId() });
   }
   function applySnap(snap) {

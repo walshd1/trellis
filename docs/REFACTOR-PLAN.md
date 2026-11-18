@@ -38,7 +38,7 @@
 - Settings: 184 direct `S.settings.k = v` writes in 36 files, plus 9 nested writes, then `saveSettings()`.
 - Direct collection writes: `S.tasks[id] =` 15 times, `S.projects[id] =` 8, `S.pages[id] =` 1. `delete S.…` appears 24 times.
 - Whole-collection replacement happens at 31 sites: restore (`io-extra.js:1098`, `ui-flows.js:1110`, `mindwtr-gaps.js:85`), the sandbox (`wave5-big.js:366`) and load/subscribe in `core.js`.
-- **`S.tasks` is temporarily swapped for a filtered "view"** while rendering, at `org-extra.js:666` and `:709` and `ui-plane.js:800`.
+- **`S.tasks` is temporarily swapped for a filtered "view"** while rendering, at `org-extra.js:666` and `:709` and `ui-plane.js:800` (step 1.5: `Store.withView`).
 - **Workspaces hide records by making them non-enumerable inside `S.tasks`/`S.projects`/`S.pages`**, plus a custom `toJSON` (`org-extra.js:195-215`: `setVis`, `ensureToJSON`, `wsFullState`). Lists see only the active workspace; lookups by id, storage and sync see everything. This is the most CRDT-hostile piece in the codebase.
 - Pages are edited in place and flushed by a JSON diff (`W9P.flush`), with block-level merge (`TrellisSync.stampPageBlocks` / `mergePageBodies`).
 - UI state: 227 `S.ui.* =` writes. These are per-device and ephemeral.
@@ -182,6 +182,42 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
       from events must cope with nested change sets and with `Store.batch` placing records before it stores them.
     - The sync snapshot (`syncLiveState` → `wsFullState`) is still wrapped by wave9-pages (flush pages first) and
       wave5-big (isolated workspaces); `Store.snapshot({allWorkspaces})` has to keep both behaviours.
+  - **Done (after 1.7).** js/store.js holds the canonical maps of every workspace's tasks, projects and pages;
+    `S.tasks` / `S.projects` / `S.pages` are accessors (`Store.expose(S)`) for `Store.view(coll)`. Without a filter the
+    view *is* the canonical map (one workspace: no copy, no cost). With `Store.setView(filter)` (org-extra: the open
+    workspace, set again on a switch and after any settings write or replaced settings object) the view is an object
+    whose own enumerable properties are exactly the visible records and whose **prototype is the canonical map**. That
+    is the one deviation from "plain derived objects": `S.tasks[id]` / `id in S.tasks` still find a record of any
+    workspace (868 `S.tasks|projects|pages[...]` sites; reminders, timers, deep links, `copiedFrom`, sync and
+    platform merges, `revealTask` rely on it), with no non-enumerable properties and no `toJSON`. The Store keeps the
+    views current on every write: placing (saves, `place`), a put of a record already in the state (persist*: its
+    workspace may have changed), deletes (`Store.delete` now drops the record from the state), `replaceAll`.
+    - Deleted: `setVis`, `fullJSON` / `ensureToJSON`, `adoptColl` / `normColl` / `everHidden`, the visibility listener
+      and the per-render visibility pass (`normalizeAll` now does areas plus an O(1) filter check).
+    - `adoptColl` became a replace interceptor (a replaced collection holding only the open workspace's records keeps the
+      other workspaces' ones); `stampNew` asks `Store.has` (the canonical map) instead of `own(S.tasks, id)`.
+    - `wsFullState()` = `Store.snapshot()` + every workspace's areas; `syncLiveState()` falls back to `Store.snapshot()`.
+      The wave9-pages flush-first and wave5-big isolated-workspace wrappers on `syncLiveState` are unchanged (both
+      behaviours kept; they remain override sites for phase 2).
+    - Storage backends read `Store.state()` (`getState` / `current`): the localStorage blob, IndexedDB moves and the
+      claude.ai db's `keepLocal` / echo checks see every workspace without `toJSON`. Recovery snapshots, the import undo
+      snapshot and platform.js's fallback snapshot copy `Store.snapshot()` / `Store.all()`.
+    - Patterns that relied on hidden records being *own* properties were moved to the canonical map: core.js
+      `ownRecords` (any view → `Store.collOf` → canonical), `migrateIfNeeded`, js/appflowy-pages.js and js/wave9-pages.js
+      (pages are edited in `Store.all("pages")` and flushed; `put` places through `Store.place`), org-extra `wsCounts` /
+      `moveToWs` / workspace delete / `wsCarryOver`. `propertyIsEnumerable(S.projects, id)` (appflowy-pages) keeps its
+      meaning (visible). Tests that read every workspace through `JSON.stringify(S.tasks)` now use `Store.snapshot()` /
+      `Store.state()` (org-extra, workspaces-scope, wave9-pages smoke).
+    - The three temporary swaps are `Store.withView({tasks: rec => kept}, fn)`: the narrowed view is a plain object (a
+      lookup outside it misses, exactly as the old swaps), saves inside land in the state; `wsAllScope` is
+      `Store.withView(null, fn)` (the canonical maps) plus the areas list.
+    - No feature flag: the view code is small and the first commit is already behaviour-neutral in the suites.
+    - Ratchet: `collReplace` 6 → 0 (and `recordWrites` stays 0). Performance (`npm run perf:quick`, 10,000 tasks, one
+      workspace): within noise of the run before 1.7 on every metric. With the same 10,000 tasks split over two
+      workspaces (a probe, not in the suite): switching ~110 ms either way, a full render ~90 → ~83 ms (no per-render
+      visibility pass), `inAllWorkspaces` ~11 → ~3 ms.
+    - Still out of scope: `settings.areas` (managed array + `toJSON` + `hiddenAreas`) and wave5-big's own-settings
+      object (`OWN.obj`, `sharedSettingsJSON`).
 - **1.6 Settings key-level events (M).** `saveSettings` diffs top-level keys against the last committed copy and emits `{coll:"settings", keys}`. Sync's `settingsTrack`/`settingsMeta` is fed from the events instead of recomputed in `buildSnapshot`.
   - **Not started; why it is not a behaviour-neutral step** (found while doing 1.3/1.4). `buildSnapshotFrom` stamps a
     changed key with the time of the *sync* (`now`, when its hash differs from `settingsTrack`), and also records

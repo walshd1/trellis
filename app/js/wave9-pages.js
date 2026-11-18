@@ -209,14 +209,14 @@ const Wave9Pages = (() => {
   /* ======================================================================
      1. PAGES COLLECTION: write-through cache, block stamps, migration
      ====================================================================== */
-  const coll = () => { if (!S.pages || typeof S.pages !== "object" || Array.isArray(S.pages)) Store.replaceAll({ pages: {} }); return S.pages; };
-  const recs = () => (typeof ownRecords === "function" ? ownRecords(coll()) : Object.values(coll())).filter(g => g && g.id);
+  const coll = () => Store.all("pages"); // every workspace's pages (js/store.js canonical map; S.pages is the open workspace's view)
+  const recs = () => Object.values(coll()).filter(g => g && g.id);
   const last = new Map(); // id → JSON of the copy last written to (or loaded from) storage
   const lastBody = new Map();
   const remember = g => { try { last.set(g.id, JSON.stringify(g)); lastBody.set(g.id, String(g.body || "")); } catch (e) {} };
   const forget = id => { last.delete(id); lastBody.delete(id); };
   let seenColl = null;
-  /** S.pages replaced wholesale (load, live db snapshot): its contents are what storage holds. */
+  /** The pages collection replaced wholesale (load, live db snapshot): its contents are what storage holds. */
   function syncCache() { const c = coll(); if (c === seenColl) return; seenColl = c; last.clear(); lastBody.clear(); recs().forEach(remember); }
   // page memory: every page write (js/store.js change event from core.js's base persistPage) is what storage now holds
   Store.on("change", cs => cs.ops.forEach(op => { if (op.coll !== "pages" || !op.rec || !op.id) return; try { if (op.kind === "delete") forget(op.id); else remember(op.rec); } catch (e) { /* */ } }));
@@ -250,7 +250,7 @@ const Wave9Pages = (() => {
         if (tombs[id] && tombs[id] >= (p.updatedAt || 0)) return; // purged after this copy
         const cur = own(c, id) ? c[id] : null;
         if (cur && (cur.updatedAt || 0) >= (p.updatedAt || 0)) return; // the collection already has this or a newer copy
-        const g = clone(p); g.id = id; c[id] = g; persistPage(g); n++;
+        const g = clone(p); g.id = id; Store.put("pages", g, { touch: false, place: true }); n++;
       });
       S.settings.pages = {};
       if (typeof persistSettings === "function") persistSettings();
@@ -262,8 +262,8 @@ const Wave9Pages = (() => {
   /** A recovery snapshot (or another full restore) puts these pages back exactly: others are deleted. */
   function replacePages(map) {
     syncCache(); const c = coll(); const now = Date.now(); map = map && typeof map === "object" ? map : {};
-    recs().forEach(g => { if (!own(map, g.id)) { delete c[g.id]; persistPage({ id: g.id, deletedAt: now }, true); } });
-    Object.keys(map).forEach(id => { const g = clone(map[id]); g.id = id; c[id] = g; persistPage(g); });
+    recs().forEach(g => { if (!own(map, g.id)) persistPage({ id: g.id, deletedAt: now }, true); }); // js/store.js drops it
+    Object.keys(map).forEach(id => { const g = clone(map[id]); g.id = id; Store.put("pages", g, { touch: false, place: true }); });
     if (typeof scheduleRender === "function") scheduleRender();
   }
   /** A "Merge" restore: the backup's pages join the collection page by page. A page missing here is added, unless this device
@@ -276,7 +276,7 @@ const Wave9Pages = (() => {
       const cur = own(c, id) ? c[id] : null;
       if (!cur && tombs[id] && tombs[id] >= (Number(p.updatedAt) || 0)) { st.skipped++; return; }
       if (cur && (Number(cur.updatedAt) || 0) >= (Number(p.updatedAt) || 0)) return;
-      const g = clone(p); g.id = id; c[id] = g; persistPage(g); st[cur ? "updated" : "added"]++;
+      const g = clone(p); g.id = id; Store.put("pages", g, { touch: false, place: true }); st[cur ? "updated" : "added"]++;
     });
     if ((st.added || st.updated) && typeof scheduleRender === "function") scheduleRender();
     return st;

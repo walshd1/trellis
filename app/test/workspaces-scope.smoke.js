@@ -37,7 +37,7 @@ const setup = ev => ev(() => {
   return w.id;
 });
 const visible = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).map(t => t.title).sort().join());
-const everyTitle = ev => ev(() => Object.values(JSON.parse(JSON.stringify(S.tasks))).filter(t => !t.deletedAt).map(t => t.title).sort().join());
+const everyTitle = ev => ev(() => Object.values(Store.snapshot().tasks).filter(t => !t.deletedAt).map(t => t.title).sort().join());
 const ALL3 = "Home chore,Inbox at work,Write brief";
 
 (async () => {
@@ -81,7 +81,7 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
     const rec = await ev(() => recoverySnapshot("WS test"));
     ok(rec.counts.tasks === 3 && Object.keys(rec.data.tasks).length === 3, "a recovery snapshot holds and counts every workspace");
     // lose a task in each workspace, then restore the JSON backup (Replace): both come back
-    await ev(() => { const ids = Object.values(JSON.parse(JSON.stringify(S.tasks))).filter(t => t.title === "Home chore" || t.title === "Write brief").map(t => t.id); ids.forEach(id => purgeTask(id)); });
+    await ev(() => { const ids = Object.values(Store.snapshot().tasks).filter(t => t.title === "Home chore" || t.title === "Write brief").map(t => t.id); ids.forEach(id => purgeTask(id)); });
     ok(await everyTitle(ev) === "Inbox at work", "a task removed in each workspace");
     await ev(async json => {
       const el = document.createElement("input"); el.type = "file"; el.dataset.do = "restore-file"; Object.defineProperty(el, "files", { value: [new File([json], "backup.json", { type: "application/json" })] });
@@ -97,7 +97,7 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
     await ev(id => OrgWs.switchTo("default"), wid); await wait(200);
     ok(await visible(ev) === "Home chore" && await ev(() => S.settings.areas.map(a => a.name).join()) === "Home", "Personal has its task and area back");
     // recovery snapshot restore also covers every workspace
-    await ev(() => { Object.values(JSON.parse(JSON.stringify(S.tasks))).forEach(t => purgeTask(t.id)); });
+    await ev(() => { Object.values(Store.snapshot().tasks).forEach(t => purgeTask(t.id)); });
     ok(await everyTitle(ev) === "", "every task removed");
     await ev(id => recRestore(id), rec.id); await wait(200);
     ok(await everyTitle(ev) === ALL3 && await visible(ev) === "Home chore", "restoring the recovery snapshot brings back both workspaces");
@@ -112,7 +112,7 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
   await T("WS-S02", async ({ p, ev, ok, wait }) => {
     const wid = await setup(ev);
     await ev(() => OrgWs.switchTo("default"));
-    const id = await ev(() => { const t = Object.values(JSON.parse(JSON.stringify(S.tasks))).find(x => x.title === "Write brief"); const real = S.tasks[t.id]; real.reminders = [{ id: "r1", type: "abs", at: "2026-11-16T09:58" }]; saveTask(real); return t.id; });
+    const id = await ev(() => { const t = Object.values(Store.snapshot().tasks).find(x => x.title === "Write brief"); const real = S.tasks[t.id]; real.reminders = [{ id: "r1", type: "abs", at: "2026-11-16T09:58" }]; saveTask(real); return t.id; });
     await ev(() => { window.__notes = []; window.Notification = function (title, o) { this.title = title; this.body = o && o.body; window.__notes.push(this); }; window.Notification.permission = "granted"; });
     await ev(() => checkReminders()); await wait(100);
     ok(await ev(id => S.alerts.some(a => a.id === id) && S.tasks[id].firedKeys["r1@2026-11-16T09:58"], id), "a Work reminder fires while Personal is open");
@@ -133,7 +133,7 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
     await ev(() => { closeDrawer(); OrgWs.switchTo("default"); });
     ok(await ev(() => allWorkspacesData().tasks.some(t => t.title === "Write brief") && remTasks().length === 3), "the reminder list (also handed to the native scheduler) covers every workspace");
     // completing a repeating Work task from the alert keeps the next copy in Work
-    const nx = await ev(() => { const t = Object.values(JSON.parse(JSON.stringify(S.tasks))).find(x => x.title === "Inbox at work"); const real = S.tasks[t.id]; real.recurrence = { freq: "daily", interval: 1 }; real.due = "2026-11-16"; saveTask(real); completeTask(real.id); return Object.values(JSON.parse(JSON.stringify(S.tasks))).filter(x => x.title === "Inbox at work" && x.status !== "done").map(x => x.workspaceId); });
+    const nx = await ev(() => { const t = Object.values(Store.snapshot().tasks).find(x => x.title === "Inbox at work"); const real = S.tasks[t.id]; real.recurrence = { freq: "daily", interval: 1 }; real.due = "2026-11-16"; saveTask(real); completeTask(real.id); return Object.values(Store.snapshot().tasks).filter(x => x.title === "Inbox at work" && x.status !== "done").map(x => x.workspaceId); });
     ok(nx.length === 1 && nx[0] === wid, "a repeat completed while Personal is open keeps its next copy in Work: " + nx);
   });
 
@@ -142,7 +142,7 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
     const wid = await setup(ev);
     await ev(() => OrgWs.switchTo("default"));
     const r = await ev(() => {
-      const all0 = Object.values(JSON.parse(JSON.stringify(S.tasks))); const brief = S.tasks[all0.find(x => x.title === "Write brief").id]; const inbox = S.tasks[all0.find(x => x.title === "Inbox at work").id];
+      const all0 = Object.values(Store.snapshot().tasks); const brief = S.tasks[all0.find(x => x.title === "Write brief").id]; const inbox = S.tasks[all0.find(x => x.title === "Inbox at work").id];
       brief.status = "done"; brief.completedAt = Date.now() - 10 * 864e5; saveTask(brief); // auto-archive after 7 days
       inbox.deletedAt = Date.now() - 100 * 864e5; saveTask(inbox); // trash purge after 90 days
       let seen = null, areas = null; SWEEP_HOOKS.push(() => { seen = all().map(t => t.title).sort().join(); areas = S.settings.areas.map(a => a.name).sort().join(); });
@@ -157,7 +157,7 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
     // a strict "keep every copy" repeat in Work spawns its missed copies in Work (recurring generation hook)
     const sp = await ev(wid => { if (typeof spvSpawnMissed !== "function") return "skip";
       const t = createTask({ title: "Daily standup", status: "next", due: "2026-11-13", recurrence: { freq: "daily", interval: 1, behind: "all", strategy: "strict" } }); t.workspaceId = wid; saveTask(t); OrgWs.switchTo("default");
-      sweep(); return Object.values(JSON.parse(JSON.stringify(S.tasks))).filter(x => x.title === "Daily standup").map(x => x.workspaceId === wid).join(); }, wid);
+      sweep(); return Object.values(Store.snapshot().tasks).filter(x => x.title === "Daily standup").map(x => x.workspaceId === wid).join(); }, wid);
     ok(sp === "skip" || (sp.split(",").length > 1 && !sp.includes("false")), "missed repeat copies of a Work task are made in Work: " + sp);
     ok(await visible(ev) === "Home chore", "Personal views unchanged");
   });

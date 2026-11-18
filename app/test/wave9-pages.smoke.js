@@ -81,18 +81,18 @@ const FAKE = () => {
     ok(viaSync.got && viaSync.legacy === 0, "a legacy page that arrives by sync from an older app is migrated too");
   }, { init: () => { try { if (!localStorage.getItem("trellis-tasks-v1")) { localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: { lgB: { id: "lgB", title: "B", body: "newer collection copy", updatedAt: 1700000009000, createdAt: 1 } }, settings: { schema: 2, defaultsRev: 1, quickAddModeMigrated: true, pages: { lgA: { id: "lgA", title: "Legacy A", body: "a", parentId: null, updatedAt: 1700000000000, createdAt: 1 }, lgB: { id: "lgB", title: "B", body: "older legacy copy", updatedAt: 1600000000000, createdAt: 1 }, lgP: { id: "lgP", title: "Purged", body: "", updatedAt: 1600000000000, createdAt: 1 } } } })); localStorage.setItem("trellis-device-v1", JSON.stringify({ tombstones: { lgP: Date.now() - 1000 } })); } } catch (e) {} } });
 
-  /* W9P-03: workspace rules: pages of other workspaces are non-enumerable; sync and JSON still see them. */
+  /* W9P-03: workspace rules: S.pages lists the open workspace (js/store.js view); storage and sync still see every page. */
   await T("W9P-03", async ({ ev, ok, wait }) => {
     const ids = await ev(async () => {
       const home = AFP.create({ title: "Home doc" }).id; const ws = OrgWs.add("Work").id; OrgWs.switchTo(ws); await new Promise(r => setTimeout(r, 200));
       const work = AFP.create({ title: "Work doc" }).id; OrgWs.switchTo("default"); await new Promise(r => setTimeout(r, 200)); return { home, work, ws };
     });
-    const r = await ev(ids => ({ keys: Object.keys(S.pages), work: S.pages[ids.work] && S.pages[ids.work].workspaceId, json: Object.keys(JSON.parse(JSON.stringify(S.pages))), full: Object.keys(wsFullState().pages), list: AFP.pages().map(p => p.title), backup: Object.keys((allWorkspacesData().settings.pages) || {}) }), ids);
+    const r = await ev(ids => ({ keys: Object.keys(S.pages), work: S.pages[ids.work] && S.pages[ids.work].workspaceId, json: Object.keys(JSON.parse(JSON.stringify(Store.state().pages))), full: Object.keys(wsFullState().pages), list: AFP.pages().map(p => p.title), backup: Object.keys((allWorkspacesData().settings.pages) || {}) }), ids);
     ok(r.keys.includes(ids.home) && !r.keys.includes(ids.work) && r.work === ids.ws, "Object.keys(S.pages) sees only the open workspace; lookups by id still work");
-    ok(r.json.includes(ids.work) && r.full.includes(ids.work), "JSON (storage) and wsFullState (sync) keep every workspace's pages");
+    ok(r.json.includes(ids.work) && r.full.includes(ids.work), "the storage state (Store.state()) and wsFullState (sync) keep every workspace's pages");
     ok(r.list.includes("Home doc") && !r.list.includes("Work doc") && r.backup.includes(ids.work), "the page list shows the open workspace; backups carry every page");
     await ev(ws => OrgWs.switchTo(ws), ids.ws); await wait(250);
-    ok(await ev(ids => Object.keys(S.pages).includes(ids.work) && !Object.keys(S.pages).includes(ids.home), ids), "switching workspace swaps which pages are enumerable");
+    ok(await ev(ids => Object.keys(S.pages).includes(ids.work) && !Object.keys(S.pages).includes(ids.home), ids), "switching workspace swaps which pages S.pages lists");
   });
 
   /* W9P-04: a workspace with its own sync target (wave-5 isolation) syncs only its pages; the shared target leaves them out. */

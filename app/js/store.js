@@ -1,42 +1,61 @@
 // @ts-check
-/* Trellis store: the write funnel for synced data (docs/REFACTOR-PLAN.md steps 1.1-1.3; CONTRACT.md "Store contract").
- * Loaded after storage.js and before core.js.
+/* Trellis store: the write funnel for synced data and the canonical record state (docs/REFACTOR-PLAN.md steps 1.1-1.7;
+ * CONTRACT.md "Store contract"). Loaded after storage.js and before core.js.
+ *
+ * The Store holds the canonical maps of every workspace's tasks, projects and pages. S.tasks / S.projects / S.pages
+ * (Store.expose(S) in core.js) are views of them: with no view filter a view is the canonical map itself; with one
+ * (js/org-extra.js: the open workspace) it is an object whose own, enumerable properties are exactly the visible records
+ * and whose prototype is the canonical map, so Object.values / keys / JSON see the open workspace while a lookup by id
+ * (S.tasks[id], id in S.tasks) still finds a record of any workspace. Views follow every write: placing a record,
+ * deleting it, a put of a record whose workspace changed, a replaced collection, a new filter.
  *
  * Every write to a task, project, page or the settings goes through Store.put / Store.delete: interceptors see the op
- * first (they may change the record in place), then the record is placed in the app state (saves only), then the change
- * listeners run by priority: PERSIST (core.js writes the storage backend), OBSERVE (live upload, save retry, page memory,
- * workspace visibility …) and RENDER (core.js schedules a redraw after a save). core.js's persistTask / persistProject /
- * persistPage / persistSettings are compat shims for Store.put({touch: false}); saveTask / saveProject / saveSettings call
- * Store.put directly. Code that writes on behalf of something other than the user says so with Store.withOrigin(origin, fn),
- * so listeners can tell a local edit from a sync, a restore or the timer.
+ * first (they may change the record in place), then the record is placed (saves), then the change listeners run by
+ * priority: PERSIST (core.js writes the storage backend), OBSERVE (live upload, save retry, page memory …) and RENDER
+ * (core.js schedules a redraw after a save). Code that writes on behalf of something other than the user says so with
+ * Store.withOrigin(origin, fn), so listeners can tell a local edit from a sync, a restore or the timer.
  *
  *   Store.put(coll, rec, {touch, place}?)  write a record (settings: rec = S.settings). touch (default true) = a save:
- *                                   stamps updatedAt, places rec in S[coll] and asks for a render; touch false = written as
- *                                   it is (place: true also places it: sync apply, migration)
- *   Store.delete(coll, rec)         delete ({id, deletedAt} stub or the record; the caller has removed it from S)
- *   Store.place(coll, rec)          place a record in S[coll] without writing it (saveTaskSoon before its delayed save)
+ *                                   stamps updatedAt, places rec and asks for a render; touch false = written as it is
+ *                                   (place: true also places it: sync apply, migration)
+ *   Store.delete(coll, rec)         delete ({id, deletedAt} stub or the record): drops it from the state and the views
+ *   Store.place(coll, rec)          place a record without writing it (saveTaskSoon before its delayed save)
  *   Store.replaceAll(state, {origin}?)  replace whole collections ({tasks?, projects?, pages?, settings?}: load, live
  *                                   snapshots, restores, the sandbox); one {kind: "replace", stored: true} op each
+ *   Store.get(coll, id) / has(coll, id) / all(coll) / records(coll)   canonical lookups (every workspace)
+ *   Store.view(coll)                the current view (what S[coll] returns)
+ *   Store.setView(filter|null)      filter(coll, rec) → visible; rebuilds the views. refreshView(): rebuild them
+ *   Store.withView(filter, fn)      run fn with temporary views: filter null = every record (the canonical maps), or
+ *                                   {tasks?, projects?, pages?: rec → kept} narrowing the current view (plain objects)
+ *   Store.state()                   {tasks, projects, pages, settings}: the live canonical maps (storage backends)
+ *   Store.snapshot()                the same as plain copies (sync snapshots: wsFullState / syncLiveState)
+ *   Store.collOf(obj)               "tasks" | "projects" | "pages" when obj is a canonical map or a view of it
+ *   Store.expose(obj)               core.js: obj.tasks / projects / pages become accessors for the views
  *   Store.withOrigin(origin, fn)    run fn with an origin (nested calls stack; the innermost names the change set)
  *   Store.batch(fn)                 one change set for all writes inside (nested batches join the outer one)
  *   Store.on("change", fn, prio?)   fn(changeSet) after each write / batch, by priority then registration → off()
  *   Store.intercept(fn, prio?)      fn(op, origins) before the write is placed and the listeners run, lowest prio first
  *   Store.note(op)                  report a write that is already stored (no PERSIST): {coll, id, kind, rec}
- *   Store.bind(getState)            core.js: where saves are placed (getState()[coll][id] = rec)
+ *   Store.bind(getState)            core.js: where the settings live (getState().settings)
  *   Store.origin() / origins()      the current origin / the whole stack (outermost first)
  *   Store.from(changeSet, ...o)     true when any of the origins o is on the change set's origin stack
  * changeSet = {seq, origin, origins, at, ops: [{coll, id, kind, rec, ts, touch, stored}]} (kind "replace": rec is the new
- * collection object, no id). A listener at priority PERSIST or
- * lower that throws stops the change set and the error reaches the writer (a failed save throws as before); later
- * listeners are isolated (logged, the others still run). Test hook: window.TSTORE. */
+ * collection object, no id). A listener at priority PERSIST or lower that throws stops the change set and the error
+ * reaches the writer (a failed save throws as before); later listeners are isolated (logged, the others still run).
+ * Test hook: window.TSTORE. */
 "use strict";
 const Store = (() => {
   /** @typedef {"local"|"remote"|"sync"|"load"|"migrate"|"restore"|"import"|"sandbox"|"timer"|"system"} Origin */
   /** @typedef {"tasks"|"projects"|"pages"|"settings"} Coll */
+  /** @typedef {"tasks"|"projects"|"pages"} RecColl */
   /** @typedef {{coll: Coll, id?: string, kind: "put"|"delete"|"replace", rec?: any, ts?: number, touch?: boolean, stored?: boolean}} Op */
   /** @typedef {{seq: number, origin: Origin, origins: Origin[], at: number, ops: Op[]}} ChangeSet */
+  /** @typedef {(coll: RecColl, rec: any) => boolean} ViewFilter */
+  /** @typedef {{filter: null | Partial<Record<RecColl, (rec: any) => boolean>>, views: Partial<Record<RecColl, any>>}} TempView */
   const ORIGINS = ["local", "remote", "sync", "load", "migrate", "restore", "import", "sandbox", "timer", "system"];
   const PRIO = Object.freeze({ INTERCEPT: 10, CRDT: 20, PERSIST: 30, OBSERVE: 40, RENDER: 50 });
+  /** @type {RecColl[]} */
+  const RECS = ["tasks", "projects", "pages"];
   /** @type {Origin[]} */
   const stack = [];
   /** @type {{fn: (cs: ChangeSet) => void, prio: number, n: number}[]} */
@@ -46,15 +65,90 @@ const Store = (() => {
   let order = 0, seq = 0, depth = 0;
   /** @type {{op: Op, origins: Origin[]}[]} */
   let queue = [];
-  const stats = { puts: 0, notes: 0, replaces: 0, sets: 0, errors: 0, byOrigin: /** @type {Record<string, number>} */ ({}) };
+  const stats = { puts: 0, notes: 0, replaces: 0, sets: 0, errors: 0, rebuilds: 0, byOrigin: /** @type {Record<string, number>} */ ({}) };
   /** @type {null | (() => any)} */
   let getState = null;
+  /** Canonical maps: every workspace's records. @type {Record<RecColl, Record<string, any>>} */
+  const canon = { tasks: {}, projects: {}, pages: {} };
+  /** The visible view per collection (the canonical map itself while there is no filter). @type {Record<RecColl, any>} */
+  const views = { tasks: canon.tasks, projects: canon.projects, pages: canon.pages };
+  /** @type {null | ViewFilter} */
+  let filter = null;
+  /** withView levels, innermost last. @type {TempView[]} */
+  const temps = [];
 
   const origin = () => /** @type {Origin} */ (stack.length ? stack[stack.length - 1] : "local");
   const origins = () => (stack.length ? stack.slice() : /** @type {Origin[]} */ (["local"]));
   const byPrio = (a, b) => a.prio - b.prio || a.n - b.n;
   const isFn = f => typeof f === "function";
   const report = e => { stats.errors++; try { console.error(e); } catch (x) { /* no console */ } };
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  /** @param {any} c @returns {c is RecColl} */
+  const isRec = c => c === "tasks" || c === "projects" || c === "pages";
+
+  /* ---------- views ---------- */
+  /** @param {RecColl} coll @param {any} r */
+  const visible = (coll, r) => { if (!filter) return true; if (!r || typeof r !== "object") return false; try { return !!filter(coll, r); } catch (e) { report(e); return true; } };
+  /** @param {RecColl} coll */
+  function rebuild(coll) {
+    const c = canon[coll];
+    if (!filter) { views[coll] = c; } else {
+      const v = Object.create(c);
+      for (const id of Object.keys(c)) { const r = c[id]; if (visible(coll, r)) v[id] = r; }
+      views[coll] = v; stats.rebuilds++;
+    }
+    for (const t of temps) delete t.views[coll];
+  }
+  /** Whether a record shows at temp level i (and every level below it). @param {number} i @param {RecColl} coll @param {any} r @returns {boolean} */
+  function visibleAt(i, coll, r) {
+    const t = temps[i]; if (!t.filter) return true;
+    const f = t.filter[coll]; const below = i > 0 ? visibleAt(i - 1, coll, r) : visible(coll, r);
+    if (!below || !isFn(f)) return below;
+    try { return !!(/** @type {Function} */ (f))(r); } catch (e) { report(e); return true; }
+  }
+  /** The view at temp level i (built on first use). @param {number} i @param {RecColl} coll */
+  function tempView(i, coll) {
+    const t = temps[i];
+    if (t.views[coll]) return t.views[coll];
+    let v;
+    if (!t.filter) v = canon[coll];
+    else if (!isFn(t.filter[coll])) v = i > 0 ? tempView(i - 1, coll) : views[coll];
+    else {
+      const base = i > 0 ? tempView(i - 1, coll) : views[coll]; const f = /** @type {Function} */ (t.filter[coll]); v = {};
+      for (const id of Object.keys(base)) { const r = base[id]; let keep = true; try { keep = !!f(r); } catch (e) { report(e); } if (keep) v[id] = r; }
+    }
+    t.views[coll] = v; return v;
+  }
+  /** @param {RecColl} coll */
+  const view = coll => (temps.length ? tempView(temps.length - 1, coll) : views[coll]);
+  /** A record of the canonical map changed (placed, removed, or its fields): show or hide it in every view. @param {RecColl} coll @param {string} id */
+  function refresh(coll, id) {
+    const c = canon[coll]; const r = own(c, id) ? c[id] : undefined;
+    if (filter) { const v = views[coll]; if (r !== undefined && visible(coll, r)) v[id] = r; else if (own(v, id)) delete v[id]; }
+    for (let i = 0; i < temps.length; i++) {
+      const tv = temps[i].views[coll]; if (!tv || tv === c || (i > 0 && tv === temps[i - 1].views[coll]) || (i === 0 && tv === views[coll])) continue;
+      if (r !== undefined && visibleAt(i, coll, r)) tv[id] = r; else if (own(tv, id)) delete tv[id];
+    }
+  }
+  /** @param {ViewFilter | null} f */
+  function setView(f) { filter = isFn(f) ? f : null; RECS.forEach(rebuild); }
+  function refreshView() { RECS.forEach(rebuild); }
+  /**
+   * @template T
+   * @param {null | Partial<Record<RecColl, (rec: any) => boolean>>} f
+   * @param {() => T} fn
+   * @returns {T}
+   */
+  function withView(f, fn) {
+    temps.push({ filter: f && typeof f === "object" ? f : null, views: {} });
+    try { return fn(); } finally { temps.pop(); }
+  }
+  /** @param {any} obj @returns {RecColl | null} */
+  function collOf(obj) {
+    if (!obj || typeof obj !== "object") return null;
+    for (const c of RECS) { if (obj === canon[c] || obj === views[c] || Object.getPrototypeOf(obj) === canon[c] || temps.some(t => t.views[c] === obj)) return c; }
+    return null;
+  }
 
   /**
    * @template T
@@ -112,7 +206,8 @@ const Store = (() => {
   function runInterceptors(o, os) { for (const i of interceptors.slice()) { try { i.fn(o, os); } catch (e) { report(e); } } }
 
   /**
-   * Write a record. touch (saves): stamp updatedAt and place it in the bound state after the interceptors.
+   * Write a record. touch (saves): stamp updatedAt and place it after the interceptors. A put of a record already in the
+   * state (persist*: written as it is) shows or hides it again in the views (its workspace may have changed).
    * @param {Coll} coll
    * @param {any} rec
    * @param {{touch?: boolean, place?: boolean, kind?: "put"|"delete", ts?: number}} [opts]
@@ -126,39 +221,67 @@ const Store = (() => {
     /** @type {Op} */
     const o = { coll, id: rec && rec.id != null ? rec.id : undefined, kind, rec, ts: (opts && opts.ts) || Date.now(), touch };
     runInterceptors(o, os);
-    if (touch && coll !== "settings" && o.rec) o.rec.updatedAt = Date.now();
-    if ((touch || (opts && opts.place)) && coll !== "settings" && o.rec && kind === "put") place(coll, o.rec);
+    if (isRec(coll) && o.id != null) {
+      if (kind === "delete") remove(coll, o.id);
+      else if (o.rec) {
+        if (touch) o.rec.updatedAt = Date.now();
+        if (touch || (opts && opts.place)) place(coll, o.rec);
+        else if (own(canon[coll], o.id)) refresh(coll, o.id);
+      }
+    }
     commit(o, os);
   }
   /**
-   * Put a record in the app state without writing it (saveTaskSoon's copy before its delayed save).
+   * Put a record in the state without writing it (saveTaskSoon's copy before its delayed save).
    * @param {Coll} coll
    * @param {any} rec
    */
   function place(coll, rec) {
-    const st = getState ? getState() : null; const c = st && st[coll];
-    if (c && rec && rec.id != null) c[rec.id] = rec;
+    if (!isRec(coll) || !rec || rec.id == null) return;
+    canon[coll][rec.id] = rec; refresh(coll, rec.id);
   }
+  /** @param {RecColl} coll @param {string} id */
+  function remove(coll, id) { if (own(canon[coll], id)) delete canon[coll][id]; refresh(coll, id); }
   const REPLACEABLE = /** @type {Coll[]} */ (["settings", "tasks", "projects", "pages"]);
   /**
    * Replace whole collections (start-up load, a storage backend's live snapshot, restores, the sandbox): state =
    * {tasks?, projects?, pages?, settings?}. Nothing is written to storage (the data is stored already, or the caller
-   * writes the records it means to keep); the change set carries one {kind: "replace", stored: true} op per collection.
+   * writes the records it means to keep); the change set carries one {kind: "replace", stored: true} op per collection,
+   * settings first. Interceptors run before each collection is replaced and may add records to op.rec. A view of the
+   * collection handed back (code that saved S.tasks and assigns it again) leaves the state as it is.
    * @param {Partial<Record<Coll, any>>} next
    * @param {{origin?: Origin}} [opts]
    */
   function replaceAll(next, opts) {
     if (opts && opts.origin) { const o = opts.origin; return withOrigin(o, () => replaceAll(next)); }
-    const st = getState ? getState() : null; if (!st || !next) return;
+    if (!next) return;
     const os = origins(); /** @type {Op[]} */ const ops = [];
     for (const coll of REPLACEABLE) {
       if (!(coll in next) || !next[coll] || typeof next[coll] !== "object") continue;
+      if (isRec(coll) && next[coll] !== canon[coll] && collOf(next[coll]) === coll) continue; // a view handed back: nothing changes
       /** @type {Op} */
       const o = { coll, kind: "replace", rec: next[coll], ts: Date.now(), touch: false, stored: true };
       runInterceptors(o, os);
-      st[coll] = o.rec; ops.push(o); stats.replaces++;
+      if (isRec(coll)) { canon[coll] = o.rec; rebuild(coll); } else { const st = getState ? getState() : null; if (st) st[coll] = o.rec; }
+      ops.push(o); stats.replaces++;
     }
     batch(() => ops.forEach(o => commit(o, os)));
+  }
+  /** @param {RecColl} coll @param {string} id */
+  const get = (coll, id) => (isRec(coll) && id != null && own(canon[coll], id) ? canon[coll][id] : undefined);
+  /** @param {RecColl} coll @param {string} id */
+  const has = (coll, id) => isRec(coll) && id != null && own(canon[coll], id);
+  /** @param {RecColl} coll */
+  const all = coll => canon[coll];
+  /** @param {RecColl} coll */
+  const records = coll => Object.values(canon[coll]).filter(r => r && typeof r === "object");
+  /** The live canonical state (storage backends read it; do not write into it). */
+  const state = () => ({ tasks: canon.tasks, projects: canon.projects, pages: canon.pages, settings: getState ? getState().settings : null });
+  /** Every workspace's records and the settings as plain objects (sync snapshots). */
+  const snapshot = () => ({ tasks: Object.assign({}, canon.tasks), projects: Object.assign({}, canon.projects), pages: Object.assign({}, canon.pages), settings: getState ? getState().settings : null });
+  /** @param {any} obj */
+  function expose(obj) {
+    RECS.forEach(c => Object.defineProperty(obj, c, { get: () => view(c), set: v => replaceAll({ [c]: v }), enumerable: true, configurable: true }));
   }
   /**
    * @param {Coll} coll
@@ -211,7 +334,8 @@ const Store = (() => {
    */
   const from = (cs, ...os) => !!cs && Array.isArray(cs.origins) && cs.origins.some(o => os.includes(o));
 
-  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, withOrigin, batch, on, intercept, note, bind, origin, origins, from, stats };
+  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, get, has, all, records, view, setView, refreshView, withView, state, snapshot, collOf, expose,
+    withOrigin, batch, on, intercept, note, bind, origin, origins, from, stats };
 })();
 
 /* Test hook: counts per origin and the last 50 change sets (ids only, so it holds no records). */

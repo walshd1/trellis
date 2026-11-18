@@ -4,8 +4,8 @@
     "overrides": 182,
     "wrapGlobal": 39,
     "recordWrites": 0,
-    "collReplace": 6,
-    "typeofGuards": 1699,
+    "collReplace": 0,
+    "typeofGuards": 1697,
     "windowAssign": 180
   },
   "files": {

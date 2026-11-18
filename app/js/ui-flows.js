@@ -1144,7 +1144,7 @@ ${text.slice(0, 6000)}`;
   DO["restore-replace"] = () => {
     const d = FL.restore; if (!d) return;
     if (typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before restore (replace)"));
-    FL.snapshot = clone({ tasks: S.tasks, projects: S.projects, settings: S.settings, pages: S.pages || null });
+    FL.snapshot = clone(Store.snapshot()); // every workspace (js/store.js)
     const settings = Object.assign(defaultSettings(), d.settings || clone(S.settings));
     if (Array.isArray(d.areas)) settings.areas = d.areas.filter(a => !a.deletedAt);
     // Document pages (js/wave9-pages.js) live in S.pages; backups carry them as settings.pages. Replace must put the
@@ -1160,7 +1160,7 @@ ${text.slice(0, 6000)}`;
   DO["restore-merge"] = () => {
     const d = FL.restore; if (!d) return;
     if (typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before restore (merge)"));
-    FL.snapshot = clone({ tasks: S.tasks, projects: S.projects, settings: S.settings, pages: S.pages || null });
+    FL.snapshot = clone(Store.snapshot()); // every workspace (js/store.js)
     const r = Importers.mergeBackupWithStats(clone(exportObj()), clone(Object.assign({}, d, { settings: undefined })));
     const settings = clone(S.settings); if (Array.isArray(r.data.areas)) settings.areas = r.data.areas;
     replaceState(byId(r.data.tasks), byId(r.data.projects || []), settings);

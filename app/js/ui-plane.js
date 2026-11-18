@@ -796,8 +796,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   BODY.inbox = m => {
     const T = today(); const hidden = all().filter(t => t.status === "inbox" && P.snoozed(t, T));
     if (!hidden.length) return baseInbox(m);
-    const real = S.tasks; const view = {}; Object.values(real).forEach(t => { if (!(t.status === "inbox" && P.snoozed(t, T))) view[t.id] = t; });
-    let h; S.tasks = view; try { h = baseInbox(m); } finally { S.tasks = real; }
+    const h = Store.withView({ tasks: t => !(t.status === "inbox" && P.snoozed(t, T)) }, () => baseInbox(m)); // js/store.js: S.tasks without the snoozed
     hidden.sort((a, b) => a.snoozedUntil.localeCompare(b.snoozedUntil));
     return h + groupHTML("Snoozed", hidden, { key: "pl-snoozed", collapsed: true, rowOpts: t => ({ extra: `${plural(P.daysToGo(t.snoozedUntil, T), "day")} to go` }) });
   };

@@ -191,10 +191,11 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
 
   /* ======================================================================
      1. Workspaces (Mindwtr 241): separate sets of projects, areas and tasks
-     Records carry `workspaceId` (absent = the default workspace). Every record stays in S.tasks / S.projects, but those
-     of other workspaces are made non-enumerable, so Object.values/keys (every list, count and view) only see the active
-     workspace while lookups by id, storage and sync still reach them (toJSON returns everything). Areas live in
-     settings.areas: the visible array holds the active workspace's areas and its toJSON adds the others back.
+     Records carry `workspaceId` (absent = the default workspace). js/store.js keeps every workspace's records in its
+     canonical maps; this sets its view filter to the open workspace, so S.tasks / S.projects / S.pages (the views) list
+     only the open workspace's records (every list, count and view), while a lookup by id still finds any record and
+     storage and sync read the canonical maps (Store.state() / Store.snapshot()). Areas live in settings.areas: the
+     visible array holds the active workspace's areas and its toJSON adds the others back (not yet a Store view).
      ====================================================================== */
   const DEF = OrgX.DEFAULT_WS;
   const wsList = () => (Array.isArray(S.settings.workspaces) ? S.settings.workspaces : []).filter(w => w && w.id && !w.deleted);
@@ -204,34 +205,27 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   const wsName = id => { const w = wsList().find(x => x.id === id); return w ? w.name : id === DEF ? IT("wsDefault", "Personal") : id; };
   const wsOf = OrgX.wsOf;
   const visibleIn = r => !multi() || wsOf(r) === activeWs();
-  function setVis(coll, k, vis) {
-    const d = Object.getOwnPropertyDescriptor(coll, k); if (!d || !("value" in d) || d.enumerable === vis) return;
-    Object.defineProperty(coll, k, { value: d.value, writable: true, configurable: true, enumerable: vis });
-  }
-  function fullJSON() { const o = {}; Object.getOwnPropertyNames(this).forEach(k => { if (k !== "toJSON") o[k] = this[k]; }); return o; }
-  function ensureToJSON(coll) { if (!own(coll, "toJSON")) Object.defineProperty(coll, "toJSON", { value: fullJSON, writable: true, configurable: true, enumerable: false }); }
-  const allRecords = coll => Object.getOwnPropertyNames(coll).filter(k => k !== "toJSON").map(k => coll[k]).filter(Boolean);
-  const seen = { tasks: null, projects: null, pages: null, settings: null }; // pages: document pages (js/wave9-pages.js), hidden like tasks
+  /** Every record of a collection ("tasks" | "projects" | "pages"), every workspace (js/store.js canonical map). */
+  const allRecords = name => Store.records(name);
+  const recsOf = o => Object.values(o || {}).filter(Boolean);
+  const seen = { settings: null };
   let hiddenAreas = [], knownAreaIds = new Set();
-  /** A collection object replaced wholesale (load, live snapshot, restore): records of other workspaces that a
-   *  single-workspace dataset (a backup of one workspace) does not mention are carried over from the previous object. */
-  function adoptColl(name) {
-    const coll = S[name]; const prev = seen[name];
-    if (prev && prev !== coll && multi()) {
-      const act = activeWs(); const incoming = allRecords(coll);
-      if (!incoming.some(r => wsOf(r) !== act)) Object.getOwnPropertyNames(prev).forEach(k => { if (k !== "toJSON" && !own(coll, k) && prev[k] && wsOf(prev[k]) !== act) coll[k] = prev[k]; });
-    }
-    seen[name] = coll;
+  /** The views (js/store.js) show the open workspace while there is more than one; the filter is set again when the open
+   *  workspace or the workspace list changes (switching, a settings write, a sync, a restore). */
+  let viewKey = "";
+  function syncView() {
+    const key = multi() ? "ws:" + activeWs() : "";
+    if (key === viewKey) return; viewKey = key;
+    Store.setView(key ? (coll, r) => wsOf(r) === activeWs() : null);
   }
-  let everHidden = false;
-  function normColl(name) {
-    adoptColl(name); const coll = S[name]; if (!coll || typeof coll !== "object") return;
-    const on = multi(); let hid = false;
-    if (!on && !everHidden) return; // one workspace: nothing is ever hidden
-    if (on) everHidden = true;
-    Object.getOwnPropertyNames(coll).forEach(k => { if (k === "toJSON") return; const vis = !on || wsOf(coll[k]) === activeWs(); if (!vis) hid = true; setVis(coll, k, vis); });
-    if (hid || own(coll, "toJSON")) ensureToJSON(coll);
-  }
+  /** A collection replaced wholesale (live snapshot, restore; js/store.js replaceAll interceptor): records of other
+   *  workspaces that a single-workspace dataset (a backup of one workspace) does not mention are carried over. */
+  Store.intercept(op => {
+    if (op.kind !== "replace" || op.coll === "settings" || !op.rec || !multi()) return;
+    const prev = Store.all(op.coll); const coll = op.rec; if (prev === coll) return;
+    const act = activeWs();
+    if (!recsOf(coll).some(r => wsOf(r) !== act)) Object.keys(prev).forEach(k => { if (!own(coll, k) && prev[k] && wsOf(prev[k]) !== act) coll[k] = prev[k]; });
+  }, Store.PRIO.INTERCEPT);
   const MANAGED = "__oxAreas";
   function areasJSON() { return Array.from(this).concat(hiddenAreas); }
   /** full: the list came with a new settings object or a sync apply (authoritative for every workspace). */
@@ -270,14 +264,14 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   let normBusy = false, scopeDepth = 0, scopeRender = false;
   function normalizeAll(full) {
     if (normBusy || scopeDepth || !S.settings) return; normBusy = true;
-    try { settingsDefaults(); normAreas(full); normColl("tasks"); normColl("projects"); if (S.pages) normColl("pages"); } catch (e) { console.error(e); } finally { normBusy = false; }
+    try { settingsDefaults(); normAreas(full); syncView(); } catch (e) { console.error(e); } finally { normBusy = false; }
   }
   /** Every workspace's data, as plain objects (sync snapshots, js/sync.js syncLiveState). */
   window.wsFullState = function () {
     normalizeAll();
-    const plainColl = coll => { const o = {}; Object.getOwnPropertyNames(coll || {}).forEach(k => { if (k !== "toJSON") o[k] = coll[k]; }); return o; };
-    const settings = Object.assign({}, S.settings, { areas: Array.from(S.settings.areas || []).concat(hiddenAreas) });
-    return { tasks: plainColl(S.tasks), projects: plainColl(S.projects), pages: plainColl(S.pages), settings };
+    const f = Store.snapshot(); // js/store.js: the canonical maps as plain objects
+    f.settings = Object.assign({}, S.settings, { areas: Array.from(S.settings.areas || []).concat(hiddenAreas) });
+    return f;
   };
   window.wsActive = activeWs;
   /** Every workspace's records as arrays (backups, exports, reminders, import dedupe; see CONTRACT.md "Workspaces"). */
@@ -286,19 +280,18 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     return { tasks: Object.values(f.tasks), projects: Object.values(f.projects), areas: f.settings.areas || [], settings: f.settings };
   };
   /** Run fn (synchronously) with every workspace visible: Object.values(S.tasks), all(), S.settings.areas and the views'
-   *  helpers then see every record (the lifecycle sweep, SWEEP_HOOKS, "all workspaces" search). Renders asked for meanwhile
-   *  are deferred until the scope ends; the open workspace is hidden again afterwards. Nested calls share one scope. */
+   *  helpers then see every record (the lifecycle sweep, SWEEP_HOOKS, "all workspaces" search; js/store.js withView(null)).
+   *  Renders asked for meanwhile are deferred until the scope ends. Nested calls share one scope. */
   window.wsAllScope = function (fn) {
-    if (!multi() && !everHidden && !hiddenAreas.length) return fn();
+    if (!multi() && !viewKey && !hiddenAreas.length) return fn();
     if (scopeDepth === 0) {
       normalizeAll(true);
-      ["tasks", "projects", "pages"].forEach(n => { const c = S[n]; if (c && typeof c === "object") Object.getOwnPropertyNames(c).forEach(k => { if (k !== "toJSON") setVis(c, k, true); }); });
       const st = S.settings; const every = Array.from(st.areas || []).concat(hiddenAreas); hiddenAreas = [];
       Object.defineProperty(every, MANAGED, { value: true }); Object.defineProperty(every, "toJSON", { value: areasJSON, writable: true, configurable: true });
       st.areas = every; seen.settings = st;
     }
     scopeDepth++;
-    try { return fn(); } finally {
+    try { return Store.withView(null, fn); } finally {
       if (--scopeDepth === 0) { normalizeAll(true); if (scopeRender) { scopeRender = false; if (typeof scheduleRender === "function") scheduleRender(); } }
     }
   };
@@ -313,31 +306,28 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
       ensureDefaultEntry().forEach(w => { if (!inc.some(x => x && x.id === w.id)) inc.push(w); });
       incoming.workspaces = inc; return incoming;
     }
-    const prev = S[name]; if (!incoming || !prev || prev === incoming || !multi()) return incoming;
+    const prev = Store.all(name); if (!incoming || !prev || prev === incoming || !multi()) return incoming;
     const act = activeWs();
-    if (!allRecords(incoming).some(r => wsOf(r) !== act)) allRecords(prev).forEach(r => { if (r.id && wsOf(r) !== act && !own(incoming, r.id)) { incoming[r.id] = r; carried = true; } });
+    if (!recsOf(incoming).some(r => wsOf(r) !== act)) recsOf(prev).forEach(r => { if (r.id && wsOf(r) !== act && !own(incoming, r.id)) { incoming[r.id] = r; carried = true; } });
     return incoming;
   };
-  // Hooks: render (every redraw), saves (stamp new records), Store writes (hide records that arrive for other workspaces)
+  // Hooks: render (every redraw: areas and the view filter), saves (stamp new records)
   if (typeof render === "function") render = (orig => function () { if (scopeDepth) { scopeRender = true; return; } normalizeAll(); return orig.apply(this, arguments); })(render); // eslint-disable-line no-global-assign
   if (typeof renderBody === "function") renderBody = (orig => function () { if (scopeDepth) { scopeRender = true; return; } normalizeAll(); return orig.apply(this, arguments); })(renderBody); // eslint-disable-line no-global-assign
-  const stampNew = (coll, r, isTask) => {
-    if (!r || !r.id || own(coll, r.id) || r.workspaceId !== undefined || !multi()) return;
+  const stampNew = (name, r, isTask) => {
+    if (!r || !r.id || Store.has(name, r.id) || r.workspaceId !== undefined || !multi()) return;
     // a repeat's next copy (or a duplicate) stays with its original, wherever it was made (sweep, reminder, other workspace)
     const src = isTask && r.copiedFrom && S.tasks[r.copiedFrom];
     const p = isTask && r.projectId && S.projects[r.projectId];
     const ws = src ? wsOf(src) : p ? wsOf(p) : activeWs(); if (ws !== DEF) r.workspaceId = ws;
   };
   // a new task or project saved here gets its workspace (js/store.js interceptor on saves, before the record is placed in S)
-  Store.intercept(op => { if (op.touch && (op.coll === "tasks" || op.coll === "projects")) { try { stampNew(S[op.coll], op.rec, op.coll === "tasks"); } catch (e) { /* */ } } }, Store.PRIO.INTERCEPT);
+  Store.intercept(op => { if (op.touch && (op.coll === "tasks" || op.coll === "projects")) { try { stampNew(op.coll, op.rec, op.coll === "tasks"); } catch (e) { /* */ } } }, Store.PRIO.INTERCEPT);
   // js/store.js: a settings write normalises first (interceptor; after js/wave5-big.js's own-settings check, as when these
-  // were persist* wrappers); a record that was written is hidden or shown for the open workspace (listener, after storage)
+  // were persist* wrappers); written records show or hide themselves in the views (js/store.js); a settings write or a
+  // replaced settings object may change the workspace list, so the view filter follows it (listener)
   Store.intercept(op => { if (op.coll === "settings" && op.kind !== "replace") normalizeAll(); }, Store.PRIO.INTERCEPT);
-  Store.on("change", cs => cs.ops.forEach(op => {
-    const coll = op.coll === "settings" ? null : S[op.coll];
-    if (!coll || op.kind === "delete" || scopeDepth || op.stored) return;
-    try { const r = op.rec; if (r && own(coll, r.id)) setVis(coll, r.id, visibleIn(coll[r.id])); if (multi()) ensureToJSON(coll); } catch (e) { /* */ }
-  }), Store.PRIO.OBSERVE);
+  Store.on("change", cs => { if (cs.ops.some(op => op.coll === "settings") && !scopeDepth) { try { syncView(); } catch (e) { console.error(e); } } }, Store.PRIO.OBSERVE);
   if (typeof applySnapshot === "function") applySnapshot = (orig => function () { const r = orig.apply(this, arguments); normalizeAll(true); return r; })(applySnapshot); // eslint-disable-line no-global-assign
   normalizeAll();
 
@@ -361,17 +351,17 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     const list = ensureDefaultEntry(); const w = { id: "ws" + newId(), name, color: PALETTE[list.length % PALETTE.length], updatedAt: Date.now() };
     list.push(w); S.settings.workspaces = list; saveSettings(); return w;
   }
-  const wsCounts = id => { const f = r => wsOf(r) === id && !r.deletedAt; return { tasks: allRecords(S.tasks).filter(f).length, projects: allRecords(S.projects).filter(f).length, areas: Array.from(S.settings.areas || []).concat(hiddenAreas).filter(f).length }; };
+  const wsCounts = id => { const f = r => wsOf(r) === id && !r.deletedAt; return { tasks: allRecords("tasks").filter(f).length, projects: allRecords("projects").filter(f).length, areas: Array.from(S.settings.areas || []).concat(hiddenAreas).filter(f).length }; };
   /** Move records into another workspace (task + subtasks; project + sub-projects + their tasks; area + its projects). */
   function moveToWs(kind, id, target) {
     const tgt = target === DEF ? undefined : target; const set = r => { if (tgt) r.workspaceId = tgt; else delete r.workspaceId; };
     const tasks = [], projects = [];
     if (kind === "task") { const t = S.tasks[id]; if (!t) return 0; Engine.subtreeIds(t.id, S.tasks).forEach(k => { const x = S.tasks[k]; if (x) tasks.push(x); }); }
     if (kind === "project" || kind === "area") {
-      const roots = kind === "project" ? [id] : allRecords(S.projects).filter(p => p.areaId === id).map(p => p.id);
+      const roots = kind === "project" ? [id] : allRecords("projects").filter(p => p.areaId === id).map(p => p.id);
       roots.forEach(pid => [pid, ...projectDescendants(pid)].forEach(x => { const p = S.projects[x]; if (p && !projects.includes(p)) projects.push(p); }));
       const pids = new Set(projects.map(p => p.id));
-      allRecords(S.tasks).forEach(t => { if (pids.has(t.projectId) || (kind === "area" && t.areaId === id && !t.projectId)) tasks.push(t); });
+      allRecords("tasks").forEach(t => { if (pids.has(t.projectId) || (kind === "area" && t.areaId === id && !t.projectId)) tasks.push(t); });
     }
     if (kind === "area") { const a = Array.from(S.settings.areas || []).concat(hiddenAreas).find(x => x.id === id); if (a) { set(a); a.updatedAt = Date.now(); } }
     const areaOk = aid => { if (!aid) return true; const a = Array.from(S.settings.areas || []).concat(hiddenAreas).find(x => x.id === aid); return a && wsOf(a) === target; };
@@ -401,8 +391,8 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     u.confirm = null;
     const c0 = wsCounts(id);
     if (c0.tasks || c0.projects || c0.areas) { // move everything into the default workspace first
-      allRecords(S.projects).filter(p => wsOf(p) === id).forEach(p => { delete p.workspaceId; saveProject(p); });
-      allRecords(S.tasks).filter(t => wsOf(t) === id).forEach(t => { delete t.workspaceId; saveTask(t); });
+      allRecords("projects").filter(p => wsOf(p) === id).forEach(p => { delete p.workspaceId; saveProject(p); });
+      allRecords("tasks").filter(t => wsOf(t) === id).forEach(t => { delete t.workspaceId; saveTask(t); });
       Array.from(S.settings.areas || []).concat(hiddenAreas).filter(a => wsOf(a) === id).forEach(a => { delete a.workspaceId; a.updatedAt = Date.now(); });
     }
     S.settings.workspaces = ensureDefaultEntry().filter(w => w.id !== id);
@@ -664,11 +654,10 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   if (BODY.savedfilter) BODY.savedfilter = (orig => function (m) {
     const f = (S.settings.filters || []).find(x => x.id === m.fid); const mode = f && f.availability;
     if (!mode) return orig.apply(this, arguments);
-    const c = ctx(); const real = S.tasks; const live = all(); const later = Engine.laterMap(S.projects, live, c);
+    const c = ctx(); const live = all(); const later = Engine.laterMap(S.projects, live, c);
     const keep = new Set(Engine.availabilityFilter(live, mode, c, later, S.projects).map(t => t.id));
-    const view = {}; Object.values(real).forEach(t => { if (keep.has(t.id)) view[t.id] = t; });
-    let h; S.tasks = view; try { h = orig.apply(this, arguments); } finally { S.tasks = real; }
-    return h;
+    const args = arguments;
+    return Store.withView({ tasks: t => keep.has(t.id) }, () => orig.apply(this, args)); // js/store.js: S.tasks lists only these
   })(BODY.savedfilter);
   AFTER.push(m => {
     if (!m || m.kind !== "savedfilter") return; const f = (S.settings.filters || []).find(x => x.id === m.fid); if (!f) return;
@@ -710,7 +699,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     const secs = liveInboxSecs(); const u = ui();
     const sectioned = all().filter(t => secs.some(s => inSec(t, s)));
     let h;
-    if (sectioned.length) { const ids = new Set(sectioned.map(t => t.id)); const real = S.tasks; const view = {}; Object.values(real).forEach(t => { if (!ids.has(t.id)) view[t.id] = t; }); S.tasks = view; try { h = orig.apply(this, arguments); } finally { S.tasks = real; } }
+    if (sectioned.length) { const ids = new Set(sectioned.map(t => t.id)); const args = arguments; h = Store.withView({ tasks: t => !ids.has(t.id) }, () => orig.apply(this, args)); } // js/store.js: the sections list their own tasks
     else h = orig.apply(this, arguments);
     secs.forEach((s, i) => {
       const ts = all().filter(t => inSec(t, s)).sort(byDefault); const key = "ox-isec-" + s.id; const collapsed = S.ui.expanded[key] === false;

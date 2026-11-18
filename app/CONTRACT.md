@@ -49,7 +49,7 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
 - **Builds only**: `platform.js` (desktop / mobile / PWA bridge, injected by scripts/build-web.js).
 
 ## Store contract
-`js/store.js` is the write funnel for synced data (refactor steps 1.1-1.3). Every write to a task, project, page or the
+`js/store.js` is the write funnel and the canonical record state for synced data (refactor steps 1.1-1.7). Every write to a task, project, page or the
 settings goes through `Store.put` / `Store.delete`: the interceptors see the op, a save places the record, then the
 change listeners run by priority, and one of them (core.js, priority PERSIST) writes the storage backend.
 - **Writing.** `Store.put(coll, rec, {touch}?)`, `coll` = `"tasks" | "projects" | "pages" | "settings"` (settings: `rec` is
@@ -57,7 +57,7 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   record in `S[coll]` (`Store.bind(() => S)` in core.js) and asks for a redraw. `touch: false` writes the record as it is
   (`updatedAt` unchanged: restores, compat callers); `{touch: false, place: true}` also places it (sync apply, migration,
   platform.js's fallback merge: core.js `placeRecord(coll, rec)`). `Store.delete(coll, rec)` takes the record or an
-  `{id, deletedAt}` stub that the caller has removed from `S`; the backend records a tombstone.
+  `{id, deletedAt}` stub; it drops the record from the state and the views (callers that still `delete S.tasks[id]` first do no harm), and the backend records a tombstone.
   `saveTask` / `saveProject` / `saveSettings` call `Store.put(coll, rec)`; `persistTask(t, del?)` / `persistProject` /
   `persistPage` / `persistSettings()` are compat shims for `Store.put(…, {touch: false})` / `Store.delete`. Do not wrap
   them: use `Store.intercept` / `Store.on`. `Store.place(coll, rec)` places a record without writing it: `saveTaskSoon`
@@ -70,6 +70,22 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   stored: true}` op per collection, settings first. Interceptors and listeners that only mean record writes check
   `op.kind === "put"` / skip `"replace"`. Never assign `S.tasks` / `S.projects` / `S.pages` / `S.settings` or
   `S.tasks[id]` directly (app/test/arch.test.js counts both).
+- **State and views (step 1.5).** The Store holds the canonical maps of every workspace's records: `Store.get(coll, id)`,
+  `Store.has`, `Store.all(coll)` (the map: read it, do not write into it, except js/wave9-pages.js's page flush model),
+  `Store.records(coll)` (array), `Store.state()` (`{tasks, projects, pages, settings}`, live; the storage backends'
+  `getState` / `current`) and `Store.snapshot()` (plain copies: sync). `S.tasks` / `S.projects` / `S.pages` are accessors
+  (`Store.expose(S)` in core.js) for `Store.view(coll)`: with no filter the view is the canonical map; with
+  `Store.setView((coll, rec) => visible)` (js/org-extra.js: the open workspace) it is an object whose own enumerable
+  properties are exactly the visible records and whose prototype is the canonical map, so a lookup by id finds any record
+  while `Object.keys` / `values` / JSON list the visible ones. No non-enumerable properties, no `toJSON`. Placing,
+  deleting, a put of a record already in the state (its fields may have changed) and `replaceAll` keep the views current;
+  `Store.refreshView()` rebuilds them. Assigning `S.tasks = obj` is `Store.replaceAll({tasks: obj})` (assigning a view
+  back changes nothing). `Store.withView(filter, fn)` runs `fn` with temporary views: `null` = every record of every
+  workspace (the canonical maps; `inAllWorkspaces`), or `{tasks?, projects?, pages?: rec => kept}` = the current view
+  narrowed to a plain object holding only the kept records (js/org-extra.js inbox sections and saved-filter availability,
+  js/ui-plane.js snoozed inbox items); saves inside land in the state and show in every view they pass.
+  `Store.collOf(obj)` names the collection of a canonical map or view (core.js `ownRecords`). A replace op's interceptor
+  may add records to `op.rec` (js/org-extra.js carries other workspaces over).
 - `Store.withOrigin(origin, fn)` runs `fn` with an origin; nested calls stack (the innermost names the change, all are
   listed). Origins: `local` (default: the user's edits), `remote` (`applySnapshot`), `sync` (the synchronous part of a
   `syncNow` run), `load` (start-up load and storage subscriptions in `initBackend`), `migrate` (`migrateIfNeeded`),
@@ -93,8 +109,8 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   calls it any more; it stays for outside code and tests.
 - `Store.batch(fn)`: the writes inside are delivered when it ends, one change set per run of writes with the same origins
   (nested batches join the outer one); records are placed at once, stored at the end. No caller batches yet.
-- Listeners today, in order: PERSIST core.js storage adapter (`persistOp`); OBSERVE js/org-extra.js workspace visibility
-  (a written record is hidden or shown for the open workspace), js/wave5-big.js own-settings capture (settings writes),
+- Listeners today, in order: PERSIST core.js storage adapter (`persistOp`); OBSERVE js/org-extra.js view filter (after a
+  settings write or replace: the workspace list may have changed), js/wave5-big.js own-settings capture (settings writes),
   `W9P` settings.pages migration and page memory (js/wave9-pages.js; the migration runs after the capture), `W10U`
   save-failure retry (js/wave10-ui.js: task, project and settings writes), `W11P` live upload (js/wave11-perf.js: once the
   app is ready and outside the sandbox, every origin except `remote` / `sync` counts as an edit; `timer` waits up to 60 s),
@@ -246,22 +262,26 @@ device meta "workspace" (TrellisStorage.meta): the workspace open on this device
 - One workspace (the default, and every existing library): no record carries `workspaceId` and nothing changes.
 - All workspaces stay in one dataset, so storage backends, sync snapshots, the merge and the server are unchanged (records just
   carry one more field; the server's REST lists take `?workspace=`). There is no migration: absent = default.
-- In memory every record stays in `S.tasks` / `S.projects`, but records of other workspaces are **non-enumerable**:
-  `Object.values/keys`, `all()` and every view, count and filter see only the open workspace, while lookups by id
-  (`S.tasks[id]`), `JSON.stringify` (the collections get a non-enumerable `toJSON` returning every record) and
-  `wsFullState()` (used by js/sync.js `syncLiveState`) still reach all of them. `settings.areas` holds the open workspace's
-  areas; its `toJSON` adds the others back. Records stay hidden or visible through wrappers on render/renderBody
-  and applySnapshot, and through js/store.js hooks: a Store interceptor gives a new task or project saved here the open
-  workspace (or its project's, or its original's for repeats and duplicates), a Store change listener hides a written
-  record that belongs to another workspace (one that arrives from sync is hidden at once), and a Store interceptor
-  normalises before every settings write.
-- Code that copies a collection with `Object.assign({}, S.tasks)` / spread / `Object.values` gets the open workspace only;
-  use `JSON.parse(JSON.stringify(S.tasks))` or `wsFullState()` when every workspace is needed. Helpers (js/core.js, falling
-  back to plain `S` without org-extra): `allWorkspacesData()` → `{tasks[], projects[], areas[], settings}` of every
-  workspace; `inAllWorkspaces(fn)` runs `fn` synchronously with every record enumerable (so `all()`, `Object.values` and
-  `S.settings.areas` see everything; renders asked for meanwhile are deferred, the open workspace is hidden again after);
-  `ownRecords(coll)` lists every record of a collection; `keepOtherWorkspaces(name, incoming)` before a restore replaces
-  `S.tasks` / `S.projects` / `S.settings` (call "settings" last).
+- In memory every workspace's records live in js/store.js's canonical maps (`Store.all(coll)`, `Store.get(coll, id)`);
+  `S.tasks` / `S.projects` / `S.pages` are the Store's **views** of the open workspace (step 1.5; "Store contract"):
+  `Object.values/keys`, `JSON.stringify`, `all()` and every view, count and filter see only the open workspace, while a
+  lookup by id (`S.tasks[id]`, `id in S.tasks`) still finds a record of any workspace (the view's prototype is the
+  canonical map). Storage backends read `Store.state()` and sync reads `wsFullState()` = `Store.snapshot()` plus every
+  workspace's areas (js/sync.js `syncLiveState`). org-extra sets the view filter (`Store.setView`) to the open workspace
+  while there is more than one, again on a switch and after any settings write or replaced settings object (the workspace
+  list may have changed); the Store keeps the views current on every write (a save, a put of a record whose workspace
+  changed, a delete, a replaced collection). A Store interceptor gives a new task or project saved here the open
+  workspace (or its project's, or its original's for repeats and duplicates), another carries other workspaces' records
+  over when a replaced collection holds only the open workspace's, and one normalises areas before every settings write.
+  `settings.areas` holds the open workspace's areas; its `toJSON` adds the others back (not a Store view yet).
+- Code that copies a collection with `Object.assign({}, S.tasks)` / spread / `Object.values` / JSON gets the open
+  workspace only; use `Store.records(coll)` / `Store.snapshot()` or `wsFullState()` when every workspace is needed.
+  Helpers (js/core.js, falling back to plain `S` without org-extra): `allWorkspacesData()` → `{tasks[], projects[],
+  areas[], settings}` of every workspace; `inAllWorkspaces(fn)` runs `fn` synchronously with every record listed
+  (`Store.withView(null, fn)`, so `all()`, `Object.values` and `S.settings.areas` see everything; renders asked for
+  meanwhile are deferred); `ownRecords(coll)` lists every record of a collection (`S.tasks` & co. map to the canonical
+  map); `keepOtherWorkspaces(name, incoming)` before a restore replaces `S.tasks` / `S.projects` / `S.settings` (call
+  "settings" last).
 - **Whole-dataset operations** (regression tests: test/workspaces-scope.smoke.js WS-S01…S04):
   - Backups and exports cover **every workspace**: JSON backup, automatic/manual backups (IndexedDB + folder), recovery
     snapshots, Mindwtr CSV, TaskNotes ZIP, TaskPaper, HTML, Todoist CSV ZIP. Settings → Data → Export formats has a per-device
@@ -287,7 +307,7 @@ device meta "workspace" (TrellisStorage.meta): the workspace open on this device
     items, projects and areas land in the open workspace (project/area name reuse stays within the open workspace).
     Known gap: js/integrations-extra.js source sync (`GX.planSource`) still matches against the open workspace only.
   - Sync: snapshots, merge, conflicts and apply work on `wsFullState()` (every workspace); the platform fallback snapshot
-    uses a JSON copy. Unchanged.
+    copies `Store.all("tasks")` / `Store.all("projects")`. Unchanged.
   - Scoped on purpose (the open workspace): every view and count, stats/Progress/analytics built from tasks, the app badge
     and title counts, the sidebar. Completion counters in `settings.log` are shared settings, so they count every workspace.
 - Shared by all workspaces: contexts, tags (and their details), saved filters, Inbox sections and every setting.
@@ -563,8 +583,9 @@ Export: `W9D.buildZip()` → {bytes, manifest} (backup.json, manifest.json, atta
   can't open that collection still loads). core.js `persistPage(p, del)`; deletes leave record tombstones (device meta `tombstones`, a WS_KEYS
   key, so an isolated workspace keeps its own). Snapshots carry `pages: {id: page}` (`TrellisSync.buildSnapshotFrom`, `planApply` →
   `putPages` / `delPages`, `applySnapshot`); the sync server stores, validates and merges them (vendored sync.js; `GET /v1/pages`).
-- **Workspaces**: js/org-extra.js hides other workspaces' pages exactly like tasks (non-enumerable, `toJSON`, `wsFullState().pages`,
-  `inAllWorkspaces`); js/wave5-big.js puts only the open isolated workspace's pages (without `workspaceId`) in its snapshot and leaves
+- **Workspaces**: `S.pages` is the open workspace's view like `S.tasks` (js/store.js, `wsFullState().pages`, `inAllWorkspaces`);
+  js/appflowy-pages.js and js/wave9-pages.js work on every workspace's pages (`Store.all("pages")`, filtering by workspace
+  themselves); js/wave5-big.js puts only the open isolated workspace's pages (without `workspaceId`) in its snapshot and leaves
   isolated workspaces' pages out of the shared one. A deleted workspace's pages move to the default workspace.
 - **Saving**: js/appflowy-pages.js edits page objects in place and calls `W9P.flush()`, which writes every page whose JSON changed since it
   was stored (removed keys → deletes) and, when a body changed, updates `page.blk = {unitId: ±ms}` with `TrellisSync.stampPageBlocks`.

@@ -129,10 +129,13 @@ const defaultSettings = () => ({
   confirmDelete: false, rowPlay: "track", dueSoonDays: 2, tagDropped: {}, // js/fixes-data.js (plannedOverdue: unset = on in the Todoist quick-add style)
 });
 const S = {
-  tasks: {}, projects: {}, pages: {}, settings: defaultSettings(), mode: "loading", ready: false, openId: null, route: "focus", search: "",
+  settings: defaultSettings(), mode: "loading", ready: false, openId: null, route: "focus", search: "",
   alerts: [], sel: new Set(), dragging: false, calStatus: "",
   ui: { showDone: {}, expanded: {}, nextFilter: { ctx: [], ctxMode: "any", energy: null, time: null }, focusGroup: "none", focusRange: "any", areaFilter: {}, qaHelp: false, calMonth: null, calDay: null, calMode: "month", focusTask: null, bd: null, upcoming: { days: 7, overdue: true, undated: false }, sorts: {}, histTab: "done", trashTab: "tasks" },
 };
+/* S.tasks / S.projects / S.pages are js/store.js views (CONTRACT.md "Store contract"): every workspace's records live in the
+   Store's canonical maps; a view lists the open workspace's records and finds any record by id. Write through the Store. */
+Store.bind(() => S); Store.expose(S);
 const CAP = { sample: null, assets: null, downloads: null };
 /* all(): the live tasks. During a render pass js/wave11-perf.js sets ALL_MEMO.on, and repeated calls reuse one scan of
    S.tasks (a fresh copy each time, so callers may sort it); saves, deletes and workspace scope changes drop the scan. */
@@ -158,7 +161,7 @@ const isQuotaErr = e => !!e && (e.code === "quota_exceeded" || e.code === 22 || 
 const saveErr = e => toast(isQuotaErr(e) ? tx("toast.saveQuota") : tx("toast.saveFailed"));
 /* Fallback when storage.js isn't loaded (test harnesses): the original single-blob localStorage store. */
 function fallbackLocalStore() {
-  let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify({ tasks: S.tasks, projects: S.projects, pages: S.pages, settings: S.settings })); } catch (e) {} }, 250); };
+  let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify(Store.state())); } catch (e) {} }, 250); };
   return { kind: "local", init: () => { let o = null; try { o = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) {} return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, pages: (o && o.pages) || {}, settings: (o && o.settings) || null }); }, putTask: save, deleteTask: save, putProject: save, deleteProject: save, putPage: save, deletePage: save, putSettings: save };
 }
 /* Storage is a js/store.js listener (refactor step 1.3; CONTRACT.md "Store contract"). Every write goes through Store.put /
@@ -168,7 +171,6 @@ function fallbackLocalStore() {
    persistTask / persistProject / persistPage / persistSettings are compat shims: "write this record as it is" (no
    updatedAt, the caller has placed it in S). React to writes with Store.on("change", fn) / Store.intercept, not by
    wrapping these. */
-Store.bind(() => S);
 function persistOp(op) {
   if (op.stored) return; // Store.note: already written
   if (!store) store = fallbackLocalStore();
@@ -190,10 +192,10 @@ function persistPage(g, del) { storePut("pages", g, del); }
 function placeRecord(coll, rec) { Store.put(coll, rec, { touch: false, place: true }); }
 
 function migrateIfNeeded() {
-  const needs = Object.values(S.tasks).some(t => t.v !== 2) || Object.values(S.projects).some(p => p.v !== 2) || S.settings.schema !== 2;
+  const needs = Store.records("tasks").some(t => t.v !== 2) || Store.records("projects").some(p => p.v !== 2) || S.settings.schema !== 2; // every workspace
   if (!needs) return;
   Store.withOrigin("migrate", () => {
-    const m = Engine.migrateAll({ tasks: S.tasks, projects: S.projects, settings: S.settings }, newId);
+    const m = Engine.migrateAll({ tasks: Store.all("tasks"), projects: Store.all("projects"), settings: S.settings }, newId);
     Store.replaceAll({ settings: Object.assign(defaultSettings(), m.settings) });
     Object.values(m.projects).forEach(p => placeRecord("projects", p));
     Object.values(m.tasks).forEach(t => placeRecord("tasks", t));
@@ -230,7 +232,7 @@ async function initBackend() {
     try { uid = user ? await user.id() : null; } catch (e) {}
   }
   if (window.claude && window.claude.use) Promise.all(["sample", "assets", "downloads"].map(n => Promise.resolve(window.claude.use(n)).catch(() => null))).then(([s, a, d]) => { CAP.sample = s; CAP.assets = a; CAP.downloads = d; headKey = null; scheduleRender(); if (S.openId) renderDrawer(); });
-  store = TS ? TS.choose({ platform, db, uid, getState: () => S, current: () => S, keepLocal: id => !!debTimers[id], onWriteError: saveErr, onError: () => { if (!S.ready) { S.loadError = true; render(); } } }) : fallbackLocalStore();
+  store = TS ? TS.choose({ platform, db, uid, getState: Store.state, current: Store.state, keepLocal: id => !!debTimers[id], onWriteError: saveErr, onError: () => { if (!S.ready) { S.loadError = true; render(); } } }) : fallbackLocalStore();
   if (TS) TS.current = store;
   S.mode = store.kind === "db" ? "db" : store.kind === "indexeddb" ? "device" : "local";
   const timer = store.kind === "db" ? setTimeout(() => { if (!S.ready) { S.loadError = true; render(); } }, 10000) : null;
@@ -536,7 +538,7 @@ function sweep() {
   });
 }
 
-/* ---------- every workspace (js/org-extra.js hides other workspaces' records from Object.values / all()) ---------- */
+/* ---------- every workspace (S.tasks & co. list the open workspace: js/store.js views, js/org-extra.js filter) ---------- */
 /** {tasks, projects, areas, settings} of every workspace: backups, full exports, reminders, import dedupe. */
 function allWorkspacesData() {
   const d = typeof wsAllData === "function" ? wsAllData() : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings };
@@ -547,8 +549,8 @@ function allWorkspacesData() {
 }
 /** Run fn synchronously with every workspace visible to Object.values(S.tasks), all() and S.settings.areas. */
 function inAllWorkspaces(fn) { return typeof wsAllScope === "function" ? wsAllScope(fn) : fn(); }
-/** Every record of a collection, hidden workspaces included. */
-const ownRecords = coll => Object.getOwnPropertyNames(coll || {}).filter(k => k !== "toJSON").map(k => coll[k]).filter(x => x && typeof x === "object");
+/** Every record of a collection, every workspace: S.tasks / S.projects / S.pages (or a name) → the Store's canonical map. */
+const ownRecords = coll => { const name = typeof coll === "string" ? coll : Store.collOf(coll); return Object.values(name ? Store.all(name) : coll || {}).filter(x => x && typeof x === "object"); };
 /** Before a restore replaces S[name] with `incoming`: keeps other workspaces' records when the backup only has the open one. */
 function keepOtherWorkspaces(name, incoming) { return typeof wsCarryOver === "function" ? wsCarryOver(name, incoming) : incoming; }
 
