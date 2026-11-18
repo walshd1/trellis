@@ -5,6 +5,10 @@
    CS-02 the op log in the app: a local edit appends an entry keyed by the HLC of its clocks; a successful sync compacts it.
    CS-03 two browser contexts edit different fields of the same task while offline, then sync: both edits survive on both
          devices and on the server.
+   CS-04 (CRDT step 2) two contexts tick different checklist steps of the same task offline (in the task drawer), then
+         sync: both ticks survive on both devices and on the server.
+   CS-05 (CRDT step 2) two contexts edit different paragraphs of the same page offline, then sync: both edits survive; no
+         block ids appear in the text or the Markdown export.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/crdt-sync.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -124,6 +128,47 @@ const T = async (id, fn, opts = {}) => {
     const stored = JSON.parse(fs.readFileSync(path.join(h.dataDir, ns, "data.json"), "utf8"));
     const srv = (stored.tasks ? stored : stored.snapshot || {}).tasks[id];
     ok(srv && srv.title === "Title from A" && srv.notes === "Notes from B" && srv.due === "2026-12-24", "the server's copy has both edits too");
+  });
+
+  const serverCopy = (h, coll, id) => { const ns = fs.readdirSync(h.dataDir).find(f => /^[a-f0-9]{64}$/.test(f)); const st = JSON.parse(fs.readFileSync(path.join(h.dataDir, ns, "data.json"), "utf8")); return ((st.tasks ? st : st.snapshot || {})[coll] || {})[id]; };
+
+  await T("CS-04", async ({ h, ok, dev }) => {
+    // CRDT step 2: a checklist merges per step
+    const A = await dev("A"), B = await dev("B");
+    const id = await A.ev(() => { const t = createTask({ title: "Pack", status: "next" }); t.steps = ["passport", "charger", "socks"].map(x => ({ id: newId(), text: x, done: false })); saveTask(t); return t.id; });
+    await sync(A); await sync(B);
+    await A.ctx.setOffline(true); await B.ctx.setOffline(true);
+    // each device ticks a different step in the task drawer
+    const tick = (D, i) => D.ev(([id, i]) => { openDrawer(id); const sid = S.tasks[id].steps[i].id; const el = document.querySelector(`input[data-f="stepDone"][data-sid="${sid}"]`); el.click(); return !!el; }, [id, i]);
+    ok(await tick(A, 0) && await tick(B, 2), "each device ticks a step in the drawer");
+    await A.p.waitForTimeout(600);
+    ok(await A.ev(id => S.tasks[id].steps.map(s => s.done).join(), id) === "true,false,false" && await B.ev(id => S.tasks[id].steps.map(s => s.done).join(), id) === "false,false,true", "offline: each device has only its own tick");
+    await A.ctx.setOffline(false); await B.ctx.setOffline(false);
+    await sync(A); await sync(B); await sync(A);
+    for (const D of [A, B]) ok(await D.ev(id => S.tasks[id].steps.map(s => s.text + ":" + s.done).join(), id) === "passport:true,charger:false,socks:true", D.name + ": both ticks survive");
+    const srv = serverCopy(h, "tasks", id);
+    ok(srv && srv.steps.map(s => s.done).join() === "true,false,true", "the server's copy has both ticks");
+    ok(await A.ev(id => JSON.stringify(S.tasks[id]), id) === await B.ev(id => JSON.stringify(S.tasks[id]), id), "both devices hold the same record");
+  });
+
+  await T("CS-05", async ({ h, ok, dev }) => {
+    // CRDT step 2: a page body merges per paragraph
+    const A = await dev("A"), B = await dev("B");
+    const body = "# Trip\n\nTokyo hotels: Shinjuku or Ueno.\n\nBudget: 2000.\n\nPacking list below.";
+    const id = await A.ev(b => AFP.create({ title: "Trip", body: b }).id, body);
+    await sync(A); await sync(B);
+    ok(await B.ev(id => !!S.pages[id], id), "B has the page");
+    await A.ctx.setOffline(true); await B.ctx.setOffline(true);
+    await A.ev(id => AFP.update(id, { body: S.pages[id].body.replace("Shinjuku or Ueno.", "Shinjuku, booked.") }), id);
+    await A.p.waitForTimeout(30);
+    await B.ev(id => AFP.update(id, { body: S.pages[id].body.replace("Budget: 2000.", "Budget: 2400 with the rail pass.") }), id);
+    await A.p.waitForTimeout(300);
+    await A.ctx.setOffline(false); await B.ctx.setOffline(false);
+    await sync(A); await sync(B); await sync(A);
+    const want = body.replace("Shinjuku or Ueno.", "Shinjuku, booked.").replace("Budget: 2000.", "Budget: 2400 with the rail pass.");
+    for (const D of [A, B]) { const b = await D.ev(id => S.pages[id].body, id); ok(b === want, D.name + ": both paragraphs' edits survive: " + JSON.stringify(b)); }
+    ok((serverCopy(h, "pages", id) || {}).body === want, "the server's copy has both edits");
+    ok(!/\^[a-z0-9]{4,12}/.test(want) && await A.ev(id => !/\^/.test(AFP.pageMd ? JSON.stringify(AFP.pageMd(id)) : S.pages[id].body), id), "no block ids in the text or the Markdown export");
   });
 
   await browser.close();

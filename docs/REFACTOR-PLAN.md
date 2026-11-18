@@ -458,6 +458,43 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   `_clk` (e.g. `steps.<id>`), and a tombstone rule for removed items like the settings lists' `settingsTombstones`.
 - Settings stay on settingsMeta (per key) and per-item merge for list keys; moving them to clocks needs the direct
   `S.settings.k = v` writes without a save gone first (still open (4)).
+- (The two notes above on text and nested arrays are done as CRDT step 2, below: block-level, not character-level, so a
+  sequence CRDT inside one block remains possible later.)
+
+**CRDT step 2 status (done): finer-grained merge inside fields.** Snapshot sync stays the transport.
+- Item 1, nested arrays per item: `app/lib/crdt-fields.js` (`TrellisCrdtFields`, pure, vendored next to sync-merge.js).
+  Id arrays (task steps, reminders, attachments, comments, links; project sections, views, bookmarks, comments, links,
+  attachments, fields, states; page attachments), add-wins sets keyed by value (tags, contexts, relations), task
+  activity as a capped union log. Entries in `_clk`: `"<field>.<id>"` (clock or tombstone `~del~seen`), `"<field>^"`
+  (order clock), `"<field>$"` (digest of the described value). A removal only removes the version it saw (add-wins /
+  update-wins without vector clocks); order follows the higher order clock with the other side's own items inserted
+  after their predecessor. Legacy id-less items get a deterministic id (`h` + hash of the JSON + occurrence) when they
+  equal an id-less item of the previous value, so devices agree; new id-less items get `TrellisIds.newId()`.
+- Item 2, block text: task / project `notes` and page `body` merge per `pageUnits` block with `"<field>#<id>"` =
+  `"<clock|0>:<hash>"`; block ids live only in `_clk` (found by hash), ` ^id` blocks use their own id, so editors, undo and
+  export are untouched. The step-1 page block merge (`blk`, `mergePageBodies`) stays as the fallback for stale copies.
+  Same block on both sides: higher HLC wins; no conflict copy exists in the app to keep the loser in.
+- Item 3, caps: `cleanClk` strict family keys and values, 1,024 entries per record, 602 per field, 100 tombstones per
+  field; the server's `validateSnapshot` refuses the same; tests for prototype keys, forged / duplicate ids, huge arrays,
+  tombstone floods.
+- Item 4, tests: crdt-converge.test.js now drives random checklist edits (add / remove / edit / tick / move), tag-set
+  toggles and block edits of notes and page bodies (add / remove / edit / move, list items, headings, ` ^id` blocks)
+  across new and old-format devices and the server, with an item oracle (kept iff no removal saw the newest version,
+  with that version's content); crdt-sync.smoke.js CS-04 / CS-05 run two browser contexts against the real server.
+- The stale-clock rule is unchanged and extended per field: entries count only when their digest describes the value,
+  so unstamped changes (older clients, REST API, migrations) fall back to the step-1 field rule.
+- No load-time work: everything happens when a field is stamped or merged.
+
+**What the delta protocol step still needs (after step 2).**
+- The op log entries still carry whole field values (`set: {steps: [...]}`); a delta should carry item / block ops
+  (`{field, id, put | del(seen), order}`) derived from the same diff `CF.stamp` makes, so a small edit of a long page
+  or checklist sends one block, not the field.
+- Applying remote deltas: per item / block join against the record's entries (the same rule as `CF.mergeField`), then
+  re-deriving the digest; an entry for an item the local copy does not describe (digest mismatch) needs the snapshot.
+- Per-device acknowledgement (a vector of the newest HLC seen per node) so tombstones can be collected once every device
+  has seen them, instead of the 90-day / 100-per-field bounds.
+- Server validation of delta entries with the `cleanClk` / `validateSnapshot` rules plus caps per entry and request.
+- Object maps (`firedKeys`, `calEvents`, `buckets`, `pos`) and settings are still one value each.
 
 ## 6. Sizes and the first 3 steps
 

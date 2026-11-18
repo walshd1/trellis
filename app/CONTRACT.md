@@ -38,7 +38,8 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
   ids, see "Store contract"), `store.js` (Store: the write funnel with origins and change events, see "Store contract"), `core.js` (state `S`,
   the storage adapter (a Store listener) and its `persist*` compat shims, mutations `saveTask` / `saveProject` /
   `saveSettings`, lifecycle), `lib/sync-merge.js` (TrellisSyncMerge: the pure snapshot merge — build, merge, plan,
-  page block merge; also vendored to the server as `server/vendor/sync-merge.js`), `sync.js` (`TrellisSync`: re-exports
+  page block merge; also vendored to the server as `server/vendor/sync-merge.js`), `lib/crdt-fields.js` (TrellisCrdtFields:
+  nested arrays and text merged per item / block, loaded right before it and vendored next to it), `sync.js` (`TrellisSync`: re-exports
   the merge, plus files / encryption / providers and the runtime `applySnapshot` / `syncNow`), `lib/hlc.js` (TrellisHLC: hybrid logical clock) and `crdt.js` (TrellisCrdt:
   per-field clocks, see "Per-field clocks"), `trellis-sync-http.js`, `sync-selfhosted.js`.
 - **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
@@ -416,8 +417,8 @@ of one whole record winning.
   since they diverged) fall back to the copy with the newer operation time, then the larger JSON of the value, so every
   device picks the same. Tracked time comes from the copy counted further (`withTime`). Page bodies keep the block-id
   merge (`mergePageBodies`) where it applies and otherwise follow `_clk.body`; `blk` is the union of both copies' block
-  stamps. Task `notes` (which had no block merge) and nested arrays (`steps`, `reminders`, `relations`, …) are single
-  values (a register each). The result has `_clk` = the per-field maximum and `"@"` = its `updatedAt`. Its
+  stamps. Since CRDT step 2, nested arrays and text fields merge per item / per block inside this rule (see "Nested
+  arrays and block text"); a field whose entries do not describe its value is a single value (a register), as here. The result has `_clk` = the per-field maximum and `"@"` = its `updatedAt`. Its
   `updatedAt`: a result equal to the copy with the strictly newer operation time (same fields apart from `updatedAt` and
   tracked time, same clocks) **is** that copy, unchanged; a result equal to both copies is the whole-record winner;
   any other result gets `updatedAt` = 1 ms past both copies' operation times. So merging the result again with either
@@ -442,11 +443,11 @@ of one whole record winning.
   sync) still picks one whole record, as before this step; the edit it drops survives on the copy it came from and
   returns at the next merge by a new client or the server, unless that copy is gone.
 - **Untrusted input**: `clampFuture` (both sides of every merge, client and server) runs `cleanClk`: `_clk` that is not a
-  plain object or has more than 256 field entries is dropped (the whole-record rule applies); entries with prototype
+  plain object or has more than 1,024 entries (256 before CRDT step 2) is dropped (the whole-record rule applies); entries with prototype
   keys, keys over 64 characters or values that are not HLCs are dropped; an HLC more than `SKEW_MS` ahead is clamped to
   now (counter 0, same node); `"@"` must be a finite number ≥ 0 and is clamped like `updatedAt`. The sync server's
-  `validateSnapshot` refuses an upload whose `_clk` is not an object, has more than 257 entries, or holds values that are
-  not strings of ≤ 40 characters (`"@"`: epoch ms). js/rtc-safe.js `cleanData` leaves `_clk` alone (a `color` entry is a
+  `validateSnapshot` refuses an upload whose `_clk` is not an object, has more than 1,025 entries, or holds values that are
+  not strings of ≤ 40 characters (`"@"`: epoch ms; item and block entries: see "Nested arrays and block text"). js/rtc-safe.js `cleanData` leaves `_clk` alone (a `color` entry is a
   clock). Tests: test/hlc.test.js, test/crdt.test.js, test/sync-merge.test.js (SM-05…09), server/test/merge.test.js.
 
 **Op log (CRDT step 1).** This device's ordered log of local change sets, the basis for a later delta protocol. Nothing
@@ -474,6 +475,74 @@ sends it yet: the snapshot sync stays the transport.
   memory, written 250 ms after a change and on `flush()`), moved into IndexedDB `trellis-web` with the data when the blob
   outgrew localStorage. claude.ai db: collection `data/users/<uid>/ws/oplog`, one doc per entry (doc id = HLC), read with
   one snapshot. Tests: test/oplog.test.js, test/crdt-sync.smoke.js (CS-01 upgrade, CS-02 compaction).
+
+**Nested arrays and block text (CRDT step 2).** Inside a record, concurrent edits of different items of an array (checklist
+steps, reminders, tags …) or different blocks of a text (task / project notes, page bodies) merge instead of one whole
+value winning. Snapshot sync stays the transport (no delta protocol yet). Code: `lib/crdt-fields.js`
+(`TrellisCrdtFields`, pure, loaded right before `lib/sync-merge.js`, vendored to the server as `vendor/crdt-fields.js`;
+`TrellisSyncMerge.CF` is the same module).
+- **Fields** (`CF.FIELDS`): tasks `steps`, `reminders`, `attachments`, `comments`, `links` (id arrays), `relations`, `tags`,
+  `contexts` (sets), `activity` (log), `notes` (text); projects `sections`, `views`, `bookmarks`, `comments`, `links`,
+  `attachments`, `fields`, `states` (id arrays), `tags`, `contexts` (sets), `notes` (text); pages `attachments` (id
+  array), `body` (text). Not covered (still one value each): object maps such as `firedKeys`, `calEvents`, `buckets`,
+  `pos`, `tsd`; settings (they keep settingsMeta).
+- **Identity.** Id arrays: `item.id` (an id that is not `[A-Za-z0-9_-]{1,40}` or is a prototype key is keyed by its hash
+  `x…`). Sets: a hash of the value (`v…`; objects by their sorted-key JSON), so the same tag added on two devices is one
+  item. Id-less items of id arrays get an id when a local write stamps the field: an item equal (JSON) to an id-less item
+  of the previous value takes that item's deterministic id `h<hash of its JSON>-<occurrence>`, so two devices give the
+  same legacy item the same id; any other id-less item gets a `TrellisIds.newId()`. Existing ids are never changed.
+  Text blocks: `TrellisSync.pageUnits` blocks; a block ending in ` ^id` is `b<id>`; every other block is found by its
+  Markdown hash among its copy's block entries, so its id lives only in `_clk` and never in the text: editors, undo,
+  search and Markdown / PDF export see the text exactly as typed (nothing to strip). The stamper keeps a block's id while
+  it is edited (old and new blocks aligned: common prefix / suffix, longest common subsequence, then position inside each
+  changed stretch); a new block gets a `TrellisIds.newId()`.
+- **Entries** in `_clk` (next to the step-1 field clocks, which keep their meaning: the last write of the whole field):
+  `"<field>.<itemId>"` = the item's HLC (the write that added or last changed it) or a tombstone `"~<del>"` /
+  `"~<del>~<seen>"` (del = the removal's HLC, seen = the clock of the version removed); `"<field>#<blockId>"` =
+  `"<hlc|0>:<hash>"` (0 = not edited since clocks; hash = the block's Markdown) or a tombstone; `"<field>^"` = the order
+  clock (the last write that changed the relative order of kept items or blocks); `"<field>$"` = the digest of the value
+  the entries describe. An empty value without entries needs none.
+- **Merge** (`CF.mergeField`, called by `pickRecord` for two live copies with current clocks): per item / block, live
+  clock = the higher of the two (none = lowest), tombstone = (max del, max seen); kept iff some copy has it and its clock
+  is above the tombstone's seen, i.e. a removal only removes the version it saw: an add or edit it never saw wins
+  (add-wins / update-wins; a re-added tag wins over a concurrent removal). Content from the higher clock (equal clocks:
+  the step-1 tie rule). Order: the copy with the higher order clock (tie: the step-1 tie rule), each item or block only
+  the other copy has inserted after its nearest kept predecessor there. A text whose merged blocks equal one copy's is that
+  copy's text verbatim; otherwise blocks are joined with their own separators (a blank line where a block now follows a
+  different block), and a join that would not split back into the same blocks falls back to the field rule. Same block
+  edited on both devices: the higher HLC wins; the app keeps no conflict copy or version history of notes and pages, so
+  the other text is not kept. Task `activity` is the union of both logs by time, the newest 200. Page `blk` stamps are
+  still written and merged (older clients' block merge).
+- **When it applies.** Only between two live copies with current clocks (the stale-clock rule of step 1 is unchanged:
+  otherwise exactly `pick` / `pickPage`), and per field only when both copies' entries describe their value (`"<field>$"`
+  equals `CF.digest(value)`, or the value is empty with no entries) and the value is well formed (an array of at most 500
+  items with distinct ids / values, a text of at most 500 blocks). Otherwise the field merges by its step-1 clock as one
+  value and its entries follow the value they came with. So an older client, the REST API or a migration that changes a
+  field without stamping can never make stale entries count.
+- **Stamping** (`CF.stamp`, from `js/crdt.js` for each changed array or text field of a local write, using `op.prev`):
+  item / block clocks for what was added or changed, tombstones for what was removed, the order clock when the order of
+  kept items changed, the digest. When the previous value was not described by its entries (an unstamped change), every
+  item / block takes this write's clock (as a step-1 write of the whole field would); when the field never had entries,
+  unchanged items stay without a clock and unchanged blocks get clock `0`. Nothing happens at load or on remote writes
+  (no load-time work). Tombstones older than 90 days go at the next stamp of the field; at most 100 per field (newest);
+  a field needing more than 602 entries keeps none; `CF.fit` keeps a record's `_clk` within 1,024 entries by dropping the
+  largest families (those fields merge as one value).
+- **Untrusted input** (`cleanClk`, both sides of every merge): keys containing `.`, `#`, `^` or `$` must match
+  `<field>.<id>` / `<field>#<id>` / `<field>^` / `<field>$` with field `[A-Za-z][A-Za-z0-9_]{0,39}` and id
+  `[A-Za-z0-9_-]{1,40}`, neither a prototype key, and a value of their grammar (≤ 64 characters), else they are dropped;
+  HLCs inside tombstones and blocks are clamped like any clock; a `_clk` with more than 1,024 entries (plus `"@"`) is
+  dropped; a field with more than 602 entries loses them all; at most 100 tombstones per field are kept. The server's
+  `validateSnapshot` refuses the same violations (more than 1,025 entries, a malformed family key or value, more than 602
+  entries or 100 tombstones for one field). Merge structures are `Map`s; ids never index plain objects.
+- **Compatibility.** Snapshot format and `VERSION` unchanged. Pre-CRDT clients carry the entries as data; their edits
+  make the copy stale (whole-record rule). A step-1 client (or a server with the step-1 lib) would drop tombstones and
+  digests in its `cleanClk` and keep live item clocks as field clocks: such copies are not described and merge the field
+  as one value, so nothing is merged on entries that do not describe the value. The server merges with the vendored
+  `crdt-fields.js` (re-vendor after changing either lib file). Tests: test/crdt-fields.test.js (CF-01…10, CT-01…06),
+  test/crdt-converge.test.js (random item and block edits incl. concurrent add / delete, reorders, old-format devices;
+  oracle: an item or block is kept iff no removal saw its newest version, with that version's content),
+  test/crdt-sync.smoke.js CS-04 (checklist ticks on two devices) and CS-05 (two paragraphs of one page),
+  server/test/merge.test.js.
 
 **Other fields** (all synced through their record or SYNC_KEYS):
 ```

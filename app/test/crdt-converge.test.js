@@ -7,7 +7,10 @@
    nothing changes; then:
      - every device and the server hold identical records (tasks, projects, pages);
      - no lost edit: for every record only devices with clocks wrote (no delete, restore or purge touched it), every field
-       ends with the value of its write with the highest HLC, so concurrent edits of different fields all survive.
+       ends with the value of its write with the highest HLC, so concurrent edits of different fields all survive;
+     - CRDT step 2: checklist steps (add, remove, edit, tick, move), tags (an add-wins set) and the blocks of notes and page
+       bodies (add, remove, edit, move; list items, headings, ` ^id` blocks) are followed item by item: an item or block
+       ends present iff no removal saw its newest version (a concurrent add or edit wins), with that version's content.
    Transports: the server (plain: the server merges), encrypted-style server sync (the client merges and writes back),
    file sync (every device merges every device's file), and edits made while a sync is in flight (planApply base).
    Run: node app/test/crdt-converge.test.js [seeds=40] [steps=250] */
@@ -90,8 +93,21 @@ function World(seed, kinds) {
     else { const s = a.splice(int(0, a.length - 1), 1)[0]; a.splice(int(0, a.length), 0, s); }
     return a;
   };
+  /** A text edit, block by block: add, remove, edit or move a paragraph, now and then a list item, a heading or a block
+   * with a ` ^id`, or (rarely) the whole text replaced. */
+  const textEdit = cur => {
+    const ps = typeof cur === "string" && cur ? cur.split("\n\n") : []; const r = R();
+    const fresh = () => { const x = R(); const t = "para-" + (++W.n); return x < 0.1 ? "- item " + t : x < 0.15 ? "## head " + t : x < 0.2 ? t + " ^b" + W.n + "x" : t; };
+    if (r < 0.05) return fresh();
+    if (!ps.length || r < 0.35) ps.splice(int(0, ps.length), 0, fresh());
+    else if (r < 0.5) ps.splice(int(0, ps.length - 1), 1);
+    else if (r < 0.85) { const j = int(0, ps.length - 1); ps[j] = ps[j].replace(/( \^[a-z0-9]+)?$/, m => " e" + (++W.n) + m); }
+    else { const s = ps.splice(int(0, ps.length - 1), 1)[0]; ps.splice(int(0, ps.length), 0, s); }
+    return ps.join("\n\n");
+  };
   const value = (coll, f, cur) => {
     if (f === "steps") return stepsEdit(cur);
+    if (CF.kindOf(coll, f) === "text") return textEdit(cur);
     if (f === "tags") { const t = new Set(cur || []); const x = pick(TAGS); if (t.has(x)) t.delete(x); else t.add(x); if (R() < 0.3) t.add(pick(TAGS)); return [...t]; } // an add-wins set
     if (R() < 0.08 && !FAM(coll, f)) return undefined; // a removed field (family fields keep theirs: the oracle follows items)
     if (f === "priority") return int(0, 3);
