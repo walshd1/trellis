@@ -36,7 +36,8 @@
  *   Store.withOrigin(origin, fn)    run fn with an origin (nested calls stack; the innermost names the change set)
  *   Store.batch(fn)                 one change set for all writes inside (nested batches join the outer one)
  *   Store.committed(coll, id)       the record's JSON as last committed; dirty(coll, rec): differs from it; committedIds(coll);
- *                                   commitAtLoad(coll): record a collection's records at load too (record ops: prev, lazy fields);
+ *                                   commitAtLoad(coll): record a collection's records at load too (record ops: prev, lazy
+ *                                   fields); recommit(coll, rec): record it as it is now (js/crdt.js, after stamping clocks);
  *                                   settings ops: lazy keys (top-level keys changed since the last commit), committedSetting(k)
  *   Store.applyRemote(ops)          sync writes: origin "remote" + one batch of put {touch: false, place: true} / delete /
  *                                   settings patch (applySnapshot)
@@ -288,10 +289,14 @@ const Store = (() => {
   /* ---------- committed JSON and changed fields (docs/REFACTOR-PLAN.md section 5, "diffing despite in-place mutation") ----
      Callers mutate a record and then save it, so the Store keeps the JSON of each record as it was last committed (written
      or reported stored): set when the record is first committed in this session, or at load for the collections that ask
-     for it (Store.commitAtLoad: pages, whose flush diffs every page). A record op carries `prev` (that JSON before this
-     commit; absent on a first commit) and a lazy `fields` getter: the top-level keys whose JSON differs between `prev` and
-     the record as committed (every key when there is no `prev`; null for a delete). Nothing is computed unless a listener
-     reads it; storage and render never do. */
+     for it (Store.commitAtLoad: pages, whose flush diffs every page; tasks and projects (core.js), so the first local edit
+     of a loaded record knows which fields it changed and js/crdt.js stamps only those). A record op carries `prev` (that
+     JSON before this commit; absent on a first commit) and a lazy `fields` getter: the top-level keys whose JSON differs
+     between `prev` and the record as committed (every key when there is no `prev`; null for a delete). Nothing is computed
+     unless a listener reads it; storage and render never do. `_clk` (the per-field clocks js/crdt.js writes) is never a
+     changed field: it is bookkeeping about the other fields.
+     Memory: one flat JSON string per record (~8 MB for 10,000 typical tasks). A per-field digest (key + 53-bit hash) was
+     measured at ~60% of that but three times slower to build at load, so the plain JSON stays (perf-budget.json holds). */
   /** @type {Record<RecColl, Map<string, string>>} */
   const committed = { tasks: new Map(), projects: new Map(), pages: new Map() };
   /** @type {Set<RecColl>} */
@@ -302,9 +307,9 @@ const Store = (() => {
   function diffFields(a, b) {
     let x = null, y = null; try { x = a ? JSON.parse(a) : null; y = b ? JSON.parse(b) : null; } catch (e) { /* unreadable */ }
     if (!y || typeof y !== "object") return [];
-    if (!x || typeof x !== "object") return Object.keys(y);
+    if (!x || typeof x !== "object") return Object.keys(y).filter(k => k !== "_clk");
     const out = []; const ks = Object.keys(y); for (const k of Object.keys(x)) if (!own(y, k)) ks.push(k);
-    for (const k of ks) if (JSON.stringify(x[k]) !== JSON.stringify(y[k])) out.push(k);
+    for (const k of ks) if (k !== "_clk" && JSON.stringify(x[k]) !== JSON.stringify(y[k])) out.push(k);
     return out;
   }
   /** Record the op's record as committed; give the op prev and the lazy fields. @param {Op} o */
@@ -334,6 +339,12 @@ const Store = (() => {
     if (!isRec(coll) || eager.has(coll)) return;
     eager.add(coll); const m = committed[coll];
     for (const id of Object.keys(canon[coll])) { const r = canon[coll][id]; if (r && typeof r === "object" && !m.has(id)) { const j = J(r); if (j !== undefined) m.set(id, j); } }
+  }
+  /** Record a record's current state as committed without a write (js/crdt.js after it stamped the record's clocks, so
+   * the clocks are not taken for an edit). Only for a record that is committed already. @param {RecColl} coll @param {any} rec */
+  function recommit(coll, rec) {
+    if (!isRec(coll) || !rec || rec.id == null || !committed[coll].has(rec.id)) return;
+    const j = J(rec); if (j === undefined) committed[coll].delete(rec.id); else committed[coll].set(rec.id, j);
   }
   /* Settings ops carry `keys` the same way (refactor step 1.6): the top-level keys whose JSON differs from the settings as
      last committed (written, or loaded / replaced). The Store keeps one JSON string per top-level key, taken from what is
@@ -370,7 +381,7 @@ const Store = (() => {
   /** Ids with a committed JSON (deleted records drop out). @param {RecColl} coll @returns {string[]} */
   const committedIds = coll => (isRec(coll) ? [...committed[coll].keys()] : []);
   /** Whether the record differs from its committed JSON (a record never committed counts as changed). @param {RecColl} coll @param {any} rec */
-  const dirty = (coll, rec) => !!rec && rec.id != null && J(rec) !== committedJSON(coll, rec.id);
+  const dirty = (coll, rec) => !!rec && rec.id != null && isRec(coll) && J(rec) !== committedJSON(coll, rec.id);
   const REPLACEABLE = /** @type {Coll[]} */ (["settings", "tasks", "projects", "pages"]);
   /**
    * Replace whole collections (start-up load, a storage backend's live snapshot, restores, the sandbox): state =
@@ -494,7 +505,7 @@ const Store = (() => {
    */
   const from = (cs, ...os) => !!cs && Array.isArray(cs.origins) && cs.origins.some(o => os.includes(o));
 
-  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, visible: isVisible, committed: committedJSON, committedIds, dirty, commitAtLoad, committedSetting, get, has, all, records, view, setView, refreshView, withView, state, snapshot, snapshotHook, collOf, expose,
+  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, visible: isVisible, committed: committedJSON, committedIds, dirty, commitAtLoad, recommit, committedSetting, get, has, all, records, view, setView, refreshView, withView, state, snapshot, snapshotHook, collOf, expose,
     withOrigin, batch, on, intercept, note, bind, origin, origins, from, stats };
 })();
 

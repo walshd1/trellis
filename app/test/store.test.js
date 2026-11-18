@@ -260,6 +260,30 @@ ok("ST-17 committed JSON per record: prev on later commits, lazy fields, dirty /
   Store.note({ coll: "pages", rec: { id: "h", body: "z" } }); assert.strictEqual(ops[ops.length - 1].prev, '{"id":"h","body":"y"}', "Store.note commits too");
 });
 
+ok("ST-21 load baseline for tasks and projects (commitAtLoad): the first edit of a loaded record reports only what changed", Store => {
+  const S = { settings: {} }; Store.bind(() => S); Store.expose(S);
+  Store.commitAtLoad("tasks"); Store.commitAtLoad("projects");
+  const long = "a long note ".repeat(40);
+  const t = { id: "t", title: "x", notes: long, tags: ["a"], updatedAt: 1 }, u = { id: "u", title: "y" };
+  Store.withOrigin("load", () => Store.replaceAll({ tasks: { t, u }, projects: { p: { id: "p", name: "P" } } }));
+  assert.strictEqual(Store.committed("tasks", "t"), JSON.stringify(t));
+  assert.ok(Store.committed("projects", "p"), "projects too");
+  const ops = []; Store.on("change", cs => cs.ops.forEach(o => ops.push(o)));
+  t.notes = long + "!"; t.tags.push("b"); Store.put("tasks", t);
+  assert.ok(ops[0].prev, "a loaded record has a prev on its first edit");
+  assert.deepStrictEqual(ops[0].fields.sort(), ["notes", "tags", "updatedAt"], "only the changed fields");
+  t._clk = { title: "x" }; Store.recommit("tasks", t); assert.ok(!Store.dirty("tasks", t), "recommit records the clocks");
+  t._clk.notes = "y"; t.title = "z"; Store.put("tasks", t, { touch: false });
+  assert.deepStrictEqual(ops[1].fields, ["title"], "_clk is never a changed field");
+  Store.recommit("tasks", { id: "nope" }); assert.strictEqual(Store.committed("tasks", "nope"), undefined, "recommit only refreshes a committed record");
+  // a record of the eager collection that arrives in a later replace (a live snapshot) is recorded too
+  Store.withOrigin("load", () => Store.replaceAll({ tasks: { t, u, v: { id: "v", title: "new" } } }));
+  assert.ok(Store.committed("tasks", "v")); assert.ok(!Store.dirty("tasks", Store.get("tasks", "v")));
+  // undefined and functions are left out like JSON does; a field set to undefined counts as removed
+  const w = Store.get("tasks", "u"); w.f = () => 1; assert.ok(!Store.dirty("tasks", w)); w.title = undefined; Store.put("tasks", w, { touch: false });
+  assert.deepStrictEqual(ops[ops.length - 1].fields, ["title"]);
+});
+
 ok("ST-18 settings ops carry lazy keys: the top-level keys changed since the settings were last committed (step 1.6)", Store => {
   const S = { settings: { a: 1, log: { d1: 2 }, list: [1] } }; Store.bind(() => S); Store.expose(S);
   const ops = []; Store.on("change", cs => cs.ops.forEach(o => ops.push(o)));

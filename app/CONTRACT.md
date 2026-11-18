@@ -111,10 +111,14 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   reported with `Store.note`). Use `Store.from(changeSet, ...origins)` to test the origin chain.
 - **Committed JSON and changed fields.** The Store keeps the JSON of each record as last committed (a put, a delete,
   `Store.note`): recorded on the record's first commit in the session, or at load for a collection registered with
-  `Store.commitAtLoad(coll)` (pages: js/wave9-pages.js). A replace keeps the entries of records that are still the same
-  object. Every record op carries `prev` (that JSON before this commit; absent on a first commit) and `fields`, a lazy,
-  non-enumerable getter: the top-level keys whose JSON differs between `prev` and the record as committed (every key
-  when there is no `prev`; `null` for a delete). Nothing is diffed unless a listener reads `fields`. Lookups:
+  `Store.commitAtLoad(coll)` (pages: js/wave9-pages.js; tasks and projects: core.js, CRDT step 1, so the first local
+  edit of a loaded record has a `prev` and `fields` lists only what it changed). A replace keeps the entries of records
+  that are still the same object (and records every record of a collection registered with `commitAtLoad`). Every record
+  op carries `prev` (that JSON before this commit; absent on a first commit) and `fields`, a lazy, non-enumerable
+  getter: the top-level keys whose JSON differs between `prev` and the record as committed (every key when there is no
+  `prev`; `null` for a delete; never `_clk`, the per-field clocks). Nothing is diffed unless a listener reads `fields`.
+  `Store.recommit(coll, rec)` records a committed record as it is now without a write (js/crdt.js, after stamping its
+  clocks). Lookups:
   `Store.committed(coll, id)` (JSON string or `undefined`), `Store.committedIds(coll)`, `Store.dirty(coll, rec)` (the
   record differs from its committed JSON; never committed counts as dirty). Pages: `W9P.save(page)` stamps the changed
   blocks against the committed body and calls `Store.put`; `W9P.remove(id)` is `Store.delete`; `W9P.flush()` writes

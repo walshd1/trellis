@@ -401,9 +401,14 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   `view.graphFirstMs` 535 (over) → 427 (warn, noise range), `data.coldStartMs` 2160 → 1928, sync round trips ~3.65 s →
   ~3.4 s, `mem.afterLoadMB` 49.4 → 58.9 (budget 75): the perf dataset is migrated on load (10,052 `migrate` puts), so
   the Store holds the committed JSON of every task (a load alone, `--only data,memory`, measures 46 MB).
-- Still open: (1) tasks and projects are recorded lazily, so the first local edit of a record loaded at start-up has no
-  `prev` and reports every key in `fields` (over-stamping it once); `Store.commitAtLoad("tasks")` fixes that for about
-  1 KB per task (the perf dataset's migration showed ~+9 MB for 10,000 tasks). (2) `ts` on ops is `Date.now()`: the HLC
+- Still open: (1) ~~tasks and projects are recorded lazily~~ **Done (CRDT step 1, item 1):** core.js calls
+  `Store.commitAtLoad("tasks")` and `("projects")`, so the first local edit of a loaded record has `prev` and `fields`
+  lists only the changed keys (`_clk` never counts). The committed form stays the plain JSON: a per-field digest (key +
+  53-bit hash, joined) was measured on the perf dataset at 4.7 MB against 7.9 MB for the JSON of 10,000 tasks, but took
+  165 ms to build against 51 ms (and a naive concatenated digest held 42 MB of rope strings), so memory did not need it.
+  `npm run perf:quick`: `mem.afterLoadMB` 58.8 → 58.8 (the perf dataset is migrated on load, so every task was committed
+  already); a load alone (`--only data,memory`) 46.2 → 47.9 MB; `data.coldStartMs` 2175 → 2444 (budget 2500: one
+  `JSON.stringify` per loaded task). (2) `ts` on ops is `Date.now()`: the HLC
   and per-field clocks (`rec._clk`) do not exist yet. (3) `fields` is top-level: arrays such as `steps`, `reminders`,
   `relations` are single registers, and `notes` / page bodies keep the block-id merge as their interim text merge.
   (4) Direct `S.settings.k = v` writes without a save still exist (step 1.7 note), so settings stamping keeps the hash

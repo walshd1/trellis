@@ -136,6 +136,9 @@ const S = {
 /* S.tasks / S.projects / S.pages are js/store.js views (CONTRACT.md "Store contract"): every workspace's records live in the
    Store's canonical maps; a view lists the open workspace's records and finds any record by id. Write through the Store. */
 Store.bind(() => S); Store.expose(S);
+/* Tasks and projects are recorded at load (as field digests, js/store.js): the first local edit of a loaded record knows
+   which fields it changed (op.prev / op.fields), so js/crdt.js stamps only those. */
+Store.commitAtLoad("tasks"); Store.commitAtLoad("projects");
 const CAP = { sample: null, assets: null, downloads: null };
 /* all(): the live tasks. During a render pass js/wave11-perf.js sets ALL_MEMO.on, and repeated calls reuse one scan of
    S.tasks (a fresh copy each time, so callers may sort it); saves, deletes and workspace scope changes drop the scan. */
