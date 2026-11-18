@@ -406,7 +406,10 @@ of one whole record winning.
   `op.fields` (tasks and projects are recorded at load, so the first edit of a loaded record names only what it changed)
   with one HLC per change set, sets `"@"`, and re-commits the record (`Store.recommit`) before storage writes it. The new
   HLC is greater than every clock the record carries (the clock receives them first), so a later local edit of a field
-  always beats the earlier one it followed. Never stamped: `id`, `updatedAt`, `deletedAt`, `_clk`, tracked time (`tsd`,
+  always beats the earlier one it followed. Likewise a stamped write's `updatedAt` is past the version it changes: when
+  the device's clock is at or behind the record's `createdAt` or its previous `"@"`, `updatedAt` (and `"@"`) becomes 1 ms
+  past the larger of them, so the whole-record rule (older clients, copies without clocks) never prefers the version an
+  edit was made from (crdt-converge CC-10). Never stamped: `id`, `updatedAt`, `deletedAt`, `_clk`, tracked time (`tsd`,
   `timeSpent`, `tsdAt`; `TrellisSyncMerge.CLOCK_SKIP`), deletes, settings. A write that changes no stamped field (a
   time-tracking tick, a save of an unchanged record) takes no new HLC; it refreshes `"@"` when `updatedAt` moved on a
   record that has clocks, and leaves a record without clocks without them. Switch: device meta `crdt = {clocks: false}`

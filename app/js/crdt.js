@@ -7,7 +7,8 @@
  * updatedAt}; "@" is set on every stamped write, so a copy whose updatedAt moved on without its clocks (an older client,
  * the server's REST API) is known to be stale (lib/sync-merge.js clkOf). The stamp is strictly greater than every clock the
  * record already carries (the clock receives them first), so a later local edit of a field always beats an earlier one,
- * wherever that came from. Then the record is re-committed (Store.recommit), so the clocks are not taken for an edit and
+ * wherever that came from; likewise a stamped write's updatedAt is moved 1 ms past the record's createdAt and previous "@"
+ * when this device's clock is behind them (crdt-converge CC-10). Then the record is re-committed (Store.recommit), so the clocks are not taken for an edit and
  * storage (PERSIST, after this listener) writes the record with them.
  *
  * Never stamped: writes whose origin stack holds "remote" (sync apply), "load", "migrate" or "restore"; deletes (a purge
@@ -155,10 +156,16 @@ const TrellisCrdt = (() => {
       const hlc = ticks ? clock.tick(now) : "";
       const logged = [];
       todo.forEach(x => {
-        const r = x.op.rec; const at = num(r.updatedAt);
+        const r = x.op.rec; let at = num(r.updatedAt);
         // nothing to write: no field changed and "@" is current, or the record has no clocks at all (it stays without:
         // a clockless copy merges by the whole-record rule, so a save that changed nothing adds no "@"-only map)
         if (!x.fields.length && (!plain(r._clk) || r._clk["@"] === at)) return;
+        // a write is later than the version it changes: when this device's clock is behind the record's createdAt or its
+        // last stamped write ("@"), updatedAt moves 1 ms past them. Else the whole-record rule (an older client, a copy
+        // without clocks) could prefer the version this one was made from, and with the delete window's unchanged-copy
+        // rule three copies went round in a circle (crdt-converge CC-10)
+        const floor = Math.max(num(r.createdAt), plain(r._clk) ? num(r._clk["@"]) : 0);
+        if (at <= floor) { r.updatedAt = floor + 1; at = floor + 1; }
         const clk = plain(r._clk) ? Object.assign({}, r._clk) : {};
         x.fields.forEach(k => { clk[k] = hlc; });
         // CRDT step 2: nested arrays per item (ids for id-less items, item clocks, tombstones, order clock, digest)

@@ -312,4 +312,19 @@ ok("CC-09 (CC-04 seed 4523) a trash made from a version written with a fast cloc
   const bare = Object.assign(clone(trash)); delete bare._clk;
   assert.ok(same(SM.pick(older, bare), OLD.pick(older, bare)), "no clocks: the rule of before");
 });
+ok("CC-10 (CC-02 seed 5200) an edit on a device whose clock is behind the record's creation still beats the version it edits", () => {
+  // an old device with a fast clock creates a task at +30 s; a new device at 0 s edits it, another at -40 s trashes it.
+  // Every copy's operation time was the createdAt (+30 s): the created copy beat the edit by the content order, the edit
+  // beat the trash (a concurrent edit inside the window), the trash beat the created copy (unchanged): a circle
+  const W = World(5200, ["old", "new", "new"]); const [O, N1, N2] = W.devices;
+  O.skew = 30 * sec; N1.skew = 0; N2.skew = -40 * sec; W.T = T0;
+  const created = O.run(() => { const r = { id: "t4", title: "T", createdAt: O.now() }; O.Store.put("tasks", r); return clone(O.Store.get("tasks", "t4")); });
+  [N1, N2].forEach(D => D.Store.applyRemote([{ coll: "tasks", rec: clone(created) }]));
+  const edited = N1.run(() => { const r = N1.Store.get("tasks", "t4"); r.due = "d"; N1.Store.put("tasks", r); return clone(N1.Store.get("tasks", "t4")); });
+  const trashed = N2.run(() => { const r = N2.Store.get("tasks", "t4"); r.deletedAt = N2.now(); N2.Store.put("tasks", r); return clone(N2.Store.get("tasks", "t4")); });
+  assert.ok(edited.updatedAt > created.createdAt && edited._clk["@"] === edited.updatedAt, "the edit's updatedAt is past the version it edits (and \"@\" follows)");
+  assert.ok(same(SM.pick(edited, created), edited) && same(OLD.pick(edited, created), edited), "so every client prefers the edit to the created copy");
+  const r = settle("tasks", [{ lib: SM, rec: trashed }, { lib: SM, rec: edited }, { lib: OLD, rec: created }], "server");
+  assert.ok(same(r, edited), "everyone ends with the edit (a concurrent edit inside the window survives the trash)");
+});
 console.log(`crdt-converge.test.js: ${n} checks passed (${total.edits} edits, ${total.syncs} syncs, ${total.checked} field values checked against their newest write; server merge: ${SRV ? "server/src/merge.js" : "lib only"})`);
