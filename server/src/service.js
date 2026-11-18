@@ -59,6 +59,15 @@ function createService(store, config, clock = () => new Date()) {
       }
       const now = clock().getTime();
       const { snapshot, stats, upToDate } = mergeSnapshots(cur.snapshot, incoming, { now });
+      // the record ceiling holds for the merged library, not only for each upload (wave 11, red team SRV2-03): several
+      // uploads of distinct records each under the cap no longer add up past it. A kind already over the cap (a lowered
+      // setting) may stay there but not grow.
+      const max = config.maxItems || 50000;
+      const size = (s, k) => (s && s[k] && typeof s[k] === "object" ? Object.keys(s[k]).length : 0);
+      for (const k of ["tasks", "projects", "pages"]) {
+        const n = size(snapshot, k);
+        if (n > max && n > size(cur.snapshot, k)) throw new HttpError(507, `this library would hold more than the ${max} ${k} the server keeps`, { error: `this library would hold more than the ${max} ${k} the server keeps`, maxItems: max });
+      }
       const skew = typeof incoming.savedAt === "number" ? incoming.savedAt - now : 0;
       let clockSkewWarning = null;
       if (Math.abs(skew) > SKEW_MS || stats.futureTimestampClamps > 0) {
@@ -100,7 +109,9 @@ function createService(store, config, clock = () => new Date()) {
     if (text.length > 20000) throw new HttpError(413, "captured text is too long", { limitBytes: 20000 });
     if (captureId !== null && (typeof captureId !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(captureId))) throw new HttpError(400, "captureId must be a UUID");
     return mutate(ns, (s, now) => {
-      if (captureId && s.tasks && s.tasks[captureId]) return { __noWrite: true, value: { task: s.tasks[captureId], replayed: true } };
+      // a replay of a restricted caller (capture-only token) answers with the id only: captureId is caller-chosen, so the full
+      // record would let a capture token read any task by its id (wave 11, red team SRV2-04)
+      if (captureId && s.tasks && Object.hasOwn(s.tasks, captureId)) return { __noWrite: true, value: { task: restricted ? { id: captureId } : s.tasks[captureId], replayed: true } };
       const [first, ...rest] = (text || "Voice note").split("\n");
       let createdAt = null;
       if (recordedAt != null) {
@@ -118,7 +129,7 @@ function createService(store, config, clock = () => new Date()) {
   /** Create an Inbox task from an inbound email (see email-in.js). captureId (from the Message-ID) makes retries idempotent. */
   async function emailIn(ns, { title, notes = "", captureId = null }) {
     return mutate(ns, (s, now) => {
-      if (captureId && s.tasks && s.tasks[captureId]) return { __noWrite: true, value: { task: s.tasks[captureId], replayed: true } };
+      if (captureId && s.tasks && Object.hasOwn(s.tasks, captureId)) return { __noWrite: true, value: { task: { id: captureId }, replayed: true } }; // id only (SRV2-04)
       const { fields } = T.captureFields(s, title, now); // the subject is read with the user's quick-add style
       const task = T.createTask(s, Object.assign(fields, { title: fields.title || title, notes: [fields.notes, notes].filter(Boolean).join("\n\n") }), now, { explicitStatus: true, id: captureId, by: "email" });
       return { task, replayed: false };

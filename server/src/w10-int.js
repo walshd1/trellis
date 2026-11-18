@@ -357,7 +357,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     const ext = pick(body, ["id", "external_id", "externalId"]);
     const id = ext ? "hk" + sha256(ns + "|" + String(ext)).slice(0, 24) : null;
     return service.mutate(ns, (s, n) => {
-      if (id && s.tasks && s.tasks[id]) return { __noWrite: true, value: { task: s.tasks[id], replayed: true } };
+      if (id && s.tasks && Object.hasOwn(s.tasks, id)) return { __noWrite: true, value: { task: { id }, replayed: true } }; // id only: the hook URL can't read tasks (SRV2-04)
       const raw = body.raw === true || body.raw === "true" || body.raw === "1";
       const fields = raw ? { title: String(title).trim().slice(0, 500), status: "inbox" } : T.captureFields(s, String(title).split("\n")[0].slice(0, 500), n).fields;
       if (notes) fields.notes = [fields.notes, String(notes).slice(0, 20000)].filter(Boolean).join("\n\n");
@@ -449,7 +449,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       if (req.method !== "POST") { send(res, 405, { error: "POST only" }, { Allow: "POST" }); return true; }
       const body = parseInbound(await readBody(req, config.maxJsonBody), req.headers["content-type"]);
       const r = await hookIn(ns, body);
-      send(res, r.replayed ? 200 : 201, { ok: true, id: r.task.id, title: r.task.title, replayed: !!r.replayed }, cors);
+      send(res, r.replayed ? 200 : 201, r.replayed ? { ok: true, id: r.task.id, replayed: true } : { ok: true, id: r.task.id, title: r.task.title, replayed: false }, cors);
       return true;
     }
     return false;

@@ -25,6 +25,7 @@ const I = require("./ical");
 const T = require("./trellis");
 const { etagOf } = require("./store");
 const { readBody, send, HttpError } = require("./http-util");
+const { SKEW_MS } = require("./merge");
 
 const BASE = "/dav";
 const NS = { d: "DAV:", c: "urn:ietf:params:xml:ns:caldav", cs: "http://calendarserver.org/ns/", ic: "http://apple.com/ns/ical/" };
@@ -222,7 +223,17 @@ function createCalDav(service, config, clock = () => new Date()) {
     const all = Object.values(s.tasks || {});
     return all.find(t => t.ext && t.ext.caldav && t.ext.caldav.name === name && !t.deletedAt) || (Object.hasOwn(s.tasks || {}, name) && !s.tasks[name].deletedAt ? s.tasks[name] : null);
   }
-  const lastChange = s => Math.max(s.savedAt || 0, ...Object.values(s.tasks || {}).map(t => Math.max(t.updatedAt || 0, t.deletedAt || 0)), ...Object.values(s.projects || {}).map(p => p.updatedAt || 0));
+  /* sync-token = the latest change time, never later than the server's now (wave 11, red team SRV2-01): savedAt and record
+     times come from clients, and a token dated years ahead made every CalDAV client that cached it miss every later change.
+     The merge clamps those times on the way in; the cap here also covers data stored before that. A token later than
+     now + SKEW_MS can't be one this server issued, so it is answered with DAV:valid-sync-token (the client resyncs fully). */
+  const tnum = v => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v ? Date.parse(v) || 0 : 0);
+  function lastChange(s) {
+    let m = tnum(s.savedAt);
+    for (const t of Object.values(s.tasks || {})) if (t) m = Math.max(m, tnum(t.updatedAt), tnum(t.deletedAt));
+    for (const p of Object.values(s.projects || {})) if (p) m = Math.max(m, tnum(p.updatedAt));
+    return Math.min(m, clock().getTime());
+  }
   const tokenFor = s => `https://trellis.invalid/sync/${lastChange(s)}`;
   function ctag(s, cid) {
     const c = collection(s, cid);
@@ -296,6 +307,7 @@ function createCalDav(service, config, clock = () => new Date()) {
     if (M === "OPTIONS") return send(res, 200, "", dav);
     const segs = p.slice(BASE.length).split("/").filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch { throw new HttpError(400, "bad path"); } });
     const xmlOut = (status, body) => send(res, status, body, { "Content-Type": "application/xml; charset=utf-8", DAV: dav.DAV });
+    const badSyncToken = () => xmlOut(403, `<?xml version="1.0" encoding="utf-8"?><d:error xmlns:d="DAV:"><d:valid-sync-token/></d:error>`);
     const readXml = async () => (await readBody(req, config.maxJsonBody)).toString("utf8");
 
     // ----- root, principal, home -----
@@ -395,7 +407,7 @@ function createCalDav(service, config, clock = () => new Date()) {
         if (type === "sync-collection") {
           const tok = syncToken(xml);
           let since = 0;
-          if (tok) { const m = /\/sync\/(\d+)$/.exec(tok); if (!m) return xmlOut(403, `<?xml version="1.0" encoding="utf-8"?><d:error xmlns:d="DAV:"><d:valid-sync-token/></d:error>`); since = +m[1]; }
+          if (tok) { const m = /\/sync\/(\d{1,16})$/.exec(tok); if (!m) return badSyncToken(); since = +m[1]; if (since > clock().getTime() + SKEW_MS) return badSyncToken(); }
           const mem = members(s, cid); const memIds = new Set(mem.map(t => t.id));
           let body = mem.filter(t => !since || (t.updatedAt || 0) > since || (t.createdAt || 0) > since).map(t => respond(itemHref(cid, t), itemProps(s, t, withData), wanted, false)).join("");
           if (since) for (const t of Object.values(s.tasks || {})) {

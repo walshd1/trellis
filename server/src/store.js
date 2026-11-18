@@ -26,8 +26,10 @@ async function atomicWrite(file, data) {
 }
 
 class Store {
-  constructor(dataDir) {
+  /** opts.maxDataBytes: size budget of one namespace's data.json (wave 11, red team SRV2-03); 0 / unset = no budget. */
+  constructor(dataDir, { maxDataBytes = 0 } = {}) {
     this.dataDir = dataDir;
+    this.maxDataBytes = Number(maxDataBytes) > 0 ? Number(maxDataBytes) : 0;
     this.locks = new Map();
     this.secrets = null; // lazy-loaded {hash: entry}
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -51,11 +53,11 @@ class Store {
   async read(ns) {
     try {
       const text = await fsp.readFile(this.dataFile(ns), "utf8");
-      return { snapshot: JSON.parse(text), etag: etagOf(text), exists: true };
+      return { snapshot: JSON.parse(text), etag: etagOf(text), exists: true, bytes: Buffer.byteLength(text) };
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
       const snapshot = emptySnapshot(0);
-      return { snapshot, etag: etagOf(JSON.stringify(snapshot)), exists: false };
+      return { snapshot, etag: etagOf(JSON.stringify(snapshot)), exists: false, bytes: 0 };
     }
   }
 
@@ -66,14 +68,24 @@ class Store {
     return etagOf(text);
   }
 
-  /** read -> mutate -> write under the namespace lock. mutate may return {snapshot, result, write:false}. */
+  /** read -> mutate -> write under the namespace lock. mutate may return {snapshot, result, write:false}.
+      A write that would make data.json larger than maxDataBytes (and larger than it already is: a namespace over the
+      budget can still shrink) is refused with 507 and nothing is written. This covers every writer: snapshot uploads,
+      encrypted envelopes, REST, capture, e-mail in, webhooks, CalDAV, MCP. */
   update(ns, mutate) {
     return this.withLock("ns:" + ns, async () => {
       const cur = await this.read(ns);
       const out = await mutate(cur);
       if (!out || out.write === false) return Object.assign({ etag: cur.etag }, out);
-      const etag = await this.write(ns, out.snapshot);
-      return Object.assign({}, out, { etag });
+      const text = JSON.stringify(out.snapshot);
+      const bytes = Buffer.byteLength(text);
+      if (this.maxDataBytes && bytes > this.maxDataBytes && bytes > (cur.bytes || 0)) {
+        const err = new Error(`the synced library would pass this server's limit of ${this.maxDataBytes} bytes per sync space`);
+        err.status = 507; err.extra = { error: err.message, maxDataBytes: this.maxDataBytes };
+        throw err;
+      }
+      await atomicWrite(this.dataFile(ns), text);
+      return Object.assign({}, out, { etag: etagOf(text) });
     });
   }
 

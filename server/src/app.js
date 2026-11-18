@@ -49,7 +49,7 @@ const API_PATH = /^\/(v1|dav|mcp|broker|calendar|push|hooks|\.well-known)(\/|$)/
 
 function createApp(config, opts = {}) {
   const { logger = createLogger(config.logLevel), clock = () => new Date() } = opts;
-  const store = new Store(config.dataDir);
+  const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes });
   const audit = createAudit(config, logger);
   auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
   const service = createService(store, config, clock);
@@ -336,7 +336,14 @@ function createApp(config, opts = {}) {
       }
       const restricted = auth.kind === "capture" || (auth.kind === "api" && !auth.scopes.includes("write")); // SRV-02: no quick-add for capture-only tokens
       const r = await service.capture(ns, { text, attachment, captureId: fields.captureId ?? null, recordedAt: fields.recordedAt ?? null, restricted });
-      return send(res, r.replayed ? 200 : 201, r.replayed ? Object.assign({ replayed: true }, r.task) : r.task);
+      // replay: the stored task only goes back to a caller that may read it (full token, or an API token with read on its
+      // project); everyone else gets {replayed, id} (wave 11, red team SRV2-04: captureId is caller-chosen)
+      if (r.replayed) {
+        const t = r.task || {};
+        const mayRead = auth.kind === "full" || (auth.kind === "api" && auth.scopes.includes("read") && (!lim || lim.has(t.projectId)));
+        return send(res, 200, mayRead && !restricted ? Object.assign({ replayed: true }, t) : { replayed: true, id: t.id });
+      }
+      return send(res, 201, r.task);
     }
 
     // ---- document pages (wave 9; read-only REST view of snapshot.pages, src/pages.js) ----

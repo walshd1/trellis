@@ -92,7 +92,7 @@ Send a `POST` with JSON, a form (`application/x-www-form-urlencoded`) or plain t
 | `project` | `list` | Project name; created when it doesn't exist (the task then goes to Next instead of the Inbox) |
 | `tags` | | Array or comma-separated text |
 | `priority` | | 0 – 5 |
-| `id` | `external_id` | Your own id: sending the same id again doesn't add a second task (answers `200` with `replayed: true`) |
+| `id` | `external_id` | Your own id: sending the same id again doesn't add a second task (answers `200 {"ok": true, "id": "…", "replayed": true}`, without the task's title) |
 
 ```bash
 curl -X POST "https://sync.example.com/hooks/in/thin_…" -H "Content-Type: application/json" \

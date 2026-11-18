@@ -48,6 +48,8 @@ function loadConfig(env = process.env) {
     maxJsonBody: int(env.TRELLIS_SYNC_MAX_JSON_BODY, 2 * MB),
     maxAttachment: int(env.TRELLIS_SYNC_MAX_ATTACHMENT_BYTES, 50 * MB),
     maxItems: int(env.TRELLIS_SYNC_MAX_ITEMS, 50000),
+    // size budget of one namespace's synced library (data.json), checked on every write (507 past it); 0 = no budget
+    maxDataBytes: int(env.TRELLIS_SYNC_MAX_DATA_BYTES, 100 * MB),
     authFailMax: int(env.TRELLIS_SYNC_AUTH_FAILURE_MAX, 30),
     rateWindowMs: int(env.TRELLIS_SYNC_RATE_WINDOW_MS, 60000),
     rateMax: int(env.TRELLIS_SYNC_RATE_MAX, 600), // per client IP, API routes only (the web app's static files are exempt)

@@ -85,6 +85,20 @@ function makeClock(now) {
   return { ts, clamped, get maxSkew() { return maxSkew; } };
 }
 
+/* ---------- future-timestamp clamping (clock skew; wave 11, red team SRV2-01 / SRV2-02) ----------
+   Every time a client can push into a merge is clamped to now when it is more than SKEW_MS ahead: record times, the
+   snapshot's savedAt, tombstones (hard deletes), settings change stamps and settings tombstones. Unclamped, one far-future
+   value wins every later merge (a tombstone deleted a record for good, settingsMeta pins a setting, savedAt froze the CalDAV
+   sync-token). Both sides are clamped, so a value stored before this check heals at the next merge. */
+const clampTime = (v, now) => (v > now + SKEW_MS ? now : v);
+/** {key: ms} with values more than SKEW_MS ahead clamped to now (a copy when anything changed, else the same object). */
+function clampMap(m, now) {
+  if (!isObj(m)) return m;
+  let copy = null;
+  for (const [k, v] of Object.entries(m)) if (num(v) > now + SKEW_MS) { copy = copy || Object.assign({}, m); copy[k] = now; }
+  return copy || m;
+}
+
 /** Operation time of a record: max(updatedAt, deletedAt, createdAt) — as in the app's js/sync.js. */
 function opTime(r, clock) { return Math.max(clock.ts(r.updatedAt, r.id), r.deletedAt ? clock.ts(r.deletedAt, r.id) : 0, clock.ts(r.createdAt, r.id)); }
 
@@ -225,11 +239,14 @@ function mergeSettings(sa, sb, aNewer) {
   return out;
 }
 
+/* wave 11 (red team SRV2-02): a tombstone more than SKEW_MS in the future is clamped to now. Unclamped, a tombstone dated
+   years ahead never expired and beat every re-creation of the record (a permanent targeted delete); clamping the stored side
+   too heals one already on disk at the next merge. */
 function mergeTombstones(ta, tb, now) {
   const out = {};
   for (const src of [ta, tb]) for (const [id, v] of Object.entries(isObj(src) ? src : {})) {
     if (UNSAFE(id)) continue;
-    const t = num(v);
+    const t = clampTime(num(v), now);
     if (!t || now - t > TOMBSTONE_TTL_MS) continue;
     out[id] = Math.max(out[id] || 0, t);
   }
@@ -264,6 +281,8 @@ function mergeSnapshotsFallback(a, b, opts = {}) {
   const now = opts.now != null ? num(opts.now) : Date.now();
   a = isObj(a) ? a : emptySnapshot(0);
   b = isObj(b) ? b : emptySnapshot(0);
+  const orig = a, info = { ids: new Set(), maxSkew: 0 };
+  a = clampFuture(a, now, info); b = clampFuture(b, now, info); // stored copies keep no far-future time (SRV2-01 / 02)
   const clock = makeClock(now);
   const stats = {
     tasksAdded: 0, tasksUpdated: 0, tasksDeleted: 0,
@@ -276,24 +295,24 @@ function mergeSnapshotsFallback(a, b, opts = {}) {
   const pages = mergeRecords(a.pages, b.pages, tombstones, clock, "pages", stats);
   const aNewer = settingsTime(a) >= settingsTime(b);
   const settings = mergeSettings(a.settings, b.settings, aNewer);
-  diffStats(a.tasks, tasks, "tasks", stats);
-  diffStats(a.projects, projects, "projects", stats);
-  diffStats(a.pages, pages, "pages", stats);
-  stats.futureTimestampClamps = clock.clamped.size;
-  stats.maxClockSkewMs = clock.maxSkew;
+  diffStats(orig.tasks, tasks, "tasks", stats);
+  diffStats(orig.projects, projects, "projects", stats);
+  diffStats(orig.pages, pages, "pages", stats);
+  stats.futureTimestampClamps = new Set([...clock.clamped, ...info.ids]).size;
+  stats.maxClockSkewMs = Math.max(clock.maxSkew, info.maxSkew);
   stats.conflictIds = stats.conflictIds.slice(0, 50);
   const newer = aNewer ? a : b;
   const snapshot = {
     format: FORMAT, version: VERSION,
     deviceId: newer.deviceId ?? null, deviceName: newer.deviceName ?? null,
-    savedAt: Math.max(num(a.savedAt), num(b.savedAt)) || now,
+    savedAt: clampTime(Math.max(num(a.savedAt), num(b.savedAt)), now) || now,
     tasks, projects, pages, settings, tombstones,
   };
   // Pass through the app's settings bookkeeping (per-key change times, removed-item tombstones).
-  if (isObj(a.settingsMeta) || isObj(b.settingsMeta)) snapshot.settingsMeta = maxByDate(a.settingsMeta, b.settingsMeta);
+  if (isObj(a.settingsMeta) || isObj(b.settingsMeta)) snapshot.settingsMeta = clampMap(maxByDate(a.settingsMeta, b.settingsMeta), now);
   if (isObj(a.settingsTombstones) || isObj(b.settingsTombstones)) {
     snapshot.settingsTombstones = {};
-    for (const src of [a.settingsTombstones, b.settingsTombstones]) for (const [k, m] of Object.entries(isObj(src) ? src : {})) snapshot.settingsTombstones[k] = maxByDate(snapshot.settingsTombstones[k], m);
+    for (const src of [a.settingsTombstones, b.settingsTombstones]) for (const [k, m] of Object.entries(isObj(src) ? src : {})) if (!UNSAFE(k)) snapshot.settingsTombstones[k] = clampMap(maxByDate(snapshot.settingsTombstones[k], m), now);
   }
   return { snapshot, stats };
 }
@@ -305,8 +324,9 @@ try {
   if (m && typeof m.mergeSnapshots === "function") AppSync = m;
 } catch { AppSync = null; }
 
-/** Copy of a snapshot with record timestamps more than SKEW_MS in the future clamped to now. */
-function clampFuture(s, now, info) {
+/** Copy of a snapshot with every time more than SKEW_MS in the future clamped to now: record times (counted in info.ids
+    for the clock-skew warning), savedAt, tombstones, settingsMeta and settingsTombstones. See clampTime above. */
+function clampFuture(s, now, info = { ids: new Set(), maxSkew: 0 }) {
   if (!isObj(s)) return s;
   const out = Object.assign({}, s);
   for (const col of ["tasks", "projects", "pages"]) {
@@ -317,11 +337,21 @@ function clampFuture(s, now, info) {
       const fix = {};
       for (const k of ["updatedAt", "deletedAt", "createdAt"]) {
         const v = r[k];
-        if (typeof v === "number" && v > now + SKEW_MS) { fix[k] = now; info.maxSkew = Math.max(info.maxSkew, v - now); }
+        // ISO strings too (validateSnapshot accepts them): a string date years ahead would otherwise pass unclamped
+        const n = typeof v === "number" ? v : typeof v === "string" && v ? num(v) : 0;
+        if (n > now + SKEW_MS) { fix[k] = now; info.maxSkew = Math.max(info.maxSkew, n - now); }
       }
       if (Object.keys(fix).length) { copy = copy || Object.assign({}, s[col]); copy[id] = Object.assign({}, r, fix); info.ids.add(id); }
     }
     if (copy) out[col] = copy;
+  }
+  if (num(s.savedAt) > now + SKEW_MS) out.savedAt = now;
+  if (isObj(s.tombstones)) out.tombstones = clampMap(s.tombstones, now);
+  if (isObj(s.settingsMeta)) out.settingsMeta = clampMap(s.settingsMeta, now);
+  if (isObj(s.settingsTombstones)) {
+    let copy = null;
+    for (const [k, m] of Object.entries(s.settingsTombstones)) { const c = clampMap(m, now); if (c !== m) { copy = copy || Object.assign({}, s.settingsTombstones); copy[k] = c; } }
+    if (copy) out.settingsTombstones = copy;
   }
   return out;
 }
@@ -341,10 +371,10 @@ function mergeSnapshots(a, b, opts = {}) {
   const ca = clampFuture(a, now, info), cb = clampFuture(b, now, info);
   const r = AppSync.mergeSnapshots(ca, cb, { now });
   const snapshot = r.snapshot;
-  const newer = num(b.savedAt) > num(a.savedAt) ? b : a;
+  const newer = num(cb.savedAt) > num(ca.savedAt) ? b : a; // clamped savedAt: a far-future one does not pick the device name
   snapshot.deviceId = newer.deviceId ?? snapshot.deviceId ?? null;
   snapshot.deviceName = newer.deviceName ?? snapshot.deviceName ?? null;
-  snapshot.savedAt = snapshot.savedAt || now;
+  snapshot.savedAt = clampTime(num(snapshot.savedAt), now) || now;
   const stats = {
     tasksAdded: 0, tasksUpdated: 0, tasksDeleted: 0, projectsAdded: 0, projectsUpdated: 0, projectsDeleted: 0, pagesAdded: 0, pagesUpdated: 0, pagesDeleted: 0,
     conflicts: 0, conflictIds: [], futureTimestampClamps: info.ids.size, maxClockSkewMs: info.maxSkew,
@@ -383,6 +413,11 @@ function validateSnapshot(s, { maxItems = 50000 } = {}) {
   }
   if (s.settings !== undefined && !isObj(s.settings)) return "settings must be an object";
   if (s.tombstones !== undefined && !isObj(s.tombstones)) return "tombstones must be an object";
+  // wave 11 (red team SRV2-01 / 02): savedAt and tombstone values are epoch ms (an ISO string is read as a date); anything
+  // else is refused. Future values are not refused (a fast device clock is common) but clamped by the merge.
+  const isTime = v => (typeof v === "number" && Number.isFinite(v) && v >= 0) || (typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v)));
+  if (s.savedAt !== undefined && s.savedAt !== null && !isTime(s.savedAt)) return "savedAt must be epoch ms";
+  if (isObj(s.tombstones)) for (const [id, v] of Object.entries(s.tombstones)) if (v !== null && !isTime(v)) return `tombstones.${id} must be epoch ms`;
   return null;
 }
 
