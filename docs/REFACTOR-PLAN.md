@@ -180,7 +180,7 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
     - Listeners run synchronously inside the put, nested writes from a listener dispatch nested change sets (W9P's
       migration writes pages and settings from a settings listener), and nothing batches yet. A derived view updated
       from events must cope with nested change sets and with `Store.batch` placing records before it stores them.
-    - The sync snapshot (`syncLiveState` → `wsFullState`) is still wrapped by wave9-pages (flush pages first) and
+    - (Folded in the prerequisites' step 6, below.) The sync snapshot (`syncLiveState` → `wsFullState`) is still wrapped by wave9-pages (flush pages first) and
       wave5-big (isolated workspaces); `Store.snapshot({allWorkspaces})` has to keep both behaviours.
   - **Done (after 1.7).** js/store.js holds the canonical maps of every workspace's tasks, projects and pages;
     `S.tasks` / `S.projects` / `S.pages` are accessors (`Store.expose(S)`) for `Store.view(coll)`. Without a filter the
@@ -372,6 +372,15 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
     `crypto.getRandomValues` (a letter, then `[0-9a-z]`); nothing parses ids, so every older format stays valid
     (app/test/ids.test.js).
   - The pure merge kept in `lib/`.
+  - **Snapshot folding (done).** `Store.snapshot({allWorkspaces, sync})`: `syncLiveState()` is `Store.snapshot({sync:
+    true})`, shaped by `Store.snapshotHook` hooks instead of wrappers: wave9-pages' flush is a "before" hook at priority
+    −10 (still first), org-extra's normalise / settings copy are "before" / "shape" hooks (what `wsFullState` did), and
+    wave5-big's isolated-workspace filtering is a "shape" hook at priority 10 (after the copy, as the outer wrapper was).
+    W11P's `syncNow` wrapper is gone: `syncNow` runs its synchronous part as origin `sync` itself and calls
+    `SYNC_HOOKS.start`, where W11P carries pending live-upload edits. That one is a sync.js registry rather than a Store
+    listener: the carry happens when a sync is *asked for* (also when it joins a sync in flight), which no Store event
+    marks. wave10-data's and wave5-big's own `syncNow` wrappers (sync statistics, sandbox refusal) are not snapshot
+    concerns and stay for phase 2.6. Ratchet: overrides 182 → 179, wrapGlobal 39 → 37.
     **Done** as `app/lib/sync-merge.js` (`TrellisSyncMerge`, a classic script loaded right before js/sync.js and a
     CommonJS module): `buildSnapshotFrom`, `trackAfterApply`, `mergeSnapshots`, `planApply`, `diffStats`, the record and
     page block merge and the clamps moved verbatim; js/sync.js re-exports them (the `TrellisSync` API is unchanged) and
@@ -379,6 +388,28 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
     (`server/scripts/vendor.js` takes `{from, to}` entries) instead of the whole `sync.js`; `server/src/merge.js` keeps its
     server-only wrapper (stats shape, clamp counting, `upToDate`) and the independent fallback merge, which its tests
     exercise on purpose. Builds copy `app/lib/`; `scripts/preload-sync.js` preloads `lib/` scripts too.
+
+**Where the CRDT step starts (after the prerequisites above).**
+- Ready to build on: one write funnel with origins, where a CRDT listener fits at `Store.PRIO.CRDT` (between the
+  interceptors and storage); record ops with `prev` and lazy `fields` (top-level keys); settings ops with lazy `keys`;
+  `Store.applyRemote(ops)` as the single entry for incoming changes (one `remote` change set per batch, `op.origins`
+  per op); 16-character random ids; the pure merge in `app/lib/sync-merge.js`, vendored to the server; canonical
+  all-workspace state with areas as a plain list and no `toJSON` view tricks; the sync snapshot built by
+  `Store.snapshot({sync: true})` with explicit hooks; settings stamped with edit times.
+- Measured: arch ratchet overrides 182 → 179, wrapGlobal 39 → 37, typeof guards 1697 → 1691 (record writes and
+  collection replacements stay 0). `npm run perf:quick` (10,000 tasks) before → after: every metric within budget;
+  `view.graphFirstMs` 535 (over) → 427 (warn, noise range), `data.coldStartMs` 2160 → 1928, sync round trips ~3.65 s →
+  ~3.4 s, `mem.afterLoadMB` 49.4 → 58.9 (budget 75): the perf dataset is migrated on load (10,052 `migrate` puts), so
+  the Store holds the committed JSON of every task (a load alone, `--only data,memory`, measures 46 MB).
+- Still open: (1) tasks and projects are recorded lazily, so the first local edit of a record loaded at start-up has no
+  `prev` and reports every key in `fields` (over-stamping it once); `Store.commitAtLoad("tasks")` fixes that for about
+  1 KB per task (the perf dataset's migration showed ~+9 MB for 10,000 tasks). (2) `ts` on ops is `Date.now()`: the HLC
+  and per-field clocks (`rec._clk`) do not exist yet. (3) `fields` is top-level: arrays such as `steps`, `reminders`,
+  `relations` are single registers, and `notes` / page bodies keep the block-id merge as their interim text merge.
+  (4) Direct `S.settings.k = v` writes without a save still exist (step 1.7 note), so settings stamping keeps the hash
+  fallback, and settings stay one object whose list keys merge per item. (5) The op log needs its IndexedDB store
+  (schema v3) and claude.ai db collection; storage.js is unchanged. (6) Remaining wrappers around sync: wave10-data's and
+  wave5-big's `syncNow`, platform.js's `SY.applying` flag, wave11-perf's memo drop on `persistTask` / `saveTask`.
 
 ## 6. Sizes and the first 3 steps
 

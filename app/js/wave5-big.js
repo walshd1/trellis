@@ -253,8 +253,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   W.wsWatch = wsWatch;
   const stripWs = r => { const c = clone(r); delete c.workspaceId; return c; };
   // Sync snapshot: the isolated workspace alone (as a plain library), or the shared workspaces without the isolated ones.
-  wrapGlobal("syncLiveState", orig => function () {
-    const full = orig.apply(this, arguments);
+  Store.snapshotHook("shape", full => {
     const iso = isIso(activeWs()) ? activeWs() : null; const own = isoIds(); const sp = sharedPrefsNow();
     if (!iso && !own.size && !sp) return full;
     const pick = (coll, keep) => { const o = {}; Object.keys(coll || {}).forEach(k => { const r = coll[k]; if (r && keep(r)) o[k] = iso ? stripWs(r) : r; }); return o; };
@@ -268,7 +267,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     const settings = Object.assign({}, full.settings, { areas: (full.settings.areas || []).filter(keep) });
     if (sp) PREF_KEYS.forEach(k => { if (k in sp) settings[k] = sp[k]; else delete settings[k]; });
     return { tasks: pick(full.tasks, keep), projects: pick(full.projects, keep), pages: pick(full.pages, keep), settings };
-  });
+  }, 10); // after js/org-extra.js's settings copy
   let isoApplying = null;
   // records written while an isolated workspace's snapshot is applied belong to it (js/store.js interceptor, every put)
   Store.intercept(op => { const r = op.rec; if (isoApplying && r && op.kind === "put" && op.coll !== "settings" && r.workspaceId !== isoApplying) r.workspaceId = isoApplying; }, Store.PRIO.INTERCEPT);

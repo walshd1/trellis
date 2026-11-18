@@ -270,6 +270,9 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     f.settings = Object.assign({}, S.settings, { areas: Array.from(S.settings.areas || []) });
     return f;
   };
+  // the sync snapshot (js/store.js Store.snapshot({sync: true}), js/sync.js syncLiveState) is wsFullState's
+  Store.snapshotHook("before", () => normalizeAll());
+  Store.snapshotHook("shape", f => { f.settings = Object.assign({}, S.settings, { areas: Array.from(S.settings.areas || []) }); return f; });
   window.wsActive = activeWs;
   /** Every workspace's records as arrays (backups, exports, reminders, import dedupe; see CONTRACT.md "Workspaces"). */
   window.wsAllData = function () {

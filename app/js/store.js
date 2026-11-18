@@ -29,7 +29,8 @@
  *   Store.withView(filter, fn)      run fn with temporary views: filter null = every record (the canonical maps), or
  *                                   {tasks?, projects?, pages?: rec → kept} narrowing the current view (plain objects)
  *   Store.state()                   {tasks, projects, pages, settings}: the live canonical maps (storage backends)
- *   Store.snapshot()                the same as plain copies (sync snapshots: wsFullState / syncLiveState)
+ *   Store.snapshot({allWorkspaces, sync}?)  the same as plain copies; sync: the sync snapshot (js/sync.js syncLiveState),
+ *                                   shaped by Store.snapshotHook("before"|"shape", fn, prio?) hooks
  *   Store.collOf(obj)               "tasks" | "projects" | "pages" when obj is a canonical map or a view of it
  *   Store.expose(obj)               core.js: obj.tasks / projects / pages become accessors for the views
  *   Store.withOrigin(origin, fn)    run fn with an origin (nested calls stack; the innermost names the change set)
@@ -405,8 +406,37 @@ const Store = (() => {
   const records = coll => Object.values(canon[coll]).filter(r => r && typeof r === "object");
   /** The live canonical state (storage backends read it; do not write into it). */
   const state = () => ({ tasks: canon.tasks, projects: canon.projects, pages: canon.pages, settings: getState ? getState().settings : null });
-  /** Every workspace's records and the settings as plain objects (sync snapshots). */
-  const snapshot = () => ({ tasks: Object.assign({}, canon.tasks), projects: Object.assign({}, canon.projects), pages: Object.assign({}, canon.pages), settings: getState ? getState().settings : null });
+  /** @type {{stage: "before"|"shape", fn: Function, prio: number, n: number}[]} */
+  let snapHooks = [];
+  /**
+   * The records and the settings as plain objects (shallow copies of the maps). allWorkspaces (default true): every
+   * workspace's records (the canonical maps), else the current views. sync: the snapshot a sync uploads
+   * (js/sync.js syncLiveState): the "before" hooks run first (js/wave9-pages.js writes pages edited in place, js/org-extra.js
+   * normalises), then each "shape" hook may return a replacement (js/org-extra.js copies the settings, js/wave5-big.js keeps
+   * an isolated workspace apart), lowest priority first, then registration order.
+   * @param {{allWorkspaces?: boolean, sync?: boolean}} [opts]
+   */
+  function snapshot(opts) {
+    const o = opts || {}; const sync = !!o.sync;
+    if (sync) for (const h of snapHooks) if (h.stage === "before") { try { h.fn(); } catch (e) { report(e); } }
+    const src = o.allWorkspaces === false ? { tasks: view("tasks"), projects: view("projects"), pages: view("pages") } : canon;
+    /** @type {any} */ let snap = { tasks: Object.assign({}, src.tasks), projects: Object.assign({}, src.projects), pages: Object.assign({}, src.pages), settings: getState ? getState().settings : null };
+    if (sync) for (const h of snapHooks) if (h.stage === "shape") { try { const r = h.fn(snap); if (r && typeof r === "object") snap = r; } catch (e) { report(e); } }
+    return snap;
+  }
+  /**
+   * Register a sync-snapshot hook: "before" fn() runs before the snapshot is taken, "shape" fn(snap) → snap? after.
+   * @param {"before"|"shape"} stage
+   * @param {Function} fn
+   * @param {number} [prio]
+   * @returns {() => void} off
+   */
+  function snapshotHook(stage, fn, prio) {
+    if ((stage !== "before" && stage !== "shape") || !isFn(fn)) throw new Error("Store.snapshotHook(\"before\"|\"shape\", fn, prio?)");
+    const h = { stage, fn, prio: typeof prio === "number" ? prio : 0, n: ++order };
+    snapHooks = snapHooks.concat(h).sort(byPrio);
+    return () => { snapHooks = snapHooks.filter(x => x !== h); };
+  }
   /** @param {any} obj */
   function expose(obj) {
     RECS.forEach(c => Object.defineProperty(obj, c, { get: () => view(c), set: v => replaceAll({ [c]: v }), enumerable: true, configurable: true }));
@@ -464,7 +494,7 @@ const Store = (() => {
    */
   const from = (cs, ...os) => !!cs && Array.isArray(cs.origins) && cs.origins.some(o => os.includes(o));
 
-  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, visible: isVisible, committed: committedJSON, committedIds, dirty, commitAtLoad, committedSetting, get, has, all, records, view, setView, refreshView, withView, state, snapshot, collOf, expose,
+  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, visible: isVisible, committed: committedJSON, committedIds, dirty, commitAtLoad, committedSetting, get, has, all, records, view, setView, refreshView, withView, state, snapshot, snapshotHook, collOf, expose,
     withOrigin, batch, on, intercept, note, bind, origin, origins, from, stats };
 })();
 

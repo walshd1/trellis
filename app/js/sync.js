@@ -508,7 +508,9 @@ function defaultDeviceName() {
 }
 /** Write a merged snapshot into the live state and storage without bumping updatedAt. Returns the apply plan. */
 /** Live state for sync: every workspace's records (js/store.js Store.snapshot(); js/org-extra.js adds every workspace's areas). */
-function syncLiveState() { return typeof wsFullState === "function" ? wsFullState() : Store.snapshot(); }
+/* The sync snapshot (js/store.js Store.snapshot({sync: true})): js/wave9-pages.js writes pages edited in place first,
+   js/org-extra.js normalises and copies the settings, js/wave5-big.js keeps an isolated workspace apart (snapshot hooks). */
+function syncLiveState() { return Store.snapshot({ sync: true }); }
 function applySnapshot(snapshot, base) { return Store.withOrigin("remote", () => applySnapshotNow(snapshot, base)); } // writes are "remote" (js/store.js)
 function applySnapshotNow(snapshot, base) {
   const TS0 = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
@@ -654,7 +656,15 @@ function _syncStart(providerId) {
   const p = _syncNowImpl(providerId).finally(() => { if (_syncInFlight === p) _syncInFlight = null; });
   _syncInFlight = p; return p;
 }
+/* SYNC_HOOKS.start: functions run when syncNow is called, before anything else (js/wave11-perf.js: the sync carries the
+   edits waiting for a live upload). The synchronous part of a sync run is origin "sync" (js/store.js): what it writes
+   (debounced saves, pages flushed into the snapshot, settings bookkeeping) is not a local edit. */
+const SYNC_HOOKS = { start: [] };
 function syncNow(providerId) {
+  SYNC_HOOKS.start.forEach(fn => { try { fn(providerId); } catch (e) { console.error(e); } });
+  return Store.withOrigin("sync", () => syncNowRun(providerId));
+}
+function syncNowRun(providerId) {
   if (!_syncInFlight) return _syncStart(providerId);
   if (_syncQueued) return _syncQueued;
   if (_syncMark !== null && _syncLocalMark() === _syncMark) return _syncInFlight;

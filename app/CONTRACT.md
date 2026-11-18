@@ -147,8 +147,16 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   app is ready and outside the sandbox, every origin except `remote` / `sync` counts as an edit; `timer` waits up to 60 s),
   platform.js (builds: re-schedule notifications / sync after task, project and settings writes); RENDER core.js
   `scheduleRender()` after saves (`touch`); then the test hook `window.TSTORE` (the last 50 change sets, ids only).
-  `Store.stats` counts puts, notes and writes per origin. Still wrappers: W11P's `syncNow` wrapper (it carries pending
-  edits into the sync and sets the `sync` origin) and wave11-perf's render-pass memo drop on `persistTask` / `saveTask`.
+  `Store.stats` counts puts, notes and writes per origin. Still a wrapper: wave11-perf's render-pass memo drop on
+  `persistTask` / `saveTask`. `syncNow` (js/sync.js) itself runs its synchronous part as origin `sync` and first calls
+  `SYNC_HOOKS.start` (W11P: the sync carries the edits waiting for a live upload).
+- **Sync snapshot.** `Store.snapshot({allWorkspaces = true, sync = false}?)`: plain copies of the canonical maps (or of
+  the views with `allWorkspaces: false`) and the settings. `sync: true` is the snapshot a sync uploads (js/sync.js
+  `syncLiveState()`): `Store.snapshotHook("before", fn, prio?)` hooks run first (js/wave9-pages.js writes pages edited in
+  place, priority −10, so before anything else; js/org-extra.js normalises workspaces and areas), then
+  `Store.snapshotHook("shape", fn(snap) → snap?, prio?)` hooks (js/org-extra.js copies the settings; js/wave5-big.js,
+  priority 10, keeps an isolated workspace apart: its records alone as a plain library, or the shared ones without the
+  isolated workspaces, plus own-settings values). Plain snapshots (recovery, backups, platform fallback) run no hooks.
 
 - **Ids.** `newId()` (core.js) = `TrellisIds.newId()` (js/ids.js): 16 random characters from `crypto.getRandomValues`,
   a letter then 15 of `[0-9a-z]` (about 82 bits; unbiased), so devices that create records offline do not collide. Every
@@ -304,8 +312,8 @@ device meta "workspace" (TrellisStorage.meta): the workspace open on this device
   `S.tasks` / `S.projects` / `S.pages` are the Store's **views** of the open workspace (step 1.5; "Store contract"):
   `Object.values/keys`, `JSON.stringify`, `all()` and every view, count and filter see only the open workspace, while a
   lookup by id (`S.tasks[id]`, `id in S.tasks`) still finds a record of any workspace (the view's prototype is the
-  canonical map). Storage backends read `Store.state()` and sync reads `wsFullState()` = `Store.snapshot()` plus every
-  workspace's areas (js/sync.js `syncLiveState`). org-extra sets the view filter (`Store.setView`) to the open workspace
+  canonical map). Storage backends read `Store.state()` and sync reads `Store.snapshot({sync: true})` (js/sync.js
+  `syncLiveState`; the same as `wsFullState()` plus the snapshot hooks, "Store contract"). org-extra sets the view filter (`Store.setView`) to the open workspace
   while there is more than one, again on a switch and after any settings write or replaced settings object (the workspace
   list may have changed); the Store keeps the views current on every write (a save, a put of a record whose workspace
   changed, a delete, a replaced collection). A Store interceptor gives a new task or project saved here the open

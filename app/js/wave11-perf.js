@@ -227,13 +227,9 @@ const W11P = (() => {
       .then(() => { if (U.pending && !timer) timer = setTimeout(flushUpload, U.delay); }); // edits made during the upload: one more
   }
   W.flushUpload = flushUpload;
-  // any sync that starts now (Sync now, a push nudge, auto-sync) carries the edits made so far: no separate upload for them;
-  // the sync run itself writes settings / meta through persistSettings: origin "sync", not an edit
-  wrapGlobal("syncNow", orig => function () {
-    if (U.pending) { U.pending = false; clearTimeout(timer); timer = null; U.carried = (U.carried || 0) + 1; }
-    const self = this, args = arguments;
-    return Store.withOrigin("sync", () => orig.apply(self, args));
-  });
+  // any sync that starts now (Sync now, a push nudge, auto-sync) carries the edits made so far: no separate upload for them
+  // (js/sync.js SYNC_HOOKS.start; the sync run's own writes are origin "sync", set by syncNow)
+  if (typeof SYNC_HOOKS === "object") SYNC_HOOKS.start.push(() => { if (U.pending) { U.pending = false; clearTimeout(timer); timer = null; U.carried = (U.carried || 0) + 1; } });
 
   /* ---------- styles ---------- */
   const st = document.createElement("style");

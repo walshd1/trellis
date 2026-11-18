@@ -293,4 +293,24 @@ ok("ST-19 Store.visible: the view filter for any list (areas in the settings); e
   assert.ok(!Store.visible("areas", null));
 });
 
+ok("ST-20 snapshot({allWorkspaces, sync}): sync hooks run before (by priority) and shape the result; plain snapshots skip them", Store => {
+  const S = { settings: { a: 1 } }; Store.bind(() => S); Store.expose(S);
+  Store.place("tasks", { id: "h", ws: "home" }); Store.place("tasks", { id: "w", ws: "work" });
+  Store.setView((coll, r) => r.ws === "home");
+  assert.deepStrictEqual(Object.keys(Store.snapshot().tasks).sort(), ["h", "w"], "every workspace by default");
+  assert.deepStrictEqual(Object.keys(Store.snapshot({ allWorkspaces: false }).tasks), ["h"], "allWorkspaces false: the open view");
+  const seen = [];
+  Store.snapshotHook("before", () => seen.push("normalise"));
+  Store.snapshotHook("before", () => { seen.push("flush"); Store.place("tasks", { id: "late", ws: "home" }); }, -10);
+  Store.snapshotHook("shape", f => { seen.push("filter"); const t = {}; Object.keys(f.tasks).forEach(k => { if (f.tasks[k].ws !== "work") t[k] = f.tasks[k]; }); return Object.assign({}, f, { tasks: t }); }, 10);
+  const off = Store.snapshotHook("shape", f => { seen.push("copy"); f.settings = Object.assign({}, f.settings); });
+  const snap = Store.snapshot({ sync: true });
+  assert.deepStrictEqual(seen, ["flush", "normalise", "copy", "filter"]);
+  assert.deepStrictEqual(Object.keys(snap.tasks).sort(), ["h", "late"], "the flush lands in the snapshot; the filter applies");
+  assert.notStrictEqual(snap.settings, S.settings);
+  seen.length = 0; Store.snapshot(); assert.deepStrictEqual(seen, [], "a plain snapshot runs no hooks");
+  off(); Store.snapshot({ sync: true }); assert.ok(!seen.includes("copy"));
+  assert.throws(() => Store.snapshotHook("after", () => 0), /snapshotHook/);
+});
+
 console.log(`store.test.js: ${n} checks passed`);
