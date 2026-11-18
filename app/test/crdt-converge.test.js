@@ -1,0 +1,182 @@
+/* Convergence property test for per-field clocks (CRDT step 1; CONTRACT.md "Per-field clocks").
+   A seeded random mix of field edits, creates, soft deletes, restores, purges and syncs across 3 simulated devices and the
+   sync server. Each device is the real code: its own js/store.js (records committed at load), js/crdt.js stamper and op
+   log, lib/sync-merge.js buildSnapshotFrom / mergeSnapshots / planApply, Store.applyRemote; the server merges with
+   server/src/merge.js (the vendored lib). Old-format devices run the frozen pre-CRDT merge (fixtures/sync-merge-pre-crdt.js)
+   and write no clocks. Device wall clocks are skewed by up to ±2 minutes. After the random phase every device syncs until
+   nothing changes; then:
+     - every device and the server hold identical records (tasks, projects, pages);
+     - no lost edit: for every record only devices with clocks wrote (no delete, restore or purge touched it), every field
+       ends with the value of its write with the highest HLC, so concurrent edits of different fields all survive.
+   Transports: the server (plain: the server merges), encrypted-style server sync (the client merges and writes back),
+   file sync (every device merges every device's file), and edits made while a sync is in flight (planApply base).
+   Run: node app/test/crdt-converge.test.js [seeds=40] [steps=250] */
+"use strict";
+const assert = require("node:assert");
+const path = require("node:path");
+const fs = require("node:fs");
+const SM = require("../lib/sync-merge.js");
+const OLD = require("./fixtures/sync-merge-pre-crdt.js");
+const C = require("../js/crdt.js");
+const H = require("../lib/hlc.js");
+let SRV = null;
+if (fs.existsSync(path.join(__dirname, "..", "..", "server", "vendor", "sync-merge.js"))) SRV = require("../../server/src/merge.js");
+const serverMerge = (a, b, now) => (SRV ? SRV.mergeSnapshots(a, b, { now }) : SM.mergeSnapshots(a, b, { now })).snapshot;
+
+const SEEDS = +(process.argv[2] || 40), STEPS = +(process.argv[3] || 250);
+const T0 = Date.UTC(2026, 10, 18, 12, 0, 0);
+const COLLS = ["tasks", "projects", "pages"];
+const FIELDS = { tasks: ["title", "notes", "due", "tags", "status", "priority", "steps"], projects: ["name", "color", "notes", "areaId"], pages: ["title", "body", "icon"] };
+const realNow = Date.now;
+const clone = o => JSON.parse(JSON.stringify(o));
+function stable(v) {
+  if (Array.isArray(v)) return "[" + v.map(stable).join(",") + "]";
+  if (v && typeof v === "object") return "{" + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ":" + stable(v[k])).join(",") + "}";
+  return JSON.stringify(v === undefined ? null : v);
+}
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const emptySnap = () => ({ format: "trellis-sync", version: 1, deviceId: "server", savedAt: 0, tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} });
+
+/** One simulated world: devices, the server copy, the sync folder, the clock, the oracle. */
+function World(seed, kinds) {
+  const R = rng(seed); const W = { T: T0, srv: emptySnap(), files: {}, devices: [], tainted: new Set(), writes: new Map(), n: 0, stats: { syncs: 0, edits: 0, merged: 0 } };
+  const int = (a, b) => a + Math.floor(R() * (b - a + 1)); const pick = a => a[Math.floor(R() * a.length)];
+  W.R = R; W.int = int; W.pick = pick;
+  kinds.forEach((kind, i) => {
+    delete require.cache[require.resolve("../js/store.js")]; const Store = require("../js/store.js");
+    const S = { settings: {} }; Store.bind(() => S); Store.expose(S); COLLS.forEach(c => Store.commitAtLoad(c));
+    const m = { deviceId: "dev" + i }; const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => (m[k] = v) };
+    const D = { name: "dev" + i, old: kind === "old", skew: int(-120000, 120000), Store, S, m, meta, lib: kind === "old" ? OLD : SM };
+    D.now = () => W.T + D.skew;
+    // the storage backend's tombstones (js/storage.js recordTombstone: every delete, local or remote)
+    Store.on("change", cs => cs.ops.forEach(op => { if (op.kind === "delete" && op.coll !== "settings") { const tb = Object.assign({}, m.tombstones || {}); tb[op.id] = Math.max(tb[op.id] || 0, (op.rec && op.rec.deletedAt) || D.now()); m.tombstones = tb; } }), Store.PRIO.PERSIST);
+    if (!D.old) { const ops = new Map(); D.crdt = C.create({ store: Store, meta, now: D.now, backend: () => ({ putOps: es => es.forEach(e => ops.set(e.id, e)), delOps: ids => ids.forEach(id => ops.delete(id)), readOps: async () => [...ops.values()] }) }); D.crdt.install(); D.ops = ops; }
+    D.run = fn => { Date.now = D.now; try { return fn(); } finally { Date.now = realNow; } };
+    W.devices.push(D);
+  });
+  const key = (c, id) => c + "/" + id;
+  /** Record what a write did, for the oracle. */
+  function noteWrite(D, coll, rec, fields, before) {
+    const k = key(coll, rec.id);
+    if (D.old) { W.tainted.add(k); return; }
+    let w = W.writes.get(k); if (!w) W.writes.set(k, (w = {}));
+    fields.forEach(f => {
+      const h = rec._clk && rec._clk[f]; if (before && before[f] === h) return; // the value did not change: no write
+      assert.ok(H.valid(h), "stamped " + f); if (!w[f] || h > w[f].h) w[f] = { h, v: rec[f] === undefined ? undefined : clone(rec[f]) };
+    });
+  }
+  const value = (coll, f) => {
+    if (R() < 0.08) return undefined; // a removed field
+    if (f === "tags" || f === "steps") return Array.from({ length: int(0, 3) }, () => "x" + int(0, 9));
+    if (f === "priority") return int(0, 3);
+    return f + "-" + (++W.n);
+  };
+  W.edit = D => D.run(() => {
+    const coll = pick(COLLS); const ids = Object.keys(D.Store.all(coll)); const r = R();
+    if (r < 0.12 || !ids.length) { // create
+      const id = coll[0] + (++W.n) + D.name; const rec = { id, createdAt: D.now() };
+      FIELDS[coll].slice(0, 2).forEach(f => { rec[f] = f + "-" + (++W.n); });
+      D.Store.put(coll, rec); W.stats.edits++;
+      noteWrite(D, coll, rec, Object.keys(rec).filter(f => !SM.CLOCK_SKIP[f]));
+      return;
+    }
+    const id = pick(ids); const rec = D.Store.get(coll, id);
+    if (r < 0.17) { if (!rec.deletedAt) { rec.deletedAt = D.now(); D.Store.put(coll, rec); W.tainted.add(key(coll, id)); } return; } // trash
+    if (r < 0.2) { if (rec.deletedAt) { delete rec.deletedAt; D.Store.put(coll, rec); W.tainted.add(key(coll, id)); } return; } // restore
+    if (r < 0.23) { D.Store.delete(coll, { id, deletedAt: D.now() }); W.tainted.add(key(coll, id)); return; } // purge
+    if (rec.deletedAt) return;
+    const fs = R() < 0.25 ? [pick(FIELDS[coll]), pick(FIELDS[coll])] : [pick(FIELDS[coll])];
+    const before = Object.assign({}, rec._clk || {});
+    fs.forEach(f => { const v = value(coll, f); if (v === undefined) delete rec[f]; else rec[f] = v; });
+    D.Store.put(coll, rec); W.stats.edits++;
+    noteWrite(D, coll, rec, [...new Set(fs)], before);
+  });
+  const state = D => ({ tasks: D.Store.all("tasks"), projects: D.Store.all("projects"), pages: D.Store.all("pages"), settings: D.S.settings });
+  function build(D) { const r = D.lib.buildSnapshotFrom(state(D), D.m, D.now()); Object.assign(D.m, r.meta); return r.snapshot; }
+  function apply(D, merged, base) {
+    const plan = D.lib.planApply(state(D), merged, { base });
+    const ops = [];
+    [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => {
+      plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } }));
+    });
+    D.Store.applyRemote(ops);
+    Object.assign(D.m, D.lib.trackAfterApply(D.m, merged));
+  }
+  /** One sync. mode: "server" (the server merges), "e2e" (pull, merge here, write back), "file" (merge every device's file). */
+  W.sync = (D, mode, inflight) => D.run(() => {
+    W.stats.syncs++;
+    const local = build(D); let merged;
+    if (mode === "server") { merged = serverMerge(clone(W.srv), clone(local), W.T); W.srv = clone(merged); }
+    else if (mode === "e2e") { merged = D.lib.mergeSnapshots(clone(local), clone(W.srv), { now: D.now() }).snapshot; W.srv = clone(merged); }
+    else { merged = clone(local); Object.keys(W.files).sort().forEach(n => { merged = D.lib.mergeSnapshots(merged, clone(W.files[n]), { now: D.now() }).snapshot; }); W.files[D.name] = clone(merged); }
+    if (inflight) W.edit(D); // an edit while the sync is in flight: planApply keeps it (base)
+    apply(D, merged, local);
+    if (D.ops && !inflight) D.crdt.oplog.compact(D.crdt.oplog.mark());
+  });
+  W.records = D => { const o = {}; COLLS.forEach(c => { o[c] = clone(D.Store.all(c)); }); return o; };
+  W.srvRecords = () => ({ tasks: W.srv.tasks, projects: W.srv.projects, pages: W.srv.pages });
+  return W;
+}
+
+/** Run one seeded world; returns its stats. modes: transports to choose from per device kind. */
+function run(seed, kinds, modes, checkLost) {
+  const W = World(seed, kinds);
+  for (let s = 0; s < STEPS; s++) {
+    W.T += W.int(1, 4000);
+    const D = W.pick(W.devices);
+    if (W.R() < 0.22) W.sync(D, W.pick(modes(D)), W.R() < 0.15); else W.edit(D);
+  }
+  // quiescence: everyone syncs until nothing changes (bounded)
+  const finalMode = D => (modes(D).includes("file") ? "file" : "server");
+  let rounds = 0, prev = null;
+  for (; rounds < 8; rounds++) {
+    for (const D of W.devices) { W.T += 1000; W.sync(D, finalMode(D), false); }
+    const sig = stable(W.devices.map(W.records));
+    if (sig === prev) break; prev = sig;
+  }
+  const first = stable(W.records(W.devices[0]));
+  W.devices.forEach((D, i) => { if (stable(W.records(D)) !== first) { const a = W.records(W.devices[0]), b = W.records(D); for (const c of COLLS) for (const id of new Set([...Object.keys(a[c]), ...Object.keys(b[c])])) if (stable(a[c][id]) !== stable(b[c][id])) console.log("  differs", c, id, "\n   dev0:", stable(a[c][id]), "\n   dev" + i + ":", stable(b[c][id])); } assert.strictEqual(stable(W.records(D)), first, `seed ${seed}: ${D.name}${D.old ? " (old)" : ""} converged with dev0`); });
+  if (!kinds.every(k => k === "file")) {
+    const usesServer = W.devices.some(D => !modes(D).includes("file"));
+    if (usesServer) assert.strictEqual(stable(W.srvRecords()), first, `seed ${seed}: the server converged`);
+  }
+  let checked = 0;
+  if (checkLost) {
+    const fin = W.records(W.devices[0]);
+    for (const [k, w] of W.writes) {
+      if (W.tainted.has(k)) continue; const [c, id] = k.split("/"); const rec = fin[c][id];
+      assert.ok(rec, `seed ${seed}: ${k} exists`);
+      for (const f of Object.keys(w)) { assert.strictEqual(stable(rec[f]), stable(w[f].v), `seed ${seed}: ${k}.${f} = its newest write (no lost edit)`); checked++; }
+    }
+  }
+  return { rounds, checked, edits: W.stats.edits, syncs: W.stats.syncs };
+}
+
+let n = 0; const total = { checked: 0, edits: 0, syncs: 0 };
+const ok = (name, fn) => { const t0 = realNow(); fn(); n++; console.log(`  ok - ${name} (${realNow() - t0} ms)`); };
+const scenario = (kinds, modes, checkLost, base) => { for (let s = 0; s < SEEDS; s++) { const r = run(base + s, kinds, modes, checkLost); total.checked += r.checked; total.edits += r.edits; total.syncs += r.syncs; assert.ok(r.rounds < 8, "settles"); } };
+
+ok(`CC-01 3 devices with clocks + the server (server merge and client-side merge, in-flight edits): converge, no lost edit [${SEEDS} seeds × ${STEPS} steps]`, () =>
+  scenario(["new", "new", "new"], () => ["server", "server", "e2e"], true, 1000));
+ok("CC-02 2 devices with clocks + 1 old-format device, server sync: converge; no lost edit on records only new devices wrote", () =>
+  scenario(["new", "new", "old"], () => ["server"], true, 2000));
+ok("CC-03 file sync (every device merges every file) with an old-format device: converge; no lost edit on records only new devices wrote", () =>
+  scenario(["new", "old", "new"], () => ["file"], true, 3000));
+ok("CC-04 everything mixed: old devices also merge themselves (encrypted-style server sync): still converge", () =>
+  scenario(["old", "new", "old"], D => (D.old ? ["server", "e2e"] : ["server", "e2e"]), false, 4000));
+ok("CC-05 old-format devices only (the pre-CRDT world) still converge with the new server merge", () =>
+  scenario(["old", "old", "old"], () => ["server", "e2e"], false, 5000));
+ok("CC-06 merge laws on random record pairs: symmetric, idempotent, absorbing", () => {
+  const R = rng(77); const W = World(77, ["new", "new"]);
+  for (let i = 0; i < 400; i++) { W.T += 500; W.edit(W.pick(W.devices)); if (R() < 0.3) W.sync(W.pick(W.devices), "server", false); }
+  const A = W.records(W.devices[0]), B = W.records(W.devices[1]); let pairs = 0;
+  for (const c of COLLS) for (const id of Object.keys(A[c])) {
+    const x = A[c][id], y = B[c][id]; if (!y) continue; pairs++;
+    const m1 = SM.pickRecord(x, y, c), m2 = SM.pickRecord(y, x, c);
+    assert.strictEqual(stable(m1), stable(m2), "symmetric " + id);
+    assert.strictEqual(stable(SM.pickRecord(m1, m1, c)), stable(m1), "idempotent");
+    assert.strictEqual(stable(SM.pickRecord(m1, x, c)), stable(m1), "absorbs x"); assert.strictEqual(stable(SM.pickRecord(m1, y, c)), stable(m1), "absorbs y");
+  }
+  assert.ok(pairs > 10, "pairs checked: " + pairs);
+});
+console.log(`crdt-converge.test.js: ${n} checks passed (${total.edits} edits, ${total.syncs} syncs, ${total.checked} field values checked against their newest write; server merge: ${SRV ? "server/src/merge.js" : "lib only"})`);

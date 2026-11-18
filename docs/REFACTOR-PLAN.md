@@ -420,7 +420,14 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   client edited it); deletes and tombstones keep their rules (`deletedAt` is whole-record); `cleanClk` in `clampFuture`
   drops malformed / oversized `_clk` and clamps future HLCs, the server's `validateSnapshot` refuses malformed `_clk`;
   js/rtc-safe.js `cleanData` skips `_clk`. Default on (device meta `crdt.clocks: false` turns stamping off). Rules and
-  compatibility: CONTRACT.md "Per-field clocks". (3) `fields` is top-level: arrays such as `steps`, `reminders`,
+  compatibility: CONTRACT.md "Per-field clocks". **Tests done (item 5):** app/test/crdt-converge.test.js (seeded
+  property test: 3 devices + the server merge, old-format devices on the frozen pre-CRDT merge, server / client-side /
+  file sync, in-flight edits, clock skew: identical state everywhere, no lost edit on records only clocked devices wrote;
+  merge laws: symmetric, idempotent, absorbing) and app/test/crdt-sync.smoke.js CS-03 (two browser contexts edit different
+  fields of one task offline, sync through the real server: both edits on both devices and the server). The property test
+  found one convergence hole, now fixed: a per-field merge result kept the newer copy's `updatedAt`, so an older client
+  picking whole records broke the tie by content (or preferred a copy from a clock running ahead) and never settled; a
+  merged result now takes `updatedAt` 1 ms past both copies unless it equals the strictly newer copy. (3) `fields` is top-level: arrays such as `steps`, `reminders`,
   `relations` are single registers, and `notes` / page bodies keep the block-id merge as their interim text merge.
   (4) Direct `S.settings.k = v` writes without a save still exist (step 1.7 note), so settings stamping keeps the hash
   fallback, and settings stay one object whose list keys merge per item. (5) The op log needs its IndexedDB store
@@ -431,6 +438,26 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   IndexedDB store `oplog` at schema version 3 (the upgrade only adds missing stores), localStorage key
   `trellis-oplog-v1`, claude.ai db collection `ws/oplog`. No network protocol yet: CONTRACT.md "Op log". (6) Remaining wrappers around sync: wave10-data's and
   wave5-big's `syncNow`, platform.js's `SY.applying` flag, wave11-perf's memo drop on `persistTask` / `saveTask`.
+
+**CRDT step 1 status (done) and what the next step needs.**
+- Done: load-time baseline (item 1), `lib/hlc.js` (item 2), per-field clocks `_clk` + `pickRecord` on client and server
+  (item 3), the op log (item 4), the convergence property test and the two-browser smoke test (item 5). Arch ratchet
+  unchanged (overrides 179, wrapGlobal 37, typeof guards 1691, windowAssign 180). Measured with `npm run perf:quick`:
+  `mem.afterLoadMB` 58.8 → 58.8, `data.coldStartMs` +~270 ms (one `JSON.stringify` per loaded task; budget holds).
+- Delta protocol: the op log has the entries; it needs a server endpoint that accepts `{since: hlc, entries}` and
+  returns the entries (or a snapshot) another device has not seen, per-device acknowledgement (a vector of the newest HLC
+  seen per node rather than the single local `mark()`), entry validation on the server (`cleanClk`'s rules plus caps per
+  entry and per request), sealing for encrypted sync (entries inside the same envelope format, counters per device), and
+  a fallback to the snapshot when `oplogTrunc` says entries are missing. Applying remote entries goes through
+  `Store.applyRemote` with per-field LWW against the record's `_clk`, the same rule `pickRecord` uses.
+- Text CRDT for notes and pages: task `notes` is a single register today and page bodies keep the block-id merge
+  (`mergePageBodies`). A sequence CRDT (RGA / Fugue-style list of characters or blocks with ids from the HLC node) would
+  replace both; the block ids pages already carry (` ^id`) are the natural units for a block-level list CRDT first.
+- Nested arrays (`steps`, `reminders`, `relations`, `tags`, attachments): each is one register now. They need per-item
+  ids (steps and reminders mostly have them) and an add-wins set or ordered list per array, with per-item clocks inside
+  `_clk` (e.g. `steps.<id>`), and a tombstone rule for removed items like the settings lists' `settingsTombstones`.
+- Settings stay on settingsMeta (per key) and per-item merge for list keys; moving them to clocks needs the direct
+  `S.settings.k = v` writes without a save gone first (still open (4)).
 
 ## 6. Sizes and the first 3 steps
 

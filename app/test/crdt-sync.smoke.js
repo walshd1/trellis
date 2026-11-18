@@ -3,6 +3,8 @@
    CS-01 IndexedDB schema v3: a v1 or v2 database (tasks, projects, kv / + pages) upgrades in place: every record and the
          settings are kept, the "oplog" store is added, and op log entries round-trip.
    CS-02 the op log in the app: a local edit appends an entry keyed by the HLC of its clocks; a successful sync compacts it.
+   CS-03 two browser contexts edit different fields of the same task while offline, then sync: both edits survive on both
+         devices and on the server.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/crdt-sync.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -97,6 +99,31 @@ const T = async (id, fn, opts = {}) => {
     await sync(A); await A.p.waitForTimeout(100);
     const after = await A.ev(async () => (await TrellisCrdt.oplog.read()).length);
     ok(before >= 2 && after === 0, `a successful sync compacts the log (${before} → ${after} entries)`);
+  });
+
+  await T("CS-03", async ({ h, ok, dev }) => {
+    const A = await dev("A"), B = await dev("B");
+    const id = await A.ev(() => { const t = createTask({ title: "Shared", status: "next" }); t.notes = "first"; saveTask(t); return t.id; });
+    await sync(A); await sync(B);
+    ok(await B.ev(id => !!S.tasks[id] && S.tasks[id].title === "Shared", id), "B has the task");
+    await A.ctx.setOffline(true); await B.ctx.setOffline(true);
+    await A.ev(id => { const t = S.tasks[id]; t.title = "Title from A"; saveTask(t); }, id);
+    await A.p.waitForTimeout(30);
+    await B.ev(id => { const t = S.tasks[id]; t.notes = "Notes from B"; t.due = "2026-12-24"; saveTask(t); }, id);
+    await A.p.waitForTimeout(300);
+    ok(await A.ev(id => S.tasks[id].title === "Title from A" && S.tasks[id].notes === "first", id) && await B.ev(id => S.tasks[id].title === "Shared" && S.tasks[id].notes === "Notes from B", id), "offline: each device has only its own edit");
+    await A.ctx.setOffline(false); await B.ctx.setOffline(false);
+    await sync(A); await sync(B); await sync(A);
+    const a = await A.ev(id => S.tasks[id], id), b = await B.ev(id => S.tasks[id], id);
+    ok(a.title === "Title from A" && a.notes === "Notes from B" && a.due === "2026-12-24", "A has both edits: " + JSON.stringify({ title: a.title, notes: a.notes, due: a.due }));
+    ok(b.title === "Title from A" && b.notes === "Notes from B" && b.due === "2026-12-24", "B has both edits: " + JSON.stringify({ title: b.title, notes: b.notes, due: b.due }));
+    const strip = t => JSON.stringify(Object.keys(t).sort().reduce((o, k) => ((o[k] = t[k]), o), {}));
+    ok(strip(a) === strip(b), "both devices hold the same record");
+    // the server's stored copy (DATA_DIR/<namespace>/data.json, server/src/store.js)
+    const ns = fs.readdirSync(h.dataDir).find(f => /^[a-f0-9]{64}$/.test(f));
+    const stored = JSON.parse(fs.readFileSync(path.join(h.dataDir, ns, "data.json"), "utf8"));
+    const srv = (stored.tasks ? stored : stored.snapshot || {}).tasks[id];
+    ok(srv && srv.title === "Title from A" && srv.notes === "Notes from B" && srv.due === "2026-12-24", "the server's copy has both edits too");
   });
 
   await browser.close();

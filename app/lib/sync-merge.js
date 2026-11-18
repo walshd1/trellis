@@ -140,7 +140,9 @@ const TrellisSyncMerge = (() => {
    * current clocks (clkOf): each field comes from the copy whose clock for it is higher; a field neither copy stamped
    * differently (equal clocks, both missing) comes from the copy with the newer operation time, then the larger JSON, so
    * every device picks the same; a page body keeps the block merge (mergePageBodies) when it applies, else follows its
-   * clock like any field. The result's updatedAt is the newer one, its clocks the per-field maximum, "@" its updatedAt.
+   * clock like any field. A result equal to the copy with the newer operation time (fields and clocks) is that copy;
+   * otherwise its updatedAt is 1 ms past both copies' operation times (see below), its clocks the per-field maximum and
+   * "@" its updatedAt.
    * Otherwise (a deleted copy, a copy without clocks or with stale ones, one copy only) exactly the whole-record rule:
    * pick, or pickPage for pages.
    */
@@ -166,7 +168,20 @@ const TrellisSyncMerge = (() => {
     if (coll === "pages" && (x.blk || y.blk)) out.blk = mergeBlk(x.blk, y.blk);
     const clk = {};
     new Set([...Object.keys(cx), ...Object.keys(cy)]).forEach(k => { if (k === "@") return; const a = validClock(cx[k]) ? cx[k] : "", b = validClock(cy[k]) ? cy[k] : ""; const m = a >= b ? a : b; if (m) clk[k] = m; });
-    out.updatedAt = Math.max(timeOf(x.updatedAt), timeOf(y.updatedAt));
+    /* Older clients pick whole records by operation time (pick), so the merged copy must be what they pick too, or a
+       group with an older client never settles (it keeps an input; with encrypted sync it even writes it back):
+       - the result is the copy whose operation time is strictly newer (same fields apart from updatedAt and tracked time,
+         same clocks): that copy, unchanged;
+       - it is both copies (they differ only in updatedAt or tracked time): the whole-record winner, as before;
+       - otherwise (a real merge, or the result is the copy with the older operation time: a device with a slow clock
+         edited it): the result with updatedAt 1 ms past both copies' operation times.
+       Merging the result again with either copy then returns it unchanged. */
+    const sig = (r, c) => { const o = {}; Object.keys(r).sort().forEach(k => { if (!CLOCK_SKIP[k] || k === "deletedAt") o[k] = r[k]; }); const cc = {}; Object.keys(c).sort().forEach(k => { if (k !== "@" && validClock(c[k])) cc[k] = c[k]; }); return J0([o, cc]); };
+    const so = sig(out, clk), sx = sig(x, cx), sy = sig(y, cy);
+    if (so === sx && so === sy) return base;
+    if (so === sx && ox > oy) return x;
+    if (so === sy && oy > ox) return y;
+    out.updatedAt = Math.max(ox, oy) + 1;
     clk["@"] = out.updatedAt; out._clk = clk;
     return out;
   }

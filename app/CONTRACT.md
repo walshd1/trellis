@@ -406,7 +406,9 @@ of one whole record winning.
   with one HLC per change set, sets `"@"`, and re-commits the record (`Store.recommit`) before storage writes it. The new
   HLC is greater than every clock the record carries (the clock receives them first), so a later local edit of a field
   always beats the earlier one it followed. Never stamped: `id`, `updatedAt`, `deletedAt`, `_clk`, tracked time (`tsd`,
-  `timeSpent`, `tsdAt`; `TrellisSyncMerge.CLOCK_SKIP`), deletes, settings. Switch: device meta `crdt = {clocks: false}`
+  `timeSpent`, `tsdAt`; `TrellisSyncMerge.CLOCK_SKIP`), deletes, settings. A write that changes no stamped field (a
+  time-tracking tick, a save of an unchanged record) takes no new HLC; it refreshes `"@"` when `updatedAt` moved on a
+  record that has clocks, and leaves a record without clocks without them. Switch: device meta `crdt = {clocks: false}`
   (`TrellisCrdt.setEnabled(false)`) stops stamping on this device; default on.
 - **Merge** (`TrellisSyncMerge.pickRecord(x, y, coll)`, used by `mergeSnapshots` and `planApply`, so the server merges the
   same way): when both copies are live (no `deletedAt`) and both carry current clocks, each field (except `CLOCK_SKIP`)
@@ -415,18 +417,28 @@ of one whole record winning.
   device picks the same. Tracked time comes from the copy counted further (`withTime`). Page bodies keep the block-id
   merge (`mergePageBodies`) where it applies and otherwise follow `_clk.body`; `blk` is the union of both copies' block
   stamps. Task `notes` (which had no block merge) and nested arrays (`steps`, `reminders`, `relations`, …) are single
-  values (a register each). The result has `updatedAt` = the newer one, `_clk` = the per-field maximum and `"@"` = its
-  `updatedAt`. In every other case (one copy only, a soft-deleted copy, a copy without or with stale clocks) the merge is
+  values (a register each). The result has `_clk` = the per-field maximum and `"@"` = its `updatedAt`. Its
+  `updatedAt`: a result equal to the copy with the strictly newer operation time (same fields apart from `updatedAt` and
+  tracked time, same clocks) **is** that copy, unchanged; a result equal to both copies is the whole-record winner;
+  any other result gets `updatedAt` = 1 ms past both copies' operation times. So merging the result again with either
+  copy changes nothing, and an older client, which picks whole records by operation time, always picks the merged copy
+  (without the bump it broke an `updatedAt` tie by content, or preferred a copy whose wall clock ran ahead, and kept an
+  input for ever: the group never settled). In every other case (one copy only, a soft-deleted copy, a copy without or with stale clocks) the merge is
   exactly the whole-record rule of before: `pick` (newest operation time, the 30 s delete window, ties by content) or
   `pickPage`.
 - **Deletes**: `deletedAt` is a whole-record operation: as soon as either copy is soft-deleted the record merges by the
   delete-vs-live rule as before, and purged records travel as tombstones that drop any copy whose operation time is not
-  newer (the per-field merge's `updatedAt` is the newer of the two, so a tombstone compares as before). Concurrent field
+  newer (the per-field merge's `updatedAt` is at most 1 ms past the newer copy's, so a tombstone compares as before). Concurrent field
   edits only merge between live copies; restoring a trashed record makes it live again (and a later edit merges per field).
 - **Compatibility**: the snapshot format and `VERSION` are unchanged; `_clk` is an ordinary field to older clients and to
   the server's fallback merge. Older clients keep `_clk` on the copies they receive and write back; their own edits make
   the copy stale, so it merges by the whole-record rule everywhere (never a per-field merge on clocks that do not
-  describe it). New clients and the server merge per field only between two current copies. An older client that merges two copies itself (file sync, encrypted server
+  describe it). New clients and the server merge per field only between two current copies. Mixed groups converge:
+  app/test/crdt-converge.test.js runs seeded random edits, creates, trash / restore / purge and syncs across 3 simulated
+  devices (real Store, stamper, op log, buildSnapshotFrom / mergeSnapshots / planApply) and the server merge
+  (server/src/merge.js), with old-format devices running the pre-CRDT merge (app/test/fixtures/sync-merge-pre-crdt.js),
+  ±2 min clock skew, server, client-side (encrypted-style) and file sync and edits made during a sync; every device and
+  the server end identical, and on records only clocked devices wrote every field ends at its newest write. An older client that merges two copies itself (file sync, encrypted server
   sync) still picks one whole record, as before this step; the edit it drops survives on the copy it came from and
   returns at the next merge by a new client or the server, unless that copy is gone.
 - **Untrusted input**: `clampFuture` (both sides of every merge, client and server) runs `cleanClk`: `_clk` that is not a
@@ -453,7 +465,9 @@ sends it yet: the snapshot sync stays the transport.
   it was in flight stay. Other uploads (live upload, platform auto-sync) do not compact.
 - **Bounds**: at most 1,000 entries and 500,000 characters of JSON; past either the oldest entries are dropped and device
   meta `oplogTrunc` (`stats().truncatedBefore`) keeps the newest dropped HLC, so a delta sender knows entries up to it are
-  missing and it must send a snapshot. Best effort: a failed log write never fails or reports a save.
+  missing and it must send a snapshot. Best effort: a failed log write never fails or reports a save. Entries reach the
+  backend in one `putOps` 250 ms after they were appended (and on `pagehide`; `oplog.flush()` forces it), so a burst the
+  bounds drop at once (an import) costs no storage writes.
 - **Storage** (js/storage.js, every backend: `putOps(entries)`, `delOps(ids)`, `readOps()` → Promise): IndexedDB object
   store `oplog` (keyPath `id`) in schema **version 3**; the upgrade from v1 or v2 only creates the stores that are missing,
   so every existing record and the settings stay. localStorage backend: key `trellis-oplog-v1` (a JSON array kept in

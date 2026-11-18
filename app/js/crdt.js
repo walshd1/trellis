@@ -155,7 +155,9 @@ const TrellisCrdt = (() => {
       const logged = [];
       todo.forEach(x => {
         const r = x.op.rec; const at = num(r.updatedAt);
-        if (!x.fields.length && plain(r._clk) && r._clk["@"] === at) return; // nothing to write
+        // nothing to write: no field changed and "@" is current, or the record has no clocks at all (it stays without:
+        // a clockless copy merges by the whole-record rule, so a save that changed nothing adds no "@"-only map)
+        if (!x.fields.length && (!plain(r._clk) || r._clk["@"] === at)) return;
         const clk = plain(r._clk) ? Object.assign({}, r._clk) : {};
         x.fields.forEach(k => { clk[k] = hlc; });
         clk["@"] = at;

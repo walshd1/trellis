@@ -52,8 +52,8 @@ ok("SM-05 per-field merge: concurrent edits to different fields both survive; th
   const x = ed({ title: "X" }, NOW - 5000, "x"), y = ed({ tags: ["a", "b"], notes: "Y" }, NOW - 3000, "y");
   const m = both(x, y);
   assert.strictEqual(m.title, "X"); assert.deepStrictEqual(m.tags, ["a", "b"]); assert.strictEqual(m.notes, "Y");
-  assert.strictEqual(m.updatedAt, NOW - 3000);
-  assert.deepStrictEqual(m._clk, { title: H(NOW - 5000, "x"), tags: H(NOW - 3000, "y"), notes: H(NOW - 3000, "y"), "@": NOW - 3000 });
+  assert.strictEqual(m.updatedAt, NOW - 2999, "a merged copy (neither input) is 1 ms past both, so older clients pick it");
+  assert.deepStrictEqual(m._clk, { title: H(NOW - 5000, "x"), tags: H(NOW - 3000, "y"), notes: H(NOW - 3000, "y"), "@": NOW - 2999 });
   assert.ok(SM.clkOf(m), "the merged copy carries current clocks");
   // the same field: the higher clock wins even when the other copy's updatedAt is newer
   const p = ed({ title: "late wall clock" }, NOW - 1000, "p"), q = Object.assign(ed({ title: "higher clock" }, NOW - 2000, "q"), {}); q._clk.title = H(NOW - 500, "q");
@@ -63,6 +63,11 @@ ok("SM-05 per-field merge: concurrent edits to different fields both survive; th
   assert.ok(!("notes" in both(r, x)));
   // idempotent and absorbing: merging the result with either input again changes nothing
   assert.deepStrictEqual(both(m, x), m); assert.deepStrictEqual(both(m, y), m); assert.deepStrictEqual(both(m, m), m);
+  // an older client (whole records by operation time) prefers the merged copy over either input
+  assert.strictEqual(SM.pick(m, y), m); assert.strictEqual(SM.pick(y, m), m); assert.strictEqual(SM.pick(x, m), m);
+  // a result equal to one input is that input, unchanged (no new updatedAt)
+  const same = Object.assign({}, x, { updatedAt: NOW - 4000, _clk: Object.assign({}, x._clk, { "@": NOW - 4000 }) });
+  assert.deepStrictEqual(both(x, same), same, "same fields and clocks: the newer copy as it is");
 });
 
 ok("SM-06 a copy without clocks, or with stale clocks (updatedAt moved on), merges by the whole-record rule exactly", () => {

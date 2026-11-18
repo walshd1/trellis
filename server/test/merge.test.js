@@ -140,8 +140,8 @@ test("per-field clocks: concurrent edits to different fields of a task both surv
   const b = Object.assign({}, base, { due: "2026-12-01", updatedAt: 300, _clk: { due: H(300, "b"), "@": 300 } });
   for (const [x, y] of [[a, b], [b, a]]) {
     const t = M.mergeSnapshots(snap("X", { t1: x }), snap("Y", { t1: y }), { now: NOW }).snapshot.tasks.t1;
-    assert.equal(t.title, "A title"); assert.equal(t.due, "2026-12-01"); assert.equal(t.updatedAt, 300);
-    assert.deepEqual(t._clk, { title: H(200, "a"), due: H(300, "b"), "@": 300 });
+    assert.equal(t.title, "A title"); assert.equal(t.due, "2026-12-01"); assert.equal(t.updatedAt, 301, "merged: 1 ms past both copies");
+    assert.deepEqual(t._clk, { title: H(200, "a"), due: H(300, "b"), "@": 301 });
   }
   // a copy without clocks (an older client) merges by the whole-record rule, exactly as before
   const old = Object.assign({}, base, { notes: "old client", updatedAt: 400 });

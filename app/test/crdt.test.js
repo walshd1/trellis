@@ -43,7 +43,7 @@ ok("CR-02 never stamped: remote, load, migrate and restore writes; deletes; sett
   d.Store.put("settings", d.S.settings); assert.ok(!d.S.settings._clk);
   const t = { id: "t", title: "x", updatedAt: 1 }; d.Store.withOrigin("load", () => d.Store.replaceAll({ tasks: { t } }));
   t.tsd = { d: 1 }; t.timeSpent = 3; t.tsdAt = 5; d.Store.withOrigin("timer", () => d.Store.put("tasks", t, { touch: false }));
-  assert.deepStrictEqual(Object.keys(t._clk), ["@"], "tracked time is not clocked (it merges on tsdAt)");
+  assert.ok(!t._clk, "tracked time is not clocked (it merges on tsdAt); a record without clocks stays without");
   d.Store.delete("tasks", { id: "t", deletedAt: 9 }); // no throw, nothing stamped
   // "sync" (debounced saves and page flushes inside syncNow) and "timer" are local edits
   const s = { id: "s", title: "x" }; d.Store.withOrigin("load", () => d.Store.replaceAll({ tasks: { s } }));
