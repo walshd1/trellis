@@ -268,7 +268,8 @@ ok("CC-07 (CC-04 seed 4158) edit, trash, restore: a restore newer than the trash
   // the edit, the trash beats the restore as an unchanged copy), so no server order settled
   assert.ok(same(OLD.pick(edit, trash), edit) && same(OLD.pick(restore, edit), restore) && same(OLD.pick(trash, restore), trash), "the pre-CRDT rule is cyclic here");
   assert.ok(same(SM.pick(trash, restore), restore), "a restore newer than the trash and than the version it trashed wins");
-  assert.ok(same(SM.pick(edit, trash), edit), "an edit newer than the trashed version, inside the window, still survives the trash");
+  const kept = SM.pick(edit, trash);
+  assert.ok(!kept.deletedAt && kept.due === "d", "an edit newer than the trashed version, inside the window, still survives the trash");
   const r = settle("tasks", [{ lib: OLD, rec: trash }, { lib: SM, rec: edit }, { lib: OLD, rec: restore }], "server");
   assert.ok(same(r, restore), "everyone ends with the restored task");
 });
@@ -304,10 +305,11 @@ ok("CC-09 (CC-04 seed 4523) a trash made from a version written with a fast cloc
   const fast = Object.assign(clone(v0), { title: "T2", updatedAt: T0 + 6 * sec, _clk: { "@": T0 + 6 * sec, title: clockAt(T0 + 6 * sec) } });
   const trash = Object.assign(clone(fast), { deletedAt: T0, updatedAt: T0 });
   assert.ok(same(OLD.pick(fast, older), fast) && same(OLD.pick(older, trash), older) && same(OLD.pick(trash, fast), trash), "the pre-CRDT rule is cyclic here");
-  assert.ok(same(SM.pick(older, trash), trash), "a live copy not newer than the trashed version loses to the trash");
-  assert.ok(same(SM.pick(fast, trash), trash), "the trashed version itself loses (as before)");
+  const del = x => !!x.deletedAt && x.title === "T2";
+  assert.ok(del(SM.pick(older, trash)), "a live copy not newer than the trashed version loses to the trash");
+  assert.ok(del(SM.pick(fast, trash)), "the trashed version itself loses (as before)");
   const r = settle("tasks", [{ lib: OLD, rec: older }, { lib: SM, rec: fast }, { lib: OLD, rec: trash }], "server");
-  assert.ok(same(r, trash), "everyone ends with the trashed task");
+  assert.ok(del(r), "everyone ends with the trashed task");
   // copies without clocks keep the rule as it was (older clients merge them themselves)
   const bare = Object.assign(clone(trash)); delete bare._clk;
   assert.ok(same(SM.pick(older, bare), OLD.pick(older, bare)), "no clocks: the rule of before");
@@ -326,5 +328,20 @@ ok("CC-10 (CC-02 seed 5200) an edit on a device whose clock is behind the record
   assert.ok(same(SM.pick(edited, created), edited) && same(OLD.pick(edited, created), edited), "so every client prefers the edit to the created copy");
   const r = settle("tasks", [{ lib: SM, rec: trashed }, { lib: SM, rec: edited }, { lib: OLD, rec: created }], "server");
   assert.ok(same(r, edited), "everyone ends with the edit (a concurrent edit inside the window survives the trash)");
+});
+ok("CC-11 (CC-05 seed 9432) a delete-window decision against time makes the winner the newest operation: old devices settle", () => {
+  // old devices only: a page created at +30 s (fast clock), edited at -77 s (its operation time is the createdAt),
+  // trashed at +59 s. Before: the created copy beat the edit (equal times, content order), the edit beat the trash (a
+  // concurrent edit inside the window), the trash beat the created copy (unchanged): a circle under the server's merge
+  const created = { id: "p9", title: "T", body: "b", createdAt: T0 + 30 * sec, updatedAt: T0 + 30 * sec };
+  const edited = Object.assign(clone(created), { icon: "i", updatedAt: T0 - 77 * sec });
+  const trashed = Object.assign(clone(created), { deletedAt: T0 + 59 * sec, updatedAt: T0 + 59 * sec });
+  assert.ok(same(OLD.pick(created, edited), created) && same(OLD.pick(edited, trashed), edited) && same(OLD.pick(trashed, created), trashed), "the pre-CRDT rule is cyclic here");
+  const w = SM.pickRecord(edited, trashed, "pages");
+  assert.ok(!w.deletedAt && w.icon === "i" && w.updatedAt === T0 + 59 * sec + 1, "the edit survives the trash, 1 ms past it");
+  assert.ok(same(OLD.pick(w, created), w) && same(OLD.pick(w, trashed), w) && same(OLD.pick(w, edited), w), "older clients prefer it to every copy");
+  assert.ok(same(SM.pickRecord(w, trashed, "pages"), w) && same(SM.pickRecord(trashed, w, "pages"), w), "merging it again with the trash changes nothing");
+  const r = settle("pages", [{ lib: OLD, rec: trashed }, { lib: OLD, rec: edited }, { lib: OLD, rec: created }], "server");
+  assert.ok(same(r, w), "everyone ends with the edit");
 });
 console.log(`crdt-converge.test.js: ${n} checks passed (${total.edits} edits, ${total.syncs} syncs, ${total.checked} field values checked against their newest write; server merge: ${SRV ? "server/src/merge.js" : "lib only"})`);

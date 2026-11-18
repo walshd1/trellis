@@ -439,7 +439,12 @@ of one whole record winning.
   the delete; one newer than both it and the delete (a restore) wins; anything else follows the body comparison as before.
   Without it the window rule was cyclic among three copies (an edit survives a trash as a concurrent edit, a restore beats
   the edit, the trash beats the unchanged restore) and a mixed group never settled (crdt-converge CC-07, CC-09). Copies
-  without clocks keep the rule of before, which older clients also apply.
+  without clocks keep the rule of before, which older clients also apply. A window decision that goes against time (a
+  concurrent edit beats a later delete, a delete beats a later copy) returns the winner as the newest operation of the
+  two: `updatedAt` 1 ms past the loser's operation time (current clocks move `"@"` along, stale ones stay stale), like a
+  per-field merge result. Kept with its older time it lost by time to a third version the loser beats, and three copies
+  went round in a circle even among older clients under the server's merge (CC-11); older clients prefer the result to
+  every input.
 - **Compatibility**: the snapshot format and `VERSION` are unchanged; `_clk` is an ordinary field to older clients and to
   the server's fallback merge. Older clients keep `_clk` on the copies they receive and write back; their own edits make
   the copy stale, so it merges by the whole-record rule everywhere (never a per-field merge on clocks that do not

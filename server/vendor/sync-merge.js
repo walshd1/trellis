@@ -385,9 +385,27 @@ const TrellisSyncMerge = (() => {
     const o = Object.assign({}, w); TSD_FIELDS.forEach(k => { if (src[k] === undefined) delete o[k]; else o[k] = clone(src[k]); });
     return o;
   }
+  /* A delete-window decision can go against time: a concurrent edit beats a later delete, a delete beats a later unchanged
+     copy (or one not newer than the version it trashed). The winner then comes out as the newest operation of the two
+     (updatedAt 1 ms past the loser's operation time), like a per-field merge result: kept with its older time, it lost by
+     time to a third copy that the loser beats, and three copies went round in a circle (crdt-converge CC-11: a page
+     created at +30 s by a fast clock, an edit at -77 s whose operation time is that createdAt, a trash at +59 s: the
+     created copy beat the edit by content, the edit beat the trash, the trash beat the created copy). Older clients
+     prefer the result too: it wins the window against the loser as before and is newer than every other version. */
+  /** Copy of r whose operation time is t (updatedAt = t; current clocks keep "@" = updatedAt, stale ones stay stale). */
+  function newest(r, t) {
+    const o = Object.assign({}, r); const c = clkOf(r);
+    if (!c && r._clk && typeof r._clk === "object" && r._clk["@"] === t) t++; // stale clocks never turn current by chance
+    o.updatedAt = t; if (c) o._clk = Object.assign({}, c, { "@": t });
+    return o;
+  }
   function pick(x, y) {
     if (!x) return y; if (!y) return x;
-    if (!!x.deletedAt !== !!y.deletedAt) { const del = x.deletedAt ? x : y, live = del === x ? y : x; return liveSurvives(live, opTime(del), del) ? live : del; }
+    if (!!x.deletedAt !== !!y.deletedAt) {
+      const del = x.deletedAt ? x : y, live = del === x ? y : x;
+      const w = liveSurvives(live, opTime(del), del) ? live : del, l = w === live ? del : live;
+      return opTime(w) > opTime(l) ? w : newest(w, opTime(l) + 1);
+    }
     const ox = opTime(x), oy = opTime(y);
     if (ox !== oy) return ox > oy ? x : y;
     const dx = !!x.deletedAt, dy = !!y.deletedAt;
