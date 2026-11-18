@@ -2,7 +2,7 @@
 
 A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 22 process with no npm dependencies. It stores each account as a JSON file on disk and offers:
 
-- **Snapshot sync** (`GET`/`PUT /v1/data`). The server merges each upload into its own copy with the same merge code the Trellis apps use (`vendor/sync.js`). It never overwrites blindly.
+- **Snapshot sync** (`GET`/`PUT /v1/data`). The server merges each upload into its own copy with the same merge code the Trellis apps use (`vendor/sync-merge.js`, from app/lib/sync-merge.js). It never overwrites blindly.
 - **REST convenience API** for tasks, projects and search. Completing a task follows Trellis's own completion and recurrence rules, and `input` is parsed with the Trellis quick-add parser in the user's quick-add style (the app's Settings → Quick add, synced as `settings.quickAddMode`; default Mindwtr: `@context`, `#tag`, `+Project`). The capture webhook, `trellis_capture` and e-mail-in read the first line / subject the same way (the task stays in the Inbox).
 - **Capture webhook** (`POST /v1/capture`), with optional capture-only tokens for watches, Shortcuts and automations.
 - **Email-in capture** (`POST /v1/email-in/<secret>`): forward mail to an inbound-mail service (Cloudflare Email Workers, Mailgun, Postmark, SendGrid) and each message becomes an Inbox task.

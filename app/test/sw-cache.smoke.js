@@ -99,7 +99,7 @@ async function main() {
     p.add = title => p.evaluate(t => createTask({ title: t, status: "next" }).id, title);
     p.has = title => p.evaluate(t => !!Object.values(S.tasks).find(x => x.title === t && !x.deletedAt), title);
     p.reloadApp = async () => { await p.reload({ waitUntil: "domcontentloaded" }); await ready(p); };
-    p.apiCached = () => p.evaluate(async () => { const out = []; for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) { const u = new URL(r.url); if (u.origin === location.origin && !/^\/(js|css|vendor|assets|locales)\/|^\/(index\.html|offline\.html|manifest\.webmanifest)?$/.test(u.pathname)) out.push(k + " " + u.pathname); } } return out; });
+    p.apiCached = () => p.evaluate(async () => { const out = []; for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) { const u = new URL(r.url); if (u.origin === location.origin && !/^\/(js|lib|css|vendor|assets|locales)\/|^\/(index\.html|offline\.html|manifest\.webmanifest)?$/.test(u.pathname)) out.push(k + " " + u.pathname); } } return out; });
     return p;
   }
   const allHave = async (p, titles) => { const miss = []; for (const t of titles) if (!(await p.has(t))) miss.push(t); return miss; };

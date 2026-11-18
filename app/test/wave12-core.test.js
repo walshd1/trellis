@@ -43,7 +43,7 @@ t("W12C-N03", "the preload block lists every script, in order, after the meta CS
   assert.strictEqual(P.sync(html), html, "app/index.html preload block is out of date: run node scripts/preload-sync.js");
   const at = s => html.indexOf(s);
   assert.ok(at('http-equiv="Content-Security-Policy"') < at(P.BEGIN), "the policy comes first, so it covers the preloads");
-  const links = [...html.matchAll(/<link rel="preload" as="script" href="(js\/[^"]+)">/g)].map(m => m[1]);
+  const links = [...html.matchAll(/<link rel="preload" as="script" href="((?:js|lib)\/[^"]+)">/g)].map(m => m[1]);
   assert.deepStrictEqual(links, P.localScripts(html));
   assert.ok(links.includes("js/wave12-core.js") && links.length > 60, links.length + " scripts");
   for (const c of P.cdnScripts(html)) assert.ok(html.includes(`<link rel="preload" as="script" href="${c.src}" integrity="${c.integrity}" crossorigin="anonymous">`), c.src);

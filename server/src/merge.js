@@ -3,8 +3,8 @@ const { stripProtoKeys } = require("./security");
 /**
  * Trellis snapshot merge (pure, no I/O).
  *
- * When vendor/sync.js (the Trellis app's own sync layer, copied by `npm run vendor`)
- * is present, `mergeSnapshots` runs the app's `TrellisSync.mergeSnapshots`, so the
+ * When vendor/sync-merge.js (the app's pure merge, app/lib/sync-merge.js, copied by `npm run vendor`)
+ * is present, `mergeSnapshots` runs the app's `TrellisSyncMerge.mergeSnapshots`, so the
  * server and every client resolve conflicts with literally the same code. This module
  * wraps it with server concerns: future-timestamp clamping (clock skew) and the
  * `{tasksAdded, tasksUpdated, ...}` stats shape. Without the vendored file it falls back
@@ -320,7 +320,7 @@ function mergeSnapshotsFallback(a, b, opts = {}) {
 /* ---------- preferred path: the app's own merge ---------- */
 let AppSync = null;
 try {
-  const m = require("../vendor/sync.js");
+  const m = require("../vendor/sync-merge.js"); // app/lib/sync-merge.js (the same code js/sync.js runs in the app)
   if (m && typeof m.mergeSnapshots === "function") AppSync = m;
 } catch { AppSync = null; }
 

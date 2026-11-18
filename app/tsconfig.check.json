@@ -16,6 +16,7 @@
     "js/zip.js",
     "js/storage.js",
     "js/store.js",
-    "js/ids.js"
+    "js/ids.js",
+    "lib/sync-merge.js"
   ]
 }

@@ -7,11 +7,11 @@ const { snap, task } = require("./helpers");
 
 const NOW = Date.UTC(2026, 10, 15, 12, 0, 0);
 
-test("server uses the Trellis app's own merge when vendor/sync.js is present", () => {
-  assert.equal(M.engine, require("node:fs").existsSync(require("node:path").join(__dirname, "../vendor/sync.js")) ? "trellis-app" : "fallback");
+test("server uses the Trellis app's own merge when vendor/sync-merge.js is present", () => {
+  assert.equal(M.engine, require("node:fs").existsSync(require("node:path").join(__dirname, "../vendor/sync-merge.js")) ? "trellis-app" : "fallback");
 });
 
-// Record-level rules must hold for both engines: the app's merge (vendor/sync.js) and the fallback.
+// Record-level rules must hold for both engines: the app's merge (vendor/sync-merge.js) and the fallback.
 for (const engine of ["default", "fallback"]) {
 const mergeSnapshots = (a, b, o) => M.mergeSnapshots(a, b, Object.assign({ engine }, o));
 describe(`record merge (${engine} engine)`, () => {

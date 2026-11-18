@@ -9,7 +9,7 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const { startApp, snap, task, TOKEN_A } = require("./helpers");
 const { parsePreview } = require("../src/link-preview");
-const AppSync = require("../vendor/sync.js");
+const AppSync = require("../vendor/sync-merge.js");
 
 describe("W9P-S01 pages collection on the sync server", () => {
   let h;

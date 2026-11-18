@@ -37,8 +37,9 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
 - **Core**: `storage.js` (TrellisStorage backends: localStorage, IndexedDB, claude.ai db), `ids.js` (TrellisIds: record
   ids, see "Store contract"), `store.js` (Store: the write funnel with origins and change events, see "Store contract"), `core.js` (state `S`,
   the storage adapter (a Store listener) and its `persist*` compat shims, mutations `saveTask` / `saveProject` /
-  `saveSettings`, lifecycle), `sync.js` (pure `TrellisSync` merge plus
-  the runtime `applySnapshot` / `syncNow`), `trellis-sync-http.js`, `sync-selfhosted.js`.
+  `saveSettings`, lifecycle), `lib/sync-merge.js` (TrellisSyncMerge: the pure snapshot merge — build, merge, plan,
+  page block merge; also vendored to the server as `server/vendor/sync-merge.js`), `sync.js` (`TrellisSync`: re-exports
+  the merge, plus files / encryption / providers and the runtime `applySnapshot` / `syncNow`), `trellis-sync-http.js`, `sync-selfhosted.js`.
 - **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
   `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `keys.js`, `reminders.js`, `ui-detail.js`, `ui-views.js`,
   `ui-project.js`, `ui-calendar.js`, `ui-flows.js` (settings, import/export), then the later UI files up to `main.js`

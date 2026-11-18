@@ -101,7 +101,7 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
     ok(r.ids.join() === "a,b,n" && r.a.body === "edited on A", "merge: pages from both devices kept, the newer edit of a page wins, a page deleted on B goes: " + JSON.stringify(r));
     ok(r.tombZ, "the removed page travels as a settings tombstone");
     // the sync server merges with the same vendored code
-    const vend = fs.readFileSync(path.join(__dirname, "../../server/vendor/sync.js"), "utf8"); ok(/"pages"/.test(vend), "server/vendor/sync.js carries the pages key");
+    const vend = fs.readFileSync(path.join(__dirname, "../../server/vendor/sync-merge.js"), "utf8"); ok(/"pages"/.test(vend), "server/vendor/sync-merge.js carries the pages key");
     // trash / restore / purge through the UI
     const ids = await ev(() => { const a = AFP.create({ title: "Old notes" }); const b = AFP.create({ title: "Child note", parentId: a.id }); return [a.id, b.id]; });
     await go("page-" + ids[0]); await p.click('.afp-tools [data-act="afp-more"]'); await wait(150); await p.click('[data-act="afp-trash"]'); await wait(300);

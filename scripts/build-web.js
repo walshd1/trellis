@@ -213,7 +213,7 @@ function buildHTML(fragment, target, extras = {}) {
   // Optional modules from parallel work: make sure builds load them even if index.html doesn't yet.
   if (extras.storage && !has("js/storage.js")) body = body.replace(/(<script\b[^>]*src="js\/core\.js"[^>]*><\/script>)/, `<script src="js/storage.js"></script>\n$1`);
   const after = [];
-  if (extras.sync && !has("js/sync.js")) after.push(`<script src="js/sync.js"></script>`);
+  if (extras.sync && !has("js/sync.js")) after.push(...(has("lib/sync-merge.js") ? [] : [`<script src="lib/sync-merge.js"></script>`]), `<script src="js/sync.js"></script>`); // js/sync.js needs the pure merge first
   if (extras.syncHttp && !has("js/trellis-sync-http.js")) after.push(`<script src="js/trellis-sync-http.js"></script>`);
   if (target !== "web") after.push(`<script src="js/platform.js"></script>`);
   if (after.length) {
@@ -287,7 +287,7 @@ const FONT_CACHE = "trellis-fonts-v1";
 const BASE = new URL("./", self.location.href).pathname; // the folder the app is served from
 const SHELL_PATHS = new Set(SHELL.map(f => new URL(f, self.location.href).pathname));
 const NEVER = /^(v1|push|hooks|caldav|\\.well-known|mcp|healthz|api)(\\/|$)/i;
-const STATIC = /^(js|css|vendor|assets|locales|fonts|icons|img|images|sounds)\\/[^?#]*\\.(m?js|css|json|png|svg|ico|jpe?g|webp|gif|woff2?|ttf|txt|mp3|wav|ogg|wasm)$/i;
+const STATIC = /^(js|lib|css|vendor|assets|locales|fonts|icons|img|images|sounds)\\/[^?#]*\\.(m?js|css|json|png|svg|ico|jpe?g|webp|gif|woff2?|ttf|txt|mp3|wav|ogg|wasm)$/i;
 const relPath = url => (url.origin === self.location.origin && url.pathname.startsWith(BASE) ? url.pathname.slice(BASE.length) : null);
 /** True only for the app's own static files. */
 function allowed(url) {
@@ -445,6 +445,7 @@ async function build(targetArg = "web", opts = {}) {
   fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
   // Copy app files (not tests or docs).
   copyDir(path.join(APP, "js"), path.join(out, "js"), s => !/\.test\.js$|\.smoke\.js$/.test(s));
+  copyDir(path.join(APP, "lib"), path.join(out, "lib"), s => !/\.test\.js$|\.smoke\.js$/.test(s)); // pure modules shared with the server (lib/sync-merge.js)
   copyDir(path.join(APP, "vendor"), path.join(out, "vendor"));
   copyDir(path.join(APP, "assets"), path.join(out, "assets"));
   copyDir(path.join(APP, "locales"), path.join(out, "locales"), s => !/\.js$/.test(s)); // the builds fetch the JSON; locales/<code>.js is the file:// page's fallback

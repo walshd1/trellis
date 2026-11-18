@@ -328,6 +328,13 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
     `crypto.getRandomValues` (a letter, then `[0-9a-z]`); nothing parses ids, so every older format stays valid
     (app/test/ids.test.js).
   - The pure merge kept in `lib/`.
+    **Done** as `app/lib/sync-merge.js` (`TrellisSyncMerge`, a classic script loaded right before js/sync.js and a
+    CommonJS module): `buildSnapshotFrom`, `trackAfterApply`, `mergeSnapshots`, `planApply`, `diffStats`, the record and
+    page block merge and the clamps moved verbatim; js/sync.js re-exports them (the `TrellisSync` API is unchanged) and
+    keeps parsing, encryption, transports, providers and the runtime. The server vendors it as `vendor/sync-merge.js`
+    (`server/scripts/vendor.js` takes `{from, to}` entries) instead of the whole `sync.js`; `server/src/merge.js` keeps its
+    server-only wrapper (stats shape, clamp counting, `upToDate`) and the independent fallback merge, which its tests
+    exercise on purpose. Builds copy `app/lib/`; `scripts/preload-sync.js` preloads `lib/` scripts too.
 
 ## 6. Sizes and the first 3 steps
 
