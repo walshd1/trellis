@@ -422,14 +422,13 @@ const TrellisSync = (() => {
             if (ch) changed(); return h;
           },
           /** Seal and sign this device's next batch: seq = the last accepted + 1, prev = its IV; kept pending until accepted (a
-              lost store or send reuses the same envelope). m {node, vector, low?, at?, epoch? (default: the highest key held)}. */
+              caller resends pending() after a lost store or send, as with v3). m {node, vector, low?, at?, epoch? (default: the highest key held)}. */
           async seal(text, m, signer) {
             if (!m || typeof m.node !== "string" || !NODE_RE.test(m.node)) throw { code: "bad_file", message: "No node id for the sync batch." };
             if (!signer || !isFn(signer.sign) || !KID_RE.test(String(signer.kid))) throw { code: "no_identity", message: "No device key to sign the sync batch with." };
             const ep = m.epoch != null ? m.epoch : Math.max(0, ...h.epochs()); const key = keysOf().get(ep);
             if (!key) throw { code: "needs_key", ch: id, epoch: ep, message: "This device doesn't hold the key for that sync channel." };
             const s = st();
-            if (s.bpend && s.bpend.epoch === ep && s.bpend.node === m.node && s.bpend.kid === signer.kid) return s.bpend; // not accepted yet: the same envelope again
             const env = await encryptBatch4(text, key, { ch: id, epoch: ep }, { node: m.node, seq: (Number(s.bseq) || 0) + 1, prev: s.bprev || "", vector: m.vector || {}, low: m.low, at: m.at }, signer);
             s.bpend = env; changed(); return env;
           },

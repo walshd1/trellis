@@ -66,7 +66,7 @@ test("E4-01 round trip: header in clear, payload and meta sealed and signed; seq
   assert.strictEqual(e1.v, 4); assert.strictEqual(e1.ch, CH); assert.strictEqual(e1.epoch, 1); assert.strictEqual(e1.seq, 1); assert.strictEqual(e1.node, "na"); assert.strictEqual(e1.kid, K.A.kid);
   assert.ok(!JSON.stringify(e1).includes("secret title"));
   assert.strictEqual(Buffer.from(e1.sig, "base64").length, 64);
-  assert.strictEqual(await a.sealBatch4(CH, payload(1), { node: "na" }, K.A.signer), e1, "not accepted yet: the same envelope again (a lost send)");
+  assert.strictEqual(a.channel(CH).pending(), e1, "kept pending until accepted (a lost send resends it)"); assert.strictEqual(a.channel(CH).state().bseq, 0);
   a.batchAccepted4(CH, e1);
   const e2 = await a.sealBatch4(CH, payload(2), { node: "na" }, K.A.signer); a.batchAccepted4(CH, e2);
   assert.strictEqual(e2.seq, 2);
