@@ -146,9 +146,9 @@ const Edgeless = (() => {
   function zoomBy(f, sx, sy) { const s = Math.max(MIN_S, Math.min(MAX_S, st.view.s * f)); setView(G.zoomAt(st.view, s, sx == null ? vw() / 2 : sx, sy == null ? vh() / 2 : sy)); }
   function contentBox(ids) { const bs = (ids || [...st.els.keys()]).map(id => bboxOf(id)).filter(Boolean); return G.union(bs); }
   function fitBox(b, max = 2) { if (!b) return; setView(G.fit(b, vw(), vh(), Math.min(80, vw() / 8), MIN_S, max)); }
-  const fitAll = () => { const b = contentBox(); if (b) fitBox(b); else setView({ tx: 80, ty: 80, s: 1 }); };
-  const fitSel = () => { if (st.sel.size) fitBox(contentBox([...st.sel]), 4); };
-  function focusOn(id) { st.sel = new Set([id]); fitBox(bboxOf(id), 2); onSelect(); }
+  const fitAll = () => { st.geo = resolve(); const b = contentBox(); if (b) fitBox(b); else setView({ tx: 80, ty: 80, s: 1 }); };
+  const fitSel = () => { st.geo = resolve(); if (st.sel.size) fitBox(contentBox([...st.sel]), 4); };
+  function focusOn(id) { st.geo = resolve(); st.sel = new Set([id]); fitBox(bboxOf(id), 2); onSelect(); }
   const toWorld = ev => { const r = st.svg.getBoundingClientRect(); return G.toWorld(st.view, ev.clientX - r.left, ev.clientY - r.top); };
   const toScreen = (x, y) => G.toScreen(st.view, x, y);
 
@@ -354,7 +354,7 @@ const Edgeless = (() => {
     $q(".edg-top", h).innerHTML = `<div class="edg-tl"><input class="edg-title" data-edg-title="${esc(p.id)}" value="${esc(p.title || "")}" placeholder="${esc(IT("untitled", "Untitled board"))}" aria-label="${esc(IT("titleAria", "Board title"))}" maxlength="300" ${ro() ? "readonly" : ""}>
       <div class="edg-seg" role="group" aria-label="${esc(IT("modeAria", "Page mode"))}">${btn("edg-mode", "edgPage", IT("pageMode", "Page"), { v: "doc", text: IT("pageMode", "Page"), pressed: false })}${btn("edg-mode", "edgBoard", IT("edgelessMode", "Edgeless"), { v: "edgeless", text: IT("edgelessMode", "Edgeless"), pressed: true, on: true })}</div></div>
       <div class="edg-tr">${btn("edg-undo", "edgUndo", IT("undo", "Undo") + " (Ctrl+Z)", { disabled: !st.undo.length })}${btn("edg-redo", "edgRedo", IT("redo", "Redo") + " (Ctrl+Shift+Z)", { disabled: !st.redo.length })}${hook("topbar").filter(Boolean).join("")}${btn("edg-mini", "edgMini", IT("minimapT", "Minimap"), { pressed: st.mini, on: st.mini })}</div>`;
-    const tools = R.toolbar.filter(n => R.tools[n]).map(n => { const t = R.tools[n]; const lab = t.label() + (t.key ? ` (${t.key})` : ""); return btn("edg-tool", t.icon, lab, { v: n, pressed: st.tool === n, on: st.tool === n, disabled: ro() && !t.readOnly }); }).join("");
+    const tools = R.toolbar.filter(n => R.tools[n]).map(n => { const t = R.tools[n]; const lab = t.label() + (t.key ? ` (${t.shift ? "Shift+" : ""}${t.key})` : ""); return btn("edg-tool", t.icon, lab, { v: n, pressed: st.tool === n, on: st.tool === n, disabled: ro() && !t.readOnly }); }).join("");
     $q(".edg-tools", h).innerHTML = tools;
     const sub = R.tools[st.tool] && R.tools[st.tool].sub ? R.tools[st.tool].sub() : ""; const sb = $q(".edg-sub", h); sb.hidden = !sub; sb.innerHTML = sub;
     $q(".edg-zoom", h).innerHTML = btn("edg-zoom", "edgMinus", IT("zoomOut", "Zoom out") + " (Ctrl+-)", { v: "out" }) + `<button type="button" class="edg-b edg-zpct" data-act="edg-zoom" data-v="100" aria-label="${esc(IT("zoom100", "Zoom to 100%"))}" title="${esc(IT("zoom100", "Zoom to 100%"))} (Ctrl+0)">${Math.round(st.view.s * 100)}%</button>` + btn("edg-zoom", "edgPlus", IT("zoomIn", "Zoom in") + " (Ctrl+=)", { v: "in" }) + btn("edg-zoom", "edgFit", IT("zoomFit", "Zoom to fit") + " (Shift+1)", { v: "fit" });
@@ -366,7 +366,7 @@ const Edgeless = (() => {
     if (!st) return; const box = $q(".edg-insp", st.host);
     const els = [...st.sel].map(id => st.els.get(id)).filter(Boolean);
     if (!els.length || st.drag) { box.hidden = true; box.innerHTML = ""; return; }
-    box.setAttribute("aria-label", IT("inspAria", "Selection: {what}", { what: els.length === 1 ? typeLabel(els[0]) : IT("nSel", "{n} elements", { n: els.length }) }));
+    box.setAttribute("aria-label", IT("inspAria", "Selection: {what}", { what: els.length === 1 ? typeLabel(els[0]) : IT("nSel", "{n, plural, one {# element} other {# elements}}", { n: els.length }) }));
     let h = "";
     if (!ro()) h += hook("inspector", els).filter(Boolean).join('<span class="edg-sep"></span>');
     h += (h ? '<span class="edg-sep"></span>' : "") + (ro() ? "" : btn("edg-dup", "edgDup", IT("duplicate", "Duplicate") + " (Ctrl+D)") + btn("edg-del", "edgTrash", IT("delete", "Delete") + " (Delete)", { disabled: els.every(e => e.locked) })) + btn("edg-menu", "edgMore", IT("more", "More actions"));
@@ -443,7 +443,7 @@ const Edgeless = (() => {
   /* ======================================================================
      8. SELECTION, ADD, REMOVE
      ====================================================================== */
-  function onSelect() { if (!st) return; hook("select"); renderInspector(); drawUI(); const els = [...st.sel].map(id => st.els.get(id)).filter(Boolean); if (els.length === 1) announce(IT("selOne", "Selected {what}", { what: typeLabel(els[0]) + (els[0].text || els[0].title ? ": " + String(els[0].text || els[0].title).slice(0, 60) : "") })); else if (els.length) announce(IT("nSel", "{n} elements", { n: els.length })); }
+  function onSelect() { if (!st) return; hook("select"); renderInspector(); drawUI(); const els = [...st.sel].map(id => st.els.get(id)).filter(Boolean); if (els.length === 1) announce(IT("selOne", "Selected {what}", { what: typeLabel(els[0]) + (els[0].text || els[0].title ? ": " + String(els[0].text || els[0].title).slice(0, 60) : "") })); else if (els.length) announce(IT("nSel", "{n, plural, one {# element} other {# elements}}", { n: els.length })); }
   const announce = msg => { const l = st && $q(".edg-live", st.host); if (l) l.textContent = msg; };
   R.announce = announce;
   /** Selection expanded to whole groups (an element of a group selects the group's elements). */
@@ -477,7 +477,7 @@ const Edgeless = (() => {
     gone.forEach(id => { if (st.els.delete(id)) n++; st.sel.delete(id); });
     if (n && o.commit !== false) {
       commit("delete");
-      if (o.toast !== false) toast(IT("deletedN", "Deleted {n} elements", { n }), () => { if (st) undoRedo(false); });
+      if (o.toast !== false) toast(IT("deletedN", "{n, plural, one {Deleted # element} other {Deleted # elements}}", { n }), () => { if (st) undoRedo(false); });
     }
     onSelect(); drawSoon();
     return n;
@@ -783,7 +783,7 @@ const Edgeless = (() => {
 
   /* ---------- clipboard (copy, cut, paste: the system clipboard, so it works between boards) ---------- */
   const active = () => !!st && st.host.isConnected && document.activeElement && st.host.contains(document.activeElement) && !typing(document.activeElement);
-  document.addEventListener("copy", ev => { if (!active() || !st.sel.size) return; const d = copyData([...st.sel]); ev.clipboardData.setData("text/plain", JSON.stringify({ [MARK]: 1, elements: d })); ev.preventDefault(); st.clip = d; announce(IT("copied", "Copied {n} elements", { n: d.length })); });
+  document.addEventListener("copy", ev => { if (!active() || !st.sel.size) return; const d = copyData([...st.sel]); ev.clipboardData.setData("text/plain", JSON.stringify({ [MARK]: 1, elements: d })); ev.preventDefault(); st.clip = d; announce(IT("copied", "{n, plural, one {Copied # element} other {Copied # elements}}", { n: d.length })); });
   document.addEventListener("cut", ev => { if (!active() || !st.sel.size || ro()) return; const d = copyData([...st.sel]); ev.clipboardData.setData("text/plain", JSON.stringify({ [MARK]: 1, elements: d })); ev.preventDefault(); st.clip = d; remove([...st.sel], { toast: false }); });
   document.addEventListener("paste", ev => {
     if (!active() || ro()) return; const cd = ev.clipboardData; if (!cd) return;
@@ -832,7 +832,7 @@ const Edgeless = (() => {
   ACT["edg-mini"] = () => { st.mini = !st.mini; lsSet("edg-mini-v1", st.mini); renderChrome(); drawMini(); };
   ACT["edg-dup"] = () => { closeMenus(); duplicate(); };
   ACT["edg-del"] = () => { closeMenus(); remove([...st.sel]); };
-  ACT["edg-copy"] = () => { closeMenus(); const d = copyData([...st.sel]); st.clip = d; const t = JSON.stringify({ [MARK]: 1, elements: d }); Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(t)).catch(() => {}); toast(IT("copied", "Copied {n} elements", { n: d.length })); };
+  ACT["edg-copy"] = () => { closeMenus(); const d = copyData([...st.sel]); st.clip = d; const t = JSON.stringify({ [MARK]: 1, elements: d }); Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(t)).catch(() => {}); toast(IT("copied", "{n, plural, one {Copied # element} other {Copied # elements}}", { n: d.length })); };
   ACT["edg-paste"] = async () => {
     closeMenus(); let data = null;
     try { const t = navigator.clipboard ? await navigator.clipboard.readText() : ""; const o = JSON.parse(t); if (o && o[MARK]) data = o.elements; } catch (e) { /* not readable */ }
@@ -983,7 +983,19 @@ ${[":root[data-theme=dark] .edg:not(.edg-light)", ".edg.edg-dark"].join(",")}{--
 `);
 
   /* ======================================================================
-     16. STANDALONE SVG (presentation, export): the same markup with colours resolved, no scripts, no outside links
+     16. LOOK: the board's own theme (page.edgelessTheme: auto / light / dark) and the look-and-feel modes
+     ====================================================================== */
+  ICONS.edgTheme = '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/>';
+  const THEMES = ["auto", "light", "dark"];
+  const themeLabel = t => ({ auto: IT("themeAuto", "Board theme: follows the app"), light: IT("themeLight", "Board theme: light"), dark: IT("themeDark", "Board theme: dark") }[t]);
+  R.hooks.topbar.push(() => { const p = page(); const t = (p && p.edgelessTheme) || "auto"; return btn("edg-theme", "edgTheme", themeLabel(t), { on: t !== "auto", pressed: t !== "auto", disabled: ro() }); });
+  ACT["edg-theme"] = () => { const p = page(); if (!p || ro()) return; const t = THEMES[(THEMES.indexOf(p.edgelessTheme || "auto") + 1) % 3]; AFP.update(p.id, { edgelessTheme: t }); themeClass(); renderChrome(); drawMini(); announce(themeLabel(t)); };
+  // the look-and-feel modes (js/lookfeel.js) restyle the shared tokens the board uses; a few shapes follow their tools
+  addStyle(`body.lf-appflowy .edg-tools,body.lf-appflowy .edg-tl,body.lf-appflowy .edg-tr{border-radius:999px}
+body.lf-todoist .edg-tools,body.lf-mstodo .edg-tools{border-radius:8px}body.lf-mindwtr .edg-b.on{background:var(--accent);color:var(--accent-ink)}`);
+
+  /* ======================================================================
+     17. STANDALONE SVG (presentation, export): the same markup with colours resolved, no scripts, no outside links
      ====================================================================== */
   /** Defence in depth for markup leaving the app: drops script / foreignObject / event attributes and any href that is
    * not a data: picture or a local fragment (the renderers already escape every text and URL). */

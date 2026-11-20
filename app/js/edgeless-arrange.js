@@ -102,7 +102,7 @@
     const gid = R.newId(); const b = R.contentBox(ids);
     st().els.set(gid, { id: gid, type: "group", x: b.x, y: b.y, w: b.w, h: b.h, z: R.topZ() || "V" });
     ids.forEach(id => { st().els.get(id).group = gid; }); st().enteredGroup = false;
-    R.commit("group"); R.announce(IT("grouped", "Grouped {n} elements", { n: ids.length })); R.onSelect();
+    R.commit("group"); R.announce(IT("grouped", "{n, plural, one {Grouped # element} other {Grouped # elements}}", { n: ids.length })); R.onSelect();
   }
   function ungroup() {
     const gs = new Set(); st().sel.forEach(id => { const e = st().els.get(id); if (e && e.group) { gs.add(e.group); } });

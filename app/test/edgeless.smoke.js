@@ -496,6 +496,27 @@ function helpers(p, ctx, ok) {
     ok(await ev(() => !!document.querySelector("#viewBody .edg") && AFP.get(Edgeless.state.pid).mode === "edgeless"), "New whiteboard opens an empty board");
   });
 
+  await T("EDG-80", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+    // dark mode at 400 px: the board fits, uses dark colours, tools keep their ARIA labels; the board theme; German labels
+    const id = await board();
+    ok(await ev(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".edg").getBoundingClientRect().right <= innerWidth), "no horizontal page scroll at 400 px");
+    const bg = await ev(() => getComputedStyle(document.querySelector(".edg")).backgroundColor);
+    ok(/rgb\((\d+), (\d+), (\d+)\)/.test(bg) && bg.match(/\d+/g).slice(0, 3).every(v => +v < 60), "dark canvas in dark mode (" + bg + ")");
+    await p.tap("#viewBody .edg-tools [data-v=shape]"); await p.tap("#viewBody .edg svg", { position: { x: 200, y: 400 } }); await wait(200);
+    const fill = await ev(() => { const r = document.querySelector(".edg-layer rect"); return getComputedStyle(r).fill; });
+    ok(/rgb/.test(fill) && fill.match(/\d+/g).slice(0, 3).every(v => +v < 80), "a white-filled shape is drawn with the dark theme's surface (" + fill + ")");
+    const tools = await ev(() => [...document.querySelectorAll("#viewBody .edg-tools button, #viewBody .edg-tr button, #viewBody .edg-zoom button")].filter(b => !b.getAttribute("aria-label")).length);
+    ok(tools === 0, "every toolbar, top-bar and zoom button has an aria-label");
+    ok(await ev(() => document.querySelector(".edg").getAttribute("role") === "application" && !!document.querySelector(".edg").getAttribute("aria-label")), "the board is a labelled application region");
+    // the board's own theme: light on a dark app
+    await p.tap("#viewBody [data-act=edg-theme]"); ok(await ev(id => AFP.get(id).edgelessTheme === "light", id), "the theme button gives the board its own theme (light)");
+    const bg2 = await ev(() => getComputedStyle(document.querySelector(".edg")).backgroundColor); ok(bg2.match(/\d+/g).slice(0, 3).every(v => +v > 200), "the board turns light (" + bg2 + ")");
+    // German: tool labels and the sidebar entry are translated
+    await ev(() => ACT["px-lang"]({ value: "de" })); await wait(500); await ev(id => go("page-" + id), id); await wait(400);
+    const labels = await ev(() => [...document.querySelectorAll("#viewBody .edg-tools [data-act=edg-tool]")].map(b => b.getAttribute("aria-label")).join(" | "));
+    ok(/Auswählen \(V\)/.test(labels) && /Radierer \(E\)/.test(labels) && /Haftnotiz/.test(labels), "German tool labels: " + labels);
+  }, { width: 400, height: 820, dark: true, touch: true });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n  ${fails.join("\n  ")}` : `\nedgeless.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);
