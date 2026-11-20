@@ -157,6 +157,93 @@ function helpers(p, ctx, ok) {
     ok((await st()).view.s > s0 * 1.5, "two fingers pinch-zoom: " + (await st()).view.s.toFixed(2));
   }, { width: 400, height: 800, touch: true });
 
+  await T("EDG-10", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre, tool }) => {
+    // text, sticky notes and shape text: typed with the keyboard, drawn as escaped SVG text
+    const id = await board();
+    await key("t"); const at = await scr(100, 300); await p.mouse.click(at.x, at.y); await wait();
+    await p.keyboard.type("<b>Hello</b> & world"); await key("Escape");
+    let L = await els(id); ok(L.length === 1 && L[0].type === "text" && L[0].text === "<b>Hello</b> & world", "T, click and type adds a text element");
+    ok(await ev(() => { const t = document.querySelector(".edg-layer text"); return !!t && t.textContent.includes("<b>Hello</b>") && !document.querySelector(".edg-layer b"); }), "its text renders as text, never as HTML");
+    await tool("sticky"); await p.click("#viewBody .edg-sub [data-v='sticky:pink']"); const sat = await scr(400, 300); await p.mouse.click(sat.x, sat.y); await wait();
+    await p.keyboard.type("Buy milk"); await key("Escape");
+    L = await els(id); const sticky = L.find(e => e.type === "sticky"); ok(sticky && sticky.text === "Buy milk" && sticky.style.fill === "pink", "a pink sticky note with text");
+    await key("s"); await box(100, 450, 300, 550); await key("Enter"); await p.keyboard.type("Inside"); await key("Escape");
+    L = await els(id); ok(L.find(e => e.type === "shape").text === "Inside", "Enter edits the selected shape's text");
+    // double-click on empty canvas adds a text element; an empty text element is dropped
+    const dc = await scr(700, 600); await p.mouse.dblclick(dc.x, dc.y); await wait(); await key("Escape");
+    ok((await els(id)).length === 3, "an empty text element is not kept");
+    // fill colour via the inspector swatches
+    await p.mouse.click(...Object.values(await centre(L.find(e => e.type === "shape"))));
+    await p.click("#viewBody .edg-insp [data-v='sw-fill']"); await p.click("#viewBody .edg-insp [data-act=edg-set][data-k=fill][data-v=green]");
+    ok((await els(id)).find(e => e.type === "shape").style.fill === "green", "the fill swatch recolours the shape");
+    await p.selectOption("#viewBody .edg-insp select[data-k=dash]", "dash"); ok((await els(id)).find(e => e.type === "shape").style.dash === "dash", "stroke style: dashed");
+  });
+
+  await T("EDG-11", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+    // connectors attach to shapes, follow them when they move, carry arrowheads and a label; three line shapes
+    const id = await board();
+    await key("s"); await box(100, 200, 260, 300); await key("s"); await box(500, 400, 660, 500);
+    let [a, b] = await els(id);
+    await key("c"); await drag(await centre(a), await centre(b));
+    let c = (await els(id)).find(e => e.type === "connector");
+    ok(c && c.from.id === a.id && c.to.id === b.id && c.ea === "arrow", "C, drag from shape to shape: an attached arrow");
+    ok(Math.round(c.x) === 260 || c.w > 100, "its stored box covers the route");
+    const p0 = await ev(() => document.querySelector(".edg-layer g[data-id] path").getAttribute("d"));
+    await key("Enter"); await p.keyboard.type("next"); await key("Enter");
+    c = (await els(id)).find(e => e.type === "connector"); ok(c.text === "next", "Enter adds a label");
+    // move shape b: the connector follows
+    await key("Escape"); await drag(await centre(b), await scr(b.x + b.w / 2 + 100, b.y + b.h / 2 - 150));
+    const cAfter = (await els(id)).find(e => e.type === "connector");
+    ok(cAfter.to.id === b.id && Math.round(cAfter.x + cAfter.w) > Math.round(c.x + c.w), "after moving the shape the connector still ends on it (box " + Math.round(c.x + c.w) + " → " + Math.round(cAfter.x + cAfter.w) + ")");
+    ok(await ev(() => !!document.querySelector(".edg-layer text tspan") && [...document.querySelectorAll(".edg-layer tspan")].some(t => t.textContent === "next")), "the label is drawn");
+    // line shape and arrowheads in the inspector
+    await p.mouse.click(...Object.values(await scr(cAfter.x + 1, cAfter.y + cAfter.h / 2))).catch(() => {});
+    await ev(id => { Edgeless.state.sel = new Set([id]); Edgeless._.onSelect(); }, c.id);
+    await p.selectOption("#viewBody .edg-insp select[data-k=mode]", "curve"); await p.selectOption("#viewBody .edg-insp select[data-k=sa]", "circle");
+    c = (await els(id)).find(e => e.type === "connector"); ok(c.mode === "curve" && c.sa === "circle", "curve line with a circle at the start");
+    ok(/C/.test(await ev(() => [...document.querySelectorAll(".edg-layer path")].map(x => x.getAttribute("d")).join(" "))), "drawn as a Bézier curve");
+    await p.selectOption("#viewBody .edg-insp select[data-k=mode]", "straight"); c = (await els(id)).find(e => e.type === "connector"); ok(c.mode === "straight", "straight line"); void p0;
+    // deleting a shape detaches the connector (it keeps its last point)
+    await p.mouse.click(...Object.values(await centre((await els(id)).find(e => e.id === a.id)))); await key("Delete");
+    c = (await els(id)).find(e => e.type === "connector"); ok(c && !c.from.id && typeof c.from.x === "number", "deleting the shape leaves the connector with a free end");
+  });
+
+  await T("EDG-12", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre, tool }) => {
+    // pen and highlighter (smoothed), eraser, images by upload, paste and drop
+    const id = await board();
+    await key("p"); const pts = []; for (let i = 0; i <= 30; i++) pts.push(await scr(100 + i * 8, 300 + Math.sin(i / 3) * 40));
+    await p.mouse.move(pts[0].x, pts[0].y); await p.mouse.down(); for (const q of pts) await p.mouse.move(q.x, q.y); await p.mouse.up(); await wait();
+    let L = await els(id); const pen = L[0]; ok(pen.type === "stroke" && pen.tool === "pen" && pen.pts.length >= 6 && pen.pts.length <= 62, "P draws a pen stroke, simplified to " + pen.pts.length / 2 + " points");
+    ok(await ev(() => /Q/.test(document.querySelector(".edg-layer path").getAttribute("d"))), "drawn as a smooth curve");
+    ok((await st()).tool === "pen", "the pen stays the current tool");
+    await key("Shift+P"); ok((await st()).tool === "highlighter", "Shift+P: highlighter");
+    await drag(await scr(100, 500), await scr(400, 520), { steps: 12 });
+    L = await els(id); const hl = L.find(e => e.tool === "highlighter"); ok(hl && hl.style.sw >= 10 && hl.style.op < 1, "a wide translucent highlighter stroke");
+    await key("s"); await box(600, 300, 700, 400);
+    await key("e"); await drag(await scr(250, 250), await scr(250, 560), { steps: 20 });
+    L = await els(id); ok(L.length === 1 && L[0].type === "shape", "E, drag across: the eraser removes both strokes (not the shape)");
+    await key("Control+z"); ok((await els(id)).length === 3, "one undo brings both strokes back");
+    // image upload through the toolbar's file picker
+    const png = path.join(os.tmpdir(), "edg-test.png");
+    const b64 = await ev(() => { const c = document.createElement("canvas"); c.width = 60; c.height = 40; const x = c.getContext("2d"); x.fillStyle = "#e33"; x.fillRect(0, 0, 60, 40); x.fillStyle = "#33e"; x.fillRect(10, 10, 20, 20); return c.toDataURL("image/png").split(",")[1]; });
+    fs.writeFileSync(png, Buffer.from(b64, "base64"));
+    const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click("#viewBody .edg-tools [data-v=image]")]); await fc.setFiles(png); await wait(500);
+    L = await els(id); const img = L.find(e => e.type === "image"); ok(!!img, "the image tool's file picker adds an image");
+    const att = await ev(([id, a]) => (AFP.get(id).attachments || []).find(x => x.id === a), [id, img.att]);
+    ok(att && /^data:image\/png;base64,/.test(att.data), "stored as a page attachment (data URL)");
+    ok(await ev(() => /^data:image\/png/.test(document.querySelector(".edg-layer image").getAttribute("href"))), "drawn from the attachment");
+    // paste an image from the clipboard and drop a file
+    await p.click("#viewBody .edg svg", { position: { x: 900, y: 650 } });
+    await ev(async () => { const b = await (await fetch(document.querySelector(".edg-layer image").getAttribute("href"))).blob(); const dt = new DataTransfer(); dt.items.add(new File([b], "p.png", { type: "image/png" })); document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true })); });
+    await wait(500); ok((await els(id)).filter(e => e.type === "image").length === 2, "an image on the clipboard pastes as an image");
+    await ev(async () => { const b = await (await fetch(document.querySelector(".edg-layer image").getAttribute("href"))).blob(); const dt = new DataTransfer(); dt.items.add(new File([b], "d.png", { type: "image/png" })); const r = document.querySelector(".edg").getBoundingClientRect(); document.querySelector(".edg").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + 300, clientY: r.top + 300 })); });
+    await wait(500); ok((await els(id)).filter(e => e.type === "image").length === 3, "a dropped picture file becomes an image");
+    // an SVG file is refused (it could carry script)
+    const svg = path.join(os.tmpdir(), "edg-test.svg"); fs.writeFileSync(svg, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    const [fc2] = await Promise.all([p.waitForEvent("filechooser"), p.click("#viewBody .edg-tools [data-v=image]")]); await fc2.setFiles(svg); await wait(400);
+    ok((await els(id)).filter(e => e.type === "image").length === 3, "an SVG file is refused");
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n  ${fails.join("\n  ")}` : `\nedgeless.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);
