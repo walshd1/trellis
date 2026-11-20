@@ -143,13 +143,10 @@ const TrellisOdf = (() => {
     /** An embedded picture for src, or null when the bytes aren't available. */
     function picture(src) {
       if (picBySrc.has(src)) return picBySrc.get(src);
-      let res = images[src] || null;
-      if (!res) { const d = D.dataUrl(src); if (d) res = d; }
-      if (!res || !res.bytes || !res.bytes.length) { picBySrc.set(src, null); return null; }
-      const info = D.imageInfo(res.bytes);
-      if (!info) { picBySrc.set(src, null); return null; }
-      const p = { name: `Pictures/img${pics.length + 1}.${info.ext}`, bytes: res.bytes, type: info.type, w: info.width || res.width || 0, h: info.height || res.height || 0 };
-      pics.push(p); picBySrc.set(src, p); return p;
+      const r = D.resource(src, images);
+      const p = r ? { name: `Pictures/img${pics.length + 1}.${r.ext}`, bytes: r.bytes, type: r.type, w: r.width, h: r.height } : null;
+      if (p) pics.push(p);
+      picBySrc.set(src, p); return p;
     }
     function frame(p, width, alt, maxW = TEXT_W) {
       frameStyle = true;

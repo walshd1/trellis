@@ -1297,11 +1297,12 @@ page.w11sKey: citekey   // a literature *page* made from an entry while Zettelka
 - **Citations**: `W11Bib.ext[id] = {label, numeric, cluster(items, lib, narrative, ctx), entry(it, ctx), bibliography(keys, lib)}`
   extends js/wave11-search.js; `W11Bib.styleList()`. `W12Csl.compile(xml)` (pure, Node) is a CSL 1.0 subset processor; built-in
   `ieee`, `harvard`; loaded styles in `settings.w12nCsl = {"csl:<id>": {title, xml, updatedAt}}` (device). `settings.w11sStyle` may
-  hold any registered id. Export with citations: `W12N.exportPdf(pid)` (W9P.PDF), `W12N.exportDocx(pid)` (own OOXML writer + Zip).
+  hold any registered id. Export with citations: `W12N.exportPdf(pid)` (W9P.PDF), `W12N.exportDocx(pid)` (`W12N.docxBytes(title, md, refs,
+  heading)` = lib/ooxml.js on the shared document model, see "Office exports").
 - **Sidebar**: a page with `zk.box` and more than 150 children is not auto-expanded in the page tree (js/appflowy-pages.js).
 - Tests: test/wave12-notes.smoke.js (W12N-01…11, W12N-PERF), test/wave12-notes.test.js (W12N-U01…U05).
 
-## Office exports: OpenDocument, Word, Excel and LibreOffice conversion (lib/docmodel.js, lib/odf.js)
+## Office exports: OpenDocument, Word, Excel and LibreOffice conversion (lib/docmodel.js, lib/odf.js, lib/ooxml.js)
 Clean-room writers from the public specifications (OASIS OpenDocument 1.3; no LibreOffice code: it is MPL/LGPL). Pure modules
 in `app/lib/` (classic scripts in the page, CommonJS in Node, vendored to the server as `vendor/docmodel.js` / `vendor/odf.js`).
 - **One intermediate representation** (`TrellisDocModel`, lib/docmodel.js; shapes in its header):
@@ -1327,10 +1328,18 @@ in `app/lib/` (classic scripts in the page, CommonJS in Node, vendored to the se
   no cell carries `table:formula`, so `=`, `+`, `-`, `@` values stay text. ODP: 16:9, title + outline frames, nested bullets,
   an image per slide (right of the bullets, or the whole slide), speaker notes. **For the whiteboard's frames**: call
   `TrellisOdf.odp(TrellisDocModel.slideModel({title, slides: [{title: frame name, bullets, notes, image: {bytes: PNG}}]}))`.
+- **Word and Excel** (`TrellisOoxml`, lib/ooxml.js, ECMA-376) from the same models, so every format agrees: `docx(doc, {images})`
+  (styles Title, Heading1-6, ListParagraph, Quote, Callout, Code, Formula, Caption, TableContents / TableHeading, FootnoteText,
+  Bibliography, Hyperlink, TableGrid; numbering.xml with one definition per top-level list and to-do variants (☐ / ☑), real
+  footnotes, external hyperlink relationships (http(s) / mailto only), inline pictures, a repeating table header row, core
+  properties) and `xlsx(sheet)` (inline strings only, never `<f>`; dates as serials with yyyy-mm-dd / yyyy-mm-dd hh:mm formats,
+  booleans, numbers; bold header row frozen, column widths, autofilter with `_xlnm._FilterDatabase`). `serial(cell)`.
+  `W12N.docxBytes(title, md, refs, heading)` keeps its signature and paragraph styles on top of it.
 - `TrellisOdf.clean(entries)` (pure; the server runs it before LibreOffice): keeps content / styles / meta and real pictures,
   drops macros, scripts and event listeners, embedded objects, forms, DDE, database fields, linked sections / tables / fonts,
   `meta:template` / `meta:auto-reload`, `table:formula`, and every external `xlink:href` (links in `text:a` keep http(s) /
   mailto); refuses DTDs / entities (`odf_unsafe`) and anything that is not a text / spreadsheet / presentation package or not
   well-formed (`odf_invalid`); rewrites the manifest.
 - Tests: test/odf.test.js (ODF-U01…U14; ODF-U14 opens every file in LibreOffice when `soffice` is installed),
-  test/odf-check.js (strict XML parser and ODF essentials checker, shared with the other office-export tests).
+  test/ooxml.test.js (OOX-U01…U08: OPC structure, styles / numbering / footnotes / relationships, typed cells, escaping, ODT and
+  DOCX paragraphs equal from one model; OOX-U08 opens both in LibreOffice), test/odf-check.js (strict XML parser and ODF essentials checker, shared with the other office-export tests).

@@ -9,7 +9,7 @@
  *   TrellisDocModel.sheetModel(spec)        → SheetModel   typed cells (cell(v, type) for one value)
  *   TrellisDocModel.slideModel(spec)        → SlideModel   / slidesFromDoc(doc, opts) (headings or an outline → slides)
  *   TrellisDocModel.zip(files, opts?)       → Uint8Array   stored ZIP; files [{name, data: string | Uint8Array}] in order
- *   xml(s) / attr(s) / safeHref(u) / imageInfo(bytes) / dataUrl(u) / utf8(s) / plain(runs) / guardFormula(s)
+ *   xml(s) / attr(s) / safeHref(u) / imageInfo(bytes) / dataUrl(u) / resource(src, images) / utf8(s) / plain(runs) / guardFormula(s)
  *
  * DocModel = {kind: "doc", meta, blocks, notes}
  *   meta   {title, subject, description, keywords: [], author, language, created, modified (ms or ISO), titleBlock: true}
@@ -124,6 +124,16 @@ const TrellisDocModel = (() => {
     if (typeof atob === "function") { const bin = atob(s); bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); }
     else bytes = Uint8Array.from(Buffer.from(s, "base64"));
     return { type: m[1].toLowerCase().replace("jpg", "jpeg"), bytes };
+  }
+
+  /** The picture for an image src: opts.images[src] ({bytes, type}) or a data: URL; null when there are no image bytes.
+      → {bytes, type, ext, width, height} (pixel size from the header, else the resource's own width / height). */
+  function resource(src, images) {
+    let res = (images && Object.hasOwn(images, src) && images[src]) || null;
+    if (!res) res = dataUrl(src);
+    if (!res || !res.bytes || !res.bytes.length) return null;
+    const info = imageInfo(res.bytes); if (!info) return null;
+    return { bytes: res.bytes, type: info.type, ext: info.ext, width: info.width || +res.width || 0, height: info.height || +res.height || 0 };
   }
 
   /* ---------------- inline Markdown ---------------- */
@@ -528,6 +538,6 @@ const TrellisDocModel = (() => {
     return slideModel({ title, created: opts.created, modified: opts.modified, slides: slides.map(s => ({ title: s.title, bullets: s.bullets.map(b => ({ runs: b.runs.filter(r => !r.img), level: b.level })) })) });
   }
 
-  return { fromMarkdown, inline, plain, sheetModel, cell, sheetNames, slideModel, slidesFromDoc, zip, crc32, xml, attr, safeHref, guardFormula, imageInfo, dataUrl, utf8, iso };
+  return { fromMarkdown, inline, plain, resource, sheetModel, cell, sheetNames, slideModel, slidesFromDoc, zip, crc32, xml, attr, safeHref, guardFormula, imageInfo, dataUrl, utf8, iso };
 })();
 if (typeof module !== "undefined") module.exports = TrellisDocModel;

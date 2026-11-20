@@ -20,7 +20,7 @@
  *   3. #tag autocompletion in notes.
  *   4. Warm-up of the [[ picker and the note index in idle time after a note opens.
  *   5. Outline and local graph in the right sidebar of the Obsidian- and Zettlr-style looks (js/lookfeel.js).
- *   6. Export with citations as PDF (js/wave9-pages.js writer) and DOCX (own minimal writer), besides Markdown.
+ *   6. Export with citations as PDF (js/wave9-pages.js writer) and DOCX (lib/ooxml.js), besides Markdown.
  *   7. Footnotes [^1] (rendered references, hover text, definitions styled), source mode (raw Markdown) toggle,
  *      live ```query blocks, per-note word goal with progress (page.zk.goal). */
 "use strict";
@@ -751,52 +751,10 @@ const W12N = (() => {
     if (r.bad && r.bad.length) toast(IT("pdfChars", "Some characters can't be drawn by the built-in PDF fonts and show as “?”: {chars}", { chars: r.bad.slice(0, 6).join(" ") }));
     deliver(safeName(d.title) + ".pdf", r.bytes, "application/pdf"); return { md, bytes: r.bytes };
   }
-  /* Minimal Word document (Office Open XML): headings, paragraphs, lists, quotes, code; bold / italic / code runs. */
-  const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
-  function inlineRuns(t) {
-    const out = []; const s = String(t).replace(/\\([*_`[\]\\])/g, "\u0001$1"); const re = /`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*]+)\*|(^|[^\w])_([^_]+)_(?!\w)|\[([^\]]+)\]\([^)]+\)/g; let last = 0, m;
-    const push = (x, f) => { x = x.replace(/\u0001/g, ""); if (x) out.push({ t: x, f }); };
-    while ((m = re.exec(s))) { const pre = m[5] || ""; push(s.slice(last, m.index) + pre, ""); if (m[1] != null) push(m[1], "c"); else if (m[2] != null || m[3] != null) push(m[2] || m[3], "b"); else if (m[4] != null || m[6] != null) push(m[4] != null ? m[4] : m[6], "i"); else push(m[7], ""); last = m.index + m[0].length; }
-    push(s.slice(last), ""); return out;
-  }
-  const runXml = r => `<w:r>${r.f ? `<w:rPr>${r.f === "b" ? "<w:b/>" : r.f === "i" ? "<w:i/>" : '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>'}</w:rPr>` : ""}<w:t xml:space="preserve">${xmlEsc(r.t)}</w:t></w:r>`;
-  const para = (style, text, raw) => `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ""}${(raw ? [{ t: text, f: style === "Code" ? "c" : "" }] : inlineRuns(text)).map(runXml).join("")}</w:p>`;
-  function docxXml(title, md) {
-    const ps = [para("Title", title)]; let buf = [], code = null;
-    const flushP = () => { if (buf.length) { ps.push(para("", buf.join(" "))); buf = []; } };
-    String(md || "").split("\n").forEach(ln => {
-      if (code) { if (/^\s*```/.test(ln)) { code.forEach(c => ps.push(para("Code", c, true))); code = null; } else code.push(ln); return; }
-      if (/^\s*```/.test(ln)) { flushP(); code = []; return; }
-      let m;
-      if (!ln.trim()) { flushP(); return; }
-      if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { flushP(); ps.push(para("Heading" + Math.min(3, m[1].length), m[2].replace(/\s\^[a-z0-9]{4,12}$/, ""))); return; }
-      if ((m = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/.exec(ln))) { flushP(); ps.push(para("ListParagraph", "• " + m[1])); return; }
-      if ((m = /^>\s?(.*)$/.exec(ln))) { flushP(); ps.push(para("Quote", m[1])); return; }
-      buf.push(ln.trim());
-    });
-    flushP(); if (code) code.forEach(c => ps.push(para("Code", c, true)));
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${ps.join("")}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`;
-  }
-  const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>`
-    + `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>`
-    + `<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="40"/></w:rPr></w:style>`
-    + [1, 2, 3].map(n => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${[32, 28, 24][n - 1]}"/></w:rPr></w:style>`).join("")
-    + `<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="360"/></w:pPr></w:style>`
-    + `<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="720"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>`
-    + `<w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="20"/></w:rPr></w:style>`
-    + `<w:style w:type="paragraph" w:styleId="Bibliography"><w:name w:val="Bibliography"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="720" w:hanging="720"/></w:pPr></w:style></w:styles>`;
-  /** A .docx file (Uint8Array) for a title and Markdown; refs become hanging-indent Bibliography paragraphs. */
+  /* Word document: lib/ooxml.js from the shared document model (lib/docmodel.js; CONTRACT.md "Office exports"), the same one the
+     OpenDocument writers read. refs become hanging-indent Bibliography paragraphs under a References heading. */
   function docxBytes(title, md, refs, heading) {
-    let doc = docxXml(title, md);
-    if (refs && refs.length) doc = doc.replace("<w:sectPr>", para("Heading2", heading || "References") + refs.map(r => para("Bibliography", r)).join("") + "<w:sectPr>");
-    const files = [
-      { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>` },
-      { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>` },
-      { name: "word/_rels/document.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
-      { name: "word/document.xml", data: doc },
-      { name: "word/styles.xml", data: STYLES_XML },
-    ];
-    return Zip.write(files);
+    return TrellisOoxml.docx(TrellisDocModel.fromMarkdown(md, { title, refs: refs || [], refsHeading: heading || "References" }));
   }
   W.docxBytes = docxBytes;
   function exportDocx(pid) {
