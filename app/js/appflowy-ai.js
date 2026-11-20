@@ -283,7 +283,7 @@ const AFA = (() => {
     h += `<div class="afa-acts" role="group" aria-label="${esc(IT("actions", "AI actions"))}">${ACTIONS.map(([a]) => `<button type="button" class="btn sm ${WS.action === a ? "on" : ""}" data-act="afa-run" data-v="${a}" ${WS.busy || !hasText ? "disabled" : ""}>${esc(actLabel(a))}</button>`).join("")}
       <span class="afa-pair"><select class="ctl" id="afaTone" aria-label="${esc(IT("toneL", "Tone"))}" data-act-change="afa-tone">${TONES.map(([v, l]) => `<option value="${v}" ${WS.tone === v ? "selected" : ""}>${esc(IT("tone." + v, l))}</option>`).join("")}</select><button type="button" class="btn sm" data-act="afa-run" data-v="tone" ${WS.busy || !hasText ? "disabled" : ""}>${esc(actLabel("tone"))}</button></span>
       <span class="afa-pair"><select class="ctl" id="afaLang" aria-label="${esc(IT("langL", "Language"))}" data-act-change="afa-lang">${LANGS.map(l => `<option value="${esc(l)}" ${WS.lang === l ? "selected" : ""}>${esc(langLabel(l))}</option>`).join("")}</select><button type="button" class="btn sm" data-act="afa-run" data-v="translate" ${WS.busy || !hasText ? "disabled" : ""}>${esc(actLabel("translate"))}</button></span>
-      ${st.images && tgt.taskId ? `<button type="button" class="btn sm" data-act="afa-run" data-v="image" ${WS.busy ? "disabled" : ""}>${esc(actLabel("image"))}</button>` : ""}</div>`;
+      ${st.images && (tgt.taskId || tgt.pageId) ? `<button type="button" class="btn sm" data-act="afa-run" data-v="image" ${WS.busy ? "disabled" : ""}>${esc(actLabel("image"))}</button>` : ""}</div>`;
     if (WS.busy) h += `<p class="muted afa-busy" role="status">${esc(IT("thinking", "Thinking…"))}</p>`;
     if (WS.error) h += `<p class="afa-err" role="alert">${esc(WS.error)}</p>`;
     if (WS.items) {
@@ -368,7 +368,13 @@ const AFA = (() => {
     if (typeof scheduleRender === "function") scheduleRender();
   };
   ACT["afa-img-insert"] = async () => {
-    const tgt = WS.target; const t = tgt && tgt.taskId && S.tasks[tgt.taskId]; if (!t || !WS.img) return;
+    const tgt = WS.target;
+    if (tgt && tgt.pageId && WS.img && tgt.apply) { // a page keeps the picture in its own text, shrunk to at most 1280 px (docs wave)
+      let url = ""; try { url = await DX.shrinkImage(WS.img.blob, 1280, "image/jpeg", 0.85); } catch (e) { url = ""; } // DX: js/docs-core.js (loads later; a global const)
+      if (!url) { toast(IT("errAny", "Couldn't get an AI answer this time. Try again.")); return; }
+      tgt.apply(insertText(tgt.current(), tgt.sel ? tgt : { sel: null }, `![${WS.img.prompt.replace(/[[\]|]/g, "").slice(0, 80)}](${url})`)); closeModal(); return;
+    }
+    const t = tgt && tgt.taskId && S.tasks[tgt.taskId]; if (!t || !WS.img) return;
     const file = new File([WS.img.blob], "ai-image-" + Date.now() + ".png", { type: "image/png" });
     const n0 = (t.attachments || []).length;
     if (typeof CAP !== "undefined" && CAP.assets && typeof uploadFiles === "function") await uploadFiles(t, [file]);
@@ -418,7 +424,7 @@ const AFA = (() => {
     const p = c.kind === "page" ? W.AFP.get(c.id) : S.tasks[c.id]; if (!p || p.locked || p.deletedAt) return null;
     const useSel = sel && sel.text && !sel.unplaced ? sel : null;
     return {
-      taskId: c.kind === "task" ? c.id : null, title: p.title, text: (sel && sel.unplaced ? sel.text : pageBody(c)), sel: useSel, current: () => pageBody(c),
+      taskId: c.kind === "task" ? c.id : null, pageId: c.kind === "page" ? c.id : null, title: p.title, text: (sel && sel.unplaced ? sel.text : pageBody(c)), sel: useSel, current: () => pageBody(c),
       apply: v => { if (c.kind === "page") W.AFP.update(c.id, { body: v }); else { const x = S.tasks[c.id]; if (!x) return; x.notes = v; saveTask(x); } if (W.AFP && W.AFP.editors && W.AFP.editors.clear) { /* editors re-mount on render */ } if (typeof renderBody === "function") renderBody(); },
     };
   }
@@ -481,7 +487,7 @@ const AFA = (() => {
   }, true);
   /* Block editor slash menu (js/appflowy-editor.js), when it offers a registry. */
   function registerSlash() {
-    const item = { id: "ask-ai", label: IT("act.ask", "Ask AI"), keywords: "ai ask write assistant", icon: "spark", run: () => openForDrawer(undefined, { focusAsk: true }) };
+    const item = { id: "ask-ai", label: IT("act.ask", "Ask AI"), keywords: "ai ask write assistant", icon: "spark", run: () => openForDrawer(undefined, { focusAsk: true, page: !!pageCtx() }) }; // docs wave: on a page the page writer opens
     try { if (W.AFE && typeof W.AFE.registerSlash === "function") W.AFE.registerSlash(item); else if (W.AFE && Array.isArray(W.AFE.slashItems) && !W.AFE.slashItems.some(x => x.id === item.id)) W.AFE.slashItems.push(item); } catch (e) {}
   }
 

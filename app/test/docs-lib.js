@@ -30,6 +30,7 @@ function harness(name) {
   let n = 0; const fails = []; let browser;
   const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 25000 });
   async function page(ctx, url, o = {}) {
+    if (o.init) await ctx.addInitScript(o.init);
     if (o.meta) await ctx.addInitScript(m => { try { const k = "trellis-device-v1"; const cur = JSON.parse(localStorage.getItem(k) || "{}"); localStorage.setItem(k, JSON.stringify(Object.assign(cur, m))); } catch (e) { /* no storage */ } }, o.meta);
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
     await p.route(/^https?:\/\//, r => (o.allow && o.allow(r.request().url()) ? r.continue() : o.route ? o.route(r) : r.abort()));
@@ -49,7 +50,7 @@ function harness(name) {
       let p = null;
       if (!o.noPage) {
         const ctx = await newCtx();
-        p = await page(ctx, (h ? h.base + "/index.html" : APP) + "#inbox", { allow: h ? u => u.startsWith(h.base) : null, clock: o.clock, route: o.route, meta: h && o.serverCfg !== false ? { w5dServer: { url: h.base, token: TOKEN }, sync: { provider: "selfhosted-web" }, deviceName: "Main" } : null });
+        p = await page(ctx, (h ? h.base + "/index.html" : APP) + "#inbox", { allow: h ? u => u.startsWith(h.base) : null, clock: o.clock, route: o.route, init: o.init, meta: h && o.serverCfg !== false ? { w5dServer: { url: h.base, token: TOKEN }, sync: { provider: "selfhosted-web" }, deviceName: "Main" } : null });
         pages.push(p);
       }
       const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => (p ? p.waitForTimeout(ms) : new Promise(r => setTimeout(r, ms)));
