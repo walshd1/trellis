@@ -180,6 +180,19 @@ steps, Paste list (brain dump), Clarify and the review suggestions. Enter a base
 key; the key stays on the device. Trellis sends the text of the task or list you're working on, and only
 when you click an AI button.
 
+### Office files via LibreOffice (desktop)
+
+Every app exports pages, notes, tasks, database views and projects as OpenDocument (.odt, .ods, .odp), Word and Excel
+on its own. When **LibreOffice** is installed on the computer, the desktop app's export dialog also offers **PDF via
+LibreOffice**, **Word via LibreOffice** and **PowerPoint via LibreOffice**: Trellis writes the OpenDocument file and
+the local `soffice` converts it (`desktop/src-tauri/src/office.rs`). It is found at `TRELLIS_LIBREOFFICE` (an absolute
+path), on `PATH`, or in the usual install folder. Each conversion runs headless in a fresh temporary profile with macros,
+active content and link updates turned off, with no inherited environment, a 90-second limit that ends the whole process
+group, and its temporary folder removed afterwards. Only files shaped like Trellis's own exports are accepted (stored
+parts, a fixed set of part names, no scripts, objects, forms or external references), so a script in the window can't
+hand LibreOffice an arbitrary document. Without the desktop app, a Trellis Sync server can do the same conversion
+(server/README.md "Document conversion").
+
 ---
 
 ## Privacy
@@ -192,6 +205,8 @@ when you click an AI button.
 - Calendar feeds are fetched directly from the address you entered.
 - AI requests go directly from your device to the provider you chose, only when you click.
 - The desktop capture endpoint is off by default and bound to 127.0.0.1 with a token.
+- Office conversion via LibreOffice runs on this computer (desktop) or on your own Trellis Sync server; nothing goes to a
+  third party.
 
 ---
 

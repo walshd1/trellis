@@ -270,6 +270,21 @@ const TrellisPlatform = (() => {
   const esc2 = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const log = (...a) => { if (W.TRELLIS_DEBUG) console.log("[platform]", ...a); };
 
+  /* ---------- LibreOffice on this computer (desktop/src-tauri/src/office.rs; js/office-export.js "… via LibreOffice") ----------
+     CAP.office = {status() → {available, formats}, convert(bytes, kind, to) → Uint8Array}. The ODF file the export just wrote is
+     re-packed through the shared sanitiser (lib/odf.js clean(): stored entries, no active or external content) and sent as the
+     raw IPC body; the shell checks the same rules again before soffice runs (any script in the window could call it). */
+  const officeBridge = () => {
+    let status = null;
+    return {
+      status: () => (status = status || invoke("office_status").catch(() => ({ available: false }))),
+      async convert(bytes, kind, to) {
+        const body = TrellisDocModel.zip(TrellisOdf.clean(await Zip.read(bytes)).files);
+        return new Uint8Array(await W.__TAURI__.core.invoke("office_convert", body, { headers: { "X-Trellis-Kind": kind, "X-Trellis-To": to } }));
+      },
+    };
+  };
+
   /* ---------- per-device config (never synced) ---------- */
   /* Workspace isolation (js/storage.js wsPrefix, js/wave5-big.js): a workspace with its own sync target keeps its own copy of
      this config and its own secrets; it starts from the shared config with sync turned off. Switching to or from it reloads. */
@@ -954,6 +969,7 @@ const TrellisPlatform = (() => {
       invoke("autostart_get").then(v => { UI.autostart = v; }, () => {});
       invoke("shortcut_get").then(v => { UI.shortcut = v; }, () => {});
       invoke("sync_folder_get").then(v => { folderState.path = v; }, () => {});
+      CAP.office = officeBridge(); // "PDF / Word / PowerPoint via LibreOffice" in the export dialog, when soffice is installed
       registerProviders();
     }
     if (e.cap) {

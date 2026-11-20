@@ -52,6 +52,8 @@
     "allow-shortcut-set",
     "allow-shortcut-get",
     "allow-deep-link-initial",
-    "allow-show-main-window"
+    "allow-show-main-window",
+    "allow-office-status",
+    "allow-office-convert"
   ]
 }

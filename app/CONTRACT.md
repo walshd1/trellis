@@ -1347,7 +1347,9 @@ in `app/lib/` (classic scripts in the page, CommonJS in Node, vendored to the se
   citations" (`xo-cited-odt`; pages that cite use `W12N.citedDoc`, so every export carries the rendered citations and the
   reference list). Images: data: URLs, `attachment:` / `att:` ids (the record's attachments, then the large-file store
   `W7D.files.getFile`) and blob: URLs are embedded; web images are linked, never fetched. **LibreOffice**: when the desktop
-  app's soffice (`CAP.office.status()` → `{available, formats}`, `CAP.office.convert(bytes, kind, to)`, js/platform.js) or
+  app's soffice (`CAP.office.status()` → `{available, formats}`, `CAP.office.convert(bytes, kind, to)`: js/platform.js
+  re-packs the file through `TrellisOdf.clean()` and calls the Tauri commands `office_status` / `office_convert`, raw IPC body,
+  desktop/src-tauri/src/office.rs, which re-checks the package and runs soffice isolated) or
   the user's Trellis Sync server (`GET /v1/convert` → `{available: true, formats: {odt: [pdf, docx], ods: [pdf, xlsx], odp:
   [pdf, pptx]}, maxBytes}`, checked once per 10 minutes) answers, the dialog adds "PDF via LibreOffice", "Word via LibreOffice"
   and "PowerPoint via LibreOffice": the ODF file is written here and converted there (`POST /v1/convert?to=…`). Downloads use

@@ -30,6 +30,8 @@ const COMMANDS: &[&str] = &[
     "shortcut_get",
     "deep_link_initial",
     "show_main_window",
+    "office_status",
+    "office_convert",
 ];
 
 fn main() {

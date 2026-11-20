@@ -98,6 +98,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | Secrets in logs, toasts, backups, exports | The AI key and passphrase are never part of the data that is exported, backed up or synced (device-only storage). On top of that, the app learns its own credentials from its requests (Authorization / API-key headers, `?key=`), the AI key field, platform secret fields and the sync passphrase (in memory only), and redacts them and well-known key shapes (`sk-…`, `AIza…`, `tapi_` / `tcap_` / … Trellis tokens, `whsec_`, GitHub / GitLab / Slack tokens, `Bearer …`) from toasts, on-screen status messages, console output and the debug log | `app/js/wave11-sec.js` §3, W11X-S08 |
 | PWA treated as a native app | The installed web app (`TRELLIS_PLATFORM: "pwa"`) is a browser page; only Tauri / Capacitor (or the desktop / mobile builds) count as the native apps, so the direct server provider is offered in the PWA | `app/js/wave5-data.js` `apps()` (same fix as `app/js/wave10-int.js`) |
 
+| Native LibreOffice bridge (desktop) | `office_convert` (declared in build.rs, granted to the main window only) takes the raw ODF bytes and re-checks them before soffice runs: a stored `mimetype` first naming the expected kind, stored entries only, part names limited to content / styles / meta / manifest / pictures, no DTDs, scripts, event listeners, objects, forms, DDE, linked sections / tables / fonts / templates or formulas in any tag, `xlink:href` only to package pictures or (on links) http(s) / mailto; then soffice runs without a shell in a fresh 0700 temp directory with fixed names, a fresh macro-free profile, an empty environment (proxies at a closed port), a 90 s timeout that kills its process group, and the directory removed. The app re-packs its file through `TrellisOdf.clean()` first. | `desktop/src-tauri/src/office.rs`, `app/js/platform.js` |
 | Injection through office exports | ODT / ODS / ODP / DOCX / XLSX are written by the app's own writers: every user string is XML-escaped (illegal XML characters dropped), links keep only http(s), mailto and #fragments, spreadsheet text is always a text cell (ODS `office:value-type="string"`, XLSX inline strings) and no formula is ever written, so `=`, `+`, `-`, `@` values stay text; web images in a page are linked, never fetched. | `app/lib/docmodel.js`, `app/lib/odf.js`, `app/lib/ooxml.js` |
 
 ### Data safety
@@ -233,6 +234,9 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 - Document conversion runs LibreOffice, a large C++ parser, on files users upload. The server removes macros, scripts, objects
   and external references before conversion and runs soffice with macros off, a timeout and no inherited environment, but it
   cannot sandbox the process itself: operators who turn conversion on should run the server (or soffice) without network
-  access, as an unprivileged user, and keep LibreOffice patched (server/README.md "Document conversion").
+  access, as an unprivileged user, and keep LibreOffice patched (server/README.md "Document conversion"). The desktop app's
+  local conversion (desktop/src-tauri/src/office.rs) runs soffice with the user's own permissions; it accepts only packages
+  shaped like Trellis's own exports (stored parts, fixed part names, no active or external markup), with macros and active
+  content off, no inherited environment, a timeout that kills the process group and a removed temporary directory.
 - The server's `/v1/link-preview`, `/v1/fetch-ics` and plug-in download fetch public URLs on the user's behalf (SSRF-safe, but
   they reveal the server's address to those hosts).

@@ -423,6 +423,18 @@
           "markdownDescription": "Enables the oauth_loopback command without any pre-configured scope."
         },
         {
+          "description": "Enables the office_convert command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-office-convert",
+          "markdownDescription": "Enables the office_convert command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the office_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-office-status",
+          "markdownDescription": "Enables the office_status command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_capture_window command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-capture-window",
@@ -595,6 +607,18 @@
           "type": "string",
           "const": "deny-oauth-loopback",
           "markdownDescription": "Denies the oauth_loopback command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the office_convert command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-office-convert",
+          "markdownDescription": "Denies the office_convert command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the office_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-office-status",
+          "markdownDescription": "Denies the office_status command without any pre-configured scope."
         },
         {
           "description": "Denies the open_capture_window command without any pre-configured scope.",

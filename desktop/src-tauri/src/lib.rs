@@ -5,7 +5,8 @@
 //! scheduler that fires OS notifications on time, a global quick-capture shortcut and
 //! window, `trellis://` deep links, launch at login, a scoped sync folder, native HTTP
 //! (no CORS) for WebDAV / Google Drive / ICS / AI providers, secrets in the OS keychain,
-//! an OAuth loopback listener and an optional local capture endpoint (off by default).
+//! an OAuth loopback listener, an optional local capture endpoint (off by default) and document conversion with a
+//! locally installed LibreOffice (src/office.rs).
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -19,6 +20,8 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
+
+mod office; // local LibreOffice conversion (office_status, office_convert)
 
 const KEYCHAIN_SERVICE: &str = "app.trellis.tasks";
 const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+Space";
@@ -1120,7 +1123,9 @@ pub fn run() {
             shortcut_set,
             shortcut_get,
             deep_link_initial,
-            show_main_window
+            show_main_window,
+            office::office_status,
+            office::office_convert
         ]);
 
     builder
