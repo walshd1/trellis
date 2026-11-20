@@ -165,7 +165,7 @@ const TrellisDeltaSync = (() => {
       const settings = settingsNow();
       const own = Number((env.codec.state() || {}).bseq) || 0;
       const V = Object.assign({}, st.vector, own ? { [env.node]: Math.max(own, Number(st.vector[env.node]) || 0) } : {});
-      const r = await env.encSnapshot({ force: !!(opts && opts.force), vector: V });
+      const r = await env.encSnapshot({ force: !!(opts && opts.force), vector: V, node: env.node }); // node: the relay knows this device again (after fallback "stale")
       st = loadEnc();
       const epoch = (r && r.delta && r.delta.epoch) || (opts && opts.epoch) || st.epoch;
       // the vector the snapshot covers: sealed in it (the server cannot claim more); a snapshot an older client wrote names

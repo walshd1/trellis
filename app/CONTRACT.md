@@ -676,6 +676,24 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   relay's bounds new batches are refused (`507 relay_full`) and the device compacts. A device's snapshot exchange
   acknowledges every op-log entry up to it (the snapshot carries them). Tombstones are not collected by vectors here: the
   server cannot read records (the 90-day / 100-per-field bounds stay).
+- **Log compaction and garbage collection** (server/src/delta.js). The server's log keeps at most
+  `TRELLIS_SYNC_DELTA_MAX_ENTRIES` (5,000) entries and `TRELLIS_SYNC_DELTA_MAX_BYTES` (8 MB); past either the oldest go and
+  `floor[node]` remembers up to which seq (a vector below a floor gets `fallback: "truncated"`). The encrypted relay is
+  bounded by `TRELLIS_SYNC_RELAY_MAX_BATCHES` / `_BYTES` and compacts through sealed snapshots ("Encrypted relay"). Every log
+  entry has a position; the item and block tombstones an entry brings into the server's copy (`"<field>.<id>"` /
+  `"<field>#<id>"` = `"~…"` in its patch or record) are queued with it (at most 20,000; the oldest fall back to the old
+  bounds). Each known node's acknowledged vector (`nodes[node].ack`, the vector of its last answer) covers the log up to some
+  position; once every known node has passed a tombstone's position, a push collects it from the stored record (at most 200
+  records per push), provided the record still holds that very tombstone, and the change is logged under node `_srv`, so
+  every device (the pushing one too) drops it with its next answer. A node that has not synced for
+  `TRELLIS_SYNC_DELTA_STALE_DAYS` (default 90, the age at which `CF.stamp` drops tombstones anyway) is dropped from the known
+  nodes (`dropped[node]`), so it cannot hold collection back for ever; when it comes back it gets `fallback: "stale"` and
+  takes the snapshot exchange, whose `?delta=<node>:<seq>` makes it known again. Collection waits while an older client
+  (snapshot exchange without `?delta`) uploaded within the stale window (`legacyAt`: devices without vectors may still hold
+  the removed item). The old limits stay as the safety cap: tombstones older than 90 days go at the next stamp, at most 100
+  per field. The encrypted relay collects nothing (the server cannot read records). Tests: server/test/delta.test.js DS-19
+  (collected, propagated, held back by an older client), DS-20 (a stale node is dropped, collection proceeds, it comes back
+  through the snapshot exchange), DS-13 (truncation).
 - **Compatibility**: older clients keep the snapshot exchange against a new server: their uploads are merged as before and
   logged under `_srv`, so delta devices receive them; new clients against an older server get no log from its snapshot
   answer and stay on snapshots (DC-04). Other transports stay on snapshots: file sync (WebDAV, a folder, Google Drive

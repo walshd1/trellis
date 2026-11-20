@@ -61,6 +61,10 @@ function loadConfig(env = process.env) {
     deltaMaxBytes: int(env.TRELLIS_SYNC_DELTA_MAX_BYTES, 8 * MB),
     deltaMaxBody: int(env.TRELLIS_SYNC_DELTA_MAX_BODY, 8 * MB),
     deltaMaxResponse: int(env.TRELLIS_SYNC_DELTA_MAX_RESPONSE, 4 * MB),
+    // a delta device that has not synced for this many days is dropped from the known nodes (item and block tombstones every
+    // known node has seen are collected); when it comes back it takes the snapshot exchange. Default 90: the age at which
+    // tombstones go anyway, so a device away for less can never bring a collected item back
+    deltaStaleDays: env.TRELLIS_SYNC_DELTA_STALE_DAYS !== undefined && env.TRELLIS_SYNC_DELTA_STALE_DAYS !== "" && Number(env.TRELLIS_SYNC_DELTA_STALE_DAYS) >= 0 ? Number(env.TRELLIS_SYNC_DELTA_STALE_DAYS) : 90,
     // the encrypted relay of an end-to-end encrypted sync space (sealed batches the server stores by node and seq): past half
     // of either bound the devices are asked to compact (a fresh sealed snapshot), past it new batches are refused (507)
     relayMaxBatches: int(env.TRELLIS_SYNC_RELAY_MAX_BATCHES, 2000),

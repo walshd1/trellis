@@ -380,7 +380,7 @@ const TrellisSync = (() => {
     return kx.every(id => Object.prototype.hasOwnProperty.call(y, id) && JSON.stringify(x[id]) === JSON.stringify(y[id]));
   });
   const b64url = s => toB64(new TextEncoder().encode(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  async function runEncSnapshot({ client, local, vector = {}, force = false, now = Date.now(), since, codec = activeCodec, retries = 2 }) {
+  async function runEncSnapshot({ client, local, vector = {}, force = false, node = null, now = Date.now(), since, codec = activeCodec, retries = 2 }) {
     codec = codec || PLAIN;
     for (let attempt = 0; ; attempt++) {
       const { snapshot: remote, etag } = (await client.pull()) || {};
@@ -398,7 +398,7 @@ const TrellisSync = (() => {
       merged = Object.assign({}, merged, { deviceId: local.deviceId, deviceName: local.deviceName || "", savedAt: now });
       const body = JSON.parse(await codec.encode(JSON.stringify(merged), { deviceId: merged.deviceId, savedAt: now, vector: V }));
       let res;
-      try { res = await client.push(body, Object.assign(etag ? { ifMatch: etag } : {}, { query: "vector=" + b64url(JSON.stringify(V)) })); }
+      try { res = await client.push(body, Object.assign(etag ? { ifMatch: etag } : {}, { query: "vector=" + b64url(JSON.stringify(V)) + (node && /^[0-9a-z]{1,16}$/.test(node) ? "&delta=" + node + ":0" : "") })); }
       catch (e) { if (e && e.status === 412 && attempt < retries) continue; throw e; }
       if (codec.committed) codec.committed();
       return { merged, wrote: true, etag: res && res.etag, vector: V, delta: res && res.delta, stats };

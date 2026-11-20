@@ -65,7 +65,7 @@ function device(srv, name, opts = {}) {
     pull: async () => { const g = await D.srv.call("GET", "/v1/data"); D.wire.push(["GET", g.text.length]); return { snapshot: g.json, etag: g.etag }; },
     push: async (body, o = {}) => { const r = await D.srv.call("PUT", "/v1/data" + (o.query ? "?" + o.query : ""), body, o.ifMatch ? { "If-Match": o.ifMatch } : {}); D.wire.push(["PUT", JSON.stringify(body).length]); if (r.status !== 200) throw { status: r.status, body: r.json }; return Object.assign({}, r.json, { etag: r.etag }); },
   };
-  D.encSnapshot = async ({ force, vector }) => { const local = build(); const r = await TS.runEncSnapshot({ client, local, vector, force, codec: ring }); apply(r.merged, local); await crdt.oplog.compact(crdt.oplog.mark()); return r; };
+  D.encSnapshot = async ({ force, vector, node }) => { const local = build(); const r = await TS.runEncSnapshot({ client, local, vector, force, node, codec: ring }); apply(r.merged, local); await crdt.oplog.compact(crdt.oplog.mark()); return r; };
   D.oldSync = async () => { const local = build(); const r = await TS.runServerSync({ client, local, codec: ring }); apply(r.merged, local); };
   D.engine = () => DS.create({ store: Store, oplog: crdt.oplog, meta, node: crdt.node, key: "srv|" + D.srv.base, codec: ring, applyRemote: o => Store.applyRemote(o),
     request: async body => { const r = await D.srv.call("POST", "/v1/delta", body); D.wire.push(["DELTA", JSON.stringify(body).length + r.text.length]); if (r.status !== 200) throw { status: r.status, body: r.json }; let json = r.json; if (D.hook) json = await D.hook(json, body) || json; return { json, bytes: r.text.length, sent: JSON.stringify(body).length }; },

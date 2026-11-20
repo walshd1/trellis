@@ -45,7 +45,7 @@ function createService(store, config, clock = () => new Date()) {
       it needs If-Match with the current etag once the namespace has data, so a client can't overwrite a copy it hasn't merged. */
   async function putData(ns, incoming, { ifMatch = null, deltaAck = null, deltaVector = null } = {}) {
     // ?delta=<node>:<seq> (a plain snapshot exchange of a delta device), ?vector=<…> (an encrypted one: the relay compacts)
-    const ack = enc => (enc ? delta.snapshotAck(null, deltaVector) : delta.snapshotAck(deltaAck, null));
+    const ack = enc => (enc ? delta.snapshotAck(deltaAck, deltaVector) : delta.snapshotAck(deltaAck, null));
     stripProtoKeys(incoming); // wave 11: no __proto__ / constructor / prototype keys reach the merge (src/security.js)
     const enc = isEncrypted(incoming);
     const err = enc ? (incoming && typeof incoming === "object" ? validateEnvelope(incoming, config.maxBody ? config.maxBody * 2 : undefined) : "snapshot must be a JSON object") : validateSnapshot(incoming, { maxItems: config.maxItems });
@@ -87,7 +87,7 @@ function createService(store, config, clock = () => new Date()) {
         clockSkewWarning = { skewMs: ms, message: `This device's clock looks about ${Math.round(ms / 60000)} minute(s) off the server's. Fix the device clock: newest-edit-wins merging depends on it.` };
       }
       snapshot.lastWriter = { deviceId: incoming.deviceId ?? null, deviceName: incoming.deviceName ?? null, at: now };
-      return Object.assign({ snapshot, result: { ok: true, stats, clockSkewWarning, upToDate: upToDate === true } }, ack(false)); // upToDate: the uploader already has all of it
+      return Object.assign({ snapshot, result: { ok: true, stats, clockSkewWarning, upToDate: upToDate === true } }, ack(false) || { legacyUpload: true }); // upToDate: the uploader already has all of it; legacyUpload: a client without delta sync (src/delta.js)
     }).then(r => Object.assign({}, r.result, { etag: r.etag }, r.delta ? { delta: r.delta } : {})); // delta: {epoch, vector} to continue a delta sync from
   }
 

@@ -300,3 +300,42 @@ describe("POST /v1/delta with enc: true (the encrypted relay)", () => {
     } finally { await h.close(); }
   });
 });
+
+describe("POST /v1/delta: known nodes and tombstone collection", () => {
+  const tomb = (ms, node) => "~" + H(ms, node) + "~" + H(ms - 1000, node);
+  /** A task whose checklist lost item s9 (an item tombstone in its clocks, as CF.stamp writes one). */
+  const withTomb = (id, ms) => task(id, "Pack", { createdAt: 1000, updatedAt: ms, steps: [{ id: "s1", text: "passport" }], _clk: { "@": ms, title: H(1000, "aaaa9"), "steps.s1": H(1000, "aaaa9"), "steps.s9": tomb(ms, "aaaa9"), "steps$": "a" + "0".repeat(32) } });
+  test("DS-19 an item tombstone every known node has seen is collected (logged under _srv, so every device drops it); an older client's upload holds collection back", async () => {
+    let T = Date.UTC(2026, 10, 20, 12); const h = await startApp({}, { clock: () => new Date(T) });
+    try {
+      const A = device(h, "aaaa9"), B = device(h, "bbbb9"); await A.snapshot(); await B.snapshot(); await A.sync(); await B.sync();
+      A.write("tasks", withTomb("g1", T)); await A.sync(); await B.sync(); // both have the tombstone now
+      assert.ok((await h.api("GET", "/v1/data")).json.tasks.g1._clk["steps.s9"], "stored with its tombstone");
+      T += 1000; A.write("tasks", task("g2", "next push")); const r = await A.sync();
+      const srv = (await h.api("GET", "/v1/data")).json.tasks.g1;
+      assert.equal(srv._clk["steps.s9"], undefined, "collected: every known node had seen it");
+      assert.ok(r.json.entries.some(e => e.node === "_srv" && e.ops.some(o => o.id === "g1")), "the pushing device gets the collection too");
+      await B.sync(); assert.deepEqual(A.recs["tasks/g1"], srv); assert.deepEqual(B.recs["tasks/g1"], srv, "every device drops it");
+      // an older client uploads a snapshot: devices without vectors might still hold the item, so nothing is collected
+      await h.api("PUT", "/v1/data", { body: { format: "trellis-sync", version: 1, deviceId: "old", savedAt: T, tasks: { o1: task("o1", "old") }, projects: {}, settings: {}, tombstones: {} } });
+      A.write("tasks", withTomb("g3", T)); await A.sync(); await B.sync(); await A.sync();
+      T += 1000; A.write("tasks", task("g4", "push")); await A.sync();
+      assert.ok((await h.api("GET", "/v1/data")).json.tasks.g3._clk["steps.s9"], "kept while an older client syncs");
+    } finally { await h.close(); }
+  });
+  test("DS-20 a node that has not synced for TRELLIS_SYNC_DELTA_STALE_DAYS is dropped (it no longer holds collection back) and must take the snapshot exchange when it comes back", async () => {
+    let T = Date.UTC(2026, 10, 20, 12); const h = await startApp({ TRELLIS_SYNC_DELTA_STALE_DAYS: "30" }, { clock: () => new Date(T) });
+    try {
+      const A = device(h, "aaaa8"), B = device(h, "bbbb8"); await A.snapshot(); await B.snapshot(); await B.sync();
+      A.write("tasks", withTomb("h1", T)); await A.sync(); // B never sees the tombstone
+      T += 1000; A.write("tasks", task("h2", "x")); await A.sync();
+      assert.ok((await h.api("GET", "/v1/data")).json.tasks.h1._clk["steps.s9"], "B has not seen it: kept");
+      for (let d = 0; d < 4; d++) { T += 8 * 864e5; A.write("tasks", task("h3" + d, "x")); assert.equal((await A.sync()).json.ok, true, "A keeps syncing"); } // B is stale now: dropped
+      T += 1000; A.write("tasks", task("h4", "x")); await A.sync();
+      assert.equal((await h.api("GET", "/v1/data")).json.tasks.h1._clk["steps.s9"], undefined, "collected once B was dropped");
+      const back = await B.sync(); assert.equal(back.json.fallback, "stale");
+      await B.snapshot(); const again = await B.sync(); assert.equal(again.json.ok, true, "known again after the snapshot exchange");
+      assert.deepEqual(B.recs["tasks/h4"], (await h.api("GET", "/v1/data")).json.tasks.h4);
+    } finally { await h.close(); }
+  });
+});
