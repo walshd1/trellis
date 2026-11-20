@@ -23,6 +23,7 @@
     "lib/hlc.js",
     "lib/roster.js",
     "js/identity.js",
-    "lib/edgeless-model.js"
+    "lib/edgeless-model.js",
+    "lib/edgeless-geom.js"
   ]
 }

@@ -26,7 +26,7 @@
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const W = window.UX = { rec: null, imgs: new Map(), imgMeta: [], drawerHooks: [] };
   const refresh = () => { if (typeof refreshSettings === "function") refreshSettings(); };
-  const typingEl = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable);
+  const typingEl = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable || !!(el.closest && el.closest("[data-keys-own]"))); // [data-keys-own]: a widget with its own keys (js/edgeless.js)
   Object.assign(ICONS, Object.assign({
     palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/>',
     upload: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
