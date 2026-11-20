@@ -408,6 +408,30 @@ function helpers(p, ctx, ok) {
     ok(!(await els(id)).some(e => e.map === trip.id || e.id === trip.id), "deleting the centre removes the whole map");
   });
 
+  await T("EDG-50", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+    // presentation: frames as full-screen slides in navigator order, keyboard navigation, counter, exit
+    const id = await board();
+    await key("f"); await box(0, 200, 300, 400); await key("f"); await box(400, 200, 700, 400); await key("f"); await box(0, 450, 300, 600);
+    await key("t"); await p.mouse.click(...Object.values(await scr(50, 260))); await p.keyboard.type("Slide one"); await key("Escape");
+    const slides = await ev(() => Edgeless.framesToSlides());
+    ok(slides.length === 3 && slides[0].title === "Frame 1" && slides[0].elementIds.length === 1, "framesToSlides(): 3 slides, the first holds the text");
+    await p.click("#viewBody [data-act=edg-present]"); await wait(300);
+    ok(await p.isVisible(".edg-pres") && (await p.textContent(".edg-pres .edg-pc")) === "1 / 3", "Present opens slide 1 / 3");
+    const vb0 = await ev(() => document.querySelector(".edg-pres svg").getAttribute("viewBox"));
+    await key("ArrowRight"); ok((await p.textContent(".edg-pres .edg-pc")) === "2 / 3", "→ next slide");
+    ok(await ev(v => document.querySelector(".edg-pres svg").getAttribute("viewBox") !== v, vb0), "the view moves to the next frame");
+    await key("Space"); ok((await p.textContent(".edg-pres .edg-pc")) === "3 / 3", "Space: next"); await key("ArrowRight"); ok((await p.textContent(".edg-pres .edg-pc")) === "3 / 3", "stops at the last slide");
+    await key("Home"); ok((await p.textContent(".edg-pres .edg-pc")) === "1 / 3", "Home: first");
+    ok(await ev(() => /Slide one/.test(document.querySelector(".edg-pres svg").textContent) && !document.querySelector(".edg-pres script")), "slides show the board's content");
+    await p.click(".edg-pres [data-act=edg-pres-exit]"); await wait(200); ok(!(await p.isVisible(".edg-pres")), "the exit button leaves");
+    // reorder in the navigator, then present from the navigator: order follows it
+    await p.click("#viewBody .edg-tr [data-act=edg-nav]"); await p.click(".edg-panel [data-act=edg-frame-mv][data-v$=':1'] >> nth=0");
+    await p.click(".edg-panel [data-act=edg-present] >> nth=0"); await wait(200);
+    ok((await p.textContent(".edg-pres .edg-pt")) === "Frame 2", "after reordering, the first slide is Frame 2");
+    await key("Escape"); ok(!(await p.isVisible(".edg-pres")), "Esc leaves");
+    ok(await ev(id => Edgeless.slides(id).map(s => s.title).join(","), id) === "Frame 2,Frame 1,Frame 3", "Edgeless.slides(pageId) gives the same order for any page");
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n  ${fails.join("\n  ")}` : `\nedgeless.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);

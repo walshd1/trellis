@@ -982,6 +982,34 @@ ${[":root[data-theme=dark] .edg:not(.edg-light)", ".edg.edg-dark"].join(",")}{--
 @media (max-width:640px){.edg-mini{display:none}.edg-title{width:110px}.edg-insp{top:96px}.edg-tools{bottom:8px}.edg-zoom{bottom:62px;right:6px}.edg-sub{bottom:58px}}
 `);
 
+  /* ======================================================================
+     16. STANDALONE SVG (presentation, export): the same markup with colours resolved, no scripts, no outside links
+     ====================================================================== */
+  /** Defence in depth for markup leaving the app: drops script / foreignObject / event attributes and any href that is
+   * not a data: picture or a local fragment (the renderers already escape every text and URL). */
+  function svgSafe(svg) {
+    return String(svg)
+      .replace(/<script[\s\S]*?<\/script\s*>/gi, "").replace(/<script\b[^>]*\/?>/gi, "")
+      .replace(/<foreignObject[\s\S]*?<\/foreignObject\s*>/gi, "")
+      .replace(/\s(on[a-z]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+      .replace(/\s((?:xlink:)?href)\s*=\s*("([^"]*)"|'([^']*)')/gi, (m, a, q, d1, d2) => { const v = d1 != null ? d1 : d2; return /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(v) || /^#[\w-]+$/.test(v) ? m : ""; });
+  }
+  /** The board (or the elements in ids, or the area box) as a standalone SVG string: {svg, box}. */
+  function toSvg(o = {}) {
+    if (!st) return null;
+    st.geo = resolve();
+    const all = M.sortByZ([...st.els.values()]).filter(e => st.geo.has(e.id) && (!o.ids || o.ids.has(e.id)));
+    const box0 = o.box || G.union(all.map(e => bboxOf(e.id)).filter(Boolean)) || { x: 0, y: 0, w: 400, h: 300 };
+    const pad = o.pad == null ? 40 : o.pad; const b = { x: box0.x - pad, y: box0.y - pad, w: box0.w + 2 * pad, h: box0.h + 2 * pad };
+    const ctx = { resolved: true, editing: null, st };
+    const els = o.box ? all.filter(e => { const bb = bboxOf(e.id); return bb && G.intersects(bb, b); }) : all;
+    let body = ""; els.forEach(e => { const t = R.types[e.type]; if (!t) return; try { body += t.render(e, st.geo.get(e.id), ctx) || ""; } catch (x) { console.error(x); } });
+    const bg = (getComputedStyle(st.host).getPropertyValue("--edg-bg") || "").trim() || "#ffffff";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f2(b.x)} ${f2(b.y)} ${f2(b.w)} ${f2(b.h)}" width="${Math.round(b.w)}" height="${Math.round(b.h)}">${o.bg === false ? "" : `<rect x="${f2(b.x)}" y="${f2(b.y)}" width="${f2(b.w)}" height="${f2(b.h)}" fill="${esc(/^[#a-z0-9(),.% ]+$/i.test(bg) ? bg : "#ffffff")}"/>`}${body}</svg>`;
+    return { svg: svgSafe(svg), box: b };
+  }
+  R.svgSafe = svgSafe; R.toSvg = toSvg;
+
   /* test / plug-in hooks */
   R.draw = draw; R.drawSoon = drawSoon; R.drawUI = drawUI; R.commit = commit; R.select = select; R.onSelect = onSelect; R.add = add; R.remove = remove; R.newId = newEid; R.nextZ = nextZ; R.topZ = topZ;
   R.geo = geoOf; R.box = bboxOf; R.contentBox = contentBox; R.toWorld = toWorld; R.toScreen = toScreen; R.colour = colour; R.textSvg = textSvg; R.wrap = wrap; R.textWidth = textWidth; R.FONTS = FONTS;

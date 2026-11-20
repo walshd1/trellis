@@ -1,0 +1,75 @@
+/* Edgeless whiteboards: presentation mode (prefix edg) — js/edgeless-present.js. CONTRACT.md "Edgeless whiteboards";
+ * test EDG-50. Clean-room (AFFiNE behaviour only).
+ * Plays the board's frames as full-screen slides in frame order (the navigator reorders them): → ↓ PageDown Space Enter
+ * or a click go forward, ← ↑ PageUp Backspace back, Home / End, Esc or the exit button leave. The slides are
+ * TrellisEdgeless.framesToSlides() (Edgeless.framesToSlides() for the open board, Edgeless.slides(pageId) for any page),
+ * the model a later ODP export can consume: [{id, title, x, y, w, h, elementIds}]. */
+"use strict";
+(() => {
+  const R = Edgeless._, M = R.M, IT = R.IT;
+  const st = () => R.st;
+  ICONS.edgPresent = '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><path d="m10 8 4 2-4 2z"/>';
+  let P = null; // {el, slides, i, svg}
+  function show(i) {
+    if (!P) return; P.i = Math.max(0, Math.min(P.slides.length - 1, i)); const s = P.slides[P.i];
+    const pad = Math.max(s.w, s.h) * 0.02; P.svgEl.setAttribute("viewBox", `${s.x - pad} ${s.y - pad} ${s.w + 2 * pad} ${s.h + 2 * pad}`);
+    P.el.querySelector(".edg-pc").textContent = IT("slideN", "{i} / {n}", { i: P.i + 1, n: P.slides.length });
+    P.el.querySelector(".edg-pt").textContent = s.title;
+    P.el.querySelector('[data-act="edg-pres-go"][data-v="-1"]').disabled = P.i === 0;
+    P.el.querySelector('[data-act="edg-pres-go"][data-v="1"]').disabled = P.i === P.slides.length - 1;
+    P.el.setAttribute("aria-label", IT("presAria", "Presentation: slide {i} of {n}, {t}", { i: P.i + 1, n: P.slides.length, t: s.title }));
+  }
+  function present(fromId) {
+    const s = st(); if (!s) return;
+    R.endEdit(true);
+    const slides = M.framesToSlides([...s.els.values()]);
+    if (!slides.length) { toast(IT("noSlides", "Add a frame (F) first: each frame is a slide.")); return; }
+    const out = R.toSvg({ pad: 0, bg: false }); if (!out) return;
+    const el = document.createElement("div"); el.className = "edg-pres"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.tabIndex = -1;
+    el.innerHTML = `<div class="edg-ps">${out.svg}</div><div class="edg-pbar"><span class="edg-pt"></span><span class="edg-pc" aria-live="polite"></span>`
+      + `<button type="button" class="edg-b" data-act="edg-pres-go" data-v="-1" aria-label="${esc(IT("prevSlide", "Previous slide"))}" title="${esc(IT("prevSlide", "Previous slide"))} (←)">‹</button>`
+      + `<button type="button" class="edg-b" data-act="edg-pres-go" data-v="1" aria-label="${esc(IT("nextSlide", "Next slide"))}" title="${esc(IT("nextSlide", "Next slide"))} (→)">›</button>`
+      + `<button type="button" class="edg-b edg-pexit" data-act="edg-pres-exit" aria-label="${esc(IT("exitPres", "Exit presentation"))}" title="${esc(IT("exitPres", "Exit presentation"))} (Esc)">${ic("x")}<span>${esc(IT("exit", "Exit"))}</span></button></div>`;
+    el.style.setProperty("--edg-pbg", (getComputedStyle(s.host).getPropertyValue("--edg-bg") || "").trim() || "#fff");
+    document.body.appendChild(el);
+    const svgEl = el.querySelector("svg"); svgEl.removeAttribute("width"); svgEl.removeAttribute("height"); svgEl.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    P = { el, slides, i: 0, svgEl }; s.presenting = true;
+    show(Math.max(0, slides.findIndex(x => x.id === fromId)));
+    el.focus();
+    el.addEventListener("click", ev => { if (!ev.target.closest(".edg-pbar")) show(P.i + 1); });
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => { /* not allowed here: the overlay still covers the window */ });
+  }
+  function exit() {
+    if (!P) return; const last = P.slides[P.i]; const el = P.el; P = null;
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    el.remove(); const s = st(); if (!s) return; s.presenting = false;
+    if (last && s.els.has(last.id)) R.fitBox(R.box(last.id), 4);
+    s.host.focus({ preventScroll: true });
+  }
+  R.present = present; R.presentExit = exit;
+  window.addEventListener("keydown", ev => {
+    if (!P) return; const k = ev.key; let used = true;
+    if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(k)) show(P.i + 1);
+    else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(k)) show(P.i - 1);
+    else if (k === "Home") show(0); else if (k === "End") show(P.slides.length - 1);
+    else if (k === "Escape") exit(); else used = false;
+    if (used) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+  }, true);
+  document.addEventListener("fullscreenchange", () => { if (P && !document.fullscreenElement && P.wasFull) exit(); if (P && document.fullscreenElement) P.wasFull = true; });
+  ACT["edg-present"] = (el, e, c) => { R.closeMenus(); present(c.v || null); };
+  ACT["edg-pres-go"] = (el, e, c) => show(P ? P.i + +c.v : 0);
+  ACT["edg-pres-exit"] = () => exit();
+  R.hooks.topbar.push(() => R.btn("edg-present", "edgPresent", IT("present", "Present frames as slides"), {}));
+  R.hooks.keys.push((ev, k) => { if (k === "F5" || (ev.altKey && (k === "p" || k === "P"))) { present(); return true; } return false; });
+  if (Array.isArray(window.PAL_EXTRA)) PAL_EXTRA = PAL_EXTRA.concat([{ group: "Commands", label: () => { if (!st()) throw new Error("no board"); return IT("present", "Present frames as slides"); }, run: () => setTimeout(() => present(), 0) }]);  // (js/wave11-search.js keeps PAL_EXTRA as a getter / setter on window)
+  /** The slides of any page's board (the model a later ODP export can consume). */
+  Edgeless.slides = pid => { const p = AFP.get(pid); return p ? M.framesToSlides(p.edgeless) : []; };
+
+  addStyle(`
+.edg-pres{position:fixed;inset:0;z-index:1000;background:var(--edg-pbg,#fff);display:flex;flex-direction:column;outline:none}
+.edg-ps{flex:1;min-height:0;display:flex}.edg-ps svg{width:100%;height:100%;display:block}
+.edg-pbar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:var(--surface);border-top:1px solid var(--line);color:var(--fg)}
+.edg-pt{flex:1;min-width:0;font:600 14px var(--f-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.edg-pc{font:500 13px var(--f-body);color:var(--muted);font-variant-numeric:tabular-nums}
+.edg-pbar .edg-b{font-size:18px;min-width:38px;min-height:38px}.edg-pexit{font-size:13px!important}
+`);
+})();
