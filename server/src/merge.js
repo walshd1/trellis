@@ -332,6 +332,11 @@ try {
   const m = require("../vendor/sync-merge.js"); // app/lib/sync-merge.js (the same code js/sync.js runs in the app)
   if (m && typeof m.mergeSnapshots === "function") AppSync = m;
 } catch { AppSync = null; }
+/* Edgeless whiteboards (vendor/edgeless-model.js = app/lib/edgeless-model.js): page.mode, page.edgelessTheme and the
+   elements of page.edgeless are validated with the app's own schema (type allow-list, finite bounded numbers, text and
+   stroke-point caps, at most 2,000 elements). Without the vendored file only the array cap is checked. */
+let Edgeless = null;
+try { const m = require("../vendor/edgeless-model.js"); if (m && typeof m.validatePage === "function") Edgeless = m; } catch { Edgeless = null; }
 
 /** Copy of a snapshot with every time more than SKEW_MS in the future clamped to now: record times (counted in info.ids
     for the clock-skew warning), savedAt, tombstones, settingsMeta and settingsTombstones. See clampTime above. */
@@ -405,15 +410,18 @@ function mergeSnapshots(a, b, opts = {}) {
 /* Per-field clocks (app CRDT step 1, app/CONTRACT.md "Per-field clocks"): rec._clk = {field: hlc string, "@": updatedAt}.
    An upload whose _clk is not of that shape, or larger than any record needs, is refused; the shared merge
    (vendor/sync-merge.js cleanClk) then drops malformed entries and clamps clocks more than SKEW_MS ahead. */
-const MAX_CLK_KEYS = 1025; // 1024 entries + "@" (vendor/crdt-fields.js MAX_CLK_KEYS)
+const MAX_CLK_KEYS = 1025; // 1024 entries + "@" (vendor/crdt-fields.js MAX_CLK_KEYS); pages: CF.clkCap("pages") + 1 (whiteboards)
+const clkKeyCap = coll => (AppSync && AppSync.CF && AppSync.CF.clkCap ? AppSync.CF.clkCap(coll) + 1 : coll === "pages" ? 4097 : MAX_CLK_KEYS);
 /* CRDT step 2 (vendor/crdt-fields.js, app/CONTRACT.md "Nested arrays and block text"): nested arrays and text keep
    per-item / per-block entries in the same map, with strict keys and values:
      "<field>.<itemId>"   an item clock "<hlc>" / "<hlc>+<evidence hlc>", or a tombstone "~<hlc>" / "~<hlc>~<hlc>"
      "<field>#<blockId>"  a block "<hlc|0>:<hash>", or a tombstone
      "<field>^"           order clock (an hlc);  "<field>$"  digest ([0-9a-z]{1,40}; "a"/"t" + 32 hex since R5-04)
    field: [A-Za-z][A-Za-z0-9_]{0,39} (no prototype key), id: [A-Za-z0-9_-]{1,40}. At most MAX_FIELD_ENTRIES entries and
-   MAX_TOMBS tombstones per field (an honest client never writes more; the shared merge trims anything it lets through). */
+   MAX_TOMBS tombstones per field (an honest client never writes more; the shared merge trims anything it lets through).
+   page.edgeless may hold more: CF.fieldEntryCap("pages", "edgeless") = 2,102. */
 const MAX_TOMBS = 100, MAX_FIELD_ENTRIES = 602; // vendor/crdt-fields.js MAX_TOMBS, MAX_FIELD_ENTRIES
+const fieldCap = (coll, f) => (AppSync && AppSync.CF && AppSync.CF.fieldEntryCap ? AppSync.CF.fieldEntryCap(coll, f) : coll === "pages" && f === "edgeless" ? 2102 : MAX_FIELD_ENTRIES);
 const HLC_SRC = "[0-9a-z]{13}[0-9a-z]{1,16}";
 const FAMILY_KEY = /^([A-Za-z][A-Za-z0-9_]{0,39})(?:([.#])([A-Za-z0-9_-]{1,40})|([$^]))$/;
 const FAM_VALUE = {
@@ -425,7 +433,8 @@ const FAM_VALUE = {
 function clockError(c, rec, coll) {
   if (!isObj(c)) return "must be an object";
   const ks = Object.keys(c);
-  if (ks.length > MAX_CLK_KEYS) return `has more than ${MAX_CLK_KEYS} entries`;
+  const cap = clkKeyCap(coll);
+  if (ks.length > cap) return `has more than ${cap} entries`;
   const per = new Map(), tombs = new Map();
   for (const f of ks) {
     const v = c[f];
@@ -434,7 +443,7 @@ function clockError(c, rec, coll) {
       const m = FAMILY_KEY.exec(f);
       if (!m || UNSAFE(m[1]) || (m[3] && UNSAFE(m[3]))) return "has a malformed item or block key";
       if (typeof v !== "string" || v.length > 64 || !FAM_VALUE[m[2] || m[4]].test(v)) return "has a malformed item or block entry";
-      per.set(m[1], (per.get(m[1]) || 0) + 1); if (per.get(m[1]) > MAX_FIELD_ENTRIES) return `has more than ${MAX_FIELD_ENTRIES} entries for ${m[1]}`;
+      per.set(m[1], (per.get(m[1]) || 0) + 1); if (per.get(m[1]) > fieldCap(coll, m[1])) return `has more than ${fieldCap(coll, m[1])} entries for ${m[1]}`;
       if (v[0] === "~") { tombs.set(m[1], (tombs.get(m[1]) || 0) + 1); if (tombs.get(m[1]) > MAX_TOMBS) return `has more than ${MAX_TOMBS} tombstones for ${m[1]}`; }
     }
     else if (f.length > 200 || typeof v !== "string" || v.length > 40) return "entries must be clock strings";
@@ -467,21 +476,22 @@ function tooDeep(root, max, prune = false) {
    differ, on the event loop, and costs a few microseconds per item or block. mergeWork(stored, incoming) bounds that work
    before the merge: for every incoming record the stored copy also holds, each nested array or text field whose entries
    carry a digest ("<field>$", the only fields merged per item) on either side counts its items (arrays) or lines (texts,
-   an upper bound of their blocks), at most 501 per side (larger values merge as one value). service.putData refuses an
+   an upper bound of their blocks), at most 501 per side (larger values merge as one value; page.edgeless: 2,001). service.putData refuses an
    upload above config.maxMergeItems (TRELLIS_SYNC_MAX_MERGE_ITEMS) with 413. Linear in the upload's size, no parsing. */
 const MERGE_CAP_PER_FIELD = 501;
-function fieldWork(kind, v) {
+function fieldWork(kind, v, cap = MERGE_CAP_PER_FIELD) {
   if (kind === "text") {
     if (typeof v !== "string" || !v) return 0;
     let n = 1; for (let i = v.indexOf("\n"); i >= 0 && n < MERGE_CAP_PER_FIELD; i = v.indexOf("\n", i + 1)) n++;
     return n;
   }
-  return Array.isArray(v) ? Math.min(v.length, MERGE_CAP_PER_FIELD) : 0;
+  return Array.isArray(v) ? Math.min(v.length, cap) : 0;
 }
 function recordWork(coll, r, fields) {
   if (!isObj(r) || !isObj(r._clk)) return 0;
   let n = 0;
-  for (const f of Object.keys(fields)) if (fields[f] !== "log" && typeof r._clk[f + "$"] === "string") n += fieldWork(fields[f], r[f]);
+  const CF = AppSync && AppSync.CF;
+  for (const f of Object.keys(fields)) if (fields[f] !== "log" && typeof r._clk[f + "$"] === "string") n += fieldWork(fields[f], r[f], CF && CF.itemCap ? CF.itemCap(coll, f) + 1 : MERGE_CAP_PER_FIELD);
   return n;
 }
 /** The per-item merge work a merge of incoming into stored can need (see above). */
@@ -515,6 +525,11 @@ function validateSnapshot(s, { maxItems = 50000 } = {}) {
       if (k === "pages" && r.body !== undefined && r.body !== null && typeof r.body !== "string") return `${k}.${id}.body must be a string`;
       if (r.updatedAt !== undefined && r.updatedAt !== null && typeof r.updatedAt !== "number" && typeof r.updatedAt !== "string") return `${k}.${id}.updatedAt must be epoch ms`;
       if (r._clk !== undefined) { const e = clockError(r._clk, r, k); if (e) return `${k}.${id}._clk ${e}`; }
+      if (k === "pages") {
+        // whiteboards (app/lib/edgeless-model.js): element allow-list and caps
+        if (Edgeless) { const e = Edgeless.validatePage(r); if (e) return `${k}.${id}.${e}`; }
+        else if (r.edgeless !== undefined && r.edgeless !== null && (!Array.isArray(r.edgeless) || r.edgeless.length > 2000)) return `${k}.${id}.edgeless must be an array of at most 2000 elements`;
+      }
     }
   }
   if (s.settings !== undefined && !isObj(s.settings)) return "settings must be an object";

@@ -22,6 +22,7 @@
     "lib/sync-delta.js",
     "lib/hlc.js",
     "lib/roster.js",
-    "js/identity.js"
+    "js/identity.js",
+    "lib/edgeless-model.js"
   ]
 }

@@ -49,9 +49,9 @@
  * keeps none (it merges as one value). fit() keeps a whole _clk within MAX_CLK_KEYS by dropping the largest families.
  *
  *   kindOf(coll, field) → "id" | "set" | "log" | null;  parseKey(k) → {f, t, id} | null (plain field) | false (malformed)
- *   cleanEntry(parsed, value, clamp) → value | undefined;  capTombs(clk) → clk (copy when trimmed);  groups(clk) → Map
+ *   cleanEntry(parsed, value, clamp) → value | undefined;  capTombs(clk, coll) → clk (copy when trimmed);  groups(clk) → Map
  *   described(group, value);  digest(value);  hash128(s) (R5-04);  mergeField(coll, f, x, y, gx, gy, side) → {value, entries} | null
- *   stamp(coll, f, prev, rec, clk, hlc, {newId, now});  fit(clk);  clocksIn(value) → [hlc];  state(coll, f, rec) (tests)
+ *   stamp(coll, f, prev, rec, clk, hlc, {newId, now});  fit(clk, coll);  itemCap(coll, f), fieldEntryCap(coll, f), clkCap(coll)  clocksIn(value) → [hlc];  state(coll, f, rec) (tests)
  *   contradictions(coll, rec, clk) → Map;  reconcile(coll, rec, clk) → clk;  reconcileFamily(coll, f, value, entries) (R5-01) */
 "use strict";
 const TrellisCrdtFields = (() => {
@@ -59,9 +59,22 @@ const TrellisCrdtFields = (() => {
   const FIELDS = {
     tasks: { steps: "id", reminders: "id", attachments: "id", comments: "id", links: "id", relations: "set", tags: "set", contexts: "set", activity: "log", notes: "text" },
     projects: { sections: "id", views: "id", bookmarks: "id", comments: "id", links: "id", attachments: "id", fields: "id", states: "id", tags: "set", contexts: "set", notes: "text" },
-    pages: { attachments: "id", body: "text" },
+    pages: { attachments: "id", body: "text", edgeless: "id" },
   };
   const MAX_ITEMS = 500, MAX_TOMBS = 100, MAX_FIELD_ENTRIES = MAX_ITEMS + MAX_TOMBS + 2, MAX_CLK_KEYS = 1024, LOG_CAP = 200;
+  /* Fields allowed more than MAX_ITEMS items: edgeless whiteboards (page.edgeless, lib/edgeless-model.js MAX_ELEMENTS), so a
+     board of up to 2,000 elements merges element by element. Every other field keeps MAX_ITEMS. A record of a collection
+     with such a field may hold more clock entries (CLK_CAPS; pages: the 1,024 of every record, plus 2,102 for a full board
+     and headroom for a full body and attachment list), still bounded so the merge work per record stays linear and small
+     (red team R5-02; the server's merge budget counts these items too). */
+  const ITEM_CAPS = { pages: { edgeless: 2000 } };
+  const CLK_CAPS = { pages: 4096 };
+  /** The most items field f of coll merges per item (more: it merges as one value). @param {string | undefined} coll @param {string} f */
+  const itemCap = (coll, f) => (coll && own(ITEM_CAPS, coll) && own(ITEM_CAPS[coll], f) ? ITEM_CAPS[coll][f] : MAX_ITEMS);
+  /** The most family entries field f of coll may carry (items, tombstones, order clock, digest). @param {string | undefined} coll @param {string} f */
+  const fieldEntryCap = (coll, f) => itemCap(coll, f) + MAX_TOMBS + 2;
+  /** The most entries a whole _clk of a coll record may hold (besides "@"). @param {string | undefined} coll */
+  const clkCap = coll => (coll && own(CLK_CAPS, coll) ? CLK_CAPS[coll] : MAX_CLK_KEYS);
   const TOMB_TTL = 90 * 864e5;
   const HLC = "[0-9a-z]{13}[0-9a-z]{1,16}";
   const HLC_RE = new RegExp("^" + HLC + "$");
@@ -175,8 +188,9 @@ const TrellisCrdtFields = (() => {
   }
   /** Bounds on untrusted family entries (lib/sync-merge.js cleanClk, after each entry was cleaned): a field with more
    * than MAX_FIELD_ENTRIES entries loses them all (it merges as one value); at most MAX_TOMBS tombstones per field are
-   * kept, the newest (by removal clock, then key). The same object when nothing goes. @param {Record<string, any>} c */
-  function capTombs(c) {
+   * kept, the newest (by removal clock, then key). The same object when nothing goes. coll: the record's collection
+   * (fieldEntryCap; without it every field keeps MAX_FIELD_ENTRIES). @param {Record<string, any>} c @param {string} [coll] */
+  function capTombs(c, coll) {
     /** @type {Map<string, {all: string[], tombs: string[]}>} */ const per = new Map();
     for (const k of Object.keys(c)) {
       const p = parseKey(k); if (!p) continue;
@@ -184,8 +198,8 @@ const TrellisCrdtFields = (() => {
       l.all.push(k); const v = c[k]; if (typeof v === "string" && v[0] === "~") l.tombs.push(k);
     }
     let o = null;
-    per.forEach(l => {
-      if (l.all.length > MAX_FIELD_ENTRIES) { o = o || Object.assign({}, c); const out = o; l.all.forEach(k => { delete out[k]; }); return; }
+    per.forEach((l, f) => {
+      if (l.all.length > fieldEntryCap(coll, f)) { o = o || Object.assign({}, c); const out = o; l.all.forEach(k => { delete out[k]; }); return; }
       if (l.tombs.length <= MAX_TOMBS) return;
       l.tombs.sort((a, b) => (c[a] < c[b] ? 1 : c[a] > c[b] ? -1 : a < b ? -1 : 1));
       o = o || Object.assign({}, c); const out = o; l.tombs.slice(MAX_TOMBS).forEach(k => { delete out[k]; });
@@ -240,9 +254,9 @@ const TrellisCrdtFields = (() => {
     let o = null; for (const k of keys) if (tombs.has(k)) { o = o || new Map(tombs); o.delete(k); }
     return o || tombs;
   }
-  /** @param {string} kind @param {any} arr @param {Group | undefined | null} g @returns {State | null} */
-  function arrayState(kind, arr, g) {
-    if (!Array.isArray(arr) || arr.length > MAX_ITEMS) return null;
+  /** @param {string} kind @param {any} arr @param {Group | undefined | null} g @param {number} [cap] itemCap @returns {State | null} */
+  function arrayState(kind, arr, g, cap = MAX_ITEMS) {
+    if (!Array.isArray(arr) || arr.length > cap) return null;
     const keys = [], items = new Map(), vals = new Map();
     for (const it of arr) { const k = keyOf(kind, it); if (k === null || items.has(k)) return null; keys.push(k); items.set(k, it); vals.set(k, J(it)); }
     return { keys, items, vals, live: g ? g.i.live : new Map(), ev: g ? g.i.ev : new Map(), tombs: g ? ownTombs(g.i.tombs, keys) : new Map(), order: g ? g.order : "" };
@@ -366,9 +380,9 @@ const TrellisCrdtFields = (() => {
     const list = [...m.entries()].sort((a, b) => at(a[1]) - at(b[1]) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(e => e[1]);
     return { value: list.slice(-LOG_CAP), entries: {} };
   }
-  /** @param {string} f @param {string} kind @param {any} vx @param {any} vy @param {Group | undefined} ex @param {Group | undefined} ey @param {(a: string, b: string) => "x" | "y"} side */
-  function mergeArray(f, kind, vx, vy, ex, ey, side) {
-    const sx = arrayState(kind, vx, ex), sy = arrayState(kind, vy, ey); if (!sx || !sy) return null;
+  /** @param {string} f @param {string} kind @param {any} vx @param {any} vy @param {Group | undefined} ex @param {Group | undefined} ey @param {(a: string, b: string) => "x" | "y"} side @param {number} [cap] */
+  function mergeArray(f, kind, vx, vy, ex, ey, side, cap = MAX_ITEMS) {
+    const sx = arrayState(kind, vx, ex, cap), sy = arrayState(kind, vy, ey, cap); if (!sx || !sy) return null;
     const r = mergeStates(f + ".", sx, sy, side, J(vx), J(vy), kind === "id");
     const value = r.keys.map(k => { const w = /** @type {{from: "x" | "y", c: string, e: string}} */ (r.keep.get(k)); if (w.c) r.entries[f + "." + k] = w.e && w.e < w.c ? w.c + "+" + w.e : w.c; return (w.from === "x" ? sx : sy).items.get(k); });
     return finish(f, value, r.entries, r.order);
@@ -440,7 +454,7 @@ const TrellisCrdtFields = (() => {
     if (kind === "log") return mergeLog(vx, vy);
     const ex = gx.get(f), ey = gy.get(f);
     if (!described(ex, vx) || !described(ey, vy)) return null;
-    return kind === "text" ? mergeText(f, vx, vy, ex, ey, side) : mergeArray(f, kind, vx, vy, ex, ey, side);
+    return kind === "text" ? mergeText(f, vx, vy, ex, ey, side) : mergeArray(f, kind, vx, vy, ex, ey, side, itemCap(coll, f));
   }
 
   /* ---------- stamping (js/crdt.js) ---------- */
@@ -484,9 +498,10 @@ const TrellisCrdtFields = (() => {
       pa = pv.map(it => (lp.has(it) ? Object.assign({}, it, { id: lp.get(it) }) : it));
       val.forEach(it => { if (plain(it) && idOf(it) === null) { const l = pool.get(J(it)); it.id = l && l.length ? l.shift() : o.newId(); } });
     }
-    const ns = arrayState(kind, val, null);
+    const cap = itemCap(coll, f);
+    const ns = arrayState(kind, val, null, cap);
     if (!ns) { dropFamily(clk, g); return; }
-    const ps = arrayState(kind, pa, null) || arrayState(kind, [], null);
+    const ps = arrayState(kind, pa, null, cap) || arrayState(kind, [], null);
     const oldLive = g ? g.i.live : new Map(), oldEv = g ? g.i.ev : new Map();
     /** @type {Map<string, string>} */ const live = new Map(); /** @type {Map<string, string>} */ const ev = new Map(); const tombs = new Map(g ? g.i.tombs : []);
     ns.keys.forEach(k => {
@@ -506,7 +521,7 @@ const TrellisCrdtFields = (() => {
     live.forEach((c, k) => { const e = ev.get(k); entries[f + "." + k] = e && e < c ? c + "+" + e : c; });
     gcTombs(tombs, o.now).forEach(([k, t]) => { entries[f + "." + k] = fmtTomb(t.d, t.s); });
     finish(f, val, entries, order);
-    putFamily(clk, g, Object.keys(entries).length > MAX_FIELD_ENTRIES ? {} : entries); // too many: the field merges as one value
+    putFamily(clk, g, Object.keys(entries).length > fieldEntryCap(coll, f) ? {} : entries); // too many: the field merges as one value
   }
   /** Replace f's family entries in clk with entries, keeping the place of every key that stays (a delta patch of _clk,
    * lib/sync-delta.js, then names only what changed). @param {Record<string, any>} clk @param {Group | undefined} g @param {Record<string, string>} entries */
@@ -560,12 +575,13 @@ const TrellisCrdtFields = (() => {
     finish(f, val, entries, order);
     putFamily(clk, g, Object.keys(entries).length > MAX_FIELD_ENTRIES ? {} : entries);
   }
-  /** Keep a whole _clk within MAX_CLK_KEYS entries (plus "@"): drop the largest families first (those fields then merge
-   * as one value). @param {Record<string, any>} clk */
-  function fit(clk) {
-    let n = Object.keys(clk).filter(k => k !== "@").length; if (n <= MAX_CLK_KEYS) return clk;
+  /** Keep a whole _clk within clkCap(coll) entries (plus "@"; MAX_CLK_KEYS without coll): drop the largest families first
+   * (those fields then merge as one value). @param {Record<string, any>} clk @param {string} [coll] */
+  function fit(clk, coll) {
+    const cap = clkCap(coll);
+    let n = Object.keys(clk).filter(k => k !== "@").length; if (n <= cap) return clk;
     const gs = [...groups(clk).entries()].sort((a, b) => b[1].keys.length - a[1].keys.length || (a[0] < b[0] ? -1 : 1));
-    for (const [, g] of gs) { if (n <= MAX_CLK_KEYS) break; dropFamily(clk, g); n -= g.keys.length; }
+    for (const [, g] of gs) { if (n <= cap) break; dropFamily(clk, g); n -= g.keys.length; }
     return clk;
   }
   /** Tests: a field's items (or blocks) as the merge sees them: Map key → {v: JSON, c: clock, tomb}; null when not described.
@@ -573,14 +589,14 @@ const TrellisCrdtFields = (() => {
   function state(coll, f, rec) {
     const kind = kindOf(coll, f); if (!kind || kind === "log") return null;
     const g = groups(rec && rec._clk).get(f); if (!described(g, rec[f])) return null;
-    const s = kind === "text" ? textState(rec[f], g) : arrayState(kind, rec[f], g); if (!s) return null;
+    const s = kind === "text" ? textState(rec[f], g) : arrayState(kind, rec[f], g, itemCap(coll, f)); if (!s) return null;
     const out = new Map(); s.keys.forEach(k => out.set(k, { v: s.vals.get(k), c: s.live.get(k) || "", tomb: null }));
     s.tombs.forEach((t, k) => { if (!out.has(k)) out.set(k, { v: null, c: "", tomb: t }); });
     return out;
   }
   /** lib/sync-merge.js hands in its Markdown block splitter. @param {{pageUnits: any, joinUnits: any}} d */
   const bind = d => { U.pageUnits = d.pageUnits; U.joinUnits = d.joinUnits; };
-  return { bind, FIELDS, MAX_ITEMS, MAX_TOMBS, MAX_FIELD_ENTRIES, MAX_CLK_KEYS, LOG_CAP, TOMB_TTL, kindOf, parseKey, isFamilyKey, cleanEntry, capTombs, clocksIn, groups, described,
+  return { bind, FIELDS, MAX_ITEMS, MAX_TOMBS, MAX_FIELD_ENTRIES, MAX_CLK_KEYS, ITEM_CAPS, CLK_CAPS, itemCap, fieldEntryCap, clkCap, LOG_CAP, TOMB_TTL, kindOf, parseKey, isFamilyKey, cleanEntry, capTombs, clocksIn, groups, described,
     digest, hash, hash128, keyOf, mergeField, stamp, fit, state, contradictions, reconcile, reconcileFamily };
 })();
 if (typeof module === "object" && module) module.exports = TrellisCrdtFields;

@@ -438,4 +438,37 @@ ok("CF-13 set keys, odd-id keys and digests use 128 bits of SHA-256 (pure JS, eq
   assert.ok(tag < 200 && note < 20000, "fast enough to run synchronously in every merge");
 });
 
+ok("CF-14 edgeless whiteboards: page.edgeless merges element by element up to 2,000 elements (concurrent moves of different elements, an add and a delete all survive; the newer move of one element wins; the server agrees)", () => {
+  reset(); const A = device("A"), B = device("B");
+  const el = (i, x) => ({ id: "e" + i, type: "shape", kind: "rect", x, y: i * 10, w: 100, h: 60, z: "a" + i });
+  A.edit("pages", "pg1", p => { p.title = "Board"; p.mode = "edgeless"; p.edgeless = Array.from({ length: 1500 }, (_, i) => el(i, 0)); });
+  A.sync(); B.sync();
+  assert.strictEqual(B.get("pages", "pg1").edgeless.length, 1500, "B has the board");
+  A.edit("pages", "pg1", p => { p.edgeless[3].x = 111; p.edgeless[7].x = 70; p.edgeless.push(el(1500, 5)); });
+  B.edit("pages", "pg1", p => { p.edgeless[5].x = 222; p.edgeless[7].x = 77; p.edgeless = p.edgeless.filter(e => e.id !== "e9"); });
+  A.sync(); B.sync(); A.sync();
+  for (const D of [A, B]) {
+    const m = new Map(D.get("pages", "pg1").edgeless.map(e => [e.id, e]));
+    assert.strictEqual(m.get("e3").x, 111, D.name + ": A's move"); assert.strictEqual(m.get("e5").x, 222, D.name + ": B's move");
+    assert.strictEqual(m.get("e7").x, 77, D.name + ": the newer move of e7 (B edited later) wins");
+    assert.ok(m.has("e1500") && !m.has("e9"), D.name + ": A's add and B's delete");
+    assert.strictEqual(m.size, 1500, D.name);
+  }
+  assert.strictEqual(JSON.stringify(A.get("pages", "pg1")), JSON.stringify(B.get("pages", "pg1")), "identical records");
+  assert.strictEqual(srv.pages.pg1.edgeless.length, 1500, "server");
+  const clk = A.get("pages", "pg1")._clk;
+  assert.ok(liveClock(clk["edgeless.e3"]) && /^~/.test(clk["edgeless.e9"]) && clk["edgeless$"] === CF.digest(A.get("pages", "pg1").edgeless), "per-element clocks, a tombstone, the digest");
+  assert.ok(Object.keys(clk).length > CF.MAX_CLK_KEYS && Object.keys(clk).length <= CF.clkCap("pages") + 1, "a page may hold more clock entries than a task (bounded)");
+  // the caps: tasks keep 500 items per field; a board over 2,000 elements merges as one value
+  assert.strictEqual(CF.itemCap("tasks", "steps"), 500); assert.strictEqual(CF.itemCap("pages", "edgeless"), 2000); assert.strictEqual(CF.itemCap("tasks", "edgeless"), 500);
+  const big = { id: "p", edgeless: Array.from({ length: 2001 }, (_, i) => el(i, 0)) }; const c2 = {};
+  CF.stamp("pages", "edgeless", undefined, big, c2, H.encode(T0, 0, "n1"), { newId: () => "N", now: T0 });
+  assert.ok(!Object.keys(c2).some(k => k.startsWith("edgeless.")), "over the cap: no per-element entries");
+  // a forged clock map past the page cap is dropped (whole-record rule); a task's cap stays 1,024
+  const forged = {}; for (let i = 0; i < CF.clkCap("pages") + 5; i++) forged["edgeless.f" + i] = H.encode(T0, 0, "n1"); forged["@"] = T0;
+  assert.strictEqual(SM.cleanClk(forged, T0, "pages", { id: "p", updatedAt: T0 }), undefined, "too many entries for a page");
+  const taskClk = {}; for (let i = 0; i < 1100; i++) taskClk["f" + i] = H.encode(T0, 0, "n1"); taskClk["@"] = T0;
+  assert.strictEqual(SM.cleanClk(taskClk, T0, "tasks", { id: "t", updatedAt: T0 }), undefined, "a task keeps 1,024");
+});
+
 console.log(`crdt-fields.test.js: ${n} checks passed`);

@@ -130,7 +130,7 @@ const TrellisSyncMerge = (() => {
       order while every newer device rewrote it again, and the group never settled (crdt-converge CC-08). */
   function cleanClk(c, now, coll, rec) {
     if (!c || typeof c !== "object" || Array.isArray(c)) return undefined;
-    const ks = Object.keys(c); if (ks.length > MAX_CLK_KEYS + 1) return undefined;
+    const ks = Object.keys(c); if (ks.length > CF.clkCap(coll) + 1) return undefined; // pages hold more (edgeless boards: CF.CLK_CAPS)
     let o = null;
     for (const k of ks) {
       const v = c[k]; let nv;
@@ -143,7 +143,7 @@ const TrellisSyncMerge = (() => {
       }
       if (nv !== v) { o = o || Object.assign({}, c); if (nv === undefined) delete o[k]; else o[k] = nv; }
     }
-    const t = CF.capTombs(o || c);
+    const t = CF.capTombs(o || c, coll);
     // R5-01: no tombstone for an item the record's value holds (current clocks only, see above)
     return coll && rec && t && t["@"] === timeOf(rec.updatedAt) ? CF.reconcile(coll, rec, t) : t;
   }
@@ -201,7 +201,7 @@ const TrellisSyncMerge = (() => {
       if (!Object.prototype.hasOwnProperty.call(src, k)) delete out[k]; else out[k] = src[k];
     });
     if (coll === "pages" && (x.blk || y.blk)) out.blk = mergeBlk(x.blk, y.blk);
-    CF.fit(clk);
+    CF.fit(clk, coll);
     /* Older clients pick whole records by operation time (pick), so the merged copy must be what they pick too, or a
        group with an older client never settles (it keeps an input; with encrypted sync it even writes it back):
        - the result is the copy whose operation time is strictly newer (same fields apart from updatedAt and tracked time,

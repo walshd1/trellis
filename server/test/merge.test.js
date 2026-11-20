@@ -203,3 +203,32 @@ test("red team R5-01: a tombstone for an item the value holds is refused when th
   const m2 = M.mergeSnapshots(snap("X", { a: ed }), snap("Y", { a: poison }), { now: NOW }).snapshot.tasks.a;
   assert.ok(m2.steps.some(s => s.id === "s1"), "s1 survives the second merge");
 });
+
+test("edgeless whiteboards: validateSnapshot checks page.mode and every element of page.edgeless (allow-list, finite numbers, caps); a board merges element by element", () => {
+  const page = (edgeless, extra = {}) => ({ pages: { p: Object.assign({ id: "p", title: "Board", body: "", mode: "edgeless", edgeless, updatedAt: 5 }, extra) } });
+  const el = (i, o = {}) => Object.assign({ id: "e" + i, type: "shape", kind: "rect", x: i, y: 0, w: 10, h: 10, z: "a" + i }, o);
+  assert.equal(validateSnapshot(page([el(1), { id: "c", type: "connector", from: { id: "e1" }, to: { x: 1, y: 2 }, ea: "arrow" }, { id: "k", type: "stroke", pts: [0, 0, 5, 5] }])), null);
+  assert.match(validateSnapshot(page([{ id: "x", type: "iframe", src: "https://evil" }])), /pages\.p\.element 0: unknown element type/);
+  assert.match(validateSnapshot(page([el(1, { onload: "x" })])), /unknown key onload/);
+  assert.match(validateSnapshot(page([el(1, { x: 1e300 })])), /bad x/);
+  assert.match(validateSnapshot(page([el(1, { text: "x".repeat(10001) })])), /bad text/);
+  assert.match(validateSnapshot(page([{ id: "k", type: "stroke", pts: new Array(4002).fill(0) }])), /stroke points/);
+  assert.match(validateSnapshot(page(Array.from({ length: 2001 }, (_, i) => el(i)))), /more than 2000 elements/);
+  assert.match(validateSnapshot(page([el(1), el(1)])), /duplicate id/);
+  assert.match(validateSnapshot(page([], { mode: "canvas" })), /mode must be/);
+  assert.match(validateSnapshot(page("x")), /edgeless must be an array/);
+  // clock entries: a page may carry a full board's entries (2,102 for edgeless), a task still only 602 per field
+  const ents = {}; for (let i = 0; i < 1500; i++) ents["edgeless.e" + i] = H(5);
+  const recClk = { pages: { p: { id: "p", updatedAt: 5, _clk: Object.assign({ "@": 5 }, ents) } } };
+  assert.equal(validateSnapshot(recClk), null, "1,500 element entries on a page are fine");
+  const tooMany = {}; for (let i = 0; i < 2103; i++) tooMany["edgeless.e" + i] = H(5);
+  assert.match(validateSnapshot({ pages: { p: { id: "p", updatedAt: 5, _clk: Object.assign({ "@": 5 }, tooMany) } } }), /more than 2102 entries for edgeless/);
+  assert.match(validateSnapshot({ tasks: { a: { id: "a", updatedAt: 5, _clk: Object.assign({ "@": 5 }, ents) } } }), /more than 10\d\d entries|more than 602 entries/);
+  if (M.engine !== "trellis-app") return;
+  // two devices moved different elements of one board: the server keeps both moves
+  const digest = require("../vendor/crdt-fields.js").digest;
+  const mk = (moved, at, node) => { const edgeless = [el(1), el(2), el(3)]; edgeless[moved - 1].x = 100 + moved; return { id: "p", title: "B", mode: "edgeless", edgeless, updatedAt: at, _clk: { edgeless: H(at, node), ["edgeless.e" + moved]: H(at, node), "edgeless$": digest(edgeless), "@": at } }; };
+  const r = M.mergeSnapshots(snap("X", {}, { pages: { p: mk(1, NOW - 5000, "x") } }), snap("Y", {}, { pages: { p: mk(3, NOW - 4000, "y") } }), { now: NOW }).snapshot.pages.p;
+  assert.deepEqual(r.edgeless.map(e => e.x), [101, 2, 103]);
+  assert.ok(M.mergeWork({ pages: { p: mk(1, 1, "x") } }, { pages: { p: mk(3, 2, "y") } }) === 6, "merge budget counts board elements");
+});

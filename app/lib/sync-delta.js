@@ -69,17 +69,17 @@ const TrellisSyncDelta = (() => {
   const okKey = (/** @type {any} */ k) => typeof k === "string" && k.length > 0 && k.length <= 200 && !UNSAFE(k);
 
   /* ---------- arrays (id arrays and sets of lib/crdt-fields.js) ---------- */
-  /** The items' keys (CF.keyOf), or null when an item has none or two share one (such a value travels whole).
-   * @param {string} kind @param {any} arr @returns {string[] | null} */
-  function keysOf(kind, arr) {
-    if (!Array.isArray(arr) || arr.length > CF.MAX_ITEMS) return null;
+  /** The items' keys (CF.keyOf), or null when an item has none or two share one, or there are more than cap (CF.itemCap:
+   * such a value travels whole). @param {string} kind @param {any} arr @param {number} [cap] @returns {string[] | null} */
+  function keysOf(kind, arr, cap = CF.MAX_ITEMS) {
+    if (!Array.isArray(arr) || arr.length > cap) return null;
     const out = [], seen = new Set();
     for (const it of arr) { const k = CF.keyOf(kind, it); if (k === null || seen.has(k)) return null; seen.add(k); out.push(k); }
     return out;
   }
-  /** @param {string} kind @param {any[]} A @param {any[]} N */
-  function arrayDiff(kind, A, N) {
-    const ka = keysOf(kind, A), kn = keysOf(kind, N); if (!ka || !kn) return null;
+  /** @param {string} kind @param {any[]} A @param {any[]} N @param {number} [cap] */
+  function arrayDiff(kind, A, N, cap) {
+    const ka = keysOf(kind, A, cap), kn = keysOf(kind, N, cap); if (!ka || !kn) return null;
     /** @type {Map<string, any>} */ const am = new Map(); ka.forEach((k, i) => am.set(k, A[i]));
     const put = []; kn.forEach((k, i) => { const a = am.get(k); if (a === undefined || J(a) !== J(N[i])) put.push([k, N[i]]); });
     const ns = new Set(kn); const del = ka.filter(k => !ns.has(k));
@@ -88,9 +88,9 @@ const TrellisSyncDelta = (() => {
     if (naive.join("\u0000") !== kn.join("\u0000")) d.ord = kn;
     return d;
   }
-  /** @param {string} kind @param {any} A @param {any} d */
-  function applyArray(kind, A, d) {
-    const ka = keysOf(kind, A); if (!ka) bad("the array is not keyed");
+  /** @param {string} kind @param {any} A @param {any} d @param {number} [cap] */
+  function applyArray(kind, A, d, cap = CF.MAX_ITEMS) {
+    const ka = keysOf(kind, A, cap); if (!ka) bad("the array is not keyed");
     if (!plain(d)) bad("array part");
     /** @type {Map<string, any>} */ const m = new Map(); /** @type {string[]} */ const keys = /** @type {string[]} */ (ka); keys.forEach((k, i) => m.set(k, A[i]));
     const del = new Set(Array.isArray(d.del) ? d.del : []); if (d.del !== undefined && !Array.isArray(d.del)) bad("del");
@@ -110,7 +110,7 @@ const TrellisSyncDelta = (() => {
       for (const k of d.ord) { if (!want.has(k) || seen.has(k)) bad("ord"); seen.add(k); }
       fin = d.ord;
     }
-    if (fin.length > CF.MAX_ITEMS) bad("too many items");
+    if (fin.length > cap) bad("too many items");
     return fin.map(k => m.get(k));
   }
   /* ---------- text ---------- */
@@ -148,7 +148,7 @@ const TrellisSyncDelta = (() => {
         const sp = splice(base[k], nv);
         if (sp[2].length + 24 < J(nv).length) { t.push([k, sp[0], sp[1], sp[2]]); continue; }
       } else if ((kind === "id" || kind === "set") && Array.isArray(base[k]) && Array.isArray(nv)) {
-        const d = arrayDiff(kind, base[k], nv);
+        const d = arrayDiff(kind, base[k], nv, CF.itemCap(coll, k));
         if (d && J(d).length < J(nv).length) { a.push([k, d]); continue; }
       }
       s.push([k, nv]);
@@ -185,7 +185,7 @@ const TrellisSyncDelta = (() => {
     for (const [k, v] of p.s || []) { mark(k); r[k] = clone(v); }
     for (const [k, d] of p.a || []) {
       mark(k); const kind = CF.kindOf(coll, k); if (kind !== "id" && kind !== "set") bad("not an array field");
-      r[k] = applyArray(/** @type {string} */ (kind), base[k], d);
+      r[k] = applyArray(/** @type {string} */ (kind), base[k], d, CF.itemCap(coll, k));
     }
     for (const [k, at, del, ins] of p.t || []) {
       mark(k); if (CF.kindOf(coll, k) !== "text" || typeof base[k] !== "string") bad("not a text field");

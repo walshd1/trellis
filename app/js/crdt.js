@@ -199,7 +199,7 @@ const TrellisCrdt = (() => {
           if (x.fields.some(k => CF.kindOf(x.op.coll, k))) {
             let prev = null; try { prev = x.op.prev ? JSON.parse(x.op.prev) : null; } catch (e) { prev = null; }
             x.fields.forEach(k => { if (CF.kindOf(x.op.coll, k)) CF.stamp(x.op.coll, k, prev ? prev[k] : undefined, r, clk, hlc, { newId: IDS.newId, now }); });
-            CF.fit(clk);
+            CF.fit(clk, x.op.coll);
           }
           clk["@"] = at;
           r._clk = clk; x.hlc = hlc;
