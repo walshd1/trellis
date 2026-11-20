@@ -64,6 +64,7 @@ const PLH = (() => {
     else tb.rows.sort((a, b) => b.total - a.total);
     tb.cols.sort((a, b) => (a.key === "~") - (b.key === "~") || a.label.localeCompare(b.label, undefined, { numeric: true }));
     if (u.y === "points") tb.rows = tb.rows.filter(r => r.total);
+    tb.rows.forEach(r => { r.label = I7s(r.label); }); tb.cols.forEach(c => { c.label = I7s(c.label); }); // built-in labels (None, Backlog …) in the UI language, as the chart above does
     return tb;
   }
   const SEG_COLORS = ["#3f76ff", "#f59e0b", "#16a34a", "#dc2626", "#8b5cf6", "#0ea5e9", "#ec4899", "#84cc16", "#a3a3a3", "#14b8a6"];

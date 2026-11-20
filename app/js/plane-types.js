@@ -70,7 +70,7 @@ const PLT = (() => {
   DRAWER_SECTIONS.push(t => {
     if (t.deletedAt || !t.projectId) return "";
     const p = S.projects[t.projectId]; const list = typesFor(p); const cur = typeById(t);
-    let h = `<div class="plt-dr"><label class="lbl">${esc(T("type", "Type"))} <select id="plt-d-type" class="ctl sm" data-act-change="plt-type" data-id="${esc(t.id)}"><option value="">${esc(T("noType", "No type"))}</option>${list.map(x => `<option value="${esc(x.id)}" ${t.typeId === x.id ? "selected" : ""}>${x.icon} ${esc(x.name)}</option>`).join("")}</select></label>`;
+    let h = `<div class="plt-dr"><label class="lbl">${esc(T("type", "Type"))} <select id="plt-d-type" class="ctl sm" data-act-change="plt-type" data-id="${esc(t.id)}"><option value="">${esc(T("noType", "No type"))}</option>${list.map(x => `<option value="${esc(x.id)}" ${t.typeId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`;
     if (isEpic(t)) { const pr = epicProgress(t); h += `<div class="plt-epic"><div class="section-t">${esc(T("epicProgress", "Epic progress"))}</div>${bar(pr)}<span class="muted">${esc(T("progressOf", "{done} of {total} done", pr))}</span></div>`; }
     return h + (cur && cur.builtin === undefined ? "" : "") + `</div>`;
   });
