@@ -432,6 +432,40 @@ function helpers(p, ctx, ok) {
     ok(await ev(id => Edgeless.slides(id).map(s => s.title).join(","), id) === "Frame 2,Frame 1,Frame 3", "Edgeless.slides(pageId) gives the same order for any page");
   });
 
+  await T("EDG-60", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+    // export the board, a frame and the selection as PNG / SVG / PDF; each file checked
+    const id = await board("Export me");
+    await key("f"); await box(0, 200, 400, 450); await key("s"); await box(40, 260, 200, 360); await key("Enter"); await p.keyboard.type("<script>alert(1)</script>"); await key("Escape");
+    await key("p"); await drag(await scr(250, 300), await scr(350, 400));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "edg-ex-"));
+    const grab = async v => { await p.click("#viewBody [data-act=edg-export-m]"); const [d] = await Promise.all([p.waitForEvent("download"), p.click(`#viewBody .edg-menu [data-act=edg-export][data-v="${v}"]`)]); const f = path.join(dir, d.suggestedFilename()); await d.saveAs(f); return f; };
+    const png = await grab("png:board"); const b = fs.readFileSync(png);
+    const W = b.readUInt32BE(16), H = b.readUInt32BE(20);
+    ok(b.slice(1, 4).toString() === "PNG" && W > 800 && H > 500, "PNG export: a real PNG at 2× (" + W + " × " + H + ")");
+    const svgF = await grab("svg:board"); const svg = fs.readFileSync(svgF, "utf8");
+    const parsed = await ev(t => { const d = new DOMParser().parseFromString(t, "image/svg+xml"); return { err: !!d.querySelector("parsererror"), root: d.documentElement.nodeName, scripts: d.querySelectorAll("script").length, fo: d.querySelectorAll("foreignObject").length, on: [...d.querySelectorAll("*")].some(n => [...n.attributes].some(a => /^on/i.test(a.name))), ext: [...d.querySelectorAll("[href]")].some(n => !/^data:image\//.test(n.getAttribute("href"))), text: d.documentElement.textContent }; }, svg);
+    ok(!parsed.err && parsed.root === "svg" && parsed.scripts === 0 && parsed.fo === 0 && !parsed.on && !parsed.ext, "SVG export parses, with no script, foreignObject, event attribute or outside link");
+    ok(/<script>alert\(1\)<\/script>/.test(parsed.text) && !/<script/i.test(svg), "a shape's text that looks like a script is plain text in the SVG");
+    ok(!/var\(--/.test(svg), "colours are resolved (no CSS variables)");
+    const pdfF = await grab("pdf:board"); const pdf = fs.readFileSync(pdfF);
+    ok(pdf.slice(0, 5).toString() === "%PDF-", "PDF export: a PDF file");
+    const { execFileSync } = require("child_process");
+    let info = ""; try { info = execFileSync("pdfinfo", [pdfF], { encoding: "utf8" }); } catch (e) { info = "ERR " + e.message; }
+    ok(/Pages:\s+1/.test(info), "the PDF opens (pdfinfo): one page per frame");
+    let txt = ""; try { txt = execFileSync("pdftotext", [pdfF, "-"], { encoding: "utf8" }); } catch (e) { txt = ""; }
+    ok(/Frame 1/.test(txt), "the page carries the frame's title as text");
+    // the selected frame and the selection
+    const fr = (await els(id)).find(e => e.type === "frame"); await ev(i => { Edgeless.state.sel = new Set([i]); Edgeless._.onSelect(); }, fr.id);
+    const fpng = fs.readFileSync(await grab("png:frame")); ok(fpng.readUInt32BE(16) === 800 && fpng.readUInt32BE(20) === 500, "the selected frame as PNG: exactly its area at 2× (800 × 500)");
+    const fsvg = fs.readFileSync(await grab("svg:frame"), "utf8"); ok(/viewBox="0 200 400 250"/.test(fsvg), "the selected frame as SVG: its area");
+    const shape = (await els(id)).find(e => e.type === "shape"); await ev(i => { Edgeless.state.sel = new Set([i]); Edgeless._.onSelect(); }, shape.id);
+    const ssvg = fs.readFileSync(await grab("svg:sel"), "utf8"); ok(!/<path[^>]+Q/.test(ssvg) && /<rect/.test(ssvg), "the selection as SVG holds only the selection (no pen stroke)");
+    // a hostile element (forged in storage) never reaches the export, and the board still draws
+    await ev(id => { const pg = AFP.get(id); pg.edgeless = pg.edgeless.concat([{ id: "evil1", type: "image", att: "x", onload: "alert(1)" }, { id: "evil2", type: "foreign", html: "<script>alert(2)</script>" }, { id: "evil3", type: "text", text: "ok", x: 1e308 }]); W9P.save(pg); }, id);
+    await wait(300); const svg2 = fs.readFileSync(await grab("svg:board"), "utf8");
+    ok(!/alert\(2\)/.test(svg2) && !/evil/.test(svg2) && !/<script/i.test(svg2) && !/onload/.test(svg2), "invalid elements are neither drawn nor exported");
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n  ${fails.join("\n  ")}` : `\nedgeless.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);
