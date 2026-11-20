@@ -22,7 +22,7 @@
 const AppflowyPages = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};
   const IT = (k, fb, v) => (typeof LX === "function" ? LX("afp." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
-  const W = window.AFP = { saved: [], test: {}, editors: new Map(), moreItems: [], pageExtras: [] }; // moreItems: (page, btn) => html for the More dialog; pageExtras: page => html after the backlinks (js/docs-*.js)
+  const W = window.AFP = { saved: [], test: {}, editors: new Map(), moreItems: [], pageExtras: [], importers: [] }; // importers: [{match(file) → bool | Promise<bool>, run(file, parentId) → {pages, projects}} | {prepZip(entries) → entries}] (js/docs-io.js) // moreItems: (page, btn) => html for the More dialog; pageExtras: page => html after the backlinks (js/docs-*.js)
   const $q = (s, r) => (r || document).querySelector(s);
   const $qa = (s, r) => [...(r || document).querySelectorAll(s)];
   const DEF = "default";
@@ -824,7 +824,7 @@ const AppflowyPages = (() => {
     // links between exported files
     made.forEach(p => {
       const here = dirOf(p._src); delete p._src;
-      p.body = String(p.body).replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, u) => (/^https:\/\//.test(u) ? m : alt ? `*${alt}*` : ""))
+      p.body = String(p.body).replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, u) => (/^(https:\/\/|data:image\/(png|jpe?g|gif|webp);)/.test(u) ? m : alt ? `*${alt}*` : "")) // images inlined from the ZIP (js/docs-io.js) stay
         .replace(/^[ \t]*\[([^\]]*)\]\(([^)\s]+\.csv)\)[ \t]*$/gim, (m, t, u) => { const k = csvBase(normPath((here ? here + "/" : "") + decodePath(u))); return pathToView[k] || m; })
         .replace(/\[([^\]]*)\]\(([^)\s]+\.md)\)/gi, (m, t, u) => { if (/^[a-z]+:/i.test(u)) return m; const k = normPath((here ? here + "/" : "") + decodePath(u)).replace(/\.md$/i, ""); const q = pathToPage[k]; return q ? `[[page:${q.id}|${cleanLabel(t || titleOf(q))}]]` : t; });
     });
@@ -833,15 +833,18 @@ const AppflowyPages = (() => {
   W.importMarkdown = importMarkdown; W.importNotion = importNotion;
   ACT["afp-import"] = (el, e, c) => {
     if (e) e.stopPropagation(); const parent = c && c.v && get(c.v) ? c.v : "";
-    openModal(`<h2>${esc(IT("importTitle", "Import pages"))}</h2><p class="sub">${esc(IT("importSub", "Markdown or text files become pages (a leading # heading becomes the title). A Notion export (.zip, “Markdown & CSV”) keeps its page tree and links; its databases become projects."))}</p><label class="btn primary">${esc(IT("pickFiles", "Choose files"))}<input type="file" multiple accept=".md,.markdown,.txt,.zip,text/markdown,text/plain,application/zip" hidden data-act-change="afp-import-files" data-v="${esc(parent)}"></label><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
+    openModal(`<h2>${esc(IT("importTitle", "Import pages"))}</h2><p class="sub">${esc(IT("importSub", "Markdown or text files become pages (a leading # heading becomes the title). A Notion export (.zip, “Markdown & CSV”) keeps its page tree and links; its databases become projects."))}</p><label class="btn primary">${esc(IT("pickFiles", "Choose files"))}<input type="file" multiple accept=".md,.markdown,.txt,.zip,.html,.htm,.docx,text/markdown,text/plain,text/html,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden data-act-change="afp-import-files" data-v="${esc(parent)}"></label><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
   };
   async function importFiles(fileList, parentId) {
     const mdFiles = []; let res = { pages: [], projects: [] };
     for (const f of fileList) {
+      let hook = null; for (const x of W.importers) { try { if (x.match && await x.match(f)) { hook = x; break; } } catch (e) { /* not this one */ } }
+      if (hook) { const r = await hook.run(f, parentId) || {}; res.pages.push(...(r.pages || [])); res.projects.push(...(r.projects || [])); continue; }
       if (/\.zip$/i.test(f.name)) {
         if (typeof Zip === "undefined") throw new Error("zip");
         const ents = await Zip.read(f); const inner = []; let left = Zip.LIMITS.maxTotal; for (const x of ents) { if (/\.zip$/i.test(x.name)) { const sub = await Zip.read(x.data, { maxTotal: Math.max(1, left) }); sub.forEach(y => { left -= y.data.length; }); inner.push(...sub); } else inner.push(x); } // Notion nests a ZIP in the ZIP for large exports (the nested ones share one budget: NAT-02)
-        const r = importNotion(inner.filter(x => /\.(md|csv)$/i.test(x.name)).map(x => ({ name: x.name, text: utf8(x.data) })), parentId); res.pages.push(...r.pages); res.projects.push(...r.projects);
+        let all = inner; for (const x of W.importers) if (x.prepZip) all = await x.prepZip(all); // e.g. images next to the Markdown become data: images
+        const r = importNotion(all.filter(x => /\.(md|csv)$/i.test(x.name)).map(x => ({ name: x.name, text: x.text != null ? x.text : utf8(x.data) })), parentId); res.pages.push(...r.pages); res.projects.push(...r.projects);
       } else mdFiles.push({ name: f.name, text: await f.text() });
     }
     if (mdFiles.length) res.pages.push(...importMarkdown(mdFiles, parentId));
