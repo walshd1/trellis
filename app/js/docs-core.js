@@ -10,8 +10,9 @@
 "use strict";
 const DocsCore = (() => {
   if (!globalThis.document) return {};
-  const fill = (s, v) => String(s).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m));
-  const IT = (k, fb, v) => { try { return LX("dx." + k, fb, v); } catch (e) { return fill(fb, v); } };
+  /* English fallback when a key is not in the catalogue yet: {var} and {n, plural, one {…} other {…}} (# = the number) */
+  const fill = (s, v) => String(s).replace(/\{(\w+), plural, one \{([^{}]*)\} other \{([^{}]*)\}\}/g, (m, n, one, other) => { const x = v && n in v ? Number(v[n]) : NaN; return (x === 1 ? one : other).replace(/#/g, String(v && n in v ? v[n] : "")); }).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m));
+  const IT = (k, fb, v) => { let r = null; try { r = L("dx." + k, v); } catch (e) { r = null; } return r && r !== "dx." + k ? r : fill(fb, v); };
   const $1 = (s, r) => (r || document).querySelector(s);
   const $all = (s, r) => [...(r || document).querySelectorAll(s)];
   const AFPx = () => window.AFP || null;

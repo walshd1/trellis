@@ -30,6 +30,7 @@ const summary = (p, body) => {
 function listPages(snapshot, { workspace, query = "", deleted = false, body = false } = {}) {
   const q = String(query || "").toLowerCase().trim();
   return Object.values(allPages(snapshot))
+    .filter(p => !p.otype) // collections and folders (app js/docs-org.js) are kept with the pages but are not documents
     .filter(p => (deleted ? !!p.deletedAt : !p.deletedAt))
     .filter(p => workspace === undefined || workspace === "" || (p.workspaceId || "default") === workspace)
     .filter(p => !q || String(p.title || "").toLowerCase().includes(q) || String(p.body || "").toLowerCase().includes(q))
