@@ -1362,4 +1362,7 @@ in `app/lib/` (classic scripts in the page, CommonJS in Node, vendored to the se
   well-formed (`odf_invalid`); rewrites the manifest.
 - Tests: test/odf.test.js (ODF-U01…U14; ODF-U14 opens every file in LibreOffice when `soffice` is installed),
   test/ooxml.test.js (OOX-U01…U08: OPC structure, styles / numbering / footnotes / relationships, typed cells, escaping, ODT and
-  DOCX paragraphs equal from one model; OOX-U08 opens both in LibreOffice), test/odf-check.js (strict XML parser and ODF essentials checker, shared with the other office-export tests).
+  DOCX paragraphs equal from one model; OOX-U08 opens both in LibreOffice), test/office-export.smoke.js (XO-01…10: every
+  entry point downloads each format and the file passes the ODF / OPC checks; the LibreOffice options with a mocked server,
+  the desktop bridge and, in XO-10, the real sync server with soffice end to end), server/test/convert.test.js (CV-S01…S11),
+  desktop/src-tauri/src/office.rs tests (`cargo test --lib`), test/odf-check.js (strict XML parser and ODF essentials checker, shared with the other office-export tests).
