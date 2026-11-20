@@ -390,20 +390,20 @@ function deltaDevices(W, srv, opts) {
   };
   const encClient = {
     pull: async () => { const g = await srv.svc.getData(DNS); return { snapshot: clone(g.snapshot), etag: g.etag }; },
-    push: async (body, o = {}) => { const q = new URLSearchParams(o.query || ""); try { return await srv.svc.putData(DNS, clone(body), { ifMatch: o.ifMatch || null, deltaVector: q.get("vector"), deltaAck: q.get("delta") }); } catch (e) { throw asHttp(e); } },
+    push: async (body, o = {}) => { const q = new URLSearchParams(o.query || ""); try { return await srv.svc.putData(DNS, clone(body), { ifMatch: o.ifMatch || null, deltaVector: q.get("vector"), deltaAck: q.get("delta"), deltaKey: q.get("dk") }); } catch (e) { throw asHttp(e); } },
   };
   W.devices.forEach(D => {
     D.meta.all = () => Object.assign({}, D.m);
     if (opts.enc) { D.ring = TSY.Keyring({ on: true, salt: ESALT, iterations: TSY.ENC_ITER }); D.ring.setKey(ESALT, EKEY); }
     D.snapSync = async ack => { // the plain snapshot exchange (an old client: no ack)
       const local = build(D);
-      let put; try { put = await srv.svc.putData(DNS, clone(local), ack != null ? { deltaAck: D.crdt.node + ":" + ack } : {}); } catch (e) { throw asHttp(e); }
+      let put; try { put = await srv.svc.putData(DNS, clone(local), ack != null ? { deltaAck: D.crdt.node + ":" + ack, deltaKey: DSN.nodeKey(D.meta, D.crdt.node) } : {}); } catch (e) { throw asHttp(e); }
       const merged = put.upToDate ? local : Object.assign({ projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, clone((await srv.svc.getData(DNS)).snapshot));
       apply(D, merged, local);
       if (D.crdt) await D.crdt.oplog.compact(D.crdt.oplog.mark());
       return { delta: put.delta || null };
     };
-    D.encSnap = async o => { const local = build(D); const r = await TSY.runEncSnapshot({ client: encClient, local, vector: o.vector, force: o.force, node: o.node, codec: D.ring, now: D.now() }); apply(D, r.merged, local); await D.crdt.oplog.compact(D.crdt.oplog.mark()); return r; };
+    D.encSnap = async o => { const local = build(D); const r = await TSY.runEncSnapshot({ client: encClient, local, vector: o.vector, force: o.force, node: o.node, key: o.key, codec: D.ring, now: D.now() }); apply(D, r.merged, local); await D.crdt.oplog.compact(D.crdt.oplog.mark()); return r; };
     D.oldEnc = async () => { const local = build(D); const r = await TSY.runServerSync({ client: encClient, local, codec: D.ring, now: D.now() }); apply(D, r.merged, local); if (D.crdt) await D.crdt.oplog.compact(D.crdt.oplog.mark()); };
     if (D.old) return;
     D.engine = DSN.create({ store: D.Store, oplog: D.crdt.oplog, meta: D.meta, node: D.crdt.node, key: "srv", now: D.now, codec: opts.enc ? D.ring : null,

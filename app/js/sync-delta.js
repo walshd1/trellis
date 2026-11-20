@@ -28,7 +28,9 @@
  * once; compaction and fallbacks run the encrypted snapshot exchange (env.encSnapshot: js/sync.js runEncSnapshot).
  *
  * State: device meta "deltaSync" {[key]: {epoch, vector, set: {key: signature}, full: ["coll/id"], unsupported?: ms}} per
- * server (key = provider and address).
+ * server (key = provider and address); device meta "deltaNodeKey" {node, key}: this device's node key (red team R6-01), a
+ * random secret sent with every delta request (`key`) and snapshot exchange (`?dk=`: TrellisDeltaSync.nodeKey), which the
+ * server binds to the node id on first use, so no one else can push or acknowledge as this device.
  *
  *   TrellisDeltaSync.create({store, oplog, meta, node, key, request(body) → {json, bytes}, snapshot(seq) → {delta} | null,
  *     settings() → the synced settings, skip() → [keys not synced here], enabled() → bool, now?}) → {sync() → Promise<result>}
@@ -43,6 +45,18 @@ const TrellisDeltaSync = (() => {
   const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
   const KINDS = { patch: 1, rec: 1, purge: 1, full: 1 };
   const okEntry = e => plain(e) && Number.isInteger(e.seq) && e.seq > 0 && Array.isArray(e.ops) && e.ops.every(o => plain(o) && (o.coll === "settings" ? o.kind === "keys" : KINDS[o.kind]));
+  /** This device's node key for node (made once per node id, kept in device meta "deltaNodeKey"). */
+  function nodeKey(meta, node) {
+    const cur = meta.get("deltaNodeKey", null);
+    if (plain(cur) && cur.node === node && typeof cur.key === "string" && /^[0-9a-f]{48}$/.test(cur.key)) return cur.key;
+    const b = new Uint8Array(24);
+    const wc = globalThis.crypto;
+    if (wc && wc.getRandomValues) wc.getRandomValues(b);
+    else { const r = require("node:crypto").randomBytes(24); for (let i = 0; i < 24; i++) b[i] = r[i]; }
+    const key = Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
+    meta.set("deltaNodeKey", { node, key });
+    return key;
+  }
 
   function create(env) {
     const meta = env.meta, store = env.store, oplog = env.oplog;
@@ -51,6 +65,7 @@ const TrellisDeltaSync = (() => {
     const load = () => Object.assign({ epoch: null, vector: {}, set: {}, full: [] }, all()[env.key] || {});
     const save = st => { const a = Object.assign({}, all()); a[env.key] = st; meta.set("deltaSync", a); };
     const acked = st => Math.max(0, Number(st.vector[env.node]) || 0);
+    const myKey = () => nodeKey(meta, env.node);
 
     /* ---------- settings ---------- */
     /** The settings as a snapshot would carry them now ({settings, settingsMeta, settingsTombstones}); persists the stamping
@@ -168,7 +183,7 @@ const TrellisDeltaSync = (() => {
       const settings = settingsNow();
       const own = Number((env.codec.state() || {}).bseq) || 0;
       const V = Object.assign({}, st.vector, own ? { [env.node]: Math.max(own, Number(st.vector[env.node]) || 0) } : {});
-      const r = await env.encSnapshot({ force: !!(opts && opts.force), vector: V, node: env.node }); // node: the relay knows this device again (after fallback "stale")
+      const r = await env.encSnapshot({ force: !!(opts && opts.force), vector: V, node: env.node, key: myKey() }); // node (and its key): the relay knows this device again (after fallback "stale")
       st = loadEnc();
       const epoch = (r && r.delta && r.delta.epoch) || (opts && opts.epoch) || st.epoch;
       // the vector the snapshot covers: sealed in it (the server cannot claim more); a snapshot an older client wrote names
@@ -250,7 +265,7 @@ const TrellisDeltaSync = (() => {
             st.pend = { iv: batch.iv, cover }; saveEnc(st);
           }
         } else cover = st.pend && st.pend.iv === batch.iv ? st.pend.cover : null;
-        const body = { v: 1, enc: true, node: env.node, device: env.device || undefined, epoch: st.epoch, vector: st.vector, batch: batch || undefined };
+        const body = { v: 1, enc: true, node: env.node, key: myKey(), device: env.device || undefined, epoch: st.epoch, vector: st.vector, batch: batch || undefined };
         let r;
         try { r = await env.request(body); }
         catch (e) {
@@ -356,7 +371,7 @@ const TrellisDeltaSync = (() => {
         if (quiet && round > 0 && !more) break;
         // ack: the vector of this device's last clean round (everything applied, nothing left to fetch or push back): the
         // server collects tombstones only behind every known device's ack, never behind an answer this device lost
-        const body = { v: 1, node: env.node, device: env.device || undefined, epoch: st.epoch, vector: st.vector, ack: st.safe || {}, entries: chunk, full: whole, settings, want: [...want].map(k => { const [coll, id] = split(k); return { coll, id }; }), digest: true };
+        const body = { v: 1, node: env.node, key: myKey(), device: env.device || undefined, epoch: st.epoch, vector: st.vector, ack: st.safe || {}, entries: chunk, full: whole, settings, want: [...want].map(k => { const [coll, id] = split(k); return { coll, id }; }), digest: true };
         st.inflight = [...new Set(chunk.flatMap(e => e.ops.map(op => keyOf(op.coll, op.id))).concat(whole.map(w => keyOf(w.coll, w.id))))]; save(st);
         let r;
         try { r = await env.request(body); }
@@ -396,6 +411,6 @@ const TrellisDeltaSync = (() => {
     }
     return { sync, localDigest, state: load };
   }
-  return { create, CHUNK };
+  return { create, CHUNK, nodeKey };
 })();
 if (typeof module === "object" && module) module.exports = TrellisDeltaSync;

@@ -632,6 +632,21 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   its previous version of each record to the new one (a push under the device's node and sequence numbers, every other write
   under node `_srv`), so a device that holds the server's version applies them exactly. Every request is idempotent
   (entries up to the server's `seq` for the node are skipped).
+- **Node ownership** (red team R6-01). A node's `seq` on the server advances only through entries appended under that node.
+  The snapshot exchange's `?delta=<node>:<seq>` is a claim, kept as the node's `base`: the node's own next push starts after
+  `max(seq[node], min(base, vector[node]))`, i.e. never past what the pushing device's own vector says, so a claim by anyone
+  else (any number) can neither skip a device's real entries nor demote it; the answer to the claim names the claimed
+  position for the claimer only. Each device also sends a node key: a random 192-bit secret of its own (device meta
+  `deltaNodeKey` `{node, key}`, `TrellisDeltaSync.nodeKey`) as `key` in every delta request and `?dk=` on the snapshot
+  exchange. The server binds its SHA-256 to the node id on first use by a write-capable token (`keys` in the log, kept
+  across epochs, at most `TRELLIS_SYNC_DELTA_MAX_KEYS`, expiring unused after four stale windows); then a push or sealed
+  batch under that node without the key gets `fallback: "node_key"` (nothing changed), a pull without it is served but
+  records nothing (no ack, no `seen`), and a claim without it neither makes the node known again nor resets its ack. This
+  works for several devices sharing one token (each has its own node and key). Residual: a node that is not bound (an
+  older client that sends no key, or the binding table full) can still be pushed as by any write-capable token of the
+  sync space, and a peer that binds an older client's node id first gets that client `fallback: "node_key"` on each push
+  (it then syncs by snapshot exchanges; nothing is lost). Tests: server/test/delta.test.js DS-23,
+  app/test/sync-delta-client.test.js DC-07.
 - **Device** (`js/sync-delta.js`, `TrellisDeltaSync.create(env).sync()`): pushes, applies the answer in log order through
   `Store.applyRemote` (origin `remote`: nothing is logged or uploaded again; planApply's rule for records and settings keys
   changed here meanwhile), acknowledges (the server's vector is kept, the op log is compacted up to the acknowledged `seq`),
@@ -641,8 +656,8 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   signature}, full: [coll/id]}}`.
 - **Fallbacks** to the snapshot exchange: the server's `fallback` `"epoch"` (a new device, or a new log: data.json written
   without a log entry, a restored backup), `"truncated"` (the server's log dropped entries the vector needs), `"gap"` (the
-  device's entries do not follow on from what the server applied), `"stale"` (dropped from the known nodes, see "Log
-  compaction"); and on the device: no epoch yet, clocks off, device meta `deltaSnap`, op-log entries the server never
+  device's entries do not follow on from what the server applied), `"stale"` (not a known node: dropped, evicted or never
+  known, see "Log compaction"), `"node_key"` (the node is bound to another key, see "Node ownership"); and on the device: no epoch yet, clocks off, device meta `deltaSnap`, op-log entries the server never
   acknowledged that the bounded log dropped (`oplogTrunc`, or sequence numbers that do not follow on), entries from before
   the delta step, a digest mismatch (divergence), `404` (an older server: remembered for an hour), `400` / `413` (a request
   the server refuses), `409` (an encrypted space: the snapshot path asks for the passphrase). The snapshot exchange is the

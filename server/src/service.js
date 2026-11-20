@@ -43,9 +43,9 @@ function createService(store, config, clock = () => new Date()) {
   /** PUT /v1/data: validate, merge into the stored copy, write atomically.
       An encrypted envelope (or a plain snapshot replacing an encrypted one) is stored as-is, never merged:
       it needs If-Match with the current etag once the namespace has data, so a client can't overwrite a copy it hasn't merged. */
-  async function putData(ns, incoming, { ifMatch = null, deltaAck = null, deltaVector = null } = {}) {
+  async function putData(ns, incoming, { ifMatch = null, deltaAck = null, deltaVector = null, deltaKey = null } = {}) {
     // ?delta=<node>:<seq> (a plain snapshot exchange of a delta device), ?vector=<…> (an encrypted one: the relay compacts)
-    const ack = enc => (enc ? delta.snapshotAck(deltaAck, deltaVector) : delta.snapshotAck(deltaAck, null));
+    const ack = enc => (enc ? delta.snapshotAck(deltaAck, deltaVector, deltaKey) : delta.snapshotAck(deltaAck, null, deltaKey));
     stripProtoKeys(incoming); // wave 11: no __proto__ / constructor / prototype keys reach the merge (src/security.js)
     const enc = isEncrypted(incoming);
     const err = enc ? (incoming && typeof incoming === "object" ? validateEnvelope(incoming, config.maxBody ? config.maxBody * 2 : undefined) : "snapshot must be a JSON object") : validateSnapshot(incoming, { maxItems: config.maxItems });

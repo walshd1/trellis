@@ -381,6 +381,39 @@ describe("POST /v1/delta: red team round 6", () => {
       await A.snapshot(); A.write("tasks", t1({ title: "back" })); const back = await A.sync(); assert.equal(back.json.ok, true); assert.equal(back.json.applied, 1);
     } finally { await h.close(); }
   });
+  test("DS-23 R6-01 a claim (PUT ?delta=<node>:<seq>) never moves the server's seq for a node; a node bound to its key cannot be pushed, acknowledged or revived by anyone else", async () => {
+    let T = Date.UTC(2026, 10, 20, 12); const h = await startApp({ TRELLIS_SYNC_DELTA_STALE_DAYS: "30" }, { clock: () => new Date(T) });
+    try {
+      const HUGE = 900000000000000; const KEY = "k".repeat(24) + "victim";
+      const ourKey = (D, k) => { const s0 = D.sync, p0 = D.post; D.post = (body, o) => p0(Object.assign({}, body, { key: k }), o); D.snapshotKeyed = async () => { const put = await h.api("PUT", "/v1/data?delta=" + D.node + ":" + D.seq + "&dk=" + k, { body: { format: "trellis-sync", version: 1, savedAt: T, tasks: {}, projects: {}, settings: {}, tombstones: {} } }); D.epoch = put.json.delta.epoch; D.vector = put.json.delta.vector; return put; }; return s0; };
+      const forge = async (node, seq, vector) => h.api("POST", "/v1/delta", { body: { v: 1, node, epoch: V.epoch, vector, entries: [{ id: H(T, node), at: T, node, seq, ops: [DL.opFor("tasks", "x" + seq, undefined, task("x" + seq, "forged"))] }] } });
+      // an unbound node (an older client: no key): the claim cannot hurt it
+      const U = device(h, "unbound23"); await U.snapshot(); U.write("tasks", task("u1", "one")); assert.equal((await U.sync()).json.applied, 1);
+      const cur = await h.api("GET", "/v1/data");
+      await h.api("PUT", "/v1/data?delta=unbound23:" + HUGE, { body: cur.json });
+      const lg = logOf(h).log; assert.equal(lg.seq.unbound23, 1, "the claim did not move the server's seq for the node");
+      U.write("tasks", task("u2", "two")); const up = await U.sync(); assert.equal(up.json.applied, 1, "the device's next push is applied"); assert.equal(up.json.vector.unbound23, 2);
+      assert.ok((await h.api("GET", "/v1/data")).json.tasks.u2);
+      // a bound node: pushes, acks and revivals under its id need its key
+      const V = device(h, "victim23"); ourKey(V, KEY); await V.snapshotKeyed(); V.write("tasks", task("v1", "one")); assert.equal((await V.sync()).json.applied, 1);
+      assert.ok(logOf(h).log.keys.victim23, "bound on first use");
+      await h.api("PUT", "/v1/data?delta=victim23:" + HUGE, { body: (await h.api("GET", "/v1/data")).json }); // no key
+      assert.equal((await forge("victim23", 2, { victim23: 1 })).json.fallback, "node_key", "a push without the key is refused");
+      assert.equal((await forge("victim23", HUGE + 1, { victim23: HUGE })).json.fallback, "node_key");
+      const ackBefore = clone(logOf(h).log.nodes.victim23.ack);
+      await h.api("POST", "/v1/delta", { body: { v: 1, node: "victim23", key: "z".repeat(32), epoch: V.epoch, vector: {}, ack: {} } }); // a pull with a wrong key changes nothing
+      assert.deepEqual(logOf(h).log.nodes.victim23.ack, ackBefore, "nor can anyone else acknowledge for it");
+      V.write("tasks", task("v2", "two")); const vp = await V.sync(); assert.equal(vp.json.applied, 1, "the victim's push is applied"); assert.equal(vp.json.vector.victim23, 2);
+      assert.equal(logOf(h).log.seq.victim23, 2);
+      // a stale bound node is not made known again by someone else's claim (it would skip the snapshot exchange it needs)
+      for (let d = 0; d < 5; d++) { T += 8 * 864e5; U.write("tasks", task("u3" + d, "x")); await U.sync(); }
+      assert.ok(!logOf(h).log.nodes.victim23, "dropped as stale");
+      await h.api("PUT", "/v1/data?delta=victim23:3", { body: (await h.api("GET", "/v1/data")).json });
+      assert.ok(!logOf(h).log.nodes.victim23, "a claim without its key does not revive it");
+      assert.equal((await V.sync()).json.fallback, "stale");
+      await V.snapshotKeyed(); assert.equal((await V.sync()).json.ok, true, "its own snapshot exchange does");
+    } finally { await h.close(); }
+  });
   test("DS-22 R6-02 past TRELLIS_SYNC_DELTA_MAX_LOG_NODES distinct nodes with entries the log starts a new epoch (devices fall back once and continue)", async () => {
     const h = await startApp({ TRELLIS_SYNC_DELTA_MAX_LOG_NODES: "3" });
     try {

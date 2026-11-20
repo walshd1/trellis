@@ -380,7 +380,7 @@ const TrellisSync = (() => {
     return kx.every(id => Object.prototype.hasOwnProperty.call(y, id) && JSON.stringify(x[id]) === JSON.stringify(y[id]));
   });
   const b64url = s => toB64(new TextEncoder().encode(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  async function runEncSnapshot({ client, local, vector = {}, force = false, node = null, now = Date.now(), since, codec = activeCodec, retries = 2 }) {
+  async function runEncSnapshot({ client, local, vector = {}, force = false, node = null, key = null, now = Date.now(), since, codec = activeCodec, retries = 2 }) {
     codec = codec || PLAIN;
     for (let attempt = 0; ; attempt++) {
       const { snapshot: remote, etag } = (await client.pull()) || {};
@@ -398,7 +398,7 @@ const TrellisSync = (() => {
       merged = Object.assign({}, merged, { deviceId: local.deviceId, deviceName: local.deviceName || "", savedAt: now });
       const body = JSON.parse(await codec.encode(JSON.stringify(merged), { deviceId: merged.deviceId, savedAt: now, vector: V }));
       let res;
-      try { res = await client.push(body, Object.assign(etag ? { ifMatch: etag } : {}, { query: "vector=" + b64url(JSON.stringify(V)) + (node && /^[0-9a-z]{1,16}$/.test(node) ? "&delta=" + node + ":0" : "") })); }
+      try { res = await client.push(body, Object.assign(etag ? { ifMatch: etag } : {}, { query: "vector=" + b64url(JSON.stringify(V)) + (node && /^[0-9a-z]{1,16}$/.test(node) ? "&delta=" + node + ":0" + (key && /^[A-Za-z0-9_-]{16,128}$/.test(key) ? "&dk=" + key : "") : "") })); }
       catch (e) { if (e && e.status === 412 && attempt < retries) continue; throw e; }
       if (codec.committed) codec.committed();
       return { merged, wrote: true, etag: res && res.etag, vector: V, delta: res && res.delta, stats };
@@ -835,13 +835,13 @@ async function _deltaSyncRun(p, id, cfg, client) {
     applyRemote: ops => { Store.withOrigin("remote", () => Store.applyRemote(ops)); try { headKey = null; scheduleRender(); } catch (e) { /* no view (tests) */ } },
     snapshot: async seq => {
       const local = buildSnapshot();
-      const r = await TrellisSync.runProvider(p, local, Object.assign({}, ctx, { deltaQuery: seq != null ? "delta=" + TrellisCrdt.node + ":" + seq : null }));
+      const r = await TrellisSync.runProvider(p, local, Object.assign({}, ctx, { deltaQuery: seq != null ? "delta=" + TrellisCrdt.node + ":" + seq + "&dk=" + TrellisDeltaSync.nodeKey(TS.meta, TrellisCrdt.node) : null }));
       Store.withOrigin("remote", () => applySnapshot(r.merged, local)); snap = r;
       return { delta: r.delta || null };
     },
     encSnapshot: async o => {
       const local = buildSnapshot();
-      const r = await TrellisSync.runEncSnapshot({ client, local, vector: o.vector, force: o.force, node: o.node, since: ctx.since, now: Date.now() });
+      const r = await TrellisSync.runEncSnapshot({ client, local, vector: o.vector, force: o.force, node: o.node, key: o.key, since: ctx.since, now: Date.now() });
       Store.withOrigin("remote", () => applySnapshot(r.merged, local)); snap = { stats: r.stats, devices: [] };
       return r;
     },

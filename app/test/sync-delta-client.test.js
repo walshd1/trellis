@@ -10,6 +10,8 @@
      DC-04 old clients (snapshot sync only) and new ones against a new server, new ones against an old server: all converge
      DC-05 settings keys travel by delta with their stamps; a key changed during the sync is not overwritten
      DC-06 idempotence on the wire: a lost answer (the push is resent) changes nothing
+     DC-07 red team R6-01: a peer that names another device's node (PUT ?delta=<victim>:<huge>, a forged push or ack under its
+           node id) neither suppresses that device's pushes nor forces it off delta sync
    Run: node app/test/sync-delta-client.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -53,7 +55,7 @@ function device(srv, name, opts = {}) {
   /** The snapshot exchange (the app's selfhosted-web provider + applySnapshot): PUT /v1/data?delta=..., then the merged copy. */
   D.snapshot = async seq => {
     const r = SM.buildSnapshotFrom(state(), m, Date.now()); Object.assign(m, r.meta); const local = r.snapshot;
-    const put = await D.srv.call("PUT", "/v1/data" + (seq != null && !D.old ? "?delta=" + crdt.node + ":" + seq : ""), local); D.wire.push(["PUT", JSON.stringify(local).length]);
+    const put = await D.srv.call("PUT", "/v1/data" + (seq != null && !D.old ? "?delta=" + crdt.node + ":" + seq + "&dk=" + DS.nodeKey(meta, crdt.node) : ""), local); D.wire.push(["PUT", JSON.stringify(local).length]);
     if (put.status !== 200) throw { status: put.status, message: JSON.stringify(put.json) };
     let merged = local;
     if (!put.json.upToDate) { const g = await D.srv.call("GET", "/v1/data"); D.wire.push(["GET", g.text.length]); merged = Object.assign({ projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, g.json); }
@@ -216,6 +218,30 @@ ok("DC-06 a lost answer: the push is resent and changes nothing on the server", 
     const r = await A.sync(); assert.strictEqual(r.mode, "delta"); assert.strictEqual(r.pushed, 0, "already applied");
     const after = (await srv.call("GET", "/v1/data")).json;
     assert.strictEqual(stable(after.tasks), stable(before.tasks)); assert.strictEqual((await A.crdt.oplog.read()).length, 0, "acknowledged now");
+  } finally { await srv.close(); }
+});
+
+ok("DC-07 R6-01: a forged ?delta=<victim>:<huge> and forged pushes under the victim's node id do not suppress its pushes or force it off delta", async () => {
+  const srv = await server();
+  try {
+    const A = device(srv, "A"), B = device(srv, "B");
+    A.put("tasks", { id: "a1", title: "first" }); await A.sync(); await B.sync(); await A.sync(); await B.sync();
+    let r = await A.sync(); assert.strictEqual(r.mode, "delta");
+    const node = A.crdt.node; const HUGE = 900000000000000;
+    // the attacker (same token, no node key) learned A's node id from the entries it pulled
+    const cur = (await srv.call("GET", "/v1/data")).json;
+    assert.strictEqual((await srv.call("PUT", "/v1/data?delta=" + node + ":" + HUGE, Object.assign({}, cur, { savedAt: Date.now() }))).status, 200);
+    const epoch = Object.values(A.m.deltaSync)[0].epoch;
+    const forged = { id: H.encode(Date.now(), 0, node), at: Date.now(), node, seq: HUGE + 1, ops: [require("../lib/sync-delta.js").opFor("tasks", "evil", undefined, { id: "evil", title: "forged" })] };
+    const fp = await srv.call("POST", "/v1/delta", { v: 1, node, epoch, vector: { [node]: HUGE }, entries: [forged], ack: { [node]: HUGE } });
+    assert.strictEqual(fp.json.fallback, "node_key", "a push under A's node without A's key is refused");
+    // A keeps syncing by delta: its next edit is applied and reaches B by delta
+    A.edit("tasks", "a1", t => { t.title = "second"; });
+    r = await A.sync(); assert.strictEqual(r.mode, "delta", "A stays on delta sync (" + (r.fallback || "") + ")"); assert.strictEqual(r.pushed, 1, "A's push is applied");
+    assert.strictEqual((await srv.call("GET", "/v1/data")).json.tasks.a1.title, "second");
+    r = await B.sync(); assert.strictEqual(r.mode, "delta"); assert.strictEqual(B.Store.get("tasks", "a1").title, "second");
+    r = await A.sync(); assert.strictEqual(r.mode, "delta"); assert.ok(r.digest, "digests agree");
+    assert.ok(!(await srv.call("GET", "/v1/data")).json.tasks.evil, "the forged entry was not applied");
   } finally { await srv.close(); }
 });
 

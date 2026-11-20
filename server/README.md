@@ -95,6 +95,7 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_DELTA_MAX_NODES` | 200 | Known delta nodes (devices) one sync space's log keeps. Past it (or past `_MAX_NODE_BYTES`) the least recently seen go and take the snapshot exchange when they come back (`fallback: "stale"`), as after `_STALE_DAYS`. A device becomes known only through its snapshot exchange (`PUT /v1/data?delta=`), never by a pull, and a token without the write scope never is one (red team R6-02). |
 | `TRELLIS_SYNC_DELTA_MAX_NODE_BYTES` | 256 KB | The same bound on the bytes the known nodes take in `delta.json` (each keeps the vector it acknowledged, trimmed to the nodes the log holds). |
 | `TRELLIS_SYNC_DELTA_MAX_LOG_NODES` | 1000 | Distinct nodes with entries or floors in one log. Past it the log starts a new epoch (every device takes the snapshot exchange once): floors cannot be forgotten without risking a missed change. |
+| `TRELLIS_SYNC_DELTA_MAX_KEYS` | 1000 | Node keys one sync space's log keeps: each delta device sends a secret of its own, bound to its node id on first use, so no other token or device can push, acknowledge or claim as it (red team R6-01). Past it new nodes stay unbound (an existing binding is never replaced); unused keys expire after four `_STALE_DAYS` windows (at least a year). |
 | `TRELLIS_SYNC_RELAY_MAX_BATCHES` | 2000 | Sealed batches the encrypted relay of an end-to-end encrypted sync space keeps. Past half of it (or of the byte bound) the devices are asked to compact (a fresh sealed snapshot with the vector it covers; the covered batches go); past it new batches get `507 relay_full` and the device compacts. |
 | `TRELLIS_SYNC_RELAY_MAX_BYTES` | 32 MB | The same bound in bytes. |
 | `TRELLIS_SYNC_MAX_MERGE_ITEMS` | 300000 | Per-item merge work one snapshot upload may need: the items and text lines of nested fields merged item by item (checklists, tags, notes, page bodies …), counted in the records both the stored and the uploaded copy hold. Past it the upload gets `413` (the merge runs on the event loop; at the default the worst case takes about 2.5 s). The 10,000-task benchmark library holds about 94,000 per copy. `0` turns the budget off. |
@@ -219,6 +220,13 @@ server has not acknowledged and gets back the changes it has not seen; nothing e
   as `PUT /v1/data`, on just those records and settings keys. `merged` returns records the device holds otherwise than the
   merged copy. Resending a push changes nothing (entries up to the server's `seq` for the node are skipped); entries that
   do not follow on get `fallback: "gap"`.
+- **Node ownership** (red team R6-01): a node's `seq` advances only through entries appended under it. `?delta=<node>:<seq>`
+  on the snapshot exchange is a claim (the node's `base`), used for that node's own next push only up to the vector the push
+  sends, so a claim naming another device's node changes nothing for it. Devices send a node key (`key` in the body, `?dk=`
+  on the snapshot exchange); its hash is bound to the node id on first use (`keys` in `delta.json`, kept across epochs,
+  `TRELLIS_SYNC_DELTA_MAX_KEYS`). A push or sealed batch under a bound node without its key gets `fallback: "node_key"`; a
+  pull without it changes nothing; a claim without it does not make the node known again. Nodes of older clients (no key)
+  stay unbound.
 - **Log**: `DATA_DIR/<ns>/delta.json`, written before `data.json`. Every write of the sync space is in it: a device's push
   under its node and sequence numbers, everything else (snapshot uploads of older apps, REST, MCP, CalDAV, capture,
   e-mail-in, webhooks) under node `_srv`. Its entries are the server's own patches (from its previous version of a record to

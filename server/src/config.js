@@ -72,6 +72,9 @@ function loadConfig(env = process.env) {
     deltaMaxNodes: int(env.TRELLIS_SYNC_DELTA_MAX_NODES, 200),
     deltaMaxNodeBytes: int(env.TRELLIS_SYNC_DELTA_MAX_NODE_BYTES, 256 * 1024),
     deltaMaxLogNodes: int(env.TRELLIS_SYNC_DELTA_MAX_LOG_NODES, 1000),
+    // red team R6-01: node keys (a device's secret, bound to its node id on first use) one log keeps; past it new nodes stay
+    // unbound (an existing binding is never taken over); unused ones expire after 4 x TRELLIS_SYNC_DELTA_STALE_DAYS (at least a year)
+    deltaMaxKeys: int(env.TRELLIS_SYNC_DELTA_MAX_KEYS, 1000),
     deltaStaleDays: env.TRELLIS_SYNC_DELTA_STALE_DAYS !== undefined && env.TRELLIS_SYNC_DELTA_STALE_DAYS !== "" && Number(env.TRELLIS_SYNC_DELTA_STALE_DAYS) >= 0 ? Number(env.TRELLIS_SYNC_DELTA_STALE_DAYS) : 90,
     // the encrypted relay of an end-to-end encrypted sync space (sealed batches the server stores by node and seq): past half
     // of either bound the devices are asked to compact (a fresh sealed snapshot), past it new batches are refused (507)
