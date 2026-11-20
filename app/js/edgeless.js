@@ -504,7 +504,7 @@ const Edgeless = (() => {
   function startEdit(id, o = {}) {
     if (!st || ro()) return; const e = st.els.get(id); if (!e) return; const t = R.types[e.type]; if (!t || !t.edit || e.locked) return;
     endEdit(true);
-    if (t.startEdit) { t.startEdit(e, o); return; }
+    if (t.startEdit) { draw(); t.startEdit(e, o); return; }
     const f = t.edit.field; const ta = document.createElement("textarea"); ta.className = "edg-edit"; ta.value = e[f] || ""; ta.setAttribute("aria-label", IT("editAria", "Edit text of {what}", { what: typeLabel(e) }));
     ta.maxLength = f === "title" ? M.MAX_TITLE : M.MAX_TEXT; ta.spellcheck = true;
     st.host.appendChild(ta);

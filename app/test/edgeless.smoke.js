@@ -315,6 +315,50 @@ function helpers(p, ctx, ok) {
     ok(L[2].x % 20 === 0 && L[2].y % 20 === 0, "with the grid on, moves snap to 20-unit steps (" + L[2].x + ", " + L[2].y + ")");
   });
 
+  await T("EDG-30", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+    // doc → edgeless: the page's text becomes a note, editable in place with the block editor; back to Page shows the edit
+    const id = await board("Plan", "# Goals\n\nShip the board");
+    let L = await els(id); const note = L.find(e => e.type === "note");
+    ok(note && note.doc === id, "switching a page with text to edgeless puts its body on the canvas as a note");
+    ok(await ev(() => /Goals/.test(document.querySelector(".edg-html .edg-note").textContent) && !!document.querySelector(".edg-html .edg-note h1")), "the note renders the page's Markdown (heading)");
+    await p.mouse.dblclick(...Object.values(await scr(note.x + 60, note.y + 80))); await wait(300);
+    ok(await ev(() => !!document.querySelector(".edg-note-ed [contenteditable=true]")), "double-click opens the block editor inside the note");
+    await p.keyboard.press("Control+End"); await p.keyboard.press("Enter"); await p.keyboard.type("Edited on the board"); await wait(200);
+    await key("Escape"); await wait(700);
+    ok(/Edited on the board/.test(await ev(id => { W9P.flush(); return AFP.get(id).body; }, id)), "the edit writes the page body");
+    await p.click("#viewBody .edg-top [data-act=edg-mode][data-v=doc]"); await wait(400);
+    ok(await ev(() => !document.querySelector("#viewBody .edg") && /Edited on the board/.test(document.querySelector("#viewBody .afp-doc").textContent)), "Page mode shows the same text");
+    ok(await ev(id => AFP.get(id).mode === "doc", id), "mode back to doc");
+    await p.click(`#viewBody [data-act="edg-mode"][data-v="edgeless"]`); await wait(400);
+    ok((await els(id)).filter(e => e.type === "note").length === 1, "switching again keeps the one note (no duplicate)");
+    // N adds a note of its own text
+    await key("n"); await p.mouse.click(1150, 700); await wait(300); await p.keyboard.type("Own note"); await key("Escape"); await wait(200);
+    L = await els(id); ok(L.some(e => e.type === "note" && e.md === "Own note"), "N adds a note with its own text");
+  });
+
+  await T("EDG-31", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+    // linked-doc cards and page notes; links from a doc to a board element open the board focused there
+    const other = await ev(() => AFP.create({ title: "Reading list", body: "Dune\n\nNeuromancer" }).id);
+    const id = await board("Board");
+    await p.click("#viewBody [data-act=edg-link]"); await p.fill("#edg-pq", "Reading");
+    await p.click(`#modalWrap [data-act=edg-link-add][data-v="${other}"][data-k=embed]`); await wait(300);
+    let L = await els(id); const card = L.find(e => e.type === "embed"); ok(card && card.doc === other, "a page added as a card");
+    ok(/Reading list/.test(await ev(() => document.querySelector(".edg-card").textContent)), "the card shows the page title and text");
+    await p.click("#viewBody [data-act=edg-link]"); await p.click(`#modalWrap [data-act=edg-link-add][data-v="${other}"][data-k=note]`); await wait(300);
+    ok((await els(id)).some(e => e.type === "note" && e.doc === other), "a page added as a note");
+    // copy a link to a frame and paste it into another page: a chip that opens the board focused on the frame
+    await key("f"); await drag({ x: 400, y: 600 }, { x: 700, y: 760 }); const fr = (await els(id)).find(e => e.type === "frame");
+    await ev(i => { Edgeless.state.sel = new Set([i]); Edgeless._.onSelect(); }, fr.id);
+    await p.click("#viewBody .edg-insp [data-act=edg-menu]"); await p.click("#viewBody .edg-menu [data-act=edg-copylink]");
+    const tok = await ev(() => Edgeless.state.lastLink); ok(new RegExp("^\\[\\[edgeless:" + id + "~" + fr.id + "\\|Frame 1\\]\\]$").test(tok), "Copy link to element: " + tok);
+    const doc = await ev(t => AFP.create({ title: "Notes", body: "See " + t }).id, tok);
+    await ev(d => go("page-" + d), doc); await wait(500);
+    ok(await ev(() => !!document.querySelector("#viewBody .edg-chip")), "the pasted link renders as a chip in the page");
+    await p.click("#viewBody .edg-chip"); await wait(500);
+    ok(await ev(([id, f]) => location.hash === "#page-" + id + "~" + f && !!Edgeless.state && Edgeless.state.sel.has(f), [id, fr.id]), "clicking it opens the board with the frame selected and in view");
+    ok(await ev(d => { W9P.flush(); return /\[\[edgeless:/.test(AFP.get(d).body); }, doc), "the page keeps the link token in its Markdown");
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n  ${fails.join("\n  ")}` : `\nedgeless.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);
