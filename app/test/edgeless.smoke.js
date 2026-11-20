@@ -359,6 +359,55 @@ function helpers(p, ctx, ok) {
     ok(await ev(d => { W9P.flush(); return /\[\[edgeless:/.test(AFP.get(d).body); }, doc), "the page keeps the link token in its Markdown");
   });
 
+  await T("EDG-40", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+    // mind maps built with the keyboard: Tab child, Enter sibling, collapse, layouts, styles, re-parent by drag, outline
+    const id = await board();
+    await key("m"); await p.mouse.click(500, 400); await wait(200);
+    let L = await els(id); const root = L.find(e => e.type === "mindmap"); ok(root && L.filter(e => e.type === "mmnode").length === 2, "M, click: a mind map with a centre and two topics");
+    await ev(r => { Edgeless.state.sel = new Set([r]); Edgeless._.onSelect(); }, root.id);
+    await key("Tab"); await p.keyboard.type("Gear"); await key("Enter");
+    await key("Enter"); await p.keyboard.type("Food"); await key("Enter");
+    await key("Tab"); await p.keyboard.type("Snacks"); await key("Tab"); await p.keyboard.type("Nuts"); await key("Enter");
+    L = await els(id); const by = t => L.find(e => e.text === t);
+    ok(by("Gear") && by("Gear").parent === root.id, "Tab on the centre adds a child (typed: Gear)");
+    ok(by("Food") && by("Food").parent === root.id && by("Food").ord > by("Gear").ord, "Enter adds a sibling after it (Food)");
+    ok(by("Snacks").parent === by("Food").id && by("Nuts").parent === by("Snacks").id, "Tab while typing commits and adds a child (Snacks → Nuts)");
+    const pos = await ev(() => { const s = Edgeless.state; return [...s.els.values()].filter(e => e.type === "mmnode").map(e => ({ t: e.text, g: s.geo.get(e.id) })); });
+    const g = t => pos.find(x => x.t === t).g; ok(g("Nuts").x > g("Snacks").x && g("Snacks").x > g("Food").x, "laid out to the right, level by level");
+    // arrows move between nodes; Ctrl+. collapses
+    await key("ArrowLeft"); await key("ArrowLeft"); ok((await st()).sel[0] === by("Food").id, "← goes to the parent");
+    await key("Control+."); L = await els(id); ok(L.find(e => e.text === "Food").collapsed === true, "Ctrl+. collapses a branch");
+    ok(await ev(n => !Edgeless.state.geo.has(n), by("Snacks").id), "its children are hidden");
+    await key("Control+."); ok(!(await els(id)).find(e => e.text === "Food").collapsed, "and expands it again");
+    // layouts and styles from the inspector
+    for (const lay of ["left", "balanced", "radial"]) {
+      await p.selectOption("#viewBody .edg-insp select[data-k=mm-layout]", lay);
+      ok((await els(id)).find(e => e.type === "mindmap").layout === lay, "layout: " + lay);
+    }
+    const sides = await ev(r => { const s = Edgeless.state; return [...s.els.values()].filter(e => e.type === "mmnode" && e.parent === r).map(e => Math.sign(s.geo.get(e.id).x - s.geo.get(r).x)); }, root.id);
+    ok(sides.includes(1) && sides.includes(-1), "radial / balanced use both sides");
+    await p.selectOption("#viewBody .edg-insp select[data-k=mm-layout]", "right");
+    await p.selectOption("#viewBody .edg-insp select[data-k=mm-style]", "1"); ok((await els(id)).find(e => e.type === "mindmap").ms === 1, "style: colourful");
+    // drag Nuts onto Gear: re-parented
+    const geo = await ev(() => { const s = Edgeless.state; const o = {}; s.els.forEach((e, i) => { if (s.geo.has(i)) o[e.text || i] = s.geo.get(i); }); return o; });
+    const c = q => scr(q.x + q.w / 2, q.y + q.h / 2);
+    await drag(await c(geo.Nuts), await c(geo.Gear), { steps: 10 });
+    L = await els(id); ok(L.find(e => e.text === "Nuts").parent === L.find(e => e.text === "Gear").id, "dragging a node onto another re-parents it");
+    // the whole map moves with its centre
+    const r0 = (await els(id)).find(e => e.type === "mindmap"); await drag(await c(geo[r0.text]), await scr(geo[r0.text].x + geo[r0.text].w / 2 + 40, geo[r0.text].y + geo[r0.text].h / 2));
+    const moved = await ev(() => { const s = Edgeless.state; const n = [...s.els.values()].find(e => e.text === "Gear"); return s.geo.get(n.id).x; }); ok(Math.round(moved - geo.Gear.x) === 40, "moving the centre moves the map");
+    // copy as outline, and a bulleted list pasted onto the board becomes a map
+    await ev(r => { Edgeless.state.sel = new Set([r]); Edgeless._.onSelect(); }, root.id);
+    await p.click("#viewBody .edg-insp [data-act=edg-mm-outline]"); const md = await ev(() => Edgeless.state.lastOutline);
+    ok(/^- Central topic\n  - Topic 1/.test(md) && /\n    - Nuts/.test(md), "Copy as outline gives a bulleted list:\n" + md);
+    await ev(() => { const dt = new DataTransfer(); dt.setData("text/plain", "- Trip\n  - Tent\n  - Stove\n    - Gas"); document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true })); });
+    await wait(200); L = await els(id); const trip = L.find(e => e.type === "mindmap" && e.text === "Trip");
+    ok(trip && L.filter(e => e.map === trip.id).length === 3, "a pasted bulleted list becomes a mind map");
+    // Delete on a node removes its branch; on the centre removes the map
+    await ev(r => { Edgeless.state.sel = new Set([r]); Edgeless._.onSelect(); }, trip.id); await key("Delete");
+    ok(!(await els(id)).some(e => e.map === trip.id || e.id === trip.id), "deleting the centre removes the whole map");
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n  ${fails.join("\n  ")}` : `\nedgeless.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);

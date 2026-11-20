@@ -740,7 +740,7 @@
       e.preventDefault(); e.stopImmediatePropagation(); if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
       if (rows.includes(target)) { S.kb = rows.indexOf(target); rows.forEach(r => r.classList.toggle("kb", r === target)); }
       target.focus();
-    } else if (inList && (e.key === "ArrowLeft" || (vim && e.key === "h")) && !ae.closest(".seg, [role=radiogroup], [role=tablist], [data-gbar], [data-afd-grid], [role=grid], .ProseMirror, [data-w9u-keys]")) { // Gantt bars and database grids use ←/→ themselves (js/ui-sp-vik.js, js/appflowy-db.js; wave 9)
+    } else if (inList && (e.key === "ArrowLeft" || (vim && e.key === "h")) && !ae.closest(".seg, [role=radiogroup], [role=tablist], [data-gbar], [data-afd-grid], [role=grid], .ProseMirror, [data-w9u-keys], [data-keys-own]")) { // Gantt bars and database grids use ←/→ themselves (js/ui-sp-vik.js, js/appflowy-db.js; wave 9)
       const n = $1("#side .nav.on") || $1("#side .nav"); if (!n) return; e.preventDefault(); e.stopImmediatePropagation(); n.focus();
     }
   }, true);
