@@ -32,7 +32,7 @@ const OBJECTS = [
   "SYNC_PROVIDERS", "PROP_TYPES",
   // pure modules
   "Engine", "Recur", "Zip", "Importers", "I18n", "I18nX", "TrellisStorage", "Store", "TSTORE", "TrellisSync", "SyncEnc", "TrellisSanitize",
-  "TrellisSyncMerge", "TrellisHLC", "TrellisCrdt", "TrellisCrdtFields",
+  "TrellisSyncMerge", "TrellisHLC", "TrellisCrdt", "TrellisCrdtFields", "TrellisEdgeless", "TrellisEdgelessGeom", "Edgeless",
   "W11Query", "W11Bib", "W11NCore", "W7Lunar", "Zettel", "Template",
   // feature modules and their test hooks
   "AFP", "AFE", "AFA", "AFDB", "AppflowyPages", "ZK", "SP", "SPX", "POMO", "OrgWs", "OrgX", "OrgPlugins", "GX", "GXUI", "IOX", "IOXUI",

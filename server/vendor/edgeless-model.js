@@ -187,6 +187,12 @@ const TrellisEdgeless = (() => {
   function keyBetween(a, b) {
     a = a && DIGITS_RE.test(a) ? a : ""; let hi = b && DIGITS_RE.test(b) ? b : null;
     if (hi !== null && a >= hi) hi = null; // bad bounds: go above a
+    if (hi === null) {
+      // after a: the first digit below "z" goes up by one and the rest is dropped (keys grow by one character only every
+      // 30 or so appends); all "z": one more digit
+      for (let i = 0; i < a.length; i++) if (di(a[i]) < 61) return a.slice(0, i) + DIG[di(a[i]) + 1];
+      return a + "V";
+    }
     let out = "";
     for (let i = 0; i < 2100; i++) {
       const da = i < a.length ? di(a[i]) : 0;

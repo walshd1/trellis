@@ -517,6 +517,53 @@ function helpers(p, ctx, ok) {
     ok(/Auswählen \(V\)/.test(labels) && /Radierer \(E\)/.test(labels) && /Haftnotiz/.test(labels), "German tool labels: " + labels);
   }, { width: 400, height: 820, dark: true, touch: true });
 
+  await T("EDG-90", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+    // persistence across a reload: elements, the mode and the open board come back
+    const id = await board("Persist");
+    await key("s"); await box(100, 250, 250, 350); await key("Enter"); await p.keyboard.type("Kept"); await key("Escape");
+    await key("p"); await drag(await scr(300, 300), await scr(450, 380));
+    await key("m"); await p.mouse.click(900, 650); await wait(200);
+    const before = (await els(id)).map(e => e.id).sort();
+    await wait(800); await p.reload(); await ready(p); await ev(id => go("page-" + id), id); await wait(500);
+    const after = (await els(id)).map(e => e.id).sort();
+    ok(before.length === 5 && JSON.stringify(before) === JSON.stringify(after), "all five elements (shape, stroke, mind map) survive a reload");
+    ok(await ev(() => !!document.querySelector("#viewBody .edg") && [...document.querySelectorAll(".edg-layer tspan")].some(t => t.textContent === "Kept")), "the page reopens as a board, drawn");
+    ok(await ev(id => AFP.get(id).mode === "edgeless", id), "the mode is kept");
+  });
+
+  await T("EDG-PERF", async ({ p, ok, ev, wait, board }) => {
+    // a 1,000-element board: full draw time, and frame intervals while panning and zooming with the wheel
+    await board("Big");
+    const drawMs = await ev(() => {
+      const R = Edgeless._; const els = []; const kinds = ["rect", "rounded", "ellipse", "triangle", "diamond"];
+      for (let i = 0; i < 1000; i++) {
+        const x = (i % 40) * 140, y = Math.floor(i / 40) * 110; const id = "p" + i;
+        if (i % 10 === 9) els.push({ id, type: "stroke", x, y, w: 100, h: 60, pts: Array.from({ length: 40 }, (_, k) => (k % 2 ? 30 + Math.sin(k) * 25 : k * 2.5)), style: { stroke: "blue", sw: 3 } });
+        else if (i % 10 === 8 && i > 0) els.push({ id, type: "connector", from: { id: "p" + (i - 1) }, to: { id: "p" + (i - 2) }, mode: "elbow", ea: "arrow", x: 0, y: 0, w: 0, h: 0 });
+        else if (i % 10 === 5) els.push({ id, type: "sticky", x, y, w: 100, h: 80, text: "Sticky " + i, style: { fill: "yellow" } });
+        else els.push({ id, type: "shape", kind: kinds[i % 5], x, y, w: 110, h: 80, text: "Node " + i, style: { fill: "white", stroke: "black", sw: 2 } });
+      }
+      R.add(els, { select: false, label: "perf" }); R.fitAll();
+      const t0 = performance.now(); R.st.nodes.forEach(n => { n.sig = null; }); R.draw(); return performance.now() - t0;
+    });
+    const nEls = await ev(() => Edgeless.state.els.size); ok(nEls === 1000, "1,000 elements on the board (" + nEls + ")");
+    const rec = async fn => {
+      await ev(() => { window.__fr = []; let last = 0; const loop = t => { if (last) window.__fr.push(t - last); last = t; if (window.__run) requestAnimationFrame(loop); }; window.__run = true; requestAnimationFrame(loop); });
+      await fn(); const fr = await ev(() => { window.__run = false; return window.__fr.slice(1); });
+      const so = fr.slice().sort((a, b) => a - b); return { n: fr.length, avg: fr.reduce((a, b) => a + b, 0) / fr.length, p50: so[so.length >> 1], p95: so[Math.floor(so.length * 0.95)] };
+    };
+    await p.mouse.move(640, 430);
+    const pan = await rec(async () => { for (let i = 0; i < 60; i++) { await p.mouse.wheel(i % 2 ? 7 : -7, 9); await p.waitForTimeout(16); } });
+    const zoom = await rec(async () => { await p.keyboard.down("Control"); for (let i = 0; i < 30; i++) { await p.mouse.wheel(0, i < 15 ? -20 : 20); await p.waitForTimeout(16); } await p.keyboard.up("Control"); });
+    const setViewMs = await ev(() => { const R = Edgeless._; const t = performance.now(); for (let i = 0; i < 100; i++) R.setView({ s: R.st.view.s, tx: R.st.view.tx + 1, ty: R.st.view.ty }); return (performance.now() - t) / 100; });
+    const f = x => `avg ${x.avg.toFixed(1)} / p50 ${x.p50.toFixed(1)} / p95 ${x.p95.toFixed(1)} ms over ${x.n} frames`;
+    console.log(`    perf (1,000 elements): full draw ${drawMs.toFixed(1)} ms; wheel pan ${f(pan)}; Ctrl+wheel zoom ${f(zoom)}; setView ${setViewMs.toFixed(3)} ms`);
+    ok(drawMs < 1500, "a full draw of 1,000 elements takes " + drawMs.toFixed(0) + " ms");
+    ok(pan.avg < 25 && pan.p50 < 20, `panning keeps the frame rate: ${f(pan)}`);
+    ok(zoom.avg < 40 && zoom.p50 < 20, `zooming stays smooth: ${f(zoom)}`);
+    ok(setViewMs < 4, "one pan step costs " + setViewMs.toFixed(2) + " ms of script (one transform, no re-render)");
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n  ${fails.join("\n  ")}` : `\nedgeless.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);

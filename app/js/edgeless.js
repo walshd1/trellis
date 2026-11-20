@@ -139,11 +139,15 @@ const Edgeless = (() => {
     const pat = $q("pattern", st.svg); const g = 20 * v.s; const show = st.grid || g >= 8;
     pat.setAttribute("width", f2(g)); pat.setAttribute("height", f2(g)); pat.setAttribute("x", f2(v.tx % g)); pat.setAttribute("y", f2(v.ty % g));
     st.host.classList.toggle("edg-nogrid", !show); st.host.classList.toggle("edg-gridon", st.grid);
+    st.host.classList.toggle("edg-tiny", v.s < 0.3); // text under ~5 px is not drawn (unreadable, and the costliest to raster)
     const z = $q(".edg-zpct", st.host); if (z) z.textContent = Math.round(v.s * 100) + "%";
     drawUI(); miniSoon(); saveViewSoon();
   }
   const setView = v => { st.view = { tx: v.tx, ty: v.ty, s: Math.max(MIN_S, Math.min(MAX_S, v.s)) }; applyView(); };
-  function zoomBy(f, sx, sy) { const s = Math.max(MIN_S, Math.min(MAX_S, st.view.s * f)); setView(G.zoomAt(st.view, s, sx == null ? vw() / 2 : sx, sy == null ? vh() / 2 : sy)); }
+  /* While the scale changes (wheel or pinch zoom), text and shapes render for speed; full quality 160 ms after the last step. */
+  let zoomT = null;
+  const zooming = () => { st.host.classList.add("edg-zooming"); clearTimeout(zoomT); zoomT = setTimeout(() => { if (st) st.host.classList.remove("edg-zooming"); }, 160); };
+  function zoomBy(f, sx, sy) { const s = Math.max(MIN_S, Math.min(MAX_S, st.view.s * f)); zooming(); setView(G.zoomAt(st.view, s, sx == null ? vw() / 2 : sx, sy == null ? vh() / 2 : sy)); }
   function contentBox(ids) { const bs = (ids || [...st.els.keys()]).map(id => bboxOf(id)).filter(Boolean); return G.union(bs); }
   function fitBox(b, max = 2) { if (!b) return; setView(G.fit(b, vw(), vh(), Math.min(80, vw() / 8), MIN_S, max)); }
   const fitAll = () => { st.geo = resolve(); const b = contentBox(); if (b) fitBox(b); else setView({ tx: 80, ty: 80, s: 1 }); };
@@ -462,8 +466,10 @@ const Edgeless = (() => {
   function add(els, o = {}) {
     if (ro()) return [];
     if (st.els.size + els.length > M.MAX_ELEMENTS) { toast(IT("full", "This board holds at most {n} elements.", { n: M.MAX_ELEMENTS })); return []; }
-    let z = topZ(); const out = [];
-    els.forEach(e => { if (!e.z || o.restack !== false) { z = M.keyBetween(z, null); e.z = z; } if (M.validateElement(e)) { console.warn("edgeless: invalid element", M.validateElement(e), e); return; } st.els.set(e.id, e); out.push(e); });
+    // new elements go on top, in order: one key above the board, then short evenly spaced keys under it
+    let top = topZ(); if (top.length > M.MAX_KEY - 10) { renumber(); top = topZ(); }
+    const pre = M.keyBetween(top, null); const ks = M.spread(els.length); const out = []; let i = 0;
+    els.forEach(e => { if (!e.z || o.restack !== false) e.z = els.length === 1 ? pre : pre + ks[i++]; if (M.validateElement(e)) { console.warn("edgeless: invalid element", M.validateElement(e), e); return; } st.els.set(e.id, e); out.push(e); });
     if (o.select !== false) { st.sel = new Set(out.filter(e => e.type !== "mmnode" || out.length === 1).map(e => e.id)); }
     if (o.commit !== false) commit(o.label || "add");
     onSelect(); drawSoon();
@@ -942,6 +948,8 @@ ${[":root[data-theme=dark] .edg:not(.edg-light)", ".edg.edg-dark"].join(",")}{--
 .edg-svg *{pointer-events:none}
 .edg-dot{fill:var(--edg-dot)} .edg-nogrid .edg-gridr{display:none} .edg-gridon .edg-dot{fill:color-mix(in srgb,var(--fg) 30%,transparent)}
 .edg-erasing{opacity:.25}
+.edg-zooming .edg-layer{text-rendering:optimizeSpeed;shape-rendering:optimizeSpeed}
+.edg-tiny .edg-layer text{display:none}
 .edg-sel{fill:none;stroke:var(--edg-ui);stroke-width:1.5} .edg-sel-lock{stroke-dasharray:4 3}
 .edg-selbox{fill:none;stroke:var(--edg-ui);stroke-width:1;stroke-dasharray:5 4}
 .edg-hd{fill:var(--surface);stroke:var(--edg-ui);stroke-width:1.5} .edg-rot{fill:var(--edg-ui)}
