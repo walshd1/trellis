@@ -421,7 +421,7 @@ const PROP_TYPES = {};
   /* ================================================================ drawer: the task's properties */
   DRAWER_SECTIONS.push(t => {
     if (!t || t.deletedAt) return ""; const p = projOf(t); if (!p) return "";
-    const fs = fieldsOf(p); const ro = p.status === "archived";
+    const fs = fieldsOf(p).filter(f => !W.fieldVisible || W.fieldVisible(t, f)); const ro = p.status === "archived"; // js/plane-types.js: each work-item type shows its own properties
     const head = `<div class="section-t afd-dhead"><span>${esc(IT("props", "Properties"))}</span>${ro ? "" : `<button class="btn sm" data-act="afd-pm-open" data-v="${esc(p.id)}">${ic("edit")}${esc(fs.length ? IT("editProps", "Edit properties") : IT("addProp", "Add a property"))}</button>`}</div>`;
     if (!fs.length) return `<div class="afd-drawer">${head}</div>`;
     return `<div class="afd-drawer">${head}<div class="afd-dprops">${fs.map(f => `<div class="afd-dprop"><span class="afd-dlab" title="${esc(typeLabel(f.type))}"><span class="afd-ficon" aria-hidden="true">${esc(f.icon || typeOf(f).icon || "")}</span>${esc(f.name)}</span><div class="afd-dval">${ro ? typeOf(f).render(t, f) : editorHTML(t, f)}</div></div>`).join("")}</div></div>`;

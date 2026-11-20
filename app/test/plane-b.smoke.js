@@ -125,6 +125,48 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
     ok(await ev(() => /State of the highlighted item/.test(document.getElementById("modalWrap").textContent)), "the sheet lists the Plane keys");
   });
 
+  /* ---------------- group 7: work-item types, epics, initiatives ---------------- */
+  await T("PLB-70", async ({ p, ev, wait, ok, go }) => { // types with their own properties and icon
+    const s = await ev(SEED);
+    await ev(pid => { const pj = S.projects[pid]; pj.fields = [{ id: "fSev", name: "Severity", type: "text" }, { id: "fPts", name: "Story value", type: "number" }]; saveProject(pj); go("project-" + pid); }, s.pid); await wait(300);
+    await p.click('#view [data-act="pl-ps"]'); await wait(300);
+    await p.check('#modalWrap [data-act-change="plt-on"]'); await wait(250);
+    await p.click('#modalWrap [data-form="plt-add"] [name="name"]'); await p.keyboard.type("Bug"); await p.keyboard.press("Enter"); await wait(250);
+    const bug = await ev(pid => S.projects[pid].itemTypes.find(x => x.name === "Bug"), s.pid);
+    ok(bug && bug.icon, "a Bug type with an icon: " + JSON.stringify(bug));
+    await p.uncheck(`#modalWrap [data-plt="${bug.id}"] [data-f="fPts"]`); await wait(250);
+    ok(await ev(([pid, id]) => JSON.stringify(S.projects[pid].itemTypes.find(x => x.id === id).fields) === '["fSev"]', [s.pid, bug.id]), "the Bug type keeps only Severity");
+    await p.click('#modalWrap [data-act="close-modal"]'); await wait(150);
+    await openTask(p, ev, wait, s.a);
+    await p.selectOption("#plt-d-type", bug.id); await wait(300);
+    const props = await ev(() => [...document.querySelectorAll("#drawer .afd-dprop .afd-dlab")].map(x => x.lastChild.textContent.trim()));
+    ok(props.join() === "Severity", "a Bug shows its own properties: " + props.join());
+    await p.selectOption("#plt-d-type", ""); await wait(300);
+    ok(await ev(() => document.querySelectorAll("#drawer .afd-dprop").length === 2), "without a type every property shows");
+    await p.selectOption("#plt-d-type", bug.id); await wait(200); await ev(() => closeDrawer());
+    await go("project-" + s.pid);
+    ok(await ev(id => /Bug/.test(document.querySelector(`#viewBody .row[data-id="${id}"]`).textContent), s.a), "the row shows the type");
+    ok(await ev(() => { const c = compileFilter("type = Bug"); return Object.values(S.tasks).filter(c.test).map(t => t.title).join(); }) === "Signup API", "filter by type");
+  });
+
+  await T("PLB-71", async ({ p, ev, wait, ok, go }) => { // epics with roll-up progress; initiatives
+    const s = await ev(SEED);
+    await openTask(p, ev, wait, s.a);
+    await p.selectOption("#plt-d-type", "epic"); await wait(300);
+    await ev(([a, b, c]) => { relateTasks(a, b, "subtask"); relateTasks(b, c, "subtask"); completeTask(c); }, [s.a, s.b, s.c]); await wait(300);
+    ok(await ev(id => /1 of 2 done/.test(document.querySelector("#drawer .plt-epic").textContent), s.a), "the epic's progress rolls up from its sub-items at every level");
+    await ev(() => closeDrawer()); await go("epics");
+    ok(await ev(() => /Signup API/.test(document.querySelector("#viewBody").textContent) && !!document.querySelector("#viewBody .plt-prog")), "the Epics page lists it with progress");
+    await go("initiatives");
+    await p.click('#view [data-act="plt-init-new"]'); await wait(250);
+    await p.fill('#modalWrap [name="name"]', "Launch v2");
+    await p.check(`#modalWrap [name="ep"][value="${s.a}"]`); await p.selectOption('#modalWrap [name="status"]', "active");
+    await p.click("#modalWrap button.primary"); await wait(350);
+    ok(await ev(() => /^initiative-/.test(S.route) && /1 of 2 done/.test(document.querySelector("#viewBody").textContent)), "an initiative rolls up its epics' progress");
+    await p.selectOption('#viewBody [data-act-change="plt-init-status"]', "completed"); await wait(250);
+    ok(await ev(() => S.settings.initiatives[0].status === "completed"), "and has a status");
+  });
+
   await browser.close();
   console.log(`\n${n} checks, ${fails.length} failed`);
   if (fails.length) { fails.forEach(f => console.log("FAIL " + f)); process.exit(1); }

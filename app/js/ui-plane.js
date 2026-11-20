@@ -309,7 +309,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     p.states = P.defaultStates(newId); saveProject(p);
     projectTasks(p.id).forEach(t => { const before = t.state; reconcileTask(t); if (t.state !== before) baseSaveTask(t); });
   }
-  Object.assign(P, { setTaskState, enableStates, projectStates }); // js/plane-views.js and js/plane-items.js (state columns, board drags, bulk edit)
+  Object.assign(P, { setTaskState, enableStates, projectStates, psRefresh: () => psRefresh() }); // js/plane-views.js and js/plane-items.js (state columns, board drags, bulk edit)
 
   /* ---------- 5. project settings (States, Estimates, Automations) ---------- */
   function statesHTML(p) {
@@ -350,7 +350,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     return `${sel("archiveMonths", I7s("Archive done tasks not updated for"))}${sel("closeMonths", I7s("Close open tasks not updated for"))}<p class="muted pl-small">${esc(I7s("Closing cancels the task. Tasks in a current cycle, or in a module whose target date is still ahead, are left alone. Changes are logged as made by automation."))}</p>`;
   }
   function psHTML(p) {
-    return `<div class="pl-ps" data-pid="${p.id}"><section><h3>${esc(I7s("States"))}</h3>${statesHTML(p)}</section><section><h3>${esc(I7s("Estimates"))}</h3>${estimatesHTML(p)}</section><section><h3>${esc(I7s("Automations"))}</h3>${automationHTML(p)}</section></div>`;
+    return `<div class="pl-ps" data-pid="${p.id}"><section><h3>${esc(I7s("States"))}</h3>${statesHTML(p)}</section><section><h3>${esc(I7s("Estimates"))}</h3>${estimatesHTML(p)}</section><section><h3>${esc(I7s("Automations"))}</h3>${automationHTML(p)}</section>${(P.psSections || []).map(f => f(p)).join("")}</div>`; // js/plane-types.js, js/plane-home.js
   }
   function planeProjectSettings(pid) {
     const p = S.projects[pid]; if (!p) return;
