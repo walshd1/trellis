@@ -56,7 +56,7 @@
 const TrellisCrdtFields = (() => {
   /** Array fields merged per item and text fields merged per block, by collection. */
   const FIELDS = {
-    tasks: { steps: "id", reminders: "id", attachments: "id", comments: "id", links: "id", relations: "set", tags: "set", contexts: "set", activity: "log", notes: "text" },
+    tasks: { steps: "id", reminders: "id", attachments: "id", comments: "id", links: "id", relations: "set", tags: "set", contexts: "set", assignees: "set", activity: "log", notes: "text" },
     projects: { sections: "id", views: "id", bookmarks: "id", comments: "id", links: "id", attachments: "id", fields: "id", states: "id", tags: "set", contexts: "set", notes: "text" },
     pages: { attachments: "id", body: "text", edgeless: "id" },
   };

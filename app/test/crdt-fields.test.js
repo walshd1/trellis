@@ -72,6 +72,21 @@ ok("CF-02 concurrent add and delete: an edit (or add) the remover never saw wins
   assert.deepStrictEqual(texts(A.get("tasks", "t").steps), ["three", "four"]);
 });
 
+ok("PLB-60 assignees are a set merged per name: two devices adding different people keep both; the legacy field follows the first", () => {
+  reset(); const A = device("A"), B = device("B");
+  const PLW = require("../js/plane-items.js");
+  A.edit("tasks", "t", t => { Object.assign(t, PLW.assigneeFields(["Priya"])); }); A.sync(); B.sync();
+  A.edit("tasks", "t", t => { Object.assign(t, PLW.assigneeFields(PLW.assigneesOf(t).concat("Sam"))); });
+  B.edit("tasks", "t", t => { Object.assign(t, PLW.assigneeFields(PLW.assigneesOf(t).concat("Ana"))); });
+  A.sync(); B.sync(); A.sync();
+  for (const D of [A, B]) assert.deepStrictEqual(D.get("tasks", "t").assignees.slice().sort(), ["Ana", "Priya", "Sam"], D.name);
+  assert.deepStrictEqual(A.get("tasks", "t").assignees, B.get("tasks", "t").assignees);
+  // an older client that only knows "assignee" replaces the first person; the set reads that back
+  assert.deepStrictEqual(PLW.assigneesOf({ assignees: ["Priya", "Sam"], assignee: "Lee" }), ["Lee", "Sam"]);
+  assert.deepStrictEqual(PLW.assigneesOf({ assignees: ["Priya", "Sam"], assignee: "" }), ["Sam"]);
+  assert.deepStrictEqual(PLW.assigneesOf({ assignee: "Priya" }), ["Priya"], "migration: the single person becomes the set");
+});
+
 ok("CF-03 tags are an add-wins set: concurrent adds both stay, a concurrent re-add of a removed tag wins", () => {
   reset(); const A = device("A"), B = device("B");
   A.edit("tasks", "t", t => { t.tags = ["home", "errand"]; }); A.sync(); B.sync();

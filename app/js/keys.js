@@ -5,8 +5,8 @@
    shortcut lists (see docs/BENCH-CLOSED.md, docs/BENCH-SUPERPROD.md, docs/BENCH-VIKUNJA.md); browser-reserved keys
    (Ctrl+N/T/W/1–9) are replaced by Alt variants and noted in the help sheet. */
 "use strict";
-const KEY_PRESET_IDS = ["standard", "vim", "emacs", "todoist", "things", "superprod", "vikunja"];
-const KEY_PRESET_LABELS = { standard: "Standard (Mindwtr)", vim: "Vim", emacs: "Emacs", todoist: "Todoist", things: "Things", superprod: "Super Productivity", vikunja: "Vikunja" };
+const KEY_PRESET_IDS = ["standard", "vim", "emacs", "todoist", "things", "superprod", "vikunja", "plane"];
+const KEY_PRESET_LABELS = { standard: "Standard (Mindwtr)", vim: "Vim", emacs: "Emacs", todoist: "Todoist", things: "Things", superprod: "Super Productivity", vikunja: "Vikunja", plane: "Plane" };
 const KP = (() => {
   const typing = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable || !!(el.closest && el.closest("[data-keys-own]"))); // [data-keys-own]: a widget with its own keys (js/edgeless.js)
   const cur = () => (typeof kbTask === "function" ? kbTask() : null) || (S.openId ? S.tasks[S.openId] : null);
@@ -119,6 +119,16 @@ const KP = (() => {
       },
       help: [["Ctrl+K", "Search and quick actions"], ["Ctrl+E", "Toggle the menu"], ["g o / g u / g p / g a", "Overview / Upcoming / Projects / Labels"], ["g l / g t / g k / g g", "Project view: List / Table / Kanban / Gantt"], ["j / k, Enter", "Move, open"], ["t", "Done / undone"], ["Shift+T", "Done and close the task"], ["a", "Assign"], ["l", "Labels"], ["d", "Due date"], ["Alt+R or Shift+R", "Reminders"], ["e", "Description"], ["p", "Priority"], ["c", "Colour"], ["f", "Attachment or link"], ["r", "Related tasks"], ["m", "Move to project"], ["s", "Favourite"], ["u", "Open the task's project"], [". / . . / . . .", "Copy identifier / + title / + link"], ["Ctrl+.", "Copy the task link"], ["Delete / Backspace", "Delete"]],
     },
+  };
+    // Plane: single-key property pickers on the highlighted item (S state, P priority, A assignees, L labels, D due, M module, Y cycle, E estimate); C creates
+  P.plane = {
+      chords: { i: () => go("inbox"), n: () => go("next"), c: () => go("cycles"), m: () => go("modules"), a: () => go("analytics"), h: () => go(S.settings.homeRoute || "focus") },
+      keys: {
+        c: qa, s: () => field(cur(), "#pl-d-state"), p: () => field(cur(), prio), a: () => field(cur(), "#plx-asg-add", "#d-assignee"), l: () => field(cur(), "#d-newtag"), d: () => field(cur(), "#d-due"),
+        m: () => field(cur(), "#pl-d-mod"), y: () => field(cur(), "#pl-d-cycle"), e: () => field(cur(), "#pl-d-pts"), x: () => { const t = cur(); if (!t) return false; togglePick(t.id); },
+        Delete: () => del(cur()), Backspace: () => del(cur()), ".": () => dotCopy(cur()),
+      },
+      help: [["C", "Create a work item"], ["Ctrl/Cmd+K", "Command palette"], ["Ctrl/Cmd+/", "This list"], ["j / k, Enter", "Move, open"], ["S", "State of the highlighted item"], ["P", "Priority"], ["A", "Assignees"], ["L", "Labels"], ["D", "Due date"], ["M / Y / E", "Module / cycle / estimate"], ["X", "Select"], ["g c / g m / g a", "Cycles / Modules / Analytics"], ["Delete", "Delete"]],
   };
   ["todoist", "vikunja"].forEach(id => Object.assign(P[id].chords, Object.assign({ i: () => go("inbox"), n: () => go("next") }, id === "vikunja" ? { f: () => go("focus") } : {}), P[id].chords));
   let gAt = 0;

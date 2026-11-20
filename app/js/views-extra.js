@@ -145,7 +145,7 @@
   function applyVx(list, scope) {
     if (!scope || !activeFilterCount(scope)) return list;
     const f = filterState(scope); let out = applyNextFilters(list, f);
-    if (f.assignee) out = out.filter(t => (t.assignee || "").toLowerCase() === f.assignee.toLowerCase());
+    if (f.assignee) out = out.filter(t => [].concat(t.assignees || [], t.assignee || []).some(n => String(n).toLowerCase() === f.assignee.toLowerCase()));
     return out;
   }
   W.applyVx = applyVx;

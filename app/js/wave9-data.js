@@ -624,7 +624,7 @@ var t=window.trellis;t.tasks.addMany=function(l){return c("tasks.addMany",[l])};
   function assignedToMe(t) {
     if (!live(t) || !isOpen(t)) return false;
     const r = plRef(t); if (r && r.mine !== false && !r.unassigned) return true;
-    const me = myName(); return !!(me && String(t.assignee || "").trim().toLowerCase() === me);
+    const me = myName(); return !!me && [].concat(t.assignees || [], t.assignee || []).some(n => String(n).trim().toLowerCase() === me); // several assignees (js/plane-items.js)
   }
   W.assignedToMe = assignedToMe;
   if (typeof SMART_NAV_ALL !== "undefined" && Array.isArray(SMART_NAV_ALL) && !SMART_NAV_ALL.includes("assigned")) SMART_NAV_ALL.push("assigned");

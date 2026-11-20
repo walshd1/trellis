@@ -468,7 +468,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   W.people = people;
   const pend = { mention: null, voice: null };
   function mentionHTML(text, names) {
-    let h = esc(text); if (!names || !names.length) return h;
+    let h = mdFallback(text); if (!names || !names.length) return h; // comments render as Markdown (Plane gap 6)
     names.slice().sort((a, b) => b.length - a.length).forEach(n => { const re = new RegExp("(^|[^\\w@&])@(" + esc(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(?![\\w])", "gi"); h = h.replace(re, (m, a, b) => `${a}<span class="w5b-mention">@${b}</span>`); });
     return h;
   }
