@@ -22,7 +22,8 @@ App root: `app/` in the repository (`app/index.html` is the page: the claude.ai 
   start the sync server from `server/`). `node scripts/run-tests.js [--unit|--smoke] [--match=<regex>] [--shard=K/N]`.
 - Plain modern JS (ES2022). Runtime libraries: only the three CDN ones above; the server (`server/`) has no
   dependencies and vendors `engine.js`, `recur.js`, `parse.js`, `sync.js`, `integrations-extra.js`, `wave5-big.js` and
-  `wave10-int.js` and `wave12-sources.js` (ClickUp, Trello, Nextcloud Deck sources) by file name (`server/scripts/vendor.js`; CI fails when `server/vendor/` is stale, so re-run
+  `wave10-int.js` and `wave12-sources.js` (ClickUp, Trello, Nextcloud Deck sources), plus `lib/docmodel.js` and `lib/odf.js` (the
+  package sanitiser and ZIP writer behind `POST /v1/convert`), by file name (`server/scripts/vendor.js`; CI fails when `server/vendor/` is stale, so re-run
   `node scripts/vendor.js ../app` in `server/` after changing one of them).
 - Guardrails (refactor step 0): `node scripts/arch-metrics.js` counts global-function overrides, `wrapGlobal` calls,
   direct `S` writes, `typeof` guards and `window.X =`; `test/arch.test.js` fails when a count rises above

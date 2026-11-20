@@ -245,11 +245,14 @@ const OfficeExport = (() => {
     openModal(`<h2>${esc(IT("title", "Export “{name}”", { name: titleOf(s) }))}</h2><p class="sub">${esc(IT("sub", "Choose a format. OpenDocument files open in LibreOffice, Microsoft Office, Google Docs and Apple's apps."))}</p>`
       + `<div class="stack xo-menu">${fmts.map(btn).join("")}</div><div class="stack xo-menu xo-lo" data-xo-lo hidden></div>`
       + `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
-    const kinds = [...new Set(fmts.map(f => ({ odt: "odt", docx: "odt", odp: "odp", ods: "ods", xlsx: "ods" })[f[0]]))];
+    // LibreOffice targets come from the document first, then the slides, then the sheets: a project's "PDF via LibreOffice" is
+    // its document, not its spreadsheet
+    const have = new Set(fmts.map(f => ({ odt: "odt", docx: "odt", odp: "odp", ods: "ods", xlsx: "ods" })[f[0]]));
+    const kinds = ["odt", "odp", "ods"].filter(k => have.has(k));
     converter().then(c => {
       const box = document.querySelector("#modalWrap [data-xo-lo]"); if (!c || !box || !box.isConnected) return;
       const items = []; kinds.forEach(k => (LO_TARGETS[k] || []).forEach(([to, key, fb]) => { if ((!c.formats || (c.formats[k] || []).includes(to)) && !items.some(x => x.to === to && x.k === k)) items.push({ k, to, key, fb }); }));
-      const seen = new Set(); const uniq = items.filter(x => { const id = x.key; if (seen.has(id)) return false; seen.add(id); return true; }); // one "PDF via LibreOffice" (from the first kind)
+      const seen = new Set(); const uniq = items.filter(x => { const id = x.key; if (seen.has(id)) return false; seen.add(id); return true; }); // one "PDF via LibreOffice" (from the first kind above)
       if (!uniq.length) return;
       box.innerHTML = `<p class="muted xo-hint">${esc(c.via === "desktop" ? IT("loDesktop", "Converted by LibreOffice on this computer.") : IT("loServer", "Converted by LibreOffice on your Trellis Sync server."))}</p>`
         + uniq.map(x => `<button type="button" class="choice xo-fmt" data-act="xo-export" data-fmt="${x.k === "odt" ? "odt" : x.k}" data-to="${x.to}" ${srcAttrs(s)}>${ic(x.to === "pdf" ? "copy" : x.k === "odp" ? "list" : "note")}<b>${esc(IT(x.key, x.fb))}</b></button>`).join("");

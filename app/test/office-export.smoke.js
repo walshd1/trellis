@@ -219,8 +219,8 @@ const odtText = r => findAll(find(r.parts["content.xml"], "office:text"), "text:
     await go("project-" + pid); await p.click('[data-act="pj-pop"][data-v="menu"]'); await wait(150); await p.click('[data-act="xo-open-project"]'); await wait(400);
     const lo = await ev(() => document.querySelector("#modalWrap [data-xo-lo]").innerText);
     ok(/on this computer/.test(lo) && /PowerPoint via LibreOffice/.test(lo), "the desktop converter is offered: " + lo.replace(/\n/g, " | "));
-    const pdf = await pick("ods", "pdf"); const calls = await ev(() => window.__calls);
-    ok(pdf.name === "Desk.pdf" && calls[0][1] === "ods" && calls[0][2] === "pdf", "PDF via LibreOffice: the first format of the project (its sheets) goes to soffice: " + JSON.stringify(calls));
+    const pdf = await pick("odt", "pdf"); const calls = await ev(() => window.__calls);
+    ok(pdf.name === "Desk.pdf" && calls[0][1] === "odt" && calls[0][2] === "pdf", "PDF via LibreOffice converts the project's document (not its sheets): " + JSON.stringify(calls));
     const before = await ev(() => OfficeExport.files.length);
     await p.click('[data-act="pj-pop"][data-v="menu"]'); await wait(150); await p.click('[data-act="xo-open-project"]'); await wait(400);
     await p.click('#modalWrap .xo-fmt[data-to="docx"]'); await wait(400);

@@ -245,7 +245,7 @@ const PLG = {
   await T("RTC-05", async ({ ok }) => {
     const D = path.join(ROOT, "..", "desktop", "src-tauri");
     const lib = fs.readFileSync(path.join(D, "src", "lib.rs"), "utf8"), build = fs.readFileSync(path.join(D, "build.rs"), "utf8");
-    const handlers = (lib.match(/generate_handler!\[([\s\S]*?)\]/) || [])[1].split(",").map(s => s.trim()).filter(Boolean).sort();
+    const handlers = (lib.match(/generate_handler!\[([\s\S]*?)\]/) || [])[1].split(",").map(s => s.trim().split("::").pop()).filter(Boolean).sort(); // commands in modules are listed by path (office::office_convert)
     const declared = [...build.matchAll(/^\s*"([a-z_]+)",$/gm)].map(m => m[1]).sort();
     ok(JSON.stringify(handlers) === JSON.stringify(declared), "every command is declared in build.rs, so none is callable without a capability (" + declared.length + ")");
     const main = JSON.parse(fs.readFileSync(path.join(D, "capabilities", "main.json"), "utf8")), cap = JSON.parse(fs.readFileSync(path.join(D, "capabilities", "capture.json"), "utf8"));
