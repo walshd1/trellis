@@ -309,6 +309,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     p.states = P.defaultStates(newId); saveProject(p);
     projectTasks(p.id).forEach(t => { const before = t.state; reconcileTask(t); if (t.state !== before) baseSaveTask(t); });
   }
+  Object.assign(P, { setTaskState, enableStates, projectStates }); // js/plane-views.js and js/plane-items.js (state columns, board drags, bulk edit)
 
   /* ---------- 5. project settings (States, Estimates, Automations) ---------- */
   function statesHTML(p) {

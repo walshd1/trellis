@@ -203,7 +203,7 @@ function fmtExact(s) {
 function rowMeta(t, o = {}) {
   const T = today(); const p = S.projects[t.projectId]; const meta = [];
   const overdue = isOpen(t) && t.due && dateOf(t.due) < T;
-  if (t.due) meta.push(`<span class="${overdue ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}" title="${esc(LX("drawer.sum.due", "Due {when}", { when: fmtExact(t.due) }))}">${overdue ? ic("clock") : ic("today")}${fmtWhen(t.due)}</span>`);
+  if (t.due) meta.push(`<span class="m-due ${overdue ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}" title="${esc(LX("drawer.sum.due", "Due {when}", { when: fmtExact(t.due) }))}">${overdue ? ic("clock") : ic("today")}${fmtWhen(t.due)}</span>`);
   if (t.recurrence) meta.push(`<span title="${esc(typeof Recur !== "undefined" ? Recur.describe(t.recurrence) : "Repeats")}">${ic("repeat")}</span>`);
   if (t.start && !Engine.startPassed(t, ctx())) meta.push(`<span title="${esc(LX("drawer.sum.start", "Starts {when}", { when: fmtExact(t.start) }))}">${ic("play")}${esc(LX("drawer.sum.start", "Starts {when}", { when: fmtWhen(t.start) }))}</span>`);
   if (t.reviewAt && isOpen(t)) meta.push(`<span class="${dateOf(t.reviewAt) <= T ? "m-today" : ""}">${ic("review")}Review ${fmtDate(t.reviewAt)}</span>`);
@@ -252,7 +252,7 @@ function notesLineHTML(notes) {
 }
 function compactMeta(t, o = {}) {
   const T = today(); const p = S.projects[t.projectId]; const meta = [];
-  if (t.due) { const over = isOpen(t) && dateOf(t.due) < T; meta.push(`<span class="${over ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}">${ic(over ? "clock" : "today")}${fmtWhen(t.due)}</span>`); }
+  if (t.due) { const over = isOpen(t) && dateOf(t.due) < T; meta.push(`<span class="m-due ${over ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}">${ic(over ? "clock" : "today")}${fmtWhen(t.due)}</span>`); }
   if (t.recurrence) meta.push(`<span>${ic("repeat")}</span>`);
   if (t.assignee && t.status === "waiting" && !o.noPerson) meta.push(`<span>${ic("person")}${esc(t.assignee)}</span>`);
   if (p && !o.noProject) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}</span>`);

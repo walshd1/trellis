@@ -180,7 +180,8 @@ const PROP_TYPES = {};
     created: { kind: "date", get: t => msDay(t.createdAt) || null, group: true },
     updated: { kind: "date", get: t => msDay(t.updatedAt) || null, group: true },
   };
-  const biLabel = k => { const c = (PU().TCOLS || {})[k]; return k === "planned" ? IT("planned", "Planned") : c ? (typeof I7s === "function" ? I7s(c.label) : c.label) : k; };
+  W.BI = BI; // js/plane-views.js adds Plane columns (state, cycle, modules, estimate points, assignees, parent, sub-items); each has a ProjectUI.TCOLS entry too
+  const biLabel = k => { const c = (PU().TCOLS || {})[k]; return k === "planned" ? IT("planned", "Planned") : c ? (c.lx ? c.lx() : I7s(c.label)) : k; };
 
   /* column abstraction over built-ins and properties; R = {kind, o} */
   function ownerFields(R) {
@@ -220,10 +221,25 @@ const PROP_TYPES = {};
   function groupables(R) {
     const out = [["status", biLabel("status")], ["priority", biLabel("priority")], ["tags", biLabel("tags")], ["contexts", biLabel("contexts")], ["assignee", biLabel("assignee")], ["done", biLabel("done")], ["due", biLabel("due")], ["start", biLabel("start")]];
     ownerFields(R).forEach(f => { if (typeOf(f).group) out.push(["cf:" + f.id, f.name]); });
+    Object.entries(W.GROUPERS).forEach(([k, g]) => { if (!g.avail || g.avail(R)) out.splice(g.at == null ? out.length : g.at, 0, [k, g.label()]); });
     return out;
   }
+  /* Grouping registry (js/plane-views.js: workflow state, state group, assignees, cycle, module, estimate points):
+     GROUPERS[key] = {label(), avail(R)?, at?, groups(R, tasks) → [{id, label, color, drop?}] (every group, empty ones too),
+     of(t, R) → [group ids] ("" = none), apply(t, from, to, R) → false when refused}. */
+  W.GROUPERS = {};
+  /** The view's group key: its own choice ("" = none), else the default a GROUPERS module offers (Plane: state when the project uses states). */
+  const gkey = (R, v) => (v.groupBy != null ? v.groupBy : (W.defaultGroup && W.defaultGroup(R, v)) || "");
+  W.gkey = gkey; W.groupables = groupables; W.groupsFor = (key, tasks, R) => groupsFor(key, tasks, R);
+  const canGroup = (key, R) => !!key && !!(W.GROUPERS[key] || colDef(key, R));
   /** [{id, label, color, items, drop}] for column key; a task may sit in several groups (multi-select, tags). */
   function groupsFor(key, tasks, R) {
+    const G0 = W.GROUPERS[key];
+    if (G0) {
+      const list = G0.groups(R, tasks).map(g => Object.assign({ drop: true }, g, { items: [] })); const by = new Map(list.map(g => [g.id, g]));
+      tasks.forEach(t => G0.of(t, R).forEach(id => { let g = by.get(id); if (!g) { g = { id, label: id || IT("noValue", "No {name}", { name: G0.label() }), color: null, drop: true, items: [] }; by.set(id, g); list.push(g); } g.items.push(t); }));
+      return list;
+    }
     const c = colDef(key, R); if (!c) return null;
     const G = new Map(); const add = (id, label, color, drop = true) => { if (!G.has(id)) G.set(id, { id, label, color, items: [], drop }); return G.get(id); };
     const noneLabel = IT("noValue", "No {name}", { name: c.label });
@@ -257,6 +273,7 @@ const PROP_TYPES = {};
   /** Move task t from group `from` to group `to` of column key (board drag, card added in a column). */
   function applyGroup(t, key, R, from, to) {
     if (from === to || !t) return false;
+    if (W.GROUPERS[key]) return W.GROUPERS[key].apply(t, from, to, R) !== false;
     const c = colDef(key, R); if (!c) return false;
     if (String(to).startsWith("m:")) { toast(IT("noDateDrop", "Cards can't be dragged between date groups. Change the date on the card.")); return false; }
     const val = String(to).startsWith("v:") ? to.slice(2) : to;
@@ -474,9 +491,9 @@ const PROP_TYPES = {};
   const vset = (el, fn) => { const c = viewOf(el); if (!c) return; if (el && el.blur && /^(SELECT|INPUT|TEXTAREA)$/.test(el.tagName) && el.type !== "checkbox") el.blur(); fn(c.view, c); c.save(); };
   const propsBtn = R => (R.kind === "project" && !R.ro ? `<button class="btn sm" data-act="afd-pm-open" data-v="${esc(R.o.id)}">${ic("sliders") || ic("edit")}${esc(IT("props", "Properties"))}</button>` : "");
   function groupSelect(R, v, withNone) {
-    return `<label class="lbl afd-lbl">${esc(IT("groupBy", "Group by"))}<select class="ctl sm" data-act-change="afd-groupby" aria-label="${esc(IT("groupBy", "Group by"))}">${withNone ? `<option value="">${esc(withNone)}</option>` : ""}${groupables(R).map(([k, l]) => `<option value="${esc(k)}" ${v.groupBy === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+    return `<label class="lbl afd-lbl">${esc(IT("groupBy", "Group by"))}<select class="ctl sm" data-act-change="afd-groupby" aria-label="${esc(IT("groupBy", "Group by"))}">${withNone ? `<option value="">${esc(withNone)}</option>` : ""}${groupables(R).map(([k, l]) => `<option value="${esc(k)}" ${gkey(R, v) === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   }
-  ACT["afd-groupby"] = el => vset(el, v => { if (el.value) v.groupBy = el.value; else delete v.groupBy; });
+  ACT["afd-groupby"] = el => vset(el, v => { v.groupBy = el.value; if (v.subGroupBy === el.value) delete v.subGroupBy; }); // "" = no grouping (unset = the default, see gkey)
   const CARD_BUILTIN = ["due", "priority", "tags", "assignee", "start", "estimate", "percent", "status"];
   function cardPicker(R, v) {
     const keys = CARD_BUILTIN.concat(ownerFields(R).map(f => "cf:" + f.id)); const on = Array.isArray(v.cardProps) ? v.cardProps : null;
@@ -501,10 +518,14 @@ const PROP_TYPES = {};
   }
   function cardHTML(t, v, R, draggable) {
     const cover = coverOf(t, v) || ((t.coverId && (t.attachments || []).find(a => a.id === t.coverId)) ? (typeof attSrc === "function" ? attSrc(t.attachments.find(a => a.id === t.coverId)) : "/_blob/" + t.coverId) : "");
-    const props = Array.isArray(v.cardProps) ? cardPropsHTML(t, v, R) : cardPropsHTML(t, { cardProps: ["due", "priority", "tags", "assignee"] }, R);
+    const props = cardPropsHTML(t, { cardProps: Array.isArray(v.cardProps) ? v.cardProps : Array.isArray(v.displayProps) ? v.displayProps : (W.defaultProps && W.defaultProps(R, v)) || ["due", "priority", "tags", "assignee"] }, R); // displayProps: the Plane Display menu (js/plane-views.js)
     return `<div class="kb-card afd-card ${isDoneStatus(t) ? "is-done" : ""}" data-act="open" data-id="${esc(t.id)}" data-afd-card="${esc(t.id)}" ${draggable ? `draggable="true"` : ""} tabindex="0">${cover ? `<img class="kb-cover" src="${esc(cover)}" alt="">` : ""}<div class="kb-title">${isDoneStatus(t) ? ic("check", "i kb-done") : ""}${esc(t.title) || `<em>${esc(IT("untitled", "Untitled"))}</em>`}</div>${props ? `<div class="row-meta afd-cprops">${props}</div>` : ""}</div>`;
   }
-  const viewTasks = (R, v, tasks) => tasks.filter(PU().fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
+  const viewTasks = (R, v, tasks) => tasks.filter(PU().fCompile(v.filter, R.o.includeNulls).test).filter(t => (t.status !== "archived" || !t.cancelled) && (v.showSub !== false || !Engine.parentOf(t, S.tasks)));
+  /** Order inside a group (Plane "Order by"): manual (drag order), or a field (v.orderBy = {by, dir}). */
+  const ORDER = { created: t => t.createdAt || null, updated: t => t.updatedAt || null, start: t => t.start || null, due: t => t.due || null, priority: t => t.priority || null, title: t => (t.title || "").toLowerCase() };
+  const orderCmp = v => { const o = v.orderBy; return o && ORDER[o.by] && PU().cmpBy ? PU().cmpBy([[ORDER[o.by], o.dir || (o.by === "priority" || o.by === "created" || o.by === "updated" ? "desc" : "asc")]]) : PU().manualCmp(v.id); };
+  W.ORDER = ORDER; W.orderCmp = orderCmp; W.viewTasks = viewTasks;
 
   /* ================================================================ Grid (table view): editing, reorder, resize, hide, calculations, grouping */
   const DEF_COLS = () => (PU().DEFAULT_COLS || ["done", "title", "priority", "tags", "due"]).slice();
@@ -729,36 +750,53 @@ const PROP_TYPES = {};
   W.resizeColumn = (vid, key, w) => { const tb = document.querySelector(`[data-afd-grid="${CSS.escape(vid)}"]`); if (tb) vset(tb, v => { v.colW = Object.assign({}, v.colW, { [key]: Math.max(48, Math.min(800, Math.round(w))) }); }); };
 
   /* ================================================================ Board grouped by a property */
+  /** Groups of a view, without empty ones when the view hides them (Plane "Show empty groups" off). */
+  const shownGroups = (key, list, R, v) => { const g = groupsFor(key, list, R) || []; return v.showEmpty === false ? g.filter(x => x.items.length) : g; };
+  const gHead = (g, extra = "") => `${W.groupIcon ? W.groupIcon(g) : g.color ? `<span class="afd-gdot" style="background:${esc(safeColor(g.color))}"></span>` : ""}<b>${esc(g.label)}</b><span class="n kb-count">${g.items.length}</span>${extra}`;
   function boardHTML(R, v, tasks) {
-    const shown = viewTasks(R, v, tasks); const groups = groupsFor(v.groupBy, shown, R) || [];
+    const key = gkey(R, v), sub = v.subGroupBy && v.subGroupBy !== key && canGroup(v.subGroupBy, R) ? v.subGroupBy : "";
+    const shown = viewTasks(R, v, tasks); const groups = shownGroups(key, shown, R, v); const cmp = orderCmp(v);
     const canAdd = R.kind === "project" && !R.ro;
-    const cols = groups.map(g => `<div class="kb-col afd-kbcol" data-afd-group="${esc(g.id)}" style="${g.color ? `--gc:${esc(safeColor(g.color))}` : ""}"><div class="afd-kbh">${g.color ? `<span class="afd-gdot" style="background:${esc(safeColor(g.color))}"></span>` : ""}<b>${esc(g.label)}</b><span class="n kb-count">${g.items.length}</span></div>
-      <div class="afd-kbbody" data-afd-group="${esc(g.id)}">${g.items.sort(PU().manualCmp ? PU().manualCmp(v.id) : () => 0).map(t => cardHTML(t, v, R, !R.ro)).join("")}</div>
-      ${canAdd && !g.id.startsWith("m:") ? `<form class="kb-add" data-form="afd-kb-add" data-v="${esc(g.id)}"><input class="ctl sm" name="t" placeholder="${esc(IT("addCard", "+ Add a card"))}" aria-label="${esc(IT("addCardTo", "Add a card to {name}", { name: g.label }))}"></form>` : ""}</div>`).join("");
-    return `<div class="kanban-wrap"><div class="kb afd-kb" data-vid="${esc(v.id)}" data-afd-board="${esc(v.groupBy)}">${cols || `<p class="muted">${esc(IT("noGroups", "Nothing to group yet."))}</p>`}</div></div>`;
+    const cell = (g, lane) => `<div class="afd-kbbody" data-afd-group="${esc(g.id)}">${g.items.slice().sort(cmp).map(t => cardHTML(t, v, R, !R.ro)).join("")}</div>`;
+    if (sub) { // swimlanes: one row per sub-group, one cell per group; a card dropped in a cell takes both values
+      const lanes = shownGroups(sub, shown, R, v);
+      const head = `<div class="kb afd-kb afd-swim-head">${groups.map(g => `<div class="kb-col afd-kbcol afd-kbhonly" style="${g.color ? `--gc:${esc(safeColor(g.color))}` : ""}"><div class="afd-kbh">${gHead(g)}</div></div>`).join("")}</div>`;
+      const rows = lanes.map(l => {
+        const k = "afdl-" + v.id + "-" + l.id, shut = S.ui.expanded[k] === false, ids = new Set(l.items.map(t => t.id));
+        return `<div class="afd-lane" data-afd-lane="${esc(l.id)}"><div class="afd-lane-h"><button class="twisty ${shut ? "" : "open"}" data-act="afd-gtwist" data-v="${esc(k)}" aria-label="${esc(IT("toggleGroup", "Show or hide {name}", { name: l.label }))}">${ic("arrowr")}</button>${gHead(l)}</div>${shut ? "" : `<div class="kb afd-kb afd-lane-row">${groups.map(g => `<div class="kb-col afd-kbcol" data-afd-group="${esc(g.id)}" data-afd-sub="${esc(l.id)}">${cell({ id: g.id, items: g.items.filter(t => ids.has(t.id)) })}</div>`).join("")}</div>`}</div>`;
+      }).join("");
+      return `<div class="kanban-wrap afd-swim-wrap"><div class="afd-swim" data-vid="${esc(v.id)}" data-afd-board="${esc(key)}" data-afd-sub="${esc(sub)}">${head}${rows || `<p class="muted">${esc(IT("noGroups", "Nothing to group yet."))}</p>`}</div></div>`;
+    }
+    const cols = groups.map(g => `<div class="kb-col afd-kbcol" data-afd-group="${esc(g.id)}" style="${g.color ? `--gc:${esc(safeColor(g.color))}` : ""}"><div class="afd-kbh">${gHead(g)}</div>
+      ${cell(g)}
+      ${canAdd && !g.id.startsWith("m:") && g.drop !== false ? `<form class="kb-add" data-form="afd-kb-add" data-v="${esc(g.id)}"><input class="ctl sm" name="t" placeholder="${esc(IT("addCard", "+ Add a card"))}" aria-label="${esc(IT("addCardTo", "Add a card to {name}", { name: g.label }))}"></form>` : ""}</div>`).join("");
+    return `<div class="kanban-wrap"><div class="kb afd-kb" data-vid="${esc(v.id)}" data-afd-board="${esc(key)}">${cols || `<p class="muted">${esc(IT("noGroups", "Nothing to group yet."))}</p>`}</div></div>`;
   }
   ACT["form:afd-kb-add"] = form => {
     const c = viewOf(form); const text = form.t.value; if (!c || c.ro || c.kind !== "project" || !text.trim()) return; const gid = form.dataset.v;
-    const t = quickAdd(text, { projectId: c.o.id, status: "next" }, { silent: true }); if (t && gid) applyGroup(S.tasks[t.id] || t, c.view.groupBy, { kind: c.kind, o: c.o }, "", gid);
+    const t = quickAdd(text, { projectId: c.o.id, status: "next" }, { silent: true }); if (t && gid) applyGroup(S.tasks[t.id] || t, gkey({ kind: c.kind, o: c.o }, c.view), { kind: c.kind, o: c.o }, "", gid);
     form.t.value = ""; renderBody(); const el = document.querySelector(`#viewBody [data-form="afd-kb-add"][data-v="${CSS.escape(gid)}"] input`); if (el) el.focus();
   };
   let cardDrag = null;
-  document.addEventListener("dragstart", e => { const card = e.target.closest && e.target.closest("[data-afd-card]"); if (!card) return; const col = card.closest("[data-afd-group]"); cardDrag = { id: card.dataset.afdCard, from: col ? col.dataset.afdGroup : "", cal: card.closest("[data-afd-cal]") ? 1 : 0 }; S.dragging = true; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", cardDrag.id); } catch (err) {} card.classList.add("pj-dragging"); });
+  document.addEventListener("dragstart", e => { const card = e.target.closest && e.target.closest("[data-afd-card]"); if (!card) return; const col = card.closest("[data-afd-group]"); const cell = card.closest("[data-afd-sub]"); cardDrag = { id: card.dataset.afdCard, from: col ? col.dataset.afdGroup : "", fromSub: cell ? cell.dataset.afdSub : null, cal: card.closest("[data-afd-cal]") ? 1 : 0 }; S.dragging = true; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", cardDrag.id); } catch (err) {} card.classList.add("pj-dragging"); });
   document.addEventListener("dragover", e => { if (!cardDrag) return; const col = e.target.closest && e.target.closest(".afd-kbcol[data-afd-group], [data-afd-day]"); document.querySelectorAll(".afd-kbcol.pj-over,[data-afd-day].pj-over").forEach(x => x !== col && x.classList.remove("pj-over")); if (!col) return; e.preventDefault(); col.classList.add("pj-over"); });
   document.addEventListener("drop", e => {
     if (!cardDrag) return; const d = cardDrag; cardDrag = null; S.dragging = false; document.querySelectorAll(".pj-over,.pj-dragging").forEach(x => x.classList.remove("pj-over", "pj-dragging"));
     const day = e.target.closest && e.target.closest("[data-afd-day]"); const col = e.target.closest && e.target.closest(".afd-kbcol[data-afd-group]");
     const t = S.tasks[d.id]; const c = viewOf(day || col); if (!t || !c || c.ro) return; e.preventDefault();
     if (day) { calMove(t, c, day.dataset.afdDay); renderBody(); return; }
-    if (col && col.dataset.afdGroup !== d.from) { applyGroup(t, c.view.groupBy, { kind: c.kind, o: c.o }, d.from, col.dataset.afdGroup); renderBody(); }
+    if (!col) return; const R = { kind: c.kind, o: c.o }; let moved = false;
+    if (col.dataset.afdGroup !== d.from) moved = applyGroup(t, gkey(R, c.view), R, d.from, col.dataset.afdGroup) || moved;
+    if (col.dataset.afdSub != null && d.fromSub != null && col.dataset.afdSub !== d.fromSub) moved = applyGroup(S.tasks[d.id], c.view.subGroupBy, R, d.fromSub, col.dataset.afdSub) || moved;
+    if (moved) renderBody();
   });
   document.addEventListener("dragend", () => { if (cardDrag) { cardDrag = null; S.dragging = false; renderBody(); } });
-  W.moveCard = (vid, taskId, from, to) => { const c = viewOf(document.querySelector(`[data-pv][data-vid="${CSS.escape(vid)}"]`)); return !!(c && applyGroup(S.tasks[taskId], c.view.groupBy, { kind: c.kind, o: c.o }, from, to)); };
+  W.moveCard = (vid, taskId, from, to, fromSub, toSub) => { const c = viewOf(document.querySelector(`[data-pv][data-vid="${CSS.escape(vid)}"]`)); if (!c) return false; const R = { kind: c.kind, o: c.o }; let ok = from !== to ? applyGroup(S.tasks[taskId], gkey(R, c.view), R, from, to) : false; if (toSub != null && fromSub !== toSub) ok = applyGroup(S.tasks[taskId], c.view.subGroupBy, R, fromSub, toSub) || ok; return !!ok; };
   /* bucket boards (js/ui-project.js) keep their renderer; chosen card properties and the cover are added after render */
   AFTER.push(m => {
     if (!m || (m.kind !== "project" && m.kind !== "savedfilter")) return;
     document.querySelectorAll("#viewBody .pv-kanban[data-pv]").forEach(root => {
-      const c = PU().ctxOf(root); if (!c || !c.view || c.view.groupBy) return; const v = c.view; const R = { kind: c.kind, o: c.o };
+      const c = PU().ctxOf(root); if (!c || !c.view || gkey({ kind: c.kind, o: c.o }, c.view)) return; const v = c.view; const R = { kind: c.kind, o: c.o };
       if (!Array.isArray(v.cardProps) && !v.cardCover) return;
       root.querySelectorAll(".kb-card[data-kb-card]").forEach(card => {
         const t = S.tasks[card.dataset.kbCard]; if (!t || card.dataset.afd) return; card.dataset.afd = "1";
@@ -775,8 +813,15 @@ const PROP_TYPES = {};
 
   /* ================================================================ List grouped by a property */
   function groupedListHTML(R, v, tasks) {
-    const shown = viewTasks(R, v, tasks); const groups = groupsFor(v.groupBy, shown, R) || []; const isP = R.kind === "project";
-    return `<div class="pj-list afd-glist">${groups.map(g => { const key = "afdg-" + v.id + "-" + g.id; const col = S.ui.expanded[key] === false; return `<div class="group"><div class="group-h"><button class="twisty ${col ? "" : "open"}" data-act="afd-gtwist" data-v="${esc(key)}" aria-label="${esc(IT("toggleGroup", "Show or hide {name}", { name: g.label }))}">${ic("arrowr")}</button>${g.color ? `<span class="afd-gdot" style="background:${esc(safeColor(g.color))}"></span>` : ""}<span>${esc(g.label)}</span><span class="n">${g.items.length}</span></div>${col ? "" : `<div class="list">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(g.items.sort(byDefault), () => ({ noProject: isP })) : listHTML(g.items, { noProject: isP })}</div>`}</div>`; }).join("") || emptyHTML("list", IT("noRowsT", "Nothing here"), IT("noRows", "No tasks to show."))}</div>`;
+    const key0 = gkey(R, v), sub = v.subGroupBy && v.subGroupBy !== key0 && canGroup(v.subGroupBy, R) ? v.subGroupBy : "";
+    const shown = viewTasks(R, v, tasks); const isP = R.kind === "project"; const cmp = v.orderBy ? orderCmp(v) : byDefault;
+    const rowOpts = t => ({ noProject: isP, extra: W.rowProps ? W.rowProps(t, R, v) : "" });
+    const level = (key, list, pre, depth) => shownGroups(key, list, R, v).map(g => {
+      const k = pre + g.id; const col = S.ui.expanded[k] === false;
+      const inner = depth === 0 && sub ? `<div class="afd-subgroups">${level(sub, g.items, k + "~", 1)}</div>` : `<div class="list">${nestedRowsHTML(g.items.slice().sort(cmp), rowOpts)}</div>`;
+      return `<div class="group ${depth ? "afd-subg" : ""}" data-afd-lgroup="${esc(g.id)}"><div class="group-h"><button class="twisty ${col ? "" : "open"}" data-act="afd-gtwist" data-v="${esc(k)}" aria-label="${esc(IT("toggleGroup", "Show or hide {name}", { name: g.label }))}">${ic("arrowr")}</button>${W.groupIcon ? W.groupIcon(g) : g.color ? `<span class="afd-gdot" style="background:${esc(safeColor(g.color))}"></span>` : ""}<span>${esc(g.label)}</span><span class="n">${g.items.length}</span></div>${col ? "" : inner}</div>`;
+    }).join("");
+    return `<div class="pj-list afd-glist">${level(key0, shown, "afdg-" + v.id + "-", 0) || emptyHTML("list", IT("noRowsT", "Nothing here"), IT("noRows", "No tasks to show."))}</div>`;
   }
 
   /* ================================================================ Gallery, Feed, Form, Chart, Calendar */
@@ -951,8 +996,9 @@ const PROP_TYPES = {};
     try {
       const pre = (v.kind === "kanban" || v.kind === "list") ? `<div class="filters afd-bar afd-vbar">${groupSelect(R, v, v.kind === "kanban" ? IT("noGroupBoard", "Board columns") : IT("noGroupList", "Sections"))}${v.kind === "kanban" ? cardPicker(R, v) : ""}${propsBtn(R)}</div>` : "";
       if (v.kind === "table") return gridHTML(R, v, tasks);
-      if (v.kind === "kanban") return pre + (v.groupBy && colDef(v.groupBy, R) ? boardHTML(R, v, tasks) : PU().kanbanHTML(R, v, tasks));
-      if (v.kind === "list" && v.groupBy && colDef(v.groupBy, R)) return pre + groupedListHTML(R, v, tasks);
+      const gk = gkey(R, v);
+      if (v.kind === "kanban") return pre + (canGroup(gk, R) ? boardHTML(R, v, tasks) : PU().kanbanHTML(R, v, tasks));
+      if (v.kind === "list" && canGroup(gk, R)) return pre + groupedListHTML(R, v, tasks);
       if (v.kind === "list") return pre + PU().listViewHTML(R, v, tasks);
       if (v.kind === "gallery") return galleryHTML(R, v, tasks);
       if (v.kind === "feed") return feedHTML(R, v, tasks);

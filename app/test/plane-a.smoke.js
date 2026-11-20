@@ -95,6 +95,56 @@ const SEED = () => {
     ok(t.a === "Priya Shah" && t.ad === "2026-11-20" && t.y === "done", "imported with assignee, due date, and the completed row done: " + JSON.stringify(t));
   });
 
+  /* ---------------- group 2: state-aware layouts ---------------- */
+  const disp = async (p, wait) => { if (!(await p.$("#viewBody .plv-pop"))) { await p.click('#viewBody [data-act="plv-pop"]'); await wait(200); } };
+  const kanban = async (ev, wait, pid) => { await ev(pid => { const pj = S.projects[pid]; const v = pj.views.find(v => v.kind === "kanban"); pj.viewId = v.id; saveProject(pj); go("project-" + pid); }, pid); await wait(350); };
+  await T("PLA-10", async ({ p, ev, wait, ok }) => { // board grouped by state by default; dragging a card sets the state
+    const s = await ev(SEED); await kanban(ev, wait, s.pid);
+    const cols = await ev(() => [...document.querySelectorAll("#viewBody .afd-kb > .afd-kbcol .afd-kbh b")].map(b => b.textContent));
+    ok(cols.join(",") === "Backlog,Todo,In Progress,Done,Cancelled", "one column per workflow state, in group order: " + cols.join(","));
+    ok(await ev(() => !!document.querySelector("#viewBody .afd-kbh .plv-si-started")), "column headers carry the state-group icon");
+    const ip = s.states["In Progress"];
+    await p.dragAndDrop(`#viewBody [data-afd-card="${s.ids.a}"]`, `#viewBody .afd-kbbody[data-afd-group="${ip}"]`); await wait(300);
+    ok(await ev(([id, st]) => S.tasks[id].state === st && S.tasks[id].status === "next", [s.ids.a, ip]), "a card dragged to In Progress takes that state");
+    await p.dragAndDrop(`#viewBody [data-afd-card="${s.ids.a}"]`, `#viewBody .afd-kbbody[data-afd-group="${s.states.Done}"]`); await wait(300);
+    ok(await ev(id => isDoneStatus(S.tasks[id]), s.ids.a), "dropping a card on a Completed state completes it");
+    ok(await ev(() => !!document.querySelector('#viewBody [data-afd-card] .afd-cprop .plv-state')), "cards show the state as a display property");
+  }, { width: 1700 });
+
+  await T("PLA-11", async ({ p, ev, wait, ok }) => { // Display menu: sub-group (swimlanes), empty groups, sub-items, properties, order
+    const s = await ev(SEED); await kanban(ev, wait, s.pid);
+    await disp(p, wait);
+    await p.selectOption('#viewBody .plv-pop [data-k="subGroupBy"]', "priority"); await wait(300);
+    ok(await ev(() => document.querySelectorAll("#viewBody .afd-lane").length >= 4), "sub-group by priority draws swimlanes");
+    const cell = `#viewBody .afd-lane [data-afd-group="${s.states.Todo}"][data-afd-sub="4"] .afd-kbbody`;
+    await p.dragAndDrop(`#viewBody [data-afd-card="${s.ids.d}"]`, cell); await wait(300);
+    ok(await ev(id => S.tasks[id].priority === 4, s.ids.d), "a card dropped in a swimlane cell takes the lane's value");
+    await disp(p, wait);
+    await p.uncheck('#viewBody .plv-pop [data-k="showEmpty"]'); await wait(300);
+    const lanes = await ev(() => [...document.querySelectorAll("#viewBody .afd-lane-h b")].map(b => b.textContent));
+    const heads = await ev(() => [...document.querySelectorAll("#viewBody .afd-swim-head b")].map(b => b.textContent));
+    ok(!heads.includes("Cancelled") && !heads.includes("Backlog") && heads.includes("Todo"), "empty groups are hidden: " + heads.join(",") + " | " + lanes.join(","));
+    await disp(p, wait);
+    await p.selectOption('#viewBody .plv-pop [data-k="subGroupBy"]', ""); await wait(200);
+    // sub-items
+    await ev(([a, b]) => relateTasks(a, b, "subtask"), [s.ids.a, s.ids.e]); await wait(200);
+    ok(await ev(id => !!document.querySelector(`#viewBody [data-afd-card="${id}"]`), s.ids.e), "a sub-work item shows by default");
+    await disp(p, wait);
+    await p.uncheck('#viewBody .plv-pop [data-k="showSub"]'); await wait(300);
+    ok(await ev(id => !document.querySelector(`#viewBody [data-afd-card="${id}"]`), s.ids.e), "Show sub-work items off hides it");
+    await disp(p, wait);
+    await p.click('#viewBody .plv-pop [data-act="plv-prop"][data-v="pl:state"]'); await wait(300);
+    ok(await ev(() => !document.querySelector("#viewBody [data-afd-card] .plv-state")), "turning the State property off removes it from the cards");
+    await disp(p, wait);
+    await p.selectOption('#viewBody .plv-pop [data-k="orderBy"]', "priority"); await wait(300);
+    const order = await ev(st => [...document.querySelectorAll(`#viewBody .afd-kbbody[data-afd-group="${st}"] [data-afd-card]`)].map(c => S.tasks[c.dataset.afdCard].priority), s.states.Todo);
+    ok(order.join() === order.slice().sort((a, b) => b - a).join(), "order by priority sorts each column: " + order.join());
+    // list layout, grouped by state with sub-groups
+    await ev(pid => { const pj = S.projects[pid]; const v = pj.views.find(v => v.kind === "list"); v.subGroupBy = "pl:cycle"; pj.viewId = v.id; saveProject(pj); }, s.pid); await wait(300);
+    const lg = await ev(() => [...document.querySelectorAll("#viewBody .afd-glist > .group > .group-h span:not(.n)")].map(x => x.textContent).concat(document.querySelector("#viewBody .afd-subg") ? ["(sub)"] : []));
+    ok(lg.includes("Todo") && lg.includes("(sub)"), "the list is grouped by state with cycle sub-groups: " + lg.join(","));
+  });
+
   await browser.close();
   console.log(`\n${n} checks, ${fails.length} failed`);
   if (fails.length) { fails.forEach(f => console.log("FAIL " + f)); process.exit(1); }
