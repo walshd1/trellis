@@ -1294,7 +1294,7 @@ ${text.slice(0, 6000)}`;
   DO["imp-undo"] = () => { const m = FL.lastImport; FL.lastImport = null; undoImport(m); toast("Import undone"); closeModal(); };
 
   /* --- generic CSV wizard --- */
-  const CSV_FIELDS = [["ignore", I7s("Ignore")], ["title", "Title"], ["description", "Description"], ["due", "Due date"], ["start", "Start date"], ["end", I7s("End date")], ["priority", "Priority"], ["labels", I7s("Labels / tags")], ["project", "Project"], ["reminder", "Reminder"], ["done", "Done"]];
+  const CSV_FIELDS = [["ignore", I7s("Ignore")], ["title", "Title"], ["description", "Description"], ["due", "Due date"], ["start", "Start date"], ["end", I7s("End date")], ["priority", "Priority"], ["labels", I7s("Labels / tags")], ["project", "Project"], ["reminder", "Reminder"], ["assignee", LX("plx.assignee", "Assignee")], ["done", LX("plx.doneOrCompleted", "Done / completed date")]];
   DO["imp-generic"] = async (el) => {
     const [f] = await readFiles(el); if (!f) return;
     const det = Importers.csvDetect(f.text);
@@ -1312,7 +1312,7 @@ ${text.slice(0, 6000)}`;
       <div class="fl-grid" style="margin-top:12px"><label>${esc(I7s("Skip rows before the header"))}<input class="ctl" type="number" min="0" max="50" value="${c.skip}" data-act-change="fl-change" data-do="csv-skip"></label>
       <label>${esc(I7s("Date order"))}<select class="ctl" data-act-change="fl-change" data-do="csv-fmt">${[["YMD", "Year-Month-Day"], ["DMY", "Day/Month/Year"], ["MDY", "Month/Day/Year"]].map(([v, l]) => `<option value="${v}" ${c.fmt === v ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
       <h3 class="fl-h">Preview</h3>
-      ${plan.error ? `<p class="fl-err">${esc(plan.error)}</p>` : `<div class="fl-scroll"><table class="fl-table"><thead><tr><th>Title</th><th>Project</th><th>Due</th><th>Start</th><th>Priority</th><th>Tags</th><th>Done</th></tr></thead><tbody>${plan.tasks.slice(0, 10).map(t => `<tr><td>${esc(t.title)}</td><td>${esc(pname[t.projectKey] || "")}</td><td>${esc(t.due || "")}</td><td>${esc(t.start || "")}</td><td>${t.priority || ""}</td><td>${esc((t.tags || []).join(", "))}</td><td>${t.status === "done" ? "✓" : ""}</td></tr>`).join("")}</tbody></table></div>
+      ${plan.error ? `<p class="fl-err">${esc(plan.error)}</p>` : `<div class="fl-scroll"><table class="fl-table"><thead><tr><th>Title</th><th>Project</th><th>Due</th><th>Start</th><th>Priority</th><th>Tags</th><th>${esc(LX("plx.assignee", "Assignee"))}</th><th>Done</th></tr></thead><tbody>${plan.tasks.slice(0, 10).map(t => `<tr><td>${esc(t.title)}</td><td>${esc(pname[t.projectKey] || "")}</td><td>${esc(t.due || "")}</td><td>${esc(t.start || "")}</td><td>${t.priority || ""}</td><td>${esc((t.tags || []).join(", "))}</td><td>${esc(t.assignee || "")}</td><td>${t.status === "done" ? "✓" : ""}</td></tr>`).join("")}</tbody></table></div>
       ${plan.warnings.length ? `<div class="fl-warn" style="margin-top:10px"><ul>${plan.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}`}
       <div class="row-btns">${b("back-settings", "Cancel")}${b("csv-next", "Continue", { cls: "primary", disabled: !!plan.error })}</div>`, { wide: true, keepScroll: true });
   }

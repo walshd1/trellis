@@ -1116,7 +1116,7 @@
 
   /* ---------- saved filter modal ---------- */
   function filterModalHTML(f) {
-    const isNew = !f, u = ui(); f = f || { name: "", description: "", query: "done = false", includeNulls: true, favorite: false }; // Vikunja: "include tasks without a value" starts on
+    const isNew = !f, u = ui(); f = f || { name: "", description: "", query: "done = false", includeNulls: false, favorite: false }; // starts off: "priority >= 3" skips tasks without a priority (Vikunja starts it on; Plane doesn't)
     return `<div class="pj-modal"><h2>${isNew ? "New saved filter" : "Edit saved filter"}</h2><p class="sub">A saved filter shows matching tasks from every project, with its own list, kanban, table and gantt views.</p>
       <form class="stack" data-form="pj-filter" data-id="${isNew ? "" : esc(f.id)}" autocomplete="off">
         <label class="lbl">Name<input class="ctl" name="name" value="${esc(f.name)}" required maxlength="250"></label>
@@ -1124,7 +1124,7 @@
         <label class="lbl">Filter query<textarea class="ctl mono" name="query" rows="2" data-pj-fq spellcheck="false" placeholder="done = false && priority >= 3">${esc(f.query)}</textarea></label>
         <div class="pj-fq-out" data-pj-fq-out>${fqStatus(f.query, f.includeNulls)}</div>
         <p class="muted pj-hint">Examples: <span class="code">done = false && dueDate &lt; now+7d</span> <span class="code">labels in urgent</span> <span class="code">priority &gt;= 3</span></p>
-        <label class="pj-check"><input type="checkbox" name="includeNulls" data-pj-fq-nulls ${f.includeNulls ? "checked" : ""}> Include tasks that don't have a value set</label>
+        <label class="pj-check"><input type="checkbox" name="includeNulls" data-pj-fq-nulls ${f.includeNulls ? "checked" : ""}> Include tasks that don't have a value set <span class="muted pj-nulls-hint">${esc(LX("plx.nullsHint", "When on, priority >= 3 also matches tasks with no priority, and a date condition also matches tasks without that date."))}</span></label>
         <label class="pj-check"><input type="checkbox" name="favorite" ${f.favorite ? "checked" : ""}> Favourite</label>
         <div class="row-btns"><button class="btn primary">${isNew ? "Create filter" : "Save"}</button>${isNew ? "" : `<button type="button" class="btn ${u.confirm === "fdel-m" ? "danger" : ""}" data-act="pj-f-del-m" data-id="${esc(f.id)}">${u.confirm === "fdel-m" ? "Confirm delete" : "Delete"}</button>`}<button type="button" class="btn" data-act="close-modal">Cancel</button></div>
       </form></div>`;

@@ -333,7 +333,7 @@ const T = async (id, fn, o = {}) => {
     await p.clock.fastForward(65000); await ev(() => spvTrackRemindTick()); await wait();
     ok(await ev(() => [...document.querySelectorAll("#toasts .toast")].some(x => /No task has been tracked for 1 minute\./.test(x.textContent))), "a reminder appears when nothing has been tracked for the set minutes");
     await ev(() => ACT["new-filter"]()); await wait();
-    ok(await ev(() => document.querySelector('#modalWrap [name="includeNulls"]').checked), "a new saved filter includes tasks without a value by default");
+    ok(await ev(() => !document.querySelector('#modalWrap [name="includeNulls"]').checked && !!document.querySelector("#modalWrap .pj-nulls-hint")), "a new saved filter leaves out tasks without a value by default, with the switch explained (Plane audit bug 3)");
   });
 
   await T("SV-18", async ({ p, ev, wait, ok, go }) => { // VK-V18 Gantt keyboard move / resize

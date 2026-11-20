@@ -866,9 +866,12 @@ const Importers = (() => {
     ["labels", /label|tag|categor/i],
     ["project", /project|list|folder|board|group/i],
     ["reminder", /remind|alert|alarm/i],
+    ["assignee", /assign|owner|responsible/i],
     ["done", /done|complete|status|finished|checked/i],
     ["title", /title|task|name/i],
   ];
+  /** Columns never auto-mapped (ids, e-mail addresses, bookkeeping dates): Asana's "Task ID" must not become the title. */
+  const SKIP_HEADER = /(^|[\s_-])(id|gid|key|url|e-?mail)$|^(created|modified|last modified|updated)( at| on| date)?$|^parent/i;
   const looksDate = (v) => /^\d{4}-\d{1,2}-\d{1,2}|^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/.test(v);
 
   function detectDateFormat(values, delimiter) {
@@ -894,12 +897,13 @@ const Importers = (() => {
     const data = all.slice(1);
     const used = new Set();
     const suggestedMap = {};
-    headers.forEach((h, i) => {
-      let f = "ignore";
-      for (const [field, re] of FIELD_PATTERNS) if (!used.has(field) && re.test(h)) { f = field; break; }
-      if (f !== "ignore") used.add(f);
-      suggestedMap[i] = f;
-    });
+    headers.forEach((h, i) => { suggestedMap[i] = "ignore"; });
+    // pattern by pattern, so an exact "Name" column wins the title over a loose match earlier in the row ("Task ID")
+    for (const [field, re] of FIELD_PATTERNS) {
+      if (used.has(field)) continue;
+      const i = headers.findIndex((h, j) => suggestedMap[j] === "ignore" && !SKIP_HEADER.test(h) && re.test(h));
+      if (i >= 0) { suggestedMap[i] = field; used.add(field); }
+    }
     const colValues = (i) => data.slice(0, 200).map((r) => String(r[i] == null ? "" : r[i]).trim()).filter(Boolean);
     // value-shape fallbacks
     headers.forEach((h, i) => {
@@ -909,7 +913,7 @@ const Importers = (() => {
       if (!used.has("due") && vals.every(looksDate)) { suggestedMap[i] = "due"; used.add("due"); }
     });
     if (!used.has("title")) {
-      const i = headers.findIndex((h, j) => suggestedMap[j] === "ignore" && colValues(j).some((v) => !looksDate(v) && isNaN(+v)));
+      const i = headers.findIndex((h, j) => suggestedMap[j] === "ignore" && !SKIP_HEADER.test(h) && colValues(j).some((v) => !looksDate(v) && isNaN(+v)));
       if (i >= 0) { suggestedMap[i] = "title"; used.add("title"); }
     }
     const dateVals = [];
@@ -965,7 +969,14 @@ const Importers = (() => {
         t.priority = n == null ? 0 : n;
       }
       t.tags = uniqLower(get(r, "labels").split(",").map((x) => x.trim().replace(/^#/, "")));
-      if (DONE_RE.test(get(r, "done"))) { t.status = "done"; t.completedAt = now.getTime(); }
+      const dv = get(r, "done");
+      if (DONE_RE.test(dv)) { t.status = "done"; t.completedAt = now.getTime(); }
+      else if (dv && looksDate(dv)) { // "Completed At" (Asana, ClickUp): a date means done on that day
+        const x = parseDate(dv, fmt, { now });
+        t.status = "done"; t.completedAt = x ? new Date(x.value.length > 10 ? x.value : x.value + "T12:00").getTime() : now.getTime();
+      }
+      const av = get(r, "assignee");
+      if (av) t.assignee = av.split(/\s*[,;]\s*/)[0];
       const rem = get(r, "reminder");
       if (rem) {
         const x = d(rem);

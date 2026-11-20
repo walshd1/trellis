@@ -243,7 +243,7 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   ok(await ev(() => !S.ui.upcoming.from && !/Far away task/.test($("#viewBody").textContent)), "a preset clears the custom range");
   // include-nulls default
   await ev(() => { S.search = "priority >= 3 && done = false"; ACT["save-search"](); }); await wait(100);
-  ok(await ev(() => { const f = S.settings.filters[S.settings.filters.length - 1]; return f.query === "priority >= 3 && done = false" && f.includeNulls === true; }), "a Vikunja-dialect filter saved from search starts with 'include tasks without a value' on");
+  ok(await ev(() => { const f = S.settings.filters[S.settings.filters.length - 1]; return f.query === "priority >= 3 && done = false" && !f.includeNulls; }), "a Vikunja-dialect filter saved from search starts with 'include tasks without a value' off (Plane audit bug 3)");
   await ev(() => { S.search = "@home"; ACT["save-search"](); }); await wait(100);
   ok(await ev(() => S.settings.filters[S.settings.filters.length - 1].includeNulls === undefined), "other dialects are left alone");
   await ev(() => closeModal());

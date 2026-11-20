@@ -321,6 +321,11 @@ function ferr(query, re, dialect) {
   });
 }
 
+// PLB-02 (Plane audit bug 2): a condition on a field the app doesn't have is an error, not a silent empty text search
+ferr('colour = "red"', /Unknown field 'colour'/, "vikunja");
+ferr("foo >= 3 && done = false", /Unknown field 'foo'/, "vikunja");
+fq("time<30", ["t4"], "trellis");
+
 // dialect detection
 test("dialect detection", () => {
   const D = Filter.dialect;

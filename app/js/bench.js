@@ -292,7 +292,7 @@ afterAllScripts(() => { if (typeof go === "function" && !go.benchWrapped) { go =
   if (kind && typeof route === "string" && route.startsWith("project-") && route !== S.route) { const p = S.projects[route.slice(8)]; const v = p && (p.views || []).find(x => x.kind === kind); if (v) p.viewId = v.id; }
   return orig.apply(this, arguments);
 }; w.benchWrapped = true; return w; })(go); } }, 0);
-afterAllScripts(() => { const o = ACT["save-search"]; if (o) ACT["save-search"] = function () { const n = (S.settings.filters || []).length; o.apply(this, arguments); const f = (S.settings.filters || [])[n]; if (f && typeof Filter !== "undefined" && Filter.dialect(f.query) === "vikunja" && f.includeNulls === undefined) { f.includeNulls = true; saveSettings(); } }; }, 0); // main.js defines save-search after this file
+// A filter saved from search keeps "include tasks without a value" off (it used to start on for the Vikunja dialect), like a new saved filter.
 
 /* ======================================================================
    7. Search box: Vikunja scoped prefixes; hover preview

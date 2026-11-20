@@ -521,5 +521,20 @@ test("dgtGTD accepts lowercase/plural collections, epoch-second dates and reject
   assert.ok(!again.tasks.some((t) => t.title === "Write copy"));
 });
 
+test("PLB-04 Asana CSV export: Name is the title, Assignee and Completed At are mapped (Plane audit bug 4)", () => {
+  const csv = "Task ID,Created At,Completed At,Last Modified,Name,Section/Column,Assignee,Assignee Email,Start Date,Due Date,Tags,Notes,Projects,Parent task\n" +
+    "1201,2026-11-01,,2026-11-02,Write launch email,To do,Priya Shah,priya@example.com,2026-11-18,2026-11-20,marketing,Draft it,Launch,\n" +
+    "1202,2026-11-01,2026-11-10,2026-11-10,Book venue,Done,Sam,sam@example.com,,2026-11-12,,,Launch,\n";
+  const det = I.csvDetect(csv);
+  const m = h => det.suggestedMap[det.headers.indexOf(h)];
+  assert.strictEqual(m("Name"), "title"); assert.strictEqual(m("Task ID"), "ignore"); assert.strictEqual(m("Assignee"), "assignee");
+  assert.strictEqual(m("Assignee Email"), "ignore"); assert.strictEqual(m("Completed At"), "done"); assert.strictEqual(m("Created At"), "ignore");
+  const p = I.csvBuild(det.allRows, { map: det.suggestedMap, dateFormat: det.dateFormat, hasHeader: true, now: new Date(2026, 10, 16) });
+  const a = p.tasks.find(t => t.title === "Write launch email"), b = p.tasks.find(t => t.title === "Book venue");
+  assert.ok(a && b, "titles from Name");
+  assert.strictEqual(a.assignee, "Priya Shah"); assert.strictEqual(a.status, "next"); assert.strictEqual(a.due, "2026-11-20");
+  assert.strictEqual(b.status, "done"); assert.strictEqual(new Date(b.completedAt).getDate(), 10);
+});
+
 console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`);
 if (failed) process.exit(1);

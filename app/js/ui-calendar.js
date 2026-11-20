@@ -557,10 +557,10 @@ addStyle(`
 .tc-block.short .tc-bm{order:-1}
 .tc-resize{position:absolute;left:0;right:0;bottom:0;height:7px;cursor:ns-resize}
 .tc-resize::after{content:"";position:absolute;left:50%;bottom:2px;width:18px;margin-left:-9px;height:2px;border-radius:2px;background:var(--tc-c);opacity:.6}
-.tc-due{position:absolute;left:0;right:0;z-index:3;height:0;border-top:2px solid var(--tc-c);pointer-events:none}
-.tc-due.ghost{border-top-style:dashed;opacity:.62}
+div.tc-due{position:absolute;left:0;right:0;z-index:3;height:0;border-top:2px solid var(--tc-c);pointer-events:none}
+div.tc-due.ghost{border-top-style:dashed;opacity:.62}
 .tc-flag{pointer-events:auto;position:absolute;right:2px;top:-9px;max-width:calc(100% - 4px);display:flex;align-items:center;gap:3px;font-size:10.5px;line-height:16px;padding:0 5px;border-radius:4px;background:var(--tc-c);color:var(--surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tc-due.ghost .tc-flag{background:var(--surface);color:var(--tc-c);border:1px dashed var(--tc-c)}
+div.tc-due.ghost .tc-flag{background:var(--surface);color:var(--tc-c);border:1px dashed var(--tc-c)}
 .tc-off{position:absolute;left:0;right:0;background:color-mix(in srgb,var(--fg) 6%,transparent);pointer-events:none;z-index:0}
 .tc-lunch{position:absolute;left:0;right:0;pointer-events:none;z-index:0;background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--p2) 14%,transparent) 0 6px,transparent 6px 12px);border-top:1px dashed var(--p2);border-bottom:1px dashed var(--p2)}
 .tc-lunch span{font-size:10px;color:var(--muted);padding:0 4px}

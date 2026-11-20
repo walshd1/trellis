@@ -1479,6 +1479,7 @@ const { QuickAdd, Filter } = (() => {
 
   // Todoist phrases ("due before: …", "date: …", "assigned to: …") would otherwise look like Mindwtr key:value terms.
   const TODOIST_PHRASE = /(?:^|[\s(!&|,])(?:(?:date|due|deadline|created)\s+(?:before|after)\s*:|date\s*:|assigned\s+(?:to|by)\s*:)[^&|()!,]*/gi;
+  const TODOIST_WORD = /^(?:p[1-4]|search|energy|planned)$/i;
   function dialect(q) {
     q = String(q || "");
     if (/&&|\|\|/.test(q)) return "vikunja";
@@ -1488,6 +1489,9 @@ const { QuickAdd, Filter } = (() => {
     // near-miss field names still pick the dialect so validate() can say "Did you mean …?"
     const cmp = /(?:^|[\s(])([a-zA-Z_]+)\s*(?:!=|>=|<=|=|>|<)/g; let m;
     while ((m = cmp.exec(q))) if (!/^time$/i.test(m[1]) && suggest(m[1], VK_FIELDS)) return "vikunja";
+    // any other "word = value" names a field the app doesn't have: the Vikunja parser reports "Unknown field" instead of a silent text search
+    cmp.lastIndex = 0;
+    while ((m = cmp.exec(q))) if (!/^time$/i.test(m[1]) && !TODOIST_WORD.test(m[1])) return "vikunja";
     const kv = /(?:^|\s)-?([a-zA-Z]+):/g;
     while ((m = kv.exec(q))) if (!/^(energy|search)$/i.test(m[1]) && suggest(m[1].toLowerCase(), MW_KEYS)) return "mindwtr";
     if (new RegExp(`(?:^|\\s)-?(?:${MW_KEYS.join("|")}):`, "i").test(q) || /(?:^|\s)-?%\S/.test(q) || /\sOR\s/.test(q) || /(?:^|\s)-[@#\w"]/.test(q)) return "mindwtr";
