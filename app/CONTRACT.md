@@ -1485,3 +1485,31 @@ docs/benchmarks/FULL-AFFINE.md); none of its code (blocksuite, the editor) is us
 - Tests: test/edgeless.smoke.js (EDG-01…90, EDG-PERF), test/edgeless-sync.smoke.js (EDG-S1, EDG-S2),
   test/edgeless-model.test.js (EM-01…08), test/edgeless-geom.test.js (EG-01…08), test/crdt-fields.test.js (CF-14),
   server/test/merge.test.js ("edgeless whiteboards").
+## Plane gaps (js/plane-views.js PLV, plane-pages.js PLP, plane-items.js PLW, plane-types.js PLT, plane-home.js PLH, plane-import.js PLI; strings plx.*)
+Clean-room from Plane's documentation (AGPL-3.0, no code read). Loaded after js/wave12-ui.js, in that order. docs/benchmarks/FULL-PLANE.md.
+- **Hooks added to existing files** (registries, no global wrappers): `AFDB.GROUPERS[key] = {label(), avail(R)?, groups(R, tasks), of(t, R),
+  apply(t, from, to, R)}`, `AFDB.BI` / `AFDB.EXTRA_COLS` (grid columns; inline kinds `choice` and `names`), `AFDB.defaultGroup(R, v)`,
+  `defaultProps`, `rowProps`, `groupIcon`, `fieldVisible(t, f)`, `AFDB.gkey(R, v)` (a view's group key: `groupBy` "" = none, unset = the
+  default); `ProjectUI.VIEW_FILTERS` (fn(R, view, tasks) → tasks, before any layout), `ProjectUI.OWNERS[kind] = {get, save, tasks}` (view
+  owners "cycle" / "module"), `ProjectUI.ensureViews`; `BULK_EXTRA` (main.js bulk bar); `Plane.setTaskState / projectStates /
+  enableStates / psRefresh`, `Plane.psSections` (project-settings sections), `Plane.analyticsSections`, `Plane.pageViews(kind, o, tasks)`,
+  `Plane.personChip`, `Plane.featureOn(pid, key)`; `Filter.setContext(fn)` (js/parse.js: state / cycle / module / type lookups).
+- **View fields** (project.views[] / filter.views[] / cycle.views[] / module.views[]): `groupBy`, `subGroupBy`, `orderBy {by, dir}`,
+  `showEmpty: false`, `showSub: false`, `displayProps [TCOLS keys]`, `pf` (Plane filters: state [group:name keys], stateGroup, priority,
+  assignees ["p:name" | "me" | ""], mine, tags, cycle [id | "@current" …], module, points, created / updated / start / due {p} | {from, to}).
+- **Filter language** (vendored parse.js): fields `state`, `stateGroup`, `cycle` (name, id, current / upcoming / completed / draft, none),
+  `module`, `estimate` (points; comparisons), `type`, `assignee(s)` (= me → settings.myName); aliases due / start / label / points. A
+  `field op value` on an unknown field is a Vikunja-dialect error ("Unknown field"). New saved filters start with includeNulls off.
+- **Task fields**: `assignees` [names] (CRDT set in lib/crdt-fields.js, vendored; `assignee` = first, folded back from older clients by
+  `PLW.assigneesOf`; migrated on the next local save), `reactions` {emoji: ["you"]}, `subscribed` (true on create), `createdBy`,
+  `typeId` (project type id or "epic"), `prs` [{id, provider, number, title, state, url}], comment `editedAt`.
+- **Project fields**: `itemTypes` [{id, name, icon, fields}], `features` {cycles, modules, intake, pages: false = off}, `prLink`
+  {provider, repo, base, map {open, merged, closed}} (token per device: localStorage `trellis-plx-pr-token:<pid>`). Modules: `lead`,
+  `members`. Settings (synced): `drafts`, `initiatives`, `homeWidgets`. Device: the notifications inbox (localStorage
+  `trellis-plx-inbox-v1`, change entries for subscribed items, origin local / auto / sync).
+- **Routes**: home, inbox-notifications, drafts, epics, initiatives, initiative-<id>. Look-and-feel mode `plane` (js/lookfeel.js);
+  keyboard preset `plane` (js/keys.js); Ctrl/Cmd+/ opens the shortcut list (not in Emacs). Server: the Slack digest lists current cycles
+  and subscribed items updated in the last day (server/src/w10-int.js `slackText(d, s, base, now)`).
+- Tests: test/plane-a.smoke.js (PLA-xx), test/plane-b.smoke.js (PLB-6x…100), test/plane-home.test.js, test/plane-import.test.js, PLB-0x /
+  PLB-3x in parse.test.js and importers.test.js, PLB-60 in crdt-fields.test.js, PLB-95 in server/test/wave10-int.test.js; perf metric
+  `view.planeSheetMs`.

@@ -584,13 +584,13 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     const mode = hasPts && u.burn === "points" ? "points" : "count";
     const b = P.burndown(ts, c, mode, T);
     h += `<div class="card pl-sec"><div class="pl-card-h"><div class="section-t">${esc(I7s("Burndown"))}</div>${hasPts ? `<span class="seg sm"><button class="${mode === "count" ? "on" : ""}" data-act="pl-burn" data-v="count">Tasks</button><button class="${mode === "points" ? "on" : ""}" data-act="pl-burn" data-v="points">${esc(I7s("Points"))}</button></span>` : ""}</div>${b ? (b.scope ? burndownSVG(b, mode === "points" ? "points" : "tasks") : `<p class="muted">${esc(I7s("Add tasks to this cycle to see its burndown."))}</p>`) : `<p class="muted">${esc(I7s("Set start and end dates to see a burndown."))}</p>`}</div>`;
+    const tags = {}; ts.forEach(t => (t.tags || []).forEach(g => { const e = tags[g] = tags[g] || { n: 0, d: 0 }; e.n++; if (planeGroupOf(t) === "completed") e.d++; }));
+    const tk = Object.keys(tags).sort((a, b2) => tags[b2].n - tags[a].n);
+    if (tk.length) h += `<div class="card pl-sec"><div class="section-t">By tag</div>${tk.map(g => `<div class="pl-tagrow"><span class="m-label" style="color:${esc(tagColor(g))}">#${esc(g)}</span><div class="pl-bar"><i style="width:${(tags[g].d / tags[g].n * 100).toFixed(1)}%;background:var(--ok)"></i></div><span class="mono pl-small">${tags[g].d}/${tags[g].n}</span></div>`).join("")}</div>`;
     if (P.pageViews) return h + P.pageViews("cycle", c, ts); // js/plane-views.js: every layout and filter, analytics by assignee, label and state
     h += groupHTML("Tasks", open, { always: true, emptyText: "No open tasks in this cycle. Add one above, or pick this cycle in a task's details." }) + doneToggle("pl-cycle-" + c.id, done);
     const hi = open.filter(t => (t.priority || 0) >= 3);
     h += groupHTML("High priority", hi, { key: "pl-chi-" + c.id });
-    const tags = {}; ts.forEach(t => (t.tags || []).forEach(g => { const e = tags[g] = tags[g] || { n: 0, d: 0 }; e.n++; if (planeGroupOf(t) === "completed") e.d++; }));
-    const tk = Object.keys(tags).sort((a, b2) => tags[b2].n - tags[a].n);
-    if (tk.length) h += `<div class="card pl-sec"><div class="section-t">By tag</div>${tk.map(g => `<div class="pl-tagrow"><span class="m-label" style="color:${esc(tagColor(g))}">#${esc(g)}</span><div class="pl-bar"><i style="width:${(tags[g].d / tags[g].n * 100).toFixed(1)}%;background:var(--ok)"></i></div><span class="mono pl-small">${tags[g].d}/${tags[g].n}</span></div>`).join("")}</div>`;
     return h;
   };
   function cycleModal(c) {
