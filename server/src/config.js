@@ -66,6 +66,12 @@ function loadConfig(env = process.env) {
     // tombstones go anyway, so a device away for less can never bring a collected item back
     // off: item and block tombstones are not collected by vectors (only by the 90-day / 100-per-field bounds)
     deltaGc: env.TRELLIS_SYNC_DELTA_GC !== "off" && env.TRELLIS_SYNC_DELTA_GC !== "0",
+    // red team R6-02: the known nodes one log keeps (by count and by the bytes of their entries; past either the least recently
+    // seen go and take the snapshot exchange when they come back, like a stale node), and the distinct nodes with entries or
+    // floors in it (past that the log starts a new epoch: every device takes the snapshot exchange once)
+    deltaMaxNodes: int(env.TRELLIS_SYNC_DELTA_MAX_NODES, 200),
+    deltaMaxNodeBytes: int(env.TRELLIS_SYNC_DELTA_MAX_NODE_BYTES, 256 * 1024),
+    deltaMaxLogNodes: int(env.TRELLIS_SYNC_DELTA_MAX_LOG_NODES, 1000),
     deltaStaleDays: env.TRELLIS_SYNC_DELTA_STALE_DAYS !== undefined && env.TRELLIS_SYNC_DELTA_STALE_DAYS !== "" && Number(env.TRELLIS_SYNC_DELTA_STALE_DAYS) >= 0 ? Number(env.TRELLIS_SYNC_DELTA_STALE_DAYS) : 90,
     // the encrypted relay of an end-to-end encrypted sync space (sealed batches the server stores by node and seq): past half
     // of either bound the devices are asked to compact (a fresh sealed snapshot), past it new batches are refused (507)

@@ -60,6 +60,9 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
   const relayMaxBatches = config.relayMaxBatches || 2000, relayMaxBytes = config.relayMaxBytes || 32 * 1024 * 1024;
   const staleMs = (config.deltaStaleDays == null ? 90 : config.deltaStaleDays) * 864e5;
   const GC_QUEUE = 20000, GC_PER_REQUEST = 200;
+  // red team R6-02: bounds on what devices can make the log remember (known nodes by count and bytes; distinct nodes with
+  // entries or floors in the log)
+  const maxNodes = config.deltaMaxNodes || 200, maxNodeBytes = config.deltaMaxNodeBytes || 256 * 1024, maxLogNodes = config.deltaMaxLogNodes || 1000;
 
   /* ---------- record JSON per namespace (the "before" side of a write's diff) ---------- */
   const cache = new Map(); // ns -> {etag, recs: Map("coll/id" -> json), set: {settings, settingsMeta, settingsTombstones} as JSON}
@@ -107,6 +110,34 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     for (const [n, x] of Object.entries(log.nodes || {})) if (!x || !(now - (Number(x.seen) || 0) <= staleMs)) { delete log.nodes[n]; (log.dropped = log.dropped || {})[n] = now; ch = true; }
     const d = log.dropped || {}; const ks = Object.keys(d); if (ks.length > 1000) { ks.sort((a, b) => d[a] - d[b]).slice(0, ks.length - 1000).forEach(k => delete d[k]); }
     return ch;
+  }
+  /** Keep the known nodes within maxNodes and maxNodeBytes: the least recently seen go (into dropped, so one that comes back
+      takes the snapshot exchange, exactly like a stale node). Returns true when one went. */
+  function fitNodes(log, now, keep) {
+    const ns = log.nodes || {}; let keys = Object.keys(ns); if (!keys.length) return false;
+    const size = k => k.length + J(ns[k]).length + 4;
+    let bytes = 0; for (const k of keys) bytes += size(k);
+    if (keys.length <= maxNodes && bytes <= maxNodeBytes) return false;
+    keys = keys.filter(k => k !== keep).sort((a, b) => (Number(ns[a] && ns[a].seen) || 0) - (Number(ns[b] && ns[b].seen) || 0));
+    let i = 0, n = keys.length;
+    while (i < keys.length && (n > maxNodes || bytes > maxNodeBytes)) { const k = keys[i++]; bytes -= size(k); n--; delete ns[k]; (log.dropped = log.dropped || {})[k] = now; }
+    const d = log.dropped || {}; const ks = Object.keys(d); if (ks.length > 1000) { ks.sort((a, b) => d[a] - d[b]).slice(0, ks.length - 1000).forEach(k => delete d[k]); }
+    return true;
+  }
+  /** A device's acknowledged vector as the log keeps it: only nodes the log holds entries or floors of (the only ones
+      ackPos reads), each at most the log's own position for that node; so at most as many keys as the log has nodes. */
+  function trimAck(log, ack) {
+    const out = {}; const fl = log.floor || {};
+    for (const [n, v] of Object.entries(ack || {})) {
+      if (!Object.prototype.hasOwnProperty.call(log.seq, n) && !Object.prototype.hasOwnProperty.call(fl, n)) continue;
+      out[n] = Math.min(v, Math.max(Number(log.seq[n]) || 0, Number(fl[n]) || 0));
+    }
+    return out;
+  }
+  /** More distinct nodes with entries or floors than the log keeps: it starts a new epoch (floors cannot be forgotten). */
+  function tooManyNodes(log) {
+    const s = new Set(Object.keys(log.seq || {})); for (const k of Object.keys(log.floor || {})) s.add(k);
+    return s.size > maxLogNodes;
   }
   /** The newest log position every entry up to which a node's vector covers. */
   function ackPos(log, v) {
@@ -185,7 +216,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     if (!log && !out.deltaInit && !out.deltaVector) { cache.delete(ns); return null; }
     if (enc) { // encrypted data: no plain change feed; the sealed snapshot is the encrypted relay's compaction base
       cache.delete(ns);
-      if (!log || log.mode !== "enc") log = newRelay(etag);
+      if (!log || log.mode !== "enc" || tooManyNodes(log)) log = newRelay(etag);
       // a compaction (PUT ?vector=): the snapshot carries every batch up to that vector (never past what the relay holds), so
       // those batches go; a device whose vector needs one reads the snapshot (fallback "truncated")
       if (out.deltaVector) {
@@ -194,17 +225,19 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
         log.batches = keep;
       }
       if (out.deltaAck) for (const node of Object.keys(out.deltaAck)) { log.nodes[node] = Object.assign({}, log.nodes[node], { seen: clock().getTime() }); if (log.dropped) delete log.dropped[node]; }
+      fitNodes(log, clock().getTime());
       log.etag = etag; log.snapAt = clock().getTime();
       await writeLog(ns, log);
       return { epoch: log.epoch, vector: Object.assign({}, log.seq), snap: Object.assign({}, log.snap) };
     }
-    if (!log || (!out.deltaLog && (log.etag !== cur.etag || log.mode !== "plain"))) {
+    if (!log || (!out.deltaLog && (log.etag !== cur.etag || log.mode !== "plain" || tooManyNodes(log)))) {
       // a new log (the first delta device, or one reset): devices start from this snapshot, so nothing to diff; its digest
       // is the written snapshot's
       const recs = recsOf(snap); const now = clock().getTime();
       if (log && logger) logger.info("delta log reset (data.json changed without a log entry)", { ns: ns.slice(0, 8) });
       log = newLog(etag, digestOf(recs));
       if (out.deltaAck) for (const node of Object.keys(out.deltaAck)) { log.seq[node] = out.deltaAck[node]; log.nodes[node] = { seen: now, ack: {} }; }
+      fitNodes(log, now);
       if (out.legacyUpload) log.legacyAt = now;
       await writeLog(ns, log); remember(ns, etag, recs, setOf(snap));
       return { epoch: log.epoch, vector: Object.assign({}, log.seq) };
@@ -213,7 +246,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     let recs, set;
     if (out.deltaLog) { recs = new Map(b.recs); out.deltaRecs.forEach((j, k) => { if (j === undefined) recs.delete(k); else recs.set(k, j); }); set = setOf(snap); }
     else {
-      if (!log || log.etag !== cur.etag || log.mode !== "plain") {
+      if (!log || log.etag !== cur.etag || log.mode !== "plain" || tooManyNodes(log)) {
         if (log && logger) logger.info("delta log reset (data.json changed without a log entry)", { ns: ns.slice(0, 8) });
         log = newLog(cur.etag, digestOf(b.recs));
       }
@@ -224,6 +257,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       if (r.ops.length || Object.keys(st).length) append(log, srvEntry(log, r.ops, st, now));
     }
     if (out.deltaAck) for (const [node, seq] of Object.entries(out.deltaAck)) { log.seq[node] = Math.max(log.seq[node] || 0, seq); log.nodes[node] = Object.assign({}, log.nodes[node], { seen: now, ack: {} }); if (log.dropped) delete log.dropped[node]; } // ack: unknown until the device confirms what it applied
+    fitNodes(log, now);
     if (out.legacyUpload) log.legacyAt = now; // an older client's snapshot: devices without vectors hold collection back
     log.etag = etag;
     await writeLog(ns, log);
@@ -342,7 +376,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
         return { write: false, result: { fallback: "epoch", plain: cur.exists } };
       }
       let log = await readLog(ns);
-      if (!log || log.mode !== "enc" || log.etag !== cur.etag) { log = newRelay(cur.etag); return { write: false, deltaWrite: log, result: { fallback: "epoch", epoch: log.epoch, snap: { etag: cur.etag, vector: {} } } }; }
+      if (!log || log.mode !== "enc" || log.etag !== cur.etag || tooManyNodes(log)) { log = newRelay(cur.etag); return { write: false, deltaWrite: log, result: { fallback: "epoch", epoch: log.epoch, snap: { etag: cur.etag, vector: {} } } }; }
       const snapInfo = { etag: cur.etag, vector: Object.assign({}, log.snap) };
       if (!body.epoch || body.epoch !== log.epoch) return { write: false, result: { fallback: "epoch", epoch: log.epoch, snap: snapInfo } };
       const pruned = prune(log, now);
@@ -365,11 +399,16 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       }
       const pos = Object.assign({}, vector, { [body.node]: Math.max(vector[body.node] || 0, log.seq[body.node] || 0) });
       const out = batchesSince(log, pos);
-      const node = log.nodes[body.node] = Object.assign({}, log.nodes[body.node], { seen: now });
-      const write = changed || !node.wrote || now - node.wrote > 3600000; if (write) node.wrote = now;
+      // a token that cannot write is no known node (R6-02: it changes nothing, so it cannot fill the node table)
+      let write = changed;
+      if (canWrite) {
+        const node = log.nodes[body.node] = Object.assign({}, log.nodes[body.node], { seen: now });
+        if (!node.wrote || now - node.wrote > 3600000) { node.wrote = now; write = true; }
+        if (fitNodes(log, now, body.node)) write = true;
+      }
       // past half the bounds the devices are asked to compact (a fresh sealed snapshot with the vector it covers)
       const compact = log.batches.length > relayMaxBatches / 2 || log.bytes > relayMaxBytes / 2;
-      return Object.assign({ write: false, result: Object.assign({ ok: true, enc: true, changed: applied > 0, epoch: log.epoch, applied, snap: snapInfo, compact }, out) }, write ? { deltaWrite: log } : {});
+      return Object.assign({ write: false, result: Object.assign({ ok: true, enc: true, changed: applied > 0, epoch: log.epoch, applied, snap: snapInfo, compact }, out) }, write || pruned ? { deltaWrite: log } : {});
     });
     return r.result;
   }
@@ -386,13 +425,19 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       if (isObj(snap) && snap.format === "trellis-sync-enc") throw new HttpError(409, "this sync space is end-to-end encrypted: send sealed batches", { code: "encrypted", encrypted: true });
       const now = clock().getTime();
       let log = await readLog(ns);
-      if (!log || log.etag !== cur.etag || log.mode !== "plain") { // a new log (or a reset one): devices start from a snapshot exchange
+      if (!log || log.etag !== cur.etag || log.mode !== "plain" || tooManyNodes(log)) { // a new log (or a reset one): devices start from a snapshot exchange
         log = newLog(cur.etag, digestOf(before(ns, cur).recs));
         return { write: false, deltaWrite: log, result: { fallback: "epoch", epoch: log.epoch } };
       }
       const pruned = prune(log, now);
-      if (log.dropped && log.dropped[req.node]) return Object.assign({ write: false, result: { fallback: "stale", epoch: log.epoch } }, pruned ? { deltaWrite: log } : {});
+      // a device becomes a known node through the snapshot exchange (PUT /v1/data?delta=...), never by a request here: one
+      // the log does not know (dropped as stale, evicted from the bounded node table, or never seen) takes the snapshot
+      // exchange (R6-02: a pull cannot add nodes). A token that cannot write is never a known node: it only pulls, so it
+      // cannot bring a collected tombstone back and does not hold collection back
       const why = cannotContinue(log, req);
+      if (why === "epoch") return Object.assign({ write: false, result: { fallback: why, epoch: log.epoch } }, pruned ? { deltaWrite: log } : {});
+      const known = canWrite ? log.nodes[req.node] : null;
+      if (canWrite && !known) return Object.assign({ write: false, result: { fallback: "stale", epoch: log.epoch } }, pruned ? { deltaWrite: log } : {});
       if (why) return { write: false, result: { fallback: why, epoch: log.epoch } };
       // the device's own entries: skip what was applied (resending a push changes nothing), the rest must follow on
       const last = log.seq[req.node] || 0;
@@ -401,8 +446,10 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const per = perRecord(fresh, req.full);
       // ack: what the device confirms it has applied with nothing left to merge (it sends the vector of its last clean round),
       // never the vector of an answer it may not have received or fully applied: tombstone collection goes by it
-      const node = log.nodes[req.node] = Object.assign({}, log.nodes[req.node], { seen: now });
-      const ackMoved = J(node.ack || {}) !== J(req.ack); node.ack = req.ack;
+      // (a read-only token: a scratch node the log never keeps)
+      const node = known ? (log.nodes[req.node] = Object.assign({}, known, { seen: now })) : { seen: now, wrote: now };
+      const ack = trimAck(log, req.ack); // R6-02: only nodes the log holds, at most its own positions
+      const ackMoved = !!known && J(node.ack || {}) !== J(ack); node.ack = ack;
       const pos = Object.assign({}, req.vector, { [req.node]: fresh.length ? fresh[fresh.length - 1].seq : last });
       // records the device asked for, and those of entries it sent again (already applied: the answer that carried the
       // server's merged copies may never have reached it), whole
@@ -412,8 +459,9 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       if (!per.size && !Object.keys(req.settings).length) {
         // a pull (or a resend of what was applied): data.json is not written; the log notes the device's position now and then
         const out = since(log, pos, null);
-        const write = ackMoved || !node.wrote || now - node.wrote > 3600000; if (write) node.wrote = now;
-        return Object.assign({ write: false, result: Object.assign({ ok: true, epoch: log.epoch, applied: 0, merged: [], mergedSettings: {}, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {}) }, write ? { deltaWrite: log } : {});
+        const fit = !!known && fitNodes(log, now, req.node);
+        const write = !!known && (fit || ackMoved || !node.wrote || now - node.wrote > 3600000); if (write) node.wrote = now;
+        return Object.assign({ write: false, result: Object.assign({ ok: true, epoch: log.epoch, applied: 0, merged: [], mergedSettings: {}, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {}) }, write || pruned ? { deltaWrite: log } : {});
       }
       // rebuild each record the device wrote from the server's copy
       const need = [], built = new Map();

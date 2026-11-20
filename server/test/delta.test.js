@@ -343,3 +343,53 @@ describe("POST /v1/delta: known nodes and tombstone collection", () => {
     } finally { await h.close(); }
   });
 });
+
+describe("POST /v1/delta: red team round 6", () => {
+  const logOf = h => { const ns = fs.readdirSync(h.dataDir).find(d => fs.existsSync(path.join(h.dataDir, d, "delta.json"))); const f = path.join(h.dataDir, ns, "delta.json"); return { log: JSON.parse(fs.readFileSync(f, "utf8")), bytes: fs.statSync(f).size }; };
+  const bigAck = () => { const a = {}; for (let i = 0; i < 1000; i++) a["zz" + i.toString(36)] = i + 1; return a; };
+  const emptySnap = () => ({ format: "trellis-sync", version: 1, savedAt: Date.now(), tasks: {}, projects: {}, settings: {}, tombstones: {} });
+  test("DS-21 R6-02 the node table is bounded: pulls (read-only or from unknown nodes) add no node, acks keep only the log's nodes, past TRELLIS_SYNC_DELTA_MAX_NODES the least recently seen go (snapshot exchange when they come back)", async () => {
+    let T = Date.UTC(2026, 10, 20, 12); const h = await startApp({ TRELLIS_SYNC_DELTA_MAX_NODES: "5" }, { clock: () => new Date(T) });
+    try {
+      const A = device(h, "aaaa21"); await A.snapshot(); A.write("tasks", t1()); assert.equal((await A.sync()).json.applied, 1);
+      const before = logOf(h);
+      // a read-only token pulls from many node ids with 1000-key acks: it gets the entries, the log does not change
+      const ro = (await h.api("POST", "/v1/api-tokens", { body: { label: "ro", scopes: ["read"] } })).json.token;
+      for (let i = 0; i < 40; i++) {
+        const r = await h.api("POST", "/v1/delta", { token: ro, body: { v: 1, node: "ro" + i, epoch: A.epoch, vector: {}, ack: bigAck() } });
+        assert.equal(r.json.ok, true, "a read-only device pulls");
+        if (i === 0) assert.ok(r.json.entries.some(e => e.ops.some(o => o.id === "t1")), "and gets the changes");
+      }
+      // the server's own token from node ids the log does not know: snapshot exchange first, nothing stored
+      for (let i = 0; i < 40; i++) assert.equal((await h.api("POST", "/v1/delta", { body: { v: 1, node: "un" + i, epoch: A.epoch, vector: {}, ack: bigAck() } })).json.fallback, "stale");
+      const mid = logOf(h);
+      assert.deepEqual(Object.keys(mid.log.nodes), Object.keys(before.log.nodes), "no node added by pulls");
+      assert.ok(mid.bytes <= before.bytes + 64, `delta.json did not grow (${before.bytes} -> ${mid.bytes} bytes)`);
+      // nodes registered by the snapshot exchange (write scope), each acking 1000 nodes: the table stays within its bounds
+      for (let i = 0; i < 30; i++) {
+        T += 1000; const n = "nn" + i;
+        const put = await h.api("PUT", "/v1/data?delta=" + n + ":0", { body: emptySnap() }); assert.equal(put.status, 200);
+        assert.equal((await h.api("POST", "/v1/delta", { body: { v: 1, node: n, epoch: put.json.delta.epoch, vector: put.json.delta.vector, ack: bigAck() } })).json.ok, true);
+      }
+      const after = logOf(h);
+      assert.ok(Object.keys(after.log.nodes).length <= 5, `at most 5 known nodes (${Object.keys(after.log.nodes).length})`);
+      const logNodes = new Set([...Object.keys(after.log.seq), ...Object.keys(after.log.floor)]);
+      for (const x of Object.values(after.log.nodes)) assert.ok(Object.keys(x.ack || {}).every(k => logNodes.has(k)), "a stored ack names only nodes the log holds");
+      assert.ok(after.bytes < 20000, `delta.json stays small (${after.bytes} bytes)`);
+      // A was the least recently seen: evicted, it takes the snapshot exchange and continues
+      T += 1000; assert.equal((await A.sync()).json.fallback, "stale");
+      await A.snapshot(); A.write("tasks", t1({ title: "back" })); const back = await A.sync(); assert.equal(back.json.ok, true); assert.equal(back.json.applied, 1);
+    } finally { await h.close(); }
+  });
+  test("DS-22 R6-02 past TRELLIS_SYNC_DELTA_MAX_LOG_NODES distinct nodes with entries the log starts a new epoch (devices fall back once and continue)", async () => {
+    const h = await startApp({ TRELLIS_SYNC_DELTA_MAX_LOG_NODES: "3" });
+    try {
+      const devs = ["aaaa22", "bbbb22", "cccc22", "dddd22"].map(n => device(h, n));
+      for (const D of devs.slice(0, 3)) { await D.snapshot(); D.write("projects", { id: "p" + D.node, name: D.node, createdAt: 1, updatedAt: 1 }); assert.equal((await D.sync()).json.applied, 1); }
+      const D = devs[3]; await D.snapshot(); D.write("projects", { id: "p" + D.node, name: D.node, createdAt: 1, updatedAt: 1 }); await D.sync(); // the fourth node in the log
+      const r = await devs[0].sync(); assert.equal(r.json.fallback, "epoch", "four nodes with entries: a new epoch");
+      assert.ok(Object.keys(logOf(h).log.seq).length <= 3);
+      await devs[0].snapshot(); assert.equal((await devs[0].sync()).json.ok, true, "continues from the snapshot exchange");
+    } finally { await h.close(); }
+  });
+});
