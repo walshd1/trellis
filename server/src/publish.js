@@ -197,8 +197,9 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
     if (it.expiresAt && it.expiresAt <= now()) { await remove(ent.ns, it); return answer(410, "Link expired", "This link has expired."); }
     if (req.method === "GET" || req.method === "HEAD") {
       const body = Buffer.from(htmlOf(it, nonce, slugv));
+      // count the view before answering, so the owner's list never trails a view that has already been served
+      await store.withLock("publish:" + ent.ns, async () => { const cur = await readJsonFile(file(ent.ns, it.id), null); if (cur && cur.slug === slugv) { cur.views = (cur.views || 0) + 1; await atomicWrite(file(ent.ns, it.id), JSON.stringify(cur)); } }).catch(() => {});
       res.writeHead(200, Object.assign(headers(nonce, it.kind === "form"), { "Content-Length": String(body.length) })); res.end(req.method === "HEAD" ? undefined : body);
-      store.withLock("publish:" + ent.ns, async () => { const cur = await readJsonFile(file(ent.ns, it.id), null); if (cur && cur.slug === slugv) { cur.views = (cur.views || 0) + 1; await atomicWrite(file(ent.ns, it.id), JSON.stringify(cur)); } }).catch(() => {});
       return true;
     }
     if (req.method !== "POST") { res.writeHead(405, { Allow: "GET, HEAD, POST" }); res.end(); return true; }
