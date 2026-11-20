@@ -26,7 +26,7 @@ const T = async (id, fn, o = {}) => {
   finally { await ctx.close(); }
 };
 const shot = async (p, name) => { if (process.env.LF_SHOTS) await p.screenshot({ path: path.join(process.env.LF_SHOTS, name + ".png") }); };
-const MODES = ["mindwtr", "todoist", "mstodo", "appflowy", "ticktick", "things", "omnifocus", "superprod", "vikunja"];
+const MODES = ["mindwtr", "todoist", "mstodo", "appflowy", "ticktick", "things", "omnifocus", "superprod", "vikunja", "plane"];
 
 /* measurements of the current page: sidebar width, first row, nav height, the sidebar's visible route order, detail type */
 const measure = () => {
@@ -72,7 +72,7 @@ const contrast = () => {
     ok(base.sideW === 256 && !base.lfStyle, "Trellis sidebar keeps its 256 px width and no look tokens are set");
     await go("settings/appearance"); await wait(200);
     const cards = await ev(() => Array.from(document.querySelectorAll('[data-sec="lf-look"] input[name="lfMode"]')).map(i => i.value + (i.checked ? "*" : "")));
-    ok(cards.join(",") === "trellis*,mindwtr,todoist,mstodo,appflowy,ticktick,things,omnifocus,superprod,vikunja", "Settings → Appearance → Look and feel lists the presets, Trellis selected: " + cards.join(","));
+    ok(cards.join(",") === "trellis*,mindwtr,todoist,mstodo,appflowy,ticktick,things,omnifocus,superprod,vikunja,plane", "Settings → Appearance → Look and feel lists the presets, Trellis selected: " + cards.join(","));
     ok(await ev(() => /Mindwtr-style/.test(document.querySelector('[data-sec="lf-look"]').textContent)), "labels read “<tool>-style”");
   });
 

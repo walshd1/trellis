@@ -255,6 +255,20 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
     ok(await ev(pid => !JSON.stringify(S.projects[pid]).includes("secret"), s.pid), "the token is not stored on the (synced) project");
   });
 
+  /* ---------------- group 10: the Plane look ---------------- */
+  for (const dark of [false, true]) await T("PLB-100" + (dark ? "-dark" : ""), async ({ p, ev, wait, ok, go }) => {
+    const s = await ev(SEED);
+    await go("settings/appearance");
+    await p.click('[data-sec="lf-look"] .lf-card:has(input[value="plane"])'); await wait(300);
+    ok(await ev(() => LF.mode() === "plane" && document.body.classList.contains("lf-plane")), "Settings → Appearance → Plane-style applies the look");
+    await go("project-" + s.pid);
+    const r = await ev(() => { const row = document.querySelector("#viewBody .row[data-id]"); const cs = getComputedStyle(row); const side = document.getElementById("side").getBoundingClientRect().width; return { icon: !!row.querySelector(".lf-pstate .plv-si"), pad: cs.paddingTop, side: Math.round(side), bg: getComputedStyle(document.body).backgroundColor, accent: getComputedStyle(document.body).getPropertyValue("--accent").trim() }; });
+    ok(r.icon && r.pad === "6px" && r.side === 248, "compact rows with the state icon, 248 px sidebar: " + JSON.stringify(r));
+    ok(dark ? /rgb\((1\d|2\d), /.test(r.bg) : r.bg === "rgb(255, 255, 255)", (dark ? "dark" : "light") + " colours: " + r.bg + " accent " + r.accent);
+    const groups = await ev(() => [...document.querySelectorAll("#side .lf-group")].map(g => g.dataset.lfGroup || g.className));
+    ok(groups.length >= 2, "the sidebar is regrouped into the Plane sections: " + groups.join(","));
+  }, { dark });
+
   await browser.close();
   console.log(`\n${n} checks, ${fails.length} failed`);
   if (fails.length) { fails.forEach(f => console.log("FAIL " + f)); process.exit(1); }

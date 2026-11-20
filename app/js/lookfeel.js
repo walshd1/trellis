@@ -88,8 +88,16 @@ const LF = (() => {
       spec: { sideW: 300, rowPad: 6.4, check: 18, checkRadius: "4px", title: 14, navH: 38 },
       seq: [["lf", "main", null, ["focus", "upcoming", "projects", "contexts", "people"]], ["g", "projects"]],
     },
+    // Plane (plane.so; js/plane-*.js): a light sidebar in Home / Your work / Workspace sections, compact 36 px rows with the
+    // workflow-state icon in front, the details peek docked beside the list, Plane blue. Measured from public screenshots.
+    plane: {
+      label: () => IT("m.plane", "Plane-style"), desc: () => IT("d.plane", "Compact rows with workflow-state icons, a sidebar in Home, Your work and Workspace sections, and the details peek beside the list."),
+      sw: ["#3F76FF", "#FFFFFF"], detail: "panel", dock: true, qa: "trellis", keys: "plane",
+      spec: { sideW: 248, rowPad: 6, check: 16, checkRadius: "50%", title: 14, navH: 30 },
+      seq: [["lf", "home", null, ["home", "inbox", "inbox-notifications", "drafts"]], ["lf", "work", () => IT("s.workspace", "Workspace"), ["projects", "cycles", "modules", "epics", "initiatives", "analytics"]], ["g", "projects"]],
+    },
   };
-  const ORDER = ["trellis", "mindwtr", "todoist", "mstodo", "appflowy", "ticktick", "things", "omnifocus", "superprod", "vikunja"];
+  const ORDER = ["trellis", "mindwtr", "todoist", "mstodo", "appflowy", "ticktick", "things", "omnifocus", "superprod", "vikunja", "plane"];
   const NOTES = {
     "": { label: () => IT("n.none", "Same as Trellis") },
     obsidian: { label: () => IT("n.obsidian", "Obsidian-style"), desc: () => IT("nd.obsidian", "Dark first, a right sidebar with backlinks and the local graph, a dark graph view.") },
@@ -258,6 +266,8 @@ const LF = (() => {
       ["#131314", "#1E1E1F", "#2A2A2B", "#333334", "#E6E6E6", "#A6A6A6", "#8FB0F3", "#131314", "#1F2940", "#FF6B74", "#FFA040", "#8FB0F3", "#8A8A8A", "#131314", "#262627"]],
     vikunja: [["#F3F4F6", "#FFFFFF", "#E5E7EB", "#E1E4E8", "#1F2937", "#4B5563", "#0F62E6", "#FFFFFF", "#E8F0FF", "#DC2626", "#C2410C", "#0F62E6", "#6B7280", "#F3F4F6", "#EEF0F3"],
       ["#18191B", "#222427", "#2C2F33", "#393C41", "#E6E8EB", "#A3A9B3", "#5A9BFF", "#0D1626", "#1D2B45", "#F87171", "#FB923C", "#5A9BFF", "#9CA3AF", "#18191B", "#2A2D31"]],
+    plane: [["#FFFFFF", "#FFFFFF", "#F5F5F5", "#E5E5E5", "#171717", "#6B6B6B", "#2D5FDB", "#FFFFFF", "#EBF1FF", "#DC2626", "#EA580C", "#2D5FDB", "#737373", "#FAFAFA", "#EEEEEE"],
+      ["#141414", "#1C1C1C", "#262626", "#2E2E2E", "#E5E5E5", "#A3A3A3", "#5C8DFF", "#0F172A", "#1D2840", "#F87171", "#FB923C", "#5C8DFF", "#8A8A8A", "#181818", "#262626"]],
   };
   const NTHEMES = {
     obsidian: [["#FFFFFF", "#FFFFFF", "#F6F6F6", "#E3E3E3", "#222222", "#5C5C5C", "#6C3FE0", "#FFFFFF", "#EFE9FD", "", "", "", "", "#F6F6F6", "#ECECEC"],
@@ -551,6 +561,31 @@ body.lf-vikunja .row-meta{margin-top:0}
 body.lf-vikunja .check,body.lf-vikunja .check.p1,body.lf-vikunja .check.p2,body.lf-vikunja .check.p3{width:18px;height:18px;border-radius:4px;border:2px solid var(--muted);background:transparent;margin-top:0}
 body.lf-vikunja .is-done .check{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 body.lf-vikunja .m-label{color:#fff!important;background:#4B5563;border-radius:3px;padding:0 6px;font-weight:600}
+body.lf-plane{--lf-side-w:248px;--lf-dock-w:400px;--f-body:"Inter",${SYS};--f-display:"Inter",${SYS}}
+body.lf-plane .side{border-right:1px solid var(--line);padding:10px 8px;gap:6px}
+body.lf-plane .brand b{font-size:14px;font-weight:600}
+body.lf-plane .nav{height:30px;padding:0 8px;border-radius:6px;font-size:13.5px;gap:8px;color:var(--fg)}
+body.lf-plane .nav .i{width:16px;height:16px;color:var(--muted)}
+body.lf-plane .nav:hover{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+body.lf-plane .nav.on{background:var(--accent-soft);color:var(--accent);font-weight:500;box-shadow:none}
+body.lf-plane .nav.on .i{color:var(--accent)}
+body.lf-plane .nav-label,body.lf-plane .lf-group-h{font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:0;text-transform:none}
+body.lf-plane .top{border-bottom:1px solid var(--line);min-height:52px}
+body.lf-plane .vh h1{font-size:18px;font-weight:600;letter-spacing:0}
+body.lf-plane .list{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+body.lf-plane .row{padding:6px 12px;border-radius:0;border-bottom:1px solid var(--lf-div);gap:8px;align-items:center;min-height:36px}
+body.lf-plane .row:last-child{border-bottom:0}
+body.lf-plane .row:hover{background:color-mix(in srgb,var(--fg) 3%,var(--surface))}
+body.lf-plane .row-main{display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px}
+body.lf-plane .row-title{font-size:14px;font-weight:400}
+body.lf-plane .row-meta{margin-top:0;font-size:12px}
+body.lf-plane .check,body.lf-plane .check.p1,body.lf-plane .check.p2,body.lf-plane .check.p3{width:16px;height:16px;border-width:1.5px;margin-top:0}
+body.lf-plane .lf-pstate{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
+body.lf-plane .group-h{font-size:13px;font-weight:600}
+body.lf-plane .kb-col,body.lf-plane .afd-kbcol{background:var(--surface-2);border-color:transparent;border-radius:8px}
+body.lf-plane .kb-card{border-radius:6px;box-shadow:none;border:1px solid var(--line)}
+body.lf-plane .chip{border-radius:5px}
+body.lf-plane .tb th{font-weight:500;color:var(--muted);font-size:12px}
 
 /* ---- notes looks (slip box only: .lfz-scope is set while a zk route or a slip-box note is shown) ---- */
 body.lfz-scope .zk-tabs{border-bottom-color:var(--line)}
@@ -586,6 +621,8 @@ body.lfz-archive.lfz-scope .afp-title{font-family:var(--f-mono);font-size:22px;f
   if (typeof addStyle === "function") addStyle(css);
 
   try { applyClasses(); } catch (e) { /* settings not loaded yet; AFTER applies them */ }
+  /* Plane look: the workflow-state icon and name lead the row meta (js/plane-views.js draws the icons). */
+  if (globalThis.document) ROW_META.push(t => { if (mode() !== "plane") return ""; const s = planeStateOf(t); return s ? `<span class="lf-pstate">${PLV.stateIcon(s.group, s.color)}${H(s.name)}</span>` : ""; });
   return { MODES, ORDER, NOTES, NOTES_ORDER, THEMES, NTHEMES, mode, notesLook, setMode, setNotesLook, acceptOffer, applyClasses, regroupSide, settingsHTML };
 })();
 if (typeof window !== "undefined") window.LF = LF;
