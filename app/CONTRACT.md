@@ -1300,3 +1300,37 @@ page.w11sKey: citekey   // a literature *page* made from an entry while Zettelka
   hold any registered id. Export with citations: `W12N.exportPdf(pid)` (W9P.PDF), `W12N.exportDocx(pid)` (own OOXML writer + Zip).
 - **Sidebar**: a page with `zk.box` and more than 150 children is not auto-expanded in the page tree (js/appflowy-pages.js).
 - Tests: test/wave12-notes.smoke.js (W12N-01…11, W12N-PERF), test/wave12-notes.test.js (W12N-U01…U05).
+
+## Office exports: OpenDocument, Word, Excel and LibreOffice conversion (lib/docmodel.js, lib/odf.js)
+Clean-room writers from the public specifications (OASIS OpenDocument 1.3; no LibreOffice code: it is MPL/LGPL). Pure modules
+in `app/lib/` (classic scripts in the page, CommonJS in Node, vendored to the server as `vendor/docmodel.js` / `vendor/odf.js`).
+- **One intermediate representation** (`TrellisDocModel`, lib/docmodel.js; shapes in its header):
+  `fromMarkdown(md, meta)` → DocModel (`{kind: "doc", meta, blocks, notes}`: headings, paragraphs, nested bullet / numbered /
+  to-do lists, quotes, callouts (`> [!NOTE]`), code, LaTeX (`$…$`, `$$…$$`, as text), pipe tables (with
+  `<!-- trellis:table widths=… -->`), rules, images (`![caption|50%|center](src)`), file blocks, toggles, columns, galleries,
+  footnotes `[^id]`, a bibliography from `meta.refs`; runs carry b / i / u / s / code / mark / sup / sub / math / href);
+  `sheetModel({title, sheets: [{name, columns: [{label, type: text|number|bool|date|auto, width}], rows, filter}]})` → typed
+  cells `{t: s|n|b|d|dt|e, v}` (`cell(v, type)`; sheet names cleaned to the ODF / Excel rules, 31 characters, unique);
+  `slideModel({title, slides: [{title, bullets, notes, image}]})` / `slidesFromDoc(doc, {title, titleSlide})` (a slide per
+  top-level heading, else per top-level outline item; 12 bullets a slide, then "(2)"). Helpers: `zip(files)` (stored ZIP,
+  entries in order), `xml` / `attr` (escaping; illegal XML characters dropped), `safeHref` (http(s), mailto, #fragment only),
+  `guardFormula`, `imageInfo(bytes)` (PNG / JPEG / GIF / WebP / BMP sizes), `dataUrl`.
+- **ODF** (`TrellisOdf`, lib/odf.js): `odt(doc, {images})`, `ods(sheet)`, `odp(slides)` → `Uint8Array`. Packages: `mimetype`
+  first, stored, no extra field; `META-INF/manifest.xml` lists every file; content / styles / meta at `office:version="1.3"`.
+  ODT: Title paragraph, `Heading_20_n` outline levels, automatic span styles, links (`Internet_20_link`), one list style per
+  top-level list (a level per nesting depth; to-dos as `text:style-override` with ☐ / ☑), `Quotations`, framed `Callout`
+  paragraphs, `Preformatted_20_Text` (spaces as `text:s`), `Formula` (LaTeX text), tables with header rows and stored column
+  widths, `Horizontal_20_Line`, embedded pictures (`opts.images = {src: {bytes, type}}` or data: URLs; sized from the image
+  header, `%` of the 17 cm text width, captions), `text:note` footnotes, `Bibliography` paragraphs, document metadata. ODS: a
+  table per sheet, bold header row (`ceHead`), column widths, `float` / `date` (with date data styles) / `boolean` / `string`
+  cells, an autofilter range over the shown rows (`table:database-range` with filter buttons). Text is always a string cell and
+  no cell carries `table:formula`, so `=`, `+`, `-`, `@` values stay text. ODP: 16:9, title + outline frames, nested bullets,
+  an image per slide (right of the bullets, or the whole slide), speaker notes. **For the whiteboard's frames**: call
+  `TrellisOdf.odp(TrellisDocModel.slideModel({title, slides: [{title: frame name, bullets, notes, image: {bytes: PNG}}]}))`.
+- `TrellisOdf.clean(entries)` (pure; the server runs it before LibreOffice): keeps content / styles / meta and real pictures,
+  drops macros, scripts and event listeners, embedded objects, forms, DDE, database fields, linked sections / tables / fonts,
+  `meta:template` / `meta:auto-reload`, `table:formula`, and every external `xlink:href` (links in `text:a` keep http(s) /
+  mailto); refuses DTDs / entities (`odf_unsafe`) and anything that is not a text / spreadsheet / presentation package or not
+  well-formed (`odf_invalid`); rewrites the manifest.
+- Tests: test/odf.test.js (ODF-U01…U14; ODF-U14 opens every file in LibreOffice when `soffice` is installed),
+  test/odf-check.js (strict XML parser and ODF essentials checker, shared with the other office-export tests).
