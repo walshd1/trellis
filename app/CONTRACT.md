@@ -1513,3 +1513,45 @@ Clean-room from Plane's documentation (AGPL-3.0, no code read). Loaded after js/
 - Tests: test/plane-a.smoke.js (PLA-xx), test/plane-b.smoke.js (PLB-6x…100), test/plane-home.test.js, test/plane-import.test.js, PLB-0x /
   PLB-3x in parse.test.js and importers.test.js, PLB-60 in crdt-fields.test.js, PLB-95 in server/test/wave10-int.test.js; perf metric
   `view.planeSheetMs`.
+## Docs and sharing wave (js/docs-*.js, prefixes dx / dxh / dxp / dxc / dxe / dxk / dxa / dxi / dxo; server/src/publish.js)
+Clean-room from docs/benchmarks/FULL-AFFINE.md, FULL-ANYTYPE.md and the Plane audit; each module's header holds its full spec.
+Scripts load after js/wave12-ui.js: lib/doc-render.js, js/docs-core.js, then history, publish, comments, embeds, editor, ai,
+io, org (all classic scripts, one global each: `DX`/`DocsCore`, `DXH`, `DXP`, `DXC`, `DXE`, `DXK`, `DXA`, `DXI`, `DXO`).
+- **Strings**: `DX.IT(key, fallback, vars)` reads `dx.<key>` (I18n.EN / locales/*.json, ICU plurals). The slash items H4–H6 and
+  the dots divider use `afe.slash.h4|h5|h6|dots`.
+- **Page record fields** (pages collection; merge rules in lib/crdt-fields.js, vendored to server/vendor):
+  - `hist` ("id" array): synced version-history entries `[{id, at, dev, devName, blob, enc?, size}]`, newest 20; the text is a
+    blob in the server's blob store (sealed with the sync key when encryption is on). Local snapshots live in IndexedDB
+    `trellis-dochist` (store `v`), never in the record.
+  - `comments` ("id" array): `[{id, bid, start, end, quote, text, at, by, dev, editedAt?, resolved?, resolvedAt?, parent?,
+    mentions?}]`; root comments carry the anchor (block id + offsets + quote), replies carry `parent`.
+  - `otype: "collection" | "folder"` with `members` ("set" array of object ids: pages, tasks, projects, any later object type)
+    and `parentId` (folders). AFP.pages(), page search, the page tree and the server's page API (server/src/pages.js) leave
+    otype records out; they sync, back up and follow workspaces like pages.
+  - `slides: true` marks a page made by "Slides (AI)" (slides separated by `---`; exported with `DXA.deckHTML(pid)`).
+  - `formSource: {pub, title, ref}` on a task made from a public form answer.
+- **Block editor registries** (js/appflowy-editor.js `AFE`): `registerBlock({id, line?: RegExp, fence?: lang, render(md, mode,
+  match)})`, `registerPreview(lang, render(el, code, mode))`, `registerKey(fn(st, e) → handled)`, `registerBlockLink(fn(st, bid)
+  → url)`, `registerBlockMenu(fn(st, blockEl) → [{icon, label, run}])`, `runPreviews(root)`, `replaceBlock(st, el, md)` (one
+  undo step), `blockMd(el)`. Headings go to H6; `* * *` is the dots divider (`hr.afe-dots`); Ctrl+Alt+0–9 turn the block into
+  text / H1–H3 / quote / callout / to-do / bullets / numbers / toggle.
+- **Page hooks** (js/appflowy-pages.js `AFP`): `moreItems` = [(page, button) → html] (page More menu), `pageExtras` = [page →
+  html] (under the page body), `importers` = [{match(file), run(file, parentId)} | {prepZip(entries) → entries}].
+- **DOM safety net** (js/wave11-sec.js `W11X.frameOk`): checkers `el → true` that vouch for an iframe (DXE: an allow-listed player
+  address with the fixed sandbox); every other iframe is still removed.
+- **Event `trellis:notify`** (CustomEvent on `document`, `DX.emit("notify", …)`): detail `{kind: "comment" | "mention", source:
+  "page-comment", pageId, commentId, threadId, text, people, by, at, local}` for every new comment, local or arriving by sync.
+  A notifications inbox consumes it; nothing else depends on it.
+- **Links**: block / page links are `<app address>?docblock=<blockId>#page-<id>` and `#page-<id>`.
+- **Publish API** (server/src/publish.js; needs the read permission to list, write to change):
+  `GET /v1/publish`, `POST /v1/publish {kind: page|view|form, ref, title, doc, expiresAt?}`, `PUT /v1/publish/<id>`,
+  `DELETE /v1/publish/<id>`, `POST /v1/publish/<id>/rotate`, `GET|DELETE /v1/publish/<id>/submissions` (queued answers of an
+  encrypted library). Public pages at `/p/<slug>` (GET; POST for form answers), rendered by lib/doc-render.js
+  (`TrellisDocRender`, vendored as server/vendor/doc-render.js). Config: `TRELLIS_SYNC_PUBLISH` (on), `_PUBLISH_MAX_BYTES`
+  (6 MB), `_PUBLISH_MIN_FILL_MS` (2500), `_PUBLISH_VIEW_MAX` (300/min/IP), `_FORM_POST_MAX` (5 per 10 min per IP and form),
+  `_FORM_POST_FORM_MAX` (100/hour/form). Security rules: docs/SECURITY-MODEL.md (threat table rows "Public pages", "XSS on public pages", "Form spam", "Publishing from an end-to-end encrypted library").
+- **Device storage**: `dxp-pubs-v1` (this device's published items), `dxc-seen-v1` (mentions already notified), `dxe-kroki-v1`
+  (the user's Kroki address; off when empty), `dxo-docs-v1` (All docs filters and display).
+- **CSP**: frame-src lists exactly the embed player hosts (app/index.html and server/src/security.js `EMBED_FRAMES`).
+- Tests: test/docs-history|docs-publish|docs-comments|docs-embeds|docs-editor|docs-ai|docs-io|docs-org.smoke.js (DXH, DXP, DXC,
+  DXE, DXK, DXA, DXI, DXO), shared harness test/docs-lib.js; server/test/publish.test.js (PUB-S01…S07).

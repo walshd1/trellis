@@ -10,7 +10,7 @@
  * collection (DXO.resolve(id) → {kind, rec, route, label}). Removing a member never deletes the object; deleting a
  * collection or folder removes only that record (a tombstone), never its members.
  * UI:
- *  - "All docs" (route docs, also in the sidebar's Organize group): every page of the workspace with a filter bar (text,
+ *  - "All docs" (route docs, in the sidebar's extras list): every page of the workspace with a filter bar (text,
  *    created / edited within, favourites, collection, folder), group by (none, parent page, last edited, favourite,
  *    collection), sort, list or grid, and checkboxes for bulk actions (favourite, unfavourite, add to a collection, move to a
  *    folder, export as a ZIP of Markdown, move to the Trash with a second click). Filters and display are per device.
