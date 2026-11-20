@@ -248,7 +248,7 @@ const TrellisSync = (() => {
         const ctr = Math.max((Number(cfg.ctr) || 0) + 1, Date.now()); const dev = meta && typeof meta.deviceId === "string" ? meta.deviceId : null;
         cfg.ctr = ctr; cfg.seenV2 = true; // cfg.migrate ends in committed(), once the encrypted copy was written
         // vector (delta sync): the batches of each node this snapshot carries, sealed with it so the server cannot claim more
-        const env = await encryptText(text, key, cfg.salt, ownIter(), Object.assign({ deviceId: dev, savedAt: meta && meta.savedAt != null ? meta.savedAt : null, ctr }, meta && meta.vector && typeof meta.vector === "object" ? { vector: meta.vector } : {}));
+        const env = await encryptText(text, key, cfg.salt, ownIter(), Object.assign({ deviceId: dev, savedAt: meta && meta.savedAt != null ? meta.savedAt : null, ctr }, meta && meta.vector && typeof meta.vector === "object" ? { vector: meta.vector } : {}, meta && meta.partial === true ? { partial: true } : {}));
         if (dev) { cfg.seen = Object.assign({}, cfg.seen, { [dev]: ctr }); cfg.seenIv = Object.assign({}, cfg.seenIv, { [dev]: env.iv }); }
         changed();
         return JSON.stringify(env);
@@ -301,9 +301,12 @@ const TrellisSync = (() => {
           object is never used while encryption is on (plaintext_rejected); a seq at or below the last one applied from that
           node is a replay ({code: "replay"}; the very same envelope again is {dup: true}); a seq past the next one expected
           (expect = the node's seq this device has, from batches or an authenticated snapshot) is a batch the server dropped
-          ({code: "gap"}); a batch whose sealed prev is not the IV of the node's previous batch is a fork or a substitute
-          ({code: "fork"}). Returns {text, meta} (commitBatch once applied). */
-      async openBatch(env, expect) {
+          ({code: "gap"}), except up to upTo: a node whose coverage only the server names (a snapshot without a complete sealed
+          vector, red team R6-03) re-anchors on its first batch past what this device authenticated, at most upTo (that
+          coverage + 1), so an inflated number can never make a genuine batch a replay; a batch whose sealed prev is not the
+          IV of the node's previous batch is a fork or a substitute ({code: "fork"}). Returns {text, meta} (commitBatch once
+          applied). */
+      async openBatch(env, expect, upTo) {
         if (!isEnvelope(env)) { if (cfg.on && !cfg.writePlain) throw { code: "plaintext_rejected", message: PLAIN_REJECTED }; throw { code: "bad_file", message: "Not a sealed Trellis sync batch." }; }
         const it = iterOf(env.kdf && env.kdf.iterations); if (!it) throw badKdf();
         const id = keyId(env.salt, it); const key = keys.get(id);
@@ -313,7 +316,7 @@ const TrellisSync = (() => {
         const have = Math.max(prev, Number(expect) || 0); // applied from batches, or carried by an authenticated snapshot
         if (seq <= have) { if (seq === prev && prevIv && prevIv === env.iv) return { dup: true }; throw { code: "replay", node, seq, message: "The sync server sent a batch this device has already seen (or another one in its place): it may have been replayed, so it was not used." }; }
         const next = have + 1;
-        if (seq !== next) throw { code: "gap", node, seq, expected: next, message: "The sync server left out a batch of changes from another device, so the later ones were not used. Sync again; if it keeps happening, the server is dropping data." };
+        if (seq !== next && !(Number(upTo) > 0 && seq > have && seq <= Number(upTo))) throw { code: "gap", node, seq, expected: next, message: "The sync server left out a batch of changes from another device, so the later ones were not used. Sync again; if it keeps happening, the server is dropping data." };
         const o = await openBatch(env, key);
         if (prev && prev === seq - 1 && prevIv && o.meta.prev !== prevIv) throw { code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." };
         return o;
@@ -374,34 +377,39 @@ const TrellisSync = (() => {
      As runServerSync, plus: the sealed snapshot carries the vector of relay batches it covers (sealed meta.vector: the server
      cannot claim more), the upload names it (PUT /v1/data?vector=…: the relay drops the batches it covers), and a device that
      only reads (force false) writes nothing when its merge adds nothing to the server's copy, so devices re-reading a new
-     snapshot do not answer each other's uploads for ever. Returns {merged, wrote, etag, vector (the snapshot's), delta}. */
+     snapshot do not answer each other's uploads for ever. Returns {merged, wrote, etag, vector (the snapshot's), partial,
+     delta}. partial (red team R6-03): the snapshot's sealed vector may be below what it carries, because it descends from a
+     snapshot an older client wrote (no vector): a snapshot read without a vector or with sealed partial, and one written on
+     such a base while claim (the coverage only the server named, js/sync-delta.js) goes past the vector sealed, says so in
+     its sealed meta. A device then takes the server's coverage as a claim (what to fetch from), never as authenticated. */
   const sameRecords = (a, b) => ["tasks", "projects", "pages", "tombstones", "settings", "settingsMeta", "settingsTombstones"].every(k => {
     const x = (a && a[k]) || {}, y = (b && b[k]) || {}; const kx = Object.keys(x); if (kx.length !== Object.keys(y).length) return false;
     return kx.every(id => Object.prototype.hasOwnProperty.call(y, id) && JSON.stringify(x[id]) === JSON.stringify(y[id]));
   });
   const b64url = s => toB64(new TextEncoder().encode(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  async function runEncSnapshot({ client, local, vector = {}, force = false, node = null, key = null, now = Date.now(), since, codec = activeCodec, retries = 2 }) {
+  async function runEncSnapshot({ client, local, vector = {}, claim = null, force = false, node = null, key = null, now = Date.now(), since, codec = activeCodec, retries = 2 }) {
     codec = codec || PLAIN;
     for (let attempt = 0; ; attempt++) {
       const { snapshot: remote, etag } = (await client.pull()) || {};
-      let remoteSnap = null, vs = null, write = force;
+      let remoteSnap = null, vs = null, rp = false, write = force;
       if (remote && (isEnvelope(remote) || (remote.tasks && Object.keys(remote.tasks).length) || (remote.projects && Object.keys(remote.projects).length) || (remote.pages && Object.keys(remote.pages).length) || (remote.settings && Object.keys(remote.settings).length))) {
-        try { remoteSnap = parseSnapshot(await codec.decode(isEnvelope(remote) ? JSON.stringify(remote) : JSON.stringify(Object.assign({ format: FORMAT, version: VERSION }, remote)))); vs = (codec.lastMeta && codec.lastMeta.vector && typeof codec.lastMeta.vector === "object") ? codec.lastMeta.vector : null; }
+        try { remoteSnap = parseSnapshot(await codec.decode(isEnvelope(remote) ? JSON.stringify(remote) : JSON.stringify(Object.assign({ format: FORMAT, version: VERSION }, remote)))); vs = (codec.lastMeta && codec.lastMeta.vector && typeof codec.lastMeta.vector === "object") ? codec.lastMeta.vector : null; rp = !vs || !!(codec.lastMeta && codec.lastMeta.partial === true); }
         catch (e) { if (!(e && e.code === "plaintext_rejected")) throw e; remoteSnap = null; write = true; } // a plain server copy is replaced, never merged (CRY-R2-01)
       } else write = true;
       if (codec.endMigration) codec.endMigration();
       let merged = local, conflicts = 0, conflictIds = [];
       if (remoteSnap) { const m = mergeSnapshots(local, remoteSnap, { now, since }); merged = m.snapshot; conflicts = m.stats.conflicts; conflictIds = m.stats.conflictIds; if (!sameRecords(merged, remoteSnap)) write = true; }
       const stats = Object.assign(diffStats(local, merged), { conflicts, conflictIds });
-      if (!write) return { merged, wrote: false, etag, vector: vs, stats };
+      if (!write) return { merged, wrote: false, etag, vector: vs, partial: rp, stats };
       const V = Object.assign({}, vs || {}); Object.keys(vector || {}).forEach(k => { if ((Number(vector[k]) || 0) > (Number(V[k]) || 0)) V[k] = Number(vector[k]); });
+      const partial = rp && Object.keys(claim || {}).some(k => (Number(claim[k]) || 0) > (Number(V[k]) || 0));
       merged = Object.assign({}, merged, { deviceId: local.deviceId, deviceName: local.deviceName || "", savedAt: now });
-      const body = JSON.parse(await codec.encode(JSON.stringify(merged), { deviceId: merged.deviceId, savedAt: now, vector: V }));
+      const body = JSON.parse(await codec.encode(JSON.stringify(merged), Object.assign({ deviceId: merged.deviceId, savedAt: now, vector: V }, partial ? { partial: true } : {})));
       let res;
       try { res = await client.push(body, Object.assign(etag ? { ifMatch: etag } : {}, { query: "vector=" + b64url(JSON.stringify(V)) + (node && /^[0-9a-z]{1,16}$/.test(node) ? "&delta=" + node + ":0" + (key && /^[A-Za-z0-9_-]{16,128}$/.test(key) ? "&dk=" + key : "") : "") })); }
       catch (e) { if (e && e.status === 412 && attempt < retries) continue; throw e; }
       if (codec.committed) codec.committed();
-      return { merged, wrote: true, etag: res && res.etag, vector: V, delta: res && res.delta, stats };
+      return { merged, wrote: true, etag: res && res.etag, vector: V, partial, delta: res && res.delta, stats };
     }
   }
 
@@ -841,7 +849,7 @@ async function _deltaSyncRun(p, id, cfg, client) {
     },
     encSnapshot: async o => {
       const local = buildSnapshot();
-      const r = await TrellisSync.runEncSnapshot({ client, local, vector: o.vector, force: o.force, node: o.node, key: o.key, since: ctx.since, now: Date.now() });
+      const r = await TrellisSync.runEncSnapshot({ client, local, vector: o.vector, claim: o.claim, force: o.force, node: o.node, key: o.key, since: ctx.since, now: Date.now() });
       Store.withOrigin("remote", () => applySnapshot(r.merged, local)); snap = { stats: r.stats, devices: [] };
       return r;
     },

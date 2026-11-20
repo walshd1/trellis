@@ -686,7 +686,15 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   `runEncSnapshot` with `force`: it reads the sealed snapshot, merges, and uploads a fresh one whose sealed meta carries the
   vector it covers, with `PUT /v1/data?vector=<base64url JSON>`; the server drops the batches that vector covers (never more
   than it holds), and a device whose vector needs a dropped batch gets `fallback: "truncated"` and reads the snapshot (taking
-  the covered vector from the authenticated snapshot). A new sealed snapshot (another device's compaction, or an older
+  the covered vector from the authenticated snapshot). The server's `snap.vector` is never taken as authenticated (red team
+  R6-03): a sealed snapshot with no vector (an older client's) or with sealed `partial: true` (written on such a base while
+  the server named more coverage than its sealed vector) leaves the server's coverage as a claim (`claim` in the device's
+  relay state): used only as the position to fetch from (else a compacted relay answers "truncated" for ever), as that
+  node's `withheld` threshold, and to let the node's first batch past what the device authenticated re-anchor (Keyring
+  `openBatch(env, expect, upTo)`: any seq in (authenticated, claim + 1] opens; the claim goes once a batch of the node
+  opened). An inflated claim therefore never makes a genuine batch a `replay` or `gap`; replay, fork and tamper checks keep
+  using only what the device authenticated, and with complete sealed vectors (only new clients) nothing changes. Test:
+  app/test/sync-delta-enc.test.js DE-11. A new sealed snapshot (another device's compaction, or an older
   client's upload) changes `snap.etag`: every delta device reads it once and writes back only when its merge adds something
   (so devices reading it do not answer each other's uploads), which keeps older encrypted clients converging. Past the
   relay's bounds new batches are refused (`507 relay_full`) and the device compacts. A device's snapshot exchange

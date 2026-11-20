@@ -12,6 +12,9 @@
      DE-08 an older encrypted client (snapshot exchange only) with new ones: everyone converges (new sealed snapshots are read)
      DE-09 a lost answer: the same sealed batch is sent again and the server stores it once
      DE-10 keyring rules: a batch under a salt this device has no key for asks for the passphrase
+     DE-11 red team R6-03: a server that inflates the coverage vector of an older client's (vectorless) sealed snapshot cannot
+           make a peer's genuine batches replays: the vector is a claim, the node re-anchors on its first authenticated batch,
+           replays are still refused; a snapshot written on that base is sealed partial
    Run: node app/test/sync-delta-enc.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -65,7 +68,7 @@ function device(srv, name, opts = {}) {
     pull: async () => { const g = await D.srv.call("GET", "/v1/data"); D.wire.push(["GET", g.text.length]); return { snapshot: g.json, etag: g.etag }; },
     push: async (body, o = {}) => { const r = await D.srv.call("PUT", "/v1/data" + (o.query ? "?" + o.query : ""), body, o.ifMatch ? { "If-Match": o.ifMatch } : {}); D.wire.push(["PUT", JSON.stringify(body).length]); if (r.status !== 200) throw { status: r.status, body: r.json }; return Object.assign({}, r.json, { etag: r.etag }); },
   };
-  D.encSnapshot = async ({ force, vector, node, key }) => { const local = build(); const r = await TS.runEncSnapshot({ client, local, vector, force, node, key, codec: ring }); apply(r.merged, local); await crdt.oplog.compact(crdt.oplog.mark()); return r; };
+  D.encSnapshot = async ({ force, vector, claim, node, key }) => { const local = build(); const r = await TS.runEncSnapshot({ client, local, vector, claim, force, node, key, codec: ring }); apply(r.merged, local); await crdt.oplog.compact(crdt.oplog.mark()); return r; };
   D.oldSync = async () => { const local = build(); const r = await TS.runServerSync({ client, local, codec: ring }); apply(r.merged, local); };
   D.engine = () => DS.create({ store: Store, oplog: crdt.oplog, meta, node: crdt.node, key: "srv|" + D.srv.base, codec: ring, applyRemote: o => Store.applyRemote(o),
     request: async body => { const r = await D.srv.call("POST", "/v1/delta", body); D.wire.push(["DELTA", JSON.stringify(body).length + r.text.length]); if (r.status !== 200) throw { status: r.status, body: r.json }; let json = r.json; if (D.hook) json = await D.hook(json, body) || json; return { json, bytes: r.text.length, sent: JSON.stringify(body).length }; },
@@ -204,6 +207,45 @@ ok("DE-08 an older encrypted client (snapshot exchange only) with new ones: ever
     await settle([O, A, B]); await settle([A, O, B]);
     same([A, O, B], "old and new encrypted clients");
     assert.strictEqual(B.Store.get("tasks", "a").title, "edited by the old client"); assert.strictEqual(O.Store.get("tasks", "b").due, "2026-12-24");
+  } finally { await srv.close(); }
+});
+
+ok("DE-11 R6-03: an inflated coverage vector for a vectorless snapshot does not lock out genuine batches; replays are still refused", async () => {
+  const srv = await server();
+  try {
+    const A = device(srv, "A"), O = device(srv, "O", { old: true }), B = device(srv, "B");
+    A.put("tasks", { id: "base", title: "base" }); await settle([A, O, B]); await settle([A, B]);
+    const seen = []; B.hook = json => { (json.batches || []).forEach(b => seen.push(clone(b))); };
+    for (let i = 0; i < 2; i++) { A.put("tasks", { id: "a" + i, title: "a" + i }); assert.strictEqual((await A.sync()).pushed, 1); }
+    const rb = await B.sync(); assert.ok(seen.length >= 2 && B.Store.get("tasks", "a1"), "B applied A's batches (" + JSON.stringify(rb) + ")");
+    const old = seen.filter(b => b.node === A.crdt.node).pop();
+    B.meta.set("deltaSnap", true); await B.sync(); await settle([A, B]); await settle([A, B]); // a sealed snapshot holds A's batches
+    // an older client writes a sealed snapshot with no vector; the server then names an inflated coverage for A
+    O.put("tasks", { id: "o1", title: "from the old client" }); await O.sync();
+    const oSnap = await srv.call("GET", "/v1/data");
+    const node = A.crdt.node, HUGE = 99999; let replay = null;
+    A.hook = json => { delete json.snap; return json; }; // (A goes on pushing batches without reading the new snapshot)
+    B.hook = async (json, body) => {
+      if (json.snap) json.snap = Object.assign({}, json.snap, { vector: Object.assign({}, json.snap.vector, { [node]: HUGE }) });
+      if ((Number(body.vector && body.vector[node]) || 0) >= HUGE) { // B asks from the inflated position: the server hands out A's real batches all the same
+        const real = await srv.call("POST", "/v1/delta", Object.assign({}, body, { batch: undefined, vector: Object.assign({}, body.vector, { [node]: Number(B.ring.state().bseen[node]) || 0 }) }));
+        json.batches = real.json.batches || [];
+      }
+      if (replay) { json.batches = [replay].concat(json.batches || []); replay = null; }
+      return json;
+    };
+    await B.sync(); assert.ok(B.Store.get("tasks", "o1"), "B read the older client's snapshot");
+    const st = B.m.deltaSync[Object.keys(B.m.deltaSync).find(k => /\|enc$/.test(k))] || {};
+    assert.ok(!(Number((st.vector || {})[node]) >= HUGE), "the server's coverage is not taken as authenticated");
+    // A's next genuine batch reaches B
+    A.put("tasks", { id: "a9", title: "genuine after the snapshot" }); const ra = await A.sync(); assert.strictEqual(ra.pushed, 1, JSON.stringify(ra));
+    const r = await B.sync(); assert.strictEqual(r.mode, "delta");
+    assert.strictEqual(B.Store.get("tasks", "a9") && B.Store.get("tasks", "a9").title, "genuine after the snapshot", "the genuine batch was applied");
+    // the authenticated path still holds: an old batch of A delivered again is refused
+    replay = old; await rejects(B.sync(), "replay", "an old batch after re-anchoring");
+    // a snapshot B writes on that base is sealed partial (readers keep treating the server's coverage as a claim)
+    const w = await TS.runEncSnapshot({ client: { pull: async () => ({ snapshot: oSnap.json, etag: oSnap.etag }), push: async () => ({ etag: "x" }) }, local: SM.buildSnapshotFrom({ tasks: B.Store.all("tasks"), projects: {}, pages: {}, settings: {} }, B.m, Date.now()).snapshot, vector: {}, claim: { [node]: HUGE }, force: true, codec: B.ring });
+    assert.strictEqual(w.partial, true, "written partial while the claim goes past its sealed vector");
   } finally { await srv.close(); }
 });
 

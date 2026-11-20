@@ -173,7 +173,15 @@ const TrellisDeltaSync = (() => {
 
     /* ---------- encrypted: sealed batches through the relay (CONTRACT.md "Encrypted relay") ---------- */
     const encKey = () => env.key + "|enc";
-    const loadEnc = () => Object.assign({ epoch: null, vector: {}, set: {}, full: [], opAck: 0, snapEtag: null }, all()[encKey()] || {});
+    const loadEnc = () => Object.assign({ epoch: null, vector: {}, claim: {}, set: {}, full: [], opAck: 0, snapEtag: null }, all()[encKey()] || {});
+    /* Coverage only the server names (red team R6-03). st.vector holds what this device authenticated: batches it opened and
+       sealed snapshot vectors. A snapshot without a complete sealed vector (an older client's, or one written on such a base:
+       sealed partial) leaves the server's coverage vector unauthenticated: it goes into st.claim, used only as the position
+       to fetch from (else a compacted relay would answer "truncated" for ever), to let that node's first batch past the
+       authenticated position re-anchor (Keyring openBatch upTo: never a replay or gap because of the claim), and as the
+       withheld threshold for that node; the claim goes once a batch of the node is authenticated. */
+    const claimOf = (st, said) => { const c = {}; [st.claim || {}, said || {}].forEach(o => Object.keys(o).forEach(n => { const v = Number(o[n]) || 0; if (v > (Number(st.vector[n]) || 0) && v > (c[n] || 0)) c[n] = v; })); return c; };
+    const position = st => { const p = Object.assign({}, st.vector); Object.entries(st.claim || {}).forEach(([n, c]) => { if ((Number(c) || 0) > (Number(p[n]) || 0)) p[n] = Number(c); }); return p; };
     const saveEnc = st => { const a = Object.assign({}, all()); a[encKey()] = st; meta.set("deltaSync", a); };
     /** The encrypted snapshot exchange (env.encSnapshot: TrellisSync.runEncSnapshot + apply): reads the sealed snapshot (and
         writes one when its merge adds something, or force: a fallback or a compaction), with the vector it covers. Every
@@ -183,15 +191,18 @@ const TrellisDeltaSync = (() => {
       const settings = settingsNow();
       const own = Number((env.codec.state() || {}).bseq) || 0;
       const V = Object.assign({}, st.vector, own ? { [env.node]: Math.max(own, Number(st.vector[env.node]) || 0) } : {});
-      const r = await env.encSnapshot({ force: !!(opts && opts.force), vector: V, node: env.node, key: myKey() }); // node (and its key): the relay knows this device again (after fallback "stale")
+      const said = opts && opts.snap && plain(opts.snap.vector) ? opts.snap.vector : null; // the server's word: unauthenticated
+      const sameEpoch = !(opts && opts.epoch) || opts.epoch === st.epoch;
+      const r = await env.encSnapshot({ force: !!(opts && opts.force), vector: V, claim: claimOf(sameEpoch ? st : Object.assign({}, st, { vector: {}, claim: {} }), said), node: env.node, key: myKey() }); // node (and its key): the relay knows this device again (after fallback "stale")
       st = loadEnc();
       const epoch = (r && r.delta && r.delta.epoch) || (opts && opts.epoch) || st.epoch;
-      // the vector the snapshot covers: sealed in it (the server cannot claim more); a snapshot an older client wrote names
-      // none, and then the server's word for its coverage is all there is (opts.snap, CONTRACT.md residual risks)
-      const vs = (r && r.vector) || (opts && opts.snap && opts.snap.vector) || {};
-      if (epoch !== st.epoch) st.vector = {};
+      if (epoch !== st.epoch) { st.vector = {}; st.claim = {}; }
       st.epoch = epoch || null;
-      Object.keys(vs).forEach(n => { if ((Number(vs[n]) || 0) > (Number(st.vector[n]) || 0)) st.vector[n] = Number(vs[n]); });
+      // the vector the snapshot covers, as sealed in it (the server cannot claim more); R6-03: the server's coverage vector is
+      // never taken as authenticated: without a complete sealed vector it is only a claim (see claimOf above)
+      const vs = r && plain(r.vector) ? r.vector : null;
+      Object.keys(vs || {}).forEach(n => { if ((Number(vs[n]) || 0) > (Number(st.vector[n]) || 0)) st.vector[n] = Number(vs[n]); });
+      st.claim = !vs || (r && r.partial) ? claimOf(st, said) : {};
       st.snapEtag = (r && r.etag) || st.snapEtag; st.opAck = seq; st.full = [];
       st.set = {}; SM.SYNC_KEYS.forEach(k => { if (settings.settings[k] !== undefined) st.set[k] = D.settingsSig(D.settingsPart(settings, k)); });
       saveEnc(st);
@@ -265,7 +276,7 @@ const TrellisDeltaSync = (() => {
             st.pend = { iv: batch.iv, cover }; saveEnc(st);
           }
         } else cover = st.pend && st.pend.iv === batch.iv ? st.pend.cover : null;
-        const body = { v: 1, enc: true, node: env.node, key: myKey(), device: env.device || undefined, epoch: st.epoch, vector: st.vector, batch: batch || undefined };
+        const body = { v: 1, enc: true, node: env.node, key: myKey(), device: env.device || undefined, epoch: st.epoch, vector: position(st), batch: batch || undefined };
         let r;
         try { r = await env.request(body); }
         catch (e) {
@@ -289,15 +300,16 @@ const TrellisDeltaSync = (() => {
         // the other devices' batches, in order: each one checked (seal, node, seq, chain) before it is used
         const need = {};
         for (const envB of res.batches || []) {
-          const o = await kr.openBatch(envB, st.vector[envB.node] || 0);
+          const auth = Number(st.vector[envB.node]) || 0, cl = Number((st.claim || {})[envB.node]) || 0;
+          const o = await kr.openBatch(envB, auth, cl > auth ? cl + 1 : 0); // a claimed node re-anchors on its first batch (R6-03)
           if (o.dup) continue;
           let payload = null; try { payload = JSON.parse(o.text); } catch (e) { payload = null; }
           if (plain(payload)) { const got = applyBatch(payload); out.applied += got.applied; got.later.forEach(k => full.add(k)); }
-          kr.commitBatch(envB); st.vector[envB.node] = envB.seq;
+          kr.commitBatch(envB); st.vector[envB.node] = envB.seq; if (st.claim && st.claim[envB.node] !== undefined) { st.claim = Object.assign({}, st.claim); delete st.claim[envB.node]; }
           Object.entries(plain(o.meta.vector) ? o.meta.vector : {}).forEach(([n, s]) => { if (n !== env.node && (Number(s) || 0) > (need[n] || 0)) need[n] = Number(s); });
         }
         // a batch of another device that the server withholds: a later batch (of anyone) says its sender had applied it
-        if (!res.more) for (const [n, s] of Object.entries(need)) if ((Number(st.vector[n]) || 0) < s) throw { code: "withheld", node: n, message: "The sync server is holding back changes another device has already seen, so this sync stopped. Sync again later; if it keeps happening, the server is dropping data." };
+        if (!res.more) for (const [n, s] of Object.entries(need)) if (Math.max(Number(st.vector[n]) || 0, Number((st.claim || {})[n]) || 0) < s) throw { code: "withheld", node: n, message: "The sync server is holding back changes another device has already seen, so this sync stopped. Sync again later; if it keeps happening, the server is dropping data." };
         // this device's own batches the server no longer names: dropped
         if ((Number(res.vector && res.vector[env.node]) || 0) < (Number(kr.state().bseq) || 0)) throw { code: "rollback", message: "The sync server no longer has changes this device sent: it may have been rolled back. Sync from a device that has your latest data." };
         st.full = [...full]; saveEnc(st); await compactTo(st.opAck);
