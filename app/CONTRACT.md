@@ -866,6 +866,26 @@ off, `/v1/spaces` answers `404` and the app hides the feature (the client side i
   memberId, token, role, name, e2e}`; `GET /v1/spaces` (server token: the spaces it created); `GET /v1/spaces/:id`
   (member); `DELETE /v1/spaces/:id` (owner). `e2e` and the public keys are stored for step S8; nothing is enforced for
   them yet. Tests: server/test/spaces.test.js SP-01…10, server/test/space-authz.test.js SA-01…05.
+- **Membership** (S2): `PATCH /v1/spaces/:id` (admin+: `name`, `settingsAllow`, never `syncedPlugins` / `workspaces`;
+  default `contexts, tagMeta, tagOrder, tagColors, inboxSections`); invites `POST /v1/spaces/:id/invites` (admin+) `{role,
+  mode: "approve" | "link", expiresIn, maxUses, keyWrap?}` → `{inviteId, secret, …}` (128-bit secret shown once, stored as
+  its sha256 key in `invites`; lifetime ≤ `TRELLIS_SYNC_INVITE_MAX_TTL`, default 48 h; 1–100 uses; at most 100 kept),
+  `GET` / `DELETE …/invites/:iid`; `POST /v1/join` (no token) `{spaceId, secret, name, node, signPub?, dhPub?}` →
+  `{spaceId, name, memberId, token, role, status, keyWrap?}` (link: active, approve: pending), `{preview: true}` →
+  `{spaceId, name, role, mode, expiresAt}` without using it; failures `404 invite_invalid` / `410 invite_expired |
+  invite_used | invite_revoked` count per IP and per space (`TRELLIS_SYNC_JOIN_FAILURE_MAX` / `_SPACE_MAX`, then `429`
+  even for a valid secret) and toward the failed-auth limit. Invite link (client, S3): `#join=<host>/<spaceId>.<secret>`
+  (fragment only). `POST …/members/:mid` (admin+) `{approve: true}` | `{role}`; `DELETE …/members/:mid` (leave yourself,
+  not the owner; remove: admins editors and below and pending, the owner anyone else); `POST …/transfer` (owner) `{to}`
+  (the owner becomes an admin); `GET …/audit` (admin+, last 500). Grant rules: the owner grants admin, editor, commenter,
+  viewer; admins grant editor, commenter, viewer only and cannot manage admins or the owner; nobody changes their own
+  role; ownership moves only by transfer (the same rules as `lib/roster.js` for spaces). **Removal** writes `removedAt` to
+  `space.json` first (the gate and the lock guard refuse the member's next and in-flight requests), then revokes the
+  token, then drops the member's nodes from the delta log's known nodes (into `dropped`) and their node keys
+  (`delta.dropNodes`, under the namespace lock); the nodes stay reserved in the space. The live channel of step S6 must
+  close the member's streams at the same point (marked in `spaces.js memberDelete` and `destroy`). Every membership event
+  goes to `space.json` `audit` and `DATA_DIR/_audit.log` (event, actor and target member ids, role, a namespace prefix;
+  never a secret). Tests: server/test/spaces-members.test.js SM-01…09.
 
 **Other fields** (all synced through their record or SYNC_KEYS):
 ```

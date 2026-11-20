@@ -138,6 +138,8 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_SPACES` | off | `1` turns on [shared spaces](#shared-spaces): `/v1/spaces…`, `POST /v1/join` and member tokens. Off, those routes answer as if they did not exist (`404`, or `401` for `/v1/join`) and member tokens are unknown tokens. |
 | `TRELLIS_SYNC_SPACE_CREATORS` | every server token | Comma-separated sha256 hex digests of the server tokens that may create spaces. |
 | `TRELLIS_SYNC_SPACES_MAX` / `TRELLIS_SYNC_SPACE_MAX_MEMBERS` | 20 / 50 | Spaces one server token may create; members (active and pending) per space. |
+| `TRELLIS_SYNC_INVITE_MAX_TTL` / `TRELLIS_SYNC_INVITE_DEFAULT_TTL` | 604800 / 172800 | The longest lifetime of a space invite, and the lifetime when none is asked for (seconds: 7 days / 48 hours). |
+| `TRELLIS_SYNC_JOIN_FAILURE_MAX` / `TRELLIS_SYNC_JOIN_FAILURE_SPACE_MAX` | 10 / 50 | Failed `POST /v1/join` attempts per client IP / per space in each `TRELLIS_SYNC_RATE_WINDOW_MS`; past either every join from there (even with a valid secret) is `429`. Failed joins also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`. |
 | `TRELLIS_SYNC_LOG_LEVEL` / `TRELLIS_SYNC_LOG_REQUESTS` | `info` / off | Structured JSON logs. By default only failed and slow requests are logged. Logs never contain tokens, path secrets or task content. |
 
 ## API
@@ -307,12 +309,21 @@ The member's role (`owner`, `admin`, `editor`, `commenter`, `viewer`, or `pendin
 | `GET /v1/spaces` | server token | The spaces this token created: `{spaces: [{id, name, createdAt, e2e, members}]}`. |
 | `GET /v1/spaces/:id` | member (pending too) | `{id, name, e2e, createdAt, keyEpoch, myId, myRole, status, settingsAllow, members: [{id, name, role}], pending?}` (`pending` for admins); a pending member gets only its own status. |
 | `DELETE /v1/spaces/:id` | owner | Revokes every member token and deletes the space's namespace directory. |
+| `PATCH /v1/spaces/:id` | admin+ | `{name?, settingsAllow?}`. `settingsAllow` (synced settings keys editors may change, enforced from step S4) never takes `syncedPlugins` or `workspaces`. |
+| `POST /v1/spaces/:id/invites` | admin+ | `{role, mode: "approve" \| "link", expiresIn (seconds, 60…TRELLIS_SYNC_INVITE_MAX_TTL), maxUses (1–100, default 1), keyWrap?}` → `201 {inviteId, secret, role, mode, maxUses, expiresAt}`. The 128-bit secret is shown once; the space keeps its sha256. Admins may invite editors, commenters and viewers; only the owner invites admins (`403 role_not_grantable`). Default mode `approve`. |
+| `GET /v1/spaces/:id/invites`, `DELETE /v1/spaces/:id/invites/:inviteId` | admin+ | List (`state`: active, expired, used, revoked; no secrets) and revoke. |
+| `POST /v1/join` | no token | `{spaceId, secret, name, node, signPub?, dhPub?}` → `201 {spaceId, name, memberId, token, role, status: "active" \| "pending", keyWrap?}` (link mode: active; approve mode: pending until approved). `{…, preview: true}` → `{spaceId, name, role, mode, expiresAt}` without using the invite. `404 invite_invalid`, `410 invite_expired` / `invite_used` / `invite_revoked`, `409 node_taken` / `members_max`, `429` past the join limits. The app's invite link is `#join=<host>/<spaceId>.<secret>`: the secret stays in the URL fragment. |
+| `POST /v1/spaces/:id/members/:memberId` | admin+ | `{approve: true}` (a pending member becomes active with its invite's role) or `{role}`. Admins manage editors, commenters, viewers and pending members and never grant admin; the owner manages everyone else; nobody changes their own role; ownership moves only by transfer. |
+| `DELETE /v1/spaces/:id/members/:memberId` | yourself, admin+ | Leave (not the owner: `409 owner_leaves`) or remove (admins: editors and below and pending members; the owner: anyone else). At once: the member's next and in-flight requests get `403`, its token is revoked, and its nodes and node keys leave the delta log. Its node ids stay reserved in the space. |
+| `POST /v1/spaces/:id/transfer` | owner | `{to}`: an active member becomes the owner, the owner an admin. |
+| `GET /v1/spaces/:id/audit` | admin+ | The last 500 membership events (create, patch, invites, joins, approvals, role changes, removals, leaving, transfer). Every one of them, failed joins and deletion also go to `DATA_DIR/_audit.log`, never with a secret or token. |
 
 **The role gate.** Before any `/v1` route runs, a member token's method and path must match an entry of `POLICY` in
 src/space-authz.js that names a role the member has; anything else is `403 {code: "space_forbidden"}` (default deny).
 Viewers read (`GET /v1/data`, tasks, projects, areas, sections, pages, search, attachments) and pull by delta (never as a
 known node); editors also write (`PUT /v1/data`, delta pushes and sealed batches, REST writes, attachments and blobs);
-admins also clean up orphaned attachments; the owner deletes the space. Capture, `/v1/events`, presence, tokens, secret
+admins also clean up orphaned attachments and manage invites and members below admin; the owner also manages admins,
+transfers and deletes the space. Capture, `/v1/events`, presence, tokens, secret
 addresses, integrations, push, webhooks, plug-in fetch, `fetch-ics`, link previews and Unsplash are refused to members. A
 member's delta requests and `?delta=` claims must name one of its own nodes (`403 node_not_member`). Every write and delta
 request re-checks the member's role under the namespace lock, so one already waiting when the member is removed or demoted

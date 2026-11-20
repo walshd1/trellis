@@ -49,10 +49,18 @@ const POLICY = [
   ["PUT DELETE", "attachments/**", "editor"],
   // ---- the space itself (src/spaces.js) ----
   ["GET HEAD", "spaces/:id", "pending"],
+  ["PATCH", "spaces/:id", "admin"],
   ["DELETE", "spaces/:id", "owner"],
+  ["GET HEAD POST", "spaces/:id/invites", "admin"], // invites for roles the inviter may grant (admins: editor and below)
+  ["DELETE", "spaces/:id/invites/:iid", "admin"],
+  ["POST", "spaces/:id/members/:mid", "admin"], // role changes and approvals; admins never grant admin (src/spaces.js)
+  ["DELETE", "spaces/:id/members/:mid", "viewer"], // leave (yourself); removing others: admin (editors and below) / owner
+  ["POST", "spaces/:id/transfer", "owner"],
+  ["GET HEAD", "spaces/:id/audit", "admin"],
   ["*", "spaces", deny("listing and creating spaces needs a server token")],
   ["*", "spaces/**", deny("no such space route")],
   // ---- public routes: the bearer token is not read, so a member token adds nothing ----
+  ["*", "join/**", deny("public route (the invite secret is the credential; answered before authentication)")],
   ["*", "health", deny("public route (answered before authentication)")],
   ["*", "email-in/**", deny("public route (a path secret of a personal library is the credential)")],
   // ---- not in spaces v1 (plan 2.3, last row) ----

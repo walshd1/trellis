@@ -31,7 +31,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { HttpError } = require("./http-util");
-const { safeJsonParse, requestContext } = require("./security");
+const { safeJsonParse, requestContext, createLimiter } = require("./security");
 const A = require("./space-authz");
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a space id: 128 random bits, base64url
@@ -40,7 +40,7 @@ const NODE_RE = /^[0-9a-z]{1,16}$/; // an HLC node id (vendor/sync-delta.js NODE
 const PUB_RE = /^[A-Za-z0-9+/=_-]{40,600}$/; // a public key (base64 SPKI), kept for end-to-end spaces (step S8)
 const MAX_NODES = 8; // HLC nodes per member (one per device; a member token is one device)
 const AUDIT_MAX = 500;
-const SETTINGS_DEFAULT = ["tags", "contexts", "tagMeta", "tagOrder", "inboxSections"];
+const SETTINGS_DEFAULT = ["contexts", "tagMeta", "tagOrder", "tagColors", "inboxSections"]; // plan 2.3 (its "tags" are record fields, not a synced setting: tagColors instead)
 const spaceNs = id => sha256("space:" + id);
 const own = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k);
 const cleanName = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, "").trim().slice(0, max) : "");
@@ -261,8 +261,191 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     return send(res, 200, { ok: true, deleted: id });
   }
 
+  /* ---------- S2: membership ---------- */
+  /** The roles a member of `role` may hand out (invites, role changes, approvals): admins never grant admin. */
+  const grantable = role => (role === "owner" ? ["admin", "editor", "commenter", "viewer"] : role === "admin" ? ["editor", "commenter", "viewer"] : []);
+  /** Who `actor` (a role) may manage: the owner everyone but itself, admins editors / commenters / viewers / pending. */
+  const canManage = (actor, target) => (actor === "owner" ? target !== "owner" : actor === "admin" ? A.rankOf(target) < A.RANK.admin : false);
+  const inviteState = (inv, t) => (inv.revokedAt ? "revoked" : inv.expiresAt <= t ? "expired" : inv.uses >= inv.maxUses ? "used" : "active");
+  const inviteView = (inv, t) => ({ id: inv.id, role: inv.role, mode: inv.mode, expiresAt: iso(inv.expiresAt), maxUses: inv.maxUses, uses: inv.uses, createdBy: inv.createdBy, createdAt: iso(inv.createdAt), revokedAt: inv.revokedAt ? iso(inv.revokedAt) : null, state: inviteState(inv, t) });
+  const INVITES_MAX = 100, REMOVED_MAX = 500, RETIRED_MAX = 5000;
+  /** Removed members are kept (their nodes stay reserved) up to REMOVED_MAX; the oldest then leave only their nodes behind. */
+  function retire(sp, nodes) {
+    sp.retiredNodes = (sp.retiredNodes || []).concat(nodes || []);
+    if (sp.retiredNodes.length > RETIRED_MAX) sp.retiredNodes.splice(0, sp.retiredNodes.length - RETIRED_MAX);
+    const removed = Object.entries(sp.members).filter(([, m]) => m.removedAt).sort((a, b) => a[1].removedAt - b[1].removedAt);
+    while (removed.length > REMOVED_MAX) { const [id, m] = removed.shift(); sp.retiredNodes.push(...(m.nodes || [])); delete sp.members[id]; }
+  }
+
+  /** PATCH /v1/spaces/:id (admin+): {name?, settingsAllow?}. settingsAllow (enforced from step S4) never takes
+      syncedPlugins or workspaces, so an editor can never push plug-ins or workspace definitions to the others. */
+  async function patch(req, res, auth, readJson, send) {
+    const body = await readJson(req, 16 * 1024);
+    let SYNC = []; try { SYNC = require("../vendor/sync-merge.js").SYNC_KEYS || []; } catch { SYNC = SETTINGS_DEFAULT; }
+    const allowed = SYNC.filter(k => k !== "syncedPlugins" && k !== "workspaces");
+    const out = await update(auth.ns, async sp => {
+      if (body.name !== undefined) { const n = cleanName(body.name, 100); if (!n) throw new HttpError(400, "`name` must not be empty"); sp.name = n; }
+      if (body.settingsAllow !== undefined) {
+        if (!Array.isArray(body.settingsAllow) || body.settingsAllow.some(k => typeof k !== "string" || !allowed.includes(k))) throw new HttpError(400, "`settingsAllow` lists synced settings keys (never syncedPlugins or workspaces)");
+        sp.settingsAllow = [...new Set(body.settingsAllow)];
+      }
+      record(sp, auth.ns, "patch", { by: auth.memberId, name: body.name !== undefined || undefined, settingsAllow: body.settingsAllow !== undefined ? sp.settingsAllow.length : undefined });
+      return { name: sp.name, settingsAllow: sp.settingsAllow };
+    });
+    return send(res, 200, out);
+  }
+
+  /** POST /v1/spaces/:id/invites (admin+): {role, mode: "approve" | "link", expiresIn (seconds), maxUses, keyWrap?} →
+      {inviteId, secret, expiresAt}. The secret (128 bits) is shown once; the space keeps its sha256 only. */
+  async function createInvite(req, res, auth, readJson, send) {
+    const body = await readJson(req, 16 * 1024);
+    const role = body.role === undefined ? "editor" : body.role;
+    if (!A.ROLES.includes(role) || role === "owner") throw new HttpError(400, "`role` must be admin, editor, commenter or viewer");
+    if (!grantable(auth.role).includes(role)) throw forbidden(`a ${auth.role} cannot invite ${role}s`, "role_not_grantable");
+    const mode = body.mode === undefined ? "approve" : body.mode;
+    if (mode !== "approve" && mode !== "link") throw new HttpError(400, "`mode` must be approve or link");
+    const maxTtl = config.inviteMaxTtl || 7 * 86400, ttl = body.expiresIn === undefined ? Math.min(config.inviteDefaultTtl || 48 * 3600, maxTtl) : Number(body.expiresIn);
+    if (!Number.isInteger(ttl) || ttl < 60 || ttl > maxTtl) throw new HttpError(400, `\`expiresIn\` must be 60-${maxTtl} seconds`);
+    const maxUses = body.maxUses === undefined ? 1 : Number(body.maxUses);
+    if (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 100) throw new HttpError(400, "`maxUses` must be 1-100");
+    if (body.keyWrap !== undefined && (typeof body.keyWrap !== "string" || !/^[A-Za-z0-9._-]{16,2048}$/.test(body.keyWrap))) throw new HttpError(400, "`keyWrap` must be a wrapped key (base64url)");
+    const secret = crypto.randomBytes(16).toString("base64url"), id = "i" + crypto.randomBytes(6).toString("hex"), t = now();
+    const inv = Object.assign({ id, role, mode, expiresAt: t + ttl * 1000, maxUses, uses: 0, createdBy: auth.memberId, createdAt: t }, body.keyWrap ? { keyWrap: body.keyWrap } : {});
+    await update(auth.ns, async sp => {
+      if (Object.keys(sp.invites).length >= INVITES_MAX) for (const [h, x] of Object.entries(sp.invites)) if (inviteState(x, t) !== "active") delete sp.invites[h];
+      if (Object.keys(sp.invites).length >= INVITES_MAX) throw new HttpError(409, `the space has the most open invites it keeps (${INVITES_MAX}); revoke some`, { code: "invites_max" });
+      sp.invites[sha256(secret)] = inv;
+      record(sp, auth.ns, "invite.create", { by: auth.memberId, invite: id, role, mode, maxUses, expiresAt: iso(inv.expiresAt) });
+    });
+    return send(res, 201, { inviteId: id, secret, role, mode, maxUses, expiresAt: iso(inv.expiresAt) });
+  }
+  async function revokeInvite(res, auth, iid, send) {
+    await update(auth.ns, async sp => {
+      const e = Object.values(sp.invites).find(x => x.id === iid);
+      if (!e) throw new HttpError(404, "invite not found");
+      if (!e.revokedAt) { e.revokedAt = now(); record(sp, auth.ns, "invite.revoke", { by: auth.memberId, invite: iid }); }
+    });
+    return send(res, 200, { ok: true });
+  }
+
+  /* POST /v1/join: public (the invite secret is the credential). Failed joins count per client IP and per space
+     (TRELLIS_SYNC_JOIN_FAILURE_MAX / _SPACE_MAX per TRELLIS_SYNC_RATE_WINDOW_MS) and toward the server's failed-auth
+     limit; past either every join from there is 429, the right secret too. The secret is looked up by its sha256 (no
+     comparison of the secret itself). {preview: true} checks the invite and names the space without using it. */
+  const joinIp = createLimiter(config.rateWindowMs || 60000, config.joinFailMax == null ? 10 : config.joinFailMax);
+  const joinSpace = createLimiter(config.rateWindowMs || 60000, config.joinFailSpaceMax == null ? 50 : config.joinFailSpaceMax);
+  const SECRET_RE = /^[A-Za-z0-9_-]{22}$/;
+  async function join(req, res, { ip, throttled, authFailed, readJson, send }) {
+    if (req.method !== "POST") return send(res, 405, { error: "POST only" }, { Allow: "POST" });
+    if (throttled() || joinIp.over(ip)) { req.resume(); return send(res, 429, { error: "too many failed joins; try again later" }, { "Retry-After": String(Math.ceil((config.rateWindowMs || 60000) / 1000)) }); }
+    const body = await readJson(req, 16 * 1024);
+    const sid = typeof body.spaceId === "string" && ID_RE.test(body.spaceId) ? body.spaceId : null;
+    if (sid && joinSpace.over(sid)) return send(res, 429, { error: "too many failed joins for this space; try again later" }, { "Retry-After": String(Math.ceil((config.rateWindowMs || 60000) / 1000)) });
+    const fail = (status = 404, msg = "this invite is not valid", code = "invite_invalid") => { joinIp.hit(ip); if (sid) joinSpace.hit(sid); authFailed(); try { audit("space.join.fail", { ns: sid ? spaceNs(sid) : undefined, space: sid || undefined, code }); } catch (e) { /* never fail */ } return send(res, status, { error: msg, code }); };
+    if (!sid || typeof body.secret !== "string" || !SECRET_RE.test(body.secret)) return fail();
+    const ns = spaceNs(sid); if (nsSet.has(ns)) return fail();
+    const sp = await load(ns); if (!sp) return fail();
+    const h = sha256(body.secret);
+    const check = s => {
+      const inv = own(s.invites, h) ? s.invites[h] : null;
+      if (!inv) return { status: 404 };
+      const st = inviteState(inv, now());
+      if (st === "revoked") return { status: 410, msg: "this invite was revoked", code: "invite_revoked" };
+      if (st === "expired") return { status: 410, msg: "this invite has expired", code: "invite_expired" };
+      if (st === "used") return { status: 410, msg: "this invite has been used as often as it may", code: "invite_used" };
+      return { inv };
+    };
+    const c = check(sp);
+    if (!c.inv) return fail(c.status, c.msg, c.code);
+    if (body.preview === true) return send(res, 200, { spaceId: sid, name: sp.name, role: c.inv.role, mode: c.inv.mode, expiresAt: iso(c.inv.expiresAt) });
+    const name = cleanName(body.name, 80) || "Member";
+    const keys = checkKeys(body); checkNodeId(body.node);
+    let used = null;
+    try {
+      const r = await addMember(sid, Object.assign({ name, role: c.inv.role, node: body.node, addedBy: c.inv.createdBy, status: c.inv.mode === "link" ? "active" : "pending", inviteId: c.inv.id, event: "join" }, keys, {
+        check: s => { const cc = check(s); if (!cc.inv) throw Object.assign(new HttpError(cc.status, cc.msg || "this invite is not valid", { code: cc.code || "invite_invalid" }), { joinFail: true }); cc.inv.uses++; used = cc.inv; },
+      }));
+      return send(res, 201, Object.assign({ spaceId: sid, name: sp.name, memberId: r.memberId, token: r.token, role: r.role, status: r.status }, r.status === "active" && used && used.keyWrap ? { keyWrap: used.keyWrap } : {}));
+    } catch (e) { if (e.joinFail) return fail(e.status, e.message, e.extra && e.extra.code); throw e; }
+  }
+
+  /** POST /v1/spaces/:id/members/:mid (admin+): {approve: true} (a pending member becomes active with its invite's role)
+      or {role} (an active member's new role). Admins manage editors, commenters, viewers and pending members only, and
+      never grant admin; the owner's role changes only by transfer; nobody changes their own role. */
+  async function memberPost(req, res, auth, mid, readJson, send) {
+    const body = await readJson(req, 16 * 1024);
+    if (!MID_RE.test(mid)) throw new HttpError(404, "member not found");
+    const out = await update(auth.ns, async sp => {
+      const actor = lookup(sp, auth.memberId); if (!actor || actor.status !== "active") throw forbidden("you are no longer a member of this space", "member_removed");
+      const role = actor.m.role;
+      if (body.approve === true) {
+        if (!own(sp.pending, mid)) throw new HttpError(404, "no pending member with that id");
+        const p = sp.pending[mid];
+        if (!grantable(role).includes(p.role)) throw forbidden(`a ${role} cannot approve a ${p.role}`, "role_not_grantable");
+        delete sp.pending[mid];
+        const { inviteId, requestedAt, ...m } = p;
+        sp.members[mid] = Object.assign(m, { addedBy: auth.memberId, addedAt: now(), inviteId, requestedAt });
+        record(sp, auth.ns, "member.approve", { by: auth.memberId, member: mid, role: p.role });
+        return { memberId: mid, role: p.role, status: "active" };
+      }
+      if (body.role === undefined) throw new HttpError(400, "send {role} or {approve: true}");
+      const r = lookup(sp, mid); if (!r || r.status !== "active") throw new HttpError(404, "member not found");
+      if (mid === auth.memberId) throw forbidden("you cannot change your own role", "own_role");
+      if (!A.ROLES.includes(body.role) || body.role === "owner") throw new HttpError(400, "`role` must be admin, editor, commenter or viewer (ownership moves with POST …/transfer)");
+      if (!canManage(role, r.m.role)) throw forbidden(`a ${role} cannot change the role of a ${r.m.role}`, "role_not_manageable");
+      if (!grantable(role).includes(body.role)) throw forbidden(`a ${role} cannot grant ${body.role}`, "role_not_grantable");
+      const from = r.m.role; r.m.role = body.role;
+      record(sp, auth.ns, "member.role", { by: auth.memberId, member: mid, from, role: body.role });
+      return { memberId: mid, role: body.role, status: "active" };
+    });
+    return send(res, 200, out);
+  }
+
+  /**
+   * DELETE /v1/spaces/:id/members/:mid: leave (yourself; not the owner) or remove (admins: editors, commenters, viewers,
+   * pending; the owner: anyone else). Takes effect at once: space.json first (the gate and the namespace-lock guard refuse
+   * the member's next and in-flight requests), then the member's token is revoked, then its nodes leave the delta log's
+   * known nodes and their node keys go (under the namespace lock, after any delta request already holding it).
+   */
+  async function memberDelete(res, auth, mid, send) {
+    if (!MID_RE.test(mid)) throw new HttpError(404, "member not found");
+    const self = mid === auth.memberId;
+    const gone = await update(auth.ns, async sp => {
+      const actor = lookup(sp, auth.memberId); if (!actor) throw forbidden("you are no longer a member of this space", "member_removed");
+      const r = lookup(sp, mid); if (!r) throw new HttpError(404, "member not found");
+      if (self && r.status === "active" && r.m.role === "owner") throw new HttpError(409, "the owner cannot leave; transfer ownership first", { code: "owner_leaves" });
+      if (!self) {
+        if (actor.status !== "active" || !canManage(actor.m.role, roleOf(r))) throw forbidden(A.rankOf(actor.m.role) >= A.RANK.admin ? `a ${actor.m.role} cannot remove a ${roleOf(r)}` : "removing other members needs the admin role", A.rankOf(actor.m.role) >= A.RANK.admin ? "role_not_manageable" : "space_forbidden");
+      }
+      const t = now();
+      if (r.status === "pending") { delete sp.pending[mid]; retire(sp, r.m.nodes); }
+      else { r.m.removedAt = t; r.m.removedBy = auth.memberId; retire(sp, []); }
+      record(sp, auth.ns, self ? "member.leave" : "member.remove", { by: auth.memberId, member: mid, role: roleOf(r) });
+      return { m: Object.assign({}, r.m), status: r.status };
+    });
+    await revokeMemberTokens(auth.ns, gone.m);
+    const dropped = service && service.deltaLog && service.deltaLog.dropNodes ? await service.deltaLog.dropNodes(auth.ns, gone.m.nodes || []) : 0;
+    // step S6: close the member's live streams (/v1/live) here, with a `bye` event
+    return send(res, 200, { ok: true, removed: mid, nodesDropped: dropped });
+  }
+
+  /** POST /v1/spaces/:id/transfer (owner): {to: an active member} becomes the owner, the owner becomes an admin. */
+  async function transfer(req, res, auth, readJson, send) {
+    const body = await readJson(req, 16 * 1024);
+    const to = body.to;
+    if (typeof to !== "string" || !MID_RE.test(to) || to === auth.memberId) throw new HttpError(400, "send {to: the member id of another active member}");
+    const out = await update(auth.ns, async sp => {
+      const me = lookup(sp, auth.memberId); if (!me || me.m.role !== "owner") throw forbidden("only the owner can transfer the space");
+      const r = lookup(sp, to); if (!r || r.status !== "active") throw new HttpError(404, "member not found");
+      const from = r.m.role; r.m.role = "owner"; me.m.role = "admin"; sp.ownerId = to;
+      record(sp, auth.ns, "transfer", { by: auth.memberId, member: to, from });
+      return { ownerId: to, myRole: "admin" };
+    });
+    return send(res, 200, out);
+  }
+
   /** /v1/spaces… (src/app.js). Server tokens: POST (create) and GET (list) on /v1/spaces. Member tokens: what the gate let
-      through (src/space-authz.js). */
+      through (src/space-authz.js); the finer rules (who may manage whom) are checked here. */
   async function route(req, res, { seg, M, auth, readJson, send }) {
     if (auth.kind === "full") {
       if (seg.length === 1 && M === "POST") return create(req, res, auth, readJson, send);
@@ -272,12 +455,21 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     }
     if (auth.kind !== "member") throw new HttpError(403, "shared spaces need a server token or a member token");
     const sp = await load(auth.ns); if (!sp) throw notFound();
-    if (seg.length === 2 && (M === "GET" || M === "HEAD")) return send(res, 200, view(sp, auth), { "Cache-Control": "no-store" });
-    if (seg.length === 2 && M === "DELETE") return destroy(res, auth, send);
+    const sub = seg.slice(2);
+    if (!sub.length && (M === "GET" || M === "HEAD")) return send(res, 200, view(sp, auth), { "Cache-Control": "no-store" });
+    if (!sub.length && M === "DELETE") return destroy(res, auth, send);
+    if (!sub.length && M === "PATCH") return patch(req, res, auth, readJson, send);
+    if (sub[0] === "invites" && sub.length === 1 && M === "POST") return createInvite(req, res, auth, readJson, send);
+    if (sub[0] === "invites" && sub.length === 1) { const t = now(); return send(res, 200, { invites: Object.values(sp.invites).map(i => inviteView(i, t)) }, { "Cache-Control": "no-store" }); }
+    if (sub[0] === "invites" && sub.length === 2 && M === "DELETE") return revokeInvite(res, auth, sub[1], send);
+    if (sub[0] === "members" && sub.length === 2 && M === "POST") return memberPost(req, res, auth, sub[1], readJson, send);
+    if (sub[0] === "members" && sub.length === 2 && M === "DELETE") return memberDelete(res, auth, sub[1], send);
+    if (sub[0] === "transfer" && sub.length === 1 && M === "POST") return transfer(req, res, auth, readJson, send);
+    if (sub[0] === "audit" && sub.length === 1) return send(res, 200, { audit: sp.audit }, { "Cache-Control": "no-store" });
     throw new HttpError(404, "not found");
   }
 
-  return { enabled: true, spaceNs, load, authMember, authorize, canWrite, checkNode, route, addMember, revokeMemberTokens, lookup };
+  return { enabled: true, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
 }
 
 module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };

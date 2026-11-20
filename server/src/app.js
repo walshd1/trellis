@@ -610,6 +610,9 @@ function createApp(config, opts = {}) {
       return send(res, r.replayed ? 200 : 201, { ok: true, id: r.task.id, replayed: !!r.replayed });
     }
 
+    // shared spaces: joining with an invite secret (public, rate-limited; off: an ordinary unauthenticated /v1 request)
+    if (spaces && (p === "/v1/join" || p === "/v1/join/")) return spaces.join(req, res, { ip, throttled, authFailed, readJson, send });
+
     if (p === "/v1" || p.startsWith("/v1/")) {
       if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
       const auth = await authenticate(req);
