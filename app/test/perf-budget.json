@@ -1,5 +1,5 @@
 {
-  "_note": "Wave 11 performance budgets (app/test/perf-app.js, scripts/perf.js). A metric fails above budget × 1.2 (PERF_TOLERANCE). Times in ms, sizes in KB / MB, dom.* = element counts. baseline = the same benchmark on commit 41aa02e (before wave 11) run back to back with the measurement the budgets come from (2026-11-17, headless Chromium, shared 4-core container); budgets = that measurement + 25% (sizes and DOM counts + 10%). startup.* include other wave-11 modules (more scripts) and the server CSP/nonce changes; the language change alone is measured with an interleaved A/B (see CONTRACT.md).",
+  "_note": "Wave 11 performance budgets (app/test/perf-app.js, scripts/perf.js). A metric fails above budget × 1.2 (PERF_TOLERANCE). Times in ms, sizes in KB / MB, dom.* = element counts. baseline = the same benchmark on commit 41aa02e (before wave 11) run back to back with the measurement the budgets come from (2026-11-17, headless Chromium, shared 4-core container); budgets = that measurement + 25% (sizes and DOM counts + 10%). startup.* include other wave-11 modules (more scripts) and the server CSP/nonce changes; the language change alone is measured with an interleaved A/B (see CONTRACT.md). Delta sync (2026-11-20): sync.noopRoundTripMs / oneEditRoundTripMs now measure the default path (delta sync once the device has a log epoch); sync.deltaOneEdit* and sync.snapshotOneEdit* measure the same one-field edit by delta and by the snapshot exchange (forced with device meta deltaSnap). Delta budgets: the measurement + margin.",
   "budgets": {
     "startup.weightKB": 5000,
     "startup.coldEnMs": 850,
@@ -29,6 +29,10 @@
     "sync.firstUploadMs": 3600,
     "sync.noopRoundTripMs": 4100,
     "sync.oneEditRoundTripMs": 4100,
+    "sync.deltaOneEditRoundTripMs": 1000,
+    "sync.deltaOneEditKB": 16,
+    "sync.snapshotOneEditRoundTripMs": 4100,
+    "sync.snapshotOneEditKB": 15700,
     "mem.afterLoadMB": 75,
     "mem.afterSoakMB": 75
   },

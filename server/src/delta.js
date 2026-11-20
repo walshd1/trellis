@@ -109,7 +109,12 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     return ch;
   }
   /** The newest log position every entry up to which a node's vector covers. */
-  function ackPos(log, v) { for (const e of log.entries) if ((v[e.node] || 0) < e.to) return (e.pos || 0) - 1; return log.pos || 0; }
+  function ackPos(log, v) {
+    // a vector below a floor missed entries the log dropped (it will take the snapshot exchange): it has passed nothing
+    for (const [n, f] of Object.entries(log.floor || {})) if ((v[n] || 0) < f) return -1;
+    for (const e of log.entries) if ((v[e.node] || 0) < e.to) return (e.pos || 0) - 1;
+    return log.pos || 0;
+  }
   /** The position every known node has passed (-1 when collection must wait: no known node, or an older client uploaded a
       snapshot within the stale window: devices without vectors may still hold what a tombstone removed). */
   function stablePos(log, now) {
@@ -192,6 +197,17 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       log.etag = etag; log.snapAt = clock().getTime();
       await writeLog(ns, log);
       return { epoch: log.epoch, vector: Object.assign({}, log.seq), snap: Object.assign({}, log.snap) };
+    }
+    if (!log || (!out.deltaLog && (log.etag !== cur.etag || log.mode !== "plain"))) {
+      // a new log (the first delta device, or one reset): devices start from this snapshot, so nothing to diff; its digest
+      // is the written snapshot's
+      const recs = recsOf(snap); const now = clock().getTime();
+      if (log && logger) logger.info("delta log reset (data.json changed without a log entry)", { ns: ns.slice(0, 8) });
+      log = newLog(etag, digestOf(recs));
+      if (out.deltaAck) for (const node of Object.keys(out.deltaAck)) { log.seq[node] = out.deltaAck[node]; log.nodes[node] = { seen: now, ack: {} }; }
+      if (out.legacyUpload) log.legacyAt = now;
+      await writeLog(ns, log); remember(ns, etag, recs, setOf(snap));
+      return { epoch: log.epoch, vector: Object.assign({}, log.seq) };
     }
     const b = before(ns, cur); const now = clock().getTime();
     let recs, set;

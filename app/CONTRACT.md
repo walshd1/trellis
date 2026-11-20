@@ -710,7 +710,8 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   delta sync (`sync.delta`, all 29 locales). The claude.ai "Trellis Sync" connector provider and the file providers keep the
   snapshot exchange (see Compatibility).
 - **Measured** (`npm run perf:quick`, the 10,000-task library, a one-field edit; app/test/perf-app.js): see
-  docs/REFACTOR-PLAN.md section 5 "Delta protocol (done)" for the numbers; `sync.deltaOneEditRoundTripMs` and
+  docs/REFACTOR-PLAN.md section 5 "Delta protocol (done)" for the numbers (a one-field edit: 0.64 s and 0.8 KB by delta against
+  4.36 s and a 14.6 MB upload by the snapshot exchange); `sync.deltaOneEditRoundTripMs` and
   `sync.deltaOneEditKB` have budgets in app/test/perf-budget.json next to `sync.snapshotOneEdit*`. Smoke:
   app/test/delta-sync.smoke.js (two browser contexts against the real server: an edit travels as a few hundred bytes of
   POST /v1/delta with no snapshot request, a forced truncation falls back and converges, encrypted delta).

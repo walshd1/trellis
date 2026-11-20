@@ -485,7 +485,7 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   so unstamped changes (older clients, REST API, migrations) fall back to the step-1 field rule.
 - No load-time work: everything happens when a field is stamped or merged.
 
-**What the delta protocol step still needs (after step 2).**
+**What the delta protocol step still needs (after step 2).** (Done: see "Delta protocol (done)" below.)
 - The op log entries still carry whole field values (`set: {steps: [...]}`); a delta should carry item / block ops
   (`{field, id, put | del(seen), order}`) derived from the same diff `CF.stamp` makes, so a small edit of a long page
   or checklist sends one block, not the field.
@@ -495,6 +495,54 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   has seen them, instead of the 90-day / 100-per-field bounds.
 - Server validation of delta entries with the `cleanClk` / `validateSnapshot` rules plus caps per entry and request.
 - Object maps (`firedKeys`, `calEvents`, `buckets`, `pos`) and settings are still one value each.
+
+**Delta protocol (done): devices exchange only what changed.** Seven commits; the protocol in CONTRACT.md "Delta sync",
+the endpoint and its settings in server/README.md "Delta sync", the encrypted relay in docs/SECURITY-MODEL.md section 5.
+- Item 1, delta ops: op-log entries carry record patches (`lib/sync-delta.js`: fields set / removed, id-array and set items,
+  one text splice per field, `_clk` entries, key order when needed; whole records when a patch would not be smaller,
+  purges, settings keys), each entry with an HLC, the node id and a per-node `seq`. A patch names its base and result by
+  the SHA-256 of the record's JSON and is checked byte for byte. `CF.stamp` keeps the place of the `_clk` keys it rewrites,
+  so a re-stamp names only what changed. Property test (sync-delta.test.js DL-03): op streams delivered in any order with
+  duplicates, rebuilt and merged, equal the snapshot merge of the same edits after every delivery round.
+- Item 2, `POST /v1/delta`: entries since a per-node vector both ways; the server rebuilds each pushed record from its copy
+  (`need` when it cannot), validates it like an upload (shape, `_clk`, depth R4-01, record ceiling, merge budget R5-02,
+  per-entry and per-request caps), merges it with the snapshot merge and logs its own patches (a bounded change feed of
+  every write: pushes, snapshot uploads, REST, MCP, CalDAV, capture). Idempotent; scopes as `/v1/data`.
+- Item 3, fallbacks to the snapshot exchange (`PUT /v1/data?delta=<node>:<seq>` names the vector to continue from): new or
+  reset log (epoch), truncated server log, gap, stale node, digest mismatch, 404 from an older server, 400 / 413, the
+  client's own op log truncated (`oplogTrunc`), writes the op log cannot describe (`deltaSnap`). Old and new clients against
+  old and new servers converge (sync-delta-client.test.js DC-04). File / WebDAV / Drive, the claude.ai connector provider
+  and the claude.ai db stay on snapshots (CONTRACT.md "Delta sync", Compatibility).
+- Item 4, encrypted delta: sealed batches (envelope v3, node and seq bound as associated data) stored and relayed by node
+  and seq; replay, gap, reorder, splice (tampered), fork and withheld batches are refused on the device; compaction through
+  a sealed snapshot that names (inside the seal) the vector it covers.
+- Item 5, log bounds and garbage collection: the log by entries and bytes, the relay by batches and bytes; item and block
+  tombstones collected once every known node confirmed it passed them (by the vector of its last clean round); nodes away
+  for `TRELLIS_SYNC_DELTA_STALE_DAYS` (90) are dropped and come back through the snapshot exchange; collection waits while
+  an older client uploads snapshots; the 90-day / 100-per-field bounds stay as the safety cap.
+- Item 6, client: `syncNow` uses delta sync with the Trellis server providers; incoming entries through
+  `Store.applyRemote` (origin `remote`); the op log is compacted after the server acknowledges; Settings → Sync shows what
+  was saved.
+- Item 7, tests: crdt-converge CC-12…15 (delta, mixed with snapshot and old-format devices, server restarts and lost logs,
+  stale nodes, encrypted, with requests delivered twice, lost answers, edits in flight and shuffled batches) found five bugs
+  the digest check had masked (fixed in item 6's commit), and a sixth at 200 seeds (a vector below a log floor was taken to have passed the dropped
+  entries; fixed in item 7's commit); delta-sync.smoke.js (two browsers, request sizes, forced
+  truncation, encrypted); server/test/delta.test.js (20 tests); perf metrics. Large run (`node app/test/crdt-converge.test.js
+  200 250 60`): 15 checks passed, 206,159 edits, 79,131 syncs, 41,231 values checked; the delta scenarios at 60 seeds each took
+  3,453 / 1,884 / 3,676 / 2,392 syncs by delta with 324 truncations, 283 op-log truncations, 714 stale-node and 196 + 180 + 180 + 120
+  epoch fallbacks, 157 server restarts, 65 lost logs, 782 lost answers, 4 relay compactions, and no digest mismatch.
+- Measured (`npm run perf:quick`, 10,000 tasks + 5,501 pages + 50 projects, one-field edit, same container, back to back):
+  snapshot exchange of the edit 4.36 s round trip and a 14.6 MB upload (the base commit's `sync.oneEditRoundTripMs`:
+  3.92 s on the same machine); delta 0.64 s round trip, 579 bytes sent and 202 received (`sync.deltaOneEditKB` 0.7,
+  `sync.deltaOneEditRoundTripMs` 643, budgets 16 KB / 1,000 ms). `sync.noopRoundTripMs` 4.31 s → 0.28 s,
+  `sync.oneEditRoundTripMs` 3.92 s → 0.52 s (now the delta path). The first sync of a library takes the snapshot exchange
+  plus the log's creation: `sync.firstUploadMs` 3.52 s → 4.09 s (within budget + 20 %). A snapshot upload to a sync space
+  that has a log costs a diff of every record (~0.4 s on this library) so delta devices see it. `data.coldStartMs` is over
+  its budget on this container with or without the change (base commit: 3,380 ms; this branch: 3,397–3,608 ms).
+- Still open: object maps (`firedKeys`, `calEvents`, `buckets`, `pos`) and settings travel whole per key; a returning node
+  dropped as stale can bring back an item whose tombstone was collected while it was away (as after 90 days before); the
+  encrypted relay sends whole changed records (the server cannot rebuild patches, and receivers may not hold the sender's
+  base) and collects no tombstones.
 
 ## 6. Sizes and the first 3 steps
 

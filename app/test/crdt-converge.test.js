@@ -163,6 +163,30 @@ function World(seed, kinds) {
   return W;
 }
 
+/** The oracle (no lost edit; items and blocks kept iff no removal saw their newest version): the number of values checked. */
+function checkOracle(W, seed) {
+  let checked = 0;
+  const fin = W.records(W.devices[0]);
+  for (const [k, w] of W.writes) {
+    if (W.tainted.has(k)) continue; const [c, id] = k.split("/"); const rec = fin[c][id];
+    assert.ok(rec, `seed ${seed}: ${k} exists`);
+    for (const f of Object.keys(w)) { assert.strictEqual(stable(rec[f]), stable(w[f].v), `seed ${seed}: ${k}.${f} = its newest write (no lost edit)`); checked++; }
+  }
+  // items and blocks: kept iff no removal saw their newest version (add-wins), with that version's content
+  for (const [kf, items] of W.items) {
+    const [k, f] = kf.split("|"); if (W.tainted.has(k)) continue; const [c, id] = k.split("/"); const rec = fin[c][id];
+    assert.ok(rec, `seed ${seed}: ${k} exists`); const st = CF.state(c, f, rec); assert.ok(st, `seed ${seed}: ${k}.${f} is described at the end`);
+    items.forEach((l, ik) => {
+      if (!l.puts.length) return;
+      const P = l.puts.reduce((m, p) => (p.h > m.h ? p : m)); const want = l.dels.every(s => s < P.h); const got = st.get(ik);
+      assert.strictEqual(!!got && !got.tomb, want, `seed ${seed}: ${k}.${f} item ${ik} ${want ? "kept (a concurrent add or edit wins)" : "removed"}`);
+      if (want) assert.strictEqual(got.v, P.v, `seed ${seed}: ${k}.${f} item ${ik} = its newest version`);
+      checked++;
+    });
+  }
+  return checked;
+}
+
 /** Run one seeded world; returns its stats. modes: transports to choose from per device kind. */
 function run(seed, kinds, modes, checkLost) {
   const W = World(seed, kinds);
@@ -185,27 +209,7 @@ function run(seed, kinds, modes, checkLost) {
     const usesServer = W.devices.some(D => !modes(D).includes("file"));
     if (usesServer) assert.strictEqual(stable(W.srvRecords()), first, `seed ${seed}: the server converged`);
   }
-  let checked = 0;
-  if (checkLost) {
-    const fin = W.records(W.devices[0]);
-    for (const [k, w] of W.writes) {
-      if (W.tainted.has(k)) continue; const [c, id] = k.split("/"); const rec = fin[c][id];
-      assert.ok(rec, `seed ${seed}: ${k} exists`);
-      for (const f of Object.keys(w)) { assert.strictEqual(stable(rec[f]), stable(w[f].v), `seed ${seed}: ${k}.${f} = its newest write (no lost edit)`); checked++; }
-    }
-    // items and blocks: kept iff no removal saw their newest version (add-wins), with that version's content
-    for (const [kf, items] of W.items) {
-      const [k, f] = kf.split("|"); if (W.tainted.has(k)) continue; const [c, id] = k.split("/"); const rec = fin[c][id];
-      assert.ok(rec, `seed ${seed}: ${k} exists`); const st = CF.state(c, f, rec); assert.ok(st, `seed ${seed}: ${k}.${f} is described at the end`);
-      items.forEach((l, ik) => {
-        if (!l.puts.length) return;
-        const P = l.puts.reduce((m, p) => (p.h > m.h ? p : m)); const want = l.dels.every(s => s < P.h); const got = st.get(ik);
-        assert.strictEqual(!!got && !got.tomb, want, `seed ${seed}: ${k}.${f} item ${ik} ${want ? "kept (a concurrent add or edit wins)" : "removed"}`);
-        if (want) assert.strictEqual(got.v, P.v, `seed ${seed}: ${k}.${f} item ${ik} = its newest version`);
-        checked++;
-      });
-    }
-  }
+  const checked = checkLost ? checkOracle(W, seed) : 0;
   return { rounds, checked, edits: W.stats.edits, syncs: W.stats.syncs };
 }
 
@@ -344,4 +348,139 @@ ok("CC-11 (CC-05 seed 9432) a delete-window decision against time makes the winn
   const r = settle("pages", [{ lib: OLD, rec: trashed }, { lib: OLD, rec: edited }, { lib: OLD, rec: created }], "server");
   assert.ok(same(r, w), "everyone ends with the edit");
 });
-console.log(`crdt-converge.test.js: ${n} checks passed (${total.edits} edits, ${total.syncs} syncs, ${total.checked} field values checked against their newest write; server merge: ${SRV ? "server/src/merge.js" : "lib only"})`);
+/* ---------- delta sync (CONTRACT.md "Delta sync"): the same random worlds through the real server code ----------
+   The sync server's service (server/src/service.js: the delta log, POST /v1/delta, the snapshot PUT / GET, the encrypted
+   relay) runs in this process on a temporary directory, with the world's clock. Devices sync by delta (js/sync-delta.js:
+   op log, push, apply, fallbacks, digests), by the snapshot exchange (old-format devices, and new devices now and then), or
+   encrypted (sealed batches; older encrypted clients through runServerSync). The transport now and then delivers a request
+   twice (idempotence), loses an answer the server applied (the device resends), and edits arrive while a sync is in flight;
+   the encrypted relay's batches of different devices come in shuffled order. The server's log is small (truncation), the
+   server restarts (caches lost) and loses its log (a new epoch), and devices go stale. After the random phase everyone
+   syncs until nothing changes; every device (and the plain server) holds the same records, and the oracle above holds:
+   no lost edit, items and blocks kept iff no removal saw their newest version. */
+const DSN = require("../js/sync-delta.js");
+const TSY = require("../js/sync.js");
+const SRVDIR = path.join(__dirname, "..", "..", "server");
+const HAS_SRV = !!SRV && fs.existsSync(path.join(SRVDIR, "src", "delta.js")) && fs.existsSync(path.join(SRVDIR, "vendor", "sync-delta.js"));
+const DSEEDS = +(process.argv[4] || Math.max(4, Math.round(SEEDS / 4)));
+const DTOKEN = "converge-delta-token-0123456789abcdef";
+const DNS = require("node:crypto").createHash("sha256").update(DTOKEN).digest("hex");
+const ESALT = "Y29udmVyZ2Utc2FsdC0xMjM0";
+let EKEY = null;
+function realServer(W, env) {
+  const { Store: SrvStore } = require(path.join(SRVDIR, "src", "store.js")); const { createService } = require(path.join(SRVDIR, "src", "service.js")); const { loadConfig } = require(path.join(SRVDIR, "src", "config.js"));
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "cc-delta-"));
+  const config = loadConfig(Object.assign({ TRELLIS_SYNC_TOKENS: DTOKEN, TRELLIS_SYNC_DATA_DIR: dir, TRELLIS_SYNC_MAX_MERGE_ITEMS: "0" }, env, process.env.CC_ENV ? JSON.parse(process.env.CC_ENV) : {}));
+  const make = () => createService(new SrvStore(dir, {}), config, () => new Date(W.T));
+  const S = { svc: make(), restarts: 0, drops: 0 };
+  S.restart = () => { S.svc = make(); S.restarts++; };
+  S.dropLog = () => { fs.rmSync(path.join(dir, DNS, "delta.json"), { force: true }); S.drops++; };
+  S.close = () => fs.rmSync(dir, { recursive: true, force: true });
+  return S;
+}
+const asHttp = e => (e && e.status ? { status: e.status, body: e.extra || {} } : e);
+/** Give a world's devices delta sync against srv (opts: dup / loss / inflight probabilities, enc). */
+function deltaDevices(W, srv, opts) {
+  const st = D => ({ tasks: D.Store.all("tasks"), projects: D.Store.all("projects"), pages: D.Store.all("pages"), settings: D.S.settings });
+  const build = D => { const r = D.lib.buildSnapshotFrom(st(D), D.m, D.now()); Object.assign(D.m, r.meta); return r.snapshot; };
+  const apply = (D, merged, base) => {
+    const plan = D.lib.planApply(st(D), merged, { base }); const ops = [];
+    [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); });
+    D.Store.applyRemote(ops); Object.assign(D.m, D.lib.trackAfterApply(D.m, merged));
+  };
+  const encClient = {
+    pull: async () => { const g = await srv.svc.getData(DNS); return { snapshot: clone(g.snapshot), etag: g.etag }; },
+    push: async (body, o = {}) => { const q = new URLSearchParams(o.query || ""); try { return await srv.svc.putData(DNS, clone(body), { ifMatch: o.ifMatch || null, deltaVector: q.get("vector"), deltaAck: q.get("delta") }); } catch (e) { throw asHttp(e); } },
+  };
+  W.devices.forEach(D => {
+    D.meta.all = () => Object.assign({}, D.m);
+    if (opts.enc) { D.ring = TSY.Keyring({ on: true, salt: ESALT, iterations: TSY.ENC_ITER }); D.ring.setKey(ESALT, EKEY); }
+    D.snapSync = async ack => { // the plain snapshot exchange (an old client: no ack)
+      const local = build(D);
+      let put; try { put = await srv.svc.putData(DNS, clone(local), ack != null ? { deltaAck: D.crdt.node + ":" + ack } : {}); } catch (e) { throw asHttp(e); }
+      const merged = put.upToDate ? local : Object.assign({ projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, clone((await srv.svc.getData(DNS)).snapshot));
+      apply(D, merged, local);
+      if (D.crdt) await D.crdt.oplog.compact(D.crdt.oplog.mark());
+      return { delta: put.delta || null };
+    };
+    D.encSnap = async o => { const local = build(D); const r = await TSY.runEncSnapshot({ client: encClient, local, vector: o.vector, force: o.force, node: o.node, codec: D.ring, now: D.now() }); apply(D, r.merged, local); await D.crdt.oplog.compact(D.crdt.oplog.mark()); return r; };
+    D.oldEnc = async () => { const local = build(D); const r = await TSY.runServerSync({ client: encClient, local, codec: D.ring, now: D.now() }); apply(D, r.merged, local); if (D.crdt) await D.crdt.oplog.compact(D.crdt.oplog.mark()); };
+    if (D.old) return;
+    D.engine = DSN.create({ store: D.Store, oplog: D.crdt.oplog, meta: D.meta, node: D.crdt.node, key: "srv", now: D.now, codec: opts.enc ? D.ring : null,
+      request: async body => {
+        const call = () => srv.svc.delta(DNS, clone(body), { canWrite: true });
+        let json;
+        const noisy = !W.quiet; // the transport misbehaves only in the random phase (the quiescence check needs answers)
+        try { json = await call(); if (noisy && W.R() < (opts.dup || 0)) json = await call(); } catch (e) { throw asHttp(e); } // delivered twice: the second answer is used
+        if (noisy && W.R() < (opts.loss || 0)) throw { status: 0, message: "the answer was lost" };
+        json = clone(json);
+        if (json.batches && json.batches.length > 1 && W.R() < 0.5) { // batches of different devices in another order (each device's own order kept)
+          const per = new Map(); json.batches.forEach(b => { if (!per.has(b.node)) per.set(b.node, []); per.get(b.node).push(b); });
+          const out = []; while (per.size) { const ks = [...per.keys()]; const k = ks[Math.floor(W.R() * ks.length)]; out.push(per.get(k).shift()); if (!per.get(k).length) per.delete(k); }
+          json.batches = out;
+        }
+        if (noisy && W.R() < (opts.inflight || 0)) { W.edit(D); Date.now = D.now; } // an edit while the answer is on its way
+        return { json, bytes: JSON.stringify(json).length, sent: JSON.stringify(body).length };
+      },
+      applyRemote: o => D.Store.applyRemote(o), snapshot: ack => (opts.enc ? D.oldEnc() : D.snapSync(ack)), encSnapshot: o => D.encSnap(o),
+      settings: () => D.S.settings, skip: () => [], enabled: () => D.crdt.enabled() });
+  });
+  W.deltaSync = async (D, mode) => {
+    W.stats.syncs++; Date.now = D.now;
+    try {
+      if (mode === "snap") await D.snapSync(null);
+      else if (mode === "esnap") await D.oldEnc();
+      else { try { const r = await D.engine.sync(); W.stats.delta = (W.stats.delta || 0) + 1; if (r.fallback) { W.stats.fb = W.stats.fb || {}; W.stats.fb[r.fallback] = (W.stats.fb[r.fallback] || 0) + 1; } } catch (e) { if (!(e && e.status === 0)) throw e; W.stats.lost = (W.stats.lost || 0) + 1; } }
+    } finally { Date.now = realNow; }
+  };
+}
+/** One seeded world over the real server. opts: env (server config), modes(D), enc, dup, loss, inflight, restarts, checkLost. */
+async function runDelta(seed, kinds, opts) {
+  const W = World(seed, kinds); const srv = realServer(W, opts.env || {});
+  try {
+    deltaDevices(W, srv, opts);
+    for (let s = 0; s < STEPS; s++) {
+      W.T += W.int(1, opts.gap || 4000);
+      if (opts.restarts && W.R() < 0.01) srv.restart();
+      if (opts.restarts && W.R() < 0.004) srv.dropLog();
+      const D = W.pick(opts.active ? W.devices.filter(opts.active) : W.devices) || W.pick(W.devices);
+      if (W.R() < 0.22) await W.deltaSync(D, W.pick(opts.modes(D))); else W.edit(D);
+    }
+    const finalMode = D => opts.final(D);
+    let rounds = 0, prev = null; W.quiet = true;
+    for (; rounds < 10; rounds++) {
+      for (const D of W.devices) { W.T += 1000; await W.deltaSync(D, finalMode(D)); }
+      const sig = stable(W.devices.map(W.records));
+      if (sig === prev) break; prev = sig;
+    }
+    const first = stable(W.records(W.devices[0]));
+    W.devices.forEach((D, i) => { if (stable(W.records(D)) !== first) { const a = W.records(W.devices[0]), b = W.records(D); for (const c of COLLS) for (const id of new Set([...Object.keys(a[c]), ...Object.keys(b[c])])) if (stable(a[c][id]) !== stable(b[c][id])) console.log("  differs", c, id, "\n   dev0:", stable(a[c][id]), "\n   dev" + i + ":", stable(b[c][id])); } assert.strictEqual(stable(W.records(D)), first, `seed ${seed}: ${D.name}${D.old ? " (old)" : ""} converged with dev0`); });
+    if (!opts.enc) { const g = (await srv.svc.getData(DNS)).snapshot; assert.strictEqual(stable({ tasks: g.tasks || {}, projects: g.projects || {}, pages: g.pages || {} }), first, `seed ${seed}: the server converged`); }
+    assert.ok(rounds < 10, `seed ${seed}: settles`);
+    const checked = opts.checkLost ? checkOracle(W, seed) : 0;
+    return { checked, edits: W.stats.edits, syncs: W.stats.syncs, delta: W.stats.delta || 0, lost: W.stats.lost || 0, restarts: srv.restarts, drops: srv.drops, fb: W.stats.fb || {} };
+  } finally { srv.close(); }
+}
+const okA = async (name, fn) => { const t0 = realNow(); await fn(); n++; console.log(`  ok - ${name} (${realNow() - t0} ms)`); };
+const dscenario = async (kinds, opts, base) => {
+  const agg = { checked: 0, edits: 0, syncs: 0, delta: 0, lost: 0, restarts: 0, drops: 0 };
+  const fb = {};
+  for (let s = +(process.env.CC_FROM || 0); s < DSEEDS; s++) { const r = await runDelta(base + s, kinds, opts); Object.keys(agg).forEach(k => { agg[k] += r[k] || 0; }); Object.entries(r.fb).forEach(([k, v]) => { fb[k] = (fb[k] || 0) + v; }); }
+  total.checked += agg.checked; total.edits += agg.edits; total.syncs += agg.syncs;
+  console.log(`    ${agg.edits} edits, ${agg.syncs} syncs (${agg.delta} by delta, ${agg.lost} answers lost), ${agg.checked} values checked, ${agg.restarts} server restarts, ${agg.drops} logs lost; fallbacks ${JSON.stringify(fb)}`);
+};
+
+(async () => {
+  if (HAS_SRV) {
+    EKEY = await TSY.deriveKey("converge passphrase", ESALT, TSY.ENC_ITER);
+    await okA(`CC-12 3 devices by delta through the real server (an 8-entry log: truncation; requests delivered twice, answers lost, edits in flight): converge, no lost edit [${DSEEDS} seeds × ${STEPS} steps]`, () =>
+      dscenario(["new", "new", "new"], { env: { TRELLIS_SYNC_DELTA_MAX_ENTRIES: "8" }, modes: () => ["delta"], final: () => "delta", dup: 0.15, loss: 0.08, inflight: 0.1, checkLost: true }, 12000));
+    await okA("CC-13 mixed: delta and snapshot devices with an old-format device (snapshot only), the server restarting and losing its log: converge; no lost edit on records only new devices wrote", () =>
+      dscenario(["new", "new", "old"], { env: { TRELLIS_SYNC_DELTA_MAX_ENTRIES: "40" }, modes: D => (D.old ? ["snap"] : ["delta", "delta", "delta", "snap"]), final: D => (D.old ? "snap" : "delta"), dup: 0.1, loss: 0.05, inflight: 0.1, restarts: true, checkLost: true }, 13000));
+    await okA("CC-14 nodes going stale (a 90 s stale window, long gaps between a device's syncs; tombstones collected by vectors): every device converges", () =>
+      dscenario(["new", "new", "new"], { env: { TRELLIS_SYNC_DELTA_STALE_DAYS: String(90 / 86400), TRELLIS_SYNC_DELTA_MAX_ENTRIES: "60" }, gap: 9000, modes: () => ["delta"], final: () => "delta", dup: 0.05, loss: 0.05, checkLost: false }, 14000));
+    await okA("CC-15 encrypted delta: sealed batches (a 12-batch relay: compaction), an older encrypted client (snapshot exchange only), batches of different devices shuffled, requests twice, answers lost: converge, no lost edit", () =>
+      dscenario(["new", "new", "new"], { enc: true, env: { TRELLIS_SYNC_RELAY_MAX_BATCHES: "12" }, modes: D => (D.name === "dev2" ? ["esnap"] : ["edelta"]), final: D => (D.name === "dev2" ? "esnap" : "edelta"), dup: 0.1, loss: 0.05, checkLost: true }, 15000));
+  } else console.log("  (no server/ checkout or not vendored: delta scenarios skipped)");
+  console.log(`crdt-converge.test.js: ${n} checks passed (${total.edits} edits, ${total.syncs} syncs, ${total.checked} field values checked against their newest write; server merge: ${SRV ? "server/src/merge.js" : "lib only"})`);
+})().catch(e => { console.error(e); process.exit(1); });

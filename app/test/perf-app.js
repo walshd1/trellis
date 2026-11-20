@@ -198,6 +198,17 @@ function startupWeight() {
       s = await timed(); rec("sync.noopRoundTripMs", s.ms);
       await ev(() => { const t = Object.values(S.tasks).find(x => x.status === "next"); t.title += " (edited)"; saveTask(t); });
       s = await timed(); rec("sync.oneEditRoundTripMs", s.ms, JSON.stringify(s.r));
+      // delta sync (js/sync-delta.js) against the snapshot exchange, for the same one-field edit: round trip and bytes moved
+      // (delta: what it sent and received; snapshot: the uploaded snapshot plus the download when the server had news)
+      const edit = () => ev(() => { const t = Object.values(S.tasks).filter(x => x.status === "next")[1]; t.title += " +"; saveTask(t); });
+      await edit(); s = await timed(); const dd = (s.r && s.r.delta) || {};
+      rec("sync.deltaOneEditRoundTripMs", s.ms, `mode ${dd.mode}${dd.fallback ? " (" + dd.fallback + ")" : ""}`);
+      rec("sync.deltaOneEditKB", ((dd.sent || 0) + (dd.received || 0)) / 1024, `${dd.sent} B sent, ${dd.received} B received`);
+      await edit(); await ev(() => TrellisStorage.meta.set("deltaSnap", true)); // the next sync: the snapshot exchange
+      const snapKB = await ev(() => JSON.stringify(buildSnapshot()).length / 1024);
+      s = await timed(); const sd = (s.r && s.r.delta) || {};
+      rec("sync.snapshotOneEditRoundTripMs", s.ms, `mode ${sd.mode}${sd.fallback ? " (" + sd.fallback + ")" : ""}`);
+      rec("sync.snapshotOneEditKB", snapKB, "the snapshot uploaded (the server already held the rest: no download)");
     }
 
     /* memory after a soak of light use */
