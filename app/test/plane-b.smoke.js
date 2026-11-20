@@ -216,6 +216,45 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
     ok(await ev(() => !document.querySelector("#drawer .pl-intake")), "intake actions are hidden for its inbox items");
   });
 
+  /* ---------------- group 9: importers, pull requests ---------------- */
+  await T("PLB-93", async ({ p, ev, wait, ok, go }) => { // Jira import with state, priority, label and user mapping steps
+    const f = path.join(os.tmpdir(), "plb-jira-" + process.pid + ".csv");
+    fs.writeFileSync(f, "Summary,Issue key,Issue id,Issue Type,Status,Priority,Assignee,Labels,Labels,Due date,Parent,Project name\nCheckout times out,WEB-42,10001,Bug,In Progress,High,Priya Shah,payments,urgent,2026-11-28,,Web\nRetry the gateway,WEB-43,10002,Sub-task,Ready,Medium,,payments,,,WEB-42,Web\nShip it,WEB-44,10003,Task,Closed,Low,Sam,,,,,Web\n");
+    await go("settings/import"); await wait(300);
+    let inp = await p.$("[data-pli-entry] input[type=file]"); if (!inp) { await go("settings"); inp = await p.$("[data-pli-entry] input[type=file]"); }
+    ok(!!inp, "Settings → Import offers Jira, Linear or Asana");
+    await inp.setInputFiles(f); await wait(400); fs.unlinkSync(f);
+    ok(await ev(() => /Import from Jira/.test(document.getElementById("modalWrap").textContent) && document.querySelectorAll("#modalWrap .pli-step").length === 5), "the wizard shows the five mapping steps");
+    await p.selectOption('#modalWrap [data-act-change="pli-map"][data-k="stateGroup"][data-v="Ready"]', "backlog"); await wait(100);
+    await p.selectOption('#modalWrap [data-act-change="pli-map"][data-k="prio"][data-v="High"]', "4"); await wait(100);
+    await p.fill('#modalWrap [data-k="label"][data-v="urgent"]', ""); await p.press('#modalWrap [data-k="label"][data-v="urgent"]', "Tab");
+    await p.fill('#modalWrap [data-k="user"][data-v="Priya Shah"]', "Priya"); await p.press('#modalWrap [data-k="user"][data-v="Priya Shah"]', "Tab");
+    await p.click('#modalWrap [data-act="pli-go"]'); await wait(500);
+    const r = await ev(() => { const p = S.projects[S.route.slice(8)]; const ts = Object.values(S.tasks).filter(t => t.projectId === p.id); const by = n => ts.find(t => t.title === n); const st = t => (planeStateOf(t) || {}).name + "/" + (planeStateOf(t) || {}).group;
+      return { name: p.name, a: [st(by("Checkout times out")), by("Checkout times out").priority, by("Checkout times out").tags.join(), (by("Checkout times out").assignees || []).join()], b: [st(by("Retry the gateway")), Engine.parentOf(by("Retry the gateway"), S.tasks) === by("Checkout times out").id], c: [st(by("Ship it")), isDoneStatus(by("Ship it"))] }; });
+    ok(r.name === "Web" && JSON.stringify(r.a) === JSON.stringify(["In Progress/started", 4, "payments", "Priya"]), "statuses, priorities, labels and people follow the mapping: " + JSON.stringify(r));
+    ok(r.b[0] === "Ready/backlog" && r.b[1] && r.c[0] === "Closed/completed" && r.c[1], "a remapped status, the parent link and a completed item");
+  });
+
+  await T("PLB-94", async ({ p, ev, wait, ok, go }) => { // GitHub PR linking with state mapping (network faked)
+    const s = await ev(SEED);
+    await ev(() => { PLI.fetchImpl = async url => ({ ok: true, json: async () => [{ id: 1, number: 7, title: "WEB-1 signup", body: "", head: { ref: "a" }, state: "closed", merged_at: "2026-11-15T10:00:00Z", html_url: "https://github.com/acme/web/pull/7" }, { id: 2, number: 8, title: "Login polish", body: "Closes WEB-2", head: { ref: "b" }, state: "open", merged_at: null, html_url: "https://github.com/acme/web/pull/8" }] }); });
+    await ev(pid => { const pj = S.projects[pid]; pj.identifier = "WEB"; saveProject(pj); go("project-" + pid); }, s.pid); await wait(300);
+    const nums = await ev(ids => ids.map(id => S.tasks[id].num), [s.a, s.b]);
+    await p.click('#view [data-act="pl-ps"]'); await wait(300);
+    await p.fill('#modalWrap [data-act-change="pli-pr"][data-k="repo"]', "acme/web"); await p.press('#modalWrap [data-act-change="pli-pr"][data-k="repo"]', "Tab"); await wait(100);
+    await p.fill('#modalWrap [data-act-change="pli-tok"]', "secret"); await p.press('#modalWrap [data-act-change="pli-tok"]', "Tab"); await wait(100);
+    const done = await ev(pid => S.projects[pid].states.find(x => x.group === "completed").id, s.pid);
+    const prog = await ev(pid => S.projects[pid].states.find(x => x.group === "started").id, s.pid);
+    await p.selectOption('#modalWrap [data-act-change="pli-pr-map"][data-k="merged"]', done); await wait(100);
+    await p.selectOption('#modalWrap [data-act-change="pli-pr-map"][data-k="open"]', prog); await wait(100);
+    await p.click('#modalWrap [data-act="pli-pr-run"]'); await wait(500);
+    const r = await ev(ids => ids.map(id => { const t = S.tasks[id]; return [(t.prs || []).map(x => x.number + ":" + x.state).join(), (planeStateOf(t) || {}).group, (t.links || []).length]; }), [s.a, s.b]);
+    ok(nums.join() === "1,2" && r[0][0] === "7:merged" && r[0][1] === "completed" && r[0][2] === 1, "a merged PR naming WEB-1 links and completes it: " + JSON.stringify(r));
+    ok(r[1][0] === "8:open" && r[1][1] === "started", "an open PR moves WEB-2 to In Progress");
+    ok(await ev(pid => !JSON.stringify(S.projects[pid]).includes("secret"), s.pid), "the token is not stored on the (synced) project");
+  });
+
   await browser.close();
   console.log(`\n${n} checks, ${fails.length} failed`);
   if (fails.length) { fails.forEach(f => console.log("FAIL " + f)); process.exit(1); }

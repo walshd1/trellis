@@ -233,6 +233,15 @@ describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
     assert.equal(rx.got.slice(n0).filter(g => g.path.startsWith("/services/")).length, 1, "once a day");
   });
 
+  test("PLB-95 the Slack digest carries current cycles' progress and subscribed items updated in the last day (Plane gap 9)", async () => {
+    const now = new Date(2026, 10, 18, 8, 0);
+    const snap = { settings: { cycles: [{ id: "c1", name: "Sprint 9", start: "2026-11-16", end: "2026-11-29" }, { id: "c2", name: "Old", start: "2026-10-01", end: "2026-10-14" }] },
+      tasks: { a: { id: "a", title: "Signup API", cycleId: "c1", status: "done" }, b: { id: "b", title: "Login page", cycleId: "c1", status: "next", subscribed: true, updatedAt: now.getTime() - 3600e3 }, c: { id: "c", title: "Stale", subscribed: true, updatedAt: now.getTime() - 3 * 864e5 } } };
+    const text = h.app.w10i.slackText({ overdue: [], today: [] }, snap, "", now);
+    assert.match(text, /Sprint 9: 1 of 2 done/); assert.doesNotMatch(text, /Old/);
+    assert.match(text, /Updated \(subscribed\)\*\n• Login page/); assert.doesNotMatch(text, /Stale/);
+  });
+
   test("W10I-06 plug-in download through the server (base64, SSRF-checked)", async () => {
     const zipBytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 0, 255, 254]);
     const srv = http.createServer((req, res) => { res.writeHead(200, { "Content-Type": "application/zip" }); res.end(zipBytes); });

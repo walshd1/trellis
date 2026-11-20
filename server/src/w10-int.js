@@ -320,7 +320,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   }
 
   /* ---------- Slack daily digest ---------- */
-  function slackText(d, s, base) {
+  function slackText(d, s, base, now) {
     const pn = t => (t.projectId && s.projects && s.projects[t.projectId] ? ` _${s.projects[t.projectId].name}_` : "");
     const esc = x => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const line = t => `• ${esc(t.title)}${pn(t)}${t.due ? ` (due ${String(t.due).replace("T", " ")})` : ""}`;
@@ -328,6 +328,14 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     if (d.overdue.length) parts.push("*Overdue*", ...d.overdue.slice(0, 25).map(line));
     if (d.today.length) parts.push("*Today*", ...d.today.slice(0, 25).map(line));
     if (!d.overdue.length && !d.today.length) parts.push("Nothing is overdue or due today.");
+    // Plane-style planning (app js/plane-*.js): current cycles' progress and the subscribed items that changed in the last day
+    const tasks = Object.values(s.tasks || {}).filter(t => t && !t.deletedAt);
+    const day = now ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}` : null;
+    const cycles = ((s.settings && s.settings.cycles) || []).filter(c => c && !c.archivedAt && c.start && c.end && day && c.start <= day && day <= c.end);
+    if (cycles.length) parts.push("*Cycles*", ...cycles.slice(0, 5).map(c => { const ts = tasks.filter(t => t.cycleId === c.id && !t.cancelled); const done = ts.filter(t => t.status === "done" || t.status === "archived").length; return `• ${esc(c.name)}: ${done} of ${ts.length} done`; }));
+    const since = now ? now.getTime() - 864e5 : 0;
+    const subs = since ? tasks.filter(t => t.subscribed && (t.updatedAt || 0) >= since) : [];
+    if (subs.length) parts.push("*Updated (subscribed)*", ...subs.slice(0, 15).map(t => `• ${esc(t.title)}${pn(t)}`));
     if (base) parts.push(`<${base}/|Open Trellis>`);
     return parts.join("\n");
   }
@@ -335,7 +343,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     const c = await load(ns); if (!c.slack.url) throw new HttpError(400, "set the Slack webhook address first");
     const { snapshot } = await service.getPlain(ns);
     const d = digestOf(snapshot, now);
-    let r; try { r = await fetchImpl(c.slack.url, { method: "POST", redirect: "manual", httpsOnly: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: slackText(d, snapshot, config.publicUrl) }), signal: AbortSignal.timeout(10000) }); await r.text(); } catch (e) { r = failure(e); }
+    let r; try { r = await fetchImpl(c.slack.url, { method: "POST", redirect: "manual", httpsOnly: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: slackText(d, snapshot, config.publicUrl, now) }), signal: AbortSignal.timeout(10000) }); await r.text(); } catch (e) { r = failure(e); }
     const ok = r.status >= 200 && r.status < 300;
     await update(ns, cc => { cc.slack.lastDigest = localDay(now); cc.slack.lastError = ok ? null : r.error || `HTTP ${r.status}`; });
     return { ok, status: r.status, error: ok ? null : r.error || `HTTP ${r.status}`, overdue: d.overdue.length, today: d.today.length };
