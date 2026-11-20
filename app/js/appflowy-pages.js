@@ -22,7 +22,7 @@
 const AppflowyPages = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};
   const IT = (k, fb, v) => (typeof LX === "function" ? LX("afp." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
-  const W = window.AFP = { saved: [], test: {}, editors: new Map() };
+  const W = window.AFP = { saved: [], test: {}, editors: new Map(), moreItems: [], pageExtras: [] }; // moreItems: (page, btn) => html for the More dialog; pageExtras: page => html after the backlinks (js/docs-*.js)
   const $q = (s, r) => (r || document).querySelector(s);
   const $qa = (s, r) => [...(r || document).querySelectorAll(s)];
   const DEF = "default";
@@ -51,7 +51,7 @@ const AppflowyPages = (() => {
   const visible = p => !multiWs() || wsOf(p) === activeWs();
   const searchAllWs = () => multiWs() && typeof lpGet === "function" && lpGet("oxSearchAllWs", false) === true;
   /** Live pages of the open workspace (or every workspace with {all: true}). */
-  const pages = (o = {}) => vals().filter(p => p && p.id && !p.deletedAt && (o.all || visible(p)));
+  const pages = (o = {}) => vals().filter(p => p && p.id && !p.deletedAt && !p.otype && (o.all || visible(p))); // otype: a non-document object kept in the pages collection (collections, folders: js/docs-org.js)
   const titleOf = p => (p && String(p.title || "").trim()) || IT("untitled", "Untitled");
   const byOrder = (a, b) => (a.order ?? 1e15) - (b.order ?? 1e15) || (a.createdAt || 0) - (b.createdAt || 0);
   const parentOk = p => p.parentId && get(p.parentId) && !get(p.parentId).deletedAt;
@@ -353,6 +353,7 @@ const AppflowyPages = (() => {
     if (kids.length) h += `<section class="afp-kids"><h3>${esc(IT("subPages", "Sub-pages"))}</h3>${kids.map(k => `<button type="button" class="afp-kid" data-act="nav" data-route="page-${esc(k.id)}">${navIcon(k)}<span>${esc(titleOf(k))}</span></button>`).join("")}</section>`;
     const bl = backlinks(p.id);
     if (bl.length) h += `<section class="afp-back"><h3>${esc(IT("backlinks", "Linked from"))}</h3>${bl.map(b => `<button type="button" class="afp-kid" data-act="nav" data-route="${esc(b.route)}">${b.icon}<span>${esc(b.label)}</span></button>`).join("")}</section>`;
+    W.pageExtras.forEach(f => { try { h += f(p) || ""; } catch (e) { console.error(e); } });
     return h + `</article>`;
   }
   function taskPageHTML(t) {
@@ -455,6 +456,7 @@ const AppflowyPages = (() => {
       + (locked ? "" : b("afp-turn", "afpage", IT("turnInto", "Turn a block into a sub-page")) + b("afp-move", "folder", IT("moveTo", "Move to…")) + b("afp-icon", "spark", IT("changeIcon", "Change icon")) + b("afp-cover", "afpcover", IT("changeCover", "Change cover")))
       + b("afp-exp-md", "copy", IT("expMd", "Export as Markdown")) + (children(p.id).length ? b("afp-exp-zip", "copy", IT("expZip", "Export with sub-pages (.zip)")) : "") + b("afp-print", "list", IT("print", "Print or save as PDF")) + b("xo-open-page", "archive", LX("xo.export", "Export…"))
       + b("afp-dup", "copy", IT("duplicate", "Duplicate")) + b("afp-import", "copy", IT("importHere", "Import Markdown or Notion here"))
+      + W.moreItems.map(f => { try { return f(p, b) || ""; } catch (e) { console.error(e); return ""; } }).join("")
       + (p.deletedAt ? "" : b("afp-trash", "trash", IT("toTrash", "Move to Trash"), "danger"))
       + `${wsSel}</div><p class="muted afp-small">${esc(IT("edited", "Edited {ago}", { ago: typeof fmtAgo === "function" ? fmtAgo(p.updatedAt || p.createdAt) : "" }))} · ${esc(IT("words", "{count, plural, one {# word} other {# words}}", { count: (plain(p.body).match(/\S+/g) || []).length }))}</p><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
   };

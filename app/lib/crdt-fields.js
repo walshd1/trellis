@@ -58,7 +58,7 @@ const TrellisCrdtFields = (() => {
   const FIELDS = {
     tasks: { steps: "id", reminders: "id", attachments: "id", comments: "id", links: "id", relations: "set", tags: "set", contexts: "set", assignees: "set", activity: "log", notes: "text" },
     projects: { sections: "id", views: "id", bookmarks: "id", comments: "id", links: "id", attachments: "id", fields: "id", states: "id", tags: "set", contexts: "set", notes: "text" },
-    pages: { attachments: "id", body: "text", edgeless: "id" },
+    pages: { attachments: "id", hist: "id", body: "text", edgeless: "id" }, // hist: synced version history entries (js/docs-history.js)
   };
   const MAX_ITEMS = 500, MAX_TOMBS = 100, MAX_FIELD_ENTRIES = MAX_ITEMS + MAX_TOMBS + 2, MAX_CLK_KEYS = 1024, LOG_CAP = 200;
   /* Fields allowed more than MAX_ITEMS items: edgeless whiteboards (page.edgeless, lib/edgeless-model.js MAX_ELEMENTS), so a
