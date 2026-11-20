@@ -180,7 +180,9 @@ const DocsPublish = (() => {
     if (!m || (m.kind !== "project" && m.kind !== "savedfilter")) return;
     const acts = $1("#viewBody .pj-actions, #viewHead .pj-actions"); if (!acts || acts.querySelector(".dxp-share")) return;
     const kind = m.kind === "project" ? "project" : "filter"; const id = m.kind === "project" ? m.pid : m.fid;
-    acts.insertAdjacentHTML("afterbegin", `<button type="button" class="btn dxp-share" data-act="dxp-share-view" data-v="${esc(kind + ":" + id)}">${ic("link")}${esc(IT("pub.share", "Share"))}</button>`);
+    /* last, after the "More project actions" button: a full row must not push that button (and its right-anchored menu) onto
+       a new line under the sidebar */
+    acts.insertAdjacentHTML("beforeend", `<button type="button" class="btn dxp-share" data-act="dxp-share-view" data-v="${esc(kind + ":" + id)}">${ic("link")}${esc(IT("pub.share", "Share"))}</button>`);
   });
   ACT["dxp-share-view"] = (el, e, c) => {
     const [kind, id] = c.v.split(":");

@@ -28,6 +28,9 @@ const DocsCore = (() => {
   }
   async function server() {
     if (window.W5B_SANDBOX) return null;
+    /* nothing set up: answer without asking W10D, whose 5-second cache would otherwise hold "no server" for a server the user
+       (or a test) configures right after start-up and delay its first large-file upload */
+    try { const M = TrellisStorage.meta, c = M.get("w5dServer", {}) || {}; if (!(c.url && c.token) && !/selfhosted/.test((M.get("sync", {}) || {}).provider || "")) return null; } catch (e) { return null; }
     try { return window.W10D && W10D.server ? await W10D.server() : null; } catch (e) { return null; }
   }
   const D = { saved: [], test: {} };
