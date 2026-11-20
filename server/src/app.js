@@ -140,6 +140,8 @@ function createApp(config, opts = {}) {
     const deny = msg => { throw new HttpError(403, msg || "this API token is not allowed to do that"); };
     if (auth.projects.length && !LIMITED_OK.has(top)) deny("this API token is limited to some projects: it can use /v1/tasks, /v1/projects, /v1/search and /v1/capture only");
     if (top === "capture" && M === "POST" && seg.length === 1) { if (!has("capture") && !has("write")) deny("this API token has no capture permission"); return; }
+    // delta sync (POST /v1/delta) needs read like the snapshot; pushing entries needs write too (checked by the route)
+    if (top === "delta") { if (!has("read")) deny("syncing the library needs the read permission"); return; }
     const readish = ["tasks", "projects", "areas", "sections", "search", "pages", "attachments", "data", "link-preview", "unsplash"];
     if (!readish.includes(top)) deny("API tokens can't manage tokens, secret addresses or integrations; use the server's own token");
     const write = !(M === "GET" || M === "HEAD") && !(top === "unsplash" && seg[1] === "download");
@@ -179,11 +181,19 @@ function createApp(config, opts = {}) {
       }
       if (M === "PUT") {
         const body = await readJson(req, config.maxBody);
-        const r = await service.putData(ns, body, { ifMatch: req.headers["if-match"] || null, device: req.headers["x-trellis-device"] || null });
+        const r = await service.putData(ns, body, { ifMatch: req.headers["if-match"] || null, device: req.headers["x-trellis-device"] || null, deltaAck: typeof q.delta === "string" ? q.delta : null });
         const { etag, ...out } = r;
         return send(res, 200, out, { ETag: etag });
       }
       throw new HttpError(405, "method not allowed");
+    }
+
+    // ---- delta sync (src/delta.js; README "Delta sync"): the entries since a version vector, both ways ----
+    if (seg[0] === "delta" && seg.length === 1) {
+      if (M !== "POST") throw new HttpError(405, "method not allowed");
+      const body = await readJson(req, config.deltaMaxBody || 8 * 1024 * 1024);
+      const canWrite = auth.kind === "full" || (auth.kind === "api" && auth.scopes.includes("write"));
+      return send(res, 200, await service.delta(ns, body, { canWrite }), { "Cache-Control": "no-store" });
     }
 
     // ---- tasks ----

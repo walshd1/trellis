@@ -2,6 +2,7 @@
 
 A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 22 process with no npm dependencies. It stores each account as a JSON file on disk and offers:
 
+- **Delta sync** (`POST /v1/delta`). Devices exchange only the changes since they last synced, by a per-device version vector; the server merges them with the same code as a snapshot upload and keeps a bounded log of changes per sync space (see [Delta sync](#delta-sync)).
 - **Snapshot sync** (`GET`/`PUT /v1/data`). The server merges each upload into its own copy with the same merge code the Trellis apps use (`vendor/sync-merge.js`, from app/lib/sync-merge.js). It never overwrites blindly.
 - **REST convenience API** for tasks, projects and search. Completing a task follows Trellis's own completion and recurrence rules, and `input` is parsed with the Trellis quick-add parser in the user's quick-add style (the app's Settings → Quick add, synced as `settings.quickAddMode`; default Mindwtr: `@context`, `#tag`, `+Project`). The capture webhook, `trellis_capture` and e-mail-in read the first line / subject the same way (the task stays in the Inbox).
 - **Capture webhook** (`POST /v1/capture`), with optional capture-only tokens for watches, Shortcuts and automations.
@@ -85,6 +86,11 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_MAX_JSON_BODY` | 2 MB | Largest REST, capture or token request. |
 | `TRELLIS_SYNC_MAX_ATTACHMENT_BYTES` | 50 MB | Largest attachment upload. |
 | `TRELLIS_SYNC_MAX_ITEMS` | 50000 | Largest number of tasks, projects or pages per uploaded snapshot, and the ceiling for the merged library: an upload whose merge would pass it, and records created on the server (REST, capture, e-mail in, webhooks, CalDAV, MCP), get `507`. |
+| `TRELLIS_SYNC_DELTA` | on | `off` (or `0`) answers `POST /v1/delta` with `404`, as an older server does: devices use the snapshot exchange. |
+| `TRELLIS_SYNC_DELTA_MAX_ENTRIES` | 5000 | Entries the delta log of one sync space keeps (`delta.json`); past it the oldest go, and a device whose version vector needs one of them falls back to the snapshot exchange (`fallback: "truncated"`). |
+| `TRELLIS_SYNC_DELTA_MAX_BYTES` | 8 MB | The same bound in bytes of the log's entries. |
+| `TRELLIS_SYNC_DELTA_MAX_BODY` | 8 MB | Largest `POST /v1/delta` request (`413` past it). |
+| `TRELLIS_SYNC_DELTA_MAX_RESPONSE` | 4 MB | Entries per answer; past it the answer says `more: true` and the device asks again. |
 | `TRELLIS_SYNC_MAX_MERGE_ITEMS` | 300000 | Per-item merge work one snapshot upload may need: the items and text lines of nested fields merged item by item (checklists, tags, notes, page bodies …), counted in the records both the stored and the uploaded copy hold. Past it the upload gets `413` (the merge runs on the event loop; at the default the worst case takes about 2.5 s). The 10,000-task benchmark library holds about 94,000 per copy. `0` turns the budget off. |
 | `TRELLIS_SYNC_MAX_DATA_BYTES` | 100 MB | Size budget per namespace for the synced library (`data.json`), checked on every write (snapshot uploads, encrypted envelopes and all server-side changes). A write that would grow it past the budget gets `507 {maxDataBytes}` and nothing is written; writes that shrink it still work. `0` turns the budget off. Keep it near what devices can open (the app reads up to 50 MB of sync data by default). |
 | `TRELLIS_SYNC_AUTH_FAILURE_MAX` | 30 | Failed authentications (bad bearer token or unknown path secret) allowed per IP per window before `429`. |
@@ -127,6 +133,8 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET /health` | No auth. |
 | `GET /v1/data` | The namespace snapshot, or an empty one. Sends a strong `ETag`; `If-None-Match` returns `304`. |
 | `PUT /v1/data` | Body: a `trellis-sync` snapshot. The server validates it, **merges** it with the stored copy and writes atomically under a per-namespace lock. Returns `{ok, stats:{tasksAdded, tasksUpdated, tasksDeleted, projectsAdded, projectsUpdated, projectsDeleted, conflicts, conflictIds, futureTimestampClamps, maxClockSkewMs}, clockSkewWarning}` and the new `ETag`. With `If-Match`, the server returns `412` if the stored copy changed. |
+| `POST /v1/delta` | Delta sync (see [Delta sync](#delta-sync)): body `{v: 1, node, epoch, vector, entries?, full?, settings?, want?, digest?}`, answer `{ok, epoch, vector, entries, merged, mergedSettings, wanted, more, applied, digest?}`, or `{need}` / `{fallback}`. Needs the read scope; pushing needs write too. Project-limited and capture-only tokens get `403`. |
+| `PUT /v1/data?delta=<node>:<seq>` | A delta device falling back to the snapshot exchange: as `PUT /v1/data`, and the answer adds `delta: {epoch, vector}` to continue from (the snapshot carries the device's op-log entries up to `seq`). |
 | `PUT /v1/data` (encrypted) | Body: an end-to-end encrypted envelope `{format:"trellis-sync-enc", v:1, kdf, salt, iv, data}` made by a Trellis app with sync encryption on. The server can't read it, so it **stores it as-is without merging**; the devices decrypt, merge locally and upload a new envelope. Once the namespace has data, the upload must carry `If-Match` with the current `ETag` (`428` without it, `412` if stale). `GET /v1/data` returns the envelope unchanged. While the data is encrypted, a plain snapshot is refused with `409 {encrypted:true}` unless it carries a matching `If-Match` (that is how a device turns encryption off), and routes that need task data (tasks, projects, search, capture, calendar feed, attachments cleanup, MCP search/capture, the broker) answer `409`. |
 | `GET /v1/tasks` | Query: `query`, `status`, `projectId`, `workspace` (an app workspace id; `default` = records without `workspaceId`), `all=1` (include done), `deleted=1`, `limit` (≤1000), `offset`. Returns `{tasks, total, limit, offset}`. |
 | `POST /v1/tasks` | `{title, props}` or `{input: "quick add text", props}`. `props` takes Trellis task fields (`status`, `projectId`, `due`, `priority` 0–5, `tags`, `recurrence` …). The server manages `id`, `createdAt`, `updatedAt`, `completedAt` and `deletedAt` itself. |
@@ -186,6 +194,41 @@ Create the URL once (`curl -X POST -H "Authorization: Bearer $TOKEN" https://syn
 | Anything else | JSON `{subject, text, from, messageId}` or form fields with those names, or a raw RFC 822 message as `message/rfc822` | | | | |
 
 Attachments are ignored. Bodies up to 10 MB (JSON/raw) or `TRELLIS_SYNC_MAX_ATTACHMENT_BYTES` (multipart) are accepted. Anyone who knows the URL can add Inbox tasks, so treat it like a password; rotate it with `POST` or remove it with `DELETE`.
+
+## Delta sync
+
+`POST /v1/delta` (src/delta.js; the protocol in app/CONTRACT.md "Delta sync"). A device sends the entries of its op log the
+server has not acknowledged and gets back the changes it has not seen; nothing else travels. A one-field edit of the
+10,000-task benchmark library is a few hundred bytes each way instead of a 14 MB snapshot.
+
+- **Entries** are the app's op-log entries `{id: hlc, at, node, seq, ops}`: every entry has the device's HLC node id and its
+  own sequence number. An op is a record patch from one version to the next (`kind: "patch"`, the fields, checklist items
+  and text splice that changed, named by the SHA-256 of the record's JSON before and after), a whole record (`"rec"`), a
+  purge (`"purge"`) or `"full"` (the device sends that record whole). Settings keys travel as `settings: {key: {v, m, t}}`.
+- **Version vector**: `vector: {node: seq}` = the newest entry of each node the device has; the answer's `vector` is where it
+  continues. `epoch` names the server's log: a device without it, or with another one, gets `fallback: "epoch"`.
+- **Push**: the server rebuilds each record from its own copy (a patch for a version it does not hold, or a `"full"` op, is
+  answered with `need: [{coll, id, why}]` and nothing is changed: the device sends those records whole in `full`), checks
+  them like a snapshot upload (shape, `_clk`, depth, record ceiling, merge-work budget) and merges them with the same code
+  as `PUT /v1/data`, on just those records and settings keys. `merged` returns records the device holds otherwise than the
+  merged copy. Resending a push changes nothing (entries up to the server's `seq` for the node are skipped); entries that
+  do not follow on get `fallback: "gap"`.
+- **Log**: `DATA_DIR/<ns>/delta.json`, written before `data.json`. Every write of the sync space is in it: a device's push
+  under its node and sequence numbers, everything else (snapshot uploads of older apps, REST, MCP, CalDAV, capture,
+  e-mail-in, webhooks) under node `_srv`. Its entries are the server's own patches (from its previous version of a record to
+  the new one), so a device holding the server's version applies the next one exactly. Bounded by
+  `TRELLIS_SYNC_DELTA_MAX_ENTRIES` / `_MAX_BYTES`; a device whose vector needs a dropped entry gets `fallback: "truncated"`.
+  A log whose recorded etag is not `data.json`'s (a crash between the two writes, an edit of `data.json` by hand, a restored
+  backup) starts a new epoch, so devices fall back instead of missing a change. The log is created by the first delta
+  device and costs nothing until then.
+- **Fallbacks** are answers (`200 {fallback, epoch}`), not errors: the device runs the snapshot exchange
+  (`PUT /v1/data?delta=<node>:<seq>`, whose answer carries `delta: {epoch, vector}`) and continues by delta from there.
+  Errors: `400 invalid_delta` (malformed), `400 too_deep` (nested more than 64 levels), `413 delta_too_large` (more than
+  1,000 entries or 5,000 ops, or over `TRELLIS_SYNC_DELTA_MAX_BODY`), `413 merge_budget`, `507 max_items`,
+  `409 encrypted` (a plain delta to an end-to-end encrypted sync space), `403` (scopes), `404` (`TRELLIS_SYNC_DELTA=off`).
+- **Tokens**: the server's own tokens and API tokens with the read scope may pull; pushing needs write too. Capture-only and
+  project-limited API tokens are refused (`403`), as for `/v1/data`, so a narrow token cannot read or write other data
+  through deltas.
 
 ## Connecting Trellis apps
 

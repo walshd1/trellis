@@ -1,0 +1,329 @@
+"use strict";
+/**
+ * Delta sync: POST /v1/delta (app/CONTRACT.md "Delta sync", server/README.md). Devices send the op-log entries the server has
+ * not acknowledged (vendor/sync-delta.js: record patches, whole records, purges) and settings keys, and get back the entries
+ * they have not seen, by a per-node version vector {node: last sequence number}.
+ *
+ * The server keeps one log per namespace next to data.json: DATA_DIR/<ns>/delta.json
+ *   {v: 1, epoch, etag (of the data.json it describes), seq: {node: last seq applied}, floor: {node: seq} (entries up to seq
+ *    were dropped), nodes: {node: {seen, ack}}, entries: [{node, seq, to, hlc, at, ops, st?}], bytes, digest}
+ * Its entries are the server's own record of what changed in data.json, as patches from the server's previous version of
+ * each record to its new one ("rebased"): a device's push, merged with the snapshot merge, is logged under that device's node
+ * and sequence numbers; every other write (a snapshot PUT, REST, MCP, CalDAV, capture …) under node "_srv". So a device that
+ * holds the server's version of a record applies the next patch exactly, and the log is the server's change feed.
+ *
+ * Push: per record, the device's ops are chained from the server's copy (each patch's b = the version reached so far; a
+ * record whose chain does not start at the server's copy, or a "full" op, is answered with need: [...] and nothing is
+ * changed: the device sends those records whole). The rebuilt records go through validateSnapshot (shape, _clk, depth:
+ * R4-01) and the merge-work budget (R5-02), then the same snapshot merge as PUT /v1/data, on just those records and
+ * settings keys. Idempotent: entries up to seq[node] are skipped, so resending a push changes nothing; entries must follow
+ * on (the first new seq = seq[node] + 1), else the answer is fallback "gap".
+ *
+ * Fallbacks (200 {fallback: code}, nothing changed; the device then runs the snapshot exchange, PUT /v1/data?delta=node:seq,
+ * whose answer carries {delta: {epoch, vector}} to start from): "epoch" (no or another log epoch: a new device, a reset log,
+ * data.json written without a log entry), "truncated" (the log no longer holds entries the device's vector needs), "gap"
+ * (the device's own entries do not follow on), "stale" (the device was dropped from the known nodes).
+ *
+ * Writes: delta.json is written before data.json; a log whose etag is not data.json's (a crash between the two, a writer
+ * that did not log) is reset to a new epoch, so devices fall back to the snapshot exchange instead of missing a change.
+ */
+const fsp = require("node:fs/promises");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { HttpError } = require("./trellis");
+const { atomicWrite } = require("./store");
+
+let DL = null, SM = null;
+try { DL = require("../vendor/sync-delta.js"); SM = require("../vendor/sync-merge.js"); } catch { DL = null; SM = null; }
+
+const SRV = "_srv"; // the node of every write that is not a device's delta push (not a valid HLC node id: no device can claim it)
+const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const J = v => JSON.stringify(v === undefined ? null : v);
+const COLLS = ["tasks", "projects", "pages"];
+const NODE_RE = /^(?:[0-9a-z]{1,16}|_srv)$/;
+const bad = (msg, extra) => new HttpError(400, msg, Object.assign({ code: "invalid_delta" }, extra || {}));
+
+function createDelta({ store, config, clock = () => new Date(), merge, logger = null }) {
+  const enabled = !!(DL && SM) && config.delta !== false;
+  const maxEntries = config.deltaMaxEntries || 5000, maxBytes = config.deltaMaxBytes || 8 * 1024 * 1024, maxResponse = config.deltaMaxResponse || 4 * 1024 * 1024;
+  const file = ns => path.join(store.nsDir(ns), "delta.json");
+  async function readLog(ns) {
+    try { const o = JSON.parse(await fsp.readFile(file(ns), "utf8")); return isObj(o) && o.v === 1 ? o : null; } catch (e) { if (e.code !== "ENOENT" && logger) logger.warn("delta log unreadable", { err: String(e.message).slice(0, 200) }); return null; }
+  }
+  const writeLog = (ns, log) => atomicWrite(file(ns), JSON.stringify(log));
+  const newLog = (etag, digest) => ({ v: 1, mode: "plain", epoch: crypto.randomBytes(8).toString("hex"), etag, seq: {}, floor: {}, nodes: {}, entries: [], bytes: 0, digest, created: clock().getTime() });
+
+  /* ---------- record JSON per namespace (the "before" side of a write's diff) ---------- */
+  const cache = new Map(); // ns -> {etag, recs: Map("coll/id" -> json), set: {settings, settingsMeta, settingsTombstones} as JSON}
+  function recsOf(snapshot) {
+    const m = new Map(); if (!isObj(snapshot)) return m;
+    for (const c of COLLS) if (isObj(snapshot[c])) for (const id of Object.keys(snapshot[c])) { const r = snapshot[c][id]; if (isObj(r)) m.set(c + "/" + id, J(r)); }
+    return m;
+  }
+  const setOf = s => J({ settings: isObj(s && s.settings) ? s.settings : {}, settingsMeta: isObj(s && s.settingsMeta) ? s.settingsMeta : {}, settingsTombstones: isObj(s && s.settingsTombstones) ? s.settingsTombstones : {} });
+  /** The record JSON (and settings) of the data.json read as cur: from the cache when its etag matches, else parsed from
+      cur.text again (writers change cur.snapshot in place). */
+  function before(ns, cur) {
+    const c = cache.get(ns); if (c && c.etag === cur.etag) return c;
+    let snap = null; try { snap = cur.text ? JSON.parse(cur.text) : cur.snapshot; } catch { snap = cur.snapshot; }
+    return remember(ns, cur.etag, recsOf(snap), setOf(snap));
+  }
+  function remember(ns, etag, recs, set) { const v = { etag, recs, set }; cache.delete(ns); cache.set(ns, v); while (cache.size > 8) cache.delete(cache.keys().next().value); return v; }
+  const digestOf = recs => { let d = DL.DIGEST0; for (const [k, j] of recs) { const i = k.indexOf("/"); d = DL.digestAdd(d, k.slice(0, i), k.slice(i + 1), j); } return d; };
+
+  /* ---------- the log ---------- */
+  function trim(log) {
+    while (log.entries.length && (log.entries.length > maxEntries || log.bytes > maxBytes)) {
+      const e = log.entries.shift(); log.bytes -= e.bytes || 0;
+      log.floor[e.node] = Math.max(log.floor[e.node] || 0, e.to);
+    }
+  }
+  function append(log, e) {
+    e.bytes = Buffer.byteLength(J(e)); log.entries.push(e); log.bytes = (log.bytes || 0) + e.bytes;
+    log.seq[e.node] = Math.max(log.seq[e.node] || 0, e.to); trim(log);
+  }
+  const part = (s, k) => { const o = { v: isObj(s.settings) ? s.settings[k] : undefined, m: Number((isObj(s.settingsMeta) ? s.settingsMeta : {})[k]) || 0 }; const t = (isObj(s.settingsTombstones) ? s.settingsTombstones : {})[k]; if (isObj(t) && Object.keys(t).length) o.t = t; return o; };
+  /** Settings keys whose value, stamp or tombstones differ between two snapshots, as {k: {v, m, t}} of the second. */
+  function settingsChanges(a, b, only) {
+    const out = {}; const keys = only || new Set([...Object.keys(isObj(a.settings) ? a.settings : {}), ...Object.keys(isObj(b.settings) ? b.settings : {})]);
+    for (const k of keys) {
+      if (!SM.SYNC_KEYS.includes(k)) continue;
+      const pa = part(a, k), pb = part(b, k);
+      if (J(pa) !== J(pb) && pb.v !== undefined) out[k] = pb;
+    }
+    return out;
+  }
+  /** The rebased ops for records whose JSON changed between bmap (before) and the snapshot after (only `keys`, or all);
+      recs = the after-JSON of those records (undefined: gone), digest = the log digest updated. */
+  function opsFor(bmap, after, keys, digest) {
+    const ops = []; const recs = new Map();
+    const all = keys || new Set([...bmap.keys(), ...recsOf(after).keys()]);
+    for (const k of all) {
+      const i = k.indexOf("/"); const coll = k.slice(0, i), id = k.slice(i + 1);
+      const r = isObj(after[coll]) ? after[coll][id] : undefined; const nj = isObj(r) ? J(r) : undefined; const oj = bmap.get(k);
+      recs.set(k, nj);
+      if (oj === nj) continue;
+      if (oj !== undefined) digest = DL.digestAdd(digest, coll, id, oj);
+      if (nj !== undefined) digest = DL.digestAdd(digest, coll, id, nj);
+      if (nj === undefined) ops.push({ coll, id, kind: "purge", at: Number(isObj(after.tombstones) && after.tombstones[id]) || clock().getTime() });
+      else { const op = DL.opFor(coll, id, oj, r, nj); if (op) ops.push(op); }
+    }
+    return { ops, recs, digest };
+  }
+  /** The next _srv entry for a server-side write. */
+  const srvEntry = (log, ops, st, now) => { const s = (log.seq[SRV] || 0) + 1; return Object.assign({ node: SRV, seq: s, to: s, at: now, ops }, st && Object.keys(st).length ? { st } : {}); };
+
+  /** store.update hook (src/store.js), called after a writer changed the namespace, before data.json is written. A delta
+      push hands in its log (out.deltaLog, its entry appended) and the records it changed (out.deltaRecs); any other writer's
+      change is found by a diff of every record and logged under node _srv. out.deltaInit (a snapshot PUT of a delta-capable
+      device) creates the log; out.deltaAck notes which of a device's entries the snapshot carries. Writes delta.json and
+      returns {epoch, vector}, or null when the namespace has no log. */
+  async function onWrite(ns, cur, out, etag) {
+    if (!enabled) return null;
+    const snap = out.snapshot; const enc = isObj(snap) && snap.format === "trellis-sync-enc";
+    let log = out.deltaLog || await readLog(ns);
+    if (!log && !out.deltaInit) { cache.delete(ns); return null; }
+    if (enc) { // encrypted data: the server cannot read records, so there is no plain change feed (the encrypted relay keeps its own)
+      if (log && log.mode === "plain") { log = null; await fsp.rm(file(ns), { force: true }).catch(() => {}); }
+      cache.delete(ns); return null;
+    }
+    const b = before(ns, cur); const now = clock().getTime();
+    let recs, set;
+    if (out.deltaLog) { recs = new Map(b.recs); out.deltaRecs.forEach((j, k) => { if (j === undefined) recs.delete(k); else recs.set(k, j); }); set = setOf(snap); }
+    else {
+      if (!log || log.etag !== cur.etag || log.mode !== "plain") {
+        if (log && logger) logger.info("delta log reset (data.json changed without a log entry)", { ns: ns.slice(0, 8) });
+        log = newLog(cur.etag, digestOf(b.recs));
+      }
+      const r = opsFor(b.recs, snap, null, log.digest || DL.DIGEST0); log.digest = r.digest;
+      recs = new Map(b.recs); r.recs.forEach((j, k) => { if (j === undefined) recs.delete(k); else recs.set(k, j); });
+      set = setOf(snap);
+      const st = set === b.set ? {} : settingsChanges(JSON.parse(b.set), snap);
+      if (r.ops.length || Object.keys(st).length) append(log, srvEntry(log, r.ops, st, now));
+    }
+    if (out.deltaAck) for (const [node, seq] of Object.entries(out.deltaAck)) { log.seq[node] = Math.max(log.seq[node] || 0, seq); log.nodes[node] = Object.assign({}, log.nodes[node], { seen: now, ack: Object.assign({}, log.seq) }); }
+    log.etag = etag;
+    await writeLog(ns, log);
+    remember(ns, etag, recs, set);
+    return { epoch: log.epoch, vector: Object.assign({}, log.seq) };
+  }
+  /** A write that changes only the log (a new log, a pull's acknowledgement). */
+  async function writeOnly(ns, log, cur) { if (cur && log.etag !== cur.etag) return; await writeLog(ns, log); }
+  /* ---------- POST /v1/delta ---------- */
+  function validate(body) {
+    if (!isObj(body)) throw bad("send a JSON object");
+    if (body.v !== 1) throw bad("unsupported delta protocol version (this server speaks v: 1)");
+    if (typeof body.node !== "string" || !DL.NODE_RE.test(body.node)) throw bad("node must be this device's HLC node id");
+    const vector = body.vector === undefined ? {} : body.vector;
+    if (!isObj(vector) || Object.keys(vector).length > 1000) throw bad("vector must be an object of {node: seq}");
+    for (const [k, v] of Object.entries(vector)) if (!NODE_RE.test(k) || !Number.isInteger(v) || v < 0) throw bad("vector must be an object of {node: seq}");
+    const entries = body.entries === undefined ? [] : body.entries;
+    if (!Array.isArray(entries) || entries.length > DL.MAX_REQ_ENTRIES) throw new HttpError(413, `send at most ${DL.MAX_REQ_ENTRIES} entries per request`, { code: "delta_too_large", maxEntries: DL.MAX_REQ_ENTRIES });
+    let ops = 0, prev = 0;
+    for (const e of entries) {
+      const err = DL.checkEntry(e); if (err) throw bad(err);
+      if (e.node !== body.node) throw bad("entries must be this device's own (entry.node = node)");
+      if (e.seq <= prev) throw bad("entries must be in sequence order"); prev = e.seq;
+      ops += e.ops.length;
+    }
+    if (ops > DL.MAX_REQ_OPS) throw new HttpError(413, `send at most ${DL.MAX_REQ_OPS} ops per request`, { code: "delta_too_large", maxOps: DL.MAX_REQ_OPS });
+    const full = body.full === undefined ? [] : body.full;
+    if (!Array.isArray(full) || full.length > DL.MAX_REQ_ENTRIES) throw bad("full must list at most 1000 records");
+    for (const f of full) {
+      if (!isObj(f) || !COLLS.includes(f.coll) || !DL.okId(f.id)) throw bad("full must list {coll, id, rec}");
+      if (f.rec !== undefined && f.rec !== null && (!isObj(f.rec) || f.rec.id !== f.id)) throw bad("full.rec must be the record with that id");
+    }
+    const settings = body.settings === undefined ? {} : body.settings;
+    if (!isObj(settings) || Object.keys(settings).length > SM.SYNC_KEYS.length) throw bad("settings must be {key: {v, m, t?}}");
+    for (const [k, p] of Object.entries(settings)) {
+      if (!SM.SYNC_KEYS.includes(k)) throw bad(`settings.${String(k).slice(0, 40)} is not a synced setting`);
+      if (!isObj(p) || !("v" in p) || typeof p.m !== "number" || !Number.isFinite(p.m) || p.m < 0) throw bad(`settings.${k} must be {v, m, t?}`);
+      if (p.t !== undefined && (!isObj(p.t) || Object.keys(p.t).length > 5000 || Object.values(p.t).some(x => typeof x !== "number" || !Number.isFinite(x)))) throw bad(`settings.${k}.t must be {itemId: ms}`);
+    }
+    const want = body.want === undefined ? [] : body.want;
+    if (!Array.isArray(want) || want.length > 2000 || want.some(w => !isObj(w) || !COLLS.includes(w.coll) || !DL.okId(w.id))) throw bad("want must list at most 2000 {coll, id}");
+    if (body.epoch !== undefined && body.epoch !== null && (typeof body.epoch !== "string" || !/^[0-9a-f]{16}$/.test(body.epoch))) throw bad("epoch must be the epoch the server named");
+    return { node: body.node, epoch: body.epoch || null, vector, entries, full, settings, want, digest: body.digest === true };
+  }
+  /** Why a device cannot continue from its vector (a fallback code), or null. */
+  function cannotContinue(log, req) {
+    if (!req.epoch || req.epoch !== log.epoch) return "epoch";
+    for (const [node, f] of Object.entries(log.floor || {})) if ((req.vector[node] || 0) < f) return "truncated";
+    return null;
+  }
+  /** The entries a device at position pos has not seen (in log order) within the response budget, without the ops of
+      records in skip (sent back whole), and the device's position after them. */
+  function since(log, pos, skip) {
+    const out = []; let bytes = 0, more = false; const at = Object.assign({}, pos);
+    for (const e of log.entries) {
+      if ((pos[e.node] || 0) >= e.to) continue;
+      if (bytes + (e.bytes || 0) > maxResponse && out.length) { more = true; break; }
+      let ops = e.ops; if (skip && skip.size) ops = ops.filter(o => !skip.has(o.coll + "/" + o.id));
+      out.push(Object.assign({ node: e.node, seq: e.seq, to: e.to, hlc: e.hlc || null, at: e.at, ops }, e.st ? { st: e.st } : {}));
+      bytes += e.bytes || 0; at[e.node] = Math.max(at[e.node] || 0, e.to);
+    }
+    return { entries: out, more, vector: more ? at : Object.assign({}, log.seq, at) };
+  }
+  /** The device's ops per record; records it sends whole replace its ops for them. */
+  function perRecord(entries, full) {
+    const per = new Map();
+    for (const e of entries) for (const op of e.ops) { const k = op.coll + "/" + op.id; if (!per.has(k)) per.set(k, { coll: op.coll, id: op.id, ops: [] }); per.get(k).ops.push(op); }
+    for (const f of full) per.set(f.coll + "/" + f.id, { coll: f.coll, id: f.id, ops: [], full: true, rec: isObj(f.rec) ? f.rec : undefined, tomb: Number(f.tomb) || 0 });
+    return per;
+  }
+  const recOf = (snap, coll, id) => (isObj(snap[coll]) && isObj(snap[coll][id]) ? snap[coll][id] : undefined);
+  const empty = now => ({ format: "trellis-sync", version: 1, savedAt: now, tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} });
+
+  /** POST /v1/delta (see the header). opts.canWrite: the token may write (API tokens without the write scope may pull). */
+  async function handle(ns, body, { canWrite = true } = {}) {
+    if (!enabled) throw new HttpError(404, "not found");
+    const req = validate(body);
+    const pushing = req.entries.length > 0 || req.full.length > 0 || Object.keys(req.settings).length > 0;
+    if (pushing && !canWrite) throw new HttpError(403, "this API token has no write permission", { code: "forbidden" });
+    const r = await store.update(ns, async cur => {
+      const snap = cur.snapshot;
+      if (isObj(snap) && snap.format === "trellis-sync-enc") throw new HttpError(409, "this sync space is end-to-end encrypted: send sealed batches", { code: "encrypted", encrypted: true });
+      const now = clock().getTime();
+      let log = await readLog(ns);
+      if (!log || log.etag !== cur.etag || log.mode !== "plain") { // a new log (or a reset one): devices start from a snapshot exchange
+        log = newLog(cur.etag, digestOf(before(ns, cur).recs));
+        return { write: false, deltaWrite: log, result: { fallback: "epoch", epoch: log.epoch } };
+      }
+      const why = cannotContinue(log, req);
+      if (why) return { write: false, result: { fallback: why, epoch: log.epoch } };
+      // the device's own entries: skip what was applied (resending a push changes nothing), the rest must follow on
+      const last = log.seq[req.node] || 0;
+      const fresh = req.entries.filter(e => e.seq > last);
+      if (fresh.length && fresh[0].seq !== last + 1) return { write: false, result: { fallback: "gap", epoch: log.epoch, have: last } };
+      const per = perRecord(fresh, req.full);
+      const node = log.nodes[req.node] = Object.assign({}, log.nodes[req.node], { seen: now });
+      const pos = Object.assign({}, req.vector, { [req.node]: fresh.length ? fresh[fresh.length - 1].seq : last });
+      const wanted = () => req.want.map(w => ({ coll: w.coll, id: w.id, rec: recOf(snap, w.coll, w.id) || null, tomb: (isObj(snap.tombstones) && snap.tombstones[w.id]) || 0 }));
+      if (!per.size && !Object.keys(req.settings).length) {
+        // a pull (or a resend of what was applied): data.json is not written; the log notes the device's position now and then
+        const out = since(log, pos, null);
+        const moved = J(node.ack || {}) !== J(out.vector); node.ack = out.vector;
+        const write = moved || !node.wrote || now - node.wrote > 3600000; if (write) node.wrote = now;
+        return Object.assign({ write: false, result: Object.assign({ ok: true, epoch: log.epoch, applied: 0, merged: [], mergedSettings: {}, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {}) }, write ? { deltaWrite: log } : {});
+      }
+      // rebuild each record the device wrote from the server's copy
+      const need = [], built = new Map();
+      for (const [k, x] of per) {
+        if (x.full) { built.set(k, x); continue; }
+        const rr = DL.reconstruct(x.coll, recOf(snap, x.coll, x.id), x.ops);
+        if (!rr.ok) { need.push({ coll: x.coll, id: x.id, why: rr.why }); continue; }
+        built.set(k, { coll: x.coll, id: x.id, rec: rr.rec, tomb: rr.tomb });
+      }
+      if (need.length) return { write: false, result: { ok: true, epoch: log.epoch, need, applied: 0 } };
+      // the same checks as a snapshot upload: shape, clocks, depth (R4-01), merge work (R5-02), record ceiling (below)
+      const A = empty(now), B = empty(now);
+      for (const [, b] of built) {
+        const S = recOf(snap, b.coll, b.id); if (S) A[b.coll][b.id] = S;
+        const t = isObj(snap.tombstones) ? snap.tombstones[b.id] : undefined; if (t) A.tombstones[b.id] = t;
+        if (b.rec) B[b.coll][b.id] = b.rec;
+        if (b.tomb) B.tombstones[b.id] = b.tomb;
+      }
+      for (const [k, p] of Object.entries(req.settings)) {
+        for (const f of ["settings", "settingsMeta", "settingsTombstones"]) if (isObj(snap[f]) && snap[f][k] !== undefined) A[f][k] = snap[f][k];
+        B.settings[k] = p.v; B.settingsMeta[k] = p.m; if (p.t) B.settingsTombstones[k] = p.t;
+      }
+      const verr = merge.validateSnapshot(B, { maxItems: config.maxItems });
+      if (verr) throw bad("a pushed record is not valid: " + verr);
+      if (config.maxMergeItems) {
+        const work = merge.mergeWork(A, B);
+        if (work > config.maxMergeItems) throw new HttpError(413, `this push needs too much merge work: ${work} checklist items and text lines in changed records (the server merges at most ${config.maxMergeItems} per request)`, { code: "merge_budget", mergeItems: work, maxMergeItems: config.maxMergeItems });
+      }
+      const M = merge.mergeSnapshots(A, B, { now }).snapshot;
+      // the merged records and settings keys go back into the stored snapshot
+      const b0 = before(ns, cur); const counts = COLLS.map(c => (isObj(snap[c]) ? Object.keys(snap[c]).length : 0));
+      for (const [, b] of built) {
+        if (!isObj(snap[b.coll])) snap[b.coll] = {};
+        if (M[b.coll][b.id]) snap[b.coll][b.id] = M[b.coll][b.id]; else delete snap[b.coll][b.id];
+        if (!isObj(snap.tombstones)) snap.tombstones = {};
+        if (M.tombstones[b.id]) snap.tombstones[b.id] = M.tombstones[b.id];
+      }
+      const prevSet = JSON.parse(b0.set);
+      for (const k of Object.keys(req.settings)) {
+        for (const f of ["settings", "settingsMeta", "settingsTombstones"]) if (!isObj(snap[f])) snap[f] = {};
+        if (M.settings[k] !== undefined) snap.settings[k] = M.settings[k];
+        if (M.settingsMeta[k] !== undefined) snap.settingsMeta[k] = M.settingsMeta[k];
+        if (M.settingsTombstones[k]) snap.settingsTombstones[k] = M.settingsTombstones[k]; else delete snap.settingsTombstones[k];
+      }
+      const max = config.maxItems || 50000;
+      COLLS.forEach((c, i) => { const n = isObj(snap[c]) ? Object.keys(snap[c]).length : 0; if (n > max && n > counts[i]) throw new HttpError(507, `this library would hold more than the ${max} ${c} the server keeps`, { code: "max_items", maxItems: max }); });
+      snap.savedAt = now;
+      const ch = opsFor(b0.recs, snap, new Set(built.keys()), log.digest || DL.DIGEST0);
+      const st = settingsChanges(prevSet, snap, new Set(Object.keys(req.settings)));
+      log.digest = ch.digest;
+      if (ch.ops.length || Object.keys(st).length || fresh.length) {
+        // logged under the device's own sequence numbers; records sent whole with no new entry go under _srv (a device that
+        // saw this device's entries up to `last` must still see them)
+        const e = fresh.length ? Object.assign({ node: req.node, seq: fresh[0].seq, to: fresh[fresh.length - 1].seq, hlc: fresh[fresh.length - 1].id, at: now, ops: ch.ops }, Object.keys(st).length ? { st } : {}) : srvEntry(log, ch.ops, st, now);
+        if (e.ops.length || e.st) append(log, e); else log.seq[e.node] = Math.max(log.seq[e.node] || 0, e.to);
+      }
+      // records (and keys) the device holds otherwise than the merged copy go back whole
+      const merged = [];
+      for (const [k, b] of built) {
+        const nj = ch.recs.get(k), yj = b.rec ? J(b.rec) : undefined;
+        if (nj !== yj) merged.push(nj === undefined ? { coll: b.coll, id: b.id, rec: null, tomb: snap.tombstones[b.id] || 0 } : { coll: b.coll, id: b.id, rec: JSON.parse(nj) });
+      }
+      const mergedSettings = {}; for (const k of Object.keys(req.settings)) { const p = part(snap, k); if (J(p) !== J(req.settings[k])) mergedSettings[k] = p; }
+      const out = since(log, pos, new Set(merged.map(m => m.coll + "/" + m.id)));
+      node.ack = out.vector; node.wrote = now;
+      return { snapshot: snap, deltaLog: log, deltaRecs: ch.recs, result: Object.assign({ ok: true, epoch: log.epoch, applied: fresh.length, merged, mergedSettings, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {}) };
+    });
+    return r.result;
+  }
+
+  /** PUT /v1/data?delta=<node>:<seq>: a device that falls back to the snapshot exchange says which of its entries the
+      snapshot carries (none past seq); the writer's out gets deltaInit / deltaAck (onWrite creates the log, notes them). */
+  function snapshotAck(q) {
+    if (!enabled || typeof q !== "string") return null;
+    const m = /^([0-9a-z]{1,16}):(\d{1,15})$/.exec(q); if (!m) return null;
+    return { deltaInit: true, deltaAck: { [m[1]]: Number(m[2]) } };
+  }
+
+  return { enabled, handle, onWrite, writeOnly, snapshotAck, readLog, writeLog, SRV };
+}
+
+module.exports = { createDelta, SRV };

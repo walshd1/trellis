@@ -527,4 +527,4 @@ function validateSnapshot(s, { maxItems = 50000 } = {}) {
   return null;
 }
 
-module.exports = { FORMAT, VERSION, TOMBSTONE_TTL_MS, SKEW_MS, emptySnapshot, mergeSnapshots, mergeSnapshotsFallback, validateSnapshot, mergeWork, stable, engine: AppSync ? "trellis-app" : "fallback" };
+module.exports = { FORMAT, VERSION, TOMBSTONE_TTL_MS, SKEW_MS, MAX_DEPTH, tooDeep, emptySnapshot, mergeSnapshots, mergeSnapshotsFallback, validateSnapshot, mergeWork, stable, engine: AppSync ? "trellis-app" : "fallback" };

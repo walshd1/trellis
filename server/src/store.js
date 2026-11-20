@@ -53,7 +53,8 @@ class Store {
   async read(ns) {
     try {
       const text = await fsp.readFile(this.dataFile(ns), "utf8");
-      return { snapshot: JSON.parse(text), etag: etagOf(text), exists: true, bytes: Buffer.byteLength(text) };
+      // text: the file as read (not enumerable), for the delta log's diff of what a writer changed (src/delta.js)
+      return Object.defineProperty({ snapshot: JSON.parse(text), etag: etagOf(text), exists: true, bytes: Buffer.byteLength(text) }, "text", { value: text });
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
       const snapshot = emptySnapshot(0);
@@ -76,7 +77,10 @@ class Store {
     return this.withLock("ns:" + ns, async () => {
       const cur = await this.read(ns);
       const out = await mutate(cur);
-      if (!out || out.write === false) return Object.assign({ etag: cur.etag }, out);
+      if (!out || out.write === false) {
+        if (out && out.deltaWrite && this.deltaHook) await this.deltaHook.writeOnly(ns, out.deltaWrite, cur); // the delta log alone (src/delta.js)
+        return Object.assign({ etag: cur.etag }, out);
+      }
       const text = JSON.stringify(out.snapshot);
       const bytes = Buffer.byteLength(text);
       if (this.maxDataBytes && bytes > this.maxDataBytes && bytes > (cur.bytes || 0)) {
@@ -84,8 +88,12 @@ class Store {
         err.status = 507; err.extra = { error: err.message, maxDataBytes: this.maxDataBytes };
         throw err;
       }
+      const etag = etagOf(text);
+      // delta sync (src/delta.js): the change goes into the namespace's delta log first, then data.json (a log whose etag is
+      // not data.json's is reset, so a crash in between makes devices fall back to the snapshot exchange, never miss a change)
+      const delta = this.deltaHook ? await this.deltaHook.onWrite(ns, cur, out, etag) : null;
       await atomicWrite(this.dataFile(ns), text);
-      return Object.assign({}, out, { etag: etagOf(text) });
+      return Object.assign({}, out, { etag, delta });
     });
   }
 

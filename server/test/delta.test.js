@@ -1,0 +1,238 @@
+"use strict";
+/* POST /v1/delta (src/delta.js; README "Delta sync"; app/CONTRACT.md "Delta sync"): entries since a per-node version vector,
+   validated, merged with the snapshot merge, logged (bounded), idempotent; fallbacks; auth and token scopes. */
+const { test, describe, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const DL = require("../vendor/sync-delta.js");
+const { startApp, task, TOKEN_A } = require("./helpers");
+
+const H = (ms, node) => ms.toString(36).padStart(9, "0") + "0000" + node; // an HLC (vendor/sync-merge.js validClock)
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/** A device that pushes like the app: records it holds, an op log with its node id and sequence numbers. */
+function device(h, node) {
+  const D = { node, seq: 0, recs: {}, epoch: null, vector: {}, log: [] };
+  D.write = (coll, rec) => { // a local write: one entry with the patch from the record as it was
+    const prev = D.recs[coll + "/" + rec.id]; const op = DL.opFor(coll, rec.id, prev ? JSON.stringify(prev) : undefined, rec);
+    D.recs[coll + "/" + rec.id] = clone(rec); if (!op) return null;
+    const e = { id: H(Date.now() + D.seq, node), at: Date.now(), node, seq: ++D.seq, ops: [op] }; D.log.push(e); return e;
+  };
+  D.purge = (coll, id, at) => { delete D.recs[coll + "/" + id]; const e = { id: H(Date.now() + D.seq, node), at, node, seq: ++D.seq, ops: [{ coll, id, kind: "purge", at }] }; D.log.push(e); return e; };
+  D.req = extra => Object.assign({ v: 1, node, epoch: D.epoch, vector: D.vector }, extra || {});
+  D.post = (body, opts = {}) => h.api("POST", "/v1/delta", Object.assign({ body }, opts));
+  /** A delta round: push the unacknowledged entries, take what comes back (as js/sync-delta.js does). */
+  D.sync = async (extra = {}) => {
+    const entries = D.log.filter(e => e.seq > (D.vector[node] || 0));
+    const r = await D.post(D.req(Object.assign({ entries }, extra)));
+    if (r.status === 200 && r.json.ok && !r.json.need) {
+      D.vector = r.json.vector; D.epoch = r.json.epoch;
+      for (const e of r.json.entries) for (const op of e.ops) {
+        const k = op.coll + "/" + op.id; const cur = D.recs[k];
+        const d = DL.incoming(op.coll, op, cur ? JSON.stringify(cur) : undefined, cur);
+        if (d.act === "put" || d.act === "merge") D.recs[k] = d.rec; else if (d.act === "delete") delete D.recs[k]; else if (d.act === "unresolved") D.unresolved = (D.unresolved || []).concat(k);
+      }
+      for (const m of r.json.merged) { if (m.rec) D.recs[m.coll + "/" + m.id] = m.rec; else delete D.recs[m.coll + "/" + m.id]; }
+    }
+    return r;
+  };
+  /** The snapshot exchange a device falls back to: PUT /v1/data?delta=node:seq, then the merged copy. */
+  D.snapshot = async () => {
+    const snap = { format: "trellis-sync", version: 1, deviceId: node, savedAt: Date.now(), tasks: {}, projects: {}, pages: {}, settings: {}, tombstones: {} };
+    for (const [k, r] of Object.entries(D.recs)) { const [c] = k.split("/"); snap[c][r.id] = r; }
+    const put = await h.api("PUT", "/v1/data?delta=" + node + ":" + D.seq, { body: snap });
+    assert.equal(put.status, 200, JSON.stringify(put.json));
+    assert.ok(put.json.delta && /^[0-9a-f]{16}$/.test(put.json.delta.epoch), "the answer names the log to continue from");
+    D.epoch = put.json.delta.epoch; D.vector = put.json.delta.vector;
+    const got = (await h.api("GET", "/v1/data")).json; D.recs = {};
+    for (const c of ["tasks", "projects", "pages"]) for (const [id, r] of Object.entries(got[c] || {})) D.recs[c + "/" + id] = r;
+    return put;
+  };
+  return D;
+}
+const t1 = (extra = {}) => task("t1", "Buy milk", Object.assign({ notes: "x".repeat(300), createdAt: 1000, updatedAt: 2000 }, extra));
+
+describe("POST /v1/delta", () => {
+  let h; before(async () => { h = await startApp(); }); after(() => h.close());
+
+  test("DS-01 a new device falls back to the snapshot exchange (epoch), which names the log's epoch and vector; then it pulls", async () => {
+    const A = device(h, "aaaa1");
+    const r = await A.post(A.req());
+    assert.equal(r.status, 200); assert.equal(r.json.fallback, "epoch");
+    await A.snapshot();
+    const p = await A.sync();
+    assert.equal(p.status, 200); assert.equal(p.json.ok, true); assert.deepEqual(p.json.entries, []); assert.equal(p.json.applied, 0);
+    assert.equal(p.json.vector.aaaa1, 0);
+  });
+
+  test("DS-02 a pushed patch is merged into the server's copy and logged; another device gets the server's patch and applies it exactly", async () => {
+    const A = device(h, "aaaa2"), B = device(h, "bbbb2");
+    A.write("tasks", t1()); await A.snapshot(); await B.snapshot();
+    assert.ok(B.recs["tasks/t1"], "B has the task");
+    const edited = Object.assign(clone(A.recs["tasks/t1"]), { title: "Buy oat milk", updatedAt: 3000 });
+    A.write("tasks", edited);
+    const p = await A.sync();
+    assert.equal(p.json.applied, 1); assert.deepEqual(p.json.merged, [], "the server's copy is A's");
+    assert.equal((await h.api("GET", "/v1/data")).json.tasks.t1.title, "Buy oat milk");
+    const q = await B.sync();
+    const op = q.json.entries.flatMap(e => e.ops).find(o => o.id === "t1");
+    assert.equal(op.kind, "patch", "a patch, not the whole record"); assert.ok(JSON.stringify(op).length < 300);
+    assert.deepEqual(B.recs["tasks/t1"], (await h.api("GET", "/v1/data")).json.tasks.t1, "B holds the server's version byte for byte");
+    assert.equal(B.unresolved, undefined);
+  });
+
+  test("DS-03 idempotent: resending a push changes nothing (data.json, the log, the answer)", async () => {
+    const A = device(h, "aaaa3"); await A.snapshot();
+    const t = Object.assign(t1(), { id: "t3", title: "Idem" }); A.write("tasks", t);
+    const body = A.req({ entries: A.log.slice() });
+    const r1 = await A.post(body); assert.equal(r1.json.applied, 1);
+    const data1 = fs.readFileSync(path.join(h.dataDir, nsOf(), "data.json"), "utf8"); const log1 = fs.readFileSync(path.join(h.dataDir, nsOf(), "delta.json"), "utf8");
+    const r2 = await A.post(body); assert.equal(r2.status, 200); assert.equal(r2.json.applied, 0, "already applied");
+    assert.equal(fs.readFileSync(path.join(h.dataDir, nsOf(), "data.json"), "utf8"), data1, "data.json unchanged");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(h.dataDir, nsOf(), "delta.json"), "utf8")).entries.length, JSON.parse(log1).entries.length, "no new log entry");
+  });
+
+  test("DS-04 a patch for a version the server does not hold: need [...] and nothing changes; sent whole it is merged", async () => {
+    const A = device(h, "aaaa4"); await A.snapshot();
+    const t = Object.assign(t1(), { id: "t4" }); A.recs["tasks/t4"] = Object.assign(clone(t), { title: "a version the server never saw" });
+    A.write("tasks", Object.assign(clone(t), { title: "edited", updatedAt: 5000 }));
+    const etag = (await h.api("GET", "/v1/data")).headers.get("etag");
+    const r = await A.sync();
+    assert.deepEqual(r.json.need.map(x => [x.coll, x.id, x.why]), [["tasks", "t4", "base"]]);
+    assert.equal((await h.api("GET", "/v1/data")).headers.get("etag"), etag, "nothing written");
+    const r2 = await A.sync({ full: [{ coll: "tasks", id: "t4", rec: A.recs["tasks/t4"] }] });
+    assert.equal(r2.json.applied, 1); assert.equal((await h.api("GET", "/v1/data")).json.tasks.t4.title, "edited");
+  });
+
+  test("DS-05 entries that do not follow on from what the server applied: fallback gap", async () => {
+    const A = device(h, "aaaa5"); await A.snapshot();
+    A.write("tasks", Object.assign(t1(), { id: "t5a" })); A.write("tasks", Object.assign(t1(), { id: "t5b" }));
+    const r = await A.post(A.req({ entries: A.log.slice(1) }));
+    assert.equal(r.json.fallback, "gap"); assert.equal(r.json.have, A.seq - 2);
+  });
+
+  test("DS-06 concurrent edits of one task: the device that pushes second sends it whole and gets the merged copy back (both edits)", async () => {
+    const A = device(h, "aaaa6"), B = device(h, "bbbb6");
+    const base = task("t6", "Plan", { createdAt: 1000, updatedAt: 2000, notes: "n".repeat(200), _clk: { "@": 2000, title: H(2000, "aaaa6"), notes: H(2000, "aaaa6") } });
+    A.write("tasks", base); await A.snapshot(); await B.snapshot();
+    A.write("tasks", Object.assign(clone(A.recs["tasks/t6"]), { title: "Plan trip", updatedAt: 3000, _clk: Object.assign(clone(base._clk), { "@": 3000, title: H(3000, "aaaa6") }) }));
+    B.write("tasks", Object.assign(clone(B.recs["tasks/t6"]), { due: "2026-12-01", updatedAt: 3100, _clk: Object.assign(clone(base._clk), { "@": 3100, due: H(3100, "bbbb6") }) }));
+    assert.equal((await A.sync()).json.applied, 1);
+    const n = await B.sync(); assert.equal(n.json.need[0].id, "t6");
+    const m = await B.sync({ full: [{ coll: "tasks", id: "t6", rec: B.recs["tasks/t6"] }] });
+    assert.equal(m.json.applied, 1);
+    assert.equal(B.recs["tasks/t6"].title, "Plan trip"); assert.equal(B.recs["tasks/t6"].due, "2026-12-01");
+    await A.sync(); assert.deepEqual(A.recs["tasks/t6"], B.recs["tasks/t6"], "A converges on the same record");
+  });
+
+  test("DS-07 REST writes and old clients' snapshot uploads are in the log (node _srv), so delta devices see them", async () => {
+    const A = device(h, "aaaa7"); await A.snapshot();
+    const c = await h.api("POST", "/v1/tasks", { body: { title: "From REST" } }); assert.equal(c.status, 201);
+    const old = { format: "trellis-sync", version: 1, deviceId: "old", savedAt: Date.now(), tasks: { o7: task("o7", "From an old client") }, projects: {}, settings: {}, tombstones: {} };
+    assert.equal((await h.api("PUT", "/v1/data", { body: old })).status, 200);
+    const r = await A.sync();
+    assert.ok(r.json.entries.every(e => e.node === "_srv"));
+    assert.ok(A.recs["tasks/" + c.json.id], "the REST task arrived"); assert.equal(A.recs["tasks/o7"].title, "From an old client");
+    const del = await h.api("DELETE", "/v1/tasks/o7?purge=1"); assert.ok(del.status < 300, String(del.status));
+    await A.sync();
+    const srv = (await h.api("GET", "/v1/data")).json;
+    assert.equal(!!A.recs["tasks/o7"], !!srv.tasks.o7, "a delete reaches the device as the server holds it");
+  });
+
+  test("DS-08 the log is reset (new epoch: devices fall back) when data.json changed without a log entry", async () => {
+    const A = device(h, "aaaa8"); await A.snapshot();
+    const f = path.join(h.dataDir, nsOf(), "data.json"); const s = JSON.parse(fs.readFileSync(f, "utf8")); s.tasks.zz = task("zz", "behind the log's back"); fs.writeFileSync(f, JSON.stringify(s));
+    const r = await A.sync(); assert.equal(r.json.fallback, "epoch"); assert.notEqual(r.json.epoch, A.epoch);
+    await A.snapshot(); assert.equal((await A.sync()).json.ok, true);
+  });
+
+  test("DS-09 settings keys travel with their stamps and merge like the snapshot merge's per-key rule", async () => {
+    const A = device(h, "aaaa9"), B = device(h, "bbbb9"); await A.snapshot(); await B.snapshot();
+    const r = await A.sync({ settings: { contexts: { v: ["@home", "@work"], m: Date.now() } } });
+    assert.equal(r.json.applied, 0); assert.deepEqual(r.json.mergedSettings, {});
+    assert.deepEqual((await h.api("GET", "/v1/data")).json.settings.contexts, ["@home", "@work"]);
+    const q = await B.sync(); const st = q.json.entries.map(e => e.st).find(Boolean);
+    assert.deepEqual(st.contexts.v, ["@home", "@work"]);
+    const older = await B.sync({ settings: { contexts: { v: ["@old"], m: 5 } } });
+    assert.deepEqual(older.json.mergedSettings.contexts.v, ["@home", "@work", "@old"], "an older stamp merges per item, the newer order first");
+  });
+});
+
+describe("POST /v1/delta: validation, caps, scopes", () => {
+  let h; before(async () => { h = await startApp({ TRELLIS_SYNC_MAX_MERGE_ITEMS: "50", TRELLIS_SYNC_MAX_ITEMS: "5" }); }); after(() => h.close());
+
+  test("DS-10 malformed requests are refused with code invalid_delta; nothing nested past 64 levels (too_deep); caps (delta_too_large)", async () => {
+    const A = device(h, "cccc1"); await A.snapshot();
+    const bad = [{}, { v: 2, node: "cccc1" }, { v: 1, node: "BAD!" }, { v: 1, node: "cccc1", vector: [] }, { v: 1, node: "cccc1", vector: { x: -1 } },
+      { v: 1, node: "cccc1", epoch: A.epoch, entries: [{ id: "nope", node: "cccc1", seq: 1, ops: [] }] },
+      { v: 1, node: "cccc1", epoch: A.epoch, entries: [{ id: H(1, "dddd1"), node: "dddd1", seq: 1, ops: [] }] },
+      { v: 1, node: "cccc1", epoch: A.epoch, entries: [{ id: H(1, "cccc1"), node: "cccc1", seq: 1, ops: [{ coll: "tasks", id: "__proto__", kind: "purge", at: 1 }] }] },
+      { v: 1, node: "cccc1", epoch: A.epoch, settings: { notASetting: { v: 1, m: 1 } } }, { v: 1, node: "cccc1", epoch: A.epoch, full: [{ coll: "tasks", id: "a", rec: { id: "b" } }] },
+      { v: 1, node: "cccc1", epoch: "zz" }];
+    for (const b of bad) { const r = await A.post(b); assert.equal(r.status, 400, JSON.stringify(b).slice(0, 120) + " → " + r.status); assert.equal(r.json.code, "invalid_delta"); }
+    let deep = {}; const root = deep; for (let i = 0; i < 200; i++) { deep.x = {}; deep = deep.x; }
+    const d = await A.post(A.req({ full: [{ coll: "tasks", id: "dp", rec: { id: "dp", title: "x", deep: root } }] }));
+    assert.equal(d.status, 400); assert.equal(d.json.code, "too_deep");
+    const many = Array.from({ length: DL.MAX_REQ_ENTRIES + 1 }, (_, i) => ({ id: H(1000 + i, "cccc1"), node: "cccc1", seq: i + 1, ops: [] }));
+    const m = await A.post(A.req({ entries: many })); assert.equal(m.status, 413); assert.equal(m.json.code, "delta_too_large");
+  });
+
+  test("DS-11 a pushed record is validated like an upload (_clk shape), the merge-work budget (R5-02) and the record ceiling hold", async () => {
+    const A = device(h, "cccc2"); await A.snapshot();
+    const r = await A.sync({ full: [{ coll: "tasks", id: "k1", rec: task("k1", "x", { _clk: { "@": 1, title: { not: "a clock" } } }) }] });
+    assert.equal(r.status, 400); assert.equal(r.json.code, "invalid_delta"); assert.match(r.json.error, /_clk/);
+    const steps = Array.from({ length: 40 }, (_, i) => ({ id: "s" + i, text: "s" + i }));
+    const big = task("k2", "big", { steps, _clk: { "@": 1000, "steps$": "a" + "0".repeat(32) }, updatedAt: 1000 });
+    assert.equal((await A.sync({ full: [{ coll: "tasks", id: "k2", rec: big }] })).json.applied, 0);
+    const big2 = Object.assign(clone(big), { title: "big2", updatedAt: 2000, _clk: { "@": 2000, "steps$": "a" + "1".repeat(32) } });
+    const w = await A.sync({ full: [{ coll: "tasks", id: "k2", rec: big2 }] });
+    assert.equal(w.status, 413); assert.equal(w.json.code, "merge_budget");
+    const full = n => Array.from({ length: n }, (_, i) => ({ coll: "tasks", id: "m" + n + i, rec: task("m" + n + i, "m" + i) }));
+    assert.equal((await A.sync({ full: full(4) })).json.ok, true, "up to the ceiling (5 tasks)");
+    const c = await A.sync({ full: full(2) }); assert.equal(c.status, 507); assert.equal(c.json.code, "max_items");
+  });
+
+  test("DS-12 auth and token scopes: no token 401; capture-only 403; read-only pulls but cannot push; project-limited tokens refused", async () => {
+    const A = device(h, "cccc3"); await A.snapshot();
+    assert.equal((await A.post(A.req(), { token: null })).status, 401);
+    const cap = (await h.api("POST", "/v1/capture-tokens", { body: { label: "c" } })).json.token;
+    assert.equal((await A.post(A.req(), { token: cap })).status, 403);
+    const ro = (await h.api("POST", "/v1/api-tokens", { body: { label: "ro", scopes: ["read"] } })).json.token;
+    assert.equal((await A.post(A.req(), { token: ro })).json.ok, true, "a read-only token pulls");
+    A.write("projects", { id: "r1", name: "Project", createdAt: 1, updatedAt: 1 }); // (tasks are at this server's ceiling of 5)
+    const pr = await A.post(A.req({ entries: A.log }), { token: ro }); assert.equal(pr.status, 403);
+    const wo = (await h.api("POST", "/v1/api-tokens", { body: { label: "wo", scopes: ["write"] } })).json.token;
+    assert.equal((await A.post(A.req(), { token: wo })).status, 403, "write without read cannot sync");
+    const lim = (await h.api("POST", "/v1/api-tokens", { body: { label: "lim", scopes: ["read", "write"], projects: ["p1"] } })).json.token;
+    assert.equal((await A.post(A.req({ entries: A.log }), { token: lim })).status, 403, "a project-limited token cannot read or write other data through deltas");
+    const rw = (await h.api("POST", "/v1/api-tokens", { body: { label: "rw", scopes: ["read", "write"] } })).json.token;
+    assert.equal((await A.post(A.req({ entries: A.log }), { token: rw })).json.applied, 1);
+  });
+});
+
+describe("POST /v1/delta: log bounds, encrypted spaces, switched off", () => {
+  test("DS-13 the log keeps at most TRELLIS_SYNC_DELTA_MAX_ENTRIES: a device whose vector needs dropped entries falls back (truncated)", async () => {
+    const h = await startApp({ TRELLIS_SYNC_DELTA_MAX_ENTRIES: "3" });
+    try {
+      const A = device(h, "eeee1"), B = device(h, "ffff1"); await A.snapshot(); await B.snapshot();
+      for (let i = 0; i < 5; i++) { A.write("tasks", task("x" + i, "x" + i)); assert.equal((await A.sync()).json.applied, 1); }
+      const r = await B.sync(); assert.equal(r.json.fallback, "truncated");
+      await B.snapshot(); assert.equal((await B.sync()).json.ok, true); assert.ok(B.recs["tasks/x4"]);
+      const log = JSON.parse(fs.readFileSync(path.join(h.dataDir, nsOf(), "delta.json"), "utf8"));
+      assert.ok(log.entries.length <= 3); assert.ok(log.floor.eeee1 >= 2);
+    } finally { await h.close(); }
+  });
+  test("DS-14 an encrypted sync space refuses plain deltas (409 encrypted); TRELLIS_SYNC_DELTA=off answers 404 (an older server)", async () => {
+    const h = await startApp();
+    try {
+      const env = { format: "trellis-sync-enc", v: 2, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: 310000 }, salt: "c2FsdA==", iv: "aXY=", data: "ZGF0YQ==" };
+      assert.equal((await h.api("PUT", "/v1/data", { body: env })).status, 200);
+      const r = await h.api("POST", "/v1/delta", { body: { v: 1, node: "gggg1" } }); assert.equal(r.status, 409); assert.equal(r.json.code, "encrypted");
+    } finally { await h.close(); }
+    const g = await startApp({ TRELLIS_SYNC_DELTA: "off" });
+    try { assert.equal((await g.api("POST", "/v1/delta", { body: { v: 1, node: "gggg2" } })).status, 404); } finally { await g.close(); }
+  });
+});
+
+function nsOf() { return require("node:crypto").createHash("sha256").update(TOKEN_A).digest("hex"); }

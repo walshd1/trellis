@@ -53,6 +53,14 @@ function loadConfig(env = process.env) {
     // 10,000-task benchmark library (app/test/perf-data.js) holds about 94,000 per copy (188,000 for a sync in which every
     // record changed on both sides), so real data fits; at the default the worst-case merge takes about 2.5 s.
     maxMergeItems: int(env.TRELLIS_SYNC_MAX_MERGE_ITEMS, 300000),
+    // delta sync (src/delta.js, POST /v1/delta): off = the endpoint answers 404 (devices use the snapshot exchange); the log of
+    // changes kept per namespace (delta.json), bounded by entries and bytes (past either the oldest go: devices whose vector
+    // needs them fall back to the snapshot exchange); the largest request body and answer
+    delta: env.TRELLIS_SYNC_DELTA !== "off" && env.TRELLIS_SYNC_DELTA !== "0",
+    deltaMaxEntries: int(env.TRELLIS_SYNC_DELTA_MAX_ENTRIES, 5000),
+    deltaMaxBytes: int(env.TRELLIS_SYNC_DELTA_MAX_BYTES, 8 * MB),
+    deltaMaxBody: int(env.TRELLIS_SYNC_DELTA_MAX_BODY, 8 * MB),
+    deltaMaxResponse: int(env.TRELLIS_SYNC_DELTA_MAX_RESPONSE, 4 * MB),
     // size budget of one namespace's synced library (data.json), checked on every write (507 past it); 0 = no budget
     maxDataBytes: int(env.TRELLIS_SYNC_MAX_DATA_BYTES, 100 * MB),
     authFailMax: int(env.TRELLIS_SYNC_AUTH_FAILURE_MAX, 30),

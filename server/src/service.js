@@ -1,7 +1,8 @@
 "use strict";
 const { stripProtoKeys } = require("./security");
 /** Operations shared by the REST API, the MCP endpoint and the broker binding. */
-const { mergeSnapshots, validateSnapshot, mergeWork, SKEW_MS } = require("./merge");
+const { mergeSnapshots, validateSnapshot, mergeWork, tooDeep, MAX_DEPTH, SKEW_MS } = require("./merge");
+const { createDelta } = require("./delta");
 const T = require("./trellis");
 const { HttpError } = T;
 
@@ -23,6 +24,9 @@ function validateEnvelope(s, maxLen = 64 * 1024 * 1024) {
 const encryptedError = () => new HttpError(409, "this sync space is end-to-end encrypted; the server can't read tasks. Use a Trellis app with the passphrase.", { encrypted: true });
 
 function createService(store, config, clock = () => new Date()) {
+  // delta sync (src/delta.js): POST /v1/delta, and the change log every write of data.json feeds (src/store.js deltaHook)
+  const delta = createDelta({ store, config, clock, merge: { mergeSnapshots, validateSnapshot, mergeWork } });
+  if (delta.enabled) store.deltaHook = delta;
   /** GET /v1/data */
   async function getData(ns) {
     const { snapshot, etag, exists } = await store.read(ns);
@@ -39,7 +43,8 @@ function createService(store, config, clock = () => new Date()) {
   /** PUT /v1/data: validate, merge into the stored copy, write atomically.
       An encrypted envelope (or a plain snapshot replacing an encrypted one) is stored as-is, never merged:
       it needs If-Match with the current etag once the namespace has data, so a client can't overwrite a copy it hasn't merged. */
-  async function putData(ns, incoming, { ifMatch = null } = {}) {
+  async function putData(ns, incoming, { ifMatch = null, deltaAck = null } = {}) {
+    const ack = enc => (deltaAck && !enc ? delta.snapshotAck(deltaAck) : null); // ?delta=<node>:<seq> (src/delta.js)
     stripProtoKeys(incoming); // wave 11: no __proto__ / constructor / prototype keys reach the merge (src/security.js)
     const enc = isEncrypted(incoming);
     const err = enc ? (incoming && typeof incoming === "object" ? validateEnvelope(incoming, config.maxBody ? config.maxBody * 2 : undefined) : "snapshot must be a JSON object") : validateSnapshot(incoming, { maxItems: config.maxItems });
@@ -55,7 +60,7 @@ function createService(store, config, clock = () => new Date()) {
         }
         const now = clock().getTime();
         const stored = enc ? Object.assign({}, incoming) : Object.assign({}, incoming, { lastWriter: { deviceId: incoming.deviceId ?? null, deviceName: incoming.deviceName ?? null, at: now } });
-        return { snapshot: stored, result: { ok: true, stored: enc ? "encrypted" : "replaced", stats: null, clockSkewWarning: null } };
+        return Object.assign({ snapshot: stored, result: { ok: true, stored: enc ? "encrypted" : "replaced", stats: null, clockSkewWarning: null } }, ack(enc));
       }
       const now = clock().getTime();
       // red team R5-02: one upload may not need more per-item merge work than the budget (the merge runs on the event loop)
@@ -81,8 +86,8 @@ function createService(store, config, clock = () => new Date()) {
         clockSkewWarning = { skewMs: ms, message: `This device's clock looks about ${Math.round(ms / 60000)} minute(s) off the server's. Fix the device clock: newest-edit-wins merging depends on it.` };
       }
       snapshot.lastWriter = { deviceId: incoming.deviceId ?? null, deviceName: incoming.deviceName ?? null, at: now };
-      return { snapshot, result: { ok: true, stats, clockSkewWarning, upToDate: upToDate === true } }; // upToDate: the uploader already has all of it
-    }).then(r => Object.assign({}, r.result, { etag: r.etag }));
+      return Object.assign({ snapshot, result: { ok: true, stats, clockSkewWarning, upToDate: upToDate === true } }, ack(false)); // upToDate: the uploader already has all of it
+    }).then(r => Object.assign({}, r.result, { etag: r.etag }, r.delta ? { delta: r.delta } : {})); // delta: {epoch, vector} to continue a delta sync from
   }
 
   /** Mutate the namespace snapshot with a Trellis operation under the write lock. */
@@ -152,7 +157,14 @@ function createService(store, config, clock = () => new Date()) {
     };
   }
 
-  return { getData, getPlain, putData, mutate, capture, emailIn, search };
+  /** POST /v1/delta (src/delta.js). R4-01: the body is checked for depth before anything walks it. */
+  async function deltaSync(ns, body, opts = {}) {
+    if (!delta.enabled) throw new HttpError(404, "not found");
+    if (tooDeep(body, MAX_DEPTH + 8)) throw new HttpError(400, `delta request is nested more than ${MAX_DEPTH} levels deep`, { code: "too_deep" });
+    return delta.handle(ns, body, opts);
+  }
+
+  return { getData, getPlain, putData, mutate, capture, emailIn, search, delta: deltaSync, deltaLog: delta };
 }
 
 module.exports = { createService, isEncrypted, ENC_FORMAT };
