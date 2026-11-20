@@ -16,7 +16,7 @@
  *    folder, export as a ZIP of Markdown, move to the Trash with a second click). Filters and display are per device.
  *  - Collection pages (route coll-<id>) and folder pages (folder-<id>): rename, add docs or tasks by hand (picker), remove,
  *    list or grid; folders hold docs, collections and sub-folders.
- *  - Sidebar group "Organize": folders as a tree with their collections and docs, then collections; + buttons.
+ *  - Sidebar group "Folders and collections": folders as a tree with their collections and docs, then collections; + buttons.
  *  - Page More menu: "Add to collection…", "Move to folder…".
  * API: DXO = {collections(), folders(), create(otype, title, parentId?), rename(id, title), remove(id), add(id, memberId),
  *   drop(id, memberId), members(id) → [{kind, rec, id, route, label}], resolve(id), allDocs(opts) → rows, test}.
@@ -121,7 +121,7 @@ const DocsOrg = (() => {
       + (subs.length ? `<div class="group-h">${esc(IT("org.subFolders", "Sub-folders"))}</div><div class="dxo-list">${subs.map(f => `<div class="dxo-row"><button type="button" class="dxo-open" data-act="nav" data-route="folder-${esc(f.id)}">${ic("folder")}<span class="dxo-t">${esc(f.title)}</span></button></div>`).join("")}</div>` : "")
       + (ms.length ? `<div class="${grid ? "dxo-grid" : "dxo-list"}">${ms.map(item).join("")}</div>` : `<p class="muted">${esc(IT("org.empty", "Nothing here yet. Use Add docs, or a page's More menu."))}</p>`);
   };
-  NAV_EXTRA.push({ group: "extras", route: "docs", label: IT("org.allDocs", "All docs"), icon: "afpage" });
+  NAV_EXTRA.push({ group: "extras", route: "docs", get label() { return IT("org.allDocs", "All docs"); }, icon: "afpage" }); // a getter: the label follows the interface language
 
   /* ---------- actions ---------- */
   ACT["dxo-set"] = el => { const k = el.dataset.k; setU({ [k]: el.type === "checkbox" ? el.checked : el.value }); renderBody(); };
@@ -177,7 +177,7 @@ const DocsOrg = (() => {
     const cs = collections(); const tree = folderTree(null, 0);
     const inner = `<button class="nav ${S.route === "docs" ? "on" : ""}" data-act="nav" data-route="docs"><span class="afp-nic">${ic("afpage")}</span><span class="t">${esc(IT("org.allDocs", "All docs"))}</span></button>` + tree + cs.map(c => `<button class="nav ${S.route === "coll-" + c.id ? "on" : ""}" data-act="nav" data-route="coll-${esc(c.id)}"><span class="afp-nic">${ic("list")}</span><span class="t">${esc(c.title)}</span><span class="count">${(c.members || []).length}</span></button>`).join("");
     const tools = `<button data-act="dxo-new" data-v="folder" aria-label="${esc(IT("org.newFolder", "New folder"))}" title="${esc(IT("org.newFolder", "New folder"))}">${ic("folder")}</button><button data-act="dxo-new" data-v="collection" aria-label="${esc(IT("org.newColl", "New collection"))}" title="${esc(IT("org.newColl", "New collection"))}">${ic("plus")}</button>`;
-    return navGroupHTML("dxo-org", IT("org.organize", "Organize"), inner, tools);
+    return navGroupHTML("dxo-org", IT("org.organize", "Folders and collections"), inner, tools);
   }
   function ensureSide() {
     const side = document.getElementById("side"); if (!side) return;
