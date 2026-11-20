@@ -464,15 +464,23 @@ of one whole record winning.
   not strings of ≤ 40 characters (`"@"`: epoch ms; item and block entries: see "Nested arrays and block text"). js/rtc-safe.js `cleanData` leaves `_clk` alone (a `color` entry is a
   clock). Tests: test/hlc.test.js, test/crdt.test.js, test/sync-merge.test.js (SM-05…09), server/test/merge.test.js.
 
-**Op log (CRDT step 1).** This device's ordered log of local change sets, the basis for a later delta protocol. Nothing
-sends it yet: the snapshot sync stays the transport.
-- **Entries** (`js/crdt.js`, appended by the stamper for every change set it stamps or that purges a record locally):
-  `{id: hlc, at: ms, node, ops: [op]}`, keyed by the change set's HLC (unique, increasing on this device); `op` is
-  `{coll, id, kind: "put", set: {field: value}, unset?: [field]}` (the changed fields' new values, removed fields),
-  `{coll, id, kind: "put", fields: [field], big: true}` (an entry over 64,000 characters of JSON keeps only the names) or
-  `{coll, id, kind: "delete", at: deletedAt}` (a purge). Not logged: what is never stamped (remote / load / migrate /
-  restore writes, settings), saves that changed no field, anything while clocks are off, and anything without a
-  storage backend that keeps a log (the sandbox's `NOOP_STORE`).
+**Op log (CRDT step 1; fine-grained since the delta step).** This device's ordered log of local writes: what the delta
+sync sends (see "Delta sync").
+- **Entries** (`js/crdt.js`, appended by the stamper for every change set with a local record write, a local purge or a
+  settings write): `{id: hlc, at: ms, node, seq, ops: [op]}`, keyed by an HLC of this device (the change set's, or a fresh
+  tick for a write that stamps nothing, such as a time-tracking tick), with this device's node id and its own sequence
+  number `seq` (device meta `oplogSeq`: 1, 2, 3 …, one per entry). `op` (`lib/sync-delta.js` `opFor`) is
+  `{coll, id, kind: "patch", b, h, p}` (the write as a record patch from the version `b` to the version `h`: the fields,
+  checklist items, tags and text splice it changed, the clock entries it wrote; "Delta sync" gives the format),
+  `{coll, id, kind: "rec", b, h, rec}` (a new record, or a write whose patch would not be smaller),
+  `{coll, id, kind: "purge", at}` (a purge), `{coll, id, kind: "full"}` (an entry over 64,000 characters of JSON keeps no
+  content: the sender sends the record) or `{coll: "settings", kind: "keys", keys}` (settings keys a local write changed;
+  their values and stamps travel with the push). `b` / `h` are `"h"` + the first 128 bits of SHA-256 of the record's JSON
+  (`Store.committed`). Not logged: remote / load writes, saves that changed nothing, anything without a storage backend that
+  keeps a log (the sandbox's `NOOP_STORE`). Record writes the log cannot describe (origin `migrate` or `restore`, any record
+  write while clocks are off) set device meta `deltaSnap`: the next delta sync is a snapshot exchange. Entries written by
+  builds before the delta step (`kind: "put"` / `"delete"`, no `seq`) are not sent: a log holding one makes the next delta
+  sync a snapshot exchange, which compacts it.
 - **API**: `TrellisCrdt.oplog.read()` → Promise of every entry, oldest first (copies); `mark()` → the newest entry's HLC
   (`""` when empty); `compact(mark)` → Promise of the number of entries up to and including `mark` it removed;
   `stats()` → `{entries, chars, truncatedBefore}`. `syncNow` (js/sync.js) takes `mark()` right after building its
@@ -591,6 +599,37 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   oracle: an item or block is kept iff no removal saw its newest version, with that version's content),
   test/crdt-sync.smoke.js CS-04 (checklist ticks on two devices) and CS-05 (two paragraphs of one page),
   server/test/merge.test.js.
+
+**Delta sync.** Devices exchange only what changed since they last synced, not the whole snapshot. Code: `lib/sync-delta.js`
+(`TrellisSyncDelta`, pure, loaded right after js/sync.js, vendored to the server as `vendor/sync-delta.js`).
+- **Operations** (the op log's `ops`, see "Op log"): a record write is a patch from the version it was made from (`b`) to the
+  version it made (`h`); both are `"h"` + 128 bits of SHA-256 of the record's exact JSON, so a version is named by its bytes.
+  Record patch `p` (every part optional, lists of pairs keep their order): `s: [[field, value]]` fields set whole,
+  `u: [field]` fields removed, `a: [[field, {put?: [[key, item]], del?: [key], ord?: [key]}]]` an id array or set of
+  "Nested arrays and block text" per item (key = `CF.keyOf`: the item's id, or the hash of a set value; `ord` only when the
+  order is not "kept items in their old order, then the new ones"), `t: [[field, at, del, ins]]` a text field (task /
+  project notes, page body) as one splice, `c: [[key, value]]` / `cu: [key]` `_clk` entries set / removed, `ko` / `co` the
+  record's / `_clk`'s key order when the steps above would not give it. `diff()` checks that the patch rebuilds the record
+  byte for byte, else the op carries the whole record (`kind: "rec"`). A one-block edit of a 200-block page is a ~370-byte
+  op, one tick of a 100-step checklist ~410 bytes (test DL-02). Since this step `CF.stamp` keeps the place of `_clk` keys
+  it rewrites (only `_clk` key order changed), so a re-stamp names only the entries it changed.
+- **Applying** (`reconstruct`, `incoming`): a receiver holding exactly version `b` rebuilds the sender's version `h` (each
+  result is checked against `h`) and merges it with the snapshot merge (`mergeSnapshots` on just the records the ops wrote:
+  `pickRecord`, tracked time, tombstones), so a delta gives the record a snapshot exchange of the sender's version gives.
+  A receiver holding another version cannot rebuild it and takes the whole record instead (the server asks the sender:
+  `need`; a client asks the server: `want`), which is the snapshot exchange of that record. A sender's ops for one record
+  are chained (each `b` = the previous `h`) and merged once. A client applying the server's log uses planApply's rule: a
+  record that has not moved on since the server's previous version takes the server's version, one that has is merged
+  (`pickRecord`), purges follow `liveSurvives`. Settings travel per key as `{v, m, t}` (value, settingsMeta stamp, settings
+  tombstones) and merge with the snapshot merge's per-key rule.
+- **Equivalence** (app/test/sync-delta.test.js DL-03, seeded property test): a device's op stream (real Store, stamper and
+  op log; field edits, checklist steps, tags, notes / page blocks, creates, trash, restore, purge; skewed clocks), delivered
+  in random order with duplicates and later entries mixed in (the receiver buffers by `seq` and drops what it has), rebuilt
+  per record and merged, equals after every delivery round the snapshot merge of the sender's records those entries wrote
+  (as its snapshot at that point holds them), for receivers with and without concurrent edits of their own. Records the
+  sender did not write are not part of the same edits: a receiver's own changes to them meet the sender's copy when the
+  receiver sends them (crdt-converge CC-12 runs the whole exchange through the server). DL-01: `diff` / `patch` exact on
+  random record pairs (key orders included); DL-05: hostile patches and entries refused, no prototype is touched.
 
 **Other fields** (all synced through their record or SYNC_KEYS):
 ```

@@ -18,20 +18,25 @@
  * Switch: device meta "crdt" {clocks: false} turns stamping off on this device (default on). A device that does not stamp
  * leaves its edited copies stale, so they merge by the whole-record rule, exactly as before this step.
  *
- * Op log (CONTRACT.md "Op log"): every stamped change set is also appended to this device's op log, an ordered list of
- * entries keyed by the change set's HLC:
- *   {id: hlc, at: ms, node, ops: [{coll, id, kind: "put", set: {field: value}, unset: [field]}
- *                                | {coll, id, kind: "put", fields: [field], big: true}   (an entry over MAX_ENTRY_CHARS)
- *                                | {coll, id, kind: "delete", at: deletedAt}]}            (a local purge)
+ * Op log (CONTRACT.md "Op log"): every local record write (stamped or not: a time-tracking tick changes the record too),
+ * local purge and settings write is also appended to this device's op log, an ordered list of entries keyed by an HLC of
+ * this device, each with this device's node id and its own sequence number (device meta "oplogSeq": 1, 2, 3 …):
+ *   {id: hlc, at: ms, node, seq, ops: [op]}
+ *   op = lib/sync-delta.js opFor: {coll, id, kind: "patch", b, h, p} (the fields, items, blocks and clock entries the write
+ *        changed, from the version b to the version h) | {coll, id, kind: "rec", b, h, rec} (a new record, or a patch that
+ *        would not be smaller) | {coll, id, kind: "purge", at} | {coll, id, kind: "full"} (an entry over MAX_ENTRY_CHARS
+ *        keeps no content: the sender sends the record) | {coll: "settings", kind: "keys", keys} (settings keys written;
+ *        their values and stamps travel with the push, CONTRACT.md "Delta sync")
  * stored by the storage backend (TrellisStorage putOps / delOps / readOps: IndexedDB store "oplog", localStorage key
- * "trellis-oplog-v1", claude.ai db collection ws/oplog). Nothing reads it over the network yet: the snapshot sync stays the
- * transport, and the log is what a later delta protocol sends. A successful sync acknowledges it: syncNow takes mark()
- * after building its snapshot and compact(mark) drops every entry up to it once the sync succeeded. Bounded: at most
- * MAX_ENTRIES entries and MAX_CHARS characters of JSON; past that the oldest entries go and stats().truncatedBefore (device
- * meta "oplogTrunc") names the newest dropped HLC, so a delta sender knows it must fall back to a snapshot. Best effort:
- * a failed log write never fails a save; no backend (the sandbox's) means no logging. Entries reach storage in one
- * putOps FLUSH_MS (250 ms) after they were appended (and on pagehide), so a burst (an import) that the bounds drop at once
- * costs no storage writes.
+ * "trellis-oplog-v1", claude.ai db collection ws/oplog). The delta sync (js/sync-delta.js) sends the entries the server has
+ * not acknowledged and compacts the log once it has; a snapshot sync compacts it too (syncNow takes mark() after building
+ * its snapshot and compact(mark) drops every entry up to it once the sync succeeded). Bounded: at most MAX_ENTRIES entries
+ * and MAX_CHARS characters of JSON; past that the oldest entries go and stats().truncatedBefore (device meta "oplogTrunc")
+ * names the newest dropped HLC, so the delta sender knows it must fall back to a snapshot. Record writes the log cannot
+ * describe (a migration's or a restore's, any record write while clocks are off) set device meta "deltaSnap", so the next
+ * delta sync is a snapshot exchange. Best effort: a failed log write never fails a save; no backend (the sandbox's) means
+ * no logging. Entries reach storage in one putOps FLUSH_MS (250 ms) after they were appended (and on pagehide), so a burst
+ * (an import) that the bounds drop at once costs no storage writes.
  *
  *   TrellisCrdt.create({store, meta, now?, merge?, backend?}) → {listener(cs), install(), enabled(), setEnabled(on), node,
  *   clock, oplog} (Node tests build one per simulated device); in the page one instance is installed: TrellisCrdt.node,
@@ -42,7 +47,10 @@ const TrellisCrdt = (() => {
   const H = (typeof TrellisHLC === "object" && TrellisHLC) || require("../lib/hlc.js");
   const M = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../lib/sync-merge.js");
   const IDS = (typeof TrellisIds === "object" && TrellisIds) || require("./ids.js");
+  const D = (typeof TrellisSyncDelta === "object" && TrellisSyncDelta) || require("../lib/sync-delta.js");
   const NO_STAMP = ["remote", "load", "migrate", "restore"];
+  /** Origins of local record changes the op log cannot describe: the next delta sync must exchange snapshots. */
+  const NEEDS_SNAP = ["migrate", "restore"];
   const REC = { tasks: true, projects: true, pages: true };
   const num = v => (typeof v === "number" && isFinite(v) ? v : 0);
   const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
@@ -93,14 +101,14 @@ const TrellisCrdt = (() => {
     function append(e) {
       if (!be()) return false;
       let n = size(e);
-      if (n > MAX_ENTRY_CHARS) { e = Object.assign({}, e, { ops: e.ops.map(x => (x.kind === "put" ? { coll: x.coll, id: x.id, kind: "put", fields: Object.keys(x.set || {}).concat(x.unset || []), big: true } : x)) }); n = size(e); }
+      if (n > MAX_ENTRY_CHARS) { e = Object.assign({}, e, { ops: e.ops.map(x => (x.kind === "patch" || x.kind === "rec" ? { coll: x.coll, id: x.id, kind: "full" } : x)) }); n = size(e); }
       entries.push(e); sizes.set(e.id, n); chars += n; pending.set(e.id, e);
       if (!ft) ft = setTimeout(flush, FLUSH_MS);
       cap();
       return true;
     }
     return {
-      append, load, flush,
+      append, load, flush, ready: () => !!be(),
       /** Every entry, oldest first (copies). */
       read: () => load().then(() => entries.map(clone)),
       /** The newest entry's HLC ("" when empty): what a sync about to upload covers. */
@@ -141,14 +149,32 @@ const TrellisCrdt = (() => {
       if ((op.origins || origins).some(x => NO_STAMP.includes(x))) return null;
       return (op.fields || []).filter(k => !SKIP[k]);
     }
+    const from = (op, origins, list) => (op.origins || origins).some(x => list.includes(x));
     /** A local purge (logged, never stamped). */
-    const localDelete = (op, origins) => op.kind === "delete" && REC[op.coll] && op.id != null && !(op.origins || origins).some(x => NO_STAMP.includes(x));
+    const localDelete = (op, origins) => op.kind === "delete" && REC[op.coll] && op.id != null && !from(op, origins, NO_STAMP);
+    /** A record write (or a replaced collection) the op log cannot describe: a migration's or a restore's. */
+    const undescribed = (op, origins) => REC[op.coll] && (op.kind === "put" || op.kind === "delete" || op.kind === "replace") && from(op, origins, NEEDS_SNAP);
+    /** Settings keys a local write changed (their values travel with the next delta push; js/sync-delta.js). */
+    const settingsKeys = (op, origins) => (op.coll === "settings" && op.kind === "put" && !from(op, origins, NO_STAMP) ? op.keys || [] : []);
+    const needSnap = () => { try { if (!meta.get("deltaSnap", false)) meta.set("deltaSnap", true); } catch (e) { /* best effort */ } };
+    /** The next entry's sequence number (device meta "oplogSeq"). */
+    const nextSeq = () => { const s = Math.max(0, Math.floor(num(meta.get("oplogSeq", 0)))) + 1; meta.set("oplogSeq", s); return s; };
     /** Stamp one change set's local record writes and log them; returns [{op, fields, hlc}] for what was stamped. */
     function listener(cs) {
-      if (!enabled()) return [];
-      const todo = [], dels = [];
-      cs.ops.forEach(op => { const fs = stampable(op, cs.origins); if (fs) todo.push({ op, fields: fs }); else if (localDelete(op, cs.origins)) dels.push(op); });
-      if (!todo.length && !dels.length) return [];
+      if (!enabled()) {
+        // clocks off: nothing is stamped or logged, so the delta sync cannot describe these writes
+        if (cs.ops.some(op => REC[op.coll] && op.kind !== "replace" && !from(op, cs.origins, NO_STAMP))) needSnap();
+        return [];
+      }
+      const todo = [], dels = []; let keys = [];
+      cs.ops.forEach(op => {
+        const fs = stampable(op, cs.origins);
+        if (fs) todo.push({ op, fields: fs });
+        else if (localDelete(op, cs.origins)) dels.push(op);
+        else if (undescribed(op, cs.origins)) needSnap();
+        else { const ks = settingsKeys(op, cs.origins); if (ks.length) keys = keys.concat(ks); }
+      });
+      if (!todo.length && !dels.length && !keys.length) return [];
       // a new HLC only when a field changed or a record was purged (a time-tracking tick changes neither: "@" only)
       const ticks = dels.length > 0 || todo.some(x => x.fields.length > 0);
       const now = wall();
@@ -157,34 +183,34 @@ const TrellisCrdt = (() => {
       const logged = [];
       todo.forEach(x => {
         const r = x.op.rec; let at = num(r.updatedAt);
-        // nothing to write: no field changed and "@" is current, or the record has no clocks at all (it stays without:
-        // a clockless copy merges by the whole-record rule, so a save that changed nothing adds no "@"-only map)
-        if (!x.fields.length && (!plain(r._clk) || r._clk["@"] === at)) return;
-        // a write is later than the version it changes: when this device's clock is behind the record's createdAt or its
-        // last stamped write ("@"), updatedAt moves 1 ms past them. Else the whole-record rule (an older client, a copy
-        // without clocks) could prefer the version this one was made from, and with the delete window's unchanged-copy
-        // rule three copies went round in a circle (crdt-converge CC-10)
-        const floor = Math.max(num(r.createdAt), plain(r._clk) ? num(r._clk["@"]) : 0);
-        if (at <= floor) { r.updatedAt = floor + 1; at = floor + 1; }
-        const clk = plain(r._clk) ? Object.assign({}, r._clk) : {};
-        x.fields.forEach(k => { clk[k] = hlc; });
-        // CRDT step 2: nested arrays per item (ids for id-less items, item clocks, tombstones, order clock, digest)
-        if (x.fields.some(k => CF.kindOf(x.op.coll, k))) {
-          let prev = null; try { prev = x.op.prev ? JSON.parse(x.op.prev) : null; } catch (e) { prev = null; }
-          x.fields.forEach(k => { if (CF.kindOf(x.op.coll, k)) CF.stamp(x.op.coll, k, prev ? prev[k] : undefined, r, clk, hlc, { newId: IDS.newId, now }); });
-          CF.fit(clk);
+        // nothing to stamp: no field changed and "@" is current, or the record has no clocks at all (it stays without: a
+        // clockless copy merges by the whole-record rule, so a save that changed nothing adds no "@"-only map)
+        const stamp = x.fields.length > 0 || (plain(r._clk) && r._clk["@"] !== at);
+        if (stamp) {
+          // a write is later than the version it changes: when this device's clock is behind the record's createdAt or its
+          // last stamped write ("@"), updatedAt moves 1 ms past them. Else the whole-record rule (an older client, a copy
+          // without clocks) could prefer the version this one was made from, and with the delete window's unchanged-copy
+          // rule three copies went round in a circle (crdt-converge CC-10)
+          const floor = Math.max(num(r.createdAt), plain(r._clk) ? num(r._clk["@"]) : 0);
+          if (at <= floor) { r.updatedAt = floor + 1; at = floor + 1; }
+          const clk = plain(r._clk) ? Object.assign({}, r._clk) : {};
+          x.fields.forEach(k => { clk[k] = hlc; });
+          // CRDT step 2: nested arrays per item (ids for id-less items, item clocks, tombstones, order clock, digest)
+          if (x.fields.some(k => CF.kindOf(x.op.coll, k))) {
+            let prev = null; try { prev = x.op.prev ? JSON.parse(x.op.prev) : null; } catch (e) { prev = null; }
+            x.fields.forEach(k => { if (CF.kindOf(x.op.coll, k)) CF.stamp(x.op.coll, k, prev ? prev[k] : undefined, r, clk, hlc, { newId: IDS.newId, now }); });
+            CF.fit(clk);
+          }
+          clk["@"] = at;
+          r._clk = clk; x.hlc = hlc;
+          store.recommit(x.op.coll, r);
         }
-        clk["@"] = at;
-        r._clk = clk; x.hlc = hlc;
-        store.recommit(x.op.coll, r);
-        if (x.fields.length) {
-          /** @type {Record<string, any>} */ const set = {}; /** @type {string[]} */ const unset = [];
-          x.fields.forEach(k => { if (Object.prototype.hasOwnProperty.call(r, k) && r[k] !== undefined) set[k] = clone(r[k]); else unset.push(k); });
-          logged.push(unset.length ? { coll: x.op.coll, id: x.op.id, kind: "put", set, unset } : { coll: x.op.coll, id: x.op.id, kind: "put", set });
-        }
+        // the log: the write as a patch from the record's committed JSON before it (lib/sync-delta.js), stamped or not
+        if (oplog.ready()) { try { const lop = D.opFor(x.op.coll, String(x.op.id), x.op.prev, r); if (lop) logged.push(lop); } catch (e) { needSnap(); } }
       });
-      dels.forEach(op => logged.push({ coll: op.coll, id: op.id, kind: "delete", at: num(op.rec && op.rec.deletedAt) || cs.at }));
-      if (logged.length) { try { oplog.append({ id: hlc, at: cs.at, node, ops: logged }); } catch (e) { /* best effort */ } }
+      dels.forEach(op => logged.push({ coll: op.coll, id: String(op.id), kind: "purge", at: num(op.rec && op.rec.deletedAt) || cs.at }));
+      if (keys.length) logged.push({ coll: "settings", kind: "keys", keys: [...new Set(keys)] });
+      if (logged.length && oplog.ready()) { try { oplog.append({ id: hlc || clock.tick(now), at: cs.at, node, seq: nextSeq(), ops: logged }); } catch (e) { /* best effort */ } }
       if (ticks) saveLast();
       return todo;
     }
@@ -201,7 +227,7 @@ const TrellisCrdt = (() => {
     inst.install();
     window.addEventListener("pagehide", () => inst.oplog.flush());
   }
-  const noLog = { read: () => Promise.resolve([]), mark: () => "", compact: () => Promise.resolve(0), flush: () => {}, stats: () => ({ entries: 0, chars: 0, truncatedBefore: "" }) };
+  const noLog = { ready: () => false, read: () => Promise.resolve([]), mark: () => "", compact: () => Promise.resolve(0), flush: () => {}, stats: () => ({ entries: 0, chars: 0, truncatedBefore: "" }) };
   return {
     create, OpLog, NO_STAMP,
     get oplog() { return inst ? inst.oplog : noLog; },

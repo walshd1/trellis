@@ -501,12 +501,16 @@ const TrellisCrdtFields = (() => {
     ps.keys.forEach(k => { if (!ns.items.has(k)) tombs.set(k, { d: hlc, s: oldLive.get(k) || "" }); });
     const kept = ps.keys.filter(k => ns.items.has(k)), now2 = ns.keys.filter(k => ps.items.has(k));
     const order = mode === "claim" || kept.join("\u0000") !== now2.join("\u0000") ? hlc : g ? g.order : "";
-    dropFamily(clk, g);
     /** @type {Record<string, string>} */ const entries = {};
     live.forEach((c, k) => { const e = ev.get(k); entries[f + "." + k] = e && e < c ? c + "+" + e : c; });
     gcTombs(tombs, o.now).forEach(([k, t]) => { entries[f + "." + k] = fmtTomb(t.d, t.s); });
     finish(f, val, entries, order);
-    if (Object.keys(entries).length > MAX_FIELD_ENTRIES) return; // too many: the field merges as one value
+    putFamily(clk, g, Object.keys(entries).length > MAX_FIELD_ENTRIES ? {} : entries); // too many: the field merges as one value
+  }
+  /** Replace f's family entries in clk with entries, keeping the place of every key that stays (a delta patch of _clk,
+   * lib/sync-delta.js, then names only what changed). @param {Record<string, any>} clk @param {Group | undefined} g @param {Record<string, string>} entries */
+  function putFamily(clk, g, entries) {
+    if (g) g.keys.forEach(k => { if (!own(entries, k)) delete clk[k]; });
     Object.assign(clk, entries);
   }
   /** Old blocks → ids for the new blocks: equal blocks (common prefix and suffix, then a longest common subsequence)
@@ -551,11 +555,9 @@ const TrellisCrdtFields = (() => {
     ps.keys.forEach(id => { if (!now.has(id)) tombs.set(id, { d: hlc, s: oldLive.get(id) || "" }); });
     const kept = ps.keys.filter(k => now.has(k)), keptNew = ids.filter(k => ps.items.has(k));
     const order = mode === "claim" || kept.join("\u0000") !== keptNew.join("\u0000") ? hlc : g ? g.order : "";
-    dropFamily(clk, g);
     gcTombs(tombs, o.now).forEach(([k, t]) => { entries[f + "#" + k] = fmtTomb(t.d, t.s); });
     finish(f, val, entries, order);
-    if (Object.keys(entries).length > MAX_FIELD_ENTRIES) return;
-    Object.assign(clk, entries);
+    putFamily(clk, g, Object.keys(entries).length > MAX_FIELD_ENTRIES ? {} : entries);
   }
   /** Keep a whole _clk within MAX_CLK_KEYS entries (plus "@"): drop the largest families first (those fields then merge
    * as one value). @param {Record<string, any>} clk */

@@ -11,7 +11,7 @@ const FILES = ["engine.js", "recur.js", "parse.js"];
 // lib/sync-merge.js holds the app's pure snapshot merge; the server uses it when present so
 // server-side and client-side merges are the same code (src/merge.js falls back otherwise).
 // Entries are names in app/js/, or {from, to} for files elsewhere in the app (the vendored name stays flat).
-const OPTIONAL = [{ from: "lib/crdt-fields.js", to: "crdt-fields.js" }, { from: "lib/sync-merge.js", to: "sync-merge.js" }, "integrations-extra.js", "wave5-big.js", "wave10-int.js", "wave12-sources.js"]; // wave12-sources.js: ClickUp, Trello, Nextcloud Deck; // integrations-extra.js: task sources (GitHub/GitLab/Microsoft Graph) for src/integrations.js; wave5-big.js (Gitea/Redmine normalizers) + wave10-int.js (Jira, OpenProject, Azure DevOps, Linear, Gitea, Redmine runners)
+const OPTIONAL = [{ from: "lib/crdt-fields.js", to: "crdt-fields.js" }, { from: "lib/sync-merge.js", to: "sync-merge.js" }, { from: "lib/sync-delta.js", to: "sync-delta.js" }, "integrations-extra.js", "wave5-big.js", "wave10-int.js", "wave12-sources.js"]; // wave12-sources.js: ClickUp, Trello, Nextcloud Deck; // integrations-extra.js: task sources (GitHub/GitLab/Microsoft Graph) for src/integrations.js; wave5-big.js (Gitea/Redmine normalizers) + wave10-int.js (Jira, OpenProject, Azure DevOps, Linear, Gitea, Redmine runners)
 const here = path.resolve(__dirname, "..");
 const candidates = [process.argv[2], process.env.TRELLIS_APP_DIR, path.join(here, ".."), path.join(here, "..", "..", "trellis")].filter(Boolean);
 const src = candidates.map(p => path.resolve(p)).find(dir => FILES.every(f => fs.existsSync(path.join(dir, "js", f))));

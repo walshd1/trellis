@@ -95,9 +95,9 @@ const T = async (id, fn, opts = {}) => {
     const A = await dev("A");
     const id = await A.ev(() => { const t = createTask({ title: "Log me", status: "next" }); saveTask(t); return t.id; });
     await A.p.waitForTimeout(100);
-    const st = await A.ev(async id => { const t = S.tasks[id]; const log = await TrellisCrdt.oplog.read(); return { clk: t._clk, last: log[log.length - 1], node: TrellisCrdt.node, nodeMeta: TrellisStorage.meta.get("hlcNode") }; }, id);
+    const st = await A.ev(async id => { const t = S.tasks[id]; const log = await TrellisCrdt.oplog.read(); return { clk: t._clk, last: log[log.length - 1], all: [].concat(...log.map(e => e.ops)), node: TrellisCrdt.node, nodeMeta: TrellisStorage.meta.get("hlcNode") }; }, id);
     ok(st.clk && st.clk.title && st.clk["@"] > 0 && st.node === st.nodeMeta, "a new task carries clocks from this device's node (device meta hlcNode)");
-    ok(st.last && st.last.ops.some(o => o.id === id && o.set && o.set.title === "Log me"), "the save is in the op log");
+    ok(st.last && st.all.some(o => o.id === id && ((o.kind === "patch" && (o.p.s || []).some(x => x[0] === "title" && x[1] === "Log me")) || (o.kind === "rec" && o.rec.title === "Log me"))) && st.last.seq > 0, "the save is in the op log (a patch or the whole record, with a sequence number)");
     await A.ev(id => { S.tasks[id].title = "Edited"; saveTask(S.tasks[id]); }, id);
     const before = await A.ev(() => TrellisCrdt.oplog.stats().entries);
     await sync(A); await A.p.waitForTimeout(100);

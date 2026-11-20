@@ -8,6 +8,7 @@ const LS = {}; global.localStorage = { getItem: k => (k in LS ? LS[k] : null), s
 const TS = require("../js/storage.js");
 const H = require("../lib/hlc.js");
 const C = require("../js/crdt.js");
+const DL = require("../lib/sync-delta.js");
 
 let n = 0;
 const T0 = Date.UTC(2026, 10, 18, 12, 0, 0);
@@ -26,25 +27,44 @@ function memBackend() {
   return { rows, calls, putOps(es) { calls.push(["put", es.length]); es.forEach(e => rows.set(e.id, JSON.parse(JSON.stringify(e)))); }, delOps(ids) { calls.push(["del", ids.length]); ids.forEach(id => rows.delete(id)); }, readOps: async () => [...rows.values()].sort((a, b) => (a.id < b.id ? -1 : 1)) };
 }
 
-ok("OL-01 a stamped change set is one entry keyed by its HLC: changed values, removed fields, local purges", async () => {
+ok("OL-01 a stamped change set is one entry keyed by its HLC, with this device's node and sequence number: a patch of what changed (lib/sync-delta.js), local purges", async () => {
   const be = memBackend(); const d = device(be);
-  const t = { id: "t", title: "a", notes: "n", due: "2026-12-01", updatedAt: 1 };
+  const t = { id: "t", title: "a", notes: "n".repeat(400), due: "2026-12-01", updatedAt: 1 };
   d.Store.withOrigin("load", () => d.Store.replaceAll({ tasks: { t } }));
+  const before = JSON.stringify(t);
   t.title = "b"; delete t.due; d.Store.put("tasks", t);
   const [e] = await d.log.read();
-  assert.strictEqual(e.id, t._clk.title); assert.ok(H.valid(e.id)); assert.strictEqual(e.node, d.c.node);
-  assert.deepStrictEqual(e.ops, [{ coll: "tasks", id: "t", kind: "put", set: { title: "b" }, unset: ["due"] }]);
+  assert.strictEqual(e.id, t._clk.title); assert.ok(H.valid(e.id)); assert.strictEqual(e.node, d.c.node); assert.strictEqual(e.seq, 1);
+  assert.strictEqual(e.ops.length, 1); const op = e.ops[0];
+  assert.strictEqual(op.kind, "patch"); assert.strictEqual(op.coll, "tasks"); assert.strictEqual(op.id, "t");
+  assert.strictEqual(op.b, DL.rhash(before)); assert.strictEqual(op.h, DL.rhash(JSON.stringify(t)));
+  assert.deepStrictEqual(op.p.u, ["due"]); assert.deepStrictEqual(op.p.s.find(x => x[0] === "title"), ["title", "b"]);
+  assert.strictEqual(JSON.stringify(DL.patch("tasks", JSON.parse(before), op.p)), JSON.stringify(t), "the patch rebuilds the record byte for byte");
+  assert.ok(!op.p.s.some(x => x[0] === "notes"), "unchanged fields do not travel");
   assert.strictEqual(be.rows.size, 0, "not written yet (250 ms)");
   await wait(300); assert.deepStrictEqual(be.rows.get(e.id), e, "written to the backend");
   d.tick(5); d.Store.delete("tasks", { id: "t", deletedAt: T0 + 5 });
-  const all = await d.log.read(); assert.strictEqual(all.length, 2); assert.deepStrictEqual(all[1].ops, [{ coll: "tasks", id: "t", kind: "delete", at: T0 + 5 }]);
-  assert.ok(all[1].id > all[0].id, "entries in HLC order");
-  // not logged: remote / load / migrate / restore writes, saves that change nothing, settings
+  const all = await d.log.read(); assert.strictEqual(all.length, 2); assert.deepStrictEqual(all[1].ops, [{ coll: "tasks", id: "t", kind: "purge", at: T0 + 5 }]);
+  assert.ok(all[1].id > all[0].id, "entries in HLC order"); assert.strictEqual(all[1].seq, 2, "sequence numbers count up");
+  // a new record travels whole; a time-tracking tick (no stamped field) is logged too
+  d.tick(5); const n = { id: "n", title: "new" }; d.Store.put("tasks", n);
+  let last = (await d.log.read()).pop(); assert.strictEqual(last.ops[0].kind, "rec"); assert.strictEqual(last.ops[0].b, ""); assert.deepStrictEqual(last.ops[0].rec, JSON.parse(JSON.stringify(n)));
+  d.tick(5); n.notes = "x".repeat(400); d.Store.put("tasks", n); d.tick(5); n.tsd = { "2026-11-18": 60 }; n.tsdAt = T0; d.Store.put("tasks", n, { touch: false });
+  last = (await d.log.read()).pop(); assert.strictEqual(last.ops[0].kind, "patch"); assert.ok(last.ops[0].p.s.some(x => x[0] === "tsd"), "tracked time is logged");
+  const count = (await d.log.read()).length;
+  // not logged: remote / load writes, saves that change nothing; a migration's record write asks for a snapshot exchange
+  assert.strictEqual(d.m.deltaSnap, undefined);
   d.Store.applyRemote([{ coll: "tasks", rec: { id: "r", title: "x" } }, { coll: "tasks", kind: "delete", id: "zz" }]);
+  const u = { id: "u", title: "x", updatedAt: 1 }; d.Store.withOrigin("load", () => d.Store.replaceAll({ tasks: { u } })); d.Store.put("tasks", u, { touch: false });
+  assert.strictEqual((await d.log.read()).length, count);
   d.Store.withOrigin("migrate", () => d.Store.put("tasks", { id: "m" }, { touch: false, place: true }));
-  const u = { id: "u", title: "x", updatedAt: 1 }; d.Store.withOrigin("load", () => d.Store.replaceAll({ tasks: { u } })); d.Store.put("tasks", u);
-  d.Store.put("settings", d.S.settings);
-  assert.strictEqual((await d.log.read()).length, 2);
+  assert.strictEqual(d.m.deltaSnap, true, "a migration's write is not in the log: the next delta sync exchanges snapshots");
+  // settings writes name their keys (the values travel with the push)
+  d.S.settings.contexts = ["@home"]; d.Store.put("settings", d.S.settings);
+  last = (await d.log.read()).pop(); assert.deepStrictEqual(last.ops, [{ coll: "settings", kind: "keys", keys: ["contexts"] }]);
+  // clocks off: nothing logged, and the next delta sync must exchange snapshots
+  const d4 = device(memBackend()); d4.c.setEnabled(false); d4.Store.put("tasks", { id: "y" });
+  assert.deepStrictEqual(await d4.log.read(), []); assert.strictEqual(d4.m.deltaSnap, true);
 });
 
 ok("OL-02 mark / compact: a successful sync acknowledges every entry up to the mark; later entries stay", async () => {
@@ -68,7 +88,7 @@ ok("OL-03 the log loads what the backend kept from an earlier session (malformed
   await d.log.compact(d.log.mark()); assert.strictEqual(be.rows.has(old.id), false);
 });
 
-ok("OL-04 bounded: past MAX_ENTRIES / MAX_CHARS the oldest entries go and truncatedBefore says from where; huge entries keep field names", async () => {
+ok("OL-04 bounded: past MAX_ENTRIES / MAX_CHARS the oldest entries go and truncatedBefore says from where; huge entries keep only which record to send", async () => {
   const be = memBackend(); const d = device(be); const L = d.log;
   await L.load();
   const t = { id: "t", n: 0 }; let first = null;
@@ -79,7 +99,7 @@ ok("OL-04 bounded: past MAX_ENTRIES / MAX_CHARS the oldest entries go and trunca
   d.tick(1); t.n = -1; d.Store.put("tasks", t, { touch: false }); L.flush();
   assert.strictEqual(be.rows.size, L.MAX_ENTRIES, "a written entry the bounds drop is deleted from the backend");
   d.tick(1); t.big = "x".repeat(L.MAX_ENTRY_CHARS + 10); d.Store.put("tasks", t, { touch: false });
-  const last = (await L.read()).pop(); assert.deepStrictEqual(last.ops, [{ coll: "tasks", id: "t", kind: "put", fields: ["big"], big: true }]);
+  const last = (await L.read()).pop(); assert.deepStrictEqual(last.ops, [{ coll: "tasks", id: "t", kind: "full" }], "too large to keep: the sender sends the record");
   for (let i = 0; i < 12; i++) { d.tick(1); t.big = String(i).repeat(L.MAX_ENTRY_CHARS / 2); d.Store.put("tasks", t, { touch: false }); }
   assert.ok(L.stats().chars <= L.MAX_CHARS, "the character bound holds");
 });
