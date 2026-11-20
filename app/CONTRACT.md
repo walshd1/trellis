@@ -24,6 +24,8 @@ App root: `app/` in the repository (`app/index.html` is the page: the claude.ai 
   dependencies and vendors `engine.js`, `recur.js`, `parse.js`, `sync.js`, `integrations-extra.js`, `wave5-big.js` and
   `wave10-int.js` and `wave12-sources.js` (ClickUp, Trello, Nextcloud Deck sources), plus `lib/docmodel.js` and `lib/odf.js` (the
   package sanitiser and ZIP writer behind `POST /v1/convert`), by file name (`server/scripts/vendor.js`; CI fails when `server/vendor/` is stale, so re-run
+  `wave10-int.js` and `wave12-sources.js` (ClickUp, Trello, Nextcloud Deck sources), plus `lib/edgeless-model.js` (whiteboard
+  validation), by file name (`server/scripts/vendor.js`; CI fails when `server/vendor/` is stale, so re-run
   `node scripts/vendor.js ../app` in `server/` after changing one of them).
 - Guardrails (refactor step 0): `node scripts/arch-metrics.js` counts global-function overrides, `wrapGlobal` calls,
   direct `S` writes, `typeof` guards and `window.X =`; `test/arch.test.js` fails when a count rises above
@@ -510,7 +512,7 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
 - **Fields** (`CF.FIELDS`): tasks `steps`, `reminders`, `attachments`, `comments`, `links` (id arrays), `relations`, `tags`,
   `contexts` (sets), `activity` (log), `notes` (text); projects `sections`, `views`, `bookmarks`, `comments`, `links`,
   `attachments`, `fields`, `states` (id arrays), `tags`, `contexts` (sets), `notes` (text); pages `attachments` (id
-  array), `body` (text). Not covered (still one value each): object maps such as `firedKeys`, `calEvents`, `buckets`,
+  array), `body` (text), `edgeless` (id array: whiteboard elements, item cap 2,000; see "Edgeless whiteboards"). Not covered (still one value each): object maps such as `firedKeys`, `calEvents`, `buckets`,
   `pos`, `tsd`; settings (they keep settingsMeta).
 - **Identity.** Id arrays: `item.id` (an id that is not `[A-Za-z0-9_-]{1,40}` or is a prototype key is keyed by its hash
   `x…`). Sets: a hash of the value (`v…`; objects by their sorted-key JSON), so the same tag added on two devices is one
@@ -570,13 +572,16 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   unchanged items stay without a clock and unchanged blocks get clock `0`. Nothing happens at load or on remote writes
   (no load-time work). Tombstones older than 90 days go at the next stamp of the field; at most 100 per field (newest);
   a field needing more than 602 entries keeps none; `CF.fit` keeps a record's `_clk` within 1,024 entries by dropping the
-  largest families (those fields merge as one value).
+  largest families (those fields merge as one value). Whiteboards (edgeless): `CF.ITEM_CAPS` gives `pages.edgeless` 2,000
+  items (`CF.itemCap(coll, f)`; every other field keeps `MAX_ITEMS` = 500), so its family may hold 2,102 entries
+  (`CF.fieldEntryCap`), and `CF.CLK_CAPS` gives page records 4,096 clock entries (`CF.clkCap(coll)`; tasks and projects keep
+  1,024). `capTombs(clk, coll)`, `fit(clk, coll)` and sync-delta's array patches take the collection.
 - **Untrusted input** (`cleanClk`, both sides of every merge): keys containing `.`, `#`, `^` or `$` must match
   `<field>.<id>` / `<field>#<id>` / `<field>^` / `<field>$` with field `[A-Za-z][A-Za-z0-9_]{0,39}` and id
   `[A-Za-z0-9_-]{1,40}`, neither a prototype key, and a value of their grammar (≤ 64 characters), else they are dropped;
   an item's evidence that is not below its clock is dropped;
-  HLCs inside tombstones and blocks are clamped like any clock; a `_clk` with more than 1,024 entries (plus `"@"`) is
-  dropped; a field with more than 602 entries loses them all; at most 100 tombstones per field are kept. A tombstone for an
+  HLCs inside tombstones and blocks are clamped like any clock; a `_clk` with more than 1,024 entries (plus `"@"`; a page:
+  4,096) is dropped; a field with more than 602 entries (`pages.edgeless`: 2,102) loses them all; at most 100 tombstones per field are kept. A tombstone for an
   item (or ` ^id` block) the record's own value holds contradicts it (no stamp or merge writes one; kept, it would delete
   the item a merge later, so the merge would not be idempotent: red team R5-01): `cleanClk` drops it from current clocks
   (`CF.reconcile`, given the record by `clampFuture`). Stale clocks keep it: an older client that edits the value (say,
@@ -1367,3 +1372,58 @@ in `app/lib/` (classic scripts in the page, CommonJS in Node, vendored to the se
   entry point downloads each format and the file passes the ODF / OPC checks; the LibreOffice options with a mocked server,
   the desktop bridge and, in XO-10, the real sync server with soffice end to end), server/test/convert.test.js (CV-S01…S11),
   desktop/src-tauri/src/office.rs tests (`cargo test --lib`), test/odf-check.js (strict XML parser and ODF essentials checker, shared with the other office-export tests).
+## Edgeless whiteboards (js/edgeless*.js, lib/edgeless-model.js, lib/edgeless-geom.js, prefix edg)
+Clean-room: AFFiNE's edgeless mode was studied for its behaviour only (its UI strings and the auditor's specs in
+docs/benchmarks/FULL-AFFINE.md); none of its code (blocksuite, the editor) is used.
+- **Data model.** A page may be a whiteboard: `page.mode = "doc" | "edgeless"` (absent = doc), `page.edgelessTheme =
+  "auto" | "light" | "dark"` (absent = auto) and `page.edgeless = [element]`. Element (lib/edgeless-model.js, strict: any
+  other key, type or value is invalid): `id` (`[A-Za-z0-9_-]{1,40}`), `type`, `x y w h` (finite, |x|,|y| ≤ 1e7, 0 ≤ w,h ≤ 1e6),
+  `r` (degrees), `z` (fractional order key, base 62, ≤ 64 characters; ties by id; frames draw first), `locked`, `group`
+  (a group element's id), `style {fill, stroke, color (palette names or #rgb / #rrggbb), sw, dash, fs, font, align, op}`,
+  `text` (plain text, ≤ 10,000 characters, no control characters). Per type: `shape {kind: rect | rounded | ellipse |
+  triangle | diamond}`; `connector {from, to: {id, a: "auto" | [fx, fy]} | {x, y}, mode: straight | elbow | curve, sa, ea:
+  none | arrow | triangle | circle | diamond, lp}`; `stroke {tool: pen | highlighter, pts: [x0, y0, …] relative to x / y, ≤
+  2,000 points}`; `text`, `sticky`; `image {att: an id in page.attachments, alt}`; `frame {title, fo: presentation order
+  key}`; `group {title}`; `note {md | doc: pageId}`; `embed {doc}`; `mindmap {layout: right | left | balanced | radial, ms:
+  0–3}` (the root, at x / y) and `mmnode {map, parent, ord, collapsed}` (positions are computed from the tree, not stored).
+- **Sync.** `edgeless` is an id array of lib/crdt-fields.js: every element merges on its own (concurrent edits of
+  different elements both survive; the newer edit of one element wins; a delete beats only the version it saw).
+  Delta sync sends changed elements only. Mind-map nodes, groups and frames are separate elements, so adding nodes or
+  moving different elements on two devices merges. The board edits deep copies of the page's valid elements and writes
+  them back in one Store write per gesture (`AFP.update`): untouched elements keep their stored object and place, and
+  invalid / unknown elements are kept as stored (never drawn, never dropped). A remote change of the open board reloads
+  its copies (Store listener) unless a gesture is running.
+- **Caps** (client: `TrellisEdgeless.validateElement / validateBoard / usable`; server: `validateSnapshot` refuses with 400 via
+  vendor/edgeless-model.js). At most `MAX_ELEMENTS` = 2,000 elements per board (raised from the 500 items per field:
+  boards of 1,000+ elements were a requirement; still bounded: `CF.ITEM_CAPS.pages.edgeless` = 2,000, page `_clk` ≤ 4,096
+  entries, the server's merge budget counts board elements), 2,000 points per stroke and 200,000 per board, 10,000
+  characters of text, 50,000 of note Markdown, 200 of titles. R4-01 (depth 64) and R5-02 (merge budget) are unchanged.
+  Rendering takes only `usable()` elements (valid, first of each id, within the caps) and never throws on junk.
+- **Rendering.** SVG (crisp at every zoom, the same markup exports): pan / zoom set one transform; a re-render rebuilds
+  only elements whose markup changed; hit testing runs on the model (lib/edgeless-geom.js), so mouse, pen and touch
+  agree. Notes and linked-doc cards live in an HTML layer with the same transform (the block editor is HTML). Text is
+  escaped SVG `<text>`; images draw only `data:image/(png|jpeg|gif|webp)` attachment data or this device's `blob:` URL
+  (SVG files are refused on insert); note HTML is AFE.renderHTML through DOMPurify. Text under ~5 px is not drawn.
+- **UI.** Route `page-<id>` of an edgeless page (`ROUTES.unshift`, kind `edg-page`), `page-<id>~<elementId>` opens any page's
+  board focused on an element, `edgeless` lists the boards ("New whiteboard"; sidebar More and palette). The page tool row
+  gets a Page / Edgeless switch. Keys while the board has focus (`[data-keys-own]` keeps js/keys.js, js/ui-extra.js and the
+  pane navigation away): V H S C P Shift+P E T N F M, Delete, Enter (edit), Tab (cycle; mind map: child), arrows (nudge;
+  mind map: move), Ctrl+A / C / X / V / D / Z / Shift+Z / Y / G / Shift+G / Shift+L, ] [ Ctrl+] Ctrl+[, Shift+1 / Shift+2,
+  Ctrl+= / - / 0, space-drag, F5 / Alt+P (present). Per device: localStorage `edg-view-v1` (view per page), `edg-grid-v1`,
+  `edg-mini-v1`, `edg-style-v1` (last style per tool). Synced: `settings.edgTemplates = [{id, name, els, updatedAt}]` (≤ 30
+  of ≤ 300 elements; checked with the schema when used).
+- **API.** `Edgeless.mount(pid, focusId)`, `Edgeless.destroy()`, `Edgeless.setMode(pid, "doc" | "edgeless")`,
+  `Edgeless.state` (the open board: `{pid, els, sel, view, …}`), `Edgeless.framesToSlides()` (open board) and
+  `Edgeless.slides(pageId)` → `[{id, title, x, y, w, h, elementIds}]` in frame order (the model for presentation and a
+  future ODP export: each slide is one frame's area). Internal API for the js/edgeless-*.js files: `Edgeless._` (types,
+  tools, hooks; js/edgeless.js header). Pure: `TrellisEdgeless` (schema, `keyBetween` / `spread`, `framesToSlides`,
+  `toOutline` / `fromOutline`, `remap`, `TEMPLATES`, `pdf(pages)`), `TrellisEdgelessGeom` (bbox under rotation, hit tests,
+  anchors and connector routes, snapping, align / distribute, resize, smoothing, mind-map layouts, view maths).
+- **Files.** js/edgeless.js (core: view, selection, undo, clipboard, keys, touch, minimap, shapes, SVG export builder),
+  js/edgeless-elements.js (text, sticky, connector, pen, highlighter, eraser, image), js/edgeless-arrange.js (frames,
+  navigator, groups, align, snap, grid, layers, lock), js/edgeless-notes.js (notes, cards, doc switch, links:
+  `[[edgeless:<page>~<element>|Label]]`), js/edgeless-mindmap.js, js/edgeless-present.js, js/edgeless-export.js (PNG at 2×,
+  sanitised SVG, PDF of JPEG pages with frame titles), js/edgeless-templates.js.
+- Tests: test/edgeless.smoke.js (EDG-01…90, EDG-PERF), test/edgeless-sync.smoke.js (EDG-S1, EDG-S2),
+  test/edgeless-model.test.js (EM-01…08), test/edgeless-geom.test.js (EG-01…08), test/crdt-fields.test.js (CF-14),
+  server/test/merge.test.js ("edgeless whiteboards").

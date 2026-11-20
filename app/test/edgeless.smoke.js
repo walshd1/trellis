@@ -177,6 +177,8 @@ function helpers(p, ctx, ok) {
     await p.click("#viewBody .edg-insp [data-v='sw-fill']"); await p.click("#viewBody .edg-insp [data-act=edg-set][data-k=fill][data-v=green]");
     ok((await els(id)).find(e => e.type === "shape").style.fill === "green", "the fill swatch recolours the shape");
     await p.selectOption("#viewBody .edg-insp select[data-k=dash]", "dash"); ok((await els(id)).find(e => e.type === "shape").style.dash === "dash", "stroke style: dashed");
+    await key("Escape"); await key("s"); await box(400, 450, 500, 520);
+    const last = (await els(id)).filter(e => e.type === "shape").pop(); ok(last.style.fill === "green" && last.style.dash === "dash", "the next shape takes the style last used for shapes (default style per tool)");
   });
 
   await T("EDG-11", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
