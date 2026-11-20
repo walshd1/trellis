@@ -42,7 +42,9 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
   nested arrays and text merged per item / block, loaded right before it and vendored next to it), `sync.js` (`TrellisSync`: re-exports
   the merge, plus files / encryption / providers and the runtime `applySnapshot` / `syncNow`), `lib/hlc.js` (TrellisHLC: hybrid logical clock) and `crdt.js` (TrellisCrdt:
   per-field clocks, see "Per-field clocks"), `lib/sync-delta.js` (TrellisSyncDelta: delta operations, patches, digests; vendored to the
-  server) and `sync-delta.js` (TrellisDeltaSync: the device side of delta sync, see "Delta sync"), `trellis-sync-http.js`, `sync-selfhosted.js`.
+  server) and `sync-delta.js` (TrellisDeltaSync: the device side of delta sync, see "Delta sync"), `trellis-sync-http.js`, `sync-selfhosted.js`;
+  not loaded by the page yet: `identity.js` (TrellisIdentity: device keys) and `lib/roster.js` (TrellisRoster: the signed
+  roster, vendored to the server), see "Identity, envelope v4 and the signed roster".
 - **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
   `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `keys.js`, `reminders.js`, `ui-detail.js`, `ui-views.js`,
   `ui-project.js`, `ui-calendar.js`, `ui-flows.js` (settings, import/export), then the later UI files up to `main.js`
@@ -753,6 +755,73 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   sender did not write are not part of the same edits: a receiver's own changes to them meet the sender's copy when the
   receiver sends them (crdt-converge CC-12 runs the whole exchange through the server). DL-01: `diff` / `patch` exact on
   random record pairs (key orders included); DL-05: hostile patches and entries refused, no prototype is touched.
+
+**Identity, envelope v4 and the signed roster** (docs/P2P-MULTIUSER-PLAN.md step P1, the shared foundation of peer-to-peer
+sync and end-to-end shared spaces). Opt-in building blocks: no page loads `js/identity.js` or `lib/roster.js` yet (no
+script tag, no UI; the builds copy them, so the PWA's service worker caches them), and nothing sends or accepts envelope v4
+yet. Existing devices see no change: the passphrase relay keeps envelope v3, v1/v2 snapshots are untouched, and the
+Keyring state gains `ch` only once a channel is used.
+- **Device identity** (`js/identity.js`, `TrellisIdentity`; a classic script and a CommonJS module). Two WebCrypto key pairs
+  per device, both P-256: ECDSA / SHA-256 for signing (signatures IEEE P1363 r||s, 64 bytes, base64 where stored) and ECDH
+  for key wrapping and handshakes. Made on the first call (`get()`), never at load. The private keys are generated
+  non-extractable and stored as CryptoKey objects in IndexedDB (database `trellis-identity`, store `keys`, record
+  `device`, add-if-absent so two tabs keep one identity), the scheme TrellisVault uses (js/rtc-safe.js); without IndexedDB
+  they live in memory for the session. Never in localStorage, device meta, backups or sync. `kid` = `fp` = `devId` =
+  base32 (RFC 4648, lower case) of SHA-256(SPKI(signPub) || SPKI(dhPub)), first 26 characters (130 bits); a signing-only
+  key (a P2P admin key) hashes SPKI(signPub) alone. API: `get() → {devId, kid, fp, signPub, dhPub}` (base64 SPKI),
+  `sign(bytes) → Uint8Array(64)`, `signer() → {kid, sign}`, static `verify(signPub, bytes, sig)`, `deriveShared(peerDhPub,
+  info, length = 32)` (ECDH → HKDF-SHA256, zero salt), static `wrapFor(peerDhPub, keyBytes, aad)` → `"w1.<epk>.<iv>.<ct>"`
+  (base64url; an ephemeral ECDH key per wrap, HKDF-SHA256 with info `"trellis-wrap-v1\n" + SPKI(ephemeral) +
+  SPKI(recipient)`, AES-256-GCM with a random IV and the caller's context as associated data), `unwrap(wrapped, aad)`
+  (`{code: "bad_wrap"}`), static `fingerprint`, `forget()`, `create({store})` for a separate identity. Test:
+  app/test/identity.test.js ID-01…10.
+- **Envelope v4** (`js/sync.js`, Keyring `channel(id)`, `sealBatch4` / `batchAccepted4` / `openBatch4` / `commitBatch4`;
+  `TrellisSync.encryptBatch4` / `decryptBatch4` / `verifySig`). `{format: "trellis-sync-enc", v: 4, ch, epoch, iv, data,
+  node, seq, kid, sig}`: `ch` = `"p2p:<gid>"` or `"space:<id>"`, `epoch` = the channel key's epoch, `kid` = the signer's
+  fingerprint, `sig` = ECDSA P-256 / SHA-256 over aad4 || SHA-256(UTF-8 of `data`), aad4 = JSON `[format, v, ch, epoch, iv,
+  node, seq, kid]` (also the AES-GCM associated data). Plaintext `"TRELLIS-ENC4\n" + {node, seq, prev, vector, low, at} +
+  "\n" + payload` (v3's meta plus `low`, an HLC watermark for later GC, and `at`, the sealing time). The key is a random
+  AES-256 group key per channel and epoch (from the roster's wraps), never derived from the passphrase, kept in memory
+  only (`channel(id).setKey(epoch, CryptoKey | 32 bytes)`; raw bytes are imported non-extractable). Each channel has its
+  own `{bseq, bprev, bpend, bseen, bseenIv}` in the Keyring state under `ch[id]` (device meta `syncEnc.ch`), so a channel
+  and the server relay never share a seq stream; `anchor(vector, ivs)` starts a channel from authenticated positions (a
+  signed HAVE or a sealed snapshot vector) and never lowers one. `open(env, {roster, verify?, expect?, upTo?, minEpoch?})`
+  checks in this order: a plain object → `plaintext_rejected` (no plaintext path); shape and caps (flat, known fields only,
+  `maxSyncBytes`) → `bad_file` / `too_large`; `ch` ≠ the channel → `wrong_channel`; `kid` not in the roster →
+  `unknown_signer`; `node` not owned by `kid` → `node_not_owned`; a removed `kid` past `cutoffFor(node)` → `cutoff`; the
+  signature → `bad_signature`; replay / gap per channel (v3's rule) → `replay` (`{dup: true}` for the very same envelope) /
+  `gap`; `minEpoch` → `old_epoch`; no key for the epoch → `needs_key`; AES-GCM and the sealed node / seq → `tampered`; the
+  sealed `prev` → `fork`. The sealed vector comes back trimmed to well-formed roster nodes. `roster` is any object with
+  `member(kid)` (`{status, signPub}`), `nodeOwner(node)` and `cutoffFor(node)`: a `lib/roster.js` state. Test:
+  app/test/envelope4.test.js E4-01…13.
+- **Signed roster** (`lib/roster.js`, `TrellisRoster`; pure, vendored to the server as `vendor/roster.js`, not used there
+  yet). A hash-linked DAG of signed ops `{v: 1, ch, id, parents, at, by, sig, op}`: `id` = hex SHA-256 of the canonical JSON
+  (keys sorted) of `{v, ch, parents, at, by, op}` with `parents` sorted and unique (at most 32), `at` an HLC, `sig` =
+  ECDSA P-256 / SHA-256 by `by` over `"trellis-roster-v1\n" + id`. `op.type`: `genesis {admin, signPub, dhPub?, name, kind:
+  "p2p" | "space", nodes?}` (no parents, by = admin; the admin is `admin` in a P2P group, `owner` in a space), `add {kid,
+  signPub, dhPub?, role, nodes?, name?, wrap?}` (`wrap`: the current epoch's key wrapped to the new key), `role {kid, role}`,
+  `nodes {kid, add}`, `remove {kid, cutoff: {node: seq}}` (nodes the cutoff does not name freeze at 0), `rotate {epoch:
+  current + 1, wraps: {kid: wrapped}}` (wraps kept only for active keys), `transfer {to}` (spaces: the owner becomes an
+  admin). Keys are self-certifying (an add or genesis whose kid is not the fingerprint of its keys is refused), so
+  signatures verify independently of the order. Linearisation: topological order from the pinned genesis (`create(ch,
+  {genesis})`; unpinned, the only genesis present, none when there are several); among ready ops the signer with the
+  highest precedence in the roster computed so far (owner > admin > other active > anyone else), then the smaller HLC,
+  then the smaller id. An op applies only if its signer is active and allowed at that position; otherwise it is kept and
+  ignored (`state.ignored`: `signer`, `permission`, `role`, `target`, `epoch`, `node_taken`, `nodes`, `members`, `limit`,
+  `bad_signature`, `unknown_signer`); ops whose parents are missing wait (`state.orphans`). Role rules: P2P (`admin`,
+  `device`): admins manage everyone and rotate; spaces (`owner`, `admin`, `editor`, `commenter`, `viewer`): the owner manages
+  everyone except itself and transfers, admins manage editors, commenters and viewers (never grant admin) and rotate; any
+  active member may claim new nodes for itself and leave, except the owner; a node belongs to the first key that claims it,
+  for ever; a removed kid never comes back. Bounds: 2,000 ops (storage refuses more: `roster_full`; the order applies at
+  most that many), 500 keys, 32 parents, 64 KB per op (canonical JSON), 32 nodes per key, depth ≤ 6 checked on the raw text
+  before `JSON.parse` (R4-01). State in Maps keyed by kid / node; JSON maps in ops (`cutoff`, `wraps`) are read through
+  validated own keys, so `__proto__` is refused and `constructor` is an ordinary node id. State API: `member(kid)`,
+  `role(kid)`, `isActive(kid)`, `nodeOwner(node)`, `cutoffFor(node)` (null while the owner key is active), `wrapFor(kid,
+  epoch?)`, `epoch`, `members`, `nodes`, `order`, `applied`, `ignored`, `orphans`, `digest()` (canonical text, equal on every
+  device holding the same ops). The crypto adapter (`{sha256, verify}`) defaults to WebCrypto; node:crypto with
+  `dsaEncoding: "ieee-p1363"` gives the same results (RO-13). Test: app/test/roster.test.js RO-01…15 (RO-12: a seeded
+  property test, random concurrent ops by 2-4 replicas with partial views; every permutation, partition and gossip order of
+  the same set gives one digest; `node app/test/roster.test.js <seeds> <steps>` for long runs).
 
 **Other fields** (all synced through their record or SYNC_KEYS):
 ```

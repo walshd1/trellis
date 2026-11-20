@@ -145,6 +145,32 @@ has never seen (first contact has nothing to compare with), so a deletion made o
 that device's own copy arrives; a compromised device; a weak passphrase (8 characters minimum, no strength meter); keys
 remembered on the device ("Remember on this device" stores raw keys in device storage).
 
+### 5a. Device identity, signed batches and the signed roster (foundation for P2P sync and E2E spaces)
+
+Code: `app/js/identity.js`, `app/js/sync.js` (Keyring `channel()`, `sealBatch4` / `openBatch4`), `app/lib/roster.js`
+(vendored to the server, unused there). docs/P2P-MULTIUSER-PLAN.md step P1; formats in app/CONTRACT.md "Identity, envelope v4
+and the signed roster". Nothing in the app calls these yet: they add no attack surface to existing installs until a later
+step wires a transport to them.
+
+| Property | Choice and reason |
+| --- | --- |
+| Algorithms | ECDSA P-256 / SHA-256 for signatures, ECDH P-256 for wrapping, HKDF-SHA256, AES-256-GCM: available in WebCrypto in every browser and WebView Trellis ships in (WKWebView, Android WebView, WebView2) and in node:crypto for the server. Ed25519 / X25519 can be added later as a second `alg`. Signatures are IEEE P1363 (r‖s, 64 bytes), WebCrypto's format, which node:crypto verifies with `dsaEncoding: "ieee-p1363"` |
+| Private keys (WEB-03, SUP-05) | generated non-extractable, stored as CryptoKey objects in IndexedDB (`trellis-identity`), never in localStorage, meta, backups or sync. Script running in the app's origin can use them while it runs (same-origin script is game over, as before) but cannot copy them to another machine |
+| Fingerprint (kid) | base32 of SHA-256(SPKI(sign) ‖ SPKI(dh)), 26 characters = 130 bits: a second-preimage on a chosen kid costs about 2^130. Keys are self-certifying: a roster op naming a kid with keys whose fingerprint differs is refused, so one kid has one key everywhere |
+| Key wrapping | HPKE-style base mode (clean-room, not RFC 9180 wire-compatible): ephemeral ECDH P-256 per wrap, HKDF-SHA256 with both public keys in the info (a wrap cannot be re-targeted to another recipient by splicing), AES-256-GCM with the caller's context as associated data (e.g. space, epoch, member, kid), so a wrap for one epoch or space does not open as another |
+| Envelope v4 | the sender's signature covers the clear header (format, v, channel, epoch, IV, node, seq, kid) and SHA-256 of the ciphertext; the header is also the AES-GCM associated data. Closes "any key holder can forge any node's batch" for the new channels: a group-key holder can still read, but a batch opens only if its kid is in the roster, the node belongs to that kid (the R6-01 class, without trusting a server), the signature verifies, and replay / gap / fork per node pass. Checks run cheapest first, the roster before any crypto, the signature before decryption |
+| Channel isolation | each channel (`p2p:<gid>`, `space:<id>`) has its own seq stream, replay state and keys; the channel id is signed and bound, so a batch moved to another channel or to the v3 relay is refused, and v4 never touches the v3 state (`bseq`, `bseen` …) |
+| Replay state (CRY-R2-02, SYNC-02) | v3's rule per channel: a seq at or below the last applied (or anchored) is `replay` unless it is the very same envelope; a seq past the next is `gap` (a fresh channel expects seq 1: never empty-and-permissive); a `prev` that is not the previous IV is `fork`. `anchor()` takes positions only from authenticated sources and never lowers them |
+| Removal | `remove {kid, cutoff}`: the removed key's batches past `cutoff[node]` are refused even under an old epoch (nodes the cutoff does not name: nothing more), so a removed device is stopped mid-stream without trusting relays; its later roster ops are ignored; `rotate` gives the remaining keys a new epoch key |
+| Roster integrity | every op is signed by its author; the linear order is a deterministic function of the op set (topological, then signer precedence owner > admin > others, then HLC, then id), and an op applies only if its signer held the role at its place, so every device computes the same roster and a member cannot raise its own role, add members, or rotate. Precedence before HLC means a backdated op by a lower role still loses to a concurrent op of a higher role. The genesis is pinned at pairing / join, so a second genesis made by anyone else is ignored |
+| Parsing (R4-01, R4 / R5 prototype lessons, CRY-03) | roster ops: depth checked on the raw text before `JSON.parse`, 64 KB per op, 32 parents, 32 nodes per key, 2,000 ops, 500 keys, strict field lists; state in Maps; JSON maps read through validated own keys (`__proto__` refused, `constructor` an ordinary node). Envelopes: flat with known fields only, `maxSyncBytes` cap, sealed meta pruned to the depth bound, vector trimmed to roster nodes (R6-02) |
+
+Residual (P1): a P2P group admin or a space owner can do anything the roster allows (add keys, remove, rotate), and a key
+that held "remember admin" on a stolen device can too (docs/P2P-MULTIUSER-PLAN.md 1.5); concurrent ops of equal precedence
+are ordered by their signers' HLC, which a signer chooses; the channel keys live in memory only in this step (the step that
+wires a transport decides where they are kept); a removed key keeps whatever it already read; per-field attribution among
+writers of one channel is not verifiable (batches carry whole records).
+
 ## 6. Plug-in sandbox
 
 A plug-in runs in `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has an opaque origin: no access to the

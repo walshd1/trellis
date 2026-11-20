@@ -20,6 +20,8 @@
     "lib/crdt-fields.js",
     "lib/sync-merge.js",
     "lib/sync-delta.js",
-    "lib/hlc.js"
+    "lib/hlc.js",
+    "lib/roster.js",
+    "js/identity.js"
   ]
 }
