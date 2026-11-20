@@ -129,7 +129,7 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     await type("/"); await wait(100);
     const items = await ev(() => [...document.querySelectorAll("#drawer .afe-menu .afe-mi")].map(b => b.textContent));
     ok(items.length > 25 && items.some(t => /Heading 1/.test(t)) && items.some(t => /Callout/.test(t)) && items.some(t => /Math equation/.test(t)), "typing / opens a block menu with every block type (" + items.length + ")");
-    await type("divi"); ok(await ev(() => [...document.querySelectorAll("#drawer .afe-menu .afe-mi")].map(b => b.textContent).join("|")) === "—Divider", "typing filters the list");
+    await type("divi"); ok(await ev(() => [...document.querySelectorAll("#drawer .afe-menu .afe-mi")].map(b => b.textContent).join("|")) === "—Divider|•••Dots divider", "typing filters the list (the line divider first, then the dots divider added in the docs wave)");
     await p.keyboard.press("Enter"); await wait(150);
     ok(/<hr>/.test(await html()) && !/\/divi/.test(await html()), "Enter inserts the block and removes the typed /divi");
     await type("/head"); await p.keyboard.press("ArrowDown"); await p.keyboard.press("Enter"); await type("Sub");

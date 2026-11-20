@@ -5,7 +5,7 @@
    through AFE.mount(el, {value, onChange, readOnly}) → {getValue, setValue, focus, destroy} (document pages, js/appflowy-pages.js).
 
    STORAGE FORMAT — notes stay plain Markdown (that is what syncs). Trellis extensions, all readable as Markdown/HTML:
-     # / ## / ###                         headings              ---                      divider
+     # / ## / ### … ######                headings H1–H6        ---  (* * * = dots)      divider
      - item / 1. item / - [ ] / - [x]     lists, nested by 2–3 spaces of indent (Tab / Shift+Tab)
      > text                               quote
      > [!NOTE] 💡  (TIP, IMPORTANT, WARNING, CAUTION)   callout: GitHub alert syntax; optional emoji after the marker
@@ -346,7 +346,7 @@
   const indentOf = s => s.replace(/\t/g, "    ").length;
   function isStart(L, i) {
     const ln = L[i];
-    return /^\s*(`{3,}|~{3,})/.test(ln) || /^\s*\$\$/.test(ln) || /^:{3,}\s*[a-z]+\s*$/i.test(ln) || /^\s*<details\b/i.test(ln) || /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln) || /^#{1,6}\s/.test(ln) || /^\s{0,3}>/.test(ln) || LIST_RE.test(ln) || (ln.includes("|") && i + 1 < L.length && SEP_RE.test(L[i + 1])) || TMETA_RE.test(ln);
+    return /^\s*(`{3,}|~{3,})/.test(ln) || /^\s*\$\$/.test(ln) || /^:{3,}\s*[a-z]+\s*$/i.test(ln) || /^\s*<details\b/i.test(ln) || /^\s{0,3}(?:-{3,}|\*{3,}|_{3,}|\*\s\*\s\*)\s*$/.test(ln) || /^#{1,6}\s/.test(ln) || /^\s{0,3}>/.test(ln) || LIST_RE.test(ln) || (ln.includes("|") && i + 1 < L.length && SEP_RE.test(L[i + 1])) || TMETA_RE.test(ln);
   }
   const splitRow = r => { let x = r.trim(); if (x.startsWith("|")) x = x.slice(1); if (x.endsWith("|") && !x.endsWith("\\|")) x = x.slice(0, -1); return x.split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|")); };
   function stripMeta(text) { // trailing block id, trailing alignment comment and leading direction mark
@@ -394,6 +394,7 @@
         for (; j < b; j++) { if (/^\s*<details\b/i.test(L[j])) depth++; else if (/^\s*<\/details>\s*$/i.test(L[j])) { if (depth) depth--; else break; } }
         push(toggleBlk(open, summary, parseLines(L, start, Math.min(j, b))), Math.min(j + 1, b)); continue;
       }
+      if (/^\s{0,3}\*\s\*\s\*\s*$/.test(ln)) { push({ t: "hr", dots: true }, i + 1); continue; }
       if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln)) { push({ t: "hr" }, i + 1); continue; }
       if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); push({ t: "h", level: m[1].length, text: x.text, bid: x.bid, dir: x.dir, align: x.align }, i + 1); continue; }
       const tmeta = TMETA_RE.exec(ln); const h0 = tmeta && i + 2 < b && L[i + 1].includes("|") && SEP_RE.test(L[i + 2]) ? i + 1 : i;
@@ -497,7 +498,7 @@
       switch (b.t) {
         case "p": return `<p${dirAttr(b.dir, mode === "edit")}${alAttr(b.align)}${bidAttr(b.bid)}>${inl(b.text, mode) || (mode === "edit" ? "<br>" : "")}</p>`;
         case "h": return `<h${b.level}${dirAttr(b.dir)}${alAttr(b.align)}${bidAttr(b.bid)}>${inl(b.text, mode)}</h${b.level}>`;
-        case "hr": return "<hr>";
+        case "hr": return b.dots ? '<hr class="afe-dots">' : "<hr>";
         case "list": return itemsHTML(b.items, mode);
         case "quote": return `<blockquote>${blocksHTML(b.blocks, mode) || (mode === "edit" ? emptyP() : "")}</blockquote>`;
         case "callout": return `<div class="afe-callout" data-kind="${E(b.kind)}" data-emoji="${E(b.emoji)}"><span class="afe-co-ic"${mode === "edit" ? ` contenteditable="false" data-afe-cmd="co-menu" role="button" tabindex="-1" aria-label="${E(IT("calloutIcon", "Callout icon and colour"))}"` : ""}>${E(b.emoji)}</span><div class="afe-co-body">${blocksHTML(b.blocks, mode) || (mode === "edit" ? emptyP() : "")}</div></div>`;
@@ -626,7 +627,7 @@
       else if (tag === "UL" || tag === "OL") { const t = listMd(n, 0); if (t.trim()) out.push(t); }
       else if (tag === "BLOCKQUOTE") { const inner = blocksMd(n).join("\n\n"); if (inner.trim()) out.push(inner.split("\n").map(l => (l ? "> " + l : ">")).join("\n")); }
       else if (tag === "PRE") { const txt = textOf(n).replace(/\n$/, ""); out.push("```\n" + txt + "\n```"); }
-      else if (tag === "HR") out.push("---");
+      else if (tag === "HR") out.push(n.classList.contains("afe-dots") ? "* * *" : "---");
       else if (tag === "TABLE") {
         const trs = $all("tr", n); if (!trs.length) return; const hasHead = !!n.querySelector("thead th, tr:first-child th") && !n.classList.contains("afe-nohead");
         const rows = trs.map(r => [...r.children].map(cellMd)); const w = Math.max(...rows.map(r => r.length));
@@ -882,7 +883,7 @@
     if (mod(e) && !e.shiftKey && (k === "b" || k === "i")) { stop(); exec(st, k === "b" ? "bold" : "italic"); return; }
     if (e.altKey && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { stop(); moveBlock(st, curBlock(st), e.key === "ArrowUp" ? -1 : 1); return; }
     if (mod(e) && e.altKey) { /* fallthrough */ }
-    if ((e.ctrlKey || e.metaKey) && e.altKey && /^[0-3]$/.test(e.key)) { stop(); turnInto(st, e.key === "0" ? "p" : "h" + e.key); return; }
+    if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && /^[0-9]$/.test(e.key)) { stop(); const k = DIGIT_TURN[+e.key]; if (k === "callout") { const b = curBlock(st); if (b && b.classList && b.classList.contains("afe-callout")) return; turnInto(st, "callout"); } else turnInto(st, k); return; }
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (e.defaultPrevented) { e.stopPropagation(); return; } // table cells: js/wave5-big.js moves between cells
       stop(); tab(st, e.shiftKey); return;
@@ -1031,7 +1032,7 @@
     const node = r.startContainer; if (node.nodeType !== 3) return false;
     const line = lineEl(st.ed, node); if (!line || line.closest("pre")) return false;
     const before = textBefore(line, r);
-    const blockRules = [[/^# $/, "h1"], [/^## $/, "h2"], [/^### $/, "h3"], [/^[-*+] $/, "ul"], [/^1[.)] $/, "ol"], [/^> $/, "quote"], [/^" $/, "quote"], [/^\[ ?\] $/, "todo"], [/^\[[xX]\] $/, "todox"], [/^>> $/, "toggle"], [/^-{3,} $/, "hr"], [/^```([\w+#.-]*) $/, "code"], [/^\$\$ $/, "math"]];
+    const blockRules = [[/^# $/, "h1"], [/^## $/, "h2"], [/^### $/, "h3"], [/^#### $/, "h4"], [/^##### $/, "h5"], [/^###### $/, "h6"], [/^\*\*\* $/, "dots"], [/^[-*+] $/, "ul"], [/^1[.)] $/, "ol"], [/^> $/, "quote"], [/^" $/, "quote"], [/^\[ ?\] $/, "todo"], [/^\[[xX]\] $/, "todox"], [/^>> $/, "toggle"], [/^-{3,} $/, "hr"], [/^```([\w+#.-]*) $/, "code"], [/^\$\$ $/, "math"]];
     for (const [re, kind] of blockRules) {
       const m = re.exec(before); if (!m) continue;
       if (line.tagName === "LI" && !/todo/.test(kind)) continue;
@@ -1039,7 +1040,7 @@
       const del = document.createRange(); del.setStart(line, 0); del.setEnd(r.startContainer, r.startOffset); del.deleteContents();
       if (!line.textContent && !line.querySelector("br,img,.afe-atom")) line.appendChild(document.createElement("br"));
       placeCaret(line);
-      if (kind === "hr") { const hr = document.createElement("hr"); line.before(hr); if (isEmptyLine(line)) { /* keep the paragraph for typing */ } }
+      if (kind === "hr" || kind === "dots") { const hr = document.createElement("hr"); if (kind === "dots") hr.className = "afe-dots"; line.before(hr); if (isEmptyLine(line)) { /* keep the paragraph for typing */ } commit(st, true); }
       else if (kind === "code") insertCode(st, m[1], line);
       else if (kind === "math") insertMath(st);
       else if (kind === "todox") { turnInto(st, "todo"); const li = lineEl(st.ed, getSelection().anchorNode); const cb = li && li.querySelector("input"); if (cb) cb.checked = true; }
@@ -1068,7 +1069,8 @@
   }
 
   /* ---------- block conversion ("Turn into") ---------- */
-  const TURN = [["p", "Text"], ["h1", "Heading 1"], ["h2", "Heading 2"], ["h3", "Heading 3"], ["ul", "Bulleted list"], ["ol", "Numbered list"], ["todo", "To-do list"], ["toggle", "Toggle list"], ["quote", "Quote"], ["callout", "Callout"], ["code", "Code block"]];
+  const DIGIT_TURN = ["p", "h1", "h2", "h3", "quote", "callout", "todo", "ul", "ol", "toggle"]; // Ctrl+Alt+0 … 9
+  const TURN = [["p", "Text"], ["h1", "Heading 1"], ["h2", "Heading 2"], ["h3", "Heading 3"], ["h4", "Heading 4"], ["h5", "Heading 5"], ["h6", "Heading 6"], ["ul", "Bulleted list"], ["ol", "Numbered list"], ["todo", "To-do list"], ["toggle", "Toggle list"], ["quote", "Quote"], ["callout", "Callout"], ["code", "Code block"]];
   const turnLabel = k => IT("slash." + (k === "p" ? "text" : k), (TURN.find(x => x[0] === k) || [k, k])[1]);
   function inlineOf(el) { // inline content nodes of a line element (no checkbox, no nested lists)
     const frag = document.createDocumentFragment();
@@ -1104,6 +1106,9 @@
       placeAt(st, el, off); commit(st, true); return;
     }
     if (line.tagName === "BLOCKQUOTE" && line.querySelector("p")) unit = line;
+    const par = line.parentElement; // the only paragraph of a quote or callout: the whole box changes (Ctrl+Alt+0 after Ctrl+Alt+4)
+    if (line.tagName === "P" && par && par.parentElement === st.ed && par.tagName === "BLOCKQUOTE" && par.children.length === 1) unit = par;
+    if (line.tagName === "P" && par && par.classList.contains("afe-co-body") && par.children.length === 1 && par.parentElement.parentElement === st.ed) unit = par.parentElement;
     const el = buildBlock(kind, content); keepMeta(line, el);
     unit.replaceWith(el); placeAt(st, el, off); commit(st, true);
   }
@@ -1167,6 +1172,7 @@
   function insertMath(st) { const el = insertBlock(st, blocksHTML([{ t: "math", tex: "" }], "edit")); openMathEdit(st, el); }
   const BLOCK_SNIPPET = {
     divider: () => "<hr>",
+    dots: () => '<hr class="afe-dots">',
     callout: () => blocksHTML([{ t: "callout", kind: "note", emoji: CALLOUTS.note, blocks: [] }], "edit"),
     toggle: () => blocksHTML([{ t: "toggle", open: true, level: 0, summary: "", blocks: [] }], "edit"),
     toggleh1: () => blocksHTML([{ t: "toggle", open: true, level: 1, summary: "", blocks: [] }], "edit"),
@@ -1185,6 +1191,9 @@
     ["h1", "Heading 1", "title big h1 #", "H1", st => turnInto(st, "h1")],
     ["h2", "Heading 2", "subtitle h2 ##", "H2", st => turnInto(st, "h2")],
     ["h3", "Heading 3", "h3 ###", "H3", st => turnInto(st, "h3")],
+    ["h4", "Heading 4", "h4 #### other headings small", "H4", st => turnInto(st, "h4")],
+    ["h5", "Heading 5", "h5 ##### other headings small", "H5", st => turnInto(st, "h5")],
+    ["h6", "Heading 6", "h6 ###### other headings small", "H6", st => turnInto(st, "h6")],
     ["ul", "Bulleted list", "bullet unordered list -", "•", st => turnInto(st, "ul")],
     ["ol", "Numbered list", "number ordered list 1.", "1.", st => turnInto(st, "ol")],
     ["todo", "To-do list", "checkbox task check todo []", "☐", st => turnInto(st, "todo")],
@@ -1195,6 +1204,7 @@
     ["quote", "Quote", "blockquote citation \"", "❝", st => turnInto(st, "quote")],
     ["callout", "Callout", "note tip warning info box emoji", "💡", st => insertBlock(st, BLOCK_SNIPPET.callout(), FOCUS_OF.callout)],
     ["divider", "Divider", "line separator hr ---", "—", st => insertBlock(st, BLOCK_SNIPPET.divider())],
+    ["dots", "Dots divider", "dots separator asterisks *** divider", "•••", st => insertBlock(st, BLOCK_SNIPPET.dots())],
     ["code", "Code block", "snippet program ``` pre", "{ }", st => insertCode(st, "")],
     ["mermaid", "Mermaid diagram", "chart flowchart graph diagram", "⎔", st => insertCode(st, "mermaid")],
     ["math", "Math equation", "formula latex katex tex $$", "∑", st => insertMath(st)],
@@ -1957,6 +1967,8 @@
   .afe-ed.ux-rich{padding-left:44px}
   .afe-ed :is(p,h1,h2,h3,h4,h5,h6,li,summary,blockquote,td,th),.md-notes :is(p,h1,h2,h3,li,blockquote){unicode-bidi:plaintext}
   .afe-ed p{margin:0 0 6px} .afe-ed hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+  .afe-ed h4,.md-notes h4{font-size:1em;margin:8px 0 4px} .afe-ed h5,.md-notes h5{font-size:.92em;margin:8px 0 4px} .afe-ed h6,.md-notes h6{font-size:.85em;margin:8px 0 4px;color:var(--muted)}
+  hr.afe-dots{border:0!important;text-align:center;height:auto;margin:14px 0;overflow:visible} hr.afe-dots::after{content:"•  •  •";color:var(--muted);letter-spacing:.3em;font-size:14px}
   .afe-ed ul,.afe-ed ul:has(> li > input[type=checkbox]){padding-left:22px} .afe-ed ol,.afe-ed ol:has(> li > input[type=checkbox]){padding-left:26px} .afe-ed li.ux-task{list-style:none;margin-left:-18px} .afe-ed li.ux-task > input{margin-right:6px;accent-color:var(--accent)}
   .afe-ed li.ux-task > input:checked ~ *, .afe-ed li.ux-task:has(> input:checked){color:var(--muted)}
   .afe-ed li.ux-task:has(> input:checked){text-decoration:line-through}

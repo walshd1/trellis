@@ -158,7 +158,7 @@ const AppflowyPages = (() => {
   }
   const blockToken = s => (s.t === "page" ? `[[page:${s.id}${s.label ? "|" + cleanLabel(s.label) : ""}]]` : s.t === "view" ? `[[view:${s.ok}:${s.oid}:${s.vid}]]` : s.t === "toc" ? "[[toc]]" : s.md);
   const joinSegs = segs => segs.map(s => (s.t === "text" ? String(s.md || "").replace(/^\n+|\n+$/g, "") : blockToken(s))).filter(x => x && x.trim()).join("\n\n");
-  const headingsOf = body => segments(body).filter(s => s.t === "text").flatMap(s => { let code = false; return s.md.split("\n").filter(l => { if (/^\s*```/.test(l)) code = !code; return !code; }).map(l => /^(#{1,3})\s+(.+)$/.exec(l)).filter(Boolean).map(m => ({ level: m[1].length, text: m[2].replace(/[*_`~]|\[\[page:[^|\]]*\|?|\]\]/g, "").trim() })); });
+  const headingsOf = body => segments(body).filter(s => s.t === "text").flatMap(s => { let code = false; return s.md.split("\n").filter(l => { if (/^\s*```/.test(l)) code = !code; return !code; }).map(l => /^(#{1,6})\s+(.+)$/.exec(l)).filter(Boolean).map(m => ({ level: m[1].length, text: m[2].replace(/[*_`~]|\[\[page:[^|\]]*\|?|\]\]/g, "").trim() })); });
   const plain = md => String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(MENTION_RE, (m, id, l) => l || (get(id) ? titleOf(get(id)) : "")).replace(/\[\[(view:[^\]]+|toc)\]\]/g, "").replace(/[#>*_`~]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "");
 
   /* ======================================================================
@@ -435,7 +435,7 @@ const AppflowyPages = (() => {
   ACT["afp-toc"] = (el, e, c) => { const p = get(c.v); if (!p || p.locked) return; if (/\[\[toc\]\]/.test(p.body || "")) { toast(IT("tocHas", "This page already has an outline.")); return; } update(p.id, { body: "[[toc]]\n\n" + (p.body || "") }); delete docSegs[p.id]; };
   ACT["afp-toc-go"] = (el, e, c) => {
     const doc = el.closest(".afp-doc"); if (!doc) return;
-    const hs = $qa(".afp-seg h1, .afp-seg h2, .afp-seg h3", doc); const h = hs[+c.v]; if (h && h.scrollIntoView) { h.scrollIntoView({ behavior: "smooth", block: "start" }); h.classList.add("afp-flash"); setTimeout(() => h.classList.remove("afp-flash"), 1200); }
+    const hs = $qa(".afp-seg h1, .afp-seg h2, .afp-seg h3, .afp-seg h4, .afp-seg h5, .afp-seg h6", doc); const h = hs[+c.v]; if (h && h.scrollIntoView) { h.scrollIntoView({ behavior: "smooth", block: "start" }); h.classList.add("afp-flash"); setTimeout(() => h.classList.remove("afp-flash"), 1200); }
   };
   ACT["afp-block-del"] = (el, e, c) => { const key = el.dataset.doc; const i = +c.v; setBlocks(key, segs => { if (segs[i] && segs[i].t !== "text") segs.splice(i, 1); }); };
   ACT["afp-embed-view"] = (el) => { const key = el.dataset.doc; const i = +el.dataset.v; setBlocks(key, segs => { if (segs[i] && segs[i].t === "view") segs[i].vid = el.value; }); };
@@ -955,7 +955,7 @@ const AppflowyPages = (() => {
   .afp-toc summary{cursor:pointer;font-weight:600;display:flex;align-items:center;gap:6px}
   .afp-toc ol{list-style:none;margin:6px 0 0;padding:0}
   .afp-toc .afp-bdel{position:absolute;right:6px;top:6px}
-  .afp-toc-l2{padding-left:16px} .afp-toc-l3{padding-left:32px}
+  .afp-toc-l2{padding-left:16px} .afp-toc-l3{padding-left:32px} .afp-toc-l4{padding-left:44px} .afp-toc-l5{padding-left:56px} .afp-toc-l6{padding-left:68px}
   .afp-toc-go{color:var(--accent);text-align:left;padding:2px 0}
   .afp-flash{background:var(--accent-soft);transition:background .3s}
   .afp-embed{padding:0;overflow:hidden;min-width:0}
