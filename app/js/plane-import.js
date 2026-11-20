@@ -244,6 +244,9 @@ const PLI = (() => {
   .pli-tb td{padding:3px 6px}
   .pli-entry{margin:10px 0;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
   .pli-map{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+  .pli-pr .pl-2col{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px}
+  .pli-pr .pl-2col .ctl{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+  .plt-type input.ctl{max-width:100%}
   .pli-merged{border-color:#8b5cf6}
   .pli-closed{opacity:.7}
   `);

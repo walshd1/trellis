@@ -140,7 +140,7 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
 
   /* ---------- 5. Keyboard presets ---------- */
   await ev(() => go("settings/keyboard")); await wait();
-  ok(await ev(() => [...$('#viewBody select[data-k="keyPreset"]').options].map(o => o.value).join() === "standard,vim,emacs,todoist,things,superprod,vikunja,mstodo"), "Settings → Keyboard offers Todoist, Things, Super Productivity, Vikunja and Microsoft To Do (js/ui-extra.js) presets");
+  ok(await ev(() => [...$('#viewBody select[data-k="keyPreset"]').options].map(o => o.value).join() === "standard,vim,emacs,todoist,things,superprod,vikunja,plane,mstodo"), "Settings → Keyboard offers Todoist, Things, Super Productivity, Vikunja, Plane and Microsoft To Do (js/ui-extra.js) presets");
   await p.selectOption('#viewBody select[data-k="keyPreset"]', "todoist"); await wait();
   ok(await ev(() => S.settings.keyPreset === "todoist"), "choosing a preset saves it");
   await ev(() => go("inbox")); await wait(); await blur();

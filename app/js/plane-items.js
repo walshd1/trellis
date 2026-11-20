@@ -176,6 +176,7 @@ const PLW = (() => {
   .plw-draft{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
   .plw-draft input[name=text]{flex:1 1 240px;min-width:0}
   .plw-qadraft{flex:0 0 auto}
+  .qa:has(#qa:placeholder-shown) .plw-qadraft{display:none} /* only while there is something to keep: the empty bar keeps its full width */
   `);
   return H;
 })();
