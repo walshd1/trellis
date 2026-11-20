@@ -129,6 +129,10 @@
   const URL_ATTRS = ["href", "xlink:href", "src", "action", "formaction", "data", "poster", "background", "srcdoc"];
   const SEL = EVENTS.map(e => `[${e}]`).concat(["[*|href]", "[src]", "[action]", "[formaction]", "[data]", "[poster]", "[background]", "[srcdoc]", "iframe", "frame", "object", "embed", "base", "meta[http-equiv]", "link[rel~=import]"]).join(",");
   const inPlugin = el => !!(el.closest && el.closest("#oxPluginHost"));
+  /* Embeds (js/docs-embeds.js): an iframe the app made after a click, which a checker registered here vouches for (an https
+     address of an allow-listed player, sandboxed without allow-same-origin). Every other iframe is still removed. */
+  W.frameOk = W.frameOk || [];
+  const vouched = el => W.frameOk.some(f => { try { return f(el) === true; } catch (e) { return false; } });
   const stats = W.stats = { scrubbed: 0, removed: 0 };
   // The one script URL the app makes on purpose: the "add to Trellis" bookmarklet in Settings (js/ui-sp-vik.js), recognised by
   // its class and its exact prefix for this page's address.
@@ -137,6 +141,7 @@
     if (inPlugin(el)) return;
     const bm = ownBookmarklet(el);
     const tag = el.tagName ? el.tagName.toUpperCase() : "";
+    if (tag === "IFRAME" && vouched(el)) return;
     if (tag === "IFRAME" || tag === "FRAME" || tag === "BASE" || (tag === "META" && el.hasAttribute("http-equiv")) || (tag === "LINK" && /\bimport\b/i.test(el.getAttribute("rel") || ""))) { el.remove(); stats.removed++; return; }
     if ((tag === "OBJECT" || tag === "EMBED") && dangerousUrl(el.getAttribute("data") || el.getAttribute("src") || "")) { el.remove(); stats.removed++; return; }
     for (const a of [...el.attributes]) {

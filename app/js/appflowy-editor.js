@@ -28,6 +28,14 @@
      <!-- trellis:table widths=160,0,90 -->            line right before a pipe table: column widths in px, 0 = automatic
                                           (wave 9, js/wave9-ui.js; other Markdown tools hide the comment)
      | - [ ] a<br>- [x] b | - c<br>1. d | cell lines split by <br>: "- " bullet, "- [ ] "/"- [x] " to-do, "1. " numbered
+
+   REGISTRIES for other modules (docs wave, js/docs-*.js):
+     AFE.registerBlock({id, line?: RegExp, fence?: "lang", render(md, mode, match) → inner HTML})   a whole-line or whole-fence
+                                          block shown as a non-editable box (the editor keeps its Markdown in data-md)
+     AFE.registerPreview(lang, render(el, code, mode))   a rendered preview under a ```lang code block (like Mermaid)
+     AFE.registerKey(fn(st, e) → true when handled)      editor key handling before the built-in shortcuts
+     AFE.registerBlockLink(fn(st, blockId) → url | "")   the address "Copy link to block" copies
+     AFE.registerBlockMenu(fn(st, blockEl) → [{icon, label, run(st, blockEl)}])   extra block-menu items
 */
 (function () {
   "use strict";
@@ -53,6 +61,16 @@
     katexCss: "sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV",
     mermaid: "sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr"
   };
+
+  /* registries (see the header) */
+  const EXT_BLOCKS = []; const PREVIEWS = {}; const KEY_HOOKS = []; const LINK_HOOKS = []; const MENU_HOOKS = [];
+  const extLine = ln => { for (const x of EXT_BLOCKS) { if (!x.line) continue; const m = x.line.exec(ln); if (m) return { x, m }; } return null; };
+  const extFence = lang => EXT_BLOCKS.find(x => x.fence && x.fence === lang) || null;
+  function extHTML(b, mode) {
+    const x = EXT_BLOCKS.find(y => y.id === b.id); let inner = "";
+    try { inner = x ? x.render(b.md, mode, b.m || null) || "" : ""; } catch (e) { console.error(e); inner = `<span class="muted">${E(b.md)}</span>`; }
+    return `<div class="afe-ext afe-ext-${E(b.id)}" data-ext="${E(b.id)}"${mode === "edit" ? ` contenteditable="false" data-md="${E(b.md)}"` : ` data-src="${E(b.md)}"`}>${inner}</div>`;
+  }
 
   /* ======================================================================
      1. URL SAFETY AND ATTACHMENTS
@@ -348,6 +366,7 @@
       if ((m = /^\s*(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/.exec(ln))) {
         const f = m[1]; const close = new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$"); let j = i + 1; const body = [];
         while (j < b && !close.test(L[j])) body.push(L[j++]);
+        const fx = extFence((m[2] || "").toLowerCase()); if (fx) { push({ t: "ext", id: fx.id, md: L.slice(i, Math.min(j + 1, b)).join("\n") }, Math.min(j + 1, b)); continue; }
         push({ t: "code", lang: (m[2] || "").toLowerCase(), text: body.join("\n") }, Math.min(j + 1, b)); continue;
       }
       if ((m = /^\s*\$\$(.*?)\$\$\s*$/.exec(ln)) && m[1].trim()) { push({ t: "math", tex: m[1].trim() }, i + 1); continue; }
@@ -397,6 +416,7 @@
         push({ t: "quote", blocks: parse(body.join("\n")) }, j); continue;
       }
       if (LIST_RE.test(ln)) { const r = parseList(L, i, b); push(r.block, r.next); continue; }
+      { const xl = extLine(ln); if (xl) { push({ t: "ext", id: xl.x.id, md: ln.trim(), m: xl.m }, i + 1); continue; } }
       if ((m = EMBED_RE.exec(ln))) { push({ t: "embed", kind: m[3], name: m[1], src: m[2] }, i + 1); continue; }
       if ((m = IMGLINE_RE.exec(ln)) && (m[1].includes("|") || m[3])) { const im = parseImgAlt(m[1]); push({ t: "img", cap: im.cap || m[3] || "", w: im.w, align: im.align, src: m[2] }, i + 1); continue; }
       const para = [ln]; let j = i + 1; while (j < b && L[j].trim() && !isStart(L, j)) para.push(L[j++]);
@@ -485,7 +505,7 @@
         case "code": {
           const lang = LANG_ALIAS[b.lang] || b.lang;
           const pre = `<pre spellcheck="false"><code${lang ? ` class="language-${E(lang)}"` : ""}>${highlight(b.text, lang)}${mode === "edit" && !b.text ? "<br>" : ""}</code></pre>`;
-          return `<div class="afe-code" data-lang="${E(b.lang)}">${mode === "edit" ? codeBar(lang) : `<div class="afe-code-bar"><span class="afe-code-l">${E(b.lang || IT("plainText", "Plain text"))}</span><button type="button" class="afe-code-copy">${E(IT("copy", "Copy"))}</button></div>`}${pre}${lang === "mermaid" ? `<div class="afe-mermaid"${mode === "edit" ? ' contenteditable="false"' : ""} data-src="${E(b.text)}"></div>` : ""}</div>`;
+          return `<div class="afe-code" data-lang="${E(b.lang)}">${mode === "edit" ? codeBar(lang) : `<div class="afe-code-bar"><span class="afe-code-l">${E(b.lang || IT("plainText", "Plain text"))}</span><button type="button" class="afe-code-copy">${E(IT("copy", "Copy"))}</button></div>`}${pre}${lang === "mermaid" ? `<div class="afe-mermaid"${mode === "edit" ? ' contenteditable="false"' : ""} data-src="${E(b.text)}"></div>` : PREVIEWS[lang] ? `<div class="afe-pv afe-ui-pv" data-pv="${E(lang)}"${mode === "edit" ? ' contenteditable="false"' : ""} data-src="${E(b.text)}"></div>` : ""}</div>`;
         }
         case "math": return `<div class="afe-math" data-tex="${E(b.tex)}"${mode === "edit" ? ` contenteditable="false" data-afe-cmd="math-edit" tabindex="-1" title="${E(IT("mathEdit", "Click to edit the formula"))}"` : ""}>${mathHTML(b.tex, true)}</div>`;
         case "table": {
@@ -497,6 +517,7 @@
         case "img": return figHTML(b, mode);
         case "gallery": return galleryHTML(b, mode);
         case "embed": return embedHTML(b, mode);
+        case "ext": return extHTML(b, mode);
         case "cols": return `<div class="afe-cols" data-n="${b.cols.length}">${b.cols.map(c => `<div class="afe-col">${blocksHTML(c, mode) || (mode === "edit" ? emptyP() : "")}</div>`).join("")}</div>`;
         case "column": return blocksHTML(b.blocks, mode);
         default: return "";
@@ -625,13 +646,14 @@
   /* ======================================================================
      8. MARKDOWN PREVIEW (wraps notesMarkdownHTML) AND THE OFFLINE FALLBACK RENDERER
      ====================================================================== */
-  const EXT_BLOCK = b => (b.t === "table" && (b.meta || [b.head].concat(b.rows).some(r => r.some(c => /<br\s*\/?>/i.test(c))))) || b.t === "callout" || b.t === "toggle" || b.t === "math" || b.t === "cols" || b.t === "gallery" || b.t === "embed" || b.t === "img" || (b.t === "code" && b.lang === "mermaid");
+  const EXT_BLOCK = b => (b.t === "table" && (b.meta || [b.head].concat(b.rows).some(r => r.some(c => /<br\s*\/?>/i.test(c))))) || b.t === "callout" || b.t === "toggle" || b.t === "math" || b.t === "cols" || b.t === "gallery" || b.t === "embed" || b.t === "img" || b.t === "ext" || (b.t === "code" && (b.lang === "mermaid" || !!PREVIEWS[b.lang]));
+  const hasExt = text => EXT_BLOCKS.some(x => (x.line && new RegExp(x.line.source, x.line.flags.replace("g", "") + "m").test(text)) || (x.fence && text.includes("```" + x.fence))) || Object.keys(PREVIEWS).some(l => text.includes("```" + l));
   function previewWrap(orig) {
     return function (src) {
       const text = String(src || "");
       let html;
       try {
-        if (/\[!|<details|\$\$|:::|<!--\s*trellis:table|\|[^\n]*<br|"(?:file|video|audio|pdf|card)"\)|```mermaid|!\[[^\]]*\|/i.test(text)) {
+        if (/\[!|<details|\$\$|:::|<!--\s*trellis:table|\|[^\n]*<br|"(?:file|video|audio|pdf|card)"\)|```mermaid|!\[[^\]]*\|/i.test(text) || hasExt(text)) {
           const L = text.replace(/\r\n?/g, "\n").split("\n"); const blocks = parseLines(L, 0, L.length); let parts = [], buf = [], last = 0;
           const flushBuf = () => { if (buf.length) { parts.push(orig.call(this, buf.join("\n"))); buf = []; } };
           blocks.forEach(b => {
@@ -663,7 +685,7 @@
   }
   /** Inline extensions and code decoration on rendered preview HTML (text nodes outside code/pre/links only). */
   function decorateView(html) {
-    if (!/==|\$|@date\(|@remind\(|<pre|title="mention"|&lt;u&gt;|afe-c-|afe-bg-/.test(html)) return html;
+    if (!/==|\$|@date\(|@remind\(|<pre|title="mention"|&lt;u&gt;|afe-c-|afe-bg-|afe-ext/.test(html)) return html;
     const tpl = document.createElement("template"); tpl.innerHTML = html; const root = tpl.content;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const nodes = []; let n;
     while ((n = walker.nextNode())) { if (n.parentElement && n.parentElement.closest("code,pre,a,script,style,.afe-math,.afe-atom,math,.katex")) continue; if (/==|\$|@date\(|@remind\(|<u>/.test(n.nodeValue)) nodes.push(n); }
@@ -675,6 +697,7 @@
     root.querySelectorAll("pre > code[class*='language-']").forEach(c => {
       const lang = (/language-([\w+#-]+)/.exec(c.className) || [])[1] || ""; if (c.querySelector("span")) return;
       if (lang === "mermaid") { const pre = c.parentElement; if (pre.nextElementSibling && pre.nextElementSibling.classList.contains("afe-mermaid")) return; const d = document.createElement("div"); d.className = "afe-mermaid"; d.dataset.src = c.textContent; pre.after(d); return; }
+      if (PREVIEWS[lang]) { const pre = c.parentElement; if (pre.nextElementSibling && pre.nextElementSibling.classList.contains("afe-pv")) return; const d = document.createElement("div"); d.className = "afe-pv"; d.dataset.pv = lang; d.dataset.src = c.textContent; pre.after(d); }
       c.innerHTML = highlight(c.textContent, lang);
     });
     return tpl.innerHTML;
@@ -801,12 +824,16 @@
     [...ed.childNodes].forEach(n => { if (n.nodeType === 3 && n.nodeValue.trim()) { const p = document.createElement("p"); p.dir = "auto"; n.replaceWith(p); p.appendChild(n); } });
     ed.querySelectorAll("li.ux-task").forEach(li => { if (!li.querySelector(":scope > input[type=checkbox]")) { const cb = document.createElement("input"); cb.type = "checkbox"; li.insertBefore(cb, li.firstChild); } });
     ed.querySelectorAll(":scope > div:not([class]):not([data-md])").forEach(d => { if (![...d.children].some(c => BLOCK_TAGS.test(c.tagName))) { const p = document.createElement("p"); p.dir = "auto"; while (d.firstChild) p.appendChild(d.firstChild); d.replaceWith(p); } });
-    ed.querySelectorAll("[style]").forEach(x => { if (!x.closest(".afe-fig, .afe-atom, .afe-mermaid, math, .katex, svg") && !(x.tagName === "TD" || x.tagName === "TH") && !x.dataset.w) x.removeAttribute("style"); });
+    ed.querySelectorAll("[style]").forEach(x => { if (!x.closest(".afe-fig, .afe-atom, .afe-mermaid, .afe-ext, .afe-pv, math, .katex, svg") && !(x.tagName === "TD" || x.tagName === "TH") && !x.dataset.w) x.removeAttribute("style"); });
     ed.querySelectorAll("span:not([class]):not([data-md])").forEach(sp => { if (!sp.attributes.length) sp.replaceWith(...sp.childNodes); });
     ed.querySelectorAll("font").forEach(f => f.replaceWith(...f.childNodes));
     const last = ed.lastElementChild; if (last && (last.contentEditable === "false" || /^(TABLE|HR|DETAILS)$/.test(last.tagName) || last.classList.contains("afe-code") || last.classList.contains("afe-callout") || last.classList.contains("afe-cols"))) ed.insertAdjacentHTML("beforeend", emptyP());
   }
+  function runPreviews(root, mode) {
+    $all(".afe-pv", root).forEach(el => { const fn = PREVIEWS[el.dataset.pv]; if (!fn) return; const code = el.parentElement && $1("pre", el.parentElement); const src = code && mode === "edit" ? textOf(code) : el.dataset.src || ""; if (el.dataset.done === src) return; el.dataset.done = src; try { fn(el, src, mode); } catch (e) { console.error(e); } });
+  }
   function afterRender(st) {
+    runPreviews(st.ed, "edit");
     $all(".afe-mermaid", st.ed).forEach(m => { const code = m.parentElement && $1("pre", m.parentElement); const src = code ? textOf(code) : m.dataset.src; if (m.dataset.done === src) return; m.dataset.done = src; renderMermaid(m, src); });
     if (st.ed.querySelector(".afe-math, .afe-imath") && !window.katex) wantKatex();
   }
@@ -842,6 +869,7 @@
     if (st.opts.readOnly) return;
     const k = (e.key || "").toLowerCase();
     if (st.menu && menuKey(st, e)) return;
+    for (const f of KEY_HOOKS) { try { if (f(st, e)) return; } catch (x) { console.error(x); } }
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
     if (mod(e) && k === "z") { stop(); undo(st, e.shiftKey); return; }
     if (mod(e) && k === "y") { stop(); undo(st, true); return; }
@@ -1624,11 +1652,15 @@
     items.push({ icon: "⧉", label: IT("duplicate", "Duplicate"), v: "dup" }, { icon: "🗑", label: IT("delete", "Delete"), v: "del" }, { icon: "🔗", label: IT("copyLink", "Copy link to block"), v: "link" }, { icon: "↑", label: IT("moveUp", "Move up"), v: "up" }, { icon: "↓", label: IT("moveDown", "Move down"), v: "down" });
     if (textual) { items.push({ icon: "A", label: IT("colors", "Colours") + "…", v: "color" }); [["auto", "Text direction: automatic"], ["ltr", "Text direction: left to right"], ["rtl", "Text direction: right to left"]].forEach(([d, l]) => items.push({ icon: d === "rtl" ? "⇠" : d === "ltr" ? "⇢" : "⇄", label: IT("dir." + d, l), v: "dir:" + d })); }
     if (/^(P|H[1-6])$/.test(blk.tagName)) [["left", "Align left", "⇤"], ["center", "Align centre", "↔"], ["right", "Align right", "⇥"]].forEach(([a, l, icon]) => items.push({ icon, label: IT("balign." + a, l), v: "align:" + a }));
+    const extra = []; MENU_HOOKS.forEach(f => { try { (f(st, blk) || []).forEach(x => { if (x && x.label && x.run instanceof Function) extra.push(x); }); } catch (e) { console.error(e); } });
+    extra.forEach((x, k) => items.push({ icon: x.icon || "•", label: x.label, v: "ext:" + k }));
+    st.menuExtra = extra;
     const m = openMenu(st, "block", items, { label: IT("blockMenu", "Block menu"), onPick: it => blockAction(st, blk, it.v) });
     posIn(st, m.el, (st.hb || blk).getBoundingClientRect()); m.el.classList.add("afe-block-menu");
   }
   function blockAction(st, blk, v) {
     if (!blk.isConnected) return;
+    if (v.startsWith("ext:")) { const x = (st.menuExtra || [])[+v.slice(4)]; if (x) x.run(st, blk); return; }
     if (v.startsWith("turn:")) { const k = v.slice(5); const line = /^(UL|OL)$/.test(blk.tagName) ? blk.querySelector("li") : blk.tagName === "DETAILS" ? $1("summary", blk) : blk.classList.contains("afe-callout") ? $1(".afe-co-body > p", blk) || blk : blk.tagName === "BLOCKQUOTE" ? blk : blk; if (blk.classList.contains("afe-callout") && line !== blk) { const p = line; blk.replaceWith(p); turnEl(st, p, k); return; } turnEl(st, line, k); return; }
     if (v === "dup") { const c = blk.cloneNode(true); c.querySelectorAll("[data-bid]").forEach(x => x.removeAttribute("data-bid")); c.removeAttribute("data-bid"); blk.after(c); afterRender(st); commit(st, true); return; }
     if (v === "del") { const n = blk.nextElementSibling || blk.previousElementSibling; blk.remove(); normalize(st); if (n && n.isConnected) placeCaret(n, true); commit(st, true); if (st.hb) st.hb.hidden = true; return; }
@@ -1636,7 +1668,8 @@
     if (v === "link") {
       const target = /^(UL|OL)$/.test(blk.tagName) ? blk.querySelector("li") : blk;
       if (!target.dataset.bid) { target.dataset.bid = newBid(); commit(st, true); }
-      const link = st.opts.blockLink ? st.opts.blockLink(target.dataset.bid) : st.opts.task ? blockLink(st.opts.task, target.dataset.bid) : "#^" + target.dataset.bid;
+      const hooked = LINK_HOOKS.map(f => { try { return f(st, target.dataset.bid); } catch (e) { return ""; } }).find(Boolean);
+      const link = st.opts.blockLink ? st.opts.blockLink(target.dataset.bid) : st.opts.task ? blockLink(st.opts.task, target.dataset.bid) : hooked || "#^" + target.dataset.bid;
       copyOut(link, IT("linkCopied", "Link to block copied")); return;
     }
     if (v === "color") { const r = document.createRange(); r.selectNodeContents(blk.tagName === "DETAILS" ? $1(".afe-sum", blk) : blk); const s = getSelection(); s.removeAllRanges(); s.addRange(r); floatCmd(st, "color", st.hb || blk); return; }
@@ -1884,7 +1917,17 @@
     registerSlash: item => { if (item && item.id && typeof item.run === "function" && !EXTRA_SLASH.some(x => x.id === item.id)) EXTRA_SLASH.push(item); },
     insertHTML: (st, html) => insertBlock(st, html), state: el => STATES.get(el), CDN, noCdn: false, COLORS,
     /** Record an outside DOM change (undo step + save), e.g. table column resize / row drag in js/wave9-ui.js. */
-    commit: st => { if (st && st.ed) { normalize(st); commit(st, true); } }
+    commit: st => { if (st && st.ed) { normalize(st); commit(st, true); } },
+    /* registries (header "REGISTRIES"); a registered fence or line block re-renders editors mounted after it */
+    registerBlock: x => { if (x && x.id && x.render instanceof Function && (x.line || x.fence) && !EXT_BLOCKS.some(y => y.id === x.id)) EXT_BLOCKS.push(x); },
+    registerPreview: (lang, fn) => { if (lang && fn instanceof Function) { PREVIEWS[lang] = fn; if (!LANGS.includes(lang)) LANGS.push(lang); } },
+    registerKey: fn => { if (fn instanceof Function) KEY_HOOKS.push(fn); },
+    registerBlockLink: fn => { if (fn instanceof Function) LINK_HOOKS.push(fn); },
+    registerBlockMenu: fn => { if (fn instanceof Function) MENU_HOOKS.push(fn); },
+    runPreviews: root => runPreviews(root || document, "view"),
+    /** Undo-able replacement of a top-level block element by Markdown (blocks of the same editor). */
+    replaceBlock: (st, el, md) => { const t = document.createElement("template"); t.innerHTML = mdToHtml(md); const nodes = [...t.content.childNodes]; el.replaceWith(...nodes); afterRender(st); normalize(st); commit(st, true); return nodes; },
+    blockMd: el => { const d = document.createElement("div"); d.appendChild(el.cloneNode(true)); return htmlToMd(d); }
   };
   if (typeof renderDrawer === "function") {
     const rd0 = renderDrawer;
@@ -1899,10 +1942,10 @@
   if (typeof notesMarkdownHTML === "function") { const o = notesMarkdownHTML; notesMarkdownHTML = previewWrap(o); } // eslint-disable-line no-global-assign
   if (typeof mdFallback === "function") mdFallback = fallbackRender; // eslint-disable-line no-global-assign
   /* After any preview render: diagrams, math and copy buttons */
-  const decoratePreviews = () => { $all(".md-notes .afe-mermaid:not([data-state])").forEach(m => { if (m.closest("[data-afe][contenteditable=true]")) return; m.dataset.state = "loading"; renderMermaid(m, m.dataset.src || ""); }); };
+  const decoratePreviews = () => { $all(".md-notes .afe-mermaid:not([data-state])").forEach(m => { if (m.closest("[data-afe][contenteditable=true]")) return; m.dataset.state = "loading"; renderMermaid(m, m.dataset.src || ""); }); $all(".afe-pv:not([data-done]), .afe-pv[data-done]").forEach(el => { if (el.closest("[data-afe][contenteditable=true]")) return; const fn = PREVIEWS[el.dataset.pv]; const src = el.dataset.src || ""; if (!fn || el.dataset.done === src) return; el.dataset.done = src; try { fn(el, src, "view"); } catch (e) { console.error(e); } }); };
   if (typeof AFTER !== "undefined") AFTER.push(() => setTimeout(decoratePreviews, 0));
   let moQueued = false;
-  new MutationObserver(() => { if (moQueued) return; moQueued = true; requestAnimationFrame(() => { moQueued = false; if (document.querySelector(".md-notes .afe-mermaid:not([data-state])")) decoratePreviews(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(() => { if (moQueued) return; moQueued = true; requestAnimationFrame(() => { moQueued = false; if (document.querySelector(".md-notes .afe-mermaid:not([data-state]), .afe-pv:not([data-done])")) decoratePreviews(); }); }).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener("click", e => { const c = e.target.closest && e.target.closest(".md-notes .afe-code-copy, #d-notes-preview .afe-code-copy"); if (!c || c.closest("[data-afe][contenteditable=true]")) return; const pre = c.closest(".afe-code") && c.closest(".afe-code").querySelector("pre"); if (pre) copyOut(pre.textContent); });
   document.addEventListener("click", e => { const s = e.target.closest && e.target.closest(".afe-tw"); if (s && !s.closest("[data-afe][contenteditable=true]")) { const d = s.closest("details"); if (d) { e.preventDefault(); d.open = !d.open; } } });
 
