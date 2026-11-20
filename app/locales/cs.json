@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# zařízení} few {# zařízení} other {# zařízení}}",
   "sync.conflicts": "{count, plural, =0 {Žádné konflikty} one {Vyřešen # konflikt} few {Vyřešeny # konflikty} other {Vyřešeno # konfliktů}}",
   "sync.result": "Synchronizováno: přidáno {added}, aktualizováno {updated}, odebráno {removed}",
+  "sync.delta": "Jen změny: odesláno {sent}, ušetřeno {saved}",
   "sync.never": "V tomto zařízení zatím nesynchronizováno",
   "density.comfortable": "Pohodlné",
   "density.compact": "Kompaktní",

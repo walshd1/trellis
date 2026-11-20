@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {جهاز واحد} other {# أجهزة}}",
   "sync.conflicts": "{count, plural, =0 {لا تعارضات} one {حُلّ تعارض واحد} other {حُلّت # تعارضات}}",
   "sync.result": "تمت المزامنة: {added} مضافة، {updated} محدّثة، {removed} محذوفة",
+  "sync.delta": "التغييرات فقط: أُرسل {sent}، ووُفّر {saved}",
   "sync.never": "لم تتم المزامنة على هذا الجهاز بعد",
   "density.comfortable": "مريحة",
   "density.compact": "مضغوطة",

@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, other {# 台のデバイス}}",
   "sync.conflicts": "{count, plural, =0 {競合なし} other {# 件の競合を解決}}",
   "sync.result": "同期しました: 追加 {added}、更新 {updated}、削除 {removed}",
+  "sync.delta": "変更のみ: 送信 {sent}、節約 {saved}",
   "sync.never": "このデバイスではまだ同期していません",
   "density.comfortable": "ゆったり",
   "density.compact": "コンパクト",

@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# apparaat} other {# apparaten}}",
   "sync.conflicts": "{count, plural, =0 {Geen conflicten} one {# conflict opgelost} other {# conflicten opgelost}}",
   "sync.result": "Gesynchroniseerd: {added} toegevoegd, {updated} bijgewerkt, {removed} verwijderd",
+  "sync.delta": "Alleen wijzigingen: {sent} verzonden, {saved} bespaard",
   "sync.never": "Nog niet gesynchroniseerd op dit apparaat",
   "density.comfortable": "Comfortabel",
   "density.compact": "Compact",

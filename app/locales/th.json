@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, other {# อุปกรณ์}}",
   "sync.conflicts": "{count, plural, =0 {ไม่มีความขัดแย้ง} other {แก้ไขความขัดแย้ง # รายการ}}",
   "sync.result": "ซิงค์แล้ว: เพิ่ม {added} อัปเดต {updated} ลบ {removed}",
+  "sync.delta": "เฉพาะการเปลี่ยนแปลง: ส่ง {sent} ประหยัด {saved}",
   "sync.never": "ยังไม่ได้ซิงค์ในอุปกรณ์นี้",
   "density.comfortable": "สบายตา",
   "density.compact": "กะทัดรัด",

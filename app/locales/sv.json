@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# enhet} other {# enheter}}",
   "sync.conflicts": "{count, plural, =0 {Inga konflikter} one {# konflikt löst} other {# konflikter lösta}}",
   "sync.result": "Synkroniserat: {added} tillagda, {updated} uppdaterade, {removed} borttagna",
+  "sync.delta": "Bara ändringar: {sent} skickat, {saved} sparat",
   "sync.never": "Inte synkroniserat än på den här enheten",
   "density.comfortable": "Bekvämt",
   "density.compact": "Kompakt",

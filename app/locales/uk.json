@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# пристрій} few {# пристрої} many {# пристроїв} other {# пристрою}}",
   "sync.conflicts": "{count, plural, =0 {Конфліктів немає} one {Розв’язано # конфлікт} few {Розв’язано # конфлікти} many {Розв’язано # конфліктів} other {Розв’язано # конфлікту}}",
   "sync.result": "Синхронізовано: додано {added}, оновлено {updated}, вилучено {removed}",
+  "sync.delta": "Лише зміни: надіслано {sent}, заощаджено {saved}",
   "sync.never": "На цьому пристрої ще не синхронізовано",
   "density.comfortable": "Зручно",
   "density.compact": "Компактно",

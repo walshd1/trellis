@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, other {# 台设备}}",
   "sync.conflicts": "{count, plural, =0 {没有冲突} other {已解决 # 个冲突}}",
   "sync.result": "已同步：新增 {added}，更新 {updated}，移除 {removed}",
+  "sync.delta": "仅同步更改：发送 {sent}，节省 {saved}",
   "sync.never": "此设备尚未同步",
   "density.comfortable": "舒适",
   "density.compact": "紧凑",

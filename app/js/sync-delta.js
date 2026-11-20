@@ -110,7 +110,10 @@ const TrellisDeltaSync = (() => {
       const take = (k, coll, rec, merge) => {
         const cj = cur(k); const L = cj === undefined ? undefined : JSON.parse(cj);
         let m = merge && L ? SM.pickRecord(L, rec, coll) : rec;
-        if (coll === "tasks" && L) m = SM.withTime(m, L);
+        // tracked time: the copy here may count further than it was last saved (js/ui-sp.js ticks the live record and saves it
+        // every 10 s): withTime against the live record, as planApply does against the live state
+        const live = !view.has(k) && store.get ? store.get(coll, split(k)[1]) : null;
+        if (coll === "tasks" && (L || live)) m = SM.withTime(m, live && L && (Number(live.tsdAt) || 0) > (Number(L.tsdAt) || 0) ? live : L || live);
         if (J(m) !== J(rec)) later.add(k); // the server lacks this result: push it whole
         set(k, m);
       };
@@ -247,7 +250,7 @@ const TrellisDeltaSync = (() => {
             st.pend = { iv: batch.iv, cover }; saveEnc(st);
           }
         } else cover = st.pend && st.pend.iv === batch.iv ? st.pend.cover : null;
-        const body = { v: 1, enc: true, node: env.node, epoch: st.epoch, vector: st.vector, batch: batch || undefined };
+        const body = { v: 1, enc: true, node: env.node, device: env.device || undefined, epoch: st.epoch, vector: st.vector, batch: batch || undefined };
         let r;
         try { r = await env.request(body); }
         catch (e) {
@@ -308,12 +311,12 @@ const TrellisDeltaSync = (() => {
       if (d && d.epoch && plain(d.vector)) {
         st.epoch = d.epoch; st.vector = Object.assign({}, d.vector); if ((Number(st.vector[env.node]) || 0) < seq) st.vector[env.node] = seq;
         st.set = {}; SM.SYNC_KEYS.forEach(k => { if (settings.settings[k] !== undefined) st.set[k] = D.settingsSig(D.settingsPart(settings, k)); });
-        st.full = [];
-      } else { st.epoch = null; st.vector = {}; }
+        st.full = []; st.safe = {}; // confirmed by the next clean delta round
+      } else { st.epoch = null; st.vector = {}; st.safe = {}; }
       save(st);
       if (meta.get("deltaSnap", false)) meta.set("deltaSnap", false);
       await compactTo(seq);
-      return Object.assign({ mode: "snapshot", fallback: why, rounds: 0, pushed: 0, applied: 0, sent: 0, received: 0 }, res || {}, { result: r });
+      return Object.assign({ rounds: 0, pushed: 0, applied: 0, sent: 0, received: 0 }, res || {}, { mode: "snapshot", fallback: why, result: r });
     }
     async function compactTo(seq) {
       const es = await oplog.read(); let mark = "";
@@ -336,7 +339,10 @@ const TrellisDeltaSync = (() => {
       // entries the server has not acknowledged were dropped from the log (bounded): only a snapshot carries them
       if ((pending.length && pending[0].seq !== ack + 1) || (!pending.length && (Number(meta.get("oplogSeq", 0)) || 0) > ack) || (trunc && pending.length && trunc >= pending[0].id && pending[0].seq !== ack + 1)) return snapshotRun(st, "oplogTrunc");
       const out = { mode: "delta", rounds: 0, pushed: 0, applied: 0, settings: 0, sent: 0, received: 0 };
-      let full = new Set(st.full || []), want = new Set(), more = false;
+      // records a push carried whose answer was lost: the server may have merged them otherwise (its "merged" list is gone
+      // with the answer), so they are fetched whole and merged in the next round
+      // and records the last answer could not rebuild here (st.want: kept with the vector that passed them)
+      let full = new Set(st.full || []), want = new Set([...(st.inflight || []), ...(st.want || [])]), more = false;
       for (let round = 0; round < MAX_ROUNDS; round++) {
         st = load(); const a = acked(st);
         entries = await oplog.read(); pending = entries.filter(e => e.seq > a);
@@ -348,7 +354,10 @@ const TrellisDeltaSync = (() => {
         SM.SYNC_KEYS.forEach(k => { if (sn.settings[k] === undefined) return; const p = D.settingsPart(sn, k); if (st.set[k] !== D.settingsSig(p)) settings[k] = p; });
         const quiet = !chunk.length && !whole.length && !Object.keys(settings).length && !want.size;
         if (quiet && round > 0 && !more) break;
-        const body = { v: 1, node: env.node, epoch: st.epoch, vector: st.vector, entries: chunk, full: whole, settings, want: [...want].map(k => { const [coll, id] = split(k); return { coll, id }; }), digest: true };
+        // ack: the vector of this device's last clean round (everything applied, nothing left to fetch or push back): the
+        // server collects tombstones only behind every known device's ack, never behind an answer this device lost
+        const body = { v: 1, node: env.node, device: env.device || undefined, epoch: st.epoch, vector: st.vector, ack: st.safe || {}, entries: chunk, full: whole, settings, want: [...want].map(k => { const [coll, id] = split(k); return { coll, id }; }), digest: true };
+        st.inflight = [...new Set(chunk.flatMap(e => e.ops.map(op => keyOf(op.coll, op.id))).concat(whole.map(w => keyOf(w.coll, w.id))))]; save(st);
         let r;
         try { r = await env.request(body); }
         catch (e) {
@@ -369,16 +378,17 @@ const TrellisDeltaSync = (() => {
         out.applied += got.applied; out.settings += got.settings;
         got.later.forEach(k => full.add(k)); want = got.unresolved; more = !!res.more;
         st = load(); st.epoch = res.epoch; st.vector = Object.assign({}, res.vector);
+        if (!got.unresolved.size && !got.later.size && !full.size && !res.more) st.safe = Object.assign({}, res.vector);
         Object.keys(settings).forEach(k => { if (!res.mergedSettings || !res.mergedSettings[k]) st.set[k] = D.settingsSig(settings[k]); });
         Object.entries(res.mergedSettings || {}).forEach(([k, p]) => { st.set[k] = D.settingsSig(p); });
         Object.entries((res.entries || []).reduce((o, e) => Object.assign(o, e.st || {}), {})).forEach(([k, p]) => { const sn2 = (env.settings() || {})[k]; if (J(sn2) === J(p.v)) st.set[k] = D.settingsSig(p); });
-        st.full = [...full]; save(st);
+        st.full = [...full]; st.want = [...want]; st.inflight = []; save(st);
         await compactTo(acked(st));
         // nothing left: compare digests (divergence means a snapshot exchange)
         const left = (await oplog.read()).some(e => e.seq > acked(st));
         if (!left && !full.size && !want.size && !more && res.digest) {
           const ld = localDigest(); out.snapshotBytes = ld.bytes;
-          if (ld.digest !== res.digest) return snapshotRun(st, "digest", out);
+          if (ld.digest !== res.digest) { if (env.onDivergence) { try { await env.onDivergence(); } catch (e) { /* tests only */ } } return snapshotRun(st, "digest", out); }
           out.digest = ld.digest; break;
         }
       }

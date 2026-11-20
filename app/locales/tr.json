@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# cihaz} other {# cihaz}}",
   "sync.conflicts": "{count, plural, =0 {Çakışma yok} one {# çakışma çözüldü} other {# çakışma çözüldü}}",
   "sync.result": "Eşitlendi: {added} eklendi, {updated} güncellendi, {removed} kaldırıldı",
+  "sync.delta": "Yalnızca değişiklikler: {sent} gönderildi, {saved} tasarruf edildi",
   "sync.never": "Bu cihazda henüz eşitlenmedi",
   "density.comfortable": "Rahat",
   "density.compact": "Kompakt",

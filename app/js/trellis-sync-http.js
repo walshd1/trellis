@@ -62,7 +62,7 @@ const TrellisSyncHttp = (() => {
     }
 
     return {
-      kind: "self-hosted",
+      kind: "self-hosted", base,
       /** @returns {Promise<{snapshot:object, etag:string|null}>} */
       async pull() {
         const r = await request("GET", "/v1/data");

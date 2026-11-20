@@ -20,7 +20,7 @@ function device(h, node) {
     const e = { id: H(Date.now() + D.seq, node), at: Date.now(), node, seq: ++D.seq, ops: [op] }; D.log.push(e); return e;
   };
   D.purge = (coll, id, at) => { delete D.recs[coll + "/" + id]; const e = { id: H(Date.now() + D.seq, node), at, node, seq: ++D.seq, ops: [{ coll, id, kind: "purge", at }] }; D.log.push(e); return e; };
-  D.req = extra => Object.assign({ v: 1, node, epoch: D.epoch, vector: D.vector }, extra || {});
+  D.req = extra => Object.assign({ v: 1, node, epoch: D.epoch, vector: D.vector, ack: D.ack || {} }, extra || {});
   D.post = (body, opts = {}) => h.api("POST", "/v1/delta", Object.assign({ body }, opts));
   /** A delta round: push the unacknowledged entries, take what comes back (as js/sync-delta.js does). */
   D.sync = async (extra = {}) => {
@@ -34,6 +34,7 @@ function device(h, node) {
         if (d.act === "put" || d.act === "merge") D.recs[k] = d.rec; else if (d.act === "delete") delete D.recs[k]; else if (d.act === "unresolved") D.unresolved = (D.unresolved || []).concat(k);
       }
       for (const m of r.json.merged) { if (m.rec) D.recs[m.coll + "/" + m.id] = m.rec; else delete D.recs[m.coll + "/" + m.id]; }
+      if (!D.unresolved) D.ack = r.json.vector; // a clean round: the device confirms it with its next request
     }
     return r;
   };
@@ -310,6 +311,9 @@ describe("POST /v1/delta: known nodes and tombstone collection", () => {
     try {
       const A = device(h, "aaaa9"), B = device(h, "bbbb9"); await A.snapshot(); await B.snapshot(); await A.sync(); await B.sync();
       A.write("tasks", withTomb("g1", T)); await A.sync(); await B.sync(); // both have the tombstone now
+      T += 1000; A.write("tasks", task("g0", "a push before B confirmed")); await A.sync();
+      assert.ok((await h.api("GET", "/v1/data")).json.tasks.g1._clk["steps.s9"], "kept until B confirms it applied it (its next request's ack)");
+      await B.sync(); // B confirms
       assert.ok((await h.api("GET", "/v1/data")).json.tasks.g1._clk["steps.s9"], "stored with its tombstone");
       T += 1000; A.write("tasks", task("g2", "next push")); const r = await A.sync();
       const srv = (await h.api("GET", "/v1/data")).json.tasks.g1;
@@ -318,7 +322,7 @@ describe("POST /v1/delta: known nodes and tombstone collection", () => {
       await B.sync(); assert.deepEqual(A.recs["tasks/g1"], srv); assert.deepEqual(B.recs["tasks/g1"], srv, "every device drops it");
       // an older client uploads a snapshot: devices without vectors might still hold the item, so nothing is collected
       await h.api("PUT", "/v1/data", { body: { format: "trellis-sync", version: 1, deviceId: "old", savedAt: T, tasks: { o1: task("o1", "old") }, projects: {}, settings: {}, tombstones: {} } });
-      A.write("tasks", withTomb("g3", T)); await A.sync(); await B.sync(); await A.sync();
+      A.write("tasks", withTomb("g3", T)); await A.sync(); await B.sync(); await B.sync(); await A.sync();
       T += 1000; A.write("tasks", task("g4", "push")); await A.sync();
       assert.ok((await h.api("GET", "/v1/data")).json.tasks.g3._clk["steps.s9"], "kept while an older client syncs");
     } finally { await h.close(); }

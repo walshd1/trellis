@@ -62,11 +62,18 @@ function pxSyncHTML() {
     <label class="switch"><input type="checkbox" data-act-change="px-sync-auto" ${cfg.auto ? "checked" : ""}><span>Sync automatically while open<div class="sub">Every 5 minutes while this page is visible, after you've synced once since opening it.</div></span></label></div>`;
   h += pxMsg(PX.syncMsg, PX.syncKind);
   h += `<div class="px-kv"><span>Last synced</span><b>${cfg.lastSyncAt ? esc(pxWhen(cfg.lastSyncAt)) : esc(pxT("sync.never"))}</b>`;
-  if (st) h += `<span>${esc(I7s("Last result"))}</span><b>${esc(pxT("sync.result", { added: st.added || 0, updated: st.updated || 0, removed: st.removed || 0 }))} · ${esc(pxT("sync.conflicts", { count: st.conflicts || 0 }))}</b>`;
+  if (st) h += `<span>${esc(I7s("Last result"))}</span><b>${esc(pxT("sync.result", { added: st.added || 0, updated: st.updated || 0, removed: st.removed || 0 }))} · ${esc(pxT("sync.conflicts", { count: st.conflicts || 0 }))}${pxDeltaHTML(st)}</b>`;
   h += `</div>`;
   h += pxSyncHistoryHTML();
   if (devs.length) h += `<div class="px-devs"><div class="lbl">Other devices (${esc(pxT("sync.devices", { count: devs.length }))})</div>${devs.map(d => `<div class="px-dev">${ic("people", "i mini")}<span>${esc(d.deviceName || d.deviceId)}</span><span class="muted">last seen ${esc(pxWhen(d.savedAt || Date.parse(d.modifiedTime || "")) || "unknown")}</span></div>`).join("")}</div>`;
   return h;
+}
+/** Delta sync (js/sync-delta.js): what the last sync sent and received, and what a snapshot exchange would have taken. */
+function pxDeltaHTML(st) {
+  const d = st && st.delta; if (!d || d.mode !== "delta" || !d.snapshot) return "";
+  const kb = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+  const moved = (d.sent || 0) + (d.received || 0);
+  return " · " + esc(pxT("sync.delta", { sent: kb(moved), saved: kb(Math.max(0, d.snapshot - moved)) }));
 }
 /* ---------- sync encryption (passphrase → PBKDF2 → AES-256-GCM, see js/sync.js) ---------- */
 function pxEncHTML(cur) {

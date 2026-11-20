@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {מכשיר אחד} two {# מכשירים} other {# מכשירים}}",
   "sync.conflicts": "{count, plural, =0 {אין התנגשויות} one {התנגשות אחת נפתרה} two {# התנגשויות נפתרו} other {# התנגשויות נפתרו}}",
   "sync.result": "סונכרן: {added} נוספו, {updated} עודכנו, {removed} הוסרו",
+  "sync.delta": "רק שינויים: נשלחו {sent}, נחסכו {saved}",
   "sync.never": "עוד לא סונכרן במכשיר הזה",
   "density.comfortable": "נוח",
   "density.compact": "צפוף",

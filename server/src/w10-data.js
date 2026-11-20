@@ -88,7 +88,8 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     service[name] = async function (ns, ...args) {
       const r = await f.call(this, ns, ...args);
       try {
-        const by = name === "putData" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].deviceId)) : null;
+        if (name === "delta" && !(r && r.changed)) return r; // a delta pull (or a resend) changed nothing: no nudge, no hash read
+        const by = name === "putData" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].deviceId)) : name === "delta" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].device)) : null;
         if (subs.has(ns)) dataTouched(ns, by); else hashes.delete(ns);
       } catch (e) { /* never fail the write */ }
       return r;

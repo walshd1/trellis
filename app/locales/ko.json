@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, other {기기 #대}}",
   "sync.conflicts": "{count, plural, =0 {충돌 없음} other {충돌 #개 해결}}",
   "sync.result": "동기화됨: {added}개 추가, {updated}개 업데이트, {removed}개 제거",
+  "sync.delta": "변경 사항만: {sent} 전송, {saved} 절약",
   "sync.never": "이 기기에서 아직 동기화하지 않음",
   "density.comfortable": "편안하게",
   "density.compact": "간결하게",

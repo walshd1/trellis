@@ -146,9 +146,12 @@ async function main() {
       copyDir(OLDB, WEB); // the server still has the pre-fix build
       const C = await device(open);
       ok(await C.evaluate(() => caches.keys().then(k => k.includes("trellis-2.0.0-prefix0000"))), "device C runs the pre-fix service worker");
-      await C.add("C1"); ok(await C.sync() === "ok", "C syncs (the old worker caches GET /v1/data)");
+      // the snapshot exchange (GET /v1/data, what the old worker cached): delta sync (js/sync-delta.js) posts /v1/delta, which
+      // no worker caches, so device meta deltaSnap makes each of these syncs a snapshot exchange
+      const snap = () => C.evaluate(() => TrellisStorage.meta.set("deltaSnap", true));
+      await C.add("C1"); await snap(); ok(await C.sync() === "ok", "C syncs (the old worker caches GET /v1/data)");
       await api("POST", "/v1/tasks", { title: "REST before update" });
-      await C.sync();
+      await snap(); await C.sync();
       const stale = !(await C.has("REST before update"));
       const poisoned = (await C.apiCached()).some(x => /\/v1\/data/.test(x));
       ok(stale && poisoned, `before the update: C gets the stale snapshot (stale=${stale}) from a poisoned /v1/data cache entry (${poisoned})`);

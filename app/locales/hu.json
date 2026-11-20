@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# eszköz} other {# eszköz}}",
   "sync.conflicts": "{count, plural, =0 {Nincs ütközés} one {# ütközés feloldva} other {# ütközés feloldva}}",
   "sync.result": "Szinkronizálva: {added} hozzáadva, {updated} frissítve, {removed} eltávolítva",
+  "sync.delta": "Csak a változások: {sent} elküldve, {saved} megtakarítva",
   "sync.never": "Ezen az eszközön még nincs szinkronizálva",
   "density.comfortable": "Kényelmes",
   "density.compact": "Kompakt",

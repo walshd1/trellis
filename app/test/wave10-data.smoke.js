@@ -140,7 +140,8 @@ const T = async (id, fn, o = {}) => {
      caller gets a follow-up sync. Deterministic case with a slowed server, then a 30-run stress across two devices. */
   await T("W10D-05", async ({ h, ok, dev }) => {
     let delay = 0; let puts = 0, gets = 0;
-    const A = await dev("Laptop", { route: p => p.route(/\/v1\/data$/, async r => { const m = r.request().method(); if (m === "PUT") puts++; if (m === "GET") gets++; if (delay) await sleep(delay); r.continue(); }) });
+    // an upload: a snapshot PUT, or a delta request (POST /v1/delta; js/sync-delta.js): each sync run reaches the server slowed
+    const A = await dev("Laptop", { route: p => p.route(/\/v1\/(data|delta)$/, async r => { const m = r.request().method(); if (m === "PUT" || m === "POST") puts++; if (m === "GET") gets++; if (delay) await sleep(delay); r.continue(); }) });
     const B = await dev("Phone");
     await A.sync(); await B.sync();
     delay = 500; puts = 0;

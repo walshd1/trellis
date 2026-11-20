@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# laite} other {# laitetta}}",
   "sync.conflicts": "{count, plural, =0 {Ei ristiriitoja} one {# ristiriita ratkaistu} other {# ristiriitaa ratkaistu}}",
   "sync.result": "Synkronoitu: {added} lisätty, {updated} päivitetty, {removed} poistettu",
+  "sync.delta": "Vain muutokset: lähetetty {sent}, säästetty {saved}",
   "sync.never": "Ei vielä synkronoitu tällä laitteella",
   "density.comfortable": "Väljä",
   "density.compact": "Kompakti",

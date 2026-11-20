@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# συσκευή} other {# συσκευές}}",
   "sync.conflicts": "{count, plural, =0 {Καμία διένεξη} one {Επιλύθηκε # διένεξη} other {Επιλύθηκαν # διενέξεις}}",
   "sync.result": "Συγχρονίστηκαν: {added} προστέθηκαν, {updated} ενημερώθηκαν, {removed} αφαιρέθηκαν",
+  "sync.delta": "Μόνο αλλαγές: στάλθηκαν {sent}, εξοικονομήθηκαν {saved}",
   "sync.never": "Δεν έχει συγχρονιστεί ακόμη σε αυτή τη συσκευή",
   "density.comfortable": "Άνετη",
   "density.compact": "Συμπαγής",

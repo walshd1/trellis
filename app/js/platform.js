@@ -627,15 +627,17 @@ const TrellisPlatform = (() => {
       <div class="fl-grid pf-grid"><label class="fl-field">Server address<input class="ctl" type="url" placeholder="https://sync.example.com" value="${esc2(cfg.sync.selfhosted.url)}" data-act-change="pf-set" data-k="sync.selfhosted.url"></label>
       <label class="fl-field">Access token<input class="ctl" type="password" placeholder="${S_SET.has("selfhosted-token") ? "Saved. Type to replace" : ""}" data-act-change="pf-secret" data-key="selfhosted-token"></label></div>${insecureHTML()}
       <div class="pf-inline"><button type="button" class="btn sm" data-act="pf" data-do="selfhosted-test">Test connection</button></div>`,
+    deltaClient: () => selfHostedClient(), // delta sync (js/sync-delta.js) when the client has delta() (TrellisSyncHttp)
     sync: async (local, ctx = {}) => {
       const c = await selfHostedClient();
       const TSy = syncNs();
       if (TSy && typeof TSy.getCodec === "function" && TSy.getCodec().on) return TSy.runServerSync({ client: c, local, since: ctx.since, now: ctx.now }); // encrypted: merge on the device
-      const pushed = await c.push(local);
-      if (pushed && pushed.upToDate === true) return { merged: local, stats: pushed.stats }; // the server's copy is what we sent (wave 11)
+      const pushed = await c.push(local, ctx.deltaQuery ? { query: ctx.deltaQuery } : {}); // ?delta=<node>:<seq> (delta sync's snapshot exchange)
+      const delta = pushed && pushed.delta ? pushed.delta : undefined;
+      if (pushed && pushed.upToDate === true) return { merged: local, stats: pushed.stats, delta }; // the server's copy is what we sent (wave 11)
       const remote = unwrapSnap(await c.pull());
-      if (!remote) return { merged: local, stats: pushed && pushed.stats };
-      return syncFn("runProvider") ? { remoteSnapshot: remote, stats: pushed && pushed.stats } : { merged: mergeAll(local, [remote]), stats: pushed && pushed.stats };
+      if (!remote) return { merged: local, stats: pushed && pushed.stats, delta };
+      return syncFn("runProvider") ? { remoteSnapshot: remote, stats: pushed && pushed.stats, delta } : { merged: mergeAll(local, [remote]), stats: pushed && pushed.stats, delta };
     },
   });
 

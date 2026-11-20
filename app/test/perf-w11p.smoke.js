@@ -43,7 +43,7 @@ const T = async (id, fn, o = {}) => {
   const ctxs = []; let h = null; const errs = [];
   const page = async (url, opts = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: opts.height || 860 }, locale: opts.locale || "en-US" }); ctxs.push(ctx);
-    const p = await ctx.newPage(); p.on("pageerror", e => errs.push(e.message)); p.reqs = []; p.on("request", r => p.reqs.push(r.method() + " " + r.url()));
+    const p = await ctx.newPage(); p.on("pageerror", e => errs.push(e.message)); p.reqs = []; p.on("request", r => { let push = ""; if (/\/v1\/delta$/.test(r.url())) { try { const b = JSON.parse(r.postData() || "{}"); if ((b.entries || []).length || (b.full || []).length || Object.keys(b.settings || {}).length || b.batch) push = " push"; } catch (e) { /* not JSON */ } } p.reqs.push(r.method() + " " + r.url() + push); });
     await p.route(/^https?:\/\//, r => (h && r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
     if (opts.init) await p.addInitScript(opts.init.fn, opts.init.arg);
     await p.goto(url); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
@@ -163,7 +163,8 @@ const many = (count, extra) => `(() => { const ids = []; for (let i = 0; i < ${c
     const dev = async name => {
       const p = await page(h().base + "/index.html#inbox");
       await p.ev(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); W10D.pushTick(); }, [h().base, TOKEN, name]);
-      p.puts = () => p.reqs.filter(r => /^PUT .*\/v1\/data$/.test(r)).length;
+      // uploads: a snapshot PUT, or a delta push (POST /v1/delta carrying entries; delta sync, js/sync-delta.js)
+      p.puts = () => p.reqs.filter(r => /^PUT .*\/v1\/data$/.test(r) || /^POST .*\/v1\/delta push$/.test(r)).length;
       return p;
     };
     const A = await dev("Laptop"), B = await dev("Phone");
@@ -214,7 +215,9 @@ const many = (count, extra) => `(() => { const ids = []; for (let i = 0; i < ${c
     // another writer adds a task on the server: the next sync downloads it
     await fetch(h().base + "/v1/capture", { method: "POST", headers: { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" }, body: J({ text: "From the server" }) });
     await p.ev(() => syncNow("selfhosted-web"));
-    ok(gets() === g0 + 1 && await p.ev(() => Object.values(S.tasks).some(t => t.title === "From the server")), "with something new on the server it downloads and merges as before");
+    // (by delta sync the new task comes as a log entry: no snapshot download at all)
+    const viaDelta = p.reqs.some(r => /^POST .*\/v1\/delta/.test(r));
+    ok((gets() === g0 + 1 || (viaDelta && gets() === g0)) && await p.ev(() => Object.values(S.tasks).some(t => t.title === "From the server")), "with something new on the server it downloads and merges as before" + (viaDelta ? " (as a delta entry)" : ""));
   }, { server: true });
 
   await browser.close();

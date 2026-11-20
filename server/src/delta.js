@@ -122,12 +122,12 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       records per request): a tombstone that is still the one an entry before the stable position brought, for an item the
       record no longer holds, goes from _clk. The change is logged like any server write, so devices drop it too. Returns the
       keys of the records changed. */
-  function collect(log, snap, now) {
-    const keys = new Set(); if (!log.gc || !log.gc.length) return keys;
+  function collect(log, snap, now, skip) {
+    const keys = new Set(); if (config.deltaGc === false || !log.gc || !log.gc.length) return keys;
     const p = stablePos(log, now); if (p < 0) return keys;
     const keep = [];
     for (const g of log.gc) {
-      if (g.pos > p || keys.size >= GC_PER_REQUEST) { keep.push(g); continue; }
+      if (g.pos > p || keys.size >= GC_PER_REQUEST || (skip && skip.has(g.r))) { keep.push(g); continue; }
       const i = g.r.indexOf("/"); const coll = g.r.slice(0, i), id = g.r.slice(i + 1);
       const r = isObj(snap[coll]) ? snap[coll][id] : null;
       if (!isObj(r) || !isObj(r._clk) || r._clk[g.k] !== g.v) continue; // gone, or written again since
@@ -207,7 +207,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const st = set === b.set ? {} : settingsChanges(JSON.parse(b.set), snap);
       if (r.ops.length || Object.keys(st).length) append(log, srvEntry(log, r.ops, st, now));
     }
-    if (out.deltaAck) for (const [node, seq] of Object.entries(out.deltaAck)) { log.seq[node] = Math.max(log.seq[node] || 0, seq); log.nodes[node] = Object.assign({}, log.nodes[node], { seen: now, ack: Object.assign({}, log.seq) }); if (log.dropped) delete log.dropped[node]; }
+    if (out.deltaAck) for (const [node, seq] of Object.entries(out.deltaAck)) { log.seq[node] = Math.max(log.seq[node] || 0, seq); log.nodes[node] = Object.assign({}, log.nodes[node], { seen: now, ack: {} }); if (log.dropped) delete log.dropped[node]; } // ack: unknown until the device confirms what it applied
     if (out.legacyUpload) log.legacyAt = now; // an older client's snapshot: devices without vectors hold collection back
     log.etag = etag;
     await writeLog(ns, log);
@@ -247,10 +247,12 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       if (!isObj(p) || !("v" in p) || typeof p.m !== "number" || !Number.isFinite(p.m) || p.m < 0) throw bad(`settings.${k} must be {v, m, t?}`);
       if (p.t !== undefined && (!isObj(p.t) || Object.keys(p.t).length > 5000 || Object.values(p.t).some(x => typeof x !== "number" || !Number.isFinite(x)))) throw bad(`settings.${k}.t must be {itemId: ms}`);
     }
+    const ack = body.ack === undefined || body.ack === null ? {} : body.ack;
+    if (!isObj(ack) || Object.keys(ack).length > 1000 || Object.entries(ack).some(([k, v]) => !NODE_RE.test(k) || !Number.isInteger(v) || v < 0)) throw bad("ack must be an object of {node: seq}");
     const want = body.want === undefined ? [] : body.want;
     if (!Array.isArray(want) || want.length > 2000 || want.some(w => !isObj(w) || !COLLS.includes(w.coll) || !DL.okId(w.id))) throw bad("want must list at most 2000 {coll, id}");
     if (body.epoch !== undefined && body.epoch !== null && (typeof body.epoch !== "string" || !/^[0-9a-f]{16}$/.test(body.epoch))) throw bad("epoch must be the epoch the server named");
-    return { node: body.node, epoch: body.epoch || null, vector, entries, full, settings, want, digest: body.digest === true };
+    return { node: body.node, epoch: body.epoch || null, vector, ack, entries, full, settings, want, digest: body.digest === true };
   }
   /** Why a device cannot continue from its vector (a fallback code), or null. */
   function cannotContinue(log, req) {
@@ -336,7 +338,8 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
         if (batch.seq <= last) {
           // resent (an answer was lost): the same envelope changes nothing; another one under a used seq is refused
           const had = log.batches.find(b => b.node === body.node && b.seq === batch.seq);
-          if (!had || J(had.env) !== J(batch)) throw new HttpError(409, `batch ${batch.seq} of this device was already stored with other content`, { code: "seq_conflict", have: last });
+          // (a batch a compaction already dropped is carried by the sealed snapshot: nothing to store again)
+          if (had ? J(had.env) !== J(batch) : batch.seq > (log.floor[body.node] || 0)) throw new HttpError(409, `batch ${batch.seq} of this device was already stored with other content`, { code: "seq_conflict", have: last });
         } else if (last && batch.seq !== last + 1) throw new HttpError(409, `the next batch of this device must be ${last + 1}`, { code: "seq_conflict", have: last }); // a node new to this relay starts where its own count is (devices keep their seq across relays)
         else {
           const bytes = Buffer.byteLength(J(batch));
@@ -347,11 +350,10 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const pos = Object.assign({}, vector, { [body.node]: Math.max(vector[body.node] || 0, log.seq[body.node] || 0) });
       const out = batchesSince(log, pos);
       const node = log.nodes[body.node] = Object.assign({}, log.nodes[body.node], { seen: now });
-      const moved = J(node.ack || {}) !== J(out.vector); node.ack = out.vector;
-      const write = changed || moved || !node.wrote || now - node.wrote > 3600000; if (write) node.wrote = now;
+      const write = changed || !node.wrote || now - node.wrote > 3600000; if (write) node.wrote = now;
       // past half the bounds the devices are asked to compact (a fresh sealed snapshot with the vector it covers)
       const compact = log.batches.length > relayMaxBatches / 2 || log.bytes > relayMaxBytes / 2;
-      return Object.assign({ write: false, result: Object.assign({ ok: true, enc: true, epoch: log.epoch, applied, snap: snapInfo, compact }, out) }, write ? { deltaWrite: log } : {});
+      return Object.assign({ write: false, result: Object.assign({ ok: true, enc: true, changed: applied > 0, epoch: log.epoch, applied, snap: snapInfo, compact }, out) }, write ? { deltaWrite: log } : {});
     });
     return r.result;
   }
@@ -381,14 +383,20 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const fresh = req.entries.filter(e => e.seq > last);
       if (fresh.length && fresh[0].seq !== last + 1) return { write: false, result: { fallback: "gap", epoch: log.epoch, have: last } };
       const per = perRecord(fresh, req.full);
+      // ack: what the device confirms it has applied with nothing left to merge (it sends the vector of its last clean round),
+      // never the vector of an answer it may not have received or fully applied: tombstone collection goes by it
       const node = log.nodes[req.node] = Object.assign({}, log.nodes[req.node], { seen: now });
+      const ackMoved = J(node.ack || {}) !== J(req.ack); node.ack = req.ack;
       const pos = Object.assign({}, req.vector, { [req.node]: fresh.length ? fresh[fresh.length - 1].seq : last });
-      const wanted = () => req.want.map(w => ({ coll: w.coll, id: w.id, rec: recOf(snap, w.coll, w.id) || null, tomb: (isObj(snap.tombstones) && snap.tombstones[w.id]) || 0 }));
+      // records the device asked for, and those of entries it sent again (already applied: the answer that carried the
+      // server's merged copies may never have reached it), whole
+      const again = new Map(); req.entries.filter(e => e.seq <= last).forEach(e => e.ops.forEach(op => again.set(op.coll + "/" + op.id, { coll: op.coll, id: op.id })));
+      req.want.forEach(w => again.set(w.coll + "/" + w.id, { coll: w.coll, id: w.id }));
+      const wanted = () => [...again.values()].map(w => ({ coll: w.coll, id: w.id, rec: recOf(snap, w.coll, w.id) || null, tomb: (isObj(snap.tombstones) && snap.tombstones[w.id]) || 0 }));
       if (!per.size && !Object.keys(req.settings).length) {
         // a pull (or a resend of what was applied): data.json is not written; the log notes the device's position now and then
         const out = since(log, pos, null);
-        const moved = J(node.ack || {}) !== J(out.vector); node.ack = out.vector;
-        const write = moved || !node.wrote || now - node.wrote > 3600000; if (write) node.wrote = now;
+        const write = ackMoved || !node.wrote || now - node.wrote > 3600000; if (write) node.wrote = now;
         return Object.assign({ write: false, result: Object.assign({ ok: true, epoch: log.epoch, applied: 0, merged: [], mergedSettings: {}, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {}) }, write ? { deltaWrite: log } : {});
       }
       // rebuild each record the device wrote from the server's copy
@@ -442,7 +450,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       log.digest = ch.digest;
       // item / block tombstones every known node has seen go (logged under _srv below, so the pushing device gets it too)
       const after = new Map(b0.recs); ch.recs.forEach((j, k) => { if (j === undefined) after.delete(k); else after.set(k, j); });
-      const gcKeys = collect(log, snap, now);
+      const gcKeys = collect(log, snap, now, new Set(again.keys())); // not a record a device is fetching to merge
       if (ch.ops.length || Object.keys(st).length || fresh.length) {
         // logged under the device's own sequence numbers; records sent whole with no new entry go under _srv (a device that
         // saw this device's entries up to `last` must still see them)
@@ -461,9 +469,12 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
         if (nj !== yj) merged.push(nj === undefined ? { coll: b.coll, id: b.id, rec: null, tomb: snap.tombstones[b.id] || 0 } : { coll: b.coll, id: b.id, rec: JSON.parse(nj) });
       }
       const mergedSettings = {}; for (const k of Object.keys(req.settings)) { const p = part(snap, k); if (J(p) !== J(req.settings[k])) mergedSettings[k] = p; }
+      // the bounds may have dropped entries this device had not seen yet (this push made the log longer): it was applied, but the
+      // device must now take the snapshot exchange (silently skipping them would lose them)
+      if (Object.entries(log.floor || {}).some(([n, f]) => (pos[n] || 0) < f)) { node.wrote = now; return { snapshot: snap, deltaLog: log, deltaRecs: ch.recs, result: { fallback: "truncated", epoch: log.epoch, changed: true } }; }
       const out = since(log, pos, new Set(merged.map(m => m.coll + "/" + m.id)));
-      node.ack = out.vector; node.wrote = now;
-      return { snapshot: snap, deltaLog: log, deltaRecs: ch.recs, result: Object.assign({ ok: true, epoch: log.epoch, applied: fresh.length, merged, mergedSettings, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {}) };
+      node.wrote = now;
+      return { snapshot: snap, deltaLog: log, deltaRecs: ch.recs, result: Object.assign({ ok: true, changed: true, epoch: log.epoch, applied: fresh.length, merged, mergedSettings, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {}) };
     });
     return r.result;
   }

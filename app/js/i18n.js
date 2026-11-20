@@ -95,6 +95,7 @@ const I18n = (() => {
     "sync.devices": "{count, plural, one {# device} other {# devices}}",
     "sync.conflicts": "{count, plural, =0 {No conflicts} one {# conflict resolved} other {# conflicts resolved}}",
     "sync.result": "Synced: {added} added, {updated} updated, {removed} removed",
+    "sync.delta": "Changes only: {sent} sent, {saved} saved",
     "sync.never": "Not synced yet on this device",
     "density.comfortable": "Comfortable", "density.compact": "Compact", "density.spacious": "Spacious", "density.toast": "List density: {name}",
     "email.imported": "{count, plural, =0 {No new labelled emails} one {Imported # email to the Inbox} other {Imported # emails to the Inbox}}",

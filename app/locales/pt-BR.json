@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# dispositivo} other {# dispositivos}}",
   "sync.conflicts": "{count, plural, =0 {Sem conflitos} one {# conflito resolvido} other {# conflitos resolvidos}}",
   "sync.result": "Sincronizado: {added} adicionadas, {updated} atualizadas, {removed} removidas",
+  "sync.delta": "Só alterações: {sent} enviados, {saved} economizados",
   "sync.never": "Ainda não sincronizado neste dispositivo",
   "density.comfortable": "Confortável",
   "density.compact": "Compacta",

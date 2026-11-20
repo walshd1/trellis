@@ -41,7 +41,8 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
   page block merge; also vendored to the server as `server/vendor/sync-merge.js`), `lib/crdt-fields.js` (TrellisCrdtFields:
   nested arrays and text merged per item / block, loaded right before it and vendored next to it), `sync.js` (`TrellisSync`: re-exports
   the merge, plus files / encryption / providers and the runtime `applySnapshot` / `syncNow`), `lib/hlc.js` (TrellisHLC: hybrid logical clock) and `crdt.js` (TrellisCrdt:
-  per-field clocks, see "Per-field clocks"), `trellis-sync-http.js`, `sync-selfhosted.js`.
+  per-field clocks, see "Per-field clocks"), `lib/sync-delta.js` (TrellisSyncDelta: delta operations, patches, digests; vendored to the
+  server) and `sync-delta.js` (TrellisDeltaSync: the device side of delta sync, see "Delta sync"), `trellis-sync-http.js`, `sync-selfhosted.js`.
 - **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
   `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `keys.js`, `reminders.js`, `ui-detail.js`, `ui-views.js`,
   `ui-project.js`, `ui-calendar.js`, `ui-flows.js` (settings, import/export), then the later UI files up to `main.js`
@@ -694,6 +695,25 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   per field. The encrypted relay collects nothing (the server cannot read records). Tests: server/test/delta.test.js DS-19
   (collected, propagated, held back by an older client), DS-20 (a stale node is dropped, collection proceeds, it comes back
   through the snapshot exchange), DS-13 (truncation).
+- **In the app** (js/sync.js `_syncNowImpl` → `_deltaSyncRun`): `syncNow` uses delta sync when the provider names a client
+  with `delta()` (`deltaClient`: the "Trellis Sync Server (direct)" provider of js/wave5-data.js and the apps' self-hosted
+  provider in js/platform.js; js/trellis-sync-http.js `delta(body)` posts `/v1/delta`), the op log has a backend (not the
+  sandbox), and no isolated workspace shapes the snapshot (js/wave5-big.js: the delta exchange describes the whole library;
+  with isolation the engine falls back to the provider's snapshot path every time). Incoming entries go through
+  `Store.applyRemote` with origin `remote` (nothing is logged or uploaded again; W11P's live upload and platform.js skip it).
+  The op log is compacted up to what the server acknowledged. The snapshot exchange it falls back to is the provider's own
+  sync with `ctx.deltaQuery` (`PUT /v1/data?delta=<node>:<seq>`; providers pass the answer's `delta` back through
+  `runProvider`), or `TrellisSync.runEncSnapshot` with encryption on; both apply through `applySnapshot`. Pushes carry the
+  device id the push channel knows (`W10D.wireDevice()`, so the server's "changed" nudge skips the device that wrote; a pull
+  that changed nothing nudges nobody). `syncNow` resolves `{merged: null, stats, devices, delta}`; `stats.delta = {mode,
+  fallback, sent, received, snapshot}` (bytes), and Settings → Sync shows "Changes only: {sent} sent, {saved} saved" after a
+  delta sync (`sync.delta`, all 29 locales). The claude.ai "Trellis Sync" connector provider and the file providers keep the
+  snapshot exchange (see Compatibility).
+- **Measured** (`npm run perf:quick`, the 10,000-task library, a one-field edit; app/test/perf-app.js): see
+  docs/REFACTOR-PLAN.md section 5 "Delta protocol (done)" for the numbers; `sync.deltaOneEditRoundTripMs` and
+  `sync.deltaOneEditKB` have budgets in app/test/perf-budget.json next to `sync.snapshotOneEdit*`. Smoke:
+  app/test/delta-sync.smoke.js (two browser contexts against the real server: an edit travels as a few hundred bytes of
+  POST /v1/delta with no snapshot request, a forced truncation falls back and converges, encrypted delta).
 - **Compatibility**: older clients keep the snapshot exchange against a new server: their uploads are merged as before and
   logged under `_srv`, so delta devices receive them; new clients against an older server get no log from its snapshot
   answer and stay on snapshots (DC-04). Other transports stay on snapshots: file sync (WebDAV, a folder, Google Drive

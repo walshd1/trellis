@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, other {# thiết bị}}",
   "sync.conflicts": "{count, plural, =0 {Không có xung đột} other {Đã giải quyết # xung đột}}",
   "sync.result": "Đã đồng bộ: thêm {added}, cập nhật {updated}, xóa {removed}",
+  "sync.delta": "Chỉ thay đổi: đã gửi {sent}, tiết kiệm {saved}",
   "sync.never": "Chưa đồng bộ trên thiết bị này",
   "density.comfortable": "Thoải mái",
   "density.compact": "Gọn",

@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# dispozitiv} few {# dispozitive} other {# de dispozitive}}",
   "sync.conflicts": "{count, plural, =0 {Niciun conflict} one {# conflict rezolvat} few {# conflicte rezolvate} other {# de conflicte rezolvate}}",
   "sync.result": "Sincronizat: {added} adăugate, {updated} actualizate, {removed} eliminate",
+  "sync.delta": "Doar modificările: {sent} trimiși, {saved} economisiți",
   "sync.never": "Încă nesincronizat pe acest dispozitiv",
   "density.comfortable": "Confortabil",
   "density.compact": "Compact",

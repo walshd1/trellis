@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# دستگاه} other {# دستگاه}}",
   "sync.conflicts": "{count, plural, =0 {بدون تعارض} one {# تعارض حل شد} other {# تعارض حل شد}}",
   "sync.result": "همگام شد: {added} افزوده، {updated} به‌روز، {removed} حذف",
+  "sync.delta": "فقط تغییرات: {sent} ارسال شد، {saved} صرفه‌جویی شد",
   "sync.never": "هنوز در این دستگاه همگام نشده",
   "density.comfortable": "راحت",
   "density.compact": "جمع‌وجور",

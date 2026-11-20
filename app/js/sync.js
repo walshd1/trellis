@@ -567,7 +567,7 @@ const TrellisSync = (() => {
     let merged = r.merged, stats = r.stats;
     if (!merged && r.remoteSnapshot) { const m = mergeSnapshots(local, parseSnapshot(r.remoteSnapshot), { now: ctx.now, since: ctx.since }); merged = m.snapshot; stats = Object.assign(diffStats(local, merged), { conflicts: m.stats.conflicts, conflictIds: m.stats.conflictIds }, stats || {}); }
     if (!merged) throw { code: "tool_error", message: "The sync provider returned no data." };
-    return { merged, stats: Object.assign({ conflicts: 0 }, diffStats(local, merged), stats || {}), devices: r.devices || [], skipped: r.skipped || [] };
+    return { merged, stats: Object.assign({ conflicts: 0 }, diffStats(local, merged), stats || {}), devices: r.devices || [], skipped: r.skipped || [], delta: r.delta || null };
   }
 
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
@@ -581,10 +581,12 @@ const registerSyncProvider = TrellisSync.registerSyncProvider;
 const mergeSnapshots = TrellisSync.mergeSnapshots;
 
 /* ---------- browser glue: build/apply against the live state S ---------- */
+/** Debounced task saves still waiting (saveTaskSoon) are written first: a sync carries them. */
+function syncFlushSaves() { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id] && typeof saveTask === "function") saveTask(S.tasks[id]); }); }
 /** buildSnapshot() → snapshot of the live state (also updates device meta). buildSnapshot(state, meta, now) → pure {snapshot, meta}. */
 function buildSnapshot(state, meta, now) {
   if (state) return TrellisSync.buildSnapshotFrom(state, meta, now);
-  if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id] && typeof saveTask === "function") saveTask(S.tasks[id]); });
+  syncFlushSaves();
   const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   const m = TS ? TS.meta.all() : {};
   m.deviceId = TS ? TS.deviceId() : (m.deviceId || "browser"); m.deviceName = m.deviceName || defaultDeviceName();
@@ -785,6 +787,12 @@ async function _syncNowImpl(providerId) {
   const TS = TrellisStorage; const cfg = TS.meta.get("sync", {});
   const id = providerId || cfg.provider; const p = SYNC_PROVIDERS.find(x => x.id === id);
   if (!p) throw { code: "selection_required", message: "Choose where to sync first." };
+  // delta sync (js/sync-delta.js, CONTRACT.md "Delta sync"): a provider that talks to the Trellis server (deltaClient) sends
+  // only what changed; the engine falls back to the snapshot exchange below whenever it must
+  if (p.deltaClient && typeof TrellisDeltaSync === "object" && typeof TrellisCrdt === "object" && TrellisCrdt && TrellisCrdt.oplog.ready()) {
+    let client = null; try { client = await p.deltaClient(); } catch (e) { client = null; }
+    if (client && client.delta) return _deltaSyncRun(p, id, cfg, client);
+  }
   const local = buildSnapshot(); const now = Date.now(); _syncMark = _syncLocalMark();
   // the op log entries this snapshot covers (js/crdt.js; the debounced saves buildSnapshot flushed are in it)
   const opMark = typeof TrellisCrdt === "object" && TrellisCrdt ? TrellisCrdt.oplog.mark() : "";
@@ -803,5 +811,53 @@ async function _syncNowImpl(providerId) {
   TS.meta.patch("sync", { lastSyncAt: now, lastStats: r.stats, devices: seen, lastError: null, lastProvider: id });
   if (opMark) TrellisCrdt.oplog.compact(opMark); // the op log up to this snapshot is acknowledged (js/crdt.js)
   return r;
+}
+/** One delta sync with provider p (see _syncNowImpl). The snapshot exchange it may fall back to is the provider's own (with
+    ?delta=<node>:<seq>), or with encryption on TrellisSync.runEncSnapshot on the same server; both apply through
+    applySnapshot. Resolves like a snapshot sync ({merged: null, stats, devices}); stats.delta = {mode, fallback, sent,
+    received, snapshot} (bytes; js/parity.js shows what the delta saved). */
+async function _deltaSyncRun(p, id, cfg, client) {
+  const TS = TrellisStorage; const now = Date.now();
+  syncFlushSaves(); // as buildSnapshot
+  // the task being tracked counts on in place and is saved every 10 s (js/ui-sp.js): what it counted since goes with this push,
+  // as a snapshot of the live state carries it
+  const trk = S.settings && S.settings.tracking; const tt = trk && Store.get("tasks", trk.taskId); if (tt && Store.dirty("tasks", tt)) Store.put("tasks", tt, { touch: false });
+  _syncMark = _syncLocalMark();
+  // an isolated workspace syncs a shaped snapshot (js/wave5-big.js): the delta exchange describes the whole library, so not then
+  const live = syncLiveState();
+  const isolated = ["tasks", "projects", "pages"].some(c => { const a = live[c] || {}, b = Store.all(c); const ka = Object.keys(a); return ka.length !== Object.keys(b).length || ka.some(k => a[k] !== b[k]); });
+  const ctx = { deviceId: TS.deviceId(), since: cfg.lastSyncAt || null, now, providerState: (SyncEnv[id] = SyncEnv[id] || {}) };
+  let snap = null;
+  const codec = TrellisSync.getCodec();
+  const engine = TrellisDeltaSync.create({
+    store: Store, oplog: TrellisCrdt.oplog, meta: TS.meta, node: TrellisCrdt.node, device: typeof W10D === "object" && W10D && W10D.wireDevice ? W10D.wireDevice() : TS.deviceId(), key: id + "|" + (client.base || ""), codec: codec && codec.on ? codec : null, // device: the push channel (js/wave10-data.js) does not nudge the device that wrote
+    request: body => client.delta(body),
+    applyRemote: ops => { Store.withOrigin("remote", () => Store.applyRemote(ops)); try { headKey = null; scheduleRender(); } catch (e) { /* no view (tests) */ } },
+    snapshot: async seq => {
+      const local = buildSnapshot();
+      const r = await TrellisSync.runProvider(p, local, Object.assign({}, ctx, { deltaQuery: seq != null ? "delta=" + TrellisCrdt.node + ":" + seq : null }));
+      Store.withOrigin("remote", () => applySnapshot(r.merged, local)); snap = r;
+      return { delta: r.delta || null };
+    },
+    encSnapshot: async o => {
+      const local = buildSnapshot();
+      const r = await TrellisSync.runEncSnapshot({ client, local, vector: o.vector, force: o.force, node: o.node, since: ctx.since, now: Date.now() });
+      Store.withOrigin("remote", () => applySnapshot(r.merged, local)); snap = { stats: r.stats, devices: [] };
+      return r;
+    },
+    settings: () => syncLiveState().settings, skip: () => TrellisSync.skippedKeys(TS.meta.get("syncGroups", null)), enabled: () => TrellisCrdt.enabled() && !isolated,
+  });
+  let r;
+  try { r = await engine.sync(); }
+  catch (e) {
+    if (e && e.status === 409 && e.body && e.body.encrypted) throw { code: "needs_passphrase", encryptedOff: !SyncEnc.state().on, message: "The sync server holds encrypted data. Turn on sync encryption and enter the passphrase." };
+    throw e;
+  }
+  SyncEnc.persist();
+  const stats = Object.assign({ added: 0, updated: 0, removed: 0, conflicts: 0 }, snap && snap.stats ? snap.stats : { updated: r.applied || 0 });
+  stats.delta = { mode: r.mode, fallback: r.fallback || null, sent: r.sent || 0, received: r.received || 0, snapshot: r.snapshotBytes || null };
+  const seen = Object.assign({}, cfg.devices || {}); ((snap && snap.devices) || []).forEach(d => { seen[d.deviceId] = d; });
+  TS.meta.patch("sync", { lastSyncAt: now, lastStats: stats, devices: seen, lastError: null, lastProvider: id });
+  return { merged: null, stats, devices: (snap && snap.devices) || [], skipped: (snap && snap.skipped) || [], delta: r };
 }
 if (typeof module !== "undefined") module.exports = Object.assign({}, TrellisSync, { TrellisSync, buildSnapshot: TrellisSync.buildSnapshotFrom });

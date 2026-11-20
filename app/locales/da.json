@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# enhed} other {# enheder}}",
   "sync.conflicts": "{count, plural, =0 {Ingen konflikter} one {# konflikt løst} other {# konflikter løst}}",
   "sync.result": "Synkroniseret: {added} tilføjet, {updated} opdateret, {removed} fjernet",
+  "sync.delta": "Kun ændringer: {sent} sendt, {saved} sparet",
   "sync.never": "Ikke synkroniseret endnu på denne enhed",
   "density.comfortable": "Behagelig",
   "density.compact": "Kompakt",

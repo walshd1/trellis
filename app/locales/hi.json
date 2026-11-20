@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, one {# डिवाइस} other {# डिवाइस}}",
   "sync.conflicts": "{count, plural, =0 {कोई टकराव नहीं} one {# टकराव सुलझाया गया} other {# टकराव सुलझाए गए}}",
   "sync.result": "सिंक हुआ: {added} जोड़े, {updated} अपडेट, {removed} हटाए",
+  "sync.delta": "केवल बदलाव: {sent} भेजा, {saved} बचाया",
   "sync.never": "इस डिवाइस पर अभी सिंक नहीं हुआ",
   "density.comfortable": "आरामदायक",
   "density.compact": "कॉम्पैक्ट",

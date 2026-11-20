@@ -144,15 +144,17 @@ const Wave5Data = (() => {
       id: "selfhosted-web", label: "Trellis Sync Server (direct)", kind: "server",
       available: () => webDirect(),
       settingsHTML: serverFormHTML,
+      deltaClient: () => webClient(), // delta sync (js/sync-delta.js): POST /v1/delta on the same server
       async sync(local, ctx = {}) {
         const c = webClient();
         try {
           if (typeof TrellisSync !== "undefined" && TrellisSync.getCodec && TrellisSync.getCodec().on) return await TrellisSync.runServerSync({ client: c, local, since: ctx.since, now: ctx.now });
-          const res = await c.push(local);
+          const res = await c.push(local, ctx.deltaQuery ? { query: ctx.deltaQuery } : {}); // ?delta=<node>:<seq>: the snapshot exchange of a delta device
+          const delta = res && res.delta ? res.delta : undefined;
           // the server says its merged copy is exactly what we sent: nothing to download (wave 11, js/wave11-perf.js)
-          if (res && res.upToDate === true) return { merged: local, stats: res.stats ? res.stats : undefined };
+          if (res && res.upToDate === true) return { merged: local, stats: res.stats ? res.stats : undefined, delta };
           const { snapshot } = await c.pull();
-          return { merged: snapshot, stats: res && res.stats ? res.stats : undefined };
+          return { merged: snapshot, stats: res && res.stats ? res.stats : undefined, delta };
         } catch (e) {
           if (e && (e.code === "needs_passphrase" || e.code === "bad_passphrase" || e.code === "no_crypto")) throw e;
           if (e && e.status === 409 && e.body && e.body.encrypted) throw e;

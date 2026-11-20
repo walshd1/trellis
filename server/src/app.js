@@ -193,7 +193,7 @@ function createApp(config, opts = {}) {
       if (M !== "POST") throw new HttpError(405, "method not allowed");
       const body = await readJson(req, config.deltaMaxBody || 8 * 1024 * 1024);
       const canWrite = auth.kind === "full" || (auth.kind === "api" && auth.scopes.includes("write"));
-      return send(res, 200, await service.delta(ns, body, { canWrite }), { "Cache-Control": "no-store" });
+      return send(res, 200, await service.delta(ns, body, { canWrite, device: req.headers["x-trellis-device"] || null }), { "Cache-Control": "no-store" });
     }
 
     // ---- tasks ----

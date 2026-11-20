@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, other {# perangkat}}",
   "sync.conflicts": "{count, plural, =0 {Tidak ada konflik} other {# konflik diselesaikan}}",
   "sync.result": "Tersinkron: {added} ditambahkan, {updated} diperbarui, {removed} dihapus",
+  "sync.delta": "Hanya perubahan: {sent} terkirim, {saved} dihemat",
   "sync.never": "Belum disinkronkan di perangkat ini",
   "density.comfortable": "Nyaman",
   "density.compact": "Padat",

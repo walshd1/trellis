@@ -246,6 +246,7 @@
   "sync.devices": "{count, plural, other {# 台裝置}}",
   "sync.conflicts": "{count, plural, =0 {沒有衝突} other {已解決 # 個衝突}}",
   "sync.result": "已同步：新增 {added}，更新 {updated}，移除 {removed}",
+  "sync.delta": "僅同步變更：傳送 {sent}，節省 {saved}",
   "sync.never": "此裝置尚未同步",
   "density.comfortable": "舒適",
   "density.compact": "緊湊",
