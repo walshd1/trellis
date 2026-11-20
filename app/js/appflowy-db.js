@@ -576,7 +576,7 @@ const PROP_TYPES = {};
     else body = typeof W11P !== "undefined" && W11P.win ? W11P.win(rows, rowHTML, { kind: "tr", cols: ncol, keep: t => !!((ed && ed.r === t.id) || (cur && cur.r === t.id)) }) : rows.map(rowHTML).join(""); // long grids in windows (js/wave11-perf.js)
     const calcs = v.calcs || {}; const CL = CALC_LABEL();
     const foot = `<tr class="afd-calc">${cols.map(c => { const fn = calcs[c.key] || "none"; return `<td class="tc-${esc(c.key.startsWith("cf:") ? "cf" : c.key)}" ${wcss(c.key)}><select class="afd-calcsel ${fn === "none" ? "" : "on"}" data-act-change="afd-calc" data-v="${esc(c.key)}" aria-label="${esc(IT("calcFor", "Calculation for {name}", { name: c.label }))}">${calcsFor(c).map(k => `<option value="${k}" ${fn === k ? "selected" : ""}>${esc(k === "none" ? CL.none : CL[k] + (fn === k ? ": " + calcValue(k, c, rows) : ""))}</option>`).join("")}</select>${fn !== "none" ? `<span class="afd-calcv" data-afd-calc="${esc(c.key)}">${esc(calcValue(fn, c, rows))}</span>` : ""}</td>`; }).join("")}${ncol > cols.length ? "<td></td>" : ""}</tr>`;
-    const bar = `<div class="filters pj-toolbar afd-bar"><span class="pj-popwrap afd-popwrap"><button class="btn sm" data-act="pj-pop" data-v="cols" aria-expanded="${pu.pop === "cols"}">${ic("table")}${esc(IT("columns", "Columns"))}</button>${pick}</span>${propsBtn(R)}${groupSelect(R, v, IT("noGroup", "No grouping"))}<button class="btn sm" data-act="afd-csv">${ic("archive")}${esc(IT("csv", "Export CSV"))}</button>${sort.length ? `<button class="btn sm" data-act="pj-tsort-clear">${esc(IT("clearSort", "Clear sort"))}</button><span class="muted">${sort.map(([k, d]) => `${esc(colDef(k, R).label)} ${d === "asc" ? "↑" : "↓"}`).join(", ")}</span>` : ""}</div>`;
+    const bar = `<div class="filters pj-toolbar afd-bar"><span class="pj-popwrap afd-popwrap"><button class="btn sm" data-act="pj-pop" data-v="cols" aria-expanded="${pu.pop === "cols"}">${ic("table")}${esc(IT("columns", "Columns"))}</button>${pick}</span>${propsBtn(R)}${groupSelect(R, v, IT("noGroup", "No grouping"))}<button class="btn sm" data-act="afd-csv">${ic("archive")}${esc(IT("csv", "Export CSV"))}</button><button class="btn sm" data-act="xo-open-view" data-ok="${esc(R.kind)}" data-oid="${esc(R.o.id)}" data-vid="${esc(v.id)}">${ic("archive")}${esc(LX("xo.export", "Export…"))}</button>${sort.length ? `<button class="btn sm" data-act="pj-tsort-clear">${esc(IT("clearSort", "Clear sort"))}</button><span class="muted">${sort.map(([k, d]) => `${esc(colDef(k, R).label)} ${d === "asc" ? "↑" : "↓"}`).join(", ")}</span>` : ""}</div>`;
     return `${bar}<div class="tb-wrap"><table class="tb afd-grid" data-afd-grid="${esc(v.id)}"><thead><tr>${th}</tr></thead><tbody>${body || `<tr><td colspan="${ncol}" class="muted">${esc(IT("noRows", "No tasks to show."))}</td></tr>`}</tbody><tfoot>${foot}</tfoot></table></div>
       ${R.kind === "project" && !R.ro ? `<form class="inline-add" data-form="pj-add-row"><input class="ctl" name="t" placeholder="${esc(IT("addRow", "+ Add a task"))}" aria-label="${esc(IT("addRowA", "Add a task"))}"></form>` : ""}`;
   }
@@ -602,6 +602,27 @@ const PROP_TYPES = {};
     deliver(`${(c.o.name || "view").replace(/[\\/:*?"<>|]+/g, " ").trim()} - ${(v.title || "grid").replace(/[\\/:*?"<>|]+/g, " ").trim()}.csv`, lines.join("\r\n") + "\r\n", "text/csv");
   };
   W.gridCSV = el => ACT["afd-csv"](el);
+  /** Office exports (js/office-export.js, CONTRACT.md "Office exports"): one TrellisDocModel sheet spec per view of an owner, with
+      the view's columns, filter and sort as shown and typed values (numbers, check boxes, dates; labels for status / priority).
+      opts.views (default: the owner's views), opts.tasks (default: the owner's tasks). */
+  const SHEET_TYPE = { number: "number", check: "bool", date: "date" };
+  function sheetValue(t, c) {
+    const raw = c.raw(t);
+    if (c.kind === "check") return !!raw;
+    if (c.kind === "number" && c.key !== "priority") { const n = typeof raw === "number" ? raw : parseNum(raw); return n == null || isNaN(n) ? null : n; }
+    if (c.kind === "date") { if (typeof raw === "number") return msDay(raw) || null; if (typeof raw === "string") return raw || null; return colTextR(t, c) || null; }
+    return colTextR(t, c);
+  }
+  W.sheetSpec = (kind, o, opts = {}) => {
+    const R = { kind, o }; const all = opts.tasks || (PU().ownerTasks ? PU().ownerTasks(kind, o) : []);
+    const views = opts.views || (o.views && o.views.length ? o.views : [{ id: "all", kind: "table", title: o.name }]);
+    return views.map(v => {
+      const cols = gridCols(R, v).map(k => colDef(k, R)).filter(Boolean);
+      const rows = sortRows(viewTasks(R, v, all), cols, Array.isArray(v.sort) ? v.sort.filter(x => colDef(x[0], R)) : [], R, v);
+      const type = c => (c.key === "priority" || c.key === "status" ? "text" : SHEET_TYPE[c.kind] || "text");
+      return { name: v.title || o.name || "", filter: true, columns: cols.map(c => ({ label: c.label, type: type(c), px: +((v.colW || {})[c.key]) || 0 })), rows: rows.map(t => cols.map(c => sheetValue(t, c))) };
+    });
+  };
   function deliver(filename, data, type) {
     W.saved.push({ filename, type, text: data });
     if (typeof CAP !== "undefined" && CAP.downloads && CAP.downloads.save) { Promise.resolve(CAP.downloads.save({ filename, data, mimeType: type })).then(() => toast(IT("saved", "Saved {name}", { name: filename })), () => toast(IT("notSaved", "The file wasn't saved."))); return; }

@@ -1335,6 +1335,24 @@ in `app/lib/` (classic scripts in the page, CommonJS in Node, vendored to the se
   properties) and `xlsx(sheet)` (inline strings only, never `<f>`; dates as serials with yyyy-mm-dd / yyyy-mm-dd hh:mm formats,
   booleans, numbers; bold header row frozen, column widths, autofilter with `_xlnm._FilterDatabase`). `serial(cell)`.
   `W12N.docxBytes(title, md, refs, heading)` keeps its signature and paragraph styles on top of it.
+- **UI** (js/office-export.js, hook object `OfficeExport`, i18n `xo.*`; loaded after js/wave12-ui.js, the three libraries before
+  js/wave12-notes.js). An "Export…" dialog (`OfficeExport.open({kind, id, ok, vid})`) where export already lives: a page's More
+  dialog (`xo-open-page`; so every slip-box note) and a task's full page (`xo-open-task`): ODT, Word, and for pages ODP (a slide
+  per heading or outline item); the grid toolbar next to Export CSV (`xo-open-view`) and the project menu (`xo-open-project`):
+  ODS and Excel with one sheet per view (`AFDB.sheetSpec(kind, owner, {views, tasks})`, js/appflowy-db.js: the view's columns,
+  filter, sort and stored column widths; numbers, check boxes and dates typed; the current view first), projects also as a
+  document (sections with their tasks as to-dos) and as slides (a slide per section, subtasks nested); Settings → Data →
+  Export formats (`xo-open-tasks`): every task as a spreadsheet, a sheet per project plus "No project", following that
+  section's "Include completed tasks" and workspace switches (`IOXUI.dataNow`); the citations panel: "OpenDocument with
+  citations" (`xo-cited-odt`; pages that cite use `W12N.citedDoc`, so every export carries the rendered citations and the
+  reference list). Images: data: URLs, `attachment:` / `att:` ids (the record's attachments, then the large-file store
+  `W7D.files.getFile`) and blob: URLs are embedded; web images are linked, never fetched. **LibreOffice**: when the desktop
+  app's soffice (`CAP.office.status()` → `{available, formats}`, `CAP.office.convert(bytes, kind, to)`, js/platform.js) or
+  the user's Trellis Sync server (`GET /v1/convert` → `{available: true, formats: {odt: [pdf, docx], ods: [pdf, xlsx], odp:
+  [pdf, pptx]}, maxBytes}`, checked once per 10 minutes) answers, the dialog adds "PDF via LibreOffice", "Word via LibreOffice"
+  and "PowerPoint via LibreOffice": the ODF file is written here and converted there (`POST /v1/convert?to=…`). Downloads use
+  `CAP.downloads` where present (claude.ai), else a link. Test hooks: `OfficeExport.files`, `.test.noDownload`, `.build(src,
+  fmt)`, `.converter()`, `.pageDoc(id)`, `.taskDoc(id)`, `.sheetSpec(kind, id, vid)`, `.allTasksSpec()`.
 - `TrellisOdf.clean(entries)` (pure; the server runs it before LibreOffice): keeps content / styles / meta and real pictures,
   drops macros, scripts and event listeners, embedded objects, forms, DDE, database fields, linked sections / tables / fonts,
   `meta:template` / `meta:auto-reload`, `table:formula`, and every external `xlink:href` (links in `text:a` keep http(s) /

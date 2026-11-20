@@ -255,7 +255,7 @@
       if (!ro) menu += mi("pj-complete-ask", "Complete project", "done") + mi("pj-cancel", "Cancel project", "x");
       if (ro && (p.completedAt || p.cancelled)) menu += mi("pj-reactivate", "Reactivate", "review");
       menu += ro ? (p.completedAt || p.cancelled ? "" : mi("pj-unarchive", "Unarchive", "archive")) : mi("pj-archive", "Archive", "archive");
-      menu += `<div class="pj-sep"></div>` + mi("pj-views", "Manage views", "table") + (!ro ? mi("new-project", "Create sub-project", "folder", `data-parent="${esc(p.id)}"`) : "") + mi("pj-dup", "Duplicate", "copy") + (!ro && typeof convertToSectionAsk === "function" ? mi("pj-to-section", "Convert to section…", "list") : "") + (typeof Template !== "undefined" ? mi("tpl-save-project", "Save as template", "copy", `data-id="${esc(p.id)}"`) : "");
+      menu += `<div class="pj-sep"></div>` + mi("pj-views", "Manage views", "table") + (!ro ? mi("new-project", "Create sub-project", "folder", `data-parent="${esc(p.id)}"`) : "") + mi("pj-dup", "Duplicate", "copy") + mi("xo-open-project", esc(LX("xo.export", "Export…")), "archive", `data-id="${esc(p.id)}"`) + (!ro && typeof convertToSectionAsk === "function" ? mi("pj-to-section", "Convert to section…", "list") : "") + (typeof Template !== "undefined" ? mi("tpl-save-project", "Save as template", "copy", `data-id="${esc(p.id)}"`) : "");
       menu += mi("pj-focus", p.focused ? "Unstar priority project" : "Star as priority project", "focus") + mi("pj-fav", p.favorite ? "Remove from favourites" : "Add to favourites", "star");
       menu += `<div class="pj-sep"></div>` + mi("pj-del-ask", "Delete", "trash", `class="pj-mi danger"`);
     }
