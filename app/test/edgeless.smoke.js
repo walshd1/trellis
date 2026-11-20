@@ -244,6 +244,77 @@ function helpers(p, ctx, ok) {
     ok((await els(id)).filter(e => e.type === "image").length === 3, "an SVG file is refused");
   });
 
+  await T("EDG-20", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+    // frames hold what lies in them; the navigator lists them and reorders them
+    const id = await board();
+    await key("s"); await box(150, 250, 250, 330); await key("s"); await box(620, 250, 700, 330);
+    await key("f"); await box(100, 200, 500, 500);
+    let L = await els(id); const fr = L.find(e => e.type === "frame"); ok(fr && fr.title === "Frame 1" && typeof fr.fo === "string", "F, drag: a frame titled Frame 1 with a presentation order");
+    // drag the frame by its title: the shape inside moves along, the one outside stays
+    const t = await scr(fr.x + 20, fr.y - 12); await drag(t, { x: t.x + 60, y: t.y + 40 });
+    L = await els(id); const inS = L.find(e => e.type === "shape" && e.x < 580), outS = L.find(e => e.type === "shape" && e.x >= 580);
+    ok(Math.round(L.find(e => e.type === "frame").x) === 160 && Math.round(inS.x) === 210 && Math.round(outS.x) === 620, "moving the frame moves its contents only");
+    // rename by double-clicking the title
+    await p.mouse.dblclick(t.x + 60, t.y + 40); await p.keyboard.press("Control+a"); await p.keyboard.type("Intro"); await key("Enter");
+    ok((await els(id)).find(e => e.type === "frame").title === "Intro", "double-click the title to rename it");
+    // a second frame from the selection (context menu), then the navigator reorders and jumps
+    await key("Escape"); await p.mouse.click(...Object.values(await centre(outS))); await p.mouse.click(...Object.values(await centre(outS)), { button: "right" });
+    await p.click("#viewBody .edg-menu [data-act=edg-frame-sel]");
+    ok((await els(id)).filter(e => e.type === "frame").length === 2, "Put in a new frame (context menu) frames the selection");
+    await p.click("#viewBody .edg-tr [data-act=edg-nav]");
+    let names = await ev(() => [...document.querySelectorAll(".edg-panel .edg-fgo")].map(b => b.textContent));
+    ok(names.length === 2 && /Intro/.test(names[0]) && /Frame 2/.test(names[1]), "the frame navigator lists the frames in order: " + names.join(" | "));
+    await p.click(".edg-panel [data-act=edg-frame-mv][data-v$=':1']");
+    names = await ev(() => [...document.querySelectorAll(".edg-panel .edg-fgo")].map(b => b.textContent)); ok(/Frame 2/.test(names[0]), "Move down reorders: " + names.join(" | "));
+    await p.click(".edg-panel .edg-fgo >> nth=1"); ok((await st()).sel.length === 1 && (await st()).view.s > 1, "a frame in the list zooms to it");
+  });
+
+  await T("EDG-21", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+    // group / ungroup, align / distribute, layer order, lock
+    const id = await board();
+    await key("s"); await box(100, 200, 200, 260); await key("s"); await box(300, 240, 380, 320); await key("s"); await box(520, 180, 600, 230);
+    await key("Control+a"); await key("Control+g");
+    let L = await els(id); const gr = L.find(e => e.type === "group"); ok(gr && L.filter(e => e.group === gr.id).length === 3, "Ctrl+G groups the selection (a group element)");
+    await key("Escape"); await p.mouse.click(...Object.values(await centre(L[0]))); ok((await st()).sel.length === 3, "clicking one element selects its whole group");
+    await drag(await centre(L[0]), await scr(L[0].x + 50 + 50, L[0].y + 30 + 20)); L = await els(id);
+    ok(Math.round(L[2].x) === 570, "the group moves together");
+    await key("Control+Shift+G"); L = await els(id); ok(!L.some(e => e.type === "group") && !L.some(e => e.group), "Ctrl+Shift+G ungroups");
+    // align left and distribute horizontally via the inspector menu
+    await key("Control+a"); await p.click("#viewBody .edg-insp [data-act=edg-align-m]"); await p.click("#viewBody .edg-menu [data-act=edg-align][data-v=top]");
+    L = await els(id).then(l => l.filter(e => e.type === "shape")); ok(new Set(L.map(e => Math.round(e.y))).size === 1, "Align top lines up the tops");
+    await p.click("#viewBody .edg-insp [data-act=edg-align-m]"); await p.click("#viewBody .edg-menu [data-act=edg-align][data-v=dist-h]");
+    L = (await els(id)).filter(e => e.type === "shape").sort((a, b) => a.x - b.x); const g1 = L[1].x - (L[0].x + L[0].w), g2 = L[2].x - (L[1].x + L[1].w);
+    ok(Math.abs(g1 - g2) < 0.01, "Distribute horizontally evens the gaps (" + g1.toFixed(1) + " / " + g2.toFixed(1) + ")");
+    await p.click("#viewBody .edg-insp [data-act=edg-align-m]"); await p.click("#viewBody .edg-menu [data-act=edg-align][data-v=left]");
+    L = (await els(id)).filter(e => e.type === "shape"); ok(new Set(L.map(e => Math.round(e.x))).size === 1, "Align left");
+    // layer order: the first shape to the front with Ctrl+], back with Ctrl+[
+    await key("Escape"); const first = L[0]; await ev(i => { Edgeless.state.sel = new Set([i]); Edgeless._.onSelect(); }, first.id);
+    await key("Control+]"); let order = await ev(() => [...document.querySelectorAll(".edg-layer > g")].map(g => g.dataset.id)); ok(order[order.length - 1] === first.id, "Ctrl+] brings it to the front");
+    await key("["); order = await ev(() => [...document.querySelectorAll(".edg-layer > g")].map(g => g.dataset.id)); ok(order[order.length - 2] === first.id, "[ sends it one step back");
+    await key("Control+["); order = await ev(() => [...document.querySelectorAll(".edg-layer > g")].map(g => g.dataset.id)); ok(order[0] === first.id, "Ctrl+[ sends it to the back");
+    // lock: no move, no delete; unlock again
+    await key("s"); await box(800, 380, 880, 440); const lk = (await els(id)).slice(-1)[0];
+    await key("Control+Shift+L"); ok((await els(id)).find(e => e.id === lk.id).locked === true, "Ctrl+Shift+L locks");
+    const before = (await els(id)).find(e => e.id === lk.id); await drag(await centre(before), await scr(before.x + 200, before.y + 200)); await key("Delete");
+    const after = (await els(id)).find(e => e.id === lk.id); ok(after && after.x === before.x, "a locked element neither moves nor deletes");
+    await p.click("#viewBody .edg-insp [data-act=edg-lock]"); ok(!(await els(id)).find(e => e.id === lk.id).locked, "the inspector's lock button unlocks");
+  });
+
+  await T("EDG-22", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+    // snapping guides to other elements' edges and centres, and the grid
+    const id = await board();
+    await key("s"); await box(100, 200, 200, 300); await key("s"); await box(400, 420, 480, 470);
+    let L = await els(id);
+    const from = await centre(L[1]); await p.mouse.move(from.x, from.y); await p.mouse.down();
+    const to = await scr(L[1].x + L[1].w / 2 - (400 - 203), L[1].y + L[1].h / 2 - 50); await p.mouse.move(to.x, to.y, { steps: 6 });
+    const guides = await ev(() => document.querySelectorAll(".edg-guide").length); await p.mouse.up(); await wait();
+    L = await els(id); ok(Math.round(L[1].x) === 200 && guides >= 1, "dragging near another shape's edge snaps to it (x " + L[1].x + ") and shows a guide");
+    await p.click("#viewBody .edg-tr [data-act=edg-grid]"); ok(await ev(() => document.querySelector(".edg").classList.contains("edg-gridon")), "the grid toggle shows the grid");
+    await key("s"); await box(703, 303, 783, 353); L = await els(id); const c = L[2];
+    await drag(await centre(c), await scr(c.x + c.w / 2 + 31, c.y + c.h / 2 + 12)); L = await els(id);
+    ok(L[2].x % 20 === 0 && L[2].y % 20 === 0, "with the grid on, moves snap to 20-unit steps (" + L[2].x + ", " + L[2].y + ")");
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n  ${fails.join("\n  ")}` : `\nedgeless.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);

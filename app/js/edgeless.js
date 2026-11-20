@@ -338,7 +338,18 @@ const Edgeless = (() => {
      ====================================================================== */
   const btn = (act, icon, label, o = {}) => `<button type="button" class="edg-b${o.on ? " on" : ""}${o.cls ? " " + o.cls : ""}" data-act="${act}"${o.v != null ? ` data-v="${esc(o.v)}"` : ""} aria-label="${esc(label)}" title="${esc(o.title || label)}"${o.pressed != null ? ` aria-pressed="${!!o.pressed}"` : ""}${o.disabled ? " disabled" : ""}${o.extra || ""}>${icon ? ic(icon) : ""}${o.text ? `<span>${esc(o.text)}</span>` : ""}</button>`;
   R.btn = btn;
-  function renderChrome() {
+  /** Rebuild part of the chrome without losing keyboard focus: the same control (data-act + data-v) or the board keeps it. */
+  function keepFocus(fn) {
+    const ae = document.activeElement; const had = !!st && !!ae && st.host.contains(ae) && ae !== st.host;
+    const act = had && ae.dataset ? ae.dataset.act : null, v = had && ae.dataset ? ae.dataset.v : null;
+    fn();
+    if (had && st && !st.host.contains(document.activeElement)) {
+      const n = act ? [...st.host.querySelectorAll(`[data-act="${CSS.escape(act)}"]`)].find(b => (b.dataset.v || null) === (v || null)) : null;
+      (n || st.host).focus({ preventScroll: true });
+    }
+  }
+  function renderChrome() { if (st) keepFocus(renderChrome0); }
+  function renderChrome0() {
     if (!st) return; const p = page(); if (!p) return; const h = st.host;
     $q(".edg-top", h).innerHTML = `<div class="edg-tl"><input class="edg-title" data-edg-title="${esc(p.id)}" value="${esc(p.title || "")}" placeholder="${esc(IT("untitled", "Untitled board"))}" aria-label="${esc(IT("titleAria", "Board title"))}" maxlength="300" ${ro() ? "readonly" : ""}>
       <div class="edg-seg" role="group" aria-label="${esc(IT("modeAria", "Page mode"))}">${btn("edg-mode", "edgPage", IT("pageMode", "Page"), { v: "doc", text: IT("pageMode", "Page"), pressed: false })}${btn("edg-mode", "edgBoard", IT("edgelessMode", "Edgeless"), { v: "edgeless", text: IT("edgelessMode", "Edgeless"), pressed: true, on: true })}</div></div>
@@ -347,10 +358,11 @@ const Edgeless = (() => {
     $q(".edg-tools", h).innerHTML = tools;
     const sub = R.tools[st.tool] && R.tools[st.tool].sub ? R.tools[st.tool].sub() : ""; const sb = $q(".edg-sub", h); sb.hidden = !sub; sb.innerHTML = sub;
     $q(".edg-zoom", h).innerHTML = btn("edg-zoom", "edgMinus", IT("zoomOut", "Zoom out") + " (Ctrl+-)", { v: "out" }) + `<button type="button" class="edg-b edg-zpct" data-act="edg-zoom" data-v="100" aria-label="${esc(IT("zoom100", "Zoom to 100%"))}" title="${esc(IT("zoom100", "Zoom to 100%"))} (Ctrl+0)">${Math.round(st.view.s * 100)}%</button>` + btn("edg-zoom", "edgPlus", IT("zoomIn", "Zoom in") + " (Ctrl+=)", { v: "in" }) + btn("edg-zoom", "edgFit", IT("zoomFit", "Zoom to fit") + " (Shift+1)", { v: "fit" });
-    renderInspector();
+    renderInspector0();
   }
   R.renderChrome = renderChrome;
-  function renderInspector() {
+  function renderInspector() { if (st) keepFocus(renderInspector0); }
+  function renderInspector0() {
     if (!st) return; const box = $q(".edg-insp", st.host);
     const els = [...st.sel].map(id => st.els.get(id)).filter(Boolean);
     if (!els.length || st.drag) { box.hidden = true; box.innerHTML = ""; return; }
