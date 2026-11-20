@@ -622,6 +622,41 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   record that has not moved on since the server's previous version takes the server's version, one that has is merged
   (`pickRecord`), purges follow `liveSurvives`. Settings travel per key as `{v, m, t}` (value, settingsMeta stamp, settings
   tombstones) and merge with the snapshot merge's per-key rule.
+- **Protocol** (`POST /v1/delta`, server/src/delta.js, server/README.md "Delta sync"): the device sends
+  `{v: 1, node, epoch, vector, entries, full, settings, want, digest: true}` = the op-log entries the server has not
+  acknowledged (at most 400 per request; settings ops stripped), the records it sends whole, the settings keys changed since
+  they were acknowledged, the records it needs whole, and its version vector `{node: last seq}`; the answer is
+  `{ok, epoch, vector, entries, merged, mergedSettings, wanted, more, applied, digest}`, or `{need: [{coll, id, why}]}`
+  (nothing was applied: send those records whole), or `{fallback: code}`. The server's log entries are its own patches from
+  its previous version of each record to the new one (a push under the device's node and sequence numbers, every other write
+  under node `_srv`), so a device that holds the server's version applies them exactly. Every request is idempotent
+  (entries up to the server's `seq` for the node are skipped).
+- **Device** (`js/sync-delta.js`, `TrellisDeltaSync.create(env).sync()`): pushes, applies the answer in log order through
+  `Store.applyRemote` (origin `remote`: nothing is logged or uploaded again; planApply's rule for records and settings keys
+  changed here meanwhile), acknowledges (the server's vector is kept, the op log is compacted up to the acknowledged `seq`),
+  pushes merge results the server lacks in the next round (at most 8 rounds; `more` answers continue), asks for records it
+  could not rebuild (`want`), and when nothing is left compares a digest of every record (64-bit FNV of `coll/id` + JSON,
+  XOR over the records) with the server's. State: device meta `deltaSync` `{[provider|address]: {epoch, vector, set: {key:
+  signature}, full: [coll/id]}}`.
+- **Fallbacks** to the snapshot exchange: the server's `fallback` `"epoch"` (a new device, or a new log: data.json written
+  without a log entry, a restored backup), `"truncated"` (the server's log dropped entries the vector needs), `"gap"` (the
+  device's entries do not follow on from what the server applied), `"stale"` (dropped from the known nodes, see "Log
+  compaction"); and on the device: no epoch yet, clocks off, device meta `deltaSnap`, op-log entries the server never
+  acknowledged that the bounded log dropped (`oplogTrunc`, or sequence numbers that do not follow on), entries from before
+  the delta step, a digest mismatch (divergence), `404` (an older server: remembered for an hour), `400` / `413` (a request
+  the server refuses), `409` (an encrypted space: the snapshot path asks for the passphrase). The snapshot exchange is the
+  provider's usual one with `PUT /v1/data?delta=<node>:<seq>` (the snapshot carries this device's entries up to `seq`):
+  its answer `delta: {epoch, vector}` is the vector to continue from, the op log is acknowledged up to `seq`, and the
+  settings keys the snapshot carried are acknowledged; an answer without it (an older server) leaves the device on
+  snapshots. Tests: app/test/sync-delta-client.test.js (DC-01…06, devices of real code against the real server in the same
+  process), server/test/delta.test.js (DS-01…14).
+- **Compatibility**: older clients keep the snapshot exchange against a new server: their uploads are merged as before and
+  logged under `_srv`, so delta devices receive them; new clients against an older server get no log from its snapshot
+  answer and stay on snapshots (DC-04). Other transports stay on snapshots: file sync (WebDAV, a folder, Google Drive
+  through the connector or natively) has no server that could merge or relay entries: each device writes its own file
+  and reads the others', and a delta there would need per-device op files and vectors kept in the folder; the claude.ai
+  "Trellis Sync" connector provider speaks the MCP tools `trellis_get_data` / `trellis_put_data` (snapshots); the claude.ai
+  db is a storage backend, not a sync transport (its live documents are the state).
 - **Equivalence** (app/test/sync-delta.test.js DL-03, seeded property test): a device's op stream (real Store, stamper and
   op log; field edits, checklist steps, tags, notes / page blocks, creates, trash, restore, purge; skewed clocks), delivered
   in random order with duplicates and later entries mixed in (the receiver buffers by `seq` and drops what it has), rebuilt
