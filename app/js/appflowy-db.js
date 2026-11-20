@@ -1017,7 +1017,7 @@ const PROP_TYPES = {};
       if (!v || v.kind !== "calendar" || p.noteList) return html;
       const i = html.indexOf('<div class="vx-pcal">'); if (i < 0) return html;
       // default settings: keep js/views-extra.js's calendar and add the settings above it; otherwise draw the calendar here
-      if (!v.dateProp && !v.hideWeekends) return html.slice(0, i) + `<div class="filters afd-bar afd-calset" data-pv data-ok="project" data-oid="${esc(p.id)}" data-vid="${esc(v.id)}">${calSettingsHTML({ kind: "project", o: p }, v)}</div>` + html.slice(i);
+      if (!v.dateProp && !v.hideWeekends && !(W.viewFiltered && W.viewFiltered(v))) return html.slice(0, i) + `<div class="filters afd-bar afd-calset" data-pv data-ok="project" data-oid="${esc(p.id)}" data-vid="${esc(v.id)}">${calSettingsHTML({ kind: "project", o: p }, v)}</div>` + html.slice(i);
       return html.slice(0, i) + window.projectViewHTML(Object.assign({ kind: "project" }, p), v, PU().ownerTasks("project", p));
     };
   }

@@ -145,6 +145,53 @@ const SEED = () => {
     ok(lg.includes("Todo") && lg.includes("(sub)"), "the list is grouped by state with cycle sub-groups: " + lg.join(","));
   });
 
+  /* ---------------- group 3: filters ---------------- */
+  const shown = ev => ev(() => [...new Set([...document.querySelectorAll("#viewBody [data-id], #viewBody [data-afd-card], #viewBody [data-gantt-id]")].filter(x => x.offsetParent || x.closest("svg")).map(x => x.dataset.id || x.dataset.afdCard || x.dataset.ganttId).filter(id => S.tasks[id]).map(id => S.tasks[id].title))].sort());
+  const filt = async (p, wait) => { if (!(await p.$("#viewBody .plv-fpop"))) { await p.click('#viewBody [data-act="plv-pop"][data-v^="filt:"]'); await wait(200); } };
+  await T("PLA-20", async ({ p, ev, wait, ok }) => { // Filters menu: state, state group, cycle, module, estimate, assignees, my items, dates; every layout
+    const s = await ev(SEED);
+    await ev(([pid]) => { S.settings.myName = "Priya"; saveSettings(); const pj = S.projects[pid]; pj.viewId = pj.views.find(v => v.kind === "list").id; saveProject(pj); go("project-" + pid); }, [s.pid]); await wait(300);
+    await filt(p, wait);
+    await p.click(`#viewBody .plv-fpop [data-act="plv-f"][data-k="state"][data-v="started:in progress"]`); await wait(300);
+    ok(JSON.stringify(await shown(ev)) === JSON.stringify(["Login page"]), "state filter: only In Progress items: " + (await shown(ev)).join(","));
+    await p.click(`#viewBody .plv-fpop [data-act="plv-f"][data-k="state"][data-v="started:in progress"]`); await wait(200);
+    await p.click(`#viewBody .plv-fpop [data-act="plv-f"][data-k="cycle"][data-v="@current"]`); await wait(300);
+    ok(JSON.stringify(await shown(ev)) === JSON.stringify(["Login page", "Signup API"]), "cycle = current: " + (await shown(ev)).join(","));
+    await p.click(`#viewBody .plv-fpop [data-act="plv-f"][data-k="module"][data-v="md1"]`); await wait(300);
+    ok(JSON.stringify(await shown(ev)) === JSON.stringify(["Signup API"]), "cycle AND module: " + (await shown(ev)).join(","));
+    ok(await ev(() => document.querySelectorAll("#viewBody .plv-ap").length === 2), "applied filters show as removable chips");
+    for (const kind of ["kanban", "table", "gantt", "calendar"]) {
+      await ev(([pid, kind]) => { const pj = S.projects[pid]; let v = pj.views.find(v => v.kind === kind); if (!v) { v = ProjectUI.makeView(kind, kind); pj.views.push(v); } v.pf = { cycle: ["@current"], module: ["md1"] }; v.showUndated = true; pj.viewId = v.id; saveProject(pj); }, [s.pid, kind]); await wait(350);
+      const sh = await shown(ev);
+      ok(sh.includes("Signup API") && !sh.includes("Billing form") && !sh.includes("Login page") && !sh.includes("Write docs"), kind + " layout honours the filters: " + sh.join(","));
+    }
+    await ev(pid => { const pj = S.projects[pid]; pj.viewId = pj.views.find(v => v.kind === "list").id; saveProject(pj); }, s.pid); await wait(300);
+    await filt(p, wait);
+    await p.click('#viewBody .plv-fpop [data-act="plv-fclear"]'); await wait(250);
+    await p.check('#viewBody .plv-fpop [data-act-change="plv-fmine"]'); await wait(300);
+    ok(JSON.stringify(await shown(ev)) === JSON.stringify(["Signup API"]), "My items: only items assigned to me: " + (await shown(ev)).join(","));
+    await p.uncheck('#viewBody .plv-fpop [data-act-change="plv-fmine"]'); await wait(200);
+    await p.click(`#viewBody .plv-fpop [data-act="plv-f"][data-k="points"][data-v="8"]`); await wait(250);
+    ok(JSON.stringify(await shown(ev)) === JSON.stringify(["Billing form"]), "estimate filter: " + (await shown(ev)).join(","));
+    await p.click(`#viewBody .plv-fpop [data-act="plv-f"][data-k="points"][data-v="8"]`); await wait(200);
+    await p.click(`#viewBody .plv-fpop [data-act="plv-f"][data-k="stateGroup"][data-v="started"]`); await wait(250);
+    ok(JSON.stringify(await shown(ev)) === JSON.stringify(["Login page"]), "state-group filter: " + (await shown(ev)).join(","));
+    await p.click(`#viewBody .plv-fpop [data-act="plv-f"][data-k="stateGroup"][data-v="started"]`); await wait(200);
+    await ev(id => { const t = S.tasks[id]; t.due = "2026-11-18"; saveTask(t); }, s.ids.c); await wait(100);
+    await p.selectOption('#viewBody .plv-fpop [data-act-change="plv-fdate"][data-k="due"]', "next7"); await wait(300);
+    ok(JSON.stringify(await shown(ev)) === JSON.stringify(["Billing form"]), "due date range (next 7 days): " + (await shown(ev)).join(","));
+    await p.click('#viewBody .plv-fpop [data-act="plv-fsave"]'); await wait(400);
+    const sv = await ev(pid => { const pj = S.projects[pid]; const v = pj.views.find(x => x.id === pj.viewId); return { n: pj.views.length, pf: v.pf, title: v.title }; }, s.pid);
+    ok(sv.pf && sv.pf.due && sv.pf.due.p === "next7" && /filtered/.test(sv.title), "Save as view keeps the filters in a new project view: " + JSON.stringify(sv));
+    await filt(p, wait);
+    await p.click('#viewBody .plv-fpop [data-act="plv-fsave-ws"]'); await wait(400);
+    const ws = await ev(() => ({ route: S.route, f: S.settings.filters[S.settings.filters.length - 1].query }));
+    ok(/^filter-/.test(ws.route) && /dueDate >= 2026-11-16/.test(ws.f), "Save as workspace view makes a saved filter with the same conditions: " + ws.f);
+    ok(JSON.stringify(await shown(ev)) === JSON.stringify(["Billing form"]), "the workspace view shows the same items: " + (await shown(ev)).join(","));
+    const q = await ev(() => { const r = q => { const c = compileFilter(q); return { e: c.errors, n: Object.values(S.tasks).filter(c.test).map(t => t.title).sort() }; }; return [r('state = "In Progress"'), r("cycle = current && module = Payments"), r("estimate >= 5"), r("assignee = me"), r('state = "Nope"')]; });
+    ok(q[0].n.join() === "Login page" && q[1].n.join() === "Signup API" && q[2].n.join() === "Billing form,Login page" && q[3].n.join() === "Signup API" && /Unknown state/.test(q[4].e[0]), "typed queries know state, cycle, module, estimate and me: " + JSON.stringify(q));
+  });
+
   await browser.close();
   console.log(`\n${n} checks, ${fails.length} failed`);
   if (fails.length) { fails.forEach(f => console.log("FAIL " + f)); process.exit(1); }

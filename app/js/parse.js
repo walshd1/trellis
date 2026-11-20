@@ -1461,8 +1461,13 @@ const { QuickAdd, Filter } = (() => {
   function fctx(ctx) {
     ctx = ctx || {};
     const now = ctx.now instanceof Date ? ctx.now : new Date();
-    return { now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis", plannedOverdue: ctx.plannedOverdue == null ? ctx.mode === "todoist" : !!ctx.plannedOverdue };
+    return { now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis", plannedOverdue: ctx.plannedOverdue == null ? ctx.mode === "todoist" : !!ctx.plannedOverdue,
+      plane: ctx.plane || (planeContext ? planeContext() : null) || {} };
   }
+  /* Plane fields (state, stateGroup, cycle, module, estimate, type, assignees = me): the app installs a context provider with
+     Filter.setContext(fn → {stateOf(t) → {name, group} | null, cycles: [{id, name, status}], modules: [{id, name}], types: [{id, name}],
+     typeOf(t) → id | null, me}); a ctx.plane passed to compile() wins (tests). */
+  let planeContext = null;
   // Project ids matching a name or id, plus all their descendants.
   function projectIds(F, v) {
     const val = lc(v).trim(), ids = new Set();
@@ -1472,9 +1477,11 @@ const { QuickAdd, Filter } = (() => {
     return ids;
   }
 
-  const VK_FIELDS = ["done", "priority", "percentDone", "dueDate", "plannedDate", "startDate", "endDate", "doneAt", "created", "updated", "reminders", "labels", "project", "assignees", "title", "description"];
+  const VK_FIELDS = ["done", "priority", "percentDone", "dueDate", "plannedDate", "startDate", "endDate", "doneAt", "created", "updated", "reminders", "labels", "project", "assignees", "title", "description", "state", "stateGroup", "cycle", "module", "estimate", "type"];
   const VK_ALIAS = {};
   VK_FIELDS.forEach(f => { VK_ALIAS[f.toLowerCase()] = f; VK_ALIAS[f.replace(/[A-Z]/g, c => "_" + c.toLowerCase())] = f; });
+  Object.assign(VK_ALIAS, { assignee: "assignees", modules: "module", label: "labels", points: "estimate", due: "dueDate", start: "startDate", state_group: "stateGroup", group: "stateGroup" });
+  const STATE_GROUPS = ["backlog", "unstarted", "started", "completed", "cancelled"];
   const MW_KEYS = ["status", "context", "tag", "assigned", "person", "project", "area", "location", "where", "id", "due", "planned", "start", "created", "updated", "review"];
 
   // Todoist phrases ("due before: …", "date: …", "assigned to: …") would otherwise look like Mindwtr key:value terms.
@@ -1662,10 +1669,42 @@ const { QuickAdd, Filter } = (() => {
           });
         };
       }
+      if (field === "estimate") { // estimate points (or category values) of the project's estimate system
+        const nums = values.map(v => (lc(v).trim() === "none" || lc(v).trim() === "empty" ? null : isFinite(+v) ? +v : lc(v).trim()));
+        if (op === "like") fail("'like' can't be used with estimate.");
+        if (["<", "<=", ">", ">="].includes(op) && typeof nums[0] !== "number") fail(`'estimate ${op}' needs a number.`);
+        return t => {
+          const raw = t.points == null || t.points === "" ? null : isFinite(+t.points) ? +t.points : lc(t.points);
+          if (raw == null) return nulls || (op === "=" || op === "in" ? nums.includes(null) : op === "!=" || op === "not in" ? !nums.includes(null) : false);
+          if (op === "in") return nums.includes(raw); if (op === "not in") return !nums.includes(raw);
+          if (typeof raw !== "number" || typeof nums[0] !== "number") return op === "=" ? raw === nums[0] : op === "!=" ? raw !== nums[0] : false;
+          return cmpNum(raw, op, nums[0]);
+        };
+      }
       if (["<", "<=", ">", ">="].includes(op)) fail(`'${op}' can't be used with ${field}.`);
+      const PL = F.plane || {};
+      const pos = op === "=" || op === "in" || op === "like";
+      const setCmp = (get, vs) => t => { const have = get(t); if (!have.length) return nulls || (pos ? vs.includes("") : !vs.includes("")); const hit = op === "like" ? have.some(h => vs.some(v => likeRe(v).test(h))) : have.some(h => vs.includes(h)); return pos ? hit : !hit; };
+      const none = v => ["none", "empty", "null", ""].includes(v);
+      if (field === "state" || field === "stateGroup") {
+        const vs = values.map(v => lc(v).trim()).map(v => (none(v) ? "" : v));
+        if (field === "stateGroup") { const bad = vs.find(v => v && !STATE_GROUPS.includes(v)); if (bad) fail(`Unknown state group '${bad}'. Use ${STATE_GROUPS.join(", ")}.`); }
+        else if (PL.stateNames) { const known = new Set(PL.stateNames.map(lc)); const bad = values.find((v, k) => vs[k] && op !== "like" && !known.has(vs[k])); if (bad != null) errors.push(`Unknown state '${bad}'.`); }
+        const of = t => { const s = PL.stateOf ? PL.stateOf(t) : null; return s ? [lc(field === "state" ? s.name : s.group)] : []; };
+        return setCmp(of, vs);
+      }
+      if (field === "cycle" || field === "module" || field === "type") {
+        const list = (field === "cycle" ? PL.cycles : field === "module" ? PL.modules : PL.types) || [];
+        const vs = values.map(v => lc(v).trim()).map(v => (none(v) ? "" : v));
+        const ids = vs.map(v => { if (!v) return [""]; if (op === "like") return list.filter(x => likeRe(v).test(lc(x.name))).map(x => x.id); const m = list.filter(x => lc(x.id) === v || lc(x.name) === v || (field === "cycle" && x.status === v)); if (!m.length) errors.push(`Unknown ${field} '${values[vs.indexOf(v)]}'.`); return m.map(x => x.id); });
+        const want = [].concat(...ids);
+        const of = t => (field === "cycle" ? (t.cycleId && list.some(x => x.id === t.cycleId) ? [t.cycleId] : []) : field === "module" ? (t.modules || []).filter(id => list.some(x => x.id === id)) : (PL.typeOf && PL.typeOf(t) ? [PL.typeOf(t)] : []));
+        return t => { const have = of(t); if (!have.length) return nulls || (pos ? want.includes("") : !want.includes("")); const hit = have.some(h => want.includes(h)); return pos ? hit : !hit; };
+      }
       if (field === "labels" || field === "assignees" || field === "title" || field === "description") {
-        const get = t => field === "labels" ? (t.tags || []).map(lc) : field === "assignees" ? (t.assignee ? [lc(t.assignee)] : []) : field === "title" ? [lc(t.title)] : (t.notes ? [lc(t.notes)] : []);
-        const vs = values.map(v => lc(v).trim());
+        const people = t => [].concat(Array.isArray(t.assignees) ? t.assignees : [], t.assignee ? [t.assignee] : []).map(x => lc(x).trim()).filter((x, k, a) => x && a.indexOf(x) === k);
+        const get = t => field === "labels" ? (t.tags || []).map(lc) : field === "assignees" ? people(t) : field === "title" ? [lc(t.title)] : (t.notes ? [lc(t.notes)] : []);
+        const vs = values.map(v => lc(v).trim()).map(v => (field === "assignees" && v === "me" && PL.me ? lc(PL.me).trim() : v));
         return t => {
           const have = get(t);
           if (!have.length && nulls) return true;
@@ -1691,7 +1730,7 @@ const { QuickAdd, Filter } = (() => {
         if (i < toks.length) fail(toks[i].t === ")" ? "Unexpected closing parenthesis." : `Unexpected '${toks[i].v || toks[i].t}' — join conditions with && or ||.`);
       }
     } catch (e) { errors.unshift(e.message); fn = null; }
-    const wantsDone = /\bdone(?:at|_at)?\b/i.test(q);
+    const wantsDone = /\bdone(?:at|_at)?\b|\bstate(?:_?group)?\s*(?:!=|=|\s+(?:in|not\s+in|like)\s)|\bgroup\s*(?:!=|=|\s+in\s)/i.test(q); // a state condition can ask for completed or cancelled items
     return { fn, errors, wantsDone };
   }
 
@@ -1989,7 +2028,7 @@ const { QuickAdd, Filter } = (() => {
     return { dialect: "vikunja-search", errors: c.errors, test: task => !!task && !task.deletedAt && !isDone(task) && !!c.fn(task) };
   }
 
-  const FilterApi = { compile: compileQuery, search: compileSearch, isScoped, validate, dialect, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })) };
+  const FilterApi = { compile: compileQuery, search: compileSearch, isScoped, validate, dialect, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), setContext: fn => { planeContext = fn || null; } };
   return { QuickAdd: QuickAddApi, Filter: FilterApi };
 })();
 if (typeof module !== "undefined") module.exports = { QuickAdd, Filter };

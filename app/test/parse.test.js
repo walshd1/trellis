@@ -685,6 +685,19 @@ test("help lists the shared tokens in every mode", () => { ["trellis", "mindwtr"
   test("bug9: person: matches assignee or @Name context", () => { assert.deepStrictEqual(ids('person:"Tom"'), [10, 11]); assert.deepStrictEqual(ids("assigned:Tom"), [10]); });
 }
 
+/* ======================= Plane fields (PLB-3x): state, state group, cycle, module, estimate, assignees ======================= */
+{
+  const PT = [{ id: 1, title: "a", status: "next", state: "s1", cycleId: "c1", modules: ["m1"], points: 3, assignees: ["Priya", "Sam"], assignee: "Priya" },
+    { id: 2, title: "b", status: "done", state: "s3", points: 8 }, { id: 3, title: "c", status: "next", state: "s2", assignee: "Me Person" }];
+  const ST = { s1: { name: "Todo", group: "unstarted" }, s2: { name: "In Progress", group: "started" }, s3: { name: "Done", group: "completed" } };
+  const plane = { stateOf: t => ST[t.state] || null, stateNames: ["Todo", "In Progress", "Done"], cycles: [{ id: "c1", name: "Sprint 1", status: "current" }], modules: [{ id: "m1", name: "Payments" }], me: "Me Person" };
+  const pq = (q, want, errRe) => test(`PLB-3x plane filter ${q}`, () => { const c = Filter.compile(q, { now: NOW, plane }); assert.strictEqual(c.dialect, "vikunja"); if (errRe) assert.ok(c.errors.some(e => errRe.test(e)), JSON.stringify(c.errors)); else { assert.deepStrictEqual(c.errors, []); assert.deepStrictEqual(PT.filter(c.test).map(t => t.id), want); } });
+  pq("state = Todo", [1]); pq('state in Todo, "In Progress"', [1, 3]); pq("stateGroup = completed", [2]); pq("state_group != started", [1, 2]);
+  pq("cycle = current", [1]); pq('cycle = "Sprint 1"', [1]); pq("cycle = none", [3]); pq("module = Payments", [1]); pq("module != Payments", [3]);
+  pq("estimate >= 3", [1]); pq("assignees in Sam", [1]); pq("assignee = me", [3]); pq("estimate = none", [3]);
+  pq("state = Nope", null, /Unknown state 'Nope'/); pq("stateGroup = foo", null, /Unknown state group 'foo'/); pq("cycle = Sprint 9", null, /Unknown cycle 'Sprint 9'/);
+}
+
 /* ======================= report ======================= */
 failures.forEach(f => console.log(f));
 console.log(`\n${pass} passed, ${fail} failed${typeof Recur !== "undefined" ? " (with js/recur.js)" : " (standalone Recur fallback)"}`);

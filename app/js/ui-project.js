@@ -283,11 +283,13 @@
   });
 
   /* ---------- projectViewHTML ---------- */
+  const VIEW_FILTERS = []; // fn(R, view, tasks) → tasks: narrows what every layout of a view shows
   function projectViewHTML(owner, view, tasks) {
     const kind = owner.kind === "filter" ? "filter" : "project";
     const o = realOwner(kind, owner.id) || owner;
     if (!view) return emptyHTML("list", "No views", "Add a view to see tasks here.");
     const R = { kind, o, ro: kind === "project" && o.status === "archived" };
+    VIEW_FILTERS.forEach(f => { tasks = f(R, view, tasks) || tasks; }); // js/plane-views.js: the view's Plane filters, before any layout
     const errs = view.filter ? fValidate(view.filter) : [];
     const ext = typeof window.PROJECT_VIEW_EXT === "function" ? window.PROJECT_VIEW_EXT(R, view, tasks) : null; // js/appflowy-db.js: property grid, grouped board/list, gallery, feed, form, chart
     const inner = ext != null ? ext : view.kind === "kanban" ? kanbanHTML(R, view, tasks) : view.kind === "table" ? tableHTML(R, view, tasks) : view.kind === "gantt" ? ganttHTML(R, view, tasks) : listViewHTML(R, view, tasks);
@@ -1161,7 +1163,7 @@
 
   /* ---------- exports for other modules and tests ---------- */
   window.ProjectUI = { projectsReorder, sectionsReorder, projectSpan, timelineHTML, projProgress, projNextAction, projectViewHTML, listReorder, kanbanMove, bucketOf, ganttApply, ganttRows, span, moveProjectToArea, nestProject, deleteBucket: (kind, oid, vid, bid) => { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); if (b) { deleteBucket({ view: v }, b); saveOwner(kind, o); } }, makeView, fValidate, fCompile, identifierError, deleteFilter, FOCUS_MAX,
-    TCOLS, DEFAULT_COLS, KINDS, cmpBy, manualCmp, popHTML, ctxOf, ownerTasks, realOwner, activeView, cardHTML, kanbanHTML, listViewHTML }; // the last line: used by js/appflowy-db.js
+    TCOLS, DEFAULT_COLS, KINDS, cmpBy, manualCmp, popHTML, ctxOf, ownerTasks, realOwner, activeView, cardHTML, kanbanHTML, listViewHTML, VIEW_FILTERS }; // the last line: used by js/appflowy-db.js and js/plane-views.js
 
   /* ---------- styles ---------- */
   addStyle(`

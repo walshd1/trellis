@@ -182,8 +182,8 @@ const PLV = (() => {
   AFTER.push(() => {
     document.querySelectorAll("#viewBody .pv[data-pv]").forEach(root => {
       const c = PU().ctxOf(root); if (!c || !c.view) return;
-      const old = root.querySelector(":scope > [data-plv-bar]"); if (old) old.remove();
-      root.insertAdjacentHTML("afterbegin", barHTML(c));
+      root.querySelectorAll(":scope > [data-plv-bar], :scope > [data-plv-applied]").forEach(x => x.remove());
+      root.insertAdjacentHTML("afterbegin", barHTML(c) + (H.afterBar || []).map(f => f(c)).join(""));
       const v = c.view, R = { kind: c.kind, o: c.o }; const keys = Array.isArray(v.displayProps) ? v.displayProps : AF.defaultProps(R, v);
       root.toggleAttribute("data-plv-nodue", !!keys && !keys.includes("due"));
     });
@@ -203,6 +203,139 @@ const PLV = (() => {
   });
   document.addEventListener("click", e => { if (!ui().pop || (e.target.closest && e.target.closest(".plv-popwrap"))) return; ui().pop = null; scheduleRender(); }, true);
 
+  /* ---------------------------------------------------------------- 3. filters: query fields and the Filters menu of every view */
+  const myName = () => lc(String(S.settings.myName || "").trim());
+  Filter.setContext(() => {
+    const names = new Set(); Object.values(S.projects).forEach(p => (Array.isArray(p.states) ? p.states : []).forEach(s => names.add(s.name)));
+    const T0 = today();
+    return {
+      stateOf: t => { const s = planeStateOf(t), g = planeGroupOf(t); return g ? { name: s ? s.name : "", group: g } : null; }, stateNames: [...names],
+      cycles: cycles().map(c => ({ id: c.id, name: c.name, status: P.cycleStatus(c, T0) })), modules: modules().map(m => ({ id: m.id, name: m.name })),
+      types: H.typeList ? H.typeList() : [], typeOf: t => (H.typeOf ? H.typeOf(t) : null), me: S.settings.myName || "",
+    };
+  });
+  /* A view's Plane filters: v.pf = {state: [group:name keys], stateGroup: [], priority: ["0".."5"], assignees: ["p:name" | "me" | ""], mine,
+     tags: [tag | ""], cycle: [id | "@current" | "@upcoming" | "@completed" | ""], module: [id | ""], points: [value | ""],
+     created / updated / start / due: {p: today | week | next7 | last7 | overdue | none} or {from, to}} ("" = none). */
+  const LISTS = ["state", "stateGroup", "priority", "assignees", "tags", "cycle", "module", "points"];
+  const DATES = { created: t => (t.createdAt ? ymd(new Date(t.createdAt)) : null), updated: t => (t.updatedAt ? ymd(new Date(t.updatedAt)) : null), start: t => (t.start ? String(t.start).slice(0, 10) : null), due: t => (t.due ? String(t.due).slice(0, 10) : null) };
+  const pfActive = v => !!v && !!v.pf && (LISTS.some(k => (v.pf[k] || []).length) || !!v.pf.mine || Object.keys(DATES).some(k => v.pf[k] && (v.pf[k].p || v.pf[k].from || v.pf[k].to)));
+  const pfCount = pf => LISTS.filter(k => (pf[k] || []).length).length + (pf.mine ? 1 : 0) + Object.keys(DATES).filter(k => pf[k] && (pf[k].p || pf[k].from || pf[k].to)).length;
+  function dateRange(r) {
+    const T0 = today();
+    if (r.p === "none") return "none";
+    if (r.p === "today") return [T0, T0];
+    if (r.p === "week") { const ws = S.settings.weekStart ?? 1; const a = addDays(T0, -((parseYmd(T0).getDay() - ws + 7) % 7)); return [a, addDays(a, 6)]; }
+    if (r.p === "next7") return [T0, addDays(T0, 7)];
+    if (r.p === "last7") return [addDays(T0, -7), T0];
+    if (r.p === "overdue") return [null, addDays(T0, -1)];
+    return [r.from || null, r.to || null];
+  }
+  function pfTest(pf) {
+    const me = myName(), T0 = today(); const has = k => (pf[k] || []).length;
+    const ranges = Object.keys(DATES).filter(k => pf[k] && (pf[k].p || pf[k].from || pf[k].to)).map(k => [k, dateRange(pf[k])]);
+    return t => {
+      if (has("state")) { const s = planeStateOf(t); if (!pf.state.includes(s ? stateKey(s) : "")) return false; }
+      if (has("stateGroup") && !pf.stateGroup.includes(planeGroupOf(t) || "")) return false;
+      if (has("priority") && !pf.priority.includes(String(t.priority || 0))) return false;
+      const a = assigneesOf(t).map(n => "p:" + lc(n));
+      if (has("assignees") && !pf.assignees.some(x => (x === "" ? !a.length : x === "me" ? !!me && a.includes("p:" + me) : a.includes(x)))) return false;
+      if (pf.mine && !(me && a.includes("p:" + me))) return false;
+      if (has("tags") && !pf.tags.some(g => (g === "" ? !(t.tags || []).length : (t.tags || []).includes(g)))) return false;
+      if (has("cycle")) { const c = cycleById(t.cycleId); const st = c ? "@" + P.cycleStatus(c, T0) : ""; if (!pf.cycle.some(x => (x === "" ? !c : c && (x === c.id || x === st)))) return false; }
+      if (has("module")) { const ms = (t.modules || []).filter(id => moduleById(id)); if (!pf.module.some(x => (x === "" ? !ms.length : ms.includes(x)))) return false; }
+      if (has("points") && !pf.points.includes(t.points == null || t.points === "" ? "" : String(t.points))) return false;
+      for (const [k, r] of ranges) { const d = DATES[k](t); if (r === "none") { if (d) return false; continue; } if (!d || (r[0] && d < r[0]) || (r[1] && d > r[1])) return false; }
+      return true;
+    };
+  }
+  PU().VIEW_FILTERS.push((R, v, tasks) => (pfActive(v) ? tasks.filter(pfTest(v.pf)) : tasks));
+  AF.viewFiltered = pfActive;
+  Object.assign(H, { pfTest, pfActive, dateRange });
+  /** The same filters as a query in the filter language (a workspace view saved from a project's filters). */
+  function pfToQuery(pf) {
+    const q = v => (/^[\w.-]+$/.test(v) ? v : `"${String(v).replace(/"/g, "")}"`); const parts = [];
+    const list = (field, vals) => { if (vals.length) parts.push(vals.length === 1 ? `${field} = ${q(vals[0])}` : `${field} in ${vals.map(q).join(", ")}`); };
+    const nm = (k, v) => (v === "" ? "none" : k === "state" ? v.slice(v.indexOf(":") + 1) : k === "assignees" ? (v === "me" ? "me" : v.slice(2)) : k === "cycle" ? (v[0] === "@" ? v.slice(1) : (cycleById(v) || {}).name || v) : k === "module" ? (moduleById(v) || {}).name || v : v);
+    [["state", "state"], ["stateGroup", "stateGroup"], ["priority", "priority"], ["assignees", "assignees"], ["tags", "labels"], ["cycle", "cycle"], ["module", "module"], ["points", "estimate"]].forEach(([k, f]) => list(f, (pf[k] || []).filter(v => !(k === "priority" && v === "0") && !(k === "tags" && v === "")).map(v => nm(k, v))));
+    if (pf.mine) parts.push("assignees = me");
+    Object.keys(DATES).forEach(k => { if (!pf[k]) return; const r = dateRange(pf[k]); if (r === "none") return; const f = { created: "created", updated: "updated", start: "startDate", due: "dueDate" }[k]; if (r[0]) parts.push(`${f} >= ${r[0]}`); if (r[1]) parts.push(`${f} <= ${r[1]}`); });
+    return parts.join(" && ");
+  }
+  H.pfToQuery = pfToQuery;
+
+  const chipBtn = (k, v, lab, on, icon = "") => `<button type="button" class="chip btnchip ${on ? "on" : ""}" data-act="plv-f" data-k="${esc(k)}" data-v="${esc(v)}" aria-pressed="${on}">${icon}${esc(lab)}</button>`;
+  const DATE_PRESETS = () => [["", T("d.any", "Any time")], ["today", T("d.today", "Today")], ["week", T("d.week", "This week")], ["next7", T("d.next7", "Next 7 days")], ["last7", T("d.last7", "Last 7 days")], ["overdue", T("d.past", "Before today")], ["none", T("d.none", "No date")], ["custom", T("d.custom", "Custom range")]];
+  function filterOptions(c) {
+    const R = { kind: c.kind, o: c.o }; const tasks = PU().ownerTasks(c.kind, c.o);
+    const est = c.kind === "project" ? c.o.estimate : null;
+    const pts = est ? est.values.map(String) : [...new Set(tasks.map(t => t.points).filter(x => x != null && x !== "").map(String))];
+    return {
+      state: stateGroups({ kind: "filter", o: c.o }, c.kind === "project" ? tasks.concat(all().filter(t => t.projectId === c.o.id)) : tasks).map(g => [g.id, g.label, stateIcon(g.group, g.color)]),
+      stateGroup: P.GROUPS.map(g => [g.key, T("sg." + g.key, g.label), stateIcon(g.key, g.color)]),
+      priority: prioChoices().filter(([v]) => v > 0).map(([v, l]) => [String(v), l]).concat([["0", T("noPriority", "No priority")]]),
+      assignees: [["me", T("me", "Me")]].concat(people(tasks).map(n => ["p:" + lc(n), n, avatar(n)]), [["", T("noAssignee", "No assignee")]]),
+      tags: allTags().map(g => [g, "#" + g]).concat([["", T("noLabel", "No label")]]),
+      cycle: cycles().length ? [["@current", T("c.current", "Current cycle")], ["@upcoming", T("c.upcoming", "Upcoming")], ["@completed", T("c.completed", "Completed")]].concat(scoped(cycles(), R).map(x => [x.id, x.name]), [["", T("noCycle", "No cycle")]]) : [],
+      module: modules().length ? scoped(modules(), R).map(m => [m.id, m.name]).concat([["", T("noModule", "No module")]]) : [],
+      points: pts.length ? pts.map(v => [v, P.estLabel(est, v)]).concat([["", T("noEstimate", "No estimate")]]) : [],
+    };
+  }
+  const SECTION = () => ({ state: T("state", "State"), stateGroup: T("stateGroup", "State group"), priority: T("priority", "Priority"), assignees: T("assignees", "Assignees"), tags: T("labels", "Labels"), cycle: T("cycle", "Cycle"), module: T("module", "Module"), points: T("estimate", "Estimate") });
+  const DATE_LABEL = () => ({ created: T("created", "Created"), updated: T("updated", "Updated"), start: T("startDate", "Start date"), due: T("dueDate", "Due date") });
+  function filtersHTML(c) {
+    const v = c.view, pf = v.pf || {}; const opts = filterOptions(c); const L0 = SECTION(); const DL = DATE_LABEL();
+    let h = `<div class="pj-pop plv-pop plv-fpop" role="dialog" aria-label="${esc(T("filters", "Filters"))}"><div class="hstack plv-ftop"><b>${esc(T("filters", "Filters"))}</b><span class="sp"></span>${pfActive(v) ? `<button type="button" class="btn sm" data-act="plv-fclear">${esc(T("clearAll", "Clear all"))}</button>` : ""}</div>`;
+    h += `<label class="switch"><input type="checkbox" data-act-change="plv-fmine" ${pf.mine ? "checked" : ""}><span>${esc(T("myItems", "My items"))}${S.settings.myName ? ` <span class="muted">(${esc(S.settings.myName)})</span>` : ""}</span></label>`;
+    if (pf.mine && !S.settings.myName) h += `<form class="hstack" data-form="plv-me"><input class="ctl sm" name="me" placeholder="${esc(T("yourName", "Your name as a person on tasks"))}" aria-label="${esc(T("yourName", "Your name as a person on tasks"))}"><button class="btn sm">${esc(T("save", "Save"))}</button></form>`;
+    LISTS.forEach(k => { const o = opts[k]; if (!o || !o.length) return; h += `<div class="fp-sec" data-plv-sec="${k}"><div class="fp-h">${esc(L0[k])}</div><div class="fp-chips">${o.map(([val, lab, icon]) => chipBtn(k, val, lab, (pf[k] || []).includes(val), icon || "")).join("")}</div></div>`; });
+    h += `<div class="fp-sec plv-dates">${Object.keys(DATES).map(k => { const r = pf[k] || {}; const cur = r.p || (r.from || r.to ? "custom" : ""); return `<label class="lbl">${esc(DL[k])}<select class="ctl sm" data-act-change="plv-fdate" data-k="${k}" aria-label="${esc(DL[k])}">${DATE_PRESETS().map(([x, l]) => `<option value="${x}" ${cur === x ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>${cur === "custom" ? `<div class="hstack plv-range"><input type="date" class="ctl sm" data-act-change="plv-fdate-c" data-k="${k}" data-e="from" value="${esc(r.from || "")}" aria-label="${esc(T("from", "From"))}"><input type="date" class="ctl sm" data-act-change="plv-fdate-c" data-k="${k}" data-e="to" value="${esc(r.to || "")}" aria-label="${esc(T("to", "To"))}"></div>` : ""}`; }).join("")}</div>`;
+    h += `<div class="hstack plv-fsave"><button type="button" class="btn sm" data-act="plv-fsave" ${pfActive(v) ? "" : "disabled"}>${esc(T("saveView", "Save as view"))}</button><button type="button" class="btn sm" data-act="plv-fsave-ws" ${pfActive(v) ? "" : "disabled"}>${esc(T("saveWsView", "Save as workspace view"))}</button></div></div>`;
+    return h;
+  }
+  /** Applied filters as removable chips under the bar. */
+  function appliedHTML(c) {
+    const pf = c.view.pf || {}; if (!pfActive(c.view)) return ""; const opts = filterOptions(c); const L0 = SECTION(); const DL = DATE_LABEL();
+    const chips = [];
+    if (pf.mine) chips.push(`<span class="chip plv-ap">${esc(T("myItems", "My items"))}<button type="button" class="icon-btn sm" data-act="plv-fmine-off" aria-label="${esc(T("remove", "Remove"))}">${ic("x")}</button></span>`);
+    LISTS.forEach(k => (pf[k] || []).forEach(val => { const o = (opts[k] || []).find(x => x[0] === val); chips.push(`<span class="chip plv-ap"><span class="muted">${esc(L0[k])}:</span> ${o && o[2] ? o[2] : ""}${esc(o ? o[1] : val)}<button type="button" class="icon-btn sm" data-act="plv-f" data-k="${esc(k)}" data-v="${esc(val)}" aria-label="${esc(T("removeF", "Remove {name}", { name: o ? o[1] : val }))}">${ic("x")}</button></span>`); }));
+    Object.keys(DATES).forEach(k => { const r = pf[k]; if (!r || !(r.p || r.from || r.to)) return; const lab = r.p ? (DATE_PRESETS().find(x => x[0] === r.p) || [0, r.p])[1] : `${r.from ? fmtDate(r.from) : "…"} – ${r.to ? fmtDate(r.to) : "…"}`; chips.push(`<span class="chip plv-ap"><span class="muted">${esc(DL[k])}:</span> ${esc(lab)}<button type="button" class="icon-btn sm" data-act="plv-fdate-off" data-k="${k}" aria-label="${esc(T("remove", "Remove"))}">${ic("x")}</button></span>`); });
+    return `<div class="plv-applied" data-plv-applied>${chips.join("")}</div>`;
+  }
+  H.barParts.push(c => {
+    const open = ui().pop === "filt:" + c.view.id; const n = pfCount(c.view.pf || {});
+    return `<span class="pj-popwrap plv-popwrap"><button type="button" class="btn sm ${n ? "on" : ""}" data-act="plv-pop" data-v="filt:${esc(c.view.id)}" aria-expanded="${open}">${ic("filter")}${esc(T("filters", "Filters"))}${n ? `<span class="badge">${n}</span>` : ""}</button>${open ? filtersHTML(c) : ""}</span>`;
+  });
+  H.afterBar = [c => appliedHTML(c)];
+  const setPf = (el, fn) => saveView(el, v => { const pf = Object.assign({}, v.pf); fn(pf); LISTS.forEach(k => { if (pf[k] && !pf[k].length) delete pf[k]; }); Object.keys(DATES).forEach(k => { if (pf[k] && !(pf[k].p || pf[k].from || pf[k].to)) delete pf[k]; }); if (!pf.mine) delete pf.mine; if (Object.keys(pf).length) v.pf = pf; else delete v.pf; });
+  Object.assign(ACT, {
+    "plv-f": el => setPf(el, pf => { const k = el.dataset.k, val = el.dataset.v; const a = (pf[k] || []).filter(x => x !== val); if (a.length === (pf[k] || []).length) a.push(val); pf[k] = a; }),
+    "plv-fmine": el => setPf(el, pf => { pf.mine = el.checked; }),
+    "plv-fmine-off": el => setPf(el, pf => { pf.mine = false; }),
+    "plv-fdate": el => setPf(el, pf => { const k = el.dataset.k; pf[k] = el.value === "custom" ? { from: (pf[k] || {}).from || today(), to: (pf[k] || {}).to || "" } : el.value ? { p: el.value } : null; if (!pf[k]) delete pf[k]; }),
+    "plv-fdate-c": el => setPf(el, pf => { const k = el.dataset.k; pf[k] = Object.assign({}, pf[k], { p: undefined, [el.dataset.e]: el.value || "" }); delete pf[k].p; }),
+    "plv-fdate-off": el => setPf(el, pf => { delete pf[el.dataset.k]; }),
+    "plv-fclear": el => setPf(el, pf => { Object.keys(pf).forEach(k => delete pf[k]); }),
+    "form:plv-me": f => { const n = f.me.value.trim(); if (!n) return; S.settings.myName = n.slice(0, 80); saveSettings(); renderBody(); },
+    "plv-fsave": el => {
+      const c = ctxEl(el); if (!c || !c.view) return; const v = c.view;
+      const nv = PU().makeView(T("filteredView", "{name} (filtered)", { name: v.title || v.kind }), v.kind, v.filter);
+      ["groupBy", "subGroupBy", "orderBy", "showEmpty", "showSub", "displayProps", "cols", "cardProps", "sort", "buckets", "doneBucket", "defaultBucket"].forEach(k => { if (v[k] !== undefined) nv[k] = JSON.parse(JSON.stringify(v[k])); });
+      nv.pf = JSON.parse(JSON.stringify(v.pf || {})); delete v.pf;
+      c.o.views.push(nv); c.o.viewId = nv.id; c.save(); ui().pop = null; toast(T("viewSavedT", "Saved the filters as a view in {name}", { name: c.o.name || "" })); render();
+    },
+    "plv-fsave-ws": el => {
+      const c = ctxEl(el); if (!c || !c.view) return; const pf = c.view.pf || {};
+      const qv = s => (/^[\w.-]+$/.test(s) ? s : `"${String(s).replace(/"/g, "")}"`);
+      let query = pfToQuery(pf) || "done = false";
+      if (c.kind === "project") query = `project = ${qv(c.o.name)} && ` + query;
+      else if (c.kind === "cycle" || c.kind === "module") query = `${c.kind} = ${qv(c.o.name)} && ` + query;
+      else if (c.kind === "filter" && c.o.query && Filter.dialect(c.o.query) === "vikunja") query = `(${c.o.query}) && ` + query;
+      const f = { id: newId(), name: T("wsViewName", "{name} view", { name: c.o.name || "" }), description: "", query, includeNulls: false, favorite: false };
+      S.settings.filters = (S.settings.filters || []).concat([f]); saveSettings(); ui().pop = null; toast(T("wsSaved", "Saved as a workspace view")); go("filter-" + f.id);
+    },
+  });
+
   addStyle(`
   .plv-bar{margin:0 0 8px;gap:6px}
   .plv-popwrap{position:relative}
@@ -210,6 +343,13 @@ const PLV = (() => {
   .plv-pop .lbl{display:flex;justify-content:space-between;align-items:center;gap:8px}
   .plv-pop .lbl select{max-width:170px}
   .plv-props{flex-wrap:wrap}
+  .plv-fpop{max-height:min(70vh,560px);overflow:auto;min-width:300px}
+  .plv-fpop .fp-chips{flex-wrap:wrap}
+  .plv-dates{display:grid;grid-template-columns:1fr;gap:6px}
+  .plv-range input{flex:1;min-width:0}
+  .plv-applied{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 8px}
+  .plv-ap{display:inline-flex;align-items:center;gap:4px}
+  .plv-ap .icon-btn{width:18px;height:18px;min-height:0;padding:0}
   .plv-si{flex:0 0 auto;vertical-align:-2px}
   .plv-state,.plv-person,.plv-est,.plv-cyc,.plv-mod,.plv-subs,.plv-start{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
   .plv-est .i,.plv-cyc .i,.plv-mod .i,.plv-subs .i,.plv-start .i{width:13px;height:13px}
