@@ -466,6 +466,36 @@ function helpers(p, ctx, ok) {
     ok(!/alert\(2\)/.test(svg2) && !/evil/.test(svg2) && !/<script/i.test(svg2) && !/onload/.test(svg2), "invalid elements are neither drawn nor exported");
   });
 
+  await T("EDG-70", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+    // templates: kanban, flowchart, mind map, retrospective; save a selection as a template; the whiteboards list
+    const id = await board();
+    const counts = {};
+    for (const k of ["kanban", "flowchart", "mindmap", "retro"]) {
+      const before = (await els(id)).length;
+      await p.click("#viewBody [data-act=edg-templates]"); await p.click(`#modalWrap [data-act=edg-tpl][data-v="b:${k}"]`); await wait(200);
+      counts[k] = (await els(id)).length - before;
+    }
+    const L = await els(id);
+    ok(counts.kanban === 9 && L.filter(e => e.type === "frame").length >= 6, "kanban template: three frames with cards (" + counts.kanban + " elements)");
+    ok(counts.flowchart === 9 && L.filter(e => e.type === "connector" && e.from.id && e.to.id).length === 4, "flowchart template: shapes joined by attached connectors");
+    ok(counts.mindmap === 5 && L.some(e => e.type === "mindmap"), "mind map template");
+    ok(counts.retro === 6, "retrospective template");
+    // save the selection as a template and insert it on another board
+    await key("Escape"); const card = L.find(e => e.type === "sticky"); await ev(i => { Edgeless.state.sel = new Set([i]); Edgeless._.onSelect(); }, card.id);
+    await p.click("#viewBody .edg-insp [data-act=edg-menu]"); await p.click("#viewBody .edg-menu [data-act=edg-tpl-save]");
+    await p.fill("#edg-tpl-name", "Sticky"); await p.click("#modalWrap [data-act=edg-tpl-save-do]"); await wait(200);
+    ok(await ev(() => S.settings.edgTemplates.length === 1 && S.settings.edgTemplates[0].name === "Sticky"), "Save as template stores the selection in the settings (it syncs)");
+    const id2 = await board("Second");
+    await p.click("#viewBody [data-act=edg-templates]"); await p.click("#modalWrap [data-act=edg-tpl][data-v^='u:']"); await wait(200);
+    ok((await els(id2)).length === 1 && (await els(id2))[0].type === "sticky", "a saved template inserts on another board");
+    // the whiteboards list and New whiteboard
+    await ev(() => go("edgeless")); await wait(300);
+    const rows = await ev(() => [...document.querySelectorAll("#viewBody .afp-kid span")].map(s => s.textContent));
+    ok(rows.length === 2 && rows.includes("Second"), "the Whiteboards list shows the edgeless pages: " + rows.join(", "));
+    await p.click("#viewHead [data-act=edg-new], #viewBody [data-act=edg-new]"); await wait(400);
+    ok(await ev(() => !!document.querySelector("#viewBody .edg") && AFP.get(Edgeless.state.pid).mode === "edgeless"), "New whiteboard opens an empty board");
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n  ${fails.join("\n  ")}` : `\nedgeless.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);
