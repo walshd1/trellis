@@ -1,0 +1,211 @@
+/* Publish to the web and standalone HTML (prefix dxp; FULL-AFFINE 129/130/133, FULL-PLANE 47/73/80, FULL-ANYTYPE 118). Clean-room
+ * from the auditors' specs. Server side: server/src/publish.js (security rules there and in docs/SECURITY-MODEL.md).
+ *
+ * What is uploaded: only the item the user publishes, as a plain copy built here —
+ *   page: {md, images}: the page's Markdown; page mentions keep only the label written in this page, linked views, child
+ *         pages and other records are left out; images stored with the page (attachment:<id>) are inlined as data: URLs up to
+ *         4 MB in all (https images and files become plain text: the public page loads nothing from elsewhere);
+ *   view: {columns, rows}: the rows of a project or saved-filter view (title, status, dates, priority, tags, its properties);
+ *   form: {fields, desc}: a project's intake form (the Form view's fields, else Summary / Details / E-mail). Answers arrive as
+ *         Inbox tasks (plain library: the server writes them; end-to-end encrypted library: the server queues them and this
+ *         device turns them into tasks, then deletes them from the server: pullAnswers, hourly and on demand).
+ * Encrypted libraries: publishing needs an explicit tick under a warning that the copy is stored readable on the server.
+ * Published items: the server's list (GET /v1/publish); this device remembers which of its items are published
+ * (localStorage "dxp-pubs-v1", {ref: {id, url}}) and re-uploads a published page 8 s after it changes (auto-update).
+ * Without a sync server: "Export as standalone HTML" (one self-contained .html file rendered by lib/doc-render.js: no
+ * scripts, images inlined).
+ * UI: page More → "Share and publish…"; project / saved-filter header → "Share" (view or form); Settings → "Published to the
+ * web" (list, copy, open, new link, unpublish, fetch form answers).
+ * API: DXP = {pageDoc(pid), viewDoc(kind, id), formDoc(pid), publish(o), unpublish(id), rotate(id), list(), pullAnswers(),
+ *   htmlOf(pid), exportHTML(pid), open(ref), test}. Tests: test/docs-publish.smoke.js (DXP-xx), server/test/publish.test.js. */
+"use strict";
+const DocsPublish = (() => {
+  if (!globalThis.document) return {};
+  const { IT, esc, $1 } = DX;
+  const R = TrellisDocRender;
+  const W = { test: {}, last: null };
+  const MAX_IMG_TOTAL = 4 * 1024 * 1024;
+  const PKEY = "dxp-pubs-v1";
+  const mine = () => DX.dl(PKEY, {}) || {};
+  const remember = (ref, v) => { const m = mine(); if (v) m[ref] = v; else delete m[ref]; DX.sl(PKEY, m); };
+  const encOn = () => { try { const c = TrellisSync.getCodec && TrellisSync.getCodec(); return !!(c && c.on); } catch (e) { return false; } };
+
+  /* ---------- the copies ---------- */
+  function attData(id) { try { return (window.W5BRich && W5BRich.attData && W5BRich.attData(id)) || ""; } catch (e) { return ""; } }
+  /** A page → {md, images}: only this page's own text and images. */
+  function pageDoc(pid) {
+    const p = DX.page(pid); if (!p) return null;
+    const images = {}; let n = 0, total = 0;
+    let md = String(p.body || "").replace(/!\[([^\]\n]*)\]\(attachment:([A-Za-z0-9_-]+)\)/g, (m, alt, id) => {
+      const d = attData(id); if (!d || !R.safeImg(d, MAX_IMG_TOTAL) || total + d.length > MAX_IMG_TOTAL * 1.37) return alt ? `*${alt.split("|")[0]}*` : "";
+      const k = "img:" + (++n); images[k] = d; total += d.length; return `![${alt}](${k})`;
+    });
+    md = md.replace(/!\[([^\]\n]*)\]\((https?:[^)\s]+)\)/g, (m, alt) => (alt ? `*${alt.split("|")[0]}*` : "")) // nothing loads from elsewhere
+      .replace(/\[([^\]\n]*)\]\(attachment:[^)\s]+(?:\s+"[^"]*")?\)/g, "$1")
+      .replace(/^\s*\[\[(?:view:[^\]]+|prop:[^\]]+)\]\]\s*$/gm, "");
+    return { md, images };
+  }
+  const STATUS_L = s => { try { return (STATUS && STATUS[s]) || s; } catch (e) { return s; } };
+  function viewDoc(kind, id) {
+    const o = kind === "project" ? S.projects[id] : (S.settings.filters || []).find(f => f.id === id); if (!o) return null;
+    let tasks = []; try { tasks = ProjectUI.ownerTasks(kind, o); } catch (e) { tasks = all().filter(t => t.projectId === id); }
+    tasks = tasks.filter(t => !t.deletedAt).slice(0, 5000);
+    const fields = kind === "project" && Array.isArray(o.fields) ? o.fields.slice(0, 20) : [];
+    const pv = (t, f) => { try { const d = PROP_TYPES[f.type]; const v = window.AFDB ? AFDB.get(t, f) : (t.cf || {})[f.id]; return d && d.text ? String(d.text(v, f) ?? "") : v == null ? "" : String(v); } catch (e) { return ""; } };
+    const columns = [IT("pub.colTask", "Task"), IT("pub.colStatus", "Status"), IT("pub.colDue", "Due"), IT("pub.colPri", "Priority"), IT("pub.colTags", "Tags")].concat(fields.map(f => f.name || ""));
+    const rows = tasks.map(t => [t.title || "", STATUS_L(t.status), t.due ? String(t.due).slice(0, 16).replace("T", " ") : "", t.priority ? "P" + t.priority : "", (t.tags || []).join(", ")].concat(fields.map(f => pv(t, f))));
+    return { title: o.name || IT("untitled", "Untitled"), doc: { columns, rows } };
+  }
+  function formDoc(pid) {
+    const p = S.projects[pid]; if (!p) return null;
+    const v = (p.views || []).find(x => x.kind === "form"); const fm = (v && v.form) || {};
+    const fields = [{ label: IT("pub.fSummary", "Summary"), type: "text", required: true, role: "title" }];
+    const keys = Array.isArray(fm.fields) ? fm.fields : ["notes"];
+    keys.forEach(k => {
+      if (k === "notes") fields.push({ label: IT("pub.fDetails", "Details"), type: "textarea", role: "notes" });
+      else if (k === "due") fields.push({ label: IT("pub.colDue", "Due"), type: "date" });
+      else if (k === "priority") fields.push({ label: IT("pub.colPri", "Priority"), type: "select", options: ["1", "2", "3", "4"] });
+      else if (/^cf:/.test(k)) { const f = (p.fields || []).find(x => "cf:" + x.id === k); if (!f) return; const t = f.type === "number" ? "number" : f.type === "date" ? "date" : f.type === "url" ? "url" : f.type === "select" ? "select" : "text"; fields.push(Object.assign({ label: f.name || "", type: t }, t === "select" ? { options: (f.options || []).map(o => o.name).slice(0, 50) } : {})); }
+    });
+    if (!fields.some(f => f.type === "email")) fields.push({ label: IT("pub.fEmail", "Your e-mail (optional)"), type: "email" });
+    return { title: fm.title || IT("pub.formTitle", "{name}: send a request", { name: p.name || "" }), doc: { fields, desc: fm.desc || "", submit: IT("pub.send", "Send"), done: IT("pub.done", "Thank you. Your request was sent.") } };
+  }
+
+  /* ---------- server calls ---------- */
+  async function call(method, path, body) {
+    const srv = await DX.server(); if (!srv) throw Object.assign(new Error(IT("pub.noServer", "Publishing needs your own Trellis Sync server.")), { noServer: true });
+    const r = await fetch(srv.base + path, { method, headers: Object.assign({ Authorization: "Bearer " + srv.token }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { status: r.status });
+    return j;
+  }
+  async function list() { const j = await call("GET", "/v1/publish"); W.items = j.items || []; const m = mine(); Object.keys(m).forEach(ref => { if (!W.items.some(x => x.id === m[ref].id)) delete m[ref]; }); W.items.forEach(x => { if (x.ref && m[x.ref] !== undefined) m[x.ref] = { id: x.id, url: x.url }; }); DX.sl(PKEY, m); return W.items; }
+  function docFor(ref) {
+    const [kind, a, b] = String(ref).split(":");
+    if (kind === "page") { const p = DX.page(a); return p ? { kind: "page", title: DX.titleOf(p), doc: pageDoc(a) } : null; }
+    if (kind === "view") { const v = viewDoc(a, b); return v ? { kind: "view", title: v.title, doc: v.doc } : null; }
+    if (kind === "form") { const f = formDoc(a); return f ? { kind: "form", title: f.title, doc: f.doc } : null; }
+    return null;
+  }
+  async function publish(ref, o = {}) {
+    const d = docFor(ref); if (!d) return null;
+    const cur = mine()[ref];
+    const body = { title: d.title, doc: d.doc }; if (o.expiresAt !== undefined) body.expiresAt = o.expiresAt;
+    let it;
+    if (cur) { try { it = await call("PUT", "/v1/publish/" + cur.id, body); } catch (e) { if (e.status !== 404) throw e; } }
+    if (!it) it = await call("POST", "/v1/publish", Object.assign({ kind: d.kind, ref }, body));
+    remember(ref, { id: it.id, url: it.url, auto: cur ? cur.auto !== false : true }); W.last = it; return it;
+  }
+  async function unpublish(ref) { const cur = mine()[ref]; if (!cur) return false; try { await call("DELETE", "/v1/publish/" + cur.id); } catch (e) { if (e.status !== 404) throw e; } remember(ref, null); return true; }
+  async function rotate(ref) { const cur = mine()[ref]; if (!cur) return null; const it = await call("POST", `/v1/publish/${cur.id}/rotate`); remember(ref, Object.assign({}, cur, { url: it.url })); return it; }
+  /** Encrypted libraries: queued form answers → Inbox tasks on this device, then removed from the server. */
+  async function pullAnswers() {
+    if (!(await DX.server())) return 0;
+    const items = await list(); let n = 0;
+    for (const it of items.filter(x => x.kind === "form" && x.pending)) {
+      const j = await call("GET", `/v1/publish/${it.id}/submissions`); const done = [];
+      for (const s of j.items || []) {
+        const f = s.fields || []; const tf = f.find(x => x.role === "title") || f[0];
+        const notes = [IT("pub.fromForm", "From the form “{name}”.", { name: it.title })].concat(f.filter(x => x !== tf).map(x => `**${x.label}:** ${x.value}`)).join("\n\n");
+        Store.withOrigin("import", () => createTask({ title: String((tf && tf.value) || it.title).split("\n")[0].slice(0, 500), notes, status: "inbox", formSource: { pub: it.id, title: it.title, ref: it.ref } }));
+        done.push(s.id); n++;
+      }
+      if (done.length) await call("DELETE", `/v1/publish/${it.id}/submissions?ids=${done.map(encodeURIComponent).join(",")}`);
+    }
+    if (n) toast(IT("pub.answers", "{count, plural, one {# form answer arrived in the Inbox} other {# form answers arrived in the Inbox}}", { count: n }));
+    return n;
+  }
+  SWEEP_HOOKS.push(() => { pullAnswers().catch(() => {}); });
+
+  /* auto-update a published page after it changes on this device */
+  const soon = new Map();
+  Store.on("change", cs => {
+    if (Store.from(cs, "remote", "sync", "load", "sandbox")) return;
+    const m = mine();
+    cs.ops.forEach(op => {
+      if (op.coll !== "pages" || op.kind !== "put") return; const ref = "page:" + op.id; const cur = m[ref]; if (!cur || cur.auto === false) return;
+      clearTimeout(soon.get(ref)); soon.set(ref, setTimeout(() => { soon.delete(ref); publish(ref).then(() => { W.autoUpdates = (W.autoUpdates || 0) + 1; }, () => {}); }, W.test.autoDelay ?? 8000));
+    });
+  });
+
+  /* ---------- standalone HTML ---------- */
+  function htmlOf(ref) {
+    const d = docFor(ref); if (!d) return "";
+    const body = d.kind === "page" ? R.render(d.doc.md, { images: d.doc.images }) : d.kind === "view" ? R.table(d.doc) : R.render(d.doc.desc || "") + R.table({ columns: [IT("pub.colField", "Field"), IT("pub.colType", "Type")], rows: d.doc.fields.map(f => [f.label, f.type]) });
+    return R.page({ title: d.title, bodyHTML: body, lang: (document.documentElement.lang || "en"), footer: IT("pub.footer", "Exported from Trellis on {date}", { date: new Date().toLocaleDateString() }) });
+  }
+  function exportHTML(ref) { const h = htmlOf(ref); if (!h) return null; const d = docFor(ref); DX.deliver(DX.safeName(d.title) + ".html", h, "text/html"); return h; }
+
+  /* ---------- UI ---------- */
+  const EXP = [["", "Never"], ["1", "In 1 day"], ["7", "In 7 days"], ["30", "In 30 days"]];
+  const UI = { ref: null, busy: false, err: "", confirm: false, ok: false };
+  function dialogHTML(srv) {
+    const d = docFor(UI.ref); if (!d) return "";
+    const cur = mine()[UI.ref]; const isPage = d.kind === "page";
+    let h = `<div class="dxp"><h2>${esc(IT("pub.title", "Share “{name}”", { name: d.title }))}</h2>`;
+    if (!srv) {
+      h += `<p class="sub">${esc(IT("pub.needServer", "Publishing to the web needs your own Trellis Sync server (Settings → Sync). Without one you can save a standalone web page and share the file."))}</p>`;
+    } else if (cur) {
+      h += `<p class="sub">${esc(IT("pub.isLive", "Anyone with the link can see this {kind}. Changes you make here are published automatically.", { kind: d.kind === "form" ? IT("pub.kForm", "form") : d.kind === "view" ? IT("pub.kView", "view") : IT("pub.kPage", "page") }))}</p>`
+        + `<div class="hstack dxp-link"><input class="ctl dxp-url" readonly value="${esc(cur.url)}" aria-label="${esc(IT("pub.link", "Public link"))}"><button type="button" class="btn sm" data-act="dxp-copy">${ic("copy")}${esc(IT("pub.copy", "Copy link"))}</button><a class="btn sm" href="${esc(cur.url)}" target="_blank" rel="noopener noreferrer">${esc(IT("pub.open", "Open"))}</a></div>`
+        + `<div class="hstack dxp-acts"><button type="button" class="btn sm" data-act="dxp-update">${esc(IT("pub.update", "Update now"))}</button><button type="button" class="btn sm" data-act="dxp-rotate">${esc(IT("pub.rotate", "New link"))}</button><button type="button" class="btn sm ${UI.confirm ? "danger" : ""}" data-act="dxp-unpublish">${esc(UI.confirm ? IT("pub.confirmUn", "Confirm unpublish") : IT("pub.unpublish", "Unpublish"))}</button></div>`;
+    } else {
+      h += `<p class="sub">${esc(IT("pub.what", "Publishing puts a read-only copy of this {kind} on your Trellis Sync server at a link nobody can guess. Only this item is shared: not its sub-pages, linked views or other records.", { kind: d.kind === "form" ? IT("pub.kForm", "form") : d.kind === "view" ? IT("pub.kView", "view") : IT("pub.kPage", "page") }))}</p>`
+        + `<label class="lbl">${esc(IT("pub.expires", "Link expires"))}<select class="ctl" id="dxp-exp">${EXP.map(([v, l]) => `<option value="${v}">${esc(IT("pub.exp" + (v || "0"), l))}</option>`).join("")}</select></label>`
+        + (encOn() ? `<label class="switch dxp-warn"><input type="checkbox" id="dxp-ack"><span><b>${esc(IT("pub.encWarn", "Your library is end-to-end encrypted."))}</b> ${esc(IT("pub.encWarn2", "Publishing uploads a separate, unencrypted copy of this item only. Your sync server can read that copy, and so can anyone with the link. Everything else stays encrypted."))}</span></label>` : "")
+        + `<div class="row-btns"><button type="button" class="btn primary" data-act="dxp-publish" ${UI.busy ? "disabled" : ""}>${ic("link")}${esc(IT("pub.publish", "Publish to the web"))}</button></div>`;
+    }
+    if (UI.err) h += `<p class="afa-err" role="alert">${esc(UI.err)}</p>`;
+    if (isPage || d.kind === "view") h += `<div class="dxp-exp"><button type="button" class="btn sm" data-act="dxp-html">${ic("copy")}${esc(IT("pub.html", "Export as standalone HTML"))}</button></div>`;
+    return h + `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div></div>`;
+  }
+  async function draw() { const srv = await DX.server(); const box = $1("#modalWrap .dxp"); if (box) box.outerHTML = dialogHTML(srv); else openModal(dialogHTML(srv)); }
+  async function open(ref) { UI.ref = ref; UI.err = ""; UI.confirm = false; if (await DX.server()) { try { await list(); } catch (e) { UI.err = e.message; } } await draw(); }
+  const guard = async fn => { UI.busy = true; UI.err = ""; try { await fn(); } catch (e) { UI.err = e.noServer ? e.message : IT("pub.err", "That didn't work: {msg}", { msg: e.message }); } UI.busy = false; await draw(); };
+  ACT["dxp-open"] = (el, e, c) => { closeModal(); open(c.v); };
+  ACT["dxp-publish"] = () => {
+    if (encOn() && !($1("#dxp-ack") || {}).checked) { UI.err = IT("pub.ackNeeded", "Tick the box to confirm you want an unencrypted copy on the server."); draw(); return; }
+    const days = +(($1("#dxp-exp") || {}).value || 0);
+    guard(async () => { await publish(UI.ref, days ? { expiresAt: Date.now() + days * 864e5 } : {}); toast(IT("pub.done1", "Published. Copy the link to share it.")); });
+  };
+  ACT["dxp-update"] = () => guard(async () => { await publish(UI.ref); toast(IT("pub.updated", "The published copy is up to date.")); });
+  ACT["dxp-rotate"] = () => guard(async () => { await rotate(UI.ref); toast(IT("pub.rotated", "Made a new link. The old one no longer works.")); });
+  ACT["dxp-unpublish"] = () => { if (!UI.confirm) { UI.confirm = true; draw(); return; } UI.confirm = false; guard(async () => { await unpublish(UI.ref); toast(IT("pub.unpublished", "Unpublished. The link no longer works.")); }); };
+  ACT["dxp-copy"] = () => { const cur = mine()[UI.ref]; if (cur) DX.copy(cur.url, IT("pub.copied", "Link copied")); };
+  ACT["dxp-html"] = () => { exportHTML(UI.ref); };
+  AFP.moreItems.push((p, b) => b("dxp-open", "link", IT("pub.menu", "Share and publish…")).replace(`data-v="${esc(p.id)}"`, `data-v="page:${esc(p.id)}"`) + b("dxp-html-page", "copy", IT("pub.html", "Export as standalone HTML")));
+  ACT["dxp-html-page"] = (el, e, c) => { closeModal(); exportHTML("page:" + c.v); };
+  /* project and saved-filter headers: Share (the open view, or the project's intake form) */
+  AFTER.push(m => {
+    if (!m || (m.kind !== "project" && m.kind !== "savedfilter")) return;
+    const acts = $1("#viewBody .pj-actions, #viewHead .pj-actions"); if (!acts || acts.querySelector(".dxp-share")) return;
+    const kind = m.kind === "project" ? "project" : "filter"; const id = m.kind === "project" ? m.pid : m.fid;
+    acts.insertAdjacentHTML("afterbegin", `<button type="button" class="btn dxp-share" data-act="dxp-share-view" data-v="${esc(kind + ":" + id)}">${ic("link")}${esc(IT("pub.share", "Share"))}</button>`);
+  });
+  ACT["dxp-share-view"] = (el, e, c) => {
+    const [kind, id] = c.v.split(":");
+    openModal(`<h2>${esc(IT("pub.shareWhat", "What do you want to share?"))}</h2><div class="stack afp-menu"><button type="button" class="choice afp-mi" data-act="dxp-open" data-v="view:${esc(kind)}:${esc(id)}">${ic("table")}<b>${esc(IT("pub.shareView", "This view as a read-only table"))}</b></button>${kind === "project" ? `<button type="button" class="choice afp-mi" data-act="dxp-open" data-v="form:${esc(id)}">${ic("form")}<b>${esc(IT("pub.shareForm", "An intake form: answers arrive in the Inbox"))}</b></button>` : ""}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
+  };
+  /* Settings → Published to the web */
+  SETTINGS_SECTIONS.push({ id: "dxp-pubs", title: () => IT("pub.setTitle", "Published to the web"), html: () => `<p class="muted">${esc(IT("pub.setSub", "Pages, views and forms you published on your Trellis Sync server. Unpublishing stops a link at once."))}</p><div id="dxp-list" class="stack"><button type="button" class="btn sm" data-act="dxp-load">${esc(IT("pub.load", "Show published items"))}</button></div>` });
+  try { SETTINGS_CATEGORY_OF["dxp-pubs"] = "sync"; } catch (e) { /* older settings layout */ }
+  ACT["dxp-load"] = async () => {
+    const box = $1("#dxp-list"); if (!box) return;
+    try {
+      const items = await list();
+      box.innerHTML = items.length ? items.map(x => `<div class="dxp-row"><span class="dxp-rt"><b>${esc(x.title)}</b><span class="muted">${esc(IT("pub.k_" + x.kind, x.kind))} · ${esc(IT("pub.viewsN", "{count, plural, one {# view} other {# views}}", { count: x.views || 0 }))}${x.expiresAt ? " · " + esc(IT("pub.expOn", "expires {date}", { date: new Date(x.expiresAt).toLocaleDateString() })) : ""}${x.pending ? " · " + esc(IT("pub.pendingN", "{count, plural, one {# answer waiting} other {# answers waiting}}", { count: x.pending })) : ""}</span></span><a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(IT("pub.open", "Open"))}</a><button type="button" class="btn sm" data-act="dxp-un-id" data-v="${esc(x.id)}">${esc(IT("pub.unpublish", "Unpublish"))}</button></div>`).join("") + `<button type="button" class="btn sm" data-act="dxp-pull">${esc(IT("pub.pull", "Fetch form answers"))}</button>` : `<p class="muted">${esc(IT("pub.none", "Nothing is published."))}</p>`;
+    } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  };
+  ACT["dxp-un-id"] = async (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = "1"; el.textContent = IT("pub.confirmUn", "Confirm unpublish"); return; } try { await call("DELETE", "/v1/publish/" + c.v); const m = mine(); Object.keys(m).forEach(k => { if (m[k].id === c.v) delete m[k]; }); DX.sl(PKEY, m); } catch (x) { toast(x.message); } ACT["dxp-load"](); };
+  ACT["dxp-pull"] = async () => { try { const n = await pullAnswers(); if (!n) toast(IT("pub.noAnswers", "No new form answers.")); } catch (x) { toast(x.message); } };
+
+  addStyle(`
+  .dxp-link{flex-wrap:nowrap}.dxp-url{flex:1;min-width:0;font-family:var(--f-mono);font-size:12px}
+  .dxp-acts{flex-wrap:wrap;margin-top:8px}.dxp-warn{border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin:8px 0}
+  .dxp-exp{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+  .dxp-row{display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:8px;flex-wrap:wrap}.dxp-rt{flex:1;min-width:0;display:flex;flex-direction:column}
+  @media (max-width:520px){.dxp-link{flex-wrap:wrap}}
+  `);
+  return Object.assign(W, { pageDoc, viewDoc, formDoc, docFor, publish, unpublish, rotate, list, pullAnswers, htmlOf, exportHTML, open, mine });
+})();
+const DXP = DocsPublish;

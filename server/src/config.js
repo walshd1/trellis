@@ -104,6 +104,13 @@ function loadConfig(env = process.env) {
     icsFetchTimeoutMs: int(env.TRELLIS_SYNC_ICS_FETCH_TIMEOUT_MS, 10000),
     integrationsTickMs: int(env.TRELLIS_SYNC_INTEGRATIONS_TICK_MS, 60000),
     linkPreview: env.TRELLIS_SYNC_LINK_PREVIEW !== "off" && env.TRELLIS_SYNC_LINK_PREVIEW !== "0", // GET /v1/link-preview (src/link-preview.js)
+    // docs wave (src/publish.js): public pages, views and intake forms at /p/<slug>
+    publish: env.TRELLIS_SYNC_PUBLISH !== "off" && env.TRELLIS_SYNC_PUBLISH !== "0",
+    publishMaxBytes: int(env.TRELLIS_SYNC_PUBLISH_MAX_BYTES, 6 * MB), // one published copy, images included
+    publishMinFillMs: int(env.TRELLIS_SYNC_PUBLISH_MIN_FILL_MS, 2500), // a form answer sent sooner after the form was served is refused
+    publishViewMax: int(env.TRELLIS_SYNC_PUBLISH_VIEW_MAX, 300), // public page views per IP per minute
+    formPostMax: int(env.TRELLIS_SYNC_FORM_POST_MAX, 5), // form answers per IP per form per 10 minutes
+    formPostFormMax: int(env.TRELLIS_SYNC_FORM_POST_FORM_MAX, 100), // form answers per form per hour
     unsplashKey: (env.TRELLIS_SYNC_UNSPLASH_KEY || "").trim(), // operator's Unsplash access key for /v1/unsplash (src/unsplash.js)
     // document conversion with LibreOffice (src/convert.js, POST /v1/convert): off unless this names a soffice binary (an
     // absolute path) or is "auto" (the admin opts in to finding soffice on PATH and in the usual install places)

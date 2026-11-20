@@ -148,6 +148,16 @@ function createService(store, config, clock = () => new Date()) {
     });
   }
 
+  /** A public form answer (src/publish.js) → an Inbox task (no project, quick-add not applied: the text is a stranger's). */
+  async function formIn(ns, { form, sub }) {
+    const { answerToTask } = require("./publish");
+    return mutate(ns, (s, now) => {
+      const f = answerToTask(form, sub);
+      const task = T.createTask(s, { title: f.title, notes: f.notes, status: "inbox", projectId: null, formSource: { pub: form.id, title: String(form.title || "").slice(0, 300), ref: String(form.ref || "").slice(0, 200) } }, now, { explicitStatus: true, by: "form" });
+      return { task };
+    });
+  }
+
   async function search(ns, { query = "", taskLimit = 50, taskOffset = 0, projectLimit = 50, projectOffset = 0 } = {}) {
     const { snapshot } = await getPlain(ns);
     const tasks = T.listTasks(snapshot, { query, all: true });
@@ -165,7 +175,7 @@ function createService(store, config, clock = () => new Date()) {
     return delta.handle(ns, body, opts);
   }
 
-  return { getData, getPlain, putData, mutate, capture, emailIn, search, delta: deltaSync, deltaLog: delta };
+  return { getData, getPlain, putData, mutate, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta };
 }
 
 module.exports = { createService, isEncrypted, ENC_FORMAT };

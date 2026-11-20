@@ -123,6 +123,11 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_ICS_FETCH_ALLOW_HOSTS` | (none) | Comma-separated host names or addresses that `/v1/fetch-ics` may reach even though they are private (a calendar on your LAN). Public addresses never need it. |
 | `TRELLIS_SYNC_ICS_FETCH_MAX_BYTES` / `TRELLIS_SYNC_ICS_FETCH_TIMEOUT_MS` | 5 MB / 10000 | Size and time limit for one calendar fetch. |
 | `TRELLIS_SYNC_LINK_PREVIEW` | on | `off` turns off `GET /v1/link-preview` (title, description and image for the app's link cards; same SSRF rules and allow list as `/v1/fetch-ics`). |
+| `TRELLIS_SYNC_PUBLISH` | on | `off` turns off publishing to the web (`/v1/publish`, `/p/<slug>`). |
+| `TRELLIS_SYNC_PUBLISH_MAX_BYTES` | 6 MB | Largest published copy (a page with its inlined images, a view, a form). |
+| `TRELLIS_SYNC_PUBLISH_MIN_FILL_MS` | 2500 | A public form answer sent sooner than this after the form was served is refused (anti-spam time trap). |
+| `TRELLIS_SYNC_PUBLISH_VIEW_MAX` | 300 | Public page views per client IP per minute. |
+| `TRELLIS_SYNC_FORM_POST_MAX` / `TRELLIS_SYNC_FORM_POST_FORM_MAX` | 5 / 100 | Form answers per IP per form per 10 minutes / per form per hour. |
 | `TRELLIS_SYNC_UNSPLASH_KEY` | (none) | An Unsplash **Access Key**. With it, the app's theme and page-cover dialogs search Unsplash through `/v1/unsplash/…`, so users need no key of their own; the key never leaves the server. |
 | `TRELLIS_SYNC_LIBREOFFICE` | (off) | Turns on `POST /v1/convert` (see [Document conversion](#document-conversion-libreoffice)): the absolute path of a `soffice` binary, or `auto` to look for one on `PATH` and in the usual install places. Unset, `off` or a path that is not an executable file: conversion stays off. |
 | `TRELLIS_SYNC_CONVERT_MAX_BYTES` / `TRELLIS_SYNC_CONVERT_MAX_OUTPUT_BYTES` | 20 MB / 100 MB | Largest ODF upload (`413` past it) and largest converted file the server returns. |
@@ -201,15 +206,12 @@ Snapshot format: `{format:"trellis-sync", version:1, deviceId, deviceName, saved
 On top of the app's merge, the server clamps timestamps more than 5 minutes in the future to "now" and reports them in `clockSkewWarning`. This covers record times, the snapshot's `savedAt`, tombstones, `settingsMeta` and `settingsTombstones`, on both the uploaded and the stored copy, so a far-future value stored earlier is corrected at the next merge. `savedAt` and tombstone values must be epoch ms (or an ISO date string); anything else is `400`.
 
 ## Document conversion (LibreOffice)
-
 The app writes OpenDocument (`.odt`, `.ods`, `.odp`), Word and Excel files itself. With LibreOffice installed next to the
 server, it can also offer **PDF via LibreOffice**, **Word via LibreOffice** and **PowerPoint via LibreOffice**: the app sends
 the ODF file it made to `POST /v1/convert`, and the server converts it with `soffice --headless`.
-
 Conversion is **off by default**. Turn it on with `TRELLIS_SYNC_LIBREOFFICE=/usr/bin/soffice` (an absolute path), or
 `TRELLIS_SYNC_LIBREOFFICE=auto` to let the server find soffice. In Docker, add LibreOffice to the image
 (`apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress`) and set the variable.
-
 What the server does for every request (`src/convert.js`):
 - **Checks the input.** At most `TRELLIS_SYNC_CONVERT_MAX_BYTES`; a ZIP whose first entry is a stored `mimetype` naming a
   text, spreadsheet or presentation document; entries inflated with count, size and ratio caps (zip bombs), no encrypted
@@ -227,13 +229,38 @@ What the server does for every request (`src/convert.js`):
   `TRELLIS_SYNC_CONVERT_CONCURRENCY` runs at a time with a bounded queue, and a per-token rate limit.
 - **Cleans up**: the run directory (input, profile, output) is deleted after every run, whatever happened, and stale
   `trellis-convert-*` directories are swept at start-up.
-
 **Run it in a sandbox.** LibreOffice is a large C++ program parsing documents your users send. The server strips what it
 knows to be active or external, but the real isolation is the operator's: run the sync server (or at least soffice) in a
 container or VM **without network access** (for example a Docker network with `internal: true`, or `--network none` for a
 dedicated converter), as an unprivileged user, with a read-only root file system and a writable temp directory only, and
 keep LibreOffice up to date.
-
+## Publishing to the web (`/p/<slug>`)
+The app can publish one page, one project or saved-filter view, or a project's intake form as a public, read-only web page
+on this server (Share / "Share and publish…" in the app; Settings → "Published to the web" lists them).
+- **What is stored.** The device uploads a separate plain copy of that item only, built by the app: a page's Markdown with
+  its own images inlined as `data:` URLs (mentions keep only their label; linked views, sub-pages and other records are left
+  out), a view's columns and rows, or a form's fields. The server keeps it in `DATA_DIR/<ns>/published/<id>.json`, apart from
+  the synced library, and never reads the library to answer a public request. In an end-to-end encrypted sync space the
+  library stays encrypted; the app asks the user to confirm before it uploads the plain copy.
+- **Links.** `GET /p/<slug>` with a 192-bit random slug (`DATA_DIR/_published.json` maps `sha256(slug)` to the item).
+  Unpublish (`DELETE /v1/publish/<id>`) and a new link (`POST /v1/publish/<id>/rotate`) take effect at once; an optional
+  `expiresAt` makes the link answer `410` afterwards. Unknown slugs count as failed authentication attempts (per-IP throttle).
+- **Rendering.** The page is rendered on the server with `vendor/doc-render.js` (from `app/lib/doc-render.js`): every
+  character of the uploaded text is escaped and only tags the renderer writes itself come out; links are http(s) / mailto
+  only (`rel="nofollow noopener noreferrer ugc"`), images `data:image/png|jpeg|gif|webp` only. Headers: `Content-Security-Policy:
+  default-src 'none'; style-src 'nonce-…'; img-src data:; form-action 'none'|'self'; base-uri 'none'; frame-ancestors 'none'`
+  (plus `sandbox` on read-only pages), `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, `Cache-Control:
+  no-store`, `X-Frame-Options: DENY`. There is no script on a public page.
+- **Intake forms.** `POST /p/<slug>` (`application/x-www-form-urlencoded`, at most 32 KB): a hidden honeypot field, a signed
+  time token (HMAC with `DATA_DIR/_publish.key`; at least `TRELLIS_SYNC_PUBLISH_MIN_FILL_MS` and at most a day old), required /
+  choice / e-mail checks, per-IP and per-form limits. A plain library gets an Inbox task (status `inbox`, no project,
+  `formSource: {pub, title, ref}`, activity `by: "form"`; quick-add syntax is not applied); an encrypted one queues the
+  answer (at most 500 per form) for the device: `GET /v1/publish/<id>/submissions`, then `DELETE …/submissions?ids=…`. The
+  reply is a fixed thank-you page that shows nothing of the account.
+- **API** (`/v1/publish`, bearer token): `GET` list (`read`), `POST {kind, ref, title, doc, expiresAt?}`, `PUT /<id>`,
+  `DELETE /<id>`, `POST /<id>/rotate` (`write`). API tokens limited to projects and capture-only tokens are refused. At most
+  100 published items per sync space.
+## Email-in capture
 
 Create the URL once (`curl -X POST -H "Authorization: Bearer $TOKEN" https://sync.example.com/v1/email-in`) or press **Copy my capture URL** in Trellis (Settings → Integrations, apps with a self-hosted server). Then point an inbound-mail service at it. Field mappings the endpoint understands:
 

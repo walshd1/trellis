@@ -5,7 +5,8 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { Store, sha256, etagOf } = require("./store");
-const { createService } = require("./service");
+const { createService, isEncrypted } = require("./service");
+const { createPublish } = require("./publish"); // docs wave: public read-only pages, views and intake forms (/p/<slug>)
 const { createMcpHandler } = require("./mcp");
 const { createBroker } = require("./broker");
 const { buildIcs } = require("./ics");
@@ -56,6 +57,7 @@ function createApp(config, opts = {}) {
   auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
   const service = createService(store, config, clock);
   const quota = createQuota({ store, config });
+  const publish = createPublish({ store, service, config, clock });
   const w10d = createW10Data({ service, store, config, clock, logger, quota }); // wraps the service's write paths to send "changed" nudges
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
   // Outgoing requests to user-supplied addresses use the SSRF-safe fetcher (src/safe-fetch.js); opts.fetch is a test seam.
@@ -148,7 +150,7 @@ function createApp(config, opts = {}) {
     if (top === "capture" && M === "POST" && seg.length === 1) { if (!has("capture") && !has("write")) deny("this API token has no capture permission"); return; }
     // delta sync (POST /v1/delta) needs read like the snapshot; pushing entries needs write too (checked by the route)
     if (top === "delta") { if (!has("read")) deny("syncing the library needs the read permission"); return; }
-    const readish = ["tasks", "projects", "areas", "sections", "search", "pages", "attachments", "data", "link-preview", "unsplash", "convert"];
+    const readish = ["tasks", "projects", "areas", "sections", "search", "pages", "attachments", "data", "link-preview", "unsplash", "convert", "publish"]; // publish: listing needs read; publishing, updating, unpublishing need write
     if (!readish.includes(top)) deny("API tokens can't manage tokens, secret addresses or integrations; use the server's own token");
     const write = !(M === "GET" || M === "HEAD") && !(top === "unsplash" && seg[1] === "download") && top !== "convert"; // converting stores nothing: read is enough
     if (!has("read") && (!write || top === "data")) deny("this API token has no read permission");
@@ -478,6 +480,9 @@ function createApp(config, opts = {}) {
       throw new HttpError(405, "method not allowed");
     }
 
+    // ---- publish to the web (src/publish.js): the device uploads a plain copy of one item ----
+    if (seg[0] === "publish") return publish.route(req, res, { seg, M, ns, readJson, send, base: publicBase(req), encrypted: M !== "GET" && isEncrypted((await store.read(ns)).snapshot) });
+
     // ---- attachments ----
     if (seg[0] === "attachments") return attachments(req, res, ns, seg.slice(1), p);
 
@@ -597,6 +602,8 @@ function createApp(config, opts = {}) {
 
     if ((p.startsWith("/push/action/") || p.startsWith("/hooks/in/")) && await w10i.publicRoute(req, res, p, { throttled, authFailed })) return; // wave 10: push actions, incoming webhooks
 
+    if (p.startsWith("/p/") && await publish.publicRoute(req, res, p, { ip, throttled, authFailed })) return; // docs wave: published pages and forms
+
     // Inbound email webhook: the path secret is the credential (no bearer token; mail services can't send one).
     let em;
     if ((em = /^\/v1\/email-in\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
@@ -691,7 +698,7 @@ function createApp(config, opts = {}) {
   });
   server.requestTimeout = 120000;
   w10d.attach(server); // open event streams end on close
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces };
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, publish };
 }
 
 module.exports = { createApp, VERSION };

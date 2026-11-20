@@ -30,6 +30,7 @@ function harness(name) {
   let n = 0; const fails = []; let browser;
   const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 25000 });
   async function page(ctx, url, o = {}) {
+    if (o.meta) await ctx.addInitScript(m => { try { const k = "trellis-device-v1"; const cur = JSON.parse(localStorage.getItem(k) || "{}"); localStorage.setItem(k, JSON.stringify(Object.assign(cur, m))); } catch (e) { /* no storage */ } }, o.meta);
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
     await p.route(/^https?:\/\//, r => (o.allow && o.allow(r.request().url()) ? r.continue() : o.route ? o.route(r) : r.abort()));
     if (o.clock !== false) await p.clock.install({ time: new Date(o.time || "2026-11-18T10:00:00") });
@@ -48,21 +49,20 @@ function harness(name) {
       let p = null;
       if (!o.noPage) {
         const ctx = await newCtx();
-        p = await page(ctx, (h ? h.base + "/index.html" : APP) + "#inbox", { allow: h ? u => u.startsWith(h.base) : null, clock: o.clock, route: o.route });
+        p = await page(ctx, (h ? h.base + "/index.html" : APP) + "#inbox", { allow: h ? u => u.startsWith(h.base) : null, clock: o.clock, route: o.route, meta: h && o.serverCfg !== false ? { w5dServer: { url: h.base, token: TOKEN }, sync: { provider: "selfhosted-web" }, deviceName: "Main" } : null });
         pages.push(p);
       }
       const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => (p ? p.waitForTimeout(ms) : new Promise(r => setTimeout(r, ms)));
       const go = r => ev(r => go(r), r).then(() => wait(300));
       /** A device on the sync server: own context, own storage and device id, sync configured. */
       const dev = async (devName) => {
-        const ctx = await newCtx(); const d = await page(ctx, h.base + "/index.html#inbox", { allow: u => u.startsWith(h.base), clock: false });
+        const ctx = await newCtx(); const d = await page(ctx, h.base + "/index.html#inbox", { allow: u => u.startsWith(h.base), clock: false, meta: { w5dServer: { url: h.base, token: TOKEN }, sync: { provider: "selfhosted-web" }, deviceName: devName } });
         pages.push(d);
         await d.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); }, [h.base, TOKEN, devName]);
         d.ev = (f, a) => d.evaluate(f, a);
         d.sync = async () => { await d.ev(() => syncNow("selfhosted-web")); for (let i = 0; i < 600; i++) { if (!(await d.ev(() => !!_syncInFlight))) return; await d.waitForTimeout(10); } throw new Error(devName + ": sync did not finish"); };
         return d;
       };
-      if (p && h && o.serverCfg !== false) await ev(([u, t]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); }, [h.base, TOKEN]);
       await fn({ p, ev, ok, wait, go, h, dev });
       const errs = [].concat(...pages.map(x => x.errs)); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
     } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
