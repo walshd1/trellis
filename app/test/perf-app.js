@@ -144,6 +144,9 @@ function startupWeight() {
       rec("view.projectListMs", await sw("project-" + big, setKind("list")));
       rec("view.projectBoardMs", await sw("project-" + big, setKind("kanban")));
       rec("view.projectTableMs", await sw("project-" + big, setKind("table")));
+      // Plane spreadsheet (js/plane-views.js): the same 2,000 items with workflow states and the 15 Plane columns
+      const planeSheet = `(pid => { const pr = S.projects[pid]; if (!pr.states) { pr.states = Plane.defaultStates(newId); saveProject(pr); } let v = pr.views.find(x => x.plane); if (!v) { v = ProjectUI.makeView("Spreadsheet", "table"); v.plane = 1; v.cols = ["num", "title", "pl:state", "priority", "pl:assignees", "tags", "start", "due", "pl:points", "pl:cycle", "pl:module", "pl:parent", "pl:subs", "created", "updated"]; pr.views.push(v); saveProject(pr); } pr.viewId = v.id; })`;
+      rec("view.planeSheetMs", await sw("project-" + big, planeSheet), "2,000 items, 15 Plane columns");
       rec("view.calendarMonthMs", await sw("calendar", () => { S.ui.calMode = "month"; }));
       rec("view.graphMs", await sw("zk-graph"));
       rec("view.slipBoxMs", await sw("zk"));

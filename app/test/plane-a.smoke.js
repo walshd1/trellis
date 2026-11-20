@@ -192,6 +192,75 @@ const SEED = () => {
     ok(q[0].n.join() === "Login page" && q[1].n.join() === "Signup API" && q[2].n.join() === "Billing form,Login page" && q[3].n.join() === "Signup API" && /Unknown state/.test(q[4].e[0]), "typed queries know state, cycle, module, estimate and me: " + JSON.stringify(q));
   });
 
+  /* ---------------- group 4: spreadsheet ---------------- */
+  const PLANE_COLS = ["num", "title", "pl:state", "priority", "pl:assignees", "tags", "start", "due", "pl:points", "pl:cycle", "pl:module", "pl:parent", "pl:subs", "created", "updated"];
+  const sheet = (ev, wait, pid) => ev(([pid, cols]) => { const pj = S.projects[pid]; const v = pj.views.find(v => v.kind === "table"); v.cols = cols; pj.viewId = v.id; saveProject(pj); go("project-" + pid); }, [pid, PLANE_COLS]).then(() => wait(350));
+  await T("PLA-30", async ({ p, ev, wait, ok }) => { // inline editing of every Plane column, keyboard, columns
+    const s = await ev(SEED); await sheet(ev, wait, s.pid);
+    const cell = (id, k) => `#viewBody td[data-r="${id}"][data-c="${k}"]`;
+    const heads = await ev(() => [...document.querySelectorAll("#viewBody .afd-grid thead th[data-afd-col]")].map(th => th.dataset.afdCol));
+    ok(["pl:state", "pl:assignees", "pl:points", "pl:cycle", "pl:module", "pl:parent", "pl:subs", "created", "updated"].every(k => heads.includes(k)), "the grid has the Plane columns: " + heads.join(","));
+    await p.click(cell(s.ids.d, "pl:state")); await wait(200);
+    await p.selectOption("#viewBody select[data-afd-editor]", s.states["In Progress"]); await wait(300);
+    ok(await ev(([id, st]) => S.tasks[id].state === st, [s.ids.d, s.states["In Progress"]]), "State cell: picking a state sets it");
+    await p.click(cell(s.ids.d, "pl:assignees")); await wait(200);
+    await p.keyboard.press("Control+a"); await p.keyboard.type("Priya, Sam Lee"); await p.keyboard.press("Enter"); await wait(300);
+    ok(await ev(id => PLV.assignees(S.tasks[id])[0] === "Priya", s.ids.d), "Assignees cell takes names (several: PLB-6x): " + await ev(id => PLV.assignees(S.tasks[id]).join("|"), s.ids.d));
+    await p.click(cell(s.ids.d, "pl:points")); await wait(200); await p.selectOption("#viewBody select[data-afd-editor]", "5"); await wait(300);
+    await p.click(cell(s.ids.d, "pl:cycle")); await wait(200); await p.selectOption("#viewBody select[data-afd-editor]", "cy2"); await wait(300);
+    await p.click(cell(s.ids.d, "pl:module")); await wait(200); await p.keyboard.press("Control+a"); await p.keyboard.type("Payments"); await p.keyboard.press("Enter"); await wait(300);
+    await p.click(cell(s.ids.d, "pl:parent")); await wait(200); await p.selectOption("#viewBody select[data-afd-editor]", s.ids.c); await wait(300);
+    const d = await ev(id => { const t = S.tasks[id]; return { pts: t.points, cyc: t.cycleId, mod: t.modules, parent: Engine.parentOf(t, S.tasks) }; }, s.ids.d);
+    ok(d.pts === 5 && d.cyc === "cy2" && d.mod.join() === "md1" && d.parent === s.ids.c, "estimate, cycle, module and parent cells edit the item: " + JSON.stringify(d));
+    ok(await ev(id => /0\/1/.test(document.querySelector(`#viewBody td[data-r="${id}"][data-c="pl:subs"]`).textContent), s.ids.c), "the parent's sub-item count shows 0/1");
+    // keyboard: arrows move the cursor, Enter edits, Escape leaves
+    await p.click(cell(s.ids.a, "priority"), { position: { x: 3, y: 3 } }); await wait(150); await p.keyboard.press("Escape"); await wait(100);
+    await p.keyboard.press("ArrowLeft"); await p.keyboard.press("Enter"); await wait(200);
+    ok(await ev(() => { const e = document.querySelector("#viewBody select[data-afd-editor]"); return !!e && e.closest("td").dataset.c === "pl:state"; }), "arrow keys move to the State cell and Enter opens its editor");
+    await p.keyboard.press("Escape"); await wait(150);
+    // hide and move columns
+    await p.click('#viewBody [data-act="pj-pop"][data-v="cols"]'); await wait(200);
+    await p.uncheck('#viewBody .afd-colpick [data-act-change="pj-tcol"][data-v="pl:parent"]'); await wait(300);
+    ok(await ev(() => !document.querySelector('#viewBody th[data-afd-col="pl:parent"]')), "a column can be hidden");
+    const before = await ev(() => [...document.querySelectorAll("#viewBody thead th[data-afd-col]")].map(th => th.dataset.afdCol).indexOf("pl:cycle"));
+    if (!(await p.$("#viewBody .afd-colpick"))) { await p.click('#viewBody [data-act="pj-pop"][data-v="cols"]'); await wait(200); }
+    await p.click('#viewBody .afd-colpick [data-act="afd-colmove"][data-v="pl:cycle"][data-d="-1"]'); await wait(300);
+    const after = await ev(() => [...document.querySelectorAll("#viewBody thead th[data-afd-col]")].map(th => th.dataset.afdCol).indexOf("pl:cycle"));
+    ok(after === before - 1, `a column moves left (${before} -> ${after})`);
+  });
+
+  await T("PLA-31", async ({ p, ev, wait, ok }) => { // bulk select and bulk edit of every property
+    const s = await ev(SEED); await sheet(ev, wait, s.pid);
+    await p.click(`#viewBody tr[data-id="${s.ids.d}"] .afd-selc input`); await wait(200);
+    await p.click(`#viewBody tr[data-id="${s.ids.e}"] .afd-selc input`); await wait(200);
+    ok(await ev(() => S.sel.size === 2 && !!document.querySelector("#bulkbar .plv-bulk")), "two rows selected; the bulk bar shows the Plane properties");
+    const pick = async (act, v) => { await p.selectOption(`#bulkbar [data-act-change="${act}"]`, v); await wait(300); };
+    await pick("plv-b-state", "s:started:in progress"); await pick("plv-b-prio", "3"); await pick("plv-b-asg", "+Priya"); await pick("plv-b-cycle", "cy2"); await pick("plv-b-module", "+md1"); await pick("plv-b-est", "2");
+    const r = await ev(([a, b, st]) => [a, b].map(id => { const t = S.tasks[id]; return [t.state === st, t.priority, PLV.assignees(t).join(), t.cycleId, (t.modules || []).join(), t.points]; }), [s.ids.d, s.ids.e, s.states["In Progress"]]);
+    ok(r.every(x => JSON.stringify(x) === JSON.stringify([true, 3, "Priya", "cy2", "md1", 2])), "bulk state, priority, assignee, cycle, module and estimate: " + JSON.stringify(r));
+    await p.click(`#bulkbar [data-act="plv-b-archive"]`); await wait(300);
+    ok(await ev(([a, b]) => S.tasks[a].status === "archived" && S.tasks[b].status === "archived", [s.ids.d, s.ids.e]), "bulk archive");
+    await p.click('#viewBody .afd-grid thead [data-act="afd-selall"]'); await wait(300);
+    ok(await ev(() => S.sel.size >= 3), "the header checkbox selects every row: " + await ev(() => S.sel.size));
+  });
+
+  await T("PLA-32", async ({ p, ev, wait, ok }) => { // 2,000 items: virtualised and fast
+    const r = await ev(() => {
+      const pj = createProject({ name: "Big" }); pj.states = Plane.defaultStates(newId); pj.estimate = { type: "points", values: [1, 2, 3, 5, 8] }; saveProject(pj);
+      const ts = {}; const now = Date.now();
+      for (let i = 0; i < 2000; i++) { const id = newId(); ts[id] = { id, title: "Item " + i, status: "next", projectId: pj.id, priority: i % 5, points: [1, 2, 3, 5, 8][i % 5], state: pj.states[i % 5].id, tags: [], contexts: [], createdAt: now - i * 1000, updatedAt: now }; }
+      Store.replaceAll({ tasks: Object.assign({}, Store.all("tasks"), ts) });
+      return pj.id;
+    });
+    await ev(([pid, cols]) => { const pj = S.projects[pid]; const v = pj.views.find(v => v.kind === "table") || pj.views[0]; v.kind = "table"; v.cols = cols; pj.viewId = v.id; saveProject(pj); go("trash"); }, [r, PLANE_COLS]); await wait(300);
+    const ms = await ev(pid => { const t0 = performance.now(); go("project-" + pid); return new Promise(res => requestAnimationFrame(() => setTimeout(() => res(performance.now() - t0), 0))); }, r);
+    const rows = await ev(() => document.querySelectorAll("#viewBody .afd-grid tbody tr[data-id]:not(.w11p-ph)").length);
+    ok(rows > 0 && rows < 400, "the 2,000-row grid renders a window of rows: " + rows);
+    ok(ms < 1500, "and opens in " + Math.round(ms) + " ms");
+    await p.mouse.wheel(0, 20000); await wait(400);
+    ok(await ev(() => document.querySelectorAll("#viewBody .afd-grid tbody tr[data-id]").length > 0), "scrolling keeps rows rendered");
+  });
+
   await browser.close();
   console.log(`\n${n} checks, ${fails.length} failed`);
   if (fails.length) { fails.forEach(f => console.log("FAIL " + f)); process.exit(1); }

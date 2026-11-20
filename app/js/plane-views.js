@@ -336,7 +336,63 @@ const PLV = (() => {
     },
   });
 
+  /* ---------------------------------------------------------------- 4. spreadsheet: inline editors for the Plane columns, bulk edit */
+  const stateChoices = t => { const st = states(t.projectId); return st ? P.sortStates(st).map(s => [s.id, `${s.name} · ${T("sg." + s.group, P.groupInfo(s.group).label)}`]) : [["", T("noStatesShort", "No workflow states")]]; };
+  const parentChoices = t => { const no = new Set(Engine.subtreeIds(t.id, S.tasks)); return [["", T("noParent", "No parent")]].concat(all().filter(x => x.projectId === t.projectId && !no.has(x.id) && !x.deletedAt && isOpen(x)).slice(0, 300).map(x => [x.id, x.title || T("untitled", "Untitled")])); };
+  function setParent(t, pid) {
+    const cur = Engine.parentOf(t, S.tasks); if ((cur || "") === (pid || "")) return;
+    if (cur) unrelateTasks(cur, t.id, "subtask");
+    if (pid) relateTasks(pid, t.id, "subtask");
+  }
+  const moduleIds = names => { const out = []; names.forEach(n => { const m = modules().find(x => lc(x.name) === lc(n)); if (m) out.push(m.id); else toast(T("noSuchModule", "There is no module called {name}.", { name: n })); }); return [...new Set(out)]; };
+  Object.assign(BIX["pl:state"], { inline: "choice", choices: stateChoices, value: t => t.state || "", set: (t, v) => { if (v) P.setTaskState(t.id, v); } });
+  Object.assign(BIX["pl:assignees"], { inline: "names", options: () => people(all()), set: (t, names) => { names.forEach(n => ensurePerson(n)); setAssignees(t, names); } });
+  Object.assign(BIX["pl:points"], { inline: "choice", choices: t => { const est = estOf(t); return [["", T("noEstimate", "No estimate")]].concat(est ? est.values.map(v => [String(v), P.estLabel(est, v)]) : []); }, value: t => (t.points == null ? "" : String(t.points)), set: (t, v) => { const est = estOf(t); const val = v === "" ? null : est ? est.values.find(x => String(x) === v) : null; updateTask(t.id, { points: val == null ? null : val }); } });
+  Object.assign(BIX["pl:cycle"], { inline: "choice", choices: t => [["", T("noCycle", "No cycle")]].concat(cycles().filter(c => !c.archivedAt && (!c.projectId || c.projectId === t.projectId)).map(c => [c.id, c.name])), value: t => t.cycleId || "", set: (t, v) => updateTask(t.id, { cycleId: v || null }) });
+  Object.assign(BIX["pl:module"], { inline: "names", options: t => modules().filter(m => !m.archivedAt && (!m.projectId || m.projectId === t.projectId)).map(m => m.name), set: (t, names) => updateTask(t.id, { modules: moduleIds(names) }) });
+  Object.assign(BIX["pl:parent"], { inline: "choice", choices: parentChoices, value: t => Engine.parentOf(t, S.tasks) || "", set: (t, v) => setParent(t, v || null) });
+  AF.EXTRA_COLS.push("pl:state", "pl:assignees", "pl:points", "pl:cycle", "pl:module", "pl:parent", "pl:subs");
+  H.setParent = setParent;
+
+  /** Bulk bar additions: every Plane property for the selected items (one change set). */
+  const selected = () => [...S.sel].map(id => S.tasks[id]).filter(t => t && !t.deletedAt);
+  function bulkHTML() {
+    const ts = selected(); if (!ts.length) return "";
+    const st = new Map(); ts.forEach(t => (states(t.projectId) || []).forEach(s => { if (!st.has(stateKey(s))) st.set(stateKey(s), s); }));
+    const opt = (v, l) => `<option value="${esc(v)}">${esc(l)}</option>`;
+    const sel = (act, lab, inner) => `<select class="ctl sm" data-act-change="${act}" aria-label="${esc(lab)}"><option value="">${esc(lab)}…</option>${inner}</select>`;
+    const est = new Set(); ts.forEach(t => { const e = estOf(t); if (e) e.values.forEach(v => est.add(String(v))); });
+    return `<span class="plv-bulk">${sel("plv-b-state", T("state", "State"), [...st.values()].sort((a, b) => GK.indexOf(a.group) - GK.indexOf(b.group)).map(s => opt("s:" + stateKey(s), s.name)).join("") + P.GROUPS.map(g => opt("g:" + g.key, T("sg." + g.key, g.label) + " (" + T("stateGroup", "State group") + ")")).join(""))}
+      ${sel("plv-b-prio", T("priority", "Priority"), prioChoices().map(([v, l]) => opt(String(v), v ? l : T("noPriority", "No priority"))).join(""))}
+      ${sel("plv-b-asg", T("assignees", "Assignees"), people(all()).map(n => opt("+" + n, T("addName", "Add {name}", { name: n })) + opt("-" + n, T("removeName", "Remove {name}", { name: n }))).join("") + opt("0", T("noAssignee", "No assignee")))}
+      ${cycles().length ? sel("plv-b-cycle", T("cycle", "Cycle"), cycles().filter(c => !c.archivedAt).map(c => opt(c.id, c.name)).join("") + opt("0", T("noCycle", "No cycle"))) : ""}
+      ${modules().length ? sel("plv-b-module", T("module", "Module"), modules().filter(m => !m.archivedAt).map(m => opt("+" + m.id, T("addName", "Add {name}", { name: m.name })) + opt("-" + m.id, T("removeName", "Remove {name}", { name: m.name }))).join("")) : ""}
+      ${est.size ? sel("plv-b-est", T("estimate", "Estimate"), [...est].map(v => opt(v, v)).join("") + opt("0", T("noEstimate", "No estimate"))) : ""}
+      ${sel("plv-b-parent", T("parent", "Parent"), opt("0", T("noParent", "No parent")))}
+      <button class="btn sm" data-act="plv-b-archive">${ic("archive")}${esc(T("archive", "Archive"))}</button></span>`;
+  }
+  BULK_EXTRA.push(bulkHTML);
+  /** Apply fn to every selected task inside one Store batch; reset the select and report. */
+  function bulk(el, fn) {
+    const v = el.value; if (!v && el.tagName === "SELECT") return; const ts = selected();
+    Store.batch(() => ts.forEach(t => { try { fn(S.tasks[t.id], v); } catch (e) { console.error(e); } }));
+    if (el.tagName === "SELECT") el.value = ""; toast(T("bulkDone", "Updated {count, plural, one {# item} other {# items}}", { count: ts.length })); render();
+  }
+  Object.assign(ACT, {
+    "plv-b-state": el => bulk(el, (t, v) => { if (v.startsWith("g:")) return setGroup(t, v.slice(2)); const s = (states(t.projectId) || []).find(x => "s:" + stateKey(x) === v); if (s) P.setTaskState(t.id, s.id); }),
+    "plv-b-prio": el => bulk(el, (t, v) => updateTask(t.id, { priority: +v || 0 })),
+    "plv-b-asg": el => bulk(el, (t, v) => { if (v === "0") return setAssignees(t, []); const n = v.slice(1); const a = assigneesOf(t).filter(x => lc(x) !== lc(n)); if (v[0] === "+") a.push(n); setAssignees(t, a); }),
+    "plv-b-cycle": el => bulk(el, (t, v) => updateTask(t.id, { cycleId: v === "0" ? null : v })),
+    "plv-b-module": el => bulk(el, (t, v) => { const id = v.slice(1); const ms = (t.modules || []).filter(x => x !== id); if (v[0] === "+") ms.push(id); updateTask(t.id, { modules: ms }); }),
+    "plv-b-est": el => bulk(el, (t, v) => { const e = estOf(t); if (v === "0") return updateTask(t.id, { points: null }); const val = e ? e.values.find(x => String(x) === v) : null; if (val != null) updateTask(t.id, { points: val }); }),
+    "plv-b-parent": el => bulk(el, t => setParent(t, null)),
+    "plv-b-archive": el => bulk(el, t => { if (t.status !== "archived") updateTask(t.id, { status: "archived", archivedAt: Date.now() }); }),
+  });
+
   addStyle(`
+  .plv-bulk{display:contents}
+  .afd-grid .afd-selc{width:30px;min-width:30px;max-width:30px;text-align:center;padding-left:4px;padding-right:4px}
+  .afd-grid tr.picked td{background:var(--accent-soft)}
   .plv-bar{margin:0 0 8px;gap:6px}
   .plv-popwrap{position:relative}
   .plv-pop{min-width:260px;max-width:min(340px,calc(100vw - 32px));display:flex;flex-direction:column;gap:8px;padding:12px}

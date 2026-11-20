@@ -79,6 +79,8 @@ ACT["ltb-sort"] = el => { lpSet("sort:" + el.dataset.v, el.value === "default" ?
 ACT["ltb-group"] = el => { lpSet("group:" + el.dataset.v, el.value === "default" ? null : el.value); renderBody(); };
 ACT["ltb-density"] = el => { S.settings.density = el.value; saveSettings(); render(); };
 function togglePick(id) { if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); render(); }
+/** Extra bulk controls: fn() → HTML (js/plane-views.js: state, priority, assignees, cycle, module, estimate, archive). */
+const BULK_EXTRA = [];
 function renderBulkBar() {
   const el = $("#bulkbar"); if (!el) return;
   if (!S.sel.size) { el.innerHTML = ""; return; }
@@ -92,7 +94,7 @@ function renderBulkBar() {
     <select class="ctl sm" data-act-change="bulk-tag" aria-label="Tags"><option value="">Tags…</option>${allTags().map(t => `<option value="+${esc(t)}">Add #${esc(t)}</option><option value="-${esc(t)}">Remove #${esc(t)}</option>`).join("")}</select>
     <select class="ctl sm" data-act-change="bulk-ctx" aria-label="Contexts"><option value="">Contexts…</option>${allContexts().map(t => `<option value="+${esc(t)}">Add @${esc(t)}</option><option value="-${esc(t)}">Remove @${esc(t)}</option>`).join("")}</select>
     <select class="ctl sm" data-act-change="bulk-dates" aria-label="${esc(L("bulk.dates"))}"><option value="">${esc(L("bulk.dates"))}…</option>${BULK_DATE_FIELDS.map(([f, k]) => `<optgroup label="${esc(L(k))}"><option value="${f}:today">${esc(L("date.today"))}</option><option value="${f}:tomorrow">${esc(L("date.tomorrow"))}</option><option value="${f}:week">${esc(L("date.nextWeek"))}</option><option value="${f}:pick">${esc(L("bulk.pickDate"))}</option><option value="${f}:clear">${esc(L("bulk.clearDate"))}</option></optgroup>`).join("")}</select>
-    <button class="btn sm" data-act="bulk-done">${ic("check")}Done</button><button class="btn sm" data-act="bulk-export">Export CSV</button><button class="btn sm danger" data-act="bulk-trash">${ic("trash")}</button><button class="icon-btn" data-act="bulk-clear" aria-label="Clear selection">${ic("x")}</button></div>`;
+    ${BULK_EXTRA.map(f => f()).join("")}<button class="btn sm" data-act="bulk-done">${ic("check")}Done</button><button class="btn sm" data-act="bulk-export">Export CSV</button><button class="btn sm danger" data-act="bulk-trash">${ic("trash")}</button><button class="icon-btn" data-act="bulk-clear" aria-label="Clear selection">${ic("x")}</button></div>`;
 }
 ACT["trash-bulk-restore"] = () => trashBulk("restore");
 ACT["trash-bulk-purge"] = el => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = L("trash.deleteSelConfirm", { count: S.sel.size }); setTimeout(() => { if (el.isConnected) delete el.dataset.confirm; }, 3500); return; } trashBulk("purge"); };
