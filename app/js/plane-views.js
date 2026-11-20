@@ -163,7 +163,7 @@ const PLV = (() => {
   function displayHTML(c) {
     const v = c.view, R = { kind: c.kind, o: c.o }; const grouped = v.kind === "kanban" || v.kind === "list";
     const gk = AF.gkey(R, v); const opts = AF.groupables ? AF.groupables(R) : [];
-    const sel = (k, cur, list, none) => `<select class="ctl sm" data-act-change="plv-set" data-k="${k}" aria-label="${esc(k)}">${none ? `<option value="">${esc(none)}</option>` : ""}${list.map(([x, l]) => `<option value="${esc(x)}" ${cur === x ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    const sel = (k, cur, list, none) => `<select class="ctl sm" data-act-change="plv-set" data-k="${k}">${none ? `<option value="">${esc(none)}</option>` : ""}${list.map(([x, l]) => `<option value="${esc(x)}" ${cur === x ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     const on = Array.isArray(v.displayProps) ? v.displayProps : AF.defaultProps(R, v) || ["due", "priority", "tags", "assignee"].map(k => (k === "assignee" ? "pl:assignees" : k));
     const ob = (v.orderBy && v.orderBy.by) || "manual";
     let h = `<div class="pj-pop plv-pop" role="dialog" aria-label="${esc(T("display", "Display"))}">`;
@@ -268,6 +268,7 @@ const PLV = (() => {
 
   const chipBtn = (k, v, lab, on, icon = "") => `<button type="button" class="chip btnchip ${on ? "on" : ""}" data-act="plv-f" data-k="${esc(k)}" data-v="${esc(v)}" aria-pressed="${on}">${icon}${esc(lab)}</button>`;
   const DATE_PRESETS = () => [["", T("d.any", "Any time")], ["today", T("d.today", "Today")], ["week", T("d.week", "This week")], ["next7", T("d.next7", "Next 7 days")], ["last7", T("d.last7", "Last 7 days")], ["overdue", T("d.past", "Before today")], ["none", T("d.none", "No date")], ["custom", T("d.custom", "Custom range")]];
+  const V0 = H;
   function filterOptions(c) {
     const R = { kind: c.kind, o: c.o }; const tasks = PU().ownerTasks(c.kind, c.o);
     const est = c.kind === "project" ? c.o.estimate : null;
@@ -278,8 +279,8 @@ const PLV = (() => {
       priority: prioChoices().filter(([v]) => v > 0).map(([v, l]) => [String(v), l]).concat([["0", T("noPriority", "No priority")]]),
       assignees: [["me", T("me", "Me")]].concat(people(tasks).map(n => ["p:" + lc(n), n, avatar(n)]), [["", T("noAssignee", "No assignee")]]),
       tags: allTags().map(g => [g, "#" + g]).concat([["", T("noLabel", "No label")]]),
-      cycle: cycles().length ? [["@current", T("c.current", "Current cycle")], ["@upcoming", T("c.upcoming", "Upcoming")], ["@completed", T("c.completed", "Completed")]].concat(scoped(cycles(), R).map(x => [x.id, x.name]), [["", T("noCycle", "No cycle")]]) : [],
-      module: modules().length ? scoped(modules(), R).map(m => [m.id, m.name]).concat([["", T("noModule", "No module")]]) : [],
+      cycle: cycles().length && (c.kind !== "project" || !V0.featureOn || V0.featureOn(c.o.id, "cycles")) ? [["@current", T("c.current", "Current cycle")], ["@upcoming", T("c.upcoming", "Upcoming")], ["@completed", T("c.completed", "Completed")]].concat(scoped(cycles(), R).map(x => [x.id, x.name]), [["", T("noCycle", "No cycle")]]) : [],
+      module: modules().length && (c.kind !== "project" || !V0.featureOn || V0.featureOn(c.o.id, "modules")) ? scoped(modules(), R).map(m => [m.id, m.name]).concat([["", T("noModule", "No module")]]) : [],
       points: pts.length ? pts.map(v => [v, P.estLabel(est, v)]).concat([["", T("noEstimate", "No estimate")]]) : [],
     };
   }

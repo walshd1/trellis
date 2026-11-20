@@ -167,6 +167,55 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
     ok(await ev(() => S.settings.initiatives[0].status === "completed"), "and has a status");
   });
 
+  /* ---------------- group 8: analytics, Home, project features ---------------- */
+  await T("PLB-82", async ({ p, ev, wait, ok, go }) => { // analytics segment and CSV / XLSX export
+    const s = await ev(SEED); await go("analytics");
+    await p.selectOption('#viewBody [data-act-change="plh-ax"][data-k="x"]', "stateGroup"); await wait(250);
+    await p.selectOption('#viewBody [data-act-change="plh-ax"][data-k="seg"]', "priority"); await wait(300);
+    ok(await ev(() => document.querySelectorAll("#viewBody .plh-chart rect.plh-seg").length >= 3), "stacked bars per segment");
+    const head = await ev(() => [...document.querySelectorAll("#viewBody .plh-table thead th")].map(th => th.textContent));
+    ok(head.length >= 4 && /Count/.test(head[head.length - 1]), "the table has a column per segment and a total: " + head.join("|"));
+    const dl = p.waitForEvent("download"); await p.click('#viewBody [data-act="plh-csv"]'); const d = await dl;
+    const csv = fs.readFileSync(await d.path(), "utf8");
+    ok(/^State group,/.test(csv) && csv.split("\r\n").length >= 3, "CSV export of the table: " + csv.split("\r\n")[0]);
+    const dl2 = p.waitForEvent("download"); await p.click('#viewBody [data-act="plh-xlsx"]'); const d2 = await dl2;
+    const buf = fs.readFileSync(await d2.path());
+    ok(d2.suggestedFilename().endsWith(".xlsx") && buf[0] === 0x50 && buf[1] === 0x4b && buf.includes("xl/worksheets/sheet1.xml"), "XLSX export (an Office Open XML package)");
+  });
+
+  await T("PLB-83", async ({ p, ev, wait, ok, go }) => { // Home widgets
+    const s = await ev(SEED);
+    await ev(([a]) => { S.settings.myName = "Priya"; S.settings.stickies = [{ id: "st1", title: "Remember", body: "Standup at 10", color: "#fde68a" }]; S.settings.cycles = [{ id: "cy1", name: "Sprint 9", start: "2026-11-09", end: "2026-11-22" }]; saveSettings(); updateTask(a, Object.assign({ cycleId: "cy1" }, PLW.assigneeFields(["Priya"]))); }, [s.a]);
+    await p.click('#side [data-route="home"]').catch(() => go("home")); await wait(300); if (!(await ev(() => S.route === "home"))) await go("home");
+    const ws = await ev(() => [...document.querySelectorAll("#viewBody .plh-w .plh-wh b")].map(b => b.textContent));
+    ok(["Assigned to me", "Created by me", "Cycle progress", "Recent", "Stickies", "Your work"].every(x => ws.includes(x)), "Home widgets: " + ws.join(", "));
+    ok(await ev(() => /Signup API/.test(document.querySelector('[data-plh-w="assigned"]').textContent) && /Sprint 9/.test(document.querySelector('[data-plh-w="cycles"]').textContent) && /Standup/.test(document.querySelector('[data-plh-w="stickies"]').textContent)), "they show assigned items, the current cycle and stickies");
+    ok(await ev(() => document.querySelectorAll('[data-plh-w="created"] .row').length === 3), "Created by me lists the items made here");
+    await p.click('#view [data-act="plh-edit"]'); await wait(250);
+    await p.uncheck('#viewBody [data-plh-w="recent"] [data-act-change="plh-show"]'); await wait(200);
+    await p.click('#viewBody [data-plh-w="stickies"] [data-act="plh-move"][data-d="-1"]'); await wait(200);
+    await p.click('#view [data-act="plh-edit"]'); await wait(250);
+    const after = await ev(() => [...document.querySelectorAll("#viewBody .plh-w")].map(w => w.dataset.plhW));
+    ok(!after.includes("recent") && after.indexOf("stickies") < after.indexOf("work") && after.indexOf("stickies") === after.length - 2, "a widget can be hidden and moved: " + after.join(","));
+  });
+
+  await T("PLB-84", async ({ p, ev, wait, ok, go }) => { // per-project feature switches
+    const s = await ev(SEED); await ev(() => { S.settings.cycles = [{ id: "cy1", name: "Sprint 9", start: "2026-11-09", end: "2026-11-22" }]; S.settings.modules = [{ id: "md1", name: "Payments", status: "planned" }]; saveSettings(); });
+    await go("project-" + s.pid); await p.click('#view [data-act="pl-ps"]'); await wait(300);
+    await p.uncheck('#modalWrap [data-act-change="plh-feat"][data-k="cycles"]'); await wait(200);
+    await p.uncheck('#modalWrap [data-act-change="plh-feat"][data-k="intake"]'); await wait(200);
+    await p.click('#modalWrap [data-act="close-modal"]'); await wait(150);
+    ok(await ev(pid => S.projects[pid].features.cycles === false, s.pid), "the switch is saved on the project");
+    await openTask(p, ev, wait, s.a);
+    ok(await ev(() => !document.getElementById("pl-d-cycle") && !!document.getElementById("pl-d-mod")), "the item panel hides Cycle but keeps Modules");
+    await ev(() => closeDrawer());
+    ok(await ev(pid => !AFDB.groupables({ kind: "project", o: S.projects[pid] }).some(g => g[0] === "pl:cycle"), s.pid), "group by cycle is not offered in that project");
+    await p.click('#viewBody [data-act="plv-pop"][data-v^="filt:"]'); await wait(200);
+    ok(await ev(() => !document.querySelector('#viewBody [data-plv-sec="cycle"]') && !!document.querySelector('#viewBody [data-plv-sec="module"]')), "nor filter by cycle");
+    const it = await ev(pid => createTask({ title: "Triage me", status: "inbox", projectId: pid }).id, s.pid); await openTask(p, ev, wait, it);
+    ok(await ev(() => !document.querySelector("#drawer .pl-intake")), "intake actions are hidden for its inbox items");
+  });
+
   await browser.close();
   console.log(`\n${n} checks, ${fails.length} failed`);
   if (fails.length) { fails.forEach(f => console.log("FAIL " + f)); process.exit(1); }
