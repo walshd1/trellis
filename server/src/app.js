@@ -27,7 +27,8 @@ const { createQuota } = require("./quota"); // wave 11 (SRV-01): one storage bud
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
-const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, safeJsonParse } = require("./security");
+const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeJsonParse } = require("./security");
+const { createSpaces } = require("./spaces"); // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
 const ORPHAN_GRACE_MS = 5 * 60 * 1000;
@@ -70,6 +71,7 @@ function createApp(config, opts = {}) {
   const nsList = config.tokenHashes || config.tokens.map(sha256); // plain tokens hashed + TRELLIS_SYNC_TOKEN_HASHES
   const tokenHashes = nsList.map(h => Buffer.from(h, "hex"));
   const nsSet = new Set(nsList);
+  const spaces = config.spaces ? createSpaces({ store, config, clock, audit, nsSet, quota, service, logger }) : null; // off: no space code runs
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
   const requests = createLimiter(config.rateWindowMs, config.rateMax);
   const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax);
@@ -126,6 +128,7 @@ function createApp(config, opts = {}) {
       if (e.expiresAt && Date.parse(e.expiresAt) <= clock().getTime()) return null;
       return { ns: e.ns, kind: "api", id: e.id, scopes: Array.isArray(e.scopes) ? e.scopes : [], projects: Array.isArray(e.projects) ? e.projects : [] };
     }
+    if (e && e.kind === "member" && spaces) return spaces.authMember(e); // a shared space's member (src/spaces.js); never in nsSet
     return null;
   }
   /* ---- API token scopes (wave 9, Vikunja-style API tokens) ----
@@ -167,6 +170,7 @@ function createApp(config, opts = {}) {
     const now = () => clock();
 
     if (auth.kind === "capture" && !(seg[0] === "capture" && seg.length === 1 && M === "POST")) throw new HttpError(403, "capture-only token: accepted on POST /v1/capture only");
+    if (auth.kind === "member") await spaces.authorize(auth, M, seg); // default-deny role gate of shared spaces (src/space-authz.js)
     checkScope(auth, M, seg);
     const lim = auth.kind === "api" && auth.projects.length ? new Set(auth.projects) : null; // project-limited API token
     const limTask = t => { if (lim && !(t && lim.has(t.projectId))) throw new HttpError(404, "task not found"); return t; };
@@ -183,6 +187,7 @@ function createApp(config, opts = {}) {
         return send(res, 200, snapshot, { ETag: etag, "Cache-Control": "no-store" });
       }
       if (M === "PUT") {
+        if (auth.kind === "member" && typeof q.delta === "string") spaces.checkNode(auth, q.delta.split(":")[0]); // claims for own nodes only
         const body = await readJson(req, config.maxBody);
         const r = await service.putData(ns, body, { ifMatch: req.headers["if-match"] || null, device: req.headers["x-trellis-device"] || null, deltaAck: typeof q.delta === "string" ? q.delta : null, deltaVector: typeof q.vector === "string" ? q.vector : null, deltaKey: typeof q.dk === "string" ? q.dk : null });
         const { etag, ...out } = r;
@@ -195,9 +200,13 @@ function createApp(config, opts = {}) {
     if (seg[0] === "delta" && seg.length === 1) {
       if (M !== "POST") throw new HttpError(405, "method not allowed");
       const body = await readJson(req, config.deltaMaxBody || 8 * 1024 * 1024);
-      const canWrite = auth.kind === "full" || (auth.kind === "api" && auth.scopes.includes("write"));
+      const canWrite = auth.kind === "full" || (auth.kind === "api" && auth.scopes.includes("write")) || (auth.kind === "member" && spaces.canWrite(auth));
+      if (auth.kind === "member") spaces.checkNode(auth, body && body.node); // a member speaks for its own nodes only
       return send(res, 200, await service.delta(ns, body, { canWrite, device: req.headers["x-trellis-device"] || null }), { "Cache-Control": "no-store" });
     }
+
+    // ---- shared spaces (src/spaces.js; off: 404 below) ----
+    if (seg[0] === "spaces" && spaces) return spaces.route(req, res, { seg, M, auth, readJson, send });
 
     // ---- tasks ----
     if (seg[0] === "tasks") {
@@ -552,6 +561,7 @@ function createApp(config, opts = {}) {
           out.on("finish", () => { if (!failed) resolve(size); });
           req.pipe(out);
         });
+        try { await requestGuard(ns); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } // a member removed meanwhile
         await fsp.rename(tmp, full);
       } catch (e) { await held.release(); throw e; }
       const st = await fsp.stat(full);
@@ -678,7 +688,7 @@ function createApp(config, opts = {}) {
   });
   server.requestTimeout = 120000;
   w10d.attach(server); // open event streams end on close
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter };
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces };
 }
 
 module.exports = { createApp, VERSION };

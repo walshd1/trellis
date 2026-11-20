@@ -135,6 +135,9 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_VAPID_SUBJECT` | `mailto:trellis@<public host>` | Contact sent to push services in the VAPID token. |
 | `TRELLIS_SYNC_VAPID_PUBLIC_KEY` / `TRELLIS_SYNC_VAPID_PRIVATE_KEY` | generated | Web Push key pair (base64url P-256). By default the server makes one on first use and keeps it in `DATA_DIR/_vapid.json`; changing it signs every device out of push. |
 | `TRELLIS_SYNC_INTEGRATIONS_TICK_MS` | 60000 | How often the scheduler checks reminders, digests and scheduled source syncs (`0` turns the scheduler off). |
+| `TRELLIS_SYNC_SPACES` | off | `1` turns on [shared spaces](#shared-spaces): `/v1/spaces…`, `POST /v1/join` and member tokens. Off, those routes answer as if they did not exist (`404`, or `401` for `/v1/join`) and member tokens are unknown tokens. |
+| `TRELLIS_SYNC_SPACE_CREATORS` | every server token | Comma-separated sha256 hex digests of the server tokens that may create spaces. |
+| `TRELLIS_SYNC_SPACES_MAX` / `TRELLIS_SYNC_SPACE_MAX_MEMBERS` | 20 / 50 | Spaces one server token may create; members (active and pending) per space. |
 | `TRELLIS_SYNC_LOG_LEVEL` / `TRELLIS_SYNC_LOG_REQUESTS` | `info` / off | Structured JSON logs. By default only failed and slow requests are logged. Logs never contain tokens, path secrets or task content. |
 
 ## API
@@ -285,6 +288,40 @@ server has not acknowledged and gets back the changes it has not seen; nothing e
 - **Tokens**: the server's own tokens and API tokens with the read scope may pull; pushing needs write too. Capture-only and
   project-limited API tokens are refused (`403`), as for `/v1/data`, so a narrow token cannot read or write other data
   through deltas.
+
+## Shared spaces
+
+Off unless `TRELLIS_SYNC_SPACES=1` (src/spaces.js, src/space-authz.js; design in docs/P2P-MULTIUSER-PLAN.md Feature 2;
+contract in app/CONTRACT.md "Shared spaces"). A space is a library several people share. It is a namespace of its own,
+`sha256("space:" + spaceId)`, so its data, attachments, blobs, storage quota, delta log, node keys and encrypted relay are
+separate from every personal library and every other space. A space namespace is never a configured one: calendar feeds,
+MCP, the broker, e-mail in, webhooks, CalDAV and every server-token route can never reach it.
+
+People reach a space with **member tokens** (`tmem_…`, 256 bits, stored as sha256, shown once): one per member and device.
+The member's role (`owner`, `admin`, `editor`, `commenter`, `viewer`, or `pending` before approval) is read from
+`DATA_DIR/<ns>/space.json` on every request.
+
+| Route | Who | Notes |
+| --- | --- | --- |
+| `POST /v1/spaces` | server token (`TRELLIS_SYNC_SPACE_CREATORS`) | `{name, node, memberName?, e2e?, signPub?, dhPub?}` → `201 {spaceId, memberId, token, role: "owner", name, e2e}`. `node` is the creating device's HLC node id for the space. `409 spaces_max` past `TRELLIS_SYNC_SPACES_MAX`. |
+| `GET /v1/spaces` | server token | The spaces this token created: `{spaces: [{id, name, createdAt, e2e, members}]}`. |
+| `GET /v1/spaces/:id` | member (pending too) | `{id, name, e2e, createdAt, keyEpoch, myId, myRole, status, settingsAllow, members: [{id, name, role}], pending?}` (`pending` for admins); a pending member gets only its own status. |
+| `DELETE /v1/spaces/:id` | owner | Revokes every member token and deletes the space's namespace directory. |
+
+**The role gate.** Before any `/v1` route runs, a member token's method and path must match an entry of `POLICY` in
+src/space-authz.js that names a role the member has; anything else is `403 {code: "space_forbidden"}` (default deny).
+Viewers read (`GET /v1/data`, tasks, projects, areas, sections, pages, search, attachments) and pull by delta (never as a
+known node); editors also write (`PUT /v1/data`, delta pushes and sealed batches, REST writes, attachments and blobs);
+admins also clean up orphaned attachments; the owner deletes the space. Capture, `/v1/events`, presence, tokens, secret
+addresses, integrations, push, webhooks, plug-in fetch, `fetch-ics`, link previews and Unsplash are refused to members. A
+member's delta requests and `?delta=` claims must name one of its own nodes (`403 node_not_member`). Every write and delta
+request re-checks the member's role under the namespace lock, so one already waiting when the member is removed or demoted
+is refused too (`403 member_removed` / `space_forbidden`).
+
+**Adding a route.** Every `/v1` route family must have a `POLICY` entry: a role, or `{deny: "reason"}` (an exemption,
+with its reason). test/space-authz.test.js finds route families in every src/*.js file (`seg[0] === "x"`, `"/v1/x"`,
+`\/v1\/x`, `Object.hasOwn(TABLE, seg[0])`) and fails for one without an entry; it also checks every family × path × method
+× role against its own expectation table, so granting members a new capability needs that table changed as well.
 
 ## Connecting Trellis apps
 

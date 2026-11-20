@@ -98,7 +98,11 @@ function createLimiter(windowMs, max, clock = Date.now) {
 }
 
 /* ---------- audit trail ---------- */
-const requestContext = new AsyncLocalStorage(); // {ip, ua} of the request being handled (set in app.js)
+const requestContext = new AsyncLocalStorage(); // {ip, ua, guard?} of the request being handled (set in app.js)
+/** Shared spaces (src/spaces.js): a member token's request carries guard(ns) in its context, which throws 403 once the
+    member was removed or lost the role the request needs. Store.update calls it under the namespace lock, so a request that
+    passed the role gate before a removal and waits for the lock (an in-flight delta) is refused, not applied. */
+async function requestGuard(ns) { const c = requestContext.getStore(); if (c && typeof c.guard === "function") await c.guard(ns); }
 /**
  * audit(event, fields): one JSON line in DATA_DIR/_audit.log and an "audit" log line. Never pass secrets: callers give
  * ids, labels, scopes and a short namespace prefix only.
@@ -136,4 +140,4 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
 }
 
-module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, createAudit, auditSecrets, requestContext, safeEqual, API_CSP, HSTS };
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS };

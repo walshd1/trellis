@@ -123,6 +123,18 @@ function loadConfig(env = process.env) {
     vapidSubject: (env.TRELLIS_SYNC_VAPID_SUBJECT || "").trim(),
     vapidPublicKey: (env.TRELLIS_SYNC_VAPID_PUBLIC_KEY || "").trim(),
     vapidPrivateKey: (env.TRELLIS_SYNC_VAPID_PRIVATE_KEY || "").trim(),
+    // shared spaces (src/spaces.js, docs/P2P-MULTIUSER-PLAN.md Feature 2): off unless TRELLIS_SYNC_SPACES=1 (then every
+    // /v1/spaces route, POST /v1/join and member tokens answer as if they did not exist). Creators: sha256 hex of the server
+    // tokens that may create spaces (default every server token); spaces per creator; members (active + pending) per space;
+    // invite lifetime (seconds: the longest allowed, and the default); failed joins per client IP and per space per window
+    spaces: bool(env.TRELLIS_SYNC_SPACES),
+    spaceCreators: list(env.TRELLIS_SYNC_SPACE_CREATORS).map(h => h.toLowerCase()).filter(h => /^[a-f0-9]{64}$/.test(h)),
+    spacesMax: int(env.TRELLIS_SYNC_SPACES_MAX, 20),
+    spaceMaxMembers: int(env.TRELLIS_SYNC_SPACE_MAX_MEMBERS, 50),
+    inviteMaxTtl: int(env.TRELLIS_SYNC_INVITE_MAX_TTL, 7 * 86400),
+    inviteDefaultTtl: int(env.TRELLIS_SYNC_INVITE_DEFAULT_TTL, 48 * 3600),
+    joinFailMax: int(env.TRELLIS_SYNC_JOIN_FAILURE_MAX, 10),
+    joinFailSpaceMax: int(env.TRELLIS_SYNC_JOIN_FAILURE_SPACE_MAX, 50),
   };
 }
 

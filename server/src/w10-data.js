@@ -26,6 +26,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { HttpError } = require("./http-util");
+const { requestGuard } = require("./security");
 
 const ENC_FORMAT = "trellis-sync-enc";
 const HASH_RE = /^[0-9a-f]{64}$/;
@@ -159,6 +160,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     });
     const got = sha.digest("hex");
     if (got !== hash) { await fsp.unlink(tmp).catch(() => {}); throw new HttpError(422, "the content does not match its SHA-256 name", { sha256: got }); }
+    try { await requestGuard(ns); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } // shared spaces: a member removed meanwhile
     let replaced = 0; try { replaced = (await fsp.stat(full)).size; } catch (e) { /* new */ } // a parallel upload of the same blob
     await fsp.rename(tmp, full);
     if (held) await held.commit(size, replaced);

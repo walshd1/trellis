@@ -36,4 +36,23 @@ function task(id, title, extra = {}) {
   return Object.assign({ v: 2, id, title, notes: "", status: "next", contexts: [], tags: [], priority: 0, createdAt: 1, updatedAt: 1000, deletedAt: null }, extra);
 }
 
-module.exports = { startApp, snap, task, TOKEN_A, TOKEN_B };
+/** A server with shared spaces on (src/spaces.js), no per-token or failed-auth limits (tests send many requests).
+    h.mkSpace(name, body?, token?) creates a space ({spaceId, memberId, token}); h.member(spaceId, role, opts?) adds a
+    member of that role directly (no invite) → {memberId, token, node}. */
+async function startSpaces(env = {}, opts = {}) {
+  const h = await startApp(Object.assign({ TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAILURE_MAX: "0" }, env), opts);
+  let n = 0;
+  h.mkSpace = async (name = "Team", body = {}, token = TOKEN_A) => {
+    const r = await h.api("POST", "/v1/spaces", { token, body: Object.assign({ name, node: "own" + (++n), memberName: "Olive" }, body) });
+    if (r.status !== 201) throw new Error("space create failed: " + r.status + " " + r.text);
+    return Object.assign({ node: body.node || "own" + n }, r.json);
+  };
+  h.member = async (spaceId, role, o = {}) => {
+    const node = o.node || role.slice(0, 3) + (++n);
+    const r = await h.app.spaces.addMember(spaceId, Object.assign({ name: role, role: role === "pending" ? "editor" : role, node, status: role === "pending" ? "pending" : "active" }, o));
+    return Object.assign({ node }, r);
+  };
+  return h;
+}
+
+module.exports = { startApp, startSpaces, snap, task, TOKEN_A, TOKEN_B };

@@ -608,7 +608,29 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     return Object.keys(out).length ? out : null;
   }
 
-  return { enabled, handle, onWrite, writeOnly, snapshotAck, readLog, writeLog, SRV };
+  /** Shared spaces (src/spaces.js): a removed member's nodes leave the known nodes (into dropped: should one ever come back
+      it takes the snapshot exchange, which its revoked token cannot) and their node keys go. Runs under the namespace lock,
+      so it is ordered with every delta request of the namespace. Returns how many nodes it dropped. */
+  function dropNodes(ns, nodes) {
+    return store.withLock("ns:" + ns, async () => {
+      const log = await readLog(ns); if (!log) return 0;
+      const now = clock().getTime(); let n = 0;
+      const own = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
+      for (const node of nodes || []) {
+        if (typeof node !== "string" || !NODE_RE.test(node)) continue;
+        const known = own(log.nodes, node), keyed = own(log.keys, node);
+        if (known) { delete log.nodes[node]; (log.dropped = log.dropped || {})[node] = now; }
+        if (keyed) delete log.keys[node];
+        if (known || keyed) n++;
+      }
+      if (n) await writeLog(ns, log);
+      return n;
+    });
+  }
+  /** Forget the in-memory record cache of a namespace (a deleted space). */
+  const forget = ns => { cache.delete(ns); };
+
+  return { enabled, handle, onWrite, writeOnly, snapshotAck, readLog, writeLog, dropNodes, forget, SRV };
 }
 
 module.exports = { createDelta, SRV };

@@ -12,6 +12,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { emptySnapshot } = require("./merge");
+const { requestGuard } = require("./security");
 
 const sha256 = s => crypto.createHash("sha256").update(s).digest("hex");
 const randomSecret = (prefix, bytes = 24) => prefix + crypto.randomBytes(bytes).toString("base64url");
@@ -75,6 +76,7 @@ class Store {
       encrypted envelopes, REST, capture, e-mail in, webhooks, CalDAV, MCP. */
   update(ns, mutate) {
     return this.withLock("ns:" + ns, async () => {
+      await requestGuard(ns); // a shared-space member's request re-checks its membership under the lock (src/spaces.js)
       const cur = await this.read(ns);
       const out = await mutate(cur);
       if (!out || out.write === false) {
@@ -115,13 +117,13 @@ class Store {
    * Create a secret of `kind` for `ns`. With `replace`, earlier secrets of that kind are
    * revoked (one live calendar feed / MCP URL / broker URL per namespace).
    */
-  createSecret(ns, kind, { label = null, replace = false, prefix = "ts_", max = 0, extra = null } = {}) {
+  createSecret(ns, kind, { label = null, replace = false, prefix = "ts_", max = 0, extra = null, bytes = 24 } = {}) {
     return this.withLock("secrets", async () => {
       const all = await this.loadSecrets();
       const mine = Object.entries(all).filter(([, e]) => e.ns === ns && e.kind === kind);
       if (replace) mine.forEach(([h]) => delete all[h]);
       else if (max && mine.length >= max) { const err = new Error(`limit of ${max} reached`); err.status = 409; throw err; }
-      const secret = randomSecret(prefix);
+      const secret = randomSecret(prefix, bytes);
       const entry = Object.assign({ id: crypto.randomUUID(), ns, kind, label: label ? String(label).slice(0, 100) : null, createdAt: new Date().toISOString() }, extra || {}); // extra: API token scopes / projects / expiresAt (wave 9)
       all[sha256(secret)] = entry;
       await atomicWrite(this.secretsFile(), JSON.stringify(all));

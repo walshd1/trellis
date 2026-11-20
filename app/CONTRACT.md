@@ -829,6 +829,44 @@ Keyring state gains `ch` only once a channel is used.
   property test, random concurrent ops by 2-4 replicas with partial views; every permutation, partition and gossip order of
   the same set gives one digest; `node app/test/roster.test.js <seeds> <steps>` for long runs).
 
+**Shared spaces** (docs/P2P-MULTIUSER-PLAN.md Feature 2; server part, steps S1 and S2: server/src/spaces.js,
+server/src/space-authz.js, server/README.md "Shared spaces"). Off unless the server runs with `TRELLIS_SYNC_SPACES=1`;
+off, `/v1/spaces` answers `404` and the app hides the feature (the client side is step S3; no app code uses it yet).
+- **A space is a namespace.** `ns = sha256("space:" + spaceId)` (`spaceId`: 128 random bits, base64url, 22 characters), so
+  `data.json`, attachments, blobs, the storage quota, the delta log (`delta.json`), node keys and the encrypted relay are
+  per space through the ordinary code paths, and the snapshot, delta and envelope v1–v3 formats are the same as a
+  personal library's. A configured token cannot name a space namespace (tokens cannot contain `:`), and space namespaces
+  are never in the set of configured namespaces, so path secrets (calendar, MCP, broker, e-mail in, incoming webhooks),
+  CalDAV and scheduled integrations never resolve to one.
+- **Metadata**: `DATA_DIR/<ns>/space.json` (mode 0600): `{v: 1, id, name, createdAt, e2e, ownerId, keyEpoch,
+  settingsAllow, members: {memberId: {name, role, nodes, signPub?, dhPub?, addedBy, addedAt, tokenId, removedAt?}},
+  pending: {memberId: {…, inviteId, requestedAt}}, invites: {sha256(secret): {…}}, audit: [last 500]}`; `memberId` =
+  `"m"` + 16 hex. `DATA_DIR/_spaces.json` indexes spaces by the creating server token's namespace.
+- **Member tokens**: `tmem_` + 32 random bytes (base64url), one per member (a person's second device joins as another
+  member), in `_secrets.json` as sha256 → `{kind: "member", ns, spaceId, memberId, device, createdAt}`. A token is
+  accepted only while its member is listed in `space.json` with that `tokenId` and not removed. Roles: `owner` (one),
+  `admin`, `editor`, `commenter`, `viewer`; `pending` = joined by an approve-mode invite, not approved yet.
+- **Nodes**: each member registers its device's HLC node id for the space (`node` at create / join; the client uses a
+  per-space node, S3). A node belongs to the first member that registers it, for ever (removed members' nodes stay
+  reserved). A member's `POST /v1/delta` (`node`) and `PUT /v1/data?delta=<node>:…` must name one of its own nodes
+  (`403 node_not_member`), so members cannot claim or bind each other's nodes (R6-01 across members); node keys bind as in
+  "Node ownership". Viewers and commenters pull without ever becoming known nodes (R6-02) and cannot push.
+- **Role gate** (`authorizeMember`: `spaces.authorize` + `space-authz.js decide`): runs in the server's `v1()` before any
+  route for a member token; default deny (`403 {code: "space_forbidden"}`); the first `POLICY` entry matching the method
+  and path names the lowest role allowed or `{deny: reason}`. The role is read from `space.json` on every request, and every
+  write or delta request re-checks it under the namespace lock (`requestGuard`), so a removal or demotion also refuses
+  requests already in flight (`403 member_removed`). Matrix (plan 2.3): viewer: `GET /v1/data`, delta pull, GET tasks /
+  projects / areas / sections / pages / search / attachments; editor: `PUT /v1/data`, delta pushes and sealed batches, REST
+  writes, attachment and blob `PUT` / `DELETE`; admin: attachment orphan cleanup; owner: delete the space. Never for
+  members: capture, `/v1/events`, presence, API / capture tokens, secret addresses, integrations, push, webhooks, plug-in
+  fetch, fetch-ics, link previews, Unsplash. Every `/v1` route family must have a `POLICY` entry
+  (server/test/space-authz.test.js SA-01 discovers families in the source; SA-02 checks every family × path × method ×
+  role against the plan's matrix; SA-03 / SA-04 check that no path before the gate honours a member token).
+- **Endpoints**: `POST /v1/spaces` (server token) `{name, node, memberName?, e2e?, signPub?, dhPub?}` → `{spaceId,
+  memberId, token, role, name, e2e}`; `GET /v1/spaces` (server token: the spaces it created); `GET /v1/spaces/:id`
+  (member); `DELETE /v1/spaces/:id` (owner). `e2e` and the public keys are stored for step S8; nothing is enforced for
+  them yet. Tests: server/test/spaces.test.js SP-01…10, server/test/space-authz.test.js SA-01…05.
+
 **Other fields** (all synced through their record or SYNC_KEYS):
 ```
 settings.tagMeta: {[tag]: {desc?, fav?, parent?, updatedAt}}  // label description (Vikunja), favourite (Todoist), nesting (TickTick)
