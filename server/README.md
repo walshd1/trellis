@@ -124,6 +124,12 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_ICS_FETCH_MAX_BYTES` / `TRELLIS_SYNC_ICS_FETCH_TIMEOUT_MS` | 5 MB / 10000 | Size and time limit for one calendar fetch. |
 | `TRELLIS_SYNC_LINK_PREVIEW` | on | `off` turns off `GET /v1/link-preview` (title, description and image for the app's link cards; same SSRF rules and allow list as `/v1/fetch-ics`). |
 | `TRELLIS_SYNC_UNSPLASH_KEY` | (none) | An Unsplash **Access Key**. With it, the app's theme and page-cover dialogs search Unsplash through `/v1/unsplash/…`, so users need no key of their own; the key never leaves the server. |
+| `TRELLIS_SYNC_LIBREOFFICE` | (off) | Turns on `POST /v1/convert` (see [Document conversion](#document-conversion-libreoffice)): the absolute path of a `soffice` binary, or `auto` to look for one on `PATH` and in the usual install places. Unset, `off` or a path that is not an executable file: conversion stays off. |
+| `TRELLIS_SYNC_CONVERT_MAX_BYTES` / `TRELLIS_SYNC_CONVERT_MAX_OUTPUT_BYTES` | 20 MB / 100 MB | Largest ODF upload (`413` past it) and largest converted file the server returns. |
+| `TRELLIS_SYNC_CONVERT_TIMEOUT_MS` | 60000 | Wall-clock limit per conversion; past it the soffice process group is killed and the request gets `504`. |
+| `TRELLIS_SYNC_CONVERT_CONCURRENCY` / `TRELLIS_SYNC_CONVERT_QUEUE` | 2 / 8 | soffice runs at once, and requests that may wait for one (`503` with `Retry-After` past that). |
+| `TRELLIS_SYNC_CONVERT_RATE_MAX` / `TRELLIS_SYNC_CONVERT_RATE_WINDOW_MS` | 10 / 60000 | Conversions per token per window (`429`); `0` = no limit. |
+| `TRELLIS_SYNC_CONVERT_TMP` | the OS temp directory | Where each run's private directory (`trellis-convert-*`, mode 0700) is made; removed after every run, stale ones at start-up. |
 | `TRELLIS_SYNC_HOOK_ALLOW_HOSTS` | (none) | Host names or addresses that outgoing webhooks, the Slack digest and Web Push endpoints may use even when private or plain `http://` (a receiver on your LAN). Every other address must resolve only to public addresses: the server resolves the name when the address is saved and again on every delivery, connects only to the address it checked, and never follows redirects. See [docs/automation.md](../docs/automation.md). |
 | `TRELLIS_SYNC_SOURCE_ALLOW_HOSTS` | (none) | Host names or addresses that task-source base URLs (a self-hosted Jira, GitLab, Gitea, Redmine, OpenProject …) may use even when they are on a private network. Every other base URL must resolve only to public addresses; it is checked when saved, on every request and on every redirect hop. |
 | `TRELLIS_SYNC_VAPID_SUBJECT` | `mailto:trellis@<public host>` | Contact sent to push services in the VAPID token. |
@@ -157,6 +163,7 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET /v1/pages`, `GET /v1/pages/:id` | Document pages (read-only). The list takes `workspace`, `query`, `deleted=1`, `body=1` (include the Markdown), `limit`, `offset`; pages saved by older apps in `settings.pages` are included. |
 | `GET /v1/link-preview?url=` | `{url, title, description, image, siteName}` from a web page's Open Graph / Twitter / `<title>` tags, for the app's link cards. Same SSRF protection as `fetch-ics` (public addresses only, pinned connection, checked redirects, time limit); reads at most 512 KB of an HTML page; `422` when the address isn't a web page. Cached for an hour. |
 | `GET /v1/unsplash`, `GET /v1/unsplash/search?query=&page=`, `POST /v1/unsplash/download {url}` | Unsplash through the operator's key (`TRELLIS_SYNC_UNSPLASH_KEY`): `{available}`, a trimmed search result (12 landscape photos, cached 10 minutes), and the download ping Unsplash's guidelines ask for (only `api.unsplash.com/photos/…/download` links). `404` without a key. |
+| `GET /v1/convert`, `POST /v1/convert?to=pdf\|docx\|xlsx\|pptx` | Document conversion with LibreOffice, off by default (`TRELLIS_SYNC_LIBREOFFICE`). `GET` → `{available: false}` or `{available: true, formats: {odt: ["pdf", "docx"], ods: ["pdf", "xlsx"], odp: ["pdf", "pptx"]}, maxBytes}` (the app shows "PDF / Word / PowerPoint via LibreOffice" when it is available). `POST` takes the raw ODF file as the body and answers the converted file (`Content-Disposition: attachment; filename="document.<ext>"`). Needs the `read` scope (it stores nothing); project-limited and capture tokens are refused. `404` when off, `413` too large, `415` not a text / spreadsheet / presentation ODF package (or it declares a DTD), `400` bad target, `422` LibreOffice made nothing, `429` per-token limit, `503` busy, `504` timeout. |
 | `PUT/GET/HEAD/DELETE /v1/attachments/<path>` | Files inside the namespace. Path segments must match `[A-Za-z0-9][A-Za-z0-9._-]*`, so traversal attempts fail with `400`. Size limit applies. |
 | `PUT /v1/attachments/blobs/<sha256>` | Blob store for large attachments (the app uploads files over 5 MB here). The name must be the SHA-256 of the body (`422` otherwise); a blob that exists is not stored again (`200 {dedup:true}`). Per-file limit as above (`413`), per-namespace total `TRELLIS_SYNC_BLOB_QUOTA_BYTES` (default 2 GB, `507`). Read and delete with the ordinary attachment routes. |
 | `GET /v1/events` | Server-Sent Events push channel (server-config tokens): `hello {device, presence}`, `changed {by, at, enc}` when the stored data changed (an upload that changes nothing sends none; `by` is the writing device from the `X-Trellis-Device` header or the snapshot's `deviceId`), `presence` when a device starts or stops tracking. `?device=<id>` names the listening device. Ping comment every 25 s; at most 32 streams per namespace. |
@@ -188,7 +195,40 @@ Snapshot format: `{format:"trellis-sync", version:1, deviceId, deviceName, saved
 
 On top of the app's merge, the server clamps timestamps more than 5 minutes in the future to "now" and reports them in `clockSkewWarning`. This covers record times, the snapshot's `savedAt`, tombstones, `settingsMeta` and `settingsTombstones`, on both the uploaded and the stored copy, so a far-future value stored earlier is corrected at the next merge. `savedAt` and tombstone values must be epoch ms (or an ISO date string); anything else is `400`.
 
-## Email-in capture
+## Document conversion (LibreOffice)
+
+The app writes OpenDocument (`.odt`, `.ods`, `.odp`), Word and Excel files itself. With LibreOffice installed next to the
+server, it can also offer **PDF via LibreOffice**, **Word via LibreOffice** and **PowerPoint via LibreOffice**: the app sends
+the ODF file it made to `POST /v1/convert`, and the server converts it with `soffice --headless`.
+
+Conversion is **off by default**. Turn it on with `TRELLIS_SYNC_LIBREOFFICE=/usr/bin/soffice` (an absolute path), or
+`TRELLIS_SYNC_LIBREOFFICE=auto` to let the server find soffice. In Docker, add LibreOffice to the image
+(`apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress`) and set the variable.
+
+What the server does for every request (`src/convert.js`):
+- **Checks the input.** At most `TRELLIS_SYNC_CONVERT_MAX_BYTES`; a ZIP whose first entry is a stored `mimetype` naming a
+  text, spreadsheet or presentation document; entries inflated with count, size and ratio caps (zip bombs), no encrypted
+  entries, no absolute / `..` / backslash names.
+- **Sanitises it** before LibreOffice sees it (`vendor/odf.js` `clean()`, shared with the app): only `content.xml`,
+  `styles.xml`, `meta.xml` and real pictures are kept; macros (`Basic/`, `Scripts/`), event listeners, embedded objects,
+  forms, DDE links, database fields, linked sections, tables, fonts and templates, formulas and every external `xlink:href`
+  are removed (links in the text keep http(s) / mailto); documents that declare a DTD or entities are refused.
+- **Runs soffice without a shell**, with fixed file names in a fresh private directory (`input.odt|ods|odp` → `out/`;
+  nothing from the request reaches the file system or the command line), an explicit import and export filter, and a fresh
+  profile (`-env:UserInstallation`) whose registry disables macros (`DisableMacrosExecution`, `MacroSecurityLevel` 3) and
+  active content, never updates links and never recalculates formulas on load. The environment is minimal (the server's own
+  variables and tokens are not passed on) and points every proxy variable at a closed local port.
+- **Limits it**: a wall-clock timeout (`TRELLIS_SYNC_CONVERT_TIMEOUT_MS`) after which the whole process group is killed,
+  `TRELLIS_SYNC_CONVERT_CONCURRENCY` runs at a time with a bounded queue, and a per-token rate limit.
+- **Cleans up**: the run directory (input, profile, output) is deleted after every run, whatever happened, and stale
+  `trellis-convert-*` directories are swept at start-up.
+
+**Run it in a sandbox.** LibreOffice is a large C++ program parsing documents your users send. The server strips what it
+knows to be active or external, but the real isolation is the operator's: run the sync server (or at least soffice) in a
+container or VM **without network access** (for example a Docker network with `internal: true`, or `--network none` for a
+dedicated converter), as an unprivileged user, with a read-only root file system and a writable temp directory only, and
+keep LibreOffice up to date.
+
 
 Create the URL once (`curl -X POST -H "Authorization: Bearer $TOKEN" https://sync.example.com/v1/email-in`) or press **Copy my capture URL** in Trellis (Settings → Integrations, apps with a self-hosted server). Then point an inbound-mail service at it. Field mappings the endpoint understands:
 

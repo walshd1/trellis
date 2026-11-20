@@ -105,6 +105,17 @@ function loadConfig(env = process.env) {
     integrationsTickMs: int(env.TRELLIS_SYNC_INTEGRATIONS_TICK_MS, 60000),
     linkPreview: env.TRELLIS_SYNC_LINK_PREVIEW !== "off" && env.TRELLIS_SYNC_LINK_PREVIEW !== "0", // GET /v1/link-preview (src/link-preview.js)
     unsplashKey: (env.TRELLIS_SYNC_UNSPLASH_KEY || "").trim(), // operator's Unsplash access key for /v1/unsplash (src/unsplash.js)
+    // document conversion with LibreOffice (src/convert.js, POST /v1/convert): off unless this names a soffice binary (an
+    // absolute path) or is "auto" (the admin opts in to finding soffice on PATH and in the usual install places)
+    libreoffice: (env.TRELLIS_SYNC_LIBREOFFICE || "").trim(),
+    convertMaxBytes: int(env.TRELLIS_SYNC_CONVERT_MAX_BYTES, 20 * MB), // the uploaded ODF file
+    convertMaxOutputBytes: int(env.TRELLIS_SYNC_CONVERT_MAX_OUTPUT_BYTES, 100 * MB),
+    convertTimeoutMs: int(env.TRELLIS_SYNC_CONVERT_TIMEOUT_MS, 60000), // wall clock per run; the process group is killed after it
+    convertConcurrency: int(env.TRELLIS_SYNC_CONVERT_CONCURRENCY, 2), // soffice runs at once; more wait in a queue
+    convertQueue: int(env.TRELLIS_SYNC_CONVERT_QUEUE, 8), // waiting requests; past it 503
+    convertRateMax: int(env.TRELLIS_SYNC_CONVERT_RATE_MAX, 10), // conversions per token per window (0 = no limit)
+    convertRateWindowMs: int(env.TRELLIS_SYNC_CONVERT_RATE_WINDOW_MS, 60000),
+    convertTmpDir: (env.TRELLIS_SYNC_CONVERT_TMP || "").trim(), // where each run's private directory is made (default: the OS temp dir)
     // wave 10 (src/w10-int.js): hosts webhooks / push endpoints may use even when private or plain http; VAPID keys (else generated)
     hookAllowHosts: list(env.TRELLIS_SYNC_HOOK_ALLOW_HOSTS),
     // task-source base URLs (Jira, GitLab, Gitea … on the LAN) that may be private; every other address must be public

@@ -19,6 +19,7 @@ const { createIcsFetcher } = require("./fetch-ics");
 const { createSafeFetch } = require("./safe-fetch"); // SSRF-safe outgoing requests (audit round 8)
 const { createLinkPreview } = require("./link-preview");
 const { createUnsplash } = require("./unsplash");
+const { createConverter } = require("./convert"); // optional LibreOffice conversion (POST /v1/convert), off by default
 const { createW10Int } = require("./w10-int"); // wave 10: Web Push, webhooks, plug-in download
 const { createW10Data } = require("./w10-data"); // wave 10: SSE push channel + presence, large-attachment blob store
 const Pages = require("./pages");
@@ -61,6 +62,7 @@ function createApp(config, opts = {}) {
   const mcp = createMcpHandler(service, { integrations });
   const linkPreview = createLinkPreview(config, icsFetcher); // wave 9: link cards (same SSRF-safe fetch as calendar feeds)
   const unsplash = createUnsplash(config, { fetchImpl: opts.fetch || createSafeFetch({ redirect: "follow", timeoutMs: 10000, maxBytes: 5 * 1024 * 1024, agent: "TrellisSync-unsplash", lookup: opts.icsLookup || undefined }).fetch }); // wave 9: operator-key proxy
+  const converter = opts.converter || createConverter(config, { logger, spawn: opts.spawn });
   const caldav = createCalDav(service, config, clock);
   const webapp = createWebApp(config.webDir || null);
   const broker = createBroker(service, config, clock);
@@ -71,6 +73,7 @@ function createApp(config, opts = {}) {
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
   const requests = createLimiter(config.rateWindowMs, config.rateMax);
   const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax);
+  const convertRate = createLimiter(config.convertRateWindowMs || 60000, config.convertRateMax == null ? 10 : config.convertRateMax); // per token, POST /v1/convert
   const tokenKey = auth => auth.kind === "full" ? "ns:" + auth.ns : `${auth.kind}:${auth.id || auth.ns}`;
   const tooMany = (res, msg) => send(res, 429, { error: msg || "too many requests" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
 
@@ -142,9 +145,9 @@ function createApp(config, opts = {}) {
     if (top === "capture" && M === "POST" && seg.length === 1) { if (!has("capture") && !has("write")) deny("this API token has no capture permission"); return; }
     // delta sync (POST /v1/delta) needs read like the snapshot; pushing entries needs write too (checked by the route)
     if (top === "delta") { if (!has("read")) deny("syncing the library needs the read permission"); return; }
-    const readish = ["tasks", "projects", "areas", "sections", "search", "pages", "attachments", "data", "link-preview", "unsplash"];
+    const readish = ["tasks", "projects", "areas", "sections", "search", "pages", "attachments", "data", "link-preview", "unsplash", "convert"];
     if (!readish.includes(top)) deny("API tokens can't manage tokens, secret addresses or integrations; use the server's own token");
-    const write = !(M === "GET" || M === "HEAD") && !(top === "unsplash" && seg[1] === "download");
+    const write = !(M === "GET" || M === "HEAD") && !(top === "unsplash" && seg[1] === "download") && top !== "convert"; // converting stores nothing: read is enough
     if (!has("read") && (!write || top === "data")) deny("this API token has no read permission");
     if (write && !has("write")) deny("this API token has no write permission");
   }
@@ -415,6 +418,22 @@ function createApp(config, opts = {}) {
       throw new HttpError(404, "not found");
     }
 
+    // ---- document conversion with LibreOffice (src/convert.js; off unless TRELLIS_SYNC_LIBREOFFICE is set) ----
+    if (seg[0] === "convert" && seg.length === 1) {
+      if (M === "GET" || M === "HEAD") return send(res, 200, converter.info(), { "Cache-Control": "no-store" });
+      if (M !== "POST") throw new HttpError(405, "method not allowed");
+      if (!converter.enabled) { req.resume(); throw new HttpError(404, "document conversion is not enabled on this server"); }
+      if (convertRate.exceeded(tokenKey(auth))) { req.resume(); return send(res, 429, { error: "too many conversions for this token; try again later" }, { "Retry-After": String(Math.ceil((config.convertRateWindowMs || 60000) / 1000)) }); }
+      const buf = await readBody(req, config.convertMaxBytes || 20 * 1024 * 1024);
+      try {
+        const out = await converter.convert(buf, q.to);
+        return send(res, 200, out.bytes, { "Content-Type": out.type, "Content-Length": String(out.bytes.length), "Content-Disposition": `attachment; filename="document.${out.ext}"`, "Cache-Control": "no-store" });
+      } catch (e) { // busy / too slow / too large: the converter's own wording (sendError hides 5xx messages)
+        if (e instanceof HttpError && [502, 503, 504].includes(e.status)) return send(res, e.status, { error: e.message }, e.retryAfter ? { "Retry-After": String(e.retryAfter) } : {});
+        throw e;
+      }
+    }
+
     // ---- capture-only tokens ----
     if (seg[0] === "capture-tokens") {
       if (seg.length === 1 && M === "POST") {
@@ -659,7 +678,7 @@ function createApp(config, opts = {}) {
   });
   server.requestTimeout = 120000;
   w10d.attach(server); // open event streams end on close
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota };
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter };
 }
 
 module.exports = { createApp, VERSION };

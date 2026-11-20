@@ -83,6 +83,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | CalDAV abuse | Bodies ≤ `TRELLIS_SYNC_MAX_JSON_BODY`; iCalendar ≤ 50 000 lines, nesting ≤ 12, ≤ 5000 components (`413`); XML read with regular expressions only (no DTDs, no entity expansion) | `src/ical.js` `parse`, `src/caldav.js` |
 | SSRF | Every outgoing request to a user-supplied address resolves the name, refuses private / loopback / link-local / CGNAT / multicast / mapped addresses, pins the socket to the checked address (no DNS rebinding), caps size and time; redirects re-checked or refused. Operator allow-lists for LAN hosts. | `src/safe-fetch.js`, `test/ssrf.test.js` |
 | Plug-in downloads | Through `safe-fetch.js`, 2 MB cap | `src/w10-int.js` `fetchPlugin` |
+| Document conversion (LibreOffice) | Off unless the operator sets `TRELLIS_SYNC_LIBREOFFICE` (an absolute soffice path, or `auto` to opt in to detection). `read` scope (project-limited and capture tokens refused), per-token rate limit, body cap, ODF signature check (stored `mimetype` first; text / spreadsheet / presentation only), ZIP caps (entries, sizes, ratio; no encrypted or `..` / absolute / backslash names); the package is sanitised before soffice sees it (`clean()`: macros, scripts, event listeners, objects, forms, DDE, database fields, linked sections / tables / fonts / templates, `table:formula` and external `xlink:href` removed; DTDs refused) and re-packed. soffice runs without a shell, with fixed file names in a fresh 0700 directory, a fresh profile per run whose registry disables macros and active content, link updates and recalculation, a minimal environment (no server secrets; proxies at a closed port), a wall-clock timeout that kills the process group, a concurrency limit with a bounded queue; the run directory is removed after every run and stale ones at start-up. Output is returned as an attachment under a fixed name. | `src/convert.js`, `app/lib/odf.js` `clean()` |
 | Encrypted namespaces | The server stores the envelope (v1 or v2) as-is, needs `If-Match` to replace it, and refuses REST / MCP / CalDAV reads with `409` | `src/service.js` |
 
 ### App (`app/`)
@@ -96,6 +97,8 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | Plug-ins | See section 6 | `app/js/org-extra.js`, `app/js/wave5-big.js`, `app/js/wave10-int.js` |
 | Secrets in logs, toasts, backups, exports | The AI key and passphrase are never part of the data that is exported, backed up or synced (device-only storage). On top of that, the app learns its own credentials from its requests (Authorization / API-key headers, `?key=`), the AI key field, platform secret fields and the sync passphrase (in memory only), and redacts them and well-known key shapes (`sk-…`, `AIza…`, `tapi_` / `tcap_` / … Trellis tokens, `whsec_`, GitHub / GitLab / Slack tokens, `Bearer …`) from toasts, on-screen status messages, console output and the debug log | `app/js/wave11-sec.js` §3, W11X-S08 |
 | PWA treated as a native app | The installed web app (`TRELLIS_PLATFORM: "pwa"`) is a browser page; only Tauri / Capacitor (or the desktop / mobile builds) count as the native apps, so the direct server provider is offered in the PWA | `app/js/wave5-data.js` `apps()` (same fix as `app/js/wave10-int.js`) |
+
+| Injection through office exports | ODT / ODS / ODP / DOCX / XLSX are written by the app's own writers: every user string is XML-escaped (illegal XML characters dropped), links keep only http(s), mailto and #fragments, spreadsheet text is always a text cell (ODS `office:value-type="string"`, XLSX inline strings) and no formula is ever written, so `=`, `+`, `-`, `@` values stay text; web images in a page are linked, never fetched. | `app/lib/docmodel.js`, `app/lib/odf.js`, `app/lib/ooxml.js` |
 
 ### Data safety
 
@@ -227,5 +230,9 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   newest-edit-wins rules limit what a replayed older snapshot can do (it can't undo newer local edits or deletes).
 - The DOM safety net covers elements added after load; the event-attribute list is long but finite.
 - With DOMPurify loaded, `notesMarkdownHTML` keeps `data-*` attributes from raw HTML in a note (DOMPurify's default), so a note can contain a button carrying an app `data-act` (a click runs that in-app action, no script). Fix: `ALLOW_DATA_ATTR: false` in its DOMPurify call (`app/js/parity.js`, owned by the app red-team fixes; the app's own links are added after DOMPurify, so they are unaffected).
+- Document conversion runs LibreOffice, a large C++ parser, on files users upload. The server removes macros, scripts, objects
+  and external references before conversion and runs soffice with macros off, a timeout and no inherited environment, but it
+  cannot sandbox the process itself: operators who turn conversion on should run the server (or soffice) without network
+  access, as an unprivileged user, and keep LibreOffice patched (server/README.md "Document conversion").
 - The server's `/v1/link-preview`, `/v1/fetch-ics` and plug-in download fetch public URLs on the user's behalf (SSRF-safe, but
   they reveal the server's address to those hosts).
