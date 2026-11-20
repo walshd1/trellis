@@ -181,7 +181,7 @@ function createApp(config, opts = {}) {
       }
       if (M === "PUT") {
         const body = await readJson(req, config.maxBody);
-        const r = await service.putData(ns, body, { ifMatch: req.headers["if-match"] || null, device: req.headers["x-trellis-device"] || null, deltaAck: typeof q.delta === "string" ? q.delta : null });
+        const r = await service.putData(ns, body, { ifMatch: req.headers["if-match"] || null, device: req.headers["x-trellis-device"] || null, deltaAck: typeof q.delta === "string" ? q.delta : null, deltaVector: typeof q.vector === "string" ? q.vector : null });
         const { etag, ...out } = r;
         return send(res, 200, out, { ETag: etag });
       }

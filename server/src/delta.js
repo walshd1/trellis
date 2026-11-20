@@ -52,6 +52,12 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
   }
   const writeLog = (ns, log) => atomicWrite(file(ns), JSON.stringify(log));
   const newLog = (etag, digest) => ({ v: 1, mode: "plain", epoch: crypto.randomBytes(8).toString("hex"), etag, seq: {}, floor: {}, nodes: {}, entries: [], bytes: 0, digest, created: clock().getTime() });
+  /* The encrypted relay (an end-to-end encrypted sync space: the server cannot read entries). The same file, mode "enc": the
+     devices' sealed batches (envelope v3, {format: "trellis-sync-enc", v: 3, kdf, salt, iv, data, node, seq}) stored by node and
+     seq and handed out by vector, never merged; snap = the vector the sealed snapshot in data.json covers (its compaction
+     base: a device uploads a fresh sealed snapshot with PUT /v1/data?vector=..., and the batches it covers go). */
+  const newRelay = etag => ({ v: 1, mode: "enc", epoch: crypto.randomBytes(8).toString("hex"), etag, seq: {}, floor: {}, nodes: {}, batches: [], bytes: 0, snap: {}, created: clock().getTime() });
+  const relayMaxBatches = config.relayMaxBatches || 2000, relayMaxBytes = config.relayMaxBytes || 32 * 1024 * 1024;
 
   /* ---------- record JSON per namespace (the "before" side of a write's diff) ---------- */
   const cache = new Map(); // ns -> {etag, recs: Map("coll/id" -> json), set: {settings, settingsMeta, settingsTombstones} as JSON}
@@ -122,10 +128,20 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     if (!enabled) return null;
     const snap = out.snapshot; const enc = isObj(snap) && snap.format === "trellis-sync-enc";
     let log = out.deltaLog || await readLog(ns);
-    if (!log && !out.deltaInit) { cache.delete(ns); return null; }
-    if (enc) { // encrypted data: the server cannot read records, so there is no plain change feed (the encrypted relay keeps its own)
-      if (log && log.mode === "plain") { log = null; await fsp.rm(file(ns), { force: true }).catch(() => {}); }
-      cache.delete(ns); return null;
+    if (!log && !out.deltaInit && !out.deltaVector) { cache.delete(ns); return null; }
+    if (enc) { // encrypted data: no plain change feed; the sealed snapshot is the encrypted relay's compaction base
+      cache.delete(ns);
+      if (!log || log.mode !== "enc") log = newRelay(etag);
+      // a compaction (PUT ?vector=): the snapshot carries every batch up to that vector (never past what the relay holds), so
+      // those batches go; a device whose vector needs one reads the snapshot (fallback "truncated")
+      if (out.deltaVector) {
+        for (const [node, v] of Object.entries(out.deltaVector)) { const c = Math.min(v, log.seq[node] || 0); if (c > (log.snap[node] || 0)) log.snap[node] = c; }
+        const keep = []; for (const b of log.batches) { if (b.seq <= (log.snap[b.node] || 0)) { log.bytes -= b.bytes || 0; log.floor[b.node] = Math.max(log.floor[b.node] || 0, b.seq); } else keep.push(b); }
+        log.batches = keep;
+      }
+      log.etag = etag; log.snapAt = clock().getTime();
+      await writeLog(ns, log);
+      return { epoch: log.epoch, vector: Object.assign({}, log.seq), snap: Object.assign({}, log.snap) };
     }
     const b = before(ns, cur); const now = clock().getTime();
     let recs, set;
@@ -214,9 +230,83 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
   const recOf = (snap, coll, id) => (isObj(snap[coll]) && isObj(snap[coll][id]) ? snap[coll][id] : undefined);
   const empty = now => ({ format: "trellis-sync", version: 1, savedAt: now, tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} });
 
+  /* ---------- the encrypted relay (POST /v1/delta with enc: true) ---------- */
+  const B64 = /^[A-Za-z0-9+/_-]+={0,2}$/;
+  /** A sealed batch's shape (the server cannot check more: the devices check the seal, node, seq and chain). */
+  function checkBatch(env) {
+    if (!isObj(env) || env.format !== "trellis-sync-enc" || env.v !== 3) return "batch must be a sealed envelope {format: \"trellis-sync-enc\", v: 3, …}";
+    for (const k of ["salt", "iv", "data"]) if (typeof env[k] !== "string" || !env[k] || !B64.test(env[k])) return `batch.${k} must be a base64 string`;
+    if (!isObj(env.kdf) || typeof env.kdf.name !== "string") return "batch.kdf must describe the key derivation";
+    if (typeof env.node !== "string" || !DL.NODE_RE.test(env.node)) return "batch.node must be the sender's node id";
+    if (!Number.isInteger(env.seq) || env.seq < 1) return "batch.seq must be a positive integer";
+    const extra = Object.keys(env).filter(k => !["format", "v", "kdf", "salt", "iv", "data", "node", "seq"].includes(k));
+    if (extra.length) return `unexpected field ${String(extra[0]).slice(0, 40)} in a sealed batch`;
+    return null;
+  }
+  /** The batches a device at position pos has not seen (its own excluded: pos names its seq), within the answer budget. */
+  function batchesSince(log, pos) {
+    const out = []; let bytes = 0, more = false; const at = Object.assign({}, pos);
+    for (const b of log.batches) {
+      if ((pos[b.node] || 0) >= b.seq) continue;
+      if (bytes + (b.bytes || 0) > maxResponse && out.length) { more = true; break; }
+      out.push(b.env); bytes += b.bytes || 0; at[b.node] = Math.max(at[b.node] || 0, b.seq);
+    }
+    return { batches: out, more, vector: more ? at : Object.assign({}, log.seq, at) };
+  }
+  async function handleEnc(ns, body, { canWrite }) {
+    if (!isObj(body) || body.v !== 1) throw bad("unsupported delta protocol version (this server speaks v: 1)");
+    if (typeof body.node !== "string" || !DL.NODE_RE.test(body.node)) throw bad("node must be this device's HLC node id");
+    const vector = body.vector === undefined || body.vector === null ? {} : body.vector;
+    if (!isObj(vector) || Object.keys(vector).length > 1000 || Object.entries(vector).some(([k, v]) => !NODE_RE.test(k) || !Number.isInteger(v) || v < 0)) throw bad("vector must be an object of {node: seq}");
+    if (body.epoch !== undefined && body.epoch !== null && (typeof body.epoch !== "string" || !/^[0-9a-f]{16}$/.test(body.epoch))) throw bad("epoch must be the epoch the server named");
+    const batch = body.batch === undefined || body.batch === null ? null : body.batch;
+    if (batch) {
+      const err = checkBatch(batch); if (err) throw bad(err);
+      if (batch.node !== body.node) throw bad("a batch must be this device's own (batch.node = node)");
+      if (batch.data.length > (config.deltaMaxBody || 8 * 1024 * 1024)) throw new HttpError(413, "the sealed batch is too large", { code: "delta_too_large" });
+      if (!canWrite) throw new HttpError(403, "this API token has no write permission", { code: "forbidden" });
+    }
+    const r = await store.update(ns, async cur => {
+      const now = clock().getTime();
+      if (!(isObj(cur.snapshot) && cur.snapshot.format === "trellis-sync-enc")) {
+        // a plain (or empty) sync space: the device's encrypted snapshot exchange replaces it with its sealed copy first
+        return { write: false, result: { fallback: "epoch", plain: cur.exists } };
+      }
+      let log = await readLog(ns);
+      if (!log || log.mode !== "enc" || log.etag !== cur.etag) { log = newRelay(cur.etag); return { write: false, deltaWrite: log, result: { fallback: "epoch", epoch: log.epoch, snap: { etag: cur.etag, vector: {} } } }; }
+      const snapInfo = { etag: cur.etag, vector: Object.assign({}, log.snap) };
+      if (!body.epoch || body.epoch !== log.epoch) return { write: false, result: { fallback: "epoch", epoch: log.epoch, snap: snapInfo } };
+      for (const [node, f] of Object.entries(log.floor || {})) if ((vector[node] || 0) < f) return { write: false, result: { fallback: "truncated", epoch: log.epoch, snap: snapInfo } };
+      let applied = 0, changed = false;
+      if (batch) {
+        const last = log.seq[body.node] || 0;
+        if (batch.seq <= last) {
+          // resent (an answer was lost): the same envelope changes nothing; another one under a used seq is refused
+          const had = log.batches.find(b => b.node === body.node && b.seq === batch.seq);
+          if (!had || J(had.env) !== J(batch)) throw new HttpError(409, `batch ${batch.seq} of this device was already stored with other content`, { code: "seq_conflict", have: last });
+        } else if (last && batch.seq !== last + 1) throw new HttpError(409, `the next batch of this device must be ${last + 1}`, { code: "seq_conflict", have: last }); // a node new to this relay starts where its own count is (devices keep their seq across relays)
+        else {
+          const bytes = Buffer.byteLength(J(batch));
+          if (log.batches.length >= relayMaxBatches || log.bytes + bytes > relayMaxBytes) throw new HttpError(507, "the encrypted relay is full: upload a fresh sealed snapshot (the devices do this on their own)", { code: "relay_full", maxBatches: relayMaxBatches, maxBytes: relayMaxBytes });
+          log.batches.push({ node: body.node, seq: batch.seq, at: now, env: batch, bytes }); log.bytes += bytes; log.seq[body.node] = batch.seq; applied = 1; changed = true;
+        }
+      }
+      const pos = Object.assign({}, vector, { [body.node]: Math.max(vector[body.node] || 0, log.seq[body.node] || 0) });
+      const out = batchesSince(log, pos);
+      const node = log.nodes[body.node] = Object.assign({}, log.nodes[body.node], { seen: now });
+      const moved = J(node.ack || {}) !== J(out.vector); node.ack = out.vector;
+      const write = changed || moved || !node.wrote || now - node.wrote > 3600000; if (write) node.wrote = now;
+      // past half the bounds the devices are asked to compact (a fresh sealed snapshot with the vector it covers)
+      const compact = log.batches.length > relayMaxBatches / 2 || log.bytes > relayMaxBytes / 2;
+      return Object.assign({ write: false, result: Object.assign({ ok: true, enc: true, epoch: log.epoch, applied, snap: snapInfo, compact }, out) }, write ? { deltaWrite: log } : {});
+    });
+    return r.result;
+  }
+
   /** POST /v1/delta (see the header). opts.canWrite: the token may write (API tokens without the write scope may pull). */
   async function handle(ns, body, { canWrite = true } = {}) {
     if (!enabled) throw new HttpError(404, "not found");
+    if (isObj(body) && body.enc === true) return handleEnc(ns, body, { canWrite });
     const req = validate(body);
     const pushing = req.entries.length > 0 || req.full.length > 0 || Object.keys(req.settings).length > 0;
     if (pushing && !canWrite) throw new HttpError(403, "this API token has no write permission", { code: "forbidden" });
@@ -317,10 +407,16 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
 
   /** PUT /v1/data?delta=<node>:<seq>: a device that falls back to the snapshot exchange says which of its entries the
       snapshot carries (none past seq); the writer's out gets deltaInit / deltaAck (onWrite creates the log, notes them). */
-  function snapshotAck(q) {
-    if (!enabled || typeof q !== "string") return null;
-    const m = /^([0-9a-z]{1,16}):(\d{1,15})$/.exec(q); if (!m) return null;
-    return { deltaInit: true, deltaAck: { [m[1]]: Number(m[2]) } };
+  function snapshotAck(q, vq) {
+    if (!enabled) return null;
+    const out = {};
+    const m = typeof q === "string" ? /^([0-9a-z]{1,16}):(\d{1,15})$/.exec(q) : null; if (m) Object.assign(out, { deltaInit: true, deltaAck: { [m[1]]: Number(m[2]) } });
+    // ?vector=<base64url JSON {node: seq}>: an encrypted snapshot that carries every batch up to it (the relay compacts)
+    if (typeof vq === "string" && vq.length <= 64000) {
+      let v = null; try { v = JSON.parse(Buffer.from(vq, "base64url").toString("utf8")); } catch { v = null; }
+      if (isObj(v) && Object.keys(v).length <= 1000 && Object.entries(v).every(([k, x]) => DL.NODE_RE.test(k) && Number.isInteger(x) && x >= 0)) out.deltaVector = v;
+    }
+    return Object.keys(out).length ? out : null;
   }
 
   return { enabled, handle, onWrite, writeOnly, snapshotAck, readLog, writeLog, SRV };

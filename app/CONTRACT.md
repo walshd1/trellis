@@ -650,6 +650,32 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   settings keys the snapshot carried are acknowledged; an answer without it (an older server) leaves the device on
   snapshots. Tests: app/test/sync-delta-client.test.js (DC-01…06, devices of real code against the real server in the same
   process), server/test/delta.test.js (DS-01…14).
+- **Encrypted relay** (sync encryption on; `js/sync-delta.js` `encSync`, `js/sync.js` Keyring `sealBatch` / `openBatch` /
+  `batchAccepted` / `commitBatch`, `runEncSnapshot`; server/src/delta.js `handleEnc`). The server cannot read entries, so it
+  neither merges nor rebases: each device seals its changes since its last batch (the whole records its unacknowledged
+  op-log entries wrote, as the snapshot holds them, plus purges and changed settings keys, at most 500 records per batch) as
+  one envelope v3 `{format: "trellis-sync-enc", v: 3, kdf, salt, iv, data, node, seq}`: `node` / `seq` (the device's HLC
+  node id and its own batch count, kept in the Keyring state across relays) in clear and bound with the header as AES-GCM
+  associated data; inside `"TRELLIS-ENC3\n" + {node, seq, prev, vector} + "\n" + {recs, settings}` (`prev` = the IV of the
+  sender's previous batch, `vector` = what it had applied). The request is `{v: 1, enc: true, node, epoch, vector, batch?}`;
+  the server stores the batch by node and seq (`409 seq_conflict` for another envelope under a used seq or a seq that does
+  not follow on; the very same envelope again changes nothing, so a lost answer resends the pending envelope unchanged)
+  and answers `{ok, enc: true, epoch, vector, batches, more, snap: {etag, vector}, compact, applied}` or `{fallback}`. A
+  receiver opens each batch (Keyring `openBatch`: replay protection per node, see docs/SECURITY-MODEL.md section 5:
+  `plaintext_rejected`, `replay`, `gap`, `tampered`, `fork`; then `withheld` for a batch another device says it saw), merges
+  each record with the snapshot merge against its own (`mergeSnapshots` on that record and its tombstone) and each settings
+  key by the per-key rule, and publishes in its next batch whatever its merge has that the sender lacks. With whole records,
+  delivery order across devices does not matter (the merge is symmetric, idempotent and absorbing). Compaction: past half the
+  relay's bounds (`TRELLIS_SYNC_RELAY_MAX_BATCHES` / `_BYTES`) the answer says `compact`, and the device runs
+  `runEncSnapshot` with `force`: it reads the sealed snapshot, merges, and uploads a fresh one whose sealed meta carries the
+  vector it covers, with `PUT /v1/data?vector=<base64url JSON>`; the server drops the batches that vector covers (never more
+  than it holds), and a device whose vector needs a dropped batch gets `fallback: "truncated"` and reads the snapshot (taking
+  the covered vector from the authenticated snapshot). A new sealed snapshot (another device's compaction, or an older
+  client's upload) changes `snap.etag`: every delta device reads it once and writes back only when its merge adds something
+  (so devices reading it do not answer each other's uploads), which keeps older encrypted clients converging. Past the
+  relay's bounds new batches are refused (`507 relay_full`) and the device compacts. A device's snapshot exchange
+  acknowledges every op-log entry up to it (the snapshot carries them). Tombstones are not collected by vectors here: the
+  server cannot read records (the 90-day / 100-per-field bounds stay).
 - **Compatibility**: older clients keep the snapshot exchange against a new server: their uploads are merged as before and
   logged under `_srv`, so delta devices receive them; new clients against an older server get no log from its snapshot
   answer and stay on snapshots (DC-04). Other transports stay on snapshots: file sync (WebDAV, a folder, Google Drive

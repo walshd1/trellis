@@ -23,6 +23,10 @@
  * After a snapshot exchange the vector is the one its answer names (PUT /v1/data?delta=<node>:<seq>), the op log is
  * acknowledged up to seq, and the settings keys it carried are acknowledged.
  *
+ * Encrypted (env.codec on, CONTRACT.md "Encrypted relay"): sealed batches (envelope v3) through the server's relay instead:
+ * whole records, checked per node for replay, gaps, tampering, forks and withheld batches; a new sealed snapshot is read
+ * once; compaction and fallbacks run the encrypted snapshot exchange (env.encSnapshot: js/sync.js runEncSnapshot).
+ *
  * State: device meta "deltaSync" {[key]: {epoch, vector, set: {key: signature}, full: ["coll/id"], unsupported?: ms}} per
  * server (key = provider and address).
  *
@@ -149,6 +153,151 @@ const TrellisDeltaSync = (() => {
       return { digest: d, bytes };
     }
 
+    /* ---------- encrypted: sealed batches through the relay (CONTRACT.md "Encrypted relay") ---------- */
+    const encKey = () => env.key + "|enc";
+    const loadEnc = () => Object.assign({ epoch: null, vector: {}, set: {}, full: [], opAck: 0, snapEtag: null }, all()[encKey()] || {});
+    const saveEnc = st => { const a = Object.assign({}, all()); a[encKey()] = st; meta.set("deltaSync", a); };
+    /** The encrypted snapshot exchange (env.encSnapshot: TrellisSync.runEncSnapshot + apply): reads the sealed snapshot (and
+        writes one when its merge adds something, or force: a fallback or a compaction), with the vector it covers. Every
+        op-log entry up to now is in it: acknowledged. */
+    async function encSnap(st, why, opts, out) {
+      const seq = Math.max(0, Number(meta.get("oplogSeq", 0)) || 0);
+      const settings = settingsNow();
+      const own = Number((env.codec.state() || {}).bseq) || 0;
+      const V = Object.assign({}, st.vector, own ? { [env.node]: Math.max(own, Number(st.vector[env.node]) || 0) } : {});
+      const r = await env.encSnapshot({ force: !!(opts && opts.force), vector: V });
+      st = loadEnc();
+      const epoch = (r && r.delta && r.delta.epoch) || (opts && opts.epoch) || st.epoch;
+      // the vector the snapshot covers: sealed in it (the server cannot claim more); a snapshot an older client wrote names
+      // none, and then the server's word for its coverage is all there is (opts.snap, CONTRACT.md residual risks)
+      const vs = (r && r.vector) || (opts && opts.snap && opts.snap.vector) || {};
+      if (epoch !== st.epoch) st.vector = {};
+      st.epoch = epoch || null;
+      Object.keys(vs).forEach(n => { if ((Number(vs[n]) || 0) > (Number(st.vector[n]) || 0)) st.vector[n] = Number(vs[n]); });
+      st.snapEtag = (r && r.etag) || st.snapEtag; st.opAck = seq; st.full = [];
+      st.set = {}; SM.SYNC_KEYS.forEach(k => { if (settings.settings[k] !== undefined) st.set[k] = D.settingsSig(D.settingsPart(settings, k)); });
+      saveEnc(st);
+      if (meta.get("deltaSnap", false)) meta.set("deltaSnap", false);
+      await compactTo(seq);
+      return Object.assign(out || {}, { mode: out && out.rounds ? "delta" : "snapshot", enc: true, fallback: why, wrote: !!(r && r.wrote) });
+    }
+    /** Merge one batch's records and settings in (the snapshot merge: pickRecord against the record here, planApply's rule
+        for settings); returns the keys whose merged copy the sender does not have (published in this device's next batch). */
+    function applyBatch(payload) {
+      const later = new Set(); const ops = []; const patch = {}; let applied = 0;
+      for (const x of Array.isArray(payload.recs) ? payload.recs : []) {
+        if (!plain(x) || !COLLS.includes(x.coll) || !D.okId(x.id)) continue;
+        const k = keyOf(x.coll, x.id); const cj = committed(k); const L = cj === undefined ? undefined : JSON.parse(cj);
+        if (plain(x.rec) && x.rec.id === x.id) {
+          const A = { tasks: {}, projects: {}, pages: {}, tombstones: {} }, B = { tasks: {}, projects: {}, pages: {}, tombstones: {} };
+          if (L) A[x.coll][x.id] = L; B[x.coll][x.id] = x.rec;
+          const tb = (meta.get("tombstones", {}) || {})[x.id]; if (tb) A.tombstones[x.id] = tb;
+          const M = SM.mergeSnapshots(Object.assign({ format: "trellis-sync", version: 1 }, A), Object.assign({ format: "trellis-sync", version: 1 }, B), { now: now() }).snapshot;
+          const m = M[x.coll][x.id];
+          if (!m) { if (L) { ops.push({ coll: x.coll, kind: "delete", rec: { id: x.id, deletedAt: tb || now() } }); applied++; } continue; }
+          if (J(m) !== cj) { ops.push({ coll: x.coll, rec: m }); applied++; }
+          if (J(m) !== J(x.rec)) later.add(k);
+        } else if (L && Number(x.tomb) > 0) {
+          const at = Number(x.tomb); const keep = L.deletedAt ? SM.opTime(L) > at : SM.liveSurvives(L, at, null);
+          if (keep) later.add(k); else { ops.push({ coll: x.coll, kind: "delete", rec: { id: x.id, deletedAt: at } }); applied++; }
+        }
+      }
+      if (plain(payload.settings)) {
+        const sn = settingsNow();
+        for (const [k, p] of Object.entries(payload.settings)) {
+          if (!plain(p) || !SM.SYNC_KEYS.includes(k) || (env.skip ? env.skip() : []).includes(k)) continue;
+          const A = { format: "trellis-sync", version: 1, settings: {}, settingsMeta: {}, settingsTombstones: {} }, B = { format: "trellis-sync", version: 1, settings: { [k]: p.v }, settingsMeta: { [k]: Number(p.m) || 0 }, settingsTombstones: plain(p.t) ? { [k]: p.t } : {} };
+          if (sn.settings[k] !== undefined) { A.settings[k] = sn.settings[k]; A.settingsMeta[k] = sn.settingsMeta[k]; if (sn.settingsTombstones[k]) A.settingsTombstones[k] = sn.settingsTombstones[k]; }
+          const M = SM.mergeSnapshots(A, B, { now: now() }).snapshot;
+          const mp = { v: M.settings[k], m: Number(M.settingsMeta[k]) || 0 }; if (M.settingsTombstones[k]) mp.t = M.settingsTombstones[k];
+          takeSetting(k, mp, patch, null);
+        }
+      }
+      if (Object.keys(patch).length) ops.push({ coll: "settings", patch });
+      if (ops.length) env.applyRemote(ops);
+      return { later, applied };
+    }
+    async function encSync() {
+      const kr = env.codec; let st = loadEnc();
+      const out = { mode: "delta", enc: true, rounds: 0, pushed: 0, applied: 0, sent: 0, received: 0 };
+      if (st.unsupported && now() - st.unsupported < UNSUPPORTED_MS) return snapshotOnly("unsupported");
+      if (!env.enabled()) return snapshotOnly("disabled");
+      if (meta.get("deltaSnap", false)) return encSnap(st, "undescribed", { force: true }, out);
+      if (!st.epoch) return encSnap(st, "epoch", { force: true }, out);
+      let full = new Set(st.full || []);
+      for (let round = 0; round < MAX_ROUNDS; round++) {
+        st = loadEnc();
+        const entries = await oplog.read();
+        if (!entries.every(okEntry)) return encSnap(st, "format", { force: true }, out);
+        const pending = entries.filter(e => e.seq > st.opAck);
+        if ((pending.length && pending[0].seq !== st.opAck + 1) || (!pending.length && (Number(meta.get("oplogSeq", 0)) || 0) > st.opAck)) return encSnap(st, "oplogTrunc", { force: true }, out);
+        // this device's batch: a sealed one the server has not acknowledged goes again as it is (the same envelope); else the
+        // records its unacknowledged entries wrote, whole, and the settings keys changed since they were acknowledged
+        let batch = kr.pendingBatch(), cover = null;
+        if (!batch) {
+          const keys = new Set(full); pending.forEach(e => e.ops.forEach(op => { if (op.coll !== "settings") keys.add(keyOf(op.coll, op.id)); }));
+          const recs = []; const tombs = meta.get("tombstones", {}) || {};
+          const list = [...keys]; list.slice(500).forEach(k => full.add(k)); // the rest go in the next batch
+          list.slice(0, 500).forEach(k => { const [coll, id] = split(k); const cj = committed(k); recs.push(cj === undefined ? { coll, id, rec: null, tomb: Number(tombs[id]) || 0 } : { coll, id, rec: JSON.parse(cj) }); });
+          const sn = settingsNow(); const settings = {};
+          SM.SYNC_KEYS.forEach(k => { if (sn.settings[k] === undefined) return; const p = D.settingsPart(sn, k); if (st.set[k] !== D.settingsSig(p)) settings[k] = p; });
+          if (recs.length || Object.keys(settings).length) {
+            batch = await kr.sealBatch(J({ recs, settings }), { node: env.node, vector: st.vector });
+            cover = { opTo: pending.length ? pending[pending.length - 1].seq : st.opAck, keys: recs.map(x => keyOf(x.coll, x.id)), settings };
+            st.pend = { iv: batch.iv, cover }; saveEnc(st);
+          }
+        } else cover = st.pend && st.pend.iv === batch.iv ? st.pend.cover : null;
+        const body = { v: 1, enc: true, node: env.node, epoch: st.epoch, vector: st.vector, batch: batch || undefined };
+        let r;
+        try { r = await env.request(body); }
+        catch (e) {
+          const s = e && e.status, code = e && e.body && e.body.code;
+          if (s === 404) { st.unsupported = now(); saveEnc(st); return snapshotOnly("unsupported"); }
+          if (s === 507 && code === "relay_full") return encSnap(st, "relay_full", { force: true }, out);
+          if (s === 409 && code === "seq_conflict") throw { code: "rollback", message: "The sync server holds another batch under this device's next number: it may have been rolled back or replayed. Sync from a device that has your latest data." };
+          if (s === 400 || s === 413) return encSnap(st, "refused", { force: true }, out);
+          throw e;
+        }
+        out.rounds++; out.sent += r.sent || J(body).length; out.received += r.bytes || J(r.json).length;
+        const res = r.json || {};
+        if (res.fallback) return encSnap(st, res.fallback, { force: true, epoch: res.epoch, snap: res.snap }, out);
+        if (!res.ok) throw { code: "tool_error", message: "The sync server's delta answer was not understood." };
+        // acknowledged: this device's batch is stored (the server's vector names its seq)
+        if (batch && (Number(res.vector && res.vector[env.node]) || 0) >= batch.seq) {
+          kr.batchAccepted(batch); out.pushed++;
+          if (cover) { st.opAck = Math.max(st.opAck, cover.opTo); cover.keys.forEach(k => full.delete(k)); Object.entries(cover.settings || {}).forEach(([k, p]) => { st.set[k] = D.settingsSig(p); }); }
+          st.pend = null;
+        }
+        // the other devices' batches, in order: each one checked (seal, node, seq, chain) before it is used
+        const need = {};
+        for (const envB of res.batches || []) {
+          const o = await kr.openBatch(envB, st.vector[envB.node] || 0);
+          if (o.dup) continue;
+          let payload = null; try { payload = JSON.parse(o.text); } catch (e) { payload = null; }
+          if (plain(payload)) { const got = applyBatch(payload); out.applied += got.applied; got.later.forEach(k => full.add(k)); }
+          kr.commitBatch(envB); st.vector[envB.node] = envB.seq;
+          Object.entries(plain(o.meta.vector) ? o.meta.vector : {}).forEach(([n, s]) => { if (n !== env.node && (Number(s) || 0) > (need[n] || 0)) need[n] = Number(s); });
+        }
+        // a batch of another device that the server withholds: a later batch (of anyone) says its sender had applied it
+        if (!res.more) for (const [n, s] of Object.entries(need)) if ((Number(st.vector[n]) || 0) < s) throw { code: "withheld", node: n, message: "The sync server is holding back changes another device has already seen, so this sync stopped. Sync again later; if it keeps happening, the server is dropping data." };
+        // this device's own batches the server no longer names: dropped
+        if ((Number(res.vector && res.vector[env.node]) || 0) < (Number(kr.state().bseq) || 0)) throw { code: "rollback", message: "The sync server no longer has changes this device sent: it may have been rolled back. Sync from a device that has your latest data." };
+        st.full = [...full]; saveEnc(st); await compactTo(st.opAck);
+        // a new sealed snapshot (a compaction, an older client's upload): read it once (writing back only what it lacks)
+        if (res.snap && res.snap.etag && res.snap.etag !== st.snapEtag) { await encSnap(st, "snapshot", { force: false, snap: res.snap }, out); st = loadEnc(); full = new Set(st.full); }
+        if (res.compact) return encSnap(loadEnc(), "compact", { force: true }, out);
+        const left = (await oplog.read()).some(e => e.seq > loadEnc().opAck);
+        if (!res.more && !left && !full.size && !kr.pendingBatch()) break;
+      }
+      return out;
+    }
+    /** Encryption on but no delta exchange here (clocks off, an older server): the provider's encrypted snapshot sync. */
+    async function snapshotOnly(why) {
+      const seq = Math.max(0, Number(meta.get("oplogSeq", 0)) || 0);
+      const r = await env.snapshot(null); await compactTo(seq);
+      return { mode: "snapshot", enc: true, fallback: why, rounds: 0, pushed: 0, applied: 0, sent: 0, received: 0, result: r };
+    }
+
     /* ---------- a run ---------- */
     async function snapshotRun(st, why, res) {
       const seq = Math.max(0, Number(meta.get("oplogSeq", 0)) || 0);
@@ -173,6 +322,7 @@ const TrellisDeltaSync = (() => {
     }
 
     async function sync() {
+      if (env.codec && env.codec.on) return encSync(); // end-to-end encryption: sealed batches through the relay
       let st = load();
       if (st.unsupported && now() - st.unsupported < UNSUPPORTED_MS) return snapshotRun(st, "unsupported");
       if (!env.enabled()) return snapshotRun(st, "disabled");

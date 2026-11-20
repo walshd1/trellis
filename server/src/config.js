@@ -61,6 +61,10 @@ function loadConfig(env = process.env) {
     deltaMaxBytes: int(env.TRELLIS_SYNC_DELTA_MAX_BYTES, 8 * MB),
     deltaMaxBody: int(env.TRELLIS_SYNC_DELTA_MAX_BODY, 8 * MB),
     deltaMaxResponse: int(env.TRELLIS_SYNC_DELTA_MAX_RESPONSE, 4 * MB),
+    // the encrypted relay of an end-to-end encrypted sync space (sealed batches the server stores by node and seq): past half
+    // of either bound the devices are asked to compact (a fresh sealed snapshot), past it new batches are refused (507)
+    relayMaxBatches: int(env.TRELLIS_SYNC_RELAY_MAX_BATCHES, 2000),
+    relayMaxBytes: int(env.TRELLIS_SYNC_RELAY_MAX_BYTES, 32 * MB),
     // size budget of one namespace's synced library (data.json), checked on every write (507 past it); 0 = no budget
     maxDataBytes: int(env.TRELLIS_SYNC_MAX_DATA_BYTES, 100 * MB),
     authFailMax: int(env.TRELLIS_SYNC_AUTH_FAILURE_MAX, 30),

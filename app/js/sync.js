@@ -111,6 +111,35 @@ const TrellisSync = (() => {
     return { text: text.slice(a + 1), meta: meta && typeof meta === "object" ? meta : {}, v: 2 };
   }
   async function decryptEnvelope(env, key) { return (await openEnvelope(env, key)).text; }
+  /* ---------- sealed delta batches (envelope v3; CONTRACT.md "Delta sync", "Encrypted relay") ----------
+     {format:"trellis-sync-enc", v:3, kdf, salt, iv, data, node, seq}: the batch's sender (its HLC node id) and its own
+     sequence number travel in clear, so the server can store and relay batches by node and seq without reading them, and are
+     bound as associated data with the header (AES-256-GCM), so a batch moved to another node or seq does not open. Plaintext
+     "TRELLIS-ENC3\n" + meta + "\n" + payload, meta = {node, seq, prev, vector}: prev = the IV of the sender's previous batch
+     (a chain: a substituted or forked batch is seen), vector = what the sender had applied when it sealed it (a batch of
+     another node the server withholds is seen). */
+  const PT3 = "TRELLIS-ENC3\n";
+  const NODE_RE = /^[0-9a-z]{1,16}$/;
+  const aad3 = env => new TextEncoder().encode(JSON.stringify([env.format, env.v, env.kdf && env.kdf.name, env.kdf && env.kdf.hash, env.kdf && env.kdf.iterations, env.salt, env.iv, env.node, env.seq]));
+  async function encryptBatch(text, key, saltB64, iterations, meta) {
+    const iv = randBytes(12);
+    const env = { format: ENC_FORMAT, v: 3, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: iterOf(iterations) || ENC_ITER }, salt: saltB64, iv: toB64(iv), node: meta.node, seq: meta.seq };
+    env.data = toB64(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: aad3(env) }, key, new TextEncoder().encode(PT3 + JSON.stringify(meta) + "\n" + text)));
+    return env;
+  }
+  /** Open a v3 batch → {text, meta}. {code:"tampered"} when it does not authenticate under the key (moved to another node or
+      seq, changed), or its sealed node / seq differ from the clear ones. */
+  async function openBatch(env, key) {
+    if (!isEnvelope(env) || env.v !== 3 || typeof env.iv !== "string" || typeof env.data !== "string" || !NODE_RE.test(String(env.node)) || !Number.isInteger(env.seq)) throw { code: "bad_file", message: "Not a sealed Trellis sync batch." };
+    if (!env.kdf || env.kdf.name !== "PBKDF2" || env.kdf.hash !== "SHA-256" || !iterOf(env.kdf.iterations)) throw badKdf();
+    if (env.data.length > MAX_SYNC_BYTES * 1.4) throw tooLarge(env.data.length);
+    let pt; try { pt = await subtle().decrypt({ name: "AES-GCM", iv: fromB64(env.iv), additionalData: aad3(env) }, key, fromB64(env.data)); }
+    catch (e) { throw { code: "tampered", node: env.node, seq: env.seq, message: "A sync batch from the server did not authenticate (it was changed, or moved to another device or position), so it was not used." }; }
+    const text = new TextDecoder().decode(pt); const a = text.indexOf("\n", PT3.length);
+    let meta = null; if (text.startsWith(PT3) && a > 0) { try { meta = JSON.parse(text.slice(PT3.length, a)); } catch (e) { meta = null; } }
+    if (!meta || meta.node !== env.node || meta.seq !== env.seq) throw { code: "tampered", node: env.node, seq: env.seq, message: "A sync batch's sealed sender or position differs from the one it was delivered under: it was not used." };
+    return { text: text.slice(a + 1), meta };
+  }
   const exportKey = async key => toB64(await subtle().exportKey("raw", key));
   const importKey = b64 => subtle().importKey("raw", fromB64(b64), { name: "AES-GCM" }, true, ["encrypt", "decrypt"]);
   /* ---------- attachment blobs under sync encryption (red team CRY-R2-04) ----------
@@ -187,7 +216,10 @@ const TrellisSync = (() => {
       forget(salt) { if (salt) keys.delete(salt); else keys.clear(); },
       /** Replay-protection state to persist on this device: {ctr, seen: {deviceId: ctr}, seenIv: {deviceId: iv}, seenV2,
           migrate, fresh} (fresh: nothing written under the saved salt yet, so it may still join the library's salt). */
-      state() { return { ctr: cfg.ctr || 0, seen: Object.assign({}, cfg.seen || {}), seenIv: Object.assign({}, cfg.seenIv || {}), seenV2: !!cfg.seenV2, migrate: !!cfg.migrate, fresh: !!(cfg.adopted || cfg.fresh) }; },
+      state() { return { ctr: cfg.ctr || 0, seen: Object.assign({}, cfg.seen || {}), seenIv: Object.assign({}, cfg.seenIv || {}), seenV2: !!cfg.seenV2, migrate: !!cfg.migrate, fresh: !!(cfg.adopted || cfg.fresh),
+        // sealed delta batches: this device's last accepted batch (seq, IV), a sealed batch not yet acknowledged, and per node the
+        // last batch applied (seq, IV): replay protection extended to per-node sequence numbers (CONTRACT.md "Encrypted relay")
+        bseq: cfg.bseq || 0, bprev: cfg.bprev || "", bpend: cfg.bpend || null, bseen: Object.assign({}, cfg.bseen || {}), bseenIv: Object.assign({}, cfg.bseenIv || {}) }; },
       /** Derive keys for our salt and for the other key ids the sync data names. Without a salt of our own we make a random
           one; salts named by the sync data are only read with (a salt is joined after an envelope opened with it, CRY-R2-03). */
       async unlock(passphrase, salts = []) {
@@ -215,7 +247,8 @@ const TrellisSync = (() => {
         cfg.fresh = false;
         const ctr = Math.max((Number(cfg.ctr) || 0) + 1, Date.now()); const dev = meta && typeof meta.deviceId === "string" ? meta.deviceId : null;
         cfg.ctr = ctr; cfg.seenV2 = true; // cfg.migrate ends in committed(), once the encrypted copy was written
-        const env = await encryptText(text, key, cfg.salt, ownIter(), { deviceId: dev, savedAt: meta && meta.savedAt != null ? meta.savedAt : null, ctr });
+        // vector (delta sync): the batches of each node this snapshot carries, sealed with it so the server cannot claim more
+        const env = await encryptText(text, key, cfg.salt, ownIter(), Object.assign({ deviceId: dev, savedAt: meta && meta.savedAt != null ? meta.savedAt : null, ctr }, meta && meta.vector && typeof meta.vector === "object" ? { vector: meta.vector } : {}));
         if (dev) { cfg.seen = Object.assign({}, cfg.seen, { [dev]: ctr }); cfg.seenIv = Object.assign({}, cfg.seenIv, { [dev]: env.iv }); }
         changed();
         return JSON.stringify(env);
@@ -235,6 +268,7 @@ const TrellisSync = (() => {
         const key = keys.get(id);
         if (!key) throw { code: "needs_passphrase", salts: [id], message: "Enter the sync passphrase to open the encrypted sync data." };
         const o = await openEnvelope(env, key);
+        kr.lastMeta = o.meta || null; // the sealed meta of the envelope just opened (its vector: js/sync-delta.js)
         if (o.v === 1) { if (cfg.seenV2) throw rollback(null, true); if (joinable(env, id)) { adopt(env.salt); changed(); } return o.text; }
         const dev = typeof o.meta.deviceId === "string" ? o.meta.deviceId : ""; const c = Number(o.meta.ctr) || 0;
         const seen = cfg.seen || {}, seenIv = cfg.seenIv || {}; const prev = Number(seen[dev]) || 0;
@@ -248,6 +282,43 @@ const TrellisSync = (() => {
         if (ch) changed();
         return o.text;
       },
+      /* ---------- sealed delta batches (envelope v3, see openBatch above) ---------- */
+      /** Seal this device's next batch (text = the payload JSON): seq = the last accepted one + 1, prev = its IV. Kept as
+          pending until the server acknowledges it (batchAccepted), so a lost answer resends the same envelope. */
+      async sealBatch(text, m) {
+        if (!cfg.on || cfg.writePlain) throw { code: "plaintext_rejected", message: PLAIN_REJECTED };
+        const key = cfg.salt && keys.get(cfg.salt);
+        if (!key) throw { code: "needs_passphrase", salts: cfg.salt ? [cfg.salt] : [], message: "Enter the sync passphrase to sync." };
+        if (!NODE_RE.test(String(m && m.node))) throw { code: "bad_file", message: "No node id for the sync batch." };
+        cfg.fresh = false;
+        const env = await encryptBatch(text, key, cfg.salt, ownIter(), { node: m.node, seq: (Number(cfg.bseq) || 0) + 1, prev: cfg.bprev || "", vector: m.vector || {} });
+        cfg.bpend = env; changed(); return env;
+      },
+      /** The server stored this device's batch (its vector names the seq): the next one follows it. */
+      batchAccepted(env) { cfg.bseq = env.seq; cfg.bprev = env.iv; if (cfg.bpend && cfg.bpend.iv === env.iv) cfg.bpend = null; cfg.bseen = Object.assign({}, cfg.bseen, { [env.node]: env.seq }); cfg.bseenIv = Object.assign({}, cfg.bseenIv, { [env.node]: env.iv }); changed(); },
+      pendingBatch() { return cfg.bpend || null; },
+      /** Open a batch from the server, with replay protection per node (CRY-R2-02 extended to sequence numbers): a plain
+          object is never used while encryption is on (plaintext_rejected); a seq at or below the last one applied from that
+          node is a replay ({code: "replay"}; the very same envelope again is {dup: true}); a seq past the next one expected
+          (expect = the node's seq this device has, from batches or an authenticated snapshot) is a batch the server dropped
+          ({code: "gap"}); a batch whose sealed prev is not the IV of the node's previous batch is a fork or a substitute
+          ({code: "fork"}). Returns {text, meta} (commitBatch once applied). */
+      async openBatch(env, expect) {
+        if (!isEnvelope(env)) { if (cfg.on && !cfg.writePlain) throw { code: "plaintext_rejected", message: PLAIN_REJECTED }; throw { code: "bad_file", message: "Not a sealed Trellis sync batch." }; }
+        const it = iterOf(env.kdf && env.kdf.iterations); if (!it) throw badKdf();
+        const id = keyId(env.salt, it); const key = keys.get(id);
+        if (!key) throw { code: "needs_passphrase", salts: [id], message: "Enter the sync passphrase to open the encrypted sync data." };
+        const node = String(env.node), seq = Number(env.seq) || 0;
+        const prev = Number((cfg.bseen || {})[node]) || 0, prevIv = (cfg.bseenIv || {})[node] || "";
+        const have = Math.max(prev, Number(expect) || 0); // applied from batches, or carried by an authenticated snapshot
+        if (seq <= have) { if (seq === prev && prevIv && prevIv === env.iv) return { dup: true }; throw { code: "replay", node, seq, message: "The sync server sent a batch this device has already seen (or another one in its place): it may have been replayed, so it was not used." }; }
+        const next = have + 1;
+        if (seq !== next) throw { code: "gap", node, seq, expected: next, message: "The sync server left out a batch of changes from another device, so the later ones were not used. Sync again; if it keeps happening, the server is dropping data." };
+        const o = await openBatch(env, key);
+        if (prev && prev === seq - 1 && prevIv && o.meta.prev !== prevIv) throw { code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." };
+        return o;
+      },
+      commitBatch(env) { cfg.bseen = Object.assign({}, cfg.bseen, { [env.node]: env.seq }); cfg.bseenIv = Object.assign({}, cfg.bseenIv, { [env.node]: env.iv }); changed(); },
     };
     return kr;
   }
@@ -296,6 +367,41 @@ const TrellisSync = (() => {
       catch (e) { if (e && e.status === 412 && attempt < retries) continue; throw e; }
       if (typeof codec.committed === "function") codec.committed();
       return { merged, stats: Object.assign(diffStats(local, merged), { conflicts, conflictIds }) };
+    }
+  }
+
+  /* ---------- the encrypted snapshot exchange of delta sync (CONTRACT.md "Encrypted relay") ----------
+     As runServerSync, plus: the sealed snapshot carries the vector of relay batches it covers (sealed meta.vector: the server
+     cannot claim more), the upload names it (PUT /v1/data?vector=…: the relay drops the batches it covers), and a device that
+     only reads (force false) writes nothing when its merge adds nothing to the server's copy, so devices re-reading a new
+     snapshot do not answer each other's uploads for ever. Returns {merged, wrote, etag, vector (the snapshot's), delta}. */
+  const sameRecords = (a, b) => ["tasks", "projects", "pages", "tombstones", "settings", "settingsMeta", "settingsTombstones"].every(k => {
+    const x = (a && a[k]) || {}, y = (b && b[k]) || {}; const kx = Object.keys(x); if (kx.length !== Object.keys(y).length) return false;
+    return kx.every(id => Object.prototype.hasOwnProperty.call(y, id) && JSON.stringify(x[id]) === JSON.stringify(y[id]));
+  });
+  const b64url = s => toB64(new TextEncoder().encode(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  async function runEncSnapshot({ client, local, vector = {}, force = false, now = Date.now(), since, codec = activeCodec, retries = 2 }) {
+    codec = codec || PLAIN;
+    for (let attempt = 0; ; attempt++) {
+      const { snapshot: remote, etag } = (await client.pull()) || {};
+      let remoteSnap = null, vs = null, write = force;
+      if (remote && (isEnvelope(remote) || (remote.tasks && Object.keys(remote.tasks).length) || (remote.projects && Object.keys(remote.projects).length) || (remote.pages && Object.keys(remote.pages).length) || (remote.settings && Object.keys(remote.settings).length))) {
+        try { remoteSnap = parseSnapshot(await codec.decode(isEnvelope(remote) ? JSON.stringify(remote) : JSON.stringify(Object.assign({ format: FORMAT, version: VERSION }, remote)))); vs = (codec.lastMeta && codec.lastMeta.vector && typeof codec.lastMeta.vector === "object") ? codec.lastMeta.vector : null; }
+        catch (e) { if (!(e && e.code === "plaintext_rejected")) throw e; remoteSnap = null; write = true; } // a plain server copy is replaced, never merged (CRY-R2-01)
+      } else write = true;
+      if (codec.endMigration) codec.endMigration();
+      let merged = local, conflicts = 0, conflictIds = [];
+      if (remoteSnap) { const m = mergeSnapshots(local, remoteSnap, { now, since }); merged = m.snapshot; conflicts = m.stats.conflicts; conflictIds = m.stats.conflictIds; if (!sameRecords(merged, remoteSnap)) write = true; }
+      const stats = Object.assign(diffStats(local, merged), { conflicts, conflictIds });
+      if (!write) return { merged, wrote: false, etag, vector: vs, stats };
+      const V = Object.assign({}, vs || {}); Object.keys(vector || {}).forEach(k => { if ((Number(vector[k]) || 0) > (Number(V[k]) || 0)) V[k] = Number(vector[k]); });
+      merged = Object.assign({}, merged, { deviceId: local.deviceId, deviceName: local.deviceName || "", savedAt: now });
+      const body = JSON.parse(await codec.encode(JSON.stringify(merged), { deviceId: merged.deviceId, savedAt: now, vector: V }));
+      let res;
+      try { res = await client.push(body, Object.assign(etag ? { ifMatch: etag } : {}, { query: "vector=" + b64url(JSON.stringify(V)) })); }
+      catch (e) { if (e && e.status === 412 && attempt < retries) continue; throw e; }
+      if (codec.committed) codec.committed();
+      return { merged, wrote: true, etag: res && res.etag, vector: V, delta: res && res.delta, stats };
     }
   }
 
@@ -467,7 +573,7 @@ const TrellisSync = (() => {
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
     pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     runFileSync, runServerSync, runProvider, MemoryTransport,
-    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_MAX, ENC_V, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
+    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_MAX, ENC_V, encryptBatch, openBatch, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
     providers, registerSyncProvider };
 })();
 const SYNC_PROVIDERS = TrellisSync.providers;
@@ -568,7 +674,8 @@ const SyncEnc = (() => {
   // replay-protection state (ctr, seen, seenIv, seenV2, migrate, fresh: wave 11 + red team round 2) is kept with the rest and
   // saved whenever it changes. The salt saved is ring.savedSalt: a salt joined from the sync data only once a write under it
   // succeeded (CRY-R2-03). Turning encryption off keeps the salt and the replay state (CRY-R2-01).
-  const ring = TrellisSync.Keyring({ on: !!saved().on, salt: saved().salt || null, iterations: saved().iterations || TrellisSync.ENC_ITER, ctr: saved().ctr || 0, seen: saved().seen || {}, seenIv: saved().seenIv || {}, seenV2: !!saved().seenV2, migrate: !!saved().migrate, fresh: !!saved().fresh, onState: () => persist() });
+  const ring = TrellisSync.Keyring({ on: !!saved().on, salt: saved().salt || null, iterations: saved().iterations || TrellisSync.ENC_ITER, ctr: saved().ctr || 0, seen: saved().seen || {}, seenIv: saved().seenIv || {}, seenV2: !!saved().seenV2, migrate: !!saved().migrate, fresh: !!saved().fresh,
+    bseq: saved().bseq || 0, bprev: saved().bprev || "", bpend: saved().bpend || null, bseen: saved().bseen || {}, bseenIv: saved().bseenIv || {}, onState: () => persist() });
   TrellisSync.setCodec(ring);
   let remember = !!saved().remember; let pending = [];
   const loaded = (async () => {

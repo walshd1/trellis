@@ -236,3 +236,67 @@ describe("POST /v1/delta: log bounds, encrypted spaces, switched off", () => {
 });
 
 function nsOf() { return require("node:crypto").createHash("sha256").update(TOKEN_A).digest("hex"); }
+
+describe("POST /v1/delta with enc: true (the encrypted relay)", () => {
+  const env2 = { format: "trellis-sync-enc", v: 2, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: 310000 }, salt: "c2FsdA==", iv: "aXY=", data: "ZGF0YQ==" };
+  const batch = (node, seq, data = "c2VhbGVk") => ({ format: "trellis-sync-enc", v: 3, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: 310000 }, salt: "c2FsdA==", iv: Buffer.from(node + seq + data).toString("base64"), data, node, seq });
+  const vq = v => Buffer.from(JSON.stringify(v)).toString("base64url");
+  async function encSpace(h) {
+    const put = await h.api("PUT", "/v1/data?vector=" + vq({}), { body: env2 }); assert.equal(put.status, 200);
+    assert.ok(put.json.delta && put.json.delta.epoch, "an encrypted upload with ?vector names the relay");
+    return put.json.delta.epoch;
+  }
+  test("DS-15 sealed batches are stored by node and seq and handed out by vector, never read; resending one changes nothing", async () => {
+    const h = await startApp();
+    try {
+      const epoch = await encSpace(h);
+      const post = body => h.api("POST", "/v1/delta", { body: Object.assign({ v: 1, enc: true, epoch }, body) });
+      assert.equal((await post({ node: "aaaa1", batch: batch("aaaa1", 1) })).json.applied, 1);
+      assert.equal((await post({ node: "aaaa1", vector: { aaaa1: 1 }, batch: batch("aaaa1", 2) })).json.applied, 1);
+      const again = await post({ node: "aaaa1", vector: { aaaa1: 2 }, batch: batch("aaaa1", 2) }); assert.equal(again.status, 200); assert.equal(again.json.applied, 0, "the same envelope again: stored once");
+      const b = await post({ node: "bbbb1" }); assert.deepEqual(b.json.batches.map(x => [x.node, x.seq]), [["aaaa1", 1], ["aaaa1", 2]]);
+      assert.deepEqual(b.json.vector, { aaaa1: 2, bbbb1: 0 }); assert.equal(b.json.snap.etag, (await h.api("GET", "/v1/data")).headers.get("etag"));
+      const part = await post({ node: "bbbb1", vector: { aaaa1: 1 } }); assert.deepEqual(part.json.batches.map(x => x.seq), [2], "only what the vector lacks");
+    } finally { await h.close(); }
+  });
+  test("DS-16 replay and gaps from the sender: another envelope under a used seq, or a seq that does not follow on, is refused (409 seq_conflict)", async () => {
+    const h = await startApp();
+    try {
+      const epoch = await encSpace(h);
+      const post = body => h.api("POST", "/v1/delta", { body: Object.assign({ v: 1, enc: true, epoch }, body) });
+      await post({ node: "aaaa2", batch: batch("aaaa2", 1) });
+      const fork = await post({ node: "aaaa2", vector: { aaaa2: 1 }, batch: batch("aaaa2", 1, "b3RoZXI=") }); assert.equal(fork.status, 409); assert.equal(fork.json.code, "seq_conflict"); assert.equal(fork.json.have, 1);
+      const gap = await post({ node: "aaaa2", vector: { aaaa2: 1 }, batch: batch("aaaa2", 3) }); assert.equal(gap.status, 409); assert.equal(gap.json.code, "seq_conflict");
+      const splice = await post({ node: "aaaa2", batch: batch("bbbb2", 2) }); assert.equal(splice.status, 400, "a batch under another node's name"); assert.equal(splice.json.code, "invalid_delta");
+      for (const bad of [Object.assign(batch("aaaa2", 2), { v: 2 }), Object.assign(batch("aaaa2", 2), { extra: 1 }), Object.assign(batch("aaaa2", 2), { data: "not base64!" }), { plain: "object" }]) {
+        const r = await post({ node: "aaaa2", vector: { aaaa2: 1 }, batch: bad }); assert.equal(r.status, 400, JSON.stringify(bad).slice(0, 60));
+      }
+    } finally { await h.close(); }
+  });
+  test("DS-17 compaction: an encrypted upload with ?vector drops the batches it covers; a vector that needs them falls back (truncated); a full relay refuses (507)", async () => {
+    const h = await startApp({ TRELLIS_SYNC_RELAY_MAX_BATCHES: "4" });
+    try {
+      const epoch = await encSpace(h);
+      const post = body => h.api("POST", "/v1/delta", { body: Object.assign({ v: 1, enc: true, epoch }, body) });
+      for (let s = 1; s <= 3; s++) { const r = await post({ node: "aaaa3", vector: { aaaa3: s - 1 }, batch: batch("aaaa3", s) }); assert.equal(r.json.compact, s >= 3, "asked to compact past half the bound"); }
+      assert.equal((await post({ node: "aaaa3", vector: { aaaa3: 3 }, batch: batch("aaaa3", 4) })).json.applied, 1);
+      const full = await post({ node: "aaaa3", vector: { aaaa3: 4 }, batch: batch("aaaa3", 5) }); assert.equal(full.status, 507); assert.equal(full.json.code, "relay_full");
+      const etag = (await h.api("GET", "/v1/data")).headers.get("etag");
+      const put = await h.api("PUT", "/v1/data?vector=" + vq({ aaaa3: 3, zzzz9: 99 }), { body: Object.assign({}, env2, { iv: "bmV3" }), headers: { "If-Match": etag } });
+      assert.equal(put.status, 200); assert.deepEqual(put.json.delta.snap, { aaaa3: 3 }, "never more than the relay holds");
+      const lag = await post({ node: "bbbb3", vector: { aaaa3: 1 } }); assert.equal(lag.json.fallback, "truncated");
+      const fresh = await post({ node: "bbbb3", vector: { aaaa3: 3 } }); assert.deepEqual(fresh.json.batches.map(x => x.seq), [4]); assert.deepEqual(fresh.json.snap.vector, { aaaa3: 3 });
+      assert.equal((await post({ node: "aaaa3", vector: { aaaa3: 4 }, batch: batch("aaaa3", 5) })).json.applied, 1, "room again");
+    } finally { await h.close(); }
+  });
+  test("DS-18 a plain sync space: an encrypted delta falls back (the device's sealed snapshot replaces it first); a stale epoch falls back", async () => {
+    const h = await startApp();
+    try {
+      await h.api("PUT", "/v1/data", { body: { format: "trellis-sync", version: 1, tasks: { t: task("t", "plain") }, projects: {}, settings: {}, tombstones: {} } });
+      const r = await h.api("POST", "/v1/delta", { body: { v: 1, enc: true, node: "aaaa4" } }); assert.equal(r.json.fallback, "epoch"); assert.equal(r.json.plain, true);
+      const etag = (await h.api("GET", "/v1/data")).headers.get("etag");
+      const put = await h.api("PUT", "/v1/data?vector=" + vq({}), { body: env2, headers: { "If-Match": etag } }); assert.equal(put.status, 200);
+      const old = await h.api("POST", "/v1/delta", { body: { v: 1, enc: true, node: "aaaa4", epoch: "0123456789abcdef" } }); assert.equal(old.json.fallback, "epoch"); assert.equal(old.json.epoch, put.json.delta.epoch);
+    } finally { await h.close(); }
+  });
+});
