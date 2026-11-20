@@ -101,8 +101,10 @@
     return null;
   }
   const activeView = o => (o.views || []).find(v => v.id === o.viewId) || (o.views || [])[0];
-  const saveOwner = (kind, o) => (kind === "project" ? saveProject(o) : saveSettings());
-  const realOwner = (kind, id) => (kind === "project" ? S.projects[id] : filterById(id));
+  /* More view owners (js/plane-views.js: cycle and module pages): OWNERS[kind] = {get(id), save(o), tasks(o)}; they behave like saved filters (no sections). */
+  const OWNERS = {};
+  const saveOwner = (kind, o) => (kind === "project" ? saveProject(o) : OWNERS[kind] ? OWNERS[kind].save(o) : saveSettings());
+  const realOwner = (kind, id) => (kind === "project" ? S.projects[id] : OWNERS[kind] ? OWNERS[kind].get(id) : filterById(id));
   function ctxOf(el) {
     const root = el && el.closest && el.closest("[data-pv]");
     let kind, o, view;
@@ -111,7 +113,7 @@
     view = view || activeView(o);
     return { kind, o, view, ro: kind === "project" && o.status === "archived", save: () => saveOwner(kind, o) };
   }
-  const ownerTasks = (kind, o) => (kind === "project" ? all().filter(t => t.projectId === o.id) : all().filter(fCompile(o.query, o.includeNulls).test));
+  const ownerTasks = (kind, o) => (kind === "project" ? all().filter(t => t.projectId === o.id) : OWNERS[kind] ? OWNERS[kind].tasks(o) : all().filter(fCompile(o.query, o.includeNulls).test));
 
   /* ---------- routes ---------- */
   ROUTES.push(route => {
@@ -285,7 +287,7 @@
   /* ---------- projectViewHTML ---------- */
   const VIEW_FILTERS = []; // fn(R, view, tasks) → tasks: narrows what every layout of a view shows
   function projectViewHTML(owner, view, tasks) {
-    const kind = owner.kind === "filter" ? "filter" : "project";
+    const kind = owner.kind === "filter" || OWNERS[owner.kind] ? owner.kind : "project";
     const o = realOwner(kind, owner.id) || owner;
     if (!view) return emptyHTML("list", "No views", "Add a view to see tasks here.");
     const R = { kind, o, ro: kind === "project" && o.status === "archived" };
@@ -1163,7 +1165,7 @@
 
   /* ---------- exports for other modules and tests ---------- */
   window.ProjectUI = { projectsReorder, sectionsReorder, projectSpan, timelineHTML, projProgress, projNextAction, projectViewHTML, listReorder, kanbanMove, bucketOf, ganttApply, ganttRows, span, moveProjectToArea, nestProject, deleteBucket: (kind, oid, vid, bid) => { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); if (b) { deleteBucket({ view: v }, b); saveOwner(kind, o); } }, makeView, fValidate, fCompile, identifierError, deleteFilter, FOCUS_MAX,
-    TCOLS, DEFAULT_COLS, KINDS, cmpBy, manualCmp, popHTML, ctxOf, ownerTasks, realOwner, activeView, cardHTML, kanbanHTML, listViewHTML, VIEW_FILTERS }; // the last line: used by js/appflowy-db.js and js/plane-views.js
+    TCOLS, DEFAULT_COLS, KINDS, cmpBy, manualCmp, popHTML, ctxOf, ownerTasks, realOwner, activeView, cardHTML, kanbanHTML, listViewHTML, VIEW_FILTERS, OWNERS, ensureViews }; // the last line: used by js/appflowy-db.js and js/plane-views.js
 
   /* ---------- styles ---------- */
   addStyle(`

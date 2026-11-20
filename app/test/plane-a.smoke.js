@@ -96,7 +96,7 @@ const SEED = () => {
   });
 
   /* ---------------- group 2: state-aware layouts ---------------- */
-  const disp = async (p, wait) => { if (!(await p.$("#viewBody .plv-pop"))) { await p.click('#viewBody [data-act="plv-pop"]'); await wait(200); } };
+  const disp = async (p, wait) => { if (!(await p.$("#viewBody .plv-pop:not(.plv-fpop)"))) { await p.click('#viewBody [data-act="plv-pop"][data-v^="disp:"]'); await wait(200); } };
   const kanban = async (ev, wait, pid) => { await ev(pid => { const pj = S.projects[pid]; const v = pj.views.find(v => v.kind === "kanban"); pj.viewId = v.id; saveProject(pj); go("project-" + pid); }, pid); await wait(350); };
   await T("PLA-10", async ({ p, ev, wait, ok }) => { // board grouped by state by default; dragging a card sets the state
     const s = await ev(SEED); await kanban(ev, wait, s.pid);
@@ -259,6 +259,49 @@ const SEED = () => {
     ok(ms < 1500, "and opens in " + Math.round(ms) + " ms");
     await p.mouse.wheel(0, 20000); await wait(400);
     ok(await ev(() => document.querySelectorAll("#viewBody .afd-grid tbody tr[data-id]").length > 0), "scrolling keeps rows rendered");
+  });
+
+  /* ---------------- group 5: cycle and module pages ---------------- */
+  await T("PLA-40", async ({ p, ev, wait, ok, go }) => { // cycle page: every layout, filters, analytics
+    const s = await ev(SEED); await go("cycle-cy1");
+    const tabs = await ev(() => [...document.querySelectorAll("#viewBody .plp-tabsbar [data-act=plp-view]")].map(b => b.textContent.trim()));
+    ok(tabs.length >= 4, "the cycle page has view tabs: " + tabs.join(","));
+    ok(await shown(ev).then(x => x.join() === "Login page,Signup API"), "the list shows the cycle's items");
+    for (const k of ["kanban", "table", "gantt"]) {
+      await p.click(`#viewBody .plp-tabsbar [data-act=plp-view]:nth-child(${tabs.findIndex(t => new RegExp(k === "kanban" ? "Kanban|Board" : k === "table" ? "Table" : "Gantt").test(t)) + 1})`); await wait(300);
+      ok(await ev(k => { const pv = document.querySelector("#viewBody .pv[data-pv]"); return pv && pv.classList.contains("pv-" + k) && pv.dataset.ok === "cycle"; }, k), k + " layout on the cycle page");
+    }
+    await p.click(`#viewBody .plp-tabsbar [data-act=plp-view]:has-text("Kanban")`); await wait(300);
+    const cols = await ev(() => [...document.querySelectorAll("#viewBody .afd-kb > .afd-kbcol .afd-kbh b")].map(b => b.textContent));
+    ok(cols.includes("Todo") && cols.includes("In Progress"), "the cycle board groups by the project's states: " + cols.join(","));
+    await p.dragAndDrop(`#viewBody [data-afd-card="${s.ids.a}"]`, `#viewBody .afd-kbbody[data-afd-group="${s.states["In Progress"]}"]`); await wait(300);
+    ok(await ev(([id, st]) => S.tasks[id].state === st, [s.ids.a, s.states["In Progress"]]), "dragging on the cycle board sets the state");
+    await p.click('#viewBody [data-act="plv-pop"][data-v^="filt:"]'); await wait(200);
+    await p.click('#viewBody .plv-fpop [data-act="plv-f"][data-k="priority"][data-v="3"]'); await wait(300);
+    ok(JSON.stringify(await shown(ev)) === JSON.stringify(["Signup API"]), "filters work on the cycle page: " + (await shown(ev)).join(","));
+    ok(await ev(() => /Priya/.test(document.querySelector("#viewBody .plp-an").textContent)), "the breakdown lists assignees");
+    await p.click('#viewBody .plp-an [data-act="plp-an"][data-v="labels"]'); await wait(200);
+    await p.click('#viewBody .plp-an [data-act="plp-an"][data-v="states"]'); await wait(200);
+    const st = await ev(() => [...document.querySelectorAll("#viewBody .plp-an .plp-row")].map(r => r.textContent.replace(/\s+/g, " ").trim()));
+    ok(st.some(x => /In Progress/.test(x) && /0\/2/.test(x)), "breakdown by state: " + st.join(" | "));
+    await p.click('#viewBody .plp-an [data-act="plp-unit"][data-v="points"]'); await wait(200);
+    ok(await ev(() => /0\/8/.test(document.querySelector("#viewBody .plp-an").textContent)), "and by estimate points");
+    await p.selectOption("#viewBody .plp-addview", "calendar"); await wait(300);
+    ok(await ev(() => !!document.querySelector("#viewBody .pv-calendar[data-ok=cycle]")), "a calendar view can be added to the cycle page");
+   }, { width: 1900 });
+
+  await T("PLA-41", async ({ p, ev, wait, ok, go }) => { // modules: lead and members, module page layouts
+    const s = await ev(SEED); await go("modules");
+    await p.click('#view [data-act="pl-mod-edit"], #viewBody [data-route="module-md1"]').catch(() => {}); await wait(250);
+    await go("module-md1");
+    await p.click('#view [data-act="pl-mod-edit"]'); await wait(250);
+    await p.fill('#modalWrap [name="lead"]', "Priya"); await p.fill('#modalWrap [name="members"]', "Sam, Ana");
+    await p.click('#modalWrap button.primary'); await wait(350);
+    ok(await ev(() => { const m = S.settings.modules.find(x => x.id === "md1"); return m.lead === "Priya" && m.members.join() === "Sam,Ana"; }), "the module keeps a lead and members");
+    ok(await ev(() => /Priya/.test(document.querySelector("#viewBody .pl-people").textContent)), "they show on the module page");
+    ok(await shown(ev).then(x => x.join() === "Billing form,Signup API"), "the module page lists its items in a view");
+    await go("modules"); await p.selectOption('#viewBody [data-act-change="pl-mod-person"]', "Sam"); await wait(250);
+    ok(await ev(() => document.querySelectorAll('#viewBody [data-route="module-md1"]').length === 1), "the modules list filters by lead or member");
   });
 
   await browser.close();

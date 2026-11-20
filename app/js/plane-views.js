@@ -75,15 +75,17 @@ const PLV = (() => {
   /* ---------------------------------------------------------------- 2. grouping registry */
   const G = AF.GROUPERS;
   const stateKey = s => s.group + ":" + lc(s.name);
+  /** The project whose states a view groups by: the project itself, or the project a cycle or module is scoped to. */
+  const statesProject = R => (R.kind === "project" ? R.o.id : (R.kind === "cycle" || R.kind === "module") && R.o.projectId && states(R.o.projectId) ? R.o.projectId : null);
   function stateGroups(R, tasks) {
-    if (R.kind === "project") { const st = states(R.o.id); return st ? P.sortStates(st).map(s => ({ id: s.id, label: s.name, color: s.color, group: s.group })) : []; }
+    const sp = statesProject(R); if (sp) { const st = states(sp); return st ? P.sortStates(st).map(s => ({ id: s.id, label: s.name, color: s.color, group: s.group })) : []; }
     const m = new Map(); tasks.forEach(t => { const s = planeStateOf(t); if (s && !m.has(stateKey(s))) m.set(stateKey(s), { id: stateKey(s), label: s.name, color: s.color, group: s.group }); });
     return [...m.values()].sort((a, b) => GK.indexOf(a.group) - GK.indexOf(b.group) || a.label.localeCompare(b.label));
   }
   G["pl:state"] = {
     label: () => T("state", "State"), at: 0, avail: R => R.kind !== "project" || !!states(R.o.id),
     groups: stateGroups,
-    of: (t, R) => { const s = planeStateOf(t); return [s ? (R.kind === "project" ? s.id : stateKey(s)) : ""]; },
+    of: (t, R) => { const s = planeStateOf(t); return [s ? (statesProject(R) === t.projectId ? s.id : stateKey(s)) : ""]; },
     apply: (t, from, to) => {
       const st = states(t.projectId); if (!st) { toast(T("noStates", "This task's project doesn't use workflow states.")); return false; }
       const s = st.find(x => x.id === to) || st.find(x => stateKey(x) === to) || P.sortStates(st).find(x => String(to).startsWith(x.group + ":"));

@@ -519,7 +519,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     if (r === "cycles") return { kind: "pl-cycles", title: "Cycles", sub: I7s("Time-boxed sprints. A task belongs to at most one cycle."), noQuickAdd: true, actions: `<button class="btn primary" data-act="pl-cycle-new">${ic("plus")}New cycle</button>` };
     if (r.startsWith("cycle-")) {
       const c = cycleById(r.slice(6)); if (!c) return null; const T = today();
-      return { kind: "pl-cycle", cid: c.id, title: c.name, sub: `${P.cycleStatusLabel(c, T)} · ${range(c.start, c.end)} · ${scopeName(c)}`, headKey: [c.name, c.start, c.end, c.projectId, P.cycleStatus(c, T)].join("|"),
+      return { kind: "pl-cycle", cid: c.id, wide: true, title: c.name, sub: `${P.cycleStatusLabel(c, T)} · ${range(c.start, c.end)} · ${scopeName(c)}`, headKey: [c.name, c.start, c.end, c.projectId, P.cycleStatus(c, T)].join("|"),
         placeholder: I7s("Add a task to this cycle"), get defaults() { return Object.assign({ cycleId: c.id, status: "next" }, c.projectId ? { projectId: c.projectId } : {}); },
         actions: `<button class="btn" data-act="pl-cycle-edit" data-v="${c.id}">${ic("edit")}Edit</button>` };
     }
@@ -583,6 +583,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     const mode = hasPts && u.burn === "points" ? "points" : "count";
     const b = P.burndown(ts, c, mode, T);
     h += `<div class="card pl-sec"><div class="pl-card-h"><div class="section-t">${esc(I7s("Burndown"))}</div>${hasPts ? `<span class="seg sm"><button class="${mode === "count" ? "on" : ""}" data-act="pl-burn" data-v="count">Tasks</button><button class="${mode === "points" ? "on" : ""}" data-act="pl-burn" data-v="points">${esc(I7s("Points"))}</button></span>` : ""}</div>${b ? (b.scope ? burndownSVG(b, mode === "points" ? "points" : "tasks") : `<p class="muted">${esc(I7s("Add tasks to this cycle to see its burndown."))}</p>`) : `<p class="muted">${esc(I7s("Set start and end dates to see a burndown."))}</p>`}</div>`;
+    if (P.pageViews) return h + P.pageViews("cycle", c, ts); // js/plane-views.js: every layout and filter, analytics by assignee, label and state
     h += groupHTML("Tasks", open, { always: true, emptyText: "No open tasks in this cycle. Add one above, or pick this cycle in a task's details." }) + doneToggle("pl-cycle-" + c.id, done);
     const hi = open.filter(t => (t.priority || 0) >= 3);
     h += groupHTML("High priority", hi, { key: "pl-chi-" + c.id });
@@ -652,7 +653,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     if (r === "modules") return { kind: "pl-modules", title: "Modules", sub: I7s("Group related tasks into features. A task can be in several modules."), noQuickAdd: true, actions: `<button class="btn primary" data-act="pl-mod-new">${ic("plus")}New module</button>` };
     if (r.startsWith("module-")) {
       const m = moduleById(r.slice(7)); if (!m) return null; const si = P.moduleStatusInfo(m.status);
-      return { kind: "pl-module", mid: m.id, title: m.name, sub: `${si.label} · ${range(m.start, m.target)} · ${scopeName(m)}`, headKey: [m.name, m.status, m.start, m.target, m.projectId].join("|"),
+      return { kind: "pl-module", mid: m.id, wide: true, title: m.name, sub: `${si.label} · ${range(m.start, m.target)} · ${scopeName(m)}`, headKey: [m.name, m.status, m.start, m.target, m.projectId].join("|"),
         placeholder: I7s("Add a task to this module"), get defaults() { return Object.assign({ modules: [m.id], status: "next" }, m.projectId ? { projectId: m.projectId } : {}); },
         actions: `<button class="btn" data-act="pl-mod-edit" data-v="${m.id}">${ic("edit")}Edit</button>` };
     }
@@ -660,14 +661,16 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   });
   const modStatusChip = m => { const si = P.moduleStatusInfo(m.status); return `<span class="chip pl-mchip" style="--mc:${si.color}"><i class="pl-dot" style="background:${si.color}"></i>${si.label}</span>`; };
   BODY["pl-modules"] = () => {
-    const u = ui(); const live = modules().filter(m => !m.archivedAt); const arch = modules().filter(m => m.archivedAt);
-    let h = `<div class="filters"><span class="seg sm"><button class="${u.modView === "list" ? "on" : ""}" data-act="pl-mod-view" data-v="list">${ic("list", "i mini")} ${esc(I7s("List"))}</button><button class="${u.modView === "gallery" ? "on" : ""}" data-act="pl-mod-view" data-v="gallery">${ic("area", "i mini")} ${esc(I7s("Gallery"))}</button></span></div>`;
+    const u = ui(); const who = u.modPerson ? String(u.modPerson).toLowerCase() : ""; const mine = m => !who || String(m.lead || "").toLowerCase() === who || (m.members || []).some(n => n.toLowerCase() === who);
+    const live = modules().filter(m => !m.archivedAt && mine(m)); const arch = modules().filter(m => m.archivedAt && mine(m));
+    const ppl = [...new Set(modules().flatMap(m => [m.lead].concat(m.members || [])).filter(Boolean))].sort();
+    let h = `<div class="filters"><span class="seg sm"><button class="${u.modView === "list" ? "on" : ""}" data-act="pl-mod-view" data-v="list">${ic("list", "i mini")} ${esc(I7s("List"))}</button><button class="${u.modView === "gallery" ? "on" : ""}" data-act="pl-mod-view" data-v="gallery">${ic("area", "i mini")} ${esc(I7s("Gallery"))}</button></span>${ppl.length ? `<label class="lbl">${esc(LX("plx.leadOrMember", "Lead or member"))} <select class="ctl sm" data-act-change="pl-mod-person"><option value="">${esc(LX("plx.anyone", "Anyone"))}</option>${ppl.map(n => `<option value="${esc(n)}" ${u.modPerson === n ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>` : ""}</div>`;
     if (!modules().length) return h + emptyHTML("module", "No modules yet", "Create a module for a feature or deliverable, then add tasks to it. A task can belong to several modules.");
     const order = P.MODULE_STATUSES.map(x => x[0]);
     const sorted = list => list.slice().sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.name.localeCompare(b.name));
     const item = m => { const ts = moduleTasks(m); return u.modView === "gallery"
-      ? `<div class="card pl-card" data-act="nav" data-route="module-${m.id}" role="link" tabindex="0"><div class="pl-card-h"><b>${esc(m.name)}</b>${modStatusChip(m)}</div>${m.description ? `<p class="pl-small muted pl-clamp">${esc(m.description)}</p>` : ""}<div class="pl-small muted">${esc(range(m.start, m.target))} · ${esc(scopeName(m))}</div>${progressBar(ts)}<div class="pl-small">${esc(progressText(ts))}</div></div>`
-      : `<div class="row pl-mrow" data-act="nav" data-route="module-${m.id}"><div class="row-main"><div class="row-title">${esc(m.name)}</div><div class="row-meta">${modStatusChip(m)}<span>${esc(range(m.start, m.target))}</span><span>${esc(scopeName(m))}</span><span>${esc(progressText(ts))}</span></div></div><div class="pl-mbar">${progressBar(ts)}</div></div>`; };
+      ? `<div class="card pl-card" data-act="nav" data-route="module-${m.id}" role="link" tabindex="0"><div class="pl-card-h"><b>${esc(m.name)}</b>${modStatusChip(m)}</div>${m.description ? `<p class="pl-small muted pl-clamp">${esc(m.description)}</p>` : ""}<div class="pl-small muted">${esc(range(m.start, m.target))} · ${esc(scopeName(m))}${m.lead ? ` · ${esc(LX("plx.lead", "Lead"))}: ${esc(m.lead)}` : ""}</div>${progressBar(ts)}<div class="pl-small">${esc(progressText(ts))}</div></div>`
+      : `<div class="row pl-mrow" data-act="nav" data-route="module-${m.id}"><div class="row-main"><div class="row-title">${esc(m.name)}</div><div class="row-meta">${modStatusChip(m)}<span>${esc(range(m.start, m.target))}</span><span>${esc(scopeName(m))}</span>${m.lead ? `<span class="pl-lead">${P.personChip ? P.personChip(m.lead) : esc(m.lead)}</span>` : ""}<span>${esc(progressText(ts))}</span></div></div><div class="pl-mbar">${progressBar(ts)}</div></div>`; };
     const wrap = list => u.modView === "gallery" ? `<div class="pl-cards">${list.map(item).join("")}</div>` : `<div class="list">${list.map(item).join("")}</div>`;
     h += wrap(sorted(live));
     if (arch.length) { const open = S.ui.expanded["pl-march"] === true; h += `<div class="group"><div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="twist" data-v="pl-march" data-default="closed" aria-label="${esc(I7s("Toggle archived modules"))}">${ic("arrowr")}</button>Archived<span class="n">${arch.length}</span></div>${open ? wrap(sorted(arch)) : ""}</div>`; }
@@ -682,6 +685,8 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     if (m.description) h += `<p class="pl-desc">${esc(m.description)}</p>`;
     if ((m.links || []).length) h += `<div class="hstack pl-wrap">${m.links.map(l => `<a class="chip" href="${esc(/^https?:\/\//i.test(l.url) ? l.url : "https://" + l.url)}" target="_blank" rel="noopener">${ic("link", "i mini")}${esc(l.title || l.url)}</a>`).join("")}</div>`;
     h += `<div class="card pl-sec"><div class="section-t">Progress</div>${progressBar(ts)}<div>${esc(progressText(ts))}</div>${groupLegend(ts)}</div>`;
+    if (m.lead || (m.members || []).length) h += `<div class="hstack pl-wrap pl-people">${m.lead ? `<span class="chip">${esc(LX("plx.lead", "Lead"))}: ${P.personChip ? P.personChip(m.lead) : esc(m.lead)}</span>` : ""}${(m.members || []).length ? `<span class="chip">${esc(LX("plx.members", "Members"))}: ${m.members.map(n => (P.personChip ? P.personChip(n) : esc(n))).join(" ")}</span>` : ""}</div>`;
+    if (P.pageViews) return h + P.pageViews("module", m, ts);
     h += groupHTML("Tasks", open, { always: true, emptyText: "No open tasks in this module. Add one above, or add this module from a task's details." }) + doneToggle("pl-mod-" + m.id, done);
     return h;
   };
@@ -691,6 +696,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
       <label>Description<textarea class="ctl" name="description" rows="2">${esc(m ? m.description || "" : "")}</textarea></label>
       <div class="pl-2col"><label>Status<select class="ctl" name="status">${P.MODULE_STATUSES.map(([k, l]) => `<option value="${k}" ${(m ? m.status : "planned") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label><label>Scope<select class="ctl" name="projectId"><option value="">All projects</option>${activeProjects().map(p => `<option value="${p.id}" ${m && m.projectId === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>
       <div class="pl-2col"><label>Start date<input type="date" class="ctl" name="start" value="${m ? m.start || "" : ""}"></label><label>${esc(I7s("Target date"))}<input type="date" class="ctl" name="target" value="${m ? m.target || "" : ""}"></label></div>
+      <div class="pl-2col"><label>${esc(LX("plx.lead", "Lead"))}<input class="ctl" name="lead" list="pl-people" value="${esc(m ? m.lead || "" : "")}" placeholder="${esc(LX("plx.personName", "A person's name"))}"></label><label>${esc(LX("plx.members", "Members"))}<input class="ctl" name="members" list="pl-people" value="${esc(m ? (m.members || []).join(", ") : "")}" placeholder="${esc(LX("plx.namesComma", "Names, separated by commas"))}"></label></div><datalist id="pl-people">${(S.settings.people || []).map(p => `<option value="${esc(p.name)}">`).join("")}</datalist>
       <label>${esc(I7s("Links, one per line"))}<textarea class="ctl" name="links" rows="2" placeholder="${esc(I7s("Spec | https://example.com/spec"))}">${esc(m ? (m.links || []).map(l => l.title && l.title !== l.url ? `${l.title} | ${l.url}` : l.url).join("\n") : "")}</textarea></label>
       <p class="pl-err" id="pl-err" role="alert"></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">Cancel</button><button class="btn primary">${m ? I7s("Save module") : I7s("Create module")}</button></div></form>`);
   }
@@ -698,10 +704,12 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     "pl-mod-new": () => moduleModal(null),
     "pl-mod-edit": (el, e, c) => moduleModal(moduleById(c.v)),
     "pl-mod-view": (el, e, c) => { ui().modView = c.v; renderBody(); },
+    "pl-mod-person": el => { ui().modPerson = el.value || null; renderBody(); },
     "form:pl-mod": f => {
       const old = moduleById(f.id.value);
       const links = f.links.value.split(/\n/).map(x => x.trim()).filter(Boolean).map(x => { const [a, b] = x.includes("|") ? x.split("|").map(s => s.trim()) : [x, x]; return { title: a, url: b || a }; });
-      const o = { id: f.id.value || newId(), name: f.name.value.trim(), description: f.description.value.trim(), status: f.status.value, start: f.start.value || null, target: f.target.value || null, projectId: f.projectId.value || null, links };
+      const o = { id: f.id.value || newId(), name: f.name.value.trim(), description: f.description.value.trim(), status: f.status.value, start: f.start.value || null, target: f.target.value || null, projectId: f.projectId.value || null, links, lead: f.lead.value.trim() || null, members: [...new Set(f.members.value.split(",").map(x => x.trim()).filter(Boolean))] };
+      if (o.lead) ensurePerson(o.lead); o.members.forEach(n => ensurePerson(n));
       const err = P.validateModule(o); if (err) { document.getElementById("pl-err").textContent = err; return; }
       if (old) Object.assign(old, o); else S.settings.modules = modules().concat([Object.assign(o, { archivedAt: null, createdAt: Date.now() })]);
       saveSettings(); closeModal(); headKey = null;
