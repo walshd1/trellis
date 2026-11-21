@@ -124,7 +124,7 @@ const DocsR2 = (() => {
   AFTER.push(() => setTimeout(fillInfo, 0));
   function journalHTML(rec) {
     const d0 = new Date(rec.daily + "T00:00:00").getTime(), d1 = d0 + 864e5; const inDay = t => t >= d0 && t < d1;
-    const ps = AFP.pages().filter(p => p.id !== rec.id && !p.daily);
+    const ps = AFP.pages().filter(p => p.id !== rec.id && !p.daily && !p.dailyBox && !p.tplBox); // not the "Daily notes" / "Templates" containers (round-3 audit fix, FULL-AFFINE B8)
     const made = ps.filter(p => inDay(p.createdAt || 0)), edited = ps.filter(p => !inDay(p.createdAt || 0) && inDay(p.updatedAt || 0));
     const list = (l, a) => (a.length ? `<div class="dxr-jl"><b>${esc(l)}</b> ${a.slice(0, 20).map(p => `<button type="button" class="chip btnchip" data-act="nav" data-route="page-${esc(p.id)}">${esc(DX.titleOf(p))}</button>`).join("")}</div>` : "");
     return `<div class="dxr-jin">${list(IT("j.created", "Created this day"), made)}${list(IT("j.updated", "Updated this day"), edited)}<button type="button" class="btn sm afp-ghost" data-act="nav" data-route="date-${esc(rec.daily)}">${ic("cal", "i mini")}${esc(IT("j.datePage", "Everything on this date"))}</button></div>`;

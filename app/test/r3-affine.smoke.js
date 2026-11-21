@@ -2,6 +2,7 @@
    R3F-04 (B4) Ctrl+End inside a synced embed edited in place stays in the embed: the text typed next goes to the source page,
           never into the host page.
    R3F-05 (B5) "Export as PNG" draws a picture below the line above it, not 12 px over it.
+   R3F-08 (B8) the journal's "Created this day" list leaves out the "Daily notes" container page.
    Each failed before its fix. Run: node test/r3-affine.smoke.js   (ONLY=R3F-04 runs one) */
 "use strict";
 const { harness, newPage, body, PNG } = require("./docs-lib");
@@ -37,6 +38,17 @@ H.run(async () => {
     ok(img.y >= two.y + two.lh, "the picture starts below the line above it (picture top " + img.y + ", line bottom " + (two.y + two.lh) + ")");
     const after = r.find(o => o.t && /After the picture/.test(o.t));
     ok(after && after.y >= img.y + img.h, "the next line starts below the picture");
+  });
+
+  /* R3F-08 */
+  await T("R3F-08", async ({ p, ev, ok, wait }) => {
+    await ev(() => W11N.openToday()); await wait(500);
+    await ev(() => { AFP.create({ title: "Made today", body: "x" }); W9P.flush(); });
+    await ev(() => W11N.openToday()); await wait(600);
+    await p.waitForSelector("#viewBody .dxr-journal .dxr-jl", { timeout: 5000 });
+    const made = await ev(() => [...document.querySelectorAll("#viewBody .dxr-journal .dxr-jl")].filter(l => /Created this day/.test(l.textContent)).map(l => [...l.querySelectorAll(".chip")].map(c => c.textContent)).flat());
+    ok(made.includes("Made today"), "a page made today is listed: " + JSON.stringify(made));
+    ok(!made.includes("Daily notes"), "the Daily notes container page is not: " + JSON.stringify(made));
   });
 
 });
