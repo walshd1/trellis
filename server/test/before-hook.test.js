@@ -1,8 +1,9 @@
 "use strict";
 /* Before-write hook (Taskwarrior on-add / on-modify hooks, wave B item 7). Test ids TWH-xx.
    One optional URL per account, off by default; REST / MCP / CalDAV writes send their new and changed tasks to it before
-   they are stored; it may change them or reject the write; timeouts and errors let the write through (logged); the
-   address passes the webhook SSRF guard. */
+   they are stored; it may change them or reject the write; round 3 (bug 6): a hook that gives no 2xx answer within the
+   write's deadline (3 s) refuses the write (503), any other 2xx answer lets it through; the address passes the webhook
+   SSRF guard. */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
@@ -17,7 +18,7 @@ function hookServer() {
       const reply = o => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
       if (mode === "reject") return reply({ reject: "no tasks on Sundays" });
       if (mode === "change") return reply({ tasks: (json.changes || []).map(c => ({ id: c.task.id, title: c.task.title.toUpperCase(), tags: ["hooked"] })) });
-      if (mode === "slow") return setTimeout(() => reply({ reject: "too late" }), 2500);
+      if (mode === "slow") return setTimeout(() => reply({ reject: "too late" }), 3600);
       if (mode === "error") { res.writeHead(500); return res.end("boom"); }
       if (mode === "garbage") { res.writeHead(200); return res.end("not json"); }
       res.writeHead(204); res.end();
@@ -61,13 +62,15 @@ describe("TWH before-write hook", () => {
     hk.mode("ok");
     const l = await h.api("GET", "/v1/tasks?query=Sunday"); assert.equal(l.json.total, 0);
   });
-  test("TWH-05 a slow, failing or garbled hook is skipped (strict timeout) and the write goes on", async () => {
-    for (const m of ["slow", "error", "garbage"]) {
+  test("TWH-05 round 3 (bug 6): a slow or failing hook refuses the write within the deadline; a garbled 2xx answer lets it through", async () => {
+    for (const [m, want] of [["slow", 503], ["error", 503], ["garbage", 201]]) {
       hk.mode(m); const t0 = Date.now();
       const r = await h.api("POST", "/v1/tasks", { body: { title: "Through " + m } });
-      assert.equal(r.status, 201, m); assert.ok(Date.now() - t0 < 2400, m + " answered within the timeout");
+      assert.equal(r.status, want, m + " " + r.text); assert.ok(Date.now() - t0 < 3500, m + " answered within the deadline");
+      const l = await h.api("GET", "/v1/tasks?query=" + encodeURIComponent("Through " + m)); assert.equal(l.json.total, want === 201 ? 1 : 0, m + ": stored only when the hook answered");
+      if (want === 503) assert.match(r.json.error, /did not answer/);
     }
-    const g = await h.api("GET", "/v1/hooks/before"); assert.ok(["timeout", "unreachable", "ok", "HTTP 500"].includes(g.json.before.lastResult), g.json.before.lastResult);
+    const g = await h.api("GET", "/v1/hooks/before"); assert.equal(g.json.before.lastResult, "ok");
     hk.mode("ok");
   });
   test("TWH-06 SSRF guard: a private address is refused unless the operator allows it; turning it off stops the calls", async () => {

@@ -11,11 +11,15 @@
  * State: DATA_DIR/<ns>/w10i.json; DATA_DIR/_vapid.json (VAPID key pair); DATA_DIR/_w10i.key (action-URL signing key).
  *   - Before-write hook (Taskwarrior on-add / on-modify, wave B item 7): one optional URL per account, off by default.
  *     Every server-side write (REST, MCP, CalDAV, capture, e-mail in) and API-token sync writes (PUT /v1/data, POST
- *     /v1/delta; not the app's own full-token sync: README) POST, 50 changes per call (over 500 in one write: 413), {event: "beforeWrite", changes: [{event:
+ *     /v1/delta; not the app's own full-token sync: README) POST, 50 changes per call (over 500 in one request: 413; the
+ *     server's own task-source syncs split themselves into writes of at most 400), {event: "beforeWrite", changes: [{event:
  *     "beforeAdd" | "beforeModify", task, old}]} (HMAC-signed like the webhooks) before the write is stored. The answer
  *     {reject: "why"} refuses the write (HTTP 409 to the caller); {tasks: [{id, …fields}]} changes those tasks (the same
- *     fields REST may set); anything else, a timeout (1.5 s), a refused address or an error lets the write go on unchanged
- *     and is logged. The address passes the same SSRF guard as webhooks (checkTarget, SSRF-safe fetch on every call).
+ *     fields REST may set); any other 2xx answer lets the write go on unchanged. Round 3 (bugs 5, 6): the batches of one
+ *     write go out together under one deadline (3 s for the whole write); a batch with no 2xx answer by then (a timeout,
+ *     an error status, a refused address) refuses the whole write (HTTP 503, nothing stored): nothing passes unchecked,
+ *     and the account's write lock is never held longer than the deadline. The address passes the same SSRF guard as
+ *     webhooks (checkTarget, SSRF-safe fetch on every call).
  * Routes (full tokens only): /v1/push…, /v1/hooks…, /v1/hooks/before, /v1/plugins/fetch. Public: POST /push/action/<token>, POST /hooks/in/<secret>.
  */
 const fs = require("node:fs");
@@ -39,8 +43,8 @@ const RETRY_MIN = [1, 5, 30, 120, 720]; // minutes after attempt 1, 2, … (6 at
 const isDone = t => t.status === "done" || t.status === "archived";
 const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
 const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: [], index: null, log: [], before: null }, slack: { url: "", digest: false, time: "08:00", lastDigest: null, lastError: null } });
-const BEFORE_TIMEOUT_MS = 1500; // the before-write hook answers within this or the write goes on unchanged (logged)
-const BEFORE_BATCH = 50, BEFORE_MAX = 500; // changes per hook call; changes per write (more: the write is refused, 413)
+const BEFORE_DEADLINE_MS = 3000; // round 3: every batch of one write must be answered within this, or the write is refused (503)
+const BEFORE_BATCH = 50, BEFORE_MAX = 500; // changes per hook call; changes per client request (more: refused, 413; server producers split, src/integrations.js)
 
 function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null }) {
   const nsSet = () => new Set(config.tokenHashes || config.tokens.map(sha256));
@@ -49,7 +53,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   // followed. TRELLIS_SYNC_HOOK_ALLOW_HOSTS lists receivers an operator allows on a private network (or over plain http).
   // fetchImpl is a test seam only (the app passes none).
   const safe = createSafeFetch({ allowHosts: config.hookAllowHosts || [], allowEnv: "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", redirect: "manual", timeoutMs: 10000, maxBytes: 256 * 1024, agent: "TrellisSync-Webhooks/1", lookup: lookup || undefined });
-  const safeBefore = createSafeFetch({ allowHosts: config.hookAllowHosts || [], allowEnv: "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", redirect: "manual", timeoutMs: BEFORE_TIMEOUT_MS, maxBytes: 64 * 1024, agent: "TrellisSync-Webhooks/1", lookup: lookup || undefined });
+  const safeBefore = createSafeFetch({ allowHosts: config.hookAllowHosts || [], allowEnv: "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", redirect: "manual", timeoutMs: BEFORE_DEADLINE_MS, maxBytes: 64 * 1024, agent: "TrellisSync-Webhooks/1", lookup: lookup || undefined });
   const beforeFetch = fetchImpl || safeBefore.fetch;
   fetchImpl = fetchImpl || safe.fetch;
   /** The one error a caller sees for a delivery that didn't get an HTTP answer: a refused (private) address, a host name
@@ -344,45 +348,65 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   /** Called by service.mutate inside the write lock. Throws HttpError 409 to reject; may change tasks in s. */
   const beforeWrite = {
     wants: async ns => { const b = await beforeOf(ns); return !!(b && b.active !== false && b.url); },
-    /* Every change is checked (red team R11-04): the changes go out in batches of BEFORE_BATCH (one POST each, every one
-       signed and timed on its own, the same answer rules per batch); a write with more than BEFORE_MAX changes is refused
-       (HTTP 413) instead of going on unchecked. A rejection of any batch refuses the whole write. */
+    /* Every change is checked (red team R11-04): the changes go out in batches of BEFORE_BATCH (one signed POST each). Round
+       3 (bugs 5, 6): the batches go out together under one deadline for the whole write (BEFORE_DEADLINE_MS), so the
+       write lock is held at most that long; a batch without a 2xx answer by then refuses the whole write (503), a
+       rejection of any batch refuses it (409), and the answers' task changes apply only when every batch passed. One
+       client request may change at most BEFORE_MAX tasks while a hook is set (413, saying so); the server's own
+       producers (task-source syncs) split their writes below it. */
     async run(ns, s, changes, now) {
       const b = await beforeOf(ns); if (!b || b.active === false || !b.url) return;
-      if (changes.length > BEFORE_MAX) { noteBefore(ns, "too many changes", now); throw new HttpError(413, `this write changes ${changes.length} tasks; with a before-write hook set the server checks at most ${BEFORE_MAX} per write (sync or send fewer at once)`, { error: "too many changes for the before-write hook", changes: changes.length, max: BEFORE_MAX }); }
-      for (let i = 0; i < changes.length; i += BEFORE_BATCH) await runBatch(ns, b, s, changes.slice(i, i + BEFORE_BATCH), now, changes.length > BEFORE_BATCH ? { batch: i / BEFORE_BATCH + 1, of: Math.ceil(changes.length / BEFORE_BATCH) } : null);
+      if (changes.length > BEFORE_MAX) { noteBefore(ns, "too many changes", now); throw new HttpError(413, `this request changes ${changes.length} tasks; while a before-write hook is set, one request may change at most ${BEFORE_MAX} (the hook checks them in batches of ${BEFORE_BATCH} within ${BEFORE_DEADLINE_MS / 1000} s). Send it in parts of ${BEFORE_MAX} or fewer.`, { error: "too many changes in one request for the before-write hook", changes: changes.length, max: BEFORE_MAX }); }
+      const deadline = Date.now() + BEFORE_DEADLINE_MS; const parts = [];
+      for (let i = 0; i < changes.length; i += BEFORE_BATCH) parts.push(changes.slice(i, i + BEFORE_BATCH));
+      const of = parts.length;
+      const res = await Promise.all(parts.map((p, k) => askBatch(b, s, p, now, of > 1 ? { batch: k + 1, of } : null, deadline)));
+      const rej = res.find(r => r.kind === "reject");
+      if (rej) { noteBefore(ns, "rejected", now); throw new HttpError(409, "rejected by the before-write hook: " + rej.reason, { error: "rejected by the before-write hook", reason: rej.reason }); }
+      const bad = res.find(r => r.kind === "fail");
+      if (bad) {
+        if (logger) logger.warn("before-write hook did not answer: write refused", { reason: bad.reason });
+        noteBefore(ns, bad.reason, now);
+        throw new HttpError(503, `the before-write hook did not answer in time (${bad.reason}), so nothing was written. Writes are refused until the hook answers within ${BEFORE_DEADLINE_MS / 1000} s, or turn the hook off.`, { error: "the before-write hook did not answer", reason: bad.reason });
+      }
+      let changed = false;
+      res.forEach((r, k) => { if (r.kind === "answer" && Array.isArray(r.answer.tasks)) { applyAnswer(s, parts[k], r.answer.tasks, now); changed = true; } });
+      noteBefore(ns, changed ? "changed" : "ok", now);
     },
   };
-  /** One hook call for up to BEFORE_BATCH changes (part: {batch, of} when the write needs several). */
-  async function runBatch(ns, b, s, changes, now, part) {
+  /** The tasks an answer changes: only those in its batch, only the fields REST may set. */
+  function applyAnswer(s, changes, tasks, now) {
+    const ids = new Set(changes.map(x => x.task && x.task.id));
+    for (const x of tasks.slice(0, 50)) {
+      if (!x || typeof x !== "object" || !ids.has(x.id) || !s.tasks[x.id]) continue;
+      let fields; try { fields = T.cleanTaskFields(x, { allowTitle: true }); } catch (e) { continue; } // only what REST may set
+      Object.assign(s.tasks[x.id], fields, { updatedAt: now.getTime() });
+    }
+  }
+  /** One hook call for up to BEFORE_BATCH changes (part: {batch, of} when the write needs several), answered by the
+   *  write's deadline. → {kind: "ok"} (2xx, nothing to do) | {kind: "answer", answer} | {kind: "reject", reason} |
+   *  {kind: "fail", reason: "timeout" | "unreachable" | "HTTP n"}. */
+  async function askBatch(b, s, changes, now, part, deadline) {
     const list = changes.map(x => ({ event: x.event, task: brief(x.task, s), old: x.old ? brief(x.old, s) : null }));
     const id = crypto.randomUUID(); const ts = Math.floor(now.getTime() / 1000);
     const body = JSON.stringify(Object.assign({ id, event: "beforeWrite", createdAt: now.toISOString(), changes: list }, part ? { batch: part.batch, batches: part.of } : {}));
     const headers = { "Content-Type": "application/json", "User-Agent": "TrellisSync-Webhooks/1", "X-Trellis-Event": "beforeWrite", "X-Trellis-Delivery": id, "X-Trellis-Timestamp": String(ts), "X-Trellis-Signature": sign(b.secret, ts, body) };
-    let answer = null, status = 0;
+    let status = 0, txt = "";
     try {
-      const started = Date.now();
-      let timer = null;
-      const r = await Promise.race([beforeFetch(b.url, { method: "POST", headers, body, redirect: "manual" }), new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error("timeout"), { code: "TIMEOUT" })), BEFORE_TIMEOUT_MS); })]).finally(() => clearTimeout(timer));
+      let timer = null; const left = Math.max(0, deadline - Date.now());
+      const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error("timeout"), { code: "TIMEOUT" })), left); });
+      const r = await Promise.race([beforeFetch(b.url, { method: "POST", headers, body, redirect: "manual" }), timeout]).finally(() => clearTimeout(timer));
       status = r.status;
-      if (Date.now() - started > BEFORE_TIMEOUT_MS) throw Object.assign(new Error("timeout"), { code: "TIMEOUT" });
-      if (r.ok && status !== 204) { const txt = await r.text(); if (txt.trim()) answer = JSON.parse(txt); }
+      if (r.ok && status !== 204) txt = await Promise.race([r.text(), new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error("timeout"), { code: "TIMEOUT" })), Math.max(0, deadline - Date.now())); })]).finally(() => clearTimeout(timer));
+      if (Date.now() > deadline) return { kind: "fail", reason: "timeout" };
     } catch (e) {
-      if (logger) logger.warn("before-write hook skipped", { reason: e && e.code === "TIMEOUT" ? "timeout" : isBlocked(e) ? "private address" : "unreachable" });
-      noteBefore(ns, e && e.code === "TIMEOUT" ? "timeout" : "unreachable", now); return;
+      return { kind: "fail", reason: e && e.code === "TIMEOUT" ? "timeout" : "unreachable" };
     }
-    if (!answer || typeof answer !== "object") { noteBefore(ns, status >= 200 && status < 300 ? "ok" : `HTTP ${status}`, now); return; }
-    if (answer.reject) { noteBefore(ns, "rejected", now); throw new HttpError(409, "rejected by the before-write hook: " + String(answer.reject).slice(0, 200), { error: "rejected by the before-write hook", reason: String(answer.reject).slice(0, 200) }); }
-    if (Array.isArray(answer.tasks)) {
-      const ids = new Set(changes.map(x => x.task && x.task.id));
-      for (const x of answer.tasks.slice(0, 50)) {
-        if (!x || typeof x !== "object" || !ids.has(x.id) || !s.tasks[x.id]) continue;
-        let fields; try { fields = T.cleanTaskFields(x, { allowTitle: true }); } catch (e) { continue; } // only what REST may set
-        Object.assign(s.tasks[x.id], fields, { updatedAt: now.getTime() });
-      }
-      noteBefore(ns, "changed", now); return;
-    }
-    noteBefore(ns, "ok", now);
+    if (status < 200 || status >= 300) return { kind: "fail", reason: `HTTP ${status}` };
+    let answer = null; try { answer = txt.trim() ? JSON.parse(txt) : null; } catch (e) { answer = null; } // any other 2xx answer: go on unchanged
+    if (!answer || typeof answer !== "object") return { kind: "ok" };
+    if (answer.reject) return { kind: "reject", reason: String(answer.reject).slice(0, 200) };
+    return { kind: "answer", answer };
   }
   service.setBeforeWrite(beforeWrite);
   async function testHook(ns, id, now = clock()) {

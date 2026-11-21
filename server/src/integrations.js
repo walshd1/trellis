@@ -226,6 +226,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   }
 
   /* ---------- task sources ---------- */
+  const SOURCE_CHUNK = 400, SOURCE_ROUNDS = 100; // round 3 (bug 5): task changes per write of a pull (below the hook's 500 per request); writes per pull
   async function syncSources(ns, { only = null } = {}) {
     if (!GX) throw new HttpError(501, "task sources need vendor/integrations-extra.js (run npm run vendor)");
     if (!fetchImpl) throw new HttpError(501, "this Node build has no fetch");
@@ -240,7 +241,13 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         const p = Object.assign({}, src);
         const o = { fetch: fetchImpl, onTokens: tok => { src.token = tok.accessToken; src.refreshToken = tok.refreshToken || src.refreshToken; src.expiresAt = tok.expiresAt || null; } };
         const items = await def.fetch(p, o);
-        const writeBacks = [];
+        const writeBacks = []; const wbSeen = new Set();
+        /* Round 3 (bug 5): a pull commits in writes of at most SOURCE_CHUNK task changes, each checked by the before-write
+           hook on its own (one request may change at most 500 tasks while a hook is set), so a first pull of thousands of
+           items completes. Each write plans again from the stored state, so what an earlier write stored is unchanged
+           for the next one; a refused write stops the pull there (what was stored before stays). */
+        let applied = SOURCE_CHUNK, rounds = 0, first = true;
+        while (applied >= SOURCE_CHUNK && rounds++ < SOURCE_ROUNDS) { applied = 0;
         await service.mutate(ns, (s, n) => {
           let projectId = null;
           const projectName = src.projectName || def.label;
@@ -252,9 +259,12 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
           const dpush = typeof def.pushFor === "function" ? def.pushFor(src) : def.push; // Planner: fully two-way once a default plan is set
           const pushOn = !!(src.writeBack && dpush); // two-way sources (Microsoft To Do, Planner)
           const plan = GX.planSource(items, Object.values(s.tasks || {}), { system: def.system, now: n.getTime(), writeBack: src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? findProject() : null });
-          res.unchanged = plan.unchanged; res.conflicts = plan.conflicts;
+          if (first) { res.unchanged = plan.unchanged; res.conflicts = plan.conflicts; first = false; }
           for (const op of plan.ops) {
             const t = op.id && s.tasks[op.id];
+            const local = ["create", "update", "complete", "reopen"].includes(op.type);
+            if (local && applied >= SOURCE_CHUNK) continue; // the next write takes it
+            if (local) applied++;
             if (op.type === "create") {
               const f = Object.assign({}, op.fields); const done = f.status === "done"; delete f.status;
               const nt = T.createTask(s, Object.assign(f, { projectId: findProject(), status: "next" }), n, { explicitStatus: true, by: def.system });
@@ -264,10 +274,11 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
               t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 });
             } else if (op.type === "complete" && t) { T.completeTask(s, t.id, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.completed++; }
             else if (op.type === "reopen" && t) { T.patchTask(s, t.id, { status: "next" }, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.reopened++; }
-            else if (["close-remote", "reopen-remote", "update-remote", "create-remote", "delete-remote"].includes(op.type) && t) writeBacks.push(op);
+            else if (["close-remote", "reopen-remote", "update-remote", "create-remote", "delete-remote"].includes(op.type) && t && !wbSeen.has(op.type + "|" + op.id)) { wbSeen.add(op.type + "|" + op.id); writeBacks.push(op); }
           }
           return {};
         });
+        }
         for (const op of writeBacks) {
           let ext = op.ext;
           if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); ext = Object.assign({}, op.ext, { sig: GX.itemSig(Object.assign({}, op.item, op.fields)), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) }); }
@@ -279,7 +290,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
           res[k] = (res[k] || 0) + 1;
         }
       } catch (e) {
-        if (e && e.status >= 500 && !e.code) throw e;
+        if (e && e.status >= 500 && !e.code && !(e.extra && /before-write hook/.test(String(e.extra.error || "")))) throw e; // a hook that does not answer stops this source, not the run
         res.error = (e && (e.code || e.message)) ? `${e.code || "error"}: ${String(e.message || "").slice(0, 200)}` : "error";
       }
       results.push(res);
