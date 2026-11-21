@@ -98,7 +98,7 @@ const PLW = (() => {
   }, Store.PRIO.OBSERVE);
   const visible = e => !e.arch && !(e.snooze && e.snooze > Date.now());
   const unread = () => load().filter(e => visible(e) && !e.read && (e.o !== "local" || S.ui.plwMine)).length;
-  NAV_EXTRA.push({ group: "more", route: "inbox-notifications", label: T("notifications", "Notifications"), icon: "bell", count: () => unread() || "" });
+  NAV_EXTRA.push({ group: "more", route: "inbox-notifications", get label() { return T("notifications", "Notifications"); }, icon: "bell", count: () => unread() || "" });
   ROUTES.push(r => (r === "inbox-notifications" ? { kind: "plw-inbox", title: T("notifications", "Notifications"), sub: T("notifSub", "Changes to the items you subscribe to, from this device and from sync."), noQuickAdd: true, actions: `<button class="btn" data-act="plw-n-allread">${ic("check")}${esc(T("markAllRead", "Mark all read"))}</button>` } : null));
   BODY["plw-inbox"] = () => {
     const tab = S.ui.plwTab || "unread"; const mine = !!S.ui.plwMine; const FL = FIELD_LABEL();
@@ -127,7 +127,7 @@ const PLW = (() => {
   const drafts = () => S.settings.drafts || [];
   function saveDraft(text, projectId) { text = String(text || "").trim(); if (!text) return null; const d = { id: newId(), text: text.slice(0, 2000), projectId: projectId || null, at: Date.now() }; S.settings.drafts = drafts().concat([d]); saveSettings(); return d; }
   H.saveDraft = saveDraft;
-  NAV_EXTRA.push({ group: "more", route: "drafts", label: T("drafts", "Drafts"), icon: "edit", count: () => drafts().length || "" });
+  NAV_EXTRA.push({ group: "more", route: "drafts", get label() { return T("drafts", "Drafts"); }, icon: "edit", count: () => drafts().length || "" });
   ROUTES.push(r => (r === "drafts" ? { kind: "plw-drafts", title: T("drafts", "Drafts"), sub: T("draftsSub", "Work items you started and saved for later. Publish one to create it."), noQuickAdd: true } : null));
   BODY["plw-drafts"] = () => {
     const list = drafts().slice().sort((a, b) => b.at - a.at);

@@ -242,7 +242,8 @@ const T = async (id, fn, o = {}) => {
     const r0 = await ev(() => { const k = createProject({ name: "Order test" }); k.sections = [{ id: "sh1", title: "First" }]; saveProject(k); const ids = ["One", "Two", "Three", "Four"].map((t, i) => createTask({ title: t, projectId: k.id, sectionId: "sh1", status: "next", order: i }).id); return { k: k.id, ids }; });
     await go("project-" + r0.k);
     ok(await p.locator(".magic-plus:visible").count() === 1, "floating + on a project list");
-    const drag = async (id, dy, dx) => { const b = await p.locator(".magic-plus").boundingBox(); const row = await p.locator(`#viewBody .row[data-id="${id}"]`).boundingBox();
+    const drag = async (id, dy, dx) => { await p.locator(`#viewBody .row[data-id="${id}"]`).evaluate(el => el.scrollIntoView({ block: "center" })); await wait(100); // a taller header (more toolbar rows) can push the row below the fold
+      const b = await p.locator(".magic-plus").boundingBox(); const row = await p.locator(`#viewBody .row[data-id="${id}"]`).boundingBox();
       await p.mouse.move(b.x + 24, b.y + 24); await p.mouse.down(); await p.mouse.move(b.x + 10, b.y + 10, { steps: 3 });
       await p.mouse.move(dx != null ? row.x + dx : row.x + row.width / 2, row.y + row.height / 2 + dy, { steps: 8 }); await wait(100);
       const line = await ev(() => !!document.querySelector(".w5u-mp-line")); await p.mouse.up(); await wait(200); return line; };

@@ -67,6 +67,8 @@ const POLICY = [
   ["*", "events", deny("the live channel of shared spaces is /v1/live (step S6); /v1/events is the personal library's")],
   ["*", "presence", deny("presence in shared spaces goes over /v1/live (step S6)")],
   ["*", "convert", deny("document conversion (LibreOffice) is a server-token feature: it is resource-heavy and stores nothing a space needs; members convert with their personal token")],
+  ["*", "publish", deny("publishing to the web is a server-token feature in shared spaces v1: who may publish a space's content (owner/admin only) is decided with step S4; members publish from their personal library")],
+  ["*", "publish/**", deny("as /v1/publish")],
   ["*", "capture", deny("capture is not available to member tokens (SRV2-04: a capture replay could read records)")],
   ["*", "api-tokens/**", PERSONAL],
   ["*", "capture-tokens/**", PERSONAL],

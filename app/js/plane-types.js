@@ -87,7 +87,7 @@ const PLT = (() => {
   };
 
   /* ---------------------------------------------------------------- Epics page */
-  NAV_EXTRA.push({ group: "gtd", route: "epics", label: T("epics", "Epics"), icon: "module", count: () => all().filter(t => isEpic(t) && isOpen(t)).length || "" });
+  NAV_EXTRA.push({ group: "gtd", route: "epics", get label() { return T("epics", "Epics"); }, icon: "module", count: () => all().filter(t => isEpic(t) && isOpen(t)).length || "" });
   ROUTES.push(r => (r === "epics" ? { kind: "plt-epics", title: T("epics", "Epics"), sub: T("epicsSub", "Large work items that group sub-items across cycles. Progress comes from their sub-items."), noQuickAdd: true } : null));
   const epicRow = t => { const pr = epicProgress(t); const p = S.projects[t.projectId]; return `<div class="row plt-erow" data-act="open" data-id="${esc(t.id)}"><div class="row-main"><div class="row-title">⚡ ${esc(t.title || T("untitled", "Untitled"))}</div><div class="row-meta">${p ? `<span>${esc(p.name)}</span>` : ""}${V.stateIcon ? `<span>${planeStateOf(t) ? V.stateIcon(planeStateOf(t).group, planeStateOf(t).color) + esc(planeStateOf(t).name) : ""}</span>` : ""}<span>${esc(T("progressOf", "{done} of {total} done", pr))}</span></div></div><div class="plt-ebar">${bar(pr)}</div></div>`; };
   BODY["plt-epics"] = () => {
@@ -108,7 +108,7 @@ const PLT = (() => {
   }
   const initProgress = ini => rollup(initItems(ini), planeGroupOf);
   H.initProgress = initProgress;
-  NAV_EXTRA.push({ group: "gtd", route: "initiatives", label: T("initiatives", "Initiatives"), icon: "flag" });
+  NAV_EXTRA.push({ group: "gtd", route: "initiatives", get label() { return T("initiatives", "Initiatives"); }, icon: "flag" });
   ROUTES.push(r => {
     if (r === "initiatives") return { kind: "plt-inits", title: T("initiatives", "Initiatives"), sub: T("initsSub", "Goals above projects and epics, with progress rolled up from them."), noQuickAdd: true, actions: `<button class="btn primary" data-act="plt-init-new">${ic("plus")}${esc(T("newInit", "New initiative"))}</button>` };
     if (r.startsWith("initiative-")) { const ini = inits().find(x => x.id === r.slice(11)); if (!ini) return null; return { kind: "plt-init", iid: ini.id, title: ini.name, sub: statusInfo(ini.status).label, headKey: ini.name + "|" + ini.status, noQuickAdd: true, actions: `<button class="btn" data-act="plt-init-edit" data-v="${esc(ini.id)}">${ic("edit")}${esc(T("edit", "Edit"))}</button>` }; }

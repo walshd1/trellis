@@ -116,7 +116,7 @@ const PLH = (() => {
   const DEF_ORDER = ["assigned", "created", "cycles", "recent", "stickies", "work"];
   const layout = () => { const saved = Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets.filter(w => WIDGETS[w.id]) : []; const ids = saved.map(w => w.id); return saved.concat(DEF_ORDER.filter(id => !ids.includes(id)).map(id => ({ id, on: true }))); };
   const listW = (ts, empty) => (ts.length ? `<div class="list">${ts.slice(0, 8).map(t => rowHTML(t, { details: false })).join("")}</div>${ts.length > 8 ? `<p class="muted pl-small">${esc(T("andMore", "and {count} more", { count: ts.length - 8 }))}</p>` : ""}` : `<p class="muted">${esc(empty)}</p>`);
-  NAV_EXTRA.push({ group: "gtd", route: "home", label: T("home", "Home"), icon: "home" });
+  NAV_EXTRA.push({ group: "gtd", route: "home", get label() { return T("home", "Home"); }, icon: "home" });
   ROUTES.push(r => (r === "home" ? { kind: "plh-home", title: T("home", "Home"), sub: T("homeSub", "Your work at a glance. Hide or move widgets with Customize."), noQuickAdd: false, placeholder: T("addTask", "Add a work item"), actions: `<button class="btn ${ui().edit ? "on" : ""}" data-act="plh-edit" aria-pressed="${!!ui().edit}">${ic("edit")}${esc(T("customize", "Customize"))}</button>`, headKey: String(!!ui().edit) } : null));
   BODY["plh-home"] = () => {
     const ed = ui().edit; const L0 = layout();
