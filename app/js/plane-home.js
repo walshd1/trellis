@@ -114,15 +114,23 @@ const PLH = (() => {
     work: { title: () => T("w.work", "Your work"), html: () => { const ts = all().filter(t => (W9D.assignedToMe && W9D.assignedToMe(t)) || mineCreated(t)); const pr = P.progress(ts, planeGroupOf); return `<div class="plh-work">${P.GROUPS.map(g => `<span class="plh-wk">${V.stateIcon(g.key, g.color)}<b class="mono">${pr.byGroup[g.key]}</b><span class="muted">${esc(T("sg." + g.key, g.label))}</span></span>`).join("")}</div>`; } },
   };
   const DEF_ORDER = ["assigned", "created", "cycles", "recent", "stickies", "work"];
-  const layout = () => { const saved = Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets.filter(w => WIDGETS[w.id]) : []; const ids = saved.map(w => w.id); return saved.concat(DEF_ORDER.filter(id => !ids.includes(id)).map(id => ({ id, on: true }))); };
+  /* One widget system (object-model wave): settings.homeWidgets also holds object widgets {id, on, ref, style, side} made by
+     js/objects.js (an object, a query or a collection shown as a link, list, compact list or tree, on Home and, with side,
+     in the sidebar); H.kinds resolves a widget entry this file does not define (w → {title(), html()} | null). */
+  H.kinds = [];
+  const wdef = w => WIDGETS[w.id] || H.kinds.reduce((d, k) => d || k(w), null);
+  H.wdef = wdef;
+  const layout = () => { const saved = Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets.filter(w => w && wdef(w)) : []; const ids = saved.map(w => w.id); return saved.concat(DEF_ORDER.filter(id => !ids.includes(id)).map(id => ({ id, on: true }))); };
+  H.layout = layout;
   const listW = (ts, empty) => (ts.length ? `<div class="list">${ts.slice(0, 8).map(t => rowHTML(t, { details: false })).join("")}</div>${ts.length > 8 ? `<p class="muted pl-small">${esc(T("andMore", "and {count} more", { count: ts.length - 8 }))}</p>` : ""}` : `<p class="muted">${esc(empty)}</p>`);
   NAV_EXTRA.push({ group: "gtd", route: "home", get label() { return T("home", "Home"); }, icon: "home" });
   ROUTES.push(r => (r === "home" ? { kind: "plh-home", title: T("home", "Home"), sub: T("homeSub", "Your work at a glance. Hide or move widgets with Customize."), noQuickAdd: false, placeholder: T("addTask", "Add a work item"), actions: `<button class="btn ${ui().edit ? "on" : ""}" data-act="plh-edit" aria-pressed="${!!ui().edit}">${ic("edit")}${esc(T("customize", "Customize"))}</button>`, headKey: String(!!ui().edit) } : null));
   BODY["plh-home"] = () => {
     const ed = ui().edit; const L0 = layout();
-    return `<div class="plh-grid">${L0.filter(w => w.on || ed).map((w, i) => `<section class="card plh-w ${w.on ? "" : "off"}" data-plh-w="${esc(w.id)}"><div class="plh-wh"><b>${esc(WIDGETS[w.id].title())}</b>${ed ? `<span class="hstack"><button class="icon-btn sm" data-act="plh-move" data-v="${esc(w.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="${esc(T("moveUp", "Move up"))}">↑</button><button class="icon-btn sm" data-act="plh-move" data-v="${esc(w.id)}" data-d="1" aria-label="${esc(T("moveDown", "Move down"))}">↓</button><label class="switch sm"><input type="checkbox" data-act-change="plh-show" data-v="${esc(w.id)}" ${w.on ? "checked" : ""}><span>${esc(T("show", "Show"))}</span></label></span>` : ""}</div>${w.on ? WIDGETS[w.id].html() : ""}</section>`).join("")}</div>`;
+    return `<div class="plh-grid">${L0.filter(w => w.on || ed).map((w, i) => `<section class="card plh-w ${w.on ? "" : "off"}" data-plh-w="${esc(w.id)}"><div class="plh-wh"><b>${esc(wdef(w).title())}</b>${ed ? `<span class="hstack"><button class="icon-btn sm" data-act="plh-move" data-v="${esc(w.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="${esc(T("moveUp", "Move up"))}">↑</button><button class="icon-btn sm" data-act="plh-move" data-v="${esc(w.id)}" data-d="1" aria-label="${esc(T("moveDown", "Move down"))}">↓</button><label class="switch sm"><input type="checkbox" data-act-change="plh-show" data-v="${esc(w.id)}" ${w.on ? "checked" : ""}><span>${esc(T("show", "Show"))}</span></label></span>` : ""}</div>${w.on ? wdef(w).html() : ""}</section>`).join("")}</div>`;
   };
-  const saveLayout = L0 => { S.settings.homeWidgets = L0.map(w => ({ id: w.id, on: !!w.on })); saveSettings(); };
+  const saveLayout = L0 => { const keep = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => w && !wdef(w)); S.settings.homeWidgets = L0.map(w => Object.assign({}, w, { on: !!w.on })).concat(keep); saveSettings(); }; // entries no resolver knows yet (another device's newer kind) are kept
+  H.saveLayout = saveLayout;
   Object.assign(ACT, {
     "plh-edit": () => { ui().edit = !ui().edit; render(); },
     "plh-show": el => { const L0 = layout(); const w = L0.find(x => x.id === el.dataset.v); if (w) { w.on = el.checked; saveLayout(L0); } },

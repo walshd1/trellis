@@ -949,7 +949,7 @@ ${text.slice(0, 6000)}`;
     const pomo = st.pomo || {}; const preset = pomo.preset || `${pomo.work || 25}/${pomo.brk || 5}`;
     const examples = liveTasks().filter(t => (t.tags || []).includes("example")).length;
     const homeOpts = [["focus", L("nav.focus")], ["inbox", L("nav.inbox")], ["next", L("nav.next")], ["myday", L("nav.myday")], ["today", L("nav.today")], ["calendar", L("nav.calendar")]];
-    if (want("home")) h += sec("home", esc(L("settings.home")), `<div class="fl-grid">${selc("homeRoute", L("settings.homeRoute"), homeOpts.concat(homeOpts.some(x => x[0] === st.homeRoute) || !st.homeRoute ? [] : [[st.homeRoute, st.homeRoute]]), "str", "focus")}</div>`);
+    if (want("home")) h += sec("home", esc(L("settings.home")), `<div class="fl-grid">${selc("homeRoute", L("settings.homeRoute"), homeOpts.concat(homeOpts.some(x => x[0] === st.homeRoute) || !st.homeRoute ? [] : [[st.homeRoute, (routeMeta(st.homeRoute) || {}).title || st.homeRoute]]), "str", "focus")}</div>`);
     if (want("look")) h += sec("look", esc(L("settings.theme")), themeHTML());
     if (want("keys")) h += sec("keys", esc(L("settings.keys")), `<div class="fl-grid">${selc("keyPreset", L("settings.keyPreset"), [["standard", L("settings.keyStandard")], ["vim", L("settings.keyVim")], ["emacs", L("settings.keyEmacs")]].concat(typeof KEY_PRESET_LABELS !== "undefined" ? KEY_PRESET_IDS.filter(k => !["standard", "vim", "emacs"].includes(k)).map(k => [k, KEY_PRESET_LABELS[k] || k]) : []), "str", "standard")}</div><div><button type="button" class="btn" data-act="help">${ic("list")}${esc(L("settings.keyShow"))}</button></div>`);
     if (want("about")) h += sec("about", esc(L("settings.about")), aboutHTML());
