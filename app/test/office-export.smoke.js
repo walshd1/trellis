@@ -253,9 +253,10 @@ const odtText = r => findAll(find(r.parts["content.xml"], "office:text"), "text:
     const tok = "office-export-smoke-token-0123456789";
     let bin = ""; try { bin = fs.realpathSync(execFileSync("sh", ["-c", "command -v soffice"], { encoding: "utf8" }).trim()); } catch (e) { bin = ""; }
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "xo-smoke-"));
+    const standIn = !bin; // a stand-in script cannot run inside the sandbox (its interpreter and folder are not in it)
     if (!bin) { bin = path.join(tmp, "soffice"); fs.writeFileSync(bin, `#!${process.execPath}\nconst a = process.argv.slice(2), fs = require("fs"), path = require("path"); const out = a[a.indexOf("--outdir") + 1]; fs.writeFileSync(path.join(out, "input." + a[a.indexOf("--convert-to") + 1].split(":")[0]), "%PDF-1.7 stand-in");\n`, { mode: 0o755 }); }
     const port = await new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
-    const srv = spawn(process.execPath, [path.resolve(__dirname, "../../server/src/server.js")], { stdio: "ignore", env: Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: tok, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: path.join(tmp, "data"), TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_CORS_ORIGINS: "*", TRELLIS_SYNC_LIBREOFFICE: bin, TRELLIS_SYNC_CONVERT_TMP: tmp, TRELLIS_SYNC_CONVERT_TIMEOUT_MS: "120000" }) });
+    const srv = spawn(process.execPath, [path.resolve(__dirname, "../../server/src/server.js")], { stdio: "ignore", env: Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: tok, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: path.join(tmp, "data"), TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_CORS_ORIGINS: "*", TRELLIS_SYNC_LIBREOFFICE: bin, TRELLIS_SYNC_CONVERT_TMP: tmp, TRELLIS_SYNC_CONVERT_TIMEOUT_MS: "120000", TRELLIS_SYNC_CONVERT_SANDBOX: standIn ? "off" : "auto" }) });
     const base = `http://127.0.0.1:${port}`;
     for (let i = 0; i < 100; i++) { if (await fetch(base + "/health").then(() => true, () => false)) break; await new Promise(r => setTimeout(r, 100)); }
     await T("XO-10", async ({ p, ev, ok, go, wait, pick }) => {

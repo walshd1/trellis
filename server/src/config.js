@@ -123,6 +123,14 @@ function loadConfig(env = process.env) {
     convertRateMax: int(env.TRELLIS_SYNC_CONVERT_RATE_MAX, 10), // conversions per token per window (0 = no limit)
     convertRateWindowMs: int(env.TRELLIS_SYNC_CONVERT_RATE_WINDOW_MS, 60000),
     convertTmpDir: (env.TRELLIS_SYNC_CONVERT_TMP || "").trim(), // where each run's private directory is made (default: the OS temp dir)
+    // filesystem / network sandbox around soffice (src/convert.js, README "Document conversion"): auto (bwrap, else unshare,
+    // detected at start-up) | bwrap | unshare | off; required → conversion stays off when no sandbox works; extra read-only paths
+    convertSandbox: (env.TRELLIS_SYNC_CONVERT_SANDBOX || "auto").trim().toLowerCase(),
+    convertSandboxRequired: /^(1|true|yes|on)$/i.test(String(env.TRELLIS_SYNC_CONVERT_SANDBOX_REQUIRED || "").trim()),
+    convertSandboxBind: String(env.TRELLIS_SYNC_CONVERT_SANDBOX_BIND || "").split(path.delimiter).map(s => s.trim()).filter(s => s && path.isAbsolute(s)),
+    // DATA_DIR/_audit.log (src/security.js): rotated past this size, keeping this many older files (_audit.log.1 … .N)
+    auditMaxBytes: int(env.TRELLIS_SYNC_AUDIT_MAX_BYTES, 10 * MB),
+    auditKeep: int(env.TRELLIS_SYNC_AUDIT_KEEP, 5),
     // wave 10 (src/w10-int.js): hosts webhooks / push endpoints may use even when private or plain http; VAPID keys (else generated)
     hookAllowHosts: list(env.TRELLIS_SYNC_HOOK_ALLOW_HOSTS),
     // task-source base URLs (Jira, GitLab, Gitea … on the LAN) that may be private; every other address must be public

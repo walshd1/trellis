@@ -138,3 +138,26 @@ test("SEC-I05 audit trail: token and secret-address creation and revocation are 
     if (process.platform !== "win32") assert.equal(fs.statSync(path.join(h.dataDir, "_audit.log")).mode & 0o077, 0, "mode 0600");
   } finally { await h.close(); }
 });
+
+test("SEC-I06 audit log: rotated past TRELLIS_SYNC_AUDIT_MAX_BYTES, keeping TRELLIS_SYNC_AUDIT_KEEP older files", () => {
+  const { createAudit } = require("../src/security");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-audit-"));
+  try {
+    const cfg = loadConfig({ TRELLIS_SYNC_TOKENS: TOKEN_A, TRELLIS_SYNC_DATA_DIR: dir, TRELLIS_SYNC_AUDIT_MAX_BYTES: "600", TRELLIS_SYNC_AUDIT_KEEP: "2" });
+    assert.equal(cfg.auditMaxBytes, 600); assert.equal(cfg.auditKeep, 2);
+    assert.equal(loadConfig({ TRELLIS_SYNC_TOKENS: TOKEN_A }).auditMaxBytes, 10 * 1024 * 1024, "10 MB by default"); assert.equal(loadConfig({ TRELLIS_SYNC_TOKENS: TOKEN_A }).auditKeep, 5);
+    const audit = createAudit(cfg, null);
+    for (let i = 0; i < 40; i++) audit("secret.create", { id: "id" + i, label: "x".repeat(40) });
+    const names = fs.readdirSync(dir).sort();
+    assert.deepEqual(names, ["_audit.log", "_audit.log.1", "_audit.log.2"], "two older files kept, the rest dropped");
+    for (const n of names) assert.ok(fs.statSync(path.join(dir, n)).size <= 600, n + " stays under the cap");
+    if (process.platform !== "win32") assert.equal(fs.statSync(path.join(dir, "_audit.log")).mode & 0o077, 0, "a fresh file is mode 0600 too");
+    const last = fs.readFileSync(path.join(dir, "_audit.log"), "utf8").trim().split("\n").map(l => JSON.parse(l));
+    assert.equal(last[last.length - 1].id, "id39", "the newest line is in the live file");
+    const older = fs.readFileSync(path.join(dir, "_audit.log.1"), "utf8").trim().split("\n").map(l => JSON.parse(l));
+    assert.equal(Number(older[older.length - 1].id.slice(2)) + 1, Number(last[0].id.slice(2)), "no line lost at the boundary");
+    const none = createAudit(loadConfig({ TRELLIS_SYNC_TOKENS: TOKEN_A, TRELLIS_SYNC_DATA_DIR: dir, TRELLIS_SYNC_AUDIT_MAX_BYTES: "600", TRELLIS_SYNC_AUDIT_KEEP: "0" }), null);
+    for (let i = 0; i < 20; i++) none("secret.revoke", { id: "z" + i, label: "y".repeat(40) });
+    assert.deepEqual(fs.readdirSync(dir).sort(), ["_audit.log"], "keep 0: no older files at all (a lowered keep removes the extra ones)");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -11,7 +11,8 @@
  *  - JSON without prototype keys (safeJsonParse / stripProtoKeys): "__proto__", "constructor" and "prototype" never reach
  *    a merge or an Object.assign.
  *  - Per-key fixed-window limiter (per IP, per token).
- *  - An audit trail of token and secret-address creation / revocation (DATA_DIR/_audit.log, JSON lines, mode 0600).
+ *  - An audit trail of token and secret-address creation / revocation (DATA_DIR/_audit.log, JSON lines, mode 0600), rotated
+ *    past TRELLIS_SYNC_AUDIT_MAX_BYTES (default 10 MB) with TRELLIS_SYNC_AUDIT_KEEP older files kept (default 5).
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -111,11 +112,27 @@ async function requestGuard(ns) { const c = requestContext.getStore(); if (c && 
  */
 function createAudit(config, logger) {
   const file = path.join(config.dataDir, "_audit.log");
+  // size cap with rotation: past auditMaxBytes (0 = no cap) the file becomes _audit.log.1, .1 becomes .2 … and only
+  // auditKeep older files are kept (0 = none: the full log is simply started afresh)
+  const maxBytes = config.auditMaxBytes == null ? 10 * 1024 * 1024 : config.auditMaxBytes, keep = config.auditKeep == null ? 5 : config.auditKeep;
+  function rotate() {
+    try { fs.rmSync(`${file}.${keep}`, { force: true }); } catch (e) { /* ignore */ }
+    for (let i = keep - 1; i >= 1; i--) { try { fs.renameSync(`${file}.${i}`, `${file}.${i + 1}`); } catch (e) { /* no such file */ } }
+    try { if (keep > 0) fs.renameSync(file, `${file}.1`); else fs.rmSync(file, { force: true }); } catch (e) { /* nothing to rotate */ }
+    for (let i = keep + 1; i <= keep + 20; i++) { try { fs.rmSync(`${file}.${i}`, { force: true }); } catch (e) { /* none */ } } // a lowered keep
+  }
   return function audit(event, fields = {}) {
     const ctx = requestContext.getStore() || {};
     const line = Object.assign({ t: new Date().toISOString(), event }, fields, ctx.ip ? { ip: ctx.ip } : {}, ctx.ua ? { ua: String(ctx.ua).slice(0, 120) } : {});
     if (line.ns) line.ns = String(line.ns).slice(0, 12); // a namespace is sha256(token): log a prefix only
-    try { fs.appendFileSync(file, JSON.stringify(line) + "\n", { mode: 0o600 }); } catch (e) { /* the log line below still records it */ }
+    const text = JSON.stringify(line) + "\n";
+    try {
+      if (maxBytes > 0) { // audit events are rare (token changes): a stat per line is cheap and right with several writers
+        let size = 0; try { size = fs.statSync(file).size; } catch (e) { size = 0; }
+        if (size > 0 && size + Buffer.byteLength(text) > maxBytes) rotate();
+      }
+      fs.appendFileSync(file, text, { mode: 0o600 });
+    } catch (e) { /* the log line below still records it */ }
     try { if (logger) logger.info("audit", line); } catch (e) { /* never fail the request */ }
     return line;
   };

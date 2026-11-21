@@ -135,6 +135,10 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_CONVERT_CONCURRENCY` / `TRELLIS_SYNC_CONVERT_QUEUE` | 2 / 8 | soffice runs at once, and requests that may wait for one (`503` with `Retry-After` past that). |
 | `TRELLIS_SYNC_CONVERT_RATE_MAX` / `TRELLIS_SYNC_CONVERT_RATE_WINDOW_MS` | 10 / 60000 | Conversions per token per window (`429`); `0` = no limit. |
 | `TRELLIS_SYNC_CONVERT_TMP` | the OS temp directory | Where each run's private directory (`trellis-convert-*`, mode 0700) is made; removed after every run, stale ones at start-up. |
+| `TRELLIS_SYNC_CONVERT_SANDBOX` | `auto` | The filesystem / network sandbox soffice runs in (see [Document conversion](#document-conversion-libreoffice)): `auto` (bubblewrap, else `unshare`, whichever runs at start-up), `bwrap`, `unshare` or `off`. Linux only. |
+| `TRELLIS_SYNC_CONVERT_SANDBOX_REQUIRED` | (off) | `1`: when no sandbox works, conversion stays off (an error at start-up) instead of running soffice unsandboxed with a warning. |
+| `TRELLIS_SYNC_CONVERT_SANDBOX_BIND` | (none) | Extra read-only paths soffice may see, separated by `:` (absolute only): a LibreOffice installed outside `/usr` and `/opt/…/program` is added by itself; extra fonts under `/srv/fonts`, say. Never `/`, `/tmp` or anything inside the data directory. |
+| `TRELLIS_SYNC_AUDIT_MAX_BYTES` / `TRELLIS_SYNC_AUDIT_KEEP` | 10 MB / 5 | `DATA_DIR/_audit.log` is rotated past this size (`_audit.log.1` … `.N`, the oldest dropped); `KEEP` older files are kept (`0` = none). `MAX_BYTES` `0` = no cap. |
 | `TRELLIS_SYNC_HOOK_ALLOW_HOSTS` | (none) | Host names or addresses that outgoing webhooks, the Slack digest and Web Push endpoints may use even when private or plain `http://` (a receiver on your LAN). Every other address must resolve only to public addresses: the server resolves the name when the address is saved and again on every delivery, connects only to the address it checked, and never follows redirects. See [docs/automation.md](../docs/automation.md). |
 | `TRELLIS_SYNC_SOURCE_ALLOW_HOSTS` | (none) | Host names or addresses that task-source base URLs (a self-hosted Jira, GitLab, Gitea, Redmine, OpenProject …) may use even when they are on a private network. Every other base URL must resolve only to public addresses; it is checked when saved, on every request and on every redirect hop. |
 | `TRELLIS_SYNC_VAPID_SUBJECT` | `mailto:trellis@<public host>` | Contact sent to push services in the VAPID token. |
@@ -173,7 +177,7 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET /v1/pages`, `GET /v1/pages/:id` | Document pages (read-only). The list takes `workspace`, `query`, `deleted=1`, `body=1` (include the Markdown), `limit`, `offset`; pages saved by older apps in `settings.pages` are included. |
 | `GET /v1/link-preview?url=` | `{url, title, description, image, siteName}` from a web page's Open Graph / Twitter / `<title>` tags, for the app's link cards. Same SSRF protection as `fetch-ics` (public addresses only, pinned connection, checked redirects, time limit); reads at most 512 KB of an HTML page; `422` when the address isn't a web page. Cached for an hour. |
 | `GET /v1/unsplash`, `GET /v1/unsplash/search?query=&page=`, `POST /v1/unsplash/download {url}` | Unsplash through the operator's key (`TRELLIS_SYNC_UNSPLASH_KEY`): `{available}`, a trimmed search result (12 landscape photos, cached 10 minutes), and the download ping Unsplash's guidelines ask for (only `api.unsplash.com/photos/…/download` links). `404` without a key. |
-| `GET /v1/convert`, `POST /v1/convert?to=pdf\|docx\|xlsx\|pptx` | Document conversion with LibreOffice, off by default (`TRELLIS_SYNC_LIBREOFFICE`). `GET` → `{available: false}` or `{available: true, formats: {odt: ["pdf", "docx"], ods: ["pdf", "xlsx"], odp: ["pdf", "pptx"]}, maxBytes}` (the app shows "PDF / Word / PowerPoint via LibreOffice" when it is available). `POST` takes the raw ODF file as the body and answers the converted file (`Content-Disposition: attachment; filename="document.<ext>"`). Needs the `read` scope (it stores nothing); project-limited and capture tokens are refused. `404` when off, `413` too large, `415` not a text / spreadsheet / presentation ODF package (or it declares a DTD), `400` bad target, `422` LibreOffice made nothing, `429` per-token limit, `503` busy, `504` timeout. |
+| `GET /v1/convert`, `POST /v1/convert?to=pdf\|docx\|xlsx\|pptx` | Document conversion with LibreOffice, off by default (`TRELLIS_SYNC_LIBREOFFICE`). `GET` → `{available: false}` or `{available: true, formats: {odt: ["pdf", "docx"], ods: ["pdf", "xlsx"], odp: ["pdf", "pptx"]}, maxBytes}` (the app shows "PDF / Word / PowerPoint via LibreOffice" when it is available). `POST` takes the raw ODF file as the body and answers the converted file (`Content-Disposition: attachment; filename="document.<ext>"`). Needs the `read` scope (it stores nothing); project-limited and capture tokens are refused. `404` when off, `413` too large, `415` not a text / spreadsheet / presentation ODF package (or it declares a DTD, a foreign encoding or an aliased / re-bound namespace prefix), `400` bad target, `422` LibreOffice made nothing, `429` per-token limit, `503` busy, `504` timeout. |
 | `PUT/GET/HEAD/DELETE /v1/attachments/<path>` | Files inside the namespace. Path segments must match `[A-Za-z0-9][A-Za-z0-9._-]*`, so traversal attempts fail with `400`. Size limit applies. |
 | `PUT /v1/attachments/blobs/<sha256>` | Blob store for large attachments (the app uploads files over 5 MB here). The name must be the SHA-256 of the body (`422` otherwise); a blob that exists is not stored again (`200 {dedup:true}`). Per-file limit as above (`413`), per-namespace total `TRELLIS_SYNC_BLOB_QUOTA_BYTES` (default 2 GB, `507`). Read and delete with the ordinary attachment routes. |
 | `GET /v1/events` | Server-Sent Events push channel (server-config tokens): `hello {device, presence}`, `changed {by, at, enc}` when the stored data changed (an upload that changes nothing sends none; `by` is the writing device from the `X-Trellis-Device` header or the snapshot's `deviceId`), `presence` when a device starts or stops tracking. `?device=<id>` names the listening device. Ping comment every 25 s; at most 32 streams per namespace. |
@@ -217,23 +221,56 @@ What the server does for every request (`src/convert.js`):
   text, spreadsheet or presentation document; entries inflated with count, size and ratio caps (zip bombs), no encrypted
   entries, no absolute / `..` / backslash names.
 - **Sanitises it** before LibreOffice sees it (`vendor/odf.js` `clean()`, shared with the app): only `content.xml`,
-  `styles.xml`, `meta.xml` and real pictures are kept; macros (`Basic/`, `Scripts/`), event listeners, embedded objects,
-  forms, DDE links, database fields, linked sections, tables, fonts and templates, formulas and every external `xlink:href`
-  are removed (links in the text keep http(s) / mailto); documents that declare a DTD or entities are refused.
+  `styles.xml`, `meta.xml` and real pictures are kept (`settings.xml` and the old manifest are dropped; a new manifest is
+  written); macros (`Basic/`, `Scripts/`), event listeners, embedded objects, forms, DDE links, database fields, linked
+  sections, tables, fonts and templates, formulas and every external reference are removed: any `*:href`, background,
+  fill, header, bullet and font image, `text:url`, `xml:base`, external cell references, and any attribute carrying a URL
+  or an office scheme (`file:`, `vnd.sun.star.*`, `macro:` …); only pictures inside the package survive, and links in the
+  text keep http(s) / mailto. It works on resolved XML namespaces, not on the prefixes written in the file: documents that
+  bind a known namespace to another prefix (`xmlns:xl="http://www.w3.org/1999/xlink"`), re-bind a standard prefix, use a
+  default namespace or a near-miss of a known namespace URI are refused (`415`), as are DTDs, entities and XML encodings
+  other than UTF-8; namespaces the app doesn't write are stripped.
 - **Runs soffice without a shell**, with fixed file names in a fresh private directory (`input.odt|ods|odp` → `out/`;
   nothing from the request reaches the file system or the command line), an explicit import and export filter, and a fresh
   profile (`-env:UserInstallation`) whose registry disables macros (`DisableMacrosExecution`, `MacroSecurityLevel` 3) and
-  active content, never updates links and never recalculates formulas on load. The environment is minimal (the server's own
-  variables and tokens are not passed on) and points every proxy variable at a closed local port.
+  active content, never updates links, never recalculates formulas on load, trusts no location, and **removes LibreOffice's
+  http, https, WebDAV and CMIS content providers**, so nothing in a document can be fetched from the network (LibreOffice
+  has no setting that stops style, background, fill or header images from loading; `BlockUntrustedRefererLinks` only
+  covers inline images). The environment is minimal (the server's own variables and tokens are not passed on) and points
+  every proxy variable, and LibreOffice's own proxy setting, at a closed local port. Note that none of this covers
+  `file://`: local paths never go through a proxy or a network provider. That is what the sandbox is for.
+- **Sandboxes it** (Linux): see below.
 - **Limits it**: a wall-clock timeout (`TRELLIS_SYNC_CONVERT_TIMEOUT_MS`) after which the whole process group is killed,
   `TRELLIS_SYNC_CONVERT_CONCURRENCY` runs at a time with a bounded queue, and a per-token rate limit.
 - **Cleans up**: the run directory (input, profile, output) is deleted after every run, whatever happened, and stale
   `trellis-convert-*` directories are swept at start-up.
-**Run it in a sandbox.** LibreOffice is a large C++ program parsing documents your users send. The server strips what it
-knows to be active or external, but the real isolation is the operator's: run the sync server (or at least soffice) in a
-container or VM **without network access** (for example a Docker network with `internal: true`, or `--network none` for a
-dedicated converter), as an unprivileged user, with a read-only root file system and a writable temp directory only, and
-keep LibreOffice up to date.
+**The sandbox.** LibreOffice is a large C++ program parsing documents your users send, and the server's checks only remove
+what it knows to be active or external. On Linux the server therefore runs every soffice in a sandbox it detects at
+start-up (`TRELLIS_SYNC_CONVERT_SANDBOX=auto`, the default; it runs `true` inside each candidate and takes the first that
+works):
+- **bubblewrap** (`bwrap`; `apt-get install bubblewrap`, `dnf install bubblewrap`, `apk add bubblewrap`), preferred;
+- **unshare** (util-linux) with a private mount namespace the server builds itself (a tmpfs root, read-only bind mounts,
+  `chroot`), when bubblewrap is missing. It needs user namespaces when the server is not root.
+
+Either way soffice sees an allow-list, not your machine: `/usr`, `/bin`, `/lib*`, `/sbin` and the few `/etc` files fonts and
+the loader need (`/etc/fonts`, `ld.so.cache`, `alternatives`, `libreoffice`, `localtime`), all read-only; the LibreOffice
+installation when it lives elsewhere (`/opt/libreoffice…`), read-only; any `TRELLIS_SYNC_CONVERT_SANDBOX_BIND` paths,
+read-only; an empty `/tmp`, a minimal `/dev` and its own `/proc`; and its run directory, the only writable place. It gets
+**no network** (a new network namespace with only its own loopback) and its own PID namespace (the timeout kills everything
+inside). The server's data directory is never visible: it is outside the allow-list, covered with an empty tmpfs if it
+sits under one of the read-only paths, and nothing inside it is ever bound. The start-up log says which sandbox is in use
+(`document conversion: soffice runs in a bwrap sandbox`). Detection also runs `soffice --version` inside: a LibreOffice that
+needs files outside the allow-list is reported (`LibreOffice does not start inside the … sandbox`) and that sandbox is not
+used; add its paths with `TRELLIS_SYNC_CONVERT_SANDBOX_BIND` (a distribution package or the official `/opt` build works as
+is; a snap or Flatpak does not, as it brings its own confinement).
+
+When no sandbox works (macOS, Windows, a container that forbids namespaces) the server logs a warning at start-up and
+converts without one; set `TRELLIS_SYNC_CONVERT_SANDBOX_REQUIRED=1` to keep conversion off instead. Inside Docker,
+bubblewrap and unshare need namespaces the default seccomp profile may refuse: either run the container with
+`--security-opt seccomp=unconfined` (or a profile that allows `unshare`, `mount` and `clone` with namespace flags) and
+`--cap-add SYS_ADMIN` for unshare as root, or rely on the container itself as the sandbox: no network
+(`--network none`, or a Docker network with `internal: true` for a dedicated converter), an unprivileged user, a
+read-only root file system, and a data volume that is not mounted into the converter. Keep LibreOffice up to date either way.
 ## Publishing to the web (`/p/<slug>`)
 The app can publish one page, one project or saved-filter view, or a project's intake form as a public, read-only web page
 on this server (Share / "Share and publish…" in the app; Settings → "Published to the web" lists them).
@@ -550,4 +587,4 @@ To restore, stop the server, unpack the archive into the volume and start it aga
 
 ## Security
 
-The threat model, every mitigation with its file and the known residual risks are in [docs/SECURITY-MODEL.md](../docs/SECURITY-MODEL.md); how to report a vulnerability is in [SECURITY.md](../SECURITY.md). Token and secret-address creation and revocation are logged to `DATA_DIR/_audit.log` (JSON lines, ids and labels only, never a secret). Capture-only tokens add plain Inbox tasks: their text is not read as quick-add, so they can't create projects or set tags, contexts, priority or dates.
+The threat model, every mitigation with its file and the known residual risks are in [docs/SECURITY-MODEL.md](../docs/SECURITY-MODEL.md); how to report a vulnerability is in [SECURITY.md](../SECURITY.md). Token and secret-address creation and revocation are logged to `DATA_DIR/_audit.log` (JSON lines, ids and labels only, never a secret; rotated past `TRELLIS_SYNC_AUDIT_MAX_BYTES`, keeping `TRELLIS_SYNC_AUDIT_KEEP` older files). Capture-only tokens add plain Inbox tasks: their text is not read as quick-add, so they can't create projects or set tags, contexts, priority or dates.
