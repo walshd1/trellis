@@ -22,7 +22,7 @@
 const AppflowyPages = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};
   const IT = (k, fb, v) => (typeof LX === "function" ? LX("afp." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
-  const W = window.AFP = { saved: [], test: {}, editors: new Map(), moreItems: [], pageExtras: [], importers: [] }; // importers: [{match(file) → bool | Promise<bool>, run(file, parentId) → {pages, projects}} | {prepZip(entries) → entries}] (js/docs-io.js) // moreItems: (page, btn) => html for the More dialog; pageExtras: page => html after the backlinks (js/docs-*.js)
+  const W = window.AFP = { saved: [], test: {}, editors: new Map(), moreItems: [], pageExtras: [], headExtras: [], importers: [] }; // headExtras: (record, coll "pages" | "tasks") => html under the title of a page or task page (js/objects.js: type and properties) // importers: [{match(file) → bool | Promise<bool>, run(file, parentId) → {pages, projects}} | {prepZip(entries) → entries}] (js/docs-io.js) // moreItems: (page, btn) => html for the More dialog; pageExtras: page => html after the backlinks (js/docs-*.js)
   const $q = (s, r) => (r || document).querySelector(s);
   const $qa = (s, r) => [...(r || document).querySelectorAll(s)];
   const DEF = "default";
@@ -347,7 +347,9 @@ const AppflowyPages = (() => {
       + tb("afp-full", "afpwide", IT("fullWidth", "Full width"), p.full)
       + (p.deletedAt ? "" : tb("afp-lock", "lock", p.locked ? IT("locked", "Locked") : IT("lock", "Lock page"), p.locked))
       + (locked ? "" : tb("afp-sub", "plus", IT("addSub", "Add a sub-page"), false) + tb("afp-view", "table", IT("insView", "Linked view"), false) + tb("afp-link", "link", IT("linkPage", "Link to page"), false) + tb("afp-toc", "afpout", IT("outline", "Outline"), false))
-      + tb("afp-more", "dots", IT("more", "More"), false, `aria-haspopup="dialog"`) + `</div></div>`;
+      + tb("afp-more", "dots", IT("more", "More"), false, `aria-haspopup="dialog"`) + `</div>`;
+    W.headExtras.forEach(f => { try { h += f(p, "pages") || ""; } catch (e) { console.error(e); } });
+    h += `</div>`;
     h += docBodyHTML(key);
     const kids = children(p.id);
     if (kids.length) h += `<section class="afp-kids"><h3>${esc(IT("subPages", "Sub-pages"))}</h3>${kids.map(k => `<button type="button" class="afp-kid" data-act="nav" data-route="page-${esc(k.id)}">${navIcon(k)}<span>${esc(titleOf(k))}</span></button>`).join("")}</section>`;
@@ -363,6 +365,7 @@ const AppflowyPages = (() => {
       + `<button type="button" class="btn sm ${t.pageFav ? "on" : ""}" data-act="afp-tfav" data-id="${esc(t.id)}" aria-pressed="${!!t.pageFav}">${ic("star")}<span>${esc(IT("fav", "Favourite"))}</span></button>`
       + `<button type="button" class="btn sm" data-act="open" data-id="${esc(t.id)}">${ic("edit")}<span>${esc(IT("details", "Task details"))}</span></button><button type="button" class="btn sm" data-act="xo-open-task" data-id="${esc(t.id)}">${ic("archive")}<span>${esc(LX("xo.export", "Export…"))}</span></button></div>`
       + `<div class="afp-taskline"><button type="button" class="afp-check ${isOpen(t) ? "" : "on"}" data-act="toggle" data-id="${esc(t.id)}" aria-label="${esc(IT("doneAria", "Done"))}" aria-pressed="${!isOpen(t)}">${ic("done")}</button><textarea class="afp-title" rows="1" data-afp-ttitle="${esc(t.id)}" aria-label="${esc(IT("taskTitle", "Task name"))}" maxlength="500">${esc(t.title || "")}</textarea></div><div class="afp-chips">${chips}</div></div>`;
+    W.headExtras.forEach(f => { try { h += f(t, "tasks") || ""; } catch (e) { console.error(e); } });
     h += docBodyHTML(key);
     return h + `</article>`;
   }
@@ -1013,7 +1016,7 @@ const AppflowyPages = (() => {
     body.afp-printing,body.afp-printing #view{background:#fff!important;color:#000!important}body.afp-printing .app{display:block}body.afp-printing #view{margin:0!important;max-width:none!important}body.afp-printing .afp-embed-b{max-height:none;overflow:visible}}
   `);
 
-  const api = { pages, get, create, update, trash, restore, purge, move, moveWs, duplicate, segments, joinSegs, headingsOf, backlinks, turnIntoSubpage, importMarkdown, importNotion, pageMd, search: pageHits, titleOf, children };
+  const api = { pages, get, create, update, trash, restore, purge, move, moveWs, duplicate, segments, joinSegs, headingsOf, backlinks, turnIntoSubpage, importMarkdown, importNotion, pageMd, search: pageHits, titleOf, children, iconHTML, coverCSS };
   Object.assign(W, api);
   return api;
 })();
