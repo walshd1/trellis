@@ -74,6 +74,9 @@
   }
   /** Every period key from the one holding `from` to the one holding `to` (at most `max`, the latest kept). */
   function periods(/** @type {number} */ from, /** @type {number} */ to, /** @type {string} */ period, /** @type {number} */ weekStart, max = 400) {
+    // start no earlier than `max` periods before `to`: data reaching back to 1970 (a bad entry date) shows the recent
+    // periods, not the 1970s ones the walk below used to stop at (red team R11, info)
+    const DAYS = { year: 366, month: 31, week: 7 }; from = Math.max(from, to - ((/** @type {any} */ (DAYS))[period] || 1) * 86400000 * (max + 1));
     const out = []; let k = periodKey(from, period, weekStart); const last = periodKey(to, period, weekStart);
     for (let i = 0; i < 5000 && k <= last; i++) { out.push(k); k = nextPeriod(k, period); }
     return out.slice(-max);

@@ -16,8 +16,9 @@
  *     recur / until / mask / imask / parent → ONE task per series: the pending child with the lowest imask carries the
  *     template's rule (until ends the series); the template and the other children are not imported as tasks ·
  *     UDAs (any other key) → properties of the task's project, type inferred (number, date, select of the values seen,
- *     text); loose tasks keep them only in ext.raw · every original record is kept in ext.raw ({task, template, history}),
- *     so nothing is lost and an export writes the unknown keys back. urgency and id are computed and dropped.
+ *     text); loose tasks keep them only in ext.raw · every original record is kept in ext.raw ({task, template, history};
+ *     capped at 32 KB of JSON per task, past which only the standard fields, or the uuid alone, are kept: truncated: true),
+ *     so nothing below the cap is lost and an export writes the unknown keys back. urgency and id are computed and dropped.
  *   toExport(tasks, projects) → [record]: Taskwarrior 3 JSON (round trip of an imported file keeps uuids, raw keys, the
  *     template and generated children; native tasks get stable uuids derived from their ids).
  *   parseIds(spec) → [n] | null: short working-set numbers "#12", "12-15", "12,14" (at most 500).

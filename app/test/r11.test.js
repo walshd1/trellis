@@ -85,4 +85,16 @@ ok("R11U-07 urgency inherit over a 20,000-task blocking chain: no stack overflow
   assert.ok(g.a === g.d && g.b === g.d && g.c === g.d && g.e === g.d, JSON.stringify(g));
 });
 
+ok("R11U-08 (info) history / burndown with an entry date in 1970 show the recent periods, not the 1970s", () => {
+  const B = require("../lib/twb.js");
+  const now = new Date(2026, 10, 21, 12).getTime(), day = 86400000;
+  const items = [{ created: 1000 }, { created: now - 2 * day, completed: now - day }];
+  const h = B.history(items, "day", { now });
+  assert.strictEqual(h[h.length - 1].key, "2026-11-21"); assert.ok(h.length <= 400 && h[0].key > "2025");
+  assert.strictEqual(h.reduce((a, r) => a + r.completed, 0), 1);
+  const b = B.burndown(items, "day", { now });
+  assert.strictEqual(b[b.length - 1].key, "2026-11-21"); assert.ok(b[0].key > "2025"); assert.strictEqual(b[b.length - 1].done, 1);
+  assert.strictEqual(B.history(items, "year", { now })[0].key, "1970", "a coarse period still reaches back when it fits");
+});
+
 console.log(`# ${n} r11 checks passed`);

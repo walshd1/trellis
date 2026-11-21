@@ -289,3 +289,12 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   workspace too (a match elsewhere imports as a new task). Account syncs that match by an external id across workspaces
   (Jira, GitHub / GitLab / Microsoft sources, the Obsidian vault's deletions) consider a space's record only when this
   member created it (`TrellisSpaces.ownRec`), so no other member can plant a match.
+- R11-04: the server's before-write hook runs for API-token snapshot uploads and delta pushes and for MCP's
+  `trellis_put_data`, over the tasks the write adds or changes, 50 per call; more than 500 changes in one write are
+  refused (413). The app's own full-token sync is exempt, as the server README states.
+- R11-05: the undo journal is per workspace/space; a purge removes the record from every journal; a restore clears them.
+- R11-06: the Taskwarrior importer drops `__proto__` / `constructor` / `prototype` keys, uses prototype-free lookup tables
+  and `Object.hasOwn`, refuses impossible dates (no roll-over), and any importer failure is an error in the preview.
+  `ext.raw` is capped at 32 KB of JSON per task (standard fields, else the uuid, kept; marked `truncated`).
+- R11-07: urgency inheritance is iterative (strongly connected components), so a 20,000-task blocking chain works.
+- History and burndown start at most 400 periods back, so a 1970 entry date no longer hides the recent periods.
