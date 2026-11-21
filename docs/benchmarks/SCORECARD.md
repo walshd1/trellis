@@ -29,6 +29,14 @@ Dips: AppFlowy and the Zettelkasten checklist gained new rows that are gaps (App
 
 Round 3 tested shared spaces end to end with three browser contexts against real servers. All round-2 bugs confirmed fixed. New bugs: Plane 8 (two High: space content publishable by editors through the personal server; an open editor overwriting merged remote edits), AFFiNE 6, Anytype 3; fixes in progress. Round-3 reports replace the round-2 ones in this folder when the fixes land.
 
+## Taskwarrior (added 2026-11-21; round 1 at `8c20f36`)
+
+| Tool | Rows | Round 1 | Incl. partial | Report |
+|---|---|---|---|---|
+| Taskwarrior 3 (with taskwarrior-tui, Timewarrior, Bugwarrior) | 205 | **58.9%** | 71.3% | [FULL-TASKWARRIOR](FULL-TASKWARRIOR.md) |
+
+Round 1 found 4 bugs (`NOT x` search, `/done` without a completion time, day-first slash dates, "Blocked by" not blocking) and ranked 15 gaps; urgency, the date vocabulary, virtual tags and Taskwarrior import were the weakest areas. Wave A fixed the bugs and built the importer / exporter, the date words, the filter modifiers and virtual tags, searchable comments, repeat synonyms and occurrences ahead, the expiry date and short ids; if the next audit confirms its row claims (appendix of the report) coverage would be 74.8% / 82.4%. Wave B (urgency, global properties, undo, hooks, filter contexts, history, report options, colour rules) is separate.
+
 ### Round 2 (kept for reference)
 
 

@@ -365,3 +365,64 @@ Smaller gaps, not ranked: xor and `!( … )` with field conditions (rows 45–46
 | BW | Bugwarrior services and behaviour (product knowledge) |
 
 Files: runner `run.js`, results `results.json`, fixture `tw-export.json`, generator `gen.py`, extra probe `probe-log.js`, fetched man pages in `src/` — all in `scratchpad/fullbench/taskwarrior/`.
+
+## Appendix: Round-1 fixes (added by the builders, wave A)
+
+The report above is the auditor's round-1 text, unedited. These fixes landed afterwards on `feat/sync-and-native`
+(wave A: import, dates, query, bugs; a parallel wave B covers urgency, global properties, undo, hooks, filter contexts,
+history and burndown, custom report options and colour rules). Each bug fix has a regression test that failed before the
+fix. Statuses below are the builders' claims; the next audit decides. Test ids: `TWA-xx` in `app/test/taskwarrior.test.js`,
+`TWS-xx` in `app/test/taskwarrior.smoke.js`; probe ids are the audit's `run.js`.
+
+### Bugs
+
+| Bug | Fix | Tests |
+|---|---|---|
+| 1 `NOT x` finds no tasks | `Filter.compile` / `Filter.search` (search box, saved filters, smart views) turn a bare upper-case `NOT` before a term into the dialect's negation (`-` or `!`); Vikunja `not in` and quoted text are untouched. | TWA-01, TWA-02, TWS-02; probes BUG-NOT-search, F-not-word |
+| 2 Quick add `/done` leaves `completedAt` null | `createTask` stamps `completedAt` (and the day's count) for every task created already done (quick add, log, imports), unless the caller passes `completedAt: null` on purpose. | TWS-01; probe CMD-log |
+| 3 Numeric slash dates always day-first | Settings → Date format first (`mdy` month-first, `dmy` / `dmon` day-first), then the locale (US-style regions month-first). Ambiguity rule: the preferred order wins when both readings are dates; when only one is (11/19/2026), that one is used. | TWA-03, TWA-04 |
+| 4 "Blocked by" does not block | `Engine.laterMap` carries `.blocked` (tasks with an open direct blocker); `isAvailable`, Focus, Later today and the Today view leave them out (a starred blocked task waits in Focus's queued list). A done, archived or trashed blocker unblocks. Cycles: only direct blockers count and nothing walks chains, so a cycle cannot loop; both tasks stay blocked until one is completed or unlinked. Filter words `blocked` / `unblocked` / `blocking`, a Blocked view (sidebar, More) listing each task with the tasks it waits on, and a "Now available: …" toast. | TWA-05, TWA-06, TWA-07, TWS-03; probes DEP-ready-excludes-blocked, DEP-filter-blocked |
+
+### Rows
+
+| # | Feature | Was | Now (claim) | Evidence |
+|---|---|---|---|---|
+| 8 | until: task expires | Missing | Present | Drawer "Expires" date (`task.expires`); the hourly sweep moves an expired open task to the Trash, or archives it (Settings → Data → Taskwarrior), with Undo; on a repeating task it ends the series. TWS-07 |
+| 13 | Blocked tasks drop out of ready lists | Missing | Present | TWA-05, TWS-03 |
+| 17 | Short working-set ids | Partial | Present | Settings → Data → Taskwarrior → Short task numbers: every list numbers its rows 1, 2, 3… when it opens; Quick Open `#12` opens, `12-15` selects for bulk actions; filters take `#12`, `12-15`, `#3,#7`. TWA-17, TWS-06 |
+| 19 | Unknown attributes kept | Missing | Partial | Import keeps every Taskwarrior record (unknown keys included) in `ext.raw` and the export writes them back (TWA-15, TWS-05); the plug-in API still rejects unknown fields. |
+| 32 | Bare words search annotations | Partial | Present | Word and phrase searches read comment text (all dialects and the wave-11 language). TWA-13, TWS-09; probe ANN-search |
+| 42 | Modifiers on any attribute | Partial | Present | `attr.mod:value` for description, notes, project, tags, priority, status, uuid and the dates due, scheduled, wait, until, entry, modified, end, review; modifiers before/under/below, after/over/above, by, is/equals, not/isnt, has/contains, hasnt, startswith/left, endswith/right, word, noword, none, any. TWA-10, TWA-11 |
+| 49 | ID and ID ranges as filters | Partial | Present | Short-id ranges and lists (`1-5`, `#1-5,#8`) beside `id:`. TWA-17, TWS-06 |
+| 51 | Named dates in filters | Partial | Present | `due.before:eom`, `due:<=eow`, `dueDate < eom+2d`, `wait.after:now`. TWA-10 |
+| 54 | +ACTIVE | Partial | Present | The time-tracked task. TWA-12 |
+| 55 | +ANNOTATED | Missing | Present | Also the words `annotated`, `has:comments`. TWA-12 |
+| 56 | +BLOCKED / +UNBLOCKED | Missing | Present | TWA-07 |
+| 57 | +BLOCKING | Missing | Present | TWA-07 |
+| 60 | +WEEK / +MONTH / +QUARTER / +YEAR | Partial | Present | Due in the current period (weeks follow weekStart). TWA-12 |
+| 63 | +READY | Partial | Present | Next action, not blocked, start passed, no later planned day. TWA-05, TWA-12 |
+| 64 | +SCHEDULED / +WAITING / +UNTIL | Partial | Present | Planned date / start (defer) still ahead / an expiry date. TWA-12 |
+| 69 | ISO-8601 dates with Z or an offset | Partial | Present | Moved to local time; the compact export form `20261118T170000Z` too. TWA-08; probe D-iso |
+| 70 | now / yesterday | Partial | Present | TWA-08; probe D-basic |
+| 73 | Durations as offsets | Partial | Present | `3wks`, `1day`, `9hrs`, `2d`, `30min`, `1qtr`, `P1W`, `PT9H` in date fields and filters, and after due/by/on in quick add. TWA-08, TWA-09; probe D-relative |
+| 74 | sow / soww / som / soq / soy | Missing | Present | TWA-08; probe D-sow-eoy |
+| 75 | eow / eoww / eom / eoq / eoy / eod | Partial | Present | TWA-08 |
+| 76 | later / someday | Different by design | Present | `later` / `someday` = 9999-12-30 in date fields and filters (the Someday status stays). TWA-08; probe D-later-someday |
+| 77 | Named holidays | Missing | Present | easter, goodfriday, eastermonday, ascension, pentecost, midsommar, midsommarafton, juhannus (the next one). TWA-08; probe D-holidays |
+| 78 | Date arithmetic in input | Partial | Present | `eom+2d`, `fri-1d`, `now+9hrs`, `due-3d` (with a base due) in quick add, date fields and filters. TWA-08, TWA-09, TWS-10 |
+| 85 | Repeat word synonyms | Partial | Present | biweekly, fortnight(ly), quarterly, every quarter, semiannual(ly), annual, biannual / biyearly (every two years, as task(1) documents), hourly, weekdays, every N fortnights / quarters. TWA-16, TWA-18; probe R-tw-synonyms |
+| 88 | recurrence.limit: instances ahead | Partial | Present | Drawer "Occurrences ahead" (0–10) on a repeating task keeps that many future occurrences as real tasks; completing one early tops the list up. Off by default, so the audit's probe R-limit-ahead (a default series) still reads 1. TWS-08 |
+| 113 | log: add an already-completed task | Partial | Present | Bug 2. TWS-01; probe CMD-log |
+| 129 | ready report | Partial | Present | Next excludes blocked tasks. TWA-05 |
+| 130 | blocked / unblocked / blocking reports | Missing | Present | Blocked view; filter words and virtual tags for the others. TWS-03, TWA-07 |
+| 152 | Annotations under the description | Missing | Present | Settings → Data → Taskwarrior → Show comments under task titles (newest three, with dates, in every list). TWS-09 |
+| 168 | Import a Taskwarrior JSON export | Missing | Present | Settings → Data → More importers → Taskwarrior (also Settings → Data → Taskwarrior): a JSON array or one task per line; `IOX.detectJSON` returns `taskwarrior`; preview, apply, undo as for other importers. Mapping as in the spec above: nested projects, tags, priority, due / scheduled / wait / until, entry / modified / end, statuses (deleted → Trash, wait in 9999 → Someday), depends → Blocked by, annotations → comments with their times, one repeating task per series (the pending child with the lowest imask carries the template's rule; until ends the series), UDAs → typed project properties. TWA-14, TWA-15, TWS-04; probe IMP-tw-json (the audit's copy hard-codes a fail; the re-run checks detection and the plan) |
+| 169 | Lossless round trip | Missing | Present | Settings → Data → Taskwarrior → Export Taskwarrior JSON: importing the fixture and exporting it gives back every record with the same fields (urgency, id and modified excepted: computed / touched), including the template, the generated children, mask / imask / parent, the UDA and seconds. TWS-05; probe IMP-tw-date (the CSV mapper reads compact dates, TWA-19) |
+| 170 | Re-import updates by UUID | Partial | Present | A Taskwarrior re-import defaults to "Update them from the file". TWS-04 |
+| 181 | gc: renumber ids | Partial | Present | Short ids renumber whenever a list opens. TWS-06 |
+
+Rows 46 (xor), 45 (`!( … )` with field conditions), 65 (+TEMPLATE / +INSTANCE), 67 (+ORPHAN), the urgency group and the other wave-B
+areas are unchanged. Probe re-run on a mirror of the wave-A tree: 45 / 64 before, 59 / 64 after (still failing: R-limit-ahead —
+option off by default, F-not-paren, F-xor, UNDO-multi — wave B, and IMP-tw-json only in the audit's unmodified copy).
+If every claim above is confirmed: Present 151, Partial 31, Missing 17, Different by design 3, N/A 3 → coverage 151 ÷ 202 =
+74.8%, 82.4% including partial.
