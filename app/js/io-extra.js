@@ -863,8 +863,73 @@ if (typeof module !== "undefined") module.exports = IOX;
     });
     return map;
   }
+  /* Applying a plan (Taskwarrior round-2 bug 11: 5,000 tasks blocked the page for 15–33 s). The steps are a generator that
+     yields between slices; each slice runs inside one coalescing Store.batch (a task saved several times in it is one op
+     for the CRDT clocks, storage, sync and the journal) with the undo journal quiet: the import is one journal action,
+     added at the end, whose undo is undoImport. applyPlan runs every step at once; applyPlanAsync runs slice by slice,
+     yielding to the page in between, with progress and cancel (a cancelled import is undone: nothing half-applied stays).
+     Every write still goes through Store.put, so the interceptors (roleGuard in a space, before-hooks) see each record. */
   function applyPlan(plan, opts = {}) {
-    const rec = { tasks: [], projects: [], areas: [], sections: [], updated: [], skipped: 0, trashed: 0, elsewhere: 0, src: opts.src || "" };
+    const rec = newRec(opts); const it = applyGen(plan, opts, rec, () => 1);
+    quiet(() => Store.batch(() => { while (!it.next().done); }, { coalesce: true }));
+    journal(rec, opts);
+    return rec;
+  }
+  const BIG = 2000; // tasks: an import this large moves a localStorage library to IndexedDB first
+  const newRec = opts => ({ tasks: [], projects: [], areas: [], sections: [], updated: [], skipped: 0, trashed: 0, elsewhere: 0, src: opts.src || "" });
+  const twjOk = () => typeof TWJ !== "undefined" && !!TWJ && typeof TWJ.quiet === "function";
+  const quiet = fn => (twjOk() ? TWJ.quiet(fn) : fn());
+  /** One undo-journal action for the whole import (Ctrl+Z, Undo history); this session its undo is undoImport. */
+  function journal(rec, opts) {
+    if (!twjOk() || opts.journal === false || (!rec.tasks.length && !rec.updated.length && !rec.projects.length)) return;
+    const ops = rec.projects.map(id => ({ coll: "projects", id, kind: "add", title: (S.projects[id] || {}).name || "" })).concat(rec.tasks.map(id => ({ coll: "tasks", id, kind: "add", title: (S.tasks[id] || {}).title || "" })),
+      rec.updated.map(o => ({ coll: "tasks", id: o.id, kind: "mod", fields: {}, title: o.title || "" }))); // (an update is put back by this session's undo only)
+    rec.journalId = TWJ.action({ label: IT("jLabel", "Imported {count, plural, one {# task} other {# tasks}} from {src}", { count: rec.tasks.length + rec.updated.length, src: rec.src || "" }), ops, undo: () => undoImport(rec) });
+  }
+  /** Hold the redraws the writes ask for while an import runs slice by slice (each one redrew every list and the sidebar
+   * over the growing library between slices); the release draws once. */
+  function holdRenders() {
+    const orig = window.scheduleRender; if (typeof orig !== "function") return () => {};
+    let want = false; const held = () => { want = true; }; window.scheduleRender = held;
+    return () => { if (window.scheduleRender === held) window.scheduleRender = orig; if (want) orig(); };
+  }
+  /** Yield to the page: a macrotask that fake timers and background-tab timer throttling don't hold back. */
+  const yieldNow = () => new Promise(r => { const ch = new MessageChannel(); ch.port1.onmessage = () => { ch.port1.close(); r(); }; ch.port2.postMessage(0); });
+  /**
+   * Apply a plan slice by slice, each slice sized to about o.budgetMs of main-thread time (listeners included).
+   * o.onProgress({done, total}) after each slice; o.signal.aborted stops it: what was applied is undone and the result
+   * has cancelled: true. Resolves with the import record.
+   * @param {any} plan @param {any} [opts]
+   * @param {{onProgress?: (p: {done: number, total: number}) => void, signal?: {aborted: boolean}, budgetMs?: number}} [o]
+   */
+  async function applyPlanAsync(plan, opts = {}, o = {}) {
+    const rec = newRec(opts); const budget = o.budgetMs || W.budgetMs || 40; let size = 40, left = 0, done = 0; W.slices = [];
+    // a large import into a library still kept as one localStorage blob: move it to IndexedDB first, while it is small
+    // (the blob is rewritten whole after each write, and outgrowing it later copies the whole library in one task)
+    const st = typeof TrellisStorage !== "undefined" ? TrellisStorage.current : null;
+    if (plan.tasks.length >= BIG && st && st.where && st.where() === "localStorage" && st._moveToIdb) { try { await st._moveToIdb(); } catch (e) { /* stays in the blob */ } }
+    const total = plan.tasks.length * 2 + 1;
+    const it = applyGen(plan, opts, rec, () => --left, n => { done += n; });
+    W.applying = { rec, done: 0, total }; const release = holdRenders();
+    try {
+      for (;;) {
+        if (o.signal && o.signal.aborted) { await undoImportAsync(rec, o.budgetMs); rec.cancelled = true; return rec; }
+        const t0 = performance.now(); let fin = false; left = size;
+        quiet(() => Store.batch(() => { fin = !!it.next().done; }, { coalesce: true }));
+        const dt = performance.now() - t0; W.slices.push([Math.round(t0), Math.round(dt)]); // the next slice is sized from this one's time
+        size = Math.max(5, Math.min(2000, Math.round(size * Math.min(2, Math.max(0.25, budget / Math.max(1, dt))))));
+        W.applying.done = Math.min(done, total);
+        if (o.onProgress) try { o.onProgress({ done: Math.min(done, total), total }); } catch (e) { /* the dialog is gone */ }
+        if (fin) break;
+        await yieldNow();
+      }
+    } finally { W.applying = null; release(); }
+    journal(rec, opts);
+    return rec;
+  }
+  /** The apply steps. more(): > 0 while the slice has room (≤ 0: yield). tick(n): n units done (projects 1, each task 1,
+   * then each task's links 1). */
+  function* applyGen(plan, opts, rec, more, tick = n => {}) {
     const reuse = projectReuse(plan); const pId = {}, sId = {}, tId = {};
     const idx = extIndex(); const done = new Set(); let guard = 0;
     while (done.size < plan.projects.length && guard++ < 20) plan.projects.forEach(pp => {
@@ -882,7 +947,8 @@ if (typeof module !== "undefined") module.exports = IOX;
         sId[s.key] = ex.id;
       });
     });
-    plan.tasks.forEach(pt => {
+    tick(1); if (more() <= 0) yield;
+    const one = pt => {
       const m = matchFor(pt, idx); const ex = m.ex;
       if (m.kind === "elsewhere") { rec.skipped++; rec.elsewhere++; return; } // never touched, never copied
       if (m.kind === "trashed") { rec.skipped++; rec.trashed++; return; } // trashed in Trellis (or deleted in the file): stays trashed
@@ -906,14 +972,31 @@ if (typeof module !== "undefined") module.exports = IOX;
       f.projectId = pId[pt.projectKey] || null; f.sectionId = sId[pt.sectionKey] || null; f.areaId = null;
       if (!f.status) f.status = f.projectId ? "next" : "inbox";
       f.importBatch = opts.batch || null;
-      const t = createTask(f); tId[pt.key] = t.id; rec.tasks.push(t.id);
-    });
-    plan.tasks.forEach(pt => {
-      if (!pt.parentKey || !tId[pt.parentKey] || !tId[pt.key] || !rec.tasks.includes(tId[pt.key])) return;
-      const child = S.tasks[tId[pt.key]]; if ((child.relations || []).some(r => r.kind === "parenttask")) return;
+      const t = createTask(f); tId[pt.key] = t.id; rec.tasks.push(t.id); made.add(t.id);
+    };
+    const made = new Set(); // rec.tasks as a set (a scan per subtask was quadratic)
+    // importer-specific links (Taskwarrior depends, properties: js/taskwarrior-a.js). When the importer lists its keys
+    // (af.keys) and what each waits for (af.waits: the plan keys of the tasks it links to), a task's links are made in the
+    // same slice as the task once those exist, so the task is written once; the others (links forward) at the end.
+    const af = plan.afterApply; const keys = af && typeof af.keys === "function" ? af.keys() : null;
+    const linkKeys = keys ? new Set(keys) : null; const seen = new Set(); const later = [];
+    for (const pt of plan.tasks) {
+      one(pt); seen.add(pt.key); tick(1);
+      if (linkKeys && linkKeys.has(pt.key)) {
+        const w = typeof af.waits === "function" ? af.waits(pt.key) : null;
+        if (w && w.every(k => seen.has(k))) { af(rec, tId, [pt.key]); tick(1); linkKeys.delete(pt.key); } else later.push(pt.key);
+      }
+      if (more() <= 0) yield;
+    }
+    for (const pt of plan.tasks) {
+      if (!pt.parentKey || !tId[pt.parentKey] || !tId[pt.key] || !made.has(tId[pt.key])) continue;
+      const child = S.tasks[tId[pt.key]]; if ((child.relations || []).some(r => r.kind === "parenttask")) continue;
       relateTasks(tId[pt.parentKey], tId[pt.key], "subtask");
-    });
-    if (plan.afterApply) plan.afterApply(rec, tId); // importer-specific links (Taskwarrior depends, properties: js/taskwarrior-a.js)
+    }
+    if (af && !keys) af(rec, tId);
+    for (const k of later) { af(rec, tId, [k]); tick(1); linkKeys.delete(k); if (more() <= 0) yield; }
+    if (linkKeys && linkKeys.size) af(rec, tId, [...linkKeys]); // keys of no task in the plan
+    tick(Math.max(0, plan.tasks.length - (keys ? keys.length : 0)));
     // Saved filters (Vikunja filters.json): added unless a filter with the same name exists.
     rec.filters = [];
     (plan.filters || []).forEach(x => { if ((S.settings.filters || []).some(f => sameName(f.name, x.name))) return; const f = { id: newId(), name: x.name, query: x.query }; if (x.favorite) f.favorite = true; S.settings.filters = (S.settings.filters || []).concat([f]); rec.filters.push(f.id); });
@@ -935,16 +1018,37 @@ if (typeof module !== "undefined") module.exports = IOX;
     }
     return rec;
   }
+  /** Undo an import: purge the tasks it added, put back the tasks it updated, drop its new sections, filters and projects.
+   * One coalescing batch, journal quiet; the import's own journal action is dropped. */
   function undoImport(rec) {
     if (!rec) return;
-    rec.tasks.forEach(id => { if (S.tasks[id]) purgeTask(id); });
-    rec.updated.forEach(old => { Store.place("tasks", old); saveTask(old); });
-    rec.sections.forEach(({ pid, sid }) => { const p = S.projects[pid]; if (p && !Object.values(S.tasks).some(t => t.sectionId === sid && !t.deletedAt)) { p.sections = (p.sections || []).filter(s => s.id !== sid); saveProject(p); } });
-    if ((rec.filters || []).length) { S.settings.filters = (S.settings.filters || []).filter(f => !rec.filters.includes(f.id)); saveSettings(); }
-    rec.projects.slice().reverse().forEach(id => { const p = S.projects[id]; if (p && !Object.values(S.tasks).some(t => t.projectId === id && !t.deletedAt)) { delete S.projects[id]; persistProject(p, true); } });
+    const it = undoGen(rec, () => 1);
+    quiet(() => Store.batch(() => { while (!it.next().done); }, { coalesce: true }));
     scheduleRender();
   }
-  W.applyPlan = applyPlan; W.undoImport = undoImport; W.parseKind = parseKind;
+  /** The same, slice by slice (a cancelled import). */
+  async function undoImportAsync(rec, budgetMs) {
+    if (!rec) return; let left = 0, size = 100; const budget = budgetMs || 40;
+    const it = undoGen(rec, () => --left);
+    for (;;) {
+      const t0 = performance.now(); let fin = false; left = size;
+      quiet(() => Store.batch(() => { fin = !!it.next().done; }, { coalesce: true }));
+      size = Math.max(10, Math.min(2000, Math.round(size * Math.min(2, Math.max(0.25, budget / Math.max(1, performance.now() - t0))))));
+      if (fin) break;
+      await yieldNow();
+    }
+    scheduleRender();
+  }
+  function* undoGen(rec, more) {
+    if (rec.journalId && twjOk() && TWJ.forget) TWJ.forget(rec.journalId);
+    for (const id of rec.tasks) { if (S.tasks[id]) purgeTask(id); if (more() <= 0) yield; }
+    for (const old of rec.updated) { Store.place("tasks", old); saveTask(old); if (more() <= 0) yield; }
+    const live = Object.values(S.tasks).filter(t => !t.deletedAt); const usedS = new Set(live.map(t => t.sectionId)), usedP = new Set(live.map(t => t.projectId));
+    rec.sections.forEach(({ pid, sid }) => { const p = S.projects[pid]; if (p && !usedS.has(sid)) { p.sections = (p.sections || []).filter(s => s.id !== sid); saveProject(p); } });
+    if ((rec.filters || []).length) { S.settings.filters = (S.settings.filters || []).filter(f => !rec.filters.includes(f.id)); saveSettings(); }
+    rec.projects.slice().reverse().forEach(id => { const p = S.projects[id]; if (p && !usedP.has(id)) { delete S.projects[id]; persistProject(p, true); } });
+  }
+  W.applyPlan = applyPlan; W.applyPlanAsync = applyPlanAsync; W.undoImport = undoImport; W.undoImportAsync = undoImportAsync; W.parseKind = parseKind;
   W.preview = () => preview(); // js/wave5-big.js: sign-in importers (Trello, Microsoft To Do) reuse the preview
 
   /* ---------- importers: preview modal ---------- */
@@ -992,11 +1096,32 @@ if (typeof module !== "undefined") module.exports = IOX;
   KINDS.forEach(k => { ACT["io-import-" + k] = el => { el.dataset.kind = k; return onFile(el); }; });
   ACT["io-obs-opt"] = el => { const pd = W.pending; if (!pd) return; pd.opts[el.dataset.k] = el.value.trim(); pd.plan = parseKind(pd.kind, pd.files, pd.opts); preview(); };
   ACT["io-dupes"] = el => { if (!W.pending) return; W.pending.update = el.dataset.v === "update"; preview(); };
+  /* Confirm: the plan is applied slice by slice (applyPlanAsync) while the dialog shows progress and a Cancel button; a
+     cancelled import is undone before the dialog says so. W.lastRun: the running import's promise (tests). */
   ACT["io-apply"] = () => {
-    const pd = W.pending; if (!pd || pd.plan.error) return; W.pending = null;
+    const pd = W.pending; if (!pd || pd.plan.error || W.abort) return; W.pending = null;
     if (typeof recoverySnapshot === "function") recoverySnapshot("Before import");
-    const src = pd.plan.src || SRC[pd.kind];
-    const rec = applyPlan(pd.plan, { update: pd.update, src, batch: newId(), zip: ((pd.files || []).find(f => f.zipSrc) || {}).zipSrc || null }); W.last = rec;
+    const src = pd.plan.src || SRC[pd.kind]; const signal = { aborted: false }; W.abort = signal;
+    const total = pd.plan.tasks.length;
+    openModal(`<h2>${esc(IT("rTitleRun", "Importing from {src}", { src }))}</h2><p class="sub" id="io-prog-t" role="status" aria-live="polite">${esc(IT("progress", "{done} of {total} tasks", { done: 0, total }))}</p><progress id="io-prog" class="io-prog" max="1000" value="0" aria-labelledby="io-prog-t"></progress>
+      <div class="row-btns"><button type="button" class="btn" data-act="io-cancel">${esc(IT("cancel", "Cancel"))}</button></div>`);
+    const onProgress = ({ done, total: units }) => {
+      const bar = document.getElementById("io-prog"), txt = document.getElementById("io-prog-t"); if (!bar || !txt || signal.aborted) return;
+      bar.value = Math.round((done / units) * 1000); txt.textContent = IT("progress", "{done} of {total} tasks", { done: Math.min(total, Math.round((done / units) * total)), total });
+    };
+    const fail = e => { console.error(e); openModal(`<h2>${esc(IT("cantTitle", "Can't import from {src}", { src }))}</h2><p class="io-err" role="alert">${esc(String((e && e.message) || e).slice(0, 200))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); };
+    const run = applyPlanAsync(pd.plan, { update: pd.update, src, batch: newId(), zip: ((pd.files || []).find(f => f.zipSrc) || {}).zipSrc || null }, { onProgress, signal }).then(rec => {
+      if (rec.cancelled) { openModal(`<h2>${esc(IT("cancelledT", "Import cancelled"))}</h2><p class="sub">${esc(IT("nothing", "Nothing was imported."))}</p><div class="row-btns"><button type="button" class="btn primary" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); refresh(); scheduleRender(); return rec; }
+      W.last = rec; finished(rec, src); return rec;
+    }, e => { fail(e); return null; }).finally(() => { if (W.abort === signal) W.abort = null; });
+    W.lastRun = run; return run;
+  };
+  ACT["io-cancel"] = () => {
+    if (!W.abort) return; W.abort.aborted = true;
+    const txt = document.getElementById("io-prog-t"); if (txt) txt.textContent = IT("cancelling", "Cancelling: removing what was imported…");
+    const b = document.querySelector('[data-act="io-cancel"]'); if (b) /** @type {HTMLButtonElement} */ (b).disabled = true;
+  };
+  function finished(rec, src) {
     const parts = [IT("rNew", "{count, plural, one {# task} other {# tasks}} added", { count: rec.tasks.length })];
     if (rec.updated.length) parts.push(IT("rUpd", "{n} updated", { n: rec.updated.length })); if (rec.skipped) parts.push(IT("rSkip", "{n} already there", { n: rec.skipped }));
     if (rec.projects.length) parts.push(IT("rProj", "{count, plural, one {# project} other {# projects}} created", { count: rec.projects.length }));
@@ -1004,8 +1129,8 @@ if (typeof module !== "undefined") module.exports = IOX;
     toast(msg, () => { undoImport(rec); if (W.last === rec) W.last = null; });
     openModal(`<h2>${esc(IT("rTitle", "Imported from {src}", { src }))}</h2><p class="sub">${esc(parts.join(", "))}.</p><p class="sub">${esc(IT("rCheck", "Compare a project and a few tasks with the source. If the mapping looks wrong, undo the import, adjust the file and try again."))}</p>
       <div class="row-btns"><button type="button" class="btn" data-act="io-undo">${ic("history")}${esc(IT("undo", "Undo import"))}</button><button type="button" class="btn primary" data-act="close-modal">${esc(IT("done", "Done"))}</button></div>`);
-    refresh();
-  };
+    refresh(); scheduleRender();
+  }
   ACT["io-undo"] = () => { const rec = W.last; if (!rec) return; W.last = null; undoImport(rec); closeModal(); toast(IT("undone", "Import undone")); refresh(); };
 
   /* Planka server (desktop / mobile apps, or any build that may reach the server): API key or username + password, not stored. */
@@ -1203,7 +1328,7 @@ if (typeof module !== "undefined") module.exports = IOX;
   .io-field{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}
   .io-field .sub{font-size:11px;color:var(--muted)}
   .io-field .seg{flex-wrap:wrap}
-  .io-kpis{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .io-kpis{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.io-prog{display:block;width:100%;height:10px;margin:10px 0 4px;accent-color:var(--accent)}
   .io-h{font-size:14px;margin:12px 0 4px}
   .io-scroll{overflow-x:auto;max-width:100%}
   .io-table{border-collapse:collapse;width:100%;font-size:13px}

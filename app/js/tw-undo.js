@@ -48,7 +48,7 @@ const TWJ = (() => {
     if (pending) { pending.ops = pending.ops.filter(o => !ids.has(o.id)); ids.forEach(id => { pending.byKey.delete("tasks\u0000" + id); pending.byKey.delete("projects\u0000" + id); }); }
     allKeys().forEach(k => {
       const s = st(k); let ch = false;
-      ["entries", "redo"].forEach(list => { s[list] = s[list].filter(e => { const n = e.ops.length; e.ops = e.ops.filter(o => !ids.has(o.id)); if (e.ops.length !== n) { ch = true; closures.delete(e.id); e.label = e.ops.length ? labelOf(e) : e.label; } return e.ops.length > 0; }); });
+      ["entries", "redo"].forEach(list => { s[list] = s[list].filter(e => { const n = e.ops.length; e.ops = e.ops.filter(o => !ids.has(o.id)); if (e.ops.length !== n) { ch = true; closures.delete(e.id); e.label = e.ops.length && !e.fixed ? labelOf(e) : e.label; } return e.ops.length > 0; }); });
       if (ch) dirty.add(k);
     });
     if (dirty.size) { clearTimeout(saveT); writeOut(); }
@@ -139,7 +139,7 @@ const TWJ = (() => {
         if (op.kind === "add") {
           if (dir === "undo") { if (cur && !cur.deletedAt) { cur.deletedAt = Date.now(); if (cur.focused) cur.focused = false; Store.put(op.coll, cur); } }
           else if (cur) { if (cur.deletedAt) { cur.deletedAt = null; Store.put(op.coll, cur); } }
-          else Store.put(op.coll, clone(op.rec));
+          else if (op.rec) Store.put(op.coll, clone(op.rec)); // (an import's compact add step has no record)
           return;
         }
         if (op.kind === "purge") return; // (not recorded any more: a purge can't be undone)
@@ -225,5 +225,23 @@ const TWJ = (() => {
   .twj-e{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}.twj-e details{flex:1;min-width:0}
   .twj-e summary{cursor:pointer;display:flex;gap:8px;justify-content:space-between}.twj-e.is-undone summary span:first-child{text-decoration:line-through;opacity:.7}
   .twj-at{font-size:12px;white-space:nowrap}.twj-ops{margin:4px 0 0 0;padding-left:16px;font-size:12.5px}.twj-f td{padding:1px 6px 1px 0;vertical-align:top;word-break:break-word}`);
-  return { undo, redo, undoTo, flush, open, entries: () => { flush(); return st().entries.slice(); }, redoable: () => st().redo.slice(), clear };
+  /* ---------------------------------------------------------------- bulk writers (imports: js/io-extra.js applyPlan) */
+  /** Run fn without journalling its writes (the caller records one action for them with action()). */
+  function quiet(fn) { applying++; try { return fn(); } finally { applying--; } }
+  /** Record one action made of many writes: {label, ops (compact add / mod steps, used after a reload), undo (this session's
+      own undo, e.g. undoImport)}. Returns the entry id. */
+  function action(a) {
+    flush();
+    const e = { id: "j" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), ops: (a.ops || []).slice(), label: String(a.label || ""), fixed: true };
+    if (typeof a.undo === "function") closures.set(e.id, a.undo);
+    st().entries.push(e); if (st().entries.length > MAX) { const gone = st().entries.splice(0, st().entries.length - MAX); gone.forEach(g => closures.delete(g.id)); }
+    st().redo = []; persist(); refreshOpen(); return e.id;
+  }
+  /** Drop an entry (undone by its own button, so neither Undo nor Redo applies it again). */
+  function forget(id) {
+    closures.delete(id); let ch = false;
+    ["entries", "redo"].forEach(l => { const s = st(); const n = s[l].length; s[l] = s[l].filter(e => e.id !== id); if (s[l].length !== n) ch = true; });
+    if (ch) { persist(); refreshOpen(); }
+  }
+  return { undo, redo, undoTo, flush, open, entries: () => { flush(); return st().entries.slice(); }, redoable: () => st().redo.slice(), clear, quiet, action, forget };
 })();

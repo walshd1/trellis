@@ -360,4 +360,25 @@ ok("ST-22 an interceptor can refuse a write: put returns false, nothing is place
   off();
 });
 
+ok("ST-23 a coalescing batch delivers one op per record: last record, first prev, fields since the first, interceptors per put (Taskwarrior round-2 bug 11)", Store => {
+  const seen = []; Store.on("change", cs => seen.push(cs)); let icpt = 0; Store.intercept(() => { icpt++; });
+  const a = { id: "a", title: "one", tags: [] }; Store.put("tasks", a); seen.length = 0;
+  const b = { id: "b", title: "new" };
+  Store.withOrigin("sandbox", () => Store.batch(() => {
+    a.title = "two"; Store.put("tasks", a); Store.put("tasks", b); a.tags = ["x"]; Store.put("tasks", a, { touch: false });
+    b.title = "newer"; Store.put("tasks", b);
+  }, { coalesce: true }));
+  assert.strictEqual(seen.length, 1); const ops = seen[0].ops;
+  assert.deepStrictEqual(ops.map(o => o.id), ["a", "b"], "one op each, in the order of their last puts");
+  assert.strictEqual(icpt, 5, "interceptors saw every put");
+  const oa = ops[0]; assert.strictEqual(JSON.parse(oa.prev).title, "one"); assert.deepStrictEqual(oa.fields.filter(k => k !== "updatedAt").sort(), ["tags", "title"]); assert.strictEqual(oa.touch, true);
+  assert.strictEqual(ops[1].prev, undefined, "a record new in the batch has no prev"); assert.ok(ops[1].fields.includes("title"));
+  assert.ok(ops.every(o => o.origins.includes("sandbox")));
+  // a delete ends the run; a plain batch keeps every op
+  seen.length = 0; Store.batch(() => { Store.put("tasks", a); Store.put("tasks", a, { kind: "delete" }); Store.put("tasks", a); }, { coalesce: true });
+  assert.deepStrictEqual(seen[0].ops.map(o => o.kind), ["put", "delete", "put"]);
+  seen.length = 0; Store.batch(() => { Store.put("tasks", b); Store.put("tasks", b); });
+  assert.strictEqual(seen[0].ops.length, 2, "without coalesce every put is an op");
+});
+
 console.log(`store.test.js: ${n} checks passed`);

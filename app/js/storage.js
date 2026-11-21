@@ -197,15 +197,19 @@ const TrellisStorage = (() => {
       });
       return dbp;
     }
+    /* A put's record is copied as it is queued (JSON: a settings object's toJSON applies), not when the queue is written:
+       a bulk import queued thousands of records while a transaction was open and copied them all in one 0.5 s task after
+       it (Taskwarrior round-2 bug 11); queued, each copy falls in the write that made it. */
     const queue = []; let flushing = null;
-    function enqueue(op) { queue.push(op); if (!flushing) flushing = Promise.resolve().then(drain); return flushing; }
+    const queued = op => (op[1] === "put" ? [op[0], op[1], clone(op[2]), op[3]] : op);
+    function enqueue(op) { queue.push(queued(op)); if (!flushing) flushing = Promise.resolve().then(drain); return flushing; }
     async function drain() {
       let d; try { d = await open(); } catch (e) { queue.length = 0; flushing = null; if (opts.onWriteError) opts.onWriteError(e); return; }
       while (queue.length) {
         const ops = queue.splice(0, queue.length);
         await new Promise((res, rej) => {
           const tx = d.transaction(["tasks", "projects", "pages", "kv", "oplog"], "readwrite");
-          ops.forEach(([store, kind, v, key]) => { if (kind === "noop") return; const os = tx.objectStore(store); if (kind === "put") os.put(clone(v), key); else if (kind === "clear") os.clear(); else os.delete(key); });
+          ops.forEach(([store, kind, v, key]) => { if (kind === "noop") return; const os = tx.objectStore(store); if (kind === "put") os.put(v, key); else if (kind === "clear") os.clear(); else os.delete(key); });
           tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
         }).catch(e => { if (opts.onWriteError) opts.onWriteError(e); });
       }
@@ -236,7 +240,7 @@ const TrellisStorage = (() => {
       putProject: p => enqueue(["projects", "put", p]), deleteProject: id => enqueue(["projects", "del", null, id]),
       putPage: g => enqueue(["pages", "put", g]), deletePage: id => enqueue(["pages", "del", null, id]),
       putSettings: s => enqueue(["kv", "put", s, "settings"]),
-      putOps: entries => { validOps(entries).forEach(e => queue.push(["oplog", "put", e])); return enqueue(["oplog", "noop"]); },
+      putOps: entries => { validOps(entries).forEach(e => queue.push(queued(["oplog", "put", e]))); return enqueue(["oplog", "noop"]); },
       delOps: ids => { (Array.isArray(ids) ? ids : []).forEach(id => { if (typeof id === "string") queue.push(["oplog", "del", null, id]); }); return enqueue(["oplog", "noop"]); },
       async readOps() {
         await (flushing || Promise.resolve()); // queued log writes first
@@ -248,7 +252,7 @@ const TrellisStorage = (() => {
       _open: open,
       /** Replace every record (tasks, projects, pages, settings) in one queued transaction; resolves when written. */
       _replaceAll(d) {
-        ["tasks", "projects", "pages"].forEach(st => { queue.push([st, "clear"]); Object.values(d[st] || {}).forEach(r => queue.push([st, "put", r])); });
+        ["tasks", "projects", "pages"].forEach(st => { queue.push([st, "clear"]); Object.values(d[st] || {}).forEach(r => queue.push(queued([st, "put", r]))); });
         return enqueue(d.settings ? ["kv", "put", d.settings, "settings"] : ["kv", "del", null, "settings"]);
       },
     });

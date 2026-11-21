@@ -36,6 +36,7 @@
  *   Store.expose(obj)               core.js: obj.tasks / projects / pages become accessors for the views
  *   Store.withOrigin(origin, fn)    run fn with an origin (nested calls stack; the innermost names the change set)
  *   Store.batch(fn)                 one change set for all writes inside (nested batches join the outer one)
+ *   Store.batch(fn, {coalesce:true}) the same, and repeated puts of one record inside it are one op (bulk imports)
  *   Store.committed(coll, id)       the record's JSON as last committed; dirty(coll, rec): differs from it; committedIds(coll);
  *                                   commitAtLoad(coll): record a collection's records at load too (record ops: prev, lazy
  *                                   fields); recommit(coll, rec): record it as it is now (js/crdt.js, after stamping clocks);
@@ -75,8 +76,10 @@ const Store = (() => {
   let order = 0, seq = 0, depth = 0;
   /** The origin stack when the outer batch began (null: none set). @type {Origin[] | null} */
   let batchOrigins = null;
-  /** @type {{op: Op, origins: Origin[]}[]} */
+  /** @type {({op: Op, origins: Origin[]} | null)[]} */
   let queue = [];
+  /** Coalescing batch (Store.batch(fn, {coalesce: true})): "coll\u0000id" → index in queue of that record's queued put. @type {Map<string, number> | null} */
+  let coalesce = null;
   const stats = { puts: 0, notes: 0, replaces: 0, sets: 0, errors: 0, rebuilds: 0, rejected: 0, byOrigin: /** @type {Record<string, number>} */ ({}) };
   /** @type {null | (() => any)} */
   let getState = null;
@@ -204,7 +207,7 @@ const Store = (() => {
    * began, or the first op's when none was set), followed by any other origin an op inside carried, so Store.from also
    * sees, say, a "migrate" write made inside a "remote" batch. Each op keeps its own stack in op.origins. */
   function drain() {
-    const q = queue; queue = []; const bo = batchOrigins; batchOrigins = null;
+    const q = /** @type {{op: Op, origins: Origin[]}[]} */ (queue.filter(Boolean)); queue = []; const bo = batchOrigins; batchOrigins = null; coalesce = null;
     if (!q.length) return;
     const own = bo || q[0].origins; /** @type {Origin[]} */ const os = own.slice();
     for (const x of q) { for (const o of x.origins) if (!os.includes(o)) os.push(o); x.op.origins = x.origins; }
@@ -214,12 +217,17 @@ const Store = (() => {
   /**
    * Run fn and deliver every write inside it as one change set when the outer batch ends (nested batches join it).
    * Records are placed at once; storage (PERSIST) and every other listener see the writes at the end, also when fn throws.
+   * With {coalesce: true} on the outer batch, the puts of one record inside it are delivered as one op: the record as it is
+   * at the end, with the prev of the first put (so op.fields is every field changed in the batch), touch if any put
+   * touched, and the origins of all of them. A delete in between ends the run. Interceptors still see every put. For bulk
+   * writers (imports) that save a record several times: every listener (CRDT clocks, storage, the undo journal) works once.
    * @template T
    * @param {() => T} fn
+   * @param {{coalesce?: boolean}} [opts]
    * @returns {T}
    */
-  function batch(fn) {
-    if (depth++ === 0) batchOrigins = stack.length ? stack.slice() : null;
+  function batch(fn, opts) {
+    if (depth++ === 0) { batchOrigins = stack.length ? stack.slice() : null; coalesce = opts && opts.coalesce ? new Map() : null; }
     try { return fn(); } finally { if (--depth === 0) drain(); }
   }
 
@@ -251,7 +259,22 @@ const Store = (() => {
    * @param {Origin[]} os
    */
   function commit(o, os) {
-    if (depth) { queue.push({ op: o, origins: os }); return; }
+    if (depth) {
+      if (coalesce && isRec(o.coll) && o.id != null && o.kind !== "replace") {
+        const k = o.coll + "\u0000" + o.id; const at = coalesce.get(k);
+        if (o.kind === "delete") coalesce.delete(k);
+        else if (at !== undefined) {
+          const was = /** @type {{op: Op, origins: Origin[]}} */ (queue[at]); queue[at] = null;
+          const p0 = was.op.prev; if (p0 === undefined) delete o.prev; else o.prev = p0;
+          if (was.op.touch) o.touch = true;
+          const next = committed[/** @type {RecColl} */ (o.coll)].get(o.id); /** @type {string[] | null | undefined} */ let memo;
+          Object.defineProperty(o, "fields", { configurable: true, enumerable: false, get: () => (memo !== undefined ? memo : (memo = diffFields(p0, next))) });
+          os = was.origins.concat(os.filter(x => !was.origins.includes(x)));
+          coalesce.set(k, queue.length);
+        } else coalesce.set(k, queue.length);
+      }
+      queue.push({ op: o, origins: os }); return;
+    }
     dispatch({ seq: ++seq, origin: os[os.length - 1], origins: os, at: Date.now(), ops: [o] });
   }
   /**

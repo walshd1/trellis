@@ -447,10 +447,13 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
 
   /* ---------- import plan extras: dependencies and properties after the tasks exist (js/io-extra.js applyPlan) ---------- */
   function afterApply(plan) {
-    return (rec, keyToId) => {
-      const extIdx = Object.create(null); Object.values(S.tasks).forEach(t => { if (live(t) && t.ext && t.ext.system === "taskwarrior") { extIdx[t.ext.id] = t.id; const r = t.ext.raw || {}; [r.task, r.template].concat(r.history || []).forEach(x => { if (x && x.uuid) extIdx[x.uuid] = t.id; }); } });
+    // keys: a slice of plan.twMeta's keys (js/io-extra.js applies them slice by slice, fn.keys() lists them); the index of
+    // existing Taskwarrior tasks is built once, on the first slice (every task of the import exists by then)
+    let extIdx = null;
+    const fn = (rec, keyToId, keys) => {
+      if (!extIdx) { extIdx = Object.create(null); Object.values(S.tasks).forEach(t => { if (live(t) && t.ext && t.ext.system === "taskwarrior") { extIdx[t.ext.id] = t.id; const r = t.ext.raw || {}; [r.task, r.template].concat(r.history || []).forEach(x => { if (x && x.uuid) extIdx[x.uuid] = t.id; }); } }); }
       const idOfUuid = u => keyToId[plan.twUuidKey[u]] || extIdx[u] || null;
-      Object.keys(plan.twMeta).forEach(key => {
+      (keys || Object.keys(plan.twMeta)).forEach(key => {
         const id = keyToId[key]; const t = S.tasks[id]; if (!t) return; const m = plan.twMeta[key];
         m.depends.forEach(u => { const b = idOfUuid(u); if (b && b !== id && !(t.relations || []).some(r => r.kind === "blocked" && r.taskId === b)) relateTasks(id, b, "blocked"); });
         const p = S.projects[t.projectId];
@@ -471,6 +474,9 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
         t.ext = Object.assign({}, t.ext, { importedAt: Date.now() }); saveTask(t);
       });
     };
+    fn.keys = () => Object.keys(plan.twMeta);
+    fn.waits = key => ((plan.twMeta[key] || {}).depends || []).map(u => plan.twUuidKey[u]).filter(Boolean);
+    return fn;
   }
   // io-extra's parseKind builds the plan through TWA.toPlan: each plan gets its after-apply step.
   TWA.hooks.afterApply = afterApply;
