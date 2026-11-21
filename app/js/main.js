@@ -58,7 +58,7 @@ Object.assign(ACT, {
   "close-drawer": () => closeDrawer(),
   help: () => helpModal(),
   "bulk-clear": () => { S.sel.clear(); render(); },
-  "bulk-done": () => { [...S.sel].forEach(id => completeTask(id)); S.sel.clear(); render(); },
+  "bulk-done": () => { Store.batch(() => [...S.sel].forEach(id => completeTask(id))); S.sel.clear(); render(); }, // one change set: one undo step (js/tw-undo.js)
   "bulk-trash": () => { const ids = [...S.sel]; ids.forEach(id => trashTask(id, { silent: true })); S.sel.clear(); toast(I7("t.MovedtoTrash", "Moved {n} to Trash", { n: ids.length }), () => ids.forEach(restoreTask)); render(); },
   "bulk-export": () => {
     const ids = [...S.sel]; const tasks = ids.map(id => S.tasks[id]); const csv = Importers.toMindwtrCSV({ tasks, projects: Object.values(S.projects), areas: visibleAreas() });

@@ -109,6 +109,10 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     const sh = await ev(id => ({ title: S.tasks[id].title, due: S.tasks[id].due, toast: [...document.querySelectorAll("#toasts .toast")].map(x => x.textContent).join(" | ") }), r);
     ok(sh.title === "Changed on phone" && sh.due === null && /changed elsewhere/.test(sh.toast), "undo keeps a field changed on another device, reverts the rest and says so: " + JSON.stringify(sh));
     ok(n0 >= 3, "entries are journaled");
+    const two = await ev(() => { const a = createTask({ title: "Row A", status: "next" }), b = createTask({ title: "Row B", status: "next" }); completeTask(a.id); completeTask(b.id); S.lastUndo(); S.lastUndo = null; S.lastUndo(); return [S.tasks[a.id].status, S.tasks[b.id].status]; });
+    ok(JSON.stringify(two) === '["next","next"]', "two completions in a row are two undo steps (each toast ends its action)");
+    const bulkDone = await ev(async () => { const xs = [1, 2, 3].map(i => createTask({ title: "Sel " + i, status: "next" }).id); await Promise.resolve(); S.sel.clear(); xs.forEach(id => S.sel.add(id)); ACT["bulk-done"](); await Promise.resolve(); const done = xs.every(id => S.tasks[id].status === "done"); TWJ.undo({ quiet: true }); return { done, after: xs.map(id => S.tasks[id].status) }; });
+    ok(bulkDone.done && bulkDone.after.every(s => s === "next"), "bulk Done is one undo step: " + JSON.stringify(bulkDone));
   });
   await T("TWB-12", async ({ p, ev, wait, ok }) => { // the Undo history: details and "Undo to here"; the journal survives a reload
     const ids = await ev(() => [1, 2, 3, 4].map(i => createTask({ title: "Hist " + i, status: "next" }).id));

@@ -75,7 +75,7 @@ const TWJ = (() => {
   let toastTie = null, toastAt = 0; // the entry the last toast's Undo belongs to (null: a toast for something the journal doesn't keep)
   UNDO_WRAP.push(fn => {
     const e = pending; toastAt = Date.now(); toastTie = e ? e.id : null; if (!e) return fn;
-    closures.set(e.id, fn);
+    closures.set(e.id, fn); flush(); // a toast ends its action: what follows in the same task is the next action (two completions in a row are two undo steps)
     return function () {
       if (!closures.has(e.id)) return; // already undone through the journal
       closures.delete(e.id); flush();
