@@ -14,11 +14,10 @@ const TWR = (() => {
   const loading = () => { load().then(() => renderBody(), () => toast(LX("om.loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; };
   ProjectUI.KINDS.push(["report", T("kind", "Report")]);
   ProjectUI.VIEW_KINDS_EXT.report = (R, v, tasks) => (UI() ? UI().reportHTML(R, v, tasks) : loading());
-  ROUTES.push(r => (r === "twhistory" ? { kind: "twr-history", title: T("histTitle", "History and burndown"), get sub() { return T("histSub", "Tasks added, completed and deleted, and what is left, for any filter or project."); }, noQuickAdd: true, wide: true } : null));
+  ROUTES.push(r => (r === "twhistory" ? { kind: "twr-history", title: T("histTitle", "Burndown and history"), get sub() { return T("histSub", "Tasks added, completed and deleted, and what is left, for any filter or project."); }, noQuickAdd: true, wide: true } : null));
   BODY["twr-history"] = m => (UI() ? UI().historyHTML(m) : loading());
-  NAV_EXTRA.push({ group: "extras", route: "twhistory", get label() { return T("histTitle", "History and burndown"); }, icon: "chart", count: () => "" });
+  NAV_EXTRA.push({ group: "extras", route: "twhistory", get label() { return T("histTitle", "Burndown and history"); }, icon: "chart", count: () => "" });
   ACT.twr = (el, e) => { const u = UI(); if (u) u.act(el, e); else load().then(x => x.act(el, e)); };
   ACT["form:twr"] = (f, e) => { const u = UI(); if (u) u.form(f, e); };
-  globalThis.PAL_EXTRA = (globalThis.PAL_EXTRA || []).concat([{ group: "Navigate", label: () => T("histTitle", "History and burndown"), run: () => go("twhistory") }]);
   return { load };
 })();

@@ -7584,7 +7584,7 @@
   "twb.k.add": "Add rule",
   "twb.r.kind": "Report",
   "twb.r.opts": "Report options",
-  "twb.r.histTitle": "History and burndown",
+  "twb.r.histTitle": "Burndown and history",
   "twb.r.histSub": "Tasks added, completed and deleted, and what is left, for any filter or project.",
   "twb.r.rows": "{shown} of {n}",
   "twb.r.empty": "No tasks match",
