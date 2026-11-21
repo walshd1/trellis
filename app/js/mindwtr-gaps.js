@@ -63,8 +63,13 @@
   const REC_KEY = "trellis-recovery-v1", REC_MAX = 5;
   let recMem = null;
   function recList() { if (recMem) return recMem.slice(); try { return JSON.parse(localStorage.getItem(REC_KEY) || "[]") || []; } catch (e) { return []; } }
-  function recSave(list) {
+  /* newest: the JSON length of the snapshot just taken. A library over REC_LS_MAX characters can't fit in localStorage
+     (its quota is about 5 M characters for everything): it is kept for this session without trying, which on a
+     5,000-task library spent ~300 ms writing the list again and again (Taskwarrior round-2 bug 11). */
+  const REC_LS_MAX = 5e6;
+  function recSave(list, newest) {
     list = list.slice(-REC_MAX);
+    if (newest > REC_LS_MAX) { recMem = list; return false; }
     while (list.length) { try { localStorage.setItem(REC_KEY, JSON.stringify(list)); recMem = null; return true; } catch (e) { if (list.length <= 1) break; list.shift(); } }
     recMem = list; return false; // too big for local storage: keep them for this session
   }
@@ -72,8 +77,8 @@
     if (!S.ready) return null;
     const list = recList(); const last = list[list.length - 1];
     if (last && last.label === label && Date.now() - last.at < 3000) return last; // one snapshot per action
-    const snap = { id: newId(), at: Date.now(), label: String(label || "Snapshot"), counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(allWorkspacesData()), data: clone(Store.snapshot()) }; // every workspace (js/store.js canonical maps) and document pages (wave 9)
-    list.push(snap); recSave(list); dlog("info", "Recovery snapshot: " + snap.label);
+    const snap = { id: newId(), at: Date.now(), label: String(label || "Snapshot"), counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(allWorkspacesData()), data: null }; const json = JSON.stringify(Store.snapshot()); snap.data = JSON.parse(json); // every workspace (js/store.js canonical maps) and document pages (wave 9)
+    list.push(snap); recSave(list, json.length); dlog("info", "Recovery snapshot: " + snap.label);
     return snap;
   }
   window.recoverySnapshot = recoverySnapshot;

@@ -374,9 +374,9 @@ ok("ST-23 a coalescing batch delivers one op per record: last record, first prev
   const oa = ops[0]; assert.strictEqual(JSON.parse(oa.prev).title, "one"); assert.deepStrictEqual(oa.fields.filter(k => k !== "updatedAt").sort(), ["tags", "title"]); assert.strictEqual(oa.touch, true);
   assert.strictEqual(ops[1].prev, undefined, "a record new in the batch has no prev"); assert.ok(ops[1].fields.includes("title"));
   assert.ok(ops.every(o => o.origins.includes("sandbox")));
-  // a delete ends the run; a plain batch keeps every op
+  // a delete supersedes the queued put and ends the run; a plain batch keeps every op
   seen.length = 0; Store.batch(() => { Store.put("tasks", a); Store.put("tasks", a, { kind: "delete" }); Store.put("tasks", a); }, { coalesce: true });
-  assert.deepStrictEqual(seen[0].ops.map(o => o.kind), ["put", "delete", "put"]);
+  assert.deepStrictEqual(seen[0].ops.map(o => o.kind), ["delete", "put"]);
   seen.length = 0; Store.batch(() => { Store.put("tasks", b); Store.put("tasks", b); });
   assert.strictEqual(seen[0].ops.length, 2, "without coalesce every put is an op");
 });

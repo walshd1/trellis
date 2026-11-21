@@ -219,7 +219,8 @@ const Store = (() => {
    * Records are placed at once; storage (PERSIST) and every other listener see the writes at the end, also when fn throws.
    * With {coalesce: true} on the outer batch, the puts of one record inside it are delivered as one op: the record as it is
    * at the end, with the prev of the first put (so op.fields is every field changed in the batch), touch if any put
-   * touched, and the origins of all of them. A delete in between ends the run. Interceptors still see every put. For bulk
+   * touched, and the origins of all of them. A delete drops the record's queued put (the purge supersedes it) and ends
+   * the run. Interceptors still see every put. For bulk
    * writers (imports) that save a record several times: every listener (CRDT clocks, storage, the undo journal) works once.
    * @template T
    * @param {() => T} fn
@@ -262,7 +263,7 @@ const Store = (() => {
     if (depth) {
       if (coalesce && isRec(o.coll) && o.id != null && o.kind !== "replace") {
         const k = o.coll + "\u0000" + o.id; const at = coalesce.get(k);
-        if (o.kind === "delete") coalesce.delete(k);
+        if (o.kind === "delete") { if (at !== undefined) { const was = /** @type {{op: Op, origins: Origin[]}} */ (queue[at]); queue[at] = null; os = was.origins.concat(os.filter(x => !was.origins.includes(x))); } coalesce.delete(k); } // a purge supersedes the record's queued put
         else if (at !== undefined) {
           const was = /** @type {{op: Op, origins: Origin[]}} */ (queue[at]); queue[at] = null;
           const p0 = was.op.prev; if (p0 === undefined) delete o.prev; else o.prev = p0;
