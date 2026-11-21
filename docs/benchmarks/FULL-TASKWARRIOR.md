@@ -416,13 +416,16 @@ fix. Statuses below are the builders' claims; the next audit decides. Test ids: 
 | 129 | ready report | Partial | Present | Next excludes blocked tasks. TWA-05 |
 | 130 | blocked / unblocked / blocking reports | Missing | Present | Blocked view; filter words and virtual tags for the others. TWS-03, TWA-07 |
 | 152 | Annotations under the description | Missing | Present | Settings → Data → Taskwarrior → Show comments under task titles (newest three, with dates, in every list). TWS-09 |
-| 168 | Import a Taskwarrior JSON export | Missing | Present | Settings → Data → More importers → Taskwarrior (also Settings → Data → Taskwarrior): a JSON array or one task per line; `IOX.detectJSON` returns `taskwarrior`; preview, apply, undo as for other importers. Mapping as in the spec above: nested projects, tags, priority, due / scheduled / wait / until, entry / modified / end, statuses (deleted → Trash, wait in 9999 → Someday), depends → Blocked by, annotations → comments with their times, one repeating task per series (the pending child with the lowest imask carries the template's rule; until ends the series), UDAs → typed project properties. TWA-14, TWA-15, TWS-04; probe IMP-tw-json (the audit's copy hard-codes a fail; the re-run checks detection and the plan) |
-| 169 | Lossless round trip | Missing | Present | Settings → Data → Taskwarrior → Export Taskwarrior JSON: importing the fixture and exporting it gives back every record with the same fields (urgency, id and modified excepted: computed / touched), including the template, the generated children, mask / imask / parent, the UDA and seconds. TWS-05; probe IMP-tw-date (the CSV mapper reads compact dates, TWA-19) |
+| 168 | Import a Taskwarrior JSON export | Missing | Present | Settings → Data → More importers → Taskwarrior (also Settings → Data → Taskwarrior): a JSON array or one task per line; `IOX.detectJSON` returns `taskwarrior`; preview, apply, undo as for other importers. Mapping as in the spec above: nested projects, tags, priority, due / scheduled / wait / until, entry / modified / end, statuses (deleted → Trash, wait in 9999 → Someday), depends → Blocked by, annotations → comments with their times, one repeating task per series (the pending child with the lowest imask carries the template's rule; until ends the series), UDAs → typed project properties. TWA-14, TWA-15, TWS-04; probe IMP-tw-json (corrected, see below) |
+| 169 | Lossless round trip | Missing | Present | Settings → Data → Taskwarrior → Export Taskwarrior JSON: importing the fixture and exporting it gives back every record with the same fields (urgency, id and modified excepted: computed / touched), including the template, the generated children, mask / imask / parent, the UDA and seconds. TWS-05; probe IMP-tw-date (corrected, see below; the CSV mapper reads compact dates, TWA-19) |
 | 170 | Re-import updates by UUID | Partial | Present | A Taskwarrior re-import defaults to "Update them from the file". TWS-04 |
 | 181 | gc: renumber ids | Partial | Present | Short ids renumber whenever a list opens. TWS-06 |
 
 Rows 46 (xor), 45 (`!( … )` with field conditions), 65 (+TEMPLATE / +INSTANCE), 67 (+ORPHAN), the urgency group and the other wave-B
-areas are unchanged. Probe re-run on a mirror of the wave-A tree: 45 / 64 before, 59 / 64 after (still failing: R-limit-ahead —
-option off by default, F-not-paren, F-xor, UNDO-multi — wave B, and IMP-tw-json only in the audit's unmodified copy).
+areas are unchanged. Probe re-run on a mirror of the wave-A tree: 45 / 64 before, 60 / 64 after. Still failing:
+R-limit-ahead (occurrences ahead is off by default), F-not-paren, F-xor, UNDO-multi (wave B). Two probes were corrected in
+the re-run copy because they could not pass as written: IMP-tw-json hard-codes a fail (it now checks `IOX.detectJSON` and
+the plan) and IMP-tw-date reads a `.date` key that `Importers.parseDate` never returns (it now compares the compact and the
+extended forms).
 If every claim above is confirmed: Present 151, Partial 31, Missing 17, Different by design 3, N/A 3 → coverage 151 ÷ 202 =
 74.8%, 82.4% including partial.
