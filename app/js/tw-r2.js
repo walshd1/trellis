@@ -146,10 +146,10 @@ globalThis.TW2 = (() => {
 
   /* ---------------------------------------------------------------- bulk confirmation */
   const bulkMax = () => { const n = +S.settings.twBulkConfirm; return n > 0 ? Math.floor(n) : 0; };
-  function confirmBulk(n, run, cancel) {
+  function confirmBulk(n, run) {
     const max = bulkMax(); if (!max || n <= max) { run(); return true; }
     openModal(`<form data-form="tw2-bulk" class="stack"><h2>${esc(T("bulkTitle", "Selected tasks: {count}. Change them all?", { count: n }))}</h2><p>${esc(T("bulkBody", "You chose to confirm bulk changes above this number of tasks: {max}. You can undo the change afterwards.", { max }))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(T("bulkGo", "Change all"))}</button></div></form>`);
-    pendingBulk = { run, cancel };
+    pendingBulk = { run };
     return false;
   }
   let pendingBulk = null;

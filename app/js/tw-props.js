@@ -95,6 +95,7 @@ const TWP = (() => {
      left, endswith / right, word, noword (on the shown text). name.is: (no value) = none, name.not: = any. Global properties
      first, then a property of that name in the task's project. */
   const MODS = { is: "=", equals: "=", not: "!=", isnt: "!=", before: "<", under: "<", below: "<", after: ">", over: ">", above: ">", by: "<=", any: "any", none: "none", has: "has", contains: "has", hasnt: "hasnt", startswith: "sw", left: "sw", endswith: "ew", right: "ew", word: "word", noword: "noword" };
+  const BUILTIN = new Set(["description", "desc", "title", "notes", "project", "proj", "tags", "tag", "priority", "pri", "status", "uuid", "id", "due", "scheduled", "sched", "planned", "wait", "start", "until", "expires", "entry", "created", "modified", "updated", "end", "completed", "review", "urgency"]);
   const modRe = /(?<![\w.#@+-])([\p{L}_][\p{L}\p{N}_-]*)\.([a-z]+):("[^"]*"|[^\s&|)]*)/giu;
   function modCond(f, mod, raw) {
     const val = String(raw || "").replace(/^"(.*)"$/, "$1").trim(), lv = lc(val);
@@ -109,6 +110,7 @@ const TWP = (() => {
   const projField = (t, name) => { const p = S.projects[t && t.projectId]; return p && A.fieldsOf ? A.fieldsOf(p).find(x => lc(x.name) === lc(name)) || null : null; };
   TWU.TERMS.push({ re: modRe, make: m => {
     const mod = MODS[lc(m[2])]; const name = m[1];
+    if (BUILTIN.has(lc(name))) return null; // built-in attributes win over a property of the same name (js/parse.js)
     const g = globals().find(x => lc(x.name) === lc(name));
     const known = g || Object.values(S.projects).some(p => p && !p.deletedAt && A.fieldsOf && A.fieldsOf(p).some(x => lc(x.name) === lc(name)));
     if (!known) return null; // a built-in attribute (project.not:, due.before: …) or an unknown name: js/parse.js answers
