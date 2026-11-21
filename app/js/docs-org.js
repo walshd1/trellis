@@ -45,7 +45,7 @@ const DocsOrg = (() => {
   function drop(id, mid) { const r = getO(id); if (!r) return false; const n = (r.members || []).length; r.members = (r.members || []).filter(x => x !== mid); if (r.members.length === n) return false; write(r); return true; }
   /** Any object id → {kind, rec, route, label, icon} (pages, tasks, projects, collections, folders), or null when it is gone. */
   function resolve(id) {
-    const o = getO(id); if (o) return { kind: o.otype, rec: o, id, route: (o.otype === "folder" ? "folder-" : "coll-") + id, label: o.title || "", icon: ic(o.otype === "folder" ? "folder" : "list") };
+    const o = getO(id); if (o) return { kind: o.otype, rec: o, id, route: ({ folder: "folder-", set: "set-", type: "type-" }[o.otype] || "coll-") + id, label: o.title || "", icon: ic(o.otype === "folder" ? "folder" : "list") }; // set / type: js/objects.js
     const p = DX.page(id); if (p && !p.deletedAt && !p.otype) return { kind: "page", rec: p, id, route: "page-" + id, label: DX.titleOf(p), icon: ic("afpage") };
     const t = S.tasks[id]; if (t && !t.deletedAt) return { kind: "task", rec: t, id, route: "taskpage-" + id, label: t.title, icon: ic("done") };
     const pj = S.projects[id]; if (pj && !pj.deletedAt) return { kind: "project", rec: pj, id, route: "project-" + id, label: pj.name, icon: ic("folder") };
@@ -114,12 +114,14 @@ const DocsOrg = (() => {
   BODY["dxo-docs"] = () => docsHTML();
   BODY["dxo-obj"] = m => {
     const r = getO(m.oid); if (!r) return ""; const ms = members(r.id); const grid = (S.ui.dxoObjView || "list") === "grid";
+    const viewsOn = r.otype === "collection" && S.ui.dxoObjView === "views"; // database views of a collection (js/objects-ui.js: grid, list, gallery, kanban, calendar, timeline)
     const subs = r.otype === "folder" ? folders().filter(f => f.parentId === r.id) : [];
     const item = x => `<div class="${grid ? "dxo-card" : "dxo-row"}"><button type="button" class="dxo-open" data-act="nav" data-route="${esc(x.route)}">${x.icon}<span class="dxo-t">${esc(x.label)}</span></button><span class="muted afp-small">${esc(IT("org.k_" + x.kind, x.kind))}</span><button type="button" class="icon-btn sm" data-act="dxo-dropm" data-v="${esc(r.id)}" data-m="${esc(x.id)}" aria-label="${esc(IT("org.removeFrom", "Remove from {name}", { name: r.title }))}" title="${esc(IT("org.removeFrom", "Remove from {name}", { name: r.title }))}">${ic("x")}</button></div>`;
     return `<p class="muted">${esc(r.otype === "folder" ? IT("org.folderSub", "A folder holds docs, collections and sub-folders. Removing something from it never deletes it.") : IT("org.collSub", "A collection is a hand-made list of docs (and other items). A doc can be in many collections; removing it from one never deletes it."))}</p>`
-      + `<div class="seg" role="group"><button type="button" class="${grid ? "" : "on"}" data-act="dxo-objview" data-v="list">${esc(IT("org.list", "List"))}</button><button type="button" class="${grid ? "on" : ""}" data-act="dxo-objview" data-v="grid">${esc(IT("org.grid", "Grid"))}</button></div>`
+      + `<div class="seg" role="group"><button type="button" class="${grid ? "" : "on"}" data-act="dxo-objview" data-v="list">${esc(IT("org.list", "List"))}</button><button type="button" class="${grid ? "on" : ""}" data-act="dxo-objview" data-v="grid">${esc(IT("org.grid", "Grid"))}</button>${r.otype === "collection" ? `<button type="button" class="${viewsOn ? "on" : ""}" data-act="dxo-objview" data-v="views">${esc(LX("i7.viewsTab", "Views"))}</button>` : ""}</div>`
+      + (viewsOn ? `<div data-om-coll="${esc(r.id)}"><p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p></div>` : "")
       + (subs.length ? `<div class="group-h">${esc(IT("org.subFolders", "Sub-folders"))}</div><div class="dxo-list">${subs.map(f => `<div class="dxo-row"><button type="button" class="dxo-open" data-act="nav" data-route="folder-${esc(f.id)}">${ic("folder")}<span class="dxo-t">${esc(f.title)}</span></button></div>`).join("")}</div>` : "")
-      + (ms.length ? `<div class="${grid ? "dxo-grid" : "dxo-list"}">${ms.map(item).join("")}</div>` : `<p class="muted">${esc(IT("org.empty", "Nothing here yet. Use Add docs, or a page's More menu."))}</p>`);
+      + (viewsOn ? "" : ms.length ? `<div class="${grid ? "dxo-grid" : "dxo-list"}">${ms.map(item).join("")}</div>` : `<p class="muted">${esc(IT("org.empty", "Nothing here yet. Use Add docs, or a page's More menu."))}</p>`);
   };
   NAV_EXTRA.push({ group: "extras", route: "docs", get label() { return IT("org.allDocs", "All docs"); }, icon: "afpage" }); // a getter: the label follows the interface language
 
