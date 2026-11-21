@@ -2366,9 +2366,21 @@ const { QuickAdd, Filter } = (() => {
   /* round 2: limit:N / limit:page caps a list after sorting (Taskwarrior's limit:); the term is taken out of the filter
      and the list views read it with Filter.limitOf (js/tw-r2.js). */
   const LIMIT_RE = /(^|\s)limit:(\d{1,5}|page)(?=\s|$)/i;
-  function limitOf(query) { const m = LIMIT_RE.exec(String(query == null ? "" : query)); return m ? { limit: m[2].toLowerCase() === "page" ? "page" : +m[2], query: String(query).replace(LIMIT_RE, " ").replace(/\s+/g, " ").trim() } : { limit: null, query: String(query == null ? "" : query) }; }
+  // round 3 (bug 12): limit:0, limit:-1 and limit:abc are errors with a message (they used to show nothing, or search the text)
+  const LIMIT_BAD_RE = /(^|\s)limit:(\S*)(?=\s|$)/i;
+  function limitOf(query) {
+    const q = String(query == null ? "" : query); const m = LIMIT_RE.exec(q);
+    const strip = re => q.replace(re, " ").replace(/\s+/g, " ").trim();
+    if (m && +m[2] !== 0) return { limit: m[2].toLowerCase() === "page" ? "page" : +m[2], query: strip(LIMIT_RE) };
+    if (m) return { limit: 0, query: strip(LIMIT_RE), error: "limit:0 would hide every row, so it is ignored. Use limit:1 or more, or limit:page." };
+    const bad = LIMIT_BAD_RE.exec(q.replace(/"[^"]*"?/g, x => " ".repeat(x.length)));
+    if (bad) return { limit: null, query: strip(LIMIT_BAD_RE), error: `limit:${bad[2]} is not a number of rows. Use limit:1 or more, or limit:page.` };
+    return { limit: null, query: q };
+  }
+  const withLimitError = (c, lim) => (lim.error ? Object.assign(c, { errors: [lim.error].concat(c.errors || []) }) : c);
   function compileQuery(query, ctx) {
-    const lim = limitOf(query); if (lim.limit != null) return Object.assign(compileQuery(lim.query, ctx), { limit: lim.limit });
+    const lim = limitOf(query); if (lim.limit != null) return withLimitError(Object.assign(compileQuery(lim.query, ctx), { limit: lim.limit }), lim);
+    if (lim.error) return withLimitError(compileQuery(lim.query, ctx), lim);
     const q = normalizeNot(query);
     const F = fctx(ctx);
     const d = dialect(q);
@@ -2426,7 +2438,8 @@ const { QuickAdd, Filter } = (() => {
   /** Search-box query: Vikunja scoped prefixes when they apply (see isScoped), otherwise the filter dialects. */
   function compileSearch(query, ctx) {
     ctx = ctx || {};
-    const lim = limitOf(query); if (lim.limit != null) return Object.assign(compileSearch(lim.query, ctx), { limit: lim.limit });
+    const lim = limitOf(query); if (lim.limit != null) return withLimitError(Object.assign(compileSearch(lim.query, ctx), { limit: lim.limit }), lim);
+    if (lim.error) return withLimitError(compileSearch(lim.query, ctx), lim);
     query = normalizeNot(query);
     if (!isScoped(query, ctx.mode)) return compileQuery(query, ctx);
     const c = compileScoped(String(query), fctx(ctx));
