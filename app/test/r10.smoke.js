@@ -149,7 +149,7 @@ const pubText = async url => { const r = await fetch(url); return r.ok ? r.text(
   await T("R10S-05", async ({ h, ok, dev }) => {
     const A = await dev("Alice", TOKEN_A), V = await dev("Vic", TOKEN_B);
     const ws = await ownerWithSpace(A, "Docs");
-    const { p: pid, t: tid } = await A.ev(() => { const t = createTask({ title: "Review", status: "next" }); saveTask(t); const p = AFP.create({ title: "Spec", body: "Original text" }); W9P.flush(); return { p: p.id, t: t.id }; });
+    const { p: pid, t: tid, j: pjid } = await A.ev(() => { const j = createProject({ name: "Launch", notes: "Plan" }); const t = createTask({ title: "Review", status: "next" }); saveTask(t); const p = AFP.create({ title: "Spec", body: "Original text" }); W9P.flush(); return { p: p.id, t: t.id, j: j.id }; });
     await spSync(A, ws);
     await joinWith(V, await inviteLink(A, ws, "commenter", "link"), ws);
     await spSync(V, ws); await V.ev(ws => OrgWs.switchTo(ws), ws);
@@ -168,6 +168,12 @@ const pubText = async url => { const r = await fetch(url); return r.ok ? r.text(
     ok(/MINE/.test(await typeIn(".dxr-peek", " MINE")), "a personal page's editor in the same place takes typing");
     await V.ev(() => document.getElementById("r10host").remove());
     await V.ev(ws => OrgWs.switchTo(ws), ws); await V.p.waitForTimeout(300);
+    // the project dialog of a space project: its notes take no typing
+    await V.ev(id => ACT["edit-project"]({ dataset: { id } }), pjid);
+    await V.p.waitForSelector(`#modalWrap form[data-form="pj-project"] textarea[name="notes"]`, { timeout: 10000 });
+    await V.p.click(`#modalWrap form[data-form="pj-project"] textarea[name="notes"]`); await V.p.keyboard.press("End"); await V.p.keyboard.type(" NOTE", { delay: 5 });
+    ok((await V.ev(() => document.querySelector(`#modalWrap form[data-form="pj-project"] textarea[name="notes"]`).value)) === "Plan", "the project dialog's notes of a space project take no typing from a commenter");
+    await V.ev(() => closeModal());
     // the comment box stays usable for the commenter
     await V.ev(id => { go("next"); openDrawer(id); }, tid);
     await V.p.waitForSelector("#drawer #d-cmt", { timeout: 10000 });

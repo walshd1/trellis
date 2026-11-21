@@ -382,18 +382,22 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     // write that gets through).
     try {
       /* Every contenteditable editor counts, wherever it is mounted (R10-05: the Peek view and other modals, synced embeds,
-         board notes, not only #viewBody and #drawer): the record it edits decides (the innermost marker below: an embedded
+         board notes, not only #viewBody and #drawer; and the project dialog's fields): the record it edits decides (the innermost marker below: an embedded
          space page inside a personal page is read-only, a personal page in a space's Peek is not); an editor with no marker
          follows the open workspace's mode. COMPOSER (the comment boxes) is never inert for a commenter. The role is read at
          each key press, so a promoted member types at once (R3S-04). */
-      const MARK = [["[data-afp-page]", "pages", el => el.dataset.afpPage], [".dxr-peek[data-pid]", "pages", el => el.dataset.pid], [".w11n-embed[data-w11n-src]", "pages", el => el.dataset.w11nSrc], ["[data-afp-task]", "tasks", el => el.dataset.afpTask], ["#drawer", "tasks", () => S.openId]];
+      const PJ_FORM = 'form[data-form="pj-project"]'; // the project dialog: its notes and fields (a textarea, not contenteditable)
+      const MARK = [["[data-afp-page]", "pages", el => el.dataset.afpPage], [".dxr-peek[data-pid]", "pages", el => el.dataset.pid], [".w11n-embed[data-w11n-src]", "pages", el => el.dataset.w11nSrc], ["[data-afp-task]", "tasks", el => el.dataset.afpTask], [PJ_FORM, "projects", el => el.dataset.id || null], ["#drawer", "tasks", () => S.openId]];
       const MARKS = MARK.map(m => m[0]).join(", ");
       const recOfEd = ce => { const el = ce.closest(MARKS); const m = el && MARK.find(x => el.matches(x[0])); const id = m && m[2](el); return id != null ? Store.get(m[1], String(id)) || null : null; };
       const roEd = t => {
         const b = W.document.body; if (!b || !t || !t.closest) return false;
-        const ce = t.closest('[contenteditable="true"]'); if (!ce) return false;
+        let ce = t.closest('[contenteditable="true"]'), field = false;
+        if (!ce && t.matches && t.matches("textarea, input") && t.closest(PJ_FORM)) { ce = t; field = true; }
+        if (!ce) return false;
         const r = recOfEd(ce); let role;
         if (r) { if (!isSpaceWs(r.workspaceId)) return false; role = roleOf(r.workspaceId); if (rank(role) >= RANK.editor) return false; }
+        else if (field) return false; // a new project: roleGuard files it in Personal
         else if (b.classList.contains("sp-ro")) role = "viewer"; else if (b.classList.contains("sp-co")) role = "commenter"; else return false;
         return !(role === "commenter" && t.closest(COMPOSER));
       };
