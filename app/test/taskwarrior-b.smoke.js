@@ -270,6 +270,69 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
   await T("TWB-50", colourTest(false));
   await T("TWB-51", colourTest(true), { dark: true });
 
+  /* ---------------- item 11: custom report options (the Report view) ---------------- */
+  await T("TWB-60", async ({ p, ev, wait, ok }) => {
+    const f = await ev(() => {
+      const home = createProject({ name: "Home" }); const garden = createProject({ name: "Garden", parentId: home.id });
+      const mk = (title, o) => createTask(Object.assign({ title, status: "next" }, o)).id;
+      const ids = { a: mk("Prune the apple tree before spring arrives", { projectId: garden.id, priority: 3, due: "2026-11-19" }), b: mk("Buy seeds", { projectId: garden.id, priority: 3, due: "2026-11-17" }), c: mk("Fix the gate", { projectId: home.id, priority: 4 }), d: mk("Rake leaves", { projectId: garden.id, priority: 2, due: "2026-11-30" }) };
+      S.tasks[ids.b].comments = [{ id: newId(), text: "check the shop", at: Date.now() }]; saveTask(S.tasks[ids.b]);
+      const fl = { id: newId(), name: "Garden work", query: "project:Home", views: [{ id: "rv1", title: "Report", kind: "report" }], viewId: "rv1" };
+      S.settings.filters = (S.settings.filters || []).concat([fl]); saveSettings(); go("filter-" + fl.id); return { fid: fl.id, ids };
+    });
+    await p.waitForSelector(".twr-table", { timeout: 5000 });
+    ok(await ev(() => ProjectUI.KINDS.some(k => k[0] === "report")), "Report is a view kind of every project and saved filter");
+    await p.click('[data-act="twr"][data-op="opts"]'); await wait(200);
+    // sort: priority descending, then due ascending
+    await p.selectOption('[data-act-change="twr"][data-op="sortkey"][data-i="0"]', "priority"); await wait(200);
+    await p.selectOption('[data-act-change="twr"][data-op="sortdir"][data-i="0"]', "desc"); await wait(200);
+    await p.selectOption('[data-act-change="twr"][data-op="addsort"]', "due"); await wait(200);
+    const order = await ev(() => [...document.querySelectorAll(".twr-table tbody tr")].map(r => r.dataset.id));
+    ok(JSON.stringify(order) === JSON.stringify([f.ids.c, f.ids.b, f.ids.a, f.ids.d]), "a multi-key sort with a direction per key (priority desc, then due asc)");
+    // labels and formats
+    await p.fill('[data-act-change="twr"][data-op="label"][data-i="0"]', "What"); await p.press('[data-act-change="twr"][data-op="label"][data-i="0"]', "Tab"); await wait(200);
+    await p.selectOption('[data-act-change="twr"][data-op="fmt"][data-i="0"]', "truncated"); await wait(150);
+    await p.selectOption('[data-act-change="twr"][data-op="fmt"][data-i="1"]', "parent"); await wait(150);
+    await p.selectOption('[data-act-change="twr"][data-op="fmt"][data-i="2"]', "iso"); await wait(150);
+    const cells = await ev(id => { const r = document.querySelector(`.twr-table tr[data-id="${id}"]`); return { th: document.querySelector(".twr-table th").textContent, cells: [...r.querySelectorAll("td")].slice(0, 3).map(td => td.textContent) }; }, f.ids.a);
+    ok(cells.th === "What" && cells.cells[0] === "Prune the apple tree before s…" && cells.cells[1] === "Home" && cells.cells[2] === "2026-11-19", "column label, truncated description, top project and ISO date: " + JSON.stringify(cells));
+    await p.selectOption('[data-act-change="twr"][data-op="fmt"][data-i="0"]', "count"); await p.selectOption('[data-act-change="twr"][data-op="fmt"][data-i="2"]', "countdown"); await wait(200);
+    const c2 = await ev(id => [...document.querySelector(`.twr-table tr[data-id="${id}"]`).querySelectorAll("td")].slice(0, 3).map(td => td.textContent), f.ids.b);
+    ok(c2[0] === "Buy seeds [1]" && c2[2] === "14h", "description with its comment count and a due countdown: " + JSON.stringify(c2));
+    // limit
+    await p.fill('[data-act-change="twr"][data-op="limit"]', "2"); await p.press('[data-act-change="twr"][data-op="limit"]', "Tab"); await wait(250);
+    ok(await ev(() => document.querySelectorAll(".twr-table tbody tr").length === 2), "a row limit shows two rows");
+    await p.click('[data-act="twr"][data-op="more"]'); await wait(200);
+    ok(await ev(() => document.querySelectorAll(".twr-table tbody tr").length === 4), "Show more shows the rest");
+    ok(await ev(fid => { const v = S.settings.filters.find(x => x.id === fid).views[0].report; return v.sort.length === 2 && v.cols[0].label === "What" && v.limit === 2; }, f.fid), "the options are saved with the view");
+  });
+
+  /* ---------------- item 10: history and burndown for any filter ---------------- */
+  await T("TWB-61", async ({ p, ev, wait, ok }) => {
+    const ids = await ev(() => {
+      const DAY = 864e5, now = Date.now(); const mk = (title, o) => { const t = createTask(Object.assign({ title, status: "next", tags: ["hist"] }, o)); return t; };
+      const a = mk("Old done"); a.createdAt = now - 20 * DAY; a.status = "done"; a.completedAt = now - 9 * DAY; saveTask(a);
+      const b = mk("Deleted"); b.createdAt = now - 15 * DAY; b.deletedAt = now - 8 * DAY; saveTask(b);
+      const c = mk("Open"); c.createdAt = now - 2 * DAY; saveTask(c);
+      const d = mk("Other", { tags: [] }); d.createdAt = now - 2 * DAY; saveTask(d);
+      return { a: a.id, b: b.id, c: c.id };
+    });
+    await ev(() => go("twhistory")); await p.waitForSelector(".twr-hbar", { timeout: 5000 });
+    await p.selectOption('[data-act-change="twr"][data-op="scope"]', "q"); await wait(200);
+    await p.fill('[data-act-change="twr"][data-op="q"]', "#hist"); await p.press('[data-act-change="twr"][data-op="q"]', "Tab"); await wait(250);
+    ok(/Tasks: 3/.test(await p.textContent(".twr-hbar")), "any filter picks the tasks (#hist: 3 tasks, deleted and done ones too)");
+    const rows = await ev(() => [...document.querySelectorAll(".twr-hist tbody tr")].map(r => [...r.children].map(td => td.textContent)));
+    const tot = await ev(() => [...document.querySelectorAll(".twr-hist tfoot th")].map(x => x.textContent));
+    ok(JSON.stringify(tot.slice(1)) === '["3","1","1","1"]', "totals: 3 added, 1 completed, 1 deleted, net 1: " + JSON.stringify(tot));
+    ok(rows.length >= 3 && rows.every(r => r.length === 5), "a row per week with added / completed / deleted / net");
+    await p.click('[data-act="twr"][data-op="period"][data-v="month"]'); await wait(200);
+    ok(await ev(() => document.querySelectorAll(".twr-hist tbody tr").length <= 2), "per month folds the weeks");
+    await p.click('[data-act="twr"][data-op="period"][data-v="day"]'); await wait(200);
+    ok(await ev(() => document.querySelectorAll(".twr-hist tbody tr").length >= 20 && document.querySelectorAll("svg.twr-chart").length === 2), "per day, with a history chart and a burndown chart");
+    const burnLast = await ev(() => { const rs = [...document.querySelectorAll("svg.twr-chart")][1].querySelectorAll("rect title"); return [...rs].slice(-3).map(t => t.textContent); });
+    ok(burnLast.some(x => /Pending 1$/.test(x)) && burnLast.some(x => /Completed 1$/.test(x)), "the burndown ends with 1 done and 1 pending: " + JSON.stringify(burnLast));
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} test(s) failed:\n  ${fails.join("\n  ")}` : `\n# ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);
