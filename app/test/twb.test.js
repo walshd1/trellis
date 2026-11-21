@@ -10,7 +10,7 @@ const NOW = at("2026-11-16");
 
 ok("TWL-01 a context's filter implies write defaults: tags, context, project, priority, properties; alternatives imply nothing", () => {
   assert.deepStrictEqual(L.impliedDefaults("+work project:Job @office"), { tags: ["work"], contexts: ["office"], project: "Job", priority: null, props: {} });
-  assert.deepStrictEqual(L.impliedDefaults('#home && project:"Home stuff" priority:H size:large -#later'), { tags: ["home"], contexts: [], project: "Home stuff", priority: 4, props: { size: "large" } });
+  assert.deepStrictEqual(L.impliedDefaults('#home && project:"Home stuff" priority:H size:large -#later'), { tags: ["home"], contexts: [], project: "Home stuff", priority: 3, props: { size: "large" } }); // priority:H = 3 High, the shared table (lib/tw-prio.js)
   assert.deepStrictEqual(L.impliedDefaults("tag:errand due:today status:next"), { tags: ["errand"], contexts: [], project: null, priority: null, props: {} }, "status and dates are read-only conditions");
   assert.deepStrictEqual(L.impliedDefaults("+work or +home").tags, [], "OR");
   assert.deepStrictEqual(L.impliedDefaults("+work || +home").tags, []);
