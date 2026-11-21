@@ -568,7 +568,9 @@ const ownRecords = coll => { const name = typeof coll === "string" ? coll : Stor
 function keepOtherWorkspaces(name, incoming) { return typeof wsCarryOver === "function" ? wsCarryOver(name, incoming) : incoming; }
 
 /* ---------- toasts ---------- */
+const UNDO_WRAP = []; // fns(undo) → undo: wrap a toast's Undo action (js/tw-undo.js ties it to its journal entry)
 function toast(msg, undo) {
+  if (undo) undo = UNDO_WRAP.reduce((u, w) => w(u), undo);
   const el = document.createElement("div"); el.className = "toast"; el.innerHTML = `<span>${esc(typeof msg === "string" && typeof I7s === "function" ? I7s(msg) : msg)}</span>${undo ? `<button>${esc(tx("toast.undo"))}</button>` : ""}`;
   if (undo) { S.lastUndo = () => { undo(); el.remove(); }; el.querySelector("button").onclick = () => { undo(); el.remove(); S.lastUndo = null; }; }
   $("#toasts").appendChild(el); setTimeout(() => el.remove(), undo ? 7000 : 3800);

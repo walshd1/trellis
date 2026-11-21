@@ -66,6 +66,67 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     ok(await ev(() => !!ProjectUI.TCOLS["tw:urgency"] && AFDB.EXTRA_COLS.includes("tw:urgency") && PLV.ORDER_BY.some(o => o[0] === "urgency")), "table views get an Urgency column and the Display menu's Order by offers Urgency");
   });
 
+  /* ---------------- item 6: multi-level undo and redo ---------------- */
+  await T("TWB-10", async ({ p, ev, wait, ok }) => { // Ctrl+Z steps back several actions, Shift+Ctrl+Z redoes
+    const ids = await ev(() => { const mk = t => createTask({ title: t, status: "next" }).id; return { a: mk("Undo A"), b: mk("Undo B"), c: mk("Undo C"), d: mk("Undo D") }; });
+    await wait(50);
+    await ev(ids => { completeTask(ids.a); }, ids); await wait(30);
+    await ev(ids => { completeTask(ids.b); }, ids); await wait(30);
+    await ev(ids => { trashTask(ids.c); }, ids); await wait(30);
+    await ev(ids => { updateTask(ids.d, { title: "Undo D renamed", due: "2026-11-20" }); }, ids); await wait(30);
+    await p.click("#viewHead h1"); // focus outside any editor
+    const st = () => ev(ids => ({ a: S.tasks[ids.a].status, b: S.tasks[ids.b].status, c: !!S.tasks[ids.c].deletedAt, d: S.tasks[ids.d].title, due: S.tasks[ids.d].due }), ids);
+    await p.keyboard.press("Control+z"); await wait(80);
+    let s = await st(); ok(s.d === "Undo D" && s.due === null && s.c, "the first Ctrl+Z reverts the last edit only: " + JSON.stringify(s));
+    await p.keyboard.press("Control+z"); await wait(80);
+    s = await st(); ok(!s.c && s.b === "done", "the second restores the trashed task");
+    await p.keyboard.press("Control+z"); await wait(80); await p.keyboard.press("Control+z"); await wait(80);
+    s = await st(); ok(s.a === "next" && s.b === "next", "four steps back reopen both completed tasks: " + JSON.stringify(s));
+    await p.keyboard.press("Control+Shift+z"); await wait(80);
+    s = await st(); ok(s.a === "done" && s.b === "next", "Shift+Ctrl+Z redoes the oldest undone action first (A completed again)");
+    ok(await ev(() => TWJ.redoable().length === 3 && TWJ.entries().length >= 2), "three actions remain redoable");
+    await ev(ids => updateTask(ids.d, { priority: 3 }), ids); await wait(30);
+    ok(await ev(() => TWJ.redoable().length === 0), "a new action clears the redo list");
+  });
+  await T("TWB-11", async ({ p, ev, wait, ok }) => { // toast Undo tied to its entry; bulk = one action; remote edits are never reverted silently
+    const ids = await ev(() => ({ a: createTask({ title: "Toast A", status: "next" }).id, b: createTask({ title: "Toast B", status: "next" }).id }));
+    await wait(30); await ev(ids => completeTask(ids.a), ids); await wait(30); await ev(ids => completeTask(ids.b), ids); await wait(30);
+    await p.click("#toasts .toast:last-child button"); await wait(80);
+    ok(await ev(ids => S.tasks[ids.b].status === "next" && S.tasks[ids.a].status === "done", ids), "the toast's Undo reopens B");
+    await p.click("#viewHead h1"); await p.keyboard.press("Control+z"); await wait(80);
+    const st2 = await ev(ids => ({ a: S.tasks[ids.a].status, b: S.tasks[ids.b].status, e: TWJ.entries().map(e => e.label), ae: document.activeElement && document.activeElement.tagName }), ids);
+    ok(st2.a === "next" && st2.b === "next", "Ctrl+Z then steps back to A instead of undoing B twice: " + JSON.stringify(st2));
+    const bulk = await ev(() => { const xs = [1, 2, 3].map(i => createTask({ title: "Bulk " + i, status: "next" }).id); return xs; });
+    await wait(30);
+    await ev(xs => Store.batch(() => xs.forEach(id => updateTask(id, { priority: 4 }))), bulk); await wait(30);
+    const n0 = await ev(() => TWJ.entries().length);
+    await ev(() => TWJ.undo()); await wait(50);
+    ok(await ev(xs => xs.every(id => !S.tasks[id].priority), bulk), "a bulk change is one action: one undo resets all three");
+    const r = await ev(() => { const t = createTask({ title: "Shared", status: "next" }); return t.id; });
+    await wait(30); await ev(id => updateTask(id, { title: "Shared local", due: "2026-11-30" }), r); await wait(30);
+    await ev(id => { const t = JSON.parse(JSON.stringify(S.tasks[id])); t.title = "Changed on phone"; Store.applyRemote([{ coll: "tasks", rec: t }]); }, r); await wait(30);
+    await ev(() => TWJ.undo()); await wait(80);
+    const sh = await ev(id => ({ title: S.tasks[id].title, due: S.tasks[id].due, toast: [...document.querySelectorAll("#toasts .toast")].map(x => x.textContent).join(" | ") }), r);
+    ok(sh.title === "Changed on phone" && sh.due === null && /changed elsewhere/.test(sh.toast), "undo keeps a field changed on another device, reverts the rest and says so: " + JSON.stringify(sh));
+    ok(n0 >= 3, "entries are journaled");
+  });
+  await T("TWB-12", async ({ p, ev, wait, ok }) => { // the Undo history: details and "Undo to here"; the journal survives a reload
+    const ids = await ev(() => [1, 2, 3, 4].map(i => createTask({ title: "Hist " + i, status: "next" }).id));
+    await wait(30);
+    for (let i = 0; i < 4; i++) { await ev(([ids, i]) => updateTask(ids[i], { priority: 2 }), [ids, i]); await wait(20); }
+    await p.reload(); await ready(p); await wait(200);
+    const nj = await ev(() => [TWJ.entries().length, (localStorage.getItem("trellis-twb-undo-v1") || "").length]);
+    ok(nj[0] >= 5, "the journal is kept on this device across a reload: " + JSON.stringify(nj));
+    await ev(() => go("settings/data")); await wait(250);
+    await p.click('[data-act="twj-open"]'); await wait(200);
+    ok(await p.locator(".twj-e").count() >= 5, "the Undo history lists the actions");
+    await p.click(".twj-e:nth-child(1) summary"); await wait(80);
+    ok(/priority/.test(await p.locator(".twj-e:nth-child(1) .twj-ops").textContent()), "an entry shows its field changes");
+    await p.click('.twj-e:nth-child(3) [data-act="twj-to"]'); await wait(200);
+    const pr = await ev(ids => ids.map(id => S.tasks[id].priority || 0), ids);
+    ok(JSON.stringify(pr) === "[2,0,0,0]", "Undo to here reverts that action and every later one: " + JSON.stringify(pr));
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} test(s) failed:\n  ${fails.join("\n  ")}` : `\n# ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);
