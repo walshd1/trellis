@@ -916,7 +916,8 @@ if (typeof module !== "undefined") module.exports = IOX;
         if (fin) break;
         await yieldNow();
       }
-    } finally { W.applying = null; release(); }
+    } catch (e) { try { await undoImportAsync(rec, o.budgetMs); } catch (x) { /* report the first error */ } throw e; } // a failed import is rolled back too
+    finally { W.applying = null; release(); }
     journal(rec, opts);
     return rec;
   }
@@ -1104,7 +1105,7 @@ if (typeof module !== "undefined") module.exports = IOX;
       const bar = document.getElementById("io-prog"), txt = document.getElementById("io-prog-t"); if (!bar || !txt || signal.aborted) return;
       bar.value = Math.round((done / units) * 1000); txt.textContent = IT("progress", "{done} of {total} tasks", { done: Math.min(total, Math.round((done / units) * total)), total });
     };
-    const fail = e => { console.error(e); openModal(`<h2>${esc(IT("cantTitle", "Can't import from {src}", { src }))}</h2><p class="io-err" role="alert">${esc(String((e && e.message) || e).slice(0, 200))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); };
+    const fail = e => { console.error(e); openModal(`<h2>${esc(IT("cantTitle", "Can't import from {src}", { src }))}</h2><p class="io-err" role="alert">${esc(String((e && e.message) || e).slice(0, 200))}</p><p class="sub">${esc(IT("nothing", "Nothing was imported."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); };
     const run = applyPlanAsync(pd.plan, { update: pd.update, src, batch: newId(), zip: ((pd.files || []).find(f => f.zipSrc) || {}).zipSrc || null }, { onProgress, signal }).then(rec => {
       if (rec.cancelled) { openModal(`<h2>${esc(IT("cancelledT", "Import cancelled"))}</h2><p class="sub">${esc(IT("nothing", "Nothing was imported."))}</p><div class="row-btns"><button type="button" class="btn primary" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); refresh(); scheduleRender(); return rec; }
       W.last = rec; finished(rec, src); return rec;

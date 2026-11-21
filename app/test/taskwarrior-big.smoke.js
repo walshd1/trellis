@@ -6,6 +6,7 @@
    TWBIG-02 Cancel half-way: the dialog says it was cancelled and nothing of the import is left (tasks, projects, journal).
    TWBIG-03 re-importing the file updates in slices (no copies); a task trashed in Trellis stays trashed and a task with
             the same uuid in another workspace is left alone (red team R11-03 still holds on the sliced path).
+   TWBIG-04 an error half-way through the apply rolls back what was applied and says so.
    Limits (env): BIG_MAX_BLOCK_MS (default 1000; measured about 100) and BIG_MAX_TOTAL_MS (default 20000; measured 2.5–3 s).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/taskwarrior-big.smoke.js   (ONLY=TWBIG-01 runs one). */
 "use strict";
@@ -113,6 +114,16 @@ const bigCount = ev => ev(() => Object.values(S.tasks).filter(t => /^Big \d+$/.t
     ok(r.maxBlock < MAX_BLOCK && r.ms < MAX_TOTAL, `re-import in slices: longest block ${r.maxBlock} ms, total ${r.ms} ms`);
     const s = await ev(() => { const all = Store.withView(null, () => Object.values(S.tasks)); const big = all.filter(t => /^Big \d+$/.test(t.title)); return { live: big.filter(t => !t.deletedAt).length, copies: big.length, seven: big.filter(t => t.title === "Big 7").map(t => !!t.deletedAt), work: all.filter(t => t.title === "Work copy" && !t.deletedAt).length, workBig: all.filter(t => t.title === "Big 42").length }; });
     ok(s.live === N - 2 && s.copies === N - 1 && s.seven.join() === "true" && s.work === 1 && s.workBig === 0, "no copies, the trashed task stays trashed, the other workspace's task is untouched: " + JSON.stringify(s));
+  });
+
+  await T("TWBIG-04", async ({ p, ev, ok }) => {
+    // an error half-way (here: task creation starts failing after 600 tasks) rolls the import back as well
+    await ev(() => { const orig = createTask; let n = 0; window.createTask = function () { if (++n > 600) throw new Error("disk on fire"); return orig.apply(this, arguments); }; });
+    const r = await runImport(p, ev, bigFile(1500));
+    p.errs = p.errs.filter(e => !/disk on fire/.test(e));
+    const s = await ev(() => ({ text: document.querySelector("#modalWrap .modal").textContent, big: Object.values(S.tasks).filter(t => /^Big \d+$/.test(t.title)).length, projects: Object.values(S.projects).filter(x => !x.deletedAt).length, journal: TWJ.entries().length }));
+    ok(/Can't import from Taskwarrior/.test(r.title) && /disk on fire/.test(s.text) && /Nothing was imported/.test(s.text), "the error is shown: " + s.text.slice(0, 120));
+    ok(s.big === 0 && s.projects === 0 && s.journal === 0, "nothing of the failed import is left: " + JSON.stringify(s));
   });
 
   await browser.close();
