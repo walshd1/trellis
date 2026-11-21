@@ -6929,6 +6929,7 @@
   "dx.pub.footer": "於 {date} 從 Trellis 匯出",
   "dx.pub.title": "分享「{name}」",
   "dx.pub.needServer": "發布到網路需要你自己的 Trellis Sync 伺服器（設定 → 同步）。沒有伺服器時，你可以儲存一個獨立網頁並分享檔案。",
+  "dx.pub.spaceAdmins": "只有 {space} 的管理員可以發佈其中的內容。",
   "dx.pub.isLive": "任何擁有連結的人都能看到此{kind}。你在這裡的變更會自動發布。",
   "dx.pub.kForm": "表單",
   "dx.pub.kView": "檢視",

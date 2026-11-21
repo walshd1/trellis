@@ -6929,6 +6929,7 @@
   "dx.pub.footer": "Exportat din Trellis la {date}",
   "dx.pub.title": "Partajează „{name}”",
   "dx.pub.needServer": "Publicarea pe web necesită propriul server Trellis Sync (Setări → Sincronizare). Fără el, poți salva o pagină web independentă și partaja fișierul.",
+  "dx.pub.spaceAdmins": "Doar administratorii {space} pot publica elementele sale.",
   "dx.pub.isLive": "Oricine are linkul poate vedea acest element ({kind}). Modificările făcute aici se publică automat.",
   "dx.pub.kForm": "formular",
   "dx.pub.kView": "vizualizare",

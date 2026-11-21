@@ -115,7 +115,16 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
   }
 
   /* ---------- authenticated routes ---------- */
-  async function route(req, res, { seg, M, ns, readJson, send, base, encrypted }) {
+  /** A publish or update with a server token (not a space's member token) of a shared space's content is refused (R3 fix,
+      FULL-PLANE round 3 bug 1): the copy names the space's workspace ("sp" + spaceId), or spaceRecord(ref) finds the item
+      in a shared space on this server while the caller's own library does not hold it. Space content is published by the
+      space's admins with their member token, into the space's namespace (src/space-authz.js). */
+  async function checkPersonal(b, ref, spaceRecord) {
+    const deny = () => { throw new HttpError(403, "this item belongs to a shared space: publish it from the space (admins and the owner), not with your own server token", { code: "space_content" }); };
+    if (typeof b.workspaceId === "string" && /^sp[A-Za-z0-9_-]{22}$/.test(b.workspaceId)) deny();
+    if (spaceRecord && ref && await spaceRecord(String(ref))) deny();
+  }
+  async function route(req, res, { seg, M, ns, readJson, send, base, encrypted, personal = false, spaceRecord = null }) {
     if (off) throw new HttpError(404, "publishing is turned off on this server");
     if (seg.length === 1 && M === "GET") {
       const items = await list(ns); const out = [];
@@ -126,6 +135,7 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
       const b = await readJson(req, maxBytes + 64 * 1024);
       if (!KINDS.includes(b.kind)) throw new HttpError(400, "kind must be page, view or form");
       const doc = cleanDoc(b.kind, b.doc); const expiresAt = cleanExpiry(b.expiresAt);
+      if (personal) await checkPersonal(b, b.ref, spaceRecord);
       return store.withLock("publish:" + ns, async () => {
         if ((await list(ns)).length >= MAX_ITEMS) throw new HttpError(409, `this server keeps at most ${MAX_ITEMS} published items per sync space; unpublish one first`);
         const it = { id: crypto.randomBytes(16).toString("hex"), slug: newSlug(), kind: b.kind, ref: str(b.ref, 200), title: str(b.title, 300) || "Untitled", doc, createdAt: now(), updatedAt: now(), expiresAt, views: 0, enc: !!encrypted };
@@ -140,6 +150,7 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
       if (M === "GET") return send(res, 200, view(it, base));
       if (M === "DELETE") { await remove(ns, it); return send(res, 200, { ok: true }); }
       const b = await readJson(req, maxBytes + 64 * 1024);
+      if (personal) await checkPersonal(b, it.ref, spaceRecord);
       if (b.doc !== undefined) it.doc = cleanDoc(it.kind, b.doc);
       if (b.title !== undefined) it.title = str(b.title, 300) || "Untitled";
       if (b.expiresAt !== undefined) it.expiresAt = cleanExpiry(b.expiresAt);

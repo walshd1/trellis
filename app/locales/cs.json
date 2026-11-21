@@ -6929,6 +6929,7 @@
   "dx.pub.footer": "Exportováno z Trellis {date}",
   "dx.pub.title": "Sdílet „{name}“",
   "dx.pub.needServer": "Publikování na webu vyžaduje vlastní server Trellis Sync (Nastavení → Synchronizace). Bez něj můžete uložit samostatnou webovou stránku a sdílet soubor.",
+  "dx.pub.spaceAdmins": "Položky prostoru {space} mohou zveřejnit jen jeho správci.",
   "dx.pub.isLive": "Kdokoli s odkazem uvidí tento prvek ({kind}). Změny provedené zde se publikují automaticky.",
   "dx.pub.kForm": "formulář",
   "dx.pub.kView": "zobrazení",

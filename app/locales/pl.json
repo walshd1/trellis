@@ -6929,6 +6929,7 @@
   "dx.pub.footer": "Wyeksportowano z Trellis {date}",
   "dx.pub.title": "Udostępnij „{name}”",
   "dx.pub.needServer": "Publikowanie w sieci wymaga własnego serwera Trellis Sync (Ustawienia → Synchronizacja). Bez niego możesz zapisać samodzielną stronę internetową i udostępnić plik.",
+  "dx.pub.spaceAdmins": "Tylko administratorzy przestrzeni {space} mogą publikować jej elementy.",
   "dx.pub.isLive": "Każdy, kto ma link, widzi ten element ({kind}). Zmiany wprowadzone tutaj są publikowane automatycznie.",
   "dx.pub.kForm": "formularz",
   "dx.pub.kView": "widok",

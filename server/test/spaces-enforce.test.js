@@ -368,3 +368,37 @@ describe("shared spaces: red team R8 (foreign clocks never land)", () => {
     assert.equal(back._clk.title, v2._clk.title); assert.equal(back.notes, "the editor's notes"); assert.equal(back.createdBy, vic.memberId);
   });
 });
+
+/* Round-3 audit fix (FULL-PLANE round 3, bug 1): a member published the space's content with their own server token.
+   SE-14 a server-token publish of a shared space's item is refused (403 space_content): the copy names the space's
+          workspace, or its ref names a record a space on this server holds that the caller's library does not; the
+          caller's own items still publish; the space's admins publish into the space's namespace. Failed before the fix. */
+describe("shared spaces: a server token cannot publish a space's content (R3)", () => {
+  let h, s, ed;
+  before(async () => {
+    h = await startSpaces();
+    s = await h.mkSpace("Publish guard", { node: "own1" });
+    ed = await h.member(s.spaceId, "editor", { node: "edi1" });
+    const T0 = Date.now(); const ws = "sp" + s.spaceId;
+    const seed = plainSnap({}, { projects: { spproj1: { id: "spproj1", name: "Space project", workspaceId: ws, updatedAt: T0, _clk: { "@": T0, name: hlc(T0, "own1") } } }, pages: { sppage1: { id: "sppage1", title: "Space page", body: "Login screen", workspaceId: ws, updatedAt: T0, _clk: { "@": T0, title: hlc(T0, "own1"), body: hlc(T0, "own1") } } } });
+    const r = await h.api("PUT", "/v1/data", { token: s.token, body: seed, headers: { "If-Match": "*" } }); assert.equal(r.status, 200, r.text);
+    const p = await h.api("PUT", "/v1/data", { token: TOKEN_A, body: plainSnap({}, { pages: { mine1: { id: "mine1", title: "Mine", body: "Personal", updatedAt: T0 } } }), headers: { "If-Match": "*" } }); assert.equal(p.status, 200, p.text);
+  });
+  after(async () => { await h.close(); });
+  test("SE-14 a server token cannot publish a space's item; its own items and the space's admins can", async () => {
+    const ws = "sp" + s.spaceId;
+    const a = await h.api("POST", "/v1/publish", { body: { kind: "view", ref: "view:project:spproj1", title: "Space project", workspaceId: ws, doc: { columns: ["Task"], rows: [["Login screen"]] } } });
+    assert.equal(a.status, 403, a.text); assert.equal(a.json.code, "space_content", "a copy that names the space's workspace");
+    const b = await h.api("POST", "/v1/publish", { body: { kind: "page", ref: "page:sppage1", title: "Space page", doc: { md: "Login screen" } } });
+    assert.equal(b.status, 403, b.text); assert.equal(b.json.code, "space_content", "a ref naming a record the space holds and the caller's library does not");
+    const m = await h.api("POST", "/v1/publish", { body: { kind: "page", ref: "page:mine1", title: "Mine", workspaceId: "default", doc: { md: "Personal" } } });
+    assert.equal(m.status, 201, "the caller's own page publishes: " + m.text);
+    const up = await h.api("PUT", "/v1/publish/" + m.json.id, { body: { workspaceId: ws, doc: { md: "Login screen" } } });
+    assert.equal(up.status, 403, "an update cannot turn it into space content either"); assert.equal(up.json.code, "space_content");
+    const e = await h.api("POST", "/v1/publish", { token: ed.token, body: { kind: "view", ref: "view:project:spproj1", title: "x", workspaceId: ws, doc: { columns: ["Task"], rows: [] } } });
+    assert.equal(e.status, 403, "an editor's member token is refused (S4)"); assert.equal(e.json.code, "space_forbidden");
+    const o = await h.api("POST", "/v1/publish", { token: s.token, body: { kind: "view", ref: "view:project:spproj1", title: "Space project", workspaceId: ws, doc: { columns: ["Task"], rows: [["Login screen"]] } } });
+    assert.equal(o.status, 201, "the owner publishes with the member token, into the space: " + o.text);
+    assert.equal((await h.api("GET", "/v1/publish")).json.items.length, 1, "the personal namespace holds only the caller's own page");
+  });
+});

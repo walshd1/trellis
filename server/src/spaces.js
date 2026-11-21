@@ -560,7 +560,19 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   /** src/app.js hands in the live channel (src/live.js) when it is on. */
   const setLive = l => { live = l || null; };
 
-  return { enabled: true, setLive, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
+  /** Whether a shared space on this server holds record `id` of coll (tasks | projects | pages) in its plain copy: a server
+      token's publish of it is refused (src/publish.js checkPersonal). At most 500 spaces are looked at. */
+  async function holdsRecord(coll, id) {
+    if (!["tasks", "projects", "pages"].includes(coll) || typeof id !== "string" || !id || id === "__proto__") return false;
+    const idx = await readIndex();
+    for (const sid of Object.keys(idx.spaces).slice(0, 500)) {
+      if (!ID_RE.test(sid)) continue;
+      let snap = null; try { snap = (await store.read(spaceNs(sid))).snapshot; } catch { snap = null; }
+      const m = snap && snap[coll]; if (m && typeof m === "object" && own(m, id) && m[id]) return true;
+    }
+    return false;
+  }
+  return { enabled: true, setLive, holdsRecord, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
 }
 
 module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };

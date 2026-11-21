@@ -6929,6 +6929,7 @@
   "dx.pub.footer": "Eksporteret fra Trellis {date}",
   "dx.pub.title": "Del “{name}”",
   "dx.pub.needServer": "At udgive på nettet kræver din egen Trellis Sync-server (Indstillinger → Synkronisering). Uden en kan du gemme en selvstændig webside og dele filen.",
+  "dx.pub.spaceAdmins": "Kun administratorer af {space} kan udgive dets elementer.",
   "dx.pub.isLive": "Alle med linket kan se denne {kind}. Ændringer, du laver her, udgives automatisk.",
   "dx.pub.kForm": "formular",
   "dx.pub.kView": "visning",

@@ -60,6 +60,8 @@ function createApp(config, opts = {}) {
   const service = createService(store, config, clock);
   const quota = createQuota({ store, config });
   const publish = createPublish({ store, service, config, clock });
+  /** A published item's ref ("page:<id>", "board:<id>", "view:project:<id>", "form:<id>") → the record it copies. */
+  const refRecord = ref => { const m = /^(?:(page|board):([A-Za-z0-9_-]{1,80})|view:project:([A-Za-z0-9_-]{1,80})|form:([A-Za-z0-9_-]{1,80}))$/.exec(String(ref || "")); return !m ? null : m[2] ? { coll: "pages", id: m[2] } : { coll: "projects", id: m[3] || m[4] }; };
   const w10d = createW10Data({ service, store, config, clock, logger, quota }); // wraps the service's write paths to send "changed" nudges
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
   // Outgoing requests to user-supplied addresses use the SSRF-safe fetcher (src/safe-fetch.js); opts.fetch is a test seam.
@@ -492,7 +494,17 @@ function createApp(config, opts = {}) {
     }
 
     // ---- publish to the web (src/publish.js): the device uploads a plain copy of one item ----
-    if (seg[0] === "publish") return publish.route(req, res, { seg, M, ns, readJson, send, base: publicBase(req), encrypted: M !== "GET" && isEncrypted((await store.read(ns)).snapshot) });
+    if (seg[0] === "publish") {
+      const own = M !== "GET" ? (await store.read(ns)).snapshot : null;
+      const personal = auth.kind !== "member";
+      // a server token publishing a shared space's item (R3 fix): the item is not in the caller's library but in a space here
+      const spaceRecord = personal && spaces && own ? async ref => {
+        const r = refRecord(ref); if (!r) return false;
+        if (!isEncrypted(own)) { const mine = own[r.coll] && Object.prototype.hasOwnProperty.call(own[r.coll], r.id) ? own[r.coll][r.id] : null; if (mine) return typeof mine.workspaceId === "string" && /^sp[A-Za-z0-9_-]{22}$/.test(mine.workspaceId); }
+        return spaces.holdsRecord(r.coll, r.id);
+      } : null;
+      return publish.route(req, res, { seg, M, ns, readJson, send, base: publicBase(req), encrypted: !!own && isEncrypted(own), personal, spaceRecord });
+    }
 
     // ---- attachments ----
     if (seg[0] === "attachments") return attachments(req, res, ns, seg.slice(1), p);

@@ -6929,6 +6929,7 @@
   "dx.pub.footer": "于 {date} 从 Trellis 导出",
   "dx.pub.title": "分享“{name}”",
   "dx.pub.needServer": "发布到网页需要你自己的 Trellis Sync 服务器（设置 → 同步）。没有服务器时，你可以保存一个独立网页并分享文件。",
+  "dx.pub.spaceAdmins": "只有 {space} 的管理员可以发布其中的内容。",
   "dx.pub.isLive": "任何拥有链接的人都能看到此{kind}。你在这里的更改会自动发布。",
   "dx.pub.kForm": "表单",
   "dx.pub.kView": "视图",

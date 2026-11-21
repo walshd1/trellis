@@ -90,15 +90,53 @@ const DocsPublish = (() => {
     return { title: fm.title || IT("pub.formTitle", "{name}: send a request", { name: p.name || "" }), doc: { fields, desc: fm.desc || "", submit: IT("pub.send", "Send"), done: IT("pub.done", "Thank you. Your request was sent.") } };
   }
 
+  /* ---------- where an item is published: the person's own server, or its shared space (R3 fix) ----------
+     A record of a shared space workspace (js/spaces.js) is published by the space's admins and owner, with the space's member
+     token, into the space's namespace on the space's server (CONTRACT.md "Publishing (S4)"); the personal server and token
+     are never used for it (the server also refuses that: src/publish.js checkPersonal), and below admin there is no
+     Publish / Share control for it. */
+  const SPX = () => (typeof TrellisSpaces === "object" && TrellisSpaces.any && TrellisSpaces.any() ? TrellisSpaces : null);
+  /** The record a ref copies ({coll, rec}) or null (saved filters live in the personal settings). */
+  function recOf(ref) {
+    const [kind, a, b] = String(ref || "").split(":");
+    if (kind === "page" || kind === "board") { const p = DX.page(a); return p ? { coll: "pages", rec: p } : null; }
+    if (kind === "view" && a === "project") { const p = S.projects[b]; return p ? { coll: "projects", rec: p } : null; }
+    if (kind === "form") { const p = S.projects[a]; return p ? { coll: "projects", rec: p } : null; }
+    return null;
+  }
+  /** The shared space workspace a ref's record belongs to, or null (personal). */
+  function spaceOf(ref) { const sp = SPX(); const r = recOf(ref); const w = r && r.rec && r.rec.workspaceId; return sp && w && sp.isSpaceWs(w) ? w : null; }
+  /** Whether this device may publish the ref: personal items always; a space's items with the admin role or above. */
+  function mayPublish(ref) { const w = spaceOf(ref); if (!w) return true; const sp = SPX(); const s = sp && sp.get(w); return !!(s && s.status === "active" && sp.rank(sp.roleOf(w)) >= sp.rank("admin")); }
+  const spaceName = w => { const sp = SPX(); const s = sp && sp.get(w); const e = (S.settings.workspaces || []).find(x => x && x.id === w); return (s && s.name) || (e && e.name) || ""; };
+  const denied = w => Object.assign(new Error(IT("pub.spaceAdmins", "Only admins of {space} can publish its items.", { space: spaceName(w) })), { status: 403, denied: true });
+
   /* ---------- server calls ---------- */
-  async function call(method, path, body) {
+  /** A request to where `ws` publishes: a space's server with its member token (ws = a space workspace), else the person's own
+      server and token. */
+  async function call(method, path, body, ws) {
+    if (ws) { const sp = SPX(); if (!sp || !sp.get(ws)) throw denied(ws); return sp.api(ws, method, path, body); }
     const srv = await DX.server(); if (!srv) throw Object.assign(new Error(IT("pub.noServer", "Publishing needs your own Trellis Sync server.")), { noServer: true });
     const r = await fetch(srv.base + path, { method, headers: Object.assign({ Authorization: "Bearer " + srv.token }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { status: r.status });
     return j;
   }
-  async function list() { const j = await call("GET", "/v1/publish"); W.items = j.items || []; const m = mine(); Object.keys(m).forEach(ref => { if (!W.items.some(x => x.id === m[ref].id)) delete m[ref]; }); W.items.forEach(x => { if (x.ref && m[x.ref] !== undefined) m[x.ref] = { id: x.id, url: x.url }; }); DX.sl(PKEY, m); return W.items; }
+  /** The published items of the person's own server (ws omitted) or of a shared space (ws: its workspace; admins only). */
+  async function list(ws) {
+    const j = await call("GET", "/v1/publish", undefined, ws || null); const items = (j.items || []).map(x => Object.assign({}, x, ws ? { ws } : {}));
+    if (!ws) W.items = items;
+    const m = mine(); const same = v => (v && v.ws ? v.ws : null) === (ws || null);
+    Object.keys(m).forEach(ref => { if (same(m[ref]) && !items.some(x => x.id === m[ref].id)) delete m[ref]; });
+    items.forEach(x => { if (x.ref && m[x.ref] !== undefined && same(m[x.ref])) m[x.ref] = Object.assign({}, m[x.ref], { id: x.id, url: x.url }); });
+    DX.sl(PKEY, m); return items;
+  }
+  /** Settings → Published to the web: the personal items and those of every space this device administers. */
+  async function listAll() {
+    const out = (await DX.server()) ? await list() : [];
+    const sp = SPX(); if (sp) for (const s of sp.list()) { if (s.status !== "active" || sp.rank(s.role) < sp.rank("admin")) continue; try { out.push(...(await list(s.wsId))); } catch (e) { /* that space's server can't be reached now */ } }
+    return out;
+  }
   /** A whiteboard (Edgeless mode) → the board's picture as a sanitised SVG data URL (js/edgeless.js svgOf / svgSafe). */
   function boardSrc(pid) { try { const o = Edgeless._.svgOf(pid, { pad: 40 }); return o ? "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(o.svg))) : ""; } catch (e) { return ""; } }
   const hasBoard = pid => { const p = DX.page(pid); return !!(p && Array.isArray(p.edgeless) && p.edgeless.length); };
@@ -112,15 +150,17 @@ const DocsPublish = (() => {
   }
   async function publish(ref, o = {}) {
     const d = docFor(ref); if (!d) return null;
-    const cur = mine()[ref];
-    const body = { title: d.title, doc: d.doc }; if (o.expiresAt !== undefined) body.expiresAt = o.expiresAt;
+    const ws = spaceOf(ref); if (ws && !mayPublish(ref)) throw denied(ws);
+    let cur = mine()[ref]; if (cur && (cur.ws || null) !== ws) cur = null; // remembered for the other side: never updated across it
+    const r = recOf(ref);
+    const body = { title: d.title, doc: d.doc, workspaceId: (r && r.rec && r.rec.workspaceId) || "default" }; if (o.expiresAt !== undefined) body.expiresAt = o.expiresAt;
     let it;
-    if (cur) { try { it = await call("PUT", "/v1/publish/" + cur.id, body); } catch (e) { if (e.status !== 404) throw e; } }
-    if (!it) it = await call("POST", "/v1/publish", Object.assign({ kind: d.kind, ref }, body));
-    remember(ref, { id: it.id, url: it.url, auto: cur ? cur.auto !== false : true }); W.last = it; return it;
+    if (cur) { try { it = await call("PUT", "/v1/publish/" + cur.id, body, ws); } catch (e) { if (e.status !== 404) throw e; } }
+    if (!it) it = await call("POST", "/v1/publish", Object.assign({ kind: d.kind, ref }, body), ws);
+    remember(ref, Object.assign({ id: it.id, url: it.url, auto: cur ? cur.auto !== false : true }, ws ? { ws } : {})); W.last = it; return it;
   }
-  async function unpublish(ref) { const cur = mine()[ref]; if (!cur) return false; try { await call("DELETE", "/v1/publish/" + cur.id); } catch (e) { if (e.status !== 404) throw e; } remember(ref, null); return true; }
-  async function rotate(ref) { const cur = mine()[ref]; if (!cur) return null; const it = await call("POST", `/v1/publish/${cur.id}/rotate`); remember(ref, Object.assign({}, cur, { url: it.url })); return it; }
+  async function unpublish(ref) { const cur = mine()[ref]; if (!cur) return false; try { await call("DELETE", "/v1/publish/" + cur.id, undefined, cur.ws || null); } catch (e) { if (e.status !== 404) throw e; } remember(ref, null); return true; }
+  async function rotate(ref) { const cur = mine()[ref]; if (!cur) return null; const it = await call("POST", `/v1/publish/${cur.id}/rotate`, undefined, cur.ws || null); remember(ref, Object.assign({}, cur, { url: it.url })); return it; }
   /** Encrypted libraries: queued form answers → Inbox tasks on this device, then removed from the server. */
   async function pullAnswers() {
     if (!(await DX.server())) return 0;
@@ -170,7 +210,10 @@ const DocsPublish = (() => {
     let h = `<div class="dxp"><h2>${esc(IT("pub.title", "Share “{name}”", { name: d.title }))}</h2>`;
     const [rk, rid] = String(UI.ref).split(":");
     if ((rk === "page" || rk === "board") && hasBoard(rid)) h += `<div class="seg dxp-mode" role="group" aria-label="${esc(IT("pub.mode", "What to share"))}"><button type="button" class="${rk === "page" ? "on" : ""}" data-act="dxp-mode" data-v="page:${esc(rid)}" aria-pressed="${rk === "page"}">${esc(LX("afp.page", "Page"))}</button><button type="button" class="${rk === "board" ? "on" : ""}" data-act="dxp-mode" data-v="board:${esc(rid)}" aria-pressed="${rk === "board"}">${esc(IT("pub.mBoard", "Edgeless"))}</button></div>`;
-    if (!srv) {
+    const sws = spaceOf(UI.ref);
+    if (sws && !mayPublish(UI.ref)) {
+      h += `<p class="sub dxp-admins" role="note">${esc(IT("pub.spaceAdmins", "Only admins of {space} can publish its items.", { space: spaceName(sws) }))}</p>`;
+    } else if (!srv && !sws) {
       h += `<p class="sub">${esc(IT("pub.needServer", "Publishing to the web needs your own Trellis Sync server (Settings → Sync). Without one you can save a standalone web page and share the file."))}</p>`;
     } else if (cur) {
       h += `<p class="sub">${esc(IT("pub.isLive", "Anyone with the link can see this {kind}. Changes you make here are published automatically.", { kind: d.kind === "form" ? IT("pub.kForm", "form") : d.kind === "view" ? IT("pub.kView", "view") : IT("pub.kPage", "page") }))}</p>`
@@ -187,7 +230,11 @@ const DocsPublish = (() => {
     return h + `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div></div>`;
   }
   async function draw() { const srv = await DX.server(); const box = $1("#modalWrap .dxp"); if (box) box.outerHTML = dialogHTML(srv); else openModal(dialogHTML(srv)); }
-  async function open(ref) { UI.ref = ref; UI.err = ""; UI.confirm = false; if (await DX.server()) { try { await list(); } catch (e) { UI.err = e.message; } } await draw(); }
+  async function open(ref) {
+    UI.ref = ref; UI.err = ""; UI.confirm = false; const ws = spaceOf(ref);
+    if (ws ? mayPublish(ref) : await DX.server()) { try { await list(ws); } catch (e) { UI.err = e.message; } }
+    await draw();
+  }
   const guard = async fn => { UI.busy = true; UI.err = ""; try { await fn(); } catch (e) { UI.err = e.noServer ? e.message : IT("pub.err", "That didn't work: {msg}", { msg: e.message }); } UI.busy = false; await draw(); };
   ACT["dxp-open"] = (el, e, c) => { closeModal(); open(c.v); };
   ACT["dxp-mode"] = (el, e, c) => { UI.ref = c.v; UI.err = ""; UI.confirm = false; draw(); };
@@ -201,13 +248,14 @@ const DocsPublish = (() => {
   ACT["dxp-unpublish"] = () => { if (!UI.confirm) { UI.confirm = true; draw(); return; } UI.confirm = false; guard(async () => { await unpublish(UI.ref); toast(IT("pub.unpublished", "Unpublished. The link no longer works.")); }); };
   ACT["dxp-copy"] = () => { const cur = mine()[UI.ref]; if (cur) DX.copy(cur.url, IT("pub.copied", "Link copied")); };
   ACT["dxp-html"] = () => { exportHTML(UI.ref); };
-  AFP.moreItems.push((p, b) => b("dxp-open", "link", IT("pub.menu", "Share and publish…")).replace(`data-v="${esc(p.id)}"`, `data-v="page:${esc(p.id)}"`) + b("dxp-html-page", "copy", IT("pub.html", "Export as standalone HTML")));
+  AFP.moreItems.push((p, b) => (mayPublish("page:" + p.id) ? b("dxp-open", "link", IT("pub.menu", "Share and publish…")).replace(`data-v="${esc(p.id)}"`, `data-v="page:${esc(p.id)}"`) : "") + b("dxp-html-page", "copy", IT("pub.html", "Export as standalone HTML")));
   ACT["dxp-html-page"] = (el, e, c) => { closeModal(); exportHTML("page:" + c.v); };
   /* project and saved-filter headers: Share (the open view, or the project's intake form) */
   AFTER.push(m => {
     if (!m || (m.kind !== "project" && m.kind !== "savedfilter")) return;
     const acts = $1("#viewBody .pj-actions, #viewHead .pj-actions"); if (!acts || acts.querySelector(".dxp-share")) return;
     const kind = m.kind === "project" ? "project" : "filter"; const id = m.kind === "project" ? m.pid : m.fid;
+    if (kind === "project" && !mayPublish("view:project:" + id)) return; // a shared space's project: admins and the owner only
     /* last, after the "More project actions" button: a full row must not push that button (and its right-anchored menu) onto
        a new line under the sidebar */
     acts.insertAdjacentHTML("beforeend", `<button type="button" class="btn dxp-share" data-act="dxp-share-view" data-v="${esc(kind + ":" + id)}">${ic("link")}${esc(IT("pub.share", "Share"))}</button>`);
@@ -226,15 +274,15 @@ const DocsPublish = (() => {
     if (pubs === "loading") return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
     if (pubs && pubs.error) return `<p class="muted">${esc(pubs.error)}</p>`;
     const items = pubs || [];
-    return items.length ? items.map(x => `<div class="dxp-row"><span class="dxp-rt"><b>${esc(x.title)}</b><span class="muted">${esc(IT("pub.k_" + x.kind, x.kind))} · ${esc(IT("pub.viewsN", "{count, plural, one {# view} other {# views}}", { count: x.views || 0 }))}${x.expiresAt ? " · " + esc(IT("pub.expOn", "expires {date}", { date: new Date(x.expiresAt).toLocaleDateString() })) : ""}${x.pending ? " · " + esc(IT("pub.pendingN", "{count, plural, one {# answer waiting} other {# answers waiting}}", { count: x.pending })) : ""}</span></span><a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(IT("pub.open", "Open"))}</a><button type="button" class="btn sm" data-act="dxp-un-id" data-v="${esc(x.id)}">${esc(IT("pub.unpublish", "Unpublish"))}</button></div>`).join("") + `<button type="button" class="btn sm" data-act="dxp-pull">${esc(IT("pub.pull", "Fetch form answers"))}</button>` : `<p class="muted">${esc(IT("pub.none", "Nothing is published."))}</p>`;
+    return items.length ? items.map(x => `<div class="dxp-row"><span class="dxp-rt"><b>${esc(x.title)}</b><span class="muted">${esc(IT("pub.k_" + x.kind, x.kind))} · ${esc(IT("pub.viewsN", "{count, plural, one {# view} other {# views}}", { count: x.views || 0 }))}${x.expiresAt ? " · " + esc(IT("pub.expOn", "expires {date}", { date: new Date(x.expiresAt).toLocaleDateString() })) : ""}${x.pending ? " · " + esc(IT("pub.pendingN", "{count, plural, one {# answer waiting} other {# answers waiting}}", { count: x.pending })) : ""}</span></span><a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(IT("pub.open", "Open"))}</a><button type="button" class="btn sm" data-act="dxp-un-id" data-v="${esc(x.id)}"${x.ws ? ` data-ws="${esc(x.ws)}"` : ""}>${esc(IT("pub.unpublish", "Unpublish"))}</button></div>`).join("") + `<button type="button" class="btn sm" data-act="dxp-pull">${esc(IT("pub.pull", "Fetch form answers"))}</button>` : `<p class="muted">${esc(IT("pub.none", "Nothing is published."))}</p>`;
   };
   ACT["dxp-load"] = async () => {
     if (pubs === "loading") return;
     pubs = "loading"; const fill = () => { const box = $1("#dxp-list"); if (box) box.innerHTML = pubsHTML(); }; fill();
-    try { pubs = await list(); } catch (e) { pubs = { error: e.message }; }
+    try { pubs = await listAll(); } catch (e) { pubs = { error: e.message }; }
     fill();
   };
-  ACT["dxp-un-id"] = async (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = "1"; el.textContent = IT("pub.confirmUn", "Confirm unpublish"); return; } try { await call("DELETE", "/v1/publish/" + c.v); const m = mine(); Object.keys(m).forEach(k => { if (m[k].id === c.v) delete m[k]; }); DX.sl(PKEY, m); } catch (x) { toast(x.message); } ACT["dxp-load"](); };
+  ACT["dxp-un-id"] = async (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = "1"; el.textContent = IT("pub.confirmUn", "Confirm unpublish"); return; } try { await call("DELETE", "/v1/publish/" + c.v, undefined, el.dataset.ws || null); const m = mine(); Object.keys(m).forEach(k => { if (m[k].id === c.v) delete m[k]; }); DX.sl(PKEY, m); } catch (x) { toast(x.message); } ACT["dxp-load"](); };
   ACT["dxp-pull"] = async () => { try { const n = await pullAnswers(); if (!n) toast(IT("pub.noAnswers", "No new form answers.")); } catch (x) { toast(x.message); } };
 
   addStyle(`
@@ -244,6 +292,6 @@ const DocsPublish = (() => {
   .dxp-row{display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:8px;flex-wrap:wrap}.dxp-rt{flex:1;min-width:0;display:flex;flex-direction:column}
   @media (max-width:520px){.dxp-link{flex-wrap:wrap}}
   `);
-  return Object.assign(W, { pageDoc, viewDoc, formDoc, docFor, publish, unpublish, rotate, list, pullAnswers, htmlOf, exportHTML, open, mine });
+  return Object.assign(W, { pageDoc, viewDoc, formDoc, docFor, publish, unpublish, rotate, list, listAll, spaceOf, mayPublish, pullAnswers, htmlOf, exportHTML, open, mine });
 })();
 const DXP = DocsPublish;

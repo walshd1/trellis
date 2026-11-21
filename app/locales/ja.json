@@ -6929,6 +6929,7 @@
   "dx.pub.footer": "{date} に Trellis から書き出し",
   "dx.pub.title": "「{name}」を共有",
   "dx.pub.needServer": "ウェブに公開するには自分の Trellis Sync サーバーが必要です（設定 → 同期）。サーバーがなくても、単体のウェブページを保存してファイルを共有できます。",
+  "dx.pub.spaceAdmins": "{space} の項目を公開できるのは管理者だけです。",
   "dx.pub.isLive": "リンクを知っている人は誰でもこの{kind}を見られます。ここでの変更は自動で公開されます。",
   "dx.pub.kForm": "フォーム",
   "dx.pub.kView": "ビュー",

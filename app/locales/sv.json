@@ -6929,6 +6929,7 @@
   "dx.pub.footer": "Exporterad från Trellis {date}",
   "dx.pub.title": "Dela ”{name}”",
   "dx.pub.needServer": "Att publicera på webben kräver en egen Trellis Sync-server (Inställningar → Synkronisering). Utan en kan du spara en fristående webbsida och dela filen.",
+  "dx.pub.spaceAdmins": "Endast administratörer i {space} kan publicera dess objekt.",
   "dx.pub.isLive": "Alla med länken kan se den här {kind}. Ändringar du gör här publiceras automatiskt.",
   "dx.pub.kForm": "formulär",
   "dx.pub.kView": "vy",

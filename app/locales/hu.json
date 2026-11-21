@@ -6929,6 +6929,7 @@
   "dx.pub.footer": "Exportálva a Trellisből: {date}",
   "dx.pub.title": "„{name}” megosztása",
   "dx.pub.needServer": "A webes közzétételhez saját Trellis Sync-kiszolgáló kell (Beállítások → Szinkronizálás). Enélkül önálló weboldalt menthet, és megoszthatja a fájlt.",
+  "dx.pub.spaceAdmins": "A(z) {space} elemeit csak az adminisztrátorai tehetik közzé.",
   "dx.pub.isLive": "A hivatkozás birtokában bárki láthatja ezt az elemet ({kind}). Az itt végzett módosítások automatikusan megjelennek.",
   "dx.pub.kForm": "űrlap",
   "dx.pub.kView": "nézet",

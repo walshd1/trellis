@@ -6929,6 +6929,7 @@
   "dx.pub.footer": "Xuất từ Trellis ngày {date}",
   "dx.pub.title": "Chia sẻ “{name}”",
   "dx.pub.needServer": "Xuất bản lên web cần máy chủ Trellis Sync của riêng bạn (Cài đặt → Đồng bộ). Nếu không có, bạn có thể lưu một trang web độc lập và chia sẻ tệp.",
+  "dx.pub.spaceAdmins": "Chỉ quản trị viên của {space} mới có thể xuất bản các mục của nó.",
   "dx.pub.isLive": "Bất kỳ ai có liên kết đều xem được mục này ({kind}). Thay đổi bạn làm ở đây được xuất bản tự động.",
   "dx.pub.kForm": "biểu mẫu",
   "dx.pub.kView": "chế độ xem",
