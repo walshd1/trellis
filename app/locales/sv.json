@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Massändringar",
   "tw2.bulkSet": "Fråga innan fler uppgifter än så här ändras på en gång",
   "tw2.bulkN": "Antal uppgifter",
-  "tw2.bulkSub": "Massändringar av status, projekt, tagg, datum och prioritet samt Klar frågar först när fler uppgifter är markerade. Taskwarrior frågar över 3.",
+  "tw2.bulkSub": "Varje ändring av fler uppgifter än så frågar först: massåtgärdsfältet, högerklicksmenyn, att dra en markering och Snabbflytt. Taskwarrior frågar över 3.",
   "tw2.alongside": "parallellt",
   "tw2.stopAlong": "Stoppa den extra timern",
   "tw2.along": "Tidmät parallellt",

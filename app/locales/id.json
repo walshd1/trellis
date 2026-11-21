@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Perubahan massal",
   "tw2.bulkSet": "Tanyakan sebelum mengubah lebih dari jumlah tugas ini sekaligus",
   "tw2.bulkN": "Jumlah tugas",
-  "tw2.bulkSub": "Perubahan massal status, proyek, tag, tanggal, dan prioritas, serta Selesai, akan bertanya dulu bila lebih banyak tugas dipilih. Taskwarrior bertanya di atas 3.",
+  "tw2.bulkSub": "Setiap perubahan pada lebih banyak tugas dari jumlah ini akan bertanya dulu: bilah tindakan massal, menu klik kanan, menyeret pilihan, dan Pindah Cepat. Taskwarrior bertanya di atas 3.",
   "tw2.alongside": "bersamaan",
   "tw2.stopAlong": "Hentikan pengatur waktu tambahan",
   "tw2.along": "Catat waktu bersamaan",

@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Thay đổi hàng loạt",
   "tw2.bulkSet": "Hỏi trước khi thay đổi nhiều hơn số công việc này cùng lúc",
   "tw2.bulkN": "Số công việc",
-  "tw2.bulkSub": "Thay đổi hàng loạt về trạng thái, dự án, thẻ, ngày và mức ưu tiên, cùng thao tác Xong, sẽ hỏi trước khi chọn nhiều công việc hơn. Taskwarrior hỏi khi vượt quá 3.",
+  "tw2.bulkSub": "Mọi thay đổi trên nhiều công việc hơn số này đều hỏi trước: thanh thao tác hàng loạt, menu chuột phải, kéo phần đã chọn và Di chuyển nhanh. Taskwarrior hỏi khi vượt quá 3.",
   "tw2.alongside": "song song",
   "tw2.stopAlong": "Dừng bộ hẹn giờ phụ",
   "tw2.along": "Tính giờ song song",

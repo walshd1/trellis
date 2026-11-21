@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Alterações em massa",
   "tw2.bulkSet": "Perguntar antes de alterar mais do que este número de tarefas de uma vez",
   "tw2.bulkN": "Número de tarefas",
-  "tw2.bulkSub": "Alterações em massa de status, projeto, etiqueta, data e prioridade, e Concluir, pedem confirmação quando há mais tarefas selecionadas. O Taskwarrior pergunta acima de 3.",
+  "tw2.bulkSub": "Toda alteração em mais tarefas do que este número pede confirmação: a barra de ações em massa, o menu do clique direito, arrastar uma seleção e Mover rápido. O Taskwarrior pergunta acima de 3.",
   "tw2.alongside": "em paralelo",
   "tw2.stopAlong": "Parar o cronômetro extra",
   "tw2.along": "Registrar em paralelo",

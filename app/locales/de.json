@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Sammeländerungen",
   "tw2.bulkSet": "Nachfragen, bevor mehr als so viele Aufgaben auf einmal geändert werden",
   "tw2.bulkN": "Anzahl der Aufgaben",
-  "tw2.bulkSub": "Sammeländerungen von Status, Projekt, Tag, Datum und Priorität sowie Erledigt fragen erst nach, wenn mehr Aufgaben ausgewählt sind. Taskwarrior fragt ab 3.",
+  "tw2.bulkSub": "Jede Änderung an mehr Aufgaben als dieser Zahl fragt erst nach: die Sammelleiste, das Rechtsklickmenü, das Ziehen einer Auswahl und Schnell verschieben. Taskwarrior fragt ab 3.",
   "tw2.alongside": "parallel",
   "tw2.stopAlong": "Zusätzlichen Timer stoppen",
   "tw2.along": "Parallel erfassen",

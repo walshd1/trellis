@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Joukkomuutokset",
   "tw2.bulkSet": "Kysy ennen kuin kerralla muutetaan useampi tehtävä kuin tämä määrä",
   "tw2.bulkN": "Tehtävien määrä",
-  "tw2.bulkSub": "Tilan, projektin, tunnisteen, päivämäärän ja prioriteetin joukkomuutokset sekä Valmis kysyvät ensin, kun valittuna on enemmän tehtäviä. Taskwarrior kysyy yli 3:lla.",
+  "tw2.bulkSub": "Jokainen muutos, joka koskee useampaa tehtävää kuin tämä, kysyy ensin: joukkotoimintopalkki, hiiren oikean painikkeen valikko, valinnan vetäminen ja Pikasiirto. Taskwarrior kysyy yli 3:lla.",
   "tw2.alongside": "rinnakkain",
   "tw2.stopAlong": "Pysäytä lisäajastin",
   "tw2.along": "Ajasta rinnakkain",

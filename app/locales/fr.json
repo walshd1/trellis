@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Modifications groupées",
   "tw2.bulkSet": "Demander avant de modifier plus de tâches que ce nombre à la fois",
   "tw2.bulkN": "Nombre de tâches",
-  "tw2.bulkSub": "Les modifications groupées de statut, projet, étiquette, date et priorité, ainsi que Terminé, demandent confirmation quand plus de tâches sont sélectionnées. Taskwarrior demande au-delà de 3.",
+  "tw2.bulkSub": "Toute modification de plus de tâches que ce nombre demande confirmation : la barre d’actions groupées, le menu du clic droit, le glisser d’une sélection et le Déplacement rapide. Taskwarrior demande au-delà de 3.",
   "tw2.alongside": "en parallèle",
   "tw2.stopAlong": "Arrêter le minuteur supplémentaire",
   "tw2.along": "Suivre en parallèle",

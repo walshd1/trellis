@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Hromadné změny",
   "tw2.bulkSet": "Ptát se před změnou více úkolů najednou, než je tento počet",
   "tw2.bulkN": "Počet úkolů",
-  "tw2.bulkSub": "Hromadné změny stavu, projektu, štítku, data a priority i Hotovo se nejdřív zeptají, když je vybráno více úkolů. Taskwarrior se ptá nad 3.",
+  "tw2.bulkSub": "Každá změna více úkolů, než je tento počet, se nejdřív zeptá: lišta hromadných akcí, nabídka pravého tlačítka, přetažení výběru i Rychlý přesun. Taskwarrior se ptá nad 3.",
   "tw2.alongside": "souběžně",
   "tw2.stopAlong": "Zastavit další časovač",
   "tw2.along": "Měřit souběžně",

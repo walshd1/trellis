@@ -94,6 +94,7 @@ const modal = ev => ev(() => !!document.querySelector('#modalWrap form[data-form
     await p.clock.runFor(20 * 60000);
     const s = await ev(r => { TW2.stopTimer(r.x, { silent: true }); const log = TW2.timeLog().map(x => ({ note: x.note, taskId: x.taskId || null, min: Math.round((x.e - x.s) / 60000) })); restoreTask(r.c); const c = S.tasks[r.c]; return { log, after: TW2.timeLog().length, iv: (c.intervals || []).length, sec: Object.values(c.tsd || {}).reduce((a, b) => a + b, 0) }; }, r);
     ok(s.log.length === 1 && s.log[0].taskId === r.c && s.log[0].note === "Timed then trashed" && s.log[0].min === 20, "the log entry names the trashed task: " + JSON.stringify(s.log));
+    await p.clock.runFor(50); s.after = await ev(() => TW2.timeLog().length);
     ok(s.iv === 1 && Math.round(s.sec / 60) === 20 && s.after === 0, "restoring the task gives it back its 20 minutes (interval and time) and empties the entry: " + JSON.stringify(s));
   });
 

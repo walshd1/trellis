@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Bulkwijzigingen",
   "tw2.bulkSet": "Vragen voordat meer dan dit aantal taken tegelijk wordt gewijzigd",
   "tw2.bulkN": "Aantal taken",
-  "tw2.bulkSub": "Bulkwijzigingen van status, project, label, datum en prioriteit, en Klaar, vragen eerst om bevestiging als er meer taken zijn geselecteerd. Taskwarrior vraagt boven 3.",
+  "tw2.bulkSub": "Elke wijziging van meer taken dan dit aantal vraagt eerst om bevestiging: de bulkbalk, het rechtermuisknopmenu, het slepen van een selectie en Snel verplaatsen. Taskwarrior vraagt boven 3.",
   "tw2.alongside": "tegelijk",
   "tw2.stopAlong": "Extra timer stoppen",
   "tw2.along": "Tegelijk bijhouden",

@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Cambios masivos",
   "tw2.bulkSet": "Preguntar antes de cambiar más de este número de tareas a la vez",
   "tw2.bulkN": "Número de tareas",
-  "tw2.bulkSub": "Los cambios masivos de estado, proyecto, etiqueta, fecha y prioridad, y Hecho, piden confirmación cuando hay más tareas seleccionadas. Taskwarrior pregunta a partir de 3.",
+  "tw2.bulkSub": "Todo cambio en más tareas que este número pide confirmación: la barra de acciones en bloque, el menú del clic derecho, arrastrar una selección y Mover rápido. Taskwarrior pregunta a partir de 3.",
   "tw2.alongside": "en paralelo",
   "tw2.stopAlong": "Detener el temporizador adicional",
   "tw2.along": "Registrar en paralelo",

@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Zmiany zbiorcze",
   "tw2.bulkSet": "Pytaj przed zmianą większej liczby zadań naraz niż ta",
   "tw2.bulkN": "Liczba zadań",
-  "tw2.bulkSub": "Zbiorcze zmiany statusu, projektu, tagu, daty i priorytetu oraz Gotowe najpierw pytają, gdy zaznaczono więcej zadań. Taskwarrior pyta powyżej 3.",
+  "tw2.bulkSub": "Każda zmiana większej liczby zadań niż ta najpierw pyta: pasek działań zbiorczych, menu prawego przycisku, przeciąganie zaznaczenia i Szybkie przenoszenie. Taskwarrior pyta powyżej 3.",
   "tw2.alongside": "równolegle",
   "tw2.stopAlong": "Zatrzymaj dodatkowy licznik",
   "tw2.along": "Mierz równolegle",

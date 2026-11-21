@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Modifiche in blocco",
   "tw2.bulkSet": "Chiedi prima di modificare più di questo numero di attività alla volta",
   "tw2.bulkN": "Numero di attività",
-  "tw2.bulkSub": "Le modifiche in blocco di stato, progetto, tag, data e priorità, e Fatto, chiedono conferma quando sono selezionate più attività. Taskwarrior chiede oltre 3.",
+  "tw2.bulkSub": "Ogni modifica a più attività di questo numero chiede conferma: la barra delle azioni in blocco, il menu del clic destro, il trascinamento di una selezione e Sposta rapido. Taskwarrior chiede oltre 3.",
   "tw2.alongside": "in parallelo",
   "tw2.stopAlong": "Ferma il timer aggiuntivo",
   "tw2.along": "Registra in parallelo",

@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Tömeges módosítások",
   "tw2.bulkSet": "Kérdezzen, mielőtt egyszerre ennél több feladat módosul",
   "tw2.bulkN": "Feladatok száma",
-  "tw2.bulkSub": "Az állapot, projekt, címke, dátum és prioritás tömeges módosítása, valamint a Kész előbb rákérdez, ha több feladat van kijelölve. A Taskwarrior 3 felett kérdez.",
+  "tw2.bulkSub": "Minden módosítás, amely ennél több feladatot érint, előbb rákérdez: a tömeges műveletek sávja, a jobb gombos menü, a kijelölés húzása és a Gyors áthelyezés. A Taskwarrior 3 felett kérdez.",
   "tw2.alongside": "párhuzamosan",
   "tw2.stopAlong": "A további időzítő leállítása",
   "tw2.along": "Párhuzamos időmérés",

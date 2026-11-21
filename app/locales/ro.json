@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Modificări în bloc",
   "tw2.bulkSet": "Întreabă înainte de a modifica deodată mai multe sarcini decât acest număr",
   "tw2.bulkN": "Număr de sarcini",
-  "tw2.bulkSub": "Modificările în bloc de stare, proiect, etichetă, dată și prioritate, precum și Gata, întreabă mai întâi când sunt selectate mai multe sarcini. Taskwarrior întreabă peste 3.",
+  "tw2.bulkSub": "Orice modificare a mai multor sarcini decât acest număr întreabă mai întâi: bara de acțiuni în bloc, meniul de clic dreapta, tragerea unei selecții și Mutarea rapidă. Taskwarrior întreabă peste 3.",
   "tw2.alongside": "în paralel",
   "tw2.stopAlong": "Oprește cronometrul suplimentar",
   "tw2.along": "Cronometrează în paralel",

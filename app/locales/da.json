@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Masseændringer",
   "tw2.bulkSet": "Spørg før flere opgaver end dette ændres på én gang",
   "tw2.bulkN": "Antal opgaver",
-  "tw2.bulkSub": "Masseændringer af status, projekt, tag, dato og prioritet samt Færdig spørger først, når flere opgaver er valgt. Taskwarrior spørger over 3.",
+  "tw2.bulkSub": "Enhver ændring af flere opgaver end dette spørger først: massehandlingslinjen, højrekliksmenuen, træk af en markering og Hurtig flyt. Taskwarrior spørger over 3.",
   "tw2.alongside": "parallelt",
   "tw2.stopAlong": "Stop den ekstra timer",
   "tw2.along": "Tag tid parallelt",

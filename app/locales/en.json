@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Bulk changes",
   "tw2.bulkSet": "Ask before changing more than this many tasks at once",
   "tw2.bulkN": "Number of tasks",
-  "tw2.bulkSub": "Bulk status, project, tag, date and priority changes and Done ask first when more tasks are selected. Taskwarrior asks above 3.",
+  "tw2.bulkSub": "Every change to more tasks than this asks first: the bulk bar, the right-click menu, dragging a selection and Quick Move. Taskwarrior asks above 3.",
   "tw2.alongside": "alongside",
   "tw2.stopAlong": "Stop the extra timer",
   "tw2.along": "Track alongside",

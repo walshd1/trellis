@@ -7650,7 +7650,7 @@
   "tw2.setTitle": "Toplu değişiklikler",
   "tw2.bulkSet": "Bir seferde bu sayıdan fazla görevi değiştirmeden önce sor",
   "tw2.bulkN": "Görev sayısı",
-  "tw2.bulkSub": "Daha fazla görev seçildiğinde toplu durum, proje, etiket, tarih ve öncelik değişiklikleri ile Bitti önce onay ister. Taskwarrior 3’ün üzerinde sorar.",
+  "tw2.bulkSub": "Bu sayıdan fazla görevi değiştiren her işlem önce onay ister: toplu işlem çubuğu, sağ tıklama menüsü, bir seçimi sürüklemek ve Hızlı Taşı. Taskwarrior 3’ün üzerinde sorar.",
   "tw2.alongside": "paralel",
   "tw2.stopAlong": "Ek zamanlayıcıyı durdur",
   "tw2.along": "Paralel izle",

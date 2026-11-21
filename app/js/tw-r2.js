@@ -68,29 +68,25 @@ globalThis.TW2 = (() => {
       const t = x.taskId ? S.tasks[x.taskId] : null;
       if (t && !t.deletedAt) { L2.splitByDay(x.since, now, sondMin()).forEach(p => spAddSec(t, p.day, p.sec)); addIv(t, x.since, now, "alongside"); saveTask(t); }
       // round 3 (bug 7): a task trashed while its timer ran: the entry keeps the task id and names it; restoring the
-      // task gives it the time back (claimLog below)
+      // task gives it the time back (the interceptor below)
       else S.settings.twTimeLog = timeLog().concat([Object.assign({ id: x.id, s: x.since, e: now, note: x.note || (t ? String(t.title || "").slice(0, 200) : ""), tags: x.tags || [] }, t ? { taskId: t.id } : {})]).slice(-300);
       saveSettings();
     });
     if (!o.silent) toast(T("stopped", "Stopped after {d}", { d: SP.fmtHM(Math.round((now - x.since) / 1000)) }));
     scheduleRender(); return x;
   }
-  /* round 3 (bug 7): a restored task takes back the time logged while it was in the Trash */
-  function claimLog(t) {
-    if (!t || t.deletedAt) return 0; const mine = timeLog().filter(x => x.taskId === t.id); if (!mine.length) return 0;
-    asTimer(() => {
-      mine.forEach(x => { L2.splitByDay(x.s, x.e, sondMin()).forEach(p => spAddSec(t, p.day, p.sec)); addIv(t, x.s, x.e, "alongside"); });
-      saveTask(t); S.settings.twTimeLog = timeLog().filter(x => x.taskId !== t.id); saveSettings();
-    });
-    return mine.length;
-  }
-  if (typeof restoreTask === "function") { const r0 = restoreTask; restoreTask = function (id) { const r = r0.apply(this, arguments); try { claimLog(S.tasks[id]); } catch (e) { console.error(e); } return r; }; } // eslint-disable-line no-global-assign
-  Store.on("change", cs => { // other ways back (Undo of the trash, a restored backup): claimed after the write
-    if (Store.from(cs, "remote", "sync", "load")) return;
-    const back = cs.ops.filter(o => o.coll === "tasks" && o.kind === "put" && o.rec && !o.rec.deletedAt).map(o => o.id);
-    if (!back.length || !timeLog().some(x => x.taskId && back.includes(x.taskId))) return;
-    setTimeout(() => back.forEach(id => claimLog(S.tasks[id])), 0);
-  }, Store.PRIO.OBSERVE);
+  /* round 3 (bug 7): a restored task takes back the time logged while it was in the Trash. The time goes onto the record
+     as it is written back (an interceptor: the task has it as soon as restoreTask returns); the log entries go after. */
+  const claimed = new Set();
+  Store.intercept((op, origins) => {
+    if (op.coll !== "tasks" || op.kind !== "put" || !op.rec || op.rec.deletedAt || claimed.has(op.id) || origins.some(o => o === "remote" || o === "sync" || o === "load")) return;
+    const mine = timeLog().filter(x => x.taskId === op.id); if (!mine.length) return;
+    let was = null; try { was = JSON.parse(Store.committed("tasks", op.id) || "null"); } catch (e) { was = null; }
+    if (!was || !was.deletedAt) return; // only on the way back from the Trash
+    const t = op.rec; mine.forEach(x => { L2.splitByDay(x.s, x.e, sondMin()).forEach(p => spAddSec(t, p.day, p.sec)); t.intervals = L2.addInterval(t.intervals, { s: x.s, e: x.e, k: "alongside" }); });
+    claimed.add(op.id);
+    setTimeout(() => { asTimer(() => { S.settings.twTimeLog = timeLog().filter(x => x.taskId !== op.id); saveSettings(); }); claimed.delete(op.id); }, 0);
+  }, Store.PRIO.INTERCEPT + 3);
   /* the main timer: an interval for each start / stop, and an extra timer on the same task gives way to it */
   let lastMain = null;
   Store.on("change", cs => {
@@ -209,7 +205,7 @@ globalThis.TW2 = (() => {
     const n = bulkMax();
     return `<label class="switch"><input type="checkbox" data-act-change="tw2-set" ${n ? "checked" : ""}><span>${esc(T("bulkSet", "Ask before changing more than this many tasks at once"))}</span></label>
       <label class="lbl">${esc(T("bulkN", "Number of tasks"))}<input class="ctl sm" type="number" min="1" max="1000" data-act-change="tw2-set" value="${n || 3}" ${n ? "" : "disabled"}></label>
-      <div class="sub">${esc(T("bulkSub2", "Every change to more tasks than this asks first: the bulk bar, the right-click menu, dragging a selection and Quick Move. Taskwarrior asks above 3."))}</div>`;
+      <div class="sub">${esc(T("bulkSub", "Every change to more tasks than this asks first: the bulk bar, the right-click menu, dragging a selection and Quick Move. Taskwarrior asks above 3."))}</div>`;
   } });
 
   /* ---------------------------------------------------------------- the drawer: intervals, track alongside */
