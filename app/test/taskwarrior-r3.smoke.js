@@ -183,7 +183,7 @@ const modal = ev => ev(() => !!document.querySelector('#modalWrap form[data-form
       const chip = await ev(() => [...document.querySelectorAll(".warnchip")].map(x => x.textContent).join(" "));
       await qa.press("Enter"); await wait(300);
       const r = await ev(t => ({ toast: (document.getElementById("toasts") || {}).textContent || "", task: (Object.values(S.tasks).find(x => x.title === t) || null), proj: Object.values(S.projects).some(x => /overdue/i.test(x.name)) }), src.replace(/ [#+]OVERDUE$/, ""));
-      ok(/virtual tag/.test(chip + " " + r.toast) && r.task && !(r.task.tags || []).some(x => /overdue/i.test(x)) && !r.proj, `${src}: refused with the warning, no tag, no project (${JSON.stringify({ chip, toast: r.toast.slice(0, 80) })})`);
+      ok(/virtual tag/.test(chip) && /virtual tag/.test(r.toast) && r.task && !(r.task.tags || []).some(x => /overdue/i.test(x)) && !r.proj, `${src}: refused with the warning (preview chip and a toast on adding), no tag, no project (${JSON.stringify({ chip, toast: r.toast.slice(0, 80) })})`);
     }
   });
 

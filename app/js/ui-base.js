@@ -363,6 +363,8 @@ function quickAdd(text, defaults = {}, opts = {}) {
   if (!p.title) p.title = text.trim();
   const t = createTask(fieldsFromParsed(p, defaults), { implicitStatus: !p.status });
   if (!opts.silent) toast(I7("t.Addedto", "Added to {v}", { v: whereLabel(t) }), () => purgeTask(t.id));
+  // Taskwarrior round 3 (bug 8): a virtual-tag name (#OVERDUE, +OVERDUE) was left out; say why, as the tag editors do
+  if (!opts.silent && globalThis.TW2 && TW2.refuseTag) (p.warnings || []).forEach(w => { const m = /^\+([A-Z]+) is a virtual tag/.exec(w); if (m) TW2.refuseTag(m[1]); });
   return t;
 }
 function batchAdd(text, defaults, opts = {}) {
