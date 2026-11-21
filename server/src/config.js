@@ -150,6 +150,11 @@ function loadConfig(env = process.env) {
     inviteDefaultTtl: int(env.TRELLIS_SYNC_INVITE_DEFAULT_TTL, 48 * 3600),
     joinFailMax: int(env.TRELLIS_SYNC_JOIN_FAILURE_MAX, 10),
     joinFailSpaceMax: int(env.TRELLIS_SYNC_JOIN_FAILURE_SPACE_MAX, 50),
+    // the live channel of shared spaces (src/live.js, /v1/live: presence, cursors, "changed" nudges; memory only, one
+    // process): on with spaces unless TRELLIS_SYNC_LIVE=0; open streams per process; messages per second per member token
+    live: env.TRELLIS_SYNC_LIVE === undefined || env.TRELLIS_SYNC_LIVE === "" ? true : bool(env.TRELLIS_SYNC_LIVE),
+    liveMaxSubs: int(env.TRELLIS_SYNC_LIVE_MAX_SUBS, 200),
+    liveRate: int(env.TRELLIS_SYNC_LIVE_RATE, 20),
   };
 }
 

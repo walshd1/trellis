@@ -26,7 +26,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { HttpError } = require("./http-util");
-const { requestGuard } = require("./security");
+const { requestGuard, requestContext } = require("./security");
 
 const ENC_FORMAT = "trellis-sync-enc";
 const HASH_RE = /^[0-9a-f]{64}$/;
@@ -51,6 +51,9 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   const pending = new Map(); // ns -> {timer, by:Set}
   let total = 0, seq = 0;
   const now = () => clock().getTime();
+  /* other listeners of the same nudges (src/live.js: a shared space's live streams): {has(ns), changed(ns, {by, member, at, enc})} */
+  const watchers = [];
+  const watched = ns => subs.has(ns) || watchers.some(w => w.has(ns));
 
   /* ---------- events ---------- */
   function write(sub, event, data) {
@@ -72,8 +75,9 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   /** Called after anything that may have changed the stored data. Coalesces bursts (100 ms) and drops no-op writes. */
   function dataTouched(ns, by) {
     let p = pending.get(ns);
-    if (!p) { p = { by: new Set() }; pending.set(ns, p); p.timer = setTimeout(() => flush(ns), 100); if (p.timer.unref) p.timer.unref(); }
+    if (!p) { p = { by: new Set(), members: new Set() }; pending.set(ns, p); p.timer = setTimeout(() => flush(ns), 100); if (p.timer.unref) p.timer.unref(); }
     p.by.add(by || "");
+    const c = requestContext.getStore(); p.members.add(c && typeof c.member === "string" ? c.member : ""); // a shared space's member (src/spaces.js authorize)
   }
   async function flush(ns) {
     const p = pending.get(ns); pending.delete(ns); if (!p) return;
@@ -81,7 +85,10 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     const prev = hashes.get(ns);
     if (h !== null) { hashes.set(ns, h); if (prev === h) return; }
     const by = p.by.size === 1 ? [...p.by][0] || null : null;
-    broadcast(ns, "changed", { by, at: now(), enc: h === null });
+    const at = now();
+    broadcast(ns, "changed", { by, at, enc: h === null });
+    const member = p.members.size === 1 ? [...p.members][0] || null : null;
+    for (const w of watchers) { try { if (w.has(ns)) w.changed(ns, { by, member, at, enc: h === null }); } catch (e) { /* a listener never fails the nudge */ } }
   }
   /* every write path of the service nudges the subscribed devices (the snapshot PUT names its device) */
   for (const name of ["putData", "mutate", "capture", "emailIn", "delta"]) {
@@ -91,7 +98,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
       try {
         if (name === "delta" && !(r && r.changed)) return r; // a delta pull (or a resend) changed nothing: no nudge, no hash read
         const by = name === "putData" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].deviceId)) : name === "delta" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].device)) : null;
-        if (subs.has(ns)) dataTouched(ns, by); else hashes.delete(ns);
+        if (watched(ns)) dataTouched(ns, by); else hashes.delete(ns);
       } catch (e) { /* never fail the write */ }
       return r;
     };
@@ -193,7 +200,10 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   function closeAll() { for (const set of subs.values()) for (const s of [...set]) { try { s.res.end(); } catch (e) { /* ignore */ } } }
   const stats = () => ({ streams: total, namespaces: subs.size });
 
-  return { route, handles, attach, closeAll, stats, dataTouched, contentHash };
+  /** Another channel that wants the same "changed" nudges (after the same content-hash check): src/live.js. */
+  const watch = w => { if (w && typeof w.has === "function" && typeof w.changed === "function") watchers.push(w); };
+
+  return { route, handles, attach, closeAll, stats, dataTouched, contentHash, watch };
 }
 
 module.exports = { createW10Data, contentHash };

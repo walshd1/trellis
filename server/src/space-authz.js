@@ -65,6 +65,10 @@ const POLICY = [
   ["*", "health", deny("public route (answered before authentication)")],
   ["*", "email-in/**", deny("public route (a path secret of a personal library is the credential)")],
   // ---- not in spaces v1 (plan 2.3, last row) ----
+  // ---- the live channel (step S6, src/live.js): every member receives, and sends presence and cursors; "op" and "changed"
+  // messages need editor (checked by the route, like a delta push) ----
+  ["GET", "live", "viewer"],
+  ["POST", "live", "viewer"],
   ["*", "events", deny("the live channel of shared spaces is /v1/live (step S6); /v1/events is the personal library's")],
   ["*", "presence", deny("presence in shared spaces goes over /v1/live (step S6)")],
   ["*", "convert", deny("document conversion (LibreOffice) is a server-token feature: it is resource-heavy and stores nothing a space needs; members convert with their personal token")],

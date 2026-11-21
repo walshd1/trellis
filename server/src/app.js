@@ -30,7 +30,8 @@ const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
 const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeJsonParse } = require("./security");
-const { createSpaces } = require("./spaces"); // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
+const { createSpaces } = require("./spaces");
+const { createLive } = require("./live"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
 const ORPHAN_GRACE_MS = 5 * 60 * 1000;
@@ -76,6 +77,9 @@ function createApp(config, opts = {}) {
   const tokenHashes = nsList.map(h => Buffer.from(h, "hex"));
   const nsSet = new Set(nsList);
   const spaces = config.spaces ? createSpaces({ store, config, clock, audit, nsSet, quota, service, logger }) : null; // off: no space code runs
+  // the live channel of shared spaces (src/live.js): with spaces on unless TRELLIS_SYNC_LIVE=0; memory only, one process
+  const live = spaces && config.live ? createLive({ spaces, config, clock, logger }) : null;
+  if (live) { spaces.setLive(live); w10d.watch(live.watcher); }
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
   const requests = createLimiter(config.rateWindowMs, config.rateMax);
   const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax);
@@ -209,6 +213,11 @@ function createApp(config, opts = {}) {
       return send(res, 200, await service.delta(ns, body, { canWrite, device: req.headers["x-trellis-device"] || null }), { "Cache-Control": "no-store" });
     }
 
+    // ---- shared spaces' live channel (src/live.js; viewers and up by the gate; off: 404) ----
+    if (seg[0] === "live" && seg.length === 1) {
+      if (!live) throw new HttpError(404, "not found");
+      return live.route(req, res, { M, auth, q, send });
+    }
     // ---- shared spaces (src/spaces.js; off: 404 below) ----
     if (seg[0] === "spaces" && spaces) return spaces.route(req, res, { seg, M, auth, readJson, send });
 
@@ -598,7 +607,10 @@ function createApp(config, opts = {}) {
     if (req.method === "OPTIONS" && (p === "/dav" || p.startsWith("/dav/"))) return send(res, 200, "", { DAV: "1, 2, 3, calendar-access, extended-mkcol", Allow: "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCALENDAR, MKCOL" });
     if (req.method === "OPTIONS") return send(res, 204, null);
     if (p === "/health" || p === "/v1/health") return send(res, 200, { ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() });
-    if (api && requests.exceeded(ip)) return tooMany(res);
+    // a shared-space member's live messages (POST /v1/live) have their own per-member rate (src/live.js), counted after the
+    // token is known: cursors at typing speed would otherwise use up the per-IP and per-token budgets of ordinary requests
+    const liveMsg = !!live && p === "/v1/live";
+    if (api && !liveMsg && requests.exceeded(ip)) return tooMany(res);
 
     const authFailed = () => { authFails.hit(ip); };
     const throttled = () => authFails.over(ip);
@@ -627,7 +639,8 @@ function createApp(config, opts = {}) {
       if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
       const auth = await authenticate(req);
       if (!auth) { authFailed(); return send(res, 401, { error: "missing or invalid bearer token" }, { "WWW-Authenticate": 'Bearer realm="trellis-sync"' }); }
-      if (perToken.exceeded(tokenKey(auth))) return tooMany(res, "too many requests for this token; try again later");
+      if (liveMsg && auth.kind !== "member" && requests.exceeded(ip)) return tooMany(res);
+      if (!(liveMsg && auth.kind === "member") && perToken.exceeded(tokenKey(auth))) return tooMany(res, "too many requests for this token; try again later");
       return v1(req, res, url, auth);
     }
 
@@ -701,7 +714,8 @@ function createApp(config, opts = {}) {
   });
   server.requestTimeout = 120000;
   w10d.attach(server); // open event streams end on close
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, publish };
+  if (live) { const c1 = server.close.bind(server); server.close = function (cb) { live.closeAll(); return c1(cb); }; } // and live streams
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish };
 }
 
 module.exports = { createApp, VERSION };

@@ -60,6 +60,7 @@ function EXPECT(role, M, s) {
   if (top === "delta") return s.length === 1 && M === "POST" && r >= R.viewer; // pushes need editor: SP tests
   if (top === "search") return s.length === 1 && READ(M) && r >= R.viewer;
   if (top === "pages") return READ(M) && r >= R.viewer;
+  if (top === "live") return s.length === 1 && (M === "GET" || M === "POST") && r >= R.viewer; // S6: op / changed need editor (live.test.js)
   if (top === "publish") return r >= R.admin; // S4: the space's admins and owner publish its content to the web
   if (top === "attachments") {
     if (s.length === 2 && s[1] === "orphans" && (M === "POST" || M === "DELETE")) return r >= R.admin;
@@ -137,7 +138,7 @@ describe("shared-space role gate: route coverage", () => {
         const isPublic = !d.allow && !gated && await probe(h.base, M, "/v1/" + s, null).then(a => a.status !== 401 && a.status === r.status); // the bearer is not read
         if (!d.allow && !gated && !otherSpace && !isPublic) wrong.push(`${role} ${M} /v1/${s}: ${r.status} ${JSON.stringify(r.json)} (expected the gate's 403)`);
         if (d.allow && gated) wrong.push(`${role} ${M} /v1/${s}: refused by the gate, but POLICY allows it`);
-        if (r.sse) wrong.push(`${role} ${M} /v1/${s}: an event stream opened`);
+        if (r.sse && !(d.allow && seg[0] === "live" && M === "GET")) wrong.push(`${role} ${M} /v1/${s}: an event stream opened`);
       }
     }
     assert.deepEqual(wrong.slice(0, 30), [], `${wrong.length} mismatches`);

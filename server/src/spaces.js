@@ -55,6 +55,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   const wsOf = new Map(); // ns -> "sp" + spaceId: the workspace every record of the space carries (src/service.js nsWorkspace)
   const now = () => clock().getTime();
   const iso = t => new Date(t).toISOString();
+  let live = null; // the live channel (src/live.js, step S6), when on: setLive()
 
   /* ---------- space.json ---------- */
   async function load(ns) {
@@ -183,6 +184,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     Object.assign(auth, { role, rank: A.rankOf(role), need: A.RANK[d.min], member: r.m });
     const ctx = requestContext.getStore();
     if (ctx) {
+      ctx.member = auth.memberId; // the live channel's "changed" names who wrote (src/w10-data.js, src/live.js)
       ctx.guard = ns => guard(auth, ns);
       // plain spaces: the server checks what a write contains (settings allow-list, createdBy, clock ownership); end-to-end
       // encrypted spaces are checked by the clients (step S8)
@@ -264,7 +266,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       cache.delete(ns); wsOf.delete(ns);
       if (quota) quota.reset(ns);
       if (service && service.deltaLog && service.deltaLog.forget) service.deltaLog.forget(ns);
-      // step S6: close every live stream (/v1/live) of the space here
+      if (live) live.closeSpace(ns, "deleted"); // step S6: every live stream of the space gets `bye` and ends here
     });
     await indexLock(async () => { const idx = await readIndex(); if (own(idx.spaces, id)) { delete idx.spaces[id]; await atomicWrite(indexFile(), JSON.stringify(idx)); } });
     return send(res, 200, { ok: true, deleted: id });
@@ -395,7 +397,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
         const { inviteId, requestedAt, ...m } = p;
         sp.members[mid] = Object.assign(m, { addedBy: auth.memberId, addedAt: now(), inviteId, requestedAt });
         record(sp, auth.ns, "member.approve", { by: auth.memberId, member: mid, role: p.role });
-        return { memberId: mid, role: p.role, status: "active" };
+        return { memberId: mid, role: p.role, status: "active", event: "approved" };
       }
       if (body.role === undefined) throw new HttpError(400, "send {role} or {approve: true}");
       const r = lookup(sp, mid); if (!r || r.status !== "active") throw new HttpError(404, "member not found");
@@ -405,8 +407,10 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       if (!grantable(role).includes(body.role)) throw forbidden(`a ${role} cannot grant ${body.role}`, "role_not_grantable");
       const from = r.m.role; r.m.role = body.role;
       record(sp, auth.ns, "member.role", { by: auth.memberId, member: mid, from, role: body.role });
-      return { memberId: mid, role: body.role, status: "active" };
+      return { memberId: mid, role: body.role, status: "active", event: "role" };
     });
+    if (live) live.memberEvent(auth.ns, mid, out.event); // members read the roster again (step S6)
+    delete out.event;
     return send(res, 200, out);
   }
 
@@ -434,7 +438,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     });
     await revokeMemberTokens(auth.ns, gone.m);
     const dropped = service && service.deltaLog && service.deltaLog.dropNodes ? await service.deltaLog.dropNodes(auth.ns, gone.m.nodes || []) : 0;
-    // step S6: close the member's live streams (/v1/live) here, with a `bye` event
+    if (live) live.closeMember(auth.ns, mid, self ? "left" : "removed"); // step S6: the member's live streams get `bye` and end here
     return send(res, 200, { ok: true, removed: mid, nodesDropped: dropped });
   }
 
@@ -450,6 +454,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       record(sp, auth.ns, "transfer", { by: auth.memberId, member: to, from });
       return { ownerId: to, myRole: "admin" };
     });
+    if (live) live.memberEvent(auth.ns, to, "transfer");
     return send(res, 200, out);
   }
 
@@ -552,7 +557,10 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     throw new HttpError(404, "not found");
   }
 
-  return { enabled: true, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
+  /** src/app.js hands in the live channel (src/live.js) when it is on. */
+  const setLive = l => { live = l || null; };
+
+  return { enabled: true, setLive, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
 }
 
 module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };
