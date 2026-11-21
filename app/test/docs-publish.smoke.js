@@ -85,4 +85,30 @@ H.run(async () => {
     const g = await pubGet(p, it.url);
     ok(/Design review/.test(g.text) && /Ship it/.test(g.text) && /<th>Task<\/th>/.test(g.text), "the view's rows show on the public page");
   }, { server: true, clock: false });
+
+  /* DXP-06 (round-3 audit fix, FULL-PLANE bug 3): a published view and a published form update by themselves, debounced:
+     renaming an item, narrowing the view's filter and changing the form's fields each reach the public page; a burst of
+     changes is one upload; a change that does not alter the copy uploads nothing. Failed before the fix (pages only). */
+  await T("DXP-06", async ({ p, ev, ok, wait }) => {
+    const pid = await ev(() => { const pj = createProject({ name: "Roadmap" }); createTask({ title: "Design review", projectId: pj.id, status: "next" }); createTask({ title: "Ship it", projectId: pj.id, status: "next", tags: ["release"] }); return pj.id; });
+    const it = await ev(pid => DXP.publish("view:project:" + pid), pid);
+    await ev(() => { DXP.test.autoDelay = 300; DXP.autoUpdates = 0; });
+    const until = async (re, not) => { for (let i = 0; i < 40; i++) { const g = await pubGet(p, it.url); if (re.test(g.text) && !(not && not.test(g.text))) return true; await wait(150); } return false; };
+    await ev(pid => { const t = Object.values(S.tasks).find(x => x.title === "Design review"); updateTask(t.id, { title: "Design review v2" }); }, pid);
+    ok(await until(/Design review v2/), "renaming an item updates the published view by itself");
+    await ev(() => { const t = Object.values(S.tasks).find(x => x.title === "Ship it"); for (let i = 1; i <= 5; i++) updateTask(t.id, { title: "Ship it " + i }); });
+    ok(await until(/Ship it 5/), "a burst of edits ends up on the page");
+    const n1 = await ev(() => DXP.autoUpdates);
+    ok(n1 === 2, "debounced: one upload per burst (2 so far): " + n1);
+    await ev(pid => { const pj = S.projects[pid]; const v = ProjectUI.activeView(pj); v.filter = "#release"; saveProject(pj); }, pid);
+    ok(await until(/Ship it 5/, /Design review v2/), "narrowing the view's filter updates the published view");
+    await ev(pid => { const pj = S.projects[pid]; pj.color = "#123456"; saveProject(pj); }, pid);
+    await wait(900);
+    ok((await ev(() => DXP.autoUpdates)) === 3, "a change that leaves the copy as it was uploads nothing");
+    // the project's intake form: its fields change
+    const f = await ev(pid => DXP.publish("form:" + pid), pid);
+    await ev(pid => { const pj = S.projects[pid]; pj.views = (pj.views || []).concat([{ id: "fv1", kind: "form", name: "Form", form: { title: "Ask the team", fields: ["notes", "due"] } }]); saveProject(pj); }, pid);
+    let seen = false; for (let i = 0; i < 40 && !seen; i++) { const g = await pubGet(p, f.url); seen = /Ask the team/.test(g.text) && /type="date"/.test(g.text); if (!seen) await wait(150); }
+    ok(seen, "changing the form's title and fields updates the published form");
+  }, { server: true, clock: false });
 });

@@ -11,7 +11,8 @@
  *         device turns them into tasks, then deletes them from the server: pullAnswers, hourly and on demand).
  * Encrypted libraries: publishing needs an explicit tick under a warning that the copy is stored readable on the server.
  * Published items: the server's list (GET /v1/publish); this device remembers which of its items are published
- * (localStorage "dxp-pubs-v1", {ref: {id, url}}) and re-uploads a published page 8 s after it changes (auto-update).
+ * (localStorage "dxp-pubs-v1", {ref: {id, url, ws?}}) and re-uploads a published page, whiteboard, view or form about 8 s after
+ * a change that alters its copy (auto-update, debounced; see "Auto-update" below).
  * Without a sync server: "Export as standalone HTML" (one self-contained .html file rendered by lib/doc-render.js: no
  * scripts, images inlined).
  * UI: page More → "Share and publish…"; project / saved-filter header → "Share" (view or form); Settings → "Published to the
@@ -157,7 +158,7 @@ const DocsPublish = (() => {
     let it;
     if (cur) { try { it = await call("PUT", "/v1/publish/" + cur.id, body, ws); } catch (e) { if (e.status !== 404) throw e; } }
     if (!it) it = await call("POST", "/v1/publish", Object.assign({ kind: d.kind, ref }, body), ws);
-    remember(ref, Object.assign({ id: it.id, url: it.url, auto: cur ? cur.auto !== false : true }, ws ? { ws } : {})); W.last = it; return it;
+    remember(ref, Object.assign({ id: it.id, url: it.url, auto: cur ? cur.auto !== false : true }, ws ? { ws } : {})); W.last = it; lastDoc.set(ref, JSON.stringify([d.title, d.doc])); return it;
   }
   async function unpublish(ref) { const cur = mine()[ref]; if (!cur) return false; try { await call("DELETE", "/v1/publish/" + cur.id, undefined, cur.ws || null); } catch (e) { if (e.status !== 404) throw e; } remember(ref, null); return true; }
   async function rotate(ref) { const cur = mine()[ref]; if (!cur) return null; const it = await call("POST", `/v1/publish/${cur.id}/rotate`, undefined, cur.ws || null); remember(ref, Object.assign({}, cur, { url: it.url })); return it; }
@@ -182,14 +183,34 @@ const DocsPublish = (() => {
   }
   SWEEP_HOOKS.push(() => { pullAnswers().catch(() => {}); });
 
-  /* auto-update a published page after it changes on this device */
-  const soon = new Map();
+  /* Auto-update: a published item is uploaded again about 8 s (W.test.autoDelay) after a change that can alter its copy, the
+     timer restarting with each change (debounce): a page or whiteboard when the page changes; a project view when the
+     project (its views: filter, sort, columns; its fields) or one of its tasks changes; a saved-filter view when the
+     settings (the filter) or any task changes; an intake form when its project changes. Changes made on this device and
+     those a sync brings in both count (a teammate's edit of a space's item updates the space's published view); the copy
+     is built again when the timer fires and uploaded only when it differs from the last one this device uploaded (round-3
+     audit fix: views and forms never updated by themselves, FULL-PLANE bug 3; boards: FULL-AFFINE observation). */
+  const soon = new Map(); const lastDoc = new Map();
+  const projOfJson = j => { const m = typeof j === "string" ? /"projectId":"([^"\\]{1,80})"/.exec(j) : null; return m ? m[1] : null; };
+  function touches(ref, op) {
+    const [kind, a, b] = ref.split(":");
+    if (kind === "page" || kind === "board") return op.coll === "pages" && op.id === a;
+    if (kind === "form") return op.coll === "projects" && op.id === a;
+    if (kind === "view" && a === "project") return (op.coll === "projects" && op.id === b) || (op.coll === "tasks" && ((op.rec && op.rec.projectId === b) || projOfJson(op.prev) === b));
+    if (kind === "view" && a === "filter") return op.coll === "tasks" || op.coll === "settings";
+    return false;
+  }
+  function autoPublish(ref) {
+    const d = docFor(ref); if (!d) return;
+    const j = JSON.stringify([d.title, d.doc]); if (lastDoc.get(ref) === j) return;
+    publish(ref).then(() => { lastDoc.set(ref, j); W.autoUpdates = (W.autoUpdates || 0) + 1; }, () => {});
+  }
   Store.on("change", cs => {
-    if (Store.from(cs, "remote", "sync", "load", "sandbox")) return;
-    const m = mine();
-    cs.ops.forEach(op => {
-      if (op.coll !== "pages" || op.kind !== "put") return; const ref = "page:" + op.id; const cur = m[ref]; if (!cur || cur.auto === false) return;
-      clearTimeout(soon.get(ref)); soon.set(ref, setTimeout(() => { soon.delete(ref); publish(ref).then(() => { W.autoUpdates = (W.autoUpdates || 0) + 1; }, () => {}); }, W.test.autoDelay ?? 8000));
+    if (Store.from(cs, "load", "sandbox")) return;
+    const m = mine(); const refs = Object.keys(m).filter(r => m[r] && m[r].auto !== false); if (!refs.length) return;
+    refs.forEach(ref => {
+      if (!cs.ops.some(op => touches(ref, op))) return;
+      clearTimeout(soon.get(ref)); soon.set(ref, setTimeout(() => { soon.delete(ref); autoPublish(ref); }, W.test.autoDelay ?? 8000));
     });
   });
 
