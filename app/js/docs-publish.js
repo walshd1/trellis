@@ -6,6 +6,9 @@
  *         pages and other records are left out; images stored with the page (attachment:<id>) are inlined as data: URLs up to
  *         4 MB in all (https images and files become plain text: the public page loads nothing from elsewhere);
  *   view: {columns, rows}: the rows of a project or saved-filter view (title, status, dates, priority, tags, its properties);
+ *         only rows of the namespace the copy goes to: a saved filter (personal settings) publishes personal tasks only, is
+ *         not published, updated or auto-updated while a shared space's workspace is open (no Share there), and a copy
+ *         with any row from another namespace is refused (red-team R10-01; the server cannot check a client-built copy);
  *   form: {fields, desc}: a project's intake form (the Form view's fields, else Summary / Details / E-mail). Answers arrive as
  *         Inbox tasks (plain library: the server writes them; end-to-end encrypted library: the server queues them and this
  *         device turns them into tasks, then deletes them from the server: pullAnswers, hourly and on demand).
@@ -49,9 +52,9 @@ const DocsPublish = (() => {
   const STATUS_L = s => { try { return (STATUS && STATUS[s]) || s; } catch (e) { return s; } };
   /** What a view shows on screen: its owner's items narrowed by the view's own filter (`filter`) and Plane filters (`pf`,
    * through ProjectUI.VIEW_FILTERS); archived and deleted items only when the filter asks for them. */
-  function viewTasks(kind, o, view) {
+  function viewTasks(kind, o, view, ws = null) {
     let tasks = []; try { tasks = ProjectUI.ownerTasks(kind, o); } catch (e) { tasks = all().filter(t => t.projectId === o.id); }
-    tasks = tasks.filter(t => !t.deletedAt);
+    tasks = tasks.filter(t => !t.deletedAt && recWs(t) === ws); // R10-01: never a record of another namespace (a space's tasks in a personal copy)
     if (view) {
       const R = { kind, o, ro: true };
       try { (ProjectUI.VIEW_FILTERS || []).forEach(f => { tasks = f(R, view, tasks) || tasks; }); } catch (e) { /* the Plane filters are optional */ }
@@ -64,7 +67,7 @@ const DocsPublish = (() => {
   function viewDoc(kind, id) {
     const o = kind === "project" ? S.projects[id] : (S.settings.filters || []).find(f => f.id === id); if (!o) return null;
     let view = null; try { view = ProjectUI.activeView(o) || null; } catch (e) { view = null; }
-    const tasks = viewTasks(kind, o, view);
+    const tasks = viewTasks(kind, o, view, kind === "project" ? recWs(o) : null); // saved filters live in the personal settings
     const fields = kind === "project" && Array.isArray(o.fields) ? o.fields.slice(0, 20) : [];
     const pv = (t, f) => { try { const d = PROP_TYPES[f.type]; const v = window.AFDB ? AFDB.get(t, f) : (t.cf || {})[f.id]; return d && d.text ? String(d.text(v, f) ?? "") : v == null ? "" : String(v); } catch (e) { return ""; } };
     // State: the workflow state where the project uses states, else the GTD status; Priority: the label the app shows
@@ -74,7 +77,7 @@ const DocsPublish = (() => {
     const showPeople = tasks.some(t => people(t));
     const columns = [IT("pub.colTask", "Task"), LX("i7.s.State", "State"), IT("pub.colPri", "Priority")].concat(showPeople ? [LX("plx.assignees", "Assignees")] : [], [IT("pub.colDue", "Due"), IT("pub.colTags", "Tags")]).concat(fields.map(f => f.name || ""));
     const rows = tasks.map(t => [t.title || "", stateOf(t), prio(t)].concat(showPeople ? [people(t)] : [], [t.due ? String(t.due).slice(0, 16).replace("T", " ") : "", (t.tags || []).join(", ")]).concat(fields.map(f => pv(t, f))));
-    return { title: (view && view.name && kind === "project" ? (o.name || "") + " · " + view.name : o.name) || IT("untitled", "Untitled"), doc: { columns, rows } };
+    return { title: (view && view.name && kind === "project" ? (o.name || "") + " · " + view.name : o.name) || IT("untitled", "Untitled"), doc: { columns, rows }, recs: tasks };
   }
   function formDoc(pid) {
     const p = S.projects[pid]; if (!p) return null;
@@ -107,6 +110,20 @@ const DocsPublish = (() => {
   }
   /** The shared space workspace a ref's record belongs to, or null (personal). */
   function spaceOf(ref) { const sp = SPX(); const r = recOf(ref); const w = r && r.rec && r.rec.workspaceId; return sp && w && sp.isSpaceWs(w) ? w : null; }
+  /** R10-01: the space workspace a record belongs to, or null (personal); the shared space workspace open now, or null. */
+  function recWs(rec) { const sp = SPX(); const w = rec && rec.workspaceId; return sp && w && sp.isSpaceWs(w) ? w : null; }
+  function openSpace() { const sp = SPX(); try { const w = sp && sp.openWs(); return w && sp.isSpaceWs(w) ? w : null; } catch (e) { return null; } }
+  /** R10-01: a view copy is built from the open workspace's tasks, so a personal view (a saved filter: personal settings)
+      is never built, published or re-published while a shared space's workspace is open: it would hold that space's tasks
+      (personal filters publish personal tasks only). */
+  const personalViewInSpace = ref => /^view:/.test(String(ref)) && !spaceOf(ref) && !!openSpace();
+  /** Why a built copy may not go where `ws` publishes (null: it may): a personal view while a space is open, or any row
+      copied from a record of another namespace (belt and braces: viewTasks already leaves those out). */
+  function crossErr(ref, d, ws) {
+    const bad = personalViewInSpace(ref) ? IT("pub.personalOnly", "Saved filters publish your personal tasks only. Open a personal workspace to publish or update this view.")
+      : (d.recs || []).some(r => recWs(r) !== ws) ? IT("pub.spaceRows", "This copy would include items of a shared space, so it was not published.") : "";
+    return bad ? Object.assign(new Error(bad), { status: 403, denied: true, cross: true }) : null;
+  }
   /** Whether this device may publish the ref: personal items always; a space's items with the admin role or above. */
   function mayPublish(ref) { const w = spaceOf(ref); if (!w) return true; const sp = SPX(); const s = sp && sp.get(w); return !!(s && s.status === "active" && sp.rank(sp.roleOf(w)) >= sp.rank("admin")); }
   const spaceName = w => { const sp = SPX(); const s = sp && sp.get(w); const e = (S.settings.workspaces || []).find(x => x && x.id === w); return (s && s.name) || (e && e.name) || ""; };
@@ -145,13 +162,14 @@ const DocsPublish = (() => {
     const [kind, a, b] = String(ref).split(":");
     if (kind === "page") { const p = DX.page(a); return p ? { kind: "page", title: DX.titleOf(p), doc: pageDoc(a) } : null; }
     if (kind === "board") { const p = DX.page(a); const b = p && boardSrc(a); return b ? { kind: "page", title: DX.titleOf(p), doc: { md: "", images: {}, board: b } } : null; }
-    if (kind === "view") { const v = viewDoc(a, b); return v ? { kind: "view", title: v.title, doc: v.doc } : null; }
+    if (kind === "view") { const v = viewDoc(a, b); return v ? { kind: "view", title: v.title, doc: v.doc, recs: v.recs } : null; }
     if (kind === "form") { const f = formDoc(a); return f ? { kind: "form", title: f.title, doc: f.doc } : null; }
     return null;
   }
   async function publish(ref, o = {}) {
     const d = docFor(ref); if (!d) return null;
     const ws = spaceOf(ref); if (ws && !mayPublish(ref)) throw denied(ws);
+    const ce = crossErr(ref, d, ws); if (ce) { if (!o.auto) toast(ce.message); throw ce; } // R10-01: rebuilt above, refused here
     let cur = mine()[ref]; if (cur && (cur.ws || null) !== ws) cur = null; // remembered for the other side: never updated across it
     const r = recOf(ref);
     const body = { title: d.title, doc: d.doc, workspaceId: (r && r.rec && r.rec.workspaceId) || "default" }; if (o.expiresAt !== undefined) body.expiresAt = o.expiresAt;
@@ -192,8 +210,11 @@ const DocsPublish = (() => {
      audit fix: views and forms never updated by themselves, FULL-PLANE bug 3; boards: FULL-AFFINE observation). */
   const soon = new Map(); const lastDoc = new Map();
   const projOfJson = j => { const m = typeof j === "string" ? /"projectId":"([^"\\]{1,80})"/.exec(j) : null; return m ? m[1] : null; };
-  function touches(ref, op) {
+  const wsOfJson = j => { const m = typeof j === "string" ? /"workspaceId":"([^"\\]{1,80})"/.exec(j) : null; return m ? m[1] : null; };
+  function touches(ref, op, ws = null) {
     const [kind, a, b] = ref.split(":");
+    // R10-01: a change to a record of another namespace (a space's task for a personal copy) never re-publishes it
+    if (op.coll !== "settings" && recWs(op.rec && op.rec.workspaceId ? op.rec : { workspaceId: wsOfJson(op.prev) }) !== ws) return false;
     if (kind === "page" || kind === "board") return op.coll === "pages" && op.id === a;
     if (kind === "form") return op.coll === "projects" && op.id === a;
     if (kind === "view" && a === "project") return (op.coll === "projects" && op.id === b) || (op.coll === "tasks" && ((op.rec && op.rec.projectId === b) || projOfJson(op.prev) === b));
@@ -201,15 +222,16 @@ const DocsPublish = (() => {
     return false;
   }
   function autoPublish(ref) {
+    if (personalViewInSpace(ref)) return; // R10-01: kept as last uploaded until a personal workspace is open again
     const d = docFor(ref); if (!d) return;
     const j = JSON.stringify([d.title, d.doc]); if (lastDoc.get(ref) === j) return;
-    publish(ref).then(() => { lastDoc.set(ref, j); W.autoUpdates = (W.autoUpdates || 0) + 1; }, () => {});
+    publish(ref, { auto: true }).then(() => { lastDoc.set(ref, j); W.autoUpdates = (W.autoUpdates || 0) + 1; }, () => {});
   }
   Store.on("change", cs => {
     if (Store.from(cs, "load", "sandbox")) return;
     const m = mine(); const refs = Object.keys(m).filter(r => m[r] && m[r].auto !== false); if (!refs.length) return;
     refs.forEach(ref => {
-      if (!cs.ops.some(op => touches(ref, op))) return;
+      if (!cs.ops.some(op => touches(ref, op, m[ref].ws || null))) return;
       clearTimeout(soon.get(ref)); soon.set(ref, setTimeout(() => { soon.delete(ref); autoPublish(ref); }, W.test.autoDelay ?? 8000));
     });
   });
@@ -234,6 +256,8 @@ const DocsPublish = (() => {
     const sws = spaceOf(UI.ref);
     if (sws && !mayPublish(UI.ref)) {
       h += `<p class="sub dxp-admins" role="note">${esc(IT("pub.spaceAdmins", "Only admins of {space} can publish its items.", { space: spaceName(sws) }))}</p>`;
+    } else if (personalViewInSpace(UI.ref)) {
+      h += `<p class="sub dxp-admins" role="note">${esc(IT("pub.personalOnly", "Saved filters publish your personal tasks only. Open a personal workspace to publish or update this view."))}</p>`;
     } else if (!srv && !sws) {
       h += `<p class="sub">${esc(IT("pub.needServer", "Publishing to the web needs your own Trellis Sync server (Settings → Sync). Without one you can save a standalone web page and share the file."))}</p>`;
     } else if (cur) {
@@ -277,6 +301,7 @@ const DocsPublish = (() => {
     const acts = $1("#viewBody .pj-actions, #viewHead .pj-actions"); if (!acts || acts.querySelector(".dxp-share")) return;
     const kind = m.kind === "project" ? "project" : "filter"; const id = m.kind === "project" ? m.pid : m.fid;
     if (kind === "project" && !mayPublish("view:project:" + id)) return; // a shared space's project: admins and the owner only
+    if (kind !== "project" && personalViewInSpace("view:filter:" + id)) return; // R10-01: its rows would be the space's tasks
     /* last, after the "More project actions" button: a full row must not push that button (and its right-anchored menu) onto
        a new line under the sidebar */
     acts.insertAdjacentHTML("beforeend", `<button type="button" class="btn dxp-share" data-act="dxp-share-view" data-v="${esc(kind + ":" + id)}">${ic("link")}${esc(IT("pub.share", "Share"))}</button>`);

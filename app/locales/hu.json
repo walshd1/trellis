@@ -6930,6 +6930,8 @@
   "dx.pub.title": "„{name}” megosztása",
   "dx.pub.needServer": "A webes közzétételhez saját Trellis Sync-kiszolgáló kell (Beállítások → Szinkronizálás). Enélkül önálló weboldalt menthet, és megoszthatja a fájlt.",
   "dx.pub.spaceAdmins": "A(z) {space} elemeit csak az adminisztrátorai tehetik közzé.",
+  "dx.pub.personalOnly": "A mentett szűrők csak a személyes feladataidat teszik közzé. Nyiss meg egy személyes munkaterületet a nézet közzétételéhez vagy frissítéséhez.",
+  "dx.pub.spaceRows": "Ez a másolat egy megosztott tér elemeit is tartalmazná, ezért nem lett közzétéve.",
   "dx.pub.isLive": "A hivatkozás birtokában bárki láthatja ezt az elemet ({kind}). Az itt végzett módosítások automatikusan megjelennek.",
   "dx.pub.kForm": "űrlap",
   "dx.pub.kView": "nézet",

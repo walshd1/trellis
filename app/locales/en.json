@@ -6930,6 +6930,8 @@
   "dx.pub.title": "Share “{name}”",
   "dx.pub.needServer": "Publishing to the web needs your own Trellis Sync server (Settings → Sync). Without one you can save a standalone web page and share the file.",
   "dx.pub.spaceAdmins": "Only admins of {space} can publish its items.",
+  "dx.pub.personalOnly": "Saved filters publish your personal tasks only. Open a personal workspace to publish or update this view.",
+  "dx.pub.spaceRows": "This copy would include items of a shared space, so it was not published.",
   "dx.pub.isLive": "Anyone with the link can see this {kind}. Changes you make here are published automatically.",
   "dx.pub.kForm": "form",
   "dx.pub.kView": "view",

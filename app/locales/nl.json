@@ -6930,6 +6930,8 @@
   "dx.pub.title": "‘{name}’ delen",
   "dx.pub.needServer": "Publiceren op het web vraagt om een eigen Trellis Sync-server (Instellingen → Synchronisatie). Zonder server kun je een losse webpagina opslaan en het bestand delen.",
   "dx.pub.spaceAdmins": "Alleen beheerders van {space} kunnen de items ervan publiceren.",
+  "dx.pub.personalOnly": "Opgeslagen filters publiceren alleen je persoonlijke taken. Open een persoonlijke werkruimte om deze weergave te publiceren of bij te werken.",
+  "dx.pub.spaceRows": "Deze kopie zou items van een gedeelde ruimte bevatten, dus is ze niet gepubliceerd.",
   "dx.pub.isLive": "Iedereen met de link kan deze {kind} zien. Wijzigingen die je hier maakt, worden automatisch gepubliceerd.",
   "dx.pub.kForm": "formulier",
   "dx.pub.kView": "weergave",

@@ -6930,6 +6930,8 @@
   "dx.pub.title": "“{name}” öğesini paylaş",
   "dx.pub.needServer": "Web'de yayımlamak için kendi Trellis Sync sunucunuz gerekir (Ayarlar → Eşitleme). Sunucu olmadan bağımsız bir web sayfası kaydedip dosyayı paylaşabilirsiniz.",
   "dx.pub.spaceAdmins": "{space} öğelerini yalnızca yöneticileri yayımlayabilir.",
+  "dx.pub.personalOnly": "Kayıtlı filtreler yalnızca kişisel görevlerinizi yayınlar. Bu görünümü yayınlamak veya güncellemek için kişisel bir çalışma alanı açın.",
+  "dx.pub.spaceRows": "Bu kopya paylaşılan bir alanın öğelerini içereceği için yayınlanmadı.",
   "dx.pub.isLive": "Bağlantıya sahip herkes bu öğeyi ({kind}) görebilir. Burada yaptığınız değişiklikler otomatik yayımlanır.",
   "dx.pub.kForm": "form",
   "dx.pub.kView": "görünüm",

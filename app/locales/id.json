@@ -6930,6 +6930,8 @@
   "dx.pub.title": "Bagikan “{name}”",
   "dx.pub.needServer": "Menerbitkan ke web memerlukan server Trellis Sync sendiri (Pengaturan → Sinkronisasi). Tanpanya, Anda bisa menyimpan halaman web mandiri dan membagikan berkasnya.",
   "dx.pub.spaceAdmins": "Hanya admin {space} yang dapat memublikasikan itemnya.",
+  "dx.pub.personalOnly": "Filter tersimpan hanya menerbitkan tugas pribadi Anda. Buka ruang kerja pribadi untuk menerbitkan atau memperbarui tampilan ini.",
+  "dx.pub.spaceRows": "Salinan ini akan berisi item dari ruang bersama, jadi tidak diterbitkan.",
   "dx.pub.isLive": "Siapa pun yang memiliki tautan dapat melihat item ini ({kind}). Perubahan di sini diterbitkan otomatis.",
   "dx.pub.kForm": "formulir",
   "dx.pub.kView": "tampilan",

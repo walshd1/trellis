@@ -6930,6 +6930,8 @@
   "dx.pub.title": "„{name}“ teilen",
   "dx.pub.needServer": "Zum Veröffentlichen im Web brauchst du einen eigenen Trellis-Sync-Server (Einstellungen → Sync). Ohne ihn kannst du eine eigenständige Webseite speichern und die Datei teilen.",
   "dx.pub.spaceAdmins": "Nur Admins von {space} können dessen Inhalte veröffentlichen.",
+  "dx.pub.personalOnly": "Gespeicherte Filter veröffentlichen nur deine persönlichen Aufgaben. Öffne einen persönlichen Arbeitsbereich, um diese Ansicht zu veröffentlichen oder zu aktualisieren.",
+  "dx.pub.spaceRows": "Diese Kopie würde Inhalte eines geteilten Bereichs enthalten und wurde daher nicht veröffentlicht.",
   "dx.pub.isLive": "Jeder mit dem Link kann diese {kind} sehen. Änderungen hier werden automatisch veröffentlicht.",
   "dx.pub.kForm": "Formular",
   "dx.pub.kView": "Ansicht",

@@ -6930,6 +6930,8 @@
   "dx.pub.title": "Chia sẻ “{name}”",
   "dx.pub.needServer": "Xuất bản lên web cần máy chủ Trellis Sync của riêng bạn (Cài đặt → Đồng bộ). Nếu không có, bạn có thể lưu một trang web độc lập và chia sẻ tệp.",
   "dx.pub.spaceAdmins": "Chỉ quản trị viên của {space} mới có thể xuất bản các mục của nó.",
+  "dx.pub.personalOnly": "Bộ lọc đã lưu chỉ xuất bản các công việc cá nhân của bạn. Hãy mở một không gian làm việc cá nhân để xuất bản hoặc cập nhật chế độ xem này.",
+  "dx.pub.spaceRows": "Bản sao này sẽ chứa các mục của một không gian dùng chung nên đã không được xuất bản.",
   "dx.pub.isLive": "Bất kỳ ai có liên kết đều xem được mục này ({kind}). Thay đổi bạn làm ở đây được xuất bản tự động.",
   "dx.pub.kForm": "biểu mẫu",
   "dx.pub.kView": "chế độ xem",

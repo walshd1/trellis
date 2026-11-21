@@ -6930,6 +6930,8 @@
   "dx.pub.title": "Condividi “{name}”",
   "dx.pub.needServer": "Per pubblicare sul web serve il tuo server Trellis Sync (Impostazioni → Sincronizzazione). Senza, puoi salvare una pagina web autonoma e condividere il file.",
   "dx.pub.spaceAdmins": "Solo gli amministratori di {space} possono pubblicarne gli elementi.",
+  "dx.pub.personalOnly": "I filtri salvati pubblicano solo le tue attività personali. Apri uno spazio di lavoro personale per pubblicare o aggiornare questa vista.",
+  "dx.pub.spaceRows": "Questa copia includerebbe elementi di uno spazio condiviso, quindi non è stata pubblicata.",
   "dx.pub.isLive": "Chiunque abbia il link può vedere questo {kind}. Le modifiche fatte qui vengono pubblicate automaticamente.",
   "dx.pub.kForm": "modulo",
   "dx.pub.kView": "vista",

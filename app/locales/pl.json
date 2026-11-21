@@ -6930,6 +6930,8 @@
   "dx.pub.title": "Udostępnij „{name}”",
   "dx.pub.needServer": "Publikowanie w sieci wymaga własnego serwera Trellis Sync (Ustawienia → Synchronizacja). Bez niego możesz zapisać samodzielną stronę internetową i udostępnić plik.",
   "dx.pub.spaceAdmins": "Tylko administratorzy przestrzeni {space} mogą publikować jej elementy.",
+  "dx.pub.personalOnly": "Zapisane filtry publikują tylko Twoje osobiste zadania. Otwórz osobisty obszar roboczy, aby opublikować lub zaktualizować ten widok.",
+  "dx.pub.spaceRows": "Ta kopia zawierałaby elementy wspólnej przestrzeni, więc nie została opublikowana.",
   "dx.pub.isLive": "Każdy, kto ma link, widzi ten element ({kind}). Zmiany wprowadzone tutaj są publikowane automatycznie.",
   "dx.pub.kForm": "formularz",
   "dx.pub.kView": "widok",

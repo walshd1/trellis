@@ -6930,6 +6930,8 @@
   "dx.pub.title": "Jaa ”{name}”",
   "dx.pub.needServer": "Verkkoon julkaiseminen vaatii oman Trellis Sync -palvelimen (Asetukset → Synkronointi). Ilman sitä voit tallentaa erillisen verkkosivun ja jakaa tiedoston.",
   "dx.pub.spaceAdmins": "Vain tilan {space} ylläpitäjät voivat julkaista sen kohteita.",
+  "dx.pub.personalOnly": "Tallennetut suodattimet julkaisevat vain henkilökohtaiset tehtäväsi. Avaa henkilökohtainen työtila julkaistaksesi tai päivittääksesi tämän näkymän.",
+  "dx.pub.spaceRows": "Tämä kopio sisältäisi jaetun tilan kohteita, joten sitä ei julkaistu.",
   "dx.pub.isLive": "Kaikki, joilla on linkki, näkevät tämän kohteen ({kind}). Täällä tekemäsi muutokset julkaistaan automaattisesti.",
   "dx.pub.kForm": "lomake",
   "dx.pub.kView": "näkymä",
