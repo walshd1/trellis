@@ -833,11 +833,12 @@ if (typeof module !== "undefined") module.exports = IOX;
        "deleted" record matches its trashed task instead of making another copy. */
   const keyOf = ext => ext.system + "\u0001" + ext.id;
   const mayEdit = t => { const SP = typeof TrellisSpaces === "object" ? TrellisSpaces : null; return !(SP && SP.isSpaceRec(t) && !SP.canEdit(t.workspaceId)); };
+  const openHere = t => { const O = window.OrgWs; return Store.visible("tasks", t) && (!O || !O.of || O.of(t) === O.active()); }; // (Store.visible alone is true for all inside withView(null))
   function extIndex() {
     const here = new Map(), elsewhere = new Map();
     everyWs().tasks.forEach(t => {
       if (!t || !t.ext || !t.ext.system) return; const k = keyOf(t.ext);
-      if (Store.visible("tasks", t) && mayEdit(t)) { const o = here.get(k); if (!o || (o.deletedAt && !t.deletedAt)) here.set(k, t); } // a live copy wins over a trashed one
+      if (openHere(t) && mayEdit(t)) { const o = here.get(k); if (!o || (o.deletedAt && !t.deletedAt)) here.set(k, t); } // a live copy wins over a trashed one
       else if (!t.deletedAt && !elsewhere.has(k)) elsewhere.set(k, t);
     });
     return { here, elsewhere };

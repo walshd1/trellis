@@ -978,7 +978,7 @@ const Integrations = (() => {
   // Update by external id matches only the open workspace's tasks that this device may edit (red team R11-03: a file
   // imported in Personal must not rewrite a task in another workspace or a shared space); a match elsewhere imports as new.
   const mayEditRec = t => { const SP = typeof TrellisSpaces === "object" ? TrellisSpaces : null; return !(SP && SP.isSpaceRec(t) && !SP.canEdit(t.workspaceId)); };
-  function findExt(ext) { return ext && Object.values(S.tasks).find(x => !x.deletedAt && x.ext && x.ext.system === ext.system && String(x.ext.id) === String(ext.id) && Store.visible("tasks", x) && mayEditRec(x)); }
+  function findExt(ext) { return ext && Object.values(S.tasks).find(x => !x.deletedAt && x.ext && x.ext.system === ext.system && String(x.ext.id) === String(ext.id) && Store.visible("tasks", x) && (!window.OrgWs || window.OrgWs.of(x) === window.OrgWs.active()) && mayEditRec(x)); }
   function previewModal() {
     const pd = S.ui.intPending; if (!pd) return;
     const pl = pd.plan;
