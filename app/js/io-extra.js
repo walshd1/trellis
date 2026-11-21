@@ -877,21 +877,14 @@ if (typeof module !== "undefined") module.exports = IOX;
   }
   const BIG = 2000; // tasks: an import this large moves a localStorage library to IndexedDB first
   const newRec = opts => ({ tasks: [], projects: [], areas: [], sections: [], updated: [], skipped: 0, trashed: 0, elsewhere: 0, src: opts.src || "" });
-  const twjOk = () => typeof TWJ !== "undefined" && !!TWJ && typeof TWJ.quiet === "function";
-  const quiet = fn => (twjOk() ? TWJ.quiet(fn) : fn());
+  const twj = () => { try { return TWJ && TWJ.quiet ? TWJ : null; } catch (e) { return null; } }; // js/tw-undo.js (loads later)
+  const quiet = fn => { const j = twj(); return j ? j.quiet(fn) : fn(); };
   /** One undo-journal action for the whole import (Ctrl+Z, Undo history); this session its undo is undoImport. */
   function journal(rec, opts) {
-    if (!twjOk() || opts.journal === false || (!rec.tasks.length && !rec.updated.length && !rec.projects.length)) return;
+    const j = twj(); if (!j || opts.journal === false || (!rec.tasks.length && !rec.updated.length && !rec.projects.length)) return;
     const ops = rec.projects.map(id => ({ coll: "projects", id, kind: "add", title: (S.projects[id] || {}).name || "" })).concat(rec.tasks.map(id => ({ coll: "tasks", id, kind: "add", title: (S.tasks[id] || {}).title || "" })),
       rec.updated.map(o => ({ coll: "tasks", id: o.id, kind: "mod", fields: {}, title: o.title || "" }))); // (an update is put back by this session's undo only)
-    rec.journalId = TWJ.action({ label: IT("jLabel", "Imported {count, plural, one {# task} other {# tasks}} from {src}", { count: rec.tasks.length + rec.updated.length, src: rec.src || "" }), ops, undo: () => undoImport(rec) });
-  }
-  /** Hold the redraws the writes ask for while an import runs slice by slice (each one redrew every list and the sidebar
-   * over the growing library between slices); the release draws once. */
-  function holdRenders() {
-    const orig = window.scheduleRender; if (typeof orig !== "function") return () => {};
-    let want = false; const held = () => { want = true; }; window.scheduleRender = held;
-    return () => { if (window.scheduleRender === held) window.scheduleRender = orig; if (want) orig(); };
+    rec.journalId = j.action({ label: IT("jLabel", "Imported {count, plural, one {# task} other {# tasks}} from {src}", { count: rec.tasks.length + rec.updated.length, src: rec.src || "" }), ops, undo: () => undoAny(rec) });
   }
   /** Yield to the page: a macrotask that fake timers and background-tab timer throttling don't hold back. */
   const yieldNow = () => new Promise(r => { const ch = new MessageChannel(); ch.port1.onmessage = () => { ch.port1.close(); r(); }; ch.port2.postMessage(0); });
@@ -906,11 +899,11 @@ if (typeof module !== "undefined") module.exports = IOX;
     const rec = newRec(opts); const budget = o.budgetMs || W.budgetMs || 40; let size = 40, left = 0, done = 0; W.slices = [];
     // a large import into a library still kept as one localStorage blob: move it to IndexedDB first, while it is small
     // (the blob is rewritten whole after each write, and outgrowing it later copies the whole library in one task)
-    const st = typeof TrellisStorage !== "undefined" ? TrellisStorage.current : null;
+    const st = TrellisStorage.current;
     if (plan.tasks.length >= BIG && st && st.where && st.where() === "localStorage" && st._moveToIdb) { try { await st._moveToIdb(); } catch (e) { /* stays in the blob */ } }
     const total = plan.tasks.length * 2 + 1;
     const it = applyGen(plan, opts, rec, () => --left, n => { done += n; });
-    W.applying = { rec, done: 0, total }; const release = holdRenders();
+    W.applying = { rec, done: 0, total }; const release = holdRender(); // (redrawing the growing library between slices doubled the time)
     try {
       for (;;) {
         if (o.signal && o.signal.aborted) { await undoImportAsync(rec, o.budgetMs); rec.cancelled = true; return rec; }
@@ -978,12 +971,12 @@ if (typeof module !== "undefined") module.exports = IOX;
     // importer-specific links (Taskwarrior depends, properties: js/taskwarrior-a.js). When the importer lists its keys
     // (af.keys) and what each waits for (af.waits: the plan keys of the tasks it links to), a task's links are made in the
     // same slice as the task once those exist, so the task is written once; the others (links forward) at the end.
-    const af = plan.afterApply; const keys = af && typeof af.keys === "function" ? af.keys() : null;
+    const af = plan.afterApply; const keys = af && af.keys ? af.keys() : null;
     const linkKeys = keys ? new Set(keys) : null; const seen = new Set(); const later = [];
     for (const pt of plan.tasks) {
       one(pt); seen.add(pt.key); tick(1);
       if (linkKeys && linkKeys.has(pt.key)) {
-        const w = typeof af.waits === "function" ? af.waits(pt.key) : null;
+        const w = af.waits ? af.waits(pt.key) : null;
         if (w && w.every(k => seen.has(k))) { af(rec, tId, [pt.key]); tick(1); linkKeys.delete(pt.key); } else later.push(pt.key);
       }
       if (more() <= 0) yield;
@@ -1026,7 +1019,9 @@ if (typeof module !== "undefined") module.exports = IOX;
     quiet(() => Store.batch(() => { while (!it.next().done); }, { coalesce: true }));
     scheduleRender();
   }
-  /** The same, slice by slice (a cancelled import). */
+  /** A large import is undone slice by slice (the page stays usable); the promise settles when it is done. */
+  const undoAny = rec => (rec && rec.tasks.length + rec.updated.length >= BIG / 4 ? (W.undoing = undoImportAsync(rec).finally(() => { W.undoing = null; })) : Promise.resolve(undoImport(rec)));
+  /** The same, slice by slice (a cancelled or large import). */
   async function undoImportAsync(rec, budgetMs) {
     if (!rec) return; let left = 0, size = 100; const budget = budgetMs || 40;
     const it = undoGen(rec, () => --left);
@@ -1040,7 +1035,7 @@ if (typeof module !== "undefined") module.exports = IOX;
     scheduleRender();
   }
   function* undoGen(rec, more) {
-    if (rec.journalId && twjOk() && TWJ.forget) TWJ.forget(rec.journalId);
+    const j = twj(); if (rec.journalId && j) j.forget(rec.journalId);
     for (const id of rec.tasks) { if (S.tasks[id]) purgeTask(id); if (more() <= 0) yield; }
     for (const old of rec.updated) { Store.place("tasks", old); saveTask(old); if (more() <= 0) yield; }
     const live = Object.values(S.tasks).filter(t => !t.deletedAt); const usedS = new Set(live.map(t => t.sectionId)), usedP = new Set(live.map(t => t.projectId));
@@ -1126,12 +1121,12 @@ if (typeof module !== "undefined") module.exports = IOX;
     if (rec.updated.length) parts.push(IT("rUpd", "{n} updated", { n: rec.updated.length })); if (rec.skipped) parts.push(IT("rSkip", "{n} already there", { n: rec.skipped }));
     if (rec.projects.length) parts.push(IT("rProj", "{count, plural, one {# project} other {# projects}} created", { count: rec.projects.length }));
     const msg = IT("rTitle", "Imported from {src}", { src }) + ": " + parts.join(", ");
-    toast(msg, () => { undoImport(rec); if (W.last === rec) W.last = null; });
+    toast(msg, () => { undoAny(rec).then(refresh); if (W.last === rec) W.last = null; });
     openModal(`<h2>${esc(IT("rTitle", "Imported from {src}", { src }))}</h2><p class="sub">${esc(parts.join(", "))}.</p><p class="sub">${esc(IT("rCheck", "Compare a project and a few tasks with the source. If the mapping looks wrong, undo the import, adjust the file and try again."))}</p>
       <div class="row-btns"><button type="button" class="btn" data-act="io-undo">${ic("history")}${esc(IT("undo", "Undo import"))}</button><button type="button" class="btn primary" data-act="close-modal">${esc(IT("done", "Done"))}</button></div>`);
     refresh(); scheduleRender();
   }
-  ACT["io-undo"] = () => { const rec = W.last; if (!rec) return; W.last = null; undoImport(rec); closeModal(); toast(IT("undone", "Import undone")); refresh(); };
+  ACT["io-undo"] = () => { const rec = W.last; if (!rec) return; W.last = null; closeModal(); return undoAny(rec).then(() => { toast(IT("undone", "Import undone")); refresh(); }); };
 
   /* Planka server (desktop / mobile apps, or any build that may reach the server): API key or username + password, not stored. */
   ACT["form:io-planka"] = async f => {

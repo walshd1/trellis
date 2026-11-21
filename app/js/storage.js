@@ -53,11 +53,13 @@ const TrellisStorage = (() => {
   const WS_KEYS = ["sync", "webdav", "syncEnc", "syncEncKeys", "settingsTrack", "settingsTombstones", "tombstones", "settingsEdits", "syncGroups", "syncHistory", "gxDropbox", "gxMs", "gxAutoSync", "w5dServer", "gxSources", "gxSourcesAuto", "gxPkce"];
   function wsPrefix() { const o = loadMeta(); const w = o.workspace; const c = w && w !== "default" && o.wsConf && o.wsConf[w]; return c && c.sync === "own" ? "ws:" + w + ":" : ""; }
   const mk = k => (WS_KEYS.includes(k) ? wsPrefix() + k : k);
+  /** Tombstones recorded in this task, not yet in the meta: resolved meta key → Map(id → deleted at). @type {Map<string, Map<string, number>> | null} */
+  let tbPending = null;
   const meta = {
-    get(k, def) { const v = loadMeta()[mk(k)]; return v === undefined ? def : v; },
-    set(k, v) { loadMeta()[mk(k)] = v; saveMeta(); return v; },
-    patch(k, obj) { const cur = Object.assign({}, loadMeta()[mk(k)] || {}, obj); return meta.set(k, cur); },
-    all() { const o = clone(loadMeta()); const p = wsPrefix(); if (p) WS_KEYS.forEach(k => { if (o[p + k] === undefined) delete o[k]; else o[k] = o[p + k]; }); return o; },
+    get(k, def) { if (tbPending) flushTombstones(); const v = loadMeta()[mk(k)]; return v === undefined ? def : v; },
+    set(k, v) { if (tbPending) flushTombstones(); loadMeta()[mk(k)] = v; saveMeta(); return v; },
+    patch(k, obj) { const cur = Object.assign({}, meta.get(k) || {}, obj); return meta.set(k, cur); },
+    all() { if (tbPending) flushTombstones(); const o = clone(loadMeta()); const p = wsPrefix(); if (p) WS_KEYS.forEach(k => { if (o[p + k] === undefined) delete o[k]; else o[k] = o[p + k]; }); return o; },
     wsPrefix, WS_KEYS,
     _replace(o) { metaObj = o || {}; },
   };
@@ -66,11 +68,24 @@ const TrellisStorage = (() => {
     if (!id) { id = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); meta.set("deviceId", id); }
     return id;
   }
+  /* A purge records a tombstone. The purges of one task (undoing a 5,000-task import) are written to the device meta
+     once, at the end of the task or on the next meta read / write, whichever comes first: one copy of the map and one
+     write each was quadratic (8 s for 5,000, Taskwarrior round-2 bug 11). */
   function recordTombstone(id, ts) {
-    const now = Date.now(); const tb = Object.assign({}, meta.get("tombstones", {}));
-    tb[id] = Math.max(tb[id] || 0, ts || now);
-    Object.keys(tb).forEach(k => { if (now - tb[k] > TOMBSTONE_TTL) delete tb[k]; });
-    meta.set("tombstones", tb);
+    const k = mk("tombstones");
+    if (!tbPending) { tbPending = new Map(); queueMicrotask(flushTombstones); }
+    let m = tbPending.get(k); if (!m) tbPending.set(k, (m = new Map()));
+    m.set(id, Math.max(m.get(id) || 0, ts || Date.now()));
+  }
+  function flushTombstones() {
+    const p = tbPending; tbPending = null; if (!p) return;
+    const now = Date.now(); const o = loadMeta();
+    p.forEach((m, k) => {
+      const tb = Object.assign({}, o[k] || {}); m.forEach((ts, id) => { tb[id] = Math.max(tb[id] || 0, ts); });
+      Object.keys(tb).forEach(x => { if (now - tb[x] > TOMBSTONE_TTL) delete tb[x]; });
+      o[k] = tb;
+    });
+    saveMeta();
   }
   const withTombstones = store => Object.assign(store, {
     deleteTask: (orig => (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deleteTask),

@@ -165,7 +165,7 @@ const TWJ = (() => {
     const fn = closures.get(e.id); let skipped = [];
     if (fn && !o.generic) { closures.delete(e.id); applying++; try { fn(); } finally { applying--; } e.skipped = []; }
     else { closures.delete(e.id); skipped = apply(e, "undo"); }
-    st().redo.push(e); persist(); refreshOpen(); scheduleRender();
+    if (dropped.delete(e.id)) { persist(); refreshOpen(); scheduleRender(); } else { st().redo.push(e); persist(); refreshOpen(); scheduleRender(); } // (an import's own undo drops its entry: nothing to redo)
     if (!o.quiet) report(T("undid", "Undid: {label}", { label: e.label }), skipped);
     return e;
   }
@@ -233,15 +233,16 @@ const TWJ = (() => {
   function action(a) {
     flush();
     const e = { id: "j" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), ops: (a.ops || []).slice(), label: String(a.label || ""), fixed: true };
-    if (typeof a.undo === "function") closures.set(e.id, a.undo);
+    if (a.undo instanceof Function) closures.set(e.id, a.undo);
     st().entries.push(e); if (st().entries.length > MAX) { const gone = st().entries.splice(0, st().entries.length - MAX); gone.forEach(g => closures.delete(g.id)); }
     st().redo = []; persist(); refreshOpen(); return e.id;
   }
   /** Drop an entry (undone by its own button, so neither Undo nor Redo applies it again). */
+  const dropped = new Set(); // entries forgotten while their own undo ran (undo() leaves them out of Redo)
   function forget(id) {
-    closures.delete(id); let ch = false;
+    closures.delete(id); dropped.add(id); let ch = false;
     ["entries", "redo"].forEach(l => { const s = st(); const n = s[l].length; s[l] = s[l].filter(e => e.id !== id); if (s[l].length !== n) ch = true; });
-    if (ch) { persist(); refreshOpen(); }
+    if (ch) { persist(); refreshOpen(); dropped.delete(id); }
   }
   return { undo, redo, undoTo, flush, open, entries: () => { flush(); return st().entries.slice(); }, redoable: () => st().redo.slice(), clear, quiet, action, forget };
 })();

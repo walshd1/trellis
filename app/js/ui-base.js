@@ -47,7 +47,11 @@ function renderSideSoon() {
   if (sideLater) return; sideLater = true;
   requestAnimationFrame(() => setTimeout(() => { sideLater = false; renderSideNow(); }, 0));
 }
-function scheduleRender() { if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; render(); }); }
+let renderHolds = 0, renderHeldWant = false;
+function scheduleRender() { if (renderHolds) { renderHeldWant = true; return; } if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; render(); }); }
+/* Bulk writers (js/io-extra.js applyPlanAsync, Taskwarrior round-2 bug 11): hold the redraws their writes ask for while
+   they work slice by slice; the returned release() draws once if one was asked for meanwhile. */
+function holdRender() { renderHolds++; let on = true; return () => { if (!on) return; on = false; if (--renderHolds === 0 && renderHeldWant) { renderHeldWant = false; scheduleRender(); } }; }
 function typingIn(el) { const ae = document.activeElement; return ae && el.contains(ae) && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !["checkbox", "radio", "file", "button"].includes(ae.type)); } // contenteditable: rich notes editor (js/ui-extra.js)
 function render() {
   if (document.body) {
