@@ -1938,7 +1938,6 @@ const { QuickAdd, Filter } = (() => {
     due: "due", scheduled: "planned", sched: "planned", planned: "planned", wait: "start", start: "start", until: "expires", expires: "expires", entry: "createdAt", created: "createdAt", modified: "updatedAt", updated: "updatedAt", end: "completedAt", completed: "completedAt", review: "reviewAt" };
   const TW_DATE_ATTR = new Set(["due", "planned", "start", "expires", "createdAt", "updatedAt", "completedAt", "reviewAt"]);
   const TW_MODS = { before: "lt", under: "lt", below: "lt", after: "gt", over: "gt", above: "gt", by: "le", is: "is", equals: "is", not: "not", isnt: "not", has: "has", contains: "has", hasnt: "hasnt", startswith: "sw", left: "sw", endswith: "ew", right: "ew", word: "word", noword: "noword", none: "none", any: "any" };
-  const TW_PRIO = { h: 3, m: 2, l: 1, high: 3, medium: 2, low: 1, urgent: 4, none: 0 };
   const twStamp = v => { if (v == null || v === "") return null; if (typeof v === "number") { const d = new Date(v); return ymd(d) + "T" + hm(d); } return String(v); };
   function projPath(t, F) {
     const names = []; let p = F.projects[t.projectId]; const seen = new Set();
@@ -1966,9 +1965,11 @@ const { QuickAdd, Filter } = (() => {
       return t => { const s = twStamp(t[attr]); if (!s) return mod === "not"; const k = timed ? (s.length > 10 ? s.slice(0, 16) : s.slice(0, 10) + "T00:00") : s.slice(0, 10); return cmp(k, b); };
     }
     if (attr === "priority") {
-      const n = /^\d$/.test(lv) ? +lv : TW_PRIO[lv];
-      if (n == null || !["lt", "gt", "le", "is", "not"].includes(mod)) { errors.push(`Couldn't read the priority '${val}'. Use H, M, L or 0–5.`); return () => false; }
-      return t => cmp(t.priority || 0, n);
+      // one table with import / export / urgency / contexts (lib/tw-prio.js): H = High and above, M = Medium, L = Low
+      const bd = (globalThis.TwPrio || require("../lib/tw-prio.js")).band(lv);
+      if (!bd || !["lt", "gt", "le", "is", "not"].includes(mod)) { errors.push(`Couldn't read the priority '${val}'. Use H, M, L or 0–5.`); return () => false; }
+      const inBand = p => p >= bd[0] && p <= bd[1];
+      return t => { const p = t.priority || 0; return mod === "is" ? inBand(p) : mod === "not" ? !inBand(p) : mod === "lt" ? p < bd[0] : mod === "gt" ? p > bd[1] : p <= bd[1]; };
     }
     if (attr === "status") {
       const ST = { pending: twOpen, completed: t => t.status === "done" || t.status === "archived", deleted: t => !!t.deletedAt, waiting: t => twAhead(t.start, F), recurring: t => !!t.recurrence };

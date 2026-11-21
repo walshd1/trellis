@@ -7,7 +7,8 @@
  *     blocking chains on, and shows the score on rows;
  *   - "Urgency" in every sort menu (list toolbar, the Display menu's Order by, table columns), an Urgency column for
  *     table views, the filter terms `urgency > N` / `urgency < N` (also >=, <=, =), and the Urgent view.
- * Trellis → Taskwarrior mapping: priority Urgent and Do now = H, High = M, Medium = L (Low adds nothing); scheduled = the
+ * Trellis → Taskwarrior mapping (lib/tw-prio.js, shared with import / export / filters / contexts): priority High, Urgent and
+ * Do now = H, Medium = M, Low = L; scheduled = the
  * planned date; waiting = a start date still ahead; active = the task being timed; annotations = comments.
  * Settings: S.settings.urgency = {<coefficient>: number, inherit, user: [{kind, name, value?, coef}]}, urgencyBadge.
  * API: TWU = {of(task), terms(task), facts(task), scores(), coef(), TERMS (filter-term registry, also used by
@@ -20,7 +21,7 @@ const TWU = (() => {
   const H = { TERMS: [] };
   const toMs = s => { if (!s) return null; const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(s)); return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime() : null; };
   const coef = () => U.normalize(S.settings.urgency);
-  const PRI = p => (p >= 4 ? "H" : p === 3 ? "M" : p === 2 ? "L" : null);
+  const PRI = p => TwPrio.letter(p); // the shared table (lib/tw-prio.js): High and above = H
   function projPath(t) { const out = []; let p = S.projects[t.projectId], n = 0; while (p && n++ < 20) { out.push(p.name || ""); p = p.parentId ? S.projects[p.parentId] : null; } return out; }
   const openRel = (t, kind) => (t.relations || []).filter(r => r.kind === kind && S.tasks[r.taskId] && isOpen(S.tasks[r.taskId])).map(r => r.taskId);
   /** Property values by name (project properties; js/tw-props.js adds global ones). */

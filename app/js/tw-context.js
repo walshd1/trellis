@@ -8,7 +8,8 @@
  *   - Switch from the sidebar entry (it shows the active context), the bar at the top of every list, or Ctrl+K; "None"
  *     clears it. Workspaces keep their explicit membership and are unchanged.
  * Data: S.settings.twContexts = [{id, name, filter}] (synced); the active one is per device (layout prefs, twc:active).
- * API: TWC = {list(), active(), activate(id|null), define(name, filter), remove(id), defaults(ctx)}.
+ * API: TWC = {list(), active(), activate(id|null), define(name, filter), remove(id), defaults(ctx), selfCheck(ctx) → do the
+ *   write defaults satisfy the read filter (a warning toast on define / edit when not)}.
  * Tests: test/twb.test.js TWL-01, test/taskwarrior-b.smoke.js TWB-3x. */
 "use strict";
 const TWC = (() => {
@@ -36,9 +37,12 @@ const TWC = (() => {
     const c = active(); toast(c ? T("on", "Context: {name}", { name: c.name }) : T("off", "No context"));
   }
   const write = l => { S.settings.twContexts = l; saveSettings(); };
-  function define(name, filter) { const c = { id: "ctx" + newId(), name: String(name).trim().slice(0, 60), filter: String(filter || "").trim().slice(0, 500) }; write(list().concat([c])); return c; }
+  function define(name, filter) { const c = { id: "ctx" + newId(), name: String(name).trim().slice(0, 60), filter: String(filter || "").trim().slice(0, 500) }; write(list().concat([c])); warnIfHidden(c); return c; }
   function remove(id) { if (lpGet("twc:active", null) === id) lpSet("twc:active", null); write(list().filter(c => c.id !== id)); apply(); scheduleRender(); }
-  function update(id, patch) { write(list().map(c => (c.id === id ? Object.assign({}, c, patch) : c))); apply(); scheduleRender(); }
+  function update(id, patch) { write(list().map(c => (c.id === id ? Object.assign({}, c, patch) : c))); apply(); scheduleRender(); const c = list().find(x => x.id === id); if (c && patch.filter != null) warnIfHidden(c); }
+  /* round-2 bug 3 safety net (prefix tw2): a new task with the context's write defaults must match its read filter */
+  function selfCheck(c) { if (!c || !String(c.filter || "").trim()) return true; const d = defaults(c); const probe = Object.assign({ id: "twc-probe", title: "", notes: "", status: "next", tags: [], contexts: [], priority: 0, createdAt: Date.now() }, d); try { return !!testerFor(c)(probe); } catch (e) { return true; } }
+  function warnIfHidden(c) { if (!selfCheck(c)) toast(T("hidden", "New tasks in “{name}” would not match its own filter and would be hidden. Check the filter.", { name: c.name })); }
   /** Write defaults the context implies, with project names and property names resolved. */
   function defaults(c) {
     const d = L2.impliedDefaults(c ? c.filter : ""); const out = {};
@@ -89,5 +93,5 @@ const TWC = (() => {
   addStyle(`.twc-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;margin:0 0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2,var(--surface));font-size:13px}
   .twc-bar .mono{font-size:12px}.twc-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}.twc-row.on b{color:var(--accent,#2a78d6)}
   .twc-main{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0}.twc-new{flex-wrap:wrap;gap:6px;margin-top:10px}`);
-  return { list, active, activate, define, remove, update, defaults, apply };
+  return { list, active, activate, define, remove, update, defaults, apply, selfCheck };
 })();

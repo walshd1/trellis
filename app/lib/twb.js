@@ -21,7 +21,8 @@
   const parse = (/** @type {string} */ s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, (m || 1) - 1, d || 1); };
 
   /* ---------------------------------------------------------------- contexts: write defaults implied by a read filter */
-  const PRIO = /** @type {Record<string, number>} */ ({ h: 4, high: 4, urgent: 4, m: 3, medium: 3, l: 2, low: 2 });
+  /** the shared Taskwarrior priority table (lib/tw-prio.js): priority:H writes the level the filter priority:H reads */
+  const TP = /** @type {any} */ (globalThis).TwPrio || require("./tw-prio.js");
   /**
    * The attribute values a filter implies for a new task: every positive tag (+x, #x, tag:x), context (@x), project
    * (project:X, pro:X, "quoted names" too), priority (priority:H/M/L) and other name:value pair (a property). A filter with
@@ -46,7 +47,7 @@
         if (k === "project" || k === "pro" || k === "proj") out.project = v;
         else if (k === "tag" || k === "tags" || k === "label" || k === "labels") { if (!out.tags.includes(v)) out.tags.push(v); }
         else if (k === "context" || k === "ctx") { if (!out.contexts.includes(v)) out.contexts.push(v); }
-        else if (k === "priority" || k === "pri") { if (PRIO[v.toLowerCase()] != null) out.priority = PRIO[v.toLowerCase()]; }
+        else if (k === "priority" || k === "pri") { const lv = TP.level(v); if (lv != null && lv > 0) out.priority = lv; }
         else if (!["status", "due", "start", "planned", "scheduled", "created", "updated", "id", "area", "energy", "search", "title", "description"].includes(k) && !/[<>=]/.test(v)) out.props[m[1]] = v;
       }
     }

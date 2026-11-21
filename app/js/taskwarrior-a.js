@@ -91,7 +91,8 @@ const TWA = (() => {
 
   const hooks = {}; // hooks.afterApply(plan) → (rec, keyToId) => void, installed by the browser part
   const KNOWN = new Set(["id", "uuid", "description", "entry", "modified", "end", "start", "due", "scheduled", "wait", "until", "status", "project", "tags", "priority", "depends", "annotations", "recur", "mask", "imask", "parent", "urgency", "rtype", "template", "last"]);
-  const PRIO = { H: 3, M: 2, L: 1 };
+  const TP = globalThis.TwPrio || require("../lib/tw-prio.js");
+  const PRIO = TP.LEVEL; // one table for import, export, filters, urgency and contexts (lib/tw-prio.js)
   const dateish = v => typeof v === "string" && /^\d{8}T\d{6}Z$/.test(v);
   const deps = r => (Array.isArray(r.depends) ? r.depends : typeof r.depends === "string" ? r.depends.split(",") : []).map(x => String(x).trim()).filter(Boolean);
   const clean = r => { const o = Object.assign({}, r); delete o.urgency; delete o.id; return o; };
@@ -196,7 +197,7 @@ const TWA = (() => {
       rec.uuid = uuidOf(t); rec.description = t.title || "";
       if (t.projectId && P[t.projectId]) rec.project = path(t.projectId); else delete rec.project;
       if ((t.tags || []).length) rec.tags = t.tags.slice(); else delete rec.tags;
-      const pr = t.priority || 0; if (pr >= 3) rec.priority = "H"; else if (pr === 2) rec.priority = "M"; else if (pr === 1) rec.priority = "L"; else delete rec.priority;
+      const pl = TP.letter(t.priority || 0); if (pl) rec.priority = pl; else delete rec.priority;
       dateOut(rec, "due", t.due); dateOut(rec, "scheduled", t.planned); dateOut(rec, "until", t.expires);
       if (t.status === "someday" && !t.start) { if (!rec.wait || new Date(parseDate(rec.wait)).getUTCFullYear() < 9999) rec.wait = "99991230T000000Z"; } else dateOut(rec, "wait", t.start);
       const keep = (k, ms) => { if (ms == null) { delete rec[k]; return; } const old = parseDate(rec[k]); if (old == null || Math.floor(old / 1000) !== Math.floor(ms / 1000)) rec[k] = compact(ms); };
