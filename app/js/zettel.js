@@ -559,12 +559,17 @@ const Zettel = (() => {
   /* ======================================================================
      3. GRAPH (canvas, own force-directed layout)
      ====================================================================== */
-  const G = { cache: null, key: "", view: null, viewKey: "" };
+  /* mode "notes": the slip box; mode "all": the global graph of every object (route graph). Its nodes, edges and settings
+     bar come from W.objGraph(u) / W.objGraphBar(u) (js/objects-ui.js, object-model wave): {nodes: [{p: {id, title}, deg,
+     color, icon?, route?, hub?}], edges, bi, rel?: [edge is a relation-property link], center}; the canvas, layout, zoom,
+     drag and local depth are shared. */
+  const G = { cache: null, key: "", view: null, viewKey: "", mode: "notes" };
   // q: text filter, orphans: show notes without links, size / link: node and line scale, arrows, rep / dist: layout forces (w12n)
-  const gui = () => { S.ui.zkG = Object.assign({ color: "type", types: {}, tag: "", depth: 1, center: null, q: "", orphans: true, size: 1, link: 1, arrows: false, rep: 1, dist: 1 }, S.ui.zkG || {}); return S.ui.zkG; };
+  const gui = () => { const k = G.mode === "all" ? "omG" : "zkG"; S.ui[k] = Object.assign({ color: "type", types: {}, tag: "", depth: 1, center: null, q: "", orphans: true, size: 1, link: 1, arrows: false, rep: 1, dist: 1, titles: true, icons: false, rels: true, files: false, cluster: false }, S.ui[k] || {}); return S.ui[k]; };
   const hashCol = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; const P = typeof PALETTE !== "undefined" ? PALETTE : ["#2C6A55", "#3570C6", "#8E5BB5", "#C2477A", "#CF3E33", "#DA7B12"]; return P[h % P.length]; };
   /** Graph data for the current filters: {nodes:[{p, color}], edges:[[a,b]]}; a local graph keeps the centre note and depth 1–2. */
   function graphData() {
+    if (G.mode === "all") return W.objGraph ? W.objGraph(gui()) : { nodes: [], edges: [], bi: [], center: null };
     const ix = index(); const u = gui(); const offT = TYPES.filter(t => u.types[t] === false);
     let list = ix.ns.filter(p => !offT.includes(typeOf(p)));
     if (u.tag) list = list.filter(p => (ix.tags.get(p.id) || []).some(t => t === u.tag || t.startsWith(u.tag + "/")));
@@ -620,20 +625,24 @@ const Zettel = (() => {
     const v = G.view; const x = cv.getContext("2d"); if (!x) return;
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
     const u = gui(); const ns = Math.max(0.3, Math.min(3, +u.size || 1)), lw = Math.max(0.3, Math.min(4, +u.link || 1)); const rad = n => Math.min(10, 3 + Math.sqrt(n.deg) * 1.4) * ns;
-    x.strokeStyle = cssVar("--muted", "#888"); x.globalAlpha = g.nodes.length > 400 ? 0.25 : 0.45; x.lineWidth = lw; x.beginPath();
-    g.edges.forEach(([a, b]) => { x.moveTo(g.x[a] * v.s + v.tx, g.y[a] * v.s + v.ty); x.lineTo(g.x[b] * v.s + v.tx, g.y[b] * v.s + v.ty); }); x.stroke();
+    x.strokeStyle = cssVar("--muted", "#888"); x.globalAlpha = g.nodes.length > 400 ? 0.25 : 0.45; x.lineWidth = lw;
+    const hid = k => g.nodes[g.edges[k][0]].hub || g.nodes[g.edges[k][1]].hub; // cluster hubs (mode "all") are not drawn
+    [false, true].forEach(dash => { x.beginPath(); x.setLineDash(dash ? [4, 3] : []); g.edges.forEach(([a, b], k) => { if (hid(k) || !!(g.rel && g.rel[k]) !== dash) return; x.moveTo(g.x[a] * v.s + v.tx, g.y[a] * v.s + v.ty); x.lineTo(g.x[b] * v.s + v.tx, g.y[b] * v.s + v.ty); }); x.stroke(); });
+    x.setLineDash([]);
     if (u.arrows && g.edges.length <= 4000) { // arrowheads at the linked note (both ends when the notes link each other)
       x.fillStyle = cssVar("--muted", "#888"); x.beginPath();
       const head = (a, b) => { const ax = g.x[a] * v.s + v.tx, ay = g.y[a] * v.s + v.ty, bx = g.x[b] * v.s + v.tx, by = g.y[b] * v.s + v.ty; const L = Math.hypot(bx - ax, by - ay); if (L < 1) return; const ux = (bx - ax) / L, uy = (by - ay) / L; const r = rad(g.nodes[b]) + 1.5, hs = 4 + lw * 1.5; const tx = bx - ux * r, ty = by - uy * r; x.moveTo(tx, ty); x.lineTo(tx - ux * hs - uy * hs * 0.55, ty - uy * hs + ux * hs * 0.55); x.lineTo(tx - ux * hs + uy * hs * 0.55, ty - uy * hs - ux * hs * 0.55); x.closePath(); };
-      g.edges.forEach(([a, b], k) => { head(a, b); if (g.bi && g.bi[k]) head(b, a); }); x.fill();
+      g.edges.forEach(([a, b], k) => { if (hid(k)) return; head(a, b); if (g.bi && g.bi[k]) head(b, a); }); x.fill();
     }
     x.globalAlpha = 1;
-    const fg = cssVar("--fg", "#222"), acc = cssVar("--accent", "#2C6A55"); const labels = g.nodes.length <= 60 || v.s > 1.6;
+    const fg = cssVar("--fg", "#222"), acc = cssVar("--accent", "#2C6A55"); const labels = u.titles !== false && (g.nodes.length <= 60 || v.s > 1.6);
     x.font = "11px " + (cssVar("--f-body", "sans-serif") || "sans-serif"); x.textAlign = "left"; x.textBaseline = "alphabetic";
     const cand = [];
     g.nodes.forEach((n, i) => {
       const sx = g.x[i] * v.s + v.tx, sy = g.y[i] * v.s + v.ty; if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) return;
+      if (n.hub) return;
       const r = rad(n); x.beginPath(); x.arc(sx, sy, r, 0, Math.PI * 2); x.fillStyle = n.color; x.fill();
+      if (u.icons && n.icon) { x.save(); x.font = Math.round(Math.max(10, r * 1.7)) + "px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(n.icon, sx, sy + 0.5); x.restore(); }
       const hot = n.p.id === g.center || n.p.id === G.hover; if (hot) { x.lineWidth = 2; x.strokeStyle = acc; x.stroke(); }
       if (labels || hot) cand.push({ n, sx, sy, r, pri: n.p.id === G.hover ? 2 : n.p.id === g.center ? 1 : 0 });
     });
@@ -655,7 +664,7 @@ const Zettel = (() => {
   }
   function nodeAt(cv, px, py) {
     const g = G.cache, v = G.view; if (!g || !v) return -1; let best = -1, bd = 144;
-    for (let i = 0; i < g.nodes.length; i++) { const dx = g.x[i] * v.s + v.tx - px, dy = g.y[i] * v.s + v.ty - py; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
+    for (let i = 0; i < g.nodes.length; i++) { if (g.nodes[i].hub) continue; const dx = g.x[i] * v.s + v.tx - px, dy = g.y[i] * v.s + v.ty - py; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
     return best;
   }
   W.graph = () => G; W.computeGraph = computeGraph; W.graphData = graphData;
@@ -676,7 +685,7 @@ const Zettel = (() => {
       }
       const i = nodeAt(cv, e.clientX - r.left, e.clientY - r.top); const id = i >= 0 ? G.cache.nodes[i].p.id : null; if (id !== G.hover) { G.hover = id; cv.style.cursor = id ? "pointer" : "grab"; cv.title = id ? titleOf(G.cache.nodes[i].p) : ""; drawGraph(cv); }
     });
-    cv.addEventListener("pointerup", e => { const d = drag; drag = null; if (!d || d.moved) return; const r = cv.getBoundingClientRect(); const i = nodeAt(cv, e.clientX - r.left, e.clientY - r.top); if (i >= 0) openNote(G.cache.nodes[i].p.id); });
+    cv.addEventListener("pointerup", e => { const d = drag; drag = null; if (!d || d.moved) return; const r = cv.getBoundingClientRect(); const i = nodeAt(cv, e.clientX - r.left, e.clientY - r.top); if (i >= 0) { const n = G.cache.nodes[i]; if (n.route) { S.search = ""; go(n.route); } else openNote(n.p.id); } });
     cv.addEventListener("wheel", e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(cv, e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
     cv.addEventListener("keydown", e => { const k = e.key; const st = 40; if (k === "+" || k === "=") zoomAt(cv, 1.2); else if (k === "-") zoomAt(cv, 1 / 1.2); else if (k === "ArrowLeft") G.view.tx += st; else if (k === "ArrowRight") G.view.tx -= st; else if (k === "ArrowUp") G.view.ty += st; else if (k === "ArrowDown") G.view.ty -= st; else return; e.preventDefault(); drawGraph(cv); });
   }
@@ -705,7 +714,8 @@ const Zettel = (() => {
     const titles = { zk: IT("box", "Slip box"), "zk-inbox": IT("inboxTitle", "Process slip-box inbox"), "zk-graph": IT("graphTitle", "Graph"), "zk-tree": IT("treeTitle", "Sequences (Folgezettel)"), "zk-review": IT("reviewTitle", "Review"), "zk-tags": IT("tagsTitle", "Tags") };
     return { kind: "zk", zk: r, title: titles[r], noQuickAdd: true, wide: r === "zk-graph", get actions() { return ACTIONS_HTML(); } };
   });
-  BODY.zk = m => { try { return tabsHTML(m.zk) + ({ zk: listBody, "zk-inbox": inboxBody, "zk-graph": graphBody, "zk-tree": treeBody, "zk-review": reviewBody, "zk-tags": tagsBody }[m.zk] || listBody)(); } catch (e) { console.error(e); return ""; } };
+  ROUTES.push(route => (route === "graph" ? { kind: "zk", zk: "graph", title: LX("dx.em.graph", "Graph"), noQuickAdd: true, wide: true } : null));
+  BODY.zk = m => { G.mode = m.zk === "graph" ? "all" : "notes"; if (G.mode === "all") { try { return graphBody(); } catch (e) { console.error(e); return ""; } } try { return tabsHTML(m.zk) + ({ zk: listBody, "zk-inbox": inboxBody, "zk-graph": graphBody, "zk-tree": treeBody, "zk-review": reviewBody, "zk-tags": tagsBody }[m.zk] || listBody)(); } catch (e) { console.error(e); return ""; } };
 
   function listBody() {
     const u = S.ui; const type = u.zkType || ""; const tag = u.zkTag || ""; const ix = index();
@@ -746,6 +756,11 @@ const Zettel = (() => {
   }
   const SRC_FIELDS = () => [["author", IT("sAuthor", "Author")], ["title", IT("sTitle", "Source title")], ["year", IT("sYear", "Year")], ["url", IT("sUrl", "URL")], ["page", IT("sPage", "Page")]];
   function graphBody() {
+    if (G.mode === "all") {
+      const u = gui(); if (!W.objGraph) { try { OM.ui().then(() => renderBody()); } catch (e) { /* objects module missing */ } return `<p class="muted">${esc(IT("loading", "Loading…"))}</p>`; }
+      const g = graphData();
+      return W.objGraphBar(u) + `<div class="zk-gwrap"><canvas id="zk-canvas" class="zk-canvas" tabindex="0" role="img" aria-label="${esc(LX("om.graphAria", "Graph of {count, plural, one {# object} other {# objects}}", { count: g.nodes.filter(n => !n.hub).length }))}"></canvas></div>`;
+    }
     const u = gui(); const ix = index(); const c = u.center && ix.byPid.get(u.center);
     const tagOpts = Object.keys(tagTree()).sort();
     const filt = `<div class="zk-gbar"><div class="zk-gtypes" role="group" aria-label="${esc(IT("type", "Type"))}">${TYPES.map(t => `<label class="zk-gt"><input type="checkbox" data-act-change="zk-g-type" data-v="${t}" ${u.types[t] === false ? "" : "checked"}>${dot(t)}${esc(typeLabel(t))}</label>`).join("")}</div>
@@ -851,7 +866,7 @@ const Zettel = (() => {
   });
   AFTER.push(m => { if (m && m.kind === "zk" && m.zk === "zk") watchMore(); });
   AFTER.push(m => {
-    if (!m || m.kind !== "zk" || m.zk !== "zk-graph") return; const cv = $q("#zk-canvas"); if (!cv) return;
+    if (!m || m.kind !== "zk" || (m.zk !== "zk-graph" && m.zk !== "graph")) return; const cv = $q("#zk-canvas"); if (!cv) return;
     computeGraph(); bindCanvas(cv); drawGraph(cv);
   });
   document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (seg && on() && $q("#viewBody .zk-head")) setTimeout(() => atomize(seg), 0); });
