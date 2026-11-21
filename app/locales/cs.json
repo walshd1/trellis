@@ -7545,5 +7545,16 @@
   "twb.p.type": "Typ",
   "twb.p.values": "Povolené hodnoty oddělené čárkami",
   "twb.p.makeGlobal": "Udělat vlastnost z knihovny globální",
-  "twb.p.tDuration": "Doba trvání"
+  "twb.p.tDuration": "Doba trvání",
+  "twb.c.title": "Filtrové kontexty",
+  "twb.c.sub": "Kontext zúží každý seznam na filtr a nové úkoly dostanou, co filtr určuje (například +work project:Job).",
+  "twb.c.on": "Kontext: {name}",
+  "twb.c.off": "Bez kontextu",
+  "twb.c.filter": "Filtr",
+  "twb.c.active": "Aktivní",
+  "twb.c.use": "Použít",
+  "twb.c.none": "Zatím žádné kontexty",
+  "twb.c.clear": "Bez kontextu",
+  "twb.c.add": "Přidat kontext",
+  "twb.c.switchTo": "Přepnout kontext: {name}"
 }

@@ -7545,5 +7545,16 @@
   "twb.p.type": "種類",
   "twb.p.values": "許可する値（カンマ区切り）",
   "twb.p.makeGlobal": "ライブラリのプロパティをグローバルにする",
-  "twb.p.tDuration": "期間"
+  "twb.p.tDuration": "期間",
+  "twb.c.title": "フィルターのコンテキスト",
+  "twb.c.sub": "コンテキストはすべてのリストをフィルターで絞り込み、新しいタスクにはフィルターが示す値が付きます（例: +work project:Job）。",
+  "twb.c.on": "コンテキスト: {name}",
+  "twb.c.off": "コンテキストなし",
+  "twb.c.filter": "フィルター",
+  "twb.c.active": "有効",
+  "twb.c.use": "使う",
+  "twb.c.none": "コンテキストはまだありません",
+  "twb.c.clear": "コンテキストを使わない",
+  "twb.c.add": "コンテキストを追加",
+  "twb.c.switchTo": "コンテキストを切り替え: {name}"
 }

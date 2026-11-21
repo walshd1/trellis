@@ -7545,5 +7545,16 @@
   "twb.p.type": "Loại",
   "twb.p.values": "Giá trị cho phép, cách nhau bằng dấu phẩy",
   "twb.p.makeGlobal": "Đặt một thuộc tính trong thư viện thành chung",
-  "twb.p.tDuration": "Thời lượng"
+  "twb.p.tDuration": "Thời lượng",
+  "twb.c.title": "Ngữ cảnh lọc",
+  "twb.c.sub": "Ngữ cảnh thu hẹp mọi danh sách theo một bộ lọc, và việc mới nhận những gì bộ lọc ngụ ý (ví dụ +work project:Job).",
+  "twb.c.on": "Ngữ cảnh: {name}",
+  "twb.c.off": "Không có ngữ cảnh",
+  "twb.c.filter": "Bộ lọc",
+  "twb.c.active": "Đang dùng",
+  "twb.c.use": "Dùng",
+  "twb.c.none": "Chưa có ngữ cảnh nào",
+  "twb.c.clear": "Không dùng ngữ cảnh",
+  "twb.c.add": "Thêm ngữ cảnh",
+  "twb.c.switchTo": "Chuyển ngữ cảnh: {name}"
 }

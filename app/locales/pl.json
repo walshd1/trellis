@@ -7545,5 +7545,16 @@
   "twb.p.type": "Typ",
   "twb.p.values": "Dozwolone wartości, rozdzielone przecinkami",
   "twb.p.makeGlobal": "Uczyń właściwość z biblioteki globalną",
-  "twb.p.tDuration": "Czas trwania"
+  "twb.p.tDuration": "Czas trwania",
+  "twb.c.title": "Konteksty filtrów",
+  "twb.c.sub": "Kontekst zawęża każdą listę do filtra, a nowe zadania dostają to, co filtr zakłada (na przykład +work project:Job).",
+  "twb.c.on": "Kontekst: {name}",
+  "twb.c.off": "Bez kontekstu",
+  "twb.c.filter": "Filtr",
+  "twb.c.active": "Aktywny",
+  "twb.c.use": "Użyj",
+  "twb.c.none": "Brak kontekstów",
+  "twb.c.clear": "Bez kontekstu",
+  "twb.c.add": "Dodaj kontekst",
+  "twb.c.switchTo": "Przełącz kontekst: {name}"
 }

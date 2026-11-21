@@ -7545,5 +7545,16 @@
   "twb.p.type": "نوع",
   "twb.p.values": "مقادیر مجاز، جدا با ویرگول",
   "twb.p.makeGlobal": "یک ویژگی کتابخانه را سراسری کنید",
-  "twb.p.tDuration": "مدت"
+  "twb.p.tDuration": "مدت",
+  "twb.c.title": "زمینه‌های فیلتر",
+  "twb.c.sub": "زمینه هر فهرست را به یک فیلتر محدود می‌کند و کارهای جدید آنچه فیلتر اقتضا می‌کند را می‌گیرند (مثلاً +work project:Job).",
+  "twb.c.on": "زمینه: {name}",
+  "twb.c.off": "بدون زمینه",
+  "twb.c.filter": "فیلتر",
+  "twb.c.active": "فعال",
+  "twb.c.use": "استفاده",
+  "twb.c.none": "هنوز زمینه‌ای نیست",
+  "twb.c.clear": "بدون زمینه",
+  "twb.c.add": "افزودن زمینه",
+  "twb.c.switchTo": "تغییر زمینه: {name}"
 }

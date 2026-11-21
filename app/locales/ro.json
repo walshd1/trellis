@@ -7545,5 +7545,16 @@
   "twb.p.type": "Tip",
   "twb.p.values": "Valori permise, separate prin virgulă",
   "twb.p.makeGlobal": "Fă globală o proprietate din bibliotecă",
-  "twb.p.tDuration": "Durată"
+  "twb.p.tDuration": "Durată",
+  "twb.c.title": "Contexte de filtrare",
+  "twb.c.sub": "Un context restrânge fiecare listă la un filtru, iar sarcinile noi primesc ce implică filtrul (de exemplu +work project:Job).",
+  "twb.c.on": "Context: {name}",
+  "twb.c.off": "Fără context",
+  "twb.c.filter": "Filtru",
+  "twb.c.active": "Activ",
+  "twb.c.use": "Folosește",
+  "twb.c.none": "Încă nu există contexte",
+  "twb.c.clear": "Fără context",
+  "twb.c.add": "Adaugă context",
+  "twb.c.switchTo": "Schimbă contextul: {name}"
 }

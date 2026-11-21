@@ -7545,5 +7545,16 @@
   "twb.p.type": "Typ",
   "twb.p.values": "Erlaubte Werte, durch Kommas getrennt",
   "twb.p.makeGlobal": "Eine Bibliothekseigenschaft global machen",
-  "twb.p.tDuration": "Dauer"
+  "twb.p.tDuration": "Dauer",
+  "twb.c.title": "Filterkontexte",
+  "twb.c.sub": "Ein Kontext beschränkt jede Liste auf einen Filter, und neue Aufgaben bekommen, was der Filter vorgibt (zum Beispiel +work project:Job).",
+  "twb.c.on": "Kontext: {name}",
+  "twb.c.off": "Kein Kontext",
+  "twb.c.filter": "Filter",
+  "twb.c.active": "Aktiv",
+  "twb.c.use": "Verwenden",
+  "twb.c.none": "Noch keine Kontexte",
+  "twb.c.clear": "Keinen Kontext verwenden",
+  "twb.c.add": "Kontext hinzufügen",
+  "twb.c.switchTo": "Kontext wechseln: {name}"
 }

@@ -7545,5 +7545,16 @@
   "twb.p.type": "Típus",
   "twb.p.values": "Megengedett értékek, vesszővel elválasztva",
   "twb.p.makeGlobal": "Könyvtári tulajdonság globálissá tétele",
-  "twb.p.tDuration": "Időtartam"
+  "twb.p.tDuration": "Időtartam",
+  "twb.c.title": "Szűrőkörnyezetek",
+  "twb.c.sub": "A környezet minden listát egy szűrőre szűkít, az új feladatok pedig megkapják, amit a szűrő előír (például +work project:Job).",
+  "twb.c.on": "Környezet: {name}",
+  "twb.c.off": "Nincs környezet",
+  "twb.c.filter": "Szűrő",
+  "twb.c.active": "Aktív",
+  "twb.c.use": "Használat",
+  "twb.c.none": "Még nincs környezet",
+  "twb.c.clear": "Környezet nélkül",
+  "twb.c.add": "Környezet hozzáadása",
+  "twb.c.switchTo": "Környezet váltása: {name}"
 }

@@ -7545,5 +7545,16 @@
   "twb.p.type": "Tipo",
   "twb.p.values": "Valori consentiti, separati da virgole",
   "twb.p.makeGlobal": "Rendi globale una proprietà della libreria",
-  "twb.p.tDuration": "Durata"
+  "twb.p.tDuration": "Durata",
+  "twb.c.title": "Contesti per filtro",
+  "twb.c.sub": "Un contesto restringe ogni elenco a un filtro e le nuove attività ricevono ciò che il filtro implica (per esempio +work project:Job).",
+  "twb.c.on": "Contesto: {name}",
+  "twb.c.off": "Nessun contesto",
+  "twb.c.filter": "Filtro",
+  "twb.c.active": "Attivo",
+  "twb.c.use": "Usa",
+  "twb.c.none": "Ancora nessun contesto",
+  "twb.c.clear": "Nessun contesto",
+  "twb.c.add": "Aggiungi contesto",
+  "twb.c.switchTo": "Cambia contesto: {name}"
 }

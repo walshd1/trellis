@@ -25,6 +25,7 @@
  *   Store.get(coll, id) / has(coll, id) / all(coll) / records(coll)   canonical lookups (every workspace)
  *   Store.view(coll)                the current view (what S[coll] returns)
  *   Store.setView(filter|null)      filter(coll, rec) → visible; rebuilds the views. refreshView(): rebuild them
+ *   Store.addViewFilter(key, fn|null)  an extra named view filter kept together with setView's (js/tw-context.js)
  *   Store.visible(coll, rec)        whether rec shows in the current view (also coll "areas": lists kept in the settings)
  *   Store.withView(filter, fn)      run fn with temporary views: filter null = every record (the canonical maps), or
  *                                   {tasks?, projects?, pages?: rec → kept} narrowing the current view (plain objects)
@@ -42,7 +43,8 @@
  *   Store.applyRemote(ops)          sync writes: origin "remote" + one batch of put {touch: false, place: true} / delete /
  *                                   settings patch (applySnapshot)
  *   Store.on("change", fn, prio?)   fn(changeSet) after each write / batch, by priority then registration → off()
- *   Store.intercept(fn, prio?)      fn(op, origins) before the write is placed and the listeners run, lowest prio first
+ *   Store.intercept(fn, prio?)      fn(op, origins) before the write is placed and the listeners run, lowest prio first;
+ *                                   setting op.reject refuses the write (put returns false, nothing is placed or stored)
  *   Store.note(op)                  report a write that is already stored (no PERSIST): {coll, id, kind, rec}
  *   Store.bind(getState)            core.js: where the settings live (getState().settings)
  *   Store.origin() / origins()      the current origin / the whole stack (outermost first)
@@ -56,7 +58,7 @@ const Store = (() => {
   /** @typedef {"local"|"remote"|"sync"|"load"|"migrate"|"restore"|"import"|"sandbox"|"timer"|"system"} Origin */
   /** @typedef {"tasks"|"projects"|"pages"|"settings"} Coll */
   /** @typedef {"tasks"|"projects"|"pages"} RecColl */
-  /** @typedef {{coll: Coll, id?: string, kind: "put"|"delete"|"replace", rec?: any, ts?: number, touch?: boolean, stored?: boolean, origins?: Origin[], prev?: string, fields?: string[] | null, keys?: string[]}} Op */
+  /** @typedef {{coll: Coll, id?: string, kind: "put"|"delete"|"replace", rec?: any, ts?: number, touch?: boolean, stored?: boolean, origins?: Origin[], prev?: string, fields?: string[] | null, keys?: string[], reject?: string | boolean}} Op */
   /** @typedef {{seq: number, origin: Origin, origins: Origin[], at: number, ops: Op[]}} ChangeSet */
   /** @typedef {(coll: RecColl, rec: any) => boolean} ViewFilter */
   /** @typedef {{filter: null | Partial<Record<RecColl, (rec: any) => boolean>>, views: Partial<Record<RecColl, any>>}} TempView */
@@ -75,7 +77,7 @@ const Store = (() => {
   let batchOrigins = null;
   /** @type {{op: Op, origins: Origin[]}[]} */
   let queue = [];
-  const stats = { puts: 0, notes: 0, replaces: 0, sets: 0, errors: 0, rebuilds: 0, byOrigin: /** @type {Record<string, number>} */ ({}) };
+  const stats = { puts: 0, notes: 0, replaces: 0, sets: 0, errors: 0, rebuilds: 0, rejected: 0, byOrigin: /** @type {Record<string, number>} */ ({}) };
   /** @type {null | (() => any)} */
   let getState = null;
   /** Canonical maps: every workspace's records. @type {Record<RecColl, Record<string, any>>} */
@@ -149,7 +151,18 @@ const Store = (() => {
     try { return !!filter(/** @type {RecColl} */ (coll), rec); } catch (e) { report(e); return true; }
   }
   /** @param {ViewFilter | null} f */
-  function setView(f) { filter = isFn(f) ? f : null; RECS.forEach(rebuild); }
+  /* The view filter is the setView filter (the open workspace) and every extra filter (Store.addViewFilter: the active
+     Taskwarrior-style context, js/tw-context.js) together: a record shows when all of them keep it. */
+  /** @type {null | ViewFilter} */ let baseFilter = null;
+  /** @type {Map<string, ViewFilter>} */ const extraFilters = new Map();
+  function compose() {
+    const ex = [...extraFilters.values()];
+    filter = !ex.length ? baseFilter : (coll, r) => (!baseFilter || baseFilter(coll, r)) && ex.every(f => f(coll, r));
+  }
+  /** @param {ViewFilter | null} f */
+  function setView(f) { baseFilter = isFn(f) ? f : null; compose(); RECS.forEach(rebuild); }
+  /** Add (fn) or remove (null) a named extra view filter and rebuild the views. @param {string} key @param {ViewFilter | null} f */
+  function addViewFilter(key, f) { if (isFn(f)) extraFilters.set(key, /** @type {ViewFilter} */ (f)); else extraFilters.delete(key); compose(); RECS.forEach(rebuild); }
   function refreshView() { RECS.forEach(rebuild); }
   /**
    * @template T
@@ -245,7 +258,7 @@ const Store = (() => {
    * @param {Op} o
    * @param {Origin[]} os
    */
-  function runInterceptors(o, os) { for (const i of interceptors.slice()) { try { i.fn(o, os); } catch (e) { report(e); } } }
+  function runInterceptors(o, os) { for (const i of interceptors.slice()) { try { i.fn(o, os); } catch (e) { report(e); } if (o.reject) return; } }
 
   /**
    * Write a record. touch (saves): stamp updatedAt and place it after the interceptors. A put of a record already in the
@@ -263,6 +276,7 @@ const Store = (() => {
     /** @type {Op} */
     const o = { coll, id: rec && rec.id != null ? rec.id : undefined, kind, rec, ts: (opts && opts.ts) || Date.now(), touch };
     runInterceptors(o, os);
+    if (o.reject) { stats.rejected++; return false; } // an interceptor refused the write (js/tw-hooks.js: a before-hook rejected it); nothing is placed or stored
     if (isRec(coll) && o.id != null) {
       if (kind === "delete") remove(coll, o.id);
       else if (o.rec) {
@@ -505,7 +519,7 @@ const Store = (() => {
    */
   const from = (cs, ...os) => !!cs && Array.isArray(cs.origins) && cs.origins.some(o => os.includes(o));
 
-  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, visible: isVisible, committed: committedJSON, committedIds, dirty, commitAtLoad, recommit, committedSetting, get, has, all, records, view, setView, refreshView, withView, state, snapshot, snapshotHook, collOf, expose,
+  return { ORIGINS, PRIO, put, delete: del, place, replaceAll, applyRemote, visible: isVisible, committed: committedJSON, committedIds, dirty, commitAtLoad, recommit, committedSetting, get, has, all, records, view, setView, addViewFilter, refreshView, withView, state, snapshot, snapshotHook, collOf, expose,
     withOrigin, batch, on, intercept, note, bind, origin, origins, from, stats };
 })();
 

@@ -7545,5 +7545,16 @@
   "twb.p.type": "النوع",
   "twb.p.values": "القيم المسموح بها، مفصولة بفواصل",
   "twb.p.makeGlobal": "اجعل خاصية من المكتبة عامة",
-  "twb.p.tDuration": "المدة"
+  "twb.p.tDuration": "المدة",
+  "twb.c.title": "سياقات التصفية",
+  "twb.c.sub": "يقصر السياق كل قائمة على عامل تصفية، وتحصل المهام الجديدة على ما يقتضيه (مثل +work project:Job).",
+  "twb.c.on": "السياق: {name}",
+  "twb.c.off": "بلا سياق",
+  "twb.c.filter": "عامل التصفية",
+  "twb.c.active": "نشط",
+  "twb.c.use": "استخدام",
+  "twb.c.none": "لا توجد سياقات بعد",
+  "twb.c.clear": "عدم استخدام سياق",
+  "twb.c.add": "إضافة سياق",
+  "twb.c.switchTo": "تبديل السياق: {name}"
 }

@@ -167,6 +167,36 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     ok(await ev(([pid, gid]) => { const v = (S.projects[pid].views || [])[0]; return !!AFDB.colDef("cf:" + gid, { kind: "project", o: S.projects[pid] }); }, [ids.a, g[0].id]), "the property is a column of project table views");
   });
 
+  /* ---------------- item 9: contexts defined by a filter ---------------- */
+  await T("TWB-30", async ({ p, ev, wait, ok, go }) => { // define, switch from the page, every list narrowed, write defaults, indicator, clear
+    const ids = await ev(() => { const job = createProject({ name: "Job" }); const w = createTask({ title: "Work thing", status: "next", tags: ["work"] }).id; const h = createTask({ title: "Home thing", status: "next", tags: ["home"] }).id; const d = createTask({ title: "Work done", status: "next", tags: ["work"] }).id; completeTask(d); return { job: job.id, w, h, d }; });
+    await go("twcontexts");
+    await p.fill('form[data-form="twc-new"] input[name="name"]', "Work"); await p.fill('form[data-form="twc-new"] input[name="filter"]', "+work project:Job"); await p.click('form[data-form="twc-new"] button'); await wait(200);
+    await ev(() => { const c = TWC.list()[0]; c.filter = "+work"; S.settings.twContexts = [c]; saveSettings(); }); // read filter: the tag only (the write default below still names the project)
+    await ev(() => go("twcontexts")); await wait(200);
+    await p.click('[data-act="twc-use"]'); await wait(300);
+    ok(await ev(() => TWC.active() && TWC.active().name === "Work"), "the context is active");
+    await go("next");
+    let rows = await rowIds(ev);
+    ok(rows.includes(ids.w) && !rows.includes(ids.h), "Next shows only tasks the context matches");
+    ok(await ev(() => /Context: Work/.test(document.querySelector("#viewBody .twc-bar").textContent) && [...document.querySelectorAll("#side .nav")].some(b => /Context: Work/.test(b.textContent))), "the list bar and the sidebar entry show the active context");
+    await go("history"); await wait(150);
+    ok((await rowIds(ev)).includes(ids.d), "completed tasks of the context still show in History");
+    await ev(() => { S.settings.twContexts = [Object.assign({}, TWC.list()[0], { filter: "+work project:Job" })]; saveSettings(); });
+    await go("inbox");
+    await p.fill("#qa", "Write the report"); await p.press("#qa", "Enter"); await wait(300);
+    const nt = await ev(() => { const t = Object.values(S.tasks).find(x => x.title === "Write the report"); return t && { tags: t.tags, projectId: t.projectId }; });
+    ok(nt && nt.tags.includes("work") && nt.projectId === ids.job, "a new task gets the context's tag and project: " + JSON.stringify(nt));
+    await ev(() => { S.settings.twContexts = [Object.assign({}, TWC.list()[0], { filter: "+work" })]; saveSettings(); });
+    await go("search"); await ev(() => { S.search = "thing"; render(); }); await wait(200);
+    rows = await rowIds(ev); ok(rows.includes(ids.w) && !rows.includes(ids.h), "search is narrowed too");
+    await ev(() => { S.search = ""; go("next"); }); await wait(200);
+    await p.click('#viewBody .twc-bar [data-act="twc-use"]'); await wait(250);
+    rows = await rowIds(ev); ok(!(await ev(() => TWC.active())) && rows.includes(ids.h), "Use no context shows everything again");
+    const ws = await ev(ids => { const c = TWC.list()[0]; TWC.activate(c.id); const w = OrgWs.add("Side"); OrgWs.switchTo(w.id); const inSide = Object.keys(S.tasks).includes(ids.w); OrgWs.switchTo(OrgWs.list()[0].id); const back = Object.keys(S.tasks).includes(ids.w) && !Object.keys(S.tasks).includes(ids.h); TWC.activate(null); return { inSide, back, member: S.tasks[ids.w].workspaceId || null }; }, ids);
+    ok(!ws.inSide && ws.back && !ws.member, "a workspace keeps its explicit membership and the context narrows inside it: " + JSON.stringify(ws));
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} test(s) failed:\n  ${fails.join("\n  ")}` : `\n# ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);

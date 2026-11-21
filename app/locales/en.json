@@ -7545,5 +7545,16 @@
   "twb.p.type": "Type",
   "twb.p.values": "Allowed values, comma-separated",
   "twb.p.makeGlobal": "Make a library property global",
-  "twb.p.tDuration": "Duration"
+  "twb.p.tDuration": "Duration",
+  "twb.c.title": "Filter contexts",
+  "twb.c.sub": "A context narrows every list to a filter, and new tasks get what the filter implies (for example +work project:Job).",
+  "twb.c.on": "Context: {name}",
+  "twb.c.off": "No context",
+  "twb.c.filter": "Filter",
+  "twb.c.active": "Active",
+  "twb.c.use": "Use",
+  "twb.c.none": "No contexts yet",
+  "twb.c.clear": "Use no context",
+  "twb.c.add": "Add context",
+  "twb.c.switchTo": "Switch context: {name}"
 }

@@ -7545,5 +7545,16 @@
   "twb.p.type": "유형",
   "twb.p.values": "허용 값(쉼표로 구분)",
   "twb.p.makeGlobal": "라이브러리 속성을 전역으로 만들기",
-  "twb.p.tDuration": "기간"
+  "twb.p.tDuration": "기간",
+  "twb.c.title": "필터 컨텍스트",
+  "twb.c.sub": "컨텍스트는 모든 목록을 필터로 좁히고, 새 작업은 필터가 뜻하는 값을 받습니다(예: +work project:Job).",
+  "twb.c.on": "컨텍스트: {name}",
+  "twb.c.off": "컨텍스트 없음",
+  "twb.c.filter": "필터",
+  "twb.c.active": "사용 중",
+  "twb.c.use": "사용",
+  "twb.c.none": "아직 컨텍스트가 없습니다",
+  "twb.c.clear": "컨텍스트 사용 안 함",
+  "twb.c.add": "컨텍스트 추가",
+  "twb.c.switchTo": "컨텍스트 전환: {name}"
 }

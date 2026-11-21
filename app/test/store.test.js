@@ -337,4 +337,27 @@ ok("ST-20 snapshot({allWorkspaces, sync}): sync hooks run before (by priority) a
   assert.throws(() => Store.snapshotHook("after", () => 0), /snapshotHook/);
 });
 
+ok("ST-21 addViewFilter: a named extra filter narrows the views together with setView's; removing it restores them (contexts)", Store => {
+  ["a", "b", "c"].forEach(id => Store.put("tasks", { id, ws: id === "c" ? "w2" : "w1", tag: id === "a" ? "work" : "home" }));
+  Store.setView((coll, r) => coll !== "tasks" || r.ws === "w1");
+  assert.deepStrictEqual(Object.keys(Store.view("tasks")).sort(), ["a", "b"]);
+  Store.addViewFilter("ctx", (coll, r) => coll !== "tasks" || r.tag === "work");
+  assert.deepStrictEqual(Object.keys(Store.view("tasks")), ["a"], "both filters apply");
+  Store.put("tasks", { id: "d", ws: "w1", tag: "work" });
+  assert.deepStrictEqual(Object.keys(Store.view("tasks")).sort(), ["a", "d"], "new records follow both");
+  Store.setView(null); assert.deepStrictEqual(Object.keys(Store.view("tasks")).sort(), ["a", "d"], "the extra filter outlives a workspace change");
+  Store.addViewFilter("ctx", null); assert.deepStrictEqual(Object.keys(Store.view("tasks")).sort(), ["a", "b", "c", "d"]);
+  assert.strictEqual(Store.get("tasks", "b").id, "b", "lookups by id still find hidden records");
+});
+
+ok("ST-22 an interceptor can refuse a write: put returns false, nothing is placed, stored or announced (before-hooks)", Store => {
+  const seen = []; Store.on("change", cs => seen.push(cs));
+  const off = Store.intercept(op => { if (op.rec && op.rec.title === "no") op.reject = "refused"; });
+  assert.strictEqual(Store.put("tasks", { id: "x", title: "no" }), false);
+  assert.ok(!Store.has("tasks", "x")); assert.strictEqual(seen.length, 0);
+  Store.put("tasks", { id: "y", title: "yes" }); assert.ok(Store.has("tasks", "y")); assert.strictEqual(seen.length, 1);
+  let later = false; Store.intercept(() => { later = true; }, 99); Store.put("tasks", { id: "z", title: "no" }); assert.strictEqual(later, false, "later interceptors do not run after a refusal");
+  off();
+});
+
 console.log(`store.test.js: ${n} checks passed`);

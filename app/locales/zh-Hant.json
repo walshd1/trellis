@@ -7545,5 +7545,16 @@
   "twb.p.type": "類型",
   "twb.p.values": "允許的值，以逗號分隔",
   "twb.p.makeGlobal": "將庫屬性設為全域",
-  "twb.p.tDuration": "時長"
+  "twb.p.tDuration": "時長",
+  "twb.c.title": "篩選情境",
+  "twb.c.sub": "情境會把每個清單限定為一個篩選，新工作會取得篩選所隱含的值（例如 +work project:Job）。",
+  "twb.c.on": "情境：{name}",
+  "twb.c.off": "無情境",
+  "twb.c.filter": "篩選",
+  "twb.c.active": "使用中",
+  "twb.c.use": "使用",
+  "twb.c.none": "還沒有情境",
+  "twb.c.clear": "不使用情境",
+  "twb.c.add": "新增情境",
+  "twb.c.switchTo": "切換情境：{name}"
 }

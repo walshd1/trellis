@@ -7545,5 +7545,16 @@
   "twb.p.type": "Tyyppi",
   "twb.p.values": "Sallitut arvot pilkuilla eroteltuina",
   "twb.p.makeGlobal": "Tee kirjaston ominaisuudesta yleinen",
-  "twb.p.tDuration": "Kesto"
+  "twb.p.tDuration": "Kesto",
+  "twb.c.title": "Suodatinkontekstit",
+  "twb.c.sub": "Konteksti rajaa jokaisen luettelon suodattimeen, ja uudet tehtävät saavat sen, mitä suodatin edellyttää (esimerkiksi +work project:Job).",
+  "twb.c.on": "Konteksti: {name}",
+  "twb.c.off": "Ei kontekstia",
+  "twb.c.filter": "Suodatin",
+  "twb.c.active": "Käytössä",
+  "twb.c.use": "Käytä",
+  "twb.c.none": "Konteksteja ei vielä ole",
+  "twb.c.clear": "Ei kontekstia",
+  "twb.c.add": "Lisää konteksti",
+  "twb.c.switchTo": "Vaihda kontekstia: {name}"
 }

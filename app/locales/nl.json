@@ -7545,5 +7545,16 @@
   "twb.p.type": "Type",
   "twb.p.values": "Toegestane waarden, gescheiden door komma’s",
   "twb.p.makeGlobal": "Een bibliotheekeigenschap globaal maken",
-  "twb.p.tDuration": "Duur"
+  "twb.p.tDuration": "Duur",
+  "twb.c.title": "Filtercontexten",
+  "twb.c.sub": "Een context beperkt elke lijst tot een filter, en nieuwe taken krijgen wat het filter inhoudt (bijvoorbeeld +work project:Job).",
+  "twb.c.on": "Context: {name}",
+  "twb.c.off": "Geen context",
+  "twb.c.filter": "Filter",
+  "twb.c.active": "Actief",
+  "twb.c.use": "Gebruiken",
+  "twb.c.none": "Nog geen contexten",
+  "twb.c.clear": "Geen context gebruiken",
+  "twb.c.add": "Context toevoegen",
+  "twb.c.switchTo": "Context wisselen: {name}"
 }

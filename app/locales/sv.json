@@ -7545,5 +7545,16 @@
   "twb.p.type": "Typ",
   "twb.p.values": "Tillåtna värden, kommaseparerade",
   "twb.p.makeGlobal": "Gör en biblioteksegenskap global",
-  "twb.p.tDuration": "Varaktighet"
+  "twb.p.tDuration": "Varaktighet",
+  "twb.c.title": "Filterkontexter",
+  "twb.c.sub": "En kontext begränsar varje lista till ett filter, och nya uppgifter får det filtret anger (till exempel +work project:Job).",
+  "twb.c.on": "Kontext: {name}",
+  "twb.c.off": "Ingen kontext",
+  "twb.c.filter": "Filter",
+  "twb.c.active": "Aktiv",
+  "twb.c.use": "Använd",
+  "twb.c.none": "Inga kontexter än",
+  "twb.c.clear": "Ingen kontext",
+  "twb.c.add": "Lägg till kontext",
+  "twb.c.switchTo": "Byt kontext: {name}"
 }

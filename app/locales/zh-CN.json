@@ -7545,5 +7545,16 @@
   "twb.p.type": "类型",
   "twb.p.values": "允许的值，用逗号分隔",
   "twb.p.makeGlobal": "将库属性设为全局",
-  "twb.p.tDuration": "时长"
+  "twb.p.tDuration": "时长",
+  "twb.c.title": "筛选情境",
+  "twb.c.sub": "情境会把每个列表限定为一个筛选，新任务会获得筛选所隐含的值（例如 +work project:Job）。",
+  "twb.c.on": "情境：{name}",
+  "twb.c.off": "无情境",
+  "twb.c.filter": "筛选",
+  "twb.c.active": "使用中",
+  "twb.c.use": "使用",
+  "twb.c.none": "还没有情境",
+  "twb.c.clear": "不使用情境",
+  "twb.c.add": "添加情境",
+  "twb.c.switchTo": "切换情境：{name}"
 }

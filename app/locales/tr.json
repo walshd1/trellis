@@ -7545,5 +7545,16 @@
   "twb.p.type": "Tür",
   "twb.p.values": "İzin verilen değerler, virgülle ayrılmış",
   "twb.p.makeGlobal": "Kitaplıktaki bir özelliği genel yap",
-  "twb.p.tDuration": "Süre"
+  "twb.p.tDuration": "Süre",
+  "twb.c.title": "Filtre bağlamları",
+  "twb.c.sub": "Bağlam her listeyi bir filtreyle daraltır ve yeni görevler filtrenin gerektirdiklerini alır (örneğin +work project:Job).",
+  "twb.c.on": "Bağlam: {name}",
+  "twb.c.off": "Bağlam yok",
+  "twb.c.filter": "Filtre",
+  "twb.c.active": "Etkin",
+  "twb.c.use": "Kullan",
+  "twb.c.none": "Henüz bağlam yok",
+  "twb.c.clear": "Bağlam kullanma",
+  "twb.c.add": "Bağlam ekle",
+  "twb.c.switchTo": "Bağlamı değiştir: {name}"
 }

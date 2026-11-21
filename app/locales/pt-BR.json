@@ -7545,5 +7545,16 @@
   "twb.p.type": "Tipo",
   "twb.p.values": "Valores permitidos, separados por vírgulas",
   "twb.p.makeGlobal": "Tornar global uma propriedade da biblioteca",
-  "twb.p.tDuration": "Duração"
+  "twb.p.tDuration": "Duração",
+  "twb.c.title": "Contextos por filtro",
+  "twb.c.sub": "Um contexto limita cada lista a um filtro, e as novas tarefas recebem o que o filtro implica (por exemplo +work project:Job).",
+  "twb.c.on": "Contexto: {name}",
+  "twb.c.off": "Sem contexto",
+  "twb.c.filter": "Filtro",
+  "twb.c.active": "Ativo",
+  "twb.c.use": "Usar",
+  "twb.c.none": "Ainda não há contextos",
+  "twb.c.clear": "Não usar contexto",
+  "twb.c.add": "Adicionar contexto",
+  "twb.c.switchTo": "Trocar contexto: {name}"
 }

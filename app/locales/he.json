@@ -7545,5 +7545,16 @@
   "twb.p.type": "סוג",
   "twb.p.values": "ערכים מותרים, מופרדים בפסיקים",
   "twb.p.makeGlobal": "הפוך מאפיין מהספרייה לגלובלי",
-  "twb.p.tDuration": "משך"
+  "twb.p.tDuration": "משך",
+  "twb.c.title": "הקשרי סינון",
+  "twb.c.sub": "הקשר מצמצם כל רשימה למסנן, ומשימות חדשות מקבלות את מה שהמסנן מרמז (למשל +work project:Job).",
+  "twb.c.on": "הקשר: {name}",
+  "twb.c.off": "ללא הקשר",
+  "twb.c.filter": "מסנן",
+  "twb.c.active": "פעיל",
+  "twb.c.use": "השתמש",
+  "twb.c.none": "עדיין אין הקשרים",
+  "twb.c.clear": "ללא הקשר",
+  "twb.c.add": "הוספת הקשר",
+  "twb.c.switchTo": "החלפת הקשר: {name}"
 }

@@ -7545,5 +7545,16 @@
   "twb.p.type": "Jenis",
   "twb.p.values": "Nilai yang diizinkan, dipisahkan koma",
   "twb.p.makeGlobal": "Jadikan properti pustaka global",
-  "twb.p.tDuration": "Durasi"
+  "twb.p.tDuration": "Durasi",
+  "twb.c.title": "Konteks filter",
+  "twb.c.sub": "Konteks mempersempit setiap daftar ke sebuah filter, dan tugas baru mendapat apa yang tersirat dari filter (misalnya +work project:Job).",
+  "twb.c.on": "Konteks: {name}",
+  "twb.c.off": "Tanpa konteks",
+  "twb.c.filter": "Filter",
+  "twb.c.active": "Aktif",
+  "twb.c.use": "Gunakan",
+  "twb.c.none": "Belum ada konteks",
+  "twb.c.clear": "Tanpa konteks",
+  "twb.c.add": "Tambah konteks",
+  "twb.c.switchTo": "Ganti konteks: {name}"
 }
