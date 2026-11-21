@@ -1028,7 +1028,13 @@ body.lf-todoist .edg-tools,body.lf-mstodo .edg-tools{border-radius:8px}body.lf-m
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f2(b.x)} ${f2(b.y)} ${f2(b.w)} ${f2(b.h)}" width="${Math.round(b.w)}" height="${Math.round(b.h)}">${o.bg === false ? "" : `<rect x="${f2(b.x)}" y="${f2(b.y)}" width="${f2(b.w)}" height="${f2(b.h)}" fill="${esc(/^[#a-z0-9(),.% ]+$/i.test(bg) ? bg : "#ffffff")}"/>`}${body}</svg>`;
     return { svg: svgSafe(svg), box: b };
   }
-  R.svgSafe = svgSafe; R.toSvg = toSvg;
+  /** The standalone SVG of any board (mounted or not): a page's frame picture, a published board (o as for toSvg). */
+  function svgOf(pid, o = {}) {
+    const p = AFP.get(pid); if (!p || !Array.isArray(p.edgeless) || !p.edgeless.length) return null;
+    if (st && st.pid === pid) return toSvg(o);
+    const keep = st; try { st = create(p); syncFromPage(); return toSvg(o); } catch (e) { return null; } finally { st = keep; }
+  }
+  R.svgSafe = svgSafe; R.toSvg = toSvg; R.svgOf = svgOf;
 
   /* test / plug-in hooks */
   R.draw = draw; R.drawSoon = drawSoon; R.drawUI = drawUI; R.commit = commit; R.select = select; R.onSelect = onSelect; R.add = add; R.remove = remove; R.newId = newEid; R.nextZ = nextZ; R.topZ = topZ;

@@ -805,6 +805,16 @@ const AFA = (() => {
       <div class="hstack afa-theme-btns"><button type="button" class="btn sm" data-act="afa-theme-export">${esc(IT("thExport", "Export theme (JSON)"))}</button><label class="btn sm" style="cursor:pointer">${esc(IT("thImport", "Import theme…"))}<input type="file" hidden accept=".json,application/json" data-act-change="afa-theme-import"></label>${th ? `<button type="button" class="btn sm" data-act="afa-theme-clear">${esc(IT("thClear", "Remove “{name}”", { name: th.name }))}</button>` : ""}</div>`;
   }
   SETTINGS_SECTIONS.push({ id: "afa-look", title: () => IT("lookTitle", "Font and theme file"), html: lookHTML }); cat("afa-look", "appearance");
+  /* Customise theme: a colour picker per theme token for light and dark (the theme file's colours), live, with a reset. */
+  const hex = v => { v = String(v || "").trim(); if (/^#[0-9a-f]{6}$/i.test(v)) return v; if (/^#[0-9a-f]{3}$/i.test(v)) return "#" + v.slice(1).split("").map(c => c + c).join(""); const m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(v); return m ? "#" + [m[1], m[2], m[3]].map(n => (+n).toString(16).padStart(2, "0")).join("") : "#888888"; };
+  function customHTML() {
+    const th = lp("afaTheme", null) || {}; const cur = currentColors(); const dark = document.documentElement.dataset.theme === "dark" || (lp("theme", "system") === "system" && W.matchMedia && W.matchMedia("(prefers-color-scheme: dark)").matches);
+    const col = m => TOKENS.map(k => { const v = (th.colors && th.colors[m] && th.colors[m][k]) || (m === (dark ? "dark" : "light") ? cur[k] : ""); return `<label class="afa-cc"><input type="color" data-act-change="afa-cc" data-m="${m}" data-k="${esc(k)}" value="${esc(hex(v))}"><span>${esc(k)}</span></label>`; }).join("");
+    return `<p class="muted">${esc(IT("ccSub", "Pick a colour for each part of the theme. Changes show at once and travel with an exported theme file."))}</p><h4>${esc(LX("settings.themeLight", "Light"))}</h4><div class="afa-ccs">${col("light")}</div><h4>${esc(LX("settings.themeDark", "Dark"))}</h4><div class="afa-ccs">${col("dark")}</div><div class="row-btns"><button type="button" class="btn sm" data-act="afa-cc-reset">${esc(IT("ccReset", "Reset colours"))}</button></div>`;
+  }
+  SETTINGS_SECTIONS.push({ id: "afa-custom", title: () => IT("ccTitle", "Customise theme"), html: customHTML }); cat("afa-custom", "appearance");
+  ACT["afa-cc"] = el => { const th = Object.assign({ name: IT("ccName", "My colours") }, lp("afaTheme", null) || {}); const colors = Object.assign({}, th.colors || {}); colors[el.dataset.m] = Object.assign({}, colors[el.dataset.m] || {}, { [el.dataset.k]: el.value }); lpSet("afaTheme", Object.assign(th, { colors })); applyLook(); };
+  ACT["afa-cc-reset"] = () => { lpSet("afaTheme", null); applyLook(); renderBody(); };
   ACT["afa-font"] = el => { lpSet("afaFont", el.value === "theme" ? null : el.value); applyLook(); };
   ACT["afa-scale"] = el => { lpSet("afaScale", +el.value === 100 ? null : +el.value); applyLook(); };
   ACT["afa-theme-export"] = () => { const o = themeJSON(); saveFile((o.name.replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "theme") + ".trellis-theme.json", JSON.stringify(o, null, 2), "application/json"); };

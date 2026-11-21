@@ -109,15 +109,27 @@ const PLW = (() => {
     let h = `<div class="filters"><span class="seg sm" role="tablist">${tabs.map(([k, l]) => `<button type="button" class="${tab === k ? "on" : ""}" data-act="plw-n-tab" data-v="${k}" aria-pressed="${tab === k}">${esc(l)}</button>`).join("")}</span><label class="switch"><input type="checkbox" data-act-change="plw-n-mine" ${mine ? "checked" : ""}><span>${esc(T("myEdits", "Include my own edits"))}</span></label></div>`;
     if (!list.length) return h + emptyHTML("bell", T("noNotif", "Nothing new"), T("noNotifSub", "Subscribe to an item (its details panel) to hear about changes made by automations, by sync from your other devices, or by other people."));
     const ORIGIN = { sync: T("o.sync", "From sync"), auto: T("o.auto", "Automation"), local: T("o.local", "You, on this device") };
-    return h + `<div class="list plw-nlist">${list.map(e => { const t = S.tasks[e.tid]; return `<div class="row plw-n ${e.read ? "" : "unread"}" data-id="${esc(e.tid)}"><button type="button" class="plw-n-main" data-act="plw-n-open" data-v="${esc(e.id)}"><span class="plw-dot" aria-hidden="true"></span><span class="plw-n-t"><b>${esc(t ? t.title || T("untitled", "Untitled") : T("deletedItem", "A deleted item"))}</b><span class="muted">${esc(T("changed", "{fields} changed", { fields: e.f.map(f => FL[f] || f).join(", ") }))}</span></span><span class="chip plw-o-${esc(e.o)}">${esc(ORIGIN[e.o] || e.o)}</span><span class="muted plw-when">${esc(new Date(e.at).toLocaleString())}</span></button>
+    return h + `<div class="list plw-nlist">${list.map(e => { const t = S.tasks[e.tid]; return `<div class="row plw-n ${e.read ? "" : "unread"}" data-id="${esc(e.tid)}"><button type="button" class="plw-n-main" data-act="plw-n-open" data-v="${esc(e.id)}"><span class="plw-dot" aria-hidden="true"></span><span class="plw-n-t">${e.pid ? docLine(e) : `<b>${esc(t ? t.title || T("untitled", "Untitled") : T("deletedItem", "A deleted item"))}</b><span class="muted">${esc(T("changed", "{fields} changed", { fields: e.f.map(f => FL[f] || f).join(", ") }))}</span>`}</span><span class="chip plw-o-${esc(e.o)}">${esc(ORIGIN[e.o] || e.o)}</span><span class="muted plw-when">${esc(new Date(e.at).toLocaleString())}</span></button>
       <span class="plw-n-acts"><button type="button" class="btn sm" data-act="plw-n-read" data-v="${esc(e.id)}">${esc(e.read ? T("markUnread", "Mark unread") : T("markRead", "Mark read"))}</button><button type="button" class="btn sm" data-act="plw-n-snooze" data-v="${esc(e.id)}">${esc(e.snooze && e.snooze > Date.now() ? T("unsnooze", "Unsnooze") : T("snooze", "Snooze"))}</button><button type="button" class="btn sm" data-act="plw-n-arch" data-v="${esc(e.id)}">${esc(e.arch ? T("unarchive", "Unarchive") : T("archive", "Archive"))}</button></span></div>`; }).join("")}</div>`;
   };
+  /* Docs notifications (FULL-AFFINE 151): mentions, replies and comments on pages (js/docs-comments.js "trellis:notify")
+     go into the same inbox, one inbox for items and docs; opening one opens the page at the comment. */
+  const docLine = e => { const p = AFP.get(e.pid); return `<b>${esc(p ? AFP.titleOf(p) : T("deletedItem", "A deleted item"))}</b><span class="muted">${esc(e.k === "mention" ? T("dMention", "{by} mentioned you: {text}", { by: e.by || "?", text: e.text }) : e.reply ? T("dReply", "{by} replied: {text}", { by: e.by || "?", text: e.text }) : T("dComment", "{by} commented: {text}", { by: e.by || "?", text: e.text }))}</span>`; };
+  document.addEventListener("trellis:notify", ev => {
+    const d = ev.detail || {}; if (!d.pageId || (d.kind !== "comment" && d.kind !== "mention")) return;
+    const me = lc(S.settings.myName || ""); const mine = d.local && (!d.by || lc(d.by) === me || !me);
+    const k = d.kind === "mention" && (d.people || []).some(n => lc(n) === me) ? "mention" : "comment"; // a mention of someone else is a comment to you
+    if (mine) return; // your own comment is not news
+    const list = load(); if (list.some(x => x.cid && x.cid === d.commentId)) return;
+    list.push({ id: newId(), pid: d.pageId, cid: d.commentId || "", th: d.threadId || "", reply: !!(d.threadId && d.threadId !== d.commentId), k, text: String(d.text || "").slice(0, 200), by: String(d.by || "").slice(0, 80), at: d.at || Date.now(), f: [], o: d.local ? "local" : "sync", read: false });
+    save(); try { renderSide(); } catch (x) { /* no sidebar yet */ }
+  });
   const entry = id => load().find(e => e.id === id);
   const upd = () => { save(); render(); };
   Object.assign(ACT, {
     "plw-n-tab": (el, e, c) => { S.ui.plwTab = c.v; renderBody(); },
     "plw-n-mine": el => { S.ui.plwMine = el.checked; render(); },
-    "plw-n-open": (el, e, c) => { const x = entry(c.v); if (!x) return; x.read = true; save(); if (S.tasks[x.tid]) openDrawer(x.tid); render(); },
+    "plw-n-open": (el, e, c) => { const x = entry(c.v); if (!x) return; x.read = true; save(); if (x.pid) { if (AFP.get(x.pid)) { go("page-" + x.pid); setTimeout(() => { try { DocsComments.openPanel(x.pid, x.th || x.cid); } catch (er) { /* the comments panel opens from the page */ } }, 300); } return; } if (S.tasks[x.tid]) openDrawer(x.tid); render(); },
     "plw-n-read": (el, e, c) => { const x = entry(c.v); if (x) { x.read = !x.read; upd(); } },
     "plw-n-snooze": (el, e, c) => { const x = entry(c.v); if (!x) return; if (x.snooze && x.snooze > Date.now()) delete x.snooze; else { const d = parseYmd(addDays(today(), 1)); d.setHours(9, 0, 0, 0); x.snooze = d.getTime(); x.read = false; } upd(); },
     "plw-n-arch": (el, e, c) => { const x = entry(c.v); if (x) { x.arch = !x.arch; x.read = true; upd(); } },

@@ -23,6 +23,20 @@ const TrellisDocRender = (() => {
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const MAX_IMG = 2 * 1024 * 1024;
   const safeHref = u => { u = String(u || "").trim(); return /^(https?:\/\/[^\s"'<>`]+|mailto:[^\s"'<>`]+)$/i.test(u) ? u : ""; };
+  /** A published whiteboard picture: an SVG data URL that is shown only as an <img> (where no script ever runs) and is
+   * refused outright if it holds anything active or external (scripts, foreignObject, event attributes, javascript:,
+   * links or images other than inline raster pictures, entities, external url()). */
+  function safeSvg(u, max) {
+    u = String(u || "").trim(); const m = /^data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)$/.exec(u); if (!m || u.length > (max || 4 * MAX_IMG) * 1.37 + 64) return "";
+    let s = ""; try { s = typeof Buffer !== "undefined" ? Buffer.from(m[1], "base64").toString("utf8") : decodeURIComponent(escape(atob(m[1]))); } catch (e) { return ""; }
+    if (!/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(s)) return "";
+    if (/<\s*(script|foreignObject|iframe|object|embed|handler|animate|set\b|use\b|style)|<!(ENTITY|DOCTYPE)|\son[a-z]+\s*=|javascript:|url\(\s*['"]?\s*(https?:|\/\/)/i.test(s)) return "";
+    const hrefs = s.match(/\s(?:xlink:)?href\s*=\s*("[^"]*"|'[^']*')/gi) || [];
+    if (hrefs.some(h => !/=\s*["']data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+["']$/i.test(h))) return "";
+    return u;
+  }
+  /** The board of a published page: the picture in a box that scrolls (pans) when it is larger than the page. */
+  const board = (u, alt) => { const s = safeSvg(u); return s ? `<div class="board"><img alt="${esc(alt || "")}" src="${esc(s)}"></div>` : ""; };
   const safeImg = (u, max) => { u = String(u || "").trim(); return /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(u) && u.length <= (max || MAX_IMG) * 1.37 + 64 ? u : ""; };
   const slug = t => String(t || "").toLowerCase().replace(/<[^>]*>/g, "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").replace(/[^a-z0-9-]/g, "").slice(0, 60) || "h";
 
@@ -184,11 +198,12 @@ li.task{list-style:none;margin-left:-1.2em}details{margin:.6em 0}summary{cursor:
 .pubform{display:flex;flex-direction:column;gap:14px;margin-top:16px}.fld{display:flex;flex-direction:column;gap:4px}.fld label{font-weight:600;font-size:14px}
 input,textarea,select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;width:100%}button{font:inherit;padding:10px 16px;border:0;border-radius:8px;background:var(--accent);color:var(--bg);font-weight:600;cursor:pointer;align-self:flex-start}
 .hp{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin-top:48px;padding-top:12px}
-.notice{padding:12px 14px;border-radius:8px;background:var(--soft)}`;
+.notice{padding:12px 14px;border-radius:8px;background:var(--soft)}
+.board{overflow:auto;max-height:85vh;border:1px solid var(--line);border-radius:8px;margin:1em 0}.board img{display:block;max-width:none;border-radius:0}`;
   function page(o) {
     const n = o.nonce ? ` nonce="${esc(o.nonce)}"` : "";
     return `<!doctype html><html lang="${esc(o.lang || "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>${esc(o.title || "Untitled")}</title><style${n}>${CSS}</style></head><body><main><h1 class="title">${esc(o.title || "Untitled")}</h1>${o.updated ? `<p class="meta">${esc(o.updated)}</p>` : ""}${o.bodyHTML || ""}${o.footer === false ? "" : `<footer>${esc(o.footer || "Published with Trellis")}</footer>`}</main></body></html>`;
   }
-  return { render, page, table, form, esc, safeHref, safeImg, slug, CSS, FIELD_TYPES, MAX_IMG };
+  return { render, page, table, form, board, esc, safeHref, safeImg, safeSvg, slug, CSS, FIELD_TYPES, MAX_IMG };
 })();
 try { module.exports = TrellisDocRender; } catch (e) { /* browser: the global const is enough */ }

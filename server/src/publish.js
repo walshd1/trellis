@@ -91,7 +91,9 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
     if (kind === "page") {
       const images = {};
       if (doc.images && typeof doc.images === "object") for (const [k, v] of Object.entries(doc.images).slice(0, 200)) { if (/^img:[A-Za-z0-9_-]{1,64}$/.test(k) && R.safeImg(v, maxBytes)) images[k] = v; }
-      return { md: str(doc.md, 2 * 1024 * 1024), images };
+      const out = { md: str(doc.md, 2 * 1024 * 1024), images };
+      if (doc.board != null) { const b = R.safeSvg(doc.board, maxBytes); if (!b) throw new HttpError(400, "the board picture must be a plain SVG data URL"); out.board = b; } // a whiteboard published in Edgeless mode
+      return out;
     }
     if (kind === "view") {
       const columns = (Array.isArray(doc.columns) ? doc.columns : []).slice(0, 40).map(c => str(c, 200));
@@ -175,7 +177,7 @@ function createPublish({ store, service, config, clock = () => new Date() }) {
   function htmlOf(it, nonce, slugv, notice) {
     const upd = "Updated " + new Date(it.updatedAt).toISOString().slice(0, 10);
     let body;
-    if (it.kind === "page") body = R.render(it.doc.md, { images: it.doc.images });
+    if (it.kind === "page") body = (it.doc.board ? R.board(it.doc.board, it.title) : "") + R.render(it.doc.md, { images: it.doc.images });
     else if (it.kind === "view") body = (it.doc.note ? `<p class="muted">${R.esc(it.doc.note)}</p>` : "") + R.table(it.doc);
     else body = (notice ? `<p class="notice" role="status">${R.esc(notice)}</p>` : "") + (it.doc.desc ? R.render(it.doc.desc) : "") + R.form({ fields: it.doc.fields, submit: it.doc.submit || "Send", action: "/p/" + slugv, token: formToken(slugv) });
     return R.page({ title: it.title, bodyHTML: body, nonce, updated: it.kind === "form" ? "" : upd });

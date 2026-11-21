@@ -59,7 +59,7 @@ const DocsEditor = (() => {
     if (!el) { el = document.createElement("div"); el.id = "dxk-btb"; el.className = "dxk-btb"; el.setAttribute("role", "toolbar"); el.addEventListener("mousedown", e => { if (!e.target.closest("select")) e.preventDefault(); }); el.addEventListener("click", barClick); el.addEventListener("change", barChange); document.body.appendChild(el); }
     const sw = (k, c) => `<button type="button" class="dxk-sw ${c ? (k === "text" ? "afe-c-" : "afe-bg-") + c : ""}" data-bk="${k}" data-c="${c}" title="${esc(c ? LX("afe.color." + c, c) : LX("afe.color.default", "Default"))}" aria-label="${esc((k === "text" ? LX("afe.textColor", "Text colour") : LX("afe.bgColor", "Background colour")) + ": " + (c || LX("afe.color.default", "Default")))}">A</button>`;
     el.setAttribute("aria-label", IT("ed.blocksBar", "{n, plural, one {# block selected} other {# blocks selected}}", { n: B.sel.length }));
-    el.innerHTML = `<span class="dxk-btn-n">${esc(IT("ed.blocksBar", "{n, plural, one {# block selected} other {# blocks selected}}", { n: B.sel.length }))}</span><select class="ctl sm dxk-turn" aria-label="${esc(LX("afe.turnInto", "Turn into"))}"><option value="">${esc(LX("afe.turnInto", "Turn into"))}…</option>${TURN.map(([k, l]) => `<option value="${k}">${esc(IT("ed.turn." + k, l))}</option>`).join("")}</select><span class="dxk-sws" role="group" aria-label="${esc(LX("afe.textColor", "Text colour"))}">${COLS.map(c => sw("text", c)).join("")}</span><span class="dxk-sws" role="group" aria-label="${esc(LX("afe.bgColor", "Background colour"))}">${COLS.map(c => sw("bg", c)).join("")}</span><button type="button" class="btn sm" data-bx="dup">${ic("copy")}${esc(LX("afp.duplicate", "Duplicate"))}</button><button type="button" class="btn sm" data-bx="del">${ic("trash")}${esc(LX("afd.delete", "Delete"))}</button>`;
+    el.innerHTML = `<span class="dxk-btn-n">${esc(IT("ed.blocksBar", "{n, plural, one {# block selected} other {# blocks selected}}", { n: B.sel.length }))}</span><select class="ctl sm dxk-turn" aria-label="${esc(LX("afe.turnInto", "Turn into"))}"><option value="">${esc(LX("afe.turnInto", "Turn into"))}…</option>${TURN.map(([k, l]) => `<option value="${k}">${esc(LX(k === "p" ? "afe.slash.text" : "afe.slash." + k, l))}</option>`).join("")}</select><span class="dxk-sws" role="group" aria-label="${esc(LX("afe.textColor", "Text colour"))}">${COLS.map(c => sw("text", c)).join("")}</span><span class="dxk-sws" role="group" aria-label="${esc(LX("afe.bgColor", "Background colour"))}">${COLS.map(c => sw("bg", c)).join("")}</span><button type="button" class="btn sm" data-bx="dup">${ic("copy")}${esc(LX("afp.duplicate", "Duplicate"))}</button><button type="button" class="btn sm" data-bx="del">${ic("trash")}${esc(LX("afd.delete", "Delete"))}</button>${B.sel.some(x => /^(UL|OL)$/.test(x.tagName)) ? `<button type="button" class="btn sm" data-bx="db">${ic("table")}${esc(IT("ed.toDb", "Turn into database"))}</button>` : ""}`;
     const r = B.sel[0].getBoundingClientRect(); const w = Math.min(560, innerWidth - 16); el.style.maxWidth = w + "px";
     el.style.left = Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, r.left)) + "px"; el.style.top = Math.max(8, r.top - el.offsetHeight - 6) + "px";
   }
@@ -94,11 +94,29 @@ const DocsEditor = (() => {
   function barClick(e) {
     const s = e.target.closest("[data-bk]"); if (s) { colour(s.dataset.bk, s.dataset.c); return; }
     const x = e.target.closest("[data-bx]"); if (!x || !B.st) return; const st = B.st; const first = B.sel[0], last = B.sel[B.sel.length - 1];
+    if (x.dataset.bx === "db") { toDatabase(st); return; }
     if (x.dataset.bx === "dup") { const copies = B.sel.map(n => { const c = n.cloneNode(true); c.removeAttribute("data-bid"); c.querySelectorAll("[data-bid]").forEach(y => y.removeAttribute("data-bid")); return c; }); last.after(...copies); AFE.commit(st); select(st, copies); }
     else { const next = last.nextElementSibling || first.previousElementSibling; B.sel.forEach(n => n.remove()); AFE.commit(st); if (next && next.isConnected && !next.classList.contains("afe-ui")) select(st, [next]); else clear(false); }
   }
   function barChange(e) { const t = e.target.closest(".dxk-turn"); if (t && t.value) turnInto(t.value); }
   W.turnInto = turnInto; W.colour = colour;
+  /* Turn a list into a database (FULL-AFFINE 85): a new project with one task per item (title, done), shown where the list
+     was as a linked table view. */
+  function toDatabase(st) {
+    const lists = B.sel.filter(x => /^(UL|OL)$/.test(x.tagName)); if (!lists.length) return;
+    const items = []; lists.forEach(l => l.querySelectorAll(":scope > li").forEach(li => { const cb = li.querySelector(":scope > input[type=checkbox]"); const c = li.cloneNode(true); c.querySelectorAll("ul,ol,input").forEach(n => n.remove()); const t = (c.textContent || "").replace(/\s+/g, " ").trim(); if (t) items.push({ t: t.slice(0, 300), done: !!(cb && cb.checked) }); }));
+    if (!items.length) return;
+    const doc = st.ed.closest(".afp-doc[data-afp-page]"); const pg = doc && DX.page(doc.dataset.afpPage);
+    const p = createProject({ name: IT("ed.dbName", "{title} list", { title: pg ? DX.titleOf(pg) : LX("afd.untitled", "Untitled") }).slice(0, 120) });
+    try { ProjectUI.ensureViews(S.projects[p.id]); } catch (e) { /* the default views come with the project */ }
+    const pj = S.projects[p.id]; let v = (pj.views || []).find(x => x.kind === "table"); if (!v) { v = ProjectUI.makeView(LX("afe.slash.table", "Table"), "table"); pj.views = (pj.views || []).concat([v]); } pj.viewId = v.id; saveProject(pj);
+    items.forEach(x => { const t = createTask({ title: x.t, projectId: p.id, status: "next" }); if (x.done) completeTask(t.id); });
+    const tpl = document.createElement("template"); tpl.innerHTML = AFE.mdToHtml(`[[view:project:${p.id}:${v.id}]]`); const nodes = [...tpl.content.children];
+    lists[0].replaceWith(...(nodes.length ? nodes : [Object.assign(document.createElement("p"), { textContent: `[[view:project:${p.id}:${v.id}]]` })])); lists.slice(1).forEach(l => l.remove());
+    clear(false); unpaint(); AFE.commit(st); W.lastDb = p.id;
+    toast(IT("ed.dbMade", "Made a database of {n} items.", { n: items.length })); setTimeout(() => { if (document.activeElement) document.activeElement.blur(); renderBody(); }, 50);
+  }
+  W.toDatabase = toDatabase;
   /* Drag a rectangle from the page margin (left of the text) to select whole blocks with the mouse. */
   let drag = null;
   document.addEventListener("mousedown", e => {

@@ -75,7 +75,7 @@ const AppflowyPages = (() => {
     const parent = f.parentId ? get(f.parentId) : null;
     const sibs = children(parent ? parent.id : null);
     const p = { id: newPid(), title: String(f.title || "").slice(0, 300), body: String(f.body || ""), parentId: parent ? parent.id : null, order: f.order != null ? f.order : (sibs.length ? (sibs[sibs.length - 1].order || 0) + 1 : 1),
-      icon: f.icon || "", cover: f.cover || null, full: false, locked: false, favorite: false, createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null };
+      icon: f.icon || "", cover: f.cover || null, full: S.settings.pageFull === true /* Settings → Editor: default width of new pages */, locked: false, favorite: false, createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null };
     const ws = parent ? wsOf(parent) : f.workspaceId || activeWs(); if (ws && ws !== DEF) p.workspaceId = ws;
     return put(p, !!f.soon);
   }

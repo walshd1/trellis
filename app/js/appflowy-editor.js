@@ -1162,7 +1162,7 @@
     afterRender(st); commit(st, true); return first;
   }
   function insertCode(st, lang, line) {
-    st.ed.focus(); const l = (lang || "").toLowerCase();
+    st.ed.focus(); const l = (lang || S.settings.codeLang || "").toLowerCase(); // Settings → Editor: the default code language
     const t = document.createElement("template"); t.innerHTML = blocksHTML([{ t: "code", lang: l, text: "" }], "edit");
     const el = t.content.firstChild; const ref = line || curBlock(st);
     if (ref && ref.tagName === "P" && isEmptyLine(ref)) ref.replaceWith(el); else if (ref && ref.tagName === "P" && line) ref.replaceWith(el); else if (ref) ref.after(el); else st.ed.appendChild(el);

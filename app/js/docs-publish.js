@@ -67,11 +67,11 @@ const DocsPublish = (() => {
     const fields = kind === "project" && Array.isArray(o.fields) ? o.fields.slice(0, 20) : [];
     const pv = (t, f) => { try { const d = PROP_TYPES[f.type]; const v = window.AFDB ? AFDB.get(t, f) : (t.cf || {})[f.id]; return d && d.text ? String(d.text(v, f) ?? "") : v == null ? "" : String(v); } catch (e) { return ""; } };
     // State: the workflow state where the project uses states, else the GTD status; Priority: the label the app shows
-    const stateOf = t => { try { const s = planeStateOf(t); if (s) return s.name; } catch (e) { /* no workflow states */ } return t.cancelled ? IT("pub.cancelled", "Cancelled") : STATUS_L(t.status); };
+    const stateOf = t => { try { const s = planeStateOf(t); if (s) return s.name; } catch (e) { /* no workflow states */ } return t.cancelled ? LX("plx.sg.cancelled", "Cancelled") : STATUS_L(t.status); };
     const prio = t => { try { return t.priority ? prioLabel(t.priority) : ""; } catch (e) { return ""; } };
     const people = t => (Array.isArray(t.assignees) && t.assignees.length ? t.assignees : t.assignee ? [t.assignee] : []).map(a => (a && a.name) || String(a || "")).filter(Boolean).join(", ");
     const showPeople = tasks.some(t => people(t));
-    const columns = [IT("pub.colTask", "Task"), IT("pub.colState", "State"), IT("pub.colPri", "Priority")].concat(showPeople ? [IT("pub.colWho", "Assignees")] : [], [IT("pub.colDue", "Due"), IT("pub.colTags", "Tags")]).concat(fields.map(f => f.name || ""));
+    const columns = [IT("pub.colTask", "Task"), LX("i7.s.State", "State"), IT("pub.colPri", "Priority")].concat(showPeople ? [LX("plx.assignees", "Assignees")] : [], [IT("pub.colDue", "Due"), IT("pub.colTags", "Tags")]).concat(fields.map(f => f.name || ""));
     const rows = tasks.map(t => [t.title || "", stateOf(t), prio(t)].concat(showPeople ? [people(t)] : [], [t.due ? String(t.due).slice(0, 16).replace("T", " ") : "", (t.tags || []).join(", ")]).concat(fields.map(f => pv(t, f))));
     return { title: (view && view.name && kind === "project" ? (o.name || "") + " · " + view.name : o.name) || IT("untitled", "Untitled"), doc: { columns, rows } };
   }
@@ -99,9 +99,13 @@ const DocsPublish = (() => {
     return j;
   }
   async function list() { const j = await call("GET", "/v1/publish"); W.items = j.items || []; const m = mine(); Object.keys(m).forEach(ref => { if (!W.items.some(x => x.id === m[ref].id)) delete m[ref]; }); W.items.forEach(x => { if (x.ref && m[x.ref] !== undefined) m[x.ref] = { id: x.id, url: x.url }; }); DX.sl(PKEY, m); return W.items; }
+  /** A whiteboard (Edgeless mode) → the board's picture as a sanitised SVG data URL (js/edgeless.js svgOf / svgSafe). */
+  function boardSrc(pid) { try { const o = Edgeless._.svgOf(pid, { pad: 40 }); return o ? "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(o.svg))) : ""; } catch (e) { return ""; } }
+  const hasBoard = pid => { const p = DX.page(pid); return !!(p && Array.isArray(p.edgeless) && p.edgeless.length); };
   function docFor(ref) {
     const [kind, a, b] = String(ref).split(":");
     if (kind === "page") { const p = DX.page(a); return p ? { kind: "page", title: DX.titleOf(p), doc: pageDoc(a) } : null; }
+    if (kind === "board") { const p = DX.page(a); const b = p && boardSrc(a); return b ? { kind: "page", title: DX.titleOf(p), doc: { md: "", images: {}, board: b } } : null; }
     if (kind === "view") { const v = viewDoc(a, b); return v ? { kind: "view", title: v.title, doc: v.doc } : null; }
     if (kind === "form") { const f = formDoc(a); return f ? { kind: "form", title: f.title, doc: f.doc } : null; }
     return null;
@@ -150,7 +154,7 @@ const DocsPublish = (() => {
   /* ---------- standalone HTML ---------- */
   function htmlOf(ref) {
     const d = docFor(ref); if (!d) return "";
-    const body = d.kind === "page" ? R.render(d.doc.md, { images: d.doc.images }) : d.kind === "view" ? R.table(d.doc) : R.render(d.doc.desc || "") + R.table({ columns: [IT("pub.colField", "Field"), IT("pub.colType", "Type")], rows: d.doc.fields.map(f => [f.label, f.type]) });
+    const body = d.kind === "page" ? (d.doc.board ? R.board(d.doc.board, d.title) : "") + R.render(d.doc.md, { images: d.doc.images }) : d.kind === "view" ? R.table(d.doc) : R.render(d.doc.desc || "") + R.table({ columns: [IT("pub.colField", "Field"), IT("pub.colType", "Type")], rows: d.doc.fields.map(f => [f.label, f.type]) });
     return R.page({ title: d.title, bodyHTML: body, lang: (document.documentElement.lang || "en"), footer: IT("pub.footer", "Exported from Trellis on {date}", { date: new Date().toLocaleDateString() }) });
   }
   function exportHTML(ref) { const h = htmlOf(ref); if (!h) return null; const d = docFor(ref); DX.deliver(DX.safeName(d.title) + ".html", h, "text/html"); return h; }
@@ -162,6 +166,8 @@ const DocsPublish = (() => {
     const d = docFor(UI.ref); if (!d) return "";
     const cur = mine()[UI.ref]; const isPage = d.kind === "page";
     let h = `<div class="dxp"><h2>${esc(IT("pub.title", "Share “{name}”", { name: d.title }))}</h2>`;
+    const [rk, rid] = String(UI.ref).split(":");
+    if ((rk === "page" || rk === "board") && hasBoard(rid)) h += `<div class="seg dxp-mode" role="group" aria-label="${esc(IT("pub.mode", "What to share"))}"><button type="button" class="${rk === "page" ? "on" : ""}" data-act="dxp-mode" data-v="page:${esc(rid)}" aria-pressed="${rk === "page"}">${esc(LX("afp.page", "Page"))}</button><button type="button" class="${rk === "board" ? "on" : ""}" data-act="dxp-mode" data-v="board:${esc(rid)}" aria-pressed="${rk === "board"}">${esc(IT("pub.mBoard", "Edgeless"))}</button></div>`;
     if (!srv) {
       h += `<p class="sub">${esc(IT("pub.needServer", "Publishing to the web needs your own Trellis Sync server (Settings → Sync). Without one you can save a standalone web page and share the file."))}</p>`;
     } else if (cur) {
@@ -182,6 +188,7 @@ const DocsPublish = (() => {
   async function open(ref) { UI.ref = ref; UI.err = ""; UI.confirm = false; if (await DX.server()) { try { await list(); } catch (e) { UI.err = e.message; } } await draw(); }
   const guard = async fn => { UI.busy = true; UI.err = ""; try { await fn(); } catch (e) { UI.err = e.noServer ? e.message : IT("pub.err", "That didn't work: {msg}", { msg: e.message }); } UI.busy = false; await draw(); };
   ACT["dxp-open"] = (el, e, c) => { closeModal(); open(c.v); };
+  ACT["dxp-mode"] = (el, e, c) => { UI.ref = c.v; UI.err = ""; UI.confirm = false; draw(); };
   ACT["dxp-publish"] = () => {
     if (encOn() && !($1("#dxp-ack") || {}).checked) { UI.err = IT("pub.ackNeeded", "Tick the box to confirm you want an unencrypted copy on the server."); draw(); return; }
     const days = +(($1("#dxp-exp") || {}).value || 0);

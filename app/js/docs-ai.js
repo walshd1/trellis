@@ -86,22 +86,44 @@ const DocsAI = (() => {
     if (!ready()) { openModal(`<h2>${esc(IT("ai.mind", "Mind map (AI)"))}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); return null; }
     busy(IT("ai.mind", "Mind map (AI)"));
     const text = srcText(pid);
-    const prompt = kind === "outline" ? `Brainstorm a mind map of the main ideas of this text as a nested bulleted outline (3 levels at most, short phrases).\n\n${text}` : `Brainstorm a mind map of the main ideas of this text. Reply with only a Mermaid mindmap diagram (first line "mindmap", a root node in double parentheses, 2–3 levels, short phrases, no styling).\n\n${text}`;
+    const prompt = kind === "outline" || kind === "board" ? `Brainstorm a mind map of the main ideas of this text as a nested bulleted outline (3 levels at most, short phrases).\n\n${text}` : `Brainstorm a mind map of the main ideas of this text. Reply with only a Mermaid mindmap diagram (first line "mindmap", a root node in double parentheses, 2–3 levels, short phrases, no styling).\n\n${text}`;
     try {
       const out = await ask(prompt);
+      if (kind === "board") { closeModal(); const k = await onBoard(IT("ai.mindOf", "Mind map: {title}", { title: DX.titleOf(p) }), p.id, () => { const R = Edgeless._; const t = R.M.fromOutline(out); if (!t.length) return; R.mindCreate(R.viewCentre(), t.length === 1 ? t[0] : { text: DX.titleOf(p), children: t }); R.fitAll && R.fitAll(); }); W.lastMind = out; return k; }
       const md = kind === "outline" ? out.split("\n").filter(l => l.trim()).join("\n") : "```mermaid\n" + (toMindmap(out, DX.titleOf(p)) || "mindmap\n  root((" + DX.titleOf(p).replace(/[()]/g, "") + "))") + "\n```";
       closeModal();
       if (st && st.ed && st.ed.isConnected) AFE.insertHTML(st, AFE.mdToHtml(md)); else AFP.update(pid, { body: String(DX.page(pid).body || "").replace(/\s*$/, "") + "\n\n" + md });
       W.lastMind = md; return md;
     } catch (e) { resultModal(IT("ai.mind", "Mind map (AI)"), IT("ai.err", "Couldn't get an AI answer: {msg}", { msg: e.message || e })); return null; }
   }
-  async function slides(pid) {
+  /** A new whiteboard page under pid, opened in Edgeless mode; fill(R) runs once the board is mounted. */
+  function onBoard(title, pid, fill) {
+    const k = AFP.create({ title, body: "", parentId: pid }); AFP.update(k.id, { mode: "edgeless" }); go("page-" + k.id);
+    return new Promise(res => { let n = 0; const tick = () => { let ok = false; try { const R = Edgeless._; ok = !!(R.st && R.st.pid === k.id); if (ok) fill(R); } catch (e) { console.error(e); ok = true; } if (ok || ++n > 60) res(k); else setTimeout(tick, 50); }; setTimeout(tick, 50); });
+  }
+  /** Slides as frames on a whiteboard: one 960 × 540 frame per slide (its title) with the bullets as text, left to right,
+   * so the board's presentation mode plays them in order. */
+  function slidesToBoard(md, R) {
+    const parts = String(md || "").split(/\n\s*---\s*\n/).map(s => s.trim()).filter(Boolean).slice(0, 40); const els = [];
+    parts.forEach((s, i) => {
+      const lines = s.split("\n"); const h = lines.find(l => /^#\s/.test(l)); const title = (h ? h.replace(/^#\s+/, "") : IT("ai.slideN", "Slide {n}", { n: i + 1 })).slice(0, 120);
+      const rest = lines.filter(l => l !== h && l.trim()).map(l => l.replace(/^\s*[-*+]\s+/, "• ")).join("\n").slice(0, 2000);
+      const x = i * 1060; els.push({ id: R.newId(), type: "frame", x, y: 0, w: 960, h: 540, title, z: R.nextZ() });
+      els.push({ id: R.newId(), type: "text", x: x + 60, y: 60, w: 840, h: 60, text: title, style: { fs: 40 }, z: R.nextZ() });
+      if (rest) els.push({ id: R.newId(), type: "text", x: x + 60, y: 150, w: 840, h: 330, text: rest, style: { fs: 24 }, z: R.nextZ() });
+    });
+    if (els.length) { R.add(els, { label: "slides" }); R.fitAll && R.fitAll(); }
+    return parts.length;
+  }
+  W.slidesToBoard = slidesToBoard;
+  async function slides(pid, where) {
     const p = DX.page(pid); if (!p) return null;
     if (!ready()) { openModal(`<h2>${esc(IT("ai.slides", "Slides (AI)"))}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); return null; }
     busy(IT("ai.slides", "Slides (AI)"));
     const prompt = `Turn this document into presentation slides. Reply with only Markdown: 5 to 10 slides separated by a line with ---; each slide starts with "# " and a short title, then 2–5 short bullet points.\n\n${srcText(pid)}`;
     try {
       let out = await ask(prompt); if (!/^#\s/m.test(out)) out = "# " + DX.titleOf(p) + "\n\n" + out;
+      if (where === "board") { closeModal(); const k = await onBoard(IT("ai.slidesOf", "Slides: {title}", { title: DX.titleOf(p) }), p.id, R => slidesToBoard(out, R)); W.lastSlides = k.id; toast(IT("ai.slidesBoard", "Made a whiteboard with a frame per slide. Present it from the board's toolbar.")); return k; }
       const k = AFP.create({ title: IT("ai.slidesOf", "Slides: {title}", { title: DX.titleOf(p) }), body: out, parentId: p.id });
       AFP.update(k.id, { slides: true }); closeModal(); go("page-" + k.id); W.lastSlides = k.id;
       toast(IT("ai.slidesMade", "Made the slides page. Export it from its More menu."));
@@ -119,9 +141,10 @@ const DocsAI = (() => {
   ACT["dxa-deck"] = (el, e, c) => { closeModal(); const h = deckHTML(c.v); if (h) DX.deliver(DX.safeName(DX.titleOf(DX.page(c.v))) + " (slides).html", h, "text/html"); };
   ACT["dxa-deck-md"] = (el, e, c) => { closeModal(); const p = DX.page(c.v); if (p) DX.deliver(DX.safeName(DX.titleOf(p)) + " (slides).md", String(p.body || ""), "text/markdown"); };
   ACT["dxa-slides"] = (el, e, c) => { closeModal(); slides(c.v); };
-  ACT["dxa-mind"] = (el, e, c) => { closeModal(); openModal(`<h2>${esc(IT("ai.mind", "Mind map (AI)"))}</h2><div class="stack afp-menu"><button type="button" class="choice afp-mi" data-act="dxa-mind-go" data-v="${esc(c.v)}" data-k="mermaid"><b>${esc(IT("ai.mindMermaid", "As a Mermaid mind map"))}</b></button><button type="button" class="choice afp-mi" data-act="dxa-mind-go" data-v="${esc(c.v)}" data-k="outline"><b>${esc(IT("ai.mindOutline", "As a bulleted outline"))}</b></button></div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); };
+  ACT["dxa-slides-board"] = (el, e, c) => { closeModal(); slides(c.v, "board"); };
+  ACT["dxa-mind"] = (el, e, c) => { closeModal(); openModal(`<h2>${esc(IT("ai.mind", "Mind map (AI)"))}</h2><div class="stack afp-menu"><button type="button" class="choice afp-mi" data-act="dxa-mind-go" data-v="${esc(c.v)}" data-k="mermaid"><b>${esc(IT("ai.mindMermaid", "As a Mermaid mind map"))}</b></button><button type="button" class="choice afp-mi" data-act="dxa-mind-go" data-v="${esc(c.v)}" data-k="outline"><b>${esc(IT("ai.mindOutline", "As a bulleted outline"))}</b></button><button type="button" class="choice afp-mi" data-act="dxa-mind-go" data-v="${esc(c.v)}" data-k="board"><b>${esc(IT("ai.onBoard", "On a whiteboard"))}</b></button></div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); };
   ACT["dxa-mind-go"] = el => { const st = W.mindSt; W.mindSt = null; mindmap(el.dataset.v, el.dataset.k, st); };
-  AFP.moreItems.push((p, b) => b("dxa-mind", "spark", IT("ai.mind", "Mind map (AI)")) + b("dxa-slides", "spark", IT("ai.slides", "Slides (AI)")) + (p.slides || /\n\s*---\s*\n/.test(p.body || "") ? b("dxa-deck", "copy", IT("ai.deck", "Export slides (HTML)")) + b("dxa-deck-md", "copy", IT("ai.deckMd", "Export slides (Markdown)")) : ""));
+  AFP.moreItems.push((p, b) => b("dxa-mind", "spark", IT("ai.mind", "Mind map (AI)")) + b("dxa-slides", "spark", IT("ai.slides", "Slides (AI)")) + b("dxa-slides-board", "spark", IT("ai.slidesBoardL", "Slides on a whiteboard (AI)")) + (p.slides || /\n\s*---\s*\n/.test(p.body || "") ? b("dxa-deck", "copy", IT("ai.deck", "Export slides (HTML)")) + b("dxa-deck-md", "copy", IT("ai.deckMd", "Export slides (Markdown)")) : ""));
   const pidOf = st => { const d = st.wrap && st.wrap.closest("[data-afp-doc]"); const k = d && d.dataset.afpDoc; return k && !k.startsWith("t:") ? k : null; };
   AFE.registerSlash({ id: "dxa-mind", label: () => IT("ai.mind", "Mind map (AI)"), keywords: "ai mind map brainstorm mermaid outline", icon: "✦", run: st => { const pid = pidOf(st); if (!pid) return; W.mindSt = st; ACT["dxa-mind"](null, null, { v: pid }); } });
   AFE.registerSlash({ id: "dxa-slides", label: () => IT("ai.slides", "Slides (AI)"), keywords: "ai slides presentation deck", icon: "✦", run: st => { const pid = pidOf(st); if (pid) slides(pid); } });
@@ -197,6 +220,6 @@ const DocsAI = (() => {
   .dxa-out{max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
   @media (max-width:640px){.dxa-panel{top:auto;height:70vh;width:100vw;border-left:0;border-top:1px solid var(--line)}}
   `);
-  return Object.assign(W, { describeImage, codeAction, mindmap, slides, deckHTML, toMindmap });
+  return Object.assign(W, { describeImage, codeAction, mindmap, slides, deckHTML, toMindmap, ask, ready });
 })();
 const DXA = DocsAI;
