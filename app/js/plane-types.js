@@ -44,7 +44,7 @@ const PLT = (() => {
     if (!list) return h + `</section>`;
     h += list.map(ty => `<div class="plt-type" data-plt="${esc(ty.id)}"><select class="ctl sm plt-icon" data-act-change="plt-icon" data-pid="${esc(p.id)}" data-v="${esc(ty.id)}" aria-label="${esc(T("typeIcon", "Icon"))}">${ICONS_T.map(i => `<option ${ty.icon === i ? "selected" : ""}>${i}</option>`).join("")}</select>
       <input class="ctl sm" value="${esc(ty.name)}" maxlength="40" data-act-change="plt-name" data-pid="${esc(p.id)}" data-v="${esc(ty.id)}" aria-label="${esc(T("typeName", "Type name"))}">
-      <span class="plt-fields">${fs.length ? fs.map(f => `<label class="chip"><input type="checkbox" data-act-change="plt-field" data-pid="${esc(p.id)}" data-v="${esc(ty.id)}" data-f="${esc(f.id)}" ${!Array.isArray(ty.fields) || ty.fields.includes(f.id) ? "checked" : ""}> ${esc(f.name)}</label>`).join("") : `<span class="muted">${esc(T("noProps", "Add properties to the project to give types their own fields."))}</span>`}</span>
+      <span class="plt-fields">${fs.length ? fs.map(f => `<label class="chip"><input type="checkbox" data-act-change="plt-field" data-pid="${esc(p.id)}" data-v="${esc(ty.id)}" data-f="${esc(f.id)}" ${!Array.isArray(ty.fields) || ty.fields.includes(f.id) ? "checked" : ""}> ${esc(f.name)}<input type="checkbox" class="plt-req" data-act-change="plt-req" data-pid="${esc(p.id)}" data-v="${esc(ty.id)}" data-f="${esc(f.id)}" ${(ty.required || []).includes(f.id) ? "checked" : ""} aria-label="${esc(T("reqA", "{name} is required", { name: f.name }))}" title="${esc(T("req", "Required"))}"><span class="plt-reql">${esc(T("req", "Required"))}</span></label>`).join("") : `<span class="muted">${esc(T("noProps", "Add properties to the project to give types their own fields."))}</span>`}</span>
       <button class="btn sm" data-act="plt-del" data-pid="${esc(p.id)}" data-v="${esc(ty.id)}" aria-label="${esc(T("delType", "Delete type {name}", { name: ty.name }))}">${ic("trash")}</button></div>`).join("");
     h += `<div class="plt-type"><span class="plt-icon">⚡</span><b>${esc(T("epic", "Epic"))}</b><span class="muted">${esc(T("epicSub", "Built in: progress rolls up from its sub-items."))}</span></div>`;
     h += `<form class="hstack" data-form="plt-add"><input type="hidden" name="pid" value="${esc(p.id)}"><input class="ctl sm" name="name" maxlength="40" placeholder="${esc(T("addType", "+ Add a type (e.g. Bug)"))}" aria-label="${esc(T("addTypeA", "New work item type"))}"></form></section>`;
@@ -57,6 +57,7 @@ const PLT = (() => {
     "plt-on": el => { const p = psProj(el); if (!p) return; p.itemTypes = el.checked ? (typesOf(p) || [{ id: newId(), name: T("task", "Task"), icon: "✅", fields: null }]) : null; saveProject(p); refreshPs(); },
     "plt-name": el => { const p = psProj(el), ty = tyOf(el); const v = el.value.trim(); if (ty && v) { ty.name = v.slice(0, 40); saveProject(p); refreshPs(); } },
     "plt-icon": el => { const p = psProj(el), ty = tyOf(el); if (ty) { ty.icon = el.value; saveProject(p); refreshPs(); } },
+    "plt-req": el => { const p = psProj(el), ty = tyOf(el); if (!ty) return; const set = new Set(ty.required || []); if (el.checked) set.add(el.dataset.f); else set.delete(el.dataset.f); ty.required = [...set]; if (!ty.required.length) delete ty.required; saveProject(p); refreshPs(); },
     "plt-field": el => { const p = psProj(el), ty = tyOf(el); if (!ty) return; const all = (p.fields || []).map(f => f.id); const cur = Array.isArray(ty.fields) ? ty.fields.slice() : all.slice(); const f = el.dataset.f; ty.fields = el.checked ? [...new Set(cur.concat(f))] : cur.filter(x => x !== f); saveProject(p); refreshPs(); },
     "plt-del": el => { const p = psProj(el); const id = el.dataset.v; p.itemTypes = (typesOf(p) || []).filter(x => x.id !== id); saveProject(p); all().filter(t => t.projectId === p.id && t.typeId === id).forEach(t => updateTask(t.id, { typeId: null })); refreshPs(); },
     "form:plt-add": f => { const p = S.projects[f.pid.value]; const n = f.name.value.trim(); if (!p || !n) return; p.itemTypes = (typesOf(p) || []).concat([{ id: newId(), name: n.slice(0, 40), icon: ICONS_T[(typesOf(p) || []).length % ICONS_T.length], fields: null }]); saveProject(p); refreshPs(); },
@@ -157,7 +158,7 @@ const PLT = (() => {
   .plt-type{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
   .plt-type input.ctl{width:150px}
   .plt-icon{width:auto}
-  .plt-fields{display:flex;flex-wrap:wrap;gap:4px;flex:1}
+  .plt-fields{display:flex;flex-wrap:wrap;gap:4px;flex:1}.plt-req{margin-left:8px}.plt-reql{font-size:11px;color:var(--muted)}
   .plt-chip{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
   .plt-dr{display:flex;flex-direction:column;gap:8px}
   .plt-prog{display:inline-block;width:120px}

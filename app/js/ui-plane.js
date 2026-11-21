@@ -537,7 +537,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   });
   function cycleCard(c) {
     const ts = cycleTasks(c); const T = today(); const s = P.cycleStatus(c, T);
-    return `<div class="card pl-card" data-act="nav" data-route="cycle-${c.id}" role="link" tabindex="0"><div class="pl-card-h"><b>${esc(c.name)}</b><span class="chip pl-st-${s}">${esc(P.cycleStatusLabel(c, T))}</span></div>
+    return `<div class="card pl-card" data-act="nav" data-route="cycle-${c.id}" role="link" tabindex="0"><div class="pl-card-h"><b>${esc(c.name)}</b><span class="chip pl-st-${s}">${esc(P.cycleStatusLabel(c, T))}</span>${(P.statusBadge || (() => ""))(c)}</div>
       <div class="pl-small muted">${esc(range(c.start, c.end))} · ${esc(scopeName(c))}${c.archivedAt ? " · archived" : ""}</div>${progressBar(ts)}<div class="pl-small">${esc(progressText(ts))}</div></div>`;
   }
   BODY["pl-cycles"] = () => {
@@ -597,6 +597,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     const tags = {}; ts.forEach(t => (t.tags || []).forEach(g => { const e = tags[g] = tags[g] || { n: 0, d: 0 }; e.n++; if (planeGroupOf(t) === "completed") e.d++; }));
     const tk = Object.keys(tags).sort((a, b2) => tags[b2].n - tags[a].n);
     if (tk.length) h += `<div class="card pl-sec"><div class="section-t">By tag</div>${tk.map(g => `<div class="pl-tagrow"><span class="m-label" style="color:${esc(tagColor(g))}">#${esc(g)}</span><div class="pl-bar"><i style="width:${(tags[g].d / tags[g].n * 100).toFixed(1)}%;background:var(--ok)"></i></div><span class="mono pl-small">${tags[g].d}/${tags[g].n}</span></div>`).join("")}</div>`;
+    h += (P.updatesHTML || (() => ""))("cycle", c); // js/plane-r2.js: status updates (on track, at risk, off track) with a feed
     if (P.pageViews) return h + P.pageViews("cycle", c, ts); // js/plane-views.js: every layout and filter, analytics by assignee, label and state
     h += groupHTML("Tasks", open, { always: true, emptyText: "No open tasks in this cycle. Add one above, or pick this cycle in a task's details." }) + doneToggle("pl-cycle-" + c.id, done);
     const hi = open.filter(t => (t.priority || 0) >= 3);

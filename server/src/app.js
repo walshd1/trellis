@@ -21,6 +21,7 @@ const { createSafeFetch } = require("./safe-fetch"); // SSRF-safe outgoing reque
 const { createLinkPreview } = require("./link-preview");
 const { createUnsplash } = require("./unsplash");
 const { createConverter } = require("./convert"); // optional LibreOffice conversion (POST /v1/convert), off by default
+const { createPrSync } = require("./prsync"); // work items: pull / merge requests through the SSRF-safe fetcher
 const { createW10Int } = require("./w10-int"); // wave 10: Web Push, webhooks, plug-in download
 const { createW10Data } = require("./w10-data"); // wave 10: SSE push channel + presence, large-attachment blob store
 const Pages = require("./pages");
@@ -69,6 +70,7 @@ function createApp(config, opts = {}) {
   const caldav = createCalDav(service, config, clock);
   const webapp = createWebApp(config.webDir || null);
   const broker = createBroker(service, config, clock);
+  const prsync = createPrSync({ fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, allowHosts: config.sourceAllowHosts });
   const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const nsList = config.tokenHashes || config.tokens.map(sha256); // plain tokens hashed + TRELLIS_SYNC_TOKEN_HASHES
   const tokenHashes = nsList.map(h => Buffer.from(h, "hex"));
@@ -487,6 +489,7 @@ function createApp(config, opts = {}) {
     if (seg[0] === "attachments") return attachments(req, res, ns, seg.slice(1), p);
 
     // ---- integrations: e-mail reminders / digest, server-side task sources ----
+    if (seg[0] === "integrations" && seg[1] === "prs" && seg.length === 2) return prsync.route(req, res, { M, readJson, send, maxBody: config.maxJsonBody }); // work items: pull requests (src/prsync.js)
     if (seg[0] === "integrations") return integrations.route(req, res, { seg, M, ns, readJson, send });
     if (seg[0] === "push" || seg[0] === "hooks" || (seg[0] === "plugins" && seg[1] === "fetch")) return w10i.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); // wave 10 (src/w10-int.js)
     // Calendar feeds whose hosts block browser CORS (app js/wave6-data.js): SSRF-safe fetch, src/fetch-ics.js.

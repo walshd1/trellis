@@ -112,16 +112,24 @@ const PLI = (() => {
     const out = []; prs.forEach(pr => refsIn(pr.text).forEach(k => { const t = byKey.get(k); if (t) out.push({ taskId: t.id, pr }); }));
     return out;
   }
+  const PR_PAGES = 10;
+  /** Every PR / MR of a repository, newest updated first, page by page past the first 100 (at most PR_PAGES pages). */
   async function fetchPRs(cfg, token, fetchImpl) {
-    const f = fetchImpl; const enc = encodeURIComponent;
-    if (cfg.provider === "gitlab") {
-      const base = String(cfg.base || "https://gitlab.com").replace(/\/+$/, "").replace(/\/api\/v4$/, "");
-      const r = await f(`${base}/api/v4/projects/${enc(cfg.repo)}/merge_requests?state=all&per_page=100&order_by=updated_at`, { headers: { Authorization: "Bearer " + token } });
-      if (!r.ok) throw new Error("GitLab answered " + r.status); return normGitlabMRs(await r.json());
+    const f = fetchImpl; const enc = encodeURIComponent; const out = [];
+    for (let page = 1; page <= PR_PAGES; page++) {
+      let r, list;
+      if (cfg.provider === "gitlab") {
+        const base = String(cfg.base || "https://gitlab.com").replace(/\/+$/, "").replace(/\/api\/v4$/, "");
+        r = await f(`${base}/api/v4/projects/${enc(cfg.repo)}/merge_requests?state=all&per_page=100&order_by=updated_at&page=${page}`, { headers: { Authorization: "Bearer " + token } });
+        if (!r.ok) throw new Error("GitLab answered " + r.status); list = await r.json(); out.push(...normGitlabMRs(list));
+      } else {
+        const base = String(cfg.base || "https://api.github.com").replace(/\/+$/, "");
+        r = await f(`${base}/repos/${String(cfg.repo).split("/").map(enc).join("/")}/pulls?state=all&per_page=100&sort=updated&direction=desc&page=${page}`, { headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", Authorization: "Bearer " + token } });
+        if (!r.ok) throw new Error("GitHub answered " + r.status); list = await r.json(); out.push(...normGithubPRs(list));
+      }
+      if (!Array.isArray(list) || list.length < 100) break;
     }
-    const base = String(cfg.base || "https://api.github.com").replace(/\/+$/, "");
-    const r = await f(`${base}/repos/${String(cfg.repo).split("/").map(enc).join("/")}/pulls?state=all&per_page=100&sort=updated&direction=desc`, { headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", Authorization: "Bearer " + token } });
-    if (!r.ok) throw new Error("GitHub answered " + r.status); return normGithubPRs(await r.json());
+    return out;
   }
   Object.assign(H, { detect, parse, defaultMapping, buildPlan, guessGroup, guessPrio, refsIn, normGithubPRs, normGitlabMRs, planLinks, fetchPRs });
   if (!globalThis.document) return H;
@@ -207,13 +215,14 @@ const PLI = (() => {
       <div class="pl-2col"><label>${esc(T("server", "Server address (self-hosted)"))}<input class="ctl sm" data-act-change="pli-pr" data-pid="${esc(p.id)}" data-k="base" value="${esc(c.base || "")}" placeholder="https://api.github.com"></label>
       <label>${esc(T("token", "Access token (kept on this device)"))}<input class="ctl sm" type="password" data-act-change="pli-tok" data-pid="${esc(p.id)}" value="${esc(getTok(p.id))}" autocomplete="off"></label></div>
       ${stl ? `<div class="pli-map">${[["open", T("pr.open", "Opened")], ["merged", T("pr.merged", "Merged")], ["closed", T("pr.closed", "Closed")]].map(([k, l]) => `<label class="lbl">${esc(l)} → <select class="ctl sm" data-act-change="pli-pr-map" data-pid="${esc(p.id)}" data-k="${k}">${stOpts((c.map || {})[k] || "")}</select></label>`).join("")}</div>` : `<p class="muted pl-small">${esc(T("prNoStates", "Turn on workflow states to move items when a pull request changes."))}</p>`}
-      <button class="btn sm" data-act="pli-pr-run" data-pid="${esc(p.id)}">${esc(T("linkNow", "Link pull requests now"))}</button></section>`;
+      <button class="btn sm" data-act="pli-pr-run" data-pid="${esc(p.id)}">${esc(T("linkNow", "Link pull requests now"))}</button>${(l => (l ? `<p class="muted pl-small pli-last" role="status">${esc(T("prLast", "Checked {when}: {n} pull requests.", { when: new Date(l.at).toLocaleString(), n: l.prs }))}${l.err ? ` <span class="pl-err">${esc(l.err)}</span>` : ""}</p>` : `<p class="muted pl-small">${esc(T("prAuto", "Checked again every 15 minutes while Trellis is open."))}</p>`))(getLast(p.id))}</section>`;
   });
   const prCfg = p => (p.prLink = Object.assign({ provider: "github", repo: "", base: "", map: {} }, p.prLink));
   /** Link PRs to items and move states. Returns {linked, moved}. */
   async function runLinks(pid) {
     const p = S.projects[pid]; if (!p || !p.prLink || !p.prLink.repo) throw new Error(T("needRepo", "Set the repository first."));
-    const prs = await fetchPRs(p.prLink, getTok(pid), H.fetchImpl);
+    const srv = H.viaServer ? await H.viaServer() : null; // the user's sync server fetches it (SSRF-safe, no CORS limits) when there is one
+    const prs = srv ? ((await (await srv.post("/v1/integrations/prs", { provider: p.prLink.provider, repo: p.prLink.repo, base: p.prLink.base || "", token: getTok(pid) })).json()).items || []) : await fetchPRs(p.prLink, getTok(pid), H.fetchImpl);
     const links = planLinks(prs, all().filter(t => t.projectId === pid), S.projects);
     let linked = 0, moved = 0;
     Store.batch(() => links.forEach(({ taskId, pr }) => {
@@ -226,9 +235,24 @@ const PLI = (() => {
       const target = (p.prLink.map || {})[pr.state];
       if (target && (!prev || prev.state !== pr.state) && t.state !== target) { P.setTaskState(t.id, target); moved++; }
     }));
+    setLast(pid, { at: Date.now(), prs: prs.length, err: "" });
     return { linked, moved, prs: prs.length };
   }
   H.runLinks = runLinks;
+  /* the last run per project (this device), shown in project settings; every 15 minutes while the app is open */
+  const lastKey = pid => "trellis-plx-pr-last:" + pid;
+  const getLast = pid => { try { return JSON.parse(localStorage.getItem(lastKey(pid)) || "null"); } catch (e) { return null; } };
+  const setLast = (pid, v) => { try { localStorage.setItem(lastKey(pid), JSON.stringify(v)); } catch (e) { /* storage blocked */ } };
+  H.getLast = getLast;
+  async function autoRun() {
+    for (const p of activeProjects()) {
+      if (!p.prLink || !p.prLink.repo || !getTok(p.id)) continue; const last = getLast(p.id);
+      if (last && Date.now() - last.at < 15 * 60000) continue;
+      try { await runLinks(p.id); } catch (e) { setLast(p.id, { at: Date.now(), prs: 0, err: String(e.message || e).slice(0, 200) }); }
+    }
+  }
+  H.autoRun = autoRun;
+  setInterval(() => { if (S.ready && document.visibilityState !== "hidden") autoRun().catch(() => {}); }, 60000);
   Object.assign(ACT, {
     "pli-pr": el => { const p = S.projects[el.dataset.pid]; if (!p) return; prCfg(p)[el.dataset.k] = el.value.trim(); saveProject(p); },
     "pli-pr-map": el => { const p = S.projects[el.dataset.pid]; if (!p) return; const c = prCfg(p); c.map = Object.assign({}, c.map, { [el.dataset.k]: el.value || undefined }); saveProject(p); },

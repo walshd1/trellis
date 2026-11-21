@@ -603,7 +603,7 @@ const PROP_TYPES = {};
     else body = typeof W11P !== "undefined" && W11P.win ? W11P.win(rows, rowHTML, { kind: "tr", cols: ncol, keep: t => !!((ed && ed.r === t.id) || (cur && cur.r === t.id)) }) : rows.map(rowHTML).join(""); // long grids in windows (js/wave11-perf.js)
     const calcs = v.calcs || {}; const CL = CALC_LABEL();
     const foot = `<tr class="afd-calc"><td class="afd-selc"></td>${cols.map(c => { const fn = calcs[c.key] || "none"; return `<td class="tc-${esc(c.key.startsWith("cf:") ? "cf" : c.key)}" ${wcss(c.key)}><select class="afd-calcsel ${fn === "none" ? "" : "on"}" data-act-change="afd-calc" data-v="${esc(c.key)}" aria-label="${esc(IT("calcFor", "Calculation for {name}", { name: c.label }))}">${calcsFor(c).map(k => `<option value="${k}" ${fn === k ? "selected" : ""}>${esc(k === "none" ? CL.none : CL[k] + (fn === k ? ": " + calcValue(k, c, rows) : ""))}</option>`).join("")}</select>${fn !== "none" ? `<span class="afd-calcv" data-afd-calc="${esc(c.key)}">${esc(calcValue(fn, c, rows))}</span>` : ""}</td>`; }).join("")}${ncol > cols.length + 1 ? "<td></td>" : ""}</tr>`;
-    const bar = `<div class="filters pj-toolbar afd-bar"><span class="pj-popwrap afd-popwrap"><button class="btn sm" data-act="pj-pop" data-v="cols" aria-expanded="${pu.pop === "cols"}">${ic("table")}${esc(IT("columns", "Columns"))}</button>${pick}</span>${propsBtn(R)}${groupSelect(R, v, IT("noGroup", "No grouping"))}<button class="btn sm" data-act="afd-csv">${ic("archive")}${esc(IT("csv", "Export CSV"))}</button><button class="btn sm" data-act="xo-open-view" data-ok="${esc(R.kind)}" data-oid="${esc(R.o.id)}" data-vid="${esc(v.id)}">${ic("archive")}${esc(LX("xo.export", "Export…"))}</button>${sort.length ? `<button class="btn sm" data-act="pj-tsort-clear">${esc(IT("clearSort", "Clear sort"))}</button><span class="muted">${sort.map(([k, d]) => `${esc(colDef(k, R).label)} ${d === "asc" ? "↑" : "↓"}`).join(", ")}</span>` : ""}</div>`;
+    const bar = `<div class="filters pj-toolbar afd-bar"><span class="pj-popwrap afd-popwrap"><button class="btn sm" data-act="pj-pop" data-v="cols" aria-expanded="${pu.pop === "cols"}">${ic("table")}${esc(IT("columns", "Columns"))}</button>${pick}</span>${propsBtn(R)}${groupSelect(R, v, IT("noGroup", "No grouping"))}<button class="btn sm" data-act="afd-csv">${ic("archive")}${esc(IT("csv", "Export CSV"))}</button><button class="btn sm" data-act="afd-xlsx">${ic("archive")}${esc(IT("xlsx", "Export XLSX"))}</button><button class="btn sm" data-act="xo-open-view" data-ok="${esc(R.kind)}" data-oid="${esc(R.o.id)}" data-vid="${esc(v.id)}">${ic("archive")}${esc(LX("xo.export", "Export…"))}</button>${sort.length ? `<button class="btn sm" data-act="pj-tsort-clear">${esc(IT("clearSort", "Clear sort"))}</button><span class="muted">${sort.map(([k, d]) => `${esc(colDef(k, R).label)} ${d === "asc" ? "↑" : "↓"}`).join(", ")}</span>` : ""}</div>`;
     return `${bar}<div class="tb-wrap"><table class="tb afd-grid" data-afd-grid="${esc(v.id)}"><thead><tr><th class="afd-selc"><input type="checkbox" data-act="afd-selall" data-v="${esc(v.id)}" ${rows.length && rows.every(t => S.sel.has(t.id)) ? "checked" : ""} aria-label="${esc(IT("selAll", "Select all rows"))}"></th>${th}</tr></thead><tbody>${body || `<tr><td colspan="${ncol}" class="muted">${esc(IT("noRows", "No tasks to show."))}</td></tr>`}</tbody><tfoot>${foot}</tfoot></table></div>
       ${R.kind === "project" && !R.ro ? `<form class="inline-add" data-form="pj-add-row"><input class="ctl" name="t" placeholder="${esc(IT("addRow", "+ Add a task"))}" aria-label="${esc(IT("addRowA", "Add a task"))}"></form>` : ""}`;
   }
@@ -631,6 +631,14 @@ const PROP_TYPES = {};
     deliver(`${(c.o.name || "view").replace(/[\\/:*?"<>|]+/g, " ").trim()} - ${(v.title || "grid").replace(/[\\/:*?"<>|]+/g, " ").trim()}.csv`, lines.join("\r\n") + "\r\n", "text/csv");
   };
   W.gridCSV = el => ACT["afd-csv"](el);
+  /* XLSX of the same visible columns and rows (lib/ooxml.js through lib/docmodel.js). */
+  ACT["afd-xlsx"] = el => {
+    const c = viewOf(el); if (!c) return; const R = { kind: c.kind, o: c.o }; const v = c.view;
+    const cols = gridCols(R, v).map(k => colDef(k, R)); const rows = sortRows(viewTasks(R, v, PU().ownerTasks(c.kind, c.o)), cols, Array.isArray(v.sort) ? v.sort : [], R, v);
+    const name = `${(c.o.name || "view").replace(/[\\/:*?"<>|]+/g, " ").trim()} - ${(v.title || "grid").replace(/[\\/:*?"<>|]+/g, " ").trim()}`;
+    const model = TrellisDocModel.sheetModel({ title: c.o.name || "", sheets: [{ name: v.title || "Grid", columns: cols.map(x => ({ label: x.label })), rows: rows.map(t => cols.map(x => colTextR(t, x))) }] });
+    deliver(name + ".xlsx", TrellisOoxml.xlsx(model), TrellisOoxml.MIME.xlsx);
+  };
   /** Office exports (js/office-export.js, CONTRACT.md "Office exports"): one TrellisDocModel sheet spec per view of an owner, with
       the view's columns, filter and sort as shown and typed values (numbers, check boxes, dates; labels for status / priority).
       opts.views (default: the owner's views), opts.tasks (default: the owner's tasks). */
@@ -904,6 +912,8 @@ const PROP_TYPES = {};
       else if (fd.has(k)) { const s = String(fd.get(k)); v = f.type === "select" ? s || null : f.type === "date" ? s || null : s.trim() ? typeOf(f).parse(s, f) : null; if (f.type === "person" && v && typeof ensurePerson === "function") ensurePerson(v); }
       if (!isEmpty(v)) cf[f.id] = v; });
     if (Object.keys(cf).length) fields.cf = cf;
+    const missing = W.requiredMissing ? W.requiredMissing(Object.assign({ projectId: p.id, typeId: fd.get("typeId") || null }, fields)) : []; // js/plane-r2.js: required properties of the item's type
+    if (missing.length) { form.querySelectorAll(".afd-req-err").forEach(x => x.classList.remove("afd-req-err")); missing.forEach(f => { const el = form.querySelector(`[name="cf:${CSS.escape(f.id)}"]`); if (el) el.classList.add("afd-req-err"); }); toast(LX("plx.reqMissing", "Fill in the required properties: {names}", { names: missing.map(f => f.name).join(", ") })); return; }
     const t = createTask(fields, { by: IT("formBy", "form") }); st().formDone[c.view.id] = t.id; renderBody();
   };
 

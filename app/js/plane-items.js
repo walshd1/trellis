@@ -81,6 +81,10 @@ const PLW = (() => {
   const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(load().slice(-CAP))); } catch (e) { /* storage full or blocked: the inbox lives in memory */ } }, 200); };
   const QUIET = new Set(["updatedAt", "_clk", "pos", "buckets", "order", "activity", "tsd", "tsdAt", "timeSpent", "firedKeys", "subscribed", "kbPos", "num"]);
   const FIELD_LABEL = () => ({ title: T("f.title", "Title"), notes: T("f.notes", "Description"), status: T("f.status", "Status"), state: T("state", "State"), priority: T("priority", "Priority"), assignees: T("assignees", "Assignees"), assignee: T("assignees", "Assignees"), tags: T("labels", "Labels"), due: T("dueDate", "Due date"), start: T("startDate", "Start date"), cycleId: T("cycle", "Cycle"), modules: T("modules", "Modules"), points: T("estimate", "Estimate"), comments: T("f.comments", "Comments"), reactions: T("reactions", "Reactions"), completedAt: T("f.completed", "Completed"), relations: T("f.relations", "Relations"), attachments: T("f.attachments", "Attachments"), links: T("f.links", "Links"), projectId: T("f.project", "Project") });
+  /** Notification event of a changed field, and whether the app shows it (settings.notifPrefs[event].app, default on). */
+  const evOf = f => (f === "state" || f === "status" ? "state" : f === "assignee" || f === "assignees" ? "assign" : f === "comments" ? "comment" : "prop");
+  const prefOn = (ev, ch = "app") => { const p = (S.settings.notifPrefs || {})[ev]; return !p || p[ch] !== false; };
+  H.evOf = evOf; H.prefOn = prefOn;
   /** Record changes to subscribed items: this device's (yours or an automation's) and those that arrive by sync. */
   Store.on("change", cs => {
     if (Store.from(cs, "load", "migrate", "restore", "sandbox")) return;
@@ -88,7 +92,7 @@ const PLW = (() => {
     let added = 0;
     cs.ops.forEach(op => {
       if (op.coll !== "tasks" || op.kind !== "put" || !op.rec || !op.rec.subscribed || op.rec.deletedAt || !op.prev) return;
-      let fields; try { fields = (op.fields || []).filter(f => !QUIET.has(f)); } catch (e) { return; } if (!fields.length) return;
+      let fields; try { fields = (op.fields || []).filter(f => !QUIET.has(f) && prefOn(evOf(f))); } catch (e) { return; } if (!fields.length) return; // Settings → Notifications: events switched off in the app
       const lastAct = (op.rec.activity || [])[op.rec.activity.length - 1];
       const o = remote ? "sync" : auto || (lastAct && lastAct.by === "automation" && Date.now() - (lastAct.at || 0) < 2000) ? "auto" : "local";
       const list = load(); const last = list[list.length - 1];
@@ -119,7 +123,7 @@ const PLW = (() => {
     const d = ev.detail || {}; if (!d.pageId || (d.kind !== "comment" && d.kind !== "mention")) return;
     const me = lc(S.settings.myName || ""); const mine = d.local && (!d.by || lc(d.by) === me || !me);
     const k = d.kind === "mention" && (d.people || []).some(n => lc(n) === me) ? "mention" : "comment"; // a mention of someone else is a comment to you
-    if (mine) return; // your own comment is not news
+    if (mine || !prefOn(k)) return; // your own comment is not news; an event switched off is not shown
     const list = load(); if (list.some(x => x.cid && x.cid === d.commentId)) return;
     list.push({ id: newId(), pid: d.pageId, cid: d.commentId || "", th: d.threadId || "", reply: !!(d.threadId && d.threadId !== d.commentId), k, text: String(d.text || "").slice(0, 200), by: String(d.by || "").slice(0, 80), at: d.at || Date.now(), f: [], o: d.local ? "local" : "sync", read: false });
     save(); try { renderSide(); } catch (x) { /* no sidebar yet */ }

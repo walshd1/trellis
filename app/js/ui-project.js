@@ -131,8 +131,10 @@
     const p = S.projects[m.pid]; if (!p) return "";
     const v = activeView(p);
     let h = p.status === "archived" ? `<div class="banner pj-banner">${ic("archive")}<span>${p.completedAt ? "This project is completed" : p.cancelled ? "This project is cancelled" : "This project is archived"} and read-only.</span>${p.completedAt || p.cancelled ? `<button class="btn sm" data-act="pj-reactivate">Reactivate</button>` : `<button class="btn sm" data-act="pj-unarchive">Unarchive</button>`}</div>` : "";
+    HEAD_EXTRAS.forEach(f => { try { h += f(p) || ""; } catch (e) { console.error(e); } }); // e.g. js/plane-r2.js: the project's latest status update
     return h + projectViewHTML(Object.assign({ kind: "project" }, p), v, ownerTasks("project", p));
   };
+  const HEAD_EXTRAS = [];
   BODY.savedfilter = m => {
     const f = filterById(m.fid); if (!f) return "";
     const errs = fValidate(f.query);
@@ -1165,7 +1167,7 @@
 
   /* ---------- exports for other modules and tests ---------- */
   window.ProjectUI = { projectsReorder, sectionsReorder, projectSpan, timelineHTML, projProgress, projNextAction, projectViewHTML, listReorder, kanbanMove, bucketOf, ganttApply, ganttRows, span, moveProjectToArea, nestProject, deleteBucket: (kind, oid, vid, bid) => { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); if (b) { deleteBucket({ view: v }, b); saveOwner(kind, o); } }, makeView, fValidate, fCompile, identifierError, deleteFilter, FOCUS_MAX,
-    TCOLS, DEFAULT_COLS, KINDS, cmpBy, manualCmp, popHTML, ctxOf, ownerTasks, realOwner, activeView, cardHTML, kanbanHTML, listViewHTML, VIEW_FILTERS, OWNERS, ensureViews, fCompile }; // the last line: used by js/appflowy-db.js and js/plane-views.js
+    TCOLS, DEFAULT_COLS, KINDS, cmpBy, manualCmp, popHTML, ctxOf, ownerTasks, realOwner, activeView, cardHTML, kanbanHTML, listViewHTML, VIEW_FILTERS, OWNERS, ensureViews, fCompile, HEAD_EXTRAS }; // the last line: used by js/appflowy-db.js and js/plane-views.js
 
   /* ---------- styles ---------- */
   addStyle(`

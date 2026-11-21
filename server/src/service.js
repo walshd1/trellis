@@ -184,7 +184,9 @@ function createService(store, config, clock = () => new Date()) {
     const { answerToTask } = require("./publish");
     return mutate(ns, (s, now) => {
       const f = answerToTask(form, sub);
-      const task = T.createTask(s, { title: f.title, notes: f.notes, status: "inbox", projectId: null, formSource: { pub: form.id, title: String(form.title || "").slice(0, 300), ref: String(form.ref || "").slice(0, 200) } }, now, { explicitStatus: true, by: "form" });
+      const m = /^form:([A-Za-z0-9_-]{1,80})$/.exec(String(form.ref || "")); const pid = m && s.projects && Object.hasOwn(s.projects, m[1]) && !s.projects[m[1]].deletedAt ? m[1] : null; // a project's form: the answer joins its intake
+      const mail = ((sub.fields || []).find(x => x && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(x.value || "").trim())) || {}).value; // the submitter's e-mail (validated by the form)
+      const task = T.createTask(s, { title: f.title, notes: f.notes, status: "inbox", projectId: pid, formSource: Object.assign({ pub: form.id, title: String(form.title || "").slice(0, 300), ref: String(form.ref || "").slice(0, 200) }, mail ? { email: String(mail).slice(0, 254) } : {}) }, now, { explicitStatus: true, by: "form" });
       return { task };
     });
   }

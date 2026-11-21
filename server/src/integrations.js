@@ -32,7 +32,20 @@ const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDa
 const localIso = d => `${localDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const toDate = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), s.length > 10 ? +s.slice(11, 13) : 0, s.length > 10 ? +s.slice(14, 16) : 0);
 
-const DEFAULT = () => ({ email: { to: "", reminders: false, digest: false, digestTime: "08:00", lastDigest: null, sent: {} }, sources: [], sourcesAuto: 0, lastSourceSync: null, lastSourceResult: null });
+const FOLLOW_EVENTS = ["state", "prop", "comment", "mention", "assign"];
+/** Which notification event an activity entry is (the app's Settings → Notifications switches). */
+const eventOf = field => (field === "state" || field === "status" ? "state" : field === "assignee" || field === "assignees" ? "assign" : field === "comment" || field === "comments" ? "comment" : field === "mention" ? "mention" : "prop");
+/** Changes to followed (subscribed) items since `since`, by item: [{t, changes: [{field, to}]}] for the chosen events. */
+function followChanges(snapshot, since, events) {
+  const out = [];
+  for (const t of Object.values((snapshot && snapshot.tasks) || {})) {
+    if (!t || !t.subscribed || t.deletedAt) continue;
+    const ch = (Array.isArray(t.activity) ? t.activity : []).filter(a => a && a.at > since && events.includes(eventOf(a.field)));
+    if (ch.length) out.push({ t, changes: ch.slice(-8) });
+  }
+  return out.sort((a, b) => b.changes[b.changes.length - 1].at - a.changes[a.changes.length - 1].at);
+}
+const DEFAULT = () => ({ email: { to: "", reminders: false, digest: false, digestTime: "08:00", lastDigest: null, sent: {}, follow: false, followEvents: FOLLOW_EVENTS.slice(), lastFollow: 0 }, sources: [], sourcesAuto: 0, lastSourceSync: null, lastSourceResult: null });
 
 /** Reminder moments of a task: [{key, at:"YYYY-MM-DDTHH:MM"}] (absolute reminders, and relative ones on a timed anchor). */
 function reminderTimes(t) {
@@ -118,7 +131,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   function view(c) {
     return {
       smtpConfigured: !!(smtp && smtp.host),
-      email: { to: c.email.to, reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null },
+      email: { to: c.email.to, reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null, follow: !!c.email.follow, followEvents: Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS.slice(), lastFollow: c.email.lastFollow || 0 },
       sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, user: s.user || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, hasToken: !!(s.token || s.refreshToken), lastSync: s.lastSync || null, lastError: s.lastError || null })),
       sourcesAuto: c.sourcesAuto || 0, lastSourceSync: c.lastSourceSync || null, lastSourceResult: c.lastSourceResult || null, sourceTypes: SOURCE_TYPES, sourcesAvailable: !!GX,
     };
@@ -131,7 +144,9 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
       if ("reminders" in e) c.email.reminders = !!e.reminders;
       if ("digest" in e) c.email.digest = !!e.digest;
       if ("digestTime" in e) { if (!TIME_RE.test(String(e.digestTime))) throw new HttpError(400, "email.digestTime must be HH:MM"); c.email.digestTime = e.digestTime; }
-      if ((c.email.reminders || c.email.digest) && !c.email.to) throw new HttpError(400, "set email.to before turning on e-mail");
+      if ("follow" in e) { const on = !!e.follow; if (on && !c.email.follow) c.email.lastFollow = clock().getTime(); c.email.follow = on; } // news from now on, not the history
+      if ("followEvents" in e) { if (!Array.isArray(e.followEvents) || e.followEvents.some(x => !FOLLOW_EVENTS.includes(x))) throw new HttpError(400, `followEvents must list ${FOLLOW_EVENTS.join(", ")}`); c.email.followEvents = [...new Set(e.followEvents)]; }
+      if ((c.email.reminders || c.email.digest || c.email.follow) && !c.email.to) throw new HttpError(400, "set email.to before turning on e-mail");
     }
     if ("sourcesAuto" in body) { const n = Number(body.sourcesAuto); if (!Number.isInteger(n) || n < 0 || n > 1440) throw new HttpError(400, "sourcesAuto is minutes between 0 and 1440"); c.sourcesAuto = n && n < 5 ? 5 : n; }
     if (Array.isArray(body.sources)) {
@@ -190,6 +205,21 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     await mail(c.email.to, subject, text);
     await update(ns, cc => { const cutoff = now.getTime() - 3 * 864e5; for (const [k, v] of Object.entries(cc.email.sent)) if (v < cutoff) delete cc.email.sent[k]; for (const { r } of due) cc.email.sent[r.key] = now.getTime(); });
     return due.length;
+  }
+
+  /** E-mail about followed items that changed (batched: at most one message every 15 minutes). */
+  async function sendFollow(ns, c, now) {
+    const since = c.email.lastFollow || now.getTime(); const events = Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS;
+    const { snapshot } = await service.getPlain(ns);
+    const list = followChanges(snapshot, since, events);
+    if (list.length) {
+      const subject = list.length === 1 ? `Trellis: ${list[0].t.title} changed` : `Trellis: ${list.length} items you follow changed`;
+      const text = list.map(({ t, changes }) => `${t.title}\n` + changes.map(a => `    ${a.field}${a.to != null && typeof a.to !== "object" ? ": " + String(a.to).slice(0, 120) : ""}`).join("\n")).join("\n\n")
+        + "\n\nYou get these e-mails because you follow these items and e-mail notifications are on for your Trellis sync account.";
+      await mail(c.email.to, subject, text);
+    }
+    await update(ns, cc => { cc.email.lastFollow = now.getTime(); });
+    return list.length;
   }
 
   /* ---------- task sources ---------- */
@@ -315,6 +345,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         let c; try { c = await load(ns); } catch { continue; }
         try {
           if (mailOn() && c.email.to && c.email.reminders) out.reminders += await sendReminders(ns, c, now);
+          if (mailOn() && c.email.to && c.email.follow && now.getTime() - (c.email.lastFollow || 0) >= 15 * 60000) out.follow = (out.follow || 0) + await sendFollow(ns, c, now);
           if (mailOn() && c.email.to && c.email.digest && c.email.lastDigest !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= c.email.digestTime) { const r = await sendDigest(ns); if (r.sent) out.digests++; }
           if (c.sourcesAuto && c.sources.length && GX && (!c.lastSourceSync || now.getTime() - c.lastSourceSync >= c.sourcesAuto * 60000)) { await syncSources(ns); out.sources++; }
         } catch (e) {
@@ -329,7 +360,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { route, tick, start, stop, load, update, applyPatch, checkSources, syncSources, worklog, sendDigest, testMail, view, digestOf, reminderTimes };
+  return { route, tick, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, view, digestOf, reminderTimes };
 }
 
 module.exports = { createIntegrations, digestOf, reminderTimes, SOURCE_TYPES };
