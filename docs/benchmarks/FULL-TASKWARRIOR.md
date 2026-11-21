@@ -888,3 +888,54 @@ Probe re-run (run2.js + run2-extra.js on a mirror of this tree): 167 / 183 befor
 
 If every claim above is confirmed: Present 197, Partial 4 (rows 19, 170, 194, 203), Missing 0, Different by design 2,
 N/A 2 → coverage 197 ÷ 203 = 97.0%, 98.0% including partial.
+
+## Round-2 bug 11: large imports
+
+The audit's file: 5,000 Taskwarrior records, each depending on the one before, one annotation each, a UDA (`size`) and
+20 projects. Measured in headless Chromium on the same 4-core container, before (commit 0d7ee76) and after.
+
+| | Before | After |
+|---|---|---|
+| Import through the dialog, click to result | 18.4 s, one 16.6 s block | 2.5–3.0 s, about 55 slices, longest block 64–91 ms |
+| `IOXUI.applyPlan` (synchronous API, audit probe I2-huge) | 16.1–17.2 s | 1.9–2.2 s (one coalescing batch) |
+| Re-import of the same file (probe `reapply`) | 8.6 s | 2.3 s; through the dialog 4.3–4.9 s in slices, longest block about 200 ms |
+| Undo of the import | the tab ran out of memory in the probe harness (over 10 s) | 0.2 s of work; 0.5–0.8 s in slices, longest block 64 ms |
+| Undo-journal entry | 5,033 full records, too big to store (dropped by the size cap) | one action "Imported 5000 tasks from Taskwarrior", 5,021 compact steps, 366 KB, stored |
+
+Where the time went, from a CPU profile of the old apply: every write ran the whole listener chain on its own
+(per-field CRDT clocks and digests, the sync op log diff, the undo journal's clone and diff, storage), and each task
+was written about six times (created, its project's task counter, both sides of each dependency, its UDA project, the
+import stamp). Parsing (`TWA.toPlan`) took 40–80 ms and matching (`extIndex` / `matchFor`) was already indexed.
+
+What changed:
+- `Store.batch(fn, {coalesce: true})` (js/store.js, ST-23): the puts of one record inside the batch are delivered as one
+  op (the record at the end, the first put's `prev`, every changed field), and a purge drops the record's queued put.
+  Interceptors still see every put, so roleGuard, before-hooks and the colour / URL sanitiser are unchanged.
+- js/io-extra.js: the apply is a generator. `applyPlan` runs it in one coalescing batch; the dialog runs
+  `applyPlanAsync`, which sizes each slice to about 40 ms (listeners included), yields between slices, shows a progress
+  bar and has a Cancel button. Cancel undoes what was applied, slice by slice, and says "Import cancelled".
+- The undo journal is quiet during the apply (`TWJ.quiet`), and the import is recorded as one action (`TWJ.action`)
+  whose undo in this session is `undoImport`; after a reload its compact steps trash the added tasks. Undoing a large
+  import (Ctrl+Z, the toast or the dialog button) runs in slices and leaves nothing to redo.
+- js/taskwarrior-a.js: a task's dependencies and UDA values are linked in the same slice as the task when the tasks
+  it depends on exist (the rest at the end), so it is written once; the project is saved only when it gains a property
+  or an option.
+- Redraws are held while the slices run (`holdRender`, js/ui-base.js) and the page draws once at the end.
+- A large import (2,000 tasks or more) into a library still kept as one localStorage blob moves it to IndexedDB first,
+  while it is small; before, outgrowing the blob copied the whole library in one 0.5 s task.
+- js/storage.js: a queued IndexedDB write copies its record when it is queued (not all at once after a transaction),
+  and the tombstones of one task's purges are written to the device meta once (8 s for 5,000 before).
+- js/mindwtr-gaps.js: the "Before import" recovery snapshot of a library too big for localStorage stays in memory
+  without retrying the write (250–410 ms → 140–170 ms on 5,000 tasks).
+
+Unchanged by design: matching is limited to the open workspace, a space record goes through roleGuard, a task trashed in
+Trellis stays trashed, lookups are prototype-safe and impossible dates are refused (r11.smoke 39/39, TWBIG-03).
+
+Tests: test/taskwarrior-big.smoke.js TWBIG-01…03 (longest block under 1 s and total under 20 s as CI limits, set by
+`BIG_MAX_BLOCK_MS` / `BIG_MAX_TOTAL_MS`; the old code fails TWBIG-01 with a 16.6 s block), test/store.test.js ST-23.
+Probe re-run (run2.js on mirrors of both trees): 179 / 183 before and after. I2-huge passes on both (its limit is 60 s).
+J2-journal-persists-after-big-import fails on both: it reads the device-wide journal key `trellis-twb-undo-v1`, which
+red team R11-05 replaced with one key per workspace (`trellis-twb-undo-v2:<workspace>`); TWBIG-01 checks that key.
+
+Left: the "Before import" snapshot is still one block of about 150 ms on a 5,000-task library (a JSON copy of all of it),
+and re-importing 5,000 tasks takes 4–5 s (a slower update path through the same slices).
