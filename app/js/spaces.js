@@ -222,6 +222,7 @@ const TrellisSpaces = (() => {
       const st = S.settings; if (W.OrgWs && W.OrgWs.active() === wsId) W.OrgWs.switchTo(DEF);
       Store.withOrigin("system", () => Store.batch(() => ["tasks", "projects", "pages"].forEach(coll => Object.values(Store.all(coll)).filter(r => r && r.workspaceId === wsId).forEach(r => Store.delete(coll, { id: r.id, deletedAt: Date.now() })))));
       st.workspaces = (st.workspaces || []).filter(w => w && w.id !== wsId); st.areas = (st.areas || []).filter(a => !a || a.workspaceId !== wsId);
+      if (typeof TWJ === "object" && TWJ.clear) TWJ.clear(wsId); // its undo journal goes with it (red team R11-05)
       if (saveSettings) saveSettings();
     }
     rerender();
@@ -449,7 +450,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     if (j === undefined) {
       // a record a background sweep makes (occurrences ahead, repeats, …) is refused, not filed in Personal: a copy of the
       // space's data would otherwise land in this member's own workspace and sync (red team R11-02)
-      if (typeof sweepRunning === "function" && sweepRunning()) { op.reject = "read-only space"; return; }
+      if (sweepRunning()) { op.reject = "read-only space"; return; }
       delete op.rec.workspaceId; toastOnce(SP("roNew", "This space is read-only for you: the new item was added to Personal.")); return;
     }
     let prev = null; try { prev = JSON.parse(j); } catch (e) { return; }

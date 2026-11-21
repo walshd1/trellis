@@ -260,10 +260,10 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   const live = t => !!t && !t.deletedAt;
   /** Whether this device may write the record: a space it only views (viewer, commenter, pending) is never touched by a
       sweep here (red team R11-02: a viewer's sweep copied a space's tasks into Personal). */
-  const writable = t => { const SP = typeof TrellisSpaces !== "undefined" ? TrellisSpaces : null; return !(SP && SP.isSpaceRec && SP.isSpaceRec(t) && !SP.canEdit(t.workspaceId)); };
+  const writable = t => { const SP = typeof TrellisSpaces === "object" ? TrellisSpaces : null; return !(SP && SP.isSpaceRec && SP.isSpaceRec(t) && !SP.canEdit(t.workspaceId)); };
   /** Whether this device fills a series ahead: a writable record, and in a space only the member who made the carrier
       (the space's server keeps createdBy per record, so two members making the same occurrence id would be refused). */
-  const fillsHere = t => { if (!writable(t)) return false; const SP = typeof TrellisSpaces !== "undefined" ? TrellisSpaces : null; if (!(SP && SP.isSpaceRec && SP.isSpaceRec(t))) return true; const s = SP.get(t.workspaceId); return !t.createdBy || !!(s && s.memberId === t.createdBy); };
+  const fillsHere = t => { if (!writable(t)) return false; const SP = typeof TrellisSpaces === "object" ? TrellisSpaces : null; if (!(SP && SP.isSpaceRec && SP.isSpaceRec(t))) return true; const s = SP.get(t.workspaceId); return !t.createdBy || !!(s && s.memberId === t.createdBy); };
 
   /* ---------- filters: blocked / active / short-id lookups (js/parse.js Filter.setTasks) ---------- */
   Filter.setTasks(() => Object.assign({ byId: S.tasks, activeId: (S.settings.tracking && S.settings.tracking.taskId) || null, shortIds: S.settings.twaShortIds ? W.sid.byNum : null }, globalThis.TW2 && TW2.filterCtx ? TW2.filterCtx() : null)); // round 2: several timers, +ORPHAN (js/tw-r2.js)

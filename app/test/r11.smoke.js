@@ -223,6 +223,39 @@ const T = async (id, fn, opts = {}) => {
     ok(/in the Trash, left there/.test(r3.preview), "the preview counts it as skipped (in the Trash)");
   });
 
+  await T("R11F-05", async ({ ok, dev }) => {
+    const A = await dev("Alice", TOKEN_A);
+    await A.ev(() => localStorage.setItem("trellis-twb-undo-v1", JSON.stringify({ entries: [{ id: "jold", at: 1, ops: [{ coll: "tasks", id: "x", kind: "purge", rec: { id: "x", title: "OLD-SECRET" }, title: "OLD-SECRET" }] }], redo: [] })));
+    // a task created, trashed and purged in Personal
+    await A.ev(() => { createTask({ title: "SECRET-to-be-purged", notes: "card 4111 1111 1111 1111", status: "next" }); });
+    await A.p.waitForTimeout(50);
+    await A.ev(() => { const t = Object.values(S.tasks).find(x => x.title === "SECRET-to-be-purged"); trashTask(t.id, { silent: true }); });
+    await A.p.waitForTimeout(50);
+    const mid = await A.ev(() => TWJ.entries().length);
+    await A.ev(() => { const t = Object.values(Store.all("tasks")).find(x => x.title === "SECRET-to-be-purged"); purgeTask(t.id); });
+    await A.p.waitForTimeout(50);
+    const r = await A.ev(() => { const all = Object.keys(localStorage).map(k => localStorage.getItem(k) || "").join("\n"); return { leak: /4111 1111|SECRET-to-be-purged|OLD-SECRET/.test(all), keys: Object.keys(localStorage).filter(k => /undo/i.test(k)), n: TWJ.entries().length }; });
+    ok(mid >= 2 && !r.leak, "after a purge no journal in localStorage holds the record (and the old device-wide journal is gone): " + JSON.stringify(r));
+    await A.ev(() => { for (let i = 0; i < 5; i++) TWJ.undo({ quiet: true }); });
+    ok(!(await A.ev(() => Object.values(Store.all("tasks")).some(x => x.title === "SECRET-to-be-purged"))), "Undo can't bring the purged record back");
+    // one journal per workspace
+    const legal = await A.ev(() => OrgWs.add("Legal").id);
+    await A.ev(() => { createTask({ title: "Personal action", status: "next" }); });
+    await A.p.waitForTimeout(50);
+    await A.ev(id => OrgWs.switchTo(id), legal);
+    const inLegal = await A.ev(() => ({ n: TWJ.entries().length, undone: TWJ.undo({ quiet: true }) }));
+    ok(inLegal.n === 0 && inLegal.undone === null, "another workspace's journal is empty: its Undo does not touch Personal");
+    await A.ev(() => { createTask({ title: "Legal action", status: "next" }); }); await A.p.waitForTimeout(400);
+    const keys = await A.ev(() => Object.keys(localStorage).filter(k => /^trellis-twb-undo/.test(k)).sort());
+    ok(keys.length === 2 && keys.every(k => /^trellis-twb-undo-v2:/.test(k)), "each workspace keeps its own journal key: " + JSON.stringify(keys));
+    await A.ev(() => OrgWs.switchTo("default"));
+    ok(await A.ev(() => TWJ.entries().some(e => /Personal action/.test(e.label)) && !TWJ.entries().some(e => /Legal action/.test(e.label))), "back in Personal, its own history only");
+    // a restore (backup / snapshot: origin "restore") clears every journal
+    await A.ev(() => Store.withOrigin("restore", () => Store.replaceAll({ tasks: Store.all("tasks"), projects: Store.all("projects"), settings: S.settings })));
+    await A.p.waitForTimeout(50);
+    ok(await A.ev(() => TWJ.entries().length === 0 && !Object.keys(localStorage).some(k => /^trellis-twb-undo/.test(k))), "a restore clears the journals");
+  });
+
   await browser.close();
   console.log(`${n} checks, ${fails.length} failed`);
   if (fails.length) { console.log(fails.join("\n")); process.exitCode = 1; }

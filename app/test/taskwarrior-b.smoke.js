@@ -126,7 +126,7 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     await wait(30);
     for (let i = 0; i < 4; i++) { await ev(([ids, i]) => updateTask(ids[i], { priority: 2 }), [ids, i]); await wait(20); }
     await p.reload(); await ready(p); await wait(200);
-    const nj = await ev(() => [TWJ.entries().length, (localStorage.getItem("trellis-twb-undo-v1") || "").length]);
+    const nj = await ev(() => [TWJ.entries().length, (localStorage.getItem("trellis-twb-undo-v2:default") || "").length]);
     ok(nj[0] >= 5, "the journal is kept on this device across a reload: " + JSON.stringify(nj));
     await ev(() => go("settings/data")); await wait(250);
     await p.click('[data-act="twj-open"]'); await wait(200);

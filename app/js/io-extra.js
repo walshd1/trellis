@@ -827,7 +827,7 @@ if (typeof module !== "undefined") module.exports = IOX;
      - a matched task the user trashed in Trellis stays trashed (skipped, counted in the preview), and a re-imported
        "deleted" record matches its trashed task instead of making another copy. */
   const keyOf = ext => ext.system + "\u0001" + ext.id;
-  const mayEdit = t => { const SP = typeof TrellisSpaces !== "undefined" ? TrellisSpaces : null; return !(SP && SP.isSpaceRec(t) && !SP.canEdit(t.workspaceId)); };
+  const mayEdit = t => { const SP = typeof TrellisSpaces === "object" ? TrellisSpaces : null; return !(SP && SP.isSpaceRec(t) && !SP.canEdit(t.workspaceId)); };
   function extIndex() {
     const here = new Map(), elsewhere = new Map();
     everyWs().tasks.forEach(t => {
@@ -845,7 +845,7 @@ if (typeof module !== "undefined") module.exports = IOX;
     const e = idx.elsewhere.get(keyOf(pt.ext)); if (e) return { ex: e, kind: "elsewhere" };
     return { ex: null, kind: null };
   }
-  const wsLabel = t => (typeof OrgWs !== "undefined" && OrgWs.name ? OrgWs.name(OrgWs.of ? OrgWs.of(t) : t.workspaceId || "default") : String(t.workspaceId || ""));
+  const wsLabel = t => { const O = window.OrgWs; return O && O.name ? O.name(O.of ? O.of(t) : t.workspaceId || "default") : String(t.workspaceId || ""); };
   const liveProjects = () => Object.values(S.projects).filter(p => !p.deletedAt);
   const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
   function projectReuse(plan) { // plan key → existing project (same name and parent)

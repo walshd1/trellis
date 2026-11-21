@@ -1,6 +1,7 @@
 /* Taskwarrior gap wave B, item 6: multi-level undo and redo (audit row 115; prefix twj, strings twb.j.*).
  * Clean-room from Taskwarrior's documented `undo` (an operation journal) and taskwarrior-tui's u key.
- *   - An operation journal of the last 100 user actions on this device (localStorage, never synced): every local write of
+ *   - An operation journal of the last 100 user actions per workspace on this device (localStorage, never synced; purged
+ *     records are dropped from it, a restore clears it: red team R11-05): every local write of
  *     a task or project (add, modify, complete, delete, move, bulk changes) is recorded as before / after values per
  *     field; writes made in the same tick are one action (a bulk change, a completion that spawns the next repeat).
  *   - Ctrl/Cmd+Z (and z) step back one action at a time, Shift+Ctrl/Cmd+Z (or Ctrl+Y) redo, outside text editors.
@@ -10,27 +11,56 @@
  *   - The Undo history (Settings → Data, or Ctrl+K "Undo history") lists the actions with their field changes, like
  *     Taskwarrior's `info` change log, and offers "Undo to here" and Redo.
  * Builds on the existing undo: core.js toast() → UNDO_WRAP, S.lastUndo (main.js's Ctrl+Z / z) falls back to the journal.
- * API: TWJ = {undo(), redo(), undoTo(entryId), entries(), redoable(), clear(), flush(), open()}.
+ * API: TWJ = {undo(), redo(), undoTo(entryId), entries(), redoable(), clear(wsId?), flush(), open()} (the open workspace's journal).
  * Tests: test/taskwarrior-b.smoke.js TWB-1x; the audit's UNDO-multi probe. */
 "use strict";
 const TWJ = (() => {
   if (!globalThis.document) return {};
   const T = (k, fb, v) => LX("twb.j." + k, fb, v);
-  const KEY = "trellis-twb-undo-v1", MAX = 100;
+  /* One journal per workspace / space (red team R11-05): localStorage "trellis-twb-undo-v2:<workspace id>", recorded in the
+     workspace open at the time of the action and shown / undone only there. The old device-wide key (v1) is dropped on
+     first use. A permanent delete (a purge, here or synced from elsewhere) removes that record from every journal, so a
+     purged record can't come back through Undo; a restore of a backup or snapshot (origin "restore") clears every journal,
+     and leaving a space with its data removed clears that space's (js/spaces.js forget). */
+  const LEGACY = "trellis-twb-undo-v1", PREFIX = "trellis-twb-undo-v2:", MAX = 100;
+  const wsKey = () => { try { return String((window.OrgWs && window.OrgWs.active && window.OrgWs.active()) || "default"); } catch (e) { return "default"; } };
   const IGNORE = new Set(["updatedAt", "modifiedBy", "activity", "_clk", "firedKeys", "calEvents", "timeSpent"]); // bookkeeping: a write that only restamps these is not an action
   const SKIP_ORIGINS = ["remote", "sync", "load", "migrate", "restore", "import", "sandbox", "timer", "system"];
   const J = v => (v === undefined ? "null" : JSON.stringify(v));
   const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
   /* The journal is read from storage on first use (an undo, a recorded action, the history), not while the page starts. */
-  let state = null;
-  const st = () => {
-    if (state) return state;
-    state = { entries: [], redo: [] };
-    try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && Array.isArray(s.entries)) state = { entries: s.entries.slice(-MAX), redo: Array.isArray(s.redo) ? s.redo.slice(-MAX) : [] }; } catch (e) { /* no storage */ }
-    return state;
+  const states = new Map(); const dirty = new Set(); let legacyGone = false;
+  const st = (k = wsKey()) => {
+    if (!legacyGone) { legacyGone = true; try { localStorage.removeItem(LEGACY); } catch (e) { /* no storage */ } }
+    let s = states.get(k); if (s) return s;
+    s = { entries: [], redo: [] };
+    try { const v = JSON.parse(localStorage.getItem(PREFIX + k) || "null"); if (v && Array.isArray(v.entries)) s = { entries: v.entries.slice(-MAX), redo: Array.isArray(v.redo) ? v.redo.slice(-MAX) : [] }; } catch (e) { /* no storage */ }
+    states.set(k, s); return s;
   };
   let saveT = null;
-  const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { let s = JSON.stringify(state); while (s.length > 1500000 && st().entries.length > 1) { st().entries.shift(); s = JSON.stringify(state); } localStorage.setItem(KEY, s); } catch (e) { /* storage full: the journal stays in memory */ } }, 300); };
+  const writeOut = () => { dirty.forEach(k => { const s = states.get(k); if (!s) return; try { if (!s.entries.length && !s.redo.length) { localStorage.removeItem(PREFIX + k); return; } let j = JSON.stringify(s); while (j.length > 1500000 && s.entries.length > 1) { s.entries.shift(); j = JSON.stringify(s); } localStorage.setItem(PREFIX + k, j); } catch (e) { /* storage full: the journal stays in memory */ } }); dirty.clear(); };
+  const persist = (k = wsKey()) => { dirty.add(k); clearTimeout(saveT); saveT = setTimeout(writeOut, 300); };
+  /** Every journal key on this device (loaded or stored). */
+  const allKeys = () => { const ks = new Set(states.keys()); try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(PREFIX)) ks.add(k.slice(PREFIX.length)); } } catch (e) { /* no storage */ } return ks; };
+  /** Purged means gone: drop every journal step that names one of these records (an action that touched others keeps
+      the rest), in every workspace's journal, now (not 300 ms later). */
+  function scrub(ids) {
+    if (pending) { pending.ops = pending.ops.filter(o => !ids.has(o.id)); ids.forEach(id => { pending.byKey.delete("tasks\u0000" + id); pending.byKey.delete("projects\u0000" + id); }); }
+    allKeys().forEach(k => {
+      const s = st(k); let ch = false;
+      ["entries", "redo"].forEach(list => { s[list] = s[list].filter(e => { const n = e.ops.length; e.ops = e.ops.filter(o => !ids.has(o.id)); if (e.ops.length !== n) { ch = true; closures.delete(e.id); e.label = e.ops.length ? labelOf(e) : e.label; } return e.ops.length > 0; }); });
+      if (ch) dirty.add(k);
+    });
+    if (dirty.size) { clearTimeout(saveT); writeOut(); }
+  }
+  /** Forget a workspace's journal (k) or every journal (no k). */
+  function clear(k) {
+    clearTimeout(saveT); writeOut();
+    const ks = k == null ? allKeys() : new Set([String(k)]);
+    ks.forEach(x => { states.set(x, { entries: [], redo: [] }); try { localStorage.removeItem(PREFIX + x); } catch (e) { /* no storage */ } });
+    if (k == null) { closures.clear(); pending = null; }
+    refreshOpen();
+  }
   const closures = new Map(); // entry id → the toast's own undo (this session only)
   let applying = 0, pending = null; // pending: the action being recorded (the writes of one task, closed in a microtask)
 
@@ -45,8 +75,8 @@ const TWJ = (() => {
     if (op.id == null || op.kind === "replace") return;
     let prev = null; try { prev = op.prev ? JSON.parse(op.prev) : null; } catch (e) { prev = null; }
     let x;
-    if (op.kind === "delete") { if (!prev) return; x = { coll: op.coll, id: op.id, kind: "purge", rec: prev, title: prev.title || prev.name || "" }; }
-    else if (!prev) { if (!op.rec) return; x = { coll: op.coll, id: op.id, kind: "add", rec: clone(op.rec), title: op.rec.title || op.rec.name || "" }; }
+    if (op.kind === "delete") return; // a purge is never journalled (and scrub() drops the record's earlier steps)
+    if (!prev) { if (!op.rec) return; x = { coll: op.coll, id: op.id, kind: "add", rec: clone(op.rec), title: op.rec.title || op.rec.name || "" }; }
     else { const f = diff(prev, op.rec); if (!Object.keys(f).length) return; x = { coll: op.coll, id: op.id, kind: "mod", fields: f, title: (op.rec && (op.rec.title || op.rec.name)) || "" }; }
     if (!pending) { pending = { id: "j" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), ops: [], byKey: new Map() }; const mine = pending; queueMicrotask(() => { if (pending === mine) flush(); }); }
     const key = x.coll + "\u0000" + x.id; const same = pending.byKey.get(key); // a bulk change records thousands of writes: look up, don't scan
@@ -78,6 +108,10 @@ const TWJ = (() => {
      not a user action: its writes are not journalled, so Ctrl+Z never undoes them, and a load that rolls thousands of tasks
      over does not diff and journal each one. */
   Store.on("change", cs => {
+    // whatever made them (the user, the sweep emptying old trash, a sync): purges leave no trace, a restore clears all
+    let gone = null, restored = false;
+    for (const op of cs.ops) { if (op.kind === "delete" && (op.coll === "tasks" || op.coll === "projects") && op.id != null) (gone || (gone = new Set())).add(op.id); else if (op.kind === "replace" && (op.origins || cs.origins).includes("restore")) restored = true; }
+    if (restored) clear(); else if (gone) scrub(gone);
     if (applying || sweepRunning()) return;
     cs.ops.forEach(op => { const os = op.origins || cs.origins; if (os.some(o => SKIP_ORIGINS.includes(o))) return; try { record(op); } catch (e) { console.error(e); } });
   }, Store.PRIO.OBSERVE);
@@ -108,11 +142,7 @@ const TWJ = (() => {
           else Store.put(op.coll, clone(op.rec));
           return;
         }
-        if (op.kind === "purge") {
-          if (dir === "undo") { if (!cur) Store.put(op.coll, clone(op.rec)); }
-          else if (cur) { if (op.coll === "tasks") purgeTask(op.id); else { cur.deletedAt = cur.deletedAt || Date.now(); Store.put(op.coll, cur); } }
-          return;
-        }
+        if (op.kind === "purge") return; // (not recorded any more: a purge can't be undone)
         if (!cur) { Object.keys(op.fields).forEach(k => skipped.push({ title: op.title, field: k })); return; }
         let changed = false;
         Object.entries(op.fields).forEach(([k, [before, after]]) => {
@@ -190,10 +220,10 @@ const TWJ = (() => {
   SETTINGS_SECTIONS.push({ id: "twj-undo", title: () => T("title", "Undo history"), html: () => `<p class="muted">${esc(T("setSub", "Ctrl+Z steps back through your last 100 changes on this device; Shift+Ctrl+Z redoes."))}</p><button type="button" class="btn sm" data-act="twj-open">${esc(T("show", "Show undo history"))}</button>` });
   SETTINGS_CATEGORY_OF["twj-undo"] = "data";
   globalThis.PAL_EXTRA = (globalThis.PAL_EXTRA || []).concat([{ group: "Commands", label: () => T("title", "Undo history"), run: () => setTimeout(open, 0) }]);
-  window.addEventListener("pagehide", () => { flush(); clearTimeout(saveT); if (!state) return; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full */ } });
+  window.addEventListener("pagehide", () => { flush(); clearTimeout(saveT); writeOut(); });
   addStyle(`.twj-list{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
   .twj-e{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}.twj-e details{flex:1;min-width:0}
   .twj-e summary{cursor:pointer;display:flex;gap:8px;justify-content:space-between}.twj-e.is-undone summary span:first-child{text-decoration:line-through;opacity:.7}
   .twj-at{font-size:12px;white-space:nowrap}.twj-ops{margin:4px 0 0 0;padding-left:16px;font-size:12.5px}.twj-f td{padding:1px 6px 1px 0;vertical-align:top;word-break:break-word}`);
-  return { undo, redo, undoTo, flush, open, entries: () => { flush(); return st().entries.slice(); }, redoable: () => st().redo.slice(), clear: () => { state = { entries: [], redo: [] }; closures.clear(); persist(); } };
+  return { undo, redo, undoTo, flush, open, entries: () => { flush(); return st().entries.slice(); }, redoable: () => st().redo.slice(), clear };
 })();
