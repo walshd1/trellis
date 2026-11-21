@@ -123,7 +123,7 @@ globalThis.TW2 = (() => {
     rows.forEach((el, i) => { el.style.display = i >= shown ? "none" : ""; });
     if (rows.length > shown) {
       const b = document.createElement("button"); b.type = "button"; b.className = "btn sm tw2-more"; b.dataset.act = "tw2-more"; b.dataset.n = String(per);
-      b.textContent = T("showMore", "Show {count} more ({left} hidden by limit:)", { count: Math.min(per, rows.length - shown), left: rows.length - shown });
+      b.textContent = T("showMore", "Show more (hidden by limit: {left})", { left: rows.length - shown });
       rows[shown - 1].after(b);
     }
   }
@@ -148,7 +148,7 @@ globalThis.TW2 = (() => {
   const bulkMax = () => { const n = +S.settings.twBulkConfirm; return n > 0 ? Math.floor(n) : 0; };
   function confirmBulk(n, run, cancel) {
     const max = bulkMax(); if (!max || n <= max) { run(); return true; }
-    openModal(`<form data-form="tw2-bulk" class="stack"><h2>${esc(T("bulkTitle", "Change {count} tasks?", { count: n }))}</h2><p>${esc(T("bulkBody", "You asked to be asked before changing more than {max} tasks at once. You can undo it afterwards.", { max }))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(T("bulkGo", "Change {count} tasks", { count: n }))}</button></div></form>`);
+    openModal(`<form data-form="tw2-bulk" class="stack"><h2>${esc(T("bulkTitle", "Selected tasks: {count}. Change them all?", { count: n }))}</h2><p>${esc(T("bulkBody", "You chose to confirm bulk changes above this number of tasks: {max}. You can undo the change afterwards.", { max }))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(T("bulkGo", "Change all"))}</button></div></form>`);
     pendingBulk = { run, cancel };
     return false;
   }
@@ -181,7 +181,7 @@ globalThis.TW2 = (() => {
   /* ---------------------------------------------------------------- the drawer: intervals, track alongside */
   const clock = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   const day = ms => fmtDate(ymd(new Date(ms)));
-  H.ivLine = iv => `<li><span class="mono">${esc(day(iv.s))} ${clock(iv.s)}–${iv.e ? clock(iv.e) : esc(T("running", "running"))}</span> <span class="muted">${esc(SP.fmtHM(Math.round(((iv.e || Date.now()) - iv.s) / 1000)))}${iv.k === "alongside" ? " · " + esc(T("alongside", "alongside")) : ""}</span></li>`;
+  H.ivLine = iv => `<li><span class="mono">${esc(day(iv.s))} ${clock(iv.s)}–${iv.e ? clock(iv.e) : esc(LX("ox.plgRunning", "running"))}</span> <span class="muted">${esc(SP.fmtHM(Math.round(((iv.e || Date.now()) - iv.s) / 1000)))}${iv.k === "alongside" ? " · " + esc(T("alongside", "alongside")) : ""}</span></li>`;
   DRAWER_SECTIONS.push(t => {
     if (!t || t.deletedAt) return "";
     const ivs = intervalsOf(t); const other = mainId() && mainId() !== t.id && !timers().some(x => x.taskId === t.id);
@@ -189,7 +189,7 @@ globalThis.TW2 = (() => {
     if (!ivs.length && !other && !own) return "";
     const btn = own ? `<button type="button" class="btn sm" data-act="tw2-stop" data-v="${esc(own.id)}">${ic("pause")}${esc(T("stopAlong", "Stop the extra timer"))}</button>`
       : other ? `<button type="button" class="btn sm" data-act="tw2-along" data-id="${esc(t.id)}">${ic("play")}${esc(T("along", "Track alongside"))}</button>` : "";
-    return `<div class="tw2-iv"><div class="section-t">${esc(T("ivTitle", "Time intervals"))}</div>${btn}${ivs.length ? `<ul class="tw2-ivl">${ivs.slice(0, 10).map(H.ivLine).join("")}</ul>${ivs.length > 10 ? `<button type="button" class="btn sm" data-act="nav" data-route="twactive">${esc(T("allIv", "All intervals"))}</button>` : ""}` : ""}</div>`;
+    return `<div class="tw2-iv"><div class="section-t">${esc(T("ivTitle", "Time intervals"))}</div>${btn}${ivs.length ? `<ul class="tw2-ivl">${ivs.slice(0, 10).map(H.ivLine).join("")}</ul>` : ""}</div>`;
   });
   ACT["tw2-along"] = el => { startTimer(el.dataset.id); renderDrawer(); };
   ACT["tw2-stop"] = el => { stopTimer(el.dataset.v); renderDrawer(); };
