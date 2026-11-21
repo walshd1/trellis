@@ -77,7 +77,7 @@
           <button class="btn primary">${esc(SP("makeLink", "Make an invite link"))}</button></form>`;
         if (V.invite && V.invite.ws === wsId) h += `<div class="spu-link"><input class="ctl mono" id="spu-link" readonly value="${esc(V.invite.link)}" aria-label="${esc(SP("linkLbl", "Invite link"))}">${btn("spu-copy", SP("copy", "Copy link"))}<p class="muted">${esc(SP("linkWarn", "Anyone with this link can join until it expires or is used up. Send it privately."))}</p></div>`;
         h += `<div class="row-btns">${btn("spu-audit", SP("audit", "Audit log"), `data-v="${esc(wsId)}"`)}</div>`;
-        if (V.audit && V.audit.ws === wsId) h += `<ol class="spu-audit">${V.audit.list.slice(-50).reverse().map(a => `<li><span class="mono">${esc(String(a.t || "").replace("T", " ").slice(0, 16))}</span> ${esc(a.event)}${a.member ? " · " + esc(X.memberName(a.member) || a.member) : ""}${a.role ? " · " + esc(roleName(a.role)) : ""}${a.by ? " · " + esc(SP("by", "by {name}", { name: X.memberName(a.by) || a.by })) : ""}</li>`).join("")}</ol>`;
+        if (V.audit && V.audit.ws === wsId) h += `<ol class="spu-audit">${V.audit.list.slice(-50).reverse().map(a => `<li><span class="mono">${esc(String(a.t || "").replace("T", " ").slice(0, 16))}</span> ${esc(a.event)}${a.member ? " · " + esc(who(a.member)) : ""}${a.role ? " · " + esc(roleName(a.role)) : ""}${a.by ? " · " + esc(SP("by", "by {name}", { name: who(a.by) })) : ""}</li>`).join("")}</ol>`;
       }
       if (role === "owner") {
         const others = members.filter(m => m.id !== me);
@@ -136,13 +136,17 @@
     if (V.confirm !== "transfer") { V.confirm = "transfer"; redraw(); return; }
     V.confirm = null; act(() => X.api(V.ws, "POST", P("/transfer"), { to: f.to.value }), SP("transferred", "Ownership transferred."));
   };
-  ACT["spu-audit"] = (el, e, c) => act(async () => { const r = await X.api(c.v, "GET", P("/audit")); V.audit = { ws: c.v, list: Array.isArray(r && r.audit) ? r.audit : [] }; });
+  ACT["spu-audit"] = (el, e, c) => act(async () => { const r = await X.api(c.v, "GET", P("/audit")); V.audit = { ws: c.v, list: Array.isArray(r && r.audit) ? r.audit : [], names: r && r.names && typeof r.names === "object" ? r.names : {} }; });
+  /** A member id in the audit log → a name: current members, then the names the log came with (removed and pending members,
+      round-3 audit fix), else "Former member". */
+  function who(id) { const n = X.memberName(id); if (n) return n; const m = V.audit && V.audit.names && Object.prototype.hasOwnProperty.call(V.audit.names, id) ? V.audit.names[id] : ""; return typeof m === "string" && m ? m.slice(0, 80) : SP("former", "Former member"); }
   ACT["spu-forget"] = (el, e, c) => { if (V.confirm !== "forget") { V.confirm = "forget"; V.msg = SP("forgetQ", "This deletes the space's items on this device. Click again to confirm."); redraw(); return; } V.confirm = null; X.forget(c.v, { removeData: true }).then(() => { V.ws = null; V.msg = ""; redraw(); }); };
 
   addStyle(`.spu h3{margin:16px 0 6px;font-size:14px}.spu-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}
 .spu-table{width:100%;border-collapse:collapse}.spu-table td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 .spu-inv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end}.spu-link{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.spu-link input{flex:1;min-width:200px}
 .spu-msg{margin:10px 0;color:var(--warn)}.spu-dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px}.spu-dl dt{color:var(--muted)}.spu-dl dd{margin:0;word-break:break-all}
-.spu-audit{font-size:12px;max-height:240px;overflow:auto;padding-left:18px}`);
+.spu-audit{font-size:12px;max-height:240px;overflow:auto;padding-left:18px}
+.spu :is(.btn,.ctl):disabled{opacity:.5;cursor:not-allowed;filter:saturate(.4)}`);
   X.registerUI({ open, joinFlow, view: V });
 })();

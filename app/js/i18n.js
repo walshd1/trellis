@@ -7213,6 +7213,7 @@ const I18n = (() => {
     "sp.you": "You",
     "sp.uiFail": "The shared-space screens could not load.",
     "sp.title": "Shared spaces (Labs)",
+    "sp.former": "Former member",
     "sp.synced": "Shared spaces synced.",
     "sp.err": "last sync failed",
     "sp.manage": "Manage",

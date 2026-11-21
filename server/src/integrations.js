@@ -36,16 +36,18 @@ const FOLLOW_EVENTS = ["state", "prop", "comment", "mention", "assign"];
 /** Which notification event an activity entry is (the app's Settings → Notifications switches). */
 const eventOf = field => (field === "state" || field === "status" ? "state" : field === "assignee" || field === "assignees" ? "assign" : field === "comment" || field === "comments" ? "comment" : field === "mention" ? "mention" : "prop");
 /** Changes to followed (subscribed) items since `since`, by item: [{t, changes: [{field, to}]}] for the chosen events. */
-function followChanges(snapshot, since, events) {
+/** Changes to followed items since `since`, by event. Your own edits (activity `by: "you"`, written by your devices) are left
+    out unless includeOwn (email.followMine): the mail is about what others changed (round-3 audit fix, FULL-PLANE bug 7). */
+function followChanges(snapshot, since, events, includeOwn = false) {
   const out = [];
   for (const t of Object.values((snapshot && snapshot.tasks) || {})) {
     if (!t || !t.subscribed || t.deletedAt) continue;
-    const ch = (Array.isArray(t.activity) ? t.activity : []).filter(a => a && a.at > since && events.includes(eventOf(a.field)));
+    const ch = (Array.isArray(t.activity) ? t.activity : []).filter(a => a && a.at > since && events.includes(eventOf(a.field)) && (includeOwn || a.by !== "you"));
     if (ch.length) out.push({ t, changes: ch.slice(-8) });
   }
   return out.sort((a, b) => b.changes[b.changes.length - 1].at - a.changes[a.changes.length - 1].at);
 }
-const DEFAULT = () => ({ email: { to: "", reminders: false, digest: false, digestTime: "08:00", lastDigest: null, sent: {}, follow: false, followEvents: FOLLOW_EVENTS.slice(), lastFollow: 0 }, sources: [], sourcesAuto: 0, lastSourceSync: null, lastSourceResult: null });
+const DEFAULT = () => ({ email: { to: "", reminders: false, digest: false, digestTime: "08:00", lastDigest: null, sent: {}, follow: false, followEvents: FOLLOW_EVENTS.slice(), followMine: false, lastFollow: 0 }, sources: [], sourcesAuto: 0, lastSourceSync: null, lastSourceResult: null });
 
 /** Reminder moments of a task: [{key, at:"YYYY-MM-DDTHH:MM"}] (absolute reminders, and relative ones on a timed anchor). */
 function reminderTimes(t) {
@@ -131,7 +133,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   function view(c) {
     return {
       smtpConfigured: !!(smtp && smtp.host),
-      email: { to: c.email.to, reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null, follow: !!c.email.follow, followEvents: Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS.slice(), lastFollow: c.email.lastFollow || 0 },
+      email: { to: c.email.to, reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null, follow: !!c.email.follow, followEvents: Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS.slice(), followMine: !!c.email.followMine, lastFollow: c.email.lastFollow || 0 },
       sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, user: s.user || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, hasToken: !!(s.token || s.refreshToken), lastSync: s.lastSync || null, lastError: s.lastError || null })),
       sourcesAuto: c.sourcesAuto || 0, lastSourceSync: c.lastSourceSync || null, lastSourceResult: c.lastSourceResult || null, sourceTypes: SOURCE_TYPES, sourcesAvailable: !!GX,
     };
@@ -145,6 +147,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
       if ("digest" in e) c.email.digest = !!e.digest;
       if ("digestTime" in e) { if (!TIME_RE.test(String(e.digestTime))) throw new HttpError(400, "email.digestTime must be HH:MM"); c.email.digestTime = e.digestTime; }
       if ("follow" in e) { const on = !!e.follow; if (on && !c.email.follow) c.email.lastFollow = clock().getTime(); c.email.follow = on; } // news from now on, not the history
+      if ("followMine" in e) c.email.followMine = !!e.followMine;
       if ("followEvents" in e) { if (!Array.isArray(e.followEvents) || e.followEvents.some(x => !FOLLOW_EVENTS.includes(x))) throw new HttpError(400, `followEvents must list ${FOLLOW_EVENTS.join(", ")}`); c.email.followEvents = [...new Set(e.followEvents)]; }
       if ((c.email.reminders || c.email.digest || c.email.follow) && !c.email.to) throw new HttpError(400, "set email.to before turning on e-mail");
     }
@@ -211,7 +214,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   async function sendFollow(ns, c, now) {
     const since = c.email.lastFollow || now.getTime(); const events = Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS;
     const { snapshot } = await service.getPlain(ns);
-    const list = followChanges(snapshot, since, events);
+    const list = followChanges(snapshot, since, events, !!c.email.followMine);
     if (list.length) {
       const subject = list.length === 1 ? `Trellis: ${list[0].t.title} changed` : `Trellis: ${list.length} items you follow changed`;
       const text = list.map(({ t, changes }) => `${t.title}\n` + changes.map(a => `    ${a.field}${a.to != null && typeof a.to !== "object" ? ": " + String(a.to).slice(0, 120) : ""}`).join("\n")).join("\n\n")

@@ -358,6 +358,10 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
       const pids = new Set(projects.map(p => p.id));
       allRecords("tasks").forEach(t => { if (pids.has(t.projectId) || (kind === "area" && t.areaId === id && !t.projectId)) tasks.push(t); });
     }
+    // a move into or out of a shared space is refused before anything changes (js/spaces.js would put the workspace back
+    // record by record, after tasks had already lost their project here): one notice, and no "Moved" toast (round-3 fix)
+    const SPX = typeof TrellisSpaces === "object" ? TrellisSpaces : null;
+    if (SPX && SPX.isSpaceWs && tasks.concat(projects).some(r => wsOf(r) !== target && (SPX.isSpaceWs(wsOf(r)) || SPX.isSpaceWs(target)))) { toast(LX("sp.noMove", "Items can't move into or out of a shared space. Copy them instead.")); rerender(); return 0; }
     if (kind === "area") { const a = Array.from(S.settings.areas || []).find(x => x.id === id); if (a) { set(a); a.updatedAt = Date.now(); } }
     const areaOk = aid => { if (!aid) return true; const a = Array.from(S.settings.areas || []).find(x => x.id === aid); return a && wsOf(a) === target; };
     projects.forEach(p => { set(p); if (!areaOk(p.areaId)) p.areaId = null; saveProject(p); });
@@ -396,7 +400,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     toast(IT("wsDeleted", "Deleted the workspace. Its items moved to {name}.", { name: wsName(DEF) }));
   };
   ACT["ox-move-ws"] = el => {
-    const n = moveToWs(el.dataset.kind, el.dataset.id, el.value);
+    const n = moveToWs(el.dataset.kind, el.dataset.id, el.value); if (!n) return;
     if (el.dataset.kind === "project" && curRoute() === "project-" + el.dataset.id && el.value !== activeWs()) go(S.settings.homeRoute || "focus");
     if (el.dataset.kind === "task" && S.openId === el.dataset.id && el.value !== activeWs() && typeof closeDrawer === "function") closeDrawer();
     toast(IT("wsMoved", "Moved {count} items to {name}", { count: n, name: wsName(el.value) })); };

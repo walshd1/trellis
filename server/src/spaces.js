@@ -210,7 +210,9 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (r.status === "pending") return { id: sp.id, name: sp.name, myId: auth.memberId, myRole: null, status: "pending", requestedRole: r.m.role };
     // nodes: each member's HLC node ids in the space, so devices can map a clock's node to who wrote it ("edited by")
     const list = Object.entries(sp.members).filter(([, m]) => !m.removedAt).map(([id, m]) => ({ id, name: m.name, role: m.role, addedAt: m.addedAt, nodes: (m.nodes || []).slice(0, MAX_NODES) }));
-    const out = { id: sp.id, name: sp.name, e2e: !!sp.e2e, createdAt: sp.createdAt, keyEpoch: sp.keyEpoch || 0, myId: auth.memberId, myRole: r.m.role, status: "active", settingsAllow: sp.settingsAllow, members: list };
+    // former: removed members' names (kept in space.json with removedAt), so their items and audit entries show a name
+    const former = Object.entries(sp.members).filter(([, m]) => m.removedAt).slice(-200).map(([id, m]) => ({ id, name: m.name, removedAt: m.removedAt }));
+    const out = { id: sp.id, name: sp.name, e2e: !!sp.e2e, createdAt: sp.createdAt, keyEpoch: sp.keyEpoch || 0, myId: auth.memberId, myRole: r.m.role, status: "active", settingsAllow: sp.settingsAllow, members: list, former };
     if (A.rankOf(r.m.role) >= A.RANK.admin) out.pending = Object.entries(sp.pending).map(([id, p]) => ({ id, name: p.name, role: p.role, requestedAt: p.requestedAt }));
     return out;
   }
@@ -376,6 +378,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       const r = await addMember(sid, Object.assign({ name, role: c.inv.role, node: body.node, addedBy: c.inv.createdBy, status: c.inv.mode === "link" ? "active" : "pending", inviteId: c.inv.id, event: "join" }, keys, {
         check: s => { const cc = check(s); if (!cc.inv) throw Object.assign(new HttpError(cc.status, cc.msg || "this invite is not valid", { code: cc.code || "invite_invalid" }), { joinFail: true }); cc.inv.uses++; used = cc.inv; },
       }));
+      if (live) live.memberEvent(sid ? spaceNs(sid) : null, r.memberId, r.status === "active" ? "join" : "request"); // members read the roster again at once (names of new members)
       return send(res, 201, Object.assign({ spaceId: sid, name: sp.name, memberId: r.memberId, token: r.token, role: r.role, status: r.status }, r.status === "active" && used && used.keyWrap ? { keyWrap: used.keyWrap } : {}));
     } catch (e) { if (e.joinFail) return fail(e.status, e.message, e.extra && e.extra.code); throw e; }
   }
@@ -552,7 +555,11 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (sub[0] === "members" && sub.length === 2 && M === "POST") return memberPost(req, res, auth, sub[1], readJson, send);
     if (sub[0] === "members" && sub.length === 2 && M === "DELETE") return memberDelete(res, auth, sub[1], send);
     if (sub[0] === "transfer" && sub.length === 1 && M === "POST") return transfer(req, res, auth, readJson, send);
-    if (sub[0] === "audit" && sub.length === 1) return send(res, 200, { audit: sp.audit }, { "Cache-Control": "no-store" });
+    if (sub[0] === "audit" && sub.length === 1) {
+      // names of everyone the log names: current, pending and removed members (round-3 audit fix: removed members showed as ids)
+      const names = {}; for (const k of ["members", "pending"]) for (const [id, m] of Object.entries(sp[k] || {})) if (m && typeof m.name === "string") names[id] = m.name;
+      return send(res, 200, { audit: sp.audit, names }, { "Cache-Control": "no-store" });
+    }
     if (sub[0] === "comments" && sub.length === 1 && M === "POST") return comments(req, res, auth, readJson, send);
     throw new HttpError(404, "not found");
   }

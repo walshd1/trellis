@@ -196,7 +196,8 @@ const TrellisSpaces = (() => {
     catch (e) { if (e.status === 404) patchSpace(wsId, { status: e.body && e.body.code ? s.status : "unavailable" }); throw e; }
     const members = Array.isArray(v.members) ? v.members.slice(0, 500).map(x => ({ id: String(x.id || ""), name: String(x.name || "").slice(0, 80), role: String(x.role || ""), nodes: Array.isArray(x.nodes) ? x.nodes.filter(n => typeof n === "string").slice(0, 8) : [] })) : [];
     const was = s.status;
-    const out = patchSpace(wsId, { name: String(v.name || s.name || "").slice(0, 100), role: v.status === "pending" ? null : v.myRole, status: v.status === "pending" ? "pending" : "active", members, pending: Array.isArray(v.pending) ? v.pending.slice(0, 200) : undefined, settingsAllow: v.settingsAllow, checkedAt: Date.now() });
+    const former = Array.isArray(v.former) ? v.former.slice(0, 200).map(x => ({ id: String((x && x.id) || ""), name: String((x && x.name) || "").slice(0, 80) })).filter(x => /^m[0-9a-f]{16}$/.test(x.id)) : [];
+    const out = patchSpace(wsId, { name: String(v.name || s.name || "").slice(0, 100), role: v.status === "pending" ? null : v.myRole, status: v.status === "pending" ? "pending" : "active", members, former, pending: Array.isArray(v.pending) ? v.pending.slice(0, 200) : undefined, settingsAllow: v.settingsAllow, checkedAt: Date.now() });
     if (v.name && v.name !== s.name) ensureEntry(wsId, v.name, s.host, s.spaceId);
     if (was === "pending" && out.status === "active") { toastOnce(SP("approved", "You were let into {name}.", { name: out.name })); sync(wsId).catch(() => {}); }
     rerender();
@@ -483,12 +484,15 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     if (out.settings && Array.isArray(out.settings.areas)) out.settings = Object.assign({}, out.settings, { areas: out.settings.areas.filter(keep) });
     return out;
   }
-  /** A member id → its name in a space this device belongs to ("you" for this device's own member). */
+  /** A member id → its name in a space this device belongs to ("you" for this device's own member; a removed member keeps
+      the name the space knew: the server lists them as `former`). */
   function memberName(id) {
     if (typeof id !== "string" || !/^m[0-9a-f]{16}$/.test(id)) return null;
     for (const s of list()) { if (s.memberId === id) return SP("you", "You"); const m = (s.members || []).find(x => x.id === id); if (m) return m.name || null; }
-    // someone who joined since the list was read: read it again (at most every 30 s per space)
-    list().forEach(s => { if (s.status === "active" && (!s.checkedAt || Date.now() - s.checkedAt > 30000) && !T.timers.get("names:" + s.wsId)) T.timers.set("names:" + s.wsId, setTimeout(() => { T.timers.delete("names:" + s.wsId); refresh(s.wsId).catch(() => {}); }, 0)); });
+    for (const s of list()) { const m = (s.former || []).find(x => x.id === id); if (m && m.name) return m.name; }
+    // someone who joined since the list was read: read it again at once (at most every 3 s per space; the live channel's
+    // "member" event also reads it the moment someone joins, round-3 audit fix)
+    list().forEach(s => { if (s.status === "active" && (!s.checkedAt || Date.now() - s.checkedAt > (T.test.namesMs ?? 3000)) && !T.timers.get("names:" + s.wsId)) T.timers.set("names:" + s.wsId, setTimeout(() => { T.timers.delete("names:" + s.wsId); refresh(s.wsId).catch(() => {}); }, 0)); });
     return null;
   }
   /** The member that wrote a record's newest clock (its node → the member that registered it), or null. */

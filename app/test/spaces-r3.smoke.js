@@ -11,6 +11,10 @@
    R3S-04 (Plane bug 4, AFFiNE B3) a commenter clicks into the work item's comment box with the mouse and posts a comment
           that reaches the owner; in a page, a mouse double-click selects a word (read-only blocks edits, not selection) and
           typing changes nothing.
+   R3S-05 (Plane bugs 5, 6; Anytype B8, B10; AFFiNE B7) a refused move into a space shows only the refusal, and the task
+          keeps its project; a new member's name shows within seconds (the live "member" event, and an unknown member id
+          reads the roster again at once); the audit log names a removed member; without a sync server the disabled Create
+          button looks disabled.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/spaces-r3.smoke.js   (ONLY=R3S-01,… runs some) */
 "use strict";
 const { chromium } = require("playwright");
@@ -213,6 +217,48 @@ async function twoEditors({ ok, A, B, pg, sync }) {
     await D.p.keyboard.type("XYZ"); await D.p.keyboard.press("Enter"); await D.p.keyboard.press("Backspace"); await D.p.waitForTimeout(500);
     const after = await D.ev(([sel, pid]) => ({ dom: document.querySelector(sel).innerText.trim(), body: (W9P.flush(), AFP.get(pid).body) }), [sel, ids.p]);
     ok(after.dom === "The quick brown fox" && after.body === "The quick brown fox", "typing in the page changes nothing: " + JSON.stringify(after));
+  });
+
+  await T("R3S-05", async ({ h, ok, dev }) => {
+    const A = await dev("Alice", TOKEN_A, { live: true }), B = await dev("Bob", TOKEN_B);
+    // a personal task in a personal project; the drawer's Workspace picker offers the space
+    const tid = await A.ev(() => { const p = createProject({ name: "Home" }); const t = createTask({ title: "Paint the fence", status: "next", projectId: p.id }); saveTask(t); return t.id; });
+    const ws = await ownerWithSpace(A, "Builders");
+    await A.ev(() => OrgWs.switchTo("default"));
+    await A.ev(() => { window.__toasts = []; const t0 = toast; toast = function (m) { window.__toasts.push(String(m)); return t0.apply(this, arguments); }; }); // eslint-disable-line no-global-assign
+    await A.ev(id => openDrawer(id), tid);
+    await A.p.waitForSelector('#drawer select[data-act-change="ox-move-ws"]', { timeout: 10000 });
+    await A.p.selectOption('#drawer select[data-act-change="ox-move-ws"]', ws);
+    await A.p.waitForTimeout(400);
+    const t = await A.ev(id => ({ toasts: window.__toasts, ws: Store.get("tasks", id).workspaceId || "default", proj: !!Store.get("tasks", id).projectId }), tid);
+    ok(t.toasts.some(m => /can't move into or out of a shared space/.test(m)) && !t.toasts.some(m => /^Moved /.test(m)), "only the refusal is shown: " + JSON.stringify(t.toasts));
+    ok(t.ws === "default" && t.proj, "the task stays in Personal with its project: " + JSON.stringify(t));
+    // a new member's name, promptly
+    await A.ev(() => closeDrawer());
+    await A.ev(ws => OrgWs.switchTo(ws), ws);
+    await A.ev(ws => TrellisSpaces.refresh(ws), ws); // the roster was just read: before the fix an unknown id waited up to 30 s
+    await joinWith(B, await inviteLink(A, ws, "editor", "link"), ws);
+    const by = await B.ev(ws => TrellisSpaces.get(ws).memberId, ws);
+    let name = null; const t0 = Date.now();
+    for (let i = 0; i < 60 && name !== "Bob"; i++) { name = await A.ev(id => TrellisSpaces.memberName(id), by); if (name !== "Bob") await A.p.waitForTimeout(100); }
+    ok(name === "Bob", "the new member's name shows within seconds: " + JSON.stringify(name) + " after " + (Date.now() - t0) + " ms");
+    // the owner removes Bob: the audit log names him
+    const bobId = by;
+    await api(h, "DELETE", `/v1/spaces/${ws.slice(2)}/members/${bobId}`, await tokenOf(A, ws));
+    await A.ev(ws => TrellisSpaces.refresh(ws), ws);
+    ok((await A.ev(id => TrellisSpaces.memberName(id), bobId)) === "Bob", "a removed member keeps his name for his items");
+    await A.ev(ws => TrellisSpaces.loadUI().then(U => U.open(ws)), ws);
+    await A.p.waitForSelector('[data-act="spu-audit"]', { timeout: 10000 }); await A.p.click('[data-act="spu-audit"]');
+    await A.p.waitForSelector(".spu-audit li", { timeout: 10000 });
+    const log = await A.ev(() => [...document.querySelectorAll(".spu-audit li")].map(l => l.textContent));
+    ok(log.some(l => /member\.remove · Bob/.test(l)) && !log.some(l => /m[0-9a-f]{16}/.test(l)), "the audit log names the removed member: " + JSON.stringify(log.slice(0, 4)));
+    await A.ev(() => closeModal());
+    // no sync server: the disabled Create button looks disabled
+    await B.ev(() => { TrellisStorage.meta.set("w5dServer", {}); });
+    await B.ev(() => TrellisSpaces.loadUI().then(U => U.open(null)));
+    await B.p.waitForSelector('form[data-form="spu-create"] button', { timeout: 10000 });
+    const btn = await B.ev(() => { const b = document.querySelector('form[data-form="spu-create"] button'); const cs = getComputedStyle(b); return { disabled: b.disabled, opacity: +cs.opacity, cursor: cs.cursor }; });
+    ok(btn.disabled && btn.opacity <= 0.6 && btn.cursor === "not-allowed", "the disabled Create button looks disabled: " + JSON.stringify(btn));
   });
 
   await browser.close();

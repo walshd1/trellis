@@ -4,7 +4,7 @@
    SM-03 the brute-force limiter on joins (per IP, per space); SM-04 roles: admins cannot grant admin, nobody changes their
    own role; SM-05 removal takes effect at once (an in-flight delta gets 403, the token goes, node keys and known nodes are
    dropped, the node stays reserved); SM-06 a demotion refuses an in-flight push; SM-07 leaving; SM-08 transfer;
-   SM-09 PATCH and the audit log. */
+   SM-09 PATCH and the audit log; SM-10 removed members keep their names (audit names, former members; round-3 audit fix). */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -216,5 +216,21 @@ describe("shared spaces: membership (S2)", () => {
     const global = fs.readFileSync(path.join(h.dataDir, "_audit.log"), "utf8");
     for (const ev of ["space.invite.create", "space.join", "space.member.role", "space.member.remove", "space.transfer"]) assert.match(global, new RegExp(`"event":"${ev.replace(/\./g, "\\.")}"`), ev);
     assert.ok(!global.includes(inv.json.secret) && !global.includes(j.json.token), "no invite secret or token in the audit log");
+  });
+
+  /* SM-10 (round-3 audit fix: Plane bug 6, Anytype B8, AFFiNE B7) a removed member keeps a name: the audit log comes with the
+     names of everyone it names (removed members included), the space view lists removed members as `former`. Failed before. */
+  test("SM-10 removed members keep their names: audit names and former members", async () => {
+    const s = await h.mkSpace("Names");
+    const inv = await invite(s.token, s.spaceId, { role: "editor", mode: "link" });
+    const j = await join(s.spaceId, inv.json.secret, { name: "Bea" });
+    await h.api("DELETE", `/v1/spaces/${s.spaceId}/members/${j.json.memberId}`, { token: s.token });
+    const a = await h.api("GET", `/v1/spaces/${s.spaceId}/audit`, { token: s.token });
+    assert.ok(a.json.audit.some(e => e.event === "member.remove" && e.member === j.json.memberId));
+    assert.equal(a.json.names[j.json.memberId], "Bea", "the removed member's name comes with the log");
+    assert.equal(a.json.names[s.memberId], "Olive");
+    const v = await view(s.token, s.spaceId);
+    assert.ok(!v.json.members.some(m => m.id === j.json.memberId), "not a current member");
+    assert.deepEqual(v.json.former.map(m => [m.id, m.name]), [[j.json.memberId, "Bea"]], "listed as a former member with the name");
   });
 });

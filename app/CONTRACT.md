@@ -956,6 +956,11 @@ described after the server's.
   `workspaceId` is a space's ("sp…", the app sends the record's workspace) or when its `ref` names a page or project that
   a space on this server holds and the caller's own library does not (round-3 audit fix; a member can still retype space
   text into a personal page: no server can tell copied text apart).
+- **Names of members** (round-3 audit fix): `GET /v1/spaces/:id` lists removed members as `former: [{id, name, removedAt}]`
+  (space.json keeps them with `removedAt`) and `GET /v1/spaces/:id/audit` returns `names: {memberId: name}` for current,
+  pending and removed members, so items and audit entries of a removed member show a name ("Former member" when none is
+  known). A join (active or pending) sends the live channel's `member` event, and `TrellisSpaces.memberName` reads the roster
+  again at once for an id it does not know (at most every 3 s per space).
 - **Workspace of a space** (server side of S3): every record the server merges or writes into a space's namespace (delta
   pushes, `PUT /v1/data`, REST, capture) gets `workspaceId = "sp" + spaceId` (src/service.js `nsWorkspace` / `claim`), so
   records created over REST or pushed with another workspace are the space's like the rest, and members' copies (which take
@@ -1852,6 +1857,7 @@ server/test/prsync.test.js (PRS-xx).
 - Server: `POST /v1/integrations/prs {provider, repo, base?, token, since?}` → `{items, pages, truncated}` through the SSRF-safe fetcher
   (private hosts only via TRELLIS_SYNC_SOURCE_ALLOW_HOSTS), up to 10 pages of 100; the token is used once and never stored or
   returned. Integrations e-mail gains `follow`, `followEvents` (state, prop, comment, mention, assign) and `lastFollow`: changes to
-  subscribed tasks (their activity) e-mailed at most every 15 minutes. Form answers of a `form:<projectId>` publication join that project.
+  subscribed tasks (their activity) e-mailed at most every 15 minutes; your own edits (activity `by: "you"`) are left out unless
+  `followMine` is true (round-3 audit fix). Form answers of a `form:<projectId>` publication join that project.
 - Hooks: `ProjectUI.HEAD_EXTRAS` (project page header), `Plane.statusBadge(o)` / `Plane.updatesHTML(kind, o)`, `Plane.cancelKeep(id)`,
   `AFDB.requiredMissing(task)`, `PLI.viaServer`, `IOXUI.deliver`, `Edgeless._.svgOf(pid, o)`, `ProjectUI.fCompile`.

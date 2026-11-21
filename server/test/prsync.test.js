@@ -3,7 +3,8 @@
    PRS-01 POST /v1/integrations/prs pages past 100 through the SSRF-safe fetcher (a local fake GitHub, allow-listed), the token is
           passed on and never returned; private hosts that are not allow-listed are refused; bad input is refused.
    PRS-02 follow e-mails (src/integrations.js): changes to subscribed items since the last mail, by event, and the
-          settings switches. */
+          settings switches.
+   PRS-03 the follow e-mail leaves out your own edits unless email.followMine (round-3 audit fix). */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
@@ -53,6 +54,22 @@ describe("PRS-02 follow e-mails", () => {
     assert.deepEqual(followChanges(snap, 200, ["state", "prop", "assign"]).map(x => x.t.id), ["c", "a"]);
     assert.deepEqual(followChanges(snap, 200, ["state"]).map(x => x.t.id), []);
     assert.deepEqual(followChanges(snap, 0, ["state"]).map(x => [x.t.id, x.changes.length]), [["a", 1]]);
+  });
+  /* PRS-03 (round-3 audit fix, FULL-PLANE bug 7) the follow e-mail leaves out your own edits (activity by "you", made on
+     your devices) unless email.followMine is on. Failed before the fix. */
+  test("PRS-03 your own edits are not mailed unless followMine", async () => {
+    const snap = { tasks: {
+      a: { id: "a", title: "Cache layer", subscribed: true, activity: [{ at: 300, field: "status", to: "done", by: "you" }] },
+      b: { id: "b", title: "Login", subscribed: true, activity: [{ at: 300, field: "status", to: "done", by: "you" }, { at: 310, field: "status", to: "next", by: "api" }] },
+    } };
+    assert.deepEqual(followChanges(snap, 200, ["state"]).map(x => [x.t.id, x.changes.length]), [["b", 1]], "only the change made by someone else");
+    assert.deepEqual(followChanges(snap, 200, ["state"], true).map(x => x.t.id).sort(), ["a", "b"], "followMine: your own edits too");
+    const h = await startApp({});
+    try {
+      const r = await h.api("PATCH", "/v1/integrations", { body: { email: { to: "me@example.org", followMine: true } } });
+      assert.equal(r.status, 200, r.text); assert.equal(r.json.email.followMine, true);
+      assert.equal((await h.api("GET", "/v1/integrations")).json.email.followMine, true);
+    } finally { await h.close(); }
   });
   test("the settings switches: e-mail needs an address; followEvents is checked", async () => {
     const h = await startApp({});
