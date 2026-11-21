@@ -458,18 +458,18 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
         m.depends.forEach(u => { const b = idOfUuid(u); if (b && b !== id && !(t.relations || []).some(r => r.kind === "blocked" && r.taskId === b)) relateTasks(id, b, "blocked"); });
         const p = S.projects[t.projectId];
         if (p && Object.keys(m.uda).length) {
-          const cf = Object.assign({}, t.cf || {});
+          const cf = Object.assign({}, t.cf || {}); let grew = false; // the project is saved only when it gets a new property or option
           Object.keys(m.uda).forEach(name => {
             const def = plan.twFields.find(f => f.name === name) || { type: "text", options: [] };
-            p.fields = (p.fields || []).slice(); let f = p.fields.find(x => String(x.name).toLowerCase() === name.toLowerCase());
-            if (!f) { f = { id: newId(), name, type: def.type, icon: "" }; if (def.type === "select") f.options = []; if (def.type === "number") f.format = { style: "plain", decimals: "" }; p.fields.push(f); }
+            let f = (p.fields || []).find(x => String(x.name).toLowerCase() === name.toLowerCase());
+            if (!f) { f = { id: newId(), name, type: def.type, icon: "" }; if (def.type === "select") f.options = []; if (def.type === "number") f.format = { style: "plain", decimals: "" }; p.fields = (p.fields || []).concat([f]); grew = true; }
             const v = m.uda[name];
-            if (f.type === "select") { f.options = (f.options || []).slice(); let o = f.options.find(x => x.name === String(v)); if (!o) { o = { id: newId(), name: String(v), color: "" }; f.options.push(o); } cf[f.id] = o.id; }
+            if (f.type === "select") { let o = (f.options || []).find(x => x.name === String(v)); if (!o) { o = { id: newId(), name: String(v), color: "" }; f.options = (f.options || []).concat([o]); grew = true; } cf[f.id] = o.id; }
             else if (f.type === "number") cf[f.id] = +v;
             else if (f.type === "date") { const ms = TWA.parseDate(v); cf[f.id] = ms == null ? String(v) : TWA.local(ms); }
             else cf[f.id] = String(v);
           });
-          saveProject(p); t.cf = cf;
+          if (grew) saveProject(p); t.cf = cf;
         }
         t.ext = Object.assign({}, t.ext, { importedAt: Date.now() }); saveTask(t);
       });

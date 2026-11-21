@@ -51,9 +51,10 @@ const runImport = async (p, ev, json, o = {}) => {
     window.__big = { lt, prog, po, mo, t0: performance.now() };
   }, o.cancelAt || 0);
   await p.click('#modalWrap [data-act="io-apply"]');
+  await ev(async () => { if (IOXUI.lastRun) await IOXUI.lastRun; window.__big.t1 = performance.now(); }); // the import's end (old code: synchronous)
   await p.waitForFunction(() => !IOXUI.abort && !document.getElementById("io-prog"), null, { timeout: 120000 });
   await p.waitForTimeout(300); // long tasks are reported after they end
-  return ev(preview => { const b = window.__big; b.po.disconnect(); b.mo.disconnect(); return { ms: Math.round(performance.now() - b.t0), maxBlock: Math.max(0, ...b.lt), blocks: b.lt.length, prog: b.prog, title: (document.querySelector("#modalWrap h2") || {}).textContent || "", preview }; }, preview);
+  return ev(preview => { const b = window.__big; b.po.disconnect(); b.mo.disconnect(); return { ms: Math.round((b.t1 || performance.now()) - b.t0), maxBlock: Math.max(0, ...b.lt), blocks: b.lt.length, prog: b.prog, title: (document.querySelector("#modalWrap h2") || {}).textContent || "", preview }; }, preview);
 };
 const bigCount = ev => ev(() => Object.values(S.tasks).filter(t => /^Big \d+$/.test(t.title) && !t.deletedAt).length);
 
@@ -77,6 +78,8 @@ const bigCount = ev => ev(() => Object.values(S.tasks).filter(t => /^Big \d+$/.t
     });
     ok(s.n === N && s.linked === N && s.sized === N && s.done === N / 10 && s.projects === 20, "every task, dependency, UDA value and project is there: " + JSON.stringify(s));
     ok(s.journal === 1 && s.label === `Imported ${N} tasks from Taskwarrior` && s.ops === N + 21, "the import is one undo-journal action: " + JSON.stringify({ journal: s.journal, label: s.label, ops: s.ops }));
+    const j = await ev(async () => { await new Promise(r => setTimeout(r, 500)); const raw = localStorage.getItem("trellis-twb-undo-v2:default") || ""; let v = null; try { v = JSON.parse(raw); } catch (e) { v = null; } return { bytes: raw.length, entries: v ? v.entries.length : 0 }; });
+    ok(j.entries === 1 && j.bytes < 1500000, "the journal action is small enough to be stored: " + JSON.stringify(j));
     await ev(() => closeModal());
     const u = await ev(async () => {
       const lt = []; const po = new PerformanceObserver(l => l.getEntries().forEach(e => lt.push(Math.round(e.duration)))); po.observe({ entryTypes: ["longtask"] });

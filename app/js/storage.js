@@ -224,7 +224,7 @@ const TrellisStorage = (() => {
         const ops = queue.splice(0, queue.length);
         await new Promise((res, rej) => {
           const tx = d.transaction(["tasks", "projects", "pages", "kv", "oplog"], "readwrite");
-          ops.forEach(([store, kind, v, key]) => { if (kind === "noop") return; const os = tx.objectStore(store); if (kind === "put") os.put(v, key); else if (kind === "clear") os.clear(); else os.delete(key); });
+          const oss = {}; ops.forEach(([store, kind, v, key]) => { if (kind === "noop") return; const os = oss[store] || (oss[store] = tx.objectStore(store)); if (kind === "put") os.put(v, key); else if (kind === "clear") os.clear(); else os.delete(key); });
           tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
         }).catch(e => { if (opts.onWriteError) opts.onWriteError(e); });
       }
