@@ -18,6 +18,7 @@
 const IOX = (() => {
   const IMP = typeof Importers !== "undefined" ? Importers : (typeof require === "function" ? require("./importers.js") : null);
   const REC = () => (typeof Recur !== "undefined" ? Recur : (typeof require === "function" ? require("./recur.js") : null));
+  const TWQ = () => { try { return TWA; } catch (e) { try { return require("./taskwarrior-a.js"); } catch (e2) { return null; } } }; // loads after this file
   const pad2 = n => String(n).padStart(2, "0");
   const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   const fmt = (d, withTime) => ymd(d) + (withTime ? `T${pad2(d.getHours())}:${pad2(d.getMinutes())}` : "");
@@ -633,10 +634,11 @@ const IOX = (() => {
   /* ================================================================ detection */
   function detectJSON(d) {
     if (!d || typeof d !== "object") return null;
-    if (Array.isArray(d)) { if (d.length && d[0] && "title" in d[0] && ("tasks" in d[0]) && ("identifier" in d[0] || "hex_color" in d[0] || "parent_project_id" in d[0] || "is_archived" in d[0])) return "vikunja"; if (d.length && d[0] && d[0].included) return "planka"; if (d.length && d[0] && d[0].displayName) return "mstodo"; return null; }
+    if (Array.isArray(d)) { if (d.length && d[0] && "title" in d[0] && ("tasks" in d[0]) && ("identifier" in d[0] || "hex_color" in d[0] || "parent_project_id" in d[0] || "is_archived" in d[0])) return "vikunja"; if (d.length && d[0] && d[0].included) return "planka"; if (d.length && d[0] && d[0].displayName) return "mstodo"; const tw = TWQ(); return tw && tw.isTw(d) ? "taskwarrior" : null; }
     if (d.included && (d.included.cards || d.included.lists)) return "planka";
     if (Array.isArray(d.cards) && Array.isArray(d.lists)) { if (d.cards.some(c => "_id" in c) || Array.isArray(d.swimlanes)) return "wekan"; if (d.cards.some(c => "idList" in c)) return "trello"; if (d.cards.some(c => "listId" in c)) return "planka"; }
     if (Array.isArray(d.value) || Array.isArray(d.lists) || (d.displayName && d.tasks)) return "mstodo";
+    const tw = TWQ(); if (tw && tw.isTw([d])) return "taskwarrior"; // `task export` (js/taskwarrior-a.js): an array or one task
     return null;
   }
 
@@ -769,7 +771,7 @@ if (typeof module !== "undefined") module.exports = IOX;
   const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
 
   /* ---------- importers: reading files ---------- */
-  const SRC = { vikunja: "Vikunja", trello: "Trello", mstodo: "Microsoft To Do", wekan: "WeKan", planka: "Planka", reminders: "Apple Reminders", taskpaper: "TaskPaper", obsidian: "Obsidian" };
+  const SRC = { vikunja: "Vikunja", trello: "Trello", mstodo: "Microsoft To Do", wekan: "WeKan", planka: "Planka", reminders: "Apple Reminders", taskpaper: "TaskPaper", obsidian: "Obsidian", taskwarrior: "Taskwarrior" };
   async function readFiles(el) {
     const out = []; const fs = [...(el.files || [])]; el.value = "";
     for (const f of fs) {
@@ -800,6 +802,8 @@ if (typeof module !== "undefined") module.exports = IOX;
       return IOX.remindersCSV(files[0].text, Object.assign({ name: files[0].name.replace(/\.csv$/i, "") }, o));
     }
     if (kind === "vikunja") { const r = files.some(f => f.zip) ? IOX.vikunja(files, o) : IOX.vikunja(files[0].text, o); return r; }
+    const twText = files.map(f => f.text).join("\n"); // Taskwarrior: a JSON array or one task per line (js/taskwarrior-a.js)
+    if (kind === "taskwarrior" || TWA.isTw(TWA.readExport(twText))) return TWA.toPlan(twText, { t: (k, fb, v) => IT("tw." + k, fb, v) });
     const f = files.find(x => /\.json$/i.test(x.name)) || files[0];
     let d; try { d = JSON.parse(f.text.replace(/^﻿/, "")); } catch (e) { return { error: IT("badJson", "The file is not valid JSON.") }; }
     const det = IOX.detectJSON(d); const use = det && det !== kind && ["trello", "wekan", "planka", "mstodo", "vikunja"].includes(det) ? det : kind;
@@ -877,6 +881,7 @@ if (typeof module !== "undefined") module.exports = IOX;
       const child = S.tasks[tId[pt.key]]; if ((child.relations || []).some(r => r.kind === "parenttask")) return;
       relateTasks(tId[pt.parentKey], tId[pt.key], "subtask");
     });
+    if (plan.afterApply) plan.afterApply(rec, tId); // importer-specific links (Taskwarrior depends, properties: js/taskwarrior-a.js)
     // Saved filters (Vikunja filters.json): added unless a filter with the same name exists.
     rec.filters = [];
     (plan.filters || []).forEach(x => { if ((S.settings.filters || []).some(f => sameName(f.name, x.name))) return; const f = { id: newId(), name: x.name, query: x.query }; if (x.favorite) f.favorite = true; S.settings.filters = (S.settings.filters || []).concat([f]); rec.filters.push(f.id); });
@@ -943,7 +948,7 @@ if (typeof module !== "undefined") module.exports = IOX;
     try { files = await readFiles(el); } catch (e) { W.pending = { kind, name: "", files: [], plan: { error: String((e && e.message) || e) } }; return preview(); }
     if (!files.length) return;
     const name = files[0].zip || (files.length > 1 ? IT("nFiles", "{n} files", { n: files.length }) : files[0].name);
-    W.pending = { kind, name, files, opts: {}, update: false };
+    W.pending = { kind, name, files, opts: {}, update: kind === "taskwarrior" }; // Taskwarrior: re-import updates by uuid
     W.pending.plan = parseKind(kind, files, W.pending.opts);
     preview();
   }
@@ -1120,6 +1125,7 @@ if (typeof module !== "undefined") module.exports = IOX;
       <div class="io-imp"><b>Planka</b><span class="muted">${esc(IT("pkHelp", "A board JSON file, or read the boards straight from your Planka server (the address and key are used once and not stored). Cards in closed lists are imported as completed; the trash list is skipped."))}</span><span class="hstack">${fileBtn("planka", IT("pkBtn", "Planka board (JSON)"), ".json,application/json")}</span>
         <details class="io-details"><summary>${esc(IT("pkServer", "Import from a Planka server"))}</summary><form class="io-grid" data-form="io-planka" autocomplete="off"><label class="io-field">${esc(IT("pkUrl", "Planka address"))}<input class="ctl" name="url" type="url" placeholder="https://planka.example.com"></label><label class="io-field">${esc(IT("pkKey", "API key"))}<input class="ctl" name="key" type="password"></label><label class="io-field">${esc(IT("pkUser", "or username"))}<input class="ctl" name="user"></label><label class="io-field">${esc(IT("pkPass", "and password"))}<input class="ctl" name="pass" type="password"></label><div><button class="btn sm" type="submit">${esc(IT("pkGo", "Read boards"))}</button></div></form></details></div>
       <div class="io-imp"><b>Apple Reminders</b><span class="muted">${esc(IT("arHelp", "An .ics file of a Reminders list (VTODO, for example from iCloud or a Reminders export app) or a Reminders CSV. Each list becomes a project; flags, priorities, alarms, repeats and subtasks come across."))}</span><span class="hstack">${fileBtn("reminders", IT("arBtn", "Reminders (.ics or CSV)"), ".ics,.csv,text/calendar,text/csv", "multiple")}</span></div>
+      <div class="io-imp"><b>Taskwarrior</b><span class="muted">${esc(IT("twHelp", "The output of task export (a JSON array, or one task per line). Projects, tags, dates, dependencies, annotations, repeats and UDAs come across; importing the file again updates tasks by UUID."))}</span><span class="hstack">${fileBtn("taskwarrior", IT("twBtn", "Taskwarrior export (JSON)"), ".json,.jsonl,.txt,application/json,text/plain")}</span></div>
       <div class="io-imp"><b>TaskPaper</b><span class="muted">${esc(IT("tpHelp", "Plain-text outlines from OmniFocus (File → Export → TaskPaper), TaskPaper or Taskmator: projects end with “:”, tasks start with “- ”, @due(), @defer(), @flagged and @tags() are read."))}</span><span class="hstack">${fileBtn("taskpaper", IT("tpBtn", "TaskPaper file"), ".taskpaper,.txt,.md,text/plain")}</span></div>
       <div class="io-imp"><b>Obsidian</b><span class="muted">${esc(IT("obHelp", "Pick your vault folder (or a ZIP of it). Markdown checkboxes with their #tags, Tasks-plugin dates and nesting, or TaskNotes files, become tasks with an Open in Obsidian link. Run it again later to pick up new tasks and completions."))}</span><span class="hstack">${fileBtn("obsidian", IT("obBtnDir", "Vault folder"), "", "webkitdirectory multiple")}${fileBtn("obsidian", IT("obBtnZip", "Vault ZIP or notes"), ".zip,.md,application/zip,text/markdown", "multiple")}</span></div>
     </div>

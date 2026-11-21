@@ -711,11 +711,11 @@ const { QuickAdd, Filter } = (() => {
   const WDL = `(?:${WD_ANY})s?(?:(?:\\s*,\\s*|\\s+and\\s+|\\s*&\\s*)(?:${WD_ANY})s?)*`;
   const OF_MONTH = "(?:\\s+of\\s+(?:the|each|every)\\s+month)?";
   const REP_SRC =
-    `(?:daily|weekly|monthly|yearly|annually|every!?\\s+(?:` +
+    `(?:daily|weekly|monthly|yearly|annually|annual|hourly|bi-?weekly|fortnightly|fortnight|quarterly|semi-?annual(?:ly)?|bi-?annual(?:ly)?|bi-?yearly|weekdays|every!?\\s+(?:` +
     `(?:the\\s+)?(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\\s+(?:${WD_ANY}|weekday|day)${OF_MONTH}` +
     `|(?:the\\s+)?\\d{1,2}${ORD}(?:\\s+day)?${OF_MONTH}` +
     `|(?:weekday|workday)s?|weekends?` +
-    `|(?:(?:${NUMW}|other)\\s+)?(?:hours?|hrs?|days?|weeks?|months?|years?)(?:\\s+(?:on\\s+)?${WDL})?` +
+    `|(?:(?:${NUMW}|other)\\s+)?(?:hours?|hrs?|days?|weeks?|fortnights?|months?|quarters?|years?)(?:\\s+(?:on\\s+)?${WDL})?` +
     `|${WDL}))(?:\\s+(?:after|from)\\s+(?:the\\s+)?(?:completion(?:\\s+date)?|completed|done))?`;
   const REP_START = new RegExp(`^(?:${REP_SRC})${BOUND}`, "i");
   const REP_END = new RegExp(`(?:^|\\s)(${REP_SRC})$`, "i");
@@ -733,8 +733,13 @@ const { QuickAdd, Filter } = (() => {
     const ac = p.match(/ (?:after|from) .*$/);
     if (ac) { strategy = "fluid"; p = p.slice(0, ac.index); }
     const R = (freq, interval, extra) => Object.assign({ freq, interval: interval || 1 }, extra || {}, { strategy, ends: { type: "never" } });
-    const simple = { daily: "day", weekly: "week", monthly: "month", yearly: "year", annually: "year" };
+    const simple = { daily: "day", weekly: "week", monthly: "month", yearly: "year", annually: "year", annual: "year", hourly: "hour" };
     if (simple[p]) return R(simple[p]);
+    // Taskwarrior frequency words (task(1) "Frequencies"): biannual / biyearly mean every two years, as Taskwarrior documents
+    const tw = { biweekly: ["week", 2], "bi-weekly": ["week", 2], fortnight: ["week", 2], fortnightly: ["week", 2], quarterly: ["month", 3], semiannual: ["month", 6], semiannually: ["month", 6], "semi-annual": ["month", 6], "semi-annually": ["month", 6],
+      biannual: ["year", 2], biannually: ["year", 2], "bi-annual": ["year", 2], "bi-annually": ["year", 2], biyearly: ["year", 2], "bi-yearly": ["year", 2] };
+    if (tw[p]) return R(tw[p][0], tw[p][1]);
+    if (p === "weekdays") return R("week", 1, { byDay: [1, 2, 3, 4, 5] });
     let m;
     if ((m = p.match(/^every (?:the )?(first|second|third|fourth|last|1st|2nd|3rd|4th) (\w+)/))) {
       const n = NTH[m[1]], w = m[2];
@@ -745,10 +750,11 @@ const { QuickAdd, Filter } = (() => {
     if ((m = p.match(/^every (?:the )?(\d{1,2})(?:st|nd|rd|th)/))) return +m[1] >= 1 && +m[1] <= 31 ? R("month", 1, { byMonthDay: [+m[1]] }) : null;
     if (/^every (weekday|workday)s?$/.test(p)) return R("week", 1, { byDay: [1, 2, 3, 4, 5] });
     if (/^every weekends?$/.test(p)) return R("week", 1, { byDay: [0, 6] });
-    if ((m = p.match(/^every (?:(\S+) )?(hours?|hrs?|days?|weeks?|months?|years?)(?: (?:on )?(.+))?$/))) {
-      const n = m[1] ? toNum(m[1]) : 1;
+    if ((m = p.match(/^every (?:(\S+) )?(hours?|hrs?|days?|weeks?|fortnights?|months?|quarters?|years?)(?: (?:on )?(.+))?$/))) {
+      let n = m[1] ? toNum(m[1]) : 1;
       if (!n) return null;
-      const freq = UNIT[m[2].replace(/s$/, "")];
+      let freq = UNIT[m[2].replace(/s$/, "")];
+      if (/^fortnight/.test(m[2])) { freq = "week"; n *= 2; } else if (/^quarter/.test(m[2])) { freq = "month"; n *= 3; }
       const extra = {};
       if (m[3]) { const days = parseWdl(m[3]); if (!days || freq !== "week") return null; extra.byDay = days; }
       return R(freq, n, extra);
@@ -1580,7 +1586,7 @@ const { QuickAdd, Filter } = (() => {
   function fctx(ctx) {
     ctx = ctx || {};
     const now = ctx.now instanceof Date ? ctx.now : new Date();
-    return { tasksCtx: ctx.tasks ? { byId: ctx.tasks, activeId: ctx.activeId || null } : null, now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis", plannedOverdue: ctx.plannedOverdue == null ? ctx.mode === "todoist" : !!ctx.plannedOverdue,
+    return { tasksCtx: ctx.tasks ? { byId: ctx.tasks, activeId: ctx.activeId || null, shortIds: ctx.shortIds || null } : null, now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis", plannedOverdue: ctx.plannedOverdue == null ? ctx.mode === "todoist" : !!ctx.plannedOverdue,
       plane: ctx.plane || (planeContext ? planeContext() : null) || {} };
   }
   /* Plane fields (state, stateGroup, cycle, module, estimate, type, assignees = me): the app installs a context provider with
@@ -1875,7 +1881,7 @@ const { QuickAdd, Filter } = (() => {
   const tctx = F => {
     if (F._tc) return F._tc;
     let c = F.tasksCtx; if (!c && taskContext) { try { c = taskContext(); } catch (e) { c = null; } }
-    return (F._tc = c && c.byId ? c : { byId: {}, activeId: null });
+    return (F._tc = c && c.byId ? c : { byId: {}, activeId: null, shortIds: null });
   };
   const TW_OPEN = new Set(["inbox", "next", "waiting", "someday", "reference"]);
   const twOpen = t => !!t && !t.deletedAt && TW_OPEN.has(t.status);
@@ -1990,6 +1996,12 @@ const { QuickAdd, Filter } = (() => {
     raw = String(raw || "").trim(); let m;
     if ((m = /^\+([A-Z]{2,})$/.exec(raw)) && TW_VT.includes(m[1])) return virtualTag(m[1], F);
     const w = TW_WORDS[raw.toLowerCase()]; if (w) return virtualTag(w, F);
+    // short working-set numbers (#12, 12-15, #3,#7) when the app numbers the open list (js/taskwarrior-a.js)
+    if (/^(?:#\d+(?:-\d+)?|\d+-\d+)(?:,#?\d+(?:-\d+)?)*$/.test(raw) && tctx(F).shortIds) {
+      const sids = tctx(F).shortIds, ids = new Set();
+      raw.replace(/#/g, "").split(",").forEach(part => { const [a, b] = part.split("-").map(Number); for (let i = Math.min(a, b || a); i <= Math.max(a, b || a) && i - Math.min(a, b || a) <= 500; i++) if (sids[i]) ids.add(sids[i]); });
+      return t => ids.has(t.id);
+    }
     return twAttrAtom(raw, F, errors);
   }
 

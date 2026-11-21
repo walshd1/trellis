@@ -142,6 +142,69 @@ test("TWA-09 quick add takes the unambiguous words on their own and the rest aft
   });
 }
 
+/* ---------- gap #2: Taskwarrior JSON import / export (pure part) ---------- */
+{
+  const TWA = require("../js/taskwarrior-a.js");
+  const IOX = require("../js/io-extra.js");
+  const fs = require("node:fs"); const path = require("node:path");
+  const FIX = fs.readFileSync(path.join(__dirname, "fixtures", "tw-export.json"), "utf8");
+  const loc = ms => { const d = new Date(ms); const p = n => String(n).padStart(2, "0"); const day = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; return d.getHours() || d.getMinutes() ? `${day}T${p(d.getHours())}:${p(d.getMinutes())}` : day; };
+  test("TWA-14 compact and ISO dates, array and one-object-per-line input, IOX.detectJSON", () => {
+    assert.strictEqual(TWA.parseDate("20261118T170000Z"), Date.UTC(2026, 10, 18, 17, 0, 0));
+    assert.strictEqual(TWA.parseDate("2026-11-18T17:00:00Z"), Date.UTC(2026, 10, 18, 17, 0, 0));
+    assert.strictEqual(TWA.parseDate("2026-11-18T18:00:00+01:00"), Date.UTC(2026, 10, 18, 17, 0, 0));
+    const arr = JSON.parse(FIX);
+    assert.strictEqual(TWA.readExport(FIX).length, 6);
+    assert.strictEqual(TWA.readExport(arr.map(r => JSON.stringify(r)).join("\n")).length, 6, "JSON lines");
+    assert.ok(TWA.readExport("not json").error);
+    assert.strictEqual(IOX.detectJSON(arr), "taskwarrior");
+    assert.strictEqual(IOX.detectJSON(arr[0]), "taskwarrior");
+    assert.strictEqual(IOX.detectJSON([{ title: "x" }]), null);
+  });
+  test("TWA-15 the fixture maps losslessly: projects, tags, priority, dates, statuses, depends, annotations, one task per series, UDAs, raw", () => {
+    const p = TWA.toPlan(FIX);
+    assert.ok(!p.error, p.error);
+    const home = p.projects.find(x => x.name === "Home" && !x.parentKey), garden = p.projects.find(x => x.name === "Garden");
+    assert.ok(home && garden && garden.parentKey === home.key, "Home.Garden → nested projects");
+    assert.strictEqual(p.tasks.length, 5, "6 records: template + child fold into one task");
+    const by = n => p.tasks.find(t => t.title === n);
+    const fence = by("Paint the fence");
+    assert.strictEqual(fence.projectKey, garden.key); assert.deepStrictEqual(fence.tags, ["weekend", "outdoor"]); assert.strictEqual(fence.priority, 3);
+    assert.strictEqual(fence.due, loc(Date.UTC(2026, 10, 18, 17))); assert.strictEqual(fence.planned, loc(Date.UTC(2026, 10, 16)));
+    assert.deepStrictEqual(fence.comments.map(c => [c.text, c.at]), [["Check the colour with Sam", Date.UTC(2026, 10, 2, 10, 15)]]);
+    assert.deepStrictEqual(fence.ext.id, "a1b2c3d4-0000-4000-8000-000000000001");
+    assert.strictEqual(fence.ext.raw.task.estimate, "large"); assert.ok(!("urgency" in fence.ext.raw.task));
+    assert.deepStrictEqual(p.twMeta[fence.key].depends, ["b2c3d4e5-0000-4000-8000-000000000002"]);
+    assert.deepStrictEqual(p.twMeta[fence.key].uda, { estimate: "large" });
+    assert.deepStrictEqual(p.twFields, [{ name: "estimate", type: "select", options: ["large"] }]);
+    assert.strictEqual(by("Buy paint").start, loc(Date.UTC(2026, 10, 20)), "wait → start");
+    const taxes = by("File taxes"); assert.strictEqual(taxes.status, "done"); assert.strictEqual(taxes.completedAt, Date.UTC(2026, 3, 1, 9));
+    const rent = by("Pay rent");
+    assert.deepStrictEqual([rent.recurrence.freq, rent.recurrence.interval, rent.recurrence.ends], ["month", 1, { type: "on", date: loc(Date.UTC(2027, 11, 31)).slice(0, 10) }]);
+    assert.strictEqual(rent.ext.id, "c3d4e5f6-0000-4000-8000-000000000003"); assert.strictEqual(rent.ext.raw.template.mask, "--+"); assert.strictEqual(rent.ext.raw.task.imask, 2);
+    assert.strictEqual(by("Write report").createdAt, Date.UTC(2026, 10, 10, 9));
+    assert.ok(p.warnings.some(w => /repeating series/.test(w)) && p.warnings.some(w => /dependency/.test(w)));
+  });
+  test("TWA-16 repeat words: biweekly, fortnight, quarterly, semiannual, annual, biannual (two years), hourly, weekdays, Nwks / Nqtrs", () => {
+    const r = s => { const x = TWA.recurRule(s); return x && [x.freq, x.interval].concat(x.byDay ? [x.byDay.join("")] : []); };
+    assert.deepStrictEqual([r("biweekly"), r("fortnight"), r("quarterly"), r("semiannual"), r("annual"), r("yearly"), r("biannual"), r("hourly"), r("weekdays"), r("3wks"), r("2qtrs"), r("1day")],
+      [["week", 2], ["week", 2], ["month", 3], ["month", 6], ["year", 1], ["year", 1], ["year", 2], ["hour", 1], ["week", 1, "12345"], ["week", 3], ["month", 6], ["day", 1]]);
+    assert.strictEqual(TWA.recurRule("sometimes"), null);
+  });
+  test("TWA-17 short id specs: #12, 12-15, 12,14 (bounded)", () => {
+    assert.deepStrictEqual(TWA.parseIds("#12"), [12]); assert.deepStrictEqual(TWA.parseIds("12-15"), [12, 13, 14, 15]); assert.deepStrictEqual(TWA.parseIds("12,14,#16"), [12, 14, 16]);
+    assert.strictEqual(TWA.parseIds("1-100000"), null); assert.strictEqual(TWA.parseIds("abc"), null);
+    const T = [{ id: "x", title: "a", status: "next" }, { id: "y", title: "b", status: "next" }, { id: "z", title: "c", status: "next" }];
+    const c = Filter.search("#2-3", { now: NOW, tasks: {}, shortIds: { 1: "x", 2: "y", 3: "z" } });
+    assert.deepStrictEqual(T.filter(c.test).map(t => t.id), ["y", "z"]);
+  });
+  test("TWA-18 quick add repeat synonyms (biweekly, fortnightly, quarterly, every quarter, semiannually, annual, hourly, weekdays)", () => {
+    const q = s => { const r = QuickAdd.parse("Thing " + s, { mode: "trellis", now: NOW, settings: {} }).recurrence; return r && [r.freq, r.interval]; };
+    assert.deepStrictEqual([q("biweekly"), q("fortnightly"), q("quarterly"), q("every quarter"), q("semiannually"), q("annual"), q("hourly"), q("every 2 fortnights"), q("weekdays")],
+      [["week", 2], ["week", 2], ["month", 3], ["month", 3], ["month", 6], ["year", 1], ["hour", 1], ["week", 4], ["week", 1]]);
+  });
+}
+
 /* ======================= report ======================= */
 failures.forEach(f => console.log(f));
 console.log(`\n${pass} passed, ${fail} failed`);

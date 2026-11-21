@@ -1,0 +1,8 @@
+[
+{"id":1,"description":"Paint the fence","entry":"20261101T090000Z","modified":"20261110T120000Z","project":"Home.Garden","status":"pending","tags":["weekend","outdoor"],"priority":"H","due":"20261118T170000Z","scheduled":"20261116T000000Z","depends":["b2c3d4e5-0000-4000-8000-000000000002"],"annotations":[{"entry":"20261102T101500Z","description":"Check the colour with Sam"}],"estimate":"large","uuid":"a1b2c3d4-0000-4000-8000-000000000001","urgency":17.4},
+{"id":2,"description":"Buy paint","entry":"20261101T090100Z","modified":"20261101T090100Z","project":"Home","status":"pending","wait":"20261120T000000Z","uuid":"b2c3d4e5-0000-4000-8000-000000000002","urgency":-1.2},
+{"id":0,"description":"Pay rent","entry":"20261001T090000Z","modified":"20261101T090000Z","status":"recurring","recur":"monthly","due":"20261201T090000Z","until":"20271231T000000Z","mask":"--+","uuid":"c3d4e5f6-0000-4000-8000-000000000003","urgency":0},
+{"id":3,"description":"Pay rent","entry":"20261101T090000Z","modified":"20261101T090000Z","status":"pending","recur":"monthly","due":"20261201T090000Z","parent":"c3d4e5f6-0000-4000-8000-000000000003","imask":2,"uuid":"d4e5f6a7-0000-4000-8000-000000000004","urgency":8.9},
+{"id":0,"description":"File taxes","entry":"20260301T090000Z","modified":"20260401T090000Z","end":"20260401T090000Z","status":"completed","uuid":"e5f6a7b8-0000-4000-8000-000000000005","urgency":0},
+{"id":4,"description":"Write report","entry":"20261110T090000Z","modified":"20261116T080000Z","start":"20261116T080000Z","status":"pending","uuid":"f6a7b8c9-0000-4000-8000-000000000006","urgency":5.2}
+]
