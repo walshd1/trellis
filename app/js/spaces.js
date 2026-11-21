@@ -50,6 +50,8 @@ const TrellisSpaces = (() => {
   const TS = () => TrellisStorage;
   const meta = () => (TS() ? TS().meta : null);
   const RANK = { pending: 0, viewer: 1, commenter: 2, editor: 3, admin: 4, owner: 5 };
+  /** The comment composers a commenter types in (task drawer, page comments, project comments): never made inert. */
+  const COMPOSER = '#d-cmt, #d-cmt-edit, [class*="dxc-"], [class*="dxc-"] *, [class*="comment"], [class*="comment"] *';
   const T = { test: { noTimers: false }, engines: new Map(), timers: new Map(), busy: new Map(), lastResult: new Map(), applying: null, toastAt: 0 };
 
   /* ---------- registry (device meta "spaces") ---------- */
@@ -365,9 +367,21 @@ const TrellisSpaces = (() => {
     try {
       const st = W.document.createElement("style"); st.id = "sp-style";
       st.textContent = `.sp-banner{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.sp-banner-ro{border-color:var(--warn)}
-body.sp-ro #viewBody :is(input,textarea,select,[contenteditable="true"]):not(.sp-banner *),body.sp-ro #drawer :is(input,textarea,select,[contenteditable="true"]),body.sp-co #viewBody :is(input,textarea,select,[contenteditable="true"]):not(.sp-banner *):not([class*="dxc-"] *):not([class*="dxc-"]),body.sp-co #drawer :is(input,textarea,select,[contenteditable="true"]):not([class*="dxc-"] *):not([class*="dxc-"]):not([class*="comment"] *){pointer-events:none;opacity:.6}
+body.sp-ro #viewBody :is(input,textarea,select):not(.sp-banner *),body.sp-ro #drawer :is(input,textarea,select),body.sp-co #viewBody :is(input,textarea,select):not(.sp-banner *):not(${COMPOSER}),body.sp-co #drawer :is(input,textarea,select):not(${COMPOSER}){pointer-events:none;opacity:.6}
+body.sp-ro :is(#viewBody,#drawer) [contenteditable="true"],body.sp-co :is(#viewBody,#drawer) [contenteditable="true"]:not(${COMPOSER}){caret-color:transparent}
 body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
       (W.document.head || W.document.documentElement).appendChild(st);
+    } catch (e) { /* no page */ }
+    // Read-only blocks edits, not selection (round-3 audit fix, FULL-PLANE bug 4, FULL-AFFINE B3): viewers and commenters
+    // select text with the mouse in editors (a commenter then gets the Comment button) and click into every comment
+    // composer; key presses and input events that would change an editor are stopped here (roleGuard still puts back any
+    // write that gets through).
+    try {
+      const roEd = t => { const b = W.document.body; if (!b || !(b.classList.contains("sp-ro") || b.classList.contains("sp-co")) || !t || !t.closest) return false; const ce = t.closest('[contenteditable="true"]'); if (!ce || !ce.closest("#viewBody, #drawer")) return false; return !(b.classList.contains("sp-co") && t.closest(COMPOSER)); };
+      const NAV = /^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Escape|Tab|Shift|Control|Alt|Meta|CapsLock|F\d+)$/;
+      W.document.addEventListener("beforeinput", e => { if (roEd(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+      W.document.addEventListener("keydown", e => { if (!roEd(e.target) || NAV.test(e.key) || ((e.ctrlKey || e.metaKey) && /^[acf]$/i.test(e.key))) return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
+      ["paste", "cut", "drop"].forEach(t => W.document.addEventListener(t, e => { if (roEd(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true));
     } catch (e) { /* no page */ }
     if (!T.test.noTimers) setInterval(() => { if (active() && (!W.document || W.document.visibilityState !== "hidden")) { syncAll(); loadLive(); } }, 30000);
     setTimeout(() => loadLive(), 0); // the live channel (js/live.js) for the spaces this device is in

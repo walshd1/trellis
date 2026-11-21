@@ -8,6 +8,9 @@
           each open editor takes in the other's paragraph without being rebuilt (the caret stays in its paragraph), then
           each types again: all four edits survive on both devices and on the server.
    R3S-03 (Plane bug 2, personal sync) the same with one person's two devices on the personal sync server.
+   R3S-04 (Plane bug 4, AFFiNE B3) a commenter clicks into the work item's comment box with the mouse and posts a comment
+          that reaches the owner; in a page, a mouse double-click selects a word (read-only blocks edits, not selection) and
+          typing changes nothing.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/spaces-r3.smoke.js   (ONLY=R3S-01,… runs some) */
 "use strict";
 const { chromium } = require("playwright");
@@ -179,6 +182,37 @@ async function twoEditors({ ok, A, B, pg, sync }) {
     const srv = await api(h, "GET", "/v1/data", TOKEN_A);
     const body = srv.json.pages[pg].body;
     ok(["(Alice) more", "(Bob) again"].every(s => body.includes(s)), "the personal server holds all four edits: " + JSON.stringify(body));
+  });
+
+  await T("R3S-04", async ({ h, ok, dev }) => {
+    const A = await dev("Alice", TOKEN_A), D = await dev("Dana", TOKEN_B);
+    const ws = await ownerWithSpace(A, "Review team");
+    const ids = await A.ev(() => { const t = createTask({ title: "Check the copy", status: "next" }); saveTask(t); const p = AFP.create({ title: "Draft", body: "The quick brown fox" }); W9P.flush(); return { t: t.id, p: p.id }; });
+    await spSync(A, ws);
+    await joinWith(D, await inviteLink(A, ws, "commenter", "link"), ws);
+    await spSync(D, ws); await D.ev(ws => OrgWs.switchTo(ws), ws);
+    await D.ev(id => { go("next"); openDrawer(id); }, ids.t);
+    await D.p.waitForSelector("#drawer #d-cmt", { timeout: 10000 });
+    const hit = await D.ev(() => { const el = document.querySelector("#drawer #d-cmt"); el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { pe: getComputedStyle(el).pointerEvents, hit: at === el }; });
+    ok(hit.pe !== "none" && hit.hit, "the comment box takes the mouse in commenter mode: " + JSON.stringify(hit));
+    await D.p.click("#drawer #d-cmt");
+    ok(await D.ev(() => document.activeElement && document.activeElement.id === "d-cmt"), "a mouse click puts the caret in the comment box");
+    await D.p.keyboard.type("Looks good to me", { delay: 10 }); await D.p.keyboard.press("Control+Enter");
+    await D.p.waitForTimeout(300);
+    for (let i = 0; i < 50; i++) { const done = await D.ev(id => (Store.get("tasks", id).comments || []).some(c => c.text === "Looks good to me"), ids.t); if (done) break; await D.p.waitForTimeout(100); }
+    await spSync(A, ws);
+    ok(await A.ev(id => (Store.get("tasks", id).comments || []).some(c => c.text === "Looks good to me"), ids.t), "the comment reaches the owner");
+    // the page: selection works, edits do not
+    await D.ev(pid => go("page-" + pid), ids.p);
+    const sel = `#viewBody .afp-doc[data-afp-page="${ids.p}"] .afp-seg [contenteditable=true]`;
+    await D.p.waitForSelector(sel, { timeout: 10000 });
+    const box = await D.ev(sel => { const ed = document.querySelector(sel); const tw = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n; while ((n = tw.nextNode())) { const i = n.nodeValue.indexOf("brown"); if (i >= 0) { const r = document.createRange(); r.setStart(n, i + 1); r.setEnd(n, i + 2); const b = r.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } } return null; }, sel);
+    await D.p.mouse.dblclick(box.x, box.y); await D.p.waitForTimeout(200);
+    const picked = await D.ev(() => String(getSelection()).trim());
+    ok(picked === "brown", "a double-click selects a word in the page: " + JSON.stringify(picked));
+    await D.p.keyboard.type("XYZ"); await D.p.keyboard.press("Enter"); await D.p.keyboard.press("Backspace"); await D.p.waitForTimeout(500);
+    const after = await D.ev(([sel, pid]) => ({ dom: document.querySelector(sel).innerText.trim(), body: (W9P.flush(), AFP.get(pid).body) }), [sel, ids.p]);
+    ok(after.dom === "The quick brown fox" && after.body === "The quick brown fox", "typing in the page changes nothing: " + JSON.stringify(after));
   });
 
   await browser.close();
