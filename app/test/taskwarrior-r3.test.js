@@ -63,6 +63,10 @@ test("TW3-04 Taskwarrior terms joined by spaces mean AND in every dialect (bug 3
   assert.strictEqual(hits("priority >= 2 dueDate < 2026-11-19"), "a", "two comparisons side by side");
   assert.strictEqual(hits("title = pay rent priority >= 3"), "a", "a multi-word value ends where the next condition starts");
   assert.strictEqual(hits("#weekend & #errand"), "c");
+  // a single term followed by words stays one name (Todoist ##Project with spaces), as before round 3
+  const P2 = { k: { name: "Refresh the kitchen" }, s: { name: "Lights", parentId: "k" } };
+  const T2 = [{ id: "x", title: "Fit LED strip", projectId: "s", status: "next" }, { id: "y", title: "Water", status: "next" }];
+  assert.strictEqual(T2.filter(Filter.search("##Refresh the kitchen", { now: NOW, projects: P2, mode: "todoist" }).test).map(t => t.id).join(""), "x");
 });
 test("TW3-05 and / or are operators in any case in the filter dialects; a dangling operator is an error (bug 3)", () => {
   assert.strictEqual(hits("#weekend and priority:H"), "a"); assert.strictEqual(hits("#weekend AND priority:H"), "a");

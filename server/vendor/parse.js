@@ -2284,11 +2284,12 @@ const { QuickAdd, Filter } = (() => {
     const atom = raw => {
       const a = raw.trim().toLowerCase(); let m;
       if (!a || a === ")" || a === "&" || a === "|" || a === XOR) return () => true;
-      // round 3 (bug 3): in a filter, filter terms joined by spaces mean AND ("#a #b", "size.is:large +work"); the plain
-      // words between two terms stay one phrase ("buy milk #home" = the phrase "buy milk" and the tag home)
-      if (filterish && /\s/.test(raw.trim())) {
+      // round 3 (bug 3): in a filter, two or more filter terms joined by spaces mean AND ("#a #b", "size.is:large +work");
+      // plain words after a term stay with it ("#Refresh the kitchen" is one name, as before)
+      const parts0 = filterish && /\s/.test(raw.trim()) ? raw.trim().match(/"[^"]*"?|\S+/g) || [] : [];
+      if (parts0.filter(isTermWord).length > 1) {
         const segs = []; let run = [];
-        (raw.trim().match(/"[^"]*"?|\S+/g) || []).forEach(p => { if (isTermWord(p)) { if (run.length) segs.push(run.join(" ")); run = []; segs.push(p); } else run.push(p); });
+        parts0.forEach(p => { if (isTermWord(p)) { if (run.length) segs.push(run.join(" ")); run = [p]; } else run.push(p); });
         if (run.length) segs.push(run.join(" "));
         if (segs.length > 1) { const fs = segs.map(x => atom(x)); return t => fs.every(f => f(t)); }
       }
