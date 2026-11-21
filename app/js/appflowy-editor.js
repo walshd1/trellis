@@ -788,7 +788,11 @@
     if (!opts.readOnly) normalize(st);
     st.last = { html: ed.innerHTML, sel: null };
     STATES.set(ed, st);
-    const on = (t, f, o) => { ed.addEventListener(t, f, o); (st.offs = st.offs || []).push(() => ed.removeEventListener(t, f, o)); };
+    // events of an editor nested inside this one (a synced embed edited in place, js/docs-r2.js) are that editor's: the outer
+    // editor's handlers leave them alone, so Ctrl+End, Enter or a paste there never move the caret into, or write, the host
+    // page (round-3 audit fix, FULL-AFFINE B4)
+    const mine = e => !e.target || edOf(e.target.nodeType === 1 ? e.target : e.target.parentNode) === ed;
+    const on = (t, f, o) => { const g = e => { if (mine(e)) f(e); }; ed.addEventListener(t, g, o); (st.offs = st.offs || []).push(() => ed.removeEventListener(t, g, o)); };
     on("keydown", e => onKey(st, e));
     on("input", e => onInput(st, e));
     on("beforeinput", e => {
@@ -869,6 +873,9 @@
   function onKey(st, e) {
     if (st.opts.readOnly) return;
     const k = (e.key || "").toLowerCase();
+    // an editor nested in another (a synced embed edited in place): the browser's Ctrl+Home / Ctrl+End would go to the start
+    // or end of the outer editor and the next typing into the host page (round-3 audit fix, FULL-AFFINE B4)
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (k === "end" || k === "home") && st.ed.parentNode && edOf(st.ed.parentNode)) { e.preventDefault(); placeCaret(st.ed, k === "end"); return; }
     if (st.menu && menuKey(st, e)) return;
     for (const f of KEY_HOOKS) { try { if (f(st, e)) return; } catch (x) { console.error(x); } }
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
