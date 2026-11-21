@@ -525,7 +525,7 @@ const PROP_TYPES = {};
   const viewTasks = (R, v, tasks) => tasks.filter(PU().fCompile(v.filter, R.o.includeNulls).test).filter(t => (t.status !== "archived" || !t.cancelled) && (v.showSub !== false || !Engine.parentOf(t, S.tasks)));
   /** Order inside a group (Plane "Order by"): manual (drag order), or a field (v.orderBy = {by, dir}). */
   const ORDER = { created: t => t.createdAt || null, updated: t => t.updatedAt || null, start: t => t.start || null, due: t => t.due || null, priority: t => t.priority || null, title: t => (t.title || "").toLowerCase() };
-  const orderCmp = v => { const o = v.orderBy; return o && ORDER[o.by] && PU().cmpBy ? PU().cmpBy([[ORDER[o.by], o.dir || (o.by === "priority" || o.by === "created" || o.by === "updated" ? "desc" : "asc")]]) : PU().manualCmp(v.id); };
+  const orderCmp = v => { const o = v.orderBy; return o && ORDER[o.by] && PU().cmpBy ? PU().cmpBy([[ORDER[o.by], o.dir || (o.by === "priority" || o.by === "created" || o.by === "updated" || o.by === "urgency" ? "desc" : "asc")]]) : PU().manualCmp(v.id); };
   W.ORDER = ORDER; W.orderCmp = orderCmp; W.viewTasks = viewTasks;
 
   /* ================================================================ Grid (table view): editing, reorder, resize, hide, calculations, grouping */

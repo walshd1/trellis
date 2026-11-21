@@ -539,6 +539,7 @@ function groupSelect(cur, act) { return `<label class="lbl">${esc(I7("groupBy", 
    Sort and group are remembered per view on this device; "default" keeps each view's own order and grouping. */
 const SORTS = [["default", "sort.default"], ["due", "sort.due"], ["start", "sort.start"], ["review", "sort.review"], ["priority", "sort.priority"], ["estimate", "sort.estimate"], ["title", "sort.title"], ["created", "sort.created"], ["completed", "sort.completed"]];
 const GROUPS = [["default", "group.default"], ["none", "group.none"], ["context", "group.context"], ["area", "group.area"], ["project", "group.project"], ["tag", "group.tag"], ["energy", "group.energy"], ["priority", "group.priority"], ["completed", "group.completed"]];
+const SORT_EXTRA = {}; // key → {label: () => string, cmp(a, b)}: extra sort choices (js/tw-urgency.js urgency, js/tw-props.js global properties)
 const viewSort = v => lpGet("sort:" + v, "default");
 const viewGroup = v => lpGet("group:" + v, "default");
 function sortTasks(list, how) {
@@ -547,7 +548,7 @@ function sortTasks(list, how) {
     due: (a, b) => nl(a.due, b.due), start: (a, b) => nl(a.start, b.start), review: (a, b) => nl(a.reviewAt, b.reviewAt),
     priority: (a, b) => (b.priority || 0) - (a.priority || 0), estimate: (a, b) => (a.estimate || 1e9) - (b.estimate || 1e9),
     title: (a, b) => String(a.title || "").localeCompare(String(b.title || "")), created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0), completed: (a, b) => (b.completedAt || 0) - (a.completedAt || 0),
-  }[how];
+  }[how] || (SORT_EXTRA[how] && SORT_EXTRA[how].cmp);
   return cmp ? list.slice().sort((a, b) => cmp(a, b) || byDefault(a, b)) : list;
 }
 /** Sort a view's list by its toolbar choice (or `native` order for "default"). */
@@ -568,7 +569,7 @@ function listToolbarHTML(view) {
   const changed = (s !== "default") + (g !== "default") + !d;
   return `<span class="pop-wrap ltb ${open ? "open" : ""}" data-ltb="${esc(view)}"><button type="button" class="btn sm ltb-more ${changed ? "on" : ""}" data-act="ltb-more" data-v="${esc(view)}" aria-expanded="${open}" aria-label="${esc(L("ltb.view"))}">${ic("sliders")}${esc(L("ltb.view"))}${changed ? `<span class="badge">${changed}</span>` : ""}</button>
     <span class="ltb-body" role="group" aria-label="${esc(L("ltb.view"))}">
-      <label class="ltb-ctl">${ic("sort")}<span class="ltb-l">${esc(L("ltb.sort"))}</span><select class="ctl sm" data-act-change="ltb-sort" data-v="${esc(view)}" aria-label="${esc(L("ltb.sort"))}">${SORTS.map(([v, k]) => `<option value="${v}" ${s === v ? "selected" : ""}>${esc(L(k))}</option>`).join("")}</select></label>
+      <label class="ltb-ctl">${ic("sort")}<span class="ltb-l">${esc(L("ltb.sort"))}</span><select class="ctl sm" data-act-change="ltb-sort" data-v="${esc(view)}" aria-label="${esc(L("ltb.sort"))}">${SORTS.map(([v, k]) => `<option value="${v}" ${s === v ? "selected" : ""}>${esc(L(k))}</option>`).join("")}${Object.keys(SORT_EXTRA).map(v => `<option value="${esc(v)}" ${s === v ? "selected" : ""}>${esc(SORT_EXTRA[v].label())}</option>`).join("")}</select></label>
       <label class="ltb-ctl">${ic("list")}<span class="ltb-l">${esc(L("ltb.group"))}</span><select class="ctl sm" data-act-change="ltb-group" data-v="${esc(view)}" aria-label="${esc(L("ltb.group"))}">${GROUPS.map(([v, k]) => `<option value="${v}" ${g === v ? "selected" : ""}>${esc(L(k))}</option>`).join("")}</select></label>
       <button type="button" class="btn sm ${d ? "on" : ""}" data-act="ltb-details" data-v="${esc(view)}" aria-pressed="${d}">${ic("rows")}${esc(L("ltb.details"))}</button>${typeof subToolbarHTML === "function" ? subToolbarHTML(view) : ""}
       <label class="ltb-ctl"><span class="ltb-l">${esc(L("ltb.density"))}</span><select class="ctl sm" data-act-change="ltb-density" aria-label="${esc(L("ltb.density"))}">${dens.map(x => `<option value="${x}" ${dn === x ? "selected" : ""}>${esc(L("density." + x))}</option>`).join("")}</select></label>

@@ -179,7 +179,7 @@ const PLV = (() => {
     const open = ui().pop === "disp:" + c.view.id;
     return `<div class="filters plv-bar" data-plv-bar>${H.barParts.map(f => f(c)).join("")}<span class="pj-popwrap plv-popwrap"><button type="button" class="btn sm" data-act="plv-pop" data-v="disp:${esc(c.view.id)}" aria-expanded="${open}">${ic("sliders") || ic("list")}${esc(T("display", "Display"))}</button>${open ? displayHTML(c) : ""}</span></div>`;
   }
-  H.barHTML = barHTML;
+  H.barHTML = barHTML; H.ORDER_BY = ORDER_BY; // js/tw-urgency.js adds Urgency
   /** Adds the bar to every view root (project, saved filter, cycle and module pages) after each render. */
   AFTER.push(() => {
     document.querySelectorAll("#viewBody .pv[data-pv]").forEach(root => {
