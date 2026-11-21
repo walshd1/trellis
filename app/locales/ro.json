@@ -7194,6 +7194,8 @@
   "sp.you": "Tu",
   "sp.uiFail": "Ecranele spațiilor partajate nu s-au putut încărca.",
   "sp.title": "Spații partajate (Labs)",
+  "sp.plainTitle": "Fără criptare end-to-end.",
+  "sp.plainWarn": "Cine administrează serverul de sincronizare {host} poate citi tot din acest spațiu: elemente, pagini și comentarii. Criptarea bibliotecii tale personale nu acoperă spațiile partajate. Spațiile criptate end-to-end sunt planificate.",
   "sp.former": "Fost membru",
   "sp.synced": "Spațiile partajate au fost sincronizate.",
   "sp.err": "ultima sincronizare a eșuat",

@@ -7213,6 +7213,8 @@ const I18n = (() => {
     "sp.you": "You",
     "sp.uiFail": "The shared-space screens could not load.",
     "sp.title": "Shared spaces (Labs)",
+    "sp.plainTitle": "Not end-to-end encrypted.",
+    "sp.plainWarn": "Whoever runs the sync server {host} can read everything in this space: its items, pages and comments. Your personal library's encryption does not cover shared spaces. End-to-end encrypted spaces are planned.",
     "sp.former": "Former member",
     "sp.synced": "Shared spaces synced.",
     "sp.err": "last sync failed",

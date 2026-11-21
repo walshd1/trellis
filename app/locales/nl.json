@@ -7194,6 +7194,8 @@
   "sp.you": "Jij",
   "sp.uiFail": "De schermen voor gedeelde ruimtes konden niet laden.",
   "sp.title": "Gedeelde ruimtes (Labs)",
+  "sp.plainTitle": "Niet end-to-end versleuteld.",
+  "sp.plainWarn": "Wie de synchronisatieserver {host} beheert, kan alles in deze ruimte lezen: items, pagina's en opmerkingen. De versleuteling van je persoonlijke bibliotheek geldt niet voor gedeelde ruimtes. End-to-end versleutelde ruimtes zijn gepland.",
   "sp.former": "Voormalig lid",
   "sp.synced": "Gedeelde ruimtes gesynchroniseerd.",
   "sp.err": "laatste synchronisatie mislukt",

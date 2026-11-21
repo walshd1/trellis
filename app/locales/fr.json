@@ -7194,6 +7194,8 @@
   "sp.you": "Vous",
   "sp.uiFail": "Les écrans des espaces partagés n’ont pas pu se charger.",
   "sp.title": "Espaces partagés (Labs)",
+  "sp.plainTitle": "Non chiffré de bout en bout.",
+  "sp.plainWarn": "La personne qui gère le serveur de synchronisation {host} peut lire tout le contenu de cet espace : ses éléments, pages et commentaires. Le chiffrement de ta bibliothèque personnelle ne couvre pas les espaces partagés. Des espaces chiffrés de bout en bout sont prévus.",
   "sp.former": "Ancien membre",
   "sp.synced": "Espaces partagés synchronisés.",
   "sp.err": "la dernière synchronisation a échoué",

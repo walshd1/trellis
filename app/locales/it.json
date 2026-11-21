@@ -7194,6 +7194,8 @@
   "sp.you": "Tu",
   "sp.uiFail": "Impossibile caricare le schermate degli spazi condivisi.",
   "sp.title": "Spazi condivisi (Labs)",
+  "sp.plainTitle": "Non cifrato end-to-end.",
+  "sp.plainWarn": "Chi gestisce il server di sincronizzazione {host} può leggere tutto in questo spazio: elementi, pagine e commenti. La cifratura della tua libreria personale non copre gli spazi condivisi. Gli spazi cifrati end-to-end sono previsti.",
   "sp.former": "Ex membro",
   "sp.synced": "Spazi condivisi sincronizzati.",
   "sp.err": "ultima sincronizzazione non riuscita",

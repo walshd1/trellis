@@ -7194,6 +7194,8 @@
   "sp.you": "Siz",
   "sp.uiFail": "Paylaşılan alan ekranları yüklenemedi.",
   "sp.title": "Paylaşılan alanlar (Labs)",
+  "sp.plainTitle": "Uçtan uca şifreli değil.",
+  "sp.plainWarn": "Eşitleme sunucusu {host} işleten kişi bu alandaki her şeyi okuyabilir: öğeleri, sayfaları ve yorumları. Kişisel kitaplığınızın şifrelemesi paylaşılan alanları kapsamaz. Uçtan uca şifreli alanlar planlanıyor.",
   "sp.former": "Eski üye",
   "sp.synced": "Paylaşılan alanlar eşitlendi.",
   "sp.err": "son eşitleme başarısız oldu",

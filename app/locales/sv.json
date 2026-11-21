@@ -7194,6 +7194,8 @@
   "sp.you": "Du",
   "sp.uiFail": "Skärmarna för delade utrymmen kunde inte läsas in.",
   "sp.title": "Delade utrymmen (Labs)",
+  "sp.plainTitle": "Inte end-to-end-krypterat.",
+  "sp.plainWarn": "Den som driver synkservern {host} kan läsa allt i det här utrymmet: objekt, sidor och kommentarer. Krypteringen av ditt personliga bibliotek gäller inte delade utrymmen. End-to-end-krypterade utrymmen är planerade.",
   "sp.former": "Tidigare medlem",
   "sp.synced": "Delade utrymmen synkroniserade.",
   "sp.err": "senaste synkroniseringen misslyckades",

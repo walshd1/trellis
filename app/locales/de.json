@@ -7194,6 +7194,8 @@
   "sp.you": "Du",
   "sp.uiFail": "Die Ansichten für geteilte Bereiche konnten nicht geladen werden.",
   "sp.title": "Geteilte Bereiche (Labs)",
+  "sp.plainTitle": "Nicht Ende-zu-Ende-verschlüsselt.",
+  "sp.plainWarn": "Wer den Sync-Server {host} betreibt, kann alles in diesem Bereich lesen: Einträge, Seiten und Kommentare. Die Verschlüsselung deiner persönlichen Bibliothek gilt nicht für geteilte Bereiche. Ende-zu-Ende-verschlüsselte Bereiche sind geplant.",
   "sp.former": "Ehemaliges Mitglied",
   "sp.synced": "Geteilte Bereiche synchronisiert.",
   "sp.err": "letzte Synchronisierung fehlgeschlagen",

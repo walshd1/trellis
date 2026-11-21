@@ -7194,6 +7194,8 @@
   "sp.you": "Você",
   "sp.uiFail": "Não foi possível carregar as telas de espaços compartilhados.",
   "sp.title": "Espaços compartilhados (Labs)",
+  "sp.plainTitle": "Sem criptografia de ponta a ponta.",
+  "sp.plainWarn": "Quem administra o servidor de sincronização {host} pode ler tudo neste espaço: itens, páginas e comentários. A criptografia da sua biblioteca pessoal não cobre espaços compartilhados. Espaços com criptografia de ponta a ponta estão planejados.",
   "sp.former": "Ex-membro",
   "sp.synced": "Espaços compartilhados sincronizados.",
   "sp.err": "a última sincronização falhou",

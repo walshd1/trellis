@@ -15,6 +15,7 @@
           keeps its project; a new member's name shows within seconds (the live "member" event, and an unknown member id
           reads the roster again at once); the audit log names a removed member; without a sync server the disabled Create
           button looks disabled.
+   R3S-06 (Anytype B9) the Create and Join screens of a plain space say that the server operator can read the space.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/spaces-r3.smoke.js   (ONLY=R3S-01,… runs some) */
 "use strict";
 const { chromium } = require("playwright");
@@ -259,6 +260,20 @@ async function twoEditors({ ok, A, B, pg, sync }) {
     await B.p.waitForSelector('form[data-form="spu-create"] button', { timeout: 10000 });
     const btn = await B.ev(() => { const b = document.querySelector('form[data-form="spu-create"] button'); const cs = getComputedStyle(b); return { disabled: b.disabled, opacity: +cs.opacity, cursor: cs.cursor }; });
     ok(btn.disabled && btn.opacity <= 0.6 && btn.cursor === "not-allowed", "the disabled Create button looks disabled: " + JSON.stringify(btn));
+  });
+
+  await T("R3S-06", async ({ h, ok, dev }) => {
+    const A = await dev("Alice", TOKEN_A), B = await dev("Bob", TOKEN_B);
+    await A.ev(() => TrellisSpaces.loadUI().then(U => U.open(null)));
+    await A.p.waitForSelector('form[data-form="spu-create"]', { timeout: 10000 });
+    const c = await A.ev(() => { const w = document.querySelector("[data-spu-plain]"); const f = document.querySelector('form[data-form="spu-create"]'); return { text: w ? w.textContent : "", before: !!(w && f && (w.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING)) }; });
+    ok(/Not end-to-end encrypted/.test(c.text) && /127\.0\.0\.1/.test(c.text) && /can read everything in this space/.test(c.text) && c.before, "the Create screen warns, above the Create button, that the server can read the space: " + JSON.stringify(c));
+    await A.ev(() => closeModal());
+    const ws = await ownerWithSpace(A, "Plain team");
+    const link = await inviteLink(A, ws, "editor", "link");
+    await B.p.goto(link); await B.p.waitForSelector("[data-spu-name]", { timeout: 15000 });
+    const j = await B.ev(() => { const w = document.querySelector("[data-spu-plain]"); return w ? w.textContent : ""; });
+    ok(/Not end-to-end encrypted/.test(j) && /can read everything in this space/.test(j), "the Join screen warns before joining: " + JSON.stringify(j));
   });
 
   await browser.close();

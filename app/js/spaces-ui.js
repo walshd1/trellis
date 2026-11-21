@@ -17,6 +17,9 @@
   const btn = (act, label, extra = "") => `<button type="button" class="btn sm" data-act="${act}" ${extra}>${esc(label)}</button>`;
 
   /* ---------- the list: create, join ---------- */
+  /** Shared spaces are not end-to-end encrypted yet (step S8): the Create and Join screens say who can read them (round-3
+      audit fix, FULL-ANYTYPE B9). */
+  const plainWarn = host => `<p class="spu-warn" role="note" data-spu-plain>${ic("lock")}<span><b>${esc(SP("plainTitle", "Not end-to-end encrypted."))}</b> ${esc(SP("plainWarn", "Whoever runs the sync server {host} can read everything in this space: its items, pages and comments. Your personal library's encryption does not cover shared spaces. End-to-end encrypted spaces are planned.", { host: X.hostLabel(host) }))}</span></p>`;
   function homeHTML() {
     const rows = X.list().map(s => `<li><button type="button" class="btn sm" data-act="spu-go" data-v="${esc(s.wsId)}">${esc(s.name || s.spaceId)}</button> <span class="muted">${esc(X.hostLabel(s.host))} · ${esc(s.status === "active" ? roleName(s.role) : SP("st." + s.status, s.status))}</span></li>`).join("");
     const srv = (TrellisStorage.meta.get("w5dServer", {}) || {}).url || "";
@@ -24,6 +27,7 @@
       ${rows ? `<ul class="spu-list">${rows}</ul>` : `<p class="muted">${esc(SP("none", "No shared spaces on this device yet."))}</p>`}
       <h3>${esc(SP("createTitle", "Create a space"))}</h3>
       <p class="muted">${esc(srv ? SP("createOn", "On your sync server {host}. You become its owner.", { host: X.hostLabel(X.cleanBase(srv)) }) : SP("needServer", "Set up a Trellis Sync server in Settings → Sync first: a space is created there."))}</p>
+      ${srv ? plainWarn(X.cleanBase(srv)) : ""}
       <form data-form="spu-create" class="hstack"><input class="ctl" name="name" maxlength="100" placeholder="${esc(SP("namePh", "Space name"))}" aria-label="${esc(SP("namePh", "Space name"))}" ${srv ? "" : "disabled"}><button class="btn primary" ${srv ? "" : "disabled"}>${esc(SP("create", "Create"))}</button></form>
       <h3>${esc(SP("joinTitle", "Join with an invite link"))}</h3>
       <form data-form="spu-paste" class="hstack"><input class="ctl" name="link" placeholder="${esc(SP("linkPh", "Paste the invite link"))}" aria-label="${esc(SP("linkPh", "Paste the invite link"))}"><button class="btn">${esc(SP("next", "Continue"))}</button></form>
@@ -45,6 +49,7 @@
     const p = j.preview;
     return `<h2>${esc(SP("joinQ", "Join this shared space?"))}</h2>
       <dl class="spu-dl"><dt>${esc(SP("space", "Space"))}</dt><dd data-spu-name>${esc(p.name)}</dd><dt>${esc(SP("host", "Server"))}</dt><dd data-spu-host>${esc(X.hostLabel(j.host))}</dd><dt>${esc(SP("role", "Role"))}</dt><dd>${esc(roleName(p.role))}</dd></dl>
+      ${plainWarn(j.host)}
       <p class="muted">${esc(p.mode === "approve" ? SP("approveMode", "An admin of the space lets you in after you join.") : SP("linkMode", "You join at once."))} ${esc(SP("joinNote", "The space becomes a workspace of its own; nothing from your other workspaces is shared."))}</p>
       <form data-form="spu-join"><label class="lbl">${esc(SP("yourName", "Your name in the space"))}<input class="ctl" name="name" maxlength="80" value="${esc((S.settings && S.settings.myName) || "")}"></label>
       ${V.joinErr ? `<p class="spu-msg" role="alert">${esc(V.joinErr)}</p>` : ""}
@@ -147,6 +152,7 @@
 .spu-inv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end}.spu-link{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.spu-link input{flex:1;min-width:200px}
 .spu-msg{margin:10px 0;color:var(--warn)}.spu-dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px}.spu-dl dt{color:var(--muted)}.spu-dl dd{margin:0;word-break:break-all}
 .spu-audit{font-size:12px;max-height:240px;overflow:auto;padding-left:18px}
-.spu :is(.btn,.ctl):disabled{opacity:.5;cursor:not-allowed;filter:saturate(.4)}`);
+.spu :is(.btn,.ctl):disabled{opacity:.5;cursor:not-allowed;filter:saturate(.4)}
+.spu-warn{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}.spu-warn .i{flex:none;margin-top:2px}`);
   X.registerUI({ open, joinFlow, view: V });
 })();

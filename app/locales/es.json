@@ -7194,6 +7194,8 @@
   "sp.you": "Tú",
   "sp.uiFail": "No se pudieron cargar las pantallas de espacios compartidos.",
   "sp.title": "Espacios compartidos (Labs)",
+  "sp.plainTitle": "Sin cifrado de extremo a extremo.",
+  "sp.plainWarn": "Quien administre el servidor de sincronización {host} puede leer todo lo que hay en este espacio: sus elementos, páginas y comentarios. El cifrado de tu biblioteca personal no cubre los espacios compartidos. Los espacios con cifrado de extremo a extremo están previstos.",
   "sp.former": "Antiguo miembro",
   "sp.synced": "Espacios compartidos sincronizados.",
   "sp.err": "la última sincronización falló",

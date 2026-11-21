@@ -7194,6 +7194,8 @@
   "sp.you": "Anda",
   "sp.uiFail": "Layar ruang bersama tidak dapat dimuat.",
   "sp.title": "Ruang bersama (Labs)",
+  "sp.plainTitle": "Tidak terenkripsi end-to-end.",
+  "sp.plainWarn": "Siapa pun yang menjalankan server sinkronisasi {host} dapat membaca semua isi ruang ini: item, halaman, dan komentarnya. Enkripsi pustaka pribadi Anda tidak mencakup ruang bersama. Ruang terenkripsi end-to-end sedang direncanakan.",
   "sp.former": "Mantan anggota",
   "sp.synced": "Ruang bersama telah disinkronkan.",
   "sp.err": "sinkronisasi terakhir gagal",

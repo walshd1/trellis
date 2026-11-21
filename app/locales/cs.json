@@ -7194,6 +7194,8 @@
   "sp.you": "Vy",
   "sp.uiFail": "Obrazovky sdílených prostorů se nepodařilo načíst.",
   "sp.title": "Sdílené prostory (Labs)",
+  "sp.plainTitle": "Bez koncového šifrování.",
+  "sp.plainWarn": "Kdokoli provozuje synchronizační server {host}, může číst vše v tomto prostoru: položky, stránky i komentáře. Šifrování vaší osobní knihovny se na sdílené prostory nevztahuje. Prostory s koncovým šifrováním se plánují.",
   "sp.former": "Bývalý člen",
   "sp.synced": "Sdílené prostory jsou synchronizovány.",
   "sp.err": "poslední synchronizace selhala",

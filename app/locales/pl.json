@@ -7194,6 +7194,8 @@
   "sp.you": "Ty",
   "sp.uiFail": "Nie udało się wczytać ekranów przestrzeni współdzielonych.",
   "sp.title": "Przestrzenie współdzielone (Labs)",
+  "sp.plainTitle": "Bez szyfrowania end-to-end.",
+  "sp.plainWarn": "Ktokolwiek prowadzi serwer synchronizacji {host}, może czytać wszystko w tej przestrzeni: elementy, strony i komentarze. Szyfrowanie Twojej osobistej biblioteki nie obejmuje przestrzeni współdzielonych. Przestrzenie z szyfrowaniem end-to-end są planowane.",
   "sp.former": "Były członek",
   "sp.synced": "Przestrzenie współdzielone zsynchronizowane.",
   "sp.err": "ostatnia synchronizacja nie powiodła się",

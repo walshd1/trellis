@@ -7194,6 +7194,8 @@
   "sp.you": "Sinä",
   "sp.uiFail": "Jaettujen tilojen näkymiä ei voitu ladata.",
   "sp.title": "Jaetut tilat (Labs)",
+  "sp.plainTitle": "Ei päästä päähän -salattu.",
+  "sp.plainWarn": "Synkronointipalvelimen {host} ylläpitäjä voi lukea kaiken tässä tilassa: kohteet, sivut ja kommentit. Henkilökohtaisen kirjastosi salaus ei koske jaettuja tiloja. Päästä päähän salattuja tiloja suunnitellaan.",
   "sp.former": "Entinen jäsen",
   "sp.synced": "Jaetut tilat synkronoitu.",
   "sp.err": "viimeisin synkronointi epäonnistui",

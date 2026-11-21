@@ -7194,6 +7194,8 @@
   "sp.you": "Bạn",
   "sp.uiFail": "Không tải được các màn hình không gian chia sẻ.",
   "sp.title": "Không gian chia sẻ (Labs)",
+  "sp.plainTitle": "Không được mã hóa đầu cuối.",
+  "sp.plainWarn": "Người vận hành máy chủ đồng bộ {host} có thể đọc mọi thứ trong không gian này: mục, trang và bình luận. Mã hóa thư viện cá nhân của bạn không áp dụng cho không gian chia sẻ. Không gian mã hóa đầu cuối đang được lên kế hoạch.",
   "sp.former": "Cựu thành viên",
   "sp.synced": "Đã đồng bộ các không gian chia sẻ.",
   "sp.err": "lần đồng bộ trước thất bại",
