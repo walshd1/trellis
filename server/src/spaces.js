@@ -51,6 +51,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   const file = ns => path.join(store.nsDir(ns), "space.json");
   const indexFile = () => path.join(config.dataDir, "_spaces.json");
   const cache = new Map(); // ns -> space (as stored; never mutated in place)
+  const wsOf = new Map(); // ns -> "sp" + spaceId: the workspace every record of the space carries (src/service.js nsWorkspace)
   const now = () => clock().getTime();
   const iso = t => new Date(t).toISOString();
 
@@ -66,7 +67,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     remember(ns, sp);
     return sp;
   }
-  function remember(ns, sp) { cache.delete(ns); cache.set(ns, sp); while (cache.size > 500) cache.delete(cache.keys().next().value); }
+  function remember(ns, sp) { cache.delete(ns); cache.set(ns, sp); if (sp && sp.id) wsOf.set(ns, "sp" + sp.id); while (cache.size > 500) cache.delete(cache.keys().next().value); }
+  if (service && service.setNsWorkspace) service.setNsWorkspace(ns => wsOf.get(ns) || null);
   const lock = (ns, fn) => store.withLock("space:" + ns, fn);
   /** read → fn(copy) → write, under the space lock. fn returns the answer; the copy is written when fn does not throw. */
   function update(ns, fn) {
@@ -252,7 +254,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       cache.set(ns, null); // the gate and every guard refuse from here on
       await store.revokeSecret(ns, "member");
       await store.withLock("ns:" + ns, async () => { await fsp.rm(store.nsDir(ns), { recursive: true, force: true }); });
-      cache.delete(ns);
+      cache.delete(ns); wsOf.delete(ns);
       if (quota) quota.reset(ns);
       if (service && service.deltaLog && service.deltaLog.forget) service.deltaLog.forget(ns);
       // step S6: close every live stream (/v1/live) of the space here

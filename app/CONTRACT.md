@@ -833,7 +833,8 @@ Keyring state gains `ch` only once a channel is used.
 
 **Shared spaces** (docs/P2P-MULTIUSER-PLAN.md Feature 2; server part, steps S1 and S2: server/src/spaces.js,
 server/src/space-authz.js, server/README.md "Shared spaces"). Off unless the server runs with `TRELLIS_SYNC_SPACES=1`;
-off, `/v1/spaces` answers `404` and the app hides the feature (the client side is step S3; no app code uses it yet).
+off, `/v1/spaces` answers `404` and the app hides the feature. The client part (step S3: js/spaces.js, js/spaces-ui.js) is
+described after the server's.
 - **A space is a namespace.** `ns = sha256("space:" + spaceId)` (`spaceId`: 128 random bits, base64url, 22 characters), so
   `data.json`, attachments, blobs, the storage quota, the delta log (`delta.json`), node keys and the encrypted relay are
   per space through the ordinary code paths, and the snapshot, delta and envelope v1–v3 formats are the same as a
@@ -888,6 +889,60 @@ off, `/v1/spaces` answers `404` and the app hides the feature (the client side i
   close the member's streams at the same point (marked in `spaces.js memberDelete` and `destroy`). Every membership event
   goes to `space.json` `audit` and `DATA_DIR/_audit.log` (event, actor and target member ids, role, a namespace prefix;
   never a secret). Tests: server/test/spaces-members.test.js SM-01…09.
+- **Workspace of a space** (server side of S3): every record the server merges or writes into a space's namespace (delta
+  pushes, `PUT /v1/data`, REST, capture) gets `workspaceId = "sp" + spaceId` (src/service.js `nsWorkspace` / `claim`), so
+  records created over REST or pushed with another workspace are the space's like the rest, and members' copies (which take
+  that workspace on apply) stay byte-identical to the server's (no digest mismatch, no snapshot fallback).
+
+**Shared spaces on the device** (step S3: js/spaces.js, loaded with the page; js/spaces-ui.js, loaded on demand). Off
+until this device joins or creates a space: with none, every hook returns at once and no behaviour changes.
+- **A space is a workspace.** Its id is `"sp" + spaceId` on every member's device, so records keep that `workspaceId` on the
+  space's server and in every copy (op-log patches and their hashes are valid everywhere). The entry in
+  `settings.workspaces` (synced among the person's own devices) carries `space: {host, spaceId}`; what makes the space
+  usable on a device is device-local: device meta `spaces` = `{on, exportSpaces?, list: {wsId: {host, spaceId, name,
+  memberId, role, status: "active" | "pending" | "removed" | "unavailable", node, members: [{id, name, role, nodes}],
+  pending?, lastSyncAt, lastError, lastMode}}}` and the member token in `TrellisVault` `"space:<wsId>"` (never
+  localStorage). Another device of the same person sees the workspace entry and joins with its own invite (its own member).
+- **Join flow.** `#join=<host>/<spaceId>.<secret>` (host: `name[:port]` for https, or `http://` for this machine only) is
+  read when the page opens or the hash changes (from the event's URL: the router may already have replaced an unknown
+  `#route`) and removed from the address at once. The join screen first calls `POST /v1/join {preview: true}` and shows the
+  space's name, the server host and the role; joining makes a new HLC node for the space (`ws:<id>:hlcNode`,
+  `TrellisCrdt.wsNode`) and sends it with the member's name; the token goes into the vault, the workspace entry is added.
+  A pending member (approve-mode invite) asks `GET /v1/spaces/:id` every 15 s until approved. Creating a space uses the
+  device's own self-hosted server and token (Settings → Sync).
+- **Per-workspace delta** (js/crdt.js, js/sync-delta.js). A record of a space workspace is stamped with that space's own
+  HLC clock and node and logged in an entry with `ws: <wsId>` and the space's own sequence (`ws:<id>:oplogSeq`; truncation
+  `ws:<id>:oplogTrunc`, undescribed writes `ws:<id>:deltaSnap`); one change set touching several spaces logs one entry per
+  space. `oplog.mark(ws)` / `compact(mark, ws)` see only that space's entries (no `ws`: the personal ones), so no sync ever
+  acknowledges another's entries. `TrellisDeltaSync.create({ws, …})` keeps its vector, node key and settings bookkeeping
+  under `ws:<id>:` and works on the records whose `workspaceId` is ws; one engine per space plus the personal engine (which
+  gets `keep` = not a space record and only entries without `ws`). A space syncs records only (no settings), 1.5 s after a
+  local change to it, every 30 s while the page is visible and from Settings; its snapshot exchange covers its records only
+  (`PUT /v1/data?delta=<space node>:<seq>`), and a purge of a space record is a tombstone of the space
+  (`ws:<id>:tombstones`), never of the personal library.
+- **Isolation guards.** Personal snapshots (every provider, file sync) leave out space records and areas (Store
+  `snapshotHook("shape")`, priority 20); records applied from a space get its workspace whatever they carry, records applied
+  from the personal sync lose a space workspace, and an apply that names a record of the other side changes nothing (id
+  collision); a local write cannot move an existing record across a space boundary (it keeps its workspace); in a space,
+  `createdBy` of a new task or page is the member id and never changes, `modifiedBy` is the member id; exports and backups
+  (JSON, CSV, the io-extra formats and automatic backups) leave space records out unless "Include shared spaces in exports
+  and backups" is on (`spaces.exportSpaces`); no setting (so no `syncedPlugins`) is taken from a space.
+- **Render guards.** Member content goes through the same sanitisers as any note (marked + DOMPurify `MD_PURIFY`,
+  `mdAuthorClean`, js/wave11-sec.js, `TrellisSafe.cleanData` at the Store seam); in a space workspace, remote images in
+  rendered notes are held as "load image" buttons (`TrellisSpaces.holdImages()`, js/redteam-client.js).
+- **States, not errors.** `403 space_forbidden` → the role is read again (`GET /v1/spaces/:id`); `403 member_removed` or
+  `401` → status `removed` (the engine stops; the copy stays, read-only; "Remove from this device" deletes it); `404` on
+  `/v1/spaces/:id` without a code → `unavailable`; `sync(wsId)` resolves `{state}` for these instead of throwing.
+- **Members screens** (Settings → Sync → Shared spaces (Labs), lazy): create, join by pasting a link, invite (role the
+  member may grant, expiry 1 h…7 d, uses, approve or link mode; the link is shown once with Copy), let in pending members,
+  change roles, remove (second click confirms), leave, transfer ownership (owner; second click), the audit log (admin+),
+  remove a removed space from the device. API: `TrellisSpaces = {active, any, list, get, isSpaceWs, isSpaceRec, wsIdOf,
+  parseJoin, preview, join, create, sync, syncAll, refresh, api, forget, forExport, memberName, lastEditor, roleOf,
+  canEdit, holdImages, loadUI, test}`.
+- Tests: app/test/crdt-converge.test.js CC-17 (two people × two devices, personal plus space, hostile servers placing
+  records across; converge, no leakage either way), app/test/spaces.smoke.js SPS-01…03 (two browsers: create, invite,
+  join through the link, both edit and converge, isolation, exports; approve-mode join with polling; removal while
+  connected).
 
 **Other fields** (all synced through their record or SYNC_KEYS):
 ```

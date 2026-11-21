@@ -31,7 +31,19 @@
       const html = n0.apply(this, arguments);
       if (typeof html !== "string" || !/<(img|a)\b/i.test(html) || typeof document === "undefined") return html;
       const tpl = document.createElement("template"); tpl.innerHTML = html;
-      tpl.content.querySelectorAll("img").forEach(i => { i.setAttribute("referrerpolicy", "no-referrer"); if (!i.getAttribute("loading")) i.setAttribute("loading", "lazy"); i.removeAttribute("srcset"); });
+      // shared spaces (js/spaces.js): in a space workspace a member's remote image waits for a click (no zero-click beacon)
+      const hold = typeof TrellisSpaces === "object" && TrellisSpaces.holdImages();
+      tpl.content.querySelectorAll("img").forEach(i => {
+        const src = i.getAttribute("src") || "";
+        if (hold && /^https?:/i.test(src) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(src)) {
+          const b = document.createElement("button"); b.type = "button"; b.className = "btn sm rtc-img-ph"; b.dataset.act = "rtc-img-load"; b.dataset.src = src; b.title = src.slice(0, 300);
+          if (i.getAttribute("alt")) b.dataset.alt = i.getAttribute("alt").slice(0, 200);
+          let host = "?"; try { host = new URL(src).host; } catch (e) { /* ? */ }
+          b.textContent = LX("rtc.imgHeld", "Image from {host} (not loaded). Load it", { host });
+          i.replaceWith(b); return;
+        }
+        i.setAttribute("referrerpolicy", "no-referrer"); if (!i.getAttribute("loading")) i.setAttribute("loading", "lazy"); i.removeAttribute("srcset");
+      });
       tpl.content.querySelectorAll("a[href]").forEach(a => { if (a.dataset.act) return; if (!TS.url(a.getAttribute("href")) && !/^(attachment:|blob:|data:(image|audio|video|application\/pdf))/i.test(a.getAttribute("href"))) { a.removeAttribute("href"); return; } a.rel = "noopener noreferrer"; });
       return tpl.innerHTML;
     };

@@ -541,6 +541,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
         if (work > config.maxMergeItems) throw new HttpError(413, `this push needs too much merge work: ${work} checklist items and text lines in changed records (the server merges at most ${config.maxMergeItems} per request)`, { code: "merge_budget", mergeItems: work, maxMergeItems: config.maxMergeItems });
       }
       const M = merge.mergeSnapshots(A, B, { now }).snapshot;
+      if (merge.claim) merge.claim(ns, M); // a shared space's records carry its workspace (src/service.js)
       // the merged records and settings keys go back into the stored snapshot
       const b0 = before(ns, cur); const counts = COLLS.map(c => (isObj(snap[c]) ? Object.keys(snap[c]).length : 0));
       for (const [, b] of built) {

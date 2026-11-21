@@ -1074,7 +1074,8 @@ ${text.slice(0, 6000)}`;
   DO["gcal-sync"] = (el) => { if (typeof gcalSyncAll === "function") gcalSyncAll(el); };
 
   /* ---------- data: export / restore ---------- */
-  const exportObj = () => { const d = allWorkspacesData(); return { version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }; }; // every workspace (js/org-extra.js)
+  const spx = d => (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(d) : d); // shared spaces only when chosen (js/spaces.js)
+  const exportObj = () => { const d = spx(allWorkspacesData()); return { version: 2, exportedAt: new Date().toISOString(), tasks: d.tasks, projects: d.projects, areas: d.areas || [], settings: d.settings }; }; // every workspace (js/org-extra.js)
   function deliver(filename, data, type) {
     if (CAP.downloads && CAP.downloads.save) {
       Promise.resolve(CAP.downloads.save({ filename, data, mimeType: type })).then(() => toast(I7("t.Saved", "Saved {filename}", { filename: filename })), () => toast("The file wasn't saved."));
@@ -1098,7 +1099,7 @@ ${text.slice(0, 6000)}`;
   };
   DO["export-json"] = () => deliver(`trellis-backup-${T0()}.json`, JSON.stringify(exportObj(), null, 2), "application/json");
   DO["export-mwcsv"] = () => {
-    const d = allWorkspacesData(); // every workspace
+    const d = spx(allWorkspacesData()); // every workspace
     const csv = Importers.toMindwtrCSV({ tasks: d.tasks.filter(t => !t.deletedAt), projects: d.projects.filter(p => !p.deletedAt), areas: d.areas || [] });
     deliver(`trellis-mindwtr-${T0()}.csv`, csv, "text/csv");
   };

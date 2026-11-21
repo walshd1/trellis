@@ -990,13 +990,18 @@ async function _deltaSyncRun(p, id, cfg, client) {
   _syncMark = _syncLocalMark();
   // an isolated workspace syncs a shaped snapshot (js/wave5-big.js): the delta exchange describes the whole library, so not then
   const live = syncLiveState();
-  const isolated = ["tasks", "projects", "pages"].some(c => { const a = live[c] || {}, b = Store.all(c); const ka = Object.keys(a); return ka.length !== Object.keys(b).length || ka.some(k => a[k] !== b[k]); });
+  // shared spaces (js/spaces.js) are not part of the personal library: their records are left out of this engine (keep) and
+  // of the comparison, so having a space does not turn the personal delta exchange off
+  const SPC = typeof TrellisSpaces === "object" && TrellisSpaces.any() ? TrellisSpaces : null;
+  const personal = SPC ? (c, id) => !SPC.isSpaceRec(Store.get(c, id)) : null;
+  const isolated = ["tasks", "projects", "pages"].some(c => { const a = live[c] || {}, b = Store.all(c); const ka = Object.keys(a); const kb = personal ? Object.keys(b).filter(k => personal(c, k)) : Object.keys(b); return ka.length !== kb.length || ka.some(k => a[k] !== b[k]); });
   const ctx = { deviceId: TS.deviceId(), since: cfg.lastSyncAt || null, now, providerState: (SyncEnv[id] = SyncEnv[id] || {}) };
   let snap = null;
   const codec = TrellisSync.getCodec();
   const engine = TrellisDeltaSync.create({
     store: Store, oplog: TrellisCrdt.oplog, meta: TS.meta, node: TrellisCrdt.node, device: typeof W10D === "object" && W10D && W10D.wireDevice ? W10D.wireDevice() : TS.deviceId(), key: id + "|" + (client.base || ""), codec: codec && codec.on ? codec : null, // device: the push channel (js/wave10-data.js) does not nudge the device that wrote
     request: body => client.delta(body),
+    keep: personal || undefined,
     applyRemote: ops => { Store.withOrigin("remote", () => Store.applyRemote(ops)); try { headKey = null; scheduleRender(); } catch (e) { /* no view (tests) */ } },
     snapshot: async seq => {
       const local = buildSnapshot();

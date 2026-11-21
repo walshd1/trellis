@@ -32,8 +32,16 @@
  * random secret sent with every delta request (`key`) and snapshot exchange (`?dk=`: TrellisDeltaSync.nodeKey), which the
  * server binds to the node id on first use, so no one else can push or acknowledge as this device.
  *
+ * Per workspace (shared spaces, CONTRACT.md "Shared spaces"; js/spaces.js): create({ws: <space workspace id>, …}) runs one
+ * engine for that space only. Its op-log entries are those carrying `ws` (js/crdt.js), its records those whose workspaceId
+ * is ws (or env.keep), and its device meta (deltaSync, deltaNodeKey, deltaSnap, oplogSeq, oplogTrunc and the settings
+ * bookkeeping) lives under "ws:<id>:<key>", so a space's vector, node key, sequence and acknowledgements never mix with the
+ * personal library's or another space's. Without ws the engine is the personal one: it sees only entries without `ws` and
+ * compacts only those, and env.keep(coll, id) (js/sync.js: not a space record) narrows the records it digests and pushes.
+ *
  *   TrellisDeltaSync.create({store, oplog, meta, node, key, request(body) → {json, bytes}, snapshot(seq) → {delta} | null,
- *     settings() → the synced settings, skip() → [keys not synced here], enabled() → bool, now?}) → {sync() → Promise<result>}
+ *     settings() → the synced settings, skip() → [keys not synced here], enabled() → bool, now?, ws?, keep?})
+ *     → {sync() → Promise<result>, localDigest(), state()}
  *   result: {mode: "delta" | "snapshot", fallback?, rounds, pushed, applied, sent, received, digest?} */
 "use strict";
 const TrellisDeltaSync = (() => {
@@ -58,7 +66,37 @@ const TrellisDeltaSync = (() => {
     return key;
   }
 
-  function create(env) {
+  /** Device meta keys a workspace engine keeps under "ws:<id>:<key>" (js/crdt.js writes oplogSeq / oplogTrunc / deltaSnap
+      there for the space's entries). */
+  const WS_META = ["deltaSync", "deltaNodeKey", "deltaSnap", "oplogSeq", "oplogTrunc", "settingsTrack", "settingsTombstones", "tombstones", "settingsEdits", "syncGroups"];
+  /** meta seen from workspace ws: WS_META keys read and write "ws:<id>:<key>". */
+  function wsMeta(meta, ws) {
+    const k = key => (WS_META.includes(key) ? "ws:" + ws + ":" + key : key);
+    return {
+      get: (key, def) => meta.get(k(key), def),
+      set: (key, v) => meta.set(k(key), v),
+      all: () => { const o = Object.assign({}, meta.all ? meta.all() : {}); WS_META.forEach(key => { const v = meta.get(k(key), undefined); if (v === undefined) delete o[key]; else o[key] = v; }); return o; },
+    };
+  }
+  /** The op log seen from ws (none: the personal entries, those without `ws`); compaction stays within it. */
+  function wsLog(oplog, ws) {
+    const mine = e => plain(e) && (e.ws || "") === (ws || "");
+    return { read: () => Promise.resolve(oplog.read()).then(es => (Array.isArray(es) ? es.filter(mine) : [])), compact: mark => oplog.compact(mark, ws || undefined) };
+  }
+  /** The store seen through keep(coll, id): the records an engine digests, pushes and merges against. */
+  function keptStore(store, keep) {
+    const ok = (c, id) => { try { return !!keep(c, id); } catch (e) { return false; } };
+    return {
+      committed: (c, id) => (ok(c, id) ? store.committed(c, id) : undefined),
+      committedIds: c => (store.committedIds(c) || []).filter(id => ok(c, id)),
+      get: (c, id) => (store.get && ok(c, id) ? store.get(c, id) : undefined),
+    };
+  }
+
+  function create(env0) {
+    const ws = env0.ws || null;
+    const keep = env0.keep || (ws ? (c, id) => { const r = env0.store.get ? env0.store.get(c, id) : null; return !!r && r.workspaceId === ws; } : null);
+    const env = Object.assign({}, env0, { meta: ws ? wsMeta(env0.meta, ws) : env0.meta, oplog: wsLog(env0.oplog, ws), store: keep ? keptStore(env0.store, keep) : env0.store });
     const meta = env.meta, store = env.store, oplog = env.oplog;
     const now = () => (env.now ? env.now() : Date.now());
     const all = () => meta.get("deltaSync", {}) || {};
@@ -423,6 +461,6 @@ const TrellisDeltaSync = (() => {
     }
     return { sync, localDigest, state: load };
   }
-  return { create, CHUNK, nodeKey };
+  return { create, CHUNK, nodeKey, wsMeta, WS_META };
 })();
 if (typeof module === "object" && module) module.exports = TrellisDeltaSync;

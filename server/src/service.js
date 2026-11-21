@@ -24,8 +24,19 @@ function validateEnvelope(s, maxLen = 64 * 1024 * 1024) {
 const encryptedError = () => new HttpError(409, "this sync space is end-to-end encrypted; the server can't read tasks. Use a Trellis app with the passphrase.", { encrypted: true });
 
 function createService(store, config, clock = () => new Date()) {
+  /* Shared spaces (src/spaces.js): nsWorkspace(ns) → the workspace id every record of a space's namespace carries ("sp" +
+     spaceId, the same on every member's device), or null. Every merge and server-side write into such a namespace gives each
+     record that workspace, so records created over REST and records a member pushed with another workspace are the space's
+     like the rest, and members' copies (which take the space's workspace on apply) stay identical to the server's. */
+  let nsWorkspace = null;
+  function claim(ns, snap) {
+    const w = nsWorkspace ? nsWorkspace(ns) : null; if (!w || !snap || typeof snap !== "object") return 0;
+    let n = 0;
+    for (const c of ["tasks", "projects", "pages"]) { const m = snap[c]; if (!m || typeof m !== "object") continue; for (const id of Object.keys(m)) { const r = m[id]; if (r && typeof r === "object" && r.workspaceId !== w) { r.workspaceId = w; n++; } } }
+    return n;
+  }
   // delta sync (src/delta.js): POST /v1/delta, and the change log every write of data.json feeds (src/store.js deltaHook)
-  const delta = createDelta({ store, config, clock, merge: { mergeSnapshots, validateSnapshot, mergeWork } });
+  const delta = createDelta({ store, config, clock, merge: { mergeSnapshots, validateSnapshot, mergeWork, claim } });
   if (delta.enabled) store.deltaHook = delta;
   /** GET /v1/data */
   async function getData(ns) {
@@ -71,6 +82,7 @@ function createService(store, config, clock = () => new Date()) {
         if (work > maxWork) throw new HttpError(413, `this upload needs too much merge work: ${work} checklist items and text lines in changed records (the server merges at most ${maxWork} per upload; sync fewer changes at once, or raise TRELLIS_SYNC_MAX_MERGE_ITEMS)`, { mergeItems: work, maxMergeItems: maxWork });
       }
       const { snapshot, stats, upToDate } = mergeSnapshots(cur.snapshot, incoming, { now });
+      const claimed = claim(ns, snapshot); // a shared space's records carry its workspace
       // the record ceiling holds for the merged library, not only for each upload (wave 11, red team SRV2-03): several
       // uploads of distinct records each under the cap no longer add up past it. A kind already over the cap (a lowered
       // setting) may stay there but not grow.
@@ -87,7 +99,7 @@ function createService(store, config, clock = () => new Date()) {
         clockSkewWarning = { skewMs: ms, message: `This device's clock looks about ${Math.round(ms / 60000)} minute(s) off the server's. Fix the device clock: newest-edit-wins merging depends on it.` };
       }
       snapshot.lastWriter = { deviceId: incoming.deviceId ?? null, deviceName: incoming.deviceName ?? null, at: now };
-      return Object.assign({ snapshot, result: { ok: true, stats, clockSkewWarning, upToDate: upToDate === true } }, ack(false) || { legacyUpload: true }); // upToDate: the uploader already has all of it; legacyUpload: a client without delta sync (src/delta.js)
+      return Object.assign({ snapshot, result: { ok: true, stats, clockSkewWarning, upToDate: upToDate === true && !claimed } }, ack(false) || { legacyUpload: true }); // upToDate: the uploader already has all of it; legacyUpload: a client without delta sync (src/delta.js)
     }).then(r => Object.assign({}, r.result, { etag: r.etag }, r.delta ? { delta: r.delta } : {})); // delta: {epoch, vector} to continue a delta sync from
   }
 
@@ -101,6 +113,7 @@ function createService(store, config, clock = () => new Date()) {
       const before = count();
       const result = await fn(s, now, cur);
       if (result && result.__noWrite) return { write: false, result: result.value };
+      claim(ns, s); // a shared space's records carry its workspace (REST, capture: every server-side write)
       // the same record ceiling as a snapshot upload (TRELLIS_SYNC_MAX_ITEMS) for every server-side create: REST, capture,
       // e-mail in, incoming webhooks, CalDAV, MCP (wave 11, red team SRV residual); nothing is written past it
       const max = config.maxItems || 50000; const after = count();
@@ -175,7 +188,7 @@ function createService(store, config, clock = () => new Date()) {
     return delta.handle(ns, body, opts);
   }
 
-  return { getData, getPlain, putData, mutate, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta };
+  return { getData, getPlain, putData, mutate, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta, setNsWorkspace: fn => { nsWorkspace = fn || null; } };
 }
 
 module.exports = { createService, isEncrypted, ENC_FORMAT };

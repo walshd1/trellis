@@ -38,10 +38,20 @@
  * no logging. Entries reach storage in one putOps FLUSH_MS (250 ms) after they were appended (and on pagehide), so a burst
  * (an import) that the bounds drop at once costs no storage writes.
  *
- *   TrellisCrdt.create({store, meta, now?, merge?, backend?}) → {listener(cs), install(), enabled(), setEnabled(on), node,
- *   clock, oplog} (Node tests build one per simulated device); in the page one instance is installed: TrellisCrdt.node,
- *   .enabled(), .setEnabled(on), .clock, .oplog = {read() → Promise<entry[]>, mark() → hlc | "", compact(mark) →
- *   Promise<number removed>, stats() → {entries, chars, truncatedBefore}}. */
+ * Shared spaces (CONTRACT.md "Shared spaces", js/spaces.js): a record of a space workspace is stamped and logged with that
+ * space's own HLC node and clock (device meta "ws:<id>:hlcNode", registered with the space at join, so node ids are
+ * unlinkable across spaces and the space server can bind them to the member) and its own sequence (device meta
+ * "ws:<id>:oplogSeq"); its entries carry `ws: <id>` ({id, at, node, seq, ws, ops}). One change set touching several spaces
+ * logs one entry per space. Truncation and deltaSnap are per space too ("ws:<id>:oplogTrunc", "ws:<id>:deltaSnap"), and
+ * mark(ws) / compact(mark, ws) only see entries of that space (no ws: the personal entries, those without `ws`), so a
+ * personal sync never acknowledges (drops) a space's entries or the other way round. spaceOf(coll, rec, prevJSON) → the
+ * space workspace id of a record (prevJSON: a purge's record as it was) or null (set by js/spaces.js; none: every entry is personal, exactly as before).
+ *
+ *   TrellisCrdt.create({store, meta, now?, merge?, backend?, spaceOf?}) → {listener(cs), install(), enabled(), setEnabled(on),
+ *   node, clock, oplog, setSpaceOf(fn), wsNode(ws)} (Node tests build one per simulated device); in the page one instance is
+ *   installed: TrellisCrdt.node, .enabled(), .setEnabled(on), .clock, .setSpaceOf(fn), .wsNode(ws), .oplog = {read() →
+ *   Promise<entry[]>, mark(ws?) → hlc | "", compact(mark, ws?) → Promise<number removed>, stats(ws?) → {entries, chars,
+ *   truncatedBefore}}. */
 "use strict";
 const TrellisCrdt = (() => {
   const H = (typeof TrellisHLC === "object" && TrellisHLC) || require("../lib/hlc.js");
@@ -57,6 +67,10 @@ const TrellisCrdt = (() => {
   const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
   const MAX_ENTRIES = 1000, MAX_CHARS = 500000, MAX_ENTRY_CHARS = 64000, FLUSH_MS = 250;
   const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  /** Device meta key k of a space workspace ws ("ws:<id>:k"), or k itself for the personal library (no ws). */
+  const wsKey = (ws, k) => (ws ? "ws:" + ws + ":" + k : k);
+  /** Whether entry e belongs to ws (none: the personal entries, those without `ws`). */
+  const inWs = (e, ws) => (e.ws || "") === (ws || "");
 
   /**
    * This device's op log (see the header). backend() → the storage backend (putOps / delOps / readOps) or null.
@@ -80,10 +94,12 @@ const TrellisCrdt = (() => {
     /** Drop the oldest entries past the bounds. */
     function cap() {
       const out = [];
-      while (entries.length && (entries.length > MAX_ENTRIES || chars > MAX_CHARS)) { const e = entries.shift(); chars -= sizes.get(e.id) || 0; out.push(e.id); }
+      while (entries.length && (entries.length > MAX_ENTRIES || chars > MAX_CHARS)) { const e = entries.shift(); chars -= sizes.get(e.id) || 0; out.push(e); }
       if (out.length) {
-        const last = out[out.length - 1]; if (last > (o.meta.get("oplogTrunc", "") || "")) o.meta.set("oplogTrunc", last);
-        drop(out);
+        // the newest dropped entry per space ("oplogTrunc" for personal entries, "ws:<id>:oplogTrunc" for a space's)
+        const last = new Map(); out.forEach(e => { const k = wsKey(e.ws, "oplogTrunc"); if (!last.has(k) || e.id > last.get(k)) last.set(k, e.id); });
+        last.forEach((id, k) => { if (id > (o.meta.get(k, "") || "")) o.meta.set(k, id); });
+        drop(out.map(e => e.id));
       }
     }
     /** Merge in what the backend holds (once). */
@@ -111,18 +127,20 @@ const TrellisCrdt = (() => {
       append, load, flush, ready: () => !!be(),
       /** Every entry, oldest first (copies). */
       read: () => load().then(() => entries.map(clone)),
-      /** The newest entry's HLC ("" when empty): what a sync about to upload covers. */
-      mark: () => (entries.length ? entries[entries.length - 1].id : ""),
-      /** Drop every entry up to and including mark (acknowledged by a successful sync). Resolves the number removed. */
-      compact(mark) {
+      /** The newest entry's HLC ("" when empty) of ws (none: the personal entries): what a sync about to upload covers. */
+      mark(ws) { for (let i = entries.length - 1; i >= 0; i--) if (inWs(entries[i], ws)) return entries[i].id; return ""; },
+      /** Drop every entry of ws (none: the personal entries) up to and including mark (acknowledged by a successful sync).
+          Resolves the number removed. */
+      compact(mark, ws) {
         if (!H.valid(mark)) return Promise.resolve(0);
         return load().then(() => {
-          const gone = entries.filter(e => e.id <= mark); if (!gone.length) return 0;
-          entries = entries.filter(e => e.id > mark); gone.forEach(e => { chars -= sizes.get(e.id) || 0; });
+          const hit = e => e.id <= mark && inWs(e, ws);
+          const gone = entries.filter(hit); if (!gone.length) return 0;
+          entries = entries.filter(e => !hit(e)); gone.forEach(e => { chars -= sizes.get(e.id) || 0; });
           drop(gone.map(e => e.id)); return gone.length;
         });
       },
-      stats: () => ({ entries: entries.length, chars, truncatedBefore: o.meta.get("oplogTrunc", "") || "" }),
+      stats: ws => ({ entries: entries.length, chars, truncatedBefore: o.meta.get(wsKey(ws, "oplogTrunc"), "") || "" }),
       MAX_ENTRIES, MAX_CHARS, MAX_ENTRY_CHARS,
     };
   }
@@ -135,14 +153,32 @@ const TrellisCrdt = (() => {
     const SKIP = (o.merge || M).CLOCK_SKIP, CF = (o.merge && o.merge.CF) || M.CF;
     const node = H.deviceNode(meta);
     const clock = H.create({ node, now: wall, last: meta.get("hlcLast", "") });
-    let saveT = null;
-    const saveLast = () => {
+    /** spaceOf(coll, rec, prevJSON) → the space workspace a record belongs to, or null (js/spaces.js). */
+    let spaceOf = o.spaceOf || null;
+    /** A space's own HLC node (device meta "ws:<id>:hlcNode": made at join, registered with the space). */
+    function wsNode(ws) {
+      let n = meta.get(wsKey(ws, "hlcNode"), "");
+      if (!(typeof n === "string" && /^[0-9a-z]{1,16}$/.test(n))) { n = H.newNode(); meta.set(wsKey(ws, "hlcNode"), n); }
+      return n;
+    }
+    /** ws ("" = personal) → {node, clock} */
+    const clocks = new Map([["", { node, clock }]]);
+    function clockOf(ws) {
+      let c = clocks.get(ws || "");
+      if (!c) { const n = wsNode(ws); c = { node: n, clock: H.create({ node: n, now: wall, last: meta.get(wsKey(ws, "hlcLast"), "") }) }; clocks.set(ws, c); }
+      return c;
+    }
+    let saveT = null; const dirtyClocks = new Set();
+    const saveLast = ws => {
+      dirtyClocks.add(ws || "");
       if (saveT) return;
-      saveT = setTimeout(() => { saveT = null; meta.set("hlcLast", clock.last()); }, 1000);
+      saveT = setTimeout(() => { saveT = null; dirtyClocks.forEach(w => { const c = clocks.get(w); if (c) meta.set(wsKey(w, "hlcLast"), c.clock.last()); }); dirtyClocks.clear(); }, 1000);
     };
     const enabled = () => { const c = meta.get("crdt", null); return !(c && c.clocks === false); };
     const setEnabled = on => { meta.set("crdt", Object.assign({}, meta.get("crdt", {}) || {}, { clocks: !!on })); return !!on; };
     const oplog = OpLog({ backend: o.backend || (() => null), meta });
+    /** The space workspace of op's record ("" = personal). */
+    const wsOfOp = op => { if (!spaceOf || op.coll === "settings") return ""; try { return spaceOf(op.coll, op.rec, op.kind === "delete" ? op.prev : undefined) || ""; } catch (e) { return ""; } };
     /** The fields of op to stamp (null: not a stampable write). */
     function stampable(op, origins) {
       if (op.kind !== "put" || !REC[op.coll] || !op.rec || typeof op.rec !== "object" || op.id == null) return null;
@@ -156,30 +192,40 @@ const TrellisCrdt = (() => {
     const undescribed = (op, origins) => REC[op.coll] && (op.kind === "put" || op.kind === "delete" || op.kind === "replace") && from(op, origins, NEEDS_SNAP);
     /** Settings keys a local write changed (their values travel with the next delta push; js/sync-delta.js). */
     const settingsKeys = (op, origins) => (op.coll === "settings" && op.kind === "put" && !from(op, origins, NO_STAMP) ? op.keys || [] : []);
-    const needSnap = () => { try { if (!meta.get("deltaSnap", false)) meta.set("deltaSnap", true); } catch (e) { /* best effort */ } };
-    /** The next entry's sequence number (device meta "oplogSeq"). */
-    const nextSeq = () => { const s = Math.max(0, Math.floor(num(meta.get("oplogSeq", 0)))) + 1; meta.set("oplogSeq", s); return s; };
+    const needSnap = ws => { try { const k = wsKey(ws, "deltaSnap"); if (!meta.get(k, false)) meta.set(k, true); } catch (e) { /* best effort */ } };
+    /** The next entry's sequence number (device meta "oplogSeq"; a space's: "ws:<id>:oplogSeq"). */
+    const nextSeq = ws => { const k = wsKey(ws, "oplogSeq"); const s = Math.max(0, Math.floor(num(meta.get(k, 0)))) + 1; meta.set(k, s); return s; };
+    /** The spaces this device stamped for in this session (a replaced collection may touch any of them). */
+    const spaceIds = () => [...clocks.keys()].filter(Boolean);
     /** Stamp one change set's local record writes and log them; returns [{op, fields, hlc}] for what was stamped. */
     function listener(cs) {
       if (!enabled()) {
         // clocks off: nothing is stamped or logged, so the delta sync cannot describe these writes
-        if (cs.ops.some(op => REC[op.coll] && op.kind !== "replace" && !from(op, cs.origins, NO_STAMP))) needSnap();
+        cs.ops.forEach(op => { if (REC[op.coll] && op.kind !== "replace" && !from(op, cs.origins, NO_STAMP)) needSnap(wsOfOp(op)); });
         return [];
       }
-      const todo = [], dels = []; let keys = [];
+      /** ws ("" = personal) → {todo, dels, keys}, in the order the change set first names them */
+      const groups = new Map(); const g = ws => { let x = groups.get(ws); if (!x) groups.set(ws, (x = { todo: [], dels: [], keys: [] })); return x; };
       cs.ops.forEach(op => {
         const fs = stampable(op, cs.origins);
-        if (fs) todo.push({ op, fields: fs });
-        else if (localDelete(op, cs.origins)) dels.push(op);
-        else if (undescribed(op, cs.origins)) needSnap();
-        else { const ks = settingsKeys(op, cs.origins); if (ks.length) keys = keys.concat(ks); }
+        if (fs) g(wsOfOp(op)).todo.push({ op, fields: fs });
+        else if (localDelete(op, cs.origins)) g(wsOfOp(op)).dels.push(op);
+        else if (undescribed(op, cs.origins)) { if (op.kind === "replace") { needSnap(""); spaceIds().forEach(needSnap); } else needSnap(wsOfOp(op)); }
+        else { const ks = settingsKeys(op, cs.origins); if (ks.length) { const x = g(""); x.keys = x.keys.concat(ks); } } // settings belong to the personal library
       });
+      const out = [];
+      groups.forEach((x, ws) => { out.push(...run(ws, x.todo, x.dels, x.keys, cs)); });
+      return out;
+    }
+    /** One space's (or the personal library's) part of a change set: stamped with its clock, logged as one entry. */
+    function run(ws, todo, dels, keys, cs) {
       if (!todo.length && !dels.length && !keys.length) return [];
+      const { node: nd, clock: ck } = clockOf(ws);
       // a new HLC only when a field changed or a record was purged (a time-tracking tick changes neither: "@" only)
       const ticks = dels.length > 0 || todo.some(x => x.fields.length > 0);
       const now = wall();
-      if (ticks) todo.forEach(({ op }) => { const c = op.rec._clk; if (plain(c)) Object.keys(c).forEach(k => { if (k !== "@") CF.clocksIn(c[k]).forEach(h => clock.recv(h, now)); }); });
-      const hlc = ticks ? clock.tick(now) : "";
+      if (ticks) todo.forEach(({ op }) => { const c = op.rec._clk; if (plain(c)) Object.keys(c).forEach(k => { if (k !== "@") CF.clocksIn(c[k]).forEach(h => ck.recv(h, now)); }); });
+      const hlc = ticks ? ck.tick(now) : "";
       const logged = [];
       todo.forEach(x => {
         const r = x.op.rec; let at = num(r.updatedAt);
@@ -206,17 +252,18 @@ const TrellisCrdt = (() => {
           store.recommit(x.op.coll, r);
         }
         // the log: the write as a patch from the record's committed JSON before it (lib/sync-delta.js), stamped or not
-        if (oplog.ready()) { try { const lop = D.opFor(x.op.coll, String(x.op.id), x.op.prev, r); if (lop) logged.push(lop); } catch (e) { needSnap(); } }
+        if (oplog.ready()) { try { const lop = D.opFor(x.op.coll, String(x.op.id), x.op.prev, r); if (lop) logged.push(lop); } catch (e) { needSnap(ws); } }
       });
       dels.forEach(op => logged.push({ coll: op.coll, id: String(op.id), kind: "purge", at: num(op.rec && op.rec.deletedAt) || cs.at }));
       if (keys.length) logged.push({ coll: "settings", kind: "keys", keys: [...new Set(keys)] });
-      if (logged.length && oplog.ready()) { try { oplog.append({ id: hlc || clock.tick(now), at: cs.at, node, seq: nextSeq(), ops: logged }); } catch (e) { /* best effort */ } }
-      if (ticks) saveLast();
+      if (logged.length && oplog.ready()) { try { oplog.append(Object.assign({ id: hlc || ck.tick(now), at: cs.at, node: nd, seq: nextSeq(ws) }, ws ? { ws } : {}, { ops: logged })); } catch (e) { /* best effort */ } }
+      if (ticks) saveLast(ws);
       return todo;
     }
     let off = null;
     const install = () => { if (!off) off = store.on("change", listener, store.PRIO.CRDT); return off; };
-    return { listener, install, enabled, setEnabled, node, clock, oplog, NO_STAMP };
+    const setSpaceOf = fn => { spaceOf = fn || null; };
+    return { listener, install, enabled, setEnabled, node, clock, oplog, NO_STAMP, setSpaceOf, wsNode };
   }
 
   /* the page: one instance on the app's Store and device meta */
@@ -235,6 +282,8 @@ const TrellisCrdt = (() => {
     get clock() { return inst ? inst.clock : null; },
     enabled: () => !!inst && inst.enabled(),
     setEnabled: on => (inst ? inst.setEnabled(on) : false),
+    setSpaceOf: fn => { if (inst) inst.setSpaceOf(fn); },
+    wsNode: ws => (inst ? inst.wsNode(ws) : null),
   };
 })();
 if (typeof module === "object" && module) module.exports = TrellisCrdt;

@@ -393,6 +393,15 @@ member's delta requests and `?delta=` claims must name one of its own nodes (`40
 request re-checks the member's role under the namespace lock, so one already waiting when the member is removed or demoted
 is refused too (`403 member_removed` / `space_forbidden`).
 
+**The space's workspace.** Every record the server merges or writes into a space's namespace gets `workspaceId` =
+`"sp" + spaceId`, the workspace id every member's app uses for the space, so a record created over REST (or pushed with
+another workspace) is the space's like the rest and members' copies stay identical to the server's.
+
+**The app** (app/CONTRACT.md "Shared spaces on the device"): Settings → Sync → Shared spaces (Labs) creates a space on the
+device's own sync server, makes invite links (`https://<app>/#join=<host>/<spaceId>.<secret>`) and manages members; a
+joined space is a workspace of its own that syncs by delta with the member token, next to the personal library and never
+mixed with it. For a browser app on another origin, add that origin to `TRELLIS_SYNC_CORS_ORIGINS`.
+
 **Adding a route.** Every `/v1` route family must have a `POLICY` entry: a role, or `{deny: "reason"}` (an exemption,
 with its reason). test/space-authz.test.js finds route families in every src/*.js file (`seg[0] === "x"`, `"/v1/x"`,
 `\/v1\/x`, `Object.hasOwn(TABLE, seg[0])`) and fails for one without an entry; it also checks every family × path × method

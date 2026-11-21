@@ -1,0 +1,148 @@
+/* Trellis shared spaces: the members screens (prefix spu), loaded on demand by js/spaces.js (Settings → Sync → Shared
+ * spaces, a #join= link). Minimal, on the server's S2 endpoints (server/src/spaces.js): create a space, join with a link
+ * (the host and the space's name are shown before anything is sent), invite (role, expiry, uses, link or approve mode, copy
+ * the link), approve pending members, change roles, remove, leave, transfer ownership, the audit log, and "include shared
+ * spaces in exports". Member names and ids come from other people: every one goes through esc(), and ids used in
+ * selectors through CSS.escape (R4-02). No state of its own besides what is on screen (SpacesUI.view). */
+"use strict";
+(function () {
+  if (typeof window !== "object" || typeof TrellisSpaces !== "object" || !TrellisSpaces.registerUI) return;
+  const X = TrellisSpaces; const SP = X.SP;
+  const V = { ws: null, invite: null, audit: null, confirm: null, busy: false, msg: "", pending: null, joinErr: "" };
+  const roleName = r => SP("r." + r, r);
+  const GRANT = { owner: ["admin", "editor", "commenter", "viewer"], admin: ["editor", "commenter", "viewer"] };
+  const canManage = (actor, target) => (actor === "owner" ? target !== "owner" : actor === "admin" ? X.rank(target) < X.RANK.admin : false);
+  const errText = e => { const c = e && e.body && e.body.code; return c && /^[a-z_]{2,40}$/.test(c) ? SP("e." + c, (e.body && e.body.error) || e.message || String(c)) : String((e && e.message) || e); };
+  const show = html => openModal(`<div class="spu" data-spu>${html}</div>`);
+  const btn = (act, label, extra = "") => `<button type="button" class="btn sm" data-act="${act}" ${extra}>${esc(label)}</button>`;
+
+  /* ---------- the list: create, join ---------- */
+  function homeHTML() {
+    const rows = X.list().map(s => `<li><button type="button" class="btn sm" data-act="spu-go" data-v="${esc(s.wsId)}">${esc(s.name || s.spaceId)}</button> <span class="muted">${esc(X.hostLabel(s.host))} · ${esc(s.status === "active" ? roleName(s.role) : SP("st." + s.status, s.status))}</span></li>`).join("");
+    const srv = (TrellisStorage.meta.get("w5dServer", {}) || {}).url || "";
+    return `<h2>${esc(SP("title", "Shared spaces (Labs)"))}</h2>
+      ${rows ? `<ul class="spu-list">${rows}</ul>` : `<p class="muted">${esc(SP("none", "No shared spaces on this device yet."))}</p>`}
+      <h3>${esc(SP("createTitle", "Create a space"))}</h3>
+      <p class="muted">${esc(srv ? SP("createOn", "On your sync server {host}. You become its owner.", { host: X.hostLabel(X.cleanBase(srv)) }) : SP("needServer", "Set up a Trellis Sync server in Settings → Sync first: a space is created there."))}</p>
+      <form data-form="spu-create" class="hstack"><input class="ctl" name="name" maxlength="100" placeholder="${esc(SP("namePh", "Space name"))}" aria-label="${esc(SP("namePh", "Space name"))}" ${srv ? "" : "disabled"}><button class="btn primary" ${srv ? "" : "disabled"}>${esc(SP("create", "Create"))}</button></form>
+      <h3>${esc(SP("joinTitle", "Join with an invite link"))}</h3>
+      <form data-form="spu-paste" class="hstack"><input class="ctl" name="link" placeholder="${esc(SP("linkPh", "Paste the invite link"))}" aria-label="${esc(SP("linkPh", "Paste the invite link"))}"><button class="btn">${esc(SP("next", "Continue"))}</button></form>
+      <label class="switch"><input type="checkbox" data-act-change="spu-export" ${X.conf().exportSpaces === true ? "checked" : ""}><span>${esc(SP("export", "Include shared spaces in exports and backups"))}</span></label>
+      ${V.msg ? `<p class="spu-msg" role="status">${esc(V.msg)}</p>` : ""}
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(SP("close", "Close"))}</button></div>`;
+  }
+
+  /* ---------- the join flow: preview (host + name), then join ---------- */
+  async function joinFlow(j) {
+    V.pending = j; V.joinErr = ""; show(`<p>${esc(SP("checking", "Checking the invite…"))}</p>`);
+    try { const p = await X.preview(j); V.pending = Object.assign({}, j, { preview: p }); }
+    catch (e) { V.joinErr = errText(e); }
+    show(joinHTML());
+  }
+  function joinHTML() {
+    const j = V.pending; if (!j) return homeHTML();
+    if (!j.preview) return `<h2>${esc(SP("joinTitle", "Join with an invite link"))}</h2><p class="spu-host">${esc(SP("host", "Server"))}: <b>${esc(X.hostLabel(j.host))}</b></p><p class="spu-msg" role="alert">${esc(V.joinErr || SP("badLink", "This is not a Trellis invite link."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(SP("close", "Close"))}</button></div>`;
+    const p = j.preview;
+    return `<h2>${esc(SP("joinQ", "Join this shared space?"))}</h2>
+      <dl class="spu-dl"><dt>${esc(SP("space", "Space"))}</dt><dd data-spu-name>${esc(p.name)}</dd><dt>${esc(SP("host", "Server"))}</dt><dd data-spu-host>${esc(X.hostLabel(j.host))}</dd><dt>${esc(SP("role", "Role"))}</dt><dd>${esc(roleName(p.role))}</dd></dl>
+      <p class="muted">${esc(p.mode === "approve" ? SP("approveMode", "An admin of the space lets you in after you join.") : SP("linkMode", "You join at once."))} ${esc(SP("joinNote", "The space becomes a workspace of its own; nothing from your other workspaces is shared."))}</p>
+      <form data-form="spu-join"><label class="lbl">${esc(SP("yourName", "Your name in the space"))}<input class="ctl" name="name" maxlength="80" value="${esc((S.settings && S.settings.myName) || "")}"></label>
+      ${V.joinErr ? `<p class="spu-msg" role="alert">${esc(V.joinErr)}</p>` : ""}
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(SP("cancel", "Cancel"))}</button><button class="btn primary">${esc(SP("join", "Join"))}</button></div></form>`;
+  }
+
+  /* ---------- one space ---------- */
+  function spaceHTML(wsId) {
+    const s = X.get(wsId); if (!s) return homeHTML();
+    const me = s.memberId; const role = s.status === "active" ? s.role : null; const admin = X.rank(role) >= X.RANK.admin;
+    let h = `<h2>${esc(s.name || s.spaceId)}</h2><p class="muted">${esc(X.hostLabel(s.host))} · ${esc(role ? SP("yourRole", "Your role: {role}", { role: roleName(role) }) : SP("st." + s.status, s.status))}</p>`;
+    if (s.status === "pending") h += `<p class="spu-msg" role="status">${esc(SP("waiting", "Waiting for an admin to let you in. This device checks every few seconds."))}</p>`;
+    if (s.status === "removed") h += `<p class="spu-msg" role="status">${esc(SP("removedNote", "You are no longer a member. What was synced stays on this device, read-only."))}</p><div class="row-btns">${btn("spu-forget", SP("forget", "Remove from this device"), `data-v="${esc(wsId)}"`)}</div>`;
+    if (s.status === "unavailable") h += `<p class="spu-msg" role="status">${esc(SP("noSpaces", "This server does not offer shared spaces (any more)."))}</p>`;
+    if (role) {
+      const members = (s.members || []);
+      h += `<h3>${esc(SP("members", "Members"))}</h3><table class="spu-table"><tbody>${members.map(m => {
+        const self = m.id === me; const can = !self && canManage(role, m.role);
+        const sel = can ? `<select class="ctl sm" data-act-change="spu-role" data-v="${esc(m.id)}" aria-label="${esc(SP("role", "Role"))}">${(GRANT[role] || []).concat(GRANT[role].includes(m.role) ? [] : [m.role]).map(r => `<option value="${esc(r)}" ${r === m.role ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select>` : esc(roleName(m.role));
+        const rm = can ? btn("spu-remove", V.confirm === "rm:" + m.id ? SP("sure", "Click again to confirm") : SP("remove", "Remove"), `data-v="${esc(m.id)}"`) : "";
+        return `<tr data-mid="${esc(m.id)}"><td>${esc(m.name)}${self ? ` <span class="muted">(${esc(SP("you", "You"))})</span>` : ""}</td><td>${sel}</td><td>${rm}</td></tr>`;
+      }).join("")}</tbody></table>`;
+      if (admin && (s.pending || []).length) h += `<h3>${esc(SP("pendingT", "Waiting to join"))}</h3><ul class="spu-list">${s.pending.map(p => `<li data-pid="${esc(p.id)}">${esc(p.name)} <span class="muted">${esc(roleName(p.role))}</span> ${btn("spu-approve", SP("approve", "Let in"), `data-v="${esc(p.id)}"`)} ${btn("spu-remove", SP("decline", "Decline"), `data-v="${esc(p.id)}"`)}</li>`).join("")}</ul>`;
+      if (admin) {
+        h += `<h3>${esc(SP("inviteT", "Invite"))}</h3><form data-form="spu-invite" class="spu-inv">
+          <label class="lbl">${esc(SP("role", "Role"))}<select class="ctl" name="role">${(GRANT[role] || []).map(r => `<option value="${r}" ${r === "editor" ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select></label>
+          <label class="lbl">${esc(SP("expires", "Expires after"))}<select class="ctl" name="ttl"><option value="3600">${esc(SP("h1", "1 hour"))}</option><option value="86400">${esc(SP("d1", "1 day"))}</option><option value="172800" selected>${esc(SP("d2", "2 days"))}</option><option value="604800">${esc(SP("d7", "7 days"))}</option></select></label>
+          <label class="lbl">${esc(SP("uses", "Number of uses"))}<input class="ctl" type="number" name="uses" min="1" max="100" value="1"></label>
+          <label class="lbl">${esc(SP("mode", "Joining"))}<select class="ctl" name="mode"><option value="approve">${esc(SP("modeApprove", "after I let them in"))}</option><option value="link">${esc(SP("modeLink", "at once"))}</option></select></label>
+          <button class="btn primary">${esc(SP("makeLink", "Make an invite link"))}</button></form>`;
+        if (V.invite && V.invite.ws === wsId) h += `<div class="spu-link"><input class="ctl mono" id="spu-link" readonly value="${esc(V.invite.link)}" aria-label="${esc(SP("linkLbl", "Invite link"))}">${btn("spu-copy", SP("copy", "Copy link"))}<p class="muted">${esc(SP("linkWarn", "Anyone with this link can join until it expires or is used up. Send it privately."))}</p></div>`;
+        h += `<div class="row-btns">${btn("spu-audit", SP("audit", "Audit log"), `data-v="${esc(wsId)}"`)}</div>`;
+        if (V.audit && V.audit.ws === wsId) h += `<ol class="spu-audit">${V.audit.list.slice(-50).reverse().map(a => `<li><span class="mono">${esc(String(a.t || "").replace("T", " ").slice(0, 16))}</span> ${esc(a.event)}${a.member ? " · " + esc(X.memberName(a.member) || a.member) : ""}${a.role ? " · " + esc(roleName(a.role)) : ""}${a.by ? " · " + esc(SP("by", "by {name}", { name: X.memberName(a.by) || a.by })) : ""}</li>`).join("")}</ol>`;
+      }
+      if (role === "owner") {
+        const others = members.filter(m => m.id !== me);
+        if (others.length) h += `<h3>${esc(SP("transferT", "Transfer ownership"))}</h3><form data-form="spu-transfer" class="hstack"><select class="ctl" name="to" aria-label="${esc(SP("newOwner", "New owner"))}">${others.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select><button class="btn">${esc(V.confirm === "transfer" ? SP("sure", "Click again to confirm") : SP("transfer", "Transfer"))}</button></form><p class="muted">${esc(SP("transferNote", "You become an admin."))}</p>`;
+      } else h += `<div class="row-btns">${btn("spu-leave", V.confirm === "leave" ? SP("sure", "Click again to confirm") : SP("leave", "Leave the space"), `data-v="${esc(wsId)}"`)}</div>`;
+    }
+    h += V.msg ? `<p class="spu-msg" role="status">${esc(V.msg)}</p>` : "";
+    h += `<div class="row-btns">${btn("spu-home", SP("all", "All spaces"))}<button type="button" class="btn" data-act="close-modal">${esc(SP("close", "Close"))}</button></div>`;
+    return h;
+  }
+  const redraw = () => show(V.ws ? spaceHTML(V.ws) : homeHTML());
+  async function open(wsId) {
+    V.ws = wsId && X.get(wsId) ? wsId : null; V.msg = ""; V.confirm = null; V.audit = null;
+    redraw();
+    if (V.ws) { try { await X.refresh(V.ws); } catch (e) { V.msg = errText(e); } if (V.ws === wsId) redraw(); }
+  }
+  /** Run a member request, show its outcome, read the space again. */
+  async function act(fn, done) {
+    if (V.busy) return; V.busy = true; V.msg = "";
+    try { const r = await fn(); if (done) V.msg = done.call ? done(r) : done; }
+    catch (e) { V.msg = errText(e); }
+    finally { V.busy = false; }
+    if (V.ws && X.get(V.ws) && X.get(V.ws).status !== "removed") { try { await X.refresh(V.ws); } catch (e) { /* state noted */ } }
+    redraw();
+  }
+  const P = sub => X.spacePath(V.ws, sub);
+  ACT["spu-go"] = (el, e, c) => open(c.v);
+  ACT["spu-home"] = () => open(null);
+  ACT["spu-export"] = el => { const c = Object.assign({}, X.conf(), { exportSpaces: !!el.checked }); X.saveConf(c); };
+  ACT["form:spu-create"] = f => { const name = f.name.value.trim(); if (!name) return; act(() => X.create({ name }), r => { V.ws = r.wsId; return SP("created", "Created {name}. Invite people below.", { name: r.name }); }); };
+  ACT["form:spu-paste"] = f => { const j = X.parseJoin(f.link.value); if (!j) { V.msg = SP("badLink", "This is not a Trellis invite link."); redraw(); return; } joinFlow(j); };
+  ACT["form:spu-join"] = f => {
+    const j = V.pending; if (!j || V.busy) return; V.busy = true;
+    X.join(j, { name: f.name.value.trim() }).then(r => { V.busy = false; V.pending = null; V.ws = r.wsId; V.msg = r.status === "pending" ? SP("joinedPending", "Joined. An admin of the space lets you in.") : SP("joined", "Joined {name}.", { name: r.name }); redraw(); },
+      e => { V.busy = false; V.joinErr = errText(e); show(joinHTML()); });
+  };
+  ACT["form:spu-invite"] = f => {
+    const body = { role: f.role.value, expiresIn: Number(f.ttl.value), maxUses: Math.max(1, Math.min(100, parseInt(f.uses.value, 10) || 1)), mode: f.mode.value };
+    const s = X.get(V.ws);
+    act(() => X.api(V.ws, "POST", P("/invites"), body), r => { V.invite = { ws: V.ws, link: X.linkOf(s.host, s.spaceId, r.secret) }; return SP("linkMade", "Invite link made."); });
+  };
+  ACT["spu-copy"] = () => { const i = document.getElementById("spu-link"); if (!i) return; const done = () => toast(SP("copied", "Copied the link.")); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(done, () => { i.select(); }); else { i.select(); } };
+  ACT["spu-approve"] = (el, e, c) => act(() => X.api(V.ws, "POST", P("/members/" + encodeURIComponent(c.v)), { approve: true }), SP("approvedOne", "Let in."));
+  ACT["spu-role"] = el => act(() => X.api(V.ws, "POST", P("/members/" + encodeURIComponent(el.dataset.v)), { role: el.value }), SP("roleSet", "Role changed."));
+  ACT["spu-remove"] = (el, e, c) => {
+    const pend = (X.get(V.ws).pending || []).some(p => p.id === c.v);
+    if (!pend && V.confirm !== "rm:" + c.v) { V.confirm = "rm:" + c.v; redraw(); return; }
+    V.confirm = null; act(() => X.api(V.ws, "DELETE", P("/members/" + encodeURIComponent(c.v))), SP("removedOne", "Removed."));
+  };
+  ACT["spu-leave"] = (el, e, c) => {
+    if (V.confirm !== "leave") { V.confirm = "leave"; redraw(); return; }
+    V.confirm = null; const s = X.get(c.v);
+    act(async () => { await X.api(c.v, "DELETE", P("/members/" + encodeURIComponent(s.memberId))); X.patchSpace(c.v, { status: "removed", role: null }); }, SP("left", "You left the space. Its items stay on this device, read-only."));
+  };
+  ACT["form:spu-transfer"] = f => {
+    if (V.confirm !== "transfer") { V.confirm = "transfer"; redraw(); return; }
+    V.confirm = null; act(() => X.api(V.ws, "POST", P("/transfer"), { to: f.to.value }), SP("transferred", "Ownership transferred."));
+  };
+  ACT["spu-audit"] = (el, e, c) => act(async () => { const r = await X.api(c.v, "GET", P("/audit")); V.audit = { ws: c.v, list: Array.isArray(r && r.audit) ? r.audit : [] }; });
+  ACT["spu-forget"] = (el, e, c) => { if (V.confirm !== "forget") { V.confirm = "forget"; V.msg = SP("forgetQ", "This deletes the space's items on this device. Click again to confirm."); redraw(); return; } V.confirm = null; X.forget(c.v, { removeData: true }).then(() => { V.ws = null; V.msg = ""; redraw(); }); };
+
+  addStyle(`.spu h3{margin:16px 0 6px;font-size:14px}.spu-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}
+.spu-table{width:100%;border-collapse:collapse}.spu-table td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.spu-inv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end}.spu-link{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.spu-link input{flex:1;min-width:200px}
+.spu-msg{margin:10px 0;color:var(--warn)}.spu-dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px}.spu-dl dt{color:var(--muted)}.spu-dl dd{margin:0;word-break:break-all}
+.spu-audit{font-size:12px;max-height:240px;overflow:auto;padding-left:18px}`);
+  X.registerUI({ open, joinFlow, view: V });
+})();

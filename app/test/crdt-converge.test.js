@@ -461,6 +461,141 @@ async function runDelta(seed, kinds, opts) {
     return { checked, edits: W.stats.edits, syncs: W.stats.syncs, delta: W.stats.delta || 0, lost: W.stats.lost || 0, restarts: srv.restarts, drops: srv.drops, fb: W.stats.fb || {} };
   } finally { srv.close(); }
 }
+/* CC-17 (shared spaces, step S3; CONTRACT.md "Shared spaces"): two users with two devices each. Every device has its personal
+   library (its user's own server namespace) and one shared space (a namespace of its own) as the workspace SPWS: records
+   of the space carry workspaceId SPWS, are stamped under the device's space node and logged with `ws` (js/crdt.js
+   spaceOf), and sync through a second delta engine (js/sync-delta.js create({ws})); the personal engine sees only the
+   other records (keep). The device rules of js/spaces.js are the harness's: a space apply gives every record the space's
+   workspace and leaves a record of another workspace with the same id alone; a personal apply with the space's workspaceId
+   drops it. Hostile servers try both directions: the personal server's copy gains a record claiming SPWS, the space's copy a
+   record claiming the personal workspace. Oracle after quiescence: both users' devices hold the same space records as the
+   space's server; each user's two devices hold the same personal records as their server; no personal id ever reaches the
+   space namespace and no space id ever reaches a personal namespace (records and tombstones), and a user's devices never
+   hold the other user's personal records. */
+const SPWS = "spCC17space0000000000000";
+function spacesWorld(seed) {
+  const W = World(seed, ["new", "new", "new", "new"]);
+  const tokens = ["cc17-user-a-0123456789abcdef", "cc17-user-b-0123456789abcdef"];
+  const sha = s => require("node:crypto").createHash("sha256").update(s).digest("hex");
+  const PNS = tokens.map(sha), SNS = sha("space:CC17space0000000000000");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "cc17-"));
+  const { Store: SrvStore } = require(path.join(SRVDIR, "src", "store.js")); const { createService } = require(path.join(SRVDIR, "src", "service.js")); const { loadConfig } = require(path.join(SRVDIR, "src", "config.js"));
+  const config = loadConfig({ TRELLIS_SYNC_TOKENS: tokens.join(","), TRELLIS_SYNC_DATA_DIR: dir, TRELLIS_SYNC_MAX_MERGE_ITEMS: "0", TRELLIS_SYNC_DELTA_MAX_ENTRIES: "30" });
+  const st = new SrvStore(dir, {}); const svc = createService(st, config, () => new Date(W.T));
+  svc.setNsWorkspace(ns => (ns === SNS ? SPWS : null)); // src/spaces.js: every record in the space's namespace is the space's
+  const made = { space: new Set(), personal: [new Set(), new Set()] };
+  const isSp = r => !!r && r.workspaceId === SPWS;
+  W.devices.forEach((D, i) => {
+    D.user = i < 2 ? 0 : 1; D.meta.all = () => Object.assign({}, D.m);
+    D.crdt.setSpaceOf((c, rec, prev) => ((rec && rec.workspaceId) === SPWS || (prev && prev.includes('"workspaceId":"' + SPWS + '"')) ? SPWS : null));
+    let applying = false;
+    // js/spaces.js interceptor: applies keep each side's records on their side
+    D.Store.intercept((op, os) => {
+      if (op.kind !== "put" || !COLLS.includes(op.coll) || !op.rec || !os.includes("remote")) return;
+      const cur = D.Store.get(op.coll, op.rec.id);
+      const keepCur = () => { const j = D.Store.committed(op.coll, op.rec.id); if (j === undefined) return; Object.keys(op.rec).forEach(k => { delete op.rec[k]; }); Object.assign(op.rec, JSON.parse(j)); };
+      if (applying) { if (cur && cur !== op.rec && !isSp(cur)) keepCur(); else op.rec.workspaceId = SPWS; return; }
+      if (cur && cur !== op.rec && isSp(cur)) { keepCur(); return; }
+      if (op.rec.workspaceId === SPWS) delete op.rec.workspaceId;
+    }, D.Store.PRIO.INTERCEPT - 2);
+    const view = keep => { const o = {}; COLLS.forEach(c => { const m = {}; const all = D.Store.all(c); Object.keys(all).forEach(id => { if (keep(all[id])) m[id] = all[id]; }); o[c] = m; }); o.settings = {}; return o; };
+    const personalView = () => view(r => !isSp(r)), spaceView = () => view(isSp);
+    const applyOps = (plan, sp) => { const ops = []; [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); }); applySide(ops, sp); };
+    const applySide = (ops, sp) => {
+      const ok = ops.filter(o => { const cur = D.Store.get(o.coll, o.rec && o.rec.id); return !cur || isSp(cur) === sp; });
+      if (!ok.length) return; applying = sp; try { D.Store.applyRemote(ok); } finally { applying = false; }
+    };
+    const ns = PNS[D.user];
+    const wsm = DSN.wsMeta(D.meta, SPWS);
+    const http = e => { throw asHttp(e); };
+    D.personal = DSN.create({ store: D.Store, oplog: D.crdt.oplog, meta: D.meta, node: D.crdt.node, key: "srv", now: D.now, keep: (c, id) => !isSp(D.Store.get(c, id)),
+      request: async body => { let json; try { json = await svc.delta(ns, clone(body), { canWrite: true }); } catch (e) { http(e); } json = clone(json); return { json, bytes: JSON.stringify(json).length, sent: JSON.stringify(body).length }; },
+      applyRemote: o => applySide(o, false),
+      snapshot: async ack => {
+        const r = D.lib.buildSnapshotFrom(personalView(), D.m, D.now()); Object.assign(D.m, r.meta); const local = r.snapshot;
+        let put; try { put = await svc.putData(ns, clone(local), ack != null ? { deltaAck: D.crdt.node + ":" + ack, deltaKey: DSN.nodeKey(D.meta, D.crdt.node) } : {}); } catch (e) { http(e); }
+        const merged = Object.assign({ projects: {}, pages: {}, tombstones: {} }, clone((await svc.getData(ns)).snapshot));
+        applyOps(D.lib.planApply(personalView(), merged, { base: local }), false); Object.assign(D.m, D.lib.trackAfterApply(D.m, merged));
+        await D.crdt.oplog.compact(D.crdt.oplog.mark());
+        return { delta: put.delta || null };
+      },
+      settings: () => D.S.settings, skip: () => [], enabled: () => D.crdt.enabled() });
+    const snode = D.crdt.wsNode(SPWS);
+    D.space = DSN.create({ ws: SPWS, store: D.Store, oplog: D.crdt.oplog, meta: D.meta, node: snode, key: "space", now: D.now,
+      request: async body => { let json; try { json = await svc.delta(SNS, clone(body), { canWrite: true }); } catch (e) { http(e); } json = clone(json); return { json, bytes: JSON.stringify(json).length, sent: JSON.stringify(body).length }; },
+      applyRemote: o => applySide(o, true),
+      snapshot: async ack => {
+        const all = wsm.all(); const r = D.lib.buildSnapshotFrom(spaceView(), Object.assign(all, { deviceId: D.m.deviceId }), D.now()); ["settingsTrack", "settingsTombstones", "tombstones", "settingsEdits"].forEach(k => wsm.set(k, r.meta[k])); const local = r.snapshot;
+        let put; try { put = await svc.putData(SNS, clone(local), ack != null ? { deltaAck: snode + ":" + ack, deltaKey: DSN.nodeKey(wsm, snode) } : {}); } catch (e) { http(e); }
+        const merged = Object.assign({ projects: {}, pages: {}, tombstones: {} }, clone((await svc.getData(SNS)).snapshot));
+        applyOps(D.lib.planApply(spaceView(), merged, { base: local, skip: SM.SYNC_KEYS.slice() }), true); wsm.set("tombstones", Object.assign({}, merged.tombstones || {}));
+        await D.crdt.oplog.compact(D.crdt.oplog.mark(SPWS), SPWS);
+        return { delta: put.delta || null };
+      },
+      settings: () => ({}), skip: () => SM.SYNC_KEYS.slice(), enabled: () => D.crdt.enabled() });
+    // a purge of a space record is a tombstone of the space, not of the personal library (js/spaces.js does the same)
+    D.Store.on("change", cs => cs.ops.forEach(op => { if (op.kind === "delete" && (applying || (op.prev && op.prev.includes('"workspaceId":"' + SPWS + '"')))) { const tb = Object.assign({}, wsm.get("tombstones", {}) || {}); tb[op.id] = Math.max(tb[op.id] || 0, (op.rec && op.rec.deletedAt) || D.now()); wsm.set("tombstones", tb); if (D.m.tombstones && D.m.tombstones[op.id]) { const pt = Object.assign({}, D.m.tombstones); delete pt[op.id]; D.m.tombstones = pt; } } }), D.Store.PRIO.PERSIST);
+  });
+  W.spEdit = D => D.run(() => {
+    const coll = W.pick(COLLS); const r = W.R(); const sp = W.R() < 0.5;
+    const ids = Object.keys(D.Store.all(coll)).filter(id => isSp(D.Store.get(coll, id)) === sp);
+    if (r < 0.15 || !ids.length) {
+      const id = (sp ? "s" : "p" + D.user) + coll[0] + (++W.n) + D.name; const rec = { id, createdAt: D.now() };
+      FIELDS[coll].slice(0, 2).forEach(f => { rec[f] = f + "-" + (++W.n); }); if (sp) rec.workspaceId = SPWS;
+      D.Store.put(coll, rec); (sp ? made.space : made.personal[D.user]).add(id); W.stats.edits++; return;
+    }
+    const id = W.pick(ids); const rec = D.Store.get(coll, id);
+    if (r < 0.2) { D.Store.delete(coll, { id, deletedAt: D.now() }); return; }
+    const f = W.pick(FIELDS[coll].filter(x => !FAM(coll, x) || x === "tags")); rec[f] = f === "tags" ? [W.pick(["x0", "x1", "x2"])] : f + "-" + (++W.n);
+    D.Store.put(coll, rec); W.stats.edits++;
+  });
+  W.modes = {};
+  W.spSync = async (D, which) => { W.stats.syncs++; Date.now = D.now; try { const r = await (which === "space" ? D.space : D.personal).sync(); const k = which + ":" + (r.fallback || r.mode); W.modes[k] = (W.modes[k] || 0) + 1; } finally { Date.now = realNow; } };
+  W.hostile = async () => { // the servers try to move records across: neither may succeed
+    const pick = W.pick([0, 1]);
+    await svc.mutate(PNS[pick], s => { s.tasks = s.tasks || {}; s.tasks["evilP" + (++W.n)] = { v: 2, id: "evilP" + W.n, title: "claims the space", workspaceId: SPWS, createdAt: W.T, updatedAt: W.T }; made.personal[pick].add("evilP" + W.n); W.evil.add("evilP" + W.n); return {}; });
+    // written past the service (as a broken or hostile server would), so only the devices' apply rule keeps it in the space
+    await st.update(SNS, cur => { const s = cur.snapshot; s.tasks = s.tasks || {}; s.tasks["evilS" + (++W.n)] = { v: 2, id: "evilS" + W.n, title: "claims the personal library", createdAt: W.T, updatedAt: W.T }; made.space.add("evilS" + W.n); return { snapshot: s }; });
+  };
+  W.evil = new Set(); W.made = made; W.svc = svc; W.PNS = PNS; W.SNS = SNS; W.isSp = isSp; W.close = () => fs.rmSync(dir, { recursive: true, force: true });
+  return W;
+}
+async function runSpaces(seed) {
+  const W = spacesWorld(seed);
+  try {
+    for (let s = 0; s < STEPS; s++) {
+      W.T += W.int(1, 4000);
+      const D = W.pick(W.devices); const x = W.R();
+      if (x < 0.02) await W.hostile();
+      else if (x < 0.25) await W.spSync(D, W.R() < 0.5 ? "space" : "personal"); else W.spEdit(D);
+    }
+    let prev = null, rounds = 0;
+    for (; rounds < 10; rounds++) { for (const D of W.devices) { W.T += 1000; await W.spSync(D, "space"); await W.spSync(D, "personal"); } const sig = stable(W.devices.map(W.records)) + stable(await Promise.all([W.SNS, ...W.PNS].map(async ns => (await W.svc.getData(ns)).snapshot.tasks || {}))); if (sig === prev) break; prev = sig; }
+    assert.ok(rounds < 10, `seed ${seed}: settles`);
+    const part = (D, sp) => { const o = {}; COLLS.forEach(c => { o[c] = {}; Object.entries(D.Store.all(c)).forEach(([id, r]) => { if (W.isSp(r) === sp) o[c][id] = clone(r); }); }); return o; };
+    const srv = async ns => { const g = (await W.svc.getData(ns)).snapshot; return { recs: { tasks: g.tasks || {}, projects: g.projects || {}, pages: g.pages || {} }, tombs: g.tombstones || {} }; };
+    const space = await srv(W.SNS); const first = stable(part(W.devices[0], true));
+    W.devices.forEach(D => assert.strictEqual(stable(part(D, true)), first, `seed ${seed}: ${D.name} holds the space's records`));
+    const diffIds = (a, b) => COLLS.flatMap(c => [...new Set([...Object.keys(a[c]), ...Object.keys(b[c])])].filter(id => stable(a[c][id]) !== stable(b[c][id])).map(id => c + "/" + id + " server " + stable(a[c][id]).slice(0, 300) + " device " + stable(b[c][id]).slice(0, 300)));
+    assert.ok(stable(space.recs) === first, `seed ${seed}: the space's server converged: ${diffIds(space.recs, part(W.devices[0], true)).slice(0, 3).join(" | ")}`);
+    for (const u of [0, 1]) {
+      const [a, b] = W.devices.filter(D => D.user === u); const pa = stable(part(a, false));
+      assert.strictEqual(stable(part(b, false)), pa, `seed ${seed}: user ${u}'s devices hold the same personal records`);
+      // (a record the personal server claims for the space stays personal on the devices; that server keeps its claim)
+      const ps = await srv(W.PNS[u]); const honest = o => { const x = clone(o); COLLS.forEach(c => W.evil.forEach(id => { delete x[c][id]; })); return stable(x); };
+      assert.strictEqual(honest(ps.recs), honest(part(a, false)), `seed ${seed}: user ${u}'s server converged`);
+      W.evil.forEach(id => [a, b].forEach(D => { const r = COLLS.map(c => D.Store.get(c, id)).find(Boolean); assert.ok(!r || !W.isSp(r), `seed ${seed}: ${D.name} keeps ${id} out of the space`); }));
+      const ids = new Set(COLLS.flatMap(c => Object.keys(ps.recs[c])).concat(Object.keys(ps.tombs)));
+      W.made.space.forEach(id => assert.ok(!ids.has(id), `seed ${seed}: space record ${id} never reaches user ${u}'s personal server` + " " + JSON.stringify({ tomb: ps.tombs[id], rec: COLLS.map(c => ps.recs[c][id]).find(Boolean) })));
+      COLLS.forEach(c => Object.values(ps.recs[c]).forEach(r => assert.ok(r.workspaceId !== SPWS || W.evil.has(r.id), `seed ${seed}: no record a device sent to user ${u}'s namespace claims the space`)));
+      [a, b].forEach(D => W.made.personal[1 - u].forEach(id => assert.ok(!COLLS.some(c => D.Store.get(c, id)), `seed ${seed}: ${D.name} never holds the other user's personal ${id}`)));
+    }
+    const sids = new Set(COLLS.flatMap(c => Object.keys(space.recs[c])).concat(Object.keys(space.tombs)));
+    W.made.personal.forEach((set, u) => set.forEach(id => assert.ok(!sids.has(id), `seed ${seed}: user ${u}'s personal ${id} never reaches the space's server`)));
+    COLLS.forEach(c => Object.values(space.recs[c]).forEach(r => assert.strictEqual(r.workspaceId, SPWS, `seed ${seed}: every record in the space's namespace is the space's`)));
+    return { edits: W.stats.edits, syncs: W.stats.syncs, modes: W.modes };
+  } finally { W.close(); }
+}
 const okA = async (name, fn) => { const t0 = realNow(); await fn(); n++; console.log(`  ok - ${name} (${realNow() - t0} ms)`); };
 const dscenario = async (kinds, opts, base) => {
   const agg = { checked: 0, edits: 0, syncs: 0, delta: 0, lost: 0, restarts: 0, drops: 0 };
@@ -481,6 +616,12 @@ const dscenario = async (kinds, opts, base) => {
       dscenario(["new", "new", "new"], { env: { TRELLIS_SYNC_DELTA_STALE_DAYS: String(90 / 86400), TRELLIS_SYNC_DELTA_MAX_ENTRIES: "60" }, gap: 9000, modes: () => ["delta"], final: () => "delta", dup: 0.05, loss: 0.05, checkLost: false }, 14000));
     await okA("CC-15 encrypted delta: sealed batches (a 12-batch relay: compaction), an older encrypted client (snapshot exchange only), batches of different devices shuffled, requests twice, answers lost: converge, no lost edit", () =>
       dscenario(["new", "new", "new"], { enc: true, env: { TRELLIS_SYNC_RELAY_MAX_BATCHES: "12" }, modes: D => (D.name === "dev2" ? ["esnap"] : ["edelta"]), final: D => (D.name === "dev2" ? "esnap" : "edelta"), dup: 0.1, loss: 0.05, checkLost: true }, 15000));
+    await okA(`CC-17 shared spaces: 2 users × 2 devices, each with a personal library and one shared space (its own delta engine, HLC node and op-log sequence), hostile servers claiming records across: converge, no leakage either way [${DSEEDS} seeds × ${STEPS} steps]`, async () => {
+      const agg = { edits: 0, syncs: 0 }, modes = {};
+      for (let s = +(process.env.CC_FROM || 0); s < DSEEDS; s++) { const r = await runSpaces(17000 + s); agg.edits += r.edits; agg.syncs += r.syncs; Object.entries(r.modes).forEach(([k, v]) => { modes[k] = (modes[k] || 0) + v; }); }
+      total.edits += agg.edits; total.syncs += agg.syncs; console.log(`    ${agg.edits} edits, ${agg.syncs} syncs; ${JSON.stringify(modes)}`);
+      assert.ok((modes["space:delta"] || 0) > (agg.syncs / 4), "the space engines mostly sync by delta");
+    });
   } else console.log("  (no server/ checkout or not vendored: delta scenarios skipped)");
   console.log(`crdt-converge.test.js: ${n} checks passed (${total.edits} edits, ${total.syncs} syncs, ${total.checked} field values checked against their newest write; server merge: ${SRV ? "server/src/merge.js" : "lib only"})`);
 })().catch(e => { console.error(e); process.exit(1); });
