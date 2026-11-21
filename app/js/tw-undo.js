@@ -17,14 +17,20 @@ const TWJ = (() => {
   if (!globalThis.document) return {};
   const T = (k, fb, v) => LX("twb.j." + k, fb, v);
   const KEY = "trellis-twb-undo-v1", MAX = 100;
-  const IGNORE = new Set(["updatedAt", "activity", "_clk", "firedKeys", "calEvents", "timeSpent"]);
+  const IGNORE = new Set(["updatedAt", "modifiedBy", "activity", "_clk", "firedKeys", "calEvents", "timeSpent"]); // bookkeeping: a write that only restamps these is not an action
   const SKIP_ORIGINS = ["remote", "sync", "load", "migrate", "restore", "import", "sandbox", "timer", "system"];
   const J = v => (v === undefined ? "null" : JSON.stringify(v));
   const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
-  let state = { entries: [], redo: [] };
-  try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && Array.isArray(s.entries)) state = { entries: s.entries.slice(-MAX), redo: Array.isArray(s.redo) ? s.redo.slice(-MAX) : [] }; } catch (e) { /* no storage */ }
+  /* The journal is read from storage on first use (an undo, a recorded action, the history), not while the page starts. */
+  let state = null;
+  const st = () => {
+    if (state) return state;
+    state = { entries: [], redo: [] };
+    try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && Array.isArray(s.entries)) state = { entries: s.entries.slice(-MAX), redo: Array.isArray(s.redo) ? s.redo.slice(-MAX) : [] }; } catch (e) { /* no storage */ }
+    return state;
+  };
   let saveT = null;
-  const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { let s = JSON.stringify(state); while (s.length > 1500000 && state.entries.length > 1) { state.entries.shift(); s = JSON.stringify(state); } localStorage.setItem(KEY, s); } catch (e) { /* storage full: the journal stays in memory */ } }, 300); };
+  const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { let s = JSON.stringify(state); while (s.length > 1500000 && st().entries.length > 1) { st().entries.shift(); s = JSON.stringify(state); } localStorage.setItem(KEY, s); } catch (e) { /* storage full: the journal stays in memory */ } }, 300); };
   const closures = new Map(); // entry id → the toast's own undo (this session only)
   let applying = 0, pending = null; // pending: the action being recorded (the writes of one task, closed in a microtask)
 
@@ -42,9 +48,9 @@ const TWJ = (() => {
     if (op.kind === "delete") { if (!prev) return; x = { coll: op.coll, id: op.id, kind: "purge", rec: prev, title: prev.title || prev.name || "" }; }
     else if (!prev) { if (!op.rec) return; x = { coll: op.coll, id: op.id, kind: "add", rec: clone(op.rec), title: op.rec.title || op.rec.name || "" }; }
     else { const f = diff(prev, op.rec); if (!Object.keys(f).length) return; x = { coll: op.coll, id: op.id, kind: "mod", fields: f, title: (op.rec && (op.rec.title || op.rec.name)) || "" }; }
-    if (!pending) { pending = { id: "j" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), ops: [] }; const mine = pending; queueMicrotask(() => { if (pending === mine) flush(); }); }
-    const same = pending.ops.find(o => o.coll === x.coll && o.id === x.id);
-    if (!same) { pending.ops.push(x); return; }
+    if (!pending) { pending = { id: "j" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), ops: [], byKey: new Map() }; const mine = pending; queueMicrotask(() => { if (pending === mine) flush(); }); }
+    const key = x.coll + "\u0000" + x.id; const same = pending.byKey.get(key); // a bulk change records thousands of writes: look up, don't scan
+    if (!same) { pending.ops.push(x); pending.byKey.set(key, x); return; }
     if (same.kind === "add" && x.kind === "mod") { same.rec = clone(Store.get(x.coll, x.id) || same.rec); return; }
     if (same.kind === "mod" && x.kind === "mod") { Object.entries(x.fields).forEach(([k, v]) => { if (same.fields[k]) same.fields[k][1] = v[1]; else same.fields[k] = v; }); Object.keys(same.fields).forEach(k => { if (J(same.fields[k][0]) === J(same.fields[k][1])) delete same.fields[k]; }); return; }
     pending.ops.push(x);
@@ -63,12 +69,16 @@ const TWJ = (() => {
   function flush() {
     const e = pending; pending = null;
     if (!e || !e.ops.length) return;
+    delete e.byKey; // not stored
     e.label = labelOf(e);
-    state.entries.push(e); if (state.entries.length > MAX) { const gone = state.entries.splice(0, state.entries.length - MAX); gone.forEach(g => closures.delete(g.id)); }
-    state.redo = []; persist(); refreshOpen();
+    st().entries.push(e); if (st().entries.length > MAX) { const gone = st().entries.splice(0, st().entries.length - MAX); gone.forEach(g => closures.delete(g.id)); }
+    st().redo = []; persist(); refreshOpen();
   }
+  /* The lifecycle sweep (core.js sweep(): on load and hourly; auto-archive, repeats, roll-overs and the other SWEEP_HOOKS) is
+     not a user action: its writes are not journalled, so Ctrl+Z never undoes them, and a load that rolls thousands of tasks
+     over does not diff and journal each one. */
   Store.on("change", cs => {
-    if (applying) return;
+    if (applying || sweepRunning()) return;
     cs.ops.forEach(op => { const os = op.origins || cs.origins; if (os.some(o => SKIP_ORIGINS.includes(o))) return; try { record(op); } catch (e) { console.error(e); } });
   }, Store.PRIO.OBSERVE);
   /* a toast's Undo belongs to the action that showed the toast */
@@ -80,8 +90,8 @@ const TWJ = (() => {
       if (!closures.has(e.id)) return; // already undone through the journal
       closures.delete(e.id); flush();
       applying++; try { fn.apply(this, arguments); } finally { applying--; }
-      const i = state.entries.findIndex(x => x.id === e.id);
-      if (i >= 0) { const [x] = state.entries.splice(i, 1); state.redo.push(x); persist(); refreshOpen(); }
+      const i = st().entries.findIndex(x => x.id === e.id);
+      if (i >= 0) { const [x] = st().entries.splice(i, 1); st().redo.push(x); persist(); refreshOpen(); }
     };
   });
 
@@ -121,23 +131,23 @@ const TWJ = (() => {
   }
   const report = (msg, skipped) => toast(skipped.length ? msg + " · " + T("skipped", "{n} fields changed elsewhere were left as they are", { n: skipped.length }) : msg);
   function undo(o = {}) {
-    flush(); const e = state.entries.pop(); if (!e) { if (!o.quiet) toast(T("nothing", "Nothing to undo")); return null; }
+    flush(); const e = st().entries.pop(); if (!e) { if (!o.quiet) toast(T("nothing", "Nothing to undo")); return null; }
     const fn = closures.get(e.id); let skipped = [];
     if (fn && !o.generic) { closures.delete(e.id); applying++; try { fn(); } finally { applying--; } e.skipped = []; }
     else { closures.delete(e.id); skipped = apply(e, "undo"); }
-    state.redo.push(e); persist(); refreshOpen(); scheduleRender();
+    st().redo.push(e); persist(); refreshOpen(); scheduleRender();
     if (!o.quiet) report(T("undid", "Undid: {label}", { label: e.label }), skipped);
     return e;
   }
   function redo(o = {}) {
-    flush(); const e = state.redo.pop(); if (!e) { if (!o.quiet) toast(T("nothingRedo", "Nothing to redo")); return null; }
-    const skipped = apply(e, "redo"); state.entries.push(e); persist(); refreshOpen(); scheduleRender();
+    flush(); const e = st().redo.pop(); if (!e) { if (!o.quiet) toast(T("nothingRedo", "Nothing to redo")); return null; }
+    const skipped = apply(e, "redo"); st().entries.push(e); persist(); refreshOpen(); scheduleRender();
     if (!o.quiet) report(T("redid", "Redid: {label}", { label: e.label }), skipped);
     return e;
   }
   function undoTo(id) {
-    flush(); const i = state.entries.findIndex(e => e.id === id); if (i < 0) return 0;
-    let n = 0, sk = 0; while (state.entries.length > i) { const e = undo({ quiet: true, generic: true }); if (!e) break; n++; sk += (e.skipped || []).length; }
+    flush(); const i = st().entries.findIndex(e => e.id === id); if (i < 0) return 0;
+    let n = 0, sk = 0; while (st().entries.length > i) { const e = undo({ quiet: true, generic: true }); if (!e) break; n++; sk += (e.skipped || []).length; }
     toast(T("undidN", "Undid {n} changes", { n }) + (sk ? " · " + T("skipped", "{n} fields changed elsewhere were left as they are", { n: sk }) : ""));
     return n;
   }
@@ -148,7 +158,7 @@ const TWJ = (() => {
   Object.defineProperty(S, "lastUndo", {
     configurable: true,
     get: () => {
-      const last = pending || state.entries[state.entries.length - 1];
+      const last = pending || st().entries[st().entries.length - 1];
       if (lastToastUndo && (!last || (toastTie ? toastTie === last.id : toastAt >= last.at))) return lastToastUndo; // the toast is for the latest action
       return !editing() && last ? () => undo() : lastToastUndo;
     },
@@ -169,7 +179,7 @@ const TWJ = (() => {
   const entryHTML = (e, done) => `<li class="twj-e ${done ? "is-undone" : ""}"><details><summary><span>${esc(e.label || labelOf(e))}</span><span class="muted twj-at">${esc(when(e.at))}</span></summary><ul class="twj-ops">${e.ops.map(opHTML).join("")}</ul>${(e.skipped || []).length ? `<p class="muted">${esc(T("skipped", "{n} fields changed elsewhere were left as they are", { n: e.skipped.length }))}</p>` : ""}</details>${done ? "" : `<button type="button" class="btn sm" data-act="twj-to" data-v="${esc(e.id)}">${esc(T("undoHere", "Undo to here"))}</button>`}</li>`;
   function historyHTML() {
     flush();
-    const list = state.entries.slice().reverse(); const red = state.redo.slice().reverse();
+    const list = st().entries.slice().reverse(); const red = st().redo.slice().reverse();
     return `<p class="muted">${esc(T("intro", "The last 100 changes made on this device. Undo writes the old values again; a field changed since on another device is left as it is."))}</p>
       <div class="row-btns"><button type="button" class="btn sm" data-act="twj-undo" ${list.length ? "" : "disabled"}>${ic("back")}${esc(LX("toast.undo", "Undo"))}</button><button type="button" class="btn sm" data-act="twj-redo" ${red.length ? "" : "disabled"}>${esc(T("redo", "Redo"))}</button></div>
       ${list.length || red.length ? `<ol class="twj-list">${red.map(e => entryHTML(e, true)).join("")}${list.map(e => entryHTML(e, false)).join("")}</ol>` : `<p class="muted">${esc(T("empty", "No changes yet on this device"))}</p>`}`;
@@ -180,10 +190,10 @@ const TWJ = (() => {
   SETTINGS_SECTIONS.push({ id: "twj-undo", title: () => T("title", "Undo history"), html: () => `<p class="muted">${esc(T("setSub", "Ctrl+Z steps back through your last 100 changes on this device; Shift+Ctrl+Z redoes."))}</p><button type="button" class="btn sm" data-act="twj-open">${esc(T("show", "Show undo history"))}</button>` });
   SETTINGS_CATEGORY_OF["twj-undo"] = "data";
   globalThis.PAL_EXTRA = (globalThis.PAL_EXTRA || []).concat([{ group: "Commands", label: () => T("title", "Undo history"), run: () => setTimeout(open, 0) }]);
-  window.addEventListener("pagehide", () => { flush(); clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full */ } });
+  window.addEventListener("pagehide", () => { flush(); clearTimeout(saveT); if (!state) return; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full */ } });
   addStyle(`.twj-list{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
   .twj-e{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}.twj-e details{flex:1;min-width:0}
   .twj-e summary{cursor:pointer;display:flex;gap:8px;justify-content:space-between}.twj-e.is-undone summary span:first-child{text-decoration:line-through;opacity:.7}
   .twj-at{font-size:12px;white-space:nowrap}.twj-ops{margin:4px 0 0 0;padding-left:16px;font-size:12.5px}.twj-f td{padding:1px 6px 1px 0;vertical-align:top;word-break:break-word}`);
-  return { undo, redo, undoTo, flush, open, entries: () => { flush(); return state.entries.slice(); }, redoable: () => state.redo.slice(), clear: () => { state = { entries: [], redo: [] }; closures.clear(); persist(); } };
+  return { undo, redo, undoTo, flush, open, entries: () => { flush(); return st().entries.slice(); }, redoable: () => st().redo.slice(), clear: () => { state = { entries: [], redo: [] }; closures.clear(); persist(); } };
 })();

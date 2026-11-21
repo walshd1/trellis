@@ -540,15 +540,19 @@ function allContexts() { const set = new Set(S.settings.contexts || []); all().f
 /* ---------- lifecycle sweep (auto-archive, trash purge) ---------- */
 const SWEEP_HOOKS = []; // fns() run on each sweep (hourly + on load)
 const COMPLETE_HOOKS = []; // fns(task, nextInstance|null) after a task is completed
+let sweepDepth = 0;
+/** True while the lifecycle sweep runs: its writes are housekeeping, not user actions (js/tw-undo.js does not journal them). */
+const sweepRunning = () => sweepDepth > 0;
 function sweep() {
   if (!S.ready) return;
-  inAllWorkspaces(() => { // js/org-extra.js: the sweep and its hooks see every workspace, not only the open one
+  sweepDepth++;
+  try { inAllWorkspaces(() => { // js/org-extra.js: the sweep and its hooks see every workspace, not only the open one
     SWEEP_HOOKS.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
     const l = Engine.lifecycle(Object.values(S.tasks), S.projects, new Date(), S.settings);
     l.archive.forEach(id => { const t = S.tasks[id]; t.status = "archived"; t.archivedAt = Date.now(); saveTask(t); });
     l.purge.forEach(purgeTask);
     l.purgeProjects.forEach(purgeProject);
-  });
+  }); } finally { sweepDepth--; }
 }
 
 /* ---------- every workspace (S.tasks & co. list the open workspace: js/store.js views, js/org-extra.js filter) ---------- */

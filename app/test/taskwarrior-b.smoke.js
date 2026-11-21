@@ -113,6 +113,13 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     ok(JSON.stringify(two) === '["next","next"]', "two completions in a row are two undo steps (each toast ends its action)");
     const bulkDone = await ev(async () => { const xs = [1, 2, 3].map(i => createTask({ title: "Sel " + i, status: "next" }).id); await Promise.resolve(); S.sel.clear(); xs.forEach(id => S.sel.add(id)); ACT["bulk-done"](); await Promise.resolve(); const done = xs.every(id => S.tasks[id].status === "done"); TWJ.undo({ quiet: true }); return { done, after: xs.map(id => S.tasks[id].status) }; });
     ok(bulkDone.done && bulkDone.after.every(s => s === "next"), "bulk Done is one undo step: " + JSON.stringify(bulkDone));
+    const swept = await ev(async () => { // the lifecycle sweep (on load, hourly) is housekeeping: its writes are not undo steps
+      const t = createTask({ title: "Swept", status: "next" }); await Promise.resolve(); const n = TWJ.entries().length;
+      SWEEP_HOOKS.push(function hk() { SWEEP_HOOKS.splice(SWEEP_HOOKS.indexOf(hk), 1); updateTask(t.id, { priority: 3 }); });
+      sweep(); await Promise.resolve();
+      return { pri: S.tasks[t.id].priority, added: TWJ.entries().length - n };
+    });
+    ok(swept.pri === 3 && swept.added === 0, "writes made by the lifecycle sweep are not journalled: " + JSON.stringify(swept));
   });
   await T("TWB-12", async ({ p, ev, wait, ok }) => { // the Undo history: details and "Undo to here"; the journal survives a reload
     const ids = await ev(() => [1, 2, 3, 4].map(i => createTask({ title: "Hist " + i, status: "next" }).id));
