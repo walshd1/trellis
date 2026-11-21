@@ -517,10 +517,26 @@ the editor's text, while the stored text changed since its base, is rewritten be
 editor that could not show a synced text keeps its old base, so its next save is still rebased. Merge rules (the block
 merge of "Nested arrays and block text" on synthetic clocks): blocks only one side changed take that side's version; a
 block both changed takes the editor's (its write is the later one, the higher clock once stamped: per-block last writer,
-documented; character-level merge inside a block is plan step S7 and not built); a block removed on one side and edited on
-the other stays; a block both added with the same Markdown is kept once. Never is a whole remote edit of another block
-dropped. Also: `saveTaskSoon` does not write a task object a sync has replaced in the meantime, and `syncFlushSaves`
-clears the timers it flushes (they used to write the stale copy after the sync).
+documented); a block removed on one side and edited on the other stays; a block both added with the same Markdown is kept
+once. Never is a whole remote edit of another block dropped. Also: `saveTaskSoon` does not write a task object a sync has
+replaced in the meantime, and `syncFlushSaves` clears the timers it flushes (they used to write the stale copy after the
+sync).
+**The same paragraph, live (step S7, js/live-edit.js `TrellisLiveEdit`, lib/seq-text.js `TrellisSeqText`).** In a shared
+space whose live channel is up, people with the editor role typing in the same paragraph, heading or list item of a page
+body or task notes at the same time all keep their text: the block gets a live session (a sequence CRDT of the block's
+text, keyed by record, field, segment, the block's ordinal `"o<i>"` and the hash of its text before the first edit, so two
+people starting from the same text share one), local typing becomes insert / delete ops over `/v1/live`, remote ops are
+applied to the block's own text nodes with the caret kept, and every member's editor then saves the same converged text
+through the normal path (so the per-block merge above loses nothing; while the session runs, `AFE.patch` keeps the
+block's node in place of an older synced version of it). Joining late or after a missed message: the member asks the
+others for the session's state (`sync`) and takes its own copy in without dropping a character
+(`TrellisSeqText.joinMerge`); two sessions for one block (one member typed from an older copy): the one that sorts second
+gives way the same way. A session ends 6 s after its last op; the block is then just saved, and a stored change held back
+for it is shown (`EditMerge.refresh(coll, id)`). **Offline concurrent edits of one paragraph still resolve last writer
+wins** until the persistent per-block sequence state of plan step S10. Not live: personal workspaces (js/live-edit.js is
+never loaded), end-to-end encrypted spaces (no ops relayed until S8), viewers and commenters (the server refuses their
+ops; read-only editors follow through the saves), code blocks, tables and embeds; structure edits (splitting or joining
+paragraphs) travel through the saves; undo inside a co-edited block does not take characters back while its session runs.
 
 **Nested arrays and block text (CRDT step 2).** Inside a record, concurrent edits of different items of an array (checklist
 steps, reminders, tags …) or different blocks of a text (task / project notes, page bodies) merge instead of one whole
@@ -982,10 +998,16 @@ described after the server's.
   at}`, `cursor {member, name, tab, rec, field: "notes" | "body" | "title", seg, a, h, at}` (block editor; a position is
   `{b: block id, n: occurrence, i: block ordinal, o: text offset, pre?: ≤ 16 characters before it}`, null = left the
   editor) or `{member, name, tab, rec, canvas: {x, y}, sel: [elementId ≤ 50], at}` (whiteboard), `op {member, name, tab,
-  rec, field, seg, block, base, ops ≤ 200, at}` (relayed opaquely for step S7), `member {member, event: "removed" | "left"
+  rec, field, seg, block, base, q, ops ≤ 200, at}` (step S7: lib/seq-text.js ops, shape-checked with the vendored
+  `vendor/seq-text.js` and rebuilt from it; `base` `[0-9a-z]{1,64}`; `q` the sender's message counter), `sync {member,
+  name, tab, rec, field, seg, block, base, want: true, at}` (a request for a live session's state, to every other member) or
+  `{…, to, toTab, nonce, part, parts ≤ 64, state ≤ 3,600 characters, at}` (one piece of an answer, delivered only to member
+  `to`'s tab `toTab`), `member {member, event: "removed" | "left"
   | "role" | "approved" | "transfer", at}`, `leave {member, tab, at}`, `bye {reason}` (then the stream ends), a `ping`
   event every 25 s (which also re-checks the membership). `POST /v1/live` (viewer+) `{kind: "presence" | "cursor" | "op" |
-  "changed", tab, …}` → `202 {ok, delivered}`; `op` and `changed` need editor (`403 live_forbidden`). Each message is
+  "sync" | "changed", tab, …}` → `202 {ok, delivered}`; `op`, `sync` and `changed` need editor (`403 live_forbidden`,
+  checked before the rest of the message). `op` and `sync` have their own budget, `TRELLIS_SYNC_LIVE_OP_RATE` per member
+  token per second (default 30, a burst of twice that), next to the general one below. Ops are never stored. Each message is
   rebuilt from the known fields (anything else dropped; ids `[A-Za-z0-9_.:-]{1,80}`, block ids `[A-Za-z0-9_-]{1,40}`,
   integers bounded, coordinates finite, text without control or bidi characters), `member` / `name` come from
   `space.json`, and it reaches only the space's other members (never the sender's own member, never another space).
@@ -1071,10 +1093,16 @@ until this device joins or creates a space: with none, every hook returns at onc
   gone drops the caret; so do 30 s without news, the member's presence moving to another record, and `leave`. Names and
   context text are set with `textContent` after control and bidi characters are removed; ids are checked and
   `CSS.escape`d. `TrellisLive = {state(wsId), peers(wsId), cursors(wsId), posOf(ed, node, offset), resolve(ed, pos),
-  blocks(ed), send(wsId, msg), onOp(fn), tick, presenceTick, render, TAB, T, test}`; `TrellisSpaces.test.noLive = true`
-  keeps it from loading (app/test/spaces.smoke.js). Tests: app/test/live.smoke.js LIVE-01…04 (three browsers against the
-  real server: avatars and carets within 500 ms, positions that survive an edit, an edit reaching the others through
-  `changed`, removal closing the stream, board pointers, a server without the channel).
+  blocks(ed), send(wsId, msg), onOp(fn), onSync(fn), onHello(fn), e2e(wsId), isLive(wsId), blockOf, textNodes, ctxOf, edOf,
+  editorsFor, here, tick, presenceTick, render, TAB, T, test}`; `TrellisSpaces.test.noLive = true` keeps it from loading
+  (app/test/spaces.smoke.js). With it load lib/seq-text.js and js/live-edit.js (step S7, live co-editing: see "Open
+  editors"; op batches at most every 50 ms, inserts of at most 256 characters and deletes of at most 64 ranges per op so a
+  message stays under 4 KB in any script, retried until taken; after a `429` op and sync messages hold 1 s on their own,
+  apart from presence and cursors). Tests: app/test/live.smoke.js LIVE-01…04 (three browsers against the real server:
+  avatars and carets within 500 ms, positions that survive an edit, an edit reaching the others through `changed`,
+  removal closing the stream, board pointers, a server without the channel); app/test/live-edit.smoke.js LE-01…04 (three
+  browsers typing in one paragraph at once, start and end of one paragraph, a late joiner, two sessions for one block);
+  app/test/seq-text.test.js ST-01…11.
 - **Members screens** (Settings → Sync → Shared spaces (Labs), lazy): create, join by pasting a link, invite (role the
   member may grant, expiry 1 h…7 d, uses, approve or link mode; the link is shown once with Copy), let in pending members,
   change roles, remove (second click confirms), leave, transfer ownership (owner; second click), the audit log (admin+),
