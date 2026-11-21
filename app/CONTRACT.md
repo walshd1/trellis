@@ -504,6 +504,24 @@ sync sends (see "Delta sync").
   outgrew localStorage. claude.ai db: collection `data/users/<uid>/ws/oplog`, one doc per entry (doc id = HLC), read with
   one snapshot. Tests: test/oplog.test.js, test/crdt-sync.smoke.js (CS-01 upgrade, CS-02 compaction).
 
+**Open editors (js/edit-merge.js `EditMerge`, round-3 audit fix).** An editor that saves a whole text field (page bodies:
+the page editor, the peek and synced-embed editors of js/docs-r2.js, edgeless notes shown from a page; task notes: the
+drawer's rich editor and its plain textarea, a task opened as a page; project notes: the project dialog) registers what it
+shows with `EditMerge.track(coll, id, field, {value, get, set, write, alive})`. Its base is the stored (committed) text its
+content derives from. (1) A committed change of the field that is not the editor's own save (a sync's apply, personal or a
+space's; another module's write) is taken in while the editor is open: `set` shows it block by block (unchanged top-level
+blocks keep their nodes, so the caret and selection stay; js/appflowy-editor.js `AFE.patch` / mount option `track`), and
+unsaved changes the editor holds are rebased onto it and saved (`write`). (2) A local put of the record whose field equals
+the editor's text, while the stored text changed since its base, is rewritten before it is stamped to
+`CF.rebaseText(base, mine, stored)`: only the blocks the user changed since the base are written over the stored text. An
+editor that could not show a synced text keeps its old base, so its next save is still rebased. Merge rules (the block
+merge of "Nested arrays and block text" on synthetic clocks): blocks only one side changed take that side's version; a
+block both changed takes the editor's (its write is the later one, the higher clock once stamped: per-block last writer,
+documented; character-level merge inside a block is plan step S7 and not built); a block removed on one side and edited on
+the other stays; a block both added with the same Markdown is kept once. Never is a whole remote edit of another block
+dropped. Also: `saveTaskSoon` does not write a task object a sync has replaced in the meantime, and `syncFlushSaves`
+clears the timers it flushes (they used to write the stale copy after the sync).
+
 **Nested arrays and block text (CRDT step 2).** Inside a record, concurrent edits of different items of an array (checklist
 steps, reminders, tags …) or different blocks of a text (task / project notes, page bodies) merge instead of one whole
 value winning. Snapshot sync stays the transport (no delta protocol yet). Code: `lib/crdt-fields.js`

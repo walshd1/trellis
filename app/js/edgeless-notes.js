@@ -37,7 +37,7 @@
       box.innerHTML = ""; hn.el.classList.add("edg-note-ed");
       const docId = e.doc || null; let md = noteMd(e);
       let api = null;
-      try { api = AFE.mount(box, { value: md, label: IT("noteAria", "Note text"), onChange: v => { md = v; if (docId) AFP.update(docId, { body: v }, true); else e.md = v.slice(0, M.MAX_MD); } }); } catch (x) { console.error(x); }
+      try { api = AFE.mount(box, { value: md, label: IT("noteAria", "Note text"), track: docId ? { coll: "pages", id: docId, field: "body" } : null, onChange: v => { md = v; if (docId) AFP.update(docId, { body: v }, true); else e.md = v.slice(0, M.MAX_MD); } }); } catch (x) { console.error(x); }
       const onKey = ev => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); R.endEdit(true); s.host.focus({ preventScroll: true }); } };
       hn.el.addEventListener("keydown", onKey, true);
       s.edit = { id: e.id, html: true, end: save => {

@@ -4,6 +4,10 @@
    R3S-01 (Plane bug 1) an editor with a personal server token of their own cannot publish the space's project view: no
           Share control, the publish call is refused on the device, nothing lands on any server; the owner publishes it
           into the space's namespace (not her personal one) and the public page shows the space's item.
+   R3S-02 (Plane bug 2) two people in a space with the same page open: A types in paragraph 1, B in paragraph 3, both sync;
+          each open editor takes in the other's paragraph without being rebuilt (the caret stays in its paragraph), then
+          each types again: all four edits survive on both devices and on the server.
+   R3S-03 (Plane bug 2, personal sync) the same with one person's two devices on the personal sync server.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/spaces-r3.smoke.js   (ONLY=R3S-01,… runs some) */
 "use strict";
 const { chromium } = require("playwright");
@@ -82,6 +86,36 @@ async function ownerWithSpace(A, name) {
   return ws;
 }
 
+/* Two devices with page pg open in the page editor: the auditor's sequence (FULL-PLANE round 3, R3-CO-02). */
+const ED = pg => `#viewBody .afp-doc[data-afp-page="${pg}"] .afp-seg [contenteditable=true]`;
+async function typeAt(D, pg, word, txt) {
+  const box = await D.ev(([sel, word]) => { for (const ed of document.querySelectorAll(sel)) { const tw = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n; while ((n = tw.nextNode())) { const i = n.nodeValue.indexOf(word); if (i >= 0) { const r = document.createRange(); r.setStart(n, i + word.length - 1); r.setEnd(n, i + word.length); const b = r.getBoundingClientRect(); return { x: b.right - 1, y: b.y + b.height / 2 }; } } } return null; }, [ED(pg), word]);
+  if (!box) throw new Error(D.name + ": no '" + word + "' in the editor");
+  await D.p.mouse.click(box.x, box.y); await D.p.keyboard.press("End"); await D.p.keyboard.type(txt, { delay: 10 });
+}
+const bodyOf = (D, pg) => D.ev(pg => AFP.get(pg).body, pg);
+const shown = (D, pg) => D.ev(sel => [...document.querySelectorAll(sel)].map(e => e.innerText).join(" / "), ED(pg));
+async function twoEditors({ ok, A, B, pg, sync }) {
+  for (const D of [A, B]) { await D.ev(pg => go("page-" + pg), pg); await D.p.waitForSelector(ED(pg), { timeout: 10000 }); await D.ev(sel => { document.querySelector(sel).dataset.r3mark = "1"; }, ED(pg)); }
+  await typeAt(A, pg, "Intro", " (Alice)"); await typeAt(B, pg, "End", " (Bob)");
+  for (const D of [A, B]) await D.ev(() => W9P.flush());
+  await sync();
+  const a = await bodyOf(A, pg), b = await bodyOf(B, pg);
+  ok(a === b && /\(Alice\)/.test(a) && /\(Bob\)/.test(a), "both edits merge into one body on both devices: " + JSON.stringify([a, b]));
+  const domA = await shown(A, pg), domB = await shown(B, pg);
+  ok(/\(Bob\)/.test(domA) && /\(Alice\)/.test(domB), "each open editor shows the other's paragraph: " + JSON.stringify([domA, domB]));
+  const kept = await A.ev(sel => { const ed = document.querySelector(sel); const s = getSelection(); const n = s.anchorNode; const p = n && (n.nodeType === 3 ? n.parentElement : n).closest("p"); return { same: !!ed && ed.dataset.r3mark === "1", focus: !!ed && ed.contains(document.activeElement) || ed === document.activeElement, caretIn: p ? p.textContent : null }; }, ED(pg));
+  ok(kept.same && kept.focus && /Intro \(Alice\)/.test(kept.caretIn || ""), "Alice's editor was patched in place: same editor, still focused, caret still in her paragraph: " + JSON.stringify(kept));
+  // each types again in the editor that was open all along
+  await typeAt(A, pg, "(Alice)", " more"); await typeAt(B, pg, "(Bob)", " again");
+  for (const D of [A, B]) { await D.ev(() => W9P.flush()); await D.p.waitForTimeout(100); }
+  const a1 = await bodyOf(A, pg), b1 = await bodyOf(B, pg);
+  ok(/\(Bob\)/.test(a1) && /\(Alice\)/.test(b1), "a keystroke in an open editor keeps the other person's merged text: " + JSON.stringify([a1, b1]));
+  await sync();
+  const a2 = await bodyOf(A, pg), b2 = await bodyOf(B, pg);
+  ok(a2 === b2 && ["Intro (Alice) more", "Middle", "End (Bob) again"].every(s => a2.includes(s)), "after the next sync both devices hold all four edits: " + JSON.stringify([a2, b2]));
+}
+
 (async () => {
   browser = await chromium.launch();
 
@@ -121,6 +155,30 @@ async function ownerWithSpace(A, name) {
     const html = await (await fetch(it.url)).text();
     ok(/Login screen/.test(html), "the public page shows the space's item");
     ok((await api(h, "GET", "/v1/publish", await tokenOf(B, ws))).status === 403, "Bob's member token still cannot list the space's published items");
+  });
+
+  await T("R3S-02", async ({ h, ok, dev }) => {
+    const A = await dev("Alice", TOKEN_A), B = await dev("Bob", TOKEN_B);
+    const ws = await ownerWithSpace(A, "Docs team");
+    const pg = await A.ev(() => { const p = AFP.create({ title: "Plan", body: "Intro\n\nMiddle\n\nEnd" }); W9P.flush(); return p.id; });
+    await spSync(A, ws);
+    await joinWith(B, await inviteLink(A, ws, "editor", "link"), ws);
+    await spSync(B, ws); await B.ev(ws => OrgWs.switchTo(ws), ws);
+    await twoEditors({ ok, A, B, pg, sync: async () => { await spSync(A, ws); await spSync(B, ws); await spSync(A, ws); } });
+    const srv = await api(h, "GET", "/v1/data", await tokenOf(A, ws));
+    const body = srv.json.pages[pg].body;
+    ok(["(Alice) more", "(Bob) again"].every(s => body.includes(s)), "the space's server holds all four edits: " + JSON.stringify(body));
+  });
+
+  await T("R3S-03", async ({ h, ok, dev }) => {
+    const A = await dev("Alice laptop", TOKEN_A), B = await dev("Alice phone", TOKEN_A);
+    const pg = await A.ev(() => { const p = AFP.create({ title: "Plan", body: "Intro\n\nMiddle\n\nEnd" }); W9P.flush(); return p.id; });
+    await syncP(A); await syncP(B);
+    ok(await B.ev(pg => !!AFP.get(pg), pg), "the page reached the second device");
+    await twoEditors({ ok, A, B, pg, sync: async () => { await syncP(A); await syncP(B); await syncP(A); } });
+    const srv = await api(h, "GET", "/v1/data", TOKEN_A);
+    const body = srv.json.pages[pg].body;
+    ok(["(Alice) more", "(Bob) again"].every(s => body.includes(s)), "the personal server holds all four edits: " + JSON.stringify(body));
   });
 
   await browser.close();

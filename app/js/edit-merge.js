@@ -1,0 +1,108 @@
+/* Open editors and synced changes (round-3 audit fix, docs/benchmarks/FULL-PLANE.md bug 2; CONTRACT.md "Open editors").
+ * Prefix none (global EditMerge). Loaded right after js/crdt.js.
+ *
+ * The bug: an editor that is open while a sync (personal multi-device sync, or a shared space's: with the live channel a
+ * "changed" event syncs at once) merges another device's edit into the record kept showing its old text (the body is not
+ * re-rendered while the user types in it), and its next save wrote that whole old text back: the other edit was gone on
+ * every device. Here every editor that saves a whole text field (page bodies, task and project notes) registers what it
+ * shows:
+ *
+ *   const h = EditMerge.track(coll, id, field, {value, get, set, write})
+ *     value       the text the editor shows now (its base when the record is not stored yet; else the stored text)
+ *     get()       the text the editor would save now
+ *     set(text)   show text in the editor, block by block, keeping the caret (only blocks that differ are replaced)
+ *     write(text) save text the way the editor saves (optional; default: field = text, put through the Store)
+ *     alive()     false once the editor is gone (optional: the handle then closes itself)
+ *   h.close()     the editor is gone; h.base: the stored text the editor's content derives from
+ *
+ * Two seams, both in the Store:
+ *   - a local put of the record whose field equals the editor's text (the editor's save, whenever it is committed: typing
+ *     saves are often placed first and written 400 ms later) while the stored text changed since the editor took it in
+ *     (base): the field becomes lib/crdt-fields.js rebaseText(base, mine, stored): only the blocks the user changed are
+ *     written over the stored text, the blocks others changed stay theirs. The editor is then shown the result.
+ *   - a committed change of the field that is not the editor's own save (a sync's apply, another module's write): the
+ *     editor takes it in (set), rebased the same way when it holds changes not stored yet, which are then saved (write).
+ * Concurrent edits of the same block: the later save wins the block (per-block last writer, as the sync merge's clocks
+ * decide; character-level merge inside a block is plan step S7). A whole remote edit of another block is never dropped.
+ *
+ *   EditMerge = {track, rebase(base, mine, cur), open(coll, id), test} */
+"use strict";
+const EditMerge = (() => {
+  if (typeof Store !== "object" || !Store || typeof TrellisCrdtFields !== "object") return { track: () => ({ close() {}, base: "" }), rebase: (b, m) => m, open: () => 0, test: {} };
+  const CF = TrellisCrdtFields;
+  const W = { test: { rebases: 0, takes: 0 } };
+  /** "coll|id" → Set of handles */
+  const reg = new Map();
+  const str = v => (typeof v === "string" ? v : v == null ? "" : String(v));
+  /** mine's changes since base on top of cur (cur when mine made none; mine when cur changed nothing or the texts cannot be merged). */
+  function rebase(base, mine, cur) {
+    const b = str(base), m = str(mine), c = str(cur);
+    if (m === b || m === c) return c;
+    if (c === b) return m;
+    let r = null; try { r = CF.rebaseText(b, m, c); } catch (e) { r = null; }
+    return r == null ? m : r;
+  }
+  const safe = (f, d) => { try { return f(); } catch (e) { return d; } };
+  function committedField(coll, id, field) { const j = Store.committed(coll, id); if (j === undefined) return undefined; const r = safe(() => JSON.parse(j), null); return r && typeof r === "object" ? str(r[field]) : undefined; }
+  function defaultWrite(h, text) {
+    const rec = Store.get(h.coll, h.id); if (!rec) return;
+    rec[h.field] = text;
+    Store.put(h.coll, rec);
+  }
+  function track(coll, id, field, o = {}) {
+    const k = coll + "|" + id;
+    const h = { coll, id: String(id), field, base: str(o.value), get: o.get || (() => h.base), set: o.set || (() => {}), write: o.write || (t => defaultWrite(h, t)), alive: o.alive || null, closed: false };
+    h.close = () => { if (h.closed) return; h.closed = true; const s = reg.get(k); if (s) { s.delete(h); if (!s.size) reg.delete(k); } };
+    // the base is the stored (committed) text: a value placed but not written yet (a typing save 400 ms from its write) is
+    // the editor's own change, not something it took in
+    const c = committedField(coll, h.id, field); if (c !== undefined) h.base = c;
+    let s = reg.get(k); if (!s) reg.set(k, (s = new Set())); s.add(h);
+    return h;
+  }
+  const gone = h => { if (!h.alive || safe(() => h.alive(), false)) return false; h.close(); return true; };
+  const LOCAL_ONLY = o => !(o === "remote" || o === "load" || o === "migrate" || o === "restore" || o === "sandbox" || o === "sync");
+  /* the editor's save: rebased on the stored text when that changed since the editor took it in */
+  Store.intercept((op, origins) => {
+    if (!reg.size || op.kind !== "put" || !op.rec || typeof op.rec !== "object" || op.rec.id == null) return;
+    const s = reg.get(op.coll + "|" + op.rec.id); if (!s || !origins.every(LOCAL_ONLY)) return;
+    for (const h of [...s]) {
+      if (h.closed || gone(h)) continue;
+      const v = op.rec[h.field]; if (typeof v !== "string") continue;
+      const cur = committedField(h.coll, h.id, h.field); if (cur === undefined || cur === h.base || cur === v) continue;
+      const mine = safe(() => str(h.get()), null); if (mine !== v) continue; // not this editor's text: another module's write
+      const out = rebase(h.base, v, cur); W.test.rebases++;
+      op.rec[h.field] = out;
+      // the editor is shown the result; its base moves on only once it shows it (else its next save is rebased again)
+      if (out !== v) { h.shown = out; queueMicrotask(() => { if (h.closed) return; safe(() => h.set(out)); if (safe(() => str(h.get()), null) === out) { h.base = out; h.shown = null; } }); }
+    }
+  }, Store.PRIO.INTERCEPT + 3);
+  /* a committed change of the field: the editor's own save moves its base; anything else is taken in */
+  Store.on("change", cs => {
+    if (!reg.size) return;
+    cs.ops.forEach(op => {
+      if (op.kind !== "put" || !op.rec || op.id == null && op.rec.id == null) return;
+      const s = reg.get(op.coll + "|" + (op.id != null ? op.id : op.rec.id)); if (!s) return;
+      [...s].forEach(h => {
+        if (h.closed || gone(h)) return;
+        const v = str(op.rec[h.field]);
+        if (v === h.base) return;
+        const mine = safe(() => str(h.get()), null);
+        if (v === mine) { h.base = v; h.shown = null; return; }
+        if (v === h.shown) return; // this editor's rebased save, not shown yet
+        take(h, v);
+      });
+    });
+  }, Store.PRIO.OBSERVE);
+  /** A stored text the editor did not write: shown block by block; the editor's unsaved changes are kept and saved. An
+      editor that cannot show it keeps its base, so its next save is rebased (nothing of the stored text is lost). */
+  function take(h, v) {
+    const mine = safe(() => str(h.get()), null); if (mine === null) return;
+    const out = rebase(h.base, mine, v); W.test.takes++;
+    if (out !== mine) safe(() => h.set(out));
+    if (safe(() => str(h.get()), null) !== out) return;
+    h.base = v;
+    if (out !== v) { h.shown = out; queueMicrotask(() => { if (!h.closed) safe(() => h.write(out)); }); }
+  }
+  const open = (coll, id) => { const s = reg.get(coll + "|" + id); return s ? s.size : 0; };
+  return Object.assign(W, { track, rebase, open });
+})();

@@ -256,6 +256,39 @@ const AppflowyPages = (() => {
       e.host.dataset.afpI = i; e.host.dataset.afpDoc = key; slot.replaceWith(e.host);
     });
     [...W.editors.keys()].forEach(k => { if (!used.has(k)) { const e = W.editors.get(k); try { e.api.destroy(); } catch (x) {} W.editors.delete(k); } });
+    trackDoc(key, d);
+  }
+  /* An open document and synced changes (round-3 audit fix, FULL-PLANE bug 2; js/edit-merge.js): the document's body is
+     registered while its editors are shown, so a sync that merges another device's edit is taken in block by block (each
+     text segment's editor patched in place, keeping the caret), and a save from an editor that still showed the old body
+     writes only the blocks the user changed over the stored body. */
+  W.tracks = new Map();
+  function trackDoc(key, d) {
+    [...W.tracks.keys()].forEach(k => { if (k !== key) { W.tracks.get(k).close(); W.tracks.delete(k); } });
+    if (!d || d.locked || typeof EditMerge !== "object" || !EditMerge.track || W.tracks.has(key)) return;
+    const coll = d.kind === "task" ? "tasks" : "pages", field = d.kind === "task" ? "notes" : "body";
+    const mine = () => joinSegs(docSegs[key] || segments((docOf(key) || {}).body || ""));
+    const h = EditMerge.track(coll, d.id, field, {
+      value: d.body || "", get: mine,
+      set: text => showBody(key, text),
+      write: text => { const x = docOf(key); if (!x || x.locked) return; docSegs[key] = segments(text); x.setBody(joinSegs(docSegs[key])); },
+      alive: () => [...W.editors.keys()].some(k => k.startsWith(key + "|") && W.editors.get(k).host.isConnected)
+    });
+    const close = h.close; h.close = () => { close(); if (W.tracks.get(key) === h) W.tracks.delete(key); };
+    W.tracks.set(key, h);
+  }
+  /** Show a body in the open document: when its segments line up with the shown ones, each changed text segment's editor
+      takes the new text block by block (the caret stays); otherwise the document is drawn again. */
+  function showBody(key, text) {
+    const old = docSegs[key]; const nw = segments(text);
+    const same = old && old.length === nw.length && old.every((s, i) => s.t === nw[i].t && (s.t === "text" || blockToken(s) === blockToken(nw[i])));
+    if (same) {
+      const d = docOf(key); const rw = d && d.locked ? "ro" : "rw";
+      const ok = nw.every((s, i) => { if (s.t !== "text" || norm(s.md) === norm(old[i].md)) return true; const e = W.editors.get(`${key}|${i}|${rw}`); if (!e || !e.api || !e.api.patch) return false; e.api.patch(s.md); atomize(e.api.el || e.host); e.value = s.md; return true; });
+      if (ok) { docSegs[key] = nw; return; }
+    }
+    delete docSegs[key];
+    renderBody();
   }
 
   /* ======================================================================

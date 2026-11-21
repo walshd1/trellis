@@ -1074,7 +1074,7 @@
     if (p && parentId && (parentId === p.id || projectDescendants(p.id).includes(parentId))) parentId = p.parentId || null;
     const colorEl = form.querySelector('[name="color"]:checked');
     const inherit = !!(colorEl && colorEl.value === "__area"); // Mindwtr "Use Area colour": follows the area's colour from now on
-    const fields = { name, parentId, areaId, inheritColor: inherit, color: inherit ? (areaColor(areaId) || (p && p.color) || PALETTE[0]) : colorEl ? colorEl.value : (p ? p.color : undefined), identifier: ident, notes: form.notes.value, flow: form.flow.value, start: form.start.value || null, due: form.due.value || null, reviewAt: form.reviewAt.value || null, ...(typeof reviewEveryFromForm === "function" ? reviewEveryFromForm(form) : {}), favorite: form.favorite.checked,
+    const fields = { name, parentId, areaId, inheritColor: inherit, color: inherit ? (areaColor(areaId) || (p && p.color) || PALETTE[0]) : colorEl ? colorEl.value : (p ? p.color : undefined), identifier: ident, notes: p ? EditMerge.rebase(form.notes.defaultValue, form.notes.value, p.notes || "") : form.notes.value /* the notes as shown when the dialog opened, rebased on the stored ones: a sync meanwhile keeps its blocks (js/edit-merge.js) */, flow: form.flow.value, start: form.start.value || null, due: form.due.value || null, reviewAt: form.reviewAt.value || null, ...(typeof reviewEveryFromForm === "function" ? reviewEveryFromForm(form) : {}), favorite: form.favorite.checked,
       tags: [...new Set((form.tags ? form.tags.value : "").split(",").map(x => x.trim().replace(/^#/, "").replace(/\s+/g, "-").toLowerCase()).filter(Boolean))] };
     fields.tags.forEach(x => ensureTag(x));
     const st = form.status.value;

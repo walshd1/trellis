@@ -543,6 +543,28 @@
     }
   }
   W.placeEditor = placeEditor;
+  /* The drawer's plain notes textarea and synced changes (round-3 audit fix, FULL-PLANE bug 2; js/edit-merge.js): a sync
+     that changes the open task's notes is taken in (the caret stays at its text), and a save from a textarea that still
+     showed the old notes writes only the blocks the user changed. The rich editor registers itself (js/appflowy-editor.js). */
+  let notesTrack = null;
+  W.drawerHooks.push(() => {
+    const ta = $1("#drawer #d-notes"); const t = S.tasks[S.openId];
+    if (notesTrack && (!ta || notesTrack.el !== ta)) { notesTrack.close(); notesTrack = null; }
+    if (!ta || !t || notesTrack || typeof EditMerge !== "object" || ta.readOnly || ta.disabled) return;
+    const id = t.id;
+    notesTrack = EditMerge.track("tasks", id, "notes", {
+      value: t.notes || "", get: () => ta.value, alive: () => ta.isConnected,
+      set: text => {
+        const old = ta.value; if (old === text) return; const focused = document.activeElement === ta; const a = ta.selectionStart, b = ta.selectionEnd;
+        let p = 0; while (p < old.length && p < text.length && old[p] === text[p]) p++;
+        let s = 0; while (s < old.length - p && s < text.length - p && old[old.length - 1 - s] === text[text.length - 1 - s]) s++;
+        const map = x => (x <= p ? x : x >= old.length - s ? x + text.length - old.length : Math.min(x, text.length - s));
+        ta.value = text; if (focused) { try { ta.setSelectionRange(map(a), map(b)); } catch (e) { /* not a text control */ } }
+      },
+      write: text => { const x = S.tasks[id]; if (!x) return; x.notes = text; saveTaskSoon(x); }
+    });
+    notesTrack.el = ta;
+  });
   if (typeof closeDrawer === "function") {
     const cd0 = closeDrawer;
     closeDrawer = function () { const r = cd0.apply(this, arguments); $all(".ux-inrow-gap").forEach(g => g.remove()); const dr = $1("#drawer"); if (dr) dr.classList.remove("ux-inrow-float"); return r; }; // eslint-disable-line no-global-assign

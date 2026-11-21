@@ -747,7 +747,7 @@ const mergeSnapshots = TrellisSync.mergeSnapshots;
 
 /* ---------- browser glue: build/apply against the live state S ---------- */
 /** Debounced task saves still waiting (saveTaskSoon) are written first: a sync carries them. */
-function syncFlushSaves() { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id] && typeof saveTask === "function") saveTask(S.tasks[id]); }); }
+function syncFlushSaves() { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { clearTimeout(debTimers[id]); delete debTimers[id]; if (S.tasks[id] && typeof saveTask === "function") saveTask(S.tasks[id]); }); }
 /** buildSnapshot() → snapshot of the live state (also updates device meta). buildSnapshot(state, meta, now) → pure {snapshot, meta}. */
 function buildSnapshot(state, meta, now) {
   if (state) return TrellisSync.buildSnapshotFrom(state, meta, now);

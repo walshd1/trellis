@@ -278,7 +278,9 @@ async function initBackend() {
 /* ---------- mutations ---------- */
 /* Saves (js/store.js Store.put with touch): stamp updatedAt, place the record in S, store it, redraw. */
 function saveTask(t) { clearTimeout(debTimers[t.id]); delete debTimers[t.id]; Store.put("tasks", t); }
-function saveTaskSoon(t) { clearTimeout(debTimers[t.id]); Store.place("tasks", t); debTimers[t.id] = setTimeout(() => { delete debTimers[t.id]; saveTask(t); }, 450); }
+/* (a sync that replaced the record in the meantime wins: the stale copy is not written over it, round-3 audit fix; an open
+   notes editor saves its own unsaved text again through js/edit-merge.js) */
+function saveTaskSoon(t) { clearTimeout(debTimers[t.id]); Store.place("tasks", t); debTimers[t.id] = setTimeout(() => { delete debTimers[t.id]; if (Store.get("tasks", t.id) !== t) return; saveTask(t); }, 450); }
 function saveProject(p) { Store.put("projects", p); }
 function saveSettings() { Store.put("settings", S.settings); }
 

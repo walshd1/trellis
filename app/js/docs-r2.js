@@ -25,7 +25,7 @@ const DocsR2 = (() => {
     if (peekEd) { try { peekEd.destroy(); } catch (e) { /* gone */ } peekEd = null; }
     openModal(`<div class="dxr-peek" data-pid="${esc(p.id)}"><div class="dxr-peek-h"><b class="dxr-peek-t">${esc(DX.titleOf(p))}</b><span class="sp"></span><button type="button" class="btn sm" data-act="dxr-peek-open" data-v="${esc(p.id)}">${ic("next")}${esc(LX("interact.open", "Open"))}</button><a class="btn sm" href="#page-${esc(p.id)}" target="_blank" rel="noopener">${esc(IT("peek.tab", "Open in new tab"))}</a><button type="button" class="btn sm" data-act="close-modal">${esc(IT("close", "Close"))}</button></div><div class="dxr-peek-b"></div></div>`);
     const host = $1("#modalWrap .dxr-peek-b"); const mw = document.getElementById("modalWrap"); if (mw) mw.classList.add("dxr-peekwrap");
-    if (host && window.AFE && AFE.mount) peekEd = AFE.mount(host, { value: String(p.body || ""), readOnly: !!p.locked, onChange: md => { if ((DX.page(pid) || {}).body !== md) AFP.update(pid, { body: md }); } });
+    if (host && window.AFE && AFE.mount) peekEd = AFE.mount(host, { value: String(p.body || ""), readOnly: !!p.locked, track: { coll: "pages", id: pid, field: "body" }, onChange: md => { if ((DX.page(pid) || {}).body !== md) AFP.update(pid, { body: md }); } });
     W.peeked = pid; return true;
   }
   W.peek = peek;
@@ -48,7 +48,7 @@ const DocsR2 = (() => {
     const body = box.querySelector(".w11n-emb-b"); if (!body) return;
     if (box.classList.contains("dxr-editing")) { box.classList.remove("dxr-editing"); if (box._dxrEd) { try { box._dxrEd.destroy(); } catch (e) { /* gone */ } box._dxrEd = null; } el.textContent = LX("i7.s.Edit", "Edit"); body.innerHTML = AFE.renderHTML(String((DX.page(pid) || {}).body || "")); return; }
     box.classList.add("dxr-editing"); el.textContent = IT("sync.done", "Done"); body.innerHTML = ""; const host = document.createElement("div"); host.className = "dxr-synced"; body.appendChild(host);
-    box._dxrEd = AFE.mount(host, { value: String(p.body || ""), readOnly: !!p.locked, onChange: md => { if ((DX.page(pid) || {}).body !== md) AFP.update(pid, { body: md }); } });
+    box._dxrEd = AFE.mount(host, { value: String(p.body || ""), readOnly: !!p.locked, track: { coll: "pages", id: pid, field: "body" }, onChange: md => { if ((DX.page(pid) || {}).body !== md) AFP.update(pid, { body: md }); } });
     W.syncEditing = pid;
   };
 

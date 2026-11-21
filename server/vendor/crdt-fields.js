@@ -55,7 +55,8 @@
  *   cleanEntry(parsed, value, clamp) → value | undefined;  capTombs(clk, coll) → clk (copy when trimmed);  groups(clk) → Map
  *   described(group, value);  digest(value);  hash128(s) (R5-04);  mergeField(coll, f, x, y, gx, gy, side) → {value, entries} | null
  *   stamp(coll, f, prev, rec, clk, hlc, {newId, now});  fit(clk, coll);  itemCap(coll, f), fieldEntryCap(coll, f), clkCap(coll)  clocksIn(value) → [hlc];  state(coll, f, rec) (tests)
- *   contradictions(coll, rec, clk) → Map;  reconcile(coll, rec, clk) → clk;  reconcileFamily(coll, f, value, entries) (R5-01) */
+ *   contradictions(coll, rec, clk) → Map;  reconcile(coll, rec, clk) → clk;  reconcileFamily(coll, f, value, entries) (R5-01)
+ *   rebaseText(base, mine, cur) → text | null: an open editor's changes since base on top of the stored text (js/edit-merge.js) */
 "use strict";
 const TrellisCrdtFields = (() => {
   /** Array fields merged per item and text fields merged per block, by collection. */
@@ -649,9 +650,42 @@ const TrellisCrdtFields = (() => {
     s.tombs.forEach((t, k) => { if (!out.has(k)) out.set(k, { v: null, c: "", tomb: t }); });
     return out;
   }
+  /**
+   * Rebase an open editor's text on the stored one (round-3 audit fix, FULL-PLANE bug 2: an open editor saved its stale
+   * text over merged remote edits). base: the stored text the editor's content derives from (what it last took in);
+   * mine: the editor's text now; cur: the stored text now (remote merges since base). Returns mine's block changes since
+   * base on top of cur, by the block merge of mergeText over three stampings with synthetic clocks (base at 1, cur from
+   * base at 2, mine from base at 3): a block only cur changed keeps cur's version, a block only mine changed takes mine's,
+   * a block both changed takes mine's (the editor's write is the later one: once stamped it holds the higher clock, the
+   * same per-block last-writer rule as the sync merge; character-level merge inside a block is plan step S7), a block one
+   * side removed and the other edited stays (update-wins), blocks either side added stay in place, and a block both sides
+   * added with the same Markdown at once is kept once. null when the texts cannot be merged block for block (more than
+   * MAX_ITEMS blocks). @param {any} base @param {any} mine @param {any} cur @returns {string | null}
+   */
+  function rebaseText(base, mine, cur) {
+    const b = typeof base === "string" ? base : "", m = typeof mine === "string" ? mine : "", c = typeof cur === "string" ? cur : "";
+    if (m === b || m === c) return c;
+    if (c === b) return m;
+    let n = 0; const o = { newId: () => "r" + (++n).toString(36), now: 0 };
+    const C = (/** @type {number} */ k) => "000000000000" + k + "rb";
+    /** @type {Record<string, any>} */ const cb = {}; stamp("pages", "body", undefined, { body: b }, cb, C(1), o);
+    const cm = Object.assign({}, cb), cc = Object.assign({}, cb);
+    stamp("pages", "body", b, { body: m }, cm, C(3), o);
+    stamp("pages", "body", b, { body: c }, cc, C(2), o);
+    const g0 = groups(cb).get("body"), gm0 = groups(cm).get("body"), gc0 = groups(cc).get("body");
+    if (!gm0 || !gc0) return null;
+    // a block both sides added with the same Markdown is one block: cur's new block takes the id of mine's
+    const was = g0 ? g0.b.hash : new Map(); /** @type {Map<string, string[]>} */ const addedM = new Map();
+    gm0.b.hash.forEach((h, id) => { if (!was.has(id)) { const l = addedM.get(h); if (l) l.push(id); else addedM.set(h, [id]); } });
+    gc0.b.hash.forEach((h, id) => { if (was.has(id)) return; const l = addedM.get(h); const to = l && l.shift(); if (!to) return; cc["body#" + to] = cc["body#" + id]; delete cc["body#" + id]; });
+    const gm = groups(cm).get("body"), gc = groups(cc).get("body");
+    if (!described(gm, m) || !described(gc, c)) return null;
+    const r = mergeText("body", m, c, gm, gc, () => "x");
+    return r && typeof r.value === "string" ? r.value : null;
+  }
   /** lib/sync-merge.js hands in its Markdown block splitter. @param {{pageUnits: any, joinUnits: any}} d */
   const bind = d => { U.pageUnits = d.pageUnits; U.joinUnits = d.joinUnits; };
   return { bind, FIELDS, MAX_ITEMS, MAX_TOMBS, MAX_FIELD_ENTRIES, MAX_CLK_KEYS, ITEM_CAPS, CLK_CAPS, itemCap, fieldEntryCap, clkCap, LOG_CAP, TOMB_TTL, kindOf, parseKey, isFamilyKey, cleanEntry, capTombs, clocksIn, groups, described,
-    digest, hash, hash128, keyOf, mergeField, stamp, fit, state, contradictions, reconcile, reconcileFamily };
+    digest, hash, hash128, keyOf, mergeField, stamp, fit, state, contradictions, reconcile, reconcileFamily, rebaseText };
 })();
 if (typeof module === "object" && module) module.exports = TrellisCrdtFields;

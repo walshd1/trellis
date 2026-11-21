@@ -1865,6 +1865,66 @@
     else if (v === "find") openFind(st);
   }
 
+  /* ---------- taking in a synced text while open (round-3 audit fix; js/edit-merge.js) ---------- */
+  /** Show md in an open editor block by block: top-level blocks whose Markdown is unchanged keep their nodes (and the caret
+   *  and selection in them); changed, new and removed blocks are replaced, inserted, dropped. When the caret's block itself
+   *  is replaced the caret goes to the same text offset in the block that takes its place. The undo baseline moves on (an
+   *  undo does not bring back another person's removed text). */
+  function patchState(st, md) {
+    const ed = st.ed; const isBlock = n => n.nodeType === 1 ? !n.classList.contains("afe-ui") : n.nodeType === 3 && !!n.nodeValue.trim();
+    const t = document.createElement("template"); t.innerHTML = mdToHtml(md);
+    const nw = [...t.content.childNodes].filter(isBlock), old = [...ed.childNodes].filter(isBlock);
+    const mdOf = n => { const d = document.createElement("div"); d.appendChild(n.cloneNode(true)); return htmlToMd(d); };
+    const om = old.map(mdOf), nm = nw.map(mdOf);
+    if (om.length === nm.length && om.every((x, i) => x === nm[i])) return false;
+    // the caret: its top-level block and text offset in it
+    const s = getSelection(); let cb = -1, off = 0;
+    if (s && s.rangeCount && ed.contains(s.anchorNode)) {
+      cb = old.findIndex(n => n === s.anchorNode || n.contains(s.anchorNode));
+      if (cb >= 0) { try { const r = document.createRange(); r.setStart(old[cb], 0); r.setEnd(s.anchorNode, s.anchorOffset); off = r.toString().length; } catch (e) { off = 0; } }
+    }
+    // unchanged blocks: a longest common subsequence of the two Markdown lists
+    const n = om.length, m = nm.length, match = new Array(m).fill(-1);
+    if (n * m <= 250000) {
+      const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = om[i] === nm[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      for (let i = 0, j = 0; i < n && j < m;) { if (om[i] === nm[j]) { match[j] = i; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+    }
+    const kept = new Set(match.filter(x => x >= 0));
+    // where the caret's block goes when it is replaced: the new block in the same changed stretch at the same position
+    let caretTo = null;
+    if (cb >= 0 && !kept.has(cb)) {
+      let before = -1; for (let j = 0; j < m; j++) if (match[j] >= 0 && match[j] < cb) before = j;
+      let prevOld = -1; for (let i = cb - 1; i >= 0; i--) if (kept.has(i)) { prevOld = i; break; }
+      const j = before + 1 + (cb - prevOld - 1); caretTo = j < m && match[j] < 0 ? j : before + 1 < m && match[before + 1] < 0 ? before + 1 : null;
+    }
+    old.forEach((o, i) => { if (!kept.has(i)) o.remove(); });
+    let ref = null; const placed = [];
+    for (let j = m - 1; j >= 0; j--) {
+      const node = match[j] >= 0 ? old[match[j]] : nw[j];
+      if (match[j] < 0 || node.nextSibling !== ref) ed.insertBefore(node, ref);
+      placed[j] = node; ref = node;
+    }
+    if (caretTo != null && placed[caretTo]) {
+      const host = placed[caretTo]; const tw = document.createTreeWalker(host, NodeFilter.SHOW_TEXT); let left = off, tn = null, at = 0;
+      for (let x = tw.nextNode(); x; x = tw.nextNode()) { tn = x; if (left <= x.length) { at = left; break; } left -= x.length; at = x.length; }
+      try { const r = document.createRange(); if (tn) r.setStart(tn, Math.min(at, tn.length)); else r.setStart(host, 0); r.collapse(true); s.removeAllRanges(); s.addRange(r); } catch (e) { /* caret stays where the browser put it */ }
+    }
+    if (!st.opts.readOnly) normalize(st);
+    afterRender(st); st.last = snapshot(st); st.h.md = htmlToMd(ed); updateCount(st);
+    return true;
+  }
+  /** Register an editor with js/edit-merge.js: o.track = {coll, id, field}; the editor shows synced changes block by block and
+   *  its saves are rebased on the stored text (write = the host's onChange). */
+  function trackEditor(st, tr, value, write) {
+    if (!tr || !tr.coll || tr.id == null || !tr.field || typeof EditMerge !== "object" || !EditMerge.track) return null;
+    // what the editor would save: the Markdown it was last given while its DOM is untouched since (a Markdown → HTML →
+    // Markdown round trip may write a block slightly differently, which must not read as the user's edit)
+    st.shownMd = { md: value, html: st.ed.innerHTML };
+    const get = () => (st.shownMd && st.shownMd.html === st.ed.innerHTML ? st.shownMd.md : htmlToMd(st.ed));
+    return EditMerge.track(tr.coll, tr.id, tr.field, { value, get, set: md => { patchState(st, md); if (tr.after) tr.after(st.ed); st.shownMd = { md, html: st.ed.innerHTML }; }, write, alive: () => st.ed.isConnected && STATES.get(st.ed) === st });
+  }
+
   /* ======================================================================
      11. HOSTS: AFE.mount AND THE TASK DRAWER
      ====================================================================== */
@@ -1883,14 +1943,17 @@
     setRO(!!opts.readOnly);
     st = create(ed, Object.assign({}, opts, { wrap, key: opts.key || ed, onChange: md => { opts.value = md; if (opts.onChange) opts.onChange(md); } }));
     if (opts.readOnly) { ed.addEventListener("click", e => { const tw = e.target.closest("summary"); void tw; }); }
+    const tracked = opts.readOnly ? null : trackEditor(st, opts.track, String(opts.value || ""), md => { opts.value = md; if (opts.onChange) opts.onChange(md); });
     const api = {
       el: ed,
       getValue: () => (opts.readOnly ? String(opts.value || "") : htmlToMd(ed)),
       setValue: v => { opts.value = String(v || ""); setRO(!!opts.readOnly); st.last = snapshot(st); afterRender(st); updateCount(st); },
+      /** Show v block by block, keeping the caret (js/edit-merge.js; no onChange). */
+      patch: v => { opts.value = String(v || ""); if (opts.readOnly) { setRO(true); return true; } return patchState(st, opts.value); },
       setReadOnly: ro => { if (!opts.readOnly) opts.value = htmlToMd(ed); opts.readOnly = !!ro; st.opts.readOnly = !!ro; wrap.classList.toggle("afe-ro", !!ro); setRO(!!ro); afterRender(st); },
       focus: () => { ed.focus(); placeCaret(ed, true); },
       undo: () => undo(st, false), redo: () => undo(st, true),
-      destroy: () => { destroy(st); wrap.remove(); }
+      destroy: () => { if (tracked) tracked.close(); destroy(st); wrap.remove(); }
     };
     return api;
   }
@@ -1904,11 +1967,17 @@
     if (bar && !bar.querySelector("[data-afe-rt]")) bar.insertAdjacentHTML("beforeend", RT_EXTRA.map(([v, l, n, key]) => `<button type="button" class="ux-rt-b afe-rtb" data-afe-rt="${v}" data-v="afe-${v}" title="${E(IT(key || "rt." + v, n))}" aria-label="${E(IT(key || "rt." + v, n))}">${E(l)}</button>`).join(""));
     const ro = !!(t.deletedAt);
     if (ro) ed.contentEditable = "false";
-    const st = create(ed, { wrap, key: "task:" + t.id, task: t.id, readOnly: ro, onChange: md => { const cur = S.tasks[t.id]; if (!cur || md === (cur.notes || "")) return; cur.notes = md; if (typeof saveTaskSoon === "function") saveTaskSoon(cur); else saveTask(cur); if (typeof scheduleRender === "function") scheduleRender(); } });
+    const save = md => { const cur = S.tasks[t.id]; if (!cur || md === (cur.notes || "")) return; cur.notes = md; if (typeof saveTaskSoon === "function") saveTaskSoon(cur); else saveTask(cur); if (typeof scheduleRender === "function") scheduleRender(); };
+    const st = create(ed, { wrap, key: "task:" + t.id, task: t.id, readOnly: ro, onChange: save });
+    // synced changes to the notes while the drawer is open (js/edit-merge.js): taken in block by block; saves rebased
+    if (drawerTrack) drawerTrack.close();
+    drawerTrack = ro ? null : trackEditor(st, { coll: "tasks", id: t.id, field: "notes" }, t.notes || "", save);
+
     const h = HIST.get("task:" + t.id); if (h && h.md != null && h.md !== (t.notes || "")) { h.undo.length = 0; h.redo.length = 0; }
     st.last = snapshot(st);
     if (pendingBlock && pendingBlock.task === t.id) { const b = ed.querySelector(`[data-bid="${CSS.escape(pendingBlock.bid)}"]`); pendingBlock = null; if (b) setTimeout(() => { b.scrollIntoView({ block: "center" }); b.classList.add("afe-flash"); setTimeout(() => b.classList.remove("afe-flash"), 1600); }, 50); }
   }
+  let drawerTrack = null;
   /* block links: <app>?afeblock=<blockId>#task-<id> — the app's own #task-<id> deep link opens the item; AFE scrolls to the block */
   let pendingBlock = null;
   function blockLink(taskId, bid) { try { const u = new URL(location.href); u.hash = ""; u.searchParams.set("afeblock", bid); return u.href.replace(/#$/, "") + "#task-" + taskId; } catch (e) { return "#task-" + taskId; } }
@@ -1945,7 +2014,9 @@
     runPreviews: root => runPreviews(root || document, "view"),
     /** Undo-able replacement of a top-level block element by Markdown (blocks of the same editor). */
     replaceBlock: (st, el, md) => { const t = document.createElement("template"); t.innerHTML = mdToHtml(md); const nodes = [...t.content.childNodes]; el.replaceWith(...nodes); afterRender(st); normalize(st); commit(st, true); return nodes; },
-    blockMd: el => { const d = document.createElement("div"); d.appendChild(el.cloneNode(true)); return htmlToMd(d); }
+    blockMd: el => { const d = document.createElement("div"); d.appendChild(el.cloneNode(true)); return htmlToMd(d); },
+    /** Show Markdown in an open editor block by block, keeping the caret (js/edit-merge.js). */
+    patch: (st, md) => patchState(st, md)
   };
   if (typeof renderDrawer === "function") {
     const rd0 = renderDrawer;
