@@ -183,7 +183,7 @@ test("TWA-09 quick add takes the unambiguous words on their own and the rest aft
     assert.deepStrictEqual([rent.recurrence.freq, rent.recurrence.interval, rent.recurrence.ends], ["month", 1, { type: "on", date: loc(Date.UTC(2027, 11, 31)).slice(0, 10) }]);
     assert.strictEqual(rent.ext.id, "c3d4e5f6-0000-4000-8000-000000000003"); assert.strictEqual(rent.ext.raw.template.mask, "--+"); assert.strictEqual(rent.ext.raw.task.imask, 2);
     assert.strictEqual(by("Write report").createdAt, Date.UTC(2026, 10, 10, 9));
-    assert.ok(p.warnings.some(w => /repeating series/.test(w)) && p.warnings.some(w => /dependency/.test(w)));
+    assert.ok(p.warnings.some(w => /Repeating series.*: 1$/.test(w)) && p.warnings.some(w => /Dependencies.*: 1$/.test(w)) && p.warnings.some(w => /Annotations.*: 1$/.test(w)));
   });
   test("TWA-16 repeat words: biweekly, fortnight, quarterly, semiannual, annual, biannual (two years), hourly, weekdays, Nwks / Nqtrs", () => {
     const r = s => { const x = TWA.recurRule(s); return x && [x.freq, x.interval].concat(x.byDay ? [x.byDay.join("")] : []); };

@@ -96,7 +96,6 @@ const TWA = (() => {
   const deps = r => (Array.isArray(r.depends) ? r.depends : typeof r.depends === "string" ? r.depends.split(",") : []).map(x => String(x).trim()).filter(Boolean);
   const clean = r => { const o = Object.assign({}, r); delete o.urgency; delete o.id; return o; };
   const L = (o, k, fb, v) => (o && o.t ? o.t(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
-  const plural = (o, k, n, one, many) => L(o, k, `{count, plural, one {${one}} other {${many}}}`, { count: n }).replace(/\{count, plural, one \{([^}]*)\} other \{([^}]*)\}\}/, (m, a, b) => (n === 1 ? a : b).replace(/#/g, n));
 
   function toPlan(input, opts = {}) {
     const recs = readExport(input);
@@ -172,11 +171,11 @@ const TWA = (() => {
       plan.twFields.push({ name, type, options: type === "select" ? [...new Set(vals.map(String))] : [] });
     });
     const c = plan.counts; c.tasks = plan.tasks.length; c.projects = plan.projects.length; c.areas = 0; c.sections = 0; c.steps = 0; c.subtasks = 0; c.done = plan.tasks.filter(t => t.status === "done").length;
-    if (series.length) plan.warnings.push(plural(opts, "wSeries", series.length, "# repeating series: the template and its generated occurrences became one repeating task", "# repeating series: each template and its generated occurrences became one repeating task"));
-    if (depCount) plan.warnings.push(plural(opts, "wDeps", depCount, "# dependency becomes a “Blocked by” link", "# dependencies become “Blocked by” links"));
-    if (notes) plan.warnings.push(plural(opts, "wAnn", notes, "# annotation becomes a comment", "# annotations become comments"));
+    if (series.length) plan.warnings.push(L(opts, "wSeries", "Repeating series (each becomes one repeating task): {count}", { count: series.length }));
+    if (depCount) plan.warnings.push(L(opts, "wDeps", "Dependencies (they become “Blocked by” links): {count}", { count: depCount }));
+    if (notes) plan.warnings.push(L(opts, "wAnn", "Annotations (they become comments): {count}", { count: notes }));
     if (plan.twFields.length) plan.warnings.push(L(opts, "wUda", "UDAs become project properties: {names}", { names: plan.twFields.map(f => f.name).join(", ") }));
-    if (deleted) plan.warnings.push(plural(opts, "wDel", deleted, "# deleted task goes to the Trash", "# deleted tasks go to the Trash"));
+    if (deleted) plan.warnings.push(L(opts, "wDel", "Deleted tasks (they go to the Trash): {count}", { count: deleted }));
     if (hooks.afterApply) plan.afterApply = hooks.afterApply(plan); // the app links dependencies and properties once the tasks exist
     return plan;
   }
@@ -311,7 +310,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
       else { t.expiredAt = Date.now(); trashTask(t.id, { silent: true }); }
     });
     W.expired = hit.map(t => t.id);
-    toast(TT("expiredToast", "{count, plural, one {# task expired} other {# tasks expired}}", { count: hit.length }), () => { before.forEach(b => { const t = S.tasks[b.id]; if (!t) return; Object.keys(t).forEach(k => { if (!(k in b)) delete t[k]; }); Object.assign(t, b); saveTask(t); }); scheduleRender(); });
+    toast(TT("expiredToast", "Expired tasks moved away: {count}", { count: hit.length }), () => { before.forEach(b => { const t = S.tasks[b.id]; if (!t) return; Object.keys(t).forEach(k => { if (!(k in b)) delete t[k]; }); Object.assign(t, b); saveTask(t); }); scheduleRender(); });
     scheduleRender();
     return W.expired;
   }
@@ -362,7 +361,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   DRAWER_SECTIONS.push(t => {
     if (!t || t.deletedAt) return "";
     const exp = `<label class="lbl twa-field">${esc(TT("expires", "Expires"))}<input class="ctl sm" type="date" data-act-change="twa-exp" data-id="${esc(t.id)}" value="${esc(t.expires ? String(t.expires).slice(0, 10) : "")}"></label>`;
-    const ahead = t.recurrence ? `<label class="lbl twa-field">${esc(TT("ahead", "Occurrences ahead"))}<input class="ctl sm" type="number" min="0" max="${AHEAD_MAX}" data-act-change="twa-ahead" data-id="${esc(t.id)}" value="${esc(t.recurrence.ahead || 0)}"><span class="muted twa-small">${esc(TT("aheadSub", "Create this many upcoming occurrences as real tasks (0–10)."))}</span></label>` : "";
+    const ahead = t.recurrence ? `<label class="lbl twa-field">${esc(TT("ahead", "Occurrences ahead"))}<input class="ctl sm" type="number" min="0" max="${AHEAD_MAX}" data-act-change="twa-ahead" data-id="${esc(t.id)}" value="${esc(t.recurrence.ahead || 0)}"></label>` : "";
     return `<div class="twa-drawer">${exp}${ahead}</div>`;
   });
 
@@ -376,7 +375,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
       if (!sid.byId[id]) { sid.byId[id] = sid.next; sid.byNum[sid.next] = id; sid.next++; }
       const title = row.querySelector(".row-title"); if (!title) return;
       const old = title.querySelector(".twa-sid"); const n = String(sid.byId[id]);
-      if (old) { if (old.textContent !== n) old.textContent = n; } else title.insertAdjacentHTML("afterbegin", `<span class="twa-sid mono" title="${esc(TT("sidTitle", "Short number {n} in this list", { n }))}">${n}</span>`);
+      if (old) { if (old.textContent !== n) old.textContent = n; } else title.insertAdjacentHTML("afterbegin", `<span class="twa-sid mono">${n}</span>`);
     });
   }
   W.numberRows = numberRows;
@@ -390,7 +389,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
     const q = inp.value.trim(); if (!isSpec(q)) return;
     const ids = idsFor(q) || [];
     const one = ids.length === 1 && !/[-,]/.test(q);
-    const label = !ids.length ? TT("qoNone", "No task has number {spec} in this list.", { spec: q }) : one ? TT("qoOpen", "Open task {n}: {title}", { n: q.replace(/^#/, ""), title: S.tasks[ids[0]].title || "" }) : TT("qoSelect", "Select {count, plural, one {# task} other {# tasks}} ({spec})", { count: ids.length, spec: q.replace(/^#/, "") });
+    const label = !ids.length ? TT("qoNone", "No task has number {spec} in this list.", { spec: q }) : one ? TT("qoOpen", "Open task {n}: {title}", { n: q.replace(/^#/, ""), title: S.tasks[ids[0]].title || "" }) : TT("qoSelect", "Select tasks {spec} ({count})", { count: ids.length, spec: q.replace(/^#/, "") });
     box.insertAdjacentHTML("afterbegin", `<button type="button" class="w6u-qo-it twa-qo on" role="option" data-act="twa-qo" data-v="${esc(q)}" ${ids.length ? "" : "disabled"}><span class="w6u-qo-k">${ic("list")}</span><span class="w6u-qo-l">${esc(label)}</span></button>`);
     box.querySelectorAll(".w6u-qo-it:not(.twa-qo).on").forEach(x => x.classList.remove("on"));
   }
@@ -444,8 +443,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   };
   ACT["twa-set"] = el => { const k = el.dataset.k; S.settings[k] = el.type === "checkbox" ? el.checked || null : el.value || null; saveSettings(); scheduleRender(); };
   Object.assign(window.SETTINGS_CATEGORY_OF || {}, { twa: "data" });
-  SETTINGS_SECTIONS.push({ id: "twa", title: () => "Taskwarrior", html: () => `<p class="muted twa-small">${esc(TT("secSub", "Bring tasks over from Taskwarrior and back, and the Taskwarrior-style options."))}</p>
-    <div class="fl-inline"><label class="btn sm io-file">${ic("note")}${esc(TT("impBtn", "Import a Taskwarrior export"))}<input type="file" hidden accept=".json,.jsonl,.txt,application/json,text/plain" data-act-change="io-import-taskwarrior"></label><button type="button" class="btn sm" data-act="twa-export">${ic("archive")}${esc(TT("expBtn", "Export Taskwarrior JSON"))}</button></div>
+  SETTINGS_SECTIONS.push({ id: "twa", title: () => "Taskwarrior", html: () => `<div class="fl-inline"><label class="btn sm io-file">${ic("note")}${esc(LX("io.twBtn", "Taskwarrior export (JSON)"))}<input type="file" hidden accept=".json,.jsonl,.txt,application/json,text/plain" data-act-change="io-import-taskwarrior"></label><button type="button" class="btn sm" data-act="twa-export">${ic("archive")}${esc(TT("expBtn", "Export Taskwarrior JSON"))}</button></div>
     <label class="switch"><input type="checkbox" data-act-change="twa-set" data-k="twaComments" ${S.settings.twaComments ? "checked" : ""}><span>${esc(TT("showComments", "Show comments under task titles"))}</span></label>
     <label class="switch"><input type="checkbox" data-act-change="twa-set" data-k="twaShortIds" ${S.settings.twaShortIds ? "checked" : ""}><span>${esc(TT("shortIds", "Short task numbers in lists"))}<div class="sub">${esc(TT("shortIdsSub", "Each list numbers its tasks 1, 2, 3… when you open it. Type #12 or 12-15 in Quick Open or a filter."))}</div></span></label>
     <label class="lbl">${esc(TT("expAction", "When a task's expiry date passes"))}<select class="ctl" data-act-change="twa-set" data-k="twaExpire"><option value="" ${S.settings.twaExpire !== "archive" ? "selected" : ""}>${esc(TT("expTrash", "Move it to the Trash"))}</option><option value="archive" ${S.settings.twaExpire === "archive" ? "selected" : ""}>${esc(TT("expArchive", "Archive it"))}</option></select></label>` });

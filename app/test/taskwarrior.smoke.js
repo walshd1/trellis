@@ -57,7 +57,7 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   await go("settings/data"); await wait(200);
   ok(await p.locator('[data-sec="io-import"] input[data-act-change="io-import-taskwarrior"]').count() === 1 && await p.locator('[data-sec="twa"]').count() === 1, "TWS-04: More importers and the Taskwarrior section offer the importer");
   await p.setInputFiles('[data-sec="io-import"] input[data-act-change="io-import-taskwarrior"]', fixture); await wait(300);
-  ok(/Import from Taskwarrior/.test(await p.textContent("#modalWrap")) && /repeating series/.test(await p.textContent("#modalWrap")), "TWS-04: the preview names the source and the series / dependency notes");
+  ok(/Import from Taskwarrior/.test(await p.textContent("#modalWrap")) && /Repeating series/.test(await p.textContent("#modalWrap")), "TWS-04: the preview names the source and the series / dependency notes");
   await p.click('#modalWrap [data-act="io-apply"]'); await wait(300);
   const im = await ev(() => {
     const tw = Object.values(S.tasks).filter(t => !t.deletedAt && t.ext && t.ext.system === "taskwarrior");

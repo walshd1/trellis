@@ -103,7 +103,24 @@ const Engine = (() => {
     (tasks || []).forEach(t => { if (t.sequential) laterInGroup(t, byId).forEach(id => all.add(id)); });
     all.held = heldByProject(projects, tasks);
     all.deferred = deferredByProject(projects, tasks, c || ctxOf(new Date()));
+    all.blocked = blockedIds(tasks, byId);
     return all;
+  }
+  /* ---------- dependencies (Taskwarrior depends / "Blocked by"): an open blocker makes a task unavailable ----------
+     Only direct blockers count: a task is blocked while any task it is "blocked" by is open (not done, archived or in
+     Trash). Nothing walks dependency chains, so a cycle (A blocked by B, B blocked by A) cannot loop: both stay blocked
+     (neither is available) until one is completed, trashed or the relation is removed. */
+  function blockedIds(tasks, byId) {
+    const out = new Set();
+    (tasks || []).forEach(t => { if (isOpen(t) && isBlocked(t, byId)) out.add(t.id); });
+    return out;
+  }
+  /** Ids of open tasks that block at least one open task (Taskwarrior +BLOCKING). */
+  function blockingIds(tasks) {
+    const byId = {}; (tasks || []).forEach(t => { byId[t.id] = t; });
+    const out = new Set();
+    (tasks || []).forEach(t => { if (isOpen(t) && (t.relations || []).some(r => r.kind === "blocking" && byId[r.taskId] && isOpen(byId[r.taskId]))) out.add(t.id); });
+    return out;
   }
 
   /* ---------- paused containers (OmniFocus on-hold projects and tags; Things/Mindwtr someday projects) ---------- */
@@ -155,6 +172,7 @@ const Engine = (() => {
     if (!startPassed(t, c)) return false;
     if (later && later.has(t.id)) return false;
     if (later && later.deferred && later.deferred.has(t.id)) return false;
+    if (later && later.blocked && later.blocked.has(t.id)) return false;
     if (isHeld(t, c, later)) return false;
     if (t.recurrence && !t.start) {
       const gates = [t.due, t.reviewAt].filter(Boolean).map(dateOf).sort();
@@ -200,16 +218,16 @@ const Engine = (() => {
     const usePriority = !!s.priorities;
     const used = new Set();
     const live = tasks.filter(isLive);
-    const focus = live.filter(t => t.focused && isOpen(t) && t.status !== "reference" && startDayArrived(t, c) && !isHeld(t, c, later))
+    const focus = live.filter(t => t.focused && isOpen(t) && t.status !== "reference" && startDayArrived(t, c) && !later.blocked.has(t.id) && !isHeld(t, c, later))
       .sort((a, b) => (a.focusOrder ?? 1e9) - (b.focusOrder ?? 1e9) || (a.createdAt || 0) - (b.createdAt || 0));
     focus.forEach(t => used.add(t.id));
-    const queued = live.filter(t => t.focused && isOpen(t) && !startDayArrived(t, c) && !isHeld(t, c, later));
+    const queued = live.filter(t => t.focused && isOpen(t) && (!startDayArrived(t, c) || later.blocked.has(t.id)) && !isHeld(t, c, later)); // starred but not yet startable or still blocked;
     queued.forEach(t => used.add(t.id));
     const includeStarting = s.includeStartingToday !== false;
     const avail = live.filter(t => !used.has(t.id) && isAvailable(t, c, later));
     const today = sortToday(avail.filter(t => (t.due && dateOf(t.due) <= c.today) || (includeStarting && t.start && dateOf(t.start) === c.today) || plannedBy(t, c.today)), usePriority);
     today.forEach(t => used.add(t.id));
-    const laterToday = sortToday(live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled && hasTime(t.start) && dateOf(t.start) === c.today && t.start > c.nowStr && !later.has(t.id) && !later.deferred.has(t.id) && !isHeld(t, c, later)), usePriority);
+    const laterToday = sortToday(live.filter(t => !used.has(t.id) && t.status === "next" && !t.cancelled && hasTime(t.start) && dateOf(t.start) === c.today && t.start > c.nowStr && !later.has(t.id) && !later.deferred.has(t.id) && !later.blocked.has(t.id) && !isHeld(t, c, later)), usePriority);
     laterToday.forEach(t => used.add(t.id));
     // A review date that has arrived is a tickler: the task waits in Review Due (Mindwtr), not in Next Actions.
     const reviewArrived = t => !!t.reviewAt && dateOf(t.reviewAt) <= c.today;
@@ -602,7 +620,7 @@ const Engine = (() => {
     HELD_PROJECT, projectHeld, heldByProject, tagHeld, tagDropped, isHeld, plannedDay, plannedBy,
     reviewInterval, addInterval, nextReviewDate, reviewDueDate, projectsDueForReview,
     applyEditRules, computeRelStart, complete, buildNext, advanceInPlace, resumeNext, detachOccurrence, reopen, lifecycle, trashDaysLeft,
-    RELATIONS, relate, unrelate, isBlocked, duplicateTask,
+    RELATIONS, relate, unrelate, isBlocked, blockedIds, blockingIds, duplicateTask,
     parentOf, childrenOf, ancestorsOf, subtreeIds, nestTasks, duplicateTree,
     migrateTask, migrateProject, migrateTaskBuckets, migrateAll,
   };

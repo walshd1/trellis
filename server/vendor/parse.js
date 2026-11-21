@@ -114,8 +114,126 @@ const { QuickAdd, Filter } = (() => {
     return t;
   };
   const D = (date, time) => (date ? { date: sod(date), time: time || null } : null);
+  /* Numeric a/b/yyyy dates (Taskwarrior bug 3). Order: Settings → Date format first ("mdy" month-first; "dmy" / "dmon"
+     day-first), then the locale (opts.locale, the browser's language, settings.lang): month-first for the US-style
+     regions below, day-first everywhere else. Ambiguity rule: the preferred order wins when both readings are valid
+     dates; when only one is (11/19/2026, 19/11/2026), that one is used whatever the setting. */
+  const MDY_REGION = /^en[-_](?:us|ph|pr|gu|as|um|vi|mp|fm|mh)\b/i;
+  const monthFirst = C => {
+    const s = (C && C.settings) || {}, f = s.dateFormat;
+    if (f === "mdy") return true;
+    if (f === "dmy" || f === "dmon") return false;
+    const nav = globalThis.navigator && globalThis.navigator.language;
+    const loc = (C && C.opts && C.opts.locale) || nav || s.lang || "";
+    return MDY_REGION.test(String(loc));
+  };
+
+  /* ================= Taskwarrior date vocabulary (Taskwarrior gap #4) =================
+   * Named dates: now, today, sod, eod, tomorrow, yesterday, later / someday (9999-12-30, Taskwarrior's "wait forever"),
+   * sow / eow (week from the weekStart setting), soww / eoww (Monday–Friday work week; on a Sunday the coming one),
+   * som / eom, soq / eoq, soy / eoy, weekday and month names (the next one; a month means its 1st), the predictable holidays
+   * easter, goodfriday, eastermonday, ascension, pentecost, midsommar, midsommarafton, juhannus (computed, next one),
+   * ISO-8601 with Z or an offset (2013-03-14T22:30:00Z, moved to local time), the compact export form 20261118T170000Z,
+   * durations from now (3wks, 1day, 9hrs, 2d, 30min, 1qtr, 2yrs, P1W, PT9H) and arithmetic on any of them (eom+2d,
+   * fri-1d, now+9hrs, 2026-12-01-1w; "due-3d" when a base due date is given). Start-of / end-of words are date-only:
+   * a date without a time already means "by the end of that day".
+   * In free quick-add text only the unambiguous forms count on their own (the so / eo words, yesterday, ISO and compact
+   * dates, arithmetic); now, later, someday, durations, month and holiday names need "due" / "by" / "on" before them
+   * ("Print 3d model" keeps its title). Whole values — date fields, filters, QuickAdd.parseDate — read all of them. */
+  const TW_UNITS = [[/^(?:s|secs?|seconds?)$/, "s"], [/^(?:min|mins|minutes?)$/, "min"], [/^(?:h|hrs?|hours?)$/, "h"], [/^(?:d|da|days?)$/, "d"], [/^(?:w|wks?|weeks?)$/, "w"],
+    [/^fortnights?$/, "f"], [/^(?:mo|mos|mths?|months?)$/, "mo"], [/^(?:q|qtrs?|quarters?)$/, "q"], [/^(?:y|yrs?|years?)$/, "y"]];
+  const twUnit = u => { u = String(u).toLowerCase(); for (const [re, k] of TW_UNITS) if (re.test(u)) return k; return null; };
+  const twAdd = (v, n, k) => {
+    if (k === "s" || k === "min" || k === "h") return { d: new Date(v.d.getTime() + n * (k === "s" ? 1000 : k === "min" ? 60000 : 3600000)), timed: true };
+    const d = k === "d" ? addD(v.d, n) : k === "w" ? addD(v.d, 7 * n) : k === "f" ? addD(v.d, 14 * n) : k === "mo" ? addM(v.d, n) : k === "q" ? addM(v.d, 3 * n) : addM(v.d, 12 * n);
+    return { d, timed: v.timed };
+  };
+  /** "3wks" / "1day" / "P1W" / "PT1H30M" → [[n, unit], …] or null. */
+  const twDur = s => {
+    s = String(s || "").trim();
+    if (/^P/i.test(s)) {
+      const m = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(s);
+      if (!m || /T$/i.test(s) || s.length < 3) return null;
+      const out = []; [["y", 1], ["mo", 2], ["w", 3], ["d", 4], ["h", 5], ["min", 6], ["s", 7]].forEach(([k, i]) => { if (m[i]) out.push([+m[i], k]); });
+      return out.length ? out : null;
+    }
+    const m = /^(\d+)\s*([a-z]+)$/i.exec(s); if (!m) return null;
+    const k = twUnit(m[2]); return k ? [[+m[1], k]] : null;
+  };
+  const easterOf = y => { // anonymous Gregorian algorithm (a public calendar rule; js/org-extra.js uses the same one for holidays)
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    return new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
+  };
+  const TW_HOLI = { easter: 0, goodfriday: -2, eastermonday: 1, ascension: 39, pentecost: 49 };
+  const midsummer = (y, eve) => { for (let day = eve ? 19 : 20; day < 27; day++) { const d = new Date(y, 5, day); if (d.getDay() === (eve ? 5 : 6)) return d; } return new Date(y, 5, 20); };
+  const nextOcc = (C, f) => { const y = C.today.getFullYear(); const d = f(y); return d < C.today ? f(y + 1) : d; };
+  const TW_SAFE = /^(?:sow|soww|som|soq|soy|eow|eoww|eom|eoq|eoy|eod|sod|yesterday)$/i;
+  const WD_RE = new RegExp(`^(?:${WD_ANY})$`, "i"), MON_RE = new RegExp(`^(?:${MON_SRC})$`, "i");
+  /** One Taskwarrior base value → {d: Date, timed} or null. */
+  function twBase(raw, C) {
+    const s = String(raw), w = s.toLowerCase(), T = C.today, wd = T.getDay();
+    const v = (d, timed) => (d ? { d, timed: !!timed } : null);
+    const workMon = () => (wd === 0 ? addD(T, 1) : addD(T, 1 - wd));
+    switch (w) {
+      case "now": return v(new Date(C.now.getTime()), true);
+      case "today": case "sod": case "eod": return v(T);
+      case "tomorrow": return v(addD(T, 1));
+      case "yesterday": return v(addD(T, -1));
+      case "later": case "someday": return v(new Date(9999, 11, 30));
+      case "sow": return v(startOfWeek(T, C.ws));
+      case "eow": return v(addD(startOfWeek(T, C.ws), 6));
+      case "soww": return v(workMon());
+      case "eoww": return v(addD(workMon(), 4));
+      case "som": return v(new Date(T.getFullYear(), T.getMonth(), 1));
+      case "eom": return v(new Date(T.getFullYear(), T.getMonth() + 1, 0));
+      case "soq": return v(new Date(T.getFullYear(), T.getMonth() - (T.getMonth() % 3), 1));
+      case "eoq": return v(new Date(T.getFullYear(), T.getMonth() - (T.getMonth() % 3) + 3, 0));
+      case "soy": return v(new Date(T.getFullYear(), 0, 1));
+      case "eoy": return v(new Date(T.getFullYear(), 11, 31));
+      case "due": { const b = C.opts && C.opts.baseDue; const d = b && toDate(b); return d ? v(d, String(b).length > 10) : null; }
+      default:
+    }
+    if (TW_HOLI[w] != null) return v(nextOcc(C, y => addD(easterOf(y), TW_HOLI[w])));
+    if (w === "midsommar" || w === "juhannus") return v(nextOcc(C, y => midsummer(y, false)));
+    if (w === "midsommarafton") return v(nextOcc(C, y => midsummer(y, true)));
+    if (WD_RE.test(w)) return v(nextWd(T, wdi(w), true));
+    if (MON_RE.test(w)) { const mi = mon(w); const d = new Date(T.getFullYear(), mi, 1); return v(d <= T ? new Date(T.getFullYear() + 1, mi, 1) : d); }
+    let m;
+    if ((m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/i.exec(s))) { const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])); return isFinite(d.getTime()) ? v(d, true) : null; }
+    if ((m = /^(\d{4}-\d{2}-\d{2})[Tt](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)([Zz]|[+-]\d{2}:?\d{2})$/.exec(s))) {
+      const off = m[3].toUpperCase() === "Z" ? "Z" : m[3].replace(/^([+-]\d{2})(\d{2})$/, "$1:$2");
+      const ms = Date.parse(`${m[1]}T${m[2]}${off}`); return isFinite(ms) ? v(new Date(ms), true) : null;
+    }
+    if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s))) return v(mkDate(+m[1], +m[2] - 1, +m[3]));
+    if ((m = /^(\d{4})(\d{2})(\d{2})$/.exec(s))) return v(mkDate(+m[1], +m[2] - 1, +m[3]));
+    return null;
+  }
+  /** A whole Taskwarrior date expression → {d, timed, safe} or null (safe: fine in free quick-add text without "due"). */
+  function twEval(raw, C) {
+    const s = String(raw || "").trim(); if (!s || s.length > 48) return null;
+    const b = twBase(s, C);
+    if (b) return Object.assign(b, { safe: TW_SAFE.test(s) || /\d[Tt]\d/.test(s) });
+    const dur = twDur(s);
+    if (dur) { let v = { d: dur.some(([, k]) => k === "s" || k === "min" || k === "h") ? new Date(C.now.getTime()) : new Date(C.today.getTime()), timed: false }; dur.forEach(([n, k]) => { v = twAdd(v, n, k); }); return Object.assign(v, { safe: false }); }
+    // base followed by one or more ±durations (longest base first, so ISO dates keep their dashes)
+    for (let i = s.length - 1; i > 0; i--) {
+      if (s[i] !== "+" && s[i] !== "-") continue;
+      const rest = s.slice(i); const parts = []; const re = /([+-])(\d+[a-z]+|P[0-9a-z]+)/giy; let m, pos = 0;
+      while (pos < rest.length) { re.lastIndex = pos; m = re.exec(rest); if (!m) break; const d = twDur(m[2]); if (!d) break; parts.push([m[1] === "-" ? -1 : 1, d]); pos = re.lastIndex; }
+      if (pos !== rest.length || !parts.length) continue;
+      const base = twBase(s.slice(0, i), C); if (!base) continue;
+      let v = base; parts.forEach(([sg, d]) => d.forEach(([n, k]) => { v = twAdd(v, sg * n, k); }));
+      return Object.assign(v, { safe: true });
+    }
+    return null;
+  }
+  /** Date value for filters and fields: "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", or null. */
+  const twValue = (raw, C) => { const r = twEval(raw, C); return r ? ymd(r.d) + (r.timed ? "T" + hm(r.d) : "") : null; };
 
   const DATE_PATS = [
+    // Taskwarrior expressions (see above): one token; the existing patterns below still win on ties and longer matches
+    { src: "([A-Za-z0-9](?:[A-Za-z0-9:+.\\-]*[A-Za-z0-9])?)", fn: (g, p, C) => { const r = twEval(g[0], C); if (!r || !(r.safe || p || (C.opts && C.opts.whole))) return null; return D(r.d, r.timed ? hm(r.d) : null); } },
     { src: "today|tod", fn: (g, p, C) => D(C.today) },
     { src: "tonight", fn: (g, p, C) => D(C.today, "20:00") }, // chosen default: tonight = 20:00
     { src: "tomorrow|tmrw|tmr", fn: (g, p, C) => D(addD(C.today, 1)) },
@@ -148,7 +266,7 @@ const { QuickAdd, Filter } = (() => {
     },
     { src: "(\\d{4})-(\\d{2})-(\\d{2})(?:T(\\d{2}):(\\d{2}))?", fn: g => { const d = mkDate(+g[0], +g[1] - 1, +g[2]); return d && D(d, g[3] && +g[3] < 24 && +g[4] < 60 ? `${g[3]}:${g[4]}` : null); } },
     { src: "(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})?", fn: (g, p, C) => D(g[2] ? mkDate(+g[2], +g[1] - 1, +g[0]) : rollYear(+g[1] - 1, +g[0], C)) },
-    { src: "(\\d{1,2})/(\\d{1,2})/(\\d{4})", fn: g => D(mkDate(+g[2], +g[1] - 1, +g[0])) },
+    { src: "(\\d{1,2})/(\\d{1,2})/(\\d{4})", fn: (g, p, C) => { const a = +g[0], b = +g[1], y = +g[2]; const md = mkDate(y, a - 1, b), dm = mkDate(y, b - 1, a); return D(monthFirst(C) ? md || dm : dm || md); } },
     { src: `(${MON_SRC})\\.?\\s+(\\d{1,2})${ORD}?(?:,?\\s+(\\d{4}))?`, fn: (g, p, C) => D(g[2] ? mkDate(+g[2], mon(g[0]), +g[1]) : rollYear(mon(g[0]), +g[1], C)) },
     { src: `(\\d{1,2})${ORD}?\\s+(?:of\\s+)?(${MON_SRC})\\.?(?:,?\\s+(\\d{4}))?`, fn: (g, p, C) => D(g[2] ? mkDate(+g[2], mon(g[1]), +g[0]) : rollYear(mon(g[1]), +g[0], C)) },
     {
@@ -594,11 +712,11 @@ const { QuickAdd, Filter } = (() => {
   const WDL = `(?:${WD_ANY})s?(?:(?:\\s*,\\s*|\\s+and\\s+|\\s*&\\s*)(?:${WD_ANY})s?)*`;
   const OF_MONTH = "(?:\\s+of\\s+(?:the|each|every)\\s+month)?";
   const REP_SRC =
-    `(?:daily|weekly|monthly|yearly|annually|every!?\\s+(?:` +
+    `(?:daily|weekly|monthly|yearly|annually|annual|hourly|bi-?weekly|fortnightly|fortnight|quarterly|semi-?annual(?:ly)?|bi-?annual(?:ly)?|bi-?yearly|weekdays|every!?\\s+(?:` +
     `(?:the\\s+)?(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\\s+(?:${WD_ANY}|weekday|day)${OF_MONTH}` +
     `|(?:the\\s+)?\\d{1,2}${ORD}(?:\\s+day)?${OF_MONTH}` +
     `|(?:weekday|workday)s?|weekends?` +
-    `|(?:(?:${NUMW}|other)\\s+)?(?:hours?|hrs?|days?|weeks?|months?|years?)(?:\\s+(?:on\\s+)?${WDL})?` +
+    `|(?:(?:${NUMW}|other)\\s+)?(?:hours?|hrs?|days?|weeks?|fortnights?|months?|quarters?|years?)(?:\\s+(?:on\\s+)?${WDL})?` +
     `|${WDL}))(?:\\s+(?:after|from)\\s+(?:the\\s+)?(?:completion(?:\\s+date)?|completed|done))?`;
   const REP_START = new RegExp(`^(?:${REP_SRC})${BOUND}`, "i");
   const REP_END = new RegExp(`(?:^|\\s)(${REP_SRC})$`, "i");
@@ -616,8 +734,13 @@ const { QuickAdd, Filter } = (() => {
     const ac = p.match(/ (?:after|from) .*$/);
     if (ac) { strategy = "fluid"; p = p.slice(0, ac.index); }
     const R = (freq, interval, extra) => Object.assign({ freq, interval: interval || 1 }, extra || {}, { strategy, ends: { type: "never" } });
-    const simple = { daily: "day", weekly: "week", monthly: "month", yearly: "year", annually: "year" };
+    const simple = { daily: "day", weekly: "week", monthly: "month", yearly: "year", annually: "year", annual: "year", hourly: "hour" };
     if (simple[p]) return R(simple[p]);
+    // Taskwarrior frequency words (task(1) "Frequencies"): biannual / biyearly mean every two years, as Taskwarrior documents
+    const tw = { biweekly: ["week", 2], "bi-weekly": ["week", 2], fortnight: ["week", 2], fortnightly: ["week", 2], quarterly: ["month", 3], semiannual: ["month", 6], semiannually: ["month", 6], "semi-annual": ["month", 6], "semi-annually": ["month", 6],
+      biannual: ["year", 2], biannually: ["year", 2], "bi-annual": ["year", 2], "bi-annually": ["year", 2], biyearly: ["year", 2], "bi-yearly": ["year", 2] };
+    if (tw[p]) return R(tw[p][0], tw[p][1]);
+    if (p === "weekdays") return R("week", 1, { byDay: [1, 2, 3, 4, 5] });
     let m;
     if ((m = p.match(/^every (?:the )?(first|second|third|fourth|last|1st|2nd|3rd|4th) (\w+)/))) {
       const n = NTH[m[1]], w = m[2];
@@ -628,10 +751,11 @@ const { QuickAdd, Filter } = (() => {
     if ((m = p.match(/^every (?:the )?(\d{1,2})(?:st|nd|rd|th)/))) return +m[1] >= 1 && +m[1] <= 31 ? R("month", 1, { byMonthDay: [+m[1]] }) : null;
     if (/^every (weekday|workday)s?$/.test(p)) return R("week", 1, { byDay: [1, 2, 3, 4, 5] });
     if (/^every weekends?$/.test(p)) return R("week", 1, { byDay: [0, 6] });
-    if ((m = p.match(/^every (?:(\S+) )?(hours?|hrs?|days?|weeks?|months?|years?)(?: (?:on )?(.+))?$/))) {
-      const n = m[1] ? toNum(m[1]) : 1;
+    if ((m = p.match(/^every (?:(\S+) )?(hours?|hrs?|days?|weeks?|fortnights?|months?|quarters?|years?)(?: (?:on )?(.+))?$/))) {
+      let n = m[1] ? toNum(m[1]) : 1;
       if (!n) return null;
-      const freq = UNIT[m[2].replace(/s$/, "")];
+      let freq = UNIT[m[2].replace(/s$/, "")];
+      if (/^fortnight/.test(m[2])) { freq = "week"; n *= 2; } else if (/^quarter/.test(m[2])) { freq = "month"; n *= 3; }
       const extra = {};
       if (m[3]) { const days = parseWdl(m[3]); if (!days || freq !== "week") return null; extra.byDay = days; }
       return R(freq, n, extra);
@@ -1444,25 +1568,26 @@ const { QuickAdd, Filter } = (() => {
     ["3pm-4pm · 15:00-16:30", "Time range: start and end on that day"],
     ["every monday · daily", "Repeat"],
   ];
-  const parseDate = (text, now, settings) => {
-    const C = makeCtx({ now, settings });
+  const parseDate = (text, now, settings, extra) => { // a whole value (date fields): every Taskwarrior form counts; extra.baseDue for "due-3d"
+    const C = makeCtx(Object.assign({ now, settings, whole: true }, extra || {}));
     const v = parseDatePhrase(text, C);
     if (!v) return null;
     return ymd(v.date || resolveTimeOnly(v.time, C)) + (v.time ? "T" + v.time : "");
   };
 
-  const QuickAddApi = { parse, parseBatch, help, parseDate, describeRule };
+  const QuickAddApi = { parse, parseBatch, help, parseDate, describeRule, twDate: (text, now, settings, extra) => twValue(text, makeCtx(Object.assign({ now, settings, whole: true }, extra || {}))), twDuration: twDur };
 
   /* ================= Filter ================= */
   const isDone = t => t.status === "done" || t.status === "archived";
   const lc = s => String(s == null ? "" : s).toLowerCase();
   const hier = (list, v) => (list || []).some(x => { x = lc(x); return x === v || x.startsWith(v + "/"); });
-  const textOf = t => lc((t.title || "") + " " + (t.notes || ""));
+  // Word searches read the title, the notes and the comment texts (Taskwarrior: descriptions and annotations; gap #8).
+  const textOf = t => lc((t.title || "") + " " + (t.notes || "") + ((t.comments || []).length ? " " + t.comments.map(c => (c && c.text) || "").join(" ") : ""));
 
   function fctx(ctx) {
     ctx = ctx || {};
     const now = ctx.now instanceof Date ? ctx.now : new Date();
-    return { now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis", plannedOverdue: ctx.plannedOverdue == null ? ctx.mode === "todoist" : !!ctx.plannedOverdue,
+    return { tasksCtx: ctx.tasks ? { byId: ctx.tasks, activeId: ctx.activeId || null, shortIds: ctx.shortIds || null } : null, now, today: sod(now), T: ymd(now), projects: ctx.projects || {}, areas: ctx.areas || {}, sections: ctx.sections || {}, includeNulls: !!ctx.includeNulls, ws: ctx.weekStart == null ? 1 : ctx.weekStart, mode: ctx.mode || "trellis", plannedOverdue: ctx.plannedOverdue == null ? ctx.mode === "todoist" : !!ctx.plannedOverdue,
       plane: ctx.plane || (planeContext ? planeContext() : null) || {} };
   }
   /* Plane fields (state, stateGroup, cycle, module, estimate, type, assignees = me): the app installs a context provider with
@@ -1516,7 +1641,7 @@ const { QuickAdd, Filter } = (() => {
       if (i >= 0) { base = toDate(s.slice(0, i)); rest = s.slice(i + 2); }
       else { base = toDate(s); rest = ""; }
     }
-    if (!base) return null;
+    if (!base) { const tw = twValue(s, makeCtx({ now: F.now, settings: { weekStart: F.ws }, whole: true })); return tw ? toDate(tw) : null; }
     const re = /([+-])(\d+)([smhdwMy])|\/([smhdwMy])/y;
     let m, pos = 0, d = new Date(base.getTime());
     while (pos < rest.length) {
@@ -1736,6 +1861,151 @@ const { QuickAdd, Filter } = (() => {
   }
 
   /* ---- mindwtr dialect ---- */
+  /* ---- Taskwarrior filter extras (every dialect): virtual tags, dependency words, attribute modifiers ----
+   * Virtual tags, written +NAME (upper case; -NAME or !+NAME negates), each mapped onto a Trellis concept:
+   *   BLOCKED / UNBLOCKED (an open "Blocked by" task, see Engine.blockedIds) · BLOCKING (blocks an open task) ·
+   *   OVERDUE · DUETODAY = TODAY (due today) · TOMORROW · YESTERDAY · DUE (due within 7 days) · WEEK / MONTH / QUARTER /
+   *   YEAR (due in the current one; weeks follow weekStart) · ACTIVE (the task being time-tracked) · SCHEDULED (has a
+   *   planned date) · WAITING (start / defer date still ahead: Taskwarrior wait) · READY (next action, not blocked, start
+   *   passed, no later planned day) · UNTIL (has an expiry date) · ANNOTATED (has comments) · TAGGED · PARENT (has
+   *   subtasks) · CHILD (is a subtask) · PROJECT · PRIORITY (any priority) · LATEST (the newest task) · PENDING (open) ·
+   *   COMPLETED · RECURRING (repeats) · UDA (has a property value).
+   * Words: blocked, unblocked, blocking, annotated (and has:comments) mean the same as the tags above.
+   * Attribute modifiers attr.mod:value — attributes description (title), notes, project, tags, priority (H/M/L or 0–5),
+   * status, uuid / id, and the dates due, scheduled (planned), wait (start), until / expires, entry (created), modified,
+   * end (completed), review; modifiers before / under / below, after / over / above, by (<=), is / equals, not / isnt,
+   * has / contains, hasnt, startswith / left, endswith / right, word, noword, none, any. Dates take every Taskwarrior
+   * date form (eom, now+2d, fri, 2026-11-20). project.is is exact; project.not leaves out the project and its sub-projects.
+   * A bare attr:value keeps the Mindwtr meaning for the keys it has (due:, project:, status: …); for the others it is
+   * "is" (has for description), and attr: with no value means none. */
+  let taskContext = null; // Filter.setTasks(fn → {byId, activeId}); a ctx.tasks passed to compile() wins (tests)
+  const tctx = F => {
+    if (F._tc) return F._tc;
+    let c = F.tasksCtx; if (!c && taskContext) { try { c = taskContext(); } catch (e) { c = null; } }
+    return (F._tc = c && c.byId ? c : { byId: {}, activeId: null, shortIds: null });
+  };
+  const TW_OPEN = new Set(["inbox", "next", "waiting", "someday", "reference"]);
+  const twOpen = t => !!t && !t.deletedAt && TW_OPEN.has(t.status);
+  const twBlocked = (t, F) => { const by = tctx(F).byId; return twOpen(t) && (t.relations || []).some(r => r.kind === "blocked" && twOpen(by[r.taskId])); };
+  const twBlocking = (t, F) => { const by = tctx(F).byId; return twOpen(t) && (t.relations || []).some(r => r.kind === "blocking" && twOpen(by[r.taskId])); };
+  const TW_VT = ["BLOCKED", "UNBLOCKED", "BLOCKING", "OVERDUE", "DUETODAY", "TODAY", "TOMORROW", "YESTERDAY", "DUE", "WEEK", "MONTH", "QUARTER", "YEAR", "ACTIVE", "SCHEDULED", "WAITING", "READY", "UNTIL", "ANNOTATED", "TAGGED", "PARENT", "CHILD", "PROJECT", "PRIORITY", "LATEST", "PENDING", "COMPLETED", "RECURRING", "UDA"];
+  const TW_WORDS = { blocked: "BLOCKED", unblocked: "UNBLOCKED", blocking: "BLOCKING", annotated: "ANNOTATED", "has:comments": "ANNOTATED", "has:comment": "ANNOTATED" };
+  const TW_WANTS_DONE = /\b(done|archived)\b|\+COMPLETED\b|\b(?:end|completed)(?:\.[a-z]+)?:|status(?:\.[a-z]+)?:completed/i;
+  const twDay = v => (v ? String(v).slice(0, 10) : null);
+  const twAhead = (v, F) => !!v && (String(v).length > 10 ? toDate(v) > F.now : twDay(v) > F.T);
+  function virtualTag(name, F) {
+    const T = F.T, y = F.today.getFullYear(), mo = F.today.getMonth();
+    const inDue = (a, b) => t => { const d = twDay(t.due); return !!d && d >= ymd(a) && d <= ymd(b); };
+    const sow = startOfWeek(F.today, F.ws);
+    switch (name) {
+      case "BLOCKED": return t => twBlocked(t, F);
+      case "UNBLOCKED": return t => !twBlocked(t, F);
+      case "BLOCKING": return t => twBlocking(t, F);
+      case "OVERDUE": return t => twOpen(t) && !!t.due && (String(t.due).length > 10 ? toDate(t.due) < F.now : twDay(t.due) < T);
+      case "DUETODAY": case "TODAY": return t => twDay(t.due) === T;
+      case "TOMORROW": return inDue(addD(F.today, 1), addD(F.today, 1));
+      case "YESTERDAY": return inDue(addD(F.today, -1), addD(F.today, -1));
+      case "DUE": return inDue(F.today, addD(F.today, 7));
+      case "WEEK": return inDue(sow, addD(sow, 6));
+      case "MONTH": return inDue(new Date(y, mo, 1), new Date(y, mo + 1, 0));
+      case "QUARTER": return inDue(new Date(y, mo - (mo % 3), 1), new Date(y, mo - (mo % 3) + 3, 0));
+      case "YEAR": return inDue(new Date(y, 0, 1), new Date(y, 11, 31));
+      case "ACTIVE": return t => !!tctx(F).activeId && t.id === tctx(F).activeId;
+      case "SCHEDULED": return t => !!t.planned;
+      case "WAITING": return t => twAhead(t.start, F);
+      case "READY": return t => twOpen(t) && t.status === "next" && !t.cancelled && !twBlocked(t, F) && !twAhead(t.start, F) && !(t.planned && twDay(t.planned) > T);
+      case "UNTIL": return t => !!t.expires;
+      case "ANNOTATED": return t => (t.comments || []).some(c => c && (c.text || "").trim());
+      case "TAGGED": return t => (t.tags || []).length > 0;
+      case "PARENT": return t => (t.relations || []).some(r => r.kind === "subtask");
+      case "CHILD": return t => (t.relations || []).some(r => r.kind === "parenttask");
+      case "PROJECT": return t => !!t.projectId;
+      case "PRIORITY": return t => (t.priority || 0) > 0;
+      case "LATEST": {
+        let best = null; Object.values(tctx(F).byId).forEach(t => { if (t && !t.deletedAt && (!best || (t.createdAt || 0) > (best.createdAt || 0))) best = t; });
+        return t => !!best && t.id === best.id;
+      }
+      case "PENDING": return twOpen;
+      case "COMPLETED": return t => t.status === "done" || t.status === "archived";
+      case "RECURRING": return t => !!(t.recurrence || t.repeat);
+      case "UDA": return t => !!t.cf && Object.keys(t.cf).some(k => t.cf[k] != null && t.cf[k] !== "");
+      default: return null;
+    }
+  }
+  const TW_ATTR = { description: "title", desc: "title", title: "title", notes: "notes", project: "project", proj: "project", tags: "tags", tag: "tags", priority: "priority", pri: "priority", status: "status", uuid: "id", id: "id",
+    due: "due", scheduled: "planned", sched: "planned", planned: "planned", wait: "start", start: "start", until: "expires", expires: "expires", entry: "createdAt", created: "createdAt", modified: "updatedAt", updated: "updatedAt", end: "completedAt", completed: "completedAt", review: "reviewAt" };
+  const TW_DATE_ATTR = new Set(["due", "planned", "start", "expires", "createdAt", "updatedAt", "completedAt", "reviewAt"]);
+  const TW_MODS = { before: "lt", under: "lt", below: "lt", after: "gt", over: "gt", above: "gt", by: "le", is: "is", equals: "is", not: "not", isnt: "not", has: "has", contains: "has", hasnt: "hasnt", startswith: "sw", left: "sw", endswith: "ew", right: "ew", word: "word", noword: "noword", none: "none", any: "any" };
+  const TW_PRIO = { h: 3, m: 2, l: 1, high: 3, medium: 2, low: 1, urgent: 4, none: 0 };
+  const twStamp = v => { if (v == null || v === "") return null; if (typeof v === "number") { const d = new Date(v); return ymd(d) + "T" + hm(d); } return String(v); };
+  function projPath(t, F) {
+    const names = []; let p = F.projects[t.projectId]; const seen = new Set();
+    while (p && !seen.has(p)) { seen.add(p); names.unshift(p.name || ""); p = p.parentId ? F.projects[p.parentId] : null; }
+    return names.join(".");
+  }
+  function twAttrAtom(raw, F, errors) {
+    const m = /^([a-z]+)(?:\.([a-z]+))?:(.*)$/i.exec(raw); if (!m) return null;
+    const key = m[1].toLowerCase(), attr = TW_ATTR[key]; if (!attr) return null;
+    const modName = m[2] ? m[2].toLowerCase() : null;
+    if (!modName && (MW_KEYS.includes(key) || key === "tag")) return null; // Mindwtr / trellis keys keep their meaning
+    let mod = modName ? TW_MODS[modName] : null;
+    if (modName && !mod) { errors.push(`Unknown modifier '.${modName}'. Use before, after, by, is, not, has, hasnt, startswith, endswith, word, noword, none or any.`); return () => false; }
+    const val = m[3].trim().replace(/^"(.*)"$/, "$1"), lv = lc(val);
+    if (!mod) mod = val === "" ? "none" : attr === "title" || attr === "notes" ? "has" : "is";
+    const get = t => (attr === "project" ? (t.projectId ? projPath(t, F) : "") : attr === "tags" ? t.tags || [] : attr === "priority" ? t.priority || 0 : t[attr]);
+    const empty = v => v == null || v === "" || v === 0 || (Array.isArray(v) && !v.length);
+    if (mod === "none") return t => empty(get(t));
+    if (mod === "any") return t => !empty(get(t));
+    const cmp = (a, b) => (mod === "lt" ? a < b : mod === "gt" ? a > b : mod === "le" ? a <= b : mod === "not" ? a !== b : a === b);
+    if (TW_DATE_ATTR.has(attr)) {
+      const b = twValue(val, makeCtx({ now: F.now, settings: { weekStart: F.ws }, whole: true }));
+      if (!b || !["lt", "gt", "le", "is", "not"].includes(mod)) { errors.push(`Couldn't read the date '${val}' in ${m[0].slice(0, m[0].length - m[3].length)}. Try eom, now+2d, fri or 2026-11-20.`); return () => false; }
+      const timed = b.length > 10;
+      return t => { const s = twStamp(t[attr]); if (!s) return mod === "not"; const k = timed ? (s.length > 10 ? s.slice(0, 16) : s.slice(0, 10) + "T00:00") : s.slice(0, 10); return cmp(k, b); };
+    }
+    if (attr === "priority") {
+      const n = /^\d$/.test(lv) ? +lv : TW_PRIO[lv];
+      if (n == null || !["lt", "gt", "le", "is", "not"].includes(mod)) { errors.push(`Couldn't read the priority '${val}'. Use H, M, L or 0–5.`); return () => false; }
+      return t => cmp(t.priority || 0, n);
+    }
+    if (attr === "status") {
+      const ST = { pending: twOpen, completed: t => t.status === "done" || t.status === "archived", deleted: t => !!t.deletedAt, waiting: t => twAhead(t.start, F), recurring: t => !!t.recurrence };
+      const f = ST[lv] || (t => t.status === lv);
+      if (mod === "is") return f; if (mod === "not") return t => !f(t);
+    }
+    if (attr === "project" && (mod === "is" || mod === "not")) {
+      const ids = projectIds(F, val.split(".").pop());
+      const exact = t => { const pth = lc(projPath(t, F)); return !!t.projectId && (pth === lv || lc((F.projects[t.projectId] || {}).name) === lv); };
+      return mod === "is" ? exact : t => !(t.projectId && ids.has(t.projectId));
+    }
+    const vals = t => { const g = get(t); return (Array.isArray(g) ? g : [g]).map(lc); };
+    const wre = new RegExp(`(^|[^\\p{L}\\p{N}_])${escRe(lv)}($|[^\\p{L}\\p{N}_])`, "u");
+    switch (mod) {
+      case "is": return t => vals(t).some(x => x === lv);
+      case "not": return t => !vals(t).some(x => x === lv);
+      case "has": return t => vals(t).some(x => x.includes(lv));
+      case "hasnt": return t => !vals(t).some(x => x.includes(lv));
+      case "sw": return t => vals(t).some(x => x.startsWith(lv));
+      case "ew": return t => vals(t).some(x => x.endsWith(lv));
+      case "word": return t => vals(t).some(x => wre.test(x));
+      case "noword": return t => !vals(t).some(x => wre.test(x));
+      default: return t => vals(t).some(x => cmp(x, lv)); // project.before:B …
+    }
+  }
+  /** A Taskwarrior filter term, or null when it is not one. */
+  function twAtom(raw, F, errors) {
+    raw = String(raw || "").trim(); let m;
+    if ((m = /^\+([A-Z]{2,})$/.exec(raw)) && TW_VT.includes(m[1])) return virtualTag(m[1], F);
+    const w = TW_WORDS[raw.toLowerCase()]; if (w) return virtualTag(w, F);
+    // short working-set numbers (#12, 12-15, #3,#7) when the app numbers the open list (js/taskwarrior-a.js)
+    if (/^(?:#\d+(?:-\d+)?|\d+-\d+)(?:,#?\d+(?:-\d+)?)*$/.test(raw) && tctx(F).shortIds) {
+      const sids = tctx(F).shortIds, ids = new Set();
+      raw.replace(/#/g, "").split(",").forEach(part => { const [a, b] = part.split("-").map(Number); for (let i = Math.min(a, b || a); i <= Math.max(a, b || a) && i - Math.min(a, b || a) <= 500; i++) if (sids[i]) ids.add(sids[i]); });
+      return t => ids.has(t.id);
+    }
+    return twAttrAtom(raw, F, errors);
+  }
+
   function mwSplit(q) {
     const out = []; let cur = "", inQ = false, quoted = false;
     for (const ch of q) {
@@ -1759,7 +2029,9 @@ const { QuickAdd, Filter } = (() => {
         return m[2] === "d" ? addD(F.today, n) : m[2] === "w" ? addD(F.today, 7 * n) : m[2] === "m" ? addM(F.today, n) : addM(F.today, 12 * n);
       }
       const d = toDate(v);
-      return d && String(v).length === 10 ? d : null;
+      if (d && String(v).length === 10) return d;
+      const tw = twValue(v, makeCtx({ now: F.now, settings: { weekStart: F.ws }, whole: true })); // eom, sow, fri-1d …
+      return tw ? toDate(tw.slice(0, 10)) : null;
     };
     const dateTerm = (key, raw) => {
       const field = { due: "due", planned: "planned", start: "start", review: "reviewAt", created: "createdAt", updated: "updatedAt" }[key];
@@ -1779,6 +2051,7 @@ const { QuickAdd, Filter } = (() => {
     const atom = tok => {
       let v = tok.v;
       if (tok.quoted && !/^[-\w]+:/.test(v) && !/^[@#%]/.test(v)) { const w = lc(v); return t => textOf(t).includes(w); }
+      const tw = twAtom(v, F, errors); if (tw) return tw;
       let m;
       if ((m = /^([a-zA-Z]+):(.*)$/.exec(v))) {
         const key = m[1].toLowerCase(), val = m[2];
@@ -1818,7 +2091,8 @@ const { QuickAdd, Filter } = (() => {
     mwSplit(q).forEach(tok => {
       if (tok.v === "OR" && !tok.quoted) { groups.push([]); return; }
       let neg = false;
-      if (tok.v.length > 1 && tok.v[0] === "-" && !tok.quoted) { neg = true; tok = { v: tok.v.slice(1), quoted: tok.quoted }; }
+      if (!tok.quoted && /^-[A-Z]{3,}$/.test(tok.v) && TW_VT.includes(tok.v.slice(1))) { neg = true; tok = { v: "+" + tok.v.slice(1), quoted: false }; } // -OVERDUE
+      else if (tok.v.length > 1 && tok.v[0] === "-" && !tok.quoted) { neg = true; tok = { v: tok.v.slice(1), quoted: tok.quoted }; }
       else if (tok.v === "-" ) return;
       const f = atom(tok);
       groups[groups.length - 1].push(neg ? t => !f(t) : f);
@@ -1826,7 +2100,7 @@ const { QuickAdd, Filter } = (() => {
     const live = groups.filter(g => g.length);
     if (groups.length > 1 && live.length < groups.length) errors.push("OR needs a condition on both sides.");
     const fn = live.length ? t => live.some(g => g.every(f => f(t))) : () => true;
-    return { fn, errors, wantsDone: /\b(done|archived)\b/i.test(q) };
+    return { fn, errors, wantsDone: TW_WANTS_DONE.test(q) };
   }
 
   /* ---- Todoist filter extras (trellis dialect, every quick-add mode) ----
@@ -1912,6 +2186,7 @@ const { QuickAdd, Filter } = (() => {
     const atom = raw => {
       const a = raw.trim().toLowerCase(); let m;
       if (!a || a === ")" || a === "&" || a === "|") return () => true;
+      const tw = twAtom(raw.trim(), F, errors); if (tw) return tw;
       const tdx = todoistAtom(a, F, errors); if (tdx) return tdx;
       // Date words look at the deadline (due) and the planned day (Todoist "date", Things When, SP planned): a planned
       // day in the past rolls to today, as in the Today view. Overdue is about deadlines only.
@@ -1963,11 +2238,23 @@ const { QuickAdd, Filter } = (() => {
       return t => textOf(t).includes(w);
     };
     const fn = toks.length ? expr() : () => true;
-    return { fn, errors, wantsDone: /\b(done|archived)\b/i.test(q) };
+    return { fn, errors, wantsDone: TW_WANTS_DONE.test(q) };
   }
 
+  /* Taskwarrior / wave-11 "NOT x" (bug: it used to be read as the word "NOT"). Outside the Vikunja dialect (where
+     "not in" is an operator) a bare upper-case NOT before a term becomes that dialect's negation: "!" when the query
+     already uses the trellis operators & | !, otherwise "-" (Mindwtr exclude: NOT #tag, NOT project:X, NOT word). */
+  function normalizeNot(q) {
+    q = String(q == null ? "" : q);
+    if (!/(?:^|[\s(])NOT\s+\S/.test(q) || dialect(q) === "vikunja") return q;
+    const masked = q.replace(/"[^"]*"?/g, m => " ".repeat(m.length));
+    const bang = /[&|!]/.test(masked.replace(/(?:^|[\s(])NOT(?=\s)/g, " "));
+    let out = "", i = 0; const re = /(^|[\s(])NOT\s+(?=\S)/g; let m;
+    while ((m = re.exec(masked))) { out += q.slice(i, m.index) + m[1] + (bang ? "!" : "-"); i = m.index + m[0].length; }
+    return out + q.slice(i);
+  }
   function compileQuery(query, ctx) {
-    const q = String(query == null ? "" : query);
+    const q = normalizeNot(query);
     const F = fctx(ctx);
     const d = dialect(q);
     // Todoist: "today, overdue" shows one list per comma-separated part (a Mindwtr "status:next,waiting" keeps its comma).
@@ -2024,12 +2311,13 @@ const { QuickAdd, Filter } = (() => {
   /** Search-box query: Vikunja scoped prefixes when they apply (see isScoped), otherwise the filter dialects. */
   function compileSearch(query, ctx) {
     ctx = ctx || {};
+    query = normalizeNot(query);
     if (!isScoped(query, ctx.mode)) return compileQuery(query, ctx);
     const c = compileScoped(String(query), fctx(ctx));
     return { dialect: "vikunja-search", errors: c.errors, test: task => !!task && !task.deletedAt && !isDone(task) && !!c.fn(task) };
   }
 
-  const FilterApi = { compile: compileQuery, search: compileSearch, isScoped, validate, dialect, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), setContext: fn => { planeContext = fn || null; } };
+  const FilterApi = { compile: compileQuery, search: compileSearch, isScoped, validate, dialect, normalizeNot, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), setContext: fn => { planeContext = fn || null; }, setTasks: fn => { taskContext = fn || null; }, virtualTags: TW_VT.slice() };
   return { QuickAdd: QuickAddApi, Filter: FilterApi };
 })();
 if (typeof module !== "undefined") module.exports = { QuickAdd, Filter };
