@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Det här utrymmet låter inte medlemmar ändra den inställningen.",
   "sp.e.own_comment": "Du kan bara ändra dina egna kommentarer.",
   "sp.e.encrypted_not_allowed": "Det här utrymmet tar inte emot krypterade data.",
+  "live.someone": "Någon",
+  "live.here": "Också här: {names}",
   "afa.ccSub": "Välj en färg för varje del av temat. Ändringar syns direkt och följer med en exporterad temafil.",
   "afa.ccReset": "Återställ färger",
   "afa.ccTitle": "Anpassa tema",

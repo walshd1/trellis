@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Dieser Bereich lässt Mitglieder diese Einstellung nicht ändern.",
   "sp.e.own_comment": "Du kannst nur deine eigenen Kommentare ändern.",
   "sp.e.encrypted_not_allowed": "Dieser Bereich nimmt keine verschlüsselten Daten an.",
+  "live.someone": "Jemand",
+  "live.here": "Auch hier: {names}",
   "afa.ccSub": "Wähle für jeden Teil des Designs eine Farbe. Änderungen sind sofort sichtbar und gehen mit einer exportierten Designdatei mit.",
   "afa.ccReset": "Farben zurücksetzen",
   "afa.ccTitle": "Design anpassen",

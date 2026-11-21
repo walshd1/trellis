@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Cet espace ne permet pas aux membres de modifier ce réglage.",
   "sp.e.own_comment": "Vous ne pouvez modifier que vos propres commentaires.",
   "sp.e.encrypted_not_allowed": "Cet espace n’accepte pas de données chiffrées.",
+  "live.someone": "Quelqu’un",
+  "live.here": "Également ici : {names}",
   "afa.ccSub": "Choisissez une couleur pour chaque partie du thème. Les changements s’affichent aussitôt et suivent un fichier de thème exporté.",
   "afa.ccReset": "Réinitialiser les couleurs",
   "afa.ccTitle": "Personnaliser le thème",

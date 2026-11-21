@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Deze ruimte laat leden die instelling niet wijzigen.",
   "sp.e.own_comment": "Je kunt alleen je eigen opmerkingen wijzigen.",
   "sp.e.encrypted_not_allowed": "Deze ruimte neemt geen versleutelde gegevens aan.",
+  "live.someone": "Iemand",
+  "live.here": "Ook hier: {names}",
   "afa.ccSub": "Kies een kleur voor elk deel van het thema. Wijzigingen zijn meteen zichtbaar en gaan mee in een geëxporteerd themabestand.",
   "afa.ccReset": "Kleuren herstellen",
   "afa.ccTitle": "Thema aanpassen",

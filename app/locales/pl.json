@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Ta przestrzeń nie pozwala członkom zmieniać tego ustawienia.",
   "sp.e.own_comment": "Możesz zmieniać tylko własne komentarze.",
   "sp.e.encrypted_not_allowed": "Ta przestrzeń nie przyjmuje zaszyfrowanych danych.",
+  "live.someone": "Ktoś",
+  "live.here": "Także tutaj: {names}",
   "afa.ccSub": "Wybierz kolor dla każdej części motywu. Zmiany widać od razu i trafiają do wyeksportowanego pliku motywu.",
   "afa.ccReset": "Przywróć kolory",
   "afa.ccTitle": "Dostosuj motyw",

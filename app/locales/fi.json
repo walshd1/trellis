@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Tämä tila ei salli jäsenten muuttaa tätä asetusta.",
   "sp.e.own_comment": "Voit muuttaa vain omia kommenttejasi.",
   "sp.e.encrypted_not_allowed": "Tämä tila ei ota vastaan salattuja tietoja.",
+  "live.someone": "Joku",
+  "live.here": "Myös täällä: {names}",
   "afa.ccSub": "Valitse väri teeman jokaiselle osalle. Muutokset näkyvät heti ja kulkevat viedyn teematiedoston mukana.",
   "afa.ccReset": "Palauta värit",
   "afa.ccTitle": "Mukauta teemaa",

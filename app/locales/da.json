@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Dette rum lader ikke medlemmer ændre den indstilling.",
   "sp.e.own_comment": "Du kan kun ændre dine egne kommentarer.",
   "sp.e.encrypted_not_allowed": "Dette rum tager ikke imod krypterede data.",
+  "live.someone": "Nogen",
+  "live.here": "Også her: {names}",
   "afa.ccSub": "Vælg en farve til hver del af temaet. Ændringer vises med det samme og følger med en eksporteret temafil.",
   "afa.ccReset": "Nulstil farver",
   "afa.ccTitle": "Tilpas tema",

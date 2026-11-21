@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "此空间不允许成员更改该设置。",
   "sp.e.own_comment": "你只能更改自己的评论。",
   "sp.e.encrypted_not_allowed": "此空间不接受加密数据。",
+  "live.someone": "某人",
+  "live.here": "也在这里：{names}",
   "afa.ccSub": "为主题的每个部分选择颜色。更改会立即显示，并随导出的主题文件一起保存。",
   "afa.ccReset": "重置颜色",
   "afa.ccTitle": "自定义主题",

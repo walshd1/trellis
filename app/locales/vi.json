@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Không gian này không cho thành viên đổi cài đặt đó.",
   "sp.e.own_comment": "Bạn chỉ có thể đổi bình luận của chính mình.",
   "sp.e.encrypted_not_allowed": "Không gian này không nhận dữ liệu đã mã hóa.",
+  "live.someone": "Ai đó",
+  "live.here": "Cũng ở đây: {names}",
   "afa.ccSub": "Chọn màu cho từng phần của chủ đề. Thay đổi hiện ngay và đi kèm tệp chủ đề đã xuất.",
   "afa.ccReset": "Đặt lại màu",
   "afa.ccTitle": "Tùy chỉnh chủ đề",

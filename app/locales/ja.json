@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "このスペースではメンバーがその設定を変更できません。",
   "sp.e.own_comment": "自分のコメントだけを変更できます。",
   "sp.e.encrypted_not_allowed": "このスペースは暗号化されたデータを受け付けません。",
+  "live.someone": "誰か",
+  "live.here": "ここにいる人: {names}",
   "afa.ccSub": "テーマの各部分の色を選びます。変更はすぐに反映され、書き出したテーマファイルにも含まれます。",
   "afa.ccReset": "色をリセット",
   "afa.ccTitle": "テーマをカスタマイズ",

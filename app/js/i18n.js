@@ -7321,6 +7321,8 @@ const I18n = (() => {
     "sp.e.setting_not_allowed": "This space does not let members change that setting.",
     "sp.e.own_comment": "You can change only your own comments.",
     "sp.e.encrypted_not_allowed": "This space does not take encrypted data.",
+    "live.someone": "Someone",
+    "live.here": "Also here: {names}",
     "afa.ccSub": "Pick a colour for each part of the theme. Changes show at once and travel with an exported theme file.",
     "afa.ccReset": "Reset colours",
     "afa.ccTitle": "Customise theme",

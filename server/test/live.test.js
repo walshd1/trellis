@@ -133,7 +133,7 @@ describe("live channel of shared spaces", () => {
     await sleep(80);
     assert.equal(so.events.length, before, "nothing refused was relayed");
     // unknown fields are dropped, control and bidi characters removed from the context text
-    const r = await say(h, vw.token, Object.assign(cursor("p2"), { html: "<script>", style: "x", a: { b: "hq-1", n: 1, i: 0, o: 0, pre: "a‮b\nc", evil: 1 } }));
+    const r = await say(h, vw.token, Object.assign(cursor("p2"), { html: "<script>", style: "x", a: { b: "hq-1", n: 1, i: 0, o: 0, pre: "a\u202eb\nc", evil: 1 } }));
     assert.equal(r.status, 202);
     const e = await so.wait(x => x.event === "cursor" && x.data.rec.id === "p2");
     assert.equal(e.data.html, undefined); assert.equal(e.data.style, undefined); assert.equal(e.data.a.evil, undefined);

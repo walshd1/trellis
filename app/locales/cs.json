@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Tento prostor nedovoluje členům měnit toto nastavení.",
   "sp.e.own_comment": "Můžete měnit jen své vlastní komentáře.",
   "sp.e.encrypted_not_allowed": "Tento prostor nepřijímá šifrovaná data.",
+  "live.someone": "Někdo",
+  "live.here": "Také zde: {names}",
   "afa.ccSub": "Vyberte barvu pro každou část motivu. Změny se projeví hned a putují s exportovaným souborem motivu.",
   "afa.ccReset": "Obnovit barvy",
   "afa.ccTitle": "Přizpůsobit motiv",

@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Bu alan üyelerin o ayarı değiştirmesine izin vermiyor.",
   "sp.e.own_comment": "Yalnızca kendi yorumlarınızı değiştirebilirsiniz.",
   "sp.e.encrypted_not_allowed": "Bu alan şifreli veri kabul etmiyor.",
+  "live.someone": "Biri",
+  "live.here": "Burada ayrıca: {names}",
   "afa.ccSub": "Temanın her bölümü için bir renk seçin. Değişiklikler hemen görünür ve dışa aktarılan tema dosyasına taşınır.",
   "afa.ccReset": "Renkleri sıfırla",
   "afa.ccTitle": "Temayı özelleştir",

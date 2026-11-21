@@ -1,0 +1,429 @@
+/* Trellis shared spaces, the live channel on the device (docs/P2P-MULTIUSER-PLAN.md 2.7, step S6; CONTRACT.md "Shared
+ * spaces on the device", "Live channel"; the server: server/src/live.js). Prefix live. Loaded on demand by js/spaces.js
+ * (loadLive) once this device is an active member of a space; never loaded otherwise, so personal use and devices without
+ * spaces pay nothing.
+ *
+ * Per joined space (the engines of js/spaces.js, TrellisSpaces.T.engines), one Server-Sent Events stream (GET /v1/live, read
+ * with fetch so the member token goes in a header; at most 3 streams per server host, the open workspace's first: browsers
+ * allow six HTTP/1.1 connections per host):
+ *   - "changed" from another member runs TrellisSpaces.sync(wsId) at once (100–300 ms jitter, coalesced; one more run when
+ *     a sync was already running), so an edit reaches the others in about a second instead of the 30 s poll;
+ *   - "member" (the roster changed) and "bye" (this member was removed or the space deleted) read the space again
+ *     (TrellisSpaces.refresh: a removal becomes the "removed" state);
+ *   - presence and cursors of the other members are kept in memory (30 s without news drops them) and shown only for the
+ *     open workspace (TrellisSpaces.openWs()).
+ * A server without /v1/live (404) or a refused stream leaves the space on its periodic sync (js/spaces.js, every 30 s while
+ * visible); the stream retries with back-off (2 s doubling to 60 s, 10 min after a 404).
+ *
+ * Sending (POST /v1/live, only while the space's stream is up): presence {view, rec} when the open workspace is a space,
+ * on every change of route or open record and every 20 s while visible ({on: false} when hidden or closed); block-editor
+ * cursors and selections of the editor holding the caret (at most every 50 ms, trailing); whiteboard pointer positions and
+ * selections on a board of the space (S9-lite). Viewers send presence and cursors too (the server refuses their ops).
+ *
+ * Positions survive edits: a point in a block editor is {b, n, i, o, pre}: b = the block's id (its explicit " ^id" as
+ * "b<id>", else "h" + a hash of its text), n = which of the blocks with that id, i = the block's ordinal in the editor, o =
+ * the text offset in the block, pre = up to 16 characters before the point. The receiver finds the block by id; when its
+ * text changed meanwhile (the id no longer matches) it takes the block at ordinal i and places the point after `pre` (the
+ * nearest occurrence), else at the clamped offset; a point whose block cannot be found is dropped, and so is a cursor 30 s
+ * old, of a member who left the record, or of a record no longer on screen.
+ *
+ * Member-supplied text (names, the context text) is only ever set with textContent after control and bidi characters are
+ * removed; ids are checked against strict patterns and go through CSS.escape; colours come from a fixed palette by member
+ * id, never from a message.
+ *
+ *   TrellisLive = {state(wsId), peers(wsId), cursors(wsId), posOf(ed, node, offset), resolve(ed, pos), blocks(ed),
+ *     send(wsId, msg), onOp(fn), test} — registered with TrellisSpaces.registerLive. */
+"use strict";
+const TrellisLive = (() => {
+  // the app's globals are lexical (const in classic scripts), not window properties: read them by name
+  const W = window, SPX = typeof TrellisSpaces === "object" ? TrellisSpaces : null;
+  if (!SPX || !SPX.registerLive || !W.document || !W.fetch) return null;
+  const L = (k, fb, v) => LX("live." + k, fb, v);
+  const edg = () => (typeof Edgeless === "object" && Edgeless ? Edgeless : null);
+  const TAB = Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, "") || "t";
+  const KEEP_MS = 30000, CURSOR_MS = 50, PRESENCE_MS = 20000, MAX_PER_HOST = 3;
+  const MID_RE = /^m[0-9a-f]{16}$/, RID_RE = /^[A-Za-z0-9_.:-]{1,80}$/, BLOCK_RE = /^[A-Za-z0-9_-]{1,40}$/, TAB_RE = /^[a-z0-9]{1,16}$/;
+  const PALETTE = ["#e8590c", "#1c7ed6", "#2f9e44", "#ae3ec9", "#d6336c", "#0c8599", "#f08c00", "#5c7cfa"];
+  const T = { subs: new Map(), peers: new Map(), unsupported: new Map(), syncAt: new Map(), ops: [], sent: 0, recv: 0, test: { noTimers: false } };
+  const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+  const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+  /** Member-supplied text for display: no control, bidi-override or line-separator characters, capped. */
+  const clean = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029]/g, "").trim().slice(0, max) : "");
+  const fnv = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+  const colourOf = id => PALETTE[parseInt(fnv(String(id)), 36) % PALETTE.length];
+  const S_ = () => (typeof S === "object" ? S : null);
+  const openWs = () => (SPX.openWs ? SPX.openWs() : "default");
+  const spaceOf = wsId => { const s = SPX.get(wsId); return s && s.status === "active" ? s : null; };
+  const nameOf = (wsId, member, fallback) => { const n = SPX.memberName ? SPX.memberName(member) : null; return clean(n || fallback || "", 40) || L("someone", "Someone"); };
+  const initials = name => { const w = clean(name, 40).split(/\s+/).map(x => (/[\p{L}\p{N}]/u.exec(x) || [""])[0]).filter(Boolean); return ((w[0] || "?") + (w.length > 1 ? w[w.length - 1] : "")).toUpperCase(); };
+
+  /* ======================================================================
+     1. STREAMS (one per active space; at most MAX_PER_HOST per host, the open workspace first)
+     ====================================================================== */
+  function wanted() {
+    const ws = openWs();
+    const list = SPX.list().filter(s => s.status === "active" && !(T.unsupported.get(s.host) > Date.now()));
+    list.sort((a, b) => (b.wsId === ws) - (a.wsId === ws) || String(a.wsId).localeCompare(String(b.wsId)));
+    const perHost = new Map(); const out = new Set();
+    for (const s of list) { const n = perHost.get(s.host) || 0; if (n >= MAX_PER_HOST) continue; perHost.set(s.host, n + 1); out.add(s.wsId); }
+    return out;
+  }
+  function tick() {
+    if (!S_() || !S_().ready || SPX.test.noLive) return;
+    const want = wanted();
+    for (const [ws, sub] of T.subs) if (!want.has(ws)) stop(ws, sub.state === "removed" ? "removed" : "off");
+    for (const ws of want) { const sub = T.subs.get(ws); if (!sub || (!sub.ctl && !sub.timer && !sub.connecting)) connect(ws); }
+    presenceTick();
+    sweep();
+  }
+  function stop(ws, state) {
+    const sub = T.subs.get(ws); if (!sub) return;
+    clearTimeout(sub.timer); sub.timer = null;
+    if (sub.ctl) { try { sub.ctl.abort(); } catch (e) { /* closed */ } }
+    sub.ctl = null; sub.state = state || "off";
+    T.subs.delete(ws); T.peers.delete(ws); render();
+  }
+  function retry(ws, sub, wait) {
+    clearTimeout(sub.timer);
+    sub.timer = T.test.noTimers ? null : setTimeout(() => { sub.timer = null; if (T.subs.get(ws) === sub) connect(ws); }, wait);
+  }
+  async function connect(ws) {
+    const s = spaceOf(ws); if (!s) return;
+    let sub = T.subs.get(ws); if (!sub) { sub = { state: "connecting", retryMs: 2000, ctl: null, timer: null, connecting: false, buf: "" }; T.subs.set(ws, sub); }
+    if (sub.ctl || sub.connecting) return;
+    sub.connecting = true; sub.state = "connecting";
+    const c = new AbortController(); sub.ctl = c;
+    try {
+      const r = await SPX.authFetch(ws, "/v1/live?tab=" + TAB, { headers: { Accept: "text/event-stream" }, signal: c.signal });
+      sub.connecting = false;
+      if (!r.ok || !r.body || !/event-stream/.test(r.headers.get("content-type") || "")) throw Object.assign(new Error("HTTP " + r.status), { status: r.status });
+      sub.retryMs = 2000; sub.connects = (sub.connects || 0) + 1;
+      const reader = r.body.getReader(); const dec = new TextDecoder(); sub.buf = "";
+      for (;;) { const { value, done } = await reader.read(); if (done) break; parse(ws, sub, dec.decode(value, { stream: true })); }
+      throw new Error("closed");
+    } catch (e) {
+      sub.connecting = false;
+      const aborted = c.signal.aborted; if (sub.ctl === c) sub.ctl = null;
+      if (aborted || T.subs.get(ws) !== sub) return;
+      const st = e && e.status;
+      T.peers.delete(ws); render();
+      if (sub.state === "removed") return; // bye: the space was read again; tick() drops the stream
+      if (st === 404) { sub.state = "unsupported"; T.unsupported.set(s.host, Date.now() + 10 * 60000); stop(ws, "unsupported"); return; } // no live channel: the periodic sync carries on
+      if (st === 401 || st === 403) { sub.state = "refused"; SPX.refresh(ws).catch(() => {}); retry(ws, sub, 5 * 60000); return; }
+      sub.state = "polling"; retry(ws, sub, sub.retryMs + Math.floor(Math.random() * 500)); sub.retryMs = Math.min(60000, sub.retryMs * 2);
+    }
+  }
+  function parse(ws, sub, chunk) {
+    sub.buf += chunk; if (sub.buf.length > 1 << 20) { sub.buf = ""; return; }
+    let i;
+    while ((i = sub.buf.indexOf("\n\n")) >= 0) {
+      const block = sub.buf.slice(0, i); sub.buf = sub.buf.slice(i + 2);
+      let ev = "message", data = "";
+      block.split("\n").forEach(l => { if (l.startsWith("event:")) ev = l.slice(6).trim(); else if (l.startsWith("data:")) data += l.slice(5).trim(); });
+      if (!data || data.length > 16384) continue;
+      let d = null; try { d = JSON.parse(data); } catch (e) { continue; }
+      if (isObj(d)) { T.recv++; try { onEvent(ws, sub, ev, d); } catch (e) { console.error(e); } }
+    }
+  }
+  function peersOf(ws) { let m = T.peers.get(ws); if (!m) { m = new Map(); T.peers.set(ws, m); } return m; }
+  /** A presence or cursor message from the server → the entry kept for it (validated again: never trust the wire). */
+  function keep(ws, kind, d) {
+    if (!MID_RE.test(d.member || "")) return;
+    const s = spaceOf(ws); if (!s || d.member === s.memberId) return;
+    const tab = typeof d.tab === "string" && TAB_RE.test(d.tab) ? d.tab : "t";
+    const k = d.member + "|" + tab; const m = peersOf(ws); const e = m.get(k) || { member: d.member, tab };
+    e.name = nameOf(ws, d.member, d.name); e.at = Date.now();
+    const rec = isObj(d.rec) && /^(tasks|projects|pages)$/.test(d.rec.coll) && RID_RE.test(d.rec.id || "") ? { coll: d.rec.coll, id: d.rec.id } : null;
+    if (kind === "presence") { if (d.on === false) { m.delete(k); return; } e.presence = { view: clean(d.view, 40), rec }; if (e.cursor && (!rec || !e.cursor.rec || e.cursor.rec.id !== rec.id)) delete e.cursor; }
+    else if (rec) {
+      if (isObj(d.canvas)) e.cursor = { rec, canvas: { x: +d.canvas.x || 0, y: +d.canvas.y || 0 }, sel: Array.isArray(d.sel) ? d.sel.filter(x => typeof x === "string" && RID_RE.test(x)).slice(0, 50) : [] };
+      else e.cursor = { rec, field: d.field === "notes" || d.field === "body" ? d.field : "body", seg: Number.isInteger(d.seg) && d.seg >= 0 && d.seg < 1000 ? d.seg : 0, a: posIn(d.a), h: posIn(d.h) };
+      if (!e.presence) e.presence = { view: "", rec };
+    }
+    m.set(k, e);
+  }
+  const posIn = p => (isObj(p) && BLOCK_RE.test(p.b || "") && Number.isInteger(p.i) && Number.isInteger(p.o) && p.o >= 0 && p.i >= 0 ? { b: p.b, n: Number.isInteger(p.n) && p.n >= 0 ? p.n : 0, i: p.i, o: p.o, pre: clean(p.pre, 16) } : null);
+  function onEvent(ws, sub, ev, d) {
+    const s = spaceOf(ws);
+    if (ev === "hello") {
+      sub.state = "live"; sub.me = d.me; T.peers.delete(ws);
+      (Array.isArray(d.peers) ? d.peers : []).slice(0, 200).forEach(p => isObj(p) && keep(ws, "presence", p));
+      (Array.isArray(d.cursors) ? d.cursors : []).slice(0, 200).forEach(p => isObj(p) && keep(ws, "cursor", p));
+      lastPresence = ""; presenceTick(); render(); return;
+    }
+    if (ev === "changed") { if (s && d.by && d.by === s.memberId) return; pull(ws); return; }
+    if (ev === "presence" || ev === "cursor") { keep(ws, ev, d); render(); return; }
+    if (ev === "leave") { const m = T.peers.get(ws); if (m && MID_RE.test(d.member || "")) [...m.keys()].forEach(k => { if (k.startsWith(d.member + "|") && (!d.tab || k === d.member + "|" + d.tab)) m.delete(k); }); render(); return; }
+    if (ev === "member") { SPX.refresh(ws).catch(() => {}); if (s && d.member && d.member !== s.memberId) { const m = T.peers.get(ws); if (m && d.event !== "role" && d.event !== "approved" && d.event !== "transfer") [...m.keys()].forEach(k => { if (k.startsWith(d.member + "|")) m.delete(k); }); render(); } return; }
+    if (ev === "bye") { sub.state = "removed"; SPX.refresh(ws).catch(() => {}).then(() => tick()); return; }
+    if (ev === "op") { T.ops.forEach(f => { try { f(ws, d); } catch (e) { console.error(e); } }); }
+  }
+  /** "changed": pull the space now (coalesced; once more if a sync was already running). */
+  function pull(ws) {
+    const t = T.syncAt.get(ws); if (t && t.timer) return;
+    const o = { timer: setTimeout(() => {
+      o.timer = null;
+      Promise.resolve(SPX.T && SPX.T.busy && SPX.T.busy.get(ws)).then(busy => {
+        const run = () => SPX.sync(ws).catch(() => {});
+        return busy ? run().then(run) : run();
+      });
+    }, 100 + Math.floor(Math.random() * 200)) };
+    T.syncAt.set(ws, o);
+  }
+  function sweep() {
+    const t = Date.now(); let gone = false;
+    for (const [ws, m] of T.peers) for (const [k, e] of m) if (t - e.at > KEEP_MS) { m.delete(k); gone = true; }
+    if (gone) render();
+  }
+
+  /* ======================================================================
+     2. SENDING
+     ====================================================================== */
+  const live = ws => { const sub = T.subs.get(ws); return !!sub && sub.state === "live"; };
+  const holdUntil = new Map();
+  function send(ws, msg, opts) {
+    if (!live(ws) || (holdUntil.get(ws) || 0) > Date.now()) return Promise.resolve(false);
+    T.sent++;
+    return SPX.authFetch(ws, "/v1/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ tab: TAB }, msg)), keepalive: !!(opts && opts.keepalive) })
+      .then(r => { if (r.status === 429) holdUntil.set(ws, Date.now() + 1000); if (r.status === 404) { const s = SPX.get(ws); if (s) T.unsupported.set(s.host, Date.now() + 10 * 60000); } return r.ok; }, () => false);
+  }
+  /** Where this device is: the open workspace (a space), its view and the record on screen (the task drawer first). */
+  function here() {
+    const st = S_(); const ws = openWs(); if (!st || !spaceOf(ws)) return null;
+    const route = String(st.route || "");
+    const recOk = (coll, id) => { const r = id ? Store.get(coll, id) : null; return r && r.workspaceId === ws ? { coll, id } : null; };
+    let rec = null, m;
+    if (st.openId && W.document.getElementById("drawer") && !W.document.getElementById("drawer").hidden) rec = recOk("tasks", st.openId);
+    if (!rec && (m = /^page-(.+)$/.exec(route))) rec = recOk("pages", m[1]);
+    if (!rec && (m = /^taskpage-(.+)$/.exec(route))) rec = recOk("tasks", m[1]);
+    if (rec && !RID_RE.test(rec.id)) rec = null;
+    const view = (route.split(/[-:]/)[0] || "app").replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 40) || "app";
+    return { ws, view, rec };
+  }
+  let lastPresence = "", lastWs = null, presenceAt = 0;
+  function presenceTick(force) {
+    if (SPX.test.noLive) return;
+    const visible = W.document.visibilityState !== "hidden";
+    const h = visible ? here() : null;
+    if (lastWs && (!h || h.ws !== lastWs)) { send(lastWs, { kind: "presence", on: false }); lastWs = null; lastPresence = ""; }
+    if (!h) return;
+    const key = JSON.stringify(h);
+    if (!force && key === lastPresence && Date.now() - presenceAt < PRESENCE_MS) return;
+    if (!live(h.ws)) return;
+    lastPresence = key; lastWs = h.ws; presenceAt = Date.now();
+    send(h.ws, { kind: "presence", view: h.view, rec: h.rec });
+  }
+
+  /* ---------- block-editor positions ---------- */
+  /** The blocks of an editor, in order: list items and the editor's other top-level children. */
+  const blocks = ed => [...ed.querySelectorAll(":scope > :not(ul):not(ol), :scope li")];
+  /** The block a node belongs to (its nearest list item, else its top-level child of the editor), or null. */
+  function blockOf(ed, node) {
+    let el = node && node.nodeType === 1 ? node : node && node.parentNode;
+    while (el && el !== ed) { if (el.tagName === "LI" || el.parentNode === ed) return el.tagName === "UL" || el.tagName === "OL" ? null : el; el = el.parentNode; }
+    return null;
+  }
+  /** A block's own text nodes (not those of list items nested in it). */
+  function textNodes(ed, el) {
+    const out = []; const tw = W.document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) if (blockOf(ed, n) === el) out.push(n);
+    return out;
+  }
+  const textOf = (ed, el) => textNodes(ed, el).map(n => n.nodeValue).join("").replace(/\u200b/g, "");
+  const keyOf = (ed, el) => (el.dataset && /^[a-z0-9]{4,12}$/.test(el.dataset.bid || "") ? "b" + el.dataset.bid : "h" + fnv(textOf(ed, el)));
+  /** A DOM point in an editor → {b, n, i, o, pre}, or null outside any block. */
+  function posOf(ed, node, offset) {
+    const el = blockOf(ed, node); if (!el) return null;
+    const all = blocks(ed); const i = all.indexOf(el); if (i < 0) return null;
+    const b = keyOf(ed, el); let n = 0; for (let j = 0; j < i; j++) if (keyOf(ed, all[j]) === b) n++;
+    const r = W.document.createRange(); try { r.setStart(node, offset); } catch (e) { return null; } r.collapse(true);
+    let o = 0;
+    for (const t of textNodes(ed, el)) {
+      if (t === node) { o += t.nodeValue.slice(0, offset).replace(/\u200b/g, "").length; break; }
+      if (r.comparePoint(t, t.nodeValue.length) <= 0) o += t.nodeValue.replace(/\u200b/g, "").length; else break;
+    }
+    const txt = textOf(ed, el);
+    return { b, n, i, o, pre: txt.slice(Math.max(0, o - 16), o) };
+  }
+  /** {b, n, i, o, pre} → a DOM point {node, offset, exact} in the editor, or null (stale: drop it). */
+  function resolve(ed, pos) {
+    if (!pos) return null;
+    const all = blocks(ed); let el = null, exact = false;
+    if (pos.b[0] === "b") el = ed.querySelector(`[data-bid="${CSS.escape(pos.b.slice(1))}"]`);
+    else { let n = 0; for (const x of all) if (keyOf(ed, x) === pos.b) { if (n === pos.n) { el = x; break; } n++; } }
+    if (el) exact = true; else el = all[pos.i] || null;
+    if (!el) return null;
+    const txt = textOf(ed, el); let o = Math.min(pos.o, txt.length);
+    if (!exact) {
+      if (pos.pre) { let best = -1, at = txt.indexOf(pos.pre); while (at >= 0) { const end = at + pos.pre.length; if (best < 0 || Math.abs(end - pos.o) < Math.abs(best - pos.o)) best = end; at = txt.indexOf(pos.pre, at + 1); } if (best >= 0) o = best; else if (pos.o > txt.length) return null; }
+      else if (pos.o > txt.length) return null;
+    }
+    let left = o;
+    for (const t of textNodes(ed, el)) { const v = t.nodeValue; const len = v.replace(/\u200b/g, "").length; if (left <= len) { let k = 0, c = 0; while (k < v.length && c < left) { if (v[k] !== "\u200b") c++; k++; } return { node: t, offset: k, exact }; } left -= len; }
+    return { node: el, offset: 0, exact };
+  }
+  /** The record and field a block editor shows: the task drawer's notes, or a segment of a page / task page body. */
+  function ctxOf(ed) {
+    const st = S_(); if (!ed || !st) return null;
+    if (ed.id === "ux-rich" && ed.closest("#drawer")) return st.openId && RID_RE.test(st.openId) ? { rec: { coll: "tasks", id: st.openId }, field: "notes", seg: 0 } : null;
+    const host = ed.closest(".afp-seg[data-afp-doc]"); if (!host) return null;
+    const doc = host.dataset.afpDoc || "", seg = +host.dataset.afpI || 0;
+    if (doc.startsWith("t:")) return RID_RE.test(doc.slice(2)) ? { rec: { coll: "tasks", id: doc.slice(2) }, field: "notes", seg } : null;
+    return RID_RE.test(doc) ? { rec: { coll: "pages", id: doc }, field: "body", seg } : null;
+  }
+  const edOf = node => { const el = node && (node.nodeType === 1 ? node : node.parentNode); return el && el.closest ? el.closest(".afe-ed[contenteditable=true], #drawer #ux-rich[contenteditable=true]") : null; };
+  let curTimer = null, curPending = null, curLast = "", curWs = null;
+  function cursorTick() {
+    curTimer = null;
+    const h = here(); if (!h || !live(h.ws)) return;
+    const sel = W.getSelection ? W.getSelection() : null;
+    let msg = null;
+    const ed = sel && sel.rangeCount ? edOf(sel.anchorNode) : null;
+    const ctx = ed && ctxOf(ed);
+    if (ed && ctx && edOf(sel.focusNode) === ed) {
+      const r = Store.get(ctx.rec.coll, ctx.rec.id);
+      if (r && r.workspaceId === h.ws) { const a = posOf(ed, sel.anchorNode, sel.anchorOffset), f = posOf(ed, sel.focusNode, sel.focusOffset); if (a && f) msg = Object.assign({ kind: "cursor" }, ctx, { a, h: f }); }
+    }
+    if (!msg) { if (curLast && curLast !== "none" && curWs) { const prev = JSON.parse(curLast); send(curWs, Object.assign(prev, { a: null, h: null })); } curLast = curLast ? "none" : ""; return; }
+    const k = JSON.stringify(msg); if (k === curLast) return;
+    curLast = k; curWs = h.ws; send(h.ws, msg);
+  }
+  const cursorSoon = () => { if (!curTimer) curTimer = setTimeout(cursorTick, CURSOR_MS); };
+
+  /* ---------- whiteboard pointers (S9-lite) ---------- */
+  let boardTimer = null, boardEv = null;
+  function boardTick() {
+    boardTimer = null;
+    const E = edg(); const st = E && E.state; const R = E && E._; const ev = boardEv; boardEv = null;
+    if (!st || !R || !ev || !st.pid || !RID_RE.test(st.pid)) return;
+    const h = here(); if (!h || !live(h.ws) || !h.rec || h.rec.id !== st.pid) return;
+    let p; try { p = R.toWorld(ev); } catch (e) { return; }
+    const sel = st.sel ? [...st.sel].filter(x => typeof x === "string" && RID_RE.test(x)).slice(0, 50) : [];
+    send(h.ws, { kind: "cursor", rec: { coll: "pages", id: st.pid }, canvas: { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }, sel });
+  }
+
+  /* ======================================================================
+     3. ON SCREEN: who is here, their carets and selections
+     ====================================================================== */
+  let layer = null, strip = null, drawQueued = false;
+  function ensureLayer() {
+    if (layer && layer.isConnected) return layer;
+    layer = W.document.createElement("div"); layer.className = "live-layer"; layer.setAttribute("aria-hidden", "true");
+    W.document.body.appendChild(layer); return layer;
+  }
+  const render = () => { if (drawQueued) return; drawQueued = true; W.requestAnimationFrame(() => { drawQueued = false; try { draw(); } catch (e) { console.error(e); } }); };
+  function others(ws) { const m = T.peers.get(ws); return m ? [...m.values()] : []; }
+  function draw() {
+    const h = here();
+    drawStrip(h);
+    const lay = ensureLayer(); lay.textContent = "";
+    if (!h) return;
+    for (const e of others(h.ws)) {
+      if (!e.cursor || Date.now() - e.at > KEEP_MS) continue;
+      if (e.cursor.canvas) drawBoard(lay, e); else drawCaret(lay, e);
+    }
+  }
+  function editorsFor(c) {
+    const st = S_(); const out = [];
+    if (c.rec.coll === "tasks" && c.seg === 0 && st && st.openId === c.rec.id) { const d = W.document.querySelector("#drawer #ux-rich"); if (d) out.push(d); }
+    const doc = c.rec.coll === "tasks" ? "t:" + c.rec.id : c.rec.id;
+    W.document.querySelectorAll(`#viewBody .afp-seg[data-afp-doc="${CSS.escape(doc)}"][data-afp-i="${c.seg}"] .afe-ed`).forEach(x => out.push(x));
+    return out;
+  }
+  function box(lay, cls, colour, r) {
+    const d = W.document.createElement("div"); d.className = cls; d.style.left = Math.round(r.left) + "px"; d.style.top = Math.round(r.top) + "px"; d.style.width = Math.max(2, Math.round(r.width)) + "px"; d.style.height = Math.max(2, Math.round(r.height)) + "px"; d.style.setProperty("--live-c", colour);
+    lay.appendChild(d); return d;
+  }
+  function label(lay, e, x, y, colour) {
+    const t = W.document.createElement("div"); t.className = "live-name"; t.textContent = e.name; t.style.left = Math.round(x) + "px"; t.style.top = Math.round(y) + "px"; t.style.setProperty("--live-c", colour); t.dataset.liveMember = e.member;
+    lay.appendChild(t);
+  }
+  function drawCaret(lay, e) {
+    const c = e.cursor; if (!c.h) return;
+    const colour = colourOf(e.member);
+    for (const ed of editorsFor(c)) {
+      const er = ed.getBoundingClientRect(); if (!er.width) continue;
+      const head = resolve(ed, c.h); if (!head) continue;
+      const anchor = c.a ? resolve(ed, c.a) : head;
+      const rg = W.document.createRange();
+      if (anchor && (anchor.node !== head.node || anchor.offset !== head.offset)) {
+        try {
+          const p = W.document.createRange(); p.setStart(anchor.node, anchor.offset); p.collapse(true);
+          const before = p.comparePoint(head.node, head.offset) < 0;
+          rg.setStart(before ? head.node : anchor.node, before ? head.offset : anchor.offset); rg.setEnd(before ? anchor.node : head.node, before ? anchor.offset : head.offset);
+          [...rg.getClientRects()].slice(0, 60).forEach(r => { if (r.bottom >= er.top && r.top <= er.bottom) box(lay, "live-sel", colour, r); });
+        } catch (x) { /* a point that no longer exists */ }
+      }
+      const k = W.document.createRange(); k.setStart(head.node, head.offset); k.collapse(true);
+      let r = k.getClientRects()[0] || k.getBoundingClientRect();
+      if ((!r || !r.height) && head.node.nodeType === 1) r = head.node.getBoundingClientRect();
+      if (!r || !r.height || r.bottom < er.top || r.top > er.bottom) continue;
+      const caret = box(lay, "live-caret" + (head.exact ? "" : " live-approx"), colour, { left: r.left - 1, top: r.top, width: 2, height: r.height });
+      caret.dataset.liveMember = e.member;
+      label(lay, e, r.left - 1, r.top - 16, colour);
+    }
+  }
+  function drawBoard(lay, e) {
+    const E = edg(); const st = E && E.state; const R = E && E._;
+    if (!st || !R || !st.svg || st.pid !== e.cursor.rec.id) return;
+    const sr = st.svg.getBoundingClientRect(); if (!sr.width) return;
+    const colour = colourOf(e.member);
+    (e.cursor.sel || []).forEach(id => { let b = null; try { b = R.box(id); } catch (x) { b = null; } if (!b) return; const a = R.toScreen(b.x, b.y), z = R.toScreen(b.x + b.w, b.y + b.h); box(lay, "live-esel", colour, { left: sr.left + Math.min(a.x, z.x), top: sr.top + Math.min(a.y, z.y), width: Math.abs(z.x - a.x), height: Math.abs(z.y - a.y) }); });
+    const p = R.toScreen(e.cursor.canvas.x, e.cursor.canvas.y); const x = sr.left + p.x, y = sr.top + p.y;
+    if (x < sr.left || y < sr.top || x > sr.right || y > sr.bottom) return;
+    const d = box(lay, "live-ptr", colour, { left: x - 2, top: y - 2, width: 10, height: 10 }); d.dataset.liveMember = e.member;
+    label(lay, e, x + 10, y + 8, colour);
+  }
+  /** Avatars of the members on the same record (or, with none open, in the same view) of the open space. */
+  function drawStrip(h) {
+    const list = h ? others(h.ws).filter(e => e.presence && Date.now() - e.at <= KEEP_MS && (h.rec ? e.presence.rec && e.presence.rec.coll === h.rec.coll && e.presence.rec.id === h.rec.id : !e.presence.rec && e.presence.view === h.view)) : [];
+    const seen = new Set(); const people = list.filter(e => (seen.has(e.member) ? false : seen.add(e.member)));
+    if (!people.length) { if (strip) { strip.remove(); strip = null; } return; }
+    const drawer = W.document.getElementById("drawer");
+    const host = h.rec && h.rec.coll === "tasks" && drawer && !drawer.hidden && S_().openId === h.rec.id ? drawer : W.document.getElementById("viewBody");
+    if (!host) return;
+    if (!strip) { strip = W.document.createElement("div"); strip.className = "live-peers"; strip.setAttribute("role", "status"); }
+    if (strip.parentNode !== host || host.firstChild !== strip) host.insertBefore(strip, host.firstChild);
+    strip.textContent = "";
+    strip.setAttribute("aria-label", L("here", "Also here: {names}", { names: people.map(e => e.name).join(", ") }));
+    people.slice(0, 8).forEach(e => { const a = W.document.createElement("span"); a.className = "live-av"; a.textContent = initials(e.name); a.title = e.name; a.dataset.liveMember = e.member; a.style.setProperty("--live-c", colourOf(e.member)); strip.appendChild(a); });
+    if (people.length > 8) { const m = W.document.createElement("span"); m.className = "live-av live-more"; m.textContent = "+" + (people.length - 8); strip.appendChild(m); }
+  }
+
+  /* ======================================================================
+     4. WIRING
+     ====================================================================== */
+  const css = W.document.createElement("style"); css.id = "live-style";
+  css.textContent = `.live-layer{position:fixed;inset:0;pointer-events:none;z-index:25;overflow:hidden}
+.live-caret{position:fixed;background:var(--live-c);border-radius:1px}.live-caret.live-approx{opacity:.55}
+.live-sel{position:fixed;background:color-mix(in srgb,var(--live-c) 22%,transparent);border-radius:2px}
+.live-esel{position:fixed;border:2px dashed var(--live-c);border-radius:4px;box-sizing:border-box}
+.live-ptr{position:fixed;background:var(--live-c);border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 0 0 2px var(--surface,#fff)}
+.live-name{position:fixed;padding:0 5px;border-radius:4px;font:600 10.5px/15px var(--f-body,system-ui);color:#fff;background:var(--live-c);white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+.live-peers{display:flex;gap:4px;justify-content:flex-end;padding:4px 8px 0;flex-wrap:wrap}
+.live-av{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--live-c,#888);color:#fff;font:700 10.5px var(--f-body,system-ui);box-shadow:0 0 0 2px var(--surface,#fff)}.live-more{background:var(--muted,#888)}`;
+  (W.document.head || W.document.documentElement).appendChild(css);
+  W.document.addEventListener("selectionchange", () => { if (T.subs.size) cursorSoon(); });
+  W.document.addEventListener("input", () => { if (T.subs.size) { cursorSoon(); render(); } }, true);
+  W.addEventListener("scroll", () => { if (T.peers.size) render(); }, true);
+  W.addEventListener("resize", () => { if (T.peers.size) render(); });
+  W.document.addEventListener("pointermove", ev => { if (!T.subs.size || !ev.target || !ev.target.closest || !ev.target.closest(".edg")) return; boardEv = ev; if (!boardTimer) boardTimer = setTimeout(boardTick, CURSOR_MS); }, true);
+  W.document.addEventListener("visibilitychange", () => { presenceTick(true); if (W.document.visibilityState === "visible") tick(); });
+  W.addEventListener("pagehide", () => { if (lastWs) send(lastWs, { kind: "presence", on: false }, { keepalive: true }); });
+  AFTER.push(() => { presenceTick(); render(); });
+  const E0 = edg(); if (E0 && E0._ && E0._.hooks && Array.isArray(E0._.hooks.afterDraw)) E0._.hooks.afterDraw.push(() => { if (T.peers.size) render(); });
+  Store.on("change", () => { if (T.peers.size) render(); }, Store.PRIO.OBSERVE);
+  setInterval(() => { try { tick(); if (T.peers.size) render(); } catch (e) { console.error(e); } }, 1000);
+  tick();
+
+  const API = {
+    state: ws => { const s = T.subs.get(ws); return s ? s.state : "off"; },
+    peers: ws => others(ws).filter(e => e.presence).map(e => ({ member: e.member, name: e.name, tab: e.tab, view: e.presence.view, rec: e.presence.rec })),
+    cursors: ws => others(ws).filter(e => e.cursor).map(e => Object.assign({ member: e.member, name: e.name }, e.cursor)),
+    posOf, resolve, blocks, send, tick, presenceTick, render, TAB,
+    onOp: fn => { if (fn instanceof Function) T.ops.push(fn); },
+    T, test: T.test,
+  };
+  SPX.registerLive(API);
+  return API;
+})();

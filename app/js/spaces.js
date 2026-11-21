@@ -185,7 +185,7 @@ const TrellisSpaces = (() => {
     afterJoin(wsId);
     return Object.assign({ wsId }, get(wsId));
   }
-  function afterJoin(wsId) { install(); refresh(wsId).catch(() => {}).then(() => { if (get(wsId) && get(wsId).status === "active") sync(wsId).catch(() => {}); }); poll(wsId); rerender(); }
+  function afterJoin(wsId) { install(); refresh(wsId).catch(() => {}).then(() => { if (get(wsId) && get(wsId).status === "active") { sync(wsId).catch(() => {}); loadLive(); } }); poll(wsId); rerender(); }
   /** Read the space (GET /v1/spaces/:id): name, my role, members, pending; the role takes effect at once. */
   async function refresh(wsId) {
     const s = get(wsId); if (!s || s.status === "removed") return s;
@@ -369,7 +369,8 @@ body.sp-ro #viewBody :is(input,textarea,select,[contenteditable="true"]):not(.sp
 body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
       (W.document.head || W.document.documentElement).appendChild(st);
     } catch (e) { /* no page */ }
-    if (!T.test.noTimers) setInterval(() => { if (active() && (!W.document || W.document.visibilityState !== "hidden")) syncAll(); }, 30000);
+    if (!T.test.noTimers) setInterval(() => { if (active() && (!W.document || W.document.visibilityState !== "hidden")) { syncAll(); loadLive(); } }, 30000);
+    setTimeout(() => loadLive(), 0); // the live channel (js/live.js) for the spaces this device is in
     list().forEach(s => { if (s.status === "pending") poll(s.wsId); });
   }
 
@@ -499,7 +500,23 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     if (!uiP) uiP = new Promise((res, rej) => { const s = W.document.createElement("script"); s.src = "js/spaces-ui.js"; s.async = true; s.onload = () => (UI ? res(UI) : rej(new Error("spaces-ui"))); s.onerror = () => { uiP = null; rej(new Error("spaces-ui")); }; W.document.head.appendChild(s); });
     return uiP;
   }
-  const API = { readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
+  /* ---------- the live channel (step S6: js/live.js, loaded on demand once a space is active on this device) ---------- */
+  let liveP = null, LIVE = null;
+  const registerLive = l => { LIVE = l; };
+  /** Load js/live.js when this device is an active member of a space (never otherwise: personal-only use pays nothing). */
+  function loadLive() {
+    if (LIVE || liveP || !W || !W.document || T.test.noLive || !list().some(s => s.status === "active")) return liveP;
+    liveP = new Promise((res, rej) => { const s = W.document.createElement("script"); s.src = "js/live.js"; s.async = true; s.onload = () => (LIVE ? res(LIVE) : rej(new Error("live"))); s.onerror = () => { liveP = null; rej(new Error("live")); }; W.document.head.appendChild(s); });
+    liveP.catch(() => {});
+    return liveP;
+  }
+  /** A member request to the space's server with the member token in the header (js/live.js: the stream and its messages). */
+  function authFetch(wsId, path, init) {
+    const s = get(wsId); const tok = tokenOf(wsId); if (!s || !tok) return Promise.reject(httpErr(401, { code: "no_token" }));
+    const i = Object.assign({ cache: "no-store" }, init || {}); i.headers = Object.assign({}, i.headers || {}, { Authorization: "Bearer " + tok });
+    return fetch(s.host + path, i);
+  }
+  const API = { loadLive, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
   if (W) {
     // a #join= link: read and cleared at once (the secret is in the fragment: it never reaches a server log or the history)
     // (the address as the event names it: the app's router may already have replaced an unknown #route by then)

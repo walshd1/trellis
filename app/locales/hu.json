@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Ez a tér nem engedi, hogy a tagok módosítsák ezt a beállítást.",
   "sp.e.own_comment": "Csak a saját megjegyzéseidet módosíthatod.",
   "sp.e.encrypted_not_allowed": "Ez a tér nem fogad titkosított adatot.",
+  "live.someone": "Valaki",
+  "live.here": "Szintén itt: {names}",
   "afa.ccSub": "Válassz színt a téma minden részéhez. A változások azonnal látszanak, és az exportált témafájllal együtt mennek.",
   "afa.ccReset": "Színek visszaállítása",
   "afa.ccTitle": "Téma testreszabása",

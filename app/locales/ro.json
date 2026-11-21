@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Acest spațiu nu le permite membrilor să schimbe acea setare.",
   "sp.e.own_comment": "Poți modifica doar propriile comentarii.",
   "sp.e.encrypted_not_allowed": "Acest spațiu nu acceptă date criptate.",
+  "live.someone": "Cineva",
+  "live.here": "De asemenea aici: {names}",
   "afa.ccSub": "Alege o culoare pentru fiecare parte a temei. Modificările apar imediat și călătoresc cu un fișier de temă exportat.",
   "afa.ccReset": "Resetează culorile",
   "afa.ccTitle": "Personalizează tema",

@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "此空間不允許成員變更該設定。",
   "sp.e.own_comment": "你只能變更自己的留言。",
   "sp.e.encrypted_not_allowed": "此空間不接受加密資料。",
+  "live.someone": "某人",
+  "live.here": "也在這裡：{names}",
   "afa.ccSub": "為主題的每個部分選擇顏色。變更會立即顯示，並隨匯出的主題檔一起保存。",
   "afa.ccReset": "重設顏色",
   "afa.ccTitle": "自訂主題",

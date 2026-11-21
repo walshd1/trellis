@@ -7302,6 +7302,8 @@
   "sp.e.setting_not_allowed": "Ruang ini tidak mengizinkan anggota mengubah pengaturan itu.",
   "sp.e.own_comment": "Anda hanya bisa mengubah komentar sendiri.",
   "sp.e.encrypted_not_allowed": "Ruang ini tidak menerima data terenkripsi.",
+  "live.someone": "Seseorang",
+  "live.here": "Juga di sini: {names}",
   "afa.ccSub": "Pilih warna untuk setiap bagian tema. Perubahan langsung terlihat dan ikut dalam file tema yang diekspor.",
   "afa.ccReset": "Atur ulang warna",
   "afa.ccTitle": "Sesuaikan tema",
