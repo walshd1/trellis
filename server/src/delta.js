@@ -462,7 +462,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
   }
 
   /** POST /v1/delta (see the header). opts.canWrite: the token may write (API tokens without the write scope may pull). */
-  async function handle(ns, body, { canWrite = true } = {}) {
+  async function handle(ns, body, { canWrite = true, check = null } = {}) {
     if (!enabled) throw new HttpError(404, "not found");
     if (isObj(body) && body.enc === true) return handleEnc(ns, body, { canWrite });
     const req = validate(body);
@@ -553,6 +553,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       // content rules again on the result: nothing another member's clock names may win or land
       const M = merge.mergeSnapshots(cc ? cc.reference(A) : A, B, { now }).snapshot;
       if (cc) cc.verify(M);
+      if (check) await check(A, M, new Date(now)); // the before-write hook (an API token's push: src/service.js checkWrite); may change M, throws to refuse
       if (merge.claim) merge.claim(ns, M); // a shared space's records carry its workspace (src/service.js)
       // the merged records and settings keys go back into the stored snapshot
       const b0 = before(ns, cur); const counts = COLLS.map(c => (isObj(snap[c]) ? Object.keys(snap[c]).length : 0));

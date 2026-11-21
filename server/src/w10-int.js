@@ -10,7 +10,8 @@
  *     with the SSRF-safe fetcher (src/fetch-ics.js), for pages that can't reach other hosts.
  * State: DATA_DIR/<ns>/w10i.json; DATA_DIR/_vapid.json (VAPID key pair); DATA_DIR/_w10i.key (action-URL signing key).
  *   - Before-write hook (Taskwarrior on-add / on-modify, wave B item 7): one optional URL per account, off by default.
- *     Every server-side write (REST, MCP, CalDAV, capture, e-mail in) POSTs {event: "beforeWrite", changes: [{event:
+ *     Every server-side write (REST, MCP, CalDAV, capture, e-mail in) and API-token sync writes (PUT /v1/data, POST
+ *     /v1/delta; not the app's own full-token sync: README) POST, 50 changes per call (over 500 in one write: 413), {event: "beforeWrite", changes: [{event:
  *     "beforeAdd" | "beforeModify", task, old}]} (HMAC-signed like the webhooks) before the write is stored. The answer
  *     {reject: "why"} refuses the write (HTTP 409 to the caller); {tasks: [{id, …fields}]} changes those tasks (the same
  *     fields REST may set); anything else, a timeout (1.5 s), a refused address or an error lets the write go on unchanged
@@ -39,6 +40,7 @@ const isDone = t => t.status === "done" || t.status === "archived";
 const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
 const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: [], index: null, log: [], before: null }, slack: { url: "", digest: false, time: "08:00", lastDigest: null, lastError: null } });
 const BEFORE_TIMEOUT_MS = 1500; // the before-write hook answers within this or the write goes on unchanged (logged)
+const BEFORE_BATCH = 50, BEFORE_MAX = 500; // changes per hook call; changes per write (more: the write is refused, 413)
 
 function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null }) {
   const nsSet = () => new Set(config.tokenHashes || config.tokens.map(sha256));
@@ -342,38 +344,46 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   /** Called by service.mutate inside the write lock. Throws HttpError 409 to reject; may change tasks in s. */
   const beforeWrite = {
     wants: async ns => { const b = await beforeOf(ns); return !!(b && b.active !== false && b.url); },
+    /* Every change is checked (red team R11-04): the changes go out in batches of BEFORE_BATCH (one POST each, every one
+       signed and timed on its own, the same answer rules per batch); a write with more than BEFORE_MAX changes is refused
+       (HTTP 413) instead of going on unchecked. A rejection of any batch refuses the whole write. */
     async run(ns, s, changes, now) {
       const b = await beforeOf(ns); if (!b || b.active === false || !b.url) return;
-      const list = changes.slice(0, 50).map(x => ({ event: x.event, task: brief(x.task, s), old: x.old ? brief(x.old, s) : null }));
-      const id = crypto.randomUUID(); const ts = Math.floor(now.getTime() / 1000);
-      const body = JSON.stringify({ id, event: "beforeWrite", createdAt: now.toISOString(), changes: list });
-      const headers = { "Content-Type": "application/json", "User-Agent": "TrellisSync-Webhooks/1", "X-Trellis-Event": "beforeWrite", "X-Trellis-Delivery": id, "X-Trellis-Timestamp": String(ts), "X-Trellis-Signature": sign(b.secret, ts, body) };
-      let answer = null, status = 0;
-      try {
-        const started = Date.now();
-        let timer = null;
-        const r = await Promise.race([beforeFetch(b.url, { method: "POST", headers, body, redirect: "manual" }), new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error("timeout"), { code: "TIMEOUT" })), BEFORE_TIMEOUT_MS); })]).finally(() => clearTimeout(timer));
-        status = r.status;
-        if (Date.now() - started > BEFORE_TIMEOUT_MS) throw Object.assign(new Error("timeout"), { code: "TIMEOUT" });
-        if (r.ok && status !== 204) { const txt = await r.text(); if (txt.trim()) answer = JSON.parse(txt); }
-      } catch (e) {
-        if (logger) logger.warn("before-write hook skipped", { reason: e && e.code === "TIMEOUT" ? "timeout" : isBlocked(e) ? "private address" : "unreachable" });
-        noteBefore(ns, e && e.code === "TIMEOUT" ? "timeout" : "unreachable", now); return;
-      }
-      if (!answer || typeof answer !== "object") { noteBefore(ns, status >= 200 && status < 300 ? "ok" : `HTTP ${status}`, now); return; }
-      if (answer.reject) { noteBefore(ns, "rejected", now); throw new HttpError(409, "rejected by the before-write hook: " + String(answer.reject).slice(0, 200), { error: "rejected by the before-write hook", reason: String(answer.reject).slice(0, 200) }); }
-      if (Array.isArray(answer.tasks)) {
-        const ids = new Set(changes.map(x => x.task && x.task.id));
-        for (const x of answer.tasks.slice(0, 50)) {
-          if (!x || typeof x !== "object" || !ids.has(x.id) || !s.tasks[x.id]) continue;
-          let fields; try { fields = T.cleanTaskFields(x, { allowTitle: true }); } catch (e) { continue; } // only what REST may set
-          Object.assign(s.tasks[x.id], fields, { updatedAt: now.getTime() });
-        }
-        noteBefore(ns, "changed", now); return;
-      }
-      noteBefore(ns, "ok", now);
+      if (changes.length > BEFORE_MAX) { noteBefore(ns, "too many changes", now); throw new HttpError(413, `this write changes ${changes.length} tasks; with a before-write hook set the server checks at most ${BEFORE_MAX} per write (sync or send fewer at once)`, { error: "too many changes for the before-write hook", changes: changes.length, max: BEFORE_MAX }); }
+      for (let i = 0; i < changes.length; i += BEFORE_BATCH) await runBatch(ns, b, s, changes.slice(i, i + BEFORE_BATCH), now, changes.length > BEFORE_BATCH ? { batch: i / BEFORE_BATCH + 1, of: Math.ceil(changes.length / BEFORE_BATCH) } : null);
     },
   };
+  /** One hook call for up to BEFORE_BATCH changes (part: {batch, of} when the write needs several). */
+  async function runBatch(ns, b, s, changes, now, part) {
+    const list = changes.map(x => ({ event: x.event, task: brief(x.task, s), old: x.old ? brief(x.old, s) : null }));
+    const id = crypto.randomUUID(); const ts = Math.floor(now.getTime() / 1000);
+    const body = JSON.stringify(Object.assign({ id, event: "beforeWrite", createdAt: now.toISOString(), changes: list }, part ? { batch: part.batch, batches: part.of } : {}));
+    const headers = { "Content-Type": "application/json", "User-Agent": "TrellisSync-Webhooks/1", "X-Trellis-Event": "beforeWrite", "X-Trellis-Delivery": id, "X-Trellis-Timestamp": String(ts), "X-Trellis-Signature": sign(b.secret, ts, body) };
+    let answer = null, status = 0;
+    try {
+      const started = Date.now();
+      let timer = null;
+      const r = await Promise.race([beforeFetch(b.url, { method: "POST", headers, body, redirect: "manual" }), new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error("timeout"), { code: "TIMEOUT" })), BEFORE_TIMEOUT_MS); })]).finally(() => clearTimeout(timer));
+      status = r.status;
+      if (Date.now() - started > BEFORE_TIMEOUT_MS) throw Object.assign(new Error("timeout"), { code: "TIMEOUT" });
+      if (r.ok && status !== 204) { const txt = await r.text(); if (txt.trim()) answer = JSON.parse(txt); }
+    } catch (e) {
+      if (logger) logger.warn("before-write hook skipped", { reason: e && e.code === "TIMEOUT" ? "timeout" : isBlocked(e) ? "private address" : "unreachable" });
+      noteBefore(ns, e && e.code === "TIMEOUT" ? "timeout" : "unreachable", now); return;
+    }
+    if (!answer || typeof answer !== "object") { noteBefore(ns, status >= 200 && status < 300 ? "ok" : `HTTP ${status}`, now); return; }
+    if (answer.reject) { noteBefore(ns, "rejected", now); throw new HttpError(409, "rejected by the before-write hook: " + String(answer.reject).slice(0, 200), { error: "rejected by the before-write hook", reason: String(answer.reject).slice(0, 200) }); }
+    if (Array.isArray(answer.tasks)) {
+      const ids = new Set(changes.map(x => x.task && x.task.id));
+      for (const x of answer.tasks.slice(0, 50)) {
+        if (!x || typeof x !== "object" || !ids.has(x.id) || !s.tasks[x.id]) continue;
+        let fields; try { fields = T.cleanTaskFields(x, { allowTitle: true }); } catch (e) { continue; } // only what REST may set
+        Object.assign(s.tasks[x.id], fields, { updatedAt: now.getTime() });
+      }
+      noteBefore(ns, "changed", now); return;
+    }
+    noteBefore(ns, "ok", now);
+  }
   service.setBeforeWrite(beforeWrite);
   async function testHook(ns, id, now = clock()) {
     const c = await load(ns); const h = c.hooks.out.find(x => x.id === id);

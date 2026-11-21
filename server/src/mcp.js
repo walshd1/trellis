@@ -97,7 +97,7 @@ function createMcpHandler(service, { integrations = null } = {}) {
           if (typeof snap === "string") { try { snap = safeJsonParse(snap); } catch { return toolResult({ error: "snapshot is not valid JSON" }, true); } }
           else stripProtoKeys(snap);
           if (snap && typeof snap === "object") { snap = Object.assign({}, snap); delete snap.etag; }
-          return toolResult(await service.putData(ns, snap, { ifMatch: typeof args.ifMatch === "string" ? args.ifMatch : null }));
+          return toolResult(await service.putData(ns, snap, { hook: true, ifMatch: typeof args.ifMatch === "string" ? args.ifMatch : null })); // R11-04: the before-write hook checks it
         }
         case "trellis_capture": {
           if (typeof args.text !== "string" || !args.text.trim()) return toolResult({ error: "send `text`", status: 400 }, true);

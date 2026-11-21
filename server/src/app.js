@@ -199,7 +199,7 @@ function createApp(config, opts = {}) {
       if (M === "PUT") {
         if (auth.kind === "member" && typeof q.delta === "string") spaces.checkNode(auth, q.delta.split(":")[0]); // claims for own nodes only
         const body = await readJson(req, config.maxBody);
-        const r = await service.putData(ns, body, { ifMatch: req.headers["if-match"] || null, device: req.headers["x-trellis-device"] || null, deltaAck: typeof q.delta === "string" ? q.delta : null, deltaVector: typeof q.vector === "string" ? q.vector : null, deltaKey: typeof q.dk === "string" ? q.dk : null });
+        const r = await service.putData(ns, body, { hook: auth.kind === "api", ifMatch: req.headers["if-match"] || null, device: req.headers["x-trellis-device"] || null, deltaAck: typeof q.delta === "string" ? q.delta : null, deltaVector: typeof q.vector === "string" ? q.vector : null, deltaKey: typeof q.dk === "string" ? q.dk : null });
         const { etag, ...out } = r;
         return send(res, 200, out, { ETag: etag });
       }
@@ -212,7 +212,7 @@ function createApp(config, opts = {}) {
       const body = await readJson(req, config.deltaMaxBody || 8 * 1024 * 1024);
       const canWrite = auth.kind === "full" || (auth.kind === "api" && auth.scopes.includes("write")) || (auth.kind === "member" && spaces.canWrite(auth));
       if (auth.kind === "member") spaces.checkNode(auth, body && body.node); // a member speaks for its own nodes only
-      return send(res, 200, await service.delta(ns, body, { canWrite, device: req.headers["x-trellis-device"] || null }), { "Cache-Control": "no-store" });
+      return send(res, 200, await service.delta(ns, body, { canWrite, hook: auth.kind === "api", device: req.headers["x-trellis-device"] || null }), { "Cache-Control": "no-store" }); // R11-04: an API token's push runs the before-write hook
     }
 
     // ---- shared spaces' live channel (src/live.js; viewers and up by the gate; off: 404) ----

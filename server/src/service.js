@@ -57,7 +57,7 @@ function createService(store, config, clock = () => new Date()) {
   /** PUT /v1/data: validate, merge into the stored copy, write atomically.
       An encrypted envelope (or a plain snapshot replacing an encrypted one) is stored as-is, never merged:
       it needs If-Match with the current etag once the namespace has data, so a client can't overwrite a copy it hasn't merged. */
-  async function putData(ns, incoming, { ifMatch = null, deltaAck = null, deltaVector = null, deltaKey = null } = {}) {
+  async function putData(ns, incoming, { ifMatch = null, deltaAck = null, deltaVector = null, deltaKey = null, hook = false } = {}) {
     // ?delta=<node>:<seq> (a plain snapshot exchange of a delta device), ?vector=<…> (an encrypted one: the relay compacts)
     const ack = enc => (enc ? delta.snapshotAck(deltaAck, deltaVector, deltaKey) : delta.snapshotAck(deltaAck, null, deltaKey));
     stripProtoKeys(incoming); // wave 11: no __proto__ / constructor / prototype keys reach the merge (src/security.js)
@@ -94,6 +94,8 @@ function createService(store, config, clock = () => new Date()) {
       // a shared space's member: merged against the server's reference copies, then checked again on the result (S4)
       const { snapshot, stats, upToDate } = mergeSnapshots(cc ? cc.reference(cur.snapshot) : cur.snapshot, incoming, { now });
       if (cc) cc.verify(snapshot);
+      // the before-write hook sees the tasks this upload adds or changes (the merged copy against the stored one; R11-04)
+      if (hook) await checkWrite(ns, cur.snapshot.tasks, snapshot, clock());
       const claimed = claim(ns, snapshot); // a shared space's records carry its workspace
       // the record ceiling holds for the merged library, not only for each upload (wave 11, red team SRV2-03): several
       // uploads of distinct records each under the cap no longer add up past it. A kind already over the cap (a lowered
@@ -116,9 +118,23 @@ function createService(store, config, clock = () => new Date()) {
   }
 
   /* Before-write hook (Taskwarrior on-add / on-modify, wave B item 7; src/w10-int.js beforeWrite): when the account has
-     one, every server-side write (REST, MCP, CalDAV, capture, e-mail in, forms) sends its new and changed tasks to the
-     hook URL before it is stored; the answer may change them or reject the write. Off unless configured. */
+     one, every server-side write (REST, MCP, CalDAV, capture, e-mail in, forms) and every sync write made with an API token
+     or through MCP (PUT /v1/data, POST /v1/delta: red team R11-04) sends its new and changed tasks to the hook URL before
+     it is stored; the answer may change them or reject the write. The app's own sync with the account's full token is
+     not checked here (a refused upload would leave the device unable to sync its own edit; the app's in-page hooks run
+     before a write is stored on the device: js/tw-hooks.js). Off unless configured. */
   let beforeWrite = null;
+  /** Run the hook over the tasks of `next` (changed in place by its answer) that differ from `prev` (the stored tasks). */
+  async function checkWrite(ns, prev, next, now) {
+    if (!beforeWrite || !(await beforeWrite.wants(ns))) return;
+    const changes = []; const P = prev && typeof prev === "object" ? prev : {};
+    for (const [id, t] of Object.entries((next && next.tasks) || {})) {
+      const was = Object.hasOwn(P, id) ? P[id] : undefined;
+      if (was !== undefined && JSON.stringify(was) === JSON.stringify(t)) continue;
+      changes.push({ event: was === undefined ? "beforeAdd" : "beforeModify", task: t, old: was === undefined ? null : JSON.parse(JSON.stringify(was)) });
+    }
+    if (changes.length) await beforeWrite.run(ns, next, changes, now); // throws to reject (nothing is written)
+  }
   /** Mutate the namespace snapshot with a Trellis operation under the write lock. */
   async function mutate(ns, fn) {
     const r = await store.update(ns, async cur => {
@@ -217,7 +233,8 @@ function createService(store, config, clock = () => new Date()) {
     if (!delta.enabled) throw new HttpError(404, "not found");
     if (tooDeep(body, MAX_DEPTH + 8)) throw new HttpError(400, `delta request is nested more than ${MAX_DEPTH} levels deep`, { code: "too_deep" });
     const cc = content(); if (cc && body && typeof body === "object" && body.enc === true) cc.refuseEncrypted(); // a plain space's content is checked
-    return delta.handle(ns, body, opts);
+    // opts.hook: an API token's (or MCP's) push runs the before-write hook over the records it adds or changes (R11-04)
+    return delta.handle(ns, body, Object.assign({}, opts, { check: opts.hook ? (stored, merged, now) => checkWrite(ns, stored.tasks, merged, now) : null }));
   }
 
   return { getData, getPlain, putData, mutate, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta, setNsWorkspace: fn => { nsWorkspace = fn || null; }, setBeforeWrite: h => { beforeWrite = h || null; } };
