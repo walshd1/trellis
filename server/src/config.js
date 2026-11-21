@@ -155,6 +155,9 @@ function loadConfig(env = process.env) {
     live: env.TRELLIS_SYNC_LIVE === undefined || env.TRELLIS_SYNC_LIVE === "" ? true : bool(env.TRELLIS_SYNC_LIVE),
     liveMaxSubs: int(env.TRELLIS_SYNC_LIVE_MAX_SUBS, 200),
     liveRate: int(env.TRELLIS_SYNC_LIVE_RATE, 20),
+    // step S7: live co-editing ("op" and "sync" messages) has its own per-member budget, so typing (one op batch per 50 ms
+    // at most) and the 50 ms cursor updates of the same person fit side by side; a burst of twice that
+    liveOpRate: int(env.TRELLIS_SYNC_LIVE_OP_RATE, 30),
   };
 }
 

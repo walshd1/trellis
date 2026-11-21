@@ -11,12 +11,19 @@
  *                                           wrote it, null for several or unknown) or an editor sent "changed": pull now
  *     event: presence  {member, name, tab, view, rec, on, at}   another member opened / left a view or a record
  *     event: cursor    {member, name, tab, rec, field, seg, a, h, at} | {member, name, tab, rec, canvas, sel, at}
- *     event: op        {member, name, tab, rec, field, seg, block, base, ops, at}   live co-editing ops (step S7 uses them)
+ *     event: op        {member, name, tab, rec, field, seg, block, base, q, ops, at}   live co-editing ops (step S7): seq-text
+ *                                           ops (app/lib/seq-text.js, checked here with vendor/seq-text.js) of one block's
+ *                                           live session (block "o<ordinal>", base = hash of the block's text when the session
+ *                                           started; q = the sender's message counter, so a gap shows)
+ *     event: sync      {member, name, tab, rec, field, seg, block, base, want: true, at}   a member asks for a live
+ *                                           session's state | {…, to, toTab, nonce, part, parts, state, at}: one piece of
+ *                                           the answer (a seq-text snapshot), delivered only to the member (tab) that asked
  *     event: member    {member, event, at}  the roster changed (role change, approval, removal, transfer): read it again
  *     event: leave     {member, tab?, at}   a member's stream (or the member) went away: drop its presence and cursors
  *     event: bye       {reason}             this stream ends now ("removed", "left", "deleted", "role"): the server closes it
  *   POST /v1/live  {kind, tab, …} ≤ 4 KB    one ephemeral message to the space's other members → 202 {ok, delivered}
- *     presence and cursor: any member (viewers too); op and changed: editors and up (403 {code: "live_forbidden"}).
+ *     presence and cursor: any member (viewers too); op, sync and changed: editors and up (403 {code: "live_forbidden"},
+ *     checked before the rest of the message). Ops are never stored or applied here: members merge them (app/js/live-edit.js).
  *
  * NOTHING IS STORED: messages live in memory only (the last presence and cursor of each member's tab for 30 s, so a member
  * who connects sees who is there) and never touch DATA_DIR. Each message is validated field by field and rebuilt from the
@@ -26,7 +33,9 @@
  * events until step S8 seals the other messages (403 {code: "live_e2e"}).
  *
  * Limits: a body ≤ 4 KB (413) and nesting ≤ 8 (400) before parsing; TRELLIS_SYNC_LIVE_RATE messages per second per member
- * token (default 20, a burst of twice that; 429 {code: "live_rate"} beyond); streams: 4 per member, 64 per space,
+ * token (default 20, a burst of twice that; 429 {code: "live_rate"} beyond), and for "op" and "sync" messages a budget of
+ * their own, TRELLIS_SYNC_LIVE_OP_RATE (default 30 per second, a burst of 60: typing sends at most one op batch per 50 ms
+ * next to the cursor updates; at most 200 ops per message, a sync answer at most 64 pieces of 3,600 characters); streams: 4 per member, 64 per space,
  * TRELLIS_SYNC_LIVE_MAX_SUBS per process (default 200; 503 beyond); a subscriber that does not read (more than 64 KB
  * buffered) misses ephemeral messages, past 256 KB its stream is closed. A ": ping" every 25 s keeps proxies from closing
  * streams, and checks that the member is still in the space (a removal also closes its streams at once:
@@ -48,6 +57,13 @@ const BLOCK_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const COLLS = new Set(["tasks", "projects", "pages"]);
 const FIELDS = new Set(["notes", "body", "title"]);
 const EDITOR = 3; // src/space-authz.js RANK.editor
+// step S7 (live co-editing): ops per message, a sync answer's pieces, the session's base hash, the member a sync answer goes to
+const MAX_OPS = 200, MAX_PARTS = 64, MAX_STATE = 3600;
+const BASE_RE = /^[0-9a-z]{1,64}$/, NONCE_RE = /^[a-z0-9]{1,16}$/, MID_RE = /^m[0-9a-f]{16}$/;
+/** Messages only editors and up may send (403 live_forbidden for the others, checked before the message is parsed further). */
+const WRITE_KINDS = new Set(["op", "sync", "changed"]);
+let SeqText = null;
+try { SeqText = require("../vendor/seq-text.js"); } catch { SeqText = null; } // node scripts/vendor.js ../app
 
 /** Nesting depth of a JSON text (brackets outside strings), counted before JSON.parse (R4-01). */
 function depthOf(text) {
@@ -80,6 +96,13 @@ function cleanPos(p) {
   return out;
 }
 const num = v => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 1e7 ? Math.round(v * 10) / 10 : null);
+/** The live session an op or sync names: {rec, field, seg, block, base} (step S7). */
+function sessionOf(b, msg) {
+  const rec = cleanRec(b.rec); if (!rec) throw bad(msg);
+  if (typeof b.block !== "string" || !BLOCK_RE.test(b.block) || typeof b.base !== "string" || !BASE_RE.test(b.base)) throw bad(msg);
+  const seg = int(b.seg || 0, 0, 999); if (seg === null) throw bad("seg is a small integer");
+  return { rec, field: FIELDS.has(b.field) ? b.field : rec.coll === "pages" ? "body" : "notes", seg, block: b.block, base: b.base };
+}
 
 /** The message a member sent → the message the others get (only known fields), or a 400. */
 function normalize(b) {
@@ -103,13 +126,26 @@ function normalize(b) {
       return { kind: "cursor", tab, rec, field, seg, a: cleanPos(b.a), h: cleanPos(b.h === undefined ? b.a : b.h) };
     }
     case "op": {
-      const rec = cleanRec(b.rec); if (!rec) throw bad("an op names its record {coll, id}");
-      if (typeof b.block !== "string" || !BLOCK_RE.test(b.block) || !Array.isArray(b.ops) || b.ops.length > 200) throw bad("an op is {rec, field, seg, block, base, ops: [...]}");
-      const seg = int(b.seg || 0, 0, 999); if (seg === null) throw bad("seg is a small integer");
-      return { kind: "op", tab, rec, field: FIELDS.has(b.field) ? b.field : "body", seg, block: b.block, base: text(b.base, 64), ops: b.ops };
+      const { rec, field, seg, block, base } = sessionOf(b, "an op is {rec, field, seg, block, base, q, ops: [...]}");
+      if (!Array.isArray(b.ops) || !b.ops.length || b.ops.length > MAX_OPS) throw bad("an op carries 1 to " + MAX_OPS + " seq-text ops");
+      // step S7: the ops' shape is checked with the app's own lib/seq-text.js (vendor/seq-text.js) and rebuilt from it
+      const ops = SeqText ? SeqText.validOps(b.ops) : b.ops.every(isObj) ? b.ops : null;
+      if (!ops) throw bad("malformed seq-text ops (lib/seq-text.js: {i, o, x} inserts and {d} deletes)");
+      const q = int(b.q || 0, 0, 1e9); if (q === null) throw bad("q is the sender's message counter");
+      return { kind: "op", tab, rec, field, seg, block, base, q, ops };
+    }
+    case "sync": {
+      // step S7: a member asks the others for a live session's state ({want: true}), or answers one member's request
+      // ({to, toTab, nonce, part, parts, state}: a snapshot of lib/seq-text.js in pieces, delivered to that member only)
+      const { rec, field, seg, block, base } = sessionOf(b, "a sync is {rec, field, seg, block, base, want | to, nonce, part, parts, state}");
+      if (b.want === true) return { kind: "sync", tab, rec, field, seg, block, base, want: true };
+      if (typeof b.to !== "string" || !MID_RE.test(b.to) || typeof b.nonce !== "string" || !NONCE_RE.test(b.nonce) || typeof b.state !== "string" || b.state.length > MAX_STATE) throw bad("a sync answer is {to, toTab, nonce, part, parts, state}");
+      const parts = int(b.parts, 1, MAX_PARTS), part = int(b.part, 0, MAX_PARTS - 1);
+      if (parts === null || part === null || part >= parts) throw bad("part / parts out of range");
+      return { kind: "sync", tab, rec, field, seg, block, base, to: b.to, toTab: typeof b.toTab === "string" && TAB_RE.test(b.toTab) ? b.toTab : null, nonce: b.nonce, part, parts, state: b.state };
     }
     case "changed": return { kind: "changed", tab };
-    default: throw bad("kind must be presence, cursor, op or changed");
+    default: throw bad("kind must be presence, cursor, op, sync or changed");
   }
 }
 
@@ -119,7 +155,9 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
   const rate = config.liveRate == null || config.liveRate <= 0 ? 20 : config.liveRate;
   const streams = new Map(); // ns -> Set<sub {res, member, token, tab, ping}>
   const state = new Map(); // ns -> Map("<member>|<tab>" -> {presence?, cursor?, at})
+  const opRate = config.liveOpRate == null || config.liveOpRate <= 0 ? 30 : config.liveOpRate;
   const buckets = new Map(); // token id -> {tokens, at}
+  const opBuckets = new Map(); // token id -> {tokens, at}: "op" and "sync" messages (step S7)
   const opens = new Map(); // member id -> recent stream-open times (R9-01)
   const coalesce = new Map(); // ns -> timer of a pending "changed" sent by an editor
   let total = 0, seq = 0, sent = 0, dropped = 0;
@@ -188,11 +226,11 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
   }
 
   /* ---------- messages ---------- */
-  function allow(token) {
-    const t = now(); const b = buckets.get(token) || { tokens: rate * 2, at: t };
+  function allow(token, map, rate) {
+    const t = now(); const b = map.get(token) || { tokens: rate * 2, at: t };
     b.tokens = Math.min(rate * 2, b.tokens + ((t - b.at) / 1000) * rate); b.at = t;
-    buckets.set(token, b);
-    if (buckets.size > 10000) for (const [k, v] of buckets) { if (t - v.at > 60000) buckets.delete(k); }
+    map.set(token, b);
+    if (map.size > 10000) for (const [k, v] of map) { if (t - v.at > 60000) map.delete(k); }
     if (b.tokens < 1) return Math.ceil(((1 - b.tokens) / rate) * 1000);
     b.tokens -= 1; return 0;
   }
@@ -208,16 +246,23 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     return Buffer.concat(chunks).toString("utf8");
   }
   async function post(req, res, auth, send) {
-    const wait = allow(auth.id); // malformed and refused messages count too
-    if (wait) { req.resume(); throw new HttpError(429, "too many live messages; slow down", { code: "live_rate", retryAfterMs: wait }); }
-    const raw = await readText(req);
-    if (depthOf(raw) > MAX_DEPTH) throw bad("a live message nests at most 8 levels");
-    let body; try { body = raw ? safeJsonParse(raw) : null; } catch (e) { throw bad("invalid JSON"); }
+    // a member already over both budgets is refused before its body is read; a body that can't be read or parsed counts
+    // against the general budget; a parsed one against its kind's (op and sync: their own, step S7)
+    const limited = (b, r) => { const x = b.get(auth.id); if (!x) return 0; const t = now(); const tokens = Math.min(r * 2, x.tokens + ((t - x.at) / 1000) * r); return tokens < 1 ? Math.ceil(((1 - tokens) / r) * 1000) : 0; };
+    const over = Math.min(limited(buckets, rate), limited(opBuckets, opRate));
+    if (over) { req.resume(); throw new HttpError(429, "too many live messages; slow down", { code: "live_rate", retryAfterMs: over }); }
+    let raw, body;
+    try {
+      raw = await readText(req);
+      if (depthOf(raw) > MAX_DEPTH) throw bad("a live message nests at most 8 levels");
+      try { body = raw ? safeJsonParse(raw) : null; } catch (e) { throw bad("invalid JSON"); }
+    } catch (e) { allow(auth.id, buckets, rate); throw e; }
+    const opKind = isObj(body) && (body.kind === "op" || body.kind === "sync");
+    const wait = opKind ? allow(auth.id, opBuckets, opRate) : allow(auth.id, buckets, rate); // malformed and refused messages count too
+    if (wait) throw new HttpError(429, "too many live messages; slow down", { code: "live_rate", retryAfterMs: wait });
+    if (isObj(body) && WRITE_KINDS.has(body.kind) && !(auth.rank >= EDITOR)) throw new HttpError(403, "editing messages need the editor role in the space", { code: "live_forbidden" });
     const msg = normalize(body);
     const sp = await spaces.load(auth.ns);
-    if (msg.kind === "op" || msg.kind === "changed") {
-      if (!(auth.rank >= EDITOR)) throw new HttpError(403, "editing messages need the editor role in the space", { code: "live_forbidden" });
-    }
     if (sp && sp.e2e && msg.kind !== "changed") throw new HttpError(403, "an end-to-end encrypted space relays sealed live messages only (step S8)", { code: "live_e2e" });
     const t = now();
     const out = Object.assign({ member: auth.memberId, name: text(auth.member && auth.member.name, 80) }, msg, { at: t });
@@ -237,7 +282,11 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
         if (m.size > STATE_MAX) m.delete(m.keys().next().value);
         if (m.size) state.set(auth.ns, m); else state.delete(auth.ns);
       }
-      n = fan(auth.ns, msg.kind, out, auth.memberId, true);
+      if (msg.kind === "sync" && out.to) {
+        // a sync answer reaches only the member (and tab) that asked; never the sender itself
+        const set = streams.get(auth.ns);
+        if (out.to !== auth.memberId && set) for (const s of [...set]) if (s.member === out.to && (!out.toTab || s.tab === out.toTab) && write(s, "sync", out, true)) n++;
+      } else n = fan(auth.ns, msg.kind, out, auth.memberId, true);
     }
     return send(res, 202, { ok: true, delivered: n }, { "Cache-Control": "no-store" });
   }
