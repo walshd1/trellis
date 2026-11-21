@@ -407,7 +407,8 @@ const TrellisLive = (() => {
   W.document.addEventListener("input", () => { if (T.subs.size) { cursorSoon(); render(); } }, true);
   W.addEventListener("scroll", () => { if (T.peers.size) render(); }, true);
   W.addEventListener("resize", () => { if (T.peers.size) render(); });
-  W.document.addEventListener("pointermove", ev => { if (!T.subs.size || !ev.target || !ev.target.closest || !ev.target.closest(".edg")) return; boardEv = ev; if (!boardTimer) boardTimer = setTimeout(boardTick, CURSOR_MS); }, true);
+  W.addEventListener("wheel", () => { if (T.peers.size) render(); }, { capture: true, passive: true }); // a board pans and zooms without a re-render
+  W.document.addEventListener("pointermove", ev => { if (!T.subs.size || !ev.target || !ev.target.closest || !ev.target.closest(".edg")) return; if (T.peers.size) render(); boardEv = ev; if (!boardTimer) boardTimer = setTimeout(boardTick, CURSOR_MS); }, true);
   W.document.addEventListener("visibilitychange", () => { presenceTick(true); if (W.document.visibilityState === "visible") tick(); });
   W.addEventListener("pagehide", () => { if (lastWs) send(lastWs, { kind: "presence", on: false }, { keepalive: true }); });
   AFTER.push(() => { presenceTick(); render(); });
