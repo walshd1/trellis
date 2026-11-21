@@ -595,7 +595,7 @@ const W11S = (() => {
     const f = t => { if (!c) return false; if (c.test(t)) return true; return isDoneT(t) && !statusy ? !!c.test(Object.assign({}, t, { status: "next", completedAt: null, archivedAt: null })) : false; };
     if (leafCache.size > 200) leafCache.clear(); leafCache.set(raw, f); return f;
   }
-  const taskDoc = t => ({ kind: "task", raw: t, title: t.title || "", text: (t.notes || "") + (t.assignee ? " " + t.assignee : ""), id: t.id, tags: t.tags || [], type: "task", created: t.createdAt || 0, modified: t.updatedAt || 0 });
+  const taskDoc = t => ({ kind: "task", raw: t, title: t.title || "", text: (t.notes || "") + (t.assignee ? " " + t.assignee : "") + ((t.comments || []).length ? " " + t.comments.map(c => (c && c.text) || "").join(" ") : ""), id: t.id, tags: t.tags || [], type: "task", created: t.createdAt || 0, modified: t.updatedAt || 0 });
   const extTask = (raw, d) => (d.kind === "task" ? leafTest(raw)(d.raw) : false);
   /** How a query runs: {tasks: "orig"|"w11"|"none", rest, notes: bool, c}. */
   function plan(q) {
