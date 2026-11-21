@@ -7576,6 +7576,19 @@ const I18n = (() => {
     "twb.c.clear": "Use no context",
     "twb.c.add": "Add context",
     "twb.c.switchTo": "Switch context: {name}",
+    "twb.h.title": "Hooks",
+    "twb.h.intro": "Plug-ins can check, change or refuse a task before it is saved (beforeAdd, beforeModify) and run when Trellis starts or closes. Each hook has 50 ms; a slow or failing hook is skipped and listed here.",
+    "twb.h.count": "Hooks registered on this device: {n}",
+    "twb.h.noLog": "Nothing logged yet",
+    "twb.h.api": "Hook API",
+    "twb.h.server": "Writes made on your Trellis Sync server (REST, MCP, CalDAV) can call your own before-write hook URL: PUT /v1/hooks/before {url}. Off by default.",
+    "twb.h.refused": "refused",
+    "twb.h.rejected": "A hook refused this change: {why}",
+    "twb.h.kSlow": "too slow, skipped",
+    "twb.h.kError": "failed, skipped",
+    "twb.h.kOff": "switched off after 3 problems",
+    "twb.h.kRejected": "refused a change",
+    "twb.h.kChanged": "changed a task",
   };
   const LOCALES = { en: EN };
   let lang = "en";

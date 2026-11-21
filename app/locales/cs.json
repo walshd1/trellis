@@ -7556,5 +7556,18 @@
   "twb.c.none": "Zatím žádné kontexty",
   "twb.c.clear": "Bez kontextu",
   "twb.c.add": "Přidat kontext",
-  "twb.c.switchTo": "Přepnout kontext: {name}"
+  "twb.c.switchTo": "Přepnout kontext: {name}",
+  "twb.h.title": "Háčky",
+  "twb.h.intro": "Zásuvné moduly mohou úkol před uložením zkontrolovat, změnit nebo odmítnout (beforeAdd, beforeModify) a spouštět se při startu či zavření Trellisu. Každý háček má 50 ms; pomalý nebo chybný se přeskočí a uvede zde.",
+  "twb.h.count": "Háčky registrované na tomto zařízení: {n}",
+  "twb.h.noLog": "Zatím nic nezaznamenáno",
+  "twb.h.api": "API háčků",
+  "twb.h.server": "Zápisy na vašem serveru Trellis Sync (REST, MCP, CalDAV) mohou volat vaši vlastní adresu háčku před zápisem: PUT /v1/hooks/before {url}. Ve výchozím stavu vypnuto.",
+  "twb.h.refused": "odmítnuto",
+  "twb.h.rejected": "Háček tuto změnu odmítl: {why}",
+  "twb.h.kSlow": "příliš pomalý, přeskočen",
+  "twb.h.kError": "selhal, přeskočen",
+  "twb.h.kOff": "vypnut po 3 potížích",
+  "twb.h.kRejected": "odmítl změnu",
+  "twb.h.kChanged": "změnil úkol"
 }

@@ -7556,5 +7556,18 @@
   "twb.c.none": "עדיין אין הקשרים",
   "twb.c.clear": "ללא הקשר",
   "twb.c.add": "הוספת הקשר",
-  "twb.c.switchTo": "החלפת הקשר: {name}"
+  "twb.c.switchTo": "החלפת הקשר: {name}",
+  "twb.h.title": "הוקים",
+  "twb.h.intro": "תוספים יכולים לבדוק, לשנות או לדחות משימה לפני שמירתה (beforeAdd,‏ beforeModify) ולפעול כש-Trellis נפתח או נסגר. לכל הוק יש 50 אלפיות שנייה; הוק איטי או כושל מדולג ומופיע כאן.",
+  "twb.h.count": "הוקים רשומים במכשיר זה: {n}",
+  "twb.h.noLog": "עדיין לא נרשם דבר",
+  "twb.h.api": "API של הוקים",
+  "twb.h.server": "כתיבות בשרת Trellis Sync שלך (REST,‏ MCP,‏ CalDAV) יכולות לקרוא לכתובת הוק לפני כתיבה משלך: PUT /v1/hooks/before {url}. כבוי כברירת מחדל.",
+  "twb.h.refused": "נדחה",
+  "twb.h.rejected": "הוק דחה את השינוי: {why}",
+  "twb.h.kSlow": "איטי מדי, דולג",
+  "twb.h.kError": "נכשל, דולג",
+  "twb.h.kOff": "כובה אחרי 3 תקלות",
+  "twb.h.kRejected": "דחה שינוי",
+  "twb.h.kChanged": "שינה משימה"
 }

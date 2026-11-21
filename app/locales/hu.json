@@ -7556,5 +7556,18 @@
   "twb.c.none": "Még nincs környezet",
   "twb.c.clear": "Környezet nélkül",
   "twb.c.add": "Környezet hozzáadása",
-  "twb.c.switchTo": "Környezet váltása: {name}"
+  "twb.c.switchTo": "Környezet váltása: {name}",
+  "twb.h.title": "Hookok",
+  "twb.h.intro": "A bővítmények mentés előtt ellenőrizhetik, módosíthatják vagy elutasíthatják a feladatot (beforeAdd, beforeModify), és futhatnak a Trellis indulásakor vagy bezárásakor. Minden hook 50 ms-ot kap; a lassú vagy hibás kimarad, és itt jelenik meg.",
+  "twb.h.count": "Az eszközön regisztrált hookok: {n}",
+  "twb.h.noLog": "Még nincs naplóbejegyzés",
+  "twb.h.api": "Hook API",
+  "twb.h.server": "A Trellis Sync szervereden végzett írások (REST, MCP, CalDAV) meghívhatják a saját írás előtti hook-URL-edet: PUT /v1/hooks/before {url}. Alapértelmezetten ki van kapcsolva.",
+  "twb.h.refused": "elutasítva",
+  "twb.h.rejected": "Egy hook elutasította ezt a módosítást: {why}",
+  "twb.h.kSlow": "túl lassú, kihagyva",
+  "twb.h.kError": "hibás, kihagyva",
+  "twb.h.kOff": "3 hiba után kikapcsolva",
+  "twb.h.kRejected": "elutasított egy módosítást",
+  "twb.h.kChanged": "módosított egy feladatot"
 }

@@ -7556,5 +7556,18 @@
   "twb.c.none": "Aucun contexte pour l’instant",
   "twb.c.clear": "N’utiliser aucun contexte",
   "twb.c.add": "Ajouter un contexte",
-  "twb.c.switchTo": "Changer de contexte : {name}"
+  "twb.c.switchTo": "Changer de contexte : {name}",
+  "twb.h.title": "Hooks",
+  "twb.h.intro": "Les extensions peuvent vérifier, modifier ou refuser une tâche avant son enregistrement (beforeAdd, beforeModify) et s’exécuter au démarrage ou à la fermeture de Trellis. Chaque hook dispose de 50 ms ; un hook lent ou en échec est ignoré et listé ici.",
+  "twb.h.count": "Hooks enregistrés sur cet appareil : {n}",
+  "twb.h.noLog": "Rien de consigné pour l’instant",
+  "twb.h.api": "API des hooks",
+  "twb.h.server": "Les écritures faites sur votre serveur Trellis Sync (REST, MCP, CalDAV) peuvent appeler votre propre URL de hook avant écriture : PUT /v1/hooks/before {url}. Désactivé par défaut.",
+  "twb.h.refused": "refusé",
+  "twb.h.rejected": "Un hook a refusé cette modification : {why}",
+  "twb.h.kSlow": "trop lent, ignoré",
+  "twb.h.kError": "en échec, ignoré",
+  "twb.h.kOff": "désactivé après 3 problèmes",
+  "twb.h.kRejected": "a refusé une modification",
+  "twb.h.kChanged": "a modifié une tâche"
 }

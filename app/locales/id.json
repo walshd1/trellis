@@ -7556,5 +7556,18 @@
   "twb.c.none": "Belum ada konteks",
   "twb.c.clear": "Tanpa konteks",
   "twb.c.add": "Tambah konteks",
-  "twb.c.switchTo": "Ganti konteks: {name}"
+  "twb.c.switchTo": "Ganti konteks: {name}",
+  "twb.h.title": "Hook",
+  "twb.h.intro": "Plugin dapat memeriksa, mengubah, atau menolak tugas sebelum disimpan (beforeAdd, beforeModify) dan berjalan saat Trellis dibuka atau ditutup. Setiap hook punya 50 ms; hook yang lambat atau gagal dilewati dan dicantumkan di sini.",
+  "twb.h.count": "Hook terdaftar di perangkat ini: {n}",
+  "twb.h.noLog": "Belum ada catatan",
+  "twb.h.api": "API hook",
+  "twb.h.server": "Penulisan di server Trellis Sync Anda (REST, MCP, CalDAV) dapat memanggil URL hook sebelum-tulis milik Anda: PUT /v1/hooks/before {url}. Mati secara bawaan.",
+  "twb.h.refused": "ditolak",
+  "twb.h.rejected": "Sebuah hook menolak perubahan ini: {why}",
+  "twb.h.kSlow": "terlalu lambat, dilewati",
+  "twb.h.kError": "gagal, dilewati",
+  "twb.h.kOff": "dimatikan setelah 3 masalah",
+  "twb.h.kRejected": "menolak perubahan",
+  "twb.h.kChanged": "mengubah tugas"
 }

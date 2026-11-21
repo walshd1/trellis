@@ -7556,5 +7556,18 @@
   "twb.c.none": "Henüz bağlam yok",
   "twb.c.clear": "Bağlam kullanma",
   "twb.c.add": "Bağlam ekle",
-  "twb.c.switchTo": "Bağlamı değiştir: {name}"
+  "twb.c.switchTo": "Bağlamı değiştir: {name}",
+  "twb.h.title": "Kancalar",
+  "twb.h.intro": "Eklentiler bir görevi kaydedilmeden önce denetleyebilir, değiştirebilir veya reddedebilir (beforeAdd, beforeModify) ve Trellis açılırken ya da kapanırken çalışabilir. Her kancanın 50 ms'si vardır; yavaş veya hatalı olan atlanır ve burada listelenir.",
+  "twb.h.count": "Bu cihazda kayıtlı kancalar: {n}",
+  "twb.h.noLog": "Henüz kayıt yok",
+  "twb.h.api": "Kanca API'si",
+  "twb.h.server": "Trellis Sync sunucunuzda yapılan yazmalar (REST, MCP, CalDAV) kendi yazma öncesi kanca adresinizi çağırabilir: PUT /v1/hooks/before {url}. Varsayılan olarak kapalı.",
+  "twb.h.refused": "reddedildi",
+  "twb.h.rejected": "Bir kanca bu değişikliği reddetti: {why}",
+  "twb.h.kSlow": "çok yavaş, atlandı",
+  "twb.h.kError": "başarısız, atlandı",
+  "twb.h.kOff": "3 sorundan sonra kapatıldı",
+  "twb.h.kRejected": "bir değişikliği reddetti",
+  "twb.h.kChanged": "bir görevi değiştirdi"
 }

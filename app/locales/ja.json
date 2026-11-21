@@ -7556,5 +7556,18 @@
   "twb.c.none": "コンテキストはまだありません",
   "twb.c.clear": "コンテキストを使わない",
   "twb.c.add": "コンテキストを追加",
-  "twb.c.switchTo": "コンテキストを切り替え: {name}"
+  "twb.c.switchTo": "コンテキストを切り替え: {name}",
+  "twb.h.title": "フック",
+  "twb.h.intro": "プラグインは保存前にタスクを確認・変更・拒否でき（beforeAdd、beforeModify）、Trellis の起動時や終了時にも実行できます。各フックの持ち時間は 50 ms で、遅いものや失敗したものはスキップされ、ここに表示されます。",
+  "twb.h.count": "この端末に登録されたフック: {n}",
+  "twb.h.noLog": "まだ記録はありません",
+  "twb.h.api": "フック API",
+  "twb.h.server": "Trellis Sync サーバーでの書き込み（REST、MCP、CalDAV）は、独自の書き込み前フック URL を呼び出せます: PUT /v1/hooks/before {url}。既定ではオフです。",
+  "twb.h.refused": "拒否",
+  "twb.h.rejected": "フックがこの変更を拒否しました: {why}",
+  "twb.h.kSlow": "遅すぎるためスキップ",
+  "twb.h.kError": "失敗したためスキップ",
+  "twb.h.kOff": "3 回問題が起きたため停止",
+  "twb.h.kRejected": "変更を拒否",
+  "twb.h.kChanged": "タスクを変更"
 }

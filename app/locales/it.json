@@ -7556,5 +7556,18 @@
   "twb.c.none": "Ancora nessun contesto",
   "twb.c.clear": "Nessun contesto",
   "twb.c.add": "Aggiungi contesto",
-  "twb.c.switchTo": "Cambia contesto: {name}"
+  "twb.c.switchTo": "Cambia contesto: {name}",
+  "twb.h.title": "Hook",
+  "twb.h.intro": "I plug-in possono controllare, cambiare o rifiutare un’attività prima del salvataggio (beforeAdd, beforeModify) ed eseguirsi all’avvio o alla chiusura di Trellis. Ogni hook ha 50 ms; uno lento o con errori viene saltato ed elencato qui.",
+  "twb.h.count": "Hook registrati su questo dispositivo: {n}",
+  "twb.h.noLog": "Ancora nulla registrato",
+  "twb.h.api": "API degli hook",
+  "twb.h.server": "Le scritture fatte sul tuo server Trellis Sync (REST, MCP, CalDAV) possono chiamare il tuo URL di hook prima della scrittura: PUT /v1/hooks/before {url}. Disattivato per impostazione predefinita.",
+  "twb.h.refused": "rifiutato",
+  "twb.h.rejected": "Un hook ha rifiutato questa modifica: {why}",
+  "twb.h.kSlow": "troppo lento, saltato",
+  "twb.h.kError": "non riuscito, saltato",
+  "twb.h.kOff": "disattivato dopo 3 problemi",
+  "twb.h.kRejected": "ha rifiutato una modifica",
+  "twb.h.kChanged": "ha cambiato un’attività"
 }

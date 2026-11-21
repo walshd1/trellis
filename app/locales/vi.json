@@ -7556,5 +7556,18 @@
   "twb.c.none": "Chưa có ngữ cảnh nào",
   "twb.c.clear": "Không dùng ngữ cảnh",
   "twb.c.add": "Thêm ngữ cảnh",
-  "twb.c.switchTo": "Chuyển ngữ cảnh: {name}"
+  "twb.c.switchTo": "Chuyển ngữ cảnh: {name}",
+  "twb.h.title": "Hook",
+  "twb.h.intro": "Plugin có thể kiểm tra, thay đổi hoặc từ chối một việc trước khi lưu (beforeAdd, beforeModify) và chạy khi Trellis mở hoặc đóng. Mỗi hook có 50 ms; hook chậm hoặc lỗi sẽ bị bỏ qua và liệt kê ở đây.",
+  "twb.h.count": "Hook đã đăng ký trên thiết bị này: {n}",
+  "twb.h.noLog": "Chưa có gì được ghi lại",
+  "twb.h.api": "API hook",
+  "twb.h.server": "Các lần ghi trên máy chủ Trellis Sync của bạn (REST, MCP, CalDAV) có thể gọi URL hook trước khi ghi của riêng bạn: PUT /v1/hooks/before {url}. Mặc định tắt.",
+  "twb.h.refused": "bị từ chối",
+  "twb.h.rejected": "Một hook đã từ chối thay đổi này: {why}",
+  "twb.h.kSlow": "quá chậm, đã bỏ qua",
+  "twb.h.kError": "lỗi, đã bỏ qua",
+  "twb.h.kOff": "đã tắt sau 3 lần lỗi",
+  "twb.h.kRejected": "đã từ chối một thay đổi",
+  "twb.h.kChanged": "đã thay đổi một việc"
 }

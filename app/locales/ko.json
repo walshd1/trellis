@@ -7556,5 +7556,18 @@
   "twb.c.none": "아직 컨텍스트가 없습니다",
   "twb.c.clear": "컨텍스트 사용 안 함",
   "twb.c.add": "컨텍스트 추가",
-  "twb.c.switchTo": "컨텍스트 전환: {name}"
+  "twb.c.switchTo": "컨텍스트 전환: {name}",
+  "twb.h.title": "훅",
+  "twb.h.intro": "플러그인은 작업을 저장하기 전에 확인·변경·거부할 수 있고(beforeAdd, beforeModify) Trellis가 시작하거나 닫힐 때 실행될 수 있습니다. 훅마다 50ms가 주어지며, 느리거나 실패한 훅은 건너뛰고 여기에 표시됩니다.",
+  "twb.h.count": "이 기기에 등록된 훅: {n}",
+  "twb.h.noLog": "아직 기록이 없습니다",
+  "twb.h.api": "훅 API",
+  "twb.h.server": "Trellis Sync 서버에서의 쓰기(REST, MCP, CalDAV)는 직접 지정한 쓰기 전 훅 URL을 호출할 수 있습니다: PUT /v1/hooks/before {url}. 기본값은 꺼짐입니다.",
+  "twb.h.refused": "거부됨",
+  "twb.h.rejected": "훅이 이 변경을 거부했습니다: {why}",
+  "twb.h.kSlow": "너무 느려서 건너뜀",
+  "twb.h.kError": "실패해서 건너뜀",
+  "twb.h.kOff": "문제 3번 뒤 꺼짐",
+  "twb.h.kRejected": "변경을 거부함",
+  "twb.h.kChanged": "작업을 변경함"
 }

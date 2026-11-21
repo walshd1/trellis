@@ -197,6 +197,51 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     ok(!ws.inSide && ws.back && !ws.member, "a workspace keeps its explicit membership and the context narrows inside it: " + JSON.stringify(ws));
   });
 
+  /* ---------------- item 7: synchronous hooks ---------------- */
+  await T("TWB-40", async ({ p, ev, wait, ok }) => { // in-page beforeAdd / beforeModify: change, reject, budget, strikes, launch / exit
+    const r = await ev(() => {
+      const out = {};
+      const offA = TWH.on("beforeAdd", t => (t.title.startsWith("spam") ? { reject: "no spam" } : { tags: (t.tags || []).concat("checked") }), "guard");
+      const a = createTask({ title: "Real task", status: "next" }); out.added = S.tasks[a.id] && S.tasks[a.id].tags;
+      const b = createTask({ title: "spam offer", status: "next" }); out.spamStored = !!Store.get("tasks", b.id);
+      offA();
+      const offM = TWH.on("beforeModify", (old, t) => (t.priority > 3 && old.priority < 3 ? false : undefined), "no-jumps");
+      updateTask(a.id, { priority: 5 }); out.prioAfterReject = S.tasks[a.id].priority;
+      updateTask(a.id, { priority: 2 }); out.prioAllowed = S.tasks[a.id].priority;
+      offM();
+      return out;
+    });
+    ok(JSON.stringify(r.added) === '["checked"]', "beforeAdd can change a new task before it is stored");
+    ok(r.spamStored === false, "beforeAdd can reject a new task: it is never stored");
+    ok(r.prioAfterReject === 0 && r.prioAllowed === 2, "beforeModify sees the old copy and can refuse a change (the record keeps its old value): " + JSON.stringify(r));
+    ok(await ev(() => /refused this change/.test(document.querySelector("#toasts").textContent)), "a refusal is shown");
+    const slow = await ev(() => {
+      let calls = 0; const busy = ms => { const t = performance.now(); while (performance.now() - t < ms) { /* spin */ } };
+      TWH.on("beforeAdd", t => { calls++; busy(70); return { title: "SLOW WON" }; }, "sluggish");
+      TWH.on("beforeAdd", () => { throw new Error("broken"); }, "thrower");
+      const ids = [1, 2, 3, 4].map(i => createTask({ title: "Budget " + i, status: "next" }).id);
+      return { titles: ids.map(id => S.tasks[id].title), calls, log: TWH.log().map(l => l.name + ":" + l.kind) };
+    });
+    ok(slow.titles.every((x, i) => x === "Budget " + (i + 1)), "a hook over the 50 ms budget is skipped (its change ignored) and a throwing one too");
+    ok(slow.log.includes("sluggish:slow") && slow.log.includes("thrower:error") && slow.log.includes("sluggish:disabled") && slow.calls === 3, "they are logged and switched off after three strikes: " + JSON.stringify(slow));
+    await ev(() => go("settings/integrations")); await wait(250);
+    ok(await ev(() => /sluggish/.test(document.querySelector('[data-sec="twh-hooks"]').textContent)), "Settings → Integrations → Hooks lists the log");
+    const le = await ev(() => { const seen = []; TWH.on("launch", () => seen.push("launch")); TWH.on("exit", () => seen.push("exit")); TWH.fire("launch"); window.dispatchEvent(new Event("pagehide")); return seen; });
+    ok(JSON.stringify(le) === '["launch","exit"]', "launch and exit hooks run");
+  });
+  await T("TWB-41", async ({ p, ev, wait, ok }) => { // a sandboxed plug-in's beforeAdd / beforeModify answers within the budget
+    await ev(() => { localStorage.setItem("trellis-plugins-v1", JSON.stringify({ enabled: true, list: [{ id: "plhook", name: "Gatekeeper", on: true, code: 'trellis.hooks.beforeAdd(function (t) { return /^x/i.test(t.title) ? { reject: "no x" } : { tags: (t.tags || []).concat("plg") }; }); trellis.hooks.beforeModify(function (old, t) { return t.priority === 5 ? false : undefined; }); trellis.hooks.onLaunch(function () { trellis.toast("hooked in"); });' }] })); OrgPlugins.sync(); });
+    await p.waitForFunction(() => TWH.plgHooks.get("plhook") && TWH.plgHooks.get("plhook").size === 3, null, { timeout: 5000 });
+    const ids = await ev(() => ({ a: createTask({ title: "Plug-in checked", status: "next" }).id, b: createTask({ title: "x-rated", status: "next" }).id }));
+    await wait(400);
+    const s = await ev(ids => ({ tags: S.tasks[ids.a].tags, bGone: !!S.tasks[ids.b].deletedAt, log: TWH.log().map(l => l.name + ":" + l.kind) }), ids);
+    ok(JSON.stringify(s.tags) === '["plg"]', "the plug-in's change lands right after the write: " + JSON.stringify(s));
+    ok(s.bGone, "the plug-in's rejection takes the new task back out (to the Trash)");
+    await ev(id => updateTask(id, { priority: 5 }), ids.a); await wait(400);
+    ok(await ev(id => S.tasks[id].priority === 0, ids.a), "a refused change is written back");
+    ok(await ev(() => /hooked in/.test(document.querySelector("#toasts").textContent)), "the plug-in's launch hook ran");
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} test(s) failed:\n  ${fails.join("\n  ")}` : `\n# ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);

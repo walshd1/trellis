@@ -7556,5 +7556,18 @@
   "twb.c.none": "Nog geen contexten",
   "twb.c.clear": "Geen context gebruiken",
   "twb.c.add": "Context toevoegen",
-  "twb.c.switchTo": "Context wisselen: {name}"
+  "twb.c.switchTo": "Context wisselen: {name}",
+  "twb.h.title": "Hooks",
+  "twb.h.intro": "Plug-ins kunnen een taak controleren, wijzigen of weigeren voordat die wordt opgeslagen (beforeAdd, beforeModify) en draaien bij het starten of sluiten van Trellis. Elke hook heeft 50 ms; een trage of falende hook wordt overgeslagen en hier vermeld.",
+  "twb.h.count": "Hooks op dit apparaat: {n}",
+  "twb.h.noLog": "Nog niets gelogd",
+  "twb.h.api": "Hook-API",
+  "twb.h.server": "Schrijfacties op je Trellis Sync-server (REST, MCP, CalDAV) kunnen je eigen before-write-hook-URL aanroepen: PUT /v1/hooks/before {url}. Standaard uit.",
+  "twb.h.refused": "geweigerd",
+  "twb.h.rejected": "Een hook heeft deze wijziging geweigerd: {why}",
+  "twb.h.kSlow": "te traag, overgeslagen",
+  "twb.h.kError": "mislukt, overgeslagen",
+  "twb.h.kOff": "uitgeschakeld na 3 problemen",
+  "twb.h.kRejected": "weigerde een wijziging",
+  "twb.h.kChanged": "wijzigde een taak"
 }

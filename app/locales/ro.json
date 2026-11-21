@@ -7556,5 +7556,18 @@
   "twb.c.none": "Încă nu există contexte",
   "twb.c.clear": "Fără context",
   "twb.c.add": "Adaugă context",
-  "twb.c.switchTo": "Schimbă contextul: {name}"
+  "twb.c.switchTo": "Schimbă contextul: {name}",
+  "twb.h.title": "Hook-uri",
+  "twb.h.intro": "Pluginurile pot verifica, schimba sau refuza o sarcină înainte de salvare (beforeAdd, beforeModify) și pot rula la pornirea sau închiderea Trellis. Fiecare hook are 50 ms; unul lent sau defect este sărit și apare aici.",
+  "twb.h.count": "Hook-uri înregistrate pe acest dispozitiv: {n}",
+  "twb.h.noLog": "Nimic înregistrat încă",
+  "twb.h.api": "API hook-uri",
+  "twb.h.server": "Scrierile de pe serverul tău Trellis Sync (REST, MCP, CalDAV) pot apela propriul tău URL de hook înainte de scriere: PUT /v1/hooks/before {url}. Dezactivat implicit.",
+  "twb.h.refused": "refuzat",
+  "twb.h.rejected": "Un hook a refuzat această modificare: {why}",
+  "twb.h.kSlow": "prea lent, sărit",
+  "twb.h.kError": "eșuat, sărit",
+  "twb.h.kOff": "oprit după 3 probleme",
+  "twb.h.kRejected": "a refuzat o modificare",
+  "twb.h.kChanged": "a schimbat o sarcină"
 }

@@ -9,7 +9,13 @@
  *   - Plug-in download for the app (SP-D15): POST /v1/plugins/fetch fetches a plug-in ZIP / manifest / catalogue index
  *     with the SSRF-safe fetcher (src/fetch-ics.js), for pages that can't reach other hosts.
  * State: DATA_DIR/<ns>/w10i.json; DATA_DIR/_vapid.json (VAPID key pair); DATA_DIR/_w10i.key (action-URL signing key).
- * Routes (full tokens only): /v1/push…, /v1/hooks…, /v1/plugins/fetch. Public: POST /push/action/<token>, POST /hooks/in/<secret>.
+ *   - Before-write hook (Taskwarrior on-add / on-modify, wave B item 7): one optional URL per account, off by default.
+ *     Every server-side write (REST, MCP, CalDAV, capture, e-mail in) POSTs {event: "beforeWrite", changes: [{event:
+ *     "beforeAdd" | "beforeModify", task, old}]} (HMAC-signed like the webhooks) before the write is stored. The answer
+ *     {reject: "why"} refuses the write (HTTP 409 to the caller); {tasks: [{id, …fields}]} changes those tasks (the same
+ *     fields REST may set); anything else, a timeout (1.5 s), a refused address or an error lets the write go on unchanged
+ *     and is logged. The address passes the same SSRF guard as webhooks (checkTarget, SSRF-safe fetch on every call).
+ * Routes (full tokens only): /v1/push…, /v1/hooks…, /v1/hooks/before, /v1/plugins/fetch. Public: POST /push/action/<token>, POST /hooks/in/<secret>.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -31,7 +37,8 @@ const EVENTS = ["task.created", "task.completed", "task.updated", "task.deleted"
 const RETRY_MIN = [1, 5, 30, 120, 720]; // minutes after attempt 1, 2, … (6 attempts in all)
 const isDone = t => t.status === "done" || t.status === "archived";
 const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
-const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: [], index: null, log: [] }, slack: { url: "", digest: false, time: "08:00", lastDigest: null, lastError: null } });
+const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: [], index: null, log: [], before: null }, slack: { url: "", digest: false, time: "08:00", lastDigest: null, lastError: null } });
+const BEFORE_TIMEOUT_MS = 1500; // the before-write hook answers within this or the write goes on unchanged (logged)
 
 function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null }) {
   const nsSet = () => new Set(config.tokenHashes || config.tokens.map(sha256));
@@ -40,6 +47,8 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   // followed. TRELLIS_SYNC_HOOK_ALLOW_HOSTS lists receivers an operator allows on a private network (or over plain http).
   // fetchImpl is a test seam only (the app passes none).
   const safe = createSafeFetch({ allowHosts: config.hookAllowHosts || [], allowEnv: "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", redirect: "manual", timeoutMs: 10000, maxBytes: 256 * 1024, agent: "TrellisSync-Webhooks/1", lookup: lookup || undefined });
+  const safeBefore = createSafeFetch({ allowHosts: config.hookAllowHosts || [], allowEnv: "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", redirect: "manual", timeoutMs: BEFORE_TIMEOUT_MS, maxBytes: 64 * 1024, agent: "TrellisSync-Webhooks/1", lookup: lookup || undefined });
+  const beforeFetch = fetchImpl || safeBefore.fetch;
   fetchImpl = fetchImpl || safe.fetch;
   /** The one error a caller sees for a delivery that didn't get an HTTP answer: a refused (private) address, a host name
    *  that doesn't resolve, a refused connection and a timeout all look the same, so nothing about internal services leaks. */
@@ -310,6 +319,62 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     }
     return { c: await load(ns), secrets };
   }
+  /* ---------- before-write hook ---------- */
+  const beforeCache = new Map(); // ns → the before-hook config (or null), read once per namespace and kept in step on save
+  async function beforeOf(ns) { if (!beforeCache.has(ns)) beforeCache.set(ns, (await load(ns)).hooks.before || null); return beforeCache.get(ns); }
+  const beforeView = b => (b ? { url: b.url, active: b.active !== false, lastAt: b.lastAt || null, lastResult: b.lastResult || null } : null);
+  async function patchBefore(ns, body) {
+    if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
+    const secrets = {};
+    const c = await update(ns, async cc => {
+      if (body.url === null || body.url === "") { cc.hooks.before = null; return; }
+      const prev = cc.hooks.before;
+      const url = body.url ? await checkTarget(body.url, { what: "before-write hook" }) : prev && prev.url;
+      if (!url) throw new HttpError(400, "send the hook's url");
+      let secret = prev ? prev.secret : null;
+      if (!secret || body.rotateSecret) { secret = "whsec_" + crypto.randomBytes(24).toString("base64url"); secrets.before = secret; }
+      cc.hooks.before = { url, secret, active: body.active !== false, lastAt: prev ? prev.lastAt : null, lastResult: prev ? prev.lastResult : null };
+    });
+    beforeCache.set(ns, c.hooks.before || null);
+    return { before: beforeView(c.hooks.before), secrets };
+  }
+  const noteBefore = (ns, result, now) => { const b = beforeCache.get(ns); if (b) { b.lastAt = now.getTime(); b.lastResult = result; } update(ns, cc => { if (cc.hooks.before) { cc.hooks.before.lastAt = now.getTime(); cc.hooks.before.lastResult = result; } }).catch(() => {}); };
+  /** Called by service.mutate inside the write lock. Throws HttpError 409 to reject; may change tasks in s. */
+  const beforeWrite = {
+    wants: async ns => { const b = await beforeOf(ns); return !!(b && b.active !== false && b.url); },
+    async run(ns, s, changes, now) {
+      const b = await beforeOf(ns); if (!b || b.active === false || !b.url) return;
+      const list = changes.slice(0, 50).map(x => ({ event: x.event, task: brief(x.task, s), old: x.old ? brief(x.old, s) : null }));
+      const id = crypto.randomUUID(); const ts = Math.floor(now.getTime() / 1000);
+      const body = JSON.stringify({ id, event: "beforeWrite", createdAt: now.toISOString(), changes: list });
+      const headers = { "Content-Type": "application/json", "User-Agent": "TrellisSync-Webhooks/1", "X-Trellis-Event": "beforeWrite", "X-Trellis-Delivery": id, "X-Trellis-Timestamp": String(ts), "X-Trellis-Signature": sign(b.secret, ts, body) };
+      let answer = null, status = 0;
+      try {
+        const started = Date.now();
+        let timer = null;
+        const r = await Promise.race([beforeFetch(b.url, { method: "POST", headers, body, redirect: "manual" }), new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error("timeout"), { code: "TIMEOUT" })), BEFORE_TIMEOUT_MS); })]).finally(() => clearTimeout(timer));
+        status = r.status;
+        if (Date.now() - started > BEFORE_TIMEOUT_MS) throw Object.assign(new Error("timeout"), { code: "TIMEOUT" });
+        if (r.ok && status !== 204) { const txt = await r.text(); if (txt.trim()) answer = JSON.parse(txt); }
+      } catch (e) {
+        if (logger) logger.warn("before-write hook skipped", { reason: e && e.code === "TIMEOUT" ? "timeout" : isBlocked(e) ? "private address" : "unreachable" });
+        noteBefore(ns, e && e.code === "TIMEOUT" ? "timeout" : "unreachable", now); return;
+      }
+      if (!answer || typeof answer !== "object") { noteBefore(ns, status >= 200 && status < 300 ? "ok" : `HTTP ${status}`, now); return; }
+      if (answer.reject) { noteBefore(ns, "rejected", now); throw new HttpError(409, "rejected by the before-write hook: " + String(answer.reject).slice(0, 200), { error: "rejected by the before-write hook", reason: String(answer.reject).slice(0, 200) }); }
+      if (Array.isArray(answer.tasks)) {
+        const ids = new Set(changes.map(x => x.task && x.task.id));
+        for (const x of answer.tasks.slice(0, 50)) {
+          if (!x || typeof x !== "object" || !ids.has(x.id) || !s.tasks[x.id]) continue;
+          let fields; try { fields = T.cleanTaskFields(x, { allowTitle: true }); } catch (e) { continue; } // only what REST may set
+          Object.assign(s.tasks[x.id], fields, { updatedAt: now.getTime() });
+        }
+        noteBefore(ns, "changed", now); return;
+      }
+      noteBefore(ns, "ok", now);
+    },
+  };
+  service.setBeforeWrite(beforeWrite);
   async function testHook(ns, id, now = clock()) {
     const c = await load(ns); const h = c.hooks.out.find(x => x.id === id);
     if (!h) throw new HttpError(404, "webhook not found");
@@ -417,6 +482,9 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       if (seg.length === 1 && M === "GET") return send(res, 200, hooksView(await load(ns), await incoming()));
       if (seg.length === 1 && (M === "PATCH" || M === "PUT")) { const { c, secrets } = await patchHooks(ns, await readJson(req, config.maxJsonBody)); return send(res, 200, hooksView(c, await incoming(), { secrets })); }
       if (seg[1] === "test" && M === "POST") { const b = await readJson(req, config.maxJsonBody); return send(res, 200, await testHook(ns, b.id)); }
+      if (seg[1] === "before" && seg.length === 2 && M === "GET") return send(res, 200, { before: beforeView(await beforeOf(ns)) });
+      if (seg[1] === "before" && seg.length === 2 && (M === "PUT" || M === "PATCH")) return send(res, 200, await patchBefore(ns, await readJson(req, config.maxJsonBody)));
+      if (seg[1] === "before" && seg.length === 2 && M === "DELETE") return send(res, 200, await patchBefore(ns, { url: null }));
       if (seg[1] === "incoming" && seg.length === 2 && M === "POST") {
         const b = await readJson(req, config.maxJsonBody);
         const { secret, entry } = await store.createSecret(ns, "hookin", { label: b.label || null, prefix: "thin_", max: 10 }).catch(e => { if (e.status === 409) throw new HttpError(409, "at most 10 incoming webhooks"); throw e; });

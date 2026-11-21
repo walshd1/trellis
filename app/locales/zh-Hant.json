@@ -7556,5 +7556,18 @@
   "twb.c.none": "還沒有情境",
   "twb.c.clear": "不使用情境",
   "twb.c.add": "新增情境",
-  "twb.c.switchTo": "切換情境：{name}"
+  "twb.c.switchTo": "切換情境：{name}",
+  "twb.h.title": "掛鉤",
+  "twb.h.intro": "外掛可以在工作儲存前檢查、修改或拒絕它（beforeAdd、beforeModify），並在 Trellis 啟動或關閉時執行。每個掛鉤有 50 毫秒；過慢或出錯的掛鉤會被略過並列在這裡。",
+  "twb.h.count": "此裝置上註冊的掛鉤：{n}",
+  "twb.h.noLog": "尚無記錄",
+  "twb.h.api": "掛鉤 API",
+  "twb.h.server": "在你的 Trellis Sync 伺服器上的寫入（REST、MCP、CalDAV）可以呼叫你自己的寫入前掛鉤 URL：PUT /v1/hooks/before {url}。預設關閉。",
+  "twb.h.refused": "已拒絕",
+  "twb.h.rejected": "某個掛鉤拒絕了此變更：{why}",
+  "twb.h.kSlow": "太慢，已略過",
+  "twb.h.kError": "出錯，已略過",
+  "twb.h.kOff": "出現 3 次問題後已關閉",
+  "twb.h.kRejected": "拒絕了一項變更",
+  "twb.h.kChanged": "修改了一個工作"
 }

@@ -7556,5 +7556,18 @@
   "twb.c.none": "Aún no hay contextos",
   "twb.c.clear": "No usar contexto",
   "twb.c.add": "Añadir contexto",
-  "twb.c.switchTo": "Cambiar contexto: {name}"
+  "twb.c.switchTo": "Cambiar contexto: {name}",
+  "twb.h.title": "Hooks",
+  "twb.h.intro": "Los complementos pueden revisar, cambiar o rechazar una tarea antes de guardarla (beforeAdd, beforeModify) y ejecutarse al abrir o cerrar Trellis. Cada hook tiene 50 ms; uno lento o con errores se omite y aparece aquí.",
+  "twb.h.count": "Hooks registrados en este dispositivo: {n}",
+  "twb.h.noLog": "Aún no hay registros",
+  "twb.h.api": "API de hooks",
+  "twb.h.server": "Las escrituras hechas en tu servidor Trellis Sync (REST, MCP, CalDAV) pueden llamar a tu propia URL de hook previo a la escritura: PUT /v1/hooks/before {url}. Desactivado por defecto.",
+  "twb.h.refused": "rechazado",
+  "twb.h.rejected": "Un hook rechazó este cambio: {why}",
+  "twb.h.kSlow": "demasiado lento, omitido",
+  "twb.h.kError": "falló, omitido",
+  "twb.h.kOff": "desactivado tras 3 problemas",
+  "twb.h.kRejected": "rechazó un cambio",
+  "twb.h.kChanged": "cambió una tarea"
 }

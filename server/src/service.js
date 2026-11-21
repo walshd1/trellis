@@ -115,11 +115,17 @@ function createService(store, config, clock = () => new Date()) {
     }).then(r => Object.assign({}, r.result, { etag: r.etag }, r.delta ? { delta: r.delta } : {})); // delta: {epoch, vector} to continue a delta sync from
   }
 
+  /* Before-write hook (Taskwarrior on-add / on-modify, wave B item 7; src/w10-int.js beforeWrite): when the account has
+     one, every server-side write (REST, MCP, CalDAV, capture, e-mail in, forms) sends its new and changed tasks to the
+     hook URL before it is stored; the answer may change them or reject the write. Off unless configured. */
+  let beforeWrite = null;
   /** Mutate the namespace snapshot with a Trellis operation under the write lock. */
   async function mutate(ns, fn) {
     const r = await store.update(ns, async cur => {
       const s = cur.snapshot;
       if (isEncrypted(s)) throw encryptedError();
+      const hook = beforeWrite ? await beforeWrite.wants(ns) : false;
+      const beforeTasks = hook ? new Map(Object.entries(s.tasks || {}).map(([id, t]) => [id, JSON.stringify(t)])) : null;
       const now = clock();
       const count = () => ["tasks", "projects", "pages"].map(k => (s[k] && typeof s[k] === "object" ? Object.keys(s[k]).length : 0));
       const before = count();
@@ -127,6 +133,11 @@ function createService(store, config, clock = () => new Date()) {
       const cc = content(); const was = cc ? { settings: JSON.parse(JSON.stringify(s.settings || {})), ids: ["tasks", "projects", "pages"].map(k => new Set(Object.keys(s[k] || {}))) } : null;
       const result = await fn(s, now, cur);
       if (result && result.__noWrite) return { write: false, result: result.value };
+      if (beforeTasks) {
+        const changes = [];
+        for (const [id, t] of Object.entries(s.tasks || {})) { const was = beforeTasks.get(id); if (was === JSON.stringify(t)) continue; changes.push({ event: was === undefined ? "beforeAdd" : "beforeModify", task: t, old: was === undefined ? null : JSON.parse(was) }); }
+        if (changes.length) await beforeWrite.run(ns, s, changes, now); // throws to reject (nothing is written); may change s.tasks
+      }
       if (cc) {
         cc.settings(cc.changedSettings(was.settings, s.settings));
         ["tasks", "projects", "pages"].forEach((k, i) => Object.keys(s[k] || {}).forEach(id => { const r = s[k][id]; if (!was.ids[i].has(id) && r && typeof r === "object" && r.createdBy === undefined) r.createdBy = cc.memberId; }));
@@ -209,7 +220,7 @@ function createService(store, config, clock = () => new Date()) {
     return delta.handle(ns, body, opts);
   }
 
-  return { getData, getPlain, putData, mutate, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta, setNsWorkspace: fn => { nsWorkspace = fn || null; } };
+  return { getData, getPlain, putData, mutate, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta, setNsWorkspace: fn => { nsWorkspace = fn || null; }, setBeforeWrite: h => { beforeWrite = h || null; } };
 }
 
 module.exports = { createService, isEncrypted, ENC_FORMAT };

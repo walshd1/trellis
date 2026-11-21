@@ -7556,5 +7556,18 @@
   "twb.c.none": "Noch keine Kontexte",
   "twb.c.clear": "Keinen Kontext verwenden",
   "twb.c.add": "Kontext hinzufügen",
-  "twb.c.switchTo": "Kontext wechseln: {name}"
+  "twb.c.switchTo": "Kontext wechseln: {name}",
+  "twb.h.title": "Hooks",
+  "twb.h.intro": "Plug-ins können eine Aufgabe vor dem Speichern prüfen, ändern oder ablehnen (beforeAdd, beforeModify) und beim Start oder Schließen von Trellis laufen. Jeder Hook hat 50 ms; ein langsamer oder fehlerhafter wird übersprungen und hier aufgeführt.",
+  "twb.h.count": "Auf diesem Gerät registrierte Hooks: {n}",
+  "twb.h.noLog": "Noch nichts protokolliert",
+  "twb.h.api": "Hook-API",
+  "twb.h.server": "Schreibvorgänge auf deinem Trellis-Sync-Server (REST, MCP, CalDAV) können deine eigene Before-Write-Hook-URL aufrufen: PUT /v1/hooks/before {url}. Standardmäßig aus.",
+  "twb.h.refused": "abgelehnt",
+  "twb.h.rejected": "Ein Hook hat diese Änderung abgelehnt: {why}",
+  "twb.h.kSlow": "zu langsam, übersprungen",
+  "twb.h.kError": "fehlgeschlagen, übersprungen",
+  "twb.h.kOff": "nach 3 Problemen abgeschaltet",
+  "twb.h.kRejected": "hat eine Änderung abgelehnt",
+  "twb.h.kChanged": "hat eine Aufgabe geändert"
 }

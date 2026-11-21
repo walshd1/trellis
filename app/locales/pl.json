@@ -7556,5 +7556,18 @@
   "twb.c.none": "Brak kontekstów",
   "twb.c.clear": "Bez kontekstu",
   "twb.c.add": "Dodaj kontekst",
-  "twb.c.switchTo": "Przełącz kontekst: {name}"
+  "twb.c.switchTo": "Przełącz kontekst: {name}",
+  "twb.h.title": "Hooki",
+  "twb.h.intro": "Wtyczki mogą sprawdzić, zmienić lub odrzucić zadanie przed zapisem (beforeAdd, beforeModify) i działać przy uruchomieniu lub zamknięciu Trellis. Każdy hook ma 50 ms; wolny lub błędny jest pomijany i wypisany tutaj.",
+  "twb.h.count": "Hooki zarejestrowane na tym urządzeniu: {n}",
+  "twb.h.noLog": "Na razie brak wpisów",
+  "twb.h.api": "API hooków",
+  "twb.h.server": "Zapisy na twoim serwerze Trellis Sync (REST, MCP, CalDAV) mogą wywołać twój adres hooka przed zapisem: PUT /v1/hooks/before {url}. Domyślnie wyłączone.",
+  "twb.h.refused": "odrzucono",
+  "twb.h.rejected": "Hook odrzucił tę zmianę: {why}",
+  "twb.h.kSlow": "zbyt wolny, pominięty",
+  "twb.h.kError": "błąd, pominięty",
+  "twb.h.kOff": "wyłączony po 3 problemach",
+  "twb.h.kRejected": "odrzucił zmianę",
+  "twb.h.kChanged": "zmienił zadanie"
 }

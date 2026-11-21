@@ -7556,5 +7556,18 @@
   "twb.c.none": "Konteksteja ei vielä ole",
   "twb.c.clear": "Ei kontekstia",
   "twb.c.add": "Lisää konteksti",
-  "twb.c.switchTo": "Vaihda kontekstia: {name}"
+  "twb.c.switchTo": "Vaihda kontekstia: {name}",
+  "twb.h.title": "Koukut",
+  "twb.h.intro": "Laajennukset voivat tarkistaa, muuttaa tai hylätä tehtävän ennen tallennusta (beforeAdd, beforeModify) ja ajaa koodia Trellisin käynnistyessä tai sulkeutuessa. Jokaisella koukulla on 50 ms; hidas tai epäonnistuva ohitetaan ja näytetään tässä.",
+  "twb.h.count": "Tälle laitteelle rekisteröidyt koukut: {n}",
+  "twb.h.noLog": "Ei vielä lokimerkintöjä",
+  "twb.h.api": "Koukku-API",
+  "twb.h.server": "Trellis Sync -palvelimellasi tehtävät kirjoitukset (REST, MCP, CalDAV) voivat kutsua omaa ennen kirjoitusta -koukkuosoitettasi: PUT /v1/hooks/before {url}. Oletuksena pois päältä.",
+  "twb.h.refused": "hylätty",
+  "twb.h.rejected": "Koukku hylkäsi muutoksen: {why}",
+  "twb.h.kSlow": "liian hidas, ohitettu",
+  "twb.h.kError": "epäonnistui, ohitettu",
+  "twb.h.kOff": "poistettu käytöstä 3 ongelman jälkeen",
+  "twb.h.kRejected": "hylkäsi muutoksen",
+  "twb.h.kChanged": "muutti tehtävää"
 }

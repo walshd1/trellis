@@ -7556,5 +7556,18 @@
   "twb.c.none": "Ingen kontekster endnu",
   "twb.c.clear": "Ingen kontekst",
   "twb.c.add": "Tilføj kontekst",
-  "twb.c.switchTo": "Skift kontekst: {name}"
+  "twb.c.switchTo": "Skift kontekst: {name}",
+  "twb.h.title": "Hooks",
+  "twb.h.intro": "Plugins kan tjekke, ændre eller afvise en opgave, før den gemmes (beforeAdd, beforeModify), og køre, når Trellis starter eller lukker. Hver hook har 50 ms; en langsom eller fejlende springes over og vises her.",
+  "twb.h.count": "Hooks registreret på denne enhed: {n}",
+  "twb.h.noLog": "Intet logget endnu",
+  "twb.h.api": "Hook-API",
+  "twb.h.server": "Skrivninger på din Trellis Sync-server (REST, MCP, CalDAV) kan kalde din egen før-skrivning-hook-URL: PUT /v1/hooks/before {url}. Slået fra som standard.",
+  "twb.h.refused": "afvist",
+  "twb.h.rejected": "En hook afviste ændringen: {why}",
+  "twb.h.kSlow": "for langsom, sprunget over",
+  "twb.h.kError": "fejlede, sprunget over",
+  "twb.h.kOff": "slået fra efter 3 problemer",
+  "twb.h.kRejected": "afviste en ændring",
+  "twb.h.kChanged": "ændrede en opgave"
 }

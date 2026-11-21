@@ -7556,5 +7556,18 @@
   "twb.c.none": "Inga kontexter än",
   "twb.c.clear": "Ingen kontext",
   "twb.c.add": "Lägg till kontext",
-  "twb.c.switchTo": "Byt kontext: {name}"
+  "twb.c.switchTo": "Byt kontext: {name}",
+  "twb.h.title": "Hookar",
+  "twb.h.intro": "Tillägg kan kontrollera, ändra eller avvisa en uppgift innan den sparas (beforeAdd, beforeModify) och köras när Trellis startar eller stängs. Varje hook har 50 ms; en långsam eller felande hoppas över och listas här.",
+  "twb.h.count": "Hookar registrerade på den här enheten: {n}",
+  "twb.h.noLog": "Inget loggat än",
+  "twb.h.api": "Hook-API",
+  "twb.h.server": "Skrivningar på din Trellis Sync-server (REST, MCP, CalDAV) kan anropa din egen före-skrivning-hook-URL: PUT /v1/hooks/before {url}. Av som standard.",
+  "twb.h.refused": "avvisad",
+  "twb.h.rejected": "En hook avvisade ändringen: {why}",
+  "twb.h.kSlow": "för långsam, hoppades över",
+  "twb.h.kError": "misslyckades, hoppades över",
+  "twb.h.kOff": "avstängd efter 3 problem",
+  "twb.h.kRejected": "avvisade en ändring",
+  "twb.h.kChanged": "ändrade en uppgift"
 }
