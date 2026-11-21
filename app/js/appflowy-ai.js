@@ -535,8 +535,8 @@ const AFA = (() => {
   function registerProps() {
     if (typeof PROP_TYPES !== "object" || !PROP_TYPES) return false;
     const reg = (id, def) => { try { if (W.AFDB && typeof W.AFDB.registerType === "function") W.AFDB.registerType(id, def); else PROP_TYPES[id] = def; } catch (e) { PROP_TYPES[id] = def; } };
-    if (!PROP_TYPES.aiSummary) reg("aiSummary", fieldType("aiSummary", IT("propSum", "AI summary")));
-    if (!PROP_TYPES.aiTranslate) reg("aiTranslate", fieldType("aiTranslate", IT("propTr", "AI translation")));
+    if (!PROP_TYPES.aiSummary) reg("aiSummary", fieldType("aiSummary", () => IT("propSum", "AI summary")));
+    if (!PROP_TYPES.aiTranslate) reg("aiTranslate", fieldType("aiTranslate", () => IT("propTr", "AI translation")));
     return true;
   }
 

@@ -288,6 +288,15 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   const baseSaveTask = saveTask;
   saveTask = function (t) { try { reconcileTask(t); } catch (e) { console.error(e); } return baseSaveTask(t); }; // eslint-disable-line no-global-assign
   COMPLETE_HOOKS.push(t => { const st = projectStates(t.projectId); if (st) { const s = planeStateOf(t); if (!s || s.group !== "completed") { t.state = P.reconcileState(st, Object.assign({}, t, { state: null })); baseSaveTask(t); } } });
+  /** A Cancelled state closes the item without archiving it (Plane keeps cancelled items in their group): status done with
+   * the cancelled flag (state group "cancelled", js/ui-plane.js compatibleGroups), no completion logged; Archive is separate. */
+  function cancelKeep(id) {
+    const t = S.tasks[id]; if (!t) return; const prev = clone(t);
+    Object.assign(t, { prevStatus: OPEN_STATUS.has(t.status) ? t.status : t.prevStatus || "next", status: "done", cancelled: true, cancelledAt: Date.now(), completedAt: null, archivedAt: null, focused: false });
+    saveTask(t); remindersChanged(t);
+    toast(tx("toast.cancelled"), () => { Object.assign(t, prev); saveTask(t); remindersChanged(t); });
+  }
+  const OPEN_STATUS = new Set(["inbox", "next", "waiting", "someday", "scheduled"]);
   /** Forward mapping: picking a state moves the GTD status. */
   function setTaskState(id, stateId, quiet) {
     const t = S.tasks[id]; const st = t && projectStates(t.projectId); const s = st && st.find(x => x.id === stateId); if (!s) return;
@@ -298,7 +307,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
       if (!isDoneStatus(t)) completeTask(id);
       else { if (t.cancelled) Object.assign(t, { cancelled: false, status: "done", completedAt: Date.now(), archivedAt: null }); saveTask(t); }
     } else if (s.group === "cancelled") {
-      t.state = s.id; if (!t.cancelled) cancelTask(id); else saveTask(t);
+      t.state = s.id; if (!t.cancelled || t.status !== "done") cancelKeep(id); else saveTask(t);
     } else {
       if (isDoneStatus(t)) reopenTask(id);
       const cur = S.tasks[id].status;
@@ -309,7 +318,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     p.states = P.defaultStates(newId); saveProject(p);
     projectTasks(p.id).forEach(t => { const before = t.state; reconcileTask(t); if (t.state !== before) baseSaveTask(t); });
   }
-  Object.assign(P, { setTaskState, enableStates, projectStates, psRefresh: () => psRefresh() }); // js/plane-views.js and js/plane-items.js (state columns, board drags, bulk edit)
+  Object.assign(P, { setTaskState, cancelKeep, enableStates, projectStates, psRefresh: () => psRefresh() }); // js/plane-views.js and js/plane-items.js (state columns, board drags, bulk edit)
 
   /* ---------- 5. project settings (States, Estimates, Automations) ---------- */
   function statesHTML(p) {
@@ -532,7 +541,8 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
       <div class="pl-small muted">${esc(range(c.start, c.end))} · ${esc(scopeName(c))}${c.archivedAt ? " · archived" : ""}</div>${progressBar(ts)}<div class="pl-small">${esc(progressText(ts))}</div></div>`;
   }
   BODY["pl-cycles"] = () => {
-    const T = today(); const live = cycles().filter(c => !c.archivedAt); const arch = cycles().filter(c => c.archivedAt);
+    const T = today(); const featOn = c => !c.projectId || !P.featureOn || P.featureOn(c.projectId, "cycles"); // Cycles switched off in a project: its cycles are hidden here too
+    const live = cycles().filter(c => !c.archivedAt && featOn(c)); const arch = cycles().filter(c => c.archivedAt && featOn(c));
     let h = `<label class="switch pl-roll"><input type="checkbox" data-act-change="pl-rollover" ${S.settings.cycleAutoRollover ? "checked" : ""}><span>${esc(I7s("Move unfinished tasks to the next cycle automatically"))}<span class="sub">${esc(I7s("When a cycle ends, its open tasks go to the next upcoming cycle in the same scope."))}</span></span></label>`;
     if (!cycles().length) return h + emptyHTML("cycle", "No cycles yet", "Create a cycle to time-box a week or two of work, then add tasks to it from their details panel or the cycle page.");
     [["current", "Current"], ["upcoming", "Upcoming"], ["draft", I7s("Drafts")], ["completed", "Completed"]].forEach(([k, l]) => {
@@ -662,7 +672,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   });
   const modStatusChip = m => { const si = P.moduleStatusInfo(m.status); return `<span class="chip pl-mchip" style="--mc:${si.color}"><i class="pl-dot" style="background:${si.color}"></i>${si.label}</span>`; };
   BODY["pl-modules"] = () => {
-    const u = ui(); const who = u.modPerson ? String(u.modPerson).toLowerCase() : ""; const mine = m => !who || String(m.lead || "").toLowerCase() === who || (m.members || []).some(n => n.toLowerCase() === who);
+    const u = ui(); const who = u.modPerson ? String(u.modPerson).toLowerCase() : ""; const mine = m => (!m.projectId || !P.featureOn || P.featureOn(m.projectId, "modules")) && (!who || String(m.lead || "").toLowerCase() === who || (m.members || []).some(n => n.toLowerCase() === who)); // a project with Modules switched off hides its modules here too
     const live = modules().filter(m => !m.archivedAt && mine(m)); const arch = modules().filter(m => m.archivedAt && mine(m));
     const ppl = [...new Set(modules().flatMap(m => [m.lead].concat(m.members || [])).filter(Boolean))].sort();
     let h = `<div class="filters"><span class="seg sm"><button class="${u.modView === "list" ? "on" : ""}" data-act="pl-mod-view" data-v="list">${ic("list", "i mini")} ${esc(I7s("List"))}</button><button class="${u.modView === "gallery" ? "on" : ""}" data-act="pl-mod-view" data-v="gallery">${ic("area", "i mini")} ${esc(I7s("Gallery"))}</button></span>${ppl.length ? `<label class="lbl">${esc(LX("plx.leadOrMember", "Lead or member"))} <select class="ctl sm" data-act-change="pl-mod-person"><option value="">${esc(LX("plx.anyone", "Anyone"))}</option>${ppl.map(n => `<option value="${esc(n)}" ${u.modPerson === n ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>` : ""}</div>`;

@@ -138,11 +138,15 @@ function navCatalog() {
   // Every module-registered route (NAV_EXTRA, any group) lands in Extras.
   NAV_EXTRA.forEach(x => { if (!core[x.route]) core[x.route] = { route: x.route, label: x.label, icon: x.icon, count: x.count, extra: true }; });
   const smart = smartNavKeys().filter(k => core[k]);
-  const extras = NAV_EXTRAS_ORDER.filter(k => core[k]).concat(Object.keys(core).filter(k => core[k].extra && !NAV_EXTRAS_ORDER.includes(k))).filter(k => !smart.includes(k));
-  return { items: core, groups: { top: ["inbox", "focus"], lists: ["next", "waiting", "someday", "reference", "projects"], smart, organize: ["contexts", "calendar", "board", "review"], extras } };
+  // once a project uses workflow states, the work-tracking pages sit in an open "Work" group (not the folded Extras), so
+  // the Notifications badge shows
+  const work = Object.values(S.projects).some(p => p && !p.deletedAt && Array.isArray(p.states) && p.states.length) ? WORK_NAV.filter(k => core[k]) : [];
+  const extras = NAV_EXTRAS_ORDER.filter(k => core[k]).concat(Object.keys(core).filter(k => core[k].extra && !NAV_EXTRAS_ORDER.includes(k))).filter(k => !smart.includes(k) && !work.includes(k));
+  return { items: core, groups: { top: ["inbox", "focus"], lists: ["next", "waiting", "someday", "reference", "projects"], smart, organize: ["contexts", "calendar", "board", "review"], work, extras } };
 }
 /* "Smart lists" sidebar group (open by default): date and collection lists people look for first. Which lists it holds is a
    per-device choice (Settings → Appearance → Sidebar lists); the rest stay in Extras. */
+const WORK_NAV = ["inbox-notifications", "epics", "initiatives", "drafts"];
 const SMART_NAV_ALL = ["today", "tomorrow", "upcoming", "myday", "important", "planned", "all", "anytime", "forecast", "outline"];
 const SMART_NAV_DEFAULT = ["today", "tomorrow", "upcoming", "myday", "important", "planned", "all", "forecast", "outline"];
 const smartNavKeys = () => { const v = lpGet("smartNav", null); return Array.isArray(v) ? SMART_NAV_ALL.filter(k => v.includes(k)) : SMART_NAV_DEFAULT.slice(); };
@@ -180,6 +184,7 @@ function renderSide() {
   const dropCtx = allContexts();
   if (dropCtx.length) h += `<div class="nav-ctx-drops" aria-hidden="true"><div class="area-name">${esc(LX("nav.dropContext", "Drop on a context to add it"))}</div>${dropCtx.map(x => `<div class="nav ctx-drop" data-ctx-drop="${esc(x)}">${ic("at")}<span class="t">@${esc(x)}</span></div>`).join("")}</div>`;
   h += navGroupHTML("organize", L("nav.organize"), navItemsHTML(cat, cat.groups.organize));
+  if (cat.groups.work.length) h += navGroupHTML("work", LX("nav.work", "Work"), navItemsHTML(cat, cat.groups.work));
   h += navGroupHTML("filters", L("nav.filters"), (st.filters || []).slice().sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.name.localeCompare(b.name)).map(f => navBtn("filter-" + f.id, filterLabel(f), f.favorite ? "star" : "filter", safeCount(f.query))).join(""), `<button data-act="new-filter" aria-label="${esc(L("nav.newFilter"))}" title="${esc(L("nav.newFilter"))}">${ic("plus")}</button>`);
   h += navGroupHTML("extras", L("nav.extras"), navItemsHTML(cat, cat.groups.extras));
   h += `<div class="side-foot">${navBtn("settings", L("nav.settings"), "gear", "", false, /^settings/.test(S.route))}</div>`;

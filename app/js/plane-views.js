@@ -97,7 +97,7 @@ const PLV = (() => {
     const st = states(t.projectId);
     if (st) { const s = P.sortStates(st).find(x => x.group === g); if (s) { P.setTaskState(t.id, s.id); return true; } }
     if (g === "completed") { if (!isDoneStatus(t)) completeTask(t.id); return true; }
-    if (g === "cancelled") { if (!t.cancelled) cancelTask(t.id); return true; }
+    if (g === "cancelled") { if (!t.cancelled) P.cancelKeep(t.id); return true; }
     if (isDoneStatus(t)) reopenTask(t.id);
     updateTask(t.id, { status: g === "backlog" ? "someday" : g === "unstarted" ? "inbox" : "next" }); return true;
   }

@@ -1003,7 +1003,7 @@ ${text.slice(0, 6000)}`;
   function sidebarHTML() {
     if (typeof navCatalog !== "function") return "";
     const cat = navCatalog(); const hid = navHidden();
-    const keys = [...cat.groups.top, ...cat.groups.lists, ...(cat.groups.smart || []), ...cat.groups.organize, ...cat.groups.extras].filter(k => cat.items[k] && !cat.items[k].fixed);
+    const keys = [...cat.groups.top, ...cat.groups.lists, ...(cat.groups.smart || []), ...cat.groups.organize, ...(cat.groups.work || []), ...cat.groups.extras].filter(k => cat.items[k] && !cat.items[k].fixed);
     const slot = lpGet("tabSlot", "review");
     const slotKeys = Object.keys(cat.items).filter(k => !["inbox", "focus"].includes(k));
     const slotHTML = `<label class="fl-field">${esc(L("settings.tabSlot"))}<select class="ctl" data-act-change="tab-slot" style="max-width:240px">${slotKeys.map(k => `<option value="${esc(k)}" ${slot === k ? "selected" : ""}>${esc(cat.items[k].label)}</option>`).join("")}</select><span class="sub">${esc(L("settings.tabSlotSub"))}</span></label>`;

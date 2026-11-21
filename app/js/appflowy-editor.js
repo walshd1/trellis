@@ -1816,6 +1816,7 @@
     const txt = textOf(pre); code.innerHTML = highlight(txt, lang) || "<br>"; if (/\n$/.test(txt) && !/\n\n$/.test(txt)) { /* keep a trailing line visible */ code.appendChild(document.createTextNode("")); }
     if (off != null) { const w = document.createTreeWalker(code, NodeFilter.SHOW_TEXT); let n, left = off; while ((n = w.nextNode())) { if (left <= n.length) { const nr = document.createRange(); nr.setStart(n, left); nr.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(nr); break; } left -= n.length; } }
     if (box && lang === "mermaid") { const m = $1(".afe-mermaid", box); if (m) { m.dataset.done = txt; renderMermaid(m, txt); } }
+    if (box && PREVIEWS[lang]) { syncPv(box, lang); runPreviews(box, "edit"); } // registered previews (```dot, …) draw live too
     if (st.last) st.last.html = st.ed.innerHTML;
   }
 
@@ -1831,10 +1832,16 @@
     const rt = t.closest("[data-afe-rt]"); if (rt) { toolbarCmd(st, rt.dataset.afeRt, rt); return; }
     const ok = t.closest(".afe-date-ok"); if (ok && st.menu) { const pop = st.menu.el; const d = $1(".afe-date-in", pop).value, tm = $1(".afe-time-in", pop).value, rem = $1(".afe-date-rem", pop).checked; closeMenu(st); st.ed.focus(); if (st.savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.savedRange); } if (d) insertDate(st, d, tm || (rem ? "09:00" : ""), rem); return; }
   }
+  /** Keep a code block's registered preview box (AFE.registerPreview: Graphviz and others) in step with its language. */
+  function syncPv(box, lang) {
+    let pv = $1(".afe-pv", box);
+    if (pv && pv.dataset.pv !== lang) { pv.remove(); pv = null; }
+    if (!pv && PREVIEWS[lang]) { pv = document.createElement("div"); pv.className = "afe-pv"; pv.dataset.pv = lang; pv.contentEditable = "false"; box.appendChild(pv); }
+  }
   function onUiChange(st, e) {
     const t = e.target;
     if (t.classList.contains("afe-turn")) { const v = t.value; t.value = ""; if (v) { st.ed.focus(); if (st.turnRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.turnRange); } turnInto(st, v); } return; }
-    if (t.classList.contains("afe-code-lang")) { const box = t.closest(".afe-code"); box.dataset.lang = t.value; const code = $1("pre code", box); if (code) code.className = t.value ? "language-" + t.value : ""; let mm = $1(".afe-mermaid", box); if (t.value === "mermaid" && !mm) { mm = document.createElement("div"); mm.className = "afe-mermaid"; mm.contentEditable = "false"; box.appendChild(mm); } else if (t.value !== "mermaid" && mm) mm.remove(); rehighlight(st, $1("pre", box)); afterRender(st); commit(st, true); }
+    if (t.classList.contains("afe-code-lang")) { const box = t.closest(".afe-code"); box.dataset.lang = t.value; const code = $1("pre code", box); if (code) code.className = t.value ? "language-" + t.value : ""; let mm = $1(".afe-mermaid", box); if (t.value === "mermaid" && !mm) { mm = document.createElement("div"); mm.className = "afe-mermaid"; mm.contentEditable = "false"; box.appendChild(mm); } else if (t.value !== "mermaid" && mm) mm.remove(); syncPv(box, t.value); rehighlight(st, $1("pre", box)); afterRender(st); commit(st, true); }
   }
   function onUiKey(st, e) {
     const t = e.target; if (st.ed.contains(t)) return;

@@ -173,20 +173,24 @@ const OM = (() => {
     try { plan.forEach(x => { const p = S.projects[x.src]; const fields = Object.assign({}, x); if (p && p.workspaceId) fields.workspaceId = p.workspaceId; delete fields.id; newRec("prop", fields, x.id); }); } finally { mirroring = false; }
     return plan.length;
   }
-  /** After a local project write: new fields join the library; renamed / recoloured fields update their library property. */
-  W.mirror = () => {
-    if (mirroring) return; migrate(); mirroring = true;
+  /** After a local project write: new fields join the library; renamed / recoloured fields update their library property,
+   * and from there every other project that shares the property (one name per property everywhere). `only` limits the
+   * scan to the projects just written, so an older name in another project never wins over the edit. */
+  W.mirror = only => {
+    if (mirroring) return; migrate(); mirroring = true; const changed = [];
     try {
-      Object.values(S.projects).forEach(p => (p && !p.deletedAt && Array.isArray(p.fields) ? p.fields : []).forEach(f => {
+      Object.values(S.projects).forEach(p => (p && !p.deletedAt && Array.isArray(p.fields) && (!only || only.has(p.id)) ? p.fields : []).forEach(f => {
         const r = live(f.id); if (!r || r.otype !== "prop") return;
         const want = { title: f.name, icon: f.icon || "", ptype: f.type, options: Array.isArray(f.options) ? f.options : r.options || [] };
-        if (JSON.stringify([r.title, r.icon || "", r.ptype, r.options || []]) !== JSON.stringify([want.title, want.icon, want.ptype, want.options])) { Object.assign(r, want); writeRec(r); }
+        if (JSON.stringify([r.title, r.icon || "", r.ptype, r.options || []]) !== JSON.stringify([want.title, want.icon, want.ptype, want.options])) { Object.assign(r, want); writeRec(r); changed.push(r); }
       }));
     } finally { mirroring = false; }
+    changed.forEach(mirrorToProjects);
   };
   Store.on("change", cs => {
     if (!S.ready || !Store.from(cs, "local") || Store.from(cs, "remote", "load", "restore", "migrate", "sandbox")) return;
-    if (cs.ops.some(o => o.coll === "projects" && o.kind === "put")) setTimeout(W.mirror, 0);
+    const ids = new Set(cs.ops.filter(o => o.coll === "projects" && o.kind === "put").map(o => o.id || (o.rec && o.rec.id)));
+    if (ids.size) setTimeout(() => W.mirror(ids.has(undefined) ? null : ids), 0);
   });
   /* createdBy / modifiedBy on local writes of tasks and pages (js/plane-home.js stamps a new task's createdBy the same way) */
   Store.intercept((op, origins) => {
@@ -216,7 +220,7 @@ const OM = (() => {
   const editedBy = t => (typeof TrellisSpaces === "object" && TrellisSpaces.lastEditor(t)) || t.modifiedBy || null;
   AF.registerType("modifiedBy", { label: () => IT("k.modifiedBy", "Last edited by"), icon: "✍", computed: true, group: true, value: t => editedBy(t), text: v => who(v), render: t => esc(who(editedBy(t))) });
   /* a project's property manager offers the library's properties (the same id: values stay where they are) */
-  AF.pmExtras.push(p => { const have = new Set((p.fields || []).map(f => f.id)); const list = props().filter(f => !have.has(f.id) && !(PROP_TYPES[f.type] || {}).computed); return list.length ? `<label class="lbl om-pmlib">${esc(IT("addFromLib", "Add from the library"))} <select class="ctl sm" data-act-change="om-pm-lib" data-v="${esc(p.id)}"><option value=""></option>${list.map(f => `<option value="${esc(f.id)}">${esc(f.name)} · ${esc((PROP_TYPES[f.type] || {}).label ? PROP_TYPES[f.type].label() : f.type)}</option>`).join("")}</select></label>` : ""; });
+  AF.pmExtras.push(p => { const have = new Set((p.fields || []).map(f => f.id)); const list = props().filter(f => !have.has(f.id) && !(PROP_TYPES[f.type] || {}).computed); return list.length ? `<label class="lbl om-pmlib">${esc(IT("addFromLib", "Add from the library"))} <select class="ctl sm" data-act-change="om-pm-lib" data-v="${esc(p.id)}"><option value=""></option>${list.map(f => `<option value="${esc(f.id)}">${esc(f.name)} · ${esc(((l => l && (l.call ? l() : String(l)))((PROP_TYPES[f.type] || {}).label)) || f.type)}</option>`).join("")}</select></label>` : ""; });
   ACT["om-pm-lib"] = el => { const p = S.projects[el.dataset.v]; const f = el.value && prop(el.value); if (!p || !f) return; if (!live(f.id)) propRec(f.id); const fld = { id: f.id, name: f.name, type: f.type, icon: f.icon || "" }; if (f.options && f.options.length) fld.options = JSON.parse(JSON.stringify(f.options)); else if ((PROP_TYPES[f.type] || {}).options) fld.options = []; if (f.format) fld.format = JSON.parse(JSON.stringify(f.format)); p.fields = (p.fields || []).concat([fld]); saveProject(p); AF.openProperties(p.id); };
   const okType = (f, rw) => !f || !Array.isArray(f.objTypes) || !f.objTypes.length || f.objTypes.includes(typeIdOf(rw.rec, rw.coll));
 

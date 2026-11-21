@@ -46,15 +46,34 @@ const DocsPublish = (() => {
     return { md, images };
   }
   const STATUS_L = s => { try { return (STATUS && STATUS[s]) || s; } catch (e) { return s; } };
+  /** What a view shows on screen: its owner's items narrowed by the view's own filter (`filter`) and Plane filters (`pf`,
+   * through ProjectUI.VIEW_FILTERS); archived and deleted items only when the filter asks for them. */
+  function viewTasks(kind, o, view) {
+    let tasks = []; try { tasks = ProjectUI.ownerTasks(kind, o); } catch (e) { tasks = all().filter(t => t.projectId === o.id); }
+    tasks = tasks.filter(t => !t.deletedAt);
+    if (view) {
+      const R = { kind, o, ro: true };
+      try { (ProjectUI.VIEW_FILTERS || []).forEach(f => { tasks = f(R, view, tasks) || tasks; }); } catch (e) { /* the Plane filters are optional */ }
+      if (view.filter) { try { tasks = tasks.filter(ProjectUI.fCompile(view.filter, o.includeNulls).test); } catch (e) { /* invalid filter: as on screen, nothing narrowed */ } }
+    }
+    const wantsArchived = view && /\b(status|archived)\b/i.test(view.filter || "");
+    if (!wantsArchived) tasks = tasks.filter(t => t.status !== "archived");
+    return tasks.slice(0, 5000);
+  }
   function viewDoc(kind, id) {
     const o = kind === "project" ? S.projects[id] : (S.settings.filters || []).find(f => f.id === id); if (!o) return null;
-    let tasks = []; try { tasks = ProjectUI.ownerTasks(kind, o); } catch (e) { tasks = all().filter(t => t.projectId === id); }
-    tasks = tasks.filter(t => !t.deletedAt).slice(0, 5000);
+    let view = null; try { view = ProjectUI.activeView(o) || null; } catch (e) { view = null; }
+    const tasks = viewTasks(kind, o, view);
     const fields = kind === "project" && Array.isArray(o.fields) ? o.fields.slice(0, 20) : [];
     const pv = (t, f) => { try { const d = PROP_TYPES[f.type]; const v = window.AFDB ? AFDB.get(t, f) : (t.cf || {})[f.id]; return d && d.text ? String(d.text(v, f) ?? "") : v == null ? "" : String(v); } catch (e) { return ""; } };
-    const columns = [IT("pub.colTask", "Task"), IT("pub.colStatus", "Status"), IT("pub.colDue", "Due"), IT("pub.colPri", "Priority"), IT("pub.colTags", "Tags")].concat(fields.map(f => f.name || ""));
-    const rows = tasks.map(t => [t.title || "", STATUS_L(t.status), t.due ? String(t.due).slice(0, 16).replace("T", " ") : "", t.priority ? "P" + t.priority : "", (t.tags || []).join(", ")].concat(fields.map(f => pv(t, f))));
-    return { title: o.name || IT("untitled", "Untitled"), doc: { columns, rows } };
+    // State: the workflow state where the project uses states, else the GTD status; Priority: the label the app shows
+    const stateOf = t => { try { const s = planeStateOf(t); if (s) return s.name; } catch (e) { /* no workflow states */ } return t.cancelled ? IT("pub.cancelled", "Cancelled") : STATUS_L(t.status); };
+    const prio = t => { try { return t.priority ? prioLabel(t.priority) : ""; } catch (e) { return ""; } };
+    const people = t => (Array.isArray(t.assignees) && t.assignees.length ? t.assignees : t.assignee ? [t.assignee] : []).map(a => (a && a.name) || String(a || "")).filter(Boolean).join(", ");
+    const showPeople = tasks.some(t => people(t));
+    const columns = [IT("pub.colTask", "Task"), IT("pub.colState", "State"), IT("pub.colPri", "Priority")].concat(showPeople ? [IT("pub.colWho", "Assignees")] : [], [IT("pub.colDue", "Due"), IT("pub.colTags", "Tags")]).concat(fields.map(f => f.name || ""));
+    const rows = tasks.map(t => [t.title || "", stateOf(t), prio(t)].concat(showPeople ? [people(t)] : [], [t.due ? String(t.due).slice(0, 16).replace("T", " ") : "", (t.tags || []).join(", ")]).concat(fields.map(f => pv(t, f))));
+    return { title: (view && view.name && kind === "project" ? (o.name || "") + " · " + view.name : o.name) || IT("untitled", "Untitled"), doc: { columns, rows } };
   }
   function formDoc(pid) {
     const p = S.projects[pid]; if (!p) return null;
@@ -189,14 +208,22 @@ const DocsPublish = (() => {
     openModal(`<h2>${esc(IT("pub.shareWhat", "What do you want to share?"))}</h2><div class="stack afp-menu"><button type="button" class="choice afp-mi" data-act="dxp-open" data-v="view:${esc(kind)}:${esc(id)}">${ic("table")}<b>${esc(IT("pub.shareView", "This view as a read-only table"))}</b></button>${kind === "project" ? `<button type="button" class="choice afp-mi" data-act="dxp-open" data-v="form:${esc(id)}">${ic("form")}<b>${esc(IT("pub.shareForm", "An intake form: answers arrive in the Inbox"))}</b></button>` : ""}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
   };
   /* Settings → Published to the web */
-  SETTINGS_SECTIONS.push({ id: "dxp-pubs", title: () => IT("pub.setTitle", "Published to the web"), html: () => `<p class="muted">${esc(IT("pub.setSub", "Pages, views and forms you published on your Trellis Sync server. Unpublishing stops a link at once."))}</p><div id="dxp-list" class="stack"><button type="button" class="btn sm" data-act="dxp-load">${esc(IT("pub.load", "Show published items"))}</button></div>` });
+  SETTINGS_SECTIONS.push({ id: "dxp-pubs", title: () => IT("pub.setTitle", "Published to the web"), html: () => `<p class="muted">${esc(IT("pub.setSub", "Pages, views and forms you published on your Trellis Sync server. Unpublishing stops a link at once."))}</p><div id="dxp-list" class="stack">${pubs ? pubsHTML() : `<button type="button" class="btn sm" data-act="dxp-load">${esc(IT("pub.load", "Show published items"))}</button>`}</div>` });
   try { SETTINGS_CATEGORY_OF["dxp-pubs"] = "sync"; } catch (e) { /* older settings layout */ }
+  /* The list lives in `pubs` (null: not asked yet), so a re-render of Settings while it loads (the sync status arriving
+     just after Settings opens) keeps the answer: the section draws it from here, and the reply fills the current box. */
+  let pubs = null;
+  const pubsHTML = () => {
+    if (pubs === "loading") return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
+    if (pubs && pubs.error) return `<p class="muted">${esc(pubs.error)}</p>`;
+    const items = pubs || [];
+    return items.length ? items.map(x => `<div class="dxp-row"><span class="dxp-rt"><b>${esc(x.title)}</b><span class="muted">${esc(IT("pub.k_" + x.kind, x.kind))} · ${esc(IT("pub.viewsN", "{count, plural, one {# view} other {# views}}", { count: x.views || 0 }))}${x.expiresAt ? " · " + esc(IT("pub.expOn", "expires {date}", { date: new Date(x.expiresAt).toLocaleDateString() })) : ""}${x.pending ? " · " + esc(IT("pub.pendingN", "{count, plural, one {# answer waiting} other {# answers waiting}}", { count: x.pending })) : ""}</span></span><a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(IT("pub.open", "Open"))}</a><button type="button" class="btn sm" data-act="dxp-un-id" data-v="${esc(x.id)}">${esc(IT("pub.unpublish", "Unpublish"))}</button></div>`).join("") + `<button type="button" class="btn sm" data-act="dxp-pull">${esc(IT("pub.pull", "Fetch form answers"))}</button>` : `<p class="muted">${esc(IT("pub.none", "Nothing is published."))}</p>`;
+  };
   ACT["dxp-load"] = async () => {
-    const box = $1("#dxp-list"); if (!box) return;
-    try {
-      const items = await list();
-      box.innerHTML = items.length ? items.map(x => `<div class="dxp-row"><span class="dxp-rt"><b>${esc(x.title)}</b><span class="muted">${esc(IT("pub.k_" + x.kind, x.kind))} · ${esc(IT("pub.viewsN", "{count, plural, one {# view} other {# views}}", { count: x.views || 0 }))}${x.expiresAt ? " · " + esc(IT("pub.expOn", "expires {date}", { date: new Date(x.expiresAt).toLocaleDateString() })) : ""}${x.pending ? " · " + esc(IT("pub.pendingN", "{count, plural, one {# answer waiting} other {# answers waiting}}", { count: x.pending })) : ""}</span></span><a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(IT("pub.open", "Open"))}</a><button type="button" class="btn sm" data-act="dxp-un-id" data-v="${esc(x.id)}">${esc(IT("pub.unpublish", "Unpublish"))}</button></div>`).join("") + `<button type="button" class="btn sm" data-act="dxp-pull">${esc(IT("pub.pull", "Fetch form answers"))}</button>` : `<p class="muted">${esc(IT("pub.none", "Nothing is published."))}</p>`;
-    } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+    if (pubs === "loading") return;
+    pubs = "loading"; const fill = () => { const box = $1("#dxp-list"); if (box) box.innerHTML = pubsHTML(); }; fill();
+    try { pubs = await list(); } catch (e) { pubs = { error: e.message }; }
+    fill();
   };
   ACT["dxp-un-id"] = async (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = "1"; el.textContent = IT("pub.confirmUn", "Confirm unpublish"); return; } try { await call("DELETE", "/v1/publish/" + c.v); const m = mine(); Object.keys(m).forEach(k => { if (m[k].id === c.v) delete m[k]; }); DX.sl(PKEY, m); } catch (x) { toast(x.message); } ACT["dxp-load"](); };
   ACT["dxp-pull"] = async () => { try { const n = await pullAnswers(); if (!n) toast(IT("pub.noAnswers", "No new form answers.")); } catch (x) { toast(x.message); } };

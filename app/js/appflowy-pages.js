@@ -122,7 +122,11 @@ const AppflowyPages = (() => {
   function duplicate(id) {
     const p = get(id); if (!p) return null;
     const c = create({ title: IT("copyOf", "{title} (copy)", { title: titleOf(p) }), body: p.body, parentId: p.parentId, icon: p.icon, cover: p.cover ? Object.assign({}, p.cover) : null, order: (p.order || 0) + 0.5 });
-    c.full = !!p.full; put(c); return c;
+    c.full = !!p.full;
+    // the object's type, property values and local properties come along (a copy is the same kind of object)
+    const clone = v => JSON.parse(JSON.stringify(v));
+    ["typeId", "cf", "lprops", "desc", "showDesc", "tags", "layout", "featured"].forEach(k => { if (p[k] != null) c[k] = clone(p[k]); });
+    put(c); return c;
   }
   /* Trash retention: pages deleted more than settings.trashDays ago are purged (like tasks). */
   if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(() => {

@@ -44,6 +44,8 @@ const PLW = (() => {
   Store.intercept((op, origins) => {
     if (op.coll !== "tasks" || op.kind !== "put" || !op.rec || !op.touch || origins.some(o => o === "remote" || o === "load" || o === "migrate" || o === "restore")) return;
     const t = op.rec;
+    // the single Person field typed as a list ("Priya, Sam"): several people, as the Assignees cell reads the same text
+    if (typeof t.assignee === "string" && /[,;]/.test(t.assignee)) { const parts = t.assignee.split(/[,;]/).map(x => x.trim()).filter(Boolean); Object.assign(t, assigneeFields(parts.concat(Array.isArray(t.assignees) ? t.assignees.slice(1) : []))); }
     if (Array.isArray(t.assignees) || t.assignee) { const f = assigneeFields(assigneesOf(t)); if (JSON.stringify(f.assignees) !== JSON.stringify(t.assignees || null) || f.assignee !== (t.assignee || "")) Object.assign(t, f); }
     // subscribe: items you create, and items assigned to you
     if (t.subscribed === undefined && !Store.committed("tasks", t.id)) t.subscribed = true;

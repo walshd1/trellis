@@ -759,6 +759,7 @@ if (typeof module !== "undefined") module.exports = IOX;
       toast(IT("saved", "Saved {name}", { name: filename }));
     } catch (e) { toast(IT("notSaved", "The file wasn't saved.")); }
   }
+  W.deliver = deliver; // other parts save files the same way (e.g. js/objects-ui.js: an uploaded file of a Files property)
   // Exports cover every workspace (js/org-extra.js) unless "Only the open workspace" is ticked (per device).
   const wsOnly = () => typeof lpGet === "function" && lpGet("ioExpWsOnly", false) === true && typeof OrgWs !== "undefined" && OrgWs.multi();
   const everyWs = () => (typeof allWorkspacesData === "function" ? allWorkspacesData() : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings });

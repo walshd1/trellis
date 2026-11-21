@@ -169,7 +169,7 @@ const PLI = (() => {
         if (x.assignee) { ensurePerson(x.assignee); Object.assign(f, PLW.assigneeFields([x.assignee])); }
         const t = createTask(f); made.tasks.push(t.id); byKey[x.key] = t.id;
         const tt = S.tasks[t.id]; tt.state = sObj.id; if (x.createdAt) tt.createdAt = x.createdAt; tt.ext = { system: w.kind, ref: x.ref };
-        if (x.group === "completed") { saveTask(tt); completeTask(t.id); } else if (x.group === "cancelled") { Object.assign(tt, { status: "archived", cancelled: true, archivedAt: Date.now() }); saveTask(tt); } else saveTask(tt);
+        if (x.group === "completed") { saveTask(tt); completeTask(t.id); } else if (x.group === "cancelled") { Object.assign(tt, { status: "done", cancelled: true, cancelledAt: Date.now(), archivedAt: null }); saveTask(tt); } else saveTask(tt);
       });
       plan.tasks.forEach(x => { if (x.parent && byKey[x.parent] && byKey[x.key]) relateTasks(byKey[x.parent], byKey[x.key], "subtask"); });
     });

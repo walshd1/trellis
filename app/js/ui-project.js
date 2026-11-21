@@ -1165,7 +1165,7 @@
 
   /* ---------- exports for other modules and tests ---------- */
   window.ProjectUI = { projectsReorder, sectionsReorder, projectSpan, timelineHTML, projProgress, projNextAction, projectViewHTML, listReorder, kanbanMove, bucketOf, ganttApply, ganttRows, span, moveProjectToArea, nestProject, deleteBucket: (kind, oid, vid, bid) => { const o = realOwner(kind, oid); const v = o && o.views.find(x => x.id === vid); const b = v && v.buckets.find(x => x.id === bid); if (b) { deleteBucket({ view: v }, b); saveOwner(kind, o); } }, makeView, fValidate, fCompile, identifierError, deleteFilter, FOCUS_MAX,
-    TCOLS, DEFAULT_COLS, KINDS, cmpBy, manualCmp, popHTML, ctxOf, ownerTasks, realOwner, activeView, cardHTML, kanbanHTML, listViewHTML, VIEW_FILTERS, OWNERS, ensureViews }; // the last line: used by js/appflowy-db.js and js/plane-views.js
+    TCOLS, DEFAULT_COLS, KINDS, cmpBy, manualCmp, popHTML, ctxOf, ownerTasks, realOwner, activeView, cardHTML, kanbanHTML, listViewHTML, VIEW_FILTERS, OWNERS, ensureViews, fCompile }; // the last line: used by js/appflowy-db.js and js/plane-views.js
 
   /* ---------- styles ---------- */
   addStyle(`

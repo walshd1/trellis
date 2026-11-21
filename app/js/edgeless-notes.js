@@ -127,6 +127,8 @@
   R.chips = chips;
   AFTER.push(m => { if (m && (m.kind === "afp-page" || m.kind === "afp-task")) document.querySelectorAll("#viewBody .afp-seg").forEach(chips); });
   document.addEventListener("focusout", ev => { const seg = ev.target && ev.target.closest && ev.target.closest(".afp-seg"); if (seg) setTimeout(() => chips(seg), 0); });
+  // a pasted board link becomes a chip at once (not only when the editor loses focus or the page reopens)
+  document.addEventListener("paste", ev => { const seg = ev.target && ev.target.closest && ev.target.closest(".afp-seg"); if (seg) setTimeout(() => { seg.normalize(); if (chips(seg)) { const ed = seg.querySelector("[contenteditable=true]"); const st2 = ed && window.AFE && AFE.state && AFE.state(ed); if (st2) AFE.commit(st2); } }, 60); }, true); // capture: the editor handles (and stops) the paste itself
   // slash item: link to a frame (or any element) of a board
   function boardTargets() {
     const out = [];
@@ -135,12 +137,19 @@
   }
   if (window.AFE && AFE.registerSlash) AFE.registerSlash({ id: "edg-link", label: () => IT("slashLink", "Link to whiteboard frame"), keywords: "whiteboard edgeless frame canvas board link", icon: "▣", run: est => {
     const ed = est && est.ed; const sel = getSelection(); const range = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+    // the block the slash command was typed in: the slash text is removed after this runs, so the range alone can go stale
+    let blk = range && ed && ed.contains(range.startContainer) ? range.startContainer : null; while (blk && blk.parentNode !== ed) blk = blk.parentNode;
     const ts = boardTargets();
     openModal(`<h2>${E(IT("slashLink", "Link to whiteboard frame"))}</h2><div class="stack">${ts.length ? ts.map((t, i) => `<button type="button" class="choice" data-act="edg-slash-pick" data-v="${i}"><b>${E(t.label)}</b></button>`).join("") : `<p class="muted">${E(IT("noBoardFrames", "No whiteboard has frames yet."))}</p>`}</div><div class="row-btns"><button class="btn" data-act="close-modal">${E(IT("cancel", "Cancel"))}</button></div>`);
     ACT["edg-slash-pick"] = el => {
       const t = ts[+el.dataset.v]; closeModal(); if (!t || !ed) return;
-      ed.focus(); if (range) { const s2 = getSelection(); s2.removeAllRanges(); s2.addRange(range); }
-      document.execCommand("insertText", false, tokenFor(t.p.id, t.e) + " ");
+      ed.focus();
+      let r = range && range.startContainer.isConnected && ed.contains(range.startContainer) ? range : null;
+      if (!r) { const b = blk && blk.isConnected && ed.contains(blk) ? blk : ed.lastElementChild || ed; r = document.createRange(); r.selectNodeContents(b); r.collapse(false); }
+      const s2 = getSelection(); s2.removeAllRanges(); s2.addRange(r);
+      const tok = tokenFor(t.p.id, t.e) + " ";
+      if (!document.execCommand("insertText", false, tok)) { r.insertNode(document.createTextNode(tok)); ed.dispatchEvent(new Event("input", { bubbles: true })); }
+      const st2 = window.AFE && AFE.state && AFE.state(ed); if (st2) AFE.commit(st2); // saved at once, not only on the next keystroke
       setTimeout(() => { const seg = ed.closest(".afp-seg") || ed; chips(seg); }, 30);
     };
   } });
