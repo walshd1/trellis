@@ -2372,7 +2372,7 @@ const { QuickAdd, Filter } = (() => {
     const q = String(query == null ? "" : query); const m = LIMIT_RE.exec(q);
     const strip = re => q.replace(re, " ").replace(/\s+/g, " ").trim();
     if (m && +m[2] !== 0) return { limit: m[2].toLowerCase() === "page" ? "page" : +m[2], query: strip(LIMIT_RE) };
-    if (m) return { limit: 0, query: strip(LIMIT_RE), error: "limit:0 would hide every row, so it is ignored. Use limit:1 or more, or limit:page." };
+    if (m) return { limit: 0, query: strip(LIMIT_RE), error: "limit:0 would hide every row. Use limit:1 or more, or limit:page." };
     const bad = LIMIT_BAD_RE.exec(q.replace(/"[^"]*"?/g, x => " ".repeat(x.length)));
     if (bad) return { limit: null, query: strip(LIMIT_BAD_RE), error: `limit:${bad[2]} is not a number of rows. Use limit:1 or more, or limit:page.` };
     return { limit: null, query: q };

@@ -633,6 +633,7 @@
     const ids = typeof Interact !== "undefined" && Interact.visibleIds ? null : null; // targets come from the open menu
     const m = $1("#ctxMenu"); const tid = (m && m.dataset.id) || S.ui.cmTarget || null;
     const targets = S.sel.size > 1 ? [...S.sel] : [tid || (typeof CM_LAST !== "undefined" ? CM_LAST : null)].filter(Boolean);
+    if (targets.length > 1 && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(targets.length)) { if (typeof Interact !== "undefined" && Interact.closeMenu) Interact.closeMenu(); TW2.confirmBulk(targets.length, () => ACT["form:mg-newproj"]({ name: { value: name } })); return; } // round 3 (bug 2)
     const p = createProject({ name });
     (targets.length ? targets : []).forEach(id => { if (S.tasks[id]) updateTask(id, { projectId: p.id }); });
     if (typeof Interact !== "undefined" && Interact.closeMenu) Interact.closeMenu();

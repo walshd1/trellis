@@ -58,7 +58,7 @@ globalThis.TW2UI = (() => {
   function fieldsAll() {
     const out = []; const gl = TWP.globals(); const gids = new Set(gl.map(f => f.id));
     gl.forEach(f => out.push({ id: f.id, name: f.name, type: f.type, scope: T("global", "Global (every project)") }));
-    Object.values(S.projects).forEach(p => { if (!p || p.deletedAt || !AFDB.fieldsOf) return; AFDB.fieldsOf(p).forEach(f => { if (gids.has(f.id)) return; const have = out.find(x => x.id === f.id); if (have) { if (!have.scope.includes(p.name)) have.scope += ", " + p.name; } else out.push({ id: f.id, name: f.name, type: f.type, scope: p.name || "" }); }); });
+    Object.values(S.projects).forEach(p => { if (!p || p.deletedAt || !AFDB.fieldsOf) return; AFDB.fieldsOf(p).forEach(f => { if (gids.has(f.id) || (TWP.formerGlobal && TWP.formerGlobal(f.id))) return; const have = out.find(x => x.id === f.id); if (have) { if (!have.scope.includes(p.name)) have.scope += ", " + p.name; } else out.push({ id: f.id, name: f.name, type: f.type, scope: p.name || "" }); }); });
     return out;
   }
   function udas() {

@@ -368,24 +368,54 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
      (fillsHere: one generator per series). Idempotent across that person's devices: an occurrence's id is derived from
      (series, anchor date), so two devices filling the same series make the same record, and an occurrence that already
      exists here (open, done or trashed) stops the fill instead of being made again. */
+  /* Round 3 (bug 11): the series never ends because one occurrence went away, and an occurrence that exists is stepped
+     over, not a stop. (a) The carrier trashed: the rule goes to the latest open occurrence left (handOver), so the
+     series continues from there. (b) The next date's occurrence exists (open, done or trashed; e.g. the carrier moved
+     back a day sits on the next date's id): the fill steps past it and goes on. The rule remembers the furthest date it
+     has made (recurrence.twaLast), and dates up to it are never made again, so a purged middle occurrence stays gone
+     (R11-02). Deterministic ids, one generator per space series and read-only spaces are unchanged. */
   const AHEAD_MAX = 10;
-  const occId = (sid, nx) => { const d = String(nx.due || nx.start || nx.reviewAt || nx.planned || "").slice(0, 16).replace(/[^0-9]/g, ""); return d ? (String(sid) + "o" + d).slice(0, 200) : null; };
+  const occDigits = nx => String(nx.due || nx.start || nx.reviewAt || nx.planned || "").slice(0, 16).replace(/[^0-9]/g, "");
+  const occId = (sid, nx) => { const d = occDigits(nx); return d ? (String(sid) + "o" + d).slice(0, 200) : null; };
+  const occKey = nx => { const d = occDigits(nx); return d ? (d + "0000").slice(0, 12) : ""; };
   const fromAnchor = t => { const a = t.due || t.start || t.reviewAt || t.planned; if (!a) return Date.now(); const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(a); return new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 23, m[5] ? +m[5] : 59).getTime(); };
+  const seriesOf = t => (t.recurrence && t.recurrence.series) || t.id;
+  /** (a) A trashed carrier hands its rule to the latest open occurrence of its series that is left. */
+  function handOver() {
+    let n = 0;
+    Object.values(S.tasks).filter(t => t && t.deletedAt && t.recurrence && (t.recurrence.ahead || 0) > 0 && fillsHere(t)).forEach(gone => {
+      const sid = seriesOf(gone);
+      if (Object.values(S.tasks).some(x => live(x) && x.recurrence && seriesOf(x) === sid)) return; // the series still has a carrier
+      const left = Object.values(S.tasks).filter(x => live(x) && isOpen(x) && x.twaSeries === sid && writable(x)).sort((x, y) => (occKey(x) < occKey(y) ? 1 : occKey(x) > occKey(y) ? -1 : 0));
+      if (!left.length) return;
+      const to = left[0]; const last = [gone.recurrence.twaLast || "", occKey(gone)].sort().pop();
+      to.recurrence = Object.assign({}, gone.recurrence, { series: sid, twaLast: last }); delete to.twaSeries; saveTask(to);
+      if (!Store.get("tasks", to.id) || !Store.get("tasks", to.id).recurrence) return; // refused (roleGuard)
+      gone.recurrence = null; gone.twaSeries = sid; saveTask(gone); n++; // restored later, it is a plain occurrence
+    });
+    return n;
+  }
   function fillAhead() {
     let made = 0;
+    handOver();
     const carriers = Object.values(S.tasks).filter(t => live(t) && isOpen(t) && t.recurrence && (t.recurrence.ahead || 0) > 0 && !t.recurrence.paused && fillsHere(t));
     carriers.forEach(car => {
-      let cur = car; const sid = cur.recurrence.series || cur.id;
+      let cur = car, base = car; const sid = cur.recurrence.series || cur.id;
       const want = Math.min(AHEAD_MAX, Math.max(0, Math.floor(+cur.recurrence.ahead) || 0));
       const openCopies = () => Object.values(S.tasks).filter(x => live(x) && isOpen(x) && x.twaSeries === sid).length;
-      while (openCopies() < want && made < 30) {
-        const r = Engine.complete(clone(cur), { now: new Date(), newId, completedAt: new Date(fromAnchor(cur)) });
+      let steps = 0;
+      while (openCopies() < want && made < 30 && steps++ < 60) {
+        const r = Engine.complete(clone(base), { now: new Date(), newId, completedAt: new Date(fromAnchor(base)) });
         if (!r.next) break;
         const nx = r.next; nx.recurrence = Object.assign({}, nx.recurrence, { series: sid }); delete nx.twaSeries;
-        const oid = occId(sid, nx); if (oid) { if (Store.get("tasks", oid)) break; nx.id = oid; }
+        const oid = occId(sid, nx); const k = occKey(nx); const floor = (cur.recurrence && cur.recurrence.twaLast) || "";
+        // (b) a date this series has reached already, or an occurrence that exists: step over it
+        if ((k && floor && k <= floor) || (oid && Store.get("tasks", oid))) { base = nx; continue; }
+        if (oid) nx.id = oid;
+        nx.recurrence.twaLast = k > floor ? k : floor;
         placeInBuckets(nx, "new"); saveTask(nx); if (!Store.get("tasks", nx.id)) break; // refused (roleGuard): stop
         cur.recurrence = null; cur.twaSeries = sid; saveTask(cur);
-        cur = nx; made++;
+        cur = nx; base = nx; made++;
       }
     });
     W.ahead += made; if (made) scheduleRender();

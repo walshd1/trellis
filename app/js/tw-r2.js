@@ -21,7 +21,7 @@
  *     (S.settings.twBulkConfirm = N, off by default; Taskwarrior's rc.bulk is 3). Bulk status, project, tag, context,
  *     date, priority and other bulk-bar changes and Done ask first; Undo stays.
  * API: TW2 = {refuseTag(name), timers(), startTimer(taskId | null, o), stopTimer(id), isActive(taskId), filterCtx(),
- *   isOrphan(task), intervalsOf(task), confirmBulk(n, run), limitRows(), load()}. Tests: test/taskwarrior-r2.smoke.js
+ *   isOrphan(task), intervalsOf(task), confirmBulk(n, run) (round 3: the one bulk gate), needsConfirm(n), limitRows(), load()}. Tests: test/taskwarrior-r2.smoke.js
  *   TW2S-xx, test/taskwarrior-r2.test.js TW2-xx. */
 "use strict";
 globalThis.TW2 = (() => {
@@ -67,12 +67,30 @@ globalThis.TW2 = (() => {
       S.settings.twTimers = timers().filter(y => y.id !== id);
       const t = x.taskId ? S.tasks[x.taskId] : null;
       if (t && !t.deletedAt) { L2.splitByDay(x.since, now, sondMin()).forEach(p => spAddSec(t, p.day, p.sec)); addIv(t, x.since, now, "alongside"); saveTask(t); }
-      else S.settings.twTimeLog = timeLog().concat([{ id: x.id, s: x.since, e: now, note: x.note || "", tags: x.tags || [] }]).slice(-300);
+      // round 3 (bug 7): a task trashed while its timer ran: the entry keeps the task id and names it; restoring the
+      // task gives it the time back (claimLog below)
+      else S.settings.twTimeLog = timeLog().concat([Object.assign({ id: x.id, s: x.since, e: now, note: x.note || (t ? String(t.title || "").slice(0, 200) : ""), tags: x.tags || [] }, t ? { taskId: t.id } : {})]).slice(-300);
       saveSettings();
     });
     if (!o.silent) toast(T("stopped", "Stopped after {d}", { d: SP.fmtHM(Math.round((now - x.since) / 1000)) }));
     scheduleRender(); return x;
   }
+  /* round 3 (bug 7): a restored task takes back the time logged while it was in the Trash */
+  function claimLog(t) {
+    if (!t || t.deletedAt) return 0; const mine = timeLog().filter(x => x.taskId === t.id); if (!mine.length) return 0;
+    asTimer(() => {
+      mine.forEach(x => { L2.splitByDay(x.s, x.e, sondMin()).forEach(p => spAddSec(t, p.day, p.sec)); addIv(t, x.s, x.e, "alongside"); });
+      saveTask(t); S.settings.twTimeLog = timeLog().filter(x => x.taskId !== t.id); saveSettings();
+    });
+    return mine.length;
+  }
+  if (typeof restoreTask === "function") { const r0 = restoreTask; restoreTask = function (id) { const r = r0.apply(this, arguments); try { claimLog(S.tasks[id]); } catch (e) { console.error(e); } return r; }; } // eslint-disable-line no-global-assign
+  Store.on("change", cs => { // other ways back (Undo of the trash, a restored backup): claimed after the write
+    if (Store.from(cs, "remote", "sync", "load")) return;
+    const back = cs.ops.filter(o => o.coll === "tasks" && o.kind === "put" && o.rec && !o.rec.deletedAt).map(o => o.id);
+    if (!back.length || !timeLog().some(x => x.taskId && back.includes(x.taskId))) return;
+    setTimeout(() => back.forEach(id => claimLog(S.tasks[id])), 0);
+  }, Store.PRIO.OBSERVE);
   /* the main timer: an interval for each start / stop, and an extra timer on the same task gives way to it */
   let lastMain = null;
   Store.on("change", cs => {
@@ -100,7 +118,7 @@ globalThis.TW2 = (() => {
   function isOrphan(t) {
     if (!t || !t.cf || typeof t.cf !== "object") return false;
     const known = new Set(TWP.globals().map(f => f.id)); const p = S.projects[t.projectId];
-    if (p && AFDB.fieldsOf) AFDB.fieldsOf(p).forEach(f => known.add(f.id));
+    if (p && AFDB.fieldsOf) AFDB.fieldsOf(p).forEach(f => { if (!(TWP.formerGlobal && TWP.formerGlobal(f.id))) known.add(f.id); }); // round 3 (bug 9): a deleted global property's copy is not a project property
     return Object.keys(t.cf).some(k => !known.has(k) && !(t.cf[k] == null || t.cf[k] === "" || (Array.isArray(t.cf[k]) && !t.cf[k].length)));
   }
   const filterCtx = () => ({ activeIds: timers().map(x => x.taskId).filter(Boolean), isOrphan });
@@ -113,21 +131,26 @@ globalThis.TW2 = (() => {
     const m = /^filter-(.+)$/.exec(r); if (!m) return "";
     const f = (S.settings.filters || []).find(x => x.id === m[1]); return f ? f.query || "" : "";
   }
+  /* round 3 (bug 1): the rows past the limit are taken out of the list, not hidden, so select-all (Ctrl+A, "Select all"),
+     shift-click ranges, j / k, copy and every bulk action see only the rows the limit shows; limit:0 is ignored (the
+     filter reports it) */
   function limitRows() {
     const body = document.getElementById("viewBody"); if (!body) return;
     body.querySelectorAll(".tw2-more").forEach(x => x.remove());
-    const lim = Filter.limitOf(queryOfRoute()).limit; if (lim == null) return;
+    const lim = Filter.limitOf(queryOfRoute()).limit; if (lim == null || lim === 0) return;
     const rows = [...body.querySelectorAll(".row[data-id]")];
-    const per = lim === "page" ? Math.max(5, Math.floor((window.innerHeight - 160) / 40)) : lim;
+    const per = lim === "page" ? Math.max(5, Math.floor((window.innerHeight - 160) / 40)) : Math.max(1, lim);
     const shown = per + (more[S.route] || 0);
-    rows.forEach((el, i) => { el.style.display = i >= shown ? "none" : ""; });
-    if (rows.length > shown) {
-      const b = document.createElement("button"); b.type = "button"; b.className = "btn sm tw2-more"; b.dataset.act = "tw2-more"; b.dataset.n = String(per);
-      b.textContent = T("showMore", "Show more (hidden by limit: {left})", { left: rows.length - shown });
-      rows[shown - 1].after(b);
-    }
+    if (rows.length <= shown) return;
+    const gone = rows.slice(shown); const groups = new Set();
+    gone.forEach(el => { const g = el.closest(".group"); if (g) groups.add(g); el.remove(); });
+    groups.forEach(g => { if (!g.querySelector(".row[data-id]")) g.remove(); });
+    if (S.kb >= shown) S.kb = shown - 1;
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn sm tw2-more"; b.dataset.act = "tw2-more"; b.dataset.n = String(per);
+    b.textContent = T("showMore", "Show more (hidden by limit: {left})", { left: gone.length });
+    rows[shown - 1].after(b);
   }
-  ACT["tw2-more"] = el => { more[S.route] = (more[S.route] || 0) + (+el.dataset.n || 25); limitRows(); };
+  ACT["tw2-more"] = el => { more[S.route] = (more[S.route] || 0) + (+el.dataset.n || 25); renderBody(); };
   AFTER.push(limitRows);
 
   /* ---------------------------------------------------------------- per-report context opt-out (saved filters) */
@@ -145,37 +168,48 @@ globalThis.TW2 = (() => {
   AFTER.push(contextGate);
 
   /* ---------------------------------------------------------------- bulk confirmation */
+  /* Round 3 (bug 2): one gate for every change to several tasks at once. confirmBulk(n, run) is the only place that asks;
+     every multi-task entry point calls it: the whole bulk bar (one capture listener: every action in #bulkbar except the
+     ones that change nothing), the right-click / row menu (js/ui-interact.js runMenu and its New project form, and the
+     Mindwtr New project form, js/mindwtr-gaps.js), dragging several selected rows (js/ui-interact.js drop) and Quick Move
+     on a selection (js/fixes-ui.js). While a confirmed change runs, nested calls do not ask again. */
   const bulkMax = () => { const n = +S.settings.twBulkConfirm; return n > 0 ? Math.floor(n) : 0; };
+  let gateOpen = false;
+  const needsConfirm = n => { const max = bulkMax(); return !!max && n > max && !gateOpen; };
+  const runOpen = run => { const was = gateOpen; gateOpen = true; try { run(); } finally { gateOpen = was; } };
   function confirmBulk(n, run) {
-    const max = bulkMax(); if (!max || n <= max) { run(); return true; }
+    if (!needsConfirm(n)) { run(); return true; }
+    const max = bulkMax();
     openModal(`<form data-form="tw2-bulk" class="stack"><h2>${esc(T("bulkTitle", "Selected tasks: {count}. Change them all?", { count: n }))}</h2><p>${esc(T("bulkBody", "You chose to confirm bulk changes above this number of tasks: {max}. You can undo the change afterwards.", { max }))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(T("bulkGo", "Change all"))}</button></div></form>`);
     pendingBulk = { run };
     return false;
   }
   let pendingBulk = null;
-  ACT["form:tw2-bulk"] = () => { const p = pendingBulk; pendingBulk = null; closeModal(); if (p) p.run(); };
-  const bulkTarget = el => !!el && !!el.closest("#bulkbar") && !el.closest("[data-act=bulk-clear],[data-act=bulk-export],[data-act=trash-bulk-restore],[data-act=trash-bulk-purge]");
+  ACT["form:tw2-bulk"] = () => { const p = pendingBulk; pendingBulk = null; closeModal(); if (p) runOpen(p.run); scheduleRender(); };
+  /* the bulk bar: every action asks, except the ones that change no task */
+  const SAFE = new Set(["bulk-clear", "bulk-export", "trash-bulk-restore", "trash-bulk-purge", "w9u-sel-all", "w9u-select", "pick", "close-modal"]);
+  const bulkTarget = (el, act) => !!el && !!el.closest("#bulkbar") && !!act && !SAFE.has(act);
   window.addEventListener("change", e => {
     const el = e.target && e.target.closest && e.target.closest("[data-act-change]");
-    if (!bulkTarget(el) || !el.value) return;
-    const n = S.sel ? S.sel.size : 0; const max = bulkMax(); if (!max || n <= max) return;
+    if (!el || !bulkTarget(el, el.dataset.actChange) || !el.value) return;
+    const n = S.sel ? S.sel.size : 0; if (!needsConfirm(n)) return;
     e.stopImmediatePropagation(); const v = el.value; const fn = ACT[el.dataset.actChange];
     confirmBulk(n, () => { el.value = v; if (fn) fn(el, e, { id: el.dataset.id, v: el.dataset.v, task: null }); scheduleRender(); });
     el.value = "";
   }, true);
   window.addEventListener("click", e => {
     const el = e.target && e.target.closest && e.target.closest("[data-act]");
-    if (!bulkTarget(el) || el.dataset.act !== "bulk-done") return;
-    const n = S.sel ? S.sel.size : 0; const max = bulkMax(); if (!max || n <= max) return;
+    if (!el || !bulkTarget(el, el.dataset.act) || (el.tagName === "SELECT")) return;
+    const n = S.sel ? S.sel.size : 0; if (!needsConfirm(n)) return;
     e.stopImmediatePropagation(); e.preventDefault(); const fn = ACT[el.dataset.act];
-    confirmBulk(n, () => { if (fn) fn(el, e, {}); });
+    confirmBulk(n, () => { if (fn) fn(el, e, { id: el.dataset.id, v: el.dataset.v, task: null }); });
   }, true);
   ACT["tw2-set"] = el => { const v = Math.max(0, Math.min(1000, Math.floor(+el.value) || 0)); S.settings.twBulkConfirm = el.type === "checkbox" ? (el.checked ? 3 : null) : v || null; saveSettings(); refreshSettings(); };
   SETTINGS_SECTIONS.push({ id: "tw2", title: () => T("setTitle", "Bulk changes"), html: () => {
     const n = bulkMax();
     return `<label class="switch"><input type="checkbox" data-act-change="tw2-set" ${n ? "checked" : ""}><span>${esc(T("bulkSet", "Ask before changing more than this many tasks at once"))}</span></label>
       <label class="lbl">${esc(T("bulkN", "Number of tasks"))}<input class="ctl sm" type="number" min="1" max="1000" data-act-change="tw2-set" value="${n || 3}" ${n ? "" : "disabled"}></label>
-      <div class="sub">${esc(T("bulkSub", "Bulk status, project, tag, date and priority changes and Done ask first when more tasks are selected. Taskwarrior asks above 3."))}</div>`;
+      <div class="sub">${esc(T("bulkSub2", "Every change to more tasks than this asks first: the bulk bar, the right-click menu, dragging a selection and Quick Move. Taskwarrior asks above 3."))}</div>`;
   } });
 
   /* ---------------------------------------------------------------- the drawer: intervals, track alongside */
@@ -210,5 +244,5 @@ globalThis.TW2 = (() => {
   ACT.tw2 = (el, e) => { const u = UI(); if (u) u.act(el, e); else load().then(x => x.act(el, e)); };
   ACT["form:tw2-free"] = (f, e) => { const u = UI(); if (u) u.form(f, e); };
 
-  return Object.assign(H, { refuseTag, timers, timeLog, startTimer, stopTimer, isActive, filterCtx, isOrphan, intervalsOf, confirmBulk, limitRows, load, mainId, holdContext });
+  return Object.assign(H, { refuseTag, timers, timeLog, startTimer, stopTimer, isActive, filterCtx, isOrphan, intervalsOf, confirmBulk, needsConfirm, limitRows, load, mainId, holdContext });
 })();

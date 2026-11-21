@@ -329,8 +329,13 @@
     requestAnimationFrame(() => { if (m.hidden) return; const h2 = m.offsetHeight; m.style.top = Math.max(8, Math.min(parseFloat(m.style.top) || 8, bottom - h2 - 8)) + "px"; });
   }
   function setStatus(t, v) { if (v === "done") completeTask(t.id); else if (isDoneStatus(t) && v !== "archived") { reopenTask(t.id); updateTask(t.id, { status: v }); } else updateTask(t.id, { status: v }); }
+  const CM_SAFE = new Set(["panel", "back", "full-menu", "open", "to-checklist", "dup", "copy-title", "copy-link"]); // change no task
+  const bulkGate = (n, run) => (globalThis.TW2 && TW2.confirmBulk ? TW2.confirmBulk(n, run) : (run(), true)); // round 3 (bug 2): js/tw-r2.js
   function runMenu(cm, v) {
     const ts = targets(); if (!ts.length) return closeMenu();
+    if (ts.length > 1 && !CM_SAFE.has(cm) && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(ts.length)) {
+      const saved = CM.ids.slice(); closeMenu(); bulkGate(saved.length, () => { CM.ids = saved; CM.gated = true; try { runMenu(cm, v); } finally { CM.gated = false; CM.ids = []; } }); return;
+    }
     const ids = ts.map(t => t.id); let keep = false;
     switch (cm) {
       case "panel": CM.panel = v; keep = true; break;
@@ -369,6 +374,7 @@
       default: if (typeof runTaskMenuExtra === "function" && runTaskMenuExtra(cm, v, ids)) { closeMenu(); scheduleRender(); return; } break;
       case "trash": ids.forEach(id => trashTask(id, { silent: true })); ids.forEach(id => S.sel.delete(id)); toast(IT("interact.trashed", "Moved {count} to Trash", { count: ids.length }), () => ids.forEach(restoreTask)); if (S.openId && ids.includes(S.openId)) closeDrawer(); break;
     }
+    if (CM.gated) keep = false; // a confirmed bulk change closes the menu
     if (keep) { drawMenu(); const f = menu.querySelector(cm === "ctx" || cm === "tag" ? `[data-cm="${cm}"][data-v="${CSS.escape ? CSS.escape(v) : v}"]` : "button:not([disabled])"); if (f) f.focus({ preventScroll: true }); }
     else closeMenu();
     if (S.openId && typeof renderDrawer === "function" && S.tasks[S.openId]) renderDrawer();
@@ -377,6 +383,7 @@
   // "New project" inside Move to project (right-click menu, row ⋯ menu, Shift+F10): create it and move the menu's tasks there.
   ACT["form:cm-newproj"] = f => {
     const name = f.name.value.trim(); if (!name) return; const prev = targets().map(t => [t.id, t.projectId || null, t.sectionId || null]);
+    if (prev.length > 1 && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(prev.length)) { const saved = CM.ids.slice(); closeMenu(); bulkGate(saved.length, () => { CM.ids = saved; try { ACT["form:cm-newproj"]({ name: { value: name, blur() {} } }); } finally { CM.ids = []; } }); return; }
     const p = createProject({ name }); prev.forEach(([id]) => updateTask(id, { projectId: p.id }));
     closeMenu(); toast(IT("interact.movedNewProject", "Created {name} and moved {count} there", { name, count: prev.length }), () => { prev.forEach(([id, pid, sid]) => { if (S.tasks[id]) updateTask(id, { projectId: pid, sectionId: sid }); }); if (typeof purgeProject === "function") purgeProject(p.id); });
     scheduleRender();
@@ -597,7 +604,7 @@
   });
   document.addEventListener("drop", e => {
     if (!TD.ids) return; const tg = sideTarget(e.target); const ids = TD.ids; tdClear(); if (!tg) return;
-    e.preventDefault(); tdEnd(); dropTasks(ids, tg.kind, tg.v);
+    e.preventDefault(); tdEnd(); if (ids.length > 1) bulkGate(ids.length, () => dropTasks(ids, tg.kind, tg.v)); else dropTasks(ids, tg.kind, tg.v);
   });
   const tdEnd = () => { TD.ids = null; tdClear(); document.body.classList.remove("task-dragging"); if (TD.mine) { TD.mine = false; S.dragging = false; scheduleRender(); } };
   document.addEventListener("dragend", () => { if (TD.ids || TD.mine || document.body.classList.contains("task-dragging")) tdEnd(); });

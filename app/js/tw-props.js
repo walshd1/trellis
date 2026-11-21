@@ -44,20 +44,27 @@ const TWP = (() => {
   const has = v => !(v == null || v === "" || (Array.isArray(v) && !v.length));
   const optName = (f, id) => ((f.options || []).find(o => o.id === id) || {}).name || "";
   const textOf = (t, f) => { const v = valueOf(t, f); if (!has(v)) return ""; try { return A.textOf(t, f); } catch (e) { return String(v); } };
-  /** Every project carries each global property (the same id), so every project view and filter sees it. */
+  /** Every project carries each global property (the same id), so every project view and filter sees it. The copies are
+   *  marked twpGlobal (round 3). */
+  /* Round 3 (bug 9): a global property deleted from the library (its record trashed) is gone everywhere at once: its
+     project copies stop counting as project properties (formerGlobal, read by +ORPHAN and the Properties report) and
+     ensure() takes them out of the projects. The values stay on the tasks (orphan values, listed by the report and
+     found by +ORPHAN); restoring the property from the Trash brings the copies, and so the values, back. */
+  const formerGlobal = id => { const r = Store.get("pages", id); return !!r && r.otype === "prop" && !!r.deletedAt && !!r.global; };
   function ensure() {
-    if (!S.ready) return 0; const gs = globals(); if (!gs.length) return 0; let n = 0;
+    if (!S.ready) return 0; const gs = globals(); let n = 0;
     Object.values(S.projects).forEach(p => {
-      if (!p || p.deletedAt) return; const fs = Array.isArray(p.fields) ? p.fields : []; const miss = gs.filter(g => !fs.some(f => f.id === g.id));
-      if (!miss.length) return;
-      p.fields = fs.concat(miss.map(g => ({ id: g.id, name: g.name, type: g.type, icon: g.icon || "", options: g.options || [], format: g.format }))); saveProject(p); n++;
+      if (!p || p.deletedAt) return; const fs0 = Array.isArray(p.fields) ? p.fields : [];
+      const fs = fs0.filter(f => !(f && formerGlobal(f.id))); const miss = gs.filter(g => !fs.some(f => f.id === g.id));
+      if (!miss.length && fs.length === fs0.length) return;
+      p.fields = fs.concat(miss.map(g => ({ id: g.id, name: g.name, type: g.type, icon: g.icon || "", options: g.options || [], format: g.format, twpGlobal: true }))); saveProject(p); n++;
     });
     return n;
   }
   let ensureT = null; const ensureSoon = () => { clearTimeout(ensureT); ensureT = setTimeout(ensure, 0); };
   Store.on("change", cs => {
     if (!S.ready || Store.from(cs, "remote", "load", "restore", "sandbox")) return;
-    if (cs.ops.some(o => (o.coll === "projects" && o.kind === "put") || (o.coll === "pages" && o.rec && o.rec.otype === "prop" && o.rec.global))) ensureSoon();
+    if (cs.ops.some(o => (o.coll === "projects" && o.kind === "put") || (o.coll === "pages" && o.rec && o.rec.otype === "prop" && (o.rec.global || o.rec.deletedAt)))) ensureSoon();
     if (cs.ops.some(o => o.coll === "pages" && o.rec && o.rec.otype === "prop")) syncSorts();
   });
   whenReady(() => { ensureSoon(); syncSorts(); });
@@ -200,5 +207,5 @@ const TWP = (() => {
   });
   addStyle(`.twp-ind{font-weight:600;font-variant-numeric:tabular-nums}.twp-row{border-bottom:1px solid var(--line);padding:6px 0}.twp-edit,.twp-opts,.twp-new{flex-wrap:wrap;gap:8px}
   .twp-opt{display:inline-flex;align-items:center;gap:4px;font-size:12.5px}.twp-opt input[type=color]{width:22px;height:22px;padding:0;border:0;background:none}`);
-  return { globals, valueOf, textOf, define, update, ensure, parseFor };
+  return { globals, valueOf, textOf, define, update, ensure, parseFor, formerGlobal };
 })();
