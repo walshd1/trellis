@@ -1,9 +1,10 @@
 /* Round-3 AFFiNE audit fixes (docs/benchmarks/FULL-AFFINE.md, "Round-3 fixes"), ids R3F-xx. Real mouse and keyboard.
    R3F-04 (B4) Ctrl+End inside a synced embed edited in place stays in the embed: the text typed next goes to the source page,
           never into the host page.
+   R3F-05 (B5) "Export as PNG" draws a picture below the line above it, not 12 px over it.
    Each failed before its fix. Run: node test/r3-affine.smoke.js   (ONLY=R3F-04 runs one) */
 "use strict";
-const { harness, newPage, body } = require("./docs-lib");
+const { harness, newPage, body, PNG } = require("./docs-lib");
 const H = harness("r3-affine.smoke.js");
 const { T } = H;
 async function wordBox(p, word, scope) {
@@ -25,6 +26,17 @@ H.run(async () => {
     ok(!/CTRLEND/.test(hb) && /!\[\[Recipe\]\]/.test(hb), "the host page is untouched: " + JSON.stringify(hb));
     await p.keyboard.press("Control+Home"); await p.keyboard.type("TOP ", { delay: 12 }); await wait(900);
     ok(/^TOP Flour/.test(await body(p, src)) && !/TOP/.test(await body(p, host)), "Ctrl+Home stays in the embed too");
+  });
+
+  /* R3F-05 */
+  await T("R3F-05", async ({ p, ev, ok }) => {
+    const pid = await newPage(p, "Picture page", "- one\n- two\n\n![chart](data:image/png;base64," + PNG + ")\n\nAfter the picture");
+    const r = await ev(pid => DXR.exportPng(pid).then(() => DXR.lastPngOps), pid);
+    const img = r.find(o => o.img); const two = r.filter(o => o.t && /two/.test(o.t)).pop();
+    ok(img && two, "the export drew the list and the picture: " + JSON.stringify(r.map(o => o.t || (o.img ? "IMG" : ""))));
+    ok(img.y >= two.y + two.lh, "the picture starts below the line above it (picture top " + img.y + ", line bottom " + (two.y + two.lh) + ")");
+    const after = r.find(o => o.t && /After the picture/.test(o.t));
+    ok(after && after.y >= img.y + img.h, "the next line starts below the picture");
   });
 
 });

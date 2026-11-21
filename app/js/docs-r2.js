@@ -183,7 +183,7 @@ const DocsR2 = (() => {
       else if (tg === "PRE" || el.classList.contains("afe-code")) { const pre = el.tagName === "PRE" ? el : el.querySelector("pre"); const y0 = y; y += 6; text((pre || el).textContent.replace(/\n$/, ""), 14, { mono: true, indent: 12 }); ops.push({ box: true, x: PAD, y: y0 - 6, h: y - y0 + 4 }); y += 6; }
       else if (tg === "HR") { ops.push({ hr: true, y: y + 4 }); y += 18; }
       else {
-        for (const img of el.querySelectorAll("img")) { const im = await loadImg(img.src); if (im && im.width) { const w = Math.min(W0 - 2 * PAD, im.width), h = Math.round(im.height * w / im.width); ops.push({ img: im, x: PAD, y: y - 12, w, h }); y += h + 8; } }
+        for (const img of el.querySelectorAll("img")) { const im = await loadImg(img.src); if (im && im.width) { const w = Math.min(W0 - 2 * PAD, im.width), h = Math.round(im.height * w / im.width); ops.push({ img: im, x: PAD, y: y + 4, w, h }); y += h + 12; } } // y is the top of the next line: the picture starts below the line above (was y - 12, over it: round-3 audit fix, FULL-AFFINE B5)
         if (t) { text(t, 16); y += 4; }
       }
     }
@@ -199,7 +199,9 @@ const DocsR2 = (() => {
     });
     const blob = await new Promise(res => cv.toBlob(res, "image/png")); if (!blob) return null;
     const bytes = new Uint8Array(await blob.arrayBuffer()); DX.deliver(DX.safeName(DX.titleOf(p)) + ".png", bytes, "image/png");
-    W.lastPng = { w: cv.width, h: cv.height, size: bytes.length }; return W.lastPng;
+    W.lastPng = { w: cv.width, h: cv.height, size: bytes.length };
+    W.lastPngOps = ops.map(o => (o.img ? { img: true, y: o.y, h: o.h } : o.t != null ? { t: o.t, y: o.y, lh: Math.round(o.px * 1.45) } : { y: o.y })); // tests: where each piece was drawn
+    return W.lastPng;
   }
   W.exportPng = exportPng;
 
