@@ -71,6 +71,8 @@ test("TW3-05 and / or are operators in any case in the filter dialects; a dangli
   assert.strictEqual(hits("priority = 1 OR priority = 2"), "bc");
   for (const q of ["#weekend and", "and #weekend", "#weekend or", "#weekend xor", "xor #weekend", "#weekend & ", "#weekend | ", "priority = 1 or", "priority = 1 and", "#weekend and or #errand"]) assert.ok(/ERR/.test(hits(q)), "dangling operator is an error: " + q + " -> " + hits(q));
   assert.strictEqual(hits("title = salt and pepper"), "", "and inside a value stays a word when no condition follows");
+  for (const q of ["title = do not disturb", "title = buy milk in store", "title = i like it", "title = pay rent or not"]) assert.ok(!/ERR/.test(hits(q)), "a value with not / in / like / or stays one value: " + q + " -> " + hits(q));
+  assert.strictEqual(hits("title = pay rent or title = paint"), "ab", "or between two conditions");
 });
 
 /* ======================= bug 4: xor only as an operator in a filter ======================= */

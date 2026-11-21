@@ -1721,7 +1721,8 @@ const { QuickAdd, Filter } = (() => {
     const isTermTok = k => { const tk = toks[k]; return !!tk && tk.t === "word" && isTermWord(tk.v) && !(toks[k + 1] && toks[k + 1].t === "op"); };
     /* a condition starts at token k: "(", "!", not, a Taskwarrior / Mindwtr term, or a field followed by an operator */
     const condAt = k => { const tk = toks[k], nx = toks[k + 1]; if (!tk) return false; if (tk.t === "(" || (tk.t === "bad" && tk.v === "!")) return true; if (tk.t !== "word") return false;
-      if (/^not$/i.test(tk.v) || isTermTok(k)) return true; return !!nx && (nx.t === "op" || (nx.t === "word" && /^(like|in|not)$/i.test(nx.v))); };
+      if (/^not$/i.test(tk.v)) return condAt(k + 1); if (isTermTok(k)) return true;
+      const known = !!(VK_ALIAS[tk.v.toLowerCase()] || VK_ALIAS[tk.v]); return known && !!nx && (nx.t === "op" || (nx.t === "word" && /^(like|in|not)$/i.test(nx.v))); };
     const parseOr = () => { let n = parseAnd(); while (isOr(peek())) { const x = isXor(peek()); i++; const l = n, r = parseAnd(); n = x ? t => l(t) !== r(t) : t => l(t) || r(t); } return n; };
     const parseAnd = () => { let n = parseUnary(); while (peek() && (isAnd(peek()) || (!isOr(peek()) && condAt(i)))) { if (isAnd(peek())) i++; const l = n, r = parseUnary(); n = t => l(t) && r(t); } return n; };
     const parseUnary = () => {
