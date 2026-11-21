@@ -512,7 +512,9 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
 - **Fields** (`CF.FIELDS`): tasks `steps`, `reminders`, `attachments`, `comments`, `links` (id arrays), `relations`, `tags`,
   `contexts` (sets), `activity` (log), `notes` (text); projects `sections`, `views`, `bookmarks`, `comments`, `links`,
   `attachments`, `fields`, `states` (id arrays), `tags`, `contexts` (sets), `notes` (text); pages `attachments` (id
-  array), `body` (text), `edgeless` (id array: whiteboard elements, item cap 2,000; see "Edgeless whiteboards"). Not covered (still one value each): object maps such as `firedKeys`, `calEvents`, `buckets`,
+  array), `body` (text), `edgeless` (id array: whiteboard elements, item cap 2,000; see "Edgeless whiteboards"); since the
+  object-model wave tasks and pages `cf` (map: property values, see "Object model"), `lprops` (set), and pages `props`
+  (set), `options`, `views` (id arrays), `hist`, `comments` (id arrays), `members` (set). Not covered (still one value each): other object maps such as `firedKeys`, `calEvents`, `buckets`,
   `pos`, `tsd`; settings (they keep settingsMeta).
 - **Identity.** Id arrays: `item.id` (an id that is not `[A-Za-z0-9_-]{1,40}` or is a prototype key is keyed by its hash
   `x…`). Sets: a hash of the value (`v…`; objects by their sorted-key JSON), so the same tag added on two devices is one
@@ -1568,3 +1570,76 @@ io, org (all classic scripts, one global each: `DX`/`DocsCore`, `DXH`, `DXP`, `D
 - **CSP**: frame-src lists exactly the embed player hosts (app/index.html and server/src/security.js `EMBED_FRAMES`).
 - Tests: test/docs-history|docs-publish|docs-comments|docs-embeds|docs-editor|docs-ai|docs-io|docs-org.smoke.js (DXH, DXP, DXC,
   DXE, DXK, DXA, DXI, DXO), shared harness test/docs-lib.js; server/test/publish.test.js (PUB-S01…S07).
+## Object model (lib/objmodel.js ObjModel, js/objects.js OM, js/objects-ui|views|graph|dates.js OMUI; prefix om, strings om.*)
+Clean-room from the Anytype audit's gap list (docs/benchmarks/FULL-ANYTYPE.md; Anytype is source-available: behaviour only).
+One system on the records Trellis already has; no parallel store.
+- **Objects** are pages (pages collection, `otype` absent), queries and collections (pages with `otype: "set" | "collection"`),
+  tasks and projects. Every object has a type: `page.typeId` / `task.typeId`; absent = the built-in of its kind (Page, Task,
+  Query, Collection; projects are the built-in Project). `OM.typeIdOf(rec, coll)` resolves it (a typeId whose type is gone
+  falls back to the built-in). Plane work-item types (`project.itemTypes`, js/plane-types.js) and `"epic"` are task types of
+  the same system, scoped to their project: `OM.types()` lists them, they have type pages, and their settings stay in
+  `project.itemTypes` (name, icon, `fields` = the type's properties), so Plane features and older clients read them as before.
+- **Type records** (pages collection): `{id, otype: "type", title, plural, icon, layout, props: [propIds] (set), tplId,
+  views (id array), viewId, builtin?: key, workspaceId?}`. Layouts (`ObjModel.LAYOUTS`): basic, profile (round icon, centred
+  title), task (objects are tasks), note (no title), set, collection, bookmark (Source and Description properties).
+  Built-ins (`ObjModel.BUILTIN`: page, note, task, bookmark, human, set, collection, project) are virtual until changed; the
+  record of a changed built-in has the deterministic id `"ot-<key>"` (+ `"-<workspace>"` outside the default workspace), so two
+  devices changing it at once write one record. Deleting a type is a tombstone; its objects fall back to Page / Task (their
+  typeId is cleared) or go to the Trash (`OM.removeType(id, {trashObjects})`).
+- **Property library**: `{id, otype: "prop", title, ptype, icon, options (id array), format, relation, objTypes: [typeIds],
+  src?: project id}`. `ptype` is a js/appflowy-db.js `PROP_TYPES` key (one format registry): text, number, date, select,
+  multi, object (links to any objects, `objTypes` limits the types), files, checkbox, url, email (mailto), phone (tel),
+  createdBy / modifiedBy (computed), created / modified, and the project formats (date range, checklist, person, relation,
+  rollup, AI). Built-in library properties `sp-source`, `sp-desc`, `sp-email`, `sp-phone` are virtual until used.
+  `OM.asField(rec)` gives the project-field shape, so every `PROP_TYPES` renderer applies to pages and tasks alike.
+- **Values**: `record.cf = {propId: value}` on tasks and pages (the store task custom fields already used), merged per property
+  (lib/crdt-fields.js kind `"map"`: item entries `"cf.<propId>"` with evidence, tombstones, order clock, digest; a copy without
+  `cf` is an empty map). `record.lprops` = properties added to one object only. `OM.propsOf(rec, coll)` = the type's
+  properties, then lprops, then any other library property the record holds a value for. `OM.setVal(coll, id, propId, v)`
+  (empty clears), `OM.val(row, key)` → `{value, format}` for keys title, type, kind, created, modified, createdBy, modifiedBy,
+  due, done, tags and `"cf:<propId>"`. Store interceptor: local task and page writes stamp `modifiedBy` (and a new page's
+  `createdBy`) = `settings.myName` or `"me"` (tasks already stamped `createdBy`, js/plane-home.js).
+- **Migration** (`OM.migrate()`, idempotent, after start and after every local project write): each `project.fields` entry gets
+  a library property with the **same id** (`ObjModel.migratePlan`), so every `task.cf[fieldId]` value stays valid and nothing is
+  rewritten; name, icon, type and options are mirrored both ways between the library record and the project fields sharing its
+  id. New records are ordinary local writes (stamped clocks, delta sync), so two devices migrating at once write the same ids
+  and merge per field.
+- **Change type** (`OM.changeType(coll, id, typeId)`): within a kind it sets typeId; between page and task kinds the record moves
+  collection **under the same id** (old one deleted with a tombstone: `W9P.remove` / `purgeTask`), keeping title, text (body ↔
+  notes), icon, cf, lprops, createdAt, createdBy, so links, collections and relations keep working. Queries / collections
+  change only among list types; projects do not change type.
+- **Queries** (`otype: "set"`, route `set-<id>`): `query = {types: [typeIds], conds: [{key, op, v}], any?: bool}` evaluated
+  live by `ObjModel.query` over `OM.objects()` (pages without the Templates / daily / slip-box containers and templates,
+  queries, collections, tasks, projects). Operators per format: `ObjModel.OPS`. Views (`views` on the query, collection or
+  type record; the library's in localStorage `om-lib-v1`, Plane / Project types' in `om-tv-<id>`): `{id, kind: grid | list |
+  gallery | kanban | calendar | timeline | graph, title, cols, cardProps, conds, sorts: [{key, dir}], group, date, start, end,
+  tplId}`. Collections (js/docs-org.js) show their members in the same views (List / Grid / Views switch).
+- **Templates**: template pages (children of the Templates page, js/wave11-notes.js) carry `tplType` (the type they belong
+  to); a type's `tplId` is its default; a view's `tplId` overrides it for objects made in that view; "Use as template" copies
+  any object (body / notes, icon, cf) into its type's templates. `OM.createObject(typeId, {title, tplId, open})`.
+- **Dates** (route `date-<YYYY-MM-DD>`, js/objects-dates.js): `ObjModel.dayIndex` lists objects created, edited (updatedAt,
+  task activity, page versions), due or dated (task dates, date properties) and mentioned (`@date(…)`, `@remind(…)`,
+  `[[date:…]]`) that day. The date chip editor (js/appflowy-editor.js) has "Open this date".
+- **Graph**: js/zettel.js mode `"all"` (route `graph`) takes nodes, edges and its settings bar from `ZK.objGraph(u)` /
+  `ZK.objGraphBar(u)` (js/objects-graph.js); `S.ui.omG` = {titles, icons, rels, files, cluster, orphans, kinds, hideTypes, q,
+  center, depth, only (an owner key: a view's rows)}. Relation edges (object / relation properties, task relations,
+  collection membership, task → project) are dashed; cluster by type adds hidden hub nodes.
+- **Widgets** (one system with js/plane-home.js): object widgets are entries of `settings.homeWidgets` `{id: "ow…", on, ref,
+  style: link | list | compact | tree, side}` (ref: an object id, `"type:<id>"`, `"recent"`, `"favs"`); plane-home resolves
+  them through `PLH.kinds` and keeps their fields when it saves, so they show on Home and in the sidebar group "Objects"
+  (js/objects.js) and reorder in one list. Homepage: `settings.homeRoute` may be any object's route ("Set as homepage").
+- **Page layout fields**: `page.layout` (own layout), `page.width` (480–1600 px), `page.align` (`center` | `right`).
+- **Hooks added**: `AFDB.pmExtras` [project → html] in a project's property manager (js/objects.js: "Add from the library",
+  which adds the library property to the project's fields under its own id); `AFP.headExtras` [(record, coll) → html] under the title of pages and task pages; `AFP.iconHTML`,
+  `AFP.coverCSS`; `PLH.kinds`, `PLH.layout`, `PLH.saveLayout`, `PLH.wdef`; `ZK.objGraph` / `ZK.objGraphBar`; DXO.resolve routes
+  `set-` / `type-` records.
+- **Lazy loading**: js/objects.js (model, routes, panel container, sidebar widgets, PROP_TYPES formats, palette and slash
+  commands) loads at start; `OM.ui()` loads js/objects-ui.js then js/objects-views.js, -dates.js, -graph.js on first use
+  (route bodies show "Loading…" until then). The builds copy every js/ file, so the PWA service worker precaches them.
+- **Compatibility**: snapshot format unchanged. Older clients hide otype records from page lists, tree, search and the server's
+  page API (as for collections), keep `typeId`, `cf`, `lprops` as plain fields, and show project fields as before (the
+  library reuses their ids). An older client's edit makes the copy's clocks stale, so `cf` merges by the whole-record rule there;
+  the next new-client edit describes the map again. A task whose typeId is a library type is untyped for older Plane code.
+- Tests: test/objmodel.test.js (OMU-01…05), test/crdt-fields.test.js OMC-01 (per-property merge, old-format devices), OMC-02
+  (type / property records and type changes across devices), test/objects.smoke.js OBJ-01…10 (OBJ-10: two devices on the sync
+  server).
