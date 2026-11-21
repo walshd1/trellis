@@ -32,6 +32,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { HttpError } = require("./trellis");
 const { atomicWrite } = require("./store");
+const { createGrave } = require("./space-grave");
 
 let DL = null, SM = null;
 try { DL = require("../vendor/sync-delta.js"); SM = require("../vendor/sync-merge.js"); } catch { DL = null; SM = null; }
@@ -51,6 +52,9 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     try { const o = JSON.parse(await fsp.readFile(file(ns), "utf8")); return isObj(o) && o.v === 1 ? o : null; } catch (e) { if (e.code !== "ENOENT" && logger) logger.warn("delta log unreadable", { err: String(e.message).slice(0, 200) }); return null; }
   }
   const writeLog = (ns, log) => atomicWrite(file(ns), JSON.stringify(log));
+  /* a plain shared space's memory of what it let go of (src/space-grave.js; merge.grave(ns): the namespace is a space's) */
+  const grave = createGrave({ store, clock, logger });
+  const spaceNs = ns => !!(merge && merge.grave && merge.grave(ns));
   /* Node keys (red team R6-01): a device sends a random secret of its own with its delta requests (`key`) and its snapshot
      exchange (`?dk=`); the log keeps its SHA-256 per node id (keys: {node: {h, at}}), bound on first use by a write-capable
      token, and from then on only a request with that key may push as the node, acknowledge for it, or make it known again.
@@ -294,6 +298,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const st = set === b.set ? {} : settingsChanges(JSON.parse(b.set), snap);
       if (r.ops.length || Object.keys(st).length) append(log, srvEntry(log, r.ops, st, now));
     }
+    if (spaceNs(ns)) await grave.note(ns, b.recs, out.deltaLog ? out.deltaRecs : changedOf(b.recs, recs), snap); // what a shared space let go of
     if (out.deltaAck) for (const [node, seq] of Object.entries(out.deltaAck)) claim(log, node, seq, out.deltaKey, now);
     fitNodes(log, now);
     if (out.legacyUpload) log.legacyAt = now; // an older client's snapshot: devices without vectors hold collection back
@@ -302,6 +307,8 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     remember(ns, etag, recs, set);
     return { epoch: log.epoch, vector: claimVector(log, out.deltaAck) };
   }
+  /** The records whose JSON differs between two maps ("coll/id" → JSON), with their JSON in the second (undefined: gone). */
+  function changedOf(a, b) { const m = new Map(); for (const [k, j] of b) if (a.get(k) !== j) m.set(k, j); for (const k of a.keys()) if (!b.has(k)) m.set(k, undefined); return m; }
   /** A write that changes only the log (a new log, a pull's acknowledgement). */
   async function writeOnly(ns, log, cur) { if (cur && log.etag !== cur.etag) return; await writeLog(ns, log); }
   /* ---------- POST /v1/delta ---------- */
@@ -535,14 +542,17 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
         B.settings[k] = p.v; B.settingsMeta[k] = p.m; if (p.t) B.settingsTombstones[k] = p.t;
       }
       // a shared space's member: settings allow-list, createdBy, clock ownership (src/space-content.js), against the server's copies
-      const cc = merge.content ? merge.content() : null; if (cc) cc.check(A, B, Object.keys(req.settings));
+      const cc = merge.content ? merge.content() : null; if (cc) cc.check(A, B, Object.keys(req.settings), { grave: spaceNs(ns) ? await grave.read(ns) : null, node: req.node });
       const verr = merge.validateSnapshot(B, { maxItems: config.maxItems });
       if (verr) throw bad("a pushed record is not valid: " + verr);
       if (config.maxMergeItems) {
         const work = merge.mergeWork(A, B);
         if (work > config.maxMergeItems) throw new HttpError(413, `this push needs too much merge work: ${work} checklist items and text lines in changed records (the server merges at most ${config.maxMergeItems} per request)`, { code: "merge_budget", mergeItems: work, maxMergeItems: config.maxMergeItems });
       }
-      const M = merge.mergeSnapshots(A, B, { now }).snapshot;
+      // against the server's reference copies (a purged record as the server held it: src/space-content.js), then the
+      // content rules again on the result: nothing another member's clock names may win or land
+      const M = merge.mergeSnapshots(cc ? cc.reference(A) : A, B, { now }).snapshot;
+      if (cc) cc.verify(M);
       if (merge.claim) merge.claim(ns, M); // a shared space's records carry its workspace (src/service.js)
       // the merged records and settings keys go back into the stored snapshot
       const b0 = before(ns, cur); const counts = COLLS.map(c => (isObj(snap[c]) ? Object.keys(snap[c]).length : 0));
@@ -631,9 +641,9 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     });
   }
   /** Forget the in-memory record cache of a namespace (a deleted space). */
-  const forget = ns => { cache.delete(ns); };
+  const forget = ns => { cache.delete(ns); grave.forget(ns); };
 
-  return { enabled, handle, onWrite, writeOnly, snapshotAck, readLog, writeLog, dropNodes, forget, SRV };
+  return { enabled, handle, onWrite, writeOnly, snapshotAck, readLog, writeLog, dropNodes, forget, readGrave: ns => (spaceNs(ns) ? grave.read(ns) : Promise.resolve(null)), SRV };
 }
 
 module.exports = { createDelta, SRV };

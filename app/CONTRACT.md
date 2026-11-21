@@ -894,12 +894,33 @@ described after the server's.
   editor's write may hold, on every write path of a member's request (delta pushes, `PUT /v1/data`, REST; the rules travel
   on the request context from `spaces.authorize`): settings only in `settingsAllow` (`403 setting_not_allowed`; REST writes
   to `settings.areas` too); `createdBy` of a new record = the pusher's member id, never changed afterwards (`403
-  created_by`), REST creates get the member's id; **clock ownership**: every `_clk` entry the server does not already hold at
-  that clock or a newer one (fields, items, blocks, order clocks, tombstones' removal clocks) must name one of the pusher's
-  own nodes, and a copy without current clocks cannot replace one with current clocks (`403 forged_clock`), so node →
-  member attribution is authoritative in plain spaces (two exceptions keep honest devices syncing: a removal the server has
-  since collected, older than the newest write the server holds; and on a record the server purged, writes up to the purge,
-  which the merge then settles; crdt-converge CC-17 runs every space request under these rules); no encrypted envelope or sealed batch (`403 encrypted_not_allowed`).
+  created_by`), REST creates get the member's id; **clock ownership** (red team R8-01, R8-02): nothing a clock of another
+  member names wins the merge or lands in the stored copy. Each record is checked against its *reference copy*: the
+  stored copy or, for a record the server purged while its tombstone stands, the copy it held when it purged it. The
+  space keeps a server-private memory for this (src/space-grave.js, never served): `DATA_DIR/<ns>/grave.json`, those
+  copies (2,000 records / 4 MB, 90 days), and `seen.json`, a fingerprint (record, key, entry and the value it described)
+  of every `_clk` entry the stored copy let go of: superseded by a newer write, collected (item and block tombstones) or
+  purged (the most recent 50,000). A seen entry with the same value is the server's own: a device that has not caught up
+  may carry it (an outdated copy it trashed or restored whole, a tombstone collected since). Any other pushed `_clk` entry
+  (fields, items, blocks, order clocks, removal clocks) that is not the reference copy's must name one of the pusher's own
+  nodes, except where the merge can settle it in the reference copy's favour: (1) not newer than its entry for that key;
+  (2) a removal for an item it holds no entry for, older than its newest write; (3) on a purged record, a write up to the
+  purge. The server then merges against the reference copy and checks the result again: every entry of the merged copy
+  that is neither the reference copy's nor seen must be the pusher's. So an admitted entry only ever loses: an item stays (a removal of an item that has
+  no per-item clock on the server, e.g. a record taken whole, created over REST or imported, must name the pusher's own
+  node), a removed or absent item stays removed, and a purged record stays purged unless the pusher's own edit revives it,
+  carrying only the server's own entries from before the purge (the server's values win where the device's are older).
+  Values are bound to clocks: in a merged copy whose clocks and the reference copy's are current, a field or id-array item
+  whose value differs must carry a new clock (equal clocks merge by operation time, so a copy could otherwise put its own
+  value under another member's clock, or change a field without a clock); a reference copy without current clocks (REST
+  edited it) is taken over only by a copy whose newest clock is the pusher's; a copy without current clocks cannot replace
+  one with them and names only the pusher in `modifiedBy` (`403 modified_by`). A **purge** carries no body and no clock, so
+  it is the request's: a purge of an id the server never held (no stored copy, tombstone or remembered copy) or whose last
+  writer (the newest clock of the server's copy; none counts as another member) is not the pusher must come from a request
+  that names one of the pusher's nodes (the delta request's `node`, a snapshot upload's `?delta=<node>:`; app.js `checkNode`
+  binds it to the member, the node key to the device). Refusals are `403 forged_clock` and nothing is written. Lost or
+  bounded memory only makes the rules stricter. crdt-converge CC-17 runs every space request under these rules (no honest
+  request is refused); server/test/spaces-enforce.test.js SE-09…SE-13. No encrypted envelope or sealed batch (`403 encrypted_not_allowed`).
   End-to-end spaces are checked by the clients (S8). `GET /v1/spaces/:id` members carry `nodes`.
 - **Comments** (S4): `POST /v1/spaces/:id/comments` (commenter+) `{coll: "tasks" | "projects" | "pages", id, op: "add" |
   "edit" | "delete", comment: {id?, text, parent?, bid?, start?, end?, quote?, resolved?}}`: the server changes the record's

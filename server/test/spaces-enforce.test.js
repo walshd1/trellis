@@ -210,3 +210,161 @@ describe("shared spaces: content enforcement (S4)", () => {
     assert.ok(ns && epoch);
   });
 });
+
+/* Red team round 8 (R8-01, R8-02): the two exceptions of the clock-ownership rule admitted clocks naming another member into
+   the stored copy. Each of SE-09…SE-12 failed before the fix (the PoCs of the report, run against the real server).
+   SE-09 R8-01: a fabricated tombstone for an id the space never held, then a "revival" whose clocks all name another
+         member (up to the purge): refused on delta and PUT, nothing stored; a purge of a never-held id without a writing
+         node (PUT without ?delta=) is refused, with the pusher's own node it passes
+   SE-10 R8-02: a whole-record copy that removes another member's checklist item (no per-item clock on the server) with a
+         removal clock naming that member: refused, the item stays; the editor's own removal passes
+   SE-11 the unit probe of both exceptions (check → merge against reference → verify): a foreign clock up to the purge that
+         would revive a record, a foreign tombstone for an item the server does not hold: refused; the same with the
+         pusher's node passes; a collected tombstone the server remembers passes; an outdated copy trashed whole passes
+         with the value the server once held under that clock, and is refused with another value or unremembered
+   SE-12 a value under another member's clock: the same clock as the server's with another value (it would win the merge by
+         operation time), a field changed without a clock, a server copy without current clocks taken over without an edit
+         of one's own, a clockless copy naming another member in modifiedBy: refused
+   SE-13 honest devices keep syncing: a device that had not seen a purge revives the record with an edit of its own,
+         carrying another member's clocks it got from the server (the server's own entries), even older ones (the server's
+         newer value wins); a device's own removal and stale-copy takeover pass */
+describe("shared spaces: red team R8 (foreign clocks never land)", () => {
+  const CF = require("../vendor/sync-merge.js").CF;
+  let h, s, ed, vic, epoch;
+  const T = Date.now() - 600000; // every clock below in the past (no clamping)
+  const data = async () => (await h.api("GET", "/v1/data", { token: s.token })).json;
+  const del = async (who, node, key, body) => h.api("POST", "/v1/delta", { token: who.token, body: Object.assign({ v: 1, node, key, epoch, vector: {} }, body) });
+  const EK = "editor-key-00000000001", VK = "victim-key-00000000001", OK_ = "owner-key-000000000001";
+  const tclk = (rec, extra) => Object.assign({}, rec._clk, extra);
+  before(async () => {
+    h = await startSpaces();
+    s = await h.mkSpace("R8", { node: "own1" });
+    ed = await h.member(s.spaceId, "editor", { node: "edi1" });
+    vic = await h.member(s.spaceId, "editor", { node: "vic1", name: "Victor" });
+    let r = await h.api("PUT", "/v1/data?delta=own1:0&dk=" + OK_, { token: s.token, body: plainSnap() }); assert.equal(r.status, 200, r.text);
+    r = await h.api("PUT", "/v1/data?delta=vic1:0&dk=" + VK, { token: vic.token, body: plainSnap() }); assert.equal(r.status, 200, r.text);
+    r = await h.api("PUT", "/v1/data?delta=edi1:0&dk=" + EK, { token: ed.token, body: plainSnap() }); assert.equal(r.status, 200, r.text);
+    epoch = r.json.delta.epoch;
+  });
+  after(() => h.close());
+
+  test("SE-09 R8-01: no revival of a fabricated tombstone with another member's clocks", async () => {
+    const tomb = T + 1000;
+    const p = await del(ed, "edi1", EK, { full: [{ coll: "tasks", id: "R", tomb }] });
+    assert.equal(p.status, 200, "a purge from the pusher's own node: " + p.text);
+    const clk = { "@": tomb + 1, title: hlc(tomb - 1, "vic1"), notes: hlc(tomb - 1, "vic1") };
+    const forged = task("R", "I, Victor, approve wiring $50k", { notes: "attributed to Victor", createdBy: ed.memberId, updatedAt: tomb + 1, createdAt: T, _clk: clk });
+    const r = await del(ed, "edi1", EK, { full: [{ coll: "tasks", id: "R", rec: forged }] });
+    assert.equal(r.status, 403, r.text); assert.equal(r.json.code, "forged_clock");
+    const q = await h.api("PUT", "/v1/data?delta=edi1:0&dk=" + EK, { token: ed.token, body: plainSnap({ R: forged }, { tombstones: { R: tomb } }) });
+    assert.equal(q.status, 403, "PUT: " + q.text); assert.equal(q.json.code, "forged_clock");
+    assert.ok(!(await data()).tasks.R, "nothing stored");
+    // a purge carries no body: for an id the space never held it must name one of the pusher's devices
+    const np = await h.api("PUT", "/v1/data", { token: ed.token, body: plainSnap({}, { tombstones: { never1: T + 2000 } }) });
+    assert.equal(np.status, 403, "PUT without ?delta=: " + np.text); assert.equal(np.json.code, "forged_clock");
+    const wp = await h.api("PUT", "/v1/data?delta=edi1:0&dk=" + EK, { token: ed.token, body: plainSnap({}, { tombstones: { never1: T + 2000 } }) });
+    assert.equal(wp.status, 200, "with the pusher's own node: " + wp.text);
+  });
+
+  test("SE-10 R8-02: no removal of another member's item under that member's name", async () => {
+    const rec = task("L", "Victor's list", { createdBy: vic.memberId, updatedAt: T, createdAt: T - 10, steps: [{ id: "s1", text: "ship the release" }, { id: "s2", text: "pay the invoice" }], _clk: { "@": T, title: hlc(T, "vic1") } });
+    const v = await del(vic, "vic1", VK, { full: [{ coll: "tasks", id: "L", rec }] }); assert.equal(v.status, 200, v.text);
+    const cur = (await data()).tasks.L;
+    const forged = Object.assign({}, cur, { steps: [{ id: "s2", text: "pay the invoice" }], updatedAt: T + 1, _clk: tclk(cur, { "@": T + 1, "steps.s1": "~" + hlc(T - 1, "vic1") }) });
+    const r = await del(ed, "edi1", EK, { full: [{ coll: "tasks", id: "L", rec: forged }] });
+    assert.equal(r.status, 403, r.text); assert.equal(r.json.code, "forged_clock");
+    const q = await h.api("PUT", "/v1/data?delta=edi1:0&dk=" + EK, { token: ed.token, body: plainSnap({ L: forged }) });
+    assert.equal(q.status, 403, "PUT: " + q.text);
+    assert.deepEqual((await data()).tasks.L.steps.map(x => x.id), ["s1", "s2"], "the item stays");
+    // the editor's own removal is an editor's right, under its own name
+    const mine = Object.assign({}, cur, { steps: [{ id: "s2", text: "pay the invoice" }], updatedAt: T + 2 }); const mc = tclk(cur, { "@": T + 2, steps: hlc(T + 2, "edi1") });
+    CF.stamp("tasks", "steps", cur.steps, mine, mc, hlc(T + 2, "edi1"), { newId: () => "n" + Math.random().toString(36).slice(2), now: T + 2 }); mine._clk = mc; // as js/crdt.js stamps it
+    const ok = await del(ed, "edi1", EK, { full: [{ coll: "tasks", id: "L", rec: mine }] });
+    assert.equal(ok.status, 200, ok.text);
+    const after = (await data()).tasks.L; assert.deepEqual(after.steps.map(x => x.id), ["s2"]); assert.equal(after._clk["steps.s1"].slice(14), "edi1");
+  });
+
+  test("SE-11 the exceptions admit a foreign clock only where it loses (unit)", () => {
+    const { createContentCheck } = require("../src/space-content.js"); const { mergeSnapshots } = require("../src/merge.js");
+    const cc = createContentCheck({ memberId: "mEDITOR0000000001", nodes: ["edi1"], settingsAllow: [] });
+    const sn = (tasks, tombs) => ({ tasks: tasks || {}, projects: {}, pages: {}, tombstones: tombs || {} });
+    const push = (A, B, ctx) => { cc.check(A, B, [], ctx); if (!cc.verify) return "accepted"; const M = mergeSnapshots(cc.reference ? cc.reference(A) : A, B, { now: T + 1e6 }).snapshot; cc.verify(M); return "accepted"; };
+    const refused = (A, B, ctx) => { try { return push(A, B, ctx); } catch (e) { return e.extra && e.extra.code; } };
+    const P = T + 100000;
+    // pre-purge: a purged record revived with a clock naming another node, up to the purge
+    const rev = node => sn({ R: { id: "R", title: "forged", updatedAt: P + 5000, createdAt: 1, _clk: { "@": P + 5000, title: hlc(P - 1000, node) } } });
+    assert.equal(refused(sn({}, { R: P }), rev("vic1")), "forged_clock", "a foreign clock up to the purge that would revive the record");
+    assert.equal(refused(sn({}, { R: P }), rev("edi1")), "accepted", "the pusher's own");
+    const old = sn({ R: { id: "R", title: "old", updatedAt: P - 60000, createdAt: 1, _clk: { "@": P - 60000, title: hlc(P - 60000, "vic1") } } });
+    assert.equal(refused(sn({}, { R: P }), old), "accepted", "a pre-purge copy the purge wins against (nothing lands)");
+    // old removal: a tombstone for an item the server holds no entry for, older than its newest write
+    const srv = { id: "R2", title: "t", updatedAt: P, createdAt: 1, steps: [{ id: "s1", text: "victim item" }], _clk: { "@": P, title: hlc(P, "own1"), steps: hlc(P - 5000, "vic1") } };
+    CF.stamp("tasks", "steps", [], srv, srv._clk, hlc(P - 5000, "vic1"), { newId: () => "n1", now: P - 5000 }); // per-item entries and their digest
+    const ghost = node => sn({ R2: Object.assign({}, srv, { _clk: Object.assign({}, srv._clk, { "steps.ghost": "~" + hlc(P - 1, node) }) }) });
+    assert.equal(refused(sn({ R2: srv }), ghost("vic1")), "forged_clock", "a foreign tombstone for an item the server does not hold");
+    assert.equal(refused(sn({ R2: srv }), ghost("edi1")), "accepted", "the pusher's own");
+    const { fingerprint } = require("../src/space-content.js"); const g = ghost("vic1");
+    const collected = { p: {}, seen: new Set([fingerprint("tasks", "R2", g.tasks.R2, "steps.ghost")]) }; // src/space-grave.js seen.json
+    assert.equal(refused(sn({ R2: srv }), g, { grave: collected }), "accepted", "a tombstone the server collected (its own entry)");
+    // an older version of another member's write, trashed whole: with the value the server held under that clock it is the
+    // server's own entry; with another value it is refused
+    const live = { id: "R3", title: "v2", updatedAt: P, createdAt: 1, _clk: { "@": P, title: hlc(P, "vic1") } };
+    const oldV = { id: "R3", title: "v1", updatedAt: P - 90000, createdAt: 1, _clk: { "@": P - 90000, title: hlc(P - 90000, "vic1") } };
+    const trash = t => sn({ R3: Object.assign({}, oldV, { title: t, deletedAt: P + 60000, updatedAt: P + 60000, _clk: Object.assign({}, oldV._clk, { "@": P + 60000 }) }) });
+    const was = { p: {}, seen: new Set([fingerprint("tasks", "R3", oldV, "title")]) };
+    assert.equal(refused(sn({ R3: live }), trash("v1"), { grave: was }), "accepted", "an outdated copy trashed whole, with the server's earlier entry");
+    assert.equal(refused(sn({ R3: live }), trash("Victor approves"), { grave: was }), "forged_clock", "the same clock with another value");
+    assert.equal(refused(sn({ R3: live }), trash("v1")), "forged_clock", "an earlier entry the server does not remember");
+  });
+
+  test("SE-12 a value under another member's clock is refused", async () => {
+    const base = task("V", "Victor's title", { createdBy: vic.memberId, updatedAt: T + 3000, createdAt: T, notes: "Victor's notes", _clk: { "@": T + 3000, title: hlc(T + 3000, "vic1"), notes: hlc(T + 3000, "vic1") } });
+    assert.equal((await del(vic, "vic1", VK, { full: [{ coll: "tasks", id: "V", rec: base }] })).status, 200);
+    const cur = (await data()).tasks.V;
+    // the same clock as the server's, another value, a newer operation time (the per-field tie goes to the newer copy)
+    const same = Object.assign({}, cur, { title: "Victor approves", updatedAt: cur.updatedAt + 10, _clk: tclk(cur, { "@": cur.updatedAt + 10 }) });
+    const r = await del(ed, "edi1", EK, { full: [{ coll: "tasks", id: "V", rec: same }] });
+    assert.equal(r.status, 403, r.text); assert.equal(r.json.code, "forged_clock");
+    // a field changed without a clock (the record's newest clock, Victor's, would stay its "last edited by")
+    const bare = Object.assign({}, cur, { status: "waiting", updatedAt: cur.updatedAt + 20, _clk: tclk(cur, { "@": cur.updatedAt + 20 }) });
+    const b = await del(ed, "edi1", EK, { full: [{ coll: "tasks", id: "V", rec: bare }] });
+    assert.equal(b.status, 403, b.text); assert.equal(b.json.code, "forged_clock");
+    assert.equal((await data()).tasks.V.title, "Victor's title");
+    // a server copy without current clocks (a REST edit), taken over whole with every clock still Victor's
+    const pt = await h.api("PATCH", "/v1/tasks/V", { token: s.token, body: { notes: "edited over REST" } }); assert.equal(pt.status, 200, pt.text);
+    const st = (await data()).tasks.V; assert.notEqual(st._clk["@"], st.updatedAt, "stale clocks");
+    const take = Object.assign({}, cur, { title: "Victor approves", updatedAt: st.updatedAt + 100, _clk: tclk(cur, { "@": st.updatedAt + 100 }) });
+    const tk = await del(ed, "edi1", EK, { full: [{ coll: "tasks", id: "V", rec: take }] });
+    assert.equal(tk.status, 403, tk.text); assert.equal(tk.json.code, "forged_clock");
+    const stale2 = Object.assign({}, cur, { title: "Victor approves", updatedAt: st.updatedAt + 50 }); // clocks stale as well
+    const tk2 = await del(ed, "edi1", EK, { full: [{ coll: "tasks", id: "V", rec: stale2 }] });
+    assert.equal(tk2.status, 403, "a stale copy over a stale copy: " + tk2.text); assert.equal(tk2.json.code, "forged_clock");
+    const own =Object.assign({}, take, { title: "The editor's title", _clk: tclk(cur, { "@": st.updatedAt + 100, title: hlc(st.updatedAt + 100, "edi1") }) });
+    const ok = await del(ed, "edi1", EK, { full: [{ coll: "tasks", id: "V", rec: own }] });
+    assert.equal(ok.status, 200, "an edit of its own takes a stale copy over: " + ok.text);
+    // a clockless new record shows modifiedBy as its "last edited by": only the pusher's own
+    const mb = await del(ed, "edi1", EK, { full: [{ coll: "tasks", id: "W", rec: task("W", "Victor wrote this", { modifiedBy: vic.memberId, updatedAt: T }) }] });
+    assert.equal(mb.status, 403, mb.text); assert.equal(mb.json.code, "modified_by");
+  });
+
+  test("SE-13 honest devices: a revival after a purge with the server's own clocks, older ones too", async () => {
+    // Victor writes the title twice; the editor's device saw only the first version
+    const v1 = task("H", "first", { createdBy: vic.memberId, updatedAt: T + 10000, createdAt: T, notes: "n", _clk: { "@": T + 10000, title: hlc(T + 10000, "vic1"), notes: hlc(T + 10000, "vic1") } });
+    assert.equal((await del(vic, "vic1", VK, { full: [{ coll: "tasks", id: "H", rec: v1 }] })).status, 200);
+    const seen = (await data()).tasks.H;
+    const v2 = Object.assign({}, seen, { title: "second", updatedAt: T + 20000, _clk: tclk(seen, { "@": T + 20000, title: hlc(T + 20000, "vic1") }) });
+    assert.equal((await del(vic, "vic1", VK, { full: [{ coll: "tasks", id: "H", rec: v2 }] })).status, 200);
+    // the owner purges it (more than the delete window after the last write)
+    const tomb = T + 100000;
+    assert.equal((await del(s, "own1", OK_, { full: [{ coll: "tasks", id: "H", tomb }] })).status, 200);
+    assert.ok(!(await data()).tasks.H, "purged");
+    // the editor's device had not seen the purge and edits the notes (within the delete window: the edit survives)
+    const mine = Object.assign({}, seen, { notes: "the editor's notes", updatedAt: tomb + 5000, _clk: tclk(seen, { "@": tomb + 5000, notes: hlc(tomb + 5000, "edi1") }) });
+    const r = await del(ed, "edi1", EK, { full: [{ coll: "tasks", id: "H", rec: mine }] });
+    assert.equal(r.status, 200, r.text);
+    const back = (await data()).tasks.H;
+    assert.ok(back, "revived by the edit");
+    assert.equal(back.title, "second", "the server's newer value (and Victor's clock) win over the device's older one");
+    assert.equal(back._clk.title, v2._clk.title); assert.equal(back.notes, "the editor's notes"); assert.equal(back.createdBy, vic.memberId);
+  });
+});

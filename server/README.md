@@ -397,9 +397,15 @@ is refused too (`403 member_removed` / `space_forbidden`).
 
 **Content rules (plain spaces).** On top of the gate, every write of a member (delta pushes, `PUT /v1/data`, REST) is
 checked by src/space-content.js: settings only from the space's `settingsAllow` (`403 setting_not_allowed`), `createdBy`
-on a new record must be the member's own id and never changes (`403 created_by`; REST creates get it), every pushed clock
-the server does not already hold must name one of the member's own nodes and a record with current clocks cannot be
-replaced by one without (`403 forged_clock`), and no encrypted data (`403 encrypted_not_allowed`). Publishing a space's
+on a new record must be the member's own id and never changes (`403 created_by`; REST creates get it), nothing a clock
+of another member names may win the merge or land in the stored copy (pushed clocks the server does not already hold
+must be the member's own, except entries the merge settles in the server's favour, checked again on the merged result;
+values are bound to their clocks; a purge of a record the space never held or another member wrote last must name one
+of the member's devices), a record with current clocks cannot be replaced by one without (`403 forged_clock`; such a copy
+names only the member in `modifiedBy`, `403 modified_by`), and no encrypted data (`403 encrypted_not_allowed`). The
+space remembers, server-side only, the records it purged and the clock entries it let go of (`DATA_DIR/<ns>/grave.json`, `seen.json`,
+bounded), so a device that had not seen a purge can still revive the record with its own edit (app/CONTRACT.md "Shared
+spaces"). Publishing a space's
 items (`/v1/publish…`) is for its admins and owner.
 
 **The space's workspace.** Every record the server merges or writes into a space's namespace gets `workspaceId` =

@@ -39,7 +39,7 @@ function createService(store, config, clock = () => new Date()) {
     return n;
   }
   // delta sync (src/delta.js): POST /v1/delta, and the change log every write of data.json feeds (src/store.js deltaHook)
-  const delta = createDelta({ store, config, clock, merge: { mergeSnapshots, validateSnapshot, mergeWork, claim, content } });
+  const delta = createDelta({ store, config, clock, merge: { mergeSnapshots, validateSnapshot, mergeWork, claim, content, grave: ns => !!(nsWorkspace && nsWorkspace(ns)) } });
   if (delta.enabled) store.deltaHook = delta;
   /** GET /v1/data */
   async function getData(ns) {
@@ -70,7 +70,12 @@ function createService(store, config, clock = () => new Date()) {
         throw new HttpError(412, "snapshot changed since it was read (If-Match mismatch)", { etag: cur.etag });
       }
       const cc = content(); // a shared space's member: settings allow-list, createdBy, clock ownership (src/space-content.js)
-      if (cc) { if (enc || isEncrypted(cur.snapshot)) cc.refuseEncrypted(); cc.check(cur.snapshot, incoming, cc.pushedSettings(cur.snapshot, incoming)); }
+      if (cc) {
+        if (enc || isEncrypted(cur.snapshot)) cc.refuseEncrypted();
+        // the space's memory of what it purged and collected (src/space-grave.js), and the upload's writing node (?delta=)
+        const node = typeof deltaAck === "string" ? deltaAck.split(":")[0] : null;
+        cc.check(cur.snapshot, incoming, cc.pushedSettings(cur.snapshot, incoming), { grave: delta.readGrave ? await delta.readGrave(ns) : null, node });
+      }
       if (enc || isEncrypted(cur.snapshot)) {
         if (cur.exists && (!ifMatch || ifMatch === "*")) {
           throw new HttpError(enc ? 428 : 409, enc ? "send If-Match with the etag from GET /v1/data: encrypted data replaces the stored copy, so merge it on the device first" : "the stored data is end-to-end encrypted; turn on sync encryption on this device, or send If-Match after merging to replace it", { etag: cur.etag, encrypted: isEncrypted(cur.snapshot) });
@@ -86,7 +91,9 @@ function createService(store, config, clock = () => new Date()) {
         const work = mergeWork(cur.snapshot, incoming);
         if (work > maxWork) throw new HttpError(413, `this upload needs too much merge work: ${work} checklist items and text lines in changed records (the server merges at most ${maxWork} per upload; sync fewer changes at once, or raise TRELLIS_SYNC_MAX_MERGE_ITEMS)`, { mergeItems: work, maxMergeItems: maxWork });
       }
-      const { snapshot, stats, upToDate } = mergeSnapshots(cur.snapshot, incoming, { now });
+      // a shared space's member: merged against the server's reference copies, then checked again on the result (S4)
+      const { snapshot, stats, upToDate } = mergeSnapshots(cc ? cc.reference(cur.snapshot) : cur.snapshot, incoming, { now });
+      if (cc) cc.verify(snapshot);
       const claimed = claim(ns, snapshot); // a shared space's records carry its workspace
       // the record ceiling holds for the merged library, not only for each upload (wave 11, red team SRV2-03): several
       // uploads of distinct records each under the cap no longer add up past it. A kind already over the cap (a lowered
