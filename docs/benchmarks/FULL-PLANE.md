@@ -395,6 +395,6 @@ Rows changed by the round-2 fix wave (tests: app/test/r2-bugs.smoke.js R2B-xx, r
 | 109 | Present (fixed) | R2B-14 | Bug 5 fixed: Modules / Cycles switched off in a project are hidden on the global pages. Bug 6 fixed: Notifications, Epics, Initiatives and Drafts sit in an open Work sidebar group once a project uses states (R2B-11). |
 | 116 | Present (fixed) | R2P-03, PRS-01 | PRs are checked every 15 minutes while the app is open, through the sync server's SSRF-safe fetch when there is one; the last check and errors show in project settings. |
 | 117 | Present (fixed) | R2P-03, PRS-01 | Pull requests page past the first 100 (up to 1,000). |
-| 142 | Present (fixed) | R2P-07 | Project pages: a Pages strip and list, "New page in this project", and "Move to project…". |
+| 142 | Present (fixed) | R2P-07 | Project pages (projectId): listed in the project's Pages strip and its Pages list; "New page in this project" and status updates open from Project settings; a page's "Move to project…". |
 | 143 | Present (fixed) | R2P-05 | Status updates (on track, at risk, off track) on cycles and projects with reactions and comments; badges on cycle cards and a Home widget. |
 | 144 | Present (fixed) | R2P-04, PRS-02 | Settings → Notifications: per event in-app and e-mail switches; the sync server e-mails changes to followed items (batched every 15 minutes). |
