@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "已完成 {name}",
   "twb.j.lMoved": "已移动 {name}",
   "twb.j.lModified": "已更改 {name}：{fields}",
-  "twb.j.lChanged": "已更改 {n} 项"
+  "twb.j.lChanged": "已更改 {n} 项",
+  "twb.p.title": "全局属性",
+  "twb.p.intro": "全局属性存在于每个任务、每个项目和已保存的筛选中。可用 名称:值 或 名称 > 3 筛选，按其排序，并用于紧急度权重。",
+  "twb.p.none": "还没有全局属性",
+  "twb.p.add": "添加全局属性",
+  "twb.p.unglobal": "取消全局",
+  "twb.p.def": "新任务的默认值",
+  "twb.p.indicator": "行标记",
+  "twb.p.type": "类型",
+  "twb.p.values": "允许的值，用逗号分隔",
+  "twb.p.makeGlobal": "将库属性设为全局",
+  "twb.p.tDuration": "时长"
 }

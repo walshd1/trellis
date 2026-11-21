@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "{name} selesai",
   "twb.j.lMoved": "{name} dipindahkan",
   "twb.j.lModified": "{name} diubah: {fields}",
-  "twb.j.lChanged": "{n} item diubah"
+  "twb.j.lChanged": "{n} item diubah",
+  "twb.p.title": "Properti global",
+  "twb.p.intro": "Properti global ada di setiap tugas, setiap proyek, dan filter tersimpan. Filter dengan nama:nilai atau nama > 3, urutkan berdasarkan properti itu, dan gunakan dalam bobot urgensi.",
+  "twb.p.none": "Belum ada properti global",
+  "twb.p.add": "Tambah properti global",
+  "twb.p.unglobal": "Bukan global",
+  "twb.p.def": "Bawaan untuk tugas baru",
+  "twb.p.indicator": "Tanda baris",
+  "twb.p.type": "Jenis",
+  "twb.p.values": "Nilai yang diizinkan, dipisahkan koma",
+  "twb.p.makeGlobal": "Jadikan properti pustaka global",
+  "twb.p.tDuration": "Durasi"
 }

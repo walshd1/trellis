@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "{name} voltooid",
   "twb.j.lMoved": "{name} verplaatst",
   "twb.j.lModified": "{name} gewijzigd: {fields}",
-  "twb.j.lChanged": "{n} items gewijzigd"
+  "twb.j.lChanged": "{n} items gewijzigd",
+  "twb.p.title": "Globale eigenschappen",
+  "twb.p.intro": "Globale eigenschappen bestaan op elke taak, in elk project en opgeslagen filter. Filter met naam:waarde of naam > 3, sorteer erop en gebruik ze in urgentiegewichten.",
+  "twb.p.none": "Nog geen globale eigenschappen",
+  "twb.p.add": "Globale eigenschap toevoegen",
+  "twb.p.unglobal": "Niet globaal",
+  "twb.p.def": "Standaard voor nieuwe taken",
+  "twb.p.indicator": "Rijmarkering",
+  "twb.p.type": "Type",
+  "twb.p.values": "Toegestane waarden, gescheiden door komma’s",
+  "twb.p.makeGlobal": "Een bibliotheekeigenschap globaal maken",
+  "twb.p.tDuration": "Duur"
 }

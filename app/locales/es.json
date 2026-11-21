@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "Completado {name}",
   "twb.j.lMoved": "Movido {name}",
   "twb.j.lModified": "Cambiado {name}: {fields}",
-  "twb.j.lChanged": "Se cambiaron {n} elementos"
+  "twb.j.lChanged": "Se cambiaron {n} elementos",
+  "twb.p.title": "Propiedades globales",
+  "twb.p.intro": "Las propiedades globales existen en todas las tareas, en cada proyecto y filtro guardado. Filtra con nombre:valor o nombre > 3, ordena por ellas y úsalas en los pesos de urgencia.",
+  "twb.p.none": "Aún no hay propiedades globales",
+  "twb.p.add": "Añadir propiedad global",
+  "twb.p.unglobal": "No global",
+  "twb.p.def": "Valor predeterminado para tareas nuevas",
+  "twb.p.indicator": "Marca en la fila",
+  "twb.p.type": "Tipo",
+  "twb.p.values": "Valores permitidos, separados por comas",
+  "twb.p.makeGlobal": "Hacer global una propiedad de la biblioteca",
+  "twb.p.tDuration": "Duración"
 }

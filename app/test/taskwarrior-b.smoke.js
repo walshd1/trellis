@@ -127,6 +127,46 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     ok(JSON.stringify(pr) === "[2,0,0,0]", "Undo to here reverts that action and every later one: " + JSON.stringify(pr));
   });
 
+  /* ---------------- item 5: global properties (UDAs) ---------------- */
+  await T("TWB-20", async ({ p, ev, wait, ok, go }) => { // define in Settings; every project has it; default on add; indicator; filters; sort
+    const ids = await ev(() => { const a = createProject({ name: "Alpha" }); const b = createProject({ name: "Beta" }); return { a: a.id, b: b.id }; });
+    await go("settings/general"); await wait(200);
+    await p.fill('form[data-form="twp-new"] input[name="name"]', "size");
+    await p.selectOption('form[data-form="twp-new"] select[name="type"]', "select");
+    await p.fill('form[data-form="twp-new"] input[name="values"]', "small, medium, large");
+    await p.click('form[data-form="twp-new"] button'); await wait(300);
+    const g = await ev(() => TWP.globals().map(f => ({ id: f.id, name: f.name, type: f.type, opts: (f.options || []).map(o => o.name) })));
+    ok(g.length === 1 && g[0].name === "size" && g[0].type === "select" && g[0].opts.join() === "small,medium,large", "a global list-of-values property is defined: " + JSON.stringify(g));
+    ok(await ev(ids => [ids.a, ids.b].every(id => (S.projects[id].fields || []).some(f => f.name === "size")), ids), "every project carries it (same id), so project views and filters see it");
+    await p.fill(`[data-act-change="twp-def"][data-v="${g[0].id}"]`, "medium"); await p.press(`[data-act-change="twp-def"][data-v="${g[0].id}"]`, "Tab"); await wait(200);
+    await p.fill(`[data-act-change="twp-ind"][data-v="${g[0].id}"]`, "S"); await p.press(`[data-act-change="twp-ind"][data-v="${g[0].id}"]`, "Tab"); await wait(200);
+    const est = await ev(() => TWP.define({ name: "estimate", type: "duration" }).id);
+    const t = await ev(([ids, gid]) => {
+      const opt = n => TWP.globals().find(f => f.id === gid).options.find(o => o.name === n).id;
+      const a = createTask({ title: "Inbox thing", status: "next" }); const b = createTask({ title: "Big job", status: "next", projectId: ids.a });
+      const c = createTask({ title: "Small job", status: "next", projectId: ids.b, cf: { [gid]: opt("small") } });
+      return { a: a.id, b: b.id, c: c.id, def: S.tasks[a.id].cf && S.tasks[a.id].cf[gid], large: opt("large") };
+    }, [ids, g[0].id]);
+    ok(typeof t.def === "string" && t.def.length > 0, "a new task gets the default value (no project needed)");
+    const cv = await ev(([id, gid]) => [S.tasks[id].cf[gid], TWP.textOf(S.tasks[id], TWP.globals().find(f => f.id === gid))], [t.c, g[0].id]);
+    ok(cv[1] === "small", "a value set on add wins over the default: " + JSON.stringify(cv));
+    await ev(([b, gid, large]) => updateTask(b, { cf: Object.assign({}, S.tasks[b].cf, { [gid]: large }) }), [t.b, g[0].id, t.large]);
+    // the inbox task has no project: its panel edits the global properties
+    await ev(id => openDrawer(id), t.a); await wait(250);
+    await p.fill(`#drawer #twp-${est}`, "1h30m"); await p.press(`#drawer #twp-${est}`, "Tab"); await wait(200);
+    ok(await ev(([id, est]) => S.tasks[id].cf[est] === 90, [t.a, est]), "a task without a project edits global properties in its panel (duration typed as 1h30m)");
+    await ev(([b, est]) => { updateTask(b, { cf: Object.assign({}, S.tasks[b].cf, { [est]: 240 }) }); closeDrawer(); }, [t.b, est]);
+    const f = await ev(t => { const r = q => { const c = compileSearchQuery(q); return { hit: ["a", "b", "c"].filter(k => c.test(S.tasks[t[k]])).join(""), err: (c.errors || []).join(";") }; };
+      return { eq: r("size:large"), small: r("size:small"), cmp: r("size > small"), none: r("estimate:"), dur: r("estimate >= 2h"), mix: r("size:medium || size:large"), vik: r("estimate < 3h && done = false") }; }, t);
+    ok(f.eq.hit === "b" && f.small.hit === "c" && f.cmp.hit === "ab" && f.none.hit === "c" && f.dur.hit === "b" && f.mix.hit === "ab" && f.vik.hit === "a" && !Object.values(f).some(x => x.err), "filters name:value, name:, comparisons (list order for values, durations) and mixes: " + JSON.stringify(f));
+    await go("next"); await wait(200);
+    ok(await ev(id => { const r = document.querySelector(`#viewBody .row[data-id="${id}"] .twp-ind`); return !!r && r.textContent === "S"; }, t.b), "rows show the property's mark");
+    await p.selectOption('#viewHead [data-act-change="ltb-sort"]', "twp:" + g[0].id); await wait(250);
+    const order = (await rowIds(ev)).filter(id => [t.a, t.b, t.c].includes(id));
+    ok(JSON.stringify(order) === JSON.stringify([t.c, t.a, t.b]), "the Sort menu sorts by the property in its value order (small, medium, large)");
+    ok(await ev(([pid, gid]) => { const v = (S.projects[pid].views || [])[0]; return !!AFDB.colDef("cf:" + gid, { kind: "project", o: S.projects[pid] }); }, [ids.a, g[0].id]), "the property is a column of project table views");
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} test(s) failed:\n  ${fails.join("\n  ")}` : `\n# ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);

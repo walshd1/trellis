@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "Finalizat {name}",
   "twb.j.lMoved": "Mutat {name}",
   "twb.j.lModified": "Modificat {name}: {fields}",
-  "twb.j.lChanged": "Au fost modificate {n} elemente"
+  "twb.j.lChanged": "Au fost modificate {n} elemente",
+  "twb.p.title": "Proprietăți globale",
+  "twb.p.intro": "Proprietățile globale există pe fiecare sarcină, în fiecare proiect și filtru salvat. Filtrează cu nume:valoare sau nume > 3, sortează după ele și folosește-le în ponderile de urgență.",
+  "twb.p.none": "Încă nu există proprietăți globale",
+  "twb.p.add": "Adaugă proprietate globală",
+  "twb.p.unglobal": "Nu globală",
+  "twb.p.def": "Implicit pentru sarcini noi",
+  "twb.p.indicator": "Marcaj pe rând",
+  "twb.p.type": "Tip",
+  "twb.p.values": "Valori permise, separate prin virgulă",
+  "twb.p.makeGlobal": "Fă globală o proprietate din bibliotecă",
+  "twb.p.tDuration": "Durată"
 }

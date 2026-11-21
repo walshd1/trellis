@@ -1,0 +1,166 @@
+/* Taskwarrior gap wave B, item 5: global properties (Taskwarrior UDAs; audit rows 23, 26, 28, 31; prefix twp, strings
+ * twb.p.*). Clean-room from taskrc(5) "uda.*": type, label, values, default, indicator, colours.
+ * One system with the property library (js/objects.js, lib/objmodel.js), no parallel store:
+ *   - a library property record (otype "prop") with `global: true` is added to every project's fields with the same id
+ *     (so project tables, the property panel, the Display menu, cf.<Name> filters and saved-filter columns all have it),
+ *     and tasks without a project get it in the task panel;
+ *   - `def`: the value a new task gets unless it sets one (Taskwarrior uda.X.default); `indicator`: a short mark shown on
+ *     rows that have a value, in the value's colour (uda.X.indicator, colour per value); options are the allowed values
+ *     (uda.X.values, sort in list order);
+ *   - types: text (string), number (numeric), date, duration (new PROP_TYPES entry: minutes, typed as 1h30m / PT1H30M),
+ *     select (list of values);
+ *   - filters: `name:value`, `name:` (no value) and comparisons `name > 3`, `name <= 2h`, `name = high` in every filter and
+ *     saved filter; sorting: one entry per global property in every list's Sort menu; urgency per property (value)
+ *     coefficients read them (js/tw-urgency.js).
+ * Settings → General → Global properties defines them. API: TWP = {globals(), valueOf(task, prop), textOf(task, prop),
+ * define(o), update(id, patch), ensure()}. Tests: test/objmodel.test.js TWP-xx, test/taskwarrior-b.smoke.js TWB-2x. */
+"use strict";
+const TWP = (() => {
+  if (!globalThis.document) return {};
+  const M = ObjModel, A = AFDB;
+  const T = (k, fb, v) => LX("twb.p." + k, fb, v);
+  const lc = s => String(s == null ? "" : s).toLowerCase();
+  const COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#6250d6", "#e34948", "#8a8a85"];
+  const TYPES = ["text", "number", "date", "duration", "select"];
+
+  /* ---------------------------------------------------------------- the duration type */
+  A.registerType("duration", { label: () => T("tDuration", "Duration"), icon: "⧗", inline: "text", calc: "number", group: true,
+    parse: s => M.parseDuration(s), compare: (a, b) => (+a || 0) - (+b || 0), text: v => M.fmtDuration(v),
+    render: (t, f) => esc(M.fmtDuration(A.getV(t, f))) });
+
+  /* ---------------------------------------------------------------- the global properties */
+  const recs = () => M.globalProps(Object.values(Store.all("pages")).filter(r => r && r.otype === "prop" && (!OrgWs.multi() || (r.workspaceId || "default") === OrgWs.active())));
+  const globals = () => recs().map(r => OM.asField(r));
+  const rec = id => { const r = Store.get("pages", id); return r && r.otype === "prop" ? r : null; };
+  const valueOf = (t, f) => (t && t.cf ? t.cf[f.id] : undefined);
+  const has = v => !(v == null || v === "" || (Array.isArray(v) && !v.length));
+  const optName = (f, id) => ((f.options || []).find(o => o.id === id) || {}).name || "";
+  const textOf = (t, f) => { const v = valueOf(t, f); if (!has(v)) return ""; try { return A.textOf(t, f); } catch (e) { return String(v); } };
+  /** Every project carries each global property (the same id), so every project view and filter sees it. */
+  function ensure() {
+    if (!S.ready) return 0; const gs = globals(); if (!gs.length) return 0; let n = 0;
+    Object.values(S.projects).forEach(p => {
+      if (!p || p.deletedAt) return; const fs = Array.isArray(p.fields) ? p.fields : []; const miss = gs.filter(g => !fs.some(f => f.id === g.id));
+      if (!miss.length) return;
+      p.fields = fs.concat(miss.map(g => ({ id: g.id, name: g.name, type: g.type, icon: g.icon || "", options: g.options || [], format: g.format }))); saveProject(p); n++;
+    });
+    return n;
+  }
+  let ensureT = null; const ensureSoon = () => { clearTimeout(ensureT); ensureT = setTimeout(ensure, 0); };
+  Store.on("change", cs => {
+    if (!S.ready || Store.from(cs, "remote", "load", "restore", "sandbox")) return;
+    if (cs.ops.some(o => (o.coll === "projects" && o.kind === "put") || (o.coll === "pages" && o.rec && o.rec.otype === "prop" && o.rec.global))) ensureSoon();
+    if (cs.ops.some(o => o.coll === "pages" && o.rec && o.rec.otype === "prop")) syncSorts();
+  });
+  whenReady(() => { ensureSoon(); syncSorts(); });
+
+  /* defaults on new local tasks (Taskwarrior uda.X.default) */
+  Store.intercept((op, origins) => {
+    if (op.coll !== "tasks" || op.kind !== "put" || !op.rec || !op.touch || Store.committed("tasks", op.id) !== undefined) return;
+    if (origins.some(o => o !== "local")) return;
+    const add = M.defaultsFor(recs(), op.rec.cf); if (Object.keys(add).length) op.rec.cf = Object.assign({}, op.rec.cf || {}, add);
+  }, Store.PRIO.INTERCEPT + 1);
+
+  /* urgency per property reads global values on any task */
+  const projProps = TWU.propsOf;
+  TWU.propsOf = t => { const o = projProps(t); globals().forEach(f => { const v = textOf(t, f); if (v) o[f.name] = f.type === "multi" ? v.split(/\s*,\s*/) : v; }); return o; };
+
+  /* ---------------------------------------------------------------- filters: name:value, name: and comparisons */
+  const nameRe = () => { const ns = globals().map(f => f.name).filter(n => /^[\p{L}\p{N}_-]+$/u.test(n)).sort((a, b) => b.length - a.length); return ns.length ? new RegExp(`(?<![\\w.#@+-])(${ns.map(n => n.replace(/[-]/g, "\\-")).join("|")})\\s*(:|!=|>=|<=|=|>|<)\\s*("[^"]*"|[^\\s&|)]*)`, "giu") : /(?!)/g; };
+  function cond(f, op, raw) {
+    const val = String(raw || "").replace(/^"(.*)"$/, "$1").trim();
+    if (op === ":" && !val) return t => !has(valueOf(t, f));
+    if (op === ":") op = "=";
+    const cmp = (a, b) => (op === "=" ? a === b : op === "!=" ? a !== b : op === ">" ? a > b : op === ">=" ? a >= b : op === "<" ? a < b : a <= b);
+    if (f.type === "number" || f.type === "duration") { const b = f.type === "duration" ? M.parseDuration(val) : parseFloat(val); return t => { const v = valueOf(t, f); if (!has(v) || b == null || isNaN(b)) return op === "!="; return cmp(+v, b); }; }
+    if (f.type === "date") { const b = /^\d{4}-\d{2}-\d{2}/.test(val) ? val.slice(0, 10) : (() => { try { const d = Filter.dateMath(val, new Date(), S.settings.weekStart || 1); return d ? ymd(d) : null; } catch (e) { return null; } })(); return t => { const v = valueOf(t, f); if (!has(v) || !b) return op === "!="; return cmp(String(v).slice(0, 10), b); }; }
+    if (f.type === "select" || f.type === "multi") {
+      const idx = id => (f.options || []).findIndex(o => o.id === id); const want = (f.options || []).find(o => lc(o.name) === lc(val));
+      return t => { const v = valueOf(t, f); const ids = Array.isArray(v) ? v : has(v) ? [v] : []; if (!ids.length || !want) return op === "!="; if (op === "=" || op === "!=") return (op === "=") === ids.includes(want.id); return cmp(Math.min(...ids.map(idx)), idx(want.id)); };
+    }
+    return t => { const v = lc(textOf(t, f)); if (!v) return op === "!="; return cmp(v, lc(val)); };
+  }
+  TWU.TERMS.push({ get re() { return nameRe(); }, make: m => { const f = globals().find(g => lc(g.name) === lc(m[1])); return f ? { fn: cond(f, m[2], m[3]) } : null; } });
+
+  /* ---------------------------------------------------------------- sorting: one Sort entry per global property */
+  function sortCmp(f) {
+    const blank = (a, b) => (has(a) === has(b) ? 0 : has(a) ? -1 : 1);
+    if (f.type === "select" || f.type === "multi") { const idx = v => (f.options || []).findIndex(o => o.id === (Array.isArray(v) ? v[0] : v)); return (a, b) => { const x = valueOf(a, f), y = valueOf(b, f); return blank(x, y) || (has(x) ? idx(x) - idx(y) : 0); }; }
+    if (f.type === "number" || f.type === "duration") return (a, b) => { const x = valueOf(a, f), y = valueOf(b, f); return blank(x, y) || (has(x) ? +x - +y : 0); };
+    return (a, b) => { const x = valueOf(a, f), y = valueOf(b, f); return blank(x, y) || (has(x) ? String(textOf(a, f)).localeCompare(String(textOf(b, f))) : 0); };
+  }
+  function syncSorts() {
+    Object.keys(SORT_EXTRA).filter(k => k.startsWith("twp:")).forEach(k => delete SORT_EXTRA[k]);
+    globals().forEach(f => { SORT_EXTRA["twp:" + f.id] = { label: () => f.name, cmp: sortCmp(f) }; });
+  }
+
+  /* ---------------------------------------------------------------- row indicators (in the value's colour) */
+  ROW_META.push(t => globals().filter(f => f.rec && f.rec.indicator && has(valueOf(t, f))).map(f => {
+    const v = valueOf(t, f); const o = (f.type === "select" || f.type === "multi") ? (f.options || []).find(x => x.id === (Array.isArray(v) ? v[0] : v)) : null;
+    return `<span class="twp-ind" title="${esc(f.name + ": " + textOf(t, f))}"${o && o.color ? ` style="color:${esc(safeColor(o.color))}"` : ""}>${esc(String(f.rec.indicator).slice(0, 3))}</span>`;
+  }).join(""));
+
+  /* ---------------------------------------------------------------- tasks without a project: the global properties in the panel */
+  const inputHTML = (t, f) => {
+    const v = valueOf(t, f); const id = `twp-${esc(f.id)}`;
+    if (f.type === "select") return `<select class="ctl sm" id="${id}" data-act-change="twp-val" data-id="${esc(t.id)}" data-f="${esc(f.id)}"><option value=""></option>${(f.options || []).map(o => `<option value="${esc(o.id)}" ${(Array.isArray(v) ? v[0] : v) === o.id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`;
+    const shown = f.type === "duration" ? M.fmtDuration(v) : has(v) ? String(v) : "";
+    return `<input class="ctl sm" id="${id}" ${f.type === "date" ? 'type="date"' : f.type === "number" ? 'type="number" step="any"' : ""} value="${esc(shown)}" data-act-change="twp-val" data-id="${esc(t.id)}" data-f="${esc(f.id)}">`;
+  };
+  DRAWER_SECTIONS.push(t => {
+    if (!t || t.deletedAt || S.projects[t.projectId]) return ""; const gs = globals(); if (!gs.length) return "";
+    return `<div class="afd-drawer twp-drawer"><div class="section-t"><span>${esc(T("title", "Global properties"))}</span></div><div class="afd-dprops">${gs.map(f => `<div class="afd-dprop"><label class="afd-dlab" for="twp-${esc(f.id)}">${esc(f.name)}</label><div class="afd-dval">${inputHTML(t, f)}</div></div>`).join("")}</div></div>`;
+  });
+  function parseFor(f, raw) {
+    const s = String(raw == null ? "" : raw).trim(); if (!s) return null;
+    if (f.type === "select") return (f.options || []).some(o => o.id === s) ? s : (() => { const o = (f.options || []).find(x => lc(x.name) === lc(s)); return o ? o.id : null; })(); // a select value is one option id (js/appflowy-db.js)
+    if (f.type === "duration") return M.parseDuration(s);
+    if (f.type === "number") return isFinite(+s) ? +s : null;
+    if (f.type === "date") return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+    return s;
+  }
+  ACT["twp-val"] = el => { const t = S.tasks[el.dataset.id]; const f = globals().find(g => g.id === el.dataset.f); if (!t || !f) return; const v = parseFor(f, el.value); const cf = Object.assign({}, t.cf || {}); if (v == null) delete cf[f.id]; else cf[f.id] = v; updateTask(t.id, { cf }); };
+
+  /* ---------------------------------------------------------------- Settings → General → Global properties */
+  function define(o) {
+    const type = TYPES.includes(o.type) ? o.type : "text";
+    const f = OM.createProp({ name: o.name, ptype: type }); const r = rec(f.id); if (!r) return null;
+    r.global = true; if (o.options) r.options = o.options; if (o.indicator) r.indicator = String(o.indicator).slice(0, 3); if (o.def !== undefined) r.def = o.def;
+    r.updatedAt = Date.now(); W9P.save(r); ensure(); syncSorts(); scheduleRender(); return OM.asField(r);
+  }
+  function update(id, patch) {
+    const r = rec(id); if (!r) return null;
+    ["global", "def", "indicator"].forEach(k => { if (patch[k] === undefined) return; if (patch[k] === null || patch[k] === "") delete r[k]; else r[k] = patch[k]; });
+    const lib = {}; ["title", "options", "ptype"].forEach(k => { if (patch[k] !== undefined) lib[k] = patch[k]; });
+    r.updatedAt = Date.now(); W9P.save(r); if (Object.keys(lib).length) OM.updateProp(id, lib);
+    ensure(); syncSorts(); scheduleRender(); return OM.asField(rec(id));
+  }
+  const defText = f => { const d = f.rec && f.rec.def; if (!has(d)) return ""; if (f.type === "select") return optName(f, Array.isArray(d) ? d[0] : d); if (f.type === "duration") return M.fmtDuration(d); return String(d); };
+  const typeLabel = k => (PROP_TYPES[k] && PROP_TYPES[k].label ? PROP_TYPES[k].label() : k);
+  function settingsHTML() {
+    const gs = globals(); const others = OM.props().filter(f => f.rec && !f.rec.global && TYPES.includes(f.type));
+    const row = f => `<div class="twp-row stack" data-twp="${esc(f.id)}"><div class="hstack"><b>${esc(f.name)}</b><span class="muted">${esc(typeLabel(f.type))}</span><button type="button" class="btn sm" data-act="twp-unglobal" data-v="${esc(f.id)}">${esc(T("unglobal", "Not global"))}</button></div>
+      <div class="hstack twp-edit"><label class="lbl">${esc(T("def", "Default for new tasks"))}<input class="ctl sm" value="${esc(defText(f))}" data-act-change="twp-def" data-v="${esc(f.id)}"></label><label class="lbl">${esc(T("indicator", "Row mark"))}<input class="ctl sm" maxlength="3" style="max-width:70px" value="${esc((f.rec && f.rec.indicator) || "")}" data-act-change="twp-ind" data-v="${esc(f.id)}"></label></div>
+      ${f.type === "select" ? `<div class="hstack twp-opts">${(f.options || []).map(o => `<label class="twp-opt"><input type="color" value="${esc(safeColor(o.color, COLORS[0]))}" data-act-change="twp-color" data-v="${esc(f.id)}" data-o="${esc(o.id)}" aria-label="${esc(LX("afd.optColor", "Option colour"))}: ${esc(o.name)}">${esc(o.name)}</label>`).join("")}<input class="ctl sm" placeholder="${esc(LX("afd.addOption", "Add an option"))}" data-act-change="twp-addopt" data-v="${esc(f.id)}"></div>` : ""}</div>`;
+    return `<p class="muted">${esc(T("intro", "Global properties exist on every task, in every project and saved filter. Filter with name:value or name > 3, sort by them, and use them in urgency weights."))}</p>
+      <div class="stack">${gs.map(row).join("") || `<p class="muted">${esc(T("none", "No global properties yet"))}</p>`}</div>
+      <form class="hstack twp-new" data-form="twp-new" autocomplete="off"><input class="ctl sm" name="name" required placeholder="${esc(LX("afd.propName", "Property name"))}" aria-label="${esc(LX("afd.propName", "Property name"))}"><select class="ctl sm" name="type" aria-label="${esc(T("type", "Type"))}">${TYPES.map(k => `<option value="${k}">${esc(typeLabel(k))}</option>`).join("")}</select><input class="ctl sm" name="values" placeholder="${esc(T("values", "Allowed values, comma-separated"))}" aria-label="${esc(T("values", "Allowed values, comma-separated"))}"><button class="btn sm">${ic("plus")}${esc(T("add", "Add global property"))}</button></form>
+      ${others.length ? `<label class="lbl">${esc(T("makeGlobal", "Make a library property global"))}<select class="ctl sm" data-act-change="twp-mk"><option value=""></option>${others.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("")}</select></label>` : ""}`;
+  }
+  SETTINGS_SECTIONS.push({ id: "twp-global", title: () => T("title", "Global properties"), html: settingsHTML });
+  SETTINGS_CATEGORY_OF["twp-global"] = "general";
+  const refresh = () => (window.refreshSettings || Object)();
+  const optsFrom = s => String(s || "").split(",").map(x => x.trim()).filter(Boolean).slice(0, 40).map((name, i) => ({ id: "o" + newId().slice(-8), name, color: COLORS[i % COLORS.length] }));
+  Object.assign(ACT, {
+    "form:twp-new": f => { const name = f.name.value.trim(); if (!name) return; const type = f.type.value === "text" && f.values.value.trim() ? "select" : f.type.value; define({ name, type, options: type === "select" ? optsFrom(f.values.value) : undefined }); refresh(); toast(LX("afd.added", "Added {name}.", { name })); },
+    "twp-unglobal": el => { update(el.dataset.v, { global: null }); refresh(); },
+    "twp-mk": el => { if (el.value) { update(el.value, { global: true }); refresh(); } },
+    "twp-def": el => { const f = globals().find(g => g.id === el.dataset.v); if (!f) return; const v = parseFor(f, el.value); update(f.id, { def: v == null ? null : v }); refresh(); },
+    "twp-ind": el => { update(el.dataset.v, { indicator: el.value.trim().slice(0, 3) || null }); scheduleRender(); },
+    "twp-color": el => { const f = globals().find(g => g.id === el.dataset.v); if (!f) return; update(f.id, { options: (f.options || []).map(o => (o.id === el.dataset.o ? Object.assign({}, o, { color: el.value }) : o)) }); },
+    "twp-addopt": el => { const f = globals().find(g => g.id === el.dataset.v); const name = el.value.trim(); if (!f || !name) return; update(f.id, { options: (f.options || []).concat(optsFrom(name).map((o, i) => Object.assign(o, { color: COLORS[((f.options || []).length + i) % COLORS.length] }))) }); refresh(); },
+  });
+  addStyle(`.twp-ind{font-weight:600;font-variant-numeric:tabular-nums}.twp-row{border-bottom:1px solid var(--line);padding:6px 0}.twp-edit,.twp-opts,.twp-new{flex-wrap:wrap;gap:8px}
+  .twp-opt{display:inline-flex;align-items:center;gap:4px;font-size:12.5px}.twp-opt input[type=color]{width:22px;height:22px;padding:0;border:0;background:none}`);
+  return { globals, valueOf, textOf, define, update, ensure, parseFor };
+})();

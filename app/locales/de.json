@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "{name} erledigt",
   "twb.j.lMoved": "{name} verschoben",
   "twb.j.lModified": "{name} geändert: {fields}",
-  "twb.j.lChanged": "{n} Elemente geändert"
+  "twb.j.lChanged": "{n} Elemente geändert",
+  "twb.p.title": "Globale Eigenschaften",
+  "twb.p.intro": "Globale Eigenschaften gibt es bei jeder Aufgabe, in jedem Projekt und gespeicherten Filter. Filtere mit name:wert oder name > 3, sortiere danach und nutze sie in Dringlichkeitsgewichten.",
+  "twb.p.none": "Noch keine globalen Eigenschaften",
+  "twb.p.add": "Globale Eigenschaft hinzufügen",
+  "twb.p.unglobal": "Nicht global",
+  "twb.p.def": "Standard für neue Aufgaben",
+  "twb.p.indicator": "Zeilenmarke",
+  "twb.p.type": "Typ",
+  "twb.p.values": "Erlaubte Werte, durch Kommas getrennt",
+  "twb.p.makeGlobal": "Eine Bibliothekseigenschaft global machen",
+  "twb.p.tDuration": "Dauer"
 }

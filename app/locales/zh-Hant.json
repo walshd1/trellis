@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "已完成 {name}",
   "twb.j.lMoved": "已移動 {name}",
   "twb.j.lModified": "已變更 {name}：{fields}",
-  "twb.j.lChanged": "已變更 {n} 項"
+  "twb.j.lChanged": "已變更 {n} 項",
+  "twb.p.title": "全域屬性",
+  "twb.p.intro": "全域屬性存在於每個工作、每個專案和已儲存的篩選中。可用 名稱:值 或 名稱 > 3 篩選，依其排序，並用於緊急度權重。",
+  "twb.p.none": "還沒有全域屬性",
+  "twb.p.add": "新增全域屬性",
+  "twb.p.unglobal": "取消全域",
+  "twb.p.def": "新工作的預設值",
+  "twb.p.indicator": "列標記",
+  "twb.p.type": "類型",
+  "twb.p.values": "允許的值，以逗號分隔",
+  "twb.p.makeGlobal": "將庫屬性設為全域",
+  "twb.p.tDuration": "時長"
 }

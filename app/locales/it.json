@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "Completato {name}",
   "twb.j.lMoved": "Spostato {name}",
   "twb.j.lModified": "Modificato {name}: {fields}",
-  "twb.j.lChanged": "Modificati {n} elementi"
+  "twb.j.lChanged": "Modificati {n} elementi",
+  "twb.p.title": "Proprietà globali",
+  "twb.p.intro": "Le proprietà globali esistono in ogni attività, in ogni progetto e filtro salvato. Filtra con nome:valore o nome > 3, ordina per esse e usale nei pesi dell’urgenza.",
+  "twb.p.none": "Ancora nessuna proprietà globale",
+  "twb.p.add": "Aggiungi proprietà globale",
+  "twb.p.unglobal": "Non globale",
+  "twb.p.def": "Predefinito per le nuove attività",
+  "twb.p.indicator": "Segno nella riga",
+  "twb.p.type": "Tipo",
+  "twb.p.values": "Valori consentiti, separati da virgole",
+  "twb.p.makeGlobal": "Rendi globale una proprietà della libreria",
+  "twb.p.tDuration": "Durata"
 }

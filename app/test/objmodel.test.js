@@ -69,4 +69,21 @@ ok("OMU-05 dates as objects: mentions and links in text; the day index lists cre
   assert.strictEqual(M.shiftDay("2026-12-31", 1), "2027-01-01"); assert.strictEqual(M.ymdOf("now+2w", NOW), "2026-11-30");
 });
 
+ok("TWP-01 durations (Taskwarrior UDA type duration): 1h30m, 90m, 1.5h, 2d, 1w, ISO 8601, plain minutes; formatting both ways", () => {
+  const cases = { "1h30m": 90, "90m": 90, "1.5h": 90, "2d": 2880, "1w": 10080, "3d4h": 4560, "2 hours 15 min": 135, PT1H30M: 90, P2DT3H: 3060, P1W: 10080, "45": 45 };
+  Object.entries(cases).forEach(([s, v]) => assert.strictEqual(M.parseDuration(s), v, s));
+  ["abc", "1h foo", "", "p", "-5"].forEach(s => assert.strictEqual(M.parseDuration(s), null, JSON.stringify(s)));
+  assert.strictEqual(M.fmtDuration(90), "1h 30m"); assert.strictEqual(M.fmtDuration(10080 + 2 * 1440 + 210), "1w 2d 3h 30m"); assert.strictEqual(M.fmtDuration(0), "0m");
+  assert.strictEqual(M.isoDuration(90), "PT1H30M"); assert.strictEqual(M.isoDuration(2 * 1440 + 180), "P2DT3H"); assert.strictEqual(M.isoDuration(2880), "P2D"); assert.strictEqual(M.isoDuration(0), "PT0M");
+  assert.strictEqual(M.parseDuration(M.isoDuration(4567)), 4567, "round trip");
+});
+
+ok("TWP-02 global properties and their defaults for new records (only values a record does not set)", () => {
+  const recs = [{ id: "g1", otype: "prop", global: true, def: 3 }, { id: "g2", otype: "prop", global: true, def: ["o1"] }, { id: "g3", otype: "prop", global: true }, { id: "p4", otype: "prop", def: 9 }, { id: "g5", otype: "prop", global: true, def: "x", deletedAt: 1 }];
+  assert.deepStrictEqual(M.globalProps(recs).map(r => r.id), ["g1", "g2", "g3"]);
+  assert.deepStrictEqual(M.defaultsFor(recs, {}), { g1: 3, g2: ["o1"] });
+  assert.deepStrictEqual(M.defaultsFor(recs, { g1: 5, g2: [] }), { g2: ["o1"] }, "a set value wins; an empty list takes the default");
+  const d = M.defaultsFor(recs, null); d.g2.push("x"); assert.deepStrictEqual(recs[1].def, ["o1"], "defaults are copies");
+});
+
 console.log(`objmodel.test.js: ${n} checks passed`);

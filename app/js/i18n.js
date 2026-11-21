@@ -7554,6 +7554,17 @@ const I18n = (() => {
     "twb.j.lMoved": "Moved {name}",
     "twb.j.lModified": "Changed {name}: {fields}",
     "twb.j.lChanged": "Changed {n} items",
+    "twb.p.title": "Global properties",
+    "twb.p.intro": "Global properties exist on every task, in every project and saved filter. Filter with name:value or name > 3, sort by them, and use them in urgency weights.",
+    "twb.p.none": "No global properties yet",
+    "twb.p.add": "Add global property",
+    "twb.p.unglobal": "Not global",
+    "twb.p.def": "Default for new tasks",
+    "twb.p.indicator": "Row mark",
+    "twb.p.type": "Type",
+    "twb.p.values": "Allowed values, comma-separated",
+    "twb.p.makeGlobal": "Make a library property global",
+    "twb.p.tDuration": "Duration",
   };
   const LOCALES = { en: EN };
   let lang = "en";

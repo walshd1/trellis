@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "{name} tamamlandı",
   "twb.j.lMoved": "{name} taşındı",
   "twb.j.lModified": "{name} değiştirildi: {fields}",
-  "twb.j.lChanged": "{n} öğe değiştirildi"
+  "twb.j.lChanged": "{n} öğe değiştirildi",
+  "twb.p.title": "Genel özellikler",
+  "twb.p.intro": "Genel özellikler her görevde, her projede ve kayıtlı filtrede bulunur. ad:değer veya ad > 3 ile filtreleyin, bunlara göre sıralayın ve aciliyet ağırlıklarında kullanın.",
+  "twb.p.none": "Henüz genel özellik yok",
+  "twb.p.add": "Genel özellik ekle",
+  "twb.p.unglobal": "Genel değil",
+  "twb.p.def": "Yeni görevler için varsayılan",
+  "twb.p.indicator": "Satır işareti",
+  "twb.p.type": "Tür",
+  "twb.p.values": "İzin verilen değerler, virgülle ayrılmış",
+  "twb.p.makeGlobal": "Kitaplıktaki bir özelliği genel yap",
+  "twb.p.tDuration": "Süre"
 }

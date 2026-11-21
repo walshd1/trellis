@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "{name} 완료함",
   "twb.j.lMoved": "{name} 이동함",
   "twb.j.lModified": "{name} 변경함: {fields}",
-  "twb.j.lChanged": "항목 {n}개 변경함"
+  "twb.j.lChanged": "항목 {n}개 변경함",
+  "twb.p.title": "전역 속성",
+  "twb.p.intro": "전역 속성은 모든 작업, 모든 프로젝트와 저장된 필터에 있습니다. 이름:값 또는 이름 > 3으로 필터링하고, 정렬하고, 긴급도 가중치에 쓸 수 있습니다.",
+  "twb.p.none": "아직 전역 속성이 없습니다",
+  "twb.p.add": "전역 속성 추가",
+  "twb.p.unglobal": "전역 해제",
+  "twb.p.def": "새 작업의 기본값",
+  "twb.p.indicator": "행 표시",
+  "twb.p.type": "유형",
+  "twb.p.values": "허용 값(쉼표로 구분)",
+  "twb.p.makeGlobal": "라이브러리 속성을 전역으로 만들기",
+  "twb.p.tDuration": "기간"
 }

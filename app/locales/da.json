@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "Fuldførte {name}",
   "twb.j.lMoved": "Flyttede {name}",
   "twb.j.lModified": "Ændrede {name}: {fields}",
-  "twb.j.lChanged": "Ændrede {n} elementer"
+  "twb.j.lChanged": "Ændrede {n} elementer",
+  "twb.p.title": "Globale egenskaber",
+  "twb.p.intro": "Globale egenskaber findes på alle opgaver, i alle projekter og gemte filtre. Filtrér med navn:værdi eller navn > 3, sortér efter dem, og brug dem i hastegradsvægte.",
+  "twb.p.none": "Ingen globale egenskaber endnu",
+  "twb.p.add": "Tilføj global egenskab",
+  "twb.p.unglobal": "Ikke global",
+  "twb.p.def": "Standard for nye opgaver",
+  "twb.p.indicator": "Rækkemærke",
+  "twb.p.type": "Type",
+  "twb.p.values": "Tilladte værdier, kommasepareret",
+  "twb.p.makeGlobal": "Gør en biblioteksegenskab global",
+  "twb.p.tDuration": "Varighed"
 }

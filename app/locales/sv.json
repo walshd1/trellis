@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "Slutförde {name}",
   "twb.j.lMoved": "Flyttade {name}",
   "twb.j.lModified": "Ändrade {name}: {fields}",
-  "twb.j.lChanged": "Ändrade {n} objekt"
+  "twb.j.lChanged": "Ändrade {n} objekt",
+  "twb.p.title": "Globala egenskaper",
+  "twb.p.intro": "Globala egenskaper finns på varje uppgift, i varje projekt och sparat filter. Filtrera med namn:värde eller namn > 3, sortera efter dem och använd dem i angelägenhetsvikter.",
+  "twb.p.none": "Inga globala egenskaper än",
+  "twb.p.add": "Lägg till global egenskap",
+  "twb.p.unglobal": "Inte global",
+  "twb.p.def": "Standard för nya uppgifter",
+  "twb.p.indicator": "Radmarkering",
+  "twb.p.type": "Typ",
+  "twb.p.values": "Tillåtna värden, kommaseparerade",
+  "twb.p.makeGlobal": "Gör en biblioteksegenskap global",
+  "twb.p.tDuration": "Varaktighet"
 }

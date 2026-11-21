@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "Valmis {name}",
   "twb.j.lMoved": "Siirretty {name}",
   "twb.j.lModified": "Muutettu {name}: {fields}",
-  "twb.j.lChanged": "Muutettu {n} kohdetta"
+  "twb.j.lChanged": "Muutettu {n} kohdetta",
+  "twb.p.title": "Yleiset ominaisuudet",
+  "twb.p.intro": "Yleiset ominaisuudet ovat jokaisessa tehtävässä, projektissa ja tallennetussa suodattimessa. Suodata muodossa nimi:arvo tai nimi > 3, lajittele niiden mukaan ja käytä niitä kiireellisyyspainoissa.",
+  "twb.p.none": "Yleisiä ominaisuuksia ei vielä ole",
+  "twb.p.add": "Lisää yleinen ominaisuus",
+  "twb.p.unglobal": "Ei yleinen",
+  "twb.p.def": "Oletus uusille tehtäville",
+  "twb.p.indicator": "Rivimerkki",
+  "twb.p.type": "Tyyppi",
+  "twb.p.values": "Sallitut arvot pilkuilla eroteltuina",
+  "twb.p.makeGlobal": "Tee kirjaston ominaisuudesta yleinen",
+  "twb.p.tDuration": "Kesto"
 }

@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "{name} elvégezve",
   "twb.j.lMoved": "{name} áthelyezve",
   "twb.j.lModified": "{name} módosítva: {fields}",
-  "twb.j.lChanged": "{n} elem módosítva"
+  "twb.j.lChanged": "{n} elem módosítva",
+  "twb.p.title": "Globális tulajdonságok",
+  "twb.p.intro": "A globális tulajdonságok minden feladatban, projektben és mentett szűrőben megvannak. Szűrj név:érték vagy név > 3 alakban, rendezz szerintük, és használd őket a sürgősségi súlyokban.",
+  "twb.p.none": "Még nincs globális tulajdonság",
+  "twb.p.add": "Globális tulajdonság hozzáadása",
+  "twb.p.unglobal": "Nem globális",
+  "twb.p.def": "Alapérték új feladatokhoz",
+  "twb.p.indicator": "Sorjelölés",
+  "twb.p.type": "Típus",
+  "twb.p.values": "Megengedett értékek, vesszővel elválasztva",
+  "twb.p.makeGlobal": "Könyvtári tulajdonság globálissá tétele",
+  "twb.p.tDuration": "Időtartam"
 }

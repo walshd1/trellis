@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "Đã hoàn thành {name}",
   "twb.j.lMoved": "Đã chuyển {name}",
   "twb.j.lModified": "Đã đổi {name}: {fields}",
-  "twb.j.lChanged": "Đã đổi {n} mục"
+  "twb.j.lChanged": "Đã đổi {n} mục",
+  "twb.p.title": "Thuộc tính chung",
+  "twb.p.intro": "Thuộc tính chung có trên mọi việc, trong mọi dự án và bộ lọc đã lưu. Lọc bằng tên:giá trị hoặc tên > 3, sắp xếp theo chúng và dùng trong trọng số khẩn cấp.",
+  "twb.p.none": "Chưa có thuộc tính chung nào",
+  "twb.p.add": "Thêm thuộc tính chung",
+  "twb.p.unglobal": "Bỏ chung",
+  "twb.p.def": "Mặc định cho việc mới",
+  "twb.p.indicator": "Dấu trên dòng",
+  "twb.p.type": "Loại",
+  "twb.p.values": "Giá trị cho phép, cách nhau bằng dấu phẩy",
+  "twb.p.makeGlobal": "Đặt một thuộc tính trong thư viện thành chung",
+  "twb.p.tDuration": "Thời lượng"
 }

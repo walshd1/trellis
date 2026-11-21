@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "Ukończono {name}",
   "twb.j.lMoved": "Przeniesiono {name}",
   "twb.j.lModified": "Zmieniono {name}: {fields}",
-  "twb.j.lChanged": "Zmieniono elementy: {n}"
+  "twb.j.lChanged": "Zmieniono elementy: {n}",
+  "twb.p.title": "Właściwości globalne",
+  "twb.p.intro": "Właściwości globalne istnieją w każdym zadaniu, projekcie i zapisanym filtrze. Filtruj przez nazwa:wartość lub nazwa > 3, sortuj według nich i używaj ich w wagach pilności.",
+  "twb.p.none": "Brak właściwości globalnych",
+  "twb.p.add": "Dodaj właściwość globalną",
+  "twb.p.unglobal": "Nie globalna",
+  "twb.p.def": "Domyślnie dla nowych zadań",
+  "twb.p.indicator": "Znacznik w wierszu",
+  "twb.p.type": "Typ",
+  "twb.p.values": "Dozwolone wartości, rozdzielone przecinkami",
+  "twb.p.makeGlobal": "Uczyń właściwość z biblioteki globalną",
+  "twb.p.tDuration": "Czas trwania"
 }

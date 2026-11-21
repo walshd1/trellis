@@ -7534,5 +7534,16 @@
   "twb.j.lCompleted": "{name} を完了",
   "twb.j.lMoved": "{name} を移動",
   "twb.j.lModified": "{name} を変更: {fields}",
-  "twb.j.lChanged": "{n} 件の項目を変更"
+  "twb.j.lChanged": "{n} 件の項目を変更",
+  "twb.p.title": "グローバルプロパティ",
+  "twb.p.intro": "グローバルプロパティはすべてのタスク、すべてのプロジェクトと保存済みフィルターにあります。name:value や name > 3 で絞り込み、並べ替えや緊急度の重みに使えます。",
+  "twb.p.none": "グローバルプロパティはまだありません",
+  "twb.p.add": "グローバルプロパティを追加",
+  "twb.p.unglobal": "グローバルをやめる",
+  "twb.p.def": "新しいタスクの既定値",
+  "twb.p.indicator": "行のマーク",
+  "twb.p.type": "種類",
+  "twb.p.values": "許可する値（カンマ区切り）",
+  "twb.p.makeGlobal": "ライブラリのプロパティをグローバルにする",
+  "twb.p.tDuration": "期間"
 }
