@@ -91,12 +91,14 @@ T.hooks={beforeAdd:function(f){reg("beforeAdd",f)},beforeModify:function(f){reg(
       if (JSON.stringify(t) !== before) { Store.withOrigin("system", () => saveTask(t)); note({ hook: w.ev, name, kind: "changed" }); }
     }
   }
+  const inOpenWs = rec => { const O = window.OrgWs; return Store.visible("tasks", rec) && (!O || !O.of || O.of(rec) === O.active()); };
   Store.on("change", cs => {
-    if (!plgHooks.size || cs.origins.some(o => o !== "local")) return;
+    if (!plgHooks.size || cs.origins.some(o => o !== "local") || sweepRunning()) return; // the lifecycle sweep is not a user write
     cs.ops.forEach(op => {
       // Only records of the open workspace reach a plug-in: a write elsewhere (another workspace, a space, a sweep across
-      // workspaces) is none of its business (red team R11-01).
-      if (op.coll !== "tasks" || op.kind !== "put" || !op.rec || op.rec.deletedAt || !Store.visible("tasks", op.rec)) return;
+      // workspaces) is none of its business (red team R11-01). Store.visible alone says yes to everything inside
+      // withView(null) (the sweep, "all workspaces" scopes), so the record's workspace is compared with the open one too.
+      if (op.coll !== "tasks" || op.kind !== "put" || !op.rec || op.rec.deletedAt || !inOpenWs(op.rec)) return;
       const ev = op.prev === undefined ? "beforeAdd" : "beforeModify"; let old = null; try { old = op.prev ? JSON.parse(op.prev) : null; } catch (e) { old = null; }
       plgHooks.forEach((evs, id) => {
         if (!evs.has(ev) || !PLG.running[id]) return;

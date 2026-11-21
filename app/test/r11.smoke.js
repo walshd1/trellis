@@ -113,6 +113,8 @@ const T = async (id, fn, opts = {}) => {
     ok(perms.reg2.length === 0 && perms.rw.includes("beforeModify") && perms.rw.includes("beforeAdd"), "the write-only plug-in registered no hook; the read+write one did: " + JSON.stringify(perms));
     // writes to another workspace's records while Personal is open (what the lifecycle sweeps and imports do)
     await A.ev(([ids, wsId]) => { updateTask(ids.a, { priority: 2 }); const b = Store.get("tasks", ids.b); b.priority = 3; b.notes += " (swept)"; saveTask(b); createTask({ title: "PLAIN-new", status: "next" }); }, [ids, wsId]);
+    // and a lifecycle sweep that writes there (the sweep sees every workspace)
+    await A.ev(id => { SWEEP_HOOKS.push(function probe() { SWEEP_HOOKS.splice(SWEEP_HOOKS.indexOf(probe), 1); const b = Store.get("tasks", id); b.notes += " (sweep)"; saveTask(b); }); sweep(); }, ids.b);
     await A.p.waitForTimeout(800);
     const seen = await A.ev(() => window.__seen.slice());
     ok(!seen.some(s => /WOMOD|WOADD/.test(s)), "the write-only plug-in saw no task: " + JSON.stringify(seen));
