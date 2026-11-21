@@ -911,7 +911,7 @@ What changed:
 - `Store.batch(fn, {coalesce: true})` (js/store.js, ST-23): the puts of one record inside the batch are delivered as one
   op (the record at the end, the first put's `prev`, every changed field), and a purge drops the record's queued put.
   Interceptors still see every put, so roleGuard, before-hooks and the colour / URL sanitiser are unchanged.
-- js/io-extra.js: the apply is a generator. `applyPlan` runs it in one coalescing batch; the dialog runs
+- js/io-extra.js: the apply is a generator (an error in it rolls back what was applied). `applyPlan` runs it in one coalescing batch; the dialog runs
   `applyPlanAsync`, which sizes each slice to about 40 ms (listeners included), yields between slices, shows a progress
   bar and has a Cancel button. Cancel undoes what was applied, slice by slice, and says "Import cancelled".
 - The undo journal is quiet during the apply (`TWJ.quiet`), and the import is recorded as one action (`TWJ.action`)
@@ -931,7 +931,7 @@ What changed:
 Unchanged by design: matching is limited to the open workspace, a space record goes through roleGuard, a task trashed in
 Trellis stays trashed, lookups are prototype-safe and impossible dates are refused (r11.smoke 39/39, TWBIG-03).
 
-Tests: test/taskwarrior-big.smoke.js TWBIG-01…03 (longest block under 1 s and total under 20 s as CI limits, set by
+Tests: test/taskwarrior-big.smoke.js TWBIG-01…04 (TWBIG-04: an error half-way is rolled back; longest block under 1 s and total under 20 s as CI limits, set by
 `BIG_MAX_BLOCK_MS` / `BIG_MAX_TOTAL_MS`; the old code fails TWBIG-01 with a 16.6 s block), test/store.test.js ST-23.
 Probe re-run (run2.js on mirrors of both trees): 179 / 183 before and after. I2-huge passes on both (its limit is 60 s).
 J2-journal-persists-after-big-import fails on both: it reads the device-wide journal key `trellis-twb-undo-v1`, which
