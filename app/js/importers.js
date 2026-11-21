@@ -160,6 +160,9 @@ const Importers = (() => {
     if (raw == null) return null;
     let s = String(raw).trim();
     if (!s || /^null$/i.test(s)) return null;
+    // ISO-8601 basic format (Taskwarrior export: 20261118T170000Z) is read as the extended one
+    const basic = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z|[+-]\d{2}:?\d{2})?$/i.exec(s);
+    if (basic) s = `${basic[1]}-${basic[2]}-${basic[3]}T${basic[4]}:${basic[5]}${basic[6] ? ":" + basic[6] : ""}${basic[7] || ""}`;
     // ISO / SQL style
     let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(s);
     if (m) {

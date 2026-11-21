@@ -205,6 +205,12 @@ test("TWA-09 quick add takes the unambiguous words on their own and the rest aft
   });
 }
 
+test("TWA-19 the CSV column mapper reads Taskwarrior's compact dates (20261118T170000Z)", () => {
+  const Importers = require("../js/importers.js");
+  const a = Importers.parseDate("20261118T170000Z"), b = Importers.parseDate("2026-11-18T17:00:00Z");
+  assert.ok(a && b); assert.strictEqual(a.ms, b.ms); assert.strictEqual(a.value, b.value);
+});
+
 /* ======================= report ======================= */
 failures.forEach(f => console.log(f));
 console.log(`\n${pass} passed, ${fail} failed`);
