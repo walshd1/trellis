@@ -15,6 +15,9 @@
  * Kinds: "id" arrays (steps, reminders, …) key items by item.id (an id that is not [A-Za-z0-9_-]{1,40} is keyed by its hash);
  * "set" arrays (tags, contexts, relations) key items by a hash of their value, so the same tag added on two devices is one
  * item; "log" arrays (task activity) are an append-only union ordered by time and capped (no entries).
+ * "map" fields (task and page property values, cf = {propId: value}) merge per key exactly like an id array of
+ * {id: key, v: value} items (same entries "<field>.<key>", evidence, tombstones), the value staying a plain object; a copy
+ * without the field counts as an empty map.
  * "text" fields (task and project notes, page bodies) merge per Markdown block (sync-merge.js pageUnits: a paragraph, list
  * item, heading, fence, table, callout, toggle, column group …), the same item rules applied to blocks:
  *   "<field>#<blockId>" a block: "<clock>:<hash>" (clock "0" = none yet; hash = the block's Markdown hash), or a tombstone
@@ -56,9 +59,9 @@
 const TrellisCrdtFields = (() => {
   /** Array fields merged per item and text fields merged per block, by collection. */
   const FIELDS = {
-    tasks: { steps: "id", reminders: "id", attachments: "id", comments: "id", links: "id", relations: "set", tags: "set", contexts: "set", assignees: "set", activity: "log", notes: "text" },
+    tasks: { steps: "id", reminders: "id", attachments: "id", comments: "id", links: "id", relations: "set", tags: "set", contexts: "set", assignees: "set", activity: "log", notes: "text", cf: "map", lprops: "set" },
     projects: { sections: "id", views: "id", bookmarks: "id", comments: "id", links: "id", attachments: "id", fields: "id", states: "id", tags: "set", contexts: "set", notes: "text" },
-    pages: { attachments: "id", hist: "id", comments: "id", members: "set", body: "text", edgeless: "id" }, // hist: synced version history (js/docs-history.js); comments: page comments (js/docs-comments.js); members: a collection\'s or folder\'s object ids (js/docs-org.js); edgeless: whiteboard elements (js/edgeless.js)
+    pages: { attachments: "id", hist: "id", comments: "id", members: "set", body: "text", edgeless: "id", cf: "map", lprops: "set", props: "set", options: "id", views: "id" }, // cf: property values {propId: value} merged per property ("map"); lprops: an object's own extra properties; props / options / views: object types', properties' and sets' lists (js/objects.js, object-model wave); hist: synced version history (js/docs-history.js); comments: page comments (js/docs-comments.js); members: a collection\'s or folder\'s object ids (js/docs-org.js); edgeless: whiteboard elements (js/edgeless.js)
   };
   const MAX_ITEMS = 500, MAX_TOMBS = 100, MAX_FIELD_ENTRIES = MAX_ITEMS + MAX_TOMBS + 2, MAX_CLK_KEYS = 1024, LOG_CAP = 200;
   /* Fields allowed more than MAX_ITEMS items: edgeless whiteboards (page.edgeless, lib/edgeless-model.js MAX_ELEMENTS), so a
@@ -155,9 +158,13 @@ const TrellisCrdtFields = (() => {
     const hx = (/** @type {number} */ v) => { const x = (v >>> 0).toString(16); return "00000000".slice(x.length) + x; };
     return hx(h0) + hx(h1) + hx(h2) + hx(h3);
   }
-  /** @param {string} coll @param {string} f @returns {string | null} */
+  /** "id" | "set" | "log" | "text" | "map" | null. @param {string} coll @param {string} f @returns {string | null} */
   const kindOf = (coll, f) => (own(FIELDS, coll) && own(FIELDS[coll], f) ? FIELDS[coll][f] : null);
-  const isEmpty = (/** @type {any} */ v) => v === "" || (Array.isArray(v) && !v.length);
+  const isEmpty = (/** @type {any} */ v) => v === "" || (Array.isArray(v) && !v.length) || (plain(v) && !Object.keys(v).length);
+  /** A "map" field as id-array items {id: key, v: value} (key order kept; a missing map is empty), null when not a map. @param {any} m @returns {any[] | null} */
+  const mapItems = m => (m === undefined ? [] : plain(m) ? Object.keys(m).filter(k => m[k] !== undefined).map(k => ({ id: k, v: m[k] })) : null);
+  /** Items back to a map. @param {any[]} items */
+  const itemsMap = items => { /** @type {Record<string, any>} */ const o = {}; items.forEach(it => { o[it.id] = it.v; }); return o; };
   /** The digest of a value its entries describe: "t" (text) or "a" (array) and 128 bits of SHA-256 (R5-04). @param {any} v */
   const digest = v => (typeof v === "string" ? "t" + hash128(v) : "a" + hash128(J(v)));
   /** @param {string} d @param {string} s */
@@ -234,7 +241,7 @@ const TrellisCrdtFields = (() => {
     return out;
   }
   /** Whether a copy's family entries describe its value (see the header). @param {Group | undefined} g @param {any} v */
-  const described = (g, v) => (g ? !!g.digest && g.digest === digest(v) : isEmpty(v));
+  const described = (g, v) => (g ? !!g.digest && (g.digest === digest(v) || (v === undefined && g.digest === digest({}))) : v === undefined || isEmpty(v));
 
   /* ---------- arrays ---------- */
   /** @param {any} it @returns {string | null} */
@@ -266,6 +273,7 @@ const TrellisCrdtFields = (() => {
   function presentKeys(kind, v) {
     /** @type {Set<string>} */ const s = new Set();
     if (kind === "text") { if (typeof v !== "string") return null; if (v.indexOf("^") >= 0) U.pageUnits(v).forEach(u => { if (u.explicit) s.add(u.id); }); return s; }
+    if (kind === "map") { const its = mapItems(v); if (!its) return null; its.forEach(it => s.add(idKey(it.id))); return s; }
     if (!Array.isArray(v)) return null;
     for (const it of v) { const k = keyOf(kind, it); if (k !== null) s.add(k); }
     return s;
@@ -453,7 +461,19 @@ const TrellisCrdtFields = (() => {
     if (kind === "log") return mergeLog(vx, vy);
     const ex = gx.get(f), ey = gy.get(f);
     if (!described(ex, vx) || !described(ey, vy)) return null;
+    if (kind === "map") return mergeMap(f, vx, vy, ex, ey, side);
     return kind === "text" ? mergeText(f, vx, vy, ex, ey, side) : mergeArray(f, kind, vx, vy, ex, ey, side, itemCap(coll, f));
+  }
+  /** A "map" field: per key, as an id array of {id: key, v} items (strict evidence); the result is a plain object again (left
+   * out when it is empty, carries no entries and a copy had no such field). @param {string} f @param {any} vx @param {any} vy @param {Group | undefined} ex @param {Group | undefined} ey @param {(a: string, b: string) => "x" | "y"} side */
+  function mergeMap(f, vx, vy, ex, ey, side) {
+    const ax = mapItems(vx), ay = mapItems(vy); if (!ax || !ay) return null;
+    const sx = arrayState("id", ax, ex), sy = arrayState("id", ay, ey); if (!sx || !sy) return null;
+    const r = mergeStates(f + ".", sx, sy, side, J(vx), J(vy), true);
+    const items = r.keys.map(k => { const w = /** @type {{from: "x" | "y", c: string, e: string}} */ (r.keep.get(k)); if (w.c) r.entries[f + "." + k] = w.e && w.e < w.c ? w.c + "+" + w.e : w.c; return (w.from === "x" ? sx : sy).items.get(k); });
+    const res = finish(f, itemsMap(items), r.entries, r.order);
+    if (!items.length && !Object.keys(res.entries).length && (vx === undefined || vy === undefined)) return { value: undefined, entries: {} };
+    return res;
   }
 
   /* ---------- stamping (js/crdt.js) ---------- */
@@ -484,6 +504,7 @@ const TrellisCrdtFields = (() => {
   function stamp(coll, f, prev, rec, clk, hlc, o) {
     const kind = kindOf(coll, f); if (!kind || kind === "log") return;
     const g = groups(clk).get(f); const val = rec[f];
+    if (kind === "map") { stampMap(coll, f, prev, val, g, clk, hlc, o); return; }
     if (kind === "text" ? typeof val !== "string" : !Array.isArray(val)) { dropFamily(clk, g); return; }
     // "diff": the entries describe the previous value; "claim": they do not (an unstamped change): every item takes this
     // write's clock, like a step-1 write of the whole field; "legacy": no entries yet, unchanged items stay without a clock
@@ -521,6 +542,40 @@ const TrellisCrdtFields = (() => {
     gcTombs(tombs, o.now).forEach(([k, t]) => { entries[f + "." + k] = fmtTomb(t.d, t.s); });
     finish(f, val, entries, order);
     putFamily(clk, g, Object.keys(entries).length > fieldEntryCap(coll, f) ? {} : entries); // too many: the field merges as one value
+  }
+  /** stamp() for a "map" field: the id-array rules on its {id: key, v} items, the digest of the map itself. A missing map is
+   * empty (its keys' removals become tombstones). @param {string} coll @param {string} f @param {any} prev @param {any} val @param {Group | undefined} g @param {Record<string, any>} clk @param {string} hlc @param {{newId: () => string, now: number}} o */
+  function stampMap(coll, f, prev, val, g, clk, hlc, o) {
+    const nv = mapItems(val); if (!nv) { dropFamily(clk, g); return; }
+    const pv = mapItems(prev) || [];
+    const mode = prev === undefined || described(g, prev) ? "diff" : g && g.digest ? "claim" : "legacy";
+    const ns = arrayState("id", nv, null, itemCap(coll, f)); if (!ns) { dropFamily(clk, g); return; }
+    const ps = arrayState("id", pv, null, itemCap(coll, f)) || arrayState("id", [], null);
+    const entries = itemEntries(f, ps, ns, g, mode, hlc, o.now, true);
+    finish(f, val === undefined ? {} : val, entries.entries, entries.order);
+    putFamily(clk, g, Object.keys(entries.entries).length > fieldEntryCap(coll, f) ? {} : entries.entries);
+  }
+  /** Item clocks, evidence, tombstones and the order clock of an array (or map) write: ps / ns the previous / new states.
+   * @param {string} f @param {State} ps @param {State} ns @param {Group | undefined} g @param {string} mode @param {string} hlc @param {number} now @param {boolean} strict */
+  function itemEntries(f, ps, ns, g, mode, hlc, now, strict) {
+    const oldLive = g ? g.i.live : new Map(), oldEv = g ? g.i.ev : new Map();
+    /** @type {Map<string, string>} */ const live = new Map(); /** @type {Map<string, string>} */ const ev = new Map(); const tombs = new Map(g ? g.i.tombs : []);
+    ns.keys.forEach(k => {
+      const changed = !ps.vals.has(k) || ps.vals.get(k) !== ns.vals.get(k);
+      if (changed || mode === "claim") {
+        live.set(k, hlc);
+        const t = tombs.get(k); const e = !strict ? "" : ps.items.has(k) ? oldLive.get(k) || "" : t ? t.d : "";
+        if (e) ev.set(k, e);
+      } else if (mode === "diff" && oldLive.has(k)) { live.set(k, /** @type {string} */ (oldLive.get(k))); if (oldEv.has(k)) ev.set(k, /** @type {string} */ (oldEv.get(k))); }
+      tombs.delete(k);
+    });
+    ps.keys.forEach(k => { if (!ns.items.has(k)) tombs.set(k, { d: hlc, s: oldLive.get(k) || "" }); });
+    const kept = ps.keys.filter(k => ns.items.has(k)), now2 = ns.keys.filter(k => ps.items.has(k));
+    const order = mode === "claim" || kept.join("\u0000") !== now2.join("\u0000") ? hlc : g ? g.order : "";
+    /** @type {Record<string, string>} */ const entries = {};
+    live.forEach((c, k) => { const e = ev.get(k); entries[f + "." + k] = e && e < c ? c + "+" + e : c; });
+    gcTombs(tombs, now).forEach(([k, t]) => { entries[f + "." + k] = fmtTomb(t.d, t.s); });
+    return { entries, order };
   }
   /** Replace f's family entries in clk with entries, keeping the place of every key that stays (a delta patch of _clk,
    * lib/sync-delta.js, then names only what changed). @param {Record<string, any>} clk @param {Group | undefined} g @param {Record<string, string>} entries */
@@ -588,7 +643,7 @@ const TrellisCrdtFields = (() => {
   function state(coll, f, rec) {
     const kind = kindOf(coll, f); if (!kind || kind === "log") return null;
     const g = groups(rec && rec._clk).get(f); if (!described(g, rec[f])) return null;
-    const s = kind === "text" ? textState(rec[f], g) : arrayState(kind, rec[f], g, itemCap(coll, f)); if (!s) return null;
+    const s = kind === "text" ? textState(rec[f], g) : kind === "map" ? arrayState("id", mapItems(rec[f]), g, itemCap(coll, f)) : arrayState(kind, rec[f], g, itemCap(coll, f)); if (!s) return null;
     const out = new Map(); s.keys.forEach(k => out.set(k, { v: s.vals.get(k), c: s.live.get(k) || "", tomb: null }));
     s.tombs.forEach((t, k) => { if (!out.has(k)) out.set(k, { v: null, c: "", tomb: t }); });
     return out;

@@ -485,6 +485,7 @@ function fieldWork(kind, v, cap = MERGE_CAP_PER_FIELD) {
     let n = 1; for (let i = v.indexOf("\n"); i >= 0 && n < MERGE_CAP_PER_FIELD; i = v.indexOf("\n", i + 1)) n++;
     return n;
   }
+  if (kind === "map") return v && typeof v === "object" && !Array.isArray(v) ? Math.min(Object.keys(v).length, cap) : 0; // property values (cf), merged per key
   return Array.isArray(v) ? Math.min(v.length, cap) : 0;
 }
 function recordWork(coll, r, fields) {

@@ -486,4 +486,55 @@ ok("CF-14 edgeless whiteboards: page.edgeless merges element by element up to 2,
   assert.strictEqual(SM.cleanClk(taskClk, T0, "tasks", { id: "t", updatedAt: T0 }), undefined, "a task keeps 1,024");
 });
 
+ok("OMC-01 property values (cf maps) merge per property on tasks and pages: different properties set on two devices both survive; the newer edit of one property wins; a removal of a seen value wins, an unseen edit beats it; old-format devices converge", () => {
+  for (const coll of ["tasks", "pages"]) {
+    reset(); const A = device("A"), B = device("B"), O = device("O", { old: true });
+    A.edit(coll, "r", r => { r.title = "Dune"; r.cf = { pRating: 4 }; }); A.sync(); B.sync(); O.sync();
+    A.edit(coll, "r", r => { r.cf = Object.assign({}, r.cf, { pGenre: "sf" }); });
+    B.edit(coll, "r", r => { r.cf = Object.assign({}, r.cf, { pPages: 412, pRating: 5 }); });
+    A.sync(); B.sync(); A.sync();
+    for (const D of [A, B]) assert.deepStrictEqual(D.get(coll, "r").cf, { pRating: 5, pPages: 412, pGenre: "sf" }, coll + " " + D.name);
+    assert.strictEqual(JSON.stringify(A.get(coll, "r")), JSON.stringify(B.get(coll, "r")), coll + ": identical records");
+    const c = A.get(coll, "r")._clk; assert.ok(liveClock(c["cf.pGenre"]) && liveClock(c["cf.pPages"]) && c["cf$"] === CF.digest(A.get(coll, "r").cf), coll + ": per-property clocks and digest");
+    // removal vs concurrent edit of another property, and remove-vs-unseen-edit of the same property
+    A.edit(coll, "r", r => { const cf = Object.assign({}, r.cf); delete cf.pGenre; delete cf.pPages; r.cf = cf; });
+    B.edit(coll, "r", r => { r.cf = Object.assign({}, r.cf, { pPages: 500 }); });
+    A.sync(); B.sync(); A.sync();
+    for (const D of [A, B]) assert.deepStrictEqual(D.get(coll, "r").cf, { pRating: 5, pPages: 500 }, coll + " " + D.name + ": the seen pGenre goes, the unseen edit of pPages survives");
+    // an old-format device edits the whole map: it merges as one value, and everyone converges
+    O.sync(); O.edit(coll, "r", r => { r.cf = Object.assign({}, r.cf, { pOld: true }); }); O.sync(); A.sync(); B.sync(); O.sync(); A.sync();
+    assert.deepStrictEqual(A.get(coll, "r").cf, B.get(coll, "r").cf, coll + ": A and B agree after an old client's edit");
+    assert.strictEqual(A.get(coll, "r").cf.pOld, true, coll + ": the old client's value arrives");
+  }
+  // a copy without cf counts as an empty map; an empty merge result with no entries leaves the field out
+  assert.strictEqual(CF.kindOf("tasks", "cf"), "map"); assert.strictEqual(CF.kindOf("pages", "cf"), "map"); assert.strictEqual(CF.kindOf("pages", "props"), "set");
+  const st = {}; CF.stamp("tasks", "cf", undefined, { cf: { a: 1 } }, st, H.encode(T0, 0, "n1"), { newId: () => "N", now: T0 });
+  assert.ok(liveClock(st["cf.a"]) && st["cf$"] === CF.digest({ a: 1 }), "stamp of a new map");
+  assert.strictEqual(CF.described(undefined, undefined), true, "no field, no entries: described");
+});
+
+ok("OMC-02 object types and library properties across devices: properties added to a type on two devices both stay, a removal of a seen one wins; option edits merge per option; a type change on one device and a value set on another both survive; old-format devices converge", () => {
+  reset(); const A = device("A"), B = device("B"), O = device("O", { old: true });
+  A.edit("pages", "ty", r => { Object.assign(r, { otype: "type", title: "Book", layout: "basic", props: ["pA"] }); });
+  A.edit("pages", "pS", r => { Object.assign(r, { otype: "prop", title: "Stage", ptype: "select", options: [{ id: "o1", name: "Idea", color: "#888" }] }); });
+  A.edit("pages", "obj", r => { Object.assign(r, { title: "Dune", body: "" }); });
+  A.sync(); B.sync(); O.sync();
+  A.edit("pages", "ty", r => { r.props = r.props.concat(["pB"]); });
+  B.edit("pages", "ty", r => { r.props = r.props.filter(x => x !== "pA").concat(["pC"]); r.icon = "📘"; });
+  A.edit("pages", "pS", r => { r.options = r.options.concat([{ id: "o2", name: "Done", color: "#2a78d6" }]); });
+  B.edit("pages", "pS", r => { r.options = r.options.map(o => (o.id === "o1" ? Object.assign({}, o, { name: "Draft" }) : o)); });
+  A.edit("pages", "obj", r => { r.typeId = "ty"; });
+  B.edit("pages", "obj", r => { r.cf = { pB: "x" }; });
+  A.sync(); B.sync(); A.sync();
+  for (const D of [A, B]) {
+    assert.deepStrictEqual(D.get("pages", "ty").props, ["pB", "pC"], D.name + ": pB and pC added on two devices stay; pA removed (seen) goes");
+    assert.strictEqual(D.get("pages", "ty").icon, "📘", D.name + ": the icon change");
+    assert.deepStrictEqual(D.get("pages", "pS").options.map(o => o.name), ["Draft", "Done"], D.name + ": a renamed option and a new option");
+    const o = D.get("pages", "obj"); assert.ok(o.typeId === "ty" && o.cf.pB === "x", D.name + ": type change and property value");
+  }
+  O.sync(); O.edit("pages", "ty", r => { r.plural = "Books"; }); O.sync(); A.sync(); B.sync(); O.sync(); A.sync();
+  for (const D of [A, B, O]) assert.strictEqual(JSON.stringify(D.get("pages", "ty")), JSON.stringify(A.get("pages", "ty")), D.name + ": all devices end identical");
+  assert.strictEqual(A.get("pages", "ty").plural, "Books");
+});
+
 console.log(`crdt-fields.test.js: ${n} checks passed`);
