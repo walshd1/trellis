@@ -90,7 +90,7 @@
   }
   const redraw = () => show(V.ws ? spaceHTML(V.ws) : homeHTML());
   async function open(wsId) {
-    V.ws = wsId && X.get(wsId) ? wsId : null; V.msg = ""; V.confirm = null; V.audit = null;
+    V.ws = wsId && X.get(wsId) ? wsId : null; V.msg = ""; V.confirm = null; V.audit = null; V.invite = null;
     redraw();
     if (V.ws) { try { await X.refresh(V.ws); } catch (e) { V.msg = errText(e); } if (V.ws === wsId) redraw(); }
   }

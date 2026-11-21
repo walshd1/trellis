@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Du kan inte ändra din egen roll.",
   "sp.e.owner_leaves": "Ägaren kan inte lämna. Överlåt ägarskapet först.",
   "sp.e.space_forbidden": "Din roll i utrymmet tillåter inte det.",
-  "sp.e.member_removed": "Du är inte längre medlem i det här utrymmet."
+  "sp.e.member_removed": "Du är inte längre medlem i det här utrymmet.",
+  "sp.cmFail": "Kommentaren sparades inte: {error}",
+  "sp.roNew": "Det här utrymmet är skrivskyddat för dig: det nya objektet lades till i Personligt.",
+  "sp.roEdit": "Det här utrymmet är skrivskyddat för dig: ändringen sparades inte.",
+  "sp.roQa": "Det här delade utrymmet är skrivskyddat för dig.",
+  "sp.ro.viewer": "Endast visning: du är läsare i {name}. Redigering är avstängd här; en administratör kan göra dig till redigerare.",
+  "sp.ro.commenter": "Endast kommentarer: du är kommentator i {name}. Du kan lägga till, redigera och ta bort dina egna kommentarer; allt annat är skrivskyddat.",
+  "sp.ro.pending": "Väntar på att en administratör släpper in dig i {name}.",
+  "sp.ro.removed": "Du är inte längre medlem i {name}. Den här kopian är skrivskyddad.",
+  "sp.ro.member": "Delat utrymme {name} · din roll: {role}",
+  "sp.e.forged_clock": "En ändring anger en enhet som inte är din i det här utrymmet.",
+  "sp.e.created_by": "Vem som skapade ett objekt kan inte ändras.",
+  "sp.e.setting_not_allowed": "Det här utrymmet låter inte medlemmar ändra den inställningen.",
+  "sp.e.own_comment": "Du kan bara ändra dina egna kommentarer.",
+  "sp.e.encrypted_not_allowed": "Det här utrymmet tar inte emot krypterade data."
 }

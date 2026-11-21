@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Et voi muuttaa omaa rooliasi.",
   "sp.e.owner_leaves": "Omistaja ei voi poistua. Siirrä ensin omistajuus.",
   "sp.e.space_forbidden": "Roolisi tilassa ei salli sitä.",
-  "sp.e.member_removed": "Et ole enää tämän tilan jäsen."
+  "sp.e.member_removed": "Et ole enää tämän tilan jäsen.",
+  "sp.cmFail": "Kommenttia ei tallennettu: {error}",
+  "sp.roNew": "Tämä tila on sinulle vain luku -tilassa: uusi kohde lisättiin kohtaan Henkilökohtainen.",
+  "sp.roEdit": "Tämä tila on sinulle vain luku -tilassa: muutosta ei tallennettu.",
+  "sp.roQa": "Tämä jaettu tila on sinulle vain luku -tilassa.",
+  "sp.ro.viewer": "Vain katselu: olet katselija tilassa {name}. Muokkaus on tässä pois päältä; ylläpitäjä voi tehdä sinusta muokkaajan.",
+  "sp.ro.commenter": "Vain kommentit: olet kommentoija tilassa {name}. Voit lisätä, muokata ja poistaa omia kommenttejasi; kaikki muu on vain luku -tilassa.",
+  "sp.ro.pending": "Odotetaan, että ylläpitäjä päästää sinut tilaan {name}.",
+  "sp.ro.removed": "Et ole enää tilan {name} jäsen. Tämä kopio on vain luku -tilassa.",
+  "sp.ro.member": "Jaettu tila {name} · roolisi: {role}",
+  "sp.e.forged_clock": "Muutos nimeää laitteen, joka ei ole sinun tässä tilassa.",
+  "sp.e.created_by": "Kohteen luojaa ei voi muuttaa.",
+  "sp.e.setting_not_allowed": "Tämä tila ei salli jäsenten muuttaa tätä asetusta.",
+  "sp.e.own_comment": "Voit muuttaa vain omia kommenttejasi.",
+  "sp.e.encrypted_not_allowed": "Tämä tila ei ota vastaan salattuja tietoja."
 }

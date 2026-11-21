@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Du kan ikke ændre din egen rolle.",
   "sp.e.owner_leaves": "Ejeren kan ikke forlade rummet. Overdrag ejerskabet først.",
   "sp.e.space_forbidden": "Din rolle i rummet tillader ikke det.",
-  "sp.e.member_removed": "Du er ikke længere medlem af dette rum."
+  "sp.e.member_removed": "Du er ikke længere medlem af dette rum.",
+  "sp.cmFail": "Kommentaren blev ikke gemt: {error}",
+  "sp.roNew": "Dette rum er skrivebeskyttet for dig: det nye element blev føjet til Personligt.",
+  "sp.roEdit": "Dette rum er skrivebeskyttet for dig: ændringen blev ikke gemt.",
+  "sp.roQa": "Dette delte rum er skrivebeskyttet for dig.",
+  "sp.ro.viewer": "Kun visning: du er læser i {name}. Redigering er slået fra her; en administrator kan gøre dig til redaktør.",
+  "sp.ro.commenter": "Kun kommentarer: du er kommentator i {name}. Du kan tilføje, redigere og slette dine egne kommentarer; alt andet er skrivebeskyttet.",
+  "sp.ro.pending": "Venter på, at en administrator lukker dig ind i {name}.",
+  "sp.ro.removed": "Du er ikke længere medlem af {name}. Denne kopi er skrivebeskyttet.",
+  "sp.ro.member": "Delt rum {name} · din rolle: {role}",
+  "sp.e.forged_clock": "En ændring nævner en enhed, der ikke er din i dette rum.",
+  "sp.e.created_by": "Hvem der oprettede et element, kan ikke ændres.",
+  "sp.e.setting_not_allowed": "Dette rum lader ikke medlemmer ændre den indstilling.",
+  "sp.e.own_comment": "Du kan kun ændre dine egne kommentarer.",
+  "sp.e.encrypted_not_allowed": "Dette rum tager ikke imod krypterede data."
 }

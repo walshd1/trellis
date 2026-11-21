@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Je kunt je eigen rol niet wijzigen.",
   "sp.e.owner_leaves": "De eigenaar kan niet vertrekken. Draag eerst het eigendom over.",
   "sp.e.space_forbidden": "Jouw rol in de ruimte staat dat niet toe.",
-  "sp.e.member_removed": "Je bent geen lid meer van deze ruimte."
+  "sp.e.member_removed": "Je bent geen lid meer van deze ruimte.",
+  "sp.cmFail": "De opmerking is niet opgeslagen: {error}",
+  "sp.roNew": "Deze ruimte is alleen-lezen voor jou: het nieuwe item is aan Persoonlijk toegevoegd.",
+  "sp.roEdit": "Deze ruimte is alleen-lezen voor jou: de wijziging is niet opgeslagen.",
+  "sp.roQa": "Deze gedeelde ruimte is alleen-lezen voor jou.",
+  "sp.ro.viewer": "Alleen lezen: je bent lezer in {name}. Bewerken staat hier uit; een beheerder kan je bewerker maken.",
+  "sp.ro.commenter": "Alleen opmerkingen: je bent commentator in {name}. Je kunt je eigen opmerkingen toevoegen, bewerken en verwijderen; al het andere is alleen-lezen.",
+  "sp.ro.pending": "Wachten tot een beheerder je toelaat tot {name}.",
+  "sp.ro.removed": "Je bent geen lid meer van {name}. Deze kopie is alleen-lezen.",
+  "sp.ro.member": "Gedeelde ruimte {name} · je rol: {role}",
+  "sp.e.forged_clock": "Een wijziging noemt een apparaat dat in deze ruimte niet van jou is.",
+  "sp.e.created_by": "Wie een item heeft gemaakt, kan niet worden gewijzigd.",
+  "sp.e.setting_not_allowed": "Deze ruimte laat leden die instelling niet wijzigen.",
+  "sp.e.own_comment": "Je kunt alleen je eigen opmerkingen wijzigen.",
+  "sp.e.encrypted_not_allowed": "Deze ruimte neemt geen versleutelde gegevens aan."
 }

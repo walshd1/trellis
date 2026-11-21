@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Anda tidak bisa mengubah peran sendiri.",
   "sp.e.owner_leaves": "Pemilik tidak bisa keluar. Alihkan kepemilikan dulu.",
   "sp.e.space_forbidden": "Peran Anda di ruang ini tidak mengizinkannya.",
-  "sp.e.member_removed": "Anda bukan lagi anggota ruang ini."
+  "sp.e.member_removed": "Anda bukan lagi anggota ruang ini.",
+  "sp.cmFail": "Komentar tidak tersimpan: {error}",
+  "sp.roNew": "Ruang ini hanya baca untuk Anda: item baru ditambahkan ke Pribadi.",
+  "sp.roEdit": "Ruang ini hanya baca untuk Anda: perubahan tidak disimpan.",
+  "sp.roQa": "Ruang bersama ini hanya baca untuk Anda.",
+  "sp.ro.viewer": "Hanya lihat: Anda pembaca di {name}. Pengeditan dimatikan di sini; admin bisa menjadikan Anda editor.",
+  "sp.ro.commenter": "Hanya komentar: Anda pemberi komentar di {name}. Anda bisa menambah, mengedit, dan menghapus komentar sendiri; selebihnya hanya baca.",
+  "sp.ro.pending": "Menunggu admin mengizinkan Anda masuk ke {name}.",
+  "sp.ro.removed": "Anda bukan lagi anggota {name}. Salinan ini hanya baca.",
+  "sp.ro.member": "Ruang bersama {name} · peran Anda: {role}",
+  "sp.e.forged_clock": "Sebuah perubahan menyebut perangkat yang bukan milik Anda di ruang ini.",
+  "sp.e.created_by": "Pembuat item tidak bisa diubah.",
+  "sp.e.setting_not_allowed": "Ruang ini tidak mengizinkan anggota mengubah pengaturan itu.",
+  "sp.e.own_comment": "Anda hanya bisa mengubah komentar sendiri.",
+  "sp.e.encrypted_not_allowed": "Ruang ini tidak menerima data terenkripsi."
 }

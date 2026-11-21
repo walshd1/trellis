@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Você não pode alterar a sua própria função.",
   "sp.e.owner_leaves": "O proprietário não pode sair. Transfira a propriedade antes.",
   "sp.e.space_forbidden": "Sua função no espaço não permite isso.",
-  "sp.e.member_removed": "Você não é mais membro deste espaço."
+  "sp.e.member_removed": "Você não é mais membro deste espaço.",
+  "sp.cmFail": "O comentário não foi salvo: {error}",
+  "sp.roNew": "Este espaço é somente leitura para você: o novo item foi adicionado a Pessoal.",
+  "sp.roEdit": "Este espaço é somente leitura para você: a alteração não foi salva.",
+  "sp.roQa": "Este espaço compartilhado é somente leitura para você.",
+  "sp.ro.viewer": "Somente leitura: você é leitor em {name}. A edição está desativada aqui; um administrador pode torná-lo editor.",
+  "sp.ro.commenter": "Somente comentários: você é comentador em {name}. Você pode adicionar, editar e excluir seus próprios comentários; todo o resto é somente leitura.",
+  "sp.ro.pending": "Aguardando um administrador admitir você em {name}.",
+  "sp.ro.removed": "Você não é mais membro de {name}. Esta cópia é somente leitura.",
+  "sp.ro.member": "Espaço compartilhado {name} · sua função: {role}",
+  "sp.e.forged_clock": "Uma alteração cita um dispositivo que não é seu neste espaço.",
+  "sp.e.created_by": "Não é possível mudar quem criou um item.",
+  "sp.e.setting_not_allowed": "Este espaço não permite que membros alterem essa configuração.",
+  "sp.e.own_comment": "Você só pode alterar seus próprios comentários.",
+  "sp.e.encrypted_not_allowed": "Este espaço não aceita dados criptografados."
 }

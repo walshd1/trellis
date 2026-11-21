@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "你不能更改自己的角色。",
   "sp.e.owner_leaves": "所有者不能退出。请先转让所有权。",
   "sp.e.space_forbidden": "你在空间中的角色不允许此操作。",
-  "sp.e.member_removed": "你已不是此空间的成员。"
+  "sp.e.member_removed": "你已不是此空间的成员。",
+  "sp.cmFail": "评论未保存:{error}",
+  "sp.roNew": "此空间对你只读:新项目已添加到“个人”。",
+  "sp.roEdit": "此空间对你只读:更改未保存。",
+  "sp.roQa": "此共享空间对你只读。",
+  "sp.ro.viewer": "仅查看:你是 {name} 的查看者。这里已关闭编辑;管理员可以将你设为编辑者。",
+  "sp.ro.commenter": "仅评论:你是 {name} 的评论者。你可以添加、编辑和删除自己的评论;其他内容均为只读。",
+  "sp.ro.pending": "正在等待管理员批准你加入 {name}。",
+  "sp.ro.removed": "你已不是 {name} 的成员。此副本为只读。",
+  "sp.ro.member": "共享空间 {name} · 你的角色:{role}",
+  "sp.e.forged_clock": "某项更改指向了在此空间中不属于你的设备。",
+  "sp.e.created_by": "无法更改项目的创建者。",
+  "sp.e.setting_not_allowed": "此空间不允许成员更改该设置。",
+  "sp.e.own_comment": "你只能更改自己的评论。",
+  "sp.e.encrypted_not_allowed": "此空间不接受加密数据。"
 }

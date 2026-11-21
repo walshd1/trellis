@@ -138,6 +138,38 @@ ok("OL-07 claude.ai db backend: entries are docs of ws/oplog (id = HLC); readOps
   st.delOps([e1.id]); await wait(5); assert.deepStrictEqual(writes[writes.length - 1], ["del", "data/users/u9/ws/oplog/" + e1.id]);
 });
 
+ok("OL-08 shared spaces: a space's records are stamped and logged under its own node and sequence (entries carry ws); mark / compact / truncation stay within one log", async () => {
+  const be = memBackend(); const d = device(be);
+  d.c.setSpaceOf((coll, rec, prev) => ((rec && rec.workspaceId) === "spX" || (prev && prev.includes('"workspaceId":"spX"')) ? "spX" : null));
+  const node = d.c.wsNode("spX"); assert.ok(/^[0-9a-z]{1,16}$/.test(node) && node !== d.c.node, "a node of its own for the space");
+  assert.strictEqual(d.m["ws:spX:hlcNode"], node, "kept in device meta ws:<id>:hlcNode"); assert.strictEqual(d.c.wsNode("spX"), node, "made once");
+  d.Store.put("tasks", { id: "p1", title: "personal" });
+  d.tick(5); d.Store.put("tasks", { id: "s1", title: "shared", workspaceId: "spX" });
+  d.tick(5); d.Store.batch(() => { d.Store.put("tasks", { id: "p2", title: "personal 2" }); d.Store.put("tasks", { id: "s2", title: "shared 2", workspaceId: "spX" }); });
+  const es = await d.log.read();
+  const mine = es.filter(e => !e.ws), sp = es.filter(e => e.ws === "spX");
+  assert.deepStrictEqual(mine.map(e => [e.seq, e.node]), [[1, d.c.node], [2, d.c.node]], "personal entries: the personal node and sequence");
+  assert.deepStrictEqual(sp.map(e => [e.seq, e.node]), [[1, node], [2, node]], "space entries: the space's node and its own sequence");
+  assert.strictEqual(d.m.oplogSeq, 2); assert.strictEqual(d.m["ws:spX:oplogSeq"], 2);
+  assert.ok(d.Store.get("tasks", "s1")._clk.title.endsWith(node) && d.Store.get("tasks", "p1")._clk.title.endsWith(d.c.node), "each record's clocks name its side's node");
+  assert.deepStrictEqual(sp[1].ops.map(o => o.id), ["s2"], "one change set touching both logs one entry per side");
+  // a purge of a space record (the stub has no workspace: its committed copy names it)
+  d.tick(5); d.Store.delete("tasks", { id: "s1", deletedAt: T0 + 99 });
+  assert.strictEqual((await d.log.read()).filter(e => e.ws === "spX").pop().ops[0].kind, "purge", "a space purge is a space entry");
+  // mark / compact: a personal sync never acknowledges space entries, nor the other way round
+  assert.strictEqual(d.log.mark(), mine[1].id); assert.strictEqual(d.log.mark("spX"), (await d.log.read()).filter(e => e.ws === "spX").pop().id);
+  assert.strictEqual(await d.log.compact("zzzzzzzzzzzzzzzzzzz"), 2, "compact(mark) drops personal entries only");
+  assert.strictEqual((await d.log.read()).filter(e => e.ws === "spX").length, 3, "the space's entries stay");
+  assert.strictEqual(await d.log.compact("zzzzzzzzzzzzzzzzzzz", "spX"), 3); assert.deepStrictEqual(await d.log.read(), []);
+  // undescribed writes and truncation are per side
+  d.c.setEnabled(false); d.Store.put("tasks", { id: "s3", workspaceId: "spX" });
+  assert.strictEqual(d.m["ws:spX:deltaSnap"], true); assert.strictEqual(d.m.deltaSnap, undefined, "the personal library is not affected");
+  d.c.setEnabled(true);
+  const L = d.log; for (let i = 0; i < L.MAX_ENTRIES + 5; i++) { d.tick(1); d.Store.put("tasks", { id: "f" + i, title: "x" + i, workspaceId: "spX" }); }
+  assert.ok(d.m["ws:spX:oplogTrunc"] && !d.m.oplogTrunc, "dropped space entries mark the space's log only");
+  assert.strictEqual(L.stats("spX").truncatedBefore, d.m["ws:spX:oplogTrunc"]);
+});
+
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log("  ok - " + name); }
   console.log(`oplog.test.js: ${n} checks passed`);

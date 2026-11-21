@@ -534,6 +534,8 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
         for (const f of ["settings", "settingsMeta", "settingsTombstones"]) if (isObj(snap[f]) && snap[f][k] !== undefined) A[f][k] = snap[f][k];
         B.settings[k] = p.v; B.settingsMeta[k] = p.m; if (p.t) B.settingsTombstones[k] = p.t;
       }
+      // a shared space's member: settings allow-list, createdBy, clock ownership (src/space-content.js), against the server's copies
+      const cc = merge.content ? merge.content() : null; if (cc) cc.check(A, B, Object.keys(req.settings));
       const verr = merge.validateSnapshot(B, { maxItems: config.maxItems });
       if (verr) throw bad("a pushed record is not valid: " + verr);
       if (config.maxMergeItems) {

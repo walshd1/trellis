@@ -7307,6 +7307,20 @@ const I18n = (() => {
     "sp.e.owner_leaves": "The owner can't leave. Transfer ownership first.",
     "sp.e.space_forbidden": "Your role in the space doesn't allow that.",
     "sp.e.member_removed": "You are no longer a member of this space.",
+    "sp.cmFail": "The comment was not saved: {error}",
+    "sp.roNew": "This space is read-only for you: the new item was added to Personal.",
+    "sp.roEdit": "This space is read-only for you: the change was not saved.",
+    "sp.roQa": "This shared space is read-only for you.",
+    "sp.ro.viewer": "View only: you are a viewer in {name}. Editing is turned off here; an admin can make you an editor.",
+    "sp.ro.commenter": "Comments only: you are a commenter in {name}. You can add, edit and delete your own comments; everything else is read-only.",
+    "sp.ro.pending": "Waiting for an admin to let you into {name}.",
+    "sp.ro.removed": "You are no longer a member of {name}. This copy is read-only.",
+    "sp.ro.member": "Shared space {name} · your role: {role}",
+    "sp.e.forged_clock": "A change names a device that is not yours in this space.",
+    "sp.e.created_by": "Who created an item can't be changed.",
+    "sp.e.setting_not_allowed": "This space does not let members change that setting.",
+    "sp.e.own_comment": "You can change only your own comments.",
+    "sp.e.encrypted_not_allowed": "This space does not take encrypted data.",
   };
   const LOCALES = { en: EN };
   let lang = "en";

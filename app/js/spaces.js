@@ -158,6 +158,8 @@ const TrellisSpaces = (() => {
     const j = typeof link === "string" ? parseJoin(link) : link; if (!j) throw httpErr(400, null, SP("badLink", "This is not a Trellis invite link."));
     const wsId = wsIdOf(j.spaceId);
     if (get(wsId) && get(wsId).status !== "removed") throw httpErr(409, { code: "joined" }, SP("already", "This device is already in that space."));
+    // back after a removal: the old node stays reserved in the space, so this device takes a new one (and a fresh position)
+    if (get(wsId)) { meta().set("ws:" + wsId + ":hlcNode", TrellisHLC.newNode()); TrellisCrdt.forgetWs(wsId); meta().set("ws:" + wsId + ":deltaSync", undefined); }
     const node = TrellisCrdt.wsNode(wsId);
     const r = await call(j.host, "POST", "/v1/join", { body: { spaceId: j.spaceId, secret: j.secret, name: String(opts.name || myName()).slice(0, 80), node } });
     await W.TrellisVault.set(vaultKey(wsId), r.token);
@@ -276,10 +278,12 @@ const TrellisSpaces = (() => {
     if (T.busy.get(wsId)) return T.busy.get(wsId);
     const run = (async () => {
       try { if (syncFlushSaves) syncFlushSaves(); } catch (e) { /* no pending saves */ }
-      const eng = engineFor(wsId); if (!eng) return { state: "no_token" };
+      const pull = rank(roleOf(wsId)) < RANK.editor; // viewers and commenters only read (S4)
+      const eng = pull ? null : engineFor(wsId); if (!pull && !eng) return { state: "no_token" };
       try {
-        const r = await eng.sync();
+        const r = pull ? await pullOnly(wsId) : await eng.sync();
         patchSpace(wsId, { lastSyncAt: Date.now(), lastError: null, lastMode: r.mode, lastFallback: r.fallback || null });
+        if (!s.checkedAt || Date.now() - s.checkedAt > 60000) refresh(wsId).catch(() => {}); // names and roles of the members, now and then
         T.lastResult.set(wsId, r); return Object.assign({ ok: true }, r);
       } catch (e) {
         const st = noteState(wsId, e);
@@ -330,7 +334,7 @@ const TrellisSpaces = (() => {
       if (j === undefined) { if (op.coll === "tasks" || op.coll === "pages") op.rec.createdBy = s.memberId; }
       else { let prev = null; try { prev = JSON.parse(j); } catch (e) { prev = null; } if (prev && prev.createdBy !== undefined && op.rec.createdBy !== prev.createdBy) op.rec.createdBy = prev.createdBy; }
       if (op.coll === "tasks" || op.coll === "pages") op.rec.modifiedBy = s.memberId;
-      if (W.SpacesRole && W.SpacesRole.guard) W.SpacesRole.guard(op, s, j);
+      roleGuard(op, s, j);
     }, Store.PRIO.INTERCEPT + 1);
     // a local change to a space syncs it soon; a purge of a space record is a tombstone of that space
     Store.on("change", cs => {
@@ -357,8 +361,100 @@ const TrellisSpaces = (() => {
       if (f.settings && Array.isArray(f.settings.areas) && f.settings.areas.some(a => a && isSpaceWs(a.workspaceId))) out.settings = Object.assign({}, f.settings, { areas: f.settings.areas.filter(a => !a || !isSpaceWs(a.workspaceId)) });
       return out;
     }, 20); // after js/wave5-big.js (10)
+    if (typeof AFTER === "object" && AFTER) AFTER.push(() => { if (any() || W.document.body.classList.contains("sp-ro") || W.document.body.classList.contains("sp-co")) applyMode(); });
+    try {
+      const st = W.document.createElement("style"); st.id = "sp-style";
+      st.textContent = `.sp-banner{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.sp-banner-ro{border-color:var(--warn)}
+body.sp-ro #viewBody :is(input,textarea,select,[contenteditable="true"]):not(.sp-banner *),body.sp-ro #drawer :is(input,textarea,select,[contenteditable="true"]),body.sp-co #viewBody :is(input,textarea,select,[contenteditable="true"]):not(.sp-banner *):not([class*="dxc-"] *):not([class*="dxc-"]),body.sp-co #drawer :is(input,textarea,select,[contenteditable="true"]):not([class*="dxc-"] *):not([class*="dxc-"]):not([class*="comment"] *){pointer-events:none;opacity:.6}
+body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
+      (W.document.head || W.document.documentElement).appendChild(st);
+    } catch (e) { /* no page */ }
     if (!T.test.noTimers) setInterval(() => { if (active() && (!W.document || W.document.visibilityState !== "hidden")) syncAll(); }, 30000);
     list().forEach(s => { if (s.status === "pending") poll(s.wsId); });
+  }
+
+  /* ---------- S4: viewers and commenters (the server refuses their writes; the device does not make them) ---------- */
+  const IGNORE = { updatedAt: 1, _clk: 1, modifiedBy: 1, activity: 1 };
+  /** The top-level keys whose values differ (bookkeeping left out). */
+  const changedKeys = (a, b) => [...new Set(Object.keys(a || {}).concat(Object.keys(b || {})))].filter(k => !IGNORE[k] && JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+  /** A commenter's change to a record's comments → the comment requests (add / edit / delete its own). */
+  function commentOps(prev, next) {
+    const P = new Map((Array.isArray(prev) ? prev : []).filter(c => c && c.id).map(c => [c.id, c])), N = new Map((Array.isArray(next) ? next : []).filter(c => c && c.id).map(c => [c.id, c]));
+    const out = [];
+    N.forEach((c, id) => {
+      const p = P.get(id);
+      if (!p) out.push({ op: "add", comment: Object.assign({ id: String(id).slice(0, 40), text: String(c.text || "") }, c.parent ? { parent: c.parent } : {}, c.bid ? { bid: c.bid, start: c.start | 0, end: c.end | 0, quote: String(c.quote || "") } : {}) });
+      else if (p.text !== c.text || !!p.resolved !== !!c.resolved) out.push({ op: "edit", comment: Object.assign({ id }, p.text !== c.text ? { text: String(c.text || "") } : {}, !!p.resolved !== !!c.resolved ? { resolved: !!c.resolved } : {}) });
+    });
+    P.forEach((c, id) => { if (!N.has(id)) out.push({ op: "delete", comment: { id } }); });
+    return out;
+  }
+  /** Comments go through POST /v1/spaces/:id/comments, one by one; then the space is read again. */
+  function sendComments(wsId, coll, id, ops) {
+    T.commentQ = (T.commentQ || Promise.resolve()).then(async () => {
+      for (const o of ops) { try { await api(wsId, "POST", spacePath(wsId, "/comments"), Object.assign({ coll, id }, o)); } catch (e) { toastOnce(SP("cmFail", "The comment was not saved: {error}", { error: String((e && e.message) || e) })); } }
+      await sync(wsId).catch(() => {});
+    });
+    return T.commentQ;
+  }
+  /**
+   * A local write to a space this member may not edit (viewer, commenter, pending, removed): the record is put back as it
+   * was (the in-memory copy the screen changed too); a commenter's change to comments only is sent as comment requests
+   * instead; a new record made in such a space stays on this device, in Personal. So no entry the server would refuse is
+   * ever logged (a refused push would stop the space's sync).
+   */
+  function roleGuard(op, s, j) {
+    const wsId = op.rec.workspaceId; if (!s || rank(roleOf(wsId)) >= RANK.editor) return;
+    if (j === undefined) { delete op.rec.workspaceId; toastOnce(SP("roNew", "This space is read-only for you: the new item was added to Personal.")); return; }
+    let prev = null; try { prev = JSON.parse(j); } catch (e) { return; }
+    const keys = changedKeys(prev, op.rec);
+    if (!keys.length) return;
+    if (roleOf(wsId) === "commenter" && keys.every(k => k === "comments")) { const ops = commentOps(prev.comments, op.rec.comments); if (ops.length) sendComments(wsId, op.coll, String(op.rec.id), ops); }
+    else toastOnce(SP("roEdit", "This space is read-only for you: the change was not saved."));
+    Object.keys(op.rec).forEach(k => { delete op.rec[k]; }); Object.assign(op.rec, prev);
+  }
+  /** Sync of a member that may not write: read the space's copy (only when it changed: ETag) and take it as it is; this
+      device's own entries for the space are dropped (the server would refuse them). */
+  async function pullOnly(wsId) {
+    const s = get(wsId); const tok = tokenOf(wsId); if (!s || !tok) return { state: "no_token" };
+    const m = meta(); const mark = TrellisCrdt.oplog.mark(wsId); if (mark) await TrellisCrdt.oplog.compact(mark, wsId);
+    if (m.get("ws:" + wsId + ":deltaSnap", false)) m.set("ws:" + wsId + ":deltaSnap", false);
+    // (a local change was dropped: read the copy even if it did not change, to put this device's record back)
+    let res; try { res = await fetch(s.host + "/v1/data", { headers: Object.assign({ Authorization: "Bearer " + tok, Accept: "application/json" }, s.viewEtag && !mark ? { "If-None-Match": s.viewEtag } : {}), cache: "no-store" }); }
+    catch (e) { throw httpErr(0, null, SP("unreach", "The space's server can't be reached.")); }
+    if (res.status === 304) return { mode: "pull", applied: 0 };
+    const text = await res.text(); let json = null; try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
+    if (!res.ok) { const e = httpErr(res.status, json); noteState(wsId, e); throw e; }
+    if (!plain(json) || json.format !== "trellis-sync") return { mode: "pull", applied: 0 };
+    const plan = SM().planApply(stateOf(wsId), json, { skip: SM().SYNC_KEYS.slice() });
+    const ops = [];
+    [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); });
+    const n = applySpace(wsId, ops);
+    patchSpace(wsId, { viewEtag: res.headers.get("ETag") || null });
+    return { mode: "pull", applied: n };
+  }
+  /** The open space's mode on screen: a banner (role, space, why editing is off) and the editing controls turned off for
+      viewers / commenters (roleGuard is what keeps a write from happening; this explains it). */
+  function applyMode() {
+    if (!W.document || !W.document.body) return;
+    const ws = openWs(); const s = isSpaceWs(ws) ? get(ws) : null; const role = s ? roleOf(ws) : null;
+    const ro = !!s && rank(role) < RANK.editor;
+    W.document.body.classList.toggle("sp-ro", ro && role !== "commenter");
+    W.document.body.classList.toggle("sp-co", ro && role === "commenter");
+    const qa = W.document.getElementById("qa"); if (qa) { qa.disabled = ro; qa.title = ro ? SP("roQa", "This shared space is read-only for you.") : ""; }
+    const vb = W.document.getElementById("viewBody"); if (!vb) return;
+    const old = vb.querySelector(":scope > [data-sp-banner]"); if (old) old.remove();
+    if (!s) return;
+    const name = s.name || s.spaceId;
+    const txt = role === "viewer" ? SP("ro.viewer", "View only: you are a viewer in {name}. Editing is turned off here; an admin can make you an editor.", { name })
+      : role === "commenter" ? SP("ro.commenter", "Comments only: you are a commenter in {name}. You can add, edit and delete your own comments; everything else is read-only.", { name })
+      : role === "pending" ? SP("ro.pending", "Waiting for an admin to let you into {name}.", { name })
+      : ro ? SP("ro.removed", "You are no longer a member of {name}. This copy is read-only.", { name })
+      : SP("ro.member", "Shared space {name} · your role: {role}", { name, role: SP("r." + role, role) });
+    const b = W.document.createElement("div"); b.className = "banner sp-banner" + (ro ? " sp-banner-ro" : ""); b.dataset.spBanner = "1"; b.setAttribute("role", "status");
+    const t = W.document.createElement("span"); t.textContent = txt; b.appendChild(t);
+    const btn = W.document.createElement("button"); btn.type = "button"; btn.className = "btn sm"; btn.dataset.act = "sp-open"; btn.dataset.v = ws; btn.textContent = SP("manage", "Manage"); b.appendChild(btn);
+    vb.insertBefore(b, vb.firstChild);
   }
 
   /* ---------- exports, names, rendering ---------- */
@@ -376,6 +472,8 @@ const TrellisSpaces = (() => {
   function memberName(id) {
     if (typeof id !== "string" || !/^m[0-9a-f]{16}$/.test(id)) return null;
     for (const s of list()) { if (s.memberId === id) return SP("you", "You"); const m = (s.members || []).find(x => x.id === id); if (m) return m.name || null; }
+    // someone who joined since the list was read: read it again (at most every 30 s per space)
+    list().forEach(s => { if (s.status === "active" && (!s.checkedAt || Date.now() - s.checkedAt > 30000) && !T.timers.get("names:" + s.wsId)) T.timers.set("names:" + s.wsId, setTimeout(() => { T.timers.delete("names:" + s.wsId); refresh(s.wsId).catch(() => {}); }, 0)); });
     return null;
   }
   /** The member that wrote a record's newest clock (its node → the member that registered it), or null. */
@@ -401,7 +499,7 @@ const TrellisSpaces = (() => {
     if (!uiP) uiP = new Promise((res, rej) => { const s = W.document.createElement("script"); s.src = "js/spaces-ui.js"; s.async = true; s.onload = () => (UI ? res(UI) : rej(new Error("spaces-ui"))); s.onerror = () => { uiP = null; rej(new Error("spaces-ui")); }; W.document.head.appendChild(s); });
     return uiP;
   }
-  const API = { active, any, list, get, isSpaceWs, isSpaceRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
+  const API = { readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
   if (W) {
     // a #join= link: read and cleared at once (the secret is in the fragment: it never reaches a server log or the history)
     // (the address as the event names it: the app's router may already have replaced an unknown #route by then)

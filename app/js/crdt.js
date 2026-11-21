@@ -48,8 +48,9 @@
  * space workspace id of a record (prevJSON: a purge's record as it was) or null (set by js/spaces.js; none: every entry is personal, exactly as before).
  *
  *   TrellisCrdt.create({store, meta, now?, merge?, backend?, spaceOf?}) → {listener(cs), install(), enabled(), setEnabled(on),
- *   node, clock, oplog, setSpaceOf(fn), wsNode(ws)} (Node tests build one per simulated device); in the page one instance is
- *   installed: TrellisCrdt.node, .enabled(), .setEnabled(on), .clock, .setSpaceOf(fn), .wsNode(ws), .oplog = {read() →
+ *   node, clock, oplog, setSpaceOf(fn), wsNode(ws), forgetWs(ws)} (Node tests build one per simulated device); in the page one
+ *   instance is installed: TrellisCrdt.node, .enabled(), .setEnabled(on), .clock, .setSpaceOf(fn), .wsNode(ws), .forgetWs(ws),
+ *   .oplog = {read() →
  *   Promise<entry[]>, mark(ws?) → hlc | "", compact(mark, ws?) → Promise<number removed>, stats(ws?) → {entries, chars,
  *   truncatedBefore}}. */
 "use strict";
@@ -263,7 +264,9 @@ const TrellisCrdt = (() => {
     let off = null;
     const install = () => { if (!off) off = store.on("change", listener, store.PRIO.CRDT); return off; };
     const setSpaceOf = fn => { spaceOf = fn || null; };
-    return { listener, install, enabled, setEnabled, node, clock, oplog, NO_STAMP, setSpaceOf, wsNode };
+    /** Forget a space's clock (its node was replaced: js/spaces.js, joining again after a removal). */
+    const forgetWs = ws => { if (ws) clocks.delete(ws); };
+    return { listener, install, enabled, setEnabled, node, clock, oplog, NO_STAMP, setSpaceOf, wsNode, forgetWs };
   }
 
   /* the page: one instance on the app's Store and device meta */
@@ -284,6 +287,7 @@ const TrellisCrdt = (() => {
     setEnabled: on => (inst ? inst.setEnabled(on) : false),
     setSpaceOf: fn => { if (inst) inst.setSpaceOf(fn); },
     wsNode: ws => (inst ? inst.wsNode(ws) : null),
+    forgetWs: ws => { if (inst) inst.forgetWs(ws); },
   };
 })();
 if (typeof module === "object" && module) module.exports = TrellisCrdt;

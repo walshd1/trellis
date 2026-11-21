@@ -33,6 +33,7 @@ const { atomicWrite, sha256 } = require("./store");
 const { HttpError } = require("./http-util");
 const { safeJsonParse, requestContext, createLimiter } = require("./security");
 const A = require("./space-authz");
+const { createContentCheck } = require("./space-content"); // step S4: what an editor's write may contain (plain spaces)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a space id: 128 random bits, base64url
 const MID_RE = /^m[0-9a-f]{16}$/; // a member id
@@ -181,7 +182,12 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (seg[0] === "spaces" && seg.length >= 2 && seg[1] !== auth.spaceId) throw notFound();
     Object.assign(auth, { role, rank: A.rankOf(role), need: A.RANK[d.min], member: r.m });
     const ctx = requestContext.getStore();
-    if (ctx) ctx.guard = ns => guard(auth, ns);
+    if (ctx) {
+      ctx.guard = ns => guard(auth, ns);
+      // plain spaces: the server checks what a write contains (settings allow-list, createdBy, clock ownership); end-to-end
+      // encrypted spaces are checked by the clients (step S8)
+      if (!sp.e2e) ctx.content = createContentCheck({ memberId: auth.memberId, nodes: r.m.nodes, settingsAllow: Array.isArray(sp.settingsAllow) ? sp.settingsAllow : SETTINGS_DEFAULT });
+    }
   }
   /** May this member push (delta entries, records, settings, sealed batches)? Raises the rank the guard checks. */
   function canWrite(auth) {
@@ -200,7 +206,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   function view(sp, auth) {
     const r = lookup(sp, auth.memberId);
     if (r.status === "pending") return { id: sp.id, name: sp.name, myId: auth.memberId, myRole: null, status: "pending", requestedRole: r.m.role };
-    const list = Object.entries(sp.members).filter(([, m]) => !m.removedAt).map(([id, m]) => ({ id, name: m.name, role: m.role, addedAt: m.addedAt }));
+    // nodes: each member's HLC node ids in the space, so devices can map a clock's node to who wrote it ("edited by")
+    const list = Object.entries(sp.members).filter(([, m]) => !m.removedAt).map(([id, m]) => ({ id, name: m.name, role: m.role, addedAt: m.addedAt, nodes: (m.nodes || []).slice(0, MAX_NODES) }));
     const out = { id: sp.id, name: sp.name, e2e: !!sp.e2e, createdAt: sp.createdAt, keyEpoch: sp.keyEpoch || 0, myId: auth.memberId, myRole: r.m.role, status: "active", settingsAllow: sp.settingsAllow, members: list };
     if (A.rankOf(r.m.role) >= A.RANK.admin) out.pending = Object.entries(sp.pending).map(([id, p]) => ({ id, name: p.name, role: p.role, requestedAt: p.requestedAt }));
     return out;
@@ -446,6 +453,79 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     return send(res, 200, out);
   }
 
+  /* ---------- S4: comments (commenter and up) ---------- */
+  const COMMENT_COLLS = ["tasks", "projects", "pages"];
+  const CID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+  const pad36 = (n, w) => { const s = Math.max(0, Math.floor(n)).toString(36); return s.length >= w ? s.slice(-w) : "0".repeat(w - s.length) + s; };
+  let CF = null; try { CF = require("../vendor/crdt-fields.js"); } catch (e) { CF = null; }
+  /** Write field f of rec as a write of the member's node: when the record's clocks are current, f gets an HLC above every
+      clock the record holds and its per-item entries (vendor/crdt-fields.js stamp, as the app's stamper does), so the
+      server's change merges item by item with the members' concurrent ones; otherwise (no or stale clocks) a plain write. */
+  function stampField(coll, rec, f, prev, next, node, t) {
+    rec[f] = next;
+    const up = Math.max(t, (Number(rec.updatedAt) || 0) + 1);
+    const cur = rec._clk && typeof rec._clk === "object" && rec._clk["@"] === Number(rec.updatedAt);
+    if (cur && CF && node && NODE_RE.test(node)) {
+      const clk = Object.assign({}, rec._clk); let max = "";
+      for (const k of Object.keys(clk)) if (k !== "@") for (const h of CF.clocksIn(clk[k])) if (h > max) max = h;
+      let ms = t, ctr = 0; const mm = max ? parseInt(max.slice(0, 9), 36) : 0;
+      if (max && mm >= ms) { ms = mm; ctr = parseInt(max.slice(9, 13), 36) + 1; }
+      const hlc = pad36(ms, 9) + pad36(ctr, 4) + node;
+      clk[f] = hlc;
+      CF.stamp(coll, f, prev, rec, clk, hlc, { newId: () => "c" + crypto.randomBytes(8).toString("hex"), now: t });
+      CF.fit(clk, coll);
+      rec.updatedAt = up; clk["@"] = up; rec._clk = clk;
+    } else rec.updatedAt = up;
+  }
+  /**
+   * POST /v1/spaces/:id/comments (commenter+): {coll: "tasks" | "projects" | "pages", id, op: "add" | "edit" | "delete",
+   * comment: {id?, text, parent?, bid?, start?, end?, quote?, resolved?}}. The server changes the record's `comments` (the
+   * docs wave's per-item model on pages, the Plane wave's on tasks) with by = the member: add (a new id), edit and delete
+   * only the member's own comments (admins and the owner may delete any). The only way a commenter writes: it never pushes.
+   */
+  async function comments(req, res, auth, readJson, send) {
+    if (!service) throw new HttpError(404, "not found");
+    const body = await readJson(req, 64 * 1024);
+    const coll = body.coll, id = body.id, op = body.op, c = body.comment && typeof body.comment === "object" && !Array.isArray(body.comment) ? body.comment : {};
+    if (!COMMENT_COLLS.includes(coll) || typeof id !== "string" || !id || id.length > 80) throw new HttpError(400, "send {coll: tasks | projects | pages, id, op, comment}");
+    if (!["add", "edit", "delete"].includes(op)) throw new HttpError(400, "`op` must be add, edit or delete");
+    const text = typeof c.text === "string" ? c.text.replace(/\r\n/g, "\n").trim().slice(0, 10000) : "";
+    if ((op === "add" || (op === "edit" && c.text !== undefined)) && !text) throw new HttpError(400, "a comment needs `text`");
+    const admin = A.rankOf(auth.role) >= A.RANK.admin; const node = (auth.member.nodes || [])[0];
+    const out = await service.mutate(auth.ns, (s, now) => {
+      const t = now.getTime();
+      const rec = s[coll] && own(s[coll], id) ? s[coll][id] : null;
+      if (!rec || typeof rec !== "object" || rec.deletedAt) throw new HttpError(404, "not found");
+      const prev = Array.isArray(rec.comments) ? rec.comments.filter(x => x && typeof x === "object") : [];
+      const list = prev.slice(); let item;
+      if (op === "add") {
+        const cid = c.id === undefined ? "c" + crypto.randomBytes(8).toString("hex") : c.id;
+        if (typeof cid !== "string" || !CID_RE.test(cid)) throw new HttpError(400, "a comment id is 1-40 letters, digits, _ or -");
+        if (list.some(x => x.id === cid)) throw new HttpError(409, "a comment with that id exists", { code: "comment_exists" });
+        item = { id: cid, text, at: t, by: auth.memberId };
+        if (c.parent !== undefined) { if (typeof c.parent !== "string" || !list.some(x => x.id === c.parent)) throw new HttpError(400, "`parent` must be a comment of this item"); item.parent = c.parent; }
+        if (typeof c.bid === "string" && c.bid.length <= 80) { item.bid = c.bid; item.start = Math.max(0, c.start | 0); item.end = Math.max(0, c.end | 0); item.quote = typeof c.quote === "string" ? c.quote.slice(0, 500) : ""; }
+        if (list.length >= 2000) throw new HttpError(409, "this item has as many comments as it may hold", { code: "comments_max" });
+        list.push(item);
+      } else {
+        const i = list.findIndex(x => x.id === c.id); if (i < 0) throw new HttpError(404, "comment not found");
+        const mine = list[i].by === auth.memberId;
+        if (op === "edit") {
+          if (!mine) throw forbidden("you can edit only your own comments", "own_comment");
+          item = Object.assign({}, list[i], c.text !== undefined ? { text, editedAt: t } : {}, c.resolved !== undefined ? (c.resolved === true ? { resolved: true, resolvedAt: t } : { resolved: false, resolvedAt: undefined }) : {});
+          if (item.resolvedAt === undefined) delete item.resolvedAt;
+          list[i] = item;
+        } else {
+          if (!mine && !admin) throw forbidden("you can delete only your own comments", "own_comment");
+          item = list[i]; list.splice(i, 1);
+        }
+      }
+      stampField(coll, rec, "comments", prev, list, node, t);
+      return { comment: item, count: list.length };
+    });
+    return send(res, op === "add" ? 201 : 200, Object.assign({ ok: true, op }, out));
+  }
+
   /** /v1/spaces… (src/app.js). Server tokens: POST (create) and GET (list) on /v1/spaces. Member tokens: what the gate let
       through (src/space-authz.js); the finer rules (who may manage whom) are checked here. */
   async function route(req, res, { seg, M, auth, readJson, send }) {
@@ -468,6 +548,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (sub[0] === "members" && sub.length === 2 && M === "DELETE") return memberDelete(res, auth, sub[1], send);
     if (sub[0] === "transfer" && sub.length === 1 && M === "POST") return transfer(req, res, auth, readJson, send);
     if (sub[0] === "audit" && sub.length === 1) return send(res, 200, { audit: sp.audit }, { "Cache-Control": "no-store" });
+    if (sub[0] === "comments" && sub.length === 1 && M === "POST") return comments(req, res, auth, readJson, send);
     throw new HttpError(404, "not found");
   }
 

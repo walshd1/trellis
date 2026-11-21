@@ -860,7 +860,8 @@ described after the server's.
   write or delta request re-checks it under the namespace lock (`requestGuard`), so a removal or demotion also refuses
   requests already in flight (`403 member_removed`). Matrix (plan 2.3): viewer: `GET /v1/data`, delta pull, GET tasks /
   projects / areas / sections / pages / search / attachments; editor: `PUT /v1/data`, delta pushes and sealed batches, REST
-  writes, attachment and blob `PUT` / `DELETE`; admin: attachment orphan cleanup; owner: delete the space. Never for
+  writes, attachment and blob `PUT` / `DELETE`; commenter: `POST /v1/spaces/:id/comments` (S4); admin: attachment orphan
+  cleanup, publishing (S4); owner: delete the space. Never for
   members: capture, `/v1/events`, presence, API / capture tokens, secret addresses, integrations, push, webhooks, plug-in
   fetch, fetch-ics, link previews, Unsplash. Every `/v1` route family must have a `POLICY` entry
   (server/test/space-authz.test.js SA-01 discovers families in the source; SA-02 checks every family × path × method ×
@@ -889,6 +890,25 @@ described after the server's.
   close the member's streams at the same point (marked in `spaces.js memberDelete` and `destroy`). Every membership event
   goes to `space.json` `audit` and `DATA_DIR/_audit.log` (event, actor and target member ids, role, a namespace prefix;
   never a secret). Tests: server/test/spaces-members.test.js SM-01…09.
+- **Content rules of plain spaces** (S4, src/space-content.js): the gate decides who writes; these decide what an
+  editor's write may hold, on every write path of a member's request (delta pushes, `PUT /v1/data`, REST; the rules travel
+  on the request context from `spaces.authorize`): settings only in `settingsAllow` (`403 setting_not_allowed`; REST writes
+  to `settings.areas` too); `createdBy` of a new record = the pusher's member id, never changed afterwards (`403
+  created_by`), REST creates get the member's id; **clock ownership**: every `_clk` entry the server does not already hold at
+  that clock or a newer one (fields, items, blocks, order clocks, tombstones' removal clocks) must name one of the pusher's
+  own nodes, and a copy without current clocks cannot replace one with current clocks (`403 forged_clock`), so node →
+  member attribution is authoritative in plain spaces (two exceptions keep honest devices syncing: a removal the server has
+  since collected, older than the newest write the server holds; and on a record the server purged, writes up to the purge,
+  which the merge then settles; crdt-converge CC-17 runs every space request under these rules); no encrypted envelope or sealed batch (`403 encrypted_not_allowed`).
+  End-to-end spaces are checked by the clients (S8). `GET /v1/spaces/:id` members carry `nodes`.
+- **Comments** (S4): `POST /v1/spaces/:id/comments` (commenter+) `{coll: "tasks" | "projects" | "pages", id, op: "add" |
+  "edit" | "delete", comment: {id?, text, parent?, bid?, start?, end?, quote?, resolved?}}`: the server changes the record's
+  `comments` id array (the docs wave's model on pages, the Plane wave's on tasks) with `by` = the member: add, edit and
+  delete only one's own (`403 own_comment`; admins and the owner delete any). When the record's clocks are current the
+  write is stamped as the member's (an HLC above every clock of the record, on the member's first node; `crdt-fields`
+  per-item entries), so it merges item by item with concurrent comments; the commenter's only write (it never pushes).
+- **Publishing** (S4): `/v1/publish…` for a space's content is the space's admins and owner (a public link is a decision
+  like an invite); editors and below are refused by the gate. Published items live in the space's namespace.
 - **Workspace of a space** (server side of S3): every record the server merges or writes into a space's namespace (delta
   pushes, `PUT /v1/data`, REST, capture) gets `workspaceId = "sp" + spaceId` (src/service.js `nsWorkspace` / `claim`), so
   records created over REST or pushed with another workspace are the space's like the rest, and members' copies (which take
@@ -908,8 +928,9 @@ until this device joins or creates a space: with none, every hook returns at onc
   `#route`) and removed from the address at once. The join screen first calls `POST /v1/join {preview: true}` and shows the
   space's name, the server host and the role; joining makes a new HLC node for the space (`ws:<id>:hlcNode`,
   `TrellisCrdt.wsNode`) and sends it with the member's name; the token goes into the vault, the workspace entry is added.
-  A pending member (approve-mode invite) asks `GET /v1/spaces/:id` every 15 s until approved. Creating a space uses the
-  device's own self-hosted server and token (Settings → Sync).
+  A pending member (approve-mode invite) asks `GET /v1/spaces/:id` every 15 s until approved. Joining again after a removal
+  takes a new node (the old one stays reserved in the space). Creating a space uses the device's own self-hosted server and
+  token (Settings → Sync).
 - **Per-workspace delta** (js/crdt.js, js/sync-delta.js). A record of a space workspace is stamped with that space's own
   HLC clock and node and logged in an entry with `ws: <wsId>` and the space's own sequence (`ws:<id>:oplogSeq`; truncation
   `ws:<id>:oplogTrunc`, undescribed writes `ws:<id>:deltaSnap`); one change set touching several spaces logs one entry per
@@ -930,6 +951,16 @@ until this device joins or creates a space: with none, every hook returns at onc
 - **Render guards.** Member content goes through the same sanitisers as any note (marked + DOMPurify `MD_PURIFY`,
   `mdAuthorClean`, js/wave11-sec.js, `TrellisSafe.cleanData` at the Store seam); in a space workspace, remote images in
   rendered notes are held as "load image" buttons (`TrellisSpaces.holdImages()`, js/redteam-client.js).
+- **Viewer and commenter modes** (S4). A member below editor (viewer, commenter, pending, removed) never writes the space:
+  its local writes to the space's records are put back as they were (the screen's copy too) with a toast, a new record made
+  in the space stays in Personal, and a commenter's change to `comments` only becomes requests to the comments endpoint
+  (then the space is read again); its sync only reads (`GET /v1/data` with `If-None-Match`, taken as it is; its own
+  entries for the space are dropped), so no refused push can stop it. On screen: a banner at the top of the open space
+  names the space and the role and, below editor, why editing is off (body class `sp-ro` / `sp-co`; editing controls in the
+  view and the detail panel are inert, the quick-add box is disabled with the reason as its title; comment controls stay
+  live for commenters). Attribution: `createdBy` / "Last edited by" (js/objects.js) and page comment authors
+  (js/docs-comments.js) show member names; "Last edited by" in a space is the member whose node wrote the record's newest
+  clock (`TrellisSpaces.lastEditor`).
 - **States, not errors.** `403 space_forbidden` → the role is read again (`GET /v1/spaces/:id`); `403 member_removed` or
   `401` → status `removed` (the engine stops; the copy stays, read-only; "Remove from this device" deletes it); `404` on
   `/v1/spaces/:id` without a code → `unavailable`; `sync(wsId)` resolves `{state}` for these instead of throwing.
@@ -940,9 +971,12 @@ until this device joins or creates a space: with none, every hook returns at onc
   parseJoin, preview, join, create, sync, syncAll, refresh, api, forget, forExport, memberName, lastEditor, roleOf,
   canEdit, holdImages, loadUI, test}`.
 - Tests: app/test/crdt-converge.test.js CC-17 (two people × two devices, personal plus space, hostile servers placing
-  records across; converge, no leakage either way), app/test/spaces.smoke.js SPS-01…03 (two browsers: create, invite,
+  records across; converge, no leakage either way), app/test/spaces.smoke.js SPS-01…05 (two browsers: create, invite,
   join through the link, both edit and converge, isolation, exports; approve-mode join with polling; removal while
-  connected).
+  connected; three browsers: owner, editor, viewer, the viewer read-only on screen and refused when it writes directly; a
+  commenter's comments through the endpoint), server/test/spaces-enforce.test.js SE-01…08 (every write path of a viewer,
+  a commenter's title edit, forged clocks, createdBy, the settings allow-list, publishing, encrypted data, concurrent
+  comments).
 
 **Other fields** (all synced through their record or SYNC_KEYS):
 ```

@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "A saját szerepkörödet nem módosíthatod.",
   "sp.e.owner_leaves": "A tulajdonos nem léphet ki. Előbb add át a tulajdonjogot.",
   "sp.e.space_forbidden": "A szerepköröd a térben ezt nem engedi.",
-  "sp.e.member_removed": "Már nem vagy tagja ennek a térnek."
+  "sp.e.member_removed": "Már nem vagy tagja ennek a térnek.",
+  "sp.cmFail": "A megjegyzés nem lett mentve: {error}",
+  "sp.roNew": "Ez a tér számodra csak olvasható: az új elem a Személyes alá került.",
+  "sp.roEdit": "Ez a tér számodra csak olvasható: a módosítás nem lett mentve.",
+  "sp.roQa": "Ez a megosztott tér számodra csak olvasható.",
+  "sp.ro.viewer": "Csak megtekintés: megtekintő vagy itt: {name}. A szerkesztés itt ki van kapcsolva; egy adminisztrátor szerkesztővé tehet.",
+  "sp.ro.commenter": "Csak megjegyzések: hozzászóló vagy itt: {name}. A saját megjegyzéseidet hozzáadhatod, szerkesztheted és törölheted; minden más csak olvasható.",
+  "sp.ro.pending": "Várakozás, hogy egy adminisztrátor beengedjen ide: {name}.",
+  "sp.ro.removed": "Már nem vagy tagja ennek: {name}. Ez a másolat csak olvasható.",
+  "sp.ro.member": "Megosztott tér: {name} · a szerepköröd: {role}",
+  "sp.e.forged_clock": "Egy módosítás olyan eszközt nevez meg, amely ebben a térben nem a tiéd.",
+  "sp.e.created_by": "Azt, hogy ki hozta létre az elemet, nem lehet megváltoztatni.",
+  "sp.e.setting_not_allowed": "Ez a tér nem engedi, hogy a tagok módosítsák ezt a beállítást.",
+  "sp.e.own_comment": "Csak a saját megjegyzéseidet módosíthatod.",
+  "sp.e.encrypted_not_allowed": "Ez a tér nem fogad titkosított adatot."
 }

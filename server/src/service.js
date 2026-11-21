@@ -1,5 +1,5 @@
 "use strict";
-const { stripProtoKeys } = require("./security");
+const { stripProtoKeys, requestContext } = require("./security");
 /** Operations shared by the REST API, the MCP endpoint and the broker binding. */
 const { mergeSnapshots, validateSnapshot, mergeWork, tooDeep, MAX_DEPTH, SKEW_MS } = require("./merge");
 const { createDelta } = require("./delta");
@@ -29,6 +29,9 @@ function createService(store, config, clock = () => new Date()) {
      record that workspace, so records created over REST and records a member pushed with another workspace are the space's
      like the rest, and members' copies (which take the space's workspace on apply) stay identical to the server's. */
   let nsWorkspace = null;
+  /* the content rules of a shared space's member making this request (src/space-content.js, set by src/spaces.js authorize),
+     or null: every write path of the request (delta, PUT /v1/data, REST) applies them */
+  const content = () => { const c = requestContext.getStore(); return (c && c.content) || null; };
   function claim(ns, snap) {
     const w = nsWorkspace ? nsWorkspace(ns) : null; if (!w || !snap || typeof snap !== "object") return 0;
     let n = 0;
@@ -36,7 +39,7 @@ function createService(store, config, clock = () => new Date()) {
     return n;
   }
   // delta sync (src/delta.js): POST /v1/delta, and the change log every write of data.json feeds (src/store.js deltaHook)
-  const delta = createDelta({ store, config, clock, merge: { mergeSnapshots, validateSnapshot, mergeWork, claim } });
+  const delta = createDelta({ store, config, clock, merge: { mergeSnapshots, validateSnapshot, mergeWork, claim, content } });
   if (delta.enabled) store.deltaHook = delta;
   /** GET /v1/data */
   async function getData(ns) {
@@ -66,6 +69,8 @@ function createService(store, config, clock = () => new Date()) {
       if (ifMatch && !matches) {
         throw new HttpError(412, "snapshot changed since it was read (If-Match mismatch)", { etag: cur.etag });
       }
+      const cc = content(); // a shared space's member: settings allow-list, createdBy, clock ownership (src/space-content.js)
+      if (cc) { if (enc || isEncrypted(cur.snapshot)) cc.refuseEncrypted(); cc.check(cur.snapshot, incoming, cc.pushedSettings(cur.snapshot, incoming)); }
       if (enc || isEncrypted(cur.snapshot)) {
         if (cur.exists && (!ifMatch || ifMatch === "*")) {
           throw new HttpError(enc ? 428 : 409, enc ? "send If-Match with the etag from GET /v1/data: encrypted data replaces the stored copy, so merge it on the device first" : "the stored data is end-to-end encrypted; turn on sync encryption on this device, or send If-Match after merging to replace it", { etag: cur.etag, encrypted: isEncrypted(cur.snapshot) });
@@ -111,8 +116,14 @@ function createService(store, config, clock = () => new Date()) {
       const now = clock();
       const count = () => ["tasks", "projects", "pages"].map(k => (s[k] && typeof s[k] === "object" ? Object.keys(s[k]).length : 0));
       const before = count();
+      // a shared space's member: the settings it may change, and createdBy on what it creates (src/space-content.js)
+      const cc = content(); const was = cc ? { settings: JSON.parse(JSON.stringify(s.settings || {})), ids: ["tasks", "projects", "pages"].map(k => new Set(Object.keys(s[k] || {}))) } : null;
       const result = await fn(s, now, cur);
       if (result && result.__noWrite) return { write: false, result: result.value };
+      if (cc) {
+        cc.settings(cc.changedSettings(was.settings, s.settings));
+        ["tasks", "projects", "pages"].forEach((k, i) => Object.keys(s[k] || {}).forEach(id => { const r = s[k][id]; if (!was.ids[i].has(id) && r && typeof r === "object" && r.createdBy === undefined) r.createdBy = cc.memberId; }));
+      }
       claim(ns, s); // a shared space's records carry its workspace (REST, capture: every server-side write)
       // the same record ceiling as a snapshot upload (TRELLIS_SYNC_MAX_ITEMS) for every server-side create: REST, capture,
       // e-mail in, incoming webhooks, CalDAV, MCP (wave 11, red team SRV residual); nothing is written past it
@@ -185,6 +196,7 @@ function createService(store, config, clock = () => new Date()) {
   async function deltaSync(ns, body, opts = {}) {
     if (!delta.enabled) throw new HttpError(404, "not found");
     if (tooDeep(body, MAX_DEPTH + 8)) throw new HttpError(400, `delta request is nested more than ${MAX_DEPTH} levels deep`, { code: "too_deep" });
+    const cc = content(); if (cc && body && typeof body === "object" && body.enc === true) cc.refuseEncrypted(); // a plain space's content is checked
     return delta.handle(ns, body, opts);
   }
 

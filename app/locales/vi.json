@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Bạn không thể đổi vai trò của chính mình.",
   "sp.e.owner_leaves": "Chủ sở hữu không thể rời đi. Hãy chuyển quyền sở hữu trước.",
   "sp.e.space_forbidden": "Vai trò của bạn trong không gian không cho phép việc này.",
-  "sp.e.member_removed": "Bạn không còn là thành viên của không gian này."
+  "sp.e.member_removed": "Bạn không còn là thành viên của không gian này.",
+  "sp.cmFail": "Không lưu được bình luận: {error}",
+  "sp.roNew": "Không gian này chỉ đọc đối với bạn: mục mới đã được thêm vào Cá nhân.",
+  "sp.roEdit": "Không gian này chỉ đọc đối với bạn: thay đổi không được lưu.",
+  "sp.roQa": "Không gian chia sẻ này chỉ đọc đối với bạn.",
+  "sp.ro.viewer": "Chỉ xem: bạn là người xem trong {name}. Tính năng sửa đã tắt ở đây; quản trị viên có thể đặt bạn làm biên tập viên.",
+  "sp.ro.commenter": "Chỉ bình luận: bạn là người bình luận trong {name}. Bạn có thể thêm, sửa và xóa bình luận của mình; mọi thứ khác đều chỉ đọc.",
+  "sp.ro.pending": "Đang chờ quản trị viên cho bạn vào {name}.",
+  "sp.ro.removed": "Bạn không còn là thành viên của {name}. Bản sao này chỉ đọc.",
+  "sp.ro.member": "Không gian chia sẻ {name} · vai trò của bạn: {role}",
+  "sp.e.forged_clock": "Một thay đổi nêu tên thiết bị không phải của bạn trong không gian này.",
+  "sp.e.created_by": "Không thể đổi người đã tạo mục.",
+  "sp.e.setting_not_allowed": "Không gian này không cho thành viên đổi cài đặt đó.",
+  "sp.e.own_comment": "Bạn chỉ có thể đổi bình luận của chính mình.",
+  "sp.e.encrypted_not_allowed": "Không gian này không nhận dữ liệu đã mã hóa."
 }

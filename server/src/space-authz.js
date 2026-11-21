@@ -57,6 +57,7 @@ const POLICY = [
   ["DELETE", "spaces/:id/members/:mid", "viewer"], // leave (yourself); removing others: admin (editors and below) / owner
   ["POST", "spaces/:id/transfer", "owner"],
   ["GET HEAD", "spaces/:id/audit", "admin"],
+  ["POST", "spaces/:id/comments", "commenter"], // S4: add, edit-own, delete-own comments (src/spaces.js); the commenter's only write
   ["*", "spaces", deny("listing and creating spaces needs a server token")],
   ["*", "spaces/**", deny("no such space route")],
   // ---- public routes: the bearer token is not read, so a member token adds nothing ----
@@ -67,8 +68,10 @@ const POLICY = [
   ["*", "events", deny("the live channel of shared spaces is /v1/live (step S6); /v1/events is the personal library's")],
   ["*", "presence", deny("presence in shared spaces goes over /v1/live (step S6)")],
   ["*", "convert", deny("document conversion (LibreOffice) is a server-token feature: it is resource-heavy and stores nothing a space needs; members convert with their personal token")],
-  ["*", "publish", deny("publishing to the web is a server-token feature in shared spaces v1: who may publish a space's content (owner/admin only) is decided with step S4; members publish from their personal library")],
-  ["*", "publish/**", deny("as /v1/publish")],
+  // S4: publishing a space's content to the web (a public link anyone can open) is a decision for the space's admins and
+  // owner, like inviting people; editors and below cannot publish (nor list, update or unpublish) the space's items
+  ["*", "publish", "admin"],
+  ["*", "publish/**", "admin"],
   ["*", "capture", deny("capture is not available to member tokens (SRV2-04: a capture replay could read records)")],
   ["*", "api-tokens/**", PERSONAL],
   ["*", "capture-tokens/**", PERSONAL],

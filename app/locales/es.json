@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "No puedes cambiar tu propio rol.",
   "sp.e.owner_leaves": "El propietario no puede salir. Transfiere antes la propiedad.",
   "sp.e.space_forbidden": "Tu rol en el espacio no lo permite.",
-  "sp.e.member_removed": "Ya no eres miembro de este espacio."
+  "sp.e.member_removed": "Ya no eres miembro de este espacio.",
+  "sp.cmFail": "El comentario no se guardó: {error}",
+  "sp.roNew": "Este espacio es de solo lectura para ti: el nuevo elemento se añadió a Personal.",
+  "sp.roEdit": "Este espacio es de solo lectura para ti: el cambio no se guardó.",
+  "sp.roQa": "Este espacio compartido es de solo lectura para ti.",
+  "sp.ro.viewer": "Solo lectura: eres lector en {name}. La edición está desactivada aquí; un administrador puede hacerte editor.",
+  "sp.ro.commenter": "Solo comentarios: eres comentarista en {name}. Puedes añadir, editar y borrar tus propios comentarios; todo lo demás es de solo lectura.",
+  "sp.ro.pending": "Esperando a que un administrador te admita en {name}.",
+  "sp.ro.removed": "Ya no eres miembro de {name}. Esta copia es de solo lectura.",
+  "sp.ro.member": "Espacio compartido {name} · tu rol: {role}",
+  "sp.e.forged_clock": "Un cambio nombra un dispositivo que no es tuyo en este espacio.",
+  "sp.e.created_by": "No se puede cambiar quién creó un elemento.",
+  "sp.e.setting_not_allowed": "Este espacio no permite a los miembros cambiar ese ajuste.",
+  "sp.e.own_comment": "Solo puedes cambiar tus propios comentarios.",
+  "sp.e.encrypted_not_allowed": "Este espacio no acepta datos cifrados."
 }

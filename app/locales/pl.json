@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Nie możesz zmienić własnej roli.",
   "sp.e.owner_leaves": "Właściciel nie może odejść. Najpierw przekaż własność.",
   "sp.e.space_forbidden": "Twoja rola w przestrzeni na to nie pozwala.",
-  "sp.e.member_removed": "Nie jesteś już członkiem tej przestrzeni."
+  "sp.e.member_removed": "Nie jesteś już członkiem tej przestrzeni.",
+  "sp.cmFail": "Komentarz nie został zapisany: {error}",
+  "sp.roNew": "Ta przestrzeń jest dla ciebie tylko do odczytu: nowy element dodano do Osobistych.",
+  "sp.roEdit": "Ta przestrzeń jest dla ciebie tylko do odczytu: zmiana nie została zapisana.",
+  "sp.roQa": "Ta przestrzeń współdzielona jest dla ciebie tylko do odczytu.",
+  "sp.ro.viewer": "Tylko podgląd: jesteś czytelnikiem w {name}. Edycja jest tu wyłączona; administrator może nadać ci rolę edytora.",
+  "sp.ro.commenter": "Tylko komentarze: jesteś komentującym w {name}. Możesz dodawać, edytować i usuwać własne komentarze; reszta jest tylko do odczytu.",
+  "sp.ro.pending": "Czekasz, aż administrator wpuści cię do {name}.",
+  "sp.ro.removed": "Nie jesteś już członkiem {name}. Ta kopia jest tylko do odczytu.",
+  "sp.ro.member": "Przestrzeń współdzielona {name} · twoja rola: {role}",
+  "sp.e.forged_clock": "Zmiana wskazuje urządzenie, które w tej przestrzeni nie jest twoje.",
+  "sp.e.created_by": "Nie można zmienić, kto utworzył element.",
+  "sp.e.setting_not_allowed": "Ta przestrzeń nie pozwala członkom zmieniać tego ustawienia.",
+  "sp.e.own_comment": "Możesz zmieniać tylko własne komentarze.",
+  "sp.e.encrypted_not_allowed": "Ta przestrzeń nie przyjmuje zaszyfrowanych danych."
 }

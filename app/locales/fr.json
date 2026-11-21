@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Vous ne pouvez pas changer votre propre rôle.",
   "sp.e.owner_leaves": "Le propriétaire ne peut pas partir. Transférez d’abord la propriété.",
   "sp.e.space_forbidden": "Votre rôle dans l’espace ne le permet pas.",
-  "sp.e.member_removed": "Vous n’êtes plus membre de cet espace."
+  "sp.e.member_removed": "Vous n’êtes plus membre de cet espace.",
+  "sp.cmFail": "Le commentaire n’a pas été enregistré : {error}",
+  "sp.roNew": "Cet espace est en lecture seule pour vous : le nouvel élément a été ajouté à Personnel.",
+  "sp.roEdit": "Cet espace est en lecture seule pour vous : la modification n’a pas été enregistrée.",
+  "sp.roQa": "Cet espace partagé est en lecture seule pour vous.",
+  "sp.ro.viewer": "Lecture seule : vous êtes lecteur dans {name}. La modification est désactivée ici ; un administrateur peut vous rendre éditeur.",
+  "sp.ro.commenter": "Commentaires uniquement : vous êtes commentateur dans {name}. Vous pouvez ajouter, modifier et supprimer vos propres commentaires ; tout le reste est en lecture seule.",
+  "sp.ro.pending": "En attente qu’un administrateur vous admette dans {name}.",
+  "sp.ro.removed": "Vous n’êtes plus membre de {name}. Cette copie est en lecture seule.",
+  "sp.ro.member": "Espace partagé {name} · votre rôle : {role}",
+  "sp.e.forged_clock": "Une modification nomme un appareil qui n’est pas le vôtre dans cet espace.",
+  "sp.e.created_by": "On ne peut pas changer qui a créé un élément.",
+  "sp.e.setting_not_allowed": "Cet espace ne permet pas aux membres de modifier ce réglage.",
+  "sp.e.own_comment": "Vous ne pouvez modifier que vos propres commentaires.",
+  "sp.e.encrypted_not_allowed": "Cet espace n’accepte pas de données chiffrées."
 }

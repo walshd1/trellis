@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "你無法變更自己的角色。",
   "sp.e.owner_leaves": "擁有者無法離開。請先轉移擁有權。",
   "sp.e.space_forbidden": "你在空間中的角色不允許此操作。",
-  "sp.e.member_removed": "你已不是此空間的成員。"
+  "sp.e.member_removed": "你已不是此空間的成員。",
+  "sp.cmFail": "留言未儲存:{error}",
+  "sp.roNew": "此空間對你為唯讀:新項目已新增到「個人」。",
+  "sp.roEdit": "此空間對你為唯讀:變更未儲存。",
+  "sp.roQa": "此共用空間對你為唯讀。",
+  "sp.ro.viewer": "僅檢視:你是 {name} 的檢視者。這裡已關閉編輯;管理員可以將你設為編輯者。",
+  "sp.ro.commenter": "僅留言:你是 {name} 的評論者。你可以新增、編輯和刪除自己的留言;其他內容皆為唯讀。",
+  "sp.ro.pending": "正在等待管理員准許你加入 {name}。",
+  "sp.ro.removed": "你已不是 {name} 的成員。此副本為唯讀。",
+  "sp.ro.member": "共用空間 {name} · 你的角色:{role}",
+  "sp.e.forged_clock": "某項變更指向在此空間中不屬於你的裝置。",
+  "sp.e.created_by": "無法變更項目的建立者。",
+  "sp.e.setting_not_allowed": "此空間不允許成員變更該設定。",
+  "sp.e.own_comment": "你只能變更自己的留言。",
+  "sp.e.encrypted_not_allowed": "此空間不接受加密資料。"
 }

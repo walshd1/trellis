@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Nemůžete změnit svou vlastní roli.",
   "sp.e.owner_leaves": "Vlastník nemůže odejít. Nejprve převeďte vlastnictví.",
   "sp.e.space_forbidden": "Vaše role v prostoru to nedovoluje.",
-  "sp.e.member_removed": "Už nejste členem tohoto prostoru."
+  "sp.e.member_removed": "Už nejste členem tohoto prostoru.",
+  "sp.cmFail": "Komentář se neuložil: {error}",
+  "sp.roNew": "Tento prostor je pro vás jen pro čtení: nová položka byla přidána do Osobní.",
+  "sp.roEdit": "Tento prostor je pro vás jen pro čtení: změna se neuložila.",
+  "sp.roQa": "Tento sdílený prostor je pro vás jen pro čtení.",
+  "sp.ro.viewer": "Jen prohlížení: v {name} jste čtenář. Úpravy jsou tu vypnuté; správce z vás může udělat editora.",
+  "sp.ro.commenter": "Jen komentáře: v {name} jste komentující. Můžete přidávat, upravovat a mazat své komentáře; vše ostatní je jen pro čtení.",
+  "sp.ro.pending": "Čeká se, až vás správce přijme do {name}.",
+  "sp.ro.removed": "Už nejste členem {name}. Tato kopie je jen pro čtení.",
+  "sp.ro.member": "Sdílený prostor {name} · vaše role: {role}",
+  "sp.e.forged_clock": "Změna uvádí zařízení, které v tomto prostoru není vaše.",
+  "sp.e.created_by": "Kdo položku vytvořil, nelze změnit.",
+  "sp.e.setting_not_allowed": "Tento prostor nedovoluje členům měnit toto nastavení.",
+  "sp.e.own_comment": "Můžete měnit jen své vlastní komentáře.",
+  "sp.e.encrypted_not_allowed": "Tento prostor nepřijímá šifrovaná data."
 }

@@ -473,6 +473,7 @@ async function runDelta(seed, kinds, opts) {
    space namespace and no space id ever reaches a personal namespace (records and tombstones), and a user's devices never
    hold the other user's personal records. */
 const SPWS = "spCC17space0000000000000";
+const CONTENT = (() => { try { return { ctx: require(path.join(SRVDIR, "src", "security.js")).requestContext, make: require(path.join(SRVDIR, "src", "space-content.js")).createContentCheck }; } catch (e) { return null; } })();
 function spacesWorld(seed) {
   const W = World(seed, ["new", "new", "new", "new"]);
   const tokens = ["cc17-user-a-0123456789abcdef", "cc17-user-b-0123456789abcdef"];
@@ -521,12 +522,15 @@ function spacesWorld(seed) {
       },
       settings: () => D.S.settings, skip: () => [], enabled: () => D.crdt.enabled() });
     const snode = D.crdt.wsNode(SPWS);
+    // the space's server applies the content rules of plain spaces (S4) to every request of this device as a member: clock
+    // ownership (its own space node), createdBy, no settings; a legitimate device must never be refused
+    const asMember = fn => (CONTENT ? CONTENT.ctx.run({ content: CONTENT.make({ memberId: "m" + String(i).padStart(16, "0"), nodes: [snode], settingsAllow: [] }) }, fn) : fn());
     D.space = DSN.create({ ws: SPWS, store: D.Store, oplog: D.crdt.oplog, meta: D.meta, node: snode, key: "space", now: D.now,
-      request: async body => { let json; try { json = await svc.delta(SNS, clone(body), { canWrite: true }); } catch (e) { http(e); } json = clone(json); return { json, bytes: JSON.stringify(json).length, sent: JSON.stringify(body).length }; },
+      request: async body => { let json; try { json = await asMember(() => svc.delta(SNS, clone(body), { canWrite: true })); } catch (e) { if (e && e.status === 403) throw e; http(e); } json = clone(json); return { json, bytes: JSON.stringify(json).length, sent: JSON.stringify(body).length }; },
       applyRemote: o => applySide(o, true),
       snapshot: async ack => {
         const all = wsm.all(); const r = D.lib.buildSnapshotFrom(spaceView(), Object.assign(all, { deviceId: D.m.deviceId }), D.now()); ["settingsTrack", "settingsTombstones", "tombstones", "settingsEdits"].forEach(k => wsm.set(k, r.meta[k])); const local = r.snapshot;
-        let put; try { put = await svc.putData(SNS, clone(local), ack != null ? { deltaAck: snode + ":" + ack, deltaKey: DSN.nodeKey(wsm, snode) } : {}); } catch (e) { http(e); }
+        let put; try { put = await asMember(() => svc.putData(SNS, clone(local), ack != null ? { deltaAck: snode + ":" + ack, deltaKey: DSN.nodeKey(wsm, snode) } : {})); } catch (e) { if (e && e.status === 403) throw e; http(e); }
         const merged = Object.assign({ projects: {}, pages: {}, tombstones: {} }, clone((await svc.getData(SNS)).snapshot));
         applyOps(D.lib.planApply(spaceView(), merged, { base: local, skip: SM.SYNC_KEYS.slice() }), true); wsm.set("tombstones", Object.assign({}, merged.tombstones || {}));
         await D.crdt.oplog.compact(D.crdt.oplog.mark(SPWS), SPWS);

@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Nu îți poți schimba propriul rol.",
   "sp.e.owner_leaves": "Proprietarul nu poate pleca. Transferă mai întâi proprietatea.",
   "sp.e.space_forbidden": "Rolul tău în spațiu nu permite asta.",
-  "sp.e.member_removed": "Nu mai ești membru al acestui spațiu."
+  "sp.e.member_removed": "Nu mai ești membru al acestui spațiu.",
+  "sp.cmFail": "Comentariul nu a fost salvat: {error}",
+  "sp.roNew": "Acest spațiu este doar pentru citire pentru tine: elementul nou a fost adăugat la Personal.",
+  "sp.roEdit": "Acest spațiu este doar pentru citire pentru tine: modificarea nu a fost salvată.",
+  "sp.roQa": "Acest spațiu partajat este doar pentru citire pentru tine.",
+  "sp.ro.viewer": "Doar vizualizare: ești cititor în {name}. Editarea e dezactivată aici; un administrator te poate face editor.",
+  "sp.ro.commenter": "Doar comentarii: ești comentator în {name}. Poți adăuga, edita și șterge propriile comentarii; restul e doar pentru citire.",
+  "sp.ro.pending": "Se așteaptă ca un administrator să te primească în {name}.",
+  "sp.ro.removed": "Nu mai ești membru al {name}. Această copie este doar pentru citire.",
+  "sp.ro.member": "Spațiu partajat {name} · rolul tău: {role}",
+  "sp.e.forged_clock": "O modificare numește un dispozitiv care nu este al tău în acest spațiu.",
+  "sp.e.created_by": "Nu se poate schimba cine a creat un element.",
+  "sp.e.setting_not_allowed": "Acest spațiu nu le permite membrilor să schimbe acea setare.",
+  "sp.e.own_comment": "Poți modifica doar propriile comentarii.",
+  "sp.e.encrypted_not_allowed": "Acest spațiu nu acceptă date criptate."
 }

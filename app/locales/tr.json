@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Kendi rolünüzü değiştiremezsiniz.",
   "sp.e.owner_leaves": "Sahip ayrılamaz. Önce sahipliği devredin.",
   "sp.e.space_forbidden": "Alandaki rolünüz buna izin vermiyor.",
-  "sp.e.member_removed": "Artık bu alanın üyesi değilsiniz."
+  "sp.e.member_removed": "Artık bu alanın üyesi değilsiniz.",
+  "sp.cmFail": "Yorum kaydedilmedi: {error}",
+  "sp.roNew": "Bu alan sizin için salt okunur: yeni öğe Kişisel'e eklendi.",
+  "sp.roEdit": "Bu alan sizin için salt okunur: değişiklik kaydedilmedi.",
+  "sp.roQa": "Bu paylaşılan alan sizin için salt okunur.",
+  "sp.ro.viewer": "Yalnızca görüntüleme: {name} alanında görüntüleyicisiniz. Burada düzenleme kapalı; bir yönetici sizi düzenleyici yapabilir.",
+  "sp.ro.commenter": "Yalnızca yorum: {name} alanında yorumcusunuz. Kendi yorumlarınızı ekleyebilir, düzenleyebilir ve silebilirsiniz; geri kalan her şey salt okunur.",
+  "sp.ro.pending": "Bir yöneticinin sizi {name} alanına kabul etmesi bekleniyor.",
+  "sp.ro.removed": "Artık {name} üyesi değilsiniz. Bu kopya salt okunur.",
+  "sp.ro.member": "Paylaşılan alan {name} · rolünüz: {role}",
+  "sp.e.forged_clock": "Bir değişiklik, bu alanda size ait olmayan bir cihazı belirtiyor.",
+  "sp.e.created_by": "Bir öğeyi kimin oluşturduğu değiştirilemez.",
+  "sp.e.setting_not_allowed": "Bu alan üyelerin o ayarı değiştirmesine izin vermiyor.",
+  "sp.e.own_comment": "Yalnızca kendi yorumlarınızı değiştirebilirsiniz.",
+  "sp.e.encrypted_not_allowed": "Bu alan şifreli veri kabul etmiyor."
 }

@@ -7287,5 +7287,19 @@
   "sp.e.own_role": "Du kannst deine eigene Rolle nicht ändern.",
   "sp.e.owner_leaves": "Der Eigentümer kann nicht austreten. Übertrage zuerst das Eigentum.",
   "sp.e.space_forbidden": "Deine Rolle im Bereich erlaubt das nicht.",
-  "sp.e.member_removed": "Du bist kein Mitglied dieses Bereichs mehr."
+  "sp.e.member_removed": "Du bist kein Mitglied dieses Bereichs mehr.",
+  "sp.cmFail": "Der Kommentar wurde nicht gespeichert: {error}",
+  "sp.roNew": "Dieser Bereich ist für dich schreibgeschützt: Der neue Eintrag wurde unter Persönlich angelegt.",
+  "sp.roEdit": "Dieser Bereich ist für dich schreibgeschützt: Die Änderung wurde nicht gespeichert.",
+  "sp.roQa": "Dieser geteilte Bereich ist für dich schreibgeschützt.",
+  "sp.ro.viewer": "Nur lesen: Du bist Betrachter in {name}. Bearbeiten ist hier ausgeschaltet; ein Admin kann dich zum Bearbeiter machen.",
+  "sp.ro.commenter": "Nur Kommentare: Du bist Kommentator in {name}. Du kannst eigene Kommentare hinzufügen, bearbeiten und löschen; alles andere ist schreibgeschützt.",
+  "sp.ro.pending": "Warte darauf, dass ein Admin dich in {name} hereinlässt.",
+  "sp.ro.removed": "Du bist kein Mitglied von {name} mehr. Diese Kopie ist schreibgeschützt.",
+  "sp.ro.member": "Geteilter Bereich {name} · deine Rolle: {role}",
+  "sp.e.forged_clock": "Eine Änderung nennt ein Gerät, das in diesem Bereich nicht deins ist.",
+  "sp.e.created_by": "Wer einen Eintrag angelegt hat, lässt sich nicht ändern.",
+  "sp.e.setting_not_allowed": "Dieser Bereich lässt Mitglieder diese Einstellung nicht ändern.",
+  "sp.e.own_comment": "Du kannst nur deine eigenen Kommentare ändern.",
+  "sp.e.encrypted_not_allowed": "Dieser Bereich nimmt keine verschlüsselten Daten an."
 }

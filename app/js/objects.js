@@ -47,7 +47,7 @@ const OM = (() => {
     return writeRec(r);
   }
   const me = () => String((S.settings && S.settings.myName) || "").trim() || "me";
-  const who = v => (!v ? "" : v === "me" ? LX("plx.me", "Me") : String(v));
+  const who = v => (!v ? "" : v === "me" ? LX("plx.me", "Me") : (typeof TrellisSpaces === "object" && TrellisSpaces.memberName(v)) || String(v)); // a shared space's member id → its name (js/spaces.js)
 
   /* ================================================================ types */
   const BT = k => M.BUILTIN.find(b => b.key === k);
@@ -212,7 +212,9 @@ const OM = (() => {
     render: (t, f) => (rawV(t, f) || []).map(id => row(id)).filter(Boolean).map(rw => `<button class="afd-relchip om-chip" data-act="nav" data-route="${esc(route(rw))}">${AFP.iconHTML(icon(rw))}${esc(title(rw))}</button>`).join(" "),
     edit: (t, f, el) => { el.innerHTML = `<div class="om-objed" data-om-objed="tasks:${esc(t.id)}:${esc(f.id)}"></div>`; ui().then(U => U.mountObjEditor(el.firstElementChild)); } });
   AF.registerType("createdBy", { label: () => IT("k.createdBy", "Created by"), icon: "👤", computed: true, group: true, value: t => t.createdBy || null, text: v => who(v), render: t => esc(who(t.createdBy)) });
-  AF.registerType("modifiedBy", { label: () => IT("k.modifiedBy", "Last edited by"), icon: "✍", computed: true, group: true, value: t => t.modifiedBy || null, text: v => who(v), render: t => esc(who(t.modifiedBy)) });
+  // in a shared space the newest clock's node names who last edited (authoritative in plain spaces: the server checks clock ownership)
+  const editedBy = t => (typeof TrellisSpaces === "object" && TrellisSpaces.lastEditor(t)) || t.modifiedBy || null;
+  AF.registerType("modifiedBy", { label: () => IT("k.modifiedBy", "Last edited by"), icon: "✍", computed: true, group: true, value: t => editedBy(t), text: v => who(v), render: t => esc(who(editedBy(t))) });
   /* a project's property manager offers the library's properties (the same id: values stay where they are) */
   AF.pmExtras.push(p => { const have = new Set((p.fields || []).map(f => f.id)); const list = props().filter(f => !have.has(f.id) && !(PROP_TYPES[f.type] || {}).computed); return list.length ? `<label class="lbl om-pmlib">${esc(IT("addFromLib", "Add from the library"))} <select class="ctl sm" data-act-change="om-pm-lib" data-v="${esc(p.id)}"><option value=""></option>${list.map(f => `<option value="${esc(f.id)}">${esc(f.name)} · ${esc((PROP_TYPES[f.type] || {}).label ? PROP_TYPES[f.type].label() : f.type)}</option>`).join("")}</select></label>` : ""; });
   ACT["om-pm-lib"] = el => { const p = S.projects[el.dataset.v]; const f = el.value && prop(el.value); if (!p || !f) return; if (!live(f.id)) propRec(f.id); const fld = { id: f.id, name: f.name, type: f.type, icon: f.icon || "" }; if (f.options && f.options.length) fld.options = JSON.parse(JSON.stringify(f.options)); else if ((PROP_TYPES[f.type] || {}).options) fld.options = []; if (f.format) fld.format = JSON.parse(JSON.stringify(f.format)); p.fields = (p.fields || []).concat([fld]); saveProject(p); AF.openProperties(p.id); };

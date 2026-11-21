@@ -60,6 +60,7 @@ function EXPECT(role, M, s) {
   if (top === "delta") return s.length === 1 && M === "POST" && r >= R.viewer; // pushes need editor: SP tests
   if (top === "search") return s.length === 1 && READ(M) && r >= R.viewer;
   if (top === "pages") return READ(M) && r >= R.viewer;
+  if (top === "publish") return r >= R.admin; // S4: the space's admins and owner publish its content to the web
   if (top === "attachments") {
     if (s.length === 2 && s[1] === "orphans" && (M === "POST" || M === "DELETE")) return r >= R.admin;
     return (READ(M) ? r >= R.viewer : (M === "PUT" || M === "DELETE") && r >= R.editor);
@@ -73,6 +74,7 @@ function EXPECT(role, M, s) {
     if (sub[0] === "members" && sub.length === 2) return M === "POST" ? r >= R.admin : M === "DELETE" && r >= R.viewer; // leave self; others: route checks
     if (sub[0] === "transfer" && sub.length === 1) return M === "POST" && r >= R.owner;
     if (sub[0] === "audit" && sub.length === 1) return READ(M) && r >= R.admin;
+    if (sub[0] === "comments" && sub.length === 1) return M === "POST" && r >= R.commenter; // S4
     return false;
   }
   return false;

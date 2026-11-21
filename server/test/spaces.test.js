@@ -135,7 +135,8 @@ describe("shared spaces (S1)", () => {
     });
 
     test("SP-06 the encrypted relay is per namespace", async () => {
-      const a = await h.mkSpace("Enc A", { node: "ea001" }), b = await h.mkSpace("Enc B", { node: "eb001" });
+      // end-to-end encrypted spaces (a plain space refuses sealed data since step S4: test/spaces-enforce.test.js SE-07)
+      const a = await h.mkSpace("Enc A", { node: "ea001", e2e: true }), b = await h.mkSpace("Enc B", { node: "eb001", e2e: true });
       const pa = await h.api("PUT", "/v1/data?vector=" + vq({}), { token: a.token, body: env2 }); assert.equal(pa.status, 200);
       const pb = await h.api("PUT", "/v1/data?vector=" + vq({}), { token: b.token, body: env2 }); assert.equal(pb.status, 200);
       assert.notEqual(pa.json.delta.epoch, pb.json.delta.epoch);

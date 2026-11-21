@@ -371,27 +371,36 @@ The member's role (`owner`, `admin`, `editor`, `commenter`, `viewer`, or `pendin
 | --- | --- | --- |
 | `POST /v1/spaces` | server token (`TRELLIS_SYNC_SPACE_CREATORS`) | `{name, node, memberName?, e2e?, signPub?, dhPub?}` → `201 {spaceId, memberId, token, role: "owner", name, e2e}`. `node` is the creating device's HLC node id for the space. `409 spaces_max` past `TRELLIS_SYNC_SPACES_MAX`. |
 | `GET /v1/spaces` | server token | The spaces this token created: `{spaces: [{id, name, createdAt, e2e, members}]}`. |
-| `GET /v1/spaces/:id` | member (pending too) | `{id, name, e2e, createdAt, keyEpoch, myId, myRole, status, settingsAllow, members: [{id, name, role}], pending?}` (`pending` for admins); a pending member gets only its own status. |
+| `GET /v1/spaces/:id` | member (pending too) | `{id, name, e2e, createdAt, keyEpoch, myId, myRole, status, settingsAllow, members: [{id, name, role, nodes}], pending?}` (`pending` for admins); a pending member gets only its own status. |
 | `DELETE /v1/spaces/:id` | owner | Revokes every member token and deletes the space's namespace directory. |
-| `PATCH /v1/spaces/:id` | admin+ | `{name?, settingsAllow?}`. `settingsAllow` (synced settings keys editors may change, enforced from step S4) never takes `syncedPlugins` or `workspaces`. |
+| `PATCH /v1/spaces/:id` | admin+ | `{name?, settingsAllow?}`. `settingsAllow` (synced settings keys editors may change) never takes `syncedPlugins` or `workspaces`. |
 | `POST /v1/spaces/:id/invites` | admin+ | `{role, mode: "approve" \| "link", expiresIn (seconds, 60…TRELLIS_SYNC_INVITE_MAX_TTL), maxUses (1–100, default 1), keyWrap?}` → `201 {inviteId, secret, role, mode, maxUses, expiresAt}`. The 128-bit secret is shown once; the space keeps its sha256. Admins may invite editors, commenters and viewers; only the owner invites admins (`403 role_not_grantable`). Default mode `approve`. |
 | `GET /v1/spaces/:id/invites`, `DELETE /v1/spaces/:id/invites/:inviteId` | admin+ | List (`state`: active, expired, used, revoked; no secrets) and revoke. |
 | `POST /v1/join` | no token | `{spaceId, secret, name, node, signPub?, dhPub?}` → `201 {spaceId, name, memberId, token, role, status: "active" \| "pending", keyWrap?}` (link mode: active; approve mode: pending until approved). `{…, preview: true}` → `{spaceId, name, role, mode, expiresAt}` without using the invite. `404 invite_invalid`, `410 invite_expired` / `invite_used` / `invite_revoked`, `409 node_taken` / `members_max`, `429` past the join limits. The app's invite link is `#join=<host>/<spaceId>.<secret>`: the secret stays in the URL fragment. |
 | `POST /v1/spaces/:id/members/:memberId` | admin+ | `{approve: true}` (a pending member becomes active with its invite's role) or `{role}`. Admins manage editors, commenters, viewers and pending members and never grant admin; the owner manages everyone else; nobody changes their own role; ownership moves only by transfer. |
 | `DELETE /v1/spaces/:id/members/:memberId` | yourself, admin+ | Leave (not the owner: `409 owner_leaves`) or remove (admins: editors and below and pending members; the owner: anyone else). At once: the member's next and in-flight requests get `403`, its token is revoked, and its nodes and node keys leave the delta log. Its node ids stay reserved in the space. |
 | `POST /v1/spaces/:id/transfer` | owner | `{to}`: an active member becomes the owner, the owner an admin. |
+| `POST /v1/spaces/:id/comments` | commenter+ | `{coll: "tasks" \| "projects" \| "pages", id, op: "add" \| "edit" \| "delete", comment: {id?, text, parent?, bid?, start?, end?, quote?, resolved?}}`. The server writes the record's `comments` with `by` = the member: add, and edit or delete only your own (`403 own_comment`; admins and the owner delete any). Stamped with the member's node when the record has current clocks, so concurrent comments merge item by item. |
 | `GET /v1/spaces/:id/audit` | admin+ | The last 500 membership events (create, patch, invites, joins, approvals, role changes, removals, leaving, transfer). Every one of them, failed joins and deletion also go to `DATA_DIR/_audit.log`, never with a secret or token. |
 
 **The role gate.** Before any `/v1` route runs, a member token's method and path must match an entry of `POLICY` in
 src/space-authz.js that names a role the member has; anything else is `403 {code: "space_forbidden"}` (default deny).
 Viewers read (`GET /v1/data`, tasks, projects, areas, sections, pages, search, attachments) and pull by delta (never as a
 known node); editors also write (`PUT /v1/data`, delta pushes and sealed batches, REST writes, attachments and blobs);
-admins also clean up orphaned attachments and manage invites and members below admin; the owner also manages admins,
+commenters also add, edit and delete their own comments (`POST /v1/spaces/:id/comments`); admins also clean up orphaned
+attachments, publish the space's items and manage invites and members below admin; the owner also manages admins,
 transfers and deletes the space. Capture, `/v1/events`, presence, tokens, secret
 addresses, integrations, push, webhooks, plug-in fetch, `fetch-ics`, link previews and Unsplash are refused to members. A
 member's delta requests and `?delta=` claims must name one of its own nodes (`403 node_not_member`). Every write and delta
 request re-checks the member's role under the namespace lock, so one already waiting when the member is removed or demoted
 is refused too (`403 member_removed` / `space_forbidden`).
+
+**Content rules (plain spaces).** On top of the gate, every write of a member (delta pushes, `PUT /v1/data`, REST) is
+checked by src/space-content.js: settings only from the space's `settingsAllow` (`403 setting_not_allowed`), `createdBy`
+on a new record must be the member's own id and never changes (`403 created_by`; REST creates get it), every pushed clock
+the server does not already hold must name one of the member's own nodes and a record with current clocks cannot be
+replaced by one without (`403 forged_clock`), and no encrypted data (`403 encrypted_not_allowed`). Publishing a space's
+items (`/v1/publish…`) is for its admins and owner.
 
 **The space's workspace.** Every record the server merges or writes into a space's namespace gets `workspaceId` =
 `"sp" + spaceId`, the workspace id every member's app uses for the space, so a record created over REST (or pushed with
