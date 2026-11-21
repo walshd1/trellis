@@ -40,6 +40,7 @@ const { safeJsonParse, requestContext } = require("./security");
 
 const MAX_BODY = 4096, MAX_DEPTH = 8, KEEP_MS = 30000, PING_MS = 25000;
 const PER_MEMBER = 4, PER_SPACE = 64, SLOW_SKIP = 64 * 1024, SLOW_CLOSE = 256 * 1024, STATE_MAX = 200;
+const OPEN_MAX = 12, OPEN_WINDOW_MS = 60000; // stream openings per member per minute (reconnects back off from 2 s)
 const TAB_RE = /^[a-z0-9]{1,16}$/;
 const VIEW_RE = /^[A-Za-z0-9_.:-]{1,40}$/;
 const RID_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
@@ -119,13 +120,17 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
   const streams = new Map(); // ns -> Set<sub {res, member, token, tab, ping}>
   const state = new Map(); // ns -> Map("<member>|<tab>" -> {presence?, cursor?, at})
   const buckets = new Map(); // token id -> {tokens, at}
+  const opens = new Map(); // member id -> recent stream-open times (R9-01)
   const coalesce = new Map(); // ns -> timer of a pending "changed" sent by an editor
   let total = 0, seq = 0, sent = 0, dropped = 0;
 
   /* ---------- streams ---------- */
   function write(sub, event, data, ephemeral) {
     const r = sub.res;
-    if (ephemeral && r.writableLength > SLOW_SKIP) { dropped++; if (r.writableLength > SLOW_CLOSE) end(sub, null); return false; }
+    // R9-02: past SLOW_CLOSE a stalled reader's stream ends whatever the event (leave / changed / member are not ephemeral);
+    // past SLOW_SKIP it misses ephemeral messages (presence, cursors)
+    if (r.writableLength > SLOW_CLOSE) { dropped++; end(sub, null); return false; }
+    if (ephemeral && r.writableLength > SLOW_SKIP) { dropped++; return false; }
     try { r.write(`id: ${++seq}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`); sent++; return true; } catch (e) { return false; }
   }
   /** Send to the space's streams; never to the member in `except` (its own messages). */
@@ -143,7 +148,7 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     try { sub.res.end(); } catch (e) { /* closed */ }
     // the member's tab is gone: its presence and cursor go too (unless another stream of the same tab is still open)
     const left = set && [...set].some(s => s.member === sub.member && s.tab === sub.tab);
-    if (!left) { const m = state.get(sub.ns); if (m) { m.delete(sub.member + "|" + sub.tab); if (!m.size) state.delete(sub.ns); } if (!bye || bye.reason !== "deleted") fan(sub.ns, "leave", { member: sub.member, tab: sub.tab, at: now() }, sub.member, false); }
+    if (!left) { const m = state.get(sub.ns); if (m) { m.delete(sub.member + "|" + sub.tab); if (!m.size) state.delete(sub.ns); } if ((!bye || bye.reason !== "deleted") && !sub.e2e) fan(sub.ns, "leave", { member: sub.member, tab: sub.tab, at: now() }, sub.member, false); }
   }
   function fresh(ns) {
     const m = state.get(ns); if (!m) return [];
@@ -155,15 +160,23 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
   function open(req, res, auth, q) {
     const ns = auth.ns, set = streams.get(ns) || new Set();
     if (total >= maxSubs || set.size >= PER_SPACE) throw new HttpError(503, "too many open live streams", { retryAfterMs: 30000 });
+    // R9-01: opening a stream has its own per-member rate (on top of the per-IP and per-token request limits), so stream churn
+    // can't be used to spend server work or fan `leave` out to every co-member
+    { const t = now(); const o = (opens.get(auth.memberId) || []).filter(x => t - x < OPEN_WINDOW_MS);
+      if (o.length >= OPEN_MAX) throw new HttpError(429, "too many live stream openings for this member", { code: "live_open_rate", retryAfterMs: OPEN_WINDOW_MS });
+      o.push(t); opens.set(auth.memberId, o);
+      if (opens.size > 10000) for (const [k, v] of opens) { if (!v.length || t - v[v.length - 1] > OPEN_WINDOW_MS) opens.delete(k); } }
     if ([...set].filter(s => s.member === auth.memberId).length >= PER_MEMBER) throw new HttpError(429, "this member has too many open live streams", { code: "live_streams", retryAfterMs: 30000 });
     const tab = typeof q.tab === "string" && TAB_RE.test(q.tab) ? q.tab : "t";
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no", Connection: "keep-alive" });
     if (res.socket && res.socket.setNoDelay) res.socket.setNoDelay(true);
     if (req.socket && req.socket.setTimeout) req.socket.setTimeout(0);
-    const sub = { res, ns, member: auth.memberId, token: auth.id, tab, done: false };
+    const e2e = !!(auth.space && auth.space.e2e);
+    const sub = { res, ns, member: auth.memberId, token: auth.id, tab, done: false, e2e };
     set.add(sub); streams.set(ns, set); total++;
     res.write(`retry: 5000\n\n`);
-    const others = fresh(ns).filter(v => v.member !== auth.memberId);
+    // R9-03: an e2e space relays only `changed` and `member`, so who is online (peers, cursors, leave) is not shared either
+    const others = e2e ? [] : fresh(ns).filter(v => v.member !== auth.memberId);
     write(sub, "hello", { me: auth.memberId, tab, e2e: !!(auth.space && auth.space.e2e), peers: others.filter(v => v.presence).map(v => v.presence), cursors: others.filter(v => v.cursor).map(v => v.cursor), at: now() }, false);
     sub.ping = setInterval(() => {
       // a member no longer in the space (or a token replaced) loses its stream even if no hook ran

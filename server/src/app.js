@@ -609,7 +609,7 @@ function createApp(config, opts = {}) {
     if (p === "/health" || p === "/v1/health") return send(res, 200, { ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() });
     // a shared-space member's live messages (POST /v1/live) have their own per-member rate (src/live.js), counted after the
     // token is known: cursors at typing speed would otherwise use up the per-IP and per-token budgets of ordinary requests
-    const liveMsg = !!live && p === "/v1/live";
+    const liveMsg = !!live && p === "/v1/live" && req.method === "POST"; // R9-01: GET (opening a stream) keeps the ordinary limits
     if (api && !liveMsg && requests.exceeded(ip)) return tooMany(res);
 
     const authFailed = () => { authFails.hit(ip); };

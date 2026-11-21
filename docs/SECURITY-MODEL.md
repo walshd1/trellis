@@ -264,3 +264,9 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   `allow-same-origin`; once loaded, the provider sees the viewer's address like any web page would.
 - The server's `/v1/link-preview`, `/v1/fetch-ics` and plug-in download fetch public URLs on the user's behalf (SSRF-safe, but
   they reveal the server's address to those hosts).
+
+### Live channel hardening (red team round 9)
+- R9-01: `GET /v1/live` keeps the ordinary per-IP and per-token request limits (only member `POST /v1/live` uses the per-member message rate instead), and opening streams has its own per-member rate: 12 per minute (429 `live_open_rate`).
+- R9-02: a stalled reader's stream ends past 256 KB unread whatever the event (`leave`, `changed` and `member` included); `leave` fan-out is bounded by the opening rate.
+- R9-03: end-to-end spaces share no online/offline signal: `hello` carries no peers or cursors and no `leave` is sent.
+

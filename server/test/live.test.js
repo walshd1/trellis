@@ -14,7 +14,9 @@
    LV-07  a write to the space (REST, delta, snapshot) sends "changed" naming the member who wrote; an editor's "changed"
           message is relayed (coalesced)
    LV-08  hello carries the others' last presence and cursors (30 s memory); a server token, an API token and
-          TRELLIS_SYNC_LIVE=0 get no stream; end-to-end spaces relay no plain presence (403 live_e2e) */
+          TRELLIS_SYNC_LIVE=0 get no stream; end-to-end spaces relay no plain presence (403 live_e2e)
+  LV-09  (red team R9-01/02) opening streams is rate-limited per member (live_open_rate); leave fan-out stays bounded
+  LV-10  (red team R9-03) an end-to-end space shares no online/offline signal: no peers in hello, no leave */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -244,6 +246,35 @@ describe("live channel of shared spaces", () => {
     await sleep(400);
     assert.equal(sv.events.filter(e => e.event === "changed").length, n + 1, "two nudges in 250 ms become one");
     assert.equal(sv.events.filter(e => e.event === "changed").pop().data.by, e7.memberId);
+  });
+
+  test("LV-09 red team R9-01/02: opening streams has its own per-member rate (live_open_rate), so churn can't fan leave out", async () => {
+    const h3 = await startSpaces();
+    try {
+      const s3 = await h3.mkSpace("Churn");
+      const v3 = await h3.member(s3.spaceId, "viewer");
+      const watcher = await openLive(h3.base, s3.token, "w");
+      const codes = [];
+      for (let i = 0; i < 16; i++) { const s = await openLive(h3.base, v3.token, "c" + i); codes.push(s.status); if (s.close) s.close(); await sleep(15); }
+      assert.equal(codes.filter(c => c === 200).length, 12, "12 openings a minute per member: " + codes);
+      const last = await openLive(h3.base, v3.token, "c99");
+      assert.equal(last.status, 429); assert.equal(last.json.code, "live_open_rate"); assert.ok(last.json.retryAfterMs > 0);
+      await sleep(150);
+      const leaves = watcher.events.filter(e => e.event === "leave").length;
+      assert.ok(leaves <= 12, "leave fan-out is bounded by the opening rate: " + leaves);
+      watcher.close();
+    } finally { await h3.close(); }
+  });
+
+  test("LV-10 red team R9-03: an end-to-end space shares no online/offline signal (no peers in hello, no leave)", async () => {
+    const e2e = await h.mkSpace("Sealed2", { e2e: true });
+    const m2 = await h.member(e2e.spaceId, "editor");
+    const watcher = await live(e2e.token, "w");
+    const other = await openLive(h.base, m2.token, "o");
+    assert.equal(other.status, 200);
+    assert.deepEqual(other.events.find(e => e.event === "hello").data.peers, []);
+    other.close(); await sleep(200);
+    assert.equal(watcher.events.filter(e => e.event === "leave").length, 0, "no leave in an e2e space: " + JSON.stringify(watcher.events.map(e => e.event)));
   });
 
   test("LV-08 hello remembers 30 s of presence; tokens other than members get no stream; off and e2e", async () => {
