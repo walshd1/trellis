@@ -4,6 +4,15 @@
    R11F-01 (R11-01) a package plug-in needs tasks.read to register a hook (and tasks.write for before* hooks); a write-only
            plug-in sees nothing, a permitted one sees only the open workspace's tasks, and an answer's unknown projectId is
            dropped. Unknown calls are refused to package plug-ins.
+   R11F-02 (R11-02) a viewer's sweep files no copy of a space's repeating task in Personal and makes no occurrence in the
+           space; a record a sweep makes in a read-only space is refused (not re-homed); the owner still fills the series.
+   R11F-02b/c (R11-02) one generator per series in a space; two devices of one person make the same occurrence ids.
+   R11F-03 (R11-03) an editor's import in Personal leaves a space task with the same uuid alone (preview names the space);
+           an import started in the space still updates it.
+   R11F-03b (R11-03, Taskwarrior round-2 re-audit) personal workspaces; a deleted record re-imported 3 times stays one
+           trashed task; a task trashed in Trellis is not revived and is counted in the preview.
+   R11F-05 (R11-05) purged records leave every undo journal at once; journals are per workspace; a restore clears them.
+   R11F-06 (R11-06) prototype keys and impossible dates through the Import button; a throwing importer is a preview error.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r11.smoke.js   (ONLY=R11F-01,… runs some) */
 "use strict";
 const { chromium } = require("playwright");
