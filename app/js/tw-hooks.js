@@ -86,6 +86,7 @@ T.hooks={beforeAdd:function(f){reg("beforeAdd",f)},beforeModify:function(f){reg(
     }
     if (out && typeof out === "object") {
       const { fields } = OrgX.pluginFields(out); const before = JSON.stringify(t);
+      if (fields.projectId && !S.projects[fields.projectId]) delete fields.projectId; // as tasks.update (red team R11-01)
       Object.keys(fields).forEach(k => { if (!SAFE_SKIP.has(k)) t[k] = fields[k]; });
       if (JSON.stringify(t) !== before) { Store.withOrigin("system", () => saveTask(t)); note({ hook: w.ev, name, kind: "changed" }); }
     }
@@ -93,7 +94,9 @@ T.hooks={beforeAdd:function(f){reg("beforeAdd",f)},beforeModify:function(f){reg(
   Store.on("change", cs => {
     if (!plgHooks.size || cs.origins.some(o => o !== "local")) return;
     cs.ops.forEach(op => {
-      if (op.coll !== "tasks" || op.kind !== "put" || !op.rec || op.rec.deletedAt) return;
+      // Only records of the open workspace reach a plug-in: a write elsewhere (another workspace, a space, a sweep across
+      // workspaces) is none of its business (red team R11-01).
+      if (op.coll !== "tasks" || op.kind !== "put" || !op.rec || op.rec.deletedAt || !Store.visible("tasks", op.rec)) return;
       const ev = op.prev === undefined ? "beforeAdd" : "beforeModify"; let old = null; try { old = op.prev ? JSON.parse(op.prev) : null; } catch (e) { old = null; }
       plgHooks.forEach((evs, id) => {
         if (!evs.has(ev) || !PLG.running[id]) return;

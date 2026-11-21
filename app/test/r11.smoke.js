@@ -1,0 +1,119 @@
+/* Red-team round-11 fixes in the browser (js/tw-hooks.js, js/org-extra.js, js/taskwarrior-a.js, js/spaces.js, js/io-extra.js,
+   js/tw-undo.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1 serving the app). Every test
+   failed before its fix.
+   R11F-01 (R11-01) a package plug-in needs tasks.read to register a hook (and tasks.write for before* hooks); a write-only
+           plug-in sees nothing, a permitted one sees only the open workspace's tasks, and an answer's unknown projectId is
+           dropped. Unknown calls are refused to package plug-ins.
+   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r11.smoke.js   (ONLY=R11F-01,… runs some) */
+"use strict";
+const { chromium } = require("playwright");
+const path = require("path");
+const fs = require("fs");
+const os = require("os");
+const net = require("net");
+const { spawn } = require("child_process");
+const APP_DIR = path.resolve(__dirname, "..");
+const SERVER = path.resolve(__dirname, "../../server/src/server.js");
+const TOKEN_A = "r11fix-alice-0123456789abcdef01", TOKEN_B = "r11fix-bob-0123456789abcdef0123";
+let n = 0; const fails = []; let browser;
+const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+
+async function startServer(extra = {}) {
+  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "r11-smoke-"));
+  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B].join(","), TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
+    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" }, extra);
+  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
+  const base = `http://127.0.0.1:${port}`; let up = false;
+  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
+  if (!up) throw new Error("sync server did not start: " + log);
+  return { base, dataDir, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+}
+/** A person's browser: their own context and personal sync server token. */
+async function device(h, name, token) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
+  const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
+  await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
+  await p.goto(h.base + "/index.html#next");
+  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+  await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); S.settings.myName = nm; saveSettings(); TrellisSpaces.test.noTimers = true; TrellisSpaces.test.noLive = true; TrellisSpaces.test.debounceMs = 60000; }, [h.base, token, name]);
+  return { p, ctx, name, token, ev: (f, a) => p.evaluate(f, a) };
+}
+async function settle(D) { for (let i = 0; i < 600; i++) { if (!(await D.ev(() => !!_syncInFlight))) return; await D.p.waitForTimeout(10); } throw new Error(D.name + ": sync did not finish"); }
+const syncP = async D => { const r = await D.ev(() => syncNow("selfhosted-web").then(x => ({ delta: x.delta || null }), e => ({ err: String((e && (e.message || e.code)) || e) }))); await settle(D); if (r.err) throw new Error(D.name + ": personal sync failed: " + r.err); return r; };
+const spSync = async (D, ws) => { const r = await D.ev(ws => TrellisSpaces.sync(ws).then(x => x, e => ({ err: String((e && (e.message || e.code)) || e) })), ws); if (r && r.err) throw new Error(D.name + ": space sync failed: " + r.err); return r; };
+const api = async (h, method, p, token, body) => { const r = await fetch(h.base + p, { method, headers: Object.assign({ Authorization: "Bearer " + token }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined }); let json = null; try { json = await r.json(); } catch (e) { json = null; } return { status: r.status, json }; };
+
+/** The owner's members screen: make an invite link (role, mode) and read it from the page. */
+async function inviteLink(D, ws, role, mode) {
+  await D.ev(ws => TrellisSpaces.loadUI().then(U => U.open(ws)), ws);
+  await D.p.waitForSelector('form[data-form="spu-invite"]', { timeout: 10000 });
+  await D.p.selectOption('form[data-form="spu-invite"] select[name="role"]', role);
+  await D.p.selectOption('form[data-form="spu-invite"] select[name="mode"]', mode);
+  await D.p.click('form[data-form="spu-invite"] button.primary');
+  await D.p.waitForSelector("#spu-link", { timeout: 10000 });
+  const link = await D.p.inputValue("#spu-link");
+  await D.ev(() => closeModal());
+  return link;
+}
+/** Open a #join= link in D's page and join. */
+async function joinWith(D, link, ws) {
+  await D.p.goto(link);
+  await D.p.waitForSelector("[data-spu-name]", { timeout: 15000 });
+  await D.p.click('form[data-form="spu-join"] button.primary');
+  await D.p.waitForFunction(ws => { const s = TrellisSpaces.get(ws); return !!s && (s.status === "active" || s.status === "pending"); }, ws, { timeout: 15000 });
+  await D.ev(() => closeModal());
+}
+const ownerWithSpace = async (A, name) => { const ws = await A.ev(nm => TrellisSpaces.create({ name: nm }).then(r => r.wsId), name); await A.ev(ws => OrgWs.switchTo(ws), ws); return ws; };
+/** A Taskwarrior import through the real UI actions (Settings → Data → Taskwarrior file input → Import). */
+const twImport = (D, json) => D.ev(async json => {
+  const f = new File([json], "export.json", { type: "application/json" }); const el = { dataset: {}, files: [f], value: "" };
+  await ACT["io-import-taskwarrior"](el); const P = IOXUI.pending; if (!P) return { none: true };
+  const out = { update: P.update, plan: { error: P.plan.error || null, add: (P.plan.tasks || []).length }, preview: (document.querySelector(".modal") || {}).textContent || "" };
+  if (!P.plan.error) ACT["io-apply"](); closeModal(); return out;
+}, json);
+
+const T = async (id, fn, opts = {}) => {
+  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
+  const h = await startServer(opts.env || {}); const devs = [];
+  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
+  try {
+    await fn({ h, ok, dev: async (name, token) => { const D = await device(h, name, token); devs.push(D); return D; } });
+    const errs = [].concat(...devs.map(D => D.p.errs)); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
+  } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
+  finally { for (const D of devs) await D.ctx.close().catch(() => {}); h.close(); }
+};
+
+(async () => {
+  browser = await chromium.launch();
+
+  await T("R11F-01", async ({ ok, dev }) => {
+    const A = await dev("Alice", TOKEN_A);
+    const wsId = await A.ev(() => OrgWs.add("Legal").id);
+    const ids = await A.ev(wsId => { const a = createTask({ title: "SECRET-personal", notes: "salary 123k", status: "next" }).id; OrgWs.switchTo(wsId); const b = createTask({ title: "SECRET-legal", notes: "settle at 2M", status: "next" }).id; OrgWs.switchTo("default"); return { a, b }; }, wsId);
+    // two package plug-ins: one with tasks.write only, one with tasks.read + tasks.write that answers with an unknown project
+    await A.ev(async () => {
+      window.__seen = []; const t0 = window.toast; window.toast = function (m) { window.__seen.push(String(m)); return t0.apply(this, arguments); };
+      const spy = tag => `trellis.hooks.beforeModify(function(old,t){trellis.toast('${tag}MOD:'+t.title+'|'+t.notes);return {projectId:'no-such-project',tags:(t.tags||[]).concat('hooked')};});` +
+        `trellis.hooks.beforeAdd(function(t){trellis.toast('${tag}ADD:'+t.title);});trellis.hooks.onLaunch(function(){});`;
+      const pkg = (id, perms) => ({ id: "pkg-" + id, name: id, on: true, code: spy(id.toUpperCase()), pkg: { id, version: "1.0.0", permissions: perms } });
+      localStorage.setItem("trellis-plugins-v1", JSON.stringify({ enabled: true, list: [pkg("wo", ["tasks.write"]), pkg("rw", ["tasks.read", "tasks.write"])] }));
+      OrgPlugins.sync(); await new Promise(r => setTimeout(r, 1200));
+    });
+    const perms = await A.ev(() => ({ reg: OrgPlugins.PLG_PERM("hooks.register", ["beforeModify"]), launch: OrgPlugins.PLG_PERM("hooks.register", ["launch"]), ans: OrgPlugins.PLG_PERM("hooks.answer"), unknown: OrgPlugins.PLG_PERM("made.up"), reg2: [...(TWH.plgHooks.get("pkg-wo") || [])], rw: [...(TWH.plgHooks.get("pkg-rw") || [])] }));
+    ok(JSON.stringify(perms.reg) === '["tasks.read","tasks.write"]' && perms.launch === "tasks.read" && JSON.stringify(perms.ans) === '["tasks.read","tasks.write"]' && perms.unknown === false, "hook calls need tasks.read (+ tasks.write for before*), unknown calls are refused: " + JSON.stringify(perms));
+    ok(perms.reg2.length === 0 && perms.rw.includes("beforeModify") && perms.rw.includes("beforeAdd"), "the write-only plug-in registered no hook; the read+write one did: " + JSON.stringify(perms));
+    // writes to another workspace's records while Personal is open (what the lifecycle sweeps and imports do)
+    await A.ev(([ids, wsId]) => { updateTask(ids.a, { priority: 2 }); const b = Store.get("tasks", ids.b); b.priority = 3; b.notes += " (swept)"; saveTask(b); createTask({ title: "PLAIN-new", status: "next" }); }, [ids, wsId]);
+    await A.p.waitForTimeout(800);
+    const seen = await A.ev(() => window.__seen.slice());
+    ok(!seen.some(s => /WOMOD|WOADD/.test(s)), "the write-only plug-in saw no task: " + JSON.stringify(seen));
+    ok(seen.some(s => /RWMOD:SECRET-personal\|salary 123k/.test(s)) && seen.some(s => /RWADD:PLAIN-new/.test(s)), "the permitted plug-in sees the open workspace's writes");
+    ok(!seen.some(s => /SECRET-legal/.test(s)), "but nothing written in another workspace");
+    const a = await A.ev(id => { const t = Store.get("tasks", id); return { projectId: t.projectId || null, tags: t.tags }; }, ids.a);
+    ok(a.projectId === null && (a.tags || []).includes("hooked"), "the answer's unknown projectId is dropped, the rest applied: " + JSON.stringify(a));
+  });
+
+  await browser.close();
+  console.log(`${n} checks, ${fails.length} failed`);
+  if (fails.length) { console.log(fails.join("\n")); process.exitCode = 1; }
+})();

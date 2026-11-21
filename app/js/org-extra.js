@@ -896,17 +896,24 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     Object.keys(running).forEach(id => { if (!want.has(id)) stopPlugin(id); });
     list.forEach(p => { if (want.has(p.id) && !running[p.id]) startPlugin(p); });
   }
-  /** The manifest permission an API call needs (package plug-ins only); null = always allowed (toast). */
-  const PLG_PERM = call => {
+  /** The manifest permission(s) an API call needs (package plug-ins only): null = always allowed (toast), a name or a list
+   * of names (all needed), false = refused: a call this table doesn't know is never granted (red team R11-01). Hooks see
+   * task contents, so registering one needs tasks.read; the before* hooks (which may change a write) and their answers
+   * need tasks.write as well. */
+  const PLG_PERM = (call, args) => {
     const c = String(call);
     if (c === "toast") return null;
+    if (c === "hooks.register") return /^before/.test(String(args && args[0])) ? ["tasks.read", "tasks.write"] : "tasks.read";
+    if (c === "hooks.answer") return ["tasks.read", "tasks.write"];
+    if (c === "folders.list") return "projects.read";
+    if (/^folders\./.test(c)) return "projects.write";
     if (c === "tasks.list" || c === "tags.list" || c === "perspectives.list" || c === "perspectives.tasks") return "tasks.read";
     if (/^(tasks|tags|perspectives)\./.test(c)) return c === "perspectives.open" ? "ui.commands" : "tasks.write";
     if (c === "projects.list") return "projects.read";
     if (/^projects\./.test(c)) return "projects.write";
     if (c === "command") return "ui.commands";
     if (/^ui\./.test(c)) return "ui.panel";
-    return "tasks.write";
+    return false;
   };
   const API = {
     "tasks.list": ([q]) => { let list = all(); if (q) { const f = compileFilter(String(q)); list = list.filter(f.test); } return list.slice(0, 500).map(t => OrgX.pluginTask(t, S.projects)); },
@@ -924,7 +931,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     if (!pstate().enabled) return reply({ error: "plugins are turned off" });
     const now = Date.now(); if (now - r.windowStart > 1000) { r.windowStart = now; r.calls = 0; } if (++r.calls > 60) return reply({ error: "too many calls" });
     const fn = own(API, d.oxCall) ? API[d.oxCall] : null; if (!fn) return reply({ error: "unknown call " + String(d.oxCall).slice(0, 40) });
-    if (r.perms) { const need = PLG_PERM(d.oxCall); if (need && !r.perms.includes(need)) return reply({ error: `this plug-in's manifest doesn't ask for the ${need} permission` }); }
+    if (r.perms) { const need = PLG_PERM(d.oxCall, d.args); if (need === false) return reply({ error: "package plug-ins can't use " + String(d.oxCall).slice(0, 40) }); const miss = [].concat(need || []).find(p => !r.perms.includes(p)); if (miss) return reply({ error: `this plug-in's manifest doesn't ask for the ${miss} permission` }); }
     const fail = err => reply({ error: String(err && err.message || err).slice(0, 300) });
     try { const args = Array.isArray(d.args) ? d.args.slice(0, 3) : []; Promise.resolve(fn(args, r)).then(v => reply({ result: JSON.parse(JSON.stringify(v ?? null)) }), fail); } catch (err) { fail(err); } // calls may answer later (dialogs)
   });

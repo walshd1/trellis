@@ -202,6 +202,10 @@ Gaps closed in wave 11:
   `network` the frame carries a CSP (`default-src 'none'`) that blocks every request, so it can't send task data anywhere.
 - In the PWA served by the sync server the page's CSP nonce is passed into the frame's scripts (srcdoc frames inherit the
   policy).
+- (Red team R11-01) Hooks (`trellis.hooks.*`) need `tasks.read` to register, and the `beforeAdd` / `beforeModify` hooks and
+  their answers need `tasks.write` too; an API call the permission table doesn't know is refused to package plug-ins. A
+  plug-in hook only hears about writes to records of the open workspace (not other workspaces, spaces or background
+  sweeps), and an answer naming a project that isn't in the open workspace has its `projectId` dropped.
 
 Still open (residual): pasted plug-ins (no manifest) keep the full API and can reach the internet, as their warning says; a
 plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins shared through sync need a per-device "Allow"
