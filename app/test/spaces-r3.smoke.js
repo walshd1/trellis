@@ -218,6 +218,16 @@ async function twoEditors({ ok, A, B, pg, sync }) {
     await D.p.keyboard.type("XYZ"); await D.p.keyboard.press("Enter"); await D.p.keyboard.press("Backspace"); await D.p.waitForTimeout(500);
     const after = await D.ev(([sel, pid]) => ({ dom: document.querySelector(sel).innerText.trim(), body: (W9P.flush(), AFP.get(pid).body) }), [sel, ids.p]);
     ok(after.dom === "The quick brown fox" && after.body === "The quick brown fox", "typing in the page changes nothing: " + JSON.stringify(after));
+    // promoted while the caret is in the page: the read-only mode ends at once and typing is saved (the view is not drawn
+    // again while the caret is in an editor; the Anytype auditor's SP-03 caught this)
+    const danaId = await D.ev(ws => TrellisSpaces.get(ws).memberId, ws);
+    await api(h, "POST", `/v1/spaces/${ws.slice(2)}/members/${danaId}`, await tokenOf(A, ws), { role: "editor" });
+    // (no explicit refresh: the commenter's own pull-only sync reads its role again)
+    await D.ev(ws => { TrellisSpaces.test.roleMs = 0; return TrellisSpaces.sync(ws); }, ws);
+    for (let i = 0; i < 50 && (await D.ev(ws => TrellisSpaces.get(ws).role, ws)) !== "editor"; i++) await D.p.waitForTimeout(100);
+    ok(await D.ev(() => !document.body.classList.contains("sp-co") && !document.body.classList.contains("sp-ro")), "the read-only mode ends at once on promotion, caret still in the page");
+    await D.p.keyboard.press("End"); await D.p.keyboard.type(" jumps", { delay: 10 }); await D.p.waitForTimeout(600);
+    ok(/fox jumps/.test(await D.ev(pid => (W9P.flush(), AFP.get(pid).body), ids.p)), "the promoted member's typing is saved");
   });
 
   await T("R3S-05", async ({ h, ok, dev }) => {

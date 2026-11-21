@@ -199,7 +199,7 @@ const TrellisSpaces = (() => {
     const former = Array.isArray(v.former) ? v.former.slice(0, 200).map(x => ({ id: String((x && x.id) || ""), name: String((x && x.name) || "").slice(0, 80) })).filter(x => /^m[0-9a-f]{16}$/.test(x.id)) : [];
     const out = patchSpace(wsId, { name: String(v.name || s.name || "").slice(0, 100), role: v.status === "pending" ? null : v.myRole, status: v.status === "pending" ? "pending" : "active", members, former, pending: Array.isArray(v.pending) ? v.pending.slice(0, 200) : undefined, settingsAllow: v.settingsAllow, checkedAt: Date.now() });
     if (v.name && v.name !== s.name) ensureEntry(wsId, v.name, s.host, s.spaceId);
-    if (was === "pending" && out.status === "active") { toastOnce(SP("approved", "You were let into {name}.", { name: out.name })); sync(wsId).catch(() => {}); }
+    if (was === "pending" && out.status === "active") { toastOnce(SP("approved", "You were let into {name}.", { name: out.name })); sync(wsId).catch(() => {}); loadLive(); }
     rerender();
     return out;
   }
@@ -286,7 +286,10 @@ const TrellisSpaces = (() => {
       try {
         const r = pull ? await pullOnly(wsId) : await eng.sync();
         patchSpace(wsId, { lastSyncAt: Date.now(), lastError: null, lastMode: r.mode, lastFallback: r.fallback || null });
-        if (!s.checkedAt || Date.now() - s.checkedAt > 60000) refresh(wsId).catch(() => {}); // names and roles of the members, now and then
+        // names and roles of the members, now and then; a member that may not write reads its role at every sync (a pull
+        // brings no refusal that would tell it of a promotion; the roster is also read for unknown names, so the 60 s rule
+        // alone could keep a promoted viewer read-only for long)
+        if (!s.checkedAt || Date.now() - s.checkedAt > (pull ? (T.test.roleMs ?? 5000) : 60000)) refresh(wsId).catch(() => {});
         T.lastResult.set(wsId, r); return Object.assign({ ok: true }, r);
       } catch (e) {
         const st = noteState(wsId, e);
@@ -451,13 +454,20 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   }
   /** The open space's mode on screen: a banner (role, space, why editing is off) and the editing controls turned off for
       viewers / commenters (roleGuard is what keeps a write from happening; this explains it). */
-  function applyMode() {
-    if (!W.document || !W.document.body) return;
+  /** The read-only classes on <body> and the quick-add box: set at once on every role change (the view itself may not be
+      drawn again while the person's caret is in an editor, round-3 fix: a promoted viewer could otherwise not type). */
+  function applyRole() {
+    if (!W.document || !W.document.body) return null;
     const ws = openWs(); const s = isSpaceWs(ws) ? get(ws) : null; const role = s ? roleOf(ws) : null;
     const ro = !!s && rank(role) < RANK.editor;
     W.document.body.classList.toggle("sp-ro", ro && role !== "commenter");
     W.document.body.classList.toggle("sp-co", ro && role === "commenter");
     const qa = W.document.getElementById("qa"); if (qa) { qa.disabled = ro; qa.title = ro ? SP("roQa", "This shared space is read-only for you.") : ""; }
+    return { ws, s, role, ro };
+  }
+  function applyMode() {
+    const m = applyRole(); if (!m) return;
+    const { ws, s, role, ro } = m;
     const vb = W.document.getElementById("viewBody"); if (!vb) return;
     const old = vb.querySelector(":scope > [data-sp-banner]"); if (old) old.remove();
     if (!s) return;
@@ -507,7 +517,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   /** Notes of a space workspace hold remote images until clicked (js/redteam-client.js). */
   const holdImages = () => active() && isSpaceWs(openWs());
   function toastOnce(msg) { if (!W || !toast) return; const t = Date.now(); if (t - T.toastAt < 1500) return; T.toastAt = t; try { toast(msg); } catch (e) { /* no view */ } }
-  function rerender() { try { if (W && scheduleRender && S.ready) scheduleRender(); } catch (e) { /* no view */ } }
+  function rerender() { try { if (W && scheduleRender && S.ready) { applyRole(); scheduleRender(); } } catch (e) { /* no view */ } }
 
   /* ---------- UI: the join link, Settings → Sync → Shared spaces (the members screens: js/spaces-ui.js) ---------- */
   let uiP = null, UI = null;
