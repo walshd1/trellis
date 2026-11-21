@@ -34,7 +34,7 @@ const TWK = (() => {
       case "state":
         if (v === "overdue") return isOpen(t) && !!t.due && dateOf(t.due) < T0;
         if (v === "dueToday") return isOpen(t) && !!t.due && dateOf(t.due) === T0;
-        if (v === "active") { const tr = S.settings.tracking; return !!tr && tr.taskId === t.id; }
+        if (v === "active") { const tr = S.settings.tracking; return (!!tr && tr.taskId === t.id) || (globalThis.TW2 && TW2.isActive ? TW2.isActive(t.id) : false); } // round 2: several timers
         if (v === "blocked") return Engine.isBlocked(t, S.tasks);
         if (v === "blocking") return (t.relations || []).some(x => x.kind === "blocking" && S.tasks[x.taskId] && isOpen(S.tasks[x.taskId]));
         if (v === "tagged") return (t.tags || []).length > 0;

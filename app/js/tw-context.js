@@ -28,7 +28,7 @@ const TWC = (() => {
     compiled = { key, test }; return test;
   }
   function apply() {
-    const c = active(); compiled = null;
+    const c = globalThis.TW2 && TW2.holdContext && TW2.holdContext() ? null : active(); compiled = null; // round 2: a saved filter may ignore the context (js/tw-r2.js)
     Store.addViewFilter("twc", c ? (coll, r) => coll !== "tasks" || !r || r.deletedAt || testerFor(c)(r) : null);
     ALL_MEMO.list = null;
   }

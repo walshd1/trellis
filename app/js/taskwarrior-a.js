@@ -260,7 +260,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   const live = t => !!t && !t.deletedAt;
 
   /* ---------- filters: blocked / active / short-id lookups (js/parse.js Filter.setTasks) ---------- */
-  Filter.setTasks(() => ({ byId: S.tasks, activeId: (S.settings.tracking && S.settings.tracking.taskId) || null, shortIds: S.settings.twaShortIds ? W.sid.byNum : null }));
+  Filter.setTasks(() => Object.assign({ byId: S.tasks, activeId: (S.settings.tracking && S.settings.tracking.taskId) || null, shortIds: S.settings.twaShortIds ? W.sid.byNum : null }, globalThis.TW2 && TW2.filterCtx ? TW2.filterCtx() : null)); // round 2: several timers, +ORPHAN (js/tw-r2.js)
 
   /* ---------- Blocked view (bug 4) ---------- */
   const blockedList = () => { const later = Engine.laterMap(S.projects, all(), ctx()); return all().filter(t => later.blocked.has(t.id)); };

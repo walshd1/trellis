@@ -89,6 +89,34 @@ const TWP = (() => {
     return t => { const v = lc(textOf(t, f)); if (!v) return op === "!="; return cmp(v, lc(val)); };
   }
   TWU.TERMS.push({ get re() { return nameRe(); }, make: m => { const f = globals().find(g => lc(g.name) === lc(m[1])); return f ? { fn: cond(f, m[2], m[3]) } : null; } });
+  /* round-2 bug 5 (prefix tw2): Taskwarrior modifiers on properties, name.mod:value, with the built-in attributes' meaning:
+     is / equals, not / isnt (a task without a value is "not"), before / under / below, after / over / above, by (<=) in the
+     property's own order (numbers, durations, dates, select option order), any / none, has / contains, hasnt, startswith /
+     left, endswith / right, word, noword (on the shown text). name.is: (no value) = none, name.not: = any. Global properties
+     first, then a property of that name in the task's project. */
+  const MODS = { is: "=", equals: "=", not: "!=", isnt: "!=", before: "<", under: "<", below: "<", after: ">", over: ">", above: ">", by: "<=", any: "any", none: "none", has: "has", contains: "has", hasnt: "hasnt", startswith: "sw", left: "sw", endswith: "ew", right: "ew", word: "word", noword: "noword" };
+  const modRe = /(?<![\w.#@+-])([\p{L}_][\p{L}\p{N}_-]*)\.([a-z]+):("[^"]*"|[^\s&|)]*)/giu;
+  function modCond(f, mod, raw) {
+    const val = String(raw || "").replace(/^"(.*)"$/, "$1").trim(), lv = lc(val);
+    if (mod === "any" || (mod === "!=" && !val)) return t => has(valueOf(t, f));
+    if (mod === "none" || (mod === "=" && !val)) return t => !has(valueOf(t, f));
+    if (["=", "!=", "<", ">", "<="].includes(mod)) return cond(f, mod, val);
+    const lre = lv.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
+    const wre = new RegExp("(^|[^\\p{L}\\p{N}_])" + lre + "($|[^\\p{L}\\p{N}_])", "u");
+    const test = { has: x => x.includes(lv), hasnt: x => !x.includes(lv), sw: x => x.startsWith(lv), ew: x => x.endsWith(lv), word: x => wre.test(x), noword: x => !wre.test(x) }[mod];
+    return t => test(lc(textOf(t, f)));
+  }
+  const projField = (t, name) => { const p = S.projects[t && t.projectId]; return p && A.fieldsOf ? A.fieldsOf(p).find(x => lc(x.name) === lc(name)) || null : null; };
+  TWU.TERMS.push({ re: modRe, make: m => {
+    const mod = MODS[lc(m[2])]; const name = m[1];
+    const g = globals().find(x => lc(x.name) === lc(name));
+    const known = g || Object.values(S.projects).some(p => p && !p.deletedAt && A.fieldsOf && A.fieldsOf(p).some(x => lc(x.name) === lc(name)));
+    if (!known) return null; // a built-in attribute (project.not:, due.before: …) or an unknown name: js/parse.js answers
+    if (!mod) return { fn: () => false, error: T("badMod", "Unknown modifier '.{mod}'. Use is, not, before, after, by, has, hasnt, startswith, endswith, word, noword, any or none.", { mod: m[2] }) };
+    if (g) return { fn: modCond(g, mod, m[3]) };
+    const memo = new Map();
+    return { fn: t => { const f = projField(t, name); if (!f) return mod === "!=" || mod === "none" || mod === "hasnt" || mod === "noword"; if (!memo.has(f.id)) memo.set(f.id, modCond(f, mod, m[3])); return memo.get(f.id)(t); } };
+  } });
 
   /* ---------------------------------------------------------------- sorting: one Sort entry per global property */
   function sortCmp(f) {

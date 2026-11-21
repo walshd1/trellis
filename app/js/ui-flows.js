@@ -1418,7 +1418,7 @@ ${text.slice(0, 6000)}`;
     S.settings.contexts = (S.settings.contexts || []).filter(x => !under(x, c)); saveSettings();
     toast(I7("t.RemovedCtx", "Removed @{c}", { c: c }));
   };
-  DO["tag-add"] = (form) => { const n = cleanName(fv(form, "name").value, /^[#+*]/); if (!n) return; ensureTag(n); fv(form, "name").value = ""; blurRender(); };
+  DO["tag-add"] = (form) => { const n = cleanName(fv(form, "name").value, /^[#+*]/); if (!n || (globalThis.TW2 && TW2.refuseTag && TW2.refuseTag(n))) return; ensureTag(n); fv(form, "name").value = ""; blurRender(); };
   DO["tag-edit"] = (el) => { U().tagEdit = el.dataset.v; renderBody(); const i = $("form[data-do='tag-rename'] input"); if (i) i.focus(); };
   DO["tag-cancel"] = () => { U().tagEdit = null; blurRender(); };
   DO["tag-rename"] = (form) => {

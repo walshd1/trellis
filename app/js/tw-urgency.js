@@ -32,7 +32,7 @@ const TWU = (() => {
   };
   function facts(t, c) {
     c = c || ctx(); const tr = S.settings.tracking;
-    return { id: t.id, due: toMs(t.due), tags: t.tags || [], next: !!t.focused, annotations: (t.comments || []).length, project: projPath(t), active: !!(tr && tr.taskId === t.id),
+    return { id: t.id, due: toMs(t.due), tags: t.tags || [], next: !!t.focused, annotations: (t.comments || []).length, project: projPath(t), active: !!(tr && tr.taskId === t.id) || (globalThis.TW2 && TW2.isActive ? TW2.isActive(t.id) : false),
       scheduled: toMs(t.planned), created: t.createdAt || null, waiting: !!t.start && !Engine.startPassed(t, c), blocked: openRel(t, "blocked").length > 0, blocking: openRel(t, "blocking").length > 0,
       priority: PRI(t.priority || 0), text: t.title || "", props: H.propsOf(t) };
   }

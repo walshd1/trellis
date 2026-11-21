@@ -234,7 +234,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const val = e.target.value && e.target.value.trim();
     if (e.target.id === "d-newstep" && val) { t.steps = (t.steps || []).concat([{ id: newId(), text: val, done: false }]); saveTask(t); renderDrawer(); $("#d-newstep").focus(); }
     else if (e.target.id === "d-newctx" && val) { const c = ensureContext(val.replace(/\s+/g, "-")); if (!t.contexts.includes(c)) updateTask(t.id, { contexts: t.contexts.concat([c]) }); renderDrawer(); }
-    else if (e.target.id === "d-newtag" && val) { const l = ensureTag(val.replace(/\s+/g, "-")); if (!t.tags.includes(l)) updateTask(t.id, { tags: t.tags.concat([l]) }); renderDrawer(); }
+    else if (e.target.id === "d-newtag" && val && !(globalThis.TW2 && TW2.refuseTag && TW2.refuseTag(val))) { const l = ensureTag(val.replace(/\s+/g, "-")); if (!t.tags.includes(l)) updateTask(t.id, { tags: t.tags.concat([l]) }); renderDrawer(); }
     else if (e.target.id === "d-linkurl" && val) { t.links = (t.links || []).concat([{ title: val.replace(/^https?:\/\//, "").slice(0, 80), url: val }]); saveTask(t); renderDrawer(); }
   });
   D.addEventListener("input", e => { if (e.target.id === "d-relq") { S.ui.relQuery = e.target.value; const pos = e.target.selectionStart; renderDrawer(); const el = $("#d-relq"); el.focus(); el.setSelectionRange(pos, pos); } });
