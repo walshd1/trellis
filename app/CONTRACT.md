@@ -1753,3 +1753,27 @@ One system on the records Trellis already has; no parallel store.
 - Tests: test/objmodel.test.js (OMU-01…05), test/crdt-fields.test.js OMC-01 (per-property merge, old-format devices), OMC-02
   (type / property records and type changes across devices), test/objects.smoke.js OBJ-01…10 (OBJ-10: two devices on the sync
   server).
+
+## Round-2 audit fixes (js/docs-r2.js DXR, js/edgeless-r2.js, js/plane-r2.js PlaneR2; server/src/prsync.js)
+
+Fixes and S/M gaps from docs/benchmarks/FULL-AFFINE.md, FULL-PLANE.md and FULL-ANYTYPE.md (round 2). Tests: test/r2-bugs.smoke.js
+(R2B-xx), test/r2-anytype.smoke.js (R2A-xx), test/r2-affine.smoke.js (R2F-xx), test/r2-plane.smoke.js (R2P-xx),
+server/test/prsync.test.js (PRS-xx).
+
+- Data added (all optional, older clients ignore them):
+  - pages: `tags: [names]` (docs-org), `projectId` (project pages), `showDesc` (description under the title), `tplType` templates now carry `cf`, `cover`, `lprops` into new objects;
+  - collections: `rules: {tag, fav, when}`, `excluded: [ids]` (members = rule matches ∪ members − excluded);
+  - type records: `showDesc`; settings: `omDefaultType`, `docViews: [{id, name, u}]`, `codeLang`, `codeLn`, `codeWrap`, `pageFull`, `notifPrefs: {event: {app, mail}}`;
+  - tasks: `cancelledAt` (a Cancelled workflow state keeps status `done` + `cancelled`, not archived), `formSource.email`;
+  - projects / cycles: `updates: [{id, status: on|risk|off, text, at, by, reactions, comments}]`; project.itemTypes[].required = [field ids];
+  - whiteboard elements: `note.po` (page order, 1–9999), `embed.url` (https, the docs embed allow-list) — lib/edgeless-model.js and its vendored copy;
+  - page Markdown: `[[prop:om:<propId>]]` (property block), `[[frame:<pageId>~<frameId>]]` (live frame picture).
+- Public whiteboard (publish, kind page with `doc.board`): an SVG data URL accepted only by lib/doc-render.js `safeSvg` (no script,
+  foreignObject, handler, animate/set/use, style, entities, event attributes, javascript:, external url(); href only to inline
+  raster data: images) and shown only as an `<img>` inside `.board` on the strict-CSP page.
+- Server: `POST /v1/integrations/prs {provider, repo, base?, token, since?}` → `{items, pages, truncated}` through the SSRF-safe fetcher
+  (private hosts only via TRELLIS_SYNC_SOURCE_ALLOW_HOSTS), up to 10 pages of 100; the token is used once and never stored or
+  returned. Integrations e-mail gains `follow`, `followEvents` (state, prop, comment, mention, assign) and `lastFollow`: changes to
+  subscribed tasks (their activity) e-mailed at most every 15 minutes. Form answers of a `form:<projectId>` publication join that project.
+- Hooks: `ProjectUI.HEAD_EXTRAS` (project page header), `Plane.statusBadge(o)` / `Plane.updatesHTML(kind, o)`, `Plane.cancelKeep(id)`,
+  `AFDB.requiredMissing(task)`, `PLI.viaServer`, `IOXUI.deliver`, `Edgeless._.svgOf(pid, o)`, `ProjectUI.fCompile`.
