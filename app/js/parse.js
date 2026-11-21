@@ -1965,8 +1965,20 @@ const { QuickAdd, Filter } = (() => {
     return { fn, errors, wantsDone: /\b(done|archived)\b/i.test(q) };
   }
 
+  /* Taskwarrior / wave-11 "NOT x" (bug: it used to be read as the word "NOT"). Outside the Vikunja dialect (where
+     "not in" is an operator) a bare upper-case NOT before a term becomes that dialect's negation: "!" when the query
+     already uses the trellis operators & | !, otherwise "-" (Mindwtr exclude: NOT #tag, NOT project:X, NOT word). */
+  function normalizeNot(q) {
+    q = String(q == null ? "" : q);
+    if (!/(?:^|[\s(])NOT\s+\S/.test(q) || dialect(q) === "vikunja") return q;
+    const masked = q.replace(/"[^"]*"?/g, m => " ".repeat(m.length));
+    const bang = /[&|!]/.test(masked.replace(/(?:^|[\s(])NOT(?=\s)/g, " "));
+    let out = "", i = 0; const re = /(^|[\s(])NOT\s+(?=\S)/g; let m;
+    while ((m = re.exec(masked))) { out += q.slice(i, m.index) + m[1] + (bang ? "!" : "-"); i = m.index + m[0].length; }
+    return out + q.slice(i);
+  }
   function compileQuery(query, ctx) {
-    const q = String(query == null ? "" : query);
+    const q = normalizeNot(query);
     const F = fctx(ctx);
     const d = dialect(q);
     // Todoist: "today, overdue" shows one list per comma-separated part (a Mindwtr "status:next,waiting" keeps its comma).
@@ -2023,12 +2035,13 @@ const { QuickAdd, Filter } = (() => {
   /** Search-box query: Vikunja scoped prefixes when they apply (see isScoped), otherwise the filter dialects. */
   function compileSearch(query, ctx) {
     ctx = ctx || {};
+    query = normalizeNot(query);
     if (!isScoped(query, ctx.mode)) return compileQuery(query, ctx);
     const c = compileScoped(String(query), fctx(ctx));
     return { dialect: "vikunja-search", errors: c.errors, test: task => !!task && !task.deletedAt && !isDone(task) && !!c.fn(task) };
   }
 
-  const FilterApi = { compile: compileQuery, search: compileSearch, isScoped, validate, dialect, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), setContext: fn => { planeContext = fn || null; } };
+  const FilterApi = { compile: compileQuery, search: compileSearch, isScoped, validate, dialect, normalizeNot, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), setContext: fn => { planeContext = fn || null; } };
   return { QuickAdd: QuickAddApi, Filter: FilterApi };
 })();
 if (typeof module !== "undefined") module.exports = { QuickAdd, Filter };
