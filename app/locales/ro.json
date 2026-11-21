@@ -6930,6 +6930,7 @@
   "dx.pub.title": "Partajează „{name}”",
   "dx.pub.needServer": "Publicarea pe web necesită propriul server Trellis Sync (Setări → Sincronizare). Fără el, poți salva o pagină web independentă și partaja fișierul.",
   "dx.pub.spaceAdmins": "Doar administratorii {space} pot publica elementele sale.",
+  "em.conflict": "Acest text a fost modificat în altă parte, în același loc pe care l-ai editat. Ambele versiuni au fost păstrate: a ta urmează după cealaltă.",
   "dx.pub.personalOnly": "Filtrele salvate publică doar sarcinile tale personale. Deschide un spațiu de lucru personal pentru a publica sau actualiza această vizualizare.",
   "dx.pub.spaceRows": "Această copie ar include elemente dintr-un spațiu partajat, așa că nu a fost publicată.",
   "dx.pub.isLive": "Oricine are linkul poate vedea acest element ({kind}). Modificările făcute aici se publică automat.",

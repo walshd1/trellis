@@ -24,24 +24,44 @@
  *     editor takes it in (set), rebased the same way when it holds changes not stored yet, which are then saved (write).
  * Concurrent edits of the same block: the later save wins the block (per-block last writer, as the sync merge's clocks
  * decide; character-level merge inside a block is plan step S7). A whole remote edit of another block is never dropped.
+ * Texts the block merge cannot take (rebaseText null: over MAX_ITEMS blocks; red-team R10-04) fall back to a line merge
+ * without a size cap: the one run of lines the editor changed goes into the stored text when the stored text changed only
+ * other lines; when both changed the same run, both are kept (the stored text, then the editor's changed lines) and the
+ * person is told (toast). The editor's text is never written over a committed change it has not taken in.
  *
  *   EditMerge = {track, rebase(base, mine, cur), open(coll, id), test} */
 "use strict";
 const EditMerge = (() => {
   if (typeof Store !== "object" || !Store || typeof TrellisCrdtFields !== "object") return { track: () => ({ close() {}, base: "" }), rebase: (b, m) => m, open: () => 0, test: {} };
   const CF = TrellisCrdtFields;
-  const W = { test: { rebases: 0, takes: 0 } };
+  const W = { test: { rebases: 0, takes: 0, conflicts: 0 } };
   /** "coll|id" → Set of handles */
   const reg = new Map();
   const str = v => (typeof v === "string" ? v : v == null ? "" : String(v));
-  /** mine's changes since base on top of cur (cur when mine made none; mine when cur changed nothing or the texts cannot be merged). */
+  /** mine's changes since base on top of cur (cur when mine made none; mine when cur changed nothing). */
   function rebase(base, mine, cur) {
     const b = str(base), m = str(mine), c = str(cur);
     if (m === b || m === c) return c;
     if (c === b) return m;
     let r = null; try { r = CF.rebaseText(b, m, c); } catch (e) { r = null; }
-    return r == null ? m : r;
+    if (r == null) r = lineMerge(b, m, c);
+    if (r == null) { r = keepBoth(b, m, c); W.test.conflicts++; conflict(); }
+    return r;
   }
+  /* R10-04: the fallback merge. run(B, X): the one run of B's lines X replaced (a..z in B) and the lines put there. */
+  const run = (B, X) => { const n = Math.min(B.length, X.length); let a = 0; while (a < n && B[a] === X[a]) a++; let k = 0; while (k < n - a && B[B.length - 1 - k] === X[X.length - 1 - k]) k++; return { a, z: B.length - k, ins: X.slice(a, X.length - k) }; };
+  /** mine's run of changed lines put into cur when cur changed other lines only; null when both changed the same run. */
+  function lineMerge(b, m, c) {
+    const B = b.split("\n"), C = c.split("\n"), rm = run(B, m.split("\n")), rc = run(B, C);
+    if (rm.a === rm.z && rc.a === rc.z && rm.a === rc.a) return null; // both added lines at the same place: which goes first is unknown
+    if (rm.z <= rc.a) return C.slice(0, rm.a).concat(rm.ins, C.slice(rm.z)).join("\n");
+    if (rc.z <= rm.a) return C.slice(0, C.length - (B.length - rm.a)).concat(rm.ins, B.slice(rm.z)).join("\n");
+    return null;
+  }
+  /** Both changed the same lines: the stored text stays whole and the editor's changed lines follow it. */
+  function keepBoth(b, m, c) { const x = run(b.split("\n"), m.split("\n")).ins.join("\n").trim(); return x ? c.replace(/\s+$/, "") + "\n\n" + x : c; }
+  const CONFLICT = "This text was changed elsewhere at the same place you edited. Both versions were kept: yours follows the other.";
+  function conflict() { try { toast(LX("em.conflict", CONFLICT)); } catch (e) { /* no view (unit tests) */ } }
   const safe = (f, d) => { try { return f(); } catch (e) { return d; } };
   function committedField(coll, id, field) { const j = Store.committed(coll, id); if (j === undefined) return undefined; const r = safe(() => JSON.parse(j), null); return r && typeof r === "object" ? str(r[field]) : undefined; }
   function defaultWrite(h, text) {
@@ -104,5 +124,5 @@ const EditMerge = (() => {
     if (out !== v) { h.shown = out; queueMicrotask(() => { if (!h.closed) safe(() => h.write(out)); }); }
   }
   const open = (coll, id) => { const s = reg.get(coll + "|" + id); return s ? s.size : 0; };
-  return Object.assign(W, { track, rebase, open });
+  return Object.assign(W, { track, rebase, open, lineMerge });
 })();

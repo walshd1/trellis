@@ -82,6 +82,44 @@ ok("EM-03 an open editor takes synced text in and saves its unsaved changes on t
   h.close();
 });
 
+ok("EM-04 a page over the block merge's limit (red-team R10-04): a synced edit of another paragraph is never written over", async () => {
+  const N = 501, paras = Array.from({ length: N }, (_, i) => "Paragraph " + i), join = a => a.join("\n\n");
+  assert.strictEqual(CF.rebaseText(join(paras), "x", "y"), null, "premise: rebaseText gives up over MAX_ITEMS blocks");
+  // the PoC: an open editor that shows synced text, unsaved typing in paragraph 0, Bob's synced edit of the last paragraph
+  const d = device();
+  const p = { id: "p1", title: "Handbook", body: join(paras), updatedAt: 1 };
+  d.Store.withOrigin("load", () => d.Store.replaceAll({ pages: { p1: p } }));
+  let ed = p.body;
+  d.E.track("pages", "p1", "body", { value: ed, get: () => ed, set: v => { ed = v; }, write: v => { const x = d.Store.get("pages", "p1"); x.body = v; d.Store.put("pages", x); } });
+  ed = ed.replace("Paragraph 0", "Paragraph 0 (Alice typing)");
+  const remote = paras.slice(); remote[N - 1] += " (Bob's synced edit)";
+  d.Store.applyRemote([{ coll: "pages", rec: Object.assign({}, p, { body: join(remote), updatedAt: 2 }) }]);
+  await tick();
+  const body = d.Store.get("pages", "p1").body;
+  assert.ok(/Bob's synced edit/.test(body) && /Alice typing/.test(body), "both edits survive: " + body.slice(0, 60) + " … " + body.slice(-60));
+  assert.strictEqual(ed, body, "the editor shows the merged text");
+  // a stale editor (cannot show synced text) saves its whole old text: only its paragraph is written
+  const d2 = device(); d2.Store.withOrigin("load", () => d2.Store.replaceAll({ pages: { p1: Object.assign({}, p) } }));
+  let shown = p.body; d2.E.track("pages", "p1", "body", { value: shown, get: () => shown, set: () => {} });
+  d2.Store.applyRemote([{ coll: "pages", rec: Object.assign({}, p, { body: join(remote), updatedAt: 2 }) }]);
+  d2.tick(1000); shown = p.body.replace("Paragraph 3", "Paragraph 3 (Alice)"); const cur = d2.Store.get("pages", "p1"); cur.body = shown; d2.Store.put("pages", cur);
+  const b2 = d2.Store.get("pages", "p1").body;
+  assert.ok(/Bob's synced edit/.test(b2) && /Paragraph 3 \(Alice\)/.test(b2), "the stale editor's save keeps Bob's paragraph");
+  // both changed the same paragraph: neither is lost, the person is told
+  const E = d.E; const c0 = E.test.conflicts;
+  const both = E.rebase(join(paras), join(paras).replace("Paragraph 7", "Paragraph 7 mine"), join(paras).replace("Paragraph 7", "Paragraph 7 theirs"));
+  assert.ok(both.includes("Paragraph 7 theirs") && both.includes("Paragraph 7 mine") && E.test.conflicts === c0 + 1, "same paragraph: both versions kept, one conflict noted");
+  // the line merge on its own: no size cap, either order, same-place insertions refused
+  assert.strictEqual(E.lineMerge("a\nb\nc", "a2\nb\nc", "a\nb\nc3"), "a2\nb\nc3");
+  assert.strictEqual(E.lineMerge("a\nb\nc", "a\nb\nc3", "a2\nb\nc"), "a2\nb\nc3");
+  assert.strictEqual(E.lineMerge("a\nb", "a\nX\nb", "a\nY\nb"), null);
+  assert.strictEqual(E.lineMerge("a\nb\nc", "a\nB\nc", "a\nB2\nc"), null);
+  const big = Array.from({ length: 20000 }, (_, i) => "L" + i); const t0 = Date.now();
+  const bm = big.slice(); bm[5] = "mine"; const bc = big.slice(); bc[19990] = "theirs";
+  const r = E.lineMerge(big.join("\n"), bm.join("\n"), bc.join("\n"));
+  assert.ok(r && r.includes("mine") && r.includes("theirs") && Date.now() - t0 < 500, "20 000 lines merge quickly");
+});
+
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log("  ok - " + name); }
   console.log(`edit-merge.test.js: ${n} checks passed`);
