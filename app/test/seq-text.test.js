@@ -16,6 +16,9 @@
    ST-09 speed: 20,000 runs applied in order, a snapshot and its load, and typing at the end of a 20,000-run block all stay
          well under a second
    ST-10 diff: common prefix and suffix, never splitting a surrogate pair
+   ST-11 joinMerge: an older copy adds nothing; a copy with text the session never had keeps it in place (and its ops bring
+         the others along); a different paragraph is refused; an empty copy removes nothing; property: no character of the
+         copy and none of the session's text is lost
    Run: node app/test/seq-text.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -194,9 +197,46 @@ ok("ST-08 snapshots: load and converge; malformed snapshots refused", () => {
   const mine = late.edit(late.length(), 0, "tail"); mine.forEach(o => { docs[0].apply(clone(o)); docs[1].apply(clone(o)); });
   assert.strictEqual(late.text(), docs[0].text()); assert.strictEqual(docs[1].text(), docs[0].text());
   assert.ok(late.stats().clock >= docs[0].stats().clock - 4, "the loaded clock is past every counter");
-  for (const s of [null, {}, { v: 2, r: [] }, { v: 1, r: "x" }, { v: 1, r: [["a", 0, 2, "abc"]] }, { v: 1, r: [["a", 0, 3, "abc"], ["a", 2, 1, "x"]] }, { v: 1, r: [["A", 0, 1, "x"]] }, { v: 1, r: [["a", -1, 1, "x"]] }, { v: 1, r: [["a", 0, 0, ""]] }])
+  for (const s of [null, {}, { v: 2, r: [] }, { v: 1, r: "x" }, { v: 1, r: [["a", 0, 2, "abc", 0]] }, { v: 1, r: [["a", 0, 3, "abc", 0], ["a", 2, 1, "x", 0]] }, { v: 1, r: [["A", 0, 1, "x", 0]] }, { v: 1, r: [["a", -1, 1, "x", 0]] }, { v: 1, r: [["a", 0, 0, "", 0]] }, { v: 1, r: [["a", 0, 1, "x"]] }, { v: 1, r: [["a", 0, 1, null, 1]] }, { v: 1, r: [["a", 0, 1, "x", 2]] }])
     assert.strictEqual(ST.load("s", s), null, JSON.stringify(s));
-  assert.strictEqual(ST.load("s", { v: 1, r: [["a", 0, 3, null]] }).text(), "", "deleted runs carry no text");
+  const dl = ST.load("s", { v: 1, r: [["a", 0, 3, "abc", 1], ["b", 4, 2, "hi", 0]] });
+  assert.strictEqual(dl.text(), "hi", "deleted runs keep their text but do not show it"); assert.deepStrictEqual(dl.runs().map(r => r.t), ["abc", "hi"]);
+});
+
+ok("ST-11 joinMerge: a member's own copy joins a session without losing characters", () => {
+  // a late joiner whose copy is an older save of the session: nothing to add, the session's text wins
+  const a = ST.create("a", "The plan for today");
+  const o1 = a.edit(8, 0, " quickly"); const saved = a.text(); a.edit(a.length(), 0, "!"); a.remove(0, 4);
+  const j = ST.load("j", a.snapshot()); let r = ST.joinMerge(j, saved, { minShare: 0.5 });
+  assert.ok(r.ok); assert.deepStrictEqual(r.ops, [], "an older copy adds nothing: " + JSON.stringify(r.ops)); assert.strictEqual(j.text(), a.text());
+  // a copy with text the session never had (an edit saved elsewhere): typed in at its place, the session's own text kept
+  const k = ST.load("k", a.snapshot()); r = ST.joinMerge(k, "The plan quickly for (Bob) today", { minShare: 0.5 });
+  assert.ok(r.ok); assert.strictEqual(k.text(), "plan quickly for (Bob) today!", k.text());
+  a.applyAll(clone(r.ops)); assert.strictEqual(a.text(), k.text(), "the ops bring the others along");
+  void o1;
+  // a different paragraph does not line up: refused, nothing changes
+  const d = ST.load("d", a.snapshot()); const before = d.text();
+  r = ST.joinMerge(d, "Something else entirely, nothing in common", { minShare: 0.5 });
+  assert.strictEqual(r.ok, false); assert.strictEqual(d.text(), before);
+  // allow: only some characters are carried over
+  const e = ST.create("e", "abc"); r = ST.joinMerge(e, "aXbYc", { allow: i => i === 1 });
+  assert.strictEqual(e.text(), "aXbc");
+  // empty document / empty copy
+  const f = ST.create("f", ""); r = ST.joinMerge(f, "hello"); assert.strictEqual(f.text(), "hello");
+  const g = ST.create("g", "keep me"); r = ST.joinMerge(g, ""); assert.strictEqual(g.text(), "keep me", "an empty copy removes nothing");
+  // property: the result always contains the copy's characters in order and the document's visible text in order
+  const rr = rng(11);
+  for (let t = 0; t < 300; t++) {
+    const x = ST.create("x", word(rr, 20)); x.edit(Math.floor(rr() * (x.length() + 1)), 0, word(rr, 5)); if (x.length() > 3) x.remove(1, 2);
+    const docText = x.text(); const copy = word(rr, 25);
+    const y = ST.load("y", x.snapshot()); const res = ST.joinMerge(y, copy);
+    assert.ok(res.ok);
+    const sub = (s, w) => { let i = 0; for (const ch of w) { i = s.indexOf(ch, i); if (i < 0) return false; i++; } return true; };
+    assert.ok(sub(y.text(), docText), "the session's text stays (" + t + ")");
+    // every character of the copy is in the result or in the document's history (deleted)
+    const all = x.runs().map(q => q.t).join("");
+    assert.ok([...copy].every(ch => y.text().includes(ch) || all.includes(ch)), "no character of the copy is lost (" + t + ")");
+  }
 });
 
 ok("ST-09 20,000 runs apply well under a second", () => {

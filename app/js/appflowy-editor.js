@@ -36,6 +36,8 @@
      AFE.registerKey(fn(st, e) → true when handled)      editor key handling before the built-in shortcuts
      AFE.registerBlockLink(fn(st, blockId) → url | "")   the address "Copy link to block" copies
      AFE.registerBlockMenu(fn(st, blockEl) → [{icon, label, run(st, blockEl)}])   extra block-menu items
+     AFE.registerLive({change(st), keep(node)}) / AFE.liveApplied(st)   live co-editing (step S7, js/live-edit.js): told of
+                                          every content change; a top-level block it keeps is left in place by AFE.patch
 */
 (function () {
   "use strict";
@@ -64,6 +66,10 @@
 
   /* registries (see the header) */
   const EXT_BLOCKS = []; const PREVIEWS = {}; const KEY_HOOKS = []; const LINK_HOOKS = []; const MENU_HOOKS = [];
+  /* live co-editing (step S7, js/live-edit.js): {change(st) after every change of an editor's content, keep(node) → true for
+     a top-level block that holds a live session (patchState leaves its node in place)} */
+  const LIVE_HOOKS = [];
+  const liveKeep = n => LIVE_HOOKS.some(h => { try { return !!(h.keep && h.keep(n)); } catch (e) { return false; } });
   const extLine = ln => { for (const x of EXT_BLOCKS) { if (!x.line) continue; const m = x.line.exec(ln); if (m) return { x, m }; } return null; };
   const extFence = lang => EXT_BLOCKS.find(x => x.fence && x.fence === lang) || null;
   function extHTML(b, mode) {
@@ -857,7 +863,7 @@
     st.last = snapshot(st);
     change(st);
   }
-  function change(st) { if (st.hb && !st.dragging) st.hb.hidden = true; const md = htmlToMd(st.ed); st.h.md = md; updateCount(st); if (st.opts.onChange) { try { st.opts.onChange(md); } catch (e) { console.error(e); } } if (st.find) findRun(st, true); }
+  function change(st) { if (st.hb && !st.dragging) st.hb.hidden = true; LIVE_HOOKS.forEach(h => { try { if (h.change) h.change(st); } catch (e) { console.error(e); } }); const md = htmlToMd(st.ed); st.h.md = md; updateCount(st); if (st.opts.onChange) { try { st.opts.onChange(md); } catch (e) { console.error(e); } } if (st.find) findRun(st, true); }
   const flush = st => { if (st.last && st.last.html !== st.ed.innerHTML) commit(st, true); };
   function undo(st, redo) {
     const from = redo ? st.h.redo : st.h.undo, to = redo ? st.h.undo : st.h.redo;
@@ -1898,13 +1904,18 @@
       for (let i = 0, j = 0; i < n && j < m;) { if (om[i] === nm[j]) { match[j] = i; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
     }
     const kept = new Set(match.filter(x => x >= 0));
-    // where the caret's block goes when it is replaced: the new block in the same changed stretch at the same position
+    /** The new block that takes old block i's place: the one in the same changed stretch at the same position. */
+    const placeOf = i => {
+      let before = -1; for (let j = 0; j < m; j++) if (match[j] >= 0 && match[j] < i) before = j;
+      let prevOld = -1; for (let k = i - 1; k >= 0; k--) if (kept.has(k)) { prevOld = k; break; }
+      const j = before + 1 + (i - prevOld - 1); return j < m && match[j] < 0 ? j : before + 1 < m && match[before + 1] < 0 ? before + 1 : null;
+    };
+    // a block holding a live co-editing session (step S7, js/live-edit.js) keeps its node, whose text the session owns, in
+    // place of the changed block of the same kind at its position (a synced save can be a moment older than the session)
+    if (LIVE_HOOKS.length) old.forEach((o, i) => { if (kept.has(i) || !liveKeep(o)) return; const j = placeOf(i); if (j != null && nw[j].nodeName === o.nodeName) { match[j] = i; kept.add(i); } });
+    // where the caret's block goes when it is replaced
     let caretTo = null;
-    if (cb >= 0 && !kept.has(cb)) {
-      let before = -1; for (let j = 0; j < m; j++) if (match[j] >= 0 && match[j] < cb) before = j;
-      let prevOld = -1; for (let i = cb - 1; i >= 0; i--) if (kept.has(i)) { prevOld = i; break; }
-      const j = before + 1 + (cb - prevOld - 1); caretTo = j < m && match[j] < 0 ? j : before + 1 < m && match[before + 1] < 0 ? before + 1 : null;
-    }
+    if (cb >= 0 && !kept.has(cb)) caretTo = placeOf(cb);
     old.forEach((o, i) => { if (!kept.has(i)) o.remove(); });
     let ref = null; const placed = [];
     for (let j = m - 1; j >= 0; j--) {
@@ -2023,7 +2034,12 @@
     replaceBlock: (st, el, md) => { const t = document.createElement("template"); t.innerHTML = mdToHtml(md); const nodes = [...t.content.childNodes]; el.replaceWith(...nodes); afterRender(st); normalize(st); commit(st, true); return nodes; },
     blockMd: el => { const d = document.createElement("div"); d.appendChild(el.cloneNode(true)); return htmlToMd(d); },
     /** Show Markdown in an open editor block by block, keeping the caret (js/edit-merge.js). */
-    patch: (st, md) => patchState(st, md)
+    patch: (st, md) => patchState(st, md),
+    /** Live co-editing (step S7, js/live-edit.js): hooks {change(st), keep(topLevelNode)}; liveApplied(st) after a remote
+        edit of a block's text: the undo baseline moves on (an undo does not take back another person's typing) and the
+        editor saves as after any change. */
+    registerLive: h => { if (h && (h.change instanceof Function || h.keep instanceof Function) && !LIVE_HOOKS.includes(h)) LIVE_HOOKS.push(h); },
+    liveApplied: st => { if (!st || !st.ed) return; st.last = snapshot(st); change(st); }
   };
   if (typeof renderDrawer === "function") {
     const rd0 = renderDrawer;

@@ -23,16 +23,19 @@
  *   - a committed change of the field that is not the editor's own save (a sync's apply, another module's write): the
  *     editor takes it in (set), rebased the same way when it holds changes not stored yet, which are then saved (write).
  * Concurrent edits of the same block: the later save wins the block (per-block last writer, as the sync merge's clocks
- * decide; character-level merge inside a block is plan step S7). A whole remote edit of another block is never dropped.
+ * decide). In a shared space with the live channel up, people typing in the same block at the same time merge character
+ * by character first (step S7, js/live-edit.js: every one of them then saves the same text, so the block merge loses
+ * nothing); offline concurrent edits of one block still resolve last writer wins. A whole remote edit of another block is
+ * never dropped.
  * Texts the block merge cannot take (rebaseText null: over MAX_ITEMS blocks; red-team R10-04) fall back to a line merge
  * without a size cap: the one run of lines the editor changed goes into the stored text when the stored text changed only
  * other lines; when both changed the same run, both are kept (the stored text, then the editor's changed lines) and the
  * person is told (toast). The editor's text is never written over a committed change it has not taken in.
  *
- *   EditMerge = {track, rebase(base, mine, cur), open(coll, id), test} */
+ *   EditMerge = {track, rebase(base, mine, cur), open(coll, id), refresh(coll, id), test} */
 "use strict";
 const EditMerge = (() => {
-  if (typeof Store !== "object" || !Store || typeof TrellisCrdtFields !== "object") return { track: () => ({ close() {}, base: "" }), rebase: (b, m) => m, open: () => 0, test: {} };
+  if (typeof Store !== "object" || !Store || typeof TrellisCrdtFields !== "object") return { track: () => ({ close() {}, base: "" }), rebase: (b, m) => m, open: () => 0, refresh: () => {}, test: {} };
   const CF = TrellisCrdtFields;
   const W = { test: { rebases: 0, takes: 0, conflicts: 0 } };
   /** "coll|id" → Set of handles */
@@ -124,5 +127,11 @@ const EditMerge = (() => {
     if (out !== v) { h.shown = out; queueMicrotask(() => { if (!h.closed) safe(() => h.write(out)); }); }
   }
   const open = (coll, id) => { const s = reg.get(coll + "|" + id); return s ? s.size : 0; };
-  return Object.assign(W, { track, rebase, open, lineMerge });
+  /** Take the stored text in again (step S7, js/live-edit.js: a block's live session ended, so a stored change the editor
+      held back for that block can be shown now). */
+  function refresh(coll, id) {
+    const s = reg.get(coll + "|" + id); if (!s) return;
+    [...s].forEach(h => { if (h.closed || gone(h)) return; const c = committedField(h.coll, h.id, h.field); if (c === undefined || c === h.base) return; const mine = safe(() => str(h.get()), null); if (c === mine) { h.base = c; return; } take(h, c); });
+  }
+  return Object.assign(W, { track, rebase, open, refresh, lineMerge });
 })();

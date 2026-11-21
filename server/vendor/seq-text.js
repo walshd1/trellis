@@ -8,7 +8,7 @@
  * Clean room: written from the published descriptions of replicated growable arrays (RGA: a list of characters, each with
  * a unique id and the id of the character it was typed after) only; no code from any CRDT library.
  *
- * MODEL. A block's text is a list of runs {s: site, c: counter, n: length, t: text | null (deleted), d: deleted}; run
+ * MODEL. A block's text is a list of runs {s: site, c: counter, n: length, t: text, d: deleted}; run
  * (s, c, n) holds the characters with ids (s, c) … (s, c + n − 1), each one typed right after the previous one. Ids are
  * (site, counter): site [a-z0-9]{1,16} names one editing session of one device ("0" is the base: the block's committed
  * text when the live session started, one run (0, 0 … len − 1) that every member builds the same way from the same text);
@@ -28,7 +28,8 @@
  * resolves (to where it was).
  *
  * LIMITS (a block beyond them ends its live session; the block then falls back to the per-block merge):
- *   MAX_RUNS 20,000 runs (deleted ones included); MAX_CHARS 65,536 characters of text; an insert at most 1,024 characters;
+ *   MAX_RUNS 20,000 runs (deleted ones included); MAX_CHARS 65,536 characters of text, MAX_TOTAL 262,144 with the deleted
+ *   ones (whose text is kept for the join merge of js/live-edit.js); an insert at most 1,024 characters;
  *   a delete at most 256 ranges; at most 1,000 ops waiting for a character they name. Malformed ops are refused ("bad")
  *   without throwing. Lookups by id go through a per-site index (binary search), so applying n ops in order is about
  *   linear (app/test/seq-text.test.js: 20,000 runs well under a second).
@@ -36,11 +37,14 @@
  *   TrellisSeqText.create(site, baseText) → doc | null      TrellisSeqText.load(site, snapshot) → doc | null
  *   doc.text() / doc.length() / doc.insert(pos, text) → op | null / doc.remove(pos, len) → [op…]
  *   doc.edit(pos, delLen, text) → [op…] / doc.apply(op) → "ok" | "dup" | "wait" | "bad" | "full" / doc.applyAll(ops)
- *   doc.relPos(pos, assoc) / doc.posOf(rel) → number | null / doc.snapshot() / doc.stats()
- *   validOp(op) / validOps(ops) → a clean copy or null; diff(a, b) → {pos, del, ins}; LIMITS */
+ *   doc.insertAfter(id, text) → op | null / doc.relPos(pos, assoc) / doc.posOf(rel) → number | null / doc.snapshot()
+ *   doc.runs() → [{s, c, n, t, d}] / doc.stats()
+ *   validOp(op) / validOps(ops) → a clean copy or null; diff(a, b) → {pos, del, ins}; LIMITS
+ *   joinMerge(doc, text, {allow?, minShare?}) → {ok, ops, matched}: a member's own copy of the block typed into the
+ *   document without losing any of its characters (see below) */
 "use strict";
 const TrellisSeqText = (() => {
-  const LIMITS = Object.freeze({ MAX_RUNS: 20000, MAX_CHARS: 65536, MAX_INSERT: 1024, MAX_RANGES: 256, MAX_WAIT: 1000, MAX_COUNTER: 2147483647 });
+  const LIMITS = Object.freeze({ MAX_RUNS: 20000, MAX_CHARS: 65536, MAX_TOTAL: 262144, MAX_INSERT: 1024, MAX_RANGES: 256, MAX_WAIT: 1000, MAX_COUNTER: 2147483647 });
   const SITE_RE = /^[a-z0-9]{1,16}$/;
   const BASE = "0";
   const isObj = (/** @type {any} */ v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -86,7 +90,7 @@ const TrellisSeqText = (() => {
   const isLow = (/** @type {number} */ c) => c >= 0xdc00 && c <= 0xdfff;
 
   /**
-   * @typedef {{s: string, c: number, n: number, t: string | null, d: boolean, prev: Run | null, next: Run | null}} Run
+   * @typedef {{s: string, c: number, n: number, t: string, d: boolean, prev: Run | null, next: Run | null}} Run
    */
   /** @param {string} site */
   function make(site) {
@@ -94,7 +98,7 @@ const TrellisSeqText = (() => {
     /** @type {Run} */ const head = { s: "", c: -1, n: 0, t: "", d: true, prev: null, next: null };
     /** @type {Map<string, Run[]>} site → its runs sorted by counter */ const index = new Map();
     /** @type {Map<string, any[]>} site → ops waiting for one of its characters */ const waiting = new Map();
-    const st = { clock: 0, runs: 0, chars: 0, waits: 0, dropped: 0 };
+    const st = { clock: 0, runs: 0, chars: 0, total: 0, waits: 0, dropped: 0 };
 
     /** The index position of the last run of site s starting at or before c. @param {Run[]} arr @param {number} c */
     function bsearch(arr, c) { let lo = 0, hi = arr.length - 1, at = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (arr[mid].c <= c) { at = mid; lo = mid + 1; } else hi = mid - 1; } return at; }
@@ -104,8 +108,8 @@ const TrellisSeqText = (() => {
     function addIndex(r) { let arr = index.get(r.s); if (!arr) { arr = []; index.set(r.s, arr); } if (!arr.length || arr[arr.length - 1].c < r.c) arr.push(r); else arr.splice(bsearch(arr, r.c) + 1, 0, r); }
     /** Split run r so that its first k characters stay in r; returns the rest. @param {Run} r @param {number} k */
     function split(r, k) {
-      /** @type {Run} */ const r2 = { s: r.s, c: r.c + k, n: r.n - k, t: r.t === null ? null : r.t.slice(k), d: r.d, prev: r, next: r.next };
-      if (r.t !== null) r.t = r.t.slice(0, k);
+      /** @type {Run} */ const r2 = { s: r.s, c: r.c + k, n: r.n - k, t: r.t.slice(k), d: r.d, prev: r, next: r.next };
+      r.t = r.t.slice(0, k);
       r.n = k; if (r.next) r.next.prev = r2; r.next = r2; st.runs++;
       addIndex(r2); return r2;
     }
@@ -139,12 +143,12 @@ const TrellisSeqText = (() => {
           const r = find(op.o[0], op.o[1]); if (!r) return park(op, op.o[0], op.o[1]);
           left = op.o[1] < r.c + r.n - 1 ? (split(r, op.o[1] - r.c + 1), r) : r;
         }
-        if (st.runs + 2 > LIMITS.MAX_RUNS || st.chars + n > LIMITS.MAX_CHARS) { st.dropped++; return "full"; }
+        if (st.runs + 2 > LIMITS.MAX_RUNS || st.chars + n > LIMITS.MAX_CHARS || st.total + n > LIMITS.MAX_TOTAL) { st.dropped++; return "full"; }
         let p = left.next, prev = left;
         while (p && after(p.c, p.s, c, s)) { prev = p; p = p.next; }
         if (prev === left && left !== head && left.s === s && left.c + left.n === c && !left.d) { left.t += x; left.n += n; }
         else linkAfter(prev, { s, c, n, t: x, d: false, prev: null, next: null });
-        st.chars += n; if (c + n > st.clock) st.clock = c + n;
+        st.chars += n; st.total += n; if (c + n > st.clock) st.clock = c + n;
         wake(s, c, n);
         return "ok";
       }
@@ -158,7 +162,7 @@ const TrellisSeqText = (() => {
           let r = /** @type {Run} */ (find(s, k));
           if (r.c < k) r = split(r, k - r.c);
           if (r.c + r.n > c + n) split(r, c + n - r.c);
-          if (!r.d) { r.d = true; st.chars -= r.n; r.t = null; changed = true; }
+          if (!r.d) { r.d = true; st.chars -= r.n; changed = true; }
           k = r.c + r.n;
         }
       }
@@ -230,10 +234,19 @@ const TrellisSeqText = (() => {
       if (t.d) return pos;
       return pos + (rel.id[1] - t.c) + (assoc < 0 ? 1 : 0);
     }
-    /** Every run in order: {v: 1, k: clock, r: [[site, counter, length, text | null]…]} (JSON; deleted runs carry no text). */
-    function snapshot() { const r = []; for (let x = head.next; x; x = x.next) r.push([x.s, x.c, x.n, x.d ? null : x.t]); return { v: 1, k: st.clock, r }; }
+    /** Every run in order: {v: 1, k: clock, r: [[site, counter, length, text, deleted 0 | 1]…]} (JSON). Deleted runs keep
+     *  their text, so a member that joins can tell text it already has (even text removed since) from text it lacks. */
+    function snapshot() { const r = []; for (let x = head.next; x; x = x.next) r.push([x.s, x.c, x.n, x.t, x.d ? 1 : 0]); return { v: 1, k: st.clock, r }; }
+    /** Copies of the runs in order, deleted ones included: [{s, c, n, t, d}]. */
+    function runs() { const out = []; for (let x = head.next; x; x = x.next) out.push({ s: x.s, c: x.c, n: x.n, t: x.t, d: x.d }); return out; }
+    /** Type text right after character id (null: at the start), even a deleted one: the op (applied), or null. @param {any} id @param {string} x */
+    function insertAfter(id, x) {
+      if (typeof x !== "string" || !x.length || x.length > LIMITS.MAX_INSERT || !(id === null || idOk(id))) return null;
+      const op = { i: [site, st.clock], o: id === null ? null : [id[0], id[1]], x };
+      return run(op) === "ok" ? op : null;
+    }
     const doc = {
-      site, apply, applyAll, text, insert, remove, edit, relPos, posOf, snapshot,
+      site, apply, applyAll, text, insert, insertAfter, remove, edit, relPos, posOf, snapshot, runs,
       length: () => st.chars,
       stats: () => ({ runs: st.runs, chars: st.chars, clock: st.clock, waiting: st.waits, dropped: st.dropped }),
       /** @internal */ _: { head, find, index, st, linkAfter, overlaps: (/** @type {string} */ s, /** @type {number} */ c, /** @type {number} */ n) => { const arr = index.get(s); if (!arr) return false; const k = bsearch(arr, c + n - 1); return k >= 0 && arr[k].c + arr[k].n > c; } },
@@ -245,7 +258,7 @@ const TrellisSeqText = (() => {
     const d = make(site); if (!d) return null;
     const b = typeof baseText === "string" ? baseText : "";
     if (b.length > LIMITS.MAX_CHARS) return null;
-    if (b.length) d._.linkAfter(d._.head, { s: BASE, c: 0, n: b.length, t: b, d: false, prev: null, next: null }), (d._.st.chars = b.length), (d._.st.clock = b.length);
+    if (b.length) d._.linkAfter(d._.head, { s: BASE, c: 0, n: b.length, t: b, d: false, prev: null, next: null }), (d._.st.chars = d._.st.total = b.length), (d._.st.clock = b.length);
     return d;
   }
   /** A document from snapshot() output (another member's state), checked: shapes, no overlapping ids, the limits. */
@@ -253,16 +266,58 @@ const TrellisSeqText = (() => {
     const d = make(site); if (!d || !isObj(snap) || snap.v !== 1 || !Array.isArray(snap.r) || snap.r.length > LIMITS.MAX_RUNS) return null;
     const st = d._.st; let tail = d._.head;
     for (const x of snap.r) {
-      if (!Array.isArray(x) || x.length !== 4 || typeof x[0] !== "string" || !SITE_RE.test(x[0]) || !ctrOk(x[1]) || !Number.isInteger(x[2]) || x[2] < 1 || x[1] + x[2] - 1 > LIMITS.MAX_COUNTER) return null;
-      const t = x[3]; if (!(t === null || (typeof t === "string" && t.length === x[2]))) return null;
+      if (!Array.isArray(x) || x.length !== 5 || typeof x[0] !== "string" || !SITE_RE.test(x[0]) || !ctrOk(x[1]) || !Number.isInteger(x[2]) || x[2] < 1 || x[1] + x[2] - 1 > LIMITS.MAX_COUNTER) return null;
+      const t = x[3], del = x[4] === 1; if (typeof t !== "string" || t.length !== x[2] || !(x[4] === 0 || x[4] === 1)) return null;
       if (d._.overlaps(x[0], x[1], x[2])) return null;
-      if (t !== null && st.chars + x[2] > LIMITS.MAX_CHARS) return null;
-      /** @type {any} */ const r = { s: x[0], c: x[1], n: x[2], t, d: t === null, prev: null, next: null };
-      d._.linkAfter(tail, r); tail = r; if (t !== null) st.chars += x[2]; if (x[1] + x[2] > st.clock) st.clock = x[1] + x[2];
+      if ((!del && st.chars + x[2] > LIMITS.MAX_CHARS) || st.total + x[2] > LIMITS.MAX_TOTAL) return null;
+      /** @type {any} */ const r = { s: x[0], c: x[1], n: x[2], t, d: del, prev: null, next: null };
+      d._.linkAfter(tail, r); tail = r; st.total += x[2]; if (!del) st.chars += x[2]; if (x[1] + x[2] > st.clock) st.clock = x[1] + x[2];
     }
     if (Number.isInteger(snap.k) && snap.k > st.clock && snap.k <= LIMITS.MAX_COUNTER) st.clock = snap.k;
     return d;
   }
-  return { create, load, validOp, validOps, diff, LIMITS, SITE_RE, BASE };
+  /**
+   * A member's own copy of a block, text, taken into a live session's document without losing any of its characters
+   * (js/live-edit.js: a member who joins a session late, or whose own session for the block gives way to another one).
+   * The text is lined up with every character the document ever held, deleted ones included (a longest common
+   * subsequence after the common prefix and suffix): characters of text found there are already accounted for (removed
+   * ones stay removed); each stretch of text found nowhere is typed into the document right after the character it
+   * follows. Text the document has and the copy lacks stays. Returns {ok, ops (applied to doc), matched}; ok is false,
+   * and nothing changes, when the stretch to line up is too large (MAX_CELLS) or, with minShare, when less than that share
+   * of text lines up (a different block). allow(i) → false skips character i of text (default: all).
+   * @param {any} doc @param {string} text @param {{allow?: (i: number) => boolean, minShare?: number, chunk?: number}} [o]
+   */
+  function joinMerge(doc, text, o) {
+    const opts = o || {}; const M = typeof text === "string" ? text : "";
+    const rs = doc.runs(); let F = ""; /** @type {any[]} */ const ids = [];
+    for (const r of rs) { F += r.t; ids.push(r); }
+    /** The id of character k of F. @param {number} k */
+    const idAt = k => { let left = k; for (const r of ids) { if (left < r.n) return [r.s, r.c + left]; left -= r.n; } return null; };
+    let p = 0; while (p < F.length && p < M.length && F.charCodeAt(p) === M.charCodeAt(p)) p++;
+    let s = 0; while (s < F.length - p && s < M.length - p && F.charCodeAt(F.length - 1 - s) === M.charCodeAt(M.length - 1 - s)) s++;
+    const fm = F.slice(p, F.length - s), mm = M.slice(p, M.length - s), n = fm.length, m = mm.length;
+    if (n * m > MAX_CELLS) return { ok: false, ops: [], matched: 0 };
+    /** for each character of mm: the index in fm it lines up with, or -1 */ const at = new Int32Array(m).fill(-1);
+    let common = 0;
+    if (n && m) {
+      const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = fm.charCodeAt(i) === mm.charCodeAt(j) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      for (let i = 0, j = 0; i < n && j < m;) { if (fm.charCodeAt(i) === mm.charCodeAt(j)) { at[j] = i; common++; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+    }
+    const matched = p + s + common;
+    if (opts.minShare && M.length > 8 && matched < opts.minShare * M.length) return { ok: false, ops: [], matched };
+    const allow = opts.allow || (() => true); const size = opts.chunk > 0 ? Math.min(opts.chunk, LIMITS.MAX_INSERT) : LIMITS.MAX_INSERT;
+    const ops = []; let last = p > 0 ? p - 1 : -1; // the F index of the last character lined up
+    for (let j = 0; j < m;) {
+      if (at[j] >= 0) { last = p + at[j]; j++; continue; }
+      let k = j, chunk = ""; while (k < m && at[k] < 0) { if (allow(p + k)) chunk += mm[k]; k++; }
+      let anchor = last >= 0 ? idAt(last) : null;
+      for (let q = 0; q < chunk.length; q += size) { const op = doc.insertAfter(anchor, chunk.slice(q, q + size)); if (!op) return { ok: false, ops, matched }; ops.push(op); anchor = [op.i[0], op.i[1] + op.x.length - 1]; }
+      j = k;
+    }
+    return { ok: true, ops, matched };
+  }
+  const MAX_CELLS = 1000000;
+  return { create, load, validOp, validOps, diff, joinMerge, LIMITS, SITE_RE, BASE };
 })();
 if (typeof module === "object" && module) module.exports = TrellisSeqText;

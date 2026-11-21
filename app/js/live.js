@@ -31,8 +31,14 @@
  * removed; ids are checked against strict patterns and go through CSS.escape; colours come from a fixed palette by member
  * id, never from a message.
  *
+ * Live co-editing (step S7): this module loads lib/seq-text.js and js/live-edit.js, which turn typing in a block into "op"
+ * messages and merge the others' (see js/live-edit.js); "op" and "sync" events go to the hooks registered with onOp /
+ * onSync, and onHello hooks run whenever a stream (re)connects. Op and sync messages hold on their own after a 429 (the
+ * server gives them their own budget).
+ *
  *   TrellisLive = {state(wsId), peers(wsId), cursors(wsId), posOf(ed, node, offset), resolve(ed, pos), blocks(ed),
- *     send(wsId, msg), onOp(fn), test} — registered with TrellisSpaces.registerLive. */
+ *     send(wsId, msg), onOp(fn), onSync(fn), onHello(fn), e2e(wsId), isLive(wsId), blockOf, textNodes, ctxOf, edOf,
+ *     editorsFor, here, editReady, test} — registered with TrellisSpaces.registerLive. */
 "use strict";
 const TrellisLive = (() => {
   // the app's globals are lexical (const in classic scripts), not window properties: read them by name
@@ -44,7 +50,7 @@ const TrellisLive = (() => {
   const KEEP_MS = 30000, CURSOR_MS = 50, PRESENCE_MS = 20000, MAX_PER_HOST = 3;
   const MID_RE = /^m[0-9a-f]{16}$/, RID_RE = /^[A-Za-z0-9_.:-]{1,80}$/, BLOCK_RE = /^[A-Za-z0-9_-]{1,40}$/, TAB_RE = /^[a-z0-9]{1,16}$/;
   const PALETTE = ["#e8590c", "#1c7ed6", "#2f9e44", "#ae3ec9", "#d6336c", "#0c8599", "#f08c00", "#5c7cfa"];
-  const T = { subs: new Map(), peers: new Map(), unsupported: new Map(), syncAt: new Map(), ops: [], sent: 0, recv: 0, test: { noTimers: false } };
+  const T = { subs: new Map(), peers: new Map(), unsupported: new Map(), syncAt: new Map(), ops: [], syncs: [], hellos: [], sent: 0, recv: 0, test: { noTimers: false } };
   const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
   const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
   /** Member-supplied text for display: no control, bidi-override or line-separator characters, capped. */
@@ -146,7 +152,7 @@ const TrellisLive = (() => {
   function onEvent(ws, sub, ev, d) {
     const s = spaceOf(ws);
     if (ev === "hello") {
-      sub.state = "live"; sub.me = d.me; T.peers.delete(ws);
+      sub.state = "live"; sub.me = d.me; sub.e2e = d.e2e === true; T.peers.delete(ws); T.hellos.forEach(f => { try { f(ws); } catch (e) { console.error(e); } });
       (Array.isArray(d.peers) ? d.peers : []).slice(0, 200).forEach(p => isObj(p) && keep(ws, "presence", p));
       (Array.isArray(d.cursors) ? d.cursors : []).slice(0, 200).forEach(p => isObj(p) && keep(ws, "cursor", p));
       lastPresence = ""; presenceTick(); render(); return;
@@ -156,7 +162,7 @@ const TrellisLive = (() => {
     if (ev === "leave") { const m = T.peers.get(ws); if (m && MID_RE.test(d.member || "")) [...m.keys()].forEach(k => { if (k.startsWith(d.member + "|") && (!d.tab || k === d.member + "|" + d.tab)) m.delete(k); }); render(); return; }
     if (ev === "member") { SPX.refresh(ws).catch(() => {}); if (s && d.member && d.member !== s.memberId) { const m = T.peers.get(ws); if (m && d.event !== "role" && d.event !== "approved" && d.event !== "transfer") [...m.keys()].forEach(k => { if (k.startsWith(d.member + "|")) m.delete(k); }); render(); } return; }
     if (ev === "bye") { sub.state = "removed"; SPX.refresh(ws).catch(() => {}).then(() => tick()); return; }
-    if (ev === "op") { T.ops.forEach(f => { try { f(ws, d); } catch (e) { console.error(e); } }); }
+    if (ev === "op" || ev === "sync") { (ev === "op" ? T.ops : T.syncs).forEach(f => { try { f(ws, d); } catch (e) { console.error(e); } }); }
   }
   /** "changed": pull the space now (coalesced; once more if a sync was already running). */
   function pull(ws) {
@@ -182,10 +188,12 @@ const TrellisLive = (() => {
   const live = ws => { const sub = T.subs.get(ws); return !!sub && sub.state === "live"; };
   const holdUntil = new Map();
   function send(ws, msg, opts) {
-    if (!live(ws) || (holdUntil.get(ws) || 0) > Date.now()) return Promise.resolve(false);
+    // op and sync messages (step S7, js/live-edit.js) have their own budget on the server, so their own hold after a 429
+    const hk = msg && (msg.kind === "op" || msg.kind === "sync") ? ws + "|op" : ws;
+    if (!live(ws) || (holdUntil.get(hk) || 0) > Date.now()) return Promise.resolve(false);
     T.sent++;
     return SPX.authFetch(ws, "/v1/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ tab: TAB }, msg)), keepalive: !!(opts && opts.keepalive) })
-      .then(r => { if (r.status === 429) holdUntil.set(ws, Date.now() + 1000); if (r.status === 404) { const s = SPX.get(ws); if (s) T.unsupported.set(s.host, Date.now() + 10 * 60000); } return r.ok; }, () => false);
+      .then(r => { if (r.status === 429) holdUntil.set(hk, Date.now() + 1000); if (r.status === 404) { const s = SPX.get(ws); if (s) T.unsupported.set(s.host, Date.now() + 10 * 60000); } return r.ok; }, () => false);
   }
   /** Where this device is: the open workspace (a space), its view and the record on screen (the task drawer first). */
   function here() {
@@ -423,8 +431,16 @@ const TrellisLive = (() => {
     cursors: ws => others(ws).filter(e => e.cursor).map(e => Object.assign({ member: e.member, name: e.name }, e.cursor)),
     posOf, resolve, blocks, send, tick, presenceTick, render, TAB,
     onOp: fn => { if (fn instanceof Function) T.ops.push(fn); },
+    /* live co-editing (step S7, js/live-edit.js) */
+    onSync: fn => { if (fn instanceof Function) T.syncs.push(fn); },
+    onHello: fn => { if (fn instanceof Function) T.hellos.push(fn); },
+    e2e: ws => { const s = T.subs.get(ws); return !!(s && s.e2e); },
+    isLive: live, blockOf, textNodes, ctxOf, edOf, editorsFor, here, clean, MID_RE, TAB_RE, RID_RE,
     T, test: T.test,
   };
   SPX.registerLive(API);
+  // live co-editing (step S7): lib/seq-text.js and js/live-edit.js, loaded with this module (only on devices in a space)
+  const load = src => new Promise((res, rej) => { const s = W.document.createElement("script"); s.src = src; s.async = false; s.onload = res; s.onerror = rej; W.document.head.appendChild(s); });
+  API.editReady = (typeof TrellisSeqText === "object" ? Promise.resolve() : load("lib/seq-text.js")).then(() => (typeof TrellisLiveEdit === "object" ? null : load("js/live-edit.js"))).catch(e => console.error(e));
   return API;
 })();
