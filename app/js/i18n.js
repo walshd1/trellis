@@ -7589,6 +7589,18 @@ const I18n = (() => {
     "twb.h.kOff": "switched off after 3 problems",
     "twb.h.kRejected": "refused a change",
     "twb.h.kChanged": "changed a task",
+    "twb.k.title": "Colour rules",
+    "twb.k.intro": "Rules colour task rows. Earlier rules win; move a rule up or down to change its precedence.",
+    "twb.k.merge": "Merge colours from every matching rule",
+    "twb.k.sDueToday": "Due today",
+    "twb.k.sTagged": "Has tags",
+    "twb.k.sRecurring": "Repeating",
+    "twb.k.fg": "Text",
+    "twb.k.bg": "Background",
+    "twb.k.up": "Move up",
+    "twb.k.down": "Move down",
+    "twb.k.valuePh": "#errand, invoice, priority >= 3 …",
+    "twb.k.add": "Add rule",
   };
   const LOCALES = { en: EN };
   let lang = "en";

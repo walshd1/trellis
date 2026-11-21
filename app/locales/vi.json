@@ -7569,5 +7569,17 @@
   "twb.h.kError": "lỗi, đã bỏ qua",
   "twb.h.kOff": "đã tắt sau 3 lần lỗi",
   "twb.h.kRejected": "đã từ chối một thay đổi",
-  "twb.h.kChanged": "đã thay đổi một việc"
+  "twb.h.kChanged": "đã thay đổi một việc",
+  "twb.k.title": "Quy tắc màu",
+  "twb.k.intro": "Quy tắc tô màu các dòng việc. Quy tắc đứng trước được ưu tiên; chuyển quy tắc lên hoặc xuống để đổi thứ tự ưu tiên.",
+  "twb.k.merge": "Gộp màu từ mọi quy tắc khớp",
+  "twb.k.sDueToday": "Hạn hôm nay",
+  "twb.k.sTagged": "Có nhãn",
+  "twb.k.sRecurring": "Lặp lại",
+  "twb.k.fg": "Chữ",
+  "twb.k.bg": "Nền",
+  "twb.k.up": "Chuyển lên",
+  "twb.k.down": "Chuyển xuống",
+  "twb.k.valuePh": "#việc-vặt, hóa đơn, priority >= 3 …",
+  "twb.k.add": "Thêm quy tắc"
 }

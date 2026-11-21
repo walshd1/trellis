@@ -7569,5 +7569,17 @@
   "twb.h.kError": "失敗したためスキップ",
   "twb.h.kOff": "3 回問題が起きたため停止",
   "twb.h.kRejected": "変更を拒否",
-  "twb.h.kChanged": "タスクを変更"
+  "twb.h.kChanged": "タスクを変更",
+  "twb.k.title": "色のルール",
+  "twb.k.intro": "ルールでタスク行に色を付けます。上のルールが優先されます。上下に動かして優先順位を変えられます。",
+  "twb.k.merge": "一致するすべてのルールの色を合成",
+  "twb.k.sDueToday": "今日が期限",
+  "twb.k.sTagged": "タグあり",
+  "twb.k.sRecurring": "繰り返し",
+  "twb.k.fg": "文字",
+  "twb.k.bg": "背景",
+  "twb.k.up": "上へ移動",
+  "twb.k.down": "下へ移動",
+  "twb.k.valuePh": "#用事、請求書、priority >= 3 …",
+  "twb.k.add": "ルールを追加"
 }

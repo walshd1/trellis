@@ -7569,5 +7569,17 @@
   "twb.h.kError": "non riuscito, saltato",
   "twb.h.kOff": "disattivato dopo 3 problemi",
   "twb.h.kRejected": "ha rifiutato una modifica",
-  "twb.h.kChanged": "ha cambiato un’attività"
+  "twb.h.kChanged": "ha cambiato un’attività",
+  "twb.k.title": "Regole dei colori",
+  "twb.k.intro": "Le regole colorano le righe delle attività. Vincono le prime; sposta una regola su o giù per cambiarne la precedenza.",
+  "twb.k.merge": "Unisci i colori di tutte le regole corrispondenti",
+  "twb.k.sDueToday": "In scadenza oggi",
+  "twb.k.sTagged": "Ha etichette",
+  "twb.k.sRecurring": "Ricorrente",
+  "twb.k.fg": "Testo",
+  "twb.k.bg": "Sfondo",
+  "twb.k.up": "Sposta su",
+  "twb.k.down": "Sposta giù",
+  "twb.k.valuePh": "#commissione, fattura, priority >= 3 …",
+  "twb.k.add": "Aggiungi regola"
 }

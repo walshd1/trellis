@@ -7569,5 +7569,17 @@
   "twb.h.kError": "epäonnistui, ohitettu",
   "twb.h.kOff": "poistettu käytöstä 3 ongelman jälkeen",
   "twb.h.kRejected": "hylkäsi muutoksen",
-  "twb.h.kChanged": "muutti tehtävää"
+  "twb.h.kChanged": "muutti tehtävää",
+  "twb.k.title": "Värisäännöt",
+  "twb.k.intro": "Säännöt värittävät tehtävärivit. Aiemmat säännöt voittavat; siirrä sääntöä ylös tai alas muuttaaksesi sen etusijaa.",
+  "twb.k.merge": "Yhdistä kaikkien täsmäävien sääntöjen värit",
+  "twb.k.sDueToday": "Erääntyy tänään",
+  "twb.k.sTagged": "Tunnisteellinen",
+  "twb.k.sRecurring": "Toistuva",
+  "twb.k.fg": "Teksti",
+  "twb.k.bg": "Tausta",
+  "twb.k.up": "Siirrä ylös",
+  "twb.k.down": "Siirrä alas",
+  "twb.k.valuePh": "#asia, lasku, priority >= 3 …",
+  "twb.k.add": "Lisää sääntö"
 }

@@ -7569,5 +7569,17 @@
   "twb.h.kError": "eșuat, sărit",
   "twb.h.kOff": "oprit după 3 probleme",
   "twb.h.kRejected": "a refuzat o modificare",
-  "twb.h.kChanged": "a schimbat o sarcină"
+  "twb.h.kChanged": "a schimbat o sarcină",
+  "twb.k.title": "Reguli de culoare",
+  "twb.k.intro": "Regulile colorează rândurile sarcinilor. Câștigă cele de mai sus; mută o regulă în sus sau în jos pentru a-i schimba precedența.",
+  "twb.k.merge": "Combină culorile tuturor regulilor potrivite",
+  "twb.k.sDueToday": "Scadent azi",
+  "twb.k.sTagged": "Are etichete",
+  "twb.k.sRecurring": "Recurentă",
+  "twb.k.fg": "Text",
+  "twb.k.bg": "Fundal",
+  "twb.k.up": "Mută în sus",
+  "twb.k.down": "Mută în jos",
+  "twb.k.valuePh": "#comision, factură, priority >= 3 …",
+  "twb.k.add": "Adaugă regulă"
 }

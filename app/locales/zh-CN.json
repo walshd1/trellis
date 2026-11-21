@@ -7569,5 +7569,17 @@
   "twb.h.kError": "出错，已跳过",
   "twb.h.kOff": "出现 3 次问题后已关闭",
   "twb.h.kRejected": "拒绝了一项更改",
-  "twb.h.kChanged": "修改了一个任务"
+  "twb.h.kChanged": "修改了一个任务",
+  "twb.k.title": "颜色规则",
+  "twb.k.intro": "规则为任务行着色。靠前的规则优先；上下移动规则可更改其优先级。",
+  "twb.k.merge": "合并所有匹配规则的颜色",
+  "twb.k.sDueToday": "今天到期",
+  "twb.k.sTagged": "有标签",
+  "twb.k.sRecurring": "重复",
+  "twb.k.fg": "文字",
+  "twb.k.bg": "背景",
+  "twb.k.up": "上移",
+  "twb.k.down": "下移",
+  "twb.k.valuePh": "#跑腿、发票、priority >= 3 …",
+  "twb.k.add": "添加规则"
 }

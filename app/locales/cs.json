@@ -7569,5 +7569,17 @@
   "twb.h.kError": "selhal, přeskočen",
   "twb.h.kOff": "vypnut po 3 potížích",
   "twb.h.kRejected": "odmítl změnu",
-  "twb.h.kChanged": "změnil úkol"
+  "twb.h.kChanged": "změnil úkol",
+  "twb.k.title": "Pravidla barev",
+  "twb.k.intro": "Pravidla barví řádky úkolů. Vyhrávají dřívější; posunem pravidla nahoru či dolů změníte jeho přednost.",
+  "twb.k.merge": "Slučovat barvy všech odpovídajících pravidel",
+  "twb.k.sDueToday": "Termín dnes",
+  "twb.k.sTagged": "Má štítky",
+  "twb.k.sRecurring": "Opakující se",
+  "twb.k.fg": "Text",
+  "twb.k.bg": "Pozadí",
+  "twb.k.up": "Posunout nahoru",
+  "twb.k.down": "Posunout dolů",
+  "twb.k.valuePh": "#pochůzka, faktura, priority >= 3 …",
+  "twb.k.add": "Přidat pravidlo"
 }

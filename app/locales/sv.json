@@ -7569,5 +7569,17 @@
   "twb.h.kError": "misslyckades, hoppades över",
   "twb.h.kOff": "avstängd efter 3 problem",
   "twb.h.kRejected": "avvisade en ändring",
-  "twb.h.kChanged": "ändrade en uppgift"
+  "twb.h.kChanged": "ändrade en uppgift",
+  "twb.k.title": "Färgregler",
+  "twb.k.intro": "Regler färgar uppgiftsrader. Tidigare regler vinner; flytta en regel upp eller ner för att ändra dess företräde.",
+  "twb.k.merge": "Slå ihop färger från alla matchande regler",
+  "twb.k.sDueToday": "Förfaller i dag",
+  "twb.k.sTagged": "Har taggar",
+  "twb.k.sRecurring": "Återkommande",
+  "twb.k.fg": "Text",
+  "twb.k.bg": "Bakgrund",
+  "twb.k.up": "Flytta upp",
+  "twb.k.down": "Flytta ner",
+  "twb.k.valuePh": "#ärende, faktura, priority >= 3 …",
+  "twb.k.add": "Lägg till regel"
 }

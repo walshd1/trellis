@@ -7569,5 +7569,17 @@
   "twb.h.kError": "falhou, ignorado",
   "twb.h.kOff": "desligado após 3 problemas",
   "twb.h.kRejected": "recusou uma alteração",
-  "twb.h.kChanged": "alterou uma tarefa"
+  "twb.h.kChanged": "alterou uma tarefa",
+  "twb.k.title": "Regras de cor",
+  "twb.k.intro": "As regras colorem as linhas das tarefas. As primeiras prevalecem; mova uma regra para cima ou para baixo para mudar sua precedência.",
+  "twb.k.merge": "Mesclar as cores de todas as regras correspondentes",
+  "twb.k.sDueToday": "Vence hoje",
+  "twb.k.sTagged": "Tem etiquetas",
+  "twb.k.sRecurring": "Recorrente",
+  "twb.k.fg": "Texto",
+  "twb.k.bg": "Fundo",
+  "twb.k.up": "Mover para cima",
+  "twb.k.down": "Mover para baixo",
+  "twb.k.valuePh": "#tarefa, fatura, priority >= 3 …",
+  "twb.k.add": "Adicionar regra"
 }

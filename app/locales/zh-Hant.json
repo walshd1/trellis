@@ -7569,5 +7569,17 @@
   "twb.h.kError": "出錯，已略過",
   "twb.h.kOff": "出現 3 次問題後已關閉",
   "twb.h.kRejected": "拒絕了一項變更",
-  "twb.h.kChanged": "修改了一個工作"
+  "twb.h.kChanged": "修改了一個工作",
+  "twb.k.title": "顏色規則",
+  "twb.k.intro": "規則為工作列著色。靠前的規則優先；上下移動規則可變更其優先順序。",
+  "twb.k.merge": "合併所有符合規則的顏色",
+  "twb.k.sDueToday": "今天到期",
+  "twb.k.sTagged": "有標籤",
+  "twb.k.sRecurring": "重複",
+  "twb.k.fg": "文字",
+  "twb.k.bg": "背景",
+  "twb.k.up": "上移",
+  "twb.k.down": "下移",
+  "twb.k.valuePh": "#跑腿、發票、priority >= 3 …",
+  "twb.k.add": "新增規則"
 }

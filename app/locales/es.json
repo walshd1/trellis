@@ -7569,5 +7569,17 @@
   "twb.h.kError": "falló, omitido",
   "twb.h.kOff": "desactivado tras 3 problemas",
   "twb.h.kRejected": "rechazó un cambio",
-  "twb.h.kChanged": "cambió una tarea"
+  "twb.h.kChanged": "cambió una tarea",
+  "twb.k.title": "Reglas de color",
+  "twb.k.intro": "Las reglas colorean las filas de tareas. Ganan las primeras; sube o baja una regla para cambiar su prioridad.",
+  "twb.k.merge": "Combinar colores de todas las reglas que coinciden",
+  "twb.k.sDueToday": "Vence hoy",
+  "twb.k.sTagged": "Tiene etiquetas",
+  "twb.k.sRecurring": "Repetitiva",
+  "twb.k.fg": "Texto",
+  "twb.k.bg": "Fondo",
+  "twb.k.up": "Subir",
+  "twb.k.down": "Bajar",
+  "twb.k.valuePh": "#recado, factura, priority >= 3 …",
+  "twb.k.add": "Añadir regla"
 }

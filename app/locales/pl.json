@@ -7569,5 +7569,17 @@
   "twb.h.kError": "błąd, pominięty",
   "twb.h.kOff": "wyłączony po 3 problemach",
   "twb.h.kRejected": "odrzucił zmianę",
-  "twb.h.kChanged": "zmienił zadanie"
+  "twb.h.kChanged": "zmienił zadanie",
+  "twb.k.title": "Reguły kolorów",
+  "twb.k.intro": "Reguły kolorują wiersze zadań. Wygrywają wcześniejsze; przesuń regułę w górę lub w dół, by zmienić jej pierwszeństwo.",
+  "twb.k.merge": "Łącz kolory wszystkich pasujących reguł",
+  "twb.k.sDueToday": "Termin dziś",
+  "twb.k.sTagged": "Ma etykiety",
+  "twb.k.sRecurring": "Powtarzane",
+  "twb.k.fg": "Tekst",
+  "twb.k.bg": "Tło",
+  "twb.k.up": "W górę",
+  "twb.k.down": "W dół",
+  "twb.k.valuePh": "#sprawa, faktura, priority >= 3 …",
+  "twb.k.add": "Dodaj regułę"
 }

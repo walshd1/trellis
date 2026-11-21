@@ -7569,5 +7569,17 @@
   "twb.h.kError": "mislukt, overgeslagen",
   "twb.h.kOff": "uitgeschakeld na 3 problemen",
   "twb.h.kRejected": "weigerde een wijziging",
-  "twb.h.kChanged": "wijzigde een taak"
+  "twb.h.kChanged": "wijzigde een taak",
+  "twb.k.title": "Kleurregels",
+  "twb.k.intro": "Regels kleuren taakregels. Eerdere regels winnen; verplaats een regel omhoog of omlaag om de voorrang te wijzigen.",
+  "twb.k.merge": "Kleuren van alle passende regels samenvoegen",
+  "twb.k.sDueToday": "Vandaag verwacht",
+  "twb.k.sTagged": "Heeft labels",
+  "twb.k.sRecurring": "Herhalend",
+  "twb.k.fg": "Tekst",
+  "twb.k.bg": "Achtergrond",
+  "twb.k.up": "Omhoog",
+  "twb.k.down": "Omlaag",
+  "twb.k.valuePh": "#boodschap, factuur, priority >= 3 …",
+  "twb.k.add": "Regel toevoegen"
 }

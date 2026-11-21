@@ -7569,5 +7569,17 @@
   "twb.h.kError": "נכשל, דולג",
   "twb.h.kOff": "כובה אחרי 3 תקלות",
   "twb.h.kRejected": "דחה שינוי",
-  "twb.h.kChanged": "שינה משימה"
+  "twb.h.kChanged": "שינה משימה",
+  "twb.k.title": "כללי צבע",
+  "twb.k.intro": "כללים צובעים שורות משימה. כללים מוקדמים גוברים; הזיזו כלל למעלה או למטה כדי לשנות את הקדימות שלו.",
+  "twb.k.merge": "מיזוג צבעים מכל הכללים התואמים",
+  "twb.k.sDueToday": "להיום",
+  "twb.k.sTagged": "יש תגיות",
+  "twb.k.sRecurring": "חוזרת",
+  "twb.k.fg": "טקסט",
+  "twb.k.bg": "רקע",
+  "twb.k.up": "הזז למעלה",
+  "twb.k.down": "הזז למטה",
+  "twb.k.valuePh": "#סידור, חשבונית, priority >= 3 …",
+  "twb.k.add": "הוספת כלל"
 }

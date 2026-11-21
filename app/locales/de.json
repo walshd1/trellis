@@ -7569,5 +7569,17 @@
   "twb.h.kError": "fehlgeschlagen, übersprungen",
   "twb.h.kOff": "nach 3 Problemen abgeschaltet",
   "twb.h.kRejected": "hat eine Änderung abgelehnt",
-  "twb.h.kChanged": "hat eine Aufgabe geändert"
+  "twb.h.kChanged": "hat eine Aufgabe geändert",
+  "twb.k.title": "Farbregeln",
+  "twb.k.intro": "Regeln färben Aufgabenzeilen. Frühere Regeln gewinnen; verschiebe eine Regel nach oben oder unten, um ihren Vorrang zu ändern.",
+  "twb.k.merge": "Farben aller passenden Regeln zusammenführen",
+  "twb.k.sDueToday": "Heute fällig",
+  "twb.k.sTagged": "Hat Tags",
+  "twb.k.sRecurring": "Wiederkehrend",
+  "twb.k.fg": "Text",
+  "twb.k.bg": "Hintergrund",
+  "twb.k.up": "Nach oben",
+  "twb.k.down": "Nach unten",
+  "twb.k.valuePh": "#erledigung, rechnung, priority >= 3 …",
+  "twb.k.add": "Regel hinzufügen"
 }

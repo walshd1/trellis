@@ -7569,5 +7569,17 @@
   "twb.h.kError": "fejlede, sprunget over",
   "twb.h.kOff": "slået fra efter 3 problemer",
   "twb.h.kRejected": "afviste en ændring",
-  "twb.h.kChanged": "ændrede en opgave"
+  "twb.h.kChanged": "ændrede en opgave",
+  "twb.k.title": "Farveregler",
+  "twb.k.intro": "Regler farver opgaverækker. Tidligere regler vinder; flyt en regel op eller ned for at ændre dens forrang.",
+  "twb.k.merge": "Flet farver fra alle matchende regler",
+  "twb.k.sDueToday": "Forfalder i dag",
+  "twb.k.sTagged": "Har mærker",
+  "twb.k.sRecurring": "Gentagende",
+  "twb.k.fg": "Tekst",
+  "twb.k.bg": "Baggrund",
+  "twb.k.up": "Flyt op",
+  "twb.k.down": "Flyt ned",
+  "twb.k.valuePh": "#ærinde, faktura, priority >= 3 …",
+  "twb.k.add": "Tilføj regel"
 }

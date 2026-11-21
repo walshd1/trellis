@@ -7569,5 +7569,17 @@
   "twb.h.kError": "gagal, dilewati",
   "twb.h.kOff": "dimatikan setelah 3 masalah",
   "twb.h.kRejected": "menolak perubahan",
-  "twb.h.kChanged": "mengubah tugas"
+  "twb.h.kChanged": "mengubah tugas",
+  "twb.k.title": "Aturan warna",
+  "twb.k.intro": "Aturan mewarnai baris tugas. Aturan yang lebih awal menang; pindahkan aturan ke atas atau bawah untuk mengubah prioritasnya.",
+  "twb.k.merge": "Gabungkan warna dari setiap aturan yang cocok",
+  "twb.k.sDueToday": "Jatuh tempo hari ini",
+  "twb.k.sTagged": "Punya label",
+  "twb.k.sRecurring": "Berulang",
+  "twb.k.fg": "Teks",
+  "twb.k.bg": "Latar",
+  "twb.k.up": "Pindah ke atas",
+  "twb.k.down": "Pindah ke bawah",
+  "twb.k.valuePh": "#urusan, faktur, priority >= 3 …",
+  "twb.k.add": "Tambah aturan"
 }

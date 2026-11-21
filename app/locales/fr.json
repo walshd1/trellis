@@ -7569,5 +7569,17 @@
   "twb.h.kError": "en échec, ignoré",
   "twb.h.kOff": "désactivé après 3 problèmes",
   "twb.h.kRejected": "a refusé une modification",
-  "twb.h.kChanged": "a modifié une tâche"
+  "twb.h.kChanged": "a modifié une tâche",
+  "twb.k.title": "Règles de couleur",
+  "twb.k.intro": "Les règles colorent les lignes de tâches. Les premières l’emportent ; déplacez une règle vers le haut ou le bas pour changer sa priorité.",
+  "twb.k.merge": "Fusionner les couleurs de toutes les règles correspondantes",
+  "twb.k.sDueToday": "À rendre aujourd’hui",
+  "twb.k.sTagged": "A des étiquettes",
+  "twb.k.sRecurring": "Récurrente",
+  "twb.k.fg": "Texte",
+  "twb.k.bg": "Arrière-plan",
+  "twb.k.up": "Monter",
+  "twb.k.down": "Descendre",
+  "twb.k.valuePh": "#course, facture, priority >= 3 …",
+  "twb.k.add": "Ajouter une règle"
 }

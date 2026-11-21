@@ -7569,5 +7569,17 @@
   "twb.h.kError": "hibás, kihagyva",
   "twb.h.kOff": "3 hiba után kikapcsolva",
   "twb.h.kRejected": "elutasított egy módosítást",
-  "twb.h.kChanged": "módosított egy feladatot"
+  "twb.h.kChanged": "módosított egy feladatot",
+  "twb.k.title": "Színszabályok",
+  "twb.k.intro": "A szabályok színezik a feladatsorokat. A korábbiak nyernek; mozgass egy szabályt fel vagy le az elsőbbség módosításához.",
+  "twb.k.merge": "Az összes illeszkedő szabály színeinek egyesítése",
+  "twb.k.sDueToday": "Ma esedékes",
+  "twb.k.sTagged": "Van címkéje",
+  "twb.k.sRecurring": "Ismétlődő",
+  "twb.k.fg": "Szöveg",
+  "twb.k.bg": "Háttér",
+  "twb.k.up": "Feljebb",
+  "twb.k.down": "Lejjebb",
+  "twb.k.valuePh": "#elintézni, számla, priority >= 3 …",
+  "twb.k.add": "Szabály hozzáadása"
 }

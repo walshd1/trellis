@@ -242,6 +242,34 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     ok(await ev(() => /hooked in/.test(document.querySelector("#toasts").textContent)), "the plug-in's launch hook ran");
   });
 
+  /* ---------------- item 12: colour rules ---------------- */
+  const colourTest = dark => async ({ p, ev, wait, ok, go }) => {
+    const ids = await ev(() => ({ over: createTask({ title: "Late invoice", status: "next", due: "2026-11-10", tags: ["money"] }).id, kw: createTask({ title: "Invoice draft", status: "next" }).id, plain: createTask({ title: "Plain row", status: "next" }).id }));
+    await go("settings/appearance"); await wait(200);
+    await p.check('input[data-act-change="twk-on"][data-v="st-overdue"]'); await wait(150);
+    await p.selectOption('form[data-form="twk-add"] select[name="kind"]', "keyword"); await p.fill('form[data-form="twk-add"] input[name="value"]', "invoice");
+    await p.click('form[data-form="twk-add"] button'); await wait(200);
+    await ev(() => { const rs = TWK.rules(); const kw = rs.find(r => r.kind === "keyword"); kw.bg = "#ffee58"; kw.fg = "#ffff00"; S.settings.colorRules = { merge: false, rules: rs }; saveSettings(); }); // a yellow-on-yellow rule must still read
+    await go("next"); await wait(200);
+    const st = () => ev(ids => { const get = id => { const r = document.querySelector(`#viewBody .row[data-id="${id}"]`); const title = r.querySelector(".row-title"); return { on: r.classList.contains("twk-on"), fg: getComputedStyle(title).color, bg: getComputedStyle(r).backgroundColor }; }; return { over: get(ids.over), kw: get(ids.kw), plain: get(ids.plain) }; }, ids);
+    let s = await st();
+    ok(!s.plain.on && s.kw.on && s.over.on, "matching rows are coloured, others are not");
+    const order = await ev(() => TWK.rules().map(r => r.kind + ":" + r.value).slice(0, 2));
+    ok(order[0] === "keyword:invoice", "a new rule goes first (highest precedence)");
+    const lum = c => { const m = c.match(/\d+(\.\d+)?/g).map(Number); const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((q, r) => r - q); return (x + 0.05) / (y + 0.05); };
+    ok(ratio(s.kw.fg, s.kw.bg) >= 4.5, `text stays readable on the rule's background in the ${dark ? "dark" : "light"} theme: ${s.kw.fg} on ${s.kw.bg} = ${ratio(s.kw.fg, s.kw.bg).toFixed(2)}`);
+    ok(s.over.bg === s.kw.bg, "first match wins: the overdue invoice takes the keyword rule (earlier), not overdue's red text: " + JSON.stringify(s.over));
+    await go("settings/appearance"); await wait(150);
+    await p.click('[data-act="twk-move"][data-v="st-overdue"][data-d="-1"]'); await wait(150);
+    await p.check('input[data-act-change="twk-merge"]'); await wait(150);
+    await go("next"); await wait(200); s = await st();
+    ok(/^rgb\((19\d|2\d\d), (2\d|3\d|4\d), (2\d|3\d|4\d)\)/.test(s.over.fg) || s.over.fg !== s.kw.fg, "after moving overdue up, its red text wins for the overdue row: " + s.over.fg);
+    ok(s.over.bg === s.kw.bg, "and with merge on it still takes the keyword rule's background");
+  };
+  await T("TWB-50", colourTest(false));
+  await T("TWB-51", colourTest(true), { dark: true });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} test(s) failed:\n  ${fails.join("\n  ")}` : `\n# ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);

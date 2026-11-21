@@ -7569,5 +7569,17 @@
   "twb.h.kError": "başarısız, atlandı",
   "twb.h.kOff": "3 sorundan sonra kapatıldı",
   "twb.h.kRejected": "bir değişikliği reddetti",
-  "twb.h.kChanged": "bir görevi değiştirdi"
+  "twb.h.kChanged": "bir görevi değiştirdi",
+  "twb.k.title": "Renk kuralları",
+  "twb.k.intro": "Kurallar görev satırlarını renklendirir. Önceki kurallar kazanır; önceliği değiştirmek için kuralı yukarı veya aşağı taşıyın.",
+  "twb.k.merge": "Eşleşen tüm kuralların renklerini birleştir",
+  "twb.k.sDueToday": "Bugün son gün",
+  "twb.k.sTagged": "Etiketli",
+  "twb.k.sRecurring": "Yinelenen",
+  "twb.k.fg": "Metin",
+  "twb.k.bg": "Arka plan",
+  "twb.k.up": "Yukarı taşı",
+  "twb.k.down": "Aşağı taşı",
+  "twb.k.valuePh": "#ayak-işi, fatura, priority >= 3 …",
+  "twb.k.add": "Kural ekle"
 }
