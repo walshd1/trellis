@@ -19,7 +19,18 @@ Builder claims re-tested in round 9: 39 confirmed, 2 rejected (Zettelkasten #86 
 
 Dips: AppFlowy and the Zettelkasten checklist gained new rows that are gaps (AppFlowy on round-8 rows: 96.3%, unchanged). OmniFocus, Things and Mindwtr dropped from one regression — subscribed calendars vanished after a reload (start-up now waits for the language file) — fixed in `c6fb0c8` with a regression test. Vikunja dropped because the new secret redactor masked the "copy your new API token" banner.
 
-## AFFiNE, Plane and Anytype (added 2026-11-20; round 2 at `e0a786f`, 2026-11-21)
+## AFFiNE, Plane and Anytype (added 2026-11-20; round 3 at `8069f81`, 2026-11-21)
+
+| Tool | Rows | Round 3 | Incl. partial | Round 2 (`e0a786f`) | Round 1 (`0f54323`) |
+|---|---|---|---|---|---|
+| Plane | 132 | **93.9%** | 97.0% | 86.4% / 92.0% | 65.1% / 77.4% |
+| AFFiNE | 172 | **92.9%** | 95.3% | 81.0% / 86.9% | 53.0% / 59.6% |
+| Anytype | 134 | **85.6%** | 90.9% | 80.3% / 87.5% | 57.0% / 71.1% |
+
+Round 3 tested shared spaces end to end with three browser contexts against real servers. All round-2 bugs confirmed fixed. New bugs: Plane 8 (two High: space content publishable by editors through the personal server; an open editor overwriting merged remote edits), AFFiNE 6, Anytype 3; fixes in progress. Round-3 reports replace the round-2 ones in this folder when the fixes land.
+
+### Round 2 (kept for reference)
+
 
 Independent auditors, same rubric, frozen copies. Builder claims were re-tested row by row.
 
