@@ -567,19 +567,38 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   /** src/app.js hands in the live channel (src/live.js) when it is on. */
   const setLive = l => { live = l || null; };
 
-  /** Whether a shared space on this server holds record `id` of coll (tasks | projects | pages) in its plain copy: a server
-      token's publish of it is refused (src/publish.js checkPersonal). At most 500 spaces are looked at. */
-  async function holdsRecord(coll, id) {
-    if (!["tasks", "projects", "pages"].includes(coll) || typeof id !== "string" || !id || id === "__proto__") return false;
-    const idx = await readIndex();
-    for (const sid of Object.keys(idx.spaces).slice(0, 500)) {
-      if (!ID_RE.test(sid)) continue;
-      let snap = null; try { snap = (await store.read(spaceNs(sid))).snapshot; } catch { snap = null; }
-      const m = snap && snap[coll]; if (m && typeof m === "object" && own(m, id) && m[id]) return true;
+  /** Whether a shared space the server token `callerNs` created holds the live (not deleted) record `id` of coll (tasks |
+      projects | pages) in its plain copy: that token's publish of it is refused (src/publish.js checkPersonal). Best-effort
+      (red-team R10-02 / R10-03; app/CONTRACT.md "Publishing (S4)"): only the caller's own spaces are consulted (a
+      member who joined with an invite has no link to a server token here), so the answer never depends on other people's
+      spaces and costs at most REF_SPACES stat calls per request; each space's record ids are kept in memory and read
+      again only after its data.json changed (size, mtime, inode); a space whose copy is larger than REF_BYTES is not
+      read. The app enforces the rule (js/docs-publish.js); the server cannot tell copied text apart anyway. */
+  const REF_SPACES = 50, REF_BYTES = 32 * 1024 * 1024;
+  const refIds = new Map(); // ns -> {key, ids: {tasks: Set, projects: Set, pages: Set}}
+  const refStats = { parses: 0 };
+  async function spaceIds(ns) {
+    let st; try { st = await fsp.stat(store.dataFile(ns)); } catch { refIds.delete(ns); return null; }
+    const key = st.size + ":" + st.mtimeMs + ":" + st.ino; const hit = refIds.get(ns);
+    if (hit && hit.key === key) return hit.ids;
+    if (st.size > REF_BYTES) { refIds.delete(ns); return null; }
+    let snap = null; try { snap = (await store.read(ns)).snapshot; } catch { snap = null; }
+    refStats.parses++;
+    const ids = {}; for (const c of ["tasks", "projects", "pages"]) { const m = snap && snap[c]; ids[c] = new Set(m && typeof m === "object" ? Object.keys(m).filter(k => m[k] && typeof m[k] === "object" && !m[k].deletedAt) : []); }
+    refIds.set(ns, { key, ids }); if (refIds.size > 2000) refIds.delete(refIds.keys().next().value);
+    return ids;
+  }
+  async function holdsRecord(coll, id, callerNs) {
+    if (!["tasks", "projects", "pages"].includes(coll) || typeof id !== "string" || !id || typeof callerNs !== "string" || !callerNs) return false;
+    const idx = await readIndex(); let n = 0;
+    for (const [sid, s] of Object.entries(idx.spaces)) {
+      if (!s || s.creator !== callerNs || !ID_RE.test(sid)) continue;
+      if (++n > REF_SPACES) break;
+      const ids = await spaceIds(spaceNs(sid)); if (ids && ids[coll].has(id)) return true;
     }
     return false;
   }
-  return { enabled: true, setLive, holdsRecord, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
+  return { enabled: true, setLive, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
 }
 
 module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };

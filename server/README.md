@@ -409,7 +409,9 @@ names only the member in `modifiedBy`, `403 modified_by`), and no encrypted data
 space remembers, server-side only, the records it purged and the clock entries it let go of (`DATA_DIR/<ns>/grave.json`, `seen.json`,
 bounded), so a device that had not seen a purge can still revive the record with its own edit (app/CONTRACT.md "Shared
 spaces"). Publishing a space's
-items (`/v1/publish…`) is for its admins and owner.
+items (`/v1/publish…`) is for its admins and owner. A server-token publish naming a space's workspace is refused
+(`403 space_content`); so is one whose ref names a live record of a space created with the same token. That ref check
+is best-effort (only the caller's own spaces, from an in-memory index); the app enforces the rule.
 
 **The space's workspace.** Every record the server merges or writes into a space's namespace gets `workspaceId` =
 `"sp" + spaceId`, the workspace id every member's app uses for the space, so a record created over REST (or pushed with

@@ -501,7 +501,7 @@ function createApp(config, opts = {}) {
       const spaceRecord = personal && spaces && own ? async ref => {
         const r = refRecord(ref); if (!r) return false;
         if (!isEncrypted(own)) { const mine = own[r.coll] && Object.prototype.hasOwnProperty.call(own[r.coll], r.id) ? own[r.coll][r.id] : null; if (mine) return typeof mine.workspaceId === "string" && /^sp[A-Za-z0-9_-]{22}$/.test(mine.workspaceId); }
-        return spaces.holdsRecord(r.coll, r.id);
+        return spaces.holdsRecord(r.coll, r.id, ns); // best-effort: the caller's own spaces only (R10-02 / R10-03)
       } : null;
       return publish.route(req, res, { seg, M, ns, readJson, send, base: publicBase(req), encrypted: !!own && isEncrypted(own), personal, spaceRecord });
     }

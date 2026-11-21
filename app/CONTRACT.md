@@ -953,9 +953,16 @@ described after the server's.
   The app (js/docs-publish.js) publishes, updates, lists and unpublishes a space record's copy with the space's member token
   on the space's server, never with the personal server and token, and shows no Publish / Share control below admin. A
   publish or update with a server token (`POST`/`PUT /v1/publish`) is refused with `403 space_content` when the body's
-  `workspaceId` is a space's ("sp…", the app sends the record's workspace) or when its `ref` names a page or project that
-  a space on this server holds and the caller's own library does not (round-3 audit fix; a member can still retype space
-  text into a personal page: no server can tell copied text apart).
+  `workspaceId` is a space's ("sp…", the app sends the record's workspace) or when its `ref` names a live (not deleted)
+  page or project that a space created with that same server token holds and the caller's own library does not (round-3
+  audit fix; red-team R10-02 / R10-03: only the caller's own spaces are consulted, from an in-memory index of each space's
+  record ids read again only after its data changed, so the answer never depends on other people's spaces and costs at
+  most 50 stat calls). **The server check is best-effort; the app enforces.** A member who joined with an invite has no
+  link to a server token, a ref shape the server does not map (`view:filter:…`, saved filters) is accepted, and a
+  member can still retype space text into a personal page: no server can tell copied text apart. The app never builds a
+  personal copy from a space's records: a saved-filter view (personal settings) publishes personal tasks only, is not
+  published, updated or auto-updated while a space's workspace is open (no Share there), auto-update ignores changes of
+  space records for a personal copy, and a copy with any row from another namespace is refused (red-team R10-01).
 - **Names of members** (round-3 audit fix): `GET /v1/spaces/:id` lists removed members as `former: [{id, name, removedAt}]`
   (space.json keeps them with `removedAt`) and `GET /v1/spaces/:id/audit` returns `names: {memberId: name}` for current,
   pending and removed members, so items and audit entries of a removed member show a name ("Former member" when none is
