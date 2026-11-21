@@ -29,8 +29,16 @@ const TWP = (() => {
     render: (t, f) => esc(M.fmtDuration(A.getV(t, f))) });
 
   /* ---------------------------------------------------------------- the global properties */
-  const recs = () => M.globalProps(Object.values(Store.all("pages")).filter(r => r && r.otype === "prop" && (!OrgWs.multi() || (r.workspaceId || "default") === OrgWs.active())));
-  const globals = () => recs().map(r => OM.asField(r));
+  /* the global properties, kept until a page or the settings change (rows, filters and sorts read them often) */
+  let memo = null;
+  Store.on("change", cs => { if (cs.ops.some(o => o.coll === "pages" || o.coll === "settings" || o.kind === "replace")) memo = null; }, Store.PRIO.INTERCEPT);
+  const wsKey = () => (OrgWs.multi() ? OrgWs.active() : "");
+  function recs() {
+    const k = wsKey(); if (memo && memo.k === k) return memo.recs;
+    const r = M.globalProps(Object.values(Store.all("pages")).filter(x => x && x.otype === "prop" && (!k || (x.workspaceId || "default") === k)));
+    memo = { k, recs: r, fields: null }; return r;
+  }
+  const globals = () => { const r = recs(); if (!memo.fields) memo.fields = r.map(x => OM.asField(x)); return memo.fields; };
   const rec = id => { const r = Store.get("pages", id); return r && r.otype === "prop" ? r : null; };
   const valueOf = (t, f) => (t && t.cf ? t.cf[f.id] : undefined);
   const has = v => !(v == null || v === "" || (Array.isArray(v) && !v.length));
@@ -125,11 +133,11 @@ const TWP = (() => {
   function define(o) {
     const type = TYPES.includes(o.type) ? o.type : "text";
     const f = OM.createProp({ name: o.name, ptype: type }); const r = rec(f.id); if (!r) return null;
-    r.global = true; if (o.options) r.options = o.options; if (o.indicator) r.indicator = String(o.indicator).slice(0, 3); if (o.def !== undefined) r.def = o.def;
+    memo = null; r.global = true; if (o.options) r.options = o.options; if (o.indicator) r.indicator = String(o.indicator).slice(0, 3); if (o.def !== undefined) r.def = o.def;
     r.updatedAt = Date.now(); W9P.save(r); ensure(); syncSorts(); scheduleRender(); return OM.asField(r);
   }
   function update(id, patch) {
-    const r = rec(id); if (!r) return null;
+    const r = rec(id); if (!r) return null; memo = null;
     ["global", "def", "indicator"].forEach(k => { if (patch[k] === undefined) return; if (patch[k] === null || patch[k] === "") delete r[k]; else r[k] = patch[k]; });
     const lib = {}; ["title", "options", "ptype"].forEach(k => { if (patch[k] !== undefined) lib[k] = patch[k]; });
     r.updatedAt = Date.now(); W9P.save(r); if (Object.keys(lib).length) OM.updateProp(id, lib);

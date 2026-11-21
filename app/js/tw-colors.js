@@ -48,7 +48,7 @@ const TWK = (() => {
     }
     return false;
   }
-  const colorsOf = t => L2.pickColors(rules(), r => matches(r, t), merge());
+  const colorsOf = (t, rs) => L2.pickColors(rs || rules(), r => matches(r, t), merge());
   const dark = () => { const d = document.documentElement.dataset.theme; return d === "dark" || (d !== "light" && matchMedia && matchMedia("(prefers-color-scheme: dark)").matches); };
   /** The colours as drawn: a background tint over the theme surface and a text colour readable on it. */
   function drawn(c) {
@@ -60,7 +60,7 @@ const TWK = (() => {
   function apply() {
     const active = rules().filter(r => r.on !== false && (r.fg || r.bg)); const rows = document.querySelectorAll("#viewBody .row[data-id], #viewBody tr[data-id]");
     rows.forEach(el => {
-      const t = active.length ? S.tasks[el.dataset.id] : null; const c = t ? drawn(colorsOf(t)) : { fg: null, bg: null };
+      const t = active.length ? S.tasks[el.dataset.id] : null; const c = t ? drawn(colorsOf(t, active)) : { fg: null, bg: null };
       el.classList.toggle("twk-on", !!(c.fg || c.bg));
       if (c.fg) el.style.setProperty("--twk-fg", c.fg); else el.style.removeProperty("--twk-fg");
       if (c.bg) el.style.setProperty("--twk-bg", c.bg); else el.style.removeProperty("--twk-bg");
