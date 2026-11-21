@@ -151,7 +151,7 @@ const PLH = (() => {
     if (!m || m.kind !== "project" || !m.pid) return;
     const head = document.querySelector("#view .pj-head, #viewHead"); if (!head || head.querySelector("[data-plh-pages]")) return;
     if (!P.featureOn(m.pid, "pages")) return;
-    const pages = Store.records("pages").filter(pg => !pg.deletedAt && String(pg.body || "").includes(m.pid)).slice(0, 8);
+    const pages = Store.records("pages").filter(pg => !pg.deletedAt && !pg.otype && (pg.projectId === m.pid || String(pg.body || "").includes(m.pid))).slice(0, 8); // its own pages (projectId) and pages that show its views
     if (!pages.length) return;
     head.insertAdjacentHTML("beforeend", `<div class="hstack pl-wrap plh-pages" data-plh-pages><span class="muted pl-small">${esc(T("pages", "Pages"))}:</span>${pages.map(pg => `<button class="chip btnchip" data-act="nav" data-route="page-${esc(pg.id)}">${ic("note")}${esc(pg.title || T("untitled", "Untitled"))}</button>`).join("")}</div>`);
   });

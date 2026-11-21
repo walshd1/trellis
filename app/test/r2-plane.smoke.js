@@ -94,7 +94,9 @@ H.run(async () => {
     await go("cycles"); await wait(300);
     ok(/At risk/.test(await ev(() => document.querySelector("#viewBody .pl-card").innerText)), "the cycle card shows the latest status");
     await ev(pid => go("project-" + pid), s.pid); await wait(400);
-    await p.click("#viewBody .plr-ups summary"); await p.fill('#viewBody form[data-form="plr-up"] textarea', "All good"); await p.click('#viewBody form[data-form="plr-up"] button'); await wait(400);
+    await p.click('#view [data-act="pl-ps"]'); await wait(300); await p.click('#modalWrap [data-act="plr-up-open"]'); await wait(300); await p.fill('#modalWrap form[data-form="plr-up"] textarea', "All good"); await p.click('#modalWrap form[data-form="plr-up"] button'); await wait(400);
+    ok(/On track/.test(await ev(() => document.querySelector("#modalWrap .plr-modal").innerText)), "the project's updates open from its header, in a dialog");
+    await ev(() => closeModal());
     ok(await ev(pid => S.projects[pid].updates.length === 1, s.pid), "a project update");
     await go("home"); await wait(400); await p.click('#viewBody [data-act="plr-w-add"][data-v="updates"]'); await wait(400);
     ok(/Mobile app[\s\S]*On track|On track[\s\S]*Mobile app/.test(await ev(() => document.querySelector('[data-plh-w^="plr-updates"]').innerText)), "the Home widget lists the statuses");
@@ -124,11 +126,14 @@ H.run(async () => {
   /* R2P-07 (142): project pages: New page in this project, the project's page list, and Move to project. */
   await T("R2P-07", async ({ p, ev, ok, wait }) => {
     const s = await ev(SEED); await ev(pid => go("project-" + pid), s.pid); await wait(500);
-    await p.click('#view [data-act="plr-pg-new"]'); await wait(500);
+    await p.click('#view [data-act="pl-ps"]'); await wait(300);
+    await p.click('#modalWrap [data-act="plr-pg-new"]'); await wait(500);
     const pg = await ev(() => location.hash.replace("#page-", ""));
     ok(await ev(([id, pid]) => AFP.get(id).projectId === pid, [pg, s.pid]), "a new page belongs to the project");
     await ev(pid => go("projpages-" + pid), s.pid); await wait(300);
     ok(await ev(() => document.querySelectorAll("#viewBody .row").length === 1), "the project's Pages list shows it");
+    await ev(pid => go("project-" + pid), s.pid); await wait(400);
+    ok(await ev(id => !!document.querySelector(`#view [data-plh-pages] [data-route="page-${id}"]`), pg), "and the project's Pages strip");
     await ev(id => go("page-" + id), pg); await wait(400);
     await p.click('#viewBody [data-act="afp-more"]'); await wait(200); await p.click('#modalWrap [data-act="plr-pg-move"]'); await wait(200);
     await p.click('#modalWrap [data-act="plr-pg-move-do"][data-v=""]'); await wait(300);

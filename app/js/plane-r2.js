@@ -59,21 +59,31 @@ const PlaneR2 = (() => {
   P.statusBadge = badge; H.badge = badge;
   const objOf = (kind, id) => (kind === "cycle" ? (S.settings.cycles || []).find(c => c.id === id) : S.projects[id]);
   const saveObj = (kind, o) => { if (kind === "cycle") saveSettings(); else saveProject(o); };
-  function updatesHTML(kind, o) {
+  function bodyHTML(kind, o) {
     if (!o) return ""; const ups = updatesOf(o).slice().sort((a, b) => b.at - a.at); const me = S.settings.myName || T("me", "Me");
     const one = u => { const [, l, c] = stInfo(u.status); const rx = u.reactions || {};
       return `<div class="plr-up" data-u="${esc(u.id)}"><div class="plr-uph"><span class="chip plr-badge" style="--sc:${c}">${esc(l)}</span><b>${esc(u.by || "")}</b><span class="muted pl-small">${esc(new Date(u.at).toLocaleString())}</span></div><div class="plr-upt md-notes">${esc(u.text || "").replace(/\n/g, "<br>")}</div>`
         + `<div class="hstack plr-rx">${["👍", "🎉", "👀"].map(e => `<button type="button" class="chip btnchip ${(rx[e] || []).includes(me) ? "on" : ""}" data-act="plr-rx" data-k="${kind}" data-v="${esc(o.id)}" data-u="${esc(u.id)}" data-e="${e}">${e} ${(rx[e] || []).length || ""}</button>`).join("")}</div>`
         + `<div class="plr-cms">${(u.comments || []).map(cm => `<div class="plr-cm"><b>${esc(cm.by || "")}</b> ${esc(cm.text)}</div>`).join("")}<form class="hstack" data-form="plr-cm" data-k="${kind}" data-v="${esc(o.id)}" data-u="${esc(u.id)}"><input class="ctl sm" name="t" maxlength="2000" placeholder="${esc(T("upComment", "Comment on this update"))}" aria-label="${esc(T("upComment", "Comment on this update"))}"></form></div></div>`; };
-    return `<details class="card pl-sec plr-ups" ${ups.length ? "" : ""} data-plr-ups="${kind}:${esc(o.id)}"><summary class="section-t">${esc(T("updates", "Updates"))} ${badge(o)}</summary><form class="stack plr-upf" data-form="plr-up" data-k="${kind}" data-v="${esc(o.id)}"><div class="hstack">${STATUS().map(([k, l], i) => `<label class="chip"><input type="radio" name="s" value="${k}" ${i === 0 ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div><textarea class="ctl" name="t" rows="2" maxlength="8000" placeholder="${esc(T("upPh", "What changed? Progress, risks, next steps…"))}" aria-label="${esc(T("upText", "Update"))}"></textarea><div><button class="btn sm primary">${esc(T("upPost", "Post update"))}</button></div></form>${ups.map(one).join("") || `<p class="muted">${esc(T("upNone", "No updates yet."))}</p>`}</details>`;
+    return `<form class="stack plr-upf" data-form="plr-up" data-k="${kind}" data-v="${esc(o.id)}"><div class="hstack">${STATUS().map(([k, l], i) => `<label class="chip"><input type="radio" name="s" value="${k}" ${i === 0 ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div><textarea class="ctl" name="t" rows="2" maxlength="8000" placeholder="${esc(T("upPh", "What changed? Progress, risks, next steps…"))}" aria-label="${esc(T("upText", "Update"))}"></textarea><div><button class="btn sm primary">${esc(T("upPost", "Post update"))}</button></div></form>${ups.map(one).join("") || `<p class="muted">${esc(T("upNone", "No updates yet."))}</p>`}`;
   }
+  /** The card on a cycle page: its form and feed are drawn only while it is open (nothing hidden in the page's forms). */
+  function updatesHTML(kind, o) {
+    if (!o) return ""; const open = S.ui.plrOpen === kind + ":" + o.id;
+    return `<details class="card pl-sec plr-ups" ${open ? "open" : ""} data-plr-ups="${kind}:${esc(o.id)}"><summary class="section-t">${esc(T("updates", "Updates"))} ${badge(o)}</summary><div class="plr-upbody">${open ? bodyHTML(kind, o) : ""}</div></details>`;
+  }
+  document.addEventListener("toggle", e => {
+    const d = e.target; if (!d.classList || !d.classList.contains("plr-ups")) return; const [kind, id] = d.dataset.plrUps.split(":");
+    if (d.open) { S.ui.plrOpen = d.dataset.plrUps; const b = d.querySelector(".plr-upbody"); if (b && !b.innerHTML) b.innerHTML = bodyHTML(kind, objOf(kind, id)); } else if (S.ui.plrOpen === d.dataset.plrUps) S.ui.plrOpen = null;
+  }, true);
+  /** A project's updates open from its header strip, in a dialog. */
+  function openUpdates(kind, id) { const o = objOf(kind, id); if (!o) return; openModal(`<div class="plr-modal" data-k="${kind}" data-v="${esc(o.id)}"><h2>${esc(T("updates", "Updates"))} · ${esc(o.name || "")} ${badge(o)}</h2>${bodyHTML(kind, o)}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(LX("dx.close", "Close"))}</button></div>`); }
+  ACT["plr-up-open"] = el => { closeModal(); openUpdates(el.dataset.k, el.dataset.v); };
+  const refreshUps = (kind, o) => { if (document.querySelector("#modalWrap .plr-modal")) openUpdates(kind, o.id); else { S.ui.plrOpen = kind + ":" + o.id; renderBody(); } };
   P.updatesHTML = updatesHTML; H.updatesHTML = updatesHTML;
-  ProjectUI.HEAD_EXTRAS.push(p => updatesHTML("project", p));
-  const keepOpen = (kind, id) => { S.ui.plrOpen = kind + ":" + id; };
-  AFTER.push(() => { const k = S.ui.plrOpen; if (!k) return; const d = document.querySelector(`[data-plr-ups="${CSS.escape(k)}"]`); if (d) d.open = true; });
-  ACT["form:plr-up"] = f => { const kind = f.dataset.k; const o = objOf(kind, f.dataset.v); const text = f.t.value.trim(); if (!o || !text) return; o.updates = updatesOf(o).concat([{ id: rid(), status: (f.querySelector("input[name=s]:checked") || {}).value || "on", text: text.slice(0, 8000), at: Date.now(), by: S.settings.myName || T("me", "Me"), reactions: {}, comments: [] }]); saveObj(kind, o); keepOpen(kind, o.id); renderBody(); };
-  ACT["plr-rx"] = el => { const kind = el.dataset.k; const o = objOf(kind, el.dataset.v); const u = o && updatesOf(o).find(x => x.id === el.dataset.u); if (!u) return; const me = S.settings.myName || T("me", "Me"); const rx = Object.assign({}, u.reactions); const set = new Set(rx[el.dataset.e] || []); if (set.has(me)) set.delete(me); else set.add(me); rx[el.dataset.e] = [...set]; u.reactions = rx; saveObj(kind, o); keepOpen(kind, o.id); renderBody(); };
-  ACT["form:plr-cm"] = f => { const kind = f.dataset.k; const o = objOf(kind, f.dataset.v); const u = o && updatesOf(o).find(x => x.id === f.dataset.u); const t = f.t.value.trim(); if (!u || !t) return; u.comments = (u.comments || []).concat([{ id: rid(), text: t.slice(0, 2000), by: S.settings.myName || T("me", "Me"), at: Date.now() }]); saveObj(kind, o); keepOpen(kind, o.id); renderBody(); };
+  ACT["form:plr-up"] = f => { const kind = f.dataset.k; const o = objOf(kind, f.dataset.v); const text = f.t.value.trim(); if (!o || !text) return; o.updates = updatesOf(o).concat([{ id: rid(), status: (f.querySelector("input[name=s]:checked") || {}).value || "on", text: text.slice(0, 8000), at: Date.now(), by: S.settings.myName || T("me", "Me"), reactions: {}, comments: [] }]); saveObj(kind, o); refreshUps(kind, o); };
+  ACT["plr-rx"] = el => { const kind = el.dataset.k; const o = objOf(kind, el.dataset.v); const u = o && updatesOf(o).find(x => x.id === el.dataset.u); if (!u) return; const me = S.settings.myName || T("me", "Me"); const rx = Object.assign({}, u.reactions); const set = new Set(rx[el.dataset.e] || []); if (set.has(me)) set.delete(me); else set.add(me); rx[el.dataset.e] = [...set]; u.reactions = rx; saveObj(kind, o); refreshUps(kind, o); };
+  ACT["form:plr-cm"] = f => { const kind = f.dataset.k; const o = objOf(kind, f.dataset.v); const u = o && updatesOf(o).find(x => x.id === f.dataset.u); const t = f.t.value.trim(); if (!u || !t) return; u.comments = (u.comments || []).concat([{ id: rid(), text: t.slice(0, 2000), by: S.settings.myName || T("me", "Me"), at: Date.now() }]); saveObj(kind, o); refreshUps(kind, o); };
 
   /* ---------- Home: quick links, dashboards, updates ---------- */
   const homeW = () => (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []);
@@ -119,15 +129,12 @@ const PlaneR2 = (() => {
 
   /* ---------- project pages ---------- */
   const projPages = pid => AFP.pages().filter(p => p.projectId === pid && !p.deletedAt).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  AFTER.push(m => {
-    if (!m || m.kind !== "project" || !m.pid || (P.featureOn && !P.featureOn(m.pid, "pages"))) return;
-    const head = document.querySelector("#view .pj-head, #viewHead"); if (!head || head.querySelector("[data-plr-pages]")) return;
-    const ps = projPages(m.pid);
-    head.insertAdjacentHTML("beforeend", `<div class="hstack pl-wrap plr-pages" data-plr-pages><button type="button" class="btn sm" data-act="nav" data-route="projpages-${esc(m.pid)}">${ic("note")}${esc(T("pagesN", "Pages ({n})", { n: ps.length }))}</button>${ps.slice(0, 5).map(pg => `<button class="chip btnchip" data-act="nav" data-route="page-${esc(pg.id)}">${esc(AFP.titleOf(pg))}</button>`).join("")}<button type="button" class="btn sm" data-act="plr-pg-new" data-v="${esc(m.pid)}">${ic("plus")}${esc(T("newPageHere", "New page in this project"))}</button></div>`);
-  });
+  // Updates and Pages open from the project's settings dialog and the Pages strip (no change to the project view's layout)
+  P.psSections = P.psSections || [];
+  P.psSections.unshift(p => `<section class="plr-ps"><h3>${esc(T("updates", "Updates"))} ${badge(p)}</h3><div class="hstack pl-wrap"><button type="button" class="btn sm" data-act="plr-up-open" data-k="project" data-v="${esc(p.id)}">${esc(T("upPost", "Post update"))}…</button>${!P.featureOn || P.featureOn(p.id, "pages") ? `<button type="button" class="btn sm" data-act="nav" data-route="projpages-${esc(p.id)}">${ic("note")}${esc(T("pagesN", "Pages ({n})", { n: projPages(p.id).length }))}</button><button type="button" class="btn sm" data-act="plr-pg-new" data-v="${esc(p.id)}">${ic("plus")}${esc(T("newPageHere", "New page in this project"))}</button>` : ""}</div></section>`);
   ROUTES.push(r => { const m = /^projpages-(.+)$/.exec(String(r || "")); const p = m && S.projects[m[1]]; return p ? { kind: "plr-pages", pid: p.id, title: T("pagesOf", "{name}: pages", { name: p.name }), noQuickAdd: true, actions: `<button class="btn primary" data-act="plr-pg-new" data-v="${esc(p.id)}">${ic("plus")}${esc(LX("afp.newPage", "New page"))}</button>` } : null; });
   BODY["plr-pages"] = m => { const ps = projPages(m.pid); return ps.length ? `<div class="list">${ps.map(pg => `<div class="row" data-act="nav" data-route="page-${esc(pg.id)}"><span class="row-title">${esc(AFP.titleOf(pg))}</span><span class="muted pl-small">${esc(DX.ago(pg.updatedAt))}</span></div>`).join("")}</div>` : emptyHTML("note", T("noPages", "No pages in this project"), T("noPagesSub", "Pages you create here belong to the project.")); };
-  ACT["plr-pg-new"] = (el, e, c) => { const pg = AFP.create({ title: "" }); AFP.update(pg.id, { projectId: c.v }); go("page-" + pg.id); };
+  ACT["plr-pg-new"] = (el, e, c) => { closeModal(); const pg = AFP.create({ title: "" }); AFP.update(pg.id, { projectId: c.v }); go("page-" + pg.id); };
   AFP.moreItems.push((p, b) => b("plr-pg-move", "folder", T("moveToProject", "Move to project…")));
   ACT["plr-pg-move"] = (el, e, c) => { const pid = c.v; closeModal(); const cur = (AFP.get(pid) || {}).projectId || ""; openModal(`<h2>${esc(T("moveToProject", "Move to project…"))}</h2><div class="stack afp-menu"><button type="button" class="choice ${cur ? "" : "on"}" data-act="plr-pg-move-do" data-v="" data-p="${esc(pid)}"><b>${esc(T("noProjectWs", "The workspace (no project)"))}</b></button>${activeProjects().map(p => `<button type="button" class="choice ${cur === p.id ? "on" : ""}" data-act="plr-pg-move-do" data-v="${esc(p.id)}" data-p="${esc(pid)}"><b>${esc(p.name)}</b></button>`).join("")}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button></div>`); };
   ACT["plr-pg-move-do"] = el => { AFP.update(el.dataset.p, { projectId: el.dataset.v || null }); closeModal(); toast(el.dataset.v ? T("movedTo", "Moved to {name}.", { name: (S.projects[el.dataset.v] || {}).name || "" }) : T("movedWs", "Moved to the workspace.")); renderBody(); };
@@ -141,7 +148,7 @@ const PlaneR2 = (() => {
   .plr-links{display:flex;flex-direction:column;gap:2px}.plr-link{display:flex;justify-content:space-between;align-items:center;gap:6px}.plr-link a{display:inline-flex;gap:6px;align-items:center;min-width:0;overflow:hidden;text-overflow:ellipsis}.plr-lf{flex-wrap:wrap;margin-top:6px}.plr-lf .ctl{flex:1 1 120px;min-width:0}
   .plr-dctl{flex-wrap:wrap;gap:4px}.plr-num{display:flex;gap:6px;align-items:baseline}.plr-num b{font-size:34px}.plr-bars{display:flex;flex-direction:column;gap:4px}.plr-bar{display:grid;grid-template-columns:minmax(60px,35%) 1fr auto;gap:6px;align-items:center;font-size:12.5px}.plr-bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.plr-bt{background:var(--surface-2);border-radius:4px;height:10px;overflow:hidden}.plr-bt i{display:block;height:100%;background:var(--accent)}
   .plr-pie{width:120px;height:120px}.plr-legend{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}.plr-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
-  .plr-addw{flex-wrap:wrap;gap:6px;margin-top:12px}.plr-pages{margin-top:4px}
+  .plr-addw{flex-wrap:wrap;gap:6px;margin-top:12px}.plr-acts{display:contents}
   `);
   return H;
 })();
