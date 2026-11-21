@@ -256,6 +256,19 @@ const T = async (id, fn, opts = {}) => {
     ok(await A.ev(() => TWJ.entries().length === 0 && !Object.keys(localStorage).some(k => /^trellis-twb-undo/.test(k))), "a restore clears the journals");
   });
 
+  await T("R11F-06", async ({ ok, dev }) => {
+    // prototype-named keys and impossible dates through the real Import button: a preview with warnings, no page error
+    const A = await dev("Alice", TOKEN_A);
+    const file = `[{"uuid":"aa000000-0000-4000-8000-000000000001","description":"Proto keys","status":"pending","entry":"20261101T100000Z","constructor":"c","__proto__":{"x":1},"toString":"t","priority":"constructor","due":"2026-99-99","project":"Ops"}]`;
+    const r = await twImport(A, file);
+    ok(!r.plan.error && /Keys that can't be stored were skipped: (constructor, __proto__|__proto__, constructor)/.test(r.preview) && /not real dates/.test(r.preview), "the preview lists the skipped keys and the impossible date: " + r.preview.replace(/\s+/g, " ").slice(0, 200));
+    const t = await A.ev(() => { const t = Object.values(S.tasks).find(x => x.title === "Proto keys"); return t && { due: t.due || null, priority: t.priority, raw: t.ext.raw.task.due }; });
+    ok(t && t.due === null && t.priority === 0 && t.raw === "2026-99-99", "imported with no rolled-over date and no function priority: " + JSON.stringify(t));
+    // an importer that throws: the preview shows the error, nothing is imported, no uncaught exception
+    const e = await A.ev(async () => { const orig = TWA.toPlan; TWA.toPlan = () => { throw new TypeError("boom"); }; try { const f = new File(['[{"uuid":"u","description":"d","status":"pending"}]'], "x.json", { type: "application/json" }); await ACT["io-import-taskwarrior"]({ dataset: {}, files: [f], value: "" }); return { err: IOXUI.pending && IOXUI.pending.plan.error, shown: !!document.querySelector(".modal .io-err") }; } finally { TWA.toPlan = orig; closeModal(); } });
+    ok(e.shown && /could not be read: boom/.test(e.err || ""), "a failing importer is an error in the preview: " + JSON.stringify(e));
+  });
+
   await browser.close();
   console.log(`${n} checks, ${fails.length} failed`);
   if (fails.length) { console.log(fails.join("\n")); process.exitCode = 1; }

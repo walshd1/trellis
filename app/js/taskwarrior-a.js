@@ -38,13 +38,16 @@ const TWA = (() => {
     const hex = [0, 1, 2, 3].map(i => fnv(String(id), i * 0x9e3779b1).toString(16).padStart(8, "0")).join("");
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${"89ab"[parseInt(hex[16], 16) & 3]}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
   }
+  /** Whether y-mo-d (and h:mi:s) name a real moment: an impossible date ("2026-99-99", "2026-02-30") is refused, never
+      rolled over into another date. */
+  const realDate = (y, mo, d, h = 0, mi = 0, s = 0) => mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(Date.UTC(y, mo, 0)).getUTCDate() && h >= 0 && h <= 23 && mi >= 0 && mi <= 59 && s >= 0 && s <= 59;
   function parseDate(s) {
     if (s == null || s === "") return null;
-    if (typeof s === "number") return s < 1e11 ? s * 1000 : s;
+    if (typeof s === "number") { const ms = s < 1e11 ? s * 1000 : s; return Number.isFinite(ms) && !isNaN(new Date(ms).getTime()) ? ms : null; }
     const v = String(s).trim(); let m;
-    if ((m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/i.exec(v))) return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
-    if ((m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})$/i.exec(v))) { const off = m[3].toUpperCase() === "Z" ? "Z" : m[3].replace(/^([+-]\d{2})(\d{2})$/, "$1:$2"); const t = Date.parse(`${m[1]}T${m[2]}${off}`); return isFinite(t) ? t : null; }
-    if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v))) return new Date(+m[1], +m[2] - 1, +m[3]).getTime();
+    if ((m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/i.exec(v))) return realDate(+m[1], +m[2], +m[3], +m[4], +m[5], +m[6]) ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+    if ((m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})$/i.exec(v))) { const off = m[3].toUpperCase() === "Z" ? "Z" : m[3].replace(/^([+-]\d{2})(\d{2})$/, "$1:$2"); const [y, mo, d] = m[1].split("-").map(Number), [h, mi, sec] = m[2].split(":").map(x => Math.floor(+x)); if (!realDate(y, mo, d, h, mi, sec || 0)) return null; const t = Date.parse(`${m[1]}T${m[2]}${off}`); return isFinite(t) ? t : null; }
+    if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v))) return realDate(+m[1], +m[2], +m[3]) ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null;
     return null;
   }
   function readExport(text) {
@@ -65,7 +68,7 @@ const TWA = (() => {
     const named = { daily: ["day", 1], day: ["day", 1], hourly: ["hour", 1], weekly: ["week", 1], week: ["week", 1], biweekly: ["week", 2], fortnight: ["week", 2], fortnightly: ["week", 2],
       monthly: ["month", 1], month: ["month", 1], quarterly: ["month", 3], semiannual: ["month", 6], semiannually: ["month", 6], annual: ["year", 1], annually: ["year", 1], yearly: ["year", 1], year: ["year", 1],
       biannual: ["year", 2], biannually: ["year", 2], biyearly: ["year", 2] };
-    if (named[v]) return R(named[v][0], named[v][1]);
+    if (Object.hasOwn(named, v)) return R(named[v][0], named[v][1]); // own keys only ("constructor" is no repeat: red team R11-06)
     if (v === "weekdays") return R("week", 1, { byDay: [1, 2, 3, 4, 5] });
     const m = /^(\d+)\s*([a-z]+)$/.exec(v); if (!m) return null;
     const n = +m[1] || 1, u = m[2];
@@ -98,23 +101,36 @@ const TWA = (() => {
   const clean = r => { const o = Object.assign({}, r); delete o.urgency; delete o.id; return o; };
   const L = (o, k, fb, v) => (o && o.t ? o.t(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
 
+  /* Robustness (red team R11-06, Taskwarrior round-2 re-audit): keys that name Object.prototype's own machinery
+     ("__proto__", "constructor", "prototype") are dropped from every record (as the sync server and backup restore do) and
+     listed in the preview; lookup tables keyed by the file are prototype-free; a file that still can't be planned is
+     an error in the preview, never an exception. ext.raw (every original record, kept for re-import and export) is capped
+     at RAW_MAX bytes of JSON per task: past it only the standard Taskwarrior fields are kept (uuid alone if even those are
+     too big), marked truncated, and the preview says how many. */
+  const RAW_MAX = 32 * 1024;
+  const UNSAFE = k => k === "__proto__" || k === "constructor" || k === "prototype";
   function toPlan(input, opts = {}) {
-    const recs = readExport(input);
+    try { return planOf(input, opts); } catch (e) { return { error: L(opts, "badFile", "This file could not be read as a Taskwarrior export: {msg}", { msg: String((e && e.message) || e).slice(0, 200) }) }; }
+  }
+  function planOf(input, opts) {
+    let recs = readExport(input);
     if (recs.error) return recs;
+    const dropped = new Set();
+    recs = recs.map(r => (r && typeof r === "object" ? JSON.parse(JSON.stringify(r), (k, v) => { if (UNSAFE(k)) { dropped.add(k); return undefined; } return v; }) : r));
     if (!isTw(recs)) return { error: L(opts, "notTw", "This is not a Taskwarrior export (no uuid / description fields).") };
-    const plan = { source: "taskwarrior", src: "Taskwarrior", areas: [], projects: [], tasks: [], warnings: [], counts: {}, twMeta: {}, twFields: [], twUuidKey: {},
+    const plan = { source: "taskwarrior", src: "Taskwarrior", areas: [], projects: [], tasks: [], warnings: [], counts: {}, twMeta: Object.create(null), twFields: [], twUuidKey: Object.create(null),
       mapping: [["description", "Title"], ["project a.b.c", "Nested projects"], ["tags", "Tags"], ["priority H / M / L", "Priority high / medium / low"], ["due · scheduled · wait · until", "Due · planned · start · expires"],
         ["entry · modified · end", "Created · updated · completed"], ["status", "Next · done · Trash · Someday"], ["depends", "Blocked by"], ["annotations", "Comments"], ["recur · mask · imask · parent", "One repeating task per series"], ["UDAs", "Project properties"], ["uuid and unknown keys", "Kept for re-import and export"]] };
     let n = 0;
-    const projKey = {}; // "a.b" → key
+    const projKey = Object.create(null); // "a.b" → key (lookup tables keyed by the file are prototype-free: red team R11-06)
     const projFor = path => {
       if (!path) return null; const parts = String(path).split(".").filter(Boolean); let parent = null, acc = "";
       parts.forEach(name => { acc = acc ? acc + "." + name : name; if (!projKey[acc]) { const key = `p${++n}`; plan.projects.push({ key, name, sections: [], status: "active", parentKey: parent }); projKey[acc] = key; } parent = projKey[acc]; });
       return parent;
     };
-    const byUuid = {}; recs.forEach(r => { byUuid[r.uuid] = r; });
+    const byUuid = Object.create(null); recs.forEach(r => { byUuid[r.uuid] = r; });
     const templates = recs.filter(r => r.status === "recurring" && !r.parent);
-    const childrenOf = {}; recs.forEach(r => { if (r.parent && byUuid[r.parent]) (childrenOf[r.parent] = childrenOf[r.parent] || []).push(r); });
+    const childrenOf = Object.create(null); recs.forEach(r => { if (r.parent && byUuid[r.parent]) (childrenOf[r.parent] = childrenOf[r.parent] || []).push(r); });
     const folded = new Set(); const series = [];
     templates.forEach(tp => {
       const kids = childrenOf[tp.uuid] || [];
@@ -123,11 +139,13 @@ const TWA = (() => {
       folded.add(tp.uuid); kids.forEach(k => folded.add(k.uuid));
       series.push({ tp, head, rest: kids.filter(k => k !== head) });
     });
-    const uda = {}; // name → {values: []}
-    let deleted = 0, notes = 0, depCount = 0;
+    const uda = Object.create(null); // name → {values: []}
+    let deleted = 0, notes = 0, depCount = 0, badDates = 0, bigRaw = 0;
+    const DATE_KEYS = ["due", "scheduled", "wait", "until", "entry", "modified", "end"];
+    const slim = x => { if (!x || typeof x !== "object") return x; const o = {}; Object.keys(x).forEach(k => { if (KNOWN.has(k)) o[k] = x[k]; }); return o; };
     const mk = (r, extra) => {
       const key = `t${++n}`;
-      const t = { key, title: String(r.description || "").replace(/\s+/g, " ").trim() || "(untitled)", notes: "", status: "next", tags: [], contexts: [], steps: [], reminders: [], links: [], priority: PRIO[r.priority] || 0 };
+      const t = { key, title: String(r.description || "").replace(/\s+/g, " ").trim() || "(untitled)", notes: "", status: "next", tags: [], contexts: [], steps: [], reminders: [], links: [], priority: (typeof r.priority === "string" && Object.hasOwn(PRIO, r.priority) ? PRIO[r.priority] : 0) };
       t.projectKey = projFor(r.project);
       t.tags = [...new Set((Array.isArray(r.tags) ? r.tags : typeof r.tags === "string" ? r.tags.split(",") : []).map(x => String(x).trim().toLowerCase()).filter(Boolean))];
       const d = k => { const ms = parseDate(r[k]); return ms == null ? null : local(ms); };
@@ -141,8 +159,14 @@ const TWA = (() => {
       if (r.status === "deleted") { t.deletedAt = parseDate(r.end) || mo || Date.now(); deleted++; }
       const ann = Array.isArray(r.annotations) ? r.annotations : [];
       if (ann.length) { t.comments = ann.map((a, i) => ({ id: `${key}-c${i + 1}`, text: String((a && a.description) || "").trim(), at: parseDate(a && a.entry) || t.createdAt || Date.now() })).filter(c => c.text); notes += t.comments.length; }
-      const u = {}; Object.keys(r).forEach(k => { if (!KNOWN.has(k) && r[k] != null && r[k] !== "") { u[k] = r[k]; (uda[k] = uda[k] || { values: [] }).values.push(r[k]); } });
+      const u = Object.create(null); Object.keys(r).forEach(k => { if (!KNOWN.has(k) && r[k] != null && r[k] !== "") { u[k] = r[k]; (uda[k] = uda[k] || { values: [] }).values.push(r[k]); } });
+      DATE_KEYS.forEach(k => { if (r[k] != null && r[k] !== "" && parseDate(r[k]) == null) badDates++; }); // left empty; the value stays in ext.raw
       t.ext = { system: "taskwarrior", id: (extra && extra.series ? extra.series.tp.uuid : r.uuid), raw: Object.assign({ task: clean(r) }, extra && extra.raw) };
+      if (JSON.stringify(t.ext.raw).length > RAW_MAX) {
+        const raw = t.ext.raw; bigRaw++;
+        t.ext.raw = { task: slim(raw.task), template: slim(raw.template), head: raw.head, truncated: true };
+        if (JSON.stringify(t.ext.raw).length > RAW_MAX) t.ext.raw = { task: raw.task ? { uuid: raw.task.uuid } : null, template: raw.template ? { uuid: raw.template.uuid } : undefined, head: raw.head, truncated: true };
+      }
       plan.tasks.push(t);
       plan.twMeta[key] = { depends: [], uda: u };
       return t;
@@ -177,6 +201,9 @@ const TWA = (() => {
     if (notes) plan.warnings.push(L(opts, "wAnn", "Annotations (they become comments): {count}", { count: notes }));
     if (plan.twFields.length) plan.warnings.push(L(opts, "wUda", "UDAs become project properties: {names}", { names: plan.twFields.map(f => f.name).join(", ") }));
     if (deleted) plan.warnings.push(L(opts, "wDel", "Deleted tasks (they go to the Trash): {count}", { count: deleted }));
+    if (badDates) plan.warnings.push(L(opts, "wBadDate", "Dates that are not real dates (left empty; the original value is kept for export): {count}", { count: badDates }));
+    if (bigRaw) plan.warnings.push(L(opts, "wRaw", "Records over {kb} KB (only their standard fields are kept for export): {count}", { count: bigRaw, kb: RAW_MAX / 1024 }));
+    if (dropped.size) plan.warnings.push(L(opts, "wKeys", "Keys that can't be stored were skipped: {names}", { names: [...dropped].join(", ") }));
     if (hooks.afterApply) plan.afterApply = hooks.afterApply(plan); // the app links dependencies and properties once the tasks exist
     return plan;
   }
@@ -420,7 +447,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   /* ---------- import plan extras: dependencies and properties after the tasks exist (js/io-extra.js applyPlan) ---------- */
   function afterApply(plan) {
     return (rec, keyToId) => {
-      const extIdx = {}; Object.values(S.tasks).forEach(t => { if (live(t) && t.ext && t.ext.system === "taskwarrior") { extIdx[t.ext.id] = t.id; const r = t.ext.raw || {}; [r.task, r.template].concat(r.history || []).forEach(x => { if (x && x.uuid) extIdx[x.uuid] = t.id; }); } });
+      const extIdx = Object.create(null); Object.values(S.tasks).forEach(t => { if (live(t) && t.ext && t.ext.system === "taskwarrior") { extIdx[t.ext.id] = t.id; const r = t.ext.raw || {}; [r.task, r.template].concat(r.history || []).forEach(x => { if (x && x.uuid) extIdx[x.uuid] = t.id; }); } });
       const idOfUuid = u => keyToId[plan.twUuidKey[u]] || extIdx[u] || null;
       Object.keys(plan.twMeta).forEach(key => {
         const id = keyToId[key]; const t = S.tasks[id]; if (!t) return; const m = plan.twMeta[key];

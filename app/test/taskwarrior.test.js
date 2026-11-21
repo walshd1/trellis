@@ -175,7 +175,7 @@ test("TWA-09 quick add takes the unambiguous words on their own and the rest aft
     assert.deepStrictEqual(fence.ext.id, "a1b2c3d4-0000-4000-8000-000000000001");
     assert.strictEqual(fence.ext.raw.task.estimate, "large"); assert.ok(!("urgency" in fence.ext.raw.task));
     assert.deepStrictEqual(p.twMeta[fence.key].depends, ["b2c3d4e5-0000-4000-8000-000000000002"]);
-    assert.deepStrictEqual(p.twMeta[fence.key].uda, { estimate: "large" });
+    assert.deepStrictEqual({ ...p.twMeta[fence.key].uda }, { estimate: "large" }); // a prototype-free table (red team R11-06)
     assert.deepStrictEqual(p.twFields, [{ name: "estimate", type: "select", options: ["large"] }]);
     assert.strictEqual(by("Buy paint").start, loc(Date.UTC(2026, 10, 20)), "wait → start");
     const taxes = by("File taxes"); assert.strictEqual(taxes.status, "done"); assert.strictEqual(taxes.completedAt, Date.UTC(2026, 3, 1, 9));

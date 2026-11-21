@@ -791,7 +791,12 @@ if (typeof module !== "undefined") module.exports = IOX;
     const vault = common || (files[0] && files[0].zip ? files[0].zip.replace(/\.zip$/i, "") : "Vault");
     return { vault, files: files.map(f => Object.assign({}, f, { path: common ? f.path.slice(common.length + 1) : f.path })) };
   }
+  /** Any importer's plan for the files; a file an importer chokes on is an error in the preview, never an uncaught
+      exception (red team R11-06). */
   function parseKind(kind, files, opts) {
+    try { return parseKindNow(kind, files, opts); } catch (e) { console.error(e); return { error: IT("parseFail", "This file could not be read: {msg}", { msg: String((e && e.message) || e).slice(0, 200) }) }; }
+  }
+  function parseKindNow(kind, files, opts) {
     const now = new Date(); const o = Object.assign({ now }, opts || {});
     if (!files.length) return { error: IT("noFiles", "No readable files were found.") };
     if (kind === "obsidian") { const v = vaultOf(files); return IOX.obsidian(v.files, Object.assign({ vault: v.vault }, o)); }
