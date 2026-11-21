@@ -312,6 +312,9 @@ function createTask(fields, opts = {}) {
   const t = Object.assign(blankTask(), fields);
   t.activity = [{ at: Date.now(), field: "created", from: null, to: null, by: opts.by || "you" }];
   Engine.applyEditRules(null, t, !!fields.status && !opts.implicitStatus);
+  // A task created already done (quick add /done, Taskwarrior "log", imports) gets a completion time unless the caller
+  // passed completedAt: null on purpose (checklist items turned into tasks keep "no invented date").
+  if (isDoneStatus(t) && !t.completedAt && !t.cancelled && !("completedAt" in fields && fields.completedAt === null)) { t.completedAt = Date.now(); if (t.status === "done") logCompletion(1); }
   placeInBuckets(t, "new");
   const p = S.projects[t.projectId];
   if (p) { p.nextNum = (p.nextNum || 1); t.num = p.nextNum; p.nextNum++; saveProject(p); }
