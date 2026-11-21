@@ -890,10 +890,8 @@ If every claim above is confirmed: Present 197, Partial 4 (rows 19, 170, 194, 20
 N/A 2 → coverage 197 ÷ 203 = 97.0%, 98.0% including partial.
 
 ## Round-2 bug 11: large imports
-
 The audit's file: 5,000 Taskwarrior records, each depending on the one before, one annotation each, a UDA (`size`) and
 20 projects. Measured in headless Chromium on the same 4-core container, before (commit 0d7ee76) and after.
-
 | | Before | After |
 |---|---|---|
 | Import through the dialog, click to result | 18.4 s, one 16.6 s block | 2.5–3.0 s, about 55 slices, longest block 64–91 ms |
@@ -901,12 +899,10 @@ The audit's file: 5,000 Taskwarrior records, each depending on the one before, o
 | Re-import of the same file (probe `reapply`) | 8.6 s | 2.3 s; through the dialog 4.3–4.9 s in slices, longest block about 200 ms |
 | Undo of the import | the tab ran out of memory in the probe harness (over 10 s) | 0.2 s of work; 0.5–0.8 s in slices, longest block 64 ms |
 | Undo-journal entry | 5,033 full records, too big to store (dropped by the size cap) | one action "Imported 5000 tasks from Taskwarrior", 5,021 compact steps, 366 KB, stored |
-
 Where the time went, from a CPU profile of the old apply: every write ran the whole listener chain on its own
 (per-field CRDT clocks and digests, the sync op log diff, the undo journal's clone and diff, storage), and each task
 was written about six times (created, its project's task counter, both sides of each dependency, its UDA project, the
 import stamp). Parsing (`TWA.toPlan`) took 40–80 ms and matching (`extIndex` / `matchFor`) was already indexed.
-
 What changed:
 - `Store.batch(fn, {coalesce: true})` (js/store.js, ST-23): the puts of one record inside the batch are delivered as one
   op (the record at the end, the first put's `prev`, every changed field), and a purge drops the record's queued put.
@@ -927,15 +923,295 @@ What changed:
   and the tombstones of one task's purges are written to the device meta once (8 s for 5,000 before).
 - js/mindwtr-gaps.js: the "Before import" recovery snapshot of a library too big for localStorage stays in memory
   without retrying the write (250–410 ms → 140–170 ms on 5,000 tasks).
-
 Unchanged by design: matching is limited to the open workspace, a space record goes through roleGuard, a task trashed in
 Trellis stays trashed, lookups are prototype-safe and impossible dates are refused (r11.smoke 39/39, TWBIG-03).
-
 Tests: test/taskwarrior-big.smoke.js TWBIG-01…04 (TWBIG-04: an error half-way is rolled back; longest block under 1 s and total under 20 s as CI limits, set by
 `BIG_MAX_BLOCK_MS` / `BIG_MAX_TOTAL_MS`; the old code fails TWBIG-01 with a 16.6 s block), test/store.test.js ST-23.
 Probe re-run (run2.js on mirrors of both trees): 179 / 183 before and after. I2-huge passes on both (its limit is 60 s).
 J2-journal-persists-after-big-import fails on both: it reads the device-wide journal key `trellis-twb-undo-v1`, which
 red team R11-05 replaced with one key per workspace (`trellis-twb-undo-v2:<workspace>`); TWBIG-01 checks that key.
-
 Left: the "Before import" snapshot is still one block of about 150 ms on a 5,000-task library (a JSON copy of all of it),
 and re-importing 5,000 tasks takes 4–5 s (a slower update path through the same slices).
+## Round-3 audit
+# Full benchmark: Trellis vs Taskwarrior (round 3)
+- **Scope:** the same 205 rows as rounds 1 and 2: Taskwarrior 3.x, taskwarrior-tui, Timewarrior, the TaskChampion sync server and Bugwarrior. Only behaviour is compared. The basis is the man pages fetched in round 1 (`../src/`). No external traffic.
+- **Date:** 2026-11-21.
+- **Trellis commit:** `0d7ee76` ("Tested: Taskwarrior round-2 follow-up + red team R11 fixes").
+- **Tested copy:** a detached worktree at `r3/tree` with node_modules symlinked. Nothing in /home/user/trellis was changed, and the worktree was removed afterwards.
+- **Previous report:** `../r2/FULL-TASKWARRIOR.md` (commit `e6da6cd`, 89.7% / 93.6%).
+- **Claims checked:** docs/benchmarks/FULL-TASKWARRIOR.md "Round-2 fixes", app/CONTRACT.md "Taskwarrior round-2 follow-up", and docs/SECURITY-MODEL.md R11-01…07. All of these were treated as claims to verify.
+## How the tests ran
+| Probe file | What it covers | Result |
+| `run3.js` + `run3-extra.js` | Round 2's 183 probes, with three corrections (see below) | 182 / 183 pass. The one failure is R-limit-ahead: occurrences ahead is off by default, as in round 2. |
+| `run3-new.js` | 54 new probes: round-2 additions and R11 fixes | 38 pass, 16 fail. Every failure is a bug below or a probe defect noted below. |
+| `run3-recheck.js`, `run3-recheck2.js`, `run3-recheck3.js`, `run3-recheck4.js` | Narrower repros of each failure, and corrected versions of my own defective probes | 4 / 10 and 5 / 13 pass; recheck3 and recheck4 are print-only |
+| `server-probe.js` (round 2) | Server before-write hook | 4 / 4 pass |
+| `server-probe3.js` | Hook batching (R11-04), against the real server through `test/helpers.js` startApp | 2 / 4 pass |
+| Builders' tests, re-run on the copy | `node --test` of taskwarrior-r2, r11, taskwarrior, twb and urgency; `taskwarrior-r2.smoke.js`; `r11.smoke.js`; server `redteam-r11.test.js` and `before-hook.test.js` | All pass: 31 TW2S checks, 39 R11F checks, 0 failures anywhere |
+- **Setup of every browser section:** Playwright Chromium on file://, en-US, 1280×860, clock pinned to Monday 2026-11-16 10:00.
+- **Table check:** `python3 gen3.py` rebuilds `tables3.md`. It stops if a row marks one of my tests ✓ when it failed, or ✗ when it passed. Builders' test ids (TW2S-, R11F-) are cited only as extra evidence and are not checked.
+### Probe corrections
+These were defects in my own probes, not in Trellis.
+- **F2-not-paren-vk:** fixed. The Garden task sits in a sub-project of TWHome, and `project = X` includes sub-projects, so `!(project = TWHome)` must leave it out. The expected result is now `cd`, which matches F-not-paren. The builders were right.
+- **U2-priority-map:** now expects the intended table: priorities 5..1 score `[6, 6, 6, 3.9, 1.8]`. The builders were right.
+- **J2-journal-persists-after-big-import:** read the old `trellis-twb-undo-v1` key, which R11-05 deliberately removes. It now reads `trellis-twb-undo-v2:<workspace>` and passes.
+- **Defects in my own round-3 probes (not counted):**
+  - N3 named a date property `review`, which the built-in attribute `review` shadows, as documented. It was redone as R1-date-prop-mods, which passes.
+  - N4-active-page truncated the page text before the "Email" entry.
+  - N1-xor-chain mixed `#tag` with the field dialect, which is refused with an error.
+  - N2's first Ctrl+A attempt did not put the list in selection mode. It was redone as R2.
+## Score
+| Status | Round 2 | Round 3 |
+| Present | 182 | **196** |
+| Partial | 16 | **5** |
+| Missing | 3 | **0** |
+| Different by design | 2 | 2 |
+| N/A (command line only) | 2 | 2 |
+| **Total rows** | 205 | 205 |
+| Denominator (all − N/A) | 203 | 203 |
+| **Coverage** (Present ÷ denominator) | 182 ÷ 203 = 89.7% | 196 ÷ 203 = **96.6%** |
+| **Coverage incl. partial** (partial = ½) | (182 + 8) ÷ 203 = 93.6% | (196 + 2.5) ÷ 203 = **97.8%** |
+The builders predicted 197 / 4, which is 97.0% / 98.0%. I differ on three rows:
+- **Row 47 stays Partial.** task(1) defines `=` as approximate: a string matches when it starts with the value, and dates match on the same day. Trellis's `=` is a case-insensitive exact match instead.
+- **Row 106 stays Partial.** Bulk confirmation can be bypassed (new bug 2).
+- **Row 170 moves up to Present.** The red-team R11-03 fix holds. The builders still counted it as Partial because another wave owned the fix.
+The remaining Partial rows are 19, 47, 106, 194 and 203.
+## Per-row changes since round 2
+**Partial → Present (11 rows):**
+- 42 modifiers on any attribute
+- 45 negating a group
+- 53 limit:
+- 65 +TEMPLATE / +INSTANCE
+- 67 +ORPHAN
+- 134 active report
+- 144 stats
+- 145 udas report
+- 151 report ignores the context
+- 170 re-import by uuid
+- 200 intervals with exact start and end
+**Missing → Present (3 rows):** 46 xor, 68 adding a virtual tag is an error, 201 tracking without a task.
+**Rows that moved but have a bug or a caveat:**
+- 46: new bug 4.
+- 53: new bug 1.
+- 67: new bug 9.
+- 68: new bug 8.
+- 201: new bug 7.
+**Present rows re-verified, some carrying new bugs:**
+- 9, 54 (several timers)
+- 29 (property modifiers; new bug 3)
+- 44 (NOT +VIRTUAL)
+- 95 and 121 (one priority table; note under bug 10)
+- 115 (undo per workspace)
+- 157 (theme switch)
+- 165 (hook batching; new bugs 5 and 6)
+- 168 (impossible dates refused)
+Nothing went down. The full table with evidence for every row is in `tables3.md`.
+## Group breakdown
+Generated by gen3.py. Rows that are Different by design or N/A are not in the Present / Partial / Missing counts: Attributes has row 14, Sync has row 180, Commands has rows 122–123.
+| Group | Rows | R2 Present / Partial / Missing | R3 Present / Partial / Missing | R2 cov. | R3 cov. | R2 incl. partial | R3 incl. partial |
+|---|---|---|---|---|---|---|---|
+| Attributes | 19 | 17 / 1 / 0 | 17 / 1 / 0 | 89% | 89% | 92% | 92% |
+| UDAs | 12 | 12 / 0 / 0 | 12 / 0 / 0 | 100% | 100% | 100% | 100% |
+| Filters | 22 | 17 / 4 / 1 | 21 / 1 / 0 | 77% | 95% | 86% | 98% |
+| Virtual tags | 15 | 12 / 2 / 1 | 15 / 0 / 0 | 80% | 100% | 87% | 100% |
+| Dates | 14 | 14 / 0 / 0 | 14 / 0 / 0 | 100% | 100% | 100% | 100% |
+| Recurrence | 10 | 10 / 0 / 0 | 10 / 0 / 0 | 100% | 100% | 100% | 100% |
+| Urgency | 10 | 10 / 0 / 0 | 10 / 0 / 0 | 100% | 100% | 100% | 100% |
+| Commands | 23 | 20 / 1 / 0 | 20 / 1 / 0 | 95% | 95% | 98% | 98% |
+| Reports | 20 | 17 / 3 / 0 | 20 / 0 / 0 | 85% | 100% | 92% | 100% |
+| Custom reports | 8 | 7 / 1 / 0 | 8 / 0 / 0 | 88% | 100% | 94% | 100% |
+| Colours | 7 | 7 / 0 / 0 | 7 / 0 / 0 | 100% | 100% | 100% | 100% |
+| Hooks | 6 | 6 / 0 / 0 | 6 / 0 / 0 | 100% | 100% | 100% | 100% |
+| Import / export | 6 | 5 / 1 / 0 | 6 / 0 / 0 | 83% | 100% | 92% | 100% |
+| Sync | 8 | 7 / 0 / 0 | 7 / 0 / 0 | 88% | 88% | 88% | 88% |
+| Data management | 3 | 3 / 0 / 0 | 3 / 0 / 0 | 100% | 100% | 100% | 100% |
+| taskwarrior-tui | 12 | 11 / 1 / 0 | 11 / 1 / 0 | 92% | 92% | 96% | 96% |
+| Timewarrior | 6 | 4 / 1 / 1 | 6 / 0 / 0 | 67% | 100% | 75% | 100% |
+| Bugwarrior | 4 | 3 / 1 / 0 | 3 / 1 / 0 | 75% | 75% | 88% | 88% |
+## Round-2 bugs and red-team R11 items: verification
+| Item | Verdict | Evidence |
+| Bug 1: the server hook saw only 50 changes | **Fixed.** Changes go out in batches of 50, and a rejection in batch 3 refuses the whole write. New limits come with it: bugs 5 and 6. | SRV-hook-bulk-60 ✓; SRV3-batches-all-seen ✓ (50 + 50 + 20) |
+| Bug 2: priority H read two ways | **Fixed.** One table in lib/tw-prio.js. Import H → 3; urgency scores 5/4/3/2/1 as 6/6/6/3.9/1.8; export folds 4 and 5 into H. | U2-priority-map ✓ (corrected), I2-mapping ✓ |
+| Bug 3: a `priority:H` context hid its own tasks | **Fixed.** The context and its write defaults now agree. `+work priority:H` and `+work project:Job` contexts show what they create. | C2-implied-priority ✓, S-contexts ✓ |
+| Bug 4: `NOT +VIRTUAL` | **Fixed.** `NOT +OVERDUE`, `NOT +BLOCKED`, `NOT +UDA`, and NOT / `!` in the field dialect all work. | F2-not-basic ✓, M2-not-virtual-tag ✓, F2-not-vikunja ✓ |
+| Bug 5: modifiers on properties | **Fixed** for single terms: select order, dates, numbers, case-insensitive names and values. Combining terms with a space is broken (new bug 3). | M2-uda-modifiers ✓, R1-date-prop-mods ✓ |
+| Bug 6: prototype keys (R11-06) | **Fixed.** UDAs named constructor / toString / `__proto__`, a project `constructor.toString`, a tag `__proto__`, a uuid `__proto__`, recur `constructor` and priority `constructor` all import without an exception, and Object.prototype is not polluted. | I2-proto-keys ✓, N9-proto-names ✓ |
+| Bug 7: colour tints stale after a theme switch | **Fixed.** 8.89:1 contrast right after the switch, without a re-render. | K2-theme-switch-stale ✓, TW2S-04 |
+| Bug 8: re-import re-created deleted and trashed tasks (R11-03) | **Fixed.** A deleted record imported three times leaves one trashed task. A task trashed in Trellis is not revived. | I2-reimport-deleted ✓, I2-reimport-trashed ✓ |
+| Bug 9: impossible dates rolled over | **Fixed.** 2026-99-99, 2026-02-30 (both forms), hour 25 and 2027-02-29 are all refused. 2028-02-29 is kept. A warning is shown and the original value is kept in ext.raw. | I2-bad-values ✓, N9-impossible-dates ✓ |
+| Bug 10: +OVERDUE in quick add | **Fixed, with a hole.** Trellis mode `+OVERDUE` is refused with a warning chip. `#OVERDUE` is dropped silently in every mode. In the default (Mindwtr) mode, `+OVERDUE` creates a project named OVERDUE (new bug 8). | QA2-virtual-tag-add ✓, R3-vt-hash-warns ✗, run3-recheck4.log |
+| Bug 11: large imports block the page | **Still open** (being fixed separately). 5,000 records: plan 117 ms, apply **15.7 s**, re-import **8.6 s**, all on the main thread. The result is correct. The 5,030-operation import entry is still too big to persist in the undo journal. | I2-huge ✓ (correctness only) |
+| R11-05: undo journal per workspace | **Holds.** Undo in workspace B never touches A's edit; back in A, it undoes A's own. | N7-undo-per-workspace ✓, R11F-05 |
+| R11-02: deterministic occurrence ids | **Holds** for the id itself (`<series>o<yyyymmdd>`). A trashed or purged middle occurrence is not re-created. The series has its own problems (new bug 11). | N8-trash-mid-not-revived ✓, N8-purge-mid-not-revived ✓ |
+| R11-01: plug-in hook permissions | **Not independently probed.** Only the builders' R11F-01 checks support it; I re-ran them and they pass. | — |
+| R11-04: API-token PUT /v1/data, delta pushes and MCP put_data run the hook | **Not independently probed.** I only probed the service.mutate path. The builders' redteam-r11 tests pass. | — |
+| R11-07: iterative urgency inheritance; history 400-period cap | **Not probed.** The builders' tests pass. | — |
+### Round-2 additions: claims that held only in part
+- **"Space-separated Taskwarrior terms (`+work priority:H`) are AND."** This holds only inside contexts, because `js/tw-context.js:25` rewrites `+tag` to `#tag` first. In the search box and in saved filters, `+work` means the project "work" (Mindwtr search syntax). So `+work priority:H`, `+work project:Job` and even `+work` alone silently return nothing there (S-+work… ✗). `#work priority:H` works.
+- **Row 47, `=` approximate vs `==` exact.** `==` and `!==` are exact and work. `=` is not the approximate match task(1) documents (N1-eq-approx-prefix ✗, N1-eq-date-same-day ✗).
+- **Row 106, "every bulk change asks first."** The bulk-bar selects and Done ask. The right-click menu and the Archive button do not (new bug 2).
+- **Row 68.** See bug 10 above and new bug 8.
+## New bugs (round 3)
+1. **`limit:N` only hides rows: Ctrl+A selects the hidden rows and a bulk change hits them. Severity: medium (it changes data the user cannot see).**
+   - Repro (R2-ctrl-a-selects-hidden, R2-bulk-done-hits-hidden):
+     1. Create 6 tasks tagged lim.
+     2. Make a saved filter `#lim limit:2`. It shows 2 rows and "Show more".
+     3. Pick one row, press Ctrl+A, then press Done in the bulk bar.
+     4. Result: 6 tasks are selected and **6 are completed**.
+   - j / k also walks the keyboard cursor onto the hidden rows (N2-limit-jk-into-hidden ✗).
+   - Code:
+     - `app/js/tw-r2.js:116-127` (limitRows) applies `display:none` after rendering.
+     - `app/js/ui-interact.js:439` (visibleIds) reads every row in the DOM.
+     - `app/js/ui-interact.js:468` is the Ctrl+A handler that uses it.
+   - Fix: apply the limit to the list before rendering. Failing that, make visibleIds, j/k and Ctrl+A skip hidden rows.
+2. **Bulk confirmation is bypassed by the right-click menu and the Archive button. Severity: medium-low.**
+   - Repro (N6-context-menu-bypasses, N6-archive-button-bypasses):
+     1. Set Settings → Bulk changes to 3.
+     2. Select 5 tasks.
+     3. Right-click one → Priority → High: all 5 change, with no prompt.
+     4. Or press the bulk-bar Archive button: all 5 are archived, with no prompt.
+     - `app/js/tw-r2.js:157-171` only intercepts `change` events in #bulkbar and the `bulk-done` click.
+     - `app/js/ui-interact.js:268` (`CM.ids` = the selection) and `app/js/plane-views.js:375/392` (`plv-b-archive`) run outside it.
+   - Fix: call `TW2.confirmBulk` from `runMenu` when `CM.ids.length > 1`, and from every bulk action, instead of filtering DOM events.
+3. **Two property terms joined by a space match nothing, silently. Severity: low-medium.**
+   - These all return 0 tasks with no error: `size.is:large points.over:5`, `size:large points > 5`, `size.is:large +work` (R1-prop-terms-space-and ✗).
+   - The same terms joined with `&`, `&&`, `OR` or `||` work.
+   - Code: `app/js/tw-urgency.js:79`. With nothing else left in the query, the placeholders become `labels in twbq0z labels in twbq1z`, a single malformed condition.
+   - Related, and pre-existing: lowercase `or` / `and` are not operators (`size.is:large or size.is:medium` → 0), although lowercase `xor` is.
+   - Fix: join the placeholders with `&&` when they are separated only by spaces, and report leftovers as an error.
+4. **A plain search containing the word "xor" is silently inverted. Severity: low.**
+   - Repro (N1-xor-plain-words ✗): search `cipher xor` → every task **except** "XOR cipher notes". Search `xor cipher` → every task.
+   - Code: `app/js/parse.js:2195` turns any bare `xor` into an operator, and an empty operand counts as "true".
+   - Fix: an operator with an empty side should be an error, as "OR needs a condition on both sides" already is in the word dialect.
+5. **With a before-write hook set, any server write with more than 500 changes is refused (413). That includes task-source pulls. Severity: low-medium.**
+   - Repro (SRV3-over-500-refused): one service.mutate creating 501 tasks → 413, nothing stored, and the hook is never called.
+   - Effect: a first pull from a tracker with more than 500 open items can never complete while a hook is set. That pull runs as one write in `server/src/integrations.js:244`.
+   - This is documented in server/README.md, but it is a hard failure for rows 202–205.
+   - Code: `server/src/w10-int.js:43`, `:352`.
+   - Fix: let source pulls commit in chunks of 500 or fewer, each under its own hook check.
+6. **Hook batches time out and fail open one at a time, and one write can hold the namespace lock for about 15 s. Severity: low-medium.**
+   - Late batch (SRV3-late-batch-fails-open ✗): the hook answers the batch holding a `locked` task after 1.7 s. That batch is skipped as a timeout and **the locked task is stored**. server/README.md says "Nothing passes unchecked."
+   - Lock hold (SRV3-lock-hold ✗): with 500 changes and a hook that takes 1.4 s per batch, the write took 15.5 s. A concurrent `POST /v1/tasks` waited **15.4 s**.
+   - Code: `server/src/w10-int.js:357` (runBatch). Each batch has its own 1.5 s timer.
+   - Fix: one total budget per write (for example 1.5–3 s across all batches). When it runs out, apply one documented policy to the whole write, and fix the README sentence.
+7. **A timer running on a task that gets trashed loses its time. Severity: low.**
+   - Repro (N4-timer-on-trashed-task ✗):
+     1. Track a task alongside, then trash it.
+     2. Stop the timer after 20 minutes. The 20 minutes go to an anonymous time-log entry (note "", no task id).
+     3. Restore the task. It has 0 intervals and 0 tracked seconds.
+   - Code: `app/js/tw-r2.js:64-70` (stopTimer). It writes to `twTimeLog` without a task reference when `t.deletedAt`.
+   - Fix: write to the trashed record anyway, or keep the taskId in the log entry.
+8. **Virtual-tag names: `#OVERDUE` is dropped without a message, and the default quick-add mode makes a project from `+OVERDUE`. Severity: low.**
+   - Repro (R3-vt-hash-warns ✗, run3-recheck3.log, run3-recheck4.log):
+     - In every mode, `Paint #OVERDUE` gives no tag and no warning chip.
+     - In the default Mindwtr mode, `Paint fence +OVERDUE` shows the chip "OVERDUE (new project)" and creates the project.
+   - The refusal and its message only exist for `+NAME` in trellis mode and in the tag editors.
+   - Code: `app/js/parse.js:964` (addTag). The `#` path in the dialect parsers drops the warning.
+   - Fix: run the virtual-tag check (and its warning) for `#NAME` in every mode, and for `+NAME` when the mode reads `+` as a project.
+9. **+ORPHAN and the Properties report disagree for a deleted global property. Severity: low.**
+   - Repro (N3-orphan-after-global-deleted ✗):
+     1. Define a global select `size`.
+     2. Give it a value on a loose task B and on task A in project Shop.
+     3. Delete the property record.
+     4. `+ORPHAN` matches B but not A, and the report lists no orphans.
+   - Cause: `TWP.ensure` (`app/js/tw-props.js:48`) copied the field into every project, and nothing removes the copy. `isOrphan` (`app/js/tw-r2.js:100`) and the report's fieldsAll then treat it as a project property.
+   - Fix: remove the project copies when a global property is deleted, or keep them deliberately and show them in the report as "former global".
+10. **`priority:H` excludes Urgent (4) and Do now (5), while export and urgency count them as H. Severity: low (design inconsistency).**
+    - Repro (N10-ctx-H-hides-urgent ✗): a context `priority:H` shows "High thing" and hides "Urgent thing".
+    - The same task exports as `"priority":"H"`, so the same filter in Taskwarrior would show it.
+    - This follows the documented table (`app/lib/tw-prio.js:25`, filter H = [3, 3]), but a Taskwarrior user's H context silently loses the most urgent tasks.
+    - Fix: make H in the filter `[3, 5]` and keep `priority:urgent` for 4 alone.
+11. **Occurrences ahead: trashing the carrier ends the series, and moving it back stops the fill. Severity: low-medium.**
+    - Trashing the carrier (N8-trash-carrier-series-continues ✗): with ahead 3, trash the furthest occurrence, the one holding the rule. No open task keeps the rule, so the series silently ends with 3 plain tasks. Taskwarrior never ends a series because one instance was deleted.
+    - Moving the carrier back (R4, run3-recheck.log):
+      1. Move the carrier from the 19th back to the 18th.
+      2. Complete the 16th.
+      3. Only 3 tasks stay open (17, 18, 18 with the rule) instead of 4. The next id (`…o20261119`) is the carrier's own id, so `app/js/taskwarrior-a.js:385` stops at it.
+    - Fix: when the carrier is trashed, hand the rule to the latest open occurrence or ask the user. Skip ids that exist instead of stopping at them.
+12. **`limit:0` shows an empty list with no message and no "Show more". Severity: low.**
+    - Repro (N2-limit-zero, R2-limit-zero): `#lim limit:0` → 0 rows visible and no button.
+    - Code: `app/js/tw-r2.js:127` calls `rows[shown - 1].after(...)` with `shown = 0`, which is `rows[-1]`. The exception is swallowed by the render hook.
+    - Also, `limit:abc` and `limit:-1` silently become a text search that returns 0 rows (N1-limit-parse ✓; N1-limit-bad-is-error ✗).
+    - Fix: treat 0 as "no limit" or show an error, and report a bad limit value.
+13. **Bug 11 from round 2 (large imports block the page) is still open:** 15.7 s to apply 5,000 records and 8.6 s to re-import them, on the main thread. It is being fixed separately.
+### Checked and found sound
+- xor at the level of or, evaluated left to right. task(1) gives no precedence table, so this is acceptable.
+- `==` / `!==` are case-sensitive, and `==` takes the project without its sub-projects.
+- Several timers:
+  - A duplicate timer on the same task, or a second timer on the main task, is refused.
+  - Starting the main timer on a task that already has an extra timer takes that timer over.
+  - Intervals are recorded, and a stop is not an undo step.
+- An interval over midnight is split per day (1800 s + 2700 s).
+- The Statistics page counts only the open workspace and counts Trash correctly.
+- "Ignore context" brings the context back when you leave the filter.
+- selfCheck flags filters whose defaults cannot satisfy them (`priority:H OR +x`, `due:today`).
+- Project names `constructor.toString` are safe.
+- The ext.raw cap (32 KB) shows a warning in the preview.
+## Remaining gaps, ranked by user value
+Sizes: S ≤ 1 day, M ≤ 1 week, L > 1 week.
+| Rank | Gap | Size | Notes |
+|---|---|---|---|
+| 1 | Bulk safety (bugs 1, 2; row 106 → full) | S | Limit the list before rendering. Route every multi-task action (right-click menu, Archive, Plane bulk selects, drag) through one `confirmBulk(ids, run)`. |
+| 2 | Taskwarrior filter syntax everywhere (bug 3; `+tag` in search and saved filters; lowercase and/or) | S–M | When a query contains Taskwarrior terms (`attr:`, `attr.mod:`, `+UPPER`), read `+word` as a tag, as contexts already do. Join adjacent terms with AND. Accept and/or/xor in either case. Error on dangling operators (bug 4). |
+| 3 | Row 47: approximate `=` | S | `=` on text: case-insensitive "starts with". `=` on dates: same day. `==`: exact. |
+| 4 | Large import performance (bug 13) | M | Being fixed: apply in chunks with progress, and journal the import as one "Imported N tasks" action. |
+| 5 | Server hook limits (bugs 5, 6) | S | One time budget per write. Source pulls commit in chunks of 500 or fewer. |
+| 6 | Occurrences ahead robustness (bug 11) | S | Hand the rule over when the carrier is trashed, and skip existing ids instead of stopping at them. |
+| 7 | Priority H band (bug 10) | S | Make filter H = 3–5 so it matches export and urgency. |
+| 8 | Row 19: unknown attributes through the plug-in API | S | Keep unknown keys under `ext.raw` for plug-in writes too. |
+| 9 | Row 194: user shortcuts to scripts | S | Bind keys 1–9 to plug-in commands. |
+| 10 | Small fixes: bugs 7, 8, 9, 12 | S | — |
+| 11 | Row 203: Bugwarrior breadth | L | About 10 services against Bugwarrior's ~25. |
+Unchanged by design: rows 14 (recurrence templates) and 180 (Taskserver certificates). Rows 122 and 123 are N/A.
+## Files (all in `scratchpad/fullbench/taskwarrior/r3/`)
+- **Round-2 probes, corrected:** `run3.js` and `run3-extra.js`, writing `results3.json` and `run3.log`.
+- **New probes:** `run3-new.js`, writing `results3-new.json` and `run3-new.log`.
+- **Re-checks:** `run3-recheck.js` and `run3-recheck2.js` (`.json` / `.log`); `run3-recheck3.js` and `run3-recheck4.js` (print-only, `.log`).
+- **Server probes:** `server-probe.js` and `server-probe3.js`, writing `server-results.json`, `server-results3.json` and `server-probe3.log`.
+- **Builders' test output:** `builder-node.log`, `builder-tw2s.log`, `builder-r11s.log`, `builder-server.log`.
+- **Table generator:** `gen3.py` (with the ✓/✗ check), which writes `tables3.md` (score, groups, full 205-row table).
+Run all of it with:
+```
+NODE_PATH=/opt/node22/lib/node_modules node run3.js && node run3-new.js && node run3-recheck.js && node run3-recheck2.js && node server-probe.js && node server-probe3.js && python3 gen3.py
+The tree must be re-created at `0d7ee76` first.
+## Round-3 fixes
+Built against the round-3 audit above (commit `0d7ee76`). Clean-room from task(1) and taskrc(5). Tests:
+`app/test/taskwarrior-r3.test.js` (TW3-01…08, Node), `app/test/taskwarrior-r3.smoke.js` (TW3S-01…07, browser) and
+`server/test/tw-r3.test.js` (TW3H-01…05, `node --test`). Contract: app/CONTRACT.md "Taskwarrior round-3 fixes".
+### Bugs
+| Bug | Cause | Fix | Status | Tests |
+|---|---|---|---|---|
+| 1. `limit:N` only hid rows | The rows past the limit got `display:none`; select-all, ranges, j / k and bulk actions read every row in the DOM. | The rows past the limit are taken out of the list (and a group left empty with them), so every DOM reader sees only the shown rows; Show more re-renders with more. | Fixed | TW3S-01 |
+| 2. Bulk confirmation bypassed | Only `change` events in `#bulkbar` and the Done click were intercepted. | `TW2.confirmBulk(n, run)` is the one gate, called by every multi-task entry point: one capture listener for every action in the bulk bar (except those that change nothing), the task menu (`runMenu` for every entry that changes tasks, and both New project forms), dropping several dragged rows and Quick Move. Nested calls inside a confirmed run do not ask again. | Fixed | TW3S-02 |
+| 3. Space-joined terms matched nothing | Placeholders for property terms were joined into one malformed `labels in …` condition; the word dialect read `#a #b` as one atom; lower-case `and` / `or` were not operators. | Implicit AND between filter terms in every dialect (a field value ends where the next condition starts); `and` / `or` / `xor` in any case are operators in a filter; a dangling operator is an error. | Fixed | TW3-04, TW3-05, TW3S-06 |
+| 4. `cipher xor` inverted a search | Any bare `xor` was an operator, and an empty side counted as true. | A query is a filter when it holds a filter term (`#tag`, `+tag`, `@ctx`, `attr:v`, `attr.mod:v`); only then are and / or operators, and a dangling one is an error. In a plain word search `xor` is an operator only with a word on both sides; a dangling `xor` is searched as a word. | Fixed | TW3-06, TW3S-06 |
+| Gap: `+tag` in search and saved filters | In the Mindwtr / SP modes `+work` meant only the project "work". | `+name` is the tag; in the Mindwtr / SP modes it also matches a project whose name starts with `name`, so `+project` searches keep working. Contexts compile their filter as the search box does (no `+name` → `#name` rewrite, which read as a project in the Trellis and Todoist modes). | Fixed | TW3-07, TW3S-06, TW2-03 (updated) |
+| 5. Hook: writes over 500 changes refused, so big task-source pulls never finished | A pull was one write; the hook capped a write at 500 changes. | Task-source pulls commit in writes of at most 400 task changes, each planned again from the stored state and checked by the hook. One client request keeps the 500 bound; the 413 says to send it in parts. | Fixed | TW3H-04, TW3H-05 |
+| 6. Hook batches timed out one by one and failed open; lock held ~15 s | Each batch had its own 1.5 s timer and a timeout let the write through. | One 3 s deadline per write; the batches go out together; a batch without a 2xx answer by then refuses the whole write (503, nothing stored); the lock is held no longer than the deadline. README updated. | Fixed | TW3H-01, TW3H-02, TW3H-03, TWH-05 (updated) |
+| 7. Timer on a trashed task lost its time | Stopping wrote an anonymous time-log entry. | The entry keeps the task id and title; restoring the task gives it the time (`tsd` and an interval) and removes the entry. | Fixed | TW3S-03 |
+| 8. `#OVERDUE` dropped silently; `+OVERDUE` became a project in Mindwtr mode | The refusal existed only for `+NAME` in Trellis mode. | Quick add takes `#NAME` / `+NAME` for a virtual-tag name out before any mode reads it, in every mode, with the warning chip; adding the task also shows the warning as a toast. | Fixed | TW3-08, TW3S-07 |
+| 9. +ORPHAN and the report disagreed for a deleted global property | Each project kept a copy of the global field, which then counted as a project property. | Copies are marked `twpGlobal`; a trashed global property's copies stop counting at once (`TWP.formerGlobal`) and `TWP.ensure()` removes them. Values stay on the tasks, are listed as orphans, and return with the property. | Fixed | TW3S-04 |
+| 10. `priority:H` excluded Urgent and Do now | The filter band for H was `[3, 3]`. | The H band is 3–5 (as export and urgency); M, L and the Trellis names stay exact. | Fixed | TW3-01, TW3S-06, TW2-01 (updated) |
+| 11. Occurrences ahead: trashing the carrier ended the series; a carrier moved back stopped the fill | No open task held the rule; the fill stopped at the first id that existed. | A trashed carrier hands its rule to the latest open occurrence; the fill steps over existing ids and never makes a date up to `recurrence.twaLast`, so purged occurrences stay gone (R11-02). | Fixed | TW3S-05 |
+| 12. `limit:0` empty with no message; `limit:abc` a silent text search | `rows[shown - 1]` with 0; bad values did not match the term. | `limit:0`, `limit:-1` and `limit:abc` report an error (a saved filter shows it in its banner); `limit:0` is never applied. | Fixed | TW3S-01 |
+| 13. Large imports block the page | — | Being fixed by the parallel import-performance work. | Not in this wave | — |
+### Rows
+| # | Feature | Round 3 | Now | How | Tests |
+|---|---|---|---|---|---|
+| 47 | = (approximate) vs == (exact) | Partial | Present | `=` / `!=` on text: starts with (any case); on dates: the same day; `==` / `!==` exact. | TW3-02, TW3-03 |
+| 106 | Bulk confirmation (rc.bulk) | Partial | Present | Bug 2: one gate for every multi-task change. | TW3S-02 |
+| 46, 53, 67, 68, 165, 201 | xor, limit:, +ORPHAN, virtual tag refused, hooks, tracking without a task | Present (bugs 1, 4, 5–9, 12) | Present | The bugs above. | as above |
+| 121 | Filter contexts | Present (note under bug 10) | Present | Bug 10 and the `+tag` rule. | TW3S-06 |
+### Probe re-runs (copies of the auditor's probes against a mirror of this tree)
+| Probe | Before (round-3 audit) | After | Still failing |
+| run3.js + run3-extra.js | 182 / 183 | 181 / 183 | R-limit-ahead (occurrences ahead off by default, by design); F2-mods-priority expects `priority.is:H` to leave out Urgent, which bug 10 asked to change |
+| run3-new.js | 39 / 54 | 49 / 54 | N2-limit-select-all-hidden, N3-prop-mods-date-num, N4-active-page (probe defects the audit lists); N3-prop-mods-bad-values (an unknown option is a silent no-match, not one of the round-3 bugs); N10-optout-restores (relies on `priority:H` hiding Urgent, bug 10) |
+| run3-recheck.js | 4 / 10 | 9 / 10 | R2-limit-zero counts "Failed to load resource" console lines from the blocked network (present before too); TW3S-01 checks the same without them |
+| run3-recheck2.js | 5 / 13 | 13 / 13 | — |
+| server-probe.js | 4 / 4 | 4 / 4 | — |
+| server-probe3.js | 2 / 4 | 4 / 4 | — |
+Tests changed because the old behaviour was a bug the audit names: TW2-01 (bug 10: `band("h")` is now `[3, 5]`), TW2-03
+(the context no longer rewrites `+tag`; the round-trip now runs in three quick-add modes), TWH-05 (bug 6: a slow or failing
+hook refuses the write instead of letting it through).
+If the next audit confirms rows 47 and 106: Present 198, Partial 3 (rows 19, 194, 203) → 198 ÷ 203 = 97.5%, 98.3% including
+partial. The scorecard shows the audited round-3 figures (96.6% / 97.8%) until then.

@@ -1907,7 +1907,7 @@ test/taskwarrior-r2.test.js (TW2-xx), test/taskwarrior-r2.smoke.js (TW2S-xx).
 
   | Taskwarrior | Trellis level | import | export | filter `priority:X` | urgency term | context write default |
   |---|---|---|---|---|---|---|
-  | H | 3 High (4 Urgent and 5 Do now fold into H) | 3 | 3, 4, 5 → H | exactly 3 (`priority.over:M` takes 3–5) | 3, 4, 5 score H (6.0) | 3 |
+  | H | 3 High (4 Urgent and 5 Do now fold into H) | 3 | 3, 4, 5 → H | 3–5, the H band (round 3; `priority:high` is exactly 3, `priority.over:M` takes 3–5) | 3, 4, 5 score H (6.0) | 3 |
   | M | 2 Medium | 2 | M | 2 | 3.9 | 2 |
   | L | 1 Low | 1 | L | 1 | 1.8 | 1 |
   | none | 0 | 0 | no priority | `priority:none` = 0 | 0 | — |
@@ -1931,3 +1931,52 @@ test/taskwarrior-r2.test.js (TW2-xx), test/taskwarrior-r2.smoke.js (TW2S-xx).
 - Colour rules: html[data-theme] and prefers-color-scheme changes re-run `TWK.apply()` at once.
 - Pages: `twactive` (Active timers), `twstats` (Statistics, lib/tw-r2.js stats), `twudas` (Properties report, udaUsage);
   js/tw-r2-ui.js loads on first use.
+
+## Taskwarrior round-3 fixes (js/parse.js, js/tw-r2.js TW2, js/tw-props.js, js/taskwarrior-a.js fill ahead, server/src/w10-int.js; prefix tw3)
+
+Bugs from the round-3 Taskwarrior audit (docs/benchmarks/FULL-TASKWARRIOR.md, "Round-3 fixes"). Tests:
+test/taskwarrior-r3.test.js (TW3-xx), test/taskwarrior-r3.smoke.js (TW3S-xx), server/test/tw-r3.test.js (TW3H-xx).
+
+- **Filter terms and word operators** (js/parse.js `isTermWord`, `isFilterQuery`, `opWords`). A *filter term* is a word
+  that can only be a condition: `#tag`, `+tag`, `@context`, `-#tag`, or `attr:value` / `attr.mod:value` for a built-in
+  attribute (TW_ATTR) or a Mindwtr key. A query holding one is a *filter*:
+  - terms joined by spaces mean AND in every dialect (`#a #b`, `size.is:large +work`, `#weekend priority >= 2`,
+    `priority >= 2 dueDate < now`); in the field dialect a multi-word value ends where the next condition starts
+    (a field followed by an operator, a term, `(`, `!`, `not`);
+  - `and` / `or` / `xor` in any case are operators (field, Mindwtr and word dialects);
+  - an operator with nothing on one side is an error ("An operator … needs a condition on both sides", "AND / OR needs a
+    condition on both sides"), never a silent always-true or always-false.
+  A query without a filter term is a *plain word search*: `and` / `or` stay words, and `xor` is an operator only with a
+  word on both sides (`cipher xor notes`); a dangling `xor` is searched as a word (`cipher xor` = both words).
+- **`+name`** (js/parse.js `plusTerm`) is the tag `name` in every dialect. In the Mindwtr and Super Productivity quick-add
+  modes, where `+` names a project when you capture, it also matches tasks in a project whose name starts with `name`, so
+  existing `+project` searches keep finding the project while Taskwarrior-style `+tag` queries work. Contexts compile their
+  filter exactly as the search box does (js/tw-context.js no longer rewrites `+name` to `#name`, which in the Trellis and
+  Todoist modes meant a project); the context write default for `+name` stays the tag, which the read filter matches.
+- **`=` vs `==`** (field dialect): `=` / `!=` on title and description: the text starts with the value, any case; on dates:
+  the same day (hour and minutes ignored); `==` / `!==` exact (case-sensitive text, the exact time). Projects keep
+  `=` with sub-projects, `==` the project alone.
+- **Priority H band** (lib/tw-prio.js): `priority:H` = levels 3–5 (High, Urgent, Do now: what export and urgency call H);
+  `M`, `L` and the Trellis names stay exact.
+- **limit:** `Filter.limitOf(q)` → `{limit, query, error?}`: `limit:0` keeps `limit: 0` with an error, `limit:abc` /
+  `limit:-1` an error (no text search); a saved filter with an error shows its banner. The list views take the rows past
+  the limit out of the list (not hidden), so select-all, ranges, j / k, copy and bulk actions see only the shown rows;
+  "Show more" re-renders with more.
+- **One bulk gate**: `TW2.confirmBulk(n, run)` asks when `n > settings.twBulkConfirm`; `TW2.needsConfirm(n)`. Every
+  multi-task entry point calls it: the bulk bar (one capture listener for every action in `#bulkbar` except bulk-clear,
+  bulk-export, trash restore / purge, select-all), the task menu (`runMenu` for every entry that changes tasks, its New
+  project form, js/mindwtr-gaps.js New project), dropping several dragged rows, Quick Move. Inside a confirmed run nested
+  calls do not ask again.
+- **Timer on a trashed task**: the time-log entry is `{id, s, e, note: <task title>, tags, taskId}`; restoring the task
+  (any local write that brings it back from the Trash) adds the logged time to `task.tsd` and `task.intervals` and removes
+  the entry.
+- **Global property copies**: project copies carry `twpGlobal: true`. When the global property's record is trashed
+  (`TWP.formerGlobal(id)`), its copies stop counting as project properties at once (+ORPHAN, the Properties report) and
+  `TWP.ensure()` removes them; task values are kept (orphan values) and come back with the property.
+- **Occurrences ahead**: a trashed carrier hands its rule to the latest open occurrence of its series; the fill steps over
+  dates whose occurrence exists and never makes a date up to `recurrence.twaLast` (the furthest date the series made), so a
+  purged occurrence stays gone. Ids stay `<series>o<yyyymmdd[hhmm]>`; one generator per space series; read-only spaces skipped.
+- **Server before-write hook**: one 3 s deadline per write, batches of 50 asked together; a batch without a 2xx answer by
+  the deadline refuses the write (503); a rejection refuses it (409); answers apply only when every batch passed. One client
+  request may change at most 500 tasks while a hook is set (413, with that advice); task-source pulls commit in writes of
+  at most 400 task changes, each checked (server/src/integrations.js SOURCE_CHUNK).
