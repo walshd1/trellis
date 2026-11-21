@@ -4,6 +4,9 @@
            personal tasks only; with the space's workspace open a teammate's synced task does not re-upload it, the header
            has no Share, a direct publish is refused with a notice and nothing changes on the server; back in Personal the
            copy updates with personal tasks only.
+   R10S-05 (R10-05) a commenter cannot type into modal editors of a space page (the Peek view) nor into an embedded space
+           page shown in a personal page (the record decides); the comment box stays usable; promoted to editor, the same
+           open Peek takes typing at once.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10.smoke.js   (ONLY=R10S-01,… runs some) */
 "use strict";
 const { chromium } = require("playwright");
@@ -141,6 +144,44 @@ const pubText = async url => { const r = await fetch(url); return r.ok ? r.text(
     // the server cannot verify a client-built copy (best-effort, documented): an unmappable ref is accepted
     const raw = await api(h, "POST", "/v1/publish", TOKEN_B, { kind: "view", ref: "view:filter:x", title: "t", doc: { columns: ["Task"], rows: [["row"]] } });
     ok(raw.status === 201, "the server accepts a client-built view copy (the client enforces): HTTP " + raw.status);
+  });
+
+  await T("R10S-05", async ({ h, ok, dev }) => {
+    const A = await dev("Alice", TOKEN_A), V = await dev("Vic", TOKEN_B);
+    const ws = await ownerWithSpace(A, "Docs");
+    const { p: pid, t: tid } = await A.ev(() => { const t = createTask({ title: "Review", status: "next" }); saveTask(t); const p = AFP.create({ title: "Spec", body: "Original text" }); W9P.flush(); return { p: p.id, t: t.id }; });
+    await spSync(A, ws);
+    await joinWith(V, await inviteLink(A, ws, "commenter", "link"), ws);
+    await spSync(V, ws); await V.ev(ws => OrgWs.switchTo(ws), ws);
+    const PEEK = "#modalWrap .dxr-peek-b [contenteditable=true]";
+    const typePeek = async txt => { await V.ev(pid => DocsR2.peek(pid), pid); await V.p.waitForSelector(PEEK, { timeout: 10000 }); await V.p.click(PEEK); await V.p.keyboard.press("End"); await V.p.keyboard.type(txt, { delay: 5 }); await V.p.waitForTimeout(500); return V.ev(([sel, pid]) => ({ dom: document.querySelector(sel).innerText, store: (W9P.flush(), AFP.get(pid).body) }), [PEEK, pid]); };
+    const r = await typePeek(" PEEK-TYPED");
+    ok(!/PEEK-TYPED/.test(r.dom) && r.store === "Original text", "a commenter's typing in the Peek view of a space page changes nothing: " + JSON.stringify(r));
+    await V.ev(() => closeModal());
+    // a synced embed of the space page, in a PERSONAL page, opened from Personal: the record decides, not the open workspace
+    await V.ev(() => OrgWs.switchTo("default")); await V.p.waitForTimeout(300);
+    const host = await V.ev(pid => { const p = AFP.create({ title: "Mine", body: "My notes" }); W9P.flush(); return p.id; }, pid);
+    await V.ev(() => { const el = document.createElement("div"); el.id = "r10host"; el.innerHTML = '<div class="w11n-embed" data-w11n-src=""><div class="w11n-emb-b"><div class="dxr-synced"></div></div></div><div class="dxr-peek" data-pid=""><div class="r10pers"></div></div>'; el.style.cssText = "position:fixed;top:80px;left:300px;width:400px;z-index:99999;background:#fff"; document.body.appendChild(el); });
+    await V.ev(([pid, host]) => { const e = document.querySelector("#r10host .w11n-embed"); e.dataset.w11nSrc = pid; AFE.mount(e.querySelector(".dxr-synced"), { value: "Original text" }); const q = document.querySelector("#r10host .dxr-peek"); q.dataset.pid = host; AFE.mount(q.querySelector(".r10pers"), { value: "My notes" }); }, [pid, host]);
+    const typeIn = async (sel, txt) => { const s = `#r10host ${sel} [contenteditable=true]`; await V.p.click(s); await V.p.keyboard.press("End"); await V.p.keyboard.type(txt, { delay: 5 }); return V.ev(s => document.querySelector(s).innerText, s); };
+    ok(!/EMB/.test(await typeIn(".w11n-embed", " EMB")), "an embedded space page in a personal page is read-only for a commenter");
+    ok(/MINE/.test(await typeIn(".dxr-peek", " MINE")), "a personal page's editor in the same place takes typing");
+    await V.ev(() => document.getElementById("r10host").remove());
+    await V.ev(ws => OrgWs.switchTo(ws), ws); await V.p.waitForTimeout(300);
+    // the comment box stays usable for the commenter
+    await V.ev(id => { go("next"); openDrawer(id); }, tid);
+    await V.p.waitForSelector("#drawer #d-cmt", { timeout: 10000 });
+    await V.p.click("#drawer #d-cmt"); await V.p.keyboard.type("Fine by me", { delay: 5 });
+    ok(await V.ev(() => /Fine by me/.test(document.querySelector("#drawer #d-cmt").value || document.querySelector("#drawer #d-cmt").textContent)), "the commenter's comment box takes typing");
+    await V.ev(() => closeDrawer());
+    // promoted to editor: the Peek takes typing at once (no reload, no new mount)
+    await V.ev(pid => DocsR2.peek(pid), pid); await V.p.waitForSelector(PEEK, { timeout: 10000 });
+    const vid = await V.ev(ws => TrellisSpaces.get(ws).memberId, ws);
+    await api(h, "POST", `/v1/spaces/${ws.slice(2)}/members/${vid}`, await tokenOf(A, ws), { role: "editor" });
+    await V.ev(ws => { TrellisSpaces.test.roleMs = 0; return TrellisSpaces.sync(ws); }, ws);
+    for (let i = 0; i < 50 && (await V.ev(ws => TrellisSpaces.get(ws).role, ws)) !== "editor"; i++) await V.p.waitForTimeout(100);
+    await V.p.click(PEEK); await V.p.keyboard.press("End"); await V.p.keyboard.type(" EDITED", { delay: 5 }); await V.p.waitForTimeout(600);
+    ok(/EDITED/.test(await V.ev(pid => (W9P.flush(), AFP.get(pid).body), pid)), "the promoted member's typing in the open Peek is saved");
   });
 
   await browser.close();

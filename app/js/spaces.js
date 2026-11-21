@@ -372,7 +372,7 @@ const TrellisSpaces = (() => {
       const st = W.document.createElement("style"); st.id = "sp-style";
       st.textContent = `.sp-banner{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.sp-banner-ro{border-color:var(--warn)}
 body.sp-ro #viewBody :is(input,textarea,select):not(.sp-banner *),body.sp-ro #drawer :is(input,textarea,select),body.sp-co #viewBody :is(input,textarea,select):not(.sp-banner *):not(${COMPOSER}),body.sp-co #drawer :is(input,textarea,select):not(${COMPOSER}){pointer-events:none;opacity:.6}
-body.sp-ro :is(#viewBody,#drawer) [contenteditable="true"],body.sp-co :is(#viewBody,#drawer) [contenteditable="true"]:not(${COMPOSER}){caret-color:transparent}
+body.sp-ro :is(#viewBody,#drawer,#modalWrap) [contenteditable="true"],body.sp-co :is(#viewBody,#drawer,#modalWrap) [contenteditable="true"]:not(${COMPOSER}){caret-color:transparent}
 body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
       (W.document.head || W.document.documentElement).appendChild(st);
     } catch (e) { /* no page */ }
@@ -381,7 +381,22 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     // composer; key presses and input events that would change an editor are stopped here (roleGuard still puts back any
     // write that gets through).
     try {
-      const roEd = t => { const b = W.document.body; if (!b || !(b.classList.contains("sp-ro") || b.classList.contains("sp-co")) || !t || !t.closest) return false; const ce = t.closest('[contenteditable="true"]'); if (!ce || !ce.closest("#viewBody, #drawer")) return false; return !(b.classList.contains("sp-co") && t.closest(COMPOSER)); };
+      /* Every contenteditable editor counts, wherever it is mounted (R10-05: the Peek view and other modals, synced embeds,
+         board notes, not only #viewBody and #drawer): the record it edits decides (the innermost marker below: an embedded
+         space page inside a personal page is read-only, a personal page in a space's Peek is not); an editor with no marker
+         follows the open workspace's mode. COMPOSER (the comment boxes) is never inert for a commenter. The role is read at
+         each key press, so a promoted member types at once (R3S-04). */
+      const MARK = [["[data-afp-page]", "pages", el => el.dataset.afpPage], [".dxr-peek[data-pid]", "pages", el => el.dataset.pid], [".w11n-embed[data-w11n-src]", "pages", el => el.dataset.w11nSrc], ["[data-afp-task]", "tasks", el => el.dataset.afpTask], ["#drawer", "tasks", () => S.openId]];
+      const MARKS = MARK.map(m => m[0]).join(", ");
+      const recOfEd = ce => { const el = ce.closest(MARKS); const m = el && MARK.find(x => el.matches(x[0])); const id = m && m[2](el); return id != null ? Store.get(m[1], String(id)) || null : null; };
+      const roEd = t => {
+        const b = W.document.body; if (!b || !t || !t.closest) return false;
+        const ce = t.closest('[contenteditable="true"]'); if (!ce) return false;
+        const r = recOfEd(ce); let role;
+        if (r) { if (!isSpaceWs(r.workspaceId)) return false; role = roleOf(r.workspaceId); if (rank(role) >= RANK.editor) return false; }
+        else if (b.classList.contains("sp-ro")) role = "viewer"; else if (b.classList.contains("sp-co")) role = "commenter"; else return false;
+        return !(role === "commenter" && t.closest(COMPOSER));
+      };
       const NAV = /^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Escape|Tab|Shift|Control|Alt|Meta|CapsLock|F\d+)$/;
       W.document.addEventListener("beforeinput", e => { if (roEd(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
       W.document.addEventListener("keydown", e => { if (!roEd(e.target) || NAV.test(e.key) || ((e.ctrlKey || e.metaKey) && /^[acf]$/i.test(e.key))) return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
