@@ -124,8 +124,8 @@ const DocsPublish = (() => {
       : (d.recs || []).some(r => recWs(r) !== ws) ? IT("pub.spaceRows", "This copy would include items of a shared space, so it was not published.") : "";
     return bad ? Object.assign(new Error(bad), { status: 403, denied: true, cross: true }) : null;
   }
-  /** Whether this device may publish the ref: personal items always; a space's items with the admin role or above. */
-  function mayPublish(ref) { const w = spaceOf(ref); if (!w) return true; const sp = SPX(); const s = sp && sp.get(w); return !!(s && s.status === "active" && sp.rank(sp.roleOf(w)) >= sp.rank("admin")); }
+  /** Whether this device may publish the ref: personal items always, except a personal view while a space is open (R10-01); a space's items with the admin role or above. */
+  function mayPublish(ref) { const w = spaceOf(ref); if (!w) return !personalViewInSpace(ref); const sp = SPX(); const s = sp && sp.get(w); return !!(s && s.status === "active" && sp.rank(sp.roleOf(w)) >= sp.rank("admin")); }
   const spaceName = w => { const sp = SPX(); const s = sp && sp.get(w); const e = (S.settings.workspaces || []).find(x => x && x.id === w); return (s && s.name) || (e && e.name) || ""; };
   const denied = w => Object.assign(new Error(IT("pub.spaceAdmins", "Only admins of {space} can publish its items.", { space: spaceName(w) })), { status: 403, denied: true });
 

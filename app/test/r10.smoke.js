@@ -119,6 +119,7 @@ const pubText = async url => { const r = await fetch(url); return r.ok ? r.text(
     await B.ev(fid => go("filter-" + fid), fid);
     await B.p.waitForSelector("#viewBody .pj-actions, #viewHead .pj-actions", { timeout: 10000 }); await B.p.waitForTimeout(200);
     ok(!(await B.p.$(".dxp-share")), "the saved-filter header has no Share inside the space");
+    ok((await B.ev(fid => DXP.mayPublish("view:filter:" + fid), fid)) === false, "mayPublish is false for it inside the space");
     // a direct publish inside the space is refused with a notice; nothing changes on the server
     const r = await B.ev(fid => DXP.publish("view:filter:" + fid).then(x => ({ url: x && x.url }), e => ({ err: e.message, cross: !!e.cross })), fid);
     ok(r.cross && /personal tasks only/.test(r.err), "a direct publish inside the space is refused: " + JSON.stringify(r));
