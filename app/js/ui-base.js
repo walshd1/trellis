@@ -426,7 +426,8 @@ BODY.myday = () => {
   return h + onboarding();
 };
 BODY.today = () => {
-  const T = today(); const ts = heldOut(areaFiltered(all()).filter(t => t.due && dateOf(t.due) <= T && !["someday", "reference"].includes(t.status)));
+  const T = today(); const blk = Engine.laterMap(S.projects, all()).blocked; // a task with an open "Blocked by" task waits in Blocked (js/taskwarrior-a.js)
+  const ts = heldOut(areaFiltered(all()).filter(t => t.due && dateOf(t.due) <= T && !["someday", "reference"].includes(t.status) && !blk.has(t.id)));
   const eve = typeof eveningList === "function" ? eveningList() : []; const notEve = t => !eve.includes(t); // Things "This Evening" (js/ui-plan.js)
   const pod = (typeof plannedOverdueTasks === "function" ? plannedOverdueTasks() : []).filter(notEve); // past planned dates as overdue (js/fixes-data.js)
   const plan = (typeof plannedTodayList === "function" ? plannedTodayList() : []).filter(t => notEve(t) && !pod.includes(t));

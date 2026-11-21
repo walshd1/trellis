@@ -278,12 +278,23 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
     if (freed.length) toast(TT("nowAvail", "Now available: {title}", { title: freed.slice(0, 3).map(x => x.title).join(", ") + (freed.length > 3 ? " …" : "") }));
   });
 
-  /* ---------- comment lines under titles (gap #8) ---------- */
-  ROW_META.push(t => {
-    if (!S.settings.twaComments) return "";
-    const cs = (t.comments || []).filter(c => c && c.text).slice(-3).reverse(); if (!cs.length) return "";
-    return cs.map(c => `<span class="twa-ann"><span class="twa-ann-d">${esc(new Date(c.at || 0).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}</span> ${esc(String(c.text).split(/\r?\n/)[0].slice(0, 140))}</span>`).join("");
-  });
+  /* ---------- comment lines under titles (gap #8): the newest 1–3 comments with their dates, in every list ---------- */
+  function commentLines() {
+    const on = !!S.settings.twaComments;
+    document.querySelectorAll("#viewBody .twa-anns").forEach(x => { if (!on) x.remove(); });
+    if (!on) return;
+    document.querySelectorAll("#viewBody .row[data-id]").forEach(row => {
+      const t = S.tasks[row.dataset.id]; const main = row.querySelector(".row-main"); if (!t || !main) return;
+      const cs = (t.comments || []).filter(c => c && c.text).slice(-3).reverse();
+      const html = cs.map(c => `<span class="twa-ann"><span class="twa-ann-d">${esc(new Date(c.at || 0).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}</span> ${esc(String(c.text).split(/\r?\n/)[0].slice(0, 140))}</span>`).join("");
+      let box = main.querySelector(".twa-anns");
+      if (!html) { if (box) box.remove(); return; }
+      if (!box) { const title = main.querySelector(".row-title"); title.insertAdjacentHTML("afterend", '<div class="twa-anns"></div>'); box = main.querySelector(".twa-anns"); }
+      if (box.innerHTML !== html) box.innerHTML = html;
+    });
+  }
+  W.commentLines = commentLines;
+  AFTER.push(commentLines);
 
   /* ---------- expiry date (gap #14, Taskwarrior until) ---------- */
   const expired = (t, now) => !!t.expires && (String(t.expires).length > 10 ? t.expires <= now.str : t.expires.slice(0, 10) < now.day);
@@ -440,7 +451,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
     <label class="lbl">${esc(TT("expAction", "When a task's expiry date passes"))}<select class="ctl" data-act-change="twa-set" data-k="twaExpire"><option value="" ${S.settings.twaExpire !== "archive" ? "selected" : ""}>${esc(TT("expTrash", "Move it to the Trash"))}</option><option value="archive" ${S.settings.twaExpire === "archive" ? "selected" : ""}>${esc(TT("expArchive", "Archive it"))}</option></select></label>` });
 
   addStyle(`.twa-by{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 12px 8px 44px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}.twa-by .i{width:13px;height:13px}
-.twa-bychip{font-size:12px}.row-meta .twa-ann{flex-basis:100%;display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.twa-ann-d{font-variant-numeric:tabular-nums;opacity:.8}
+.twa-bychip{font-size:12px}.twa-anns{display:flex;flex-direction:column;gap:1px;margin-top:2px}.twa-ann{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.twa-ann-d{font-variant-numeric:tabular-nums;opacity:.8}
 .twa-sid{display:inline-block;min-width:1.6em;margin-right:6px;padding:0 4px;border-radius:4px;background:var(--surface-2);color:var(--muted);font-size:11px;text-align:center;vertical-align:1px}
 .twa-drawer{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0}.twa-field{display:flex;flex-direction:column;gap:4px;min-width:160px}.twa-small{font-size:12px}`);
 })();
