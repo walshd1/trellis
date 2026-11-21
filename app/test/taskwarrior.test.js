@@ -202,6 +202,7 @@ test("TWA-09 quick add takes the unambiguous words on their own and the rest aft
     const q = s => { const r = QuickAdd.parse("Thing " + s, { mode: "trellis", now: NOW, settings: {} }).recurrence; return r && [r.freq, r.interval]; };
     assert.deepStrictEqual([q("biweekly"), q("fortnightly"), q("quarterly"), q("every quarter"), q("semiannually"), q("annual"), q("hourly"), q("every 2 fortnights"), q("weekdays")],
       [["week", 2], ["week", 2], ["month", 3], ["month", 3], ["month", 6], ["year", 1], ["hour", 1], ["week", 4], ["week", 1]]);
+    const mid = QuickAdd.parse("Ask Lee for the quarterly report", { mode: "trellis", now: NOW, settings: {} }); assert.strictEqual(mid.title, "Ask Lee for the quarterly report", "the new words count only at the end"); assert.ok(!mid.recurrence);
   });
 }
 

@@ -717,6 +717,7 @@ const { QuickAdd, Filter } = (() => {
     `|(?:weekday|workday)s?|weekends?` +
     `|(?:(?:${NUMW}|other)\\s+)?(?:hours?|hrs?|days?|weeks?|fortnights?|months?|quarters?|years?)(?:\\s+(?:on\\s+)?${WDL})?` +
     `|${WDL}))(?:\\s+(?:after|from)\\s+(?:the\\s+)?(?:completion(?:\\s+date)?|completed|done))?`;
+  const TW_BARE_REP = /^(?:annual|hourly|bi-?weekly|fortnightly|fortnight|quarterly|semi-?annual(?:ly)?|bi-?annual(?:ly)?|bi-?yearly|weekdays)$/i;
   const REP_START = new RegExp(`^(?:${REP_SRC})${BOUND}`, "i");
   const REP_END = new RegExp(`(?:^|\\s)(${REP_SRC})$`, "i");
   const parseWdl = s => {
@@ -1129,6 +1130,8 @@ const { QuickAdd, Filter } = (() => {
         if (!/\s/.test(s[i - 1]) || /\s/.test(s[i])) continue;
         const m = REP_START.exec(s.slice(i));
         if (!m) continue;
+        // the Taskwarrior frequency words count only at the end ("Pay rent quarterly", not "the quarterly report")
+        if (TW_BARE_REP.test(m[0].trim()) && s.slice(i + m[0].length).trim()) continue;
         const rule = ruleFromPhrase(m[0]);
         if (rule) { repeatRule = rule; splice(i, i + m[0].length); return; }
       }

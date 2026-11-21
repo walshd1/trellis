@@ -147,7 +147,8 @@ async function boot(b, opts = {}) {
   /* ---------- 5. context menu ---------- */
   await ev(() => go('next')); await wait(200);
   const rowSel = '#viewBody .row[data-id]';
-  const first = await p.$eval(rowSel, e => e.dataset.id);
+  // the first row not already in Today's Focus (the menu's Focus toggle is checked below); blocked tasks no longer head Next
+  const first = await p.$$eval(rowSel, es => (es.find(e => S.tasks[e.dataset.id] && !S.tasks[e.dataset.id].focused) || es[0]).dataset.id);
   await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
   ok(await p.isVisible('#ctxMenu'), 'right-click opens the task menu');
   const labels = await p.$$eval('#ctxMenu [data-cm]', e => e.map(x => x.dataset.cm));

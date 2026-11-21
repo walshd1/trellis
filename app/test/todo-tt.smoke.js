@@ -330,7 +330,7 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
     await ev(id => openDrawer(id), id); await wait(250);
     await p.fill('#drawer [data-act-change="tt-pomos"]', "4"); await p.dispatchEvent('#drawer [data-act-change="tt-pomos"]', "change"); await wait(200);
     await ev(id => { S.settings.metrics = { "2026-11-16": { focusSessions: [{ start: Date.now(), minutes: 25, mode: "pomodoro", taskId: id }] } }; saveSettings(); }, id);
-    await ev(() => closeDrawer()); await go("next");
+    await ev(() => closeDrawer()); await go("blocked"); // the example data blocks it by "Pick a newsletter tool", so it waits in Blocked, not Next
     ok(await ev(id => S.tasks[id].estimatePomos === 4, id) && /1\/4/.test(await p.textContent(`#viewBody .row[data-id="${id}"]`)), "the row shows pomodoros done / estimated");
   });
 
