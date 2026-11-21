@@ -47,7 +47,79 @@ const DocsEditor = (() => {
   const B = { st: null, sel: [], anchor: null };
   const topOf = (st, n) => { let el = n && (n.nodeType === 1 ? n : n.parentElement); while (el && el.parentElement !== st.ed) el = el.parentElement; return el && el.parentElement === st.ed && !el.classList.contains("afe-ui") ? el : null; };
   const blocks = st => [...st.ed.children].filter(x => !x.classList.contains("afe-ui"));
-  function paint() { $all(".dxk-bsel").forEach(x => x.classList.remove("dxk-bsel")); B.sel.forEach(x => x.classList.add("dxk-bsel")); }
+  function paint() { $all(".dxk-bsel").forEach(x => x.classList.remove("dxk-bsel")); B.sel.forEach(x => x.classList.add("dxk-bsel")); bar(); }
+  /* The block toolbar: with blocks selected (Esc, Shift+arrows or a mouse drag from the margin) — turn into, text and
+     background colour, duplicate, delete; one undo step for all the selected blocks. */
+  const TURN = [["p", "Text"], ["h1", "Heading 1"], ["h2", "Heading 2"], ["h3", "Heading 3"], ["ul", "Bulleted list"], ["ol", "Numbered list"], ["todo", "To-do list"], ["quote", "Quote"], ["callout", "Callout"]];
+  const COLS = ["", "gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"];
+  const unpaint = () => $all(".dxk-bsel").forEach(x => x.classList.remove("dxk-bsel")); // the undo snapshot holds no selection marks
+  function bar() {
+    let el = document.getElementById("dxk-btb");
+    if (!B.st || !B.sel.length || !B.sel[0].isConnected) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.id = "dxk-btb"; el.className = "dxk-btb"; el.setAttribute("role", "toolbar"); el.addEventListener("mousedown", e => { if (!e.target.closest("select")) e.preventDefault(); }); el.addEventListener("click", barClick); el.addEventListener("change", barChange); document.body.appendChild(el); }
+    const sw = (k, c) => `<button type="button" class="dxk-sw ${c ? (k === "text" ? "afe-c-" : "afe-bg-") + c : ""}" data-bk="${k}" data-c="${c}" title="${esc(c ? LX("afe.color." + c, c) : LX("afe.color.default", "Default"))}" aria-label="${esc((k === "text" ? LX("afe.textColor", "Text colour") : LX("afe.bgColor", "Background colour")) + ": " + (c || LX("afe.color.default", "Default")))}">A</button>`;
+    el.setAttribute("aria-label", IT("ed.blocksBar", "{n, plural, one {# block selected} other {# blocks selected}}", { n: B.sel.length }));
+    el.innerHTML = `<span class="dxk-btn-n">${esc(IT("ed.blocksBar", "{n, plural, one {# block selected} other {# blocks selected}}", { n: B.sel.length }))}</span><select class="ctl sm dxk-turn" aria-label="${esc(LX("afe.turnInto", "Turn into"))}"><option value="">${esc(LX("afe.turnInto", "Turn into"))}…</option>${TURN.map(([k, l]) => `<option value="${k}">${esc(IT("ed.turn." + k, l))}</option>`).join("")}</select><span class="dxk-sws" role="group" aria-label="${esc(LX("afe.textColor", "Text colour"))}">${COLS.map(c => sw("text", c)).join("")}</span><span class="dxk-sws" role="group" aria-label="${esc(LX("afe.bgColor", "Background colour"))}">${COLS.map(c => sw("bg", c)).join("")}</span><button type="button" class="btn sm" data-bx="dup">${ic("copy")}${esc(LX("afp.duplicate", "Duplicate"))}</button><button type="button" class="btn sm" data-bx="del">${ic("trash")}${esc(LX("afd.delete", "Delete"))}</button>`;
+    const r = B.sel[0].getBoundingClientRect(); const w = Math.min(560, innerWidth - 16); el.style.maxWidth = w + "px";
+    el.style.left = Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, r.left)) + "px"; el.style.top = Math.max(8, r.top - el.offsetHeight - 6) + "px";
+  }
+  const textOf = el => AFE.blockMd(el).replace(/^\s*(#{1,6}\s+|>\s*(\[![A-Za-z]+\]\s*)?|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/gm, "").trim();
+  function turnMd(kind, txt) {
+    const lines = txt.split("\n").filter(x => x.trim());
+    if (kind === "h1" || kind === "h2" || kind === "h3") return "#".repeat(+kind[1]) + " " + lines.join(" ");
+    if (kind === "ul") return lines.map(x => "- " + x).join("\n"); if (kind === "ol") return lines.map((x, i) => (i + 1) + ". " + x).join("\n");
+    if (kind === "todo") return lines.map(x => "- [ ] " + x).join("\n"); if (kind === "quote") return lines.map(x => "> " + x).join("\n");
+    if (kind === "callout") return "> [!NOTE]\n" + lines.map(x => "> " + x).join("\n");
+    return lines.join("\n\n");
+  }
+  function turnInto(kind) {
+    const st = B.st; if (!st) return; const out = [];
+    B.sel.forEach(el => { const t = document.createElement("template"); t.innerHTML = AFE.mdToHtml(turnMd(kind, textOf(el) || " ")); const nodes = [...t.content.children]; if (!nodes.length) return; el.replaceWith(...nodes); out.push(...nodes); });
+    unpaint(); AFE.commit(st); if (out.length) select(st, out.filter(x => x.isConnected));
+  }
+  function colour(kind, c) {
+    const st = B.st; if (!st) return;
+    B.sel.forEach(el => {
+      const boxes = /^(UL|OL)$/.test(el.tagName) ? [...el.querySelectorAll(":scope > li")] : [el];
+      boxes.forEach(b => {
+        b.querySelectorAll(kind === "text" ? "span[class*='afe-c-']" : "mark").forEach(x => x.replaceWith(...x.childNodes));
+        if (!c) return;
+        const w = document.createElement(kind === "text" ? "span" : "mark"); if (kind === "text" || c !== "yellow") w.className = (kind === "text" ? "afe-c-" : "afe-bg-") + c;
+        [...b.childNodes].filter(n => !(n.nodeType === 1 && (n.tagName === "INPUT" || /^(UL|OL)$/.test(n.tagName)))).forEach(n => w.appendChild(n));
+        if (w.childNodes.length) { const cb = b.querySelector(":scope > input"); if (cb) cb.after(w); else b.prepend(w); }
+      });
+    });
+    unpaint(); AFE.commit(st); paint();
+  }
+  function barClick(e) {
+    const s = e.target.closest("[data-bk]"); if (s) { colour(s.dataset.bk, s.dataset.c); return; }
+    const x = e.target.closest("[data-bx]"); if (!x || !B.st) return; const st = B.st; const first = B.sel[0], last = B.sel[B.sel.length - 1];
+    if (x.dataset.bx === "dup") { const copies = B.sel.map(n => { const c = n.cloneNode(true); c.removeAttribute("data-bid"); c.querySelectorAll("[data-bid]").forEach(y => y.removeAttribute("data-bid")); return c; }); last.after(...copies); AFE.commit(st); select(st, copies); }
+    else { const next = last.nextElementSibling || first.previousElementSibling; B.sel.forEach(n => n.remove()); AFE.commit(st); if (next && next.isConnected && !next.classList.contains("afe-ui")) select(st, [next]); else clear(false); }
+  }
+  function barChange(e) { const t = e.target.closest(".dxk-turn"); if (t && t.value) turnInto(t.value); }
+  W.turnInto = turnInto; W.colour = colour;
+  /* Drag a rectangle from the page margin (left of the text) to select whole blocks with the mouse. */
+  let drag = null;
+  document.addEventListener("mousedown", e => {
+    if (e.button !== 0 || e.target.closest(".afe-ui, button, a, input, select, .afe-atom, #dxk-btb")) return;
+    // in the editor's own left padding, or beside it in the page (left of the text, at the height of one of its editors)
+    const doc = e.target.closest("#viewBody"); if (!doc) return;
+    const ed = e.target.closest("#viewBody .afp-seg [contenteditable=true]") || [...doc.querySelectorAll(".afp-seg [contenteditable=true]")].find(x => { const r = x.getBoundingClientRect(); return e.clientY >= r.top && e.clientY <= r.bottom && e.clientX < r.left + 2 && e.clientX > r.left - 160; });
+    const st = ed && AFE.state && AFE.state(ed); if (!st) return; const bl = blocks(st); if (!bl.length) return;
+    const left = Math.min(...bl.map(b => b.getBoundingClientRect().left)); if (e.clientX >= left - 2) return; // in the text: normal caret
+    e.preventDefault(); drag = { st, y0: e.clientY, x0: e.clientX, box: null };
+  }, true);
+  document.addEventListener("mousemove", e => {
+    if (!drag) return; const y0 = Math.min(drag.y0, e.clientY), y1 = Math.max(drag.y0, e.clientY);
+    if (!drag.box && Math.abs(e.clientY - drag.y0) < 4) return;
+    if (!drag.box) { drag.box = document.createElement("div"); drag.box.className = "dxk-rect"; document.body.appendChild(drag.box); }
+    const x0 = Math.min(drag.x0, e.clientX), x1 = Math.max(drag.x0, e.clientX);
+    Object.assign(drag.box.style, { left: x0 + "px", top: y0 + "px", width: Math.max(2, x1 - x0) + "px", height: (y1 - y0) + "px" });
+    const hit = blocks(drag.st).filter(b => { const r = b.getBoundingClientRect(); return r.bottom > y0 && r.top < y1; });
+    if (hit.length) select(drag.st, hit); else if (B.st) clear(false);
+  });
+  document.addEventListener("mouseup", () => { if (!drag) return; if (drag.box) drag.box.remove(); drag = null; });
   function clear(place) {
     const st = B.st, last = B.sel[B.sel.length - 1]; B.st = null; B.sel = []; B.anchor = null; paint();
     if (place && st && last && last.isConnected) { const r = document.createRange(); r.selectNodeContents(last); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); st.ed.focus(); }
@@ -87,15 +159,19 @@ const DocsEditor = (() => {
     stop(); clear(true); return true; // a typed character ends block selection without replacing anything
   }
   AFE.registerKey(onKey);
-  document.addEventListener("mousedown", () => { if (B.st) clear(false); }, true);
+  document.addEventListener("mousedown", e => { if (B.st && !(e.target.closest && e.target.closest("#dxk-btb"))) clear(false); }, true);
   W.sel = () => B.sel.slice();
 
   /* ---------- property blocks ---------- */
   const PAGE_PROPS = { created: "Created", updated: "Last edited", words: "Words", backlinks: "Linked from", favorite: "Favourite", parent: "Parent page" };
   const TASK_PROPS = { status: "Status", due: "Due", start: "Start", planned: "Planned", priority: "Priority", project: "Project", tags: "Tags", assignee: "Assignee", estimate: "Estimate" };
-  const PROP_RE = /^\s*\[\[prop:(?:task:([A-Za-z0-9_-]{1,80}):)?([a-z]+|cf:[A-Za-z0-9_-]{1,60})\]\]\s*$/;
+  const PROP_RE = /^\s*\[\[prop:(?:task:([A-Za-z0-9_-]{1,80}):)?([a-z]+|cf:[A-Za-z0-9_-]{1,60}|om:[A-Za-z0-9_-]{1,80})\]\]\s*$/;
   AFE.registerBlock({ id: "prop", line: PROP_RE, render: (md, mode, m) => { m = m || PROP_RE.exec(md) || []; return `<span class="dxk-prop" data-task="${esc(m[1] || "")}" data-key="${esc(m[2] || "")}" data-mode="${mode}">${esc(m[2] || "")}</span>`; } });
-  const label = (k, task) => (k.startsWith("cf:") ? ((task && S.projects[task.projectId] && (S.projects[task.projectId].fields || []).find(f => "cf:" + f.id === k)) || {}).name || k : IT("ed.p." + k, (task ? TASK_PROPS : PAGE_PROPS)[k] || k));
+  /* om:<propId>: a property of the object model (its type's, its own, any library property it holds), shown with the
+     same editor as the panel under the title (js/objects-ui.js mountPropEditor); it follows renames and says when the
+     property was deleted. */
+  const omProp = k => { try { return k.startsWith("om:") ? OM.prop(k.slice(3)) : null; } catch (e) { return null; } };
+  const label = (k, task) => (k.startsWith("om:") ? (omProp(k) || {}).name || IT("ed.propGone", "Deleted property") : k.startsWith("cf:") ? ((task && S.projects[task.projectId] && (S.projects[task.projectId].fields || []).find(f => "cf:" + f.id === k)) || {}).name || k : IT("ed.p." + k, (task ? TASK_PROPS : PAGE_PROPS)[k] || k));
   function valueOf(key, ctx) {
     if (ctx.page) {
       const p = ctx.page; const plain = String(p.body || "").replace(/\[\[[^\]]*\]\]/g, " ");
@@ -124,16 +200,30 @@ const DocsEditor = (() => {
       const doc = el.closest("[data-afp-doc]"); const key = el.dataset.key; const docKey = doc ? doc.dataset.afpDoc : "";
       const tid = el.dataset.task || (docKey.startsWith("t:") ? docKey.slice(2) : ""); const task = tid ? S.tasks[tid] : null;
       const ctx = tid ? { task } : { page: DX.page(docKey) };
+      if (key.startsWith("om:")) { omFill(el, key, task ? "tasks" : "pages", task ? tid : docKey); return; }
       const sig = JSON.stringify([key, tid, docKey, task ? [task.status, task.due, task.start, task.planned, task.priority, task.projectId, task.tags, task.cf, task.title] : ctx.page ? [ctx.page.updatedAt, ctx.page.favorite] : 0]);
       if (el.dataset.sig === sig) return; el.dataset.sig = sig;
       const ed = task && !task.deletedAt ? editHTML(key, task) : "";
       el.innerHTML = `<span class="dxk-pl">${esc(label(key, task))}${tid && el.dataset.task ? ` · <a href="#" class="dxk-pt" data-act="open" data-id="${esc(tid)}">${esc(task ? task.title : "?")}</a>` : ""}</span>${ed || `<span class="dxk-pv">${esc(valueOf(key, ctx))}</span>`}`;
     });
   }
+  function omFill(el, key, coll, id) {
+    const f = omProp(key); const rec = coll === "tasks" ? S.tasks[id] : DX.page(id);
+    const sig = JSON.stringify([key, coll, id, f ? [f.name, f.type, f.options] : 0, rec ? (rec.cf || {})[key.slice(3)] : 0]);
+    const shape = JSON.stringify(f ? [f.name, f.type, f.options] : 0); // while its editor has focus, only a change of the property itself redraws it
+    if (el.dataset.sig === sig || (el.contains(document.activeElement) && el.dataset.shape === shape)) return; el.dataset.sig = sig; el.dataset.shape = shape;
+    if (!f || !rec) { el.innerHTML = `<span class="dxk-pl">${esc(label(key))}</span><span class="dxk-pv muted">${esc(f ? "—" : IT("ed.propDeleted", "deleted"))}</span>`; return; }
+    el.innerHTML = `<span class="dxk-pl">${esc(f.name)}</span><span class="dxk-om" data-om-ped="${esc(coll + ":" + id + ":" + f.id)}"></span>`;
+    OM.ui().then(U => { const box = el.querySelector(".dxk-om"); if (box && U.mountPropEditor) U.mountPropEditor(box); }, () => {});
+  }
   W.fillProps = fillProps;
   AFTER.push(() => setTimeout(() => fillProps(), 0));
   Store.on("change", cs => { if (cs.ops.some(o => o.coll === "tasks" || o.coll === "pages")) setTimeout(() => fillProps(), 30); });
+  // keys typed in a block's property editor belong to it, not to the page editor around it (Tab leaves, Enter confirms)
+  document.addEventListener("keydown", e => { const t = e.target; if (!t.closest || !t.closest(".dxk-om") || !/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; e.stopPropagation(); if (e.key === "Enter" && t.tagName === "INPUT") { e.preventDefault(); t.blur(); } }, true);
   document.addEventListener("change", e => {
+    // an object-model property editor in a block (the editor keeps change events to itself): run its action here
+    const om = e.target.closest && e.target.closest(".dxk-om [data-act-change]"); if (om && ACT[om.dataset.actChange]) { e.stopPropagation(); ACT[om.dataset.actChange](om, e, { v: om.dataset.v }); return; }
     const el = e.target.closest && e.target.closest(".dxk-pe"); if (!el) return;
     const box = el.closest(".dxk-prop"); const doc = box.closest("[data-afp-doc]"); const docKey = doc ? doc.dataset.afpDoc : "";
     const tid = box.dataset.task || (docKey.startsWith("t:") ? docKey.slice(2) : ""); if (!tid || !S.tasks[tid]) return;
@@ -141,14 +231,16 @@ const DocsEditor = (() => {
     updateTask(tid, { [k]: v }); W.edited = (W.edited || 0) + 1;
   }, true);
   function props(kind, pid) {
-    if (kind === "page") return Object.keys(PAGE_PROPS).map(k => [k, label(k, null)]);
-    const t = S.tasks[pid]; const cf = t && S.projects[t.projectId] ? (S.projects[t.projectId].fields || []).map(f => ["cf:" + f.id, f.name]) : [];
-    return Object.keys(TASK_PROPS).map(k => [k, label(k, t)]).concat(cf);
+    const rec = kind === "page" ? DX.page(pid) : S.tasks[pid];
+    const own = (have) => { try { return rec ? OM.propsOf(rec, kind === "page" ? "pages" : "tasks").filter(id => !have.includes("cf:" + id)).map(id => ["om:" + id, OM.prop(id).name]) : []; } catch (e) { return []; } };
+    if (kind === "page") return own([]).concat(Object.keys(PAGE_PROPS).map(k => [k, label(k, null)]));
+    const t = rec; const cf = t && S.projects[t.projectId] ? (S.projects[t.projectId].fields || []).map(f => ["cf:" + f.id, f.name]) : [];
+    return Object.keys(TASK_PROPS).map(k => [k, label(k, t)]).concat(cf, own(cf.map(x => x[0])));
   }
   AFE.registerSlash({ id: "dxk-prop", label: () => IT("ed.prop", "Property"), keywords: "property relation field created edited status due inline", icon: "≡", run: st => {
     const d = st.wrap.closest("[data-afp-doc]"); const key = d ? d.dataset.afpDoc : ""; const isTask = key.startsWith("t:");
     W.propSt = st;
-    openModal(`<h2>${esc(IT("ed.propTitle", "Show a property"))}</h2><p class="sub">${esc(isTask ? IT("ed.propTask", "A property of this task, shown and edited in the text.") : IT("ed.propPage", "A property of this page, kept up to date in the text."))}</p><div class="stack afp-menu">${props(isTask ? "task" : "page", key.slice(2)).map(([k, l]) => `<button type="button" class="choice afp-mi" data-act="dxk-prop-ins" data-v="${esc(k)}"><b>${esc(l)}</b></button>`).join("")}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
+    openModal(`<h2>${esc(IT("ed.propTitle", "Show a property"))}</h2><p class="sub">${esc(isTask ? IT("ed.propTask", "A property of this task, shown and edited in the text.") : IT("ed.propPage", "A property of this page, kept up to date in the text."))}</p><div class="stack afp-menu">${props(isTask ? "task" : "page", isTask ? key.slice(2) : key).map(([k, l]) => `<button type="button" class="choice afp-mi" data-act="dxk-prop-ins" data-v="${esc(k)}"><b>${esc(l)}</b></button>`).join("")}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
   } });
   ACT["dxk-prop-ins"] = (el, e, c) => { const st = W.propSt; closeModal(); if (st) AFE.insertHTML(st, AFE.mdToHtml(`[[prop:${c.v}]]`)); setTimeout(() => fillProps(), 0); };
 
@@ -176,6 +268,9 @@ const DocsEditor = (() => {
   addStyle(`
   .dxk-bsel{background:color-mix(in srgb,var(--accent) 16%,transparent)!important;border-radius:4px;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}
   .dxk-flash{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+  .dxk-btb{position:fixed;z-index:60;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:6px 8px;font-size:13px}
+  .dxk-btb .dxk-btn-n{color:var(--muted)}.dxk-sws{display:inline-flex;gap:2px}.dxk-sw{width:22px;height:22px;border:1px solid var(--line);border-radius:5px;background:var(--surface);font-weight:600;cursor:pointer;padding:0}
+  .dxk-rect{position:fixed;z-index:59;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);pointer-events:none}
   .dxk-prop{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:4px 10px;background:var(--surface);flex-wrap:wrap;max-width:100%}
   .dxk-pl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}.dxk-pv{font-weight:600}.dxk-pe{width:auto;min-width:0}
   .dxk-links{margin-top:18px;border-top:1px solid var(--line);padding-top:8px}.dxk-links summary{cursor:pointer;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}

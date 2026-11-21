@@ -89,6 +89,8 @@ const OM = (() => {
     const b = BT(id); if (b) { const r = live(bRecId(b.key)); if (r) return r; const dead = PG()[bRecId(b.key)]; const keep = dead ? { workspaceId: dead.workspaceId } : {}; return newRec("type", Object.assign(keep, { builtin: b.key, title: "", props: b.props.map(p => p + wsSuffix()) }), bRecId(b.key)); }
     const r = live(id); return r && r.otype === "type" ? r : null;
   }
+  /** The same record without creating one (for reads during render). */
+  function typeRecPeek(id) { const b = BT(id); if (b) return live(bRecId(b.key)); const r = live(id); return r && r.otype === "type" ? r : null; }
   function createType(o = {}) {
     const name = String(o.name || "").trim().slice(0, 80) || IT("newType", "New type");
     const r = newRec("type", { title: name, plural: String(o.plural || "").trim().slice(0, 80), icon: o.icon || "📄", layout: M.LAYOUTS.includes(o.layout) ? o.layout : "basic", props: Array.isArray(o.props) ? o.props.slice() : [], tplId: null });
@@ -285,7 +287,7 @@ const OM = (() => {
   }
   /** The properties an object shows, in order: its type's, then its own (lprops), then any other library property it holds a value for. */
   function propsOf(rec, coll) {
-    const t = type(typeIdOf(rec, coll)); const out = [];
+    const t = type((coll === "pages" && rec.tplType) || typeIdOf(rec, coll)); const out = []; // a template shows the properties of the type it is for
     const add = id => { if (id && !out.includes(id) && prop(id)) out.push(id); };
     (t ? t.props : []).forEach(add); (rec.lprops || []).forEach(add);
     Object.keys(rec.cf || {}).forEach(id => { const r = live(id); if (r && r.otype === "prop") add(id); });
@@ -318,7 +320,7 @@ const OM = (() => {
       if (r.query === undefined) delete r.query; if (r.typeId === undefined) delete r.typeId; rw = { id: r.id, coll: "pages", rec: r };
     } else {
       const p = AFP.create({ title: ttl, parentId: o.parentId || null });
-      const patch = {}; if (!t.builtin || t.id !== "page") patch.typeId = t.id; if (cf) patch.cf = cf; if (tpl) { patch.body = tplBody(tid, ttl, p.id) || ""; if (tpl.icon) patch.icon = tpl.icon; }
+      const patch = {}; if (!t.builtin || t.id !== "page") patch.typeId = t.id; if (cf) patch.cf = cf; if (tpl) { patch.body = tplBody(tid, ttl, p.id) || ""; if (tpl.icon) patch.icon = tpl.icon; if (tpl.cover) patch.cover = JSON.parse(JSON.stringify(tpl.cover)); if (tpl.lprops) patch.lprops = tpl.lprops.slice(); }
       if (Object.keys(patch).length) AFP.update(p.id, patch);
       rw = { id: p.id, coll: "pages", rec: AFP.get(p.id) };
     }
@@ -391,7 +393,12 @@ const OM = (() => {
 
   /* ---------- the type chip and property panel on pages and task pages, and in the task drawer ---------- */
   const chipHTML = (rec, coll) => { const t = type(typeIdOf(rec, coll)); return t ? `<button type="button" class="btn sm om-typechip" data-act="om-type-pick" data-coll="${coll}" data-id="${esc(rec.id)}" aria-haspopup="dialog" title="${esc(IT("changeType", "Change type"))}">${esc(t.icon)} ${esc(t.name)}</button>` : ""; };
-  AFP.headExtras.push((rec, coll) => { if (rec.deletedAt) return ""; return `<div class="om-head" data-om-head="${coll}:${esc(rec.id)}">${chipHTML(rec, coll)}<button type="button" class="btn sm afp-ghost om-addprop" data-act="om-prop-add" data-coll="${coll}" data-id="${esc(rec.id)}">${ic("plus")}${esc(IT("addProp", "Add property"))}</button><span class="sp"></span><button type="button" class="btn sm afp-ghost" data-act="om-graph-local" data-v="${esc(rec.id)}" title="${esc(LX("zk.local", "Local graph"))}">${ic("zkgraph")}<span class="om-hide-sm">${esc(LX("zk.local", "Local graph"))}</span></button></div><div class="om-props" data-om-props="${coll}:${esc(rec.id)}"></div>`; });
+  /* A description under the title (Anytype: "Show description"): the built-in Description property as one line of text,
+     on when the object asks for it (showDesc) or its type does by default. */
+  const descOn = (rec, coll) => (rec.showDesc != null ? !!rec.showDesc : !!(typeRecPeek(typeIdOf(rec, coll)) || {}).showDesc);
+  const descHTML = (rec, coll) => { if (!descOn(rec, coll)) return ""; const d = prop("sp-desc"); return d ? `<div class="om-desc"><input class="ctl om-descin" data-act-change="om-desc" data-coll="${coll}" data-id="${esc(rec.id)}" value="${esc((rec.cf || {})[d.id] || "")}" placeholder="${esc(IT("descPh", "Add a description"))}" aria-label="${esc(IT("bp.desc", "Description"))}" maxlength="500"></div>` : ""; };
+  const tplBar = rec => (rec.tplType ? `<div class="banner om-tplbar">${ic("copy")}<span>${esc(IT("tplEditing", "You are editing a template of {type}. Property values set here are copied into each new object.", { type: (type(rec.tplType) || {}).name || "" }))}</span></div>` : "");
+  AFP.headExtras.push((rec, coll) => { if (rec.deletedAt) return ""; return `${tplBar(rec)}${descHTML(rec, coll)}<div class="om-head" data-om-head="${coll}:${esc(rec.id)}">${chipHTML(rec, coll)}<button type="button" class="btn sm afp-ghost om-addprop" data-act="om-prop-add" data-coll="${coll}" data-id="${esc(rec.id)}">${ic("plus")}${esc(IT("addProp", "Add property"))}</button><span class="sp"></span><button type="button" class="btn sm afp-ghost" data-act="om-graph-local" data-v="${esc(rec.id)}" title="${esc(LX("zk.local", "Local graph"))}">${ic("zkgraph")}<span class="om-hide-sm">${esc(LX("zk.local", "Local graph"))}</span></button></div><div class="om-props" data-om-props="${coll}:${esc(rec.id)}"></div>`; });
   DRAWER_SECTIONS.push(t => { if (t.deletedAt) return ""; setTimeout(fillPanels, 0); return `<div class="om-drawer"><div class="om-head" data-om-head="tasks:${esc(t.id)}">${chipHTML(t, "tasks")}<button type="button" class="btn sm afp-ghost om-addprop" data-act="om-prop-add" data-coll="tasks" data-id="${esc(t.id)}">${ic("plus")}${esc(IT("addProp", "Add property"))}</button></div><div class="om-props" data-om-props="tasks:${esc(t.id)}" data-drawer="1"></div></div>`; });
   function fillPanels() {
     const els = [...document.querySelectorAll("[data-om-props]")]; if (!els.length) return;
@@ -427,6 +434,21 @@ const OM = (() => {
     "om-related": (el, e, c) => { closeModal(); viaUI("relatedModal", c.v || (curObj() || {}).id); },
   });
   function setHome(r) { if (!r) return; S.settings.homeRoute = r; saveSettings(); toast(IT("homeSet", "This is now your homepage.")); }
+  ACT["om-desc"] = el => { const d = prop("sp-desc"); if (d) setVal(el.dataset.coll, el.dataset.id, d.id, el.value.trim().slice(0, 500)); };
+  ACT["om-desc-tg"] = (el, e, c) => { closeModal(); const rw = row(c.v); if (!rw || rw.coll === "projects") return; patchRec(rw.coll, rw.id, { showDesc: !descOn(rw.rec, rw.coll) }); scheduleRender(); };
+  AFP.moreItems.push((p, b) => b("om-desc-tg", "edit", descOn(p, "pages") ? IT("descHide", "Hide description") : IT("descShow", "Show description")));
+  /* The default object type: Ctrl+N (and the palette's "New object") makes one of it, from its default template, and opens it. */
+  const defType = () => { const t = type(S.settings.omDefaultType || "page"); return t && t.id !== "project" ? t : type("page"); };
+  function newDefault() { const t = defType(); const rw = createObject(t.id, { open: true }); if (rw && rw.coll === "tasks" && S.route !== "taskpage-" + rw.id) go("taskpage-" + rw.id); return rw; }
+  document.addEventListener("keydown", e => {
+    if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.code !== "KeyN" || e.defaultPrevented) return;
+    const tg = e.target; if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+    const mw = document.getElementById("modalWrap"); if (mw && !mw.hidden) return;
+    e.preventDefault(); newDefault();
+  });
+  SETTINGS_SECTIONS.push({ id: "om-deftype", title: () => IT("defType", "Default object type"), html: () => `<p class="muted">${esc(IT("defTypeSub", "Ctrl+N and New object make an object of this type, from its default template."))}</p><select class="ctl" data-act-change="om-deftype" aria-label="${esc(IT("defType", "Default object type"))}">${types({ noPlane: true }).filter(t => t.id !== "project").map(t => `<option value="${esc(t.id)}" ${defType().id === t.id ? "selected" : ""}>${esc(t.icon + " " + t.name)}</option>`).join("")}</select>` });
+  try { SETTINGS_CATEGORY_OF["om-deftype"] = "general"; } catch (e) { /* older settings layout */ }
+  ACT["om-deftype"] = (el, e, c) => { const t = type(el.value || (c && c.v)); if (!t) return; S.settings.omDefaultType = t.id; saveSettings(); if (!el.value) { toast(IT("defTypeSet", "New objects are now {type}.", { type: t.name })); renderBody(); } };
   AFP.moreItems.push((p, b) => `<button type="button" class="choice" data-act="om-type-pick" data-coll="pages" data-id="${esc(p.id)}">${ic("tag")}<span>${esc(IT("changeType", "Change type"))}…</span></button>` + b("om-tpl-use", "copy", IT("useTpl", "Use as template")) + `<button type="button" class="choice" data-act="om-home" data-route="page-${esc(p.id)}">${ic("home")}<span>${esc(IT("setHome", "Set as homepage"))}</span></button>` + `<button type="button" class="choice" data-act="om-widget-add" data-v="${esc(p.id)}">${ic("plus")}<span>${esc(IT("addWidget", "Add to sidebar as a widget"))}</span></button>` + b("om-layout", "afpwide", IT("layoutWidth", "Layout, width and alignment…")) + b("om-related", "link", IT("related", "Related objects")));
 
   /* ---------- palette, slash menu ---------- */
@@ -435,6 +457,7 @@ const OM = (() => {
   globalThis.PAL_EXTRA = (globalThis.PAL_EXTRA || []).concat([
     { group: "Create", label: () => IT("palNewType", "New object type"), run: () => setTimeout(() => viaUI("newTypeModal"), 0) },
     { group: "Create", label: () => IT("palNewObj", "New object…"), run: () => setTimeout(() => viaUI("newObjectModal", null), 0) },
+    { group: "Create", label: () => IT("palNewDef", "New {type}", { type: defType().name }), hint: "Ctrl+N", run: () => newDefault() },
     { group: "Create", label: () => IT("palNewSet", "New query (set)"), run: () => createObject("set", { open: true }) },
     { group: "Navigate", label: () => IT("palLibrary", "Library: all objects"), run: () => go("library") },
     { group: "Navigate", label: () => IT("palTypes", "Library: types"), run: () => go("library-types") },
@@ -550,6 +573,6 @@ const OM = (() => {
   .afp-doc[data-om-align="center"] .afp-title{text-align:center}.afp-doc[data-om-align="right"] .afp-title{text-align:right}
   `);
   return Object.assign(W, { types, type, typeIdOf, collOfType, typeRec, createType, updateType, removeType, props, prop, propRec, asField, createProp, updateProp, removeProp, propsOf, val, setVal, objects, row, title, icon, route, patchRec,
-    setRows, createObject, changeType, layoutOf, useAsTemplate, templatesOf, migrate, ui, loading, live, recsOf, newRec, writeRec, widgetItems, refLabel, addWidget, wlist, saveW, STYLES, setHome, who, okType, curObj });
+    setRows, typeRecPeek, defType, newDefault, descOn, createObject, changeType, layoutOf, useAsTemplate, templatesOf, migrate, ui, loading, live, recsOf, newRec, writeRec, widgetItems, refLabel, addWidget, wlist, saveW, STYLES, setHome, who, okType, curObj });
 })();
 try { module.exports = OM; } catch (e) { /* browser */ }

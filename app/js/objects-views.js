@@ -230,12 +230,22 @@
     return `<div class="card om-thead"><div class="om-tgrid"><label class="om-icol">${esc(LX("afd.icon", "Icon"))}<input class="ctl om-icoin" value="${esc(r.icon || "")}" placeholder="🔎" maxlength="4" data-act-change="om-s-set" data-v="${esc(id)}" data-f="icon"></label><label class="om-grow">${esc(LX("afd.personPh", "Name"))}<input class="ctl" value="${esc(r.title || "")}" maxlength="200" data-act-change="om-s-set" data-v="${esc(id)}" data-f="title"></label></div>
       <div class="om-sec-t">${esc(IT("source", "Objects of these types (none: every type)"))}</div><div class="om-shown">${OM.types().map(t => `<label class="chip"><input type="checkbox" data-act-change="om-s-type" data-v="${esc(id)}" data-t="${esc(t.id)}" ${q.types.includes(t.id) ? "checked" : ""}> ${esc(t.icon + " " + t.name)}</label>`).join("")}</div>
       <div class="om-sec-t">${esc(LX("ix.lit.where", "Where"))} <select class="ctl sm" data-act-change="om-s-any" data-v="${esc(id)}" aria-label="${esc(LX("vx.fbMatch", "Match"))}"><option value="all" ${q.any ? "" : "selected"}>${esc(IT("matchAll", "all conditions hold"))}</option><option value="any" ${q.any ? "selected" : ""}>${esc(IT("matchAny", "any condition holds"))}</option></select></div>${(q.conds || []).map((c, i) => condRow("set:" + id, "q", c, i, K)).join("")}<button type="button" class="btn sm" data-act="om-cond-add" data-o="set:${esc(id)}" data-w="q">${ic("plus")}${esc(IT("addCond", "Add a condition"))}</button>
-      <div class="hstack om-tacts"><button type="button" class="btn" data-act="om-home" data-route="set-${esc(id)}">${ic("home")}${esc(IT("setHome", "Set as homepage"))}</button><button type="button" class="btn" data-act="om-widget-add" data-v="${esc(id)}">${ic("plus")}${esc(IT("addWidget", "Add to sidebar as a widget"))}</button><button type="button" class="btn danger" data-act="om-s-del" data-v="${esc(id)}">${ic("trash")}${esc(IT("delSet", "Delete query"))}</button></div></div>` + viewsHTML("set:" + id);
+      <div class="hstack om-tacts"><button type="button" class="btn" data-act="om-home" data-route="set-${esc(id)}">${ic("home")}${esc(IT("setHome", "Set as homepage"))}</button><button type="button" class="btn" data-act="om-widget-add" data-v="${esc(id)}">${ic("plus")}${esc(IT("addWidget", "Add to sidebar as a widget"))}</button><button type="button" class="btn" data-act="om-s-coll" data-v="${esc(id)}">${ic("folder")}${esc(IT("toColl", "Turn into collection"))}</button><button type="button" class="btn danger" data-act="om-s-del" data-v="${esc(id)}">${ic("trash")}${esc(IT("delSet", "Delete query"))}</button></div></div>` + viewsHTML("set:" + id);
   }
   Object.assign(ACT, {
     "om-s-set": el => { const f = el.dataset.f; const v = f === "icon" ? [...el.value.trim()].slice(0, 2).join("") : el.value.trim().slice(0, 200); OM.patchRec("pages", el.dataset.v, { [f]: v }); headKey = null; renderBody(); },
     "om-s-type": el => { const r = OM.live(el.dataset.v); if (!r) return; const q = Object.assign({ types: [], conds: [] }, r.query || {}); q.types = el.checked ? q.types.concat([el.dataset.t]) : q.types.filter(x => x !== el.dataset.t); OM.patchRec("pages", r.id, { query: q }); renderBody(); },
     "om-s-any": el => { const r = OM.live(el.dataset.v); if (!r) return; OM.patchRec("pages", r.id, { query: Object.assign({ types: [], conds: [] }, r.query || {}, { any: el.value === "any" }) }); renderBody(); },
+    /* Turn a query into a collection: its current result is frozen as hand-picked members (same name, icon and views); the
+       query goes, and Undo brings it back. Objects created later no longer join on their own. */
+    "om-s-coll": el => {
+      const r = OM.live(el.dataset.v); if (!r || r.otype !== "set") return;
+      const snap = JSON.parse(JSON.stringify(r)); const members = OM.setRows(r).map(rw => rw.id);
+      const c = OM.newRec("collection", { title: r.title || "", icon: r.icon || "", members, views: JSON.parse(JSON.stringify(r.views || [])), viewId: r.viewId });
+      if (S.settings.homeRoute === "set-" + r.id) { S.settings.homeRoute = "page-" + c.id; saveSettings(); }
+      W9P.remove(r.id); go(OM.route({ id: c.id, coll: "pages", rec: c }));
+      toast(IT("toCollDone", "Now a collection of {n} objects.", { n: members.length }), () => { W9P.remove(c.id); W9P.save(Object.assign(snap, { deletedAt: null, updatedAt: Date.now() })); go("set-" + snap.id); });
+    },
     "om-s-del": el => { const r = OM.live(el.dataset.v); if (!r) return; if (el.dataset.sure !== "1") { el.dataset.sure = "1"; el.lastChild.textContent = LX("focus.savedConfirm", "Click again to delete"); return; } W9P.remove(r.id); go("library"); },
   });
   /* dates as objects */

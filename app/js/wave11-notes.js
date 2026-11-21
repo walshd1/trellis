@@ -506,10 +506,21 @@ const W11N = (() => {
       if (!out.length) out.push({ kind: "none", label: frag.startsWith("^") ? IT("noBlocks", "No blocks match.") : IT("noHeadings", "No headings match in “{title}”.", { title: titleOf(tgt) }) });
       return out;
     }
-    rankPages(q, fromPid).slice(0, 12).forEach(x => out.push({ kind: "page", p: x.p, label: titleOf(x.p), sub: x.sub }));
+    rankPages(q, fromPid).slice(0, 12).forEach(x => out.push({ kind: "page", p: x.p, label: titleOf(x.p), sub: [typeName("pages", x.p), x.sub].filter(Boolean).join(" · ") }));
+    objHits(q, fromPid).forEach(x => out.push(x));
     const qt = q.trim();
     if (qt && !pageIndex().byTitle.get(qt.toLowerCase())) out.push({ kind: "create", title: qt, label: zkOn() ? IT("createNote", "Create note “{title}”", { title: qt }) : IT("createPage", "Create page “{title}”", { title: qt }) });
     return out;
+  }
+  /** The object type's name for a hit (Book, Task, Query…), when the object model is there; "" for plain pages. */
+  const typeName = (coll, rec) => { try { const t = OM.type(OM.typeIdOf(rec, coll)); return t && t.id !== "page" ? t.name : ""; } catch (e) { return ""; } };
+  /** Tasks, projects, queries and collections whose title matches (pages come from rankPages). */
+  function objHits(q, fromPid) {
+    const qt = String(q || "").trim(); if (!qt) return [];
+    let rows = []; try { rows = OM.objects(); } catch (e) { return []; }
+    return rows.filter(rw => rw.id !== fromPid && (rw.coll === "tasks" || rw.coll === "projects" || /^(set|collection)$/.test(rw.rec.otype || "")))
+      .map(rw => ({ rw, s: C.fuzzy(qt, OM.title(rw)) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 8)
+      .map(({ rw }) => ({ kind: "obj", rw, label: OM.title(rw), sub: typeName(rw.coll, rw.rec) || (rw.coll === "projects" ? LX("nav.projects", "Projects") : "") }));
   }
   function rankPages(q, fromPid) {
     const qt = String(q || "").trim(); const zk = zkOn();
@@ -528,7 +539,7 @@ const W11N = (() => {
     if (!bits.length && p.parentId && AFP.get(p.parentId)) bits.push(titleOf(AFP.get(p.parentId)));
     return bits.join(" · ");
   }
-  W.items = (q, pid) => items(q, pid).map(x => ({ kind: x.kind, label: x.label, sub: x.sub || "", id: x.p ? x.p.id : null }));
+  W.items = (q, pid) => items(q, pid).map(x => ({ kind: x.kind, label: x.label, sub: x.sub || "", id: x.p ? x.p.id : x.rw ? x.rw.id : null }));
   W.rankPages = rankPages;
   function render() {
     if (!PK) return; let el = $q("#w11n-lp");
@@ -580,8 +591,20 @@ const W11N = (() => {
     if (it.kind === "page") text = linkFor(it.p, "", st.pid);
     else if (it.kind === "heading") text = linkFor(it.p, it.heading, st.pid);
     else if (it.kind === "block") text = linkFor(it.p, "^" + ensureBid(it.p, it), st.pid);
+    else if (it.kind === "obj") { const rw = it.rw; const lbl = String(OM.title(rw)).replace(/[\]|\n]/g, "").trim(); text = rw.coll === "tasks" ? `[[task:${rw.id}|${lbl}]]` : rw.coll === "projects" ? `[[project:${rw.id}|${lbl}]]` : `[[page:${rw.id}|${lbl}]]`; if (rw.coll !== "pages") { close(); insertTok(st, text); return; } }
     else if (it.kind === "create") { const p = createFromLink(it.title, { open: false }); if (!p) return; text = linkFor(p, "", st.pid); toast(IT("created", "Created “{title}”.", { title: it.title })); }
     close(); insertLink(st, text);
+  }
+  /** A task / project link: inserted as its token, then shown as the editor's chip for it (as when the page opens). */
+  function insertTok(st, text) {
+    const ed = st.ed; if (!ed.isConnected) return; ed.focus();
+    let r = st.rr && document.contains(st.rr.startContainer) ? st.rr : null;
+    if (!r) { const c = caretCtx(); if (!c || c.ed !== ed) return; r = rangeBack(c.blk, c.r, c.q.length + 2); } if (!r) return;
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("insertText", false, " ");
+    const s2 = getSelection(); const cr = s2.rangeCount ? s2.getRangeAt(0) : null; if (!cr) return;
+    const lab = /\|([^\]]*)\]\]$/.exec(text); const chip = document.createElement("span"); chip.className = "afe-atom afe-tlink"; chip.contentEditable = "false"; chip.dataset.md = text; chip.textContent = lab ? lab[1] : text;
+    const at = cr.cloneRange(); at.setStart(cr.startContainer, Math.max(0, cr.startOffset - 1)); at.collapse(true); at.insertNode(chip);
+    const st2 = window.AFE && AFE.state ? AFE.state(ed) : null; if (st2) AFE.commit(st2); else ed.dispatchEvent(new Event("input", { bubbles: true }));
   }
   function insertLink(st, text) {
     const ed = st.ed; if (!ed.isConnected) return; ed.focus();
