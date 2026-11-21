@@ -1892,7 +1892,7 @@ const { QuickAdd, Filter } = (() => {
         if (i < toks.length) fail(toks[i].t === ")" ? "Unexpected closing parenthesis." : `Unexpected '${toks[i].v || toks[i].t}' — join conditions with && or ||.`);
       }
     } catch (e) { errors.unshift(e.message); fn = null; }
-    const wantsDone = TW_WANTS_DONE.test(q) || /\bdone(?:at|_at)?\b|\bstate(?:_?group)?\s*(?:!=|=|\s+(?:in|not\s+in|like)\s)|\bgroup\s*(?:!=|=|\s+in\s)/i.test(q); // a state condition can ask for completed or cancelled items
+    const wantsDone = /\+COMPLETED\b|(?:^|\s)(?:end|completed)(?:\.[a-z]+)?:|(?:^|\s)status(?:\.[a-z]+)?:(?:completed|done|archived)/i.test(q) || /\bdone(?:at|_at)?\b|\bstate(?:_?group)?\s*(?:!=|=|\s+(?:in|not\s+in|like)\s)|\bgroup\s*(?:!=|=|\s+in\s)/i.test(q); // a state condition can ask for completed or cancelled items
     return { fn, errors, wantsDone };
   }
 
