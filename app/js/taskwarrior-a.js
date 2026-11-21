@@ -258,6 +258,12 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   const TT = (k, fb, v) => LX("twa." + k, fb, v);
   const W = { sid: { route: null, byNum: {}, byId: {}, next: 1 }, expired: [], ahead: 0 }; Object.assign(window, { TWAUI: W }); // state + test hooks
   const live = t => !!t && !t.deletedAt;
+  /** Whether this device may write the record: a space it only views (viewer, commenter, pending) is never touched by a
+      sweep here (red team R11-02: a viewer's sweep copied a space's tasks into Personal). */
+  const writable = t => { const SP = typeof TrellisSpaces !== "undefined" ? TrellisSpaces : null; return !(SP && SP.isSpaceRec && SP.isSpaceRec(t) && !SP.canEdit(t.workspaceId)); };
+  /** Whether this device fills a series ahead: a writable record, and in a space only the member who made the carrier
+      (the space's server keeps createdBy per record, so two members making the same occurrence id would be refused). */
+  const fillsHere = t => { if (!writable(t)) return false; const SP = typeof TrellisSpaces !== "undefined" ? TrellisSpaces : null; if (!(SP && SP.isSpaceRec && SP.isSpaceRec(t))) return true; const s = SP.get(t.workspaceId); return !t.createdBy || !!(s && s.memberId === t.createdBy); };
 
   /* ---------- filters: blocked / active / short-id lookups (js/parse.js Filter.setTasks) ---------- */
   Filter.setTasks(() => Object.assign({ byId: S.tasks, activeId: (S.settings.tracking && S.settings.tracking.taskId) || null, shortIds: S.settings.twaShortIds ? W.sid.byNum : null }, globalThis.TW2 && TW2.filterCtx ? TW2.filterCtx() : null)); // round 2: several timers, +ORPHAN (js/tw-r2.js)
@@ -301,7 +307,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   /** Move open tasks whose expiry passed to Trash (default) or Archive (settings.twaExpire = "archive"); one Undo toast. */
   function expireSweep() {
     const now = { str: nowStr(), day: today() }; const how = S.settings.twaExpire === "archive" ? "archive" : "trash";
-    const hit = Object.values(S.tasks).filter(t => live(t) && isOpen(t) && expired(t, now));
+    const hit = Object.values(S.tasks).filter(t => live(t) && isOpen(t) && expired(t, now) && writable(t));
     if (!hit.length) return [];
     const before = hit.map(t => clone(t));
     hit.forEach(t => {
@@ -329,12 +335,17 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
      recurrence.ahead = N (0–10) on a repeating task keeps N future occurrences as real tasks. The rule lives on the last of
      them (the carrier); the earlier ones are plain tasks (twaSeries = the series id) that can be completed early without
      making a new one. Whenever fewer than N are open, the carrier's next occurrence is created and takes the rule over.
-     Bounded: at most 10 ahead and 30 new tasks per pass, and only while the series has occurrences left. */
+     Bounded: at most 10 ahead and 30 new tasks per pass, and only while the series has occurrences left.
+     Only on devices that may edit the record (writable); in a shared space only the member who made the carrier fills it
+     (fillsHere: one generator per series). Idempotent across that person's devices: an occurrence's id is derived from
+     (series, anchor date), so two devices filling the same series make the same record, and an occurrence that already
+     exists here (open, done or trashed) stops the fill instead of being made again. */
   const AHEAD_MAX = 10;
+  const occId = (sid, nx) => { const d = String(nx.due || nx.start || nx.reviewAt || nx.planned || "").slice(0, 16).replace(/[^0-9]/g, ""); return d ? (String(sid) + "o" + d).slice(0, 200) : null; };
   const fromAnchor = t => { const a = t.due || t.start || t.reviewAt || t.planned; if (!a) return Date.now(); const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(a); return new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 23, m[5] ? +m[5] : 59).getTime(); };
   function fillAhead() {
     let made = 0;
-    const carriers = Object.values(S.tasks).filter(t => live(t) && isOpen(t) && t.recurrence && (t.recurrence.ahead || 0) > 0 && !t.recurrence.paused);
+    const carriers = Object.values(S.tasks).filter(t => live(t) && isOpen(t) && t.recurrence && (t.recurrence.ahead || 0) > 0 && !t.recurrence.paused && fillsHere(t));
     carriers.forEach(car => {
       let cur = car; const sid = cur.recurrence.series || cur.id;
       const want = Math.min(AHEAD_MAX, Math.max(0, Math.floor(+cur.recurrence.ahead) || 0));
@@ -343,7 +354,8 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
         const r = Engine.complete(clone(cur), { now: new Date(), newId, completedAt: new Date(fromAnchor(cur)) });
         if (!r.next) break;
         const nx = r.next; nx.recurrence = Object.assign({}, nx.recurrence, { series: sid }); delete nx.twaSeries;
-        placeInBuckets(nx, "new"); saveTask(nx);
+        const oid = occId(sid, nx); if (oid) { if (Store.get("tasks", oid)) break; nx.id = oid; }
+        placeInBuckets(nx, "new"); saveTask(nx); if (!Store.get("tasks", nx.id)) break; // refused (roleGuard): stop
         cur.recurrence = null; cur.twaSeries = sid; saveTask(cur);
         cur = nx; made++;
       }

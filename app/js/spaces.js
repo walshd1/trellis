@@ -443,7 +443,12 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
    */
   function roleGuard(op, s, j) {
     const wsId = op.rec.workspaceId; if (!s || rank(roleOf(wsId)) >= RANK.editor) return;
-    if (j === undefined) { delete op.rec.workspaceId; toastOnce(SP("roNew", "This space is read-only for you: the new item was added to Personal.")); return; }
+    if (j === undefined) {
+      // a record a background sweep makes (occurrences ahead, repeats, …) is refused, not filed in Personal: a copy of the
+      // space's data would otherwise land in this member's own workspace and sync (red team R11-02)
+      if (typeof sweepRunning === "function" && sweepRunning()) { op.reject = "read-only space"; return; }
+      delete op.rec.workspaceId; toastOnce(SP("roNew", "This space is read-only for you: the new item was added to Personal.")); return;
+    }
     let prev = null; try { prev = JSON.parse(j); } catch (e) { return; }
     const keys = changedKeys(prev, op.rec);
     if (!keys.length) return;

@@ -113,6 +113,63 @@ const T = async (id, fn, opts = {}) => {
     ok(a.projectId === null && (a.tags || []).includes("hooked"), "the answer's unknown projectId is dropped, the rest applied: " + JSON.stringify(a));
   });
 
+  /* a weekly space task that keeps 3 occurrences ahead, stored as data (so the owner's own sweep has not run yet) */
+  const aheadTask = A => A.ev(() => { const t = createTask({ title: "SPACE-ONLY board minutes", notes: "confidential agenda", status: "next", due: "2026-11-25", recurrence: { freq: "week", interval: 1, strategy: "strict", ends: { type: "never" } } }); t.recurrence = Object.assign({}, t.recurrence, { ahead: 3, series: t.id }); saveTask(t); return t.id; });
+  const copies = (D, where) => D.ev(where => Object.values(Store.all("tasks")).filter(t => !t.deletedAt && /SPACE-ONLY/.test(t.title) && (where === "personal" ? !t.workspaceId : t.workspaceId === where)).map(t => t.id).sort(), where);
+
+  await T("R11F-02", async ({ h, ok, dev }) => {
+    const A = await dev("Alice", TOKEN_A), B = await dev("Bob", TOKEN_B);
+    const ws = await ownerWithSpace(A, "Board");
+    await aheadTask(A); await spSync(A, ws);
+    await joinWith(B, await inviteLink(A, ws, "viewer", "link"), ws);
+    await spSync(B, ws);
+    ok(await B.ev(ws => TrellisSpaces.get(ws).role === "viewer", ws) && (await copies(B, ws)).length === 1, "Bob is a viewer and holds the space's repeating task");
+    await B.ev(() => OrgWs.switchTo("default"));
+    await B.ev(() => sweep()); await B.p.waitForTimeout(300);
+    ok((await copies(B, "personal")).length === 0, "the viewer's sweep files no copy in Personal");
+    ok((await copies(B, ws)).length === 1, "and makes no occurrence in the space on the viewer's device");
+    // the sweep with the space open, and a new record a sweep makes in the read-only space is refused, not re-homed
+    await B.ev(ws => OrgWs.switchTo(ws), ws);
+    const r = await B.ev(ws => { let id = null; SWEEP_HOOKS.push(function probe() { SWEEP_HOOKS.splice(SWEEP_HOOKS.indexOf(probe), 1); const t = blankTask(); t.title = "SPACE-ONLY swept copy"; t.workspaceId = ws; id = t.id; saveTask(t); }); sweep(); return { id, held: !!Store.get("tasks", id) }; }, ws);
+    ok(!r.held && (await copies(B, "personal")).length === 0, "a record a sweep makes in the read-only space is refused (not filed in Personal)");
+    // an ordinary new item typed by the viewer is still filed in Personal, as before
+    await B.ev(() => createTask({ title: "SPACE-ONLY typed by hand", status: "next" }));
+    ok((await copies(B, "personal")).length === 1, "a viewer's own new item still goes to Personal");
+    await syncP(B);
+    const srv = await api(h, "GET", "/v1/data", TOKEN_B);
+    const up = Object.values((srv.json && srv.json.tasks) || {}).filter(t => /confidential agenda/.test(t.notes || ""));
+    ok(up.length === 0, "nothing of the space's task reached Bob's personal server");
+    // the owner (an editor) still fills the series
+    await A.ev(() => sweep()); await A.p.waitForTimeout(200);
+    ok((await copies(A, ws)).length === 4, "the owner's sweep keeps 3 occurrences ahead in the space: " + (await copies(A, ws)).length);
+  });
+
+  await T("R11F-02b", async ({ ok, dev }) => {
+    // two editors' devices fill the same series offline: the occurrences get the same ids, so the space holds one set
+    const A = await dev("Alice", TOKEN_A), B = await dev("Bob", TOKEN_B);
+    const ws = await ownerWithSpace(A, "Board");
+    await aheadTask(A); await spSync(A, ws);
+    await joinWith(B, await inviteLink(A, ws, "editor", "link"), ws);
+    for (let i = 0; i < 20 && (await copies(B, ws)).length < 1; i++) { await spSync(B, ws); await B.p.waitForTimeout(150); }
+    await A.ev(() => sweep()); await B.ev(() => sweep()); await A.p.waitForTimeout(200);
+    const dbg = await B.ev(ws => ({ me: TrellisSpaces.get(ws).memberId, by: Object.values(Store.all("tasks")).filter(t => t.workspaceId === ws).map(t => t.createdBy) }), ws);
+    ok((await copies(A, ws)).length === 4 && (await copies(B, ws)).length === 1, "in a space only the carrier's maker fills the series (one generator): " + JSON.stringify([(await copies(A, ws)).length, (await copies(B, ws)).length, dbg]));
+    for (let i = 0; i < 3; i++) { await spSync(A, ws); await spSync(B, ws); }
+    ok((await copies(A, ws)).length === 4 && (await copies(B, ws)).length === 4, "after syncing both hold one set, no duplicates");
+  });
+
+  await T("R11F-02c", async ({ ok, dev }) => {
+    // two devices of the same person fill a personal series offline: the occurrences get the same ids (series + date)
+    const A1 = await dev("Alice-laptop", TOKEN_A), A2 = await dev("Alice-phone", TOKEN_A);
+    await aheadTask(A1); await syncP(A1); await syncP(A2);
+    ok((await copies(A2, "personal")).length === 1, "the phone holds the repeating task");
+    await A1.ev(() => sweep()); await A2.ev(() => sweep()); await A1.p.waitForTimeout(200);
+    const a = await copies(A1, "personal"), b = await copies(A2, "personal");
+    ok(a.length === 4 && JSON.stringify(a) === JSON.stringify(b), "both devices made the same 3 occurrences: " + JSON.stringify([a, b]));
+    await syncP(A1); await syncP(A2); await syncP(A1);
+    ok((await copies(A1, "personal")).length === 4 && (await copies(A2, "personal")).length === 4, "after syncing: one set, no duplicates");
+  });
+
   await browser.close();
   console.log(`${n} checks, ${fails.length} failed`);
   if (fails.length) { console.log(fails.join("\n")); process.exitCode = 1; }
