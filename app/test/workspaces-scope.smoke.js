@@ -199,7 +199,9 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
     ok(inWork === 4, "imported into the open workspace (Work): " + inWork);
     await ev(() => OrgWs.switchTo("default")); await go("settings/data");
     await pick();
-    ok(/4\s*already imported/.test(await p.locator("#modalWrap").innerText()) && await p.locator('#modalWrap [data-act="io-apply"]').isDisabled(), "re-importing in Personal recognises the tasks already in Work");
+    // (red team R11-03: matches in another workspace are skipped, never updated or copied, and the preview names it)
+    const pv = await p.locator("#modalWrap").innerText();
+    ok(/4\s*in another workspace, skipped/.test(pv) && /another workspace \(Work\): 4/.test(pv) && await p.locator('#modalWrap [data-act="io-apply"]').isDisabled(), "re-importing in Personal recognises the tasks already in Work (skipped, workspace named)");
   });
 
   console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `\nAll ${n} checks passed`);
