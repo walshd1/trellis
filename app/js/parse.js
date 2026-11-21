@@ -113,6 +113,19 @@ const { QuickAdd, Filter } = (() => {
     return t;
   };
   const D = (date, time) => (date ? { date: sod(date), time: time || null } : null);
+  /* Numeric a/b/yyyy dates (Taskwarrior bug 3). Order: Settings → Date format first ("mdy" month-first; "dmy" / "dmon"
+     day-first), then the locale (opts.locale, the browser's language, settings.lang): month-first for the US-style
+     regions below, day-first everywhere else. Ambiguity rule: the preferred order wins when both readings are valid
+     dates; when only one is (11/19/2026, 19/11/2026), that one is used whatever the setting. */
+  const MDY_REGION = /^en[-_](?:us|ph|pr|gu|as|um|vi|mp|fm|mh)\b/i;
+  const monthFirst = C => {
+    const s = (C && C.settings) || {}, f = s.dateFormat;
+    if (f === "mdy") return true;
+    if (f === "dmy" || f === "dmon") return false;
+    const nav = typeof navigator !== "undefined" && navigator && navigator.language;
+    const loc = (C && C.opts && C.opts.locale) || nav || s.lang || "";
+    return MDY_REGION.test(String(loc));
+  };
 
   const DATE_PATS = [
     { src: "today|tod", fn: (g, p, C) => D(C.today) },
@@ -147,7 +160,7 @@ const { QuickAdd, Filter } = (() => {
     },
     { src: "(\\d{4})-(\\d{2})-(\\d{2})(?:T(\\d{2}):(\\d{2}))?", fn: g => { const d = mkDate(+g[0], +g[1] - 1, +g[2]); return d && D(d, g[3] && +g[3] < 24 && +g[4] < 60 ? `${g[3]}:${g[4]}` : null); } },
     { src: "(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})?", fn: (g, p, C) => D(g[2] ? mkDate(+g[2], +g[1] - 1, +g[0]) : rollYear(+g[1] - 1, +g[0], C)) },
-    { src: "(\\d{1,2})/(\\d{1,2})/(\\d{4})", fn: g => D(mkDate(+g[2], +g[1] - 1, +g[0])) },
+    { src: "(\\d{1,2})/(\\d{1,2})/(\\d{4})", fn: (g, p, C) => { const a = +g[0], b = +g[1], y = +g[2]; const md = mkDate(y, a - 1, b), dm = mkDate(y, b - 1, a); return D(monthFirst(C) ? md || dm : dm || md); } },
     { src: `(${MON_SRC})\\.?\\s+(\\d{1,2})${ORD}?(?:,?\\s+(\\d{4}))?`, fn: (g, p, C) => D(g[2] ? mkDate(+g[2], mon(g[0]), +g[1]) : rollYear(mon(g[0]), +g[1], C)) },
     { src: `(\\d{1,2})${ORD}?\\s+(?:of\\s+)?(${MON_SRC})\\.?(?:,?\\s+(\\d{4}))?`, fn: (g, p, C) => D(g[2] ? mkDate(+g[2], mon(g[1]), +g[0]) : rollYear(mon(g[1]), +g[0], C)) },
     {

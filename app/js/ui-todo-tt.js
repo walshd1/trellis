@@ -454,7 +454,7 @@
   });
   ACT["tt-nldate"] = (el, e, c) => {
     const t = S.tasks[c.id]; const txt = el.value.trim(); if (!t || !txt || typeof QuickAdd === "undefined") return;
-    const v = QuickAdd.parseDate(txt, new Date(), { weekStart: S.settings.weekStart || 1 });
+    const v = QuickAdd.parseDate(txt, new Date(), { weekStart: S.settings.weekStart || 1, dateFormat: S.settings.dateFormat });
     if (!v) { toast(TT("nlBad", "Couldn't read “{text}” as a date", { text: txt.slice(0, 40) })); return; }
     const sel = $1(`[data-tt-nlfield="${c.id}"]`); const field = sel ? sel.value : "due";
     updateTask(t.id, { [field]: v }); el.value = "";

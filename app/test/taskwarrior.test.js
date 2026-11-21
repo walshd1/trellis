@@ -31,6 +31,25 @@ const NOW = new Date(2026, 10, 16, 10, 0); // Monday 16 Nov 2026 10:00
   });
 }
 
+/* ---------- bug 3: numeric slash dates follow the Date format setting, then the locale ---------- */
+test("TWA-03 11/19/2026 parses month-first with Date format mdy; 12/1/2026 follows the setting; the only valid reading wins", () => {
+  const pd = (s, set) => QuickAdd.parseDate(s, NOW, Object.assign({ weekStart: 1 }, set));
+  assert.strictEqual(pd("11/19/2026", { dateFormat: "mdy" }), "2026-11-19");
+  assert.strictEqual(pd("12/1/2026", { dateFormat: "mdy" }), "2026-12-01");
+  assert.strictEqual(pd("12/1/2026", { dateFormat: "dmy" }), "2026-01-12");
+  assert.strictEqual(pd("12/1/2026", { dateFormat: "dmon" }), "2026-01-12");
+  assert.strictEqual(pd("11/19/2026", { dateFormat: "dmy" }), "2026-11-19"); // only the month-first reading is a date
+  assert.strictEqual(pd("19/11/2026", { dateFormat: "mdy" }), "2026-11-19");
+  const r = QuickAdd.parse("Pay bill 11/19/2026", { mode: "trellis", now: NOW, settings: { dateFormat: "mdy" } });
+  assert.strictEqual(r.title, "Pay bill"); assert.strictEqual(r.due, "2026-11-19");
+});
+test("TWA-04 without a Date format, the locale decides (en-US month-first, en-GB / de day-first)", () => {
+  const q = (s, locale) => QuickAdd.parse("Thing " + s, { mode: "trellis", now: NOW, locale, settings: {} }).due;
+  assert.strictEqual(q("12/1/2026", "en-US"), "2026-12-01");
+  assert.strictEqual(q("12/1/2026", "en-GB"), "2026-01-12");
+  assert.strictEqual(q("12/1/2026", "de-DE"), "2026-01-12");
+});
+
 /* ======================= report ======================= */
 failures.forEach(f => console.log(f));
 console.log(`\n${pass} passed, ${fail} failed`);

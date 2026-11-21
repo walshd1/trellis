@@ -561,7 +561,7 @@ const Wave5UI = (() => {
     txt = String(txt || "").trim(); if (!txt || !S.tasks[id] || typeof setWhen !== "function") return false; const k = norm(txt);
     const words = { today: "today", tonight: "evening", "this evening": "evening", evening: "evening", tomorrow: "tomorrow", someday: "someday", anytime: "anytime" };
     if (words[k]) { setWhen(id, words[k]); return true; }
-    const v = typeof QuickAdd !== "undefined" ? QuickAdd.parseDate(txt, wallNow(), { weekStart: S.settings.weekStart || 1 }) : null;
+    const v = typeof QuickAdd !== "undefined" ? QuickAdd.parseDate(txt, wallNow(), { weekStart: S.settings.weekStart || 1, dateFormat: S.settings.dateFormat }) : null;
     if (!v) { toast(IT("whenBad", "Couldn't read “{text}” as a day", { text: txt.slice(0, 40) })); return false; }
     setWhen(id, dateOf(v)); return true;
   }
