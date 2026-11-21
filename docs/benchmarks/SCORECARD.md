@@ -29,11 +29,13 @@ Dips: AppFlowy and the Zettelkasten checklist gained new rows that are gaps (App
 
 Round 3 tested shared spaces end to end with three browser contexts against real servers. All round-2 bugs confirmed fixed. New bugs: Plane 8 (two High: space content publishable by editors through the personal server; an open editor overwriting merged remote edits), AFFiNE 6, Anytype 3; fixes in progress. Round-3 reports replace the round-2 ones in this folder when the fixes land.
 
-## Taskwarrior (added 2026-11-21; round 1 at `8c20f36`)
+## Taskwarrior (added 2026-11-21; round 1 at `8c20f36`, round 2 at `e6da6cd`)
 
-| Tool | Rows | Round 1 | Incl. partial | Report |
-|---|---|---|---|---|
-| Taskwarrior 3 (with taskwarrior-tui, Timewarrior, Bugwarrior) | 205 | **58.9%** | 71.3% | [FULL-TASKWARRIOR](FULL-TASKWARRIOR.md) |
+| Tool | Rows | Round 2 | Incl. partial | Round 1 (`8c20f36`) | Report |
+|---|---|---|---|---|---|
+| Taskwarrior 3 (with taskwarrior-tui, Timewarrior, Bugwarrior) | 205 | **89.7%** | 93.6% | 58.9% / 71.3% | [FULL-TASKWARRIOR](FULL-TASKWARRIOR.md) |
+
+Round 2 (after waves A and B) found 11 bugs, among them the server before-write hook seeing only the first 50 changes of a write, two readings of Taskwarrior's priority H, a `priority:H` context hiding the tasks it creates, `NOT +VIRTUAL` and modifiers on properties matching nothing, stale colour-rule tints after a theme switch and re-imports re-creating deleted tasks. The round-2 follow-up (appendix "Round-2 fixes" of the report) fixes bugs 2, 3, 4, 5, 7 and 10 and closes rows 42, 45–47, 53, 65, 67, 68, 106, 134, 144, 145, 151, 200 and 201; if the next audit confirms those claims coverage would be 97.0% / 98.0%.
 
 Round 1 found 4 bugs (`NOT x` search, `/done` without a completion time, day-first slash dates, "Blocked by" not blocking) and ranked 15 gaps; urgency, the date vocabulary, virtual tags and Taskwarrior import were the weakest areas. Wave A fixed the bugs and built the importer / exporter, the date words, the filter modifiers and virtual tags, searchable comments, repeat synonyms and occurrences ahead, the expiry date and short ids; if the next audit confirms its row claims (appendix of the report) coverage would be 74.8% / 82.4%. Wave B (urgency, global properties, undo, hooks, filter contexts, history, report options, colour rules) is separate.
 

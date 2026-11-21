@@ -1896,3 +1896,38 @@ server/test/prsync.test.js (PRS-xx).
   `followMine` is true (round-3 audit fix). Form answers of a `form:<projectId>` publication join that project.
 - Hooks: `ProjectUI.HEAD_EXTRAS` (project page header), `Plane.statusBadge(o)` / `Plane.updatesHTML(kind, o)`, `Plane.cancelKeep(id)`,
   `AFDB.requiredMissing(task)`, `PLI.viaServer`, `IOXUI.deliver`, `Edgeless._.svgOf(pid, o)`, `ProjectUI.fCompile`.
+
+## Taskwarrior round-2 follow-up (lib/tw-prio.js TwPrio, lib/tw-r2.js TwR2Lib, js/tw-r2.js TW2, js/tw-r2-ui.js TW2UI; prefix tw2)
+
+Bugs and gaps from the round-2 Taskwarrior audit (docs/benchmarks/FULL-TASKWARRIOR.md, "Round-2 fixes"). Tests:
+test/taskwarrior-r2.test.js (TW2-xx), test/taskwarrior-r2.smoke.js (TW2S-xx).
+
+- **Taskwarrior priority** (one table, lib/tw-prio.js; the importer and exporter in js/taskwarrior-a.js, the filter term
+  `priority:H` in js/parse.js, urgency in js/tw-urgency.js and context write defaults in lib/twb.js all read it):
+
+  | Taskwarrior | Trellis level | import | export | filter `priority:X` | urgency term | context write default |
+  |---|---|---|---|---|---|---|
+  | H | 3 High (4 Urgent and 5 Do now fold into H) | 3 | 3, 4, 5 → H | exactly 3 (`priority.over:M` takes 3–5) | 3, 4, 5 score H (6.0) | 3 |
+  | M | 2 Medium | 2 | M | 2 | 3.9 | 2 |
+  | L | 1 Low | 1 | L | 1 | 1.8 | 1 |
+  | none | 0 | 0 | no priority | `priority:none` = 0 | 0 | — |
+
+  A context warns (toast) when a new task with its write defaults would not match its own read filter (TWC.selfCheck).
+- Filter language (js/parse.js): `NOT +VIRTUAL` = `-VIRTUAL`, `NOT +tag` = `-#tag`; in the field dialect `!` / `NOT` negate the
+  next condition or `( … )`; `xor` in every dialect, at the level of `or` (left to right); `=` approximate (case-insensitive,
+  a project with its sub-projects) vs `==` exact (case-sensitive text and labels, the project alone) and `!==`; space-separated
+  Taskwarrior terms (`attr:v`, `attr.mod:v`, `+VIRTUAL`) are AND (Mindwtr dialect) unless the query uses `& | ! ( )`;
+  `unknown.mod:x` is an error. `name.mod:value` on global and project properties (js/tw-props.js term). `limit:N` /
+  `limit:page`: `Filter.limitOf(q)` → `{limit, query}`; compiled filters carry `.limit`; the search list and saved filters
+  show that many rows with Show more. Virtual tags `+TEMPLATE` (holds a repeat rule), `+INSTANCE` (the rule's task or an
+  occurrence ahead, `twaSeries`), `+ORPHAN` (a `cf` value no global or project property owns; the Filter.setTasks provider
+  answers `isOrphan`, and `activeIds` lists tasks with an extra timer for `+ACTIVE`). Quick add refuses upper-case virtual
+  tag names as tags (a warning); the tag editors call `TW2.refuseTag`.
+- Data added (optional): `task.intervals: [{s, e, k?}]` (ms, newest last, at most 100; `k: "alongside"` for an extra
+  timer); `settings.twTimers: [{id, taskId | null, since, note, tags}]` (extra timers; the main one stays
+  `settings.tracking`); `settings.twTimeLog: [{id, s, e, note, tags}]` (timers without a task, at most 300);
+  `settings.twBulkConfirm: N | null`; saved filter `ignoreContext: true`. Timer bookkeeping writes with origin `timer`
+  (not an undo step). Stopping an extra timer adds its seconds to `task.tsd` per logical day (lib/tw-r2.js splitByDay).
+- Colour rules: html[data-theme] and prefers-color-scheme changes re-run `TWK.apply()` at once.
+- Pages: `twactive` (Active timers), `twstats` (Statistics, lib/tw-r2.js stats), `twudas` (Properties report, udaUsage);
+  js/tw-r2-ui.js loads on first use.
