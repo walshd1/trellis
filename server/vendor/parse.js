@@ -962,7 +962,7 @@ const { QuickAdd, Filter } = (() => {
     const warn = w => r.warnings.push(w);
     const take = (re, fn) => { s = s.replace(re, (...m) => (fn(m) === false ? m[0] : " ")); };
     const addCtx = c => { c = c.toLowerCase().replace(/^@/, "").replace(/[./]+$/, ""); if (c && !r.contexts.includes(c)) r.contexts.push(c); };
-    const addTag = c => { c = c.toLowerCase().replace(/^#/, "").replace(/[./]+$/, ""); if (c && !r.tags.includes(c)) r.tags.push(c); };
+    const addTag = c => { if (TW_VT.includes(String(c).replace(/^[#+]/, ""))) { warn(`+${String(c).replace(/^[#+]/, "")} is a virtual tag; it is computed, not set`); return; } c = c.toLowerCase().replace(/^#/, "").replace(/[./]+$/, ""); if (c && !r.tags.includes(c)) r.tags.push(c); };
     const findBy = (list, name) => {
       const n = norm(name); if (!n) return null;
       return list.find(x => norm(x.name) === n) || null;
@@ -1631,6 +1631,9 @@ const { QuickAdd, Filter } = (() => {
     const kv = /(?:^|\s)-?([a-zA-Z]+):/g;
     while ((m = kv.exec(q))) if (!/^(energy|search)$/i.test(m[1]) && suggest(m[1].toLowerCase(), MW_KEYS)) return "mindwtr";
     if (new RegExp(`(?:^|\\s)-?(?:${MW_KEYS.join("|")}):`, "i").test(q) || /(?:^|\s)-?%\S/.test(q) || /\sOR\s/.test(q) || /(?:^|\s)-[@#\w"]/.test(q)) return "mindwtr";
+    // round 2: Taskwarrior terms (attr:value, attr.mod:value, +VIRTUAL) joined by spaces mean AND, as in the Mindwtr dialect
+    // ("+work priority:H", a context's filter); queries with the trellis operators & | ! ( ) keep that dialect
+    if (/\s/.test(q.trim()) && !/[&|!()]/.test(q.replace(/"[^"]*"?/g, "")) && (new RegExp(`(?:^|\\s)(?:${Object.keys(TW_ATTR).join("|")})(?:\\.[a-z]+)?:`, "i").test(q) || /(?:^|\s)\+[A-Z]{2,}(?=\s|$)/.test(q))) return "mindwtr";
     return "trellis";
   }
 
@@ -1683,7 +1686,7 @@ const { QuickAdd, Filter } = (() => {
       if (c === "(" || c === ")" || c === ",") { toks.push({ t: c }); i++; continue; }
       if (q.startsWith("&&", i)) { toks.push({ t: "&&" }); i += 2; continue; }
       if (q.startsWith("||", i)) { toks.push({ t: "||" }); i += 2; continue; }
-      const op = ["!=", ">=", "<=", "=", ">", "<"].find(o => q.startsWith(o, i));
+      const op = ["!==", "==", "!=", ">=", "<=", "=", ">", "<"].find(o => q.startsWith(o, i)); // == / !== exact (round 2)
       if (op) { toks.push({ t: "op", v: op }); i += op.length; continue; }
       if (c === '"' || c === "'") {
         const j = q.indexOf(c, i + 1);
@@ -1707,17 +1710,20 @@ const { QuickAdd, Filter } = (() => {
     let i = 0;
     const peek = () => toks[i];
     const fail = msg => { throw new Error(msg); };
-    const parseOr = () => { let n = parseAnd(); while (peek() && peek().t === "||") { i++; const l = n, r = parseAnd(); n = t => l(t) || r(t); } return n; };
+    const isXor = tk => !!tk && tk.t === "word" && /^xor$/i.test(tk.v);
+    const parseOr = () => { let n = parseAnd(); while (peek() && (peek().t === "||" || isXor(peek()))) { const x = isXor(peek()); i++; const l = n, r = parseAnd(); n = x ? t => l(t) !== r(t) : t => l(t) || r(t); } return n; };
     const parseAnd = () => { let n = parseUnary(); while (peek() && peek().t === "&&") { i++; const l = n, r = parseUnary(); n = t => l(t) && r(t); } return n; };
     const parseUnary = () => {
       const tk = peek();
       if (!tk) fail("The filter ends too early — expected a condition.");
       if (tk.t === "(") { i++; const e = parseOr(); if (!peek() || peek().t !== ")") fail("Missing closing parenthesis."); i++; return e; }
+      // round 2: ! and NOT negate the next condition or (group), as in Taskwarrior's ! ( … ) and "NOT project = X"
+      if ((tk.t === "bad" && tk.v === "!") || (tk.t === "word" && /^not$/i.test(tk.v) && !(toks[i + 1] && toks[i + 1].t === "word" && /^in$/i.test(toks[i + 1].v)))) { i++; const f = parseUnary(); return t => !f(t); }
       return parseCmp();
     };
     const readValue = () => { // consecutive words/strings until && || ) , end
       const parts = [];
-      while (peek() && (peek().t === "word" || peek().t === "str")) {
+      while (peek() && (peek().t === "word" || peek().t === "str") && !(parts.length && isXor(peek()))) {
         if (peek().unterminated) errors.push("Missing closing quote.");
         parts.push(peek().v); i++;
       }
@@ -1735,7 +1741,7 @@ const { QuickAdd, Filter } = (() => {
       else if (ot.t === "word" && /^like$/i.test(ot.v)) { op = "like"; i++; }
       else if (ot.t === "word" && /^in$/i.test(ot.v)) { op = "in"; i++; }
       else if (ot.t === "word" && /^not$/i.test(ot.v) && toks[i + 1] && toks[i + 1].t === "word" && /^in$/i.test(toks[i + 1].v)) { op = "not in"; i += 2; }
-      else fail(`Unknown operator '${ot.v || ot.t}' after '${ft.v}'. Use =, !=, >, >=, <, <=, like, in or not in.`);
+      else fail(`Unknown operator '${ot.v || ot.t}' after '${ft.v}'. Use =, ==, !=, !==, >, >=, <, <=, like, in or not in.`);
       let values;
       if (op === "in" || op === "not in") {
         values = []; let v = readValue();
@@ -1753,6 +1759,10 @@ const { QuickAdd, Filter } = (() => {
     const cmpNum = (a, op, b) => op === "=" ? a === b : op === "!=" ? a !== b : op === ">" ? a > b : op === ">=" ? a >= b : op === "<" ? a < b : a <= b;
     const makeCmp = (field, op, values) => {
       const nulls = F.includeNulls;
+      // round 2, Taskwarrior's two equalities: = is the approximate match (case-insensitive; a project takes its
+      // sub-projects), == is exact (case-sensitive text and labels, the project itself only); !== negates ==
+      const exact = op === "==" || op === "!==";
+      if (exact) op = op === "==" ? "=" : "!=";
       if (field === "done") {
         if (!["=", "!="].includes(op)) fail("'done' only supports = and !=.");
         const v = lc(values[0]);
@@ -1833,9 +1843,10 @@ const { QuickAdd, Filter } = (() => {
       if (field === "labels" || field === "assignees" || field === "title" || field === "description") {
         const people = t => [].concat(Array.isArray(t.assignees) ? t.assignees : [], t.assignee ? [t.assignee] : []).map(x => lc(x).trim()).filter((x, k, a) => x && a.indexOf(x) === k);
         const get = t => field === "labels" ? (t.tags || []).map(lc) : field === "assignees" ? people(t) : field === "title" ? [lc(t.title)] : (t.notes ? [lc(t.notes)] : []);
-        const vs = values.map(v => lc(v).trim()).map(v => (field === "assignees" && v === "me" && PL.me ? lc(PL.me).trim() : v));
+        const vs = values.map(v => (exact ? String(v).trim() : lc(v).trim())).map(v => (field === "assignees" && lc(v) === "me" && PL.me ? (exact ? String(PL.me).trim() : lc(PL.me).trim()) : v));
+        const getX = exact ? t => (field === "labels" ? (t.tags || []).slice() : field === "assignees" ? people(t) : field === "title" ? [String(t.title || "")] : (t.notes ? [String(t.notes)] : [])) : get;
         return t => {
-          const have = get(t);
+          const have = getX(t);
           if (!have.length && nulls) return true;
           if (op === "like") { const re = likeRe(vs[0]); return have.some(h => re.test(h)); }
           const hit = have.some(h => vs.includes(h));
@@ -1844,7 +1855,7 @@ const { QuickAdd, Filter } = (() => {
       }
       // project
       if (op === "like") fail("'like' can't be used with project.");
-      const sets = values.map(v => { const s = projectIds(F, v); if (!s.size) errors.push(`Unknown project '${v}'.`); return s; });
+      const sets = values.map(v => { let s = projectIds(F, v); if (!s.size) errors.push(`Unknown project '${v}'.`); else if (exact) s = new Set([...s].filter(id => { const p = F.projects[id]; return lc(id) === lc(v).trim() || (!!p && String(p.name).trim() === String(v).trim()); })); return s; });
       return t => {
         if (!t.projectId) return nulls || op === "!=" || op === "not in";
         const hit = sets.some(s => s.has(t.projectId));
@@ -1872,7 +1883,8 @@ const { QuickAdd, Filter } = (() => {
    *   planned date) · WAITING (start / defer date still ahead: Taskwarrior wait) · READY (next action, not blocked, start
    *   passed, no later planned day) · UNTIL (has an expiry date) · ANNOTATED (has comments) · TAGGED · PARENT (has
    *   subtasks) · CHILD (is a subtask) · PROJECT · PRIORITY (any priority) · LATEST (the newest task) · PENDING (open) ·
-   *   COMPLETED · RECURRING (repeats) · UDA (has a property value).
+   *   COMPLETED · RECURRING (repeats) · UDA (has a property value) · TEMPLATE (holds a repeat rule) · INSTANCE (made by a
+   *   repeating series: the rule's task or an occurrence ahead) · ORPHAN (a value of a property no longer defined).
    * Words: blocked, unblocked, blocking, annotated (and has:comments) mean the same as the tags above.
    * Attribute modifiers attr.mod:value — attributes description (title), notes, project, tags, priority (H/M/L or 0–5),
    * status, uuid / id, and the dates due, scheduled (planned), wait (start), until / expires, entry (created), modified,
@@ -1891,7 +1903,7 @@ const { QuickAdd, Filter } = (() => {
   const twOpen = t => !!t && !t.deletedAt && TW_OPEN.has(t.status);
   const twBlocked = (t, F) => { const by = tctx(F).byId; return twOpen(t) && (t.relations || []).some(r => r.kind === "blocked" && twOpen(by[r.taskId])); };
   const twBlocking = (t, F) => { const by = tctx(F).byId; return twOpen(t) && (t.relations || []).some(r => r.kind === "blocking" && twOpen(by[r.taskId])); };
-  const TW_VT = ["BLOCKED", "UNBLOCKED", "BLOCKING", "OVERDUE", "DUETODAY", "TODAY", "TOMORROW", "YESTERDAY", "DUE", "WEEK", "MONTH", "QUARTER", "YEAR", "ACTIVE", "SCHEDULED", "WAITING", "READY", "UNTIL", "ANNOTATED", "TAGGED", "PARENT", "CHILD", "PROJECT", "PRIORITY", "LATEST", "PENDING", "COMPLETED", "RECURRING", "UDA"];
+  const TW_VT = ["BLOCKED", "UNBLOCKED", "BLOCKING", "OVERDUE", "DUETODAY", "TODAY", "TOMORROW", "YESTERDAY", "DUE", "WEEK", "MONTH", "QUARTER", "YEAR", "ACTIVE", "SCHEDULED", "WAITING", "READY", "UNTIL", "ANNOTATED", "TAGGED", "PARENT", "CHILD", "PROJECT", "PRIORITY", "LATEST", "PENDING", "COMPLETED", "RECURRING", "UDA", "TEMPLATE", "INSTANCE", "ORPHAN"];
   const TW_WORDS = { blocked: "BLOCKED", unblocked: "UNBLOCKED", blocking: "BLOCKING", annotated: "ANNOTATED", "has:comments": "ANNOTATED", "has:comment": "ANNOTATED" };
   const TW_WANTS_DONE = /\b(done|archived)\b|\+COMPLETED\b|\b(?:end|completed)(?:\.[a-z]+)?:|status(?:\.[a-z]+)?:completed/i;
   const twDay = v => (v ? String(v).slice(0, 10) : null);
@@ -1913,7 +1925,7 @@ const { QuickAdd, Filter } = (() => {
       case "MONTH": return inDue(new Date(y, mo, 1), new Date(y, mo + 1, 0));
       case "QUARTER": return inDue(new Date(y, mo - (mo % 3), 1), new Date(y, mo - (mo % 3) + 3, 0));
       case "YEAR": return inDue(new Date(y, 0, 1), new Date(y, 11, 31));
-      case "ACTIVE": return t => !!tctx(F).activeId && t.id === tctx(F).activeId;
+      case "ACTIVE": return t => { const c = tctx(F); return (!!c.activeId && t.id === c.activeId) || (!!c.activeIds && c.activeIds.includes(t.id)); }; // round 2: several timers
       case "SCHEDULED": return t => !!t.planned;
       case "WAITING": return t => twAhead(t.start, F);
       case "READY": return t => twOpen(t) && t.status === "next" && !t.cancelled && !twBlocked(t, F) && !twAhead(t.start, F) && !(t.planned && twDay(t.planned) > T);
@@ -1932,6 +1944,12 @@ const { QuickAdd, Filter } = (() => {
       case "COMPLETED": return t => t.status === "done" || t.status === "archived";
       case "RECURRING": return t => !!(t.recurrence || t.repeat);
       case "UDA": return t => !!t.cf && Object.keys(t.cf).some(k => t.cf[k] != null && t.cf[k] !== "");
+      // round 2 (prefix tw2), onto Trellis' recurrence model: the live task holds the rule (it is the template and an
+      // instance of its series); occurrences made ahead (twaSeries) are instances. ORPHAN: a property value whose
+      // property is no longer defined (the app's Filter.setTasks provider answers isOrphan).
+      case "TEMPLATE": return t => !!t.recurrence;
+      case "INSTANCE": return t => !!(t.recurrence || t.twaSeries);
+      case "ORPHAN": return t => { const c = tctx(F); return !!c.isOrphan && !!t.cf && c.isOrphan(t); };
       default: return null;
     }
   }
@@ -1939,7 +1957,6 @@ const { QuickAdd, Filter } = (() => {
     due: "due", scheduled: "planned", sched: "planned", planned: "planned", wait: "start", start: "start", until: "expires", expires: "expires", entry: "createdAt", created: "createdAt", modified: "updatedAt", updated: "updatedAt", end: "completedAt", completed: "completedAt", review: "reviewAt" };
   const TW_DATE_ATTR = new Set(["due", "planned", "start", "expires", "createdAt", "updatedAt", "completedAt", "reviewAt"]);
   const TW_MODS = { before: "lt", under: "lt", below: "lt", after: "gt", over: "gt", above: "gt", by: "le", is: "is", equals: "is", not: "not", isnt: "not", has: "has", contains: "has", hasnt: "hasnt", startswith: "sw", left: "sw", endswith: "ew", right: "ew", word: "word", noword: "noword", none: "none", any: "any" };
-  const TW_PRIO = { h: 3, m: 2, l: 1, high: 3, medium: 2, low: 1, urgent: 4, none: 0 };
   const twStamp = v => { if (v == null || v === "") return null; if (typeof v === "number") { const d = new Date(v); return ymd(d) + "T" + hm(d); } return String(v); };
   function projPath(t, F) {
     const names = []; let p = F.projects[t.projectId]; const seen = new Set();
@@ -1948,7 +1965,8 @@ const { QuickAdd, Filter } = (() => {
   }
   function twAttrAtom(raw, F, errors) {
     const m = /^([a-z]+)(?:\.([a-z]+))?:(.*)$/i.exec(raw); if (!m) return null;
-    const key = m[1].toLowerCase(), attr = TW_ATTR[key]; if (!attr) return null;
+    const key = m[1].toLowerCase(), attr = TW_ATTR[key];
+    if (!attr) { if (m[2] && TW_MODS[m[2].toLowerCase()] && key !== "cf") { errors.push(`Unknown attribute '${m[1]}' in ${m[1]}.${m[2]}:. Use a built-in attribute (project, tags, due, priority …) or a global property.`); return () => false; } return null; }
     const modName = m[2] ? m[2].toLowerCase() : null;
     if (!modName && (MW_KEYS.includes(key) || key === "tag")) return null; // Mindwtr / trellis keys keep their meaning
     let mod = modName ? TW_MODS[modName] : null;
@@ -1967,9 +1985,11 @@ const { QuickAdd, Filter } = (() => {
       return t => { const s = twStamp(t[attr]); if (!s) return mod === "not"; const k = timed ? (s.length > 10 ? s.slice(0, 16) : s.slice(0, 10) + "T00:00") : s.slice(0, 10); return cmp(k, b); };
     }
     if (attr === "priority") {
-      const n = /^\d$/.test(lv) ? +lv : TW_PRIO[lv];
-      if (n == null || !["lt", "gt", "le", "is", "not"].includes(mod)) { errors.push(`Couldn't read the priority '${val}'. Use H, M, L or 0–5.`); return () => false; }
-      return t => cmp(t.priority || 0, n);
+      // one table with import / export / urgency / contexts (lib/tw-prio.js): H = High and above, M = Medium, L = Low
+      const bd = (globalThis.TwPrio || require("../lib/tw-prio.js")).band(lv);
+      if (!bd || !["lt", "gt", "le", "is", "not"].includes(mod)) { errors.push(`Couldn't read the priority '${val}'. Use H, M, L or 0–5.`); return () => false; }
+      const inBand = p => p >= bd[0] && p <= bd[1];
+      return t => { const p = t.priority || 0; return mod === "is" ? inBand(p) : mod === "not" ? !inBand(p) : mod === "lt" ? p < bd[0] : mod === "gt" ? p > bd[1] : p <= bd[1]; };
     }
     if (attr === "status") {
       const ST = { pending: twOpen, completed: t => t.status === "done" || t.status === "archived", deleted: t => !!t.deletedAt, waiting: t => twAhead(t.start, F), recurring: t => !!t.recurrence };
@@ -2090,9 +2110,10 @@ const { QuickAdd, Filter } = (() => {
       const w = lc(v);
       return t => textOf(t).includes(w);
     };
-    const groups = [[]];
+    const groups = [[]], ops = []; // ops[k]: the operator before groups[k + 1] ("or" / "xor": round-2 xor, same level as OR)
     mwSplit(q).forEach(tok => {
-      if (tok.v === "OR" && !tok.quoted) { groups.push([]); return; }
+      if (tok.v === "OR" && !tok.quoted) { groups.push([]); ops.push("or"); return; }
+      if (/^xor$/i.test(tok.v) && !tok.quoted) { groups.push([]); ops.push("xor"); return; }
       let neg = false;
       if (!tok.quoted && /^-[A-Z]{3,}$/.test(tok.v) && TW_VT.includes(tok.v.slice(1))) { neg = true; tok = { v: "+" + tok.v.slice(1), quoted: false }; } // -OVERDUE
       else if (tok.v.length > 1 && tok.v[0] === "-" && !tok.quoted) { neg = true; tok = { v: tok.v.slice(1), quoted: tok.quoted }; }
@@ -2101,8 +2122,10 @@ const { QuickAdd, Filter } = (() => {
       groups[groups.length - 1].push(neg ? t => !f(t) : f);
     });
     const live = groups.filter(g => g.length);
-    if (groups.length > 1 && live.length < groups.length) errors.push("OR needs a condition on both sides.");
-    const fn = live.length ? t => live.some(g => g.every(f => f(t))) : () => true;
+    if (groups.length > 1 && live.length < groups.length) errors.push(ops.includes("xor") ? "OR and XOR need a condition on both sides." : "OR needs a condition on both sides.");
+    const all = g => t => g.every(f => f(t));
+    const fn = !live.length ? () => true : !ops.includes("xor") ? t => live.some(g => g.every(f => f(t)))
+      : (() => { const fs = groups.map(all); return t => { let v = fs[0](t); for (let k = 0; k < ops.length; k++) { const r = fs[k + 1](t); v = ops[k] === "xor" ? v !== r : v || r; } return v; }; })();
     return { fn, errors, wantsDone: TW_WANTS_DONE.test(q) };
   }
 
@@ -2170,13 +2193,15 @@ const { QuickAdd, Filter } = (() => {
   function compileTrellis(q, F) {
     const errors = [];
     const toks = []; let buf = "";
-    for (const ch of q) { if ("()&|!".includes(ch)) { if (buf.trim()) toks.push(buf.trim()); buf = ""; toks.push(ch); } else buf += ch; }
+    const XOR = "\uE0F0"; // round 2: the word xor (outside quotes) is an operator at the level of |
+    q = q.replace(/"[^"]*"?|(^|\s)xor(?=\s|$)/gi, (m, sp) => (sp === undefined ? m : sp + XOR));
+    for (const ch of q) { if ("()&|!".includes(ch) || ch === XOR) { if (buf.trim()) toks.push(buf.trim()); buf = ""; toks.push(ch); } else buf += ch; }
     if (buf.trim()) toks.push(buf.trim());
     let depth = 0;
     toks.forEach(t => { if (t === "(") depth++; if (t === ")") depth--; if (depth < 0) { errors.push("Unexpected closing parenthesis."); depth = 0; } });
     if (depth > 0) errors.push("Missing closing parenthesis.");
     let i = 0;
-    const expr = () => { let n = term(); while (toks[i] === "|") { i++; const l = n, r = term(); n = t => l(t) || r(t); } return n; };
+    const expr = () => { let n = term(); while (toks[i] === "|" || toks[i] === XOR) { const x = toks[i] === XOR; i++; const l = n, r = term(); n = x ? t => l(t) !== r(t) : t => l(t) || r(t); } return n; };
     const term = () => { let n = factor(); while (toks[i] === "&") { i++; const l = n, r = factor(); n = t => l(t) && r(t); } return n; };
     const factor = () => {
       const tk = toks[i];
@@ -2188,7 +2213,7 @@ const { QuickAdd, Filter } = (() => {
     const dayOf = v => (v ? String(v).slice(0, 10) : null);
     const atom = raw => {
       const a = raw.trim().toLowerCase(); let m;
-      if (!a || a === ")" || a === "&" || a === "|") return () => true;
+      if (!a || a === ")" || a === "&" || a === "|" || a === XOR) return () => true;
       const tw = twAtom(raw.trim(), F, errors); if (tw) return tw;
       const tdx = todoistAtom(a, F, errors); if (tdx) return tdx;
       // Date words look at the deadline (due) and the planned day (Todoist "date", Things When, SP planned): a planned
@@ -2253,10 +2278,20 @@ const { QuickAdd, Filter } = (() => {
     const masked = q.replace(/"[^"]*"?/g, m => " ".repeat(m.length));
     const bang = /[&|!]/.test(masked.replace(/(?:^|[\s(])NOT(?=\s)/g, " "));
     let out = "", i = 0; const re = /(^|[\s(])NOT\s+(?=\S)/g; let m;
-    while ((m = re.exec(masked))) { out += q.slice(i, m.index) + m[1] + (bang ? "!" : "-"); i = m.index + m[0].length; }
+    while ((m = re.exec(masked))) {
+      out += q.slice(i, m.index) + m[1] + (bang ? "!" : "-"); i = m.index + m[0].length;
+      // round-2 bug 4: "-+OVERDUE" was a text search; the "-" dialect reads -OVERDUE (virtual tag) and -#tag (a tag)
+      const plus = bang ? null : /^\+([\p{L}\p{N}_./-]+)/u.exec(q.slice(i));
+      if (plus) { out += TW_VT.includes(plus[1]) ? "" : "#"; i += 1; }
+    }
     return out + q.slice(i);
   }
+  /* round 2: limit:N / limit:page caps a list after sorting (Taskwarrior's limit:); the term is taken out of the filter
+     and the list views read it with Filter.limitOf (js/tw-r2.js). */
+  const LIMIT_RE = /(^|\s)limit:(\d{1,5}|page)(?=\s|$)/i;
+  function limitOf(query) { const m = LIMIT_RE.exec(String(query == null ? "" : query)); return m ? { limit: m[2].toLowerCase() === "page" ? "page" : +m[2], query: String(query).replace(LIMIT_RE, " ").replace(/\s+/g, " ").trim() } : { limit: null, query: String(query == null ? "" : query) }; }
   function compileQuery(query, ctx) {
+    const lim = limitOf(query); if (lim.limit != null) return Object.assign(compileQuery(lim.query, ctx), { limit: lim.limit });
     const q = normalizeNot(query);
     const F = fctx(ctx);
     const d = dialect(q);
@@ -2314,13 +2349,14 @@ const { QuickAdd, Filter } = (() => {
   /** Search-box query: Vikunja scoped prefixes when they apply (see isScoped), otherwise the filter dialects. */
   function compileSearch(query, ctx) {
     ctx = ctx || {};
+    const lim = limitOf(query); if (lim.limit != null) return Object.assign(compileSearch(lim.query, ctx), { limit: lim.limit });
     query = normalizeNot(query);
     if (!isScoped(query, ctx.mode)) return compileQuery(query, ctx);
     const c = compileScoped(String(query), fctx(ctx));
     return { dialect: "vikunja-search", errors: c.errors, test: task => !!task && !task.deletedAt && !isDone(task) && !!c.fn(task) };
   }
 
-  const FilterApi = { compile: compileQuery, search: compileSearch, isScoped, validate, dialect, normalizeNot, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), setContext: fn => { planeContext = fn || null; }, setTasks: fn => { taskContext = fn || null; }, virtualTags: TW_VT.slice() };
+  const FilterApi = { compile: compileQuery, search: compileSearch, isScoped, validate, dialect, normalizeNot, limitOf, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), setContext: fn => { planeContext = fn || null; }, setTasks: fn => { taskContext = fn || null; }, virtualTags: TW_VT.slice() };
   return { QuickAdd: QuickAddApi, Filter: FilterApi };
 })();
 if (typeof module !== "undefined") module.exports = { QuickAdd, Filter };

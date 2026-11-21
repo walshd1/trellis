@@ -274,3 +274,18 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 - R9-02: a stalled reader's stream ends past 256 KB unread whatever the event (`leave`, `changed` and `member` included); `leave` fan-out is bounded by the opening rate.
 - R9-03: end-to-end spaces share no online/offline signal: `hello` carries no peers or cursors and no `leave` is sent.
 
+
+### Taskwarrior waves A and B (red team round 11)
+- R11-01: plug-in hooks need `tasks.read` (and `tasks.write` for the before-hooks and their answers), see only the open
+  workspace's writes, and unknown plug-in calls are refused (section 6).
+- R11-02: the lifecycle sweeps (occurrences ahead, expiry) never act on a space record this device can't edit, and a new
+  record a sweep makes in a read-only space is refused (`roleGuard`), not filed in Personal. In a space only the member who
+  made a series' carrier fills it ahead; occurrence ids derive from (series, date), so that person's devices converge.
+- R11-03: re-imports that update by an external id (Taskwarrior and every importer through `js/io-extra.js` `applyPlan`,
+  the Obsidian watch) match only the open workspace's tasks this device may edit, trashed ones included. A file record
+  matching a task elsewhere (another workspace, a space, a space open read-only) is skipped and the preview names the
+  workspace; a task trashed in Trellis stays trashed (skipped, counted), and a re-imported "deleted" record never makes a
+  second copy. The OpenProject / OmniFocus / OmniPlan file importers (`js/integrations.js`) match only the open
+  workspace too (a match elsewhere imports as a new task). Account syncs that match by an external id across workspaces
+  (Jira, GitHub / GitLab / Microsoft sources, the Obsidian vault's deletions) consider a space's record only when this
+  member created it (`TrellisSpaces.ownRec`), so no other member can plant a match.

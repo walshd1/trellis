@@ -819,9 +819,33 @@ if (typeof module !== "undefined") module.exports = IOX;
   }
 
   /* ---------- importers: matching, apply, undo ---------- */
-  // dedupe against every workspace (js/org-extra.js); new items land in the open one
-  function extIndex() { const m = new Map(); everyWs().tasks.forEach(t => { if (!t.deletedAt && t.ext && t.ext.system) m.set(t.ext.system + "\u0001" + t.ext.id, t); }); return m; }
-  function existingFor(pt, idx) { if (pt.matchId && S.tasks[pt.matchId] && !S.tasks[pt.matchId].deletedAt) return S.tasks[pt.matchId]; return pt.ext ? idx.get(pt.ext.system + "\u0001" + pt.ext.id) || null : null; }
+  /* Re-import matching by external id (red team R11-03 and the Taskwarrior round-2 re-audit):
+     - only tasks of the open workspace (Store.visible) that this device may edit are matched ("here"), trashed ones
+       included, so a re-import never rewrites a task in another workspace or a shared space, whatever ids the file holds;
+     - a file record whose id matches a live task elsewhere (another workspace, a space, a space open read-only) is
+       skipped, never imported as a copy and never applied: the preview counts it and names the workspace;
+     - a matched task the user trashed in Trellis stays trashed (skipped, counted in the preview), and a re-imported
+       "deleted" record matches its trashed task instead of making another copy. */
+  const keyOf = ext => ext.system + "\u0001" + ext.id;
+  const mayEdit = t => { const SP = typeof TrellisSpaces !== "undefined" ? TrellisSpaces : null; return !(SP && SP.isSpaceRec(t) && !SP.canEdit(t.workspaceId)); };
+  function extIndex() {
+    const here = new Map(), elsewhere = new Map();
+    everyWs().tasks.forEach(t => {
+      if (!t || !t.ext || !t.ext.system) return; const k = keyOf(t.ext);
+      if (Store.visible("tasks", t) && mayEdit(t)) { const o = here.get(k); if (!o || (o.deletedAt && !t.deletedAt)) here.set(k, t); } // a live copy wins over a trashed one
+      else if (!t.deletedAt && !elsewhere.has(k)) elsewhere.set(k, t);
+    });
+    return { here, elsewhere };
+  }
+  /** How a plan task matches: {ex, kind} with kind "dup" (a live task here), "trashed" (trashed here) or "elsewhere". */
+  function matchFor(pt, idx) {
+    if (pt.matchId && S.tasks[pt.matchId] && !S.tasks[pt.matchId].deletedAt && mayEdit(S.tasks[pt.matchId])) return { ex: S.tasks[pt.matchId], kind: "dup" };
+    if (!pt.ext || !pt.ext.system) return { ex: null, kind: null };
+    const h = idx.here.get(keyOf(pt.ext)); if (h) return { ex: h, kind: h.deletedAt ? "trashed" : "dup" };
+    const e = idx.elsewhere.get(keyOf(pt.ext)); if (e) return { ex: e, kind: "elsewhere" };
+    return { ex: null, kind: null };
+  }
+  const wsLabel = t => (typeof OrgWs !== "undefined" && OrgWs.name ? OrgWs.name(OrgWs.of ? OrgWs.of(t) : t.workspaceId || "default") : String(t.workspaceId || ""));
   const liveProjects = () => Object.values(S.projects).filter(p => !p.deletedAt);
   const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
   function projectReuse(plan) { // plan key → existing project (same name and parent)
@@ -834,7 +858,7 @@ if (typeof module !== "undefined") module.exports = IOX;
     return map;
   }
   function applyPlan(plan, opts = {}) {
-    const rec = { tasks: [], projects: [], areas: [], sections: [], updated: [], skipped: 0, src: opts.src || "" };
+    const rec = { tasks: [], projects: [], areas: [], sections: [], updated: [], skipped: 0, trashed: 0, elsewhere: 0, src: opts.src || "" };
     const reuse = projectReuse(plan); const pId = {}, sId = {}, tId = {};
     const idx = extIndex(); const done = new Set(); let guard = 0;
     while (done.size < plan.projects.length && guard++ < 20) plan.projects.forEach(pp => {
@@ -853,7 +877,9 @@ if (typeof module !== "undefined") module.exports = IOX;
       });
     });
     plan.tasks.forEach(pt => {
-      const ex = existingFor(pt, idx);
+      const m = matchFor(pt, idx); const ex = m.ex;
+      if (m.kind === "elsewhere") { rec.skipped++; rec.elsewhere++; return; } // never touched, never copied
+      if (m.kind === "trashed") { rec.skipped++; rec.trashed++; return; } // trashed in Trellis (or deleted in the file): stays trashed
       const f = JSON.parse(JSON.stringify(pt)); ["key", "projectKey", "sectionKey", "areaKey", "parentKey", "matchId"].forEach(k => delete f[k]);
       f.steps = (pt.steps || []).map(s => ({ id: newId(), text: s.text, done: !!s.done }));
       f.reminders = (pt.reminders || []).map(r => Object.assign({}, r, { id: newId() }));
@@ -920,17 +946,21 @@ if (typeof module !== "undefined") module.exports = IOX;
     const pd = W.pending; if (!pd) return;
     const plan = pd.plan; const src = plan.src || SRC[pd.kind];
     if (plan.error) { openModal(`<h2>${esc(IT("cantTitle", "Can't import from {src}", { src }))}</h2><p class="sub">${esc(pd.name)}</p><p class="io-err" role="alert">${esc(plan.error)}</p><p class="sub">${esc(IT("nothing", "Nothing was imported."))}</p>${pd.kind === "obsidian" ? obsOpts(pd) : ""}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); return; }
-    const idx = extIndex(); const dupes = plan.tasks.filter(t => existingFor(t, idx)).length; const fresh = plan.tasks.length - dupes;
+    const idx = extIndex(); const kinds = plan.tasks.map(t => matchFor(t, idx));
+    const dupes = kinds.filter(m => m.kind === "dup").length, trashed = kinds.filter(m => m.kind === "trashed").length;
+    const away = kinds.filter(m => m.kind === "elsewhere"); const fresh = plan.tasks.length - dupes - trashed - away.length;
+    const awayNames = [...new Set(away.map(m => wsLabel(m.ex)))].slice(0, 5).join(", ");
     const reuse = projectReuse(plan); const reused = Object.values(reuse).filter(Boolean).length;
     const c = plan.counts; const pname = {}; plan.projects.forEach(p => { pname[p.key] = p.name; });
-    const chips = [[fresh, IT("kNew", "new tasks")], [dupes, IT("kDup", "already imported")], [plan.projects.length - reused, IT("kProj", "new projects")], [reused, IT("kProjEx", "existing projects")], [c.sections, IT("kSec", "sections")], [c.subtasks, IT("kSub", "subtasks")], [c.steps, IT("kSteps", "checklist items")], [c.done, IT("kDone", "completed")]]
+    const chips = [[fresh, IT("kNew", "new tasks")], [dupes, IT("kDup", "already imported")], [trashed, IT("kTrashed", "in the Trash, left there")], [away.length, IT("kElsewhere", "in another workspace, skipped")], [plan.projects.length - reused, IT("kProj", "new projects")], [reused, IT("kProjEx", "existing projects")], [c.sections, IT("kSec", "sections")], [c.subtasks, IT("kSub", "subtasks")], [c.steps, IT("kSteps", "checklist items")], [c.done, IT("kDone", "completed")]]
       .filter(([n]) => n).map(([n, l]) => `<span class="chip io-kpi"><b>${n}</b> ${esc(l)}</span>`).join("");
     const STAT = typeof STATUS !== "undefined" ? STATUS : {};
     const sample = plan.tasks.slice(0, 8).map(t => `<tr><td>${esc(t.title)}${t.parentKey ? ` <span class="muted">${esc(IT("subtask", "(subtask)"))}</span>` : ""}</td><td>${esc(pname[t.projectKey] || IT("inboxCol", "Inbox"))}</td><td>${esc(STAT[t.status] || t.status)}</td><td>${esc(t.due || t.planned || "")}</td><td>${esc((t.tags || []).concat((t.contexts || []).map(x => "@" + x)).join(", "))}</td></tr>`).join("");
-    const n = pd.update ? plan.tasks.length : fresh;
+    const n = pd.update ? fresh + dupes : fresh;
+    const awayNote = away.length ? `<p class="io-warn" role="note">${esc(IT("elsewhereNote", "Tasks already imported into another workspace ({names}): {n}. They are skipped here; open that workspace to update them.", { n: away.length, names: awayNames }))}</p>` : "";
     openModal(`<h2>${esc(IT("pvTitle", "Import from {src}", { src }))}</h2><p class="sub">${esc(pd.name)} · ${esc(IT("pvSub", "Check the preview. Nothing is added until you confirm, and you can undo the import afterwards."))}</p>
       ${pd.kind === "obsidian" ? obsOpts(pd) : ""}
-      <div class="io-kpis">${chips || `<span class="chip">${esc(IT("kNone", "Nothing to import"))}</span>`}</div>
+      <div class="io-kpis">${chips || `<span class="chip">${esc(IT("kNone", "Nothing to import"))}</span>`}</div>${awayNote}
       ${plan.mapping && plan.mapping.length ? `<h3 class="io-h">${esc(IT("mapTitle", "How fields map"))}</h3><div class="io-scroll"><table class="io-table io-map"><thead><tr><th>${esc(src)}</th><th>Trellis</th></tr></thead><tbody>${plan.mapping.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${plan.warnings.length ? `<ul class="io-warn">${plan.warnings.slice(0, 8).map(w => `<li>${esc(w)}</li>`).join("")}${plan.warnings.length > 8 ? `<li>${esc(IT("more", "{n} more", { n: plan.warnings.length - 8 }))}</li>` : ""}</ul>` : ""}
       ${sample ? `<h3 class="io-h">${esc(IT("sample", "First tasks"))}</h3><div class="io-scroll"><table class="io-table"><thead><tr><th>${esc(IT("cTitle", "Title"))}</th><th>${esc(IT("cProject", "Project"))}</th><th>${esc(IT("cStatus", "Status"))}</th><th>${esc(IT("cDate", "Date"))}</th><th>${esc(IT("cTags", "Tags"))}</th></tr></thead><tbody>${sample}</tbody></table></div>${plan.tasks.length > 8 ? `<p class="muted io-small">${esc(IT("andMore", "and {n} more", { n: plan.tasks.length - 8 }))}</p>` : ""}` : ""}

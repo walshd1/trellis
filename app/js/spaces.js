@@ -37,7 +37,7 @@
  *
  *   TrellisSpaces = {active(), list(), get(wsId), isSpaceWs(id), isSpaceRec(rec), wsIdOf(spaceId), parseJoin(text),
  *     preview(link), join(link, {name}), create({name, memberName}), sync(wsId), syncAll(), refresh(wsId), api(wsId, method,
- *     path, body), forget(wsId), forExport(data), memberName(id), roleOf(wsId), canEdit(wsId), holdImages(), test} */
+ *     path, body), forget(wsId), forExport(data), memberName(id), roleOf(wsId), canEdit(wsId), ownRec(rec), holdImages(), test} */
 "use strict";
 const TrellisSpaces = (() => {
   const W = typeof window === "object" && typeof Store === "object" && typeof TrellisDeltaSync === "object" ? window : null;
@@ -78,6 +78,9 @@ const TrellisSpaces = (() => {
   const roleOf = wsId => { const s = get(wsId); return s ? (s.status === "active" ? s.role || "viewer" : s.status || "removed") : null; };
   const rank = role => (own(RANK, role) ? RANK[role] : -1);
   const canEdit = wsId => rank(roleOf(wsId)) >= RANK.editor;
+  /** Whether a record is this member's own to change from a background sync or import that matches by an external id: not a
+      space record, or one this member made (the server keeps createdBy) in a space they may edit (red team R11-03). */
+  const ownRec = r => !isSpaceRec(r) || (canEdit(r.workspaceId) && !!get(r.workspaceId) && r.createdBy === get(r.workspaceId).memberId);
   const openWs = () => (W && W.OrgWs ? W.OrgWs.active() : DEF);
 
   /* ---------- the server: member tokens, requests ---------- */
@@ -568,7 +571,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     const i = Object.assign({ cache: "no-store" }, init || {}); i.headers = Object.assign({}, i.headers || {}, { Authorization: "Bearer " + tok });
     return fetch(s.host + path, i);
   }
-  const API = { loadLive, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
+  const API = { loadLive, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, ownRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
   if (W) {
     // a #join= link: read and cleared at once (the secret is in the fragment: it never reaches a server log or the history)
     // (the address as the event names it: the app's router may already have replaced an unknown #route by then)

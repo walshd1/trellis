@@ -794,7 +794,7 @@ const Integrations = (() => {
       const jql = buildJql(c.jql || JQL_DEFAULT, keys);
       const issues = normalizeIssues(await callJira("searchJiraIssuesUsingJql", { cloudId: c.cloudId, jql, maxResults: 100, searchFields: ["summary", "status", "duedate", "priority", "description", "updated", "project", "issuetype"] }, { read: true, essential: ["jql"] }), c.siteUrl)
         .filter(is => !keys.length || keys.includes(is.projectKey));
-      const plan = planJiraSync(issues, allWorkspacesData().tasks); // linked tasks in every workspace (no duplicates)
+      const plan = planJiraSync(issues, allWorkspacesData().tasks.filter(t => typeof TrellisSpaces === "undefined" || TrellisSpaces.ownRec(t))); // linked tasks in every workspace (no duplicates); in a space only this member's own (R11-03)
       const r = applyOps(plan.ops);
       const w = cfgW(); w.lastSync = Date.now(); saveSettings();
       UI().result = Object.assign(r, { unchanged: plan.unchanged, conflicts: plan.conflicts, total: issues.length, at: Date.now() });
@@ -975,7 +975,10 @@ const Integrations = (() => {
     if (kind === "omniplan") return omniplanCSV(text, { fileName: name });
     return { error: I7s("Unknown import type.") };
   }
-  function findExt(ext) { return ext && allWorkspacesData().tasks.filter(t => !t.deletedAt).find(x => x.ext && x.ext.system === ext.system && String(x.ext.id) === String(ext.id)); }
+  // Update by external id matches only the open workspace's tasks that this device may edit (red team R11-03: a file
+  // imported in Personal must not rewrite a task in another workspace or a shared space); a match elsewhere imports as new.
+  const mayEditRec = t => { const SP = typeof TrellisSpaces !== "undefined" ? TrellisSpaces : null; return !(SP && SP.isSpaceRec(t) && !SP.canEdit(t.workspaceId)); };
+  function findExt(ext) { return ext && Object.values(S.tasks).find(x => !x.deletedAt && x.ext && x.ext.system === ext.system && String(x.ext.id) === String(ext.id) && Store.visible("tasks", x) && mayEditRec(x)); }
   function previewModal() {
     const pd = S.ui.intPending; if (!pd) return;
     const pl = pd.plan;

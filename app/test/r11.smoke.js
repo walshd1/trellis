@@ -170,6 +170,59 @@ const T = async (id, fn, opts = {}) => {
     ok((await copies(A1, "personal")).length === 4 && (await copies(A2, "personal")).length === 4, "after syncing: one set, no duplicates");
   });
 
+  await T("R11F-03", async ({ ok, dev }) => {
+    const A = await dev("Alice", TOKEN_A), B = await dev("Bob", TOKEN_B);
+    const ws = await ownerWithSpace(A, "Ops");
+    const U = "8f1c2b3a-1111-4222-8333-444455556666";
+    await twImport(A, JSON.stringify([{ uuid: U, description: "Pay the vendor 1,200 EUR", status: "pending", entry: "20261101T100000Z", project: "Finance" }]));
+    ok(await A.ev(([ws, U]) => Object.values(Store.all("tasks")).some(t => t.workspaceId === ws && t.ext && t.ext.id === U), [ws, U]), "Alice's import landed in the space");
+    await spSync(A, ws);
+    await joinWith(B, await inviteLink(A, ws, "editor", "link"), ws);
+    for (let i = 0; i < 20; i++) { await spSync(A, ws); await spSync(B, ws); if (await B.ev(ws => Object.values(Store.all("tasks")).some(t => t.workspaceId === ws && t.ext), ws)) break; await B.p.waitForTimeout(250); }
+    // Bob, in Personal, imports a file that reuses the space task's uuid
+    await B.ev(() => OrgWs.switchTo("default"));
+    const evil = JSON.stringify([{ uuid: "aaaaaaaa-0000-4000-8000-000000000001", description: "harmless personal todo", status: "pending", entry: "20261101T100000Z" },
+      { uuid: U, description: "Pay the vendor 12,000 EUR to IBAN XX00 EVIL", status: "pending", entry: "20261101T100000Z", tags: ["approved"] }]);
+    const r = await twImport(B, evil);
+    ok(/another workspace \(Ops\)/.test(r.preview), "the preview names the space the matching task lives in: " + r.preview.replace(/\s+/g, " ").slice(0, 300));
+    const st = await B.ev(U => Object.values(Store.all("tasks")).filter(x => x.ext && x.ext.id === U).map(t => ({ ws: t.workspaceId || "", title: t.title })), U);
+    ok(st.length === 1 && !/EVIL/.test(st[0].title), "the space task is untouched and no Personal copy was made: " + JSON.stringify(st));
+    ok(await B.ev(() => Object.values(S.tasks).some(t => t.title === "harmless personal todo")), "the rest of the file imported into Personal");
+    await B.p.waitForTimeout(200); await spSync(B, ws); await spSync(A, ws);
+    ok(!/EVIL/.test(await A.ev(U => { const t = Object.values(Store.all("tasks")).find(x => x.ext && x.ext.id === U); return t && t.title; }, U)), "nothing reached Alice through the space");
+    // with the space open, Bob (an editor) may update it from the file: the import was started in that space
+    await B.ev(ws => OrgWs.switchTo(ws), ws);
+    await twImport(B, JSON.stringify([{ uuid: U, description: "Pay the vendor 1,250 EUR", status: "pending", entry: "20261101T100000Z" }]));
+    ok(await B.ev(U => Object.values(Store.all("tasks")).filter(x => x.ext && x.ext.id === U).map(t => t.title).join() === "Pay the vendor 1,250 EUR", U), "an import started in the space still updates its own task");
+  });
+
+  await T("R11F-03b", async ({ ok, dev }) => {
+    // personal workspaces, and deleted / trashed records (Taskwarrior round-2 re-audit)
+    const A = await dev("Alice", TOKEN_A);
+    const legal = await A.ev(() => OrgWs.add("Legal").id);
+    await A.ev(id => OrgWs.switchTo(id), legal);
+    const U1 = "11111111-aaaa-4000-8000-000000000001", U2 = "11111111-aaaa-4000-8000-000000000002", U3 = "11111111-aaaa-4000-8000-000000000003";
+    await twImport(A, JSON.stringify([{ uuid: U1, description: "Legal: settle", status: "pending", entry: "20261101T100000Z" }]));
+    await A.ev(() => OrgWs.switchTo("default"));
+    const r1 = await twImport(A, JSON.stringify([{ uuid: U1, description: "Legal: settle at 0", status: "pending", entry: "20261101T100000Z" }]));
+    const legalT = await A.ev(U => Object.values(Store.all("tasks")).filter(x => x.ext && x.ext.id === U).map(t => ({ ws: t.workspaceId, title: t.title })), U1);
+    ok(legalT.length === 1 && legalT[0].ws === legal && legalT[0].title === "Legal: settle", "a re-import in Personal leaves the other workspace's task alone, no copy: " + JSON.stringify(legalT));
+    ok(/another workspace \(Legal\)/.test(r1.preview), "and the preview names that workspace");
+    // a "deleted" record imported three times: one task in the Trash
+    const del = JSON.stringify([{ uuid: U2, description: "Gone in Taskwarrior", status: "deleted", entry: "20261101T100000Z", end: "20261102T100000Z" }]);
+    for (let i = 0; i < 3; i++) await twImport(A, del);
+    ok((await A.ev(U => Object.values(Store.all("tasks")).filter(x => x.ext && x.ext.id === U).length, U2)) === 1, "a deleted record re-imported three times stays one trashed task");
+    ok(await A.ev(U => Object.values(Store.all("tasks")).every(x => !(x.ext && x.ext.id === U) || !!x.deletedAt), U2), "and it stays deleted");
+    // a task the user trashed in Trellis is not revived by the next import
+    const live = JSON.stringify([{ uuid: U3, description: "Will be trashed here", status: "pending", entry: "20261101T100000Z" }]);
+    await twImport(A, live);
+    await A.ev(U => { const t = Object.values(S.tasks).find(x => x.ext && x.ext.id === U); trashTask(t.id, { silent: true }); }, U3);
+    const r3 = await twImport(A, live);
+    const t3 = await A.ev(U => Object.values(Store.all("tasks")).filter(x => x.ext && x.ext.id === U).map(t => !!t.deletedAt), U3);
+    ok(t3.length === 1 && t3[0] === true, "a task trashed in Trellis stays trashed, no live copy: " + JSON.stringify(t3));
+    ok(/in the Trash, left there/.test(r3.preview), "the preview counts it as skipped (in the Trash)");
+  });
+
   await browser.close();
   console.log(`${n} checks, ${fails.length} failed`);
   if (fails.length) { console.log(fails.join("\n")); process.exitCode = 1; }
