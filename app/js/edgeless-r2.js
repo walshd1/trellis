@@ -165,7 +165,7 @@
       box.addEventListener("pointerdown", qcDown); s.host.appendChild(box);
     }
     box.hidden = false; const hr = s.host.getBoundingClientRect(); const a = R.toScreen(g.x, g.y), b = R.toScreen(g.x + g.w, g.y + g.h); const sv = s.svg.getBoundingClientRect(); const ox = sv.left - hr.left, oy = sv.top - hr.top;
-    const pos = { r: [b.x + 14, (a.y + b.y) / 2], b: [(a.x + b.x) / 2, b.y + 14], l: [a.x - 14, (a.y + b.y) / 2], t: [(a.x + b.x) / 2, a.y - 14] };
+    const pos = { r: [b.x + 30, (a.y + b.y) / 2], b: [(a.x + b.x) / 2, b.y + 30], l: [a.x - 30, (a.y + b.y) / 2], t: [(a.x + b.x) / 2, a.y - 48] }; // clear of the resize handles and of the rotation handle (22 px above the top)
     box.querySelectorAll(".edg-qcb").forEach(btn => { const [x, y] = pos[btn.dataset.qc]; btn.style.left = Math.round(ox + x - 11) + "px"; btn.style.top = Math.round(oy + y - 11) + "px"; });
   }
   R.hooks.afterDraw.push(placeQc); R.hooks.select.push(placeQc);

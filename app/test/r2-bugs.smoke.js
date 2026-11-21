@@ -136,6 +136,7 @@ H.run(async () => {
     const board = await ev(() => { const b = AFP.create({ title: "Spec", body: "" }); AFP.update(b.id, { edgeless: [{ id: "fr1", type: "frame", x: 0, y: 0, w: 300, h: 200, title: "Frame 1" }] }); return b.id; });
     const pid = await newPage(p, "Pasted", "x"); await wait(400);
     await typeIn(p, pid, ["Enter"]);
+    await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await ev(tok => navigator.clipboard.writeText(tok), `[[edgeless:${board}~fr1|Frame 1]]`);
     await p.keyboard.press("Control+v");
     await wait(400);

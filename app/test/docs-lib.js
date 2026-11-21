@@ -45,7 +45,7 @@ function harness(name) {
     if (process.env.ONLY && !process.env.ONLY.split(",").some(x => id === x)) return;
     const h = o.server ? await startServer(o.serverEnv) : null; const ctxs = []; const pages = [];
     const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-    const newCtx = async () => { const c = await browser.newContext({ viewport: { width: o.width || 1280, height: 860 }, locale: "en-US", colorScheme: o.dark ? "dark" : "light", acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] }); ctxs.push(c); return c; };
+    const newCtx = async () => { const c = await browser.newContext({ viewport: { width: o.width || 1280, height: 860 }, locale: "en-US", colorScheme: o.dark ? "dark" : "light", acceptDownloads: true }); ctxs.push(c); return c; };
     try {
       let p = null;
       if (!o.noPage) {

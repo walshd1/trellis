@@ -95,20 +95,39 @@ const DocsR2 = (() => {
   /* ---------- info and journal activity under the title ---------- */
   const words = p => (String(p.body || "").replace(/\[\[[^\]]*\]\]|```[\s\S]*?```/g, " ").match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
   const outgoing = p => new Set((String(p.body || "").match(/\[\[page:([A-Za-z0-9_-]+)/g) || []).map(x => x.slice(7))).size;
+  /* The header holds stable placeholders (its HTML must not change with every edit, or the page re-renders under the
+     caret); the numbers are filled in after each render and when Info opens. */
   AFP.headExtras.push((rec, coll) => {
     if (coll !== "pages" || rec.deletedAt || rec.otype) return "";
+    return rec.daily && /^\d{4}-\d{2}-\d{2}$/.test(rec.daily) ? `<div class="dxr-journal" data-dxr-j="${esc(rec.id)}"></div>` : "";
+  });
+  function infoHTML(rec) {
     let back = 0; try { back = AFP.backlinks(rec.id).length; } catch (e) { back = 0; }
     const row = (k, v) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`;
-    let h = `<details class="dxr-info"><summary>${ic("note", "i mini")}${esc(IT("info.title", "Info"))}</summary><dl>${row(LX("i7.s.Created", "Created"), DX.fmtWhenTs(rec.createdAt))}${row(LX("i7.s.Updated", "Updated"), DX.fmtWhenTs(rec.updatedAt))}${rec.createdBy ? row(LX("om.k.createdBy", "Created by"), rec.createdBy) : ""}${row(LX("dx.ed.p.words", "Words"), String(words(rec)))}${row(LX("dx.ed.p.backlinks", "Linked from"), String(back))}${row(IT("info.out", "Links to"), String(outgoing(rec)))}</dl></details>`;
-    if (rec.daily && /^\d{4}-\d{2}-\d{2}$/.test(rec.daily)) h += journalHTML(rec);
-    return h;
-  });
+    return `${row(LX("i7.s.Created", "Created"), DX.fmtWhenTs(rec.createdAt))}${row(LX("i7.s.Updated", "Updated"), DX.fmtWhenTs(rec.updatedAt))}${rec.createdBy ? row(LX("om.k.createdBy", "Created by"), rec.createdBy) : ""}${row(LX("dx.ed.p.words", "Words"), String(words(rec)))}${row(LX("dx.ed.p.backlinks", "Linked from"), String(back))}${row(IT("info.out", "Links to"), String(outgoing(rec)))}`;
+  }
+  /** Info sits in the type / property row under the title (no extra line) and opens as a small panel over the page. */
+  function placeInfo() {
+    $all("#viewBody article.afp-doc[data-afp-page]").forEach(a => {
+      const id = a.dataset.afpPage; const p = DX.page(id); const head = a.querySelector(`[data-om-head="pages:${CSS.escape(id)}"]`); if (!p || p.otype || !head || head.querySelector(".dxr-info")) return;
+      const d = document.createElement("details"); d.className = "dxr-info"; d.dataset.dxrInfo = id;
+      d.innerHTML = `<summary class="btn sm afp-ghost">${ic("note", "i mini")}${esc(IT("info.title", "Info"))}</summary><dl></dl>`;
+      const sp = head.querySelector(".sp"); if (sp) sp.before(d); else head.appendChild(d);
+    });
+  }
+  function fillInfo() {
+    placeInfo();
+    $all("#viewBody .dxr-info[data-dxr-info]").forEach(d => { const p = DX.page(d.dataset.dxrInfo); if (p && d.open) d.querySelector("dl").innerHTML = infoHTML(p); });
+    $all("#viewBody .dxr-journal[data-dxr-j]").forEach(el => { const p = DX.page(el.dataset.dxrJ); const h = p ? journalHTML(p) : ""; if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } });
+  }
+  document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("dxr-info")) fillInfo(); }, true);
+  AFTER.push(() => setTimeout(fillInfo, 0));
   function journalHTML(rec) {
     const d0 = new Date(rec.daily + "T00:00:00").getTime(), d1 = d0 + 864e5; const inDay = t => t >= d0 && t < d1;
     const ps = AFP.pages().filter(p => p.id !== rec.id && !p.daily);
     const made = ps.filter(p => inDay(p.createdAt || 0)), edited = ps.filter(p => !inDay(p.createdAt || 0) && inDay(p.updatedAt || 0));
     const list = (l, a) => (a.length ? `<div class="dxr-jl"><b>${esc(l)}</b> ${a.slice(0, 20).map(p => `<button type="button" class="chip btnchip" data-act="nav" data-route="page-${esc(p.id)}">${esc(DX.titleOf(p))}</button>`).join("")}</div>` : "");
-    return `<div class="dxr-journal">${list(IT("j.created", "Created this day"), made)}${list(IT("j.updated", "Updated this day"), edited)}<button type="button" class="btn sm afp-ghost" data-act="nav" data-route="date-${esc(rec.daily)}">${ic("cal", "i mini")}${esc(IT("j.datePage", "Everything on this date"))}</button></div>`;
+    return `<div class="dxr-jin">${list(IT("j.created", "Created this day"), made)}${list(IT("j.updated", "Updated this day"), edited)}<button type="button" class="btn sm afp-ghost" data-act="nav" data-route="date-${esc(rec.daily)}">${ic("cal", "i mini")}${esc(IT("j.datePage", "Everything on this date"))}</button></div>`;
   }
 
   /* ---------- code blocks: line numbers and wrap ---------- */
@@ -188,8 +207,8 @@ const DocsR2 = (() => {
   #modalWrap.dxr-peekwrap .modal{width:min(860px,calc(100vw - 32px));max-width:none}.dxr-peek-h{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.dxr-peek-t{font-size:18px}.dxr-peek-b{max-height:70vh;overflow-y:auto}
   .dxr-sync{margin-inline-start:6px}.w11n-embed.dxr-editing{border-inline-start-color:var(--warn,#c80)}.dxr-synced .afe-ed{min-height:80px;padding-left:8px}
   .dxr-lvs{position:fixed;z-index:61;display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:4px}.dxr-lvs[hidden]{display:none}
-  .dxr-info{margin:2px 0 6px;font-size:13px;color:var(--muted)}.dxr-info summary{cursor:pointer;display:inline-flex;gap:4px;align-items:center}.dxr-info dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px;margin:6px 0}.dxr-info dt{font-size:11.5px}.dxr-info dd{margin:0;color:var(--fg)}
-  .dxr-journal{display:flex;flex-direction:column;gap:4px;margin:4px 0 8px;font-size:13px}.dxr-jl{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+  .dxr-info{position:relative;font-size:13px}.dxr-info summary{cursor:pointer;display:inline-flex;gap:4px;align-items:center;list-style:none}.dxr-info summary::-webkit-details-marker{display:none}.dxr-info dl{position:absolute;top:100%;left:0;z-index:30;display:grid;grid-template-columns:repeat(2,minmax(110px,1fr));gap:4px 12px;margin:4px 0 0;padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);min-width:260px;color:var(--muted)}.dxr-info dt{font-size:11.5px}.dxr-info dd{margin:0;color:var(--fg)}
+  .dxr-journal{margin:4px 0 8px;font-size:13px}.dxr-jin{display:flex;flex-direction:column;gap:4px}.dxr-jl{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
   .afe-code{position:relative}.afe-code.dxr-ln pre{padding-left:3.2em}.dxr-gut{position:absolute;left:0;width:2.6em;text-align:right;padding-right:.4em;color:var(--muted);font:12.5px/1.5 var(--f-mono);white-space:pre;user-select:none;pointer-events:none;margin-top:10px}
   .afe-code.dxr-wrap pre,.afe-code.dxr-wrap code{white-space:pre-wrap;overflow-wrap:anywhere}.dxr-cbtn{border:1px solid var(--line);background:none;border-radius:5px;padding:0 6px;margin-left:4px;color:var(--muted);cursor:pointer;font-size:12px}.dxr-cbtn[aria-pressed="true"]{color:var(--accent);border-color:var(--accent)}
   `);
