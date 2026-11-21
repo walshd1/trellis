@@ -422,53 +422,174 @@ const TrellisOdf = (() => {
 
   /* ---------------- sanitiser (before LibreOffice converts a package) ----------------
      entries: [{name, data: Uint8Array}] in archive order, already inflated (the caller caps sizes). Keeps only content.xml,
-     styles.xml, meta.xml and pictures whose bytes are images; drops macros, scripts, embedded objects, settings, forms, DDE,
-     database fields, linked sections / tables / fonts and every external resource reference; rewrites the manifest. Throws an
-     Error with .code "odf_invalid" (not a Trellis-convertible ODF package) or "odf_unsafe" (DTDs / entities). */
-  const DROP = new Set(["office:scripts", "office:event-listeners", "script:event-listener", "presentation:event-listener", "presentation:sound",
-    "text:script", "text:execute-macro", "office:dde-source", "text:dde-connection-decls", "text:dde-connection", "table:dde-links", "table:dde-source",
-    "text:section-source", "table:table-source", "table:cell-range-source", "office:forms", "form:form", "draw:control", "draw:object", "draw:object-ole",
-    "draw:applet", "draw:plugin", "draw:floating-frame", "svg:font-face-uri", "svg:font-face-src", "text:database-display", "text:database-next",
-    "text:database-row-select", "text:database-row-number", "text:database-name", "table:database-source-sql", "table:database-source-table",
-    "table:database-source-query", "table:data-pilot-tables", "table:source-service", "table:source-cell-range", "office:annotation-end",
-    "meta:template", "meta:auto-reload"]);
+     styles.xml, meta.xml and pictures whose bytes are images (settings.xml, the old manifest and every other part are dropped;
+     the manifest is written fresh); drops macros, scripts, embedded objects, forms, DDE, database fields, linked sections /
+     tables / fonts, formulas and every external resource reference. Throws an Error with .code "odf_invalid" (not a
+     Trellis-convertible ODF package) or "odf_unsafe" (DTDs / entities, a foreign XML encoding, aliased namespaces).
+
+     Namespace-aware (red team R7-01): every element and attribute name is resolved to {namespace URI, local name} through the
+     in-scope xmlns declarations, and every rule below applies to the resolved name, written with the namespace's canonical
+     prefix (KNOWN_NS). On top of that a package is refused when it
+       - binds a namespace LibreOffice knows to any prefix other than its canonical one (xmlns:xl="…/xlink"),
+       - binds a canonical prefix to any other URI (xmlns:draw="urn:evil", xmlns:xlink="…drawing…"),
+       - declares a near-miss of a known URI (another version, case, trailing space, legacy OpenOffice.org forms: LibreOffice
+         normalises some of these back to the real namespace), or a default namespace (xmlns="…").
+     Honest writers (ours, LibreOffice) always use the canonical prefixes, so refusing costs nothing and removes the whole
+     aliasing class instead of trusting a rewrite. Namespaces the Trellis writers don't use (KEEP_NS: script, form, chart,
+     loext, unknown ones …) are stripped: their declarations and every element (with its subtree) or attribute in them.
+     URI-valued attributes (any *:href, text:url, *-url / -uri / -src / -location, cell-range addresses) may only name a
+     picture kept in the package (Pictures/…; links in text:a / draw:a may also be http(s), mailto or #fragment); anything
+     with a scheme, an absolute or parent path, or a backslash is removed, and the element too when it is not a link. Any other
+     attribute whose value carries a URL or an office-internal scheme (file:, vnd.sun.star.*, macro:, private:, .uno: …) is
+     removed as well. Processing instructions other than a UTF-8 XML declaration are removed. */
+  const XML_NS = "http://www.w3.org/XML/1998/namespace", XMLNS_NS = "http://www.w3.org/2000/xmlns/";
+  const KNOWN_NS = Object.assign({}, NS, {
+    chart: "urn:oasis:names:tc:opendocument:xmlns:chart:1.0", dr3d: "urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0",
+    form: "urn:oasis:names:tc:opendocument:xmlns:form:1.0", script: "urn:oasis:names:tc:opendocument:xmlns:script:1.0",
+    smil: "urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0", anim: "urn:oasis:names:tc:opendocument:xmlns:animation:1.0",
+    config: "urn:oasis:names:tc:opendocument:xmlns:config:1.0", db: "urn:oasis:names:tc:opendocument:xmlns:database:1.0",
+    of: "urn:oasis:names:tc:opendocument:xmlns:of:1.2", dsig: "urn:oasis:names:tc:opendocument:xmlns:digitalsignature:1.0",
+    math: "http://www.w3.org/1998/Math/MathML", dom: "http://www.w3.org/2001/xml-events", xforms: "http://www.w3.org/2002/xforms",
+    xsd: "http://www.w3.org/2001/XMLSchema", xsi: "http://www.w3.org/2001/XMLSchema-instance", xhtml: "http://www.w3.org/1999/xhtml",
+    grddl: "http://www.w3.org/2003/g/data-view#", css3t: "http://www.w3.org/TR/css3-text/",
+    ooo: "http://openoffice.org/2004/office", ooow: "http://openoffice.org/2004/writer", oooc: "http://openoffice.org/2004/calc",
+    rpt: "http://openoffice.org/2005/report", officeooo: "http://openoffice.org/2009/office", tableooo: "http://openoffice.org/2009/table",
+    drawooo: "http://openoffice.org/2010/draw", calcext: "urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0",
+    loext: "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0", field: "urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0",
+    formx: "urn:openoffice:names:experimental:ooxml-odf-interop:xmlns:form:1.0",
+    pkg: "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#", odf: "http://docs.oasis-open.org/ns/office/1.2/meta/odf#",
+    xml: XML_NS,
+  });
+  const PREFIX_OF = Object.fromEntries(Object.entries(KNOWN_NS).map(([p, u]) => [u, p]));
+  /** Namespaces the Trellis writers use: everything in another namespace is stripped. */
+  const KEEP_NS = new Set(DOC_NS.map(p => NS[p]));
+  /** URIs that look like an office / W3C namespace but are not one of KNOWN_NS exactly (LibreOffice maps some back). */
+  const NEAR_NS = /^(urn:oasis:names:tc:opendocument:|urn:org:documentfoundation:|urn:openoffice:|urn:schemas-microsoft-com:|https?:\/\/([a-z0-9-]+\.)*(openoffice\.org|w3\.org|oasis-open\.org|sun\.com|libreoffice\.org|documentfoundation\.org|purl\.org)([/#?:]|$))/i;
+  const DROP = new Set(["office:scripts", "office:script", "office:event-listeners", "presentation:event-listener", "presentation:sound",
+    "text:script", "text:execute-macro", "office:dde-source", "text:dde-connection-decls", "text:dde-connection-decl", "text:dde-connection", "table:dde-links",
+    "table:dde-link", "table:dde-source", "text:section-source", "table:table-source", "table:cell-range-source", "office:forms", "draw:control",
+    "draw:object", "draw:object-ole", "draw:applet", "draw:plugin", "draw:floating-frame", "svg:font-face-uri", "svg:font-face-src", "svg:definition-src",
+    "text:database-display", "text:database-next", "text:database-row-select", "text:database-row-number", "text:database-name",
+    "table:database-source-sql", "table:database-source-table", "table:database-source-query", "table:data-pilot-tables", "table:source-service",
+    "table:source-cell-range", "table:named-expressions", "table:content-validations", "table:consolidation", "office:annotation-end",
+    "office:binary-data", "meta:template", "meta:auto-reload"]);
+  /** Elements whose href is a link the reader follows (never loaded on open). */
+  const LINK_EL = new Set(["text:a", "draw:a"]);
+  const SAFE_CONDITION = /^(value|list-level|outline-level|table-header|table|text-box|section|footnote|endnote|header|footer)\(\)(\s*(<|>|<=|>=|=|!=)\s*-?\d+(\.\d+)?)?$/;
+  const OFFICE_SCHEME = /(^|[\s'"(,;])(file|vnd\.sun\.star\.[\w.-]+|vnd\.libreoffice\.[\w.-]+|private|macro|\.uno|slot|service|smb|ftps?|sftp|webdavs?|davs?|cmis|jar|data|ldap|ssh|telnet|gopher|news|nntp)\s*:|[a-z][a-z0-9+.-]*:\/\//i;
   const PIC_RE = /^Pictures\/[A-Za-z0-9._-]{1,120}\.(png|jpe?g|gif|webp|bmp)$/i;
   const TOK = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!([^>]*)>|<(\/?)([A-Za-z_][\w.:-]*)((?:\s+[A-Za-z_][\w.:-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>|[^<]+/g;
   const ATTR = /([A-Za-z_][\w.:-]*)\s*=\s*("([^"]*)"|'([^']*)')/g;
+  const XML_DECL = /^<\?xml\s+version\s*=\s*(["'])1\.[01]\1(\s+encoding\s*=\s*(["'])utf-8\3)?(\s+standalone\s*=\s*(["'])(yes|no)\5)?\s*\?>$/i;
   function invalid(msg, code = "odf_invalid") { return Object.assign(new Error(msg), { code }); }
+  /** An attribute value as the XML parser sees it: literal whitespace normalised, the five entities and character references
+      decoded; anything else (an undeclared entity, a bare &, a character XML forbids) is refused. */
+  function attrValue(raw) {
+    return raw.replace(/[\t\n\r]/g, " ").replace(/&([^;]*);?/g, (m, ref) => {
+      if (!m.endsWith(";")) throw invalid("malformed XML in the document");
+      const named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[ref];
+      if (named) return named;
+      const cp = /^#x[0-9a-f]{1,6}$/i.test(ref) ? parseInt(ref.slice(2), 16) : /^#[0-9]{1,7}$/.test(ref) ? parseInt(ref.slice(1), 10) : -1;
+      if (cp < 0) throw invalid("the document uses an undeclared entity", "odf_unsafe");
+      if (!(cp === 9 || cp === 10 || cp === 13 || (cp >= 0x20 && cp <= 0xd7ff) || (cp >= 0xe000 && cp <= 0xfffd) || (cp >= 0x10000 && cp <= 0x10ffff))) throw invalid("malformed XML in the document");
+      return String.fromCodePoint(cp);
+    });
+  }
+  /** Check one xmlns declaration; true when it is kept in the output. */
+  function declare(prefix, uri) {
+    const bad = msg => { throw invalid(msg, "odf_unsafe"); };
+    if (prefix === "xmlns" || uri === XMLNS_NS) bad("the document re-declares the xmlns namespace");
+    if (!prefix) { if (uri) bad("the document declares a default namespace"); return false; }
+    if (!uri) bad("the document un-declares a namespace prefix");
+    if (prefix.includes(":")) throw invalid("malformed XML in the document");
+    if (KNOWN_NS[prefix] && KNOWN_NS[prefix] !== uri) bad(`the document binds the “${prefix}” prefix to another namespace`);
+    if (PREFIX_OF[uri] && PREFIX_OF[uri] !== prefix) bad(`the document binds a known namespace to the alias “${prefix}”`);
+    if (!PREFIX_OF[uri] && NEAR_NS.test(uri.trim())) bad("the document declares a non-standard form of a known namespace");
+    return KEEP_NS.has(uri);
+  }
+  /** Is a URI-valued attribute safe? internal: a picture kept in the package; link: (on text:a / draw:a) also web / mail / #. */
+  function safeUri(v, kept, link) {
+    const t = v.trim(), squashed = t.replace(/[\s\u0000-\u001f\u007f-\u009f]/g, "");
+    if (!t || /[\u0000-\u001f\u007f-\u009f]/.test(t)) return false;
+    const internal = t === squashed && !/^[a-z][a-z0-9+.-]*:/i.test(t) && !t.startsWith("/") && !t.includes("..") && !t.includes("\\") && !t.includes("%")
+      && PIC_RE.test(t.replace(/^\.\//, "")) && kept.has(t.replace(/^\.\//, ""));
+    return internal || (link && (/^(https?:\/\/|mailto:)/i.test(squashed) || (t.startsWith("#") && !/[\s]/.test(t))));
+  }
   function filterXml(text, kept) {
-    let out = "", pos = 0, skipAt = -1, stripped = 0; const open = []; TOK.lastIndex = 0; let m;
+    let out = "", pos = 0, skipAt = -1, stripped = 0; const open = []; const scopes = [Object.assign(Object.create(null), { xml: XML_NS })]; TOK.lastIndex = 0; let m;
     while ((m = TOK.exec(text))) {
       if (m.index !== pos) throw invalid("malformed XML in the document");
       pos = TOK.lastIndex;
       const tok = m[0];
       if (m[1] != null && !tok.startsWith("<!--") && !tok.startsWith("<![CDATA[")) throw invalid("the document declares a DTD or entities", "odf_unsafe");
+      if (tok.startsWith("<?")) {
+        // a UTF-8 XML declaration at the very start is kept; another encoding would make LibreOffice read other markup than this
+        if (/^<\?xml[\s?]/i.test(tok)) {
+          if (m.index !== 0) throw invalid("malformed XML in the document (a misplaced XML declaration)");
+          if (!XML_DECL.test(tok)) throw invalid("the document is not UTF-8 XML", "odf_unsafe");
+          out += tok; continue;
+        }
+        stripped++; continue; // any other processing instruction (xml-stylesheet …)
+      }
       if (!m[3]) { if (skipAt < 0) out += tok; continue; }
       const close = m[2] === "/", self = m[5] === "/", name = m[3];
       if (close) {
         if (open.pop() !== name) throw invalid("malformed XML in the document");
+        scopes.pop();
         if (skipAt >= 0) { if (open.length === skipAt) skipAt = -1; continue; }
         out += tok; continue;
       }
       if (!self) open.push(name);
-      if (skipAt >= 0) continue;
       const startSkip = () => { stripped++; if (!self) skipAt = open.length - 1; };
-      if (DROP.has(name) || name.startsWith("script:") || name.startsWith("form:")) { startSkip(); continue; }
-      let attrs = "", drop = false;
-      ATTR.lastIndex = 0; let a;
+      if (skipAt >= 0) { if (!self) scopes.push(scopes[scopes.length - 1]); continue; } // inside a removed subtree
+      // declarations first: they apply to this element's own name and attributes
+      const attrs = []; const here = new Map(); ATTR.lastIndex = 0; let a;
       while ((a = ATTR.exec(m[4] || ""))) {
-        const an = a[1], av = a[3] != null ? a[3] : a[4];
-        if (an === "table:formula" || an.startsWith("script:") || an === "office:target-frame-name") { stripped++; continue; }
-        if (an === "xlink:href" || an === "draw:engine" || an === "table:href" || an === "text:href") {
-          const v = av.replace(/&amp;/g, "&").trim();
-          const internal = !/^[a-z][a-z0-9+.-]*:/i.test(v) && !v.startsWith("/") && !v.includes("..") && !v.includes("\\") && kept.has(v.replace(/^\.\//, ""));
-          const link = (name === "text:a" || name === "draw:a") && (/^(https?:|mailto:)/i.test(v) || v.startsWith("#"));
-          if (!internal && !link) { stripped++; if (name === "draw:image" || name === "draw:fill-image" || name === "style:background-image") drop = true; continue; }
+        const an = a[1], av = attrValue(a[3] != null ? a[3] : a[4]);
+        const decl = an === "xmlns" ? "" : an.startsWith("xmlns:") ? an.slice(6) : null;
+        if (decl != null) { if (here.has(decl)) throw invalid("malformed XML in the document (a repeated declaration)"); here.set(decl, av); }
+        attrs.push({ an, av, raw: a[0], decl });
+      }
+      const parent = scopes[scopes.length - 1];
+      const scope = here.size ? Object.assign(Object.create(null), parent) : parent;
+      for (const [prefix, uri] of here) if (prefix) scope[prefix] = uri;
+      if (!self) scopes.push(scope);
+      const keepDecl = new Map(); for (const [prefix, uri] of here) keepDecl.set(prefix, declare(prefix, uri)); // refuses aliases
+      const resolve = qn => {
+        const parts = qn.split(":");
+        if (parts.length > 2 || parts.some(x => !x)) throw invalid("malformed XML in the document");
+        if (parts.length === 1) return { uri: "", local: qn, cn: qn }; // no prefix: no namespace (default namespaces are refused)
+        const uri = scope[parts[0]];
+        if (uri == null) throw invalid(`the document uses an undeclared namespace prefix (“${parts[0]}”)`);
+        return { uri, local: parts[1], cn: (PREFIX_OF[uri] || "?") + ":" + parts[1] };
+      };
+      const el = resolve(name);
+      if (!KEEP_NS.has(el.uri) || DROP.has(el.cn)) { startSkip(); continue; }
+      let kept_ = "", drop = false; const seen = new Set();
+      for (const { an, av, raw, decl } of attrs) {
+        const keep = () => { kept_ += " " + raw; }, strip = () => { stripped++; };
+        if (decl != null) { if (keepDecl.get(decl)) keep(); else if (decl || av) strip(); continue; }
+        const at = resolve(an);
+        if (seen.has(at.uri + " " + at.local)) throw invalid("malformed XML in the document (a repeated attribute)");
+        seen.add(at.uri + " " + at.local);
+        if (at.uri === XML_NS) { if (["id", "lang", "space"].includes(at.local)) keep(); else strip(); continue; } // never xml:base
+        if (!KEEP_NS.has(at.uri)) { strip(); continue; } // unprefixed, unknown or unused namespaces
+        const loc = at.local;
+        if (loc === "formula" || loc === "expression" || loc.startsWith("dde-") || at.cn === "office:target-frame-name" || at.cn === "draw:engine") { strip(); continue; }
+        if (loc === "condition") { if (SAFE_CONDITION.test(av.trim())) keep(); else { strip(); if (el.cn === "style:map") drop = true; } continue; }
+        if (loc === "href") { if (safeUri(av, kept, LINK_EL.has(el.cn))) keep(); else { strip(); if (!LINK_EL.has(el.cn)) drop = true; } continue; }
+        if (at.cn === "text:url") { if (/^(https?:\/\/|mailto:)/i.test(av.trim()) && !/[\u0000-\u001f]/.test(av)) keep(); else strip(); continue; }
+        if (/(^|-)(url|uri|src|source|location)$/.test(loc)) {
+          const v = av.trim();
+          if (/^[a-z][a-z0-9+.-]*:/i.test(v.replace(/[\s\u0000-\u001f]/g, "")) || v.startsWith("/") || v.includes("..") || v.includes("\\") || v.includes("%")) { strip(); continue; }
         }
-        attrs += " " + a[0];
+        if (/(address|addresses|range|ranges)$/.test(loc) && (av.includes("'#") || av.includes("://") || av.includes("#$"))) { strip(); continue; } // external references
+        const textual = loc === "name" || loc.endsWith("-name") || ["title", "description", "label", "string-value"].includes(loc);
+        if (!textual && OFFICE_SCHEME.test(av)) { strip(); continue; }
+        keep();
       }
       if (drop) { startSkip(); continue; }
-      out += `<${name}${attrs}${self ? "/" : ""}>`;
+      out += `<${name}${kept_}${self ? "/" : ""}>`;
     }
     if (pos !== text.length || open.length) throw invalid("malformed XML in the document");
     return { xml: out, stripped };

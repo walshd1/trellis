@@ -1419,16 +1419,29 @@ in `app/lib/` (classic scripts in the page, CommonJS in Node, vendored to the se
   and "PowerPoint via LibreOffice": the ODF file is written here and converted there (`POST /v1/convert?to=…`). Downloads use
   `CAP.downloads` where present (claude.ai), else a link. Test hooks: `OfficeExport.files`, `.test.noDownload`, `.build(src,
   fmt)`, `.converter()`, `.pageDoc(id)`, `.taskDoc(id)`, `.sheetSpec(kind, id, vid)`, `.allTasksSpec()`.
-- `TrellisOdf.clean(entries)` (pure; the server runs it before LibreOffice): keeps content / styles / meta and real pictures,
-  drops macros, scripts and event listeners, embedded objects, forms, DDE, database fields, linked sections / tables / fonts,
-  `meta:template` / `meta:auto-reload`, `table:formula`, and every external `xlink:href` (links in `text:a` keep http(s) /
-  mailto); refuses DTDs / entities (`odf_unsafe`) and anything that is not a text / spreadsheet / presentation package or not
-  well-formed (`odf_invalid`); rewrites the manifest.
+- `TrellisOdf.clean(entries)` (pure; the server runs it before LibreOffice, the app before the desktop bridge): keeps content /
+  styles / meta and real pictures (drops `settings.xml` and every other part), drops macros, scripts and event listeners,
+  embedded objects, forms, DDE, database fields, linked sections / tables / fonts, `meta:template` / `meta:auto-reload`,
+  `office:binary-data`, formulas (`*:formula`, `*:expression`, conditions other than `value()` / `list-level()` comparisons),
+  `xml:base`, external cell references, and every URI attribute that is not a picture kept in the package: any `*:href`
+  (background, fill, header, bullet and font images included), `text:url`, `*-url` / `-uri` / `-src`, `draw:engine`, and any
+  attribute whose value carries a URL or an office scheme (`file:`, `vnd.sun.star.*`, `macro:`, `private:`, `.uno:` …); links
+  in `text:a` / `draw:a` keep http(s) / mailto / `#`. **Namespace-aware** (red team R7-01): every element and attribute name
+  is resolved to {namespace URI, local name} through the in-scope declarations and the rules apply to the resolved name;
+  binding a known namespace to a non-canonical prefix (`xmlns:xl` = xlink), re-binding a canonical prefix to another URI,
+  a default namespace, a near-miss of a known URI (another version, case, spaces, legacy OpenOffice.org forms), an
+  undeclared prefix or an encoding other than UTF-8 are refused (`odf_unsafe`); namespaces the writers don't use are
+  stripped with their content; processing instructions other than the XML declaration are removed. Also refuses DTDs /
+  entities (`odf_unsafe`) and anything that is not a text / spreadsheet / presentation package or not well-formed
+  (`odf_invalid`); rewrites the manifest. The writers' own files pass through byte for byte (`stripped` 0). The desktop's
+  `office.rs` applies the same namespace rules and refuses (rather than strips) anything `clean()` would change.
 - Tests: test/odf.test.js (ODF-U01…U14; ODF-U14 opens every file in LibreOffice when `soffice` is installed),
+  test/odf-sanitiser.test.js (ODF-S01…S07: aliased and re-bound namespaces, URI attributes, a fuzz of prefix / namespace
+  permutations checked by an independent resolver, the writers' files unchanged, the R7 payloads through the real soffice),
   test/ooxml.test.js (OOX-U01…U08: OPC structure, styles / numbering / footnotes / relationships, typed cells, escaping, ODT and
   DOCX paragraphs equal from one model; OOX-U08 opens both in LibreOffice), test/office-export.smoke.js (XO-01…10: every
   entry point downloads each format and the file passes the ODF / OPC checks; the LibreOffice options with a mocked server,
-  the desktop bridge and, in XO-10, the real sync server with soffice end to end), server/test/convert.test.js (CV-S01…S11),
+  the desktop bridge and, in XO-10, the real sync server with soffice end to end), server/test/convert.test.js (CV-S01…S15),
   desktop/src-tauri/src/office.rs tests (`cargo test --lib`), test/odf-check.js (strict XML parser and ODF essentials checker, shared with the other office-export tests).
 ## Edgeless whiteboards (js/edgeless*.js, lib/edgeless-model.js, lib/edgeless-geom.js, prefix edg)
 Clean-room: AFFiNE's edgeless mode was studied for its behaviour only (its UI strings and the auditor's specs in
