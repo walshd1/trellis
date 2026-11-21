@@ -25,6 +25,7 @@
     "js/identity.js",
     "lib/edgeless-model.js",
     "lib/edgeless-geom.js",
-    "lib/objmodel.js"
+    "lib/objmodel.js",
+    "lib/seq-text.js"
   ]
 }
