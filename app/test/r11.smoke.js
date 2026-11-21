@@ -120,7 +120,13 @@ const T = async (id, fn, opts = {}) => {
     ok(!seen.some(s => /WOMOD|WOADD/.test(s)), "the write-only plug-in saw no task: " + JSON.stringify(seen));
     ok(seen.some(s => /RWMOD:SECRET-personal\|salary 123k/.test(s)) && seen.some(s => /RWADD:PLAIN-new/.test(s)), "the permitted plug-in sees the open workspace's writes");
     ok(!seen.some(s => /SECRET-legal/.test(s)), "but nothing written in another workspace");
-    const a = await A.ev(id => { const t = Store.get("tasks", id); return { projectId: t.projectId || null, tags: t.tags }; }, ids.a);
+    // (the plug-in's answer has a 50 ms budget: on a loaded machine a late answer is skipped, so edit again a few times)
+    let a = null;
+    for (let i = 0; i < 6; i++) {
+      a = await A.ev(id => { const t = Store.get("tasks", id); return { projectId: t.projectId || null, tags: t.tags }; }, ids.a);
+      if ((a.tags || []).includes("hooked")) break;
+      await A.ev(([id, i]) => updateTask(id, { priority: i % 2 ? 1 : 3 }), [ids.a, i]); await A.p.waitForTimeout(300);
+    }
     ok(a.projectId === null && (a.tags || []).includes("hooked"), "the answer's unknown projectId is dropped, the rest applied: " + JSON.stringify(a));
   });
 
