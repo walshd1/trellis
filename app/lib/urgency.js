@@ -113,15 +113,39 @@
     /** @type {Record<string, number>} */ const own = {};
     Object.keys(factsById || {}).forEach(id => { own[id] = score(factsById[id], c, now); });
     if (!c.inherit) return own;
-    /** @type {Record<string, number>} */ const memo = {};
-    const best = (id, seen) => { // the highest score along everything id blocks (own score included)
-      if (memo[id] != null) return memo[id];
-      let v = own[id] != null ? own[id] : -Infinity;
-      for (const b of (blocks && blocks[id]) || []) { if (seen.has(b) || own[b] == null) continue; seen.add(b); v = Math.max(v, best(b, seen)); seen.delete(b); }
-      return (memo[id] = v);
-    };
+    // The highest score along everything a task blocks, directly or not (its own included). Iterative (red team R11-07: a
+    // recursive walk overflowed the stack on a 12,000-task chain): Tarjan's strongly connected components with an explicit
+    // stack; components come out in reverse topological order, so each takes the best of its members and of the
+    // components it points to, which are already done. A cycle shares one value. Linear in tasks + links.
+    const has = (/** @type {any} */ o, /** @type {string} */ k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+    /** @param {string} id @returns {string[]} */
+    const succ = id => (has(blocks, id) && Array.isArray(blocks[id]) ? blocks[id] : []).filter(b => has(own, b));
+    /** @type {Map<string, number>} */ const index = new Map(), low = new Map(), comp = new Map();
+    /** @type {Map<string, string[]>} */ const next = new Map();
+    /** @type {string[]} */ const stack = []; const onStack = new Set(); /** @type {number[]} */ const compBest = []; let n = 0;
+    const visit = (/** @type {string} */ v) => { index.set(v, n); low.set(v, n); n++; stack.push(v); onStack.add(v); next.set(v, succ(v)); };
+    for (const root of Object.keys(own)) {
+      if (index.has(root)) continue;
+      visit(root); /** @type {[string, number][]} */ const work = [[root, 0]];
+      while (work.length) {
+        const fr = work[work.length - 1]; const v = fr[0]; const ss = /** @type {string[]} */ (next.get(v));
+        if (fr[1] < ss.length) {
+          const w = ss[fr[1]++];
+          if (!index.has(w)) { visit(w); work.push([w, 0]); } else if (onStack.has(w)) low.set(v, Math.min(/** @type {number} */ (low.get(v)), /** @type {number} */ (index.get(w))));
+          continue;
+        }
+        work.pop();
+        if (work.length) { const u = work[work.length - 1][0]; low.set(u, Math.min(/** @type {number} */ (low.get(u)), /** @type {number} */ (low.get(v)))); }
+        if (low.get(v) !== index.get(v)) continue;
+        /** @type {string[]} */ const members = []; let w;
+        do { w = /** @type {string} */ (stack.pop()); onStack.delete(w); members.push(w); comp.set(w, compBest.length); } while (w !== v);
+        const cid = compBest.length; let b = -Infinity;
+        for (const m of members) { b = Math.max(b, own[m]); for (const x of /** @type {string[]} */ (next.get(m))) { const c2 = comp.get(x); if (c2 !== undefined && c2 !== cid) b = Math.max(b, compBest[c2]); } }
+        compBest.push(b);
+      }
+    }
     /** @type {Record<string, number>} */ const out = {};
-    Object.keys(own).forEach(id => { out[id] = round(Math.max(own[id], best(id, new Set([id])))); });
+    Object.keys(own).forEach(id => { out[id] = round(Math.max(own[id], compBest[/** @type {number} */ (comp.get(id))])); });
     return out;
   }
   return { DEFAULTS, NUM_KEYS, normalize, dueFactor, countFactor, ageFactor, terms, score, scoreAll, round };
