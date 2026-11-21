@@ -31,7 +31,7 @@ const PROP_TYPES = {};
   const nid = () => (typeof newId === "function" ? newId() : Math.random().toString(36).slice(2, 10));
   const isEmpty = v => v == null || v === "" || v === false || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.values(v).some(x => x != null && x !== ""));
   const msDay = ms => (ms ? ymd(new Date(ms)) : "");
-  const W = window.AFDB = { saved: [] };
+  const W = window.AFDB = { saved: [], pmExtras: [] }; // pmExtras: [project → html] in the property manager (js/objects.js: add a property from the space's library)
 
   /* ================================================================ values */
   const fieldsOf = p => (p && Array.isArray(p.fields) ? p.fields : []);
@@ -458,6 +458,7 @@ const PROP_TYPES = {};
     return `<div class="afd-pm" data-afd-pm><h2>${esc(IT("propsOf", "Properties of {name}", { name: p.name }))}</h2><p class="sub">${esc(IT("pmSub", "Every task in this project can hold a value for each property. Changing a type converts the values that fit."))}</p>
       <div class="afd-pm-list">${rows || `<p class="muted">${esc(IT("noProps", "No properties yet."))}</p>`}</div>
       <form class="afd-pm-add hstack" data-form="afd-pm-add"><input class="ctl" name="n" placeholder="${esc(IT("newPropPh", "New property name"))}" aria-label="${esc(IT("newPropPh", "New property name"))}" required><select class="ctl" name="type" aria-label="${esc(IT("propType", "Property type"))}">${typeOptions("text")}</select><button class="btn primary">${ic("plus")}${esc(IT("addProp", "Add a property"))}</button></form>
+      ${W.pmExtras.map(f => { try { return f(p) || ""; } catch (e) { console.error(e); return ""; } }).join("")}
       ${pm.msg ? `<p class="afd-pm-msg" role="status">${esc(pm.msg)}</p>` : ""}<div class="row-btns"><button class="btn" data-act="afd-pm-close">${esc(IT("done", "Done"))}</button></div></div>`;
   }
   function renderPM() { const h = pmHTML(); if (h) openModal(h); const f = st().pm && st().pm.focus; if (f) { st().pm.focus = null; const el = document.querySelector("#modalWrap " + f); if (el) el.focus(); } }

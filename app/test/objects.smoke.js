@@ -79,7 +79,15 @@ H.run(async () => {
     await p.click("#viewBody .om-objhit >> nth=0"); await wait(400);
     ok(await ev(([id, f, o]) => JSON.stringify(AFP.get(id).cf[f]) === JSON.stringify([o]), [pid, await prop("Friend"), other.o]), "a link to Elizabeth is stored");
     ok(await ev(id => AFP.get(id).createdBy === "me" && AFP.get(id).modifiedBy === "me", pid), "created by / last edited by are recorded");
+    await addProp("Scan", "files");
+    await p.setInputFiles((await sel("Scan")) + ' input[type=file]', { name: "cover.png", mimeType: "image/png", buffer: Buffer.from(require("./docs-lib").PNG, "base64") }); await wait(500);
+    ok(await ev(([id, f]) => { const v = AFP.get(id).cf[f]; return Array.isArray(v) && v.length === 1 && v[0].name === "cover.png" && /^data:image\/png/.test(v[0].url); }, [pid, await prop("Scan")]), "a file uploaded in the Files property is stored with the object");
     // another project offers the library property in its property manager (shared library)
+    const films = await ev(() => createProject({ name: "Films" }).id);
+    await go("project-" + films); await ev(id => AFDB.openProperties(id), films); await wait(300);
+    await p.selectOption('#modalWrap select[data-act-change="om-pm-lib"]', pre.f); await wait(400);
+    ok(await ev(([pj, f]) => (S.projects[pj].fields || []).some(x => x.id === f && x.name === "Kind" && x.type === "select"), [films, pre.f]), "a library property is added to another project's properties (same id, so values line up)");
+    await ev(() => closeModal());
     const types = await ev(() => Object.keys(PROP_TYPES));
     ok(["email", "phone", "object", "createdBy", "modifiedBy"].every(x => types.includes(x)), "new formats are in the one format registry (project properties get them too)");
     await go("library-props"); await wait(500);
@@ -116,6 +124,11 @@ H.run(async () => {
     await p.selectOption("#viewBody .om-vadd", "calendar"); await wait(400);
     ok(await ev(() => !!document.querySelector("#viewBody .om-cal") && /Alpha edition|Gamma book/.test(document.querySelector("#viewBody .om-cal").innerText)), "a calendar view places objects on their created date");
     ok(await ev(s => (Store.all("pages")[s].views || []).length === 3, sid), "views are saved on the query record");
+    await p.selectOption("#viewBody .om-vadd", "graph"); await wait(400);
+    await p.click('#viewBody [data-act="om-v-graph"]'); await wait(1500);
+    const gt = await ev(() => location.hash + " " + ZK.graph().cache.nodes.filter(n => !n.hub).map(n => n.p.title).join("|"));
+    ok(/^#graph /.test(gt) && gt.split("|").length === 2 && /Gamma book/.test(gt) && !/Beta book/.test(gt) && !/Book task/.test(gt), "a query's graph view shows exactly its objects on the graph (the task left it when it moved to Done): " + gt);
+    await go("set-" + sid); await wait(300);
     // All objects
     await go("library"); await wait(500);
     await p.click(`#viewBody input[data-act-change="om-lib-type"][data-v="task"]`); await wait(400);
@@ -185,6 +198,9 @@ H.run(async () => {
     await p.selectOption('#viewBody select[data-act-change="om-vset"][data-f="tplId"]', other); await wait(400);
     await p.click('#viewBody [data-act="om-v-new"]'); await wait(600);
     ok(await ev(() => { const pg = AFP.get(location.hash.replace("#page-", "")); return pg && pg.body === "Short"; }), "a view's own template is used for objects made in that view");
+    await go("type-" + ids.t); await wait(400);
+    await p.click('#viewBody [data-act="om-t-del"]'); await wait(300); await p.check("#om-del-objs"); await p.click('#modalWrap [data-act="om-t-del-go"]'); await wait(500);
+    ok(await ev(([t, src]) => !OM.type(t) && !!AFP.get(src).deletedAt && location.hash === "#library-types", [ids.t, ids.src]), "deleting a type can move its objects to the Trash");
   });
 
   /* OBJ-08: home and widgets: any object as the homepage; object, query and type widgets in the sidebar (and on Home) with
