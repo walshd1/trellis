@@ -149,6 +149,8 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_SPACES_MAX` / `TRELLIS_SYNC_SPACE_MAX_MEMBERS` | 20 / 50 | Spaces one server token may create; members (active and pending) per space. |
 | `TRELLIS_SYNC_INVITE_MAX_TTL` / `TRELLIS_SYNC_INVITE_DEFAULT_TTL` | 604800 / 172800 | The longest lifetime of a space invite, and the lifetime when none is asked for (seconds: 7 days / 48 hours). |
 | `TRELLIS_SYNC_JOIN_FAILURE_MAX` / `TRELLIS_SYNC_JOIN_FAILURE_SPACE_MAX` | 10 / 50 | Failed `POST /v1/join` attempts per client IP / per space in each `TRELLIS_SYNC_RATE_WINDOW_MS`; past either every join from there (even with a valid secret) is `429`. Failed joins also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`. |
+| `TRELLIS_SYNC_LIVE` | on with spaces | The [live channel](#live-channel-of-shared-spaces) of shared spaces (`/v1/live`: presence, cursors, "changed" nudges). `0` turns it off (`404`; the apps fall back to their periodic sync). Nothing without `TRELLIS_SYNC_SPACES=1`. |
+| `TRELLIS_SYNC_LIVE_MAX_SUBS` / `TRELLIS_SYNC_LIVE_RATE` | 200 / 20 | Open live streams per server process (`503` beyond); live messages per second per member token (a burst of twice that; `429 live_rate` beyond). |
 | `TRELLIS_SYNC_LOG_LEVEL` / `TRELLIS_SYNC_LOG_REQUESTS` | `info` / off | Structured JSON logs. By default only failed and slow requests are logged. Logs never contain tokens, path secrets or task content. |
 
 ## API
@@ -389,7 +391,8 @@ Viewers read (`GET /v1/data`, tasks, projects, areas, sections, pages, search, a
 known node); editors also write (`PUT /v1/data`, delta pushes and sealed batches, REST writes, attachments and blobs);
 commenters also add, edit and delete their own comments (`POST /v1/spaces/:id/comments`); admins also clean up orphaned
 attachments, publish the space's items and manage invites and members below admin; the owner also manages admins,
-transfers and deletes the space. Capture, `/v1/events`, presence, tokens, secret
+transfers and deletes the space. Every member opens the live channel and sends presence and cursors on it (`GET` /
+`POST /v1/live`); its edit messages need editor. Capture, `/v1/events`, `/v1/presence`, tokens, secret
 addresses, integrations, push, webhooks, plug-in fetch, `fetch-ics`, link previews and Unsplash are refused to members. A
 member's delta requests and `?delta=` claims must name one of its own nodes (`403 node_not_member`). Every write and delta
 request re-checks the member's role under the namespace lock, so one already waiting when the member is removed or demoted
@@ -421,6 +424,29 @@ mixed with it. For a browser app on another origin, add that origin to `TRELLIS_
 with its reason). test/space-authz.test.js finds route families in every src/*.js file (`seg[0] === "x"`, `"/v1/x"`,
 `\/v1\/x`, `Object.hasOwn(TABLE, seg[0])`) and fails for one without an entry; it also checks every family × path × method
 × role against its own expectation table, so granting members a new capability needs that table changed as well.
+
+### Live channel of shared spaces
+
+src/live.js (plan 2.7, step S6; app/CONTRACT.md "Live channel"). With spaces on and `TRELLIS_SYNC_LIVE` not `0`, a member
+token opens a Server-Sent Events stream for its space and posts short-lived messages to the space's other members. It is
+how the apps show who is on the same page or task, where their carets and selections are, and how an edit reaches the
+others within about a second.
+
+| Route | Who | Notes |
+| --- | --- | --- |
+| `GET /v1/live?tab=<id>` | member (viewer+) | SSE: `hello {me, tab, e2e, peers, cursors, at}` (what the others sent in the last 30 s), then `changed {by, at}` (the space's data changed; `by` = the writing member), `presence`, `cursor`, `op`, `member {member, event}` (roster changed: read the space again), `leave {member, tab?}`, `bye {reason}` (the stream ends: `removed`, `left`, `deleted`), `: ping` every 25 s. At most 4 streams per member, 64 per space, `TRELLIS_SYNC_LIVE_MAX_SUBS` in all. A server token gets `404` (personal libraries use `/v1/events`). |
+| `POST /v1/live` | member (viewer+) | One message ≤ 4 KB, nesting ≤ 8: `{kind: "presence", tab, view, rec?: {coll, id}, on?}`, `{kind: "cursor", tab, rec, field, seg, a, h}` (block-editor positions `{b, n, i, o, pre?}`) or `{kind: "cursor", tab, rec, canvas: {x, y}, sel}` (whiteboard), `{kind: "op", tab, rec, field, seg, block, base, ops}` and `{kind: "changed"}` (editor+, else `403 live_forbidden`) → `202 {ok, delivered}`. The message is rebuilt from the known fields only and stamped with the sender's member id and name from `space.json`; it reaches the space's other members only. `400 live_bad_message`, `413 live_too_large`, `429 live_rate`; end-to-end spaces take only `changed` until step S8 seals the rest (`403 live_e2e`). |
+
+Nothing is stored: messages live in memory (the last presence and cursor of each member's tab for 30 s) and never touch
+`DATA_DIR`. Removing a member or deleting the space closes its streams at once (`bye`), and every ping re-checks that the
+member is still in the space. A subscriber that stops reading misses messages (64 KB buffered) and is closed past 256 KB.
+POST /v1/live of a member counts toward its own live rate instead of the per-IP and per-token request limits (cursors move
+at typing speed).
+
+**One process only.** Streams, the 30 s memory and the rate counters are per server process, like the other rate limits.
+Several processes behind one address would split a space's members between them and each would see only its own; that
+needs a shared bus (for example Redis pub/sub between the processes), which is out of scope. Run one process per data
+directory (the supported setup).
 
 ## Connecting Trellis apps
 

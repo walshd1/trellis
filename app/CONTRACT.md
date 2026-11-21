@@ -861,8 +861,9 @@ described after the server's.
   requests already in flight (`403 member_removed`). Matrix (plan 2.3): viewer: `GET /v1/data`, delta pull, GET tasks /
   projects / areas / sections / pages / search / attachments; editor: `PUT /v1/data`, delta pushes and sealed batches, REST
   writes, attachment and blob `PUT` / `DELETE`; commenter: `POST /v1/spaces/:id/comments` (S4); admin: attachment orphan
-  cleanup, publishing (S4); owner: delete the space. Never for
-  members: capture, `/v1/events`, presence, API / capture tokens, secret addresses, integrations, push, webhooks, plug-in
+  cleanup, publishing (S4); owner: delete the space; every member (viewer+): the live channel `GET` / `POST /v1/live` (S6;
+  its `op` and `changed` messages need editor, checked by the route). Never for
+  members: capture, `/v1/events`, `/v1/presence`, API / capture tokens, secret addresses, integrations, push, webhooks, plug-in
   fetch, fetch-ics, link previews, Unsplash. Every `/v1` route family must have a `POLICY` entry
   (server/test/space-authz.test.js SA-01 discovers families in the source; SA-02 checks every family × path × method ×
   role against the plan's matrix; SA-03 / SA-04 check that no path before the gate honours a member token).
@@ -886,8 +887,9 @@ described after the server's.
   role; ownership moves only by transfer (the same rules as `lib/roster.js` for spaces). **Removal** writes `removedAt` to
   `space.json` first (the gate and the lock guard refuse the member's next and in-flight requests), then revokes the
   token, then drops the member's nodes from the delta log's known nodes (into `dropped`) and their node keys
-  (`delta.dropNodes`, under the namespace lock); the nodes stay reserved in the space. The live channel of step S6 must
-  close the member's streams at the same point (marked in `spaces.js memberDelete` and `destroy`). Every membership event
+  (`delta.dropNodes`, under the namespace lock); the nodes stay reserved in the space. Then the live channel (S6) closes
+  the member's streams (`bye {reason: "removed" | "left"}`; deleting the space: `"deleted"`, `spaces.js memberDelete` /
+  `destroy` → `live.closeMember` / `closeSpace`). Every membership event
   goes to `space.json` `audit` and `DATA_DIR/_audit.log` (event, actor and target member ids, role, a namespace prefix;
   never a secret). Tests: server/test/spaces-members.test.js SM-01…09.
 - **Content rules of plain spaces** (S4, src/space-content.js): the gate decides who writes; these decide what an
@@ -934,6 +936,31 @@ described after the server's.
   pushes, `PUT /v1/data`, REST, capture) gets `workspaceId = "sp" + spaceId` (src/service.js `nsWorkspace` / `claim`), so
   records created over REST or pushed with another workspace are the space's like the rest, and members' copies (which take
   that workspace on apply) stay byte-identical to the server's (no digest mismatch, no snapshot fallback).
+
+- **Live channel** (step S6, src/live.js; server/README.md "Live channel of shared spaces"). On with spaces unless
+  `TRELLIS_SYNC_LIVE=0` (then `/v1/live` is `404`). `GET /v1/live?tab=<[a-z0-9]{1,16}>` (member token, viewer+): a Server-Sent
+  Events stream of the member's own space: `hello {me, tab, e2e, peers: [presence], cursors: [cursor], at}` (the others'
+  last presence and cursor per tab, kept 30 s), `changed {by: memberId | null, at}` (the space's stored data changed: the
+  same content-hash check as `/v1/events` (src/w10-data.js `watch`), `by` = the member whose request wrote it; or an
+  editor's `changed` message, one per space per 250 ms), `presence {member, name, tab, view, rec: {coll, id} | null, on,
+  at}`, `cursor {member, name, tab, rec, field: "notes" | "body" | "title", seg, a, h, at}` (block editor; a position is
+  `{b: block id, n: occurrence, i: block ordinal, o: text offset, pre?: ≤ 16 characters before it}`, null = left the
+  editor) or `{member, name, tab, rec, canvas: {x, y}, sel: [elementId ≤ 50], at}` (whiteboard), `op {member, name, tab,
+  rec, field, seg, block, base, ops ≤ 200, at}` (relayed opaquely for step S7), `member {member, event: "removed" | "left"
+  | "role" | "approved" | "transfer", at}`, `leave {member, tab, at}`, `bye {reason}` (then the stream ends), a `ping`
+  event every 25 s (which also re-checks the membership). `POST /v1/live` (viewer+) `{kind: "presence" | "cursor" | "op" |
+  "changed", tab, …}` → `202 {ok, delivered}`; `op` and `changed` need editor (`403 live_forbidden`). Each message is
+  rebuilt from the known fields (anything else dropped; ids `[A-Za-z0-9_.:-]{1,80}`, block ids `[A-Za-z0-9_-]{1,40}`,
+  integers bounded, coordinates finite, text without control or bidi characters), `member` / `name` come from
+  `space.json`, and it reaches only the space's other members (never the sender's own member, never another space).
+  Caps: ≤ 4 KB (`413 live_too_large`, also when streamed without a length), nesting ≤ 8 before parsing (`400
+  live_bad_message`, also for malformed messages), `TRELLIS_SYNC_LIVE_RATE` per member token per second with a burst of
+  twice that (default 20; `429 live_rate` with `retryAfterMs`; malformed messages count), 4 streams per member (`429
+  live_streams`), 64 per space and `TRELLIS_SYNC_LIVE_MAX_SUBS` per process (default 200; `503`); a subscriber with more
+  than 64 KB unread misses ephemeral messages and is closed past 256 KB. A member's `POST /v1/live` counts toward this rate
+  instead of the per-IP and per-token request limits. End-to-end spaces relay only `changed` / `member` until S8 seals the
+  rest (`403 live_e2e`). Nothing is written to `DATA_DIR`; one process only (several processes need a shared bus, out of
+  scope). Tests: server/test/live.test.js LV-01…08.
 
 **Shared spaces on the device** (step S3: js/spaces.js, loaded with the page; js/spaces-ui.js, loaded on demand). Off
 until this device joins or creates a space: with none, every hook returns at once and no behaviour changes.
@@ -985,12 +1012,39 @@ until this device joins or creates a space: with none, every hook returns at onc
 - **States, not errors.** `403 space_forbidden` → the role is read again (`GET /v1/spaces/:id`); `403 member_removed` or
   `401` → status `removed` (the engine stops; the copy stays, read-only; "Remove from this device" deletes it); `404` on
   `/v1/spaces/:id` without a code → `unavailable`; `sync(wsId)` resolves `{state}` for these instead of throwing.
+- **Live channel** (step S6: js/live.js, `TrellisLive`, loaded on demand by `TrellisSpaces.loadLive()` once this device is an
+  active member of a space; never loaded otherwise, so personal use and devices without spaces load nothing). One stream
+  per active space (`TrellisSpaces.T.engines`' spaces; at most 3 per server host, the open workspace's first, since
+  browsers allow six HTTP/1.1 connections per host; the rest keep the 30 s poll), read with fetch so the member token
+  stays in a header (`TrellisSpaces.authFetch`). `changed` from another member runs `TrellisSpaces.sync(wsId)` after
+  100–300 ms (coalesced; once more when a sync was running); `member` and `bye` read the space again (`refresh`: a removal
+  becomes the `removed` state and the stream stops); a `404` (server without `/v1/live`) turns the space's stream off for
+  10 minutes and the periodic sync carries on; other failures retry after 2 s doubling to 60 s (401 / 403: 5 min). Sent
+  only while the space's stream is up: presence `{view, rec}` for the open workspace (`openWs()`) when it is a space (the
+  drawer's task, else the `page-` / `taskpage-` record), on change and every 20 s while visible, `{on: false}` when hidden,
+  on leaving the workspace and on `pagehide` (keepalive); the caret and selection of the block editor holding the focus
+  (the drawer's notes, a page or task-page segment `.afp-seg[data-afp-doc][data-afp-i]`), at most every 50 ms, trailing,
+  `{a: null, h: null}` on leaving it; on a board of the space (S9-lite) the pointer in board coordinates and the selected
+  element ids. On screen, for the open workspace only: avatars (initials of the member's name, `TrellisSpaces.memberName`
+  first; colour from a fixed palette by member id) of the members on the same record, or on the same view when none is
+  open, at the top of the drawer or the view (`.live-peers`); the others' carets with their name and their selections in
+  a fixed overlay (`.live-layer`, `.live-caret`, `.live-sel`, `.live-name`), and on a board their pointers and the
+  outlines of their selected elements (`.live-ptr`, `.live-esel`). A position is resolved by its block id (`"b" + ^id`,
+  else `"h" +` a hash of the block's own text; `n` picks among equal ones); a block whose text changed since is taken by
+  its ordinal and the point placed after `pre` (nearest occurrence) or at the offset (`.live-approx`); a block that is
+  gone drops the caret; so do 30 s without news, the member's presence moving to another record, and `leave`. Names and
+  context text are set with `textContent` after control and bidi characters are removed; ids are checked and
+  `CSS.escape`d. `TrellisLive = {state(wsId), peers(wsId), cursors(wsId), posOf(ed, node, offset), resolve(ed, pos),
+  blocks(ed), send(wsId, msg), onOp(fn), tick, presenceTick, render, TAB, T, test}`; `TrellisSpaces.test.noLive = true`
+  keeps it from loading (app/test/spaces.smoke.js). Tests: app/test/live.smoke.js LIVE-01…04 (three browsers against the
+  real server: avatars and carets within 500 ms, positions that survive an edit, an edit reaching the others through
+  `changed`, removal closing the stream, board pointers, a server without the channel).
 - **Members screens** (Settings → Sync → Shared spaces (Labs), lazy): create, join by pasting a link, invite (role the
   member may grant, expiry 1 h…7 d, uses, approve or link mode; the link is shown once with Copy), let in pending members,
   change roles, remove (second click confirms), leave, transfer ownership (owner; second click), the audit log (admin+),
   remove a removed space from the device. API: `TrellisSpaces = {active, any, list, get, isSpaceWs, isSpaceRec, wsIdOf,
   parseJoin, preview, join, create, sync, syncAll, refresh, api, forget, forExport, memberName, lastEditor, roleOf,
-  canEdit, holdImages, loadUI, test}`.
+  canEdit, holdImages, loadUI, loadLive, registerLive, authFetch, live, openWs, test}`.
 - Tests: app/test/crdt-converge.test.js CC-17 (two people × two devices, personal plus space, hostile servers placing
   records across; converge, no leakage either way), app/test/spaces.smoke.js SPS-01…05 (two browsers: create, invite,
   join through the link, both edit and converge, isolation, exports; approve-mode join with polling; removal while
