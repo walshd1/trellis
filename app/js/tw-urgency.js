@@ -76,7 +76,8 @@ const TWU = (() => {
     for (const term of H.TERMS) { term.re.lastIndex = 0; q2 = q2.replace(term.re, (...m) => { let c = null; try { c = term.make(m, ctx2); } catch (e) { c = null; } if (!c) return m[0]; conds.push(c); return "\u0001" + (conds.length - 1) + "\u0001"; }); }
     if (!conds.length) return orig(q, ctx2);
     const rest = q2.replace(/\u0001\d+\u0001/g, " ");
-    const vik = !rest.trim() || /&&|\|\|/.test(rest) || Filter.dialect(rest) === "vikunja";
+    // round 3 (bug 3): terms alone ("size.is:large points.over:5") become tags joined by spaces, which mean AND
+    const vik = !!rest.trim() && (/&&|\|\|/.test(rest) || Filter.dialect(rest) === "vikunja");
     q2 = q2.replace(/\u0001(\d+)\u0001/g, (m, i) => (vik ? `labels in twbq${i}z` : `#twbq${i}z`));
     const r = orig(q2, ctx2); const test = r.test;
     const errors = (r.errors || []).concat(conds.map(c => c.error).filter(Boolean));

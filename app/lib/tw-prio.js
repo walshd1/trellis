@@ -10,9 +10,11 @@
  *   LEVEL {H, M, L}           the Trellis level a letter imports as (and a context write default sets)
  *   letter(p) -> "H"|"M"|"L"|null   the letter a Trellis level exports as (and urgency scores)
  *   band(word) -> [lo, hi] | null   the Trellis levels a filter word matches: H/M/L, the Trellis names (low, medium,
- *                                   high, urgent, none) and digits 0–5. Urgent (4) and Do now (5) lie above Taskwarrior's
- *                                   scale: the filter priority:H is exactly High and priority.over:M takes 3, 4 and 5,
- *                                   while export and urgency fold 4 and 5 into H.
+ *                                   high, urgent, none) and digits 0–5. Round-3 bug 10: the letter H is the H band, 3–5
+ *                                   (High, Urgent and Do now), the same levels export and urgency fold into H, so a
+ *                                   Taskwarrior user's priority:H context keeps the most urgent tasks. M and L stay exact
+ *                                   (2 and 1); the Trellis names stay exact too (priority:high = 3 only, urgent = 4 only);
+ *                                   priority.over:M takes 3–5 and priority.under:H takes 0–2.
  *   level(word) -> number | null    the level a word writes (a band's low end) */
 (function (root, factory) {
   const api = factory();
@@ -22,7 +24,7 @@
   "use strict";
   const LEVEL = Object.freeze({ H: 3, M: 2, L: 1 });
   /** @type {Record<string, [number, number]>} */
-  const BANDS = { h: [3, 3], m: [2, 2], l: [1, 1], none: [0, 0], low: [1, 1], medium: [2, 2], med: [2, 2], high: [3, 3], urgent: [4, 4] };
+  const BANDS = { h: [3, 5], m: [2, 2], l: [1, 1], none: [0, 0], low: [1, 1], medium: [2, 2], med: [2, 2], high: [3, 3], urgent: [4, 4] };
   /** @param {number} p */
   const letter = p => (p >= 3 ? "H" : p === 2 ? "M" : p === 1 ? "L" : null);
   /** @param {string} w */

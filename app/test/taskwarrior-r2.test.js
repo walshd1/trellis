@@ -16,7 +16,7 @@ const NOW = new Date(2026, 10, 16, 10, 0); // Monday 16 Nov 2026 10:00
 test("TW2-01 the shared table: H/M/L import as 3/2/1, Trellis levels export as H (3, 4, 5) / M / L / none", () => {
   assert.deepStrictEqual({ ...TwPrio.LEVEL }, { H: 3, M: 2, L: 1 });
   assert.deepStrictEqual([0, 1, 2, 3, 4, 5].map(TwPrio.letter), [null, "L", "M", "H", "H", "H"]);
-  assert.deepStrictEqual(TwPrio.band("h"), [3, 3]); assert.strictEqual(TwPrio.band("constructor"), null); assert.strictEqual(TwPrio.band("x"), null);
+  assert.deepStrictEqual(TwPrio.band("h"), [3, 5], "round-3 bug 10: priority:H is the H band (High, Urgent, Do now), as export and urgency"); assert.deepStrictEqual(TwPrio.band("high"), [3, 3]); assert.deepStrictEqual(TwPrio.band("m"), [2, 2]); assert.strictEqual(TwPrio.band("constructor"), null); assert.strictEqual(TwPrio.band("x"), null);
 });
 test("TW2-02 importer, exporter, filter priority:H and context write defaults agree on H/M/L (bug 2)", () => {
   const recs = ["H", "M", "L"].map((p, i) => ({ uuid: "0000000" + i + "-0000-4000-8000-000000000000", description: "T" + p, priority: p, status: "pending", entry: "20261101T000000Z" }));
@@ -40,9 +40,8 @@ test("TW2-03 every implied write default round-trips through the context's read 
     const d = TwbLib.impliedDefaults(q);
     const t = { id: "n", title: "New task", status: "next", tags: d.tags, contexts: d.contexts, priority: d.priority || 0 };
     if (d.project) t.projectId = Object.keys(projects).find(id => projects[id].name === d.project);
-    // the context page reads +tag as a tag (js/tw-context.js testerFor), in the Mindwtr sigils
-    const read = q.replace(/(^|[\s(])\+([\p{L}\p{N}_./-]+)/gu, "$1#$2");
-    assert.ok(Filter.compile(read, { now: NOW, projects, mode: "mindwtr" }).test(t), `${q}: a task with ${JSON.stringify(d)} must match`);
+    // the context page compiles its filter as the search box does (round 3: +tag needs no rewrite), in every quick-add mode
+    for (const mode of ["mindwtr", "trellis", "todoist"]) assert.ok(Filter.search(q, { now: NOW, projects, mode }).test(t), `${q} (${mode}): a task with ${JSON.stringify(d)} must match`);
   });
 });
 

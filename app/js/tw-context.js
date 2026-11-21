@@ -22,7 +22,10 @@ const TWC = (() => {
   let compiled = null; // {key, test}
   function testerFor(c) {
     const key = c.id + "|" + c.filter; if (compiled && compiled.key === key) return compiled.test;
-    let f = null; try { f = compileSearchQuery(String(c.filter || "").replace(/(^|[\s(])\+([\p{L}\p{N}_.\/-]+)/gu, "$1#$2")); } catch (e) { f = null; } // Taskwarrior +tag
+    // Taskwarrior +tag: the search box's own rule (round 3, js/parse.js plusTerm; app/CONTRACT.md): +name is the tag, and in
+    // the Mindwtr / SP quick-add modes also a project of that name. The context used to rewrite +name to #name, which in
+    // the Trellis and Todoist modes read as a project.
+    let f = null; try { f = compileSearchQuery(String(c.filter || "")); } catch (e) { f = null; }
     const statusy = /status|\b(done|archived)\b/i.test(c.filter || "");
     const test = !f ? () => true : t => { try { return f.test(t) || (isDone(t) && !statusy && f.test(Object.assign({}, t, { status: "next", completedAt: null, archivedAt: null }))); } catch (e) { return true; } };
     compiled = { key, test }; return test;

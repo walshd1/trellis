@@ -968,6 +968,9 @@ const { QuickAdd, Filter } = (() => {
       return list.find(x => norm(x.name) === n) || null;
     };
     const findProjectPrefix = name => { const n = norm(name); if (!n) return null; return projects.find(p => norm(p.name) === n) || projects.find(p => norm(p.name).startsWith(n)) || null; };
+    // round 3 (bug 8): a virtual-tag name after # or + (#OVERDUE, +OVERDUE) is refused with the same warning in every
+    // quick-add mode, before any mode reads # or + as a tag or a project: it never becomes a tag or a new project
+    take(/(?<=\s)[#+]([A-Z]{2,})(?=\s)/g, mm => { if (!TW_VT.includes(mm[1])) return false; warn(`+${mm[1]} is a virtual tag; it is computed, not set`); });
     let explicitDue = false, dueVal = null, repeatRule = null, pendingRem = [];
     const setDue = v => { dueVal = v; explicitDue = true; };
     const valStr = (v, withDefault) => {
@@ -1711,8 +1714,16 @@ const { QuickAdd, Filter } = (() => {
     const peek = () => toks[i];
     const fail = msg => { throw new Error(msg); };
     const isXor = tk => !!tk && tk.t === "word" && /^xor$/i.test(tk.v);
-    const parseOr = () => { let n = parseAnd(); while (peek() && (peek().t === "||" || isXor(peek()))) { const x = isXor(peek()); i++; const l = n, r = parseAnd(); n = x ? t => l(t) !== r(t) : t => l(t) || r(t); } return n; };
-    const parseAnd = () => { let n = parseUnary(); while (peek() && peek().t === "&&") { i++; const l = n, r = parseUnary(); n = t => l(t) && r(t); } return n; };
+    // round 3 (bug 3): and / or in any case are operators (like xor), and two conditions side by side mean AND
+    const isW = (tk, re) => !!tk && tk.t === "word" && re.test(tk.v);
+    const isOr = tk => !!tk && (tk.t === "||" || isW(tk, /^(or|xor)$/i));
+    const isAnd = tk => !!tk && (tk.t === "&&" || isW(tk, /^and$/i));
+    const isTermTok = k => { const tk = toks[k]; return !!tk && tk.t === "word" && isTermWord(tk.v) && !(toks[k + 1] && toks[k + 1].t === "op"); };
+    /* a condition starts at token k: "(", "!", not, a Taskwarrior / Mindwtr term, or a field followed by an operator */
+    const condAt = k => { const tk = toks[k], nx = toks[k + 1]; if (!tk) return false; if (tk.t === "(" || (tk.t === "bad" && tk.v === "!")) return true; if (tk.t !== "word") return false;
+      if (/^not$/i.test(tk.v) || isTermTok(k)) return true; return !!nx && (nx.t === "op" || (nx.t === "word" && /^(like|in|not)$/i.test(nx.v))); };
+    const parseOr = () => { let n = parseAnd(); while (isOr(peek())) { const x = isXor(peek()); i++; const l = n, r = parseAnd(); n = x ? t => l(t) !== r(t) : t => l(t) || r(t); } return n; };
+    const parseAnd = () => { let n = parseUnary(); while (peek() && (isAnd(peek()) || (!isOr(peek()) && condAt(i)))) { if (isAnd(peek())) i++; const l = n, r = parseUnary(); n = t => l(t) && r(t); } return n; };
     const parseUnary = () => {
       const tk = peek();
       if (!tk) fail("The filter ends too early — expected a condition.");
@@ -1721,9 +1732,9 @@ const { QuickAdd, Filter } = (() => {
       if ((tk.t === "bad" && tk.v === "!") || (tk.t === "word" && /^not$/i.test(tk.v) && !(toks[i + 1] && toks[i + 1].t === "word" && /^in$/i.test(toks[i + 1].v)))) { i++; const f = parseUnary(); return t => !f(t); }
       return parseCmp();
     };
-    const readValue = () => { // consecutive words/strings until && || ) , end
+    const readValue = () => { // consecutive words/strings until && || ) , end, or (round 3) the start of the next condition
       const parts = [];
-      while (peek() && (peek().t === "word" || peek().t === "str") && !(parts.length && isXor(peek()))) {
+      while (peek() && (peek().t === "word" || peek().t === "str") && !(parts.length && (isXor(peek()) || condAt(i) || ((isW(peek(), /^(and|or)$/i)) && condAt(i + 1))))) {
         if (peek().unterminated) errors.push("Missing closing quote.");
         parts.push(peek().v); i++;
       }
@@ -1731,6 +1742,10 @@ const { QuickAdd, Filter } = (() => {
     };
     const parseCmp = () => {
       const ft = peek();
+      if (ft.t === "word" && isTermTok(i)) { // round 3: #tag, +tag, @context, attr:value, attr.mod:value next to field conditions
+        i++; let w = ft.v; if (/:$/.test(w) && peek() && peek().t === "str") { w += '"' + peek().v + '"'; i++; }
+        const sub = compileMindwtr(w, F); sub.errors.forEach(e => errors.push(e)); const f = sub.fn || (() => false); return f;
+      }
       if (ft.t !== "word") fail(`Expected a field name but found '${ft.v || ft.t}'.`);
       i++;
       const field = VK_ALIAS[ft.v.toLowerCase()] || VK_ALIAS[ft.v];
@@ -1760,7 +1775,8 @@ const { QuickAdd, Filter } = (() => {
     const makeCmp = (field, op, values) => {
       const nulls = F.includeNulls;
       // round 2, Taskwarrior's two equalities: = is the approximate match (case-insensitive; a project takes its
-      // sub-projects), == is exact (case-sensitive text and labels, the project itself only); !== negates ==
+      // sub-projects; round 3: title / description start with the value, dates match the same day), == is exact
+      // (case-sensitive text and labels, the project itself only, the exact time); !== negates ==
       const exact = op === "==" || op === "!==";
       if (exact) op = op === "==" ? "=" : "!=";
       if (field === "done") {
@@ -1804,6 +1820,8 @@ const { QuickAdd, Filter } = (() => {
             const a = d.getTime();
             if (op === "in") return ds.some(x => x.getTime() === a);
             if (op === "not in") return !ds.some(x => x.getTime() === a);
+            // round-3 row 47 (task(1)): = and != on dates compare the day (hour and minutes ignored); == / !== are exact
+            if (!exact && (op === "=" || op === "!=")) return (ymd(d) === ymd(ds[0])) === (op === "=");
             return cmpNum(a, op, ds[0].getTime());
           });
         };
@@ -1849,6 +1867,9 @@ const { QuickAdd, Filter } = (() => {
           const have = getX(t);
           if (!have.length && nulls) return true;
           if (op === "like") { const re = likeRe(vs[0]); return have.some(h => re.test(h)); }
+          // round-3 row 47 (task(1)): = on a text field is approximate: the text starts with the value (any case);
+          // != is its negation; == / !== stay exact (and case-sensitive)
+          if (!exact && (field === "title" || field === "description") && (op === "=" || op === "!=")) { const hitSw = have.some(h => h.startsWith(vs[0])); return op === "=" ? hitSw : !hitSw; }
           const hit = have.some(h => vs.includes(h));
           return op === "=" || op === "in" ? hit : !hit;
         };
@@ -1870,7 +1891,7 @@ const { QuickAdd, Filter } = (() => {
         if (i < toks.length) fail(toks[i].t === ")" ? "Unexpected closing parenthesis." : `Unexpected '${toks[i].v || toks[i].t}' — join conditions with && or ||.`);
       }
     } catch (e) { errors.unshift(e.message); fn = null; }
-    const wantsDone = /\bdone(?:at|_at)?\b|\bstate(?:_?group)?\s*(?:!=|=|\s+(?:in|not\s+in|like)\s)|\bgroup\s*(?:!=|=|\s+in\s)/i.test(q); // a state condition can ask for completed or cancelled items
+    const wantsDone = TW_WANTS_DONE.test(q) || /\bdone(?:at|_at)?\b|\bstate(?:_?group)?\s*(?:!=|=|\s+(?:in|not\s+in|like)\s)|\bgroup\s*(?:!=|=|\s+in\s)/i.test(q); // a state condition can ask for completed or cancelled items
     return { fn, errors, wantsDone };
   }
 
@@ -2106,14 +2127,18 @@ const { QuickAdd, Filter } = (() => {
       }
       if (v[0] === "@" && v.length > 1) { const c = lc(v.slice(1)); return F.mode === "todoist" ? t => hier(t.contexts, c) || hier(t.tags, c) : t => hier(t.contexts, c); }
       if (v[0] === "#" && v.length > 1) { const c = lc(v.slice(1)); return t => hier(t.tags, c); }
+      if (v[0] === "+" && v.length > 1) return plusTerm(v.slice(1), F); // round 3: Taskwarrior +tag
       if (v[0] === "%" && v.length > 1) { const p = lc(v.slice(1)); return t => lc(t.assignee) === p; }
       const w = lc(v);
       return t => textOf(t).includes(w);
     };
     const groups = [[]], ops = []; // ops[k]: the operator before groups[k + 1] ("or" / "xor": round-2 xor, same level as OR)
+    let andOpen = false, andBad = false; // round 3: or / and / xor in any case; "and" is the explicit form of the space
     mwSplit(q).forEach(tok => {
-      if (tok.v === "OR" && !tok.quoted) { groups.push([]); ops.push("or"); return; }
-      if (/^xor$/i.test(tok.v) && !tok.quoted) { groups.push([]); ops.push("xor"); return; }
+      if (/^or$/i.test(tok.v) && !tok.quoted) { if (andOpen) andBad = true; andOpen = false; groups.push([]); ops.push("or"); return; }
+      if (/^xor$/i.test(tok.v) && !tok.quoted) { if (andOpen) andBad = true; andOpen = false; groups.push([]); ops.push("xor"); return; }
+      if (/^and$/i.test(tok.v) && !tok.quoted) { if (andOpen || !groups[groups.length - 1].length) andBad = true; andOpen = true; return; }
+      andOpen = false;
       let neg = false;
       if (!tok.quoted && /^-[A-Z]{3,}$/.test(tok.v) && TW_VT.includes(tok.v.slice(1))) { neg = true; tok = { v: "+" + tok.v.slice(1), quoted: false }; } // -OVERDUE
       else if (tok.v.length > 1 && tok.v[0] === "-" && !tok.quoted) { neg = true; tok = { v: tok.v.slice(1), quoted: tok.quoted }; }
@@ -2123,6 +2148,7 @@ const { QuickAdd, Filter } = (() => {
     });
     const live = groups.filter(g => g.length);
     if (groups.length > 1 && live.length < groups.length) errors.push(ops.includes("xor") ? "OR and XOR need a condition on both sides." : "OR needs a condition on both sides.");
+    if (andBad || andOpen) errors.push("AND needs a condition on both sides.");
     const all = g => t => g.every(f => f(t));
     const fn = !live.length ? () => true : !ops.includes("xor") ? t => live.some(g => g.every(f => f(t)))
       : (() => { const fs = groups.map(all); return t => { let v = fs[0](t); for (let k = 0; k < ops.length; k++) { const r = fs[k + 1](t); v = ops[k] === "xor" ? v !== r : v || r; } return v; }; })();
@@ -2189,12 +2215,53 @@ const { QuickAdd, Filter } = (() => {
     out.push(cur); return out.map(x => x.trim());
   }
 
+  /* ---- round 3 (bugs 3, 4 and the +tag gap): filter terms, word operators, +name ----
+     A filter term is a word that can only be read as a condition: #tag, +tag, @context, -#tag, attr:value or
+     attr.mod:value for a built-in attribute or a Mindwtr key. A query that holds one is a filter: in it, terms joined by
+     spaces mean AND, the words and / or / xor (any case) are operators, and an operator with nothing on one side is an
+     error. A query without one is a plain word search: and / or stay words, and xor is an operator only with a condition
+     on both sides ("cipher xor" searches for both words). Documented in app/CONTRACT.md "Taskwarrior round-3 fixes". */
+  const DANGLING = "An operator (and, or, xor, &, |, !) needs a condition on both sides.";
+  function isTermWord(w) {
+    w = String(w || "");
+    if (/^-?[+#@][^\s"]/.test(w)) return true;
+    const m = /^-?([a-z]+)(?:\.([a-z]+))?:/i.exec(w); if (!m) return false;
+    const k = m[1].toLowerCase();
+    return Object.prototype.hasOwnProperty.call(TW_ATTR, k) || MW_KEYS.includes(k) || k === "energy" || k === "planned";
+  }
+  function isFilterQuery(q) { return String(q || "").replace(/"[^"]*"?/g, " ").split(/[\s()&|!]+/).some(isTermWord); }
+  /** Mark the operator words of a trellis-dialect query (see above); a dangling one in a plain word search becomes a word. */
+  function opWords(q, filterish, XOR) {
+    const masked = q.replace(/"[^"]*"?/g, m => " ".repeat(m.length));
+    const cands = []; const re = /(^|[\s(])(xor|and|or)(?=[\s)]|$)/gi; let m;
+    while ((m = re.exec(masked))) { const at = m.index + m[1].length; if (filterish || m[2].toLowerCase() === "xor") cands.push({ at, end: at + m[2].length, w: m[2].toLowerCase() }); re.lastIndex = at + m[2].length; }
+    if (!cands.length) return q;
+    let out = "", from = 0;
+    cands.forEach(c => {
+      const before = masked.slice(0, c.at).trimEnd(), after = masked.slice(c.end).trimStart(), afterAt = masked.length - after.length;
+      const left = !!before && !/[(&|!]$/.test(before) && !cands.some(d => d.end === before.length);
+      const right = !!after && !/^[)&|]/.test(after) && !cands.some(d => d.at === afterAt);
+      const op = c.w === "xor" ? XOR : c.w === "and" ? "&" : "|";
+      const word = q.slice(c.at, c.end);
+      out += q.slice(from, c.at) + ((left && right) || filterish ? op : left ? "&" + word : right ? word + "&" : word);
+      from = c.end;
+    });
+    return out + q.slice(from);
+  }
+  /** +name: a tag (Taskwarrior). In the Mindwtr and Super Productivity quick-add modes, where + names a project when you
+   *  capture, it also matches tasks in a project whose name starts with name, so +project searches keep working. */
+  function plusTerm(name, F) {
+    const n = lc(name); if (F.mode !== "mindwtr" && F.mode !== "superprod") return t => hier(t.tags, n);
+    const nn = norm(n); return t => hier(t.tags, n) || (!!F.projects[t.projectId] && norm(F.projects[t.projectId].name).startsWith(nn));
+  }
+
   /* ---- trellis dialect (legacy app behaviour) ---- */
   function compileTrellis(q, F) {
     const errors = [];
     const toks = []; let buf = "";
     const XOR = "\uE0F0"; // round 2: the word xor (outside quotes) is an operator at the level of |
-    q = q.replace(/"[^"]*"?|(^|\s)xor(?=\s|$)/gi, (m, sp) => (sp === undefined ? m : sp + XOR));
+    const filterish = isFilterQuery(q);
+    q = opWords(q, filterish, XOR);
     for (const ch of q) { if ("()&|!".includes(ch) || ch === XOR) { if (buf.trim()) toks.push(buf.trim()); buf = ""; toks.push(ch); } else buf += ch; }
     if (buf.trim()) toks.push(buf.trim());
     let depth = 0;
@@ -2205,6 +2272,8 @@ const { QuickAdd, Filter } = (() => {
     const term = () => { let n = factor(); while (toks[i] === "&") { i++; const l = n, r = factor(); n = t => l(t) && r(t); } return n; };
     const factor = () => {
       const tk = toks[i];
+      // round 3 (bug 4): an operator with nothing on one side is an error, not a condition that is always true
+      if (tk === undefined || tk === "|" || tk === "&" || tk === XOR || tk === ")") { if (!errors.includes(DANGLING)) errors.push(DANGLING); return () => false; }
       if (tk === "!") { i++; const f = factor(); return t => !f(t); }
       if (tk === "(") { i++; const e = expr(); if (toks[i] === ")") i++; return e; }
       i++; return atom(tk || "");
@@ -2214,6 +2283,15 @@ const { QuickAdd, Filter } = (() => {
     const atom = raw => {
       const a = raw.trim().toLowerCase(); let m;
       if (!a || a === ")" || a === "&" || a === "|" || a === XOR) return () => true;
+      // round 3 (bug 3): in a filter, filter terms joined by spaces mean AND ("#a #b", "size.is:large +work"); the plain
+      // words between two terms stay one phrase ("buy milk #home" = the phrase "buy milk" and the tag home)
+      if (filterish && /\s/.test(raw.trim())) {
+        const segs = []; let run = [];
+        (raw.trim().match(/"[^"]*"?|\S+/g) || []).forEach(p => { if (isTermWord(p)) { if (run.length) segs.push(run.join(" ")); run = []; segs.push(p); } else run.push(p); });
+        if (run.length) segs.push(run.join(" "));
+        if (segs.length > 1) { const fs = segs.map(x => atom(x)); return t => fs.every(f => f(t)); }
+      }
+      if (/^#twbq\d+z$/.test(a)) { const ph = a.slice(1); return t => (t.tags || []).includes(ph); } // js/tw-urgency.js term placeholders, in every quick-add mode
       const tw = twAtom(raw.trim(), F, errors); if (tw) return tw;
       const tdx = todoistAtom(a, F, errors); if (tdx) return tdx;
       // Date words look at the deadline (due) and the planned day (Todoist "date", Things When, SP planned): a planned
@@ -2233,7 +2311,7 @@ const { QuickAdd, Filter } = (() => {
       if (a[0] === "#" && a.length > 1) { if (tagFirst || F.mode === "ticktick") { const n = a.slice(1); return t => hier(t.tags, n); } return projPrefix(norm(a.slice(1))); }
       if (a[0] === "~" && a.length > 1 && F.mode === "ticktick") return projPrefix(norm(a.slice(1)));
       if (a[0] === "@" && a.length > 1) { const n = a.slice(1); if (F.mode === "todoist") return t => hier(t.tags, n) || hier(t.contexts, n); return t => hier(t.contexts, n); }
-      if (a[0] === "+" && a.length > 1) { if (tagFirst) return projPrefix(norm(a.slice(1))); const n = a.slice(1); return t => hier(t.tags, n); }
+      if (a[0] === "+" && a.length > 1) return plusTerm(a.slice(1), F); // round 3: a tag (and, in Mindwtr / SP modes, a project)
       if (["starred", "important", "star"].includes(a)) return t => !!t.starred;
       if (a === "myday" || a === "my day") return t => t.myDay === T;
       if (a === "focused" || a === "focus") return t => !!t.focused;
