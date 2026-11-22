@@ -17,8 +17,9 @@
  *
  * Sending (POST /v1/live, only while the space's stream is up): presence {view, rec} when the open workspace is a space,
  * on every change of route or open record and every 20 s while visible ({on: false} when hidden or closed); block-editor
- * cursors and selections of the editor holding the caret (at most every 50 ms, trailing); whiteboard pointer positions and
- * selections on a board of the space (S9-lite). Viewers send presence and cursors too (the server refuses their ops).
+ * cursors and selections of the editor holding the caret (at most every 50 ms, trailing). Viewers send presence and cursors
+ * too (the server refuses their ops). Whiteboards (step S9): js/live-board.js, loaded only once a board of a space is open,
+ * sends the pointer and selection in board coordinates and draws the others' (registered as TrellisLive.board).
  *
  * Positions survive edits: a point in a block editor is {b, n, i, o, pre}: b = the block's id (its explicit " ^id" as
  * "b<id>", else "h" + a hash of its text), n = which of the blocks with that id, i = the block's ordinal in the editor, o =
@@ -65,6 +66,7 @@ const TrellisLive = (() => {
   const openWs = () => (SPX.openWs ? SPX.openWs() : "default");
   const spaceOf = wsId => { const s = SPX.get(wsId); return s && s.status === "active" ? s : null; };
   const nameOf = (wsId, member, fallback) => { const n = SPX.memberName ? SPX.memberName(member) : null; return clean(n || fallback || "", 40) || L("someone", "Someone"); };
+  const load = src => new Promise((res, rej) => { const s = W.document.createElement("script"); s.src = src; s.async = false; s.onload = res; s.onerror = rej; W.document.head.appendChild(s); });
   const initials = name => { const w = clean(name, 40).split(/\s+/).map(x => (/[\p{L}\p{N}]/u.exec(x) || [""])[0]).filter(Boolean); return ((w[0] || "?") + (w.length > 1 ? w[w.length - 1] : "")).toUpperCase(); };
 
   /* ======================================================================
@@ -146,7 +148,7 @@ const TrellisLive = (() => {
     const rec = isObj(d.rec) && /^(tasks|projects|pages)$/.test(d.rec.coll) && RID_RE.test(d.rec.id || "") ? { coll: d.rec.coll, id: d.rec.id } : null;
     if (kind === "presence") { if (d.on === false) { m.delete(k); return; } e.presence = { view: clean(d.view, 40), rec }; if (e.cursor && (!rec || !e.cursor.rec || e.cursor.rec.id !== rec.id)) delete e.cursor; }
     else if (rec) {
-      if (isObj(d.canvas)) e.cursor = { rec, canvas: { x: +d.canvas.x || 0, y: +d.canvas.y || 0 }, sel: Array.isArray(d.sel) ? d.sel.filter(x => typeof x === "string" && RID_RE.test(x)).slice(0, 50) : [] };
+      if (isObj(d.canvas)) e.cursor = { rec, canvas: { x: +d.canvas.x || 0, y: +d.canvas.y || 0 }, sel: Array.isArray(d.sel) ? d.sel.filter(x => typeof x === "string" && RID_RE.test(x)).slice(0, 50) : [], out: d.out === true, at: Date.now() };
       else e.cursor = { rec, field: d.field === "notes" || d.field === "body" ? d.field : "body", seg: Number.isInteger(d.seg) && d.seg >= 0 && d.seg < 1000 ? d.seg : 0, a: posIn(d.a), h: posIn(d.h) };
       if (!e.presence) e.presence = { view: "", rec };
     }
@@ -324,16 +326,12 @@ const TrellisLive = (() => {
   }
   const cursorSoon = () => { if (!curTimer) curTimer = setTimeout(cursorTick, CURSOR_MS); };
 
-  /* ---------- whiteboard pointers (S9-lite) ---------- */
-  let boardTimer = null, boardEv = null;
-  function boardTick() {
-    boardTimer = null;
-    const E = edg(); const st = E && E.state; const R = E && E._; const ev = boardEv; boardEv = null;
-    if (!st || !R || !ev || !st.pid || !RID_RE.test(st.pid)) return;
-    const h = here(); if (!h || !live(h.ws) || !h.rec || h.rec.id !== st.pid) return;
-    let p; try { p = R.toWorld(ev); } catch (e) { return; }
-    const sel = st.sel ? [...st.sel].filter(x => typeof x === "string" && RID_RE.test(x)).slice(0, 50) : [];
-    send(h.ws, { kind: "cursor", rec: { coll: "pages", id: st.pid }, canvas: { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }, sel });
+  /* ---------- whiteboards (step S9): js/live-board.js, once a board of a space is open ---------- */
+  let boardP = null;
+  function wantBoard() {
+    const E = edg(); const st = E && E.state; if (boardP || !st || !st.pid) return;
+    const p = Store.get("pages", st.pid); if (!p || !spaceOf(p.workspaceId)) return;
+    boardP = load("js/live-board.js").catch(e => { boardP = null; console.error(e); });
   }
 
   /* ======================================================================
@@ -354,8 +352,9 @@ const TrellisLive = (() => {
     if (!h) return;
     for (const e of others(h.ws)) {
       if (!e.cursor || Date.now() - e.at > KEEP_MS) continue;
-      if (e.cursor.canvas) drawBoard(lay, e); else drawCaret(lay, e);
+      if (!e.cursor.canvas) drawCaret(lay, e);
     }
+    if (API.board) API.board.draw(lay, others(h.ws));
   }
   function editorsFor(c) {
     const st = S_(); const out = [];
@@ -397,17 +396,6 @@ const TrellisLive = (() => {
       label(lay, e, r.left - 1, r.top - 16, colour);
     }
   }
-  function drawBoard(lay, e) {
-    const E = edg(); const st = E && E.state; const R = E && E._;
-    if (!st || !R || !st.svg || st.pid !== e.cursor.rec.id) return;
-    const sr = st.svg.getBoundingClientRect(); if (!sr.width) return;
-    const colour = colourOf(e.member);
-    (e.cursor.sel || []).forEach(id => { let b = null; try { b = R.box(id); } catch (x) { b = null; } if (!b) return; const a = R.toScreen(b.x, b.y), z = R.toScreen(b.x + b.w, b.y + b.h); box(lay, "live-esel", colour, { left: sr.left + Math.min(a.x, z.x), top: sr.top + Math.min(a.y, z.y), width: Math.abs(z.x - a.x), height: Math.abs(z.y - a.y) }); });
-    const p = R.toScreen(e.cursor.canvas.x, e.cursor.canvas.y); const x = sr.left + p.x, y = sr.top + p.y;
-    if (x < sr.left || y < sr.top || x > sr.right || y > sr.bottom) return;
-    const d = box(lay, "live-ptr", colour, { left: x - 2, top: y - 2, width: 10, height: 10 }); d.dataset.liveMember = e.member;
-    label(lay, e, x + 10, y + 8, colour);
-  }
   /** Avatars of the members on the same record (or, with none open, in the same view) of the open space. */
   function drawStrip(h) {
     const list = h ? others(h.ws).filter(e => e.presence && Date.now() - e.at <= KEEP_MS && (h.rec ? e.presence.rec && e.presence.rec.coll === h.rec.coll && e.presence.rec.id === h.rec.id : !e.presence.rec && e.presence.view === h.view)) : [];
@@ -431,8 +419,6 @@ const TrellisLive = (() => {
   css.textContent = `.live-layer{position:fixed;inset:0;pointer-events:none;z-index:25;overflow:hidden}
 .live-caret{position:fixed;background:var(--live-c);border-radius:1px}.live-caret.live-approx{opacity:.55}
 .live-sel{position:fixed;background:color-mix(in srgb,var(--live-c) 22%,transparent);border-radius:2px}
-.live-esel{position:fixed;border:2px dashed var(--live-c);border-radius:4px;box-sizing:border-box}
-.live-ptr{position:fixed;background:var(--live-c);border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 0 0 2px var(--surface,#fff)}
 .live-name{position:fixed;padding:0 5px;border-radius:4px;font:600 10.5px/15px var(--f-body,system-ui);color:#fff;background:var(--live-c);white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis}
 .live-peers{display:flex;gap:4px;justify-content:flex-end;padding:4px 8px 0;flex-wrap:wrap}
 .live-av{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--live-c,#888);color:#fff;font:700 10.5px var(--f-body,system-ui);box-shadow:0 0 0 2px var(--surface,#fff)}.live-more{background:var(--muted,#888)}`;
@@ -441,14 +427,12 @@ const TrellisLive = (() => {
   W.document.addEventListener("input", () => { if (T.subs.size) { cursorSoon(); render(); } }, true);
   W.addEventListener("scroll", () => { if (T.peers.size) render(); }, true);
   W.addEventListener("resize", () => { if (T.peers.size) render(); });
-  W.addEventListener("wheel", () => { if (T.peers.size) render(); }, { capture: true, passive: true }); // a board pans and zooms without a re-render
-  W.document.addEventListener("pointermove", ev => { if (!T.subs.size || !ev.target || !ev.target.closest || !ev.target.closest(".edg")) return; if (T.peers.size) render(); boardEv = ev; if (!boardTimer) boardTimer = setTimeout(boardTick, CURSOR_MS); }, true);
   W.document.addEventListener("visibilitychange", () => { presenceTick(true); if (W.document.visibilityState === "visible") tick(); });
   W.addEventListener("pagehide", () => { if (lastWs) send(lastWs, { kind: "presence", on: false }, { keepalive: true }); });
-  AFTER.push(() => { presenceTick(); render(); });
-  const E0 = edg(); if (E0 && E0._ && E0._.hooks && Array.isArray(E0._.hooks.afterDraw)) E0._.hooks.afterDraw.push(() => { if (T.peers.size) render(); });
+  AFTER.push(() => { presenceTick(); wantBoard(); render(); });
+  const E0 = edg(); if (E0 && E0._ && E0._.hooks && Array.isArray(E0._.hooks.mounted)) E0._.hooks.mounted.push(() => setTimeout(wantBoard, 0));
   Store.on("change", () => { if (T.peers.size) render(); }, Store.PRIO.OBSERVE);
-  setInterval(() => { try { tick(); if (T.peers.size) render(); } catch (e) { console.error(e); } }, 1000);
+  setInterval(() => { try { tick(); wantBoard(); if (T.peers.size) render(); } catch (e) { console.error(e); } }, 1000);
   tick();
 
   const API = {
@@ -462,11 +446,12 @@ const TrellisLive = (() => {
     onHello: fn => { if (fn instanceof Function) T.hellos.push(fn); },
     e2e: ws => isE2E(ws),
     isLive: live, blockOf, textNodes, ctxOf, edOf, editorsFor, here, clean, MID_RE, TAB_RE, RID_RE,
+    /* for js/live-board.js (step S9) */
+    colourOf, box, label, initials, KEEP_MS, board: null,
     T, test: T.test,
   };
   SPX.registerLive(API);
   // live co-editing (step S7): lib/seq-text.js and js/live-edit.js, loaded with this module (only on devices in a space)
-  const load = src => new Promise((res, rej) => { const s = W.document.createElement("script"); s.src = src; s.async = false; s.onload = res; s.onerror = rej; W.document.head.appendChild(s); });
   API.editReady = (typeof TrellisSeqText === "object" ? Promise.resolve() : load("lib/seq-text.js")).then(() => (typeof TrellisLiveEdit === "object" ? null : load("js/live-edit.js"))).catch(e => console.error(e));
   return API;
 })();
