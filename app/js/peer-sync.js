@@ -39,7 +39,7 @@
  *     applyRemote(ops), settings(), skip(), now?, keep?, onApplied?(keys), onRoster?(addedIds), batches?, crypto?, staleDays?})
  *     → {produce(), connect(end, {role, mode, psk?, sasLimiter?, hooks?}) → conn, markFull(keys), cursor(), status(),
  *        digest(), compactStore(), rosterState(), batches}
- *   opts.hooks (tests only): order(list) → the batches to send (shuffle, duplicate, forge), withhold(node), noSnap,
+ *   opts.hooks (tests only): order(list) → the batches to send (shuffle, duplicate, forge), withhold(node), noSnap, haves(list) (the HAVEs forwarded),
  *   onFail(error), onSnapAsk(info)
  *   conn: {started, done: Promise<result>, session, close(code), confirmSas(ok), sync()}; result {ok, code?, peer, sent, got, applied, snap, failures, withheld: {node: seq} still lacking}
  *   TrellisPeerSync.memoryBatches({perNode?, bytes?, onPut?(env), onDel?(node, seq)}) → the batch store {put, get, has, del,
@@ -50,8 +50,9 @@ const TrellisPeerSync = (() => {
   const DS = (typeof TrellisDeltaSync === "object" && TrellisDeltaSync) || require("./sync-delta.js");
   const D = (typeof TrellisSyncDelta === "object" && TrellisSyncDelta) || require("../lib/sync-delta.js");
   const SM = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../lib/sync-merge.js");
+  const GM = (typeof TrellisGcMark === "object" && TrellisGcMark) || require("../lib/gc-mark.js");
   const COLLS = ["tasks", "projects", "pages"];
-  const MAX_RECS = 500, MAX_PER_NODE = 2000, MAX_BYTES = 50 * 1048576, MERGE_ITEMS = 300000, QUARANTINE_MS = 3600000, DAY = 86400000;
+  const MAX_RECS = 500, MAX_MINE = 2000, MAX_LOW_HAVES = 32, MAX_PER_NODE = 2000, MAX_BYTES = 50 * 1048576, MERGE_ITEMS = 300000, QUARANTINE_MS = 3600000, DAY = 86400000;
   const J = v => JSON.stringify(v === undefined ? null : v);
   const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
   const isFn = f => f instanceof Function;
@@ -102,7 +103,7 @@ const TrellisPeerSync = (() => {
     const kit = engine.kit;
     const ring = () => env.ring.channel(ch);
     const all = () => env.meta.get("p2pSync", {}) || {};
-    const load = () => { const s = all()[ch]; return Object.assign({ sealed: 0, vector: {}, set: {}, full: [], ctr: 0, gen: 0, need: {}, peers: {}, claims: {} }, plain(s) ? JSON.parse(JSON.stringify(s)) : {}); };
+    const load = () => { const s = all()[ch]; return Object.assign({ sealed: 0, vector: {}, set: {}, full: [], ctr: 0, gen: 0, need: {}, peers: {}, claims: {}, hw: null, hwAt: {}, low: {}, mine: [] }, plain(s) ? JSON.parse(JSON.stringify(s)) : {}); };
     let st = load();
     const save = () => { const a = Object.assign({}, all()); a[ch] = st; env.meta.set("p2pSync", a); };
     const vec = n => num(st.vector, n);
@@ -118,7 +119,9 @@ const TrellisPeerSync = (() => {
     /** Seal this device's next batch (if anything changed since the cursor) into the store. → the envelope or null. */
     function produce() { return producing || (producing = produceNow().finally(() => { producing = null; })); }
     async function produceNow() {
+      const hw0 = now(); // step P5: every operation of this device before this moment is in the op log read below
       st = load(); const chn = ring();
+      if (plain(st.stale)) return null; // step P5: a device back from being stale seals nothing until it took a snapshot
       const pend0 = chn.pending(); // sealed but not stored (an interrupted run): store it as it is
       if (pend0 && !store.has(pend0.node, pend0.seq)) { store.put(pend0); chn.accepted(pend0); st.vector[node] = pend0.seq; save(); }
       const entries = (await env.oplog.read()).filter(e => plain(e) && !e.ws);
@@ -138,15 +141,27 @@ const TrellisPeerSync = (() => {
       const sn = kit.settingsNow(); const settings = {};
       SM.SYNC_KEYS.forEach(k => { if (sn.settings[k] === undefined) return; const p = D.settingsPart(sn, k); if (st.set[k] !== D.settingsSig(p)) settings[k] = p; });
       let out = null;
+      const drained = take.length === list.length; // step P5: nothing of this device's own left unsealed after this batch
       if (recs.length || Object.keys(settings).length) {
-        out = await chn.seal(J({ recs, settings }), { node, vector: Object.assign({}, st.vector), at: now() }, me);
+        out = await chn.seal(J({ recs, settings }), Object.assign({ node, vector: Object.assign({}, st.vector), at: now() }, drained ? { hw: hw0 } : typeof st.hw === "number" ? { hw: st.hw } : {}), me);
         store.put(out); chn.accepted(out); st.vector[node] = out.seq;
         take.forEach(k => full.delete(k));
         Object.entries(settings).forEach(([k, p]) => { st.set[k] = D.settingsSig(p); });
+        noteMine(out.seq, take);
       }
+      if (drained) st.hw = Math.max(Number(st.hw) || 0, hw0);
       st.full = [...full]; st.sealed = Math.max(st.sealed, opTo); save();
       await compactLog();
       return out;
+    }
+    /** Step P5: the records each of this device's batches carried, until every peer holds it (a device back from being stale
+        keeps its own copy of these when it takes a snapshot); past MAX_MINE keys it stops keeping them (mineLost: then it
+        keeps its own copy of everything, merging, as before P5). */
+    function noteMine(seq, keys) {
+      const mine = Array.isArray(st.mine) ? st.mine : []; mine.push([seq, keys.slice()]);
+      let n = 0; for (const e of mine) n += e[1].length;
+      while (n > MAX_MINE && mine.length) { n -= mine.shift()[1].length; st.mineLost = true; }
+      st.mine = mine;
     }
     /** Compact the op log up to this channel's cursor (js/crdt.js keeps what other channels still need). */
     async function compactLog() {
@@ -157,12 +172,52 @@ const TrellisPeerSync = (() => {
 
     /* ---------- receiving ---------- */
     async function myHave() {
-      st = load(); st.ctr = (Number(st.ctr) || 0) + 1; save();
-      return P.signHave({ devId: me.kid, node, vector: Object.assign({}, st.vector), low: null, at: now(), ctr: st.ctr }, me);
+      const w = await mark(); st = load(); st.ctr = (Number(st.ctr) || 0) + 1; save();
+      const lg = legacyAt();
+      return P.signHave(Object.assign({ devId: me.kid, node, vector: Object.assign({}, st.vector), low: Object.assign({}, st.low), at: now(), ctr: st.ctr },
+        w.local && w.below.size ? { gc: GM.toObj(w.below), cnt: w.counted.length } : {}, lg !== null ? { legacyAt: lg } : {}), me);
     }
+
+    /* ---------- step P5: the tombstone watermark (lib/gc-mark.js; docs/P2P-MULTIUSER-PLAN.md 1.6) ---------- */
+    const legacyAt = () => { const v = env.legacyAt ? Number(env.legacyAt()) : NaN; return Number.isSafeInteger(v) && v > 0 ? v : null; };
+    /** Members and their nodes from the verified roster. */
+    function members(R) { const out = []; for (const [kid, m] of R.members) out.push({ kid, status: m.status, nodes: [...m.nodes], addedAt: m.addedAt }); return out; }
+    const peerMap = () => { const m = new Map(); Object.entries(plain(st.peers) ? st.peers : {}).forEach(([k, p]) => { if (plain(p)) m.set(k, p); }); return m; };
+    /** This device's coverage (raised, never lowered: st.low) and the group watermark it may collect below. local: this
+        device collects in its merges (env.gc() true: js/p2p-app.js, when no other channel bridges the library elsewhere);
+        else it only uses the watermark to not send back a copy that differs in collectable tombstones alone. */
+    async function mark() {
+      const R = await roster(); st = load();
+      const nodes = new Map(); for (const [kid, m] of R.members) if (m.status === "active") m.nodes.forEach(n => nodes.set(n, kid));
+      const haves = new Map(); peerMap().forEach((p, k) => { if (p.have) haves.set(k, p.have); });
+      const low = GM.raise(st.low, GM.coverage({ nodes, own: node, ownHw: st.hw, vector: st.vector, hwAt: st.hwAt, haves }));
+      const hist = GM.record(st.hist, vec(node), low);
+      if (J(low) !== J(st.low) || J(hist) !== J(st.hist)) { st.low = low; st.hist = hist; save(); }
+      const w = GM.watermark({ members: members(R), me: me.kid, myNode: node, myVector: st.vector, myHist: hist, myLegacyAt: legacyAt(), peers: peerMap(), now: now(), staleMs });
+      lastMark = Object.assign(w, { local: !!(env.gc && env.gc()) });
+      return lastMark;
+    }
+    let lastMark = null;
+    let gcView = null; // the last watermark computed (a {gc, view} for kit.applyBatch)
+    async function gcOpts() { const w = await mark(); const g = w.below.size ? { below: w.below } : null; gcView = { gc: w.local ? g : null, view: g }; return gcView; }
+    /** Collect, in the records here, the tombstones under the watermark (when this device collects and it moved): written as
+        a remote apply, so nothing is logged or republished; the other devices collect the same ones by the same rule. */
+    async function sweep() {
+      const g = await gcOpts(); if (!g.gc) return 0;
+      const sig = J(GM.toObj(g.gc.below)); if (sig === sweptAt) return 0;
+      const ops = [];
+      COLLS.forEach(c => (kit.store.committedIds(c) || []).forEach(id => {
+        const cj = kit.committed(kit.keyOf(c, id)); if (cj === undefined || cj.indexOf("\"~") < 0) return;
+        const r = JSON.parse(cj); const r2 = SM.gcRecord(r, g.gc); if (r2 !== r) ops.push({ coll: c, rec: r2 });
+      }));
+      if (ops.length) env.applyRemote(ops);
+      sweptAt = sig; return ops.length;
+    }
+    let sweptAt = "";
     /** Open every stored batch that follows what this device has applied, node by node. → {applied, failures: [code]} */
     async function applyReady(conn) {
       const R = await roster(); const out = { applied: 0, failures: [] }; let more = true;
+      await gcOpts(); // step P5: the watermark the merges below collect under
       while (more) {
         more = false;
         for (const n of store.nodes()) {
@@ -189,6 +244,7 @@ const TrellisPeerSync = (() => {
               if (plain(payload)) { const got = applyPayload(payload); out.applied += got.applied; got.later.forEach(k => full.add(k)); }
               ring().commit(env4);
               st = load(); st.full = [...full]; st.vector[n] = s;
+              if (Number.isSafeInteger(o.meta.hw) && o.meta.hw >= 0) st.hwAt[n] = { seq: s, hw: o.meta.hw }; // step P5: the origin's own coverage
               Object.entries(plain(o.meta.vector) ? o.meta.vector : {}).forEach(([x, v]) => { if (x !== node && v > num(st.need, x)) st.need[x] = v; });
               save(); flushApplied();
             } else { st.vector[n] = Math.max(vec(n), s); save(); }
@@ -207,7 +263,7 @@ const TrellisPeerSync = (() => {
       const tombs = Object.assign({}, env.meta.get("tombstones", {}) || {}); let nt = false;
       recs.forEach(x => { if (plain(x) && COLLS.includes(x.coll) && typeof x.id === "string" && x.rec == null && Number(x.tomb) > 0 && kit.committed(kit.keyOf(x.coll, x.id)) === undefined && Number(x.tomb) > num(tombs, x.id)) { tombs[x.id] = Number(x.tomb); nt = true; } });
       if (nt) env.meta.set("tombstones", tombs);
-      const got = kit.applyBatch(payload);
+      const got = kit.applyBatch(payload, gcView || undefined);
       const t2 = env.meta.get("tombstones", {}) || {};
       recs.forEach(x => { if (plain(x) && plain(x.rec) && COLLS.includes(x.coll) && typeof x.id === "string" && num(t2, x.id) > 0 && kit.committed(kit.keyOf(x.coll, x.id)) === undefined) got.later.add(kit.keyOf(x.coll, x.id)); });
       return got;
@@ -218,8 +274,11 @@ const TrellisPeerSync = (() => {
       const o = await P.openSnap(snapEnv, { ch, roster: R, key: env.key }, crypto);
       let snap; try { snap = JSON.parse(o.text); } catch (e) { throw { code: "bad_file", message: "A sealed snapshot is not readable." }; }
       if (!plain(snap)) throw { code: "bad_file", message: "A sealed snapshot is not readable." };
+      const wasStale = plain(load().stale); const back = wasStale ? await backFromStale(snap, o) : null;
       await env.mergeSnapshot(snap);
       st = load(); const full = new Set(st.full || []);
+      if (back) [...full].forEach(k => { if (!back.has(k)) full.delete(k); });
+      if (wasStale) { delete st.stale; save(); }
       // what this device holds that the snapshot lacks goes into its next batch
       COLLS.forEach(c => { const theirs = plain(snap[c]) ? snap[c] : {}; const ids = new Set([...(kit.store.committedIds(c) || []), ...Object.keys(theirs)]); ids.forEach(id => { const k = kit.keyOf(c, id); const cj = kit.committed(k); if (cj !== undefined && cj !== J(theirs[id])) full.add(k); }); });
       // red team R13-05: the producer vouches only for its own nodes (anchored); another device's position is a claim, a
@@ -236,6 +295,50 @@ const TrellisPeerSync = (() => {
       st.full = [...full]; save(); flushApplied();
       return Object.keys(anchor).length;
     }
+    /** Step P5: this device was not counted in a peer's watermark (stale: lib/gc-mark.js stale()), so that peer may have
+        collected removals it never applied. Before the snapshot's merge, every record it did not change since the producer
+        last had its batches becomes the snapshot's copy (gone when the snapshot lacks it); the records it did change (its
+        batches past the snapshot's sealed vector, its unsealed op-log entries, st.full when the stale state began) merge as
+        usual: the residual (docs/P2P-MULTIUSER-PLAN.md 1.6). Not when the snapshot covers less of another node than this
+        device applied, or when this device stopped keeping its batches' records (mineLost): it merges, as before P5.
+        → the keys kept (Set), or null. */
+    async function backFromStale(snap, o) {
+      const pend = await ownPending(); st = load(); const sv = plain(o.meta.vector) ? o.meta.vector : {};
+      if (st.mineLost || Object.keys(st.vector).some(n => n !== node && vec(n) > num(sv, n))) return null;
+      const keep = new Set(Array.isArray(st.stale.keys) ? st.stale.keys : []); pend.forEach(k => keep.add(k));
+      (Array.isArray(st.mine) ? st.mine : []).forEach(([seq, keys]) => { if (seq > num(sv, node)) keys.forEach(k => keep.add(k)); });
+      const ops = [];
+      COLLS.forEach(c => {
+        const theirs = plain(snap[c]) ? snap[c] : {};
+        new Set([...(kit.store.committedIds(c) || []), ...Object.keys(theirs)]).forEach(id => {
+          const k = kit.keyOf(c, id); if (keep.has(k)) return; const cj = kit.committed(k); const t = ownKey(theirs, id) && plain(theirs[id]) ? theirs[id] : null;
+          if (t && cj !== J(t)) ops.push({ coll: c, rec: t });
+          else if (!t && cj !== undefined) ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: now() } });
+        });
+      });
+      if (ops.length) env.applyRemote(ops);
+      return keep;
+    }
+    /** Step P5: whether this device was left out of the watermark a peer collects below (lib/gc-mark.js stale()). When each
+        side left the other out (two parts of the group apart for staleDays: this device did not count the peer either just
+        before its statement came), the side that counted fewer devices (then the larger kid) is the one that comes back. */
+    async function iAmStale(h, pre) {
+      await mark(); if (!GM.stale(h.gc, st.low)) return false;
+      if (!(pre && pre.local && pre.below.size && !pre.counted.includes(h.devId))) return true;
+      const a = Number(h.cnt) || 0, b = pre.counted.length; return a > b || (a === b && h.devId < me.kid);
+    }
+    /** Step P5: enter the stale state (see backFromStale): what this device changed itself is noted, nothing is sealed until a
+        snapshot is taken. */
+    async function goStale() {
+      st = load(); if (plain(st.stale)) return;
+      st.stale = { at: now(), keys: (st.full || []).slice(0, 20000) }; save();
+    }
+    /** The records this device's unsealed op-log entries wrote (nothing is sealed while stale, so: every edit since). */
+    async function ownPending() {
+      const out = new Set(); const sealed = load().sealed;
+      (await env.oplog.read()).forEach(e => { if (plain(e) && !e.ws && e.seq > sealed && Array.isArray(e.ops)) e.ops.forEach(op => { if (plain(op) && COLLS.includes(op.coll)) out.add(kit.keyOf(op.coll, op.id)); }); });
+      return out;
+    }
     async function makeSnap() {
       st = load(); const epochs = ring().epochs(); const epoch = epochs[epochs.length - 1]; const key = await env.key(epoch);
       if (!key) throw { code: "needs_key", message: "No group key to seal a snapshot with." };
@@ -243,10 +346,16 @@ const TrellisPeerSync = (() => {
       return P.sealSnap({ ch, epoch, key, node, signer: me, meta: { vector: Object.assign({}, st.vector), ivs, at: now() }, text: J(await env.buildSnapshot()) }, crypto);
     }
 
+    const haveSig = h => J([h.vector, h.low, h.gc || null]);
+    /** Step P5: a peer's statements [[its own seq, low]] (lib/gc-mark.js record). */
+    const histOf = (prev, h) => (plain(h.low) ? GM.record(prev && prev.hist, num(h.vector, h.node), h.low) : (prev && prev.hist) || []);
+    /** A batch of kid's: it was heard from now (step P5: staleness), its last HAVE kept. */
+    function seenNow(kid, t) { if (kid === me.kid) return; st = load(); const p = plain(st.peers[kid]) ? st.peers[kid] : { have: null, seen: 0 }; if (!(Number(p.seen) >= t)) { st.peers = Object.assign({}, st.peers, { [kid]: Object.assign({}, p, { seen: t }) }); save(); } }
+
     /* ---------- a session ---------- */
     function connect(end, o = {}) {
       const hooks = o.hooks || {};
-      const conn = { items: 0, closed: false, peerHave: null, sent: new Set(), lastHave: "", helloSent: false, snapAsked: false, snapSent: false, budget: P.budget(),
+      const conn = { items: 0, closed: false, peerHave: null, sent: new Set(), fwd: new Map(), lowHaves: 0, lastVec: "", lastHave: "", helloSent: false, snapAsked: false, snapSent: false, budget: P.budget(),
         result: { ok: false, code: null, peer: null, sent: 0, got: 0, dup: 0, applied: 0, snap: 0, failures: [], withheldAsked: [] } };
       let resolve; conn.done = new Promise(r => { resolve = r; });
       const s = P.session({ role: o.role, mode: o.mode || "known", me, gid, psk: o.psk, sasLimiter: o.sasLimiter, crypto,
@@ -270,14 +379,24 @@ const TrellisPeerSync = (() => {
       async function hello() {
         if (conn.helloSent) return; conn.helloSent = true;
         await produce();
-        const have = await myHave(); conn.lastHave = J(have.vector);
+        const have = await myHave(); conn.lastHave = haveSig(have); conn.lastVec = J(have.vector);
         conn.myHead = rosterHead();
         await send({ t: "HELLO", gid, devId: me.kid, node, rosterHead: conn.myHead, caps: ["batch4", "snap4", "sig"], have });
       }
       async function sendHave(force) {
         await produce(); await pushMissing(); // a batch just sealed goes before the HAVE that names it
-        const v = J(load().vector); if (!force && v === conn.lastHave) return;
-        conn.lastHave = v; await send({ t: "HAVE", have: await myHave() });
+        const w = await mark(); const v = J([load().vector, st.low, w.local ? GM.toObj(w.below) : null]); if (!force && v === conn.lastHave) return;
+        // (a statement that changed only in its low or watermark goes at most MAX_LOW_HAVES times a session: never a loop)
+        const vOnly = J(load().vector); if (!force && vOnly === conn.lastVec && ++conn.lowHaves > MAX_LOW_HAVES) return;
+        const h = await myHave(); conn.lastHave = haveSig(h); conn.lastVec = J(h.vector); await send({ t: "HAVE", have: h });
+        await forward();
+      }
+      /** Step P5: the other devices' latest signed HAVEs this peer was not given yet (the watermark needs every device's low). */
+      async function forward() {
+        const list = []; const pk = s.peer && s.peer.kid;
+        Object.entries(load().peers || {}).forEach(([kid, p]) => { if (kid !== pk && plain(p) && p.have && conn.fwd.get(kid) !== p.have.ctr) { conn.fwd.set(kid, p.have.ctr); list.push(p.have); } });
+        if (hooks.haves) list.splice(0, list.length, ...hooks.haves(list)); // tests: a forwarder that forges, lowers or replays
+        for (let i = 0; i < list.length; i += P.LIMITS.MAX_HAVES) await send({ t: "HAVES", haves: list.slice(i, i + P.LIMITS.MAX_HAVES) });
       }
       /** Send every stored batch the peer's HAVE lacks (and this session has not sent yet). */
       async function pushMissing() {
@@ -301,6 +420,7 @@ const TrellisPeerSync = (() => {
         try { await P.verify4(b, ch, R, crypto); } catch (e) { return failed(e); }
         conn.result.got++;
         if (b.node === node) return; // this device's own batch, echoed back
+        seenNow(b.kid, now());
         const have = store.get(b.node, b.seq);
         if (have) { conn.result.dup++; if (have.iv !== b.iv) { conn.result.failures.push("fork"); } return; }
         if (b.seq <= vec(b.node)) { conn.result.dup++; return; } // applied already (and compacted away here)
@@ -317,11 +437,27 @@ const TrellisPeerSync = (() => {
             if (m.t === "HELLO" && (m.gid !== gid || m.devId !== peer.kid)) { await send({ t: "BYE", code: "wrong_group" }); return finish("wrong_group", false); }
             if (h.devId !== peer.kid || !(await P.verifyHave(h, peer.signPub, crypto))) return failed({ code: "bad_have" });
             const prev = st.peers && st.peers[peer.kid]; if (prev && prev.have && prev.have.ctr > h.ctr) return failed({ code: "old_have" });
-            conn.peerHave = h; st = load(); st.peers = Object.assign({}, st.peers, { [peer.kid]: { have: h, seen: now() } }); save();
+            const pre = h.gc ? await mark() : null; // (the watermark before this statement counts its device again)
+            conn.peerHave = h; st = load(); st.peers = Object.assign({}, st.peers, { [peer.kid]: { have: h, seen: now(), hist: histOf(prev, h) } }); save();
             if (m.t === "HELLO" && m.rosterHead !== rosterHead()) await send({ t: "ROSTER", ops: env.roster.ops() });
+            // step P5: a peer collecting below a watermark this device was not counted in: a snapshot first (backFromStale)
+            if (!conn.snapAsked && (plain(load().stale) || (h.gc && (await iAmStale(h, pre))))) { await goStale(); conn.snapAsked = true; await send({ t: "SNAPW" }); }
             await pushMissing();
             if (m.t === "HAVE") await checkGaps();
             await sendHave(m.t === "HELLO");
+            await sweep();
+            return;
+          }
+          case "HAVES": { // step P5: other devices' signed statements, forwarded
+            const R = await roster();
+            for (const h of m.haves) {
+              const mem = R.member(h.devId); if (!mem || mem.status !== "active" || h.devId === me.kid || h.devId === peer.kid) continue;
+              const prev = load().peers[h.devId]; if (prev && prev.have && prev.have.ctr >= h.ctr) continue;
+              if (!(await P.verifyHave(h, mem.signPub, crypto)) || h.ch !== undefined) { await failed({ code: "bad_have" }); continue; }
+              st = load(); const seen = Math.max(prev ? Number(prev.seen) || 0 : 0, Math.min(h.at, now())); // its own clock, never past ours
+              st.peers = Object.assign({}, st.peers, { [h.devId]: { have: h, seen, hist: histOf(prev, h) } }); save();
+            }
+            await sendHave(false); await sweep();
             return;
           }
           case "ROSTER": {
@@ -338,7 +474,7 @@ const TrellisPeerSync = (() => {
             conn.snapTaken = true;
             try { conn.result.snap += 1; await takeSnap(m.env, conn); } catch (e) { return failed(e); }
             const r = await applyReady(conn); conn.result.applied += r.applied; for (const f of r.failures) await failed({ code: f });
-            await sendHave(false); return;
+            await sendHave(false); await sweep(); return;
           }
           case "SIG": return; // relayed signalling: step P6
           case "PING": await send({ t: "PONG", n: m.n }); return;
@@ -375,7 +511,8 @@ const TrellisPeerSync = (() => {
       for (const x of store.nodes()) { const low = Math.min(...vecs.map(v => num(v, x))); for (const s of store.seqs(x)) if (s <= low) { store.del(x, s); n++; } }
       return n;
     }
-    const status = () => { st = load(); const withheld = {}; Object.keys(st.need || {}).forEach(n => { if (num(st.need, n) > vec(n)) withheld[n] = num(st.need, n); }); return { vector: Object.assign({}, st.vector), sealed: st.sealed, withheld, full: (st.full || []).length, store: { batches: store.size, bytes: store.bytes }, peers: Object.keys(st.peers || {}) }; };
+    const status = () => { st = load(); const withheld = {}; Object.keys(st.need || {}).forEach(n => { if (num(st.need, n) > vec(n)) withheld[n] = num(st.need, n); }); return { vector: Object.assign({}, st.vector), sealed: st.sealed, withheld, low: Object.assign({}, st.low), stale: plain(st.stale),
+      gc: lastMark ? { below: GM.toObj(lastMark.below), why: lastMark.why, stale: lastMark.stale.slice(), collecting: lastMark.local } : null, full: (st.full || []).length, store: { batches: store.size, bytes: store.bytes }, peers: Object.keys(st.peers || {}) }; };
     return {
       produce, connect, compactStore, status, batches: store, snapshot: () => makeSnap(),
       /** Records to republish on this channel (taken in on another one). */

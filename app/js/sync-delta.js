@@ -259,9 +259,14 @@ const TrellisDeltaSync = (() => {
       return Object.assign(out || {}, { mode: out && out.rounds ? "delta" : "snapshot", enc: true, fallback: why, wrote: !!(r && r.wrote) });
     }
     /** Merge one batch's records and settings in (the snapshot merge: pickRecord against the record here, planApply's rule
-        for settings); returns the keys whose merged copy the sender does not have (published in this device's next batch). */
-    function applyBatch(payload) {
+        for settings); returns the keys whose merged copy the sender does not have (published in this device's next batch).
+        Step P5 (lib/gc-mark.js): o = {gc, view} (or env.gc()): gc, the watermark this device collects below (tombstones
+        under it go in the merge, lib/sync-merge.js gcClk); view, the group's watermark, so a copy that differs from the
+        merged one only in tombstones the group may collect is not sent back (no ping-pong with a device that collects). */
+    function applyBatch(payload, o) {
       const later = new Set(); const ops = []; const patch = {}; let applied = 0;
+      const g = o || (env.gc ? env.gc() : null) || (env.codec && env.codec.gcOpts ? env.codec.gcOpts() : null) || {}; const view = g.view || g.gc || null;
+      const same = (a, b) => J(a) === J(b) || (!!view && J(SM.gcRecord(a, view)) === J(SM.gcRecord(b, view)));
       for (const x of Array.isArray(payload.recs) ? payload.recs : []) {
         if (!plain(x) || !COLLS.includes(x.coll) || !D.okId(x.id)) continue;
         const k = keyOf(x.coll, x.id); const cj = committed(k); const L = cj === undefined ? undefined : JSON.parse(cj);
@@ -269,11 +274,11 @@ const TrellisDeltaSync = (() => {
           const A = { tasks: {}, projects: {}, pages: {}, tombstones: {} }, B = { tasks: {}, projects: {}, pages: {}, tombstones: {} };
           if (L) A[x.coll][x.id] = L; B[x.coll][x.id] = x.rec;
           const tb = (meta.get("tombstones", {}) || {})[x.id]; if (tb) A.tombstones[x.id] = tb;
-          const M = SM.mergeSnapshots(Object.assign({ format: "trellis-sync", version: 1 }, A), Object.assign({ format: "trellis-sync", version: 1 }, B), { now: now() }).snapshot;
+          const M = SM.mergeSnapshots(Object.assign({ format: "trellis-sync", version: 1 }, A), Object.assign({ format: "trellis-sync", version: 1 }, B), Object.assign({ now: now() }, g.gc ? { gc: g.gc } : {})).snapshot;
           const m = M[x.coll][x.id];
           if (!m) { if (L) { ops.push({ coll: x.coll, kind: "delete", rec: { id: x.id, deletedAt: tb || now() } }); applied++; } continue; }
           if (J(m) !== cj) { ops.push({ coll: x.coll, rec: m }); applied++; }
-          if (J(m) !== J(x.rec)) later.add(k);
+          if (!same(m, x.rec)) later.add(k);
         } else if (L && Number(x.tomb) > 0) {
           const at = Number(x.tomb); const keep = L.deletedAt ? SM.opTime(L) > at : SM.liveSurvives(L, at, null);
           if (keep) later.add(k); else { ops.push({ coll: x.coll, kind: "delete", rec: { id: x.id, deletedAt: at } }); applied++; }
@@ -311,6 +316,7 @@ const TrellisDeltaSync = (() => {
       let full = new Set(st.full || []);
       const held = { list: [], nodes: new Set(), ahead: {} }; // R14-07: batches held for this run (memory only)
       for (let round = 0; round < MAX_ROUNDS; round++) {
+        const hw0 = now(); // step P5 (codec.have): this device's own operations before now are in the op log read below
         st = loadEnc();
         const entries = await oplog.read();
         if (!entries.every(okEntry)) return encSnap(st, "format", { force: true }, out);
@@ -323,17 +329,22 @@ const TrellisDeltaSync = (() => {
           const keys = new Set(full); pending.forEach(e => e.ops.forEach(op => { if (op.coll !== "settings") keys.add(keyOf(op.coll, op.id)); }));
           const recs = []; const tombs = meta.get("tombstones", {}) || {};
           const list = [...keys]; list.slice(500).forEach(k => full.add(k)); // the rest go in the next batch
+          const drained = list.length <= 500; // step P5: nothing of this device's own left unsealed after this batch
           list.slice(0, 500).forEach(k => { const [coll, id] = split(k); const cj = committed(k); recs.push(cj === undefined ? { coll, id, rec: null, tomb: Number(tombs[id]) || 0 } : { coll, id, rec: JSON.parse(cj) }); });
           const sn = settingsNow(); const settings = {};
           SM.SYNC_KEYS.forEach(k => { if (sn.settings[k] === undefined) return; const p = D.settingsPart(sn, k); if (st.set[k] !== D.settingsSig(p)) settings[k] = p; });
           if (recs.length || Object.keys(settings).length) {
-            batch = await kr.sealBatch(J({ recs, settings }), { node: env.node, vector: st.vector });
-            cover = { opTo: pending.length ? pending[pending.length - 1].seq : st.opAck, keys: recs.map(x => keyOf(x.coll, x.id)), settings };
+            const hw = kr.have ? (drained ? hw0 : Number(st.hw) || 0) : 0;
+            batch = await kr.sealBatch(J({ recs, settings }), Object.assign({ node: env.node, vector: st.vector }, hw ? { hw } : {}));
+            cover = Object.assign({ opTo: pending.length ? pending[pending.length - 1].seq : st.opAck, keys: recs.map(x => keyOf(x.coll, x.id)), settings }, hw ? { hw } : {});
             st.pend = { iv: batch.iv, cover }; saveEnc(st);
           }
         } else cover = st.pend && st.pend.iv === batch.iv ? st.pend.cover : null;
+        if (!batch && !pending.length && !full.size && kr.have) st.hw = Math.max(Number(st.hw) || 0, hw0); // step P5: nothing unsealed
         const vec0 = position(st); for (const [n, q] of Object.entries(held.ahead)) if (q > (Number(vec0[n]) || 0)) vec0[n] = q; // R14-07: asked past held batches
         const body = { v: 1, enc: true, node: env.node, key: myKey(), device: env.device || undefined, epoch: st.epoch, vector: vec0, batch: batch || undefined };
+        // step P5 (E2E spaces, js/spaces-e2e.js): this device's signed HAVE goes through the relay; the others' come back
+        if (kr.have) { try { body.have = await kr.have({ vector: st.vector, own: Number(kr.state().bseq) || 0, hw: Number(st.hw) || null }); } catch (e) { body.have = undefined; } }
         let r;
         try { r = await env.request(body); }
         catch (e) {
@@ -351,9 +362,10 @@ const TrellisDeltaSync = (() => {
         // acknowledged: this device's batch is stored (the server's vector names its seq)
         if (batch && (Number(res.vector && res.vector[env.node]) || 0) >= batch.seq) {
           kr.batchAccepted(batch); out.pushed++;
-          if (cover) { st.opAck = Math.max(st.opAck, cover.opTo); cover.keys.forEach(k => full.delete(k)); Object.entries(cover.settings || {}).forEach(([k, p]) => { st.set[k] = D.settingsSig(p); }); }
+          if (cover) { st.opAck = Math.max(st.opAck, cover.opTo); cover.keys.forEach(k => full.delete(k)); Object.entries(cover.settings || {}).forEach(([k, p]) => { st.set[k] = D.settingsSig(p); }); if (cover.hw) st.hw = Math.max(Number(st.hw) || 0, cover.hw); }
           st.pend = null;
         }
+        if (kr.takeHaves && Array.isArray(res.haves)) await kr.takeHaves(res.haves); // step P5
         // the other devices' batches, in order: each one checked (seal, node, seq, chain) before it is used
         const need = {}; let again = false;
         const civ = plain(st.claimIv) ? st.claimIv : {};

@@ -119,6 +119,7 @@ const TrellisP2PApp = (() => {
     }
     let hlcN = 0;
     const hlc = () => Math.floor(Date.now()).toString(36).padStart(9, "0").slice(-9) + (++hlcN % 1679616).toString(36).padStart(4, "0") + String(TrellisCrdt.node || "p2p").slice(0, 16);
+    const syncProv = () => { const id = (meta().get("sync", {}) || {}).provider; if (!id) return null; const list = typeof TrellisSync === "object" && Array.isArray(TrellisSync.providers) ? TrellisSync.providers : []; return list.find(p => p.id === id) || { id }; };
     const iceOpts = () => { const u = String(conf().stun || "").trim(); return u ? { iceServers: [{ urls: u }] } : {}; };
 
     /* ---------- the group ---------- */
@@ -151,6 +152,10 @@ const TrellisP2PApp = (() => {
         settings: () => syncLiveState().settings, skip: () => TS.skippedKeys(meta().get("syncGroups", null)),
         keep: (cl, rid) => { const sp = SPC(); return !sp || !sp.isSpaceRec(Store.get(cl, rid)); },
         onApplied: keys => { try { syncChannelsFeed("p2p", keys); } catch (e) { /* no other channel */ } nudgeSoon(); },
+        // step P5 (docs/P2P-MULTIUSER-PLAN.md 1.6): this device collects tombstones under the group watermark only while
+        // direct sync is its only channel (with a sync provider it bridges the library elsewhere and keeps them); a file
+        // provider's folder holds devices that state nothing (legacy participants): its last run freezes the watermark
+        gc: () => !syncProv(), legacyAt: () => { const p = syncProv(); return p && !p.deltaClient ? Number((meta().get("sync", {}) || {}).lastSyncAt) || Date.now() : 0; },
         onRoster: async added => { for (const rid of added) { const op = roster.ops().find(o => o.id === rid); if (op) await db.put("roster", rid, op); } await takeKeys(); setTimeout(afterRoster, 0); },
       });
       syncRegisterChannel("p2p", { cursor: () => G.ps.cursor(), markFull: keys => G.ps.markFull(keys), enabled: () => !!G, run: async () => { await G.ps.produce(); nudgeAll(); return status(); } });

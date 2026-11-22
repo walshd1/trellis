@@ -52,7 +52,9 @@ async function setup(W, members, opts = {}) {
     D.hooks = {};
     D.ps = PS.create({ ch: CH, gid: GID, batches: opts.storeCap && opts.storeCap(D) ? PS.memoryBatches({ perNode: opts.storeCap(D) }) : undefined, store: D.Store, oplog: D.crdt.oplog, meta: D.meta, node: D.crdt.node, identity: D.id, ring: D.ring, key: async () => key, roster: D.roster, crypto: wc,
       buildSnapshot: () => build(D), mergeSnapshot: snap => { const local = build(D); const merged = SM.mergeSnapshots(local, Object.assign({ format: "trellis-sync", version: 1 }, snap), { now: D.now() }).snapshot; apply(D, merged, local); },
-      applyRemote: o => D.Store.applyRemote(o), settings: () => D.S.settings, now: D.now, onApplied: keys => { if (opts.onApplied) opts.onApplied(D, keys); } });
+      applyRemote: o => D.Store.applyRemote(o), settings: () => D.S.settings, now: D.now, onApplied: keys => { if (opts.onApplied) opts.onApplied(D, keys); },
+      // step P5 (app/test/p2p-gc.test.js): this device collects tombstones under the watermark; staleness; legacy participants
+      gc: opts.gc ? () => opts.gc(D) : undefined, staleDays: opts.staleDays, legacyAt: opts.legacyAt ? () => opts.legacyAt(D) : undefined });
     D.crdt.oplog.hold("ch:p2p", () => D.ps.cursor()); // P3: the op log keeps what this channel has not sealed yet
     D.p2p = true;
   }
@@ -93,4 +95,4 @@ function snapshotMerge(W) {
   let m = null; W.devices.forEach(D => { const s = build(D); m = m ? SM.mergeSnapshots(m, s, { now: W.T }).snapshot : s; });
   const o = {}; COLLS.forEach(c => { o[c] = m[c] || {}; }); return o;
 }
-module.exports = { CH, GID, setup, session, bridged, digestOf, snapshotMerge, build, apply, clone };
+module.exports = { CH, GID, admin: () => ADMIN, setup, session, bridged, digestOf, snapshotMerge, build, apply, clone };

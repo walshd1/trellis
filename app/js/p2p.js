@@ -1,7 +1,7 @@
 /* Trellis direct sync between devices, the start-up stub (docs/P2P-MULTIUSER-PLAN.md Feature 1, step P4; CONTRACT.md "Peer
  * sync"). Prefix p2p. Off by default: this file only adds Settings → Sync → "Sync directly between devices (Labs)" with its
  * switch (device meta p2p.on). Nothing else loads or runs unless the switch is on: then the pairing screens and the engine
- * load on demand (lib/roster.js, js/identity.js, lib/peer-proto.js, js/peer-sync.js, js/peer-rtc.js, lib/qr.js,
+ * load on demand (lib/roster.js, js/identity.js, lib/peer-proto.js, lib/gc-mark.js, js/peer-sync.js, js/peer-rtc.js, lib/qr.js,
  * js/p2p-app.js, js/p2p-ui.js), and a device that already belongs to a group registers its sync channel after start-up.
  *   TrellisP2P = {conf(), on(), load() → Promise<the app (js/p2p-app.js)>, ui() → Promise<the screens>, open()} */
 "use strict";
@@ -13,6 +13,7 @@ const TrellisP2P = (() => {
   const conf = () => { const c = TrellisStorage.meta.get("p2p", null); return plain(c) ? c : { on: false }; };
   const on = () => conf().on === true;
   const LIBS = [["lib/roster.js", () => typeof TrellisRoster === "object"], ["js/identity.js", () => typeof TrellisIdentity === "object"], ["lib/peer-proto.js", () => typeof TrellisPeerProto === "object"],
+    ["lib/gc-mark.js", () => typeof TrellisGcMark === "object"],
     ["js/peer-sync.js", () => typeof TrellisPeerSync === "object"], ["js/peer-rtc.js", () => typeof TrellisPeerRtc === "object"], ["lib/qr.js", () => typeof TrellisQR === "object"],
     ["js/p2p-app.js", () => typeof TrellisP2PApp === "object"], ["js/p2p-ui.js", () => typeof TrellisP2PUI === "object"]];
   let loading = null, appP = null;
