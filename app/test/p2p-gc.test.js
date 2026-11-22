@@ -14,6 +14,7 @@
      GC-04 removed devices drop out of W (their lows no longer hold it back, their forwarded HAVEs are ignored, their
            nodes get no watermark); an active device never heard from holds W back until it is stale; legacy freezes W.
      GC-05 lib/gc-mark.js and gcClk units: coverage, the minimum, the SKEW_MS margin, stale(), current clocks only.
+     GC-07 GC-01 with clock faults (red team R16-06): a device's clock is set back by up to 3 h while it edits and seals.
      GC-06 the encrypted relay of an E2E space (the real server, app/test/fixtures/e2e-world.js): signed HAVEs relayed,
            every member collects, forged / foreign / misattributed statements refused, a late joiner gets nothing back. */
 const assert = require("node:assert");
@@ -49,7 +50,7 @@ async function quiesce(W, group, max = 14) {
   return rounds;
 }
 
-async function runGc(seed) {
+async function runGc(seed, o = {}) {
   const R0 = CC.rng(seed * 17 + 3); const g = 3 + Math.floor(R0() * 3);
   const W = World(seed, Array(g).fill("new"));
   const group = await PW.setup(W, W.devices, { gc: () => true, storeCap: D => (D === W.devices[1] ? 4 : 0) });
@@ -58,6 +59,10 @@ async function runGc(seed) {
   for (let s = 0; s < STEPS; s++) {
     W.T += W.int(1, 20000);
     if (W.R() < 0.05) parts = new Map(group.map(D => [D, Math.floor(W.R() * 2)]));
+    // GC-07 (red team R16-06): a device's clock is set back by 10 min to 3 h while it edits (removals too) and seals, after
+    // it stated its coverage; then it is right again (a device far behind the others makes sessions ping-pong on clamped
+    // times, a separate matter: lib/sync-merge.js clampFuture)
+    if (o.jumps && W.R() < o.jumps) { const D = W.pick(group); const k = D.skew; D.skew = -W.int(600000, 3 * 3600000); for (let i = 0; i < 3; i++) W.edit(D); await at(W, () => D.ps.produce()); D.skew = k; continue; }
     const x = W.R();
     if (x < 0.3) { const A = W.pick(group); const peers = group.filter(B => B !== A && parts.get(B) === parts.get(A)); if (peers.length) await at(W, () => PW.session(W, A, W.pick(peers), { edits: 0.03, loss: 0.02, chaos: W.R() < 0.4 })); }
     else if (x < 0.36) await at(W, () => W.pick(group).ps.produce());
@@ -89,6 +94,12 @@ function setTitle(D, id, t) { D.run(() => { const r = JSON.parse(JSON.stringify(
     for (let s = +(process.env.GC_FROM || 0); s < SEEDS; s++) { const r = await runGc(31000 + s); rem += r.removals; left += r.left; checked += r.checked; assert.ok(r.collecting, "every device collects"); }
     console.log(`    ${rem} removals, ${left} tombstones left at the end, ${checked} values checked`);
     if (SEEDS >= 6) assert.ok(rem > 20 && left < rem / 2, "most removals' tombstones were collected: " + left + " of " + rem);
+  });
+
+  await okA(`GC-07 property under clock faults (red team R16-06): clocks set back by up to 3 h while devices edit and seal; still no resurrection, identical state, no lost edit [${Math.max(2, SEEDS >> 1)} seeds × ${STEPS} steps]`, async () => {
+    let rem = 0;
+    for (let s = 0; s < Math.max(2, SEEDS >> 1); s++) { const r = await runGc(37000 + s, { jumps: 0.02 }); rem += r.removals; }
+    console.log(`    ${rem} removals under clock faults`);
   });
 
   await okA("GC-02 a stale device comes back: the others collected without it; it takes a snapshot first and only removals in records it changed while away can come back (the residual)", async () => {

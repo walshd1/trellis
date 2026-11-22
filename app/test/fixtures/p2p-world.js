@@ -50,7 +50,7 @@ async function setup(W, members, opts = {}) {
     // opts.partial: the last member lacks the first member's entry, learns it from a peer (ROSTER) and only then trusts it
     D.roster = R.create(CH); await D.roster.add(opts.partial && members.length > 2 && D === members[members.length - 1] ? ops.filter((x, i) => i !== 1) : ops);
     D.hooks = {};
-    D.ps = PS.create({ ch: CH, gid: GID, batches: opts.storeCap && opts.storeCap(D) ? PS.memoryBatches({ perNode: opts.storeCap(D) }) : undefined, store: D.Store, oplog: D.crdt.oplog, meta: D.meta, node: D.crdt.node, identity: D.id, ring: D.ring, key: async () => key, roster: D.roster, crypto: wc,
+    D.ps = PS.create({ ch: CH, gid: GID, batches: opts.storeCap && opts.storeCap(D) ? PS.memoryBatches({ perNode: opts.storeCap(D) }) : undefined, store: D.Store, oplog: D.crdt.oplog, meta: D.meta, node: D.crdt.node, identity: D.id, ring: D.ring, key: async () => key, roster: D.roster, crypto: wc, clock: D.crdt.clock,
       buildSnapshot: () => build(D), mergeSnapshot: snap => { const local = build(D); const merged = SM.mergeSnapshots(local, Object.assign({ format: "trellis-sync", version: 1 }, snap), { now: D.now() }).snapshot; apply(D, merged, local); },
       applyRemote: o => D.Store.applyRemote(o), settings: () => D.S.settings, now: D.now, onApplied: keys => { if (opts.onApplied) opts.onApplied(D, keys); },
       // step P5 (app/test/p2p-gc.test.js): this device collects tombstones under the watermark; staleness; legacy participants

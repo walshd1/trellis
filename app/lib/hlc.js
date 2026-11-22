@@ -23,7 +23,7 @@
  * monotonic: when the wall clock goes back it keeps the last time and counts up. */
 "use strict";
 const TrellisHLC = (() => {
-  const MAX_SKEW = 5 * 60 * 1000;
+  const MAX_SKEW = 5 * 60 * 1000, FLOOR_MAX = 864e5;
   const TW = 9, CW = 4, NMAX = 16;
   const CMAX = Math.pow(36, CW) - 1;
   const TMAX = Math.pow(36, TW) - 1;
@@ -64,7 +64,7 @@ const TrellisHLC = (() => {
     return encode(now, 0, d.node);
   }
   /**
-   * @param {{node: string, now?: () => number, last?: string}} opts
+   * @param {{node: string, now?: () => number, last?: string, floor?: string}} opts
    */
   function create(opts) {
     const node = opts && NODE_RE.test(String(opts.node)) ? String(opts.node) : newNode();
@@ -72,6 +72,9 @@ const TrellisHLC = (() => {
     let ms = 0, counter = 0;
     const init = decode(opts && opts.last);
     if (init && init.ms <= wall() + MAX_SKEW) { ms = init.ms; counter = init.counter; }
+    // red team R16-06: a floor (opts.floor, an HLC this device stated as its coverage) holds even past MAX_SKEW, up to a day
+    const fl = decode(opts && opts.floor);
+    if (fl && fl.ms <= wall() + FLOOR_MAX && (fl.ms > ms || (fl.ms === ms && fl.counter > counter))) { ms = fl.ms; counter = fl.counter; }
     let lastStr = init && ms ? encode(ms, counter, node) : "";
     return {
       node,

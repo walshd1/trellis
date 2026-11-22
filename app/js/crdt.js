@@ -29,14 +29,13 @@
  *        their values and stamps travel with the push, CONTRACT.md "Delta sync")
  * stored by the storage backend (TrellisStorage putOps / delOps / readOps: IndexedDB store "oplog", localStorage key
  * "trellis-oplog-v1", claude.ai db collection ws/oplog). The delta sync (js/sync-delta.js) sends the entries the server has
- * not acknowledged and compacts the log once it has; a snapshot sync compacts it too (syncNow takes mark() after building
- * its snapshot and compact(mark) drops every entry up to it once the sync succeeded). Bounded: at most MAX_ENTRIES entries
+ * not acknowledged and compacts the log once it has; a snapshot sync compacts it too (mark() after building its snapshot,
+ * compact(mark) once the sync succeeded). Bounded: at most MAX_ENTRIES entries
  * and MAX_CHARS characters of JSON; past that the oldest entries go and stats().truncatedBefore (device meta "oplogTrunc")
  * names the newest dropped HLC, so the delta sender knows it must fall back to a snapshot. Record writes the log cannot
  * describe (a migration's or a restore's, any record write while clocks are off) set device meta "deltaSnap", so the next
  * delta sync is a snapshot exchange. Best effort: a failed log write never fails a save; no backend (the sandbox's) means
- * no logging. Entries reach storage in one putOps FLUSH_MS (250 ms) after they were appended (and on pagehide), so a burst
- * (an import) that the bounds drop at once costs no storage writes.
+ * no logging. Entries reach storage in one putOps FLUSH_MS (250 ms) after they were appended (and on pagehide).
  *
  * Shared spaces (CONTRACT.md "Shared spaces", js/spaces.js): a record of a space workspace is stamped and logged with that
  * space's own HLC node and clock (device meta "ws:<id>:hlcNode", registered with the space at join, so node ids are
@@ -48,9 +47,8 @@
  * space workspace id of a record (prevJSON: a purge's record as it was) or null (set by js/spaces.js; none: every entry is personal, exactly as before).
  *
  *   TrellisCrdt.create({store, meta, now?, merge?, backend?, spaceOf?}) → {listener(cs), install(), enabled(), setEnabled(on),
- *   node, clock, oplog, setSpaceOf(fn), wsNode(ws), forgetWs(ws)} (Node tests build one per simulated device); in the page one
- *   instance is installed: TrellisCrdt.node, .enabled(), .setEnabled(on), .clock, .setSpaceOf(fn), .wsNode(ws), .forgetWs(ws),
- *   .oplog = {read() →
+ *   node, clock, clockOf(ws), oplog, setSpaceOf(fn), wsNode(ws), forgetWs(ws)}; in the page one is installed: TrellisCrdt.node,
+ *   .enabled(), .setEnabled(on), .clock, .clockOf(ws), .setSpaceOf(fn), .wsNode(ws), .forgetWs(ws), .oplog = {read() →
  *   Promise<entry[]>, mark(ws?) → hlc | "", compact(mark, ws?) → Promise<number removed>, stats(ws?) → {entries, chars,
  *   truncatedBefore}}. */
 "use strict";
@@ -167,7 +165,7 @@ const TrellisCrdt = (() => {
     const store = o.store, meta = o.meta; const wall = o.now || (() => Date.now());
     const SKIP = (o.merge || M).CLOCK_SKIP, CF = (o.merge && o.merge.CF) || M.CF;
     const node = H.deviceNode(meta);
-    const clock = H.create({ node, now: wall, last: meta.get("hlcLast", "") });
+    const clock = H.create({ node, now: wall, last: meta.get("hlcLast", ""), floor: meta.get("hlcFloor", "") });
     /** spaceOf(coll, rec, prevJSON) → the space workspace a record belongs to, or null (js/spaces.js). */
     let spaceOf = o.spaceOf || null;
     /** A space's own HLC node (device meta "ws:<id>:hlcNode": made at join, registered with the space). */
@@ -180,7 +178,7 @@ const TrellisCrdt = (() => {
     const clocks = new Map([["", { node, clock }]]);
     function clockOf(ws) {
       let c = clocks.get(ws || "");
-      if (!c) { const n = wsNode(ws); c = { node: n, clock: H.create({ node: n, now: wall, last: meta.get(wsKey(ws, "hlcLast"), "") }) }; clocks.set(ws, c); }
+      if (!c) { const n = wsNode(ws); c = { node: n, clock: H.create({ node: n, now: wall, last: meta.get(wsKey(ws, "hlcLast"), ""), floor: meta.get(wsKey(ws, "hlcFloor"), "") }) }; clocks.set(ws, c); }
       return c;
     }
     let saveT = null; const dirtyClocks = new Set();
@@ -285,7 +283,7 @@ const TrellisCrdt = (() => {
     const setSpaceOf = fn => { spaceOf = fn || null; };
     /** Forget a space's clock (its node was replaced: js/spaces.js, joining again after a removal). */
     const forgetWs = ws => { if (ws) clocks.delete(ws); };
-    return { listener, install, enabled, setEnabled, node, clock, oplog, NO_STAMP, setSpaceOf, wsNode, forgetWs };
+    return { listener, install, enabled, setEnabled, node, clock, clockOf, oplog, NO_STAMP, setSpaceOf, wsNode, forgetWs };
   }
 
   /* the page: one instance on the app's Store and device meta */
@@ -306,6 +304,7 @@ const TrellisCrdt = (() => {
     setEnabled: on => (inst ? inst.setEnabled(on) : false),
     setSpaceOf: fn => { if (inst) inst.setSpaceOf(fn); },
     wsNode: ws => (inst ? inst.wsNode(ws) : null),
+    clockOf: ws => (inst ? inst.clockOf(ws).clock : null),
     forgetWs: ws => { if (inst) inst.forgetWs(ws); },
   };
 })();

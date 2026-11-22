@@ -479,7 +479,7 @@ const TrellisSpacesE2E = (() => {
       const mine = await ident();
       const nodes = new Map(); for (const [kid, m] of s.members) if (m.status === "active") m.nodes.forEach(n => nodes.set(n, kid));
       const haves = new Map(); Object.entries(g.peers).forEach(([k, p]) => { if (plain(p) && p.have) haves.set(k, p.have); });
-      g.low = GM.raise(g.low, GM.coverage({ nodes, own: env.node, ownHw: g.hw, vector, hwAt: g.hwAt, haves }));
+      g.low = GM.raise(g.low, GM.coverage({ nodes, own: env.node, ownHw: g.hw, vector, hwAt: g.hwAt, haves, now: now() })); // (R16-06: capped at this device's clock)
       g.hist = GM.record(g.hist, Number(vector[env.node]) || 0, g.low);
       const peers = new Map(); Object.entries(g.peers).forEach(([k, p]) => { if (plain(p)) peers.set(k, p); });
       const members = []; for (const [kid, m] of s.members) members.push({ kid, status: m.status, nodes: [...m.nodes], addedAt: m.addedAt });
@@ -496,7 +496,7 @@ const TrellisSpacesE2E = (() => {
           const s = await refresh(); const mine = await ident(); const g = gcSt();
           const vector = Object.assign({}, plain(x.vector) ? x.vector : {}); if (x.own > 0) vector[env.node] = x.own; else delete vector[env.node];
           Object.keys(vector).forEach(n => { if (!(Number(vector[n]) > 0)) delete vector[n]; });
-          if (Number.isSafeInteger(x.hw) && x.hw > (Number(g.hw) || 0)) g.hw = x.hw;
+          if (Number.isSafeInteger(x.hw) && x.hw > (Number(g.hw) || 0)) { g.hw = x.hw; if (isFn(env.floor)) env.floor(x.hw); } // R16-06: the space's clock never stamps below it
           const w = await gcMark(g, s, vector); g.ctr = Math.max((Number(g.ctr) || 0) + 1, now()); MS("gc", g);
           return PP.signHave(Object.assign({ devId: mine.kid, node: env.node, vector, low: g.low, at: now(), ctr: g.ctr, ch }, w.below.size ? { gc: GM.toObj(w.below), cnt: w.counted.length } : {}), await signer());
         } : undefined,
@@ -528,6 +528,7 @@ const TrellisSpacesE2E = (() => {
           // (one without a removal), so it seals nothing a removed member could read
           if (flags().newer > s.epoch) throw ERR("stale_roster", "Other members' devices use a newer space key that this device was not given, so it stopped writing to the space: the server may be showing it an old member list.", { epoch: flags().newer });
           text = await viaComments(text, "batch", true); // R13-04: this device's own comment items signed
+          if (Number.isSafeInteger(m.hw) && isFn(env.floor)) env.floor(m.hw); // R16-06
           return chan.seal(text, Object.assign({ node: env.node, vector: m.vector || {}, rh: heads().slice(0, 16), re: s.epoch }, Number.isSafeInteger(m.hw) ? { hw: m.hw } : {}), await signer());
         },
         pendingBatch: () => (ro ? null : chan.pending()),
@@ -943,7 +944,11 @@ const TrellisSpacesE2E = (() => {
       const cur = e2eH.get(wsId); if (cur && cur.memberId === s.memberId) return cur.h;
       const h = create({ spaceId: s.spaceId, memberId: s.memberId, node: s.node, genesis: s.genesis, identity: X.Identity, api: (m, p, b) => api(wsId, m, p, b), meta: e2eMeta(wsId), role: () => roleOf(wsId), Sync: X.Sync, Roster: X.Roster,
         localRec: (coll, id) => { const r = Store.get(coll, id); return r && r.workspaceId === wsId ? r : null; },
-        memberOfKid: kid => { const m = ((get(wsId) || {}).members || []).find(x => x.kid === kid); return m ? m.id : null; } }); // R13-04: this device's copy of a comment item that does not verify
+        memberOfKid: kid => { const m = ((get(wsId) || {}).members || []).find(x => x.kid === kid); return m ? m.id : null; }, // R13-04: this device's copy of a comment item that does not verify
+        floor: ms => { // red team R16-06: the space's HLC clock never stamps below a coverage this device stated (lib/hlc.js create floor)
+          const h = ms.toString(36).padStart(9, "0") + "0000" + s.node, k = "ws:" + wsId + ":hlcFloor"; const clk = G.TrellisCrdt && isFn(G.TrellisCrdt.clockOf) ? G.TrellisCrdt.clockOf(wsId) : null;
+          if (clk) clk.recv(h, ms); if (String(meta().get(k, "") || "") < h) meta().set(k, h);
+        } });
       e2eH.set(wsId, { h, memberId: s.memberId }); return h;
     }
     /** Before joining an e2e space: this device's public keys; for a link invite, the space key opened from the link (k_inv)

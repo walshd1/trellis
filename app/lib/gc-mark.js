@@ -26,7 +26,7 @@
  * low[n], and js/peer-sync.js then takes a snapshot first, keeping its own copy only of the records it changed since the
  * peer last had its batches (the residual: removals it never saw, of items in those records, can come back).
  *
- *   TrellisGcMark.coverage({nodes: Map(node → kid), own, ownHw, vector, hwAt, haves: Map(kid → have)}) → {node: ms}
+ *   TrellisGcMark.coverage({nodes: Map(node → kid), own, ownHw, vector, hwAt, haves: Map(kid → have), now?}) → {node: ms}
  *   TrellisGcMark.watermark({members: [{kid, status, nodes, addedAt}], me, myLow, myLegacyAt, peers: Map(kid → {have, seen}),
  *     now, staleMs}) → {below: Map(node → ms), counted: [kid], stale: [kid], why: "" | "legacy" | "unknown"}
  *   TrellisGcMark.stale(peerGc, myLow) → bool;  raise(prev, next) → the per-node maximum;  toObj(map) / fromObj(obj);
@@ -51,7 +51,10 @@ const TrellisGcMark = (() => {
   function coverage(o) {
     const vec = plain(o.vector) ? o.vector : {}, hwAt = plain(o.hwAt) ? o.hwAt : {};
     /** @type {Map<string, number>} */ const out = new Map();
-    /** @param {string} n @param {any} v */ const up = (n, v) => { if (ms(v) !== null && !(/** @type {number} */ (out.get(n)) >= v)) out.set(n, v); };
+    // red team R16-06: a coverage claim is never taken past this device's own clock (o.now): a node whose clock ran fast
+    // and was set back stamps its next removal below what it stated (receivers also clamp such stamps to their now)
+    const cap = Number.isSafeInteger(o.now) ? o.now : Infinity;
+    /** @param {string} n @param {any} v */ const up = (n, v) => { if (ms(v) !== null) v = Math.min(v, cap); if (ms(v) !== null && !(/** @type {number} */ (out.get(n)) >= v)) out.set(n, v); };
     for (const [n, kid] of o.nodes) {
       if (n === o.own) { up(n, o.ownHw); continue; }
       const at = Number(own(vec, n) ? vec[n] : 0) || 0;

@@ -147,7 +147,7 @@ const TrellisSyncMerge = (() => {
     // R5-01: no tombstone for an item the record's value holds (current clocks only, see above)
     const cur = !!(coll && rec && t && t["@"] === timeOf(rec.updatedAt));
     const r = cur ? CF.reconcile(coll, rec, t) : t;
-    return cur && gc ? gcClk(r, gc) : r;
+    return cur && gc ? gcClk(r, gc, coll + "\0" + rec.id) : r;
   }
   /* Step P5 (CONTRACT.md "Tombstone watermark"): gc = {below: Map(node → ms)} drops an item / block tombstone whose removal
      (node n, time t) has t < below(n) − SKEW_MS: every device counted applied it. Current clocks only. */
@@ -158,10 +158,22 @@ const TrellisSyncMerge = (() => {
     const w = gc.below.get(del.slice(13));
     return typeof w === "number" && parseInt(del.slice(0, 9), 36) < w - SKEW_MS;
   }
-  function gcClk(c, gc) {
+  /** gc.only (red team R16-06): "coll|id|key|value" (NUL-separated) of the tombstones the other side of a merge holds too;
+      a tombstone the merge delivers (new to this device) is never collected in the merge that brings it.
+      @param {any} c @param {any} gc @param {string} [tag] */
+  function gcClk(c, gc, tag) {
     if (!c || typeof c !== "object" || !gc || !(gc.below instanceof Map) || !gc.below.size) return c; let o = null;
-    for (const k of Object.keys(c)) if (gcTomb(k, c[k], gc)) { o = o || Object.assign({}, c); delete o[k]; }
+    for (const k of Object.keys(c)) if (gcTomb(k, c[k], gc) && !(gc.only && !gc.only.has(tag + "\0" + k + "\0" + c[k]))) { o = o || Object.assign({}, c); delete o[k]; }
     return o || c;
+  }
+  /** The item and block tombstones a snapshot's records hold, as gc.only keys. @param {any} s */
+  function tombsOf(s) {
+    const out = new Set();
+    for (const col of ["tasks", "projects", "pages"]) {
+      const c = s && s[col]; if (!c || typeof c !== "object") continue;
+      for (const id of Object.keys(c)) { const k = c[id] && c[id]._clk; if (!k || typeof k !== "object") continue; for (const f of Object.keys(k)) { const v = k[f]; if (typeof v === "string" && v[0] === "~" && /[.#]/.test(f)) out.add(col + "\0" + c[id].id + "\0" + f + "\0" + v); } }
+    }
+    return out;
   }
   function gcRecord(rec, gc) {
     const c = clkOf(rec); if (!c || !gc) return rec;
@@ -560,7 +572,9 @@ const TrellisSyncMerge = (() => {
     const now = opts.now || Date.now(); const since = opts.since;
     pruneDeep(a); pruneDeep(b); // R4-01: before anything below recurses into the data
     dropProtoKeys(a); dropProtoKeys(b);
-    a = clampFuture(a, now, opts.gc); b = clampFuture(b, now, opts.gc); // no time more than SKEW_MS ahead wins (see clampFuture); opts.gc: step P5 (gcClk)
+    // no time more than SKEW_MS ahead wins (see clampFuture); opts.gc: step P5 (gcClk), b's own tombstones kept (R16-06)
+    const gb = opts.gc && opts.gc.below instanceof Map && opts.gc.below.size ? { below: opts.gc.below, only: tombsOf(a) } : opts.gc;
+    a = clampFuture(a, now, opts.gc); b = clampFuture(b, now, gb);
     a = Object.assign({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, a || {});
     b = Object.assign({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, b || {});
     const out = { format: FORMAT, version: VERSION, deviceId: a.deviceId || b.deviceId, deviceName: a.deviceName || "", savedAt: Math.max(num(a.savedAt), num(b.savedAt)),

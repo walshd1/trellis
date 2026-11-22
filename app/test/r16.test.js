@@ -89,6 +89,92 @@ T("R16-01 a former owner (genesis key) and a hostile server cannot restate a spa
   } finally { await srv.close(); }
 });
 
+/* ---------- R16-06 ---------- */
+const CC = require("./crdt-converge.test.js");
+const PW = require("./fixtures/p2p-world.js");
+const SM = require("../lib/sync-merge.js");
+const GM = require("../lib/gc-mark.js");
+const realNow = Date.now;
+const atW = (W, fn) => { Date.now = () => W.T; return Promise.resolve().then(fn).finally(() => { Date.now = realNow; }); };
+const tombs = rec => Object.entries((rec && rec._clk) || {}).filter(([k, v]) => /[.#]/.test(k) && typeof v === "string" && v[0] === "~");
+function makeRec(A, id, steps) { A.run(() => { A.Store.put("tasks", { id, createdAt: A.now(), title: "t-" + id, steps: steps.map(s => ({ id: s, text: s, done: false })) }); }); }
+const stepIds = (D, id) => ((D.Store.get("tasks", id) || {}).steps || []).map(s => s.id);
+function removeStep(D, id, sid) { D.run(() => { const r = JSON.parse(JSON.stringify(D.Store.get("tasks", id))); r.steps = r.steps.filter(s => s.id !== sid); D.Store.put("tasks", r); }); }
+function setTitle(D, id, t) { D.run(() => { const r = JSON.parse(JSON.stringify(D.Store.get("tasks", id))); r.title = t; D.Store.put("tasks", r); }); }
+/** A's clock: fast by `fast` while it syncs idle, then set to `after`; A removes s1 while C (unaware) renames r1. → removal held everywhere? */
+async function clockCase(seed, fast, after) {
+  const W = CC.World(seed, ["new", "new", "new"]);
+  const [A, B, C] = await PW.setup(W, W.devices, { gc: () => true, staleDays: 2000 });
+  [A, B, C].forEach(D => { D.skew = 0; });
+  let out = null;
+  await atW(W, async () => {
+    makeRec(B, "r1", ["s1", "s2"]);
+    for (let i = 0; i < 2; i++) { await PW.session(W, A, B, {}); await PW.session(W, A, C, {}); await PW.session(W, B, C, {}); }
+    W.T += 3600000; A.skew = fast;
+    for (let i = 0; i < 2; i++) { W.T += 60000; await PW.session(W, A, B, {}); await PW.session(W, A, C, {}); await PW.session(W, B, C, {}); }
+    W.T += 60000; A.skew = after; removeStep(A, "r1", "s1"); await A.ps.produce(); A.skew = 0; // (a device far behind the others makes sessions ping-pong: not this case)
+    W.T += 1000; setTitle(C, "r1", "C's rename"); await C.ps.produce();
+    W.T += 60000; await PW.session(W, A, B, {});
+    const onB = tombs(B.Store.get("tasks", "r1")).length;
+    W.T += 1000; await PW.session(W, C, B, {});
+    for (let i = 0; i < 3; i++) { W.T += 60000; await PW.session(W, A, B, {}); await PW.session(W, A, C, {}); await PW.session(W, B, C, {}); }
+    out = { onB, held: [A, B, C].every(D => !stepIds(D, "r1").includes("s1") && D.Store.get("tasks", "r1").title === "C's rename") };
+  });
+  return out;
+}
+T("R16-06a a clock 2 h fast while idle, then corrected: the next removal is not collected on arrival (coverage claims are capped at the receiver's clock) and does not come back", async () => {
+  const r = await clockCase(36000, 2 * 3600000, 0);
+  assert.ok(r.onB >= 1, "B keeps the tombstone it was just given"); assert.ok(r.held, "the removal holds on every device");
+});
+T("R16-06b a clock set back 2 h after stating its coverage: the HLC floor stamps the next removal past what it stated, so it does not come back", async () => {
+  const r = await clockCase(36001, 0, -2 * 3600000);
+  assert.ok(r.held, "the removal holds on every device");
+});
+T("R16-06c units: coverage capped at now; lib/hlc.js floor past MAX_SKEW (up to a day); a tombstone a merge delivers is not collected in that merge", async () => {
+  const cov = GM.coverage({ nodes: new Map([["nb", "kb"]]), own: "na", ownHw: 0, vector: { nb: 3 }, hwAt: { nb: { seq: 3, hw: 5000 } }, haves: new Map(), now: 4000 });
+  assert.deepStrictEqual(cov, { nb: 4000 });
+  const now = 1e12; const fl = H.encode(now + 2 * 3600000, 0, "na");
+  const c = H.create({ node: "na", now: () => now, floor: fl }); assert.ok(c.tick() > fl, "the floor holds past MAX_SKEW");
+  const c2 = H.create({ node: "na", now: () => now, floor: H.encode(now + 3 * 864e5, 0, "na") }); assert.ok(H.decode(c2.tick()).ms === now, "a floor further than a day is ignored");
+  const W = CC.World(5, ["new"]); const A = W.devices[0];
+  A.run(() => A.Store.put("tasks", { id: "r1", createdAt: A.now(), title: "t", steps: [{ id: "s1", text: "s1", done: false }, { id: "s2", text: "s2", done: false }] }));
+  const live = JSON.parse(JSON.stringify(A.Store.get("tasks", "r1"))); W.T += 5000; removeStep(A, "r1", "s1");
+  const rec = JSON.parse(JSON.stringify(A.Store.get("tasks", "r1"))); const t = GM.hlcMs(rec._clk["steps.s1"].slice(1));
+  const gc = { below: new Map([[A.crdt.node, t + 3600000]]) }; const nowM = t + 3600000;
+  const a = { format: "trellis-sync", version: 1, tasks: { r1: live } }, b = { format: "trellis-sync", version: 1, tasks: { r1: rec } };
+  assert.ok(SM.mergeSnapshots(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), { now: nowM }).snapshot.tasks.r1._clk["steps.s1"], "without gc the merge keeps it");
+  const m = SM.mergeSnapshots(a, b, { now: nowM, gc }).snapshot;
+  assert.ok(m.tasks.r1._clk["steps.s1"], "the delivered tombstone stays");
+  const m2 = SM.mergeSnapshots(JSON.parse(JSON.stringify(b)), JSON.parse(JSON.stringify(b)), { now: nowM, gc }).snapshot;
+  assert.ok(!m2.tasks.r1._clk["steps.s1"], "one both sides hold is collected");
+});
+
+/* ---------- R16-05 ---------- */
+T("R16-05 one peer applied a removed device's batch past its cutoff: positions are clamped to the cutoff, so the watermark still moves and tombstones are collected", async () => {
+  const W = CC.World(35000, ["new", "new", "new"]);
+  const [A, B, M] = await PW.setup(W, W.devices, { gc: () => true, staleDays: 2000 });
+  await atW(W, async () => {
+    makeRec(A, "r1", ["s1", "s2"]); makeRec(M, "m1", ["x"]);
+    for (let i = 0; i < 2; i++) { await PW.session(W, A, B, {}); await PW.session(W, A, M, {}); await PW.session(W, B, M, {}); }
+    W.T += 1000; setTitle(M, "m1", "late"); await PW.session(W, M, B, {});
+    const cut = Number(A.ring.channel(PW.CH).state().bseen[M.crdt.node]) || 0;
+    const rmO = await R.signOp({ ch: PW.CH, parents: A.roster.heads(), at: H.encode(1700000000000 + 100, 0, "adm"), op: { type: "remove", kid: M.id.kid, cutoff: { [M.crdt.node]: cut } } }, PW.admin().signer);
+    await A.roster.add([rmO]); A.ps.rosterChanged();
+    W.T += 1000; await PW.session(W, A, B, {});
+    assert.ok(B.ps.status().vector[M.crdt.node] > A.ps.status().vector[M.crdt.node], "B stands past the cutoff on M's node");
+    W.T += 600000; removeStep(A, "r1", "s1");
+    for (let i = 0; i < 40; i++) { W.T += 3 * 3600000; await PW.session(W, A, B, {}); }
+    const g = A.ps.status().gc;
+    assert.notStrictEqual(g.why, "removed_lag"); assert.ok(Object.keys(g.below).length > 0, "a watermark");
+    assert.strictEqual(tombs(A.Store.get("tasks", "r1")).length, 0, "the tombstone was collected");
+  });
+  // the unit: positions past the cutoff count as the cutoff; one below it still holds W back
+  const base = { me: "ka", myNode: "na", myVector: { nm: 3 }, myHist: [[0, { na: 1, nb: 1 }]], now: 10, peers: new Map([["kb", { seen: 10, have: { node: "nb", vector: { nm: 4 } }, hist: [[0, { na: 1, nb: 1 }]] }]]) };
+  const mem = cutV => [{ kid: "ka", status: "active", nodes: ["na"] }, { kid: "kb", status: "active", nodes: ["nb"] }, { kid: "km", status: "removed", nodes: ["nm"], cut: { nm: cutV } }];
+  assert.strictEqual(GM.watermark(Object.assign({ members: mem(3) }, base)).why, "");
+  assert.strictEqual(GM.watermark(Object.assign({ members: mem(4) }, base)).why, "removed_lag");
+});
+
 (async () => {
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }

@@ -38,7 +38,7 @@
  *
  *   TrellisPeerSync.create({ch, gid, store, oplog, meta, node, identity {kid, signPub, dhPub, sign}, ring (Keyring),
  *     key(epoch) → CryptoKey, roster (lib/roster.js instance), buildSnapshot() → snapshot, mergeSnapshot(snap),
- *     applyRemote(ops), settings(), skip(), now?, keep?, onApplied?(keys), onRoster?(addedIds), onSig?(msg, fromKid), batches?, crypto?, staleDays?})
+ *     applyRemote(ops), settings(), skip(), now?, keep?, onApplied?(keys), onRoster?(addedIds), onSig?(msg, fromKid), batches?, crypto?, staleDays?, clock?})
  *     → {produce(), connect(end, {role, mode, psk?, sasLimiter?, hooks?}) → conn, markFull(keys), cursor(), status(),
  *        digest(), compactStore(), rosterState(), batches}
  *   opts.hooks (tests only): order(list) → the batches to send (shuffle, duplicate, forge), withhold(node), noSnap, haves(list) (the HAVEs forwarded),
@@ -151,11 +151,22 @@ const TrellisPeerSync = (() => {
         Object.entries(settings).forEach(([k, p]) => { st.set[k] = D.settingsSig(p); });
         noteMine(out.seq, take);
       }
-      if (drained) st.hw = Math.max(Number(st.hw) || 0, hw0);
+      if (drained) { st.hw = Math.max(Number(st.hw) || 0, hw0); floor(st.hw); }
       st.full = [...full]; st.sealed = Math.max(st.sealed, opTo); save();
       await compactLog();
       return out;
     }
+    /** Red team R16-06: this device's clock never stamps below a coverage it stated (hw), even once its wall clock is set
+        back: the HLC clock (env.clock, else the page's js/crdt.js one) is raised to it, and device meta "hlcFloor" keeps it
+        for the next start (lib/hlc.js create floor). */
+    function floor(hw) {
+      if (!Number.isSafeInteger(hw) || hw <= 0) return;
+      const clk = env.clock || (typeof TrellisCrdt === "object" && TrellisCrdt ? TrellisCrdt.clock : null);
+      const h = hw.toString(36).padStart(9, "0") + "0000" + node;
+      if (clk && isFn(clk.recv)) clk.recv(h, hw);
+      if (String(env.meta.get("hlcFloor", "") || "") < h) env.meta.set("hlcFloor", h);
+    }
+    floor(Number(st.hw));
     /** Step P5: the records each of this device's batches carried, until every peer holds it (a device back from being stale
         keeps its own copy of these when it takes a snapshot); past MAX_MINE keys it stops keeping them (mineLost: then it
         keeps its own copy of everything, merging, as before P5). */
@@ -192,7 +203,7 @@ const TrellisPeerSync = (() => {
       const R = await roster(); st = load();
       const nodes = new Map(); for (const [kid, m] of R.members) if (m.status === "active") m.nodes.forEach(n => nodes.set(n, kid));
       const haves = new Map(); peerMap().forEach((p, k) => { if (p.have) haves.set(k, p.have); });
-      const low = GM.raise(st.low, GM.coverage({ nodes, own: node, ownHw: st.hw, vector: st.vector, hwAt: st.hwAt, haves }));
+      const low = GM.raise(st.low, GM.coverage({ nodes, own: node, ownHw: st.hw, vector: st.vector, hwAt: st.hwAt, haves, now: now() }));
       const hist = GM.record(st.hist, vec(node), low);
       if (J(low) !== J(st.low) || J(hist) !== J(st.hist)) { st.low = low; st.hist = hist; save(); }
       const w = GM.watermark({ members: members(R), me: me.kid, myNode: node, myVector: st.vector, myHist: hist, myLegacyAt: legacyAt(), peers: peerMap(), now: now(), staleMs });
