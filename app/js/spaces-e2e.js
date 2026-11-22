@@ -159,7 +159,7 @@ const TrellisSpacesE2E = (() => {
     catch (e) {
       // the server's copy was sealed by someone who may no longer write it (removed, demoted): an admin's device (o.reseal)
       // seals this device's own copy in its place, sight unseen (members' batches carry what they wrote since)
-      if (!(e && e.code === "snap_signer" && o.reseal && !ro)) throw e;
+      if (!(e && (e.code === "snap_signer" || e.code === "old_epoch") && o.reseal && !ro)) throw e;
       const pull = async () => { const g = await o.client.pull(); return { snapshot: null, etag: g && g.etag }; };
       r = await TS.runEncSnapshot({ client: { pull, push: o.client.push }, local: o.local, vector: x.vector, claim: x.claim, force: true, node: x.node, key: x.key, codec: o.codec });
     }
@@ -181,6 +181,15 @@ const TrellisSpacesE2E = (() => {
     const derived = new Map(); // "live|e" / "cmt|e" → CryptoKey
     let roster = null, rosterAt = 0, me = null; // me: {kid, signPub, dhPub}
     const T = { liveCtr: 0, liveSeen: new Map() };
+    /* Red team R13-10: stale-epoch warnings, kept in this space's device meta "flags" {stale: [{kid, node, seq, epoch, at}],
+       newer: epoch}: stale = batches a member sealed under an epoch replaced by a rotation its roster had not seen (shown
+       as a warning; refused once the rotation is older than the grace period here); newer = an epoch others' signed
+       batches use that this device's roster lacks (it stops sealing: it may be shown an old roster). */
+    const GRACE = env.graceMs || 48 * 3600000;
+    const flags = () => { const f = M("flags", null); return plain(f) ? f : { stale: [], newer: 0 }; };
+    const setFlags = patch => MS("flags", Object.assign({ stale: [], newer: 0 }, flags(), patch));
+    /** The lowest epoch a batch may be sealed under: the newest epoch this device has known for longer than GRACE. */
+    const minEpoch = () => { const es = M("epochSeen", {}) || {}; let m = 0; for (const e of Object.keys(es)) if (now() - Number(es[e]) > GRACE && Number(e) > m) m = Number(e); return m; };
 
     const ident = async () => me || (me = await ID.get());
     const signer = async () => (isFn(ID.signer) ? ID.signer() : { kid: (await ident()).kid, sign: b => ID.sign(b) });
@@ -206,6 +215,12 @@ const TrellisSpacesE2E = (() => {
       const s = await ro.build();
       if (s.genesis !== gid || s.ignored.has(gid)) throw ERR("roster_genesis", "The server sent a member list that does not start where this space started: it was not used.");
       roster = s; rosterAt = now(); env.rosterOps = ro;
+      // R13-10: when this device first saw each epoch (the grace period of a rotation runs from there), and a newer epoch
+      // seen in others' batches is cleared once the roster has it
+      const es = Object.assign({}, M("epochSeen", {}) || {}); let esCh = false;
+      for (let e = 2; e <= s.epoch; e++) if (!own(es, e)) { es[e] = now(); esCh = true; }
+      if (esCh) MS("epochSeen", es);
+      const fl = flags(); if (fl.newer && fl.newer <= s.epoch) setFlags({ newer: 0 });
       const mine = await ident();
       // wraps: only those the signed roster holds for this kid (a server-made wrap is never opened)
       let k = null; try { k = await env.api("GET", "/v1/spaces/" + encodeURIComponent(spaceId) + "/keys/mine"); } catch (e) { if (e && e.status !== 404) throw e; }
@@ -305,7 +320,9 @@ const TrellisSpacesE2E = (() => {
       // a removal after the last rotation (the order): rotate
       const s2 = roster; let lastRm = -1, lastRot = -1;
       s2.order.forEach((id, i) => { if (!s2.applied.has(id)) return; const op = env.rosterOps && env.rosterOps.ops().find(o => o.id === id); if (!op) return; if (op.op.type === "remove") lastRm = i; if (op.op.type === "rotate") lastRot = i; });
-      if (lastRm > lastRot) { try { await rotate(); done.push({ rotate: roster.epoch }); } catch (e) { done.push({ fail: "rotate", code: e && e.code }); } }
+      // an active member without a wrap of the current epoch (let in concurrently with the rotation, R13-01): rotate too
+      const unwrapped = [...s2.members.values()].some(m => m.status === "active" && m.dhPub && !s2.wrapFor(m.kid, s2.epoch));
+      if (lastRm > lastRot || unwrapped) { try { await rotate(); done.push({ rotate: roster.epoch }); } catch (e) { done.push({ fail: "rotate", code: e && e.code }); } }
       return done;
     }
     /** A link invite's key wrap for the current epoch, with its role sealed in; this device keeps its record (o: {role,
@@ -335,8 +352,15 @@ const TrellisSpacesE2E = (() => {
     function codec(opts = {}) {
       const ro = !!opts.readOnly;
       const c = {
-        on: true, readOnly: ro, lastMeta: null, skipped: [], chainClaims: true,
-        async sealBatch(text, m) { if (ro) throw ERR("read_only", "Your role in this space does not write."); await refresh(); return chan.seal(text, { node: env.node, vector: m.vector || {} }, await signer()); },
+        on: true, readOnly: ro, lastMeta: null, skipped: [], stale: [], chainClaims: true,
+        async sealBatch(text, m) {
+          if (ro) throw ERR("read_only", "Your role in this space does not write.");
+          const s = await refresh();
+          // R13-10: a newer epoch in others' signed batches that this roster lacks: this device may be shown an old roster
+          // (one without a removal), so it seals nothing a removed member could read
+          if (flags().newer > s.epoch) throw ERR("stale_roster", "Other members' devices use a newer space key that this device was not given, so it stopped writing to the space: the server may be showing it an old member list.", { epoch: flags().newer });
+          return chan.seal(text, { node: env.node, vector: m.vector || {}, rh: heads().slice(0, 16), re: s.epoch }, await signer());
+        },
         pendingBatch: () => (ro ? null : chan.pending()),
         batchAccepted: b => chan.accepted(b),
         /* A batch of a removed member past its cutoff, or of a member who may not (or no longer) edit, is skipped: its
@@ -346,10 +370,27 @@ const TrellisSpacesE2E = (() => {
           const s = await refresh();
           const skip = code => { c.skipped.push({ code, kid: b && b.kid, node: b && b.node, seq: b && b.seq }); if (c.skipped.length > 100) c.skipped.shift(); return { text: JSON.stringify({ recs: [] }), meta: { vector: {} }, skipped: code }; };
           let o;
-          try { o = await chan.open(b, Object.assign({ roster: s, expect, upTo }, x && x.chain ? { chain: x.chain } : {})); }
-          catch (e) { if (e && e.code === "cutoff") return skip("cutoff"); throw e; }
+          const me0 = minEpoch();
+          try { o = await chan.open(b, Object.assign({ roster: s, expect, upTo }, x && x.chain ? { chain: x.chain } : {}, me0 > 1 ? { minEpoch: me0 } : {})); }
+          catch (e) {
+            if (e && e.code === "cutoff") return skip("cutoff");
+            if (e && e.code === "old_epoch") return skip("old_epoch"); // R13-10: past the grace period of the rotation that replaced it
+            // R13-10: a member's signed batch under an epoch this roster does not have yet: remember it (no more sealing)
+            if (e && e.code === "needs_key" && Number(e.epoch) > s.epoch && Number(e.epoch) > (flags().newer || 0)) setFlags({ newer: Number(e.epoch) });
+            throw e;
+          }
           if (o.dup) return o;
           if (!roleOk(s.member(b.kid), EDIT)) return skip("not_editor");
+          // R13-10: sealed under an epoch a rotation replaced: refused when the writer's sealed roster heads show it knew of
+          // that rotation (an honest device seals under the newest key it holds); else its roster was stale or forked:
+          // taken, with a warning (within the grace period; past it, minEpoch above refuses it)
+          if (b.epoch < s.epoch) {
+            const rot = s.epochOps.get(b.epoch + 1);
+            if (rot && Array.isArray(o.meta.rh) && o.meta.rh.some(h => typeof h === "string" && s.isAncestor(rot, h))) return skip("old_epoch");
+            const f = flags(); const st0 = (Array.isArray(f.stale) ? f.stale : []).slice(-19);
+            st0.push({ kid: b.kid, node: b.node, seq: b.seq, epoch: b.epoch, at: now() }); setFlags({ stale: st0 });
+            c.stale.push({ kid: b.kid, node: b.node, seq: b.seq, epoch: b.epoch });
+          }
           return o;
         },
         commitBatch: b => chan.commit(b),
@@ -365,7 +406,7 @@ const TrellisSpacesE2E = (() => {
           // passed on), and the relay compacts only up to it
           const vector = Object.assign({}, (meta && meta.vector) || {}); const ivs = {}; const cs = chan.state();
           for (const n of Object.keys(vector)) if (own(cs.bseen, n) && Number(cs.bseen[n]) === Number(vector[n]) && own(cs.bseenIv, n) && cs.bseenIv[n]) ivs[n] = cs.bseenIv[n];
-          const e = await encryptSnap4(text, k, { ch, epoch: ep }, Object.assign({ ctr, vector, ivs }, meta && meta.partial ? { partial: true } : {}, meta && typeof meta.deviceId === "string" ? { deviceId: meta.deviceId } : {}), await signer());
+          const e = await encryptSnap4(text, k, { ch, epoch: ep }, Object.assign({ ctr, vector, ivs, rh: heads().slice(0, 16), re: epochNow() }, meta && meta.partial ? { partial: true } : {}, meta && typeof meta.deviceId === "string" ? { deviceId: meta.deviceId } : {}), await signer());
           MS("snapSeen", Object.assign({}, seen, { [mine.kid]: [ctr, e.iv] }));
           return JSON.stringify(e);
         },
@@ -375,11 +416,22 @@ const TrellisSpacesE2E = (() => {
           if (e.v !== 4 || e.kind !== "snap" || e.ch !== ch) throw ERR("bad_file", "The space's copy on the server is not a sealed snapshot of this space.");
           const s = await refresh(); const mem = s.member(e.kid);
           if (!mem || mem.status !== "active" || !roleOk(mem, EDIT)) throw ERR("snap_signer", "The space's copy on the server was written by someone who may not (or no longer) write it: it was not used.", { kid: e.kid });
-          const raw = raws.get(e.epoch); if (!raw) throw ERR("needs_key", "This device doesn't hold the space key for the server's copy.", { epoch: e.epoch });
+          const raw = raws.get(e.epoch);
+          if (!raw) {
+            // R13-10: a member's signed snapshot under an epoch this roster does not have: remember it (no more sealing)
+            if (e.epoch > s.epoch && e.epoch > (flags().newer || 0) && !shapeSnap4(e, TS.maxSyncBytes()) && (await TS.verifySig(mem.signPub, await sigInS4(e), e.sig))) setFlags({ newer: e.epoch });
+            throw ERR("needs_key", "This device doesn't hold the space key for the server's copy.", { epoch: e.epoch });
+          }
           const k = await subtle().importKey("raw", raw, { name: "AES-GCM" }, false, ["decrypt"]);
           const o = await decryptSnap4(TS, e, k, mem.signPub);
           const seen = Object.assign({}, M("snapSeen", {}) || {}); const ctr = Number(o.meta.ctr) || 0; const prev = own(seen, e.kid) ? seen[e.kid] : null;
           if (prev && (ctr < prev[0] || (ctr === prev[0] && prev[1] !== e.iv))) throw ERR("rollback", "The space's copy on the server is older than one this device has seen: it may have been rolled back, so it was not used.");
+          // R13-10: a snapshot under an epoch a rotation replaced, by a writer whose sealed roster had seen that rotation, or
+          // older than the grace period allows: refused (an admin's device seals its own copy in its place)
+          if (e.epoch < s.epoch) {
+            const rot = s.epochOps.get(e.epoch + 1);
+            if ((rot && Array.isArray(o.meta.rh) && o.meta.rh.some(h => typeof h === "string" && s.isAncestor(rot, h))) || e.epoch < minEpoch()) throw ERR("old_epoch", "The space's copy on the server was sealed under a key the space no longer uses: it was not used.", { epoch: e.epoch });
+          }
           seen[e.kid] = [ctr, e.iv]; MS("snapSeen", seen);
           // red team R13-05: the writer vouches only for its own nodes; another member's position is a claim, a chain point
           // {seq, iv} (without an IV it is dropped): js/sync-delta.js fetches from it only while the relay holds that far,
@@ -489,7 +541,7 @@ const TrellisSpacesE2E = (() => {
     return {
       spaceId, ch, refresh, genesis, add, setRole, transfer, remove, rotate, maintain, linkWrap, linkMade, invites, autoAdded: () => (M("autoAdded", []) || []).slice(), takeInvite, codec,
       sealComment, postComment, openComment, applyComment, pullComments, sealLive, openLive,
-      roster: () => roster, epoch: () => epochNow(), hasKey: ep => raws.has(ep == null ? epochNow() : ep), channel: chan, me: ident,
+      roster: () => roster, epoch: () => epochNow(), flags: () => Object.assign({}, flags()), clearStale: () => setFlags({ stale: [] }), hasKey: ep => raws.has(ep == null ? epochNow() : ep), channel: chan, me: ident,
       test: T,
     };
   }
@@ -527,11 +579,13 @@ const TrellisSpacesE2E = (() => {
       }
       return out;
     }
+    /** R13-10: the space's stale-epoch warnings for its record (js/spaces-ui.js shows them). */
+    const warnOf = (h, st) => { const f = h.flags(); return { e2eStale: Array.isArray(f.stale) && f.stale.length ? f.stale.length : undefined, e2eNewer: st && f.newer > st.epoch ? f.newer : undefined }; };
     /** Read the roster and keys; → true when this device may not write yet (its role, or its key not in the roster). */
     async function e2ePrepare(wsId) {
       const h = await e2eOf(wsId); const st = await h.refresh(true); const me = await h.me();
       const role = st.role(me.kid);
-      patchSpace(wsId, { e2eWaiting: !role || !h.hasKey() ? true : undefined, fp: me.kid });
+      patchSpace(wsId, Object.assign({ e2eWaiting: !role || !h.hasKey() ? true : undefined, fp: me.kid }, warnOf(h, st)));
       return rank(roleOf(wsId)) < RANK.editor || !(role === "owner" || role === "admin" || role === "editor") || !h.hasKey();
     }
     /** The sealed snapshot exchange of an e2e space (js/sync-delta.js env.encSnapshot): this space's records only. */
@@ -553,6 +607,8 @@ const TrellisSpacesE2E = (() => {
         writes the result, so it travels in its next batch; a reader's device takes it as it is). */
     async function e2eAfter(wsId) {
       const h = await e2eOf(wsId); if (!h) return;
+      const wn = warnOf(h, h.roster()); patchSpace(wsId, wn); // R13-10: stale-epoch warnings, shown on the space's screen (and once as a toast)
+      if (wn.e2eStale) toastOnce(SP("e2eStaleWarn", "A member's device wrote under the space's previous key without having seen the latest change to the member list: someone removed may be able to read what it wrote. If this keeps happening, the server may be showing that member an old member list."));
       const kidMap = kid => { const m = ((get(wsId) || {}).members || []).find(x => x.kid === kid); return m ? m.id : null; };
       const list = await h.pullComments(kidMap);
       const me = await h.me(); const r = h.roster(); const ed = !!r && ["owner", "admin", "editor"].includes(r.role(me.kid)) && canEdit(wsId);

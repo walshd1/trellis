@@ -84,7 +84,11 @@
     const me = s.memberId; const role = s.status === "active" ? s.role : null; const admin = X.rank(role) >= X.RANK.admin;
     let h = `<h2>${esc(s.name || s.spaceId)}</h2><p class="muted">${esc(X.hostLabel(s.host))} · ${esc(role ? SP("yourRole", "Your role: {role}", { role: roleName(role) }) : SP("st." + s.status, s.status))}</p>`;
     if (s.status === "pending") h += `<p class="spu-msg" role="status">${esc(SP("waiting", "Waiting for an admin to let you in. This device checks every few seconds."))}</p>`;
-    if (s.e2e) { h += e2eNote(s.host); if (s.fp) h += `<p class="muted" data-spu-fp>${esc(SP("myFp", "Your device's fingerprint: {fp}", { fp: fpText(s.fp) }))}</p>`; if (s.e2eWaiting && s.status === "active") h += `<p class="spu-msg" role="status">${esc(SP("e2eWait", "Waiting for an admin's device to give this device the space key."))}</p>`; }
+    if (s.e2e) { h += e2eNote(s.host); if (s.fp) h += `<p class="muted" data-spu-fp>${esc(SP("myFp", "Your device's fingerprint: {fp}", { fp: fpText(s.fp) }))}</p>`; if (s.e2eWaiting && s.status === "active") h += `<p class="spu-msg" role="status">${esc(SP("e2eWait", "Waiting for an admin's device to give this device the space key."))}</p>`;
+      // red team R13-10: a roster fork or a stale epoch is visible here
+      if (s.e2eNewer) h += `<p class="spu-warn" role="alert" data-spu-newer>${ic("lock")}<span>${esc(SP("e2eNewerWarn", "Other members' devices use a newer space key that this device was not given, so it stopped writing to the space. The server may be showing this device an old member list."))}</span></p>`;
+      if (s.e2eStale) h += `<p class="spu-warn" role="alert" data-spu-stale>${ic("lock")}<span>${esc(SP("e2eStaleWarn", "A member's device wrote under the space's previous key without having seen the latest change to the member list: someone removed may be able to read what it wrote. If this keeps happening, the server may be showing that member an old member list."))}</span></p>`;
+    }
     if (s.status === "removed") h += `<p class="spu-msg" role="status">${esc(SP("removedNote", "You are no longer a member. What was synced stays on this device, read-only."))}</p><div class="row-btns">${btn("spu-forget", SP("forget", "Remove from this device"), `data-v="${esc(wsId)}"`)}</div>`;
     if (s.status === "unavailable") h += `<p class="spu-msg" role="status">${esc(SP("noSpaces", "This server does not offer shared spaces (any more)."))}</p>`;
     if (role && s.e2e) h += e2eMembersHTML(wsId, s, admin);

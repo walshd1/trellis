@@ -189,6 +189,50 @@ T("R13-05b P2P: a device's SNAP claiming another device's node far ahead never m
   } finally { Date.now = realNow; }
 });
 
+T("R13-10 stale epochs: a batch sealed under an epoch its writer knew was replaced is refused; one sealed on a stale roster is flagged, and refused past the grace period; a writer that sees a newer epoch stops sealing", async () => {
+  const srv = await server();
+  try {
+    const O = await makeSpace(srv); const A = await join(O, "Ann", "editor"); const B = await join(O, "Bo", "editor");
+    O.put("tasks", { id: "base", title: "base" }); await settle([O, A, B]);
+    const n0 = (await rosterOps(O)).length;
+    await O.e2e.remove((await B.ident.get()).kid);
+    // the hostile server shows A the roster as it was (no remove, no rotate) and none of O's epoch-2 batches
+    A.apiHook = (m, p, json) => { if (/\/roster$/.test(p) && m === "GET") json.ops = json.ops.slice(0, n0); if (/keys\/mine$/.test(p)) json.wraps = { 1: json.wraps[1] }; return json; };
+    A.hook = json => { json.batches = (json.batches || []).filter(b => b.epoch === 1); return json; };
+    A.put("tasks", { id: "a-new", title: "A's plan written after Bo left" }); await A.sync();
+    // the owner takes it (within the grace period: A's roster was stale, not lying), with a warning
+    await O.sync();
+    assert.ok(O.Store.get("tasks", "a-new"), "taken within the grace period");
+    assert.strictEqual(O.e2e.flags().stale.length, 1, "flagged: " + JSON.stringify(O.e2e.flags()));
+    assert.strictEqual(O.e2e.flags().stale[0].epoch, 1);
+    // past the grace period (the rotation is 49 h old here), the same is refused
+    O.em.epochSeen = { 2: Date.now() - 49 * 3600000 };
+    A.put("tasks", { id: "a-late", title: "A writes on" }); await A.sync();
+    await O.sync();
+    assert.strictEqual(O.Store.get("tasks", "a-late"), undefined, "refused past the grace period");
+    assert.ok(O.codec.skipped.some(x => x.code === "old_epoch"), JSON.stringify(O.codec.skipped));
+    O.em.epochSeen = { 2: Date.now() };
+    // a writer whose sealed roster heads include the rotation, sealing under epoch 1 anyway: refused at once
+    A.apiHook = null; A.hook = null; await A.e2e.refresh(true);
+    const raw1 = await rawKey(A, await rosterOps(A), 1);
+    const ring = TS.Keyring({ ch: { ["space:" + O.spaceId]: A.e2e.channel.state() } }); const ac = ring.channel("space:" + O.spaceId); await ac.setKey(1, raw1); // A's own chain, the old key
+    const knew = await ac.seal(JSON.stringify({ recs: [{ coll: "tasks", id: "base", rec: Object.assign(clone(O.Store.get("tasks", "base")), { title: "sealed under the old key on purpose", updatedAt: Date.now() + 60000 }) }] }), { node: A.crdt.node, vector: {}, epoch: 1, rh: A.e2e.roster().order.slice(-1), re: 2 }, await A.ident.signer());
+    O.hook = json => { json.batches = [knew].concat(json.batches || []); return json; };
+    await O.engine().sync(); O.hook = null;
+    assert.strictEqual(O.Store.get("tasks", "base").title, "base", "refused");
+    assert.ok(O.codec.skipped.some(x => x.code === "old_epoch" && x.seq === knew.seq));
+    // a forked writer that sees a signed batch under an epoch it lacks stops sealing
+    O.m.deltaSnap = true; await O.sync(); // the owner seals the space's copy again (Bo wrote the last one)
+    const C = await join(O, "Cy", "editor"); await settle([O, C]);
+    const nc = (await rosterOps(O)).length; await O.e2e.rotate(); O.put("tasks", { id: "o3", title: "under epoch 3" }); await O.sync();
+    C.apiHook = (m, p, json) => { if (/\/roster$/.test(p) && m === "GET") json.ops = json.ops.slice(0, nc); if (/keys\/mine$/.test(p)) { const w = {}; Object.keys(json.wraps).filter(e => Number(e) < 3).forEach(e => { w[e] = json.wraps[e]; }); json.wraps = w; } return json; };
+    await C.sync().then(() => { throw new Error("no error"); }, e => { assert.strictEqual(e.code, "needs_key", "the epoch-3 batch does not open"); });
+    assert.strictEqual(C.e2e.flags().newer, 3);
+    C.put("tasks", { id: "c1", title: "C's secret" });
+    await W0.rejects(C.sync(), "stale_roster", "C stops sealing");
+  } finally { await srv.close(); }
+});
+
 (async () => {
   if (!has) { console.log("r13.test.js: no server/ checkout: skipped"); return; }
   const only = process.argv[2];

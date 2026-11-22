@@ -183,6 +183,9 @@ const TrellisSync = (() => {
     const iv = randBytes(12);
     const env = { format: ENC_FORMAT, v: 4, ch: hdr.ch, epoch: hdr.epoch, iv: toB64(iv), data: "", node: meta.node, seq: meta.seq, kid: signer.kid, sig: "" };
     const m = { node: meta.node, seq: meta.seq, prev: meta.prev || "", vector: meta.vector || {}, low: meta.low || null, at: Number.isFinite(meta.at) ? meta.at : Date.now() };
+    // red team R13-10 (E2E spaces): the writer's roster heads and epoch when it sealed, so a reader can tell a batch sealed
+    // under an epoch its writer knew was replaced from one sealed on a stale (or forked) roster
+    if (Array.isArray(meta.rh)) { m.rh = meta.rh.slice(0, 16); m.re = Number(meta.re) || 0; }
     env.data = toB64(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: aad4(env) }, key, new TextEncoder().encode(PT4 + JSON.stringify(m) + "\n" + text)));
     const s = await signer.sign(await sigInput4(env));
     env.sig = typeof s === "string" ? s : toB64(s);
@@ -422,14 +425,14 @@ const TrellisSync = (() => {
             if (ch) changed(); return h;
           },
           /** Seal and sign this device's next batch: seq = the last accepted + 1, prev = its IV; kept pending until accepted (a
-              caller resends pending() after a lost store or send, as with v3). m {node, vector, low?, at?, epoch? (default: the highest key held)}. */
+              caller resends pending() after a lost store or send, as with v3). m {node, vector, low?, at?, epoch? (default: the highest key held), rh?, re? (sealed: the writer's roster heads and epoch)}. */
           async seal(text, m, signer) {
             if (!m || typeof m.node !== "string" || !NODE_RE.test(m.node)) throw { code: "bad_file", message: "No node id for the sync batch." };
             if (!signer || !isFn(signer.sign) || !KID_RE.test(String(signer.kid))) throw { code: "no_identity", message: "No device key to sign the sync batch with." };
             const ep = m.epoch != null ? m.epoch : Math.max(0, ...h.epochs()); const key = keysOf().get(ep);
             if (!key) throw { code: "needs_key", ch: id, epoch: ep, message: "This device doesn't hold the key for that sync channel." };
             const s = st();
-            const env = await encryptBatch4(text, key, { ch: id, epoch: ep }, { node: m.node, seq: (Number(s.bseq) || 0) + 1, prev: s.bprev || "", vector: m.vector || {}, low: m.low, at: m.at }, signer);
+            const env = await encryptBatch4(text, key, { ch: id, epoch: ep }, Object.assign({ node: m.node, seq: (Number(s.bseq) || 0) + 1, prev: s.bprev || "", vector: m.vector || {}, low: m.low, at: m.at }, Array.isArray(m.rh) ? { rh: m.rh, re: m.re } : {}), signer);
             s.bpend = env; changed(); return env;
           },
           /** This device's batch was stored (P2P: in its own batch store, the device is its own relay): the next one follows it. */
