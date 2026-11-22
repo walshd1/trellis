@@ -919,7 +919,14 @@ Keyring state gains `ch` only once a channel is used.
   roster (`checkpoint_state`), and keeps every op that roster applied as applied; a device holding only the checkpoint
   checks its owner chain (each transfer signed by the owner before it, to a key the state holds; `checkpoint_signer`
   otherwise, also when added). `checkpointBody()` → `{parents, op}` for the owner to sign; once a checkpoint is in use an
-  op whose parents are all unknown is refused when added (`fenced`). Tests: app/test/r15.test.js R15-01a…c, R15-03a…c. State in Maps keyed by kid / node; JSON maps in ops (`cutoff`, `wraps`) are read through
+  op whose parents are all unknown is refused when added (`fenced`). Red team R16-02: an op past its signer's budget is
+  still taken when a manager's op (stored, or in the same `add()` with a good signature) names it as a parent, directly or
+  through ops so named (the budget never splits the stored sets: a removal naming the op one device refused applies there
+  too); `heads(max, notKid)` leaves out the ops of `notKid` (js/p2p-app.js signs a removal on heads without its target's
+  ops). R16-01: a space checkpoint whose causal past is held only in part (a dangling parent next to held history) is
+  refused (`checkpoint_past`), and one whose past is not held checks `prev` when that op is held (`checkpoint_prev`);
+  `state.rootChecked` is false when the root checkpoint was taken on its owner chain alone. Tests: app/test/r15.test.js
+  R15-01a…c, R15-03a…c; app/test/r16.test.js R16-01, R16-02. State in Maps keyed by kid / node; JSON maps in ops (`cutoff`, `wraps`) are read through
   validated own keys, so `__proto__` is refused and `constructor` is an ordinary node id. State API: `member(kid)`,
   `role(kid)`, `isActive(kid)`, `nodeOwner(node)`, `cutoffFor(node)` (null while the owner key is active), `wrapFor(kid,
   epoch?)`, `epoch`, `members`, `nodes`, `order`, `applied`, `ignored`, `orphans`, `digest()` (canonical text, equal on every
@@ -1028,25 +1035,44 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   keeps its tombstones and only compares with the watermark, `applyBatch(payload, {gc, view})`, so a copy that differs in
   collectable tombstones alone is not sent back), `env.legacyAt()`, `env.staleDays`; merges collect, `sweep()` collects in
   the records nothing touched (a remote apply: not logged, not republished); other devices' HAVEs are forwarded (`HAVES`,
-  verified with the named device's roster key, not taken with a `ch`, a counter above the last). A device left out of a
-  peer's watermark (`stale(peer.gc, low)`; when each side left the other out, the one that counted fewer devices, then the
-  larger kid) enters the stale state: it seals nothing, asks `SNAPW`, and before merging the snapshot takes the snapshot's
+  verified with the named device's roster key, a counter above the last; red team R16 (info): a P2P HAVE names its group's
+  channel, `ch = "p2p:<gid>"`, signed, and one with another `ch` is refused, `bad_have`; an older client's carries none). A device left out of a
+  peer's watermark (`stale(peer.gc, low)`) enters the stale state. Red team R16-03: a HAVE's `gc` is the highest watermark
+  its device ever collected under (`gcMax`, the active nodes'; `cnt` the devices it counted then); when two parts of a group
+  each collected without the other, a watermark that dominates the other's (within SKEW_MS) decides at once (the part taken
+  in comes back), else the first meeting decides by `cnt`, then the sum and the text of the two watermarks (the same on
+  every quiet device of a part, so every pair across the parts decides alike), then the larger kid; the side that stays
+  takes the other's watermark in, the side that comes back takes the producer's, and the rest of each part follows. In the
+  stale state a device it seals nothing, asks `SNAPW`, and before merging the snapshot takes the snapshot's
   copy of every record it did not change since the producer last had its batches (`mine`: the records of its own batches
   past the snapshot's sealed vector, at most 2,000 keys, `mineLost` past that; unsealed op-log entries; `full` when it
-  became stale), gone when the snapshot lacks it; not when the snapshot covers less of another node than it applied.
+  became stale), gone when the snapshot lacks it; R16-03: also the records its partners' batches past the snapshot's vector
+  carried (`seen {node: [[seq, keys]]}`, 2,000 keys, `seenFloor` where they are not known: then it merges, as before).
+  Red team R16-09: a device whose library is not empty when it first produces on the channel (it joined with a copy synced
+  another way) publishes nothing of it as it is (`join`): it asks `SNAPW`, takes the snapshot's copy of each record whose
+  every clock lies under the producer's signed `low`, and what it holds that the snapshot lacks goes out then.
+  Red team R16-05: a removed member's positions count as its cutoff (`watermark({members: [{…, cut}]})`), so one device
+  that applied a batch past the cutoff before the removal reached it no longer freezes collection (`removed_lag`).
+  Red team R16-06: coverage is never taken past the receiving device's own clock (`coverage({now})`); a device's HLC clock
+  never stamps below a coverage it stated (`hw`): peer-sync raises `env.clock` (else the page's `TrellisCrdt.clock`) to it
+  and keeps device meta `hlcFloor` (`ws:<id>:hlcFloor` for a space, through `TrellisCrdt.clockOf(ws)`), which lib/hlc.js
+  `create({floor})` honours up to a day past the wall clock; a tombstone a merge delivers (the other side lacks it) is not
+  collected in that merge (`gc.only`).
   A collecting device merges a snapshot (SNAP, or an e2e space's sealed snapshot through `codec.gcFilter`) without the
   copies whose every clock it covers already (`filterKnown`: unless newer by `updatedAt`, `tsdAt` or the trash). State
-  added to `p2pSync[ch]`: `hw, hwAt, low, hist, mine, mineLost?, stale?`; `status()` adds `low, stale, gc {below, why,
+  added to `p2pSync[ch]`: `hw, hwAt, low, hist, mine, mineLost?, stale?` (R16: `join, seen, seenFloor, gcMax, gcCnt`); `status()` adds `low, stale, gc {below, why,
   stale, collecting}`. E2E spaces (`js/spaces-e2e.js` codec `have(x)`, `takeHaves(list)`, `gcOpts()`, `gcFilter`;
   js/sync-delta.js encSync sends `have` with every relay request and passes the answer's `haves`): HAVEs carry `ch =
   "space:<id>"`; the relay (server/src/delta.js, `POST /v1/delta {enc: true, have}` from a member of an e2e space only:
   src/space-e2e.js `checkSync` refuses another kid's (403 `roster_signer`), another space's or a plain space's (400))
-  keeps the latest per device by counter (500 devices, 16 KB each, dropped after the stale window) and answers `haves:
-  [...]`; members verify them against the signed roster, collect in merges and `e2eSweep`, and the sealed snapshots they
+  keeps the latest per device by counter (500 devices, 16 KB each, dropped after the stale window; red team R16-04: in
+  `haves.json` next to the relay log, held in memory and written only when a device's statement moves or ten minutes after
+  its last write, never in `delta.json`) and answers `haves: [...]`; members verify them against the signed roster, collect in merges and `e2eSweep`, and the sealed snapshots they
   compact the relay with no longer carry those tombstones; state in the space's e2e meta `gc`. Residual: a device stale
   past `staleDays` can bring back removals in records it changed while away (direct sync), or anything it held (e2e
   spaces: no snapshot-first rule there); a plain server with a direct channel on still collects nothing (`holdAck`).
-  Tests: app/test/p2p-gc.test.js GC-01…06, server/test/delta-haves.test.js DH-01/02.
+  Tests: app/test/p2p-gc.test.js GC-01…08 (GC-07: clocks set back while editing; GC-08: a late joiner),
+  server/test/delta-haves.test.js DH-01/02, app/test/r16.test.js R16-03/05/06/09, server/test/redteam-r16.test.js R16S-04.
 - **WebRTC transport** (`js/peer-rtc.js`, `TrellisPeerRtc`; step P4). Manual signalling: an offer and an answer, each shown
   as text and as a QR code, pasted or scanned on the other device; a fresh pair for every connection. ICE servers: none
   unless the user typed a STUN or TURN address (device meta `p2p.stun`), so host candidates only. Two negotiated SCTP data
@@ -1408,7 +1434,17 @@ live messages. Attribution among editors is advisory (see below).
   roster does not hold → `403 roster_refused`; a member posts at most 200 ops a day if admin, 24 otherwise (server clock,
   roster.json `rate {kid: [day, count]}`; `429 roster_budget`), the owner's remove, rotate and checkpoint never counted;
   `heads` are the applied ops'; a checkpoint the roster takes prunes roster.json to the genesis, the checkpoint and what
-  follows it (body limit 1 MB for a checkpoint). Clients read up to `MAX_OPS + RESERVE` ops; the owner's device
+  follows it (body limit 1 MB for a checkpoint). Red team R16-08: the daily budget is checked on the cached roster state
+  before any signature is verified, the stored roster's instance is kept per space (a POST verifies only its new ops), and
+  a member's refused roster POSTs are limited to 20 a minute (`429 roster_rate`). R16-07: a checkpoint is taken (and the
+  roster pruned) only once every active member's device has stated the roster protocol that knows checkpoints (`rv` ≥ 2,
+  an unsigned field next to its HAVE in `POST /v1/delta`, kept as the member's `rv` in space.json): `409
+  roster_old_clients {members}` before; a device shows "update the app" (`flags.update`, `e2eUpdate`) while the served
+  roster holds an operation of a type it does not know. R16-01: a device keeps what it has seen of the roster (e2e meta
+  `rosterSeen {root, n, owner, ap}`: `ap` the applied ops' 16-hex prefixes) and refuses a served roster that leaves out an
+  op it saw applied or goes back to an earlier root (`roster_rollback`), or whose new root checkpoint it cannot verify from
+  history unless that checkpoint is signed by the owner it knew or its owner chain has that owner hand over, naming the
+  root it knew as `prev` when it is the next one (`roster_checkpoint`). Clients read up to `MAX_OPS + RESERVE` ops; the owner's device
   checkpoints (`checkpoint()`, or `maintain()` once the roster holds 1,000 ops or a member nears its limit). space.json follows: `add` lets a pending member in
   (or sets the role of one who joined by link), and must name a member the server has with exactly those keys and nodes
   (`409 roster_unknown_member`, `roster_node`); `role`, `remove` (tokens revoked, nodes dropped, live streams closed, at
@@ -1459,7 +1495,8 @@ live messages. Attribution among editors is advisory (see below).
   counted. Red team R15-06: a batch under an epoch the roster lacks holds its node (`{defer: true}` to js/sync-delta.js: the
   node's batches wait, the others go on, the sync ends without error; `codec.held` names the signer, kid and name); once
   the grace period (48 h) has passed since this device first met it (device meta `holds {"kid|epoch": at}`) with no
-  roster at that epoch, the batch is skipped (`epoch_unknown`, its position taken without its chain link); a snapshot
+  roster at that epoch, it stays held (red team R16-10: no position is taken, so a server that withholds a rotation only
+  delays those batches; a member who sealed under a made-up epoch holds only her own node until she is removed); a snapshot
   under such an epoch fails with `needs_key` naming its signer. R13-06: a removed member's batch before its cutoff is taken only when
   the batches after it chain (by `ph`) to the batch the cutoff pins; R14-06: the chain is walked once from the pinned
   batch and remembered; R14-07: when it goes on past the answer, the codec returns `{defer: true}` (js/sync-delta.js passes
@@ -1532,6 +1569,8 @@ live messages. Attribution among editors is advisory (see below).
 - Tests (red team R14): app/test/r14.test.js (R14-01…11), server/test/redteam-r14.test.js (R14S-01…04).
 - Tests (red team R15): app/test/r15.test.js (R15-01…06 and the info items), server/test/redteam-r15.test.js
   (R15S-01…04), app/test/r15.smoke.js (R15-05, and R15-01's IndexedDB purge).
+- Tests (red team R16): app/test/r16.test.js (R16-01/02/03/05/06a-c/07/09/10 and the info item), server/test/redteam-r16.test.js
+  (R16S-04/07/08), app/test/r16.smoke.js R16S-07 ("update the app"), app/test/p2p-gc.test.js GC-07/08.
 - Tests: app/test/spaces-e2e.test.js E2E-01…10 (hostile server: forged adds, another genesis, a fake link member, injected
   batches, replay / gap / withheld / moved, swapped wraps, removal and epoch 2, cutoff, a commenter's forged changes,
   link invites, sealed live messages, snapshot rollback and a removed writer's snapshot, read-only viewers);

@@ -53,6 +53,9 @@
  *   checkpoint becomes the root the roster is computed from (its past may be pruned); a revoked removal or demotion still
  *   holds in the causal past of ops that did not see what revoked it ("ghosts"); a P2P group's genesis admin key is
  *   removed by no other key.
+ * Red team R16: an op a manager's op names (directly or through ops so named) is taken past its signer's budget, so budgets
+ *   never split the stored sets (R16-02); a space checkpoint whose past is held only in part is refused, and prev is bound
+ *   when held; state.rootChecked tells whether the root checkpoint was verified from its history (R16-01).
  * Bounds: MAX_OPS operations (2,000: storage refuses more, and the linear order applies at most that many), MAX_MEMBERS
  *   keys (500, removed ones included), MAX_PARENTS (32), MAX_OP_BYTES (64 KB of canonical JSON), MAX_NODES per key (32),
  *   depth checked on the raw text before parsing (red team R4-01). Maps keyed by kid / node, never plain objects
