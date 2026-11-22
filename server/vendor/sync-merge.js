@@ -8,12 +8,13 @@
  * Snapshot format, merge rules, settings groups, page block merge: see the header of js/sync.js.
  *   buildSnapshotFrom(state, meta, now)   local state → {snapshot, meta} (settingsMeta stamping, settings tombstones)
  *   trackAfterApply(meta, merged)          remember what a merged snapshot applied, so it is not taken for a local edit
- *   mergeSnapshots(a, b, {now, since})     → {snapshot, stats}; symmetric records, stats relative to a
+ *   mergeSnapshots(a, b, {now, since, gc}) → {snapshot, stats}; symmetric records, stats relative to a
  *   planApply(state, merged, {skip, base}) → what to write locally so state matches merged
  *   diffStats, pick / pickPage, pageUnits / joinUnits / stampPageBlocks / mergePageBodies, clampFuture, validSnapshot,
  *   dropProtoKeys, skippedKeys, SYNC_KEYS, SYNC_GROUPS, FORMAT, VERSION, TTL, SKEW_MS
  *   pickRecord(x, y, coll)                 one record's merge: per field when both copies carry valid clocks (_clk), else
- *                                          pick / pickPage (the whole-record rule); clkOf, cleanClk, validClock, clampClock */
+ *                                          pick / pickPage (the whole-record rule); clkOf, cleanClk, gcClk / gcRecord (step P5), validClock,
+ *                                          clampClock */
 "use strict";
 const TrellisSyncMerge = (() => {
   // CRDT step 2: nested arrays merged per item (lib/crdt-fields.js: a global loaded right before this file in the page, a
@@ -89,11 +90,11 @@ const TrellisSyncMerge = (() => {
     return copy || m;
   }
   const REC_TIMES = ["updatedAt", "deletedAt", "createdAt", "tsdAt"];
-  function clampRecord(r, now, coll) {
+  function clampRecord(r, now, coll, gc) {
     if (!r || typeof r !== "object") return r; let o = null;
     for (const k of REC_TIMES) if (timeOf(r[k]) > now + SKEW_MS) { o = o || Object.assign({}, r); o[k] = now; }
     if (r.blk && typeof r.blk === "object") { const b = clampMap(r.blk, now, true); if (b !== r.blk) { o = o || Object.assign({}, r); o.blk = b; } }
-    if (r._clk !== undefined) { const c = cleanClk(r._clk, now, coll, o || r); if (c !== r._clk) { o = o || Object.assign({}, r); if (c === undefined) delete o._clk; else o._clk = c; } }
+    if (r._clk !== undefined) { const c = cleanClk(r._clk, now, coll, o || r, gc); if (c !== r._clk) { o = o || Object.assign({}, r); if (c === undefined) delete o._clk; else o._clk = c; } }
     return o || r;
   }
 
@@ -128,7 +129,7 @@ const TrellisSyncMerge = (() => {
       them keeps them as they are: had the merge rewritten them, that client's copy and the rewritten one would differ
       only in _clk with the same updatedAt, the older client's whole-record rule could keep its own copy by the content
       order while every newer device rewrote it again, and the group never settled (crdt-converge CC-08). */
-  function cleanClk(c, now, coll, rec) {
+  function cleanClk(c, now, coll, rec, gc) {
     if (!c || typeof c !== "object" || Array.isArray(c)) return undefined;
     const ks = Object.keys(c); if (ks.length > CF.clkCap(coll) + 1) return undefined; // pages hold more (edgeless boards: CF.CLK_CAPS)
     let o = null;
@@ -145,7 +146,33 @@ const TrellisSyncMerge = (() => {
     }
     const t = CF.capTombs(o || c, coll);
     // R5-01: no tombstone for an item the record's value holds (current clocks only, see above)
-    return coll && rec && t && t["@"] === timeOf(rec.updatedAt) ? CF.reconcile(coll, rec, t) : t;
+    const cur = !!(coll && rec && t && t["@"] === timeOf(rec.updatedAt));
+    const r = cur ? CF.reconcile(coll, rec, t) : t;
+    return cur && gc ? gcClk(r, gc) : r;
+  }
+  /* Step P5 (docs/P2P-MULTIUSER-PLAN.md 1.6; CONTRACT.md "Peer sync", "Tombstone watermark"): with gc = {below: Map(node →
+     ms)} (lib/gc-mark.js: the group watermark per HLC node), an item or block tombstone ("<field>.<id>" / "<field>#<id>" =
+     "~<del>[~<seen>]") goes when its removal's node has a watermark W and the removal's time is more than SKEW_MS below
+     it: every device the group counts has applied that removal, so none holds the removed version live. Current clocks
+     only (cleanClk above); record and settings tombstones keep their 90-day TTL. Every device applies the same pure rule
+     in its merges, so a tombstone re-acquired from a device with a lower W goes again once that device's W passes it. */
+  function gcTomb(k, v, gc) {
+    if (typeof v !== "string" || v[0] !== "~" || !/[.#]/.test(k)) return false;
+    const i = v.indexOf("~", 1); const del = i < 0 ? v.slice(1) : v.slice(1, i);
+    if (!validClock(del)) return false;
+    const w = gc.below.get(del.slice(13));
+    return typeof w === "number" && parseInt(del.slice(0, 9), 36) < w - SKEW_MS;
+  }
+  /** clk without the tombstones gc collects (the same object when none). */
+  function gcClk(c, gc) {
+    if (!c || typeof c !== "object" || !gc || !(gc.below instanceof Map) || !gc.below.size) return c; let o = null;
+    for (const k of Object.keys(c)) if (gcTomb(k, c[k], gc)) { o = o || Object.assign({}, c); delete o[k]; }
+    return o || c;
+  }
+  /** rec without the tombstones gc collects (current clocks only; the same object when none). */
+  function gcRecord(rec, gc) {
+    const c = clkOf(rec); if (!c || !gc) return rec;
+    const g = gcClk(c, gc); return g === c ? rec : Object.assign({}, rec, { _clk: g });
   }
   /** The record's clocks when they are current ("@" = updatedAt), else null (no clocks, or stale: see above). */
   function clkOf(r) {
@@ -253,12 +280,12 @@ const TrellisSyncMerge = (() => {
     return v;
   }
   /** Copy of a snapshot with every time more than SKEW_MS in the future clamped to now (copy-on-write; input untouched). */
-  function clampFuture(snap, now) {
+  function clampFuture(snap, now, gc) {
     if (!snap || typeof snap !== "object") return snap;
     const out = Object.assign({}, snap);
     for (const col of ["tasks", "projects", "pages"]) {
       const c = snap[col]; if (!c || typeof c !== "object") continue; let copy = null;
-      for (const id of Object.keys(c)) { const r = clampRecord(c[id], now, col); if (r !== c[id]) { copy = copy || Object.assign({}, c); copy[id] = r; } }
+      for (const id of Object.keys(c)) { const r = clampRecord(c[id], now, col, gc); if (r !== c[id]) { copy = copy || Object.assign({}, c); copy[id] = r; } }
       if (copy) out[col] = copy;
     }
     if (num(snap.savedAt) > now + SKEW_MS) out.savedAt = now;
@@ -530,7 +557,8 @@ const TrellisSyncMerge = (() => {
     return n;
   }
   function dropProtoKeys(v, d = 0) { if (!v || typeof v !== "object" || d > 64) return v; if (Array.isArray(v)) { v.forEach(x => dropProtoKeys(x, d + 1)); return v; } Object.keys(v).forEach(k => { if (UNSAFE_KEY(k)) delete v[k]; else dropProtoKeys(v[k], d + 1); }); return v; }
-  /** Merge snapshot b into a. opts {now, since}: since = last successful sync on this device (counts true conflicts). Stats are relative to a. */
+  /** Merge snapshot b into a. opts {now, since, gc?}: since = last successful sync on this device (counts true conflicts);
+      gc = step P5's watermark (gcClk: tombstones below it go from both sides first). Stats are relative to a. */
   function mergeSnapshots(a, b, opts = {}) {
     const outer = JM; if (!JM) JM = new WeakMap();
     try { return mergeSnapshotsImpl(a, b, opts); } finally { JM = outer; }
@@ -539,7 +567,7 @@ const TrellisSyncMerge = (() => {
     const now = opts.now || Date.now(); const since = opts.since;
     pruneDeep(a); pruneDeep(b); // R4-01: before anything below recurses into the data
     dropProtoKeys(a); dropProtoKeys(b);
-    a = clampFuture(a, now); b = clampFuture(b, now); // no time more than SKEW_MS ahead wins (see clampFuture)
+    a = clampFuture(a, now, opts.gc); b = clampFuture(b, now, opts.gc); // no time more than SKEW_MS ahead wins (see clampFuture); opts.gc: step P5 (gcClk)
     a = Object.assign({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, a || {});
     b = Object.assign({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, b || {});
     const out = { format: FORMAT, version: VERSION, deviceId: a.deviceId || b.deviceId, deviceName: a.deviceName || "", savedAt: Math.max(num(a.savedAt), num(b.savedAt)),
@@ -638,6 +666,6 @@ const TrellisSyncMerge = (() => {
   CF.bind({ pageUnits: (/** @type {any} */ s) => pageUnits(s, true), joinUnits }); // CRDT step 2: text fields merge per block with the same splitter as pages
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, DATE_KEYS, skippedKeys, TTL, SKEW_MS, MAX_DEPTH, pruneDeep, clone, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
     validSnapshot, UNSAFE_KEY, dropProtoKeys, clampFuture, opTime, liveSurvives, pick, withTime, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
-    pickRecord, clkOf, cleanClk, validClock, clampClock, CLOCK_SKIP, MAX_CLK_KEYS, MAX_CLK_KEY_LEN, CF };
+    pickRecord, clkOf, cleanClk, gcClk, gcRecord, validClock, clampClock, CLOCK_SKIP, MAX_CLK_KEYS, MAX_CLK_KEY_LEN, CF };
 })();
 if (typeof module === "object" && module) module.exports = TrellisSyncMerge;

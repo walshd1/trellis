@@ -23,6 +23,7 @@
     "lib/hlc.js",
     "lib/roster.js",
     "lib/peer-proto.js",
+    "lib/gc-mark.js",
     "js/identity.js",
     "js/peer-rtc.js",
     "lib/qr.js",

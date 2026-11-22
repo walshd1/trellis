@@ -39,8 +39,13 @@
  *   HELLO {gid, devId, node, rosterHead, caps: [..], have: HAVE}   HAVE {have: signed HAVE}   ROSTER {want?: [id], ops?: [op]}
  *   WANT {node, from, to} (≤ 200 seqs)   BATCH {env: envelope v4}   SNAPW {}   SNAP {env: sealed snapshot}
  *   SIG {to: kid, blob}   PING / PONG {n?}   BYE {code}
- *   signed HAVE {devId, node, vector: {node: seq}, low, at, ctr, sig}: sig = ECDSA over "trellis-p2p-have-v1\n" + canon of
- *   the other fields (signHave / verifyHave); ctr only grows per device, so an old statement cannot be replayed as new.
+ *   HAVES {haves: [signed HAVE]} (step P5: other devices' statements, forwarded as they are; ≤ 64)
+ *   signed HAVE {devId, node, vector: {node: seq}, low, at, ctr, gc?, cnt?, legacyAt?, ch?, sig}: sig = ECDSA over
+ *   "trellis-p2p-have-v1\n" + canon of the other fields (the optional ones only when present) (signHave / verifyHave); ctr
+ *   only grows per device, so an old statement cannot be replayed as new. Step P5 (lib/gc-mark.js): low = {node: ms} (the
+ *   time up to which this device has applied every operation of that node; null, or an HLC from before P5, says nothing),
+ *   gc = {node: ms} the watermark it collects tombstones below (cnt: how many devices it counted), legacyAt = when it last saw a legacy participant (file
+ *   sync), ch = the channel (statements relayed through a server: e2e spaces).
  *
  * Also here: verify4(env, roster) (the checks of js/sync.js Keyring open() that need no key: shape, roster membership,
  * node ownership, cutoff, signature, so a peer stores and forwards only origin-signed batches), sealSnap / openSnap (a
@@ -55,7 +60,7 @@
 "use strict";
 const TrellisPeerProto = (() => {
   const V = 1;
-  const LIMITS = { MAX_FRAME: 65536, MAX_MSG: 8 * 1048576, MAX_HS: 8192, MAX_DEPTH: 10, MAX_HELD: 64, MAX_WANT: 200, MAX_VECTOR: 500, MAX_ROSTER_OPS: 2000, MAX_SIG_BLOB: 16384,
+  const LIMITS = { MAX_FRAME: 65536, MAX_MSG: 8 * 1048576, MAX_HS: 8192, MAX_DEPTH: 10, MAX_HELD: 64, MAX_WANT: 200, MAX_VECTOR: 500, MAX_HAVES: 64, MAX_ROSTER_OPS: 2000, MAX_SIG_BLOB: 16384,
     SESSION_BYTES: 50 * 1048576, SESSION_BATCHES: 2000, SESSION_FAILURES: 5, SAS_TRIES: 3, SAS_WINDOW_MS: 600000 };
   const KIND_HS = 1, KIND_SEALED = 2;
   const CHUNK = LIMITS.MAX_FRAME - 1 - 8 - 16 - 1; // kind, counter, GCM tag, flag
@@ -180,13 +185,18 @@ const TrellisPeerProto = (() => {
   const int = (/** @type {any} */ n) => Number.isSafeInteger(n) && n >= 0;
   /** A {node: seq} map with well-formed keys (at most MAX_VECTOR). @param {any} v */
   const vectorOk = v => plain(v) && Object.keys(v).length <= LIMITS.MAX_VECTOR && Object.keys(v).every(k => NODE_RE.test(k) && Number.isSafeInteger(v[k]) && v[k] > 0);
+  /** A {node: ms} map (step P5: low, gc; at most MAX_VECTOR). @param {any} v */
+  const msMapOk = v => plain(v) && Object.keys(v).length <= LIMITS.MAX_VECTOR && Object.keys(v).every(k => NODE_RE.test(k) && int(v[k]));
   /** @param {any} h */
   const haveOk = h => plain(h) && KID_RE.test(String(h.devId)) && typeof h.devId === "string" && typeof h.node === "string" && NODE_RE.test(h.node) && vectorOk(h.vector) &&
-    (h.low === null || (typeof h.low === "string" && HLC_RE.test(h.low))) && Number.isSafeInteger(h.at) && int(h.ctr) && typeof h.sig === "string" && SIG_RE.test(h.sig);
+    (h.low === null || (typeof h.low === "string" && HLC_RE.test(h.low)) || msMapOk(h.low)) && Number.isSafeInteger(h.at) && int(h.ctr) && typeof h.sig === "string" && SIG_RE.test(h.sig) &&
+    (h.gc === undefined || msMapOk(h.gc)) && (h.cnt === undefined || int(h.cnt)) && (h.legacyAt === undefined || int(h.legacyAt)) && (h.ch === undefined || (typeof h.ch === "string" && CH_RE.test(h.ch)));
   const SHAPES = {
     HELLO: (/** @type {any} */ m) => str(m.gid, 64) && typeof m.devId === "string" && KID_RE.test(m.devId) && typeof m.node === "string" && NODE_RE.test(m.node) && str(m.rosterHead, 128) &&
       Array.isArray(m.caps) && m.caps.length <= 16 && m.caps.every((/** @type {any} */ c) => str(c, 16)) && haveOk(m.have),
     HAVE: (/** @type {any} */ m) => haveOk(m.have),
+    // step P5: other devices' signed HAVEs, forwarded as they are (the group watermark needs every device's low)
+    HAVES: (/** @type {any} */ m) => Array.isArray(m.haves) && m.haves.length <= LIMITS.MAX_HAVES && m.haves.every(haveOk),
     ROSTER: (/** @type {any} */ m) => (m.want === undefined || (Array.isArray(m.want) && m.want.length <= 64 && m.want.every((/** @type {any} */ x) => str(x, 64)))) &&
       (m.ops === undefined || (Array.isArray(m.ops) && m.ops.length <= LIMITS.MAX_ROSTER_OPS && m.ops.every(plain))),
     WANT: (/** @type {any} */ m) => typeof m.node === "string" && NODE_RE.test(m.node) && Number.isSafeInteger(m.from) && m.from >= 1 && Number.isSafeInteger(m.to) && m.to >= m.from && m.to - m.from < LIMITS.MAX_WANT,
@@ -210,9 +220,15 @@ const TrellisPeerProto = (() => {
     return m;
   }
   /** @param {any} h */
-  const haveBody = h => "trellis-p2p-have-v1\n" + canon({ devId: h.devId, node: h.node, vector: h.vector, low: h.low, at: h.at, ctr: h.ctr });
-  /** Sign a HAVE statement. @param {any} h {devId, node, vector, low, at, ctr} @param {{sign: (b: Uint8Array) => any}} signer */
-  async function signHave(h, signer) { const o = { devId: h.devId, node: h.node, vector: Object.assign({}, h.vector), low: h.low || null, at: h.at, ctr: h.ctr }; return Object.assign(o, { sig: sigText(await signer.sign(te.encode(haveBody(o)))) }); }
+  const HAVE_OPT = ["gc", "cnt", "legacyAt", "ch"]; // step P5: signed when present (a HAVE without them reads as before)
+  /** @param {any} h */
+  const haveBody = h => { /** @type {any} */ const o = { devId: h.devId, node: h.node, vector: h.vector, low: h.low, at: h.at, ctr: h.ctr }; HAVE_OPT.forEach(k => { if (h[k] !== undefined) o[k] = h[k]; }); return "trellis-p2p-have-v1\n" + canon(o); };
+  /** Sign a HAVE statement. @param {any} h {devId, node, vector, low, at, ctr, gc?, cnt?, legacyAt?, ch?} @param {{sign: (b: Uint8Array) => any}} signer */
+  async function signHave(h, signer) {
+    /** @type {any} */ const o = { devId: h.devId, node: h.node, vector: Object.assign({}, h.vector), low: h.low || null, at: h.at, ctr: h.ctr };
+    HAVE_OPT.forEach(k => { if (h[k] !== undefined && h[k] !== null) o[k] = h[k]; });
+    return Object.assign(o, { sig: sigText(await signer.sign(te.encode(haveBody(o)))) });
+  }
   /** @param {any} h @param {string} signPub @param {any} [c] */
   async function verifyHave(h, signPub, c) { return haveOk(h) && verifySig(c, signPub, te.encode(haveBody(h)), h.sig); }
 

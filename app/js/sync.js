@@ -180,7 +180,7 @@ const TrellisSync = (() => {
     if (env.data.length > MAX_SYNC_BYTES * 1.4) return "too_large";
     return null;
   }
-  /** Seal and sign one v4 batch. hdr {ch, epoch}; meta {node, seq, prev, vector, low?, at?}; signer {kid, sign(bytes) → Uint8Array | base64}. */
+  /** Seal and sign one v4 batch. hdr {ch, epoch}; meta {node, seq, prev, vector, low?, at?, rh?, re?, ph?, hw?}; signer {kid, sign(bytes) → Uint8Array | base64}. */
   async function encryptBatch4(text, key, hdr, meta, signer) {
     const iv = randBytes(12);
     const env = { format: ENC_FORMAT, v: 4, ch: hdr.ch, epoch: hdr.epoch, iv: toB64(iv), data: "", node: meta.node, seq: meta.seq, kid: signer.kid, sig: "" };
@@ -191,6 +191,8 @@ const TrellisSync = (() => {
     // red team R13-06: ph = SHA-256 (base64) of the previous batch's signature: the chain is hash-linked (prev, an IV the
     // writer chooses, is not binding against the writer itself), so a removal's cutoff can pin a whole chain
     if (typeof meta.ph === "string") m.ph = meta.ph;
+    // step P5: hw = the writer's own coverage (every operation of its node before hw is in this batch or an earlier one)
+    if (Number.isSafeInteger(meta.hw) && meta.hw >= 0) m.hw = meta.hw;
     env.data = toB64(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: aad4(env) }, key, new TextEncoder().encode(PT4 + JSON.stringify(m) + "\n" + text)));
     const s = await signer.sign(await sigInput4(env));
     env.sig = typeof s === "string" ? s : toB64(s);
@@ -439,7 +441,7 @@ const TrellisSync = (() => {
             if (!key) throw { code: "needs_key", ch: id, epoch: ep, message: "This device doesn't hold the key for that sync channel." };
             const s = st();
             const ph = typeof s.bprevSig === "string" && s.bprevSig ? await sigHash(s.bprevSig) : undefined;
-            const env = await encryptBatch4(text, key, { ch: id, epoch: ep }, Object.assign({ node: m.node, seq: (Number(s.bseq) || 0) + 1, prev: s.bprev || "", vector: m.vector || {}, low: m.low, at: m.at }, Array.isArray(m.rh) ? { rh: m.rh, re: m.re } : {}, ph ? { ph } : {}), signer);
+            const env = await encryptBatch4(text, key, { ch: id, epoch: ep }, Object.assign({ node: m.node, seq: (Number(s.bseq) || 0) + 1, prev: s.bprev || "", vector: m.vector || {}, low: m.low, at: m.at }, Array.isArray(m.rh) ? { rh: m.rh, re: m.re } : {}, ph ? { ph } : {}, Number.isSafeInteger(m.hw) ? { hw: m.hw } : {}), signer);
             s.bpend = env; changed(); return env;
           },
           /** This device's batch was stored (P2P: in its own batch store, the device is its own relay): the next one follows it. */
