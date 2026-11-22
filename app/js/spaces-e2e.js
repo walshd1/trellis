@@ -278,7 +278,9 @@ const TrellisSpacesE2E = (() => {
     async function remove(kid) {
       await refresh(true); const s = st(); const mine = await ident(); const t = s.members.get(kid);
       if (!t) throw ERR("bad_member", "That key is not in the member list.");
-      const seen = chan.state().bseen || {}; const cutoff = {}; for (const n of t.nodes || []) cutoff[n] = Number(own(seen, n) ? seen[n] : 0) || 0;
+      // R13-06: each node's cutoff is a chain point: the seq, IV and signature hash of the last batch this device applied
+      const cs = chan.state(); const seen = cs.bseen || {}; const cutoff = {};
+      for (const n of t.nodes || []) { const q = Number(own(seen, n) ? seen[n] : 0) || 0; const iv = own(cs.bseenIv, n) ? cs.bseenIv[n] : "", sg = own(cs.bseenSig, n) ? cs.bseenSig[n] : ""; cutoff[n] = q > 0 && IV_RE.test(String(iv)) && sg ? { seq: q, iv, h: await TS.sigHash(sg) } : q; }
       const rm = await signOp({ type: "remove", kid, cutoff });
       if (kid === mine.kid) return env.api("POST", "/v1/spaces/" + encodeURIComponent(spaceId) + "/roster", { ops: [rm] });
       const r = await rotateOp(kid);
@@ -349,8 +351,22 @@ const TrellisSpacesE2E = (() => {
 
     /* ---------- the sync codec (js/sync-delta.js encSync, js/sync.js runEncSnapshot) ---------- */
     const roleOk = (mem, table) => !!mem && own(table, mem.role);
+    /** R13-06: a removed member's batch before its cutoff is taken only if the batches after it (in the same answer) chain,
+        by signature hashes, to exactly the batch the removal pins. */
+    async function toCutoff(b, later, s) {
+      const mem = plain(b) ? s.member(b.kid) : null; if (!mem || mem.status !== "removed" || !isFn(s.cutoffPoint)) return false;
+      const pt = s.cutoffPoint(b.node); if (!pt || !pt.h || !(b.seq < pt.seq)) return false;
+      const by = new Map(); for (const e of later) if (plain(e) && e.node === b.node && e.kid === b.kid && Number.isSafeInteger(e.seq) && !by.has(e.seq)) by.set(e.seq, e);
+      const end = by.get(pt.seq); if (!end || end.iv !== pt.iv || (await TS.sigHash(end.sig)) !== pt.h) return false;
+      for (let k = pt.seq; k > b.seq; k--) {
+        const cur = by.get(k), prev = k - 1 === b.seq ? b : by.get(k - 1); if (!cur || !prev) return false;
+        let m; try { m = await chan.peek(cur, { roster: s }); } catch (e) { return false; }
+        if (typeof m.ph !== "string" || m.ph !== (await TS.sigHash(prev.sig))) return false;
+      }
+      return true;
+    }
     function codec(opts = {}) {
-      const ro = !!opts.readOnly;
+      const ro = !!opts.readOnly; const unchained = new Set();
       const c = {
         on: true, readOnly: ro, lastMeta: null, skipped: [], stale: [], chainClaims: true,
         async sealBatch(text, m) {
@@ -369,12 +385,13 @@ const TrellisSpacesE2E = (() => {
            demotion reached it, or put there by a server) never stops the space's sync; the codes go in c.skipped. */
         async openBatch(b, expect, upTo, x) {
           const s = await refresh();
-          const skip = code => { c.skipped.push({ code, kid: b && b.kid, node: b && b.node, seq: b && b.seq }); if (c.skipped.length > 100) c.skipped.shift(); return { text: JSON.stringify({ recs: [] }), meta: { vector: {} }, skipped: code }; };
+          const skip = code => { c.skipped.push({ code, kid: b && b.kid, node: b && b.node, seq: b && b.seq }); if (c.skipped.length > 100) c.skipped.shift(); if (b && /^cutoff/.test(code)) unchained.add(b.iv + "|" + b.sig); return { text: JSON.stringify({ recs: [] }), meta: { vector: {} }, skipped: code }; };
           let o;
           const me0 = minEpoch();
-          try { o = await chan.open(b, Object.assign({ roster: s, expect, upTo }, x && x.chain ? { chain: x.chain } : {}, me0 > 1 ? { minEpoch: me0 } : {})); }
+          const chainOk = await toCutoff(b, x && Array.isArray(x.later) ? x.later : [], s); // R13-06
+          try { o = await chan.open(b, Object.assign({ roster: s, expect, upTo }, x && x.chain ? { chain: x.chain } : {}, me0 > 1 ? { minEpoch: me0 } : {}, chainOk ? { chainOk } : {})); }
           catch (e) {
-            if (e && e.code === "cutoff") return skip("cutoff");
+            if (e && (e.code === "cutoff" || e.code === "cutoff_chain")) return skip(e.code);
             if (e && e.code === "old_epoch") return skip("old_epoch"); // R13-10: past the grace period of the rotation that replaced it
             // R13-10: a member's signed batch under an epoch this roster does not have yet: remember it (no more sealing)
             if (e && e.code === "needs_key" && Number(e.epoch) > s.epoch && Number(e.epoch) > (flags().newer || 0)) setFlags({ newer: Number(e.epoch) });
@@ -395,7 +412,9 @@ const TrellisSpacesE2E = (() => {
           o.text = await viaComments(o.text, "batch", false, s); // R13-04: comment items checked
           return o;
         },
-        commitBatch: b => chan.commit(b),
+        // a removed member's refused batch takes its position without its IV and signature (R13-06: a forged batch
+        // must not become the link its real successor is checked against; the cutoff batch itself is pinned anyway)
+        commitBatch: b => { const k = b && b.iv + "|" + b.sig; const nc = unchained.has(k); unchained.delete(k); chan.commit(b, nc ? { noChain: true } : undefined); },
         state: () => ({ bseq: Number(chan.state().bseq) || 0 }),
         endMigration() {}, committed() {},
         async encode(text, meta) {

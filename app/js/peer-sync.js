@@ -171,7 +171,7 @@ const TrellisPeerSync = (() => {
             catch (e) {
               if (e && e.code === "replay") { st.vector[n] = Math.max(vec(n), s); save(); s++; env4 = store.get(n, s); continue; } // applied already (a SNAP anchored it)
               if (e && e.code === "claim_chain") { st = load(); delete st.claims[n]; save(); break; } // a false claim: dropped, not the forwarder's fault
-              if (e && e.code === "needs_key") break; // a rotation this device has not taken yet: kept for later, not the forwarder's fault
+              if (e && (e.code === "needs_key" || e.code === "cutoff_chain")) break; // a rotation this device has not taken yet, or a removed device's chain not checkable here: kept, not the forwarder's fault
               store.del(n, s); out.failures.push((e && e.code) || "error"); break;
             }
             if (cl) { st = load(); delete st.claims[n]; save(); cl = null; }

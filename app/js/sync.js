@@ -155,6 +155,8 @@ const TrellisSync = (() => {
   const ownKey = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k); // node ids such as "constructor" are valid
   const ENV4_KEYS = ["format", "v", "ch", "epoch", "iv", "data", "node", "seq", "kid", "sig"];
   const aad4 = env => new TextEncoder().encode(JSON.stringify([env.format, env.v, env.ch, env.epoch, env.iv, env.node, env.seq, env.kid]));
+  /** SHA-256 of a signature's text, base64 (a batch's identity in a hash chain, R13-06). */
+  async function sigHash(sig) { return toB64(new Uint8Array(await subtle().digest("SHA-256", new TextEncoder().encode(String(sig))))); }
   async function sigInput4(env) {
     const a = aad4(env); const h = new Uint8Array(await subtle().digest("SHA-256", new TextEncoder().encode(env.data)));
     const out = new Uint8Array(a.length + h.length); out.set(a, 0); out.set(h, a.length); return out;
@@ -186,6 +188,9 @@ const TrellisSync = (() => {
     // red team R13-10 (E2E spaces): the writer's roster heads and epoch when it sealed, so a reader can tell a batch sealed
     // under an epoch its writer knew was replaced from one sealed on a stale (or forked) roster
     if (Array.isArray(meta.rh)) { m.rh = meta.rh.slice(0, 16); m.re = Number(meta.re) || 0; }
+    // red team R13-06: ph = SHA-256 (base64) of the previous batch's signature: the chain is hash-linked (prev, an IV the
+    // writer chooses, is not binding against the writer itself), so a removal's cutoff can pin a whole chain
+    if (typeof meta.ph === "string") m.ph = meta.ph;
     env.data = toB64(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: aad4(env) }, key, new TextEncoder().encode(PT4 + JSON.stringify(m) + "\n" + text)));
     const s = await signer.sign(await sigInput4(env));
     env.sig = typeof s === "string" ? s : toB64(s);
@@ -392,7 +397,7 @@ const TrellisSync = (() => {
          Keyring state under ch[id] (device meta syncEnc.ch), so a P2P channel and the server relay never share a seq stream
          (the server's 409 seq_conflict needs a stream without holes), and its own keys per epoch (memory only). It does not
          depend on the passphrase or on cfg.on, and it has no plaintext path. */
-      /** The handle of channel id: {id, setKey, hasKey, epochs, forget, state, anchor, seal, accepted, pending, open, commit}. */
+      /** The handle of channel id: {id, setKey, hasKey, epochs, forget, state, anchor, seal, accepted, pending, open, commit, peek}. */
       channel(id) {
         if (typeof id !== "string" || !CH_RE.test(id)) throw { code: "bad_channel", message: "Not a sync channel id." };
         const st = () => { if (!cfg.ch || typeof cfg.ch !== "object") cfg.ch = {}; if (!ownKey(cfg.ch, id)) cfg.ch[id] = { bseq: 0, bprev: "", bpend: null, bseen: {}, bseenIv: {} }; return cfg.ch[id]; };
@@ -421,6 +426,7 @@ const TrellisSync = (() => {
               s.bseen = Object.assign({}, s.bseen, { [n]: v });
               const iv = ivs && ownKey(ivs, n) && typeof ivs[n] === "string" ? ivs[n] : "";
               const next = Object.assign({}, s.bseenIv); if (iv) next[n] = iv; else delete next[n]; s.bseenIv = next; ch = true;
+              if (s.bseenSig && ownKey(s.bseenSig, n)) { s.bseenSig = Object.assign({}, s.bseenSig); delete s.bseenSig[n]; }
             }
             if (ch) changed(); return h;
           },
@@ -432,13 +438,14 @@ const TrellisSync = (() => {
             const ep = m.epoch != null ? m.epoch : Math.max(0, ...h.epochs()); const key = keysOf().get(ep);
             if (!key) throw { code: "needs_key", ch: id, epoch: ep, message: "This device doesn't hold the key for that sync channel." };
             const s = st();
-            const env = await encryptBatch4(text, key, { ch: id, epoch: ep }, Object.assign({ node: m.node, seq: (Number(s.bseq) || 0) + 1, prev: s.bprev || "", vector: m.vector || {}, low: m.low, at: m.at }, Array.isArray(m.rh) ? { rh: m.rh, re: m.re } : {}), signer);
+            const ph = typeof s.bprevSig === "string" && s.bprevSig ? await sigHash(s.bprevSig) : undefined;
+            const env = await encryptBatch4(text, key, { ch: id, epoch: ep }, Object.assign({ node: m.node, seq: (Number(s.bseq) || 0) + 1, prev: s.bprev || "", vector: m.vector || {}, low: m.low, at: m.at }, Array.isArray(m.rh) ? { rh: m.rh, re: m.re } : {}, ph ? { ph } : {}), signer);
             s.bpend = env; changed(); return env;
           },
           /** This device's batch was stored (P2P: in its own batch store, the device is its own relay): the next one follows it. */
           accepted(env) {
-            const s = st(); s.bseq = env.seq; s.bprev = env.iv; if (s.bpend && s.bpend.iv === env.iv) s.bpend = null;
-            s.bseen = Object.assign({}, s.bseen, { [env.node]: env.seq }); s.bseenIv = Object.assign({}, s.bseenIv, { [env.node]: env.iv }); changed();
+            const s = st(); s.bseq = env.seq; s.bprev = env.iv; s.bprevSig = env.sig; if (s.bpend && s.bpend.iv === env.iv) s.bpend = null;
+            s.bseen = Object.assign({}, s.bseen, { [env.node]: env.seq }); s.bseenIv = Object.assign({}, s.bseenIv, { [env.node]: env.iv }); s.bseenSig = Object.assign({}, s.bseenSig, { [env.node]: env.sig }); changed();
           },
           pending: () => st().bpend || null,
           /** Open a v4 batch. ctx {roster, verify?, expect?, upTo?, minEpoch?, chain?}: roster = a lib/roster.js state (member(kid),
@@ -455,7 +462,15 @@ const TrellisSync = (() => {
             const mem = R.member(env.kid);
             if (!mem || (mem.status !== "active" && mem.status !== "removed") || typeof mem.signPub !== "string") throw { code: "unknown_signer", kid: env.kid, node, seq, message: "A sync batch was signed by a device that isn't in this group: it was not used." };
             if (R.nodeOwner(node) !== env.kid) throw { code: "node_not_owned", kid: env.kid, node, seq, message: "A sync batch claims to come from another device than the one that signed it: it was not used." };
-            if (mem.status === "removed") { const cut = isFn(R.cutoffFor) ? Number(R.cutoffFor(node)) || 0 : 0; if (seq > cut) throw { code: "cutoff", kid: env.kid, node, seq, cutoff: cut, message: "A sync batch from a removed device was written after it was removed: it was not used." }; }
+            if (mem.status === "removed") {
+              const cut = isFn(R.cutoffFor) ? Number(R.cutoffFor(node)) || 0 : 0; const bad = { code: "cutoff", kid: env.kid, node, seq, cutoff: cut, message: "A sync batch from a removed device was written after it was removed: it was not used." };
+              if (seq > cut) throw bad;
+              // R13-06: a chain point {seq, iv, h?}: the batch at seq is exactly the one the remover applied (IV, and the
+              // SHA-256 of its signature); one before it only when the caller has walked its hash chain to that batch
+              const pt = isFn(R.cutoffPoint) ? R.cutoffPoint(node) : null;
+              if (pt && seq === pt.seq && (env.iv !== pt.iv || (pt.h && (await sigHash(env.sig)) !== pt.h))) throw bad;
+              if (pt && pt.h && seq < pt.seq && ctx.chainOk !== true) throw Object.assign(bad, { code: "cutoff_chain", message: "A sync batch from a removed device could not be checked against the end of its chain at the removal: it was not used." });
+            }
             const ok = await (isFn(ctx.verify) ? ctx.verify : verifySig)(mem.signPub, await sigInput4(env), env.sig);
             if (!ok) throw { code: "bad_signature", kid: env.kid, node, seq, message: "A sync batch's signature doesn't match the device that sent it (it was changed or forged): it was not used." };
             const s = st(); const prev = Number(seen(s.bseen, node)) || 0, prevIv = seen(s.bseenIv, node) || "";
@@ -471,13 +486,29 @@ const TrellisSync = (() => {
             if (!key) throw { code: "needs_key", ch: id, epoch: env.epoch, message: "This device doesn't hold the key for that sync channel." };
             const o = await decryptBatch4(env, key);
             if (prev && prev === seq - 1 && prevIv && o.meta.prev !== prevIv) throw { code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." };
+            if (prev && prev === seq - 1 && typeof o.meta.ph === "string" && ownKey(s.bseenSig, node) && (await sigHash(s.bseenSig[node])) !== o.meta.ph) throw { code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." };
             if (ch4 && seq === ch4.seq + 1 && seq !== next && o.meta.prev !== ch4.iv) throw { code: "claim_chain", node, seq, message: "A snapshot claimed a position for another device's changes that its next batch does not follow: the claim was dropped." };
             const vec = {}; const v0 = o.meta.vector && typeof o.meta.vector === "object" && !Array.isArray(o.meta.vector) ? o.meta.vector : {};
             for (const n of Object.keys(v0)) if (NODE_RE.test(n) && Number.isSafeInteger(v0[n]) && v0[n] > 0 && R.nodeOwner(n)) vec[n] = v0[n];
             o.meta.vector = vec;
             return o;
           },
-          commit(env) { const s = st(); s.bseen = Object.assign({}, s.bseen, { [env.node]: env.seq }); s.bseenIv = Object.assign({}, s.bseenIv, { [env.node]: env.iv }); changed(); },
+          /** A batch is applied (o.noChain: its position taken without its IV and signature, a batch whose content was refused). */
+          commit(env, o) {
+            const s = st(); s.bseen = Object.assign({}, s.bseen, { [env.node]: env.seq }); s.bseenIv = Object.assign({}, s.bseenIv, { [env.node]: env.iv }); s.bseenSig = Object.assign({}, s.bseenSig, { [env.node]: env.sig });
+            if (o && o.noChain) { delete s.bseenIv[env.node]; delete s.bseenSig[env.node]; }
+            changed();
+          },
+          /** The sealed header of a v4 batch of this channel, without any position check (R13-06: walking a chain to a
+              removal's cutoff): shape, roster signer, signature, key, seal. → meta. */
+          async peek(env, ctx = {}) {
+            if (!isEnvelope(env) || shape4(env) || env.ch !== id) throw { code: "bad_file", message: "Not a signed Trellis sync batch." };
+            const R = ctx.roster; const mem = R && isFn(R.member) ? R.member(env.kid) : null;
+            if (!mem || typeof mem.signPub !== "string" || R.nodeOwner(env.node) !== env.kid) throw { code: "unknown_signer", message: "A sync batch was signed by a device that isn't in this group." };
+            if (!(await verifySig(mem.signPub, await sigInput4(env), env.sig))) throw { code: "bad_signature", message: "A sync batch's signature doesn't match." };
+            const key = keysOf().get(env.epoch); if (!key) throw { code: "needs_key", ch: id, epoch: env.epoch, message: "This device doesn't hold the key for that sync channel." };
+            return (await decryptBatch4(env, key)).meta;
+          },
         };
         return h;
       },
@@ -746,7 +777,7 @@ const TrellisSync = (() => {
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
     pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     runFileSync, runServerSync, runProvider, MemoryTransport,
-    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_MAX, ENC_V, encryptBatch, openBatch, encryptBatch4, decryptBatch4, verifySig, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
+    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_MAX, ENC_V, encryptBatch, openBatch, encryptBatch4, decryptBatch4, verifySig, sigHash, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
     providers, registerSyncProvider };
 })();
 const SYNC_PROVIDERS = TrellisSync.providers;

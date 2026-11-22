@@ -259,6 +259,50 @@ T("R13-04 comments are signed items: one an editor forges inside its batch (anot
   } finally { await srv.close(); }
 });
 
+T("R13-06 a removed member's batch rewritten up to its cutoff is refused (the cutoff is a chain point); its real batches still arrive", async () => {
+  const srv = await server();
+  try {
+    const O = await makeSpace(srv); const A = await join(O, "Ann", "editor"); const B = await join(O, "Bo", "editor");
+    const Dd = await join(O, "Dee", "editor"), Ev = await join(O, "Eve", "editor");
+    O.put("tasks", { id: "base", title: "base" }); await settle([O, A, B, Dd, Ev]);
+    B.put("tasks", { id: "b1", title: "B's real work" }); await B.sync();
+    B.put("tasks", { id: "b2", title: "B's second batch" }); await B.sync(); await O.sync(); // O applied B's batches; the others have not synced
+    const bkid = (await B.ident.get()).kid; const raw1 = await rawKey(B, await rosterOps(B), 1);
+    const bs = B.e2e.channel.state();
+    await O.e2e.remove(bkid); await A.e2e.refresh(true);
+    const pt = A.e2e.roster().cutoffPoint(B.crdt.node);
+    assert.ok(pt && pt.seq === bs.bseq && pt.iv === bs.bprev && typeof pt.h === "string", "the cutoff pins B's last batch: " + JSON.stringify(pt));
+    /** B (removed) seals a fresh chain 1..seq (the last one, with ivLast, under that IV) */
+    const forge = async (seq, ivLast) => {
+      const ring = TS.Keyring({}); const c = ring.channel("space:" + O.spaceId); await c.setKey(1, raw1);
+      let env = null;
+      for (let i = 1; i <= seq; i++) {
+        const g0 = globalThis.crypto.getRandomValues; let once = i === seq && ivLast;
+        if (once) globalThis.crypto.getRandomValues = a => { if (once && a.length === 12) { once = false; a.set(Buffer.from(ivLast, "base64")); return a; } return g0.call(globalThis.crypto, a); };
+        try { env = await c.seal(JSON.stringify({ recs: [{ coll: "tasks", id: "base", rec: Object.assign(clone(O.Store.get("tasks", "base")), { title: "rewritten after removal " + i, updatedAt: Date.now() + 60000 }) }] }), { node: B.crdt.node, vector: {}, epoch: 1 }, await B.ident.signer()); }
+        finally { globalThis.crypto.getRandomValues = g0; }
+        c.accepted(env);
+      }
+      return env;
+    };
+    // another batch 1 (a fresh chain) in place of the real one: its chain does not end at the pinned batch
+    const f1 = await forge(1);
+    A.hook = json => { json.batches = (json.batches || []).map(b => (b.node === B.crdt.node && b.seq === 1 ? f1 : b)); return json; };
+    await A.engine().sync(); A.hook = null;
+    assert.strictEqual(A.Store.get("tasks", "base").title, "base", "the forged batch 1 is refused");
+    assert.ok(A.codec.skipped.some(x => x.seq === 1 && /^cutoff/.test(x.code)), JSON.stringify(A.codec.skipped));
+    assert.strictEqual(A.Store.get("tasks", "b2").title, "B's second batch", "and the real cutoff batch after it is still taken");
+    // a member that had nothing of B's takes B's real batches (their chain ends at the pinned batch)
+    await Dd.sync();
+    assert.strictEqual(Dd.Store.get("tasks", "b1").title, "B's real work"); assert.strictEqual(Dd.Store.get("tasks", "b2").title, "B's second batch");
+    // the cutoff batch itself, sealed again under the very same IV: refused (its signature hash differs)
+    const f2 = await forge(2, pt.iv); assert.strictEqual(f2.iv, pt.iv);
+    Ev.hook = json => { json.batches = (json.batches || []).filter(b => !(b.node === B.crdt.node && b.seq === 1)).map(b => (b.node === B.crdt.node && b.seq === 2 ? f2 : b)); return json; };
+    let err = null; try { await Ev.engine().sync(); } catch (e) { err = e; } Ev.hook = null;
+    assert.strictEqual(Ev.Store.get("tasks", "base").title, "base", "the rewritten cutoff batch is not applied" + (err ? " (" + err.code + ")" : ""));
+  } finally { await srv.close(); }
+});
+
 (async () => {
   if (!has) { console.log("r13.test.js: no server/ checkout: skipped"); return; }
   const only = process.argv[2];

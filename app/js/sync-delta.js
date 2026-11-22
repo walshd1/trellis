@@ -354,12 +354,15 @@ const TrellisDeltaSync = (() => {
         // the other devices' batches, in order: each one checked (seal, node, seq, chain) before it is used
         const need = {}; let again = false;
         const civ = plain(st.claimIv) ? st.claimIv : {};
-        for (const envB of res.batches || []) {
+        const list = Array.isArray(res.batches) ? res.batches : [];
+        for (let bi = 0; bi < list.length; bi++) {
+          const envB = list[bi];
           const auth = Number(st.vector[envB.node]) || 0, cl = Number((st.claim || {})[envB.node]) || 0;
           const chain = cl > auth && Object.prototype.hasOwnProperty.call(civ, envB.node) ? { seq: cl, iv: civ[envB.node] } : null;
           let o;
           // a claimed node re-anchors on its first batch (R6-03); a chain-point claim only if that batch follows it (R13-05)
-          try { o = await kr.openBatch(envB, auth, chain ? 0 : cl > auth ? cl + 1 : 0, chain ? { chain } : undefined); }
+          // (later: the rest of this answer, for a codec that walks a chain ahead, E2E R13-06)
+          try { o = await kr.openBatch(envB, auth, chain ? 0 : cl > auth ? cl + 1 : 0, Object.assign({ later: list.slice(bi + 1) }, chain ? { chain } : {})); }
           catch (e) { if (!(e && e.code === "claim_chain" && chain)) throw e; dropClaim(st, envB.node, out, "claim_chain"); again = true; break; }
           if (o.dup) continue;
           let payload = null; try { payload = JSON.parse(o.text); } catch (e) { payload = null; }
