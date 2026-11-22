@@ -204,7 +204,7 @@ const TrellisLive = (() => {
     const post = body => SPX.authFetch(ws, "/v1/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: !!(opts && opts.keepalive) });
     // step S8: an end-to-end encrypted space gets every message sealed (js/spaces-e2e.js sealLive), in order
     const sub = T.subs.get(ws);
-    const sent = sub && sub.e2e && SPX.e2eSeal ? (sealQ.set(ws, (sealQ.get(ws) || Promise.resolve()).then(() => SPX.e2eSeal(ws, msg, TAB)).then(post)), sealQ.get(ws)) : post(Object.assign({ tab: TAB }, msg));
+    const sent = sub && sub.e2e && SPX.e2eSeal ? (sealQ.set(ws, (sealQ.get(ws) || Promise.resolve()).catch(() => null).then(() => SPX.e2eSeal(ws, msg, TAB)).then(post)), sealQ.get(ws)) : post(Object.assign({ tab: TAB }, msg));
     return sent
       .then(r => { if (r.status === 429) holdUntil.set(hk, Date.now() + 1000); if (r.status === 404) { const s = SPX.get(ws); if (s) T.unsupported.set(s.host, Date.now() + 10 * 60000); } return r.ok; }, () => false);
   }
