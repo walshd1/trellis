@@ -1081,4 +1081,5 @@ async function syncChannelsRun(providerId, impl) {
   if (failure) throw Object.assign(failure, { channels: out });
   return Object.assign(r || { merged: null, stats: {}, devices: [] }, { channels: out });
 }
-if (typeof module !== "undefined") module.exports = Object.assign({}, TrellisSync, { TrellisSync, buildSnapshot: TrellisSync.buildSnapshotFrom });
+if (typeof module !== "undefined") module.exports = Object.assign({}, TrellisSync, { TrellisSync, buildSnapshot: TrellisSync.buildSnapshotFrom,
+  channels: { syncChannelsOn, syncEnabledChannels, syncRegisterChannel, syncInstallCursors, syncChannelsFeed, syncChannelsRun, SYNC_CHANNELS } }); // app/test/sync-channels.test.js

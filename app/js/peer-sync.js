@@ -36,12 +36,16 @@
  *     applyRemote(ops), settings(), skip(), now?, keep?, onApplied?(keys), batches?, crypto?, staleDays?})
  *     → {produce(), connect(end, {role, mode, psk?, sasLimiter?, hooks?}) → conn, markFull(keys), cursor(), status(),
  *        digest(), compactStore(), rosterState(), batches}
+ *   opts.hooks (tests only): order(list) → the batches to send (shuffle, duplicate, forge), withhold(node), noSnap,
+ *   onFail(error), onSnapAsk(info)
  *   conn: {started, done: Promise<result>, session, close(code), confirmSas(ok)}; result {ok, code?, peer, sent, got, applied, snap, failures, withheld: {node: seq} still lacking}
  *   TrellisPeerSync.memoryBatches(o) → the batch store {put, get, has, del, nodes, seqs, max, size, bytes} */
 "use strict";
 const TrellisPeerSync = (() => {
   const P = (typeof TrellisPeerProto === "object" && TrellisPeerProto) || require("../lib/peer-proto.js");
   const DS = (typeof TrellisDeltaSync === "object" && TrellisDeltaSync) || require("./sync-delta.js");
+  const D = (typeof TrellisSyncDelta === "object" && TrellisSyncDelta) || require("../lib/sync-delta.js");
+  const SM = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../lib/sync-merge.js");
   const COLLS = ["tasks", "projects", "pages"];
   const MAX_RECS = 500, MAX_PER_NODE = 2000, MAX_BYTES = 50 * 1048576, MERGE_ITEMS = 300000, QUARANTINE_MS = 3600000, DAY = 86400000;
   const J = v => JSON.stringify(v === undefined ? null : v);
@@ -124,8 +128,7 @@ const TrellisPeerSync = (() => {
       const list = [...full]; const take = list.slice(0, MAX_RECS);
       const tombs = env.meta.get("tombstones", {}) || {}; const recs = [];
       take.forEach(k => { const [coll, id] = kit.split(k); const cj = kit.committed(k); recs.push(cj === undefined ? { coll, id, rec: null, tomb: Number(ownKey(tombs, id) ? tombs[id] : 0) || 0 } : { coll, id, rec: JSON.parse(cj) }); });
-      const sn = kit.settingsNow(); const settings = {}; const D = (typeof TrellisSyncDelta === "object" && TrellisSyncDelta) || require("../lib/sync-delta.js");
-      const SM = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../lib/sync-merge.js");
+      const sn = kit.settingsNow(); const settings = {};
       SM.SYNC_KEYS.forEach(k => { if (sn.settings[k] === undefined) return; const p = D.settingsPart(sn, k); if (st.set[k] !== D.settingsSig(p)) settings[k] = p; });
       let out = null;
       if (recs.length || Object.keys(settings).length) {
