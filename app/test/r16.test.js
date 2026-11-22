@@ -197,6 +197,27 @@ T("R16-09 a device paired after a collection, holding an older copy of the libra
   });
 });
 
+/* ---------- R16-03 ---------- */
+T("R16-03 two parts of a group apart for staleDays, each collecting a removal: when they meet, one part comes back and the other part's removal holds on every device (in records the returning part never touched); before, both came back", async () => {
+  for (const seed of [32001, 32002]) {
+    const W = CC.World(seed, ["new", "new", "new", "new"]);
+    const all = await PW.setup(W, W.devices, { gc: () => true, staleDays: 0.01 }); const [A, , C, D] = all;
+    await atW(W, async () => {
+      makeRec(A, "r1", ["s1", "s2"]); makeRec(A, "r9", ["z1", "z2"]); makeRec(A, "r5", ["q1"]);
+      for (let i = 0; i < 2; i++) for (let x = 0; x < 4; x++) for (let y = x + 1; y < 4; y++) await PW.session(W, all[x], all[y], {});
+      W.T += 60000; removeStep(A, "r1", "s1"); removeStep(D, "r9", "z1"); setTitle(C, "r5", "C's edit");
+      for (let i = 0; i < 30; i++) { W.T += 60000; await PW.session(W, all[0], all[1], {}); await PW.session(W, C, D, {}); }
+      assert.strictEqual(tombs(A.Store.get("tasks", "r1")).length + tombs(D.Store.get("tasks", "r9")).length, 0, "both parts collected");
+      W.T += 1000; await PW.session(W, C, A, {});
+      for (let i = 0; i < 4; i++) for (let x = 0; x < 4; x++) for (let y = x + 1; y < 4; y++) { W.T += 1000; await PW.session(W, all[x], all[y], {}); }
+      const r1held = all.every(X => !stepIds(X, "r1").includes("s1")), r9held = all.every(X => !stepIds(X, "r9").includes("z1"));
+      assert.ok(r1held || r9held, `seed ${seed}: the removal of the part that stayed holds everywhere (r1 ${r1held}, r9 ${r9held})`);
+      const first = CC.stable(W.records(all[0])); all.forEach(X => assert.strictEqual(CC.stable(W.records(X)), first, `seed ${seed}: ${X.name} converged`));
+      assert.ok(all.every(X => X.Store.get("tasks", "r5").title === "C's edit"), "C's edit made apart is kept");
+    });
+  }
+});
+
 (async () => {
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }

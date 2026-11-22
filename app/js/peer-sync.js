@@ -184,6 +184,16 @@ const TrellisPeerSync = (() => {
       while (n > MAX_MINE && mine.length) { n -= mine.shift()[1].length; st.mineLost = true; }
       st.mine = mine;
     }
+    /** Red team R16-03: the records each other node's batch carried (st.seen {node: [[seq, keys]]}, MAX_MINE keys in all, the
+        oldest first out; st.seenFloor[node]: the highest seq whose keys are not known, trimmed or reached by a snapshot), so
+        a device back from being stale keeps its own copy of what its partners changed past the snapshot's vector. */
+    function noteSeen(n, seq, keys) {
+      const sn = plain(st.seen) ? st.seen : {}; const fl = plain(st.seenFloor) ? st.seenFloor : {};
+      (sn[n] = Array.isArray(sn[n]) ? sn[n] : []).push([seq, keys.slice(0, MAX_RECS)]);
+      let tot = 0; Object.values(sn).forEach(l => l.forEach(e => { tot += e[1].length; }));
+      while (tot > MAX_MINE) { let o = null; Object.keys(sn).forEach(k => { if (sn[k].length && (!o || sn[k][0][0] < sn[o][0][0])) o = k; }); if (!o) break; const e = sn[o].shift(); tot -= e[1].length; fl[o] = Math.max(num(fl, o), e[0]); if (!sn[o].length) delete sn[o]; }
+      st.seen = sn; st.seenFloor = fl;
+    }
     /** Compact the op log up to this channel's cursor (js/crdt.js keeps what other channels still need). */
     async function compactLog() {
       const es = await env.oplog.read(); let mark = "";
@@ -196,7 +206,7 @@ const TrellisPeerSync = (() => {
       const w = await mark(); st = load(); st.ctr = (Number(st.ctr) || 0) + 1; save();
       const lg = legacyAt();
       return P.signHave(Object.assign({ devId: me.kid, node, vector: Object.assign({}, st.vector), low: Object.assign({}, st.low), at: now(), ctr: st.ctr },
-        w.local && w.below.size ? { gc: GM.toObj(w.below), cnt: w.counted.length } : {}, lg !== null ? { legacyAt: lg } : {}), me);
+        w.local && w.gcMax ? { gc: w.gcMax, cnt: Number(st.gcCnt) || w.counted.length } : {}, lg !== null ? { legacyAt: lg } : {}), me);
     }
 
     /* ---------- step P5: the tombstone watermark (lib/gc-mark.js; docs/P2P-MULTIUSER-PLAN.md 1.6) ---------- */
@@ -218,6 +228,13 @@ const TrellisPeerSync = (() => {
       if (J(low) !== J(st.low) || J(hist) !== J(st.hist)) { st.low = low; st.hist = hist; save(); }
       const w = GM.watermark({ members: members(R), me: me.kid, myNode: node, myVector: st.vector, myHist: hist, myLegacyAt: legacyAt(), peers: peerMap(), now: now(), staleMs });
       lastMark = Object.assign(w, { local: !!(env.gc && env.gc()) });
+      /* Red team R16-03: a HAVE states the highest watermark this device ever collected under (st.gcMax, the active nodes'),
+         not only the current one: once two parts of a group that each collected without the other meet again, each one's
+         current watermark counts the other again, yet what it collected stays collected, so every device of the other part
+         (not only the first to meet it) finds itself stale and takes a snapshot first. */
+      if (lastMark.local && w.below.size) { const g = GM.raise(st.gcMax, GM.toObj(w.below)); if (J(g) !== J(st.gcMax)) { st.gcMax = g; st.gcCnt = w.counted.length; save(); } }
+      const gm = {}; Object.entries(plain(st.gcMax) ? st.gcMax : {}).forEach(([n, v]) => { if (nodes.has(n)) gm[n] = v; });
+      lastMark.gcMax = Object.keys(gm).length ? gm : null;
       return lastMark;
     }
     let lastMark = null;
@@ -267,6 +284,7 @@ const TrellisPeerSync = (() => {
               if (plain(payload)) { const got = applyPayload(payload); out.applied += got.applied; got.later.forEach(k => full.add(k)); }
               ring().commit(env4);
               st = load(); st.full = [...full]; st.vector[n] = s;
+              noteSeen(n, s, plain(payload) && Array.isArray(payload.recs) ? payload.recs.filter(x => plain(x) && COLLS.includes(x.coll) && typeof x.id === "string").map(x => kit.keyOf(x.coll, x.id)) : []);
               if (Number.isSafeInteger(o.meta.hw) && o.meta.hw >= 0) st.hwAt[n] = { seq: s, hw: o.meta.hw }; // step P5: the origin's own coverage
               Object.entries(plain(o.meta.vector) ? o.meta.vector : {}).forEach(([x, v]) => { if (x !== node && v > num(st.need, x)) st.need[x] = v; });
               save(); flushApplied();
@@ -306,6 +324,9 @@ const TrellisPeerSync = (() => {
       await env.mergeSnapshot(snap);
       st = load(); const full = new Set(st.full || []);
       if (back) [...full].forEach(k => { if (!back.has(k)) full.delete(k); });
+      // R16-03: back from being stale, this device takes the producer's highest watermark as its own (what it collected
+      // apart is given up: the residual), so the rest of its part of the group finds itself stale when it meets this device
+      if (back && conn && conn.peerHave && plain(conn.peerHave.gc)) { st.gcMax = Object.assign({}, conn.peerHave.gc); st.gcCnt = Number(conn.peerHave.cnt) || 0; }
       if (wasStale) { delete st.stale; save(); }
       if (joining) { st.join = false; save(); }
       // what this device holds that the snapshot lacks goes into its next batch
@@ -317,7 +338,7 @@ const TrellisPeerSync = (() => {
       st.claims = plain(st.claims) ? st.claims : {};
       Object.entries(o.meta.vector).forEach(([n, v]) => {
         if (n === node || v <= vec(n)) return;
-        if (R.nodeOwner(n) === o.kid) { anchor[n] = v; st.vector[n] = v; if (o.meta.ivs[n]) ivs[n] = o.meta.ivs[n]; }
+        if (R.nodeOwner(n) === o.kid) { anchor[n] = v; st.vector[n] = v; if (o.meta.ivs[n]) ivs[n] = o.meta.ivs[n]; st.seenFloor = Object.assign({}, st.seenFloor, { [n]: v }); } // (R16-03: keys not known up to v)
         else if (o.meta.ivs[n] && v <= num(pv, n) && !(ownKey(st.claims, n) && st.claims[n].seq >= v)) st.claims[n] = { seq: v, iv: o.meta.ivs[n] };
       });
       ring().anchor(anchor, ivs);
@@ -328,13 +349,16 @@ const TrellisPeerSync = (() => {
         collected removals it never applied. Before the snapshot's merge, every record it did not change since the producer
         last had its batches becomes the snapshot's copy (gone when the snapshot lacks it); the records it did change (its
         batches past the snapshot's sealed vector, its unsealed op-log entries, st.full when the stale state began) merge as
-        usual: the residual (docs/P2P-MULTIUSER-PLAN.md 1.6). Not when the snapshot covers less of another node than this
-        device applied, or when this device stopped keeping its batches' records (mineLost): it merges, as before P5.
-        → the keys kept (Set), or null. */
+        usual: the residual (docs/P2P-MULTIUSER-PLAN.md 1.6). Red team R16-03: when the snapshot covers less of another node
+        than this device applied (two parts of the group apart), the records those later batches carried are kept too (st.seen);
+        only when their keys are not known (trimmed, or reached by a snapshot), or this device stopped keeping its batches'
+        records (mineLost), does it merge, as before P5. → the keys kept (Set), or null. */
     async function backFromStale(snap, o) {
       const pend = await ownPending(); st = load(); const sv = plain(o.meta.vector) ? o.meta.vector : {};
-      if (st.mineLost || Object.keys(st.vector).some(n => n !== node && vec(n) > num(sv, n))) return null;
+      const extra = Object.keys(st.vector).filter(n => n !== node && vec(n) > num(sv, n)), sf = plain(st.seenFloor) ? st.seenFloor : {};
+      if (st.mineLost || extra.some(n => num(sf, n) > num(sv, n))) return null;
       const keep = new Set(Array.isArray(st.stale.keys) ? st.stale.keys : []); pend.forEach(k => keep.add(k));
+      extra.forEach(n => (plain(st.seen) && Array.isArray(st.seen[n]) ? st.seen[n] : []).forEach(([seq, keys]) => { if (seq > num(sv, n)) keys.forEach(k => keep.add(k)); }));
       (Array.isArray(st.mine) ? st.mine : []).forEach(([seq, keys]) => { if (seq > num(sv, node)) keys.forEach(k => keep.add(k)); });
       const ops = [];
       COLLS.forEach(c => {
@@ -365,9 +389,25 @@ const TrellisPeerSync = (() => {
         side left the other out (two parts of the group apart for staleDays: this device did not count the peer either just
         before its statement came), the side that counted fewer devices (then the larger kid) is the one that comes back. */
     async function iAmStale(h, pre) {
-      await mark(); if (!GM.stale(h.gc, st.low)) return false;
-      if (!(pre && pre.local && pre.below.size && !pre.counted.includes(h.devId))) return true;
-      const a = Number(h.cnt) || 0, b = pre.counted.length; return a > b || (a === b && h.devId < me.kid);
+      const w = await mark(); if (!GM.stale(h.gc, st.low)) return false;
+      /* Red team R16-03: two parts of the group that each collected without the other. A watermark that dominates the
+         other's (within SKEW_MS: it took that part's collection in) decides at once: the part taken in comes back. Else, a
+         first meeting of the two parts (each one's highest watermark past the other's low), the part that counted more
+         devices when it collected stays, then the one whose watermark is larger (the same on every quiet device of a part,
+         so every pair across the two parts decides alike), then the larger kid comes back; the side that stays takes the
+         other's watermark in, and the side that comes back takes the producer's (takeSnap), so the rest of each part
+         follows. */
+      const mine = w.gcMax, dom = (x, y) => !!x && Object.keys(y || {}).every(n => num(x, n) >= y[n] - GM.SKEW_MS);
+      if (mine && dom(mine, h.gc)) return false;
+      if (mine && dom(h.gc, mine)) return true;
+      const mutual = (!!mine && GM.stale(mine, h.low)) || (pre && pre.local && pre.below.size && !pre.counted.includes(h.devId));
+      if (!mutual) return true;
+      const sum = g => Object.values(plain(g) ? g : {}).reduce((x, y) => x + (Number(y) || 0), 0);
+      const mg = mine || (pre ? GM.toObj(pre.below) : {});
+      const a = [Number(h.cnt) || 0, sum(h.gc), J(h.gc)], b = [Number(st.gcCnt) || (pre ? pre.counted.length : 0), sum(mg), J(mg)];
+      let back = h.devId < me.kid; for (let i = 0; i < 3; i++) if (a[i] !== b[i]) { back = a[i] > b[i]; break; }
+      if (!back) { st = load(); st.gcMax = GM.raise(st.gcMax, h.gc); save(); }
+      return back;
     }
     /** Step P5: enter the stale state (see backFromStale): what this device changed itself is noted, nothing is sealed until a
         snapshot is taken. */
