@@ -113,7 +113,7 @@ T("R14-03b removals in a ring (A removes C, C removes E, E removes A, concurrent
   const r2 = await sign(c, { ch, parents: [aE.id], at: hlc(11, "c"), op: rm(e.kid) });
   const r3 = await sign(e, { ch, parents: [aE.id], at: hlc(12, "e"), op: rm(a.kid) });
   const ring = [g, aA, aC, aE, r1, r2, r3]; const st = await R.build(ch, ring);
-  assert.strictEqual(st.diverged, false); for (const k of [a, c, e]) assert.strictEqual(st.isActive(k.kid), false); assert.strictEqual(st.isActive(p.kid), true);
+  for (const k of [a, c, e]) assert.strictEqual(st.isActive(k.kid), false, "every removal of the ring applies"); assert.strictEqual(st.isActive(p.kid), true); assert.strictEqual(st.diverged, false);
   await perms(ch, ring, st.digest());
 });
 
@@ -199,16 +199,21 @@ E("R14-08 a viewer (any member: it holds the space key) and a hostile server can
   const ops = (await V.api("GET", `/v1/spaces/${V.spaceId}/roster`)).ops; const vme = await V.ident.get();
   const stV = await RR.build("space:" + V.spaceId, ops, { genesis: V.em.genesis }); const ep = stV.epoch;
   const raw = await V.ident.unwrap(stV.wrapFor(vme.kid, ep), E2E.keyAad(V.spaceId, ep, vme.kid));
-  const Z = await attacker(); const tag = await E2E.inviteTag(w.keyWrap);
-  // the viewer's proofs from the space key: the R13 format, and the new one keyed on K_s instead of the link key
+  // the viewer's proofs from the space key (the R13 format, and the new one keyed on K_s instead of the link key), each
+  // for a fresh key the hostile server (which holds the invite secret) joins through the real join route
   const b64u = u => Buffer.from(u).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  const base = await globalThis.crypto.subtle.importKey("raw", raw, "HKDF", false, ["deriveBits"]);
-  const bits = await globalThis.crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: new TextEncoder().encode("trellis-join-v2") }, base, 256);
-  const hk = await globalThis.crypto.subtle.importKey("raw", bits, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const p2 = "p2." + ep + "." + tag + "." + b64u(new Uint8Array(await globalThis.crypto.subtle.sign("HMAC", hk, new TextEncoder().encode(JSON.stringify([V.spaceId, ep, Z.me.kid, tag, "admin"])))));
-  for (const proof of [p2, await E2E.joinProof(V.spaceId, ep, raw, Z.me.kid, tag, "admin")]) {
-    O.apiHook = (m, p, json) => { if (/\/spaces\/[^/]+$/.test(p) && json && Array.isArray(json.members)) json.members.push({ id: "m0123456789abcdee", name: "New colleague", role: "admin", kid: Z.me.kid, signPub: Z.me.signPub, dhPub: Z.me.dhPub, proof }); return json; };
-    const done = await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`)); O.apiHook = null;
+  const p2Of = async (kid, tag) => {
+    const base = await globalThis.crypto.subtle.importKey("raw", raw, "HKDF", false, ["deriveBits"]);
+    const bits = await globalThis.crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: new TextEncoder().encode("trellis-join-v2") }, base, 256);
+    const hk = await globalThis.crypto.subtle.importKey("raw", bits, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return "p2." + ep + "." + tag + "." + b64u(new Uint8Array(await globalThis.crypto.subtle.sign("HMAC", hk, new TextEncoder().encode(JSON.stringify([V.spaceId, ep, kid, tag, "admin"])))));
+  };
+  for (const make of [p2Of, (kid, tag) => E2E.joinProof(V.spaceId, ep, raw, kid, tag, "admin")]) {
+    const wi = await O.e2e.linkWrap({ role: "admin" }); const ii = await invite(O, "admin", "link", { keyWrap: wi.keyWrap }); O.e2e.linkMade(wi.tag, ii.inviteId);
+    const Z = await attacker(); const proof = await make(Z.me.kid, await E2E.inviteTag(wi.keyWrap));
+    const j0 = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: ii.secret, name: "New colleague", node: "zz9" + proof.slice(1, 2), signPub: Z.me.signPub, dhPub: Z.me.dhPub, proof });
+    assert.strictEqual(j0.status, 201, j0.text);
+    const done = await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`));
     assert.deepStrictEqual(done.filter(d => d.add), [], "nobody let in for " + proof.slice(0, 3));
     assert.strictEqual((await O.e2e.refresh(true)).member(Z.me.kid), null);
   }
@@ -217,7 +222,7 @@ E("R14-08 a viewer (any member: it holds the space key) and a hostile server can
   const pv = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, preview: true });
   const t = await L.e2e.takeInvite(pv.json.keyWrap, w.kinv, pv.json.role); assert.ok(/^p3\./.test(t.proof));
   const j = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, name: "Lee", node: L.crdt.node, signPub: me.signPub, dhPub: me.dhPub, proof: t.proof }); assert.strictEqual(j.status, 201, j.text);
-  assert.deepStrictEqual(await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`)), [{ add: me.kid, role: "admin" }]);
+  assert.deepStrictEqual((await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`))).filter(d => d.add), [{ add: me.kid, role: "admin" }]);
 });
 
 E("R14-05 an editor replaying a member's old signed comment (the text before an edit, or one deleted) is refused everywhere; a commenter's deletion by sealed op the same", async srv => {
