@@ -9,6 +9,7 @@
    SE2-05 what a member's sync request may carry: v4 envelopes of its own kid in an e2e space; v4 batches refused in plain spaces
    SE2-06 sealed comment operations: commenter and up, own kid only, stored opaquely, read with ?since=
    SE2-07 sealed live messages: relayed in e2e spaces only, w (editing) needs editor, `to` reaches one member, nothing kept
+   SE2-08 link invites of an e2e space: the preview hands over the key wrap; the joiner's proof is kept and shown to members
    Run: cd server && node --test test/spaces-e2e.test.js */
 "use strict";
 const { test, describe, before, after } = require("node:test");
@@ -168,6 +169,26 @@ describe("end-to-end encrypted spaces (S8): server", () => {
     const g = await h.api("GET", `/v1/spaces/${sp.spaceId}/comments?since=1`, { token: vw.token });
     assert.equal(g.status, 200); assert.deepEqual(g.json.ops.map(o => o.n), [2]); assert.equal(g.json.ops[0].member, cm.memberId); assert.equal(g.json.ops[0].env.ctr, 2);
     const raw = fs.readFileSync(path.join(h.dataDir, nsOf(sp.spaceId), "comments.json"), "utf8"); assert.ok(!raw.includes("plain"));
+  });
+
+  test("SE2-08 link invites: the preview hands over the key wrap; the join proof is kept and shown to members", async () => {
+    const sp = await space("Links");
+    const ed = await h.member(sp.spaceId, "editor");
+    const kw = "i1.1." + "a".repeat(16) + "." + "b".repeat(40);
+    const inv = await h.api("POST", `/v1/spaces/${sp.spaceId}/invites`, { token: sp.token, body: { role: "editor", mode: "link", keyWrap: kw } });
+    const pv = await h.api("POST", "/v1/join", { token: null, body: { spaceId: sp.spaceId, secret: inv.json.secret, preview: true } });
+    assert.equal(pv.json.keyWrap, kw); assert.equal(pv.json.e2e, true);
+    const jk = deviceKeys(); const proof = "p1.1." + "c".repeat(43);
+    const bad = await h.api("POST", "/v1/join", { token: null, body: { spaceId: sp.spaceId, secret: inv.json.secret, name: "L", node: "lk1", signPub: jk.signPub, dhPub: jk.dhPub, proof: "nope" } });
+    assert.equal(bad.status, 400, "a malformed proof");
+    const j = await h.api("POST", "/v1/join", { token: null, body: { spaceId: sp.spaceId, secret: inv.json.secret, name: "L", node: "lk1", signPub: jk.signPub, dhPub: jk.dhPub, proof } });
+    assert.equal(j.status, 201); assert.equal(j.json.status, "active");
+    const asOwner = (await h.api("GET", `/v1/spaces/${sp.spaceId}`, { token: sp.token })).json.members.find(m => m.id === j.json.memberId);
+    assert.equal(asOwner.proof, proof); assert.equal(asOwner.kid, jk.kid);
+    const plainInv = await h.api("POST", `/v1/spaces/${sp.spaceId}/invites`, { token: sp.token, body: { role: "editor", mode: "approve" } });
+    const pv2 = await h.api("POST", "/v1/join", { token: null, body: { spaceId: sp.spaceId, secret: plainInv.json.secret, preview: true } });
+    assert.equal(pv2.json.keyWrap, undefined, "an approve-mode invite hands over no key");
+    void ed;
   });
 
   test("SE2-07 sealed live messages: e2e only, w needs editor, `to` reaches one member, nothing kept", async () => {
