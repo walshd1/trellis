@@ -150,18 +150,42 @@ async function main() {
       // no worker caches, so device meta deltaSnap makes each of these syncs a snapshot exchange
       const snap = () => C.evaluate(() => TrellisStorage.meta.set("deltaSnap", true));
       await C.add("C1"); await snap(); ok(await C.sync() === "ok", "C syncs (the old worker caches GET /v1/data)");
+      // GET /v1/data straight from the page (what the snapshot pull asks; the old worker caches it and answers it from its
+      // cache from then on). The sync's own result proves nothing either way: the snapshot exchange may PUT first and take
+      // the merged answer of the PUT, and the first sync of a fresh device asks no GET at all.
+      const restSeen = () => C.evaluate(tok => fetch("/v1/data", { headers: { Authorization: "Bearer " + tok } }).then(r => r.text()).then(t => t.includes("REST before update")), TOK);
+      await restSeen(); // poisons the old worker's cache with the snapshot before the REST task
       await api("POST", "/v1/tasks", { title: "REST before update" });
       await snap(); await C.sync();
-      const stale = !(await C.has("REST before update"));
+      const stale = !(await restSeen());
       const poisoned = (await C.apiCached()).some(x => /\/v1\/data/.test(x));
-      ok(stale && poisoned, `before the update: C gets the stale snapshot (stale=${stale}) from a poisoned /v1/data cache entry (${poisoned})`);
+      ok(stale && poisoned, `before the update: GET /v1/data answers a stale snapshot (stale=${stale}) from a poisoned cache entry (${poisoned})`);
       copyDir(NEW, WEB); // the server is updated
       await C.reloadApp(); // the browser checks sw.js on navigation; the new worker installs, skips waiting and claims
-      // up to 40 s each: installing ~110 files can take 30 s on a loaded machine (round-9 audit saw 5.6 s and 32 s)
-      for (let i = 0; i < 200 && !(await C.evaluate(c => caches.keys().then(k => k.includes(c)), newCache)); i++) await sleep(200);
-      for (let i = 0; i < 200 && (await C.evaluate(() => caches.keys().then(k => k.includes("trellis-2.0.0-prefix0000")))); i++) await sleep(200);
+      // Wait for the new worker to reach "activated": a worker gets there only once its activate handler (the old caches'
+      // cleanup) has finished, so the caches are checked right after that event, however long the install takes on a
+      // loaded machine. (This used to poll caches.keys() for 2 x 40 s; installing the old 190-file, 21 MB precache could
+      // take longer than that under a full suite, and "the new cache exists" only meant the install had started.)
+      const upgrade = await C.evaluate(newC => new Promise(done => {
+        const t = setTimeout(() => done("timeout: no activated worker in 120 s"), 120000);
+        const end = v => { clearTimeout(t); done(v); };
+        (async () => {
+          const reg = await navigator.serviceWorker.getRegistration();
+          const settled = w => new Promise(res => { const st = () => (w.state === "activated" || w.state === "redundant") && res(w.state); if (!st()) w.addEventListener("statechange", st); });
+          for (let checks = 0; ;) {
+            const w = reg.installing || reg.waiting || (reg.active && reg.active.state === "activating" ? reg.active : null);
+            if (w) { if ((await settled(w)) === "redundant") return end("the new worker failed to install (redundant)"); continue; }
+            if ((await caches.keys()).includes(newC) && reg.active && reg.active.state === "activated") return end("activated");
+            if (++checks > 5) return end("no update found");
+            // the navigation's own update check may not have started yet: ask for one (joins a running one), wait for it
+            await new Promise(res => { reg.addEventListener("updatefound", res, { once: true }); reg.update().then(res, res); });
+          }
+        })().catch(e => end("error " + e.message));
+      }), newCache);
+      ok(upgrade === "activated", "the new worker activates after one reload: " + upgrade);
       ok(await C.evaluate(c => caches.keys().then(k => k.includes(c) && !k.includes("trellis-2.0.0-prefix0000")), newCache), "after one reload the new worker is active and the old cache is deleted");
       ok((await C.apiCached()).length === 0, "the poisoned /v1/data entry is gone");
+      ok(await restSeen(), "GET /v1/data answers the server's current snapshot");
       await C.reloadApp();
       ok(await C.sync() === "ok" && await C.has("REST before update") && await C.has("C1"), "C syncs correctly again and keeps its own task");
       await api("POST", "/v1/tasks", { title: "REST after update" });
