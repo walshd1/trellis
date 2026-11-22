@@ -26,6 +26,7 @@ const ObjModel = (() => {
     { key: "set", name: "Query", plural: "Queries", icon: "🔎", layout: "set", props: [] },
     { key: "collection", name: "Collection", plural: "Collections", icon: "🗂️", layout: "collection", props: [] },
     { key: "project", name: "Project", plural: "Projects", icon: "📁", layout: "basic", props: [] }, // projects are objects too (their own collection; not a target of "change type")
+    { key: "file", name: "File", plural: "Files", icon: "📎", layout: "basic", props: [], sys: true }, // attachments (lib/fileobj.js); sys: not offered for new objects or "change type"
   ];
   /** Built-in library properties used by built-in types (records made on first use, deterministic ids). */
   const BUILTIN_PROPS = [

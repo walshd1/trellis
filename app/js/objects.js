@@ -68,7 +68,7 @@ const OM = (() => {
     return out;
   }
   const epic = () => ({ id: "epic", name: LX("plx.epic", "Epic"), plural: LX("plx.epics", "Epics"), icon: "⚡", layout: "task", props: [], plane: "*", tplId: null, views: null });
-  function types(o = {}) { return M.BUILTIN.map(builtin).concat(recsOf("type").filter(r => !r.builtin).map(fromRec).sort((a, b) => a.name.localeCompare(b.name)), o.noPlane ? [] : planeTypes().concat([epic()])); }
+  function types(o = {}) { return M.BUILTIN.filter(b => o.sys || !b.sys).map(builtin).concat(recsOf("type").filter(r => !r.builtin).map(fromRec).sort((a, b) => a.name.localeCompare(b.name)), o.noPlane ? [] : planeTypes().concat([epic()])); }
   function type(id) {
     if (!id) return null; const b = BT(id); if (b) return builtin(b);
     const r = live(id); if (r && r.otype === "type") return r.builtin && BT(r.builtin) ? builtin(BT(r.builtin)) : fromRec(r);
@@ -81,7 +81,7 @@ const OM = (() => {
     if (coll === "projects") return "project";
     if (rec.typeId && type(rec.typeId)) return rec.typeId;
     if (coll === "tasks") return "task";
-    return rec.otype === "set" ? "set" : rec.otype === "collection" ? "collection" : "page";
+    return rec.otype === "set" || rec.otype === "collection" || rec.otype === "file" ? rec.otype : "page";
   }
   const collOfType = t => (!t ? "pages" : t.id === "project" ? "projects" : t.layout === "task" ? "tasks" : "pages");
   /** The record holding a type's own settings (built-ins get theirs on first change). */
@@ -250,7 +250,7 @@ const OM = (() => {
   }
   const title = rw => (rw.coll === "projects" ? rw.rec.name || "" : rw.coll === "pages" ? AFP.titleOf(rw.rec) : rw.rec.title || LX("afd.untitled", "Untitled"));
   const icon = rw => rw.rec.icon || (type(typeIdOf(rw.rec, rw.coll)) || {}).icon || "📄";
-  const route = rw => (rw.coll === "projects" ? "project-" + rw.id : rw.coll === "tasks" ? "taskpage-" + rw.id : rw.rec.otype === "set" ? "set-" + rw.id : rw.rec.otype === "collection" ? "coll-" + rw.id : "page-" + rw.id);
+  const route = rw => (rw.coll === "projects" ? "project-" + rw.id : rw.coll === "tasks" ? "taskpage-" + rw.id : rw.rec.otype === "set" ? "set-" + rw.id : rw.rec.otype === "collection" ? "coll-" + rw.id : rw.rec.otype === "file" ? "file-" + rw.rec.att : "page-" + rw.id);
   function patchRec(coll, id, patch) {
     if (coll === "tasks") return updateTask(id, patch);
     if (coll === "projects") { const p = S.projects[id]; if (!p) return null; Object.assign(p, patch); saveProject(p); return p; }
@@ -384,11 +384,19 @@ const OM = (() => {
     if (r === "library" || r === "library-types" || r === "library-props") return { kind: "om-lib", tab: r === "library" ? "objects" : r.slice(8), title: IT("library", "Library"), noQuickAdd: true, wide: true, headKey: "om-lib-" + r };
     if ((m = /^type-(.+)$/.exec(r))) { const t = type(m[1]); if (!t) return null; return { kind: "om-type", typeId: t.id, title: `${t.icon} ${t.name}`, noQuickAdd: true, wide: true, headKey: "om-type" + t.id + t.name + t.icon }; }
     if ((m = /^set-(.+)$/.exec(r))) { const s = live(m[1]); if (!s || s.otype !== "set") return null; return { kind: "om-set", setId: s.id, title: s.title || IT("newSet", "New query"), noQuickAdd: true, wide: true, headKey: "om-set" + s.id + s.title }; }
+    if (r === "files") return { kind: "om-files", title: LX("om.g.files", "Files"), noQuickAdd: true, wide: true, headKey: "om-files" };
+    if ((m = /^file-(.+)$/.exec(r))) return { kind: "om-file", attId: m[1], title: LX("afe.slash.file", "File"), noQuickAdd: true, wide: true, headKey: "om-file" + m[1] };
     if ((m = /^date-(\d{4}-\d{2}-\d{2})$/.exec(r))) return { kind: "om-date", day: m[1], title: fmtDate ? fmtDate(m[1]) : m[1], noQuickAdd: true, headKey: "om-date" + m[1] };
     return null;
   });
   const UI = () => (globalThis.OMUI && globalThis.OMUI.ready ? globalThis.OMUI : null);
   ["om-lib", "om-type", "om-set", "om-date"].forEach(k => { BODY[k] = m => (UI() ? UI().body(m) : loading()); });
+  /* Files as objects: the library (route files) and file pages (file-<attachment id>) are js/files.js, loaded on first use */
+  let foP = null;
+  const FU = () => { try { return FilesUI; } catch (e) { return null; } };
+  const files = () => foP || (foP = loadJs("lib/fileobj.js").then(() => loadJs("js/files.js")).then(() => FU() || Promise.reject(new Error("files")), e => { foP = null; throw e; }));
+  ["om-files", "om-file"].forEach(k => { BODY[k] = m => { if (FU()) return FU().body(m); files().then(() => renderBody(), () => toast(IT("loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted om-loading" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; }; });
+  AFTER.push(m => { if (m && (m.kind === "om-files" || m.kind === "om-file")) files().then(U => U.after(m)); });
   AFTER.push(m => { if (UI()) UI().after(m); else if (document.querySelector("[data-om-coll]")) ui().then(U => U.after(m)); fillPanels(); });
 
   /* ---------- the type chip and property panel on pages and task pages, and in the task drawer ---------- */
@@ -462,6 +470,7 @@ const OM = (() => {
     { group: "Navigate", label: () => IT("palLibrary", "Library: all objects"), run: () => go("library") },
     { group: "Navigate", label: () => IT("palTypes", "Library: types"), run: () => go("library-types") },
     { group: "Navigate", label: () => IT("palProps", "Library: properties"), run: () => go("library-props") },
+    { group: "Navigate", label: () => IT("palFiles", "Library: files"), run: () => go("files") },
     { group: "Navigate", label: () => IT("palGraph", "Graph of all objects"), run: () => { S.ui.omG = Object.assign({}, S.ui.omG || {}, { center: null }); go("graph"); } },
     { group: "Navigate", label: () => IT("palToday", "Today's date page"), run: () => go("date-" + today()) },
     { group: "Contextual", label: () => { if (!curObj()) throw new Error("none"); return IT("changeType", "Change type") + "…"; }, run: () => { const rw = curObj(); if (rw) setTimeout(() => viaUI("typePicker", rw.coll, rw.id), 0); } },
@@ -521,6 +530,7 @@ const OM = (() => {
     const edit = !!S.ui.omWEdit;
     const inner = `<button class="nav ${S.route === "library" ? "on" : ""}" data-act="nav" data-route="library"><span class="afp-nic">${ic("list")}</span><span class="t">${esc(IT("allObjects", "All objects"))}</span></button>`
       + `<button class="nav ${S.route === "library-types" ? "on" : ""}" data-act="nav" data-route="library-types"><span class="afp-nic">${ic("tag")}</span><span class="t">${esc(IT("types", "Types"))}</span></button>`
+      + `<button class="nav ${S.route === "files" ? "on" : ""}" data-act="nav" data-route="files"><span class="afp-nic">${ic("clip")}</span><span class="t">${esc(LX("om.g.files", "Files"))}</span></button>`
       + `<button class="nav ${S.route === "graph" ? "on" : ""}" data-act="nav" data-route="graph"><span class="afp-nic">${ic("zkgraph")}</span><span class="t">${esc(LX("dx.em.graph", "Graph"))}</span></button>`
       + wlist().filter(w => w.side !== false && (w.on !== false || edit)).map(w => widgetSide(w, edit)).join("");
     const tools = `<button data-act="om-widget-add" aria-label="${esc(IT("addWidgetShort", "Add a widget"))}" title="${esc(IT("addWidgetShort", "Add a widget"))}">${ic("plus")}</button><button data-act="om-w-edit" aria-pressed="${edit}" aria-label="${esc(IT("editWidgets", "Edit widgets"))}" title="${esc(IT("editWidgets", "Edit widgets"))}">${ic("edit")}</button>`;
