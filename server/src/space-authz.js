@@ -58,6 +58,12 @@ const POLICY = [
   ["POST", "spaces/:id/transfer", "owner"],
   ["GET HEAD", "spaces/:id/audit", "admin"],
   ["POST", "spaces/:id/comments", "commenter"], // S4: add, edit-own, delete-own comments (src/spaces.js); the commenter's only write
+  // S8 (src/space-e2e.js): end-to-end encrypted spaces. The roster's own signed rules decide what a POST may do (any member
+  // may leave or claim a node for itself; admins and the owner manage); members read the roster, their own key wraps and the
+  // sealed comment operations
+  ["GET HEAD", "spaces/:id/comments", "viewer"],
+  ["GET HEAD POST", "spaces/:id/roster", "viewer"],
+  ["GET HEAD", "spaces/:id/keys/mine", "viewer"],
   ["*", "spaces", deny("listing and creating spaces needs a server token")],
   ["*", "spaces/**", deny("no such space route")],
   // ---- public routes: the bearer token is not read, so a member token adds nothing ----

@@ -12,7 +12,9 @@ const { HttpError } = T;
    envelope as-is (after an If-Match check) and the client merges locally. Routes that need task data refuse with 409. */
 const ENC_FORMAT = "trellis-sync-enc";
 const isEncrypted = s => !!s && typeof s === "object" && s.format === ENC_FORMAT;
-function validateEnvelope(s, maxLen = 64 * 1024 * 1024) {
+function validateEnvelope(s, maxLen = 64 * 1024 * 1024, e2e = false) {
+  // step S8: a member of an end-to-end encrypted space uploads signed v4 snapshots only (shape and signer: src/space-e2e.js)
+  if (e2e) return s.v !== 4 ? "an end-to-end encrypted space takes signed v4 snapshots only" : typeof s.data === "string" && s.data.length > maxLen ? "encrypted data is too large" : null;
   if (s.v !== 1 && s.v !== 2) return `unsupported encrypted envelope version ${s.v}`; // v2: wave 11 (header bound as AEAD data)
   const b64 = /^[A-Za-z0-9+/_-]+={0,2}$/;
   for (const k of ["salt", "iv", "data"]) if (typeof s[k] !== "string" || !s[k] || !b64.test(s[k])) return `${k} must be a base64 string`;
@@ -33,6 +35,8 @@ function createService(store, config, clock = () => new Date()) {
   /* the content rules of a shared space's member making this request (src/space-content.js, set by src/spaces.js authorize),
      or null: every write path of the request (delta, PUT /v1/data, REST) applies them */
   const content = () => { const c = requestContext.getStore(); return (c && c.content) || null; };
+  /* a member of an end-to-end encrypted space (step S8, set by src/spaces.js authorize): v4 envelopes only */
+  const isE2E = () => { const c = requestContext.getStore(); return !!(c && c.e2e); };
   function claim(ns, snap) {
     const w = nsWorkspace ? nsWorkspace(ns) : null; if (!w || !snap || typeof snap !== "object") return 0;
     let n = 0;
@@ -63,7 +67,7 @@ function createService(store, config, clock = () => new Date()) {
     const ack = enc => (enc ? delta.snapshotAck(deltaAck, deltaVector, deltaKey) : delta.snapshotAck(deltaAck, null, deltaKey));
     stripProtoKeys(incoming); // wave 11: no __proto__ / constructor / prototype keys reach the merge (src/security.js)
     const enc = isEncrypted(incoming);
-    const err = enc ? (incoming && typeof incoming === "object" ? validateEnvelope(incoming, config.maxBody ? config.maxBody * 2 : undefined) : "snapshot must be a JSON object") : validateSnapshot(incoming, { maxItems: config.maxItems });
+    const err = enc ? (incoming && typeof incoming === "object" ? validateEnvelope(incoming, config.maxBody ? config.maxBody * 2 : undefined, isE2E()) : "snapshot must be a JSON object") : validateSnapshot(incoming, { maxItems: config.maxItems });
     if (err) throw new HttpError(400, err);
     return store.update(ns, async cur => {
       const matches = ifMatch && (ifMatch === "*" || ifMatch.split(",").map(s => s.trim().replace(/^W\//, "")).includes(cur.etag));

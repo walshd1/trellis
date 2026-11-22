@@ -34,6 +34,7 @@ const { HttpError } = require("./http-util");
 const { safeJsonParse, requestContext, createLimiter } = require("./security");
 const A = require("./space-authz");
 const { createContentCheck } = require("./space-content"); // step S4: what an editor's write may contain (plain spaces)
+const { createSpaceE2E } = require("./space-e2e"); // step S8: end-to-end encrypted spaces (signed roster, key wraps, sealed comments)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a space id: 128 random bits, base64url
 const MID_RE = /^m[0-9a-f]{16}$/; // a member id
@@ -106,6 +107,9 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     try { audit("space." + event, Object.assign({ ns, space: sp.id }, fields)); } catch (e2) { /* never fail the request */ }
   }
 
+  // step S8 (src/space-e2e.js): the signed roster, wrapped keys and sealed comments of end-to-end encrypted spaces
+  const E2E = createSpaceE2E({ store, now, update: (ns, fn) => update(ns, fn), lookup: (sp, mid) => lookup(sp, mid), record: (...a) => record(...a), revokeMemberTokens: (ns, m) => revokeMemberTokens(ns, m), service, getLive: () => live, forbidden });
+
   /* ---------- the index of spaces by creator ---------- */
   async function readIndex() {
     try { const o = safeJsonParse(await fsp.readFile(indexFile(), "utf8")); if (o && o.v === 1 && o.spaces && typeof o.spaces === "object") return o; } catch (e) { if (e.code !== "ENOENT" && logger) logger.warn("_spaces.json unreadable", {}); }
@@ -141,7 +145,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
         if (takenNodes(sp).has(node)) throw new HttpError(409, "this node id is already used in the space; use another", { code: "node_taken" });
         if (activeCount(sp) >= (config.spaceMaxMembers || 50)) throw new HttpError(409, `the space already has the most members it can hold (${config.spaceMaxMembers || 50})`, { code: "members_max" });
         issued = await issueToken(ns, spaceId, memberId, name);
-        const m = Object.assign({ name, role, nodes: [node] }, signPub ? { signPub } : {}, dhPub ? { dhPub } : {}, { tokenId: issued.tokenId });
+        const m = Object.assign({ name, role, nodes: [node] }, signPub ? { signPub } : {}, dhPub ? { dhPub } : {}, E2E.memberKeys(sp, { signPub, dhPub }), { tokenId: issued.tokenId });
         if (status === "pending") sp.pending[memberId] = Object.assign(m, { inviteId, requestedAt: now() });
         else sp.members[memberId] = Object.assign(m, { addedBy, addedAt: now() }, inviteId ? { inviteId } : {});
         record(sp, ns, event, { by: addedBy, member: memberId, role, status, invite: inviteId || undefined });
@@ -189,6 +193,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       // plain spaces: the server checks what a write contains (settings allow-list, createdBy, clock ownership); end-to-end
       // encrypted spaces are checked by the clients (step S8)
       if (!sp.e2e) ctx.content = createContentCheck({ memberId: auth.memberId, nodes: r.m.nodes, settingsAllow: Array.isArray(sp.settingsAllow) ? sp.settingsAllow : SETTINGS_DEFAULT });
+      else ctx.e2e = { spaceId: sp.id, kid: r.m.kid || null }; // step S8: v4 envelopes of this member only (src/service.js, src/app.js checkSync)
     }
   }
   /** May this member push (delta entries, records, settings, sealed batches)? Raises the rank the guard checks. */
@@ -214,7 +219,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const former = Object.entries(sp.members).filter(([, m]) => m.removedAt).slice(-200).map(([id, m]) => ({ id, name: m.name, removedAt: m.removedAt }));
     const out = { id: sp.id, name: sp.name, e2e: !!sp.e2e, createdAt: sp.createdAt, keyEpoch: sp.keyEpoch || 0, myId: auth.memberId, myRole: r.m.role, status: "active", settingsAllow: sp.settingsAllow, members: list, former };
     if (A.rankOf(r.m.role) >= A.RANK.admin) out.pending = Object.entries(sp.pending).map(([id, p]) => ({ id, name: p.name, role: p.role, requestedAt: p.requestedAt }));
-    return out;
+    return E2E.viewKeys(sp, out, A.rankOf(r.m.role) >= A.RANK.admin); // step S8: members' public keys (kid, signPub, dhPub)
   }
 
   async function create(req, res, auth, readJson, send) {
@@ -225,6 +230,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const memberName = cleanName(body.memberName, 80) || "Owner";
     const keys = checkKeys(body);
     if (body.e2e !== undefined && typeof body.e2e !== "boolean") throw new HttpError(400, "`e2e` must be true or false");
+    const ek = E2E.memberKeys({ e2e: body.e2e === true }, keys); // step S8: the owner's kid
     return indexLock(async () => {
       const idx = await readIndex();
       const mine = Object.values(idx.spaces).filter(s => s && s.creator === auth.ns).length;
@@ -235,7 +241,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       const memberId = newMemberId(), t = now();
       const { token, tokenId } = await issueToken(ns, id, memberId, memberName);
       const sp = { v: 1, id, name, createdAt: t, e2e: body.e2e === true, ownerId: memberId, keyEpoch: body.e2e === true ? 1 : 0, settingsAllow: SETTINGS_DEFAULT.slice(),
-        members: { [memberId]: Object.assign({ name: memberName, role: "owner", nodes: [node] }, keys, { addedBy: null, addedAt: t, tokenId }) }, pending: {}, invites: {}, audit: [] };
+        members: { [memberId]: Object.assign({ name: memberName, role: "owner", nodes: [node] }, keys, ek, { addedBy: null, addedAt: t, tokenId }) }, pending: {}, invites: {}, audit: [] };
       record(sp, ns, "create", { by: memberId, e2e: sp.e2e });
       try { await lock(ns, async () => { await atomicWrite(file(ns), JSON.stringify(sp)); remember(ns, sp); }); }
       catch (e) { await store.revokeSecret(ns, "member", tokenId).catch(() => {}); throw e; }
@@ -390,6 +396,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const body = await readJson(req, 16 * 1024);
     if (!MID_RE.test(mid)) throw new HttpError(404, "member not found");
     const out = await update(auth.ns, async sp => {
+      E2E.refusePlain(sp, body.approve === true ? "letting a member in" : "a role change");
       const actor = lookup(sp, auth.memberId); if (!actor || actor.status !== "active") throw forbidden("you are no longer a member of this space", "member_removed");
       const role = actor.m.role;
       if (body.approve === true) {
@@ -429,6 +436,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const gone = await update(auth.ns, async sp => {
       const actor = lookup(sp, auth.memberId); if (!actor) throw forbidden("you are no longer a member of this space", "member_removed");
       const r = lookup(sp, mid); if (!r) throw new HttpError(404, "member not found");
+      if (!self && r.status === "active") E2E.refusePlain(sp, "removing a member (with a new space key)");
       if (self && r.status === "active" && r.m.role === "owner") throw new HttpError(409, "the owner cannot leave; transfer ownership first", { code: "owner_leaves" });
       if (!self) {
         if (actor.status !== "active" || !canManage(actor.m.role, roleOf(r))) throw forbidden(A.rankOf(actor.m.role) >= A.RANK.admin ? `a ${actor.m.role} cannot remove a ${roleOf(r)}` : "removing other members needs the admin role", A.rankOf(actor.m.role) >= A.RANK.admin ? "role_not_manageable" : "space_forbidden");
@@ -451,6 +459,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const to = body.to;
     if (typeof to !== "string" || !MID_RE.test(to) || to === auth.memberId) throw new HttpError(400, "send {to: the member id of another active member}");
     const out = await update(auth.ns, async sp => {
+      E2E.refusePlain(sp, "transferring the space");
       const me = lookup(sp, auth.memberId); if (!me || me.m.role !== "owner") throw forbidden("only the owner can transfer the space");
       const r = lookup(sp, to); if (!r || r.status !== "active") throw new HttpError(404, "member not found");
       const from = r.m.role; r.m.role = "owner"; me.m.role = "admin"; sp.ownerId = to;
@@ -536,7 +545,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
 
   /** /v1/spaces… (src/app.js). Server tokens: POST (create) and GET (list) on /v1/spaces. Member tokens: what the gate let
       through (src/space-authz.js); the finer rules (who may manage whom) are checked here. */
-  async function route(req, res, { seg, M, auth, readJson, send }) {
+  async function route(req, res, { seg, M, auth, readJson, send, q: query }) {
     if (auth.kind === "full") {
       if (seg.length === 1 && M === "POST") return create(req, res, auth, readJson, send);
       if (seg.length === 1 && (M === "GET" || M === "HEAD")) return list(res, auth, send);
@@ -546,6 +555,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (auth.kind !== "member") throw new HttpError(403, "shared spaces need a server token or a member token");
     const sp = await load(auth.ns); if (!sp) throw notFound();
     const sub = seg.slice(2);
+    const e2e = E2E.route(req, res, { sub, M, auth, sp, readJson, send, q: query }); if (e2e) return e2e; // step S8
     if (!sub.length && (M === "GET" || M === "HEAD")) return send(res, 200, view(sp, auth), { "Cache-Control": "no-store" });
     if (!sub.length && M === "DELETE") return destroy(res, auth, send);
     if (!sub.length && M === "PATCH") return patch(req, res, auth, readJson, send);
@@ -560,7 +570,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       const names = {}; for (const k of ["members", "pending"]) for (const [id, m] of Object.entries(sp[k] || {})) if (m && typeof m.name === "string") names[id] = m.name;
       return send(res, 200, { audit: sp.audit, names }, { "Cache-Control": "no-store" });
     }
-    if (sub[0] === "comments" && sub.length === 1 && M === "POST") return comments(req, res, auth, readJson, send);
+    if (sub[0] === "comments" && sub.length === 1 && M === "POST") return comments(req, res, auth, readJson, send); // (e2e: sealed, above)
     throw new HttpError(404, "not found");
   }
 
@@ -598,7 +608,9 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     }
     return false;
   }
-  return { enabled: true, setLive, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
+  /** src/app.js: what a member's PUT /v1/data ("data") or POST /v1/delta ("delta") may carry (step S8: v4 only in an e2e space). */
+  async function checkSync(auth, kind, body) { const sp = await load(auth.ns); E2E.checkSync(auth, sp, kind, body); }
+  return { enabled: true, setLive, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
 }
 
 module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };

@@ -11,7 +11,8 @@
  *   id   = hex SHA-256 of canon({v, ch, parents, at, by, op}) (canon: JSON with object keys sorted; parents sorted, unique)
  *   sig  = ECDSA P-256 / SHA-256 (IEEE P1363 r||s, base64) by `by` over UTF-8 "trellis-roster-v1\n" + id
  *   op.type:
- *     genesis  {admin: kid, signPub, dhPub?, name, kind: "p2p" | "space", nodes?: [node]}   parents [], by = admin
+ *     genesis  {admin: kid, signPub, dhPub?, name, kind: "p2p" | "space", nodes?: [node], wrap?}   parents [], by = admin;
+ *              wrap: epoch 1's key wrapped to the admin itself (E2E spaces: the creator's own copy, signed like every wrap)
  *     add      {kid, signPub, dhPub?, role, nodes?: [node], name?, wrap?}   wrap: the current epoch's key wrapped to kid
  *     role     {kid, role}
  *     nodes    {kid, add: [node]}
@@ -139,7 +140,7 @@ const TrellisRoster = (() => {
   function validInner(o) {
     if (!o || typeof o !== "object" || Array.isArray(o) || !TYPES.includes(o.type)) return false;
     switch (o.type) {
-      case "genesis": return onlyKeys(o, ["type", "admin", "signPub", "dhPub", "name", "kind", "nodes"]) && KID_RE.test(String(o.admin)) && pub(o.signPub) && (o.dhPub === undefined || pub(o.dhPub)) && str(o.name, LIMITS.MAX_NAME) && (o.kind === "p2p" || o.kind === "space") && (o.nodes === undefined || nodeList(o.nodes, false));
+      case "genesis": return onlyKeys(o, ["type", "admin", "signPub", "dhPub", "name", "kind", "nodes", "wrap"]) && KID_RE.test(String(o.admin)) && pub(o.signPub) && (o.dhPub === undefined || pub(o.dhPub)) && str(o.name, LIMITS.MAX_NAME) && (o.kind === "p2p" || o.kind === "space") && (o.nodes === undefined || nodeList(o.nodes, false)) && (o.wrap === undefined || (str(o.wrap, LIMITS.MAX_WRAP) && WRAP_RE.test(o.wrap)));
       case "add": return onlyKeys(o, ["type", "kid", "signPub", "dhPub", "role", "nodes", "name", "wrap"]) && KID_RE.test(String(o.kid)) && pub(o.signPub) && (o.dhPub === undefined || pub(o.dhPub)) && anyRole(o.role) && (o.nodes === undefined || nodeList(o.nodes, false)) && (o.name === undefined || str(o.name, LIMITS.MAX_NAME)) && (o.wrap === undefined || (str(o.wrap, LIMITS.MAX_WRAP) && WRAP_RE.test(o.wrap)));
       case "role": return onlyKeys(o, ["type", "kid", "role"]) && KID_RE.test(String(o.kid)) && anyRole(o.role);
       case "nodes": return onlyKeys(o, ["type", "kid", "add"]) && KID_RE.test(String(o.kid)) && nodeList(o.add, true);
@@ -300,6 +301,7 @@ const TrellisRoster = (() => {
     const g = gen.op;
     st.members.set(g.admin, { kid: g.admin, signPub: g.signPub, dhPub: g.dhPub || null, role: g.kind === "space" ? "owner" : "admin", name: "", nodes: new Set(), status: "active", addedBy: g.admin, addedAt: gen.at, cutoff: new Map() });
     if (g.nodes) claim(st, st.members.get(g.admin), g.nodes);
+    if (g.wrap) st.wraps.set(1, new Map([[g.admin, g.wrap]]));
     // children and in-degrees over the ops reachable from the genesis
     /** @type {Map<string, string[]>} */ const kids = new Map(); /** @type {Map<string, number>} */ const need = new Map();
     for (const [id, op] of ops) {

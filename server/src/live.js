@@ -29,8 +29,11 @@
  * who connects sees who is there) and never touch DATA_DIR. Each message is validated field by field and rebuilt from the
  * known fields only (unknown fields are dropped, strings are trimmed of control characters and capped); `member` and
  * `name` come from space.json, never from the sender, so a member cannot speak as another. A space's messages reach only
- * that space's streams, and never the sender's own member. End-to-end encrypted spaces get only "changed" and "member"
- * events until step S8 seals the other messages (403 {code: "live_e2e"}).
+ * that space's streams, and never the sender's own member. End-to-end encrypted spaces (step S8) relay "changed", "member"
+ * and "sealed" messages only (presence, cursors, ops and sync answers sealed by the members with a key derived from the
+ * space key; the server sees their size, sender and time, never their content, and keeps none of them in memory); any
+ * other kind is refused there (403 {code: "live_e2e"}), and "sealed" is refused in a plain space.
+ *     event: sealed  {member, name, tab, w, epoch, kid, ctr, iv, data, sig?, at}   (to / toTab: delivered to that member only)
  *
  * Limits: a body ≤ 4 KB (413) and nesting ≤ 8 (400) before parsing; TRELLIS_SYNC_LIVE_RATE messages per second per member
  * token (default 20, a burst of twice that; 429 {code: "live_rate"} beyond), and for "op" and "sync" messages a budget of
@@ -60,6 +63,8 @@ const EDITOR = 3; // src/space-authz.js RANK.editor
 // step S7 (live co-editing): ops per message, a sync answer's pieces, the session's base hash, the member a sync answer goes to
 const MAX_OPS = 200, MAX_PARTS = 64, MAX_STATE = 3600;
 const BASE_RE = /^[0-9a-z]{1,64}$/, NONCE_RE = /^[a-z0-9]{1,16}$/, MID_RE = /^m[0-9a-f]{16}$/;
+// step S8: sealed messages of end-to-end encrypted spaces
+const KID_RE = /^[a-z2-7]{26}$/, IV_RE = /^[A-Za-z0-9+/]{16}$/, B64_RE = /^[A-Za-z0-9+/]+={0,2}$/, SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/, MAX_SEALED = 3600;
 /** Messages only editors and up may send (403 live_forbidden for the others, checked before the message is parsed further). */
 const WRITE_KINDS = new Set(["op", "sync", "changed"]);
 let SeqText = null;
@@ -145,7 +150,19 @@ function normalize(b) {
       return { kind: "sync", tab, rec, field, seg, block, base, to: b.to, toTab: typeof b.toTab === "string" && TAB_RE.test(b.toTab) ? b.toTab : null, nonce: b.nonce, part, parts, state: b.state };
     }
     case "changed": return { kind: "changed", tab };
-    default: throw bad("kind must be presence, cursor, op, sync or changed");
+    case "sealed": {
+      // step S8: an end-to-end encrypted space's presence, cursor, op or sync message, sealed with a key derived from the
+      // space key (app/js/spaces-e2e.js); w: an editing message (op, sync), which needs the editor role; to / toTab: a sync
+      // answer's addressee. The server relays it as it is and never keeps it (no presence memory in e2e spaces, CRY-02).
+      const epoch = int(b.epoch, 1, 1e9), ctr = int(b.ctr, 1, Number.MAX_SAFE_INTEGER);
+      if (epoch === null || ctr === null || typeof b.kid !== "string" || !KID_RE.test(b.kid) || typeof b.iv !== "string" || !IV_RE.test(b.iv) || typeof b.data !== "string" || !b.data || b.data.length > MAX_SEALED || !B64_RE.test(b.data)) throw bad("a sealed message is {epoch, kid, ctr, iv, data, sig?, w?}");
+      if (b.sig !== undefined && (typeof b.sig !== "string" || !SIG_RE.test(b.sig))) throw bad("sig must be a base64 signature");
+      const out = { kind: "sealed", tab, w: b.w === true, epoch, kid: b.kid, ctr, iv: b.iv, data: b.data };
+      if (b.sig !== undefined) out.sig = b.sig;
+      if (b.to !== undefined) { if (typeof b.to !== "string" || !MID_RE.test(b.to)) throw bad("to is a member id"); out.to = b.to; out.toTab = typeof b.toTab === "string" && TAB_RE.test(b.toTab) ? b.toTab : null; }
+      return out;
+    }
+    default: throw bad("kind must be presence, cursor, op, sync, changed or sealed");
   }
 }
 
@@ -257,13 +274,14 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
       if (depthOf(raw) > MAX_DEPTH) throw bad("a live message nests at most 8 levels");
       try { body = raw ? safeJsonParse(raw) : null; } catch (e) { throw bad("invalid JSON"); }
     } catch (e) { allow(auth.id, buckets, rate); throw e; }
-    const opKind = isObj(body) && (body.kind === "op" || body.kind === "sync");
+    const opKind = isObj(body) && (body.kind === "op" || body.kind === "sync" || (body.kind === "sealed" && body.w === true));
     const wait = opKind ? allow(auth.id, opBuckets, opRate) : allow(auth.id, buckets, rate); // malformed and refused messages count too
     if (wait) throw new HttpError(429, "too many live messages; slow down", { code: "live_rate", retryAfterMs: wait });
-    if (isObj(body) && WRITE_KINDS.has(body.kind) && !(auth.rank >= EDITOR)) throw new HttpError(403, "editing messages need the editor role in the space", { code: "live_forbidden" });
+    if (isObj(body) && (WRITE_KINDS.has(body.kind) || (body.kind === "sealed" && body.w === true)) && !(auth.rank >= EDITOR)) throw new HttpError(403, "editing messages need the editor role in the space", { code: "live_forbidden" });
     const msg = normalize(body);
     const sp = await spaces.load(auth.ns);
-    if (sp && sp.e2e && msg.kind !== "changed") throw new HttpError(403, "an end-to-end encrypted space relays sealed live messages only (step S8)", { code: "live_e2e" });
+    if (sp && sp.e2e && msg.kind !== "changed" && msg.kind !== "sealed") throw new HttpError(403, "an end-to-end encrypted space relays sealed live messages only (step S8)", { code: "live_e2e" });
+    if (sp && !sp.e2e && msg.kind === "sealed") throw bad("sealed live messages are for end-to-end encrypted spaces");
     const t = now();
     const out = Object.assign({ member: auth.memberId, name: text(auth.member && auth.member.name, 80) }, msg, { at: t });
     delete out.kind;
@@ -282,10 +300,10 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
         if (m.size > STATE_MAX) m.delete(m.keys().next().value);
         if (m.size) state.set(auth.ns, m); else state.delete(auth.ns);
       }
-      if (msg.kind === "sync" && out.to) {
+      if ((msg.kind === "sync" || msg.kind === "sealed") && out.to) {
         // a sync answer reaches only the member (and tab) that asked; never the sender itself
         const set = streams.get(auth.ns);
-        if (out.to !== auth.memberId && set) for (const s of [...set]) if (s.member === out.to && (!out.toTab || s.tab === out.toTab) && write(s, "sync", out, true)) n++;
+        if (out.to !== auth.memberId && set) for (const s of [...set]) if (s.member === out.to && (!out.toTab || s.tab === out.toTab) && write(s, msg.kind, out, true)) n++;
       } else n = fan(auth.ns, msg.kind, out, auth.memberId, true);
     }
     return send(res, 202, { ok: true, delivered: n }, { "Cache-Control": "no-store" });

@@ -199,6 +199,55 @@ const TrellisSync = (() => {
     if (!meta || typeof meta !== "object" || meta.node !== env.node || meta.seq !== env.seq) throw { code: "tampered", node: env.node, seq: env.seq, message: "A sync batch's sealed sender or position differs from the one it was delivered under: it was not used." };
     return { text: text.slice(a + 1), meta };
   }
+  /* ---------- envelope v4 snapshots (E2E shared spaces, step S8; CONTRACT.md "Shared spaces", "End-to-end encrypted spaces") ----------
+     {format:"trellis-sync-enc", v:4, kind:"snap", ch, epoch, iv, data, kid, sig}: a whole library sealed under a channel's
+     group key and signed by its writer, the compaction base of a space's relay (server: PUT /v1/data, stored as it is).
+     aad = JSON ["trellis-sync-enc", 4, "snap", ch, epoch, iv, kid] (also the AES-GCM associated data); sig = ECDSA P-256 /
+     SHA-256 over aad || SHA-256(UTF-8 of data). Plaintext "TRELLIS-SNAP4\n" + {kid, ctr, at, vector, partial?, deviceId?,
+     savedAt?} + "\n" + the snapshot JSON: the vector it covers is always sealed (red team R6-03). Who may write one (an
+     active editor or above of the roster) and the per-writer counter (rollback) are checked by the caller
+     (js/spaces-e2e.js), as for batches. */
+  const PTS4 = "TRELLIS-SNAP4\n";
+  const SNAP4_KEYS = ["format", "v", "kind", "ch", "epoch", "iv", "data", "kid", "sig"];
+  const aadS4 = env => new TextEncoder().encode(JSON.stringify([env.format, env.v, "snap", env.ch, env.epoch, env.iv, env.kid]));
+  async function sigInputS4(env) {
+    const a = aadS4(env); const h = new Uint8Array(await subtle().digest("SHA-256", new TextEncoder().encode(env.data)));
+    const out = new Uint8Array(a.length + h.length); out.set(a, 0); out.set(h, a.length); return out;
+  }
+  /** A flat v4 snapshot envelope with well-formed fields → null, or "bad_file" / "too_large". */
+  function shapeSnap4(env) {
+    if (!isEnvelope(env) || env.v !== 4 || env.kind !== "snap" || Array.isArray(env)) return "bad_file";
+    if (!Object.keys(env).every(k => SNAP4_KEYS.includes(k))) return "bad_file";
+    if (typeof env.ch !== "string" || !CH_RE.test(env.ch) || !Number.isSafeInteger(env.epoch) || env.epoch < 1) return "bad_file";
+    if (typeof env.iv !== "string" || !IV_RE.test(env.iv) || typeof env.data !== "string" || typeof env.kid !== "string" || !KID_RE.test(env.kid) || typeof env.sig !== "string" || !SIG_RE.test(env.sig)) return "bad_file";
+    if (env.data.length > MAX_SYNC_BYTES * 1.4) return "too_large";
+    return null;
+  }
+  /** Seal and sign a snapshot. hdr {ch, epoch}; meta {ctr, vector, partial?, deviceId?, savedAt?}; signer {kid, sign(bytes)}. */
+  async function encryptSnap4(text, key, hdr, meta, signer) {
+    const iv = randBytes(12);
+    const env = { format: ENC_FORMAT, v: 4, kind: "snap", ch: hdr.ch, epoch: hdr.epoch, iv: toB64(iv), data: "", kid: signer.kid, sig: "" };
+    const m = Object.assign({ kid: signer.kid, ctr: Number(meta.ctr) || 0, at: Date.now(), vector: meta.vector || {} }, meta.partial === true ? { partial: true } : {}, typeof meta.deviceId === "string" ? { deviceId: meta.deviceId } : {}, Number.isFinite(meta.savedAt) ? { savedAt: meta.savedAt } : {});
+    env.data = toB64(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: aadS4(env) }, key, new TextEncoder().encode(PTS4 + JSON.stringify(m) + "\n" + text)));
+    const s = await signer.sign(await sigInputS4(env));
+    env.sig = typeof s === "string" ? s : toB64(s);
+    return env;
+  }
+  /** Check a v4 snapshot's shape and signature (signPub: the writer's key from the roster), then decrypt it with the epoch's
+      key → {text, meta}. Throws {code: "bad_file" | "too_large" | "bad_signature" | "tampered"}. */
+  async function decryptSnap4(env, key, signPub, verify) {
+    const bad = shapeSnap4(env); if (bad) throw bad === "too_large" ? tooLarge(env.data.length) : { code: "bad_file", message: "Not a signed Trellis sync snapshot." };
+    const ok = await (isFn(verify) ? verify : verifySig)(signPub, await sigInputS4(env), env.sig);
+    if (!ok) throw { code: "bad_signature", kid: env.kid, message: "The sync snapshot's signature doesn't match the member who wrote it (it was changed or forged): it was not used." };
+    let pt; try { pt = await subtle().decrypt({ name: "AES-GCM", iv: fromB64(env.iv), additionalData: aadS4(env) }, key, fromB64(env.data)); }
+    catch (e) { throw { code: "tampered", message: "A signed sync snapshot did not decrypt under the space key: it was not used." }; }
+    const text = new TextDecoder().decode(pt); const a = text.indexOf("\n", PTS4.length);
+    let meta = null;
+    if (text.startsWith(PTS4) && a > 0 && a - PTS4.length <= 1048576) { try { meta = JSON.parse(text.slice(PTS4.length, a), (k, v) => (UNSAFE_KEY(k) ? undefined : v)); } catch (e) { meta = null; } }
+    if (meta && typeof meta === "object") pruneDeep(meta); // R4-01
+    if (!meta || typeof meta !== "object" || meta.kid !== env.kid) throw { code: "tampered", message: "A sync snapshot's sealed writer differs from the one it was delivered under: it was not used." };
+    return { text: text.slice(a + 1), meta };
+  }
   const exportKey = async key => toB64(await subtle().exportKey("raw", key));
   const importKey = b64 => subtle().importKey("raw", fromB64(b64), { name: "AES-GCM" }, true, ["encrypt", "decrypt"]);
   /* ---------- attachment blobs under sync encryption (red team CRY-R2-04) ----------
@@ -738,7 +787,7 @@ const TrellisSync = (() => {
   return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
     pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     runFileSync, runServerSync, runProvider, MemoryTransport,
-    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_MAX, ENC_V, encryptBatch, openBatch, encryptBatch4, decryptBatch4, verifySig, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
+    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_MAX, ENC_V, encryptBatch, openBatch, encryptBatch4, decryptBatch4, encryptSnap4, decryptSnap4, shapeSnap4, verifySig, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
     providers, registerSyncProvider };
 })();
 const SYNC_PROVIDERS = TrellisSync.providers;

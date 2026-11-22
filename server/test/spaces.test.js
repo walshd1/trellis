@@ -18,6 +18,10 @@ const sha = s => crypto.createHash("sha256").update(s).digest("hex");
 const nsOf = id => sha("space:" + id);
 const plainSnap = (tasks = {}) => ({ format: "trellis-sync", version: 1, deviceId: "d", savedAt: Date.now(), tasks, projects: {}, pages: {}, settings: {}, tombstones: {} });
 const env2 = { format: "trellis-sync-enc", v: 2, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: 310000 }, salt: "c2FsdA==", iv: "aXY=", data: "ZGF0YQ==" };
+// step S8: an end-to-end encrypted space takes signed v4 envelopes of the member's own kid (the server checks shape and signer)
+const SIG = "A".repeat(86) + "==";
+const snap4 = (spaceId, kid) => ({ format: "trellis-sync-enc", v: 4, kind: "snap", ch: "space:" + spaceId, epoch: 1, iv: "aXZpdml2aXZpdml2", data: "ZGF0YQ==", kid, sig: SIG });
+const batch4 = (spaceId, kid, node, seq) => ({ format: "trellis-sync-enc", v: 4, ch: "space:" + spaceId, epoch: 1, iv: Buffer.from((node + seq + "............").slice(0, 12)).toString("base64"), data: "c2VhbGVk", node, seq, kid, sig: SIG });
 const batch = (node, seq) => ({ format: "trellis-sync-enc", v: 3, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: 310000 }, salt: "c2FsdA==", iv: Buffer.from(node + seq).toString("base64"), data: "c2VhbGVk", node, seq });
 const vq = v => Buffer.from(JSON.stringify(v)).toString("base64url");
 
@@ -137,14 +141,14 @@ describe("shared spaces (S1)", () => {
     test("SP-06 the encrypted relay is per namespace", async () => {
       // end-to-end encrypted spaces (a plain space refuses sealed data since step S4: test/spaces-enforce.test.js SE-07)
       const a = await h.mkSpace("Enc A", { node: "ea001", e2e: true }), b = await h.mkSpace("Enc B", { node: "eb001", e2e: true });
-      const pa = await h.api("PUT", "/v1/data?vector=" + vq({}), { token: a.token, body: env2 }); assert.equal(pa.status, 200);
-      const pb = await h.api("PUT", "/v1/data?vector=" + vq({}), { token: b.token, body: env2 }); assert.equal(pb.status, 200);
+      const pa = await h.api("PUT", "/v1/data?vector=" + vq({}), { token: a.token, body: snap4(a.spaceId, a.kid) }); assert.equal(pa.status, 200);
+      const pb = await h.api("PUT", "/v1/data?vector=" + vq({}), { token: b.token, body: snap4(b.spaceId, b.kid) }); assert.equal(pb.status, 200);
       assert.notEqual(pa.json.delta.epoch, pb.json.delta.epoch);
       const post = (token, epoch, body) => h.api("POST", "/v1/delta", { token, body: Object.assign({ v: 1, enc: true, epoch }, body) });
-      assert.equal((await post(a.token, pa.json.delta.epoch, { node: "ea001", batch: batch("ea001", 1) })).json.applied, 1);
+      assert.equal((await post(a.token, pa.json.delta.epoch, { node: "ea001", batch: batch4(a.spaceId, a.kid, "ea001", 1) })).json.applied, 1);
       const inB = await post(b.token, pb.json.delta.epoch, { node: "eb001" }); assert.deepEqual(inB.json.batches, [], "space B's relay holds nothing of A's");
       const vw = await h.member(a.spaceId, "viewer", { node: "ev001" });
-      const vb = await post(vw.token, pa.json.delta.epoch, { node: "ev001", batch: batch("ev001", 1) }); assert.equal(vb.status, 403, "a viewer stores no sealed batch");
+      const vb = await post(vw.token, pa.json.delta.epoch, { node: "ev001", batch: batch4(a.spaceId, vw.kid, "ev001", 1) }); assert.equal(vb.status, 403, "a viewer stores no sealed batch");
       const vp = await post(vw.token, pa.json.delta.epoch, { node: "ev001", vector: {} }); assert.equal(vp.status, 200); assert.deepEqual(vp.json.batches.map(x => x.seq), [1], "but reads them");
       const relay = JSON.parse(fs.readFileSync(path.join(h.dataDir, nsOf(a.spaceId), "delta.json"), "utf8")); assert.ok(!relay.nodes.ev001, "and is never a known node");
     });

@@ -33,6 +33,7 @@ const crypto = require("node:crypto");
 const { HttpError } = require("./trellis");
 const { atomicWrite } = require("./store");
 const { createGrave } = require("./space-grave");
+const { requestContext } = require("./security");
 
 let DL = null, SM = null;
 try { DL = require("../vendor/sync-delta.js"); SM = require("../vendor/sync-merge.js"); } catch { DL = null; SM = null; }
@@ -382,6 +383,8 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
   const B64 = /^[A-Za-z0-9+/_-]+={0,2}$/;
   /** A sealed batch's shape (the server cannot check more: the devices check the seal, node, seq and chain). */
   function checkBatch(env) {
+    // step S8: in an end-to-end encrypted space the batches are signed v4 envelopes (shape and signer checked by src/space-e2e.js)
+    const c = requestContext.getStore(); if (c && c.e2e) return isObj(env) && env.v === 4 && typeof env.data === "string" && typeof env.node === "string" && Number.isInteger(env.seq) ? null : "an end-to-end encrypted space takes signed v4 batches only";
     if (!isObj(env) || env.format !== "trellis-sync-enc" || env.v !== 3) return "batch must be a sealed envelope {format: \"trellis-sync-enc\", v: 3, …}";
     for (const k of ["salt", "iv", "data"]) if (typeof env[k] !== "string" || !env[k] || !B64.test(env[k])) return `batch.${k} must be a base64 string`;
     if (!isObj(env.kdf) || typeof env.kdf.name !== "string") return "batch.kdf must describe the key derivation";
