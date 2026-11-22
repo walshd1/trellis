@@ -1381,7 +1381,8 @@ until this device joins or creates a space: with none, every hook returns at onc
   in board (world) coordinates, worked out again from its last screen point whenever this device pans or zooms (so it
   stays on the same spot of the board for everyone), the selected element ids (≤ 50, sorted), `out: true` while the
   pointer is off the board (a lifted finger or pen, the window left), one `{sel: [], out: true}` when the board closes;
-  at most one message per 60 ms (trailing, deduplicated) and again every 10 s while the board stays open. In an e2e
+  at most one message per 60 ms (trailing, deduplicated) and again every 10 s while the board stays open and the tab
+  visible (a hidden tab sends none). In an e2e
   space it is sealed like every live message (nothing of it in the clear). No setting hides one's presence (none exists
   in the app); nothing of it animates, so reduced motion needs no case. On screen, for the open workspace only: avatars (initials of the member's name, `TrellisSpaces.memberName`
   first; colour from a fixed palette by member id) of the members on the same record, or on the same view when none is
@@ -1406,8 +1407,8 @@ until this device joins or creates a space: with none, every hook returns at onc
   removal closing the stream, board pointers, a server without the channel); app/test/edgeless-live.smoke.js ELV-01/02
   (two browsers on a board of an e2e space: the pointer at the right board point after the sender pans and zooms and
   after the viewer does, the selection outline, the edge disc, under 20 messages a second, gone on leaving, every post
-  sealed with no coordinate, element id, page id or name in it, no cursor kept by the server, gone once stale when a tab
-  dies silently); app/test/live-edit.smoke.js LE-01…04 (three
+  sealed with no coordinate, element id, page id or name in it, no cursor kept by the server; a hidden tab's pointer gone
+  for good past the heartbeat, and gone once stale when a tab dies silently); app/test/live-edit.smoke.js LE-01…04 (three
   browsers typing in one paragraph at once, start and end of one paragraph, a late joiner, two sessions for one block);
   app/test/seq-text.test.js ST-01…11.
 - **Members screens** (Settings → Sync → Shared spaces (Labs), lazy): create, join by pasting a link, invite (role the
