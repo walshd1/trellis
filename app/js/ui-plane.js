@@ -868,6 +868,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     (window.PAL_EXTRA || []).forEach(x => { try { add(x.group || "Help", typeof x.label === "function" ? x.label() : x.label, x.run, typeof x.hint === "function" ? x.hint() : x.hint); if (x.w10u) items[items.length - 1].setting = true; } catch (e) {} }); // extra commands (e.g. Quick tour, js/wave7-ui.js)
     return items;
   }
+  P.palAll = palAll; // js/tw-shortcuts.js
   function palFilter(q) {
     if (typeof palScopedItems === "function") { const sc = palScopedItems(q); if (sc) return sc; } // scoped search (+project *label …), js/ui-sp-vik.js
     const groups = ["Contextual", "Commands", "Navigate", "Create", "Help", "Tasks"]; /* "Commands": plug-in commands (js/wave7-data.js) */ const lim = q.trim() ? 8 : 6;

@@ -38,6 +38,8 @@ const TrellisSyncMerge = (() => {
     "zk",
     // js/wave11-search.js: saved searches, the citation library (CSL-JSON items by cite key) and the citation style
     "w11sSaved", "w11sBib", "w11sStyle",
+    // js/tw-shortcuts.js: user shortcuts 1–9 and their scripts (their keys travel in keyMap)
+    "userShortcuts",
     // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
     "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute",
     "language", "priorityStyle", "dateFormat", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats"];

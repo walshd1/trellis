@@ -249,5 +249,15 @@ globalThis.TW2 = (() => {
   ACT.tw2 = (el, e) => { const u = UI(); if (u) u.act(el, e); else load().then(x => x.act(el, e)); };
   ACT["form:tw2-free"] = (f, e) => { const u = UI(); if (u) u.form(f, e); };
 
-  return Object.assign(H, { refuseTag, timers, timeLog, startTimer, stopTimer, isActive, filterCtx, isOrphan, intervalsOf, confirmBulk, needsConfirm, limitRows, load, mainId, holdContext });
+  /* ---------------------------------------------------------------- user shortcuts 1–9 (row 194; js/tw-shortcuts.js on first use) */
+  let UP = null;
+  const USC = () => globalThis.TW4U || null;
+  const uLoad = () => UP || (UP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/tw-shortcuts.js"; s.async = true; s.onload = () => (USC() ? res(USC()) : rej(new Error("tw-shortcuts"))); s.onerror = () => { UP = null; rej(new Error("tw-shortcuts")); }; document.head.appendChild(s); }));
+  const uReg = () => { const l = (S.settings.userShortcuts || {}).slots; if (USC() || !Array.isArray(l) || !window.UX) return; UX.addKeyActions(l.map(x => ["usc." + x.n, "User shortcut " + x.n, () => { uLoad().then(u => u.runSlot(x.n)); }, () => LX("tw4.u.keyLabel", "User shortcut {n}: {name}", { n: x.n, name: x.name || "" })]), {}); };
+  uReg(); AFTER.push(uReg);
+  SETTINGS_SECTIONS.push({ id: "tw4-usc", title: () => LX("tw4.u.title", "User shortcuts"), html: () => (USC() ? USC().html() : (uLoad().then(() => window.refreshSettings && refreshSettings()), "")) });
+  SETTINGS_CATEGORY_OF["tw4-usc"] = "keyboard";
+  ACT.tw4u = el => { uLoad().then(u => u.act(el)); };
+
+  return Object.assign(H, { refuseTag, timers, timeLog, startTimer, stopTimer, isActive, filterCtx, isOrphan, intervalsOf, confirmBulk, needsConfirm, limitRows, load, mainId, holdContext, uLoad });
 })();
