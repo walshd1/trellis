@@ -802,9 +802,10 @@ value winning. Snapshot sync stays the transport (no delta protocol yet). Code: 
   random record pairs (key orders included); DL-05: hostile patches and entries refused, no prototype is touched.
 
 **Identity, envelope v4 and the signed roster** (docs/P2P-MULTIUSER-PLAN.md step P1, the shared foundation of peer-to-peer
-sync and end-to-end shared spaces). Opt-in building blocks: no page loads `js/identity.js` or `lib/roster.js` yet (no
-script tag, no UI; the builds copy them, so the PWA's service worker caches them), and nothing sends or accepts envelope v4
-yet. Existing devices see no change: the passphrase relay keeps envelope v3, v1/v2 snapshots are untouched, and the
+sync and end-to-end shared spaces). Opt-in building blocks: no page loads `js/identity.js` or `lib/roster.js` at start
+(no script tag; the builds copy them, so the PWA's service worker caches them); js/spaces.js loads them on demand for an
+end-to-end encrypted space (step S8, "End-to-end encrypted spaces" below), the only sender of envelope v4 so far.
+Existing devices see no change: the passphrase relay keeps envelope v3, v1/v2 snapshots are untouched, and the
 Keyring state gains `ch` only once a channel is used.
 - **Device identity** (`js/identity.js`, `TrellisIdentity`; a classic script and a CommonJS module). Two WebCrypto key pairs
   per device, both P-256: ECDSA / SHA-256 for signing (signatures IEEE P1363 r||s, 64 bytes, base64 where stored) and ECDH
@@ -969,8 +970,8 @@ described after the server's.
   role against the plan's matrix; SA-03 / SA-04 check that no path before the gate honours a member token).
 - **Endpoints**: `POST /v1/spaces` (server token) `{name, node, memberName?, e2e?, signPub?, dhPub?}` → `{spaceId,
   memberId, token, role, name, e2e}`; `GET /v1/spaces` (server token: the spaces it created); `GET /v1/spaces/:id`
-  (member); `DELETE /v1/spaces/:id` (owner). `e2e` and the public keys are stored for step S8; nothing is enforced for
-  them yet. Tests: server/test/spaces.test.js SP-01…10, server/test/space-authz.test.js SA-01…05.
+  (member); `DELETE /v1/spaces/:id` (owner). `e2e: true` needs the owner's public keys (step S8: "End-to-end encrypted
+  spaces" below). Tests: server/test/spaces.test.js SP-01…10, server/test/space-authz.test.js SA-01…05.
 - **Membership** (S2): `PATCH /v1/spaces/:id` (admin+: `name`, `settingsAllow`, never `syncedPlugins` / `workspaces`;
   default `contexts, tagMeta, tagOrder, tagColors, inboxSections`); invites `POST /v1/spaces/:id/invites` (admin+) `{role,
   mode: "approve" | "link", expiresIn, maxUses, keyWrap?}` → `{inviteId, secret, …}` (128-bit secret shown once, stored as
@@ -1023,7 +1024,7 @@ described after the server's.
   binds it to the member, the node key to the device). Refusals are `403 forged_clock` and nothing is written. Lost or
   bounded memory only makes the rules stricter. crdt-converge CC-17 runs every space request under these rules (no honest
   request is refused); server/test/spaces-enforce.test.js SE-09…SE-13. No encrypted envelope or sealed batch (`403 encrypted_not_allowed`).
-  End-to-end spaces are checked by the clients (S8). `GET /v1/spaces/:id` members carry `nodes`.
+  End-to-end spaces are checked by the clients (S8, "End-to-end encrypted spaces" below). `GET /v1/spaces/:id` members carry `nodes`.
 - **Comments** (S4): `POST /v1/spaces/:id/comments` (commenter+) `{coll: "tasks" | "projects" | "pages", id, op: "add" |
   "edit" | "delete", comment: {id?, text, parent?, bid?, start?, end?, quote?, resolved?}}`: the server changes the record's
   `comments` id array (the docs wave's model on pages, the Plane wave's on tasks) with `by` = the member: add, edit and
@@ -1082,8 +1083,8 @@ described after the server's.
   twice that (default 20; `429 live_rate` with `retryAfterMs`; malformed messages count), 4 streams per member (`429
   live_streams`), 64 per space and `TRELLIS_SYNC_LIVE_MAX_SUBS` per process (default 200; `503`); a subscriber with more
   than 64 KB unread misses ephemeral messages and is closed past 256 KB. A member's `POST /v1/live` counts toward this rate
-  instead of the per-IP and per-token request limits. End-to-end spaces relay only `changed` / `member` until S8 seals the
-  rest (`403 live_e2e`). Nothing is written to `DATA_DIR`; one process only (several processes need a shared bus, out of
+  instead of the per-IP and per-token request limits. End-to-end spaces relay `changed`, `member` and `sealed` only (step
+  S8: every other kind is sealed by the members; `403 live_e2e` for a plain one there). Nothing is written to `DATA_DIR`; one process only (several processes need a shared bus, out of
   scope). Tests: server/test/live.test.js LV-01…08.
 
 **Shared spaces on the device** (step S3: js/spaces.js, loaded with the page; js/spaces-ui.js, loaded on demand). Off
@@ -1182,6 +1183,91 @@ until this device joins or creates a space: with none, every hook returns at onc
   commenter's comments through the endpoint), server/test/spaces-enforce.test.js SE-01…08 (every write path of a viewer,
   a commenter's title edit, forged clocks, createdBy, the settings allow-list, publishing, encrypted data, concurrent
   comments).
+
+**End-to-end encrypted spaces** (step S8; docs/P2P-MULTIUSER-PLAN.md 2.4; server/src/space-e2e.js, app/js/spaces-e2e.js
+loaded on demand with lib/roster.js and js/identity.js; the members screens offer it as "End-to-end encrypted" when a
+space is created, off by default). A space created with `e2e: true` stays one; plain spaces and personal libraries are
+unchanged. The server stores, relays and checks the shape of what members send, and never reads records, comments or
+live messages. Attribution among editors is advisory (see below).
+- **Keys.** `K_s`: 32 random bytes per epoch, made by the creator (epoch 1) and by whoever rotates. A device holds `K_s`
+  only as wraps to its own ECDH key (js/identity.js `wrapFor`, AAD = JSON `["trellis-space-key", spaceId, epoch, kid]`)
+  that an admin signed in the roster: the genesis carries the creator's own wrap (`genesis.wrap`, added to lib/roster.js
+  for this step), `add.wrap` the current epoch's, `rotate.wraps` the new one's for every remaining member. `GET
+  /v1/spaces/:id/keys/mine` → `{kid, epoch, wraps: {epoch: wrap}}` is read from the stored roster; a wrap the verified
+  roster does not hold for this kid is never opened (a server can wrap a key of its own to anyone's public key; it cannot
+  sign). Raw `K_s` stays in memory; the channel keys in the Keyring are non-extractable. Derived keys: live messages
+  `HKDF(K_s, "trellis-live-v1")`, comment ops `HKDF(K_s, "trellis-comment-v1")`, join proofs `HKDF(K_s, "trellis-join-v1")`.
+- **Roster.** lib/roster.js kind `space`, channel `space:<spaceId>`, pinned on every device to its genesis id (the creator
+  makes it; a joiner reads it from the invite link): a server cannot present another roster or add anyone. `GET
+  /v1/spaces/:id/roster` → `{genesis, ops, epoch, heads}`; `POST …/roster {ops: [1-16]}` (viewer+; the roster's own
+  rules decide): each op signed by the poster's own kid (`403 roster_signer`), verified with vendor/roster.js, and stored
+  only if the roster applies it without ignoring an op it applied before (`403 roster_refused`, `409 roster_parents` /
+  `roster_conflict` / `roster_genesis`); the genesis only by the owner. space.json follows: `add` lets a pending member in
+  (or sets the role of one who joined by link), and must name a member the server has with exactly those keys and nodes
+  (`409 roster_unknown_member`, `roster_node`); `role`, `remove` (tokens revoked, nodes dropped, live streams closed, at
+  once), `rotate` (`keyEpoch`), `transfer`. A member's `kid` is computed from its public keys at create / join (standard
+  base64 SPKI, both required: `400 e2e_keys`). Plain approve, role change, removal of another active member and transfer
+  answer `409 e2e_roster`; leaving and declining a pending member stay plain.
+- **Invites and joining.** Link format `#join=<host>/<spaceId>.<secret>.<genesis>[.<k_inv>]` (genesis: base64url of the
+  64-hex id, 43 characters; everything after `#` stays out of logs and Referer). Approve mode (default): the joiner sends
+  `signPub`, `dhPub` with `POST /v1/join` and is pending; admins see its `kid` and keys in `GET /v1/spaces/:id`, the
+  members screen shows the fingerprint (5-character groups) to compare out of band, and "Let in" signs `add` with the
+  current key wrapped to it. Link mode: the inviting admin wraps `K_s` with a random `k_inv` (`keyWrap` =
+  `"i1.<epoch>.<iv>.<ct>"`, AES-GCM, AAD `["trellis-invite-v1", spaceId, epoch]`), the server keeps `keyWrap` and hands it to
+  `POST /v1/join {preview: true}` (`e2e: true` there too); the joiner opens it with `k_inv` from the fragment, keeps it as a
+  wrap to its own key (device meta `ws:<id>:e2e.selfWraps`), and joins with `proof = "p1.<epoch>." + base64url(HMAC-SHA256(
+  HKDF(K_s, "trellis-join-v1"), JSON [spaceId, epoch, kid]))`, kept by the server (`joinProof`) and shown with the member.
+  An admin's device adds a link member to the roster automatically, only with a valid proof (a server cannot make one, so
+  it cannot slip its own key in as a "link member"). Until its kid is in the roster as an editor or above, a device syncs
+  read-only. Anyone holding a link before it expires or is used up gets the key; the members screen says so.
+- **Batches.** Envelope v4 on channel `space:<spaceId>` (js/sync.js Keyring `channel()`), through the existing encrypted
+  relay (`POST /v1/delta {enc: true}`) driven by js/sync-delta.js encSync with the space's codec (js/spaces-e2e.js
+  `codec()`): opened only if the signer is in the roster and owns the node, the signature verifies, replay / gap / fork
+  per node pass, and the signer's role is editor or above. A batch of a member past its removal cutoff, or of a member
+  who may no longer edit, is skipped with its content dropped (its position is taken, so the stream goes on; the code is
+  kept in `codec.skipped`). The server takes only v4 batches whose `kid` is the pusher's own (`403 roster_signer`,
+  `400 e2e_v4`), never a plain delta (`409 encrypted`), and v4 batches nowhere else (`400` in a plain space).
+- **Snapshots.** `{format: "trellis-sync-enc", v: 4, kind: "snap", ch, epoch, iv, data, kid, sig}`: aad = JSON
+  `["trellis-sync-enc", 4, "snap", ch, epoch, iv, kid]` (AES-GCM associated data), sig = ECDSA P-256 / SHA-256 over aad ‖
+  SHA-256(data), plaintext `"TRELLIS-SNAP4\n" + {kid, ctr, at, vector, partial?, deviceId?} + "\n" + snapshot`. Read only if
+  its writer is an active editor or above (`snap_signer`) and its counter is not below one already seen from that writer
+  (`rollback`); the sealed vector is trimmed to roster nodes. js/sync.js runEncSnapshot does the exchange (js/spaces-e2e.js
+  `runSnapshot`): a read-only member never writes (it learns the relay's epoch with a batchless `POST /v1/delta`); an
+  admin's device handed a snapshot it may not use seals its own copy in its place. `PUT /v1/data` in an e2e space takes
+  only a v4 snapshot of the uploader's own kid.
+- **Removal and rotation.** "Remove" signs `remove {kid, cutoff}` (cutoff = the last batch of each of its nodes this
+  device applied) and `rotate {epoch + 1, wraps}` for everyone else, posted together; the server revokes the member at
+  once; the next sync seals a fresh snapshot under the new epoch, which lets the relay drop the batches it covers (old
+  epochs included). A member who leaves signs its own `remove`; an admin's device then rotates (`maintain()`). The removed
+  member keeps what it already synced and any old-epoch ciphertext it holds; it has no wrap for the new epoch, and its
+  token gets nothing more, not even old ciphertext.
+- **Comments.** A commenter's comment change becomes signed sealed ops `{format: "trellis-space-cmt", v: 1, ch, epoch,
+  kid, ctr, iv, data, sig}` (plaintext `{v: 1, coll, id, op: "put" | "del", item, at}`), posted to `POST
+  /v1/spaces/:id/comments {sealed}` (commenter+, own kid), stored opaquely in `DATA_DIR/<ns>/comments.json` (the last
+  2,000) and read with `GET …/comments?since=n`. Every member applies an op only to that record's `comments`, only to an
+  item whose `kid` is the signer's (a new item, or one it made), with `by` = the member the space lists for that kid, a
+  counter above the last taken from that kid, and only while the roster gives the signer commenter or above; anything
+  else is ignored. An editor's device writes the result (it travels in its batches and snapshots); readers take it as
+  it is. Plain comment bodies answer `400 e2e_sealed`.
+- **Live channel.** Every message (presence, cursor, op, sync) is POSTed as `{kind: "sealed", tab, w, epoch, kid, ctr, iv,
+  data, sig?, to?, toTab?}`: AES-GCM under the live key, AAD = JSON `["trellis-live-v1", ch, epoch, kid, ctr, tab, w, to]`,
+  plaintext `{at, m}`; `w` marks op and sync, which are also signed (aad ‖ SHA-256(data)) and need the editor role on the
+  server and in the roster. Receivers drop a message whose counter is not above the last from that kid and tab, older or
+  newer than 30 s, or that does not open. The server relays `sealed` (to one member when `to` is set) and keeps no
+  presence for e2e spaces; other kinds answer `403 live_e2e` there, and `sealed` is refused in plain spaces. js/live-edit.js
+  co-edits e2e spaces through it.
+- **Attribution is advisory among editors.** A batch's sender is authenticated, but batches carry whole records, so an
+  editor's batch legitimately holds other members' edits and a field clock's node does not prove who wrote that field;
+  `createdBy` and "edited by" in an e2e space are the writers' claims. Roster changes and comments are authenticated.
+- Not covered: tombstone collection by watermark (the plan's P5: the relay is compacted by sealed snapshots, which is all
+  S8 needs for rotation), and large attachments: as in plain spaces they go to the uploader's own server's blob store
+  (sealed with the personal passphrase key when that is on), not to the space and not under the space key.
+- Tests: app/test/spaces-e2e.test.js E2E-01…10 (hostile server: forged adds, another genesis, a fake link member, injected
+  batches, replay / gap / withheld / moved, swapped wraps, removal and epoch 2, cutoff, a commenter's forged changes,
+  link invites, sealed live messages, snapshot rollback and a removed writer's snapshot, read-only viewers);
+  server/test/spaces-e2e.test.js SE2-01…08; app/test/spaces-e2e.smoke.js SPE-01…03 (two and three browsers on a real
+  server: members converge while the server's files hold only ciphertext; approve with fingerprints; sealed presence;
+  removal and rotation).
 
 **Other fields** (all synced through their record or SYNC_KEYS):
 ```

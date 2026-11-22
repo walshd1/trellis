@@ -291,15 +291,21 @@ const TrellisSpacesE2E = (() => {
     function codec(opts = {}) {
       const ro = !!opts.readOnly;
       const c = {
-        on: true, readOnly: ro, lastMeta: null,
+        on: true, readOnly: ro, lastMeta: null, skipped: [],
         async sealBatch(text, m) { if (ro) throw ERR("read_only", "Your role in this space does not write."); await refresh(); return chan.seal(text, { node: env.node, vector: m.vector || {} }, await signer()); },
         pendingBatch: () => (ro ? null : chan.pending()),
         batchAccepted: b => chan.accepted(b),
+        /* A batch of a removed member past its cutoff, or of a member who may not (or no longer) edit, is skipped: its
+           content is dropped and its position taken, so one such batch in the relay (sent just before a removal or a
+           demotion reached it, or put there by a server) never stops the space's sync; the codes go in c.skipped. */
         async openBatch(b, expect, upTo) {
           const s = await refresh();
-          const o = await chan.open(b, { roster: s, expect, upTo });
+          const skip = code => { c.skipped.push({ code, kid: b && b.kid, node: b && b.node, seq: b && b.seq }); if (c.skipped.length > 100) c.skipped.shift(); return { text: JSON.stringify({ recs: [] }), meta: { vector: {} }, skipped: code }; };
+          let o;
+          try { o = await chan.open(b, { roster: s, expect, upTo }); }
+          catch (e) { if (e && e.code === "cutoff") return skip("cutoff"); throw e; }
           if (o.dup) return o;
-          if (!roleOk(s.member(b.kid), EDIT)) throw ERR("not_editor", "A sync batch came from a member who may not edit this space: it was not used.", { kid: b.kid, node: b.node, seq: b.seq });
+          if (!roleOk(s.member(b.kid), EDIT)) return skip("not_editor");
           return o;
         },
         commitBatch: b => chan.commit(b),

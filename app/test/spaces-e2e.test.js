@@ -10,9 +10,10 @@
      E2E-04 swapped wraps: a key wrap the server made (to this device's public key) is never opened; the signed wrap is used
      E2E-05 removal: remove + rotate; the removed member has no epoch-2 wrap, cannot open an epoch-2 batch the server hands it,
             and its token is refused; the others go on under epoch 2 and converge
-     E2E-06 cutoff: a batch the removed member seals after its cutoff (under the old key it still holds) is refused
+     E2E-06 cutoff: a batch the removed member seals after its cutoff (under the old key it still holds) is skipped (content
+            dropped, position taken), and later batches still arrive
      E2E-07 comments: a commenter's sealed comment op is applied by everyone; a forged field change, a comment of someone else,
-            a batch from the commenter and a replayed op are all ignored or refused
+            a batch from the commenter (skipped: not_editor) and a replayed op are all ignored or refused
      E2E-08 link invites: the joiner opens the key from the link, proves it, reads at once, and writes once an admin's device
             has added it (automatically, after checking the proof)
      E2E-09 sealed live messages: round trip; replay, a 30 s old message, an unsigned or viewer's op, tampering refused
@@ -87,7 +88,7 @@ function device(srv, name, o = {}) {
   });
   D.probe = async () => { const p = await srv.call("POST", "/v1/delta", { v: 1, enc: true, node: crdt.node }, D.token); return p.json && p.json.epoch; };
   D.engine = () => {
-    const ro = D.readOnly(); const codec = D.e2e.codec({ readOnly: ro }); const client = D.client();
+    const ro = D.readOnly(); const codec = D.e2e.codec({ readOnly: ro }); const client = D.client(); D.codec = codec;
     return DS.create({ store: Store, oplog: crdt.oplog, meta, node: crdt.node, key: "space|" + D.spaceId, codec, applyRemote: x => Store.applyRemote(x),
       request: async body => { const r = await srv.call("POST", "/v1/delta", body, D.token); if (r.status !== 200) throw { status: r.status, body: r.json }; let json = r.json; if (D.hook) json = await D.hook(json, body) || json; return { json, bytes: r.text.length, sent: JSON.stringify(body).length }; },
       snapshot: () => { throw new Error("no plain snapshot path in an e2e space"); },
@@ -270,8 +271,10 @@ ok("E2E-06 cutoff: a batch the removed member seals after its cutoff (old key) i
     const late = await B.e2e.channel.seal(JSON.stringify({ recs: [{ coll: "tasks", id: "base", rec: Object.assign(clone(B.Store.get("tasks", "base")), { title: "late", updatedAt: Date.now() + 5000 }) }] }), { node: B.crdt.node, vector: {}, epoch: 1 }, await B.ident.signer());
     assert.strictEqual(late.seq, 2); assert.strictEqual(late.kid, bk);
     A.hook = json => { json.batches = [late].concat(json.batches || []); return json; };
-    await rejects(A.engine().sync(), "cutoff", "past the removed member's cutoff");
+    await A.engine().sync(); // the batch is skipped (content dropped, position taken): the space's sync goes on
+    assert.deepStrictEqual(A.codec.skipped.map(x => [x.code, x.seq]), [["cutoff", 2]], "refused for its cutoff");
     A.hook = null; assert.notStrictEqual(A.Store.get("tasks", "base").title, "late");
+    O.put("tasks", { id: "next", title: "next" }); await O.sync(); await A.sync(); assert.ok(A.Store.get("tasks", "next"), "and later batches still arrive");
   } finally { await srv.close(); }
 });
 
@@ -304,8 +307,8 @@ ok("E2E-07 comments: a commenter's sealed op is applied by all; forged field cha
     const cb = await Cm.e2e.channel.seal(JSON.stringify({ recs: [{ coll: "tasks", id: "t1", rec: Object.assign(clone(Cm.Store.get("tasks", "t1")), { title: "Commenter's title", updatedAt: Date.now() + 9000 }) }] }), { node: Cm.crdt.node, vector: {} }, await Cm.ident.signer());
     const pr = await srv.call("POST", "/v1/delta", { v: 1, enc: true, node: Cm.crdt.node, batch: cb }, Cm.token); assert.strictEqual(pr.status, 403, "the server refuses a commenter's batch");
     A.hook = json => { json.batches = [cb].concat(json.batches || []); return json; };
-    await rejects(A.engine().sync(), "not_editor", "a commenter's batch handed over by the server");
-    A.hook = null;
+    await A.engine().sync(); assert.deepStrictEqual(A.codec.skipped.map(x => x.code), ["not_editor"], "a commenter's batch handed over by the server is not applied");
+    A.hook = null; assert.strictEqual(A.Store.get("tasks", "t1").title, "Plan");
     await A.sync(); await settle([O, A, Cm]);
     assert.deepStrictEqual(O.Store.get("tasks", "t1").comments.map(c => c.id), ["c-own", "c1"], "the comment reached the others through A's batch");
     assert.strictEqual(O.Store.get("tasks", "t1").title, "Plan");

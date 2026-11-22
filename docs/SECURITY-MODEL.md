@@ -34,6 +34,8 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | **API token holder** (read / write / capture scopes, optional project list, expiry) | What the scopes and projects allow | Manage tokens, secret URLs or integrations; read outside its projects; sync the whole library without read+write |
 | **Capture-only token holder** (phone shortcut, `tcap_`) | Adding plain Inbox tasks (and a voice recording) | Read anything; create projects or set tags, contexts, priority or dates (SRV-02); fill the disk (SRV-01) |
 | **Shared-space member** (member token `tmem_`, one space, a role read from `space.json` on every request; only with `TRELLIS_SYNC_SPACES=1`) | Within that space: every member receives the live channel and sends presence and cursors on it (S6); viewer reads and pulls; commenter also adds, edits and deletes its own comments (`POST …/comments`); editor writes; admin also manages invites and members below admin and publishes the space's content; owner everything, incl. admins, transfer, delete | Reach another namespace (personal or another space); use capture, tokens, secret addresses, integrations, push, webhooks or outgoing-fetch routes; push as a viewer or commenter; speak for another member's HLC node or write a clock naming it (plain spaces, S4); change settings outside `settingsAllow`, `createdBy`, or another member's comment; push encrypted data into a plain space; send live edit messages below editor, speak as another member on the live channel or reach another space's live streams; keep any access after removal (tokens revoked, role re-checked under the namespace lock); grant admin unless owner |
+| **Member of an end-to-end encrypted space** (step S8: a member token plus this device's identity key in the space's signed roster) | As above for its role, but enforced by the other members' devices: its batches and snapshots are taken only while the roster gives its kid editor or above, its comment ops only for its own comments while it is commenter or above, its live ops only as an editor; it holds the space key of each epoch it was a member in | Forge another member's batch, comment or roster change (signatures); add members, raise its own role or rotate without the role the roster requires; read anything written after its removal (no wrap for the new epoch, token revoked); be believed about who wrote a field: **attribution among editors is advisory** (batches carry whole records, so an editor's batch holds other members' edits) |
+| **Server of an end-to-end encrypted space** (step S8) | Storing and relaying sealed batches, snapshots, roster ops, key wraps, comment ops and live messages; enforcing roles on its routes | Read records, comments or live messages; add a member or a key (it cannot sign roster ops, the roster is pinned to the genesis named in the invite link, and admins' devices let a link member in only with a proof made with the space key); hand a device a key of its own (wraps are used only if an admin signed them in the roster); replay, reorder, move or withhold batches unnoticed (per-node seq, chain, signed vectors); roll back a snapshot (per-writer counter). It can still: see sizes, timing, who posts, member names and roles, the space's name; withhold everything (availability); keep serving old ciphertext to a removed member it colludes with (old epochs only) |
 | **Webhook / e-mail caller** (knows a secret URL) | Adding Inbox tasks through that URL | Anything else; growing the library past the record ceiling |
 | **Other users on a shared server** | Their own namespaces | Read, guess or exhaust another namespace (disk, rate limits) |
 | **Malicious plug-in** | The plug-in API it was given (pasted: the documented API; package: its manifest permissions) | Touch the page, its storage, the sign-in or the sync keys; reach the network without the `network` permission (package plug-ins) |
@@ -163,9 +165,9 @@ remembered on the device ("Remember on this device" stores raw keys in device st
 ### 5a. Device identity, signed batches and the signed roster (foundation for P2P sync and E2E spaces)
 
 Code: `app/js/identity.js`, `app/js/sync.js` (Keyring `channel()`, `sealBatch4` / `openBatch4`), `app/lib/roster.js`
-(vendored to the server, unused there). docs/P2P-MULTIUSER-PLAN.md step P1; formats in app/CONTRACT.md "Identity, envelope v4
-and the signed roster". Nothing in the app calls these yet: they add no attack surface to existing installs until a later
-step wires a transport to them.
+(vendored to the server, which verifies e2e spaces' roster ops with it since step S8). docs/P2P-MULTIUSER-PLAN.md step P1;
+formats in app/CONTRACT.md "Identity, envelope v4 and the signed roster". End-to-end encrypted spaces (5b) are the first
+transport wired to them; without such a space they add no attack surface.
 
 | Property | Choice and reason |
 | --- | --- |
@@ -179,6 +181,37 @@ step wires a transport to them.
 | Removal | `remove {kid, cutoff}`: the removed key's batches past `cutoff[node]` are refused even under an old epoch (nodes the cutoff does not name: nothing more), so a removed device is stopped mid-stream without trusting relays; its later roster ops are ignored; `rotate` gives the remaining keys a new epoch key |
 | Roster integrity | every op is signed by its author; the linear order is a deterministic function of the op set (topological, then signer precedence owner > admin > others, then HLC, then id), and an op applies only if its signer held the role at its place, so every device computes the same roster and a member cannot raise its own role, add members, or rotate. Precedence before HLC means a backdated op by a lower role still loses to a concurrent op of a higher role. The genesis is pinned at pairing / join, so a second genesis made by anyone else is ignored |
 | Parsing (R4-01, R4 / R5 prototype lessons, CRY-03) | roster ops: depth checked on the raw text before `JSON.parse`, 64 KB per op, 32 parents, 32 nodes per key, 2,000 ops, 500 keys, strict field lists; state in Maps; JSON maps read through validated own keys (`__proto__` refused, `constructor` an ordinary node). Envelopes: flat with known fields only, `maxSyncBytes` cap, sealed meta pruned to the depth bound, vector trimmed to roster nodes (R6-02) |
+
+### 5b. End-to-end encrypted shared spaces (step S8)
+
+Code: `server/src/space-e2e.js`, `app/js/spaces-e2e.js` (loaded on demand with `lib/roster.js` and `js/identity.js` once a
+device holds or creates such a space), formats in app/CONTRACT.md "End-to-end encrypted spaces"; fixes Anytype audit item B9.
+Plain spaces and personal libraries are unchanged, and nothing of it loads without an e2e space.
+
+| Threat | Control |
+| --- | --- |
+| Server reads the space | Records travel only as envelope v4 batches and v4 snapshots under the space key `K_s`; comments as sealed ops; live presence, cursors, ops and sync answers sealed with `HKDF(K_s, "trellis-live-v1")`, the server keeping no presence for e2e spaces (CRY-02). The server sees ciphertext sizes, timing, who posts, member names and roles and the space's name |
+| Server adds a member | Roster ops are signed and the roster is pinned to the genesis id carried in the invite link (or made on the creating device): a forged add, or a whole other roster, is ignored or refused. Approve mode: the members screen shows the joiner's fingerprint to compare out of band. Link mode: an admin's device adds a link member only with a join proof (HMAC under a key derived from `K_s`), which the server cannot make |
+| Server swaps key wraps | Anyone can wrap a key to a device's public key, so a device opens a wrap only if the verified roster holds that exact wrap for its kid, signed by an admin (`genesis.wrap`, `add.wrap`, `rotate.wraps`). The one unsigned source is the link invite's `keyWrap`, authenticated with `k_inv`, which never reaches the server |
+| Replay, reordering, withholding, moved batches | Per-node seq, prev-IV chain and sealed vectors per channel (v3's rules, F-B), node ↔ kid binding from the roster (R6-01 without trusting the server), signatures over header and ciphertext. A withheld batch is detected when a later batch names it; a whole-stream freeze (the server answering nothing new) is not distinguishable from silence |
+| Snapshot rollback or forgery | v4 snapshots are signed by an active editor or above and carry a per-writer counter; an older counter, or the same counter with another IV, is refused. A removed or demoted writer's snapshot is not used; an admin's device re-seals its own copy in its place |
+| Removed member | `remove {kid, cutoff}` plus `rotate` to epoch + 1 wrapped to the others only; its token is revoked at once (the server stops serving it even old ciphertext); its batches past the cutoff are skipped by every member, even under the old key it still holds. It keeps what it already synced and any old-epoch ciphertext it copied |
+| Commenter or viewer writing | The server refuses their batches and snapshots (role gate); members also skip a batch whose signer the roster does not give editor or above, and apply a comment op only to that record's comments, only to the signer's own items, with a counter above the last taken |
+| Hostile member content | Same render guards as plain spaces (remote images held, sanitisers, budgets, `CSS.escape`); sealed live messages are validated after opening like plain ones (seq-text ops re-checked by js/live-edit.js) |
+| Resource exhaustion | Roster: 2,000 ops, 64 KB each, depth checked before parsing, 16 ops per POST; comment log: last 2,000 ops, 16 KB each; live: 4 KB per message and the R9 rate limits; snapshots: `maxSyncBytes` |
+
+**Attribution among editors is advisory.** A batch's sender is authenticated, but batches carry whole records, so a
+relaying editor's batch legitimately contains other members' edits; a field clock's node, `createdBy` and "edited by" in
+an e2e space are claims, not proofs (per-field signatures are out of scope). Roster changes, comments and the sender of
+each batch are authenticated.
+
+Residual (S8): the server can withhold everything, and can serve a colluding removed member old-epoch ciphertext it kept;
+an admin (or a stolen admin device) can add keys, remove and rotate; a link invite gives the key to whoever holds the link
+before it expires or is used up (the UI says so); a demoted or removed editor's batches that reached the relay before the
+change are skipped by devices that learn of the change first, so those edits can be lost; a removed writer's last
+snapshot is not read, so what only it held is lost unless another member synced it; tombstones are not collected by
+watermark yet (P5); large attachments go to the uploader's own server's blob store, not under the space key; channel keys
+are kept in memory and re-derived from the signed wraps at each start.
 
 Residual (P1): a P2P group admin or a space owner can do anything the roster allows (add keys, remove, rotate), and a key
 that held "remember admin" on a stolen device can too (docs/P2P-MULTIUSER-PLAN.md 1.5); concurrent ops of equal precedence

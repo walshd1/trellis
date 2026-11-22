@@ -36,6 +36,10 @@
  * onSync, and onHello hooks run whenever a stream (re)connects. Op and sync messages hold on their own after a 429 (the
  * server gives them their own budget).
  *
+ * End-to-end encrypted spaces (step S8): every message this module sends is sealed first (TrellisSpaces.e2eSeal, js/spaces-e2e.js
+ * sealLive, in order per space) and posted as {kind: "sealed"}; "sealed" events are opened in order (e2eOpen: roster member,
+ * counter, 30 s window, signature for op and sync) and then handled as the message they hold.
+ *
  *   TrellisLive = {state(wsId), peers(wsId), cursors(wsId), posOf(ed, node, offset), resolve(ed, pos), blocks(ed),
  *     send(wsId, msg), onOp(fn), onSync(fn), onHello(fn), e2e(wsId), isLive(wsId), blockOf, textNodes, ctxOf, edOf,
  *     editorsFor, here, editReady, test} — registered with TrellisSpaces.registerLive. */
