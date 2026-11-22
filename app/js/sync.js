@@ -594,6 +594,7 @@ const TrellisSync = (() => {
         catch (e) { if (!(e && e.code === "plaintext_rejected")) throw e; remoteSnap = null; write = true; } // a plain server copy is replaced, never merged (CRY-R2-01)
       } else write = true;
       if (codec.endMigration) codec.endMigration();
+      if (remoteSnap && codec.gcFilter instanceof Function) remoteSnap = codec.gcFilter(remoteSnap, local); // step P5 (E2E spaces): nothing this device already applied comes back
       let merged = local, conflicts = 0, conflictIds = [];
       if (remoteSnap) { const m = mergeSnapshots(local, remoteSnap, { now, since }); merged = m.snapshot; conflicts = m.stats.conflicts; conflictIds = m.stats.conflictIds; if (!sameRecords(merged, remoteSnap)) write = true; }
       const stats = Object.assign(diffStats(local, merged), { conflicts, conflictIds });

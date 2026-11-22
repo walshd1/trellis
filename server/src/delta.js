@@ -404,7 +404,24 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     }
     return { batches: out, more, vector: more ? at : Object.assign({}, log.seq, at) };
   }
-  async function handleEnc(ns, body, { canWrite }) {
+  /* Step P5 (docs/P2P-MULTIUSER-PLAN.md 1.6, 2.4; CONTRACT.md "Tombstone watermark"): members of an end-to-end encrypted
+     space relay their signed HAVE statements through the relay (opts.haves: src/app.js, after src/space-e2e.js checkSync
+     made sure the statement is the member's own and for this space). The relay keeps the latest per device (log.haves,
+     the devices' order of statements, never read: it cannot check the signature's meaning and needs not) and hands them
+     all back; the devices verify each against the signed roster, take the minimum of their lows, and collect tombstones
+     in their merges and the sealed snapshots they compact the relay with. At most HAVES_MAX devices, HAVE_BYTES each;
+     statements older than the stale window go. */
+  const HAVES_MAX = 500, HAVE_BYTES = 16384;
+  function takeHave(log, h, now) {
+    if (!isObj(h) || typeof h.devId !== "string" || !/^[a-z2-7]{26}$/.test(h.devId) || !Number.isSafeInteger(h.ctr) || Buffer.byteLength(J(h)) > HAVE_BYTES) throw bad("have must be a signed HAVE statement");
+    const hs = log.haves = isObj(log.haves) ? log.haves : {};
+    const cur = hs[h.devId]; if (isObj(cur) && isObj(cur.h) && Number(cur.h.ctr) >= h.ctr) return false;
+    hs[h.devId] = { h, at: now };
+    for (const [k, x] of Object.entries(hs)) if (!isObj(x) || !(now - (Number(x.at) || 0) <= staleMs)) delete hs[k];
+    const ks = Object.keys(hs); if (ks.length > HAVES_MAX) ks.sort((a, b) => hs[a].at - hs[b].at).slice(0, ks.length - HAVES_MAX).forEach(k => delete hs[k]);
+    return true;
+  }
+  async function handleEnc(ns, body, { canWrite, haves = false }) {
     if (!isObj(body) || body.v !== 1) throw bad("unsupported delta protocol version (this server speaks v: 1)");
     if (typeof body.node !== "string" || !DL.NODE_RE.test(body.node)) throw bad("node must be this device's HLC node id");
     const vector = body.vector === undefined || body.vector === null ? {} : body.vector;
@@ -428,6 +445,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const snapInfo = { etag: cur.etag, vector: Object.assign({}, log.snap) };
       if (!body.epoch || body.epoch !== log.epoch) return { write: false, result: { fallback: "epoch", epoch: log.epoch, snap: snapInfo } };
       const pruned = prune(log, now);
+      const haveMoved = haves && body.have !== undefined && body.have !== null ? takeHave(log, body.have, now) : false;
       if (log.dropped && log.dropped[body.node]) return Object.assign({ write: false, result: { fallback: "stale", epoch: log.epoch, snap: snapInfo } }, pruned ? { deltaWrite: log } : {});
       for (const [node, f] of Object.entries(log.floor || {})) if ((vector[node] || 0) < f) return { write: false, result: { fallback: "truncated", epoch: log.epoch, snap: snapInfo } };
       // R6-01: a batch under a node bound to another key is refused (the device falls back to the sealed snapshot exchange)
@@ -451,7 +469,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const pos = Object.assign({}, vector, { [body.node]: Math.max(vector[body.node] || 0, log.seq[body.node] || 0) });
       const out = batchesSince(log, pos);
       // a token that cannot write is no known node (R6-02: it changes nothing, so it cannot fill the node table)
-      let write = changed || own.ch;
+      let write = changed || own.ch || haveMoved;
       if (canWrite && own.s !== "bad") {
         const node = log.nodes[body.node] = Object.assign({}, log.nodes[body.node], { seen: now });
         if (!node.wrote || now - node.wrote > 3600000) { node.wrote = now; write = true; }
@@ -461,15 +479,16 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const compact = log.batches.length > relayMaxBatches / 2 || log.bytes > relayMaxBytes / 2;
       // have: the relay's newest seq per node (its HAVE; the answer's vector echoes the position asked from): a device drops
       // a snapshot's claim on a node past it (red team R13-05)
-      return Object.assign({ write: false, result: Object.assign({ ok: true, enc: true, changed: applied > 0, epoch: log.epoch, applied, snap: snapInfo, compact, have: Object.assign({}, log.seq) }, out) }, write || pruned ? { deltaWrite: log } : {});
+      const hv = haves && isObj(log.haves) ? { haves: Object.values(log.haves).map(x => x.h) } : {};
+      return Object.assign({ write: false, result: Object.assign({ ok: true, enc: true, changed: applied > 0, epoch: log.epoch, applied, snap: snapInfo, compact, have: Object.assign({}, log.seq) }, hv, out) }, write || pruned ? { deltaWrite: log } : {});
     });
     return r.result;
   }
 
   /** POST /v1/delta (see the header). opts.canWrite: the token may write (API tokens without the write scope may pull). */
-  async function handle(ns, body, { canWrite = true, check = null } = {}) {
+  async function handle(ns, body, { canWrite = true, check = null, haves = false } = {}) {
     if (!enabled) throw new HttpError(404, "not found");
-    if (isObj(body) && body.enc === true) return handleEnc(ns, body, { canWrite });
+    if (isObj(body) && body.enc === true) return handleEnc(ns, body, { canWrite, haves: haves === true });
     const req = validate(body);
     const pushing = req.entries.length > 0 || req.full.length > 0 || Object.keys(req.settings).length > 0;
     if (pushing && !canWrite) throw new HttpError(403, "this API token has no write permission", { code: "forbidden" });

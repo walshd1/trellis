@@ -427,10 +427,65 @@ const TrellisSpacesE2E = (() => {
       }
       return true;
     }
+    /* ---------- step P5: the tombstone watermark through the relay (lib/gc-mark.js; docs/P2P-MULTIUSER-PLAN.md 1.6, 2.4) ----------
+       Every member device signs a HAVE statement (lib/peer-proto.js signHave, ch = this space's channel) with its vector,
+       its low per node and the watermark it collects below, and sends it with each relay request (js/sync-delta.js
+       encSync); the relay keeps the latest per device and returns them all (server/src/delta.js). A statement is taken
+       only from an active roster member, verified with that member's own key, for this channel, with a counter above the
+       last one taken. The watermark (the minimum of the signed lows of the members not stale) is what this device's merges
+       collect below (codec.gcOpts, js/sync-delta.js applyBatch; e2eSweep below for the records nothing touched), so the
+       sealed snapshots the devices compact the relay with no longer carry those tombstones: the relay collects without
+       reading anything or trusting itself. State: this space's device meta "gc" {low, hist, hwAt, ctr, peers: {kid: {have,
+       seen, hist}}}. */
+    const GM = lib("TrellisGcMark", "../lib/gc-mark.js"), PP = lib("TrellisPeerProto", "../lib/peer-proto.js"), SMx = lib("TrellisSyncMerge", "../lib/sync-merge.js");
+    const gcHw = new Map(); // "iv|sig" → hw sealed in a batch opened, until it is committed
+    let gcCache = null;
+    const gcSt = () => { const g = M("gc", null); return Object.assign({ low: {}, hist: [], hwAt: {}, ctr: 0, peers: {} }, plain(g) ? JSON.parse(JSON.stringify(g)) : {}); };
+    function gcSeen(kid) { if (!GM || !KID_RE.test(String(kid))) return; const g = gcSt(); const p = plain(g.peers[kid]) ? g.peers[kid] : { have: null, seen: 0 }; if (now() - (Number(p.seen) || 0) < 60000) return; g.peers[kid] = Object.assign({}, p, { seen: now() }); MS("gc", g); }
+    async function gcMark(g, s, vector) {
+      const mine = await ident();
+      const nodes = new Map(); for (const [kid, m] of s.members) if (m.status === "active") m.nodes.forEach(n => nodes.set(n, kid));
+      const haves = new Map(); Object.entries(g.peers).forEach(([k, p]) => { if (plain(p) && p.have) haves.set(k, p.have); });
+      g.low = GM.raise(g.low, GM.coverage({ nodes, own: env.node, ownHw: g.hw, vector, hwAt: g.hwAt, haves }));
+      g.hist = GM.record(g.hist, Number(vector[env.node]) || 0, g.low);
+      const peers = new Map(); Object.entries(g.peers).forEach(([k, p]) => { if (plain(p)) peers.set(k, p); });
+      const members = []; for (const [kid, m] of s.members) members.push({ kid, status: m.status, nodes: [...m.nodes], addedAt: m.addedAt });
+      const w = GM.watermark({ members, me: mine.kid, myNode: env.node, myVector: vector, myHist: g.hist, peers, now: now() });
+      gcCache = w.below.size ? { gc: { below: w.below }, view: { below: w.below } } : null;
+      return w;
+    }
     function codec(opts = {}) {
       const ro = !!opts.readOnly; const unchained = new Set();
       const c = {
         on: true, readOnly: ro, lastMeta: null, skipped: [], stale: [], chainClaims: true,
+        /** Step P5: this device's signed HAVE for the relay (js/sync-delta.js encSync): x {vector, own, hw}. */
+        have: GM && PP ? async x => {
+          const s = await refresh(); const mine = await ident(); const g = gcSt();
+          const vector = Object.assign({}, plain(x.vector) ? x.vector : {}); if (x.own > 0) vector[env.node] = x.own; else delete vector[env.node];
+          Object.keys(vector).forEach(n => { if (!(Number(vector[n]) > 0)) delete vector[n]; });
+          if (Number.isSafeInteger(x.hw) && x.hw > (Number(g.hw) || 0)) g.hw = x.hw;
+          const w = await gcMark(g, s, vector); g.ctr = Math.max((Number(g.ctr) || 0) + 1, now()); MS("gc", g);
+          return PP.signHave(Object.assign({ devId: mine.kid, node: env.node, vector, low: g.low, at: now(), ctr: g.ctr, ch }, w.below.size ? { gc: GM.toObj(w.below), cnt: w.counted.length } : {}), await signer());
+        } : undefined,
+        /** Step P5: the other members' statements the relay returned: each verified against the signed roster. */
+        takeHaves: GM && PP ? async list => {
+          const s = await refresh(); const mine = await ident(); const g = gcSt(); let moved = false;
+          for (const h of list.slice(0, 500)) {
+            if (!plain(h) || h.ch !== ch || h.devId === mine.kid) continue;
+            const mem = s.member(h.devId); if (!mem || mem.status !== "active") continue;
+            const prev = plain(g.peers[h.devId]) ? g.peers[h.devId] : null; if (prev && prev.have && Number(prev.have.ctr) >= Number(h.ctr)) continue;
+            if (!(await PP.verifyHave(h, mem.signPub))) { c.skipped.push({ code: "bad_have", kid: h.devId }); if (c.skipped.length > 100) c.skipped.shift(); continue; }
+            const seen = Math.max(prev ? Number(prev.seen) || 0 : 0, Math.min(Number(h.at) || 0, now()));
+            g.peers[h.devId] = { have: h, seen, hist: plain(h.low) ? GM.record(prev && prev.hist, Number(h.vector[h.node]) || 0, h.low) : (prev && prev.hist) || [] }; moved = true;
+          }
+          if (moved) MS("gc", g);
+        } : undefined,
+        /** Step P5: {gc, view} for js/sync-delta.js applyBatch (the watermark computed with the last statement). */
+        gcOpts: () => gcCache,
+        /** Step P5 (js/sync.js runEncSnapshot): a sealed snapshot's copy of a record whose every clock this device applied
+            already is not merged (lib/gc-mark.js filterKnown): a writer that had not seen a removal cannot bring back what
+            this device collected (also once the watermark is gone again, a member added since). */
+        gcFilter: (snap, local) => (GM && SMx ? GM.filterKnown(snap, local, gcSt().low, SMx.clkOf) : snap),
         /** js/sync-delta.js: a claim found false (or past the relay's HAVE) is not passed on in this device's snapshots. */
         claimDropped(n) { if (c.lastMeta && plain(c.lastMeta.claims) && own(c.lastMeta.claims, n)) { c.lastMeta.claims = Object.assign({}, c.lastMeta.claims); delete c.lastMeta.claims[n]; } },
         async sealBatch(text, m) {
@@ -440,7 +495,7 @@ const TrellisSpacesE2E = (() => {
           // (one without a removal), so it seals nothing a removed member could read
           if (flags().newer > s.epoch) throw ERR("stale_roster", "Other members' devices use a newer space key that this device was not given, so it stopped writing to the space: the server may be showing it an old member list.", { epoch: flags().newer });
           text = await viaComments(text, "batch", true); // R13-04: this device's own comment items signed
-          return chan.seal(text, { node: env.node, vector: m.vector || {}, rh: heads().slice(0, 16), re: s.epoch }, await signer());
+          return chan.seal(text, Object.assign({ node: env.node, vector: m.vector || {}, rh: heads().slice(0, 16), re: s.epoch }, Number.isSafeInteger(m.hw) ? { hw: m.hw } : {}), await signer());
         },
         pendingBatch: () => (ro ? null : chan.pending()),
         batchAccepted: b => chan.accepted(b),
@@ -465,6 +520,7 @@ const TrellisSpacesE2E = (() => {
             throw e;
           }
           if (o.dup) return o;
+          gcSeen(b.kid); if (Number.isSafeInteger(o.meta.hw)) { gcHw.set(b.iv + "|" + b.sig, o.meta.hw); if (gcHw.size > 5000) gcHw.clear(); } // step P5
           if (!roleOk(s.member(b.kid), EDIT)) return skip("not_editor");
           if (own(ADMIN, s.member(b.kid).role)) adminSaw(s, o.meta); // R14-04
           // R13-10: sealed under an epoch a rotation replaced: refused when the writer's sealed roster heads show it knew of
@@ -482,7 +538,10 @@ const TrellisSpacesE2E = (() => {
         },
         // a removed member's refused batch takes its position without its IV and signature (R13-06: a forged batch
         // must not become the link its real successor is checked against; the cutoff batch itself is pinned anyway)
-        commitBatch: b => { const k = b && b.iv + "|" + b.sig; const nc = unchained.has(k); unchained.delete(k); chan.commit(b, nc ? { noChain: true } : undefined); },
+        commitBatch: b => {
+          const k = b && b.iv + "|" + b.sig; const nc = unchained.has(k); unchained.delete(k); chan.commit(b, nc ? { noChain: true } : undefined);
+          if (gcHw.has(k)) { const g = gcSt(); g.hwAt[b.node] = { seq: b.seq, hw: gcHw.get(k) }; gcHw.delete(k); MS("gc", g); } // step P5: the writer's own coverage
+        },
         state: () => ({ bseq: Number(chan.state().bseq) || 0 }),
         endMigration() {}, committed() {},
         async encode(text, meta) {
@@ -795,6 +854,7 @@ const TrellisSpacesE2E = (() => {
     }
 
     return {
+      gcOpts: () => gcCache, gcState: () => gcSt(),
       spaceId, ch, refresh, genesis, add, setRole, transfer, remove, rotate, maintain, linkWrap, linkMade, invites, autoAdded: () => (M("autoAdded", []) || []).slice(), takeInvite, codec,
       sealComment, postComment, openComment, applyComment, pullComments, sealLive, openLive,
       roster: () => roster, epoch: () => epochNow(), flags: () => Object.assign({}, flags()), clearStale: () => setFlags({ stale: [] }), hasKey: ep => raws.has(ep == null ? epochNow() : ep), channel: chan, me: ident,
@@ -867,6 +927,7 @@ const TrellisSpacesE2E = (() => {
       const h = await e2eOf(wsId); if (!h) return;
       const wn = warnOf(h, h.roster()); patchSpace(wsId, wn); // R13-10: stale-epoch warnings, shown on the space's screen (and once as a toast)
       if (wn.e2eStale) toastOnce(SP("e2eStaleWarn", "A member's device wrote under the space's previous key without having seen the latest change to the member list: someone removed may be able to read what it wrote. If this keeps happening, the server may be showing that member an old member list."));
+      e2eSweep(wsId, h);
       const kidMap = kid => { const m = ((get(wsId) || {}).members || []).find(x => x.kid === kid); return m ? m.id : null; };
       const list = await h.pullComments(kidMap);
       const me = await h.me(); const r = h.roster(); const ed = !!r && ["owner", "admin", "editor"].includes(r.role(me.kid)) && canEdit(wsId);
@@ -876,6 +937,14 @@ const TrellisSpacesE2E = (() => {
         const out = Object.assign({}, rec, { comments: next });
         if (ed) Store.put(o.coll, out); else applySpace(wsId, [{ coll: o.coll, rec: out }]);
       }
+    }
+    /** Step P5: the space's records lose the tombstones under the watermark (a remote apply: nothing logged; every member
+        collects the same ones, and the next sealed snapshot compacts them out of the relay). */
+    function e2eSweep(wsId, h) {
+      const g = h.gcOpts(); if (!g || !g.gc) return 0; const ops = [];
+      ["tasks", "projects", "pages"].forEach(c => Object.values(Store.all(c) || {}).forEach(r => { if (!r || r.workspaceId !== wsId || !r._clk) return; const r2 = X.SM.gcRecord(r, g.gc); if (r2 !== r) ops.push({ coll: c, rec: r2 }); }));
+      if (ops.length) applySpace(wsId, ops);
+      return ops.length;
     }
     /** Admin upkeep (js/spaces-e2e.js maintain): proven link members in; a rotation after someone left, then the snapshot is
         sealed again under the new key. */

@@ -122,6 +122,27 @@ const TrellisGcMark = (() => {
     return false;
   }
 
-  return { coverage, watermark, record, stale, raise, toObj, fromObj, hlcMs, SKEW_MS, STALE_DAYS };
+  /** A snapshot read from someone who may know less than this device (a sealed relay snapshot, a peer's SNAP), without
+      the records this device holds too and whose every clock it has applied already (each HLC more than SKEW_MS below
+      its low for that node): such a copy can add nothing new, only versions whose removal this device has applied and
+      maybe collected since (a writer that had not seen the removal). A record with a clock this device has not covered,
+      or without current clocks (clkOf(rec) → clocks or null), or newer here by a time the clocks do not carry (updatedAt,
+      tracked time tsdAt, the trash), merges as before. @param {any} snap @param {any} local
+      @param {any} low @param {(r: any) => any} clkOf */
+  function filterKnown(snap, local, low, clkOf) {
+    if (!plain(snap) || !plain(local)) return snap; const cov = fromObj(low); if (!cov.size) return snap;
+    const HLC = /^[0-9a-z]{13}[0-9a-z]{1,16}$/; let out = null;
+    /** @param {any} c */
+    const knownAll = c => Object.keys(c).every(k => { if (k === "@") return true; const v = c[k]; return typeof v === "string" && v.split(/[~+:]/).every(p => { if (!p || !HLC.test(p)) return true; const w = cov.get(p.slice(13)); return w !== undefined && hlcMs(p) < w - SKEW_MS; }); });
+    for (const col of ["tasks", "projects", "pages"]) {
+      const S = plain(snap[col]) ? snap[col] : null, L = plain(local[col]) ? local[col] : null; if (!S || !L) continue; let copy = null;
+      for (const id of Object.keys(S)) { if (!own(L, id) || !plain(S[id])) continue; const x = S[id], y = L[id]; const c = clkOf(x);
+        if (!c || !knownAll(c) || !plain(y) || (Number(x.updatedAt) || 0) > (Number(y.updatedAt) || 0) || (Number(x.tsdAt) || 0) > (Number(y.tsdAt) || 0) || !x.deletedAt !== !y.deletedAt) continue; copy = copy || Object.assign({}, S); copy[id] = L[id]; }
+      if (copy) { out = out || Object.assign({}, snap); out[col] = copy; }
+    }
+    return out || snap;
+  }
+
+  return { coverage, watermark, record, filterKnown, stale, raise, toObj, fromObj, hlcMs, SKEW_MS, STALE_DAYS };
 })();
 if (typeof module === "object" && module) module.exports = TrellisGcMark;

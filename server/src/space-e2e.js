@@ -254,6 +254,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
   function checkSync(auth, sp, kind, body) {
     if (!sp || !sp.e2e) {
       if (kind === "delta" && isObj(body) && isObj(body.batch) && body.batch.v === 4) throw new HttpError(400, "signed v4 batches are for end-to-end encrypted spaces only");
+      if (kind === "delta" && isObj(body) && body.have !== undefined && body.have !== null) throw new HttpError(400, "HAVE statements are for end-to-end encrypted spaces only");
       return;
     }
     const kid = myKid(auth);
@@ -268,6 +269,11 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
       const err = batchShape(body.batch); if (err) throw new HttpError(400, err, { code: "e2e_v4" });
       if (body.batch.ch !== "space:" + sp.id) throw new HttpError(400, "a batch sealed for another space", { code: "e2e_v4" });
       if (body.batch.kid !== kid) throw forbidden("sign the batch with your own device key", "roster_signer");
+    }
+    // step P5: a signed HAVE statement (the tombstone watermark), relayed opaquely: this member's own, for this space
+    if (body.have !== undefined && body.have !== null) {
+      if (!isObj(body.have) || body.have.ch !== "space:" + sp.id) throw new HttpError(400, "a HAVE statement for another space", { code: "e2e_v4" });
+      if (body.have.devId !== kid) throw forbidden("relay only your own device's HAVE statements", "roster_signer");
     }
   }
 

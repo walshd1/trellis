@@ -214,7 +214,7 @@ function createApp(config, opts = {}) {
       const canWrite = auth.kind === "full" || (auth.kind === "api" && auth.scopes.includes("write")) || (auth.kind === "member" && spaces.canWrite(auth));
       if (auth.kind === "member") spaces.checkNode(auth, body && body.node); // a member speaks for its own nodes only
       if (auth.kind === "member") await spaces.checkSync(auth, "delta", body); // step S8: sealed v4 batches signed by the member's own kid in an e2e space
-      return send(res, 200, await service.delta(ns, body, { canWrite, hook: auth.kind === "api", device: req.headers["x-trellis-device"] || null }), { "Cache-Control": "no-store" }); // R11-04: an API token's push runs the before-write hook
+      return send(res, 200, await service.delta(ns, body, { canWrite, haves: auth.kind === "member", hook: auth.kind === "api", device: req.headers["x-trellis-device"] || null }), { "Cache-Control": "no-store" }); // R11-04: an API token's push runs the before-write hook
     }
 
     // ---- shared spaces' live channel (src/live.js; viewers and up by the gate; off: 404) ----

@@ -1,5 +1,5 @@
 "use strict";
-/* node app/test/p2p-gc.test.js [seeds=6] [steps=200] — step P5, the tombstone watermark without a server
+/* node app/test/p2p-gc.test.js [seeds=6] [steps=250] — step P5, the tombstone watermark without a server
    (docs/P2P-MULTIUSER-PLAN.md 1.6; lib/gc-mark.js, lib/sync-merge.js gcClk, js/peer-sync.js; CONTRACT.md "Peer sync").
    On the crdt-converge harness (app/test/crdt-converge.test.js World: real js/store.js, js/crdt.js stamper and op log,
    lib/sync-merge.js, wall clocks skewed by up to ±2 minutes, the oracle "items and blocks kept iff no removal saw their
@@ -13,7 +13,9 @@
            roster members only, forwarded statements verified with their own device's key).
      GC-04 removed devices drop out of W (their lows no longer hold it back, their forwarded HAVEs are ignored, their
            nodes get no watermark); an active device never heard from holds W back until it is stale; legacy freezes W.
-     GC-05 lib/gc-mark.js and gcClk units: coverage, the minimum, the SKEW_MS margin, stale(), current clocks only. */
+     GC-05 lib/gc-mark.js and gcClk units: coverage, the minimum, the SKEW_MS margin, stale(), current clocks only.
+     GC-06 the encrypted relay of an E2E space (the real server, app/test/fixtures/e2e-world.js): signed HAVEs relayed,
+           every member collects, forged / foreign / misattributed statements refused, a late joiner gets nothing back. */
 const assert = require("node:assert");
 const CC = require("./crdt-converge.test.js");
 const PW = require("./fixtures/p2p-world.js");
@@ -24,7 +26,7 @@ const GM = require("../lib/gc-mark.js");
 const SM = require("../lib/sync-merge.js");
 const { World, checkOracle, stable } = CC;
 
-const SEEDS = +(process.argv[2] || 6), STEPS = +(process.argv[3] || 200);
+const SEEDS = +(process.argv[2] || 6), STEPS = +(process.argv[3] || 250);
 let n = 0; const realNow = Date.now;
 const okA = async (name, fn) => { const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); };
 const at = (W, fn) => { Date.now = () => W.T; return Promise.resolve().then(fn).finally(() => { Date.now = realNow; }); };
@@ -265,7 +267,57 @@ function setTitle(D, id, t) { D.run(() => { const r = JSON.parse(JSON.stringify(
     assert.strictEqual(SM.gcRecord(Object.assign({}, rec, { updatedAt: T0 + 1 }), gc).updatedAt, T0 + 1); assert.strictEqual(Object.keys(SM.gcRecord(Object.assign({}, rec, { updatedAt: T0 + 1 }), gc)._clk).length, 5, "stale clocks are left alone");
     const m = SM.mergeSnapshots({ tasks: { x: rec } }, { tasks: { x: rec } }, { now: T0, gc }).snapshot;
     assert.ok(!("steps.a" in m.tasks.x._clk) && "steps.c" in m.tasks.x._clk, "the merge collects (opts.gc)");
+    // filterKnown: a copy whose every clock this device covers is replaced by its own; one with an uncovered clock merges
+    const mine = { tasks: { x: Object.assign({}, rec, { steps: [] }) } };
+    const known = GM.filterKnown({ tasks: { x: rec } }, mine, { na: T0 + 10 * GM.SKEW_MS, nz: T0 }, SM.clkOf);
+    assert.strictEqual(known.tasks.x, mine.tasks.x, "every clock covered: this device's copy stands");
+    assert.strictEqual(GM.filterKnown({ tasks: { x: rec } }, mine, { na: T0 + 10 * GM.SKEW_MS }, SM.clkOf).tasks.x, rec, "a node not covered: merged as before");
+    assert.strictEqual(GM.filterKnown({ tasks: { x: Object.assign({}, rec, { tsdAt: 5 }) } }, mine, { na: T0 + 10 * GM.SKEW_MS, nz: T0 }, SM.clkOf).tasks.x.tsdAt, 5, "newer tracked time: merged");
     assert.ok("steps.a" in SM.mergeSnapshots({ tasks: { x: rec } }, { tasks: { x: rec } }, { now: T0 }).snapshot.tasks.x._clk, "without gc nothing changes");
+  });
+
+  await okA("GC-06 encrypted relay (E2E space): signed HAVEs through the server, every member collects under the watermark, a forged or another member's statement is refused, a member joining later gets nothing back", async () => {
+    const W0 = require("./fixtures/e2e-world.js");
+    const srv = await W0.server(); let off = 0; Date.now = () => realNow() + off;
+    const sweep = D => { const g = D.e2e.gcOpts(); if (!g || !g.gc) return 0; const ops = []; W0.COLLS.forEach(c => Object.values(D.Store.all(c)).forEach(r => { const r2 = SM.gcRecord(r, g.gc); if (r2 !== r) ops.push({ coll: c, rec: r2 }); })); if (ops.length) D.Store.applyRemote(ops); return ops.length; };
+    const round = async devs => { for (let i = 0; i < 3; i++) for (const D of devs) { await D.sync(); sweep(D); } };
+    const t1 = D => D.Store.get("tasks", "r1");
+    try {
+      const O = await W0.makeSpace(srv); const A = await W0.join(O, "Ann", "editor"); const B = await W0.join(O, "Bo", "editor");
+      O.put("tasks", { id: "r1", title: "plan", steps: [{ id: "s1", text: "one", done: false }, { id: "s2", text: "two", done: false }] });
+      await round([O, A, B]);
+      assert.deepStrictEqual(t1(B).steps.map(s => s.id), ["s1", "s2"]);
+      off += 60000; O.edit("tasks", "r1", r => { r.steps = r.steps.filter(s => s.id !== "s1"); });
+      await round([O, A, B]);
+      [O, A, B].forEach(D => assert.strictEqual(tombs(t1(D)).length, 1, D.name + " holds the removal's tombstone (too recent to collect)"));
+      off += 15 * 60000; await round([O, A, B]); off += 60000; await round([O, A, B]);
+      [O, A, B].forEach(D => {
+        const g = D.e2e.gcOpts(); assert.ok(g && g.gc && g.gc.below.has(O.crdt.node), D.name + " has a watermark for the owner's node");
+        assert.strictEqual(tombs(t1(D)).length, 0, D.name + " collected the tombstone");
+        assert.deepStrictEqual(t1(D).steps.map(s => s.id), ["s2"], D.name + ": the removal stays");
+      });
+      const log = JSON.parse(require("node:fs").readFileSync(require("node:path").join(W0.nsDir(srv, O.spaceId), "delta.json"), "utf8"));
+      assert.strictEqual(Object.keys(log.haves || {}).length, 3, "the relay keeps one statement per member device");
+      Object.values(log.haves).forEach(x => assert.strictEqual(x.h.ch, "space:" + O.spaceId));
+      // a forged statement in the relay's answer (B's, low inflated): refused by the device, W not raised
+      const bh = log.haves[(await B.ident.get()).kid].h; const before = GM.toObj(A.e2e.gcOpts().gc.below);
+      const forged = Object.assign({}, bh, { ctr: bh.ctr + 1e6, low: Object.fromEntries(Object.keys(bh.low).map(k => [k, bh.low[k] + 1e10])) });
+      A.hook = json => (Array.isArray(json.haves) ? Object.assign({}, json, { haves: json.haves.concat([forged]) }) : json);
+      await A.sync(); A.hook = null;
+      assert.ok(A.codec.skipped.some(x => x.code === "bad_have"), "the forged statement was refused: " + JSON.stringify(A.codec.skipped));
+      const after = GM.toObj(A.e2e.gcOpts().gc.below); assert.ok(Object.keys(after).every(k => after[k] < (before[k] || 0) + 1e9), "W did not take the forged low");
+      // the server takes only a member's own statement, for this space
+      const ah = log.haves[(await A.ident.get()).kid].h;
+      const r1 = await srv.call("POST", "/v1/delta", { v: 1, enc: true, node: A.crdt.node, have: Object.assign({}, ah, { devId: (await B.ident.get()).kid }) }, A.token);
+      assert.strictEqual(r1.status, 403, "another member's statement refused: " + r1.text);
+      const r2 = await srv.call("POST", "/v1/delta", { v: 1, enc: true, node: A.crdt.node, have: Object.assign({}, ah, { ch: "space:AAAAAAAAAAAAAAAAAAAAAA" }) }, A.token);
+      assert.strictEqual(r2.status, 400, "a statement for another space refused: " + r2.text);
+      // a member joining now catches up from the sealed snapshot and the relay: the removed step does not come back
+      const C = await W0.join(O, "Cy", "editor");
+      await round([O, A, B, C]);
+      [O, A, B, C].forEach(D => assert.deepStrictEqual(t1(D).steps.map(s => s.id), ["s2"], D.name + ": no resurrection after a late join"));
+      W0.same([O, A, B, C], "converged");
+    } finally { Date.now = realNow; await srv.close(); }
   });
 
   console.log(`p2p-gc.test.js: ${n} checks passed`);

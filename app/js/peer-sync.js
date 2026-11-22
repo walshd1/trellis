@@ -275,6 +275,10 @@ const TrellisPeerSync = (() => {
       let snap; try { snap = JSON.parse(o.text); } catch (e) { throw { code: "bad_file", message: "A sealed snapshot is not readable." }; }
       if (!plain(snap)) throw { code: "bad_file", message: "A sealed snapshot is not readable." };
       const wasStale = plain(load().stale); const back = wasStale ? await backFromStale(snap, o) : null;
+      if (env.gc && env.gc() && !back) { // step P5: a peer that knows less (it had not seen a removal) cannot bring back what this device collected
+        const local = {}; COLLS.forEach(c => { local[c] = {}; Object.keys(plain(snap[c]) ? snap[c] : {}).forEach(id => { const cj = kit.committed(kit.keyOf(c, id)); if (cj !== undefined) local[c][id] = JSON.parse(cj); }); });
+        snap = GM.filterKnown(snap, local, load().low, SM.clkOf);
+      }
       await env.mergeSnapshot(snap);
       st = load(); const full = new Set(st.full || []);
       if (back) [...full].forEach(k => { if (!back.has(k)) full.delete(k); });
