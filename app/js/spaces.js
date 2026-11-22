@@ -187,7 +187,7 @@ const TrellisSpaces = (() => {
     // the node is made before the space exists, under a temporary key, then kept under the space's workspace
     const node = TrellisHLC.newNode();
     let keys = {}; // step S8: an end-to-end encrypted space is made with this device's public keys (js/identity.js)
-    if (opts.e2e) { await loadE2E(); const me = await TrellisIdentity.get(); keys = { e2e: true, signPub: me.signPub, dhPub: me.dhPub }; }
+    if (opts.e2e) keys = Object.assign({ e2e: true }, await (await e2e()).pubKeys());
     const r = await call(base, "POST", "/v1/spaces", { token: tok, body: Object.assign({ name, node, memberName: String(opts.memberName || myName()).slice(0, 80) }, keys) });
     const wsId = wsIdOf(r.spaceId);
     m.set("ws:" + wsId + ":hlcNode", node);
@@ -226,7 +226,7 @@ const TrellisSpaces = (() => {
   }
   /** Leave this device's copy: the token, the registry entry, the engine, and (remove: true) the space's records here. */
   async function forget(wsId, opts = {}) {
-    stop(wsId); e2eH.delete(wsId); if (meta()) meta().set("ws:" + wsId + ":e2e", undefined); // step S8: the space's E2E state (keys are memory only)
+    stop(wsId); if (E2A) E2A.forget(wsId); if (meta()) meta().set("ws:" + wsId + ":e2e", undefined); // step S8: the space's E2E state (keys are memory only)
     try { await W.TrellisVault.del(vaultKey(wsId)); } catch (e) { /* gone */ }
     const c = Object.assign({}, conf()); c.list = Object.assign({}, listMap()); delete c.list[wsId]; saveConf(c);
     if (opts.removeData) {
@@ -277,7 +277,7 @@ const TrellisSpaces = (() => {
     const s = get(wsId); const tok = tokenOf(wsId); if (!s || !tok || !s.node) return null;
     const cur = T.engines.get(wsId); if (cur && cur.tok === tok && cur.host === s.host && cur.ro === !!ro) return cur.engine;
     const client = TrellisSyncHttp.createSelfHostedProvider({ baseUrl: s.host, token: tok });
-    const eh = s.e2e ? e2eH.get(wsId) : null; if (s.e2e && !eh) return null; // (sync() loads the handle first)
+    const eh = s.e2e && E2A ? E2A.cached(wsId) : null; if (s.e2e && !eh) return null; // (sync() loads the handle first)
     const key = "space|" + s.host + "|" + s.spaceId;
     const engine = TrellisDeltaSync.create({
       ws: wsId, store: Store, oplog: TrellisCrdt.oplog, meta: meta(), node: s.node, key, device: TS().deviceId(),
@@ -289,7 +289,7 @@ const TrellisSpaces = (() => {
       // step S8: an end-to-end encrypted space syncs sealed v4 batches and snapshots (js/spaces-e2e.js codec); read-only
       // until this device's key is in the roster as an editor or above
       codec: eh ? eh.h.codec({ readOnly: !!ro }) : undefined,
-      encSnapshot: eh ? x => e2eSnap(wsId, client, x, !!ro, eh.h) : undefined,
+      encSnapshot: eh ? x => E2A.snap(wsId, client, x, !!ro, eh.h) : undefined,
     });
     T.engines.set(wsId, { engine, tok, host: s.host, ro: !!ro });
     return engine;
@@ -593,7 +593,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   }
   /* ---------- step S8: end-to-end encrypted spaces (js/spaces-e2e.js with lib/roster.js and js/identity.js, loaded on
      demand once this device holds or creates one: personal use and plain spaces load none of it) ---------- */
-  let e2eP = null; const e2eH = new Map();
+  let e2eP = null;
   const E2E_LIBS = [["lib/roster.js", () => typeof TrellisRoster === "object"], ["js/identity.js", () => typeof TrellisIdentity === "object"], ["js/spaces-e2e.js", () => typeof TrellisSpacesE2E === "object"]];
   function loadE2E() {
     if (E2E_LIBS.every(x => x[1]())) return Promise.resolve(true);
@@ -601,106 +601,19 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
       .then(() => { if (!E2E_LIBS.every(x => x[1]())) throw new Error("spaces-e2e"); return true; }).catch(e => { e2eP = null; throw e; });
     return e2eP;
   }
-  /** This space's E2E state in device meta "ws:<id>:e2e" (genesis, channel state, counters, link-invite wraps). */
-  const e2eMeta = wsId => { const k = "ws:" + wsId + ":e2e"; const cur = () => { const o = meta().get(k, null); return plain(o) ? o : {}; }; return { get: (x, d) => (own(cur(), x) ? cur()[x] : d), set: (x, v) => { const o = Object.assign({}, cur()); if (v === undefined) delete o[x]; else o[x] = v; meta().set(k, o); } }; };
-  async function e2eOf(wsId) {
-    const s = get(wsId); if (!s || !s.e2e) return null;
-    await loadE2E();
-    const cur = e2eH.get(wsId); if (cur && cur.memberId === s.memberId) return cur.h;
-    const h = TrellisSpacesE2E.create({ spaceId: s.spaceId, memberId: s.memberId, node: s.node, genesis: s.genesis, identity: TrellisIdentity, api: (m, p, b) => api(wsId, m, p, b), meta: e2eMeta(wsId), role: () => roleOf(wsId), Sync: TrellisSync, Roster: TrellisRoster });
-    e2eH.set(wsId, { h, memberId: s.memberId }); return h;
-  }
-  /** Before joining an e2e space: this device's public keys; for a link invite, the space key opened from the link (k_inv)
-      and the proof that this device holds it (admins' devices let it in only with that proof). */
-  async function e2eJoin(wsId, j, node) {
-    await loadE2E(); const me = await TrellisIdentity.get();
-    meta().set("ws:" + wsId + ":e2e", { genesis: j.genesis });
-    const out = { signPub: me.signPub, dhPub: me.dhPub };
-    if (j.kinv) {
-      const pv = await call(j.host, "POST", "/v1/join", { body: { spaceId: j.spaceId, secret: j.secret, preview: true } });
-      if (pv && typeof pv.keyWrap === "string") {
-        const h = TrellisSpacesE2E.create({ spaceId: j.spaceId, memberId: null, node, genesis: j.genesis, identity: TrellisIdentity, api: () => Promise.reject(httpErr(401, null)), meta: e2eMeta(wsId), role: () => null, Sync: TrellisSync, Roster: TrellisRoster });
-        out.proof = (await h.takeInvite(pv.keyWrap, j.kinv)).proof;
-      }
-    }
-    return out;
-  }
-  /** Read the roster and keys; → true when this device may not write yet (its role, or its key not in the roster). */
-  async function e2ePrepare(wsId) {
-    const h = await e2eOf(wsId); const st = await h.refresh(true); const me = await h.me();
-    const role = st.role(me.kid);
-    patchSpace(wsId, { e2eWaiting: !role || !h.hasKey() ? true : undefined, fp: me.kid });
-    return rank(roleOf(wsId)) < RANK.editor || !(role === "owner" || role === "admin" || role === "editor") || !h.hasKey();
-  }
-  /** The sealed snapshot exchange of an e2e space (js/sync-delta.js env.encSnapshot): this space's records only. */
-  async function e2eSnap(wsId, client, x, ro, h) {
-    const s = get(wsId); const m = meta(); const vm = TrellisDeltaSync.wsMeta(m, wsId); const now = Date.now();
-    const local = SM().buildSnapshotFrom(stateOf(wsId), Object.assign(vm.all(), { deviceId: TS().deviceId(), deviceName: myName(), syncGroups: { off: SM().SYNC_KEYS.slice() } }), now);
-    ["settingsTrack", "settingsTombstones", "tombstones", "settingsEdits"].forEach(k => vm.set(k, local.meta[k]));
-    const snap = local.snapshot; snap.settings = {}; snap.settingsMeta = {}; snap.settingsTombstones = {};
-    const probe = async () => { try { const p = await client.delta({ v: 1, enc: true, node: s.node }); const j = p && p.json ? p.json : p; return j && j.epoch; } catch (e) { return null; } };
-    const r = await TrellisSpacesE2E.runSnapshot(TrellisSync, { client, local: snap, opts: x, codec: h.codec({ readOnly: ro }), readOnly: ro, probe, reseal: rank(roleOf(wsId)) >= RANK.admin });
-    const plan = SM().planApply(stateOf(wsId), r.merged, { base: snap, skip: SM().SYNC_KEYS.slice() });
-    const ops = [];
-    [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); });
-    applySpace(wsId, ops);
-    vm.set("tombstones", Object.assign({}, (r.merged && r.merged.tombstones) || {}));
-    return r;
-  }
-  /** After a sync: the sealed comment operations, each applied only to its signer's own comments (an editor's device
-      writes the result, so it travels in its next batch; a reader's device takes it as it is). */
-  async function e2eAfter(wsId) {
-    const h = await e2eOf(wsId); if (!h) return;
-    const kidMap = kid => { const m = ((get(wsId) || {}).members || []).find(x => x.kid === kid); return m ? m.id : null; };
-    const list = await h.pullComments(kidMap);
-    const me = await h.me(); const r = h.roster(); const ed = !!r && ["owner", "admin", "editor"].includes(r.role(me.kid)) && canEdit(wsId);
-    for (const o of list) {
-      const rec = Store.get(o.coll, o.id); if (!rec || rec.workspaceId !== wsId) continue;
-      const next = h.applyComment(rec, o); if (!next) continue;
-      const out = Object.assign({}, rec, { comments: next });
-      if (ed) Store.put(o.coll, out); else applySpace(wsId, [{ coll: o.coll, rec: out }]);
-    }
-  }
-  /** Admin upkeep (js/spaces-e2e.js maintain): proven link members in; a rotation after someone left, then the snapshot is
-      sealed again under the new key. */
-  async function e2eMaintain(wsId, view) {
-    if (T.e2eBusy) return; T.e2eBusy = true;
-    try { const h = await e2eOf(wsId); if (!h) return; const done = await h.maintain(view); if (done.some(d => d.rotate)) e2eReseal(wsId); if (done.some(d => d.add)) setTimeout(() => { refresh(wsId).catch(() => {}); }, 0); }
-    finally { T.e2eBusy = false; }
-  }
+  let E2A = null; // the glue (js/spaces-e2e.js app()), once loaded
+  const e2e = () => loadE2E().then(() => E2A || (E2A = TrellisSpacesE2E.app({ meta, plain, own, get, api, call, httpErr, roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, refresh, schedule, sync: w => sync(w), reseal: w => e2eReseal(w), toastOnce, SP, myName, TS, T, Store, DS: TrellisDeltaSync, SM: SM(), Identity: TrellisIdentity, Sync: TrellisSync, Roster: TrellisRoster })));
+  const e2eOf = wsId => e2e().then(a => a.handle(wsId));
+  const e2eJoin = (wsId, j, node) => e2e().then(a => a.join(wsId, j, node));
+  const e2ePrepare = wsId => e2e().then(a => a.prepare(wsId));
+  const e2eAfter = wsId => e2e().then(a => a.after(wsId));
+  const e2eMaintain = (wsId, view) => e2e().then(a => a.maintain(wsId, view));
+  const e2eAct = (wsId, what, x, y) => e2e().then(a => a.act(wsId, what, x, y));
+  const sendCommentsE2E = (wsId, coll, id, ops, prev) => e2e().then(a => a.comments(wsId, coll, id, ops, prev));
+  const e2eSeal = (wsId, msg, tab) => e2e().then(a => a.seal(wsId, msg, tab));
+  const e2eOpen = (wsId, d) => e2e().then(a => a.open(wsId, d));
   /** After a rotation: the next sync seals a fresh snapshot under the new epoch (the server then drops the older batches). */
   function e2eReseal(wsId) { meta().set("ws:" + wsId + ":deltaSnap", true); schedule(wsId, 200); }
-  /** Members screens (js/spaces-ui.js): signed roster operations instead of the plain management routes. */
-  async function e2eAct(wsId, what, a, b) {
-    const h = await e2eOf(wsId); if (!h) throw httpErr(409, { code: "not_e2e" });
-    let r;
-    if (what === "approve") r = await h.add(a, a.role);
-    else if (what === "role") r = await h.setRole(a, b);
-    else if (what === "remove") { r = await h.remove(a); e2eReseal(wsId); }
-    else if (what === "leave") r = await h.remove((await h.me()).kid);
-    else if (what === "transfer") r = await h.transfer(a);
-    else if (what === "link") return h.linkWrap();
-    return r;
-  }
-  /** A commenter's comment changes in an e2e space: signed sealed operations (js/spaces-e2e.js postComment). */
-  function sendCommentsE2E(wsId, coll, id, ops, prevList) {
-    const P = new Map((Array.isArray(prevList) ? prevList : []).filter(c => c && c.id).map(c => [c.id, c]));
-    T.commentQ = (T.commentQ || Promise.resolve()).then(async () => {
-      const h = await e2eOf(wsId); const now = Date.now();
-      for (const o of ops) {
-        const c = o.comment; let item;
-        if (o.op === "add") item = Object.assign({ at: now }, c);
-        else if (o.op === "edit") { const p = P.get(c.id); if (!p) continue; item = Object.assign({}, p, c.text !== undefined ? { text: c.text, editedAt: now } : {}, c.resolved !== undefined ? (c.resolved ? { resolved: true, resolvedAt: now } : { resolved: false }) : {}); if (!item.resolved) delete item.resolvedAt; }
-        else item = { id: c.id };
-        try { await h.postComment({ coll, id, op: o.op === "delete" ? "del" : "put", item }); } catch (e) { toastOnce(SP("cmFail", "The comment was not saved: {error}", { error: String((e && e.message) || e) })); }
-      }
-      await sync(wsId).catch(() => {});
-    });
-    return T.commentQ;
-  }
-  /** js/live.js: seal a live message, open a sealed one (an e2e space). */
-  const e2eSeal = (wsId, msg, tab) => e2eOf(wsId).then(h => h.sealLive(msg, tab));
-  const e2eOpen = (wsId, d) => e2eOf(wsId).then(h => h.openLive(d));
   const API = { loadLive, loadE2E, e2eOf, e2eAct, e2eSeal, e2eOpen, e2eReseal, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, ownRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, noteState, T, test: T.test, RANK, SP };
   if (W) {
     // a #join= link: read and cleared at once (the secret is in the fragment: it never reaches a server log or the history)
