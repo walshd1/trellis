@@ -2007,7 +2007,7 @@ const { QuickAdd, Filter } = (() => {
     }
     if (attr === "priority") {
       // one table with import / export / urgency / contexts (lib/tw-prio.js): H = High and above, M = Medium, L = Low
-      const bd = (globalThis.TwPrio || require("../lib/tw-prio.js")).band(lv);
+      const bd = (globalThis.TwPrio || (() => { try { return require("../lib/tw-prio.js"); } catch (e) { return require("./tw-prio.js"); } })()).band(lv);
       if (!bd || !["lt", "gt", "le", "is", "not"].includes(mod)) { errors.push(`Couldn't read the priority '${val}'. Use H, M, L or 0–5.`); return () => false; }
       const inBand = p => p >= bd[0] && p <= bd[1];
       return t => { const p = t.priority || 0; return mod === "is" ? inBand(p) : mod === "not" ? !inBand(p) : mod === "lt" ? p < bd[0] : mod === "gt" ? p > bd[1] : p <= bd[1]; };
