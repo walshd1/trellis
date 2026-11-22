@@ -948,7 +948,8 @@ function syncNowRun(providerId) {
   _syncInFlight = _syncQueued; // callers polling _syncInFlight wait for the follow-up too
   return _syncQueued;
 }
-async function _syncNowImpl(providerId) {
+async function _syncNowImpl(providerId, viaChannels) {
+  if (!viaChannels && syncChannelsOn()) return syncChannelsRun(providerId, pid => _syncNowImpl(pid, true)); // step P3 (below): Labs only
   const TS = TrellisStorage; const cfg = TS.meta.get("sync", {});
   const id = providerId || cfg.provider; const p = SYNC_PROVIDERS.find(x => x.id === id);
   if (!p) throw { code: "selection_required", message: "Choose where to sync first." };
@@ -1016,6 +1017,7 @@ async function _deltaSyncRun(p, id, cfg, client) {
       return r;
     },
     settings: () => syncLiveState().settings, skip: () => TrellisSync.skippedKeys(TS.meta.get("syncGroups", null)), enabled: () => TrellisCrdt.enabled() && !isolated,
+    holdAck: () => syncEnabledChannels().length > 0, // step P3: peers the server does not know may hold tombstones
   });
   let r;
   try { r = await engine.sync(); }
@@ -1029,5 +1031,54 @@ async function _deltaSyncRun(p, id, cfg, client) {
   const seen = Object.assign({}, cfg.devices || {}); ((snap && snap.devices) || []).forEach(d => { seen[d.deviceId] = d; });
   TS.meta.patch("sync", { lastSyncAt: now, lastStats: stats, devices: seen, lastError: null, lastProvider: id });
   return { merged: null, stats, devices: (snap && snap.devices) || [], skipped: (snap && snap.skipped) || [], delta: r };
+}
+/* ---------- sync channels (docs/P2P-MULTIUSER-PLAN.md 1.7, step P3; CONTRACT.md "Op log", "Peer sync") ----------
+   Off by default: with device meta p2p.on not true (the Labs flag) or no channel registered, syncNow is exactly the single
+   provider run above. Otherwise a run is the provider's run, then every enabled channel's run (js/peer-sync.js: seal what
+   changed, sessions with linked peers), with coexistence rules:
+   - op-log cursors: each channel and each server engine registers its position with the op log (TrellisCrdt.oplog.hold),
+     so compact() keeps every entry the slowest one still needs (bounded by the log's own cap; past it that channel falls
+     back: the server to the snapshot exchange, a direct channel to republishing every record);
+   - bridging: records the provider run wrote (origin "remote") are republished on each channel (markFull), and records a
+     channel took in are pushed whole by every server engine next time (syncChannelsFeed → TrellisDeltaSync.markFull).
+   A channel: {cursor() → op-log seq | null, markFull(keys), run() → result, enabled?() → bool}; P4 registers the direct one. */
+const SYNC_CHANNELS = new Map();
+function syncChannelsOn() { const p = TrellisStorage.meta.get("p2p", null); return !!(p && p.on === true) && SYNC_CHANNELS.size > 0; }
+function syncEnabledChannels() { if (!syncChannelsOn()) return []; return [...SYNC_CHANNELS].filter(([, c]) => !(c.enabled instanceof Function) || c.enabled()); }
+function syncRegisterChannel(name, ch) { if (ch) SYNC_CHANNELS.set(String(name), ch); else SYNC_CHANNELS.delete(String(name)); syncInstallCursors(); }
+/** Server engines' state keys (device meta deltaSync: "<provider>|<address>", its encrypted twin "…|enc"). */
+function syncServerKeys() { return Object.keys(TrellisStorage.meta.get("deltaSync", {}) || {}).filter(k => !/\|enc$/.test(k)); }
+/** (Re)register the op-log cursors of the enabled channels and of every server engine; none when no channel is on. */
+function syncInstallCursors() {
+  if (typeof TrellisCrdt !== "object" || !TrellisCrdt || typeof TrellisDeltaSync !== "object") return;
+  const log = TrellisCrdt.oplog; const on = syncEnabledChannels(); const want = new Set();
+  if (on.length) {
+    on.forEach(([n, c]) => { want.add("ch:" + n); log.hold("ch:" + n, () => c.cursor()); });
+    const enc = () => { const c = TrellisSync.getCodec(); return !!(c && c.on); };
+    syncServerKeys().forEach(k => { want.add("srv:" + k); log.hold("srv:" + k, () => TrellisDeltaSync.ackOf(TrellisStorage.meta, k, TrellisCrdt.node, enc())); });
+  }
+  log.holders().forEach(n => { if (!want.has(n)) log.hold(n, null); });
+}
+/** Records channel `from` took in: every server engine and every other channel republishes them. */
+function syncChannelsFeed(from, keys) {
+  const list = [...keys]; if (!list.length) return;
+  if (typeof TrellisDeltaSync === "object") syncServerKeys().forEach(k => TrellisDeltaSync.markFull(TrellisStorage.meta, k, list));
+  syncEnabledChannels().forEach(([n, c]) => { if (n !== from) c.markFull(list); });
+}
+/** One run with channels: the provider's (impl), then each enabled channel's. Resolves the provider's result plus
+    channels: {name: result | {error}}; a provider error is rethrown after the channels ran ("choose where to sync" first is
+    not an error when a channel is on). */
+async function syncChannelsRun(providerId, impl) {
+  syncInstallCursors();
+  const keys = new Set();
+  const off = Store.on("change", cs => { if (!Store.from(cs, "remote")) return; cs.ops.forEach(op => { if (op.id != null && ["tasks", "projects", "pages"].includes(op.coll)) keys.add(op.coll + "/" + op.id); }); });
+  let r = null, failure = null;
+  try { r = await impl(providerId); } catch (e) { if (!(e && e.code === "selection_required")) failure = e; } finally { off(); }
+  const out = {};
+  for (const [n, c] of syncEnabledChannels()) {
+    try { c.markFull(keys); out[n] = await c.run(); } catch (e) { out[n] = { error: (e && e.code) || "error", message: e && e.message }; }
+  }
+  if (failure) throw Object.assign(failure, { channels: out });
+  return Object.assign(r || { merged: null, stats: {}, devices: [] }, { channels: out });
 }
 if (typeof module !== "undefined") module.exports = Object.assign({}, TrellisSync, { TrellisSync, buildSnapshot: TrellisSync.buildSnapshotFrom });
