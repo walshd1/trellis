@@ -148,4 +148,17 @@ H.run(async () => {
     const after = await ev(t => ({ lock: document.documentElement.hasAttribute("data-lk") || !!document.getElementById("appLock"), task: Object.values(S.tasks).some(x => x.title === t), rec: localStorage.getItem("trellis-lock-v1"), dev: (JSON.parse(localStorage.getItem("trellis-device-v1") || "{}")).deviceName || null }), SECRET);
     ok(!after.lock && !after.task && !after.rec && after.dev !== "Mine", "after the wipe: no lock, no data, device settings gone: " + JSON.stringify(after));
   });
+  /* LK-07: biometrics only where a native plugin is already installed (none ships): no button in a browser; with a Capacitor
+     NativeBiometric plugin present, a successful check unlocks and a failed one does not. */
+  await T("LK-07", async ({ p, ev, ok, wait }) => {
+    await seed(ev); await setPin(ev, "7777");
+    await ev(() => AppLock.lockNow()); await wait(300);
+    ok(await ev(() => !document.getElementById("lkBio")), "a browser has no biometric button");
+    await unlockWith(p, "7777");
+    await ev(() => { window.__bio = false; window.Capacitor = { Plugins: { NativeBiometric: { verifyIdentity: () => (window.__bio ? Promise.resolve() : Promise.reject(new Error("no"))) } } }; AppLock.lockNow(); }); await wait(300);
+    await p.click("#lkBio"); await wait(300);
+    ok((await leak(ev)).lockScreen, "a failed biometric check leaves it locked");
+    await ev(() => { window.__bio = true; }); await p.click("#lkBio"); await wait(300);
+    ok(!(await leak(ev)).lockScreen, "a successful one unlocks");
+  });
 });

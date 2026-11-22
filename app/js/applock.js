@@ -121,7 +121,7 @@ const AppLock = (() => {
         if (!waitStatus()) status(T("wrong", { count: (read() || {}).fails || 0 }), true);
       });
       D.getElementById("lkForgot").onclick = () => { mode = "forgot"; screen(); };
-      const b = D.getElementById("lkBio"); if (b) b.onclick = () => { const P = bio(); Promise.resolve(P && P.verifyIdentity({ reason: T("locked"), title: "Trellis" })).then(() => open(), () => {}); };
+      const b = D.getElementById("lkBio"); if (b) b.onclick = () => { const P = bio(); if (!P) return; Promise.resolve(P.verifyIdentity({ reason: T("locked"), title: "Trellis" })).then(() => { const r = read(); if (r) write(C.afterOk(r)); open(); }, () => {}); };
       waitStatus(); inp.focus();
     }
   }
