@@ -357,6 +357,7 @@ const TrellisRoster = (() => {
       case "role": {
         const t = st.members.get(o.kid);
         if (!t || t.status !== "active" || !causal(st, o.kid, op.id)) return "target"; // (a key it has seen: its role change is that key's authority for what descends from it)
+        if (kind === "p2p" && o.kid === st.genesisAdmin && o.kid !== op.by) return "permission"; // (nor demoted: R15 info)
         if (!roles.includes(o.role) || o.role === "owner") return "role";
         if (!manages(kind, sRole, t.role) || !manages(kind, sRole, o.role)) return "permission";
         const down = power(kind, o.role) < power(kind, t.role);
@@ -374,6 +375,7 @@ const TrellisRoster = (() => {
         if (!t) return "target";
         const tPast = causal(st, o.kid, op.id); // the owner (here, or in the op's causal past: a transfer it does not descend from) never goes
         if (t.role === "owner" || (tPast && tPast.role === "owner")) return "permission";
+        if (kind === "p2p" && o.kid === st.genesisAdmin && o.kid !== op.by) return "permission"; // R15 (info): the group's admin key, like a space's owner, is removed by no other key
         if (o.kid !== op.by && !manages(kind, sRole, t.role)) return "permission";
         const list = entries(o.cutoff, NODE_RE, () => true, LIMITS.MAX_NODES) || [];
         if (t.status !== "active") {

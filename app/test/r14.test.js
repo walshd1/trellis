@@ -23,7 +23,7 @@ const addOp = (k, role, extra = {}) => Object.assign({ type: "add", kid: k.kid, 
 const rm = kid => ({ type: "remove", kid, cutoff: {} });
 const perms = async (ch, ops, want) => { for (let i = 0; i < 6; i++) { const sh = ops.slice().sort(() => Math.random() - 0.5); assert.strictEqual((await R.build(ch, sh)).digest(), want, "every order of the ops gives one roster"); } };
 
-T("R14-01 a removed P2P admin's removals of its remover and of another admin on old parents: both removals of each other apply, the other admin stays, no takeover", async () => {
+T("R14-01 a removed P2P admin's removals of its remover and of another admin on old parents: no takeover; the other admin stays, and the group's admin key (genesis) is removed by no other key (R15 info)", async () => {
   const [p, q, d] = [await key(), await key(), await key()]; const ch = "p2p:r14a";
   const g = await sign(p, { ch, at: hlc(0), op: { type: "genesis", admin: p.kid, signPub: p.signPub, dhPub: p.dhPub, name: "", kind: "p2p", nodes: ["pn"] } });
   const aq = await sign(p, { ch, parents: [g.id], at: hlc(1), op: addOp(q, "admin", { nodes: ["qn"] }) });
@@ -38,8 +38,11 @@ T("R14-01 a removed P2P admin's removals of its remover and of another admin on 
   const st = await R.build(ch, all);
   assert.strictEqual(st.isActive(d.kid), false, "the removed device stays removed");
   assert.strictEqual(st.isActive(q.kid), true, "the other admin stays (the removed device's removal of it is revoked)");
-  assert.strictEqual(st.isActive(p.kid), false, "mutually concurrent removals both apply");
-  assert.strictEqual(st.ignored.get(rmQ.id), "revoked"); assert.ok(st.applied.has(rmD.id) && st.applied.has(rmP.id));
+  // R15 (info): the counter-removal of the group's admin key (the genesis admin, like a space's owner) is refused, so the
+  // admin's own rotation stands (at R14 both removals of each other applied and the admin key was locked out)
+  assert.strictEqual(st.isActive(p.kid), true, "the genesis admin key is removed by no other key");
+  assert.strictEqual(st.ignored.get(rmP.id), "permission"); assert.strictEqual(st.ignored.get(rmQ.id), "revoked"); assert.ok(st.applied.has(rmD.id) && st.applied.has(rot.id));
+  assert.strictEqual(st.epoch, 2); assert.strictEqual(st.wrapFor(q.kid, 2), "w1.a.b.d");
   assert.strictEqual(st.wrapFor(d.kid, 2), null); assert.strictEqual(st.diverged, false);
   await perms(ch, all, st.digest());
   // the remaining admin rotates and goes on alone
@@ -118,21 +121,23 @@ T("R14-03b removals in a ring (A removes C, C removes E, E removes A, concurrent
 });
 
 T("R14-03c a roster whose revocations do not settle is refused: state.diverged; addSettled takes none of the ops that would make it so", async () => {
-  // P2P admins P, Q, A, C. P removes A and Q removes C, concurrently with A letting in B and C letting in E (on old
-  // parents); B removes Q and E removes P. B stands only if A's add of it does, which stands only if P's removal of A
-  // does not, which stands only if E's removal of P does not, … around an odd cycle of conditions: no outcome is consistent
-  const [p, q, a, c, b, e] = [await key(), await key(), await key(), await key(), await key(), await key()]; const ch = "p2p:r14d";
+  // P2P admins Z, Q, A, C. Z removes A and Q removes C, concurrently with A letting in B and C letting in E (on old
+  // parents); B removes Q and E removes Z. B stands only if A's add of it does, which stands only if Z's removal of A
+  // does not, which stands only if E's removal of Z does not, … around an odd cycle of conditions: no outcome is consistent
+  // (R15 info: Z, not the genesis admin P, which no other key removes any more)
+  const [p, q, a, c, b, e, z] = [await key(), await key(), await key(), await key(), await key(), await key(), await key()]; const ch = "p2p:r14d";
   const g = await sign(p, { ch, at: hlc(0), op: { type: "genesis", admin: p.kid, signPub: p.signPub, dhPub: p.dhPub, name: "", kind: "p2p" } });
-  const aQ = await sign(p, { ch, parents: [g.id], at: hlc(1), op: addOp(q, "admin") });
+  const aZ = await sign(p, { ch, parents: [g.id], at: hlc(1), op: addOp(z, "admin") });
+  const aQ = await sign(p, { ch, parents: [aZ.id], at: hlc(1), op: addOp(q, "admin") });
   const aA = await sign(p, { ch, parents: [aQ.id], at: hlc(2), op: addOp(a, "admin") });
   const aC = await sign(p, { ch, parents: [aA.id], at: hlc(3), op: addOp(c, "admin") });
-  const rmA = await sign(p, { ch, parents: [aC.id], at: hlc(100), op: rm(a.kid) });
+  const rmA = await sign(z, { ch, parents: [aC.id], at: hlc(100, "z"), op: rm(a.kid) });
   const rmC = await sign(q, { ch, parents: [aC.id], at: hlc(101, "q"), op: rm(c.kid) });
   const a1 = await sign(a, { ch, parents: [aC.id], at: hlc(10, "a"), op: addOp(b, "admin") });
   const c1 = await sign(c, { ch, parents: [aC.id], at: hlc(11, "c"), op: addOp(e, "admin") });
   const b1 = await sign(b, { ch, parents: [a1.id], at: hlc(20, "b"), op: rm(q.kid) });
-  const e1 = await sign(e, { ch, parents: [c1.id], at: hlc(21, "e"), op: rm(p.kid) });
-  const all = [g, aQ, aA, aC, rmA, rmC, a1, c1, b1, e1];
+  const e1 = await sign(e, { ch, parents: [c1.id], at: hlc(21, "e"), op: rm(z.kid) });
+  const all = [g, aZ, aQ, aA, aC, rmA, rmC, a1, c1, b1, e1];
   const st = await R.build(ch, all);
   assert.strictEqual(st.diverged, true, "refused"); assert.strictEqual(st.rounds, R.LIMITS.MAX_ROUNDS);
   await perms(ch, all, st.digest());
