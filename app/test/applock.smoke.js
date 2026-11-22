@@ -104,6 +104,9 @@ H.run(async () => {
     ok(n.length === 1 && n[0][0] === "Trellis" && n[0][1] === "You have a reminder." && !JSON.stringify(n).includes("Zanzibar"), "a notification while locked carries no task text: " + JSON.stringify(n));
     await unlockWith(p, "4444");
     ok((await leak(ev)).dom, "unlocks after a fresh start");
+    await ev(() => openModal("<h2>Still works</h2>")); await wait(200);
+    ok(await ev(() => { const m = document.querySelector("#modalWrap .modal"); return !!m && m.offsetParent !== null && /Still works/.test(m.textContent); }), "dialogs open normally after a locked start (modules keep the real containers)");
+    await ev(() => closeModal());
     await ev(() => { S.settings.language = "ar"; saveSettings(); render(); }); await wait(1500);
     await ev(() => AppLock.lockNow()); await wait(2000);
     const rtl = await ev(() => ({ dir: getComputedStyle(document.getElementById("appLock")).direction, h: document.getElementById("lkT").textContent, label: document.querySelector('label[for="lkIn"]').textContent }));

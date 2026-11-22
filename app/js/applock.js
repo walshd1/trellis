@@ -210,4 +210,5 @@ const AppLock = (() => {
   .lk-err{color:var(--p1)}#appLock .lk-forgot{align-self:center}#appLock p{margin:0;text-align:start}`);
   return { lockNow, lock, unlock, fill, html: setHTML, wipe, rec: read, locked: () => locked, test };
 })();
-if (document.documentElement.hasAttribute("data-lk")) AppLock.lock();
+/* Locked at start: lock once every page script has run, so modules that keep a container they found at load keep the original. */
+if (document.documentElement.hasAttribute("data-lk")) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => AppLock.lock()); else AppLock.lock(); }
