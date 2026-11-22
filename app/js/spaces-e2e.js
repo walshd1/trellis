@@ -482,7 +482,7 @@ const TrellisSpacesE2E = (() => {
       g.low = GM.raise(g.low, GM.coverage({ nodes, own: env.node, ownHw: g.hw, vector, hwAt: g.hwAt, haves, now: now() })); // (R16-06: capped at this device's clock)
       g.hist = GM.record(g.hist, Number(vector[env.node]) || 0, g.low);
       const peers = new Map(); Object.entries(g.peers).forEach(([k, p]) => { if (plain(p)) peers.set(k, p); });
-      const members = []; for (const [kid, m] of s.members) members.push({ kid, status: m.status, nodes: [...m.nodes], addedAt: m.addedAt });
+      const members = []; for (const [kid, m] of s.members) members.push({ kid, status: m.status, nodes: [...m.nodes], addedAt: m.addedAt, cut: m.status === "removed" ? Object.fromEntries([...m.nodes].map(n => [n, s.cutoffFor(n)])) : null }); // (R16-05)
       const w = GM.watermark({ members, me: mine.kid, myNode: env.node, myVector: vector, myHist: g.hist, peers, now: now() });
       gcCache = w.below.size ? { gc: { below: w.below }, view: { below: w.below } } : null;
       return w;

@@ -27,7 +27,7 @@
  * peer last had its batches (the residual: removals it never saw, of items in those records, can come back).
  *
  *   TrellisGcMark.coverage({nodes: Map(node → kid), own, ownHw, vector, hwAt, haves: Map(kid → have), now?}) → {node: ms}
- *   TrellisGcMark.watermark({members: [{kid, status, nodes, addedAt}], me, myLow, myLegacyAt, peers: Map(kid → {have, seen}),
+ *   TrellisGcMark.watermark({members: [{kid, status, nodes, addedAt, cut?: {node: seq}}], me, myLow, myLegacyAt, peers: Map(kid → {have, seen}),
  *     now, staleMs}) → {below: Map(node → ms), counted: [kid], stale: [kid], why: "" | "legacy" | "unknown"}
  *   TrellisGcMark.stale(peerGc, myLow) → bool;  raise(prev, next) → the per-node maximum;  toObj(map) / fromObj(obj);
  *   hlcMs(hlc) → ms;  SKEW_MS, STALE_DAYS */
@@ -79,10 +79,10 @@ const TrellisGcMark = (() => {
   function watermark(o) {
     const staleMs = o.staleMs || STALE_DAYS * DAY; const now = o.now;
     /** @type {Map<string, number>} */ const below = new Map(); const counted = [], stale = [];
-    const nodes = []; /** @type {any[]} */ const devs = []; const removed = []; let why = "";
+    const nodes = []; /** @type {any[]} */ const devs = []; /** @type {[string, number][]} */ const removed = []; let why = "";
     for (const m of o.members) {
       if (!m) continue;
-      if (m.status !== "active") { if (m.status === "removed") (m.nodes || []).forEach((/** @type {string} */ n) => removed.push(n)); continue; }
+      if (m.status !== "active") { if (m.status === "removed") (m.nodes || []).forEach((/** @type {string} */ n) => { const c = plain(m.cut) && own(m.cut, n) ? ms(m.cut[n]) : null; removed.push([n, c === null ? Infinity : c]); }); continue; }
       if (!(m.nodes || []).length) continue; // a key that writes under no node (a direct-sync group's admin key) holds no copy
       m.nodes.forEach((/** @type {string} */ n) => nodes.push(n));
       let d;
@@ -101,7 +101,9 @@ const TrellisGcMark = (() => {
     /** @param {any} v @param {string} n */ const at = (v, n) => Number(own(v, n) ? v[n] : 0) || 0;
     // a removed device's batches some counted device has and another has not (yet) applied: they may still bring back an
     // old version, so nothing is collected until every counted device stands at the same place on its nodes
-    for (const r of removed) { const ps = new Set(devs.map(d => at(d.vector, r))); if (ps.size > 1) return { below, counted, stale, why: "removed_lag" }; }
+    // (red team R16-05: positions past the removal's cutoff count as the cutoff: those batches are dropped everywhere, so a
+    // device that applied one before the removal reached it would otherwise freeze the watermark for good)
+    for (const [r, cut] of removed) { const ps = new Set(devs.map(d => Math.min(at(d.vector, r), cut))); if (ps.size > 1) return { below, counted, stale, why: "removed_lag" }; }
     // each counted device's low as it stated it when its own seq was no further than what every counted device applied:
     // every batch of its that could carry a version a removal it had applied by then killed is applied everywhere
     const safe = [];

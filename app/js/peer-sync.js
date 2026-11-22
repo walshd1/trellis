@@ -194,7 +194,9 @@ const TrellisPeerSync = (() => {
     /* ---------- step P5: the tombstone watermark (lib/gc-mark.js; docs/P2P-MULTIUSER-PLAN.md 1.6) ---------- */
     const legacyAt = () => { const v = env.legacyAt ? Number(env.legacyAt()) : NaN; return Number.isSafeInteger(v) && v > 0 ? v : null; };
     /** Members and their nodes from the verified roster. */
-    function members(R) { const out = []; for (const [kid, m] of R.members) out.push({ kid, status: m.status, nodes: [...m.nodes], addedAt: m.addedAt }); return out; }
+    function members(R) { const out = []; for (const [kid, m] of R.members) out.push({ kid, status: m.status, nodes: [...m.nodes], addedAt: m.addedAt, cut: cutsOf(R, m) }); return out; }
+    /** A removed member's cutoffs {node: seq} (R16-05: lib/gc-mark.js clamps positions to them). */
+    const cutsOf = (R, m) => (m.status === "removed" ? Object.fromEntries([...m.nodes].map(n => [n, R.cutoffFor(n)])) : null);
     const peerMap = () => { const m = new Map(); Object.entries(plain(st.peers) ? st.peers : {}).forEach(([k, p]) => { if (plain(p)) m.set(k, p); }); return m; };
     /** This device's coverage (raised, never lowered: st.low) and the group watermark it may collect below. local: this
         device collects in its merges (env.gc() true: js/p2p-app.js, when no other channel bridges the library elsewhere);
