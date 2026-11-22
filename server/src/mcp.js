@@ -182,7 +182,9 @@ function createMcpHandler(service, { integrations = null } = {}) {
     if (!msgs.length) return { status: 400, body: rpcError(null, -32600, "Empty batch") };
     if (msgs.length > MAX_BATCH) return { status: 413, body: rpcError(null, -32600, `Batch larger than ${MAX_BATCH} messages`) };
     const out = [];
-    for (const m of msgs) { const r = await handleMessage(ns, m, session); if (r) out.push(r); }
+    // the before-write hook's bound of 500 changes holds for the whole HTTP request, every call of a batch together (R12)
+    const all = async () => { for (const m of msgs) { const r = await handleMessage(ns, m, session); if (r) out.push(r); } };
+    await (service.withHookBudget ? service.withHookBudget(all) : all());
     const h = {};
     if (session.isInitialize) h["Mcp-Session-Id"] = crypto.randomUUID();
     if (!out.length) return { status: 202, headers: h };

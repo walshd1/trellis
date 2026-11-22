@@ -298,3 +298,11 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   `ext.raw` is capped at 32 KB of JSON per task (standard fields, else the uuid, kept; marked `truncated`).
 - R11-07: urgency inheritance is iterative (strongly connected components), so a 20,000-task blocking chain works.
 - History and burndown start at most 400 periods back, so a 1970 entry date no longer hides the recent periods.
+
+### Taskwarrior round 3, sliced import, hook limits (red team round 12)
+- R12-03: a stored task that an API-token upload (`PUT /v1/data`) or delta push (`POST /v1/delta`), MCP's
+  `trellis_put_data`, or a server-side write removes for good (a tombstone, a purge) reaches the before-write hook as a
+  `beforeDelete` change and counts toward the 500-change bound. The app's own full-token sync stays exempt.
+- The hook fails closed: a 2xx answer that is not a JSON object, and a `reject` that is present but empty or false,
+  refuse the write (409). The 500-change bound holds per HTTP request: every call of an MCP JSON-RPC batch counts
+  together (`service.withHookBudget`).

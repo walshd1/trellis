@@ -13,9 +13,11 @@
  *     Every server-side write (REST, MCP, CalDAV, capture, e-mail in) and API-token sync writes (PUT /v1/data, POST
  *     /v1/delta; not the app's own full-token sync: README) POST, 50 changes per call (over 500 in one request: 413; the
  *     server's own task-source syncs split themselves into writes of at most 400), {event: "beforeWrite", changes: [{event:
- *     "beforeAdd" | "beforeModify", task, old}]} (HMAC-signed like the webhooks) before the write is stored. The answer
- *     {reject: "why"} refuses the write (HTTP 409 to the caller); {tasks: [{id, …fields}]} changes those tasks (the same
- *     fields REST may set); any other 2xx answer lets the write go on unchanged. Round 3 (bugs 5, 6): the batches of one
+ *     "beforeAdd" | "beforeModify" | "beforeDelete", task, old}]} (HMAC-signed like the webhooks) before the write is stored. The
+ *     answer {reject: "why"} refuses the write (HTTP 409 to the caller; a present but falsy reject and a body that is not a
+ *     JSON object refuse too: R12); {tasks: [{id, …fields}]} changes those tasks (the same fields REST may set); {} or an
+ *     empty 2xx answer lets the write go on unchanged. One HTTP request (an MCP JSON-RPC batch included) changes at most
+ *     500 tasks. Round 3 (bugs 5, 6): the batches of one
  *     write go out together under one deadline (3 s for the whole write); a batch with no 2xx answer by then (a timeout,
  *     an error status, a refused address) refuses the whole write (HTTP 503, nothing stored): nothing passes unchecked,
  *     and the account's write lock is never held longer than the deadline. The address passes the same SSRF guard as
@@ -354,9 +356,10 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
        rejection of any batch refuses it (409), and the answers' task changes apply only when every batch passed. One
        client request may change at most BEFORE_MAX tasks while a hook is set (413, saying so); the server's own
        producers (task-source syncs) split their writes below it. */
-    async run(ns, s, changes, now) {
+    async run(ns, s, changes, now, { prior = 0 } = {}) {
       const b = await beforeOf(ns); if (!b || b.active === false || !b.url) return;
-      if (changes.length > BEFORE_MAX) { noteBefore(ns, "too many changes", now); throw new HttpError(413, `this request changes ${changes.length} tasks; while a before-write hook is set, one request may change at most ${BEFORE_MAX} (the hook checks them in batches of ${BEFORE_BATCH} within ${BEFORE_DEADLINE_MS / 1000} s). Send it in parts of ${BEFORE_MAX} or fewer.`, { error: "too many changes in one request for the before-write hook", changes: changes.length, max: BEFORE_MAX }); }
+      // prior: changes already checked earlier in the same HTTP request (an MCP JSON-RPC batch: src/service.js withHookBudget)
+      if (prior + changes.length > BEFORE_MAX) { noteBefore(ns, "too many changes", now); throw new HttpError(413, `this request changes ${prior + changes.length} tasks; while a before-write hook is set, one request may change at most ${BEFORE_MAX} (the hook checks them in batches of ${BEFORE_BATCH} within ${BEFORE_DEADLINE_MS / 1000} s). Send it in parts of ${BEFORE_MAX} or fewer.`, { error: "too many changes in one request for the before-write hook", changes: prior + changes.length, max: BEFORE_MAX }); }
       const deadline = Date.now() + BEFORE_DEADLINE_MS; const parts = [];
       for (let i = 0; i < changes.length; i += BEFORE_BATCH) parts.push(changes.slice(i, i + BEFORE_BATCH));
       const of = parts.length;
@@ -403,9 +406,12 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       return { kind: "fail", reason: e && e.code === "TIMEOUT" ? "timeout" : "unreachable" };
     }
     if (status < 200 || status >= 300) return { kind: "fail", reason: `HTTP ${status}` };
-    let answer = null; try { answer = txt.trim() ? JSON.parse(txt) : null; } catch (e) { answer = null; } // any other 2xx answer: go on unchanged
-    if (!answer || typeof answer !== "object") return { kind: "ok" };
-    if (answer.reject) return { kind: "reject", reason: String(answer.reject).slice(0, 200) };
+    // R12 (info): fail closed. 204 or an empty body passes; a body that is not a JSON object (a captive portal's login
+    // page, a proxy's error page, an array) and a present but falsy `reject` ({"reject": ""}, false, null, 0) refuse
+    if (!txt.trim()) return { kind: "ok" };
+    let answer = null; try { answer = JSON.parse(txt); } catch (e) { answer = null; }
+    if (!answer || typeof answer !== "object" || Array.isArray(answer)) return { kind: "reject", reason: "the hook's answer is not a JSON object" };
+    if (Object.hasOwn(answer, "reject")) return { kind: "reject", reason: String(answer.reject || "the hook rejected the write without a reason").slice(0, 200) };
     return { kind: "answer", answer };
   }
   service.setBeforeWrite(beforeWrite);

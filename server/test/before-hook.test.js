@@ -62,15 +62,15 @@ describe("TWH before-write hook", () => {
     hk.mode("ok");
     const l = await h.api("GET", "/v1/tasks?query=Sunday"); assert.equal(l.json.total, 0);
   });
-  test("TWH-05 round 3 (bug 6): a slow or failing hook refuses the write within the deadline; a garbled 2xx answer lets it through", async () => {
-    for (const [m, want] of [["slow", 503], ["error", 503], ["garbage", 201]]) {
+  test("TWH-05 round 3 (bug 6): a slow or failing hook refuses the write within the deadline; a garbled 2xx answer refuses it (R12: fail closed)", async () => {
+    for (const [m, want] of [["slow", 503], ["error", 503], ["garbage", 409]]) {
       hk.mode(m); const t0 = Date.now();
       const r = await h.api("POST", "/v1/tasks", { body: { title: "Through " + m } });
       assert.equal(r.status, want, m + " " + r.text); assert.ok(Date.now() - t0 < 3500, m + " answered within the deadline");
       const l = await h.api("GET", "/v1/tasks?query=" + encodeURIComponent("Through " + m)); assert.equal(l.json.total, want === 201 ? 1 : 0, m + ": stored only when the hook answered");
       if (want === 503) assert.match(r.json.error, /did not answer/);
     }
-    const g = await h.api("GET", "/v1/hooks/before"); assert.equal(g.json.before.lastResult, "ok");
+    const g = await h.api("GET", "/v1/hooks/before"); assert.equal(g.json.before.lastResult, "rejected");
     hk.mode("ok");
   });
   test("TWH-06 SSRF guard: a private address is refused unless the operator allows it; turning it off stops the calls", async () => {

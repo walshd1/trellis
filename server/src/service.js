@@ -1,4 +1,5 @@
 "use strict";
+const { AsyncLocalStorage } = require("node:async_hooks");
 const { stripProtoKeys, requestContext } = require("./security");
 /** Operations shared by the REST API, the MCP endpoint and the broker binding. */
 const { mergeSnapshots, validateSnapshot, mergeWork, tooDeep, MAX_DEPTH, SKEW_MS } = require("./merge");
@@ -128,13 +129,36 @@ function createService(store, config, clock = () => new Date()) {
   async function checkWrite(ns, prev, next, now) {
     if (!beforeWrite || !(await beforeWrite.wants(ns))) return;
     const changes = []; const P = prev && typeof prev === "object" ? prev : {};
-    for (const [id, t] of Object.entries((next && next.tasks) || {})) {
+    const N = (next && next.tasks) || {};
+    for (const [id, t] of Object.entries(N)) {
       const was = Object.hasOwn(P, id) ? P[id] : undefined;
       if (was !== undefined && JSON.stringify(was) === JSON.stringify(t)) continue;
       changes.push({ event: was === undefined ? "beforeAdd" : "beforeModify", task: t, old: was === undefined ? null : JSON.parse(JSON.stringify(was)) });
     }
-    if (changes.length) await beforeWrite.run(ns, next, changes, now); // throws to reject (nothing is written)
+    // red team R12-03: a stored task the write removes (a tombstone in an upload or a delta push purges it) is a change too
+    changes.push(...deletions(P, N));
+    if (changes.length) await runHook(ns, next, changes, now); // throws to reject (nothing is written)
   }
+  /** beforeDelete changes for the tasks of prev that next no longer holds (purged by a tombstone or a REST purge). */
+  function deletions(prev, next) {
+    const out = [];
+    for (const [id, was] of Object.entries(prev || {})) {
+      if (Object.hasOwn(next || {}, id) || !was || typeof was !== "object") continue;
+      const old = JSON.parse(JSON.stringify(was)); if (!old.id) old.id = id;
+      out.push({ event: "beforeDelete", task: old, old: JSON.parse(JSON.stringify(old)) });
+    }
+    return out;
+  }
+  /* Changes checked per HTTP request (red team R12, info): an MCP JSON-RPC batch holds up to 50 calls, each its own
+     write; the bound of 500 changes holds for the whole request, not for each write (src/mcp.js runs a batch in
+     withHookBudget). Outside a budget (REST, sync, the server's own task-source writes) each write is bounded alone. */
+  const hookBudget = new AsyncLocalStorage();
+  async function runHook(ns, s, changes, now) {
+    const b = hookBudget.getStore();
+    const prior = b ? b.used : 0; if (b) b.used += changes.length;
+    return beforeWrite.run(ns, s, changes, now, { prior });
+  }
+  const withHookBudget = fn => hookBudget.run({ used: 0 }, fn);
   /** Mutate the namespace snapshot with a Trellis operation under the write lock. */
   async function mutate(ns, fn) {
     const r = await store.update(ns, async cur => {
@@ -152,7 +176,8 @@ function createService(store, config, clock = () => new Date()) {
       if (beforeTasks) {
         const changes = [];
         for (const [id, t] of Object.entries(s.tasks || {})) { const was = beforeTasks.get(id); if (was === JSON.stringify(t)) continue; changes.push({ event: was === undefined ? "beforeAdd" : "beforeModify", task: t, old: was === undefined ? null : JSON.parse(was) }); }
-        if (changes.length) await beforeWrite.run(ns, s, changes, now); // throws to reject (nothing is written); may change s.tasks
+        const N = s.tasks || {}; for (const [id, was] of beforeTasks) if (!Object.hasOwn(N, id)) { const old = JSON.parse(was); if (old && typeof old === "object") changes.push({ event: "beforeDelete", task: old, old: JSON.parse(was) }); } // a purge (R12-03)
+        if (changes.length) await runHook(ns, s, changes, now); // throws to reject (nothing is written); may change s.tasks
       }
       if (cc) {
         cc.settings(cc.changedSettings(was.settings, s.settings));
@@ -237,7 +262,7 @@ function createService(store, config, clock = () => new Date()) {
     return delta.handle(ns, body, Object.assign({}, opts, { check: opts.hook ? (stored, merged, now) => checkWrite(ns, stored.tasks, merged, now) : null }));
   }
 
-  return { getData, getPlain, putData, mutate, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta, setNsWorkspace: fn => { nsWorkspace = fn || null; }, setBeforeWrite: h => { beforeWrite = h || null; } };
+  return { getData, getPlain, putData, mutate, withHookBudget, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta, setNsWorkspace: fn => { nsWorkspace = fn || null; }, setBeforeWrite: h => { beforeWrite = h || null; } };
 }
 
 module.exports = { createService, isEncrypted, ENC_FORMAT };
