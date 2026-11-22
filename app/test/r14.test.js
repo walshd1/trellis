@@ -1,0 +1,165 @@
+/* Red team R14 (the R13 fixes): each case is the red team's attack, which must fail (redteam/r14 PoCs).
+     R14-01 a removed P2P admin device's counter-removals on old parents never take over: mutually concurrent removals
+            both apply, a removed key's other removals are revoked; a key it lets in concurrently cannot remove its remover
+     R14-02 a revocation caused by an op that is itself revoked goes away (the removed device's op no longer un-removes
+            another device)
+     R14-03 the revocation rounds are bounded: a removal cascade settles in a few rounds; a roster that does not settle is
+            refused (state.diverged; addSettled keeps its ops out)
+     R14-11 a roster written at 089888a (HLC = the signer's skewed wall clock) keeps its members
+   (roster property cases: app/test/roster.test.js RO-16/18)
+   Run: node app/test/r14.test.js [prefix] */
+"use strict";
+const assert = require("node:assert");
+const R = require("../lib/roster.js");
+const I = require("../js/identity.js");
+const H = require("../lib/hlc.js");
+
+const tests = []; let n = 0;
+const T = (name, fn) => tests.push([name, fn]);
+const T0 = Date.UTC(2026, 10, 20, 9, 0); const hlc = (ms, node = "a1") => H.encode(T0 + ms, 0, node);
+async function key() { const id = I.create({ store: I.memoryStore() }); const p = await id.get(); return { kid: p.kid, signPub: p.signPub, dhPub: p.dhPub, signer: await id.signer() }; }
+const sign = (k, f) => R.signOp(Object.assign({ by: k.kid }, f), k.signer);
+const addOp = (k, role, extra = {}) => Object.assign({ type: "add", kid: k.kid, signPub: k.signPub, dhPub: k.dhPub, role }, extra);
+const rm = kid => ({ type: "remove", kid, cutoff: {} });
+const perms = async (ch, ops, want) => { for (let i = 0; i < 6; i++) { const sh = ops.slice().sort(() => Math.random() - 0.5); assert.strictEqual((await R.build(ch, sh)).digest(), want, "every order of the ops gives one roster"); } };
+
+T("R14-01 a removed P2P admin's removals of its remover and of another admin on old parents: both removals of each other apply, the other admin stays, no takeover", async () => {
+  const [p, q, d] = [await key(), await key(), await key()]; const ch = "p2p:r14a";
+  const g = await sign(p, { ch, at: hlc(0), op: { type: "genesis", admin: p.kid, signPub: p.signPub, dhPub: p.dhPub, name: "", kind: "p2p", nodes: ["pn"] } });
+  const aq = await sign(p, { ch, parents: [g.id], at: hlc(1), op: addOp(q, "admin", { nodes: ["qn"] }) });
+  const ad = await sign(p, { ch, parents: [aq.id], at: hlc(2), op: addOp(d, "admin", { nodes: ["dn"] }) });
+  const rmD = await sign(p, { ch, parents: [ad.id], at: hlc(100000), op: rm(d.kid) });
+  const rot = await sign(p, { ch, parents: [rmD.id], at: hlc(100001), op: { type: "rotate", epoch: 2, wraps: { [p.kid]: "w1.a.b.c", [q.kid]: "w1.a.b.d" } } });
+  const at1 = R.atAfter(hlc(2, "d"), [ad.at]);
+  const rmP = await sign(d, { ch, parents: [ad.id], at: at1, op: rm(p.kid) });
+  const rmQ = await sign(d, { ch, parents: [rmP.id], at: R.atAfter(at1, [rmP.at]), op: rm(q.kid) });
+  const rot2 = await sign(d, { ch, parents: [rmQ.id, rot.id], at: R.atAfter(hlc(100002, "d"), [rmQ.at, rot.at]), op: { type: "rotate", epoch: 2, wraps: { [d.kid]: "w1.d.d.d" } } });
+  const all = [g, aq, ad, rmD, rot, rmP, rmQ, rot2];
+  const st = await R.build(ch, all);
+  assert.strictEqual(st.isActive(d.kid), false, "the removed device stays removed");
+  assert.strictEqual(st.isActive(q.kid), true, "the other admin stays (the removed device's removal of it is revoked)");
+  assert.strictEqual(st.isActive(p.kid), false, "mutually concurrent removals both apply");
+  assert.strictEqual(st.ignored.get(rmQ.id), "revoked"); assert.ok(st.applied.has(rmD.id) && st.applied.has(rmP.id));
+  assert.strictEqual(st.wrapFor(d.kid, 2), null); assert.strictEqual(st.diverged, false);
+  await perms(ch, all, st.digest());
+  // the remaining admin rotates and goes on alone
+  const rot3 = await sign(q, { ch, parents: [rot2.id], at: hlc(200000, "q"), op: { type: "rotate", epoch: st.epoch + 1, wraps: { [q.kid]: "w1.q.q.q", [d.kid]: "w1.x.x.x" } } });
+  const s3 = await R.build(ch, all.concat([rot3])); assert.strictEqual(s3.wrapFor(q.kid), "w1.q.q.q"); assert.strictEqual(s3.wrapFor(d.kid), null);
+});
+
+T("R14-01b a key a removed admin lets in concurrently with its removal (on old parents) cannot remove the remover, nor demote it (space and P2P)", async () => {
+  for (const kind of ["p2p", "space"]) {
+    const [p, a, b, q] = [await key(), await key(), await key(), await key()]; const ch = kind + ":r14m";
+    const role = kind === "p2p" ? "admin" : "admin";
+    const g = await sign(p, { ch, at: hlc(0), op: { type: "genesis", admin: p.kid, signPub: p.signPub, dhPub: p.dhPub, name: "", kind } });
+    const aA = await sign(p, { ch, parents: [g.id], at: hlc(1), op: addOp(a, role) });
+    const aQ = await sign(p, { ch, parents: [aA.id], at: hlc(2), op: addOp(q, kind === "p2p" ? "admin" : "editor") });
+    const rmA = await sign(p, { ch, parents: [aQ.id], at: hlc(50000), op: rm(a.kid) });
+    // A, removed, lets in B on its own add (old parents), and B removes (or demotes) P and Q
+    const aB = await sign(a, { ch, parents: [aQ.id], at: hlc(3, "a"), op: addOp(b, kind === "p2p" ? "admin" : "editor") });
+    const bad = kind === "p2p"
+      ? [await sign(b, { ch, parents: [aB.id], at: hlc(4, "b"), op: rm(p.kid) }), await sign(b, { ch, parents: [aB.id], at: hlc(5, "b"), op: { type: "role", kid: p.kid, role: "device" } })]
+      : [await sign(a, { ch, parents: [aB.id], at: hlc(4, "a"), op: { type: "role", kid: b.kid, role: "admin" } })];
+    if (kind === "space") bad.push(await sign(b, { ch, parents: [bad[0].id], at: hlc(5, "b"), op: rm(q.kid) }));
+    const all = [g, aA, aQ, rmA, aB].concat(bad);
+    const st = await R.build(ch, all);
+    assert.strictEqual(st.isActive(a.kid), false, kind + ": the removed admin stays removed");
+    assert.strictEqual(st.member(b.kid), null, kind + ": the key it let in is not a member");
+    assert.strictEqual(st.role(p.kid), kind === "space" ? "owner" : "admin", kind + ": the remover keeps its role");
+    assert.strictEqual(st.isActive(q.kid), true, kind + ": nobody else removed");
+    await perms(ch, all, st.digest());
+  }
+});
+
+T("R14-02 a revocation caused by a removal that is itself revoked goes away: the removed device's removal of an admin no longer un-removes another device", async () => {
+  const [p, q, d, d2] = [await key(), await key(), await key(), await key()]; const ch = "p2p:r14b";
+  const g = await sign(p, { ch, at: hlc(0), op: { type: "genesis", admin: p.kid, signPub: p.signPub, dhPub: p.dhPub, name: "", kind: "p2p" } });
+  const aq = await sign(p, { ch, parents: [g.id], at: hlc(1), op: addOp(q, "admin") });
+  const ad = await sign(p, { ch, parents: [aq.id], at: hlc(2), op: addOp(d, "admin") });
+  const ad2 = await sign(p, { ch, parents: [ad.id], at: hlc(3), op: addOp(d2, "admin") });
+  const qRm = await sign(q, { ch, parents: [ad2.id], at: hlc(5000), op: rm(d2.kid) });
+  const pRm = await sign(p, { ch, parents: [qRm.id], at: hlc(9000), op: rm(d.kid) });
+  const x = await sign(d, { ch, parents: [ad2.id], at: hlc(7000, "d"), op: rm(q.kid) });
+  const st = await R.build(ch, [g, aq, ad, ad2, qRm, pRm, x]);
+  assert.strictEqual(st.ignored.get(x.id), "revoked"); assert.ok(st.applied.has(qRm.id), "Q's removal of D2 stands");
+  assert.strictEqual(st.isActive(d2.kid), false); assert.strictEqual(st.isActive(q.kid), true); assert.strictEqual(st.isActive(d.kid), false);
+  const wraps = {}; for (const m of st.members.values()) if (m.status === "active") wraps[m.kid] = "w1.k." + m.kid.slice(0, 4) + ".x";
+  assert.strictEqual(wraps[d2.kid], undefined, "the next rotation does not wrap to D2");
+  await perms(ch, [g, aq, ad, ad2, qRm, pRm, x], st.digest());
+});
+
+T("R14-03 a removal cascade by one admin device (the red team's chain, 364 ops) settles in a few rounds", async () => {
+  const nn = 120; const M = await key(); const ch = "p2p:r14c"; const S = []; for (let i = 0; i <= nn + 1; i++) S.push(await key());
+  const ops = []; const g = await sign(M, { ch, at: hlc(0), op: { type: "genesis", admin: M.kid, signPub: M.signPub, dhPub: M.dhPub, name: "", kind: "p2p" } }); ops.push(g);
+  let head = g, t = 1;
+  for (let i = 1; i <= nn + 1; i++) { head = await sign(M, { ch, parents: [head.id], at: hlc(t++), op: addOp(S[i], "admin") }); ops.push(head); }
+  const base = head; let prev = base;
+  for (let i = nn; i >= 1; i--) { const z = await sign(S[i], { ch, parents: [prev.id], at: hlc(t++), op: rm(S[i + 1].kid) }); ops.push(z); prev = z; }
+  for (let i = 0; i <= nn; i++) ops.push(await sign(M, { ch, parents: [base.id], at: hlc(100000 + i), op: rm(S[i + 1].kid) }));
+  const t0 = Date.now(); const st = await R.build(ch, ops); const ms = Date.now() - t0;
+  assert.ok(st.rounds <= 4, `rounds ${st.rounds}`); assert.strictEqual(st.diverged, false);
+  for (let i = 1; i <= nn + 1; i++) assert.strictEqual(st.isActive(S[i].kid), false);
+  assert.ok(ms < 5000, `build ${ms} ms`);
+  assert.strictEqual(R.LIMITS.MAX_ROUNDS, 16);
+});
+
+T("R14-03b removals in a ring (A removes C, C removes E, E removes A, concurrently) all apply, like a mutual pair", async () => {
+  const [p, a, c, e] = [await key(), await key(), await key(), await key()]; const ch = "p2p:r14r";
+  const g = await sign(p, { ch, at: hlc(0), op: { type: "genesis", admin: p.kid, signPub: p.signPub, dhPub: p.dhPub, name: "", kind: "p2p" } });
+  const aA = await sign(p, { ch, parents: [g.id], at: hlc(1), op: addOp(a, "admin") });
+  const aC = await sign(p, { ch, parents: [aA.id], at: hlc(2), op: addOp(c, "admin") });
+  const aE = await sign(p, { ch, parents: [aC.id], at: hlc(3), op: addOp(e, "admin") });
+  const r1 = await sign(a, { ch, parents: [aE.id], at: hlc(10, "a"), op: rm(c.kid) });
+  const r2 = await sign(c, { ch, parents: [aE.id], at: hlc(11, "c"), op: rm(e.kid) });
+  const r3 = await sign(e, { ch, parents: [aE.id], at: hlc(12, "e"), op: rm(a.kid) });
+  const ring = [g, aA, aC, aE, r1, r2, r3]; const st = await R.build(ch, ring);
+  assert.strictEqual(st.diverged, false); for (const k of [a, c, e]) assert.strictEqual(st.isActive(k.kid), false); assert.strictEqual(st.isActive(p.kid), true);
+  await perms(ch, ring, st.digest());
+});
+
+T("R14-03c a roster whose revocations do not settle is refused: state.diverged; addSettled takes none of the ops that would make it so", async () => {
+  // P2P admins P, Q, A, C. P removes A and Q removes C, concurrently with A letting in B and C letting in E (on old
+  // parents); B removes Q and E removes P. B stands only if A's add of it does, which stands only if P's removal of A
+  // does not, which stands only if E's removal of P does not, … around an odd cycle of conditions: no outcome is consistent
+  const [p, q, a, c, b, e] = [await key(), await key(), await key(), await key(), await key(), await key()]; const ch = "p2p:r14d";
+  const g = await sign(p, { ch, at: hlc(0), op: { type: "genesis", admin: p.kid, signPub: p.signPub, dhPub: p.dhPub, name: "", kind: "p2p" } });
+  const aQ = await sign(p, { ch, parents: [g.id], at: hlc(1), op: addOp(q, "admin") });
+  const aA = await sign(p, { ch, parents: [aQ.id], at: hlc(2), op: addOp(a, "admin") });
+  const aC = await sign(p, { ch, parents: [aA.id], at: hlc(3), op: addOp(c, "admin") });
+  const rmA = await sign(p, { ch, parents: [aC.id], at: hlc(100), op: rm(a.kid) });
+  const rmC = await sign(q, { ch, parents: [aC.id], at: hlc(101, "q"), op: rm(c.kid) });
+  const a1 = await sign(a, { ch, parents: [aC.id], at: hlc(10, "a"), op: addOp(b, "admin") });
+  const c1 = await sign(c, { ch, parents: [aC.id], at: hlc(11, "c"), op: addOp(e, "admin") });
+  const b1 = await sign(b, { ch, parents: [a1.id], at: hlc(20, "b"), op: rm(q.kid) });
+  const e1 = await sign(e, { ch, parents: [c1.id], at: hlc(21, "e"), op: rm(p.kid) });
+  const all = [g, aQ, aA, aC, rmA, rmC, a1, c1, b1, e1];
+  const st = await R.build(ch, all);
+  assert.strictEqual(st.diverged, true, "refused"); assert.strictEqual(st.rounds, R.LIMITS.MAX_ROUNDS);
+  await perms(ch, all, st.digest());
+  // a device (or the server) that holds the rest refuses to take the op that would leave it unsettled
+  const inst = R.create(ch, { genesis: g.id }); await inst.add(all.slice(0, -1));
+  assert.strictEqual((await inst.build()).diverged, false);
+  const res = await inst.addSettled([e1]);
+  assert.deepStrictEqual(res.added, []); assert.strictEqual(res.rejected[0].code, "diverges"); assert.strictEqual(inst.has(e1.id), false);
+  const s2 = await inst.build(); assert.strictEqual(s2.diverged, false); assert.strictEqual(s2.isActive(p.kid), true);
+});
+
+T("R14-11 a roster written at 089888a (each op stamped with its signer's wall clock, an admin's clock 90 s slow) keeps its members", async () => {
+  const [o, ad, e] = [await key(), await key(), await key()]; const ch = "space:r14legacy";
+  const g = await sign(o, { ch, at: hlc(0, "own"), op: { type: "genesis", admin: o.kid, signPub: o.signPub, dhPub: o.dhPub, name: "", kind: "space", nodes: ["on"] } });
+  const aA = await sign(o, { ch, parents: [g.id], at: hlc(60000, "own"), op: addOp(ad, "admin", { nodes: ["an"] }) });
+  const aE = await sign(ad, { ch, parents: [aA.id], at: hlc(0, "adm"), op: addOp(e, "editor", { nodes: ["e1"], wrap: "w1.a.b.c" }) });
+  const st = await R.build(ch, [g, aA, aE]);
+  assert.strictEqual(st.role(e.kid), "editor"); assert.strictEqual(st.wrapFor(e.kid, 1), "w1.a.b.c"); assert.ok(st.applied.has(aE.id));
+  // and it is ordered after its parent all the same: a back-dated op wins nothing (a removed admin's back-dated add is
+  // still revoked by its removal, RO-17)
+  assert.ok(st.order.indexOf(aE.id) > st.order.indexOf(aA.id));
+  const rmA = await sign(o, { ch, parents: [aA.id], at: hlc(70000, "own"), op: rm(ad.kid) });
+  const s2 = await R.build(ch, [g, aA, aE, rmA]); assert.strictEqual(s2.member(e.kid), null); assert.ok(["revoked", "signer"].includes(s2.ignored.get(aE.id)), s2.ignored.get(aE.id));
+});
+
+(async () => {
+  const only = process.argv[2];
+  for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
+  console.log(`r14.test.js: ${n} checks passed`);
+})().catch(e => { console.error(e); process.exit(1); });

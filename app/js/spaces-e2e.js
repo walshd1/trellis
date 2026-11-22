@@ -224,6 +224,7 @@ const TrellisSpacesE2E = (() => {
       await ro.add(Array.isArray(r && r.ops) ? r.ops.slice(0, R.LIMITS.MAX_OPS) : []);
       const s = await ro.build();
       if (s.genesis !== gid || s.ignored.has(gid)) throw ERR("roster_genesis", "The server sent a member list that does not start where this space started: it was not used.");
+      if (s.diverged) throw ERR("roster_diverged", "The server sent a member list whose changes contradict each other and do not settle: it was not used. Ask the space's owner to check the members.");
       roster = s; rosterAt = now(); env.rosterOps = ro;
       // R13-10: when this device first saw each epoch (the grace period of a rotation runs from there), and a newer epoch
       // seen in others' batches is cleared once the roster has it

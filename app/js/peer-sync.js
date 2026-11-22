@@ -325,7 +325,7 @@ const TrellisPeerSync = (() => {
             return;
           }
           case "ROSTER": {
-            if (m.ops && m.ops.length) { const r = await env.roster.add(m.ops); if (r.added.length) { rosterSt = null; if (env.onRoster) await env.onRoster(r.added); } } // step P4: the app takes new key wraps and persists the ops
+            if (m.ops && m.ops.length) { const r = await (env.roster.addSettled ? env.roster.addSettled(m.ops) : env.roster.add(m.ops)); if (r.added.length) { rosterSt = null; if (env.onRoster) await env.onRoster(r.added); } } // step P4: the app takes new key wraps and persists the ops; R14-03: ops that would not settle are taken back
             if (m.want) await send({ t: "ROSTER", ops: env.roster.ops() });
             return;
           }

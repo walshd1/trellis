@@ -115,11 +115,15 @@ test("RO-04 signer precedence: concurrent ops order owner > admin > others befor
   const demote = await sign(own, { ch, parents: [b.id], at: hlc(50), op: { type: "role", kid: adm.kid, role: "viewer" } });
   const st = await R.build(ch, [rmEd, demote, b, a, g], { crypto: CRYPTO });
   assert.ok(st.order.indexOf(demote.id) < st.order.indexOf(rmEd.id));
-  assert.strictEqual(st.ignored.get(rmEd.id), "permission"); assert.strictEqual(st.isActive(ed.kid), true);
-  // back-dated behind its own parent (red team R13-01): not valid at all
+  // (red team R14-01: the admin held the role in the removal's causal past, so the demotion revokes it rather than the
+  // order refusing it; either way the editor stays)
+  assert.strictEqual(st.ignored.get(rmEd.id), "revoked"); assert.strictEqual(st.isActive(ed.kid), true);
+  // back-dated behind its own parent: ordered as if stamped just past it (red team R14-11; R13-01 ignored it, which locked
+  // out rosters written at 089888a with a skewed clock); with the demotion it still loses
   const back = await sign(adm, { ch, parents: [b.id], at: H.encode(1000, 0, "zz"), op: { type: "remove", kid: ed.kid, cutoff: { e1: 1 } } });
-  assert.strictEqual((await R.build(ch, [back, b, a, g], { crypto: CRYPTO })).ignored.get(back.id), "at");
-  // two admins remove each other concurrently (P2P): same precedence → the earlier HLC wins, the other is ignored
+  const sb = await R.build(ch, [back, b, a, g], { crypto: CRYPTO }); assert.ok(sb.applied.has(back.id)); assert.strictEqual(sb.isActive(ed.kid), false);
+  const sb2 = await R.build(ch, [back, demote, b, a, g], { crypto: CRYPTO }); assert.strictEqual(sb2.ignored.get(back.id), "revoked"); assert.strictEqual(sb2.isActive(ed.kid), true);
+  // two admins remove each other concurrently (P2P): both removals apply (red team R14-01; the HLC no longer decides)
   const [p, q, r] = POOL.slice(3); const c2 = "p2p:mutual";
   const g2 = await sign(p, { ch: c2, at: hlc(0), op: { type: "genesis", admin: p.kid, signPub: p.signPub, dhPub: p.dhPub, name: "", kind: "p2p" } });
   const aq = await sign(p, { ch: c2, parents: [g2.id], at: hlc(1), op: addOp(q, "admin") });
@@ -127,7 +131,7 @@ test("RO-04 signer precedence: concurrent ops order owner > admin > others befor
   const x1 = await sign(q, { ch: c2, parents: [ar.id], at: hlc(10), op: { type: "remove", kid: r.kid, cutoff: {} } });
   const x2 = await sign(r, { ch: c2, parents: [ar.id], at: hlc(11), op: { type: "remove", kid: q.kid, cutoff: {} } });
   const s2 = await R.build(c2, [x2, x1, ar, aq, g2], { crypto: CRYPTO });
-  assert.strictEqual(s2.isActive(q.kid), true); assert.strictEqual(s2.isActive(r.kid), false); assert.strictEqual(s2.ignored.get(x2.id), "signer");
+  assert.strictEqual(s2.isActive(q.kid), false); assert.strictEqual(s2.isActive(r.kid), false); assert.ok(s2.applied.has(x1.id) && s2.applied.has(x2.id)); assert.strictEqual(s2.isActive(p.kid), true);
 });
 
 test("RO-05 forged and malformed ops: bad signature, wrong id, key not matching its kid, unknown signer, a second genesis; their children wait", async () => {
@@ -318,8 +322,19 @@ async function world(seed, o = {}) {
     let parents = rep.r.heads(), at2 = at;
     // R13-01 histories: devices stamp ops past their parents (an HLC) most of the time; a removed or demoted key signs on
     // old parents (its own add or one of its ops), back-dated or not, and its op is gossiped around
-    if (o.removals && !st.isActive(signer.kid) && st.members.has(signer.kid) && r() < 0.8) { const mine = [...all.values()].filter(x => x.by === signer.kid || (x.op.type === "add" && x.op.kid === signer.kid)); if (mine.length) parents = [pick(mine).id]; }
-    if (o.hlc && r() < 0.9) at2 = R.atAfter(at, parents.map(id => (all.get(id) || { at: "" }).at));
+    // R14 histories (o.r14): on those old parents the key removes or demotes someone this replica sees active (its remover,
+    // often: R14-01), or lets in a fresh key as admin, which may then sign on its own add (R14-02); and clocks stamp the
+    // signer's skewed wall clock more often (a roster written at 089888a, R14-11)
+    if (o.removals && !st.isActive(signer.kid) && (st.members.has(signer.kid) || o.r14) && r() < 0.8) {
+      const mine = [...all.values()].filter(x => x.by === signer.kid || (x.op.type === "add" && x.op.kid === signer.kid));
+      if (mine.length) {
+        parents = [pick(mine).id];
+        const act = keys.filter(k => st.isActive(k.kid) && k.kid !== signer.kid), fresh = keys.filter(k => !st.members.has(k.kid));
+        if (o.r14 && r() < 0.6 && act.length) { const t = pick(act); op = r() < 0.75 ? { type: "remove", kid: t.kid, cutoff: {} } : { type: "role", kid: t.kid, role: kind === "space" ? "viewer" : "device" }; }
+        else if (o.r14 && r() < 0.5 && fresh.length) op = addOp(pick(fresh), "admin");
+      }
+    }
+    if (o.hlc && r() < (o.r14 ? 0.6 : 0.9)) at2 = R.atAfter(at, parents.map(id => (all.get(id) || { at: "" }).at));
     let op1; try { op1 = await sign(signer, { ch, parents, at: at2, op }); } catch (e) { continue; }
     all.set(op1.id, op1); await rep.r.add([op1]);
   }
@@ -360,25 +375,43 @@ test(`RO-12 property: ${SEEDS} seeds × ${STEPS} steps of random concurrent ops 
 function ancestors(byId, id) { const a = new Set(); const stack = [id]; while (stack.length) { const x = stack.pop(); if (a.has(x)) continue; a.add(x); const op = byId.get(x); if (op) op.parents.forEach(p => stack.push(p)); } return a; }
 function revokeInvariants(st, byId, seed) {
   const manage = op => ["add", "role", "rotate", "transfer"].includes(op.op.type) || (["remove", "nodes"].includes(op.op.type) && op.op.kid !== op.by);
+  // y removes or demotes someone too: removals and demotions that revoke one another in a cycle (two keys removing each other
+  // concurrently, or a ring) all apply (red team R14-01; app/test/r14.test.js R14-01, R14-03b pin the exact cases)
+  const srcs = new Set(st.revoke.map(rv => rv.op)); const against = y => srcs.has(y.id);
+  // a roster that does not settle within LIMITS.MAX_ROUNDS is refused (callers never take it, R14-03): nothing more to check here
+  if (st.diverged) return;
   for (const id of st.applied) {
     const op = byId.get(id); if (!op || op.op.type === "genesis") continue;
-    for (const p of op.parents) assert.ok(op.at > byId.get(p).at, `seed ${seed}: applied op ${id} is not later than its parent`);
-    // an applied removal: every applied op of the removed key is an ancestor of it
-    if (op.op.type === "remove") { const A = ancestors(byId, id); for (const x of st.applied) { const y = byId.get(x); if (y && y.by === op.op.kid && !A.has(x)) assert.fail(`seed ${seed}: a removed key's op concurrent with its removal was applied (${y.op.type})`); } }
+    // an applied removal: every applied op of the removed key is an ancestor of it, or removes its remover
+    if (op.op.type === "remove") { const A = ancestors(byId, id); for (const x of st.applied) { const y = byId.get(x); if (y && y.by === op.op.kid && !A.has(x) && !against(y, op.by) && !(y.op.type === "remove" && y.op.kid === op.op.kid) && op.by !== op.op.kid) assert.fail(`seed ${seed}: a removed key's op concurrent with its removal was applied (${y.op.type})`); } }
+    // R14-01: a removal or role change by a key whose add it descends from, and whose removal it does not descend from
+    if (op.op.type === "remove" || op.op.type === "role") {
+      const A = ancestors(byId, id); const m = st.members.get(op.by);
+      assert.ok(m && (A.has(m.addOp) || [...st.applied].some(x => A.has(x) && byId.get(x).op.type === "add" && byId.get(x).op.kid === op.by)), `seed ${seed}: a ${op.op.type} by a key not in its causal past was applied`);
+      for (const x of st.applied) { const y = byId.get(x); if (y && y.op.type === "remove" && y.op.kid === op.by && x !== id && A.has(x)) assert.fail(`seed ${seed}: a ${op.op.type} after its signer's removal was applied`); }
+    }
   }
-  for (const rv of st.revoke) if (!rv.all) { const A = ancestors(byId, rv.op); for (const x of st.applied) { const y = byId.get(x); if (y && y.by === rv.kid && manage(y) && !A.has(x)) assert.fail(`seed ${seed}: a demoted key's concurrent management op was applied (${y.op.type})`); } }
+  for (const rv of st.revoke) if (!rv.all) { const A = ancestors(byId, rv.op); for (const x of st.applied) { const y = byId.get(x); if (y && y.by === rv.kid && manage(y) && !A.has(x) && !against(y, byId.get(rv.op).by)) assert.fail(`seed ${seed}: a demoted key's concurrent management op was applied (${y.op.type})`); } }
+  // R14-02: an op is revoked only by a removal or demotion that applies in the end (never by one that was revoked itself)
+  for (const [x, why] of st.ignored) {
+    if (why !== "revoked") continue; const y = byId.get(x);
+    assert.ok(st.revoke.some(rv => rv.kid === y.by && !ancestors(byId, rv.op).has(x) && (rv.all || manage(y))), `seed ${seed}: an op revoked by no removal or demotion that applies (${y.op.type})`);
+  }
   // every wrap of a rotation goes to a member whose add the rotation descends from
   for (const [e, w] of st.wraps) { if (e === 1) continue; const A = ancestors(byId, st.epochOps.get(e)); for (const k of w.keys()) assert.ok(A.has(st.members.get(k).addOp), `seed ${seed}: epoch ${e} wrapped to a key added concurrently`); }
 }
-test(`RO-16 property (R13-01): ${SEEDS} seeds of concurrent histories with removals, demotions and stale signers on old parents; a removed key's concurrent ops never apply; every permutation gives one roster`, async () => {
-  let revoked = 0, at = 0, removals = 0;
+for (const [tid, o14] of [["RO-16", null], ["RO-18", { r14: true, salt: 104729 }]]) test(`${tid} property (R13-01${o14 ? ", R14-01/02/11" : ""}): ${SEEDS} seeds of concurrent histories with removals, demotions and stale signers on old parents${o14 ? " (removed keys remove their removers and let in keys that remove them; skewed clocks)" : ""}; a removed key's concurrent ops never apply unless they remove the remover; every permutation gives one roster`, async () => {
+  let revoked = 0, at = 0, removals = 0, mutual = 0, diverged = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const W = await world(seed, { hlc: true, removals: true, salt: 7919 });
+    const W = await world(seed, Object.assign({ hlc: true, removals: true, salt: 7919 }, o14 || {}));
     const byId = new Map(W.all.map(o => [o.id, o]));
     const want = await R.build(W.ch, W.all, { genesis: W.genesis.id, crypto: CRYPTO }); const d = want.digest();
     invariants(want, W.kind); revokeInvariants(want, byId, seed);
-    revoked += [...want.ignored.values()].filter(v => v === "revoked").length; at += [...want.ignored.values()].filter(v => v === "at").length;
+    revoked += [...want.ignored.values()].filter(v => v === "revoked").length;
+    // stamped no later than a parent (R14-11: ordered just past it, no longer ignored)
+    at += W.all.filter(o => o.parents.some(p => byId.has(p) && !(o.at > byId.get(p).at))).length;
     removals += [...want.applied].filter(id => byId.get(id).op.type === "remove").length;
+    mutual += [...want.applied].filter(id => { const y = byId.get(id); return y.op.type === "remove" && want.members.get(y.by) && want.members.get(y.by).status === "removed"; }).length; if (want.diverged) diverged++;
     for (let i = 0; i < 8; i++) assert.strictEqual((await R.build(W.ch, shuffle(W.all, W.r), { genesis: W.genesis.id, crypto: CRYPTO })).digest(), d, `seed ${seed}: permutation ${i}`);
     const inc = R.create(W.ch, { genesis: W.genesis.id, crypto: CRYPTO }); const sh = shuffle(W.all, W.r);
     for (let i = 0; i < sh.length;) { const n = 1 + Math.floor(W.r() * 5); await inc.add(sh.slice(i, i + n)); i += n; const s1 = await inc.build(); invariants(s1, W.kind); revokeInvariants(s1, byId, seed); }
@@ -387,6 +420,8 @@ test(`RO-16 property (R13-01): ${SEEDS} seeds of concurrent histories with remov
     for (const rep of W.replicas) assert.strictEqual((await rep.r.build()).digest(), d, `seed ${seed}: replica after gossip`);
   }
   assert.ok(revoked > 0 && removals > SEEDS / 2 && at > 0, `the generator makes revoked (${revoked}), back-dated (${at}) ops and removals (${removals})`);
+  if (o14) assert.ok(mutual > 0, `the generator makes removals by keys removed in the end (${mutual})`);
+  assert.ok(diverged <= Math.max(1, SEEDS / 10), `rosters that do not settle stay rare even in these hostile histories (${diverged} of ${SEEDS})`);
 });
 
 test("RO-17 (R13-01) a removed admin's (or P2P device's) add on old parents, back-dated or not, is ignored; a rotation never wraps to a key added concurrently; a demoted admin's concurrent add is ignored", async () => {

@@ -34,13 +34,14 @@ describe("red team R13: end-to-end encrypted spaces on the server", () => {
   }
   const addOp = async (sp, by, m, role) => op(sp, by, { type: "add", kid: m.kid, signPub: m.keys.signPub, dhPub: m.keys.dhPub, role, nodes: [m.node], name: role, wrap: WRAP(m.kid) }, await sp.heads());
 
-  test("R13S-01 (R13-01) ops not later than their parents, and a removed admin's op on old parents, are refused", async () => {
+  test("R13S-01 (R13-01, R14-11) an op stamped before its parent is ordered after it; a removed admin's op on old parents is refused", async () => {
     const sp = await space("Order");
     const ad = await h.member(sp.spaceId, "pending"); const ed = await h.member(sp.spaceId, "pending"); const z = await h.member(sp.spaceId, "pending");
     const addAd = await addOp(sp, sp.keys, ad, "admin"); assert.equal((await post(sp, sp.token, [addAd])).status, 201);
-    // back-dated behind its parent
+    // back-dated behind its parent: ordered just past it, not refused (red team R14-11: rosters written at 089888a stamped
+    // the signer's wall clock; authority comes from the causal past, so stamping early wins nothing)
     const back = await op(sp, ad.keys, { type: "add", kid: ed.kid, signPub: ed.keys.signPub, dhPub: ed.keys.dhPub, role: "editor", nodes: [ed.node], wrap: WRAP(ed.kid) }, [addAd.id], hlc(1000));
-    const r1 = await post(sp, ad.token, [back]); assert.equal(r1.status, 403, r1.text); assert.equal(r1.json.code, "roster_refused"); assert.match(r1.text, /\bat\b/);
+    const r1 = await post(sp, ad.token, [back]); assert.equal(r1.status, 201, r1.text);
     // the owner removes the admin; an add by the admin on its own add (forward-dated, so its HLC is valid) is revoked
     const rm = await op(sp, sp.keys, { type: "remove", kid: ad.kid, cutoff: {} }, await sp.heads()); assert.equal((await post(sp, sp.token, [rm])).status, 201);
     const late = await op(sp, ad.keys, { type: "add", kid: z.kid, signPub: z.keys.signPub, dhPub: z.keys.dhPub, role: "editor", nodes: [z.node], wrap: WRAP(z.kid) }, [addAd.id], Roster.atAfter(hlc(), [addAd.at]));

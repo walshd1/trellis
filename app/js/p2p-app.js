@@ -131,7 +131,7 @@ const TrellisP2PApp = (() => {
       }
       return s;
     }
-    async function addOps(ops) { const r = await G.roster.add(ops); for (const id of r.added) { const op = G.roster.ops().find(o => o.id === id); if (op) await db.put("roster", id, op); } if (r.added.length && G.ps) G.ps.rosterChanged(); return r; }
+    async function addOps(ops) { const r = await (G.roster.addSettled ? G.roster.addSettled(ops) : G.roster.add(ops)); for (const id of r.added) { const op = G.roster.ops().find(o => o.id === id); if (op) await db.put("roster", id, op); } if (r.added.length && G.ps) G.ps.rosterChanged(); return r; }
     async function openGroup() {
       const c = conf(); if (!c.gid || !c.genesis) return null;
       const id = await identity();

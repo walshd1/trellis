@@ -154,6 +154,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
       const r = await R.add(ops);
       if (r.rejected.length) throw new HttpError(400, "a roster operation was refused: " + r.rejected[0].code, { code: "roster_bad_op", reason: r.rejected[0].code });
       const after = await R.build();
+      if (after.diverged && !(before && before.diverged)) throw new HttpError(409, "these roster operations would leave the member list unsettled (red team R14-03): refused", { code: "roster_diverged" });
       for (const op of ops) {
         if (after.orphans.includes(op.id)) throw new HttpError(409, "a roster operation names operations this server does not have: read the roster again", { code: "roster_parents" });
         if (!after.applied.has(op.id)) throw forbidden("the roster refuses this operation: " + (after.ignored.get(op.id) || "ignored"), "roster_refused");
@@ -171,7 +172,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
             const { inviteId, requestedAt, ...m } = t.m; delete sp.pending[t.id];
             sp.members[t.id] = Object.assign(m, { role: o.role, addedBy: auth.memberId, addedAt: now(), inviteId, requestedAt });
             effects.push({ member: t.id, event: "approved" });
-          } else { t.m.role = o.role; effects.push({ member: t.id, event: "role" }); }
+          } else { t.m.role = after.role(o.kid) || o.role; /* a key let in concurrently twice keeps its first add's role (R14-01) */ effects.push({ member: t.id, event: "role" }); }
           record(sp, auth.ns, "roster.add", { by: auth.memberId, member: t.id, role: o.role });
         } else if (o.type === "role") {
           const t = memberByKid(sp, o.kid); if (!t || t.status !== "active") throw new HttpError(409, "the roster names a key no active member has", { code: "roster_unknown_member" });
