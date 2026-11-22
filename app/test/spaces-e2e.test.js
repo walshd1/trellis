@@ -211,7 +211,7 @@ ok("E2E-08 link invites: the joiner opens the link's key, proves it, reads at on
   const srv = await server();
   try {
     const O = await makeSpace(srv); O.put("tasks", { id: "base", title: "Shared base" }); await O.sync();
-    const w = await O.e2e.linkWrap();
+    const w = await O.e2e.linkWrap({ role: "editor" });
     const inv = await invite(O, "editor", "link", { keyWrap: w.keyWrap });
     // the joiner: preview (the wrap) → open with k_inv from the link fragment → proof → join
     const L = device(srv, "Lee", { role: "editor" }); const me = await L.ident.get();
@@ -226,7 +226,7 @@ ok("E2E-08 link invites: the joiner opens the link's key, proves it, reads at on
     L.role = "viewer"; await L.sync(); L.role = "editor"; // reads before it is in the roster (read-only until then)
     assert.strictEqual(L.Store.get("tasks", "base").title, "Shared base");
     const done = await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`));
-    assert.deepStrictEqual(done, [{ add: me.kid }], "the owner's device adds the proven link member");
+    assert.deepStrictEqual(done, [{ add: me.kid, role: "editor" }], "the owner's device adds the proven link member");
     L.put("tasks", { id: "lee1", title: "From Lee" }); await L.sync();
     await O.sync(); assert.strictEqual(O.Store.get("tasks", "lee1").title, "From Lee");
   } finally { await srv.close(); }

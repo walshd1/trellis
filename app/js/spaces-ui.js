@@ -129,7 +129,9 @@
     const s = X.get(V.ws);
     // step S8: an e2e space's link names its roster's genesis; a link invite also carries k_inv (the server keeps the space
     // key wrapped with it, never k_inv itself)
-    act(async () => { let kw = null; if (s.e2e && body.mode === "link") { kw = await X.e2eAct(V.ws, "link"); body.keyWrap = kw.keyWrap; } const r = await X.api(V.ws, "POST", P("/invites"), body); return Object.assign({}, r, { kinv: kw ? kw.kinv : null }); },
+    // (R13-02/03: the invite's role is sealed in its key wrap, and this device keeps the invite's record: only then does it
+    // let a link joiner in, with that role)
+    act(async () => { let kw = null; if (s.e2e && body.mode === "link") { kw = await X.e2eAct(V.ws, "link", { role: body.role, expiresIn: body.expiresIn, maxUses: body.maxUses }); body.keyWrap = kw.keyWrap; } const r = await X.api(V.ws, "POST", P("/invites"), body); if (kw) await X.e2eAct(V.ws, "linkMade", kw.tag, r.inviteId); return Object.assign({}, r, { kinv: kw ? kw.kinv : null }); },
       r => { V.invite = { ws: V.ws, key: !!r.kinv, link: X.linkOf(s.host, s.spaceId, r.secret, s.e2e ? s.genesis : null, r.kinv) }; return SP("linkMade", "Invite link made."); });
   };
   ACT["spu-copy"] = () => { const i = document.getElementById("spu-link"); if (!i) return; const done = () => toast(SP("copied", "Copied the link.")); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(done, () => { i.select(); }); else { i.select(); } };

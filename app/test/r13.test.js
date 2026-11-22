@@ -75,6 +75,66 @@ T("R13-01 a removed admin's roster op on old parents (back-dated or not) never l
   } finally { await srv.close(); }
 });
 
+T("R13-02 join proofs: one made with an old epoch's key, for an invite this device has no record of, or after a rotation dropped the invite, lets nobody in", async () => {
+  const srv = await server();
+  try {
+    const O = await makeSpace(srv); const B = await join(O, "Bo", "editor");
+    O.put("tasks", { id: "base", title: "base" }); await settle([O, B]);
+    // the owner made a link invite under epoch 1 (B saw its link: B holds the epoch-1 key either way)
+    const w = await O.e2e.linkWrap({ role: "editor" }); const inv = await invite(O, "editor", "link", { keyWrap: w.keyWrap }); O.e2e.linkMade(w.tag, inv.inviteId);
+    const raw1 = await rawKey(B, await rosterOps(B), 1);
+    await O.e2e.remove((await B.ident.get()).kid); assert.strictEqual(O.e2e.epoch(), 2);
+    assert.deepStrictEqual(O.e2e.invites(), {}, "the rotation dropped the invite records");
+    const gone = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, preview: true });
+    assert.notStrictEqual(gone.status, 200, "and revoked the invite on the server");
+    O.put("tasks", { id: "secret", title: "written after Bo was removed" }); await O.sync();
+    const seen = spyRoster(srv);
+    const Z = await attacker();
+    const proofs = [
+      await E2E.joinProof(O.spaceId, 1, raw1, Z.me.kid, w.tag, "editor"), // the dropped invite, epoch 1
+      await E2E.joinProof(O.spaceId, 1, raw1, Z.me.kid, "AAAAAAAAAAAAAAAAAAAAAA", "editor"), // no record
+      "p1.1." + "A".repeat(43), // the first format
+    ];
+    // a fresh invite of epoch 2 this device made: a proof with the epoch-1 key for it fails too
+    const w2 = await O.e2e.linkWrap({ role: "viewer" });
+    proofs.push(await E2E.joinProof(O.spaceId, 1, raw1, Z.me.kid, w2.tag, "viewer"));
+    proofs.push(await E2E.joinProof(O.spaceId, 2, raw1, Z.me.kid, w2.tag, "viewer")); // epoch 2 named, made with the epoch-1 key
+    for (const proof of proofs) {
+      O.apiHook = (m, p, json) => { if (/\/spaces\/[^/]+$/.test(p) && json && Array.isArray(json.members)) json.members.push({ id: "m0123456789abcdef", name: "New hire", role: "editor", kid: Z.me.kid, signPub: Z.me.signPub, dhPub: Z.me.dhPub, proof }); return json; };
+      const done = await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`));
+      assert.deepStrictEqual(done.filter(d => d.add), [], "nobody let in for proof " + proof.slice(0, 12));
+    }
+    assert.strictEqual(seen.flatMap(b => b.ops).filter(o => o.op.type === "add").length, 0, "no signed add left the owner's device");
+    seen.stop();
+  } finally { await srv.close(); }
+});
+
+T("R13-03 a link member is let in with the role of the admin's own invite record (and sealed in its wrap), whatever the server lists", async () => {
+  const srv = await server();
+  try {
+    const O = await makeSpace(srv); O.put("tasks", { id: "base", title: "base" }); await O.sync();
+    const w = await O.e2e.linkWrap({ role: "viewer" }); const inv = await invite(O, "viewer", "link", { keyWrap: w.keyWrap }); O.e2e.linkMade(w.tag, inv.inviteId);
+    const L = device(srv, "Lee", { role: "viewer" }); const me = await L.ident.get();
+    const pv = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, preview: true });
+    L.attach(O.spaceId, null, null, O.em.genesis);
+    // a server stating another role to the joiner is caught: the role is sealed in the wrap
+    await W0.rejects(L.e2e.takeInvite(pv.json.keyWrap, w.kinv, "admin"), "bad_wrap", "the server's role differs from the invite's");
+    const t = await L.e2e.takeInvite(pv.json.keyWrap, w.kinv, pv.json.role); assert.strictEqual(t.role, "viewer");
+    const j = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, name: "Lee", node: L.crdt.node, signPub: me.signPub, dhPub: me.dhPub, proof: t.proof });
+    assert.strictEqual(j.status, 201, j.text);
+    O.apiHook = (m, p, json) => { if (/\/spaces\/[^/]+$/.test(p) && json && Array.isArray(json.members)) json.members.forEach(x => { if (x.kid === me.kid) x.role = "admin"; }); return json; };
+    const done = await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`)); O.apiHook = null;
+    assert.deepStrictEqual(done, [{ add: me.kid, role: "viewer" }]);
+    const st = await O.e2e.refresh(true); assert.strictEqual(st.role(me.kid), "viewer", "the signed roster holds the invite's role");
+    assert.strictEqual(O.e2e.autoAdded().length, 1, "the members screen lists who this device let in by link");
+    // the invite was for one use: a second joiner with a valid proof is not let in by this device
+    const L2 = device(srv, "Lu", { role: "viewer" }); const me2 = await L2.ident.get(); L2.attach(O.spaceId, null, null, O.em.genesis);
+    const t2 = await L2.e2e.takeInvite(pv.json.keyWrap, w.kinv, "viewer");
+    O.apiHook = (m, p, json) => { if (/\/spaces\/[^/]+$/.test(p) && json && Array.isArray(json.members)) json.members.push({ id: "m0123456789abcdee", name: "Lu", role: "viewer", kid: me2.kid, signPub: me2.signPub, dhPub: me2.dhPub, proof: t2.proof }); return json; };
+    assert.deepStrictEqual((await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`))).filter(d => d.add), []);
+  } finally { await srv.close(); }
+});
+
 (async () => {
   if (!has) { console.log("r13.test.js: no server/ checkout: skipped"); return; }
   const only = process.argv[2];
