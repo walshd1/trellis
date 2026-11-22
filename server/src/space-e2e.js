@@ -57,6 +57,7 @@ const own = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnPro
 const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
 const MAX_OPS_POST = 16, CMT_MAX = 2000, CMT_ENV_MAX = 16384;
 const ROSTER_DAY = { owner: Infinity, admin: 200, member: 24 }, DAY_MS = 86400000; // R15-03: roster ops a member may post a day
+const ROSTER_POSTS = 20, ROSTER_POSTS_MS = 60000; // red team R16-08: refused roster POSTs a member may make a minute
 /** R15-01/03: how the server answers an operation the roster library refused when added. */
 const REFUSED = { bad_signature: [403, "roster_refused"], wrong_genesis: [409, "roster_genesis"], roster_full: [409, "roster_full"], signer_budget: [429, "roster_budget"], fenced: [409, "roster_conflict"], checkpoint_signer: [403, "roster_refused"] };
 
@@ -97,6 +98,10 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
   const rosterFile = ns => path.join(store.nsDir(ns), "roster.json");
   const commentsFile = ns => path.join(store.nsDir(ns), "comments.json");
   const built = new Map(); // ns -> {n, genesis, state}: the computed roster of the stored ops (rebuilt after a change)
+  /* Red team R16-08: the roster instance of each space's stored ops, verified once (a POST verifies only its new ops; one
+     that is refused drops the instance, rebuilt on the next POST), and each member's roster POSTs in the last minute. */
+  const insts = new Map(); // ns -> {R, n, genesis, last}
+  const posts = new Map(); // ns + " " + memberId -> [window start, refused POSTs]
   async function readRoster(ns) {
     try { const o = safeJsonParse(await fsp.readFile(rosterFile(ns), "utf8")); if (o && o.v === 1 && Array.isArray(o.ops)) return o; } catch (e) { if (e.code !== "ENOENT") throw e; }
     return { v: 1, genesis: null, ops: [] };
@@ -129,6 +134,13 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
 
   /** POST /v1/spaces/:id/roster (viewer+; the roster's own rules decide what each signer may do): {ops: [...]}. */
   async function postRoster(req, res, auth, readJson, send) {
+    const pk = auth.ns + " " + auth.memberId; { const p = posts.get(pk); if (p && now() - p[0] <= ROSTER_POSTS_MS && p[1] >= ROSTER_POSTS) throw new HttpError(429, `at most ${ROSTER_POSTS} refused roster requests a minute: try again shortly`, { code: "roster_rate" }); }
+    try { return await postRosterNow(req, res, auth, readJson, send); } catch (e) {
+      if (e instanceof HttpError && e.status >= 400 && e.status < 500) { const t = now(); let p = posts.get(pk); if (!p || t - p[0] > ROSTER_POSTS_MS) p = [t, 0]; p[1]++; posts.delete(pk); posts.set(pk, p); if (posts.size > 5000) posts.delete(posts.keys().next().value); }
+      throw e;
+    }
+  }
+  async function postRosterNow(req, res, auth, readJson, send) {
     const body = await readJson(req, 1024 * 1024); // (a checkpoint may be 512 KB, R15-03)
     const list = Array.isArray(body.ops) ? body.ops : body.op ? [body.op] : null;
     if (!list || !list.length || list.length > MAX_OPS_POST) throw new HttpError(400, `send {ops: [1-${MAX_OPS_POST} signed roster operations]}`);
@@ -147,8 +159,19 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
         if (op.by !== kid) throw forbidden("post only roster operations your own device key signed", "roster_signer");
         ops.push(op);
       }
-      const R = Roster.create(ch, f.genesis ? { genesis: f.genesis } : {});
-      await R.add(f.ops);
+      // R16-08: the cheap checks first (the daily budget on the cached roster state, before any signature is verified)
+      const before0 = f.ops.length ? await stateOf(auth.ns, sp, f) : null;
+      const day = Math.floor(now() / DAY_MS); const rate = f.rate && typeof f.rate === "object" && !Array.isArray(f.rate) ? f.rate : {};
+      const myRole = before0 ? before0.role(kid) : "owner";
+      const counted = ops.filter(op => !(myRole === "owner" && /^(remove|rotate|checkpoint|genesis)$/.test(op.op.type))).length;
+      const cur = Object.prototype.hasOwnProperty.call(rate, kid) && Array.isArray(rate[kid]) && rate[kid][0] === day ? Number(rate[kid][1]) || 0 : 0;
+      const cap = ROSTER_DAY[myRole === "owner" ? "owner" : myRole === "admin" ? "admin" : "member"];
+      if (counted && cur + counted > cap) throw new HttpError(429, `at most ${cap} roster operations a day: try again tomorrow`, { code: "roster_budget" });
+      // the roster instance of the stored ops (verified once, R16-08); taken out while this POST changes it
+      const last = f.ops.length ? f.ops[f.ops.length - 1].id : "";
+      let hit = insts.get(auth.ns); insts.delete(auth.ns);
+      if (!hit || hit.n !== f.ops.length || hit.genesis !== f.genesis || hit.last !== last) { const R0 = Roster.create(ch, f.genesis ? { genesis: f.genesis } : {}); await R0.add(f.ops); hit = { R: R0 }; }
+      const R = hit.R;
       const before = f.ops.length ? await R.build() : null;
       let genesis = f.genesis;
       for (const op of ops) {
@@ -160,13 +183,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
         }
       }
       if (!genesis) throw new HttpError(409, "the space's roster has no genesis yet: its owner posts it first", { code: "roster_no_genesis" });
-      // R15-03: a member's operations a day (the owner's remove, rotate and checkpoint never count)
-      const day = Math.floor(now() / DAY_MS); const rate = f.rate && typeof f.rate === "object" && !Array.isArray(f.rate) ? f.rate : {};
-      const myRole = before ? before.role(kid) : "owner";
-      const counted = ops.filter(op => !(myRole === "owner" && /^(remove|rotate|checkpoint|genesis)$/.test(op.op.type))).length;
-      const cur = Object.prototype.hasOwnProperty.call(rate, kid) && Array.isArray(rate[kid]) && rate[kid][0] === day ? Number(rate[kid][1]) || 0 : 0;
-      const cap = ROSTER_DAY[myRole === "owner" ? "owner" : myRole === "admin" ? "admin" : "member"];
-      if (counted && cur + counted > cap) throw new HttpError(429, `at most ${cap} roster operations a day: try again tomorrow`, { code: "roster_budget" });
+      // (R15-03: a member's operations a day, the owner's remove, rotate and checkpoint never counted: checked above)
       const r = await R.add(ops);
       if (r.rejected.length) { const c = r.rejected[0].code; const m = REFUSED[c] || [400, "roster_bad_op"]; throw new HttpError(m[0], "a roster operation was refused: " + c, { code: m[1], reason: c }); }
       if (r.pooled && r.pooled.length) throw forbidden("the roster refuses this operation: its signer is not a member", "roster_refused");
@@ -216,7 +233,8 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
       if (after.rootN > 0) { await R.prune(); f.ops = R.ops(); } else f.ops = f.ops.concat(ops);
       if (counted) { const keep = {}; for (const k of Object.keys(rate)) if (Array.isArray(rate[k]) && rate[k][0] === day) keep[k] = rate[k]; keep[kid] = [day, cur + counted]; f.rate = keep; }
       await atomicWrite(rosterFile(auth.ns), JSON.stringify(f));
-      built.delete(auth.ns);
+      built.set(auth.ns, { n: f.ops.length, genesis: f.genesis, state: after.rootN > 0 ? await R.build() : after });
+      insts.set(auth.ns, { R, n: f.ops.length, genesis: f.genesis, last: f.ops.length ? f.ops[f.ops.length - 1].id : "" }); if (insts.size > 100) insts.delete(insts.keys().next().value);
       return { ok: true, added: ops.map(o => o.id), epoch: after.epoch };
     });
     const live = getLive();
