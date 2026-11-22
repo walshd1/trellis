@@ -254,6 +254,25 @@ const TrellisSpacesE2E = (() => {
     const maxEpoch = () => Math.max(0, ...raws.keys());
 
     /* ---------- roster and keys ---------- */
+    /** Red team R16-01: what this device has seen of the roster (meta "rosterSeen": the root, its n, the owner, the ops
+        applied as 16-hex prefixes) refuses a served roster that goes back to an earlier root or leaves out an op it applied, and a
+        checkpoint whose past this device does not hold unless it is signed by the owner this device knew, or its owner chain
+        has that owner hand over (and names the root this device knew as prev when it is the next one). */
+    function seenCheck(s, ro) {
+      const P = M("rosterSeen", null), pre = id => String(id).slice(0, 16);
+      let owner = null; for (const [k, m] of s.members) if (m.status === "active" && m.role === "owner") owner = k;
+      if (plain(P) && typeof P.root === "string") {
+        const back = () => ERR("roster_rollback", "The server sent a member list that takes back changes this device has already seen: it was not used.");
+        if (!(s.rootN >= P.n)) throw back();
+        if (s.root === P.root || s.rootChecked) { const has = new Set(ro.ops().map(o => pre(o.id))); /* (an op since revoked is still held; a left-out one is not) */ if ((Array.isArray(P.ap) ? P.ap : []).some(id => !has.has(id))) throw back(); }
+        else {
+          const cp = ro.ops().find(o => o.id === s.root);
+          if (!cp || !(cp.by === P.owner || cp.op.owners.some(t => plain(t) && t.by === P.owner)) || (s.rootN === P.n + 1 && cp.op.prev !== P.root)) throw ERR("roster_checkpoint", "The server sent a member list restated by someone who is not the space's owner on this device: it was not used.");
+        }
+      }
+      const next = { root: s.root, n: s.rootN, owner, ap: [...s.applied].map(pre).sort() };
+      if (JSON.stringify(P) !== JSON.stringify(next)) MS("rosterSeen", next);
+    }
     /** Read the roster (verified from the pinned genesis) and this device's signed key wraps. → the roster state. */
     async function refresh(force) {
       if (!force && roster && now() - rosterAt < 2000) return roster;
@@ -265,6 +284,7 @@ const TrellisSpacesE2E = (() => {
       const s = await ro.build();
       if (s.genesis !== gid || s.ignored.has(gid)) throw ERR("roster_genesis", "The server sent a member list that does not start where this space started: it was not used.");
       if (s.diverged) throw ERR("roster_diverged", "The server sent a member list whose changes contradict each other and do not settle: it was not used. Ask the space's owner to check the members.");
+      seenCheck(s, ro);
       roster = s; rosterAt = now(); env.rosterOps = ro;
       // R13-10: when this device first saw each epoch (the grace period of a rotation runs from there), and a newer epoch
       // seen in others' batches is cleared once the roster has it

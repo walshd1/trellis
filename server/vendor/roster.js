@@ -265,6 +265,7 @@ const TrellisRoster = (() => {
     const st = {
       ch, genesis: gen ? gen.id : null, kind: gen ? gen.op.kind : null, name: gen ? gen.op.name : "", epoch: 1, genesisAdmin: gen ? gen.op.admin : null,
       /** the root the roster is computed from: the genesis, or the checkpoint in use (R15-03), and its n (0: the genesis) */ root: gen ? gen.id : null, rootN: 0,
+      /** false when the root checkpoint's past was not held, so its state was taken on its owner chain alone (R16-01) */ rootChecked: true,
       /** op ids a checkpoint's state names from its causal past @type {Set<string>} */ before: new Set(),
       /** the causal past of the checkpoint in use, as held (prune() drops it) @type {Set<string>} */ past: new Set(),
       members, nodes, wraps,
@@ -490,6 +491,11 @@ const TrellisRoster = (() => {
       const self = s.members.find((/** @type {any} */ a) => a[0] === cp.by);
       let why = !signerOk || !self || self[4] !== "active" || self[3] !== (kind === "p2p" ? "admin" : "owner") ? "checkpoint_signer" : null;
       /** @type {any} */ let pre = null;
+      /* R16-01: a checkpoint whose past is held only in part (one dangling parent next to the real heads) is no pruned
+         history but a way around every check below: refused in a space (a P2P group's checkpoint is the genesis admin's,
+         a key nobody removes, and a device there may hold a part of a past its peers pruned); prev, when held, is bound */
+      if (!why && !whole && kind === "space" && [...anc].some(id => id !== gen.id)) why = "checkpoint_past";
+      if (!why && !whole && ops.has(cp.op.prev)) { const pv = ops.get(cp.op.prev); if (pv.op.type === "genesis" ? cp.op.n !== 1 : pv.op.type !== "checkpoint" || pv.op.n !== cp.op.n - 1 || !anc.has(pv.id)) why = "checkpoint_prev"; }
       if (!why && whole) {
         /** @type {Map<string, any>} */ const sub = new Map([[gen.id, gen]]); for (const id of anc) sub.set(id, ops.get(id));
         pre = linearise(ch, sub, genesisId, ctx);
@@ -503,7 +509,7 @@ const TrellisRoster = (() => {
       /** @type {Set<string>} */ const desc = new Set([cp.id]); const dq = [cp.id];
       while (dq.length) for (const c of kids.get(/** @type {string} */ (dq.pop())) || []) if (!desc.has(c) && ops.has(c)) { desc.add(c); dq.push(c); }
       /** @type {Map<string, any>} */ const sub = new Map([[gen.id, gen]]); for (const id of desc) sub.set(id, ops.get(id));
-      const st = lin(ch, sub, gen, cp, anc); st.past = anc;
+      const st = lin(ch, sub, gen, cp, anc); st.past = anc; st.rootChecked = !!pre;
       for (const [id, why2] of bad) if (desc.has(id)) st.ignored.set(id, why2);
       if (pre) { for (const id of pre.applied) st.applied.add(id); for (const [id, w] of pre.ignored) st.ignored.set(id, w); st.order = pre.order.concat(st.order.slice(1)); }
       for (const id of ops.keys()) {

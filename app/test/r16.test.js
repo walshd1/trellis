@@ -47,6 +47,48 @@ T("R16-02 a device's budget split: the removal names the op one peer refused; th
   const rz = await Z.add(lots); assert.strictEqual(rz.rejected.filter(z => z.code === "signer_budget").length, 5, "the budget still holds for ops no manager names");
 });
 
+/* ---------- R16-01 ---------- */
+const W = require("./fixtures/e2e-world.js");
+const nc = require("node:crypto");
+const errOf = async p => { try { await p; return null; } catch (e) { return e; } };
+T("R16-01 a former owner (genesis key) and a hostile server cannot restate a space's roster: a pruned-looking checkpoint by a key that is not the owner on this device, a checkpoint with a dangling parent next to the real heads, and a roster that leaves out an op are refused; the real owner's checkpoint goes through", async () => {
+  if (!W.has) return;
+  const srv = await W.server();
+  try {
+    const O = await W.makeSpace(srv); const A = await W.join(O, "Ann", "admin"); const E = await W.join(O, "Eve", "editor"); const V = await W.join(O, "Vic", "viewer");
+    const ka = (await A.ident.get()).kid, ko = (await O.ident.get()).kid, kv = (await V.ident.get()).kid;
+    await O.e2e.transfer(ka); await A.e2e.refresh(true); await E.e2e.refresh(true); await V.e2e.refresh(true);
+    const real = await O.api("GET", `/v1/spaces/${O.spaceId}/roster`);
+    const st0 = await R.build(O.e2e.ch, real.ops, { genesis: O.em.genesis });
+    const state = R.snapshotOf(st0); state.owner = ko;
+    state.members = state.members.map(m => m[0] === ko ? [m[0], m[1], m[2], "owner", "active", m[5], m[6], []] : m[0] === ka ? [m[0], m[1], m[2], m[3], "removed", "", m[6], m[6].map(x => x + ":0")] : m);
+    const fake = nc.randomBytes(32).toString("hex"); const signer = await O.ident.signer(); const sg = { kid: ko, sign: signer.sign };
+    const at = Date.now().toString(36).padStart(9, "0") + "0001x";
+    const cpPruned = await R.signOp({ ch: O.e2e.ch, parents: [fake], at, op: { type: "checkpoint", n: 7, prev: fake, state, owners: [] } }, sg);
+    const cpDangling = await R.signOp({ ch: O.e2e.ch, parents: [...real.heads, fake].sort(), at, op: { type: "checkpoint", n: 7, prev: fake, state, owners: [] } }, sg);
+    const gen = real.ops.find(o => o.op.type === "genesis");
+    E.apiHook = async (m, p, json) => (m === "GET" && /\/roster$/.test(p) ? Object.assign({}, json, { ops: [gen, cpPruned] }) : json);
+    const e1 = await errOf(E.e2e.refresh(true));
+    assert.strictEqual(e1 && e1.code, "roster_checkpoint", "a checkpoint by a key that is not the owner on this device is refused");
+    assert.strictEqual(E.e2e.roster().role(ka), "owner"); assert.strictEqual(E.e2e.roster().role(ko), "admin");
+    A.apiHook = async (m, p, json) => (m === "GET" && /\/roster$/.test(p) ? Object.assign({}, json, { ops: json.ops.concat([cpDangling]) }) : json);
+    await A.e2e.refresh(true); const s2 = A.e2e.roster();
+    assert.ok(s2.root !== cpDangling.id && s2.isActive(ka) && s2.role(ka) === "owner", "a checkpoint with a dangling parent next to held history is not the root");
+    assert.strictEqual(s2.ignored.get(cpDangling.id) || (s2.orphans.includes(cpDangling.id) ? "orphan" : ""), s2.ignored.has(cpDangling.id) ? "checkpoint_past" : "orphan");
+    { const r0 = R.create(O.e2e.ch, { genesis: O.em.genesis }); await r0.add(real.ops.concat([cpDangling])); const sx = await r0.build(); assert.strictEqual(sx.ignored.get(cpDangling.id), "checkpoint_past"); }
+    A.apiHook = null; E.apiHook = null;
+    // the owner removes Vic; a server that later leaves the removal out is refused (the device saw it applied)
+    await A.e2e.remove(kv); await E.e2e.refresh(true); assert.strictEqual(E.e2e.roster().isActive(kv), false);
+    E.apiHook = async (m, p, json) => (m === "GET" && /\/roster$/.test(p) ? Object.assign({}, json, { ops: json.ops.filter(o => !(o.op.type === "remove" || o.op.type === "rotate")) }) : json);
+    const e3 = await errOf(E.e2e.refresh(true)); assert.strictEqual(e3 && e3.code, "roster_rollback"); assert.strictEqual(E.e2e.roster().isActive(kv), false);
+    E.apiHook = null;
+    // the real owner's checkpoint (the server prunes the history): taken by a device that saw the history
+    await A.e2e.checkpoint(); const served = await E.api("GET", `/v1/spaces/${O.spaceId}/roster`);
+    assert.ok(served.ops.length <= 3, "the server pruned the history"); await E.e2e.refresh(true);
+    assert.strictEqual(E.e2e.roster().rootN, 1); assert.strictEqual(E.e2e.roster().role(ka), "owner");
+  } finally { await srv.close(); }
+});
+
 (async () => {
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
