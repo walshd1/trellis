@@ -396,8 +396,11 @@ const TrellisPlatform = (() => {
   function upcoming() {
     if (!hasS() || !S.ready || !has("activeReminderTimes")) return [];
     const tasks = has("allWorkspacesData") ? W.allWorkspacesData().tasks : Object.values(S.tasks || {}); // every workspace (js/org-extra.js)
-    return computeSchedule(tasks, new Date(), W.activeReminderTimes, { format: has("fmtWhen") ? W.fmtWhen : undefined });
+    const list = computeSchedule(tasks, new Date(), W.activeReminderTimes, { format: has("fmtWhen") ? W.fmtWhen : undefined });
+    return lockOn() ? list.map(x => Object.assign({}, x, { title: "Trellis", body: lockText() })) : list; // the OS shows them while the app may be locked (js/applock.js)
   }
+  const lockOn = () => { try { return !!localStorage.getItem("trellis-lock-v1"); } catch (e) { return false; } };
+  const lockText = () => { try { return I18n.t("lock.notif"); } catch (e) { return "You have a reminder."; } }; // eslint-disable-line no-undef
   async function reschedule() {
     const e = env(); if (!cfg.notify.enabled && !e.tauri) return;
     const list = cfg.notify.enabled ? upcoming() : [];
@@ -427,6 +430,7 @@ const TrellisPlatform = (() => {
   }
   async function nativeNotify(title, body) {
     const e = env();
+    if (W.document.documentElement.hasAttribute("data-lk")) { title = "Trellis"; body = lockText(); } // locked: no task text (js/applock.js)
     try {
       if (e.tauri) return await invoke("notify", { title, body });
       const LN = e.cap && capPlugin("LocalNotifications");

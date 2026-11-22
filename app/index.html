@@ -690,8 +690,9 @@ body.cap-open{overflow:hidden}
   #spStrip .sp-cur.muted{display:none}
 }
 @media (prefers-reduced-motion: reduce){.nav-fold .fold,.fl-bar i{transition:none}}
+html[data-lk] body>:not(#appLock){display:none!important}
 </style>
-<script>/* per-device theme before first paint (see js/ui-layout.js) */try{var lp=JSON.parse(localStorage.getItem("trellis-layout-v1")||"{}");if(lp.theme==="light"||lp.theme==="dark")document.documentElement.dataset.theme=lp.theme;}catch(e){}</script>
+<script>/* before first paint: theme (js/ui-layout.js), app lock (js/applock.js) */try{var lp=JSON.parse(localStorage.getItem("trellis-layout-v1")||"{}");if(lp.theme==="light"||lp.theme==="dark")document.documentElement.dataset.theme=lp.theme;if(localStorage.getItem("trellis-lock-v1"))document.documentElement.dataset.lk="";}catch(e){}</script>
 <div class="app" id="app">
   <aside class="side" id="side" aria-label="Lists"></aside>
   <div class="main">

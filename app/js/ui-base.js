@@ -53,7 +53,16 @@ function scheduleRender() { if (renderHolds) { renderHeldWant = true; return; } 
    they work slice by slice; the returned release() draws once if one was asked for meanwhile. */
 function holdRender() { renderHolds++; let on = true; return () => { if (!on) return; on = false; if (--renderHolds === 0 && renderHeldWant) { renderHeldWant = false; scheduleRender(); } }; }
 function typingIn(el) { const ae = document.activeElement; return ae && el.contains(ae) && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !["checkbox", "radio", "file", "button"].includes(ae.type)); } // contenteditable: rich notes editor (js/ui-extra.js)
+/* App lock: js/applock.js, on first use or at start when index.html found a lock. Nothing is drawn while <html data-lk>. */
+const isLocked = () => document.documentElement.hasAttribute("data-lk");
+let lkP = null;
+const appLock = () => lkP || (lkP = ["lib/applock.js", "js/applock.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { lkP = null; rej(new Error(src)); }; document.head.appendChild(s); })), Promise.resolve()).then(() => AppLock));
+if (isLocked()) appLock();
+SETTINGS_SECTIONS.push({ id: "lock", title: () => L("lock.title"), html: () => { let h = ""; try { h = AppLock.html(); } catch (e) { appLock().then(A => A.fill()); } return `<div id="lkSet">${h}</div>`; } });
+globalThis.PAL_EXTRA = (globalThis.PAL_EXTRA || []).concat([{ group: "Commands", label: () => L("lock.now"), hint: "Ctrl+Shift+L", run: () => setTimeout(() => appLock().then(A => A.lockNow()), 0) }]);
+document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "KeyL" && !e.defaultPrevented) { e.preventDefault(); appLock().then(A => A.lockNow()); } });
 function render() {
+  if (isLocked()) return;
   if (document.body) {
     const dn = S.settings.density; const b = document.body.classList;
     b.toggle("dens-compact", dn === "compact"); b.toggle("dens-spacious", dn === "spacious"); b.toggle("dens-condensed", dn === "condensed");
@@ -385,6 +394,7 @@ function whereLabel(t) { return t.status === "inbox" ? "Inbox" : t.projectId && 
 
 /* ---------- body ---------- */
 function renderBody() {
+  if (isLocked()) return;
   bodyDeferred = false;
   const vb = $("#viewBody");
   const m = routeMeta(S.search ? "search" : S.route);

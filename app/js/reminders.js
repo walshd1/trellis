@@ -96,7 +96,7 @@ function chime() {
   try { const t0 = AC.currentTime; [[784, 0], [1175, 0.16], [1568, 0.32]].forEach(([f, dt]) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.22, t0 + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.7); o.connect(g); g.connect(AC.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.75); }); } catch (e) {}
 }
 /** taskId: clicking the notification opens the task (switching workspace if needed, js/org-extra.js wraps openDrawer). */
-function sysNotify(title, body, taskId) { try { if (window.Notification && Notification.permission === "granted") { const n = new Notification(title, { body }); if (taskId) n.onclick = () => { try { window.focus(); } catch (e) {} if (S.tasks[taskId]) openDrawer(taskId); }; } } catch (e) {} }
+function sysNotify(title, body, taskId) { if (isLocked()) { title = "Trellis"; body = L("lock.notif"); taskId = null; } try { if (window.Notification && Notification.permission === "granted") { const n = new Notification(title, { body }); if (taskId) n.onclick = () => { try { window.focus(); } catch (e) {} if (S.tasks[taskId]) openDrawer(taskId); }; } } catch (e) {} }
 
 /* ---------- Google Calendar mirroring ---------- */
 const GCAL = "Google Calendar"; let MCP; const calBusy = {}, calAgain = {};
