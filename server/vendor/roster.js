@@ -59,7 +59,7 @@
  *   (red team R4 / R5 prototype lessons); JSON maps in ops (cutoff, wraps) are read through validated own keys only.
  *
  * API: TrellisRoster.create(ch, {genesis?, crypto?}) → roster {add(ops) → {added, rejected, pooled}, addSettled(ops), build(), ops(),
- *        heads(max?), has(id), size, pooled, countOf(kid), checkpointBody(), prune()}; TrellisRoster.snapshotOf(state)
+ *        heads(max?, notKid?), has(id), size, pooled, countOf(kid), checkpointBody(), prune()}; TrellisRoster.snapshotOf(state)
  *      TrellisRoster.build(ch, ops, opts) → state (one shot)
  *      TrellisRoster.signOp({ch, parents, at, by, op}, signer {kid, sign(bytes) → Uint8Array}, crypto?) → op
  *      TrellisRoster.fingerprint(signPub, dhPub?, crypto?) → kid; canon(x); parseOp(textOrObject); depthOk(text, max)
@@ -684,6 +684,7 @@ const TrellisRoster = (() => {
     /** @type {Map<string, number>} */ const count = new Map(); // signer → stored ops
     /** @type {Map<string, string | null>} */ const cpOwner = new Map(); // checkpoint id → where its owner chain ends
     let pinned = opts.genesis || null; /** @type {any} */ let cache = null; /** @type {any} */ let last = null;
+    /** @type {Map<string, any>} */ let batch = new Map(); /** @type {Set<string>} */ const sigOk = new Set(); // the add() in progress; manager ops whose signature checked (R16-02)
     const genesisOp = () => { if (pinned) return ops.get(pinned) || null; const g = [...ops.values()].filter(o => o.op.type === "genesis"); return g.length === 1 ? g[0] : null; };
     /** What one stored op tells about keys and managers (a key made a manager re-reads the ops it signed). */
     function learn(/** @type {any} */ first) {
@@ -750,6 +751,21 @@ const TrellisRoster = (() => {
     /** The key no per-signer limit applies to and whose remove / rotate / checkpoint may use the reserve. */
     const ownerKid = () => { const st = cache || last; if (st && st.kind === "space") { for (const [k, m] of st.members) if (m.status === "active" && m.role === "owner") return k; } const g = genesisOp(); return g ? g.op.admin : null; };
     const ownerType = (/** @type {any} */ op) => op.op.type === "remove" || op.op.type === "rotate" || op.op.type === "checkpoint";
+    /** Red team R16-02: a signer's budget must not split the stored sets (which ops a device holds would depend on the order
+        they came in, and a removal naming the op a device refused would never apply there): an op that a manager's op
+        (stored, or in this add() with a good signature) names as a parent, directly or through ops so named, is taken past
+        the budget (MAX_OPS still bounds the whole). @param {string} id */
+    async function needed(id) {
+      /** @type {Map<string, any>} */ const all = new Map(ops); for (const m of [batch, pool]) for (const [k, o] of m) if (!all.has(k)) all.set(k, o);
+      const want = new Set(), q = [];
+      for (const o of all.values()) {
+        if (o.op.type === "genesis" || !mgr.has(o.by)) continue;
+        if (!ops.has(o.id) && !sigOk.has(o.id)) { const k = keys.get(o.by); if (!k || !(await crypto.verify(k, enc(SIG_PREFIX + o.id), o.sig))) continue; sigOk.add(o.id); }
+        q.push(o);
+      }
+      while (q.length) for (const p of q.pop().parents) if (!want.has(p)) { want.add(p); if (p === id) return true; const po = all.get(p); if (po) q.push(po); }
+      return false;
+    }
     /** Store a verified op unless a limit refuses it → null or the code. */
     async function keep(/** @type {any} */ op) {
       if (op.op.type !== "genesis" && op.op.type !== "checkpoint" && (cache || last) && (cache || last).rootN > 0 && op.parents.every((/** @type {string} */ p) => !ops.has(p))) return "fenced"; // before the checkpoint in use
@@ -757,7 +773,7 @@ const TrellisRoster = (() => {
       if (ops.size >= LIMITS.MAX_OPS) {
         if (!(ownerType(op) && ops.size < LIMITS.MAX_OPS + LIMITS.RESERVE)) return "roster_full";
         await r.build(); if (op.by !== ownerKid()) return "roster_full"; // (the owner as the roster gives it now)
-      } else if (op.op.type !== "genesis" && !isOwner && (count.get(op.by) || 0) >= (mgr.has(op.by) ? LIMITS.MAX_PER_ADMIN : LIMITS.MAX_PER_MEMBER)) return "signer_budget";
+      } else if (op.op.type !== "genesis" && !isOwner && (count.get(op.by) || 0) >= (mgr.has(op.by) ? LIMITS.MAX_PER_ADMIN : LIMITS.MAX_PER_MEMBER) && !(await needed(op.id))) return "signer_budget";
       ops.set(op.id, op); count.set(op.by, (count.get(op.by) || 0) + 1); learn(op); cache = null;
       return null;
     }
@@ -783,10 +799,12 @@ const TrellisRoster = (() => {
           if (await opId(bodyOf(op), crypto) !== op.id) { rejected.push({ id: op.id, code: "bad_id" }); continue; }
           fresh.push(op);
         }
+        batch = new Map(fresh.map(o => [o.id, o])); if (sigOk.size > 4 * LIMITS.MAX_OPS) sigOk.clear();
         const take = async (/** @type {any} */ op) => { const c = await check(op); if (c === "pool") return c; pool.delete(op.id); const k = c || await keep(op); if (k) rejected.push({ id: op.id, code: k }); else added.push(op.id); return k; };
         for (const op of topoOrder(fresh)) if ((await take(op)) === "pool") { pool.set(op.id, op); pooled.push(op.id); while (pool.size > LIMITS.MAX_POOL) pool.delete(/** @type {string} */ (pool.keys().next().value)); }
         // pooled ops whose signer a stored op has let in since
         for (let more = true; more && pool.size;) { more = false; for (const op of topoOrder([...pool.values()])) if (keys.has(op.by) || op.op.type === "checkpoint") { if ((await take(op)) !== "pool") more = true; } }
+        batch = new Map();
         return { added, rejected, pooled: pooled.filter(id => pool.has(id)) };
       },
       /** add(list), then refuse the lot (taken out again, code "diverges") when the roster would no longer settle while it
@@ -802,10 +820,11 @@ const TrellisRoster = (() => {
       /** Pin the genesis this device trusts (from pairing or joining). */
       pin(/** @type {string} */ id) { pinned = id; cache = null; relearn(); },
       /** Parents for the next op (R15-01): the heads among the ops the roster applied (and ops not computed yet), at most
-          max: the owner's and admins' first, then the oldest, so signing folds the rest in step by step. */
-      heads(max = LIMITS.MAX_PARENTS) {
+          max: the owner's and admins' first, then the oldest, so signing folds the rest in step by step; not: a kid whose own
+          ops are left out (R16-02: a removal never rests on its target's ops). @param {number} [max] @param {string} [not] */
+      heads(max = LIMITS.MAX_PARENTS, not) {
         const st = cache || last; const orph = new Set(st ? st.orphans : []);
-        const cand = [...ops.keys()].filter(id => (!st || !(st.rootN && id === st.genesis)) && (!st || st.applied.has(id) || !(st.ignored.has(id) || orph.has(id)))); // (from a checkpoint the genesis is in every op's past)
+        const cand = [...ops.keys()].filter(id => (!st || !(st.rootN && id === st.genesis)) && (!st || st.applied.has(id) || !(st.ignored.has(id) || orph.has(id))) && (!not || ops.get(id).by !== not)); // (from a checkpoint the genesis is in every op's past)
         const named = new Set(); for (const id of cand) for (const p of ops.get(id).parents) named.add(p);
         const rank = (/** @type {string} */ id) => { const m = st && st.members.get(ops.get(id).by); return m && m.status === "active" && (m.role === "owner" || m.role === "admin") ? 0 : 1; };
         const hs = cand.filter(id => !named.has(id)).sort((a, b) => rank(a) - rank(b) || (ops.get(a).at < ops.get(b).at ? -1 : ops.get(a).at > ops.get(b).at ? 1 : a < b ? -1 : 1));

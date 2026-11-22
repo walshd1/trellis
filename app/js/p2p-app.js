@@ -366,8 +366,8 @@ const TrellisP2PApp = (() => {
         const q = Number(own(cs.bseen, n) ? cs.bseen[n] : 0) || 0; const iv = own(cs.bseenIv, n) ? cs.bseenIv[n] : "", sgv = own(cs.bseenSig, n) ? cs.bseenSig[n] : "";
         cutoff[n] = q > 0 && IV_RE.test(String(iv)) && sgv ? { seq: q, iv, h: await TS.sigHash(sgv) } : q; // red team R13-06: a chain point
       }
-      const parents = G.roster.heads();
-      const rm = await R.signOp({ ch: G.ch, parents, at: G.roster.atFor(parents, hlc()), op: { type: "remove", kid, cutoff } }, sg);
+      const parents = G.roster.heads(undefined, kid); // (R16-02: not on the removed device's own ops)
+      const rm =await R.signOp({ ch: G.ch, parents, at: G.roster.atFor(parents, hlc()), op: { type: "remove", kid, cutoff } }, sg);
       const ep = s.epoch + 1; const raw = rand(32); const wraps = {};
       for (const [k, m] of s.members) if (m.status === "active" && k !== kid && m.dhPub) wraps[k] = await ID.wrapFor(m.dhPub, raw, keyAad(G.gid, ep, k));
       const rot = await R.signOp({ ch: G.ch, parents: [rm.id], at: R.atAfter(hlc(), [rm.at]), op: { type: "rotate", epoch: ep, wraps } }, sg);
