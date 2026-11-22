@@ -1443,7 +1443,8 @@ live messages. Attribution among editors is advisory (see below).
   /v1/spaces/:id/roster` → `{genesis, ops, epoch, heads}`; `POST …/roster {ops: [1-16]}` (viewer+; the roster's own
   rules decide): each op signed by the poster's own kid (`403 roster_signer`), verified with vendor/roster.js, and stored
   only if the roster applies it without ignoring an op it applied before (`403 roster_refused`, `409 roster_parents` /
-  `roster_conflict` / `roster_genesis`); the genesis only by the owner. Red team R15-01/03: an op refused when added keeps
+  `roster_conflict` / `roster_genesis`); the genesis only by the owner. Red team R17-03: space.json `keyEpoch` follows the
+  built roster's epoch. Red team R15-01/03: an op refused when added keeps
   its reason (`reason`: `bad_signature` → `403 roster_refused`, `roster_full` → `409 roster_full`, `signer_budget` →
   `429 roster_budget`, `fenced` → `409 roster_conflict`, `wrong_genesis` → `409 roster_genesis`); an op whose signer the
   roster does not hold → `403 roster_refused`; a member posts at most 200 ops a day if admin, 24 otherwise (server clock,
@@ -1452,9 +1453,16 @@ live messages. Attribution among editors is advisory (see below).
   follows it (body limit 1 MB for a checkpoint). Red team R16-08: the daily budget is checked on the cached roster state
   before any signature is verified, the stored roster's instance is kept per space (a POST verifies only its new ops), and
   a member's refused roster POSTs are limited to 20 a minute (`429 roster_rate`). R16-07: a checkpoint is taken (and the
-  roster pruned) only once every active member's device has stated the roster protocol that knows checkpoints (`rv` ≥ 2,
-  an unsigned field next to its HAVE in `POST /v1/delta`, kept as the member's `rv` in space.json): `409
-  roster_old_clients {members}` before; a device shows "update the app" (`flags.update`, `e2eUpdate`) while the served
+  roster pruned) only once every active member's device has stated the roster protocol that knows checkpoints (`rv` ≥ 2
+  in its HAVE in `POST /v1/delta`, kept as the member's `rv` in space.json): `409 roster_old_clients {members, until}`
+  before. Red team R17-01: `rv` is a signed field of the HAVE (lib/peer-proto.js `signHave`, optional); the server takes it
+  only from a HAVE whose signature by the member's own key verifies (vendor/peer-proto.js) and only upward (a lower or
+  unsigned `rv` changes nothing; a device from before R17 that appends `rv` unsigned syncs as before and its HAVE is still
+  read by the others, without it). The gate holds for 14 days from the first checkpoint it refused (space.json `cpAsk`,
+  `until` = cpAsk + 14 days); past it the owner's checkpoint is taken (audit `roster.checkpoint {notice}`), and `cpAsk` is
+  cleared once a checkpoint is taken or the gate is found clear. Trade-off: a device left on a release before R16 for more
+  than that sees the space as its genesis alone once the owner checkpoints (R16-07's harm), but no member can hold the
+  roster's compaction for longer than the notice; a device shows "update the app" (`flags.update`, `e2eUpdate`) while the served
   roster holds an operation of a type it does not know. R16-01: a device keeps what it has seen of the roster (e2e meta
   `rosterSeen {root, n, owner, ap}`: `ap` the applied ops' 16-hex prefixes) and refuses a served roster that leaves out an
   op it saw applied or goes back to an earlier root (`roster_rollback`), or whose new root checkpoint it cannot verify from
@@ -1504,20 +1512,31 @@ live messages. Attribution among editors is advisory (see below).
   48 h on this device (`epochSeen`, `minEpoch`); a signed batch or snapshot under an epoch the roster lacks sets
   `flags.newer`, and the device seals nothing more (`stale_roster`) until its roster reaches it. Red team R14-04: the claim
   is kept with its signer (`flags.newerBy {kid: {epoch, at}}`, capped at the roster's epoch + 1) and `newer` derived from
-  the claims: an owner's or admin's, or two members'; a claim goes when its signer is no longer active, when the roster
+  the claims: an owner's or admin's, or (before R17) two members'; a claim goes when its signer is no longer active, when the roster
   reaches its epoch, or (a member's) when an owner's or admin's later batch shows a roster no newer than this device's; a
   flag without claims (set before R14) is dropped. R15 (info): only a member who may write (editor and up) has a claim
-  counted. Red team R15-06: a batch under an epoch the roster lacks holds its node (`{defer: true}` to js/sync-delta.js: the
+  counted. Red team R17-03: only an owner's or admin's claim sets `newer` (they make rotations; a lying admin is demoted by
+  the owner, and its claim then stops nobody); members' claims, however many, are kept and shown but never stop sealing (so
+  two editors cannot stop every device writing, the owner's included), and a claim counts only within REACH = 2 epochs of
+  the device's roster (a label further on is no claim at all). Trade-off: a device shown an old roster by a server that
+  hides a rotation keeps sealing under the old key until an owner's or admin's batch under the new one reaches it.
+  Red team R15-06: a batch under an epoch the roster lacks holds its node (`{defer: true}` to js/sync-delta.js: the
   node's batches wait, the others go on, the sync ends without error; `codec.held` names the signer, kid and name); once
   the grace period (48 h) has passed since this device first met it (device meta `holds {"kid|epoch": at}`) with no
   roster at that epoch, it stays held (red team R16-10: no position is taken, so a server that withholds a rotation only
-  delays those batches; a member who sealed under a made-up epoch holds only her own node until she is removed); a snapshot
+  delays those batches; a member who sealed under a made-up epoch holds only her own node until she is removed). Red team
+  R17-02: that is for an epoch within REACH of the roster's; a batch under one further on (no rotation this device can
+  expect, e.g. 99) is that member's bad batch: held for the grace period from when this device first met it (its roster may
+  be further behind), then skipped (`epoch_unknown` in `codec.skipped`, position taken, content dropped), so it neither
+  freezes her node for the watermark nor leaves a claim; `holds` entries the roster has reached are dropped. A snapshot
   under such an epoch fails with `needs_key` naming its signer. R13-06: a removed member's batch before its cutoff is taken only when
   the batches after it chain (by `ph`) to the batch the cutoff pins; R14-06: the chain is walked once from the pinned
   batch and remembered; R14-07: when it goes on past the answer, the codec returns `{defer: true}` (js/sync-delta.js passes
   `canDefer` and `final`), the relay is asked past the held batches, and they are offered again with the rest; only when
   the relay has no more is one that does not chain refused (`cutoff_chain`). The server takes only v4 batches whose `kid` is the pusher's own (`403 roster_signer`,
-  `400 e2e_v4`), never a plain delta (`409 encrypted`), and v4 batches nowhere else (`400` in a plain space).
+  `400 e2e_v4`), never a plain delta (`409 encrypted`), and v4 batches nowhere else (`400` in a plain space). Red team
+  R17-03: a batch (and a snapshot, `PUT /v1/data`) sealed under an epoch past space.json `keyEpoch` is refused (`409
+  e2e_epoch {epoch}`): honest devices seal only under keys the roster wrapped to them.
 - **Snapshots.** `{format: "trellis-sync-enc", v: 4, kind: "snap", ch, epoch, iv, data, kid, sig}`: aad = JSON
   `["trellis-sync-enc", 4, "snap", ch, epoch, iv, kid]` (AES-GCM associated data), sig = ECDSA P-256 / SHA-256 over aad ‖
   SHA-256(data), plaintext `"TRELLIS-SNAP4\n" + {kid, ctr, at, vector, ivs?, rh?, re?, partial?, deviceId?} + "\n" + snapshot` (R13-05: `ivs`
