@@ -33,6 +33,8 @@
     "lib/objmodel.js",
     "lib/seq-text.js",
     "lib/applock.js",
-    "lib/fileobj.js"
+    "lib/fileobj.js",
+    "lib/uda.js",
+    "lib/bw-sources.js"
   ]
 }

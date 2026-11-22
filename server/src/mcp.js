@@ -56,7 +56,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        sources: { type: "array", description: "Optional source settings to save before syncing: [{id?, type: 'github'|'gitlab'|'mstodo'|'outlookMail'|'planner'|'gitea'|'redmine'|'jira'|'openproject'|'azdo'|'linear', token?, user? (Jira e-mail), baseUrl?, projectName?, writeBack?}]. Omit to sync what is saved.", items: { type: "object" } },
+        sources: { type: "array", description: "Optional source settings to save before syncing: [{id?, type: 'github'|'gitlab'|'mstodo'|'outlookMail'|'planner'|'gitea'|'redmine'|'jira'|'openproject'|'azdo'|'linear'|'clickup'|'trello'|'deck'|'youtrack'|'bugzilla'|'pagure'|'taiga'|'phabricator'|'todoist'|'kanboard'|'shortcut'|'trac', token?, user? (Jira e-mail; the login for Bugzilla, Pagure, Kanboard, Trac), baseUrl?, projectName?, writeBack?}]. Omit to sync what is saved.", items: { type: "object" } },
         ids: { type: "array", items: { type: "string" }, description: "Only sync these source ids." },
       },
       additionalProperties: false,

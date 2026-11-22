@@ -196,8 +196,10 @@ function createSafeFetch(opts = {}) {
         cur.headers = h;
       }
       if (next.origin !== u.origin) { // credentials never travel to another origin
+        // a body kept by a 307 / 308 may carry a credential (Phabricator's api.token is a form field): not to another site
+        if (cur.body != null && cur.body !== "") throw fetchFailed(null, "the server redirected a request with a body to another site");
         const h = Object.assign({}, cur.headers instanceof Headers ? Object.fromEntries(cur.headers.entries()) : cur.headers);
-        for (const k of Object.keys(h)) if (/^(authorization|cookie|proxy-authorization|private-token|x-api-key|x-redmine-api-key)$/i.test(k)) delete h[k];
+        for (const k of Object.keys(h)) if (/^(authorization|cookie|proxy-authorization|private-token|x-api-key|x-redmine-api-key|x-bugzilla-api-key|shortcut-token)$/i.test(k)) delete h[k];
         cur.headers = h;
       }
       u = next;
