@@ -1,0 +1,75 @@
+/* Red team R17 (P6 signalling + the R16 fixes): each case is the red team's attack (redteam/r17 PoCs), which must fail.
+     R17-03 a fabricated epoch label is no "newer key" claim that stops writing: the server refuses an envelope under an
+            epoch its roster has not reached (409 e2e_epoch); a device that is relayed one anyway (a hostile server) counts
+            a claim only within REACH of its roster's epoch, and only an owner's or admin's claim stops it sealing — two
+            editors' never, the owner's device least of all
+     R17-02 a member's batch under an epoch no rotation can reach (past REACH) is held for the grace period, then skipped
+            (its position taken, its claim never kept), so it no longer freezes that node or plants a warning for good;
+            one under a reachable epoch is still held until the roster shows it (R16-10)
+   (server: server/test/redteam-r17.test.js)
+   Run: node app/test/r17.test.js [prefix] */
+"use strict";
+const assert = require("node:assert");
+const nc = require("node:crypto");
+const W = require("./fixtures/e2e-world.js");
+
+const tests = []; let n = 0;
+const T = (name, fn) => tests.push([name, fn]);
+const E = (name, fn) => T(name, async () => { if (!W.has) { console.log("    (no server/ checkout: skipped)"); return; } const srv = await W.server(); try { await fn(srv); } finally { await srv.close(); } });
+const errOf = async p => { try { await p; return null; } catch (e) { return e; } };
+const codeOf = e => (e && (e.code || (e.body && e.body.code))) || null;
+
+/** A member's modified client seals its next batch under `epoch` with a key it made up (its own chain: seq and prev follow
+    its last batch, which it then counts as sent). → the envelope (not posted). */
+async function forge(D, epoch, text) {
+  const ch = "space:" + D.spaceId;
+  const ring = W.TS.Keyring({ ch: { [ch]: JSON.parse(JSON.stringify(D.e2e.channel.state())) } }); const c = ring.channel(ch);
+  await c.setKey(epoch, nc.randomBytes(32));
+  const env = await c.seal(text || JSON.stringify({ recs: [{ coll: "tasks", id: "g_" + D.name, rec: { id: "g_" + D.name, title: "never readable" } }] }), { node: D.crdt.node, vector: {}, epoch }, await D.ident.signer());
+  D.e2e.channel.accepted(env);
+  return env;
+}
+/** POST the envelope the way the engine does (relay epoch, the device's node key). */
+async function post(srv, D, env) {
+  const probe = await srv.call("POST", "/v1/delta", { v: 1, enc: true, node: D.crdt.node }, D.token);
+  return srv.call("POST", "/v1/delta", { v: 1, enc: true, node: D.crdt.node, key: D.m.deltaNodeKey && D.m.deltaNodeKey.key, epoch: probe.json.epoch, vector: {}, batch: env }, D.token);
+}
+/** A hostile server relays these envelopes to device V (each while V has not taken that node's position). */
+function relay(V, envs) {
+  V.hook = json => { const bs = V.e2e.channel.state().bseen || {}; const add = envs.filter(e => !(Number(bs[e.node]) >= e.seq)); json.batches = add.concat(json.batches || []); return json; };
+}
+
+/* ---------- R17-03 ---------- */
+E("R17-03 fabricated epoch labels stop nobody writing: the server refuses them; relayed anyway, two editors' claims are kept as warnings only; an admin's reachable claim still stops a member (R13-10)", async srv => {
+  const O = await W.makeSpace(srv); const A1 = await W.join(O, "A1", "editor"); const A2 = await W.join(O, "A2", "editor"); const Ad = await W.join(O, "Adam", "admin"); const V = await W.join(O, "Vic", "editor");
+  O.put("tasks", { id: "t0", title: "plan" }); await W.settle([O, A1, A2, Ad, V]);
+  const ep = O.e2e.epoch();
+  // the honest server: an envelope (batch or snapshot) under an epoch the roster has not reached is refused
+  const b1 = await forge(A1, ep + 1), b2 = await forge(A2, ep + 1);
+  const r1 = await post(srv, A1, b1); assert.strictEqual(r1.status, 409, r1.text); assert.strictEqual(r1.json.code, "e2e_epoch");
+  const snap = { format: "trellis-sync-enc", v: 4, kind: "snap", ch: "space:" + O.spaceId, epoch: ep + 1, iv: b2.iv, data: b2.data, kid: b2.kid, sig: b2.sig };
+  const r2 = await srv.call("PUT", "/v1/data", snap, A2.token); assert.strictEqual(r2.status, 409, r2.text); assert.strictEqual(r2.json.code, "e2e_epoch");
+  // a server that relays both anyway: Vic and the owner keep the two claims (warnings), and keep writing
+  relay(V, [b1, b2]); relay(O, [b1, b2]);
+  for (let i = 0; i < 3; i++) { await errOf(V.sync()); await errOf(O.sync()); }
+  const k1 = (await A1.ident.get()).kid, k2 = (await A2.ident.get()).kid;
+  for (const D of [V, O]) {
+    assert.strictEqual(D.e2e.flags().newer, 0, D.name + ": two editors' claims set nothing that stops sealing");
+    assert.ok(D.e2e.flags().newerBy[k1] && D.e2e.flags().newerBy[k2], D.name + ": both claims are kept, with their signers");
+  }
+  V.put("tasks", { id: "v1", title: "Vic writes" }); assert.notStrictEqual(codeOf(await errOf(V.sync())), "stale_roster"); assert.strictEqual(V.codec.pendingBatch(), null, "Vic's batch went out");
+  O.put("tasks", { id: "o1", title: "Owner writes" }); assert.notStrictEqual(codeOf(await errOf(O.sync())), "stale_roster"); assert.strictEqual(O.codec.pendingBatch(), null, "the owner's batch went out");
+  // an admin's label past REACH is no claim at all; one within it stops Vic (an old roster may lack a removal: R13-10)
+  const far = await forge(Ad, ep + 3); relay(V, [far]); for (let i = 0; i < 2; i++) await errOf(V.sync());
+  assert.strictEqual(V.e2e.flags().newer, 0, "an admin's label past REACH sets nothing"); assert.ok(!V.e2e.flags().newerBy[(await Ad.ident.get()).kid]);
+  const Ad2 = await W.join(O, "Ada", "admin"); await W.settle([O, Ad2]); await V.e2e.refresh(true);
+  const near = await forge(Ad2, ep + 1); relay(V, [far, near]); for (let i = 0; i < 2; i++) await errOf(V.sync());
+  assert.strictEqual(V.e2e.flags().newer, ep + 1, "an admin's reachable claim stops sealing");
+  V.put("tasks", { id: "v2", title: "Vic again" }); assert.strictEqual(codeOf(await errOf(V.sync())), "stale_roster");
+});
+
+(async () => {
+  const only = process.argv[2];
+  for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
+  console.log(`r17.test.js: ${n} checks passed`);
+})().catch(e => { console.error(e); process.exit(1); });

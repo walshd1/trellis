@@ -22,7 +22,8 @@
  *     DATA_DIR/<ns>/comments.json (the last 2,000; GET …/comments?since=n); clients apply each only to its signer's own
  *     comments, and only while the roster lets the signer comment;
  *   - what a member's sync request may carry (checkSync): v4 envelopes only, signed by the member's own kid (src/app.js
- *     calls it for PUT /v1/data and POST /v1/delta).
+ *     calls it for PUT /v1/data and POST /v1/delta), sealed under an epoch the roster has (red team R17-03: 409 e2e_epoch
+ *     past space.json keyEpoch, the roster's epoch: a label no rotation made is a member's fabricated "newer key" claim).
  * Plain member management (approve, role, removing another active member, transfer) is refused in an e2e space (409
  * e2e_roster): it goes through signed roster operations, so the roster and space.json never disagree.
  * Red team R15-03: a member posts at most ROSTER_DAY operations a day (by the server's clock, kept in roster.json "rate";
@@ -236,7 +237,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
           record(sp, auth.ns, "transfer", { by: auth.memberId, member: t.id, roster: true });
         }
       }
-      f.genesis = genesis;
+      f.genesis = genesis; sp.keyEpoch = Math.max(Number(sp.keyEpoch) || 1, after.epoch || 1); // (R17-03: checkSync's bound)
       // R15-03: a checkpoint in use replaces the history before it (and what it fenced off)
       if (after.rootN > 0) { await R.prune(); f.ops = R.ops(); } else f.ops = f.ops.concat(ops);
       if (counted) { const keep = {}; for (const k of Object.keys(rate)) if (Array.isArray(rate[k]) && rate[k][0] === day) keep[k] = rate[k]; keep[kid] = [day, cur + counted]; f.rate = keep; }
@@ -298,6 +299,9 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
     return send(res, 200, { seq: c.seq, floor: c.floor, ops, more: ops.length === 500 }, { "Cache-Control": "no-store" });
   }
 
+  /** Red team R17-03: an envelope under an epoch no rotation of the roster made (honest devices seal under keys the roster
+      wrapped to them) is refused, so a member cannot plant a fabricated "newer key" claim on the other devices. */
+  const overEpoch = (sp, epoch) => { if (epoch > (Number(sp.keyEpoch) || 1)) throw new HttpError(409, "sealed under a space key epoch the roster has not reached", { code: "e2e_epoch", epoch: Number(sp.keyEpoch) || 1 }); };
   /** src/app.js, for a member of an e2e space: a sync request carries v4 envelopes signed by this member's own kid only. */
   function checkSync(auth, sp, kind, body) {
     if (!sp || !sp.e2e) {
@@ -310,6 +314,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
       const err = snapShape(body); if (err) throw new HttpError(400, err, { code: "e2e_v4" });
       if (body.ch !== "space:" + sp.id) throw new HttpError(400, "a snapshot sealed for another space", { code: "e2e_v4" });
       if (body.kid !== kid) throw forbidden("seal the snapshot with your own device key", "roster_signer");
+      overEpoch(sp, body.epoch);
       return;
     }
     if (!isObj(body) || body.enc !== true) throw new HttpError(409, "this space is end-to-end encrypted: send sealed v4 batches", { code: "encrypted", encrypted: true });
@@ -317,6 +322,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
       const err = batchShape(body.batch); if (err) throw new HttpError(400, err, { code: "e2e_v4" });
       if (body.batch.ch !== "space:" + sp.id) throw new HttpError(400, "a batch sealed for another space", { code: "e2e_v4" });
       if (body.batch.kid !== kid) throw forbidden("sign the batch with your own device key", "roster_signer");
+      overEpoch(sp, body.batch.epoch);
     }
     // step P5: a signed HAVE statement (the tombstone watermark), relayed opaquely: this member's own, for this space
     if (body.have !== undefined && body.have !== null) {

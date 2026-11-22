@@ -207,25 +207,32 @@ const TrellisSpacesE2E = (() => {
        newer is derived from it: set only by an owner's or admin's claim, or by two members' claims; a claim goes when its
        signer is no longer an active member, when this roster reaches its epoch, or (a member's, not an admin's) when an
        owner's or admin's later batch shows a roster with no newer epoch than this device's. One editor alone never stops
-       anyone writing (its claim is shown, sealing goes on). A flag without newerBy (set before R14) is dropped. */
+       anyone writing (its claim is shown, sealing goes on). A flag without newerBy (set before R14) is dropped.
+       Red team R17-03: newer is set only by an owner's or admin's claim (they rotate; a lying admin is demoted by the owner),
+       never by members' claims however many (two editors no longer stop every device, the owner's included), and a claim
+       counts only within REACH of this roster's epoch. */
     const GRACE = env.graceMs || 48 * 3600000;
+    /* Red team R17-03: the epochs past this roster's that a member's batch may name and still count as a rotation this
+       device has not read yet (REACH); one further is no claim at all. */
+    const REACH = 2;
     const CP_AT = env.checkpointAt || 1000; // R15-03: roster size at which the owner's device checkpoints
     const flags = () => { const f = M("flags", null); return plain(f) ? f : { stale: [], newer: 0 }; };
     const setFlags = patch => MS("flags", Object.assign({ stale: [], newer: 0 }, flags(), patch));
     const ADMIN = { owner: 1, admin: 1 };
     /** The claims still standing against roster s, and the newer epoch they make (0: none that stops sealing). */
     function newerOf(s, claims) {
-      const out = {}; let admin = 0; const members = new Set();
+      const out = {}; let admin = 0;
       for (const kid of Object.keys(plain(claims) ? claims : {})) {
         const c = claims[kid]; const mem = KID_RE.test(kid) ? s.member(kid) : null;
-        if (!plain(c) || !Number.isSafeInteger(c.epoch) || c.epoch <= s.epoch || !mem || mem.status !== "active" || !own(EDIT, mem.role)) continue; // (R15 info: only a member who may write counts, never a viewer or commenter)
+        if (!plain(c) || !Number.isSafeInteger(c.epoch) || c.epoch <= s.epoch || c.epoch > s.epoch + REACH || !mem || mem.status !== "active" || !own(EDIT, mem.role)) continue; // (R15 info: only a member who may write counts, never a viewer or commenter)
         out[kid] = { epoch: Math.min(c.epoch, s.epoch + 1), at: Number(c.at) || 0 };
-        if (own(ADMIN, mem.role)) admin = s.epoch + 1; else members.add(kid);
+        if (own(ADMIN, mem.role)) admin = s.epoch + 1;
       }
-      return { claims: out, newer: admin || (members.size >= 2 ? s.epoch + 1 : 0) };
+      return { claims: out, newer: admin };
     }
     /** A member's signed batch or snapshot under an epoch this roster lacks: its claim (R13-10, R14-04). */
     function claimNewer(s, kid, epoch) {
+      if (epoch > s.epoch + REACH) return; // (R17-03: no rotation this device can expect: not a claim)
       const cl = Object.assign({}, plain(flags().newerBy) ? flags().newerBy : {});
       if (!(own(cl, kid) && plain(cl[kid]) && cl[kid].epoch >= epoch)) cl[kid] = { epoch: Number(epoch), at: now() };
       const n = newerOf(s, cl); setFlags({ newerBy: n.claims, newer: n.newer });

@@ -167,19 +167,21 @@ T("R14-11 a roster written at 089888a (each op stamped with its signer's wall cl
 const W0 = require("./fixtures/e2e-world.js");
 const E = (name, fn) => T(name, async () => { if (!W0.has) { console.log("    (no server/ checkout: skipped)"); return; } const srv = await W0.server(); try { await fn(srv); } finally { await srv.close(); } });
 const errOf = async p => { try { await p; return null; } catch (e) { return e; } };
-/** a member's modified client: its next batch is `env` (a batch it sealed itself, under any epoch, with any key) */
-async function pushBatch(D, epoch) {
-  const ring = W0.TS.Keyring({}); const ch = ring.channel("space:" + D.spaceId); await ch.setKey(epoch, globalThis.crypto.getRandomValues(new Uint8Array(32)));
+/** a member's modified client: its next batch is one it sealed itself, under any epoch, with any key. Red team R17-03: the
+    server refuses an envelope under an epoch its roster has not reached, so a hostile server relays it to the devices `to`. */
+async function pushBatch(D, epoch, to) {
+  const chn = "space:" + D.spaceId;
+  const ring = W0.TS.Keyring({ ch: { [chn]: JSON.parse(JSON.stringify(D.e2e.channel.state())) } }); const ch = ring.channel(chn); await ch.setKey(epoch, globalThis.crypto.getRandomValues(new Uint8Array(32)));
   const evil = await ch.seal(JSON.stringify({ recs: [] }), { node: D.crdt.node, vector: {}, epoch }, await D.ident.signer());
-  const orig = D.e2e.codec; D.e2e.codec = o => { const c = orig(o); c.sealBatch = async () => evil; return c; };
-  D.put("tasks", { id: "x" + epoch + D.name, title: "edit" }); const e = await errOf(D.sync()); D.e2e.codec = orig; if (e) throw e;
+  D.e2e.channel.accepted(evil);
+  for (const V of to) { V.inj = (V.inj || []).concat([evil]); V.hook = json => { const bs = V.e2e.channel.state().bseen || {}; json.batches = V.inj.filter(e => !(Number(bs[e.node]) >= e.seq)).concat(json.batches || []); return json; }; }
 }
 
-E("R14-04 one editor's batch naming a made-up epoch never stops the others writing; an admin's (or two members') does; removing the editor, or a flag set before R14, clears it", async srv => {
+E("R14-04 one editor's batch naming a made-up epoch never stops the others writing; an admin's does (R17-03: members' claims never do); removing the editor, or a flag set before R14, clears it", async srv => {
   const { makeSpace, join, settle } = W0;
   const O = await makeSpace(srv); const Ev = await join(O, "Eve", "editor"); const A = await join(O, "Ann", "editor"); const Ad = await join(O, "Adam", "admin");
   O.put("tasks", { id: "t1", title: "plan" }); await settle([O, Ev, A, Ad]);
-  await pushBatch(Ev, 99);
+  await pushBatch(Ev, O.e2e.epoch() + 1, [O, A]);
   await errOf(O.sync()); await errOf(A.sync());
   assert.strictEqual(O.e2e.flags().newer, 0, "one editor's claim alone sets nothing that stops sealing"); assert.ok(O.e2e.flags().newerBy[(await Ev.ident.get()).kid], "the claim is kept, with its signer");
   O.put("tasks", { id: "t2", title: "owner's new task" }); const e3 = await errOf(O.sync());
@@ -191,8 +193,8 @@ E("R14-04 one editor's batch naming a made-up epoch never stops the others writi
   // a flag left by aeda5e0 (newer: 99, no claims) is dropped on the next read of the roster
   A.em.flags = { stale: [], newer: 99 }; await A.e2e.refresh(true); assert.strictEqual(A.e2e.flags().newer, 0);
   // an admin's batch under an epoch this device lacks does stop it (the R13-10 protection stays)
-  await Ad.e2e.refresh(true); await pushBatch(Ad, O.e2e.epoch() + 5);
-  await errOf(A.sync()); assert.strictEqual(A.e2e.flags().newer, A.e2e.epoch() + 1, "capped at the roster's epoch + 1");
+  await Ad.e2e.refresh(true); await pushBatch(Ad, O.e2e.epoch() + 1, [A]);
+  await errOf(A.sync()); assert.strictEqual(A.e2e.flags().newer, A.e2e.epoch() + 1, "the roster's epoch + 1");
   A.put("tasks", { id: "t3", title: "Ann's" }); const e4 = await errOf(A.sync()); assert.strictEqual(e4 && e4.code, "stale_roster");
 });
 

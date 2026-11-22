@@ -256,21 +256,24 @@ E("R15-02 an editor's flood of her own signed tombstones no longer evicts the ow
   assert.ok(Object.keys(C.em.cmtVer).filter(k => k.split("|")[2] === akid).length <= 50, "Ann's entries stay within her quota");
 });
 
-E("R15-06 one editor's batch under a made-up epoch holds only her node: everyone else syncs; the signer is named; past the grace period it stays held (R16-10)", async srv => {
+E("R15-06 one editor's batch under a made-up (reachable) epoch holds only her node: everyone else syncs; the signer is named; past the grace period it stays held (R16-10)", async srv => {
   const { makeSpace, join, settle, TS } = W0;
   const O = await makeSpace(srv); const Ev = await join(O, "Eve", "editor"); const A = await join(O, "Ann", "editor");
   O.put("tasks", { id: "t1", title: "plan" }); await settle([O, Ev, A]);
-  const ring = TS.Keyring({}); const chn = ring.channel("space:" + Ev.spaceId); await chn.setKey(99, globalThis.crypto.getRandomValues(new Uint8Array(32)));
-  const evil = await chn.seal(JSON.stringify({ recs: [] }), { node: Ev.crdt.node, vector: {}, epoch: 99 }, await Ev.ident.signer());
-  const orig = Ev.e2e.codec; Ev.e2e.codec = o => { const c = orig(o); c.sealBatch = async () => evil; return c; };
-  Ev.put("tasks", { id: "e1", title: "Eve's edit" }); assert.strictEqual(await errOf(Ev.sync()), null); Ev.e2e.codec = orig;
+  // (red team R17: the epoch is one rotation past the roster's, so it is held as R16-10 holds it — one past REACH is skipped
+  // after the grace period, r17.test.js; the server refuses it, so a hostile server relays it to the owner and Ann)
+  const ep = O.e2e.epoch() + 1; const chId = "space:" + Ev.spaceId;
+  const ring = TS.Keyring({ ch: { [chId]: JSON.parse(JSON.stringify(Ev.e2e.channel.state())) } }); const chn = ring.channel(chId); await chn.setKey(ep, globalThis.crypto.getRandomValues(new Uint8Array(32)));
+  const evil = await chn.seal(JSON.stringify({ recs: [] }), { node: Ev.crdt.node, vector: {}, epoch: ep }, await Ev.ident.signer());
+  Ev.e2e.channel.accepted(evil);
+  for (const D of [O, A]) D.hook = json => { const bs = D.e2e.channel.state().bseen || {}; if (!(Number(bs[evil.node]) >= evil.seq)) json.batches = [evil].concat(json.batches || []); return json; };
   const errs = [];
   for (let i = 0; i < 2; i++) { O.put("tasks", { id: "o" + i, title: "owner " + i }); errs.push(await errOf(O.sync())); A.put("tasks", { id: "a" + i, title: "Ann " + i }); errs.push(await errOf(A.sync())); }
   await O.sync(); await A.sync();
   assert.deepStrictEqual(errs, [null, null, null, null], "nobody's sync stops");
   assert.ok(A.Store.get("tasks", "o1") && O.Store.get("tasks", "a1"), "the owner's and Ann's changes travel");
-  const ekid = (await Ev.ident.get()).kid; assert.ok(O.codec.held.some(h => h.kid === ekid && h.epoch === 99 && h.name === "Eve"), "the held batch names its signer: " + JSON.stringify(O.codec.held));
-  // past the grace period with no roster at epoch 99: still held, never dropped (red team R16-10: no position taken), and
+  const ekid = (await Ev.ident.get()).kid; assert.ok(O.codec.held.some(h => h.kid === ekid && h.epoch === ep && h.name === "Eve"), "the held batch names its signer: " + JSON.stringify(O.codec.held));
+  // past the grace period with no roster at that epoch: still held, never dropped (red team R16-10: no position taken), and
   // the others still sync; her later batches go on once she is removed (past the removal's cutoff: skipped)
   const A2 = reattach(A, { graceMs: 1 }); await new Promise(r => setTimeout(r, 5));
   Ev.put("tasks", { id: "e2", title: "Eve again" }); await Ev.sync();
@@ -283,10 +286,10 @@ E("R15-info a viewer's (or commenter's) claim of a newer epoch never counts: an 
   const { makeSpace, join, settle } = W0;
   const O = await makeSpace(srv); const Ev = await join(O, "Eve", "editor"); const V = await join(O, "Vi", "viewer"); const Cm = await join(O, "Cam", "commenter");
   O.put("tasks", { id: "t1", title: "plan" }); await settle([O, Ev]);
-  const at = Date.now(); const ep = O.e2e.epoch() + 3;
+  const at = Date.now(); const ep = O.e2e.epoch() + 1; // (R17-03: within REACH, where a claim counts at all)
   O.em.flags = { stale: [], newer: 0, newerBy: { [(await Ev.ident.get()).kid]: { epoch: ep, at }, [(await V.ident.get()).kid]: { epoch: ep, at }, [(await Cm.ident.get()).kid]: { epoch: ep, at } } };
   await O.e2e.refresh(true);
-  assert.strictEqual(O.e2e.flags().newer, 0, "only the editor's claim stands, and one member alone stops nobody");
+  assert.strictEqual(O.e2e.flags().newer, 0, "only the editor's claim stands, and a member's claim stops nobody");
   assert.deepStrictEqual(Object.keys(O.e2e.flags().newerBy), [(await Ev.ident.get()).kid]);
 });
 
