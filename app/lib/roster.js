@@ -341,7 +341,7 @@ const TrellisRoster = (() => {
           // may have been placed in either order), each node keeping the lower cutoff, and this one revokes too (R14-01)
           if (!t.removedOp || st.isAncestor(t.removedOp, op.id)) return "target";
           t.hist.push({ op: op.id, role: t.role, status: "removed" });
-          const given = new Map(list.filter(([n]) => t.nodes.has(n)));
+          /** @type {Map<string, any>} */ const given = new Map(); for (const [n, v] of list) if (t.nodes.has(n)) given.set(n, v);
           for (const n of t.nodes) {
             const [seq, pt] = given.has(n) ? cutOf(given.get(n)) : [0, null]; const cur = t.cutoff.has(n) ? t.cutoff.get(n) : 0;
             if (seq < cur) { t.cutoff.set(n, seq); if (pt) t.cutoffPt.set(n, pt); else t.cutoffPt.delete(n); }
