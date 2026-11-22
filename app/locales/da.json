@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "Administratornøglen er låst op på denne enhed.",
   "p2p.unlockPh": "Gendannelseskode",
   "p2p.remember": "Husk administratornøglen på denne enhed",
+  "p2p.rememberHelp": "Slået fra som standard: når denne side lukkes, kræver parring eller fjernelse af en enhed gendannelseskoden. Slået til: alle, der kan bruge denne browser, kan parre og fjerne enheder. Gruppens administratornøgle kan aldrig ændres, så opbevar koden sikkert.",
   "p2p.unlock": "Lås op",
   "p2p.stunT": "STUN-server (valgfrit)",
   "p2p.save": "Gem",

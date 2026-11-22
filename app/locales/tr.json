@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "Yönetici anahtarının kilidi bu cihazda açık.",
   "p2p.unlockPh": "Kurtarma kodu",
   "p2p.remember": "Yönetici anahtarını bu cihazda hatırla",
+  "p2p.rememberHelp": "Varsayılan olarak kapalı: bu sayfa kapandıktan sonra bir cihazı eşlemek veya kaldırmak kurtarma kodunu gerektirir. Açık: bu tarayıcıyı kullanabilen herkes cihazları eşleyebilir ve kaldırabilir. Grubun yönetici anahtarı asla değiştirilemez, bu yüzden kodu güvenli bir yerde saklayın.",
   "p2p.unlock": "Kilidi aç",
   "p2p.stunT": "STUN sunucusu (isteğe bağlı)",
   "p2p.save": "Kaydet",

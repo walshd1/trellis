@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "La chiave di amministrazione è sbloccata su questo dispositivo.",
   "p2p.unlockPh": "Codice di recupero",
   "p2p.remember": "Ricorda la chiave di amministrazione su questo dispositivo",
+  "p2p.rememberHelp": "Disattivato per impostazione predefinita: chiusa questa pagina, associare o rimuovere un dispositivo richiede il codice di recupero. Attivato: chiunque possa usare questo browser può associare e rimuovere dispositivi. La chiave di amministrazione del gruppo non può mai essere cambiata, quindi conserva il codice al sicuro.",
   "p2p.unlock": "Sblocca",
   "p2p.stunT": "Server STUN (facoltativo)",
   "p2p.save": "Salva",

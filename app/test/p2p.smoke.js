@@ -88,9 +88,11 @@ async function connect(A, B) {
   await pasteInto(B, "p2p-answer", offer); const answer = await outText(B);
   await pasteInto(A, "p2p-accept", answer);
 }
-async function createGroup(A, ok) {
+async function createGroup(A, ok, remember) {
   await openP2p(A);
-  await A.p.fill('form[data-form="p2p-create"] input[name="name"]', "My devices"); await A.p.click('form[data-form="p2p-create"] button.primary');
+  await A.p.fill('form[data-form="p2p-create"] input[name="name"]', "My devices");
+  if (remember) await A.p.check('form[data-form="p2p-create"] input[name="remember"]'); // (off by default: red team R15-05)
+  await A.p.click('form[data-form="p2p-create"] button.primary');
   await A.p.waitForSelector("[data-p2p-code]", { timeout: 20000 }); const code = (await A.p.textContent("[data-p2p-code]")).trim();
   ok(/^[A-Z2-7]{4}(-[A-Z2-7]{4}){6}$/.test(code), `${A.name} creates a group; the recovery code is shown once (${code.length} characters)`);
   await A.p.click('[data-act="p2p-home"]');
@@ -114,7 +116,7 @@ const T = async (id, fn) => {
     await T("P2P-01", async ({ fsrv, ok, dev }) => {
       const A = await dev("Laptop"), B = await dev("Phone");
       ok(await A.ev(() => typeof TrellisPeerSync === "undefined" && typeof TrellisP2PApp === "undefined" && SYNC_CHANNELS.size === 0), "off by default: nothing of direct sync is loaded at start-up");
-      await createGroup(A, ok);
+      await createGroup(A, ok, true); // (A remembers the admin key: it removes B after a restart below)
       await pair(A, B, ok);
       const kidB = await kidOf(B), nodeB = await nodeOf(B);
       ok(await A.ev(k => TrellisP2PApp.current.roster().build().then(s => s.isActive(k) && s.member(k).role === "device"), kidB), "B is an active device in A's signed roster");

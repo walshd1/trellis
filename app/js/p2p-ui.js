@@ -58,7 +58,7 @@ const TrellisP2PUI = (() => {
     }
     if (!st.group) {
       h += `<p class="muted">${esc(T("noGroup", "This device isn't in a direct-sync group yet."))}</p>${st.lastError ? `<p class="muted" data-p2p-last>${esc(T("lastErr", "The last connection ended: {code}", { code: st.lastError }))}</p>` : ""}
-        <h3>${esc(T("createT", "Create a group"))}</h3><form data-form="p2p-create" class="hstack"><input class="ctl" name="name" maxlength="100" placeholder="${esc(T("namePh", "Group name"))}" aria-label="${esc(T("namePh", "Group name"))}"><button class="btn primary">${esc(T("create", "Create"))}</button></form>
+        <h3>${esc(T("createT", "Create a group"))}</h3><form data-form="p2p-create" class="stack"><div class="hstack"><input class="ctl" name="name" maxlength="100" placeholder="${esc(T("namePh", "Group name"))}" aria-label="${esc(T("namePh", "Group name"))}"><button class="btn primary">${esc(T("create", "Create"))}</button></div><label class="switch"><input type="checkbox" name="remember" data-p2p-remember><span>${esc(T("remember", "Remember the admin key on this device"))}</span></label><p class="muted">${esc(T("rememberHelp", "Off by default: once this page closes, pairing or removing a device needs the recovery code. On: anyone who can use this browser can pair and remove devices. The group's admin key can never be changed, so keep the code safe."))}</p></form>
         <h3>${esc(T("joinT", "Join a group"))}</h3>${pasteForm("p2p-answer", T("pastePh", "Paste the code the other device shows"), T("next", "Continue"))}`;
       return show(h);
     }
@@ -111,7 +111,7 @@ const TrellisP2PUI = (() => {
   ACT["p2p-scan"] = el => { scan(el); };
   ACT["p2p-revoke"] = (el, e, c) => { if (V.confirm !== c.v) { V.confirm = c.v; redraw(); return; } V.confirm = null; busy(() => V.app.revoke(c.v), () => { V.msg = T("revoked", "Removed. The group has a new key."); }); };
   ACT["p2p-leave"] = () => { if (V.confirm !== "leave") { V.confirm = "leave"; redraw(); return; } V.confirm = null; busy(() => V.app.leave()); };
-  ACT["form:p2p-create"] = f => busy(() => V.app.create(f.name.value.trim()), r => { V.view = "code"; V.code = r.code; });
+  ACT["form:p2p-create"] = f => busy(() => V.app.create(f.name.value.trim(), { rememberAdmin: !!(f.remember && f.remember.checked) }), r => { V.view = "code"; V.code = r.code; }); // R15-05: off unless ticked
   ACT["form:p2p-answer"] = f => busy(() => V.app.answer(f.code.value), t => { V.view = "answer"; V.text = t; });
   ACT["form:p2p-accept"] = f => busy(() => V.app.accept(f.code.value), () => { V.view = "home"; V.text = ""; V.msg = T("connecting", "Connecting…"); });
   ACT["form:p2p-unlock"] = f => busy(() => V.app.unlockAdmin(f.code.value, !!(f.remember && f.remember.checked)), () => { V.msg = T("adminOn", "The admin key is unlocked on this device."); });

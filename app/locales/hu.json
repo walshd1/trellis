@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "A rendszergazdai kulcs fel van oldva ezen az eszközön.",
   "p2p.unlockPh": "Helyreállítási kód",
   "p2p.remember": "A rendszergazdai kulcs megjegyzése ezen az eszközön",
+  "p2p.rememberHelp": "Alapértelmezés szerint ki: az oldal bezárása után egy eszköz párosításához vagy eltávolításához a helyreállítási kód kell. Be: bárki, aki használhatja ezt a böngészőt, párosíthat és eltávolíthat eszközöket. A csoport rendszergazdai kulcsa soha nem módosítható, ezért tartsa biztonságban a kódot.",
   "p2p.unlock": "Feloldás",
   "p2p.stunT": "STUN-szerver (nem kötelező)",
   "p2p.save": "Mentés",

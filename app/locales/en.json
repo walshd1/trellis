@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "The admin key is unlocked on this device.",
   "p2p.unlockPh": "Recovery code",
   "p2p.remember": "Remember the admin key on this device",
+  "p2p.rememberHelp": "Off by default: once this page closes, pairing or removing a device needs the recovery code. On: anyone who can use this browser can pair and remove devices. The group's admin key can never be changed, so keep the code safe.",
   "p2p.unlock": "Unlock",
   "p2p.stunT": "STUN server (optional)",
   "p2p.save": "Save",

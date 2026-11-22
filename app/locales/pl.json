@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "Klucz administratora jest odblokowany na tym urządzeniu.",
   "p2p.unlockPh": "Kod odzyskiwania",
   "p2p.remember": "Zapamiętaj klucz administratora na tym urządzeniu",
+  "p2p.rememberHelp": "Domyślnie wyłączone: po zamknięciu tej strony parowanie lub usunięcie urządzenia wymaga kodu odzyskiwania. Włączone: każdy, kto może używać tej przeglądarki, może parować i usuwać urządzenia. Klucza administratora grupy nie da się nigdy zmienić, więc przechowuj kod w bezpiecznym miejscu.",
   "p2p.unlock": "Odblokuj",
   "p2p.stunT": "Serwer STUN (opcjonalnie)",
   "p2p.save": "Zapisz",

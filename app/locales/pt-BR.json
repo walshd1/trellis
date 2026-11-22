@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "A chave de administração está desbloqueada neste dispositivo.",
   "p2p.unlockPh": "Código de recuperação",
   "p2p.remember": "Lembrar a chave de administração neste dispositivo",
+  "p2p.rememberHelp": "Desativado por padrão: depois que esta página fechar, parear ou remover um dispositivo exige o código de recuperação. Ativado: qualquer pessoa que possa usar este navegador pode parear e remover dispositivos. A chave de administração do grupo nunca pode ser trocada, então guarde o código em segurança.",
   "p2p.unlock": "Desbloquear",
   "p2p.stunT": "Servidor STUN (opcional)",
   "p2p.save": "Salvar",

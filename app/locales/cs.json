@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "Klíč správce je na tomto zařízení odemčený.",
   "p2p.unlockPh": "Obnovovací kód",
   "p2p.remember": "Pamatovat si klíč správce na tomto zařízení",
+  "p2p.rememberHelp": "Ve výchozím stavu vypnuto: po zavření této stránky vyžaduje spárování nebo odebrání zařízení kód pro obnovení. Zapnuto: kdokoli, kdo může používat tento prohlížeč, může spárovat a odebírat zařízení. Klíč správce skupiny nelze nikdy změnit, proto kód uchovejte v bezpečí.",
   "p2p.unlock": "Odemknout",
   "p2p.stunT": "Server STUN (volitelné)",
   "p2p.save": "Uložit",

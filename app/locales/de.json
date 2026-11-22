@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "Der Admin-Schlüssel ist auf diesem Gerät entsperrt.",
   "p2p.unlockPh": "Wiederherstellungscode",
   "p2p.remember": "Admin-Schlüssel auf diesem Gerät merken",
+  "p2p.rememberHelp": "Standardmäßig aus: Sobald diese Seite geschlossen ist, braucht das Koppeln oder Entfernen eines Geräts den Wiederherstellungscode. An: Wer diesen Browser benutzen kann, kann Geräte koppeln und entfernen. Der Admin-Schlüssel der Gruppe lässt sich nie ändern, bewahre den Code also sicher auf.",
   "p2p.unlock": "Entsperren",
   "p2p.stunT": "STUN-Server (optional)",
   "p2p.save": "Speichern",

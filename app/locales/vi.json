@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "Khóa quản trị đã được mở trên thiết bị này.",
   "p2p.unlockPh": "Mã khôi phục",
   "p2p.remember": "Ghi nhớ khóa quản trị trên thiết bị này",
+  "p2p.rememberHelp": "Mặc định tắt: sau khi trang này đóng, việc ghép nối hoặc gỡ một thiết bị cần mã khôi phục. Bật: bất kỳ ai dùng được trình duyệt này đều có thể ghép nối và gỡ thiết bị. Khóa quản trị của nhóm không bao giờ đổi được, vì vậy hãy giữ mã ở nơi an toàn.",
   "p2p.unlock": "Mở khóa",
   "p2p.stunT": "Máy chủ STUN (tùy chọn)",
   "p2p.save": "Lưu",

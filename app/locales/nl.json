@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "De beheersleutel is op dit apparaat ontgrendeld.",
   "p2p.unlockPh": "Herstelcode",
   "p2p.remember": "De beheersleutel op dit apparaat onthouden",
+  "p2p.rememberHelp": "Standaard uit: zodra deze pagina sluit, is voor het koppelen of verwijderen van een apparaat de herstelcode nodig. Aan: iedereen die deze browser kan gebruiken, kan apparaten koppelen en verwijderen. De beheersleutel van de groep kan nooit worden gewijzigd, dus bewaar de code veilig.",
   "p2p.unlock": "Ontgrendelen",
   "p2p.stunT": "STUN-server (optioneel)",
   "p2p.save": "Opslaan",

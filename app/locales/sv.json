@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "Administratörsnyckeln är upplåst på den här enheten.",
   "p2p.unlockPh": "Återställningskod",
   "p2p.remember": "Kom ihåg administratörsnyckeln på den här enheten",
+  "p2p.rememberHelp": "Av som standard: när den här sidan stängs krävs återställningskoden för att para ihop eller ta bort en enhet. På: alla som kan använda den här webbläsaren kan para ihop och ta bort enheter. Gruppens administratörsnyckel kan aldrig ändras, så förvara koden säkert.",
   "p2p.unlock": "Lås upp",
   "p2p.stunT": "STUN-server (valfritt)",
   "p2p.save": "Spara",

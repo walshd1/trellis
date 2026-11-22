@@ -7,9 +7,11 @@
  *     roster genesis is signed by the admin key, then add{this device, role "device", its HLC node, K_g wrapped to its ECDH
  *     key}. The admin private key is sealed under a recovery code shown once (128 random bits + an 8-bit check, 28 base32
  *     characters; PBKDF2-SHA256 310,000 iterations → AES-256-GCM, associated data = gid and the admin kid): device meta
- *     p2p.adminWrap, handed to every paired device, useless without the code. "Remember admin on this device" keeps the
- *     admin key non-extractable in IndexedDB ("trellis-identity", record "p2p-admin:<gid>"); otherwise it lives in memory
- *     until the page closes.
+ *     p2p.adminWrap, handed to every paired device, useless without the code. "Remember the admin key on this device"
+ *     (chosen at creation, off by default, red team R15-05; or when the code is typed) keeps the admin key
+ *     non-extractable in IndexedDB ("trellis-identity", record "p2p-admin:<gid>"); otherwise it lives in memory until the
+ *     page closes. The admin key is the roster's genesis key: it can be neither rotated nor removed (no other key removes
+ *     it), so a device that remembers it can pair and remove devices for as long as the group exists.
  *   - Pair (needs the admin key): the admin's device shows a pairing offer (gid, a 128-bit pairing secret, the genesis id,
  *     its own kid, its WebRTC offer); the new device answers; a session in "psk" mode (lib/peer-proto.js) authenticates both
  *     ends by the secret; the joiner sends PAIR {gid, node, name}; the admin's screen shows the joiner's fingerprint and the
@@ -33,6 +35,7 @@
  *   TrellisP2PApp.start() → app; TrellisP2PApp.current → the started app
  *   app: {conf, group(), create(name) → {code}, pairOffer() → text, syncOffer() → text, answer(text) → text, accept(text),
  *     cancel(), ask (the pending confirmation {kind, fp, name} or null), reply(ok), revoke(kid), unlockAdmin(code, remember),
+ *     (create(name, {rememberAdmin}): the admin key is kept on the device only when asked, R15-05)
  *     hasAdmin(), devices(), sessions(), status(), statusLine(), leave(), on(fn) → off, setStun(url), nudge(), test} */
 "use strict";
 const TrellisP2PApp = (() => {
@@ -187,8 +190,9 @@ const TrellisP2PApp = (() => {
     const nudgeSoon = () => { if (nudgeT) return; nudgeT = setTimeout(() => { nudgeT = null; nudgeAll(); }, 600); };
     Store.on("change", cs => { if (!G || !conns.size || Store.from(cs, "remote")) return; nudgeSoon(); });
 
-    /** Create a group with this device in it. → {code} (the recovery code, shown once). */
-    async function create(name) {
+    /** Create a group with this device in it; opts.rememberAdmin keeps the admin key on this device (off by default, red
+        team R15-05: else it lives in memory until the page closes). → {code} (the recovery code, shown once). */
+    async function create(name, opts = {}) {
       if (conf().gid) throw ERR("in_group", T("inGroup", "This device is already in a direct-sync group."));
       const id = await identity(); const gid = b64u(rand(16)); const ch = "p2p:" + gid; const raw = rand(32);
       const kp = await subtle().generateKey(SIGN, true, ["sign", "verify"]);
@@ -204,7 +208,7 @@ const TrellisP2PApp = (() => {
       await db.clear();
       saveConf({ on: true, gid, genesis: gen.id, name: String(name || "").slice(0, 128), adminKid, adminWrap });
       await db.put("roster", gen.id, gen); await db.put("roster", add.id, add);
-      await rememberAdmin(true);
+      await rememberAdmin(!!(opts && opts.rememberAdmin === true));
       await openGroup(); emit();
       return { code: code.text };
     }

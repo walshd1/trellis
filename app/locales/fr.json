@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "La clé d'administration est déverrouillée sur cet appareil.",
   "p2p.unlockPh": "Code de récupération",
   "p2p.remember": "Mémoriser la clé d'administration sur cet appareil",
+  "p2p.rememberHelp": "Désactivé par défaut : une fois cette page fermée, associer ou retirer un appareil demande le code de récupération. Activé : quiconque peut utiliser ce navigateur peut associer et retirer des appareils. La clé d'administration du groupe ne peut jamais être changée, gardez donc le code en lieu sûr.",
   "p2p.unlock": "Déverrouiller",
   "p2p.stunT": "Serveur STUN (facultatif)",
   "p2p.save": "Enregistrer",

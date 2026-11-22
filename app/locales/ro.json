@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "Cheia de administrare este deblocată pe acest dispozitiv.",
   "p2p.unlockPh": "Cod de recuperare",
   "p2p.remember": "Ține minte cheia de administrare pe acest dispozitiv",
+  "p2p.rememberHelp": "Dezactivat implicit: după ce această pagină se închide, asocierea sau eliminarea unui dispozitiv cere codul de recuperare. Activat: oricine poate folosi acest browser poate asocia și elimina dispozitive. Cheia de administrare a grupului nu poate fi schimbată niciodată, așa că păstrează codul în siguranță.",
   "p2p.unlock": "Deblochează",
   "p2p.stunT": "Server STUN (opțional)",
   "p2p.save": "Salvează",

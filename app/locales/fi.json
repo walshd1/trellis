@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "Ylläpitoavain on avattu tällä laitteella.",
   "p2p.unlockPh": "Palautuskoodi",
   "p2p.remember": "Muista ylläpitoavain tällä laitteella",
+  "p2p.rememberHelp": "Oletuksena pois: kun tämä sivu suljetaan, laitteen parittaminen tai poistaminen vaatii palautuskoodin. Päällä: kuka tahansa, joka voi käyttää tätä selainta, voi parittaa ja poistaa laitteita. Ryhmän ylläpitoavainta ei voi koskaan vaihtaa, joten säilytä koodi turvassa.",
   "p2p.unlock": "Avaa",
   "p2p.stunT": "STUN-palvelin (valinnainen)",
   "p2p.save": "Tallenna",

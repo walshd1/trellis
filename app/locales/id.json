@@ -7800,6 +7800,7 @@
   "p2p.adminOn": "Kunci admin sudah dibuka di perangkat ini.",
   "p2p.unlockPh": "Kode pemulihan",
   "p2p.remember": "Ingat kunci admin di perangkat ini",
+  "p2p.rememberHelp": "Mati secara bawaan: setelah halaman ini ditutup, memasangkan atau menghapus perangkat memerlukan kode pemulihan. Hidup: siapa pun yang dapat memakai browser ini dapat memasangkan dan menghapus perangkat. Kunci admin grup tidak pernah dapat diubah, jadi simpan kode dengan aman.",
   "p2p.unlock": "Buka",
   "p2p.stunT": "Server STUN (opsional)",
   "p2p.save": "Simpan",
