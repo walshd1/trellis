@@ -31,6 +31,8 @@
     "lib/edgeless-model.js",
     "lib/edgeless-geom.js",
     "lib/objmodel.js",
-    "lib/seq-text.js"
+    "lib/seq-text.js",
+    "lib/applock.js",
+    "lib/fileobj.js"
   ]
 }
