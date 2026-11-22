@@ -16,7 +16,8 @@
  *     add      {kid, signPub, dhPub?, role, nodes?: [node], name?, wrap?}   wrap: the current epoch's key wrapped to kid
  *     role     {kid, role}
  *     nodes    {kid, add: [node]}
- *     remove   {kid, cutoff: {node: seq}}   the removed key's batches past cutoff[node] (0 when unnamed) are refused
+ *     remove   {kid, cutoff: {node: seq | {seq, iv, h?}}}   the removed key's batches past cutoff[node] (0 when unnamed) are refused;
+ *              a chain point {seq, iv, h} (R13-06) also pins the batch at seq (its IV and SHA-256 of its signature)
  *     rotate   {epoch: current + 1, wraps: {kid: wrapped}}
  *     transfer {to: kid}                     space rosters only: the owner hands over, and becomes an admin
  *   Keys are self-certifying: a genesis or add op is well formed only if kid = fingerprint(signPub, dhPub), so the key of a
@@ -27,6 +28,10 @@
  * (owner > admin > other active member > anyone else), then the smaller HLC, then the smaller id. An op is applied only
  * if its signer is active and holds the role it needs at that position; otherwise it is kept but ignored (reason in
  * state.ignored), so every device computes the same roster. Ops whose parents are missing wait (state.orphans).
+ * Red team R13-01: an op whose HLC is not later than every parent's is ignored ("at": nobody back-dates behind the ops it
+ * names; signers use atFor / atAfter); a removal wins over its target's concurrent ops (every op of the removed key that
+ * the removal does not descend from is ignored, "revoked"), a demotion or a transfer over the demoted key's concurrent
+ * management ops, computed to a fixed point; a rotation's wraps count only for members whose add it descends from.
  *
  * Roles. kind "p2p" (one user's devices): admin, device; admins add, re-role and remove devices and admins, and rotate.
  *   kind "space" (E2E shared spaces): owner > admin > editor, commenter, viewer; the owner manages everyone and transfers;
@@ -58,6 +63,7 @@ const TrellisRoster = (() => {
   const CH_RE = /^(p2p|space):[A-Za-z0-9_-]{1,64}$/;
   const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
   const WRAP_RE = /^[A-Za-z0-9_.-]+$/;
+  const IV_RE = /^[A-Za-z0-9+/]{16}$/, H_RE = /^[A-Za-z0-9+/]{43}=?$/;
   const ROLES = { p2p: ["admin", "device"], space: ["owner", "admin", "editor", "commenter", "viewer"] };
   const TYPES = ["genesis", "add", "role", "nodes", "remove", "rotate", "transfer"];
   const SIG_PREFIX = "trellis-roster-v1\n";
@@ -136,6 +142,9 @@ const TrellisRoster = (() => {
     const out = []; for (const k of ks) { if (!keyRe.test(k) || !ok(o[k])) return null; out.push([k, o[k]]); }
     return out;
   }
+  /** A cutoff value: a seq (the first format), or a chain point {seq, iv, h?} (red team R13-06: the removed key's batch at
+      seq must have exactly that IV and, with h, the SHA-256 of its signature, base64). @param {any} v */
+  const cutVal = v => (Number.isSafeInteger(v) && v >= 0) || (!!v && typeof v === "object" && !Array.isArray(v) && onlyKeys(v, ["seq", "iv", "h"]) && Number.isSafeInteger(v.seq) && v.seq >= 0 && typeof v.iv === "string" && IV_RE.test(v.iv) && (v.h === undefined || (typeof v.h === "string" && H_RE.test(v.h))));
   /** The op's inner body is well formed. @param {any} o */
   function validInner(o) {
     if (!o || typeof o !== "object" || Array.isArray(o) || !TYPES.includes(o.type)) return false;
@@ -144,7 +153,7 @@ const TrellisRoster = (() => {
       case "add": return onlyKeys(o, ["type", "kid", "signPub", "dhPub", "role", "nodes", "name", "wrap"]) && KID_RE.test(String(o.kid)) && pub(o.signPub) && (o.dhPub === undefined || pub(o.dhPub)) && anyRole(o.role) && (o.nodes === undefined || nodeList(o.nodes, false)) && (o.name === undefined || str(o.name, LIMITS.MAX_NAME)) && (o.wrap === undefined || (str(o.wrap, LIMITS.MAX_WRAP) && WRAP_RE.test(o.wrap)));
       case "role": return onlyKeys(o, ["type", "kid", "role"]) && KID_RE.test(String(o.kid)) && anyRole(o.role);
       case "nodes": return onlyKeys(o, ["type", "kid", "add"]) && KID_RE.test(String(o.kid)) && nodeList(o.add, true);
-      case "remove": return onlyKeys(o, ["type", "kid", "cutoff"]) && KID_RE.test(String(o.kid)) && !!entries(o.cutoff, NODE_RE, v => Number.isSafeInteger(v) && v >= 0, LIMITS.MAX_NODES);
+      case "remove": return onlyKeys(o, ["type", "kid", "cutoff"]) && KID_RE.test(String(o.kid)) && !!entries(o.cutoff, NODE_RE, cutVal, LIMITS.MAX_NODES);
       case "rotate": return onlyKeys(o, ["type", "epoch", "wraps"]) && Number.isSafeInteger(o.epoch) && o.epoch >= 2 && !!entries(o.wraps, KID_RE, v => str(v, LIMITS.MAX_WRAP) && WRAP_RE.test(v), LIMITS.MAX_MEMBERS);
       case "transfer": return onlyKeys(o, ["type", "to"]) && KID_RE.test(String(o.to));
     }
@@ -192,8 +201,22 @@ const TrellisRoster = (() => {
     return parseOp(op);
   }
 
+  /** An HLC later than every one of parentAts (an op must be, red team R13-01): `at` itself when it already is, else the
+      latest parent's time and counter plus one, with at's node. @param {string} at @param {string[]} parentAts */
+  function atAfter(at, parentAts) {
+    let max = ""; for (const a of parentAts) if (typeof a === "string" && a > max) max = a;
+    if (!max || at > max) return at;
+    let ms = parseInt(max.slice(0, 9), 36), c = parseInt(max.slice(9, 13), 36) + 1;
+    if (c > 1679615) { ms++; c = 0; }
+    return ms.toString(36).padStart(9, "0").slice(-9) + c.toString(36).padStart(4, "0") + at.slice(13);
+  }
+
   /* ---------- the roster as computed from a set of verified ops ---------- */
   const RANK = { owner: 0, admin: 1 };
+  /** Management power of a role: a role op that lowers it, or a transfer (the old owner), is a demotion (red team R13-01). */
+  const power = (/** @type {string} */ kind, /** @type {string} */ role) => (kind === "p2p" ? (role === "admin" ? 1 : 0) : role === "owner" ? 2 : role === "admin" ? 1 : 0);
+  /** Ops that need management rights or touch another key: ignored when concurrent with their signer's demotion. @param {any} op */
+  const manageOp = op => { const o = op.op; return o.type === "add" || o.type === "role" || o.type === "rotate" || o.type === "transfer" || ((o.type === "remove" || o.type === "nodes") && o.kid !== op.by); };
   /** @param {string} ch @param {any} gen */
   function emptyState(ch, gen) {
     /** @type {Map<string, any>} */ const members = new Map();
@@ -203,6 +226,9 @@ const TrellisRoster = (() => {
       ch, genesis: gen ? gen.id : null, kind: gen ? gen.op.kind : null, name: gen ? gen.op.name : "", epoch: 1,
       members, nodes, wraps,
       /** @type {string[]} */ order: [], /** @type {Set<string>} */ applied: new Set(), /** @type {Map<string, string>} */ ignored: new Map(), /** @type {string[]} */ orphans: [],
+      /** removals and demotions applied: {kid, op, all} (R13-01) */ revoke: /** @type {any[]} */ ([]),
+      /** Is op `a` an ancestor of (or equal to) op `b`? (set by linearise) @type {(a: string, b: string) => boolean} */ isAncestor: (a, b) => a === b,
+      /** The epoch each rotation started at: epoch → the rotate op's id (epoch 1: the genesis). @type {Map<number, string>} */ epochOps: new Map(),
       /** @param {string} kid */ member: kid => (members.has(kid) ? publicMember(members.get(kid)) : null),
       /** @param {string} kid */ role: kid => { const m = members.get(kid); return m && m.status === "active" ? m.role : null; },
       /** @param {string} kid */ isActive: kid => { const m = members.get(kid); return !!m && m.status === "active"; },
@@ -210,6 +236,8 @@ const TrellisRoster = (() => {
       /** The highest seq accepted from node: null while its key is active (no limit), the removal's cutoff (0 when the
           removal named none) once it was removed, 0 for a node nobody owns. @param {string} node */
       cutoffFor: node => { const k = nodes.get(node); if (!k) return 0; const m = members.get(k); if (!m || m.status === "active") return null; return m.cutoff.has(node) ? m.cutoff.get(node) : 0; },
+      /** The removal's chain point for node ({seq, iv, h?}, R13-06), or null (active, or a seq-only cutoff). @param {string} node */
+      cutoffPoint: node => { const k = nodes.get(node); const m = k ? members.get(k) : null; return m && m.status !== "active" && m.cutoffPt.has(node) ? Object.assign({}, m.cutoffPt.get(node)) : null; },
       /** @param {string} kid @param {number} [epoch] */ wrapFor: (kid, epoch) => { const w = wraps.get(epoch || st.epoch); return (w && w.get(kid)) || null; },
       /** Canonical text of the computed roster (equal on every device holding the same ops). */
       digest: () => canon({ ch, genesis: st.genesis, kind: st.kind, name: st.name, epoch: st.epoch, order: st.order, ignored: [...st.ignored].sort(), orphans: st.orphans,
@@ -220,7 +248,7 @@ const TrellisRoster = (() => {
   }
   /** @param {any} m */
   function publicMember(m) {
-    return { kid: m.kid, signPub: m.signPub, dhPub: m.dhPub || null, role: m.role, name: m.name || "", nodes: [...m.nodes], status: m.status, addedBy: m.addedBy, addedAt: m.addedAt, removedAt: m.removedAt || null,
+    return { kid: m.kid, signPub: m.signPub, dhPub: m.dhPub || null, role: m.role, name: m.name || "", nodes: [...m.nodes], status: m.status, addedBy: m.addedBy, addedAt: m.addedAt, addOp: m.addOp || null, removedAt: m.removedAt || null,
       cutoff: m.status === "removed" ? Object.fromEntries([...m.nodes].map(n => [n, m.cutoff.has(n) ? m.cutoff.get(n) : 0])) : null };
   }
   /** Can `by` manage `target` (add / re-role / remove) in this roster? */
@@ -237,6 +265,7 @@ const TrellisRoster = (() => {
     for (const n of list) { st.nodes.set(n, m.kid); m.nodes.add(n); }
     return null;
   }
+  const newMember = (/** @type {any} */ f) => Object.assign({ name: "", nodes: new Set(), status: "active", cutoff: new Map(), cutoffPt: new Map() }, f);
   /** Apply one op at its place in the order → null when applied, else the reason it is ignored. */
   function apply(/** @type {any} */ st, /** @type {any} */ op) {
     const o = op.op, kind = st.kind, roles = ROLES[kind];
@@ -249,7 +278,7 @@ const TrellisRoster = (() => {
         if (!manages(kind, signer.role, o.role)) return "permission";
         if (st.members.has(o.kid)) return "target"; // active already, or removed for good
         if (st.members.size >= LIMITS.MAX_MEMBERS) return "members";
-        const m = { kid: o.kid, signPub: o.signPub, dhPub: o.dhPub || null, role: o.role, name: o.name || "", nodes: new Set(), status: "active", addedBy: op.by, addedAt: op.at, cutoff: new Map() };
+        const m = newMember({ kid: o.kid, signPub: o.signPub, dhPub: o.dhPub || null, role: o.role, name: o.name || "", addedBy: op.by, addedAt: op.at, addOp: op.id });
         if (o.nodes) { for (const n of o.nodes) if (st.nodes.has(n)) return "node_taken"; }
         st.members.set(o.kid, m); if (o.nodes) claim(st, m, o.nodes);
         if (o.wrap) { if (!st.wraps.has(st.epoch)) st.wraps.set(st.epoch, new Map()); st.wraps.get(st.epoch).set(o.kid, o.wrap); }
@@ -260,6 +289,7 @@ const TrellisRoster = (() => {
         if (!t || t.status !== "active") return "target";
         if (!roles.includes(o.role) || o.role === "owner") return "role";
         if (!manages(kind, signer.role, t.role) || !manages(kind, signer.role, o.role)) return "permission";
+        if (power(kind, o.role) < power(kind, t.role)) st.revoke.push({ kid: t.kid, op: op.id, all: false });
         t.role = o.role; return null;
       }
       case "nodes": {
@@ -274,21 +304,27 @@ const TrellisRoster = (() => {
         if (t.role === "owner") return "permission";
         if (o.kid !== op.by && !manages(kind, signer.role, t.role)) return "permission";
         t.status = "removed"; t.removedAt = op.at; t.removedBy = op.by;
-        for (const [n, s] of entries(o.cutoff, NODE_RE, () => true, LIMITS.MAX_NODES) || []) if (t.nodes.has(n)) t.cutoff.set(n, s);
+        for (const [n, s] of entries(o.cutoff, NODE_RE, () => true, LIMITS.MAX_NODES) || []) {
+          if (!t.nodes.has(n)) continue;
+          if (typeof s === "number") t.cutoff.set(n, s);
+          else { t.cutoff.set(n, s.seq); t.cutoffPt.set(n, s.h ? { seq: s.seq, iv: s.iv, h: s.h } : { seq: s.seq, iv: s.iv }); }
+        }
+        st.revoke.push({ kid: t.kid, op: op.id, all: true });
         return null;
       }
       case "rotate": {
         if (kind === "p2p" ? signer.role !== "admin" : signer.role !== "owner" && signer.role !== "admin") return "permission";
         if (o.epoch !== st.epoch + 1) return "epoch";
         /** @type {Map<string, string>} */ const w = new Map();
-        for (const [k, v] of entries(o.wraps, KID_RE, () => true, LIMITS.MAX_MEMBERS) || []) { const t = st.members.get(k); if (t && t.status === "active") w.set(k, v); }
-        st.epoch = o.epoch; st.wraps.set(o.epoch, w); return null;
+        // R13-01: a wrap goes only to a member whose add the rotation descends from (never one let in concurrently)
+        for (const [k, v] of entries(o.wraps, KID_RE, () => true, LIMITS.MAX_MEMBERS) || []) { const t = st.members.get(k); if (t && t.status === "active" && st.isAncestor(t.addOp, op.id)) w.set(k, v); }
+        st.epoch = o.epoch; st.wraps.set(o.epoch, w); st.epochOps.set(o.epoch, op.id); return null;
       }
       case "transfer": {
         if (kind !== "space" || signer.role !== "owner") return "permission";
         const t = st.members.get(o.to);
         if (!t || t.status !== "active" || o.to === op.by) return "target";
-        t.role = "owner"; signer.role = "admin"; return null;
+        t.role = "owner"; signer.role = "admin"; st.revoke.push({ kid: op.by, op: op.id, all: false }); return null;
       }
     }
     return "bad_op";
@@ -296,12 +332,42 @@ const TrellisRoster = (() => {
   /** Linearise verified ops from the genesis and compute the roster. @param {string} ch @param {Map<string, any>} ops id → op (verified) @param {string | null} genesisId */
   function linearise(ch, ops, genesisId) {
     const gen = genesisId ? ops.get(genesisId) : null;
-    const st = emptyState(ch, gen && gen.op.type === "genesis" ? gen : null);
-    if (!st.genesis) { st.orphans = [...ops.keys()].sort(); return st; }
+    if (!gen || gen.op.type !== "genesis") { const st = emptyState(ch, null); st.orphans = [...ops.keys()].sort(); return st; }
+    // ancestors of an op (itself included), over the ops held, memoised per build
+    /** @type {Map<string, Set<string>>} */ const ancMemo = new Map();
+    const anc = (/** @type {string} */ id) => {
+      let a = ancMemo.get(id); if (a) return a;
+      a = new Set(); const stack = [id];
+      while (stack.length) { const x = /** @type {string} */ (stack.pop()); if (a.has(x)) continue; a.add(x); const op = ops.get(x); if (op) for (const p of op.parents) if (!a.has(p)) stack.push(p); }
+      ancMemo.set(id, a); return a;
+    };
+    /* Red team R13-01. An op is valid only if its HLC is later than every parent's (no back-dating behind the ops it
+       names), and a removal or demotion wins over its target's concurrent ops: every op by a removed key that its removal
+       does not descend from (for a demotion or a transfer: every management op of the demoted key) is ignored, "revoked".
+       Ignoring ops changes the roster, so this runs to a fixed point; the revoked set only grows, so it ends within as
+       many runs as there are ops, and it is computed from the op set alone (the same on every device). */
+    /** @type {Set<string>} */ let revoked = new Set();
+    for (let round = 0; ; round++) {
+      const st = run(ch, ops, gen, revoked, anc);
+      const next = new Set(revoked);
+      for (const rv of st.revoke) {
+        const A = anc(rv.op);
+        for (const id of st.applied) { const op = ops.get(id); if (op && op.by === rv.kid && !A.has(id) && (rv.all || manageOp(op))) next.add(id); }
+      }
+      if (next.size === revoked.size || round > LIMITS.MAX_OPS) return st;
+      revoked = next;
+    }
+  }
+  /** One linearisation with a set of revoked ops (placed, never applied). */
+  function run(/** @type {string} */ ch, /** @type {Map<string, any>} */ ops, /** @type {any} */ gen, /** @type {Set<string>} */ revoked, /** @type {(id: string) => Set<string>} */ anc) {
+    const genesisId = gen.id;
+    const st = emptyState(ch, gen);
+    st.isAncestor = (a, b) => !!a && anc(b).has(a);
     const g = gen.op;
-    st.members.set(g.admin, { kid: g.admin, signPub: g.signPub, dhPub: g.dhPub || null, role: g.kind === "space" ? "owner" : "admin", name: "", nodes: new Set(), status: "active", addedBy: g.admin, addedAt: gen.at, cutoff: new Map() });
+    st.members.set(g.admin, newMember({ kid: g.admin, signPub: g.signPub, dhPub: g.dhPub || null, role: g.kind === "space" ? "owner" : "admin", addedBy: g.admin, addedAt: gen.at, addOp: genesisId }));
     if (g.nodes) claim(st, st.members.get(g.admin), g.nodes);
     if (g.wrap) st.wraps.set(1, new Map([[g.admin, g.wrap]]));
+    st.epochOps.set(1, genesisId);
     // children and in-degrees over the ops reachable from the genesis
     /** @type {Map<string, string[]>} */ const kids = new Map(); /** @type {Map<string, number>} */ const need = new Map();
     for (const [id, op] of ops) {
@@ -323,6 +389,8 @@ const TrellisRoster = (() => {
       ready[bi] = ready[ready.length - 1]; ready.pop();
       st.order.push(b.id);
       if (st.order.length > LIMITS.MAX_OPS) st.ignored.set(b.id, "limit");
+      else if (!b.parents.every((/** @type {string} */ p) => b.at > ops.get(p).at)) st.ignored.set(b.id, "at"); // R13-01: not later than a parent
+      else if (revoked.has(b.id)) st.ignored.set(b.id, "revoked");
       else { const why = apply(st, b); if (why) st.ignored.set(b.id, why); else st.applied.add(b.id); }
       placed(b.id);
     }
@@ -371,6 +439,8 @@ const TrellisRoster = (() => {
       pin(/** @type {string} */ id) { pinned = id; cache = null; },
       /** Ids of stored ops no other stored op names as a parent (the parents of the next op). */
       heads() { const named = new Set(); for (const op of ops.values()) for (const p of op.parents) named.add(p); return [...ops.keys()].filter(id => !named.has(id)).sort(); },
+      /** An HLC for a new op on these parents: at, or later than every parent's (R13-01). */
+      atFor: (/** @type {string[]} */ parents, /** @type {string} */ at) => atAfter(at, parents.map(p => (ops.has(p) ? ops.get(p).at : ""))),
       /** The roster these ops give (cached until the next add). */
       async build() {
         if (cache) return cache;
@@ -392,6 +462,6 @@ const TrellisRoster = (() => {
   /** One-shot: the roster a set of ops gives. @param {string} ch @param {any[]} list @param {{genesis?: string, crypto?: any}} [opts] */
   async function build(ch, list, opts) { const r = create(ch, opts); await r.add(list); return r.build(); }
 
-  return { V, LIMITS, KID_RE, NODE_RE, CH_RE, ROLES, TYPES, SIG_PREFIX, canon, depthOk, parseOp, opId, signOp, fingerprint, base32, create, build, WEBCRYPTO };
+  return { V, LIMITS, KID_RE, NODE_RE, CH_RE, ROLES, TYPES, SIG_PREFIX, canon, depthOk, parseOp, opId, signOp, fingerprint, base32, create, build, atAfter, WEBCRYPTO };
 })();
 if (typeof module === "object" && module) module.exports = TrellisRoster;

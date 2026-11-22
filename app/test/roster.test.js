@@ -111,11 +111,14 @@ test("RO-04 signer precedence: concurrent ops order owner > admin > others befor
   const a = await sign(own, { ch, parents: [g.id], at: hlc(1), op: addOp(adm, "admin") });
   const b = await sign(own, { ch, parents: [a.id], at: hlc(2), op: addOp(ed, "editor", { nodes: ["e1"] }) });
   // concurrent, both on b: the admin removes the editor (backdated far into the past), the owner demotes the admin
-  const rmEd = await sign(adm, { ch, parents: [b.id], at: H.encode(1000, 0, "zz"), op: { type: "remove", kid: ed.kid, cutoff: { e1: 1 } } });
+  const rmEd = await sign(adm, { ch, parents: [b.id], at: hlc(3, "zz"), op: { type: "remove", kid: ed.kid, cutoff: { e1: 1 } } });
   const demote = await sign(own, { ch, parents: [b.id], at: hlc(50), op: { type: "role", kid: adm.kid, role: "viewer" } });
   const st = await R.build(ch, [rmEd, demote, b, a, g], { crypto: CRYPTO });
   assert.ok(st.order.indexOf(demote.id) < st.order.indexOf(rmEd.id));
   assert.strictEqual(st.ignored.get(rmEd.id), "permission"); assert.strictEqual(st.isActive(ed.kid), true);
+  // back-dated behind its own parent (red team R13-01): not valid at all
+  const back = await sign(adm, { ch, parents: [b.id], at: H.encode(1000, 0, "zz"), op: { type: "remove", kid: ed.kid, cutoff: { e1: 1 } } });
+  assert.strictEqual((await R.build(ch, [back, b, a, g], { crypto: CRYPTO })).ignored.get(back.id), "at");
   // two admins remove each other concurrently (P2P): same precedence → the earlier HLC wins, the other is ignored
   const [p, q, r] = POOL.slice(3); const c2 = "p2p:mutual";
   const g2 = await sign(p, { ch: c2, at: hlc(0), op: { type: "genesis", admin: p.kid, signPub: p.signPub, dhPub: p.dhPub, name: "", kind: "p2p" } });
@@ -287,8 +290,8 @@ test("RO-11 every permutation of a set of concurrent ops (5! orders) linearises 
 });
 
 /* ---------- RO-12: seeded property test ---------- */
-async function world(seed) {
-  const r = rng(seed); const int = (a, b) => a + Math.floor(r() * (b - a + 1)); const pick = a => a[Math.floor(r() * a.length)];
+async function world(seed, o = {}) {
+  const r = rng(seed + (o.salt || 0)); const int = (a, b) => a + Math.floor(r() * (b - a + 1)); const pick = a => a[Math.floor(r() * a.length)];
   const kind = seed % 2 ? "space" : "p2p"; const ch = (kind === "space" ? "space:" : "p2p:") + "w" + seed;
   const keys = shuffle(POOL, r).slice(0, 7); const founder = keys[0];
   const genesis = await sign(founder, { ch, at: hlc(0, "g"), op: { type: "genesis", admin: founder.kid, signPub: founder.signPub, dhPub: founder.dhPub, name: "w" + seed, kind, nodes: ["g0"] } });
@@ -301,7 +304,7 @@ async function world(seed) {
     if (r() < 0.3) { // gossip: a random part of another replica's ops (maybe without their parents)
       const from = pick(replicas); const ops = from.r.ops().filter(() => r() < 0.6); await rep.r.add(shuffle(ops, r)); continue;
     }
-    const st = await rep.r.build(); const signer = r() < 0.85 ? pick(keys.filter(k => st.isActive(k.kid)).concat(keys.slice(0, 1))) : pick(keys);
+    const st = await rep.r.build(); const signer = r() < (o.removals ? 0.6 : 0.85) ? pick(keys.filter(k => st.isActive(k.kid)).concat(keys.slice(0, 1))) : pick(keys);
     const target = pick(keys); const known = st.members.has(target.kid);
     const at = H.encode(T0 + T + rep.skew, int(0, 3), "r" + replicas.indexOf(rep));
     let op;
@@ -309,11 +312,16 @@ async function world(seed) {
     if (!known || ch0 < 0.25) op = addOp(target, pick(roles), r() < 0.7 ? { nodes: [`n${nodeN++}`, ...(r() < 0.3 ? ["g0"] : [])] } : {});
     else if (ch0 < 0.45) op = { type: "role", kid: target.kid, role: pick(roles) };
     else if (ch0 < 0.6) op = { type: "nodes", kid: target.kid, add: [`n${nodeN++}`, ...(r() < 0.2 ? [`n${int(0, nodeN)}`] : [])].filter((v, i, a) => a.indexOf(v) === i) };
-    else if (ch0 < 0.75) op = { type: "remove", kid: target.kid, cutoff: Object.fromEntries((st.member(target.kid) || { nodes: [] }).nodes.map(n => [n, int(0, 20)])) };
+    else if (ch0 < (o.removals ? 0.85 : 0.75)) op = { type: "remove", kid: target.kid, cutoff: Object.fromEntries((st.member(target.kid) || { nodes: [] }).nodes.map(n => [n, int(0, 20)])) };
     else if (ch0 < 0.9) op = { type: "rotate", epoch: st.epoch + (r() < 0.85 ? 1 : 2), wraps: Object.fromEntries(keys.filter(() => r() < 0.5).map(k => [k.kid, "w1.e" + st.epoch + ".x.y"])) };
     else op = { type: "transfer", to: target.kid };
-    let o; try { o = await sign(signer, { ch, parents: rep.r.heads(), at, op }); } catch (e) { continue; }
-    all.set(o.id, o); await rep.r.add([o]);
+    let parents = rep.r.heads(), at2 = at;
+    // R13-01 histories: devices stamp ops past their parents (an HLC) most of the time; a removed or demoted key signs on
+    // old parents (its own add or one of its ops), back-dated or not, and its op is gossiped around
+    if (o.removals && !st.isActive(signer.kid) && st.members.has(signer.kid) && r() < 0.8) { const mine = [...all.values()].filter(x => x.by === signer.kid || (x.op.type === "add" && x.op.kid === signer.kid)); if (mine.length) parents = [pick(mine).id]; }
+    if (o.hlc && r() < 0.9) at2 = R.atAfter(at, parents.map(id => (all.get(id) || { at: "" }).at));
+    let op1; try { op1 = await sign(signer, { ch, parents, at: at2, op }); } catch (e) { continue; }
+    all.set(op1.id, op1); await rep.r.add([op1]);
   }
   return { ch, kind, genesis, replicas, all: [...all.values()], r };
 }
@@ -345,6 +353,85 @@ test(`RO-12 property: ${SEEDS} seeds × ${STEPS} steps of random concurrent ops 
     for (const rep of W.replicas) { assert.strictEqual(rep.r.size, W.all.length); assert.strictEqual((await rep.r.build()).digest(), d, `seed ${seed}: replica after gossip`); }
   }
   assert.ok(ignored > SEEDS && applied > SEEDS * 3, `the generator makes both valid and invalid ops (applied ${applied}, ignored ${ignored} of ${ops})`);
+});
+
+/* ---------- RO-16/17: red team R13-01, removal and demotion win; an op must follow its parents' HLC ---------- */
+/** Ancestors of an op (itself included) over a map of ops. */
+function ancestors(byId, id) { const a = new Set(); const stack = [id]; while (stack.length) { const x = stack.pop(); if (a.has(x)) continue; a.add(x); const op = byId.get(x); if (op) op.parents.forEach(p => stack.push(p)); } return a; }
+function revokeInvariants(st, byId, seed) {
+  const manage = op => ["add", "role", "rotate", "transfer"].includes(op.op.type) || (["remove", "nodes"].includes(op.op.type) && op.op.kid !== op.by);
+  for (const id of st.applied) {
+    const op = byId.get(id); if (!op || op.op.type === "genesis") continue;
+    for (const p of op.parents) assert.ok(op.at > byId.get(p).at, `seed ${seed}: applied op ${id} is not later than its parent`);
+    // an applied removal: every applied op of the removed key is an ancestor of it
+    if (op.op.type === "remove") { const A = ancestors(byId, id); for (const x of st.applied) { const y = byId.get(x); if (y && y.by === op.op.kid && !A.has(x)) assert.fail(`seed ${seed}: a removed key's op concurrent with its removal was applied (${y.op.type})`); } }
+  }
+  for (const rv of st.revoke) if (!rv.all) { const A = ancestors(byId, rv.op); for (const x of st.applied) { const y = byId.get(x); if (y && y.by === rv.kid && manage(y) && !A.has(x)) assert.fail(`seed ${seed}: a demoted key's concurrent management op was applied (${y.op.type})`); } }
+  // every wrap of a rotation goes to a member whose add the rotation descends from
+  for (const [e, w] of st.wraps) { if (e === 1) continue; const A = ancestors(byId, st.epochOps.get(e)); for (const k of w.keys()) assert.ok(A.has(st.members.get(k).addOp), `seed ${seed}: epoch ${e} wrapped to a key added concurrently`); }
+}
+test(`RO-16 property (R13-01): ${SEEDS} seeds of concurrent histories with removals, demotions and stale signers on old parents; a removed key's concurrent ops never apply; every permutation gives one roster`, async () => {
+  let revoked = 0, at = 0, removals = 0;
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const W = await world(seed, { hlc: true, removals: true, salt: 7919 });
+    const byId = new Map(W.all.map(o => [o.id, o]));
+    const want = await R.build(W.ch, W.all, { genesis: W.genesis.id, crypto: CRYPTO }); const d = want.digest();
+    invariants(want, W.kind); revokeInvariants(want, byId, seed);
+    revoked += [...want.ignored.values()].filter(v => v === "revoked").length; at += [...want.ignored.values()].filter(v => v === "at").length;
+    removals += [...want.applied].filter(id => byId.get(id).op.type === "remove").length;
+    for (let i = 0; i < 8; i++) assert.strictEqual((await R.build(W.ch, shuffle(W.all, W.r), { genesis: W.genesis.id, crypto: CRYPTO })).digest(), d, `seed ${seed}: permutation ${i}`);
+    const inc = R.create(W.ch, { genesis: W.genesis.id, crypto: CRYPTO }); const sh = shuffle(W.all, W.r);
+    for (let i = 0; i < sh.length;) { const n = 1 + Math.floor(W.r() * 5); await inc.add(sh.slice(i, i + n)); i += n; const s1 = await inc.build(); invariants(s1, W.kind); revokeInvariants(s1, byId, seed); }
+    assert.strictEqual((await inc.build()).digest(), d, `seed ${seed}: partitioned adds`);
+    for (const a of W.replicas) for (const b of W.replicas) await b.r.add(shuffle(a.r.ops(), W.r));
+    for (const rep of W.replicas) assert.strictEqual((await rep.r.build()).digest(), d, `seed ${seed}: replica after gossip`);
+  }
+  assert.ok(revoked > 0 && removals > SEEDS / 2 && at > 0, `the generator makes revoked (${revoked}), back-dated (${at}) ops and removals (${removals})`);
+});
+
+test("RO-17 (R13-01) a removed admin's (or P2P device's) add on old parents, back-dated or not, is ignored; a rotation never wraps to a key added concurrently; a demoted admin's concurrent add is ignored", async () => {
+  const [own, adm, ed, z, p, q, d] = POOL; const ch = "space:r1301";
+  const g = await sign(own, { ch, at: hlc(0), op: { type: "genesis", admin: own.kid, signPub: own.signPub, dhPub: own.dhPub, name: "", kind: "space" } });
+  const addA = await sign(own, { ch, parents: [g.id], at: hlc(1), op: addOp(adm, "admin") });
+  const addE = await sign(adm, { ch, parents: [addA.id], at: hlc(2), op: addOp(ed, "editor") });
+  const rmA = await sign(own, { ch, parents: [addE.id], at: hlc(3), op: { type: "remove", kid: adm.kid, cutoff: {} } });
+  const rot = await sign(own, { ch, parents: [rmA.id], at: hlc(4), op: { type: "rotate", epoch: 2, wraps: { [own.kid]: "w1.a.b.c", [ed.kid]: "w1.a.b.d" } } });
+  const backZ = await sign(adm, { ch, parents: [addA.id], at: H.encode(1000, 0, "zz"), op: addOp(z, "editor", { nodes: ["zz9"] }) });
+  const fwdZ = await sign(adm, { ch, parents: [addA.id], at: hlc(1, "zz9"), op: addOp(z, "editor", { nodes: ["zz9"] }) });
+  for (const atk of [backZ, fwdZ]) {
+    const st = await R.build(ch, [g, addA, addE, rmA, rot, atk], { crypto: CRYPTO });
+    assert.strictEqual(st.member(z.kid), null, "the removed admin's add is not applied"); assert.ok(["at", "revoked"].includes(st.ignored.get(atk.id)), st.ignored.get(atk.id));
+    assert.strictEqual(st.role(ed.kid), "editor", "its add before the removal stays");
+    // the owner's next rotation (parents: every head, the injected op included) wraps to nobody added concurrently
+    const rot3 = await sign(own, { ch, parents: [rot.id, atk.id], at: hlc(9), op: { type: "rotate", epoch: 3, wraps: { [own.kid]: "w1.x.y.z", [z.kid]: "w1.x.y.q" } } });
+    const s3 = await R.build(ch, [g, addA, addE, rmA, rot, atk, rot3], { crypto: CRYPTO });
+    assert.strictEqual(s3.epoch, 3); assert.strictEqual(s3.wrapFor(z.kid, 3), null);
+  }
+  // an add concurrent with a rotation (not its ancestor) gets no wrap of that epoch
+  const addQ = await sign(own, { ch, parents: [rmA.id], at: hlc(5), op: addOp(q, "viewer") });
+  const rotQ = await sign(own, { ch, parents: [rmA.id], at: hlc(6), op: { type: "rotate", epoch: 2, wraps: { [own.kid]: "w1.a.b.c", [q.kid]: "w1.q.q.q" } } });
+  const sq = await R.build(ch, [g, addA, addE, rmA, addQ, rotQ], { crypto: CRYPTO });
+  assert.strictEqual(sq.role(q.kid), "viewer"); assert.strictEqual(sq.wrapFor(q.kid, 2), null);
+  // a demoted admin's concurrent add is ignored (revoked)
+  const dem = await sign(own, { ch, parents: [addE.id], at: hlc(3), op: { type: "role", kid: adm.kid, role: "viewer" } });
+  const late = await sign(adm, { ch, parents: [addE.id], at: hlc(2, "zzz"), op: addOp(d, "viewer") });
+  const sd = await R.build(ch, [g, addA, addE, dem, late], { crypto: CRYPTO });
+  assert.strictEqual(sd.member(d.kid), null); assert.strictEqual(sd.role(adm.kid), "viewer");
+  // P2P (R13-01b): the removed device's add on its own add, back-dated and forward-dated
+  const c2 = "p2p:r1301b";
+  const g2 = await sign(p, { ch: c2, at: hlc(0), op: { type: "genesis", admin: p.kid, signPub: p.signPub, dhPub: p.dhPub, name: "", kind: "p2p" } });
+  const aq = await sign(p, { ch: c2, parents: [g2.id], at: hlc(1), op: addOp(q, "admin") });
+  const ad = await sign(p, { ch: c2, parents: [aq.id], at: hlc(2), op: addOp(d, "admin") });
+  const nq = await sign(q, { ch: c2, parents: [ad.id], at: hlc(3), op: { type: "nodes", kid: q.kid, add: ["qn"] } });
+  const rmD = await sign(p, { ch: c2, parents: [nq.id], at: hlc(4), op: { type: "remove", kid: d.kid, cutoff: {} } });
+  for (const at of [H.encode(1000, 0, "zz"), hlc(2, "zzz")]) {
+    const bz = await sign(d, { ch: c2, parents: [ad.id], at, op: addOp(z, "admin") });
+    const s2 = await R.build(c2, [g2, aq, ad, nq, rmD, bz], { crypto: CRYPTO });
+    assert.strictEqual(s2.member(z.kid), null, "P2P: the removed device's add is not applied");
+  }
+  // atAfter: an HLC past every parent's
+  assert.strictEqual(R.atAfter(hlc(9, "a"), [hlc(3), hlc(5)]), hlc(9, "a"));
+  assert.ok(R.atAfter(hlc(1, "a"), [hlc(5, "zz")]) > hlc(5, "zz"));
 });
 
 test("RO-13 signatures interoperate with node:crypto (what the server will use): ECDSA P-256, IEEE P1363", async () => {

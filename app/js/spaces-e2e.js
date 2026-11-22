@@ -215,7 +215,9 @@ const TrellisSpacesE2E = (() => {
     let hlcN = 0;
     const hlc = () => { const t = now(); return Math.floor(t).toString(36).padStart(9, "0").slice(-9) + (++hlcN % 1679616).toString(36).padStart(4, "0") + String(env.node || "e2e").slice(0, 16); };
     async function post(ops) { const r = await env.api("POST", "/v1/spaces/" + encodeURIComponent(spaceId) + "/roster", { ops }); await refresh(true); return r; }
-    async function signOp(body) { return R.signOp({ ch, parents: heads(), at: hlc(), op: body }, await signer()); }
+    // an op is stamped later than every parent (red team R13-01: the roster ignores one that is not)
+    const atOn = parents => (env.rosterOps && env.rosterOps.atFor ? env.rosterOps.atFor(parents, hlc()) : hlc());
+    async function signOp(body, parents) { const ps = parents || heads(); return R.signOp({ ch, parents: ps, at: atOn(ps), op: body }, await signer()); }
     async function wrapTo(dhPub, kid, epoch, raw) { return (ID.wrapFor || lib("TrellisIdentity", "./identity.js").wrapFor)(dhPub, raw, keyAad(spaceId, epoch, kid)); }
 
     /** The creator starts the roster: epoch 1's key, wrapped to itself in the signed genesis. */
@@ -253,7 +255,7 @@ const TrellisSpacesE2E = (() => {
       const rm = await signOp({ type: "remove", kid, cutoff });
       if (kid === mine.kid) return env.api("POST", "/v1/spaces/" + encodeURIComponent(spaceId) + "/roster", { ops: [rm] });
       const r = await rotateOp(kid);
-      const rot = await R.signOp({ ch, parents: [rm.id], at: hlc(), op: r.body }, await signer());
+      const rot = await R.signOp({ ch, parents: [rm.id], at: R.atAfter(hlc(), [rm.at]), op: r.body }, await signer());
       const out = await post([rm, rot]); await setKey(r.ep, r.raw); return out;
     }
     async function rotate() { await refresh(true); const r = await rotateOp(null); const out = await post([await signOp(r.body)]); await setKey(r.ep, r.raw); return out; }
