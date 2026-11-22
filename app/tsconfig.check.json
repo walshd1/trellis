@@ -24,6 +24,7 @@
     "lib/roster.js",
     "lib/peer-proto.js",
     "lib/gc-mark.js",
+    "lib/p2p-rdv.js",
     "js/identity.js",
     "js/peer-rtc.js",
     "lib/qr.js",
