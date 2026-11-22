@@ -25,9 +25,10 @@
  *     is then just saved normally, and a stored change held back for it is shown (EditMerge.refresh).
  * Where it applies: page bodies and task notes in a shared space whose live stream is up, for members with the editor
  * role (the server refuses ops from viewers and commenters), in paragraphs, headings and list items (code blocks, tables
- * and embeds keep the per-block merge). Personal workspaces never load this file. End-to-end encrypted spaces: the server
- * relays no ops there (403 live_e2e); TODO(S8): seal op and sync messages with the space key, then drop the e2e check
- * below. Read-only editors (viewers) do not apply ops; they see the text when it is saved and synced.
+ * and embeds keep the per-block merge). Personal workspaces never load this file. End-to-end encrypted spaces (step S8):
+ * js/live.js seals every op and sync message with a key derived from the space key and signs it (js/spaces-e2e.js
+ * sealLive); members take one only from a roster editor. Read-only editors (viewers) do not apply ops; they see the text
+ * when it is saved and synced.
  * Known limits: structure edits (Enter splitting a paragraph, merging two, turning a paragraph into a list) travel through
  * the save path, a second or so later; undo inside a co-edited block does not take characters back while the session
  * runs (the session keeps everyone's text); concurrent inline-formatting changes keep the per-block merge.
@@ -140,7 +141,7 @@ const TrellisLiveEdit = (() => {
     const c = LV.ctxOf(ed); if (!c) return null;
     const r = Store.get(c.rec.coll, c.rec.id); const ws = r && r.workspaceId;
     const sp = ws && SPX.get(ws);
-    if (!sp || sp.status !== "active" || !LV.isLive(ws) || LV.e2e(ws) || !SPX.canEdit(ws)) return null; // TODO(S8): e2e spaces seal ops
+    if (!sp || sp.status !== "active" || !LV.isLive(ws) || !SPX.canEdit(ws)) return null; // (e2e spaces: js/live.js seals and signs ops, step S8)
     return { ws, rec: c.rec, field: c.field, seg: c.seg };
   }
   /** The editable editors that show a session's record, field and segment. */

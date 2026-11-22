@@ -162,7 +162,12 @@ const TrellisLive = (() => {
     if (ev === "leave") { const m = T.peers.get(ws); if (m && MID_RE.test(d.member || "")) [...m.keys()].forEach(k => { if (k.startsWith(d.member + "|") && (!d.tab || k === d.member + "|" + d.tab)) m.delete(k); }); render(); return; }
     if (ev === "member") { SPX.refresh(ws).catch(() => {}); if (s && d.member && d.member !== s.memberId) { const m = T.peers.get(ws); if (m && d.event !== "role" && d.event !== "approved" && d.event !== "transfer") [...m.keys()].forEach(k => { if (k.startsWith(d.member + "|")) m.delete(k); }); render(); } return; }
     if (ev === "bye") { sub.state = "removed"; SPX.refresh(ws).catch(() => {}).then(() => tick()); return; }
-    if (ev === "op" || ev === "sync") { (ev === "op" ? T.ops : T.syncs).forEach(f => { try { f(ws, d); } catch (e) { console.error(e); } }); }
+    if (ev === "op" || ev === "sync") { (ev === "op" ? T.ops : T.syncs).forEach(f => { try { f(ws, d); } catch (e) { console.error(e); } }); return; }
+    // step S8: a sealed message of an end-to-end encrypted space: opened in order (js/spaces-e2e.js openLive: roster member,
+    // counter, 30 s window, signature for op and sync), then handled as the message it holds; a refused one is dropped
+    if (ev === "sealed" && sub.e2e && SPX.e2eOpen) {
+      openQ.set(ws, (openQ.get(ws) || Promise.resolve()).then(() => SPX.e2eOpen(ws, d)).then(m => { if (m && /^(presence|cursor|op|sync)$/.test(m.kind) && T.subs.get(ws) === sub) onEvent(ws, sub, m.kind, m); }, () => {}));
+    }
   }
   /** "changed": pull the space now (coalesced; once more if a sync was already running). */
   function pull(ws) {
@@ -186,13 +191,17 @@ const TrellisLive = (() => {
      2. SENDING
      ====================================================================== */
   const live = ws => { const sub = T.subs.get(ws); return !!sub && sub.state === "live"; };
-  const holdUntil = new Map();
+  const holdUntil = new Map(), sealQ = new Map(), openQ = new Map();
   function send(ws, msg, opts) {
     // op and sync messages (step S7, js/live-edit.js) have their own budget on the server, so their own hold after a 429
     const hk = msg && (msg.kind === "op" || msg.kind === "sync") ? ws + "|op" : ws;
     if (!live(ws) || (holdUntil.get(hk) || 0) > Date.now()) return Promise.resolve(false);
     T.sent++;
-    return SPX.authFetch(ws, "/v1/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ tab: TAB }, msg)), keepalive: !!(opts && opts.keepalive) })
+    const post = body => SPX.authFetch(ws, "/v1/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: !!(opts && opts.keepalive) });
+    // step S8: an end-to-end encrypted space gets every message sealed (js/spaces-e2e.js sealLive), in order
+    const sub = T.subs.get(ws);
+    const sent = sub && sub.e2e && SPX.e2eSeal ? (sealQ.set(ws, (sealQ.get(ws) || Promise.resolve()).then(() => SPX.e2eSeal(ws, msg, TAB)).then(post)), sealQ.get(ws)) : post(Object.assign({ tab: TAB }, msg));
+    return sent
       .then(r => { if (r.status === 429) holdUntil.set(hk, Date.now() + 1000); if (r.status === 404) { const s = SPX.get(ws); if (s) T.unsupported.set(s.host, Date.now() + 10 * 60000); } return r.ok; }, () => false);
   }
   /** Where this device is: the open workspace (a space), its view and the record on screen (the task drawer first). */
