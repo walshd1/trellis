@@ -165,6 +165,6 @@ globalThis.TW4U = (() => {
     refresh();
   }
   addStyle(`.tw4u-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.tw4u-name{width:160px;max-width:100%}.tw4u-mod{flex:1 1 220px;min-width:0}.tw4u-pick{max-width:260px}.tw4u-small{font-size:12px}`);
-  register();
+  register(); AFTER.push(register); // slots that arrive by sync get their key action too
   return { runSlot, run, targets, html, act, register, changesFor };
 })();
