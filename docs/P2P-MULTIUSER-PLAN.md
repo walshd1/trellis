@@ -263,6 +263,37 @@ reference.
   rotation) arrive by ROSTER gossip but nothing creates them outside tests. The merge budget counts records, not the work
   of each merge.
 
+### P4 status: built
+
+Browser-only "sync now with this device", behind the Labs switch (the page loads only `js/p2p.js`: Settings → Sync →
+"Sync directly between devices (Labs)", device meta `p2p.on`; the rest loads on demand). CONTRACT.md "Peer sync" is the
+reference; docs/SECURITY-MODEL.md 5c the threat table.
+- **Transport.** `js/peer-rtc.js`: manual offer/answer, the SDP minimiser (ICE ufrag/pwd, DTLS sha-256 fingerprint, role,
+  ≤ 8 candidates incl. mDNS names, rebuilt into a minimal SDP), pairing texts `TRELLIS-P2P:` + base45 (a pairing offer is
+  ~263 characters, a version 10 QR code at level M), two negotiated data channels (pairing, sync). `lib/qr.js`: a clean-room
+  QR encoder (versions 1–40, L/M/Q/H, all masks) with a matrix reader for the tests.
+- **Device side.** `js/p2p-app.js` + `js/p2p-ui.js`: create a group (separate admin key, recovery code shown once), pair
+  (psk session, fingerprint confirmed on both screens, roster checked from the genesis named in the offer), sync sessions in
+  known mode (open sessions carry later edits within ~1 s: `conn.sync()`), device list, revoke (signed remove with
+  chain-point cutoffs + rotate), unlock admin with the recovery code (remember or not), STUN field, leave. The first real
+  channel, `"p2p"`, registers with js/sync.js. The IndexedDB `peer` store holds roster ops and batches, so a restarted device
+  serves everything it held. Strings in all 29 locales.
+- **Tests.** `app/test/p2p.smoke.js` P2P-01 (two browsers: pairing through pasted codes, edits both ways with no server,
+  restart from IndexedDB, revoke + rotate, the removed device's batch refused with `cutoff`, its next offer refused),
+  P2P-02 (three browsers: A–B, B–C only; A's edit reaches C through B; B, holding admin from the recovery code, pairs C; B
+  withholding is caught by C and repaired once A and C connect); `app/test/qr.test.js` QR-01…11 and
+  `app/test/peer-rtc.test.js` PR-01…07 (vectors derived in the tests); `app/test/p2p-converge.test.js` P2C-05.
+- **Deviations.** The `peer` store is its own IndexedDB database (`trellis-peer`, version 1) rather than a version-4 store
+  of the main database: the web build keeps its data in localStorage, and a separate database needs no upgrade of a
+  database other tabs hold open. Peers' signed HAVEs stay in device meta `p2pSync` (no `peers` store). The channel's Keyring
+  state is in device meta `p2pRing`, not `syncEnc.ch` (the server relay's keyring rewrites `syncEnc`). The admin key's
+  recovery wrap travels in the pairing exchange (`PAIR.adminWrap`, kept in device meta), not in the roster (its op shapes
+  are unchanged). The recovery code is 28 characters (128 bits + an 8-bit check), shown once; there is no "show again". No
+  deflate step: the packed SDP is already binary and incompressible (random ICE credentials and fingerprints). No SAS mode
+  in the UI (pasting the code is the camera-less path). Old-epoch batches of non-revoked devices have no 7-day limit yet.
+- **Limits.** Both devices at hand for every connection (no background sync until P6 signalling or P7 native LAN); the
+  camera scan needs BarcodeDetector; one pending offer per device at a time.
+
 ---
 
 # Feature 2: optional multi-user shared spaces

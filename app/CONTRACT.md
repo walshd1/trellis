@@ -50,7 +50,8 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
   not loaded by the page yet: `identity.js` (TrellisIdentity: device keys) and `lib/roster.js` (TrellisRoster: the signed
   roster, vendored to the server), see "Identity, envelope v4 and the signed roster"; `lib/peer-proto.js`
   (TrellisPeerProto: the peer session protocol) and `peer-sync.js` (TrellisPeerSync: direct sync between devices), see
-  "Peer sync".
+  "Peer sync"; `p2p.js` (TrellisP2P, loaded with the page: only the Labs switch) loads on demand `peer-rtc.js`
+  (TrellisPeerRtc), `lib/qr.js` (TrellisQR), `p2p-app.js` (TrellisP2PApp) and `p2p-ui.js` (TrellisP2PUI), see "Peer sync".
 - **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
   `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `keys.js`, `reminders.js`, `ui-detail.js`, `ui-views.js`,
   `ui-project.js`, `ui-calendar.js`, `ui-flows.js` (settings, import/export), then the later UI files up to `main.js`
@@ -882,11 +883,11 @@ Keyring state gains `ch` only once a channel is used.
   property test, random concurrent ops by 2-4 replicas with partial views; every permutation, partition and gossip order of
   the same set gives one digest; `node app/test/roster.test.js <seeds> <steps>` for long runs).
 
-**Peer sync** (docs/P2P-MULTIUSER-PLAN.md Feature 1, steps P2 and P3; direct sync between one user's devices). Off by
-default and not reachable yet: no page loads `lib/peer-proto.js` or `js/peer-sync.js` (no script tag, no UI: pairing and the
-WebRTC transport are step P4), and the sync channels below only run when device meta `p2p.on` is `true` and a channel is
-registered. With that off, `syncNow`, the op log, the delta engines and every snapshot / envelope format (v1–v4) behave as
-before.
+**Peer sync** (docs/P2P-MULTIUSER-PLAN.md Feature 1, steps P2, P3 and P4; direct sync between one user's devices). Off by
+default: the page loads only `js/p2p.js`, which adds Settings → Sync → "Sync directly between devices (Labs)" and its switch
+(device meta `p2p.on`); everything else loads on demand once the switch is on, and the sync channels below only run when
+`p2p.on` is `true` and a channel is registered (step P4 registers `"p2p"` once this device is in a group). With the switch
+off, `syncNow`, the op log, the delta engines and every snapshot / envelope format (v1–v4) behave as before.
 - **Session protocol** (`lib/peer-proto.js`, `TrellisPeerProto`; pure, WebCrypto only: `globalThis.crypto` or the `crypto`
   option). Frames: u32 big-endian length (≤ 64 KB) + kind + body; kind 1 = handshake JSON (≤ 8 KB, only during the
   handshake), kind 2 = sealed: 8-byte counter + AES-256-GCM (nonce = direction byte + counter, associated data `"tp1"` +
@@ -904,7 +905,8 @@ before.
   get `sas` (6 digits of HKDF(th, "sas")), app messages wait for `confirmSas(true)`, the responder allows 3 attempts per 10
   minutes (`sasLimiter`, `sas_limited`). Messages: `HELLO {gid, devId, node, rosterHead, caps, have}`, `HAVE {have}`,
   `ROSTER {want?, ops?}`, `WANT {node, from, to}` (≤ 200), `BATCH {env}`, `SNAPW`, `SNAP {env}`, `SIG {to, blob}` (accepted,
-  ignored until P6), `PING` / `PONG`, `BYE {code}`. Signed HAVE `{devId, node, vector, low, at, ctr, sig}` (`signHave` /
+  ignored until P6), `PING` / `PONG`, `BYE {code}`, and (step P4, pairing sessions only) `PAIR {gid, node?, name? (≤ 64),
+  ok?, adminWrap? (≤ 1 KB, [A-Za-z0-9_.-]), code?}`. Signed HAVE `{devId, node, vector, low, at, ctr, sig}` (`signHave` /
   `verifyHave`; `ctr` only grows). Also `verify4(env, ch, roster)` (envelope v4's keyless checks, same order and codes as
   Keyring `open`), `sealSnap` / `openSnap` (`{format: "trellis-sync-snap", v: 4, ch, epoch, iv, data, node, kid, sig, at}`,
   plaintext `"TRELLIS-SNAP4\n" + {vector, ivs, low, at} + "\n" + snapshot`, signed by its producer; the vector comes back
@@ -927,8 +929,10 @@ before.
   and follows its IV, never skipping batches from this device's own position (red team R13-05). A `SNAP` is taken only
   after this session's `SNAPW`, once (`unsolicited_snap` otherwise). A forwarded batch that fails here with `needs_key`
   (a rotation not taken yet) or `cutoff_chain` is kept for later, not counted against the forwarder. `status().withheld` lists nodes still lacking after asking. Batch store: memory
-  (`memoryBatches`, 2,000 per node, 50 MB), compacted once every active roster device's signed HAVE covers a batch (devices
-  silent for 90 days excluded). Per session: 50 MB, 2,000 batches, 300k merged records (yielding between batches); 5 failed
+  (`memoryBatches({perNode, bytes, onPut, onDel})`, 2,000 per node, 50 MB; `load(list)` refills it without writing: step P4
+  writes it through to IndexedDB), compacted once every active roster device's signed HAVE covers a batch (devices
+  silent for 90 days excluded). Step P4: `conn.sync()` makes an open, quiet session carry this device's later batches and
+  the roster ops made since it began (ROSTER, then HAVE); `env.onRoster(addedIds)` runs, awaited, when ROSTER brought new ops. Per session: 50 MB, 2,000 batches, 300k merged records (yielding between batches); 5 failed
   verifications end it (`too_many_failures`) and quarantine the peer's key for an hour. State: device meta `p2pSync[ch]`
   `{sealed, vector, set, full, ctr, gen, need, peers, claims}`; the channel's Keyring state in `syncEnc.ch`. Tests:
   app/test/p2p-converge.test.js P2C-01…04 (P2C-01: 3–6 devices, random partitions, cut links, shuffled and duplicated
@@ -948,6 +952,47 @@ before.
   app/test/crdt-converge.test.js CC-16 (server delta + direct + sync folder, op logs of 10 entries and a server log of 8;
   after every sync of the device in two channels its op log still holds every entry past the slower cursor) and
   app/test/sync-channels.test.js SC-01…05 (off by default, channel runs, cursors, bridging, the bound, `holdAck`).
+- **WebRTC transport** (`js/peer-rtc.js`, `TrellisPeerRtc`; step P4). Manual signalling: an offer and an answer, each shown
+  as text and as a QR code, pasted or scanned on the other device; a fresh pair for every connection. ICE servers: none
+  unless the user typed a STUN or TURN address (device meta `p2p.stun`), so host candidates only. Two negotiated SCTP data
+  channels on both sides (id 0: pairing, id 1: sync), frames sent whole, backpressure by `bufferedAmount` (1 MB high, 256 KB
+  low), at most 256 frames held until a session takes the link. SDP minimiser: `[1 version][1 setup: actpass | active |
+  passive][ufrag][pwd][32-byte DTLS sha-256 fingerprint][count ≤ 8][per candidate: flags (address kind IPv4 / IPv6 / mDNS
+  uuid / name, passive TCP, type host / srflx / prflx / relay), address, port]`, rebuilt into a minimal data-channel SDP
+  (mid 0, sctp-port 5000, end-of-candidates, priorities recomputed). Pairing text: `"TRELLIS-P2P:" + base45(bytes)` (RFC
+  9285; QR alphanumeric), `[1 version = 1][1 kind]`: 1 pairing offer `gid (16) + psk (16) + genesis id (32) + kid (17) +
+  SDP`, 2 pairing answer `SDP`, 3 sync offer `gid + kid + SDP`, 4 sync answer `SDP`; ≤ 4,096 characters, line breaks and
+  leading spaces ignored, case-insensitive. Tests: app/test/peer-rtc.test.js PR-01…07.
+- **QR codes** (`lib/qr.js`, `TrellisQR`; pure, clean room from the symbology's description). `encode(text, {ecl, minVersion,
+  maxVersion, mask})` → `{version, ecl, mask, size, modules}` (one numeric, alphanumeric or UTF-8 byte segment; versions
+  1–40; L / M / Q / H; Reed–Solomon blocks interleaved; the lowest-penalty mask); `toSvg`; `decode({size, modules})` reads a
+  matrix back (tests). The pairing screens use level M (a pairing offer is a version 10 symbol). Test: app/test/qr.test.js
+  QR-01…11.
+- **The device side** (`js/p2p-app.js`, `TrellisP2PApp`; `js/p2p-ui.js` the screens). A group: `gid` (16 random bytes,
+  base64url), channel `"p2p:<gid>"`, a roster of kind `p2p` whose genesis is signed by a separate admin key (ECDSA P-256),
+  then `add {this device, role device, nodes [its HLC node], wrap}`; group key `K_g` (32 random bytes) per epoch, wrapped
+  to each device's ECDH key with associated data `["trellis-p2p-key", gid, epoch, kid]`. Recovery code: 16 random bytes +
+  the first byte of their SHA-256, 28 base32 characters shown as 7 groups of 4; the admin key's PKCS#8 sealed as
+  `"a1." + salt + "." + iv + "." + ct` (base64url; PBKDF2-SHA256 310,000 iterations → AES-256-GCM, associated data
+  `"trellis-p2p-admin\n" + gid + "\n" + adminKid`), kept in device meta `p2p.adminWrap` and handed to every paired device;
+  unlocking checks a signature against the genesis key; "remember admin" keeps it as a non-extractable CryptoKey in
+  IndexedDB `trellis-identity` (`"p2p-admin:<gid>"`). Pairing: the admin's device shows kind 1, the joiner answers with
+  kind 2; on channel 0 a `psk` session (offerer = responder); joiner → `PAIR {gid, node, name}`; the admin's screen shows
+  the joiner's fingerprint, the person confirms, the admin key signs `add`, then `ROSTER {ops}` and `PAIR {gid, ok,
+  adminWrap}`; the joiner checks the roster from the genesis in the code (its own active entry with its node, the offering
+  device active with the handshake's keys, a wrap for itself), its screen shows the other fingerprint, the person confirms,
+  `BYE done`; a sync session follows on channel 1. Sync: kind 3 / kind 4 (the answering device refuses an offer from a kid
+  that is not active in its roster), a `known` session on channel 1 (offerer = responder). Open sessions are nudged
+  (`conn.sync()`) 0.6 s after a local change or a record taken in, and every 3 s. Revoke: `remove {kid, cutoff: node →
+  {seq, iv, h}}` + `rotate {epoch + 1, wraps to the other active devices}`, sessions with the removed key close. Device meta:
+  `p2p {on, gid, genesis, name, adminKid, adminWrap, stun}`, `p2pRing` (the channel's Keyring state), `p2pSync`; IndexedDB
+  `trellis-peer` (version 1; stores `roster`: ops by id, `batches`: envelopes by `"<node>:<seq>"`), read at each start so a
+  restarted device serves every batch it holds. The channel registers as `"p2p"` (`syncRegisterChannel`): `run()` seals and
+  nudges, records taken in go to the other channels (`syncChannelsFeed`). Tests: app/test/p2p.smoke.js P2P-01 (two
+  browsers: pairing through pasted codes with both confirmations, edits both ways with no server running, a restart serving
+  its stored batches, revoke + rotate, the removed device's later batch refused with `cutoff` and its next offer refused),
+  P2P-02 (three browsers: A–B and B–C links only, A's edit reaches C through B, the recovery code unlocks admin on B, B
+  withholding A's batches is caught by C and fixed once A and C connect), app/test/p2p-converge.test.js P2C-05.
 
 **Shared spaces** (docs/P2P-MULTIUSER-PLAN.md Feature 2; server part, steps S1 and S2: server/src/spaces.js,
 server/src/space-authz.js, server/README.md "Shared spaces"). Off unless the server runs with `TRELLIS_SYNC_SPACES=1`;

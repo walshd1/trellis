@@ -239,6 +239,32 @@ are ordered by their signers' HLC, which a signer chooses; the channel keys live
 wires a transport decides where they are kept); a removed key keeps whatever it already read; per-field attribution among
 writers of one channel is not verifiable (batches carry whole records).
 
+### 5c. Direct sync between devices (step P4)
+
+Code: `app/js/p2p.js` (the Labs switch only), `app/js/p2p-app.js`, `app/js/p2p-ui.js`, `app/js/peer-rtc.js`, `app/lib/qr.js`
+(all loaded on demand, only with the switch on), over `app/js/peer-sync.js` and `app/lib/peer-proto.js`; formats in
+app/CONTRACT.md "Peer sync". Off by default: with the switch off nothing of it loads, and plain sync, single-user use and
+e2e spaces are unchanged.
+
+| Threat | Control |
+| --- | --- |
+| Network attacker, tampered connection details | The WebRTC layer (DTLS fingerprints in the pasted SDP) is not trusted for anything: every session runs lib/peer-proto.js's own handshake inside the data channel. Pairing: `psk` mode with the 128-bit secret carried in the pairing code (a wrong or missing secret fails the handshake); sync: `known` mode, both keys pinned in the signed roster as active (`unknown_peer` otherwise) |
+| A pairing code swapped or relayed by someone else | The code names the group, the genesis id and the offering device's kid; the joiner refuses a peer whose handshake key is not that kid, checks the roster from that genesis (its own entry with its node, the offering device active with exactly the keys the handshake proved, a key wrap for itself) and keeps nothing until the person confirms the other device's fingerprint; the admin's device signs the add only after the person confirms the joiner's fingerprint |
+| Peer-supplied roles or keys | A peer's word is never used: roles, node ownership and key wraps come only from the signed roster (admin-signed `add` / `rotate` wraps opened with this device's key, associated data `["trellis-p2p-key", gid, epoch, kid]`); a node claimed in `PAIR` goes through the roster's first-claim rule; the sealed admin key a peer hands over is opened only with the recovery code and checked against the genesis key |
+| Malicious paired device | As P2 (docs/P2P-MULTIUSER-PLAN.md 1.8): origin signatures and node binding before a batch is stored or forwarded, per-session budgets, 5 failures end the session and quarantine the key for an hour; the R13 rules are unchanged (roster fixpoint, chain-point claims bounded by the producer's signed HAVE, SNAP only after SNAPW, cutoffs `{seq, iv, h}`, `needs_key` / `cutoff_chain` on a forwarded batch not counted against the forwarder) |
+| Stolen device | Revoke (admin key needed): signed `remove` with a chain-point cutoff per node + `rotate` to the remaining devices; sessions with it close at once, its later sessions are refused, its batches past the cutoff are refused even when another device forwards them, and it gets no key for the new epoch. The admin key is a separate key pair sealed under the recovery code (PBKDF2-SHA256 310,000 iterations, AES-256-GCM); without the code and without "remember admin" a stolen device cannot change the roster |
+| Withholding forwarder | A device that lacks batches a sealed vector names says so (`withheld`, shown on the screen) and gets them from any other device once connected |
+| Resource exhaustion | Pasted codes ≤ 4,096 characters, checked before anything is set up; SDP ≤ 8 candidates; `PAIR` fields bounded (name 64, sealed admin key 1 KB); roster ≤ 2,000 ops; frames 64 KB, messages 8 MB, 50 MB and 2,000 batches per session; a link buffers at most 256 frames before a session takes it; the batch store 2,000 per node and 50 MB |
+| Privacy on the network | No STUN or TURN unless the user types one (with a note that it sees the devices' IP addresses); host candidates use the browser's mDNS names where it offers them |
+| Data at rest | IndexedDB `trellis-peer` holds roster ops and sealed v4 batches (ciphertext under the group key); the group key is never stored (memory, re-derived from the roster's wraps to this device's non-extractable ECDH key at each start); a remembered admin key is a non-extractable CryptoKey in IndexedDB, never in localStorage, meta or backups |
+
+Residual (P4): every sync needs a fresh code pair and both devices at hand (no background sync, no signalling: P6); the
+pairing secret is in the code, so anyone who reads the code before it is used can pair in its place (the fingerprint
+confirmation on both screens is the check); a device that "remembers admin" can change the roster if stolen; the recovery
+code is shown once and cannot be shown again (a new one needs a new group); the camera scan needs the browser's
+BarcodeDetector (pasting works everywhere); old-epoch batches of non-revoked devices are accepted without the plan's 7-day
+limit; a removed device's batches before its cutoff that a peer had not received are kept unapplied (R13 residual).
+
 ## 6. Plug-in sandbox
 
 A plug-in runs in `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has an opaque origin: no access to the
