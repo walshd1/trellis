@@ -826,7 +826,9 @@ Keyring state gains `ch` only once a channel is used.
   node, seq, kid, sig}`: `ch` = `"p2p:<gid>"` or `"space:<id>"`, `epoch` = the channel key's epoch, `kid` = the signer's
   fingerprint, `sig` = ECDSA P-256 / SHA-256 over aad4 || SHA-256(UTF-8 of `data`), aad4 = JSON `[format, v, ch, epoch, iv,
   node, seq, kid]` (also the AES-GCM associated data). Plaintext `"TRELLIS-ENC4\n" + {node, seq, prev, vector, low, at} +
-  "\n" + payload` (v3's meta plus `low`, an HLC watermark for later GC, and `at`, the sealing time). The key is a random
+  "\n" + payload` (v3's meta plus `low`, an HLC watermark for later GC, and `at`, the sealing time; since red team R13 also
+  `ph` = base64 SHA-256 of the previous batch's `sig`, so a chain is hash-linked (`prev`, an IV, is the writer's choice),
+  and in e2e spaces `rh` / `re`, the writer's roster heads and epoch when it sealed; older readers ignore them). The key is a random
   AES-256 group key per channel and epoch (from the roster's wraps), never derived from the passphrase, kept in memory
   only (`channel(id).setKey(epoch, CryptoKey | 32 bytes)`; raw bytes are imported non-extractable). Each channel has its
   own `{bseq, bprev, bpend, bseen, bseenIv}` in the Keyring state under `ch[id]` (device meta `syncEnc.ch`), so a channel
@@ -837,7 +839,11 @@ Keyring state gains `ch` only once a channel is used.
   `unknown_signer`; `node` not owned by `kid` → `node_not_owned`; a removed `kid` past `cutoffFor(node)` → `cutoff`; the
   signature → `bad_signature`; replay / gap per channel (v3's rule) → `replay` (`{dup: true}` for the very same envelope) /
   `gap`; `minEpoch` → `old_epoch`; no key for the epoch → `needs_key`; AES-GCM and the sealed node / seq → `tampered`; the
-  sealed `prev` → `fork`. The sealed vector comes back trimmed to well-formed roster nodes. `roster` is any object with
+  sealed `prev` (and `ph` against the previous batch's signature) → `fork`. R13: `ctx.chain {seq, iv}` (a snapshot's claim
+  on the node) lets the batch at `seq + 1` follow the claim only if its sealed `prev` is that IV (`claim_chain`); a removed
+  key's cutoff chain point `{seq, iv, h}` refuses the batch at `seq` unless IV and signature hash match (`cutoff`) and one
+  before it unless `ctx.chainOk` (the caller walked the hash chain to it: `cutoff_chain`); `peek(env, {roster})` returns a
+  batch's sealed header with no position check; `commit(env, {noChain})` takes a position without its chain link. The sealed vector comes back trimmed to well-formed roster nodes. `roster` is any object with
   `member(kid)` (`{status, signPub}`), `nodeOwner(node)` and `cutoffFor(node)`: a `lib/roster.js` state. Test:
   app/test/envelope4.test.js E4-01…13.
 - **Signed roster** (`lib/roster.js`, `TrellisRoster`; pure, vendored to the server as `vendor/roster.js`, not used there
@@ -846,15 +852,20 @@ Keyring state gains `ch` only once a channel is used.
   ECDSA P-256 / SHA-256 by `by` over `"trellis-roster-v1\n" + id`. `op.type`: `genesis {admin, signPub, dhPub?, name, kind:
   "p2p" | "space", nodes?}` (no parents, by = admin; the admin is `admin` in a P2P group, `owner` in a space), `add {kid,
   signPub, dhPub?, role, nodes?, name?, wrap?}` (`wrap`: the current epoch's key wrapped to the new key), `role {kid, role}`,
-  `nodes {kid, add}`, `remove {kid, cutoff: {node: seq}}` (nodes the cutoff does not name freeze at 0), `rotate {epoch:
-  current + 1, wraps: {kid: wrapped}}` (wraps kept only for active keys), `transfer {to}` (spaces: the owner becomes an
+  `nodes {kid, add}`, `remove {kid, cutoff: {node: seq | {seq, iv, h?}}}` (nodes the cutoff does not name freeze at 0; R13-06:
+  a chain point pins the removed key's batch at `seq` by IV and SHA-256 of its signature, `cutoffPoint(node)`), `rotate
+  {epoch: current + 1, wraps: {kid: wrapped}}` (wraps kept only for active keys whose `add` the rotation descends from,
+  R13-01), `transfer {to}` (spaces: the owner becomes an
   admin). Keys are self-certifying (an add or genesis whose kid is not the fingerprint of its keys is refused), so
   signatures verify independently of the order. Linearisation: topological order from the pinned genesis (`create(ch,
   {genesis})`; unpinned, the only genesis present, none when there are several); among ready ops the signer with the
   highest precedence in the roster computed so far (owner > admin > other active > anyone else), then the smaller HLC,
   then the smaller id. An op applies only if its signer is active and allowed at that position; otherwise it is kept and
   ignored (`state.ignored`: `signer`, `permission`, `role`, `target`, `epoch`, `node_taken`, `nodes`, `members`, `limit`,
-  `bad_signature`, `unknown_signer`); ops whose parents are missing wait (`state.orphans`). Role rules: P2P (`admin`,
+  `bad_signature`, `unknown_signer`, `at`, `revoked`). Red team R13-01: an op whose `at` is not later than every parent's is
+  ignored (`at`; signers stamp with `atFor(parents, hlc)` / `atAfter`), and a removal wins over its target's concurrent ops
+  (every op of the removed key the removal does not descend from), a demotion or transfer over the demoted key's
+  concurrent management ops (`revoked`), computed to a fixed point (the revoked set only grows); ops whose parents are missing wait (`state.orphans`). Role rules: P2P (`admin`,
   `device`): admins manage everyone and rotate; spaces (`owner`, `admin`, `editor`, `commenter`, `viewer`): the owner manages
   everyone except itself and transfers, admins manage editors, commenters and viewers (never grant admin) and rotate; any
   active member may claim new nodes for itself and leave, except the owner; a node belongs to the first key that claims it,
@@ -864,8 +875,10 @@ Keyring state gains `ch` only once a channel is used.
   validated own keys, so `__proto__` is refused and `constructor` is an ordinary node id. State API: `member(kid)`,
   `role(kid)`, `isActive(kid)`, `nodeOwner(node)`, `cutoffFor(node)` (null while the owner key is active), `wrapFor(kid,
   epoch?)`, `epoch`, `members`, `nodes`, `order`, `applied`, `ignored`, `orphans`, `digest()` (canonical text, equal on every
-  device holding the same ops). The crypto adapter (`{sha256, verify}`) defaults to WebCrypto; node:crypto with
-  `dsaEncoding: "ieee-p1363"` gives the same results (RO-13). Test: app/test/roster.test.js RO-01…15 (RO-12: a seeded
+  device holding the same ops), `cutoffPoint(node)`, `isAncestor(a, b)`, `epochOps` (epoch → the rotate op that started it),
+  `revoke` (the removals and demotions applied). The crypto adapter (`{sha256, verify}`) defaults to WebCrypto; node:crypto with
+  `dsaEncoding: "ieee-p1363"` gives the same results (RO-13). Test: app/test/roster.test.js RO-01…17 (RO-16: the property
+  test with removals, demotions and stale signers on old parents; RO-17: the R13-01 cases) (RO-12: a seeded
   property test, random concurrent ops by 2-4 replicas with partial views; every permutation, partition and gossip order of
   the same set gives one digest; `node app/test/roster.test.js <seeds> <steps>` for long runs).
 
@@ -909,11 +922,15 @@ before.
   holds that the sender lacks is republished; a purge of a record not held here keeps its tombstone (device meta
   `tombstones`) and a record removed by a tombstone here goes back out as that tombstone. A node a peer's HAVE claims but
   did not send, or one a sealed vector names, is asked for by `SNAPW`; the answer `SNAP` is merged and its sealed vector
-  (only that, R6-03) anchors the channel. `status().withheld` lists nodes still lacking after asking. Batch store: memory
+  (only that, R6-03) anchors the channel for the producer's own nodes; another device's position in it is only a claim (a
+  chain point `{seq, iv}` within the producer's signed HAVE, kept in `claims`), used only when the batch after it is held
+  and follows its IV, never skipping batches from this device's own position (red team R13-05). A `SNAP` is taken only
+  after this session's `SNAPW`, once (`unsolicited_snap` otherwise). A forwarded batch that fails here with `needs_key`
+  (a rotation not taken yet) or `cutoff_chain` is kept for later, not counted against the forwarder. `status().withheld` lists nodes still lacking after asking. Batch store: memory
   (`memoryBatches`, 2,000 per node, 50 MB), compacted once every active roster device's signed HAVE covers a batch (devices
   silent for 90 days excluded). Per session: 50 MB, 2,000 batches, 300k merged records (yielding between batches); 5 failed
   verifications end it (`too_many_failures`) and quarantine the peer's key for an hour. State: device meta `p2pSync[ch]`
-  `{sealed, vector, set, full, ctr, gen, need, peers}`; the channel's Keyring state in `syncEnc.ch`. Tests:
+  `{sealed, vector, set, full, ctr, gen, need, peers, claims}`; the channel's Keyring state in `syncEnc.ch`. Tests:
   app/test/p2p-converge.test.js P2C-01…04 (P2C-01: 3–6 devices, random partitions, cut links, shuffled and duplicated
   batches, edits in flight, ±2 min skew, one device also on the server and one on the sync folder; identical records and
   digests everywhere, equal to the snapshot merge of all devices, no lost edit; `node app/test/p2p-converge.test.js <seeds>
@@ -1196,7 +1213,7 @@ live messages. Attribution among editors is advisory (see below).
   /v1/spaces/:id/keys/mine` → `{kid, epoch, wraps: {epoch: wrap}}` is read from the stored roster; a wrap the verified
   roster does not hold for this kid is never opened (a server can wrap a key of its own to anyone's public key; it cannot
   sign). Raw `K_s` stays in memory; the channel keys in the Keyring are non-extractable. Derived keys: live messages
-  `HKDF(K_s, "trellis-live-v1")`, comment ops `HKDF(K_s, "trellis-comment-v1")`, join proofs `HKDF(K_s, "trellis-join-v1")`.
+  `HKDF(K_s, "trellis-live-v1")`, comment ops `HKDF(K_s, "trellis-comment-v1")`, join proofs `HKDF(K_s, "trellis-join-v2")`.
 - **Roster.** lib/roster.js kind `space`, channel `space:<spaceId>`, pinned on every device to its genesis id (the creator
   makes it; a joiner reads it from the invite link): a server cannot present another roster or add anyone. `GET
   /v1/spaces/:id/roster` → `{genesis, ops, epoch, heads}`; `POST …/roster {ops: [1-16]}` (viewer+; the roster's own
@@ -1213,23 +1230,45 @@ live messages. Attribution among editors is advisory (see below).
   `signPub`, `dhPub` with `POST /v1/join` and is pending; admins see its `kid` and keys in `GET /v1/spaces/:id`, the
   members screen shows the fingerprint (5-character groups) to compare out of band, and "Let in" signs `add` with the
   current key wrapped to it. Link mode: the inviting admin wraps `K_s` with a random `k_inv` (`keyWrap` =
-  `"i1.<epoch>.<iv>.<ct>"`, AES-GCM, AAD `["trellis-invite-v1", spaceId, epoch]`), the server keeps `keyWrap` and hands it to
-  `POST /v1/join {preview: true}` (`e2e: true` there too); the joiner opens it with `k_inv` from the fragment, keeps it as a
-  wrap to its own key (device meta `ws:<id>:e2e.selfWraps`), and joins with `proof = "p1.<epoch>." + base64url(HMAC-SHA256(
-  HKDF(K_s, "trellis-join-v1"), JSON [spaceId, epoch, kid]))`, kept by the server (`joinProof`) and shown with the member.
-  An admin's device adds a link member to the roster automatically, only with a valid proof (a server cannot make one, so
-  it cannot slip its own key in as a "link member"). Until its kid is in the roster as an editor or above, a device syncs
+  `"i2.<epoch>.<role>.<iv>.<ct>"`, AES-GCM, AAD `["trellis-invite-v2", spaceId, epoch, role]`: the invite's role is sealed
+  with the key, R13-03) and its device keeps a record of the invite (device meta `ws:<id>:e2e.invites` `{tag: {epoch, role,
+  exp, max, used, id}}`, tag = base64url of the first 16 bytes of SHA-256(keyWrap)); the server keeps `keyWrap` and hands it
+  to `POST /v1/join {preview: true}` (`e2e: true` there too); the joiner opens it with `k_inv` from the fragment (a role the
+  server states that differs from the sealed one: `bad_wrap`), keeps it as a wrap to its own key (device meta
+  `ws:<id>:e2e.selfWraps`), and joins with `proof = "p2.<epoch>.<tag>." + base64url(HMAC-SHA256(HKDF(K_s,
+  "trellis-join-v2"), JSON [spaceId, epoch, kid, tag, role]))`, kept by the server (`joinProof`) and shown with the member.
+  The admin's device that made the invite adds a link member to the roster automatically, only with a valid proof for the
+  CURRENT epoch and an invite it has a record of (within its expiry and uses), with the record's role (R13-02/03: a proof
+  made with an older epoch's key, or a role the server states, never lets anyone in); every rotation drops the records and
+  revokes the invites on the server. Anyone else who joined by link waits under "Joined by link, not confirmed" on the
+  members screen (fingerprint shown) for a person; those the device let in are listed too. Spaces made at 089888a: an
+  `i1` wrap still opens, but its `p1` proof lets nobody in by itself. Until its kid is in the roster as an editor or above, a device syncs
   read-only. Anyone holding a link before it expires or is used up gets the key; the members screen says so.
+- **Members screen (R13-09).** Built from the verified roster (key, the name the roster gives, role, fingerprint); role
+  changes, removal and transfer act on the row's key, and their confirm step names its fingerprint; the server's member
+  list only joins a key to a member id for display.
+- **REST (R13-07).** In an e2e space a member token gets `409 {code: "encrypted"}` from the REST and search routes (tasks,
+  projects, areas, sections, search, pages), before and after the first sealed snapshot.
 - **Batches.** Envelope v4 on channel `space:<spaceId>` (js/sync.js Keyring `channel()`), through the existing encrypted
   relay (`POST /v1/delta {enc: true}`) driven by js/sync-delta.js encSync with the space's codec (js/spaces-e2e.js
   `codec()`): opened only if the signer is in the roster and owns the node, the signature verifies, replay / gap / fork
   per node pass, and the signer's role is editor or above. A batch of a member past its removal cutoff, or of a member
   who may no longer edit, is skipped with its content dropped (its position is taken, so the stream goes on; the code is
-  kept in `codec.skipped`). The server takes only v4 batches whose `kid` is the pusher's own (`403 roster_signer`,
+  kept in `codec.skipped`). Red team R13-10: a batch seals the writer's roster heads and epoch (`rh`, `re`); one under an
+  epoch a rotation replaced is skipped (`old_epoch`) when its `rh` descends from that rotation (its writer knew), else it is
+  taken with a warning (device meta `flags.stale`, shown on the space's screen) and skipped once the rotation is older than
+  48 h on this device (`epochSeen`, `minEpoch`); a signed batch or snapshot under an epoch the roster lacks sets
+  `flags.newer`, and the device seals nothing more (`stale_roster`) until its roster reaches it. R13-06: a removed
+  member's batch before its cutoff is taken only when the batches after it in the same answer chain (by `ph`) to the batch
+  the cutoff pins. The server takes only v4 batches whose `kid` is the pusher's own (`403 roster_signer`,
   `400 e2e_v4`), never a plain delta (`409 encrypted`), and v4 batches nowhere else (`400` in a plain space).
 - **Snapshots.** `{format: "trellis-sync-enc", v: 4, kind: "snap", ch, epoch, iv, data, kid, sig}`: aad = JSON
   `["trellis-sync-enc", 4, "snap", ch, epoch, iv, kid]` (AES-GCM associated data), sig = ECDSA P-256 / SHA-256 over aad ‖
-  SHA-256(data), plaintext `"TRELLIS-SNAP4\n" + {kid, ctr, at, vector, partial?, deviceId?} + "\n" + snapshot`. Read only if
+  SHA-256(data), plaintext `"TRELLIS-SNAP4\n" + {kid, ctr, at, vector, ivs?, rh?, re?, partial?, deviceId?} + "\n" + snapshot` (R13-05: `ivs`
+  = each node's chain point; the writer vouches only for its own nodes, another node's position is a claim `{seq, iv}`
+  that js/sync-delta.js fetches from only while the relay's HAVE (`have` in the relay answer) holds that far and gives up
+  when the node's next batch does not follow the IV; a claim without an IV is dropped; the sealed vector holds only what
+  the writer authenticated, so the relay never compacts past it). Read only if
   its writer is an active editor or above (`snap_signer`) and its counter is not below one already seen from that writer
   (`rollback`); the sealed vector is trimmed to roster nodes. js/sync.js runEncSnapshot does the exchange (js/spaces-e2e.js
   `runSnapshot`): a read-only member never writes (it learns the relay's epoch with a batchless `POST /v1/delta`); an
@@ -1247,21 +1286,33 @@ live messages. Attribution among editors is advisory (see below).
   2,000) and read with `GET …/comments?since=n`. Every member applies an op only to that record's `comments`, only to an
   item whose `kid` is the signer's (a new item, or one it made), with `by` = the member the space lists for that kid, a
   counter above the last taken from that kid, and only while the roster gives the signer commenter or above; anything
-  else is ignored. An editor's device writes the result (it travels in its batches and snapshots); readers take it as
+  else is ignored. R13-04: every comment item is signed by its author's key (`sig` over canon `["trellis-cmt-item-v1", ch,
+  coll, record id, the item without sig, resolved, resolvedAt]`; resolving stays advisory) and checked whenever a batch or
+  snapshot is opened: an item that does not verify is replaced by this device's own copy or dropped; a device signs its
+  own unsigned items when it seals; an author member id must be the signer's own. The author label is the signer's word. An editor's device writes the result (it travels in its batches and snapshots); readers take it as
   it is. Plain comment bodies answer `400 e2e_sealed`.
 - **Live channel.** Every message (presence, cursor, op, sync) is POSTed as `{kind: "sealed", tab, w, epoch, kid, ctr, iv,
   data, sig?, to?, toTab?}`: AES-GCM under the live key, AAD = JSON `["trellis-live-v1", ch, epoch, kid, ctr, tab, w, to]`,
   plaintext `{at, m}`; `w` marks op and sync, which are also signed (aad ‖ SHA-256(data)) and need the editor role on the
   server and in the roster. Receivers drop a message whose counter is not above the last from that kid and tab, older or
-  newer than 30 s, or that does not open. The server relays `sealed` (to one member when `to` is set) and keeps no
+  newer than 30 s, sealed before this device's handle started, or that does not open (counters per key and tab, at most
+  16 tabs a key, kept in device meta across reloads). R13-08: whether a space is e2e comes from the device's own record of
+  it, never the server's hello; in an e2e space every non-sealed presence, cursor, op, sync or leave event and hello's
+  peers and cursors are dropped, and a message that cannot be sealed is not sent. The server relays `sealed` (to one member when `to` is set) and keeps no
   presence for e2e spaces; other kinds answer `403 live_e2e` there, and `sealed` is refused in plain spaces. js/live-edit.js
   co-edits e2e spaces through it.
 - **Attribution is advisory among editors.** A batch's sender is authenticated, but batches carry whole records, so an
   editor's batch legitimately holds other members' edits and a field clock's node does not prove who wrote that field;
-  `createdBy` and "edited by" in an e2e space are the writers' claims. Roster changes and comments are authenticated.
+  `createdBy` and "edited by" in an e2e space are the writers' claims. Roster changes and comment items are authenticated.
+- **Served code.** E2E protects against the sync server only as long as the app's code is genuine: a server that also
+  serves the app (`TRELLIS_SYNC_WEB_DIR`, invite links use `location.origin`) could serve a changed one. The e2e note on
+  the create, join and members screens says so. Publishing an item of an e2e space needs an explicit tick (a readable copy
+  goes to the server) and is never re-published by itself.
 - Not covered: tombstone collection by watermark (the plan's P5: the relay is compacted by sealed snapshots, which is all
   S8 needs for rotation), and large attachments: as in plain spaces they go to the uploader's own server's blob store
   (sealed with the personal passphrase key when that is on), not to the space and not under the space key.
+- Tests (red team R13): app/test/r13.test.js (hostile server and hostile members, R13-01…10), server/test/redteam-r13.test.js,
+  app/test/r13.smoke.js (live channel and members screen behind a hostile proxy).
 - Tests: app/test/spaces-e2e.test.js E2E-01…10 (hostile server: forged adds, another genesis, a fake link member, injected
   batches, replay / gap / withheld / moved, swapped wraps, removal and epoch 2, cutoff, a commenter's forged changes,
   link invites, sealed live messages, snapshot rollback and a removed writer's snapshot, read-only viewers);
