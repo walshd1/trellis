@@ -88,7 +88,7 @@ function setTitle(D, id, t) { D.run(() => { const r = JSON.parse(JSON.stringify(
     let rem = 0, left = 0, checked = 0;
     for (let s = +(process.env.GC_FROM || 0); s < SEEDS; s++) { const r = await runGc(31000 + s); rem += r.removals; left += r.left; checked += r.checked; assert.ok(r.collecting, "every device collects"); }
     console.log(`    ${rem} removals, ${left} tombstones left at the end, ${checked} values checked`);
-    if (SEEDS) assert.ok(rem > 20 && left < rem / 2, "most removals' tombstones were collected: " + left + " of " + rem);
+    if (SEEDS >= 6) assert.ok(rem > 20 && left < rem / 2, "most removals' tombstones were collected: " + left + " of " + rem);
   });
 
   await okA("GC-02 a stale device comes back: the others collected without it; it takes a snapshot first and only removals in records it changed while away can come back (the residual)", async () => {

@@ -150,12 +150,8 @@ const TrellisSyncMerge = (() => {
     const r = cur ? CF.reconcile(coll, rec, t) : t;
     return cur && gc ? gcClk(r, gc) : r;
   }
-  /* Step P5 (docs/P2P-MULTIUSER-PLAN.md 1.6; CONTRACT.md "Peer sync", "Tombstone watermark"): with gc = {below: Map(node →
-     ms)} (lib/gc-mark.js: the group watermark per HLC node), an item or block tombstone ("<field>.<id>" / "<field>#<id>" =
-     "~<del>[~<seen>]") goes when its removal's node has a watermark W and the removal's time is more than SKEW_MS below
-     it: every device the group counts has applied that removal, so none holds the removed version live. Current clocks
-     only (cleanClk above); record and settings tombstones keep their 90-day TTL. Every device applies the same pure rule
-     in its merges, so a tombstone re-acquired from a device with a lower W goes again once that device's W passes it. */
+  /* Step P5 (CONTRACT.md "Tombstone watermark"): gc = {below: Map(node → ms)} drops an item / block tombstone whose removal
+     (node n, time t) has t < below(n) − SKEW_MS: every device counted applied it. Current clocks only. */
   function gcTomb(k, v, gc) {
     if (typeof v !== "string" || v[0] !== "~" || !/[.#]/.test(k)) return false;
     const i = v.indexOf("~", 1); const del = i < 0 ? v.slice(1) : v.slice(1, i);
@@ -163,13 +159,11 @@ const TrellisSyncMerge = (() => {
     const w = gc.below.get(del.slice(13));
     return typeof w === "number" && parseInt(del.slice(0, 9), 36) < w - SKEW_MS;
   }
-  /** clk without the tombstones gc collects (the same object when none). */
   function gcClk(c, gc) {
     if (!c || typeof c !== "object" || !gc || !(gc.below instanceof Map) || !gc.below.size) return c; let o = null;
     for (const k of Object.keys(c)) if (gcTomb(k, c[k], gc)) { o = o || Object.assign({}, c); delete o[k]; }
     return o || c;
   }
-  /** rec without the tombstones gc collects (current clocks only; the same object when none). */
   function gcRecord(rec, gc) {
     const c = clkOf(rec); if (!c || !gc) return rec;
     const g = gcClk(c, gc); return g === c ? rec : Object.assign({}, rec, { _clk: g });

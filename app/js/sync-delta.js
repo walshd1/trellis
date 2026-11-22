@@ -260,9 +260,7 @@ const TrellisDeltaSync = (() => {
     }
     /** Merge one batch's records and settings in (the snapshot merge: pickRecord against the record here, planApply's rule
         for settings); returns the keys whose merged copy the sender does not have (published in this device's next batch).
-        Step P5 (lib/gc-mark.js): o = {gc, view} (or env.gc()): gc, the watermark this device collects below (tombstones
-        under it go in the merge, lib/sync-merge.js gcClk); view, the group's watermark, so a copy that differs from the
-        merged one only in tombstones the group may collect is not sent back (no ping-pong with a device that collects). */
+        Step P5: o = {gc, view}: gc collects in the merge; a copy differing only in tombstones under view is not sent back. */
     function applyBatch(payload, o) {
       const later = new Set(); const ops = []; const patch = {}; let applied = 0;
       const g = o || (env.gc ? env.gc() : null) || (env.codec && env.codec.gcOpts ? env.codec.gcOpts() : null) || {}; const view = g.view || g.gc || null;
@@ -316,7 +314,7 @@ const TrellisDeltaSync = (() => {
       let full = new Set(st.full || []);
       const held = { list: [], nodes: new Set(), ahead: {} }; // R14-07: batches held for this run (memory only)
       for (let round = 0; round < MAX_ROUNDS; round++) {
-        const hw0 = now(); // step P5 (codec.have): this device's own operations before now are in the op log read below
+        const hw0 = now(); // step P5: own operations before now are in the op log read below
         st = loadEnc();
         const entries = await oplog.read();
         if (!entries.every(okEntry)) return encSnap(st, "format", { force: true }, out);
@@ -329,7 +327,7 @@ const TrellisDeltaSync = (() => {
           const keys = new Set(full); pending.forEach(e => e.ops.forEach(op => { if (op.coll !== "settings") keys.add(keyOf(op.coll, op.id)); }));
           const recs = []; const tombs = meta.get("tombstones", {}) || {};
           const list = [...keys]; list.slice(500).forEach(k => full.add(k)); // the rest go in the next batch
-          const drained = list.length <= 500; // step P5: nothing of this device's own left unsealed after this batch
+          const drained = list.length <= 500; // step P5: nothing of its own left unsealed
           list.slice(0, 500).forEach(k => { const [coll, id] = split(k); const cj = committed(k); recs.push(cj === undefined ? { coll, id, rec: null, tomb: Number(tombs[id]) || 0 } : { coll, id, rec: JSON.parse(cj) }); });
           const sn = settingsNow(); const settings = {};
           SM.SYNC_KEYS.forEach(k => { if (sn.settings[k] === undefined) return; const p = D.settingsPart(sn, k); if (st.set[k] !== D.settingsSig(p)) settings[k] = p; });
@@ -343,7 +341,7 @@ const TrellisDeltaSync = (() => {
         if (!batch && !pending.length && !full.size && kr.have) st.hw = Math.max(Number(st.hw) || 0, hw0); // step P5: nothing unsealed
         const vec0 = position(st); for (const [n, q] of Object.entries(held.ahead)) if (q > (Number(vec0[n]) || 0)) vec0[n] = q; // R14-07: asked past held batches
         const body = { v: 1, enc: true, node: env.node, key: myKey(), device: env.device || undefined, epoch: st.epoch, vector: vec0, batch: batch || undefined };
-        // step P5 (E2E spaces, js/spaces-e2e.js): this device's signed HAVE goes through the relay; the others' come back
+        // step P5 (E2E spaces): this device's signed HAVE through the relay
         if (kr.have) { try { body.have = await kr.have({ vector: st.vector, own: Number(kr.state().bseq) || 0, hw: Number(st.hw) || null }); } catch (e) { body.have = undefined; } }
         let r;
         try { r = await env.request(body); }
