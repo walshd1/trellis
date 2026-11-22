@@ -283,7 +283,9 @@ meet there, though not whose); the room changes daily and with each rotation, so
 an epoch. A relay can withhold or delay signalling (devices then fall back to code pairs). The SDP sent through the relay
 holds the same host candidates (mDNS names where the browser offers them) as a code pair; anyone in the group sees them.
 Forwarding through a device (`SIG`) needs that device to be on "Connect automatically" too; a paired device can see which
-devices another one addresses (not the content). There is no file-folder mailbox (the plan's slow fallback), and the
+devices another one addresses (not the content). The nonce memory is per page: within the 2-minute window a relay can hand
+a device that just restarted an offer it already answered, which costs it one connection attempt that the offerer never
+accepts (its pending offer is gone; nothing is paired). There is no file-folder mailbox (the plan's slow fallback), and the
 server relay is one process (several behind one address need a shared bus).
 
 Residual (P5): a device stale past `staleDays` (90) can bring back removals, collected meanwhile, of items in records it
