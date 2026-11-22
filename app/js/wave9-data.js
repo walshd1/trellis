@@ -222,18 +222,20 @@ const Wave9Data = (() => {
       const f0 = API[k], many = /Many$/.test(k), upd = /update/.test(k);
       API[k] = (a, r) => {
         const list = many ? (Array.isArray(a[0]) ? a[0] : []) : [upd ? { id: a[0], fields: a[1] } : a[0]];
-        const fOf = x => (upd ? x && x.fields : x);
+        const fOf = x => (upd ? x && x.fields : x), tOf = x => (upd && x ? S.tasks[x.id] : null), put = (x, g) => (upd ? { ...x, fields: g } : g);
+        const call = out => f0(many ? [out] : upd ? [a[0], out[0].fields] : [out[0]], r);
         if (!list.some(x => hasU(fOf(x)))) return f0(a, r);
+        // a copy read from the API and sent back (uda null, or the same view) changes nothing, like the read-only fields
+        const pre = list.map(x => { const f = fOf(x); if (!hasU(f)) return x; const t = tOf(x); if (f.uda !== null && J(f.uda) !== J(udaOut(t && t.uda))) return x; const g = { ...f }; delete g.uda; return put(x, g); });
+        if (!pre.some(x => hasU(fOf(x)))) return call(pre);
         return udaLib().then(U => {
           const P = OP().running; const ns = U.nsOf(Object.keys(P).find(id => P[id] === r));
-          const out = list.map((x, i) => {
+          return call(pre.map((x, i) => {
             const f = fOf(x); if (!hasU(f)) return x;
-            const t = upd && x && S.tasks[x.id]; const res = U.apply(t ? t.uda : null, ns, f.uda);
+            const t = tOf(x); const res = U.apply(t ? t.uda : null, ns, f.uda);
             if (res.errors.length) throw new Error((many ? `item ${i}: ` : "") + res.errors.join("; "));
-            UOK.add(res.uda); const g = { ...f, uda: res.uda };
-            return upd ? { ...x, fields: g } : g;
-          });
-          return f0(many ? [out] : upd ? [a[0], out[0].fields] : [out[0]], r);
+            UOK.add(res.uda); return put(x, { ...f, uda: res.uda });
+          }));
         });
       };
     });

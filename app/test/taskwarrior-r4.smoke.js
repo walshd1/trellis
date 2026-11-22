@@ -42,6 +42,10 @@ trellis.command("uda-go", "UDA go", async () => {
   await rec("ADD " + JSON.stringify(t.uda));
   const u = await trellis.tasks.update(t.id, { uda: { points: null, owner: "sam" } });
   await rec("UPD " + JSON.stringify(u.uda));
+  const rt = await trellis.tasks.update(u.id, Object.assign({}, u, { notes: "round trip" }));
+  await rec("RT " + JSON.stringify(rt.uda));
+  const plain = await trellis.tasks.add({ title: "Plain" });
+  try { const p2 = await trellis.tasks.update(plain.id, Object.assign({}, plain, { notes: "x" })); await rec("RT0 " + JSON.stringify(p2.uda)); } catch (e) { await rec("RT0 ERR " + e.message); }
   for (const [label, f] of [["proto", JSON.parse('{"uda": {"__proto__": 1}}')], ["ctor", { uda: { x: { constructor: 1 } } }], ["date", { uda: { d: new Date() } }], ["big", { uda: { s: "x".repeat(5000) } }], ["name", { uda: { "bad name": 1 } }], ["shape", { uda: [1] }]]) {
     try { await trellis.tasks.update(t.id, f); await rec("NOERR " + label); } catch (e) { await rec("ERR " + label + ": " + e.message); }
   }
@@ -66,6 +70,7 @@ trellis.command("uda-go", "UDA go", async () => {
     const ns = "pl-acme_sprint";
     ok(get("ADD") === JSON.stringify({ [ns]: { sprint: "S12", points: 3, meta: { tags: ["a", "b"] } } }), "tasks.add stores the attributes in the plug-in's namespace and returns them: " + get("ADD"));
     ok(get("UPD") === JSON.stringify({ [ns]: { sprint: "S12", meta: { tags: ["a", "b"] }, owner: "sam" } }), "tasks.update merges (null removes): " + get("UPD"));
+    ok(get("RT") === get("UPD") && get("RT0") === "null", "a task read from the API and sent back (the read view, or uda null) changes nothing: " + get("RT") + " / " + get("RT0"));
     for (const k of ["proto", "ctor", "date", "big", "name", "shape"]) ok(titles.some(t => t.startsWith("ERR " + k + ": ")), "refused: " + (titles.find(t => t.startsWith("ERR " + k + ":")) || titles.find(t => t.startsWith("NOERR " + k)) || k));
     const err = k => titles.find(t => t.startsWith("ERR " + k + ": ")) || "";
     ok(/that name isn't allowed/.test(err("proto")) && /constructor isn't allowed/.test(err("ctor")) && /JSON/.test(err("date")) && /4096 bytes/.test(err("big")), "with the reason");

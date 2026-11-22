@@ -2491,7 +2491,8 @@ test/uda.test.js (UDA-xx), test/taskwarrior-r4.smoke.js (TW4S-xx), server/test/b
     `uda: {name: value | null}` in the fields. It is written into the calling plug-in's namespace only (`ns` = its running
     id with every character outside `[A-Za-z0-9_-]` turned into `_`, at most 40; a prototype key gets a `p` prefix); `null`
     removes the attribute; other namespaces are kept untouched. Every task the API returns carries
-    `uda: {ns: {name: value}} | null` (all namespaces, objects without a prototype). Any other unknown field is still an
+    `uda: {ns: {name: value}} | null` (all namespaces, objects without a prototype); a copy sent back with `uda` null or
+    equal to that view changes nothing (like the read-only fields). Any other unknown field is still an
     error ("unsupported field"), as before.
   - *Rules* (lib/uda.js `apply`, all-or-nothing, every problem named): names `^[A-Za-z][A-Za-z0-9_-]{0,39}$` and never
     `__proto__` / `constructor` / `prototype`; values are JSON (string, finite number, boolean, null, plain arrays without
