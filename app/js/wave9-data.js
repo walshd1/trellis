@@ -66,6 +66,13 @@ const Wave9Data = (() => {
     if (kind === "device") o.device = a.deviceName || "";
     return o;
   }
+  /* Plug-in attributes (Taskwarrior row 19): task.uda {"<plug-in>.<name>": JSON value}; read as {plug-in: {name: value}},
+     written through tasks.add / update / addMany / updateMany as {uda: {name: value | null}} into the caller's own namespace
+     (lib/uda.js, loaded on the first call that sends uda, checks names, JSON values and sizes). */
+  const UOK = new WeakSet(), BAD = /^(__proto__|constructor|prototype)$/;
+  const udaOut = m => { if (!m || typeof m !== "object") return null; const o = Object.create(null); let n = 0; Object.keys(m).forEach(k => { const i = k.indexOf("."), ns = k.slice(0, i), nm = k.slice(i + 1); if (i > 0 && !BAD.test(ns) && !BAD.test(nm)) { (o[ns] = o[ns] || Object.create(null))[nm] = clone(m[k]); n++; } }); return n ? o : null; };
+  let UP = null;
+  const udaLib = () => UP || (UP = new Promise((res, rej) => { if (window.TrellisUda) return res(window.TrellisUda); const s = document.createElement("script"); s.src = "lib/uda.js"; s.onload = () => res(window.TrellisUda); s.onerror = () => { UP = null; rej(new Error("lib/uda.js didn't load")); }; document.head.appendChild(s); }));
   if (typeof OrgX !== "undefined" && OrgX.pluginTask) {
     const pt0 = OrgX.pluginTask;
     OrgX.pluginTask = function (t) {
@@ -79,6 +86,7 @@ const Wave9Data = (() => {
         reviewAt: t.reviewAt || null,
         attachments: (t.attachments || []).slice(0, LIMITS.attachments).map(attOut),
         createdAt: t.createdAt || null, updatedAt: t.updatedAt || null, completedAt: t.completedAt || null,
+        uda: udaOut(t.uda),
       });
     };
   }
@@ -153,6 +161,7 @@ const Wave9Data = (() => {
     const cur = t && typeof OrgX !== "undefined" ? OrgX.pluginTask(t, S.projects) : null;
     for (const k of Object.keys(o)) {
       if (BASE_KEYS.includes(k) || EXTRA_KEYS.includes(k)) continue;
+      if (k === "uda" && UOK.has(o.uda)) continue; // checked by lib/uda.js (plug-in attributes, below)
       if (STAMPS.includes(k)) continue;
       if ((k === "repeat" || k === "rrule") && o.recurrence !== undefined) continue; // they describe the rule sent with them
       if (READ_ONLY.includes(k)) { if (o[k] === undefined) continue; if (!cur || J(o[k]) !== J(cur[k] === undefined ? null : cur[k])) errors.push(k + " is read-only"); continue; }
@@ -175,6 +184,7 @@ const Wave9Data = (() => {
     tryIt("recurrence", () => ruleIn(o.recurrence, t && t.recurrence));
     tryIt("reminders", () => remindersIn(o.reminders));
     if (o.attachments !== undefined) { if (!t) errors.push("attachments can't be added by a plug-in (attach files in the app)"); else tryIt("attachments", () => attachmentsIn(o.attachments, t)); }
+    if (UOK.has(o.uda)) f.uda = o.uda;
     if (f.recurrence && !(f.due || f.start || (t && (t.due || t.start))) && f.due !== null) f.due = today(); // a repeat needs a date (as the drawer does)
     return { fields: f, errors };
   }
@@ -207,6 +217,26 @@ const Wave9Data = (() => {
     API["tasks.update"] = ([id, f], r) => { const fields = checkUpdate(id, f); updateTask(id, fields, { by: pluginBy(r) }); return OrgX.pluginTask(S.tasks[id], S.projects); };
     API["tasks.addMany"] = ([list], r) => { const all = items(list).map((x, i) => checkAdd(x, i)); quota(r, all.length); return all.map(f => OrgX.pluginTask(createTask(Object.assign({ status: "inbox" }, f), { by: pluginBy(r) }), S.projects)); };
     API["tasks.updateMany"] = ([list], r) => { const all = items(list).map((x, i) => { if (!x || typeof x !== "object") throw new Error(`item ${i}: expected {id, fields}`); return [x.id, checkUpdate(x.id, x.fields, i)]; }); return all.map(([id, f]) => { updateTask(id, f, { by: pluginBy(r) }); return OrgX.pluginTask(S.tasks[id], S.projects); }); };
+    const hasU = x => !!x && typeof x === "object" && own(x, "uda");
+    ["tasks.add", "tasks.update", "tasks.addMany", "tasks.updateMany"].forEach(k => {
+      const f0 = API[k], many = /Many$/.test(k), upd = /update/.test(k);
+      API[k] = (a, r) => {
+        const list = many ? (Array.isArray(a[0]) ? a[0] : []) : [upd ? { id: a[0], fields: a[1] } : a[0]];
+        const fOf = x => (upd ? x && x.fields : x);
+        if (!list.some(x => hasU(fOf(x)))) return f0(a, r);
+        return udaLib().then(U => {
+          const P = OP().running; const ns = U.nsOf(Object.keys(P).find(id => P[id] === r));
+          const out = list.map((x, i) => {
+            const f = fOf(x); if (!hasU(f)) return x;
+            const t = upd && x && S.tasks[x.id]; const res = U.apply(t ? t.uda : null, ns, f.uda);
+            if (res.errors.length) throw new Error((many ? `item ${i}: ` : "") + res.errors.join("; "));
+            UOK.add(res.uda); const g = { ...f, uda: res.uda };
+            return upd ? { ...x, fields: g } : g;
+          });
+          return f0(many ? [out] : upd ? [a[0], out[0].fields] : [out[0]], r);
+        });
+      };
+    });
     API["tasks.page"] = ([q, o]) => {
       o = o && typeof o === "object" ? o : {}; let list = all(); if (q) { const c = compileFilter(String(q)); list = list.filter(c.test); }
       const offset = Math.max(0, Math.round(+o.offset) || 0), limit = Math.max(1, Math.min(LIMITS.listPerCall, Math.round(+o.limit) || LIMITS.listPerCall));

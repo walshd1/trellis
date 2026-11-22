@@ -61,7 +61,7 @@
 const TrellisCrdtFields = (() => {
   /** Array fields merged per item and text fields merged per block, by collection. */
   const FIELDS = {
-    tasks: { steps: "id", reminders: "id", attachments: "id", comments: "id", links: "id", relations: "set", tags: "set", contexts: "set", assignees: "set", activity: "log", notes: "text", cf: "map", lprops: "set" },
+    tasks: { steps: "id", reminders: "id", attachments: "id", comments: "id", links: "id", relations: "set", tags: "set", contexts: "set", assignees: "set", activity: "log", notes: "text", cf: "map", lprops: "set", uda: "map" }, // uda: plug-in attributes {"<plug-in>.<name>": value} merged per attribute (lib/uda.js)
     projects: { sections: "id", views: "id", bookmarks: "id", comments: "id", links: "id", attachments: "id", fields: "id", states: "id", tags: "set", contexts: "set", notes: "text" },
     pages: { attachments: "id", hist: "id", comments: "id", members: "set", body: "text", edgeless: "id", cf: "map", lprops: "set", props: "set", options: "id", views: "id" }, // cf: property values {propId: value} merged per property ("map"); lprops: an object's own extra properties; props / options / views: object types', properties' and sets' lists (js/objects.js, object-model wave); hist: synced version history (js/docs-history.js); comments: page comments (js/docs-comments.js); members: a collection\'s or folder\'s object ids (js/docs-org.js); edgeless: whiteboard elements (js/edgeless.js)
   };
