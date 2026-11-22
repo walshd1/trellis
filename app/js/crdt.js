@@ -82,6 +82,16 @@ const TrellisCrdt = (() => {
     /** Each entry's JSON length. @type {Map<string, number>} */ const sizes = new Map();
     /** Appended, not written yet (written FLUSH_MS later in one putOps; an entry dropped before that is never written). @type {Map<string, any>} */
     const pending = new Map(); let ft = null;
+    const maxEntries = o.maxEntries > 0 ? o.maxEntries : MAX_ENTRIES; // tests shrink the bound (crdt-converge CC-16)
+    /* Channel cursors (CONTRACT.md "Op log", "Peer sync"): with more than one sync channel on (the server's delta exchange,
+       direct sync between devices), each channel registers hold(name, fn): fn() → the highest personal-entry sequence
+       number that channel has taken in (sealed or acknowledged), or null when it constrains nothing. compact() then keeps
+       every personal entry past the slowest channel's number, whoever asks, so one channel's acknowledgement never drops
+       what another still has to send. The bound (maxEntries) still applies: a channel that falls that far behind finds a
+       gap in the sequence numbers and falls back (server: the snapshot exchange; direct: it republishes every record).
+       No holder (the default): compact() is exactly as before. */
+    /** @type {Map<string, () => any>} */ const holders = new Map();
+    const held = () => { let m = Infinity; holders.forEach(fn => { let v = null; try { v = fn(); } catch (e) { v = null; } if (typeof v === "number" && v >= 0 && v < m) m = v; }); return m; };
     const size = e => { try { return JSON.stringify(e).length; } catch (x) { return 0; } };
     const be = () => { try { const b = o.backend(); return b && b.putOps && b.delOps && b.readOps ? b : null; } catch (e) { return null; } };
     const call = (k, arg) => { const b = be(); if (!b) return; try { const r = b[k](arg); if (r && r.catch) r.catch(() => {}); } catch (e) { /* best effort */ } };
@@ -95,7 +105,7 @@ const TrellisCrdt = (() => {
     /** Drop the oldest entries past the bounds. */
     function cap() {
       const out = [];
-      while (entries.length && (entries.length > MAX_ENTRIES || chars > MAX_CHARS)) { const e = entries.shift(); chars -= sizes.get(e.id) || 0; out.push(e); }
+      while (entries.length && (entries.length > maxEntries || chars > MAX_CHARS)) { const e = entries.shift(); chars -= sizes.get(e.id) || 0; out.push(e); }
       if (out.length) {
         // the newest dropped entry per space ("oplogTrunc" for personal entries, "ws:<id>:oplogTrunc" for a space's)
         const last = new Map(); out.forEach(e => { const k = wsKey(e.ws, "oplogTrunc"); if (!last.has(k) || e.id > last.get(k)) last.set(k, e.id); });
@@ -135,13 +145,17 @@ const TrellisCrdt = (() => {
       compact(mark, ws) {
         if (!H.valid(mark)) return Promise.resolve(0);
         return load().then(() => {
-          const hit = e => e.id <= mark && inWs(e, ws);
+          const keep = ws ? Infinity : held(); // personal entries some channel has not taken in yet stay
+          const hit = e => e.id <= mark && inWs(e, ws) && !(Number(e.seq) > keep);
           const gone = entries.filter(hit); if (!gone.length) return 0;
           entries = entries.filter(e => !hit(e)); gone.forEach(e => { chars -= sizes.get(e.id) || 0; });
           drop(gone.map(e => e.id)); return gone.length;
         });
       },
       stats: ws => ({ entries: entries.length, chars, truncatedBefore: o.meta.get(wsKey(ws, "oplogTrunc"), "") || "" }),
+      /** Register (fn) or drop (fn null) channel `name`'s cursor (see holders above). */
+      hold(name, fn) { if (fn instanceof Function) holders.set(String(name), fn); else holders.delete(String(name)); },
+      holders: () => [...holders.keys()],
       MAX_ENTRIES, MAX_CHARS, MAX_ENTRY_CHARS,
     };
   }
@@ -177,7 +191,7 @@ const TrellisCrdt = (() => {
     };
     const enabled = () => { const c = meta.get("crdt", null); return !(c && c.clocks === false); };
     const setEnabled = on => { meta.set("crdt", Object.assign({}, meta.get("crdt", {}) || {}, { clocks: !!on })); return !!on; };
-    const oplog = OpLog({ backend: o.backend || (() => null), meta });
+    const oplog = OpLog({ backend: o.backend || (() => null), meta, maxEntries: o.maxEntries });
     /** The space workspace of op's record ("" = personal). */
     const wsOfOp = op => { if (!spaceOf || op.coll === "settings") return ""; try { return spaceOf(op.coll, op.rec, op.kind === "delete" ? op.prev : undefined) || ""; } catch (e) { return ""; } };
     /** The fields of op to stamp (null: not a stampable write). */
@@ -193,7 +207,12 @@ const TrellisCrdt = (() => {
     const undescribed = (op, origins) => REC[op.coll] && (op.kind === "put" || op.kind === "delete" || op.kind === "replace") && from(op, origins, NEEDS_SNAP);
     /** Settings keys a local write changed (their values travel with the next delta push; js/sync-delta.js). */
     const settingsKeys = (op, origins) => (op.coll === "settings" && op.kind === "put" && !from(op, origins, NO_STAMP) ? op.keys || [] : []);
-    const needSnap = ws => { try { const k = wsKey(ws, "deltaSnap"); if (!meta.get(k, false)) meta.set(k, true); } catch (e) { /* best effort */ } };
+    const needSnap = ws => {
+      try {
+        const k = wsKey(ws, "deltaSnap"); if (!meta.get(k, false)) meta.set(k, true);
+        if (!ws) meta.set("deltaSnapGen", num(meta.get("deltaSnapGen", 0)) + 1); // per channel: js/peer-sync.js republishes everything when it moved
+      } catch (e) { /* best effort */ }
+    };
     /** The next entry's sequence number (device meta "oplogSeq"; a space's: "ws:<id>:oplogSeq"). */
     const nextSeq = ws => { const k = wsKey(ws, "oplogSeq"); const s = Math.max(0, Math.floor(num(meta.get(k, 0)))) + 1; meta.set(k, s); return s; };
     /** The spaces this device stamped for in this session (a replaced collection may touch any of them). */
@@ -277,7 +296,7 @@ const TrellisCrdt = (() => {
     inst.install();
     window.addEventListener("pagehide", () => inst.oplog.flush());
   }
-  const noLog = { ready: () => false, read: () => Promise.resolve([]), mark: () => "", compact: () => Promise.resolve(0), flush: () => {}, stats: () => ({ entries: 0, chars: 0, truncatedBefore: "" }) };
+  const noLog = { ready: () => false, read: () => Promise.resolve([]), mark: () => "", compact: () => Promise.resolve(0), flush: () => {}, stats: () => ({ entries: 0, chars: 0, truncatedBefore: "" }), hold: () => {}, holders: () => [] };
   return {
     create, OpLog, NO_STAMP,
     get oplog() { return inst ? inst.oplog : noLog; },

@@ -40,7 +40,7 @@
  * compacts only those, and env.keep(coll, id) (js/sync.js: not a space record) narrows the records it digests and pushes.
  *
  *   TrellisDeltaSync.create({store, oplog, meta, node, key, request(body) → {json, bytes}, snapshot(seq) → {delta} | null,
- *     settings() → the synced settings, skip() → [keys not synced here], enabled() → bool, now?, ws?, keep?})
+ *     settings() → the synced settings, skip() → [keys not synced here], enabled() → bool, now?, ws?, keep?, holdAck?() → bool})
  *     → {sync() → Promise<result>, localDigest(), state()}
  *   result: {mode: "delta" | "snapshot", fallback?, rounds, pushed, applied, sent, received, digest?} */
 "use strict";
@@ -151,7 +151,9 @@ const TrellisDeltaSync = (() => {
         if (!ok || h !== ch) out.set(k, { tomb });
       });
       extra.forEach(k => { if (!out.has(k)) out.set(k, { tomb: 0 }); });
-      return [...out.entries()].map(([k, x]) => { const [coll, id] = split(k); const cj = committed(k); return cj === undefined ? Object.assign({ coll, id, rec: null }, x.tomb ? { tomb: x.tomb } : {}) : { coll, id, rec: JSON.parse(cj) }; });
+      // a record gone here goes as its tombstone (device meta "tombstones": every delete, local or taken in on any channel)
+      const tombs = meta.get("tombstones", {}) || {}; const tombOf = id => (Object.prototype.hasOwnProperty.call(tombs, id) ? Number(tombs[id]) || 0 : 0);
+      return [...out.entries()].map(([k, x]) => { const [coll, id] = split(k); const cj = committed(k); const tomb = Math.max(x.tomb || 0, cj === undefined ? tombOf(id) : 0); return cj === undefined ? Object.assign({ coll, id, rec: null }, tomb ? { tomb } : {}) : { coll, id, rec: JSON.parse(cj) }; });
     }
     /** Apply the server's answer: entries in order, then the records sent back whole and the ones asked for. Returns the
         records to push whole next (merge results the server lacks, records changed on apply) and those that need fetching. */
@@ -420,8 +422,10 @@ const TrellisDeltaSync = (() => {
         const quiet = !chunk.length && !whole.length && !Object.keys(settings).length && !want.size;
         if (quiet && round > 0 && !more) break;
         // ack: the vector of this device's last clean round (everything applied, nothing left to fetch or push back): the
-        // server collects tombstones only behind every known device's ack, never behind an answer this device lost
-        const body = { v: 1, node: env.node, key: myKey(), device: env.device || undefined, epoch: st.epoch, vector: st.vector, ack: st.safe || {}, entries: chunk, full: whole, settings, want: [...want].map(k => { const [coll, id] = split(k); return { coll, id }; }), digest: true };
+        // server collects tombstones only behind every known device's ack, never behind an answer this device lost. A device
+        // that also syncs on another channel (env.holdAck(): direct sync, js/sync.js) acknowledges nothing: peers the server
+        // does not know may still hold those tombstones and would bring them back (the group watermark is step P5)
+        const body = { v: 1, node: env.node, key: myKey(), device: env.device || undefined, epoch: st.epoch, vector: st.vector, ack: env.holdAck && env.holdAck() ? {} : st.safe || {}, entries: chunk, full: whole, settings, want: [...want].map(k => { const [coll, id] = split(k); return { coll, id }; }), digest: true };
         st.inflight = [...new Set(chunk.flatMap(e => e.ops.map(op => keyOf(op.coll, op.id))).concat(whole.map(w => keyOf(w.coll, w.id))))]; save(st);
         let r;
         try { r = await env.request(body); }
@@ -459,8 +463,28 @@ const TrellisDeltaSync = (() => {
       }
       return out;
     }
-    return { sync, localDigest, state: load };
+    /* The pieces another channel builds its batches from (js/peer-sync.js, CONTRACT.md "Peer sync"): the encrypted relay's
+       whole-record batch merge (applyBatch: the snapshot merge per record, planApply's rule for settings), the settings as a
+       snapshot carries them, and the store seen through keep. Nothing here talks to a server. */
+    const kit = { applyBatch, settingsNow, localDigest, committed, keyOf, split, store, meta };
+    return { sync, localDigest, state: load, kit };
   }
-  return { create, CHUNK, nodeKey, wsMeta, WS_META };
+  /** Add record keys ("coll/id") to the records engine `key` pushes whole next time (plain and encrypted state): a device on
+      several channels republishes on this one what it took in on another (js/peer-sync.js, CONTRACT.md "Peer sync"). */
+  function markFull(meta, key, keys) {
+    const list = [...keys]; if (!list.length) return;
+    const all = Object.assign({}, meta.get("deltaSync", {}) || {});
+    [key, key + "|enc"].forEach(k => { if (!plain(all[k])) return; all[k] = Object.assign({}, all[k], { full: [...new Set([...(all[k].full || []), ...list])] }); });
+    meta.set("deltaSync", all);
+  }
+  /** The op-log sequence number engine `key` has acknowledged (plain: its own node's position in the server's vector;
+      enc: the encrypted engine's opAck), or null when that engine has no state yet (js/sync.js channel cursors, CONTRACT.md
+      "Op log"). */
+  function ackOf(meta, key, node, enc) {
+    const st = (meta.get("deltaSync", {}) || {})[enc ? key + "|enc" : key];
+    if (!plain(st) || !st.epoch) return null;
+    return Math.max(0, Number(enc ? st.opAck : plain(st.vector) ? st.vector[node] : 0) || 0);
+  }
+  return { create, CHUNK, nodeKey, wsMeta, WS_META, markFull, ackOf };
 })();
 if (typeof module === "object" && module) module.exports = TrellisDeltaSync;
