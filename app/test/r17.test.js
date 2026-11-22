@@ -68,6 +68,35 @@ E("R17-03 fabricated epoch labels stop nobody writing: the server refuses them; 
   V.put("tasks", { id: "v2", title: "Vic again" }); assert.strictEqual(codeOf(await errOf(V.sync())), "stale_roster");
 });
 
+/* ---------- R17-02 ---------- */
+E("R17-02 a member's batch under an epoch no rotation can reach is held for the grace period only, then skipped: no claim kept, the hold goes, her node moves on; one under a reachable epoch stays held (R16-10)", async srv => {
+  const O = await W.makeSpace(srv); const A = await W.join(O, "Ann", "editor"); const V = await W.join(O, "Vic", "editor");
+  O.put("tasks", { id: "t0", title: "plan" }); await W.settle([O, A, V]);
+  const ak = (await A.ident.get()).kid; const realNow = Date.now;
+  const ghost = await forge(A, 99);
+  const r = await post(srv, A, ghost); assert.strictEqual(r.status, 409, "the server refuses it"); assert.strictEqual(r.json.code, "e2e_epoch");
+  relay(V, [ghost]); // (a hostile server relays it anyway)
+  for (let i = 0; i < 3; i++) await errOf(V.sync());
+  assert.ok(V.em.holds && V.em.holds[ak + "|99"], "held for now: " + JSON.stringify(V.em.holds));
+  assert.ok(!(V.e2e.flags().newerBy || {})[ak], "no claim of a newer key is kept"); assert.strictEqual(V.e2e.flags().newer, 0);
+  A.put("tasks", { id: "a2", title: "Ann's next task" }); assert.strictEqual(await errOf(A.sync()), null);
+  await errOf(V.sync()); assert.ok(!V.Store.get("tasks", "a2"), "her next batch waits behind it");
+  Date.now = () => realNow() + 49 * 3600000;
+  try {
+    const sk = []; for (let i = 0; i < 2; i++) { await errOf(V.sync()); sk.push(...V.codec.skipped); }
+    assert.ok(sk.some(s => s.code === "epoch_unknown" && s.seq === ghost.seq), JSON.stringify(sk));
+    assert.ok(!(V.em.holds || {})[ak + "|99"], "the hold is gone");
+    assert.ok(V.Store.get("tasks", "a2"), "her node moved on: her next batch is taken");
+    assert.strictEqual(Number(V.e2e.channel.state().bseen[A.crdt.node]), ghost.seq + 1);
+    // a reachable epoch (a rotation this device may not have read yet) is still held past the grace period
+    const near = await forge(A, O.e2e.epoch() + 1); relay(V, [near]);
+    for (let i = 0; i < 2; i++) await errOf(V.sync());
+    Date.now = () => realNow() + 98 * 3600000;
+    for (let i = 0; i < 2; i++) await errOf(V.sync());
+    assert.ok(!V.codec.skipped.some(s => s.seq === near.seq), "not skipped"); assert.ok(V.em.holds[ak + "|" + near.epoch], "still held");
+  } finally { Date.now = realNow; }
+});
+
 (async () => {
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }

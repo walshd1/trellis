@@ -213,7 +213,8 @@ const TrellisSpacesE2E = (() => {
        counts only within REACH of this roster's epoch. */
     const GRACE = env.graceMs || 48 * 3600000;
     /* Red team R17-03: the epochs past this roster's that a member's batch may name and still count as a rotation this
-       device has not read yet (REACH); one further is no claim at all. */
+       device has not read yet (REACH); one further is no claim at all (R17-02: that member's bad batch, held GRACE, then
+       skipped). */
     const REACH = 2;
     const CP_AT = env.checkpointAt || 1000; // R15-03: roster size at which the owner's device checkpoints
     const flags = () => { const f = M("flags", null); return plain(f) ? f : { stale: [], newer: 0 }; };
@@ -301,6 +302,7 @@ const TrellisSpacesE2E = (() => {
       for (let e = 2; e <= s.epoch; e++) if (!own(es, e)) { es[e] = now(); esCh = true; }
       if (esCh) MS("epochSeen", es);
       { const fl = flags(); const n = newerOf(s, fl.newerBy); if ((fl.newer || 0) !== n.newer || JSON.stringify(fl.newerBy || {}) !== JSON.stringify(n.claims)) setFlags({ newerBy: n.claims, newer: n.newer }); }
+      { const ho = M("holds", null); if (plain(ho) && Object.keys(ho).some(k => !(Number(k.split("|")[1]) > s.epoch))) { const h2 = {}; for (const k of Object.keys(ho)) if (Number(k.split("|")[1]) > s.epoch) h2[k] = ho[k]; MS("holds", h2); } } // (R17-02: the roster reached them)
       const mine = await ident();
       // wraps: only those the signed roster holds for this kid (a server-made wrap is never opened)
       let k = null; try { k = await env.api("GET", "/v1/spaces/" + encodeURIComponent(spaceId) + "/keys/mine"); } catch (e) { if (e && e.status !== 404) throw e; }
@@ -562,14 +564,18 @@ const TrellisSpacesE2E = (() => {
             // R13-10: a member's signed batch under an epoch this roster does not have yet: remember it (no more sealing)
             if (e && e.code === "needs_key" && Number(e.epoch) > s.epoch && b && KID_RE.test(String(b.kid))) {
               claimNewer(s, b.kid, Number(e.epoch));
+              const far = Number(e.epoch) > s.epoch + REACH;
               /* Red team R15-06: that node is held (its batch and the ones after it wait: a rotation this device has not read
                  yet comes with the roster), the others go on, so one member's batch under a made-up epoch no longer stops
                  everyone's sync. Red team R16-10: it stays held however long that takes (no position is taken: a server that
                  withholds a rotation from this device for days only delays those batches, and they open once the roster
                  shows the epoch); a member who sealed under a made-up epoch holds only her own node, until she is removed
-                 (her batches past the removal's cutoff are then skipped). meta "holds": when each was first met. */
+                 (her batches past the removal's cutoff are then skipped). meta "holds": when each was first met.
+                 Red team R17-02: under an epoch past REACH (no rotation this device can expect, e.g. 99) it is that member's
+                 bad batch: held GRACE (this roster may be further behind), then skipped (position taken, content dropped). */
               const hk = b.kid + "|" + Number(e.epoch); const holds = Object.assign({}, plain(M("holds", null)) ? M("holds", null) : {});
               if (!own(holds, hk)) { holds[hk] = now(); const ks = Object.keys(holds); if (ks.length > 50) delete holds[ks[0]]; MS("holds", holds); }
+              if (far && now() - holds[hk] > GRACE) { delete holds[hk]; MS("holds", holds); return skip("epoch_unknown"); }
               const mem = s.member(b.kid); c.held.push({ kid: b.kid, name: (mem && mem.name) || "", node: b.node, seq: b.seq, epoch: Number(e.epoch) }); if (c.held.length > 20) c.held.shift();
               if (x && x.canDefer) return { defer: true };
               throw ERR("needs_key", "A change from the member " + ((mem && mem.name) || b.kid) + " was sealed under a newer space key (" + e.epoch + ") that this device was not given: it waits until the member list shows that key.", { epoch: Number(e.epoch), kid: b.kid });
