@@ -10,7 +10,7 @@
  *     event: changed   {by, at}             the space's stored data changed (any write path; by = the member whose request
  *                                           wrote it, null for several or unknown) or an editor sent "changed": pull now
  *     event: presence  {member, name, tab, view, rec, on, at}   another member opened / left a view or a record
- *     event: cursor    {member, name, tab, rec, field, seg, a, h, at} | {member, name, tab, rec, canvas, sel, at}
+ *     event: cursor    {member, name, tab, rec, field, seg, a, h, at} | {member, name, tab, rec, canvas, sel, out?, at}
  *     event: op        {member, name, tab, rec, field, seg, block, base, q, ops, at}   live co-editing ops (step S7): seq-text
  *                                           ops (app/lib/seq-text.js, checked here with vendor/seq-text.js) of one block's
  *                                           live session (block "o<ordinal>", base = hash of the block's text when the session
@@ -124,7 +124,7 @@ function normalize(b) {
         if (!isObj(b.canvas)) throw bad("canvas is {x, y}");
         const x = num(b.canvas.x), y = num(b.canvas.y); if (x === null || y === null) throw bad("canvas is {x, y}");
         const sel = Array.isArray(b.sel) ? b.sel.filter(s => typeof s === "string" && RID_RE.test(s)).slice(0, 50) : [];
-        return { kind: "cursor", tab, rec, canvas: { x, y }, sel };
+        return Object.assign({ kind: "cursor", tab, rec, canvas: { x, y }, sel }, b.out === true ? { out: true } : {}); // out: the pointer left the board (step S9)
       }
       const field = FIELDS.has(b.field) ? b.field : rec.coll === "pages" ? "body" : "notes";
       const seg = int(b.seg || 0, 0, 999); if (seg === null) throw bad("seg is a small integer");

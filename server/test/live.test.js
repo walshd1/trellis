@@ -147,6 +147,13 @@ describe("live channel of shared spaces", () => {
     assert.equal(e.data.html, undefined); assert.equal(e.data.style, undefined); assert.equal(e.data.a.evil, undefined);
     assert.equal(e.data.a.pre, "abc");
     assert.deepEqual(Object.keys(e.data).sort(), ["a", "at", "field", "h", "member", "name", "rec", "seg", "tab"]);
+    // a whiteboard cursor (step S9): canvas, sel and out (only true) pass; anything else is dropped
+    for (const [id, out] of [["b1", true], ["b2", "yes"]]) {
+      assert.equal((await say(h, vw.token, { kind: "cursor", rec: { coll: "pages", id }, canvas: { x: 12.34, y: -5 }, sel: ["e1", "<x>"], out, z: 1 })).status, 202);
+      const b = await so.wait(x => x.event === "cursor" && x.data.rec.id === id);
+      assert.deepEqual(b.data.canvas, { x: 12.3, y: -5 }); assert.deepEqual(b.data.sel, ["e1"]); assert.equal(b.data.z, undefined);
+      assert.equal(b.data.out, out === true ? true : undefined, "out only as true");
+    }
   });
 
   test("LV-03 the rate cap per member, and the stream cap per member", async () => {
