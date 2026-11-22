@@ -123,7 +123,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 
 ### App lock (PIN or passphrase)
 
-`app/js/applock.js`, `app/lib/applock.js`; formats in app/CONTRACT.md "App lock"; tests LK-01…06, LKU-01…04.
+`app/js/applock.js`, `app/lib/applock.js`; formats in app/CONTRACT.md "App lock"; tests LK-01…07, LKU-01…04.
 
 What it is: a **privacy screen**. While the page is locked nothing of the library is drawn or left in the DOM, the window title is
 neutral, notifications carry no task text, and the app's shortcuts do nothing; it opens locked, locks after the chosen idle time and
