@@ -254,6 +254,21 @@ E("R14-05 an editor replaying a member's old signed comment (the text before an 
   void put;
 });
 
+E("R14-10 an editor's false chain-point claim plus a server inflating its HAVE to match never hides another editor's batches", async srv => {
+  const { makeSpace, join, settle } = W0;
+  const O = await makeSpace(srv); const A = await join(O, "Ann", "editor"); const B = await join(O, "Bo", "editor"); const C = await join(O, "Cy", "editor");
+  O.put("tasks", { id: "base", title: "base" }); await settle([O, A, B, C]);
+  const bnode = B.crdt.node; const fake = { seq: 1000, iv: Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(12))).toString("base64") };
+  B.put("tasks", { id: "bo1", title: "Bo's report" }); await B.sync(); B.put("tasks", { id: "bo2", title: "Bo's second" }); await B.sync();
+  await O.sync(); O.put("tasks", { id: "o1", title: "Owner's follow-up" }); await O.sync();
+  const orig = A.e2e.codec; A.e2e.codec = o => { const c = orig(o); const enc = c.encode; c.encode = async (t, m) => { c.lastMeta = Object.assign({ vector: {} }, c.lastMeta, { claims: { [bnode]: fake } }); return enc(t, m); }; return c; };
+  A.hook = () => { throw { status: 0, code: "offline" }; }; A.m.deltaSnap = true; await errOf(A.sync()); A.hook = null; A.e2e.codec = orig;
+  C.hook = json => { if (json && json.have) json.have = Object.assign({}, json.have, { [bnode]: fake.seq }); return json; };
+  C.m.deltaSnap = true; const errs = []; for (let i = 0; i < 3; i++) errs.push(await errOf(C.sync()));
+  assert.ok(C.Store.get("tasks", "o1"), "the owner's later task");
+  assert.ok(C.Store.get("tasks", "bo1") && C.Store.get("tasks", "bo2"), "Bo's batches are not hidden: " + errs.map(e => e && e.code).join(","));
+});
+
 (async () => {
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }

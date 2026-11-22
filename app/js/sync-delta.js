@@ -375,6 +375,11 @@ const TrellisDeltaSync = (() => {
         // authenticated position instead (never skip a node's batches on another member's word)
         // (a server that names no HAVE gets no claim used at all)
         if (!res.more && !again) for (const n of Object.keys(civ)) if (!plain(res.have) || (Number((st.claim || {})[n]) || 0) > (Number(res.have[n]) || 0)) { dropClaim(st, n, out, "claim_have"); again = true; }
+        // red team R14-10: a claim past every position an authenticated batch names for that node, while those batches show
+        // the node has batches this device has not authenticated, is not corroborated (one member's word, and a server
+        // that inflates its HAVE to match): dropped, so the node is fetched from what this device authenticated and the
+        // withheld check below runs against that (a claim never lifts it past what authenticated batches report)
+        if (!res.more && !again) for (const n of Object.keys(civ)) { const c = Number((st.claim || {})[n]) || 0, s = need[n] || 0; if (s > (Number(st.vector[n]) || 0) && c > s) { dropClaim(st, n, out, "claim_uncorroborated"); again = true; } }
         if (again) { st.full = [...full]; saveEnc(st); continue; }
         // a batch of another device that the server withholds: a later batch (of anyone) says its sender had applied it
         if (!res.more) for (const [n, s] of Object.entries(need)) if (Math.max(Number(st.vector[n]) || 0, Number((st.claim || {})[n]) || 0) < s) throw { code: "withheld", node: n, message: "The sync server is holding back changes another device has already seen, so this sync stopped. Sync again later; if it keeps happening, the server is dropping data." };
