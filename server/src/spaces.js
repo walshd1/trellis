@@ -386,7 +386,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (body.preview === true) return send(res, 200, Object.assign({ spaceId: sid, name: sp.name, role: c.inv.role, mode: c.inv.mode, expiresAt: iso(c.inv.expiresAt), e2e: !!sp.e2e }, sp.e2e && c.inv.mode === "link" && c.inv.keyWrap ? { keyWrap: c.inv.keyWrap } : {}));
     const name = cleanName(body.name, 80) || "Member";
     const keys = checkKeys(body); checkNodeId(body.node);
-    if (body.proof !== undefined && (typeof body.proof !== "string" || !/^(p1\.\d{1,9}|p2\.\d{1,9}\.[A-Za-z0-9_-]{22})\.[A-Za-z0-9_-]{43}$/.test(body.proof))) throw new HttpError(400, "`proof` must be a join proof (p2.<epoch>.<invite tag>.<mac>)");
+    if (body.proof !== undefined && (typeof body.proof !== "string" || !/^(p1\.\d{1,9}|p[23]\.\d{1,9}\.[A-Za-z0-9_-]{22})\.[A-Za-z0-9_-]{43}$/.test(body.proof))) throw new HttpError(400, "`proof` must be a join proof (p3.<epoch>.<invite tag>.<mac>)");
     if (sp.e2e && body.proof) keys.joinProof = body.proof; // step S8: kept for the admins' devices (src/space-e2e.js viewKeys)
     let used = null;
     try {

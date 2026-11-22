@@ -136,17 +136,19 @@ const TrellisSpacesE2E = (() => {
     } catch (e) { throw ERR("bad_wrap", "The invite's key did not open: the link is wrong, or the server changed it."); }
   }
 
-  /** A link joiner's proof that it holds the space key of epoch and joins by one invite with one role (the server cannot
-      make one): "p2.<epoch>.<tag>.<mac>", mac = HMAC-SHA256(HKDF(K_s, "trellis-join-v2"), JSON [spaceId, epoch, kid, tag,
-      role]) (red team R13-02: bound to the invite and its role; an admin's device takes it only for the current epoch and
-      an invite it has a record of). */
-  async function joinProof(spaceId, epoch, raw, kid, tag, role) {
-    const base = await subtle().importKey("raw", raw, "HKDF", false, ["deriveBits"]);
-    const bits = await subtle().deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: te.encode("trellis-join-v2") }, base, 256);
+  /** A link joiner's proof that it opened one invite link (the server cannot make one, nor can any member: red team
+      R14-08): "p3.<epoch>.<tag>.<mac>", mac = HMAC-SHA256(HKDF(k_inv, "trellis-join-v3"), JSON [spaceId, epoch, kid, tag,
+      role]). k_inv is the link fragment's key (bytes, or its base64url): only the link's holder and the admin's device that
+      made it (its invite record) know it; K_s, which every member holds, no longer makes a proof (the "p2" format, keyed
+      on K_s, is refused). Bound to the invite and its role (R13-02); an admin's device takes it only for the current
+      epoch and an invite it has a record of. */
+  async function joinProof(spaceId, epoch, kinv, kid, tag, role) {
+    const base = await subtle().importKey("raw", typeof kinv === "string" ? fromB64u(kinv) : kinv, "HKDF", false, ["deriveBits"]);
+    const bits = await subtle().deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: te.encode("trellis-join-v3") }, base, 256);
     const k = await subtle().importKey("raw", bits, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    return "p2." + epoch + "." + tag + "." + b64u(new Uint8Array(await subtle().sign("HMAC", k, te.encode(JSON.stringify([spaceId, epoch, kid, tag, role])))));
+    return "p3." + epoch + "." + tag + "." + b64u(new Uint8Array(await subtle().sign("HMAC", k, te.encode(JSON.stringify([spaceId, epoch, kid, tag, role])))));
   }
-  const PROOF_RE = /^p2\.(\d{1,9})\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/;
+  const PROOF_RE = /^p3\.(\d{1,9})\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/;
 
   /** The sealed snapshot exchange of an e2e space (js/sync-delta.js env.encSnapshot): js/sync.js runEncSnapshot with this
       space's codec. A read-only member (viewer, commenter) never writes: its push is replaced by probe() → the relay's epoch
@@ -330,7 +332,7 @@ const TrellisSpacesE2E = (() => {
       const out = await post([rm, rot]); await setKey(r.ep, r.raw); await dropInvites(); return out;
     }
     async function rotate() { await refresh(true); const r = await rotateOp(null); const out = await post([await signOp(r.body)]); await setKey(r.ep, r.raw); await dropInvites(); return out; }
-    /* Link invites this device made (red team R13-02/03): device meta "invites" {tag: {epoch, role, exp, max, used, id?}}.
+    /* Link invites this device made (red team R13-02/03): device meta "invites" {tag: {epoch, role, exp, max, used, id?, kinv}} (kinv: the link key, R14-08).
        Only these let a member in without a person: for the current epoch, the invite's own role, within its expiry and uses.
        A rotation drops them (the server's copies are revoked too): a link made before it no longer lets anyone in. */
     const invites = () => { const o = M("invites", {}); return plain(o) ? o : {}; };
@@ -352,8 +354,8 @@ const TrellisSpacesE2E = (() => {
         // proof, nor can anyone holding only an older epoch's key)
         const pm = PROOF_RE.exec(String(m.proof || "")); const pe = pm ? Number(pm[1]) : 0;
         const all = invites(); const rec = pm && own(all, pm[2]) && plain(all[pm[2]]) ? all[pm[2]] : null;
-        if (!pm || pe !== s.epoch || !raws.has(pe) || !rec || rec.epoch !== pe || !can(rec.role) || now() > Number(rec.exp) || (Number(rec.used) || 0) >= (Number(rec.max) || 1)) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
-        if ((await joinProof(spaceId, pe, raws.get(pe), m.kid, pm[2], rec.role)) !== m.proof) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
+        if (!pm || pe !== s.epoch || !raws.has(pe) || !rec || rec.epoch !== pe || typeof rec.kinv !== "string" || !can(rec.role) || now() > Number(rec.exp) || (Number(rec.used) || 0) >= (Number(rec.max) || 1)) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
+        if ((await joinProof(spaceId, pe, rec.kinv, m.kid, pm[2], rec.role)) !== m.proof) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
         try {
           await add(m, rec.role); done.push({ add: m.kid, role: rec.role });
           const cur = invites(); if (own(cur, pm[2])) MS("invites", Object.assign({}, cur, { [pm[2]]: Object.assign({}, cur[pm[2]], { used: (Number(cur[pm[2]].used) || 0) + 1 }) }));
@@ -376,7 +378,7 @@ const TrellisSpacesE2E = (() => {
       const role = ROLE_RE.test(String(o.role)) ? o.role : "editor";
       const w = await inviteWrap(spaceId, ep, raw, role);
       const ttl = Math.min(Math.max(60, Number(o.expiresIn) || 172800), 30 * 86400);
-      const all = Object.assign({}, invites()); all[w.tag] = { epoch: ep, role, exp: now() + ttl * 1000 + 60000, max: Math.min(100, Math.max(1, Number(o.maxUses) || 1)), used: 0 };
+      const all = Object.assign({}, invites()); all[w.tag] = { epoch: ep, role, exp: now() + ttl * 1000 + 60000, max: Math.min(100, Math.max(1, Number(o.maxUses) || 1)), used: 0, kinv: w.kinv }; // k_inv kept to check join proofs (R14-08)
       const keys = Object.keys(all); if (keys.length > 50) keys.sort((a, b) => all[a].exp - all[b].exp).slice(0, keys.length - 50).forEach(k => { delete all[k]; });
       MS("invites", all); return w;
     }
@@ -388,7 +390,7 @@ const TrellisSpacesE2E = (() => {
       if (o.role && said && said !== o.role) throw ERR("bad_wrap", "The server states another role than the invite's: it was not used.");
       const sw = Object.assign({}, M("selfWraps", {}) || {}); sw[o.epoch] = await wrapTo(mine.dhPub, mine.kid, o.epoch, o.raw); MS("selfWraps", sw);
       await setKey(o.epoch, o.raw);
-      return { epoch: o.epoch, role: o.role, proof: o.role ? await joinProof(spaceId, o.epoch, o.raw, mine.kid, await inviteTag(keyWrap), o.role) : null };
+      return { epoch: o.epoch, role: o.role, proof: o.role ? await joinProof(spaceId, o.epoch, kinv, mine.kid, await inviteTag(keyWrap), o.role) : null };
     }
 
     /* ---------- the sync codec (js/sync-delta.js encSync, js/sync.js runEncSnapshot) ---------- */

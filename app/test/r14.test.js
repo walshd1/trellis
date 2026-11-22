@@ -191,6 +191,35 @@ E("R14-04 one editor's batch naming a made-up epoch never stops the others writi
   A.put("tasks", { id: "t3", title: "Ann's" }); const e4 = await errOf(A.sync()); assert.strictEqual(e4 && e4.code, "stale_roster");
 });
 
+E("R14-08 a viewer (any member: it holds the space key) and a hostile server cannot mint a join proof for an admin link invite; the link's holder can", async srv => {
+  const { makeSpace, join, settle, invite, device, E2E, R: RR, attacker } = W0;
+  const O = await makeSpace(srv); const V = await join(O, "Vic", "viewer");
+  O.put("tasks", { id: "base", title: "base" }); await settle([O, V]);
+  const w = await O.e2e.linkWrap({ role: "admin" }); const inv = await invite(O, "admin", "link", { keyWrap: w.keyWrap }); O.e2e.linkMade(w.tag, inv.inviteId);
+  const ops = (await V.api("GET", `/v1/spaces/${V.spaceId}/roster`)).ops; const vme = await V.ident.get();
+  const stV = await RR.build("space:" + V.spaceId, ops, { genesis: V.em.genesis }); const ep = stV.epoch;
+  const raw = await V.ident.unwrap(stV.wrapFor(vme.kid, ep), E2E.keyAad(V.spaceId, ep, vme.kid));
+  const Z = await attacker(); const tag = await E2E.inviteTag(w.keyWrap);
+  // the viewer's proofs from the space key: the R13 format, and the new one keyed on K_s instead of the link key
+  const b64u = u => Buffer.from(u).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const base = await globalThis.crypto.subtle.importKey("raw", raw, "HKDF", false, ["deriveBits"]);
+  const bits = await globalThis.crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: new TextEncoder().encode("trellis-join-v2") }, base, 256);
+  const hk = await globalThis.crypto.subtle.importKey("raw", bits, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const p2 = "p2." + ep + "." + tag + "." + b64u(new Uint8Array(await globalThis.crypto.subtle.sign("HMAC", hk, new TextEncoder().encode(JSON.stringify([V.spaceId, ep, Z.me.kid, tag, "admin"])))));
+  for (const proof of [p2, await E2E.joinProof(V.spaceId, ep, raw, Z.me.kid, tag, "admin")]) {
+    O.apiHook = (m, p, json) => { if (/\/spaces\/[^/]+$/.test(p) && json && Array.isArray(json.members)) json.members.push({ id: "m0123456789abcdee", name: "New colleague", role: "admin", kid: Z.me.kid, signPub: Z.me.signPub, dhPub: Z.me.dhPub, proof }); return json; };
+    const done = await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`)); O.apiHook = null;
+    assert.deepStrictEqual(done.filter(d => d.add), [], "nobody let in for " + proof.slice(0, 3));
+    assert.strictEqual((await O.e2e.refresh(true)).member(Z.me.kid), null);
+  }
+  // the link's holder (k_inv from the fragment) proves it and is let in with the invite's role
+  const L = device(srv, "Lee", { role: "admin" }); const me = await L.ident.get(); L.attach(O.spaceId, null, null, O.em.genesis);
+  const pv = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, preview: true });
+  const t = await L.e2e.takeInvite(pv.json.keyWrap, w.kinv, pv.json.role); assert.ok(/^p3\./.test(t.proof));
+  const j = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, name: "Lee", node: L.crdt.node, signPub: me.signPub, dhPub: me.dhPub, proof: t.proof }); assert.strictEqual(j.status, 201, j.text);
+  assert.deepStrictEqual(await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`)), [{ add: me.kid, role: "admin" }]);
+});
+
 (async () => {
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
