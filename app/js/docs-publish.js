@@ -112,6 +112,9 @@ const DocsPublish = (() => {
   function spaceOf(ref) { const sp = SPX(); const r = recOf(ref); const w = r && r.rec && r.rec.workspaceId; return sp && w && sp.isSpaceWs(w) ? w : null; }
   /** R10-01: the space workspace a record belongs to, or null (personal); the shared space workspace open now, or null. */
   function recWs(rec) { const sp = SPX(); const w = rec && rec.workspaceId; return sp && w && sp.isSpaceWs(w) ? w : null; }
+  /** Red team R13 (info): an end-to-end encrypted space's item: publishing it needs an explicit tick (the copy is readable
+      on the server), and it is never re-published by itself. */
+  function e2eSpace(ref) { const w = spaceOf(ref); const sp = SPX(); const s = w && sp ? sp.get(w) : null; return !!(s && s.e2e); }
   function openSpace() { const sp = SPX(); try { const w = sp && sp.openWs(); return w && sp.isSpaceWs(w) ? w : null; } catch (e) { return null; } }
   /** R10-01: a view copy is built from the open workspace's tasks, so a personal view (a saved filter: personal settings)
       is never built, published or re-published while a shared space's workspace is open: it would hold that space's tasks
@@ -222,7 +225,7 @@ const DocsPublish = (() => {
     return false;
   }
   function autoPublish(ref) {
-    if (personalViewInSpace(ref)) return; // R10-01: kept as last uploaded until a personal workspace is open again
+    if (personalViewInSpace(ref) || e2eSpace(ref)) return; // (an e2e space's item: never re-published by itself) // R10-01: kept as last uploaded until a personal workspace is open again
     const d = docFor(ref); if (!d) return;
     const j = JSON.stringify([d.title, d.doc]); if (lastDoc.get(ref) === j) return;
     publish(ref, { auto: true }).then(() => { lastDoc.set(ref, j); W.autoUpdates = (W.autoUpdates || 0) + 1; }, () => {});
@@ -261,13 +264,13 @@ const DocsPublish = (() => {
     } else if (!srv && !sws) {
       h += `<p class="sub">${esc(IT("pub.needServer", "Publishing to the web needs your own Trellis Sync server (Settings → Sync). Without one you can save a standalone web page and share the file."))}</p>`;
     } else if (cur) {
-      h += `<p class="sub">${esc(IT("pub.isLive", "Anyone with the link can see this {kind}. Changes you make here are published automatically.", { kind: d.kind === "form" ? IT("pub.kForm", "form") : d.kind === "view" ? IT("pub.kView", "view") : IT("pub.kPage", "page") }))}</p>`
+      h += `<p class="sub">${esc(e2eSpace(UI.ref) ? IT("pub.e2eManual", "Anyone with the link can see this copy. This item is in an end-to-end encrypted space, so changes are not published automatically: use Update now.") : IT("pub.isLive", "Anyone with the link can see this {kind}. Changes you make here are published automatically.", { kind: d.kind === "form" ? IT("pub.kForm", "form") : d.kind === "view" ? IT("pub.kView", "view") : IT("pub.kPage", "page") }))}</p>`
         + `<div class="hstack dxp-link"><input class="ctl dxp-url" readonly value="${esc(cur.url)}" aria-label="${esc(IT("pub.link", "Public link"))}"><button type="button" class="btn sm" data-act="dxp-copy">${ic("copy")}${esc(IT("pub.copy", "Copy link"))}</button><a class="btn sm" href="${esc(cur.url)}" target="_blank" rel="noopener noreferrer">${esc(IT("pub.open", "Open"))}</a></div>`
         + `<div class="hstack dxp-acts"><button type="button" class="btn sm" data-act="dxp-update">${esc(IT("pub.update", "Update now"))}</button><button type="button" class="btn sm" data-act="dxp-rotate">${esc(IT("pub.rotate", "New link"))}</button><button type="button" class="btn sm ${UI.confirm ? "danger" : ""}" data-act="dxp-unpublish">${esc(UI.confirm ? IT("pub.confirmUn", "Confirm unpublish") : IT("pub.unpublish", "Unpublish"))}</button></div>`;
     } else {
       h += `<p class="sub">${esc(IT("pub.what", "Publishing puts a read-only copy of this {kind} on your Trellis Sync server at a link nobody can guess. Only this item is shared: not its sub-pages, linked views or other records.", { kind: d.kind === "form" ? IT("pub.kForm", "form") : d.kind === "view" ? IT("pub.kView", "view") : IT("pub.kPage", "page") }))}</p>`
         + `<label class="lbl">${esc(IT("pub.expires", "Link expires"))}<select class="ctl" id="dxp-exp">${EXP.map(([v, l]) => `<option value="${v}">${esc(IT("pub.exp" + (v || "0"), l))}</option>`).join("")}</select></label>`
-        + (encOn() ? `<label class="switch dxp-warn"><input type="checkbox" id="dxp-ack"><span><b>${esc(IT("pub.encWarn", "Your library is end-to-end encrypted."))}</b> ${esc(IT("pub.encWarn2", "Publishing uploads a separate, unencrypted copy of this item only. Your sync server can read that copy, and so can anyone with the link. Everything else stays encrypted."))}</span></label>` : "")
+        + (e2eSpace(UI.ref) ? `<label class="switch dxp-warn" data-dxp-e2e><input type="checkbox" id="dxp-ack"><span><b>${esc(IT("pub.e2eWarn", "This shared space is end-to-end encrypted."))}</b> ${esc(IT("pub.e2eWarn2", "Publishing uploads a readable copy of this item to the space's server: the server and anyone with the link can read it. It is not updated automatically. Everything else in the space stays sealed."))}</span></label>` : encOn() ? `<label class="switch dxp-warn"><input type="checkbox" id="dxp-ack"><span><b>${esc(IT("pub.encWarn", "Your library is end-to-end encrypted."))}</b> ${esc(IT("pub.encWarn2", "Publishing uploads a separate, unencrypted copy of this item only. Your sync server can read that copy, and so can anyone with the link. Everything else stays encrypted."))}</span></label>` : "")
         + `<div class="row-btns"><button type="button" class="btn primary" data-act="dxp-publish" ${UI.busy ? "disabled" : ""}>${ic("link")}${esc(IT("pub.publish", "Publish to the web"))}</button></div>`;
     }
     if (UI.err) h += `<p class="afa-err" role="alert">${esc(UI.err)}</p>`;
@@ -284,7 +287,7 @@ const DocsPublish = (() => {
   ACT["dxp-open"] = (el, e, c) => { closeModal(); open(c.v); };
   ACT["dxp-mode"] = (el, e, c) => { UI.ref = c.v; UI.err = ""; UI.confirm = false; draw(); };
   ACT["dxp-publish"] = () => {
-    if (encOn() && !($1("#dxp-ack") || {}).checked) { UI.err = IT("pub.ackNeeded", "Tick the box to confirm you want an unencrypted copy on the server."); draw(); return; }
+    if ((encOn() || e2eSpace(UI.ref)) && !($1("#dxp-ack") || {}).checked) { UI.err = IT("pub.ackNeeded", "Tick the box to confirm you want an unencrypted copy on the server."); draw(); return; }
     const days = +(($1("#dxp-exp") || {}).value || 0);
     guard(async () => { await publish(UI.ref, days ? { expiresAt: Date.now() + days * 864e5 } : {}); toast(IT("pub.done1", "Published. Copy the link to share it.")); });
   };

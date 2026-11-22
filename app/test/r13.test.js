@@ -303,6 +303,24 @@ T("R13-06 a removed member's batch rewritten up to its cutoff is refused (the cu
   } finally { await srv.close(); }
 });
 
+T("R13-info live replay counters survive a reload and are kept per member key (another key's tabs cannot evict them)", async () => {
+  const srv = await server();
+  try {
+    const O = await makeSpace(srv); const A = await join(O, "Ann", "editor"); const B = await join(O, "Bo", "editor");
+    await settle([O, A, B]);
+    const msg = await A.e2e.sealLive({ kind: "presence", view: "next", rec: null }, "taba");
+    assert.ok(await O.e2e.openLive(Object.assign({ member: A.memberId }, msg)), "taken once");
+    assert.strictEqual(await O.e2e.openLive(Object.assign({ member: A.memberId }, msg)), null, "a replay is refused");
+    // B floods with 40 tabs; A's counter stays
+    for (let i = 0; i < 40; i++) await O.e2e.openLive(Object.assign({ member: B.memberId }, await B.e2e.sealLive({ kind: "presence", view: "x", rec: null }, "t" + i)));
+    assert.strictEqual(await O.e2e.openLive(Object.assign({ member: A.memberId }, msg)), null, "still refused after another key's tab flood");
+    // a reload: a fresh handle on the same device meta (the counters were saved), and a message sealed before it started
+    await new Promise(r => setTimeout(r, 1100)); await O.e2e.openLive(Object.assign({ member: B.memberId }, await B.e2e.sealLive({ kind: "presence", view: "y", rec: null }, "tz"))); // (a save)
+    const O2 = E2E.create({ spaceId: O.spaceId, memberId: O.memberId, node: O.crdt.node, identity: O.ident, api: O.api, meta: { get: (k, d) => (k in O.em ? O.em[k] : d), set: (k, v) => { O.em[k] = v; } }, role: () => "owner", Sync: TS, Roster: R });
+    assert.strictEqual(await O2.openLive(Object.assign({ member: A.memberId }, msg)), null, "refused after the reload");
+  } finally { await srv.close(); }
+});
+
 (async () => {
   if (!has) { console.log("r13.test.js: no server/ checkout: skipped"); return; }
   const only = process.argv[2];
