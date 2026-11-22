@@ -31,6 +31,7 @@ const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy,
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
 const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeJsonParse } = require("./security");
 const { createSpaces } = require("./spaces");
+const { createSignal } = require("./signal"); // direct sync's signalling relay (/v1/signal, step P6): off unless TRELLIS_SYNC_SIGNAL[_ONLY]=1
 const { createLive } = require("./live"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
@@ -82,6 +83,7 @@ function createApp(config, opts = {}) {
   // the live channel of shared spaces (src/live.js): with spaces on unless TRELLIS_SYNC_LIVE=0; memory only, one process
   const live = spaces && config.live ? createLive({ spaces, config, clock, logger }) : null;
   if (live) { spaces.setLive(live); w10d.watch(live.watcher); }
+  const signal = config.signal ? createSignal({ config, clock }) : null;
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
   const requests = createLimiter(config.rateWindowMs, config.rateMax);
   const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax);
@@ -179,6 +181,8 @@ function createApp(config, opts = {}) {
     const ns = auth.ns;
     const now = () => clock();
 
+    // direct sync's signalling relay (src/signal.js; off: 404): full tokens only (members meet the role gate's 403)
+    if (seg[0] === "signal" && seg.length === 1 && auth.kind !== "member") { if (!signal) throw new HttpError(404, "not found"); return signal.route(req, res, { M, auth, q, readJson, send }); }
     if (auth.kind === "capture" && !(seg[0] === "capture" && seg.length === 1 && M === "POST")) throw new HttpError(403, "capture-only token: accepted on POST /v1/capture only");
     if (auth.kind === "member") await spaces.authorize(auth, M, seg); // default-deny role gate of shared spaces (src/space-authz.js)
     checkScope(auth, M, seg);
@@ -621,6 +625,8 @@ function createApp(config, opts = {}) {
     if (req.method === "OPTIONS" && (p === "/dav" || p.startsWith("/dav/"))) return send(res, 200, "", { DAV: "1, 2, 3, calendar-access, extended-mkcol", Allow: "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCALENDAR, MKCOL" });
     if (req.method === "OPTIONS") return send(res, 204, null);
     if (p === "/health" || p === "/v1/health") return send(res, 200, { ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() });
+    // TRELLIS_SYNC_SIGNAL_ONLY: nothing but the signalling relay (and the web app's files, if any)
+    if (config.signalOnly && p.replace(/\/+$/, "") !== "/v1/signal" && (api || p.startsWith("/p/"))) { if (requests.exceeded(ip)) return tooMany(res); throw new HttpError(404, "not found"); }
     // a shared-space member's live messages (POST /v1/live) have their own per-member rate (src/live.js), counted after the
     // token is known: cursors at typing speed would otherwise use up the per-IP and per-token budgets of ordinary requests
     const liveMsg = !!live && p === "/v1/live" && req.method === "POST"; // R9-01: GET (opening a stream) keeps the ordinary limits
@@ -729,7 +735,8 @@ function createApp(config, opts = {}) {
   server.requestTimeout = 120000;
   w10d.attach(server); // open event streams end on close
   if (live) { const c1 = server.close.bind(server); server.close = function (cb) { live.closeAll(); return c1(cb); }; } // and live streams
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish };
+  if (signal) { const c2 = server.close.bind(server); server.close = function (cb) { signal.close(); return c2(cb); }; } // and waiting signalling reads
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal };
 }
 
 module.exports = { createApp, VERSION };

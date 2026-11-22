@@ -153,6 +153,7 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_LIVE_MAX_SUBS` / `TRELLIS_SYNC_LIVE_RATE` | 200 / 20 | Open live streams per server process (`503` beyond); live messages per second per member token (a burst of twice that; `429 live_rate` beyond). |
 | `TRELLIS_SYNC_LIVE_OP_RATE` | 30 | Live co-editing messages (`op`, `sync`; step S7) per second per member token, a budget of their own next to `TRELLIS_SYNC_LIVE_RATE` (a burst of twice that; `429 live_rate` beyond). The app sends at most one op batch per 50 ms while someone types. |
 | `TRELLIS_SYNC_LOG_LEVEL` / `TRELLIS_SYNC_LOG_REQUESTS` | `info` / off | Structured JSON logs. By default only failed and slow requests are logged. Logs never contain tokens, path secrets or task content. |
+| `TRELLIS_SYNC_SIGNAL` / `TRELLIS_SYNC_SIGNAL_ONLY` / `TRELLIS_SYNC_SIGNAL_RATE` | off / off / 30 | The [signalling relay](#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). `TRELLIS_SYNC_SIGNAL_ONLY=1` turns it on and every other route off (a small relay that holds no data). Posts per minute per token. |
 
 ## API
 
@@ -453,6 +454,23 @@ at typing speed).
 Several processes behind one address would split a space's members between them and each would see only its own; that
 needs a shared bus (for example Redis pub/sub between the processes), which is out of scope. Run one process per data
 directory (the supported setup).
+
+## Signalling relay for direct sync
+
+src/signal.js (plan 1.2, step P6; app/CONTRACT.md "Signalling"). Off unless `TRELLIS_SYNC_SIGNAL=1` (or
+`TRELLIS_SYNC_SIGNAL_ONLY=1`, which also turns every other route off). Devices that are already paired in a direct-sync
+group (Settings → Sync → "Sync directly between devices (Labs)", "Find my devices through my sync server") use it to
+exchange WebRTC offers and answers without a code pair; their data never passes through it.
+
+| Route | Who | Notes |
+| --- | --- | --- |
+| `POST /v1/signal` | server token | Exactly `{room, blob}`: a 43-character rendezvous id (derived on the devices from the group key, per key epoch and per day) and a sealed blob (base64url of version byte 1, a 12-byte IV and AES-GCM ciphertext, 541 to 16,384 bytes) → `202 {ok, id}`. Anything else is `400 signal_bad`; the same blob twice within 2 minutes `409 signal_replay`; `TRELLIS_SYNC_SIGNAL_RATE` posts a minute per token, then `429 signal_rate`; 100 rooms per token (`429 signal_rooms`), 64 blobs per room (the oldest go). |
+| `GET /v1/signal?rooms=<id>[,<id>…]&after=<cursor>&wait=<s>` | server token | The rooms' blobs after the cursor (`{msgs: [{id, room, blob, at}], cursor}`); with `wait` (≤ 25 s) and nothing new, the request waits for the next blob. At most 4 rooms per read, 120 reads a minute and 8 waiting reads per token. |
+
+API, capture and member tokens get `403`. Rooms belong to the token that wrote them. Blobs are kept in memory for 2 minutes
+and never written to `DATA_DIR`; one process only. The relay sees which room a blob went to, its size and when; it cannot
+read who sent it, to whom, or the connection details, and cannot forge one (the devices check the seal, the sender's
+signature against their signed roster, the time and a nonce).
 
 ## Connecting Trellis apps
 

@@ -77,6 +77,7 @@ const POLICY = [
   ["POST", "live", "viewer"],
   ["*", "events", deny("the live channel of shared spaces is /v1/live (step S6); /v1/events is the personal library's")],
   ["*", "presence", deny("presence in shared spaces goes over /v1/live (step S6)")],
+  ["*", "signal", deny("direct sync's signalling relay (step P6, src/signal.js) takes server tokens only; it refuses members itself, before this gate")],
   ["*", "convert", deny("document conversion (LibreOffice) is a server-token feature: it is resource-heavy and stores nothing a space needs; members convert with their personal token")],
   // S4: publishing a space's content to the web (a public link anyone can open) is a decision for the space's admins and
   // owner, like inviting people; editors and below cannot publish (nor list, update or unpublish) the space's items
