@@ -9,8 +9,10 @@
             unsolicited SNAP is refused
      R13-06 a removed member's rewritten batch up to the cutoff is refused (the cutoff is a chain point)
      R13-09 member management acts on the verified roster, not the server's member list
+     R13-05c compaction with chain points keeps a later joiner on batches
      R13-10 a batch sealed under an epoch its writer knew was replaced is refused; one sealed on a stale roster is flagged,
             and refused once the grace period is over; a writer that sees a newer epoch it cannot open stops sealing
+     R13-info live replay counters per key across reloads; P2P needs_key on a forwarded batch not counted against the forwarder
    Run: node app/test/r13.test.js [prefix] */
 "use strict";
 const W0 = require("./fixtures/e2e-world.js");
@@ -338,6 +340,22 @@ T("R13-info live replay counters survive a reload and are kept per member key (a
     const O2 = E2E.create({ spaceId: O.spaceId, memberId: O.memberId, node: O.crdt.node, identity: O.ident, api: O.api, meta: { get: (k, d) => (k in O.em ? O.em[k] : d), set: (k, v) => { O.em[k] = v; } }, role: () => "owner", Sync: TS, Roster: R });
     assert.strictEqual(await O2.openLive(Object.assign({ member: A.memberId }, msg)), null, "refused after the reload");
   } finally { await srv.close(); }
+});
+
+T("R13-info P2P: a forwarded batch this device cannot open yet (needs_key: a rotation it has not taken) is kept, not counted against the forwarder", async () => {
+  const CC = require("./crdt-converge.test.js"); const PW = require("./fixtures/p2p-world.js");
+  const realNow = Date.now;
+  const W = CC.World(31007, ["new", "new"]); const [A, B] = await PW.setup(W, W.devices);
+  Date.now = () => W.T;
+  try {
+    W.T += 1000; W.edit(A); await PW.session(W, A, B, {});
+    const raw2 = new Uint8Array(32).fill(7); await A.ring.channel(PW.CH).setKey(2, raw2); // A took a rotation B has not
+    W.T += 1000; W.edit(A); const env = await A.ps.produce(); assert.strictEqual(env.epoch, 2);
+    const [, rb] = await PW.session(W, A, B, {});
+    assert.ok(!rb.failures.includes("needs_key"), "not counted: " + JSON.stringify(rb.failures));
+    assert.ok(B.ps.batches.has(env.node, env.seq), "kept for later");
+    assert.strictEqual(B.ps.quarantined(A.id.kid), false);
+  } finally { Date.now = realNow; }
 });
 
 (async () => {
