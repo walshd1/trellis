@@ -54,7 +54,7 @@ const TrellisSpacesE2E = (() => {
   const ERR = (code, message, extra) => Object.assign({ code, message }, extra || {});
   const EDIT = { owner: 1, admin: 1, editor: 1 }, COMMENT = { owner: 1, admin: 1, editor: 1, commenter: 1 };
   const KID_RE = /^[a-z2-7]{26}$/, IV_RE = /^[A-Za-z0-9+/]{16}$/, SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/, MID_RE = /^m[0-9a-f]{16}$/, CID_RE = /^[A-Za-z0-9_-]{1,40}$/;
-  const LIVE_WINDOW = 30000, CMT_MAX_TEXT = 10000;
+  const LIVE_WINDOW = 30000, CMT_MAX_TEXT = 10000, RV = 2; // RV: the roster protocol (2: checkpoints, red team R16-07)
   const keyAad = (spaceId, epoch, kid) => JSON.stringify(["trellis-space-key", spaceId, epoch, kid]);
   const invAad = (spaceId, epoch) => te.encode(JSON.stringify(["trellis-invite-v1", spaceId, epoch]));
   async function hkdfKey(raw, info) {
@@ -286,6 +286,8 @@ const TrellisSpacesE2E = (() => {
       if (s.diverged) throw ERR("roster_diverged", "The server sent a member list whose changes contradict each other and do not settle: it was not used. Ask the space's owner to check the members.");
       seenCheck(s, ro);
       roster = s; rosterAt = now(); env.rosterOps = ro;
+      // red team R16-07: an operation of a type this version does not know (a newer app made it): "update the app"
+      { const nu = (Array.isArray(r && r.ops) ? r.ops : []).some(o => plain(o) && plain(o.op) && typeof o.op.type === "string" && !R.TYPES.includes(o.op.type)); if (!!flags().update !== nu) setFlags({ update: nu || undefined }); }
       // R13-10: when this device first saw each epoch (the grace period of a rotation runs from there), and a newer epoch
       // seen in others' batches is cleared once the roster has it
       const es = Object.assign({}, M("epochSeen", {}) || {}); let esCh = false;
@@ -498,7 +500,8 @@ const TrellisSpacesE2E = (() => {
           Object.keys(vector).forEach(n => { if (!(Number(vector[n]) > 0)) delete vector[n]; });
           if (Number.isSafeInteger(x.hw) && x.hw > (Number(g.hw) || 0)) { g.hw = x.hw; if (isFn(env.floor)) env.floor(x.hw); } // R16-06: the space's clock never stamps below it
           const w = await gcMark(g, s, vector); g.ctr = Math.max((Number(g.ctr) || 0) + 1, now()); MS("gc", g);
-          return PP.signHave(Object.assign({ devId: mine.kid, node: env.node, vector, low: g.low, at: now(), ctr: g.ctr, ch }, w.below.size ? { gc: GM.toObj(w.below), cnt: w.counted.length } : {}), await signer());
+          const sh = await PP.signHave(Object.assign({ devId: mine.kid, node: env.node, vector, low: g.low, at: now(), ctr: g.ctr, ch }, w.below.size ? { gc: GM.toObj(w.below), cnt: w.counted.length } : {}), await signer());
+          return Object.assign(sh, { rv: RV }); // red team R16-07: the roster protocol this device speaks (unsigned: for the server's checkpoint gate)
         } : undefined,
         /** Step P5: the other members' statements the relay returned: each verified against the signed roster. */
         takeHaves: GM && PP ? async list => {
@@ -968,7 +971,7 @@ const TrellisSpacesE2E = (() => {
       return out;
     }
     /** R13-10: the space's stale-epoch warnings for its record (js/spaces-ui.js shows them). */
-    const warnOf = (h, st) => { const f = h.flags(); return { e2eStale: Array.isArray(f.stale) && f.stale.length ? f.stale.length : undefined, e2eNewer: st && f.newer > st.epoch ? f.newer : undefined }; };
+    const warnOf = (h, st) => { const f = h.flags(); return { e2eStale: Array.isArray(f.stale) && f.stale.length ? f.stale.length : undefined, e2eNewer: st && f.newer > st.epoch ? f.newer : undefined, e2eUpdate: f.update ? true : undefined }; };
     /** Read the roster and keys; → true when this device may not write yet (its role, or its key not in the roster). */
     async function e2ePrepare(wsId) {
       const h = await e2eOf(wsId); const st = await h.refresh(true); const me = await h.me();

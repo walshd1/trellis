@@ -7225,6 +7225,7 @@
   "sp.autoT": "Tämän laitteen linkillä sisään päästämät",
   "sp.e2eNewerWarn": "Muiden jäsenten laitteet käyttävät tilan uudempaa avainta, jota tämä laite ei ole saanut, joten se lopetti kirjoittamisen tilaan. Palvelin saattaa näyttää tälle laitteelle vanhaa jäsenluetteloa.",
   "sp.e2eStaleWarn": "Jäsenen laite kirjoitti tilan edellisellä avaimella näkemättä jäsenluettelon viimeisintä muutosta: poistettu henkilö voi ehkä lukea, mitä se kirjoitti. Jos tämä toistuu, palvelin saattaa näyttää tälle jäsenelle vanhaa jäsenluetteloa.",
+  "sp.e2eUpdateWarn": "Toinen jäsen käyttää Trellisin uudempaa versiota: päivitä sovellus, jotta tämän tilan jäsenluettelo pysyy ajan tasalla.",
   "sp.e2eJsNote": "Tämä pätee vain niin kauan kuin itse sovellus on aito: palvelin, joka tarjoaa sinulle myös Trellis-sovelluksen, voisi tarjota muutetun.",
   "sp.err": "viimeisin synkronointi epäonnistui",
   "sp.manage": "Hallitse",

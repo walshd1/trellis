@@ -3,6 +3,8 @@
            verified once and kept per space); a member's refused roster POSTs are limited per minute (429 roster_rate)
    R16S-04 (R16-04) a HAVE with every request no longer rewrites the relay log (delta.json): statements live in haves.json,
            written only when a device's statement moves (or ten minutes after its last write), and are still returned
+   R16S-07 (R16-07) the owner's checkpoint (and the pruning after it) waits until every active member's device has stated
+           the roster protocol that knows checkpoints (have.rv 2 in its delta requests): 409 roster_old_clients before
    Run: cd server && node --test test/redteam-r16.test.js */
 "use strict";
 const { test, describe, before, after } = require("node:test");
@@ -70,6 +72,21 @@ describe("red team R16: end-to-end encrypted spaces on the server", () => {
     assert.ok(!JSON.parse(fs.readFileSync(deltaFile, "utf8")).haves, "delta.json holds no HAVEs");
     await new Promise(res => setTimeout(res, 3)); r = await h.api("POST", "/v1/delta", { token: vw.token, body: body(13, 2000) }); assert.equal(r.status, 200);
     assert.ok(fs.statSync(havesFile).mtimeMs !== h0, "a statement that moved is written"); assert.equal(JSON.parse(fs.readFileSync(havesFile, "utf8")).haves[vw.kid].h.low[ed.node], 2000);
+  });
+
+  test("R16S-07 (R16-07) no checkpoint while a member's device has not stated the roster protocol that knows checkpoints", async () => {
+    const { sp, adm, ed } = await team("Gate"); const ch = "space:" + sp.spaceId;
+    const body = async () => { const R = Roster.create(ch, { genesis: sp.gen.id }); await R.add(await sp.ops()); await R.build(); const b = await R.checkpointBody(); return Roster.signOp({ ch, parents: b.parents, at: R.atFor(b.parents, hlc()), op: b.op }, signer(sp.keys)); };
+    let r = await post(sp, sp.token, [await body()]);
+    assert.equal(r.status, 409, r.text); assert.equal(r.json.code, "roster_old_clients"); assert.equal((await sp.ops()).length, 3, "nothing pruned");
+    const SIG = "A".repeat(86) + "==";
+    r = await h.api("PUT", "/v1/data", { token: sp.token, body: { format: "trellis-sync-enc", v: 4, kind: "snap", ch, epoch: 1, iv: "aXZpdml2aXZpdml2", data: "ZGF0YQ==", kid: sp.kid, sig: SIG } }); assert.equal(r.status, 200, r.text);
+    const epoch = (await h.api("POST", "/v1/delta", { token: sp.token, body: { v: 1, enc: true, node: sp.node } })).json.epoch;
+    const speak = async (m, rv) => { const x = await h.api("POST", "/v1/delta", { token: m.token, body: { v: 1, enc: true, node: m.node, epoch, have: { devId: m.kid, node: m.node, vector: {}, low: {}, at: 1, ctr: Date.now(), ch, sig: SIG, rv } } }); assert.equal(x.status, 200, x.text); };
+    await speak(sp, 2); await speak(adm, 2); await speak(ed, 1);
+    r = await post(sp, sp.token, [await body()]); assert.equal(r.status, 409, "the editor's device is older"); assert.deepEqual(r.json.members, ["editor"]);
+    await speak(ed, 2);
+    r = await post(sp, sp.token, [await body()]); assert.equal(r.status, 201, r.text); assert.equal((await sp.ops()).length, 2, "pruned to the genesis and the checkpoint");
   });
 
   test("R16S-08 (R16-08) past the daily budget a roster POST is refused before any verification; refused POSTs are rate-limited per member", async () => {

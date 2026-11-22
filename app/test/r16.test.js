@@ -83,6 +83,7 @@ T("R16-01 a former owner (genesis key) and a hostile server cannot restate a spa
     const e3 = await errOf(E.e2e.refresh(true)); assert.strictEqual(e3 && e3.code, "roster_rollback"); assert.strictEqual(E.e2e.roster().isActive(kv), false);
     E.apiHook = null;
     // the real owner's checkpoint (the server prunes the history): taken by a device that saw the history
+    for (let i = 0; i < 2; i++) for (const D of [O, A, E]) await errOf(D.sync()); // (R16-07: each device states its roster protocol)
     await A.e2e.checkpoint(); const served = await E.api("GET", `/v1/spaces/${O.spaceId}/roster`);
     assert.ok(served.ops.length <= 3, "the server pruned the history"); await E.e2e.refresh(true);
     assert.strictEqual(E.e2e.roster().rootN, 1); assert.strictEqual(E.e2e.roster().role(ka), "owner");
@@ -237,6 +238,22 @@ T("R16-10 a server that hides one rotation from a device for 49 h only delays th
       A.put("tasks", { id: "a2", title: "Ann's next task" }); await errOf(A.sync()); for (let i = 0; i < 2; i++) await errOf(V.sync());
     } finally { Date.now = realNow0; }
     assert.ok(V.Store.get("tasks", "a1"), "the batch held for two days opens"); assert.ok(V.Store.get("tasks", "a2"));
+  } finally { await srv.close(); }
+});
+
+/* ---------- R16-07 ---------- */
+T("R16-07 a device states its roster protocol with its HAVE (the server's checkpoint gate); an operation of a type this version does not know raises \"update the app\"", async () => {
+  if (!W.has) return;
+  const srv = await W.server();
+  try {
+    const O = await W.makeSpace(srv); const A = await W.join(O, "Ann", "editor");
+    O.put("tasks", { id: "t1", title: "x" }); for (let i = 0; i < 2; i++) { await O.sync(); await A.sync(); }
+    const spj = JSON.parse(W.fs.readFileSync(W.path.join(W.nsDir(srv, O.spaceId), "space.json"), "utf8"));
+    assert.ok(Object.values(spj.members).every(m => m.rv === 2), "each member's device stated rv 2: " + JSON.stringify(Object.values(spj.members).map(m => m.rv)));
+    const fut = { v: 1, ch: O.e2e.ch, id: "f".repeat(64), parents: ["e".repeat(64)], at: Date.now().toString(36).padStart(9, "0") + "0000x", by: (await O.ident.get()).kid, sig: "AAAA", op: { type: "promote2", kid: "x" } };
+    A.apiHook = async (m, p, json) => (m === "GET" && /\/roster$/.test(p) ? Object.assign({}, json, { ops: json.ops.concat([fut]) }) : json);
+    await A.e2e.refresh(true); assert.strictEqual(A.e2e.flags().update, true, "an unknown operation type asks for an update");
+    A.apiHook = null; await A.e2e.refresh(true); assert.ok(!A.e2e.flags().update, "cleared once it is gone");
   } finally { await srv.close(); }
 });
 

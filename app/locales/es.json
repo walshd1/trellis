@@ -7225,6 +7225,7 @@
   "sp.autoT": "Admitidos por este dispositivo mediante un enlace",
   "sp.e2eNewerWarn": "Los dispositivos de otros miembros usan una clave del espacio más nueva que este dispositivo no recibió, así que dejó de escribir en el espacio. Puede que el servidor le esté mostrando una lista de miembros antigua.",
   "sp.e2eStaleWarn": "El dispositivo de un miembro escribió con la clave anterior del espacio sin haber visto el último cambio en la lista de miembros: alguien que fue quitado podría leer lo que escribió. Si se repite, puede que el servidor le esté mostrando a ese miembro una lista de miembros antigua.",
+  "sp.e2eUpdateWarn": "Otro miembro usa una versión más reciente de Trellis: actualiza la aplicación para mantener al día la lista de miembros de este espacio.",
   "sp.e2eJsNote": "Esto solo vale mientras la propia aplicación sea auténtica: un servidor que también te sirve la aplicación Trellis podría servirte una modificada.",
   "sp.err": "la última sincronización falló",
   "sp.manage": "Gestionar",

@@ -7225,6 +7225,7 @@
   "sp.autoT": "Door dit apparaat via een link toegelaten",
   "sp.e2eNewerWarn": "De apparaten van andere leden gebruiken een nieuwere sleutel van de ruimte die dit apparaat niet heeft gekregen; het schrijft daarom niet meer in de ruimte. De server toont dit apparaat mogelijk een oude ledenlijst.",
   "sp.e2eStaleWarn": "Het apparaat van een lid schreef met de vorige sleutel van de ruimte zonder de laatste wijziging in de ledenlijst te hebben gezien: iemand die verwijderd is, kan mogelijk lezen wat het schreef. Als dit blijft gebeuren, toont de server dat lid mogelijk een oude ledenlijst.",
+  "sp.e2eUpdateWarn": "Een ander lid gebruikt een nieuwere versie van Trellis: werk de app bij om de ledenlijst van deze ruimte actueel te houden.",
   "sp.e2eJsNote": "Dit geldt alleen zolang de app zelf echt is: een server die je ook de Trellis-app levert, zou een gewijzigde kunnen leveren.",
   "sp.err": "laatste synchronisatie mislukt",
   "sp.manage": "Beheren",

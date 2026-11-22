@@ -7225,6 +7225,7 @@
   "sp.autoT": "Von diesem Gerät per Link hereingelassen",
   "sp.e2eNewerWarn": "Die Geräte anderer Mitglieder verwenden einen neueren Schlüssel des Bereichs, den dieses Gerät nicht erhalten hat; es schreibt deshalb nicht mehr in den Bereich. Der Server zeigt diesem Gerät möglicherweise eine alte Mitgliederliste.",
   "sp.e2eStaleWarn": "Das Gerät eines Mitglieds hat mit dem vorherigen Schlüssel des Bereichs geschrieben, ohne die letzte Änderung der Mitgliederliste gesehen zu haben: Eine entfernte Person kann das Geschriebene womöglich lesen. Wenn das wieder vorkommt, zeigt der Server diesem Mitglied möglicherweise eine alte Mitgliederliste.",
+  "sp.e2eUpdateWarn": "Ein anderes Mitglied nutzt eine neuere Version von Trellis: Aktualisiere die App, damit die Mitgliederliste dieses Bereichs aktuell bleibt.",
   "sp.e2eJsNote": "Das gilt nur, solange die App selbst echt ist: Ein Server, der dir auch die Trellis-App ausliefert, könnte eine veränderte ausliefern.",
   "sp.err": "letzte Synchronisierung fehlgeschlagen",
   "sp.manage": "Verwalten",

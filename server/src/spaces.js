@@ -618,7 +618,13 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     return false;
   }
   /** src/app.js: what a member's PUT /v1/data ("data") or POST /v1/delta ("delta") may carry (step S8: v4 only in an e2e space). */
-  async function checkSync(auth, kind, body) { const sp = await load(auth.ns); E2E.checkSync(auth, sp, kind, body); }
+  async function checkSync(auth, kind, body) {
+    const sp = await load(auth.ns); E2E.checkSync(auth, sp, kind, body);
+    // red team R16-07: the roster protocol a member's device speaks (have.rv, unsigned, next to its HAVE): kept once per change
+    const rv = sp && sp.e2e && kind === "delta" && body && body.have && typeof body.have === "object" ? body.have.rv : undefined;
+    const m = Number.isSafeInteger(rv) && rv > 0 && rv < 1000 && auth.memberId ? sp.members[auth.memberId] : null;
+    if (m && !m.removedAt && m.rv !== rv) await update(auth.ns, async s2 => { const x = s2.members[auth.memberId]; if (x && !x.removedAt) x.rv = rv; return { ok: true }; });
+  }
   return { enabled: true, setLive, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
 }
 

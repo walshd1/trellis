@@ -4,8 +4,8 @@
  * A Store listener at Store.PRIO.CRDT (between the interceptors and storage) stamps each local record write: every top-
  * level field the write changed (op.fields, js/store.js: tasks and projects are recorded at load, so a loaded record's
  * first edit names only what it changed) gets the change set's HLC (lib/hlc.js) in rec._clk = {field: hlc, "@":
- * updatedAt}; "@" is set on every stamped write, so a copy whose updatedAt moved on without its clocks (an older client,
- * the server's REST API) is known to be stale (lib/sync-merge.js clkOf). The stamp is strictly greater than every clock the
+ * updatedAt}; "@" is set on every stamped write, so a copy whose updatedAt moved on without its clocks is known to be
+ * stale (lib/sync-merge.js clkOf). The stamp is strictly greater than every clock the
  * record already carries (the clock receives them first), so a later local edit of a field always beats an earlier one,
  * wherever that came from; likewise a stamped write's updatedAt is moved 1 ms past the record's createdAt and previous "@"
  * when this device's clock is behind them (crdt-converge CC-10). Then the record is re-committed (Store.recommit), so the clocks are not taken for an edit and
@@ -15,8 +15,8 @@
  * is a tombstone); settings (they keep settingsMeta); id, updatedAt, deletedAt, _clk and tracked time (tsd, timeSpent,
  * tsdAt: they merge on tsdAt) are never stamped fields (TrellisSyncMerge.CLOCK_SKIP).
  *
- * Switch: device meta "crdt" {clocks: false} turns stamping off on this device (default on). A device that does not stamp
- * leaves its edited copies stale, so they merge by the whole-record rule, exactly as before this step.
+ * Switch: device meta "crdt" {clocks: false} turns stamping off on this device (default on): its edited copies stay
+ * stale and merge by the whole-record rule.
  *
  * Op log (CONTRACT.md "Op log"): every local record write (stamped or not: a time-tracking tick changes the record too),
  * local purge and settings write is also appended to this device's op log, an ordered list of entries keyed by an HLC of
@@ -44,7 +44,7 @@
  * logs one entry per space. Truncation and deltaSnap are per space too ("ws:<id>:oplogTrunc", "ws:<id>:deltaSnap"), and
  * mark(ws) / compact(mark, ws) only see entries of that space (no ws: the personal entries, those without `ws`), so a
  * personal sync never acknowledges (drops) a space's entries or the other way round. spaceOf(coll, rec, prevJSON) → the
- * space workspace id of a record (prevJSON: a purge's record as it was) or null (set by js/spaces.js; none: every entry is personal, exactly as before).
+ * space workspace id of a record (prevJSON: a purge's record as it was) or null (set by js/spaces.js; none: every entry is personal).
  *
  *   TrellisCrdt.create({store, meta, now?, merge?, backend?, spaceOf?}) → {listener(cs), install(), enabled(), setEnabled(on),
  *   node, clock, clockOf(ws), oplog, setSpaceOf(fn), wsNode(ws), forgetWs(ws)}; in the page one is installed: TrellisCrdt.node,

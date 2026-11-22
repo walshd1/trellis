@@ -7225,6 +7225,7 @@
   "sp.autoT": "Lăsați să intre de acest dispozitiv printr-un link",
   "sp.e2eNewerWarn": "Dispozitivele altor membri folosesc o cheie mai nouă a spațiului pe care acest dispozitiv nu a primit-o, așa că a încetat să scrie în spațiu. Serverul poate îi arată acestui dispozitiv o listă de membri veche.",
   "sp.e2eStaleWarn": "Dispozitivul unui membru a scris cu cheia anterioară a spațiului fără să fi văzut ultima modificare a listei de membri: cineva eliminat ar putea citi ce a scris. Dacă se repetă, serverul poate îi arată acelui membru o listă de membri veche.",
+  "sp.e2eUpdateWarn": "Un alt membru folosește o versiune mai nouă de Trellis: actualizează aplicația ca lista de membri a acestui spațiu să rămână la zi.",
   "sp.e2eJsNote": "Acest lucru este valabil doar cât timp aplicația însăși este autentică: un server care îți furnizează și aplicația Trellis ar putea furniza una modificată.",
   "sp.err": "ultima sincronizare a eșuat",
   "sp.manage": "Gestionează",

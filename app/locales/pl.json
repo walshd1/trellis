@@ -7225,6 +7225,7 @@
   "sp.autoT": "Wpuszczeni przez to urządzenie przez link",
   "sp.e2eNewerWarn": "Urządzenia innych członków używają nowszego klucza przestrzeni, którego to urządzenie nie dostało, więc przestało zapisywać w przestrzeni. Serwer może pokazywać temu urządzeniu starą listę członków.",
   "sp.e2eStaleWarn": "Urządzenie członka zapisało dane poprzednim kluczem przestrzeni, nie widząc ostatniej zmiany listy członków: ktoś usunięty może być w stanie odczytać, co zapisało. Jeśli to się powtarza, serwer może pokazywać temu członkowi starą listę członków.",
+  "sp.e2eUpdateWarn": "Inny członek używa nowszej wersji Trellis: zaktualizuj aplikację, aby lista członków tej przestrzeni była aktualna.",
   "sp.e2eJsNote": "Działa to tylko, dopóki sama aplikacja jest oryginalna: serwer, który dostarcza ci także aplikację Trellis, mógłby dostarczyć zmienioną.",
   "sp.err": "ostatnia synchronizacja nie powiodła się",
   "sp.manage": "Zarządzaj",

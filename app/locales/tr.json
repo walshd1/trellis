@@ -7225,6 +7225,7 @@
   "sp.autoT": "Bu cihazın bağlantıyla içeri aldıkları",
   "sp.e2eNewerWarn": "Diğer üyelerin cihazları, bu cihaza verilmeyen daha yeni bir alan anahtarı kullanıyor; bu yüzden bu cihaz alana yazmayı durdurdu. Sunucu bu cihaza eski bir üye listesi gösteriyor olabilir.",
   "sp.e2eStaleWarn": "Bir üyenin cihazı, üye listesindeki son değişikliği görmeden alanın önceki anahtarıyla yazdı: kaldırılan biri yazılanları okuyabilir. Bu tekrarlanırsa sunucu o üyeye eski bir üye listesi gösteriyor olabilir.",
+  "sp.e2eUpdateWarn": "Başka bir üye Trellis'in daha yeni bir sürümünü kullanıyor: bu alanın üye listesini güncel tutmak için uygulamayı güncelleyin.",
   "sp.e2eJsNote": "Bu yalnızca uygulamanın kendisi gerçek olduğu sürece geçerlidir: size Trellis uygulamasını da sunan bir sunucu değiştirilmiş bir sürüm sunabilir.",
   "sp.err": "son eşitleme başarısız oldu",
   "sp.manage": "Yönet",

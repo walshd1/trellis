@@ -223,6 +223,7 @@ E("R15-03d a rogue admin's role flapping stops at its daily budget; the owner re
   assert.strictEqual(await errOf(O.e2e.remove(xkid)), null, "the owner removes the admin"); const s = await O.e2e.refresh(true); assert.ok(!s.isActive(xkid) && s.epoch === 2);
   // the owner's checkpoint: the server keeps only the genesis, the checkpoint and what follows
   const n0 = (await O.api("GET", "/v1/spaces/" + O.spaceId + "/roster")).ops.length;
+  for (let i = 0; i < 2; i++) for (const D of [O, V, A]) await errOf(D.sync()); // (red team R16-07: every member's device states its roster protocol first)
   await O.e2e.checkpoint(); const after = await O.api("GET", "/v1/spaces/" + O.spaceId + "/roster");
   assert.ok(after.ops.length === 2 && n0 > 100, `pruned from ${n0} to ${after.ops.length}`);
   const sa = await A.e2e.refresh(true); assert.ok(sa.rootN === 1 && sa.isActive((await A.ident.get()).kid) && !sa.isActive(xkid), "a member reads the checkpointed roster from the genesis it pinned");

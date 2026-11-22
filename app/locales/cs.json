@@ -7225,6 +7225,7 @@
   "sp.autoT": "Vpuštění tímto zařízením přes odkaz",
   "sp.e2eNewerWarn": "Zařízení ostatních členů používají novější klíč prostoru, který toto zařízení nedostalo, a proto přestalo do prostoru zapisovat. Server možná tomuto zařízení ukazuje starý seznam členů.",
   "sp.e2eStaleWarn": "Zařízení jednoho člena zapsalo data předchozím klíčem prostoru, aniž vidělo poslední změnu seznamu členů: někdo odebraný by mohl zapsané přečíst. Pokud se to opakuje, server možná tomuto členovi ukazuje starý seznam členů.",
+  "sp.e2eUpdateWarn": "Jiný člen používá novější verzi Trellisu: aktualizujte aplikaci, aby seznam členů tohoto prostoru zůstal aktuální.",
   "sp.e2eJsNote": "Platí to jen, dokud je samotná aplikace pravá: server, který vám poskytuje i aplikaci Trellis, by mohl poskytnout upravenou.",
   "sp.err": "poslední synchronizace selhala",
   "sp.manage": "Spravovat",
