@@ -218,7 +218,7 @@ const TrellisSpacesE2E = (() => {
       const out = {}; let admin = 0; const members = new Set();
       for (const kid of Object.keys(plain(claims) ? claims : {})) {
         const c = claims[kid]; const mem = KID_RE.test(kid) ? s.member(kid) : null;
-        if (!plain(c) || !Number.isSafeInteger(c.epoch) || c.epoch <= s.epoch || !mem || mem.status !== "active") continue;
+        if (!plain(c) || !Number.isSafeInteger(c.epoch) || c.epoch <= s.epoch || !mem || mem.status !== "active" || !own(EDIT, mem.role)) continue; // (R15 info: only a member who may write counts, never a viewer or commenter)
         out[kid] = { epoch: Math.min(c.epoch, s.epoch + 1), at: Number(c.at) || 0 };
         if (own(ADMIN, mem.role)) admin = s.epoch + 1; else members.add(kid);
       }
@@ -470,7 +470,7 @@ const TrellisSpacesE2E = (() => {
     function codec(opts = {}) {
       const ro = !!opts.readOnly; const unchained = new Set();
       const c = {
-        on: true, readOnly: ro, lastMeta: null, skipped: [], stale: [], chainClaims: true,
+        on: true, readOnly: ro, lastMeta: null, skipped: [], stale: [], held: [], chainClaims: true,
         /** Step P5: this device's signed HAVE for the relay (js/sync-delta.js encSync): x {vector, own, hw}. */
         have: GM && PP ? async x => {
           const s = await refresh(); const mine = await ident(); const g = gcSt();
@@ -517,7 +517,7 @@ const TrellisSpacesE2E = (() => {
            demotion reached it, or put there by a server) never stops the space's sync; the codes go in c.skipped. */
         async openBatch(b, expect, upTo, x) {
           const s = await refresh();
-          const skip = code => { c.skipped.push({ code, kid: b && b.kid, node: b && b.node, seq: b && b.seq }); if (c.skipped.length > 100) c.skipped.shift(); if (b && /^cutoff/.test(code)) unchained.add(b.iv + "|" + b.sig); return { text: JSON.stringify({ recs: [] }), meta: { vector: {} }, skipped: code }; };
+          const skip = code => { c.skipped.push({ code, kid: b && b.kid, node: b && b.node, seq: b && b.seq }); if (c.skipped.length > 100) c.skipped.shift(); if (b && (/^cutoff/.test(code) || code === "epoch_unknown")) unchained.add(b.iv + "|" + b.sig); return { text: JSON.stringify({ recs: [] }), meta: { vector: {} }, skipped: code }; };
           let o;
           const me0 = minEpoch();
           const chainOk = await toCutoff(b, x && Array.isArray(x.later) ? x.later : [], s); // R13-06
@@ -529,7 +529,19 @@ const TrellisSpacesE2E = (() => {
             if (e && (e.code === "cutoff" || e.code === "cutoff_chain")) return skip(e.code);
             if (e && e.code === "old_epoch") return skip("old_epoch"); // R13-10: past the grace period of the rotation that replaced it
             // R13-10: a member's signed batch under an epoch this roster does not have yet: remember it (no more sealing)
-            if (e && e.code === "needs_key" && Number(e.epoch) > s.epoch && b && KID_RE.test(String(b.kid))) claimNewer(s, b.kid, Number(e.epoch));
+            if (e && e.code === "needs_key" && Number(e.epoch) > s.epoch && b && KID_RE.test(String(b.kid))) {
+              claimNewer(s, b.kid, Number(e.epoch));
+              /* Red team R15-06: that node is held (its batch and the ones after it wait: a rotation this device has not read
+                 yet comes with the roster), the others go on; once the grace period has passed since this device first met
+                 it with no roster at that epoch, the batch is skipped (its position taken, its chain link not kept). One
+                 member's batch under a made-up epoch so no longer stops everyone's sync. */
+              const hk = b.kid + "|" + Number(e.epoch); const holds = Object.assign({}, plain(M("holds", null)) ? M("holds", null) : {});
+              if (!own(holds, hk)) { holds[hk] = now(); const ks = Object.keys(holds); if (ks.length > 50) delete holds[ks[0]]; MS("holds", holds); }
+              if (now() - Number(holds[hk]) > GRACE) return skip("epoch_unknown");
+              const mem = s.member(b.kid); c.held.push({ kid: b.kid, name: (mem && mem.name) || "", node: b.node, seq: b.seq, epoch: Number(e.epoch) }); if (c.held.length > 20) c.held.shift();
+              if (x && x.canDefer) return { defer: true };
+              throw ERR("needs_key", "A change from the member " + ((mem && mem.name) || b.kid) + " was sealed under a newer space key (" + e.epoch + ") that this device was not given: it waits until the member list shows that key.", { epoch: Number(e.epoch), kid: b.kid });
+            }
             throw e;
           }
           if (o.dup) return o;
@@ -583,7 +595,7 @@ const TrellisSpacesE2E = (() => {
           if (!raw) {
             // R13-10: a member's signed snapshot under an epoch this roster does not have: remember it (no more sealing)
             if (e.epoch > s.epoch && !shapeSnap4(e, TS.maxSyncBytes()) && (await TS.verifySig(mem.signPub, await sigInS4(e), e.sig))) claimNewer(s, e.kid, e.epoch);
-            throw ERR("needs_key", "This device doesn't hold the space key for the server's copy.", { epoch: e.epoch });
+            throw ERR("needs_key", "The space's copy on the server was sealed by the member " + (mem.name || e.kid) + " under a space key (" + e.epoch + ") this device was not given.", { epoch: e.epoch, kid: e.kid }); // (R15-06: the signer named)
           }
           const k = await subtle().importKey("raw", raw, { name: "AES-GCM" }, false, ["decrypt"]);
           const o = await decryptSnap4(TS, e, k, mem.signPub);
