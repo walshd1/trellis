@@ -290,6 +290,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
     const out = await update(auth.ns, async sp => {
       if (env.ch !== "space:" + sp.id) throw new HttpError(400, "a sealed comment of another space", { code: "e2e_sealed" });
       const me = lookup(sp, auth.memberId); if (!me || me.status !== "active" || env.kid !== me.m.kid) throw forbidden("seal comments with your own device key", "roster_signer");
+      overEpoch(sp, env.epoch); // red team R18-I2: no comment under an epoch the roster has not reached
       const c = await readComments(auth.ns);
       const n = c.seq + 1; c.seq = n;
       c.ops.push({ n, at: now(), member: auth.memberId, env });

@@ -1536,7 +1536,8 @@ live messages. Attribution among editors is advisory (see below).
   the relay has no more is one that does not chain refused (`cutoff_chain`). The server takes only v4 batches whose `kid` is the pusher's own (`403 roster_signer`,
   `400 e2e_v4`), never a plain delta (`409 encrypted`), and v4 batches nowhere else (`400` in a plain space). Red team
   R17-03: a batch (and a snapshot, `PUT /v1/data`) sealed under an epoch past space.json `keyEpoch` is refused (`409
-  e2e_epoch {epoch}`): honest devices seal only under keys the roster wrapped to them.
+  e2e_epoch {epoch}`): honest devices seal only under keys the roster wrapped to them. Red team R18: so is a sealed comment
+  (`POST …/comments`).
 - **Snapshots.** `{format: "trellis-sync-enc", v: 4, kind: "snap", ch, epoch, iv, data, kid, sig}`: aad = JSON
   `["trellis-sync-enc", 4, "snap", ch, epoch, iv, kid]` (AES-GCM associated data), sig = ECDSA P-256 / SHA-256 over aad ‖
   SHA-256(data), plaintext `"TRELLIS-SNAP4\n" + {kid, ctr, at, vector, ivs?, rh?, re?, partial?, deviceId?} + "\n" + snapshot` (R13-05: `ivs`

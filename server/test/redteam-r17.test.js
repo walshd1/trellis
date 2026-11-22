@@ -5,6 +5,7 @@
    R17S-01 (R17-01) the roster protocol a member's device states (have.rv) is taken only from a HAVE whose signature by its
            own key verifies, and only upward: an unsigned or forged rv is ignored, a lower one never lowers it; the
            checkpoint gate holds the owner's checkpoint at most 14 days from the first one it held (cpAsk), then lets it in
+   R18S-I2 (red team R18 info) a sealed comment under an unreached epoch is refused like a batch
    Run: cd server && node --test test/redteam-r17.test.js */
 "use strict";
 const { test, describe, before, after } = require("node:test");
@@ -56,6 +57,15 @@ describe("red team R17: end-to-end encrypted spaces on the server", () => {
     r = await post(sp, sp.token, [rot]); assert.equal(r.status, 201, r.text);
     r = await h.api("POST", "/v1/delta", { token: ed.token, body: { v: 1, enc: true, node: ed.node, epoch: await relayEpoch(ed), vector: {}, batch: batch(ch, ed, 2, 2) } }); assert.equal(r.status, 200, r.text);
     r = await h.api("POST", "/v1/delta", { token: ed.token, body: { v: 1, enc: true, node: ed.node, epoch: await relayEpoch(ed), vector: {}, batch: batch(ch, ed, 3, 3) } }); assert.equal(r.status, 409, r.text);
+  });
+
+  test("R18S-I2 a sealed comment under an epoch the roster has not reached is refused (409 e2e_epoch)", async () => {
+    const { sp, ed, ch } = await team("Cmt18");
+    const env = (epoch, ctr) => ({ format: "trellis-space-cmt", v: 1, ch, epoch, kid: ed.kid, ctr, iv: "aXZpdml2aXZpdml2", data: "c2VhbGVkLWNvbW1lbnQ=", sig: SIG });
+    const pc = body => h.api("POST", `/v1/spaces/${sp.spaceId}/comments`, { token: ed.token, body });
+    let r = await pc({ sealed: env(99, 1) }); assert.equal(r.status, 409, r.text); assert.equal(r.json.code, "e2e_epoch");
+    r = await pc({ sealed: env(2, 2) }); assert.equal(r.status, 409, r.text);
+    r = await pc({ sealed: env(1, 3) }); assert.equal(r.status, 201, r.text);
   });
 
   const fs = require("node:fs"); const path = require("node:path");
