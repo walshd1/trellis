@@ -312,6 +312,29 @@ T("R14-07 a removed member's genuine batches before its cutoff are all taken whe
   } finally { await srv.close(); }
 });
 
+E("R14-09 a viewer's spoofed unsigned presence under an editor's kid and tab with a huge counter never makes the editor's signed edits look like replays, before or after a reload", async srv => {
+  const { makeSpace, join, settle, E2E, R: RR } = W0;
+  const O = await makeSpace(srv); const A = await join(O, "Ann", "editor"); const M = await join(O, "Mal", "viewer");
+  O.put("tasks", { id: "base", title: "base" }); await settle([O, A, M]);
+  const akid = (await A.ident.get()).kid; const tab = "tabann1";
+  assert.ok(await O.e2e.openLive(await A.e2e.sealLive({ kind: "op", rid: "base", ops: [] }, tab)));
+  const ops = (await M.api("GET", `/v1/spaces/${M.spaceId}/roster`)).ops; const mme = await M.ident.get();
+  const stM = await RR.build("space:" + M.spaceId, ops, { genesis: M.em.genesis }); const ep = stM.epoch;
+  const raw = await M.ident.unwrap(stM.wrapFor(mme.kid, ep), E2E.keyAad(M.spaceId, ep, mme.kid));
+  const sub = globalThis.crypto.subtle; const base = await sub.importKey("raw", raw, "HKDF", false, ["deriveKey"]);
+  const key = await sub.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: new TextEncoder().encode("trellis-live-v1") }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  const d = { kind: "sealed", tab, w: false, epoch: ep, kid: akid, ctr: 2 ** 52, iv: Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(12))).toString("base64"), data: "" };
+  const aad = new TextEncoder().encode(JSON.stringify(["trellis-live-v1", "space:" + M.spaceId, d.epoch, d.kid, d.ctr, d.tab, false, ""]));
+  d.data = Buffer.from(await sub.encrypt({ name: "AES-GCM", iv: Buffer.from(d.iv, "base64"), additionalData: aad }, key, new TextEncoder().encode(JSON.stringify({ at: Date.now(), m: { kind: "presence", page: "x" } })))).toString("base64");
+  await O.e2e.openLive(d); // (an unsigned presence is taken as it is: spoofing presence is the documented low-impact case)
+  assert.ok(await O.e2e.openLive(await A.e2e.sealLive({ kind: "op", rid: "base", ops: [] }, tab)), "Ann's next signed op is taken");
+  await new Promise(r => setTimeout(r, 1100)); await O.e2e.openLive(await M.e2e.sealLive({ kind: "presence", page: "y" }, "tabmal1"));
+  const O2 = E2E.create({ spaceId: O.spaceId, memberId: O.memberId, node: O.crdt.node, identity: O.ident, api: O.api, meta: { get: (k, dd) => (k in O.em ? O.em[k] : dd), set: (k, v) => { O.em[k] = v; } }, role: () => "owner", Sync: W0.TS, Roster: RR });
+  await new Promise(r => setTimeout(r, 5));
+  const op3 = await A.e2e.sealLive({ kind: "op", rid: "base", ops: [] }, tab);
+  assert.ok(await O2.openLive(op3), "and after a reload"); assert.strictEqual(await O2.openLive(op3), null, "a replay of it is refused");
+});
+
 (async () => {
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }

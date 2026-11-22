@@ -182,16 +182,22 @@ const TrellisSpacesE2E = (() => {
     const raws = new Map(); // epoch → raw K_s (memory only)
     const derived = new Map(); // "live|e" / "cmt|e" → CryptoKey
     let roster = null, rosterAt = 0, me = null; // me: {kid, signPub, dhPub}
-    const T = { liveCtr: 0, liveSeen: new Map(), start: now(), savedAt: 0 };
+    const T = { liveCtr: 0, liveSeen: new Map(), liveSeenU: new Map(), start: now(), savedAt: 0 };
     /* Live replay counters (red team R13, info): per member key, per tab (at most 16 tabs a key: a member opening many tabs
-       evicts only its own), kept in this space's device meta "liveSeen" (written at most once a second), so a reload does not
-       reopen the 30 s window; a message sealed before this handle started is refused too (it could only be a replay). */
-    { const ls = M("liveSeen", {}); if (plain(ls)) for (const kid of Object.keys(ls)) if (KID_RE.test(kid) && plain(ls[kid])) T.liveSeen.set(kid, new Map(Object.entries(ls[kid]).filter(([t, c]) => /^[a-z0-9]{1,16}$|^t$/.test(t) && Number.isSafeInteger(c)))); }
-    const seenOf = (kid, tab) => { const m = T.liveSeen.get(kid); return (m && m.get(tab)) || 0; };
-    function noteSeen(kid, tab, ctr) {
-      let m = T.liveSeen.get(kid); if (!m) { m = new Map(); T.liveSeen.set(kid, m); }
+       evicts only its own), kept in this space's device meta (written at most once a second), so a reload does not
+       reopen the 30 s window; a message sealed before this handle started is refused too (it could only be a replay).
+       Red team R14-09: signed messages (op, sync) and unsigned ones (presence, cursor: any key holder can seal one under
+       another member's kid) have separate counters, "liveSeenS" and "liveSeenU", so a spoofed unsigned message with a huge
+       counter never makes a member's signed edits look like replays; only a message whose signature verified advances
+       the signed counter. The R13 "liveSeen" (one counter for both, maybe poisoned) is not read. */
+    const loadSeen = (k, into) => { const ls = M(k, {}); if (plain(ls)) for (const kid of Object.keys(ls)) if (KID_RE.test(kid) && plain(ls[kid])) into.set(kid, new Map(Object.entries(ls[kid]).filter(([t, c]) => /^[a-z0-9]{1,16}$|^t$/.test(t) && Number.isSafeInteger(c)))); };
+    loadSeen("liveSeenS", T.liveSeen); loadSeen("liveSeenU", T.liveSeenU);
+    const seenOf = (kid, tab, w) => { const m = (w ? T.liveSeen : T.liveSeenU).get(kid); return (m && m.get(tab)) || 0; };
+    function noteSeen(kid, tab, ctr, w) {
+      const all = w ? T.liveSeen : T.liveSeenU;
+      let m = all.get(kid); if (!m) { m = new Map(); all.set(kid, m); }
       m.delete(tab); m.set(tab, ctr); while (m.size > 16) m.delete(m.keys().next().value);
-      if (now() - T.savedAt > 1000) { T.savedAt = now(); const o = {}; for (const [k, v] of T.liveSeen) o[k] = Object.fromEntries(v); MS("liveSeen", o); }
+      if (now() - T.savedAt > 1000) { T.savedAt = now(); for (const [mk, src] of [["liveSeenS", T.liveSeen], ["liveSeenU", T.liveSeenU]]) { const o = {}; for (const [k, v] of src) o[k] = Object.fromEntries(v); MS(mk, o); } }
     }
     /* Red team R13-10: stale-epoch warnings, kept in this space's device meta "flags" {stale: [{kid, node, seq, epoch, at}],
        newer: epoch}: stale = batches a member sealed under an epoch replaced by a rotation its roster had not seen (shown
@@ -778,13 +784,13 @@ const TrellisSpacesE2E = (() => {
       if (!plain(d) || !KID_RE.test(String(d.kid)) || !IV_RE.test(String(d.iv)) || typeof d.data !== "string" || !Number.isSafeInteger(d.ctr) || !Number.isSafeInteger(d.epoch)) return null;
       const tab = typeof d.tab === "string" ? d.tab : "t";
       const s = await refresh(); const mem = s.member(d.kid); if (!mem || mem.status !== "active") return null;
-      if (seenOf(d.kid, tab) >= d.ctr) return null; // a replay, or older than one taken
+      if (seenOf(d.kid, tab, !!d.w) >= d.ctr) return null; // a replay, or older than one taken (signed and unsigned counted apart, R14-09)
       if (d.w) { if (!roleOk(mem, EDIT) || typeof d.sig !== "string" || !(await TS.verifySig(mem.signPub, cat(liveAad(d), await sha(te.encode(d.data))), d.sig))) return null; }
       let p; try { const key = await derive("live", d.epoch); p = JSON.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(d.iv), additionalData: liveAad(d) }, key, fromB64(d.data)))); } catch (e) { return null; }
       if (!plain(p) || !plain(p.m) || !Number.isFinite(p.at) || Math.abs(now() - p.at) > LIVE_WINDOW || p.at < T.start) return null;
       const kind = p.m.kind; if (!/^(presence|cursor|op|sync)$/.test(String(kind))) return null;
       if ((kind === "op" || kind === "sync") !== !!d.w) return null; // an editing message only with its signature
-      noteSeen(d.kid, tab, d.ctr);
+      noteSeen(d.kid, tab, d.ctr, !!d.w);
       return Object.assign({}, p.m, { member: d.member, name: mem.name || d.name || "", tab, kid: d.kid }, d.to ? { to: d.to, toTab: d.toTab || null } : {});
     }
 
