@@ -86,7 +86,8 @@ const TrellisSpacesE2E = (() => {
   async function encryptSnap4(text, key, hdr, meta, signer) {
     const iv = rand(12);
     const e = { format: "trellis-sync-enc", v: 4, kind: "snap", ch: hdr.ch, epoch: hdr.epoch, iv: toB64(iv), data: "", kid: signer.kid, sig: "" };
-    const m = Object.assign({ kid: signer.kid, ctr: Number(meta.ctr) || 0, at: Date.now(), vector: meta.vector || {} }, meta.partial === true ? { partial: true } : {}, typeof meta.deviceId === "string" ? { deviceId: meta.deviceId } : {});
+    const m = Object.assign({ kid: signer.kid, ctr: Number(meta.ctr) || 0, at: Date.now(), vector: meta.vector || {} }, meta.partial === true ? { partial: true } : {}, typeof meta.deviceId === "string" ? { deviceId: meta.deviceId } : {},
+      plain(meta.ivs) ? { ivs: meta.ivs } : {}, Array.isArray(meta.rh) ? { rh: meta.rh, re: meta.re } : {});
     e.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: aadS4(e) }, key, te.encode(PTS4 + JSON.stringify(m) + "\n" + text))));
     const s = await signer.sign(await sigInS4(e)); e.sig = typeof s === "string" ? s : toB64(new Uint8Array(s));
     return e;
@@ -334,18 +335,18 @@ const TrellisSpacesE2E = (() => {
     function codec(opts = {}) {
       const ro = !!opts.readOnly;
       const c = {
-        on: true, readOnly: ro, lastMeta: null, skipped: [],
+        on: true, readOnly: ro, lastMeta: null, skipped: [], chainClaims: true,
         async sealBatch(text, m) { if (ro) throw ERR("read_only", "Your role in this space does not write."); await refresh(); return chan.seal(text, { node: env.node, vector: m.vector || {} }, await signer()); },
         pendingBatch: () => (ro ? null : chan.pending()),
         batchAccepted: b => chan.accepted(b),
         /* A batch of a removed member past its cutoff, or of a member who may not (or no longer) edit, is skipped: its
            content is dropped and its position taken, so one such batch in the relay (sent just before a removal or a
            demotion reached it, or put there by a server) never stops the space's sync; the codes go in c.skipped. */
-        async openBatch(b, expect, upTo) {
+        async openBatch(b, expect, upTo, x) {
           const s = await refresh();
           const skip = code => { c.skipped.push({ code, kid: b && b.kid, node: b && b.node, seq: b && b.seq }); if (c.skipped.length > 100) c.skipped.shift(); return { text: JSON.stringify({ recs: [] }), meta: { vector: {} }, skipped: code }; };
           let o;
-          try { o = await chan.open(b, { roster: s, expect, upTo }); }
+          try { o = await chan.open(b, Object.assign({ roster: s, expect, upTo }, x && x.chain ? { chain: x.chain } : {})); }
           catch (e) { if (e && e.code === "cutoff") return skip("cutoff"); throw e; }
           if (o.dup) return o;
           if (!roleOk(s.member(b.kid), EDIT)) return skip("not_editor");
@@ -359,7 +360,12 @@ const TrellisSpacesE2E = (() => {
           const seen = M("snapSeen", {}) || {}; const mine = await ident();
           const ctr = Math.max((own(seen, mine.kid) ? Number(seen[mine.kid][0]) : 0) + 1, now());
           const k = await subtle().importKey("raw", key, { name: "AES-GCM" }, false, ["encrypt"]);
-          const e = await encryptSnap4(text, k, { ch, epoch: ep }, Object.assign({ ctr, vector: (meta && meta.vector) || {} }, meta && meta.partial ? { partial: true } : {}, meta && typeof meta.deviceId === "string" ? { deviceId: meta.deviceId } : {}), await signer());
+          // red team R13-05: every node's position goes with the IV of its batch there (a chain point), so a reader can check
+          // the node's next batch follows it. The vector holds only what this device authenticated (claims it read are not
+          // passed on), and the relay compacts only up to it
+          const vector = Object.assign({}, (meta && meta.vector) || {}); const ivs = {}; const cs = chan.state();
+          for (const n of Object.keys(vector)) if (own(cs.bseen, n) && Number(cs.bseen[n]) === Number(vector[n]) && own(cs.bseenIv, n) && cs.bseenIv[n]) ivs[n] = cs.bseenIv[n];
+          const e = await encryptSnap4(text, k, { ch, epoch: ep }, Object.assign({ ctr, vector, ivs }, meta && meta.partial ? { partial: true } : {}, meta && typeof meta.deviceId === "string" ? { deviceId: meta.deviceId } : {}), await signer());
           MS("snapSeen", Object.assign({}, seen, { [mine.kid]: [ctr, e.iv] }));
           return JSON.stringify(e);
         },
@@ -375,9 +381,16 @@ const TrellisSpacesE2E = (() => {
           const seen = Object.assign({}, M("snapSeen", {}) || {}); const ctr = Number(o.meta.ctr) || 0; const prev = own(seen, e.kid) ? seen[e.kid] : null;
           if (prev && (ctr < prev[0] || (ctr === prev[0] && prev[1] !== e.iv))) throw ERR("rollback", "The space's copy on the server is older than one this device has seen: it may have been rolled back, so it was not used.");
           seen[e.kid] = [ctr, e.iv]; MS("snapSeen", seen);
-          const vec = {}; const v0 = plain(o.meta.vector) ? o.meta.vector : {};
-          for (const n of Object.keys(v0)) if (/^[0-9a-z]{1,16}$/.test(n) && Number.isSafeInteger(v0[n]) && v0[n] > 0 && s.nodeOwner(n)) vec[n] = v0[n];
-          c.lastMeta = { vector: vec, partial: o.meta.partial === true };
+          // red team R13-05: the writer vouches only for its own nodes; another member's position is a claim, a chain point
+          // {seq, iv} (without an IV it is dropped): js/sync-delta.js fetches from it only while the relay holds that far,
+          // and only if that node's next batch follows the IV; else from what this device authenticated (never a skip)
+          const vec = {}, claims = {}; const v0 = plain(o.meta.vector) ? o.meta.vector : {}, i0 = plain(o.meta.ivs) ? o.meta.ivs : {};
+          for (const n of Object.keys(v0)) {
+            if (!/^[0-9a-z]{1,16}$/.test(n) || !Number.isSafeInteger(v0[n]) || v0[n] <= 0 || !s.nodeOwner(n)) continue;
+            if (s.nodeOwner(n) === e.kid) vec[n] = v0[n];
+            else if (own(i0, n) && typeof i0[n] === "string" && IV_RE.test(i0[n])) claims[n] = { seq: v0[n], iv: i0[n] };
+          }
+          c.lastMeta = { vector: vec, claims, partial: false, rh: Array.isArray(o.meta.rh) ? o.meta.rh : null, re: Number.isSafeInteger(o.meta.re) ? o.meta.re : null, kid: e.kid, epoch: e.epoch };
           return o.text;
         },
       };

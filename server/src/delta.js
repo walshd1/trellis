@@ -459,7 +459,9 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       }
       // past half the bounds the devices are asked to compact (a fresh sealed snapshot with the vector it covers)
       const compact = log.batches.length > relayMaxBatches / 2 || log.bytes > relayMaxBytes / 2;
-      return Object.assign({ write: false, result: Object.assign({ ok: true, enc: true, changed: applied > 0, epoch: log.epoch, applied, snap: snapInfo, compact }, out) }, write || pruned ? { deltaWrite: log } : {});
+      // have: the relay's newest seq per node (its HAVE; the answer's vector echoes the position asked from): a device drops
+      // a snapshot's claim on a node past it (red team R13-05)
+      return Object.assign({ write: false, result: Object.assign({ ok: true, enc: true, changed: applied > 0, epoch: log.epoch, applied, snap: snapInfo, compact, have: Object.assign({}, log.seq) }, out) }, write || pruned ? { deltaWrite: log } : {});
     });
     return r.result;
   }

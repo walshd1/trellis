@@ -95,7 +95,7 @@ const TrellisPeerSync = (() => {
     const kit = engine.kit;
     const ring = () => env.ring.channel(ch);
     const all = () => env.meta.get("p2pSync", {}) || {};
-    const load = () => { const s = all()[ch]; return Object.assign({ sealed: 0, vector: {}, set: {}, full: [], ctr: 0, gen: 0, need: {}, peers: {} }, plain(s) ? JSON.parse(JSON.stringify(s)) : {}); };
+    const load = () => { const s = all()[ch]; return Object.assign({ sealed: 0, vector: {}, set: {}, full: [], ctr: 0, gen: 0, need: {}, peers: {}, claims: {} }, plain(s) ? JSON.parse(JSON.stringify(s)) : {}); };
     let st = load();
     const save = () => { const a = Object.assign({}, all()); a[ch] = st; env.meta.set("p2pSync", a); };
     const vec = n => num(st.vector, n);
@@ -161,13 +161,20 @@ const TrellisPeerSync = (() => {
         for (const n of store.nodes()) {
           if (n === node) continue;
           let s = vec(n) + 1; let env4 = store.get(n, s);
+          // red team R13-05: a snapshot's claim on this node (a chain point {seq, iv}) is used only when the batch after it
+          // is here and follows its IV; the authenticated position goes first (never skipped)
+          let cl = !env4 && plain(st.claims) && ownKey(st.claims, n) && plain(st.claims[n]) ? st.claims[n] : null;
+          if (cl) { if (cl.seq < s) { delete st.claims[n]; save(); cl = null; } else { s = cl.seq + 1; env4 = store.get(n, s); if (!env4) cl = null; } }
           while (env4) {
             let o;
-            try { o = await ring().open(env4, { roster: R }); }
+            try { o = await ring().open(env4, Object.assign({ roster: R }, cl ? { chain: cl } : {})); }
             catch (e) {
               if (e && e.code === "replay") { st.vector[n] = Math.max(vec(n), s); save(); s++; env4 = store.get(n, s); continue; } // applied already (a SNAP anchored it)
+              if (e && e.code === "claim_chain") { st = load(); delete st.claims[n]; save(); break; } // a false claim: dropped, not the forwarder's fault
+              if (e && e.code === "needs_key") break; // a rotation this device has not taken yet: kept for later, not the forwarder's fault
               store.del(n, s); out.failures.push((e && e.code) || "error"); break;
             }
+            if (cl) { st = load(); delete st.claims[n]; save(); cl = null; }
             if (!o.dup) {
               let payload = null; try { payload = JSON.parse(o.text); } catch (e) { payload = null; }
               if (conn) { conn.items += Array.isArray(payload && payload.recs) ? payload.recs.length : 0; if (conn.items > MERGE_ITEMS) throw { code: "merge_budget", message: "This sync session merged as much as one session may." }; }
@@ -199,7 +206,7 @@ const TrellisPeerSync = (() => {
       return got;
     }
     /** Merge a sealed snapshot and take its sealed coverage. */
-    async function takeSnap(snapEnv) {
+    async function takeSnap(snapEnv, conn) {
       const R = await roster();
       const o = await P.openSnap(snapEnv, { ch, roster: R, key: env.key }, crypto);
       let snap; try { snap = JSON.parse(o.text); } catch (e) { throw { code: "bad_file", message: "A sealed snapshot is not readable." }; }
@@ -208,8 +215,16 @@ const TrellisPeerSync = (() => {
       st = load(); const full = new Set(st.full || []);
       // what this device holds that the snapshot lacks goes into its next batch
       COLLS.forEach(c => { const theirs = plain(snap[c]) ? snap[c] : {}; const ids = new Set([...(kit.store.committedIds(c) || []), ...Object.keys(theirs)]); ids.forEach(id => { const k = kit.keyOf(c, id); const cj = kit.committed(k); if (cj !== undefined && cj !== J(theirs[id])) full.add(k); }); });
-      const anchor = {}, ivs = {};
-      Object.entries(o.meta.vector).forEach(([n, v]) => { if (n !== node && v > vec(n)) { anchor[n] = v; st.vector[n] = v; if (o.meta.ivs[n]) ivs[n] = o.meta.ivs[n]; } });
+      // red team R13-05: the producer vouches only for its own nodes (anchored); another device's position is a claim, a
+      // chain point {seq, iv}, kept only within what the producer's signed HAVE says it holds, and used only when that
+      // node's next batch follows it (applyReady); the batches from this device's own position are never skipped
+      const anchor = {}, ivs = {}; const pv = conn && conn.peerHave && plain(conn.peerHave.vector) ? conn.peerHave.vector : {};
+      st.claims = plain(st.claims) ? st.claims : {};
+      Object.entries(o.meta.vector).forEach(([n, v]) => {
+        if (n === node || v <= vec(n)) return;
+        if (R.nodeOwner(n) === o.kid) { anchor[n] = v; st.vector[n] = v; if (o.meta.ivs[n]) ivs[n] = o.meta.ivs[n]; }
+        else if (o.meta.ivs[n] && v <= num(pv, n) && !(ownKey(st.claims, n) && st.claims[n].seq >= v)) st.claims[n] = { seq: v, iv: o.meta.ivs[n] };
+      });
       ring().anchor(anchor, ivs);
       st.full = [...full]; save(); flushApplied();
       return Object.keys(anchor).length;
@@ -304,7 +319,10 @@ const TrellisPeerSync = (() => {
           case "WANT": { for (let x = m.from; x <= m.to; x++) { const b = store.get(m.node, x); if (b) { conn.result.sent++; await send({ t: "BATCH", env: b }); } } return; }
           case "SNAPW": { if (conn.snapSent || hooks.noSnap) return; /* hooks.noSnap: tests (a peer that withholds) */ conn.snapSent = true; await send({ t: "SNAP", env: await makeSnap() }); return; }
           case "SNAP": {
-            try { conn.result.snap += 1; await takeSnap(m.env); } catch (e) { return failed(e); }
+            // red team R13-05: only the one snapshot this session asked for (SNAPW)
+            if (!conn.snapAsked || conn.snapTaken) return failed({ code: "unsolicited_snap" });
+            conn.snapTaken = true;
+            try { conn.result.snap += 1; await takeSnap(m.env, conn); } catch (e) { return failed(e); }
             const r = await applyReady(conn); conn.result.applied += r.applied; for (const f of r.failures) await failed({ code: f });
             await sendHave(false); return;
           }
@@ -345,7 +363,7 @@ const TrellisPeerSync = (() => {
     }
     const status = () => { st = load(); const withheld = {}; Object.keys(st.need || {}).forEach(n => { if (num(st.need, n) > vec(n)) withheld[n] = num(st.need, n); }); return { vector: Object.assign({}, st.vector), sealed: st.sealed, withheld, full: (st.full || []).length, store: { batches: store.size, bytes: store.bytes }, peers: Object.keys(st.peers || {}) }; };
     return {
-      produce, connect, compactStore, status, batches: store,
+      produce, connect, compactStore, status, batches: store, snapshot: () => makeSnap(),
       /** Records to republish on this channel (taken in on another one). */
       markFull(keys) { const list = [...keys]; if (!list.length) return; st = load(); st.full = [...new Set([...(st.full || []), ...list])]; save(); },
       /** This channel's op-log cursor (the highest sequence number sealed into a batch). */

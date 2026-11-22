@@ -243,7 +243,14 @@ const TrellisDeltaSync = (() => {
       // never taken as authenticated: without a complete sealed vector it is only a claim (see claimOf above)
       const vs = r && plain(r.vector) ? r.vector : null;
       Object.keys(vs || {}).forEach(n => { if ((Number(vs[n]) || 0) > (Number(st.vector[n]) || 0)) st.vector[n] = Number(vs[n]); });
-      st.claim = !vs || (r && r.partial) ? claimOf(st, said) : {};
+      st.claim = !vs || (r && r.partial) ? claimOf(st, said) : {}; st.claimIv = {};
+      // red team R13-05 (E2E codec): another member's coverage of nodes not its own comes as chain points {seq, iv}: only a
+      // claim (never authenticated, never the server's word), taken as the position to fetch from while the relay holds that
+      // far, and given up (back to what this device authenticated) when the node's next batch does not chain to it
+      if (env.codec.chainClaims) {
+        st.claim = {};
+        for (const [n, c] of Object.entries(r && plain(r.claims) ? r.claims : {})) if (n !== env.node && plain(c) && Number.isSafeInteger(c.seq) && c.seq > (Number(st.vector[n]) || 0) && typeof c.iv === "string") { st.claim[n] = c.seq; st.claimIv[n] = c.iv; }
+      }
       st.snapEtag = (r && r.etag) || st.snapEtag; st.opAck = seq; st.full = [];
       st.set = {}; SM.SYNC_KEYS.forEach(k => { if (settings.settings[k] !== undefined) st.set[k] = D.settingsSig(D.settingsPart(settings, k)); });
       saveEnc(st);
@@ -286,6 +293,12 @@ const TrellisDeltaSync = (() => {
       if (Object.keys(patch).length) ops.push({ coll: "settings", patch });
       if (ops.length) env.applyRemote(ops);
       return { later, applied };
+    }
+    /** Give up a claim on node n (it was authenticated, or found false: why). */
+    function dropClaim(st, n, out, why) {
+      if (st.claim) { st.claim = Object.assign({}, st.claim); delete st.claim[n]; }
+      if (st.claimIv) { st.claimIv = Object.assign({}, st.claimIv); delete st.claimIv[n]; }
+      if (why && out) (out.claimsDropped = out.claimsDropped || []).push({ node: n, why });
     }
     async function encSync() {
       const kr = env.codec; let st = loadEnc();
@@ -339,16 +352,26 @@ const TrellisDeltaSync = (() => {
           st.pend = null;
         }
         // the other devices' batches, in order: each one checked (seal, node, seq, chain) before it is used
-        const need = {};
+        const need = {}; let again = false;
+        const civ = plain(st.claimIv) ? st.claimIv : {};
         for (const envB of res.batches || []) {
           const auth = Number(st.vector[envB.node]) || 0, cl = Number((st.claim || {})[envB.node]) || 0;
-          const o = await kr.openBatch(envB, auth, cl > auth ? cl + 1 : 0); // a claimed node re-anchors on its first batch (R6-03)
+          const chain = cl > auth && Object.prototype.hasOwnProperty.call(civ, envB.node) ? { seq: cl, iv: civ[envB.node] } : null;
+          let o;
+          // a claimed node re-anchors on its first batch (R6-03); a chain-point claim only if that batch follows it (R13-05)
+          try { o = await kr.openBatch(envB, auth, chain ? 0 : cl > auth ? cl + 1 : 0, chain ? { chain } : undefined); }
+          catch (e) { if (!(e && e.code === "claim_chain" && chain)) throw e; dropClaim(st, envB.node, out, "claim_chain"); again = true; break; }
           if (o.dup) continue;
           let payload = null; try { payload = JSON.parse(o.text); } catch (e) { payload = null; }
           if (plain(payload)) { const got = applyBatch(payload); out.applied += got.applied; got.later.forEach(k => full.add(k)); }
-          kr.commitBatch(envB); st.vector[envB.node] = envB.seq; if (st.claim && st.claim[envB.node] !== undefined) { st.claim = Object.assign({}, st.claim); delete st.claim[envB.node]; }
+          kr.commitBatch(envB); st.vector[envB.node] = envB.seq; if (st.claim && st.claim[envB.node] !== undefined) dropClaim(st, envB.node);
           Object.entries(plain(o.meta.vector) ? o.meta.vector : {}).forEach(([n, s]) => { if (n !== env.node && (Number(s) || 0) > (need[n] || 0)) need[n] = Number(s); });
         }
+        // R13-05: a chain-point claim past what the relay holds for that node (its HAVE) is dropped: fetch from the
+        // authenticated position instead (never skip a node's batches on another member's word)
+        // (a server that names no HAVE gets no claim used at all)
+        if (!res.more && !again) for (const n of Object.keys(civ)) if (!plain(res.have) || (Number((st.claim || {})[n]) || 0) > (Number(res.have[n]) || 0)) { dropClaim(st, n, out, "claim_have"); again = true; }
+        if (again) { st.full = [...full]; saveEnc(st); continue; }
         // a batch of another device that the server withholds: a later batch (of anyone) says its sender had applied it
         if (!res.more) for (const [n, s] of Object.entries(need)) if (Math.max(Number(st.vector[n]) || 0, Number((st.claim || {})[n]) || 0) < s) throw { code: "withheld", node: n, message: "The sync server is holding back changes another device has already seen, so this sync stopped. Sync again later; if it keeps happening, the server is dropping data." };
         // this device's own batches the server no longer names: dropped

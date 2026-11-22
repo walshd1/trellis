@@ -135,6 +135,60 @@ T("R13-03 a link member is let in with the role of the admin's own invite record
   } finally { await srv.close(); }
 });
 
+T("R13-05 an editor's sealed snapshot naming another member's node far ahead (or at a false chain point) never makes a device skip that node's batches", async () => {
+  const srv = await server();
+  try {
+    const O = await makeSpace(srv); const A = await join(O, "Ann", "editor"); const B = await join(O, "Bo", "editor");
+    O.put("tasks", { id: "base", title: "base" }); B.put("tasks", { id: "b0", title: "b0" }); await settle([O, A, B]);
+    let k = 0;
+    for (const claim of [{ seq: 1e12, iv: "AAAAAAAAAAAAAAAA" }, null]) {
+      // A seals a snapshot of the space claiming B's node: 10^12, or B's current position with a made-up IV
+      const g = await A.client().pull(); const codec = A.e2e.codec(); const cur = await codec.decode(g.snapshot);
+      const bseq = Number((A.e2e.channel.state().bseen || {})[B.crdt.node]) || 1;
+      const c = claim || { seq: bseq, iv: "BBBBBBBBBBBBBBBB" };
+      const raw = await rawKey(A, await rosterOps(A), A.e2e.epoch());
+      const k4 = await globalThis.crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt"]);
+      const env = await E2E.encryptSnap4(cur, k4, { ch: "space:" + O.spaceId, epoch: A.e2e.epoch() }, { ctr: Date.now() + 1e6 + k, vector: { [B.crdt.node]: c.seq, [A.crdt.node]: 1 }, ivs: { [B.crdt.node]: c.iv } }, await A.ident.signer());
+      await A.client().push(env, { ifMatch: g.etag });
+      O.m.deltaSnap = true; await O.sync(); await B.sync(); await O.sync(); await A.sync();
+      B.put("tasks", { id: "b" + (++k), title: "B's later edit " + k }); await B.sync();
+      await O.sync(); await O.sync(); await A.sync(); await A.sync();
+      assert.ok(O.Store.get("tasks", "b" + k), `O holds B's later edit (claim ${claim ? "far ahead" : "false IV"})`);
+      assert.ok(A.Store.get("tasks", "b" + k), "A too");
+      const ost = O.m.deltaSync["space|" + O.spaceId + "|enc"];
+      assert.ok(!(ost.vector[B.crdt.node] > 1e9) && !((ost.claim || {})[B.crdt.node] > 1e9), "no position far past what B wrote");
+    }
+  } finally { await srv.close(); }
+});
+
+T("R13-05b P2P: a device's SNAP claiming another device's node far ahead never makes a peer skip its later batches; an unsolicited SNAP is refused", async () => {
+  const CC = require("./crdt-converge.test.js"); const PW = require("./fixtures/p2p-world.js"); const P = require("../lib/peer-proto.js");
+  const realNow = Date.now;
+  const W = CC.World(31000, ["new", "new", "new"]); const [A, B, C] = await PW.setup(W, W.devices);
+  Date.now = () => W.T;
+  try {
+    for (let i = 0; i < 4; i++) { W.T += 1000; W.edit(W.pick([A, B, C])); }
+    await PW.session(W, A, B, {}); await PW.session(W, B, C, {}); await PW.session(W, A, C, {});
+    // A (compromised) edits its own channel state: its HAVE and its SNAP's sealed vector both claim B's node at 10^12
+    const all = A.m.p2pSync; all[PW.CH].vector[B.crdt.node] = 1e12; A.m.p2pSync = JSON.parse(JSON.stringify(all));
+    C.hooks.onSnapAsk = () => {}; // (C asks once it sees A's HAVE ahead)
+    await PW.session(W, C, A, {});
+    assert.ok(!(C.ps.status().vector[B.crdt.node] > 1e9), "C's position for B's node stays what it authenticated");
+    W.T += 1000; W.edit(B); await B.ps.produce();
+    await PW.session(W, C, B, {});
+    assert.strictEqual(CC.stable(W.records(C)), CC.stable(W.records(B)), "C holds B's later edit");
+    // an unsolicited SNAP (no SNAPW in that session) is refused and counted as a failure
+    const L = P.loopback({ rng: W.R });
+    const ca = A.ps.connect(L.a, { role: "I", hooks: {} }), cc = B.ps.connect(L.b, { role: "R", hooks: {} }); // (B asks A for no snapshot: A claims only B's own node ahead)
+    await Promise.all([ca.started, cc.started]); await L.drain(null, 200000);
+    const snapEnv = await A.ps.snapshot();
+    for (const f of await ca.session.send({ t: "SNAP", env: snapEnv })) L.a.send(f);
+    await L.drain(null, 200000); if (!L.closed) await ca.close("done");
+    const [, rc] = await Promise.all([ca.done, cc.done]);
+    assert.strictEqual(rc.snap, 0, "B did not take it"); assert.ok(rc.failures.includes("unsolicited_snap"), JSON.stringify(rc.failures));
+  } finally { Date.now = realNow; }
+});
+
 (async () => {
   if (!has) { console.log("r13.test.js: no server/ checkout: skipped"); return; }
   const only = process.argv[2];

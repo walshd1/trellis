@@ -438,7 +438,7 @@ const TrellisSync = (() => {
             s.bseen = Object.assign({}, s.bseen, { [env.node]: env.seq }); s.bseenIv = Object.assign({}, s.bseenIv, { [env.node]: env.iv }); changed();
           },
           pending: () => st().bpend || null,
-          /** Open a v4 batch. ctx {roster, verify?, expect?, upTo?, minEpoch?}: roster = a lib/roster.js state (member(kid),
+          /** Open a v4 batch. ctx {roster, verify?, expect?, upTo?, minEpoch?, chain?}: roster = a lib/roster.js state (member(kid),
               nodeOwner(node), cutoffFor(node)). Checks, in order: shape and caps; channel; kid in the roster and active (a
               removed kid only up to its cutoff for that node); node owned by kid; signature; replay / gap per channel (v3's
               rule, CRY-R2-02); epoch key; AES-GCM and the sealed node / seq; fork (prev). → {text, meta} or {dup: true};
@@ -459,12 +459,16 @@ const TrellisSync = (() => {
             const have = Math.max(prev, Number(ctx.expect) || 0);
             if (seq <= have) { if (seq === prev && prevIv && prevIv === env.iv) return { dup: true }; throw { code: "replay", node, seq, message: "A sync batch this device has already seen (or another one in its place) arrived again: it may have been replayed, so it was not used." }; }
             const next = have + 1;
-            if (seq !== next && !(Number(ctx.upTo) > 0 && seq <= Number(ctx.upTo))) throw { code: "gap", node, seq, expected: next, message: "A batch of changes from another device is missing, so the later ones were not used yet." };
+            // ctx.chain {seq, iv}: a position another member's snapshot claims for this node (red team R13-05): its next
+            // batch may follow the claim instead of what this device authenticated, but only if it chains to the claimed IV
+            const ch4 = ctx.chain && Number.isSafeInteger(ctx.chain.seq) && ctx.chain.seq >= have && typeof ctx.chain.iv === "string" ? ctx.chain : null;
+            if (ch4 ? seq !== next && seq !== ch4.seq + 1 : seq !== next && !(Number(ctx.upTo) > 0 && seq <= Number(ctx.upTo))) throw { code: "gap", node, seq, expected: next, message: "A batch of changes from another device is missing, so the later ones were not used yet." };
             if (Number(ctx.minEpoch) > 0 && env.epoch < Number(ctx.minEpoch)) throw { code: "old_epoch", epoch: env.epoch, node, seq, message: "A sync batch was sealed under a key this group no longer uses: it was not used." };
             const key = keysOf().get(env.epoch);
             if (!key) throw { code: "needs_key", ch: id, epoch: env.epoch, message: "This device doesn't hold the key for that sync channel." };
             const o = await decryptBatch4(env, key);
             if (prev && prev === seq - 1 && prevIv && o.meta.prev !== prevIv) throw { code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." };
+            if (ch4 && seq === ch4.seq + 1 && seq !== next && o.meta.prev !== ch4.iv) throw { code: "claim_chain", node, seq, message: "A snapshot claimed a position for another device's changes that its next batch does not follow: the claim was dropped." };
             const vec = {}; const v0 = o.meta.vector && typeof o.meta.vector === "object" && !Array.isArray(o.meta.vector) ? o.meta.vector : {};
             for (const n of Object.keys(v0)) if (NODE_RE.test(n) && Number.isSafeInteger(v0[n]) && v0[n] > 0 && R.nodeOwner(n)) vec[n] = v0[n];
             o.meta.vector = vec;
@@ -548,16 +552,17 @@ const TrellisSync = (() => {
     codec = codec || PLAIN;
     for (let attempt = 0; ; attempt++) {
       const { snapshot: remote, etag } = (await client.pull()) || {};
-      let remoteSnap = null, vs = null, rp = false, write = force;
+      let remoteSnap = null, vs = null, rp = false, write = force, cl = null;
       if (remote && (isEnvelope(remote) || (remote.tasks && Object.keys(remote.tasks).length) || (remote.projects && Object.keys(remote.projects).length) || (remote.pages && Object.keys(remote.pages).length) || (remote.settings && Object.keys(remote.settings).length))) {
-        try { remoteSnap = parseSnapshot(await codec.decode(isEnvelope(remote) ? JSON.stringify(remote) : JSON.stringify(Object.assign({ format: FORMAT, version: VERSION }, remote)))); vs = (codec.lastMeta && codec.lastMeta.vector && typeof codec.lastMeta.vector === "object") ? codec.lastMeta.vector : null; rp = !vs || !!(codec.lastMeta && codec.lastMeta.partial === true); }
+        try { remoteSnap = parseSnapshot(await codec.decode(isEnvelope(remote) ? JSON.stringify(remote) : JSON.stringify(Object.assign({ format: FORMAT, version: VERSION }, remote)))); vs = (codec.lastMeta && codec.lastMeta.vector && typeof codec.lastMeta.vector === "object") ? codec.lastMeta.vector : null; rp = !vs || !!(codec.lastMeta && codec.lastMeta.partial === true); cl = codec.lastMeta && codec.lastMeta.claims && typeof codec.lastMeta.claims === "object" ? codec.lastMeta.claims : null; }
         catch (e) { if (!(e && e.code === "plaintext_rejected")) throw e; remoteSnap = null; write = true; } // a plain server copy is replaced, never merged (CRY-R2-01)
       } else write = true;
       if (codec.endMigration) codec.endMigration();
       let merged = local, conflicts = 0, conflictIds = [];
       if (remoteSnap) { const m = mergeSnapshots(local, remoteSnap, { now, since }); merged = m.snapshot; conflicts = m.stats.conflicts; conflictIds = m.stats.conflictIds; if (!sameRecords(merged, remoteSnap)) write = true; }
       const stats = Object.assign(diffStats(local, merged), { conflicts, conflictIds });
-      if (!write) return { merged, wrote: false, etag, vector: vs, partial: rp, stats };
+      // claims: another writer's coverage of nodes not its own, as chain points {node: {seq, iv}} (E2E codec, red team R13-05)
+      if (!write) return { merged, wrote: false, etag, vector: vs, partial: rp, claims: cl, stats };
       const V = Object.assign({}, vs || {}); Object.keys(vector || {}).forEach(k => { if ((Number(vector[k]) || 0) > (Number(V[k]) || 0)) V[k] = Number(vector[k]); });
       const partial = rp && Object.keys(claim || {}).some(k => (Number(claim[k]) || 0) > (Number(V[k]) || 0));
       merged = Object.assign({}, merged, { deviceId: local.deviceId, deviceName: local.deviceName || "", savedAt: now });
@@ -566,7 +571,7 @@ const TrellisSync = (() => {
       try { res = await client.push(body, Object.assign(etag ? { ifMatch: etag } : {}, { query: "vector=" + b64url(JSON.stringify(V)) + (node && /^[0-9a-z]{1,16}$/.test(node) ? "&delta=" + node + ":0" + (key && /^[A-Za-z0-9_-]{16,128}$/.test(key) ? "&dk=" + key : "") : "") })); }
       catch (e) { if (e && e.status === 412 && attempt < retries) continue; throw e; }
       if (codec.committed) codec.committed();
-      return { merged, wrote: true, etag: res && res.etag, vector: V, partial, delta: res && res.delta, stats };
+      return { merged, wrote: true, etag: res && res.etag, vector: V, partial, claims: cl, delta: res && res.delta, stats };
     }
   }
 
