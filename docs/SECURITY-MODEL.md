@@ -231,8 +231,10 @@ Residual (S8): the server can withhold everything, and can serve a colluding rem
 an admin (or a stolen admin device) can add keys, remove and rotate; a link invite gives the key to whoever holds the link
 before it expires or is used up (the UI says so); a demoted or removed editor's batches that reached the relay before the
 change are skipped by devices that learn of the change first, so those edits can be lost; a removed writer's last
-snapshot is not read, so what only it held is lost unless another member synced it; tombstones are not collected by
-watermark yet (P5); large attachments go to the uploader's own server's blob store, not under the space key; channel keys
+snapshot is not read, so what only it held is lost unless another member synced it; tombstones are collected by the P5
+watermark over signed HAVEs relayed through the server (5c "Tombstone collection"; the relay stores them opaquely, takes
+only a member's own for its space, and members verify each against the roster), and a member stale for 90 days can bring
+back what it held (no snapshot-first rule in spaces); large attachments go to the uploader's own server's blob store, not under the space key; channel keys
 are kept in memory and re-derived from the signed wraps at each start.
 
 Residual (P1): a P2P group admin or a space owner can do anything the roster allows (add keys, remove, rotate), and a key
@@ -258,6 +260,7 @@ e2e spaces are unchanged.
 | Withholding forwarder | A device that lacks batches a sealed vector names says so (`withheld`, shown on the screen) and gets them from any other device once connected |
 | Resource exhaustion | Pasted codes ≤ 4,096 characters, checked before anything is set up; SDP ≤ 8 candidates; `PAIR` fields bounded (name 64, sealed admin key 1 KB); roster ≤ 2,000 ops; frames 64 KB, messages 8 MB, 50 MB and 2,000 batches per session; a link buffers at most 256 frames before a session takes it; the batch store 2,000 per node and 50 MB |
 | Privacy on the network | No STUN or TURN unless the user types one (with a note that it sees the devices' IP addresses); host candidates use the browser's mDNS names where it offers them |
+| Tombstone collection (step P5) | A removal's tombstone goes only below the group watermark: the minimum, per node, of the signed lows of the counted devices (active roster members with a node, not stale), each as stated when its own seq was at most what every counted device applied of it, so every counted device applied the removal and every batch that could carry a version it killed (lib/gc-mark.js, docs/P2P-MULTIUSER-PLAN.md 1.6). Signed lows are taken as a minimum: a forged statement fails its signature (verified with the named device's roster key, forwarded or not), a lowered, replayed (older counter) or missing one only holds collection back, a statement relayed for an e2e space (`ch`) is not a direct-sync statement, removed devices count for nothing and their nodes get no watermark, and a removed device's batches applied by some and not others stop collection. A file provider (legacy participants) freezes it; a device that bridges a provider keeps its tombstones. A device left out of a peer's watermark takes a snapshot first and keeps its own copy only of the records it changed since; a collecting device never merges a snapshot copy whose every clock it already applied |
 | Data at rest | IndexedDB `trellis-peer` holds roster ops and sealed v4 batches (ciphertext under the group key); the group key is never stored (memory, re-derived from the roster's wraps to this device's non-extractable ECDH key at each start); a remembered admin key is a non-extractable CryptoKey in IndexedDB, never in localStorage, meta or backups |
 
 Residual (P4): every sync needs a fresh code pair and both devices at hand (no background sync, no signalling: P6); the
@@ -266,6 +269,13 @@ confirmation on both screens is the check); a device that "remembers admin" can 
 code is shown once and cannot be shown again (a new one needs a new group); the camera scan needs the browser's
 BarcodeDetector (pasting works everywhere); old-epoch batches of non-revoked devices are accepted without the plan's 7-day
 limit; a removed device's batches before its cutoff that a peer had not received are kept unapplied (R13 residual).
+
+Residual (P5): a device stale past `staleDays` (90) can bring back removals, collected meanwhile, of items in records it
+changed while away; a paired member's own signed statements are trusted for its own coverage (a compromised device can
+claim to have applied what it has not and make the others collect early, which only hurts its own copy: it may write
+anything as itself anyway); a forwarder or a relay can withhold a device's newer statements for `staleDays` so that it
+counts as stale (the residual above); a device's last statement before it went quiet holds collection back for up to
+`staleDays`; with a plain sync server and a direct channel on, the server still collects nothing (`holdAck`).
 
 ## 6. Plug-in sandbox
 

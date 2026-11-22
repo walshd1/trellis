@@ -919,10 +919,12 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   ≥ 128-bit secret from the pairing QR authenticates the first contact (a wrong one: `handshake_failed`); `sas`: both sides
   get `sas` (6 digits of HKDF(th, "sas")), app messages wait for `confirmSas(true)`, the responder allows 3 attempts per 10
   minutes (`sasLimiter`, `sas_limited`). Messages: `HELLO {gid, devId, node, rosterHead, caps, have}`, `HAVE {have}`,
-  `ROSTER {want?, ops?}`, `WANT {node, from, to}` (≤ 200), `BATCH {env}`, `SNAPW`, `SNAP {env}`, `SIG {to, blob}` (accepted,
+  `HAVES {haves}` (step P5: other devices' signed HAVEs forwarded, ≤ 64), `ROSTER {want?, ops?}`, `WANT {node, from, to}` (≤ 200), `BATCH {env}`, `SNAPW`, `SNAP {env}`, `SIG {to, blob}` (accepted,
   ignored until P6), `PING` / `PONG`, `BYE {code}`, and (step P4, pairing sessions only) `PAIR {gid, node?, name? (≤ 64),
-  ok?, adminWrap? (≤ 1 KB, [A-Za-z0-9_.-]), code?}`. Signed HAVE `{devId, node, vector, low, at, ctr, sig}` (`signHave` /
-  `verifyHave`; `ctr` only grows). Also `verify4(env, ch, roster)` (envelope v4's keyless checks, same order and codes as
+  ok?, adminWrap? (≤ 1 KB, [A-Za-z0-9_.-]), code?}`. Signed HAVE `{devId, node, vector, low, at, ctr, gc?, cnt?, legacyAt?, ch?, sig}` (`signHave` /
+  `verifyHave`; `ctr` only grows; the optional fields are signed when present, so a HAVE from before P5 verifies as before;
+  step P5: `low` = `{node: ms}` or null (an HLC string from before P5 is accepted and says nothing), `gc` = `{node: ms}`,
+  `cnt`, `legacyAt` ms, `ch` the channel of a statement relayed for an e2e space). Also `verify4(env, ch, roster)` (envelope v4's keyless checks, same order and codes as
   Keyring `open`), `sealSnap` / `openSnap` (`{format: "trellis-sync-snap", v: 4, ch, epoch, iv, data, node, kid, sig, at}`,
   plaintext `"TRELLIS-SNAP4\n" + {vector, ivs, low, at} + "\n" + snapshot`, signed by its producer; the vector comes back
   trimmed to roster nodes), `budget()` (50 MB, 2,000 batches, 5 failures per session), `deframer()` and `loopback()` (an
@@ -964,10 +966,50 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   holder: compaction exactly as before. Bridging: records the provider run wrote (origin `remote`) are republished on each
   channel, and records a channel took in are pushed whole by every server engine (`TrellisDeltaSync.markFull`; a record gone
   here goes as its tombstone). While a channel is on, the server engine acknowledges nothing (`holdAck`: `ack: {}`), so the
-  server collects no tombstone that peers it does not know may still hold (the group watermark is step P5). Test:
+  server collects no tombstone that peers it does not know may still hold (unchanged by step P5: a device bridging a
+  provider keeps its tombstones and collects nothing itself, see "Tombstone watermark"). Test:
   app/test/crdt-converge.test.js CC-16 (server delta + direct + sync folder, op logs of 10 entries and a server log of 8;
   after every sync of the device in two channels its op log still holds every entry past the slower cursor) and
   app/test/sync-channels.test.js SC-01…05 (off by default, channel runs, cursors, bridging, the bound, `holdAck`).
+- **Tombstone watermark** (step P5; docs/P2P-MULTIUSER-PLAN.md 1.6; `lib/gc-mark.js` `TrellisGcMark`, pure; lib/sync-merge.js
+  `gcClk` / `gcRecord`, `mergeSnapshots(a, b, {gc})`). Item and block tombstones (`"<field>.<id>"` / `"<field>#<id>"` =
+  `"~<del>[~<seen>]"`) are collected without a server: `gc = {below: Map(node → ms)}` drops one whose removal (`del`: node n,
+  time t) has `t < below(n) − SKEW_MS` (5 min), in `cleanClk` (current clocks only) on both sides of a merge; record and
+  settings tombstones keep their 90-day TTL. Each device states in its signed HAVE `low[n]`: a time up to which it applied
+  every operation of node n. A node certifies its own: a batch it seals carries sealed meta `hw` (envelope v4 `hw`: the
+  time it read its op log when that batch took everything left unsealed) and its HAVE `low[own node]` the same; a device's
+  coverage of n is the larger of the `hw` of n's last batch it applied (`hwAt`) and `low[n]` of n's owner's latest HAVE
+  once it applied n's batches up to that HAVE's vector; `low` only grows. Each device's history of statements
+  `[[own seq, low]]` (16) is kept with its HAVE (`peers[kid].hist`). The watermark per node is the minimum, over the
+  counted devices (active roster members with a node, not stale: no HAVE or batch seen for `staleDays`, default 90; a
+  member never heard from counts from its add), of the low each stated when its own seq was at most what every counted
+  device has applied of it (so every batch of its that could carry a version a removal killed is applied everywhere);
+  nothing while a counted device has no statement (`why: "unknown"`), reports a legacy participant within the stale
+  window (`legacyAt`: js/p2p-app.js, the last run of a file provider; `"legacy"`), or a removed member's batches stand at
+  different places on counted devices (`"removed_lag"`). Removed members are not counted and their nodes get no watermark.
+  Direct sync (`js/peer-sync.js`): `env.gc()` (js/p2p-app.js: no sync provider configured; a device that bridges a provider
+  keeps its tombstones and only compares with the watermark, `applyBatch(payload, {gc, view})`, so a copy that differs in
+  collectable tombstones alone is not sent back), `env.legacyAt()`, `env.staleDays`; merges collect, `sweep()` collects in
+  the records nothing touched (a remote apply: not logged, not republished); other devices' HAVEs are forwarded (`HAVES`,
+  verified with the named device's roster key, not taken with a `ch`, a counter above the last). A device left out of a
+  peer's watermark (`stale(peer.gc, low)`; when each side left the other out, the one that counted fewer devices, then the
+  larger kid) enters the stale state: it seals nothing, asks `SNAPW`, and before merging the snapshot takes the snapshot's
+  copy of every record it did not change since the producer last had its batches (`mine`: the records of its own batches
+  past the snapshot's sealed vector, at most 2,000 keys, `mineLost` past that; unsealed op-log entries; `full` when it
+  became stale), gone when the snapshot lacks it; not when the snapshot covers less of another node than it applied.
+  A collecting device merges a snapshot (SNAP, or an e2e space's sealed snapshot through `codec.gcFilter`) without the
+  copies whose every clock it covers already (`filterKnown`: unless newer by `updatedAt`, `tsdAt` or the trash). State
+  added to `p2pSync[ch]`: `hw, hwAt, low, hist, mine, mineLost?, stale?`; `status()` adds `low, stale, gc {below, why,
+  stale, collecting}`. E2E spaces (`js/spaces-e2e.js` codec `have(x)`, `takeHaves(list)`, `gcOpts()`, `gcFilter`;
+  js/sync-delta.js encSync sends `have` with every relay request and passes the answer's `haves`): HAVEs carry `ch =
+  "space:<id>"`; the relay (server/src/delta.js, `POST /v1/delta {enc: true, have}` from a member of an e2e space only:
+  src/space-e2e.js `checkSync` refuses another kid's (403 `roster_signer`), another space's or a plain space's (400))
+  keeps the latest per device by counter (500 devices, 16 KB each, dropped after the stale window) and answers `haves:
+  [...]`; members verify them against the signed roster, collect in merges and `e2eSweep`, and the sealed snapshots they
+  compact the relay with no longer carry those tombstones; state in the space's e2e meta `gc`. Residual: a device stale
+  past `staleDays` can bring back removals in records it changed while away (direct sync), or anything it held (e2e
+  spaces: no snapshot-first rule there); a plain server with a direct channel on still collects nothing (`holdAck`).
+  Tests: app/test/p2p-gc.test.js GC-01…06, server/test/delta-haves.test.js DH-01/02.
 - **WebRTC transport** (`js/peer-rtc.js`, `TrellisPeerRtc`; step P4). Manual signalling: an offer and an answer, each shown
   as text and as a QR code, pasted or scanned on the other device; a fresh pair for every connection. ICE servers: none
   unless the user typed a STUN or TURN address (device meta `p2p.stun`), so host candidates only. Two negotiated SCTP data
