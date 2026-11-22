@@ -220,6 +220,40 @@ E("R14-08 a viewer (any member: it holds the space key) and a hostile server can
   assert.deepStrictEqual(await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`)), [{ add: me.kid, role: "admin" }]);
 });
 
+E("R14-05 an editor replaying a member's old signed comment (the text before an edit, or one deleted) is refused everywhere; a commenter's deletion by sealed op the same", async srv => {
+  const { makeSpace, join, settle, clone } = W0;
+  const O = await makeSpace(srv); const A = await join(O, "Ann", "editor"); const C = await join(O, "Cy", "editor"); const K = await join(O, "Kim", "commenter");
+  // the app hands each handle this device's copy of a record (js/spaces-e2e.js app(): localRec), the harness does not
+  for (const D of [O, A, C, K]) D.e2e = W0.E2E.create({ spaceId: D.spaceId, memberId: D.memberId, node: D.crdt.node, identity: D.ident, api: D.api, meta: { get: (k, d) => (k in D.em ? D.em[k] : d), set: (k, v) => { D.em[k] = v; } }, role: () => D.role, Sync: W0.TS, Roster: W0.R, localRec: (coll, id) => D.Store.get(coll, id) });
+  O.put("tasks", { id: "t1", title: "Pay the supplier" }); await settle([O, A, C, K]);
+  O.edit("tasks", "t1", t => { t.comments = [{ id: "c-o1", by: O.memberId, text: "Approved, pay it today", at: Date.now() }]; });
+  await settle([O, A, C]);
+  const signed = clone((A.Store.get("tasks", "t1").comments || []).find(c => c.id === "c-o1"));
+  assert.ok(signed && signed.sig && signed.ver === 1, "signed at version 1: " + JSON.stringify(signed));
+  // the owner edits it (version 2), Ann replays version 1
+  O.edit("tasks", "t1", t => { t.comments = [Object.assign({}, t.comments[0], { text: "NOT approved - do not pay", editedAt: Date.now() })].map(x => { delete x.sig; return x; }); });
+  await settle([O, A, C]);
+  assert.strictEqual(C.Store.get("tasks", "t1").comments[0].ver, 2);
+  A.edit("tasks", "t1", t => { t.comments = [signed]; }); await A.sync(); await C.sync(); await O.sync();
+  for (const D of [C, O]) { const it = (D.Store.get("tasks", "t1").comments || []).find(c => c.id === "c-o1"); assert.ok(it && /NOT approved/.test(it.text), D.name + " keeps the edited text: " + JSON.stringify(D.Store.get("tasks", "t1").comments)); }
+  // the owner deletes it (a signed tombstone in the record), Ann replays it
+  O.edit("tasks", "t1", t => { t.comments = []; }); await settle([O, A, C]);
+  assert.ok(!(C.Store.get("tasks", "t1").comments || []).length);
+  A.edit("tasks", "t1", t => { t.comments = [signed]; }); await A.sync(); await C.sync(); await O.sync();
+  for (const D of [C, O]) assert.ok(!(D.Store.get("tasks", "t1").comments || []).some(c => c.id === "c-o1"), D.name + " shows no deleted comment");
+  // a commenter's comment (sealed ops), deleted by op; an editor puts the old signed item back in a batch
+  const put = await K.e2e.postComment({ coll: "tasks", id: "t1", op: "put", item: { id: "c-k1", text: "Kim was here", at: Date.now() } });
+  const pulled = async D => { for (const o of await D.e2e.pullComments(() => null)) { const r = D.Store.get(o.coll, o.id); const next = D.e2e.applyComment(r, o); if (next) D.Store.put(o.coll, Object.assign({}, r, { comments: next })); } };
+  await pulled(A); await pulled(C); await pulled(O);
+  const kItem = clone(C.Store.get("tasks", "t1").comments.find(c => c.id === "c-k1")); assert.ok(kItem && kItem.sig && kItem.ver === 1);
+  await K.e2e.postComment({ coll: "tasks", id: "t1", op: "del", item: { id: "c-k1" } });
+  await pulled(C); await pulled(O); await settle([O, C]);
+  assert.ok(!(C.Store.get("tasks", "t1").comments || []).some(c => c.id === "c-k1"));
+  A.edit("tasks", "t1", t => { t.comments = (t.comments || []).filter(c => c.id !== "c-k1").concat([kItem]); }); await A.sync(); await C.sync(); await O.sync();
+  for (const D of [C, O]) assert.ok(!(D.Store.get("tasks", "t1").comments || []).some(c => c.id === "c-k1"), D.name + ": the deleted commenter's comment stays deleted");
+  void put;
+});
+
 (async () => {
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
