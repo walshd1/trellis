@@ -7809,5 +7809,13 @@
   "p2p.leave": "Poistu ryhmästä tällä laitteella",
   "p2p.copied": "Kopioitu.",
   "p2p.revoked": "Poistettu. Ryhmällä on uusi avain.",
-  "p2p.connecting": "Yhdistetään…"
+  "p2p.connecting": "Yhdistetään…",
+  "p2p.autoT": "Yhdistä automaattisesti",
+  "p2p.auto": "Etsi pariliitetyt laitteeni ja yhdistä niihin uudelleen, kun sovellus on auki",
+  "p2p.autoHelp": "Pariliitetyt laitteet löytävät toisensa synkronointipalvelimesi kautta (jos se välittää signalointia) tai laitteen kautta, johon molemmat ovat yhteydessä, ilman kopioitavaa koodia. Palvelin välittää vain sinetöityjä viestejä, joita se ei voi lukea: ei koskaan tietojasi, laitteidesi nimiä tai niiden verkko-osoitteita. Poistetut laitteet eivät enää löydä ryhmää.",
+  "p2p.autoWait": "Etsitään laitteitasi…",
+  "p2p.autoListen": "Odotetaan laitteitasi synkronointipalvelimen kautta ({host}).",
+  "p2p.autoPeers": "Synkronointipalvelinta ei ole määritetty: laitteet löytävät toisensa vain laitteen kautta, johon molemmat ovat yhteydessä.",
+  "p2p.autoNoRelay": "Synkronointipalvelimesi ei välitä signalointia (TRELLIS_SYNC_SIGNAL on pois päältä): laitteet löytävät toisensa vain laitteen kautta, johon molemmat ovat yhteydessä.",
+  "p2p.autoOffline": "Synkronointipalvelimeen ei saada yhteyttä tai se hylkäsi pyynnön; yritetään uudelleen."
 }

@@ -7809,5 +7809,13 @@
   "p2p.leave": "Gruppe auf diesem Gerät verlassen",
   "p2p.copied": "Kopiert.",
   "p2p.revoked": "Entfernt. Die Gruppe hat einen neuen Schlüssel.",
-  "p2p.connecting": "Verbinde…"
+  "p2p.connecting": "Verbinde…",
+  "p2p.autoT": "Automatisch verbinden",
+  "p2p.auto": "Meine gekoppelten Geräte finden und wieder verbinden, solange die App geöffnet ist",
+  "p2p.autoHelp": "Gekoppelte Geräte finden sich über deinen Sync-Server (wenn er Signalisierung weiterleitet) oder über ein Gerät, mit dem beide verbunden sind – ohne Code zum Kopieren. Der Server reicht nur versiegelte Nachrichten weiter, die er nicht lesen kann: nie deine Daten, die Namen deiner Geräte oder ihre Netzwerkadressen. Entfernte Geräte finden die Gruppe nicht mehr.",
+  "p2p.autoWait": "Suche nach deinen Geräten…",
+  "p2p.autoListen": "Warte über deinen Sync-Server ({host}) auf deine Geräte.",
+  "p2p.autoPeers": "Kein Sync-Server eingerichtet: Geräte finden sich nur über ein Gerät, mit dem beide verbunden sind.",
+  "p2p.autoNoRelay": "Dein Sync-Server leitet keine Signalisierung weiter (TRELLIS_SYNC_SIGNAL ist aus): Geräte finden sich nur über ein Gerät, mit dem beide verbunden sind.",
+  "p2p.autoOffline": "Dein Sync-Server ist nicht erreichbar oder hat die Anfrage abgelehnt; neuer Versuch folgt."
 }

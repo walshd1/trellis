@@ -7809,5 +7809,13 @@
   "p2p.leave": "Bu cihazda gruptan ayrıl",
   "p2p.copied": "Kopyalandı.",
   "p2p.revoked": "Kaldırıldı. Grubun yeni bir anahtarı var.",
-  "p2p.connecting": "Bağlanıyor…"
+  "p2p.connecting": "Bağlanıyor…",
+  "p2p.autoT": "Otomatik bağlan",
+  "p2p.auto": "Eşleştirilmiş cihazlarımı bul ve uygulama açıkken onlara yeniden bağlan",
+  "p2p.autoHelp": "Eşleştirilmiş cihazlar, eşitleme sunucunuz üzerinden (sinyalleşmeyi aktarıyorsa) ya da ikisinin de bağlı olduğu bir cihaz üzerinden, kopyalanacak kod olmadan birbirini bulur. Sunucu yalnızca okuyamadığı mühürlü iletileri aktarır: verilerinizi, cihazlarınızın adlarını veya ağ adreslerini asla görmez. Kaldırılan cihazlar artık grubu bulamaz.",
+  "p2p.autoWait": "Cihazlarınız aranıyor…",
+  "p2p.autoListen": "Cihazlarınız eşitleme sunucunuz üzerinden bekleniyor ({host}).",
+  "p2p.autoPeers": "Eşitleme sunucusu ayarlanmamış: cihazlar birbirini yalnızca ikisinin de bağlı olduğu bir cihaz üzerinden bulur.",
+  "p2p.autoNoRelay": "Eşitleme sunucunuz sinyalleşmeyi aktarmıyor (TRELLIS_SYNC_SIGNAL kapalı): cihazlar birbirini yalnızca ikisinin de bağlı olduğu bir cihaz üzerinden bulur.",
+  "p2p.autoOffline": "Eşitleme sunucusuna ulaşılamıyor veya istek reddedildi; yeniden deneniyor."
 }

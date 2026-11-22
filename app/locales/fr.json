@@ -7809,5 +7809,13 @@
   "p2p.leave": "Quitter le groupe sur cet appareil",
   "p2p.copied": "Copié.",
   "p2p.revoked": "Retiré. Le groupe a une nouvelle clé.",
-  "p2p.connecting": "Connexion…"
+  "p2p.connecting": "Connexion…",
+  "p2p.autoT": "Connexion automatique",
+  "p2p.auto": "Trouver mes appareils associés et m'y reconnecter tant que l'app est ouverte",
+  "p2p.autoHelp": "Les appareils associés se trouvent via votre serveur de synchronisation (s'il relaie la signalisation) ou via un appareil auquel tous deux sont connectés, sans code à copier. Le serveur ne fait passer que des messages scellés qu'il ne peut pas lire : jamais vos données, les noms de vos appareils ni leurs adresses réseau. Les appareils retirés ne peuvent plus trouver le groupe.",
+  "p2p.autoWait": "Recherche de vos appareils…",
+  "p2p.autoListen": "À l'écoute de vos appareils via votre serveur de synchronisation ({host}).",
+  "p2p.autoPeers": "Aucun serveur de synchronisation n'est configuré : les appareils ne se trouvent que via un appareil auquel tous deux sont connectés.",
+  "p2p.autoNoRelay": "Votre serveur de synchronisation ne relaie pas la signalisation (TRELLIS_SYNC_SIGNAL est désactivé) : les appareils ne se trouvent que via un appareil auquel tous deux sont connectés.",
+  "p2p.autoOffline": "Votre serveur de synchronisation est injoignable ou a refusé la requête ; nouvel essai en cours."
 }

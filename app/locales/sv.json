@@ -7809,5 +7809,13 @@
   "p2p.leave": "Lämna gruppen på den här enheten",
   "p2p.copied": "Kopierat.",
   "p2p.revoked": "Borttagen. Gruppen har en ny nyckel.",
-  "p2p.connecting": "Ansluter…"
+  "p2p.connecting": "Ansluter…",
+  "p2p.autoT": "Anslut automatiskt",
+  "p2p.auto": "Hitta mina parkopplade enheter och återanslut till dem medan appen är öppen",
+  "p2p.autoHelp": "Parkopplade enheter hittar varandra via din synkserver (om den vidarebefordrar signalering) eller via en enhet som båda är anslutna till, utan någon kod att kopiera. Servern skickar bara vidare förseglade meddelanden som den inte kan läsa: aldrig dina data, dina enheters namn eller deras nätverksadresser. Borttagna enheter kan inte längre hitta gruppen.",
+  "p2p.autoWait": "Letar efter dina enheter…",
+  "p2p.autoListen": "Lyssnar efter dina enheter via din synkserver ({host}).",
+  "p2p.autoPeers": "Ingen synkserver är inställd: enheter hittar varandra bara via en enhet som båda är anslutna till.",
+  "p2p.autoNoRelay": "Din synkserver vidarebefordrar inte signalering (TRELLIS_SYNC_SIGNAL är av): enheter hittar varandra bara via en enhet som båda är anslutna till.",
+  "p2p.autoOffline": "Din synkserver går inte att nå eller avvisade begäran; försöker igen."
 }

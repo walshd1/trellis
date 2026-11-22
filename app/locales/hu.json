@@ -7809,5 +7809,13 @@
   "p2p.leave": "Kilépés a csoportból ezen az eszközön",
   "p2p.copied": "Másolva.",
   "p2p.revoked": "Eltávolítva. A csoportnak új kulcsa van.",
-  "p2p.connecting": "Kapcsolódás…"
+  "p2p.connecting": "Kapcsolódás…",
+  "p2p.autoT": "Automatikus csatlakozás",
+  "p2p.auto": "Párosított eszközeim megkeresése és újracsatlakozás hozzájuk, amíg az alkalmazás nyitva van",
+  "p2p.autoHelp": "A párosított eszközök a szinkronizálási szervereden keresztül (ha továbbítja a jelzéseket) vagy egy olyan eszközön keresztül találják meg egymást, amelyhez mindkettő csatlakozik, másolandó kód nélkül. A szerver csak lepecsételt üzeneteket továbbít, amelyeket nem tud elolvasni: soha nem az adataidat, az eszközeid nevét vagy hálózati címét. Az eltávolított eszközök már nem találják meg a csoportot.",
+  "p2p.autoWait": "Eszközeid keresése…",
+  "p2p.autoListen": "Eszközeid figyelése a szinkronizálási szerveren keresztül ({host}).",
+  "p2p.autoPeers": "Nincs beállítva szinkronizálási szerver: az eszközök csak egy olyan eszközön keresztül találják meg egymást, amelyhez mindkettő csatlakozik.",
+  "p2p.autoNoRelay": "A szinkronizálási szervered nem továbbít jelzéseket (TRELLIS_SYNC_SIGNAL ki van kapcsolva): az eszközök csak egy olyan eszközön keresztül találják meg egymást, amelyhez mindkettő csatlakozik.",
+  "p2p.autoOffline": "A szinkronizálási szerver nem érhető el, vagy elutasította a kérést; újrapróbálkozás."
 }

@@ -7809,5 +7809,13 @@
   "p2p.leave": "De groep op dit apparaat verlaten",
   "p2p.copied": "Gekopieerd.",
   "p2p.revoked": "Verwijderd. De groep heeft een nieuwe sleutel.",
-  "p2p.connecting": "Verbinden…"
+  "p2p.connecting": "Verbinden…",
+  "p2p.autoT": "Automatisch verbinden",
+  "p2p.auto": "Mijn gekoppelde apparaten vinden en opnieuw verbinden zolang de app open is",
+  "p2p.autoHelp": "Gekoppelde apparaten vinden elkaar via je syncserver (als die signalering doorgeeft) of via een apparaat waarmee ze allebei verbonden zijn, zonder code om over te nemen. De server geeft alleen verzegelde berichten door die hij niet kan lezen: nooit je gegevens, de namen van je apparaten of hun netwerkadressen. Verwijderde apparaten kunnen de groep niet meer vinden.",
+  "p2p.autoWait": "Je apparaten zoeken…",
+  "p2p.autoListen": "Wachten op je apparaten via je syncserver ({host}).",
+  "p2p.autoPeers": "Er is geen syncserver ingesteld: apparaten vinden elkaar alleen via een apparaat waarmee ze allebei verbonden zijn.",
+  "p2p.autoNoRelay": "Je syncserver geeft geen signalering door (TRELLIS_SYNC_SIGNAL staat uit): apparaten vinden elkaar alleen via een apparaat waarmee ze allebei verbonden zijn.",
+  "p2p.autoOffline": "Je syncserver is niet bereikbaar of heeft het verzoek geweigerd; er wordt opnieuw geprobeerd."
 }

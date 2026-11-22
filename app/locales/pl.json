@@ -7809,5 +7809,13 @@
   "p2p.leave": "Opuść grupę na tym urządzeniu",
   "p2p.copied": "Skopiowano.",
   "p2p.revoked": "Usunięto. Grupa ma nowy klucz.",
-  "p2p.connecting": "Łączenie…"
+  "p2p.connecting": "Łączenie…",
+  "p2p.autoT": "Łącz automatycznie",
+  "p2p.auto": "Znajduj moje sparowane urządzenia i łącz się z nimi ponownie, gdy aplikacja jest otwarta",
+  "p2p.autoHelp": "Sparowane urządzenia znajdują się nawzajem przez Twój serwer synchronizacji (jeśli przekazuje sygnalizację) albo przez urządzenie, z którym oba są połączone, bez kopiowania kodu. Serwer przekazuje tylko zapieczętowane wiadomości, których nie może odczytać: nigdy Twoich danych, nazw urządzeń ani ich adresów sieciowych. Usunięte urządzenia nie mogą już znaleźć grupy.",
+  "p2p.autoWait": "Szukanie Twoich urządzeń…",
+  "p2p.autoListen": "Nasłuchiwanie Twoich urządzeń przez serwer synchronizacji ({host}).",
+  "p2p.autoPeers": "Nie skonfigurowano serwera synchronizacji: urządzenia znajdują się tylko przez urządzenie, z którym oba są połączone.",
+  "p2p.autoNoRelay": "Twój serwer synchronizacji nie przekazuje sygnalizacji (TRELLIS_SYNC_SIGNAL jest wyłączone): urządzenia znajdują się tylko przez urządzenie, z którym oba są połączone.",
+  "p2p.autoOffline": "Serwer synchronizacji jest nieosiągalny lub odrzucił żądanie; ponawianie próby."
 }

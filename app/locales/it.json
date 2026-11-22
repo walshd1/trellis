@@ -7809,5 +7809,13 @@
   "p2p.leave": "Esci dal gruppo su questo dispositivo",
   "p2p.copied": "Copiato.",
   "p2p.revoked": "Rimosso. Il gruppo ha una nuova chiave.",
-  "p2p.connecting": "Connessione…"
+  "p2p.connecting": "Connessione…",
+  "p2p.autoT": "Connetti automaticamente",
+  "p2p.auto": "Trova i miei dispositivi associati e riconnettiti a loro mentre l'app è aperta",
+  "p2p.autoHelp": "I dispositivi associati si trovano tramite il tuo server di sincronizzazione (se inoltra la segnalazione) o tramite un dispositivo a cui sono collegati entrambi, senza codici da copiare. Il server inoltra solo messaggi sigillati che non può leggere: mai i tuoi dati, i nomi dei tuoi dispositivi o i loro indirizzi di rete. I dispositivi rimossi non possono più trovare il gruppo.",
+  "p2p.autoWait": "Ricerca dei tuoi dispositivi…",
+  "p2p.autoListen": "In ascolto dei tuoi dispositivi tramite il tuo server di sincronizzazione ({host}).",
+  "p2p.autoPeers": "Nessun server di sincronizzazione configurato: i dispositivi si trovano solo tramite un dispositivo a cui sono collegati entrambi.",
+  "p2p.autoNoRelay": "Il tuo server di sincronizzazione non inoltra la segnalazione (TRELLIS_SYNC_SIGNAL è disattivato): i dispositivi si trovano solo tramite un dispositivo a cui sono collegati entrambi.",
+  "p2p.autoOffline": "Il tuo server di sincronizzazione non è raggiungibile o ha rifiutato la richiesta; nuovo tentativo in corso."
 }

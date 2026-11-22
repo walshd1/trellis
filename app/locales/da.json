@@ -7809,5 +7809,13 @@
   "p2p.leave": "Forlad gruppen på denne enhed",
   "p2p.copied": "Kopieret.",
   "p2p.revoked": "Fjernet. Gruppen har en ny nøgle.",
-  "p2p.connecting": "Forbinder…"
+  "p2p.connecting": "Forbinder…",
+  "p2p.autoT": "Forbind automatisk",
+  "p2p.auto": "Find mine parrede enheder, og genopret forbindelsen til dem, mens appen er åben",
+  "p2p.autoHelp": "Parrede enheder finder hinanden via din synkroniseringsserver (hvis den videresender signalering) eller via en enhed, som begge er forbundet til, uden en kode at kopiere. Serveren videresender kun forseglede beskeder, som den ikke kan læse: aldrig dine data, dine enheders navne eller deres netværksadresser. Fjernede enheder kan ikke længere finde gruppen.",
+  "p2p.autoWait": "Leder efter dine enheder…",
+  "p2p.autoListen": "Lytter efter dine enheder via din synkroniseringsserver ({host}).",
+  "p2p.autoPeers": "Der er ikke sat nogen synkroniseringsserver op: enheder finder kun hinanden via en enhed, som begge er forbundet til.",
+  "p2p.autoNoRelay": "Din synkroniseringsserver videresender ikke signalering (TRELLIS_SYNC_SIGNAL er slået fra): enheder finder kun hinanden via en enhed, som begge er forbundet til.",
+  "p2p.autoOffline": "Din synkroniseringsserver kan ikke nås eller afviste anmodningen; prøver igen."
 }

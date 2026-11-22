@@ -7829,6 +7829,14 @@ const I18n = (() => {
     "p2p.copied": "Copied.",
     "p2p.revoked": "Removed. The group has a new key.",
     "p2p.connecting": "Connecting…",
+    "p2p.autoT": "Connect automatically",
+    "p2p.auto": "Find my paired devices and reconnect while the app is open",
+    "p2p.autoHelp": "Paired devices find each other through your sync server (if it relays signalling) or a device both are connected to: no code to copy. The server passes on only sealed messages it can't read, never your data, device names or network addresses. Removed devices can no longer find the group.",
+    "p2p.autoWait": "Looking for your devices…",
+    "p2p.autoListen": "Listening for your devices through your sync server ({host}).",
+    "p2p.autoPeers": "No sync server is set up: devices find each other only through a device both are connected to.",
+    "p2p.autoNoRelay": "Your sync server does not relay signalling (TRELLIS_SYNC_SIGNAL is off): devices find each other only through a device both are connected to.",
+    "p2p.autoOffline": "Your sync server can't be reached or refused the request; trying again.",
   };
   const LOCALES = { en: EN };
   let lang = "en";

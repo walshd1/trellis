@@ -7809,5 +7809,13 @@
   "p2p.leave": "Opustit skupinu na tomto zařízení",
   "p2p.copied": "Zkopírováno.",
   "p2p.revoked": "Odebráno. Skupina má nový klíč.",
-  "p2p.connecting": "Připojování…"
+  "p2p.connecting": "Připojování…",
+  "p2p.autoT": "Připojovat automaticky",
+  "p2p.auto": "Najít moje spárovaná zařízení a znovu se k nim připojit, dokud je aplikace otevřená",
+  "p2p.autoHelp": "Spárovaná zařízení se najdou přes váš synchronizační server (pokud předává signalizaci) nebo přes zařízení, ke kterému jsou obě připojena, bez kopírování kódu. Server předává jen zapečetěné zprávy, které nedokáže přečíst: nikdy vaše data, názvy zařízení ani jejich síťové adresy. Odebraná zařízení už skupinu nenajdou.",
+  "p2p.autoWait": "Hledání vašich zařízení…",
+  "p2p.autoListen": "Čekání na vaše zařízení přes synchronizační server ({host}).",
+  "p2p.autoPeers": "Není nastaven žádný synchronizační server: zařízení se najdou jen přes zařízení, ke kterému jsou obě připojena.",
+  "p2p.autoNoRelay": "Váš synchronizační server nepředává signalizaci (TRELLIS_SYNC_SIGNAL je vypnuto): zařízení se najdou jen přes zařízení, ke kterému jsou obě připojena.",
+  "p2p.autoOffline": "Synchronizační server není dostupný nebo požadavek odmítl; zkouší se to znovu."
 }

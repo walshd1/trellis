@@ -7809,5 +7809,13 @@
   "p2p.leave": "Rời nhóm trên thiết bị này",
   "p2p.copied": "Đã sao chép.",
   "p2p.revoked": "Đã xóa. Nhóm đã có khóa mới.",
-  "p2p.connecting": "Đang kết nối…"
+  "p2p.connecting": "Đang kết nối…",
+  "p2p.autoT": "Tự động kết nối",
+  "p2p.auto": "Tìm các thiết bị đã ghép đôi của tôi và kết nối lại khi ứng dụng đang mở",
+  "p2p.autoHelp": "Các thiết bị đã ghép đôi tìm thấy nhau qua máy chủ đồng bộ của bạn (nếu nó chuyển tiếp tín hiệu) hoặc qua một thiết bị mà cả hai cùng kết nối, không cần sao chép mã. Máy chủ chỉ chuyển tiếp các tin nhắn đã niêm phong mà nó không đọc được: không bao giờ là dữ liệu của bạn, tên thiết bị hay địa chỉ mạng của chúng. Thiết bị đã bị gỡ không thể tìm thấy nhóm nữa.",
+  "p2p.autoWait": "Đang tìm thiết bị của bạn…",
+  "p2p.autoListen": "Đang chờ thiết bị của bạn qua máy chủ đồng bộ ({host}).",
+  "p2p.autoPeers": "Chưa thiết lập máy chủ đồng bộ: các thiết bị chỉ tìm thấy nhau qua một thiết bị mà cả hai cùng kết nối.",
+  "p2p.autoNoRelay": "Máy chủ đồng bộ của bạn không chuyển tiếp tín hiệu (TRELLIS_SYNC_SIGNAL đang tắt): các thiết bị chỉ tìm thấy nhau qua một thiết bị mà cả hai cùng kết nối.",
+  "p2p.autoOffline": "Không kết nối được máy chủ đồng bộ hoặc yêu cầu bị từ chối; đang thử lại."
 }

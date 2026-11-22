@@ -7809,5 +7809,13 @@
   "p2p.leave": "Keluar dari grup di perangkat ini",
   "p2p.copied": "Disalin.",
   "p2p.revoked": "Dihapus. Grup memiliki kunci baru.",
-  "p2p.connecting": "Menghubungkan…"
+  "p2p.connecting": "Menghubungkan…",
+  "p2p.autoT": "Hubungkan otomatis",
+  "p2p.auto": "Temukan perangkat saya yang telah dipasangkan dan sambungkan lagi selama aplikasi terbuka",
+  "p2p.autoHelp": "Perangkat yang telah dipasangkan saling menemukan melalui server sinkronisasi Anda (jika server meneruskan pensinyalan) atau melalui perangkat yang terhubung ke keduanya, tanpa kode untuk disalin. Server hanya meneruskan pesan tersegel yang tidak dapat dibacanya: tidak pernah data Anda, nama perangkat, atau alamat jaringannya. Perangkat yang dihapus tidak dapat menemukan grup lagi.",
+  "p2p.autoWait": "Mencari perangkat Anda…",
+  "p2p.autoListen": "Menunggu perangkat Anda melalui server sinkronisasi ({host}).",
+  "p2p.autoPeers": "Belum ada server sinkronisasi: perangkat hanya saling menemukan melalui perangkat yang terhubung ke keduanya.",
+  "p2p.autoNoRelay": "Server sinkronisasi Anda tidak meneruskan pensinyalan (TRELLIS_SYNC_SIGNAL nonaktif): perangkat hanya saling menemukan melalui perangkat yang terhubung ke keduanya.",
+  "p2p.autoOffline": "Server sinkronisasi tidak dapat dijangkau atau menolak permintaan; mencoba lagi."
 }

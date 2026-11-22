@@ -2,7 +2,7 @@
  * by js/p2p.js with js/p2p-app.js. One modal: create a group (the recovery code is shown once), join or answer by pasting
  * (or scanning, where the browser has a BarcodeDetector) the code another device shows, pairing and sync offers shown as
  * text and as a QR code (lib/qr.js), the fingerprint confirmations, the device list with Remove, unlocking the admin key
- * with the recovery code, the optional STUN server, and leaving the group. Names come from other devices: every one goes
+ * with the recovery code, the optional STUN server, "Connect automatically" (step P6), and leaving the group. Names come from other devices: every one goes
  * through esc(). */
 "use strict";
 const TrellisP2PUI = (() => {
@@ -75,6 +75,12 @@ const TrellisP2PUI = (() => {
     h += `<h3>${esc(T("adminT", "Admin key"))}</h3>` + (V.admin ? `<p class="muted" data-p2p-admin>${esc(T("adminOn", "The admin key is unlocked on this device."))}</p>`
       : `<form data-form="p2p-unlock" class="stack"><input class="ctl" name="code" autocomplete="off" spellcheck="false" placeholder="${esc(T("unlockPh", "Recovery code"))}" aria-label="${esc(T("unlockPh", "Recovery code"))}"><label class="switch"><input type="checkbox" name="remember"><span>${esc(T("remember", "Remember the admin key on this device"))}</span></label><button class="btn">${esc(T("unlock", "Unlock"))}</button></form>`);
     h += `<h3>${esc(T("stunT", "STUN server (optional)"))}</h3><form data-form="p2p-stun" class="hstack"><input class="ctl" name="stun" maxlength="200" value="${esc(c.stun || "")}" placeholder="stun:stun.example.org:3478" aria-label="${esc(T("stunT", "STUN server (optional)"))}"><button class="btn sm">${esc(T("save", "Save"))}</button></form><p class="muted">${esc(T("stunHelp", "Empty by default: devices then connect only on the same network. A STUN server lets them connect across some networks, and it sees your devices' IP addresses."))}</p>`;
+    const sg = a.signal ? a.signal.status() : null; // step P6: automatic connections (js/p2p-signal.js)
+    if (sg) {
+      const line = !sg.on ? "" : sg.state === "listening" ? T("autoListen", "Listening for your devices through your sync server ({host}).", { host: sg.server || "" }) : sg.state === "peers" ? T("autoPeers", "No sync server is set up: devices find each other only through a device both are connected to.")
+        : sg.state === "unsupported" ? T("autoNoRelay", "Your sync server does not relay signalling (TRELLIS_SYNC_SIGNAL is off): devices find each other only through a device both are connected to.") : sg.state === "offline" || sg.state === "denied" ? T("autoOffline", "Your sync server can't be reached or refused the request; trying again.") : T("autoWait", "Looking for your devices…");
+      h += `<h3>${esc(T("autoT", "Connect automatically"))}</h3><label class="switch"><input type="checkbox" data-act-change="p2p-auto" ${sg.on ? "checked" : ""}><span>${esc(T("auto", "Find my paired devices and reconnect while the app is open"))}</span></label>${line ? `<p class="muted" data-p2p-auto="${esc(sg.state)}">${esc(line)}</p>` : ""}<p class="muted">${esc(T("autoHelp", "Paired devices find each other through your sync server (if it relays signalling) or a device both are connected to: no code to copy. The server passes on only sealed messages it can't read, never your data, device names or network addresses. Removed devices can no longer find the group."))}</p>`;
+    }
     h += `<p><button type="button" class="btn sm" data-act="p2p-leave">${esc(V.confirm === "leave" ? T("leaveQ", "Click again to leave: this device stops syncing directly; its data stays.") : T("leave", "Leave the group on this device"))}</button></p>`;
     show(h);
   }
@@ -115,6 +121,7 @@ const TrellisP2PUI = (() => {
   ACT["form:p2p-answer"] = f => busy(() => V.app.answer(f.code.value), t => { V.view = "answer"; V.text = t; });
   ACT["form:p2p-accept"] = f => busy(() => V.app.accept(f.code.value), () => { V.view = "home"; V.text = ""; V.msg = T("connecting", "Connecting…"); });
   ACT["form:p2p-unlock"] = f => busy(() => V.app.unlockAdmin(f.code.value, !!(f.remember && f.remember.checked)), () => { V.msg = T("adminOn", "The admin key is unlocked on this device."); });
+  ACT["p2p-auto"] = el => { if (V.app.signal) V.app.signal.set(!!el.checked); };
   ACT["form:p2p-stun"] = f => busy(async () => V.app.setStun(f.stun.value));
   const U = { open, refresh, V };
   return {

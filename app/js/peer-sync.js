@@ -33,15 +33,17 @@
  * Step P4: conn.sync() makes a quiet session carry this device's later batches (and the roster ops made since the session
  * began); env.onRoster(addedIds) runs (awaited) when ROSTER brought new ops, before any later batch is opened, so the app
  * can take new key wraps (a rotation) and persist the ops.
+ * Step P6: SIG {to, blob} (a sealed signalling message of lib/p2p-rdv.js) goes to env.onSig(msg, fromKid); conn.sig(to, blob)
+ * sends one.
  *
  *   TrellisPeerSync.create({ch, gid, store, oplog, meta, node, identity {kid, signPub, dhPub, sign}, ring (Keyring),
  *     key(epoch) → CryptoKey, roster (lib/roster.js instance), buildSnapshot() → snapshot, mergeSnapshot(snap),
- *     applyRemote(ops), settings(), skip(), now?, keep?, onApplied?(keys), onRoster?(addedIds), batches?, crypto?, staleDays?})
+ *     applyRemote(ops), settings(), skip(), now?, keep?, onApplied?(keys), onRoster?(addedIds), onSig?(msg, fromKid), batches?, crypto?, staleDays?})
  *     → {produce(), connect(end, {role, mode, psk?, sasLimiter?, hooks?}) → conn, markFull(keys), cursor(), status(),
  *        digest(), compactStore(), rosterState(), batches}
  *   opts.hooks (tests only): order(list) → the batches to send (shuffle, duplicate, forge), withhold(node), noSnap, haves(list) (the HAVEs forwarded),
  *   onFail(error), onSnapAsk(info)
- *   conn: {started, done: Promise<result>, session, close(code), confirmSas(ok), sync()}; result {ok, code?, peer, sent, got, applied, snap, failures, withheld: {node: seq} still lacking}
+ *   conn: {started, done: Promise<result>, session, close(code), confirmSas(ok), sync(), sig(to, blob)}; result {ok, code?, peer, sent, got, applied, snap, failures, withheld: {node: seq} still lacking}
  *   TrellisPeerSync.memoryBatches({perNode?, bytes?, onPut?(env), onDel?(node, seq)}) → the batch store {put, get, has, del,
  *     load(list), nodes, seqs, max, size, bytes} */
 "use strict";
@@ -379,6 +381,7 @@ const TrellisPeerSync = (() => {
         const head = rosterHead(); if (head !== conn.myHead) { conn.myHead = head; await send({ t: "ROSTER", ops: env.roster.ops() }); }
         await sendHave(false);
       }).catch(e => finish((e && e.code) || "error", false)));
+      conn.sig = (to, blob) => (chain = chain.then(() => send({ t: "SIG", to, blob })).catch(() => {}));
       conn.confirmSas = async ok => { const held = s.confirmSas(ok); if (!ok) return finish("sas_rejected", false); await hello(); for (const m of held) await onMsg(m); };
       async function hello() {
         if (conn.helloSent) return; conn.helloSent = true;
@@ -483,7 +486,7 @@ const TrellisPeerSync = (() => {
             const r = await applyReady(conn); conn.result.applied += r.applied; for (const f of r.failures) await failed({ code: f });
             await sendHave(false); await sweep(); return;
           }
-          case "SIG": return; // relayed signalling: step P6
+          case "SIG": if (env.onSig) await env.onSig(m, s.peer ? s.peer.kid : null); return; // step P6: relayed signalling (js/p2p-signal.js)
           case "PING": await send({ t: "PONG", n: m.n }); return;
           case "PONG": return;
           case "BYE": return finish(m.code === "done" ? "done" : "peer_" + m.code, m.code === "done");

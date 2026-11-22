@@ -7809,5 +7809,13 @@
   "p2p.leave": "Părăsește grupul pe acest dispozitiv",
   "p2p.copied": "Copiat.",
   "p2p.revoked": "Eliminat. Grupul are o cheie nouă.",
-  "p2p.connecting": "Se conectează…"
+  "p2p.connecting": "Se conectează…",
+  "p2p.autoT": "Conectare automată",
+  "p2p.auto": "Găsește dispozitivele mele asociate și reconectează-te la ele cât timp aplicația este deschisă",
+  "p2p.autoHelp": "Dispozitivele asociate se găsesc prin serverul tău de sincronizare (dacă transmite semnalizarea) sau printr-un dispozitiv la care sunt conectate amândouă, fără cod de copiat. Serverul transmite doar mesaje sigilate pe care nu le poate citi: niciodată datele tale, numele dispozitivelor sau adresele lor de rețea. Dispozitivele eliminate nu mai pot găsi grupul.",
+  "p2p.autoWait": "Se caută dispozitivele tale…",
+  "p2p.autoListen": "Se așteaptă dispozitivele tale prin serverul de sincronizare ({host}).",
+  "p2p.autoPeers": "Nu este configurat niciun server de sincronizare: dispozitivele se găsesc doar printr-un dispozitiv la care sunt conectate amândouă.",
+  "p2p.autoNoRelay": "Serverul tău de sincronizare nu transmite semnalizarea (TRELLIS_SYNC_SIGNAL este oprit): dispozitivele se găsesc doar printr-un dispozitiv la care sunt conectate amândouă.",
+  "p2p.autoOffline": "Serverul de sincronizare nu poate fi contactat sau a refuzat cererea; se reîncearcă."
 }

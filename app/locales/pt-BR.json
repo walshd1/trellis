@@ -7809,5 +7809,13 @@
   "p2p.leave": "Sair do grupo neste dispositivo",
   "p2p.copied": "Copiado.",
   "p2p.revoked": "Removido. O grupo tem uma nova chave.",
-  "p2p.connecting": "Conectando…"
+  "p2p.connecting": "Conectando…",
+  "p2p.autoT": "Conectar automaticamente",
+  "p2p.auto": "Encontrar meus dispositivos pareados e reconectar a eles enquanto o app estiver aberto",
+  "p2p.autoHelp": "Dispositivos pareados se encontram pelo seu servidor de sincronização (se ele repassar a sinalização) ou por um dispositivo ao qual os dois estejam conectados, sem código para copiar. O servidor só repassa mensagens seladas que não consegue ler: nunca seus dados, os nomes dos seus dispositivos ou os endereços de rede deles. Dispositivos removidos não conseguem mais encontrar o grupo.",
+  "p2p.autoWait": "Procurando seus dispositivos…",
+  "p2p.autoListen": "Aguardando seus dispositivos pelo seu servidor de sincronização ({host}).",
+  "p2p.autoPeers": "Nenhum servidor de sincronização configurado: os dispositivos só se encontram por um dispositivo ao qual os dois estejam conectados.",
+  "p2p.autoNoRelay": "Seu servidor de sincronização não repassa sinalização (TRELLIS_SYNC_SIGNAL está desligado): os dispositivos só se encontram por um dispositivo ao qual os dois estejam conectados.",
+  "p2p.autoOffline": "Não foi possível alcançar seu servidor de sincronização ou ele recusou o pedido; tentando de novo."
 }

@@ -29,14 +29,15 @@
  * Keys: K_g is held raw in memory only (to wrap it for a new device) and in the channel's Keyring as non-extractable keys;
  * every start reads it again from the roster's wraps to this device's key (js/identity.js unwrap, associated data
  * ["trellis-p2p-key", gid, epoch, kid]). Persistent state: device meta "p2p" {on, gid, genesis, name, adminKid, adminWrap,
- * stun}, "p2pRing" (the channel's Keyring state), "p2pSync" (js/peer-sync.js); IndexedDB database "trellis-peer" (stores
+ * stun, auto}, "p2pRing" (the channel's Keyring state), "p2pSync" (js/peer-sync.js); IndexedDB database "trellis-peer" (stores
  * "roster": ops by id, "batches": envelopes by "<node>:<seq>"), so a restarted device still serves every batch it holds.
  *
  *   TrellisP2PApp.start() → app; TrellisP2PApp.current → the started app
  *   app: {conf, group(), create(name) → {code}, pairOffer() → text, syncOffer() → text, answer(text) → text, accept(text),
  *     cancel(), ask (the pending confirmation {kind, fp, name} or null), reply(ok), revoke(kid), unlockAdmin(code, remember),
  *     (create(name, {rememberAdmin}): the admin key is kept on the device only when asked, R15-05)
- *     hasAdmin(), devices(), sessions(), status(), statusLine(), leave(), on(fn) → off, setStun(url), nudge(), test} */
+ *     hasAdmin(), devices(), sessions(), status(), statusLine(), leave(), on(fn) → off, setStun(url), nudge(), test,
+ *     signal (step P6, js/p2p-signal.js: automatic connections; device meta p2p.auto)} */
 "use strict";
 const TrellisP2PApp = (() => {
   const PS = TrellisPeerSync, P = TrellisPeerProto, R = TrellisRoster, ID = TrellisIdentity, RTC = TrellisPeerRtc, TS = TrellisSync;
@@ -174,6 +175,7 @@ const TrellisP2PApp = (() => {
         // direct sync is its only channel (with a sync provider it bridges the library elsewhere and keeps them); a file
         // provider's folder holds devices that state nothing (legacy participants): its last run freezes the watermark
         gc: () => !syncProv(), legacyAt: () => { const p = syncProv(); return p && !p.deltaClient ? Number((meta().get("sync", {}) || {}).lastSyncAt) || Date.now() : 0; },
+        onSig: (m, from) => (app.signal ? app.signal.onSig(m, from) : null), // step P6: relayed signalling (js/p2p-signal.js)
         onRoster: async added => { for (const rid of added) { const op = roster.ops().find(o => o.id === rid); if (op) await db.put("roster", rid, op); } await pruneRoster(); await takeKeys(); setTimeout(afterRoster, 0); },
       });
       syncRegisterChannel("p2p", { cursor: () => G.ps.cursor(), markFull: keys => G.ps.markFull(keys), enabled: () => !!G, run: async () => { await G.ps.produce(); nudgeAll(); return status(); } });
@@ -376,6 +378,7 @@ const TrellisP2PApp = (() => {
     }
     /** Leave the group on this device (its data stays; nothing is sent). */
     async function leave() {
+      if (app.signal) app.signal.stop();
       conns.forEach(c => c.conn.close("left")); cancel();
       try { syncRegisterChannel("p2p", null); } catch (e) { /* none */ }
       if (admin) { const g = admin.gid; admin = null; try { await ID.idbStore().del("p2p-admin:" + g); } catch (e) { /* none */ } }
@@ -412,6 +415,11 @@ const TrellisP2PApp = (() => {
       test: X.test, peerSync: () => (G ? G.ps : null), roster: () => (G ? G.roster : null),
       ready: null,
     };
+    // step P6 (js/p2p-signal.js): automatic connections through the sync server's relay or a connected device (p2p.auto)
+    const peerOf = c => (c.conn.session && c.conn.session.peer ? c.conn.session.peer.kid : null);
+    app.signal = typeof TrellisP2PSignal === "object" ? TrellisP2PSignal.attach(app, { group: () => G, identity, iceOpts, startSync, conf, save: saveConf, emit,
+      peers: () => new Set([...conns.values()].map(peerOf).filter(Boolean)),
+      relay: (to, blob, except) => { const list = [...conns.values()].filter(c => c.conn.sig && peerOf(c)); const direct = list.find(c => peerOf(c) === to); (direct ? [direct] : list.filter(c => peerOf(c) !== except)).forEach(c => c.conn.sig(to, blob)); } }) : null;
     app.ready = openGroup().then(() => app, e => { lastErr = (e && e.code) || "error"; return app; });
     api.current = app;
     return app;
