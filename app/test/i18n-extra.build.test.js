@@ -39,7 +39,8 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
         assert.strictEqual(src, Embed.strip(artSrc), t + ": everything but the catalogue block is unchanged");
       }
       const sw = fs.readFileSync(path.join(outs.pwa, "sw.js"), "utf8");
-      for (const c of Embed.CODES) assert.ok(sw.includes(`"./locales/${c}.json"`), "PWA precaches locales/" + c + ".json for offline use");
+      const lazy = JSON.parse(sw.match(/const LAZY = (\{.*\});/)[1]), shell = JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]);
+      for (const c of Embed.CODES) assert.ok(lazy["locales/" + c + ".json"] && !shell.includes("./locales/" + c + ".json"), "PWA caches locales/" + c + ".json on first use (offline from then on), not at install");
       console.log(`  note: js/i18n-extra.js page ${kb(art)} KB, builds ${kb(path.join(outs.web, "js/i18n-extra.js"))} KB`);
     });
 

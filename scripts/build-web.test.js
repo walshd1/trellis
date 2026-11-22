@@ -157,13 +157,40 @@ t("committed icon sets exist", () => {
       for (const i of m.icons) assert.ok(files(i.src), i.src);
       assert.ok(m.icons.some(i => i.purpose === "maskable"));
     });
-    t("service worker precaches the whole shell", () => {
+    t("service worker precaches the app shell", () => {
       const sw = fs.readFileSync(path.join(pwa, "sw.js"), "utf8");
-      const cache = sw.match(/const CACHE = "([^"]+)"/)[1]; assert.ok(cache.startsWith("trellis-2."));
+      const cache = sw.match(/const CACHE = "([^"]+)"/)[1]; assert.ok(cache.startsWith("trellis-2.") && cache.includes(`-r${B.SW_REV}-`), cache);
+      assert.ok(sw.includes(`const RUNTIME = "trellis-rt-r${B.SW_REV}"`), "versioned runtime cache");
       const shell = JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]);
       for (const f of shell) if (f !== "./") assert.ok(files(f.slice(2)), `precached ${f} exists`);
-      for (const f of ["./index.html", "./offline.html", "./js/platform.js", "./vendor/Sortable.min.js", "./manifest.webmanifest"]) assert.ok(shell.includes(f), f);
+      for (const f of ["./", "./index.html", "./offline.html", "./js/platform.js", "./js/core.js", "./js/i18n.js", "./vendor/Sortable.min.js", "./manifest.webmanifest", "./assets/icons/icon-192.png"]) assert.ok(shell.includes(f), f);
+      const html = fs.readFileSync(path.join(pwa, "index.html"), "utf8");
+      for (const m of html.matchAll(/<script[^>]+src="([^"]+)"/g)) assert.ok(shell.includes("./" + m[1]), `the preload block's ${m[1]} is precached`);
       new Function(sw); // parses
+    });
+    t("precache: no tests, docs or extra languages, and within its budget", () => {
+      const sw = fs.readFileSync(path.join(pwa, "sw.js"), "utf8");
+      const shell = JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]).filter(f => f !== "./").map(f => f.slice(2));
+      const bad = shell.filter(f => /\.(test|smoke)\.js$|\.md$|(^|\/)(tests?|docs?|samples?)\/|^locales\//i.test(f));
+      assert.deepEqual(bad, [], "precached tests, docs or languages");
+      const bytes = shell.reduce((s, f) => s + fs.statSync(path.join(pwa, f)).size, 0);
+      assert.ok(B.PRECACHE_BUDGET <= 7 * 1024 * 1024, "the budget is not raised quietly");
+      assert.ok(bytes <= B.PRECACHE_BUDGET, `precache ${(bytes / 1048576).toFixed(2)} MB over the ${(B.PRECACHE_BUDGET / 1048576).toFixed(0)} MB budget`);
+      assert.ok(shell.length < 170, `precache holds ${shell.length} files`);
+      console.log(`  note: PWA precache ${shell.length + 1} entries, ${(bytes / 1048576).toFixed(2)} MB (budget ${(B.PRECACHE_BUDGET / 1048576).toFixed(0)} MB)`);
+    });
+    t("everything else is cached on first use, by content hash", () => {
+      const sw = fs.readFileSync(path.join(pwa, "sw.js"), "utf8");
+      const shell = new Set(JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]).map(f => f.slice(2)));
+      const lazy = JSON.parse(sw.match(/const LAZY = (\{.*\});/)[1]);
+      const all = []; const walk = d => fs.readdirSync(path.join(pwa, d), { withFileTypes: true }).forEach(e => e.isDirectory() ? walk(path.join(d, e.name)) : all.push(path.join(d, e.name).split(path.sep).join("/")));
+      walk("");
+      for (const f of all) if (f !== "sw.js" && f !== ".nojekyll") assert.ok(shell.has(f) !== Object.prototype.hasOwnProperty.call(lazy, f), `${f} is either precached or loaded on first use`);
+      for (const f of ["locales/de.json", "locales/ja.json", "js/live.js", "js/tw-reports-ui.js"]) assert.ok(lazy[f], f);
+      const crypto = require("node:crypto");
+      for (const [f, h] of Object.entries(lazy)) assert.equal(h, crypto.createHash("sha256").update(fs.readFileSync(path.join(pwa, f))).digest("hex").slice(0, 16), f);
+      const locales = JSON.parse(sw.match(/const LOCALES = (\[.*\]);/)[1]);
+      assert.ok(locales.includes("de") && locales.includes("zh-Hant") && !locales.includes("en") && !locales.includes("pending"), "languages the worker can warm at install");
     });
     t("built html references only shipped files", () => {
       const html = fs.readFileSync(path.join(pwa, "index.html"), "utf8");

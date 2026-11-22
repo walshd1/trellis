@@ -9,7 +9,8 @@ App root: `app/` in the repository (`app/index.html` is the page: the claude.ai 
 - `js/*.js` — classic browser scripts (no bundler, no ES modules, no imports; see docs/REFACTOR-PLAN.md section 4 for why).
   `index.html` is the manifest: it loads three CDN libraries (SortableJS, marked, DOMPurify, pinned with SRI) and then
   every `js/*.js` in a fixed order, and that order is the dependency order. scripts/build-web.js takes the script list
-  (and the service worker's precache) from it and vendors the CDN libraries into `app/vendor/` (gitignored) for the
+  (and the service worker's precache: those scripts, icons, manifest and offline page, within a 7 MB budget; every other
+  file of the build is cached on first use) from it and vendors the CDN libraries into `app/vendor/` (gitignored) for the
   PWA, desktop and mobile builds. Each pure module is ONE IIFE exposing ONE global const, and also exports for Node tests:
   ```js
   const Recur = (() => { /* ... */ return { next, ... }; })();
@@ -1863,7 +1864,8 @@ One system on the records Trellis already has; no parallel store.
   `set-` / `type-` records.
 - **Lazy loading**: js/objects.js (model, routes, panel container, sidebar widgets, PROP_TYPES formats, palette and slash
   commands) loads at start; `OM.ui()` loads js/objects-ui.js then js/objects-views.js, -dates.js, -graph.js on first use
-  (route bodies show "Loading…" until then). The builds copy every js/ file, so the PWA service worker precaches them.
+  (route bodies show "Loading…" until then). The builds copy every js/ file; the PWA service worker caches these on first
+  use (offline from then on), since it precaches only the preload block (see scripts/build-web.js `precachePlan`).
 - **Compatibility**: snapshot format unchanged. Older clients hide otype records from page lists, tree, search and the server's
   page API (as for collections), keep `typeId`, `cf`, `lprops` as plain fields, and show project fields as before (the
   library reuses their ids). An older client's edit makes the copy's clocks stale, so `cf` merges by the whole-record rule there;

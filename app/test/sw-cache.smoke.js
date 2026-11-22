@@ -8,6 +8,9 @@
    SWC-03  upgrade: a device running the pre-fix service worker (cache-first for every same-origin GET) has a poisoned
            /v1/data entry and gets stale snapshots; after the server is updated to the new build, one reload brings the
            new worker in, the poisoned cache is gone and sync is correct again.
+   SWC-05  precache trimming (rev 3): a first visit precaches the app shell only; offline right after it the task app
+           starts and works, in the browser's language (warmed at install); a lazily loaded file fetched once online is
+           there offline, one never fetched is not (it was not precached).
    SWC-04  Todoist #35: in the real PWA build (TRELLIS_PLATFORM = "pwa"), Settings → Reminders offers "Turn on for this
            device" for Notifications with Trellis closed, and turning it on registers the device on the server
            (PushManager.subscribe stubbed: headless Chromium has no push service).
@@ -50,9 +53,10 @@ self.addEventListener("fetch", e => {
 });
 `;
 function copyDir(a, b) { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) { const s = path.join(a, e.name), d = path.join(b, e.name); if (e.isDirectory()) copyDir(s, d); else fs.copyFileSync(s, d); } }
+const listFiles = (dir, base = dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? listFiles(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name)).split(path.sep).join("/")]);
 function oldify(dir, cacheName) {
-  const sw = fs.readFileSync(path.join(dir, "sw.js"), "utf8");
-  const shell = JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]);
+  // the pre-fix worker precached every file of its build
+  const shell = ["./", ...listFiles(dir).filter(f => f !== "sw.js" && f !== ".nojekyll").map(f => "./" + f)];
   fs.writeFileSync(path.join(dir, "sw.js"), OLD_SW(cacheName, shell));
   // the pre-fix push gating: any TRELLIS_PLATFORM counted as "the Trellis apps"
   const f = path.join(dir, "js", "wave10-int.js"); const src = fs.readFileSync(f, "utf8");
@@ -65,7 +69,10 @@ async function main() {
   await require(path.join(ROOT, "scripts", "build-web.js")).build("pwa", { out: NEW, quiet: true });
   copyDir(NEW, OLDB); oldify(OLDB, "trellis-2.0.0-prefix0000");
   if (OLD) oldify(NEW, "trellis-2.0.0-prefix1111");
-  const newCache = fs.readFileSync(path.join(NEW, "sw.js"), "utf8").match(/const CACHE = "([^"]+)"/)[1];
+  const newSw = fs.readFileSync(path.join(NEW, "sw.js"), "utf8");
+  const newCache = newSw.match(/const CACHE = "([^"]+)"/)[1];
+  const runtimeCache = (newSw.match(/const RUNTIME = "([^"]+)"/) || [])[1];
+  const lazyHash = JSON.parse((newSw.match(/const LAZY = (\{.*\});/) || [0, "{}"])[1]);
   copyDir(NEW, WEB);
   const port = 47000 + crypto.randomInt(2000); const base = `http://127.0.0.1:${port}`;
   const srv = spawn(process.execPath, ["src/server.js"], { cwd: path.join(ROOT, "server"), stdio: ["ignore", "pipe", "pipe"],
@@ -184,6 +191,10 @@ async function main() {
       }), newCache);
       ok(upgrade === "activated", "the new worker activates after one reload: " + upgrade);
       ok(await C.evaluate(c => caches.keys().then(k => k.includes(c) && !k.includes("trellis-2.0.0-prefix0000")), newCache), "after one reload the new worker is active and the old cache is deleted");
+      if (!OLD) {
+        const rt = await C.evaluate(rc => caches.open(rc).then(c => c.keys()).then(ks => ks.map(r => new URL(r.url).pathname)), runtimeCache);
+        ok(rt.includes("/js/tw-reports-ui.js") && !rt.some(x => /^\/locales\//.test(x)), "unchanged lazily loaded files move over from the old precache (other languages do not): " + rt.length + " files");
+      }
       ok((await C.apiCached()).length === 0, "the poisoned /v1/data entry is gone");
       ok(await restSeen(), "GET /v1/data answers the server's current snapshot");
       await C.reloadApp();
@@ -191,6 +202,34 @@ async function main() {
       await api("POST", "/v1/tasks", { title: "REST after update" });
       await C.add("C2"); await C.sync(); await C.reloadApp();
       ok(await C.has("REST after update") && await C.has("C2") && await C.sync() === "ok" && await C.has("C2"), "later changes arrive; C's new task survives sync and reload");
+    });
+
+    await T("SWC-05", async ({ ok, open }) => {
+      if (OLD) return;
+      copyDir(NEW, WEB);
+      const D = await device(open, { ctx: { locale: "de-DE" } }); const ctx = D.context();
+      const pre = await D.evaluate(c => caches.open(c).then(x => x.keys()).then(ks => ks.map(r => new URL(r.url).pathname)), newCache);
+      ok(pre.includes("/js/core.js") && pre.includes("/index.html") && pre.includes("/vendor/Sortable.min.js"), `the precache holds the app shell (${pre.length} entries)`);
+      ok(!pre.some(x => /^\/locales\/|\/js\/(live|live-edit|tw-reports-ui|objects-graph)\.js$/.test(x)), "no lazily loaded module or language is precached: " + pre.filter(x => /^\/locales\//.test(x)).join(" "));
+      const swLangs = await D.evaluate(rc => caches.open(rc).then(c => c.match("/locales/de.json")).then(r => r && r.headers.get("x-trellis-hash")), runtimeCache);
+      ok(swLangs === lazyHash["locales/de.json"], "install warmed the browser's language (de) in the runtime cache, tagged with this build's hash: " + swLangs);
+      const lazyText = await D.evaluate(() => fetch("js/tw-reports-ui.js").then(r => r.ok ? r.text() : "HTTP " + r.status));
+      ok(lazyText.length > 1000, "a lazily loaded module is fetched once online");
+      const tag = await D.evaluate(rc => caches.open(rc).then(c => c.match("/js/tw-reports-ui.js")).then(r => r && r.headers.get("x-trellis-hash")), runtimeCache);
+      ok(tag === lazyHash["js/tw-reports-ui.js"], "it is now in the runtime cache with this build's hash");
+      await ctx.setOffline(true);
+      try {
+        ok(await D.evaluate(() => fetch("js/tw-reports-ui.js").then(r => r.text(), e => "ERR " + e.message)) === lazyText, "offline: the module fetched once is served from the cache");
+        ok(await D.evaluate(() => fetch("js/objects-graph.js").then(r => "HTTP " + r.status, () => "failed")) !== "HTTP 200", "offline: a module never fetched is not there (it was not precached)");
+        D.errs.length = 0;
+        await D.reload({ waitUntil: "domcontentloaded" }); await ready(D);
+        ok(await D.evaluate(() => !!navigator.serviceWorker.controller && navigator.onLine === false), "offline reload: the app starts from the precache");
+        await D.add("offline task"); await D.reloadApp();
+        ok(await D.has("offline task"), "offline: a new task is kept across a reload");
+        for (let i = 0; i < 25 && await D.evaluate(() => I18n.lang) !== "de"; i++) await sleep(200);
+        ok(await D.evaluate(() => I18n.lang === "de" && I18n.t("nav.inbox") !== "Inbox"), "offline: the interface is in German (" + await D.evaluate(() => I18n.lang + " / " + I18n.t("nav.inbox")) + ")");
+        ok(!D.errs.length, "no page errors offline: " + D.errs.join(" | "));
+      } finally { await ctx.setOffline(false); }
     });
 
     await T("SWC-04", async ({ ok, open }) => {
