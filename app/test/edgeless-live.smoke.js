@@ -8,8 +8,8 @@
           outline go; every live message either browser posted is sealed and none carries a coordinate, an element id,
           the page id or a name in the clear; a stream opened with a member token gets no cursor or presence from the
           server.
-   ELV-02 a member whose tab goes away without a word (the browser closed): its pointer goes from the others' boards once
-          it is stale (js/live-board.js STALE_MS).
+   ELV-02 a hidden tab's pointer goes and the board heartbeat does not bring it back; a member whose tab goes away without
+          a word (the browser closed): its pointer goes from the others' boards once it is stale (js/live-board.js STALE_MS).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/edgeless-live.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -201,6 +201,15 @@ async function ptrAt(A, mb, x, y, ms = 3000) {
     await B.p.mouse.move(box.x + 400, box.y + 300); await B.p.mouse.move(box.x + 410, box.y + 305);
     await A.p.waitForSelector(`.live-ptr[data-live-member="${mb}"]`, { timeout: 3000 });
     const stale = await A.ev(() => TrellisLive.board.STALE_MS);
+    // B's tab is hidden: its presence goes ({on: false}) and its board heartbeat does not bring it back
+    await B.ev(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); });
+    await A.p.waitForFunction(mb => !document.querySelector(`.live-ptr[data-live-member="${mb}"]`), mb, { timeout: 3000 });
+    await A.p.waitForTimeout(13000); // past BEAT_MS (10 s) and the 2 s check
+    ok(!(await A.ev(mb => !!document.querySelector(`.live-ptr[data-live-member="${mb}"]`), mb)), "a hidden tab's pointer goes and stays gone past the heartbeat");
+    await B.ev(() => { delete document.visibilityState; document.dispatchEvent(new Event("visibilitychange")); });
+    await B.p.mouse.move(box.x + 420, box.y + 310);
+    await A.p.waitForSelector(`.live-ptr[data-live-member="${mb}"]`, { timeout: 3000 });
+    ok(true, "and comes back when the tab is shown again");
     await B.p.route(/\/v1\/live$/, r => r.abort()); // the tab's last words never reach the server
     const t0 = Date.now(); await B.ctx.close();
     await A.p.waitForFunction(mb => !document.querySelector(`.live-ptr[data-live-member="${mb}"]`), mb, { timeout: stale + 4000 });

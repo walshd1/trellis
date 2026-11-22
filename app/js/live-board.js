@@ -9,7 +9,8 @@
  *   - sel: the ids of the selected elements (at most 50); out: true while the pointer is off the board (the selection
  *     still shows); a closed board sends one last {sel: [], out: true};
  *   - at most one message per SEND_MS (trailing, so the last position always goes), only when it changed, and again every
- *     BEAT_MS while the board stays open, so the others can drop a cursor they heard nothing of for STALE_MS.
+ *     BEAT_MS while the board stays open and the tab visible (a hidden tab sends nothing: js/live.js has said it is gone),
+ *     so the others can drop a cursor they heard nothing of for STALE_MS.
  * Showing, in js/live.js's layer (aria-hidden, no pointer events): the others' pointers with their names, a dashed outline
  * around each element they selected, and for a pointer outside the visible part of the board a disc with the member's
  * initials at the board's edge, pointing to it. Nothing moves on its own (no animation), so reduced motion needs no case.
@@ -36,6 +37,8 @@ const TrellisLiveBoard = (() => {
   }
   function flush() {
     timer = null;
+    // a hidden tab says nothing (js/live.js has sent presence {on: false}; a cursor now would bring the member back)
+    if (W.document.visibilityState === "hidden") { lastKey = ""; return; }
     const b = open();
     if (!b) {
       if (sentTo && LV.isLive(sentTo.ws)) LV.send(sentTo.ws, { kind: "cursor", rec: { coll: "pages", id: sentTo.pid }, canvas: { x: 0, y: 0 }, sel: [], out: true });
@@ -95,6 +98,7 @@ const TrellisLiveBoard = (() => {
   W.document.addEventListener("pointerout", ev => { if (!ev.relatedTarget) away(); }, true);
   W.document.addEventListener("pointerup", ev => { if (ev.pointerType && ev.pointerType !== "mouse") away(); }, true); // a finger or pen lifted
   W.addEventListener("blur", away);
+  W.document.addEventListener("visibilitychange", soon);
   // every view change (pan, zoom) and selection change of the board redraws its UI layer: send again, redraw the others
   R.hooks.drawUI.push(() => { soon(); if (LV.T.peers.size) LV.render(); return ""; });
   setInterval(() => { if (sentTo || open()) soon(); }, 2000);
