@@ -3,7 +3,7 @@
    R13S-01 (R13-08a) the server's hello says e2e:false: the member still posts only sealed live messages
    R13S-02 (R13-08b) plain presence, cursor, op and sync events, and peers in hello, written into an e2e space's stream by
            the server, are dropped (only sealed messages that open are taken)
-   R13S-03 (R13-08c) when sealing fails, nothing is sent (never the message in the clear)
+   R13S-03 (R13-08c) when sealing fails (and the hello says e2e:false), nothing is sent (never the message in the clear)
    R13S-04 (R13-09) the server swaps two members' keys in its member list: the owner's members screen shows the roster's
            keys and fingerprints; "Remove" on Bo's row removes Bo's key (and the confirm names its fingerprint)
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r13.smoke.js */
@@ -151,6 +151,7 @@ const waitLive = async (D, ws) => { for (let i = 0; i < 80; i++) { if (await D.e
     await T("R13S-03", async ({ ok, dev }) => {
       const A = await dev("Alice", TOKENS[0]);
       const ws = await makeSpace(A);
+      MODE.downgrade = true; // (and the server's hello says e2e:false)
       await liveOn(A, ws); ok(await waitLive(A, ws), "the stream is up");
       MODE.posts = [];
       await A.ev(() => { TrellisSpaces.e2eSeal = () => Promise.reject(new Error("no key")); });
