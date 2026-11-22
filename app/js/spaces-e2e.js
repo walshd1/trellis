@@ -194,10 +194,41 @@ const TrellisSpacesE2E = (() => {
     /* Red team R13-10: stale-epoch warnings, kept in this space's device meta "flags" {stale: [{kid, node, seq, epoch, at}],
        newer: epoch}: stale = batches a member sealed under an epoch replaced by a rotation its roster had not seen (shown
        as a warning; refused once the rotation is older than the grace period here); newer = an epoch others' signed
-       batches use that this device's roster lacks (it stops sealing: it may be shown an old roster). */
+       batches use that this device's roster lacks (it stops sealing: it may be shown an old roster).
+       Red team R14-04: who claimed it is kept, newerBy {kid: {epoch, at}} (the claim capped at this roster's epoch + 1), and
+       newer is derived from it: set only by an owner's or admin's claim, or by two members' claims; a claim goes when its
+       signer is no longer an active member, when this roster reaches its epoch, or (a member's, not an admin's) when an
+       owner's or admin's later batch shows a roster with no newer epoch than this device's. One editor alone never stops
+       anyone writing (its claim is shown, sealing goes on). A flag without newerBy (set before R14) is dropped. */
     const GRACE = env.graceMs || 48 * 3600000;
     const flags = () => { const f = M("flags", null); return plain(f) ? f : { stale: [], newer: 0 }; };
     const setFlags = patch => MS("flags", Object.assign({ stale: [], newer: 0 }, flags(), patch));
+    const ADMIN = { owner: 1, admin: 1 };
+    /** The claims still standing against roster s, and the newer epoch they make (0: none that stops sealing). */
+    function newerOf(s, claims) {
+      const out = {}; let admin = 0; const members = new Set();
+      for (const kid of Object.keys(plain(claims) ? claims : {})) {
+        const c = claims[kid]; const mem = KID_RE.test(kid) ? s.member(kid) : null;
+        if (!plain(c) || !Number.isSafeInteger(c.epoch) || c.epoch <= s.epoch || !mem || mem.status !== "active") continue;
+        out[kid] = { epoch: Math.min(c.epoch, s.epoch + 1), at: Number(c.at) || 0 };
+        if (own(ADMIN, mem.role)) admin = s.epoch + 1; else members.add(kid);
+      }
+      return { claims: out, newer: admin || (members.size >= 2 ? s.epoch + 1 : 0) };
+    }
+    /** A member's signed batch or snapshot under an epoch this roster lacks: its claim (R13-10, R14-04). */
+    function claimNewer(s, kid, epoch) {
+      const cl = Object.assign({}, plain(flags().newerBy) ? flags().newerBy : {});
+      if (!(own(cl, kid) && plain(cl[kid]) && cl[kid].epoch >= epoch)) cl[kid] = { epoch: Number(epoch), at: now() };
+      const n = newerOf(s, cl); setFlags({ newerBy: n.claims, newer: n.newer });
+    }
+    /** An owner's or admin's batch whose sealed roster is no newer than this device's (every head known, its epoch not
+        past this one): members' claims of a newer epoch made before it are dropped (R14-04). */
+    function adminSaw(s, meta) {
+      const f = flags(); if (!plain(f.newerBy) || !Object.keys(f.newerBy).length) return;
+      if (!Number.isSafeInteger(meta.re) || meta.re > s.epoch || !Array.isArray(meta.rh) || !meta.rh.length || !env.rosterOps || !meta.rh.every(h => typeof h === "string" && env.rosterOps.has(h))) return;
+      const cl = {}; for (const kid of Object.keys(f.newerBy)) { const mem = s.member(kid); if (mem && own(ADMIN, mem.role)) cl[kid] = f.newerBy[kid]; }
+      const n = newerOf(s, cl); setFlags({ newerBy: n.claims, newer: n.newer });
+    }
     /** The lowest epoch a batch may be sealed under: the newest epoch this device has known for longer than GRACE. */
     const minEpoch = () => { const es = M("epochSeen", {}) || {}; let m = 0; for (const e of Object.keys(es)) if (now() - Number(es[e]) > GRACE && Number(e) > m) m = Number(e); return m; };
 
@@ -231,7 +262,7 @@ const TrellisSpacesE2E = (() => {
       const es = Object.assign({}, M("epochSeen", {}) || {}); let esCh = false;
       for (let e = 2; e <= s.epoch; e++) if (!own(es, e)) { es[e] = now(); esCh = true; }
       if (esCh) MS("epochSeen", es);
-      const fl = flags(); if (fl.newer && fl.newer <= s.epoch) setFlags({ newer: 0 });
+      { const fl = flags(); const n = newerOf(s, fl.newerBy); if ((fl.newer || 0) !== n.newer || JSON.stringify(fl.newerBy || {}) !== JSON.stringify(n.claims)) setFlags({ newerBy: n.claims, newer: n.newer }); }
       const mine = await ident();
       // wraps: only those the signed roster holds for this kid (a server-made wrap is never opened)
       let k = null; try { k = await env.api("GET", "/v1/spaces/" + encodeURIComponent(spaceId) + "/keys/mine"); } catch (e) { if (e && e.status !== 404) throw e; }
@@ -407,11 +438,12 @@ const TrellisSpacesE2E = (() => {
             if (e && (e.code === "cutoff" || e.code === "cutoff_chain")) return skip(e.code);
             if (e && e.code === "old_epoch") return skip("old_epoch"); // R13-10: past the grace period of the rotation that replaced it
             // R13-10: a member's signed batch under an epoch this roster does not have yet: remember it (no more sealing)
-            if (e && e.code === "needs_key" && Number(e.epoch) > s.epoch && Number(e.epoch) > (flags().newer || 0)) setFlags({ newer: Number(e.epoch) });
+            if (e && e.code === "needs_key" && Number(e.epoch) > s.epoch && b && KID_RE.test(String(b.kid))) claimNewer(s, b.kid, Number(e.epoch));
             throw e;
           }
           if (o.dup) return o;
           if (!roleOk(s.member(b.kid), EDIT)) return skip("not_editor");
+          if (own(ADMIN, s.member(b.kid).role)) adminSaw(s, o.meta); // R14-04
           // R13-10: sealed under an epoch a rotation replaced: refused when the writer's sealed roster heads show it knew of
           // that rotation (an honest device seals under the newest key it holds); else its roster was stale or forked:
           // taken, with a warning (within the grace period; past it, minEpoch above refuses it)
@@ -455,7 +487,7 @@ const TrellisSpacesE2E = (() => {
           const raw = raws.get(e.epoch);
           if (!raw) {
             // R13-10: a member's signed snapshot under an epoch this roster does not have: remember it (no more sealing)
-            if (e.epoch > s.epoch && e.epoch > (flags().newer || 0) && !shapeSnap4(e, TS.maxSyncBytes()) && (await TS.verifySig(mem.signPub, await sigInS4(e), e.sig))) setFlags({ newer: e.epoch });
+            if (e.epoch > s.epoch && !shapeSnap4(e, TS.maxSyncBytes()) && (await TS.verifySig(mem.signPub, await sigInS4(e), e.sig))) claimNewer(s, e.kid, e.epoch);
             throw ERR("needs_key", "This device doesn't hold the space key for the server's copy.", { epoch: e.epoch });
           }
           const k = await subtle().importKey("raw", raw, { name: "AES-GCM" }, false, ["decrypt"]);
