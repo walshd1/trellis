@@ -291,7 +291,7 @@ reference; docs/SECURITY-MODEL.md 5c the threat table.
   are unchanged). The recovery code is 28 characters (128 bits + an 8-bit check), shown once; there is no "show again". No
   deflate step: the packed SDP is already binary and incompressible (random ICE credentials and fingerprints). No SAS mode
   in the UI (pasting the code is the camera-less path). Old-epoch batches of non-revoked devices have no 7-day limit yet.
-- **Limits.** Both devices at hand for every connection (no background sync until P6 signalling or P7 native LAN); the
+- **Limits.** Both devices at hand for every connection (no background sync until P6 signalling, now built, or P7 native LAN); the
   camera scan needs BarcodeDetector; one pending offer per device at a time.
 
 ### P5 status: built
@@ -326,6 +326,41 @@ watermark" is the reference; docs/SECURITY-MODEL.md 5c the threat row.
 - **Deviations.** Record and settings tombstones keep their 90-day TTL (a record tombstone carries no node). The watermark is
   per node, not one HLC. HAVE statements through the relay are signed, not sealed (they carry positions and times the
   relay sees anyway). E2E spaces have no snapshot-first rule for a member stale past 90 days.
+
+### P6 status: built
+
+Automatic connections between paired devices, behind "Connect automatically" in the Labs screen (device meta `p2p.auto`,
+off by default; code pairs work as before). CONTRACT.md "Signalling" is the reference; docs/SECURITY-MODEL.md 5c the threat
+rows; server/README.md "Signalling relay for direct sync" the operator's view.
+- **Rendezvous and sealing.** `lib/p2p-rdv.js` (pure): room = HKDF(K_g, salt gid, "trellis-rdv-v1", epoch, day), so it
+  rotates with every key rotation and every day (the plan's `HKDF(K_g, "trellis-rdv-v1")` plus epoch and day); a blob is
+  AES-GCM under another HKDF of K_g bound to the room, padded to 512-byte steps, holding the sender's signed `{k, from, to,
+  n, at, re?, sdp?}`. Devices refuse what does not open under their current rooms, a sender not active in the roster, a bad
+  signature, a time more than 2 minutes off, a nonce seen before, and an answer that does not name their own pending offer.
+- **Server.** `server/src/signal.js`: `POST /v1/signal {room, blob}`, `GET /v1/signal?rooms&after&wait` (long poll),
+  `TRELLIS_SYNC_SIGNAL[_ONLY]`, `TRELLIS_SYNC_SIGNAL_RATE`. Caps as the row asked: 16 KB per blob, a 2-minute TTL, 30 posts a
+  minute per token, 100 rooms per namespace, memory only, server tokens only, the sealed shape only; plus a refused repeat
+  blob (409), 64 blobs per room, 4 rooms per read, 120 reads a minute and 8 waiting reads per token, 4,000 blobs per process.
+- **Device side.** `js/p2p-signal.js` (loaded on demand with js/p2p-app.js): hello / offer / answer (the device whose kid
+  sorts first offers), background reconnection while the app is open (a hello at start, 2.5 s after a session ends, every
+  45 s while a device is missing), through the sync server of device meta `w5dServer` and through connected devices
+  (`SIG`, forwarded once to the device it names). The STUN/TURN field of P4 is reused for these connections. Strings in all
+  29 locales. Start-up weight: js/p2p.js only lists the two new files and lost about 1 KB (fallback texts the EN catalogue
+  already holds, comments), which pays for the 8 new strings in the embedded EN catalogue: 46 bytes less than before.
+- **Tests.** `app/test/p2p-rdv.test.js` RDV-01…06 (an independent HKDF, per-epoch / day / group ids, padding, tampering, other
+  rooms, groups and epochs, forged signer, stranger, stale, replay, shapes, fuzz); `server/test/signal.test.js` SG-01…08 (off
+  by default, relay, auth and per-namespace rooms, sealed shape only, replay, TTL, caps, long poll, nothing stored,
+  signal-only mode); `app/test/p2p-signal.smoke.js` P2PS-01 (two browsers reconnect through the real server after a restart
+  with no code exchange; an edit travels both ways and the server holds neither; every request is `{room, blob}` or a read
+  of rooms; a hostile relay's tampered and replayed blobs are refused; after a revoke A reads a new room and B's blob for the
+  old one does not open), P2PS-02 (three browsers, no server: A and C connect through B).
+- **Deviations.** Long polling of `/v1/signal` instead of a `signal` event on the SSE `/v1/events` (EventSource cannot send
+  the bearer token, and `/v1/events` belongs to the plain library); the room changes daily as well as per epoch. No
+  file-folder mailbox (the slow fallback): left for later. `SIG` forwarding needs the forwarding device to have the switch
+  on too. The pairing QR's `rdv?` field is not used (the room comes from the group key, which pairing hands over anyway).
+- **Limits.** The relay sees sizes, timing, the room and the client addresses of the devices that use it (see 5c's
+  residual). One server process only. Signalling helps only where WebRTC can connect (the same network, or across NATs with
+  a STUN server the user typed); no TURN is bundled.
 
 ---
 

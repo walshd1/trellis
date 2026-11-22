@@ -51,7 +51,8 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
   roster, vendored to the server), see "Identity, envelope v4 and the signed roster"; `lib/peer-proto.js`
   (TrellisPeerProto: the peer session protocol) and `peer-sync.js` (TrellisPeerSync: direct sync between devices), see
   "Peer sync"; `p2p.js` (TrellisP2P, loaded with the page: only the Labs switch) loads on demand `peer-rtc.js`
-  (TrellisPeerRtc), `lib/qr.js` (TrellisQR), `p2p-app.js` (TrellisP2PApp) and `p2p-ui.js` (TrellisP2PUI), see "Peer sync".
+  (TrellisPeerRtc), `lib/qr.js` (TrellisQR), `lib/p2p-rdv.js` (TrellisRdv), `p2p-signal.js` (TrellisP2PSignal), `p2p-app.js`
+  (TrellisP2PApp) and `p2p-ui.js` (TrellisP2PUI), see "Peer sync".
 - **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
   `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `keys.js`, `reminders.js`, `ui-detail.js`, `ui-views.js`,
   `ui-project.js`, `ui-calendar.js`, `ui-flows.js` (settings, import/export), then the later UI files up to `main.js`
@@ -931,7 +932,7 @@ Keyring state gains `ch` only once a channel is used.
   property test, random concurrent ops by 2-4 replicas with partial views; every permutation, partition and gossip order of
   the same set gives one digest; `node app/test/roster.test.js <seeds> <steps>` for long runs).
 
-**Peer sync** (docs/P2P-MULTIUSER-PLAN.md Feature 1, steps P2, P3 and P4; direct sync between one user's devices). Off by
+**Peer sync** (docs/P2P-MULTIUSER-PLAN.md Feature 1, steps P2–P6; direct sync between one user's devices). Off by
 default: the page loads only `js/p2p.js`, which adds Settings → Sync → "Sync directly between devices (Labs)" and its switch
 (device meta `p2p.on`); everything else loads on demand once the switch is on, and the sync channels below only run when
 `p2p.on` is `true` and a channel is registered (step P4 registers `"p2p"` once this device is in a group). With the switch
@@ -952,8 +953,8 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   ≥ 128-bit secret from the pairing QR authenticates the first contact (a wrong one: `handshake_failed`); `sas`: both sides
   get `sas` (6 digits of HKDF(th, "sas")), app messages wait for `confirmSas(true)`, the responder allows 3 attempts per 10
   minutes (`sasLimiter`, `sas_limited`). Messages: `HELLO {gid, devId, node, rosterHead, caps, have}`, `HAVE {have}`,
-  `HAVES {haves}` (step P5: other devices' signed HAVEs forwarded, ≤ 64), `ROSTER {want?, ops?}`, `WANT {node, from, to}` (≤ 200), `BATCH {env}`, `SNAPW`, `SNAP {env}`, `SIG {to, blob}` (accepted,
-  ignored until P6), `PING` / `PONG`, `BYE {code}`, and (step P4, pairing sessions only) `PAIR {gid, node?, name? (≤ 64),
+  `HAVES {haves}` (step P5: other devices' signed HAVEs forwarded, ≤ 64), `ROSTER {want?, ops?}`, `WANT {node, from, to}` (≤ 200), `BATCH {env}`, `SNAPW`, `SNAP {env}`, `SIG {to, blob}` (step P6: a
+  sealed signalling message for device `to`, see "Signalling"), `PING` / `PONG`, `BYE {code}`, and (step P4, pairing sessions only) `PAIR {gid, node?, name? (≤ 64),
   ok?, adminWrap? (≤ 1 KB, [A-Za-z0-9_.-]), code?}`. Signed HAVE `{devId, node, vector, low, at, ctr, gc?, cnt?, legacyAt?, ch?, sig}` (`signHave` /
   `verifyHave`; `ctr` only grows; the optional fields are signed when present, so a HAVE from before P5 verifies as before;
   step P5: `low` = `{node: ms}` or null (an HLC string from before P5 is accepted and says nothing), `gc` = `{node: ms}`,
@@ -1085,7 +1086,7 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   that is not active in its roster), a `known` session on channel 1 (offerer = responder). Open sessions are nudged
   (`conn.sync()`) 0.6 s after a local change or a record taken in, and every 3 s. Revoke: `remove {kid, cutoff: node →
   {seq, iv, h}}` + `rotate {epoch + 1, wraps to the other active devices}`, sessions with the removed key close. Device meta:
-  `p2p {on, gid, genesis, name, adminKid, adminWrap, stun}`, `p2pRing` (the channel's Keyring state), `p2pSync`; IndexedDB
+  `p2p {on, gid, genesis, name, adminKid, adminWrap, stun, auto}`, `p2pRing` (the channel's Keyring state), `p2pSync`; IndexedDB
   `trellis-peer` (version 1; stores `roster`: ops by id, `batches`: envelopes by `"<node>:<seq>"`), read at each start so a
   restarted device serves every batch it holds. The channel registers as `"p2p"` (`syncRegisterChannel`): `run()` seals and
   nudges, records taken in go to the other channels (`syncChannelsFeed`). Tests: app/test/p2p.smoke.js P2P-01 (two
@@ -1095,6 +1096,41 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   withholding A's batches is caught by C and fixed once A and C connect), app/test/p2p-converge.test.js P2C-05;
   app/test/r15.smoke.js R15S-05a/b (remembering the admin key: off by default, kept only when ticked), R15S-01 (junk in
   IndexedDB refused and deleted at start), app/test/r15.test.js R15-04.
+- **Signalling** (step P6; docs/P2P-MULTIUSER-PLAN.md 1.2; `lib/p2p-rdv.js` `TrellisRdv`, pure; `js/p2p-signal.js`
+  `TrellisP2PSignal`; server/src/signal.js; all loaded on demand, and off until "Connect automatically" in the direct-sync
+  screen: device meta `p2p.auto`). Paired devices exchange WebRTC offers and answers without a code pair, through the user's
+  sync server (device meta `w5dServer {url, token}`, a server running `TRELLIS_SYNC_SIGNAL=1`) and through devices they are
+  connected to. Room id = base64url(HKDF-SHA256(ikm = K_g of epoch e, salt = gid (16 bytes), info = `"trellis-rdv-v1\n" + e +
+  "\n" + slot`, 32 bytes)), slot = floor(ms / 86,400,000); a device listens on the current day's room and, within 10
+  minutes of a day boundary, on the neighbouring one, always for the newest epoch it holds the key of. Blob = base64url of
+  `[1 version = 1][12-byte IV][AES-256-GCM]` under HKDF-SHA256(K_g, salt = gid, info = `"trellis-sig-v1\n" + e`), associated
+  data `"trellis-sig-v1\n" + room`, plaintext UTF-8 JSON `{p: msg, s: sig}` padded with spaces to a multiple of 512 bytes;
+  `sig` = base64 ECDSA P-256 / SHA-256 by the sender's device key over `"trellis-sig-v1\n" + room + "\n" + canon(msg)`;
+  `msg = {k: "hello" | "offer" | "answer", from: kid, to: kid | "*", n: 16 random bytes base64url, at: ms, re?, sdp?}`
+  (hello: `to` any, no `re` / `sdp`; offer: `to` a kid, `sdp` = base64url of the P4 SDP minimiser's bytes; answer: also `re`
+  = the offer's `n`). `open` refuses, in this order: `bad_blob` (shape, version, size), `bad_seal` (no current room's key opens
+  it), `self`, `stranger` (sender not an active device in the roster), `bad_sig`, `stale` (|now − at| > 2 min), `replay`
+  (nonce seen in the last 4 minutes), `not_mine` (addressed to another device). Protocol: a hello is sent when the switch
+  turns on, at start, 2.5 s after a session ends and every 45 s while an active device is not connected (to the server
+  room as `to: "*"`, and through each connected device addressed to each missing one); a device that hears a hello from an
+  active device it is not connected to offers if its kid sorts first, else replies with a hello (at most every 20 s per
+  device); an offer is accepted only from a kid that sorts first (`glare`), an answer only for this device's own pending
+  offer to its sender (`unasked`); an unanswered attempt is dropped after 30 s. The offerer runs the session as responder,
+  the answerer as initiator, in `known` mode as with code pairs. Through devices: `SIG {to, blob}` (lib/peer-proto.js;
+  js/peer-sync.js hands it to `env.onSig(msg, fromKid)`, `conn.sig(to, blob)` sends one); a device with the switch on
+  passes a `SIG` to the device it names if connected to it (never back to the sender, at most 60 a minute per sender).
+  Server: `POST /v1/signal {room, blob}` → `202 {ok, id}`; `GET /v1/signal?rooms=<id,…≤ 4>&after=<cursor>&wait=<s ≤ 25>` →
+  `{msgs: [{id, room, blob, at}], cursor}` (long poll); server tokens only (`403 signal_forbidden`; members: the role
+  gate's 403), rooms per token; `{room, blob}` of the sealed shape (541–16,384 bytes) only (`400 signal_bad`), the same blob
+  twice in 2 minutes `409 signal_replay`, `TRELLIS_SYNC_SIGNAL_RATE` posts a minute per token (default 30, `429
+  signal_rate`), 120 reads a minute, 8 waiting reads (`429 signal_waiting`), 100 rooms per token (`429 signal_rooms`), 64
+  blobs per room, 4,000 in all (`503 signal_full`); memory only, 2 minutes. `TRELLIS_SYNC_SIGNAL_ONLY=1` serves the relay
+  (and the web app's files) and nothing else. The screen shows the state (`listening` through the server, `peers` with no
+  server, `unsupported` when the server answers 404, `offline` / `denied`). Device meta: `p2p.auto`. Tests:
+  app/test/p2p-rdv.test.js RDV-01…06, server/test/signal.test.js SG-01…08, app/test/p2p-signal.smoke.js P2PS-01 (two
+  browsers reconnect through the server relay after a restart with no code exchange, an edit travels both ways, every
+  request is `{room, blob}` or a read of rooms, a tampered and a replayed blob refused, a removed device cannot rendezvous)
+  and P2PS-02 (three browsers, no server: A and C connect through B).
 
 **Shared spaces** (docs/P2P-MULTIUSER-PLAN.md Feature 2; server part, steps S1 and S2: server/src/spaces.js,
 server/src/space-authz.js, server/README.md "Shared spaces"). Off unless the server runs with `TRELLIS_SYNC_SPACES=1`;
