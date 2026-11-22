@@ -847,8 +847,8 @@ Keyring state gains `ch` only once a channel is used.
   batch's sealed header with no position check; `commit(env, {noChain})` takes a position without its chain link. The sealed vector comes back trimmed to well-formed roster nodes. `roster` is any object with
   `member(kid)` (`{status, signPub}`), `nodeOwner(node)` and `cutoffFor(node)`: a `lib/roster.js` state. Test:
   app/test/envelope4.test.js E4-01…13.
-- **Signed roster** (`lib/roster.js`, `TrellisRoster`; pure, vendored to the server as `vendor/roster.js`, not used there
-  yet). A hash-linked DAG of signed ops `{v: 1, ch, id, parents, at, by, sig, op}`: `id` = hex SHA-256 of the canonical JSON
+- **Signed roster** (`lib/roster.js`, `TrellisRoster`; pure, vendored to the server as `vendor/roster.js`, which its
+  end-to-end encrypted spaces use). A hash-linked DAG of signed ops `{v: 1, ch, id, parents, at, by, sig, op}`: `id` = hex SHA-256 of the canonical JSON
   (keys sorted) of `{v, ch, parents, at, by, op}` with `parents` sorted and unique (at most 32), `at` an HLC, `sig` =
   ECDSA P-256 / SHA-256 by `by` over `"trellis-roster-v1\n" + id`. `op.type`: `genesis {admin, signPub, dhPub?, name, kind:
   "p2p" | "space", nodes?}` (no parents, by = admin; the admin is `admin` in a P2P group, `owner` in a space), `add {kid,
@@ -857,7 +857,7 @@ Keyring state gains `ch` only once a channel is used.
   a chain point pins the removed key's batch at `seq` by IV and SHA-256 of its signature, `cutoffPoint(node)`), `rotate
   {epoch: current + 1, wraps: {kid: wrapped}}` (wraps kept only for active keys whose `add` the rotation descends from,
   R13-01), `transfer {to}` (spaces: the owner becomes an
-  admin). Keys are self-certifying (an add or genesis whose kid is not the fingerprint of its keys is refused), so
+  admin), `checkpoint {n, prev, state, owners}` (red team R15-03, below). Keys are self-certifying (an add or genesis whose kid is not the fingerprint of its keys is refused), so
   signatures verify independently of the order. Linearisation: topological order from the pinned genesis (`create(ch,
   {genesis})`; unpinned, the only genesis present, none when there are several); among ready ops the signer with the
   highest precedence in the roster computed so far (owner > admin > other active > anyone else), then the smaller
@@ -866,7 +866,9 @@ Keyring state gains `ch` only once a channel is used.
   `atAfter`), then the smaller id. An op applies only if its signer holds the role it needs in the op's causal past (its
   add, role changes and removal that the op descends from) and, except for `remove` and `role`, is still active at that
   position; otherwise it is kept and ignored (`state.ignored`: `signer`, `permission`, `role`, `target`, `epoch`,
-  `node_taken`, `nodes`, `members`, `limit`, `bad_signature`, `unknown_signer`, `revoked`; `at` is no longer produced).
+  `node_taken`, `nodes`, `members`, `limit`, `revoked`, `checkpoint`, `checkpoint_signer` / `_past` / `_prev` / `_state`,
+  `checkpointed`, `fenced`; `at` is no longer produced; R15-01: `bad_signature` and `unknown_signer` are no longer
+  produced: such ops are never stored).
   Red team R13-01 / R14-01/02/03: a removal wins over its target's concurrent ops (every op of the removed key the removal
   does not descend from), a demotion or transfer over the demoted key's concurrent management ops (`revoked`), except
   that removals and demotions that revoke one another in a cycle (two keys removing each other concurrently, or a ring)
@@ -874,7 +876,12 @@ Keyring state gains `ch` only once a channel is used.
   other side revokes loses to it (a key let in concurrently with its adder's removal cannot remove that remover). Another
   add of an active key that does not descend from its first add is kept (the first add's role, nodes and wrap stand) so
   the ops descending from it see the key; a second removal concurrent with the first keeps the lower cutoff per node;
-  leaving (`remove` of oneself) revokes nothing; the owner, here or in the op's causal past, is never removed. The
+  leaving (`remove` of oneself) revokes nothing; the owner, here or in the op's causal past, is never removed, and (red
+  team R15, info) neither is a P2P group's admin key (the genesis admin) by any other key, nor demoted. R15 (info): a
+  revoked removal or demotion leaves a "ghost" in its target's history: it still holds in the causal past of the ops that
+  descend from it but from none of the ops that revoked it (their signer acted on a roster where it was removed or
+  demoted), so a removed key never becomes valid through a revocation it had not seen; random histories with several
+  admins now settle (fuzz-roster.js 7 p2p: 0 of 3,000 diverged, at most 6 rounds). The
   revocations are recomputed each round from what the round before applied, over the first round's order, until they
   repeat, at most `LIMITS.MAX_ROUNDS` (16) rounds; a roster that does not settle is refused: `state.diverged` (every op
   any round revoked left out), the server answers `409 roster_diverged` to a post that would make it so, js/spaces-e2e.js
@@ -885,7 +892,33 @@ Keyring state gains `ch` only once a channel is used.
   active member may claim new nodes for itself and leave, except the owner; a node belongs to the first key that claims it,
   for ever; a removed kid never comes back. Bounds: 2,000 ops (storage refuses more: `roster_full`; the order applies at
   most that many), 500 keys, 32 parents, 64 KB per op (canonical JSON), 32 nodes per key, depth ≤ 6 checked on the raw text
-  before `JSON.parse` (R4-01). State in Maps keyed by kid / node; JSON maps in ops (`cutoff`, `wraps`) are read through
+  before `JSON.parse` (R4-01).
+  Red team R15-01: `add(ops)` verifies every op before storing it (signature by its signer's known key, self-certifying
+  keys, only the pinned genesis: `bad_signature`, `bad_key`, `wrong_genesis`, `bad_id`), processing a batch parents first;
+  an op whose signer is not known yet waits in a pool of `LIMITS.MAX_POOL` (256, oldest out), memory only: never stored,
+  in `ops()` (gossip), persisted or counted in `heads()`, and taken once a stored op lets its key in. `add` returns
+  `{added, rejected, pooled}`. A key is known from the pinned genesis, from an `add` signed by a manager (a key the genesis
+  admin, or a manager, made admin or owner: a static closure, so it is the same whatever the order), or from a valid
+  checkpoint's state: a member that may not add anyone cannot make sock keys that sign ops of their own. `heads(max = 32)`
+  names only ops the roster applied (and ops not computed yet), managers' first, then the oldest, at most `max`: an op
+  signed on them folds the rest in step by step. R15-03: a signer holds at most `LIMITS.MAX_PER_MEMBER` stored ops (64; a
+  manager `MAX_PER_ADMIN`, 600; the owner, p2p: the genesis admin, none): `signer_budget`; `countOf(kid)`. Past `MAX_OPS`
+  the owner's (p2p: the genesis admin's) `remove`, `rotate` and `checkpoint` still go in, `LIMITS.RESERVE` (128) of them,
+  and apply (the order's `limit` lets only those past 2,000). A checkpoint `{type: "checkpoint", n, prev, state, owners}`
+  (≤ 512 KB, ≤ 256 parents: every head) is signed by the space's owner (p2p: the genesis admin key) and states the roster
+  its causal past gives (`snapshotOf(state)`: `{epoch, owner, members: [[kid, signPub, dhPub | "", role, "active" |
+  "removed", name, [node…], ["node:seq[:iv[:h]]"…]]], wraps: {"<epoch>": {kid: wrap}}, epochOps: {"<epoch>": op id}}`, the
+  newest two epochs' wraps); `owners` is the chain of transfer ops from the genesis to the signer (the previous checkpoint's
+  chain, then the transfers applied since; at most 16). The newest valid checkpoint (highest `n`, then the smaller id) is
+  the root (`state.root`, `state.rootN`): the roster is its state plus the ops that descend from it, linearised as from a
+  genesis; an op that is neither in its causal past nor descends from it is ignored (`fenced`), so its past can be dropped
+  (`prune()` → the ids dropped; `state.past`) and every device computes the same roster with or without that history. A
+  device holding the checkpoint's whole causal past (down to the genesis or to an earlier checkpoint) takes it only if
+  that roster's owner signed it, `prev` / `n` follow that roster's root, and its state is exactly `snapshotOf` of that
+  roster (`checkpoint_state`), and keeps every op that roster applied as applied; a device holding only the checkpoint
+  checks its owner chain (each transfer signed by the owner before it, to a key the state holds; `checkpoint_signer`
+  otherwise, also when added). `checkpointBody()` → `{parents, op}` for the owner to sign; once a checkpoint is in use an
+  op whose parents are all unknown is refused when added (`fenced`). Tests: app/test/r15.test.js R15-01a…c, R15-03a…c. State in Maps keyed by kid / node; JSON maps in ops (`cutoff`, `wraps`) are read through
   validated own keys, so `__proto__` is refused and `constructor` is an ordinary node id. State API: `member(kid)`,
   `role(kid)`, `isActive(kid)`, `nodeOwner(node)`, `cutoffFor(node)` (null while the owner key is active), `wrapFor(kid,
   epoch?)`, `epoch`, `members`, `nodes`, `order`, `applied`, `ignored`, `orphans`, `digest()` (canonical text, equal on every
@@ -946,7 +979,10 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   chain point `{seq, iv}` within the producer's signed HAVE, kept in `claims`), used only when the batch after it is held
   and follows its IV, never skipping batches from this device's own position (red team R13-05). A `SNAP` is taken only
   after this session's `SNAPW`, once (`unsolicited_snap` otherwise). A forwarded batch that fails here with `needs_key`
-  (a rotation not taken yet) or `cutoff_chain` is kept for later, not counted against the forwarder. `status().withheld` lists nodes still lacking after asking. Batch store: memory
+  (a rotation not taken yet) or `cutoff_chain` is kept for later, not counted against the forwarder. Red team R15-04: a
+  removed device's batch past its cutoff (`cutoff`) is dropped, not counted against the forwarder either (it may have
+  stored it before it heard of the removal; `result.dropped`); such batches are never offered (pushMissing skips seqs past
+  `cutoffFor(node)`), and are dropped from the store when a ROSTER brings the removal and on `compactStore()`. `status().withheld` lists nodes still lacking after asking. Batch store: memory
   (`memoryBatches({perNode, bytes, onPut, onDel})`, 2,000 per node, 50 MB; `load(list)` refills it without writing: step P4
   writes it through to IndexedDB), compacted once every active roster device's signed HAVE covers a batch (devices
   silent for 90 days excluded). Step P4: `conn.sync()` makes an open, quiet session carry this device's later batches and
@@ -1034,7 +1070,13 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   `"a1." + salt + "." + iv + "." + ct` (base64url; PBKDF2-SHA256 310,000 iterations → AES-256-GCM, associated data
   `"trellis-p2p-admin\n" + gid + "\n" + adminKid`), kept in device meta `p2p.adminWrap` and handed to every paired device;
   unlocking checks a signature against the genesis key; "remember admin" keeps it as a non-extractable CryptoKey in
-  IndexedDB `trellis-identity` (`"p2p-admin:<gid>"`). Pairing: the admin's device shows kind 1, the joiner answers with
+  IndexedDB `trellis-identity` (`"p2p-admin:<gid>"`): red team R15-05, a choice at creation (`create(name, {rememberAdmin})`,
+  the create form's switch, off by default) or when the code is typed; otherwise the key lives in memory until the page
+  closes. The admin key is the roster's genesis key: it cannot be rotated, nor removed by another key. Red team R15-01: at
+  each start the roster ops read from IndexedDB go through `add` (verified); any the roster does not keep (junk stored
+  before R15) are deleted from storage. R15-03: a roster past 1,000 ops gets a checkpoint signed by the admin key when
+  it is at hand (after a revoke), and what a checkpoint makes useless is pruned from the roster and from storage; a
+  roster that does not settle (`diverged`) is shown (`lastError: "roster_diverged"`) and not acted on. Pairing: the admin's device shows kind 1, the joiner answers with
   kind 2; on channel 0 a `psk` session (offerer = responder); joiner → `PAIR {gid, node, name}`; the admin's screen shows
   the joiner's fingerprint, the person confirms, the admin key signs `add`, then `ROSTER {ops}` and `PAIR {gid, ok,
   adminWrap}`; the joiner checks the roster from the genesis in the code (its own active entry with its node, the offering
@@ -1050,7 +1092,9 @@ off, `syncNow`, the op log, the delta engines and every snapshot / envelope form
   browsers: pairing through pasted codes with both confirmations, edits both ways with no server running, a restart serving
   its stored batches, revoke + rotate, the removed device's later batch refused with `cutoff` and its next offer refused),
   P2P-02 (three browsers: A–B and B–C links only, A's edit reaches C through B, the recovery code unlocks admin on B, B
-  withholding A's batches is caught by C and fixed once A and C connect), app/test/p2p-converge.test.js P2C-05.
+  withholding A's batches is caught by C and fixed once A and C connect), app/test/p2p-converge.test.js P2C-05;
+  app/test/r15.smoke.js R15S-05a/b (remembering the admin key: off by default, kept only when ticked), R15S-01 (junk in
+  IndexedDB refused and deleted at start), app/test/r15.test.js R15-04.
 
 **Shared spaces** (docs/P2P-MULTIUSER-PLAN.md Feature 2; server part, steps S1 and S2: server/src/spaces.js,
 server/src/space-authz.js, server/README.md "Shared spaces"). Off unless the server runs with `TRELLIS_SYNC_SPACES=1`;
@@ -1322,7 +1366,14 @@ live messages. Attribution among editors is advisory (see below).
   /v1/spaces/:id/roster` → `{genesis, ops, epoch, heads}`; `POST …/roster {ops: [1-16]}` (viewer+; the roster's own
   rules decide): each op signed by the poster's own kid (`403 roster_signer`), verified with vendor/roster.js, and stored
   only if the roster applies it without ignoring an op it applied before (`403 roster_refused`, `409 roster_parents` /
-  `roster_conflict` / `roster_genesis`); the genesis only by the owner. space.json follows: `add` lets a pending member in
+  `roster_conflict` / `roster_genesis`); the genesis only by the owner. Red team R15-01/03: an op refused when added keeps
+  its reason (`reason`: `bad_signature` → `403 roster_refused`, `roster_full` → `409 roster_full`, `signer_budget` →
+  `429 roster_budget`, `fenced` → `409 roster_conflict`, `wrong_genesis` → `409 roster_genesis`); an op whose signer the
+  roster does not hold → `403 roster_refused`; a member posts at most 200 ops a day if admin, 24 otherwise (server clock,
+  roster.json `rate {kid: [day, count]}`; `429 roster_budget`), the owner's remove, rotate and checkpoint never counted;
+  `heads` are the applied ops'; a checkpoint the roster takes prunes roster.json to the genesis, the checkpoint and what
+  follows it (body limit 1 MB for a checkpoint). Clients read up to `MAX_OPS + RESERVE` ops; the owner's device
+  checkpoints (`checkpoint()`, or `maintain()` once the roster holds 1,000 ops or a member nears its limit). space.json follows: `add` lets a pending member in
   (or sets the role of one who joined by link), and must name a member the server has with exactly those keys and nodes
   (`409 roster_unknown_member`, `roster_node`); `role`, `remove` (tokens revoked, nodes dropped, live streams closed, at
   once), `rotate` (`keyEpoch`), `transfer`. A member's `kid` is computed from its public keys at create / join (standard
@@ -1368,7 +1419,12 @@ live messages. Attribution among editors is advisory (see below).
   is kept with its signer (`flags.newerBy {kid: {epoch, at}}`, capped at the roster's epoch + 1) and `newer` derived from
   the claims: an owner's or admin's, or two members'; a claim goes when its signer is no longer active, when the roster
   reaches its epoch, or (a member's) when an owner's or admin's later batch shows a roster no newer than this device's; a
-  flag without claims (set before R14) is dropped. R13-06: a removed member's batch before its cutoff is taken only when
+  flag without claims (set before R14) is dropped. R15 (info): only a member who may write (editor and up) has a claim
+  counted. Red team R15-06: a batch under an epoch the roster lacks holds its node (`{defer: true}` to js/sync-delta.js: the
+  node's batches wait, the others go on, the sync ends without error; `codec.held` names the signer, kid and name); once
+  the grace period (48 h) has passed since this device first met it (device meta `holds {"kid|epoch": at}`) with no
+  roster at that epoch, the batch is skipped (`epoch_unknown`, its position taken without its chain link); a snapshot
+  under such an epoch fails with `needs_key` naming its signer. R13-06: a removed member's batch before its cutoff is taken only when
   the batches after it chain (by `ph`) to the batch the cutoff pins; R14-06: the chain is walked once from the pinned
   batch and remembered; R14-07: when it goes on past the answer, the codec returns `{defer: true}` (js/sync-delta.js passes
   `canDefer` and `final`), the relay is asked past the held batches, and they are offered again with the rest; only when
@@ -1408,8 +1464,11 @@ live messages. Attribution among editors is advisory (see below).
   tombstone `{id, kid, ver, sig}` (sig over canon `["trellis-cmt-del-v1", ch, coll, record id, {id, kid, ver}]`) in the
   record's `cmtGone` list (every tombstone a device knows of for a record goes along in its batches and snapshots) or in
   the sealed `del` op (`item.ver`, `item.sig`); each device keeps the highest version and tombstone seen per item (device
-  meta `cmtVer`, at most 5,000) and treats an item at a lower version, or at or below a tombstone's, like one that does not
-  verify. The author label is the signer's word. An editor's device writes the result (it travels in its batches and snapshots); readers take it as
+  meta `cmtVer`) and treats an item at a lower version, or at or below a tombstone's, like one that does not verify. Red
+  team R15-02: `cmtVer` is bounded per signer (1,500 entries a key: its own oldest go first, entries of records no longer
+  on the device before those of records still here), past 5,000 in all only entries of records no longer here go, past
+  20,000 the oldest; one opened batch records at most 100 new tombstones of one key (the rest are dropped from that
+  batch's `cmtGone`; their author sends them again). The author label is the signer's word. An editor's device writes the result (it travels in its batches and snapshots); readers take it as
   it is. Plain comment bodies answer `400 e2e_sealed`.
 - **Live channel.** Every message (presence, cursor, op, sync) is POSTed as `{kind: "sealed", tab, w, epoch, kid, ctr, iv,
   data, sig?, to?, toTab?}`: AES-GCM under the live key, AAD = JSON `["trellis-live-v1", ch, epoch, kid, ctr, tab, w, to]`,
@@ -1435,6 +1494,8 @@ live messages. Attribution among editors is advisory (see below).
 - Tests (red team R13): app/test/r13.test.js (hostile server and hostile members, R13-01…10), server/test/redteam-r13.test.js,
   app/test/r13.smoke.js (live channel and members screen behind a hostile proxy).
 - Tests (red team R14): app/test/r14.test.js (R14-01…11), server/test/redteam-r14.test.js (R14S-01…04).
+- Tests (red team R15): app/test/r15.test.js (R15-01…06 and the info items), server/test/redteam-r15.test.js
+  (R15S-01…04), app/test/r15.smoke.js (R15-05, and R15-01's IndexedDB purge).
 - Tests: app/test/spaces-e2e.test.js E2E-01…10 (hostile server: forged adds, another genesis, a fake link member, injected
   batches, replay / gap / withheld / moved, swapped wraps, removal and epoch 2, cutoff, a commenter's forged changes,
   link invites, sealed live messages, snapshot rollback and a removed writer's snapshot, read-only viewers);

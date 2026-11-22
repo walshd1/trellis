@@ -1,7 +1,7 @@
 // @ts-check
 /* Trellis signed roster (docs/P2P-MULTIUSER-PLAN.md "F-C"; CONTRACT.md "Signed roster"). Pure: no I/O, no globals
  * besides its own name; a classic script in the page and a CommonJS module in Node (vendored to the server as
- * vendor/roster.js by server/scripts/vendor.js, not used by the server yet).
+ * vendor/roster.js by server/scripts/vendor.js: the server's end-to-end encrypted spaces, src/space-e2e.js).
  *
  * A roster binds device or member keys (kid = identity fingerprint, js/identity.js) to roles and to the HLC node ids they
  * may write under. It is a hash-linked DAG of signed operations; every device that holds the same set of operations
@@ -20,6 +20,7 @@
  *              a chain point {seq, iv, h} (R13-06) also pins the batch at seq (its IV and SHA-256 of its signature)
  *     rotate   {epoch: current + 1, wraps: {kid: wrapped}}
  *     transfer {to: kid}                     space rosters only: the owner hands over, and becomes an admin
+ *     checkpoint {n, prev, state, owners}    the owner's (p2p: the genesis admin's) snapshot of the roster (R15-03, below)
  *   Keys are self-certifying: a genesis or add op is well formed only if kid = fingerprint(signPub, dhPub), so the key of a
  *   kid is the same in every op that names it, and signatures verify independently of the order.
  *
@@ -46,12 +47,18 @@
  *   (remove itself), except the owner. A node belongs to the first key that claims it, for ever (a removed key's nodes
  *   stay bound to it, frozen at the cutoff), and a removed kid never comes back (new keys are needed).
  *
+ * Red team R15: ops are verified when added (unknown signers wait in a memory pool), heads() names applied ops only, a
+ *   signer holds a bounded number of ops, the owner's remove / rotate / checkpoint have a reserve past MAX_OPS, and a
+ *   checkpoint becomes the root the roster is computed from (its past may be pruned); a revoked removal or demotion still
+ *   holds in the causal past of ops that did not see what revoked it ("ghosts"); a P2P group's genesis admin key is
+ *   removed by no other key.
  * Bounds: MAX_OPS operations (2,000: storage refuses more, and the linear order applies at most that many), MAX_MEMBERS
  *   keys (500, removed ones included), MAX_PARENTS (32), MAX_OP_BYTES (64 KB of canonical JSON), MAX_NODES per key (32),
  *   depth checked on the raw text before parsing (red team R4-01). Maps keyed by kid / node, never plain objects
  *   (red team R4 / R5 prototype lessons); JSON maps in ops (cutoff, wraps) are read through validated own keys only.
  *
- * API: TrellisRoster.create(ch, {genesis?, crypto?}) → roster {add(ops), addSettled(ops), build(), ops(), heads(), has(id), size}
+ * API: TrellisRoster.create(ch, {genesis?, crypto?}) → roster {add(ops) → {added, rejected, pooled}, addSettled(ops), build(), ops(),
+ *        heads(max?), has(id), size, pooled, countOf(kid), checkpointBody(), prune()}; TrellisRoster.snapshotOf(state)
  *      TrellisRoster.build(ch, ops, opts) → state (one shot)
  *      TrellisRoster.signOp({ch, parents, at, by, op}, signer {kid, sign(bytes) → Uint8Array}, crypto?) → op
  *      TrellisRoster.fingerprint(signPub, dhPub?, crypto?) → kid; canon(x); parseOp(textOrObject); depthOk(text, max)
