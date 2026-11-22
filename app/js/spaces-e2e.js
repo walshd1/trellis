@@ -209,6 +209,7 @@ const TrellisSpacesE2E = (() => {
        owner's or admin's later batch shows a roster with no newer epoch than this device's. One editor alone never stops
        anyone writing (its claim is shown, sealing goes on). A flag without newerBy (set before R14) is dropped. */
     const GRACE = env.graceMs || 48 * 3600000;
+    const CP_AT = env.checkpointAt || 1000; // R15-03: roster size at which the owner's device checkpoints
     const flags = () => { const f = M("flags", null); return plain(f) ? f : { stale: [], newer: 0 }; };
     const setFlags = patch => MS("flags", Object.assign({ stale: [], newer: 0 }, flags(), patch));
     const ADMIN = { owner: 1, admin: 1 };
@@ -260,7 +261,7 @@ const TrellisSpacesE2E = (() => {
       const gid = M("genesis", null) || env.genesis || null;
       if (!gid) throw ERR("no_genesis", "This device does not know which roster the space started with.");
       const ro = R.create(ch, { genesis: gid });
-      await ro.add(Array.isArray(r && r.ops) ? r.ops.slice(0, R.LIMITS.MAX_OPS) : []);
+      await ro.add(Array.isArray(r && r.ops) ? r.ops.slice(0, R.LIMITS.MAX_OPS + R.LIMITS.RESERVE) : []); // (the owner's reserve, R15-03)
       const s = await ro.build();
       if (s.genesis !== gid || s.ignored.has(gid)) throw ERR("roster_genesis", "The server sent a member list that does not start where this space started: it was not used.");
       if (s.diverged) throw ERR("roster_diverged", "The server sent a member list whose changes contradict each other and do not settle: it was not used. Ask the space's owner to check the members.");
@@ -338,6 +339,14 @@ const TrellisSpacesE2E = (() => {
       const out = await post([rm, rot]); await setKey(r.ep, r.raw); await dropInvites(); return out;
     }
     async function rotate() { await refresh(true); const r = await rotateOp(null); const out = await post([await signOp(r.body)]); await setKey(r.ep, r.raw); await dropInvites(); return out; }
+    /** Red team R15-03: the owner's checkpoint, a signed snapshot of the roster on every head (lib/roster.js checkpointBody):
+        the server keeps only it and what follows, so a busy space never reaches the roster's limit. */
+    async function checkpoint() {
+      const s = await refresh(true); const mine = await ident();
+      if (s.role(mine.kid) !== "owner") throw ERR("not_owner", "Only the space's owner compacts its member list.");
+      const b = await env.rosterOps.checkpointBody();
+      return post([await R.signOp({ ch, parents: b.parents, at: atOn(b.parents), op: b.op }, await signer())]);
+    }
     /* Link invites this device made (red team R13-02/03): device meta "invites" {tag: {epoch, role, exp, max, used, id?, kinv}} (kinv: the link key, R14-08).
        Only these let a member in without a person: for the current epoch, the invite's own role, within its expiry and uses.
        A rotation drops them (the server's copies are revoked too): a link made before it no longer lets anyone in. */
@@ -375,6 +384,10 @@ const TrellisSpacesE2E = (() => {
       // an active member without a wrap of the current epoch (let in concurrently with the rotation, R13-01): rotate too
       const unwrapped = [...s2.members.values()].some(m => m.status === "active" && m.dhPub && !s2.wrapFor(m.kid, s2.epoch));
       if (lastRm > lastRot || unwrapped) { try { await rotate(); done.push({ rotate: roster.epoch }); } catch (e) { done.push({ fail: "rotate", code: e && e.code }); } }
+      // R15-03: the owner compacts the roster once it holds half of what it may (or a signer neared its limit)
+      if (role === "owner" && env.rosterOps && (env.rosterOps.size >= CP_AT || [...roster.members.keys()].some(k => env.rosterOps.countOf(k) >= R.LIMITS.MAX_PER_MEMBER - 8 && roster.role(k) !== "owner" && roster.role(k) !== "admin"))) {
+        try { await checkpoint(); done.push({ checkpoint: roster.rootN }); } catch (e) { done.push({ fail: "checkpoint", code: e && e.code }); }
+      }
       return done;
     }
     /** A link invite's key wrap for the current epoch, with its role sealed in; this device keeps its record (o: {role,
@@ -855,7 +868,7 @@ const TrellisSpacesE2E = (() => {
 
     return {
       gcOpts: () => gcCache, gcState: () => gcSt(),
-      spaceId, ch, refresh, genesis, add, setRole, transfer, remove, rotate, maintain, linkWrap, linkMade, invites, autoAdded: () => (M("autoAdded", []) || []).slice(), takeInvite, codec,
+      spaceId, ch, refresh, genesis, add, setRole, transfer, remove, rotate, checkpoint, maintain, linkWrap, linkMade, invites, autoAdded: () => (M("autoAdded", []) || []).slice(), takeInvite, codec,
       sealComment, postComment, openComment, applyComment, pullComments, sealLive, openLive,
       roster: () => roster, epoch: () => epochNow(), flags: () => Object.assign({}, flags()), clearStale: () => setFlags({ stale: [] }), hasKey: ep => raws.has(ep == null ? epochNow() : ep), channel: chan, me: ident,
       test: T,

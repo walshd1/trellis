@@ -60,7 +60,7 @@ ok("E2E-02 a hostile server adds a member: forged adds, another genesis, a fake 
     const forged = await R.signOp({ ch: "space:" + O.spaceId, parents: heads, at: "0000000000000zzzz", op: { type: "add", kid: X.me.kid, signPub: X.me.signPub, dhPub: X.me.dhPub, role: "admin" } }, X.signer);
     A.apiHook = (m, p, json) => { if (/\/roster$/.test(p)) json.ops = json.ops.concat([forged]); return json; };
     const st = await A.e2e.refresh(true);
-    assert.strictEqual(st.member(X.me.kid), null, "the forged add is not applied"); assert.ok(st.ignored.has(forged.id));
+    assert.strictEqual(st.member(X.me.kid), null, "the forged add is not applied"); assert.ok(!st.applied.has(forged.id) && !st.order.includes(forged.id), "(R15-01: its signer is no member: it waits in the pool, never stored)");
     // 2. a whole other roster (the attacker's genesis)
     const g2 = await R.signOp({ ch: "space:" + O.spaceId, parents: [], at: "0000000000000zzzz", op: { type: "genesis", admin: X.me.kid, signPub: X.me.signPub, dhPub: X.me.dhPub, name: "evil", kind: "space" } }, X.signer);
     A.apiHook = (m, p, json) => { if (/\/roster$/.test(p)) json.ops = [g2]; return json; };

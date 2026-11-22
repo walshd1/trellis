@@ -44,7 +44,7 @@ const TrellisP2PApp = (() => {
   const T = (k, fb, v) => LX("p2p." + k, fb, v);
   const subtle = () => crypto.subtle;
   const rand = n => crypto.getRandomValues(new Uint8Array(n));
-  const ITER = 310000, ASK_MS = 300000, NEXT_MS = 60000, NUDGE_MS = 3000;
+  const ITER = 310000, ASK_MS = 300000, NEXT_MS = 60000, NUDGE_MS = 3000, CP_AT = 1000; // CP_AT: roster size at which the admin key checkpoints (R15-03)
   const IV_RE = /^[A-Za-z0-9+/]{16}$/;
   const SIGN = { name: "ECDSA", namedCurve: "P-256" }, SIGALG = { name: "ECDSA", hash: "SHA-256" };
   const keyAad = (gid, epoch, kid) => JSON.stringify(["trellis-p2p-key", gid, epoch, kid]);
@@ -132,14 +132,29 @@ const TrellisP2PApp = (() => {
       }
       return s;
     }
-    async function addOps(ops) { const r = await (G.roster.addSettled ? G.roster.addSettled(ops) : G.roster.add(ops)); for (const id of r.added) { const op = G.roster.ops().find(o => o.id === id); if (op) await db.put("roster", id, op); } if (r.added.length && G.ps) G.ps.rosterChanged(); return r; }
+    async function addOps(ops) { const r = await (G.roster.addSettled ? G.roster.addSettled(ops) : G.roster.add(ops)); for (const id of r.added) { const op = G.roster.ops().find(o => o.id === id); if (op) await db.put("roster", id, op); } if (r.added.length) { await pruneRoster(); if (G.ps) G.ps.rosterChanged(); } return r; }
+    /** Red team R15-03: what a checkpoint in use makes useless goes from the roster and from storage. */
+    async function pruneRoster() { for (const id of await G.roster.prune()) await db.del("roster", id); }
+    /** Red team R15-03: with the admin key at hand, a roster past CP_AT ops gets a checkpoint (a signed snapshot on every head). */
+    async function maybeCheckpoint() {
+      if (!G || G.roster.size < CP_AT || !(await loadAdmin())) return false;
+      const b = await G.roster.checkpointBody();
+      const cp = await R.signOp({ ch: G.ch, parents: b.parents, at: G.roster.atFor(b.parents, hlc()), op: b.op }, adminSigner());
+      return (await addOps([cp])).added.length > 0;
+    }
     async function openGroup() {
       const c = conf(); if (!c.gid || !c.genesis) return null;
       const id = await identity();
       const ch = "p2p:" + c.gid;
-      const roster = R.create(ch, { genesis: c.genesis }); await roster.add((await db.all("roster")).slice(0, R.LIMITS.MAX_OPS));
+      const roster = R.create(ch, { genesis: c.genesis });
+      // red team R15-01: ops stored before they were verified on arrival (unsigned junk a paired device passed on) are dropped
+      const held = (await db.all("roster")).slice(0, R.LIMITS.MAX_OPS + R.LIMITS.RESERVE); await roster.add(held);
+      const kept = new Set(roster.ops().map(o => o.id));
+      for (const op of held) if (op && typeof op.id === "string" && !kept.has(op.id)) await db.del("roster", op.id);
       const ring = TS.Keyring({ ch: meta().get("p2pRing", undefined) || undefined, onState: st => meta().set("p2pRing", st.ch || {}) });
       G = { gid: c.gid, ch, roster, ring, raws: new Map(), keys: new Map(), ps: null };
+      for (const id of await roster.prune()) await db.del("roster", id); // (R15-03)
+      if ((await roster.build()).diverged) lastErr = "roster_diverged"; // (refused by every session's checks; shown on the screen)
       await takeKeys();
       const batches = PS.memoryBatches({ onPut: e => { db.put("batches", e.node + ":" + e.seq, e); }, onDel: (n, s) => { db.del("batches", n + ":" + s); } });
       batches.load(await db.all("batches"));
@@ -156,7 +171,7 @@ const TrellisP2PApp = (() => {
         // direct sync is its only channel (with a sync provider it bridges the library elsewhere and keeps them); a file
         // provider's folder holds devices that state nothing (legacy participants): its last run freezes the watermark
         gc: () => !syncProv(), legacyAt: () => { const p = syncProv(); return p && !p.deltaClient ? Number((meta().get("sync", {}) || {}).lastSyncAt) || Date.now() : 0; },
-        onRoster: async added => { for (const rid of added) { const op = roster.ops().find(o => o.id === rid); if (op) await db.put("roster", rid, op); } await takeKeys(); setTimeout(afterRoster, 0); },
+        onRoster: async added => { for (const rid of added) { const op = roster.ops().find(o => o.id === rid); if (op) await db.put("roster", rid, op); } await pruneRoster(); await takeKeys(); setTimeout(afterRoster, 0); },
       });
       syncRegisterChannel("p2p", { cursor: () => G.ps.cursor(), markFull: keys => G.ps.markFull(keys), enabled: () => !!G, run: async () => { await G.ps.produce(); nudgeAll(); return status(); } });
       return G;
@@ -164,6 +179,7 @@ const TrellisP2PApp = (() => {
     /** After a roster change: sessions with keys that are no longer active close; the others carry the change on. */
     async function afterRoster() {
       if (!G) return; const s = await G.roster.build();
+      if (s.diverged) { lastErr = "roster_diverged"; emit(); return; } // R15 (info): a roster that does not settle is not acted on
       conns.forEach(c => { const pk = c.conn.session && c.conn.session.peer && c.conn.session.peer.kid; if (pk && !s.isActive(pk)) c.conn.close("revoked"); });
       nudgeAll(); emit();
     }
@@ -351,6 +367,7 @@ const TrellisP2PApp = (() => {
       const rot = await R.signOp({ ch: G.ch, parents: [rm.id], at: R.atAfter(hlc(), [rm.at]), op: { type: "rotate", epoch: ep, wraps } }, sg);
       await addOps([rm, rot]); const s2 = await takeKeys();
       if (s2.isActive(kid) || s2.epoch !== ep) throw ERR("revoke_failed", T("revokeFailed", "The removal did not take effect."));
+      try { await maybeCheckpoint(); } catch (e) { /* the next revoke or pairing tries again */ }
       await afterRoster(); return { epoch: ep };
     }
     /** Leave the group on this device (its data stays; nothing is sent). */

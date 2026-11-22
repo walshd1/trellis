@@ -134,7 +134,7 @@ test("RO-04 signer precedence: concurrent ops order owner > admin > others befor
   assert.strictEqual(s2.isActive(q.kid), false); assert.strictEqual(s2.isActive(r.kid), false); assert.ok(s2.applied.has(x1.id) && s2.applied.has(x2.id)); assert.strictEqual(s2.isActive(p.kid), true);
 });
 
-test("RO-05 forged and malformed ops: bad signature, wrong id, key not matching its kid, unknown signer, a second genesis; their children wait", async () => {
+test("RO-05 forged and malformed ops: bad signature, wrong id, key not matching its kid, a second genesis are refused when added; an unknown signer's ops wait in the pool (R15-01)", async () => {
   const [adm, d1, d2, mal] = POOL; const ch = "p2p:g5";
   const g = await sign(adm, { ch, at: hlc(0), op: { type: "genesis", admin: adm.kid, signPub: adm.signPub, dhPub: adm.dhPub, name: "", kind: "p2p" } });
   const a1 = await sign(adm, { ch, parents: [g.id], at: hlc(1), op: addOp(d1, "device", { nodes: ["n1"] }) });
@@ -151,11 +151,13 @@ test("RO-05 forged and malformed ops: bad signature, wrong id, key not matching 
   const g2 = await sign(mal, { ch, at: hlc(0), op: { type: "genesis", admin: mal.kid, signPub: mal.signPub, dhPub: mal.dhPub, name: "evil", kind: "p2p" } });
   const r = R.create(ch, { genesis: g.id, crypto: CRYPTO });
   const res = await r.add([g, a1, forged, child, changed, badKey, stranger, g2]);
-  assert.deepStrictEqual(res.rejected.map(x => x.code).sort(), ["bad_key"], "a kid that is not its keys' fingerprint is refused at once");
+  // red team R15-01: verified when added, never stored when they do not verify
+  assert.deepStrictEqual(res.rejected.map(x => x.code).sort(), ["bad_id", "bad_key", "bad_signature", "wrong_genesis"], "forged, changed, a kid that is not its keys' fingerprint, another genesis: refused at once");
+  assert.deepStrictEqual(res.pooled.sort(), [child.id, stranger.id].sort(), "ops by a key nobody let in wait in the pool");
+  assert.strictEqual(r.size, 2); assert.strictEqual(r.pooled, 2); assert.ok(!r.ops().some(o => o.id === stranger.id || o.id === child.id), "pooled ops are never gossiped");
+  assert.deepStrictEqual(r.heads(), [a1.id], "nor counted in heads()");
   const st = await r.build();
-  assert.strictEqual(st.ignored.get(forged.id), "bad_signature"); assert.ok(st.orphans.includes(child.id), "a child of a forged op is never placed");
-  assert.strictEqual(st.ignored.get(stranger.id), "signer", "the stranger's key is known (self-certifying), but it is not a member");
-  assert.ok(st.orphans.includes(g2.id) || st.ignored.has(g2.id)); assert.strictEqual(st.genesis, g.id); assert.strictEqual(st.member(mal.kid), null);
+  assert.ok(!st.ignored.has(forged.id) && !st.orphans.includes(child.id)); assert.strictEqual(st.genesis, g.id); assert.strictEqual(st.member(mal.kid), null);
   assert.strictEqual(st.isActive(d1.kid), true); assert.strictEqual(st.role(d1.kid), "device");
   const r2 = R.create(ch, { crypto: CRYPTO }); await r2.add([Object.assign({}, a1, { op: Object.assign({}, a1.op, { role: "admin" }) })]);
   assert.deepStrictEqual((await R.create(ch, { crypto: CRYPTO }).add([changed])).rejected.map(x => x.code), ["bad_id"]);
@@ -183,7 +185,7 @@ test("RO-06 shape: wrong channel, version, extra fields, unsorted parents, genes
   assert.throws(() => R.create("bad channel"), e => e.code === "bad_channel");
 });
 
-test("RO-07 bounds: 32 parents, 64 KB per op, depth before parsing (a 100,000-deep text neither parses nor overflows), MAX_OPS, MAX_MEMBERS, 32 nodes", async () => {
+test("RO-07 bounds: 32 parents, 64 KB per op, depth before parsing (a 300,000-deep text neither parses nor overflows), MAX_OPS, MAX_MEMBERS, 32 nodes", async () => {
   const [adm, d1, d2, d3] = POOL; const ch = "p2p:g7";
   const g = await sign(adm, { ch, at: hlc(0), op: { type: "genesis", admin: adm.kid, signPub: adm.signPub, dhPub: adm.dhPub, name: "", kind: "p2p" } });
   const parents33 = Array.from({ length: 33 }, (_, i) => i.toString(16).padStart(64, "0"));
@@ -192,7 +194,7 @@ test("RO-07 bounds: 32 parents, 64 KB per op, depth before parsing (a 100,000-de
   assert.strictEqual(p32.parents.length, 32);
   const big = JSON.stringify(Object.assign({}, g, { pad: "x".repeat(70000) }));
   assert.throws(() => R.parseOp(big), e => e.code === "too_large");
-  const deep = "[".repeat(100000) + "]".repeat(100000);
+  const deep = "[".repeat(300000) + "]".repeat(300000); // (past LIMITS.MAX_CP_BYTES, the largest text read: R15-03)
   assert.throws(() => R.parseOp(deep), e => e.code === "too_large");
   assert.throws(() => R.parseOp("[".repeat(30000) + "]".repeat(30000)), e => e.code === "too_deep", "30,000 deep (under 64 KB): refused before JSON.parse");
   assert.throws(() => R.parseOp('{"v":1,"op":' + "[".repeat(10) + "]".repeat(10) + "}"), e => e.code === "too_deep");
@@ -356,7 +358,9 @@ test(`RO-12 property: ${SEEDS} seeds × ${STEPS} steps of random concurrent ops 
     ops += W.all.length; ignored += [...want.ignored.values()].length; applied += want.applied.size;
     // with every op present, only descendants of ops signed by keys the roster never names wait (they can never be placed)
     const byId = new Map(W.all.map(o => [o.id, o])); const orph = new Set(want.orphans);
-    for (const id of want.orphans) assert.ok(byId.get(id).parents.some(p => orph.has(p) || want.ignored.get(p) === "unknown_signer"), `seed ${seed}: orphan ${id} descends from an unplaceable op`);
+    // (R15-01: an op whose signer nobody let in is never stored: its children wait for it)
+    const held = R.create(W.ch, { genesis: W.genesis.id, crypto: CRYPTO }); await held.add(W.all); const heldIds = new Set(held.ops().map(o => o.id));
+    for (const id of want.orphans) assert.ok(byId.get(id).parents.some(p => orph.has(p) || !heldIds.has(p)), `seed ${seed}: orphan ${id} descends from an unplaceable op`);
     for (let i = 0; i < 6; i++) assert.strictEqual((await R.build(W.ch, shuffle(W.all, W.r), { genesis: W.genesis.id, crypto: CRYPTO })).digest(), d, `seed ${seed}: permutation ${i}`);
     assert.strictEqual((await R.build(W.ch, W.all.slice().reverse(), { crypto: CRYPTO })).digest(), d, `seed ${seed}: reversed, genesis found unpinned`);
     // partition: random chunks into one instance, building in between (the cache must not keep a stale order)
@@ -364,8 +368,9 @@ test(`RO-12 property: ${SEEDS} seeds × ${STEPS} steps of random concurrent ops 
     for (let i = 0; i < sh.length;) { const n = 1 + Math.floor(W.r() * 7); await inc.add(sh.slice(i, i + n)); i += n; invariants(await inc.build(), W.kind); }
     assert.strictEqual((await inc.build()).digest(), d, `seed ${seed}: partitioned adds`);
     // gossip to a fixed point among the replicas: everyone ends with the same roster
-    for (const a of W.replicas) for (const b of W.replicas) await b.r.add(shuffle(a.r.ops(), W.r));
-    for (const rep of W.replicas) { assert.strictEqual(rep.r.size, W.all.length); assert.strictEqual((await rep.r.build()).digest(), d, `seed ${seed}: replica after gossip`); }
+    // (two passes: an op a replica pooled is passed on once a later add let its signer in there, R15-01)
+    for (let pass = 0; pass < 2; pass++) for (const a of W.replicas) for (const b of W.replicas) await b.r.add(shuffle(a.r.ops(), W.r));
+    for (const rep of W.replicas) { assert.strictEqual(rep.r.size, held.size); assert.strictEqual((await rep.r.build()).digest(), d, `seed ${seed}: replica after gossip`); }
   }
   assert.ok(ignored > SEEDS && applied > SEEDS * 3, `the generator makes both valid and invalid ops (applied ${applied}, ignored ${ignored} of ${ops})`);
 });
@@ -417,6 +422,7 @@ for (const [tid, o14] of [["RO-16", null], ["RO-18", { r14: true, salt: 104729 }
     for (let i = 0; i < sh.length;) { const n = 1 + Math.floor(W.r() * 5); await inc.add(sh.slice(i, i + n)); i += n; const s1 = await inc.build(); invariants(s1, W.kind); revokeInvariants(s1, byId, seed); }
     assert.strictEqual((await inc.build()).digest(), d, `seed ${seed}: partitioned adds`);
     for (const a of W.replicas) for (const b of W.replicas) await b.r.add(shuffle(a.r.ops(), W.r));
+    for (const a of W.replicas) for (const b of W.replicas) await b.r.add(shuffle(a.r.ops(), W.r)); // (a second pass: ops pooled until their signer's add came, R15-01)
     for (const rep of W.replicas) assert.strictEqual((await rep.r.build()).digest(), d, `seed ${seed}: replica after gossip`);
   }
   assert.ok(revoked > 0 && removals > SEEDS / 2 && at > 0, `the generator makes revoked (${revoked}), back-dated (${at}) ops and removals (${removals})`);
