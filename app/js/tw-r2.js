@@ -76,17 +76,26 @@ globalThis.TW2 = (() => {
     scheduleRender(); return x;
   }
   /* round 3 (bug 7): a restored task takes back the time logged while it was in the Trash. The time goes onto the record
-     as it is written back (an interceptor: the task has it as soon as restoreTask returns); the log entries go after. */
-  const claimed = new Set();
+     as it is written back (an interceptor: the task has it as soon as restoreTask returns); the log entries go only once
+     the restore is committed (red team R12-06: a later interceptor, a plug-in before-hook or roleGuard, may refuse it, and
+     the time then stays in the log). */
+  const claimed = new Map(); // task id → the log entry ids put on the record being written
   Store.intercept((op, origins) => {
     if (op.coll !== "tasks" || op.kind !== "put" || !op.rec || op.rec.deletedAt || claimed.has(op.id) || origins.some(o => o === "remote" || o === "sync" || o === "load")) return;
     const mine = timeLog().filter(x => x.taskId === op.id); if (!mine.length) return;
     let was = null; try { was = JSON.parse(Store.committed("tasks", op.id) || "null"); } catch (e) { was = null; }
     if (!was || !was.deletedAt) return; // only on the way back from the Trash
     const t = op.rec; mine.forEach(x => { L2.splitByDay(x.s, x.e, sondMin()).forEach(p => spAddSec(t, p.day, p.sec)); t.intervals = L2.addInterval(t.intervals, { s: x.s, e: x.e, k: "alongside" }); });
-    claimed.add(op.id);
-    setTimeout(() => { asTimer(() => { S.settings.twTimeLog = timeLog().filter(x => x.taskId !== op.id); saveSettings(); }); claimed.delete(op.id); }, 0);
+    claimed.set(op.id, mine.map(x => x.id));
+    setTimeout(() => { claimed.delete(op.id); }, 0); // a refused write: nothing committed, the log keeps the time
   }, Store.PRIO.INTERCEPT + 3);
+  Store.on("change", cs => {
+    for (const op of cs.ops) {
+      if (op.coll !== "tasks" || !claimed.has(op.id) || op.kind !== "put" || !op.rec || op.rec.deletedAt) continue;
+      const ids = new Set(claimed.get(op.id)); claimed.delete(op.id); const tid = op.id;
+      setTimeout(() => { asTimer(() => { S.settings.twTimeLog = timeLog().filter(x => !(x.taskId === tid && ids.has(x.id))); saveSettings(); }); }, 0);
+    }
+  }, Store.PRIO.OBSERVE);
   /* the main timer: an interval for each start / stop, and an extra timer on the same task gives way to it */
   let lastMain = null;
   Store.on("change", cs => {
