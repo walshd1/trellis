@@ -236,6 +236,7 @@ const TrellisRoster = (() => {
       /** @type {string[]} */ order: [], /** @type {Set<string>} */ applied: new Set(), /** @type {Map<string, string>} */ ignored: new Map(), /** @type {string[]} */ orphans: [],
       /** removals and demotions applied: {kid, op, all} (R13-01) */ revoke: /** @type {any[]} */ ([]),
       /** op id → the op that gave its signer the role it acted with (R14-01: the authority chain) @type {Map<string, string>} */ authBy: new Map(),
+      /** op id → the restricting entries it made [[kid, entry]] (R15: kept across rounds for revoked ops) @type {Map<string, any[]>} */ fx: new Map(),
       /** true when the revocations did not settle within LIMITS.MAX_ROUNDS (R14-03): callers refuse such a roster */ diverged: false, rounds: 0,
       /** Is op `a` an ancestor of (or equal to) op `b`? (set by linearise) @type {(a: string, b: string) => boolean} */ isAncestor: (a, b) => a === b,
       /** The epoch each rotation started at: epoch → the rotate op's id (epoch 1: the genesis). @type {Map<number, string>} */ epochOps: new Map(),
@@ -281,9 +282,17 @@ const TrellisRoster = (() => {
       was not a member there). R14-01. @param {any} st @param {string} kid @param {string} id */
   function causal(st, kid, id) {
     const m = st.members.get(kid); if (!m) return null;
-    for (let i = m.hist.length - 1; i >= 0; i--) if (st.isAncestor(m.hist[i].op, id)) return m.hist[i];
+    for (let i = m.hist.length - 1; i >= 0; i--) {
+      const e = m.hist[i]; if (!st.isAncestor(e.op, id)) continue;
+      // red team R15 (info): a removal or demotion revoked by an op the signer had not seen still holds in its causal past
+      if (e.ghost && e.by.some((/** @type {string} */ r) => st.isAncestor(r, id))) continue;
+      return e;
+    }
     return null;
   }
+  /** A role or status change that restricts its target (a removal, a demotion, the old owner of a transfer): remembered so
+      that, once revoked, it still holds in the causal past of the ops that saw it but not what revoked it (red team R15). */
+  function restrict(/** @type {any} */ st, /** @type {any} */ t, /** @type {any} */ e) { t.hist.push(e); if (!st.fx.has(e.op)) st.fx.set(e.op, []); st.fx.get(e.op).push([t.kid, e]); }
   /** A removal's cutoff for node: [seq, point | null]. */
   const cutOf = (/** @type {any} */ v) => (typeof v === "number" ? [v, null] : [v.seq, v.h ? { seq: v.seq, iv: v.iv, h: v.h } : { seq: v.seq, iv: v.iv }]);
   /** Apply one op at its place in the order → null when applied, else the reason it is ignored. */
@@ -321,8 +330,9 @@ const TrellisRoster = (() => {
         if (!t || t.status !== "active" || !causal(st, o.kid, op.id)) return "target"; // (a key it has seen: its role change is that key's authority for what descends from it)
         if (!roles.includes(o.role) || o.role === "owner") return "role";
         if (!manages(kind, sRole, t.role) || !manages(kind, sRole, o.role)) return "permission";
-        if (power(kind, o.role) < power(kind, t.role)) st.revoke.push({ kid: t.kid, op: op.id, all: false });
-        t.role = o.role; t.hist.push({ op: op.id, role: o.role, status: "active" }); return null;
+        const down = power(kind, o.role) < power(kind, t.role);
+        if (down) st.revoke.push({ kid: t.kid, op: op.id, all: false });
+        t.role = o.role; if (down) restrict(st, t, { op: op.id, role: o.role, status: "active" }); else t.hist.push({ op: op.id, role: o.role, status: "active" }); return null;
       }
       case "nodes": {
         const t = st.members.get(o.kid);
@@ -341,7 +351,7 @@ const TrellisRoster = (() => {
           // removed already: by an op this one descends from → nothing left to do; by a concurrent one → both stand (they
           // may have been placed in either order), each node keeping the lower cutoff, and this one revokes too (R14-01)
           if (!t.removedOp || st.isAncestor(t.removedOp, op.id)) return "target";
-          t.hist.push({ op: op.id, role: t.role, status: "removed" });
+          restrict(st, t, { op: op.id, role: t.role, status: "removed" });
           /** @type {Map<string, any>} */ const given = new Map(); for (const [n, v] of list) if (t.nodes.has(n)) given.set(n, v);
           for (const n of t.nodes) {
             const [seq, pt] = given.has(n) ? cutOf(given.get(n)) : [0, null]; const cur = t.cutoff.has(n) ? t.cutoff.get(n) : 0;
@@ -349,7 +359,7 @@ const TrellisRoster = (() => {
             else if (seq === cur && pt && (!t.cutoffPt.has(n) || canon(pt) < canon(t.cutoffPt.get(n)))) { t.cutoff.set(n, seq); t.cutoffPt.set(n, pt); }
           }
         } else {
-          t.status = "removed"; t.removedAt = op.at; t.removedBy = op.by; t.removedOp = op.id; t.hist.push({ op: op.id, role: t.role, status: "removed" });
+          t.status = "removed"; t.removedAt = op.at; t.removedBy = op.by; t.removedOp = op.id; restrict(st, t, { op: op.id, role: t.role, status: "removed" });
           for (const [n, s] of list) { if (!t.nodes.has(n)) continue; const [seq, pt] = cutOf(s); t.cutoff.set(n, seq); if (pt) t.cutoffPt.set(n, pt); }
         }
         if (o.kid !== op.by) st.revoke.push({ kid: t.kid, op: op.id, all: true }); // (leaving revokes nothing: its own concurrent ops are its own word)
@@ -367,7 +377,7 @@ const TrellisRoster = (() => {
         if (kind !== "space" || sRole !== "owner") return "permission";
         const t = st.members.get(o.to);
         if (!t || t.status !== "active" || o.to === op.by || !causal(st, o.to, op.id)) return "target";
-        t.role = "owner"; signer.role = "admin"; t.hist.push({ op: op.id, role: "owner", status: "active" }); signer.hist.push({ op: op.id, role: "admin", status: "active" });
+        t.role = "owner"; signer.role = "admin"; t.hist.push({ op: op.id, role: "owner", status: "active" }); restrict(st, signer, { op: op.id, role: "admin", status: "active" });
         st.revoke.push({ kid: op.by, op: op.id, all: false }); return null;
       }
     }
@@ -404,15 +414,21 @@ const TrellisRoster = (() => {
        stop when they repeat. A roster that does not settle within LIMITS.MAX_ROUNDS is refused: diverged, with every op any
        round revoked left out. */
     // the order is the first round's (signer precedence with nothing revoked): later rounds place the ops the same way
+    /* Red team R15 (info): a revoked removal or demotion leaves a ghost in its target's history, effective for the ops that
+       descend from it but not from any op that revoked it (their signer acted on a roster where it was removed or demoted),
+       so a removed key's op never becomes valid through a revocation it had not seen (which made random histories with
+       two or more admins oscillate). fx: the restricting entries each op made when last applied; by: who revoked it. */
     /** @type {Set<string>} */ let revoked = new Set(); /** @type {Set<string>[]} */ const seen = []; /** @type {string[] | null} */ let order = null;
+    /** @type {Map<string, any[]>} */ const fx = new Map(); /** @type {Map<string, string[]>} */ let by = new Map();
     for (let round = 0; round < LIMITS.MAX_ROUNDS; round++) {
-      const st = run(ch, ops, gen, revoked, isAnc, effAt, order); order = st.order;
-      const next = revocations(st, ops, revoked);
+      const st = run(ch, ops, gen, revoked, isAnc, effAt, order, fx, by); order = st.order;
+      for (const [id, list] of st.fx) fx.set(id, list);
+      const r = revocations(st, ops, revoked); const next = r.next;
       if (next.size === revoked.size && [...next].every(id => revoked.has(id))) { st.rounds = round + 1; return st; }
-      seen.push(next); revoked = next;
+      seen.push(next); revoked = next; by = r.by;
     }
     /** @type {Set<string>} */ const all = new Set(); for (const s of seen) for (const id of s) all.add(id);
-    const st = run(ch, ops, gen, all, isAnc, effAt, order); st.diverged = true; st.rounds = LIMITS.MAX_ROUNDS; return st;
+    const st = run(ch, ops, gen, all, isAnc, effAt, order, fx, by); st.diverged = true; st.rounds = LIMITS.MAX_ROUNDS; return st;
   }
   /** The ops a round's applied removals and demotions revoke (R13-01, R14-01/02), among the ops it applied or revoked. */
   function revocations(/** @type {any} */ st, /** @type {Map<string, any>} */ ops, /** @type {Set<string>} */ was) {
@@ -449,12 +465,12 @@ const TrellisRoster = (() => {
     /** @type {Map<string, string[]>} */ const cutBy = new Map();
     for (const [x, list] of hit) { const B = basis(x); if (!B.size) continue; const ys = list.filter(y => (hit.get(y) || []).some(z => B.has(z))); if (ys.length) cutBy.set(x, ys); }
     const dropped = (/** @type {string} */ x) => (cutBy.get(x) || []).some(y => !(cutBy.get(y) || []).includes(x));
-    /** @type {Set<string>} */ const next = new Set();
-    for (const [x, list] of hit) if (!dropped(x)) for (const y of list) next.add(y);
-    return next;
+    /** @type {Set<string>} */ const next = new Set(); /** @type {Map<string, string[]>} */ const by = new Map();
+    for (const [x, list] of hit) if (!dropped(x)) for (const y of list) { next.add(y); if (!by.has(y)) by.set(y, []); by.get(y).push(x); }
+    return { next, by };
   }
   /** One linearisation with a set of revoked ops (placed, never applied); `fixed`: an order to follow instead of picking. */
-  function run(/** @type {string} */ ch, /** @type {Map<string, any>} */ ops, /** @type {any} */ gen, /** @type {Set<string>} */ revoked, /** @type {(a: string, b: string) => boolean} */ isAnc, /** @type {Map<string, string>} */ effAt, /** @type {string[] | null} */ fixed) {
+  function run(/** @type {string} */ ch, /** @type {Map<string, any>} */ ops, /** @type {any} */ gen, /** @type {Set<string>} */ revoked, /** @type {(a: string, b: string) => boolean} */ isAnc, /** @type {Map<string, string>} */ effAt, /** @type {string[] | null} */ fixed, /** @type {Map<string, any[]>} */ fx, /** @type {Map<string, string[]>} */ by) {
     const genesisId = gen.id;
     const st = emptyState(ch, gen);
     st.isAncestor = (a, b) => !!a && !!b && isAnc(a, b);
@@ -479,7 +495,10 @@ const TrellisRoster = (() => {
     const place = (/** @type {any} */ b) => {
       st.order.push(b.id);
       if (st.order.length > LIMITS.MAX_OPS) st.ignored.set(b.id, "limit");
-      else if (revoked.has(b.id)) st.ignored.set(b.id, "revoked");
+      else if (revoked.has(b.id)) {
+        st.ignored.set(b.id, "revoked");
+        for (const [kid, e] of (fx && fx.get(b.id)) || []) { const t = st.members.get(kid); if (t) t.hist.push(Object.assign({}, e, { ghost: true, by: (by && by.get(b.id)) || [] })); }
+      }
       else { const why = apply(st, b); if (why) { st.ignored.set(b.id, why); st.authBy.delete(b.id); } else st.applied.add(b.id); }
     };
     if (fixed) { const inFixed = new Set(fixed); for (let i = 1; i < fixed.length; i++) place(ops.get(fixed[i])); st.orphans = [...ops.keys()].filter(id => !inFixed.has(id)).sort(); return st; }
