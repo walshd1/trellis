@@ -609,6 +609,22 @@ More providers (wave 10; written from the public API docs and tested against loc
 | `gitea` | `baseUrl` + token | `GET /api/v1/repos/issues/search?assigned=true` | closes the issue |
 | `redmine` | `baseUrl` + API key | `GET /issues.json?assigned_to_id=me` | sets the first closed status |
 
+Wave 12 added `clickup` (personal token), `trello` (API key in `user` + token) and `deck` (Nextcloud Deck: `baseUrl`, login in `user`, app password). Bugwarrior's documented trackers (Taskwarrior audit row 203; `vendor/bw-sources.js` from the app's `lib/bw-sources.js`; also **unverified against the real services**, tested against local fakes in `test/bw-sources.test.js`):
+
+| Type | Auth | Fetches | Completing the task (with `writeBack`) |
+| --- | --- | --- | --- |
+| `youtrack` | `baseUrl` + permanent token (Bearer) | `GET /api/issues?query=for: me` (`query` to change it) | `POST /api/commands` "State Fixed" (`closeCommand`; reopen "State Open" / `reopenCommand`) |
+| `bugzilla` | `baseUrl` + API key (`X-BUGZILLA-API-KEY`); login in `user` or from `GET /rest/whoami` | `GET /rest/bug?assigned_to=<login>` | `PUT /rest/bug/{id}` RESOLVED / FIXED (reopen: `reopenStatus`, default CONFIRMED) |
+| `pagure` | token (`Authorization: token …`); `baseUrl` defaults to pagure.io; user in `user` or from `POST /api/0/-/whoami` | `GET /api/0/user/<user>/issues?assignee=1&status=all` | `POST /api/0/<repo>/issue/{id}/status` Closed / Open |
+| `taiga` | auth token (Bearer); `baseUrl` defaults to api.taiga.io | user stories, tasks and issues `assigned_to` = `GET /api/v1/users/me` | `PATCH` with the project's first closed / open status and the item's version |
+| `phabricator` | `baseUrl` + Conduit API token (form field) | `maniphest.search` assigned to `user.whoami` | `maniphest.edit` status `resolved` (`closeStatus`) / `open` |
+| `todoist` | API token (Bearer) | `GET /api/v1/tasks` (mine or unassigned) and tasks completed in the last 30 days | `POST /api/v1/tasks/{id}/close` / `reopen` |
+| `kanboard` | `baseUrl`, login in `user` + personal API token (JSON-RPC, Basic) | `getMyProjects`, `getAllTasks` (open and closed) I own | `closeTask` / `openTask` |
+| `shortcut` | API token (`Shortcut-Token`) | `GET /api/v3/search/stories?query=owner:<me>` | `PUT /api/v3/stories/{id}` with the workflow's done / unstarted state |
+| `trac` | `baseUrl`, login in `user` + password (XML-RPC plug-in's JSON-RPC at `/login/rpc`, Basic) | `ticket.query` owner = login, then `ticket.get` | `ticket.update` action resolve (fixed) / reopen |
+
+On a redirect to another host the source fetcher drops `Authorization`, `X-BUGZILLA-API-KEY` and `Shortcut-Token`, and refuses to resend a request body there.
+
 ## Web Push, webhooks and plug-in downloads
 
 The server sends due reminders to subscribed devices as **Web Push** messages (VAPID + RFC 8291 encryption, Node's own crypto), so the installed web app shows them while Trellis is closed; the notification's Complete / Snooze buttons call a secret per-reminder address (`POST /push/action/<token>?a=complete|snooze`). Devices subscribe from Settings → Reminders → Notifications with Trellis closed (`GET /v1/push`, `POST|DELETE /v1/push/subscriptions`, `POST /v1/push/test`).

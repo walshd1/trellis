@@ -77,7 +77,7 @@ Evidence: a test id from run.js (✓ passed, ✗ failed) or a file:line in the f
 | 16 | Attributes | UUID per task, stable across replicas | T1 | **Present** | ids.js (16-char random ids, never rewritten) | Not RFC-4122 UUIDs, but stable unique ids everywhere (API, sync, filter id:). |
 | 17 | Attributes | short working-set ids (1, 2, 3) used in commands; renumbered by gc | T1 | **Partial** | core.js:425 copy.num / p.nextNum; plane identifiers (KIT-12) | Sequence numbers exist only for tasks in a project (identifier per project); never renumbered, no ids for loose tasks. |
 | 18 | Attributes | status values pending / completed / deleted / waiting / recurring | T1 | **Present** | CONTRACT status + deletedAt | GTD statuses are richer; deleted = Trash. |
-| 19 | Attributes | Arbitrary unknown attributes kept on import/modify (orphan UDAs) | T5 | **Missing** | redteam-client.js cleanData; W9D.modelFields (plug-in API rejects unknown fields) | Unknown fields are not kept (see import rows). |
+| 19 | Attributes | Arbitrary unknown attributes kept on import/modify (orphan UDAs) | T5 | **Missing** | redteam-client.js cleanData; W9D.modelFields (plug-in API rejects unknown fields) | Unknown fields are not kept (see import rows). **Round 4: Present** — plug-ins keep their own attributes in `task.uda` (lib/uda.js; js/wave9-data.js (plug-in `uda`); lib/crdt-fields.js FIELDS.tasks.uda; UDA-01…03, TW4S-01). |
 | 20 | UDAs | Define a UDA of type string | T5 | **Present** | appflowy-db.js PROP_TYPES text | Per-project properties (and a property library: js/objects.js). |
 | 21 | UDAs | UDA of type numeric | T5 | **Present** | appflowy-db.js number (formats) |  |
 | 22 | UDAs | UDA of type date | T5 | **Present** | appflowy-db.js date / daterange |  |
@@ -252,7 +252,7 @@ Evidence: a test id from run.js (✓ passed, ✗ failed) or a file:line in the f
 | 191 | taskwarrior-tui | Calendar view | TUI | **Present** | ui-calendar.js:352 |  |
 | 192 | taskwarrior-tui | Task details pane beside the list | TUI | **Present** | drawer |  |
 | 193 | taskwarrior-tui | Help overlay (?) | TUI | **Present** | main.js:193 helpModal |  |
-| 194 | taskwarrior-tui | User shortcuts that run custom scripts (1–9) | TUI | **Partial** | plug-in trellis.command adds buttons; wave5-ui.js:245 command list | Plug-in commands appear in the palette; no key binding to an external script. |
+| 194 | taskwarrior-tui | User shortcuts that run custom scripts (1–9) | TUI | **Partial** | plug-in trellis.command adds buttons; wave5-ui.js:245 command list | Plug-in commands appear in the palette; no key binding to an external script. **Round 4: Present** — user shortcuts 1–9 (js/tw-shortcuts.js; js/tw-r2.js (key actions usc.1–9); TW4S-02). |
 | 195 | taskwarrior-tui | Vim-style bindings | TUI | **Present** | keys.js keyPreset vim / emacs |  |
 | 196 | Timewarrior | start/stop on a task opens/closes a time interval (on-modify hook) | TW | **Present** | TT-start-stop ✓ | Built in, no hook needed. |
 | 197 | Timewarrior | Task tags / project carried into the time record | TW | **Present** | worklog grouped by project (ui-sp.js:799) |  |
@@ -261,7 +261,7 @@ Evidence: a test id from run.js (✓ passed, ✗ failed) or a file:line in the f
 | 200 | Timewarrior | Intervals with exact start and end times | TW | **Partial** | CONTRACT task.tsd (seconds per day) |  |
 | 201 | Timewarrior | Tracking without a task | TW | **Missing** | spStart needs a task id |  |
 | 202 | Bugwarrior | Pull issues assigned to me from trackers into tasks | BW | **Present** | server/README.md:552 task sources; wave10-int.js:15 | GitHub, GitLab, Jira, OpenProject, Azure DevOps, Linear, Gitea, Redmine, MS 365/Planner, Trello. |
-| 203 | Bugwarrior | Breadth of services (~25: Bugzilla, YouTrack, Phabricator, Pagure, Taiga, Trac, Todoist, ClickUp…) | BW | **Partial** | same | About ten services. |
+| 203 | Bugwarrior | Breadth of services (~25: Bugzilla, YouTrack, Phabricator, Pagure, Taiga, Trac, Todoist, ClickUp…) | BW | **Partial** | same | About ten services. **Round 4: Present** — 23 services (lib/bw-sources.js; js/wave12-ui.js (load on first use); server BWS-01…02, TW4S-03…04). |
 | 204 | Bugwarrior | Closed upstream → completed locally; extra fields stored (URL, number) | BW | **Present** | sources sync counts completed/reopened (server/README.md) | Write-back optional. |
 | 205 | Bugwarrior | Scheduled pulls (cron) | BW | **Present** | sourcesAuto minutes (server integrations) |  |
 
@@ -390,7 +390,7 @@ fix. Statuses below are the builders' claims; the next audit decides. Test ids: 
 | 8 | until: task expires | Missing | Present | Drawer "Expires" date (`task.expires`); the hourly sweep moves an expired open task to the Trash, or archives it (Settings → Data → Taskwarrior), with Undo; on a repeating task it ends the series. TWS-07 |
 | 13 | Blocked tasks drop out of ready lists | Missing | Present | TWA-05, TWS-03 |
 | 17 | Short working-set ids | Partial | Present | Settings → Data → Taskwarrior → Short task numbers: every list numbers its rows 1, 2, 3… when it opens; Quick Open `#12` opens, `12-15` selects for bulk actions; filters take `#12`, `12-15`, `#3,#7`. TWA-17, TWS-06 |
-| 19 | Unknown attributes kept | Missing | Partial | Import keeps every Taskwarrior record (unknown keys included) in `ext.raw` and the export writes them back (TWA-15, TWS-05); the plug-in API still rejects unknown fields. |
+| 19 | Unknown attributes kept | Missing | Partial | Import keeps every Taskwarrior record (unknown keys included) in `ext.raw` and the export writes them back (TWA-15, TWS-05); the plug-in API still rejected unknown fields. Round 4: Present, see "Remaining partial rows". |
 | 32 | Bare words search annotations | Partial | Present | Word and phrase searches read comment text (all dialects and the wave-11 language). TWA-13, TWS-09; probe ANN-search |
 | 42 | Modifiers on any attribute | Partial | Present | `attr.mod:value` for description, notes, project, tags, priority, status, uuid and the dates due, scheduled, wait, until, entry, modified, end, review; modifiers before/under/below, after/over/above, by, is/equals, not/isnt, has/contains, hasnt, startswith/left, endswith/right, word, noword, none, any. TWA-10, TWA-11 |
 | 49 | ID and ID ranges as filters | Partial | Present | Short-id ranges and lists (`1-5`, `#1-5,#8`) beside `id:`. TWA-17, TWS-06 |
@@ -510,7 +510,7 @@ Evidence: a test id from run2.js / run2-extra.js / server-probe.js (✓ passed, 
 | 16 | Attributes | UUID per task, stable across replicas | T1 | Present | **Present** | ids.js (16-char random ids, never rewritten) | Not RFC-4122 UUIDs, but stable unique ids everywhere (API, sync, filter id:). |
 | 17 | Attributes | short working-set ids (1, 2, 3) used in commands; renumbered by gc | T1 | Partial | **Present** ↑ | S2-shown ✓, S2-after-sort ✓ (numbers stay with their tasks after a re-sort, as Taskwarrior ids do), S2-renumber ✓ | Opt-in (Settings → Data → Taskwarrior). Numbers are per list and session. |
 | 18 | Attributes | status values pending / completed / deleted / waiting / recurring | T1 | Present | **Present** | CONTRACT status + deletedAt | GTD statuses are richer; deleted = Trash. |
-| 19 | Attributes | Arbitrary unknown attributes kept on import/modify (orphan UDAs) | T5 | Missing | **Partial** ↑ | I2-roundtrip ✓ (ext.raw keeps every key; export writes them back) | Kept on Taskwarrior import/export only; the plug-in API still rejects unknown fields. A UDA named constructor / toString crashes the importer (bug 6). |
+| 19 | Attributes | Arbitrary unknown attributes kept on import/modify (orphan UDAs) | T5 | Missing | **Present** ↑ (round 4) | I2-roundtrip ✓ (ext.raw keeps every key; export writes them back); lib/uda.js; js/wave9-data.js (plug-in `uda`); lib/crdt-fields.js FIELDS.tasks.uda; UDA-01…03, TW4S-01 | Taskwarrior import/export keep unknown keys in ext.raw; plug-ins store their own attributes in `task.uda` (own namespace, JSON only, size and key limits, no prototype keys), kept by sync (merged per attribute), backups and the server. Bug 6 (UDA named constructor / toString) was fixed in round 2 (R11U-01, I2-proto-keys ✓). |
 | 20 | UDAs | Define a UDA of type string | T5 | Present | **Present** | appflowy-db.js PROP_TYPES text | Per-project properties (and a property library: js/objects.js). |
 | 21 | UDAs | UDA of type numeric | T5 | Present | **Present** | appflowy-db.js number (formats) |  |
 | 22 | UDAs | UDA of type date | T5 | Present | **Present** | appflowy-db.js date / daterange |  |
@@ -685,7 +685,7 @@ Evidence: a test id from run2.js / run2-extra.js / server-probe.js (✓ passed, 
 | 191 | taskwarrior-tui | Calendar view | TUI | Present | **Present** | ui-calendar.js:352 |  |
 | 192 | taskwarrior-tui | Task details pane beside the list | TUI | Present | **Present** | drawer |  |
 | 193 | taskwarrior-tui | Help overlay (?) | TUI | Present | **Present** | main.js:193 helpModal |  |
-| 194 | taskwarrior-tui | User shortcuts that run custom scripts (1–9) | TUI | Partial | **Partial** | plug-in trellis.command adds buttons; wave5-ui.js:245 command list | Plug-in commands appear in the palette; no key binding to an external script. |
+| 194 | taskwarrior-tui | User shortcuts that run custom scripts (1–9) | TUI | Partial | **Present** ↑ (round 4) | js/tw-shortcuts.js; js/tw-r2.js (key actions usc.1–9); TW4S-02 | Settings → Keyboard → User shortcuts: Alt+1…9 (or any recorded key, with the keyboard system's conflict check) run a key action, a plug-in command, a palette command or a script (quick-add changes on the selected tasks, then a command) on the selected task. |
 | 195 | taskwarrior-tui | Vim-style bindings | TUI | Present | **Present** | keys.js keyPreset vim / emacs |  |
 | 196 | Timewarrior | start/stop on a task opens/closes a time interval (on-modify hook) | TW | Present | **Present** | TT-start-stop ✓ | Built in, no hook needed. |
 | 197 | Timewarrior | Task tags / project carried into the time record | TW | Present | **Present** | worklog grouped by project (ui-sp.js:799) |  |
@@ -694,7 +694,7 @@ Evidence: a test id from run2.js / run2-extra.js / server-probe.js (✓ passed, 
 | 200 | Timewarrior | Intervals with exact start and end times | TW | Partial | **Partial** | CONTRACT task.tsd (seconds per day) |  |
 | 201 | Timewarrior | Tracking without a task | TW | Missing | **Missing** | spStart needs a task id |  |
 | 202 | Bugwarrior | Pull issues assigned to me from trackers into tasks | BW | Present | **Present** | server/README.md:552 task sources; wave10-int.js:15 | GitHub, GitLab, Jira, OpenProject, Azure DevOps, Linear, Gitea, Redmine, MS 365/Planner, Trello. |
-| 203 | Bugwarrior | Breadth of services (~25: Bugzilla, YouTrack, Phabricator, Pagure, Taiga, Trac, Todoist, ClickUp…) | BW | Partial | **Partial** | same | About ten services. |
+| 203 | Bugwarrior | Breadth of services (~25: Bugzilla, YouTrack, Phabricator, Pagure, Taiga, Trac, Todoist, ClickUp…) | BW | Partial | **Present** ↑ (round 4) | lib/bw-sources.js; js/wave12-ui.js (load on first use); server BWS-01…02, TW4S-03…04 | 23 services: the 14 before plus YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut and Trac (Bugwarrior documents ~25). |
 | 204 | Bugwarrior | Closed upstream → completed locally; extra fields stored (URL, number) | BW | Present | **Present** | sources sync counts completed/reopened (server/README.md) | Write-back optional. |
 | 205 | Bugwarrior | Scheduled pulls (cron) | BW | Present | **Present** | sourcesAuto minutes (server integrations) |  |
 
@@ -1215,3 +1215,24 @@ Tests changed because the old behaviour was a bug the audit names: TW2-01 (bug 1
 hook refuses the write instead of letting it through).
 If the next audit confirms rows 47 and 106: Present 198, Partial 3 (rows 19, 194, 203) → 198 ÷ 203 = 97.5%, 98.3% including
 partial. The scorecard shows the audited round-3 figures (96.6% / 97.8%) until then.
+
+## Remaining partial rows (round 4)
+
+Built on top of the round-3 fixes (commit `8de3627`) to close rows 19, 194 and 203. Clean-room from taskrc(5) (UDAs),
+taskwarrior-tui's documented shortcut keys and each tracker's public API documentation; no Taskwarrior, taskwarrior-tui
+or Bugwarrior code was read. Contract: app/CONTRACT.md "Plug-in attributes, user shortcuts and more issue trackers".
+Tests: `app/test/uda.test.js` (UDA-01…03, Node), `app/test/taskwarrior-r4.smoke.js` (TW4S-01…04, browser),
+`server/test/bw-sources.test.js` (BWS-01…02, `node --test`, local fake servers only).
+
+| # | Feature | Round 3 | Now | How | Tests |
+|---|---|---|---|---|---|
+| 19 | Unknown attributes kept (orphan UDAs) | Partial | Present | Taskwarrior import / export already kept unknown keys (`ext.raw`). Plug-ins now keep their own attributes: `tasks.add` / `update` / `addMany` / `updateMany` take `uda: {name: value \| null}` and store it as `task.uda["<plug-in>.<name>"]` (the plug-in's namespace; another plug-in's attributes can't be written). Names: a letter then letters, digits, `_`, `-` (≤ 40), never `__proto__` / `constructor` / `prototype`, which are refused anywhere inside a value too; values JSON only (no Date, Map, NaN …), ≤ 6 deep, ≤ 200 keys or items per level, ≤ 4 KB each, ≤ 50 attributes and 16 KB per plug-in, ≤ 64 KB per task. Reads return `uda: {plug-in: {name: value}}` (objects without a prototype). Sync merges the field per attribute (`lib/crdt-fields.js` map kind), so two plug-ins or two devices writing different attributes both keep them; old clients carry it as one value. Backups, the sync server and the red-team record cleaning (`TrellisSafe.cleanData` at the Store seam) keep working on it. lib/uda.js loads on the first call that sends `uda`. Bug 6 (a UDA named `constructor` / `toString` crashing the importer) was fixed in round 2 and still holds (R11U-01). | UDA-01…03, TW4S-01, R11U-01 |
+| 194 | User shortcuts that run custom scripts (1–9) | Partial | Present | Settings → Keyboard → User shortcuts (`js/tw-shortcuts.js`, loaded on first use). Nine slots; slot n is the key action `usc.<n>` of the existing keyboard system, so its key lives in `settings.keyMap`, shows in Customise shortcuts with the usual "Same key as …" warning, and is recorded the same way. A new slot takes Alt+n when no other action uses it (the keyboard system's conflict check), else it gets no key and says so. A slot runs a key action (complete, star, My Day, delete …), a plug-in command (`trellis.command`; it gets the selected task when it asked for the task menu), a command-palette entry (entries for the open task, like "Set status: …", open the selected task first) or a script. A script is quick-add text applied to the selected tasks (the user's quick-add syntax: tags, contexts, project, priority, dates, status words; `-#tag` / `-@context` remove one; several tasks go through the bulk gate) and then an optional command or another script (≤ 5 deep). Nothing runs outside the plug-in sandbox. `settings.userShortcuts` syncs. | TW4S-02 |
+| 203 | Breadth of services | Partial | Present | 23 services (Bugwarrior documents ~25): GitHub, GitLab, Microsoft To Do, Outlook flagged mail, Planner, Gitea, Redmine, Jira, OpenProject, Azure DevOps, Linear, ClickUp, Trello, Nextcloud Deck, and now YouTrack, Bugzilla, Pagure, Taiga, Phabricator (Conduit), Todoist, Kanboard (JSON-RPC), Shortcut and Trac (JSON-RPC). Same contract as the others (`lib/bw-sources.js` on GX.SOURCES): assigned items become tasks with a link back, priority, labels and due date; closed upstream completes the task; with "Completing the task closes it there" each closes / reopens the item with the service's own call. Requests go through GX.http and the caller's fetch: the apps' fetch path, or on a web page the sync server's SSRF-safe runner (private addresses only with `TRELLIS_SYNC_SOURCE_ALLOW_HOSTS`). The safe fetcher now also strips `X-BUGZILLA-API-KEY` and `Shortcut-Token` on a redirect to another host and refuses to carry a request body there (Conduit's token is a form field). Tokens are stored like the other sources (this device, sent to the user's sync server once, never returned). The provider modules load on first use: `js/wave12-sources.js` (ClickUp, Trello, Deck) left the start-up scripts too. | BWS-01…02, TW4S-03…04, W12U-11 (updated) |
+
+Start-up weight (index.html + the scripts it loads, `app/test/perf-app.js` startupWeight): 5,999.74 KB before, 5,996.84 KB
+after (the new strings and the small loaders are paid back by moving `js/wave12-sources.js`, 10.6 KB, out of the start-up
+scripts).
+
+If the next audit confirms these three rows and rows 47 and 106: Present 201, Partial 0 → 201 ÷ 203 = 99.0% (99.0%
+including partial). The scorecard keeps the audited round-3 figures until then.

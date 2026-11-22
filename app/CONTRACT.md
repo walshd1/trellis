@@ -2481,6 +2481,58 @@ test/taskwarrior-r3.test.js (TW3-xx), test/taskwarrior-r3.smoke.js (TW3S-xx), se
   request may change at most 500 tasks while a hook is set (413, with that advice); task-source pulls commit in writes of
   at most 400 task changes, each checked (server/src/integrations.js SOURCE_CHUNK).
 
+## Plug-in attributes, user shortcuts and more issue trackers (lib/uda.js TrellisUda, js/tw-shortcuts.js TW4U, lib/bw-sources.js TrellisBwSources; prefix tw4)
+
+The last three partial Taskwarrior rows (docs/benchmarks/FULL-TASKWARRIOR.md, "Remaining partial rows"). Tests:
+test/uda.test.js (UDA-xx), test/taskwarrior-r4.smoke.js (TW4S-xx), server/test/bw-sources.test.js (BWS-xx).
+
+- **Plug-in attributes (row 19).** New task field `uda`: a flat map `{"<ns>.<name>": value}`.
+  - *Plug-in API* (js/wave9-data.js): `tasks.add`, `tasks.update`, `tasks.addMany`, `tasks.updateMany` accept
+    `uda: {name: value | null}` in the fields. It is written into the calling plug-in's namespace only (`ns` = its running
+    id with every character outside `[A-Za-z0-9_-]` turned into `_`, at most 40; a prototype key gets a `p` prefix); `null`
+    removes the attribute; other namespaces are kept untouched. Every task the API returns carries
+    `uda: {ns: {name: value}} | null` (all namespaces, objects without a prototype). Any other unknown field is still an
+    error ("unsupported field"), as before.
+  - *Rules* (lib/uda.js `apply`, all-or-nothing, every problem named): names `^[A-Za-z][A-Za-z0-9_-]{0,39}$` and never
+    `__proto__` / `constructor` / `prototype`; values are JSON (string, finite number, boolean, null, plain arrays without
+    holes and plain objects), no prototype key anywhere inside, ≤ 6 levels, ≤ 200 keys / items per object / array,
+    ≤ 4,096 bytes of JSON each; ≤ 50 attributes and ≤ 16,384 bytes per namespace; ≤ 65,536 bytes for the whole map.
+    `TrellisUda.LIMITS` has these numbers. Stored keys that break the rules (from sync or a backup) are skipped when read.
+  - *Merge*: `lib/crdt-fields.js` FIELDS.tasks.uda = "map" (per attribute, like `cf`): concurrent writes of different
+    attributes both survive; a removal removes the version it saw. A device without the stamper merges the field as one
+    value. The sync server (vendored merge), backups (JSON / ZIP), REST reads and the Store seam's
+    `TrellisSafe.cleanData` (script URLs and bad colours inside values are dropped, as everywhere) keep it.
+  - lib/uda.js is loaded on the first plug-in call that sends `uda`; nothing at start-up.
+- **User shortcuts (row 194).** `S.settings.userShortcuts = {slots: [{n: 1–9, name, target}], scripts: [{id, name,
+  modify, run}]}` (synced: lib/sync-merge.js SYNC_KEYS "userShortcuts").
+  - Slot n is the key action `"usc.<n>"` (`UX.addKeyActions`); its key is `settings.keyMap["usc.<n>"]` (synced). Adding a
+    slot sets Alt+n only when `UX.conflicts()` reports no other action with it; otherwise the slot has no key until one is
+    recorded (`ux-rebind`, the same recorder as Customise shortcuts).
+  - `target`: `"key:<action id>"` (`UX.runAction(id)`), `"plg:<plug-in id>|<command id>"` (`W7D.runCommand`, with the
+    selected task when the command has `context: "task"`), `"cmd:<palette label>"` (`Plane.palAll()`; when no entry has
+    the label and a task is selected but not open, the task is opened first so its "Set status: …" entries exist) or
+    `"script:<id>"`. A missing target toasts "“…” isn't available on this device." and does nothing.
+  - A script applies `modify` (quick-add text through `parseQuick` / `fieldsFromParsed`, tags and contexts added;
+    `-#tag` / `-@context` remove one; status `done` completes) to the selected tasks (`S.sel`, else the keyboard cursor or
+    the open task; more than one goes through `TW2.confirmBulk`), then runs `run` (a target; scripts nest ≤ 5).
+  - New UX helpers (js/ui-extra.js): `UX.actions(skipRegex?)` → `[[id, label]]`, `UX.runAction(id)` → the action's
+    result, or `null` when there is no such action. `Plane.palAll()` (js/ui-plane.js) lists the palette entries.
+  - js/tw-shortcuts.js loads on first use (a bound key, or Settings → Keyboard); js/tw-r2.js registers the bound slots'
+    key actions at start-up.
+- **Issue trackers (row 203).** `TrellisBwSources.installSources(GX)` adds `youtrack`, `bugzilla`, `pagure`, `taiga`,
+  `phabricator`, `todoist`, `kanboard`, `shortcut`, `trac` to GX.SOURCES (same contract: `fetch(p, o)` → items,
+  `close` / `reopen(p, item, o)`; `p` = the saved source {baseUrl, token, user, …}). Optional per-source settings:
+  YouTrack `query` (default `for: me`), `closeCommand` / `reopenCommand` (default `State Fixed` / `State Open`); Bugzilla
+  `reopenStatus` (default `CONFIRMED`); Phabricator `closeStatus` (default `resolved`). The account field (`user`) is the
+  login for Bugzilla (else `GET /rest/whoami`), Pagure (else `POST /api/0/-/whoami`), Kanboard and Trac.
+  - In the page, js/wave12-ui.js registers a stand-in per type (`{stub: true, bw: true, label, system, webName, needs*}`)
+    whose fetch / close / reopen load js/wave12-sources.js and lib/bw-sources.js (`W12U.loadSources()`) and hand over;
+    `js/wave12-sources.js` is no longer a start-up script. A web page runs every type with a `webName` on the sync server
+    (js/wave10-int.js `serverRunner`). Labels: `w12u.srcBw` "{name}: assigned to me".
+  - Server: vendor/bw-sources.js (server/scripts/vendor.js), types listed in `GET /v1/integrations` `sourceTypes`.
+    src/safe-fetch.js on a redirect to another origin also drops `X-BUGZILLA-API-KEY` and `Shortcut-Token`, and refuses
+    to follow when the request has a body (a 307 / 308 would resend it; Conduit's `api.token` is a form field).
+
 ## Red team round 12 (js/io-extra.js imports, js/tw-undo.js TWJ, js/org-extra.js OrgWs.hold, js/main.js, js/mindwtr-gaps.js)
 
 Tests: test/r12.smoke.js (R12F-xx, R12S-01), server/test/redteam-r12.test.js (R12H-xx).

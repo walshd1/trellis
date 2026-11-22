@@ -466,3 +466,30 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 - The hook fails closed: a 2xx answer that is not a JSON object, and a `reject` that is present but empty or false,
   refuse the write (409). The 500-change bound holds per HTTP request: every call of an MCP JSON-RPC batch counts
   together (`service.withHookBudget`).
+
+### Taskwarrior round 4: plug-in attributes, user shortcuts, more issue trackers
+- **Plug-in attributes** (`task.uda`, lib/uda.js): a plug-in writes only its own namespace (derived from its running id, not
+  chosen by the plug-in), so it can't overwrite another plug-in's attributes. Names and every key inside a value are checked
+  against `__proto__` / `constructor` / `prototype`; values must be plain JSON (structured-clone types such as Date or Map,
+  non-finite numbers, holes and symbol keys are refused); depth, key count and sizes are capped (4 KB a value, 16 KB a
+  plug-in, 64 KB a task), so a plug-in can't bloat a record or the sync snapshot. Reads build objects without a prototype
+  and skip stored keys that break the rules (data from sync, a backup or an old client is untrusted). The values pass the
+  Store seam's `TrellisSafe.cleanData` like any record field (script URLs and bad colours dropped). The plug-in API keeps
+  refusing every other unknown field. Residual: attribute values are opaque data that Trellis never renders as HTML; a
+  plug-in that renders another plug-in's values in its own frame must escape them itself.
+- **User shortcuts** (js/tw-shortcuts.js) run only what Trellis already offers: a key action, a palette entry, a plug-in
+  command (inside its sandbox, through the usual postMessage API) or a script made of quick-add text and one of those
+  targets. There is no code field and nothing is evaluated. Shortcuts and their keys sync with the settings, so a shortcut
+  made on one device can run on another; a plug-in command target only runs where that plug-in is installed and allowed
+  (otherwise "isn't available on this device"). Scripts that change several tasks go through the bulk confirmation gate.
+- **Issue trackers** (lib/bw-sources.js: YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut,
+  Trac): tokens are stored exactly like the other task sources — on the device in `TrellisStorage.meta` `gxSources`, and,
+  when a web page hands a source to the user's sync server, sent there once and kept in `DATA_DIR/<ns>/integrations.json`
+  (mode 0600), never returned by `GET /v1/integrations` (BWS-01 checks every token). Every request goes through the
+  caller's fetch: the apps' own fetch, or the server's `safe-fetch.js` (resolved and pinned address, private ranges refused
+  unless `TRELLIS_SYNC_SOURCE_ALLOW_HOSTS`, size and time caps). Credentials never follow a redirect to another origin:
+  `Authorization`, `X-BUGZILLA-API-KEY` and `Shortcut-Token` are dropped, and a request with a body (Phabricator's
+  `api.token` is a form field; JSON-RPC bodies carry no secret but are refused alike) is not followed there at all
+  (BWS-02). Kanboard and Trac use HTTP Basic with the login and token / password, so their addresses should be https; like
+  the other self-hosted sources, an http address is accepted for LAN servers the operator allows. The provider modules load
+  on first use; nothing about them runs at start-up.
