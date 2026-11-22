@@ -59,8 +59,8 @@ const TrellisP2PSignal = (() => {
       try { r = await RV.open(blob, { keys: k.rooms.map(o => ({ raw: k.raw, gid: k.gid, epoch: k.ep, slot: o.slot })), member: kid => (k.s.isActive(kid) && k.s.member(kid).role === "device" ? k.s.member(kid) : null), me: k.me, now: Date.now(), seen }); }
       catch (e) { if (e && e.code !== "self" && e.code !== "not_mine") refuse((e && e.code) || "error"); return; }
       st.got++; const m = r.msg, from = m.from;
-      if (x.peers().has(from)) return; // connected already
       if (m.k === "hello") {
+        if (x.peers().has(from)) return; // connected already (an offer is answered even then: the other side saw that session end)
         if (mine(k.me, from)) return offer(from);
         if (Date.now() - (replied.get(from) || 0) > REPLY_MS) { replied.set(from, Date.now()); await send({ k: "hello", to: "*" }, false); await send({ k: "hello", to: from }, true); }
         return;
