@@ -125,7 +125,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
     return send(res, 200, { genesis: f.genesis, ops: f.ops, epoch: st ? st.epoch : 1, heads: st ? headsOf(f.ops, st) : [] }, { "Cache-Control": "no-store" });
   }
   /** The heads among the operations the roster applied (red team R15-01: an ignored op never becomes a parent). */
-  const headsOf = (ops, st) => { const ap = ops.filter(o => st.applied.has(o.id)); const named = new Set(); for (const op of ap) for (const p of op.parents || []) named.add(p); return ap.map(o => o.id).filter(id => !named.has(id)).sort(); };
+  const headsOf = (ops, st) => { const ap = ops.filter(o => st.applied.has(o.id) && !(st.rootN && o.id === st.genesis)); const named = new Set(); for (const op of ap) for (const p of op.parents || []) named.add(p); return ap.map(o => o.id).filter(id => !named.has(id)).sort(); };
 
   /** POST /v1/spaces/:id/roster (viewer+; the roster's own rules decide what each signer may do): {ops: [...]}. */
   async function postRoster(req, res, auth, readJson, send) {

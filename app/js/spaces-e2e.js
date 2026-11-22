@@ -386,7 +386,7 @@ const TrellisSpacesE2E = (() => {
       if (lastRm > lastRot || unwrapped) { try { await rotate(); done.push({ rotate: roster.epoch }); } catch (e) { done.push({ fail: "rotate", code: e && e.code }); } }
       // R15-03: the owner compacts the roster once it holds half of what it may (or a signer neared its limit)
       if (role === "owner" && env.rosterOps && (env.rosterOps.size >= CP_AT || [...roster.members.keys()].some(k => env.rosterOps.countOf(k) >= R.LIMITS.MAX_PER_MEMBER - 8 && roster.role(k) !== "owner" && roster.role(k) !== "admin"))) {
-        try { await checkpoint(); done.push({ checkpoint: roster.rootN }); } catch (e) { done.push({ fail: "checkpoint", code: e && e.code }); }
+        try { await checkpoint(); done.push({ checkpoint: roster.rootN }); } catch (e) { done.push({ fail: "checkpoint", code: e && (e.code || (e.body && e.body.code)) }); }
       }
       return done;
     }

@@ -467,10 +467,15 @@ const TrellisRoster = (() => {
     /** @type {Map<string, string[]>} */ const kids = new Map(); for (const [id, op] of ops) for (const p of op.parents) { if (!kids.has(p)) kids.set(p, []); kids.get(p).push(id); }
     /** @type {Map<string, string>} */ const bad = new Map();
     for (const cp of cps) {
-      // its causal past (as held) and whether it is whole down to the genesis
-      /** @type {Set<string>} */ const anc = new Set(); let whole = true; const q = [...cp.parents];
-      while (q.length) { const id = /** @type {string} */ (q.pop()); if (anc.has(id)) continue; const op = ops.get(id); if (!op) { whole = false; continue; } anc.add(id); for (const p of op.parents) q.push(p); }
-      whole = whole && anc.has(gen.id);
+      // its causal past (as held) and whether it is whole down to the genesis or to an earlier checkpoint (whose own past
+      // may have been dropped: the walk stops there, and the computation below starts from it)
+      /** @type {Set<string>} */ const anc = new Set(); let whole = true, base = false; const q = [...cp.parents];
+      while (q.length) {
+        const id = /** @type {string} */ (q.pop()); if (anc.has(id)) continue; const op = ops.get(id); if (!op) { whole = false; continue; } anc.add(id);
+        if (op.op.type === "checkpoint" && op.op.n < cp.op.n) { base = true; continue; }
+        for (const p of op.parents) q.push(p);
+      }
+      whole = whole && (anc.has(gen.id) || base);
       const chainEnd = ctx && ctx.cpOwner ? ctx.cpOwner.get(cp.id) : null;
       const g = gen.op; const s = cp.op.state; const kind = g.kind;
       const signerOk = kind === "p2p" ? cp.by === g.admin && s.owner === g.admin && cp.op.owners.length === 0 : s.owner === cp.by && chainEnd === cp.by;
@@ -478,7 +483,7 @@ const TrellisRoster = (() => {
       let why = !signerOk || !self || self[4] !== "active" || self[3] !== (kind === "p2p" ? "admin" : "owner") ? "checkpoint_signer" : null;
       /** @type {any} */ let pre = null;
       if (!why && whole) {
-        /** @type {Map<string, any>} */ const sub = new Map(); for (const id of anc) sub.set(id, ops.get(id));
+        /** @type {Map<string, any>} */ const sub = new Map([[gen.id, gen]]); for (const id of anc) sub.set(id, ops.get(id));
         pre = linearise(ch, sub, genesisId, ctx);
         if (pre.diverged || pre.orphans.length) why = "checkpoint_past";
         else if (cp.op.prev !== pre.root || cp.op.n !== pre.rootN + 1) why = "checkpoint_prev";
@@ -792,7 +797,7 @@ const TrellisRoster = (() => {
           max: the owner's and admins' first, then the oldest, so signing folds the rest in step by step. */
       heads(max = LIMITS.MAX_PARENTS) {
         const st = cache || last; const orph = new Set(st ? st.orphans : []);
-        const cand = [...ops.keys()].filter(id => !st || st.applied.has(id) || !(st.ignored.has(id) || orph.has(id)));
+        const cand = [...ops.keys()].filter(id => (!st || !(st.rootN && id === st.genesis)) && (!st || st.applied.has(id) || !(st.ignored.has(id) || orph.has(id)))); // (from a checkpoint the genesis is in every op's past)
         const named = new Set(); for (const id of cand) for (const p of ops.get(id).parents) named.add(p);
         const rank = (/** @type {string} */ id) => { const m = st && st.members.get(ops.get(id).by); return m && m.status === "active" && (m.role === "owner" || m.role === "admin") ? 0 : 1; };
         const hs = cand.filter(id => !named.has(id)).sort((a, b) => rank(a) - rank(b) || (ops.get(a).at < ops.get(b).at ? -1 : ops.get(a).at > ops.get(b).at ? 1 : a < b ? -1 : 1));
@@ -813,8 +818,9 @@ const TrellisRoster = (() => {
           the genesis to the owner (the root checkpoint's chain, then the transfers applied since). → {parents, op} */
       async checkpointBody() {
         await r.build(); const parents = r.heads(LIMITS.MAX_CP_PARENTS); const g = genesisOp(); if (!g) throw err("no_genesis", "The roster has no genesis.");
-        /** @type {Map<string, any>} */ const sub = new Map(); const q = parents.slice();
-        while (q.length) { const id = /** @type {string} */ (q.pop()); const op = ops.get(id); if (!op || sub.has(id)) continue; sub.set(id, op); for (const p of op.parents) q.push(p); }
+        // (the walk stops at an earlier checkpoint, as verifiers' does: its own past may have been dropped)
+        /** @type {Map<string, any>} */ const sub = new Map([[g.id, g]]); const q = parents.slice();
+        while (q.length) { const id = /** @type {string} */ (q.pop()); const op = ops.get(id); if (!op || sub.has(id)) continue; sub.set(id, op); if (op.op.type !== "checkpoint") for (const p of op.parents) q.push(p); }
         const pre = linearise(ch, sub, g.id, { cpOwner });
         if (pre.diverged) throw err("diverged", "The roster does not settle: no checkpoint.");
         const root = ops.get(pre.root); const owners = root && root.op.type === "checkpoint" ? root.op.owners.slice() : [];

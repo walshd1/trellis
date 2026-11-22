@@ -5,6 +5,8 @@
             device holds no admin key (nothing under "p2p-admin:" in IndexedDB "trellis-identity"), so a pairing offer is
             refused until the recovery code is typed.
    R15S-05b ticked: after a reload the device still holds the admin key and can show a pairing offer.
+   R15S-01  a junk roster op persisted in IndexedDB "trellis-peer" (correct id, no valid signature: what a paired device
+            could pass on before R15-01) is refused on load and deleted from storage.
    Run: node app/test/r15.smoke.js   (ONLY=R15S-05a to run one case) */
 "use strict";
 const { chromium } = require("playwright");
@@ -86,6 +88,21 @@ const T = async (id, fn) => {
       await reload(A);
       ok(await A.ev(async () => (await TrellisP2P.load()).hasAdmin()), "after a reload the device still holds it");
       ok(/^TRELLIS-P2P:/.test(await pairOffer(A)), "and shows a pairing offer without the code");
+    });
+    await T("R15S-01", async ({ ok, dev }) => {
+      const A = await dev(); await create(A, false);
+      // junk a paired device passed on before ops were verified on arrival: a well-formed op with a correct id and no valid
+      // signature, persisted in IndexedDB "trellis-peer"
+      const junkId = await A.ev(async () => {
+        const app = await TrellisP2P.load(); const g = app.group(); const gen = app.conf().genesis; const me = await TrellisIdentity.get();
+        const body = { v: 1, ch: g.ch, parents: [gen], at: "0000000000000zzzzjunk", by: me.kid, op: { type: "nodes", kid: me.kid, add: ["junk1"] } };
+        const id = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(TrellisRoster.canon(body))))].map(x => x.toString(16).padStart(2, "0")).join("");
+        const db = TrellisP2PApp.peerDb(); await db.put("roster", id, Object.assign({}, body, { id, sig: "AAAA" })); await db.flush(); return id;
+      });
+      await reload(A);
+      const r = await A.ev(async id => { const app = await TrellisP2P.load(); const all = await TrellisP2PApp.peerDb().all("roster"); return { inDb: all.some(o => o && o.id === id), inRoster: app.roster().has(id), size: app.roster().size }; }, junkId);
+      ok(!r.inRoster && r.size === 2, "on load the roster refuses the persisted junk op (its signature does not verify)");
+      ok(!r.inDb, "and it is deleted from IndexedDB");
     });
   } finally { await browser.close(); }
   console.log(fails.length ? `\n${fails.length} failed:\n` + fails.join("\n") : `\nr15.smoke.js: ${n} checks passed`);
