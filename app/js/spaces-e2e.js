@@ -626,7 +626,7 @@ const TrellisSpacesE2E = (() => {
        Red team R14-05: an item also carries ver, a counter its author raises at every change (signed with it), and a
        deletion is a signed tombstone {id, kid, ver, sig} over canon(["trellis-cmt-del-v1", ch, coll, record id, {id, kid,
        ver}]), carried in the record's cmtGone list (batches and snapshots) or in the sealed "del" comment op. This device
-       keeps the highest version (and tombstone) it has seen of each item (device meta "cmtVer", at most 5,000 items), and
+       keeps the highest version (and tombstone) it has seen of each item (device meta "cmtVer", bounded per signer: R15-02), and
        refuses an item at a lower version, or at or below a tombstone's: a replayed old text or deleted comment is replaced by
        this device's copy, or dropped. Not detected: a newer version or tombstone withheld from a device that never saw it
        (omission). */
@@ -655,10 +655,25 @@ const TrellisSpacesE2E = (() => {
       const mem = s.member(t.kid); return !!mem && sigOk(mem.signPub, delBody(coll, rid, t), t.sig);
     }
     /* the versions seen: "coll|rid|kid|id" → [ver, deleted (0 | 1), tombstone sig?] */
-    const VMAX = 5000;
+    /* Red team R15-02: the versions seen are bounded per signer, VKID entries a key (its own oldest go first, never another
+       key's); past VMAX in all, entries of records no longer on this device go, oldest first; entries of records still here
+       go only past VHARD (or within their own key's quota). A batch records at most TOMB_BATCH new tombstones of one key. */
+    const CL = plain(env.cmtLimits) ? env.cmtLimits : {}; // (tests lower them)
+    const VMAX = CL.max || 5000, VKID = CL.kid || 1500, VHARD = CL.hard || 20000, TOMB_BATCH = CL.batch || 100;
+    const vparts = k => { const p = k.split("|"); return { coll: p[0], rid: p.slice(1, -2).join("|"), kid: p[p.length - 2] }; };
+    const liveRec = k => { const v = vparts(k); return isFn(env.localRec) && !!env.localRec(v.coll, v.rid); };
+    function trimVer(map) {
+      let ks = Object.keys(map); /** @type {Map<string, string[]>} */ const byKid = new Map();
+      for (const k of ks) { const kid = vparts(k).kid; if (!byKid.has(kid)) byKid.set(kid, []); byKid.get(kid).push(k); }
+      for (const list of byKid.values()) if (list.length > VKID) { const live = new Set(list.filter(liveRec)); [...list.filter(k => !live.has(k)), ...list.filter(k => live.has(k))].slice(0, list.length - VKID).forEach(k => { delete map[k]; }); }
+      ks = Object.keys(map); if (ks.length > VMAX) ks.filter(k => !liveRec(k)).slice(0, ks.length - VMAX).forEach(k => { delete map[k]; });
+      ks = Object.keys(map); if (ks.length > VHARD) ks.slice(0, ks.length - VHARD).forEach(k => { delete map[k]; });
+      return map;
+    }
+    const saveVer = map => MS("cmtVer", trimVer(map));
     const vkey = (coll, rid, kid, id) => coll + "|" + rid + "|" + kid + "|" + id;
     const vers = () => { const o = M("cmtVer", {}); return plain(o) ? o : {}; };
-    function setVer(map, k, v) { delete map[k]; map[k] = v; const ks = Object.keys(map); if (ks.length > VMAX) ks.slice(0, ks.length - VMAX).forEach(x => { delete map[x]; }); }
+    function setVer(map, k, v) { delete map[k]; map[k] = v; } // (bounded when saved: trimVer, R15-02)
     /** Is item `it` older than what this device has seen of it (a replay)? */
     const stale = (map, coll, rid, it) => { const k = vkey(coll, rid, it.kid, it.id); if (!own(map, k)) return false; const [v, del] = map[k]; const iv = Number(it.ver) || 0; return del ? iv <= v : iv < v; };
     async function signItem(coll, rid, it) {
@@ -672,7 +687,7 @@ const TrellisSpacesE2E = (() => {
       const sg = await (await signer()).sign(itemBody(coll, rid, out)); out.sig = typeof sg === "string" ? sg : toB64(new Uint8Array(sg));
       const keys = Object.keys(cache); if (keys.length >= 500) keys.slice(0, keys.length - 499).forEach(x => { delete cache[x]; });
       cache[h] = [out.ver, out.sig]; MS("cmtSigs", cache);
-      setVer(map, k, [out.ver, 0]); MS("cmtVer", map); return out;
+      setVer(map, k, [out.ver, 0]); saveVer(map); return out;
     }
     /** A tombstone of this device's own item (the next version after the last it signed). */
     async function signTomb(coll, rid, id, map) {
@@ -708,22 +723,26 @@ const TrellisSpacesE2E = (() => {
         const tombs = tombsOf(map, coll, rec.id);
         if (tombs.length) { rec.cmtGone = tombs; changed = true; } else if (rec.cmtGone !== undefined) { delete rec.cmtGone; changed = true; }
       }
-      MS("cmtVer", map);
+      saveVer(map);
       return changed;
     }
     /** Incoming records: tombstones that verify are taken; an item that does not verify, or is older than the version (or
         tombstone) this device has seen, is replaced by this device's own copy (env.localRec) when that one stands, or
         dropped; the versions seen are raised. */
     async function checkRecs(list, s) {
-      let changed = false; const map = Object.assign({}, vers());
+      let changed = false; const map = Object.assign({}, vers()); const fresh = new Map(); // R15-02: new tombstones per key in this batch
       for (const [coll, rec] of list) {
         if (!plain(rec)) continue;
         if (rec.cmtGone !== undefined) {
           const good = [];
           for (const t of Array.isArray(rec.cmtGone) ? rec.cmtGone.slice(0, 200) : []) {
             if (!(await tombOk(coll, rec.id, t, s))) { changed = true; continue; }
-            good.push({ id: t.id, kid: t.kid, ver: t.ver, sig: t.sig }); const k = vkey(coll, rec.id, t.kid, t.id);
-            if (!own(map, k) || map[k][0] < t.ver || (map[k][0] === t.ver && !map[k][1])) setVer(map, k, [t.ver, 1, t.sig]);
+            const k = vkey(coll, rec.id, t.kid, t.id);
+            if (!own(map, k) || map[k][0] < t.ver || (map[k][0] === t.ver && !map[k][1])) {
+              const n = (fresh.get(t.kid) || 0) + 1; if (n > TOMB_BATCH) { changed = true; continue; } // (dropped: its author sends it again later)
+              fresh.set(t.kid, n); setVer(map, k, [t.ver, 1, t.sig]);
+            }
+            good.push({ id: t.id, kid: t.kid, ver: t.ver, sig: t.sig });
           }
           if (good.length !== (Array.isArray(rec.cmtGone) ? rec.cmtGone.length : -1)) { rec.cmtGone = good; changed = true; }
         }
@@ -743,7 +762,7 @@ const TrellisSpacesE2E = (() => {
         }
         if (ch2) { rec.comments = out; changed = true; }
       }
-      MS("cmtVer", map);
+      saveVer(map);
       return changed;
     }
     const batchRecs = payload => (plain(payload) && Array.isArray(payload.recs) ? payload.recs.filter(x => plain(x) && COLLS3.includes(x.coll) && plain(x.rec)).map(x => [x.coll, x.rec]) : []);
@@ -774,7 +793,7 @@ const TrellisSpacesE2E = (() => {
       await refresh(); const ep = maxEpoch(); const key = await derive("cmt", ep); const mine = await ident(); const sg = await signer();
       const ctr = Math.max((Number(M("cmtCtr", 0)) || 0) + 1, now()); MS("cmtCtr", ctr);
       let item;
-      if (o.op === "del") { const map = Object.assign({}, vers()); const t = await signTomb(o.coll, o.id, String(o.item.id), map); MS("cmtVer", map); item = Object.assign({}, o.item, { kid: mine.kid, by: env.memberId, ver: t.ver, sig: t.sig }); } // R14-05: a signed tombstone
+      if (o.op === "del") { const map = Object.assign({}, vers()); const t = await signTomb(o.coll, o.id, String(o.item.id), map); saveVer(map); item = Object.assign({}, o.item, { kid: mine.kid, by: env.memberId, ver: t.ver, sig: t.sig }); } // R14-05: a signed tombstone
       else item = await signItem(o.coll, o.id, cleanItem(Object.assign({}, o.item, { by: env.memberId }), mine.kid));
       const e = { format: "trellis-space-cmt", v: 1, ch, epoch: ep, kid: mine.kid, ctr, iv: toB64(rand(12)), data: "", sig: "" };
       e.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: cmtAad(e) }, key, te.encode(JSON.stringify({ v: 1, coll: o.coll, id: o.id, op: o.op, item, at: now() })))));
@@ -810,7 +829,7 @@ const TrellisSpacesE2E = (() => {
         if (await tombOk(p.coll, p.id, t, s)) { if (!own(map, vk) || map[vk][0] <= t.ver) setVer(map, vk, [t.ver, 1, t.sig]); }
         else setVer(map, vk, [own(map, vk) ? map[vk][0] : 0, 1]);
       }
-      MS("cmtVer", map);
+      saveVer(map);
       return { coll: p.coll, id: p.id, op: p.op, item: clean, kid: e.kid };
     }
     /** A record's comments after one opened op: only the signer's own items change; anything else → null (ignored). */
