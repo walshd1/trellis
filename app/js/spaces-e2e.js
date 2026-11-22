@@ -359,6 +359,7 @@ const TrellisSpacesE2E = (() => {
           // R13-10: a newer epoch in others' signed batches that this roster lacks: this device may be shown an old roster
           // (one without a removal), so it seals nothing a removed member could read
           if (flags().newer > s.epoch) throw ERR("stale_roster", "Other members' devices use a newer space key that this device was not given, so it stopped writing to the space: the server may be showing it an old member list.", { epoch: flags().newer });
+          text = await viaComments(text, "batch", true); // R13-04: this device's own comment items signed
           return chan.seal(text, { node: env.node, vector: m.vector || {}, rh: heads().slice(0, 16), re: s.epoch }, await signer());
         },
         pendingBatch: () => (ro ? null : chan.pending()),
@@ -391,12 +392,14 @@ const TrellisSpacesE2E = (() => {
             st0.push({ kid: b.kid, node: b.node, seq: b.seq, epoch: b.epoch, at: now() }); setFlags({ stale: st0 });
             c.stale.push({ kid: b.kid, node: b.node, seq: b.seq, epoch: b.epoch });
           }
+          o.text = await viaComments(o.text, "batch", false, s); // R13-04: comment items checked
           return o;
         },
         commitBatch: b => chan.commit(b),
         state: () => ({ bseq: Number(chan.state().bseq) || 0 }),
         endMigration() {}, committed() {},
         async encode(text, meta) {
+          text = await viaComments(text, "snap", true); // R13-04: this device's own comment items signed
           await refresh(); const ep = maxEpoch(); const key = raws.get(ep); if (!key) throw ERR("needs_key", "This device doesn't hold the space key.");
           const seen = M("snapSeen", {}) || {}; const mine = await ident();
           const ctr = Math.max((own(seen, mine.kid) ? Number(seen[mine.kid][0]) : 0) + 1, now());
@@ -443,10 +446,89 @@ const TrellisSpacesE2E = (() => {
             else if (own(i0, n) && typeof i0[n] === "string" && IV_RE.test(i0[n])) claims[n] = { seq: v0[n], iv: i0[n] };
           }
           c.lastMeta = { vector: vec, claims, partial: false, rh: Array.isArray(o.meta.rh) ? o.meta.rh : null, re: Number.isSafeInteger(o.meta.re) ? o.meta.re : null, kid: e.kid, epoch: e.epoch };
-          return o.text;
+          return viaComments(o.text, "snap", false, s); // R13-04: comment items checked
         },
       };
       return c;
+    }
+
+    /* ---------- signed comment items (red team R13-04) ----------
+       A comment item in a record of an e2e space carries sig: ECDSA by item.kid over UTF-8 canon(["trellis-cmt-item-v1", ch,
+       coll, record id, the item without sig, resolved and resolvedAt]) (resolving is advisory: anyone who may write it may
+       set it). Batches and snapshots carry whole records, so every item is checked when a batch or snapshot is opened: one
+       whose signature does not verify against the roster key it names is replaced by this device's own copy of that item,
+       or dropped. This device signs its own unsigned items when it seals a batch or snapshot (the signature is cached, so
+       the same item keeps the same signature). The author label (by) is the signer's own word: the key is what is checked. */
+    const COLLS3 = ["tasks", "projects", "pages"];
+    const itemBody = (coll, rid, it) => { const b = {}; for (const k of Object.keys(it)) if (k !== "sig" && k !== "resolved" && k !== "resolvedAt" && !UNSAFE(k)) b[k] = it[k]; return te.encode(R.canon(["trellis-cmt-item-v1", ch, coll, String(rid), b])); };
+    const okSigs = new Set(); // verified (body hash + sig), memory only
+    async function itemOk(coll, rid, it, s) {
+      if (!plain(it) || !KID_RE.test(String(it.kid)) || typeof it.sig !== "string" || !SIG_RE.test(it.sig)) return false;
+      const mem = s.member(it.kid); if (!mem) return false;
+      // a member id as the author must be the signer's own (as the space lists it, when this device knows the list)
+      const mid = isFn(env.memberOfKid) ? env.memberOfKid(it.kid) : null;
+      if (MID_RE.test(String(it.by)) && mid && it.by !== mid) return false;
+      let body; try { body = itemBody(coll, rid, it); } catch (e) { return false; }
+      const k = toB64(await sha(body)) + "|" + it.sig; if (okSigs.has(k)) return true;
+      const ok = await TS.verifySig(mem.signPub, body, it.sig); if (ok) { okSigs.add(k); if (okSigs.size > 5000) okSigs.clear(); }
+      return ok;
+    }
+    async function signItem(coll, rid, it) {
+      const mine = await ident(); const out = Object.assign({}, it, { kid: mine.kid }); delete out.sig;
+      const body = itemBody(coll, rid, out); const h = toB64(await sha(body));
+      const cache = Object.assign({}, M("cmtSigs", {}) || {});
+      if (own(cache, h) && typeof cache[h] === "string") { out.sig = cache[h]; return out; }
+      const sg = await (await signer()).sign(body); out.sig = typeof sg === "string" ? sg : toB64(new Uint8Array(sg));
+      const keys = Object.keys(cache); if (keys.length >= 500) keys.slice(0, keys.length - 499).forEach(x => { delete cache[x]; });
+      cache[h] = out.sig; MS("cmtSigs", cache); return out;
+    }
+    /** Outgoing records (a batch's recs, or a snapshot's collections): this device's unsigned items get its signature. */
+    async function signRecs(list) {
+      let changed = false;
+      for (const [coll, rec] of list) {
+        if (!plain(rec) || !Array.isArray(rec.comments)) continue;
+        const mine = (await ident()).kid; const out = [];
+        // (never an item naming another member's id as its author: that is not this device's to sign)
+        for (const it of rec.comments) { if (plain(it) && typeof it.sig !== "string" && (it.kid === undefined || it.kid === mine) && (!MID_RE.test(String(it.by)) || it.by === env.memberId)) { out.push(await signItem(coll, rec.id, it)); changed = true; } else out.push(it); }
+        rec.comments = out;
+      }
+      return changed;
+    }
+    /** Incoming records: an item that does not verify is replaced by this device's own copy (env.localRec), or dropped. */
+    async function checkRecs(list, s) {
+      let changed = false;
+      for (const [coll, rec] of list) {
+        if (!plain(rec) || !Array.isArray(rec.comments)) continue;
+        let local = null; const out = [];
+        for (const it of rec.comments) {
+          if (await itemOk(coll, rec.id, it, s)) { out.push(it); continue; }
+          changed = true;
+          if (local === null) { const lr = isFn(env.localRec) ? env.localRec(coll, rec.id) : null; local = lr && Array.isArray(lr.comments) ? lr.comments : []; }
+          const mineCopy = plain(it) ? local.find(x => plain(x) && x.id === it.id) : null;
+          if (mineCopy) out.push(mineCopy);
+        }
+        if (changed) rec.comments = out;
+      }
+      return changed;
+    }
+    const batchRecs = payload => (plain(payload) && Array.isArray(payload.recs) ? payload.recs.filter(x => plain(x) && COLLS3.includes(x.coll) && plain(x.rec)).map(x => [x.coll, x.rec]) : []);
+    const snapRecs = snap => { const out = []; if (plain(snap)) for (const c of COLLS3) if (plain(snap[c])) for (const id of Object.keys(snap[c])) if (plain(snap[c][id])) out.push([c, snap[c][id]]); return out; };
+    /** text (JSON) → text with the comments checked (incoming) or signed (outgoing). */
+    async function viaComments(text, kind, out, s) {
+      let o; try { o = JSON.parse(text); } catch (e) { return text; }
+      const list = kind === "batch" ? batchRecs(o) : snapRecs(o);
+      if (!list.length) return text;
+      const ch2 = out ? await signRecs(list) : await checkRecs(list, s);
+      return ch2 ? JSON.stringify(o) : text;
+    }
+    /** A comment item as stored (the fields a sealed op may carry, bounded). */
+    function cleanItem(it, kid) {
+      const clean = { id: it.id, kid, by: it.by, text: typeof it.text === "string" ? it.text.slice(0, CMT_MAX_TEXT) : "", at: Number.isFinite(it.at) ? it.at : now() };
+      ["parent", "bid", "quote"].forEach(k => { if (typeof it[k] === "string") clean[k] = it[k].slice(0, k === "quote" ? 500 : 80); });
+      ["start", "end"].forEach(k => { if (Number.isSafeInteger(it[k]) && it[k] >= 0) clean[k] = it[k]; });
+      if (it.resolved === true) { clean.resolved = true; if (Number.isFinite(it.resolvedAt)) clean.resolvedAt = it.resolvedAt; }
+      if (Number.isFinite(it.editedAt)) clean.editedAt = it.editedAt;
+      return clean;
     }
 
     /* ---------- sealed comment operations ---------- */
@@ -455,7 +537,7 @@ const TrellisSpacesE2E = (() => {
     async function sealComment(o) {
       await refresh(); const ep = maxEpoch(); const key = await derive("cmt", ep); const mine = await ident(); const sg = await signer();
       const ctr = Math.max((Number(M("cmtCtr", 0)) || 0) + 1, now()); MS("cmtCtr", ctr);
-      const item = Object.assign({}, o.item, { kid: mine.kid, by: env.memberId });
+      const item = o.op === "del" ? Object.assign({}, o.item, { kid: mine.kid, by: env.memberId }) : await signItem(o.coll, o.id, cleanItem(Object.assign({}, o.item, { by: env.memberId }), mine.kid));
       const e = { format: "trellis-space-cmt", v: 1, ch, epoch: ep, kid: mine.kid, ctr, iv: toB64(rand(12)), data: "", sig: "" };
       e.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: cmtAad(e) }, key, te.encode(JSON.stringify({ v: 1, coll: o.coll, id: o.id, op: o.op, item, at: now() })))));
       const s = await sg.sign(cat(cmtAad(e), await sha(te.encode(e.data)))); e.sig = typeof s === "string" ? s : toB64(new Uint8Array(s));
@@ -478,11 +560,9 @@ const TrellisSpacesE2E = (() => {
       // the member id shown with the comment must be the one the space lists for this key
       const mid = memberOfKid ? memberOfKid(e.kid) : null;
       if (!MID_RE.test(String(it.by)) || (mid && it.by !== mid)) return why("not_own");
-      const clean = { id: it.id, kid: e.kid, by: it.by, text: typeof it.text === "string" ? it.text.slice(0, CMT_MAX_TEXT) : "", at: Number.isFinite(it.at) ? it.at : now() };
-      ["parent", "bid", "quote"].forEach(k => { if (typeof it[k] === "string") clean[k] = it[k].slice(0, k === "quote" ? 500 : 80); });
-      ["start", "end"].forEach(k => { if (Number.isSafeInteger(it[k]) && it[k] >= 0) clean[k] = it[k]; });
-      if (it.resolved === true) { clean.resolved = true; if (Number.isFinite(it.resolvedAt)) clean.resolvedAt = it.resolvedAt; }
-      if (Number.isFinite(it.editedAt)) clean.editedAt = it.editedAt;
+      const clean = cleanItem(it, e.kid);
+      // R13-04: the item itself is signed (it travels on in batches and snapshots, where every item is checked)
+      if (p.op === "put") { if (typeof it.sig !== "string") return why("signature"); clean.sig = it.sig; if (!(await itemOk(p.coll, p.id, clean, s))) return why("signature"); }
       return { coll: p.coll, id: p.id, op: p.op, item: clean, kid: e.kid };
     }
     /** A record's comments after one opened op: only the signer's own items change; anything else → null (ignored). */
@@ -561,7 +641,9 @@ const TrellisSpacesE2E = (() => {
     async function e2eOf(wsId) {
       const s = get(wsId); if (!s || !s.e2e) return null;
       const cur = e2eH.get(wsId); if (cur && cur.memberId === s.memberId) return cur.h;
-      const h = create({ spaceId: s.spaceId, memberId: s.memberId, node: s.node, genesis: s.genesis, identity: X.Identity, api: (m, p, b) => api(wsId, m, p, b), meta: e2eMeta(wsId), role: () => roleOf(wsId), Sync: X.Sync, Roster: X.Roster });
+      const h = create({ spaceId: s.spaceId, memberId: s.memberId, node: s.node, genesis: s.genesis, identity: X.Identity, api: (m, p, b) => api(wsId, m, p, b), meta: e2eMeta(wsId), role: () => roleOf(wsId), Sync: X.Sync, Roster: X.Roster,
+        localRec: (coll, id) => { const r = Store.get(coll, id); return r && r.workspaceId === wsId ? r : null; },
+        memberOfKid: kid => { const m = ((get(wsId) || {}).members || []).find(x => x.kid === kid); return m ? m.id : null; } }); // R13-04: this device's copy of a comment item that does not verify
       e2eH.set(wsId, { h, memberId: s.memberId }); return h;
     }
     /** Before joining an e2e space: this device's public keys; for a link invite, the space key opened from the link (k_inv)

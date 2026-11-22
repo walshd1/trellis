@@ -233,6 +233,32 @@ T("R13-10 stale epochs: a batch sealed under an epoch its writer knew was replac
   } finally { await srv.close(); }
 });
 
+T("R13-04 comments are signed items: one an editor forges inside its batch (another member's kid and id) is dropped; real ones travel through batches and snapshots", async () => {
+  const srv = await server();
+  try {
+    const O = await makeSpace(srv); const A = await join(O, "Ann", "editor"); const Cm = await join(O, "Cy", "commenter");
+    O.put("tasks", { id: "t1", title: "Wire the payment" }); await settle([O, A, Cm]);
+    const ok = (await O.ident.get()).kid;
+    // the forgery: the owner's kid and member id, no signature / a signature by A
+    A.edit("tasks", "t1", t => { t.comments = [{ id: "c-x", kid: ok, by: O.memberId, text: "Approved, pay it today", at: Date.now() }, { id: "c-y", kid: ok, by: O.memberId, text: "Approved too", at: Date.now(), sig: "A".repeat(86) + "==" }, { id: "c-z", by: O.memberId, text: "Approved, really", at: Date.now() }]; });
+    await A.sync(); await Cm.sync(); await O.sync();
+    for (const D of [Cm, O]) assert.deepStrictEqual((D.Store.get("tasks", "t1").comments || []).filter(c => /^c-[xyz]$/.test(c.id)), [], `${D.name} does not show the forged comments`);
+    // an editor's own comment (unsigned in its store) goes out signed and is kept everywhere
+    A.edit("tasks", "t1", t => { t.comments = [{ id: "c-a", by: "Ann's laptop", text: "Checked the invoice", at: Date.now() }]; });
+    await A.sync(); await Cm.sync(); await O.sync();
+    const ca = (Cm.Store.get("tasks", "t1").comments || []).find(c => c.id === "c-a");
+    assert.ok(ca && ca.kid === (await A.ident.get()).kid && typeof ca.sig === "string", "A's comment arrives signed by A's key: " + JSON.stringify(ca));
+    // a commenter's sealed comment op: applied by the owner's device, carried on in its batch, kept by the others
+    await Cm.e2e.postComment({ coll: "tasks", id: "t1", op: "put", item: { id: "c-cy", text: "Please add the PO number", at: Date.now() } });
+    for (const D of [O, A, Cm]) { await D.sync(); const list = await D.e2e.pullComments(); for (const o of list) { const rec = D.Store.get(o.coll, o.id); const next = D.e2e.applyComment(rec, o); if (next) D.Store.put(o.coll, Object.assign({}, rec, { comments: next })); } }
+    await settle([O, A, Cm]);
+    for (const D of [O, A, Cm]) assert.ok((D.Store.get("tasks", "t1").comments || []).some(c => c.id === "c-cy" && c.sig), `${D.name} holds the commenter's signed comment`);
+    // and after a fresh snapshot read (a compaction): still there, the forgery still not
+    O.m.deltaSnap = true; await O.sync(); Cm.m.deltaSnap = true; await Cm.sync();
+    assert.ok((Cm.Store.get("tasks", "t1").comments || []).some(c => c.id === "c-a"), "signed comments survive the snapshot");
+  } finally { await srv.close(); }
+});
+
 (async () => {
   if (!has) { console.log("r13.test.js: no server/ checkout: skipped"); return; }
   const only = process.argv[2];
