@@ -1,31 +1,7 @@
-/* Trellis wave 9, builder B (prefix w9p): document pages as a record collection, sync-server tokens / link previews / Unsplash,
- * and direct PDF export. Tests: test/wave9-pages.smoke.js (W9P-xx), test/wave9-pages.test.js (W9P-Uxx) and
- * server/test/wave9-pages.test.js (W9P-Sxx). Clean-room: AppFlowy and Vikunja behaviour from their public docs only.
- *
- *   1. Pages collection. `S.pages` = {[id]: Page} (page shape: js/appflowy-pages.js header) is a first-class record collection:
- *      every storage backend stores it (js/storage.js putPage / deletePage), sync snapshots carry `pages` (js/sync.js), purged
- *      pages leave record tombstones, the sync server stores and merges them, and js/org-extra.js hides other workspaces'
- *      pages like their tasks (non-enumerable; an isolated workspace syncs its own pages, js/wave5-big.js).
- *      Saving: js/appflowy-pages.js writes each changed page through the Store (W9P.save → Store.put; W9P.remove →
- *      Store.delete + tombstone). W9P.flush() is the safety net for pages other modules change in place: it writes every
- *      page whose JSON differs from the Store's committed JSON (js/store.js Store.dirty; pages are recorded at load), and a
- *      page that left the collection without a delete becomes one. When a body changed, the page's `blk`
- *      map records which blocks were added or removed (TrellisSync.stampPageBlocks), so two devices editing different blocks
- *      of one page both keep their edits when the snapshots merge (TrellisSync.mergePageBodies; ` ^id` block ids identify a
- *      block, other blocks are identified by their text; a block rewritten on both sides falls back to the newest whole page).
- *      Migration: the wave-8 `settings.pages` map is moved into S.pages whenever it holds pages (at load, after a sync, a
- *      restore, or any read through AFP). It keeps page ids and updatedAt, skips pages with a newer copy or a tombstone, then
- *      empties the map, so two devices migrating at once write identical records, and the empty map's settings tombstones
- *      clear the legacy copies elsewhere. Backups carry pages as `settings.pages` (core.js allWorkspacesData) and restores
- *      migrate them back; recovery snapshots replace them (W9P.replacePages).
- *   2. API tokens (Settings → Sync → "API tokens", VK-S15): named tokens on the user's Trellis Sync server with scopes read /
- *      write / capture, optional project limits and an expiry (server: /v1/api-tokens, server/src/app.js).
- *   3. Link preview cards (AppFlowy row 21): with a sync server configured, `[name](url "card")` blocks show the page's title,
- *      description and image from GET /v1/link-preview (SSRF-safe fetch on the server); cached per device for 7 days.
- *   4. Unsplash through the sync server (VK-P06): without an own access key the theme / cover dialog searches through
- *      /v1/unsplash/search (the operator's key stays on the server).
- *   5. Export as PDF (AppFlowy row 125): a small built-in PDF writer (PDF 1.4, standard Helvetica / Courier fonts, WinAnsi
- *      text) saves the page as a .pdf file; pages with characters those fonts can't draw fall back to the print dialog. */
+/* Trellis wave 9, builder B (prefix w9p): document pages as a record collection (S.pages; W9P.save / remove / flush,
+ * per-block merge stamps, migration of the wave-8 settings.pages map), sync-server API tokens, link preview cards, Unsplash
+ * through the server, and direct PDF export. Clean room from AppFlowy and Vikunja public docs. Details: CONTRACT.md
+ * "Wave 9 pages collection". Tests: test/wave9-pages.smoke.js (W9P-xx), test/wave9-pages.test.js, server/test/wave9-pages.test.js. */
 "use strict";
 const Wave9Pages = (() => {
   /* ======================================================================

@@ -1,35 +1,8 @@
-/* Wave 11, builder B: advanced search, saved searches and citations (prefix w11s).
- *
- * 1. Query language (pure W11Query, Node-testable) used by the app-wide search box (notes and pages, plus tasks when a
- *    query needs it), the Ctrl+K palette's page hits, the slip-box search (js/zettel.js hook `window.zkResultsHTML`) and
- *    saved searches:
- *      words (all must appear) · "exact phrase" · -exclude (also -"phrase", -tag:x, -(group)) · NOT x · a OR b ·
- *      ( grouping ) · #tag / tag:a/b (nested tags match) · type:fleeting|literature|permanent|structure|note|page|task ·
- *      title:word / title:"two words" / title:/re/ · in:notes (notes and pages) | in:zk (slip-box notes) | in:pages | in:tasks ·
- *      created:/modified: (alias updated:) = 2026-11-17 | 2026-11 | 2026 | today | yesterday | 7d (= in the last 7 days) |
- *      >=2026-01-01 | <30d | 2026-01-01..2026-03-31 (open ends allowed) · id:2026 (ID prefix) · /regex/flags
- *      (case-insensitive; patterns with nested repeats or back-references are refused; a 250 ms budget per search stops
- *      a slow regex and the results say so).
- *    Task filter syntaxes are untouched: Mindwtr key:value (status:, @context, project:, due: …), the trellis
- *    operators (& | !), Vikunja conditions (&&, ||, field op value) and cf.<Field> go to js/parse.js exactly as before
- *    (bench.js compileSearchQuery). Only queries that use something those dialects lack — parentheses, /regex/, title:,
- *    type:, in:, modified:, or a created:/updated: range with ".." — are compiled here for tasks; then every task-only
- *    term (status:, @ctx, project:, %person …) is delegated to js/parse.js one term at a time. Queries with && || cf. or
- *    & | ! search tasks only (no notes).
- *    Results show snippets with <mark class="w11s-hl"> highlights (search page, palette, slip box, saved searches).
- * 2. Saved searches: settings.w11sSaved = [{id, name, q, where: "all"|"zk", pinned, updatedAt}] (synced, SYNC_KEYS).
- *    Route w11s-s-<id> shows the results; pinned ones get a "Saved searches" sidebar group; palette Navigate entries.
- * 3. Citations: settings.w11sBib = {citekey: CSL-JSON item + updatedAt} (synced, merged per key), settings.w11sStyle =
- *    "chicago" (author-date, default) | "apa". Pure W11Bib: parseBibtex (BibTeX / biblatex / Better BibTeX: @string,
- *    braces, quotes, #, LaTeX accents), bibToCsl, parseCslJson, findCitations (Pandoc: [@key], [see @a, p. 3; -@b],
- *    bare @key when the key is known), cluster (in-text "(Author Year)"), entry (bibliography line), bibliography.
- *    Editor: typing [@ or @ offers matching keys (↑ ↓ Enter/Tab, Esc); citations in page/note bodies render as
- *    .w11s-cite chips "(Ahrens 2017, 12)" that keep their Markdown (data-md), with hover details; each page lists its
- *    References (Insert into note, Copy, Export with citations). Route w11s-bib = the bibliography (import a .bib /
- *    CSL JSON file or pasted text, filter, literature notes). ZK.importFiles and the slip-box import also take .bib /
- *    .json bibliographies; ZK.noteMd (zip export) appends a References section via the zettel.js hook W.noteMdExt.
- * No CSL engine is loaded (APA-like and Chicago author-date are built in), so it works offline and in the artifact.
- * Tests: test/wave11-search.smoke.js (W11S-xx). */
+/* Wave 11, builder B (prefix w11s): the query language of the app-wide search (pure W11Query: words, phrases, NOT / OR,
+ * grouping, tag:, type:, title:, in:, created: / modified: ranges, id:, /regex/ with a time budget; task-only terms go to
+ * js/parse.js), result snippets, saved searches (settings.w11sSaved, route w11s-s-<id>) and citations (W11Bib: BibTeX and
+ * CSL JSON import, [@key] clusters, author-date and APA styles, route w11s-bib). Works offline. Details: CONTRACT.md
+ * "Wave 11 search and citations". Tests: test/wave11-search.smoke.js (W11S-xx). */
 "use strict";
 
 const W11Query = (() => {

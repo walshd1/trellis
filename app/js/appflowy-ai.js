@@ -1,35 +1,8 @@
-/* AppFlowy parity, package D: AI writer, AI fields, AI chat, AI overview in search, meeting transcripts, image generation,
- * plus settings extras (theme files, font family and text size, @person mentions). Test ids AFA-xx (test/appflowy-ai.smoke.js).
- * Clean-room: behaviour from AppFlowy's public docs, changelog and UI strings (AGPL-3.0); no AppFlowy code copied.
- *
- * Provider layer (AFA.status / AFA.ask / AFA.askJSON), in this order:
- *   1. claude.ai artifact: the host model (`CAP.sample`, the capability "Suggest steps" already uses). No key, no settings.
- *   2. Desktop / mobile apps: the bring-your-own-key adapter from js/platform.js (`window.TRELLIS_AI`, OS keychain).
- *   3. PWA, plain browser and self-hosted web builds: a user-configured Anthropic or OpenAI-compatible endpoint with the
- *      user's own key (Settings → AI). The key is encrypted on this device with a non-extractable AES-GCM key kept in
- *      IndexedDB (WebCrypto), so it is never stored in plain text, never synced and never part of a backup. The endpoint
- *      settings (no key) live in localStorage `trellis-afa-ai-v1`, also per device. With no IndexedDB / WebCrypto the key
- *      is kept in memory for this session only.
- *   Otherwise every AI control shows an "AI unavailable" state that says why and where to turn it on.
- *   When the web provider is on and the host has no model, it also becomes `CAP.sample`, so Suggest steps, Paste list,
- *   Clarify and review suggestions work in the PWA too.
- *
- *   1. AI writer (rows 134–138, 143): an AI button on the notes of every task and Reference item (Markdown, rich text and
- *      the block editor), Ctrl/Cmd+J in the notes, and "/ai " at the start of a line. Acts on the selection or the whole
- *      note: continue writing, improve, fix spelling and grammar, shorter, longer, change tone, summarise, explain,
- *      translate, ask anything, and turn into action items (become real subtasks, project tasks or Inbox tasks).
- *      Every text result can be edited, then inserted below, used to replace, retried or discarded.
- *      AFA.openWriter({text, sel, apply, title}) lets other modules (document pages) reuse it.
- *   2. AI Summary / AI Translate property types (rows 111, 112) registered into PROP_TYPES (js/appflowy-db.js), filled on demand.
- *   3. AI chat (row 139): #ai-chat answers from the tasks, notes and projects you pick; context is built on this device.
- *   4. AI overview in search (row 142).
- *   5. Meeting notes (row 141): transcript from dictation (the claude.ai dictation capability) or, with an OpenAI-compatible
- *      endpoint, from a recorded audio attachment; AI turns it into notes and action items.
- *   6. Image generation (row 144): only with an OpenAI-compatible endpoint marked as supporting images; hidden otherwise.
- *   7. Theme files (row 152): export / import a JSON theme (mode, palette, accent, colours, font); font family and text size
- *      (rows 153, 154) per device.
- *   8. @person mentions (row 132): "@" in notes suggests people; #mentions lists every task whose notes or comments mention someone.
- * Data: AI property values are plain strings in task.cf[propId], the database module's value store (js/appflowy-db.js). */
+/* AppFlowy parity, package D (prefix afa): AI writer, AI fields, AI chat, AI overview in search, meeting transcripts, image
+ * generation, theme files, font settings and @person mentions. Clean room from AppFlowy's public docs (no code copied).
+ * Providers in order: the claude.ai host model (CAP.sample), the apps' own-key adapter (window.TRELLIS_AI), then a
+ * user-configured endpoint whose key is sealed on this device (never synced or backed up). Data model, provider rules and
+ * routes: CONTRACT.md "AppFlowy package D". Tests: test/appflowy-ai.smoke.js (AFA-xx). */
 "use strict";
 const AFA = (() => {
   if (typeof window === "undefined") return {};
