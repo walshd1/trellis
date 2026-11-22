@@ -74,7 +74,7 @@ T("R15-01c a member's own validly signed ops are bounded (64), and sock keys a m
   const r = R.create(ch, { genesis: g.id }); await r.add([g, aB]);
   const mine = []; for (let i = 0; i < R.LIMITS.MAX_PER_MEMBER + 10; i++) mine.push(await sign(b, { ch, parents: [aB.id], at: hlc(), op: { type: "role", kid: b.kid, role: "device" } }));
   const res = await r.add(mine);
-  assert.strictEqual(r.countOf(b.kid), R.LIMITS.MAX_PER_MEMBER); assert.ok(res.rejected.length === 10 && res.rejected.every(z => z.code === "signer_budget"));
+  assert.ok(res.rejected.length === 10 && res.rejected.every(z => z.code === "signer_budget"), "the member's ops past its limit are refused"); assert.strictEqual(r.countOf(b.kid), R.LIMITS.MAX_PER_MEMBER);
   const r2 = R.create(ch, { genesis: g.id }); await r2.add([g, aB]);
   const aS = await sign(b, { ch, parents: [aB.id], at: hlc(), op: addOp(sock, "admin") });
   const sOps = [aS]; for (let i = 0; i < 20; i++) sOps.push(await sign(sock, { ch, parents: [aS.id], at: hlc(), op: { type: "nodes", kid: sock.kid, add: ["k" + i] } }));
