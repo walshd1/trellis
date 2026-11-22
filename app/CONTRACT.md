@@ -1290,7 +1290,8 @@ described after the server's.
   editor's `changed` message, one per space per 250 ms), `presence {member, name, tab, view, rec: {coll, id} | null, on,
   at}`, `cursor {member, name, tab, rec, field: "notes" | "body" | "title", seg, a, h, at}` (block editor; a position is
   `{b: block id, n: occurrence, i: block ordinal, o: text offset, pre?: ≤ 16 characters before it}`, null = left the
-  editor) or `{member, name, tab, rec, canvas: {x, y}, sel: [elementId ≤ 50], at}` (whiteboard), `op {member, name, tab,
+  editor) or `{member, name, tab, rec, canvas: {x, y}, sel: [elementId ≤ 50], out?: true, at}` (whiteboard; `out`: the
+  pointer is off the board, the selection still counts; step S9), `op {member, name, tab,
   rec, field, seg, block, base, q, ops ≤ 200, at}` (step S7: lib/seq-text.js ops, shape-checked with the vendored
   `vendor/seq-text.js` and rebuilt from it; `base` `[0-9a-z]{1,64}`; `q` the sender's message counter), `sync {member,
   name, tab, rec, field, seg, block, base, want: true, at}` (a request for a live session's state, to every other member) or
@@ -1375,12 +1376,21 @@ until this device joins or creates a space: with none, every hook returns at onc
   drawer's task, else the `page-` / `taskpage-` record), on change and every 20 s while visible, `{on: false}` when hidden,
   on leaving the workspace and on `pagehide` (keepalive); the caret and selection of the block editor holding the focus
   (the drawer's notes, a page or task-page segment `.afp-seg[data-afp-doc][data-afp-i]`), at most every 50 ms, trailing,
-  `{a: null, h: null}` on leaving it; on a board of the space (S9-lite) the pointer in board coordinates and the selected
-  element ids. On screen, for the open workspace only: avatars (initials of the member's name, `TrellisSpaces.memberName`
+  `{a: null, h: null}` on leaving it; on a board of the space (step S9, js/live-board.js, loaded by js/live.js only once a
+  board of a page in a space is open) `{kind: "cursor", rec: {coll: "pages", id}, canvas: {x, y}, sel, out?}`: the pointer
+  in board (world) coordinates, worked out again from its last screen point whenever this device pans or zooms (so it
+  stays on the same spot of the board for everyone), the selected element ids (≤ 50, sorted), `out: true` while the
+  pointer is off the board (a lifted finger or pen, the window left), one `{sel: [], out: true}` when the board closes;
+  at most one message per 60 ms (trailing, deduplicated) and again every 10 s while the board stays open. In an e2e
+  space it is sealed like every live message (nothing of it in the clear). No setting hides one's presence (none exists
+  in the app); nothing of it animates, so reduced motion needs no case. On screen, for the open workspace only: avatars (initials of the member's name, `TrellisSpaces.memberName`
   first; colour from a fixed palette by member id) of the members on the same record, or on the same view when none is
   open, at the top of the drawer or the view (`.live-peers`); the others' carets with their name and their selections in
-  a fixed overlay (`.live-layer`, `.live-caret`, `.live-sel`, `.live-name`), and on a board their pointers and the
-  outlines of their selected elements (`.live-ptr`, `.live-esel`). A position is resolved by its block id (`"b" + ^id`,
+  a fixed overlay (`.live-layer`, `.live-caret`, `.live-sel`, `.live-name`), and on a board, clipped to it (`.lvb-clip`),
+  their pointers with their names and a dashed outline around each element they selected (`.live-ptr`, `.live-esel`), a
+  pointer outside the visible part of the board as a disc with the member's initials at the board's edge, on the line
+  from the centre towards it (`.lvb-edge`); a board cursor goes after 15 s without news (`TrellisLive.board.STALE_MS`),
+  besides the rules below. A position is resolved by its block id (`"b" + ^id`,
   else `"h" +` a hash of the block's own text; `n` picks among equal ones); a block whose text changed since is taken by
   its ordinal and the point placed after `pre` (nearest occurrence) or at the offset (`.live-approx`); a block that is
   gone drops the caret; so do 30 s without news, the member's presence moving to another record, and `leave`. Names and
@@ -1393,7 +1403,11 @@ until this device joins or creates a space: with none, every hook returns at onc
   message stays under 4 KB in any script, retried until taken; after a `429` op and sync messages hold 1 s on their own,
   apart from presence and cursors). Tests: app/test/live.smoke.js LIVE-01…04 (three browsers against the real server:
   avatars and carets within 500 ms, positions that survive an edit, an edit reaching the others through `changed`,
-  removal closing the stream, board pointers, a server without the channel); app/test/live-edit.smoke.js LE-01…04 (three
+  removal closing the stream, board pointers, a server without the channel); app/test/edgeless-live.smoke.js ELV-01/02
+  (two browsers on a board of an e2e space: the pointer at the right board point after the sender pans and zooms and
+  after the viewer does, the selection outline, the edge disc, under 20 messages a second, gone on leaving, every post
+  sealed with no coordinate, element id, page id or name in it, no cursor kept by the server, gone once stale when a tab
+  dies silently); app/test/live-edit.smoke.js LE-01…04 (three
   browsers typing in one paragraph at once, start and end of one paragraph, a late joiner, two sessions for one block);
   app/test/seq-text.test.js ST-01…11.
 - **Members screens** (Settings → Sync → Shared spaces (Labs), lazy): create, join by pasting a link, invite (role the
@@ -2149,7 +2163,10 @@ docs/benchmarks/FULL-AFFINE.md); none of its code (blocksuite, the editor) is us
   key}`; `group {title}`; `note {md | doc: pageId}`; `embed {doc}`; `mindmap {layout: right | left | balanced | radial, ms:
   0–3}` (the root, at x / y) and `mmnode {map, parent, ord, collapsed}` (positions are computed from the tree, not stored).
 - **Sync.** `edgeless` is an id array of lib/crdt-fields.js: every element merges on its own (concurrent edits of
-  different elements both survive; the newer edit of one element wins; a delete beats only the version it saw).
+  different elements both survive; the newer edit of one element wins, as a whole element: two devices changing
+  different keys of the same element at once keep only the newer one's version, since the item has one clock; a delete
+  beats only the version it saw). Checked by app/test/edgeless-merge.test.js EM-01…03 (step S9: random concurrent edits
+  on three devices, through a server and device to device, converge with these outcomes) and crdt-fields CF-14.
   Delta sync sends changed elements only. Mind-map nodes, groups and frames are separate elements, so adding nodes or
   moving different elements on two devices merges. The board edits deep copies of the page's valid elements and writes
   them back in one Store write per gesture (`AFP.update`): untouched elements keep their stored object and place, and
