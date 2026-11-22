@@ -121,6 +121,34 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | A permanent delete that never went to the Trash came back (the merge keeps a live copy edited within 30 s of a delete) | `purgeTask` and `AppflowyPages.purge` on a never-trashed record stamp its tombstone just past the delete window after this device's newest operation on it: every copy this device saw loses, a later edit elsewhere still wins | `app/js/core.js` `purgeStamp` / `purgeTask`, `app/js/appflowy-pages.js` `purge`, W11X-S10 |
 | The restore summary counted only tasks, projects and areas | Pages and slip-box notes are counted too | `app/js/importers.js` `backup`, `app/js/ui-flows.js`, W11X-S11 |
 
+### App lock (PIN or passphrase)
+
+`app/js/applock.js`, `app/lib/applock.js`; formats in app/CONTRACT.md "App lock"; tests LK-01…06, LKU-01…04.
+
+What it is: a **privacy screen**. While the page is locked nothing of the library is drawn or left in the DOM, the window title is
+neutral, notifications carry no task text, and the app's shortcuts do nothing; it opens locked, locks after the chosen idle time and
+(by default) when the page is hidden.
+
+| It protects against | It does not protect against |
+| --- | --- |
+| Someone picking up an unlocked device or an open tab and reading or changing tasks through the app | Anyone who can read the browser profile or disk: tasks, pages and files stay **unencrypted** in localStorage / IndexedDB, exactly as without a lock |
+| Shoulder-surfing of the window title, the screen or a notification while the app is locked | Developer tools, extensions or other scripts on the same origin: they can read the data or simply delete the lock record from localStorage |
+| Guessing the PIN through the lock screen: three free attempts, then 15 s doubling per attempt up to one hour, and the counter survives a reload | Offline guessing: a 4–6 digit PIN is a tiny search space; the PBKDF2-SHA256 hash (600,000 iterations, 16-byte salt) only slows each guess. A passphrase is much stronger |
+| Notification previews the app controls (in-page notifications, and reminders the native shells schedule) | Notifications the app does not control: push messages sent by a server, or OS reminders scheduled before the lock was set until they are rescheduled |
+
+Decisions:
+- **The PIN does not gate decryption.** The existing at-rest encryption protects other things: the sync passphrase (section 5)
+  encrypts what leaves the device, and the secrets vault (`app/js/rtc-safe.js`) seals tokens with a non-extractable device key.
+  Neither encrypts the local library, so tying the PIN to them would add no protection for the data on this device and would make
+  a forgotten PIN lose sync access too. The lock and the sync passphrase stay separate; the lock is per device and never synced.
+- **Forgotten PIN = erase this device.** There is no recovery path that bypasses the PIN in the app (it would make the lock
+  pointless against the "picked-up device" threat). "Forgot it?" warns, then erases every Trellis store of the origin on this
+  device and reloads; synced copies elsewhere remain, so setting up sync again brings the data back. Anyone with the device can do
+  this, which is accepted: it destroys the local copy, it does not reveal it.
+- Background sync keeps running while locked (records are written, not drawn), so a locked device stays current.
+- A real at-rest encryption of the local library (the PIN or passphrase deriving the key that opens the stores) would change the
+  storage format and every backend; it is not part of this feature.
+
 ## 5. End-to-end sync encryption
 
 Code: `app/js/sync.js` (`Keyring`, `encryptText`, `openEnvelope`, `runServerSync`, `runFileSync`, `SyncEnc`). Review result and
@@ -330,6 +358,9 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 (`app/js/wave5-big.js`; SHA-256 pinning of that approval is being added by the app red-team fixes).
 
 ## 7. Known residual risks
+
+- **App lock is not encryption.** A PIN lock hides the app's screens; the local library stays readable to anyone with access to the
+  browser profile, and a short PIN can be guessed offline from its hash. See "App lock" in section 4.
 
 - **Artifact, `file://`, desktop and mobile builds have no CSP header.** The server's CSP only covers the PWA it serves. A CSP
   meta tag for the other builds, SRI for CDN scripts and vendoring KaTeX / Mermaid / fonts are being added by the app

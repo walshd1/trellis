@@ -2309,7 +2309,7 @@ One system on the records Trellis already has; no parallel store.
 - **Type records** (pages collection): `{id, otype: "type", title, plural, icon, layout, props: [propIds] (set), tplId,
   views (id array), viewId, builtin?: key, workspaceId?}`. Layouts (`ObjModel.LAYOUTS`): basic, profile (round icon, centred
   title), task (objects are tasks), note (no title), set, collection, bookmark (Source and Description properties).
-  Built-ins (`ObjModel.BUILTIN`: page, note, task, bookmark, human, set, collection, project) are virtual until changed; the
+  Built-ins (`ObjModel.BUILTIN`: page, note, task, bookmark, human, set, collection, project, file — see "Files as objects") are virtual until changed; the
   record of a changed built-in has the deterministic id `"ot-<key>"` (+ `"-<workspace>"` outside the default workspace), so two
   devices changing it at once write one record. Deleting a type is a tombstone; its objects fall back to Page / Task (their
   typeId is cleared) or go to the Trash (`OM.removeType(id, {trashObjects})`).
@@ -2517,3 +2517,78 @@ Tests: test/r12.smoke.js (R12F-xx, R12S-01), server/test/redteam-r12.test.js (R1
 - **Server before-write hook**: tasks a write removes (tombstones in API-token uploads and delta pushes, purges) are
   `beforeDelete` changes and count toward the bound of 500 per HTTP request (an MCP JSON-RPC batch shares one budget:
   `service.withHookBudget`); a 2xx answer that is not a JSON object, or a present but falsy `reject`, refuses the write.
+
+## App lock (lib/applock.js AppLockCore, js/applock.js AppLock; prefix lk, strings lock.*)
+Clean room from the documented behaviour of Anytype's PIN lock (optional; asked on open and after inactivity): no Anytype code read.
+Per device, never synced, never in a backup:
+```
+localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF2", hash: "SHA-256", iter: 600000},
+  salt (16 random bytes, base64), hash (32 bytes, base64), idle: 1 | 5 | 15 | 60 | 0 (minutes; 0 = never), hide: bool,
+  fails (wrong attempts in a row), until (epoch ms before which no attempt is checked)}
+```
+- The PIN (4–12 digits) or passphrase (6–128 characters, NFC) is never stored: only `PBKDF2-SHA256(secret, salt, iter)` through
+  WebCrypto (`AppLockCore.hashSecret`); a record with fewer than 310,000 iterations or another KDF is not a lock (`norm` → null).
+  Verification compares in constant time. The lock is device-local: there is no lock record in synced settings.
+- **Start**: the inline script in index.html (before first paint, with the theme) sets `<html data-lk>` when the record exists;
+  CSS hides every body child but `#appLock`; `render()` and `renderBody()` (js/ui-base.js `isLocked()`) return at once. js/ui-base.js
+  then loads lib/applock.js + js/applock.js, which lock once every page script has run (DOMContentLoaded). Nothing else of the
+  lock is in the startup scripts.
+- **Locked**: each content container (`#side #viewHead #viewBody #drawer #modalWrap #toasts #alerts #bulkbar #tabbar #topTitle`)
+  is replaced by an empty shallow copy (same id, classes) and kept detached, so nothing that was drawn is in the DOM; anything
+  written into a copy while locked is removed (MutationObserver); `document.title` is "Trellis" (or "Trellis — <workspace>",
+  js/wave5-big.js `fixTitle`); scheduled redraws are held (`holdRender`); every other body child is `inert`; key events
+  stop at the lock screen. Sync keeps running and writes records; they are drawn on unlock. In-page notifications fired
+  while locked are "Trellis" / `lock.notif` (js/reminders.js `sysNotify`, js/platform.js `nativeNotify`); reminders the native
+  shells schedule with the OS carry the same generic text while a lock is set (js/platform.js `upcoming`).
+- **Lock screen** `#appLock`: `role="dialog"`, `aria-modal`, `aria-labelledby="lkT"`, a labelled password field (`inputmode=numeric`
+  for a PIN), a polite status line (`#lkSt`) for wrong attempts and waits, Tab / Shift+Tab kept inside, Escape leaves the erase
+  warning; direction and language follow the page (re-labelled when the catalogue arrives).
+- **Wrong attempts**: `fails` and `until` are written with the record on every wrong attempt, so a reload keeps them. Three free
+  attempts, then 15 s, doubling per wrong attempt, at most one hour (`AppLockCore.delayFor`). During the wait nothing is
+  checked (`AppLock.unlock` → `"wait"`). A right secret resets both.
+- **Idle and hidden**: no pointer, key, wheel or touch input for `idle` minutes locks (checked every 5 s); `hide` locks on
+  `visibilitychange` to hidden.
+- **Forgot it?** shows a warning; "Erase and start over" clears localStorage and sessionStorage, deletes every IndexedDB database
+  of the origin (`indexedDB.databases()`, plus the known Trellis names) and the `trellis-rt*` runtime caches, stops the unloading
+  page from writing anything back, and reloads. Copies on a sync server, in a sync folder, on other devices or in the claude.ai
+  host database are not touched.
+- **Settings → General → App lock** (section id `lock`): turn on (PIN or passphrase, entered twice), idle minutes, lock when
+  hidden, Lock now, change (current secret required), remove (current secret required). "Lock now" is also in the Ctrl+K palette
+  and on Ctrl+Shift+L (Cmd+Shift+L); without a lock it points to Settings.
+- **Biometrics**: a "Use biometrics" button appears only when a Capacitor `NativeBiometric` plugin is present
+  (`verifyIdentity`); none ships today and no native code was added.
+- It does not encrypt anything: see docs/SECURITY-MODEL.md "App lock".
+API: `AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), html(), rec(), locked(), wipe()}`;
+`AppLockCore = {KEY, ITER, MIN_ITER, IDLE_CHOICES, check(kind, s), hashSecret(s, salt?, iter?), verify(rec, s), delayFor(n),
+norm(rec), afterFail(rec, now), afterOk(rec), waitLeft(rec, now)}`. Tests: test/applock.test.js (LKU-xx), test/applock.smoke.js (LK-xx).
+
+## Files as objects (lib/fileobj.js FileObj, js/files.js FilesUI; prefix fo, strings om.f*)
+Clean room from the documented behaviour of Anytype's file objects: no Anytype code read. A file is an object of the built-in
+type **File** (`ObjModel.BUILTIN` key `"file"`, `sys: true`: not offered for new objects or "change type"; `OM.types({sys: true})`
+lists it).
+- **No new store, no copies.** Attachments stay `{id, name, type, size, data | url | local, addedAt}` items in the `attachments`
+  list of a task, project or page. The Files library is `FileObj.index({tasks, projects, pages})`, computed when shown and
+  cached until the next store change: one entry per attachment id of a live record (trashed owners are left out), so every
+  attachment made before this feature is listed without a migration.
+- **File record** (pages collection, made on first need, deterministic id):
+  `{id: "fo-<attachment id>", otype: "file", att: <attachment id>, title, tags?: [string], cf?, lprops?, attachments?, workspaceId?}`.
+  It is made when a file gets tags, a property or a new name (`FilesUI.ensureRec`), with the attachment owner's `workspaceId`;
+  a file added in the library is a record that holds its own attachment (`attachments: [att]`: inline data up to 5 MB, the
+  claude.ai asset store where present, else the device's large-file store). Two devices that tag the same file at once write
+  one record (merged per field like any page; `tags` is a whole-field value). It is an ordinary page record: it syncs, backs up,
+  is sealed in end-to-end spaces and follows space roles; no sync or e2e format changed. `OM.typeIdOf` → `"file"`,
+  `OM.route` → `"file-<attachment id>"`; `AppflowyPages.pages()` leaves it out (it has an `otype`).
+- **Uses (backlinks)**: the records holding the attachment (`how: "attached"`) and every live record whose notes, body, property
+  values or whiteboard elements reference it (`attachment:<id>`, `att:<id>`, `data-att="<id>"`, `{att: <id>}`; `how: "linked"`).
+- **Library** (route `files`, sidebar Objects → Files, palette "Library: files"): name with thumbnail and tags, kind (image, PDF,
+  audio, video, text, other), size, date added, users; search by name, filter by kind and tag, sortable columns (`aria-sort`),
+  Upload. **File page** (route `file-<attachment id>`): preview (image `<img>`; PDF `<object>` on a `blob:` URL; `<audio>` /
+  `<video>` with controls; text: the first 200 KB as plain text; otherwise none), tags, the object model's property panel and
+  "Add property", users, rename (renames the attachment where it is held and the record), download, delete.
+- **Delete** (`FilesUI.askRemove`): when anything uses the file the dialog says how many objects do and names them, and the button
+  reads "Delete anyway"; deleting removes the attachment from every holder (and a task cover pointing at it), trashes the record,
+  and frees the stored bytes where this device holds them (asset store, large-file store). References in text stay as they were.
+- In a space where this member can only view (`TrellisSpaces.readOnly`), the file page has no editing controls.
+API: `FileObj = {PREFIX, recId, kindOf(type, name), index(data), filter(list, {q, kind, tag}), sortBy(list, key, dir)}`;
+`FilesUI = {body(m), after(m), entries(), entry(id), ensureRec(id), setTags(id, tags), rename(id, name), remove(id), askRemove(id),
+add(files)}`. js/files.js and lib/fileobj.js load on first use. Tests: test/fileobj.test.js (FOU-xx), test/files.smoke.js (FO-xx).

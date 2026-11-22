@@ -233,3 +233,13 @@ Columns: # · feature · group (F = "Present (fixed)", S = random sample of "Pre
 | 320 | First-launch onboarding (Getting Started project, hints) | PM | Partial | **Partial — still accurate** | Onboarding callout + Load example tasks; no Getting Started project. |
 
 Sample (seed 20261115, LCG shuffle of the 127 plain-Present rows): 5, 7, 13, 36, 38, 39, 43, 52, 73, 84, 91, 92, 105, 106, 108, 114, 120, 126, 137, 138, 143, 148, 153, 158, 159, 165, 166, 169, 175, 183, 193, 202, 204, 209, 219, 236, 245, 278, 279, 315.
+
+## Anytype follow-up rows built after this re-audit (2026-11-22)
+
+Two rows left open by the Anytype parity audit (docs/benchmarks/FULL-ANYTYPE.md) were built afterwards, from Anytype's documented
+behaviour only. Not re-audited independently; the evidence is the new tests.
+
+| Anytype row | Feature | Before | Now | Evidence |
+|---|---|---|---|---|
+| 108 | App PIN code lock | Missing | **Done** | Settings → General → App lock: PIN (4–12 digits) or passphrase, PBKDF2-SHA256 hash only; locks on open, after 1 / 5 / 15 / 60 minutes idle or never, when hidden, Lock now (palette, Ctrl+Shift+L); lock screen hides content, title and notification text; back-off kept across reloads; forgotten PIN erases this device. A privacy screen, not encryption (docs/SECURITY-MODEL.md "App lock"). Tests: app/test/applock.smoke.js LK-01…06, app/test/applock.test.js. |
+| 1, 10 (files part) | Files as objects: every attachment and image is an object of a File type with tags, relations and backlinks; a Files library; previews; a warning before deleting a used file | Partial | **Done** | Objects → Files (route `files`): every attachment of tasks, projects and pages (existing ones included, nothing copied) with type, size, date added and users; search, filters, sort; file pages with image / PDF / audio / video / text previews, tags, properties, backlinks; delete warns and names the users; File records sync like pages (two-device test). Tests: app/test/files.smoke.js FO-01…05, app/test/fileobj.test.js. |
