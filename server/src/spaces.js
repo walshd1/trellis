@@ -134,7 +134,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
    * inviteId?}. Inside the space lock: the node must be new to the space, the space must have room. Returns
    * {memberId, token}. (POST /v1/join uses it; tests use it to make members of each role.)
    */
-  async function addMember(spaceId, { name, role, node, signPub, dhPub, addedBy = null, status = "active", inviteId = null, event = "member.add", check = null }) {
+  async function addMember(spaceId, { name, role, node, signPub, dhPub, joinProof = null, addedBy = null, status = "active", inviteId = null, event = "member.add", check = null }) {
     if (!ID_RE.test(spaceId) || !A.ROLES.includes(role) || role === "owner") throw new HttpError(400, "bad member");
     const ns = spaceNs(spaceId); checkNodeId(node);
     const memberId = newMemberId();
@@ -145,7 +145,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
         if (takenNodes(sp).has(node)) throw new HttpError(409, "this node id is already used in the space; use another", { code: "node_taken" });
         if (activeCount(sp) >= (config.spaceMaxMembers || 50)) throw new HttpError(409, `the space already has the most members it can hold (${config.spaceMaxMembers || 50})`, { code: "members_max" });
         issued = await issueToken(ns, spaceId, memberId, name);
-        const m = Object.assign({ name, role, nodes: [node] }, signPub ? { signPub } : {}, dhPub ? { dhPub } : {}, E2E.memberKeys(sp, { signPub, dhPub }), { tokenId: issued.tokenId });
+        const m = Object.assign({ name, role, nodes: [node] }, signPub ? { signPub } : {}, dhPub ? { dhPub } : {}, E2E.memberKeys(sp, { signPub, dhPub }), sp.e2e && joinProof ? { joinProof } : {}, { tokenId: issued.tokenId });
         if (status === "pending") sp.pending[memberId] = Object.assign(m, { inviteId, requestedAt: now() });
         else sp.members[memberId] = Object.assign(m, { addedBy, addedAt: now() }, inviteId ? { inviteId } : {});
         record(sp, ns, event, { by: addedBy, member: memberId, role, status, invite: inviteId || undefined });
@@ -376,9 +376,13 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     };
     const c = check(sp);
     if (!c.inv) return fail(c.status, c.msg, c.code);
-    if (body.preview === true) return send(res, 200, { spaceId: sid, name: sp.name, role: c.inv.role, mode: c.inv.mode, expiresAt: iso(c.inv.expiresAt) });
+    // step S8: a link invite of an e2e space hands its key wrap to the preview too (the secret's holder may join anyway): the
+    // joiner opens it with the link's k_inv and proves holding the space key when it joins (proof, checked by admins' devices)
+    if (body.preview === true) return send(res, 200, Object.assign({ spaceId: sid, name: sp.name, role: c.inv.role, mode: c.inv.mode, expiresAt: iso(c.inv.expiresAt), e2e: !!sp.e2e }, sp.e2e && c.inv.mode === "link" && c.inv.keyWrap ? { keyWrap: c.inv.keyWrap } : {}));
     const name = cleanName(body.name, 80) || "Member";
     const keys = checkKeys(body); checkNodeId(body.node);
+    if (body.proof !== undefined && (typeof body.proof !== "string" || !/^p1\.\d{1,9}\.[A-Za-z0-9_-]{43}$/.test(body.proof))) throw new HttpError(400, "`proof` must be a join proof (p1.<epoch>.<mac>)");
+    if (sp.e2e && body.proof) keys.joinProof = body.proof; // step S8: kept for the admins' devices (src/space-e2e.js viewKeys)
     let used = null;
     try {
       const r = await addMember(sid, Object.assign({ name, role: c.inv.role, node: body.node, addedBy: c.inv.createdBy, status: c.inv.mode === "link" ? "active" : "pending", inviteId: c.inv.id, event: "join" }, keys, {

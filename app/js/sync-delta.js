@@ -304,7 +304,7 @@ const TrellisDeltaSync = (() => {
         // this device's batch: a sealed one the server has not acknowledged goes again as it is (the same envelope); else the
         // records its unacknowledged entries wrote, whole, and the settings keys changed since they were acknowledged
         let batch = kr.pendingBatch(), cover = null;
-        if (!batch) {
+        if (!batch && !kr.readOnly) { // (a read-only codec, E2E spaces' viewers and commenters, js/spaces-e2e.js: pulls only)
           const keys = new Set(full); pending.forEach(e => e.ops.forEach(op => { if (op.coll !== "settings") keys.add(keyOf(op.coll, op.id)); }));
           const recs = []; const tombs = meta.get("tombstones", {}) || {};
           const list = [...keys]; list.slice(500).forEach(k => full.add(k)); // the rest go in the next batch
@@ -358,7 +358,7 @@ const TrellisDeltaSync = (() => {
         if (res.snap && res.snap.etag && res.snap.etag !== st.snapEtag) { await encSnap(st, "snapshot", { force: false, snap: res.snap }, out); st = loadEnc(); full = new Set(st.full); }
         if (res.compact) return encSnap(loadEnc(), "compact", { force: true }, out);
         const left = (await oplog.read()).some(e => e.seq > loadEnc().opAck);
-        if (!res.more && !left && !full.size && !kr.pendingBatch()) break;
+        if (!res.more && !left && (!full.size || kr.readOnly) && !kr.pendingBatch()) break;
       }
       return out;
     }

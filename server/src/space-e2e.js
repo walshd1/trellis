@@ -283,7 +283,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
   /** Public keys of members and pending members, for admins of an e2e space (they wrap the key to them and sign add). */
   function viewKeys(sp, out, admin) {
     if (!sp.e2e) return out;
-    const keys = m => (m && m.kid ? { kid: m.kid, signPub: m.signPub, dhPub: m.dhPub } : {});
+    const keys = m => (m && m.kid ? Object.assign({ kid: m.kid, signPub: m.signPub, dhPub: m.dhPub }, m.joinProof ? { proof: m.joinProof } : {}) : {});
     out.members = out.members.map(x => Object.assign(x, keys(sp.members[x.id])));
     if (admin && Array.isArray(out.pending)) out.pending = out.pending.map(x => Object.assign(x, keys(sp.pending[x.id]), { nodes: (sp.pending[x.id].nodes || []).slice(0, 8) }));
     return out;
