@@ -48,7 +48,9 @@ Load order in `index.html`, by layer (a file may use only what loads before it; 
   per-field clocks, see "Per-field clocks"), `lib/sync-delta.js` (TrellisSyncDelta: delta operations, patches, digests; vendored to the
   server) and `sync-delta.js` (TrellisDeltaSync: the device side of delta sync, see "Delta sync"), `trellis-sync-http.js`, `sync-selfhosted.js`;
   not loaded by the page yet: `identity.js` (TrellisIdentity: device keys) and `lib/roster.js` (TrellisRoster: the signed
-  roster, vendored to the server), see "Identity, envelope v4 and the signed roster".
+  roster, vendored to the server), see "Identity, envelope v4 and the signed roster"; `lib/peer-proto.js`
+  (TrellisPeerProto: the peer session protocol) and `peer-sync.js` (TrellisPeerSync: direct sync between devices), see
+  "Peer sync".
 - **UI shell**: `ui-base.js` (registries `ROUTES` `BODY` `ACT` `AFTER` `NAV_EXTRA` `DRAWER_SECTIONS` `ROW_META`
   `SETTINGS_SECTIONS`, render loop, sidebar, quick add, rows), `keys.js`, `reminders.js`, `ui-detail.js`, `ui-views.js`,
   `ui-project.js`, `ui-calendar.js`, `ui-flows.js` (settings, import/export), then the later UI files up to `main.js`
@@ -865,6 +867,68 @@ Keyring state gains `ch` only once a channel is used.
   `dsaEncoding: "ieee-p1363"` gives the same results (RO-13). Test: app/test/roster.test.js RO-01…15 (RO-12: a seeded
   property test, random concurrent ops by 2-4 replicas with partial views; every permutation, partition and gossip order of
   the same set gives one digest; `node app/test/roster.test.js <seeds> <steps>` for long runs).
+
+**Peer sync** (docs/P2P-MULTIUSER-PLAN.md Feature 1, steps P2 and P3; direct sync between one user's devices). Off by
+default and not reachable yet: no page loads `lib/peer-proto.js` or `js/peer-sync.js` (no script tag, no UI: pairing and the
+WebRTC transport are step P4), and the sync channels below only run when device meta `p2p.on` is `true` and a channel is
+registered. With that off, `syncNow`, the op log, the delta engines and every snapshot / envelope format (v1–v4) behave as
+before.
+- **Session protocol** (`lib/peer-proto.js`, `TrellisPeerProto`; pure, WebCrypto only: `globalThis.crypto` or the `crypto`
+  option). Frames: u32 big-endian length (≤ 64 KB) + kind + body; kind 1 = handshake JSON (≤ 8 KB, only during the
+  handshake), kind 2 = sealed: 8-byte counter + AES-256-GCM (nonce = direction byte + counter, associated data `"tp1"` +
+  direction + counter) of a more-flag byte + chunk; app messages (UTF-8 JSON, ≤ 8 MB) are cut into chunks and reassembled
+  under that cap, depth-checked on the text before parsing (R4-01), prototype keys dropped, shape-checked (`validate`).
+  Each direction's counter must be exactly the next one: a repeated, skipped or reordered frame (`counter`), a frame that
+  does not decrypt (`decrypt`), a handshake frame after the handshake (`plaintext_rejected`) or a sealed frame before it
+  (`bad_frame`) closes the session; `receive()` only ever throws `{code, message}`. Handshake (SIGMA-I style, ephemeral
+  ECDH P-256, keys = HKDF-SHA256(ECDH ‖ psk?, salt = SHA-256(transcript))): `known` and `psk`: HS1 `{v, mode, e, n}` → HS2
+  `{e, n, box_k1(ident)}` → HS3 `{box_k2(ident)}`; `sas`: HS1 carries only `commit = SHA-256(e ‖ n)`, HS2 `{e, n}`, HS3
+  reveals `{e, n, box}` (checked against the commitment: `bad_commit`), HS4 `{box}`. `ident = {signPub, dhPub, devId, sig}`
+  with `devId` = the identity fingerprint (checked) and `sig` over `"trellis-p2p-hs-v1\n" + role + "\n" + hex(th) + "\n" +
+  gid`. `known`: the peer must pass `trust(peer)` (active in the roster with the same keys) else `unknown_peer`; `psk`: a
+  ≥ 128-bit secret from the pairing QR authenticates the first contact (a wrong one: `handshake_failed`); `sas`: both sides
+  get `sas` (6 digits of HKDF(th, "sas")), app messages wait for `confirmSas(true)`, the responder allows 3 attempts per 10
+  minutes (`sasLimiter`, `sas_limited`). Messages: `HELLO {gid, devId, node, rosterHead, caps, have}`, `HAVE {have}`,
+  `ROSTER {want?, ops?}`, `WANT {node, from, to}` (≤ 200), `BATCH {env}`, `SNAPW`, `SNAP {env}`, `SIG {to, blob}` (accepted,
+  ignored until P6), `PING` / `PONG`, `BYE {code}`. Signed HAVE `{devId, node, vector, low, at, ctr, sig}` (`signHave` /
+  `verifyHave`; `ctr` only grows). Also `verify4(env, ch, roster)` (envelope v4's keyless checks, same order and codes as
+  Keyring `open`), `sealSnap` / `openSnap` (`{format: "trellis-sync-snap", v: 4, ch, epoch, iv, data, node, kid, sig, at}`,
+  plaintext `"TRELLIS-SNAP4\n" + {vector, ivs, low, at} + "\n" + snapshot`, signed by its producer; the vector comes back
+  trimmed to roster nodes), `budget()` (50 MB, 2,000 batches, 5 failures per session), `deframer()` and `loopback()` (an
+  in-memory link pair). Test: app/test/peer-proto.test.js PP-01…12.
+- **Direct sync** (`js/peer-sync.js`, `TrellisPeerSync.create(env)`; a classic script and a CommonJS module). Each device is
+  its own relay: `produce()` seals the records its op-log entries past the channel cursor wrote (whole, from
+  `Store.committed`; purges as `{rec: null, tomb}`; changed settings keys; ≤ 500 records, the rest next time) into one v4
+  batch on channel `"p2p:<gid>"` and stores it; a gap in the entries' sequence numbers or a write the log could not describe
+  (device meta `deltaSnapGen` moved) republishes every record. `connect(link, {role, mode, psk?})` runs a session: HELLO
+  (signed HAVE), ROSTER when the heads differ, every stored batch of any roster node the peer's HAVE lacks, then HAVE; a HAVE
+  is answered with what is still missing (and a newly sealed batch) and a new HAVE only when the vector moved, so the
+  session goes quiet. A received batch is checked (`verify4`) before it is stored or forwarded, opened in seq order per node
+  (Keyring `open`), merged with the encrypted relay's `applyBatch` (js/sync-delta.js kit, unchanged), and what the merge
+  holds that the sender lacks is republished; a purge of a record not held here keeps its tombstone (device meta
+  `tombstones`) and a record removed by a tombstone here goes back out as that tombstone. A node a peer's HAVE claims but
+  did not send, or one a sealed vector names, is asked for by `SNAPW`; the answer `SNAP` is merged and its sealed vector
+  (only that, R6-03) anchors the channel. `status().withheld` lists nodes still lacking after asking. Batch store: memory
+  (`memoryBatches`, 2,000 per node, 50 MB), compacted once every active roster device's signed HAVE covers a batch (devices
+  silent for 90 days excluded). Per session: 50 MB, 2,000 batches, 300k merged records (yielding between batches); 5 failed
+  verifications end it (`too_many_failures`) and quarantine the peer's key for an hour. State: device meta `p2pSync[ch]`
+  `{sealed, vector, set, full, ctr, gen, need, peers}`; the channel's Keyring state in `syncEnc.ch`. Tests:
+  app/test/p2p-converge.test.js P2C-01…04 (P2C-01: 3–6 devices, random partitions, cut links, shuffled and duplicated
+  batches, edits in flight, ±2 min skew, one device also on the server and one on the sync folder; identical records and
+  digests everywhere, equal to the snapshot merge of all devices, no lost edit; `node app/test/p2p-converge.test.js <seeds>
+  <steps>`, 400 seeds pass).
+- **Channels and op-log cursors** (`js/sync.js` `syncRegisterChannel(name, ch)`, `syncChannelsOn`, `syncInstallCursors`,
+  `syncChannelsFeed`, `syncChannelsRun`; `js/crdt.js` `oplog.hold(name, fn)`). With a channel on, `syncNow` runs the provider
+  and then each enabled channel (`{cursor(), markFull(keys), run(), enabled?()}`). Every channel and every server engine
+  (`TrellisDeltaSync.ackOf(meta, key, node, enc)`) registers its op-log position; `compact(mark)` then keeps every personal
+  entry past the slowest position (the log's own 1,000-entry bound still applies: a channel that falls that far behind sees
+  a sequence gap and falls back, the server to the snapshot exchange, a direct channel to republishing everything). No
+  holder: compaction exactly as before. Bridging: records the provider run wrote (origin `remote`) are republished on each
+  channel, and records a channel took in are pushed whole by every server engine (`TrellisDeltaSync.markFull`; a record gone
+  here goes as its tombstone). While a channel is on, the server engine acknowledges nothing (`holdAck`: `ack: {}`), so the
+  server collects no tombstone that peers it does not know may still hold (the group watermark is step P5). Test:
+  app/test/crdt-converge.test.js CC-16 (server delta + direct + sync folder, op logs of 10 entries and a server log of 8;
+  after every sync of the device in two channels its op log still holds every entry past the slower cursor).
 
 **Shared spaces** (docs/P2P-MULTIUSER-PLAN.md Feature 2; server part, steps S1 and S2: server/src/spaces.js,
 server/src/space-authz.js, server/README.md "Shared spaces"). Off unless the server runs with `TRELLIS_SYNC_SPACES=1`;

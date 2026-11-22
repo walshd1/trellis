@@ -151,8 +151,9 @@ const TrellisDeltaSync = (() => {
         if (!ok || h !== ch) out.set(k, { tomb });
       });
       extra.forEach(k => { if (!out.has(k)) out.set(k, { tomb: 0 }); });
-      // a record gone here goes as its tombstone (device meta "tombstones": every delete, local or taken in on any channel)
-      const tombs = meta.get("tombstones", {}) || {}; const tombOf = id => (Object.prototype.hasOwnProperty.call(tombs, id) ? Number(tombs[id]) || 0 : 0);
+      // with another channel on (holdAck: js/sync.js), a record gone here goes as its tombstone (device meta "tombstones":
+      // every delete, local or taken in on any channel), since it may have been purged on that channel
+      const tombs = env.holdAck && env.holdAck() ? meta.get("tombstones", {}) || {} : {}; const tombOf = id => (Object.prototype.hasOwnProperty.call(tombs, id) ? Number(tombs[id]) || 0 : 0);
       return [...out.entries()].map(([k, x]) => { const [coll, id] = split(k); const cj = committed(k); const tomb = Math.max(x.tomb || 0, cj === undefined ? tombOf(id) : 0); return cj === undefined ? Object.assign({ coll, id, rec: null }, tomb ? { tomb } : {}) : { coll, id, rec: JSON.parse(cj) }; });
     }
     /** Apply the server's answer: entries in order, then the records sent back whole and the ones asked for. Returns the

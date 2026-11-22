@@ -228,6 +228,40 @@ The server rule ("collect once every known node's ack passed the tombstone's pos
 
 Total for Feature 1: about 7,000 LOC, 50–60 engineer-days. P1–P4 alone deliver browser-only "sync with this device".
 
+### P2/P3 status: built
+
+Both steps are in the tree, off by default (no page loads the new files; the channel code in `js/sync.js` runs only with
+device meta `p2p.on === true` and a registered channel, and P4 registers the first one). CONTRACT.md "Peer sync" is the
+reference.
+- **P2.** `app/lib/peer-proto.js` (pure UMD, WebCrypto only): framing (64 KB frames, 8 MB messages, depth before parse),
+  the handshake in `known` / `psk` / `sas` modes as in 1.3 (sas adds a fourth message: the responder's identity box goes
+  after the initiator's reveal), sealed frames with strict per-direction counters, message shapes and caps, signed HAVE,
+  keyless envelope v4 checks (`verify4`), sealed snapshots (`sealSnap` / `openSnap`), per-session budgets, the SAS limiter, a
+  deframer and the in-memory `loopback()` link. `app/js/peer-sync.js`: batch production from the op log, store-and-forward
+  of origin-signed batches, anti-entropy by signed HAVE, merge through the encrypted relay's `applyBatch` (exported as the
+  `kit` of `js/sync-delta.js`), SNAP, withholding detection across peers, store compaction, quarantine.
+- **P3.** `js/crdt.js` `oplog.hold(name, fn)` (channel cursors: compaction keeps what the slowest channel needs),
+  `js/sync.js` `syncChannelsRun` / `syncInstallCursors` / `syncChannelsFeed` / `syncRegisterChannel` (syncNow runs the
+  provider, then each enabled channel; records cross channels both ways), `js/sync-delta.js` `markFull`, `ackOf` and
+  `holdAck`.
+- **Tests.** `app/test/peer-proto.test.js` PP-01…12 (MITM with swapped keys, a middle key, a stranger; wrong PSK; SAS
+  codes, commit grinding, 3 tries per 10 min; counter reuse / reorder / skip; plaintext refused; a seeded fuzzed decoder);
+  `app/test/p2p-converge.test.js` P2C-01…04 on the crdt-converge harness (3–6 devices, random partitions, cut links,
+  shuffled and duplicated batches, edits in flight, ±2 min skew, a device also on the server and one on file sync; oracle:
+  identical records and digests, equal to the snapshot merge of every device, no lost edit, nothing withheld; 400 seeds ×
+  250 steps pass), plus SNAP after truncation, a withholding forwarder, a forging peer quarantined;
+  `app/test/crdt-converge.test.js` CC-16 (server delta + direct + file, op-log and server-log truncations, the slower
+  cursor's entries kept). CC-01…15, CC-17 and the delta / envelope suites are unchanged.
+- **Deviations.** The batch store is memory only (the IndexedDB `peer` store comes with P4's UI; a restarted device serves
+  peers by SNAP). SNAP is produced on request, not stored ahead at half the store cap. A gap in a device's own op log
+  republishes every record as batches instead of sealing a SNAP of its own. While a direct channel is on, the server
+  engines send an empty `ack`, so the server collects no tombstones until P5's group watermark (otherwise a peer the server
+  does not know brings a collected tombstone back, which CC-16 showed). The `SIG` message is accepted and ignored (P6).
+  `HAVE.low` is sent as null (P5).
+- **Limits.** No transport yet besides the loopback (P4: WebRTC; P7: native LAN). Roster changes (pairing, revocation,
+  rotation) arrive by ROSTER gossip but nothing creates them outside tests. The merge budget counts records, not the work
+  of each merge.
+
 ---
 
 # Feature 2: optional multi-user shared spaces
