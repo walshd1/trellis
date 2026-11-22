@@ -105,7 +105,7 @@ const TrellisPeerSync = (() => {
     const kit = engine.kit;
     const ring = () => env.ring.channel(ch);
     const all = () => env.meta.get("p2pSync", {}) || {};
-    const load = () => { const s = all()[ch]; return Object.assign({ sealed: 0, vector: {}, set: {}, full: [], ctr: 0, gen: 0, need: {}, peers: {}, claims: {}, hw: null, hwAt: {}, low: {}, mine: [] }, plain(s) ? JSON.parse(JSON.stringify(s)) : {}); };
+    const load = () => { const s = all()[ch]; return Object.assign({ sealed: 0, vector: {}, set: {}, full: [], ctr: 0, gen: 0, need: {}, peers: {}, claims: {}, hw: null, hwAt: {}, low: {}, mine: [], join: null }, plain(s) ? JSON.parse(JSON.stringify(s)) : {}); };
     let st = load();
     const save = () => { const a = Object.assign({}, all()); a[ch] = st; env.meta.set("p2pSync", a); };
     const vec = n => num(st.vector, n);
@@ -124,6 +124,14 @@ const TrellisPeerSync = (() => {
       const hw0 = now(); // step P5: every operation of this device before this moment is in the op log read below
       st = load(); const chn = ring();
       if (plain(st.stale)) return null; // step P5: a device back from being stale seals nothing until it took a snapshot
+      // red team R16-09: a device that joins with a library of its own (synced elsewhere before) does not publish it as it is
+      // (its copies may hold items the group removed and collected without it): it asks for a snapshot first (joinFilter),
+      // and what it holds that the snapshot lacks goes out then
+      if (st.join == null) {
+        st.join = !Object.keys(st.vector).length && !st.sealed && !Object.keys(st.peers || {}).length && COLLS.some(c => (kit.store.committedIds(c) || []).length > 0);
+        if (st.join) { st.sealed = Math.max(0, Number(env.meta.get("oplogSeq", 0)) || 0); st.gen = Number(env.meta.get("deltaSnapGen", 0)) || 0; st.full = []; }
+        save();
+      }
       const pend0 = chn.pending(); // sealed but not stored (an interrupted run): store it as it is
       if (pend0 && !store.has(pend0.node, pend0.seq)) { store.put(pend0); chn.accepted(pend0); st.vector[node] = pend0.seq; save(); }
       const entries = (await env.oplog.read()).filter(e => plain(e) && !e.ws);
@@ -290,6 +298,7 @@ const TrellisPeerSync = (() => {
       let snap; try { snap = JSON.parse(o.text); } catch (e) { throw { code: "bad_file", message: "A sealed snapshot is not readable." }; }
       if (!plain(snap)) throw { code: "bad_file", message: "A sealed snapshot is not readable." };
       const wasStale = plain(load().stale); const back = wasStale ? await backFromStale(snap, o) : null;
+      const joining = !!load().join; if (joining) await joinFilter(snap, conn);
       if (env.gc && env.gc() && !back) { // step P5: a peer that knows less (it had not seen a removal) cannot bring back what this device collected
         const local = {}; COLLS.forEach(c => { local[c] = {}; Object.keys(plain(snap[c]) ? snap[c] : {}).forEach(id => { const cj = kit.committed(kit.keyOf(c, id)); if (cj !== undefined) local[c][id] = JSON.parse(cj); }); });
         snap = GM.filterKnown(snap, local, load().low, SM.clkOf);
@@ -298,6 +307,7 @@ const TrellisPeerSync = (() => {
       st = load(); const full = new Set(st.full || []);
       if (back) [...full].forEach(k => { if (!back.has(k)) full.delete(k); });
       if (wasStale) { delete st.stale; save(); }
+      if (joining) { st.join = false; save(); }
       // what this device holds that the snapshot lacks goes into its next batch
       COLLS.forEach(c => { const theirs = plain(snap[c]) ? snap[c] : {}; const ids = new Set([...(kit.store.committedIds(c) || []), ...Object.keys(theirs)]); ids.forEach(id => { const k = kit.keyOf(c, id); const cj = kit.committed(k); if (cj !== undefined && cj !== J(theirs[id])) full.add(k); }); });
       // red team R13-05: the producer vouches only for its own nodes (anchored); another device's position is a claim, a
@@ -337,6 +347,19 @@ const TrellisPeerSync = (() => {
       });
       if (ops.length) env.applyRemote(ops);
       return keep;
+    }
+    /** Red team R16-09: a device joining with a library of its own (an older copy synced another way) takes, of each record
+        it holds too, the snapshot's copy when every clock of its own copy lies under the peer's signed coverage (lib/gc-mark.js
+        filterKnown with the low of the peer's HAVE): such a copy carries nothing the peer has not applied, only items the group may
+        have removed and collected since; a record with a newer clock (its own edits) merges as usual (the residual). */
+    async function joinFilter(snap, conn) { // (not the peer's gc: a device just added holds the peer's watermark back)
+      const gc = conn && conn.peerHave && plain(conn.peerHave.low) ? conn.peerHave.low : null; if (!gc) return 0;
+      const local = {}; COLLS.forEach(c => { local[c] = {}; Object.keys(plain(snap[c]) ? snap[c] : {}).forEach(id => { const cj = kit.committed(kit.keyOf(c, id)); if (cj !== undefined) local[c][id] = JSON.parse(cj); }); });
+      const theirs = {}; COLLS.forEach(c => { theirs[c] = plain(snap[c]) ? snap[c] : {}; });
+      const out = GM.filterKnown(local, theirs, gc, SM.clkOf); const ops = [];
+      COLLS.forEach(c => Object.keys(out[c] || {}).forEach(id => { if (out[c][id] !== local[c][id]) ops.push({ coll: c, rec: out[c][id] }); }));
+      if (ops.length) env.applyRemote(ops);
+      return ops.length;
     }
     /** Step P5: whether this device was left out of the watermark a peer collects below (lib/gc-mark.js stale()). When each
         side left the other out (two parts of the group apart for staleDays: this device did not count the peer either just
@@ -464,6 +487,7 @@ const TrellisPeerSync = (() => {
             conn.peerHave = h; st = load(); st.peers = Object.assign({}, st.peers, { [peer.kid]: { have: h, seen: now(), hist: histOf(prev, h) } }); save();
             if (m.t === "HELLO" && m.rosterHead !== rosterHead()) await send({ t: "ROSTER", ops: env.roster.ops() });
             // step P5: a peer collecting below a watermark this device was not counted in: a snapshot first (backFromStale)
+            if (!conn.snapAsked && load().join) { conn.snapAsked = true; await send({ t: "SNAPW" }); } // R16-09: a joiner takes a snapshot first
             if (!conn.snapAsked && (plain(load().stale) || (h.gc && (await iAmStale(h, pre))))) { await goStale(); conn.snapAsked = true; await send({ t: "SNAPW" }); }
             await pushMissing();
             if (m.t === "HAVE") await checkGaps();

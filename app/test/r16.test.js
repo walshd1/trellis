@@ -175,6 +175,28 @@ T("R16-05 one peer applied a removed device's batch past its cutoff: positions a
   assert.strictEqual(GM.watermark(Object.assign({ members: mem(4) }, base)).why, "removed_lag");
 });
 
+/* ---------- R16-09 ---------- */
+T("R16-09 a device paired after a collection, holding an older copy of the library: it takes the snapshot's copy of records it adds nothing to, so the collected removal stays; its own records and edits still go out", async () => {
+  const W = CC.World(37000, ["new", "new", "new"]); const [A, B, N] = W.devices;
+  await PW.setup(W, [A, B], { gc: () => true });
+  await atW(W, async () => {
+    makeRec(A, "r1", ["s1", "s2"]); makeRec(A, "r2", ["t1", "t2"]); for (let i = 0; i < 2; i++) await PW.session(W, A, B, {});
+    const merged = SM.mergeSnapshots(PW.build(N), PW.build(A), { now: N.now() }).snapshot; PW.apply(N, merged, PW.build(N));
+    W.T += 60000; removeStep(A, "r1", "s1"); removeStep(A, "r2", "t1");
+    for (let i = 0; i < 20; i++) { W.T += 60000; await PW.session(W, A, B, {}); }
+    assert.strictEqual(tombs(A.Store.get("tasks", "r1")).length, 0, "the group collected the tombstone");
+    // N edits r2 (a title) and makes a record of its own before it pairs
+    W.T += 1000; setTitle(N, "r2", "N's title"); makeRec(N, "n1", ["x"]);
+    W.T += 60000; await PW.join(W, N, A, 3); await PW.session(W, N, A, {});
+    for (let i = 0; i < 3; i++) { W.T += 60000; await PW.session(W, A, B, {}); await PW.session(W, N, B, {}); await PW.session(W, N, A, {}); }
+    for (const D of [A, B, N]) {
+      assert.deepStrictEqual(stepIds(D, "r1"), ["s2"], D.name + ": the collected removal holds");
+      assert.ok(D.Store.get("tasks", "n1"), D.name + ": N's own record went out");
+      assert.strictEqual(D.Store.get("tasks", "r2").title, "N's title", D.name + ": N's edit went out");
+    }
+  });
+});
+
 (async () => {
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }

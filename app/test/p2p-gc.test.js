@@ -15,6 +15,7 @@
            nodes get no watermark); an active device never heard from holds W back until it is stale; legacy freezes W.
      GC-05 lib/gc-mark.js and gcClk units: coverage, the minimum, the SKEW_MS margin, stale(), current clocks only.
      GC-07 GC-01 with clock faults (red team R16-06): a device's clock is set back by up to 3 h while it edits and seals.
+     GC-08 GC-01 with a late joiner (red team R16-09): a device with an older copy of the library pairs half way.
      GC-06 the encrypted relay of an E2E space (the real server, app/test/fixtures/e2e-world.js): signed HAVEs relayed,
            every member collects, forged / foreign / misattributed statements refused, a late joiner gets nothing back. */
 const assert = require("node:assert");
@@ -52,12 +53,16 @@ async function quiesce(W, group, max = 14) {
 
 async function runGc(seed, o = {}) {
   const R0 = CC.rng(seed * 17 + 3); const g = 3 + Math.floor(R0() * 3);
-  const W = World(seed, Array(g).fill("new"));
-  const group = await PW.setup(W, W.devices, { gc: () => true, storeCap: D => (D === W.devices[1] ? 4 : 0) });
+  const W = World(seed, Array(g + (o.join ? 1 : 0)).fill("new"));
+  // GC-08 (red team R16-09): the last device starts outside the group with a copy of the library, joins half way
+  const late = o.join ? W.devices[g] : null;
+  const group = await PW.setup(W, W.devices.slice(0, g), { gc: () => true, storeCap: D => (D === W.devices[1] ? 4 : 0) });
   let parts = new Map(group.map(D => [D, 0]));
   const removals = () => { let c = 0; W.items.forEach(m => m.forEach(l => { c += l.dels.length; })); return c; };
   for (let s = 0; s < STEPS; s++) {
     W.T += W.int(1, 20000);
+    if (late && s === 20) { const m = SM.mergeSnapshots(PW.build(late), PW.build(group[0]), { now: late.now() }).snapshot; PW.apply(late, m, PW.build(late)); }
+    if (late && s === STEPS >> 1) { await at(W, () => PW.join(W, late, group[0], g + 1)); group.push(late); parts.set(late, parts.get(group[0])); }
     if (W.R() < 0.05) parts = new Map(group.map(D => [D, Math.floor(W.R() * 2)]));
     // GC-07 (red team R16-06): a device's clock is set back by 10 min to 3 h while it edits (removals too) and seals, after
     // it stated its coverage; then it is right again (a device far behind the others makes sessions ping-pong on clamped
@@ -100,6 +105,12 @@ function setTitle(D, id, t) { D.run(() => { const r = JSON.parse(JSON.stringify(
     let rem = 0;
     for (let s = 0; s < Math.max(2, SEEDS >> 1); s++) { const r = await runGc(37000 + s, { jumps: 0.02 }); rem += r.removals; }
     console.log(`    ${rem} removals under clock faults`);
+  });
+
+  await okA(`GC-08 property with a late joiner (red team R16-09): a device holding an older copy of the library pairs half way through; still no resurrection, identical state, no lost edit [${Math.max(2, SEEDS >> 1)} seeds × ${STEPS} steps]`, async () => {
+    let rem = 0;
+    for (let s = 0; s < Math.max(2, SEEDS >> 1); s++) { const r = await runGc(38000 + s, { join: true }); rem += r.removals; }
+    console.log(`    ${rem} removals with a late joiner`);
   });
 
   await okA("GC-02 a stale device comes back: the others collected without it; it takes a snapshot first and only removals in records it changed while away can come back (the residual)", async () => {

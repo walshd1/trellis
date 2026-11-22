@@ -44,23 +44,40 @@ async function setup(W, members, opts = {}) {
     const D = members[i]; D.id = await ident(i + 1);
     ops.push(await R.signOp({ ch: CH, parents: [ops[0].id], at: at(i + 1), op: { type: "add", kid: D.id.kid, signPub: D.id.signPub, dhPub: D.id.dhPub, role: "device", nodes: [D.crdt.node] } }, ADMIN.signer));
   }
+  SAVED = { raw, key, opts };
   for (const D of members) {
-    D.meta.all = D.meta.all || (() => Object.assign({}, D.m));
-    D.ring = TSY.Keyring({}); await D.ring.channel(CH).setKey(1, raw);
     // opts.partial: the last member lacks the first member's entry, learns it from a peer (ROSTER) and only then trusts it
-    D.roster = R.create(CH); await D.roster.add(opts.partial && members.length > 2 && D === members[members.length - 1] ? ops.filter((x, i) => i !== 1) : ops);
-    D.hooks = {};
-    D.ps = PS.create({ ch: CH, gid: GID, batches: opts.storeCap && opts.storeCap(D) ? PS.memoryBatches({ perNode: opts.storeCap(D) }) : undefined, store: D.Store, oplog: D.crdt.oplog, meta: D.meta, node: D.crdt.node, identity: D.id, ring: D.ring, key: async () => key, roster: D.roster, crypto: wc, clock: D.crdt.clock,
-      buildSnapshot: () => build(D), mergeSnapshot: snap => { const local = build(D); const merged = SM.mergeSnapshots(local, Object.assign({ format: "trellis-sync", version: 1 }, snap), { now: D.now() }).snapshot; apply(D, merged, local); },
-      applyRemote: o => D.Store.applyRemote(o), settings: () => D.S.settings, now: D.now, onApplied: keys => { if (opts.onApplied) opts.onApplied(D, keys); },
-      // step P5 (app/test/p2p-gc.test.js): this device collects tombstones under the watermark; staleness; legacy participants
-      gc: opts.gc ? () => opts.gc(D) : undefined, staleDays: opts.staleDays, legacyAt: opts.legacyAt ? () => opts.legacyAt(D) : undefined });
-    D.crdt.oplog.hold("ch:p2p", () => D.ps.cursor()); // P3: the op log keeps what this channel has not sealed yet
-    D.p2p = true;
+    await attach(D, opts.partial && members.length > 2 && D === members[members.length - 1] ? ops.filter((x, i) => i !== 1) : ops);
   }
   W.p2pStats = { sessions: 0, cut: 0, batches: 0, snaps: 0, applied: 0, failures: {}, edits: 0 };
   W.p2pOps = ops;
   return members;
+}
+let SAVED = null;
+/** A device's roster, Keyring and peer-sync instance (setup, join). */
+async function attach(D, ops) {
+  const { raw, key, opts } = SAVED;
+  D.meta.all = D.meta.all || (() => Object.assign({}, D.m));
+  D.ring = TSY.Keyring({}); await D.ring.channel(CH).setKey(1, raw);
+  D.roster = R.create(CH); await D.roster.add(ops);
+  D.hooks = {};
+  D.ps = PS.create({ ch: CH, gid: GID, batches: opts.storeCap && opts.storeCap(D) ? PS.memoryBatches({ perNode: opts.storeCap(D) }) : undefined, store: D.Store, oplog: D.crdt.oplog, meta: D.meta, node: D.crdt.node, identity: D.id, ring: D.ring, key: async () => key, roster: D.roster, crypto: wc, clock: D.crdt.clock,
+    buildSnapshot: () => build(D), mergeSnapshot: snap => { const local = build(D); const merged = SM.mergeSnapshots(local, Object.assign({ format: "trellis-sync", version: 1 }, snap), { now: D.now() }).snapshot; apply(D, merged, local); },
+    applyRemote: o => D.Store.applyRemote(o), settings: () => D.S.settings, now: D.now, onApplied: keys => { if (opts.onApplied) opts.onApplied(D, keys); },
+    // step P5 (app/test/p2p-gc.test.js): this device collects tombstones under the watermark; staleness; legacy participants
+    gc: opts.gc ? () => opts.gc(D) : undefined, staleDays: opts.staleDays, legacyAt: opts.legacyAt ? () => opts.legacyAt(D) : undefined });
+  D.crdt.oplog.hold("ch:p2p", () => D.ps.cursor()); // P3: the op log keeps what this channel has not sealed yet
+  D.p2p = true;
+  return D;
+}
+/** Red team R16-09: a device added to the group later (the admin signs its add on via's heads now), with whatever library
+    it holds already. i: its identity's index (setup gave 1..members). */
+async function join(W, D, via, i) {
+  D.id = await ident(i);
+  await via.roster.build(); const ps = via.roster.heads();
+  const add = await R.signOp({ ch: CH, parents: ps, at: via.roster.atFor(ps, H.encode(W.T, 0, "adm")), op: { type: "add", kid: D.id.kid, signPub: D.id.signPub, dhPub: D.id.dhPub, role: "device", nodes: [D.crdt.node] } }, ADMIN.signer);
+  W.p2pOps.push(add); await via.roster.add([add]); via.ps.rosterChanged();
+  return attach(D, via.roster.ops());
 }
 /** Run one session between A and B. o: {edits (per frame), loss (per frame), chaos (shuffle + duplicate batches)}. */
 async function session(W, A, B, o = {}) {
@@ -95,4 +112,4 @@ function snapshotMerge(W) {
   let m = null; W.devices.forEach(D => { const s = build(D); m = m ? SM.mergeSnapshots(m, s, { now: W.T }).snapshot : s; });
   const o = {}; COLLS.forEach(c => { o[c] = m[c] || {}; }); return o;
 }
-module.exports = { CH, GID, admin: () => ADMIN, setup, session, bridged, digestOf, snapshotMerge, build, apply, clone };
+module.exports = { CH, GID, admin: () => ADMIN, setup, join, session, bridged, digestOf, snapshotMerge, build, apply, clone };
