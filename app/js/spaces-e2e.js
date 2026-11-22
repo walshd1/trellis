@@ -553,12 +553,13 @@ const TrellisSpacesE2E = (() => {
             if (e && e.code === "needs_key" && Number(e.epoch) > s.epoch && b && KID_RE.test(String(b.kid))) {
               claimNewer(s, b.kid, Number(e.epoch));
               /* Red team R15-06: that node is held (its batch and the ones after it wait: a rotation this device has not read
-                 yet comes with the roster), the others go on; once the grace period has passed since this device first met
-                 it with no roster at that epoch, the batch is skipped (its position taken, its chain link not kept). One
-                 member's batch under a made-up epoch so no longer stops everyone's sync. */
+                 yet comes with the roster), the others go on, so one member's batch under a made-up epoch no longer stops
+                 everyone's sync. Red team R16-10: it stays held however long that takes (no position is taken: a server that
+                 withholds a rotation from this device for days only delays those batches, and they open once the roster
+                 shows the epoch); a member who sealed under a made-up epoch holds only her own node, until she is removed
+                 (her batches past the removal's cutoff are then skipped). meta "holds": when each was first met. */
               const hk = b.kid + "|" + Number(e.epoch); const holds = Object.assign({}, plain(M("holds", null)) ? M("holds", null) : {});
               if (!own(holds, hk)) { holds[hk] = now(); const ks = Object.keys(holds); if (ks.length > 50) delete holds[ks[0]]; MS("holds", holds); }
-              if (now() - Number(holds[hk]) > GRACE) return skip("epoch_unknown");
               const mem = s.member(b.kid); c.held.push({ kid: b.kid, name: (mem && mem.name) || "", node: b.node, seq: b.seq, epoch: Number(e.epoch) }); if (c.held.length > 20) c.held.shift();
               if (x && x.canDefer) return { defer: true };
               throw ERR("needs_key", "A change from the member " + ((mem && mem.name) || b.kid) + " was sealed under a newer space key (" + e.epoch + ") that this device was not given: it waits until the member list shows that key.", { epoch: Number(e.epoch), kid: b.kid });

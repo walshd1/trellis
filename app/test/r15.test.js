@@ -8,8 +8,8 @@
      R15-02 an editor's flood of her own tombstones no longer evicts the owner's comment versions (per-signer quota, records
             still here kept, 100 new tombstones of one key per batch)
      R15-04 an honest device that forwards a removed device's later batches is not quarantined, and drops them
-     R15-06 one editor's batch under a made-up epoch holds only her node; the others sync; past the grace period it is
-            skipped; the signer is named
+     R15-06 one editor's batch under a made-up epoch holds only her node; the others sync; the signer is named (R16-10:
+            past the grace period it stays held, not skipped)
      info   random P2P histories with 2+ admins settle (fuzz-roster 7 p2p: 0 diverged); the group's admin key cannot be
             counter-removed by a revoked admin; only members who may write count for a newer-epoch claim
    (R15-05: app/test/r15.smoke.js; server: server/test/redteam-r15.test.js)
@@ -255,7 +255,7 @@ E("R15-02 an editor's flood of her own signed tombstones no longer evicts the ow
   assert.ok(Object.keys(C.em.cmtVer).filter(k => k.split("|")[2] === akid).length <= 50, "Ann's entries stay within her quota");
 });
 
-E("R15-06 one editor's batch under a made-up epoch holds only her node: everyone else syncs; the signer is named; past the grace period it is skipped", async srv => {
+E("R15-06 one editor's batch under a made-up epoch holds only her node: everyone else syncs; the signer is named; past the grace period it stays held (R16-10)", async srv => {
   const { makeSpace, join, settle, TS } = W0;
   const O = await makeSpace(srv); const Ev = await join(O, "Eve", "editor"); const A = await join(O, "Ann", "editor");
   O.put("tasks", { id: "t1", title: "plan" }); await settle([O, Ev, A]);
@@ -269,10 +269,12 @@ E("R15-06 one editor's batch under a made-up epoch holds only her node: everyone
   assert.deepStrictEqual(errs, [null, null, null, null], "nobody's sync stops");
   assert.ok(A.Store.get("tasks", "o1") && O.Store.get("tasks", "a1"), "the owner's and Ann's changes travel");
   const ekid = (await Ev.ident.get()).kid; assert.ok(O.codec.held.some(h => h.kid === ekid && h.epoch === 99 && h.name === "Eve"), "the held batch names its signer: " + JSON.stringify(O.codec.held));
-  // past the grace period with no roster at epoch 99: skipped, and her later batches are taken
+  // past the grace period with no roster at epoch 99: still held, never dropped (red team R16-10: no position taken), and
+  // the others still sync; her later batches go on once she is removed (past the removal's cutoff: skipped)
   const A2 = reattach(A, { graceMs: 1 }); await new Promise(r => setTimeout(r, 5));
   Ev.put("tasks", { id: "e2", title: "Eve again" }); await Ev.sync();
-  await A.sync(); assert.ok(A.codec.skipped.some(s => s.code === "epoch_unknown" && s.kid === ekid), JSON.stringify(A.codec.skipped)); assert.ok(A.Store.get("tasks", "e2"), "Eve's next batch is taken");
+  assert.strictEqual(await errOf(A.sync()), null); assert.ok(!A.codec.skipped.some(s => s.code === "epoch_unknown"), JSON.stringify(A.codec.skipped)); assert.ok(!A.Store.get("tasks", "e2"), "Eve's node is still held");
+  await O.e2e.remove(ekid); O.put("tasks", { id: "o9", title: "after" }); await O.sync(); assert.strictEqual(await errOf(A.sync()), null); assert.ok(A.Store.get("tasks", "o9"));
   void A2;
 });
 

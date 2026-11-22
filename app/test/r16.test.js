@@ -218,6 +218,28 @@ T("R16-03 two parts of a group apart for staleDays, each collecting a removal: w
   }
 });
 
+/* ---------- R16-10 ---------- */
+T("R16-10 a server that hides one rotation from a device for 49 h only delays the batches sealed under it: the device holds them (no position taken) and opens them once the roster shows the epoch", async () => {
+  if (!W.has) return;
+  const srv = await W.server(); const realNow0 = Date.now;
+  try {
+    const O = await W.makeSpace(srv); const A = await W.join(O, "Ann", "editor"); const V = await W.join(O, "Vic", "editor");
+    O.put("tasks", { id: "t0", title: "before" }); await W.settle([O, A, V]);
+    V.apiHook = async (m, p, json) => (m === "GET" && /\/roster$/.test(p) ? Object.assign({}, json, { ops: json.ops.filter(o => o.op.type !== "rotate"), heads: json.heads }) : json);
+    await O.e2e.rotate(); await A.e2e.refresh(true);
+    A.put("tasks", { id: "a1", title: "Ann's task under epoch 2" }); await errOf(A.sync());
+    await errOf(V.sync()); assert.ok(!V.Store.get("tasks", "a1"));
+    Date.now = () => realNow0() + 49 * 3600000;
+    try {
+      assert.strictEqual(await errOf(V.sync()), null, "Vic's sync goes on");
+      assert.ok(!(V.e2e.codec().skipped || []).some(s => s.code === "epoch_unknown"), "nothing skipped");
+      V.apiHook = null; for (let i = 0; i < 3; i++) { await errOf(V.sync()); await errOf(A.sync()); await errOf(O.sync()); }
+      A.put("tasks", { id: "a2", title: "Ann's next task" }); await errOf(A.sync()); for (let i = 0; i < 2; i++) await errOf(V.sync());
+    } finally { Date.now = realNow0; }
+    assert.ok(V.Store.get("tasks", "a1"), "the batch held for two days opens"); assert.ok(V.Store.get("tasks", "a2"));
+  } finally { await srv.close(); }
+});
+
 (async () => {
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
