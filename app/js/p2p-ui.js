@@ -2,8 +2,8 @@
  * by js/p2p.js with js/p2p-app.js. One modal: create a group (the recovery code is shown once), join or answer by pasting
  * (or scanning, where the browser has a BarcodeDetector) the code another device shows, pairing and sync offers shown as
  * text and as a QR code (lib/qr.js), the fingerprint confirmations, the device list with Remove, unlocking the admin key
- * with the recovery code, the optional STUN server, "Connect automatically" (step P6), and leaving the group. Names come from other devices: every one goes
- * through esc(). */
+ * with the recovery code, the optional STUN server, "Connect automatically" (step P6), and leaving the group. Names come
+ * from other devices: every one goes through esc(). */
 "use strict";
 const TrellisP2PUI = (() => {
   const T = (k, fb, v) => LX("p2p." + k, fb, v);
