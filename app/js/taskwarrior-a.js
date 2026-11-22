@@ -386,7 +386,10 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
     Object.values(S.tasks).filter(t => t && t.deletedAt && t.recurrence && (t.recurrence.ahead || 0) > 0 && fillsHere(t)).forEach(gone => {
       const sid = seriesOf(gone);
       if (Object.values(S.tasks).some(x => live(x) && x.recurrence && seriesOf(x) === sid)) return; // the series still has a carrier
-      const left = Object.values(S.tasks).filter(x => live(x) && isOpen(x) && x.twaSeries === sid && writable(x)).sort((x, y) => (occKey(x) < occKey(y) ? 1 : occKey(x) > occKey(y) ? -1 : 0));
+      // red team R12-05: only an occurrence in the carrier's workspace, and in a space one its member made, takes the rule
+      const wsOf = r => (window.OrgWs && OrgWs.of ? OrgWs.of(r) : r.workspaceId || "default"); const home = wsOf(gone);
+      const SPX = typeof TrellisSpaces === "object" && TrellisSpaces.isSpaceRec ? TrellisSpaces : null; const inSpace = !!(SPX && SPX.isSpaceRec(gone));
+      const left = Object.values(S.tasks).filter(x => live(x) && isOpen(x) && x.twaSeries === sid && writable(x) && wsOf(x) === home && (!inSpace || x.createdBy === gone.createdBy)).sort((x, y) => (occKey(x) < occKey(y) ? 1 : occKey(x) > occKey(y) ? -1 : 0));
       if (!left.length) return;
       const to = left[0]; const last = [gone.recurrence.twaLast || "", occKey(gone)].sort().pop();
       to.recurrence = Object.assign({}, gone.recurrence, { series: sid, twaLast: last }); delete to.twaSeries; saveTask(to);
