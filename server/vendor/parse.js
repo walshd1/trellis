@@ -1720,17 +1720,33 @@ const { QuickAdd, Filter } = (() => {
     const isAnd = tk => !!tk && (tk.t === "&&" || isW(tk, /^and$/i));
     const isTermTok = k => { const tk = toks[k]; return !!tk && tk.t === "word" && isTermWord(tk.v) && !(toks[k + 1] && toks[k + 1].t === "op"); };
     /* a condition starts at token k: "(", "!", not, a Taskwarrior / Mindwtr term, or a field followed by an operator */
-    const condAt = k => { const tk = toks[k], nx = toks[k + 1]; if (!tk) return false; if (tk.t === "(" || (tk.t === "bad" && tk.v === "!")) return true; if (tk.t !== "word") return false;
-      if (/^not$/i.test(tk.v)) return condAt(k + 1); if (isTermTok(k)) return true;
-      const known = !!(VK_ALIAS[tk.v.toLowerCase()] || VK_ALIAS[tk.v]); return known && !!nx && (nx.t === "op" || (nx.t === "word" && /^(like|in|not)$/i.test(nx.v))); };
+    // red team R12 (info): a run of "not" is skipped in a loop (a long "not not …" chain overflowed the stack) and the
+    // answer is remembered per token (readValue asks at every word: quadratic before)
+    const condMemo = new Map();
+    const condAt = k0 => {
+      if (condMemo.has(k0)) return condMemo.get(k0);
+      const run = []; let k = k0; while (toks[k] && toks[k].t === "word" && /^not$/i.test(toks[k].v) && !condMemo.has(k)) run.push(k++);
+      if (condMemo.has(k)) { const r = condMemo.get(k); run.forEach(x => condMemo.set(x, r)); return r; }
+      const tk = toks[k], nx = toks[k + 1]; let r;
+      if (!tk) r = false; else if (tk.t === "(" || (tk.t === "bad" && tk.v === "!")) r = true; else if (tk.t !== "word") r = false;
+      else if (isTermTok(k)) r = true;
+      else { const known = !!(VK_ALIAS[tk.v.toLowerCase()] || VK_ALIAS[tk.v]); r = known && !!nx && (nx.t === "op" || (nx.t === "word" && /^(like|in|not)$/i.test(nx.v))); }
+      run.forEach(x => condMemo.set(x, r)); condMemo.set(k, r); return r;
+    };
+    const MAX_NEST = 100; let depth = 0; // ( … ) groups nest at most this deep: a clear error, not a stack overflow
     const parseOr = () => { let n = parseAnd(); while (isOr(peek())) { const x = isXor(peek()); i++; const l = n, r = parseAnd(); n = x ? t => l(t) !== r(t) : t => l(t) || r(t); } return n; };
     const parseAnd = () => { let n = parseUnary(); while (peek() && (isAnd(peek()) || (!isOr(peek()) && condAt(i)))) { if (isAnd(peek())) i++; const l = n, r = parseUnary(); n = t => l(t) && r(t); } return n; };
     const parseUnary = () => {
       const tk = peek();
       if (!tk) fail("The filter ends too early — expected a condition.");
-      if (tk.t === "(") { i++; const e = parseOr(); if (!peek() || peek().t !== ")") fail("Missing closing parenthesis."); i++; return e; }
-      // round 2: ! and NOT negate the next condition or (group), as in Taskwarrior's ! ( … ) and "NOT project = X"
-      if ((tk.t === "bad" && tk.v === "!") || (tk.t === "word" && /^not$/i.test(tk.v) && !(toks[i + 1] && toks[i + 1].t === "word" && /^in$/i.test(toks[i + 1].v)))) { i++; const f = parseUnary(); return t => !f(t); }
+      if (tk.t === "(") {
+        if (++depth > MAX_NEST) fail(`The filter nests groups more than ${MAX_NEST} levels deep.`);
+        i++; const e = parseOr(); if (!peek() || peek().t !== ")") fail("Missing closing parenthesis."); i++; depth--; return e;
+      }
+      // round 2: ! and NOT negate the next condition or (group), as in Taskwarrior's ! ( … ) and "NOT project = X"; a run of
+      // them is read in a loop and folds to one negation or none (R12: "not not …" recursed once per word)
+      const neg = k => { const x = toks[k]; return !!x && ((x.t === "bad" && x.v === "!") || (x.t === "word" && /^not$/i.test(x.v) && !(toks[k + 1] && toks[k + 1].t === "word" && /^in$/i.test(toks[k + 1].v)))); };
+      if (neg(i)) { let n = 0; while (neg(i)) { i++; n++; } const f = parseUnary(); return n % 2 ? t => !f(t) : f; }
       return parseCmp();
     };
     const readValue = () => { // consecutive words/strings until && || ) , end, or (round 3) the start of the next condition
