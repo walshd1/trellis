@@ -153,12 +153,20 @@ const TrellisLive = (() => {
     m.set(k, e);
   }
   const posIn = p => (isObj(p) && BLOCK_RE.test(p.b || "") && Number.isInteger(p.i) && Number.isInteger(p.o) && p.o >= 0 && p.i >= 0 ? { b: p.b, n: Number.isInteger(p.n) && p.n >= 0 ? p.n : 0, i: p.i, o: p.o, pre: clean(p.pre, 16) } : null);
-  function onEvent(ws, sub, ev, d) {
-    const s = spaceOf(ws);
+  /** Red team R13-08: whether a space is end-to-end encrypted comes from this device's own record of it (made when it
+      joined or created the space), never from the server's hello. */
+  const isE2E = ws => { const s = SPX.get(ws); return !!(s && s.e2e); };
+  /** One event. opened: a message that came out of a sealed one (js/spaces-e2e.js openLive); in an e2e space nothing else
+      that carries presence, cursors, edits or sync answers is taken (the server could write any of it). */
+  function onEvent(ws, sub, ev, d, opened) {
+    const s = spaceOf(ws); const e2e = isE2E(ws);
+    if (e2e && !opened && /^(presence|cursor|op|sync|leave)$/.test(ev)) return;
     if (ev === "hello") {
-      sub.state = "live"; sub.me = d.me; sub.e2e = d.e2e === true; T.peers.delete(ws); T.hellos.forEach(f => { try { f(ws); } catch (e) { console.error(e); } });
-      (Array.isArray(d.peers) ? d.peers : []).slice(0, 200).forEach(p => isObj(p) && keep(ws, "presence", p));
-      (Array.isArray(d.cursors) ? d.cursors : []).slice(0, 200).forEach(p => isObj(p) && keep(ws, "cursor", p));
+      sub.state = "live"; sub.me = d.me; sub.e2e = e2e; T.peers.delete(ws); T.hellos.forEach(f => { try { f(ws); } catch (e) { console.error(e); } });
+      if (!e2e) { // the server's word on who is here: only in a plain space (an e2e space learns it from sealed presence)
+        (Array.isArray(d.peers) ? d.peers : []).slice(0, 200).forEach(p => isObj(p) && keep(ws, "presence", p));
+        (Array.isArray(d.cursors) ? d.cursors : []).slice(0, 200).forEach(p => isObj(p) && keep(ws, "cursor", p));
+      }
       lastPresence = ""; presenceTick(); render(); return;
     }
     if (ev === "changed") { if (s && d.by && d.by === s.memberId) return; pull(ws); return; }
@@ -169,8 +177,8 @@ const TrellisLive = (() => {
     if (ev === "op" || ev === "sync") { (ev === "op" ? T.ops : T.syncs).forEach(f => { try { f(ws, d); } catch (e) { console.error(e); } }); return; }
     // step S8: a sealed message of an end-to-end encrypted space: opened in order (js/spaces-e2e.js openLive: roster member,
     // counter, 30 s window, signature for op and sync), then handled as the message it holds; a refused one is dropped
-    if (ev === "sealed" && sub.e2e && SPX.e2eOpen) {
-      openQ.set(ws, (openQ.get(ws) || Promise.resolve()).then(() => SPX.e2eOpen(ws, d)).then(m => { if (m && /^(presence|cursor|op|sync)$/.test(m.kind) && T.subs.get(ws) === sub) onEvent(ws, sub, m.kind, m); }, () => {}));
+    if (ev === "sealed" && e2e && !opened && SPX.e2eOpen) {
+      openQ.set(ws, (openQ.get(ws) || Promise.resolve()).then(() => SPX.e2eOpen(ws, d)).then(m => { if (m && /^(presence|cursor|op|sync)$/.test(m.kind) && T.subs.get(ws) === sub) onEvent(ws, sub, m.kind, m, true); }, () => {}));
     }
   }
   /** "changed": pull the space now (coalesced; once more if a sync was already running). */
@@ -202,9 +210,14 @@ const TrellisLive = (() => {
     if (!live(ws) || (holdUntil.get(hk) || 0) > Date.now()) return Promise.resolve(false);
     T.sent++;
     const post = body => SPX.authFetch(ws, "/v1/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: !!(opts && opts.keepalive) });
-    // step S8: an end-to-end encrypted space gets every message sealed (js/spaces-e2e.js sealLive), in order
-    const sub = T.subs.get(ws);
-    const sent = sub && sub.e2e && SPX.e2eSeal ? (sealQ.set(ws, (sealQ.get(ws) || Promise.resolve()).catch(() => null).then(() => SPX.e2eSeal(ws, msg, TAB)).then(post)), sealQ.get(ws)) : post(Object.assign({ tab: TAB }, msg));
+    // step S8: an end-to-end encrypted space gets every message sealed (js/spaces-e2e.js sealLive), in order.
+    // R13-08: never in the clear in an e2e space (this device's record decides): when sealing is impossible, nothing is sent
+    let sent;
+    if (isE2E(ws)) {
+      if (!SPX.e2eSeal) return Promise.resolve(false);
+      sent = (sealQ.get(ws) || Promise.resolve()).catch(() => null).then(() => SPX.e2eSeal(ws, msg, TAB)).then(d => (isObj(d) && d.kind === "sealed" && typeof d.data === "string" ? post(d) : { ok: false, status: 0 }));
+      sealQ.set(ws, sent);
+    } else sent = post(Object.assign({ tab: TAB }, msg));
     return sent
       .then(r => { if (r.status === 429) holdUntil.set(hk, Date.now() + 1000); if (r.status === 404) { const s = SPX.get(ws); if (s) T.unsupported.set(s.host, Date.now() + 10 * 60000); } return r.ok; }, () => false);
   }
@@ -447,7 +460,7 @@ const TrellisLive = (() => {
     /* live co-editing (step S7, js/live-edit.js) */
     onSync: fn => { if (fn instanceof Function) T.syncs.push(fn); },
     onHello: fn => { if (fn instanceof Function) T.hellos.push(fn); },
-    e2e: ws => { const s = T.subs.get(ws); return !!(s && s.e2e); },
+    e2e: ws => isE2E(ws),
     isLive: live, blockOf, textNodes, ctxOf, edOf, editorsFor, here, clean, MID_RE, TAB_RE, RID_RE,
     T, test: T.test,
   };
