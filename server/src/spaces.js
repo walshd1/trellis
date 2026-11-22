@@ -34,6 +34,8 @@ const { HttpError } = require("./http-util");
 const { safeJsonParse, requestContext, createLimiter } = require("./security");
 const A = require("./space-authz");
 const { createContentCheck } = require("./space-content"); // step S4: what an editor's write may contain (plain spaces)
+/** Route families that read or write a space's library in plain form: refused in an end-to-end encrypted space (R13-07). */
+const E2E_PLAIN = new Set(["tasks", "projects", "areas", "sections", "search", "pages"]);
 const { createSpaceE2E } = require("./space-e2e"); // step S8: end-to-end encrypted spaces (signed roster, key wraps, sealed comments)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a space id: 128 random bits, base64url
@@ -185,6 +187,9 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const d = A.decide(role, M, seg);
     if (!d.allow) throw forbidden(d.reason);
     if (seg[0] === "spaces" && seg.length >= 2 && seg[1] !== auth.spaceId) throw notFound();
+    // red team R13-07: an end-to-end encrypted space has no plaintext library: the REST and search routes (which would
+    // store or read records in the clear, before or after its first sealed snapshot) are refused outright
+    if (sp.e2e && E2E_PLAIN.has(seg[0])) throw new HttpError(409, "this space is end-to-end encrypted: its items are not readable or writable in plain form on the server", { code: "encrypted", encrypted: true });
     Object.assign(auth, { role, rank: A.rankOf(role), need: A.RANK[d.min], member: r.m });
     const ctx = requestContext.getStore();
     if (ctx) {
