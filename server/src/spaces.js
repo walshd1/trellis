@@ -37,6 +37,7 @@ const { createContentCheck } = require("./space-content"); // step S4: what an e
 /** Route families that read or write a space's library in plain form: refused in an end-to-end encrypted space (R13-07). */
 const E2E_PLAIN = new Set(["tasks", "projects", "areas", "sections", "search", "pages"]);
 const { createSpaceE2E } = require("./space-e2e"); // step S8: end-to-end encrypted spaces (signed roster, key wraps, sealed comments)
+let PeerProto = null; try { PeerProto = require("../vendor/peer-proto.js"); } catch { PeerProto = null; } // (R17-01: a HAVE's signature; node scripts/vendor.js ../app)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a space id: 128 random bits, base64url
 const MID_RE = /^m[0-9a-f]{16}$/; // a member id
@@ -620,10 +621,14 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   /** src/app.js: what a member's PUT /v1/data ("data") or POST /v1/delta ("delta") may carry (step S8: v4 only in an e2e space). */
   async function checkSync(auth, kind, body) {
     const sp = await load(auth.ns); E2E.checkSync(auth, sp, kind, body);
-    // red team R16-07: the roster protocol a member's device speaks (have.rv, unsigned, next to its HAVE): kept once per change
-    const rv = sp && sp.e2e && kind === "delta" && body && body.have && typeof body.have === "object" ? body.have.rv : undefined;
-    const m = Number.isSafeInteger(rv) && rv > 0 && rv < 1000 && auth.memberId ? sp.members[auth.memberId] : null;
-    if (m && !m.removedAt && m.rv !== rv) await update(auth.ns, async s2 => { const x = s2.members[auth.memberId]; if (x && !x.removedAt) x.rv = rv; return { ok: true }; });
+    /* red team R16-07: the roster protocol a member's device speaks (have.rv, for the checkpoint gate). R17-01: taken only
+       from a HAVE whose signature by the member's own key verifies (rv is signed in it), and only upward (a device never
+       states a lower one, so a lower one is refused: one member can no longer re-block checkpoints at will). An older
+       device's unsigned rv is not taken (it syncs as before; the gate's notice period covers it). */
+    const h = sp && sp.e2e && kind === "delta" && body && body.have && typeof body.have === "object" ? body.have : null;
+    const m = h && Number.isSafeInteger(h.rv) && h.rv > 0 && h.rv < 1000 && auth.memberId && own(sp.members, auth.memberId) ? sp.members[auth.memberId] : null;
+    if (m && !m.removedAt && h.rv > (Number(m.rv) || 0) && PeerProto && typeof m.signPub === "string" && await PeerProto.verifyHave(h, m.signPub, crypto.webcrypto))
+      await update(auth.ns, async s2 => { const x = s2.members[auth.memberId]; if (x && !x.removedAt && h.rv > (Number(x.rv) || 0)) x.rv = h.rv; return { ok: true }; });
   }
   return { enabled: true, setLive, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
 }

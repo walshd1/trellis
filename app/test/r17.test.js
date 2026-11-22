@@ -6,6 +6,8 @@
      R17-02 a member's batch under an epoch no rotation can reach (past REACH) is held for the grace period, then skipped
             (its position taken, its claim never kept), so it no longer freezes that node or plants a warning for good;
             one under a reachable epoch is still held until the roster shows it (R16-10)
+     R17-01 the roster protocol a device states (rv) is signed in its HAVE; the server takes it only from a statement it
+            verified and never lowers it; a device from before R17 (rv appended unsigned) still has its statement read
    (server: server/test/redteam-r17.test.js)
    Run: node app/test/r17.test.js [prefix] */
 "use strict";
@@ -95,6 +97,30 @@ E("R17-02 a member's batch under an epoch no rotation can reach is held for the 
     for (let i = 0; i < 2; i++) await errOf(V.sync());
     assert.ok(!V.codec.skipped.some(s => s.seq === near.seq), "not skipped"); assert.ok(V.em.holds[ak + "|" + near.epoch], "still held");
   } finally { Date.now = realNow; }
+});
+
+/* ---------- R17-01 ---------- */
+const P = require("../lib/peer-proto.js");
+E("R17-01 a device's rv is signed in its HAVE; the server takes it only from a verified statement and never lowers it, so one member cannot block checkpoints at will; an older device's HAVE (rv appended unsigned) is still read", async srv => {
+  const O = await W.makeSpace(srv); const Ev = await W.join(O, "Eve", "editor"); const A = await W.join(O, "Ann", "editor");
+  O.put("tasks", { id: "t1", title: "x" }); for (let i = 0; i < 2; i++) for (const D of [O, Ev, A]) await errOf(D.sync());
+  const spj = () => JSON.parse(W.fs.readFileSync(W.path.join(W.nsDir(srv, O.spaceId), "space.json"), "utf8"));
+  assert.ok(Object.values(spj().members).every(m => m.rv === 2), "each device stated rv 2: " + JSON.stringify(Object.values(spj().members).map(m => m.rv)));
+  const ek = (await Ev.ident.get()).kid; const mem = O.e2e.roster().member(ek);
+  const h = await Ev.e2e.codec().have({ vector: {}, own: 0 });
+  assert.strictEqual(h.rv, 2); assert.ok(await P.verifyHave(h, mem.signPub), "rv is in the signed statement");
+  assert.ok(!(await P.verifyHave(Object.assign({}, h, { rv: 1 }), mem.signPub)), "a changed rv breaks the signature");
+  // Eve lowers it: unsigned, and signed with her own key; neither lowers what the server holds
+  const probe = async () => (await srv.call("POST", "/v1/delta", { v: 1, enc: true, node: Ev.crdt.node }, Ev.token)).json.epoch;
+  const low = await P.signHave(Object.assign({}, h, { sig: undefined, rv: 1, ctr: h.ctr + 1 }), await Ev.ident.signer());
+  for (const have of [Object.assign({}, h, { rv: 1, ctr: h.ctr + 2 }), low]) { const r = await srv.call("POST", "/v1/delta", { v: 1, enc: true, node: Ev.crdt.node, epoch: await probe(), have }, Ev.token); assert.strictEqual(r.status, 200, r.text); }
+  assert.strictEqual(spj().members[Ev.memberId].rv, 2, "never lowered");
+  assert.strictEqual(await errOf(O.e2e.checkpoint()), null, "the owner's checkpoint is taken");
+  // a device from before R17 appended rv unsigned to its HAVE: the others still read its statement
+  const bare = Object.assign({}, h); delete bare.rv; delete bare.sig;
+  const old = Object.assign(await P.signHave(Object.assign(bare, { ctr: h.ctr + 10 }), await Ev.ident.signer()), { rv: 2 });
+  const c = A.e2e.codec(); await c.takeHaves([old]);
+  assert.ok(!c.skipped.some(s => s.code === "bad_have"), JSON.stringify(c.skipped)); assert.strictEqual(A.em.gc.peers[ek].have.ctr, old.ctr);
 });
 
 (async () => {

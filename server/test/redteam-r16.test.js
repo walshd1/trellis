@@ -4,7 +4,7 @@
    R16S-04 (R16-04) a HAVE with every request no longer rewrites the relay log (delta.json): statements live in haves.json,
            written only when a device's statement moves (or ten minutes after its last write), and are still returned
    R16S-07 (R16-07) the owner's checkpoint (and the pruning after it) waits until every active member's device has stated
-           the roster protocol that knows checkpoints (have.rv 2 in its delta requests): 409 roster_old_clients before
+           the roster protocol that knows checkpoints (have.rv 2 in its delta requests, signed since R17): 409 roster_old_clients before
    Run: cd server && node --test test/redteam-r16.test.js */
 "use strict";
 const { test, describe, before, after } = require("node:test");
@@ -82,7 +82,8 @@ describe("red team R16: end-to-end encrypted spaces on the server", () => {
     const SIG = "A".repeat(86) + "==";
     r = await h.api("PUT", "/v1/data", { token: sp.token, body: { format: "trellis-sync-enc", v: 4, kind: "snap", ch, epoch: 1, iv: "aXZpdml2aXZpdml2", data: "ZGF0YQ==", kid: sp.kid, sig: SIG } }); assert.equal(r.status, 200, r.text);
     const epoch = (await h.api("POST", "/v1/delta", { token: sp.token, body: { v: 1, enc: true, node: sp.node } })).json.epoch;
-    const speak = async (m, rv) => { const x = await h.api("POST", "/v1/delta", { token: m.token, body: { v: 1, enc: true, node: m.node, epoch, have: { devId: m.kid, node: m.node, vector: {}, low: {}, at: 1, ctr: Date.now(), ch, sig: SIG, rv } } }); assert.equal(x.status, 200, x.text); };
+    // (red team R17-01: rv is taken only from a HAVE signed by the member's own key, with rv in it)
+    const speak = async (m, rv) => { const have = await require("../vendor/peer-proto.js").signHave({ devId: m.kid, node: m.node, vector: {}, low: {}, at: 1, ctr: Date.now(), ch, rv }, signer(m.keys)); const x = await h.api("POST", "/v1/delta", { token: m.token, body: { v: 1, enc: true, node: m.node, epoch, have } }); assert.equal(x.status, 200, x.text); };
     await speak(sp, 2); await speak(adm, 2); await speak(ed, 1);
     r = await post(sp, sp.token, [await body()]); assert.equal(r.status, 409, "the editor's device is older"); assert.deepEqual(r.json.members, ["editor"]);
     await speak(ed, 2);

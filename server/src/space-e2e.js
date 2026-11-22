@@ -60,6 +60,7 @@ const MAX_OPS_POST = 16, CMT_MAX = 2000, CMT_ENV_MAX = 16384;
 const ROSTER_DAY = { owner: Infinity, admin: 200, member: 24 }, DAY_MS = 86400000; // R15-03: roster ops a member may post a day
 const ROSTER_POSTS = 20, ROSTER_POSTS_MS = 60000; // red team R16-08: refused roster POSTs a member may make a minute
 const CP_RV = 2; // red team R16-07: the roster protocol that knows checkpoints (a device states it as have.rv in its delta requests)
+const CP_NOTICE = 14 * 86400000; // red team R17-01: how long the checkpoint gate waits for a member's device after it first held the owner's checkpoint
 /** R15-01/03: how the server answers an operation the roster library refused when added. */
 const REFUSED = { bad_signature: [403, "roster_refused"], wrong_genesis: [409, "roster_genesis"], roster_full: [409, "roster_full"], signer_budget: [429, "roster_budget"], fenced: [409, "roster_conflict"], checkpoint_signer: [403, "roster_refused"] };
 
@@ -187,10 +188,18 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
       if (!genesis) throw new HttpError(409, "the space's roster has no genesis yet: its owner posts it first", { code: "roster_no_genesis" });
       /* R16-07: a checkpoint (and the pruning that follows it) only once every active member's device speaks the roster
          protocol that knows checkpoints: an older one would see the space as its genesis alone, and could not follow what
-         comes after. The owner's device tries again later. */
+         comes after. The owner's device tries again later. Red team R17-01: rv is taken only from a signed HAVE and never
+         lowered (src/spaces.js), and the gate holds for CP_NOTICE from the first checkpoint it held (sp.cpAsk, kept in
+         space.json): past it the owner's checkpoint is taken, so one member (or a device left unupdated) delays the
+         roster's compaction by at most that, never forever; the roster's size limit and the owner's reserve bound what
+         grows meanwhile. */
       if (ops.some(op => op.op.type === "checkpoint")) {
         const old = Object.values(sp.members).filter(m => m && !m.removedAt && !(Number(m.rv) >= CP_RV));
-        if (old.length) throw new HttpError(409, "a member's device runs an older version of the app that does not know roster checkpoints: try again once every member has updated", { code: "roster_old_clients", members: old.map(m => String(m.name || "").slice(0, 80)).slice(0, 20) });
+        if (!old.length) delete sp.cpAsk;
+        else {
+          if (!Number.isSafeInteger(sp.cpAsk) || sp.cpAsk > now()) sp.cpAsk = now();
+          if (now() - sp.cpAsk < CP_NOTICE) return { oldClients: old.map(m => String(m.name || "").slice(0, 80)).slice(0, 20), until: sp.cpAsk + CP_NOTICE }; // (space.json keeps cpAsk)
+        }
       }
       // (R15-03: a member's operations a day, the owner's remove, rotate and checkpoint never counted: checked above)
       const r = await R.add(ops);
@@ -230,7 +239,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
         } else if (o.type === "rotate") {
           sp.keyEpoch = o.epoch; record(sp, auth.ns, "roster.rotate", { by: auth.memberId, epoch: o.epoch }); effects.push({ member: auth.memberId, event: "rotate" });
         } else if (o.type === "checkpoint") {
-          record(sp, auth.ns, "roster.checkpoint", { by: auth.memberId, n: o.n });
+          record(sp, auth.ns, "roster.checkpoint", Object.assign({ by: auth.memberId, n: o.n }, sp.cpAsk ? { notice: sp.cpAsk } : {})); delete sp.cpAsk;
         } else if (o.type === "transfer") {
           const t = memberByKid(sp, o.to); if (!t || t.status !== "active") throw new HttpError(409, "the roster names a key no active member has", { code: "roster_unknown_member" });
           t.m.role = "owner"; me.m.role = "admin"; sp.ownerId = t.id; effects.push({ member: t.id, event: "transfer" });
@@ -246,6 +255,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
       insts.set(auth.ns, { R, n: f.ops.length, genesis: f.genesis, last: f.ops.length ? f.ops[f.ops.length - 1].id : "" }); if (insts.size > 100) insts.delete(insts.keys().next().value);
       return { ok: true, added: ops.map(o => o.id), epoch: after.epoch };
     });
+    if (out.oldClients) throw new HttpError(409, "a member's device runs an older version of the app that does not know roster checkpoints: try again once every member has updated", { code: "roster_old_clients", members: out.oldClients, until: out.until });
     const live = getLive();
     for (const e of effects) {
       if (e.gone) {

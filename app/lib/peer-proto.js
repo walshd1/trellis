@@ -40,12 +40,13 @@
  *   WANT {node, from, to} (≤ 200 seqs)   BATCH {env: envelope v4}   SNAPW {}   SNAP {env: sealed snapshot}
  *   SIG {to: kid, blob}   PING / PONG {n?}   BYE {code}
  *   HAVES {haves: [signed HAVE]} (step P5: other devices' statements, forwarded as they are; ≤ 64)
- *   signed HAVE {devId, node, vector: {node: seq}, low, at, ctr, gc?, cnt?, legacyAt?, ch?, sig}: sig = ECDSA over
+ *   signed HAVE {devId, node, vector: {node: seq}, low, at, ctr, gc?, cnt?, legacyAt?, ch?, rv?, sig}: sig = ECDSA over
  *   "trellis-p2p-have-v1\n" + canon of the other fields (the optional ones only when present) (signHave / verifyHave); ctr
  *   only grows per device, so an old statement cannot be replayed as new. Step P5 (lib/gc-mark.js): low = {node: ms} (the
  *   time up to which this device has applied every operation of that node; null, or an HLC from before P5, says nothing),
  *   gc = {node: ms} the watermark it collects tombstones below (cnt: how many devices it counted), legacyAt = when it last saw a legacy participant (file
- *   sync), ch = the channel (statements relayed through a server: e2e spaces).
+ *   sync), ch = the channel (statements relayed through a server: e2e spaces), rv = the roster protocol the device speaks
+ *   (e2e spaces: the server's checkpoint gate takes it only from a statement whose signature it verified, red team R17-01).
  *
  * Also here: verify4(env, roster) (the checks of js/sync.js Keyring open() that need no key: shape, roster membership,
  * node ownership, cutoff, signature, so a peer stores and forwards only origin-signed batches), sealSnap / openSnap (a
@@ -190,7 +191,7 @@ const TrellisPeerProto = (() => {
   /** @param {any} h */
   const haveOk = h => plain(h) && KID_RE.test(String(h.devId)) && typeof h.devId === "string" && typeof h.node === "string" && NODE_RE.test(h.node) && vectorOk(h.vector) &&
     (h.low === null || (typeof h.low === "string" && HLC_RE.test(h.low)) || msMapOk(h.low)) && Number.isSafeInteger(h.at) && int(h.ctr) && typeof h.sig === "string" && SIG_RE.test(h.sig) &&
-    (h.gc === undefined || msMapOk(h.gc)) && (h.cnt === undefined || int(h.cnt)) && (h.legacyAt === undefined || int(h.legacyAt)) && (h.ch === undefined || (typeof h.ch === "string" && CH_RE.test(h.ch)));
+    (h.gc === undefined || msMapOk(h.gc)) && (h.cnt === undefined || int(h.cnt)) && (h.legacyAt === undefined || int(h.legacyAt)) && (h.ch === undefined || (typeof h.ch === "string" && CH_RE.test(h.ch))) && (h.rv === undefined || (int(h.rv) && h.rv < 1000));
   const SHAPES = {
     HELLO: (/** @type {any} */ m) => str(m.gid, 64) && typeof m.devId === "string" && KID_RE.test(m.devId) && typeof m.node === "string" && NODE_RE.test(m.node) && str(m.rosterHead, 128) &&
       Array.isArray(m.caps) && m.caps.length <= 16 && m.caps.every((/** @type {any} */ c) => str(c, 16)) && haveOk(m.have),
@@ -220,7 +221,7 @@ const TrellisPeerProto = (() => {
     return m;
   }
   /** @param {any} h */
-  const HAVE_OPT = ["gc", "cnt", "legacyAt", "ch"]; // step P5: signed when present (a HAVE without them reads as before)
+  const HAVE_OPT = ["gc", "cnt", "legacyAt", "ch", "rv"]; // step P5: signed when present (a HAVE without them reads as before); rv: red team R17-01
   /** @param {any} h */
   const haveBody = h => { /** @type {any} */ const o = { devId: h.devId, node: h.node, vector: h.vector, low: h.low, at: h.at, ctr: h.ctr }; HAVE_OPT.forEach(k => { if (h[k] !== undefined) o[k] = h[k]; }); return "trellis-p2p-have-v1\n" + canon(o); };
   /** Sign a HAVE statement. @param {any} h {devId, node, vector, low, at, ctr, gc?, cnt?, legacyAt?, ch?} @param {{sign: (b: Uint8Array) => any}} signer */

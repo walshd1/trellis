@@ -509,8 +509,9 @@ const TrellisSpacesE2E = (() => {
           Object.keys(vector).forEach(n => { if (!(Number(vector[n]) > 0)) delete vector[n]; });
           if (Number.isSafeInteger(x.hw) && x.hw > (Number(g.hw) || 0)) { g.hw = x.hw; if (isFn(env.floor)) env.floor(x.hw); } // R16-06: the space's clock never stamps below it
           const w = await gcMark(g, s, vector); g.ctr = Math.max((Number(g.ctr) || 0) + 1, now()); MS("gc", g);
-          const sh = await PP.signHave(Object.assign({ devId: mine.kid, node: env.node, vector, low: g.low, at: now(), ctr: g.ctr, ch }, w.below.size ? { gc: GM.toObj(w.below), cnt: w.counted.length } : {}), await signer());
-          return Object.assign(sh, { rv: RV }); // red team R16-07: the roster protocol this device speaks (unsigned: for the server's checkpoint gate)
+          // rv: the roster protocol this device speaks, for the server's checkpoint gate (red team R16-07), signed with the
+          // statement (R17-01: the server takes it only from a statement it verified, and never lowers it)
+          return PP.signHave(Object.assign({ devId: mine.kid, node: env.node, vector, low: g.low, at: now(), ctr: g.ctr, ch, rv: RV }, w.below.size ? { gc: GM.toObj(w.below), cnt: w.counted.length } : {}), await signer());
         } : undefined,
         /** Step P5: the other members' statements the relay returned: each verified against the signed roster. */
         takeHaves: GM && PP ? async list => {
@@ -519,7 +520,8 @@ const TrellisSpacesE2E = (() => {
             if (!plain(h) || h.ch !== ch || h.devId === mine.kid) continue;
             const mem = s.member(h.devId); if (!mem || mem.status !== "active") continue;
             const prev = plain(g.peers[h.devId]) ? g.peers[h.devId] : null; if (prev && prev.have && Number(prev.have.ctr) >= Number(h.ctr)) continue;
-            if (!(await PP.verifyHave(h, mem.signPub))) { c.skipped.push({ code: "bad_have", kid: h.devId }); if (c.skipped.length > 100) c.skipped.shift(); continue; }
+            // (a device from before R17 appended its rv unsigned: its statement is read without it)
+            if (!(await PP.verifyHave(h, mem.signPub)) && !(h.rv !== undefined && (await PP.verifyHave(Object.assign({}, h, { rv: undefined }), mem.signPub)))) { c.skipped.push({ code: "bad_have", kid: h.devId }); if (c.skipped.length > 100) c.skipped.shift(); continue; }
             const seen = Math.max(prev ? Number(prev.seen) || 0 : 0, Math.min(Number(h.at) || 0, now()));
             g.peers[h.devId] = { have: h, seen, hist: plain(h.low) ? GM.record(prev && prev.hist, Number(h.vector[h.node]) || 0, h.low) : (prev && prev.hist) || [] }; moved = true;
           }

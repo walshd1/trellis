@@ -79,12 +79,12 @@ describe("red team R15: end-to-end encrypted spaces on the server", () => {
     } finally { L.MAX_OPS = keep; }
   });
 
-  /** Red team R16-07: each member's device states the roster protocol it speaks (have.rv in a delta request). */
+  /** Red team R16-07: each member's device states the roster protocol it speaks (have.rv in a delta request; R17-01: in its signed HAVE). */
   async function speak(sp, members) {
     const SIG = "A".repeat(86) + "==", ch = "space:" + sp.spaceId;
     let r = await h.api("PUT", "/v1/data", { token: sp.token, body: { format: "trellis-sync-enc", v: 4, kind: "snap", ch, epoch: 1, iv: "aXZpdml2aXZpdml2", data: "ZGF0YQ==", kid: sp.kid, sig: SIG } }); assert.equal(r.status, 200, r.text);
     const epoch = (await h.api("POST", "/v1/delta", { token: sp.token, body: { v: 1, enc: true, node: sp.node } })).json.epoch;
-    for (const m of members) { r = await h.api("POST", "/v1/delta", { token: m.token, body: { v: 1, enc: true, node: m.node, epoch, have: { devId: m.kid, node: m.node, vector: {}, low: {}, at: 1, ctr: 1, ch, sig: SIG, rv: 2 } } }); assert.equal(r.status, 200, r.text); }
+    for (const m of members) { const have = await require("../vendor/peer-proto.js").signHave({ devId: m.kid, node: m.node, vector: {}, low: {}, at: 1, ctr: 1, ch, rv: 2 }, signer(m.keys)); r = await h.api("POST", "/v1/delta", { token: m.token, body: { v: 1, enc: true, node: m.node, epoch, have } }); assert.equal(r.status, 200, r.text); }
   }
   test("R15S-03 (R15-03) the owner's checkpoint: the roster is pruned; a device pinned to the genesis computes the same roster; an op on old parents is refused; an admin's checkpoint is refused", async () => {
     const { sp, adm, ed } = await team("Checkpoint"); await speak(sp, [sp, adm, ed]);
