@@ -77,12 +77,14 @@ describe("red team R14: end-to-end encrypted spaces on the server", () => {
     const sm = await Roster.build(ch, sets.minion); assert.equal(sm.isActive(p.kid), true); assert.equal(sm.member(b.kid), null);
     const sr = await Roster.build(ch, sets.ring); for (const k of [q, c, e]) assert.equal(sr.isActive(k.kid), false);
     // a set that never settles (two removed admins' keys each removing the other's remover): both refuse it alike
-    const c2 = "p2p:r14div"; const s2 = (k, parents, at, body) => Roster.signOp({ ch: c2, parents, at, op: body }, k.signer);
+    // (R15 info: the remover is admin Z, not the genesis admin, which no other key removes any more)
+    const z = K(); const c2 = "p2p:r14div"; const s2 = (k, parents, at, body) => Roster.signOp({ ch: c2, parents, at, op: body }, k.signer);
     const G = await s2(p, [], t(0), { type: "genesis", admin: p.kid, signPub: p.signPub, dhPub: p.dhPub, name: "", kind: "p2p" });
-    const xQ = await s2(p, [G.id], t(1), add(q, "admin")); const xA = await s2(p, [xQ.id], t(2), add(d, "admin")); const xC = await s2(p, [xA.id], t(3), add(c, "admin"));
-    const div = [G, xQ, xA, xC, await s2(p, [xC.id], t(100), rm(d)), await s2(q, [xC.id], t(101), rm(c))];
+    const xZ = await s2(p, [G.id], t(1), add(z, "admin"));
+    const xQ = await s2(p, [xZ.id], t(1), add(q, "admin")); const xA = await s2(p, [xQ.id], t(2), add(d, "admin")); const xC = await s2(p, [xA.id], t(3), add(c, "admin"));
+    const div = [G, xZ, xQ, xA, xC, await s2(z, [xC.id], t(100), rm(d)), await s2(q, [xC.id], t(101), rm(c))];
     const a1 = await s2(d, [xC.id], t(10), add(b, "admin")), c1 = await s2(c, [xC.id], t(11), add(e, "admin"));
-    div.push(a1, c1, await s2(b, [a1.id], t(20), rm(q)), await s2(e, [c1.id], t(21), rm(p)));
+    div.push(a1, c1, await s2(b, [a1.id], t(20), rm(q)), await s2(e, [c1.id], t(21), rm(z)));
     const dv = await Roster.build(c2, div), da = await A.build(c2, div);
     assert.equal(dv.diverged, true); assert.equal(dv.digest(), da.digest());
     const inst = Roster.create(c2); await inst.add(div.slice(0, -1)); const res = await inst.addSettled(div.slice(-1));
