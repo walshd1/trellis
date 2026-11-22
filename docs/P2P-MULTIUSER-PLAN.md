@@ -251,7 +251,8 @@ reference.
   identical records and digests, equal to the snapshot merge of every device, no lost edit, nothing withheld; 400 seeds ×
   250 steps pass), plus SNAP after truncation, a withholding forwarder, a forging peer quarantined;
   `app/test/crdt-converge.test.js` CC-16 (server delta + direct + file, op-log and server-log truncations, the slower
-  cursor's entries kept). CC-01…15, CC-17 and the delta / envelope suites are unchanged.
+  cursor's entries kept); `app/test/sync-channels.test.js` SC-01…05 (the js/sync.js channel functions with page stubs).
+  CC-01…15, CC-17 and the delta / envelope suites are unchanged (CC-12…15 and CC-17 print the same counts as before).
 - **Deviations.** The batch store is memory only (the IndexedDB `peer` store comes with P4's UI; a restarted device serves
   peers by SNAP). SNAP is produced on request, not stored ahead at half the store cap. A gap in a device's own op log
   republishes every record as batches instead of sealing a SNAP of its own. While a direct channel is on, the server

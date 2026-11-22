@@ -928,7 +928,8 @@ before.
   here goes as its tombstone). While a channel is on, the server engine acknowledges nothing (`holdAck`: `ack: {}`), so the
   server collects no tombstone that peers it does not know may still hold (the group watermark is step P5). Test:
   app/test/crdt-converge.test.js CC-16 (server delta + direct + sync folder, op logs of 10 entries and a server log of 8;
-  after every sync of the device in two channels its op log still holds every entry past the slower cursor).
+  after every sync of the device in two channels its op log still holds every entry past the slower cursor) and
+  app/test/sync-channels.test.js SC-01…05 (off by default, channel runs, cursors, bridging, the bound, `holdAck`).
 
 **Shared spaces** (docs/P2P-MULTIUSER-PLAN.md Feature 2; server part, steps S1 and S2: server/src/spaces.js,
 server/src/space-authz.js, server/README.md "Shared spaces"). Off unless the server runs with `TRELLIS_SYNC_SPACES=1`;
