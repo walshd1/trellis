@@ -106,7 +106,7 @@ const FilesUI = (() => {
     const lock = ro(e); const rid = e.rec ? e.rec.id : "";
     const owner = e.owner && OM.row(e.owner.id);
     return `<article class="fo-page" data-fo-page="${esc(id)}">
-      <div class="hstack fo-head"><h2 class="fo-title">${esc(e.name)}</h2>${lock ? "" : `<button type="button" class="btn sm" data-act="fo-rename" data-v="${esc(id)}">${esc(L("tpl.rename"))}</button>`}</div>
+      <div class="hstack fo-head">${S.ui.foRen === id && !lock ? `<form class="hstack" data-form="fo-ren" data-id="${esc(id)}"><input class="ctl" name="n" value="${esc(e.name)}" maxlength="200" required aria-label="${esc(L("tpl.rename"))}"><button type="submit" class="btn sm primary">${esc(L("tpl.rename"))}</button></form>` : `<h2 class="fo-title">${esc(e.name)}</h2>${lock ? "" : `<button type="button" class="btn sm" data-act="fo-rename" data-v="${esc(id)}">${esc(L("tpl.rename"))}</button>`}`}</div>
       <p class="muted fo-meta">${esc(kindName(e.kind))} · ${esc(fmtSize(e.size))} · ${esc(L("dx.hist.added"))} ${esc(day(e.addedAt))}${owner ? ` · ${useChip(e.owner)}` : ""}</p>
       ${lock ? `<p class="banner">${esc(IT("fRO", "This file is in a shared space where you can only view."))}</p>` : ""}
       <div class="fo-prev" id="foPrev" data-kind="${e.kind}"></div>
@@ -149,7 +149,8 @@ const FilesUI = (() => {
     "fo-add": el => { const f = [...(el.files || [])]; el.value = ""; add(f); },
     "fo-del": el => askRemove(el.dataset.v),
     "fo-del-go": el => { closeModal(); if (remove(el.dataset.v)) { toast(IT("fDeleted", "File deleted.")); go("files"); } },
-    "fo-rename": el => { const e = entry(el.dataset.v); if (!e) return; const n = prompt(L("tpl.rename"), e.name); if (n && n.trim() && n.trim() !== e.name) { rename(e.id, n); renderBody(); } },
+    "fo-rename": el => { S.ui.foRen = el.dataset.v; renderBody(); const i = document.querySelector('form[data-form="fo-ren"] input'); if (i) { i.focus(); i.select(); } },
+    "form:fo-ren": f => { const e = entry(f.dataset.id); S.ui.foRen = null; const n = f.n.value.trim(); if (e && !ro(e) && n && n !== e.name) rename(e.id, n); renderBody(); },
     "form:fo-tag-add": f => { const e = entry(f.dataset.id); const t = f.t.value.trim(); if (!e || !t || ro(e)) return; setTags(e.id, e.tags.concat([t])); renderBody(); },
     "fo-tag-rm": el => { const e = entry(el.dataset.id); if (!e || ro(e)) return; setTags(e.id, e.tags.filter(t => t !== el.dataset.v)); renderBody(); },
     "fo-prop-add": el => { const r = ensureRec(el.dataset.v); if (!r) return; renderBody(); OM.ui().then(U => U.addPropModal("pages", r.id)); },

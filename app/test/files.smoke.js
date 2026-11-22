@@ -70,6 +70,9 @@ H.run(async () => {
     await ev(id => OM.setVal("pages", "fo-am2", id, ["tm1"]), pr.ref); await wait(300);
     const v = await ev(([a, b]) => Store.all("pages")["fo-am2"].cf, [pid, pr.ref]);
     ok(v[pid] === "Acme" && JSON.stringify(v[pr.ref]) === '["tm1"]', "values, including a relation to another object, are stored on the file: " + JSON.stringify(v));
+    await p.click('[data-act="fo-rename"]'); await wait(300);
+    await p.fill('form[data-form="fo-ren"] input[name="n"]', "meeting-notes.txt"); await p.keyboard.press("Enter"); await wait(400);
+    ok(await ev(() => S.tasks.tm1.attachments.find(a => a.id === "am2").name === "meeting-notes.txt" && Store.all("pages")["fo-am2"].title === "meeting-notes.txt" && /meeting-notes/.test(document.querySelector(".fo-title").textContent)), "renaming renames the attachment where it is held, and the record");
     await go("files"); await wait(400);
     await p.selectOption('#viewBody select[data-act-change="fo-tag"]', "finance"); await wait(300);
     ok((await rows(ev)).map(x => x.id).join() === "am2", "the library filters by tag");
