@@ -309,6 +309,7 @@ const TrellisDeltaSync = (() => {
       if (meta.get("deltaSnap", false)) return encSnap(st, "undescribed", { force: true }, out);
       if (!st.epoch) return encSnap(st, "epoch", { force: true }, out);
       let full = new Set(st.full || []);
+      const held = { list: [], nodes: new Set(), ahead: {} }; // R14-07: batches held for this run (memory only)
       for (let round = 0; round < MAX_ROUNDS; round++) {
         st = loadEnc();
         const entries = await oplog.read();
@@ -331,7 +332,8 @@ const TrellisDeltaSync = (() => {
             st.pend = { iv: batch.iv, cover }; saveEnc(st);
           }
         } else cover = st.pend && st.pend.iv === batch.iv ? st.pend.cover : null;
-        const body = { v: 1, enc: true, node: env.node, key: myKey(), device: env.device || undefined, epoch: st.epoch, vector: position(st), batch: batch || undefined };
+        const vec0 = position(st); for (const [n, q] of Object.entries(held.ahead)) if (q > (Number(vec0[n]) || 0)) vec0[n] = q; // R14-07: asked past held batches
+        const body = { v: 1, enc: true, node: env.node, key: myKey(), device: env.device || undefined, epoch: st.epoch, vector: vec0, batch: batch || undefined };
         let r;
         try { r = await env.request(body); }
         catch (e) {
@@ -356,21 +358,42 @@ const TrellisDeltaSync = (() => {
         const need = {}; let again = false;
         const civ = plain(st.claimIv) ? st.claimIv : {};
         const list = Array.isArray(res.batches) ? res.batches : [];
-        for (let bi = 0; bi < list.length; bi++) {
-          const envB = list[bi];
-          const auth = Number(st.vector[envB.node]) || 0, cl = Number((st.claim || {})[envB.node]) || 0;
-          const chain = cl > auth && Object.prototype.hasOwnProperty.call(civ, envB.node) ? { seq: cl, iv: civ[envB.node] } : null;
-          let o;
-          // a claimed node re-anchors on its first batch (R6-03); a chain-point claim only if that batch follows it (R13-05)
-          // (later: the rest of this answer, for a codec that walks a chain ahead, E2E R13-06)
-          try { o = await kr.openBatch(envB, auth, chain ? 0 : cl > auth ? cl + 1 : 0, Object.assign({ later: list.slice(bi + 1) }, chain ? { chain } : {})); }
-          catch (e) { if (!(e && e.code === "claim_chain" && chain)) throw e; dropClaim(st, envB.node, out, "claim_chain"); again = true; break; }
-          if (o.dup) continue;
+        const take = (envB, o) => {
           let payload = null; try { payload = JSON.parse(o.text); } catch (e) { payload = null; }
           if (plain(payload)) { const got = applyBatch(payload); out.applied += got.applied; got.later.forEach(k => full.add(k)); }
           kr.commitBatch(envB); st.vector[envB.node] = envB.seq; if (st.claim && st.claim[envB.node] !== undefined) dropClaim(st, envB.node);
           Object.entries(plain(o.meta.vector) ? o.meta.vector : {}).forEach(([n, s]) => { if (n !== env.node && (Number(s) || 0) > (need[n] || 0)) need[n] = Number(s); });
+        };
+        for (let bi = 0; bi < list.length; bi++) {
+          const envB = list[bi];
+          if (held.nodes.has(envB.node)) { held.list.push(envB); continue; } // (R14-07: behind a held batch of its node)
+          const auth = Number(st.vector[envB.node]) || 0, cl = Number((st.claim || {})[envB.node]) || 0;
+          const chain = cl > auth && Object.prototype.hasOwnProperty.call(civ, envB.node) ? { seq: cl, iv: civ[envB.node] } : null;
+          let o;
+          // a claimed node re-anchors on its first batch (R6-03); a chain-point claim only if that batch follows it (R13-05)
+          // (later: the rest of this answer, for a codec that walks a chain ahead, E2E R13-06; canDefer: the codec may hold
+          // a batch whose chain goes on past this answer, R14-07)
+          try { o = await kr.openBatch(envB, auth, chain ? 0 : cl > auth ? cl + 1 : 0, Object.assign({ later: list.slice(bi + 1), canDefer: true, final: !res.more }, chain ? { chain } : {})); }
+          catch (e) { if (!(e && e.code === "claim_chain" && chain)) throw e; dropClaim(st, envB.node, out, "claim_chain"); again = true; break; }
+          if (o.defer) { held.nodes.add(envB.node); held.list.push(envB); continue; }
+          if (o.dup) continue;
+          take(envB, o);
         }
+        /* Red team R14-07: batches held (a removed member's, whose hash chain to the batch its removal pins goes on past an
+           answer: the relay's answer budget, or a server paging on purpose) are offered again with everything held after
+           them and this answer; the relay is asked past them (ahead) until the pinned batch comes, and only when it has no
+           more is a batch that still does not chain refused (never committed on a partial chain). */
+        if (held.list.length && !again) {
+          const pend = held.list.splice(0); held.nodes.clear();
+          for (let i = 0; i < pend.length; i++) {
+            const envB = pend[i];
+            if (held.nodes.has(envB.node)) { held.list.push(envB); continue; }
+            const o = await kr.openBatch(envB, Number(st.vector[envB.node]) || 0, 0, { later: pend.slice(i + 1).concat(list), canDefer: true, final: !res.more });
+            if (o.defer) { held.nodes.add(envB.node); held.list.push(envB); continue; }
+            if (!o.dup) take(envB, o);
+          }
+        }
+        held.ahead = {}; for (const e of held.list) held.ahead[e.node] = Math.max(held.ahead[e.node] || 0, e.seq);
         // R13-05: a chain-point claim past what the relay holds for that node (its HAVE) is dropped: fetch from the
         // authenticated position instead (never skip a node's batches on another member's word)
         // (a server that names no HAVE gets no claim used at all)

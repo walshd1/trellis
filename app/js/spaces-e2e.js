@@ -397,15 +397,27 @@ const TrellisSpacesE2E = (() => {
     const roleOk = (mem, table) => !!mem && own(table, mem.role);
     /** R13-06: a removed member's batch before its cutoff is taken only if the batches after it (in the same answer) chain,
         by signature hashes, to exactly the batch the removal pins. */
+    /* → true (b chains to the pinned batch), false (it does not), or "missing" (a batch between them is not in `later`: the
+       chain spans more than this answer, R14-07). Red team R14-06: the chain is walked once, down from the pinned batch,
+       and every batch found to chain to it is remembered (node, pin, seq, signature), so the removed member's batches of
+       one answer cost one check each, not one walk each. */
+    const chainMemo = new Set();
     async function toCutoff(b, later, s) {
       const mem = plain(b) ? s.member(b.kid) : null; if (!mem || mem.status !== "removed" || !isFn(s.cutoffPoint)) return false;
       const pt = s.cutoffPoint(b.node); if (!pt || !pt.h || !(b.seq < pt.seq)) return false;
-      const by = new Map(); for (const e of later) if (plain(e) && e.node === b.node && e.kid === b.kid && Number.isSafeInteger(e.seq) && !by.has(e.seq)) by.set(e.seq, e);
-      const end = by.get(pt.seq); if (!end || end.iv !== pt.iv || (await TS.sigHash(end.sig)) !== pt.h) return false;
+      const mk = e => b.node + "|" + pt.h + "|" + e.seq + "|" + e.sig;
+      if (typeof b.sig === "string" && chainMemo.has(mk(b))) return true;
+      const by = new Map(); for (const e of later) if (plain(e) && e.node === b.node && e.kid === b.kid && Number.isSafeInteger(e.seq) && typeof e.sig === "string" && !by.has(e.seq)) by.set(e.seq, e);
+      const end = by.get(pt.seq); if (!end) return "missing";
+      if (end.iv !== pt.iv || (await TS.sigHash(end.sig)) !== pt.h) return false;
+      if (chainMemo.size > 20000) chainMemo.clear();
+      chainMemo.add(mk(end));
       for (let k = pt.seq; k > b.seq; k--) {
-        const cur = by.get(k), prev = k - 1 === b.seq ? b : by.get(k - 1); if (!cur || !prev) return false;
+        const cur = by.get(k), prev = k - 1 === b.seq ? b : by.get(k - 1); if (!cur || !prev) return "missing";
+        if (chainMemo.has(mk(prev))) continue;
         let m; try { m = await chan.peek(cur, { roster: s }); } catch (e) { return false; }
         if (typeof m.ph !== "string" || m.ph !== (await TS.sigHash(prev.sig))) return false;
+        chainMemo.add(mk(prev));
       }
       return true;
     }
@@ -435,7 +447,10 @@ const TrellisSpacesE2E = (() => {
           let o;
           const me0 = minEpoch();
           const chainOk = await toCutoff(b, x && Array.isArray(x.later) ? x.later : [], s); // R13-06
-          try { o = await chan.open(b, Object.assign({ roster: s, expect, upTo }, x && x.chain ? { chain: x.chain } : {}, me0 > 1 ? { minEpoch: me0 } : {}, chainOk ? { chainOk } : {})); }
+          // R14-07: the chain to the pinned batch goes on past this answer: hold the batch (js/sync-delta.js asks further and
+          // offers it again with the rest; only when the relay has no more is it refused)
+          if (chainOk === "missing" && x && x.canDefer && !x.final) return { defer: true };
+          try { o = await chan.open(b, Object.assign({ roster: s, expect, upTo }, x && x.chain ? { chain: x.chain } : {}, me0 > 1 ? { minEpoch: me0 } : {}, chainOk === true ? { chainOk } : {})); }
           catch (e) {
             if (e && (e.code === "cutoff" || e.code === "cutoff_chain")) return skip(e.code);
             if (e && e.code === "old_epoch") return skip("old_epoch"); // R13-10: past the grace period of the rotation that replaced it

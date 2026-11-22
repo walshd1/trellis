@@ -269,6 +269,49 @@ E("R14-10 an editor's false chain-point claim plus a server inflating its HAVE t
   assert.ok(C.Store.get("tasks", "bo1") && C.Store.get("tasks", "bo2"), "Bo's batches are not hidden: " + errs.map(e => e && e.code).join(","));
 });
 
+E("R14-06 a removed member's n batches before its cutoff cost about n chain checks to take, not n²/2", async srv => {
+  const { makeSpace, join, settle } = W0;
+  const O = await makeSpace(srv); const B = await join(O, "Bo", "editor"); const C = await join(O, "Cy", "editor");
+  O.put("tasks", { id: "t0", title: "x" }); await settle([O, B, C]);
+  const n = 24; for (let i = 0; i < n; i++) { B.put("tasks", { id: "b" + i, title: "B " + i }); await B.sync(); }
+  await O.sync(); await O.e2e.remove((await B.ident.get()).kid);
+  let peeks = 0; const ch = C.e2e.channel; const pk = ch.peek; ch.peek = (...a) => { peeks++; return pk.apply(ch, a); };
+  await C.sync();
+  assert.strictEqual(Array.from({ length: n }, (_, i) => !!C.Store.get("tasks", "b" + i)).filter(Boolean).length, n, "every batch before the cutoff taken");
+  assert.ok(peeks <= n, `${peeks} chain checks for ${n} batches`);
+});
+
+/** the fixture's server with extra settings (a small answer budget) */
+async function server2(extra) {
+  const path = require("node:path"), fs = require("node:fs"), os = require("node:os");
+  const { loadConfig } = require(path.join(W0.SERVER, "src", "config.js")); const { createApp } = require(path.join(W0.SERVER, "src", "app.js")); const { createLogger } = require(path.join(W0.SERVER, "src", "log.js"));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "r14-e2e-"));
+  const app = createApp(loadConfig(Object.assign({ TRELLIS_SYNC_TOKENS: W0.TOKEN, TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAILURE_MAX: "0" }, extra)), { logger: createLogger("silent") });
+  await new Promise(r => app.server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const call = async (method, p, body, token, headers = {}) => { const res = await fetch(base + p, { method, headers: Object.assign(token ? { Authorization: "Bearer " + token } : {}, body !== undefined ? { "Content-Type": "application/json" } : {}, headers), body: body !== undefined ? JSON.stringify(body) : undefined }); const text = await res.text(); let json = null; try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; } return { status: res.status, json, text, etag: res.headers.get("etag") }; };
+  return { base, call, dataDir, close: async () => { await new Promise(r => app.server.close(r)); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+}
+T("R14-07 a removed member's genuine batches before its cutoff are all taken when their chain spans several relay answers (a 16 KB answer budget); a chain that never reaches the pinned batch is still refused", async () => {
+  if (!W0.has) return;
+  const srv = await server2({ TRELLIS_SYNC_DELTA_MAX_RESPONSE: String(16 * 1024) });
+  try {
+    const { makeSpace, join, settle } = W0;
+    const O = await makeSpace(srv); const B = await join(O, "Bo", "editor"); const C = await join(O, "Cy", "editor"); const D = await join(O, "Di", "editor");
+    O.put("tasks", { id: "t0", title: "x" }); await settle([O, B, C, D]);
+    const big = "y".repeat(3000);
+    for (let i = 0; i < 12; i++) { B.put("tasks", { id: "b" + i, title: "B's real work " + i, notes: big }); await B.sync(); }
+    await O.sync(); await O.e2e.remove((await B.ident.get()).kid);
+    assert.strictEqual(await errOf(C.sync()), null);
+    assert.strictEqual(Array.from({ length: 12 }, (_, i) => !!C.Store.get("tasks", "b" + i)).filter(Boolean).length, 12, "skipped: " + JSON.stringify((C.codec.skipped || []).map(s => s.code + "@" + s.seq)));
+    // a server that drops the pinned batch: the earlier ones never chain to it, and are refused (not taken on a partial chain)
+    const pin = O.e2e.roster().cutoffPoint(B.crdt.node);
+    D.hook = json => { if (json && Array.isArray(json.batches)) json.batches = json.batches.filter(b => !(b.node === B.crdt.node && b.seq >= pin.seq)); if (json && json.have) delete json.have[B.crdt.node]; return json; };
+    await errOf(D.sync());
+    assert.ok(!D.Store.get("tasks", "b0"), "not taken without the chain"); assert.ok((D.codec.skipped || []).some(s => s.code === "cutoff_chain"));
+  } finally { await srv.close(); }
+});
+
 (async () => {
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
