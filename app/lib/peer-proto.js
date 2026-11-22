@@ -197,6 +197,10 @@ const TrellisPeerProto = (() => {
     PING: (/** @type {any} */ m) => m.n === undefined || int(m.n),
     PONG: (/** @type {any} */ m) => m.n === undefined || int(m.n),
     BYE: (/** @type {any} */ m) => str(m.code, 64),
+    // step P4, pairing sessions only (js/p2p-app.js): the joiner's node and name, then the admin's answer (the roster
+    // travels in ROSTER); adminWrap: the group's admin key sealed under the recovery code (useless without it)
+    PAIR: (/** @type {any} */ m) => str(m.gid, 64) && (m.node === undefined || (typeof m.node === "string" && NODE_RE.test(m.node))) && (m.name === undefined || str(m.name, 64)) &&
+      (m.ok === undefined || typeof m.ok === "boolean") && (m.adminWrap === undefined || (str(m.adminWrap, 1024) && /^[A-Za-z0-9_.-]+$/.test(m.adminWrap))) && (m.code === undefined || str(m.code, 64)),
   };
   /** The message if it is well formed, else {code: "bad_message"}. @param {any} m */
   function validate(m) {
