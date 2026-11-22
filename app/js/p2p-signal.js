@@ -125,7 +125,7 @@ const TrellisP2PSignal = (() => {
     /** Once a second: start polling, drop stale attempts, say hello when an active device is missing. */
     async function tick() {
       if (!on()) { if (ctl) ctl.abort(); return; }
-      poll();
+      poll().catch(() => {});
       const now = Date.now(); const peers = x.peers();
       for (const [kid, e] of tries) if (!e.live && now - e.at > TRY_MS) drop(kid, e);
       if ([...lastPeers].some(kid => !peers.has(kid))) lastHello = Math.min(lastHello, now - HELLO_MS + AGAIN_MS); // a session ended: hello again soon
