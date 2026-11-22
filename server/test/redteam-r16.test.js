@@ -1,11 +1,15 @@
 /* Red team R16 on the server (end-to-end encrypted spaces; src/space-e2e.js, src/delta.js, vendor/roster.js).
    R16S-08 (R16-08) a roster POST past the daily budget is refused before any signature is verified (the stored roster is
            verified once and kept per space); a member's refused roster POSTs are limited per minute (429 roster_rate)
+   R16S-04 (R16-04) a HAVE with every request no longer rewrites the relay log (delta.json): statements live in haves.json,
+           written only when a device's statement moves (or ten minutes after its last write), and are still returned
    Run: cd server && node --test test/redteam-r16.test.js */
 "use strict";
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
 const { startSpaces } = require("./helpers");
 const Roster = require("../vendor/roster.js");
 
@@ -44,6 +48,29 @@ describe("red team R16: end-to-end encrypted spaces on the server", () => {
     }
     return [posted, null];
   }
+
+  test("R16S-04 (R16-04) HAVEs go to haves.json, written only when a statement moves; delta.json is not rewritten for them", async () => {
+    const SIG = "A".repeat(86) + "==";
+    const sp = await h.mkSpace("Haves16", { e2e: true, node: "hv16own" }); const ch = "space:" + sp.spaceId;
+    const ed = await h.member(sp.spaceId, "editor"); const vw = await h.member(sp.spaceId, "viewer");
+    let r = await h.api("PUT", "/v1/data", { token: ed.token, body: { format: "trellis-sync-enc", v: 4, kind: "snap", ch, epoch: 1, iv: "aXZpdml2aXZpdml2", data: "ZGF0YQ==", kid: ed.kid, sig: SIG } }); assert.equal(r.status, 200, r.text);
+    const epoch = (await h.api("POST", "/v1/delta", { token: ed.token, body: { v: 1, enc: true, node: ed.node } })).json.epoch;
+    r = await h.api("POST", "/v1/delta", { token: ed.token, body: { v: 1, enc: true, node: ed.node, epoch, vector: {}, batch: { format: "trellis-sync-enc", v: 4, ch, epoch: 1, iv: "aXZpdml2aXZpdml2", data: "ZGF0YQ==", node: ed.node, seq: 1, kid: ed.kid, sig: SIG } } }); assert.equal(r.status, 200, r.text);
+    const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+    const deltaFile = walk(h.dataDir).find(f => path.basename(f) === "delta.json" && fs.readFileSync(f, "utf8").includes(ed.node));
+    const hv = (ctr, low) => ({ devId: vw.kid, node: vw.node, vector: {}, low: { [ed.node]: low }, at: 1, ctr, ch, sig: SIG });
+    const body = (ctr, low) => ({ v: 1, enc: true, node: vw.node, epoch, vector: { [ed.node]: 1 }, have: hv(ctr, low) });
+    r = await h.api("POST", "/v1/delta", { token: vw.token, body: body(1, 1000) }); assert.equal(r.status, 200, r.text);
+    const havesFile = path.join(path.dirname(deltaFile), "haves.json"); assert.ok(fs.existsSync(havesFile), "haves.json written");
+    const m0 = fs.statSync(deltaFile).mtimeMs, h0 = fs.statSync(havesFile).mtimeMs; let wrote = 0;
+    for (let i = 2; i <= 12; i++) { await new Promise(res => setTimeout(res, 3)); r = await h.api("POST", "/v1/delta", { token: vw.token, body: body(i, 1000) }); assert.equal(r.status, 200, r.text); if (fs.statSync(deltaFile).mtimeMs !== m0) wrote++; }
+    assert.equal(wrote, 0, "the relay log is not rewritten for HAVEs");
+    assert.equal(fs.statSync(havesFile).mtimeMs, h0, "an unchanged statement (a new counter only) is not written");
+    assert.equal(r.json.haves.find(x => x.devId === vw.kid).ctr, 12, "the newest statement is returned");
+    assert.ok(!JSON.parse(fs.readFileSync(deltaFile, "utf8")).haves, "delta.json holds no HAVEs");
+    await new Promise(res => setTimeout(res, 3)); r = await h.api("POST", "/v1/delta", { token: vw.token, body: body(13, 2000) }); assert.equal(r.status, 200);
+    assert.ok(fs.statSync(havesFile).mtimeMs !== h0, "a statement that moved is written"); assert.equal(JSON.parse(fs.readFileSync(havesFile, "utf8")).haves[vw.kid].h.low[ed.node], 2000);
+  });
 
   test("R16S-08 (R16-08) past the daily budget a roster POST is refused before any verification; refused POSTs are rate-limited per member", async () => {
     const { sp, adm, ed } = await team("Rate");

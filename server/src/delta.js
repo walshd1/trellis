@@ -410,16 +410,34 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
      the devices' order of statements, never read: it cannot check the signature's meaning and needs not) and hands them
      all back; the devices verify each against the signed roster, take the minimum of their lows, and collect tombstones
      in their merges and the sealed snapshots they compact the relay with. At most HAVES_MAX devices, HAVE_BYTES each;
-     statements older than the stale window go. */
-  const HAVES_MAX = 500, HAVE_BYTES = 16384;
-  function takeHave(log, h, now) {
+     statements older than the stale window go.
+     Red team R16-04: they live in haves.json next to the log, not in delta.json (a HAVE comes with nearly every request,
+     and rewriting the whole relay log, up to 32 MB, for each one let any member loop the server's disk): held in memory per
+     space, and the file is written only when a device's statement moved (vector, low, watermark) or HAVE_WRITE_MS after
+     that device's last write. A log written before keeps its haves until they move to the file. */
+  const HAVES_MAX = 500, HAVE_BYTES = 16384, HAVE_WRITE_MS = 600000;
+  const havesFile = ns => path.join(store.nsDir(ns), "haves.json");
+  const haveMem = new Map(); // ns -> {hs: {devId: {h, at, w}}}
+  async function havesOf(ns, log) {
+    let m = haveMem.get(ns);
+    if (!m) {
+      let hs = {}; try { const o = JSON.parse(await fsp.readFile(havesFile(ns), "utf8")); if (isObj(o) && isObj(o.haves)) hs = o.haves; } catch (e) { /* none yet */ }
+      m = { hs }; haveMem.set(ns, m); if (haveMem.size > 1000) haveMem.delete(haveMem.keys().next().value);
+    }
+    if (log && isObj(log.haves)) { for (const [k, x] of Object.entries(log.haves)) if (!isObj(m.hs[k])) m.hs[k] = x; }
+    return m;
+  }
+  const haveSig = h => J([h.vector, h.low, h.gc === undefined ? null : h.gc, h.cnt === undefined ? null : h.cnt, h.legacyAt === undefined ? null : h.legacyAt]);
+  /** → true when haves.json should be written (the statement moved, or its device's last write is old). */
+  function takeHave(m, h, now) {
     if (!isObj(h) || typeof h.devId !== "string" || !/^[a-z2-7]{26}$/.test(h.devId) || !Number.isSafeInteger(h.ctr) || Buffer.byteLength(J(h)) > HAVE_BYTES) throw bad("have must be a signed HAVE statement");
-    const hs = log.haves = isObj(log.haves) ? log.haves : {};
+    const hs = m.hs;
     const cur = hs[h.devId]; if (isObj(cur) && isObj(cur.h) && Number(cur.h.ctr) >= h.ctr) return false;
-    hs[h.devId] = { h, at: now };
+    const moved = !isObj(cur) || !isObj(cur.h) || haveSig(cur.h) !== haveSig(h) || !(now - (Number(cur.w) || 0) <= HAVE_WRITE_MS);
+    hs[h.devId] = { h, at: now, w: moved ? now : Number(cur.w) || 0 };
     for (const [k, x] of Object.entries(hs)) if (!isObj(x) || !(now - (Number(x.at) || 0) <= staleMs)) delete hs[k];
     const ks = Object.keys(hs); if (ks.length > HAVES_MAX) ks.sort((a, b) => hs[a].at - hs[b].at).slice(0, ks.length - HAVES_MAX).forEach(k => delete hs[k]);
-    return true;
+    return moved;
   }
   async function handleEnc(ns, body, { canWrite, haves = false }) {
     if (!isObj(body) || body.v !== 1) throw bad("unsupported delta protocol version (this server speaks v: 1)");
@@ -434,6 +452,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       if (batch.data.length > (config.deltaMaxBody || 8 * 1024 * 1024)) throw new HttpError(413, "the sealed batch is too large", { code: "delta_too_large" });
       if (!canWrite) throw new HttpError(403, "this API token has no write permission", { code: "forbidden" });
     }
+    let haveWrite = null;
     const r = await store.update(ns, async cur => {
       const now = clock().getTime();
       if (!(isObj(cur.snapshot) && cur.snapshot.format === "trellis-sync-enc")) {
@@ -445,7 +464,9 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const snapInfo = { etag: cur.etag, vector: Object.assign({}, log.snap) };
       if (!body.epoch || body.epoch !== log.epoch) return { write: false, result: { fallback: "epoch", epoch: log.epoch, snap: snapInfo } };
       const pruned = prune(log, now);
-      const haveMoved = haves && body.have !== undefined && body.have !== null ? takeHave(log, body.have, now) : false;
+      const hm = haves ? await havesOf(ns, log) : null;
+      if (hm && body.have !== undefined && body.have !== null && takeHave(hm, body.have, now)) haveWrite = hm;
+      const moveHaves = isObj(log.haves); if (moveHaves) { delete log.haves; haveWrite = haveWrite || hm || await havesOf(ns, null); } // (R16-04: out of delta.json)
       if (log.dropped && log.dropped[body.node]) return Object.assign({ write: false, result: { fallback: "stale", epoch: log.epoch, snap: snapInfo } }, pruned ? { deltaWrite: log } : {});
       for (const [node, f] of Object.entries(log.floor || {})) if ((vector[node] || 0) < f) return { write: false, result: { fallback: "truncated", epoch: log.epoch, snap: snapInfo } };
       // R6-01: a batch under a node bound to another key is refused (the device falls back to the sealed snapshot exchange)
@@ -469,7 +490,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const pos = Object.assign({}, vector, { [body.node]: Math.max(vector[body.node] || 0, log.seq[body.node] || 0) });
       const out = batchesSince(log, pos);
       // a token that cannot write is no known node (R6-02: it changes nothing, so it cannot fill the node table)
-      let write = changed || own.ch || haveMoved;
+      let write = changed || own.ch || moveHaves;
       if (canWrite && own.s !== "bad") {
         const node = log.nodes[body.node] = Object.assign({}, log.nodes[body.node], { seen: now });
         if (!node.wrote || now - node.wrote > 3600000) { node.wrote = now; write = true; }
@@ -479,9 +500,10 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const compact = log.batches.length > relayMaxBatches / 2 || log.bytes > relayMaxBytes / 2;
       // have: the relay's newest seq per node (its HAVE; the answer's vector echoes the position asked from): a device drops
       // a snapshot's claim on a node past it (red team R13-05)
-      const hv = haves && isObj(log.haves) ? { haves: Object.values(log.haves).map(x => x.h) } : {};
+      const hv = hm ? { haves: Object.values(hm.hs).map(x => x.h) } : {};
       return Object.assign({ write: false, result: Object.assign({ ok: true, enc: true, changed: applied > 0, epoch: log.epoch, applied, snap: snapInfo, compact, have: Object.assign({}, log.seq) }, hv, out) }, write || pruned ? { deltaWrite: log } : {});
     });
+    if (haveWrite) { try { await atomicWrite(havesFile(ns), JSON.stringify({ v: 1, haves: haveWrite.hs })); } catch (e) { if (logger) logger.warn("haves not written", { err: String(e.message).slice(0, 200) }); } }
     return r.result;
   }
 
