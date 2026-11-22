@@ -404,10 +404,11 @@ const TrellisPeerSync = (() => {
       }
       /** Send every stored batch the peer's HAVE lacks (and this session has not sent yet). */
       async function pushMissing() {
-        const pv = conn.peerHave ? conn.peerHave.vector : {}; const list = [];
+        const pv = conn.peerHave ? conn.peerHave.vector : {}; const list = []; const R = await roster();
         for (const n of store.nodes()) {
           if (hooks.withhold && hooks.withhold(n)) continue; // tests: a peer that holds back a node's batches
-          for (const s0 of store.seqs(n)) if (s0 > num(pv, n) && !conn.sent.has(n + ":" + s0)) list.push(store.get(n, s0));
+          const cut = R.cutoffFor(n); // red team R15-04: never a removed device's batch past its cutoff (null: active)
+          for (const s0 of store.seqs(n)) if (s0 > num(pv, n) && !conn.sent.has(n + ":" + s0) && (cut === null || s0 <= cut)) list.push(store.get(n, s0));
         }
         const order = hooks.order ? hooks.order(list) : list; // tests: other node orders, duplicates
         for (const b of order) { conn.sent.add(b.node + ":" + b.seq); conn.result.sent++; await send({ t: "BATCH", env: b }); }
@@ -421,7 +422,9 @@ const TrellisPeerSync = (() => {
       async function onBatch(b) {
         const over = conn.budget.batch(); if (over) { await send({ t: "BYE", code: over }); return finish(over, false); }
         const R = await roster();
-        try { await P.verify4(b, ch, R, crypto); } catch (e) { return failed(e); }
+        // red team R15-04: a removed device's batch past its cutoff is dropped, not counted against the peer that forwarded it
+        // (it may have stored it before it heard of the removal)
+        try { await P.verify4(b, ch, R, crypto); } catch (e) { if (e && e.code === "cutoff") { conn.result.dropped = (conn.result.dropped || 0) + 1; return; } return failed(e); }
         conn.result.got++;
         if (b.node === node) return; // this device's own batch, echoed back
         seenNow(b.kid, now());
@@ -465,7 +468,7 @@ const TrellisPeerSync = (() => {
             return;
           }
           case "ROSTER": {
-            if (m.ops && m.ops.length) { const r = await (env.roster.addSettled ? env.roster.addSettled(m.ops) : env.roster.add(m.ops)); if (r.added.length) { rosterSt = null; if (env.onRoster) await env.onRoster(r.added); } } // step P4: the app takes new key wraps and persists the ops; R14-03: ops that would not settle are taken back
+            if (m.ops && m.ops.length) { const r = await (env.roster.addSettled ? env.roster.addSettled(m.ops) : env.roster.add(m.ops)); if (r.added.length) { rosterSt = null; if (env.onRoster) await env.onRoster(r.added); await dropCut(); } } // step P4: the app takes new key wraps and persists the ops; R14-03: ops that would not settle are taken back; R15-04: a removal purges
             if (m.want) await send({ t: "ROSTER", ops: env.roster.ops() });
             return;
           }
@@ -500,9 +503,17 @@ const TrellisPeerSync = (() => {
       return conn;
     }
 
-    /** Drop stored batches every active, non-stale roster device's signed HAVE already covers. → number dropped. */
+    /** Red team R15-04: drop the stored batches of removed devices past their cutoff (no peer takes them). → number dropped. */
+    async function dropCut() {
+      const R = await roster(); let n = 0;
+      for (const x of store.nodes()) { const cut = R.cutoffFor(x); if (cut === null) continue; for (const s of store.seqs(x)) if (s > cut) { store.del(x, s); n++; } }
+      return n;
+    }
+    /** Drop stored batches every active, non-stale roster device's signed HAVE already covers, and removed devices'
+        batches past their cutoff (R15-04). → number dropped. */
     async function compactStore() {
       const R = await roster(); st = load(); const t = now(); const vecs = [];
+      const cutN = await dropCut();
       for (const [kid, m] of R.members) {
         if (m.status !== "active") continue;
         if (kid === me.kid) { vecs.push(st.vector); continue; }
@@ -511,7 +522,7 @@ const TrellisPeerSync = (() => {
         if (t - (Number(p.seen) || 0) > staleMs) continue;
         vecs.push(p.have.vector);
       }
-      let n = 0;
+      let n = cutN;
       for (const x of store.nodes()) { const low = Math.min(...vecs.map(v => num(v, x))); for (const s of store.seqs(x)) if (s <= low) { store.del(x, s); n++; } }
       return n;
     }
