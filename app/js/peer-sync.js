@@ -205,7 +205,7 @@ const TrellisPeerSync = (() => {
     async function myHave() {
       const w = await mark(); st = load(); st.ctr = (Number(st.ctr) || 0) + 1; save();
       const lg = legacyAt();
-      return P.signHave(Object.assign({ devId: me.kid, node, vector: Object.assign({}, st.vector), low: Object.assign({}, st.low), at: now(), ctr: st.ctr },
+      return P.signHave(Object.assign({ devId: me.kid, node, vector: Object.assign({}, st.vector), low: Object.assign({}, st.low), at: now(), ctr: st.ctr, ch }, // (ch: red team R16 info, bound to this group)
         w.local && w.gcMax ? { gc: w.gcMax, cnt: Number(st.gcCnt) || w.counted.length } : {}, lg !== null ? { legacyAt: lg } : {}), me);
     }
 
@@ -521,7 +521,7 @@ const TrellisPeerSync = (() => {
           case "HELLO": case "HAVE": {
             const h = m.have;
             if (m.t === "HELLO" && (m.gid !== gid || m.devId !== peer.kid)) { await send({ t: "BYE", code: "wrong_group" }); return finish("wrong_group", false); }
-            if (h.devId !== peer.kid || !(await P.verifyHave(h, peer.signPub, crypto))) return failed({ code: "bad_have" });
+            if (h.devId !== peer.kid || (h.ch !== undefined && h.ch !== ch) || !(await P.verifyHave(h, peer.signPub, crypto))) return failed({ code: "bad_have" }); // (a statement of another group or space: R16 info)
             const prev = st.peers && st.peers[peer.kid]; if (prev && prev.have && prev.have.ctr > h.ctr) return failed({ code: "old_have" });
             const pre = h.gc ? await mark() : null; // (the watermark before this statement counts its device again)
             conn.peerHave = h; st = load(); st.peers = Object.assign({}, st.peers, { [peer.kid]: { have: h, seen: now(), hist: histOf(prev, h) } }); save();
@@ -540,7 +540,7 @@ const TrellisPeerSync = (() => {
             for (const h of m.haves) {
               const mem = R.member(h.devId); if (!mem || mem.status !== "active" || h.devId === me.kid || h.devId === peer.kid) continue;
               const prev = load().peers[h.devId]; if (prev && prev.have && prev.have.ctr >= h.ctr) continue;
-              if (!(await P.verifyHave(h, mem.signPub, crypto)) || h.ch !== undefined) { await failed({ code: "bad_have" }); continue; }
+              if (!(await P.verifyHave(h, mem.signPub, crypto)) || (h.ch !== undefined && h.ch !== ch)) { await failed({ code: "bad_have" }); continue; } // (an older client's carries no ch)
               st = load(); const seen = Math.max(prev ? Number(prev.seen) || 0 : 0, Math.min(h.at, now())); // its own clock, never past ours
               st.peers = Object.assign({}, st.peers, { [h.devId]: { have: h, seen, hist: histOf(prev, h) } }); save();
             }

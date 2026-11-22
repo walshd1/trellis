@@ -318,7 +318,8 @@ function setTitle(D, id, t) { D.run(() => { const r = JSON.parse(JSON.stringify(
         assert.strictEqual(tombs(t1(D)).length, 0, D.name + " collected the tombstone");
         assert.deepStrictEqual(t1(D).steps.map(s => s.id), ["s2"], D.name + ": the removal stays");
       });
-      const log = JSON.parse(require("node:fs").readFileSync(require("node:path").join(W0.nsDir(srv, O.spaceId), "delta.json"), "utf8"));
+      // (red team R16-04: the statements live in haves.json next to the relay log, not in delta.json)
+      const log = JSON.parse(require("node:fs").readFileSync(require("node:path").join(W0.nsDir(srv, O.spaceId), "haves.json"), "utf8"));
       assert.strictEqual(Object.keys(log.haves || {}).length, 3, "the relay keeps one statement per member device");
       Object.values(log.haves).forEach(x => assert.strictEqual(x.h.ch, "space:" + O.spaceId));
       // a forged statement in the relay's answer (B's, low inflated): refused by the device, W not raised

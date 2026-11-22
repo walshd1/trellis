@@ -240,6 +240,23 @@ T("R16-10 a server that hides one rotation from a device for 49 h only delays th
   } finally { await srv.close(); }
 });
 
+/* ---------- R16 info: P2P HAVEs bound to the group ---------- */
+const P = require("../lib/peer-proto.js");
+T("R16-info a P2P HAVE names its group's channel (signed); a statement of another group (same identity) forwarded into this one is refused", async () => {
+  const W = CC.World(33100, ["new", "new", "new"]);
+  const [A, B, C] = await PW.setup(W, W.devices, { gc: () => true });
+  await atW(W, async () => {
+    makeRec(A, "r1", ["s1"]); await PW.session(W, A, B, {}); await PW.session(W, A, C, {}); await PW.session(W, B, C, {});
+    const genuine = A.m.p2pSync[PW.CH].peers[C.id.kid].have;
+    assert.strictEqual(genuine.ch, PW.CH, "the HAVE carries the group's channel");
+    const other = await P.signHave(Object.assign({}, genuine, { ctr: genuine.ctr + 100, ch: "p2p:another", sig: undefined, low: Object.fromEntries(Object.keys(genuine.low).map(k => [k, genuine.low[k] + 1e9])) }), C.id);
+    let done = false; B.hooks.haves = list => (done ? list : ((done = true), list.concat([other])));
+    W.T += 1000; const [ra] = await PW.session(W, A, B, {});
+    assert.ok(ra.failures.includes("bad_have"), JSON.stringify(ra.failures));
+    assert.ok(A.m.p2pSync[PW.CH].peers[C.id.kid].have.ctr < other.ctr, "A kept C's statement for this group");
+  });
+});
+
 (async () => {
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
