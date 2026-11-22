@@ -568,7 +568,24 @@ const TrellisSpacesE2E = (() => {
       else if (what === "transfer") r = await h.transfer(a);
       else if (what === "link") return h.linkWrap(a || {});
       else if (what === "linkMade") return h.linkMade(a, b);
+      else if (what === "members") return e2eMembers(wsId, h);
       return r;
+    }
+    /** The members screen of an e2e space from the VERIFIED roster (red team R13-09): every row is a roster key (kid, the
+        name and role the roster gives, its fingerprint); the server's list only joins a kid to a member id and a display
+        name. Management acts on the kid of the row. → {me, myRole, members: [{kid, name, role, mid, self}], waiting:
+        [server members not in the roster yet, e.g. link joiners], auto: [link joiners this device let in]}. */
+    async function e2eMembers(wsId, h) {
+      const st = await h.refresh(); const me = (await h.me()).kid; const srv = (get(wsId) || {}).members || [];
+      const byKid = new Map(srv.filter(x => x && typeof x.kid === "string").map(x => [x.kid, x]));
+      const members = [];
+      for (const [kid, m] of st.members) {
+        if (m.status !== "active") continue;
+        const sm = byKid.get(kid);
+        members.push({ kid, role: m.role, name: String(m.name || (sm && sm.name) || "").slice(0, 80), mid: sm ? sm.id : null, self: kid === me });
+      }
+      const waiting = srv.filter(x => x && typeof x.kid === "string" && !st.members.has(x.kid)).map(x => ({ kid: x.kid, name: x.name, role: x.role, mid: x.id, signPub: x.signPub, dhPub: x.dhPub, nodes: x.nodes }));
+      return { me, myRole: st.role(me), members, waiting, auto: h.autoAdded().filter(x => st.isActive(x.kid)) };
     }
     /** A commenter's comment changes in an e2e space: signed sealed operations (js/spaces-e2e.js postComment). */
     function sendCommentsE2E(wsId, coll, id, ops, prevList) {

@@ -8,7 +8,7 @@
 (function () {
   if (typeof window !== "object" || typeof TrellisSpaces !== "object" || !TrellisSpaces.registerUI) return;
   const X = TrellisSpaces; const SP = X.SP;
-  const V = { ws: null, invite: null, audit: null, confirm: null, busy: false, msg: "", pending: null, joinErr: "" };
+  const V = { ws: null, invite: null, audit: null, confirm: null, busy: false, msg: "", pending: null, joinErr: "", e2e: null };
   const roleName = r => SP("r." + r, r);
   const GRANT = { owner: ["admin", "editor", "commenter", "viewer"], admin: ["editor", "commenter", "viewer"] };
   const canManage = (actor, target) => (actor === "owner" ? target !== "owner" : actor === "admin" ? X.rank(target) < X.RANK.admin : false);
@@ -61,6 +61,24 @@
   }
 
   /* ---------- one space ---------- */
+  /** Red team R13-09: the members of an e2e space as the VERIFIED roster gives them (js/spaces-e2e.js e2eMembers): each row
+      is a key, with its fingerprint; role changes, removal and transfer act on that key. Members the server lists that the
+      roster does not hold yet (link joiners this device did not let in) wait for a person; who this device let in by link
+      is listed too (R13-02). */
+  function e2eMembersHTML(wsId, s, admin) {
+    const ed = V.e2e && V.e2e.ws === wsId ? V.e2e.data : null;
+    if (!ed) return `<h3>${esc(SP("members", "Members"))}</h3><p class="muted" data-spu-roster-wait>${esc(SP("rosterLoading", "Reading the signed member list…"))}</p>`;
+    const role = ed.myRole;
+    let h = `<h3>${esc(SP("members", "Members"))}</h3><table class="spu-table" data-spu-roster><tbody>${ed.members.map(m => {
+      const can = !m.self && canManage(role, m.role);
+      const sel = can ? `<select class="ctl sm" data-act-change="spu-role" data-v="${esc(m.kid)}" aria-label="${esc(SP("role", "Role"))}">${(GRANT[role] || []).concat((GRANT[role] || []).includes(m.role) ? [] : [m.role]).map(r => `<option value="${esc(r)}" ${r === m.role ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select>` : esc(roleName(m.role));
+      const rm = can ? btn("spu-remove", V.confirm === "rm:" + m.kid ? SP("sureRmFp", "Click again to remove {name} (fingerprint {fp})", { name: m.name || "?", fp: fpText(m.kid) }) : SP("remove", "Remove"), `data-v="${esc(m.kid)}"`) : "";
+      return `<tr data-kid="${esc(m.kid)}"><td>${esc(m.name)}${m.self ? ` <span class="muted">(${esc(SP("you", "You"))})</span>` : ""}<br><span class="mono muted" data-spu-mfp>${esc(fpText(m.kid))}</span></td><td>${sel}</td><td>${rm}</td></tr>`;
+    }).join("")}</tbody></table>`;
+    if (admin && ed.waiting.length) h += `<h3>${esc(SP("linkWaitT", "Joined by link, not confirmed"))}</h3><ul class="spu-list" data-spu-linkwait>${ed.waiting.map(w => `<li>${esc(w.name)} <span class="muted">${esc(roleName(w.role))}</span> <span class="mono" data-spu-pfp>${esc(SP("fp", "Fingerprint: {fp}", { fp: fpText(w.kid) }))}</span> ${btn("spu-letin", SP("approve", "Let in"), `data-v="${esc(w.kid)}"`)}</li>`).join("")}</ul><p class="muted">${esc(SP("linkWaitHint", "This device did not make their invite for the current key, so it does not let them in by itself. Compare the fingerprint with the one on their device before letting them in."))}</p>`;
+    if (admin && ed.auto.length) h += `<h3>${esc(SP("autoT", "Let in by this device through a link"))}</h3><ul class="spu-list" data-spu-auto>${ed.auto.map(a => `<li>${esc(a.name)} <span class="muted">${esc(roleName(a.role))}</span> <span class="mono">${esc(SP("fp", "Fingerprint: {fp}", { fp: fpText(a.kid) }))}</span></li>`).join("")}</ul>`;
+    return h;
+  }
   function spaceHTML(wsId) {
     const s = X.get(wsId); if (!s) return homeHTML();
     const me = s.memberId; const role = s.status === "active" ? s.role : null; const admin = X.rank(role) >= X.RANK.admin;
@@ -69,7 +87,8 @@
     if (s.e2e) { h += e2eNote(s.host); if (s.fp) h += `<p class="muted" data-spu-fp>${esc(SP("myFp", "Your device's fingerprint: {fp}", { fp: fpText(s.fp) }))}</p>`; if (s.e2eWaiting && s.status === "active") h += `<p class="spu-msg" role="status">${esc(SP("e2eWait", "Waiting for an admin's device to give this device the space key."))}</p>`; }
     if (s.status === "removed") h += `<p class="spu-msg" role="status">${esc(SP("removedNote", "You are no longer a member. What was synced stays on this device, read-only."))}</p><div class="row-btns">${btn("spu-forget", SP("forget", "Remove from this device"), `data-v="${esc(wsId)}"`)}</div>`;
     if (s.status === "unavailable") h += `<p class="spu-msg" role="status">${esc(SP("noSpaces", "This server does not offer shared spaces (any more)."))}</p>`;
-    if (role) {
+    if (role && s.e2e) h += e2eMembersHTML(wsId, s, admin);
+    else if (role) {
       const members = (s.members || []);
       h += `<h3>${esc(SP("members", "Members"))}</h3><table class="spu-table"><tbody>${members.map(m => {
         const self = m.id === me; const can = !self && canManage(role, m.role);
@@ -77,6 +96,9 @@
         const rm = can ? btn("spu-remove", V.confirm === "rm:" + m.id ? SP("sure", "Click again to confirm") : SP("remove", "Remove"), `data-v="${esc(m.id)}"`) : "";
         return `<tr data-mid="${esc(m.id)}"><td>${esc(m.name)}${self ? ` <span class="muted">(${esc(SP("you", "You"))})</span>` : ""}</td><td>${sel}</td><td>${rm}</td></tr>`;
       }).join("")}</tbody></table>`;
+    }
+    if (role) {
+      const members = (s.members || []);
       if (admin && (s.pending || []).length) h += `<h3>${esc(SP("pendingT", "Waiting to join"))}</h3><ul class="spu-list">${s.pending.map(p => `<li data-pid="${esc(p.id)}">${esc(p.name)} <span class="muted">${esc(roleName(p.role))}</span>${s.e2e && typeof p.kid === "string" ? ` <span class="mono" data-spu-pfp>${esc(SP("fp", "Fingerprint: {fp}", { fp: fpText(p.kid) }))}</span>` : ""} ${btn("spu-approve", SP("approve", "Let in"), `data-v="${esc(p.id)}"`)} ${btn("spu-remove", SP("decline", "Decline"), `data-v="${esc(p.id)}"`)}</li>`).join("")}</ul>${s.e2e ? `<p class="muted">${esc(SP("fpHint", "Compare the fingerprint with the one on their device before letting them in."))}</p>` : ""}`;
       if (admin) {
         h += `<h3>${esc(SP("inviteT", "Invite"))}</h3><form data-form="spu-invite" class="spu-inv">
@@ -90,8 +112,10 @@
         if (V.audit && V.audit.ws === wsId) h += `<ol class="spu-audit">${V.audit.list.slice(-50).reverse().map(a => `<li><span class="mono">${esc(String(a.t || "").replace("T", " ").slice(0, 16))}</span> ${esc(a.event)}${a.member ? " · " + esc(who(a.member)) : ""}${a.role ? " · " + esc(roleName(a.role)) : ""}${a.by ? " · " + esc(SP("by", "by {name}", { name: who(a.by) })) : ""}</li>`).join("")}</ol>`;
       }
       if (role === "owner") {
-        const others = members.filter(m => m.id !== me);
-        if (others.length) h += `<h3>${esc(SP("transferT", "Transfer ownership"))}</h3><form data-form="spu-transfer" class="hstack"><select class="ctl" name="to" aria-label="${esc(SP("newOwner", "New owner"))}">${others.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select><button class="btn">${esc(V.confirm === "transfer" ? SP("sure", "Click again to confirm") : SP("transfer", "Transfer"))}</button></form><p class="muted">${esc(SP("transferNote", "You become an admin."))}</p>`;
+        // R13-09: in an e2e space the new owner is a roster key (its fingerprint shown), never a server member id
+        const ed = s.e2e && V.e2e && V.e2e.ws === wsId ? V.e2e.data : null;
+        const others = s.e2e ? (ed ? ed.members.filter(m => !m.self).map(m => ({ id: m.kid, name: m.name + " · " + fpText(m.kid).slice(0, 11) })) : []) : members.filter(m => m.id !== me);
+        if (others.length) h += `<h3>${esc(SP("transferT", "Transfer ownership"))}</h3><form data-form="spu-transfer" class="hstack"><select class="ctl" name="to" aria-label="${esc(SP("newOwner", "New owner"))}">${others.map(m => `<option value="${esc(m.id)}" ${s.e2e && V.confirmTo === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select><button class="btn">${esc(V.confirm === "transfer" ? (s.e2e && V.confirmTo ? SP("sureTrFp", "Click again to make the key {fp} the owner", { fp: fpText(V.confirmTo) }) : SP("sure", "Click again to confirm")) : SP("transfer", "Transfer"))}</button></form><p class="muted">${esc(SP("transferNote", "You become an admin."))}</p>`;
       } else h += `<div class="row-btns">${btn("spu-leave", V.confirm === "leave" ? SP("sure", "Click again to confirm") : SP("leave", "Leave the space"), `data-v="${esc(wsId)}"`)}</div>`;
     }
     h += V.msg ? `<p class="spu-msg" role="status">${esc(V.msg)}</p>` : "";
@@ -102,15 +126,17 @@
   async function open(wsId) {
     V.ws = wsId && X.get(wsId) ? wsId : null; V.msg = ""; V.confirm = null; V.audit = null; V.invite = null;
     redraw();
-    if (V.ws) { try { await X.refresh(V.ws); } catch (e) { V.msg = errText(e); } if (V.ws === wsId) redraw(); }
+    if (V.ws) { try { await X.refresh(V.ws); await loadRoster(V.ws); } catch (e) { V.msg = errText(e); } if (V.ws === wsId) redraw(); }
   }
+  /** An e2e space's members from its verified roster (R13-09). */
+  async function loadRoster(wsId) { const s = X.get(wsId); if (!s || !s.e2e || s.status !== "active") return; V.e2e = { ws: wsId, data: await X.e2eAct(wsId, "members") }; }
   /** Run a member request, show its outcome, read the space again. */
   async function act(fn, done) {
     if (V.busy) return; V.busy = true; V.msg = "";
     try { const r = await fn(); if (done) V.msg = done.call ? done(r) : done; }
     catch (e) { V.msg = errText(e); }
     finally { V.busy = false; }
-    if (V.ws && X.get(V.ws) && X.get(V.ws).status !== "removed") { try { await X.refresh(V.ws); } catch (e) { /* state noted */ } }
+    if (V.ws && X.get(V.ws) && X.get(V.ws).status !== "removed") { try { await X.refresh(V.ws); await loadRoster(V.ws); } catch (e) { /* state noted */ } }
     redraw();
   }
   const P = sub => X.spacePath(V.ws, sub);
@@ -137,13 +163,14 @@
   ACT["spu-copy"] = () => { const i = document.getElementById("spu-link"); if (!i) return; const done = () => toast(SP("copied", "Copied the link.")); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(done, () => { i.select(); }); else { i.select(); } };
   /* step S8: in an e2e space, letting in, roles, removal, leaving and transfer are signed roster operations */
   const e2e = () => !!(X.get(V.ws) && X.get(V.ws).e2e);
-  const kidOf = mid => { const m = (X.get(V.ws).members || []).find(x => x.id === mid); return m && m.kid; };
+  // R13-09: e2e rows carry the roster kid itself (data-v); nothing maps a server member id to a key
+  ACT["spu-letin"] = (el, e, c) => act(() => { const w = V.e2e && V.e2e.data.waiting.find(x => x.kid === c.v); if (!w) throw new Error("gone"); return X.e2eAct(V.ws, "approve", w); }, SP("approvedOne", "Let in."));
   ACT["spu-approve"] = (el, e, c) => act(() => (e2e() ? X.e2eAct(V.ws, "approve", (X.get(V.ws).pending || []).find(p => p.id === c.v)) : X.api(V.ws, "POST", P("/members/" + encodeURIComponent(c.v)), { approve: true })), SP("approvedOne", "Let in."));
-  ACT["spu-role"] = el => act(() => (e2e() ? X.e2eAct(V.ws, "role", kidOf(el.dataset.v), el.value) : X.api(V.ws, "POST", P("/members/" + encodeURIComponent(el.dataset.v)), { role: el.value })), SP("roleSet", "Role changed."));
+  ACT["spu-role"] = el => act(() => (e2e() ? X.e2eAct(V.ws, "role", el.dataset.v, el.value) : X.api(V.ws, "POST", P("/members/" + encodeURIComponent(el.dataset.v)), { role: el.value })), SP("roleSet", "Role changed."));
   ACT["spu-remove"] = (el, e, c) => {
     const pend = (X.get(V.ws).pending || []).some(p => p.id === c.v);
     if (!pend && V.confirm !== "rm:" + c.v) { V.confirm = "rm:" + c.v; redraw(); return; }
-    V.confirm = null; act(() => (!pend && e2e() ? X.e2eAct(V.ws, "remove", kidOf(c.v)) : X.api(V.ws, "DELETE", P("/members/" + encodeURIComponent(c.v)))), SP("removedOne", "Removed."));
+    V.confirm = null; act(() => (!pend && e2e() ? X.e2eAct(V.ws, "remove", c.v) : X.api(V.ws, "DELETE", P("/members/" + encodeURIComponent(c.v)))), SP("removedOne", "Removed."));
   };
   ACT["spu-leave"] = (el, e, c) => {
     if (V.confirm !== "leave") { V.confirm = "leave"; redraw(); return; }
@@ -151,8 +178,9 @@
     act(async () => { if (s.e2e) await X.e2eAct(c.v, "leave"); else await X.api(c.v, "DELETE", P("/members/" + encodeURIComponent(s.memberId))); X.patchSpace(c.v, { status: "removed", role: null }); }, SP("left", "You left the space. Its items stay on this device, read-only."));
   };
   ACT["form:spu-transfer"] = f => {
-    if (V.confirm !== "transfer") { V.confirm = "transfer"; redraw(); return; }
-    V.confirm = null; act(() => (e2e() ? X.e2eAct(V.ws, "transfer", kidOf(f.to.value)) : X.api(V.ws, "POST", P("/transfer"), { to: f.to.value })), SP("transferred", "Ownership transferred."));
+    // R13-09: the confirm step names the key it acts on (its fingerprint) in an e2e space
+    if (V.confirm !== "transfer" || (e2e() && V.confirmTo !== f.to.value)) { V.confirm = "transfer"; V.confirmTo = f.to.value; redraw(); return; }
+    V.confirm = null; V.confirmTo = null; act(() => (e2e() ? X.e2eAct(V.ws, "transfer", f.to.value) : X.api(V.ws, "POST", P("/transfer"), { to: f.to.value })), SP("transferred", "Ownership transferred."));
   };
   ACT["spu-audit"] = (el, e, c) => act(async () => { const r = await X.api(c.v, "GET", P("/audit")); V.audit = { ws: c.v, list: Array.isArray(r && r.audit) ? r.audit : [], names: r && r.names && typeof r.names === "object" ? r.names : {} }; });
   /** A member id in the audit log → a name: current members, then the names the log came with (removed and pending members,
