@@ -300,6 +300,17 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 - History and burndown start at most 400 periods back, so a 1970 entry date no longer hides the recent periods.
 
 ### Taskwarrior round 3, sliced import, hook limits (red team round 12)
+- R12-01: an import files every record it creates in the workspace open when it started; the open workspace can't change
+  while it applies (`OrgWs.hold`), its progress dialog can't be dismissed (and leaves a progress chip with Cancel if it is
+  closed anyway), and its journal action goes to that workspace. A personal import can't spill into a shared space.
+- R12-02: undoing an import (Cancel, Ctrl+Z, "Undo import") puts back only what still holds the import's values, moves
+  imported tasks changed since to the Trash (never purges them), and leaves records no longer in the import's workspace;
+  the report says what was kept. After the next sync the journal's checked generic undo is used instead.
+- R12-04: a sliced import writes its journal action before the first slice and adds each slice's steps; a page closed
+  mid-import is offered for undo at the next start. Large recovery snapshots are kept in IndexedDB.
+- R12-05: the occurrences-ahead hand-over stays in the carrier's workspace (and, in a space, with the same creator).
+- R12-06: logged timer time is removed from the time log only once the restore that claims it is committed.
+- Filters: long `not` chains no longer recurse per word; `( … )` nests at most 100 deep (a filter error).
 - R12-03: a stored task that an API-token upload (`PUT /v1/data`) or delta push (`POST /v1/delta`), MCP's
   `trellis_put_data`, or a server-side write removes for good (a tombstone, a purge) reaches the before-write hook as a
   `beforeDelete` change and counts toward the 500-change bound. The app's own full-token sync stays exempt.

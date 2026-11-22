@@ -1980,3 +1980,40 @@ test/taskwarrior-r3.test.js (TW3-xx), test/taskwarrior-r3.smoke.js (TW3S-xx), se
   the deadline refuses the write (503); a rejection refuses it (409); answers apply only when every batch passed. One client
   request may change at most 500 tasks while a hook is set (413, with that advice); task-source pulls commit in writes of
   at most 400 task changes, each checked (server/src/integrations.js SOURCE_CHUNK).
+
+## Red team round 12 (js/io-extra.js imports, js/tw-undo.js TWJ, js/org-extra.js OrgWs.hold, js/main.js, js/mindwtr-gaps.js)
+
+Tests: test/r12.smoke.js (R12F-xx, R12S-01), server/test/redteam-r12.test.js (R12H-xx).
+
+- **An import's workspace** is the one open when it starts (`rec.ws`). While it applies (`IOXUI.applyPlan`,
+  `applyPlanAsync`) an interceptor at `Store.PRIO.INTERCEPT + 0.5` (after org-extra's stamp, before spaces' roleGuard) files
+  every record it creates there, whatever `workspaceId` the plan carried; existing records keep theirs. `OrgWs.hold(msg)` →
+  `release()`: while held, `OrgWs.switchTo` (returns false) and deleting a workspace are refused with the message; the
+  sliced import holds it. A dialog holding an element with `data-modal-lock` is not closed by Escape, Ctrl+G or a click
+  outside (the import progress dialog); if it is closed anyway, `#io-chip` shows the progress with Cancel.
+- **Import undo** (Cancel, Ctrl+Z, the toast, "Undo import"): restores only what is still as the import left it
+  (`rec.wrote`: each record's JSON as the import's slices committed it). Added tasks unchanged since are purged; changed
+  ones go to the Trash. An updated task gets back each field that still holds the import's value; a field changed since is
+  left. Records no longer in `rec.ws` are left. `rec.kept = {changed, fields, elsewhere}` feeds the report. The session's
+  own undo expires at the next sync (`SYNC_HOOKS.start`, or a change set with origin `remote` / `sync`): then `undoAny`
+  uses `TWJ.undoEntry(journalId, ws)`, the checked generic steps.
+- **Journal** (js/tw-undo.js): `TWJ.action({label, ops, undo, ws, unfinished})` records into workspace `ws`'s journal and
+  stamps `entry.ws` (generic undo then skips records outside it); an import's update steps carry `fields: {k: [before,
+  after]}`. `append(id, ops, ws)`, `finish(id, {label}, ws)`, `detach(id)` (drop the session closure), `undoEntry(id, ws)`,
+  `forget(id, ws)`, `find(id, ws)`.
+- **Interrupted import**: before the first slice the journal action (`unfinished: true`, written at once) and the meta key
+  `ioImportRunning` = `{tab, ws, journalId, batch, src, at}` (heartbeat every 2 s) are stored; each slice appends its steps.
+  At start-up a marker left by this tab, or one older than 10 s, opens "An import didn't finish" (`io-int-undo`: generic
+  undo of the action, or trash the batch's tasks when the action is gone; `io-int-keep`: keep and close the action).
+- **Recovery snapshots** too large for localStorage (`recoverySnapshots.lsMax`, default 5 M characters) are stored in
+  IndexedDB `trellis-recovery` / `snaps` key `list` (flag `trellis-recovery-idb` in localStorage) and read back at start-up
+  (`recoverySnapshots.ready`).
+- **Occurrences-ahead hand-over** moves a trashed carrier's rule only to an occurrence in the carrier's workspace, and in a
+  space only to one the same member created (`createdBy`).
+- **Timer log on restore**: the entries a restore claims are removed from `settings.twTimeLog` only once the restore is
+  committed (a change listener); a refused restore keeps them.
+- **Filters**: a run of `not` / `!` folds to one negation or none (no recursion per word); `( … )` nests at most 100 deep
+  ("The filter nests groups more than 100 levels deep.").
+- **Server before-write hook**: tasks a write removes (tombstones in API-token uploads and delta pushes, purges) are
+  `beforeDelete` changes and count toward the bound of 500 per HTTP request (an MCP JSON-RPC batch shares one budget:
+  `service.withHookBudget`); a 2xx answer that is not a JSON object, or a present but falsy `reject`, refuses the write.

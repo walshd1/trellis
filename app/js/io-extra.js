@@ -869,23 +869,91 @@ if (typeof module !== "undefined") module.exports = IOX;
      added at the end, whose undo is undoImport. applyPlan runs every step at once; applyPlanAsync runs slice by slice,
      yielding to the page in between, with progress and cancel (a cancelled import is undone: nothing half-applied stays).
      Every write still goes through Store.put, so the interceptors (roleGuard in a space, before-hooks) see each record. */
+  /* Red team R12-01: the workspace an import goes to is the one open when it starts (rec.ws). Every record it creates is
+     filed there (the interceptor below, between js/org-extra.js's stamp and js/spaces.js's roleGuard, so a space's role
+     still decides), the open workspace can't change while it applies (OrgWs.hold), and its journal action lives in that
+     workspace's journal. R12-02: rec.wrote keeps each record as the import last wrote it (the slices' change sets), so an
+     undo puts back only what is still as the import left it. */
+  const DEFWS = () => "default"; // OrgX.DEFAULT_WS (js/org-extra.js)
+  const openWs = () => { try { return String((window.OrgWs && OrgWs.active && OrgWs.active()) || DEFWS()); } catch (e) { return DEFWS(); } };
+  const wsOfRec = r => { try { return String(window.OrgWs && OrgWs.of ? OrgWs.of(r) : (r && r.workspaceId) || DEFWS()); } catch (e) { return DEFWS(); } };
+  let homing = null, slicing = null; // homing: the running import's workspace; slicing: the record of the slice being applied
+  const NOT_LOCAL = ["remote", "sync", "load", "migrate", "restore", "sandbox"];
+  {
+    Store.intercept((op, origins) => {
+      const r = op.rec; if (!homing || op.kind !== "put" || (op.coll !== "tasks" && op.coll !== "projects") || !r || typeof r !== "object" || r.id == null) return;
+      if (origins.some(o => NOT_LOCAL.includes(o))) return;
+      if (Store.committed && Store.committed(op.coll, r.id) !== undefined) return; // a record that exists keeps its workspace
+      if (homing === DEFWS()) delete r.workspaceId; else r.workspaceId = homing;
+    }, Store.PRIO.INTERCEPT + 0.5);
+    Store.on("change", cs => {
+      const rec = slicing; if (!rec) return;
+      for (const op of cs.ops) if ((op.coll === "tasks" || op.coll === "projects") && op.id != null && op.kind === "put" && op.rec) rec.wrote.set(op.coll + "\u0000" + op.id, JSON.stringify(op.rec));
+    }, Store.PRIO.OBSERVE);
+  }
+  /** One slice of an import: one coalescing batch, journal quiet, its records filed in rec.ws and remembered as written. */
+  function slice(rec, fn) {
+    const prevH = homing, prevS = slicing; homing = rec.ws; slicing = rec;
+    try { return quiet(() => Store.batch(fn, { coalesce: true })); } finally { homing = prevH; slicing = prevS; }
+  }
   function applyPlan(plan, opts = {}) {
     const rec = newRec(opts); const it = applyGen(plan, opts, rec, () => 1);
-    quiet(() => Store.batch(() => { while (!it.next().done); }, { coalesce: true }));
+    slice(rec, () => { while (!it.next().done); });
     journal(rec, opts);
     return rec;
   }
   const BIG = 2000; // tasks: an import this large moves a localStorage library to IndexedDB first
-  const newRec = opts => ({ tasks: [], projects: [], areas: [], sections: [], updated: [], skipped: 0, trashed: 0, elsewhere: 0, src: opts.src || "" });
+  const newRec = opts => ({ tasks: [], projects: [], areas: [], sections: [], updated: [], skipped: 0, trashed: 0, elsewhere: 0, src: opts.src || "", ws: opts.ws != null ? String(opts.ws) : openWs(), wrote: new Map(), jDone: { tasks: 0, projects: 0, updated: 0 } });
   const twj = () => { try { return TWJ && TWJ.quiet ? TWJ : null; } catch (e) { return null; } }; // js/tw-undo.js (loads later)
   const quiet = fn => { const j = twj(); return j ? j.quiet(fn) : fn(); };
-  /** One undo-journal action for the whole import (Ctrl+Z, Undo history); this session its undo is undoImport. */
-  function journal(rec, opts) {
-    const j = twj(); if (!j || opts.journal === false || (!rec.tasks.length && !rec.updated.length && !rec.projects.length)) return;
-    const ops = rec.projects.map(id => ({ coll: "projects", id, kind: "add", title: (S.projects[id] || {}).name || "" })).concat(rec.tasks.map(id => ({ coll: "tasks", id, kind: "add", title: (S.tasks[id] || {}).title || "" })),
-      rec.updated.map(o => ({ coll: "tasks", id: o.id, kind: "mod", fields: {}, title: o.title || "" }))); // (an update is put back by this session's undo only)
-    rec.journalId = j.action({ label: IT("jLabel", "Imported {count, plural, one {# task} other {# tasks}} from {src}", { count: rec.tasks.length + rec.updated.length, src: rec.src || "" }), ops, undo: () => undoAny(rec) });
+  const IGN = new Set(["updatedAt", "modifiedBy", "activity", "_clk", "firedKeys", "calEvents"]); // bookkeeping, not an edit
+  const J = v => (v === undefined ? "null" : JSON.stringify(v));
+  const wroteOf = (rec, coll, id) => { const j = rec.wrote.get(coll + "\u0000" + id); if (j === undefined) return null; try { return JSON.parse(j); } catch (e) { return null; } };
+  /** The record as the import wrote it, compared with now: true when nothing but bookkeeping changed since. */
+  const sameAsWritten = (a, b) => { if (!a || !b) return false; const ks = new Set(Object.keys(a).concat(Object.keys(b))); for (const k of ks) if (!IGN.has(k) && J(a[k]) !== J(b[k])) return false; return true; };
+  /** Journal steps for what the import did since the last call (a slice): adds, and each update's fields before → after. */
+  function journalOps(rec) {
+    const d = rec.jDone; const out = [];
+    rec.projects.slice(d.projects).forEach(id => out.push({ coll: "projects", id, kind: "add", title: (Store.get("projects", id) || {}).name || "" }));
+    rec.tasks.slice(d.tasks).forEach(id => out.push({ coll: "tasks", id, kind: "add", title: (Store.get("tasks", id) || {}).title || "" }));
+    rec.updated.slice(d.updated).forEach(old => {
+      const now = wroteOf(rec, "tasks", old.id) || Store.get("tasks", old.id) || {}; const fields = {};
+      new Set(Object.keys(old).concat(Object.keys(now))).forEach(k => { if (!IGN.has(k) && J(old[k]) !== J(now[k])) fields[k] = [old[k] === undefined ? null : JSON.parse(J(old[k])), now[k] === undefined ? null : JSON.parse(J(now[k]))]; });
+      out.push({ coll: "tasks", id: old.id, kind: "mod", fields, title: now.title || old.title || "" });
+    });
+    rec.jDone = { tasks: rec.tasks.length, projects: rec.projects.length, updated: rec.updated.length };
+    return out;
   }
+  const jLabel = rec => IT("jLabel", "Imported {count, plural, one {# task} other {# tasks}} from {src}", { count: rec.tasks.length + rec.updated.length, src: rec.src || "" });
+  /** One undo-journal action for the whole import (Ctrl+Z, Undo history), in the import's workspace's journal; this
+      session (until the next sync: expire) its undo is undoImport, after that the checked generic steps. */
+  function journal(rec, opts) {
+    const j = twj(); if (!j || opts.journal === false) return;
+    if (rec.journalId) {
+      if (!rec.tasks.length && !rec.updated.length && !rec.projects.length) { j.forget(rec.journalId, rec.ws); rec.journalId = null; return; } // nothing was written
+      j.append(rec.journalId, journalOps(rec), rec.ws); j.finish(rec.journalId, { label: jLabel(rec) }, rec.ws); expire(rec); return;
+    }
+    if (!rec.tasks.length && !rec.updated.length && !rec.projects.length) return;
+    rec.journalId = j.action({ label: jLabel(rec), ops: journalOps(rec), undo: () => undoAny(rec), ws: rec.ws });
+    expire(rec);
+  }
+  /* The session's own undo (undoImport) expires at the next sync (one starting here, or records arriving from elsewhere):
+     after that Ctrl+Z, the toast and "Undo import" use the journal's checked generic steps (added tasks to the Trash,
+     a field changed since left as it is). */
+  const expiring = new Set();
+  function expire(rec) { if (!rec.journalId) return; expiring.add(rec); }
+  const expireAll = () => { if (!expiring.size) return; const j = twj(); expiring.forEach(rec => { rec.expired = true; if (j) j.detach(rec.journalId); }); expiring.clear(); };
+  Store.on("change", cs => { if (expiring.size && (cs.origins || [cs.origin]).some(o => o === "remote" || o === "sync")) expireAll(); }, Store.PRIO.OBSERVE);
+  SYNC_HOOKS.start.push(() => expireAll()); // js/sync.js (loads first)
+  W.expireImports = expireAll; // (tests)
+  /* R12-04: an import that runs over several slices writes its journal action (empty) and a marker before the first
+     slice, and adds each slice's steps as it goes; a page closed mid-import leaves both, and the next start offers to
+     undo what was applied (checked generic steps) or keep it. */
+  const RUN_KEY = "ioImportRunning";
+  const meta = () => (TrellisStorage.meta || null);
+  const TAB = (() => { try { let t = sessionStorage.getItem("trellis-io-tab"); if (!t) { t = Math.random().toString(36).slice(2, 10); sessionStorage.setItem("trellis-io-tab", t); } return t; } catch (e) { return ""; } })(); // survives a reload of this tab
+  function markRunning(rec, opts) { rec.beat = Date.now(); const m = meta(); if (m) try { m.set(RUN_KEY, { tab: TAB, ws: rec.ws, journalId: rec.journalId || null, batch: opts.batch || null, src: rec.src || "", at: Date.now() }); } catch (e) { /* no storage */ } }
+  function clearRunning() { const m = meta(); if (m) try { m.set(RUN_KEY, null); } catch (e) { /* no storage */ } }
   /** Yield to the page: a macrotask that fake timers and background-tab timer throttling don't hold back. */
   const yieldNow = () => new Promise(r => { const ch = new MessageChannel(); ch.port1.onmessage = () => { ch.port1.close(); r(); }; ch.port2.postMessage(0); });
   /**
@@ -903,12 +971,18 @@ if (typeof module !== "undefined") module.exports = IOX;
     if (plan.tasks.length >= BIG && st && st.where && st.where() === "localStorage" && st._moveToIdb) { try { await st._moveToIdb(); } catch (e) { /* stays in the blob */ } }
     const total = plan.tasks.length * 2 + 1;
     const it = applyGen(plan, opts, rec, () => --left, n => { done += n; });
-    W.applying = { rec, done: 0, total }; const release = holdRender(); // (redrawing the growing library between slices doubled the time)
+    W.applying = { rec, done: 0, total, ws: rec.ws }; const release = holdRender(); // (redrawing the growing library between slices doubled the time)
+    const unhold = window.OrgWs && OrgWs.hold ? OrgWs.hold(IT("busyWs", "An import is still running. Wait until it finishes, or cancel it, before switching workspace.")) : () => {};
+    const j = opts.journal === false ? null : twj();
+    if (j) rec.journalId = j.action({ label: IT("rTitleRun", "Importing from {src}", { src: rec.src || "" }), ops: [], undo: () => undoAny(rec), ws: rec.ws, unfinished: true }); // R12-04: before the first slice
+    markRunning(rec, opts);
     try {
       for (;;) {
         if (o.signal && o.signal.aborted) { await undoImportAsync(rec, o.budgetMs); rec.cancelled = true; return rec; }
         const t0 = performance.now(); let fin = false; left = size;
-        quiet(() => Store.batch(() => { fin = !!it.next().done; }, { coalesce: true }));
+        slice(rec, () => { fin = !!it.next().done; });
+        if (j && rec.journalId) j.append(rec.journalId, journalOps(rec), rec.ws);
+        if (Date.now() - (rec.beat || 0) > 2000) markRunning(rec, opts); // (a heartbeat: another tab starting meanwhile leaves it alone)
         const dt = performance.now() - t0; W.slices.push([Math.round(t0), Math.round(dt)]); // the next slice is sized from this one's time
         size = Math.max(5, Math.min(2000, Math.round(size * Math.min(2, Math.max(0.25, budget / Math.max(1, dt))))));
         W.applying.done = Math.min(done, total);
@@ -917,7 +991,7 @@ if (typeof module !== "undefined") module.exports = IOX;
         await yieldNow();
       }
     } catch (e) { try { await undoImportAsync(rec, o.budgetMs); } catch (x) { /* report the first error */ } throw e; } // a failed import is rolled back too
-    finally { W.applying = null; release(); }
+    finally { W.applying = null; release(); unhold(); clearRunning(); }
     journal(rec, opts);
     return rec;
   }
@@ -1012,16 +1086,24 @@ if (typeof module !== "undefined") module.exports = IOX;
     }
     return rec;
   }
-  /** Undo an import: purge the tasks it added, put back the tasks it updated, drop its new sections, filters and projects.
-   * One coalescing batch, journal quiet; the import's own journal action is dropped. */
+  /** Undo an import (red team R12-02): only what is still as the import left it. A task it added and nobody changed since
+   * is removed; one changed since (here, or synced in from elsewhere) goes to the Trash instead (never purged). A task it
+   * updated gets back the fields that still hold the import's value; a field changed since is left. A record no longer
+   * in the import's workspace is left alone. Its new sections, filters and unused, unchanged projects go. One coalescing
+   * batch, journal quiet; the import's own journal action is dropped. rec.kept counts what was left, for the report. */
   function undoImport(rec) {
     if (!rec) return;
     const it = undoGen(rec, () => 1);
     quiet(() => Store.batch(() => { while (!it.next().done); }, { coalesce: true }));
     scheduleRender();
   }
-  /** A large import is undone slice by slice (the page stays usable); the promise settles when it is done. */
-  const undoAny = rec => (rec && rec.tasks.length + rec.updated.length >= BIG / 4 ? (W.undoing = undoImportAsync(rec).finally(() => { W.undoing = null; })) : Promise.resolve(undoImport(rec)));
+  /** A large import is undone slice by slice (the page stays usable); the promise settles when it is done. After the next
+   * sync (rec.expired) the journal's checked generic steps undo it instead. */
+  const undoAny = rec => {
+    if (!rec) return Promise.resolve();
+    if (rec.expired) { const j = twj(); const sk = j && rec.journalId ? j.undoEntry(rec.journalId, rec.ws) : null; rec.kept = { changed: 0, fields: sk ? sk.filter(x => x.field !== "workspace").length : 0, elsewhere: sk ? sk.filter(x => x.field === "workspace").length : 0, generic: true, missing: sk === null }; return Promise.resolve(); }
+    return rec.tasks.length + rec.updated.length >= BIG / 4 ? (W.undoing = undoImportAsync(rec).finally(() => { W.undoing = null; })) : Promise.resolve(undoImport(rec));
+  };
   /** The same, slice by slice (a cancelled or large import). */
   async function undoImportAsync(rec, budgetMs) {
     if (!rec) return; let left = 0, size = 100; const budget = budgetMs || 40;
@@ -1036,14 +1118,61 @@ if (typeof module !== "undefined") module.exports = IOX;
     scheduleRender();
   }
   function* undoGen(rec, more) {
-    const j = twj(); if (rec.journalId && j) j.forget(rec.journalId);
-    for (const id of rec.tasks) { if (S.tasks[id]) purgeTask(id); if (more() <= 0) yield; }
-    for (const old of rec.updated) { Store.place("tasks", old); saveTask(old); if (more() <= 0) yield; }
-    const live = Object.values(S.tasks).filter(t => !t.deletedAt); const usedS = new Set(live.map(t => t.sectionId)), usedP = new Set(live.map(t => t.projectId));
-    rec.sections.forEach(({ pid, sid }) => { const p = S.projects[pid]; if (p && !usedS.has(sid)) { p.sections = (p.sections || []).filter(s => s.id !== sid); saveProject(p); } });
+    const j = twj(); if (rec.journalId && j) j.forget(rec.journalId, rec.ws);
+    expiring.delete(rec); clearRunning();
+    const kept = rec.kept = { changed: 0, fields: 0, elsewhere: 0 };
+    const mine = r => !!r && wsOfRec(r) === rec.ws;
+    // 1. which added tasks are as the import left them (decided before anything is written: removing one task rewrites
+    //    the relations of the others)
+    const unchanged = new Set();
+    for (const id of rec.tasks) { const cur = Store.get("tasks", id); if (cur && sameAsWritten(wroteOf(rec, "tasks", id), cur)) unchanged.add(id); if (more() <= 0) yield; }
+    // 2. updated tasks: the fields that still hold what the import wrote get their old value back
+    for (const old of rec.updated) {
+      const cur = Store.get("tasks", old.id); const wrote = wroteOf(rec, "tasks", old.id);
+      if (!cur) { if (more() <= 0) yield; continue; }
+      if (!mine(cur)) { kept.elsewhere++; if (more() <= 0) yield; continue; }
+      const c = JSON.parse(JSON.stringify(cur)); let ch = false, left = 0;
+      new Set(Object.keys(old).concat(Object.keys(wrote || {}))).forEach(k => {
+        if (IGN.has(k) || !wrote) return; const before = old[k], after = wrote[k];
+        if (J(before) === J(after)) return; // the import didn't change it
+        if (J(c[k]) !== J(after)) { left++; return; } // changed since: left as it is
+        if (before === undefined) delete c[k]; else c[k] = JSON.parse(J(before));
+        ch = true;
+      });
+      if (!wrote) left++;
+      if (left) kept.fields += left;
+      if (ch) saveTask(c);
+      if (more() <= 0) yield;
+    }
+    // 3. added tasks: unchanged ones go, changed ones go to the Trash (another device's or member's edit stays recoverable)
+    for (const id of rec.tasks) {
+      const cur = Store.get("tasks", id);
+      if (cur && !mine(cur)) kept.elsewhere++;
+      else if (cur && unchanged.has(id)) purgeTask(id);
+      else if (cur) { kept.changed++; if (!cur.deletedAt) { const c = JSON.parse(JSON.stringify(cur)); c.deletedAt = Date.now(); c.focused = false; saveTask(c); } }
+      if (more() <= 0) yield;
+    }
+    const live = Store.records("tasks").filter(t => !t.deletedAt); const usedS = new Set(live.map(t => t.sectionId)), usedP = new Set(live.map(t => t.projectId));
+    rec.sections.forEach(({ pid, sid }) => { const p = Store.get("projects", pid); if (p && mine(p) && !usedS.has(sid)) { const c = JSON.parse(JSON.stringify(p)); c.sections = (c.sections || []).filter(s => s.id !== sid); saveProject(c); } });
     if ((rec.filters || []).length) { S.settings.filters = (S.settings.filters || []).filter(f => !rec.filters.includes(f.id)); saveSettings(); }
-    rec.projects.slice().reverse().forEach(id => { const p = S.projects[id]; if (p && !usedP.has(id)) { delete S.projects[id]; persistProject(p, true); } });
+    rec.projects.slice().reverse().forEach(id => {
+      const p = Store.get("projects", id); if (!p) return;
+      if (!mine(p) || usedP.has(id)) { kept.elsewhere += mine(p) ? 0 : 1; return; }
+      const w = wroteOf(rec, "projects", id);
+      if (w && !sameAsWritten(w, p)) { kept.changed++; return; } // renamed or edited since: kept
+      if (S.projects[id] === p) delete S.projects[id]; persistProject(p, true);
+    });
   }
+  /** The undo report: "Import undone" and what was kept. */
+  function undoneMsg(rec) {
+    const k = (rec && rec.kept) || {}; const parts = [];
+    if (k.missing) return IT("undoGone", "This import is no longer in the undo history, so it can't be undone.");
+    if (k.changed) parts.push(IT("keptChanged", "{n} changed since, moved to the Trash or kept", { n: k.changed }));
+    if (k.fields) parts.push(IT("keptFields", "{n} fields changed since, left as they are", { n: k.fields }));
+    if (k.elsewhere) parts.push(IT("keptElsewhere", "{n} now in another workspace, left there", { n: k.elsewhere }));
+    return IT("undone", "Import undone") + (parts.length ? " · " + parts.join(" · ") : "");
+  }
+  W.undoneMsg = undoneMsg;
   W.applyPlan = applyPlan; W.applyPlanAsync = applyPlanAsync; W.undoImport = undoImport; W.undoImportAsync = undoImportAsync; W.parseKind = parseKind;
   W.preview = () => preview(); // js/wave5-big.js: sign-in importers (Trello, Microsoft To Do) reuse the preview
 
@@ -1099,35 +1228,84 @@ if (typeof module !== "undefined") module.exports = IOX;
     if (typeof recoverySnapshot === "function") recoverySnapshot("Before import");
     const src = pd.plan.src || SRC[pd.kind]; const signal = { aborted: false }; W.abort = signal;
     const total = pd.plan.tasks.length;
-    openModal(`<h2>${esc(IT("rTitleRun", "Importing from {src}", { src }))}</h2><p class="sub" id="io-prog-t" role="status" aria-live="polite">${esc(IT("progress", "{done} of {total} tasks", { done: 0, total }))}</p><progress id="io-prog" class="io-prog" max="1000" value="0" aria-labelledby="io-prog-t"></progress>
+    // R12-01: the progress dialog can't be dismissed (data-modal-lock: Escape, Ctrl+G, a click outside); if something
+    // else closes it, a progress chip with Cancel stays on screen until the import ends
+    openModal(`<h2 data-modal-lock="io">${esc(IT("rTitleRun", "Importing from {src}", { src }))}</h2><p class="sub" id="io-prog-t" role="status" aria-live="polite">${esc(IT("progress", "{done} of {total} tasks", { done: 0, total }))}</p><progress id="io-prog" class="io-prog" max="1000" value="0" aria-labelledby="io-prog-t"></progress>
       <div class="row-btns"><button type="button" class="btn" data-act="io-cancel">${esc(IT("cancel", "Cancel"))}</button></div>`);
     const onProgress = ({ done, total: units }) => {
-      const bar = document.getElementById("io-prog"), txt = document.getElementById("io-prog-t"); if (!bar || !txt || signal.aborted) return;
-      bar.value = Math.round((done / units) * 1000); txt.textContent = IT("progress", "{done} of {total} tasks", { done: Math.min(total, Math.round((done / units) * total)), total });
+      const n = Math.min(total, Math.round((done / units) * total));
+      const bar = document.getElementById("io-prog"), txt = document.getElementById("io-prog-t");
+      if (!bar || !txt) { chip(signal.aborted ? IT("cancelling", "Cancelling: removing what was imported…") : IT("chip", "Importing from {src}: {done} of {total} tasks", { src, done: n, total }), signal.aborted); return; }
+      if (signal.aborted) return;
+      bar.value = Math.round((done / units) * 1000); txt.textContent = IT("progress", "{done} of {total} tasks", { done: n, total });
     };
     const fail = e => { console.error(e); openModal(`<h2>${esc(IT("cantTitle", "Can't import from {src}", { src }))}</h2><p class="io-err" role="alert">${esc(String((e && e.message) || e).slice(0, 200))}</p><p class="sub">${esc(IT("nothing", "Nothing was imported."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); };
     const run = applyPlanAsync(pd.plan, { update: pd.update, src, batch: newId(), zip: ((pd.files || []).find(f => f.zipSrc) || {}).zipSrc || null }, { onProgress, signal }).then(rec => {
       if (rec.cancelled) { openModal(`<h2>${esc(IT("cancelledT", "Import cancelled"))}</h2><p class="sub">${esc(IT("nothing", "Nothing was imported."))}</p><div class="row-btns"><button type="button" class="btn primary" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); refresh(); scheduleRender(); return rec; }
       W.last = rec; finished(rec, src); return rec;
-    }, e => { fail(e); return null; }).finally(() => { if (W.abort === signal) W.abort = null; });
+    }, e => { fail(e); return null; }).finally(() => { if (W.abort === signal) W.abort = null; chip(null); });
     W.lastRun = run; return run;
   };
+  /** The progress chip (an import whose dialog was closed): text, or null to remove it. */
+  function chip(text, busy) {
+    let el = document.getElementById("io-chip");
+    if (text == null) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.id = "io-chip"; el.className = "io-chip"; el.setAttribute("role", "status"); el.innerHTML = `<span class="io-chip-t"></span><button type="button" class="btn sm" data-act="io-cancel">${esc(IT("cancel", "Cancel"))}</button>`; document.body.appendChild(el); }
+    el.querySelector(".io-chip-t").textContent = text; /** @type {HTMLButtonElement} */ (el.querySelector("button")).disabled = !!busy;
+  }
   ACT["io-cancel"] = () => {
     if (!W.abort) return; W.abort.aborted = true;
     const txt = document.getElementById("io-prog-t"); if (txt) txt.textContent = IT("cancelling", "Cancelling: removing what was imported…");
-    const b = document.querySelector('[data-act="io-cancel"]'); if (b) /** @type {HTMLButtonElement} */ (b).disabled = true;
+    document.querySelectorAll('[data-act="io-cancel"]').forEach(b => { /** @type {HTMLButtonElement} */ (b).disabled = true; });
+    if (document.getElementById("io-chip")) chip(IT("cancelling", "Cancelling: removing what was imported…"), true);
   };
   function finished(rec, src) {
     const parts = [IT("rNew", "{count, plural, one {# task} other {# tasks}} added", { count: rec.tasks.length })];
     if (rec.updated.length) parts.push(IT("rUpd", "{n} updated", { n: rec.updated.length })); if (rec.skipped) parts.push(IT("rSkip", "{n} already there", { n: rec.skipped }));
     if (rec.projects.length) parts.push(IT("rProj", "{count, plural, one {# project} other {# projects}} created", { count: rec.projects.length }));
     const msg = IT("rTitle", "Imported from {src}", { src }) + ": " + parts.join(", ");
-    toast(msg, () => { undoAny(rec).then(refresh); if (W.last === rec) W.last = null; });
+    toast(msg, () => { undoAny(rec).then(() => { toast(undoneMsg(rec)); refresh(); }); if (W.last === rec) W.last = null; });
     openModal(`<h2>${esc(IT("rTitle", "Imported from {src}", { src }))}</h2><p class="sub">${esc(parts.join(", "))}.</p><p class="sub">${esc(IT("rCheck", "Compare a project and a few tasks with the source. If the mapping looks wrong, undo the import, adjust the file and try again."))}</p>
       <div class="row-btns"><button type="button" class="btn" data-act="io-undo">${ic("history")}${esc(IT("undo", "Undo import"))}</button><button type="button" class="btn primary" data-act="close-modal">${esc(IT("done", "Done"))}</button></div>`);
     refresh(); scheduleRender();
   }
-  ACT["io-undo"] = () => { const rec = W.last; if (!rec) return; W.last = null; closeModal(); return undoAny(rec).then(() => { toast(IT("undone", "Import undone")); refresh(); }); };
+  ACT["io-undo"] = () => { const rec = W.last; if (!rec) return; W.last = null; closeModal(); return undoAny(rec).then(() => { toast(undoneMsg(rec)); refresh(); }); };
+  /* R12-04: an import the page closed in the middle of. Its journal action and marker were written before the first
+     slice; at the next start the person chooses: undo what was applied (the journal's checked generic steps: added tasks
+     to the Trash, a field changed since left) or keep it. With no journal action left, the tasks it added are found by
+     their import batch. */
+  function interrupted() {
+    const m = meta(); let r = null; try { r = m ? m.get(RUN_KEY, null) : null; } catch (e) { r = null; }
+    if (!r || typeof r !== "object") return null;
+    if (W.applying || (r.tab !== TAB && typeof r.at === "number" && Date.now() - r.at < 10000)) return null; // running here, or (a fresh heartbeat) in another tab
+    const j = twj(); const e = j && r.journalId ? j.find(r.journalId, r.ws) : null;
+    const batchIds = r.batch ? Store.records("tasks").filter(t => t.importBatch === r.batch && !t.deletedAt && wsOfRec(t) === String(r.ws)).map(t => t.id) : [];
+    return Object.assign({}, r, { entry: e, n: e ? e.ops.filter(o => o.coll === "tasks").length : batchIds.length, batchIds });
+  }
+  function offerInterrupted() {
+    const r = W.interrupted = interrupted(); if (!r) return;
+    const where = window.OrgWs && OrgWs.name ? OrgWs.name(r.ws) : r.ws;
+    const html = `<h2>${esc(IT("intTitle", "An import didn't finish"))}</h2><p class="sub">${esc(IT("intSub", "The page closed while importing from {src} into {ws}. {count, plural, one {# task was} other {# tasks were}} already imported.", { src: r.src || "", ws: where, count: r.n }))}</p>
+      <p class="sub">${esc(IT("intHow", "Undo it to move what was added to the Trash and put back the fields it changed (a field changed since is left as it is), or keep what was imported."))}</p>
+      <div class="row-btns"><button type="button" class="btn" data-act="io-int-keep">${esc(IT("intKeep", "Keep it"))}</button><button type="button" class="btn primary" data-act="io-int-undo">${ic("history")}${esc(IT("intUndo", "Undo the import"))}</button></div>`;
+    if (document.getElementById("modalWrap") && document.getElementById("modalWrap").hidden) openModal(html); else toast(IT("intToast", "An import didn't finish: {count, plural, one {# task was} other {# tasks were}} already imported.", { count: r.n }), () => ACT["io-int-undo"]());
+  }
+  ACT["io-int-undo"] = () => {
+    const r = W.interrupted || interrupted(); W.interrupted = null; if (!r) return closeModal();
+    const j = twj(); let sk = null;
+    if (r.entry && j) sk = j.undoEntry(r.journalId, r.ws);
+    else if (r.batchIds.length) Store.batch(() => r.batchIds.forEach(id => { const t = Store.get("tasks", id); if (t && !t.deletedAt) { const c = JSON.parse(JSON.stringify(t)); c.deletedAt = Date.now(); saveTask(c); } }));
+    clearRunning(); closeModal(); scheduleRender(); refresh();
+    const left = (sk || []).length;
+    toast(IT("undone", "Import undone") + (left ? " · " + IT("keptFields", "{n} fields changed since, left as they are", { n: left }) : ""));
+  };
+  ACT["io-int-keep"] = () => {
+    const r = W.interrupted || interrupted(); W.interrupted = null; const j = twj();
+    if (r && r.entry && j) j.finish(r.journalId, { label: IT("jLabelCut", "Imported {count, plural, one {# task} other {# tasks}} from {src} (interrupted)", { count: r.n, src: r.src || "" }) }, r.ws);
+    clearRunning(); closeModal(); refresh();
+  };
+  W.interruptedNow = interrupted; W.offerInterrupted = offerInterrupted; // (tests)
+  whenReady(() => setTimeout(() => { try { offerInterrupted(); } catch (e) { console.error(e); } }, 300));
 
   /* Planka server (desktop / mobile apps, or any build that may reach the server): API key or username + password, not stored. */
   ACT["form:io-planka"] = async f => {
@@ -1325,6 +1503,7 @@ if (typeof module !== "undefined") module.exports = IOX;
   .io-field .sub{font-size:11px;color:var(--muted)}
   .io-field .seg{flex-wrap:wrap}
   .io-kpis{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.io-prog{display:block;width:100%;height:10px;margin:10px 0 4px;accent-color:var(--accent)}
+  .io-chip{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 32px);padding:8px 12px;border-radius:999px;background:var(--panel,var(--bg));color:var(--fg,inherit);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.18);font-size:13px}
   .io-h{font-size:14px;margin:12px 0 4px}
   .io-scroll{overflow-x:auto;max-width:100%}
   .io-table{border-collapse:collapse;width:100%;font-size:13px}

@@ -4,7 +4,10 @@
 const mw = $("#modalWrap");
 function openModal(html) { mw.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`; mw.hidden = false; const f = mw.querySelector("input:not([type=hidden]),textarea,select,button.choice"); if (f) f.focus(); }
 function closeModal() { mw.hidden = true; mw.innerHTML = ""; if (typeof onModalClose === "function") onModalClose(); }
-mw.addEventListener("click", e => { if (e.target === mw) closeModal(); });
+/* a dialog marked data-modal-lock (an import applying: red team R12-01) is not dismissed by Escape, Ctrl+G or a click
+   outside it; its own buttons close it */
+const modalLocked = () => !mw.hidden && !!mw.querySelector("[data-modal-lock]");
+mw.addEventListener("click", e => { if (e.target === mw && !modalLocked()) closeModal(); });
 
 /* ---------- routing ---------- */
 function go(route) {
@@ -172,7 +175,7 @@ function kbMove(d) { const rows = visibleRows(); if (!rows.length) return; S.kb 
 const kbTask = () => { const r = visibleRows()[S.kb]; return r ? S.tasks[r.dataset.id] : (S.openId ? S.tasks[S.openId] : null); };
 document.addEventListener("keydown", e => {
   const tag = e.target.tagName || "";
-  if (e.key === "Escape") { if (typeof closeSheets === "function" && closeSheets()) return; if (!mw.hidden) closeModal(); else if (S.sel.size) { S.sel.clear(); render(); } else if (S.openId) closeDrawer(); else if (document.body.classList.contains("zen")) document.body.classList.remove("zen"); else if (/INPUT|TEXTAREA/.test(tag)) e.target.blur(); return; }
+  if (e.key === "Escape") { if (typeof closeSheets === "function" && closeSheets()) return; if (!mw.hidden) { if (!modalLocked()) closeModal(); } else if (S.sel.size) { S.sel.clear(); render(); } else if (S.openId) closeDrawer(); else if (document.body.classList.contains("zen")) document.body.classList.remove("zen"); else if (/INPUT|TEXTAREA/.test(tag)) e.target.blur(); return; }
   if (e.ctrlKey && e.altKey && !e.metaKey && e.code === "KeyS") { e.preventDefault(); manualSync(); return; } // Mindwtr: Ctrl+Alt+S runs a manual sync
   if (S.settings.keyPreset === "emacs" && emacsKey(e, tag)) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (typeof openPalette === "function") openPalette(); else $("#search").focus(); return; }
@@ -219,7 +222,7 @@ function emacsKey(e, tag) {
   const typing = /INPUT|TEXTAREA|SELECT/.test(tag) || e.target.isContentEditable;
   const code = e.code || ""; const ctrl = e.ctrlKey && !e.metaKey && !e.altKey; const meta = e.altKey && !e.ctrlKey && !e.metaKey;
   const stop = fn => { e.preventDefault(); e.stopPropagation(); fn(); return true; };
-  if (ctrl && code === "KeyG") return stop(() => { if (typeof closeSheets === "function" && closeSheets()) return; if (!mw.hidden) closeModal(); else if (S.openId) closeDrawer(); else if (S.sel.size) { S.sel.clear(); render(); } else if (typeof e.target.blur === "function") e.target.blur(); });
+  if (ctrl && code === "KeyG") return stop(() => { if (typeof closeSheets === "function" && closeSheets()) return; if (!mw.hidden) { if (!modalLocked()) closeModal(); } else if (S.openId) closeDrawer(); else if (S.sel.size) { S.sel.clear(); render(); } else if (typeof e.target.blur === "function") e.target.blur(); });
   if (typing || !mw.hidden) return false;
   const t = kbTask();
   if (emacsPrefix && Date.now() - emacsPrefix < 1500 && !e.ctrlKey && !e.altKey && !e.metaKey) {

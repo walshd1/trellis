@@ -326,8 +326,15 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   if (typeof applySnapshot === "function") applySnapshot = (orig => function () { const r = orig.apply(this, arguments); normalizeAll(true); return r; })(applySnapshot); // eslint-disable-line no-global-assign
   normalizeAll();
 
+  /* Holds (red team R12-01): while an import applies, the open workspace must not change (its records would be filed
+     in the workspace opened halfway through). hold(message) → release(); a switch or a workspace delete asked for
+     meanwhile is refused with the message. */
+  const holds = new Map();
+  const hold = msg => { const k = {}; holds.set(k, String(msg || "")); return () => { holds.delete(k); }; };
+  const heldMsg = () => { for (const m of holds.values()) return m || IT("wsHeld", "Wait until the current task is done before switching workspace."); return null; };
   function switchWs(id) {
     if (!wsList().some(w => w.id === id) && id !== DEF) return;
+    if (id !== active) { const m = heldMsg(); if (m) { toast(m); rerender(); return false; } }
     active = id; if (TS()) TS().meta.set("workspace", id);
     normalizeAll(true);
     S.sel.clear(); if (S.openId && !S.tasks[S.openId] || (S.openId && !visibleIn(S.tasks[S.openId]))) { if (typeof closeDrawer === "function") closeDrawer(); }
@@ -378,7 +385,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   }
   // Opening a task of another workspace (a reminder, a notification, a deep link, an "all workspaces" search hit) switches to it.
   if (typeof openDrawer === "function") openDrawer = (orig => function (id) { try { if (!scopeDepth) revealTask(id); } catch (e) {} return orig.apply(this, arguments); })(openDrawer); // eslint-disable-line no-global-assign
-  window.OrgWs = { switchTo: switchWs, add: addWs, list: wsList, active: activeWs, move: moveToWs, counts: wsCounts, multi, reveal: revealTask, name: wsName, of: wsOf };
+  window.OrgWs = { switchTo: switchWs, add: addWs, list: wsList, active: activeWs, move: moveToWs, counts: wsCounts, multi, reveal: revealTask, name: wsName, of: wsOf, hold, held: () => !!heldMsg() };
   ACT["ox-ws-switch"] = el => switchWs(el.value);
   ACT["form:ox-ws-add"] = f => { const w = addWs(f.name.value); if (!w) return; f.name.value = ""; toast(IT("wsAdded", "Added the workspace {name}. Switch to it from the top of the sidebar.", { name: w.name })); blurBody(); };
   ACT["ox-ws-go"] = (el, e, c) => switchWs(c.v);
@@ -386,6 +393,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   ACT["form:ox-ws-name"] = f => { const list = ensureDefaultEntry(); const w = list.find(x => x.id === f.dataset.v); const n = f.name.value.trim(); ui().wsEdit = null; if (w && n) { w.name = n.slice(0, 60); w.updatedAt = Date.now(); S.settings.workspaces = list; saveSettings(); } blurBody(); };
   ACT["ox-ws-del"] = (el, e, c) => {
     const id = c.v; if (id === DEF) return; const u = ui();
+    const held = heldMsg(); if (held) { toast(held); return; } // an import is filing records in the open workspace (R12-01)
     if (u.confirm !== "ws:" + id) { u.confirm = "ws:" + id; renderBody(); return; }
     u.confirm = null;
     const c0 = wsCounts(id);

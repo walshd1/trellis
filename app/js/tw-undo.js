@@ -130,12 +130,15 @@ const TWJ = (() => {
   });
 
   /* ---------------------------------------------------------------- applying an entry backwards or forwards */
+  // an entry recorded for one workspace (an import: e.ws) acts only on records still in it (red team R12-02)
+  const wsOfRec = r => { try { return window.OrgWs && window.OrgWs.of ? String(window.OrgWs.of(r)) : String((r && r.workspaceId) || "default"); } catch (x) { return "default"; } };
   function apply(e, dir) {
     const skipped = []; const ops = dir === "undo" ? e.ops.slice().reverse() : e.ops.slice();
     applying++;
     try {
       Store.batch(() => ops.forEach(op => {
         const cur = Store.get(op.coll, op.id);
+        if (cur && e.ws && wsOfRec(cur) !== e.ws) { skipped.push({ title: op.title, field: "workspace" }); return; } // moved away since
         if (op.kind === "add") {
           if (dir === "undo") { if (cur && !cur.deletedAt) { cur.deletedAt = Date.now(); if (cur.focused) cur.focused = false; Store.put(op.coll, cur); } }
           else if (cur) { if (cur.deletedAt) { cur.deletedAt = null; Store.put(op.coll, cur); } }
@@ -229,20 +232,42 @@ const TWJ = (() => {
   /** Run fn without journalling its writes (the caller records one action for them with action()). */
   function quiet(fn) { applying++; try { return fn(); } finally { applying--; } }
   /** Record one action made of many writes: {label, ops (compact add / mod steps, used after a reload), undo (this session's
-      own undo, e.g. undoImport)}. Returns the entry id. */
+      own undo, e.g. undoImport), ws (the workspace's journal it goes to and the only workspace it acts on: an import's,
+      captured when it started; default the open one), unfinished (an import still applying: written to storage at once,
+      ops added per slice with append(), closed with finish())}. Returns the entry id. */
   function action(a) {
     flush();
+    const k = a.ws != null ? String(a.ws) : wsKey(); const s = st(k);
     const e = { id: "j" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), ops: (a.ops || []).slice(), label: String(a.label || ""), fixed: true };
+    if (a.ws != null) e.ws = k;
+    if (a.unfinished) e.unfinished = true;
     if (a.undo instanceof Function) closures.set(e.id, a.undo);
-    st().entries.push(e); if (st().entries.length > MAX) { const gone = st().entries.splice(0, st().entries.length - MAX); gone.forEach(g => closures.delete(g.id)); }
-    st().redo = []; persist(); refreshOpen(); return e.id;
+    s.entries.push(e); if (s.entries.length > MAX) { const gone = s.entries.splice(0, s.entries.length - MAX); gone.forEach(g => closures.delete(g.id)); }
+    s.redo = []; persist(k); if (a.unfinished) { clearTimeout(saveT); writeOut(); } refreshOpen(); return e.id;
+  }
+  const findIn = (id, k) => { const s = st(k != null ? String(k) : wsKey()); return s.entries.find(e => e.id === id) || null; };
+  /** Add steps to an action (an import's slice: R12-04); stored with the next write-out (and on pagehide). */
+  function append(id, ops, k) { const e = findIn(id, k); if (!e || !ops || !ops.length) return false; for (const o of ops) e.ops.push(o); persist(k != null ? String(k) : wsKey()); return true; }
+  /** Close an unfinished action: its final label, written to storage at once. */
+  function finish(id, o = {}, k) { const e = findIn(id, k); if (!e) return false; delete e.unfinished; if (o.label) e.label = String(o.label); persist(k != null ? String(k) : wsKey()); clearTimeout(saveT); writeOut(); refreshOpen(); return true; }
+  /** This session's own undo of an action is no longer used (an import's after the next sync): Undo applies the checked
+      generic steps instead. */
+  const detach = id => { closures.delete(id); };
+  /** Undo one given action with the checked generic steps (adds go to the Trash, a field changed since is left), whatever
+      came after it; it moves to Redo. → the fields left as they are, or null when the action is not in that journal. */
+  function undoEntry(id, k) {
+    flush(); const key = k != null ? String(k) : wsKey(); const s = st(key);
+    const i = s.entries.findIndex(e => e.id === id); if (i < 0) return null;
+    const [e] = s.entries.splice(i, 1); closures.delete(e.id); delete e.unfinished;
+    const skipped = apply(e, "undo"); s.redo.push(e); persist(key); clearTimeout(saveT); writeOut(); refreshOpen(); scheduleRender();
+    return skipped;
   }
   /** Drop an entry (undone by its own button, so neither Undo nor Redo applies it again). */
   const dropped = new Set(); // entries forgotten while their own undo ran (undo() leaves them out of Redo)
-  function forget(id) {
-    closures.delete(id); dropped.add(id); let ch = false;
-    ["entries", "redo"].forEach(l => { const s = st(); const n = s[l].length; s[l] = s[l].filter(e => e.id !== id); if (s[l].length !== n) ch = true; });
-    if (ch) { persist(); refreshOpen(); dropped.delete(id); }
+  function forget(id, k) {
+    closures.delete(id); dropped.add(id); let ch = false; const key = k != null ? String(k) : wsKey();
+    ["entries", "redo"].forEach(l => { const s = st(key); const n = s[l].length; s[l] = s[l].filter(e => e.id !== id); if (s[l].length !== n) ch = true; });
+    if (ch) { persist(key); clearTimeout(saveT); writeOut(); refreshOpen(); dropped.delete(id); }
   }
-  return { undo, redo, undoTo, flush, open, entries: () => { flush(); return st().entries.slice(); }, redoable: () => st().redo.slice(), clear, quiet, action, forget };
+  return { undo, redo, undoTo, flush, open, entries: () => { flush(); return st().entries.slice(); }, redoable: () => st().redo.slice(), clear, quiet, action, forget, append, finish, detach, undoEntry, find: findIn };
 })();

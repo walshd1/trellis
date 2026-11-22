@@ -67,12 +67,23 @@
      (its quota is about 5 M characters for everything): it is kept for this session without trying, which on a
      5,000-task library spent ~300 ms writing the list again and again (Taskwarrior round-2 bug 11). */
   const REC_LS_MAX = 5e6;
+  /* Red team R12-04: snapshots too big for localStorage go to IndexedDB (database "trellis-recovery"), so a large
+     library's "Before import" snapshot survives the tab closing mid-import; read back into memory at start-up. */
+  const REC_IDB = "trellis-recovery", REC_OS = "snaps";
+  const recIdb = () => new Promise((res, rej) => { if (!window.indexedDB) return rej(new Error("no IndexedDB")); const r = indexedDB.open(REC_IDB, 1); r.onupgradeneeded = () => { r.result.createObjectStore(REC_OS); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const recIdbDo = (mode, fn) => recIdb().then(db => new Promise((res, rej) => { const tx = db.transaction(REC_OS, mode); const q = fn(tx.objectStore(REC_OS)); tx.oncomplete = () => { db.close(); res(q && q.result); }; tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); }; }));
+  let recIdbChain = Promise.resolve();
+  const REC_FLAG = "trellis-recovery-idb"; // set while IndexedDB holds the list: only then is it opened at start-up
+  const recFlag = on => { try { if (on) localStorage.setItem(REC_FLAG, "1"); else localStorage.removeItem(REC_FLAG); } catch (e) { /* */ } };
+  const recIdbPut = list => (recIdbChain = recIdbChain.then(() => { recFlag(!!(list && list.length)); return recIdbDo("readwrite", os => (list && list.length ? os.put(list, "list") : os.delete("list"))); }).catch(e => { dlog("warn", "Recovery snapshots not saved to IndexedDB: " + ((e && e.message) || e)); }));
+  const recLsMax = () => (window.recoverySnapshots && window.recoverySnapshots.lsMax) || REC_LS_MAX; // (tests: a small library stands in for a large one)
   function recSave(list, newest) {
     list = list.slice(-REC_MAX);
-    if (newest > REC_LS_MAX) { recMem = list; return false; }
-    while (list.length) { try { localStorage.setItem(REC_KEY, JSON.stringify(list)); recMem = null; return true; } catch (e) { if (list.length <= 1) break; list.shift(); } }
-    recMem = list; return false; // too big for local storage: keep them for this session
+    if (newest > recLsMax()) { recMem = list; try { localStorage.removeItem(REC_KEY); } catch (e) { /* */ } recIdbPut(list); return false; }
+    while (list.length) { try { localStorage.setItem(REC_KEY, JSON.stringify(list)); if (recMem) recIdbPut(null); recMem = null; return true; } catch (e) { if (list.length <= 1) break; list.shift(); } }
+    recMem = list; try { localStorage.removeItem(REC_KEY); } catch (e) { /* */ } recIdbPut(list); return false; // too big for local storage: IndexedDB
   }
+  const recReady = (() => { try { return localStorage.getItem(REC_FLAG) === "1"; } catch (e) { return false; } })() ? recIdbDo("readonly", os => os.get("list")).then(v => { if (Array.isArray(v) && v.length && !recMem) { let ls = []; try { ls = JSON.parse(localStorage.getItem(REC_KEY) || "[]") || []; } catch (e) { ls = []; } const ids = new Set(v.map(x => x.id)); recMem = v.concat(ls.filter(x => !ids.has(x.id))).sort((a, b) => a.at - b.at).slice(-REC_MAX); } }).catch(() => {}) : Promise.resolve();
   function recoverySnapshot(label) {
     if (!S.ready) return null;
     const list = recList(); const last = list[list.length - 1];
@@ -83,6 +94,8 @@
   }
   window.recoverySnapshot = recoverySnapshot;
   window.recoverySnapshots = () => recList().map(s => ({ id: s.id, at: s.at, label: s.label, counts: s.counts }));
+  window.recoverySnapshots.ready = recReady; // (tests: the IndexedDB copy has been read)
+  window.recoverySnapshots.saved = () => recIdbChain; // (tests: the IndexedDB copy has been written)
   function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/store.js origin
   function replaceAllNow(d) {
     const tasks = keepOtherWorkspaces("tasks", d.tasks || {}), projects = keepOtherWorkspaces("projects", d.projects || {});
