@@ -24,6 +24,8 @@
     "lib/roster.js",
     "lib/peer-proto.js",
     "js/identity.js",
+    "js/peer-rtc.js",
+    "lib/qr.js",
     "lib/edgeless-model.js",
     "lib/edgeless-geom.js",
     "lib/objmodel.js",

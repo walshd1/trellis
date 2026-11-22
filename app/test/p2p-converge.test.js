@@ -131,5 +131,29 @@ async function runP2p(seed, o = {}) {
     } finally { Date.now = realNow; }
   });
 
+  await okA("P2C-05 step P4: an open session that went quiet carries later edits and roster ops (conn.sync); the batch store reloads from persisted envelopes", async () => {
+    const W = World(25000, ["new", "new"]); const [A, B] = await PW.setup(W, W.devices);
+    Date.now = () => W.T;
+    try {
+      const L = P.loopback({ rng: W.R }); const ca = A.ps.connect(L.a, { role: "I", hooks: A.hooks }), cb = B.ps.connect(L.b, { role: "R", hooks: B.hooks });
+      await Promise.all([ca.started, cb.started]); await L.drain();
+      assert.ok(!L.closed && !ca.closed, "the session stays open once quiet");
+      const v0 = B.ps.status().vector[A.crdt.node] || 0;
+      W.T += 1000; W.edit(A); W.T += 1000; W.edit(A); await ca.sync(); await L.drain();
+      assert.ok((B.ps.status().vector[A.crdt.node] || 0) > v0, "B applied a new batch of A's");
+      assert.strictEqual(stable(W.records(B)), stable(W.records(A)), "A's later edits reached B over the open session");
+      // a roster op made while the session is open (a device claims another node for itself) goes over too
+      const parents = A.roster.heads(); const op = await require("../lib/roster.js").signOp({ ch: PW.CH, parents, at: A.roster.atFor(parents, require("../lib/hlc.js").encode(1700000100000, 0, "adm")), op: { type: "nodes", kid: A.id.kid, add: ["zz9"] } }, A.id.signer);
+      await A.roster.add([op]); A.ps.rosterChanged(); await ca.sync(); await L.drain();
+      assert.ok(B.roster.has(op.id), "B got the new roster op"); assert.strictEqual((await B.ps.rosterState()).nodeOwner("zz9"), A.id.kid);
+      await ca.close("done"); await Promise.all([ca.done, cb.done]);
+      // persisted batches: onPut / onDel see every change, load() fills a fresh store without calling them
+      const log = []; const st = PS.memoryBatches({ perNode: 2, onPut: e => log.push("put " + e.node + ":" + e.seq), onDel: (x, s) => log.push("del " + x + ":" + s) });
+      const envs = A.ps.batches.seqs(A.crdt.node).map(s => A.ps.batches.get(A.crdt.node, s)); assert.ok(envs.length >= 1);
+      envs.forEach(e => st.put(e)); assert.ok(log.filter(l => l.startsWith("put")).length === envs.length && (envs.length <= 2 || log.some(l => l.startsWith("del"))), log.join());
+      const st2 = PS.memoryBatches({ onPut: () => { throw new Error("load must not write"); } }); st2.load(envs); assert.strictEqual(st2.size, envs.length);
+    } finally { Date.now = realNow; }
+  });
+
   console.log(`p2p-converge.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

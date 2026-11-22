@@ -1,6 +1,6 @@
 /* Trellis direct sync between one user's devices (docs/P2P-MULTIUSER-PLAN.md 1.3–1.4, steps P2/P3; CONTRACT.md "Peer sync").
  * A classic script and a CommonJS module (app/test/p2p-converge.test.js). Off by default: nothing loads it at start-up and
- * nothing calls it unless the Labs flag (device meta p2p.on) is on and a group exists (no UI yet: step P4).
+ * nothing calls it unless the Labs flag (device meta p2p.on) is on and a group exists (js/p2p.js loads it, js/p2p-app.js runs it).
  *
  * Every device is its own relay. It seals its changes into signed v4 batches (js/sync.js Keyring channel("p2p:<gid>"):
  * whole records from the committed store, purges as {rec: null, tomb}, changed settings keys, at most 500 records), keeps
@@ -28,18 +28,22 @@
  *     cursor() is this channel's position for the op log's channel cursors (js/crdt.js hold, js/sync.js syncChannels).
  *
  * State: device meta "p2pSync" {[ch]: {sealed, vector, set, full, ctr, gen, need, peers: {kid: {have, seen}}}}; the
- * channel's Keyring state lives in syncEnc.ch[ch] (js/sync.js); the batch store is memory only in this step (a device that
- * restarts serves later peers by SNAP).
+ * channel's Keyring state is the caller's (js/p2p-app.js keeps it in device meta "p2pRing"); the batch store is memory, or
+ * memory written through to storage (memoryBatches({onPut, onDel}) + load(list): step P4's IndexedDB "trellis-peer").
+ * Step P4: conn.sync() makes a quiet session carry this device's later batches (and the roster ops made since the session
+ * began); env.onRoster(addedIds) runs (awaited) when ROSTER brought new ops, before any later batch is opened, so the app
+ * can take new key wraps (a rotation) and persist the ops.
  *
  *   TrellisPeerSync.create({ch, gid, store, oplog, meta, node, identity {kid, signPub, dhPub, sign}, ring (Keyring),
  *     key(epoch) → CryptoKey, roster (lib/roster.js instance), buildSnapshot() → snapshot, mergeSnapshot(snap),
- *     applyRemote(ops), settings(), skip(), now?, keep?, onApplied?(keys), batches?, crypto?, staleDays?})
+ *     applyRemote(ops), settings(), skip(), now?, keep?, onApplied?(keys), onRoster?(addedIds), batches?, crypto?, staleDays?})
  *     → {produce(), connect(end, {role, mode, psk?, sasLimiter?, hooks?}) → conn, markFull(keys), cursor(), status(),
  *        digest(), compactStore(), rosterState(), batches}
  *   opts.hooks (tests only): order(list) → the batches to send (shuffle, duplicate, forge), withhold(node), noSnap,
  *   onFail(error), onSnapAsk(info)
- *   conn: {started, done: Promise<result>, session, close(code), confirmSas(ok)}; result {ok, code?, peer, sent, got, applied, snap, failures, withheld: {node: seq} still lacking}
- *   TrellisPeerSync.memoryBatches(o) → the batch store {put, get, has, del, nodes, seqs, max, size, bytes} */
+ *   conn: {started, done: Promise<result>, session, close(code), confirmSas(ok), sync()}; result {ok, code?, peer, sent, got, applied, snap, failures, withheld: {node: seq} still lacking}
+ *   TrellisPeerSync.memoryBatches({perNode?, bytes?, onPut?(env), onDel?(node, seq)}) → the batch store {put, get, has, del,
+ *     load(list), nodes, seqs, max, size, bytes} */
 "use strict";
 const TrellisPeerSync = (() => {
   const P = (typeof TrellisPeerProto === "object" && TrellisPeerProto) || require("../lib/peer-proto.js");
@@ -59,20 +63,23 @@ const TrellisPeerSync = (() => {
   /** The batch store: envelopes by [node, seq], capped per node and in bytes (oldest first). */
   function memoryBatches(o = {}) {
     const perNode = o.perNode || MAX_PER_NODE, maxBytes = o.bytes || MAX_BYTES;
-    /** @type {Map<string, Map<number, any>>} */ const m = new Map(); let bytes = 0, size = 0;
+    /** @type {Map<string, Map<number, any>>} */ const m = new Map(); let bytes = 0, size = 0, loading = false;
     const len = env => (env && typeof env.data === "string" ? env.data.length : 0) + 300;
     const api = {
       get: (n, s) => (m.has(n) ? m.get(n).get(s) || null : null),
       has: (n, s) => !!(m.has(n) && m.get(n).has(s)),
-      del(n, s) { const x = m.get(n); if (!x || !x.has(s)) return; bytes -= len(x.get(s)); size--; x.delete(s); if (!x.size) m.delete(n); },
+      del(n, s) { const x = m.get(n); if (!x || !x.has(s)) return; bytes -= len(x.get(s)); size--; x.delete(s); if (!x.size) m.delete(n); if (!loading && o.onDel) o.onDel(n, s); },
       put(env) {
         if (api.has(env.node, env.seq)) return false;
+        if (!loading && o.onPut) o.onPut(env);
         if (!m.has(env.node)) m.set(env.node, new Map());
         m.get(env.node).set(env.seq, env); bytes += len(env); size++;
         const x = m.get(env.node); while (x.size > perNode) api.del(env.node, Math.min(...x.keys()));
         while (bytes > maxBytes && size > 1) { let big = null; m.forEach((v, k) => { if (!big || v.size > m.get(big).size) big = k; }); api.del(big, Math.min(...m.get(big).keys())); }
         return api.has(env.node, env.seq);
       },
+      /** Fill the store from persisted envelopes (step P4: the IndexedDB "peer" database), without calling onPut / onDel. */
+      load(list) { loading = true; try { (Array.isArray(list) ? list : []).forEach(e => { if (plain(e) && typeof e.node === "string" && Number.isSafeInteger(e.seq)) api.put(e); }); } finally { loading = false; } },
       nodes: () => [...m.keys()].sort(),
       seqs: n => (m.has(n) ? [...m.get(n).keys()].sort((a, b) => a - b) : []),
       max: n => (m.has(n) && m.get(n).size ? Math.max(...m.get(n).keys()) : 0),
@@ -253,12 +260,19 @@ const TrellisPeerSync = (() => {
         if (conn.budget.fail()) { if (s.peer) quarantine.set(s.peer.kid, now() + QUARANTINE_MS); await send({ t: "BYE", code: "too_many_failures" }); finish("too_many_failures", false); }
       };
       conn.close = async (code = "done") => { await chain; try { await send({ t: "BYE", code }); } catch (e) { /* closed */ } finish(code, code === "done"); };
+      /** Step P4: an open session that went quiet carries this device's later changes (and roster ops made since it began). */
+      conn.sync = () => (chain = chain.then(async () => {
+        if (conn.closed || !conn.helloSent || !conn.peerHave) return;
+        const head = rosterHead(); if (head !== conn.myHead) { conn.myHead = head; await send({ t: "ROSTER", ops: env.roster.ops() }); }
+        await sendHave(false);
+      }).catch(e => finish((e && e.code) || "error", false)));
       conn.confirmSas = async ok => { const held = s.confirmSas(ok); if (!ok) return finish("sas_rejected", false); await hello(); for (const m of held) await onMsg(m); };
       async function hello() {
         if (conn.helloSent) return; conn.helloSent = true;
         await produce();
         const have = await myHave(); conn.lastHave = J(have.vector);
-        await send({ t: "HELLO", gid, devId: me.kid, node, rosterHead: rosterHead(), caps: ["batch4", "snap4", "sig"], have });
+        conn.myHead = rosterHead();
+        await send({ t: "HELLO", gid, devId: me.kid, node, rosterHead: conn.myHead, caps: ["batch4", "snap4", "sig"], have });
       }
       async function sendHave(force) {
         await produce(); await pushMissing(); // a batch just sealed goes before the HAVE that names it
@@ -311,7 +325,7 @@ const TrellisPeerSync = (() => {
             return;
           }
           case "ROSTER": {
-            if (m.ops && m.ops.length) { const r = await env.roster.add(m.ops); if (r.added.length) rosterSt = null; }
+            if (m.ops && m.ops.length) { const r = await env.roster.add(m.ops); if (r.added.length) { rosterSt = null; if (env.onRoster) await env.onRoster(r.added); } } // step P4: the app takes new key wraps and persists the ops
             if (m.want) await send({ t: "ROSTER", ops: env.roster.ops() });
             return;
           }
