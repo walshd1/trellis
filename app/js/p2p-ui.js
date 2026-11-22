@@ -57,7 +57,7 @@ const TrellisP2PUI = (() => {
       return show(h);
     }
     if (!st.group) {
-      h += `<p class="muted">${esc(T("noGroup", "This device isn't in a direct-sync group yet."))}</p>
+      h += `<p class="muted">${esc(T("noGroup", "This device isn't in a direct-sync group yet."))}</p>${st.lastError ? `<p class="muted" data-p2p-last>${esc(T("lastErr", "The last connection ended: {code}", { code: st.lastError }))}</p>` : ""}
         <h3>${esc(T("createT", "Create a group"))}</h3><form data-form="p2p-create" class="hstack"><input class="ctl" name="name" maxlength="100" placeholder="${esc(T("namePh", "Group name"))}" aria-label="${esc(T("namePh", "Group name"))}"><button class="btn primary">${esc(T("create", "Create"))}</button></form>
         <h3>${esc(T("joinT", "Join a group"))}</h3>${pasteForm("p2p-answer", T("pastePh", "Paste the code the other device shows"), T("next", "Continue"))}`;
       return show(h);
