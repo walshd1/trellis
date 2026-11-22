@@ -379,6 +379,8 @@ const TrellisSpacesE2E = (() => {
       const ro = !!opts.readOnly; const unchained = new Set();
       const c = {
         on: true, readOnly: ro, lastMeta: null, skipped: [], stale: [], chainClaims: true,
+        /** js/sync-delta.js: a claim found false (or past the relay's HAVE) is not passed on in this device's snapshots. */
+        claimDropped(n) { if (c.lastMeta && plain(c.lastMeta.claims) && own(c.lastMeta.claims, n)) { c.lastMeta.claims = Object.assign({}, c.lastMeta.claims); delete c.lastMeta.claims[n]; } },
         async sealBatch(text, m) {
           if (ro) throw ERR("read_only", "Your role in this space does not write.");
           const s = await refresh();
@@ -434,10 +436,11 @@ const TrellisSpacesE2E = (() => {
           const ctr = Math.max((own(seen, mine.kid) ? Number(seen[mine.kid][0]) : 0) + 1, now());
           const k = await subtle().importKey("raw", key, { name: "AES-GCM" }, false, ["encrypt"]);
           // red team R13-05: every node's position goes with the IV of its batch there (a chain point), so a reader can check
-          // the node's next batch follows it. The vector holds only what this device authenticated (claims it read are not
-          // passed on), and the relay compacts only up to it
-          const vector = Object.assign({}, (meta && meta.vector) || {}); const ivs = {}; const cs = chan.state();
-          for (const n of Object.keys(vector)) if (own(cs.bseen, n) && Number(cs.bseen[n]) === Number(vector[n]) && own(cs.bseenIv, n) && cs.bseenIv[n]) ivs[n] = cs.bseenIv[n];
+          // the node's next batch follows it. Claims this device read and still holds (not found false) go on as they came,
+          // in the sealed vector only: the relay compacts only up to what this device authenticated (meta.vector)
+          const vector = Object.assign({}, (meta && meta.vector) || {}); const ivs = {}; const cs = chan.state(); const lc = (c.lastMeta && c.lastMeta.claims) || {};
+          for (const n of Object.keys(vector)) { if (own(cs.bseen, n) && Number(cs.bseen[n]) === Number(vector[n]) && own(cs.bseenIv, n) && cs.bseenIv[n]) ivs[n] = cs.bseenIv[n]; else if (own(lc, n) && lc[n].seq === Number(vector[n])) ivs[n] = lc[n].iv; }
+          for (const n of Object.keys(lc)) if (n !== env.node && !(Number(vector[n]) >= lc[n].seq)) { vector[n] = lc[n].seq; ivs[n] = lc[n].iv; }
           const e = await encryptSnap4(text, k, { ch, epoch: ep }, Object.assign({ ctr, vector, ivs, rh: heads().slice(0, 16), re: epochNow() }, meta && meta.partial ? { partial: true } : {}, meta && typeof meta.deviceId === "string" ? { deviceId: meta.deviceId } : {}), await signer());
           MS("snapSeen", Object.assign({}, seen, { [mine.kid]: [ctr, e.iv] }));
           return JSON.stringify(e);
@@ -474,6 +477,10 @@ const TrellisSpacesE2E = (() => {
             if (s.nodeOwner(n) === e.kid) vec[n] = v0[n];
             else if (own(i0, n) && typeof i0[n] === "string" && IV_RE.test(i0[n])) claims[n] = { seq: v0[n], iv: i0[n] };
           }
+          // the writer's own nodes: their chain points become this device's too, so a snapshot it seals later carries them
+          // on (else a relay compacted past them would send this device to the snapshot exchange at every sync)
+          const own0 = {}, ivs0 = {}; for (const n of Object.keys(vec)) if (own(i0, n) && typeof i0[n] === "string" && IV_RE.test(i0[n])) { own0[n] = vec[n]; ivs0[n] = i0[n]; }
+          if (Object.keys(own0).length) chan.anchor(own0, ivs0);
           c.lastMeta = { vector: vec, claims, partial: false, rh: Array.isArray(o.meta.rh) ? o.meta.rh : null, re: Number.isSafeInteger(o.meta.re) ? o.meta.re : null, kid: e.kid, epoch: e.epoch };
           return viaComments(o.text, "snap", false, s); // R13-04: comment items checked
         },

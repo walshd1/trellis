@@ -161,6 +161,25 @@ T("R13-05 an editor's sealed snapshot naming another member's node far ahead (or
   } finally { await srv.close(); }
 });
 
+T("R13-05c compaction with chain points: after the relay is compacted, a member that joins later (and one that read only a snapshot) stays on batches", async () => {
+  const srv = await server();
+  try {
+    const O = await makeSpace(srv); const A = await join(O, "Ann", "editor"); const B = await join(O, "Bo", "editor");
+    O.put("tasks", { id: "base", title: "base" }); await settle([O, A, B]);
+    for (let i = 0; i < 3; i++) { B.put("tasks", { id: "b" + i, title: "B " + i }); await B.sync(); }
+    await A.sync(); A.m.deltaSnap = true; await A.sync(); // A compacts: the relay drops what A's snapshot covers
+    O.m.deltaSnap = true; await O.sync(); // O reads A's snapshot (and seals its own: B's node goes on with its chain point)
+    const C = await join(O, "Cy", "editor"); await C.sync();
+    assert.ok(C.Store.get("tasks", "b2"), "C has B's work from the snapshot");
+    B.put("tasks", { id: "b9", title: "B later" }); await B.sync();
+    const r1 = await C.sync(); const r2 = await C.sync();
+    assert.ok(C.Store.get("tasks", "b9"), "C takes B's next batch");
+    assert.ok(r2.fallback !== "truncated" && r1.fallback !== "truncated", "no snapshot fallback at every sync: " + JSON.stringify([r1.fallback, r2.fallback]));
+    O.put("tasks", { id: "o9", title: "O later" }); await O.sync(); const r3 = await C.sync();
+    assert.ok(C.Store.get("tasks", "o9") && r3.mode === "delta", "and O's: " + JSON.stringify(r3));
+  } finally { await srv.close(); }
+});
+
 T("R13-05b P2P: a device's SNAP claiming another device's node far ahead never makes a peer skip its later batches; an unsolicited SNAP is refused", async () => {
   const CC = require("./crdt-converge.test.js"); const PW = require("./fixtures/p2p-world.js"); const P = require("../lib/peer-proto.js");
   const realNow = Date.now;

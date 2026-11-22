@@ -299,6 +299,7 @@ const TrellisDeltaSync = (() => {
       if (st.claim) { st.claim = Object.assign({}, st.claim); delete st.claim[n]; }
       if (st.claimIv) { st.claimIv = Object.assign({}, st.claimIv); delete st.claimIv[n]; }
       if (why && out) (out.claimsDropped = out.claimsDropped || []).push({ node: n, why });
+      if (why && env.codec && env.codec.claimDropped instanceof Function) env.codec.claimDropped(n);
     }
     async function encSync() {
       const kr = env.codec; let st = loadEnc();
