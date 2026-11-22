@@ -166,10 +166,10 @@ async function ownerE2E(A, name) {
     await A.ev(ws => TrellisSpaces.refresh(ws), ws); await A.p.waitForTimeout(500); await A.ev(ws => TrellisSpaces.refresh(ws), ws);
     for (const D of [B, C, A]) await spSync(D, ws);
     const bKid = await B.ev(() => TrellisIdentity.get().then(m => m.kid));
-    const bMid = await B.ev(ws => TrellisSpaces.get(ws).memberId, ws);
+    // (red team R13-09: the members screen of an e2e space lists roster keys: rows carry the kid)
     await openMembers(A, ws);
-    await A.p.waitForSelector(`tr[data-mid="${bMid}"] [data-act="spu-remove"]`, { timeout: 10000 });
-    await A.p.click(`tr[data-mid="${bMid}"] [data-act="spu-remove"]`); await A.p.click(`tr[data-mid="${bMid}"] [data-act="spu-remove"]`);
+    await A.p.waitForSelector(`tr[data-kid="${bKid}"] [data-act="spu-remove"]`, { timeout: 10000 });
+    await A.p.click(`tr[data-kid="${bKid}"] [data-act="spu-remove"]`); await A.p.click(`tr[data-kid="${bKid}"] [data-act="spu-remove"]`);
     let ep = 1; for (let i = 0; i < 100 && ep !== 2; i++) { await A.p.waitForTimeout(100); ep = await A.ev(ws => TrellisSpaces.e2eOf(ws).then(h => h.epoch()), ws); }
     if (ep !== 2) console.log("removal:", await A.ev(() => (document.querySelector(".spu-msg") || {}).textContent));
     const noWrap = await A.ev(([ws, k]) => TrellisSpaces.e2eOf(ws).then(h => h.roster().wrapFor(k, 2) === null && h.roster().member(k).status === "removed"), [ws, bKid]);
