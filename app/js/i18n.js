@@ -8034,7 +8034,20 @@ const I18n = (() => {
     "w13c.olBtn": "Outlook Tasks (CSV)",
     "w13c.sttWith": "Transcribe with",
     "w13c.sttAi": "My AI provider",
-    "w13c.sttLocal": "On this device (offline)",
+    "w13c.sttLocal": "On this device (offline)",,
+    "w13a.undo": "Offer Undo after each change",
+    "w13a.undoSub": "When off, no notice with an Undo button appears. Ctrl+Z, z and the Undo history still work. This device only.",
+    "w13a.f2": "F2 renames a task",
+    "w13a.f2Row": "In its row",
+    "w13a.f2Ed": "In the task editor",
+    "w13a.cal": "Calendar system",
+    "w13a.calSub": "Only changes how dates look. Dates are still typed, saved and exported as Gregorian, and the ISO date format stays Gregorian.",
+    "w13a.editKey": "Edit the task, cursor in the title",
+    "w13a.copyNotes": "Copy notes",
+    "w13a.notesCopied": "Notes copied",
+    "w13a.font": "Installed font…",
+    "w13a.fontName": "Font name",
+    "w13a.fontSub": "Type or pick a font installed on this device. A name that isn't installed falls back to the theme font."
   };
   const LOCALES = { en: EN };
   let lang = "en";
