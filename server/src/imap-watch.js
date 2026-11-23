@@ -341,9 +341,9 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
         const hit = r.untagged.find(u => new RegExp(`\\bUID ${uid}\\b`).test(u.text) && u.lits.length);
         lastUid = Math.max(lastUid, uid);
         if (!hit) { skipped++; continue; }
-        const raw = hit.lits[hit.lits.length - 1].toString("utf8");
+        const raw = hit.lits[hit.lits.length - 1]; // the bytes: parts are decoded by their own charset (email-in.js)
         const f = big ? headerOnlyTask(raw, size) : mailToTask(raw);
-        const key = f.messageId ? idHash(f.messageId) : sha256(`${box.uidvalidity}:${uid}:${raw.length}`).slice(0, 32);
+        const key = f.messageId ? idHash(f.messageId) : sha256(`${box.uidvalidity}:${uid}:${raw.toString("utf8").length}`).slice(0, 32);
         if (seen.has(key)) { skipped++; continue; }
         seen.add(key); made.push({ f, key });
       }
