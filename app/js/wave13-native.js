@@ -364,8 +364,10 @@ const W13D_NATIVE = (() => {
   }
   /** After a save: write the snapshot, or remove it while App Lock is on (no data leaves the app then). */
   async function writeSnapshot({ appGroup, lockOn, lists }) {
-    if (lockOn) { try { await appGroup.remove("snapshot"); } catch (e) { /* none yet */ } return false; }
+    // "locked" tells the Get tasks intent to answer "Unlock Trellis first" (it holds no data)
+    if (lockOn) { try { await appGroup.remove("snapshot"); } catch (e) { /* none yet */ } await appGroup.write("locked", "1").catch(() => {}); return false; }
     await appGroup.write("snapshot", JSON.stringify(snapshotOf(lists)));
+    await appGroup.remove("locked").catch(() => {});
     return true;
   }
 
@@ -375,6 +377,7 @@ const W13D_NATIVE = (() => {
     let t = null;
     const snap = () => { if (t) timers.clearTimeout(t); t = timers.setTimeout(() => { t = null; writeSnapshot({ appGroup: p.appGroup, lockOn: lockOn(), lists: lists() }).catch(() => {}); }, delayMs); };
     if (p.onResume) p.onResume(drain);
+    if (p.appGroup.onChange) p.appGroup.onChange(drain); // an intent added to the queue while the app runs
     return { drain, snap };
   }
 

@@ -11,6 +11,14 @@
  *             from ANDROID_KEYSTORE_PATH / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD.
  *    iOS:     URL schemes (trellis, com.trellis.app, optional Google reversed client id from
  *             TRELLIS_GOOGLE_IOS_SCHEME), app icon and splash.
+ *    Round 10 (wave D): the sources in mobile/native/ are copied in. Android: the calendar provider plugin (201) with its
+ *             permissions, registered in MainActivity. iOS: the App Group and EventKit plugins (27, 246, 201) in the App
+ *             target, registered by TrellisBridgeViewController (Main.storyboard points at it), the App Group entitlement and
+ *             calendar usage text; the Share Extension (27) and App Intents (246) sources are copied to ios/App/ShareExtension
+ *             and ios/App/TrellisIntents. Xcode targets cannot be created from a script: add the Swift files to their targets,
+ *             create a Share Extension target from ios/App/ShareExtension (Info.plist there) and an App Intents extension (or add
+ *             TrellisIntents.swift to the App target), and give App, extension and intents the App Group
+ *             group.app.trellis.tasks. Shared/TrellisQueue.swift belongs to all three.
  * 4. `npx cap sync <platform>`.
  * Pass --no-sync to skip step 4 (used by tests).
  */
@@ -22,6 +30,7 @@ const { spawnSync } = require("node:child_process");
 const MOBILE = path.join(__dirname, "..");
 const ROOT = path.join(MOBILE, "..");
 const RES = path.join(MOBILE, "resources");
+const NATIVE = path.join(MOBILE, "native"); // round 10: plugin and extension sources kept in git (android/ and ios/ are generated)
 const args = process.argv.slice(2);
 const noSync = args.includes("--no-sync");
 const which = args.find(a => !a.startsWith("--")) || "all";
@@ -44,6 +53,7 @@ function patchAndroid() {
   const manifestFile = path.join(A, "AndroidManifest.xml");
   let m = read(manifestFile);
   m = once(m, "android.permission.POST_NOTIFICATIONS", s => s.replace(/(<manifest[^>]*>)/, `$1\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />`));
+  m = once(m, "android.permission.WRITE_CALENDAR", s => s.replace(/(<manifest[^>]*>)/, `$1\n    <uses-permission android:name="android.permission.READ_CALENDAR" />\n    <uses-permission android:name="android.permission.WRITE_CALENDAR" />`));
   m = once(m, "<!-- trellis:intents -->", s => s.replace(/(<activity[\s\S]*?android:name="\.MainActivity"[\s\S]*?>)/, `$1
             <!-- trellis:intents -->
             <intent-filter android:autoVerify="false">
@@ -78,6 +88,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(TrellisCalendarPlugin.class); // round 10 (201): push tasks to a device calendar
         setIntent(toDeepLink(getIntent()));
         super.onCreate(savedInstanceState);
     }
@@ -104,6 +115,9 @@ public class MainActivity extends BridgeActivity {
     }
 }
 `);
+
+  // Round 10 (201): the calendar provider plugin, in the app's package
+  write(path.join(javaDir, "TrellisCalendarPlugin.java"), read(path.join(NATIVE, "android", "TrellisCalendarPlugin.java")).replace("package __APP_ID__;", `package ${readAppId()};`));
 
   // Icons: adaptive launcher icon (foreground + background colour), legacy PNGs, notification icon.
   const B = require(path.join(ROOT, "scripts", "build-web.js"));
@@ -154,6 +168,20 @@ function patchIOS() {
   p = p.replace(/<dict>\n/, `<dict>\n${block}`);
   if (!p.includes("ITSAppUsesNonExemptEncryption")) p = p.replace(/<dict>\n/, "<dict>\n\t<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>\n");
   write(plistFile, p);
+  // Round 10 (201, 27, 246): calendar usage text, App Group entitlement, plugins and extension sources
+  p = read(plistFile);
+  for (const [k, v] of [["NSCalendarsUsageDescription", "Trellis adds your dated tasks to the calendar you choose, and removes the events it made."], ["NSCalendarsFullAccessUsageDescription", "Trellis adds your dated tasks to the calendar you choose, and removes the events it made."], ["NSCalendarsWriteOnlyAccessUsageDescription", "Trellis adds your dated tasks to the calendar you choose."]])
+    if (!p.includes(k)) p = p.replace(/<dict>\n/, `<dict>\n\t<key>${k}</key>\n\t<string>${v}</string>\n`);
+  write(plistFile, p);
+  const ent = path.join(appDir, "App.entitlements");
+  if (!fs.existsSync(ent) || !read(ent).includes("group.app.trellis.tasks")) write(ent, `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n\t<key>com.apple.security.application-groups</key>\n\t<array>\n\t\t<string>group.app.trellis.tasks</string>\n\t</array>\n</dict>\n</plist>\n`);
+  for (const f of ["TrellisAppGroupPlugin.swift", "TrellisCalendarPlugin.swift", "TrellisBridgeViewController.swift"]) write(path.join(appDir, f), read(path.join(NATIVE, "ios", "App", f)));
+  write(path.join(appDir, "TrellisQueue.swift"), read(path.join(NATIVE, "ios", "Shared", "TrellisQueue.swift")));
+  for (const [from, to] of [["ShareExtension/ShareViewController.swift", "ShareExtension/ShareViewController.swift"], ["ShareExtension/Info.plist", "ShareExtension/Info.plist"], ["Shared/TrellisQueue.swift", "ShareExtension/TrellisQueue.swift"], ["Intents/TrellisIntents.swift", "TrellisIntents/TrellisIntents.swift"]])
+    write(path.join(MOBILE, "ios", "App", to), read(path.join(NATIVE, "ios", from)));
+  const sb = path.join(appDir, "Base.lproj", "Main.storyboard");
+  if (fs.existsSync(sb)) write(sb, read(sb).replace(/customClass="CAPBridgeViewController" customModule="Capacitor"/, 'customClass="TrellisBridgeViewController" customModule="App" customModuleProvider="target"'));
+  console.log("iOS: add the copied Swift files and the Share Extension / App Intents targets in Xcode (see the header of scripts/setup-native.js)");
   const icon = path.join(appDir, "Assets.xcassets", "AppIcon.appiconset");
   if (fs.existsSync(icon)) for (const f of fs.readdirSync(icon)) if (f.endsWith(".png")) fs.copyFileSync(path.join(RES, "icon-only.png"), path.join(icon, f));
   const splash = path.join(appDir, "Assets.xcassets", "Splash.imageset");

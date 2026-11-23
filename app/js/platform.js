@@ -1020,7 +1020,7 @@ const TrellisPlatform = (() => {
     upsert: ev => pl.upsert(ev).then(r => ({ eventId: r && r.eventId })), delete: a => pl.delete(a).then(r => ({ deleted: !!(r && r.deleted) })) });
   /** iOS App Group files (27, 246) through the TrellisAppGroup plugin: the capture queue and the read snapshot. */
   const capGroup = pl => ({ list: dir => pl.list({ dir }).then(r => (r && r.names) || []), read: name => pl.read({ name }).then(r => (r && r.text) || ""), readFile: name => pl.readFile({ name }).then(r => (r && r.data) || ""),
-    write: (name, text) => pl.write({ name, text }), remove: name => pl.remove({ name }) });
+    write: (name, text) => pl.write({ name, text }), remove: name => pl.remove({ name }), onChange: fn => { try { pl.addListener("queueChanged", () => fn()); } catch (e) {} } });
   function nativeBoot() {
     const e = env();
     if (e.tauri) {

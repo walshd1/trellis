@@ -238,7 +238,7 @@ function api(over = {}, locked = () => false, step = 100) {
 
   await ok("W13N-10 246 snapshot: after a save, write(\"snapshot\") holds only id, title, status, due; with App Lock on it is not written", async () => {
     const writes = [], removes = [];
-    const appGroup = { write: async (k, v) => writes.push([k, JSON.parse(v)]), remove: async k => removes.push(k), list: async () => [] };
+    const appGroup = { write: async (k, v) => writes.push([k, k === "snapshot" ? JSON.parse(v) : v]), remove: async k => removes.push(k), list: async () => [] };
     let lock = false; const lists = () => ({ inbox: [{ id: "a", title: "Buy milk", status: "inbox", due: null, notes: "secret", tags: ["x"], focused: true }], focus: [{ id: "b", title: "Report", status: "next", due: "2026-11-18", estimate: 30 }] });
     const w = W.wireAppGroup({ appGroup }, {}, { lockOn: () => lock, lists, delayMs: 10 });
     w.snap(); await tick(60);
@@ -246,7 +246,8 @@ function api(over = {}, locked = () => false, step = 100) {
     const items = Object.values(writes[0][1].lists).flat();
     assert.ok(items.length === 2 && items.every(t => JSON.stringify(Object.keys(t).sort()) === JSON.stringify(["due", "id", "status", "title"])), JSON.stringify(items));
     lock = true; w.snap(); await tick(60);
-    assert.strictEqual(writes.length, 1, "App Lock on: no snapshot"); assert.deepStrictEqual(removes, ["snapshot"], "and the old one is removed");
+    assert.strictEqual(writes.filter(w => w[0] === "snapshot").length, 1, "App Lock on: no snapshot"); assert.ok(removes.includes("snapshot"), "and the old one is removed");
+    assert.deepStrictEqual(writes.slice(1).map(w => w[0]), ["locked"], "only the lock marker (no data) for the Get tasks intent");
   });
 
   console.log(`1..${n}`);
