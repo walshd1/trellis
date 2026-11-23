@@ -101,6 +101,9 @@ function createApp(config, opts = {}) {
   const requests = createLimiter(config.rateWindowMs, config.rateMax);
   const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax);
   const convertRate = createLimiter(config.convertRateWindowMs || 60000, config.convertRateMax == null ? 10 : config.convertRateMax); // per token, POST /v1/convert
+  // round 10 (N1, server half): each link preview fetches a stranger's page; 60 a minute per token (TRELLIS_SYNC_PREVIEW_RATE_MAX, 0 = off)
+  const PREVIEW_MAX = process.env.TRELLIS_SYNC_PREVIEW_RATE_MAX ? Number(process.env.TRELLIS_SYNC_PREVIEW_RATE_MAX) : opts.previewRateMax != null ? opts.previewRateMax : 60;
+  const previewRate = createLimiter(60000, Number.isFinite(PREVIEW_MAX) ? PREVIEW_MAX : 60);
   const tokenKey = auth => auth.kind === "full" ? "ns:" + auth.ns : `${auth.kind}:${auth.id || auth.ns}`;
   const tooMany = (res, msg) => send(res, 429, { error: msg || "too many requests" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
 
@@ -483,6 +486,7 @@ function createApp(config, opts = {}) {
     // ---- link previews for the app's link cards (wave 9; SSRF-safe like fetch-ics) ----
     if (seg[0] === "link-preview" && seg.length === 1) {
       if (M !== "GET") throw new HttpError(405, "method not allowed");
+      if (previewRate.exceeded(tokenKey(auth))) return send(res, 429, { error: "too many link previews for this token; try again in a minute" }, { "Retry-After": "60" });
       try { return send(res, 200, await linkPreview.preview(q.url), { "Cache-Control": "private, max-age=3600" }); }
       catch (e) { if (e instanceof HttpError) return send(res, e.status, { error: e.message }); throw e; }
     }

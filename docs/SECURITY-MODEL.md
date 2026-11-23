@@ -493,3 +493,44 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   (BWS-02). Kanboard and Trac use HTTP Basic with the login and token / password, so their addresses should be https; like
   the other self-hosted sources, an http address is accepted for LAN servers the operator allows. The provider modules load
   on first use; nothing about them runs at start-up.
+
+### Round 10 clean-room build, wave D (server and native shells)
+
+- **REST concurrency (N7).** `GET /v1/tasks` sends per-task versions and a per-query strong ETag; complete, archive, reopen
+  and PATCH take `If-Match`, and a stale version changes nothing (412, no recurring successor). The tags are SHA-256 of
+  what the body already carries, so they reveal nothing more. Reopen and restore follow the token's project limits (403
+  outside them); `GET /v1/people` is not open to project-limited API tokens and is denied to shared-space members
+  (`src/space-authz.js` POLICY). Link previews are limited to 60 a minute per token.
+- **IMAP capture (244, `server/src/imap-watch.js`).** Server-config tokens only (API tokens can't manage integrations).
+  The host goes through `safe-fetch.js` `vet` (public addresses only, no `localhost` or single-label names) and the socket is
+  pinned to the checked address; ports 993 and 143 only, STARTTLS required on 143 and refused when not offered, certificate
+  verification always on, `LOGIN` never before TLS; operator overrides `TRELLIS_IMAP_ALLOW_PRIVATE`,
+  `TRELLIS_IMAP_ALLOW_PORTS`, `TRELLIS_IMAP_CA_FILE`. Every line (512 KB) and literal (64 KB, or 5 MB + 1 KB for a message
+  body the size check allowed) is checked before it is buffered; 30 s socket timeout; 50 messages per check; one watcher per
+  namespace. The password is sealed with AES-256-GCM (key `DATA_DIR/_imap.key`, 0600, namespace as additional data), never
+  returned and never logged (the debug log shows `[redacted]` for LOGIN). The watcher is read-only (EXAMINE, BODY.PEEK; no
+  STORE / EXPUNGE / MOVE / COPY). Mail becomes plain text (HTML tags stripped, nothing rendered). Residual: anyone who can
+  put mail in the watched folder can add Inbox tasks (said in the settings card), and a compromised server with the data
+  directory can unseal the password (the key sits next to the data; it protects backups that leave out `_imap.key`).
+- **Desktop local API (249).** Off by default; 127.0.0.1 only. Checked in the shell (`desktop/src-tauri/src/native13.rs`
+  `api_precheck`, unit-tested) and again by the web app's handler: Host must be `127.0.0.1:<port>` or `localhost:<port>`
+  (421 otherwise, against DNS rebinding); an `Origin` header is refused unless it is the one origin the person entered (CORS
+  headers only for that origin); bearer token of 32 random bytes compared in constant time; 1 MB body; 20 requests a
+  second; at most 8 requests in flight; read-only unless "Allow changes", with separate switches for archive and Trash;
+  503 while App Lock is locked or the window isn't ready; the shell waits at most 5 s for the app's answer and passes only
+  a fixed list of response headers. Requests run through the app's own functions (undo, recurrence, sync stamps as for a
+  click). The token and port live in `desktop.json` (device only).
+- **Opening local files (N8).** `bookmark_open_path` and `attachment_open_path` resolve symlinks and look at the actual file:
+  documents, media and folders open with the default app after the native confirmation; programs, scripts, shortcut and
+  link files, bundles, installers, HTML / SVG / XML and unknown types are shown in their folder instead (on Unix also any
+  file with an executable bit); UNC, `smb:`, `nfs:` and device paths are refused. In the page, `W13D.safeHref` refuses
+  `javascript:`, `vbscript:`, `file:` and `data:` links (raster `data:` images only as previews), and the Files preview is a
+  whitelist (raster images, PDF, audio, video, plain text): SVG, HTML, XHTML and XML are offered as downloads only.
+- **Device calendar (201).** Permission is asked only when the switch is turned on; only the chosen calendar id is written;
+  every pushed event carries `trellis:task/<id>` (URL, `X-TRELLIS-TASK`, end of the notes) and the native side checks it
+  before any change or delete, so events Trellis did not make are never touched. Linux uses the session bus only. The
+  task-to-event map is device meta (never synced).
+- **iOS Share Extension and App Intents (27, 246).** They write only capture items to the App Group queue (5 files of at
+  most 20 MB each, images and PDF only, file names sanitised) and never open the task store; the app imports and deletes
+  them. The read snapshot for "Get tasks" holds ids, titles, status and due date only, is excluded from backups, and is not
+  written while App Lock is on (a data-free `locked` marker makes the intent answer "Unlock Trellis first").

@@ -188,5 +188,18 @@ describe("W13A N7 MCP mappings", () => {
   });
 });
 
+describe("W13A N1 link-preview rate limit (server half)", () => {
+  let h;
+  before(async () => { h = await startApp({ TRELLIS_SYNC_TOKEN_RATE_MAX: "0" }, { clock, previewRateMax: 3 }); });
+  after(() => h.close());
+  test("W13A-11 link previews are limited per token (429 with Retry-After past the limit)", async () => {
+    const codes = [];
+    for (let i = 0; i < 4; i++) codes.push((await h.api("GET", "/v1/link-preview?url=" + encodeURIComponent("ftp://not-allowed.example/"))).status);
+    assert.deepEqual(codes.slice(0, 3).map(c => c !== 429), [true, true, true]);
+    const last = await h.api("GET", "/v1/link-preview?url=x");
+    assert.equal(last.status, 429); assert.equal(last.headers.get("retry-after"), "60");
+  });
+});
+
 // keep the helpers import used (snap/task are shared helpers for other suites)
 void snap; void task;

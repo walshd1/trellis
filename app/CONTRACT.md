@@ -2646,6 +2646,59 @@ API: `FileObj = {PREFIX, recId, kindOf(type, name), index(data), filter(list, {q
 `FilesUI = {body(m), after(m), entries(), entry(id), ensureRec(id), setTags(id, tags), rename(id, name), remove(id), askRemove(id),
 add(files)}`. js/files.js and lib/fileobj.js load on first use. Tests: test/fileobj.test.js (FOU-xx), test/files.smoke.js (FO-xx).
 
+## Round 10 (clean-room build) — wave D: server and native shells (js/wave13-native.js W13D; prefix w13d, strings w13d.*)
+
+Loaded on first use, never at start-up. `index.html` carries a small inline stub that defines `W13D.safeHref(url,
+{preview})` (N8: returns the URL, or `null` for `javascript:`, `vbscript:`, `file:` and `data:` links; raster `data:image`
+only with `preview`) and adds `js/wave13-native.js` 3 s after start when the apps' platform layer or a Trellis Sync server
+is present; `js/platform.js` adds it when a native feature needs it. The module extends the same `W13D` object
+(`full: true`) and wires itself through `SETTINGS_SECTIONS` (ids `w13d-imap` → Integrations, `w13d-win` → General,
+`w13d-api` → Integrations, `w13d-cal` → Calendar) and `ACT` (`form:w13d-imap`, `w13d-imap-check`, `w13d-imap-off`,
+`w13d-win`, `w13d-api`, `w13d-api-regen`, `w13d-api-copy`, `w13d-cal-on`, `w13d-cal-target`, `w13d-cal-refresh`).
+Pure parts (tests: `test/w13-native.test.js`, `test/w13-native.smoke.js`): `safeHref`, `version(rec)` (64-bit FNV-1a ETag),
+`traySummary`, `createTray`, `windowPrefsHTML`, `windowPrefsPatch`, `titlebarHTML`, `createApi`, `eventFor`, `createCalPush`,
+`captureFields`, `importQueue`, `snapshotOf`, `writeSnapshot`, `wireAppGroup`.
+
+- **Files preview (N8, js/files.js).** `FilesUI.previewKind(entry)` → `image` (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO), `pdf`,
+  `audio`, `video`, `text` (text/plain, Markdown, CSV, TSV, JSON, logs) or `other` (offered as a download). SVG, HTML, XHTML
+  and XML are `other`.
+- **Tray tooltip (26).** `tray_set_summary({text})`: "Trellis · N in Today's Focus" and up to four titles (5 lines, 120
+  characters); debounced 1 s after a Store change and again at local midnight. Linux has no tray tooltips: the tray menu's
+  first, disabled item shows the first line.
+- **Window options (301).** `desktop.json` `window: {close: "tray"|"quit"|"ask", tray: bool, frame: "system"|"builtin"}`
+  (device only, next to `sync_folder`). Commands `window_prefs_get` → `{close, tray, frame, activeFrame}`,
+  `window_prefs_set({close?, tray?, frame?})`, `tray_set_visible({visible})`, `window_control({action: "minimize" |
+  "toggle_maximize" | "close"})`. Tray off: closing quits and launch at login opens the window. "Ask": a native dialog,
+  then "Remember this choice?". `frame` applies at start (frameless window plus the app's `.w13-tb` title bar with a drag
+  region; double-click maximises).
+- **Local API (249).** `desktop.json` `localApi: {enabled, port (47821), token (64 hex), allowChanges, allowArchive,
+  allowDelete, origin}`. Commands `local_api_get`, `local_api_set({patch})`, `local_api_regenerate`, `local_api_ready`,
+  `local_api_reply({id, status, headers, body})`; the shell emits `trellis://api-request` `{id, method, target, headers,
+  body}`. Routes (as server `/v1`, N7, without the prefix): `GET /health`; `GET /tasks` (status, query, all, deleted,
+  projectId, isFocusedToday, limit, offset; `versions`, ETag, 304); `GET/PATCH/DELETE /tasks/:id` (If-Match; DELETE moves to
+  Trash); `POST /tasks` (`{title, props}` or quick-add `{input}`); `POST /tasks/:id/complete|archive|restore|reopen`;
+  `GET/POST /projects`, `GET/PATCH /projects/:id`; `GET/POST /areas` (find-or-create); `GET/POST /sections`,
+  `PATCH /sections/:id` (409 on a name clash); `GET /people`; `GET /search?query=`. Errors `{error, message?}`.
+- **Device calendar (201).** Device meta `calPush: {enabled, targetId, targetName, map: {taskId: eventId}, hashes}` (never
+  synced). `TrellisPlatform.cal`: `requestAccess()`, `targets()` → `[{id, title, account, writable}]`, `find({calendarId,
+  marker})`, `upsert({calendarId, eventId, taskId, title, notes, location, allDay, start, end, marker})` → `{eventId}`,
+  `delete({calendarId, eventId, marker})` → `{deleted}`. Desktop: `cal_supported`, `cal_access`, `cal_targets`, `cal_find`,
+  `cal_upsert({ev})`, `cal_delete` (macOS Calendar, Linux Evolution Data Server; UID `trellis-<id>@trellis.app`). Apps: the
+  `TrellisCalendar` Capacitor plugin (iOS EventKit, Android calendar provider). A timed start → an event lasting the
+  estimate (30 min default); a date-only start or a due date only → all day; done, archived, deleted, reference and undated
+  tasks have their event removed. Marker `trellis:task/<id>` in the URL / custom app URI and at the end of the notes; events
+  without it are never changed. Debounced 10 s after a task change, on start and on resume. Calendar feeds read by the apps
+  skip events carrying the marker (`URL:trellis:task/…`, `X-TRELLIS-TASK`).
+- **iOS App Group (27, 246).** Container `group.app.trellis.tasks`: `queue/<ms>-<id>.json` `{v: 1, id, source, createdAt,
+  title?, text?, url?, note?, tags[], project?, due? (YYYY-MM-DD), confirm, attachments: [{file, type, size, name}]}` and its
+  files `queue/<ms>-<id>-<n>.<ext>` (images and PDF, at most 5, 20 MB each); `snapshot` `{v: 1, savedAt, lists: {inbox,
+  focus, next, waiting, someday: [{id, title, status, due}]}}` (50 per list), excluded from backups; `locked` while App Lock
+  is on (no snapshot then). `TrellisPlatform.appGroup` (plugin `TrellisAppGroup`): `list("queue")`, `read(name)`,
+  `readFile(name)` (base64), `write("snapshot"|"locked", text)`, `remove(name)`, `onChange(fn)`. Items become Inbox tasks
+  (links get the supplied title, so no page-title lookup); `confirm: true` (the Capture intent) opens the capture sheet
+  pre-filled instead.
+- **Strings.** 44 keys `w13d.*` in `locales/en.json`, `js/i18n.js` and every locale.
+
 ## Module notes kept out of start-up files
 
 Round 10 (clean-room build, wave D) moved these header comments here unchanged, to keep the page's start-up weight within its

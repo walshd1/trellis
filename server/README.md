@@ -161,24 +161,30 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 
 | Route | Notes |
 | --- | --- |
-| `GET /health` | No auth. |
+| `GET /health` | No auth. `GET /v1/health` with a valid token also lists `capabilities` (`taskVersions`, `reopen`, `restore`, `people`, `sectionCreate`, `sectionRename`, `areaFindOrCreate`, `imapCapture`). |
 | `GET /v1/data` | The namespace snapshot, or an empty one. Sends a strong `ETag`; `If-None-Match` returns `304`. |
 | `PUT /v1/data` | Body: a `trellis-sync` snapshot. The server validates it, **merges** it with the stored copy and writes atomically under a per-namespace lock. Returns `{ok, stats:{tasksAdded, tasksUpdated, tasksDeleted, projectsAdded, projectsUpdated, projectsDeleted, conflicts, conflictIds, futureTimestampClamps, maxClockSkewMs}, clockSkewWarning}` and the new `ETag`. With `If-Match`, the server returns `412` if the stored copy changed. |
 | `POST /v1/delta` | Delta sync (see [Delta sync](#delta-sync)): body `{v: 1, node, epoch, vector, entries?, full?, settings?, want?, digest?}`, answer `{ok, epoch, vector, entries, merged, mergedSettings, wanted, more, applied, digest?}`, or `{need}` / `{fallback}`. Needs the read scope; pushing needs write too. Project-limited and capture-only tokens get `403`. |
 | `PUT /v1/data?delta=<node>:<seq>` | A delta device falling back to the snapshot exchange: as `PUT /v1/data`, and the answer adds `delta: {epoch, vector}` to continue from (the snapshot carries the device's op-log entries up to `seq`). |
 | `PUT /v1/data` (encrypted) | Body: an end-to-end encrypted envelope `{format:"trellis-sync-enc", v:1, kdf, salt, iv, data}` made by a Trellis app with sync encryption on. The server can't read it, so it **stores it as-is without merging**; the devices decrypt, merge locally and upload a new envelope. Once the namespace has data, the upload must carry `If-Match` with the current `ETag` (`428` without it, `412` if stale). `GET /v1/data` returns the envelope unchanged. While the data is encrypted, a plain snapshot is refused with `409 {encrypted:true}` unless it carries a matching `If-Match` (that is how a device turns encryption off), and routes that need task data (tasks, projects, search, capture, calendar feed, attachments cleanup, MCP search/capture, the broker) answer `409`. |
+| `GET /v1/tasks` (round 10) | Also `isFocusedToday=1\|0`. The answer adds `versions: {taskId: "<the ETag of GET /v1/tasks/:id>"}` (the task objects are unchanged), a strong `ETag` for that exact query and `Cache-Control: private, no-cache`; `If-None-Match` (strong, weak, a list or `*`) gives `304`, a malformed one `400`. |
 | `GET /v1/tasks` | Query: `query`, `status`, `projectId`, `workspace` (an app workspace id; `default` = records without `workspaceId`), `all=1` (include done), `deleted=1`, `limit` (≤1000), `offset`. Returns `{tasks, total, limit, offset}`. |
 | `POST /v1/tasks` | `{title, props}` or `{input: "quick add text", props}`. `props` takes Trellis task fields (`status`, `projectId`, `due`, `priority` 0–5, `tags`, `recurrence` …). The server manages `id`, `createdAt`, `updatedAt`, `completedAt` and `deletedAt` itself. |
 | `GET/PATCH/DELETE /v1/tasks/:id` | `GET` sends an `ETag`. `PATCH` accepts `If-Match` (`412` on mismatch) and applies Trellis edit rules. For example, setting a start date moves an Inbox task to Next, and `status:"done"` completes the task. `DELETE` is a soft delete. |
-| `POST /v1/tasks/:id/complete` | Completes the task the way Trellis does. A repeating task returns `{task, next}`, where `next` is the new occurrence. |
-| `POST /v1/tasks/:id/archive` | |
+| `POST /v1/tasks/:id/complete` | Completes the task the way Trellis does. A repeating task returns `{task, next}`, where `next` is the new occurrence. Takes `If-Match` (the task's ETag): a stale one gives `412 {error:"task_version_conflict"}` and changes nothing (no next occurrence). Sends the new `ETag`. |
+| `POST /v1/tasks/:id/archive` | Takes `If-Match` like complete; sends the new `ETag`. |
+| `POST /v1/tasks/:id/reopen` | Optional body `{status}`: `next` (default), `inbox`, `waiting` or `someday`. A done, archived or cancelled task becomes open again with the same id (completion, cancellation and archive markers cleared; board order reset). `409 task_in_trash` for a task in Trash, `409 recurring_terminal` for the finished occurrence of a repeating task whose next one exists. An open task is returned unchanged (`X-Trellis-Unchanged: 1`). Takes `If-Match`. |
+| `POST /v1/tasks/:id/restore` | Brings a task back from Trash. |
+| `GET /v1/people` | `settings.people` (read-only); deleted entries only with `deleted=1`. Not for project-limited API tokens or shared-space members. |
 | `GET/POST /v1/projects`, `GET/PATCH/DELETE /v1/projects/:id` | Same pattern as tasks, including `ETag` and `If-Match` on `PATCH`; the list also takes `workspace`. Tasks and projects accept `workspaceId` (the app's workspaces); a task created in a project takes the project's workspace. |
 | `GET/POST /v1/areas`, `GET/PATCH/DELETE /v1/areas/:id`; `GET/POST /v1/sections`, `GET/PATCH/DELETE /v1/sections/:id` | Areas (`{name, color, order}`) and project sections (`{projectId, title, notes}`; list takes `projectId`). Lists take `limit`, `offset`, `deleted=1`. Deleting an area leaves a sync tombstone and clears it from projects and tasks; deleting a section moves its tasks to No section. |
+| `POST /v1/areas`, `POST /v1/sections` (round 10) | Find-or-create: a live area whose name matches (any case) is returned unchanged with `existing: true` (`200`); a deleted one comes back with the same id (`restored: true`). Sections do the same by title within their project; renaming a section to the title of another live section of the project gives `409 section_name_conflict`. |
 | `GET /v1/search?query=` | `{tasks, projects, taskTotal, projectTotal}`. Takes `limit`/`offset` and independent `taskLimit`/`taskOffset`/`projectLimit`/`projectOffset`. |
 | `POST /v1/capture` | JSON `{text}` (`transcription` and `title` also work), `text/plain`, or multipart with a `text` field. Creates an Inbox task: the first line becomes the title and the full text the notes. Optional `captureId` (a retry returns `200 {replayed:true}`; with the full token or an API token that may read that task the body also holds the task, otherwise only `{replayed:true, id}`) and `recordedAt`. A multipart `audio` part (m4a, mp4, aac, mp3, wav, ogg or webm, up to the attachment limit) is stored under `/v1/attachments/capture/…` and attached to the new task (no transcription; with no text the title is “Voice note”). Other audio types return `415`. |
 | `POST/GET /v1/capture-tokens`, `DELETE /v1/capture-tokens/:id` | Capture-only tokens (`tcap_…`, shown once, at most 20). They work only on `POST /v1/capture` and get `403` everywhere else. |
 | `POST/GET /v1/api-tokens`, `DELETE /v1/api-tokens/:id` | Named API tokens (`tapi_…`, shown once, at most 50; the app's Settings → Sync → API tokens). `POST {label, scopes:["read"\|"write"\|"capture"…], projects?:[projectId…], expiresAt? \| expiresInDays?}`. **read**: `GET`/`HEAD` on tasks, projects, areas, sections, search, pages, attachments, `/v1/data`, link previews and Unsplash search; **write**: the other methods on those (`PUT /v1/data` also needs read); **capture**: `POST /v1/capture` (write includes it). A token with `projects` sees and changes only those projects and their tasks (`/v1/tasks`, `/v1/projects`, `/v1/search`, `/v1/capture` only; new tasks default to its first project). Expired or revoked tokens get `401`; tokens, secret URLs, capture tokens, integrations and `fetch-ics` stay with the server-config tokens (`403`). `GET` lists API and capture tokens (without secrets); `DELETE` revokes either kind. |
 | `GET /v1/pages`, `GET /v1/pages/:id` | Document pages (read-only). The list takes `workspace`, `query`, `deleted=1`, `body=1` (include the Markdown), `limit`, `offset`; pages saved by older apps in `settings.pages` are included. |
+| `GET /v1/link-preview?url=` (limit) | At most 60 previews a minute per token (`TRELLIS_SYNC_PREVIEW_RATE_MAX`, 0 = off): `429` with `Retry-After` past it. |
 | `GET /v1/link-preview?url=` | `{url, title, description, image, siteName}` from a web page's Open Graph / Twitter / `<title>` tags, for the app's link cards. Same SSRF protection as `fetch-ics` (public addresses only, pinned connection, checked redirects, time limit); reads at most 512 KB of an HTML page; `422` when the address isn't a web page. Cached for an hour. |
 | `GET /v1/unsplash`, `GET /v1/unsplash/search?query=&page=`, `POST /v1/unsplash/download {url}` | Unsplash through the operator's key (`TRELLIS_SYNC_UNSPLASH_KEY`): `{available}`, a trimmed search result (12 landscape photos, cached 10 minutes), and the download ping Unsplash's guidelines ask for (only `api.unsplash.com/photos/…/download` links). `404` without a key. |
 | `GET /v1/convert`, `POST /v1/convert?to=pdf\|docx\|xlsx\|pptx` | Document conversion with LibreOffice, off by default (`TRELLIS_SYNC_LIBREOFFICE`). `GET` → `{available: false}` or `{available: true, formats: {odt: ["pdf", "docx"], ods: ["pdf", "xlsx"], odp: ["pdf", "pptx"]}, maxBytes}` (the app shows "PDF / Word / PowerPoint via LibreOffice" when it is available). `POST` takes the raw ODF file as the body and answers the converted file (`Content-Disposition: attachment; filename="document.<ext>"`). Needs the `read` scope (it stores nothing); project-limited and capture tokens are refused. `404` when off, `413` too large, `415` not a text / spreadsheet / presentation ODF package (or it declares a DTD, a foreign encoding or an aliased / re-bound namespace prefix), `400` bad target, `422` LibreOffice made nothing, `429` per-token limit, `503` busy, `504` timeout. |
@@ -194,6 +200,7 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET/POST/DELETE /v1/mcp-url` | Creates, rotates or revokes the MCP connector URL (`/mcp/<secret>`). |
 | `GET/POST/DELETE /v1/broker-url` | Creates, rotates or revokes the OmniProject broker URL (`/broker/<secret>`). |
 | `GET/PATCH /v1/integrations` | Per-account integration settings: `{email:{to, reminders, digest, digestTime:"HH:MM"}, sources:[{id?, type, token?, baseUrl?, projectName?, writeBack?, planId?, bucketId?}], sourcesAuto: minutes}`. Tokens are write-only (`hasToken` comes back); omit `token` to keep the saved one. See [E-mail reminders](#e-mail-reminders-and-daily-digest) and [Task sources](#task-sources-github-gitlab-microsoft-365). |
+| `GET/PUT/DELETE /v1/integrations/imap`, `POST /v1/integrations/imap/check` | E-mail capture from an IMAP folder (see [IMAP folder capture](#imap-folder-capture)). Server-config tokens only. |
 | `POST /v1/integrations/email/test`, `POST /v1/integrations/email/digest` | Send a test e-mail, or the digest now. `501` without SMTP. |
 | `POST /v1/integrations/sources/sync` | `{ids?}`. Fetch the saved sources now; returns per-source counts (`created, updated, completed, reopened, closedRemote, reopenedRemote, unchanged, conflicts, error`). |
 | `POST /v1/integrations/sources/worklog` | `{id, ref, day: "YYYY-MM-DD", seconds, comment?}` (wave 12). Uploads tracked time of one day as a worklog on the issue of a saved source that takes worklogs (Jira today), with the token stored on the server, through the SSRF-safe fetcher. Web pages use it because Jira answers no browser CORS requests. `424` when the tracker refuses. |
@@ -314,6 +321,36 @@ Create the URL once (`curl -X POST -H "Authorization: Bearer $TOKEN" https://syn
 | Anything else | JSON `{subject, text, from, messageId}` or form fields with those names, or a raw RFC 822 message as `message/rfc822` | | | | |
 
 Attachments are ignored. Bodies up to 10 MB (JSON/raw) or `TRELLIS_SYNC_MAX_ATTACHMENT_BYTES` (multipart) are accepted. Anyone who knows the URL can add Inbox tasks, so treat it like a password; rotate it with `POST` or remove it with `DELETE`.
+
+## IMAP folder capture
+
+Round 10 (`src/imap-watch.js`). The server watches one folder of a mail account and turns each new message into an Inbox
+task: the subject without `Re:`, `Fwd:`, `FW:` and similar prefixes (an empty subject: the first body line, 120
+characters), and as description `From: <sender>`, a blank line and the plain-text body (`text/plain`, else the HTML with
+tags stripped; at most 20,000 characters, `…(truncated)` past that). Attachments are not imported. Nothing in the mailbox
+changes: folders are opened with `EXAMINE`, messages fetched with `BODY.PEEK[]`, and the client never sends `STORE`,
+`EXPUNGE`, `MOVE`, `COPY` or `DELETE`.
+
+- `PUT /v1/integrations/imap` `{host, port: 993, security?: "tls"|"starttls", user, password, folder: "Trellis", enabled,
+  importExisting}` logs in, opens the folder (creating it when missing) and stores the account only when that works:
+  `200 {verified: true, …}`, or `400 {error, code}` with `code` one of `auth`, `tls`, `unreachable`, `blocked`, `port`,
+  `starttls`, `folder`, `protocol`. A PUT without `password` keeps the stored one for the same account.
+- `GET` returns `{configured, host, port, security, user, folder, enabled, importExisting, since, hasPassword, status:
+  {lastCheck, lastError, imported}}`, never the password. `DELETE` removes the password and the receipts; imported tasks stay.
+- `POST /v1/integrations/imap/check` checks now. Otherwise one watcher per account waits in `IDLE` where the server offers
+  it, and checks every 5 minutes where it doesn't (started with the other schedulers, `TRELLIS_SYNC_INTEGRATIONS_TICK_MS`).
+- The first enable imports only mail that arrives afterwards, unless `importExisting` is set. Duplicates are prevented by
+  the folder's `UIDVALIDITY` and the last UID seen, and by the Message-ID (the last 5,000 are kept); when `UIDVALIDITY`
+  changes the watcher falls back to Message-ID matching over the mail since the account was enabled.
+- At most 50 messages per check; a message over 5 MB becomes a task with the subject and a note only.
+- Storage: `DATA_DIR/<namespace>/imap.json`; the password is sealed with AES-256-GCM under `DATA_DIR/_imap.key` (made on
+  first use, mode 0600; back it up with the data directory).
+- Network: the host must resolve to public addresses (the same checks as every outgoing request) and the connection is
+  pinned to the checked address; ports 993 (TLS) and 143 (STARTTLS, required) only. Certificates are always verified;
+  `LOGIN` is never sent before TLS. Operators: `TRELLIS_IMAP_ALLOW_PRIVATE=1` allows a mail server on a private network,
+  `TRELLIS_IMAP_ALLOW_PORTS=2993,…` other ports, `TRELLIS_IMAP_CA_FILE` an extra trusted CA.
+- Use an app password; Outlook.com and Microsoft 365 no longer allow password IMAP (use [Email-in capture](#email-in-capture)
+  or the Microsoft 365 task source). Anyone who can put mail in the folder can add tasks.
 
 ## Delta sync
 
@@ -638,6 +675,12 @@ Exactly what it covers (red team R11-04):
 - **Not checked:** the app's own sync with the account's full token (`PUT /v1/data` and `POST /v1/delta` from Trellis on your devices). Refusing an upload would leave a device unable to sync its own edit, so app edits are checked on the device by the in-page hooks (Settings → Integrations → Hooks). Shared spaces have no hook, and end-to-end encrypted data can't be read by the server, so it is never checked.
 
 ## Local MCP helper (desktop AI clients)
+
+Round 10: the remote connector also offers `trellis_complete_task` and `trellis_archive_task` (optional `expectedVersion`,
+the task's ETag: a changed task is refused), `trellis_reopen_task`, `trellis_restore_task` and `trellis_list_people`; the
+local helper adds the same (write tools with `--write`; `trellis_list_people` is read-only), mapped to the HTTP endpoints
+above in cloud mode.
+
 
 `src/mcp-stdio.js` (`trellis-mcp`) is an MCP server over stdio. It is **read-only by default**; `--write` adds `trellis_add_task` (quick-add `input` or fields), `trellis_complete_task`, `trellis_update_task` and `trellis_delete_task`. Read tools: `trellis_list_tasks`, `trellis_get_task`, `trellis_list_projects`, `trellis_search`.
 
