@@ -11,7 +11,7 @@
  * in a space where this member can only view, the file page is read-only.
  * Previews: images (<img>), PDF (<object> on a blob: URL), audio and video (native controls), text (the first 200 KB as
  * plain text). Other kinds offer the file to open in a new tab.
- * API: FilesUI = {body(m), after(m), entries(), entry(id), ensureRec(id), setTags(id, tags), rename(id, name),
+ * API: FilesUI = {body(m), after(m), entries(), entry(id), ensureRec(id), setTags(id, tags), rename(id, name), previewKind(e),
  *   remove(id) (no questions), askRemove(id), add(files), ready}
  * Tests: test/fileobj.test.js, test/files.smoke.js (FO-xx). */
 "use strict";
@@ -27,6 +27,16 @@ const FilesUI = (() => {
   const ro = e => { try { return TrellisSpaces.isSpaceWs(e.ws) && TrellisSpaces.readOnly(e.ws); } catch (x) { return false; } };
   const KIND = { image: ["afe.slash.image", "Image"], pdf: ["afe.slash.pdf", "PDF"], audio: ["afe.slash.audio", "Audio"], video: ["afe.slash.video", "Video"], text: ["afe.slash.text", "Text"], other: ["om.fOther", "Other"] };
   const kindName = k => LX(KIND[k][0], KIND[k][1]);
+  /* Round 10 (N8): what may be shown inline is a whitelist — raster images, PDF, audio, video and plain text. HTML, SVG,
+     XHTML, XML and everything else are offered as a download only (an SVG or a page can carry script). */
+  const RASTER = /^image\/(png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/i, PLAIN = /^(text\/(plain|markdown|csv|tab-separated-values|x-log)|application\/json)$/i;
+  const PLAIN_EXT = /\.(txt|md|markdown|csv|tsv|json|log)$/i, RASTER_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i;
+  function previewKind(e) {
+    const t = String(e.type || "").toLowerCase().split(";")[0].trim(); const n = String(e.name || "");
+    if (e.kind === "image") return RASTER.test(t) || (!t && RASTER_EXT.test(n)) ? "image" : "other";
+    if (e.kind === "text") return PLAIN.test(t) || ((!t || t === "application/octet-stream") && PLAIN_EXT.test(n)) ? "text" : "other";
+    return e.kind === "pdf" || e.kind === "audio" || e.kind === "video" ? e.kind : "other";
+  }
   const src = e => { try { return attSrc(e.att); } catch (x) { return e.att.data || e.att.url || "/_blob/" + e.id; } };
   const day = ms => (ms ? new Date(ms).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—");
   const useChip = u => { const rw = OM.row(u.id); return rw ? `<button type="button" class="afd-relchip om-chip" data-act="nav" data-route="${esc(OM.route(rw))}">${AFP.iconHTML(OM.icon(rw))}${esc(OM.title(rw))}</button>` : ""; };
@@ -86,7 +96,7 @@ const FilesUI = (() => {
   function rowsHTML() {
     const u = ui(); const list = F.sortBy(F.filter(entries(), u), u.sort, u.dir);
     if (!list.length) return `<tr><td colspan="5" class="muted">${esc(entries().length ? IT("fNoMatch", "No file matches.") : IT("fNone", "No files yet. Files attached to tasks, projects and pages appear here."))}</td></tr>`;
-    return list.map(e => `<tr data-fo="${esc(e.id)}"><td class="fo-name"><button type="button" class="fo-open" data-act="nav" data-route="file-${esc(e.id)}">${e.kind === "image" ? `<img src="${esc(src(e))}" alt="" class="fo-thumb">` : `<span class="fo-ic" aria-hidden="true">📎</span>`}<span>${esc(e.name)}</span></button>${e.tags.length ? `<span class="fo-tags">${e.tags.map(t => `<span class="chip">#${esc(t)}</span>`).join("")}</span>` : ""}</td>
+    return list.map(e => `<tr data-fo="${esc(e.id)}"><td class="fo-name"><button type="button" class="fo-open" data-act="nav" data-route="file-${esc(e.id)}">${previewKind(e) === "image" ? `<img src="${esc(src(e))}" alt="" class="fo-thumb">` : `<span class="fo-ic" aria-hidden="true">📎</span>`}<span>${esc(e.name)}</span></button>${e.tags.length ? `<span class="fo-tags">${e.tags.map(t => `<span class="chip">#${esc(t)}</span>`).join("")}</span>` : ""}</td>
       <td>${esc(kindName(e.kind))}</td><td class="fo-num">${esc(fmtSize(e.size))}</td><td>${esc(day(e.addedAt))}</td><td class="fo-uses">${e.uses.map(useChip).join(" ") || `<span class="muted">—</span>`}</td></tr>`).join("");
   }
   function libHTML() {
@@ -109,7 +119,7 @@ const FilesUI = (() => {
       <div class="hstack fo-head">${S.ui.foRen === id && !lock ? `<form class="hstack" data-form="fo-ren" data-id="${esc(id)}"><input class="ctl" name="n" value="${esc(e.name)}" maxlength="200" required aria-label="${esc(L("tpl.rename"))}"><button type="submit" class="btn sm primary">${esc(L("tpl.rename"))}</button></form>` : `<h2 class="fo-title">${esc(e.name)}</h2>${lock ? "" : `<button type="button" class="btn sm" data-act="fo-rename" data-v="${esc(id)}">${esc(L("tpl.rename"))}</button>`}`}</div>
       <p class="muted fo-meta">${esc(kindName(e.kind))} · ${esc(fmtSize(e.size))} · ${esc(L("dx.hist.added"))} ${esc(day(e.addedAt))}${owner ? ` · ${useChip(e.owner)}` : ""}</p>
       ${lock ? `<p class="banner">${esc(IT("fRO", "This file is in a shared space where you can only view."))}</p>` : ""}
-      <div class="fo-prev" id="foPrev" data-kind="${e.kind}"></div>
+      <div class="fo-prev" id="foPrev" data-kind="${previewKind(e)}"></div>
       <div class="fo-sec"><div class="om-sec-t">${esc(L("filters.tags"))}</div><div class="fo-tagrow">${e.tags.map(t => `<span class="chip">#${esc(t)}${lock ? "" : `<button type="button" class="icon-btn sm" data-act="fo-tag-rm" data-id="${esc(id)}" data-v="${esc(t)}" aria-label="${esc(L("interact.delete"))} #${esc(t)}">${ic("x")}</button>`}</span>`).join("")}
         ${lock ? "" : `<form class="om-inline" data-form="fo-tag-add" data-id="${esc(id)}"><input class="ctl sm" name="t" maxlength="60" placeholder="${esc(L("dx.org.tagAdd"))}" aria-label="${esc(L("dx.org.tagAdd"))}"></form>`}</div></div>
       <div class="fo-sec"><div class="hstack"><div class="om-sec-t">${esc(L("afd.props"))}</div>${lock ? "" : `<button type="button" class="btn sm afp-ghost" data-act="fo-prop-add" data-v="${esc(id)}">${ic("plus")}${esc(LX("om.addProp", "Add property"))}</button>`}</div>${rid ? `<div class="om-props" data-om-props="pages:${esc(rid)}"></div>` : ""}</div>
@@ -120,16 +130,16 @@ const FilesUI = (() => {
   let blobUrl = null;
   async function preview(el, e) {
     if (!el || el.dataset.done === e.id) return; el.dataset.done = e.id;
-    const s = src(e); const alt = esc(e.name);
+    const s = src(e); const alt = esc(e.name); const kind = previewKind(e);
     if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
-    if (e.kind === "image") el.innerHTML = `<img class="fo-img" src="${esc(s)}" alt="${alt}">`;
-    else if (e.kind === "audio") el.innerHTML = `<audio controls preload="metadata" src="${esc(s)}" aria-label="${alt}"></audio>`;
-    else if (e.kind === "video") el.innerHTML = `<video controls preload="metadata" src="${esc(s)}" aria-label="${alt}"></video>`;
-    else if (e.kind === "pdf" || e.kind === "text") {
+    if (kind === "image") el.innerHTML = `<img class="fo-img" src="${esc(s)}" alt="${alt}">`;
+    else if (kind === "audio") el.innerHTML = `<audio controls preload="metadata" src="${esc(s)}" aria-label="${alt}"></audio>`;
+    else if (kind === "video") el.innerHTML = `<video controls preload="metadata" src="${esc(s)}" aria-label="${alt}"></video>`;
+    else if (kind === "pdf" || kind === "text") {
       let blob = null; try { blob = await (await fetch(s)).blob(); } catch (x) { blob = null; }
       if (!el.isConnected) return;
       if (!blob) { el.innerHTML = `<p class="muted">${esc(IT("fNoPreview", "No preview for this kind of file."))}</p>`; return; }
-      if (e.kind === "pdf") { blobUrl = URL.createObjectURL(new Blob([blob], { type: "application/pdf" })); el.innerHTML = `<object class="fo-pdf" type="application/pdf" data="${esc(blobUrl)}" aria-label="${alt}"><p class="muted">${esc(IT("fNoPreview", "No preview for this kind of file."))}</p></object>`; }
+      if (kind === "pdf") { blobUrl = URL.createObjectURL(new Blob([blob], { type: "application/pdf" })); el.innerHTML = `<object class="fo-pdf" type="application/pdf" data="${esc(blobUrl)}" aria-label="${alt}"><p class="muted">${esc(IT("fNoPreview", "No preview for this kind of file."))}</p></object>`; }
       else { const t = await blob.slice(0, 200 * 1024).text(); if (!el.isConnected) return; const pre = document.createElement("pre"); pre.className = "fo-text"; pre.dir = "auto"; pre.textContent = t; el.textContent = ""; el.appendChild(pre); }
     } else el.innerHTML = `<p class="muted">${esc(IT("fNoPreview", "No preview for this kind of file."))}</p>`;
   }
@@ -166,5 +176,5 @@ const FilesUI = (() => {
   .fo-uses{margin:0}.fo-warn{margin:8px 0}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   @media (max-width:700px){.fo-tbl th:nth-child(4),.fo-tbl td:nth-child(4){display:none}}`);
-  return { body, after, entries, entry, ensureRec, setTags, rename, remove, askRemove, add, ready: true };
+  return { body, after, entries, entry, ensureRec, setTags, rename, remove, askRemove, add, previewKind, ready: true };
 })();

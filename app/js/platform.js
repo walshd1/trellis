@@ -152,7 +152,7 @@ const TrellisPlatform = (() => {
     const events = []; let cur = null, nested = 0;
     for (const line of lines) {
       if (/^BEGIN:VEVENT$/i.test(line)) { cur = { exdates: [] }; nested = 0; continue; }
-      if (/^END:VEVENT$/i.test(line)) { if (cur && cur.start && !/^CANCELLED$/i.test(cur.status || "")) events.push(cur); cur = null; continue; }
+      if (/^END:VEVENT$/i.test(line)) { if (cur && cur.start && !/^CANCELLED$/i.test(cur.status || "") && !cur.ownPush) events.push(cur); cur = null; continue; }
       if (!cur) continue;
       if (/^BEGIN:/i.test(line)) { nested++; continue; }
       if (/^END:/i.test(line)) { nested = Math.max(0, nested - 1); continue; }
@@ -165,7 +165,8 @@ const TrellisPlatform = (() => {
         case "UID": cur.uid = value; break;
         case "SUMMARY": cur.summary = icsText(value); break;
         case "LOCATION": cur.location = icsText(value); break;
-        case "URL": cur.url = value; break;
+        case "URL": cur.url = value; if (/^trellis:task\//.test(value)) cur.ownPush = true; break; // round 10 (201): our own pushed event
+        case "X-TRELLIS-TASK": cur.ownPush = true; break;
         case "STATUS": cur.status = value; break;
         case "DTSTART": cur.start = parseICSTime(value, params); break;
         case "DTEND": cur.end = parseICSTime(value, params); break;
@@ -980,12 +981,13 @@ const TrellisPlatform = (() => {
       const App = capPlugin("App"), LN = capPlugin("LocalNotifications");
       if (App) {
         try { App.addListener("appUrlOpen", ev => handleDeepLink(ev && ev.url)); } catch (x) {}
-        try { App.addListener("resume", () => { reschedule(); runSync("resume"); refreshIcs(); }); } catch (x) {}
+        try { App.addListener("resume", () => { reschedule(); runSync("resume"); refreshIcs(); resumeFns.forEach(f => { try { f(); } catch (y) {} }); }); } catch (x) {}
         try { Promise.resolve(App.getLaunchUrl && App.getLaunchUrl()).then(r => r && r.url && handleDeepLink(r.url), () => {}); } catch (x) {}
       }
       if (LN) try { LN.addListener("localNotificationActionPerformed", ev => onNotificationAction(ev && ev.actionId, ev && ev.notification && ev.notification.extra)); } catch (x) {}
     }
     handleLaunchParams();
+    nativeBoot(); // round 10: window frame, device calendar, App Group queue (js/wave13-native.js)
     document.addEventListener("visibilitychange", () => { if (!document.hidden) { runSync("resume"); rescheduleSoon(); } });
 
     // Wait for data, then start.
@@ -1004,9 +1006,46 @@ const TrellisPlatform = (() => {
   loadSecretFlags().then(() => applyAI());
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", onDomReady); else setTimeout(onDomReady, 0);
 
-  return Object.assign({}, pure, {
+  /* ---------- round 10 (wave D): bridges for js/wave13-native.js (loaded on first use) ---------- */
+  const resumeFns = [];
+  function loadW13D() {
+    if (W.W13D && W.W13D.full) { try { W.W13D.install(); } catch (e) {} return; }
+    if (document.querySelector('script[data-w13d]')) return;
+    const sc = document.createElement("script"); sc.src = "js/wave13-native.js"; sc.async = true; sc.dataset.w13d = "1"; document.head.appendChild(sc);
+  }
+  /** Calendar bridge (201): desktop shells through lib.rs cal_* (macOS, Linux); apps through the TrellisCalendar plugin. */
+  const tauriCal = () => ({ available: true, requestAccess: () => invoke("cal_access"), targets: () => invoke("cal_targets"), find: a => invoke("cal_find", { calendarId: a.calendarId, marker: a.marker }),
+    upsert: ev => invoke("cal_upsert", { ev }), delete: a => invoke("cal_delete", { calendarId: a.calendarId, eventId: a.eventId, marker: a.marker }) });
+  const capCal = pl => ({ available: true, requestAccess: () => pl.requestAccess().then(r => !!(r && r.granted)), targets: () => pl.targets().then(r => (r && r.calendars) || []), find: a => pl.find(a).then(r => (r && r.eventId) || null),
+    upsert: ev => pl.upsert(ev).then(r => ({ eventId: r && r.eventId })), delete: a => pl.delete(a).then(r => ({ deleted: !!(r && r.deleted) })) });
+  /** iOS App Group files (27, 246) through the TrellisAppGroup plugin: the capture queue and the read snapshot. */
+  const capGroup = pl => ({ list: dir => pl.list({ dir }).then(r => (r && r.names) || []), read: name => pl.read({ name }).then(r => (r && r.text) || ""), readFile: name => pl.readFile({ name }).then(r => (r && r.data) || ""),
+    write: (name, text) => pl.write({ name, text }), remove: name => pl.remove({ name }) });
+  function nativeBoot() {
+    const e = env();
+    if (e.tauri) {
+      invoke("cal_supported").then(ok => { if (ok) pub.cal = tauriCal(); }, () => {}).finally(loadW13D);
+      // built-in window frame (301): the app draws its own title bar when the window started frameless
+      invoke("window_prefs_get").then(p => { if (!p || p.activeFrame !== "builtin") return; const add = () => { if (!W.W13D || !W.W13D.titlebarHTML) return setTimeout(add, 200); if (document.querySelector(".w13-tb")) return;
+        document.body.insertAdjacentHTML("afterbegin", W.W13D.titlebarHTML()); document.body.classList.add("w13-frameless");
+        if (has("addStyle")) addStyle(".w13-tb{position:fixed;top:0;left:0;right:0;height:30px;display:flex;align-items:center;gap:2px;padding-left:12px;background:var(--surface-2);border-bottom:1px solid var(--line);z-index:9999;user-select:none;-webkit-user-select:none}.w13-tb-t{flex:1;font-size:12px;color:var(--muted)}.w13-tb-b{width:40px;height:30px;display:grid;place-items:center}.w13-tb-b:hover{background:var(--line)}.w13-tb-b svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.2}body.w13-frameless .app{height:calc(100% - 30px);margin-top:30px}");
+        const bar = document.querySelector(".w13-tb");
+        bar.addEventListener("click", ev => { const b = ev.target.closest("[data-w13-win]"); if (b) invoke("window_control", { action: b.dataset.w13Win }).catch(() => {}); });
+        bar.addEventListener("dblclick", ev => { if (!ev.target.closest("[data-w13-win]")) invoke("window_control", { action: "toggle_maximize" }).catch(() => {}); }); }; add(); }, () => {});
+    } else if (e.cap) {
+      const cal = capPlugin("TrellisCalendar"), grp = capPlugin("TrellisAppGroup");
+      if (cal) pub.cal = capCal(cal);
+      if (grp) pub.appGroup = capGroup(grp);
+      if (cal || grp) loadW13D();
+    }
+  }
+  const pub = Object.assign({}, pure, {
+    invoke: (cmd, args) => (env().tauri ? invoke(cmd, args) : Promise.reject(new Error("desktop only"))), listen: tauriListen,
+    onResume: fn => { resumeFns.push(fn); }, confirm: async msg => (env().tauri ? !!(await invoke("plugin:dialog|confirm", { message: String(msg), title: "Trellis", kind: "warning" }).catch(() => W.confirm(msg))) : W.confirm(msg)),
+    openLocal: path => invoke("attachment_open_path", { path }), loadW13D,
     env, config: () => cfg, saveConfig: saveCfg, secrets, http, nativeFetch, selfHostedClient, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
     handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI, buildSnapshot: buildSnap, applySnapshot: applySnap,
   });
+  return pub;
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = TrellisPlatform;
