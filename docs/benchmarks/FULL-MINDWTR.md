@@ -580,3 +580,17 @@ Built from the clean-room spec only (no Mindwtr source read). Tests: `app/test/w
 | N5 | **Present.** Task menu → Copy notes (only when the task has notes; copied exactly as stored) and Copy details (the drawer's `taskDetailsText`, identical text). | W13A-06 |
 | 295 / A37 | Guard: with example data only and a 600 px tall window the last Next Action's in-row editor starts 4 px under its row (plain In-row and the Mindwtr look). | W13A-07 |
 | 12 | Guard: Mindwtr quick-add style with "Clean up date text" off keeps "tomorrow" in the title and still sets the date. | W13D-06 |
+
+## Round 10 clean-room builds — follow-up hooks
+
+The hooks the four waves left between them, built from the clean-room spec and the coordinator's notes only (no Mindwtr source
+read). Tests: `app/test/w13-hooks.smoke.js` (W13H-01…05, Playwright, clock 2026-11-17) and `server/test/w13-mail-charset.test.js`
+(W13G-00…06, Node).
+
+| Row | Round 10 (clean-room build) | Tests |
+|---|---|---|
+| N1 | **Present (editor part).** In the task editor's Links & files, a bare http(s) address is added labelled with itself (and a link id) and, with "Fetch titles of linked pages" on, `W13C.lookupLabel` replaces the label with the page title only while it still reads the address. `Title \| address` and `[Title](address)` keep the typed title and ask nothing; the switch off asks nothing. | W13H-01 |
+| N8 | **Present (web links).** Drawer links, notes links and every `safeUrl` path (project links and bookmarks, Inbox clarify links, calendar event links) go through `W13D.safeHref`: `javascript:`, `vbscript:`, `file:` and `data:` are not clickable. Attachments (task drawer, project dialog, PDF fallbacks, data: links in notes) open through one action: viewable types (raster images, PDF, audio, video, plain text) from a `blob:` copy, HTML / SVG / XML and the rest as a download. | W13H-02 |
+| A35 | **Present (leftovers).** The exact-date hover title, the Today / Upcoming / Forecast day subtitles, My Day's subtitle, the editor's "Created" date, the weekly review's "Since" date and the completion month groups (grouped by that calendar's months) follow the Calendar system; Gregorian output is unchanged byte for byte. | W13H-03, W13H-05 |
+| 225 | **Present (drawer note).** Another device's large file synced through Dropbox shows only the Dropbox line ("in Dropbox; it downloads here when this device syncs with Dropbox", or downloading / synced), never "stored on that device only"; the sync-server note no longer claims Dropbox files either. | W13H-04 |
+| 244 / G1 | **Present (charsets).** E-mail capture (webhook and IMAP folder) decodes MIME parts after quoted-printable / base64 and RFC 2047 words in Subject / From by their declared charset (TextDecoder: ISO-2022-JP, Shift_JIS, EUC, GB18030, Big5, windows-125x, ISO-8859-x, KOI8-R …); adjacent words are joined across folded lines; unknown charsets read as UTF-8 when valid, else windows-1252. | W13G-01…06 |

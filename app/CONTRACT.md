@@ -2953,3 +2953,31 @@ Start-up weight: wave C adds one script line and pays it back by loading the fee
   (`taskDetailsText`, the drawer's text).
 API: `W13A = {load(), f2Row(), rename(id), font()}` (startup stub); `W13AX = {rename, font, fill, families()}` (js/wave13-tasks.js,
 loaded on first use). Tests: test/w13-tasks.smoke.js (W13A-xx), test/w13-dates.test.js (W13D-xx).
+
+## Round 10 follow-up hooks (js/ui-detail.js linkAdd / attA / attOpen / ACT "att-open"; core.js calLong; server/src/email-in.js)
+- **Editor links (N1).** `#d-linkurl` Enter → `linkAdd(t, text)`: `[Title](url)` and `Title | url` store `{id, title, url}` as typed;
+  a bare http(s) address stores `title: url` and, unless `lpGet("lookupTitles") === false` (then no request and no module load),
+  asks `W13C.lookupLabel(url)`; the answer replaces that link's title only while it still equals the address. Other text keeps the
+  old shape (title = the address without its scheme, 80 characters). New links carry an `id` (lib/crdt-fields.js "id" array).
+- **Safe links (N8).** Drawer links render an `href` only when `W13D.safeHref` accepts it (scheme-less text gets `https://`;
+  `host:port` counts as scheme-less); rtc-safe.js `safeUrl` (TrellisSafe.url) also refuses what `W13D.safeHref` refuses, so every
+  `safeUrl` caller follows it. Rendered notes: `data:` image / audio / video / PDF links become `href="#" data-act="att-open"
+  data-src=…`; other refused links lose their `href`. Attachments: `attA(a, src)` = `<a data-act="att-open" data-v=id>` with a
+  real `href` only for a non-`data:` source of a viewable type; `attOpen(src, name, type)` turns a `data:` source into a `blob:`
+  copy (revoked after 60 s), opens viewable types (`ATT_VIEW`: PNG, JPEG, GIF, WebP, AVIF, BMP, PDF, audio, video, text/plain;
+  for `data:` the URL's own type counts) in a new tab without an opener, and downloads everything else under the file's name.
+  Used by the task drawer, the project dialog (js/mindwtr-gaps.js) and the PDF fallbacks (js/views-extra.js).
+- **Calendar system (A35).** `calLong(ymd, intlOptions)` (core.js; was ui-calendar.js) = `fmtDateCal(ymd, o)` or the Gregorian
+  `toLocaleDateString(undefined, o)`; used by the calendar headers, Today / Upcoming / Forecast subtitles, My Day's subtitle,
+  "Created" in the editor and the weekly review's "Since". `fmtExact` (hover titles) uses `fmtDateCal` (with a Date format: the
+  Gregorian weekday + the preset on that calendar's numbers; ISO stays Gregorian). Group by completion: months of that calendar
+  (key from the month's first day). Gregorian output unchanged.
+- **Dropbox files of another device (225).** js/wave7-data.js leaves `dbx` files out of its "Large files" note and its link text
+  says the file is in Dropbox (`w13c.dbxAway`); js/wave13-cal-more.js dbxDrawer shows that line when the file is neither here nor
+  downloading; js/wave10-data.js `blobHandles` excludes `dbx` files and never fetches them from the sync server.
+- **Mail charsets (G1).** `parseRaw(raw)` takes the message as a Buffer (bytes kept: the IMAP watcher and `message/rfc822`
+  webhook bodies pass it so) or a string (taken as UTF-8 text). `decodeText(bytes, charset)` = TextDecoder(charset); none, US-ASCII
+  or an unknown label → UTF-8 if valid, else windows-1252. `decodeBody(body, transferEncoding, charset)` undoes base64 /
+  quoted-printable first. `decodeWords(header)` decodes RFC 2047 words by charset, joins adjacent words (whitespace between them
+  dropped, also across folds; same-charset words decoded together) and reads the bytes between them like an unknown charset.
+- Tests: `app/test/w13-hooks.smoke.js` (W13H-01…05), `server/test/w13-mail-charset.test.js` (W13G-00…06). Strings: `w13c.dbxAway`.
