@@ -25,6 +25,7 @@ const { createPrSync } = require("./prsync"); // work items: pull / merge reques
 const { createW10Int } = require("./w10-int"); // wave 10: Web Push, webhooks, plug-in download
 const { createW10Data } = require("./w10-data"); // wave 10: SSE push channel + presence, large-attachment blob store
 const Pages = require("./pages");
+const { createImapWatch } = require("./imap-watch"); // round 10 (244): e-mail capture by watching an IMAP folder
 const { createQuota } = require("./quota"); // wave 11 (SRV-01): one storage budget per namespace over all of attachments/
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
@@ -79,6 +80,7 @@ function createApp(config, opts = {}) {
   // Outgoing requests to user-supplied addresses use the SSRF-safe fetcher (src/safe-fetch.js); opts.fetch is a test seam.
   const integrations = createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const mcp = createMcpHandler(service, { integrations });
+  const imap = createImapWatch({ store, service, config, clock, logger, env: opts.imapEnv || process.env, lookup: opts.icsLookup || null, ca: opts.imapCa || null }); // TLS only, SSRF-checked host
   const linkPreview = createLinkPreview(config, icsFetcher); // wave 9: link cards (same SSRF-safe fetch as calendar feeds)
   const unsplash = createUnsplash(config, { fetchImpl: opts.fetch || createSafeFetch({ redirect: "follow", timeoutMs: 10000, maxBytes: 5 * 1024 * 1024, agent: "TrellisSync-unsplash", lookup: opts.icsLookup || undefined }).fetch }); // wave 9: operator-key proxy
   const converter = opts.converter || createConverter(config, { logger, spawn: opts.spawn });
@@ -562,6 +564,7 @@ function createApp(config, opts = {}) {
 
     // ---- integrations: e-mail reminders / digest, server-side task sources ----
     if (seg[0] === "integrations" && seg[1] === "prs" && seg.length === 2) return prsync.route(req, res, { M, readJson, send, maxBody: config.maxJsonBody }); // work items: pull requests (src/prsync.js)
+    if (seg[0] === "integrations" && seg[1] === "imap") return imap.route(req, res, { seg, M, ns, readJson, send }); // round 10 (244): src/imap-watch.js
     if (seg[0] === "integrations") return integrations.route(req, res, { seg, M, ns, readJson, send });
     if (seg[0] === "push" || seg[0] === "hooks" || (seg[0] === "plugins" && seg[1] === "fetch")) return w10i.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); // wave 10 (src/w10-int.js)
     // Calendar feeds whose hosts block browser CORS (app js/wave6-data.js): SSRF-safe fetch, src/fetch-ics.js.
@@ -786,7 +789,8 @@ function createApp(config, opts = {}) {
   w10d.attach(server); // open event streams end on close
   if (live) { const c1 = server.close.bind(server); server.close = function (cb) { live.closeAll(); return c1(cb); }; } // and live streams
   if (signal) { const c2 = server.close.bind(server); server.close = function (cb) { signal.close(); return c2(cb); }; } // and waiting signalling reads
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal };
+  { const c3 = server.close.bind(server); server.close = function (cb) { imap.stop(); return c3(cb); }; } // IMAP watchers end with the server
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap };
 }
 
 module.exports = { createApp, VERSION };

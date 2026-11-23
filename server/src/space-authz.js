@@ -42,6 +42,7 @@ const POLICY = [
   ["GET HEAD", "sections/**", "viewer"],
   ["POST PATCH DELETE", "sections/**", "editor"],
   ["GET HEAD", "search", "viewer"],
+  ["*", "people", deny("the people list (round 10, N7) is for server and API tokens")],
   ["GET HEAD", "pages/**", "viewer"],
   // ---- attachments and blobs (the space's own storage budget) ----
   ["POST DELETE", "attachments/orphans", "admin"], // deletes files nobody references
