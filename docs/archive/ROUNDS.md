@@ -59,3 +59,29 @@ scripts/codemap-areas.json notes the source of each new file.
  *   - Project pages: pages with projectId; a Pages strip and page list on the project, "New page in this project", and a
  *     page's "Move to project…". */
 ```
+
+## `app/js/wave12-ui.js`
+
+```text
+/* Trellis wave 12, builder C: views and integrations (prefix w12u). Tests: test/wave12-ui.smoke.js (W12U-xx),
+ * server/test/w12-sources.test.js. Closes round-9 audit rows (docs/benchmarks/FULL-*.md):
+ *
+ *  1. In-row editor placement (Mindwtr 295 / A37, Things gap 7). The placement fix lives in js/ui-extra.js placeEditor (it
+ *     re-measures after later render hooks and when the list or the editor changes size). Here: in the Things look the
+ *     in-place editor is a compact card (title, notes, checklist, When, Deadline, tags) with "All fields" for the full editor.
+ *  2. AppFlowy: duplicate a database view (js/projects/project-pages.js Manage views), per-column Wrap text in grids (js/projects/database.js
+ *     Columns popover; view.nowrap {colKey: true}), archive / unarchive mentions with an Archived tab (js/wave9-ai.js), an area
+ *     page ("space": its projects and pages, page.areaId) with Duplicate area (projects with their tasks, pages with their
+ *     sub-pages), code blocks and images inside table cells (js/wave9-ui.js W9UTable, js/notes/editor.js table toolbar).
+ *  3. Jira: the sync server reads Mindwtr's props.description (server/src/app.js); worklog uploads from a web page go through
+ *     the sync server (POST /v1/integrations/sources/worklog, server/src/integrations.js, SSRF-safe fetch) instead of
+ *     calling Jira directly. The Trellis apps (native fetch) keep calling Jira directly.
+ *  4. Vikunja look: label pills in each label's colour (readable text colour), no Trellis P1–P4 chip next to "! Urgent".
+ *  5. Calendar week view: the "Plan next actions" panel shows its first 50 actions (js/calendar/calendar.js), which took the week
+ *     view with 10,000 tasks from ~0.85 s to ~0.2 s. Issue providers ClickUp, Trello and Nextcloud Deck on the GX.SOURCES
+ *     contract (these hosts answer no browser CORS requests for tokens, so web pages run them on the sync server).
+ *  6. Big projects: ticking a task / quick add with 10,000 tasks — the sidebar is drawn right after the view once it is slow
+ *     (js/core/ui-base.js renderSideSoon), the phone tab bar no longer builds the whole nav catalogue, and the light-row fill after
+ *     a re-render reads boxes by binary search (js/wave11-perf.js).
+ * API (tests): W12U {card, areaPage, dupArea, worklogViaServer, providers, test}. */
+```

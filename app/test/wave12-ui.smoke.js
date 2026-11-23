@@ -1,4 +1,4 @@
-/* Wave 12 builder C (js/wave12-ui.js, js/integrations/issue-sources-more.js, prefix w12u): views and integrations. Ids W12U-xx.
+/* Wave 12 builder C (js/settings/look-presets.js, js/projects/area-page.js, js/integrations/issue-providers.js, js/integrations/issue-sources-more.js, prefix w12u): views and integrations. Ids W12U-xx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave12-ui.smoke.js   (ONLY=W12U-03 runs one; W12U_SHOTS=<dir> saves
    screenshots). W12U-07 starts the sync server (server/src/server.js) and a local fake Jira; W12U-10 builds a 10,000-task
    library in IndexedDB (test/perf-data.js). Server-side tests: server/test/w12-sources.test.js (W12S-xx). */

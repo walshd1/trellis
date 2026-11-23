@@ -1,5 +1,5 @@
 "use strict";
-/* Wave 12 (app js/wave12-ui.js, js/integrations/issue-sources-more.js, prefix w12u) on the sync server:
+/* Wave 12 (app js/integrations/issue-providers.js, js/integrations/issue-sources-more.js, prefix w12u) on the sync server:
    W12S-01 ClickUp, Trello and Nextcloud Deck sources (local fakes that follow the documented REST shapes and auth): import,
            links, priorities, labels, write-back closing.
    W12S-02 Jira worklogs through the server (POST /v1/integrations/sources/worklog): the tracked time reaches Jira's worklog

@@ -667,9 +667,20 @@
    "to": "js/integrations/issue-sources-more.js",
    "note": "pure; vendored by server/scripts/vendor.js (server/src requires vendor/wave12-sources.js)"
   },
-  "js/wave12-ui.js": {
+  "js/settings/look-presets.js": {
    "area": "settings",
-   "split": true
+   "to": "js/settings/look-presets.js",
+   "note": "From js/wave12-ui.js (step 3). LookPresets; creates W12U (the merged test hook) that the next two files add to."
+  },
+  "js/projects/area-page.js": {
+   "area": "projects",
+   "to": "js/projects/area-page.js",
+   "note": "From js/wave12-ui.js (step 3)."
+  },
+  "js/integrations/issue-providers.js": {
+   "area": "integrations",
+   "to": "js/integrations/issue-providers.js",
+   "note": "From js/wave12-ui.js (step 3). Loads js/integrations/issue-sources-more.js and lib/bw-sources.js lazily by path. wave10-int.js's issue-provider sections join it later: put them before these (wave10-int.js loads earlier)."
   },
   "js/wave13-cal-more.js": {
    "area": "tasks",
@@ -1639,33 +1650,6 @@
    ],
    "level": 1,
    "note": "W12N; W12Csl is pure (test/wave12-notes.test.js)."
-  },
-  "js/wave12-ui.js": {
-   "default": "js/settings/look-presets.js",
-   "blocks": [
-    {
-     "match": "^1\\. THINGS LOOK",
-     "to": "js/settings/look-presets.js"
-    },
-    {
-     "match": "^2\\. APPFLOWY: AREA PAGE",
-     "to": "js/projects/area-page.js"
-    },
-    {
-     "match": "^3\\. JIRA WORKLOGS",
-     "to": "js/integrations/issue-providers.js"
-    },
-    {
-     "match": "^5b\\. ISSUE PROVIDERS",
-     "to": "js/integrations/issue-providers.js",
-     "note": "the start-up installer; the providers themselves stay lazy in js/integrations/issue-sources-more.js"
-    },
-    {
-     "match": "^4\\. VIKUNJA LOOK",
-     "to": "js/settings/look-presets.js"
-    }
-   ],
-   "note": "W12U. Loads js/integrations/issue-sources-more.js and lib/bw-sources.js lazily by path."
   },
   "js/wave13-cal.js": {
    "default": "js/tasks/link-titles.js",
