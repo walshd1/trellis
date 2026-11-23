@@ -97,6 +97,8 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     // offline capture: the lookup fails, is kept for the next start and retried once there
     await p.ev(() => quickAdd("https://article.example/down")); await p.wait(600);
     ok(await p.ev(() => (lpGet("w13cRetry") || []).length === 1), "a failed lookup is remembered for one retry at the next start");
+    const r0 = p.reqs.length; await p.reload(); await ready(p); await p.waitForTimeout(800);
+    ok(p.reqs.slice(r0).some(u => u === "https://article.example/down") && await p.ev(() => !(lpGet("w13cRetry") || []).length), "the next start retries it once (and forgets it after that)");
   }, { pages: (u, r) => {
     if (!u.startsWith("https://article.example/")) return false;
     if (u.endsWith("/down")) { r.abort(); return true; }
@@ -282,6 +284,10 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     await p.waitForFunction(() => (TrellisStorage.meta.get("sync", {}) || {}).provider === "dropbox", null, { timeout: 8000 });
     ok(await p.ev(() => { const s = TrellisStorage.meta.get("sync", {}); return s.provider === "dropbox" && s.auto === true && !!s.lastSyncAt; }), "after the first sign-in a successful first sync makes syncProvider === \"dropbox\" with automatic sync on");
     void q;
+    // Disconnect: this device's tokens go, the Dropbox files stay
+    const files0 = dbx.files.size; await p.go("settings/sync"); await p.wait(300);
+    await p.click('[data-act="gx-signout"][data-v="gxDropbox"]'); await p.wait(200);
+    ok(await p.ev(() => { const a = TrellisStorage.meta.get("gxDropbox", {}); return !a.accessToken && !a.refreshToken && a.clientId === "appkey"; }) && dbx.files.size === files0 && files0 > 0, "Sign out clears this device's tokens and leaves the Dropbox files alone");
   }, { clock: false });
 
   /* W13C-09 29: offline transcription with a fake engine behind the real interface */
