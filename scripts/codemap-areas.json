@@ -647,9 +647,20 @@
    "to": "js/notes/app-link-previews.js",
    "note": "From js/wave10-ai.js (step 3), at its slot in section order. Stays at wave10-ai.js's slot (the plan's notes/link-previews.js loads with wave9-pages.js, earlier). W10A.appPreview / hostOk are used by the lazy wave13-cal-more.js."
   },
-  "js/wave10-data.js": {
+  "js/tasks/date-only-reminders.js": {
+   "area": "tasks",
+   "to": "js/tasks/date-only-reminders.js",
+   "note": "From js/wave10-data.js (step 3), at its slot in section order. Creates window.W10D (the merged test hook; js/sync/live-push.js, its main part, loads two files later). Stays at wave10-data.js's slot (the plan's tasks/reminder-extras.js loads at #66): activeReminderTimes wrapper and Settings order."
+  },
+  "js/tasks/attachments-server.js": {
+   "area": "tasks",
+   "to": "js/tasks/attachments-server.js",
+   "note": "From js/wave10-data.js (step 3), at its slot in section order. Wraps attSrc / localAttach after js/tasks/attachments-large.js (wave7-data.js's slot)."
+  },
+  "js/sync/live-push.js": {
    "area": "sync",
-   "split": true
+   "to": "js/sync/live-push.js",
+   "note": "From js/wave10-data.js (step 3), at its slot in section order. W10D.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Wraps spStart / spStop / syncNow; its Settings section keeps its order."
   },
   "js/wave10-int.js": {
    "area": "integrations",
@@ -1362,24 +1373,6 @@
     }
    ],
    "note": "W5D (test hook)."
-  },
-  "js/wave10-data.js": {
-   "default": "js/sync/live-push.js",
-   "blocks": [
-    {
-     "match": "^1\\. DATE-ONLY REMINDERS",
-     "to": "js/tasks/reminder-extras.js"
-    },
-    {
-     "match": "^2\\. LARGE ATTACHMENTS",
-     "to": "js/tasks/attachments-server.js"
-    },
-    {
-     "match": "^3\\. LIVE PUSH",
-     "to": "js/sync/live-push.js"
-    }
-   ],
-   "note": "W10D (24 test uses; W10D.push is read by wave12-core.js): js/sync/live-push.js keeps W10D as its global."
   },
   "js/wave10-int.js": {
    "default": "js/integrations/issue-providers.js",

@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1667,
+    "typeofGuards": 1666,
     "windowAssign": 180
   },
   "files": {
@@ -186,9 +186,17 @@
     "tasks/multi-select.js": {
       "overrides": 1
     },
-    "wave10-data.js": {
-      "overrides": 6,
-      "wrapGlobal": 5
+    "tasks/date-only-reminders.js": {
+      "overrides": 1,
+      "wrapGlobal": 1
+    },
+    "tasks/attachments-server.js": {
+      "overrides": 2,
+      "wrapGlobal": 2
+    },
+    "sync/live-push.js": {
+      "overrides": 3,
+      "wrapGlobal": 2
     },
     "wave10-int.js": {
       "overrides": 2

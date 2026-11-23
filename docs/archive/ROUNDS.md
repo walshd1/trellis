@@ -446,3 +446,22 @@ scripts/codemap-areas.json notes the source of each new file.
  *   9. Microsoft Planner: plan / bucket on imported tasks, "Assigned to me" list, unassigned opt-in (MS To Do 48 / 11)
  *  10. Tracking presence sooner: sync on start / stop and poll while another device tracks (SP-X05) */
 ```
+
+## `app/js/wave10-data.js`
+
+```text
+/* Wave-10 data / sync gaps (prefix w10d). Tests: test/wave10-data.smoke.js (W10D-xx), test/wave10-data.test.js,
+ * server/test/wave10-data.test.js (W10D-Sx). Targeted fixes live where the behaviour belongs and point here:
+ *   - js/sync/sync.js        page block merge no longer adds leading blank lines (FULL-APPFLOWY 162); syncNow runs one
+ *                       follow-up sync for a caller whose changes the in-flight run missed, and applying a sync result
+ *                       keeps records created or edited while it was in flight (FULL-MINDWTR 223 note: first WebDAV sync
+ *                       of a second device lost device A's task). Vendored into server/.
+ *   - js/wave9-ai.js    Ramble: a spoken day is the task date (planned) in Todoist style (FULL-TODOIST 148)
+ *   - js/wave7-data.js  the large-file drawer note leaves files kept on the sync server to this module
+ *   - server/src/merge.js      the fallback merge applies the task.tsdAt tracked-time rule
+ *   - server/src/w10-data.js   GET /v1/events (SSE), /v1/presence, PUT /v1/attachments/blobs/<sha256>
+ * Sections below:
+ *   1. Date-only start / due reminders at a chosen time (Mindwtr A28, #1570)
+ *   2. Large attachments through the sync server's blob store (TickTick 37, OmniFocus 36)
+ *   3. Live push from the sync server: "data changed" nudges and tracking presence over Server-Sent Events (SP-X05) */
+```
