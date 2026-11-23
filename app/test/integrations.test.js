@@ -1,7 +1,7 @@
 /* node test/integrations.test.js — pure parts of js/integrations.js */
 process.env.TZ = "UTC";
 const assert = require("node:assert");
-try { global.Recur = require("../js/recur.js"); } catch (e) { /* optional */ }
+global.Recur = require("../js/recur.js");
 global.Importers = require("../js/importers.js");
 const I = require("../js/integrations.js");
 const P = I.pure;

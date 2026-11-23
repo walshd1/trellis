@@ -1,7 +1,7 @@
 /* Tests for js/parse.js — run: node test/parse.test.js */
 "use strict";
 const assert = require("node:assert");
-try { global.Recur = require("../js/recur.js"); } catch (e) { /* standalone: parse.js uses its own fallback */ }
+global.Recur = require("../js/recur.js");
 const { QuickAdd, Filter } = require("../js/parse.js");
 
 const NOW = new Date(2026, 10, 15, 10, 0); // Sunday 15 Nov 2026 10:00

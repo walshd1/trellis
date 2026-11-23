@@ -69,7 +69,7 @@ async function coldStart(p, url) {
 function startupWeight() {
   const html = fs.readFileSync(path.join(APP_DIR, "index.html"), "utf8");
   const srcs = [...html.matchAll(/<script src="(js\/[^"]+)"/g)].map(m => m[1]);
-  return srcs.reduce((a, s) => a + (fs.existsSync(path.join(APP_DIR, s)) ? fs.statSync(path.join(APP_DIR, s)).size : 0), 0) + Buffer.byteLength(html);
+  return srcs.reduce((a, s) => a + fs.statSync(path.join(APP_DIR, s)).size, 0) + Buffer.byteLength(html); // a missing script throws
 }
 
 (async () => {

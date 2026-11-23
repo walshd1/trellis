@@ -10,7 +10,8 @@
  * their sections goes to. Then a reverse index (global → defining file, patched function → patching files in load order).
  *
  * Usage: node scripts/codemap.js            rewrite docs/CODEMAP.md
- *        node scripts/codemap.js --check    exit 1 when docs/CODEMAP.md is out of date, or a file has no area
+ *        node scripts/codemap.js --check    exit 1 when docs/CODEMAP.md is out of date, a file has no area, or a path that
+ *                                           index.html, a lazy loader, build-web.js or vendor.js names is missing
  *        node scripts/codemap.js --json     print the analysis as JSON
  * app/test/codemap.test.js and CI (app-unit job) run the check. After adding, moving or splitting a script: update
  * scripts/codemap-areas.json, then run this. */
@@ -160,6 +161,33 @@ function lazyLoads(srcs, html) {
   scan(html.replace(/<!-- w12c:preload:begin[\s\S]*?w12c:preload:end -->/, "").replace(/<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>/g, ""), "index.html (inline)");
   return out;
 }
+
+/** Every app path that something loads or copies by name, each {path (relative to app/), by}: index.html's script tags,
+ *  preload links and inline loaders, the lazy loaders in app/js and app/lib ("js/x.js" strings, lzJS("x")), the files
+ *  scripts/build-web.js names (APP_FILES, VERSION_FILE, the service worker's importScripts, injected script tags),
+ *  server/scripts/vendor.js's sources and app/tsconfig.check.json's files. Several of these fail silently at run time (a
+ *  try-wrapped importScripts, a lazy loader's catch), so --check and app/test/codemap.test.js require each to exist. */
+function namedPaths() {
+  const out = [];
+  const add = (p, by) => out.push({ path: posix(p).replace(/^\.\//, ""), by });
+  const html = fs.readFileSync(path.join(APP, "index.html"), "utf8");
+  for (const m of html.matchAll(/<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)="((?:js|lib)\/[^"#?]+)"/g)) add(m[1], "app/index.html");
+  const srcs = new Map(listFiles().map(f => [f, fs.readFileSync(path.join(APP, f), "utf8")]));
+  for (const [f, by] of Object.entries(lazyLoads(srcs, html))) for (const b of by) add(f, b === "index.html (inline)" ? "app/index.html (inline)" : "app/" + b);
+  const BW = require("./build-web.js");
+  const bwSrc = fs.readFileSync(path.join(__dirname, "build-web.js"), "utf8");
+  for (const f of Object.values(BW.APP_FILES)) add(f, "scripts/build-web.js APP_FILES");
+  for (const f of BW.SW_IMPORTS) add(f, "scripts/build-web.js SW_IMPORTS (service worker importScripts)");
+  add(path.relative(APP, BW.VERSION_FILE), "scripts/build-web.js VERSION_FILE");
+  for (const m of bwSrc.matchAll(/src="((?:js|lib)\/[\w./-]+\.js)"/g)) add(m[1], "scripts/build-web.js");
+  const V = require("../server/scripts/vendor.js");
+  for (const e of V.FILES.concat(V.OPTIONAL)) add(e.from, "server/scripts/vendor.js");
+  const ts = JSON.parse(fs.readFileSync(path.join(APP, "tsconfig.check.json"), "utf8"));
+  for (const f of ts.files || []) add(f, "app/tsconfig.check.json");
+  return out;
+}
+/** namedPaths() entries whose file does not exist. */
+function missingPaths() { return namedPaths().filter(x => !fs.existsSync(path.join(APP, ...x.path.split("/")))); }
 
 function analyse() {
   const areasCfg = JSON.parse(fs.readFileSync(AREAS, "utf8"));
@@ -393,7 +421,7 @@ function render(r) {
 }
 function anchor(f) { return "f-" + f.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase(); }
 
-module.exports = { analyse, render, sectionsOf, globalsOf, purposeOf, mask, listFiles, OUT, AREAS };
+module.exports = { analyse, render, namedPaths, missingPaths, sectionsOf, globalsOf, purposeOf, mask, listFiles, OUT, AREAS };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
@@ -407,6 +435,8 @@ if (require.main === module) {
     let bad = false;
     if (un.length) { console.error("scripts/codemap-areas.json: no area for " + un.join(", ")); bad = true; }
     if (missing.length) { console.error("scripts/codemap-areas.json names files that no longer exist: " + missing.join(", ")); bad = true; }
+    const gone = missingPaths();
+    if (gone.length) { console.error("missing files that are loaded or copied by name:\n  " + gone.map(x => `app/${x.path} (named by ${x.by})`).join("\n  ")); bad = true; }
     let cur = ""; try { cur = fs.readFileSync(OUT, "utf8"); } catch (e) { /* missing */ }
     if (cur !== md) { console.error("docs/CODEMAP.md is out of date: run node scripts/codemap.js"); bad = true; }
     if (bad) process.exit(1);

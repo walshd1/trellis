@@ -6,7 +6,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-try { global.Recur = require("../js/recur.js"); } catch (e) { /* parse.js has a fallback */ }
+global.Recur = require("../js/recur.js");
 const { QuickAdd } = require("../js/parse.js");
 
 let pass = 0; const fails = [];

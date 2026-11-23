@@ -24,12 +24,25 @@ const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"))
 
 /* ---------- app version file (the artifact has no build step, so app/js/version.js carries package.json's version) ---------- */
 const VERSION_FILE = path.join(APP, "js", "version.js");
+/* App files this script names (relative to app/). Each must exist: a wrong path throws instead of silently changing the
+ * build (a missing sync client would wrap the server's copy and inject a second provider; a missing storage.js would
+ * inject a tag; a missing languages file would skip the strip step). scripts/codemap.js --check checks the list too. */
+const APP_FILES = { storage: "js/storage.js", sync: "js/sync.js", syncHttp: "js/trellis-sync-http.js", platform: "js/platform.js", languages: "js/i18n-extra.js" };
+/* Scripts the generated service worker loads with importScripts (relative to the build root). */
+const SW_IMPORTS = ["js/wave10-int.js"];
+/** The absolute path of an app file this script names (under app/, or under a build's output folder); throws when missing. */
+function appFile(rel, base = APP) {
+  const f = path.join(base, ...rel.split("/"));
+  if (!fs.existsSync(f)) throw new Error(`${path.relative(ROOT, f).split(path.sep).join("/")} is missing (scripts/build-web.js names it)`);
+  return f;
+}
 function versionSource(v = PKG.version) {
   return `/* App version for the artifact and the browser build. Kept in sync with package.json by scripts/build-web.js. */\nvar TRELLIS_VERSION = ${JSON.stringify(v)};\nif (typeof module !== "undefined") module.exports = TRELLIS_VERSION;\n`;
 }
 /** Rewrite app/js/version.js when it no longer matches package.json. Returns true when the file changed. */
 function syncVersionFile() {
-  const want = versionSource(); let cur = null; try { cur = fs.readFileSync(VERSION_FILE, "utf8"); } catch (e) {}
+  if (!fs.existsSync(VERSION_FILE)) throw new Error(`${path.relative(ROOT, VERSION_FILE)} is missing (scripts/build-web.js VERSION_FILE)`);
+  const want = versionSource(); const cur = fs.readFileSync(VERSION_FILE, "utf8");
   if (cur === want) return false; fs.writeFileSync(VERSION_FILE, want); return true;
 }
 
@@ -401,7 +414,7 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("message", e => { if (e.data === "skip-waiting") self.skipWaiting(); });
 // Web Push reminders with Trellis closed (js/wave10-int.js: Complete / Snooze actions call back to the sync server).
-try { importScripts("./js/wave10-int.js"); if (typeof W10I !== "undefined") W10I.swInstall(self); } catch (e) { /* push reminders unavailable */ }
+try { importScripts(${SW_IMPORTS.map(f => JSON.stringify("./" + f)).join(", ")}); if (typeof W10I !== "undefined") W10I.swInstall(self); } catch (e) { /* push reminders unavailable */ }
 async function fromCache(key) {
   return (await (await caches.open(CACHE)).match(key)) || (await (await caches.open(RUNTIME)).match(key)) || null;
 }
@@ -546,22 +559,18 @@ async function build(targetArg = "web", opts = {}) {
   copyDir(path.join(APP, "vendor"), path.join(out, "vendor"));
   copyDir(path.join(APP, "assets"), path.join(out, "assets"));
   copyDir(path.join(APP, "locales"), path.join(out, "locales"), s => !/\.js$/.test(s)); // the builds fetch the JSON; locales/<code>.js is the file:// page's fallback
-  if (target === "web") fs.rmSync(path.join(out, "js", "platform.js"), { force: true });
+  if (target === "web") fs.rmSync(appFile(APP_FILES.platform, out));
   // Interface languages: js/i18n-extra.js loads locales/<code>.json on demand (the plain page also falls back to the generated
   // locales/<code>.js where it cannot fetch; the builds always can, so that fallback is switched off here).
-  const ix = path.join(out, "js", "i18n-extra.js");
-  if (fs.existsSync(ix)) { const before = fs.statSync(ix).size; fs.writeFileSync(ix, require("./i18n-embed.js").strip(fs.readFileSync(ix, "utf8"))); log(`js/i18n-extra.js ${(before / 1024).toFixed(0)} KB -> ${(fs.statSync(ix).size / 1024).toFixed(0)} KB (languages load from locales/*.json)`); }
-  const extras = {
-    storage: fs.existsSync(path.join(APP, "js", "storage.js")),
-    sync: fs.existsSync(path.join(APP, "js", "sync.js")),
-    syncHttp: target !== "web" && fs.existsSync(path.join(ROOT, "server", "client", "trellis-sync-http.js")),
-  };
-  // The app may ship its own copy of the self-hosted client (app/js/trellis-sync-http.js); otherwise wrap the server's.
-  if (fs.existsSync(path.join(APP, "js", "trellis-sync-http.js"))) extras.syncHttp = false;
-  if (extras.syncHttp) fs.writeFileSync(path.join(out, "js", "trellis-sync-http.js"), wrapSyncClient(fs.readFileSync(path.join(ROOT, "server", "client", "trellis-sync-http.js"), "utf8")));
+  { const ix = appFile(APP_FILES.languages, out); const before = fs.statSync(ix).size; fs.writeFileSync(ix, require("./i18n-embed.js").strip(fs.readFileSync(ix, "utf8"))); log(`js/i18n-extra.js ${(before / 1024).toFixed(0)} KB -> ${(fs.statSync(ix).size / 1024).toFixed(0)} KB (languages load from locales/*.json)`); }
+  // The app ships storage.js, sync.js and its own copy of the self-hosted client (APP_FILES), so buildHTML injects none of
+  // them; appFile throws when one is missing rather than wrapping the server's client or injecting tags.
+  appFile(APP_FILES.storage); appFile(APP_FILES.sync); appFile(APP_FILES.syncHttp);
+  const extras = { storage: true, sync: true, syncHttp: false };
   const { html, scripts } = buildHTML(fs.readFileSync(path.join(APP, "index.html"), "utf8"), target, extras);
   fs.writeFileSync(path.join(out, "index.html"), html);
   for (const s of scripts) if (!fs.existsSync(path.join(out, s))) throw new Error(`index.html references ${s}, which is missing from the build`);
+  if (target === "pwa") for (const s of SW_IMPORTS) appFile(s, out); // the service worker's importScripts sits in a try: check its paths here
   if (target === "desktop") fs.writeFileSync(path.join(out, "capture.html"), captureHTML());
   if (target === "pwa") {
     fs.writeFileSync(path.join(out, "manifest.webmanifest"), JSON.stringify(manifest(), null, 2) + "\n");
@@ -580,7 +589,7 @@ function listFiles(dir, base = dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? listFiles(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name)).split(path.sep).join("/")]);
 }
 
-module.exports = { build, buildHTML, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
+module.exports = { APP_FILES, SW_IMPORTS, build, buildHTML, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
 
 if (require.main === module) {
   const args = process.argv.slice(2); const oi = args.indexOf("--out"); const out = oi >= 0 ? args.splice(oi, 2)[1] : undefined;

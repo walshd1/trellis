@@ -11,17 +11,20 @@ function buildHarness() {
   const index = path.join(ROOT, "index.html");
   if (fs.existsSync(index)) {
     const srcs = [...fs.readFileSync(index, "utf8").matchAll(/<script src="(js\/[^"]+)"/g)].map(m => m[1]);
-    if (srcs.length && srcs.every(s => fs.existsSync(path.join(ROOT, s)))) return index; // full shell assembled
+    const gone = srcs.filter(s => !fs.existsSync(path.join(ROOT, s)));
+    if (gone.length) throw new Error("index.html names missing scripts: " + gone.join(", "));
+    if (srcs.length) return index; // full shell assembled
   }
   // Throwaway harness: v1 stylesheet + shell markup, the v2 modules, and stubs for other UI files.
   let css = ":root{--bg:#F3F5F1;--surface:#fff;--surface-2:#E9EDE6;--line:#D7DDD3;--fg:#17201B;--muted:#5B6860;--accent:#2C6A55;--accent-ink:#fff;--accent-soft:#DCEBE3;--p1:#CF3E33;--p2:#DA7B12;--p3:#3570C6;--p4:#8B948F;--ok:#2E7D4F;--warn:#B4532A}";
   const v1 = path.join(ROOT, "trellis.html");
   if (fs.existsSync(v1)) { const s = fs.readFileSync(v1, "utf8"); const m = /<style>([\s\S]*?)<\/style>/.exec(s); if (m) css = m[1]; }
-  const mods = ["engine", "recur", "parse", "importers", "ids", "store", "core", "ui-base"].filter(f => fs.existsSync(path.join(ROOT, "js", f + ".js")));
+  const mods = ["js/engine.js", "js/recur.js", "js/parse.js", "js/importers.js", "js/ids.js", "js/store.js", "js/core.js", "js/ui-base.js"];
+  for (const f of mods) if (!fs.existsSync(path.join(ROOT, f))) throw new Error("calendar harness: " + f + " is missing");
   const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calendar harness</title><style>${css}</style>
 <div class="app" id="app"><aside class="side" id="side"></aside><div class="main"><div class="scroll" id="scroll"><div class="view" id="view"><div id="viewHead"></div><div id="viewBody"></div></div></div></div></div>
 <aside class="drawer" id="drawer" hidden></aside><div class="modal-wrap" id="modalWrap" hidden></div><div class="toasts" id="toasts"></div><div class="alerts" id="alerts"></div>
-${mods.map(f => `<script src="../js/${f}.js"></script>`).join("\n")}
+${mods.map(f => `<script src="../${f}"></script>`).join("\n")}
 <script>
 window.__opened = [];
 function openModal(h){ const w=$("#modalWrap"); w.innerHTML='<div class="modal">'+h+'</div>'; w.hidden=false; }

@@ -35,4 +35,12 @@ ok("CODEMAP-3 docs/CODEMAP.md is current", () => {
   assert.ok(fs.readFileSync(CM.OUT, "utf8") === want, "docs/CODEMAP.md is out of date: run node scripts/codemap.js");
 });
 
+ok("CODEMAP-4 every path index.html, the lazy loaders, build-web.js and vendor.js name exists", () => {
+  const named = CM.namedPaths();
+  assert.ok(named.length > 150, "found the named paths: " + named.length);
+  for (const by of ["app/index.html", "app/index.html (inline)", "scripts/build-web.js APP_FILES", "server/scripts/vendor.js"]) assert.ok(named.some(x => x.by === by), "covers " + by);
+  const gone = CM.missingPaths().map(x => `app/${x.path} (named by ${x.by})`);
+  assert.deepStrictEqual(gone, [], "missing: " + gone.join(", "));
+});
+
 console.log(`codemap.test.js: ${n} checks passed (${r.files.length} files, ${r.sites.length} override sites)`);

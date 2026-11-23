@@ -6,7 +6,8 @@ const path = require("path");
 const { chromium } = require("playwright");
 
 const ROOT = path.join(__dirname, "..");
-const JS = ["engine", "recur", "parse", "importers", "ids", "store", "core", "ui-base", "ui-flows"].filter(n => fs.existsSync(path.join(ROOT, "js", n + ".js")));
+const JS = ["js/engine.js", "js/recur.js", "js/parse.js", "js/importers.js", "js/ids.js", "js/store.js", "js/core.js", "js/ui-base.js", "js/ui-flows.js"];
+for (const f of JS) if (!fs.existsSync(path.join(ROOT, f))) throw new Error("ui-flows harness: " + f + " is missing");
 
 function buildHarness() {
   const v1 = fs.readFileSync(path.join(ROOT, "trellis.html"), "utf8");
@@ -37,7 +38,7 @@ function buildHarness() {
   function go(route) { S.route = route; S.search = ""; document.getElementById("search").value = ""; render(); }
 </script>
 ${stubQA}
-${JS.map(n => `<script src="../js/${n}.js"></script>`).join("\n")}
+${JS.map(f => `<script src="../${f}"></script>`).join("\n")}
 <script>
   ACT.toggle = (el, e) => { e.stopPropagation(); toggleDone(el.dataset.id); };
   ACT.focus = (el, e) => { e.stopPropagation(); const t = S.tasks[el.dataset.id]; updateTask(t.id, { focused: !t.focused }); };

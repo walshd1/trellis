@@ -57,7 +57,7 @@ Trellis engine: pure GTD rules (availability, Focus sections, sequential project
 
 - 627 lines, start-up #1; planned: `js/core/engine.js`
 - Defines (main: `Engine`): `Engine`
-- Tests: bench-engine.smoke.js*, bench-engine.test.js, bugs.smoke.js*, engine.test.js, fixes-data.test.js, globals.smoke.js*, i18n-extra.smoke.js*, parity2.smoke.js*, plan-engine.test.js, plane-a.smoke.js*, plane-b.smoke.js*, sp-vik.smoke.js*, taskwarrior-b.smoke.js*, taskwarrior.smoke.js*, taskwarrior.test.js, things-of.smoke.js*, ui-sp.smoke.js*, wave5-data.smoke.js*, wave9-data.smoke.js
+- Tests: bench-engine.smoke.js*, bench-engine.test.js, bugs.smoke.js*, engine.test.js, fixes-data.test.js, globals.smoke.js*, i18n-extra.smoke.js*, parity2.smoke.js*, plan-engine.test.js, plane-a.smoke.js*, plane-b.smoke.js*, sp-vik.smoke.js*, taskwarrior-b.smoke.js*, taskwarrior.smoke.js*, taskwarrior.test.js, things-of.smoke.js*, ui-calendar.smoke.js, ui-flows.smoke.js, ui-sp.smoke.js*, wave5-data.smoke.js*, wave9-data.smoke.js
 
 <a id="f-js-recur-js"></a>
 ### js/recur.js
@@ -66,7 +66,7 @@ Trellis — recurrence engine (pure). Clean-room implementation from public docs
 
 - 461 lines, start-up #2; planned: `js/core/recur.js`
 - Defines (main: `Recur`): `Recur`
-- Tests: bench-engine.test.js, globals.smoke.js*, importers.test.js, integrations.test.js, io-extra.test.js, parse.test.js, plan-engine.test.js, recur.test.js, sp-vik.smoke.js*, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, things-of.smoke.js*, ui-sp.test.js, w13-dates.test.js, wave9-ai.smoke.js*
+- Tests: bench-engine.test.js, globals.smoke.js*, importers.test.js, integrations.test.js, io-extra.test.js, parse.test.js, plan-engine.test.js, recur.test.js, sp-vik.smoke.js*, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, things-of.smoke.js*, ui-calendar.smoke.js, ui-flows.smoke.js, ui-sp.test.js, w13-dates.test.js, wave9-ai.smoke.js*
 
 <a id="f-js-parse-js"></a>
 ### js/parse.js
@@ -74,7 +74,7 @@ Trellis — recurrence engine (pure). Clean-room implementation from public docs
 Trellis — quick-add parser (QuickAdd) and filter query compiler (Filter). Clean-room implementation written from the public user documentation of Mindwtr and Vikunja …
 
 - 2471 lines, start-up #4; planned: `js/core/parse.js`
-- Tests: fixes-data.test.js, i18n-extra.test.js, parse.test.js, r12.smoke.js, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, todo-tt.smoke.js, ui-flows.smoke.js, w13-dates.test.js, w13-native.test.js, wave11-search.smoke.js
+- Tests: fixes-data.test.js, i18n-extra.test.js, parse.test.js, r12.smoke.js, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, todo-tt.smoke.js, ui-calendar.smoke.js, ui-flows.smoke.js, w13-dates.test.js, w13-native.test.js, wave11-search.smoke.js
 
 <a id="f-js-version-js"></a>
 ### js/version.js
@@ -101,7 +101,7 @@ Trellis record ids (docs/REFACTOR-PLAN.md section 5, "collision-safe ids"
 
 - 55 lines, start-up #10; planned: `js/core/ids.js`
 - Defines (main: `TrellisIds`): `TrellisIds`
-- Tests: crdt-fields.test.js, ids.test.js
+- Tests: crdt-fields.test.js, ids.test.js, ui-calendar.smoke.js, ui-flows.smoke.js
 
 <a id="f-js-store-js"></a>
 ### js/store.js
@@ -110,7 +110,7 @@ Trellis store: the write funnel for synced data and the canonical record state. 
 
 - 506 lines, start-up #11; planned: `js/core/store.js`
 - Defines (main: `Store`): `Store`, `TSTORE`
-- Tests: arch.test.js*, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, delta-sync.smoke.js*, edgeless-merge.test.js, edit-merge.test.js, files.smoke.js*, globals.smoke.js*, live-edit.smoke.js*, live.smoke.js*, objects.smoke.js*, oplog.test.js, org-extra.smoke.js*, p2p-converge.test.js, p2p-gc.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, plane-a.smoke.js*, plane-b.smoke.js*, r11.smoke.js*, r12.smoke.js*, r13.smoke.js*, r13.test.js*, r14.test.js*, r15.test.js*, r16.test.js*, r17.test.js*, r2-plane.smoke.js*, redteam-depth.smoke.js*, settings-meta.smoke.js*, spaces-e2e.smoke.js*, spaces-e2e.test.js*, spaces-r3.smoke.js*, spaces.smoke.js*, store.test.js, sync-channels.test.js*, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta.test.js, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r3.smoke.js*, taskwarrior-r4.smoke.js*, uda.test.js, w13-native.test.js*, wave12-core.smoke.js*, wave9-pages.smoke.js, workspaces-scope.smoke.js*
+- Tests: arch.test.js*, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, delta-sync.smoke.js*, edgeless-merge.test.js, edit-merge.test.js, files.smoke.js*, globals.smoke.js*, live-edit.smoke.js*, live.smoke.js*, objects.smoke.js*, oplog.test.js, org-extra.smoke.js*, p2p-converge.test.js, p2p-gc.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, plane-a.smoke.js*, plane-b.smoke.js*, r11.smoke.js*, r12.smoke.js*, r13.smoke.js*, r13.test.js*, r14.test.js*, r15.test.js*, r16.test.js*, r17.test.js*, r2-plane.smoke.js*, redteam-depth.smoke.js*, settings-meta.smoke.js*, spaces-e2e.smoke.js*, spaces-e2e.test.js*, spaces-r3.smoke.js*, spaces.smoke.js*, store.test.js, sync-channels.test.js*, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta.test.js, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r3.smoke.js*, taskwarrior-r4.smoke.js*, uda.test.js, ui-calendar.smoke.js, ui-flows.smoke.js, w13-native.test.js*, wave12-core.smoke.js*, wave9-pages.smoke.js, workspaces-scope.smoke.js*
 
 <a id="f-js-core-js"></a>
 ### js/core.js
@@ -119,7 +119,7 @@ Trellis core: helpers, icons, state, persistence (claude.ai db or browser), muta
 
 - 599 lines, start-up #13; planned: `js/core/core.js`
 - Defines: `fmtDate`, `fmtDateCal`, `fmtTime`, `fmtWhen`, `fmtEst`, `fmtSize`, `fmtAgo`, `filterLabel`, `prioLabel`, `prioChoices`, `visibleAreas`, `fallbackLocalStore`, `persistOp`, `persistTask`, `persistProject`, `persistSettings`, `persistPage`, `placeRecord`, `migrateIfNeeded`, `migrateDefaults`, `migrateQuickAddMode`, `whenReady`, `initBackend`, `saveTask`, `saveTaskSoon`, `saveProject`, `saveSettings`, `blankTask`, `kanbanViewsFor`, `placeInBuckets`, `createTask`, `logActivity`, `diffActivity`, `clearBoardPos`, `updateTask`, `moveSubtasksWith`, `logCompletion`, `completeTask`, `reopenTask`, `toggleDone`, `afterProjectStepDone`, `cancelTask`, `archiveTask`, `trashTask`, `restoreTask`, `purgeStamp`, `purgeTask`, `duplicateTaskAction`, `skipOccurrence`, `cancelSeries`, `relateTasks`, `unrelateTasks`, `defaultViews`, `createProject`, `projectTasks`, `projectDescendants`, `completeProject`, `cancelProject`, `reactivateProject`, `archiveProject`, `duplicateProject`, `trashProject`, `restoreProject`, `purgeProject`, `ensureContext`, `ensureTag`, `ensurePerson`, `allTags`, `allContexts`, `sweep`, `allWorkspacesData`, `inAllWorkspaces`, `keepOtherWorkspaces`, `toast`, `$`, `$$`, `esc`, `newId`, `pad`, `ymd`, `sondMin`, `wallNow`, `today`, `nowStr`, `parseYmd`, `diffDays`, `addMonths`, `norm`, `clone`, `ctx`, `CALF`, `calLong`, `ICONS`, `ic`, `STATUS`, `PALETTE`, `ESTIMATES`, `LEVELS`, `levelLabel`, `DEFAULT_FILTER_NAMES`, `PRIO_NAMES`, `prioClass`, `defaultSettings`, `S`, `CAP`, `ALL_MEMO`, `all`, `isOpen`, `activeProjects`, `areaById`, `tagColor`, `tx`, `LS_KEY`, `debTimers`, `store`, `isQuotaErr`, `saveErr`, `storePut`, `READY_Q`, `isDoneStatus`, `TRACKED`, `SWEEP_HOOKS`, `COMPLETE_HOOKS`, `sweepDepth`, `sweepRunning`, `ownRecords`, `UNDO_WRAP`, `r`, `c`, `stamp`, `cls`
-- Tests: ids.test.js, sw-cache.smoke.js, w13-dates.test.js, wave12-core.test.js
+- Tests: ids.test.js, sw-cache.smoke.js, ui-calendar.smoke.js, ui-flows.smoke.js, w13-dates.test.js, wave12-core.test.js
 
 <a id="f-js-ui-base-js"></a>
 ### js/ui-base.js
@@ -128,7 +128,7 @@ Trellis UI shell: registries, render loop, sidebar, quick add, task rows, core l
 
 - 676 lines, start-up #25; planned: `js/core/ui-base.js`
 - Defines (main: `LP`): `addStyle`, `lpGet`, `lpSet`, `renderSideNow`, `renderSideSoon`, `scheduleRender`, `holdRender`, `typingIn`, `render`, `renderSync`, `taskAreaId`, `areaFiltered`, `counts`, `navBtn`, `projectNav`, `navCatalog`, `navItemsHTML`, `navGroupHTML`, `renderSide`, `safeCount`, `compileFilter`, `fmtExact`, `rowMeta`, `rowHTML`, `notesLineHTML`, `compactMeta`, `groupHTML`, `doneToggle`, `emptyHTML`, `routeMeta`, `renderHead`, `qaOpts`, `parseQuick`, `previewChips`, `fieldsFromParsed`, `quickAdd`, `batchAdd`, `whereLabel`, `renderBody`, `onboarding`, `heldOut`, `contextMatch`, `filterState`, `applyNextFilters`, `activeFilterCount`, `contextChips`, `filterBodyHTML`, `filtersPopHTML`, `groupBy`, `groupSelect`, `sortTasks`, `toolbarList`, `listToolbarHTML`, `projectsGroupHTML`, `ROUTES`, `BODY`, `ACT`, `AFTER`, `NAV_EXTRA`, `DRAWER_SECTIONS`, `ROW_META`, `SETTINGS_SECTIONS`, `W13B`, `lzJS`, `w13b`, `w13h`, `w13e`, `w13eh`, `syncMove`, `linkHref`, `areaSw`, `L`, `LX`, `LP_KEY`, `LP`, `finePointer`, `isPhone`, `rq`, `SIDE_SLOW_MS`, `renderHolds`, `isLocked`, `lkP`, `appLock`, `areaColor`, `NAV_EXTRAS_ORDER`, `WORK_NAV`, `SMART_NAV_ALL`, `SMART_NAV_DEFAULT`, `smartNavKeys`, `navHidden`, `navFolded`, `curView`, `detailsOn`, `listHTML`, `headKeyOf`, `byDefault`, `inboxActions`, `filterKey`, `SORTS`, `GROUPS`, `SORT_EXTRA`, `viewSort`, `viewGroup`, `sortedFor`, `toolbarKey`, `W13E`, `bodyDeferred`, `renderHeldWant`, `scope`, `PAL_EXTRA`
-- Tests: codemap.test.js
+- Tests: codemap.test.js, ui-calendar.smoke.js, ui-flows.smoke.js
 
 <a id="f-js-ui-layout-js"></a>
 ### js/ui-layout.js
@@ -1240,7 +1240,7 @@ Trellis importers — pure functions: input text (+ context) -> import plan. Wri
 
 - 1078 lines, start-up #5; planned: `js/io/importers.js`
 - Defines (main: `Importers`): `Importers`
-- Tests: globals.smoke.js*, importers.test.js, integrations.test.js, io-extra.smoke.js*, io-extra.test.js, plane-import.test.js, taskwarrior-r4.smoke.js*, taskwarrior.test.js, w13-tasks.smoke.js*, wave11-sec.smoke.js*, wave5-data.smoke.js*
+- Tests: globals.smoke.js*, importers.test.js, integrations.test.js, io-extra.smoke.js*, io-extra.test.js, plane-import.test.js, taskwarrior-r4.smoke.js*, taskwarrior.test.js, ui-calendar.smoke.js, ui-flows.smoke.js, w13-tasks.smoke.js*, wave11-sec.smoke.js*, wave5-data.smoke.js*
 
 <a id="f-js-zip-js"></a>
 ### js/zip.js

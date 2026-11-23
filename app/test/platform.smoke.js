@@ -138,16 +138,16 @@ async function main() {
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload(); await waitReady(page);
     ok(await page.evaluate(() => !!navigator.serviceWorker.controller), "service worker controls the page");
-    // Persistence across reload (IndexedDB when storage.js is present, else localStorage).
+    // Persistence across reload (IndexedDB, through storage.js).
     await page.evaluate(() => createTask({ title: "Persist me", status: "next" }));
     await page.waitForTimeout(900);
     await page.reload(); await waitReady(page); await page.waitForTimeout(300);
     ok(await page.evaluate(() => Object.values(S.tasks).some(t => t.title === "Persist me")), "task persists across reload");
-    const hasStorage = fs.existsSync(path.join(ROOT, "app", "js", "storage.js"));
-    if (hasStorage) {
+    ok(fs.existsSync(path.join(ROOT, "app", "js", "storage.js")), "app/js/storage.js exists");
+    {
       const idb = await page.evaluate(async () => (indexedDB.databases ? (await indexedDB.databases()).map(d => d.name) : []));
       ok(idb.length > 0, "IndexedDB database created by storage.js: " + JSON.stringify(idb));
-    } else console.log("note: app/js/storage.js not present yet; IndexedDB persistence check skipped (localStorage path verified)");
+    }
     // Offline reload.
     await ctx.setOffline(true);
     await page.reload(); await waitReady(page);
