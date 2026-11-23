@@ -536,3 +536,15 @@ Built from the clean-room spec only (server and native shells). Native code that
 | 201 | One-way calendar mirror (`createCalPush`) with the `trellis:task/<id>` marker; desktop macOS (Calendar via Apple Events) and Linux (Evolution Data Server over D-Bus) compiled here but not run against a calendar; iOS EventKit and Android calendar provider plugins untested (no SDKs here). | W13N-08 (fake `platform.cal`); Rust `pushed_event_text` |
 | 27 | iOS Share Extension writing to the App Group queue, imported into the Inbox on launch / resume; untested native code. | W13N-09 (fake queue) |
 | 246 | App Intents (Capture, Add to Inbox, Open list, Get tasks) with Siri phrases; snapshot of ids / titles / status / due, none while App Lock is on; untested native code. | W13N-09, W13N-10 |
+
+## Round 10 clean-room builds — Wave B
+
+Built from the clean-room behaviour specs only (no Mindwtr source); code in `app/js/wave13-org.js` (loaded on first use) plus small hooks; tests `app/test/w13-org.smoke.js` (W13B-xx, every SPEC acceptance check).
+
+| Row | Round 10 (clean-room build) | Tests |
+|---|---|---|
+| 119 | Round 10 (clean-room build): a project with sections gets a **Columns** toggle on its List view (remembered per project on this device). "No section" (only when it has tasks or while dragging) and one column per section, each with name, open count, "+" and a ⋯ menu (rename, flow, move left/right, delete); drag cards between columns (changes the section only, keeps status), drag headers to reorder sections, Alt+←/→, Shift+wheel / middle-button pan, one column with a switcher under 600 px. | W13B-02 |
+| 129 | Round 10 (clean-room build): every delete entry (project page, Projects list ⋯ and right-click, sidebar menu, Delete key, History) asks **Keep tasks** (detached, re-attached on restore) / **Move tasks to Trash too** / Cancel; setting "When a project is deleted": Ask (default) / Keep / Trash; an empty project never asks; the notice counts the tasks and has Undo. | W13B-00, W13B-01 |
+| 132 | Round 10 (clean-room build): optional **Switcher** style (per device; default in the Mindwtr look): one control at the bottom of the sidebar, in the header under 768 px, summary "All areas" / "Home +1", tooltip with the full selection, × reset, list that stays open (cycle included → excluded → off, arrows / Space / Esc), same filter as the buttons and 1–9 / 0. | W13B-03 |
+| N3 | Round 10 (clean-room build): weekly review's last step has a collapsed **Details** look-back: this week's completed tasks by project or area (remembered per device), counts, estimate and tracked sums, titles open read-only. | W13B-05 |
+| N4 | Round 10 (clean-room build): **No estimate** filter value (Next / Focus / Board, saved Focus filters, `time:none` in the filter language) and a bulk **Time estimate** control (presets 5 min–4 h, Custom…, Clear; one undo step); hidden when estimates are off. | W13B-04 |

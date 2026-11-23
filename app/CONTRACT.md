@@ -2760,3 +2760,36 @@ API: DXO = {collections(), folders(), create(otype, title, parentId?), rename(id
   drop(id, memberId), members(id) → [{kind, rec, id, route, label}], resolve(id), allDocs(opts) → rows, test}.
 Tests: test/docs-org.smoke.js (DXO-xx).
 ```
+
+## Wave 13 B: projects, areas, review, bulk editing (js/wave13-org.js W13B; prefix w13b, strings w13b.*)
+Clean-room build from the behaviour specs (no Mindwtr code read). js/wave13-org.js loads on first use: js/ui-base.js keeps
+`W13B` (null until loaded), `w13b()` (load, → Promise<W13B>) and `w13h(fn, …args)` (W13B[fn](…) once loaded, else "" and one
+redraw when it arrives). API: `W13B = {delProject(pid), settingsHTML(), colsHTML(R, view, o), aswHTML(), estBulkHTML(), recapHTML(done)}`.
+- **Deleting a project (row 129).** Every delete entry (project page ⋯, Projects list ⋯ button and right-click, sidebar menu,
+  Delete on a focused sidebar project, History → Completed projects) calls `W13B.delProject(pid)`: a project and sub-projects
+  without live tasks go to Trash at once; otherwise `S.settings.projectDeleteTasks` decides — `"keep"`: `trashProject(pid,
+  false)` (tasks keep their status, `projectId`/`sectionId` cleared, `prevProjectId` = the old project), `"trash"`:
+  `trashProject(pid, true)` (tasks `trashedWith` the project, archived and completed ones too), `"ask"` or unset: a dialog
+  (keep / Trash too / cancel). One change set (one Ctrl+Z step); the notice counts the tasks and has Undo (`restoreProject`).
+  The key is synced (lib/sync-merge.js SYNC_KEYS, optional group `gtd`); old devices ignore it. **Re-attach:** when a project
+  is restored (a local put whose `deletedAt` went from set to empty), js/mindwtr-gaps.js gives back `projectId` to live tasks
+  with `prevProjectId` = that project and no project now, and drops `prevProjectId` (a later change set).
+- **Columns (row 119).** A project with sections gets a Columns toggle on its List view toolbar; per device:
+  `lpGet("pjColumns")` = `{[projectId]: true}`. Columns = "No section" (shown when it has tasks or while dragging) then the
+  sections in order; cards are the list rows (`.pj-list` / `.pj-sec-list[data-sec]` / `data-drag-task`), so a drop writes
+  `sectionId` and the list's manual order (`order`, `pos[viewId]`) through ui-project's listReorder; header drag and the
+  column ⋯ menu (rename, flow, move left/right, delete) use the section-order storage (`project.sections`). Alt+←/→ moves a
+  focused card; Shift+wheel and the middle button pan; under 600 px one column with a section switcher. No format change.
+- **Area switcher (row 132).** Per device `lpGet("areaSwitcher")` `"buttons"` | `"switcher"`; unset = switcher in the Mindwtr
+  look (`settings.lookFeel === "mindwtr"`), buttons otherwise. The switcher sits at the bottom of the sidebar
+  (`#side > .w13b-asw[data-w13b-asw="side"]`, before `.side-foot`) and in the header under 768 px
+  (`.top > .w13b-asw[data-w13b-asw="top"]`, before `#topTitle`); it reads and writes `S.ui.areaFilter` exactly like the
+  per-area buttons (`"in"` / `"out"`, `"__none"` = No area).
+- **Weekly review look-back (N3).** `W13B.recapHTML(done)` under the counts of the last weekly step (ui-flows.js rvComplete):
+  the same completed set grouped by project or area (per device `lpGet("rvRecapGroup")` `"project"` | `"area"`), sums of
+  estimates and tracked time, titles open a read-only dialog.
+- **Fill in estimates (N4).** Next / Focus / Board filters (`S.ui.nextFilter.time`, saved Focus filters `filter.time`) take
+  `"none"` = no estimate (besides minutes); the filter language takes `time:none` (also `time=none`). Old devices compare
+  `estimate <= "none"`, which matches nothing: a saved filter with `"none"` shows an empty list there. The bulk bar's Time
+  estimate control (presets 5–240 min, Custom…, Clear) writes `estimate` on every selected task in one change set.
+Tests: test/w13-org.smoke.js (W13B-xx).
