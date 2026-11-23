@@ -171,7 +171,7 @@
     return `<div class="row pjl-row" data-act="nav" data-route="project-${esc(p.id)}" data-pjl="${esc(p.id)}" data-q="${esc(q)}" ${canDrag ? `draggable="true" data-pjl-drag="${esc(p.id)}"` : ""}>
       ${canDrag ? `<span class="pjl-grip" aria-hidden="true" title="${esc(PT("projects.drag", "Drag to reorder"))}">⋮⋮</span>` : ""}<span class="dot pjl-dot" style="background:${esc(p.color || areaColor(p.areaId) || "var(--muted)")}"></span>
       <div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta">${meta.filter(Boolean).join("")}</div></div>
-      <span class="pjl-progwrap">${progressBar(pr)}<span class="mono pjl-count">${pr.done}/${pr.total}</span></span>
+      <span class="pjl-progwrap">${progressBar(pr)}<span class="mono pjl-count">${pr.done}/${pr.total}</span></span><button class="icon-btn sm" data-act="pjl-menu" data-v="${esc(p.id)}" aria-label="${esc(I7("moreProjActs", "More project actions"))}">${ic("dots")}</button>
       ${st !== "archived" ? `<button class="tog focus ${p.focused ? "on" : ""}" data-act="pjl-focus" data-v="${esc(p.id)}" aria-pressed="${!!p.focused}" aria-label="${esc(p.focused ? PT("projects.unstar", "Unstar priority project") : PT("projects.star", "Star as priority project"))}" title="${esc(PT("projects.priority", "Priority project"))}">${ic("focus")}</button>` : ""}</div>`;
   }
   ROUTES.push(route => route === "projects" ? { kind: "projects", title: PT("projects.title", "Projects"), sub: PT("projects.sub", "Every project by area, with its progress and next action."), noQuickAdd: true,
@@ -251,10 +251,8 @@
     else if (p.reviewAt) chips.push(`<span class="chip ${dateOf(p.reviewAt) <= T ? "warnchip" : ""}">${ic("review")}Review ${esc(fmtDate(p.reviewAt))}</span>`);
     if (p.due) chips.push(`<span class="chip ${dateOf(p.due) < T && !ro ? "warnchip" : ""}">${ic("today")}Due ${esc(fmtDate(p.due))}</span>`);
     if (p.focused) chips.push(`<span class="chip on">${ic("focus")}Priority</span>`);
-    const nTasks = ts.length;
     let menu = "";
     if (u.confirm === "pcomplete") menu = `<p class="pj-confirm">Complete “${esc(p.name)}”? ${open ? `Its ${open} open task${open === 1 ? "" : "s"} will be marked done.` : "It has no open tasks."}</p><div class="row-btns"><button class="btn primary sm" data-act="pj-complete">Complete project</button><button class="btn sm" data-act="pj-back">Back</button></div>`;
-    else if (u.confirm === "pdel") menu = `<p class="pj-confirm">Delete “${esc(p.name)}”${projectDescendants(p.id).length ? ` and its ${projectDescendants(p.id).length} sub-project${projectDescendants(p.id).length === 1 ? "" : "s"}` : ""}? It moves to Trash for ${S.settings.trashDays || 90} days.</p><div class="stack"><button class="btn danger sm" data-act="pj-del" data-v="1">Move ${nTasks} task${nTasks === 1 ? "" : "s"} to Trash too</button><button class="btn sm" data-act="pj-del" data-v="0">Keep tasks (unassigned)</button><button class="btn sm" data-act="pj-back">Back</button></div>`;
     else {
       if (!ro) menu += mi("pj-complete-ask", "Complete project", "done") + mi("pj-cancel", "Cancel project", "x");
       if (ro && (p.completedAt || p.cancelled)) menu += mi("pj-reactivate", "Reactivate", "review");
@@ -334,13 +332,15 @@
     const canDrag = isP && manual && !R.ro;
     const later = isP ? Engine.laterInSequence(p, all()) : new Set();
     const { groups, refs, hiddenDone } = listGroups(R, view, tasks);
+    const secs = isP && (p.sections || []).length, cols = secs && lpGet("pjColumns", {})[p.id];
     const rowOpts = t => ({ later: later.has(t.id), noProject: isP, drag: canDrag && !isDoneStatus(t) });
     const sortLabel = I7s((SORTS.find(x => x[0] === s.by) || SORTS[0])[1]) + (manual ? "" : s.dir === "desc" ? " ↓" : " ↑");
     const sortMenu = SORTS.map(([k, l]) => k === "manual" ? `<button class="pj-mi ${manual ? "on" : ""}" data-act="pj-sort" data-v="manual:asc">${l}</button>`
       : `<div class="pj-sortrow"><span>${l}</span>${["asc", "desc"].map(d => `<button class="chip btnchip ${s.by === k && s.dir === d ? "on" : ""}" data-act="pj-sort" data-v="${k}:${d}">${d === "asc" ? (k === "title" ? "A–Z" : k === "createdAt" || k === "updatedAt" ? "Oldest" : k === "priority" || k === "percent" ? "Lowest" : "Earliest") : (k === "title" ? "Z–A" : k === "createdAt" || k === "updatedAt" ? "Newest" : k === "priority" || k === "percent" ? "Highest" : "Latest")}</button>`).join("")}</div>`).join("");
     let h = `<div class="filters pj-toolbar">${isP ? `<label class="lbl">${esc(I7("flowLbl", "Flow"))} <select class="ctl sm" data-act-change="pj-flow" ${R.ro ? "disabled" : ""} aria-label="${esc(I7("flowMode", "Flow mode"))}">${FLOWS_().map(([k, l]) => `<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>` : ""}
-      <span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="sort" aria-expanded="${u.pop === "sort"}">${ic("list")}${esc(I7("sortPre", "Sort:"))} ${esc(sortLabel)}</button>${popHTML("sort", sortMenu)}</span></div>`;
-    h += `<div class="pj-list">`;
+      <span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="sort" aria-expanded="${u.pop === "sort"}">${ic("list")}${esc(I7("sortPre", "Sort:"))} ${esc(sortLabel)}</button>${popHTML("sort", sortMenu)}</span>${secs ? `<button class="btn sm ${cols ? "on" : ""}" data-act="pj-cols" aria-pressed="${!!cols}">${ic("grid")}${esc(LX("w13b.cols", "Columns"))}</button>` : ""}</div>`;
+    if (cols) h += w13h("colsHTML", R, view, { groups, rowOpts, reorder: listReorder, secReorder: sectionsReorder }); // js/wave13-org.js
+    else { h += `<div class="pj-list">`;
     groups.forEach(g => {
       const key = g.sec ? "sec-" + g.sec.id : "sec-none-" + p.id;
       const collapsed = S.ui.expanded[key] === false;
@@ -360,9 +360,9 @@
       const adding = !R.ro && isP && u.secAdd === (g.id || "__none") ? `<form class="pj-secaddform" data-form="pj-sec-add" data-v="${esc(g.id)}"><input class="ctl sm" name="t" placeholder="${esc(PT("projects.secAddPh", "Add a task to this section, then press Enter"))}" aria-label="${esc(PT("projects.addTask", "Add task"))}" autocomplete="off"></form>` : "";
       h += `<div class="group pj-sec">${head}${g.sec && g.sec.notes && typeof secNotesHTML === "function" ? secNotesHTML(g.sec) : ""}${adding}${collapsed ? "" : `<div class="list pj-sec-list" data-sec="${esc(g.id)}">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(g.items, rowOpts) : g.items.map(t => rowHTML(t, rowOpts(t))).join("")}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? I7("dropHere", "Drop tasks here") : I7("noTasks", "No tasks")}</p>` : ""}</div>`}</div>`;
     });
-    h += `</div>`;
+    h += `</div>`; }
     const totalShown = groups.reduce((n, g) => n + g.items.length, 0);
-    if (!totalShown && !refs.length) h += isP ? emptyHTML("list", R.ro ? "Nothing here" : "No tasks yet", R.ro ? "This project has no open tasks." : "Add the first next action above.") : emptyHTML("filter", "No matching tasks", "Nothing matches this filter right now.");
+    if (!totalShown && !refs.length && !cols) h += isP ? emptyHTML("list", R.ro ? "Nothing here" : "No tasks yet", R.ro ? "This project has no open tasks." : "Add the first next action above.") : emptyHTML("filter", "No matching tasks", "Nothing matches this filter right now.");
     if (isP && !R.ro) h += `<form class="inline-add" data-form="pj-add-sec"><input class="ctl" name="name" placeholder="${esc(I7("addSecPh", "+ Add section"))}" aria-label="${esc(I7("addSec", "Add section"))}"></form>`;
     if (refs.length) {
       const key = "refs-" + view.id, collapsed = S.ui.expanded[key] === false;
@@ -856,8 +856,9 @@
     p.focused = !p.focused; saveProject(p);
   });
   ACT["pj-fav"] = withP(p => { closePop(); p.favorite = !p.favorite; saveProject(p); });
-  ACT["pj-del-ask"] = () => { ui().confirm = "pdel"; scheduleRender(); };
-  ACT["pj-del"] = withP((p, el) => { closePop(); trashProject(p.id, el.dataset.v === "1"); go(S.settings.homeRoute && S.settings.homeRoute !== "project-" + p.id ? S.settings.homeRoute : "focus"); });
+  ACT["pj-del-ask"] = withP(p => { closePop(); scheduleRender(); w13b().then(W => W.delProject(p.id)); }); // js/wave13-org.js: one chooser, the setting
+  ACT["pj-cols"] = withP(p => { const m = Object.assign({}, lpGet("pjColumns", {})); if (m[p.id]) delete m[p.id]; else m[p.id] = true; lpSet("pjColumns", m); renderBody(); });
+  ACT["pjl-menu"] = (el, e, c) => { e.stopPropagation(); const r = el.getBoundingClientRect(); openProjMenu(c.v, r.left, r.bottom); };
 
   // list
   ACT["pj-flow"] = withP((p, el) => {

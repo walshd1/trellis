@@ -131,9 +131,7 @@
 .fl-ref textarea{width:100%;min-height:60px}
 `);
 
-  /* ======================================================================
-     1. CLARIFY / PROCESS INBOX
-     ====================================================================== */
+  /* ---------- 1. CLARIFY / PROCESS INBOX ---------- */
   let CL = null;
   const steps = () => Object.assign({ twoMin: true, projectEarly: true, contexts: true, schedule: true, reference: true }, S.settings.clarifySteps || {});
   function startClarify(o = {}) {
@@ -452,9 +450,7 @@
   DO["cl-ai-apply"] = () => { harvest(); const a = CL.ai; if (!a) return; CL.title = a.nextAction; CL.draft.contexts = uniq([...CL.draft.contexts, ...a.contexts]); CL.draft.tags = uniq([...CL.draft.tags, ...a.tags]); CL.ai = null; renderCl(true); };
   DO["cl-ai-dismiss"] = () => { harvest(); CL.ai = null; renderCl(); };
 
-  /* ======================================================================
-     2. NEXT ACTION PROMPT (after a project's / section's last next action)
-     ====================================================================== */
+  /* ---------- 2. NEXT ACTION PROMPT (after a project's / section's last next action) ---------- */
   function nextActionPrompt(project, sectionId) {
     const p = project && (S.projects[project.id] || project); if (!p) return;
     const sec = sectionId && (p.sections || []).find(s => s.id === sectionId);
@@ -478,9 +474,7 @@
   DO["nap-edit"] = () => { const t = napCreate(true); if (t) { closeModal(); openDrawer(t.id); } };
   DO["nap-complete"] = (el) => { closeModal(); completeProject(el.dataset.id); };
 
-  /* ======================================================================
-     3 + 4. WEEKLY AND DAILY REVIEW (route wizards)
-     ====================================================================== */
+  /* ---------- 3 + 4. WEEKLY AND DAILY REVIEW (route wizards) ---------- */
   ROUTES.push(route => route === "review" ? { kind: "review", get title() { return L("nav.weeklyReview"); }, noQuickAdd: true, get sub() { const l = S.settings.lastReview; return l ? I7("lastFinished", "Last finished {when}.", { when: fmtDate(l).toLowerCase() === "today" ? I7("todayLc", "today") : fmtDate(l) }) : I7("rvMotto", "Get clear, get current, get creative."); } }
     : route === "daily" ? { kind: "daily", get title() { return L("nav.dailyReview"); }, noQuickAdd: true, get sub() { return I7("dailySub", "A few minutes to get current for today."); } }
     : route === "review-home" ? { kind: "review-home", title: L("review.title"), sub: L("review.sub"), noQuickAdd: true } : null);
@@ -739,7 +733,7 @@
         <div class="fl-kpi"><b>${done.length}</b><span>${esc(I7("kpiActions", "{count, plural, one {action completed} other {actions completed}}", { count: done.length }))}</span></div>
         <div class="fl-kpi"><b>${moved.length}</b><span>${esc(I7("kpiProjects", "{count, plural, one {project moved forward} other {projects moved forward}}", { count: moved.length }))}</span></div>
         ${withEst.length ? `<div class="fl-kpi"><b>${esc(fmtEst(estSum) || "0m")}</b><span>${esc(I7("estAcross", "estimated across {tasks}", { tasks: plural(withEst.length, "task") }))}</span></div>` : ""}
-        ${spent ? `<div class="fl-kpi"><b>${esc(fmtEst(spent))}</b><span>${esc(I7s("tracked on those tasks"))}</span></div>` : ""}</div>`;
+        ${spent ? `<div class="fl-kpi"><b>${esc(fmtEst(spent))}</b><span>${esc(I7s("tracked on those tasks"))}</span></div>` : ""}</div>${w13h("recapHTML", done)}`;
     }
     h += `<h3 class="fl-h">${esc(I7s("Where your system stands"))}</h3>`;
     h += `<div class="fl-stat ${inboxN ? "warn" : ""}">${ic(inboxN ? "inbox" : "check")}<span>${esc(inboxN ? I7("stillInbox", "{items} still in your inbox.", { items: plural(inboxN, "item") }) : I7s("Your inbox is empty."))}</span></div>`;
@@ -781,9 +775,7 @@
       ${f.focus.length ? listHTML(f.focus) : `<p class="muted">${esc(I7s("No focus tasks picked. Focus still lists everything you can do now."))}</p>`}`;
   }
 
-  /* ======================================================================
-     5. MIND SWEEP
-     ====================================================================== */
+  /* ---------- 5. MIND SWEEP ---------- */
   const SWEEP = [
     { area: "Work", prompts: [I7s("Commitments to your boss or team"), I7s("Projects started but not finished"), I7s("Emails, calls or messages to return"), I7s("Meetings to prepare for or follow up"), I7s("Reports, budgets or admin coming due")] },
     { area: "Home", prompts: [I7s("Repairs and maintenance"), I7s("Bills, banking and paperwork"), I7s("Shopping and supplies to restock"), I7s("Chores and cleaning"), I7s("Car, garden or appliances")] },
@@ -825,9 +817,7 @@
   };
   DO["sweep-process"] = () => { closeModal(); startClarify(); };
 
-  /* ======================================================================
-     6. PASTE LIST / BRAIN DUMP
-     ====================================================================== */
+  /* ---------- 6. PASTE LIST / BRAIN DUMP ---------- */
   let BD = null;
   /** Mindwtr paste rule: any blank line → one task (lines joined); otherwise one task per non-blank line. */
   function pasteSplit(text) {
@@ -904,9 +894,7 @@ ${text.slice(0, 6000)}`;
     } catch (e) { aiErr(e); if (el.isConnected) { el.disabled = false; el.innerHTML = `${ic("spark")}Sort it out with AI`; } }
   };
 
-  /* ======================================================================
-     7. SETTINGS
-     ====================================================================== */
+  /* ---------- 7. SETTINGS ---------- */
   const getK = (k, def) => { const v = k.split(".").reduce((o, p) => (o == null ? undefined : o[p]), S.settings); return v === undefined ? def : v; };
   function setK(k, v) {
     const parts = k.split("."); let o = S.settings;
@@ -1322,9 +1310,7 @@ ${text.slice(0, 6000)}`;
   DO["csv-fmt"] = (el) => { FL.csv.fmt = el.value; renderCsv(); };
   DO["csv-next"] = () => { const plan = csvPlan(); if (plan.error) return; showPlan(plan, "CSV"); };
 
-  /* ======================================================================
-     8. PEOPLE
-     ====================================================================== */
+  /* ---------- 8. PEOPLE ---------- */
   ROUTES.push(route => route === "people" ? { kind: "people", title: "People", sub: "Reusable names for delegated and person-centred work.", noQuickAdd: true }
     : route === "contexts" ? { kind: "contexts", title: "Contexts & Tags", sub: "Rename, merge, colour or remove them everywhere at once.", noQuickAdd: true } : null);
   const sameName = (a, c) => String(a || "").toLowerCase() === String(c || "").toLowerCase();
@@ -1371,9 +1357,7 @@ ${text.slice(0, 6000)}`;
     toast(I7("t.RemovedTheirtasksarekept", "Removed {name}. Their tasks are kept.", { name: p.name }));
   };
 
-  /* ======================================================================
-     9. CONTEXTS & TAGS
-     ====================================================================== */
+  /* ---------- 9. CONTEXTS & TAGS ---------- */
   const under = (c, root) => c === root || c.startsWith(root + "/");
   const remap = (c, from, to) => c === from ? to : c.startsWith(from + "/") ? to + c.slice(from.length) : c;
   BODY.contexts = () => {
@@ -1439,9 +1423,7 @@ ${text.slice(0, 6000)}`;
   };
   DO["tag-color"] = (el) => { S.settings.tagColors = Object.assign({}, S.settings.tagColors || {}, { [el.dataset.v]: el.value }); saveSettings(); };
 
-  /* ======================================================================
-     10. EXAMPLES
-     ====================================================================== */
+  /* ---------- 10. EXAMPLES ---------- */
   function loadExamples() {
     if (liveTasks().some(t => (t.tags || []).includes("example"))) { toast("Example tasks are already loaded. Remove them from Settings."); return; }
     const T = T0(), D = n => addDays(T, n);

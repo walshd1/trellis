@@ -5,17 +5,11 @@
  * (js/zettel.js routes zk, zk-inbox, zk-graph, zk-tree, zk-review, zk-tags and note pages) only while the
  * Zettelkasten mode is on.
  *
- * How it works (additive; every rule is scoped under body.lf-<mode> or body.lfz-<look>.lfz-scope):
- *   - body class lf-<mode> + data-lf, CSS custom properties (the shared tokens --bg … --accent) for light and dark,
- *     and scoped overrides keyed on the shared classes (.side .nav .row .check .row-title .row-meta .drawer …),
- *     so rows stay CSS-driven (works for any row renderer, including a virtualised list).
- *   - small DOM switches through existing hooks: renderSide is wrapped to regroup the sidebar's existing nav buttons
- *     into the mode's sections and order (buttons are moved, not re-created, so delegated actions keep working);
- *     the detail pane uses the existing editor modes (S.settings.editorLayout.mode: panel / popup / inrow, js/ui-extra.js)
- *     and a docked side panel (no scrim) for tools whose detail pane sits beside the list; ROW_META adds Vikunja's
- *     priority label.
- *   - picking a mode offers to switch the quick-add syntax (S.settings.quickAddMode) and the keyboard preset
- *     (S.settings.keyPreset) to the matching ones.
+ * How it works (additive; rules scoped under body.lf-<mode> or body.lfz-<look>.lfz-scope): body class lf-<mode> +
+ * data-lf, the shared CSS tokens for light and dark, scoped overrides on the shared classes (rows stay CSS-driven, also
+ * virtualised); renderSide is wrapped to regroup the existing nav buttons into the mode's sections (moved, not re-created);
+ * the detail pane uses the editor modes (S.settings.editorLayout.mode: panel / popup / inrow, js/ui-extra.js) and a docked
+ * side panel; ROW_META adds Vikunja's priority label; picking a mode offers the matching quick-add syntax and key preset.
  *
  * Clean-room: measurements were taken from public documentation, screenshots and (for the open-source tools) by reading
  * their source for values only; see the SPEC-*.md notes. No CSS, icons, fonts, logos or other assets were copied; icons
@@ -306,6 +300,7 @@ body.lf-on #side > *{order:50}
 body.lf-on #side > .brand{order:-3}
 body.lf-on #side > .side-add{order:-2}
 body.lf-on #side > .side-foot{order:99;margin-top:auto}
+body.lf-on #side>.w13b-asw{order:98;margin-top:auto}body.lf-on #side>.w13b-asw~.side-foot{margin-top:0}
 body.lf-on #side > .lf-empty{display:none}
 body.lf-on .side{background:var(--lf-side)}
 body.lf-on .row{transition:background-color .12s ease,opacity .2s ease}

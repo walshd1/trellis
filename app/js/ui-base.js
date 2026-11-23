@@ -9,6 +9,12 @@ const NAV_EXTRA = []; // sidebar items: {group, route, label, icon, count?: () =
 const DRAWER_SECTIONS = []; // fns(task) → html inserted in the task drawer (after Relations)
 const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
 const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by ui-flows.js)
+/* js/wave13-org.js (projects, areas, review, bulk estimates), loaded on first use; w13h(fn, …) = its HTML, or "" while it loads */
+let W13B = null, w13P = null;
+const w13b = () => w13P || (w13P = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/wave13-org.js"; s.onload = () => res(W13B); s.onerror = () => { w13P = null; rej(Error(s.src)); }; document.head.appendChild(s); }));
+const w13h = (f, ...a) => (W13B ? W13B[f](...a) : (w13b().then(() => render(), () => {}), ""));
+SETTINGS_SECTIONS.push({ id: "w13b", title: () => LX("w13b.setTitle", "Projects and areas"), html: () => w13h("settingsHTML") });
+const areaSw = () => lpGet("areaSwitcher", S.settings.lookFeel === "mindwtr" ? "switcher" : "buttons") === "switcher"; // js/lookfeel.js: the Mindwtr look defaults to the switcher
 const L = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // shell i18n shorthand (see js/i18n.js)
 /** L() with an English fallback for keys not yet in the catalogue. */
 const LX = (k, fb, v) => { const r = L(k, v); return r && r !== k ? r : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
@@ -181,7 +187,7 @@ function renderSide() {
   h += `<div class="nav-group">${navItemsHTML(cat, cat.groups.top)}</div>`;
   h += navGroupHTML("lists", L("nav.lists"), navItemsHTML(cat, cat.groups.lists));
   h += navGroupHTML("smart", LX("nav.smart", "Smart lists"), navItemsHTML(cat, cat.groups.smart));
-  const areas = visibleAreas();
+  const areas = visibleAreas(), sw = areaSw();
   const roots = activeProjects().filter(p => !p.parentId || !S.projects[p.parentId] || S.projects[p.parentId].deletedAt || S.projects[p.parentId].status === "archived");
   let ph = "";
   const favs = roots.filter(p => p.favorite).sort((x, y) => (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
@@ -189,7 +195,7 @@ function renderSide() {
   areas.forEach(a => {
     const ps = roots.filter(p => p.areaId === a.id && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
     const f = (S.ui.areaFilter || {})[a.id];
-    ph += `<div class="area-name area-drop" data-area-drop="${a.id}"><button class="area-filter ${f || ""}" data-act="area-cycle" data-v="${a.id}" title="${esc(LX("ix.areaFilter", "Filter by area: selected → excluded → off"))}">${f === "in" ? ic("check", "i mini") : f === "out" ? ic("x", "i mini") : `<span class="dot" style="background:${esc(a.color || "var(--muted)")};margin:0"></span>`}</button><button type="button" class="w12u-alink" data-act="nav" data-route="area-${esc(a.id)}" title="${esc(LX("w12u.openArea", "Open the area: its projects and pages"))}">${esc(a.name)}</button></div>` + ps.map(p => projectNav(p, c, 0)).join("");
+    ph += `<div class="area-name area-drop" data-area-drop="${a.id}">${sw ? "" : `<button class="area-filter ${f || ""}" data-act="area-cycle" data-v="${a.id}" title="${esc(LX("ix.areaFilter", "Filter by area: selected → excluded → off"))}">${f === "in" ? ic("check", "i mini") : f === "out" ? ic("x", "i mini") : `<span class="dot" style="background:${esc(a.color || "var(--muted)")};margin:0"></span>`}</button>`}<button type="button" class="w12u-alink" data-act="nav" data-route="area-${esc(a.id)}" title="${esc(LX("w12u.openArea", "Open the area: its projects and pages"))}">${esc(a.name)}</button></div>` + ps.map(p => projectNav(p, c, 0)).join("");
   });
   const loose = roots.filter(p => (!p.areaId || !areaById(p.areaId)) && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
   if (loose.length) ph += `<div class="area-name area-drop" data-area-drop="">${areas.length ? esc(L("nav.noArea")) : ""}</div>` + loose.map(p => projectNav(p, c, 0)).join("");
@@ -200,6 +206,7 @@ function renderSide() {
   if (cat.groups.work.length) h += navGroupHTML("work", LX("nav.work", "Work"), navItemsHTML(cat, cat.groups.work));
   h += navGroupHTML("filters", L("nav.filters"), (st.filters || []).slice().sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.name.localeCompare(b.name)).map(f => navBtn("filter-" + f.id, filterLabel(f), f.favorite ? "star" : "filter", safeCount(f.query))).join(""), `<button data-act="new-filter" aria-label="${esc(L("nav.newFilter"))}" title="${esc(L("nav.newFilter"))}">${ic("plus")}</button>`);
   h += navGroupHTML("extras", L("nav.extras"), navItemsHTML(cat, cat.groups.extras));
+  if (sw) h += `<div class="w13b-asw" data-w13b-asw="side">${w13h("aswHTML")}</div>`; else if ($(".top>.w13b-asw")) $(".top>.w13b-asw").remove();
   h += `<div class="side-foot">${navBtn("settings", L("nav.settings"), "gear", "", false, /^settings/.test(S.route))}</div>`;
   $("#side").innerHTML = h;
 }
@@ -488,7 +495,7 @@ function applyNextFilters(list, f = filterState("next")) {
   if (tin.length) list = list.filter(t => tin.every(g => (t.tags || []).includes(g)));
   if (tout.length) list = list.filter(t => !tout.some(g => (t.tags || []).includes(g)));
   if (f.energy) { const order = { low: 1, medium: 2, high: 3 }; list = list.filter(t => !t.energy || order[t.energy] <= order[f.energy]); }
-  if (f.time) list = list.filter(t => t.estimate && t.estimate <= f.time);
+  if (f.time) list = list.filter(t => (f.time === "none" ? !t.estimate : t.estimate && t.estimate <= f.time));
   if (f.project) list = list.filter(t => f.project === "__none" ? !t.projectId : t.projectId === f.project);
   if ((f.prio || []).length) list = list.filter(t => f.prio.includes(t.priority || 0));
   if (f.due) { const T = today(), ws = S.settings.weekStart ?? 1, wk = addDays(T, 6 - ((parseYmd(T).getDay() - ws + 7) % 7)); list = list.filter(t => { const d = t.due ? dateOf(t.due) : null; return f.due === "none" ? !d : !!d && (f.due === "overdue" ? d < T : f.due === "today" ? d === T : d >= T && d <= wk); }); }
@@ -510,7 +517,7 @@ function filterBodyHTML(scope) {
     ${f.ctx.filter(x => x.mode === "in").length > 1 ? `<span class="seg sm">${["any", "all"].map(m => `<button type="button" class="${f.ctxMode === m ? "on" : ""}" data-act="ctx-mode" data-v="${m}">${m === "any" ? "Any" : "All"}</button>`).join("")}</span>` : ""}</div></div>`;
   if (tags.length) h += `<div class="fp-sec"><div class="fp-h">${esc(L("filters.tags"))}</div><div class="fp-chips">${tags.map(g => tri("tag-cycle", g, "#" + g, (f.tags || []).find(x => x.v === g))).join("")}</div></div>`;
   if (scope !== "board") h += `<div class="fp-sec"><div class="fp-h">${esc(L("filters.energy"))}</div><div class="fp-chips">${["low", "medium", "high"].map(e => `<button type="button" class="chip btnchip ${f.energy === e ? "on" : ""}" data-act="nf" data-k="energy" data-v="${e}">${ic("bolt")}${e}</button>`).join("")}</div></div>
-    <div class="fp-sec"><div class="fp-h">${esc(L("filters.time"))}</div><div class="fp-chips">${[15, 30, 60].map(v => `<button type="button" class="chip btnchip ${f.time === v ? "on" : ""}" data-act="nf" data-k="time" data-v="${v}">≤ ${fmtEst(v)}</button>`).join("")}</div></div>`;
+    <div class="fp-sec"><div class="fp-h">${esc(L("filters.time"))}</div><div class="fp-chips">${[15, 30, 60].map(v => `<button type="button" class="chip btnchip ${f.time === v ? "on" : ""}" data-act="nf" data-k="time" data-v="${v}">≤ ${fmtEst(v)}</button>`).join("")}${S.settings.estimates === false ? "" : `<button type="button" class="chip btnchip ${f.time === "none" ? "on" : ""}" data-act="nf" data-k="time" data-v="none">${esc(LX("w13b.noEst", "No estimate"))}</button>`}</div></div>`;
   const projSel = `<label class="lbl">${esc(L("filters.project"))}<select class="ctl sm" data-act-change="f-project"><option value="">${esc(L("filters.any"))}</option><option value="__none" ${f.project === "__none" ? "selected" : ""}>${esc(L("filters.noProject"))}</option>${activeProjects().map(p => `<option value="${esc(p.id)}" ${f.project === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>`;
   const wide = scope === "board" || scope === "search";
   if (!wide) {

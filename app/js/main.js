@@ -45,7 +45,7 @@ Object.assign(ACT, {
   twist: (el, e, c) => { e.stopPropagation(); const cur = S.ui.expanded[c.v]; const def = el.dataset.default === "closed" ? false : true; S.ui.expanded[c.v] = cur === undefined ? !def : !cur; render(); },
   "show-done": (el, e, c) => { S.ui.showDone[c.v] = !S.ui.showDone[c.v]; renderBody(); },
   "qa-help": () => { S.ui.qaHelp = !S.ui.qaHelp; const h = $("#qaHelp"); if (h) h.hidden = !S.ui.qaHelp; },
-  nf: (el) => { const f = fscope(el); const k = el.dataset.k; const v = k === "time" ? +el.dataset.v : el.dataset.v; f[k] = f[k] === v ? null : v; filtersChanged(); },
+  nf: (el) => { const f = fscope(el); const k = el.dataset.k; const v = k === "time" && el.dataset.v !== "none" ? +el.dataset.v : el.dataset.v; f[k] = f[k] === v ? null : v; filtersChanged(); },
   "ctx-cycle": (el, e, c) => { const f = fscope(el); const cur = f.ctx.find(x => x.v === c.v); if (!cur) f.ctx.push({ v: c.v, mode: "in" }); else if (cur.mode === "in") cur.mode = "out"; else f.ctx = f.ctx.filter(x => x.v !== c.v); if (e.ctrlKey || e.metaKey) {} else f.noContext = false; filtersChanged(); },
   "no-ctx": el => { const f = fscope(el); f.noContext = !f.noContext; if (f.noContext) f.ctx = []; filtersChanged(); },
   "ctx-mode": (el, e, c) => { fscope(el).ctxMode = c.v; filtersChanged(); },
@@ -83,7 +83,7 @@ ACT["ltb-group"] = el => { lpSet("group:" + el.dataset.v, el.value === "default"
 ACT["ltb-density"] = el => { S.settings.density = el.value; saveSettings(); render(); };
 function togglePick(id) { if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); render(); }
 /** Extra bulk controls: fn() → HTML (js/plane-views.js: state, priority, assignees, cycle, module, estimate, archive). */
-const BULK_EXTRA = [];
+const BULK_EXTRA = [() => w13h("estBulkHTML")]; // time estimate (js/wave13-org.js)
 function renderBulkBar() {
   const el = $("#bulkbar"); if (!el) return;
   if (!S.sel.size) { el.innerHTML = ""; return; }

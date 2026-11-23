@@ -2342,6 +2342,7 @@ const { QuickAdd, Filter } = (() => {
         const v = +m[2], op = m[1];
         return t => { const e = t.estimate; if (!e) return false; return op === "<=" ? e <= v : op === ">=" ? e >= v : op === "<" ? e < v : op === ">" ? e > v : e === v; };
       }
+      if (/^time\s*[:=]\s*none$/.test(a)) return t => !t.estimate; // no estimate yet
       if (/^time\b/.test(a)) errors.push(`Couldn't read '${raw.trim()}'. Use time<=30, time>60 or time=15.`);
       if ((m = a.match(/^planned:(<=|>=|<|>|=)?(.*)$/))) {
         // planned:today · planned:tomorrow · planned:<=7d · planned:2026-11-20 · planned:none · planned:any

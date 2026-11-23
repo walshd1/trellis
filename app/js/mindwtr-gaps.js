@@ -1,20 +1,11 @@
-/* Trellis ↔ Mindwtr gap closers (clean-room, from Mindwtr's user docs only; docs/benchmarks/FULL-MINDWTR.md).
- *   1. Debug log (Settings → About): opt-in, per device, viewable / copyable / clearable; no task content
- *   2. Recovery snapshots before imports, restores and bulk deletes (last 5 on this device) with a restore list
- *   3. Archive retention asks first and lists what would be deleted; attachment orphan cleanup
- *   4. Drag tasks onto sidebar lists (Inbox, Next, Waiting, Someday, Reference, History) to change status
- *   5. Right-click menu for projects in the sidebar; Convert project to section; section notes
- *   6. Calendar: view and date in the URL (#calendar-<mode>-<date>), create a task from an external event
- *   7. Timeline: drag / resize bars, status filter, Alt+Up/Down reorder that shares the project order
- *   8. Row play button starts a Pomodoro focus session in Pomodoro mode when settings.rowPlay is "pomodoro" (stopwatch otherwise), with a session count
- *   9. Search Filters panel extras (status, scope, location, include Done / Archived) and the Contexts browser with
- *      Ctrl-click multi-select, Any / All, status and project filters, and saved Context filters
- *  10. Smaller rows: complete-as-of from the row, checklist paste, inline project create, Markdown checkboxes,
- *      Done/Archived bulk moves, inline bulk destinations, star on Board cards, Someday projects in sections,
- *      remembered folds, local file attachments and pasted images, project links, palettes, date format, default
- *      schedule time, pane keyboard navigation, Getting Started project, reflection card, create-project options.
- * Everything plugs in through ACT / AFTER / BODY wrappers, SETTINGS_SECTIONS and a few `typeof x === "function"` call
- * sites in the shared files, so other modules keep working when this file is absent. */
+/* Trellis ↔ Mindwtr gap closers (clean-room, from Mindwtr's user docs only; docs/benchmarks/FULL-MINDWTR.md):
+ *  1 debug log (opt-in, per device)  2 recovery snapshots before imports, restores and bulk deletes  3 archive retention
+ *  asks first; attachment orphan cleanup  4 drag tasks onto sidebar lists to change status  5 sidebar project menu,
+ *  project → section, section notes  6 calendar view/date in the URL, task from an external event  7 timeline drag /
+ *  resize, status filter, Alt+Up/Down  8 row play → Pomodoro (settings.rowPlay)  9 search Filters extras, Contexts browser
+ *  10 smaller rows (complete-as-of, checklist paste, inline project create, bulk moves, folds, local files, palettes …).
+ * Plugs in through ACT / AFTER / BODY wrappers, SETTINGS_SECTIONS and `typeof x === "function"` call sites, so other
+ * modules work without this file. */
 "use strict";
 (function () {
   const $1 = (s, r = document) => r.querySelector(s);
@@ -25,9 +16,7 @@
   const curProject = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m ? S.projects[m[1]] : null; };
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { recovery: "data", debuglog: "about", datefmt: "general", schedtime: "calendar" });
 
-  /* ======================================================================
-     1. Debug log
-     ====================================================================== */
+  /* ---------- 1. Debug log ---------- */
   const DLOG_KEY = "trellis-debug-log-v1", DLOG_MAX = 300;
   const dlogOn = () => !!lpGet("debugLog", false);
   function dlogRead() { try { return JSON.parse(localStorage.getItem(DLOG_KEY) || "[]") || []; } catch (e) { return []; } }
@@ -57,9 +46,7 @@
   ACT["dlog-copy"] = () => { const t = dlogText(); if (typeof copyText === "function") copyText(t, MGX("debugCopied", "Debug log copied")); else Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(t)).then(() => toast(MGX("debugCopied", "Debug log copied"))); };
   ACT["dlog-clear"] = () => { try { localStorage.removeItem(DLOG_KEY); } catch (e) {} toast(MGX("debugCleared", "Debug log cleared")); if (!$1("#modalWrap").hidden && $1("#modalWrap .mg-log")) ACT["dlog-view"](); refreshSettingsPage(); };
 
-  /* ======================================================================
-     2. Recovery snapshots (Mindwtr: roll back an import or restore later)
-     ====================================================================== */
+  /* ---------- 2. Recovery snapshots (Mindwtr: roll back an import or restore later) ---------- */
   const REC_KEY = "trellis-recovery-v1", REC_MAX = 5;
   let recMem = null;
   function recList() { if (recMem) return recMem.slice(); try { return JSON.parse(localStorage.getItem(REC_KEY) || "[]") || []; } catch (e) { return []; } }
@@ -151,9 +138,7 @@
   // Snapshots before bulk deletes.
   ["bulk-trash", "trash-bulk-purge", "trash-empty"].forEach(name => { const o = ACT[name]; if (!o) return; ACT[name] = function (el) { if (name === "bulk-trash" ? S.sel.size > 1 : (el && el.dataset && el.dataset.confirm)) recoverySnapshot(name === "bulk-trash" ? "Before deleting " + S.sel.size + " tasks" : "Before permanent delete"); return o.apply(this, arguments); }; });
 
-  /* ======================================================================
-     3. Archive retention confirmation
-     ====================================================================== */
+  /* ---------- 3. Archive retention confirmation ---------- */
   function retentionEligible(days) {
     const s = Object.assign({}, S.settings, { archiveRetentionDays: days, trashDays: 1e9, autoArchiveDays: null });
     return Engine.lifecycle(allWorkspacesData().tasks, {}, new Date(), s).purge.map(id => S.tasks[id]).filter(Boolean); // every workspace, like the sweep
@@ -175,9 +160,7 @@
     toast(MGX("retOn", "Archived tasks are deleted after {days} days", { days: v })); refreshSettingsPage();
   };
 
-  /* ======================================================================
-     4. Drag tasks onto sidebar status lists (ui-interact.js sideTarget calls dropOnStatus)
-     ====================================================================== */
+  /* ---------- 4. Drag tasks onto sidebar status lists (ui-interact.js sideTarget calls dropOnStatus) ---------- */
   window.STATUS_DROP = { inbox: "inbox", next: "next", waiting: "waiting", someday: "someday", reference: "reference", history: "done" };
   window.dropOnStatus = (ts, route) => {
     const st = STATUS_DROP[route]; if (!st) return false;
@@ -190,9 +173,7 @@
     scheduleRender(); return true;
   };
 
-  /* ======================================================================
-     5. Project right-click menu (sidebar), Convert to section, section notes
-     ====================================================================== */
+  /* ---------- 5. Project right-click menu (sidebar), Convert to section, section notes ---------- */
   function closeProjMenu() { const m = $1("#pjMenu"); if (m) m.remove(); }
   function openProjMenu(pid, x, y) {
     const p = S.projects[pid]; if (!p) return; closeProjMenu();
@@ -213,7 +194,6 @@
   window.openProjMenu = openProjMenu;
   function runProjMenu(pid, v, btn) {
     const p = S.projects[pid]; if (!p) return closeProjMenu();
-    if (v === "trash" && !btn.dataset.confirm) { btn.dataset.confirm = 1; btn.querySelector("span").textContent = MGX("pmTrashConfirm", "Confirm: move project and its tasks to Trash"); return; }
     closeProjMenu();
     if (v === "open") go("project-" + pid);
     else if (v === "edit") ACT["edit-project"]({ dataset: { id: pid } }, {}, {});
@@ -225,12 +205,12 @@
     else if (v === "archive") { archiveProject(pid, true); toast(MGX("pmArchived", "Archived {name}", { name: p.name }), () => archiveProject(pid, false)); }
     else if (v === "dup") { const np = duplicateProject(pid); if (np) go("project-" + np.id); }
     else if (v === "tosec") convertToSectionAsk(pid);
-    else if (v === "trash") { recoverySnapshot("Before deleting project “" + p.name + "”"); trashProject(pid, true); toast(MGX("pmTrashed", "Moved {name} to Trash", { name: p.name }), () => restoreProject(pid)); if (S.route === "project-" + pid) go("projects"); }
+    else if (v === "trash") w13b().then(W => W.delProject(pid)); // js/wave13-org.js: keep or trash its tasks
     scheduleRender();
   }
   document.addEventListener("contextmenu", e => {
-    const el = e.target.closest && e.target.closest("#side [data-proj-drag]"); if (!el) return;
-    e.preventDefault(); e.stopPropagation(); openProjMenu(el.dataset.projDrag, e.clientX, e.clientY);
+    const el = e.target.closest && e.target.closest("#side [data-proj-drag], .pjl-row[data-pjl]"); if (!el) return;
+    e.preventDefault(); e.stopPropagation(); openProjMenu(el.dataset.projDrag || el.dataset.pjl, e.clientX, e.clientY);
   }, true);
   document.addEventListener("click", e => {
     const m = $1("#pjMenu"); if (!m) return;
@@ -243,12 +223,16 @@
     if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); const id = m.dataset.id; closeProjMenu(); const t = $1(`#side [data-proj-drag="${id}"] .nav, #side [data-proj-drag="${id}"]`); if (t && t.focus) t.focus(); return; }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); const items = $all("[data-pm]", m); const i = items.indexOf(document.activeElement); const n = items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]; if (n) n.focus(); }
   }, true);
-  // Keyboard: Shift+F10 / context-menu key on a focused sidebar project.
+  // Keyboard on a focused sidebar project: Shift+F10 / context-menu key (menu), Delete
   document.addEventListener("keydown", e => {
-    if (!((e.shiftKey && e.key === "F10") || e.key === "ContextMenu")) return;
+    const del = e.key === "Delete" && !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (!(del || (e.shiftKey && e.key === "F10") || e.key === "ContextMenu")) return;
     const el = document.activeElement && document.activeElement.closest && document.activeElement.closest("#side [data-proj-drag]"); if (!el) return;
-    e.preventDefault(); e.stopImmediatePropagation(); const r = el.getBoundingClientRect(); openProjMenu(el.dataset.projDrag, r.left + 20, r.bottom);
+    e.preventDefault(); e.stopImmediatePropagation(); const r = el.getBoundingClientRect(), id = el.dataset.projDrag;
+    if (del) w13b().then(W => W.delProject(id)); else openProjMenu(id, r.left + 20, r.bottom);
   }, true);
+  /* A project restored from Trash takes back the tasks its deletion left without a project (prevProjectId), if they still have none. */
+  Store.on("change", cs => { if (!Store.from(cs, "remote", "sync", "load")) cs.ops.forEach(o => { const p = o.coll === "projects" && o.kind === "put" && o.rec; if (p && !p.deletedAt && (o.fields || []).includes("deletedAt")) setTimeout(() => Store.batch(() => all().filter(t => t.prevProjectId === p.id && !t.projectId).forEach(t => { t.projectId = p.id; delete t.prevProjectId; saveTask(t); }))); }); });
 
   /* Convert a simple project into a section of another project (Mindwtr): its tasks move there, the project goes to Trash. */
   function convertToSectionAsk(pid) {
@@ -294,9 +278,7 @@
   };
   ACT["form:mg-secnote"] = f => { const p = S.projects[f.dataset.p]; const sec = p && (p.sections || []).find(s => s.id === f.dataset.v); if (!sec) return; sec.notes = f.notes.value.trim(); if (!sec.notes) delete sec.notes; saveProject(p); closeModal(); };
 
-  /* ======================================================================
-     6. Calendar: #calendar-<mode>-<YYYY-MM-DD> in the URL; external event → task
-     ====================================================================== */
+  /* ---------- 6. Calendar: #calendar-<mode>-<YYYY-MM-DD> in the URL; external event → task ---------- */
   const CALH = { applied: null };
   ROUTES.push(route => {
     const m = /^calendar-(month|week|day|schedule)(?:-(\d{4}-\d{2}-\d{2}))?$/.exec(route || ""); if (!m) return null;
@@ -331,9 +313,7 @@
     bar.insertAdjacentHTML("afterend", `<div class="mg-evs" role="group" aria-label="${esc(MGX("evGroup", "Calendar events on {day}", { day: fmtDate(d) }))}"><span class="lbl">${ic("cal")}${esc(MGX("evOn", "Events on {day}", { day: fmtDate(d) }))}</span>${MG.evs.map((e, i) => `<span class="mg-ev"><span class="mg-ev-t">${esc(e.allDay || String(e.start).length === 10 ? MGX("allDay", "All day") : fmtTime(String(e.start).slice(11, 16)))} · ${esc(e.title)}</span><button type="button" class="btn sm" data-act="ev-task" data-v="${i}" title="${esc(MGX("evMakeT", "Copy the title, time, location and notes into a new task"))}">${ic("plus")}${esc(MGX("evMake", "Make task"))}</button></span>`).join("")}</div>`);
   });
 
-  /* ======================================================================
-     7. Timeline: drag / resize bars, status filter, reorder (Alt+Up/Down)
-     ====================================================================== */
+  /* ---------- 7. Timeline: drag / resize bars, status filter, reorder (Alt+Up/Down) ---------- */
   const tlSel = () => { const v = S.ui.tlStatus; return Array.isArray(v) ? v : v ? [v] : []; }; // multi-select (Mindwtr: several statuses at once)
   window.tlStatusOk = t => { const v = tlSel(); return !v.length || v.includes(t.status); };
   window.tlExtraCtlHTML = () => `<label class="lbl tl-status">${esc(MGX("tlStatus", "Status"))}<select class="ctl sm tl-multi" multiple size="5" data-act-change="tl-status" aria-label="${esc(MGX("tlStatusAria", "Show tasks with status (Ctrl/Cmd-click to pick several)"))}" title="${esc(MGX("tlStatusTip", "Ctrl/Cmd-click to pick several statuses"))}">${[["", MGX("tlAll", "All open")], ["next", STATUS.next], ["waiting", STATUS.waiting], ["someday", STATUS.someday], ["inbox", STATUS.inbox]].map(([v, l]) => `<option value="${v}" ${(v ? tlSel().includes(v) : !tlSel().length) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><span class="muted tl-hint">${esc(MGX("tlHint", "Drag a bar to move it, drag its right edge to change the end. Alt+Up/Down reorders."))}</span>`;
@@ -405,9 +385,7 @@
     });
   });
 
-  /* ======================================================================
-     8. Row play button → Pomodoro focus session (Mindwtr) when the timer is in Pomodoro mode
-     ====================================================================== */
+  /* ---------- 8. Row play button → Pomodoro focus session (Mindwtr) when the timer is in Pomodoro mode ---------- */
   // Only when Settings → Time tracking → "Row play button starts" is "Pomodoro focus session" (S.settings.rowPlay, js/fixes-data.js);
   // the default is plain time tracking (Super Productivity), which keeps idle detection working.
   const rowPlayPomodoro = () => S.settings.rowPlay === "pomodoro" && typeof POMO !== "undefined" && typeof pomoStartFor === "function" && pomoCfg().enabled !== false && POMO.kind === "pomodoro";
@@ -441,9 +419,7 @@
     });
   });
 
-  /* ======================================================================
-     9a. Search Filters panel (status, scope, area, due, location, context, tag; include Done / Archived)
-     ====================================================================== */
+  /* ---------- 9a. Search Filters panel (status, scope, area, due, location, context, tag; include Done / Archived) ---------- */
   const SF_STATUS = ["inbox", "next", "waiting", "someday", "reference", "done", "archived"];
   window.searchExtraCount = f => ((f.status || []).length ? 1 : 0) + (f.loc ? 1 : 0) + (f.incDone ? 1 : 0) + (f.incArch ? 1 : 0) + (f.scope && f.scope !== "all" ? 1 : 0);
   window.searchHeadActions = () => filtersPopHTML("search", { top: searchExtraHTML() });
@@ -494,9 +470,7 @@
     };
   }
 
-  /* ======================================================================
-     9b. Contexts browser: Ctrl/Cmd-click multi-select, Any / All, statuses, projects; saved Context filters
-     ====================================================================== */
+  /* ---------- 9b. Contexts browser: Ctrl/Cmd-click multi-select, Any / All, statuses, projects; saved Context filters ---------- */
   const CB_STATUSES = ["inbox", "next", "waiting", "someday", "reference"];
   const cbState = () => (S.ui.cb = S.ui.cb || { sel: [], mode: "any", statuses: CB_STATUSES.slice(), proj: {}, open: false, naming: false });
   const cbVal = x => x.startsWith("#") ? { kind: "tag", v: x.slice(1) } : { kind: "ctx", v: x.replace(/^@/, "") };
@@ -552,9 +526,7 @@
     if (document.activeElement) document.activeElement.blur(); renderBody();
   };
 
-  /* ======================================================================
-     10. Smaller rows
-     ====================================================================== */
+  /* ---------- 10. Smaller rows ---------- */
   /* Clarify: add a link while processing (Mindwtr: saved links shown/added in the wizard). */
   ACT["cl-add-link"] = el => {
     const i = $1("#flClLink"); const t = S.tasks[el.dataset.id]; if (!i || !t) return;
@@ -718,7 +690,7 @@
   try { const ex = lpGet("expanded", null); if (ex && typeof ex === "object") Object.assign(S.ui.expanded, ex); } catch (e) {}
   if (ACT.twist) { const tw0 = ACT.twist; ACT.twist = function () { const r = tw0.apply(this, arguments); const keep = {}; Object.entries(S.ui.expanded).forEach(([k, v]) => { if (!/^p-/.test(k)) keep[k] = v; }); lpSet("expanded", keep); return r; }; }
   /* Archived project → Trash (History → Completed projects). */
-  ACT["hist-ptrash"] = (el, e, c) => { if (e) e.stopPropagation(); const p = S.projects[c.id]; if (!p) return; twoClick(el, MGX("confirm", "Confirm"), () => { trashProject(p.id, true); toast(MGX("pmTrashed", "Moved {name} to Trash", { name: p.name }), () => restoreProject(p.id)); }); };
+  ACT["hist-ptrash"] = (el, e, c) => { if (e) e.stopPropagation(); w13b().then(W => W.delProject(c.id)); };
   /* Estimates off: the estimate token stays in the title (Mindwtr). */
   if (typeof parseQuick === "function") {
     const pq0 = parseQuick;
