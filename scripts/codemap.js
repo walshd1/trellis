@@ -13,6 +13,9 @@
  *        node scripts/codemap.js --check    exit 1 when docs/CODEMAP.md is out of date, a file has no area, or a path that
  *                                           index.html, a lazy loader, build-web.js or vendor.js names is missing
  *        node scripts/codemap.js --json     print the analysis as JSON
+ *        node scripts/codemap.js --fingerprint                 print, as JSON, the load-order fingerprint (fingerprint())
+ *        node scripts/codemap.js --fingerprint-diff a.json b.json   compare two fingerprints; exit 1 on a lost global or
+ *                                           a per-category order difference (restructure step 3: a split must show none)
  * app/test/codemap.test.js and CI (app-unit job) run the check. After adding, moving or splitting a script: update
  * scripts/codemap-areas.json, then run this. */
 "use strict";
@@ -421,11 +424,92 @@ function render(r) {
 }
 function anchor(f) { return "f-" + f.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase(); }
 
-module.exports = { analyse, render, namedPaths, missingPaths, sectionsOf, globalsOf, purposeOf, mask, listFiles, OUT, AREAS };
+/** Load-order fingerprint for checking a no-behaviour-change split (restructure step 3). In start-up load order, every
+ *  override site, registry push (REGISTRIES, R.hooks.*), BODY[…] / ACT[…] assignment, Store.on / intercept / … call, and
+ *  every statement at the top level of a file or of its IIFE (indent ≤ 2) that pushes, registers, adds a listener,
+ *  creates an observer or assigns a prototype member. Plus each global's defining files and kinds. Lazy files' events
+ *  are compared as a sorted multiset. */
+function fingerprint(r) {
+  const startup = r.order.filter(f => r.info[f]);
+  const lazy = r.files.filter(f => !startup.includes(f)).sort();
+  const out = { startupWeight: r.startupWeight, globals: {}, where: {}, seq: [], lazySeq: [] };
+  for (const f of r.files) for (const g of r.info[f].globals) {
+    (out.globals[g.name] = out.globals[g.name] || []).push(r.info[f].load.kind === "startup" ? "S" : "L");
+    (out.where[g.name] = out.where[g.name] || []).push(f);
+  }
+  const REG = REGISTRIES.join("|");
+  const re = new RegExp(`\\b(${REG}|R\\.hooks\\.${ID})\\.(push|unshift)\\(([^\\n]{0,50})|\\bBODY\\[([^\\]]+)\\]\\s*=(?!=)|\\bStore\\.(on|intercept|snapshotHook|addViewFilter|${ID}Hook)\\(([^\\n]{0,30})|\\bACT\\[\\s*["'\`]([^"'\`]+)["'\`]\\s*\\]\\s*=(?!=)|\\bACT\\.(${ID})\\s*=(?!=)`, "g");
+  const regOnly = new RegExp(`^(${REG}|R\\.hooks\\.${ID})$`);
+  const top = new RegExp(`\\b(${ID}(?:\\.${ID})*)\\.(push|unshift)\\(|\\b((?:${ID}\\.)*register\\w*)\\(|\\b((?:document|window|W|self|${ID})\\.addEventListener)\\(\\s*["'\`]([\\w:-]+)["'\`]([^\\n]*?\\btrue\\b|[^\\n]*capture)?|\\bnew (MutationObserver|ResizeObserver|IntersectionObserver)\\b|\\b(${ID}\\.prototype\\.${ID})\\s*=(?!=)`, "g");
+  function events(f) {
+    const s = fs.readFileSync(path.join(APP, f), "utf8"), lines = s.split("\n"), ev = [];
+    for (const x of r.info[f].sites) ev.push({ pos: x.line * 1e6, t: `patch ${x.fn} ${x.kind} ${x.style}` });
+    for (const m of s.matchAll(re)) {
+      const line = lineAt(s, m.index);
+      if (/^\s*(\/\/|\*|\/\*)/.test(lines[line - 1])) continue;
+      const col = m.index - s.lastIndexOf("\n", m.index - 1);
+      const sq = x => x.replace(/\s+/g, " ");
+      const t = m[1] ? `reg ${m[1]} ${sq(m[3]).slice(0, 40)}` : m[4] ? `reg BODY ${m[4]}` : m[5] ? `store ${m[5]} ${sq(m[6]).slice(0, 25)}` : `act ${m[7] || m[8]}`;
+      ev.push({ pos: line * 1e6 + col, t });
+    }
+    lines.forEach((l, i) => {
+      if (!/^ {0,2}\S/.test(l) || /^\s*(\/\/|\*|\/\*)/.test(l)) return;
+      for (const m of l.matchAll(top)) {
+        if (m[1] && regOnly.test(m[1])) continue;
+        const t = m[1] ? `top ${m[1]}.${m[2]}` : m[3] ? `top ${m[3]}` : m[4] ? `top ${m[4]} ${m[5]}${m[6] ? " capture" : ""}` : m[7] ? `top new ${m[7]}` : `top ${m[8]} =`;
+        ev.push({ pos: (i + 1) * 1e6 + m.index + 0.5, t });
+      }
+    });
+    return ev.sort((a, b) => a.pos - b.pos).map(e => e.t);
+  }
+  for (const f of startup) for (const e of events(f)) out.seq.push(`${e}  @${f}`);
+  for (const f of lazy) for (const e of events(f)) out.lazySeq.push(e);
+  out.lazySeq.sort();
+  return out;
+}
+
+/** Compares two fingerprints, ignoring which file each event is in. Returns { lines, bad }. */
+function fingerprintDiff(a, b) {
+  const o = [], strip = s => s.replace(/  @.*$/, "");
+  o.push(`startupWeight ${a.startupWeight} -> ${b.startupWeight} (${b.startupWeight - a.startupWeight})`);
+  const lost = Object.keys(a.globals).filter(g => !b.globals[g]);
+  const added = Object.keys(b.globals).filter(g => !a.globals[g]);
+  o.push("globals lost: " + (lost.join(", ") || "none"));
+  o.push("globals added: " + (added.map(g => `${g}(${b.where[g].join(",")})`).join(", ") || "none"));
+  for (const g of Object.keys(a.globals)) if (b.globals[g] && a.globals[g].slice().sort().join() !== b.globals[g].slice().sort().join()) o.push(`global count/kind changed: ${g} ${a.globals[g].join(",")} -> ${b.globals[g].join(",")} ${b.where[g].join(",")}`);
+  const sa = a.seq.map(strip), sb = b.seq.map(strip);
+  const ms = arr => arr.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
+  const ma = ms(sa), mb = ms(sb);
+  let counts = 0;
+  for (const [k, n] of ma) if ((mb.get(k) || 0) !== n) { counts++; o.push(`startup event count changed: ${k} ${n} -> ${mb.get(k) || 0}`); }
+  for (const [k, n] of mb) if (!ma.has(k)) { counts++; o.push(`startup event new: ${k} ${n}`); }
+  const cat = s => { const p = s.split(" "); return p[0] === "patch" ? "patch " + p[1] : p[0] === "reg" || p[0] === "act" ? p[0] + " " + p[1] : p[0] === "top" ? "top " + p.slice(1, 3).join(" ") : "store"; };
+  const byCat = (arr, raw) => { const m = new Map(); arr.forEach((x, i) => { const c = cat(x); if (!m.has(c)) m.set(c, []); m.get(c).push(raw[i]); }); return m; };
+  const ca = byCat(sa, a.seq), cb = byCat(sb, b.seq);
+  let orderDiffs = 0;
+  for (const [c, la] of ca) {
+    const lb = cb.get(c) || [];
+    if (la.map(strip).join("\n") !== lb.map(strip).join("\n")) { orderDiffs++; o.push(`ORDER CHANGED in ${c}:\n  before: ${la.join("\n          ")}\n  after:  ${lb.join("\n          ")}`); }
+  }
+  let cross = 0; for (let i = 0; i < Math.min(sa.length, sb.length); i++) if (sa[i] !== sb[i]) cross++;
+  o.push(`per-category order diffs: ${orderDiffs}  cross-category positions differing: ${cross} of ${sa.length}`);
+  const lazyEq = a.lazySeq.join("\n") === b.lazySeq.join("\n");
+  o.push("lazy events equal: " + lazyEq);
+  if (!lazyEq) { const A = ms(a.lazySeq), B = ms(b.lazySeq); for (const [k, n] of A) if ((B.get(k) || 0) !== n) o.push(`  lazy ${k} ${n} -> ${B.get(k) || 0}`); for (const [k, n] of B) if (!A.has(k)) o.push(`  lazy new ${k} ${n}`); }
+  return { lines: o, bad: lost.length > 0 || orderDiffs > 0 || counts > 0 || !lazyEq };
+}
+
+module.exports = { fingerprint, fingerprintDiff, analyse, render, namedPaths, missingPaths, sectionsOf, globalsOf, purposeOf, mask, listFiles, OUT, AREAS };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
+  if (argv[0] === "--fingerprint-diff") {
+    const rd = f => JSON.parse(fs.readFileSync(f, "utf8"));
+    const d = fingerprintDiff(rd(argv[1]), rd(argv[2]));
+    console.log(d.lines.join("\n")); process.exit(d.bad ? 1 : 0);
+  }
   const r = analyse();
+  if (argv.includes("--fingerprint")) { console.log(JSON.stringify(fingerprint(r), null, 1)); process.exit(0); }
   if (argv.includes("--json")) { const { rank, ...rest } = r; console.log(JSON.stringify(rest, null, 2)); process.exit(0); }
   const md = render(r) + "\n";
   const un = Object.values(r.info).filter(i => !i.area).map(i => i.file);
