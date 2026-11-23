@@ -1,10 +1,10 @@
-/* Import and export for pages (js/docs-io.js + the importer registry in js/appflowy-pages.js), ids DXI-xx, cited in
+/* Import and export for pages (js/notes/docs-io.js + the importer registry in js/notes/pages.js), ids DXI-xx, cited in
    docs/benchmarks/FULL-AFFINE.md (133, 138, 140, 142, 143, 144) and FULL-ANYTYPE.md (117). Files go through the real file
    picker of Pages → Import; fixtures are built here (Markdown ZIP with media, HTML, a Word document, an Obsidian vault).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-io.smoke.js */
 "use strict";
 const { harness, PNG } = require("./docs-lib");
-const Zip = require("../js/zip.js");
+const Zip = require("../js/io/zip.js");
 const H = harness("docs-io.smoke.js");
 const { T } = H;
 const png = Buffer.from(PNG, "base64");

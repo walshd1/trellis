@@ -1,5 +1,5 @@
-/* Red-team round-12 fixes in the browser (js/io-extra.js, js/org-extra.js, js/main.js, js/tw-undo.js, js/mindwtr-gaps.js,
-   js/taskwarrior-a.js, js/tw-r2.js, js/parse.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1
+/* Red-team round-12 fixes in the browser (js/io-extra.js, js/org-extra.js, js/core/main.js, js/taskwarrior/undo.js, js/mindwtr-gaps.js,
+   js/taskwarrior/taskwarrior.js, js/taskwarrior/virtual-tags-and-timers.js, js/core/parse.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1
    for the space case). Every test failed before its fix.
    R12F-01  (R12-01) the import progress dialog survives Escape, Ctrl+G and a click outside; switching workspace is refused
             while an import applies; the whole import lands in the workspace open when it started.
@@ -120,10 +120,10 @@ const TS = async (id, fn) => {
 };
 
 (async () => {
-  /* R12F-07 runs in Node: js/parse.js is a UMD library */
+  /* R12F-07 runs in Node: js/core/parse.js is a UMD library */
   if (only("R12F-07")) {
     const ok = (c, m) => { n++; if (!c) { fails.push("R12F-07: " + m); console.log("FAIL R12F-07: " + m); } else console.log("  ok - R12F-07: " + m); };
-    const F = require(path.join(APP_DIR, "js/parse.js")).Filter; const now = new Date("2026-11-20T10:00:00");
+    const F = require(path.join(APP_DIR, "js/core/parse.js")).Filter; const now = new Date("2026-11-20T10:00:00");
     const t = { id: "a", title: "a", status: "done", completedAt: 1 };
     let t0 = Date.now(); const deep = F.compile("done = false && " + "not ".repeat(16000) + "done = true", { now }); const ms1 = Date.now() - t0;
     ok(!deep.errors.length && deep.test(t) === false && ms1 < 1000, `16,000 "not" in a row compile in ${ms1} ms with no error (an even run is no negation)`);
@@ -300,7 +300,7 @@ const TS = async (id, fn) => {
       const tm = TW2.timers().find(x => x.taskId === t.id); tm.since -= 2 * 3600e3;
       TW2.stopTimer(tm.id, { silent: true });
       const logged = TW2.timeLog().filter(x => x.taskId === t.id).length;
-      const off = Store.intercept(op => { if (op.coll === "tasks" && op.rec && op.rec.id === t.id && !op.rec.deletedAt) { op.reject = "plug-in: no restores today"; const old = JSON.parse(Store.committed("tasks", t.id)); Object.keys(op.rec).forEach(k => { if (!(k in old)) delete op.rec[k]; }); Object.assign(op.rec, old); } }, Store.PRIO.INTERCEPT + 5); // (as js/tw-hooks.js: the record is put back)
+      const off = Store.intercept(op => { if (op.coll === "tasks" && op.rec && op.rec.id === t.id && !op.rec.deletedAt) { op.reject = "plug-in: no restores today"; const old = JSON.parse(Store.committed("tasks", t.id)); Object.keys(op.rec).forEach(k => { if (!(k in old)) delete op.rec[k]; }); Object.assign(op.rec, old); } }, Store.PRIO.INTERCEPT + 5); // (as js/taskwarrior/hooks.js: the record is put back)
       try { restoreTask(t.id); } catch (e) { /* refused */ }
       await new Promise(r => setTimeout(r, 60)); off();
       const refused = { stillTrashed: !!JSON.parse(Store.committed("tasks", t.id)).deletedAt, log: TW2.timeLog().filter(x => x.taskId === t.id).length };

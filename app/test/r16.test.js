@@ -6,7 +6,7 @@
 "use strict";
 const assert = require("node:assert");
 const R = require("../lib/roster.js");
-const I = require("../js/identity.js");
+const I = require("../js/spaces/identity.js");
 const H = require("../lib/hlc.js");
 
 const tests = []; let n = 0;

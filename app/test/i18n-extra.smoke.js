@@ -1,4 +1,4 @@
-/* Internationalisation in the real page (js/i18n-extra.js): language picker, live switch, RTL, Intl dates and numbers,
+/* Internationalisation in the real page (js/i18n/languages.js): language picker, live switch, RTL, Intl dates and numbers,
    week start per locale, localized quick-add date words, time-zone setting, literal fallback.
    Test ids IX-xx are cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/i18n-extra.smoke.js */
 "use strict";

@@ -1,5 +1,5 @@
 /* Trellis ↔ Mindwtr parity features (clean-room, from Mindwtr's user docs only):
- *   Sync settings + runner UI (js/sync.js), markdown notes, list density (Ctrl+Shift+C), speech capture (dictation),
+ *   Sync settings + runner UI (js/sync/sync.js), markdown notes, list density (Ctrl+Shift+C), speech capture (dictation),
  *   email capture (Gmail connector), Google Calendar overlay (read-only), AI copilot suggestions, language setting.
  * Connector calls happen only from a viewer's click (plus optional auto-sync after a manual sync in this page load).
  */
@@ -68,14 +68,14 @@ function pxSyncHTML() {
   if (devs.length) h += `<div class="px-devs"><div class="lbl">Other devices (${esc(pxT("sync.devices", { count: devs.length }))})</div>${devs.map(d => `<div class="px-dev">${ic("people", "i mini")}<span>${esc(d.deviceName || d.deviceId)}</span><span class="muted">last seen ${esc(pxWhen(d.savedAt || Date.parse(d.modifiedTime || "")) || "unknown")}</span></div>`).join("")}</div>`;
   return h;
 }
-/** Delta sync (js/sync-delta.js): what the last sync sent and received, and what a snapshot exchange would have taken. */
+/** Delta sync (js/sync/sync-delta.js): what the last sync sent and received, and what a snapshot exchange would have taken. */
 function pxDeltaHTML(st) {
   const d = st && st.delta; if (!d || d.mode !== "delta" || !d.snapshot) return "";
   const kb = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
   const moved = (d.sent || 0) + (d.received || 0);
   return " · " + esc(pxT("sync.delta", { sent: kb(moved), saved: kb(Math.max(0, d.snapshot - moved)) }));
 }
-/* ---------- sync encryption (passphrase → PBKDF2 → AES-256-GCM, see js/sync.js) ---------- */
+/* ---------- sync encryption (passphrase → PBKDF2 → AES-256-GCM, see js/sync/sync.js) ---------- */
 function pxEncHTML(cur) {
   if (typeof SyncEnc === "undefined" || !cur) return "";
   const st = SyncEnc.state(); const server = cur.kind === "server";

@@ -1,7 +1,7 @@
-/* W7D-L: embedded Chinese lunisolar table (js/wave7-lunar.js). Run: node test/wave7-lunar.test.js */
+/* W7D-L: embedded Chinese lunisolar table (js/calendar/lunar.js). Run: node test/wave7-lunar.test.js */
 "use strict";
 const assert = require("node:assert");
-const L = require("../js/wave7-lunar.js");
+const L = require("../js/calendar/lunar.js");
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); console.log("  ok - " + m); };
 
 // Published Lunar New Year dates (Hong Kong Observatory / Purple Mountain Observatory)

@@ -6,14 +6,14 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-global.Recur = require("../js/recur.js");
-const { QuickAdd } = require("../js/parse.js");
+global.Recur = require("../js/core/recur.js");
+const { QuickAdd } = require("../js/core/parse.js");
 
 let pass = 0; const fails = [];
 const T = (name, fn) => { try { fn(); pass++; console.log("  ok - " + name); } catch (e) { fails.push(name + ": " + e.message); console.log("FAIL " + name + ": " + e.message); } };
 
 /* fmtDateCal straight from core.js, with the two things it reads (S.settings, parseYmd) */
-const src = fs.readFileSync(path.join(__dirname, "..", "js", "core.js"), "utf8");
+const src = fs.readFileSync(path.join(__dirname, "..", "js", "core", "core.js"), "utf8");
 const block = src.slice(src.indexOf("const CALF = {};"), src.indexOf("function fmtTime("));
 const ctx = { S: { settings: {} }, Intl, JSON, Object };
 vm.createContext(ctx);

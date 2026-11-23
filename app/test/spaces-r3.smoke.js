@@ -1,5 +1,5 @@
 /* Round-3 audit fixes for shared spaces in the browser (docs/benchmarks/FULL-PLANE.md and FULL-ANYTYPE.md, "Round-3 fixes";
-   js/docs-publish.js, js/spaces.js, js/spaces-ui.js; the real Trellis Sync server as a child process with
+   js/notes/docs-publish.js, js/spaces/spaces.js, js/spaces/spaces-ui.js; the real Trellis Sync server as a child process with
    TRELLIS_SYNC_SPACES=1 serving the app). Every test failed before its fix.
    R3S-01 (Plane bug 1) an editor with a personal server token of their own cannot publish the space's project view: no
           Share control, the publish call is refused on the device, nothing lands on any server; the owner publishes it

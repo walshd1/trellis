@@ -1,4 +1,4 @@
-/* Editor fixes and gaps (js/appflowy-editor.js H4–H6 / dots / Ctrl+Alt+0–9, js/docs-editor.js), ids DXK-xx, cited in
+/* Editor fixes and gaps (js/notes/editor.js H4–H6 / dots / Ctrl+Alt+0–9, js/notes/docs-editor.js), ids DXK-xx, cited in
    docs/benchmarks/FULL-AFFINE.md (2, 24, 131) and FULL-ANYTYPE.md (45, 65, 66, 72, 73). Real keyboard and mouse.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-editor.smoke.js */
 "use strict";

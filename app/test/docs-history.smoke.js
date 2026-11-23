@@ -1,4 +1,4 @@
-/* Version history for pages (js/docs-history.js), ids DXH-xx, cited in docs/benchmarks/FULL-AFFINE.md (149), FULL-PLANE.md (78),
+/* Version history for pages (js/notes/docs-history.js), ids DXH-xx, cited in docs/benchmarks/FULL-AFFINE.md (149), FULL-PLANE.md (78),
    FULL-ANYTYPE.md (107). Real keyboard typing, the page More menu, the history dialog with the mouse; DXH-03 runs two
    devices on the real sync server.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-history.smoke.js   (ONLY=DXH-02 runs one) */

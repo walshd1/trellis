@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* Trellis strict document renderer (docs and sharing wave; prefix dxr). Pure: no DOM, no I/O, no globals besides its own name.
- * A classic script in the app (standalone HTML export, js/docs-publish.js / js/docs-io.js) and a CommonJS module vendored to
+ * A classic script in the app (standalone HTML export, js/notes/docs-publish.js / js/notes/docs-io.js) and a CommonJS module vendored to
  * the sync server (server/vendor/doc-render.js), which renders public pages with it (GET /p/<slug>, src/publish.js).
  *
  * Security model: the input is untrusted Markdown. Nothing of it is ever passed through as HTML: every character of text is

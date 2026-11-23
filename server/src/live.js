@@ -23,7 +23,7 @@
  *     event: bye       {reason}             this stream ends now ("removed", "left", "deleted", "role"): the server closes it
  *   POST /v1/live  {kind, tab, …} ≤ 4 KB    one ephemeral message to the space's other members → 202 {ok, delivered}
  *     presence and cursor: any member (viewers too); op, sync and changed: editors and up (403 {code: "live_forbidden"},
- *     checked before the rest of the message). Ops are never stored or applied here: members merge them (app/js/live-edit.js).
+ *     checked before the rest of the message). Ops are never stored or applied here: members merge them (app/js/spaces/live-edit.js).
  *
  * NOTHING IS STORED: messages live in memory only (the last presence and cursor of each member's tab for 30 s, so a member
  * who connects sees who is there) and never touch DATA_DIR. Each message is validated field by field and rebuilt from the
@@ -152,7 +152,7 @@ function normalize(b) {
     case "changed": return { kind: "changed", tab };
     case "sealed": {
       // step S8: an end-to-end encrypted space's presence, cursor, op or sync message, sealed with a key derived from the
-      // space key (app/js/spaces-e2e.js); w: an editing message (op, sync), which needs the editor role; to / toTab: a sync
+      // space key (app/js/spaces/spaces-e2e.js); w: an editing message (op, sync), which needs the editor role; to / toTab: a sync
       // answer's addressee. The server relays it as it is and never keeps it (no presence memory in e2e spaces, CRY-02).
       const epoch = int(b.epoch, 1, 1e9), ctr = int(b.ctr, 1, Number.MAX_SAFE_INTEGER);
       if (epoch === null || ctr === null || typeof b.kid !== "string" || !KID_RE.test(b.kid) || typeof b.iv !== "string" || !IV_RE.test(b.iv) || typeof b.data !== "string" || !b.data || b.data.length > MAX_SEALED || !B64_RE.test(b.data)) throw bad("a sealed message is {epoch, kid, ctr, iv, data, sig?, w?}");

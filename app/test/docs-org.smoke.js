@@ -1,4 +1,4 @@
-/* Organisation of documents (js/docs-org.js), ids DXO-xx, cited in docs/benchmarks/FULL-AFFINE.md (89, 91, 98, 109) and
+/* Organisation of documents (js/notes/docs-org.js), ids DXO-xx, cited in docs/benchmarks/FULL-AFFINE.md (89, 91, 98, 109) and
    FULL-ANYTYPE.md (24). Real mouse and keyboard; DXO-04 runs two devices on the real sync server.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-org.smoke.js */
 "use strict";

@@ -1,4 +1,4 @@
-/* AI on document pages (js/docs-ai.js, fixes in js/appflowy-ai.js), ids DXA-xx, cited in docs/benchmarks/FULL-AFFINE.md (116,
+/* AI on document pages (js/notes/docs-ai.js, fixes in js/ai/ai-writer.js), ids DXA-xx, cited in docs/benchmarks/FULL-AFFINE.md (116,
    117, 118, 121, 122, 123, 124, 125). The host model is mocked with window.claude.use('sample'); DXA-07 uses a fake
    OpenAI-compatible endpoint served by Playwright routes. Real keyboard (slash menu, chat) and mouse (block menu, More).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-ai.smoke.js */

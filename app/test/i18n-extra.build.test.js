@@ -25,12 +25,12 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
     /* IX-B1: the builds ship a small i18n-extra.js (fetch only) plus one JSON file per language; the plain page's copy is
        small too and adds the locales/<code>.js fallback. (Updated in wave 11: the plain page used to keep the embedded copy.) */
     await T("IX-B1 builds load locales/*.json on demand; the page embeds no catalogue", () => {
-      const art = path.join(ROOT, "js/i18n-extra.js");
+      const art = path.join(ROOT, "js/i18n/languages.js");
       const artSrc = fs.readFileSync(art, "utf8");
       assert.ok(!/CATS\.__keys\s*=/.test(artSrc) && /CATS\.__script = true/.test(artSrc), "the page copy embeds nothing and can fall back to locales/<code>.js");
       assert.ok(kb(art) < 80, `page i18n-extra.js is ${kb(art)} KB`);
       for (const t of Object.keys(outs)) {
-        const f = path.join(outs[t], "js/i18n-extra.js"); const src = fs.readFileSync(f, "utf8");
+        const f = path.join(outs[t], "js/i18n/languages.js"); const src = fs.readFileSync(f, "utf8");
         assert.ok(!/CATS\.__keys\s*=/.test(src) && !/CATS\["/.test(src), t + ": no embedded catalogue left");
         assert.ok(/CATS\.__fetch = true/.test(src) && !/__script = true/.test(src), t + ": fetch mode on, no script fallback");
         assert.ok(kb(f) < 80, `${t}: i18n-extra.js is ${kb(f)} KB`);
@@ -41,7 +41,7 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
       const sw = fs.readFileSync(path.join(outs.pwa, "sw.js"), "utf8");
       const lazy = JSON.parse(sw.match(/const LAZY = (\{.*\});/)[1]), shell = JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]);
       for (const c of Embed.CODES) assert.ok(lazy["locales/" + c + ".json"] && !shell.includes("./locales/" + c + ".json"), "PWA caches locales/" + c + ".json on first use (offline from then on), not at install");
-      console.log(`  note: js/i18n-extra.js page ${kb(art)} KB, builds ${kb(path.join(outs.web, "js/i18n-extra.js"))} KB`);
+      console.log(`  note: js/i18n/languages.js page ${kb(art)} KB, builds ${kb(path.join(outs.web, "js/i18n/languages.js"))} KB`);
     });
 
     /* IX-B2: in a build, choosing a language fetches its JSON once, registers it and re-renders; English never fetches. */
@@ -51,9 +51,9 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
       const ctx = vm.createContext({ console: Object.assign({}, console, { warn: (...a) => warns.push(a.join(" ")) }), Intl, Promise, setTimeout, navigator: { language: "en-US", languages: ["en-US"] } });
       ctx.fetch = async url => { fetched.push(url); const f = path.join(dir, url); if (!fs.existsSync(f)) return { ok: false, status: 404 }; const txt = fs.readFileSync(f, "utf8"); return { ok: true, status: 200, json: async () => JSON.parse(txt) }; };
       ctx.__render = () => { renders++; };
-      vm.runInContext(fs.readFileSync(path.join(dir, "js/i18n.js"), "utf8"), ctx, { filename: "i18n.js" });
+      vm.runInContext(fs.readFileSync(path.join(dir, "js/i18n/i18n.js"), "utf8"), ctx, { filename: "i18n.js" });
       vm.runInContext("var S = { settings: { language: 'auto' }, route: 'inbox' }; function render() { __render(); }", ctx);
-      vm.runInContext(fs.readFileSync(path.join(dir, "js/i18n-extra.js"), "utf8"), ctx, { filename: "i18n-extra.js" });
+      vm.runInContext(fs.readFileSync(path.join(dir, "js/i18n/languages.js"), "utf8"), ctx, { filename: "i18n-extra.js" });
       const run = code => vm.runInContext(code, ctx);
       assert.strictEqual(run("I18n.t('nav.inbox')"), "Inbox");
       assert.deepStrictEqual(fetched, [], "English needs no fetch");
@@ -84,9 +84,9 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
         ctx.window = ctx;
         ctx.document = { querySelectorAll: () => [], head: { appendChild: el => { scripts.push(el.src); setTimeout(() => { try { vm.runInContext(fs.readFileSync(path.join(ROOT, el.src), "utf8"), ctx); el.onload(); } catch (e) { el.onerror(e); } }, 0); } }, createElement: () => ({}) };
         if (fetchImpl) ctx.fetch = async url => { fetched.push(url); return fetchImpl(url); };
-        vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n.js"), "utf8"), ctx);
+        vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n/i18n.js"), "utf8"), ctx);
         vm.runInContext("var S = { settings: { language: 'auto' } }; function render() {}", ctx);
-        vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n-extra.js"), "utf8"), ctx);
+        vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n/languages.js"), "utf8"), ctx);
         return { run: c => vm.runInContext(c, ctx), fetched, scripts };
       };
       const ok = url => { const txt = fs.readFileSync(path.join(ROOT, url), "utf8"); return { ok: true, status: 200, json: async () => JSON.parse(txt) }; };

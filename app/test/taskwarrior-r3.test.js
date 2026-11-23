@@ -3,8 +3,8 @@
    the server parts: server/test/tw-r3.test.js). */
 "use strict";
 const assert = require("node:assert");
-global.Recur = require("../js/recur.js");
-const { QuickAdd, Filter } = require("../js/parse.js");
+global.Recur = require("../js/core/recur.js");
+const { QuickAdd, Filter } = require("../js/core/parse.js");
 const TwPrio = require("../lib/tw-prio.js");
 const TwbLib = require("../lib/twb.js");
 

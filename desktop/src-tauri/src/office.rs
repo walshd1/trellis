@@ -1,7 +1,7 @@
 //! Local document conversion with LibreOffice (app CONTRACT.md "Office exports", docs/SECURITY-MODEL.md).
 //!
 //! The web app writes OpenDocument files itself (app/lib/odf.js). When LibreOffice is installed on this computer, the
-//! export dialog also offers "PDF / Word / PowerPoint via LibreOffice": js/platform.js hands the ODF bytes to
+//! export dialog also offers "PDF / Word / PowerPoint via LibreOffice": js/platform/platform.js hands the ODF bytes to
 //! `office_convert` (raw IPC body, kind and target in headers) and gets the converted file back.
 //!
 //! The same rules as the sync server's /v1/convert (server/src/convert.js), in Rust:

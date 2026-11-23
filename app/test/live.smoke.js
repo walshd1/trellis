@@ -1,5 +1,5 @@
 /* The live channel of shared spaces in three browsers (docs/P2P-MULTIUSER-PLAN.md 2.7, step S6; CONTRACT.md "Live channel";
-   js/live.js, server/src/live.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1 serving the app).
+   js/spaces/live.js, server/src/live.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1 serving the app).
    LIVE-01 owner, editor and viewer in one space, all on the same page: each one's live stream is up; the others' avatars
            appear within 500 ms of a member opening the page; the editor's and the viewer's carets (and the editor's
            selection) appear on the owner's screen within 500 ms, inside the right block; the owner's own edit before the
@@ -93,7 +93,7 @@ const openPage = (D, ws, pid) => D.ev(([ws, pid]) => { OrgWs.switchTo(ws); const
   await T("LIVE-01", async ({ ok, dev, h }) => {
     const { A, B, C, ws, pid } = await threePeople(dev, h, ["Alice", "Bob <b>bold</b>", "Carol"]);
     for (const D of [A, B, C]) await liveUp(D, ws);
-    ok(true, "all three devices have their live stream up (js/live.js loaded on demand)");
+    ok(true, "all three devices have their live stream up (js/spaces/live.js loaded on demand)");
     const [mb, mc] = [await member(B, ws), await member(C, ws)];
     await openPage(A, ws, pid);
     await A.p.waitForSelector(`#viewBody .afp-seg[data-afp-doc="${pid}"] .afe-ed`);

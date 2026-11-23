@@ -123,72 +123,72 @@
   }
  ],
  "files": {
-  "js/appflowy-ai.js": {
+  "js/ai/ai-writer.js": {
    "area": "ai",
    "to": "js/ai/ai-writer.js"
   },
-  "js/appflowy-db.js": {
+  "js/projects/database.js": {
    "area": "projects",
    "to": "js/projects/database.js"
   },
-  "js/appflowy-editor.js": {
+  "js/notes/editor.js": {
    "area": "notes",
    "to": "js/notes/editor.js"
   },
-  "js/appflowy-pages.js": {
+  "js/notes/pages.js": {
    "area": "notes",
    "to": "js/notes/pages.js"
   },
-  "js/applock.js": {
+  "js/security/applock.js": {
    "area": "security",
    "to": "js/security/applock.js"
   },
-  "js/bench.js": {
+  "js/tasks/cross-tool-extras.js": {
    "area": "tasks",
    "to": "js/tasks/cross-tool-extras.js",
    "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
   },
-  "js/core.js": {
+  "js/core/core.js": {
    "area": "core",
    "to": "js/core/core.js"
   },
-  "js/crdt.js": {
+  "js/sync/crdt.js": {
    "area": "sync",
    "to": "js/sync/crdt.js"
   },
-  "js/docs-ai.js": {
+  "js/notes/docs-ai.js": {
    "area": "notes",
    "to": "js/notes/docs-ai.js"
   },
-  "js/docs-comments.js": {
+  "js/notes/docs-comments.js": {
    "area": "notes",
    "to": "js/notes/docs-comments.js"
   },
-  "js/docs-core.js": {
+  "js/notes/docs-core.js": {
    "area": "notes",
    "to": "js/notes/docs-core.js"
   },
-  "js/docs-editor.js": {
+  "js/notes/docs-editor.js": {
    "area": "notes",
    "to": "js/notes/docs-editor.js"
   },
-  "js/docs-embeds.js": {
+  "js/notes/docs-embeds.js": {
    "area": "notes",
    "to": "js/notes/docs-embeds.js"
   },
-  "js/docs-history.js": {
+  "js/notes/docs-history.js": {
    "area": "notes",
    "to": "js/notes/docs-history.js"
   },
-  "js/docs-io.js": {
+  "js/notes/docs-io.js": {
    "area": "notes",
    "to": "js/notes/docs-io.js"
   },
-  "js/docs-org.js": {
+  "js/notes/docs-org.js": {
    "area": "notes",
    "to": "js/notes/docs-org.js"
   },
-  "js/docs-publish.js": {
+  "js/notes/docs-publish.js": {
    "area": "notes",
    "to": "js/notes/docs-publish.js"
   },
@@ -196,27 +196,27 @@
    "area": "notes",
    "split": true
   },
-  "js/edgeless-arrange.js": {
+  "js/whiteboard/edgeless-arrange.js": {
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless-arrange.js"
   },
-  "js/edgeless-elements.js": {
+  "js/whiteboard/edgeless-elements.js": {
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless-elements.js"
   },
-  "js/edgeless-export.js": {
+  "js/whiteboard/edgeless-export.js": {
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless-export.js"
   },
-  "js/edgeless-mindmap.js": {
+  "js/whiteboard/edgeless-mindmap.js": {
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless-mindmap.js"
   },
-  "js/edgeless-notes.js": {
+  "js/whiteboard/edgeless-notes.js": {
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless-notes.js"
   },
-  "js/edgeless-present.js": {
+  "js/whiteboard/edgeless-present.js": {
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless-present.js"
   },
@@ -224,23 +224,23 @@
    "area": "whiteboard",
    "split": true
   },
-  "js/edgeless-templates.js": {
+  "js/whiteboard/edgeless-templates.js": {
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless-templates.js"
   },
-  "js/edgeless.js": {
+  "js/whiteboard/edgeless.js": {
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless.js"
   },
-  "js/edit-merge.js": {
+  "js/sync/edit-merge.js": {
    "area": "sync",
    "to": "js/sync/edit-merge.js"
   },
-  "js/engine.js": {
+  "js/core/engine.js": {
    "area": "core",
    "to": "js/core/engine.js"
   },
-  "js/files.js": {
+  "js/objects/files.js": {
    "area": "objects",
    "to": "js/objects/files.js"
   },
@@ -252,23 +252,23 @@
    "area": "projects",
    "split": true
   },
-  "js/i18n-extra.js": {
+  "js/i18n/languages.js": {
    "area": "i18n",
    "to": "js/i18n/languages.js"
   },
-  "js/i18n.js": {
+  "js/i18n/i18n.js": {
    "area": "i18n",
    "to": "js/i18n/i18n.js"
   },
-  "js/identity.js": {
+  "js/spaces/identity.js": {
    "area": "spaces",
    "to": "js/spaces/identity.js"
   },
-  "js/ids.js": {
+  "js/core/ids.js": {
    "area": "core",
    "to": "js/core/ids.js"
   },
-  "js/importers.js": {
+  "js/io/importers.js": {
    "area": "io",
    "to": "js/io/importers.js"
   },
@@ -276,7 +276,7 @@
    "area": "integrations",
    "split": true
   },
-  "js/integrations.js": {
+  "js/integrations/connectors.js": {
    "area": "integrations",
    "to": "js/integrations/connectors.js"
   },
@@ -284,27 +284,27 @@
    "area": "io",
    "split": true
   },
-  "js/keys.js": {
+  "js/settings/key-presets.js": {
    "area": "settings",
    "to": "js/settings/key-presets.js"
   },
-  "js/live-board.js": {
+  "js/spaces/live-board.js": {
    "area": "spaces",
    "to": "js/spaces/live-board.js"
   },
-  "js/live-edit.js": {
+  "js/spaces/live-edit.js": {
    "area": "spaces",
    "to": "js/spaces/live-edit.js"
   },
-  "js/live.js": {
+  "js/spaces/live.js": {
    "area": "spaces",
    "to": "js/spaces/live.js"
   },
-  "js/lookfeel.js": {
+  "js/settings/look-and-feel.js": {
    "area": "settings",
    "to": "js/settings/look-and-feel.js"
   },
-  "js/main.js": {
+  "js/core/main.js": {
    "area": "core",
    "to": "js/core/main.js"
   },
@@ -312,27 +312,27 @@
    "area": "projects",
    "split": true
   },
-  "js/objects-dates.js": {
+  "js/objects/objects-dates.js": {
    "area": "objects",
    "to": "js/objects/objects-dates.js"
   },
-  "js/objects-graph.js": {
+  "js/objects/objects-graph.js": {
    "area": "objects",
    "to": "js/objects/objects-graph.js"
   },
-  "js/objects-ui.js": {
+  "js/objects/objects-ui.js": {
    "area": "objects",
    "to": "js/objects/objects-ui.js"
   },
-  "js/objects-views.js": {
+  "js/objects/objects-views.js": {
    "area": "objects",
    "to": "js/objects/objects-views.js"
   },
-  "js/objects.js": {
+  "js/objects/objects.js": {
    "area": "objects",
    "to": "js/objects/objects.js"
   },
-  "js/office-export.js": {
+  "js/notes/office-export.js": {
    "area": "notes",
    "to": "js/notes/office-export.js"
   },
@@ -340,19 +340,19 @@
    "area": "projects",
    "split": true
   },
-  "js/p2p-app.js": {
+  "js/spaces/p2p-app.js": {
    "area": "spaces",
    "to": "js/spaces/p2p-app.js"
   },
-  "js/p2p-signal.js": {
+  "js/spaces/p2p-signal.js": {
    "area": "spaces",
    "to": "js/spaces/p2p-signal.js"
   },
-  "js/p2p-ui.js": {
+  "js/spaces/p2p-ui.js": {
    "area": "spaces",
    "to": "js/spaces/p2p-ui.js"
   },
-  "js/p2p.js": {
+  "js/spaces/p2p.js": {
    "area": "spaces",
    "to": "js/spaces/p2p.js"
   },
@@ -360,31 +360,31 @@
    "area": "sync",
    "split": true
   },
-  "js/parse.js": {
+  "js/core/parse.js": {
    "area": "core",
    "to": "js/core/parse.js"
   },
-  "js/peer-rtc.js": {
+  "js/spaces/peer-rtc.js": {
    "area": "spaces",
    "to": "js/spaces/peer-rtc.js"
   },
-  "js/peer-sync.js": {
+  "js/spaces/peer-sync.js": {
    "area": "spaces",
    "to": "js/spaces/peer-sync.js"
   },
-  "js/plane-home.js": {
+  "js/plane/home-analytics.js": {
    "area": "plane",
    "to": "js/plane/home-analytics.js"
   },
-  "js/plane-import.js": {
+  "js/plane/importers.js": {
    "area": "plane",
    "to": "js/plane/importers.js"
   },
-  "js/plane-items.js": {
+  "js/plane/work-items.js": {
    "area": "plane",
    "to": "js/plane/work-items.js"
   },
-  "js/plane-pages.js": {
+  "js/plane/cycle-module-pages.js": {
    "area": "plane",
    "to": "js/plane/cycle-module-pages.js"
   },
@@ -392,131 +392,131 @@
    "area": "plane",
    "split": true
   },
-  "js/plane-types.js": {
+  "js/plane/types.js": {
    "area": "plane",
    "to": "js/plane/types.js"
   },
-  "js/plane-views.js": {
+  "js/plane/views.js": {
    "area": "plane",
    "to": "js/plane/views.js"
   },
-  "js/platform.js": {
+  "js/platform/platform.js": {
    "area": "platform",
    "to": "js/platform/platform.js"
   },
-  "js/recur.js": {
+  "js/core/recur.js": {
    "area": "core",
    "to": "js/core/recur.js"
   },
-  "js/redteam-client.js": {
+  "js/security/client-hardening.js": {
    "area": "security",
    "to": "js/security/client-hardening.js"
   },
-  "js/reminders.js": {
+  "js/tasks/reminders.js": {
    "area": "tasks",
    "to": "js/tasks/reminders.js"
   },
-  "js/rtc-safe.js": {
+  "js/security/secrets-and-allowlists.js": {
    "area": "security",
    "to": "js/security/secrets-and-allowlists.js"
   },
-  "js/spaces-e2e.js": {
+  "js/spaces/spaces-e2e.js": {
    "area": "spaces",
    "to": "js/spaces/spaces-e2e.js"
   },
-  "js/spaces-ui.js": {
+  "js/spaces/spaces-ui.js": {
    "area": "spaces",
    "to": "js/spaces/spaces-ui.js"
   },
-  "js/spaces.js": {
+  "js/spaces/spaces.js": {
    "area": "spaces",
    "to": "js/spaces/spaces.js"
   },
-  "js/storage.js": {
+  "js/core/storage.js": {
    "area": "core",
    "to": "js/core/storage.js"
   },
-  "js/store.js": {
+  "js/core/store.js": {
    "area": "core",
    "to": "js/core/store.js"
   },
-  "js/sync-delta.js": {
+  "js/sync/sync-delta.js": {
    "area": "sync",
    "to": "js/sync/sync-delta.js"
   },
-  "js/sync-selfhosted.js": {
+  "js/sync/sync-selfhosted.js": {
    "area": "sync",
    "to": "js/sync/sync-selfhosted.js"
   },
-  "js/sync.js": {
+  "js/sync/sync.js": {
    "area": "sync",
    "to": "js/sync/sync.js"
   },
-  "js/taskwarrior-a.js": {
+  "js/taskwarrior/taskwarrior.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/taskwarrior.js"
   },
-  "js/templates.js": {
+  "js/tasks/templates.js": {
    "area": "tasks",
    "to": "js/tasks/templates.js"
   },
-  "js/trellis-sync-http.js": {
+  "js/sync/trellis-sync-http.js": {
    "area": "sync",
    "to": "js/sync/trellis-sync-http.js"
   },
-  "js/tw-colors.js": {
+  "js/taskwarrior/colors.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/colors.js"
   },
-  "js/tw-context.js": {
+  "js/taskwarrior/contexts.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/contexts.js"
   },
-  "js/tw-hooks.js": {
+  "js/taskwarrior/hooks.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/hooks.js"
   },
-  "js/tw-props.js": {
+  "js/taskwarrior/properties.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/properties.js"
   },
-  "js/tw-r2-ui.js": {
+  "js/taskwarrior/timers-and-stats-ui.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/timers-and-stats-ui.js"
   },
-  "js/tw-r2.js": {
+  "js/taskwarrior/virtual-tags-and-timers.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/virtual-tags-and-timers.js"
   },
-  "js/tw-reports-ui.js": {
+  "js/taskwarrior/reports-ui.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/reports-ui.js"
   },
-  "js/tw-reports.js": {
+  "js/taskwarrior/reports.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/reports.js"
   },
-  "js/tw-shortcuts.js": {
+  "js/taskwarrior/shortcuts.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/shortcuts.js"
   },
-  "js/tw-undo.js": {
+  "js/taskwarrior/undo.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/undo.js"
   },
-  "js/tw-urgency.js": {
+  "js/taskwarrior/urgency.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/urgency.js"
   },
-  "js/ui-base.js": {
+  "js/core/ui-base.js": {
    "area": "core",
    "to": "js/core/ui-base.js"
   },
-  "js/ui-calendar.js": {
+  "js/calendar/calendar.js": {
    "area": "calendar",
    "to": "js/calendar/calendar.js"
   },
-  "js/ui-detail.js": {
+  "js/tasks/drawer.js": {
    "area": "tasks",
    "to": "js/tasks/drawer.js"
   },
@@ -524,53 +524,53 @@
    "area": "settings",
    "split": true
   },
-  "js/ui-flows.js": {
+  "js/review/flows.js": {
    "area": "review",
    "to": "js/review/flows.js"
   },
-  "js/ui-interact.js": {
+  "js/tasks/interact.js": {
    "area": "tasks",
    "to": "js/tasks/interact.js"
   },
-  "js/ui-layout.js": {
+  "js/core/ui-layout.js": {
    "area": "core",
    "to": "js/core/ui-layout.js"
   },
-  "js/ui-outline.js": {
+  "js/tasks/outline.js": {
    "area": "tasks",
    "to": "js/tasks/outline.js"
   },
-  "js/ui-plan.js": {
+  "js/tasks/planning.js": {
    "area": "tasks",
    "to": "js/tasks/planning.js"
   },
-  "js/ui-plane.js": {
+  "js/plane/plane.js": {
    "area": "plane",
    "to": "js/plane/plane.js"
   },
-  "js/ui-project.js": {
+  "js/projects/project-pages.js": {
    "area": "projects",
    "to": "js/projects/project-pages.js"
   },
-  "js/ui-sp-vik.js": {
+  "js/tasks/sp-vikunja-extras.js": {
    "area": "tasks",
    "to": "js/tasks/sp-vikunja-extras.js",
    "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
   },
-  "js/ui-sp.js": {
+  "js/tasks/time-tracking.js": {
    "area": "tasks",
    "to": "js/tasks/time-tracking.js"
   },
-  "js/ui-todo-tt.js": {
+  "js/tasks/todoist-ticktick-extras.js": {
    "area": "tasks",
    "to": "js/tasks/todoist-ticktick-extras.js",
    "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
   },
-  "js/ui-views.js": {
+  "js/views/views.js": {
    "area": "views",
    "to": "js/views/views.js"
   },
-  "js/version.js": {
+  "js/core/version.js": {
    "area": "core",
    "to": "js/core/version.js"
   },
@@ -578,12 +578,12 @@
    "area": "views",
    "split": true
   },
-  "js/w10a-gallery.js": {
+  "js/tasks/template-gallery-data.js": {
    "area": "tasks",
    "to": "js/tasks/template-gallery-data.js",
    "note": "lazy data of the template gallery (wave10-ai.js section 3 loads it)"
   },
-  "js/w13-stt-local.js": {
+  "js/ai/stt-local.js": {
    "area": "ai",
    "to": "js/ai/stt-local.js",
    "note": "lazy (wave13-cal-more.js sttLoad)"
@@ -620,7 +620,7 @@
    "area": "security",
    "split": true
   },
-  "js/wave12-core.js": {
+  "js/sync/live-upload-switch.js": {
    "area": "sync",
    "to": "js/sync/live-upload-switch.js"
   },
@@ -628,7 +628,7 @@
    "area": "notes",
    "split": true
   },
-  "js/wave12-sources.js": {
+  "js/integrations/issue-sources-more.js": {
    "area": "integrations",
    "to": "js/integrations/issue-sources-more.js",
    "note": "pure; vendored by server/scripts/vendor.js (server/src requires vendor/wave12-sources.js)"
@@ -649,17 +649,17 @@
    "area": "review",
    "split": true
   },
-  "js/wave13-native.js": {
+  "js/platform/native-shell.js": {
    "area": "platform",
    "to": "js/platform/native-shell.js",
    "note": "lazy (the index.html inline W13D stub and platform.js); one lazy unit: local REST API, tray, window options, device calendar, iOS App Group, IMAP card"
   },
-  "js/wave13-org.js": {
+  "js/projects/project-tools.js": {
    "area": "projects",
    "to": "js/projects/project-tools.js",
    "note": "lazy (ui-base.js lzJS / w13b / w13h); one lazy unit: project delete chooser, Columns layout, area switcher, bulk estimate, review look-back"
   },
-  "js/wave13-tasks.js": {
+  "js/tasks/inline-rename.js": {
    "area": "tasks",
    "to": "js/tasks/inline-rename.js",
    "note": "lazy (ui-interact.js W13A); one lazy unit: in-place rename and the installed-font list"
@@ -688,7 +688,7 @@
    "area": "sync",
    "split": true
   },
-  "js/wave7-lunar.js": {
+  "js/calendar/lunar.js": {
    "area": "calendar",
    "to": "js/calendar/lunar.js"
   },
@@ -712,11 +712,11 @@
    "area": "tasks",
    "split": true
   },
-  "js/zettel.js": {
+  "js/notes/zettel.js": {
    "area": "notes",
    "to": "js/notes/zettel.js"
   },
-  "js/zip.js": {
+  "js/io/zip.js": {
    "area": "io",
    "to": "js/io/zip.js"
   },
@@ -1389,7 +1389,7 @@
      "to": "js/notes/link-previews.js"
     }
    ],
-   "note": "W10A (35 test uses; wave13-cal-more.js calls W10A.appPreview / W10A.hostOk). The gallery block loads js/w10a-gallery.js by path."
+   "note": "W10A (35 test uses; wave13-cal-more.js calls W10A.appPreview / W10A.hostOk). The gallery block loads js/tasks/template-gallery-data.js by path."
   },
   "js/wave10-int.js": {
    "default": "js/integrations/issue-providers.js",
@@ -1631,7 +1631,7 @@
      "to": "js/settings/look-presets.js"
     }
    ],
-   "note": "W12U. Loads js/wave12-sources.js and lib/bw-sources.js lazily by path."
+   "note": "W12U. Loads js/integrations/issue-sources-more.js and lib/bw-sources.js lazily by path."
   },
   "js/wave13-cal.js": {
    "default": "js/tasks/link-titles.js",

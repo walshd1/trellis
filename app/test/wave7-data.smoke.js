@@ -1,4 +1,4 @@
-/* Wave-7 data / sync / integration fixes (js/wave7-data.js, js/wave7-lunar.js and targeted fixes in earlier modules).
+/* Wave-7 data / sync / integration fixes (js/wave7-data.js, js/calendar/lunar.js and targeted fixes in earlier modules).
    Test ids W7D-xx are cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave7-data.smoke.js */
 "use strict";
 const { chromium } = require("playwright");

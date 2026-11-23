@@ -7,13 +7,13 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const SM = require("../../lib/sync-merge.js");
-const C = require("../../js/crdt.js");
+const C = require("../../js/sync/crdt.js");
 const H = require("../../lib/hlc.js");
-const DS = require("../../js/sync-delta.js");
-const TS = require("../../js/sync.js");
-const ID = require("../../js/identity.js");
+const DS = require("../../js/sync/sync-delta.js");
+const TS = require("../../js/sync/sync.js");
+const ID = require("../../js/spaces/identity.js");
 const R = require("../../lib/roster.js");
-const E2E = require("../../js/spaces-e2e.js");
+const E2E = require("../../js/spaces/spaces-e2e.js");
 const SERVER = path.join(__dirname, "..", "..", "..", "server");
 const has = fs.existsSync(path.join(SERVER, "src", "space-e2e.js")) && fs.existsSync(path.join(SERVER, "vendor", "roster.js"));
 const TOKEN = "spaces-e2e-token-0123456789abcdefgh";
@@ -36,7 +36,7 @@ async function server() {
 
 /** A member device: its own store, op log, identity, and the space's E2E handle; hooks rewrite the server's answers. */
 function device(srv, name, o = {}) {
-  delete require.cache[require.resolve("../../js/store.js")]; const Store = require("../../js/store.js");
+  delete require.cache[require.resolve("../../js/core/store.js")]; const Store = require("../../js/core/store.js");
   const S = { settings: {} }; Store.bind(() => S); Store.expose(S); COLLS.forEach(c => Store.commitAtLoad(c));
   const m = { deviceId: name, hlcNode: H.newNode(() => Math.random()) };
   const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => { m[k] = v; }, all: () => Object.assign({}, m) };

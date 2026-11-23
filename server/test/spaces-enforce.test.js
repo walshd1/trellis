@@ -278,7 +278,7 @@ describe("shared spaces: red team R8 (foreign clocks never land)", () => {
     assert.deepEqual((await data()).tasks.L.steps.map(x => x.id), ["s1", "s2"], "the item stays");
     // the editor's own removal is an editor's right, under its own name
     const mine = Object.assign({}, cur, { steps: [{ id: "s2", text: "pay the invoice" }], updatedAt: T + 2 }); const mc = tclk(cur, { "@": T + 2, steps: hlc(T + 2, "edi1") });
-    CF.stamp("tasks", "steps", cur.steps, mine, mc, hlc(T + 2, "edi1"), { newId: () => "n" + Math.random().toString(36).slice(2), now: T + 2 }); mine._clk = mc; // as js/crdt.js stamps it
+    CF.stamp("tasks", "steps", cur.steps, mine, mc, hlc(T + 2, "edi1"), { newId: () => "n" + Math.random().toString(36).slice(2), now: T + 2 }); mine._clk = mc; // as js/sync/crdt.js stamps it
     const ok = await del(ed, "edi1", EK, { full: [{ coll: "tasks", id: "L", rec: mine }] });
     assert.equal(ok.status, 200, ok.text);
     const after = (await data()).tasks.L; assert.deepEqual(after.steps.map(x => x.id), ["s2"]); assert.equal(after._clk["steps.s1"].slice(14), "edi1");

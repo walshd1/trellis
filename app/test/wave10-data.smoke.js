@@ -1,4 +1,4 @@
-/* Wave-10 data / sync gaps (js/wave10-data.js and targeted fixes in js/sync.js, js/wave9-ai.js, server/src/w10-data.js).
+/* Wave-10 data / sync gaps (js/wave10-data.js and targeted fixes in js/sync/sync.js, js/wave9-ai.js, server/src/w10-data.js).
    Test ids W10D-xx are cited in docs/benchmarks/FULL-*.md. Tests that need the real Trellis Sync server start it as a child
    process (node server/src/server.js) and serve the app from it; every sync is a real HTTP round trip.
    W10D-01 date-only start / due reminders at a chosen time (Mindwtr A28)
@@ -140,7 +140,7 @@ const T = async (id, fn, o = {}) => {
      caller gets a follow-up sync. Deterministic case with a slowed server, then a 30-run stress across two devices. */
   await T("W10D-05", async ({ h, ok, dev }) => {
     let delay = 0; let puts = 0, gets = 0;
-    // an upload: a snapshot PUT, or a delta request (POST /v1/delta; js/sync-delta.js): each sync run reaches the server slowed
+    // an upload: a snapshot PUT, or a delta request (POST /v1/delta; js/sync/sync-delta.js): each sync run reaches the server slowed
     const A = await dev("Laptop", { route: p => p.route(/\/v1\/(data|delta)$/, async r => { const m = r.request().method(); if (m === "PUT" || m === "POST") puts++; if (m === "GET") gets++; if (delay) await sleep(delay); r.continue(); }) });
     const B = await dev("Phone");
     await A.sync(); await B.sync();

@@ -1,7 +1,7 @@
 // @ts-check
 /* Trellis direct sync: rendezvous ids and sealed signalling messages (docs/P2P-MULTIUSER-PLAN.md 1.2 and step P6; CONTRACT.md
  * "Peer sync", "Signalling"). Pure: WebCrypto only (globalThis.crypto, or the `crypto` option: Node tests pass node:crypto's
- * webcrypto). A classic script loaded on demand by js/p2p.js (never at start-up) and a CommonJS module.
+ * webcrypto). A classic script loaded on demand by js/spaces/p2p.js (never at start-up) and a CommonJS module.
  *
  * Devices of one direct-sync group find each other through a relay that must learn as little as possible: a Trellis sync
  * server's /v1/signal (server/src/signal.js) or another device of the group (the SIG message of lib/peer-proto.js).
@@ -15,7 +15,7 @@
  *            alike), sig = base64 ECDSA P-256 / SHA-256 by the sender's device key over "trellis-sig-v1\n" + room + "\n" +
  *            canon(msg).
  *   msg    = {k: "hello" | "offer" | "answer", from: kid, to: kid | "*", n: 16 random bytes (base64url), at: ms, re?: the
- *            offer's n (answers), sdp?: base64url of js/peer-rtc.js minimise() bytes (offers, answers)}
+ *            offer's n (answers), sdp?: base64url of js/spaces/peer-rtc.js minimise() bytes (offers, answers)}
  * open() refuses, with a {code}: a blob that is not of this shape (bad_blob), one that does not decrypt under any room this
  * device knows (bad_seal: tampered, another group, an old epoch), a sender that is not an active member of the roster
  * (stranger), a bad signature (bad_sig), a time more than TTL_MS from now (stale), a nonce seen before (replay), the

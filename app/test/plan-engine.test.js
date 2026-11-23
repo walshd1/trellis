@@ -1,8 +1,8 @@
-/* Engine rules behind the Things / OmniFocus planning features (js/ui-plan.js): project defer dates, sequential action
+/* Engine rules behind the Things / OmniFocus planning features (js/tasks/planning.js): project defer dates, sequential action
    groups, Things Anytime and This Evening, availability modes, repeating-project dates. Run: node test/plan-engine.test.js */
 const assert = require("node:assert");
-global.Recur = require("../js/recur.js");
-const E = require("../js/engine.js");
+global.Recur = require("../js/core/recur.js");
+const E = require("../js/core/engine.js");
 let n = 0; const t = (name, fn) => { try { fn(); n++; } catch (e) { console.log("FAIL:", name); throw e; } };
 const now = new Date(2026, 10, 16, 10, 0); // Mon 16 Nov 2026 10:00
 const c = E.ctxOf(now, {});

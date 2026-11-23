@@ -2,7 +2,7 @@
  * Clean-room: behaviour from the tools' public docs and general knowledge only, no code copied.
  *   1. Pending writes are flushed when the page is hidden or closed (pagehide / visibilitychange / beforeunload), so a task
  *      captured just before a reload or tab close is kept (local storage; the claude.ai db path keeps a write journal,
- *      see js/storage.js).
+ *      see js/core/storage.js).
  *   2. Settings → Time tracking: "Row play button starts" plain time tracking (default, Super Productivity; idle detection
  *      works) or a Pomodoro focus session (Mindwtr). The switch is read by js/mindwtr-gaps.js (rowPlayPomodoro).
  *   3. Past planned dates as overdue (Todoist "date"): on by default in the Todoist quick-add style. Today's Overdue group,
@@ -14,7 +14,7 @@
  *      second press.
  *   7. OmniFocus: dropped tags (hidden from pickers; a task whose tags are all dropped is unavailable — Engine.tagDropped),
  *      a due-soon threshold (row colour, Forecast, Due soon view) and "Complete when completing last action" per project.
- * Loaded after js/ui-todo-tt.js; plugs in through ACT / AFTER / ROUTES / BODY / NAV_EXTRA / SETTINGS_SECTIONS /
+ * Loaded after js/tasks/todoist-ticktick-extras.js; plugs in through ACT / AFTER / ROUTES / BODY / NAV_EXTRA / SETTINGS_SECTIONS /
  * COMPLETE_HOOKS and a few wrappers, so the app keeps working without this file. */
 "use strict";
 (function () {

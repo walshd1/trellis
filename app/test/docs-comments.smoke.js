@@ -1,4 +1,4 @@
-/* Comments on page text (js/docs-comments.js), ids DXC-xx, cited in docs/benchmarks/FULL-AFFINE.md (150, 151). Real mouse
+/* Comments on page text (js/notes/docs-comments.js), ids DXC-xx, cited in docs/benchmarks/FULL-AFFINE.md (150, 151). Real mouse
    selection and keyboard; DXC-03 runs two devices on the real sync server.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-comments.smoke.js */
 "use strict";

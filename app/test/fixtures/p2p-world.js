@@ -1,19 +1,19 @@
 "use strict";
 /* Direct sync devices on a crdt-converge World (app/test/crdt-converge.test.js World): used by p2p-converge.test.js and
-   crdt-converge CC-16. Each group member gets a device identity (js/identity.js, cached across seeds), a signed roster
-   entry binding its HLC node (lib/roster.js), a Keyring holding the group key (js/sync.js channel "p2p:conv"), and a
-   js/peer-sync.js instance on its own Store, op log (with the channel's op-log cursor registered: js/crdt.js hold) and
+   crdt-converge CC-16. Each group member gets a device identity (js/spaces/identity.js, cached across seeds), a signed roster
+   entry binding its HLC node (lib/roster.js), a Keyring holding the group key (js/sync/sync.js channel "p2p:conv"), and a
+   js/spaces/peer-sync.js instance on its own Store, op log (with the channel's op-log cursor registered: js/sync/crdt.js hold) and
    device meta. Sessions run lib/peer-proto.js over its in-memory loopback link; the world's seeded rng chooses the
    delivery interleaving, edits made while frames are in flight, links cut mid-session (loss), and the order (and
    duplicates) of the batches a peer sends. */
 const wc = require("node:crypto").webcrypto;
-const PS = require("../../js/peer-sync.js");
+const PS = require("../../js/spaces/peer-sync.js");
 const P = require("../../lib/peer-proto.js");
-const I = require("../../js/identity.js");
+const I = require("../../js/spaces/identity.js");
 const R = require("../../lib/roster.js");
 const H = require("../../lib/hlc.js");
-const TSY = require("../../js/sync.js");
-const DSN = require("../../js/sync-delta.js");
+const TSY = require("../../js/sync/sync.js");
+const DSN = require("../../js/sync/sync-delta.js");
 const SM = require("../../lib/sync-merge.js");
 
 const CH = "p2p:conv", GID = "conv";

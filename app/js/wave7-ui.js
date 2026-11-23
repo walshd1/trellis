@@ -9,7 +9,7 @@
  *   4. Checklist items (Mindwtr A23): a menu with Move to top / Move to bottom / Add item below, and the keys
  *      Alt+Shift+↑ / Alt+Shift+↓ / Alt+Enter in an item.
  *   5. Quick tour (Super Productivity SP-X04): points at the real controls; first run, Help, the command palette.
- *   6. Template gallery (Todoist #147): bundled project templates, created through the templates engine (js/templates.js).
+ *   6. Template gallery (Todoist #147): bundled project templates, created through the templates engine (js/tasks/templates.js).
  *   7. Move starred (important) tasks to the top of lists (Microsoft To Do #77), a setting.
  *   8. Quick Open (OmniFocus): exact > prefix > word > partial match whatever the type; recent places first when empty.
  *   9. Things: sidebar nesting needs a short hover on a project's middle (or Alt); the Convert-to-project checklist default
@@ -137,7 +137,7 @@ const Wave7UI = (() => {
   (() => { const vb = $1("#viewBody"); if (vb) mdObs.observe(vb, { childList: true, subtree: true }); })();
   // Notifications: plain text (no ** or link syntax) in the title and body.
   wrapGlobal("sysNotify", orig => function (title, body, id) { try { if (mdOn()) { title = mdPlain(title); body = mdPlain(body); } } catch (e) {} return orig.call(this, title, body, id); });
-  // Window title while tracking ("▶ 0:12 Pay **rent**" → "▶ 0:12 Pay rent"); js/ui-sp.js sets it every tick.
+  // Window title while tracking ("▶ 0:12 Pay **rent**" → "▶ 0:12 Pay rent"); js/tasks/time-tracking.js sets it every tick.
   function plainTitle() {
     try {
       if (!mdOn()) return; const tr = S.settings.tracking; const t = tr && S.tasks[tr.taskId]; if (!t || !t.title) return;
@@ -488,7 +488,7 @@ const Wave7UI = (() => {
   window.addEventListener("drop", e => {
     if (!sd.id) return; const el = e.target.closest && e.target.closest("#side [data-proj-drag]"); clearTimeout(sd.timer); clearHints();
     if (!el || el.dataset.projDrag === sd.id || e.altKey || !middle(el, e)) return;
-    const dwell = sd.el === el ? Date.now() - sd.since : 0; if (dwell >= NEST_MS) return; // nest (js/ui-project.js)
+    const dwell = sd.el === el ? Date.now() - sd.since : 0; if (dwell >= NEST_MS) return; // nest (js/projects/project-pages.js)
     e.preventDefault(); e.stopImmediatePropagation();
     $all("#side .w6u-sd-before, #side .w6u-sd-after, #side .w6u-sd-in, .pj-over").forEach(x => x.classList.remove("w6u-sd-before", "w6u-sd-after", "w6u-sd-in", "pj-over"));
     const r = el.getBoundingClientRect(); const id = sd.id; sd.id = null;

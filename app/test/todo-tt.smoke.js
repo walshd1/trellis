@@ -1,4 +1,4 @@
-/* Todoist / Microsoft To Do / TickTick gap closers (js/ui-todo-tt.js, js/parse.js todoistAtom + ticktick mode).
+/* Todoist / Microsoft To Do / TickTick gap closers (js/tasks/todoist-ticktick-extras.js, js/core/parse.js todoistAtom + ticktick mode).
    Test ids TT-xx are cited in docs/benchmarks/FULL-TODOIST.md, FULL-MSTODO.md and FULL-TICKTICK.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/todo-tt.smoke.js */
 "use strict";
@@ -28,7 +28,7 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
 (async () => {
   /* TT-00 Filter atoms in Node (parse.js): Todoist ##project, /section, before/after, subtask, assigned, created, lists */
   {
-    const { Filter, QuickAdd } = require("../js/parse.js");
+    const { Filter, QuickAdd } = require("../js/core/parse.js");
     const now = new Date(2026, 10, 16, 10, 0);
     const projects = { w: { name: "Work" }, m: { name: "Meetings", parentId: "w" }, h: { name: "Home" } };
     const sections = { s1: "Errands", s2: "Admin" };
@@ -353,7 +353,7 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
 
   /* TT-21 Todoist "!" reminders, a date typed in words in the details, completing a parent completes its sub-tasks, TickTick special repeats */
   await T("TT-21", async ({ p, ev, ok, go, wait }) => {
-    const { QuickAdd } = require("../js/parse.js");
+    const { QuickAdd } = require("../js/core/parse.js");
     const r = QuickAdd.parse("Call Sam tomorrow 3pm !30 min before", { mode: "todoist", now: new Date(2026, 10, 16, 10, 0) });
     ok(r.title === "Call Sam" && r.reminders.length === 1 && r.reminders[0].at === "2026-11-17T14:30", "Todoist !30 min before: " + JSON.stringify(r.reminders));
     const r2 = QuickAdd.parse("Water plants friday !9am", { mode: "todoist", now: new Date(2026, 10, 16, 10, 0) });

@@ -1,4 +1,4 @@
-/* Mindwtr gap closers (js/mindwtr-gaps.js, js/zip.js and related call sites). Test ids MG-xx are cited in
+/* Mindwtr gap closers (js/mindwtr-gaps.js, js/io/zip.js and related call sites). Test ids MG-xx are cited in
    docs/benchmarks/FULL-MINDWTR.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/mindwtr-gaps.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -301,7 +301,7 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
     await p.selectOption('#bulkbar [data-act-change="bulk-project"]', "__newproj"); await p.fill('#modalWrap input[name="name"]', "Bulk dest"); await p.click("#modalWrap button.primary"); await wait(200);
     ok(await ev(i => i.every(x => (S.projects[S.tasks[x].projectId] || {}).name === "Bulk dest"), dd), "row 86: bulk destination can be created inline"); await ev(() => { S.sel.clear(); render(); });
     const np = await ev(() => { const p = Object.values(S.projects).find(p => p.name === "Bulk dest"); completeProject(p.id); S.ui.histTab = "projects"; go("history"); return p.id; }); await wait(200);
-    await p.click(`#viewBody [data-act="hist-ptrash"][data-id="${np}"]`); await p.click('#modalWrap [data-act="w13b-del"][data-v="trash"]'); await wait(150); // the shared delete chooser (js/wave13-org.js)
+    await p.click(`#viewBody [data-act="hist-ptrash"][data-id="${np}"]`); await p.click('#modalWrap [data-act="w13b-del"][data-v="trash"]'); await wait(150); // the shared delete chooser (js/projects/project-tools.js)
     ok(await ev(i => !!S.projects[i].deletedAt, np), "row 73: archived project can be moved to Trash");
     // A04: star on Board cards; 54: Someday projects in sections
     const f = await ev(() => { const t = all().find(t => t.focused && t.status === "next") || createTask({ title: "F", status: "next", focused: true }); return t.id; }); await go("board");

@@ -1,4 +1,4 @@
-/* Wave 11 performance work, behaviour checks (js/wave11-perf.js, js/i18n-extra.js on-demand languages, sync upToDate).
+/* Wave 11 performance work, behaviour checks (js/wave11-perf.js, js/i18n/languages.js on-demand languages, sync upToDate).
    The timing benchmark is test/perf-app.js (`npm run perf`); this file checks that the faster paths still behave.
    W11P-01 a long list renders in windows: every task is a row (light rows past the first 150), rows near the screen and
            the keyboard's row become full, Select all picks every task, a light row opens its task, a re-render keeps going
@@ -144,7 +144,7 @@ const many = (count, extra) => `(() => { const ids = []; for (let i = 0; i < ${c
     // file:// page (what the smoke tests and a downloaded copy open): no catalogue at start, German from locales/de.js
     let p = await page(APP + "#inbox");
     ok(await p.ev(() => !document.querySelector('script[src*="locales/"]') && I18n.lang === "en" && !Object.keys(I18nX.fetching).length), "English start: no language file requested");
-    ok(await p.ev(() => !I18nX.CATS.__keys && I18nX.CATS.__fetch && I18nX.CATS.__script), "js/i18n-extra.js carries no catalogue");
+    ok(await p.ev(() => !I18nX.CATS.__keys && I18nX.CATS.__fetch && I18nX.CATS.__script), "js/i18n/languages.js carries no catalogue");
     const de = { fn: () => { try { if (!localStorage.getItem("trellis-tasks-v1")) localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: {}, settings: { language: "de" } })); } catch (e) {} }, arg: null };
     p = await page(APP + "#inbox", { init: de });
     ok(await p.ev(() => I18n.lang === "de" && /Eingang/.test(document.querySelector("#side").textContent)), "German saved: the first screen is German (no English flash)");
@@ -163,7 +163,7 @@ const many = (count, extra) => `(() => { const ids = []; for (let i = 0; i < ${c
     const dev = async name => {
       const p = await page(h().base + "/index.html#inbox");
       await p.ev(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); W10D.pushTick(); }, [h().base, TOKEN, name]);
-      // uploads: a snapshot PUT, or a delta push (POST /v1/delta carrying entries; delta sync, js/sync-delta.js)
+      // uploads: a snapshot PUT, or a delta push (POST /v1/delta carrying entries; delta sync, js/sync/sync-delta.js)
       p.puts = () => p.reqs.filter(r => /^PUT .*\/v1\/data$/.test(r) || /^POST .*\/v1\/delta push$/.test(r)).length;
       return p;
     };

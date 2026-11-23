@@ -211,7 +211,7 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     ok(await until(p, i => !!document.querySelector(`#viewBody .row[data-id="${i}"] input.w13a-rename`), sel3), "Mindwtr look: F2 renames in the row by default");
     await p.keyboard.type("Mindwtr renamed"); await p.keyboard.press("Enter"); await wait(200);
     ok(await ev(i => S.tasks[i].title === "Mindwtr renamed", sel3), "and Enter saves there too");
-    ok(sel && p.scripts.includes("js/wave13-tasks.js"), "js/wave13-tasks.js loaded on first use");
+    ok(sel && p.scripts.includes("js/tasks/inline-rename.js"), "js/tasks/inline-rename.js loaded on first use");
   });
 
   await T("W13A-05", async ({ p, ev, ok, wait, go }) => {

@@ -1,9 +1,9 @@
-/* js/plane-import.js pure parts (Plane gap 9): Jira / Linear / Asana exports, mapping, plan; pull-request links over a fake
+/* js/plane/importers.js pure parts (Plane gap 9): Jira / Linear / Asana exports, mapping, plan; pull-request links over a fake
    network. Ids PLB-9x. Run: node test/plane-import.test.js */
 "use strict";
 const assert = require("node:assert");
-const PLI = require("../js/plane-import.js");
-const Importers = require("../js/importers.js");
+const PLI = require("../js/plane/importers.js");
+const Importers = require("../js/io/importers.js");
 const csv = s => Importers.parseCSV(s);
 let n = 0; const pending = [];
 const ok = (name, fn) => { pending.push((async () => { await fn(); n++; console.log("  ok - " + name); })()); };

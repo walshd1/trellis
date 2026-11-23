@@ -1,6 +1,6 @@
 /* A full store on the plain web page says "Storage is full", not "Check your connection" (round-9 audit, Todoist:
    core.js saveErr only recognised the app's own "quota_exceeded" code, while browsers throw code 22 / QuotaExceededError).
-   Wave 12: a full localStorage now moves the data to IndexedDB (js/storage.js; test/wave12-core.smoke.js W12C-01), so
+   Wave 12: a full localStorage now moves the data to IndexedDB (js/core/storage.js; test/wave12-core.smoke.js W12C-01), so
    "Storage is full" is only right when IndexedDB fails too: this test makes IndexedDB refuse to open. */
 const path = require("path");
 const { chromium } = require("playwright");

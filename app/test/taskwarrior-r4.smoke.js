@@ -3,7 +3,7 @@
            invalid (prototype keys, non-JSON, sizes), kept by the JSON backup export / import; lib/uda.js loads on first use.
    TW4S-02 row 194: user shortcuts — a slot bound to a script (quick-add changes) and a key action; Alt+n by default unless
            taken (conflict check); acts on the selected task; plug-in commands and palette commands as targets; settings UI;
-           js/tw-shortcuts.js loads on first use.
+           js/taskwarrior/shortcuts.js loads on first use.
    TW4S-03 row 203: issue providers load on first use (no startup script): Settings → Integrations lists them, adding one
            and syncing loads the module; a web page hands them to the sync server.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/taskwarrior-r4.smoke.js   (ONLY=TW4S-01 runs one). */
@@ -88,7 +88,7 @@ trellis.command("uda-go", "UDA go", async () => {
 
   /* ---------------- row 194: user shortcuts ---------------- */
   await T("TW4S-02", async ({ p, ev, ok, wait, go }) => {
-    ok(!p.scripts.some(s => /tw-shortcuts\.js/.test(s)), "js/tw-shortcuts.js is not loaded at start");
+    ok(!p.scripts.some(s => /tw-shortcuts\.js/.test(s)), "js/taskwarrior/shortcuts.js is not loaded at start");
     const ids = await ev(() => [createTask({ title: "Call the plumber", status: "next" }).id, createTask({ title: "Second task", status: "next", tags: ["next"] }).id]);
     await go("settings/keyboard"); await wait(400);
     ok(await until(p, () => !!document.querySelector('[data-act="tw4u"][data-op="add"]')), "Settings → Keyboard → User shortcuts (module loaded on first use)");
@@ -163,7 +163,7 @@ trellis.command("uda-go", "UDA go", async () => {
     ok(r.stub && r.loaded, "the stand-in loaded lib/bw-sources.js on the first sync " + (r.err || ""));
     ok(r.title === "Fix login (WEB-1)" && r.prio === 3 && r.link === "https://yt.example/issue/WEB-1" && !r.err, "the issue became a task with its link: " + JSON.stringify([r.title, r.prio, r.link, r.err]));
     ok(r.calls.every(c => c[2] === "Bearer perm:tok") && r.calls.some(c => c[0] === "POST" && /\/api\/commands$/.test(c[1])), "through the app's own fetch path, and completing it closes it there: " + JSON.stringify(r.calls.map(c => c[0] + " " + c[1].replace(/\?.*/, ""))));
-    ok(p.scripts.some(s => /lib\/bw-sources\.js/.test(s)) && p.scripts.some(s => /js\/wave12-sources\.js/.test(s)), "both modules fetched on demand");
+    ok(p.scripts.some(s => /lib\/bw-sources\.js/.test(s)) && p.scripts.some(s => /js\/integrations\/issue-sources-more\.js/.test(s)), "both modules fetched on demand");
   }, { init: () => { window.TRELLIS_PLATFORM = "desktop"; window.TRELLIS_PLATFORM_AUTOSYNC = false; } });
 
   await browser.close();

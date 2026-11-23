@@ -1,7 +1,7 @@
 // @ts-check
 /* Trellis tombstone watermark without a server (docs/P2P-MULTIUSER-PLAN.md 1.6, step P5; CONTRACT.md "Peer sync",
  * "Tombstone watermark"). Pure: no I/O, no globals besides its own name; a classic script in the page (loaded on demand
- * with js/peer-sync.js and js/spaces-e2e.js) and a CommonJS module in Node.
+ * with js/spaces/peer-sync.js and js/spaces/spaces-e2e.js) and a CommonJS module in Node.
  *
  * Every device of a direct-sync group (or member device of an end-to-end encrypted space) states, in its signed HAVE,
  * `low`: {node: ms} per HLC node of an active roster member, a time up to which it has applied every operation that node
@@ -10,7 +10,7 @@
  * low[its own node] the same way. So a device's coverage of node n is the larger of
  *   - the hw of n's last batch it applied (hwAt), and
  *   - low[n] of n's owner's latest signed HAVE, once this device has applied n's batches up to that HAVE's vector[n];
- * and low only grows (coverage is a fact; js/peer-sync.js keeps the maximum).
+ * and low only grows (coverage is a fact; js/spaces/peer-sync.js keeps the maximum).
  *
  * The group watermark W, per node: the minimum of low[n] over the devices counted, i.e. the active roster members with a
  * node (a group's admin key holds no copy) that are not stale (no signed HAVE or batch seen for staleDays, default 90; a member never heard from counts from its add). It is
@@ -23,7 +23,7 @@
  * Signed lows are taken as a minimum, so a forged HAVE (no valid signature: refused before it gets here), a replayed or
  * lowered one, or a member that never states one, can only hold W back. A device that was not counted (stale) and comes
  * back learns it from a peer's `gc` (the W it collects below): stale() is true when some W[n] − SKEW_MS is past its own
- * low[n], and js/peer-sync.js then takes a snapshot first, keeping its own copy only of the records it changed since the
+ * low[n], and js/spaces/peer-sync.js then takes a snapshot first, keeping its own copy only of the records it changed since the
  * peer last had its batches (the residual: removals it never saw, of items in those records, can come back).
  *
  *   TrellisGcMark.coverage({nodes: Map(node → kid), own, ownHw, vector, hwAt, haves: Map(kid → have), now?}) → {node: ms}

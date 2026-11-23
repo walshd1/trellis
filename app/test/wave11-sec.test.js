@@ -2,12 +2,12 @@
 /* node test/wave11-sec.test.js — wave 11 security pass, Node unit tests (W11X-Uxx):
    E2E sync integrity (red team CRY-01 plaintext injection through a server and through a files provider, rollback /
    replay, v1 compatibility, the one-time migration), header binding and KDF validation (CRY-04), download size caps
-   (CRY-03: sync texts, the HTTP client, WebDAV reads), ZIP-bomb and entry caps (js/zip.js). The CRY tests are the red
+   (CRY-03: sync texts, the HTTP client, WebDAV reads), ZIP-bomb and entry caps (js/io/zip.js). The CRY tests are the red
    team's PoCs turned into assertions: they fail on 41aa02e and pass now. */
 const assert = require("node:assert");
-const S = require("../js/sync.js");
-const Http = require("../js/trellis-sync-http.js");
-const Zip = require("../js/zip.js");
+const S = require("../js/sync/sync.js");
+const Http = require("../js/sync/trellis-sync-http.js");
+const Zip = require("../js/io/zip.js");
 const zlib = require("node:zlib");
 
 let passed = 0, failed = 0; const queue = [];
@@ -129,7 +129,7 @@ test("W11X-U06 CRY-03: oversized sync data is refused before parsing (sync text,
   await assert.rejects(Http.createSelfHostedProvider({ baseUrl: "https://s.test", token: "t", fetch: lying }).pull(), e => e.status === 413, "a declared 60 MB answer is refused by the default cap");
 });
 
-test("W11X-U07 ZIP bombs and entry floods are capped (js/zip.js read options; plug-in installs use tight ones)", async () => {
+test("W11X-U07 ZIP bombs and entry floods are capped (js/io/zip.js read options; plug-in installs use tight ones)", async () => {
   const bombData = zlib.deflateRawSync(Buffer.alloc(8 * 1024 * 1024)); // 8 MB of zeros → a few kB
   const entry = (name, data, method, size) => ({ name, data, method, size });
   const build = list => { // minimal ZIP writer with chosen methods and declared sizes

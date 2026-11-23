@@ -1,7 +1,7 @@
 "use strict";
 /* node test/sync.test.js — pure sync core: snapshots, merge rules, tombstones, settings, transports, providers. */
 const assert = require("node:assert");
-const S = require("../js/sync.js");
+const S = require("../js/sync/sync.js");
 
 let passed = 0, failed = 0; const queue = [];
 const test = (name, fn) => queue.push([name, fn]);

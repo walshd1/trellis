@@ -1,9 +1,9 @@
 /* node test/org-extra.test.js — pure parts of js/org-extra.js (holidays, workday repeats, activity feed, tag tree, plugin
-   field checks) and the settings-sync groups / plain-value merge in js/sync.js. Test ids OX-Uxx. */
+   field checks) and the settings-sync groups / plain-value merge in js/sync/sync.js. Test ids OX-Uxx. */
 "use strict";
 const assert = require("node:assert");
 const OrgX = require("../js/org-extra.js");
-const Sync = require("../js/sync.js");
+const Sync = require("../js/sync/sync.js");
 let n = 0;
 const T = (id, fn) => { fn(); n++; console.log("ok - " + id); };
 const has = (c, y, d) => OrgX.holidays(c, y).has(d);

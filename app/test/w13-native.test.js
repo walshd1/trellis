@@ -1,4 +1,4 @@
-/* Round 10 clean-room build, wave D: js/wave13-native.js and the files.js preview whitelist (W13N-xx), clock pinned.
+/* Round 10 clean-room build, wave D: js/platform/native-shell.js and the files.js preview whitelist (W13N-xx), clock pinned.
    N8 safe links and previews, 26 tray tooltip, 301 window options, 249 local API handler (fake app, the real quick-add
    parser), 201 calendar push (fake platform.cal), 27 / 246 App Group queue and snapshot.
    Run: node app/test/w13-native.test.js */
@@ -7,8 +7,8 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const W = require("../js/wave13-native.js");
-const { QuickAdd } = require("../js/parse.js");
+const W = require("../js/platform/native-shell.js");
+const { QuickAdd } = require("../js/core/parse.js");
 const NOW = new Date(2026, 10, 17, 10, 0, 0);
 let n = 0;
 const ok = async (name, fn) => { await fn(); n++; console.log("  ok - " + name); };
@@ -64,7 +64,7 @@ function api(over = {}, locked = () => false, step = 100) {
   });
 
   await ok("W13N-02 N8 previews: image/svg+xml, HTML, XHTML and XML are offered as a download, never inline", () => {
-    const src = fs.readFileSync(path.join(__dirname, "..", "js", "files.js"), "utf8");
+    const src = fs.readFileSync(path.join(__dirname, "..", "js", "objects", "files.js"), "utf8");
     const box = { FileObj: {}, Store: { on() {} }, S: { ui: {} }, LX: (k, f) => f, L: k => k, ACT: {}, AFTER: [], addStyle() {}, esc: s => String(s), ic: () => "", console, document: { addEventListener() {}, getElementById: () => null } };
     vm.runInNewContext(src + "\nthis.FilesUI = FilesUI;", box);
     const pk = (type, name, kind) => box.FilesUI.previewKind({ type, name, kind });

@@ -25,7 +25,7 @@ const T = async (id, fn, o = {}) => {
   catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
   finally { await ctx.close(); }
 };
-/* a project with properties and three rows (js/appflowy-db.js) */
+/* a project with properties and three rows (js/projects/database.js) */
 const dbSetup = h => h.ev(() => {
   const p = createProject({ name: "Renovation" });
   const A = AFDB.addField(S.projects[p.id], "Room", "select"), B = AFDB.addField(S.projects[p.id], "Memo", "text"), C = AFDB.addField(S.projects[p.id], "Visit", "date");

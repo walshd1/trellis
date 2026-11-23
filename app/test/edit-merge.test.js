@@ -1,5 +1,5 @@
 /* Open editors and synced changes (round-3 audit fix, docs/benchmarks/FULL-PLANE.md bug 2): lib/crdt-fields.js rebaseText
-   and js/edit-merge.js on the real js/store.js and js/crdt.js stamper. Each failed before the fix (no rebaseText, no seam).
+   and js/sync/edit-merge.js on the real js/core/store.js and js/sync/crdt.js stamper. Each failed before the fix (no rebaseText, no seam).
    EM-01 rebaseText: changes of different blocks both survive (the auditor's trace); the same block: the editor's later
          write wins the block; a block removed on one side and edited on the other stays; a block both sides added once
    EM-02 a stale editor (it cannot show the synced text) saves its whole old text: only the block the user changed is
@@ -14,20 +14,20 @@ const path = require("node:path");
 const vm = require("node:vm");
 const SM = require("../lib/sync-merge.js");
 const CF = require("../lib/crdt-fields.js");
-const C = require("../js/crdt.js");
+const C = require("../js/sync/crdt.js");
 
 let n = 0;
 const tests = [];
 const ok = (name, fn) => tests.push([name, fn]);
 const T0 = Date.UTC(2026, 10, 21, 12, 0, 0);
 function device() {
-  delete require.cache[require.resolve("../js/store.js")]; const Store = require("../js/store.js");
+  delete require.cache[require.resolve("../js/core/store.js")]; const Store = require("../js/core/store.js");
   const S = { settings: {} }; Store.bind(() => S); Store.expose(S); Store.commitAtLoad("pages"); Store.commitAtLoad("tasks");
   const m = {}; const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => (m[k] = v) };
   let wall = T0; const c = C.create({ store: Store, meta, now: () => wall }); c.install();
   const box = { Store, TrellisCrdtFields: CF, queueMicrotask, console };
   vm.createContext(box);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../js/edit-merge.js"), "utf8") + "\n;this.__E = EditMerge;", box);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../js/sync/edit-merge.js"), "utf8") + "\n;this.__E = EditMerge;", box);
   return { Store, S, E: box.__E, tick: ms => { wall += ms; } };
 }
 const tick = () => new Promise(r => setTimeout(r, 0));

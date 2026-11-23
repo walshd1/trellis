@@ -36,7 +36,7 @@ function task(id, title, extra = {}) {
   return Object.assign({ v: 2, id, title, notes: "", status: "next", contexts: [], tags: [], priority: 0, createdAt: 1, updatedAt: 1000, deletedAt: null }, extra);
 }
 
-/** A device's public keys as js/identity.js makes them (P-256 SPKI, base64) and their kid (step S8); the private keys are
+/** A device's public keys as js/spaces/identity.js makes them (P-256 SPKI, base64) and their kid (step S8); the private keys are
     kept in the result too (signKey, dhKey: node:crypto KeyObjects) for tests that sign. */
 function deviceKeys() {
   const crypto = require("node:crypto");

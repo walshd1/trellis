@@ -3,21 +3,21 @@
  * behaviour only here), Todoist, OmniFocus and Microsoft To Do public documentation. Test ids W5D-xx
  * (test/wave5-data.smoke.js) and server tests (server/test/wave5-data.test.js).
  *   1. Super Productivity: with Time tracking off nothing starts tracking (Y key, details panel, focus timer: SP-TT14,
- *      via the spStartGuard hook in js/ui-sp.js); "Start a focus session whenever tracking starts" (SP-F06).
+ *      via the spStartGuard hook in js/tasks/time-tracking.js); "Start a focus session whenever tracking starts" (SP-F06).
  *   2. Calendar URL (Mindwtr 195): a freshly opened #calendar-<mode>-<date> bookmark keeps its own view and date.
  *   3. Trellis Sync Server on the plain web page (direct HTTPS, CORS) with Mindwtr's "Allow insecure connections (HTTP)"
- *      override (A19) and a clear warning; the apps' provider gets the same switch (js/platform.js).
+ *      override (A19) and a clear warning; the apps' provider gets the same switch (js/platform/platform.js).
  *   4. Settings → Reminders → E-mail notifications (Vikunja VK-D04): reminders and the daily digest on the sync server,
  *      configured over the server's REST API (web page / apps) or the "Trellis Sync" connector (trellis_notifications).
  *   5. OmniFocus: single-action lists (no stalled-project warning, no next-action prompt); URL scheme `paste` command
  *      with TaskPaper text (trellis://paste?content=…&target=Project).
  *   6. Todoist: karma drops for tasks overdue 4+ days (2 points per task per day, recorded per day on this device);
  *      saved filters get colours (Filters page, sidebar, filter header).
- * Elsewhere (targeted fixes in the modules where the bugs lived): js/fixes-data.js quick-add recording, js/sync.js
+ * Elsewhere (targeted fixes in the modules where the bugs lived): js/fixes-data.js quick-add recording, js/sync/sync.js
  * syncs quickAddMode, js/integrations-extra.js planned dates in calendar sync + Microsoft To Do / Planner two-way +
- * Dropbox / OneDrive / Graph on the plain web page, js/importers.js + js/io-extra.js Todoist recurring CSV round trip,
+ * Dropbox / OneDrive / Graph on the plain web page, js/io/importers.js + js/io-extra.js Todoist recurring CSV round trip,
  * js/io-extra.js Vikunja attachments and saved filters, js/views-extra.js first .ics import + badge options,
- * js/org-extra.js Forecast tag availability, js/ui-interact.js "Defer by a week". */
+ * js/org-extra.js Forecast tag availability, js/tasks/interact.js "Defer by a week". */
 "use strict";
 const Wave5Data = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};
@@ -144,7 +144,7 @@ const Wave5Data = (() => {
       id: "selfhosted-web", label: "Trellis Sync Server (direct)", kind: "server",
       available: () => webDirect(),
       settingsHTML: serverFormHTML,
-      deltaClient: () => webClient(), // delta sync (js/sync-delta.js): POST /v1/delta on the same server
+      deltaClient: () => webClient(), // delta sync (js/sync/sync-delta.js): POST /v1/delta on the same server
       async sync(local, ctx = {}) {
         const c = webClient();
         try {

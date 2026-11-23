@@ -1,9 +1,9 @@
 "use strict";
-/* node app/test/identity.test.js — device identity (js/identity.js; docs/P2P-MULTIUSER-PLAN.md F-A, CONTRACT.md "Device
+/* node app/test/identity.test.js — device identity (js/spaces/identity.js; docs/P2P-MULTIUSER-PLAN.md F-A, CONTRACT.md "Device
    identity"): ECDSA P-256 signing, ECDH P-256 key wrapping (HPKE-style), fingerprints, and private keys that are never
    extractable. ID-01…10. */
 const assert = require("node:assert");
-const I = require("../js/identity.js");
+const I = require("../js/spaces/identity.js");
 const R = require("../lib/roster.js");
 const subtle = globalThis.crypto.subtle;
 

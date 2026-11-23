@@ -1,5 +1,5 @@
 /* Shared spaces in the browser (docs/P2P-MULTIUSER-PLAN.md Feature 2, steps S3 and S4; CONTRACT.md "Shared spaces";
-   js/spaces.js, js/spaces-ui.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1 serving the app).
+   js/spaces/spaces.js, js/spaces/spaces-ui.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1 serving the app).
    SPS-01 two browsers, two people (each with a personal library on their own server token): the owner creates a space and
           makes an invite link in the members screen; the other opens the #join= link (the host and the space's name are
           shown before anything is sent; the fragment is cleared), joins as an editor; both edit the space's records, the

@@ -2,10 +2,10 @@
    runs. Used only by app/test/crdt-converge.test.js to simulate old-format devices. Do not edit or re-vendor. */
 /* Trellis sync merge: the pure snapshot merge shared by the app and the sync server (docs/REFACTOR-PLAN.md section 5,
  * "the pure merge kept in lib/"; CONTRACT.md "Store contract"). No I/O, no globals besides its own name: a classic script
- * in the page (index.html loads it before js/sync.js, which re-exports everything as TrellisSync) and a CommonJS module in
- * Node (app tests via js/sync.js; the server via server/vendor/sync-merge.js, copied by `node scripts/vendor.js ../app`).
+ * in the page (index.html loads it before js/sync/sync.js, which re-exports everything as TrellisSync) and a CommonJS module in
+ * Node (app tests via js/sync/sync.js; the server via server/vendor/sync-merge.js, copied by `node scripts/vendor.js ../app`).
  *
- * Snapshot format, merge rules, settings groups, page block merge: see the header of js/sync.js.
+ * Snapshot format, merge rules, settings groups, page block merge: see the header of js/sync/sync.js.
  *   buildSnapshotFrom(state, meta, now)   local state → {snapshot, meta} (settingsMeta stamping, settings tombstones)
  *   trackAfterApply(meta, merged)          remember what a merged snapshot applied, so it is not taken for a local edit
  *   mergeSnapshots(a, b, {now, since})     → {snapshot, stats}; symmetric records, stats relative to a
@@ -26,9 +26,9 @@ const TrellisSyncMerge = (() => {
     "syncedPlugins", "bgPhotos",
     // js/wave7-data.js: which device is tracking time right now (each device writes only its own entry; SP-X05)
     "trackPresence",
-    // js/appflowy-pages.js: document pages ({id: page}); merged per page id like any settings map, purged pages travel as settings tombstones
+    // js/notes/pages.js: document pages ({id: page}); merged per page id like any settings map, purged pages travel as settings tombstones
     "pages",
-    // js/zettel.js: Zettelkasten mode switch, per-workspace choices, note-ID style and word limit
+    // js/notes/zettel.js: Zettelkasten mode switch, per-workspace choices, note-ID style and word limit
     "zk",
     // js/wave11-search.js: saved searches, the citation library (CSL-JSON items by cite key) and the citation style
     "w11sSaved", "w11sBib", "w11sStyle",
@@ -144,7 +144,7 @@ const TrellisSyncMerge = (() => {
   /** state {tasks, projects, settings}; meta {deviceId, deviceName, tombstones, settingsTrack, settingsTombstones,
    *  settingsEdits}. Returns {snapshot, meta}.
    *  settingsMeta[k] (refactor step 1.6): a key changed since the last build (its hash differs from settingsTrack) is
-   *  stamped with the time it was edited, meta.settingsEdits[k] (js/sync.js records it from the Store's settings events),
+   *  stamped with the time it was edited, meta.settingsEdits[k] (js/sync/sync.js records it from the Store's settings events),
    *  when that time is known and newer than the key's previous stamp; otherwise (a write without a save, a client that
    *  records no edit times) with the time of this build, as before. Items removed from a list key take the same stamp as
    *  their settings tombstone. The snapshot format is unchanged: settingsMeta is {key: ms} either way and merges the same
@@ -199,7 +199,7 @@ const TrellisSyncMerge = (() => {
     if (del && bodyOf(del) === bodyOf(live)) return false;
     return true;
   }
-  /* Tracked time (js/ui-sp.js): t.tsd {day: seconds} + t.timeSpent (minutes) change every second on the tracking device
+  /* Tracked time (js/tasks/time-tracking.js): t.tsd {day: seconds} + t.timeSpent (minutes) change every second on the tracking device
      without bumping updatedAt, so they merge on their own stamp t.tsdAt = "the moment up to which this copy counts time".
      The copy whose time is counted further wins those fields, whichever copy wins the rest of the record; a server copy
      taken a minute ago can therefore never put the time back (SP-X06). Equal stamps (or none: older clients) keep the

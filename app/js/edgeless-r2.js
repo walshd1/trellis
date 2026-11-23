@@ -5,7 +5,7 @@
  *     the frame's title; it redraws when the board changes; a click opens the board focused on the frame.
  *   - Notes: "Split note" (a note's own Markdown, at a block boundary) and a page order (note.po) shown as numbers with
  *     the "Page order" switch; "Move earlier / later in page order"; "Add the notes to the page in this order".
- *   - Web embeds on the canvas: an embed element with {url} (the docs wave's allow-list, js/docs-embeds.js providerOf):
+ *   - Web embeds on the canvas: an embed element with {url} (the docs wave's allow-list, js/notes/docs-embeds.js providerOf):
  *     a card that loads the provider's player only after a click, in the same sandboxed iframe.
  *   - AI on the canvas (selection menu): summarise the selected text into a sticky, expand a mind-map node into children,
  *     turn stickies into a list.
@@ -44,10 +44,10 @@
   } });
   ACT["edg-fpic"] = el => { const t = (R.framePicks || [])[+el.dataset.v]; const est = R.framePickSt; closeModal(); if (!t || !est) return; AFE.insertHTML(est, AFE.mdToHtml(`[[frame:${t.p.id}~${t.f.id}]]`)); setTimeout(() => fillFrames(), 30); };
 
-  // Share and publish a whiteboard (js/docs-publish.js, mode Edgeless: the board as a sanitised picture)
+  // Share and publish a whiteboard (js/notes/docs-publish.js, mode Edgeless: the board as a sanitised picture)
   R.hooks.topbar.push(() => (st() ? R.btn("dxp-open", "link", LX("dx.pub.menu", "Share and publish…"), { v: "board:" + st().pid, text: LX("dx.pub.share", "Share") }) : ""));
 
-  // "Slides on a whiteboard (AI)" (js/docs-ai.js): registered here, after "Link to whiteboard frame", so /whiteboard still picks the link first
+  // "Slides on a whiteboard (AI)" (js/notes/docs-ai.js): registered here, after "Link to whiteboard frame", so /whiteboard still picks the link first
   if (AFE.registerSlash) AFE.registerSlash({ id: "dxa-slides-board", label: () => LX("dx.ai.slidesBoardL", "Slides on a whiteboard (AI)"), keywords: "ai slides presentation deck whiteboard edgeless frames", icon: "✦", run: est => { const d = est.wrap && est.wrap.closest("[data-afp-doc]"); const k = d && d.dataset.afpDoc; if (k && !k.startsWith("t:")) DocsAI.slides(k, "board"); } });
 
   /* ---------- notes: split and page order ---------- */

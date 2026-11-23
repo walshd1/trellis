@@ -1,5 +1,5 @@
-/* Wave 12 notes / Zettelkasten (js/wave12-notes.js + surgical edits in js/zettel.js, js/wave11-notes.js, js/wave11-search.js,
-   js/appflowy-pages.js, js/wave5-big.js, js/wave7-data.js), ids W12N-xx, cited in docs/benchmarks/FULL-ZETTELKASTEN.md.
+/* Wave 12 notes / Zettelkasten (js/wave12-notes.js + surgical edits in js/notes/zettel.js, js/wave11-notes.js, js/wave11-search.js,
+   js/notes/pages.js, js/wave5-big.js, js/wave7-data.js), ids W12N-xx, cited in docs/benchmarks/FULL-ZETTELKASTEN.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave12-notes.smoke.js   (ONLY=W12N-03 runs one) */
 "use strict";
 const { chromium } = require("playwright");

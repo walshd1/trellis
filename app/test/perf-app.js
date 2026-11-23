@@ -144,7 +144,7 @@ function startupWeight() {
       rec("view.projectListMs", await sw("project-" + big, setKind("list")));
       rec("view.projectBoardMs", await sw("project-" + big, setKind("kanban")));
       rec("view.projectTableMs", await sw("project-" + big, setKind("table")));
-      // Plane spreadsheet (js/plane-views.js): the same 2,000 items with workflow states and the 15 Plane columns
+      // Plane spreadsheet (js/plane/views.js): the same 2,000 items with workflow states and the 15 Plane columns
       const planeSheet = `(pid => { const pr = S.projects[pid]; if (!pr.states) { pr.states = Plane.defaultStates(newId); saveProject(pr); } let v = pr.views.find(x => x.plane); if (!v) { v = ProjectUI.makeView("Spreadsheet", "table"); v.plane = 1; v.cols = ["num", "title", "pl:state", "priority", "pl:assignees", "tags", "start", "due", "pl:points", "pl:cycle", "pl:module", "pl:parent", "pl:subs", "created", "updated"]; pr.views.push(v); saveProject(pr); } pr.viewId = v.id; })`;
       rec("view.planeSheetMs", await sw("project-" + big, planeSheet), "2,000 items, 15 Plane columns");
       rec("view.calendarMonthMs", await sw("calendar", () => { S.ui.calMode = "month"; }));
@@ -201,7 +201,7 @@ function startupWeight() {
       s = await timed(); rec("sync.noopRoundTripMs", s.ms);
       await ev(() => { const t = Object.values(S.tasks).find(x => x.status === "next"); t.title += " (edited)"; saveTask(t); });
       s = await timed(); rec("sync.oneEditRoundTripMs", s.ms, JSON.stringify(s.r));
-      // delta sync (js/sync-delta.js) against the snapshot exchange, for the same one-field edit: round trip and bytes moved
+      // delta sync (js/sync/sync-delta.js) against the snapshot exchange, for the same one-field edit: round trip and bytes moved
       // (delta: what it sent and received; snapshot: the uploaded snapshot plus the download when the server had news)
       const edit = () => ev(() => { const t = Object.values(S.tasks).filter(x => x.status === "next")[1]; t.title += " +"; saveTask(t); });
       await edit(); s = await timed(); const dd = (s.r && s.r.delta) || {};

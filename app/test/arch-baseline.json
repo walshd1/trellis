@@ -9,19 +9,19 @@
     "windowAssign": 180
   },
   "files": {
-    "integrations.js": {
+    "integrations/connectors.js": {
       "overrides": 1
     },
-    "ui-plane.js": {
+    "plane/plane.js": {
       "overrides": 1
     },
-    "ui-plan.js": {
+    "tasks/planning.js": {
       "overrides": 1
     },
     "mindwtr-gaps.js": {
       "overrides": 4
     },
-    "ui-todo-tt.js": {
+    "tasks/todoist-ticktick-extras.js": {
       "overrides": 8
     },
     "fixes-data.js": {
@@ -30,7 +30,7 @@
     "fixes-ui.js": {
       "overrides": 5
     },
-    "i18n-extra.js": {
+    "i18n/languages.js": {
       "overrides": 1
     },
     "views-extra.js": {
@@ -69,16 +69,16 @@
     "wave7-data.js": {
       "overrides": 9
     },
-    "appflowy-editor.js": {
+    "notes/editor.js": {
       "overrides": 3
     },
-    "appflowy-pages.js": {
+    "notes/pages.js": {
       "overrides": 3
     },
-    "appflowy-db.js": {
+    "projects/database.js": {
       "overrides": 1
     },
-    "appflowy-ai.js": {
+    "ai/ai-writer.js": {
       "overrides": 4
     },
     "wave9-ui.js": {
@@ -90,7 +90,7 @@
     "wave9-ai.js": {
       "overrides": 3
     },
-    "zettel.js": {
+    "notes/zettel.js": {
       "overrides": 2
     },
     "wave10-ui.js": {
@@ -116,10 +116,10 @@
     "wave11-sec.js": {
       "overrides": 3
     },
-    "lookfeel.js": {
+    "settings/look-and-feel.js": {
       "overrides": 1
     },
-    "platform.js": {
+    "platform/platform.js": {
       "overrides": 1
     }
   }

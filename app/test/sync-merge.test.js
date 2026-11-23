@@ -1,4 +1,4 @@
-/* app/lib/sync-merge.js: the pure snapshot merge shared by the app (js/sync.js) and the server (server/vendor/sync-merge.js).
+/* app/lib/sync-merge.js: the pure snapshot merge shared by the app (js/sync/sync.js) and the server (server/vendor/sync-merge.js).
    Run: node app/test/sync-merge.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -6,13 +6,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const SM = require("../lib/sync-merge.js");
-const TS = require("../js/sync.js");
+const TS = require("../js/sync/sync.js");
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log("  ok - " + name); };
 const LIB = path.join(__dirname, "..", "lib", "sync-merge.js");
 
-ok("SM-01 js/sync.js re-exports the lib's functions (one implementation)", () => {
+ok("SM-01 js/sync/sync.js re-exports the lib's functions (one implementation)", () => {
   for (const k of ["mergeSnapshots", "planApply", "buildSnapshotFrom", "trackAfterApply", "diffStats", "pageUnits", "joinUnits", "stampPageBlocks", "mergePageBodies", "pickPage", "clampFuture", "validSnapshot", "skippedKeys", "SYNC_KEYS", "SYNC_GROUPS", "FORMAT", "VERSION", "TTL", "SKEW_MS"])
     assert.strictEqual(TS[k], SM[k], k);
 });
@@ -26,10 +26,10 @@ ok("SM-02 a classic script in a page (after lib/crdt-fields.js): no module; defi
   assert.deepStrictEqual(fs.readFileSync(LIB, "utf8").match(/\brequire\([^)]*\)/g), ['require("./crdt-fields.js")'], "the lib requires nothing but its sibling (Node only)");
 });
 
-ok("SM-03 index.html loads lib/sync-merge.js right before js/sync.js", () => {
+ok("SM-03 index.html loads lib/sync-merge.js right before js/sync/sync.js", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const order = [...html.matchAll(/<script\b[^>]*\bsrc="((?:js|lib)\/[^"]+)"/g)].map(m => m[1]);
-  assert.strictEqual(order[order.indexOf("js/sync.js") - 1], "lib/sync-merge.js");
+  assert.strictEqual(order[order.indexOf("js/sync/sync.js") - 1], "lib/sync-merge.js");
 });
 
 ok("SM-04 the server's vendored copy is the lib (run `cd server && node scripts/vendor.js ../app` after editing it)", () => {

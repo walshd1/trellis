@@ -3,11 +3,11 @@
 ## Code adapted under licence
 
 **Super Productivity** — MIT License, Copyright (c) Johannes Millan.
-Small pure functions in `app/js/ui-sp.js` and the "superprod" quick-add mode in `app/js/parse.js`
+Small pure functions in `app/js/tasks/time-tracking.js` and the "superprod" quick-add mode in `app/js/core/parse.js`
 are adapted from Super Productivity (duration parsing, short-syntax time/project patterns, simple-counter
 streak calculation, available-hours calculation, worklog export rounding). Each adapted block is marked
 in the source with its original path.
-The markdown-checklist helpers in `app/js/ui-sp-vik.js` (checklist progress, check / uncheck all, clear completed,
+The markdown-checklist helpers in `app/js/tasks/sp-vikunja-extras.js` (checklist progress, check / uncheck all, clear completed,
 toggle the Nth item) are adapted from `src/app/features/markdown-checklist/checklist-operations.ts` and
 `get-checklist-progress.ts`; the block is marked in the source.
 

@@ -1,4 +1,4 @@
-/* Smoke test for js/ui-interact.js, the grouped task editor (ui-detail.js) and the projects index (ui-project.js).
+/* Smoke test for js/tasks/interact.js, the grouped task editor (ui-detail.js) and the projects index (ui-project.js).
    Run: node test/ui-interact.smoke.js */
 const { chromium } = require('playwright');
 const path = require('path');

@@ -22,7 +22,7 @@ function device(h, node) {
   D.purge = (coll, id, at) => { delete D.recs[coll + "/" + id]; const e = { id: H(Date.now() + D.seq, node), at, node, seq: ++D.seq, ops: [{ coll, id, kind: "purge", at }] }; D.log.push(e); return e; };
   D.req = extra => Object.assign({ v: 1, node, epoch: D.epoch, vector: D.vector, ack: D.ack || {} }, extra || {});
   D.post = (body, opts = {}) => h.api("POST", "/v1/delta", Object.assign({ body }, opts));
-  /** A delta round: push the unacknowledged entries, take what comes back (as js/sync-delta.js does). */
+  /** A delta round: push the unacknowledged entries, take what comes back (as js/sync/sync-delta.js does). */
   D.sync = async (extra = {}) => {
     const entries = D.log.filter(e => e.seq > (D.vector[node] || 0));
     const r = await D.post(D.req(Object.assign({ entries }, extra)));

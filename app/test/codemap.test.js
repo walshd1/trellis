@@ -24,9 +24,9 @@ ok("CODEMAP-2 the map covers the start-up scripts and finds known facts", () => 
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const srcs = [...html.matchAll(/<script\b[^>]*\bsrc="((?:js|lib)\/[^"]+)"/g)].map(m => m[1]).filter(s => !/w12c:preload/.test(s));
   for (const s of srcs) assert.ok(r.info[s] && r.info[s].load.kind === "startup", s + " is a start-up script");
-  assert.ok(r.info["js/ui-base.js"].globals.some(g => g.name === "DRAWER_SECTIONS"), "ui-base.js defines DRAWER_SECTIONS");
+  assert.ok(r.info["js/core/ui-base.js"].globals.some(g => g.name === "DRAWER_SECTIONS"), "ui-base.js defines DRAWER_SECTIONS");
   assert.strictEqual(r.info["js/wave13-e.js"].load.kind, "lazy", "wave13-e.js loads lazily");
-  assert.ok(r.info["js/wave13-e.js"].load.by.includes("js/ui-base.js"), "through ui-base.js lzJS");
+  assert.ok(r.info["js/wave13-e.js"].load.by.includes("js/core/ui-base.js"), "through ui-base.js lzJS");
   assert.strictEqual(r.sites.length, require("../../scripts/arch-metrics.js").analyse().totals.overrides, "every override site of arch-metrics is listed");
 });
 

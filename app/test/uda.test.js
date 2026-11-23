@@ -1,6 +1,6 @@
 /* Plug-in attributes (lib/uda.js; Taskwarrior audit row 19, docs/benchmarks/FULL-TASKWARRIOR.md "Remaining partial rows").
    UDA-01 the write rules: own namespace, names, JSON values only, prototype keys refused anywhere, size and count limits.
-   UDA-02 sync: two devices (real js/store.js + js/crdt.js stamper + lib/sync-merge.js) set different attributes offline:
+   UDA-02 sync: two devices (real js/core/store.js + js/sync/crdt.js stamper + lib/sync-merge.js) set different attributes offline:
           both survive (per-attribute merge, FIELDS.tasks.uda = "map"); removals; an old-format device converges; the
           server's vendored merge keeps them.
    UDA-03 reading: nested() groups by namespace without prototypes and skips malformed stored keys.
@@ -10,7 +10,7 @@ const assert = require("node:assert");
 const U = require("../lib/uda.js");
 const SM = require("../lib/sync-merge.js");
 const CF = require("../lib/crdt-fields.js");
-const C = require("../js/crdt.js");
+const C = require("../js/sync/crdt.js");
 const OLD = require("./fixtures/sync-merge-pre-crdt.js");
 const SRV = require("../../server/vendor/sync-merge.js");
 
@@ -60,7 +60,7 @@ let W = T0;
 const empty = () => ({ format: "trellis-sync", version: 1, deviceId: "srv", savedAt: 0, tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} });
 let srv = empty();
 function device(name, opts = {}) {
-  delete require.cache[require.resolve("../js/store.js")]; const Store = require("../js/store.js");
+  delete require.cache[require.resolve("../js/core/store.js")]; const Store = require("../js/core/store.js");
   const S = { settings: {} }; Store.bind(() => S); Store.expose(S); ["tasks", "projects", "pages"].forEach(c => Store.commitAtLoad(c));
   const m = { deviceId: name }; const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => (m[k] = v) };
   const D = { name, Store, lib: opts.old ? OLD : SM };

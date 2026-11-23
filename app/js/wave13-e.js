@@ -1,14 +1,14 @@
-/* Round 10 clean-room wave E (prefix w13e, strings w13e.*), loaded on first use through js/ui-base.js lzJS / w13e / w13eh.
+/* Round 10 clean-room wave E (prefix w13e, strings w13e.*), loaded on first use through js/core/ui-base.js lzJS / w13e / w13eh.
  * CONTRACT.md "Wave 13 E".
  *   E2 ctxStep(): the weekly review's optional Contexts step (S.settings.reviewContexts, step id "contexts", between
- *      "waiting" and "projects"; the step list is js/ui-flows.js STEPS.weekly). Each context with open next actions, in the
+ *      "waiting" and "projects"; the step list is js/review/flows.js STEPS.weekly). Each context with open next actions, in the
  *      Contexts page order (allContexts), with its next actions; contexts in S.settings.contexts without any are listed
  *      collapsed with 0. Rows: complete / open / ⋯ as everywhere, plus Move to… (another context or a project), Someday,
  *      Trash. "Looks good" collapses a context for the rest of this review (in memory, per review start).
  *   E4 moveGuard(to) → Promise<boolean>: before sync moves to another destination (to = {provider} or {server}), the
  *      attachments whose files are neither on this device nor at the new destination are listed (task or project, file
  *      name) with "Continue without these files" / Cancel. Continue keeps every record and marks those `missing:
- *      "sync-move"` (the drawer line is js/ui-base.js); Cancel → false (the caller keeps the old destination). Nothing
+ *      "sync-move"` (the drawer line is js/core/ui-base.js); Cancel → false (the caller keeps the old destination). Nothing
  *      missing → true without a dialog. Nothing is ever deleted. */
 "use strict";
 W13E = (() => {

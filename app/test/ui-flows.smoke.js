@@ -1,4 +1,4 @@
-/* Playwright smoke test for js/ui-flows.js. Run: node test/ui-flows.smoke.js
+/* Playwright smoke test for js/review/flows.js. Run: node test/ui-flows.smoke.js
    Loads index.html when it exists; otherwise builds a throwaway harness (test/flows-harness.html)
    from the v1 stylesheet plus minimal stubs for functions owned by other UI files. */
 const fs = require("fs");
@@ -6,13 +6,13 @@ const path = require("path");
 const { chromium } = require("playwright");
 
 const ROOT = path.join(__dirname, "..");
-const JS = ["js/engine.js", "js/recur.js", "js/parse.js", "js/importers.js", "js/ids.js", "js/store.js", "js/core.js", "js/ui-base.js", "js/ui-flows.js"];
+const JS = ["js/core/engine.js", "js/core/recur.js", "js/core/parse.js", "js/io/importers.js", "js/core/ids.js", "js/core/store.js", "js/core/core.js", "js/core/ui-base.js", "js/review/flows.js"];
 for (const f of JS) if (!fs.existsSync(path.join(ROOT, f))) throw new Error("ui-flows harness: " + f + " is missing");
 
 function buildHarness() {
   const v1 = fs.readFileSync(path.join(ROOT, "trellis.html"), "utf8");
   const css = v1.slice(v1.indexOf("<style>"), v1.indexOf("</style>") + 8);
-  const stubQA = fs.existsSync(path.join(ROOT, "js/parse.js")) ? "" : `<script>
+  const stubQA = fs.existsSync(path.join(ROOT, "js/core/parse.js")) ? "" : `<script>
   // Minimal QuickAdd stand-in (parse.js not built yet): @context, #tag, +Project, /waiting
   const QuickAdd = { help: () => [["@ctx", "context"], ["#tag", "tag"], ["+Project", "project"]],
     parse(text, o) { let t = " " + text + " "; const r = { contexts: [], tags: [], reminders: [], links: [], chips: [], warnings: [] };

@@ -1,13 +1,13 @@
 // @ts-check
 /* Trellis hybrid logical clock (docs/REFACTOR-PLAN.md section 5, "Where the CRDT step starts"; CONTRACT.md "Per-field
  * clocks"). Pure: no I/O, no globals besides its own name; a classic script in the page (index.html loads it before
- * js/crdt.js) and a CommonJS module in Node.
+ * js/sync/crdt.js) and a CommonJS module in Node.
  *
  * An HLC is a string that sorts in time order (plain string comparison):
  *     TTTTTTTTT CCCC NNN…        e.g. "mhx2k3a9b0000x7f3k2q9d"
  *   T  9 characters: wall-clock milliseconds, base 36, zero-padded (good until the year 5138)
  *   C  4 characters: a counter, base 36, zero-padded, for events in the same millisecond (or while the wall clock is behind)
- *   N  1-16 characters [0-9a-z]: the node id of the device that made the event (device meta "hlcNode", js/crdt.js)
+ *   N  1-16 characters [0-9a-z]: the node id of the device that made the event (device meta "hlcNode", js/sync/crdt.js)
  * Fixed widths make string order = (time, counter, node) order, so two events never compare equal unless they are the
  * same event of the same device. lib/sync-merge.js compares the strings and checks their shape the same way (it vendors
  * nothing; app/test/hlc.test.js checks the two agree).

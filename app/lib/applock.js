@@ -2,7 +2,7 @@
 /* Trellis app lock, pure part (CONTRACT.md "App lock"; docs/SECURITY-MODEL.md "App lock"). Clean room from the documented
  * behaviour of Anytype's PIN lock (an optional code asked on open and after a period of inactivity): no Anytype code read.
  *
- * A classic script in the page (loaded on demand by js/applock.js) and a CommonJS module in Node (test/applock.test.js).
+ * A classic script in the page (loaded on demand by js/security/applock.js) and a CommonJS module in Node (test/applock.test.js).
  * WebCrypto only (globalThis.crypto.subtle, in browsers and in Node 22).
  *
  * The lock is per device: its record lives in localStorage under KEY and never syncs. The PIN itself is never stored; the

@@ -1,4 +1,4 @@
-/* Delta sync in the browser (CONTRACT.md "Delta sync"; js/sync-delta.js through syncNow, the selfhosted-web provider, the
+/* Delta sync in the browser (CONTRACT.md "Delta sync"; js/sync/sync-delta.js through syncNow, the selfhosted-web provider, the
    real Trellis Sync server as a child process: node server/src/server.js).
    DSS-01 two browser contexts: after the first syncs (snapshot exchanges: no log epoch yet), an edit travels by delta: only
           POST /v1/delta, a few hundred bytes each way for a one-field edit in a 300-task library (no PUT or GET of /v1/data),

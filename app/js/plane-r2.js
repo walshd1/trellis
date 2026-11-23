@@ -3,7 +3,7 @@
  *   - Required properties per work-item type (project.itemTypes[].required = [field ids], set in project settings):
  *     AFDB.requiredMissing(task) lists the empty ones; the form view refuses to save without them; an item missing one
  *     shows "Missing required: …" in its panel.
- *   - Pull requests: the sync server fetches them (POST /v1/integrations/prs, SSRF-safe) when there is one; js/plane-import.js pages past
+ *   - Pull requests: the sync server fetches them (POST /v1/integrations/prs, SSRF-safe) when there is one; js/plane/importers.js pages past
  *     100 and checks every 15 minutes while the app is open.
  *   - Settings → Notifications: per event (state change, property change, comment, mention, assignment) in-app and e-mail
  *     switches; e-mail goes through the sync server (follow e-mails, batched every 15 minutes, src/integrations.js).

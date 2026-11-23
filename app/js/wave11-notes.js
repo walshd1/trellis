@@ -4,20 +4,20 @@
  *
  *   1. Templates and daily notes. A template is an ordinary page under the workspace's "Templates" page (page.tplBox = true);
  *      page.tpl = {types: ["fleeting"|"literature"|"permanent"|"structure"], daily: bool} makes it the default for new slip-box
- *      notes of those types (js/zettel.js createNote calls W11N.typeBody) or for daily notes. Variables: {{date}}, {{time}},
+ *      notes of those types (js/notes/zettel.js createNote calls W11N.typeBody) or for daily notes. Variables: {{date}}, {{time}},
  *      {{title}}, {{id}}, {{date:FORMAT}}, {{time:FORMAT}} (YYYY YY MMMM MMM MM M DD D dddd ddd HH H hh h mm ss A a ww, [literal]),
  *      {{cursor}} (where the caret goes; stored as U+2063 until the page opens). Daily notes are pages under "Daily notes"
  *      (page.dailyBox = {fmt}) with page.daily = "YYYY-MM-DD"; they show previous / next day, a calendar picker and that
  *      day's completed and planned tasks (GTD tie-in). Route w11n-day-<date> shows a day that has no note yet.
  *      Everything lives in pages, so templates, defaults and daily notes sync, back up and follow workspaces like pages.
- *   2. Inline [[ autocomplete in pages (replaces the modal picker of js/appflowy-pages.js): fuzzy search of titles, note IDs and
+ *   2. Inline [[ autocomplete in pages (replaces the modal picker of js/notes/pages.js): fuzzy search of titles, note IDs and
  *      aliases; arrows + Enter pick, Tab completes to "Title#" for headings; "Create note" makes a slip-box note in
  *      Zettelkasten mode (a page otherwise). Unresolved [[links]] show as dashed chips; a click creates the note.
  *   3. [[Note#Heading]] / [[Note#^blockid]] links (scroll to and flash the target), # / #^ autocomplete, ![[Note]],
  *      ![[Note#Heading]], ![[Note#^id]] transclusion (live, read-only, "Open source", cycle and depth guard).
  *      Link forms written by the picker: [[ID Title#Heading]] for notes in Zettelkasten mode, [[page:<id>#Heading|Title]] for pages.
  *   4. Alias editor in the note panel (page.zk.aliases).
- *   5. Paragraph / heading alignment lives in js/appflowy-editor.js (<!-- align:x -->).
+ *   5. Paragraph / heading alignment lives in js/notes/editor.js (<!-- align:x -->).
  */
 "use strict";
 const W11NCore = (() => {
@@ -156,8 +156,8 @@ const W11N = (() => {
   const todayYmd = () => (typeof today === "function" ? today() : ymdOf(now()));
   const shiftDay = (s, n) => { const d = dateOfYmd(s); d.setDate(d.getDate() + n); return ymdOf(d); };
   const TYPES = ["fleeting", "literature", "permanent", "structure"];
-  const AT = (k, fb) => (typeof LX === "function" ? LX("afp." + k, fb) : fb); // reuse js/appflowy-pages.js strings
-  const ZT = (k, fb) => (typeof LX === "function" ? LX("zk." + k, fb) : fb); // reuse js/zettel.js strings
+  const AT = (k, fb) => (typeof LX === "function" ? LX("afp." + k, fb) : fb); // reuse js/notes/pages.js strings
+  const ZT = (k, fb) => (typeof LX === "function" ? LX("zk." + k, fb) : fb); // reuse js/notes/zettel.js strings
   const typeLabel = t => ({ fleeting: ZT("tFleeting", "Fleeting"), literature: ZT("tLiterature", "Literature"), permanent: ZT("tPermanent", "Permanent"), structure: ZT("tStructure", "Structure") }[t] || t);
   const flush = () => { if (window.W9P && W9P.flush) W9P.flush(); };
   const curPid = () => (/^page-(.+)$/.exec(String(S.route || "")) || [])[1] || null;
@@ -191,7 +191,7 @@ const W11N = (() => {
     flush();
   }
   const ctxFor = (o = {}) => ({ date: o.date || now(), title: o.title || "", id: o.id || "", lang: lang() });
-  /** Body for a new slip-box note of `type` from its default template ("" when there is none). Called by js/zettel.js. */
+  /** Body for a new slip-box note of `type` from its default template ("" when there is none). Called by js/notes/zettel.js. */
   function typeBody(type, o = {}) { const t = tplFor(type); return t ? C.expand(t.body || "", ctxFor(o)).marked : ""; }
   /** Create a page or slip-box note from a template and open it. o = {title, kind: "page"|"note", type}. */
   function newFromTemplate(tid, o = {}) {
@@ -253,7 +253,7 @@ const W11N = (() => {
     else { setTimeout(() => { hit.ed.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }, 90); }
     W.lastCursor = { pid, ok: true }; return true;
   }
-  // Enter in the title of a page that waits for its caret: jump to the {{cursor}} place (js/appflowy-pages.js focuses the body first)
+  // Enter in the title of a page that waits for its caret: jump to the {{cursor}} place (js/notes/pages.js focuses the body first)
   document.addEventListener("keydown", e => {
     const el = e.target; if (!pendCaret || !el || !el.dataset || el.dataset.afpTitle !== pendCaret.pid || e.key !== "Enter") return;
     const pc = pendCaret; pendCaret = null; if (pc.bi == null) return; let typed = false;
@@ -559,7 +559,7 @@ const W11N = (() => {
     W.picker = { open: true, q: c.q, items: PK.items.map(x => ({ kind: x.kind, label: x.label })) }; render();
   }
   function close() { PK = null; const el = $q("#w11n-lp"); if (el) el.remove(); W.picker = { open: false }; }
-  /** Called by js/appflowy-pages.js on "[" in a page editor: open the inline picker after "[[". */
+  /** Called by js/notes/pages.js on "[" in a page editor: open the inline picker after "[[". */
   function onBracket(e) {
     if (e.target && e.target.tagName === "TEXTAREA") return false; const c = caretCtx(); if (!c || c.q !== "") return false;
     PK = null; refresh(); return !!PK;

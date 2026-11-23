@@ -29,7 +29,7 @@ const REGISTRIES = ["ROUTES", "AFTER", "NAV_EXTRA", "DRAWER_SECTIONS", "ROW_META
 const posix = p => p.split(path.sep).join("/");
 const lineAt = (s, i) => s.slice(0, i).split("\n").length;
 
-/** Every .js file under app/js and app/lib (recursively), as paths relative to app/ ("js/core.js"). */
+/** Every .js file under app/js and app/lib (recursively), as paths relative to app/ ("js/core/core.js"). */
 function listFiles() {
   const out = [];
   for (const top of ["js", "lib"]) (function walk(d) {
@@ -228,7 +228,7 @@ function analyse() {
     else if (built.has(f)) load = { kind: "build", by: ["scripts/build-web.js"] };
     else load = { kind: "node" };
     const esc = s => s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
-    // "js/core.js" / "../js/core.js" / require paths, or path.join(…, "js", "core.js") segment by segment
+    // "js/core/core.js" / "../js/core/core.js" / require paths, or path.join(…, "js", "core", "core.js") segment by segment
     const pathRe = new RegExp(`(?:^|[^\\w-])${f.split("/").map(esc).join("[\\\\/]")}\\b|${f.split("/").map(p => `["']${esc(p)}["']`).join("\\s*,\\s*")}`);
     const mainRe = main && main.length >= 3 ? new RegExp(`\\b${main.replace(/\$/g, "\\$")}\\b`) : null;
     const testRefs = [];

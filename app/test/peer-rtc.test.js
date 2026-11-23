@@ -1,10 +1,10 @@
 "use strict";
-/* node app/test/peer-rtc.test.js — the codecs of the WebRTC transport (js/peer-rtc.js; docs/P2P-MULTIUSER-PLAN.md 1.2,
+/* node app/test/peer-rtc.test.js — the codecs of the WebRTC transport (js/spaces/peer-rtc.js; docs/P2P-MULTIUSER-PLAN.md 1.2,
    step P4): base45 (RFC 9285, vectors worked out by hand below), the SDP minimiser (only what a data channel needs, rebuilt
    into a minimal SDP), and the pairing text "TRELLIS-P2P:" + base45 of the offer / answer. The transport itself runs in
    app/test/p2p.smoke.js. PR-01…07. */
 const assert = require("node:assert");
-const RTC = require("../js/peer-rtc.js");
+const RTC = require("../js/spaces/peer-rtc.js");
 
 let passed = 0; const queue = [];
 const test = (name, fn) => queue.push([name, fn]);

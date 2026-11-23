@@ -1,9 +1,9 @@
-/* js/plane-home.js pure parts (Plane gap 8): the X × segment analytics table and the XLSX writer. Ids PLB-8x.
+/* js/plane/home-analytics.js pure parts (Plane gap 8): the X × segment analytics table and the XLSX writer. Ids PLB-8x.
    Run: node test/plane-home.test.js */
 "use strict";
 const assert = require("node:assert");
-const PLH = require("../js/plane-home.js");
-const Zip = require("../js/zip.js");
+const PLH = require("../js/plane/home-analytics.js");
+const Zip = require("../js/io/zip.js");
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log("  ok - " + name); };
 

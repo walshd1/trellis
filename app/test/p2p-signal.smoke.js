@@ -1,5 +1,5 @@
 /* Automatic connections between paired devices through the sync server's signalling relay (docs/P2P-MULTIUSER-PLAN.md step
-   P6; CONTRACT.md "Peer sync", "Signalling"; js/p2p-signal.js, lib/p2p-rdv.js, server/src/signal.js). The real Trellis Sync
+   P6; CONTRACT.md "Peer sync", "Signalling"; js/spaces/p2p-signal.js, lib/p2p-rdv.js, server/src/signal.js). The real Trellis Sync
    server runs as a child process with TRELLIS_SYNC_SIGNAL=1 and serves the app; each device is its own Chromium context with
    the server's address and token set (device meta w5dServer) but no sync provider: data travels only over the direct
    connection, the server relays sealed signalling blobs.

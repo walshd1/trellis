@@ -1,4 +1,4 @@
-/* node desktop/src-tauri/testdata/regenerate.js — the app's own files, passed through clean() exactly as js/platform.js does before office_convert. office.rs tests check that check_package accepts every one. */
+/* node desktop/src-tauri/testdata/regenerate.js — the app's own files, passed through clean() exactly as js/platform/platform.js does before office_convert. office.rs tests check that check_package accepts every one. */
 const W = require("path").join(__dirname, "../../..");
 const fs = require("fs"), path = require("path");
 const D = require(W + "/app/lib/docmodel.js"), O = require(W + "/app/lib/odf.js");

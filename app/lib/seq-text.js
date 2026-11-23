@@ -1,7 +1,7 @@
 // @ts-check
 /* Trellis live character merge for one block of text (docs/P2P-MULTIUSER-PLAN.md 2.8 option A, step S7; CONTRACT.md "Open
- * editors"). Pure: no I/O, no globals besides its own name; a classic script (js/live.js loads it on demand, together with
- * js/live-edit.js, once this device is an active member of a shared space) and a CommonJS module (the server vendors it to
+ * editors"). Pure: no I/O, no globals besides its own name; a classic script (js/spaces/live.js loads it on demand, together with
+ * js/spaces/live-edit.js, once this device is an active member of a shared space) and a CommonJS module (the server vendors it to
  * check the shape of live "op" messages: server/src/live.js).
  *
  * Clean room: written from the published descriptions of replicated growable arrays (RGA: a list of characters, each with
@@ -28,7 +28,7 @@
  *
  * LIMITS (a block beyond them ends its live session; the block then falls back to the per-block merge):
  *   MAX_RUNS 20,000 runs (deleted ones included); MAX_CHARS 65,536 characters of text, MAX_TOTAL 262,144 with the deleted
- *   ones (whose text is kept for the join merge of js/live-edit.js); an insert at most 1,024 characters;
+ *   ones (whose text is kept for the join merge of js/spaces/live-edit.js); an insert at most 1,024 characters;
  *   a delete at most 256 ranges; at most 1,000 ops waiting for a character they name. Malformed ops are refused ("bad")
  *   without throwing. Lookups by id go through a per-site index (binary search), so applying n ops in order is about
  *   linear (app/test/seq-text.test.js: 20,000 runs well under a second).
@@ -277,7 +277,7 @@ const TrellisSeqText = (() => {
   }
   /**
    * A member's own copy of a block, text, taken into a live session's document without losing any of its characters
-   * (js/live-edit.js: a member who joins a session late, or whose own session for the block gives way to another one).
+   * (js/spaces/live-edit.js: a member who joins a session late, or whose own session for the block gives way to another one).
    * The text is lined up with every character the document ever held, deleted ones included (a longest common
    * subsequence after the common prefix and suffix): characters of text found there are already accounted for (removed
    * ones stay removed); each stretch of text found nowhere is typed into the document right after the character it

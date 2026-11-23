@@ -1,5 +1,5 @@
 /* Live co-editing of one block in shared spaces (docs/P2P-MULTIUSER-PLAN.md 2.8 option A, step S7; CONTRACT.md "Open
-   editors"; js/live-edit.js, lib/seq-text.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1
+   editors"; js/spaces/live-edit.js, lib/seq-text.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1
    serving the app). Each check failed before S7: the same paragraph edited at once kept one person's text (last writer wins
    per block, AFFiNE round-3 bug B6).
    LE-01 three members (owner and two editors), three browsers, all typing into the same paragraph of a shared page at the
@@ -104,7 +104,7 @@ async function team(dev, roles) {
   await T("LE-01", async ({ ok, dev }) => {
     const { devs, ws, pid } = await team(dev, ["editor", "editor"]); const [A, B, C] = devs;
     for (const D of devs) { await ready(D, ws); await openPage(D, ws, pid); }
-    ok(true, "three members have the page open with the live channel and js/live-edit.js loaded");
+    ok(true, "three members have the page open with the live channel and js/spaces/live-edit.js loaded");
     await caret(A, pid, 1, 4); await caret(B, pid, 1, 4); await caret(C, pid, 1, -1);
     await Promise.all([type(A, "[alice was here] "), type(B, "[bob too] "), type(C, " [and carol]")]);
     const r = await converged(devs, pid, 1);

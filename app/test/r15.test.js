@@ -18,7 +18,7 @@
 const assert = require("node:assert");
 const nc = require("node:crypto");
 const R = require("../lib/roster.js");
-const I = require("../js/identity.js");
+const I = require("../js/spaces/identity.js");
 const H = require("../lib/hlc.js");
 
 const tests = []; let n = 0;
@@ -228,7 +228,7 @@ E("R15-03d a rogue admin's role flapping stops at its daily budget; the owner re
   assert.ok(after.ops.length === 2 && n0 > 100, `pruned from ${n0} to ${after.ops.length}`);
   const sa = await A.e2e.refresh(true); assert.ok(sa.rootN === 1 && sa.isActive((await A.ident.get()).kid) && !sa.isActive(xkid), "a member reads the checkpointed roster from the genesis it pinned");
   A.put("tasks", { id: "a1", title: "after the checkpoint" }); await settle([O, A]); assert.ok(O.Store.get("tasks", "a1"), "and syncs");
-  O.m.deltaSnap = true; await O.sync(); // (the owner's device seals the space's copy under the new key, as js/spaces.js e2eReseal does after a removal)
+  O.m.deltaSnap = true; await O.sync(); // (the owner's device seals the space's copy under the new key, as js/spaces/spaces.js e2eReseal does after a removal)
   const N = await join(O, "New", "editor"); await settle([O, N]); assert.ok(N.Store.get("tasks", "t1") && (await N.e2e.refresh(true)).isActive((await N.ident.get()).kid), "a new member joins after it");
   // the owner's device checkpoints by itself once the roster is large (maintain, checkpointAt)
   reattach(O, { checkpointAt: 3 }); const done = await O.e2e.maintain({ members: [] }); assert.ok(done.some(d => d.checkpoint === 2), JSON.stringify(done));

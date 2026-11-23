@@ -4,19 +4,19 @@
  *  1. In-row editor placement (Mindwtr 295 / A37, Things gap 7). The placement fix lives in js/ui-extra.js placeEditor (it
  *     re-measures after later render hooks and when the list or the editor changes size). Here: in the Things look the
  *     in-place editor is a compact card (title, notes, checklist, When, Deadline, tags) with "All fields" for the full editor.
- *  2. AppFlowy: duplicate a database view (js/ui-project.js Manage views), per-column Wrap text in grids (js/appflowy-db.js
+ *  2. AppFlowy: duplicate a database view (js/projects/project-pages.js Manage views), per-column Wrap text in grids (js/projects/database.js
  *     Columns popover; view.nowrap {colKey: true}), archive / unarchive mentions with an Archived tab (js/wave9-ai.js), an area
  *     page ("space": its projects and pages, page.areaId) with Duplicate area (projects with their tasks, pages with their
- *     sub-pages), code blocks and images inside table cells (js/wave9-ui.js W9UTable, js/appflowy-editor.js table toolbar).
+ *     sub-pages), code blocks and images inside table cells (js/wave9-ui.js W9UTable, js/notes/editor.js table toolbar).
  *  3. Jira: the sync server reads Mindwtr's props.description (server/src/app.js); worklog uploads from a web page go through
  *     the sync server (POST /v1/integrations/sources/worklog, server/src/integrations.js, SSRF-safe fetch) instead of
  *     calling Jira directly. The Trellis apps (native fetch) keep calling Jira directly.
  *  4. Vikunja look: label pills in each label's colour (readable text colour), no Trellis P1–P4 chip next to "! Urgent".
- *  5. Calendar week view: the "Plan next actions" panel shows its first 50 actions (js/ui-calendar.js), which took the week
+ *  5. Calendar week view: the "Plan next actions" panel shows its first 50 actions (js/calendar/calendar.js), which took the week
  *     view with 10,000 tasks from ~0.85 s to ~0.2 s. Issue providers ClickUp, Trello and Nextcloud Deck on the GX.SOURCES
  *     contract (these hosts answer no browser CORS requests for tokens, so web pages run them on the sync server).
  *  6. Big projects: ticking a task / quick add with 10,000 tasks — the sidebar is drawn right after the view once it is slow
- *     (js/ui-base.js renderSideSoon), the phone tab bar no longer builds the whole nav catalogue, and the light-row fill after
+ *     (js/core/ui-base.js renderSideSoon), the phone tab bar no longer builds the whole nav catalogue, and the light-row fill after
  *     a re-render reads boxes by binary search (js/wave11-perf.js).
  * API (tests): W12U {card, areaPage, dupArea, worklogViaServer, providers, test}. */
 "use strict";
@@ -53,7 +53,7 @@ const W12U = (() => {
     if (!on) return;
     const top = dr.querySelector(".d-top"); const title = dr.querySelector(".d-title");
     const tmp = document.createElement("div"); tmp.innerHTML = cardHTML(t); const card = tmp.firstElementChild;
-    // the title row (check box + title field, handled by js/ui-detail.js) moves into the card
+    // the title row (check box + title field, handled by js/tasks/drawer.js) moves into the card
     if (title) card.insertBefore(title, card.firstChild);
     if (top) top.after(card); else dr.prepend(card);
     // the title field was sized while it sat in the hidden editor body: size it again now that it shows
@@ -102,7 +102,7 @@ const W12U = (() => {
     const a = areaOf(id); if (!a) return null;
     const na = { id: newId(), name: IT("copyOf", "{name} (copy)", { name: a.name }), color: a.color || null };
     S.settings.areas = (S.settings.areas || []).concat([na]); saveSettings();
-    // projects: each top-level project of the area (Duplicate project copies its sub-projects too, js/ui-sp-vik.js), then every
+    // projects: each top-level project of the area (Duplicate project copies its sub-projects too, js/tasks/sp-vikunja-extras.js), then every
     // copy and its sub-projects move to the new area, keeping their names
     const ps = Object.values(S.projects).filter(p => !p.deletedAt && p.areaId === id && p.status !== "archived");
     const inArea = new Set(ps.map(p => p.id));
@@ -120,7 +120,7 @@ const W12U = (() => {
   }
   ACT["w12u-area-dup"] = el => { const na = dupArea(el.dataset.v); if (na) go("area-" + na.id); };
 
-  // grid Wrap text per column (Columns popover in js/appflowy-db.js; AppFlowy grid.field.wrapCellContent)
+  // grid Wrap text per column (Columns popover in js/projects/database.js; AppFlowy grid.field.wrapCellContent)
   ACT["w12u-wrap"] = el => {
     const c = window.ProjectUI && ProjectUI.ctxOf ? ProjectUI.ctxOf(el) : null; if (!c || !c.view || c.ro) return;
     const nw = Object.assign({}, c.view.nowrap || {}); const k = el.dataset.v;
@@ -179,7 +179,7 @@ const W12U = (() => {
   routeWorklogs();
 
   /* ======================================================================
-     5b. ISSUE PROVIDERS: CLICKUP, TRELLO, NEXTCLOUD DECK (js/wave12-sources.js)
+     5b. ISSUE PROVIDERS: CLICKUP, TRELLO, NEXTCLOUD DECK (js/integrations/issue-sources-more.js)
      ====================================================================== */
   /* These providers and Bugwarrior's trackers (lib/bw-sources.js, Taskwarrior row 203) load on first use: until then each
      type is a stand-in in GX.SOURCES (GX: js/integrations-extra.js, a top-level const) with its label and fields, whose
@@ -187,7 +187,7 @@ const W12U = (() => {
   const LAZY = { clickup: "ClickUp tasks|t|ClickUp", trello: "Trello cards|t|Trello", deck: "Nextcloud Deck cards|tbu|Nextcloud Deck", youtrack: "YouTrack issues|tb|YouTrack", bugzilla: "Bugzilla bugs|tb|Bugzilla", pagure: "Pagure issues|t|Pagure", taiga: "Taiga items|t|Taiga", phabricator: "Phabricator tasks|tb|Phabricator", todoist: "Todoist tasks|t|Todoist", kanboard: "Kanboard tasks|tbu|Kanboard", shortcut: "Shortcut stories|t|Shortcut", trac: "Trac tickets|tbu|Trac" };
   const providers = GX.SOURCES ? Object.keys(LAZY).filter(k => !GX.SOURCES[k]) : [];
   let srcP = null;
-  const loadSources = () => srcP || (srcP = ["js/wave12-sources.js", "lib/bw-sources.js"].reduce((pr, src) => pr.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { srcP = null; rej({ code: "no_network", message: src }); }; document.head.appendChild(s); })), Promise.resolve()).then(() => {
+  const loadSources = () => srcP || (srcP = ["js/integrations/issue-sources-more.js", "lib/bw-sources.js"].reduce((pr, src) => pr.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { srcP = null; rej({ code: "no_network", message: src }); }; document.head.appendChild(s); })), Promise.resolve()).then(() => {
     providers.forEach(k => { if (GX.SOURCES[k] && GX.SOURCES[k].stub) delete GX.SOURCES[k]; });
     W12S.installSources(GX).concat(TrellisBwSources.installSources(GX)).forEach(k => { const d = GX.SOURCES[k]; d.bw = true; d.webName = LAZY[k].split("|")[2];
       // like js/wave5-big.js / js/wave10-int.js: integrations that reach outside stay off in the sample-data sandbox

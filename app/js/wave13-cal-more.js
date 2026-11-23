@@ -9,7 +9,7 @@
  *       revoked sign-in), then this device's large files to "Trellis Sync/attachments/<id>" (sealed TRB1 with sync
  *       encryption on, upload sessions over 150 MB) and unreferenced ones removed after a day; dbxDrawer(t) downloads
  *       another device's file the first time its task is opened; dbxTest(); dbxFirstRun().
- *   29  sttHTML(), sttTranscribe(blob), splitSpoken(text): offline transcription (js/w13-stt-local.js). */
+ *   29  sttHTML(), sttTranscribe(blob), splitSpoken(text): offline transcription (js/ai/stt-local.js). */
 "use strict";
 const W13CM = (() => {
   const W = (() => { try { return window; } catch (e) { return {}; } })();
@@ -285,7 +285,7 @@ const W13CM = (() => {
 
   /* ================================================================ 29: offline transcription */
   let SL = null, slP = null; const ST = { job: null, msg: "" };
-  const sttLoad = () => SL ? Promise.resolve(SL) : slP || (slP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/w13-stt-local.js"; s.onload = () => ((SL = W.TrellisSttLocal || null) ? res(SL) : rej(new Error("stt"))); s.onerror = () => { slP = null; rej(new Error("stt")); }; document.head.appendChild(s); }));
+  const sttLoad = () => SL ? Promise.resolve(SL) : slP || (slP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/ai/stt-local.js"; s.onload = () => ((SL = W.TrellisSttLocal || null) ? res(SL) : rej(new Error("stt"))); s.onerror = () => { slP = null; rej(new Error("stt")); }; document.head.appendChild(s); }));
   const sttSource = async () => { const own = String(lpGet("sttModelSource", "") || "").trim(); if (own) return own; const srv = W.W10D && W10D.server ? await W10D.server().catch(() => null) : null; return srv ? srv.base + "/v1/models" : ""; };
   function sttHTML() {
     if (!SL) { sttLoad().then(refresh, () => {}); return ""; }

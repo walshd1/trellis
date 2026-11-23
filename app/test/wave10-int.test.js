@@ -4,7 +4,7 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const W10I = require(path.join(__dirname, "..", "js", "wave10-int.js"));
-const Zip = require(path.join(__dirname, "..", "js", "zip.js"));
+const Zip = require(path.join(__dirname, "..", "js", "io", "zip.js"));
 let n = 0; const fails = [];
 const T = async (id, name, fn) => { try { await fn(); n++; console.log(`  ok - ${id} ${name}`); } catch (e) { fails.push(`${id}: ${e.message}`); console.log(`FAIL ${id} ${name}: ${e.stack}`); } };
 

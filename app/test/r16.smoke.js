@@ -1,6 +1,6 @@
-/* Red team R16-07 in a real browser (js/spaces-ui.js): an end-to-end encrypted space whose roster holds an operation of a type
+/* Red team R16-07 in a real browser (js/spaces/spaces-ui.js): an end-to-end encrypted space whose roster holds an operation of a type
    this version does not know shows "update the app" on its members screen.
-   R16S-07  a space record with e2eUpdate (js/spaces-e2e.js warnOf: flags.update, set by refresh() on an unknown op type)
+   R16S-07  a space record with e2eUpdate (js/spaces/spaces-e2e.js warnOf: flags.update, set by refresh() on an unknown op type)
             shows the warning, in English and in another language; without it, none.
    Run: node app/test/r16.smoke.js   (ONLY=R16S-07 to run one case) */
 "use strict";

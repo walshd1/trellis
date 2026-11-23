@@ -1,4 +1,4 @@
-/* Smoke test for js/ui-project.js — run: node test/ui-project.smoke.js */
+/* Smoke test for js/projects/project-pages.js — run: node test/ui-project.smoke.js */
 const { chromium } = require('playwright');
 const path = require('path');
 const assert = require('node:assert');
@@ -231,7 +231,7 @@ const assert = require('node:assert');
   // 12. delete project, keep tasks
   await p.evaluate(pid => go('project-' + pid), pid); await wait(200);
   await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await wait();
-  await p.click('.pj-pop [data-act="pj-del-ask"]'); await p.waitForSelector('#modalWrap [data-act="w13b-del"]'); // the shared chooser (js/wave13-org.js)
+  await p.click('.pj-pop [data-act="pj-del-ask"]'); await p.waitForSelector('#modalWrap [data-act="w13b-del"]'); // the shared chooser (js/projects/project-tools.js)
   await p.click('#modalWrap [data-act="w13b-del"][data-v="keep"]'); await wait(200);
   ok(await p.evaluate(([pid, id]) => S.projects[pid].deletedAt && !S.tasks[id].deletedAt && !S.tasks[id].projectId, [pid, ids[0]]), 'delete with "Keep tasks" detaches tasks');
 

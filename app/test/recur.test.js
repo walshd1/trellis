@@ -1,5 +1,5 @@
 const assert = require("node:assert");
-const Recur = require("../js/recur.js");
+const Recur = require("../js/core/recur.js");
 
 let passed = 0, failed = 0;
 function test(name, fn) {

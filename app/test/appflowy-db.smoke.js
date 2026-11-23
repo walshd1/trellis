@@ -1,4 +1,4 @@
-/* AppFlowy package C: user-defined properties and database views (js/appflowy-db.js). Test ids AFD-xx are cited in
+/* AppFlowy package C: user-defined properties and database views (js/projects/database.js). Test ids AFD-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-db.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -51,7 +51,7 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     const { ok, ev, p, wait, go } = h; const s = await setup(h);
     const types = await ev(() => Object.keys(PROP_TYPES));
     ok(["text", "number", "select", "multi", "date", "daterange", "checkbox", "url", "checklist", "person", "relation", "files", "created", "modified", "rollup"].every(k => types.includes(k)), "PROP_TYPES registry has every type: " + types.join(","));
-    ok(await ev(() => typeof PROP_TYPES === "object" && window.PROP_TYPES === PROP_TYPES && typeof AFDB.registerType === "function"), "global PROP_TYPES + AFDB.registerType for js/appflowy-ai.js");
+    ok(await ev(() => typeof PROP_TYPES === "object" && window.PROP_TYPES === PROP_TYPES && typeof AFDB.registerType === "function"), "global PROP_TYPES + AFDB.registerType for js/ai/ai-writer.js");
     await go("project-" + s.pid); await ev(() => ACT["afd-pm-open"]({ dataset: { v: S.route.slice(8) } })); await wait(250);
     ok(await p.$("#modalWrap [data-afd-pm]") !== null, "Properties dialog opens from the project");
     await p.fill('#modalWrap [data-form="afd-pm-add"] [name=n]', "Notes 2"); await p.selectOption('#modalWrap [data-form="afd-pm-add"] [name=type]', "text"); await p.click('#modalWrap [data-form="afd-pm-add"] button.primary'); await wait(250);

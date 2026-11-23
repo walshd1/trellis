@@ -1,4 +1,4 @@
-/* Round 10 clean-room build, wave D in the page (W13S-xx): the index.html stub (W13D.safeHref at start, js/wave13-native.js
+/* Round 10 clean-room build, wave D in the page (W13S-xx): the index.html stub (W13D.safeHref at start, js/platform/native-shell.js
    loaded later and only when it has something to do), N8 previews and links, and the Email capture (IMAP) card against the
    real sync server. Clock pinned by the harness; outbound requests other than the local server are aborted.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/w13-native.smoke.js (from a path without dot folders) */
@@ -20,7 +20,7 @@ H.run(async () => {
   await T("W13S-01", async ({ p, ev, ok }) => {
     ok(await ev(() => typeof W13D === "object" && W13D.safeHref("javascript:alert(1)") === null && W13D.safeHref("https://a.example/") === "https://a.example/"), "W13D.safeHref is there at start-up");
     await p.clock.runFor(4000);
-    ok(await ev(() => !W13D.full && !document.querySelector('script[src="js/wave13-native.js"]')), "no server, no apps: js/wave13-native.js is not loaded");
+    ok(await ev(() => !W13D.full && !document.querySelector('script[src="js/platform/native-shell.js"]')), "no server, no apps: js/platform/native-shell.js is not loaded");
   }, INIT);
 
   /* W13S-02 (N8): an SVG and an HTML attachment are offered as downloads, not shown inline; a PNG still is. A javascript:

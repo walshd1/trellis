@@ -17,7 +17,7 @@
  *   5. Keyboard (SP-K07, OmniFocus 74, MS To Do 56): per-key rebinding (settings.keyMap, synced) with record, conflict
  *      warnings, browser-reserved key notes and reset; a Microsoft To Do key preset.
  * Plugs in through ACT / AFTER / SETTINGS_SECTIONS and wrapped globals (renderDrawer, openDrawer, parseQuick, helpModal);
- * js/keys.js calls window.uxKeyHook first; js/ui-base.js typingIn() counts contenteditable as typing. */
+ * js/settings/key-presets.js calls window.uxKeyHook first; js/core/ui-base.js typingIn() counts contenteditable as typing. */
 "use strict";
 (function () {
   if (typeof window === "undefined" || typeof ACT === "undefined") return;
@@ -26,7 +26,7 @@
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const W = window.UX = { rec: null, imgs: new Map(), imgMeta: [], drawerHooks: [] };
   const refresh = () => { if (typeof refreshSettings === "function") refreshSettings(); };
-  const typingEl = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable || !!(el.closest && el.closest("[data-keys-own]"))); // [data-keys-own]: a widget with its own keys (js/edgeless.js)
+  const typingEl = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable || !!(el.closest && el.closest("[data-keys-own]"))); // [data-keys-own]: a widget with its own keys (js/whiteboard/edgeless.js)
   Object.assign(ICONS, Object.assign({
     palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/>',
     upload: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
@@ -309,7 +309,7 @@
     flush();
     return out;
   }
-  const htmlToMd = root => (window.AFE && AFE.htmlToMd ? AFE.htmlToMd(root) : blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").trim()); // wave 8: js/appflowy-editor.js owns the format when loaded
+  const htmlToMd = root => (window.AFE && AFE.htmlToMd ? AFE.htmlToMd(root) : blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").trim()); // wave 8: js/notes/editor.js owns the format when loaded
   W.mdToHtml = mdToHtml; W.htmlToMd = htmlToMd; W.saveRich = ed => saveRich(ed);
   W.roundTrip = md => { const d = document.createElement("div"); d.innerHTML = editorHTML(md); return htmlToMd(d); };
 
@@ -417,7 +417,7 @@
     return false;
   }
   document.addEventListener("input", e => {
-    const ed = e.target; if (!ed || ed.id !== "ux-rich" || ed.hasAttribute("data-afe")) return; // data-afe: js/appflowy-editor.js handles it
+    const ed = e.target; if (!ed || ed.id !== "ux-rich" || ed.hasAttribute("data-afe")) return; // data-afe: js/notes/editor.js handles it
     if (e.inputType === "insertText" && e.data === " ") mdShortcut(ed);
     saveRich(ed);
   });
@@ -543,9 +543,9 @@
     }
   }
   W.placeEditor = placeEditor;
-  /* The drawer's plain notes textarea and synced changes (round-3 audit fix, FULL-PLANE bug 2; js/edit-merge.js): a sync
+  /* The drawer's plain notes textarea and synced changes (round-3 audit fix, FULL-PLANE bug 2; js/sync/edit-merge.js): a sync
      that changes the open task's notes is taken in (the caret stays at its text), and a save from a textarea that still
-     showed the old notes writes only the blocks the user changed. The rich editor registers itself (js/appflowy-editor.js). */
+     showed the old notes writes only the blocks the user changed. The rich editor registers itself (js/notes/editor.js). */
   let notesTrack = null;
   W.drawerHooks.push(() => {
     const ta = $1("#drawer #d-notes"); const t = S.tasks[S.openId];
@@ -815,7 +815,7 @@
     const out = {}; Object.values(by).forEach(ids => { if (ids.length > 1) ids.forEach(id => { out[id] = ids.filter(x => x !== id); }); });
     return out;
   }
-  W.effKey = effKey; W.conflicts = conflicts; W.actions = skip => ACTIONS.filter(a => !(skip && skip.test(a[0]))).map(a => [a[0], actLabel(a[0])]); W.runAction = id => (ACT_BY[id] ? ACT_BY[id][2]() : null); // js/tw-shortcuts.js
+  W.effKey = effKey; W.conflicts = conflicts; W.actions = skip => ACTIONS.filter(a => !(skip && skip.test(a[0]))).map(a => [a[0], actLabel(a[0])]); W.runAction = id => (ACT_BY[id] ? ACT_BY[id][2]() : null); // js/taskwarrior/shortcuts.js
   const keyNameOf = e => (typeof KP !== "undefined" && KP.keyName ? KP.keyName(e) : e.key);
   function recordKey(e) {
     if (/^(Shift|Control|Alt|Meta|CapsLock)$/.test(e.key)) return true;
@@ -830,7 +830,7 @@
     refresh(); setTimeout(() => { const b = $1(`#viewBody [data-act="ux-rebind"][data-v="${id}"]`); if (b) b.focus(); }, 30);
     return true;
   }
-  /** Called first by js/keys.js for every keydown (window, capture). Returns true when the key was used. */
+  /** Called first by js/settings/key-presets.js for every keydown (window, capture). Returns true when the key was used. */
   window.uxKeyHook = e => {
     if (W.rec) return recordKey(e);
     if (e.isComposing || /^(Shift|Control|Alt|Meta)$/.test(e.key)) return false;

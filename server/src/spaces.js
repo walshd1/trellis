@@ -593,7 +593,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       member who joined with an invite has no link to a server token here), so the answer never depends on other people's
       spaces and costs at most REF_SPACES stat calls per request; each space's record ids are kept in memory and read
       again only after its data.json changed (size, mtime, inode); a space whose copy is larger than REF_BYTES is not
-      read. The app enforces the rule (js/docs-publish.js); the server cannot tell copied text apart anyway. */
+      read. The app enforces the rule (js/notes/docs-publish.js); the server cannot tell copied text apart anyway. */
   const REF_SPACES = 50, REF_BYTES = 32 * 1024 * 1024;
   const refIds = new Map(); // ns -> {key, ids: {tasks: Set, projects: Set, pages: Set}}
   const refStats = { parses: 0 };

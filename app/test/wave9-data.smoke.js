@@ -1,5 +1,5 @@
-/* Wave-9 data / sync / integration gaps (js/wave9-data.js and targeted fixes in js/engine.js, js/integrations-extra.js,
-   js/ui-sp.js). Test ids W9D-xx are cited in docs/benchmarks/FULL-*.md.
+/* Wave-9 data / sync / integration gaps (js/wave9-data.js and targeted fixes in js/core/engine.js, js/integrations-extra.js,
+   js/tasks/time-tracking.js). Test ids W9D-xx are cited in docs/benchmarks/FULL-*.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave9-data.smoke.js */
 "use strict";
 const { chromium } = require("playwright");

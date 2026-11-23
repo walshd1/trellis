@@ -1,4 +1,4 @@
-/* Zettelkasten mode (js/zettel.js) smoke tests, ids ZK-xx.
+/* Zettelkasten mode (js/notes/zettel.js) smoke tests, ids ZK-xx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/zettel.smoke.js   (ZK_SHOTS=<dir> saves screenshots, ONLY=ZK-05 runs one) */
 "use strict";
 const { chromium } = require("playwright");

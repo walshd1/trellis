@@ -1,10 +1,10 @@
 /* Wave-9 data / sync / integration gaps (prefix w9d). Tests: test/wave9-data.smoke.js (W9D-xx ids cited in
  * docs/benchmarks/FULL-*.md). Targeted fixes live where the behaviour belongs and point here:
- *   - js/engine.js               Engine.complete: repeat modes "byDate" (no successor on completion) and "inPlace"
+ *   - js/core/engine.js               Engine.complete: repeat modes "byDate" (no successor on completion) and "inPlace"
  *                                (Engine.advanceInPlace: the same task's dates move forward). Vendored into server/.
  *   - js/integrations-extra.js   Planner: plan / bucket names and "assigned to me" on ref; unassigned plan tasks only
  *                                when the source opts in (src.includeUnassigned). Vendored into server/.
- *   - js/ui-sp.js                completion keeps the timer running when settings.keepTrackingOnDone is on
+ *   - js/tasks/time-tracking.js                completion keeps the timer running when settings.keepTrackingOnDone is on
  *   - server/src/trellis.js      in-place repeats log "repeat" instead of "done"; server/src/integrations.js keeps
  *                                includeUnassigned on a source
  * Sections below:
@@ -464,14 +464,14 @@ var t=window.trellis;t.tasks.addMany=function(l){return c("tasks.addMany",[l])};
 
   /* ======================================================================
      6. KEEP THE TIMER RUNNING WHEN THE TRACKED TASK IS DONE (SP-TT05). settings.keepTrackingOnDone (synced);
-        js/ui-sp.js's completion hook checks it, so the timer, its time and the "start the next My Day task" choice
+        js/tasks/time-tracking.js's completion hook checks it, so the timer, its time and the "start the next My Day task" choice
         are left alone while it is on.
      ====================================================================== */
   sec("w9d-track", () => IT("trackTitle", "When the tracked task is done"), () => swHTML("w9d-keep", !!S.settings.keepTrackingOnDone, IT("trackKeep", "Keep the timer running"), IT("trackKeepSub", "Like Super Productivity: time keeps counting on the done task until you stop or switch. Off: tracking stops (or moves to the next My Day task)."), ""), "time");
   ACT["w9d-keep"] = el => { S.settings.keepTrackingOnDone = !!el.checked; saveSettings(); };
 
   /* ======================================================================
-     7. REPEAT MODES (recurrence.mode, Engine.complete in js/engine.js)
+     7. REPEAT MODES (recurrence.mode, Engine.complete in js/core/engine.js)
         "copy" (default, absent): completing keeps a done copy and adds the next instance.
         "byDate" (Super Productivity SP-R04): each instance is added on its date, whether or not the previous one is
           done; completing adds nothing. The sweep (load, hourly, after completing) adds the latest instance whose date
@@ -510,7 +510,7 @@ var t=window.trellis;t.tasks.addMany=function(l){return c("tasks.addMany",[l])};
     return made;
   }
   W.spawnByDate = spawnByDate;
-  // js/ui-sp.js "If you fall behind → only keep the latest" rolls an overdue repeat forward; a by-date or in-place
+  // js/tasks/time-tracking.js "If you fall behind → only keep the latest" rolls an overdue repeat forward; a by-date or in-place
   // series keeps its instances where they are.
   if (typeof SP !== "undefined" && SP && typeof SP.behindRoll === "function") { const br0 = SP.behindRoll; SP.behindRoll = function (t) { return t && t.recurrence && t.recurrence.mode && t.recurrence.mode !== "copy" ? null : br0.apply(this, arguments); }; }
   if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(spawnByDate);
@@ -656,7 +656,7 @@ var t=window.trellis;t.tasks.addMany=function(l){return c("tasks.addMany",[l])};
   function assignedToMe(t) {
     if (!live(t) || !isOpen(t)) return false;
     const r = plRef(t); if (r && r.mine !== false && !r.unassigned) return true;
-    const me = myName(); return !!me && [].concat(t.assignees || [], t.assignee || []).some(n => String(n).trim().toLowerCase() === me); // several assignees (js/plane-items.js)
+    const me = myName(); return !!me && [].concat(t.assignees || [], t.assignee || []).some(n => String(n).trim().toLowerCase() === me); // several assignees (js/plane/work-items.js)
   }
   W.assignedToMe = assignedToMe;
   if (typeof SMART_NAV_ALL !== "undefined" && Array.isArray(SMART_NAV_ALL) && !SMART_NAV_ALL.includes("assigned")) SMART_NAV_ALL.push("assigned");

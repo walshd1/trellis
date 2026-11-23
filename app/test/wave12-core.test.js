@@ -1,4 +1,4 @@
-/* Wave 12 builder A (js/wave12-core.js and the hardening fixes around it): Node checks, ids W12C-Nxx.
+/* Wave 12 builder A (js/sync/live-upload-switch.js and the hardening fixes around it): Node checks, ids W12C-Nxx.
    Run: node app/test/wave12-core.test.js */
 "use strict";
 const fs = require("fs");
@@ -45,14 +45,14 @@ t("W12C-N03", "the preload block lists every script, in order, after the meta CS
   assert.ok(at('http-equiv="Content-Security-Policy"') < at(P.BEGIN), "the policy comes first, so it covers the preloads");
   const links = [...html.matchAll(/<link rel="preload" as="script" href="((?:js|lib)\/[^"]+)">/g)].map(m => m[1]);
   assert.deepStrictEqual(links, P.localScripts(html));
-  assert.ok(links.includes("js/wave12-core.js") && links.length > 60, links.length + " scripts");
+  assert.ok(links.includes("js/sync/live-upload-switch.js") && links.length > 60, links.length + " scripts");
   for (const c of P.cdnScripts(html)) assert.ok(html.includes(`<link rel="preload" as="script" href="${c.src}" integrity="${c.integrity}" crossorigin="anonymous">`), c.src);
 });
 t("W12C-N04", "builds drop the CDN preloads (they load the vendored copies) and keep the local ones", () => {
   const B = require(path.join(ROOT, "scripts", "build-web.js"));
   const { html: out } = B.buildHTML(html, "pwa", {});
   assert.ok(!/<link rel="preload"[^>]*https:/.test(out), "no CDN preload in the PWA build");
-  assert.ok(out.includes('<link rel="preload" as="script" href="js/core.js">'), "local preloads kept");
+  assert.ok(out.includes('<link rel="preload" as="script" href="js/core/core.js">'), "local preloads kept");
 });
 
 /* W12C-N05: the pending security strings (round-9 Mindwtr row 285) and this wave's strings are in every locale. */

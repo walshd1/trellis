@@ -1,4 +1,4 @@
-/* AppFlowy parity, package B: document pages and the page tree (js/appflowy-pages.js). Test ids AFP-xx are cited in
+/* AppFlowy parity, package B: document pages and the page tree (js/notes/pages.js). Test ids AFP-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-pages.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -320,7 +320,7 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
   });
 
   /* AFP-15 (rows 28, 35, 37 with builder A's editor): slash menu items Sub-page and Outline; page mentions are chips that keep
-     their token. Runs when js/appflowy-editor.js is loaded (AFE); otherwise the fallback editor is checked for the chips. */
+     their token. Runs when js/notes/editor.js is loaded (AFE); otherwise the fallback editor is checked for the chips. */
   await T("AFP-15", async ({ p, ev, ok, wait, go }) => {
     const [a, b] = await ev(() => { const a = AFP.create({ title: "Target" }); const b = AFP.create({ title: "Notes hub", body: "Intro line with [[page:" + a.id + "|Target]] inside" }); return [a.id, b.id]; });
     await go("page-" + b);

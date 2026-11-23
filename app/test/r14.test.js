@@ -11,7 +11,7 @@
 "use strict";
 const assert = require("node:assert");
 const R = require("../lib/roster.js");
-const I = require("../js/identity.js");
+const I = require("../js/spaces/identity.js");
 const H = require("../lib/hlc.js");
 
 const tests = []; let n = 0;
@@ -235,7 +235,7 @@ E("R14-08 a viewer (any member: it holds the space key) and a hostile server can
 E("R14-05 an editor replaying a member's old signed comment (the text before an edit, or one deleted) is refused everywhere; a commenter's deletion by sealed op the same", async srv => {
   const { makeSpace, join, settle, clone } = W0;
   const O = await makeSpace(srv); const A = await join(O, "Ann", "editor"); const C = await join(O, "Cy", "editor"); const K = await join(O, "Kim", "commenter");
-  // the app hands each handle this device's copy of a record (js/spaces-e2e.js app(): localRec), the harness does not
+  // the app hands each handle this device's copy of a record (js/spaces/spaces-e2e.js app(): localRec), the harness does not
   for (const D of [O, A, C, K]) D.e2e = W0.E2E.create({ spaceId: D.spaceId, memberId: D.memberId, node: D.crdt.node, identity: D.ident, api: D.api, meta: { get: (k, d) => (k in D.em ? D.em[k] : d), set: (k, v) => { D.em[k] = v; } }, role: () => D.role, Sync: W0.TS, Roster: W0.R, localRec: (coll, id) => D.Store.get(coll, id) });
   O.put("tasks", { id: "t1", title: "Pay the supplier" }); await settle([O, A, C, K]);
   O.edit("tasks", "t1", t => { t.comments = [{ id: "c-o1", by: O.memberId, text: "Approved, pay it today", at: Date.now() }]; });

@@ -1,5 +1,5 @@
 /* End-to-end encrypted shared spaces (docs/P2P-MULTIUSER-PLAN.md 2.4, step S8; CONTRACT.md "End-to-end encrypted spaces";
-   js/spaces-e2e.js with js/sync-delta.js encSync, js/sync.js envelope v4, lib/roster.js, js/identity.js; server/src/space-e2e.js)
+   js/spaces/spaces-e2e.js with js/sync/sync-delta.js encSync, js/sync/sync.js envelope v4, lib/roster.js, js/spaces/identity.js; server/src/space-e2e.js)
    against the real sync server with TRELLIS_SYNC_SPACES=1, with a hostile server simulated by changing its answers on the
    way to the device (as sync-delta-enc.test.js DE-01…11 does).
      E2E-01 members converge through sealed v4 batches and snapshots; the server holds no readable title in data.json,

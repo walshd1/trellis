@@ -1,5 +1,5 @@
 /* End-to-end encrypted shared spaces in the browser (docs/P2P-MULTIUSER-PLAN.md 2.4, step S8; CONTRACT.md "End-to-end
-   encrypted spaces"; js/spaces.js, js/spaces-ui.js, js/spaces-e2e.js; the real Trellis Sync server as a child process with
+   encrypted spaces"; js/spaces/spaces.js, js/spaces/spaces-ui.js, js/spaces/spaces-e2e.js; the real Trellis Sync server as a child process with
    TRELLIS_SYNC_SPACES=1 serving the app).
    SPE-01 two browsers: the owner creates an end-to-end encrypted space from the members screen (the checkbox) and makes a
           link invite (the link carries the roster's genesis and k_inv in its fragment); the other opens it, sees that the

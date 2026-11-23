@@ -1,4 +1,4 @@
-/* Wave 8 package A: AppFlowy-style block editor (js/appflowy-editor.js). Test ids AFE-xx are cited in
+/* Wave 8 package A: AppFlowy-style block editor (js/notes/editor.js). Test ids AFE-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-editor.smoke.js [id-regex] */
 "use strict";
 const { chromium } = require("playwright");

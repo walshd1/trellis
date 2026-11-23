@@ -1,4 +1,4 @@
-/* settingsMeta edit times in the app (refactor step 1.6; js/sync.js recordSettingsEdits, lib/sync-merge.js buildSnapshotFrom):
+/* settingsMeta edit times in the app (refactor step 1.6; js/sync/sync.js recordSettingsEdits, lib/sync-merge.js buildSnapshotFrom):
  * a settings save records the edit time of each synced key it changed (from the Store's op.keys) and the next sync snapshot
  * stamps the key with that time; a sync apply and a write without a save do not record one. Run: node app/test/settings-meta.smoke.js */
 const { chromium } = require("playwright");

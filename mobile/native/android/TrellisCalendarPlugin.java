@@ -1,7 +1,7 @@
 package __APP_ID__;
 
 /* Round 10 clean-room build (row 201): push tasks to an Android calendar through the calendar provider (not built or run in
- * CI here). JS: TrellisPlatform.cal (js/platform.js capCal). js/wave13-native.js decides what to write; this plugin writes
+ * CI here). JS: TrellisPlatform.cal (js/platform/platform.js capCal). js/platform/native-shell.js decides what to write; this plugin writes
  * only to the calendar id it is given and never changes or deletes an event that does not carry the task's marker
  * (Events.CUSTOM_APP_URI = "trellis:task/<id>", repeated at the end of the description). Calendar permission is asked only
  * when the person turns the switch on (requestAccess). scripts/setup-native.js copies this file into the Android project,

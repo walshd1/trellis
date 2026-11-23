@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("node:assert");
-global.Recur = require("../js/recur.js"); // a wrong path fails the suite (it used to skip the RRULE asserts)
-const I = require("../js/importers.js");
+global.Recur = require("../js/core/recur.js"); // a wrong path fails the suite (it used to skip the RRULE asserts)
+const I = require("../js/io/importers.js");
 const HAS_RECUR = typeof global.Recur !== "undefined";
 
 let passed = 0, failed = 0, skipped = 0;

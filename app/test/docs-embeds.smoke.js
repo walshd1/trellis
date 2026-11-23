@@ -1,4 +1,4 @@
-/* Embeds, link cards and diagrams (js/docs-embeds.js + the editor registries in js/appflowy-editor.js), ids DXE-xx, cited in
+/* Embeds, link cards and diagrams (js/notes/docs-embeds.js + the editor registries in js/notes/editor.js), ids DXE-xx, cited in
    docs/benchmarks/FULL-AFFINE.md (18, 19, 20) and FULL-ANYTYPE.md (49, 50). Real keyboard (slash menu) and mouse (drawing).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-embeds.smoke.js */
 "use strict";

@@ -1,17 +1,17 @@
-/* js/crdt.js: per-field clocks stamped on local writes (CRDT step 1; CONTRACT.md "Per-field clocks").
+/* js/sync/crdt.js: per-field clocks stamped on local writes (CRDT step 1; CONTRACT.md "Per-field clocks").
    Run: node app/test/crdt.test.js */
 "use strict";
 const assert = require("node:assert");
 const H = require("../lib/hlc.js");
 const SM = require("../lib/sync-merge.js");
-const C = require("../js/crdt.js");
+const C = require("../js/sync/crdt.js");
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log("  ok - " + name); };
 const T0 = Date.UTC(2026, 10, 18, 12, 0, 0);
 /** A fresh Store, device meta and stamper. */
 function device(opts = {}) {
-  delete require.cache[require.resolve("../js/store.js")]; const Store = require("../js/store.js");
+  delete require.cache[require.resolve("../js/core/store.js")]; const Store = require("../js/core/store.js");
   const S = { settings: {} }; Store.bind(() => S); Store.expose(S); Store.commitAtLoad("tasks"); Store.commitAtLoad("projects");
   const m = Object.assign({}, opts.meta || {}); const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => (m[k] = v) };
   let wall = opts.now || T0; const c = C.create({ store: Store, meta, now: () => wall }); c.install();

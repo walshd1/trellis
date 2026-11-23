@@ -6,7 +6,7 @@
 //   snapshot                 the read-only list snapshot for "Get tasks" (ids, titles, status, due), excluded from backups
 //   locked                   present while App Lock is on (the snapshot is removed then)
 //
-// JS: TrellisPlatform.appGroup (js/platform.js) → list / read / readFile / write / remove, and a "queueChanged" event when an
+// JS: TrellisPlatform.appGroup (js/platform/platform.js) → list / read / readFile / write / remove, and a "queueChanged" event when an
 // intent adds to the queue while the app runs (Darwin notification app.trellis.tasks.queue).
 import Capacitor
 import Foundation

@@ -36,7 +36,7 @@ function stripProtoKeys(v, depth = 0) {
 
 /* ---------- headers ---------- */
 const CDN_SCRIPT = ["https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", "https://unpkg.com"];
-/** Hosts of the embed players the app loads after a click, sandboxed (app/js/docs-embeds.js; same list as app/index.html). */
+/** Hosts of the embed players the app loads after a click, sandboxed (app/js/notes/docs-embeds.js; same list as app/index.html). */
 const EMBED_FRAMES = ["https://www.youtube-nocookie.com", "https://player.vimeo.com", "https://www.loom.com", "https://www.figma.com", "https://open.spotify.com", "https://codepen.io", "https://maps.google.com", "https://www.openstreetmap.org", "https://docs.google.com", "https://calendar.google.com", "https://www.desmos.com", "https://excalidraw.com", "https://app.diagrams.net", "https://w.soundcloud.com", "https://miro.com"];
 const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox";
 const HSTS = "max-age=31536000";
@@ -67,7 +67,7 @@ function webAppCsp(nonce) {
     "connect-src * data: blob:",
     "worker-src 'self' blob:",
     "child-src 'self' blob:",
-    `frame-src 'self' blob: data: ${EMBED_FRAMES.join(" ")}`, // docs wave: click-to-load embed players (app/js/docs-embeds.js)
+    `frame-src 'self' blob: data: ${EMBED_FRAMES.join(" ")}`, // docs wave: click-to-load embed players (app/js/notes/docs-embeds.js)
     "manifest-src 'self'",
     "object-src 'self' blob: data: https:",
     "base-uri 'self'",

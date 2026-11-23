@@ -1,11 +1,11 @@
-/* Wave 9 builder B unit tests (W9P-Uxx): page merge units and block-level merge (js/sync.js), the pages collection in the
-   storage backends (js/storage.js) and the built-in PDF writer (js/wave9-pages.js). Run: node test/wave9-pages.test.js */
+/* Wave 9 builder B unit tests (W9P-Uxx): page merge units and block-level merge (js/sync/sync.js), the pages collection in the
+   storage backends (js/core/storage.js) and the built-in PDF writer (js/wave9-pages.js). Run: node test/wave9-pages.test.js */
 "use strict";
 const assert = require("node:assert");
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); console.log("  ok - " + m); };
 const LS = {}; global.localStorage = { getItem: k => (k in LS ? LS[k] : null), setItem: (k, v) => { LS[k] = String(v); }, removeItem: k => { delete LS[k]; } };
-const TSY = require("../js/sync.js");
-const TS = require("../js/storage.js");
+const TSY = require("../js/sync/sync.js");
+const TS = require("../js/core/storage.js");
 const W9 = require("../js/wave9-pages.js");
 
 (async () => {

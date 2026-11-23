@@ -1,7 +1,7 @@
 /* Realistic large dataset for the performance benchmark (test/perf-app.js, scripts/perf.js). Deterministic (seeded PRNG):
  *   10,000 tasks across 50 projects (one project holds 2,000 tasks) with tags, contexts, repeats, checklists, notes,
  *   due / planned dates and one year of tracked time (task.tsd);
- *   5,000 slip-box notes (Zettelkasten pages, js/zettel.js) with ~15,000 [[ID Title]] links; 500 document pages.
+ *   5,000 slip-box notes (Zettelkasten pages, js/notes/zettel.js) with ~15,000 [[ID Title]] links; 500 document pages.
  * Works in Node (module.exports) and in the page (window.PerfData) so the benchmark can generate the data in the browser.
  * Run: node test/perf-data.js   prints the sizes. */
 "use strict";

@@ -1,4 +1,4 @@
-/* Red-team round-11 fixes in Node: the Taskwarrior importer (js/taskwarrior-a.js toPlan / parseDate) and urgency inherit
+/* Red-team round-11 fixes in Node: the Taskwarrior importer (js/taskwarrior/taskwarrior.js toPlan / parseDate) and urgency inherit
    (lib/urgency.js scoreAll). Every check failed before its fix. Ids R11U-xx.
    R11U-01..04 (R11-06) prototype-named keys in a Taskwarrior file: no exception, no function values, no rule without a
            frequency; a file that still can't be planned is an {error}.
@@ -9,7 +9,7 @@
    Run: node app/test/r11.test.js */
 "use strict";
 const assert = require("node:assert");
-const TWA = require("../js/taskwarrior-a.js");
+const TWA = require("../js/taskwarrior/taskwarrior.js");
 const U = require("../lib/urgency.js");
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log("  ok - " + name); };

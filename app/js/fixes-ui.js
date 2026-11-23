@@ -7,14 +7,14 @@
  *      no task counts on the card (Mindwtr).
  *   4. "Sidebar lists" setting: which smart lists sit in the open Smart lists group (the rest go to Extras).
  *   5. URL scheme (Things-style): trellis://update (needs the URL token), trellis://show, trellis://json, and Things
- *      parameters on trellis://add. Reaches the page through js/platform.js (apps / PWA) or ?link=… (web).
+ *      parameters on trellis://add. Reaches the page through js/platform/platform.js (apps / PWA) or ?link=… (web).
  *   6. Upcoming: dropping an undated task on a day plans it for that day (empty days are drop targets, ui-base.js).
  *   7. Task menu: Add task above / below (Todoist).
  *   8. Headings (project sections): Archive heading (Things: the heading and its completed to-dos go to the Logbook) and
  *      Convert to project (its to-dos move into a new project).
  *   9. Quick Move (Things Shift+Cmd+M): press M (Alt+Shift+M in the Things preset) with a highlighted or selected task,
  *      type a list or project name, Enter.
- * Loaded after js/ui-todo-tt.js (and js/fixes-data.js); plugs in through ACT / AFTER / SETTINGS_SECTIONS / STATUS_DROP and
+ * Loaded after js/tasks/todoist-ticktick-extras.js (and js/fixes-data.js); plugs in through ACT / AFTER / SETTINGS_SECTIONS / STATUS_DROP and
  * small wrappers. */
 "use strict";
 const FixesUI = (() => {
@@ -325,7 +325,7 @@ const FixesUI = (() => {
     scheduleRender(); return true;
   }
   const THINGS_ADD = ["when", "deadline", "tags", "checklist-items", "list", "list-id", "heading", "completed", "canceled", "titles", "reveal", "area", "area-id"];
-  /** Called by js/platform.js handleDeepLink (and ?link= on the web). Returns true when it handled the action. */
+  /** Called by js/platform/platform.js handleDeepLink (and ?link= on the web). Returns true when it handled the action. */
   window.trellisUrlAction = (action, params) => {
     const a = params || {};
     try {
@@ -342,7 +342,7 @@ const FixesUI = (() => {
     const params = {}; new URLSearchParams(m[2] || "").forEach((v, k) => { params[k] = v; });
     return { action: (m[1] || "add").toLowerCase(), params };
   }
-  /** Web page (no js/platform.js): index.html?link=trellis%3A%2F%2Fupdate%3F… runs the link once the data is loaded. */
+  /** Web page (no js/platform/platform.js): index.html?link=trellis%3A%2F%2Fupdate%3F… runs the link once the data is loaded. */
   window.trellisOpenLink = raw => {
     const d = parseLink(raw); if (!d) return false;
     if (window.trellisUrlAction(d.action, d.params)) return true;

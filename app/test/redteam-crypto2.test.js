@@ -17,7 +17,7 @@
    The browser side (SyncEnc, js/wave10-data.js blob upload / download) is covered by test/redteam-crypto2.smoke.js. */
 const assert = require("node:assert");
 const crypto = require("node:crypto");
-const S = require("../js/sync.js");
+const S = require("../js/sync/sync.js");
 
 let passed = 0, failed = 0; const queue = [];
 const test = (name, fn) => queue.push([name, fn]);
@@ -89,7 +89,7 @@ test("RC2-U03 CRY-R2-01: replay state survives turning encryption off and on (sa
   await S.runServerSync({ client: srv.client, local: snap("A", { t: { id: "t", title: "old", updatedAt: 1 } }), now: Date.now(), codec: ring });
   const old = srv.get();
   await S.runServerSync({ client: srv.client, local: snap("A", { t: { id: "t", title: "new", updatedAt: 2 } }), now: Date.now() + 1, codec: ring });
-  // what SyncEnc.disable() / enable() do to the keyring now (js/sync.js): keep salt + replay state, drop keys
+  // what SyncEnc.disable() / enable() do to the keyring now (js/sync/sync.js): keep salt + replay state, drop keys
   const salt = ring.salt; const st = ring.state();
   ring.configure({ on: false, salt: ring.savedSalt, adopted: false, prevSalt: null, migrate: false }); ring.forget();
   assert.strictEqual(ring.savedSalt, salt); assert.deepStrictEqual(ring.state().seen, st.seen); assert.strictEqual(ring.state().ctr, st.ctr);

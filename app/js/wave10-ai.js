@@ -5,7 +5,7 @@
  *   1. AI chat (FULL-APPFLOWY 169): every answer has Add to page, Copy, Make tasks and (the last one) Regenerate. Chats are
  *      saved on this device (localStorage "w10a-chats-v1": questions and answers only, never keys or settings) and listed
  *      beside the chat: open to continue, rename, delete. Per device on purpose: chats can quote private notes and are
- *      not worth a sync conflict. js/appflowy-ai.js exposes its chat state as AFA.chat for this.
+ *      not worth a sync conflict. js/ai/ai-writer.js exposes its chat state as AFA.chat for this.
  *   2. Voice capture (FULL-MINDWTR 29): Settings → AI → Voice capture sets the speech-to-text model and the audio
  *      language; Ramble now also works with Gemini (audio sent as inline data to generateContent; recordings in formats
  *      Gemini doesn't list are converted to 16 kHz WAV on the device); "Keep the recording" attaches the audio to every
@@ -20,7 +20,7 @@
  *      desktop CSP) or the page uses scripts that need shaping (Arabic, Hebrew, Indic, Thai, CJK), the print dialog opens.
  *   5. PDF by web address (FULL-APPFLOWY 20) embeds where the page's Content Security Policy allows frames from other
  *      sites (PWA, browser, self-hosted, mobile); claude.ai and the desktop app keep the link. Link preview cards
- *      (FULL-APPFLOWY 21) in the desktop and mobile apps fetch the page through the platform HTTP layer (js/platform.js)
+ *      (FULL-APPFLOWY 21) in the desktop and mobile apps fetch the page through the platform HTTP layer (js/platform/platform.js)
  *      when there is no sync server; private and loopback addresses are refused. */
 "use strict";
 const W10A = (() => {
@@ -192,7 +192,7 @@ const W10A = (() => {
   /** Speech to text through the configured provider: OpenAI-compatible /audio/transcriptions or Gemini generateContent. */
   async function transcribe(blob, name) {
     T.lastRec = { blob, name: name || "audio.webm", type: blob.type || "audio/webm" };
-    if (W13C.localStt()) return W13C.stt(blob); // offline, on this device (js/w13-stt-local.js)
+    if (W13C.localStt()) return W13C.stt(blob); // offline, on this device (js/ai/stt-local.js)
     const A = W.AFA; const c = A.cfg(); const st = A.status();
     if (!st.stt) throw verr("unavailable", IT("noStt", "Speech to text needs an OpenAI-compatible or Gemini provider (Settings → AI)."));
     const key = await A.keyStore.get(); const lang = STT_LANGS.includes(c.sttLang) ? c.sttLang : "";
@@ -256,9 +256,9 @@ const W10A = (() => {
   const GAL_CATS = [["work", "Work"], ["personal", "Personal"], ["home", "Home"], ["travel", "Travel"], ["study", "Study"], ["health", "Health"], ["events", "Events"], ["money", "Money"], ["writing", "Writing and content"], ["gtd", "GTD reviews"], ["zettel", "Zettelkasten"]];
   const catLabel = k => { const c = GAL_CATS.find(x => x[0] === k); return c ? IT("cat." + k, c[1]) : k; };
   const BASE_CAT = { "gallery-weekly": "gtd", "gallery-trip": "travel", "gallery-move": "home", "gallery-launch": "work", "gallery-reading": "study" };
-  /* The 40 templates themselves: js/w10a-gallery.js, loaded on first use (wave 13 C moved the data out of start-up). */
+  /* The 40 templates themselves: js/tasks/template-gallery-data.js, loaded on first use (wave 13 C moved the data out of start-up). */
   let GAL = null, galP = null;
-  const galLoad = () => galP || (galP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/w10a-gallery.js"; s.onload = () => (GAL ? res(GAL) : rej(new Error("gallery"))); s.onerror = () => { galP = null; rej(new Error("gallery")); }; document.head.appendChild(s); }).then(g => { scheduleRender(); return g; }));
+  const galLoad = () => galP || (galP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/tasks/template-gallery-data.js"; s.onload = () => (GAL ? res(GAL) : rej(new Error("gallery"))); s.onerror = () => { galP = null; rej(new Error("gallery")); }; document.head.appendChild(s); }).then(g => { scheduleRender(); return g; }));
   const D0 = "2000-01-03";
   const addD = (s, n) => (typeof Template !== "undefined" ? Template.pure.addD(s, n) : s);
   const dayOf = d => (typeof Template !== "undefined" && d ? Template.pure.diff(D0, d) : 0);

@@ -1,5 +1,5 @@
 const assert = require("node:assert");
-const E = require("../js/engine.js");
+const E = require("../js/core/engine.js");
 let n = 0; const t = (name, fn) => { fn(); n++; };
 const now = new Date(2026, 10, 15, 10, 0); // Sun 15 Nov 2026 10:00
 const c = E.ctxOf(now, { priorities: true });

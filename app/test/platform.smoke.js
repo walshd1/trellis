@@ -11,7 +11,7 @@ const { spawnSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, "..", "..");
 const DIST = path.join(ROOT, "dist", "web-pwa");
-const P = require("../js/platform.js");
+const P = require("../js/platform/platform.js");
 let checks = 0; const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks++; };
 
@@ -143,7 +143,7 @@ async function main() {
     await page.waitForTimeout(900);
     await page.reload(); await waitReady(page); await page.waitForTimeout(300);
     ok(await page.evaluate(() => Object.values(S.tasks).some(t => t.title === "Persist me")), "task persists across reload");
-    ok(fs.existsSync(path.join(ROOT, "app", "js", "storage.js")), "app/js/storage.js exists");
+    ok(fs.existsSync(path.join(ROOT, "app", "js", "core", "storage.js")), "app/js/core/storage.js exists");
     {
       const idb = await page.evaluate(async () => (indexedDB.databases ? (await indexedDB.databases()).map(d => d.name) : []));
       ok(idb.length > 0, "IndexedDB database created by storage.js: " + JSON.stringify(idb));

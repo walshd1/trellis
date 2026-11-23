@@ -1,4 +1,4 @@
-/* Office exports in the app (js/office-export.js on lib/docmodel.js, lib/odf.js, lib/ooxml.js; CONTRACT.md "Office exports"),
+/* Office exports in the app (js/notes/office-export.js on lib/docmodel.js, lib/odf.js, lib/ooxml.js; CONTRACT.md "Office exports"),
    ids XO-xx. Every file the UI makes is checked in Node with test/odf-check.js (ODF essentials, strict XML).
    Run: node test/office-export.smoke.js   (ONLY=XO-03 runs one) */
 "use strict";

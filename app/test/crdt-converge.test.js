@@ -1,6 +1,6 @@
 /* Convergence property test for per-field clocks (CRDT step 1; CONTRACT.md "Per-field clocks").
    A seeded random mix of field edits, creates, soft deletes, restores, purges and syncs across 3 simulated devices and the
-   sync server. Each device is the real code: its own js/store.js (records committed at load), js/crdt.js stamper and op
+   sync server. Each device is the real code: its own js/core/store.js (records committed at load), js/sync/crdt.js stamper and op
    log, lib/sync-merge.js buildSnapshotFrom / mergeSnapshots / planApply, Store.applyRemote; the server merges with
    server/src/merge.js (the vendored lib). Old-format devices run the frozen pre-CRDT merge (fixtures/sync-merge-pre-crdt.js)
    and write no clocks. Device wall clocks are skewed by up to ±2 minutes. After the random phase every device syncs until
@@ -25,7 +25,7 @@ const CF = SM.CF;
 /** Fields merged per item or block (CRDT step 2): the oracle follows each item. */
 const FAM = (coll, f) => !!CF.kindOf(coll, f) && CF.kindOf(coll, f) !== "log";
 const OLD = require("./fixtures/sync-merge-pre-crdt.js");
-const C = require("../js/crdt.js");
+const C = require("../js/sync/crdt.js");
 const H = require("../lib/hlc.js");
 let SRV = null;
 if (fs.existsSync(path.join(__dirname, "..", "..", "server", "vendor", "sync-merge.js"))) SRV = require("../../server/src/merge.js");
@@ -51,13 +51,13 @@ function World(seed, kinds, wopts = {}) {
   const int = (a, b) => a + Math.floor(R() * (b - a + 1)); const pick = a => a[Math.floor(R() * a.length)];
   W.R = R; W.int = int; W.pick = pick;
   kinds.forEach((kind, i) => {
-    delete require.cache[require.resolve("../js/store.js")]; const Store = require("../js/store.js");
+    delete require.cache[require.resolve("../js/core/store.js")]; const Store = require("../js/core/store.js");
     const S = { settings: {} }; Store.bind(() => S); Store.expose(S); COLLS.forEach(c => Store.commitAtLoad(c));
     // the HLC node id comes from the seed too (lib/hlc.js deviceNode keeps meta "hlcNode"), so a failing seed replays exactly
     const m = { deviceId: "dev" + i, hlcNode: H.newNode(rng(seed * 8 + i + 1)) }; const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => (m[k] = v) };
     const D = { name: "dev" + i, old: kind === "old", skew: int(-120000, 120000), Store, S, m, meta, lib: kind === "old" ? OLD : SM };
     D.now = () => W.T + D.skew;
-    // the storage backend's tombstones (js/storage.js recordTombstone: every delete, local or remote)
+    // the storage backend's tombstones (js/core/storage.js recordTombstone: every delete, local or remote)
     Store.on("change", cs => cs.ops.forEach(op => { if (op.kind === "delete" && op.coll !== "settings") { const tb = Object.assign({}, m.tombstones || {}); tb[op.id] = Math.max(tb[op.id] || 0, (op.rec && op.rec.deletedAt) || D.now()); m.tombstones = tb; } }), Store.PRIO.PERSIST);
     if (!D.old) { const ops = new Map(); D.crdt = C.create({ store: Store, meta, now: D.now, maxEntries: wopts.maxEntries, backend: () => ({ putOps: es => es.forEach(e => ops.set(e.id, e)), delOps: ids => ids.forEach(id => ops.delete(id)), readOps: async () => [...ops.values()] }) }); D.crdt.install(); D.ops = ops; }
     D.run = fn => { Date.now = D.now; try { return fn(); } finally { Date.now = realNow; } };
@@ -352,7 +352,7 @@ ok("CC-11 (CC-05 seed 9432) a delete-window decision against time makes the winn
 });
 /* ---------- delta sync (CONTRACT.md "Delta sync"): the same random worlds through the real server code ----------
    The sync server's service (server/src/service.js: the delta log, POST /v1/delta, the snapshot PUT / GET, the encrypted
-   relay) runs in this process on a temporary directory, with the world's clock. Devices sync by delta (js/sync-delta.js:
+   relay) runs in this process on a temporary directory, with the world's clock. Devices sync by delta (js/sync/sync-delta.js:
    op log, push, apply, fallbacks, digests), by the snapshot exchange (old-format devices, and new devices now and then), or
    encrypted (sealed batches; older encrypted clients through runServerSync). The transport now and then delivers a request
    twice (idempotence), loses an answer the server applied (the device resends), and edits arrive while a sync is in flight;
@@ -360,8 +360,8 @@ ok("CC-11 (CC-05 seed 9432) a delete-window decision against time makes the winn
    server restarts (caches lost) and loses its log (a new epoch), and devices go stale. After the random phase everyone
    syncs until nothing changes; every device (and the plain server) holds the same records, and the oracle above holds:
    no lost edit, items and blocks kept iff no removal saw their newest version. */
-const DSN = require("../js/sync-delta.js");
-const TSY = require("../js/sync.js");
+const DSN = require("../js/sync/sync-delta.js");
+const TSY = require("../js/sync/sync.js");
 const SRVDIR = path.join(__dirname, "..", "..", "server");
 const HAS_SRV = !!SRV && fs.existsSync(path.join(SRVDIR, "src", "delta.js")) && fs.existsSync(path.join(SRVDIR, "vendor", "sync-delta.js"));
 const DSEEDS = +(process.argv[4] || Math.max(4, Math.round(SEEDS / 4)));
@@ -465,9 +465,9 @@ async function runDelta(seed, kinds, opts) {
 }
 /* CC-17 (shared spaces, step S3; CONTRACT.md "Shared spaces"): two users with two devices each. Every device has its personal
    library (its user's own server namespace) and one shared space (a namespace of its own) as the workspace SPWS: records
-   of the space carry workspaceId SPWS, are stamped under the device's space node and logged with `ws` (js/crdt.js
-   spaceOf), and sync through a second delta engine (js/sync-delta.js create({ws})); the personal engine sees only the
-   other records (keep). The device rules of js/spaces.js are the harness's: a space apply gives every record the space's
+   of the space carry workspaceId SPWS, are stamped under the device's space node and logged with `ws` (js/sync/crdt.js
+   spaceOf), and sync through a second delta engine (js/sync/sync-delta.js create({ws})); the personal engine sees only the
+   other records (keep). The device rules of js/spaces/spaces.js are the harness's: a space apply gives every record the space's
    workspace and leaves a record of another workspace with the same id alone; a personal apply with the space's workspaceId
    drops it. Hostile servers try both directions: the personal server's copy gains a record claiming SPWS, the space's copy a
    record claiming the personal workspace. Oracle after quiescence: both users' devices hold the same space records as the
@@ -492,7 +492,7 @@ function spacesWorld(seed) {
     D.user = i < 2 ? 0 : 1; D.meta.all = () => Object.assign({}, D.m);
     D.crdt.setSpaceOf((c, rec, prev) => ((rec && rec.workspaceId) === SPWS || (prev && prev.includes('"workspaceId":"' + SPWS + '"')) ? SPWS : null));
     let applying = false;
-    // js/spaces.js interceptor: applies keep each side's records on their side
+    // js/spaces/spaces.js interceptor: applies keep each side's records on their side
     D.Store.intercept((op, os) => {
       if (op.kind !== "put" || !COLLS.includes(op.coll) || !op.rec || !os.includes("remote")) return;
       const cur = D.Store.get(op.coll, op.rec.id);
@@ -539,7 +539,7 @@ function spacesWorld(seed) {
         return { delta: put.delta || null };
       },
       settings: () => ({}), skip: () => SM.SYNC_KEYS.slice(), enabled: () => D.crdt.enabled() });
-    // a purge of a space record is a tombstone of the space, not of the personal library (js/spaces.js does the same)
+    // a purge of a space record is a tombstone of the space, not of the personal library (js/spaces/spaces.js does the same)
     D.Store.on("change", cs => cs.ops.forEach(op => { if (op.kind === "delete" && (applying || (op.prev && op.prev.includes('"workspaceId":"' + SPWS + '"')))) { const tb = Object.assign({}, wsm.get("tombstones", {}) || {}); tb[op.id] = Math.max(tb[op.id] || 0, (op.rec && op.rec.deletedAt) || D.now()); wsm.set("tombstones", tb); if (D.m.tombstones && D.m.tombstones[op.id]) { const pt = Object.assign({}, D.m.tombstones); delete pt[op.id]; D.m.tombstones = pt; } } }), D.Store.PRIO.PERSIST);
   });
   W.spEdit = D => D.run(() => {
@@ -603,12 +603,12 @@ async function runSpaces(seed) {
   } finally { W.close(); }
 }
 /* ---------- CC-16 (step P3; CONTRACT.md "Op log", "Peer sync"): channels side by side ----------
-   Five devices: dev0 syncs by delta with the real server AND directly with its peers (js/peer-sync.js), dev1 directly and
+   Five devices: dev0 syncs by delta with the real server AND directly with its peers (js/spaces/peer-sync.js), dev1 directly and
    through the sync folder, dev2 by delta only, dev3 through the folder only, dev4 directly only. Op logs hold 10 entries
    and the server's log 8 (truncations on both sides: the server engine falls back to the snapshot exchange, the direct
    channel republishes every record). dev0 has two op-log cursors (the server engine's acknowledgement and the direct
    channel's sealed position): after every sync of dev0 the op log still holds every entry past the slower one (unless the
-   log's own bound dropped it). Records cross channels on the devices in two (bridging: js/sync.js syncChannelsFeed). */
+   log's own bound dropped it). Records cross channels on the devices in two (bridging: js/sync/sync.js syncChannelsFeed). */
 async function runChannels(seed) {
   const PW = require("./fixtures/p2p-world.js");
   const MAXE = 10;
@@ -617,8 +617,8 @@ async function runChannels(seed) {
     deltaDevices(W, srv, { dup: 0.1, loss: 0.05, inflight: 0.05 });
     const [d0, d1, d2, d3, d4] = W.devices; const group = [d0, d1, d4];
     await PW.setup(W, group, { onApplied: (D, keys) => { if (D === d0) DSN.markFull(D.meta, "srv", keys); } });
-    d0.crdt.oplog.hold("srv:srv", () => DSN.ackOf(d0.meta, "srv", d0.crdt.node, false)); // as js/sync.js syncInstallCursors
-    d0.engine = DSN.create(Object.assign({}, d0.engineEnv, { holdAck: () => true })); // as js/sync.js _deltaSyncRun with a channel on
+    d0.crdt.oplog.hold("srv:srv", () => DSN.ackOf(d0.meta, "srv", d0.crdt.node, false)); // as js/sync/sync.js syncInstallCursors
+    d0.engine = DSN.create(Object.assign({}, d0.engineEnv, { holdAck: () => true })); // as js/sync/sync.js _deltaSyncRun with a channel on
     let held = 0;
     const checkHeld = async () => { // P3: nothing past the slower cursor was compacted away
       const ack = DSN.ackOf(d0.meta, "srv", d0.crdt.node, false), cur = d0.ps.cursor(); if (ack == null) return;

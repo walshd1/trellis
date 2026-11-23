@@ -1,4 +1,4 @@
-/* Vendored from the Trellis app (js/parse.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
+/* Vendored from the Trellis app (js/core/parse.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 /* Trellis — quick-add parser (QuickAdd) and filter query compiler (Filter).
  *
  * Clean-room implementation written from the public user documentation of
@@ -299,7 +299,7 @@ const { QuickAdd, Filter } = (() => {
   compile(DATE_PATS, DATE_PREFIX);
   compile(TIME_PATS, TIME_PREFIX);
 
-  /* ================= localized date words (UI languages, js/i18n-extra.js) =================
+  /* ================= localized date words (UI languages, js/i18n/languages.js) =================
    * English always works. When opts.lang (or opts.locale / settings.lang) is one of these, that language's
    * words are read as well: today, tomorrow, the day after tomorrow, tonight (20:00), next week (next weekStart day),
    * next month (the 1st), this weekend (coming Saturday), end of month, weekday names (next such day strictly after
@@ -2024,7 +2024,7 @@ const { QuickAdd, Filter } = (() => {
     }
     if (attr === "priority") {
       // one table with import / export / urgency / contexts (lib/tw-prio.js): H = High and above, M = Medium, L = Low
-      const bd = (globalThis.TwPrio || (() => { try { return require("../lib/tw-prio.js"); } catch (e) { return require("./tw-prio.js"); } })()).band(lv);
+      const bd = (globalThis.TwPrio || (() => { try { return require("../../lib/tw-prio.js"); } catch (e) { return require("./tw-prio.js"); } })()).band(lv);
       if (!bd || !["lt", "gt", "le", "is", "not"].includes(mod)) { errors.push(`Couldn't read the priority '${val}'. Use H, M, L or 0–5.`); return () => false; }
       const inBand = p => p >= bd[0] && p <= bd[1];
       return t => { const p = t.priority || 0; return mod === "is" ? inBand(p) : mod === "not" ? !inBand(p) : mod === "lt" ? p < bd[0] : mod === "gt" ? p > bd[1] : p <= bd[1]; };
@@ -2058,7 +2058,7 @@ const { QuickAdd, Filter } = (() => {
     raw = String(raw || "").trim(); let m;
     if ((m = /^\+([A-Z]{2,})$/.exec(raw)) && TW_VT.includes(m[1])) return virtualTag(m[1], F);
     const w = TW_WORDS[raw.toLowerCase()]; if (w) return virtualTag(w, F);
-    // short working-set numbers (#12, 12-15, #3,#7) when the app numbers the open list (js/taskwarrior-a.js)
+    // short working-set numbers (#12, 12-15, #3,#7) when the app numbers the open list (js/taskwarrior/taskwarrior.js)
     if (/^(?:#\d+(?:-\d+)?|\d+-\d+)(?:,#?\d+(?:-\d+)?)*$/.test(raw) && tctx(F).shortIds) {
       const sids = tctx(F).shortIds, ids = new Set();
       raw.replace(/#/g, "").split(",").forEach(part => { const [a, b] = part.split("-").map(Number); for (let i = Math.min(a, b || a); i <= Math.max(a, b || a) && i - Math.min(a, b || a) <= 500; i++) if (sids[i]) ids.add(sids[i]); });
@@ -2309,7 +2309,7 @@ const { QuickAdd, Filter } = (() => {
         if (run.length) segs.push(run.join(" "));
         if (segs.length > 1) { const fs = segs.map(x => atom(x)); return t => fs.every(f => f(t)); }
       }
-      if (/^#twbq\d+z$/.test(a)) { const ph = a.slice(1); return t => (t.tags || []).includes(ph); } // js/tw-urgency.js term placeholders, in every quick-add mode
+      if (/^#twbq\d+z$/.test(a)) { const ph = a.slice(1); return t => (t.tags || []).includes(ph); } // js/taskwarrior/urgency.js term placeholders, in every quick-add mode
       const tw = twAtom(raw.trim(), F, errors); if (tw) return tw;
       const tdx = todoistAtom(a, F, errors); if (tdx) return tdx;
       // Date words look at the deadline (due) and the planned day (Todoist "date", Things When, SP planned): a planned
@@ -2384,7 +2384,7 @@ const { QuickAdd, Filter } = (() => {
     return out + q.slice(i);
   }
   /* round 2: limit:N / limit:page caps a list after sorting (Taskwarrior's limit:); the term is taken out of the filter
-     and the list views read it with Filter.limitOf (js/tw-r2.js). */
+     and the list views read it with Filter.limitOf (js/taskwarrior/virtual-tags-and-timers.js). */
   const LIMIT_RE = /(^|\s)limit:(\d{1,5}|page)(?=\s|$)/i;
   // round 3 (bug 12): limit:0, limit:-1 and limit:abc are errors with a message (they used to show nothing, or search the text)
   const LIMIT_BAD_RE = /(^|\s)limit:(\S*)(?=\s|$)/i;

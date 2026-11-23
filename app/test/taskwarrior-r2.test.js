@@ -2,9 +2,9 @@
    Run: node app/test/taskwarrior-r2.test.js. Test ids TW2-xx (the browser parts: test/taskwarrior-r2.smoke.js TW2S-xx). */
 "use strict";
 const assert = require("node:assert");
-global.Recur = require("../js/recur.js");
-const { QuickAdd, Filter } = require("../js/parse.js");
-const TWA = require("../js/taskwarrior-a.js");
+global.Recur = require("../js/core/recur.js");
+const { QuickAdd, Filter } = require("../js/core/parse.js");
+const TWA = require("../js/taskwarrior/taskwarrior.js");
 const TwbLib = require("../lib/twb.js");
 const TwPrio = require("../lib/tw-prio.js");
 

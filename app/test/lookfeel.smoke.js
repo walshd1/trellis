@@ -1,4 +1,4 @@
-/* Look-and-feel modes (js/lookfeel.js) smoke tests, ids LF-xx.
+/* Look-and-feel modes (js/settings/look-and-feel.js) smoke tests, ids LF-xx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/lookfeel.smoke.js   (ONLY=LF-02 runs one; LF_SHOTS=<dir> saves screenshots) */
 "use strict";
 const { chromium } = require("playwright");

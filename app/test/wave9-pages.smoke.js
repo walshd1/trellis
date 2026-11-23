@@ -81,7 +81,7 @@ const FAKE = () => {
     ok(viaSync.got && viaSync.legacy === 0, "a legacy page that arrives by sync from an older app is migrated too");
   }, { init: () => { try { if (!localStorage.getItem("trellis-tasks-v1")) { localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: { lgB: { id: "lgB", title: "B", body: "newer collection copy", updatedAt: 1700000009000, createdAt: 1 } }, settings: { schema: 2, defaultsRev: 1, quickAddModeMigrated: true, pages: { lgA: { id: "lgA", title: "Legacy A", body: "a", parentId: null, updatedAt: 1700000000000, createdAt: 1 }, lgB: { id: "lgB", title: "B", body: "older legacy copy", updatedAt: 1600000000000, createdAt: 1 }, lgP: { id: "lgP", title: "Purged", body: "", updatedAt: 1600000000000, createdAt: 1 } } } })); localStorage.setItem("trellis-device-v1", JSON.stringify({ tombstones: { lgP: Date.now() - 1000 } })); } } catch (e) {} } });
 
-  /* W9P-03: workspace rules: S.pages lists the open workspace (js/store.js view); storage and sync still see every page. */
+  /* W9P-03: workspace rules: S.pages lists the open workspace (js/core/store.js view); storage and sync still see every page. */
   await T("W9P-03", async ({ ev, ok, wait }) => {
     const ids = await ev(async () => {
       const home = AFP.create({ title: "Home doc" }).id; const ws = OrgWs.add("Work").id; OrgWs.switchTo(ws); await new Promise(r => setTimeout(r, 200));

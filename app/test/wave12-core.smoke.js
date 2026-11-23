@@ -1,4 +1,4 @@
-/* Wave 12 builder A smoke tests (js/wave12-core.js, js/storage.js overflow, js/wave9-pages.js token banner, preloads,
+/* Wave 12 builder A smoke tests (js/sync/live-upload-switch.js, js/core/storage.js overflow, js/wave9-pages.js token banner, preloads,
    DOMPurify upgrade), ids W12C-xx cited in docs/benchmarks/FULL-*.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/wave12-core.smoke.js   (ONLY=W12C-01,W12C-03 for a subset) */
 "use strict";
@@ -146,7 +146,7 @@ const SEEN = () => { window.__seen = []; const o = window.toast; window.toast = 
   /* W12C-05: cold start — the scripts are fetched through the preload links (in parallel), not one by one. */
   const TYPES = { ".js": "application/javascript", ".html": "text/html", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
   await T("W12C-05", async ({ ev, ok }) => {
-    const r = await ev(() => { const es = performance.getEntriesByType("resource").filter(e => /\/js\/[\w-]+\.js$/.test(e.name)); return { n: es.length, link: es.filter(e => e.initiatorType === "link").length, csp: !!document.querySelector('meta[http-equiv="Content-Security-Policy"]') }; });
+    const r = await ev(() => { const es = performance.getEntriesByType("resource").filter(e => /\/js\/[\w/-]+\.js$/.test(e.name)); return { n: es.length, link: es.filter(e => e.initiatorType === "link").length, csp: !!document.querySelector('meta[http-equiv="Content-Security-Policy"]') }; });
     ok(r.csp && r.n > 60 && r.link >= r.n - 2, "with the meta CSP in place, the app scripts load through <link rel=preload> (" + r.link + " of " + r.n + ")");
   }, { url: "http://w12c.test/index.html", route: p => p.route(/^https?:\/\//, r => { const u = new URL(r.request().url()); if (u.host !== "w12c.test") return r.abort(); const f = path.join(ROOT, decodeURIComponent(u.pathname)); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return r.fulfill({ status: 404, body: "" }); return r.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || "application/octet-stream", body: fs.readFileSync(f) }); }) });
 

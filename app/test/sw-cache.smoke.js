@@ -153,7 +153,7 @@ async function main() {
       copyDir(OLDB, WEB); // the server still has the pre-fix build
       const C = await device(open);
       ok(await C.evaluate(() => caches.keys().then(k => k.includes("trellis-2.0.0-prefix0000"))), "device C runs the pre-fix service worker");
-      // the snapshot exchange (GET /v1/data, what the old worker cached): delta sync (js/sync-delta.js) posts /v1/delta, which
+      // the snapshot exchange (GET /v1/data, what the old worker cached): delta sync (js/sync/sync-delta.js) posts /v1/delta, which
       // no worker caches, so device meta deltaSnap makes each of these syncs a snapshot exchange
       const snap = () => C.evaluate(() => TrellisStorage.meta.set("deltaSnap", true));
       await C.add("C1"); await snap(); ok(await C.sync() === "ok", "C syncs (the old worker caches GET /v1/data)");
@@ -193,7 +193,7 @@ async function main() {
       ok(await C.evaluate(c => caches.keys().then(k => k.includes(c) && !k.includes("trellis-2.0.0-prefix0000")), newCache), "after one reload the new worker is active and the old cache is deleted");
       if (!OLD) {
         const rt = await C.evaluate(rc => caches.open(rc).then(c => c.keys()).then(ks => ks.map(r => new URL(r.url).pathname)), runtimeCache);
-        ok(rt.includes("/js/tw-reports-ui.js") && !rt.some(x => /^\/locales\//.test(x)), "unchanged lazily loaded files move over from the old precache (other languages do not): " + rt.length + " files");
+        ok(rt.includes("/js/taskwarrior/reports-ui.js") && !rt.some(x => /^\/locales\//.test(x)), "unchanged lazily loaded files move over from the old precache (other languages do not): " + rt.length + " files");
       }
       ok((await C.apiCached()).length === 0, "the poisoned /v1/data entry is gone");
       ok(await restSeen(), "GET /v1/data answers the server's current snapshot");
@@ -209,18 +209,18 @@ async function main() {
       copyDir(NEW, WEB);
       const D = await device(open, { ctx: { locale: "de-DE" } }); const ctx = D.context();
       const pre = await D.evaluate(c => caches.open(c).then(x => x.keys()).then(ks => ks.map(r => new URL(r.url).pathname)), newCache);
-      ok(pre.includes("/js/core.js") && pre.includes("/index.html") && pre.includes("/vendor/Sortable.min.js"), `the precache holds the app shell (${pre.length} entries)`);
+      ok(pre.includes("/js/core/core.js") && pre.includes("/index.html") && pre.includes("/vendor/Sortable.min.js"), `the precache holds the app shell (${pre.length} entries)`);
       ok(!pre.some(x => /^\/locales\/|\/js\/(live|live-edit|tw-reports-ui|objects-graph)\.js$/.test(x)), "no lazily loaded module or language is precached: " + pre.filter(x => /^\/locales\//.test(x)).join(" "));
       const swLangs = await D.evaluate(rc => caches.open(rc).then(c => c.match("/locales/de.json")).then(r => r && r.headers.get("x-trellis-hash")), runtimeCache);
       ok(swLangs === lazyHash["locales/de.json"], "install warmed the browser's language (de) in the runtime cache, tagged with this build's hash: " + swLangs);
-      const lazyText = await D.evaluate(() => fetch("js/tw-reports-ui.js").then(r => r.ok ? r.text() : "HTTP " + r.status));
+      const lazyText = await D.evaluate(() => fetch("js/taskwarrior/reports-ui.js").then(r => r.ok ? r.text() : "HTTP " + r.status));
       ok(lazyText.length > 1000, "a lazily loaded module is fetched once online");
-      const tag = await D.evaluate(rc => caches.open(rc).then(c => c.match("/js/tw-reports-ui.js")).then(r => r && r.headers.get("x-trellis-hash")), runtimeCache);
-      ok(tag === lazyHash["js/tw-reports-ui.js"], "it is now in the runtime cache with this build's hash");
+      const tag = await D.evaluate(rc => caches.open(rc).then(c => c.match("/js/taskwarrior/reports-ui.js")).then(r => r && r.headers.get("x-trellis-hash")), runtimeCache);
+      ok(tag === lazyHash["js/taskwarrior/reports-ui.js"], "it is now in the runtime cache with this build's hash");
       await ctx.setOffline(true);
       try {
-        ok(await D.evaluate(() => fetch("js/tw-reports-ui.js").then(r => r.text(), e => "ERR " + e.message)) === lazyText, "offline: the module fetched once is served from the cache");
-        ok(await D.evaluate(() => fetch("js/objects-graph.js").then(r => "HTTP " + r.status, () => "failed")) !== "HTTP 200", "offline: a module never fetched is not there (it was not precached)");
+        ok(await D.evaluate(() => fetch("js/taskwarrior/reports-ui.js").then(r => r.text(), e => "ERR " + e.message)) === lazyText, "offline: the module fetched once is served from the cache");
+        ok(await D.evaluate(() => fetch("js/objects/objects-graph.js").then(r => "HTTP " + r.status, () => "failed")) !== "HTTP 200", "offline: a module never fetched is not there (it was not precached)");
         D.errs.length = 0;
         await D.reload({ waitUntil: "domcontentloaded" }); await ready(D);
         ok(await D.evaluate(() => !!navigator.serviceWorker.controller && navigator.onLine === false), "offline reload: the app starts from the precache");

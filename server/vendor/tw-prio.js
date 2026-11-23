@@ -1,8 +1,8 @@
 /* Vendored from the Trellis app (lib/tw-prio.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 // @ts-check
 /* One Taskwarrior priority table (round-2 audit bug 2; prefix tw2). Every module that reads or writes Taskwarrior's
- * H / M / L uses this: the importer and exporter (js/taskwarrior-a.js), the filter term priority:H (js/parse.js), urgency
- * (js/tw-urgency.js) and context write defaults (lib/twb.js). Documented in app/CONTRACT.md "Taskwarrior priority".
+ * H / M / L uses this: the importer and exporter (js/taskwarrior/taskwarrior.js), the filter term priority:H (js/core/parse.js), urgency
+ * (js/taskwarrior/urgency.js) and context write defaults (lib/twb.js). Documented in app/CONTRACT.md "Taskwarrior priority".
  *   Trellis 3 High, 4 Urgent, 5 Do now  <->  H      (import: H -> 3)
  *   Trellis 2 Medium                    <->  M      (import: M -> 2)
  *   Trellis 1 Low                       <->  L      (import: L -> 1)

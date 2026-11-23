@@ -1,7 +1,7 @@
 /* Whiteboard presence in an end-to-end encrypted shared space (docs/P2P-MULTIUSER-PLAN.md step S9; CONTRACT.md "Live
-   channel"; js/live-board.js on top of js/live.js and js/spaces-e2e.js; the real Trellis Sync server as a child process
+   channel"; js/spaces/live-board.js on top of js/spaces/live.js and js/spaces/spaces-e2e.js; the real Trellis Sync server as a child process
    with TRELLIS_SYNC_SPACES=1 serving the app).
-   ELV-01 two browsers on one board of an e2e space: js/live-board.js loads only once the board opens; B's pointer shows
+   ELV-01 two browsers on one board of an e2e space: js/spaces/live-board.js loads only once the board opens; B's pointer shows
           on A's board at the board point under B's mouse, and stays right when B pans, when B zooms and when A pans and
           zooms; B's selection shows as an outline around the element on A's board; a pointer outside A's visible board
           shows as a disc at the board's edge; B's sends stay under 20 a second; when B leaves the board its pointer and
@@ -9,7 +9,7 @@
           the page id or a name in the clear; a stream opened with a member token gets no cursor or presence from the
           server.
    ELV-02 a hidden tab's pointer goes and the board heartbeat does not bring it back; a member whose tab goes away without
-          a word (the browser closed): its pointer goes from the others' boards once it is stale (js/live-board.js STALE_MS).
+          a word (the browser closed): its pointer goes from the others' boards once it is stale (js/spaces/live-board.js STALE_MS).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/edgeless-live.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -38,7 +38,7 @@ async function device(h, name, token) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
   const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
   p.posts = []; p.on("request", r => { if (r.url().endsWith("/v1/live") && r.method() === "POST") p.posts.push({ at: Date.now(), body: r.postData() || "" }); });
-  p.scripts = []; p.on("request", r => { if (/\/js\/live-board\.js$/.test(r.url())) p.scripts.push(r.url()); });
+  p.scripts = []; p.on("request", r => { if (/\/js\/spaces\/live-board\.js$/.test(r.url())) p.scripts.push(r.url()); });
   await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
   await p.goto(h.base + "/index.html#next");
   await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
@@ -123,7 +123,7 @@ async function ptrAt(A, mb, x, y, ms = 3000) {
   browser = await chromium.launch();
   await T("ELV-01", async ({ h, ok, dev }) => {
     const { A, B, ws, pid, mb } = await boardPair(dev);
-    ok(A.p.scripts.length === 1 && B.p.scripts.length === 1, "js/live-board.js loaded once on each device, when the shared board opened");
+    ok(A.p.scripts.length === 1 && B.p.scripts.length === 1, "js/spaces/live-board.js loaded once on each device, when the shared board opened");
     const box = await B.p.locator("#viewBody .edg-svg").boundingBox();
     // B's pointer at a board point
     await B.p.mouse.move(box.x + 500, box.y + 300); await B.p.mouse.move(box.x + 520, box.y + 310);

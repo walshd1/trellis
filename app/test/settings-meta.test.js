@@ -1,5 +1,5 @@
 /* settingsMeta stamps edit times (refactor step 1.6, a deliberate sync-format change; lib/sync-merge.js buildSnapshotFrom,
-   js/sync.js recordSettingsEdits). Two devices editing the same setting and different settings, with new clients
+   js/sync/sync.js recordSettingsEdits). Two devices editing the same setting and different settings, with new clients
    (edit-time stamps) and old clients (sync-time stamps) mixed, in both merge directions. Run: node app/test/settings-meta.test.js */
 "use strict";
 const assert = require("node:assert");

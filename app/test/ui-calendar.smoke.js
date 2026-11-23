@@ -1,4 +1,4 @@
-/* Smoke test for js/ui-calendar.js — run: node test/ui-calendar.smoke.js [--shots] */
+/* Smoke test for js/calendar/calendar.js — run: node test/ui-calendar.smoke.js [--shots] */
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
@@ -19,7 +19,7 @@ function buildHarness() {
   let css = ":root{--bg:#F3F5F1;--surface:#fff;--surface-2:#E9EDE6;--line:#D7DDD3;--fg:#17201B;--muted:#5B6860;--accent:#2C6A55;--accent-ink:#fff;--accent-soft:#DCEBE3;--p1:#CF3E33;--p2:#DA7B12;--p3:#3570C6;--p4:#8B948F;--ok:#2E7D4F;--warn:#B4532A}";
   const v1 = path.join(ROOT, "trellis.html");
   if (fs.existsSync(v1)) { const s = fs.readFileSync(v1, "utf8"); const m = /<style>([\s\S]*?)<\/style>/.exec(s); if (m) css = m[1]; }
-  const mods = ["js/engine.js", "js/recur.js", "js/parse.js", "js/importers.js", "js/ids.js", "js/store.js", "js/core.js", "js/ui-base.js"];
+  const mods = ["js/core/engine.js", "js/core/recur.js", "js/core/parse.js", "js/io/importers.js", "js/core/ids.js", "js/core/store.js", "js/core/core.js", "js/core/ui-base.js"];
   for (const f of mods) if (!fs.existsSync(path.join(ROOT, f))) throw new Error("calendar harness: " + f + " is missing");
   const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calendar harness</title><style>${css}</style>
 <div class="app" id="app"><aside class="side" id="side"></aside><div class="main"><div class="scroll" id="scroll"><div class="view" id="view"><div id="viewHead"></div><div id="viewBody"></div></div></div></div></div>
@@ -40,7 +40,7 @@ const ctxOf = el => ({ id: el.dataset.id, v: el.dataset.v, task: S.tasks[el.data
 document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if (el && ACT[el.dataset.act]) ACT[el.dataset.act](el, e, ctxOf(el)); });
 document.addEventListener("change", e => { const el = e.target.closest("[data-act-change]"); if (el && ACT[el.dataset.actChange]) ACT[el.dataset.actChange](el, e, ctxOf(el)); });
 </script>
-<script src="../js/ui-calendar.js"></script>
+<script src="../js/calendar/calendar.js"></script>
 <script>S.mode = "db-test"; S.ready = true; S.route = "calendar"; render();</script>`;
   const out = path.join(__dirname, "ui-calendar.harness.html");
   fs.writeFileSync(out, html);

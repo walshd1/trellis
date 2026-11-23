@@ -1,4 +1,4 @@
-/* Object model (js/objects.js, js/objects-*.js, lib/objmodel.js), ids OBJ-xx, cited in docs/benchmarks/FULL-ANYTYPE.md.
+/* Object model (js/objects/objects.js, js/objects-*.js, lib/objmodel.js), ids OBJ-xx, cited in docs/benchmarks/FULL-ANYTYPE.md.
    Real mouse and keyboard; OBJ-10 runs two devices on the real sync server.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/objects.smoke.js */
 "use strict";

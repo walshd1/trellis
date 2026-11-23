@@ -1,6 +1,6 @@
 // Round 10 clean-room build (rows 27, 246): the App Group capture queue, shared by the app, the Share Extension and the
 // App Intents targets (no Capacitor here). The extension and the intents never touch the task store: they only add items
-// that the app imports into the Inbox (js/wave13-native.js importQueue) and deletes.
+// that the app imports into the Inbox (js/platform/native-shell.js importQueue) and deletes.
 import Foundation
 
 let trellisAppGroupID = "group.app.trellis.tasks"

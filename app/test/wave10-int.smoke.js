@@ -5,7 +5,7 @@
 "use strict";
 const { chromium } = require("playwright");
 const path = require("path");
-const Zip = require(path.join(__dirname, "..", "js", "zip.js"));
+const Zip = require(path.join(__dirname, "..", "js", "io", "zip.js"));
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });

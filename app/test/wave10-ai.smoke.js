@@ -270,7 +270,7 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
 
   /* W10A-08 (AppFlowy 21): link preview cards in the desktop app without a sync server (platform HTTP). */
   await T("W10A-08", async ({ p, ev, wait, ok, go }) => {
-    await p.addScriptTag({ path: path.resolve(__dirname, "../js/platform.js") }); await wait(100);
+    await p.addScriptTag({ path: path.resolve(__dirname, "../js/platform/platform.js") }); await wait(100);
     ok(await ev(() => typeof TrellisPlatform !== "undefined" && TrellisPlatform.env().app), "desktop build (platform layer present)");
     const id = await ev(() => AFP.create({ title: "Links", body: '[Example](https://news.example.com/story "card")\n\n[Local](http://192.168.1.10/admin "card")' }).id);
     await go("page-" + id); await wait(800);

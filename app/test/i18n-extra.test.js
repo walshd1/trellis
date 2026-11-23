@@ -1,14 +1,14 @@
-/* Internationalisation (js/i18n-extra.js, locales/*.json, localized date words in js/parse.js).
+/* Internationalisation (js/i18n/languages.js, locales/*.json, localized date words in js/core/parse.js).
    Run: node test/i18n-extra.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const ROOT = path.join(__dirname, "..");
-const I18n = require("../js/i18n.js");
+const I18n = require("../js/i18n/i18n.js");
 global.I18n = I18n; // i18n-extra.js registers its catalogues on the global I18n
-const I18nX = require("../js/i18n-extra.js");
-const { QuickAdd } = require("../js/parse.js");
+const I18nX = require("../js/i18n/languages.js");
+const { QuickAdd } = require("../js/core/parse.js");
 const Embed = require("../../scripts/i18n-embed.js");
 
 let n = 0; const fails = [];
@@ -38,7 +38,7 @@ const NEW = ["it", "nl", "pl", "ja", "zh-CN", "ko", "ru", "tr", "fa"];
 const cats = {}; CODES.forEach(c => { cats[c] = JSON.parse(fs.readFileSync(path.join(ROOT, "locales", c + ".json"), "utf8")); });
 
 /* IX-U1: every shipped locale has every EN key, with the same placeholders and plural variables.
-   Strict: a key added to EN (js/i18n.js + locales/en.json) must be translated in every locale in the same change, or be
+   Strict: a key added to EN (js/i18n/i18n.js + locales/en.json) must be translated in every locale in the same change, or be
    listed in locales/pending.json (exact key or "block.*"), which lets it fall back to English for now. Stale pending
    entries (already translated everywhere, or no longer in EN) fail too, so the list cannot rot. */
 const PENDING = JSON.parse(fs.readFileSync(path.join(ROOT, "locales/pending.json"), "utf8")).keys || [];
@@ -63,14 +63,14 @@ T("IX-U1 every locale covers every EN key with identical placeholders", () => {
   assert.deepStrictEqual(problems, []);
 });
 
-/* IX-U2: the page loads languages on demand (wave 11): js/i18n-extra.js embeds no catalogue any more, and the generated
+/* IX-U2: the page loads languages on demand (wave 11): js/i18n/languages.js embeds no catalogue any more, and the generated
    locales/<code>.js fallback scripts (for pages that cannot fetch locales/<code>.json) equal locales/<code>.json.
-   (Updated in wave 11: this used to compare the catalogues embedded in js/i18n-extra.js.) */
+   (Updated in wave 11: this used to compare the catalogues embedded in js/i18n/languages.js.) */
 T("IX-U2 locale fallback scripts match locales/*.json; nothing embedded in the page", () => {
   for (const c of CODES) assert.deepStrictEqual(Embed.readLocaleJs(c), cats[c], c + " differs: run node scripts/i18n-embed.js");
-  const src = fs.readFileSync(path.join(ROOT, "js/i18n-extra.js"), "utf8");
+  const src = fs.readFileSync(path.join(ROOT, "js/i18n/languages.js"), "utf8");
   assert.strictEqual(Embed.render(src), src, "ix-catalogues block out of date");
-  assert.ok(!/CATS\.__keys\s*=/.test(src) && src.length < 120 * 1024, "js/i18n-extra.js carries no catalogue (" + Math.round(src.length / 1024) + " KB)");
+  assert.ok(!/CATS\.__keys\s*=/.test(src) && src.length < 120 * 1024, "js/i18n/languages.js carries no catalogue (" + Math.round(src.length / 1024) + " KB)");
   assert.deepStrictEqual(Embed.pending(), [], "node scripts/i18n-embed.js --check");
 });
 

@@ -1,5 +1,5 @@
-/* The device side of delta sync (js/sync-delta.js) against the real sync server (server/src/app.js in this process; CONTRACT.md
-   "Delta sync"). Devices are the real code: js/store.js, the js/crdt.js stamper and op log, lib/sync-merge.js for the snapshot
+/* The device side of delta sync (js/sync/sync-delta.js) against the real sync server (server/src/app.js in this process; CONTRACT.md
+   "Delta sync"). Devices are the real code: js/core/store.js, the js/sync/crdt.js stamper and op log, lib/sync-merge.js for the snapshot
    exchange they fall back to (as the app's selfhosted-web provider does: PUT /v1/data?delta=<node>:<seq>, then the merged copy
    through planApply).
      DC-01 two devices edit and sync by delta: they converge, only the changed records travel, the op log is compacted
@@ -19,9 +19,9 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const SM = require("../lib/sync-merge.js");
-const C = require("../js/crdt.js");
+const C = require("../js/sync/crdt.js");
 const H = require("../lib/hlc.js");
-const DS = require("../js/sync-delta.js");
+const DS = require("../js/sync/sync-delta.js");
 const SERVER = path.join(__dirname, "..", "..", "server");
 const has = fs.existsSync(path.join(SERVER, "src", "app.js")) && fs.existsSync(path.join(SERVER, "vendor", "sync-delta.js"));
 const TOKEN = "delta-client-token-0123456789abcdef";
@@ -43,9 +43,9 @@ async function server(env = {}) {
   return { base, call, dataDir, close: async () => { await new Promise(r => app.server.close(r)); fs.rmSync(dataDir, { recursive: true, force: true }); } };
 }
 
-/** A device: real Store + stamper + op log; delta sync (js/sync-delta.js) or the snapshot exchange (old: snapshot only). */
+/** A device: real Store + stamper + op log; delta sync (js/sync/sync-delta.js) or the snapshot exchange (old: snapshot only). */
 function device(srv, name, opts = {}) {
-  delete require.cache[require.resolve("../js/store.js")]; const Store = require("../js/store.js");
+  delete require.cache[require.resolve("../js/core/store.js")]; const Store = require("../js/core/store.js");
   const S = { settings: {} }; Store.bind(() => S); Store.expose(S); COLLS.forEach(c => Store.commitAtLoad(c));
   const m = { deviceId: name, hlcNode: H.newNode(() => Math.random()) }; const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => { m[k] = v; }, all: () => Object.assign({}, m) };
   Store.on("change", cs => cs.ops.forEach(op => { if (op.kind === "delete" && op.coll !== "settings") { const tb = Object.assign({}, m.tombstones || {}); tb[op.id] = Math.max(tb[op.id] || 0, (op.rec && op.rec.deletedAt) || Date.now()); m.tombstones = tb; } }), Store.PRIO.PERSIST);

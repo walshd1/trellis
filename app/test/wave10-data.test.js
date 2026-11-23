@@ -1,11 +1,11 @@
 "use strict";
-/* node test/wave10-data.test.js — wave-10 sync fixes in the pure sync core (js/sync.js):
+/* node test/wave10-data.test.js — wave-10 sync fixes in the pure sync core (js/sync/sync.js):
    W10D-02u  two devices editing different blocks of one page: the merged body never gains leading blank lines, over
              many syncs in both orders (FULL-APPFLOWY 162)
    W10D-05u  applying a sync result keeps a record created / edited while the sync was in flight (planApply opts.base),
              and a setting changed meanwhile (FULL-MINDWTR 223 note) */
 const assert = require("node:assert");
-const TS = require("../js/sync.js");
+const TS = require("../js/sync/sync.js");
 
 let passed = 0, failed = 0; const queue = [];
 const test = (name, fn) => queue.push([name, fn]);

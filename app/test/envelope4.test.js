@@ -1,12 +1,12 @@
 "use strict";
-/* node app/test/envelope4.test.js — envelope v4: signed sealed batches on a channel (js/sync.js Keyring channel() /
+/* node app/test/envelope4.test.js — envelope v4: signed sealed batches on a channel (js/sync/sync.js Keyring channel() /
    sealBatch4 / openBatch4; docs/P2P-MULTIUSER-PLAN.md F-B, CONTRACT.md "Envelope v4"), checked against a signed roster
-   (lib/roster.js) with device keys (js/identity.js). E4-01…13: round trip, tamper, wrong signer, node not owned by the
+   (lib/roster.js) with device keys (js/spaces/identity.js). E4-01…13: round trip, tamper, wrong signer, node not owned by the
    signer, removed key past its cutoff, replay, gap, fork, channel isolation (from each other and from the v3 relay
    stream), plaintext and malformed envelopes, epochs, prototype-named nodes, v2/v3 unchanged. */
 const assert = require("node:assert");
-const S = require("../js/sync.js");
-const I = require("../js/identity.js");
+const S = require("../js/sync/sync.js");
+const I = require("../js/spaces/identity.js");
 const R = require("../lib/roster.js");
 const H = require("../lib/hlc.js");
 const subtle = globalThis.crypto.subtle;

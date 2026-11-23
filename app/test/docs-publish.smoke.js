@@ -1,4 +1,4 @@
-/* Publish to the web and standalone HTML (js/docs-publish.js, server/src/publish.js, lib/doc-render.js), ids DXP-xx, cited in
+/* Publish to the web and standalone HTML (js/notes/docs-publish.js, server/src/publish.js, lib/doc-render.js), ids DXP-xx, cited in
    docs/benchmarks/FULL-AFFINE.md (129, 130, 133), FULL-PLANE.md (47, 73, 80), FULL-ANYTYPE.md (118). Real mouse and keyboard;
    the real sync server serves the app and the public pages.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-publish.smoke.js   (ONLY=DXP-03 runs one; needs a checkout path

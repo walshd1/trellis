@@ -127,7 +127,7 @@ function createService(store, config, clock = () => new Date()) {
      or through MCP (PUT /v1/data, POST /v1/delta: red team R11-04) sends its new and changed tasks to the hook URL before
      it is stored; the answer may change them or reject the write. The app's own sync with the account's full token is
      not checked here (a refused upload would leave the device unable to sync its own edit; the app's in-page hooks run
-     before a write is stored on the device: js/tw-hooks.js). Off unless configured. */
+     before a write is stored on the device: js/taskwarrior/hooks.js). Off unless configured. */
   let beforeWrite = null;
   /** Run the hook over the tasks of `next` (changed in place by its answer) that differ from `prev` (the stored tasks). */
   async function checkWrite(ns, prev, next, now) {

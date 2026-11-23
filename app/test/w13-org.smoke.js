@@ -1,6 +1,6 @@
 /* Wave 13 B (clean-room build): projects, areas, review, bulk editing. Ids W13B-xx, one per SPEC gap, each check is one of
    the SPEC acceptance checks (scratchpad SPEC section 2) plus a few guards.
-   W13B-00  js/wave13-org.js is not loaded at start; it loads on first use
+   W13B-00  js/projects/project-tools.js is not loaded at start; it loads on first use
    W13B-01  129 deleting a project keeps its tasks: chooser from every entry, the setting, restore re-attaches, empty projects
    W13B-02  119 Columns layout for a project's sections
    W13B-03  132 area switcher (Switcher style)
@@ -44,9 +44,9 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
   browser = await chromium.launch();
 
   await T("W13B-00", async ({ p, ev, ok, go, loaded }) => {
-    ok(!p.scripts.some(s => /wave13-org/.test(s)) && await ev(() => W13B === null), "js/wave13-org.js is not loaded at start");
+    ok(!p.scripts.some(s => /wave13-org/.test(s)) && await ev(() => W13B === null), "js/projects/project-tools.js is not loaded at start");
     await go("settings/general"); await loaded();
-    ok(p.scripts.some(s => /js\/wave13-org\.js/.test(s)), "it loads on first use (the settings section)");
+    ok(p.scripts.some(s => /js\/projects\/project-tools\.js/.test(s)), "it loads on first use (the settings section)");
     ok(await p.locator('#viewBody [data-act-change="w13b-set-del"]').count() === 1 && await p.locator('#viewBody [data-act-change="w13b-set-asw"]').count() === 1, "Settings shows both choices");
     await p.selectOption('#viewBody [data-act-change="w13b-set-del"]', "keep");
     ok(await ev(() => S.settings.projectDeleteTasks === "keep"), "the delete choice is a synced setting");

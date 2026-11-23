@@ -1,8 +1,8 @@
-/* Tests for js/parse.js — run: node test/parse.test.js */
+/* Tests for js/core/parse.js — run: node test/parse.test.js */
 "use strict";
 const assert = require("node:assert");
-global.Recur = require("../js/recur.js");
-const { QuickAdd, Filter } = require("../js/parse.js");
+global.Recur = require("../js/core/recur.js");
+const { QuickAdd, Filter } = require("../js/core/parse.js");
 
 const NOW = new Date(2026, 10, 15, 10, 0); // Sunday 15 Nov 2026 10:00
 const projects = [
@@ -700,5 +700,5 @@ test("help lists the shared tokens in every mode", () => { ["trellis", "mindwtr"
 
 /* ======================= report ======================= */
 failures.forEach(f => console.log(f));
-console.log(`\n${pass} passed, ${fail} failed${typeof Recur !== "undefined" ? " (with js/recur.js)" : " (standalone Recur fallback)"}`);
+console.log(`\n${pass} passed, ${fail} failed${typeof Recur !== "undefined" ? " (with js/core/recur.js)" : " (standalone Recur fallback)"}`);
 process.exit(fail ? 1 : 0);

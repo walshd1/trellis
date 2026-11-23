@@ -1,13 +1,13 @@
-/* The op log of local change sets (CRDT step 1; js/crdt.js TrellisCrdt.oplog, js/storage.js putOps / delOps / readOps;
+/* The op log of local change sets (CRDT step 1; js/sync/crdt.js TrellisCrdt.oplog, js/core/storage.js putOps / delOps / readOps;
    CONTRACT.md "Op log"). IndexedDB (schema v3 upgrade) is covered in the browser by test/crdt-sync.smoke.js.
    Run: node app/test/oplog.test.js */
 "use strict";
 const assert = require("node:assert");
 
 const LS = {}; global.localStorage = { getItem: k => (k in LS ? LS[k] : null), setItem: (k, v) => { if (global.__lsFull && k === "trellis-oplog-v1") { const e = new Error("full"); e.name = "QuotaExceededError"; throw e; } LS[k] = String(v); }, removeItem: k => { delete LS[k]; } };
-const TS = require("../js/storage.js");
+const TS = require("../js/core/storage.js");
 const H = require("../lib/hlc.js");
-const C = require("../js/crdt.js");
+const C = require("../js/sync/crdt.js");
 const DL = require("../lib/sync-delta.js");
 
 let n = 0;
@@ -16,7 +16,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const tests = [];
 const ok = (name, fn) => tests.push([name, fn]);
 function device(backend) {
-  delete require.cache[require.resolve("../js/store.js")]; const Store = require("../js/store.js");
+  delete require.cache[require.resolve("../js/core/store.js")]; const Store = require("../js/core/store.js");
   const S = { settings: {} }; Store.bind(() => S); Store.expose(S); Store.commitAtLoad("tasks");
   const m = {}; const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => (m[k] = v) };
   let wall = T0; const c = C.create({ store: Store, meta, now: () => wall, backend: () => backend }); c.install();

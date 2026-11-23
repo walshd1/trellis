@@ -1,12 +1,12 @@
 /* lib/crdt-fields.js: nested arrays merged per item (CRDT step 2; CONTRACT.md "Nested arrays and block text").
-   Each device is the real code: its own js/store.js (records committed at load), js/crdt.js stamper, lib/sync-merge.js
+   Each device is the real code: its own js/core/store.js (records committed at load), js/sync/crdt.js stamper, lib/sync-merge.js
    buildSnapshotFrom / mergeSnapshots / planApply and Store.applyRemote.
    Run: node app/test/crdt-fields.test.js */
 "use strict";
 const assert = require("node:assert");
 const SM = require("../lib/sync-merge.js");
 const CF = require("../lib/crdt-fields.js");
-const C = require("../js/crdt.js");
+const C = require("../js/sync/crdt.js");
 const H = require("../lib/hlc.js");
 const OLD = require("./fixtures/sync-merge-pre-crdt.js");
 
@@ -21,7 +21,7 @@ let srv = empty();
 
 /** A device: Store + stamper (+ old: no stamper, the pre-CRDT merge). */
 function device(name, opts = {}) {
-  delete require.cache[require.resolve("../js/store.js")]; const Store = require("../js/store.js");
+  delete require.cache[require.resolve("../js/core/store.js")]; const Store = require("../js/core/store.js");
   const S = { settings: {} }; Store.bind(() => S); Store.expose(S); ["tasks", "projects", "pages"].forEach(c => Store.commitAtLoad(c));
   const m = { deviceId: name }; const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => (m[k] = v) };
   const D = { name, Store, S, m, lib: opts.old ? OLD : SM, old: !!opts.old };
@@ -74,7 +74,7 @@ ok("CF-02 concurrent add and delete: an edit (or add) the remover never saw wins
 
 ok("PLB-60 assignees are a set merged per name: two devices adding different people keep both; the legacy field follows the first", () => {
   reset(); const A = device("A"), B = device("B");
-  const PLW = require("../js/plane-items.js");
+  const PLW = require("../js/plane/work-items.js");
   A.edit("tasks", "t", t => { Object.assign(t, PLW.assigneeFields(["Priya"])); }); A.sync(); B.sync();
   A.edit("tasks", "t", t => { Object.assign(t, PLW.assigneeFields(PLW.assigneesOf(t).concat("Sam"))); });
   B.edit("tasks", "t", t => { Object.assign(t, PLW.assigneeFields(PLW.assigneesOf(t).concat("Ana"))); });
@@ -131,7 +131,7 @@ ok("CF-05 ids: legacy id-less items get the same deterministic id on every devic
   const ia = A.get("tasks", "t").links.map(l => l.id), ib = B.get("tasks", "t").links.map(l => l.id);
   assert.strictEqual(ia[0], ib[0]); assert.strictEqual(ia[1], ib[2], "the second 'a' has the same id on both"); assert.notStrictEqual(ia[0], ia[1], "two equal legacy items get distinct ids");
   assert.ok(/^h[0-9a-z]+-\d+$/.test(ia[0]), "legacy ids are 'h' + hash + occurrence: " + ia[0]);
-  assert.ok(/^[a-z][0-9a-z]{15}$/.test(ib[3]), "a new id-less item gets a js/ids.js id: " + ib[3]);
+  assert.ok(/^[a-z][0-9a-z]{15}$/.test(ib[3]), "a new id-less item gets a js/core/ids.js id: " + ib[3]);
   A.sync(); B.sync(); A.sync();
   for (const D of [A, B]) assert.deepStrictEqual(D.get("tasks", "t").links.map(l => l.title), ["a", "a", "c"], D.name + ": b removed by A, c added by B");
 });

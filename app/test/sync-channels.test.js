@@ -1,6 +1,6 @@
 "use strict";
-/* node app/test/sync-channels.test.js — sync channels and op-log cursors (js/sync.js syncChannelsRun / syncInstallCursors /
-   syncChannelsFeed, js/crdt.js oplog.hold; docs/P2P-MULTIUSER-PLAN.md 1.7, step P3; CONTRACT.md "Peer sync").
+/* node app/test/sync-channels.test.js — sync channels and op-log cursors (js/sync/sync.js syncChannelsRun / syncInstallCursors /
+   syncChannelsFeed, js/sync/crdt.js oplog.hold; docs/P2P-MULTIUSER-PLAN.md 1.7, step P3; CONTRACT.md "Peer sync").
    SC-01 off by default: no Labs flag or no channel → no channel runs, no cursor is held, compaction as before
    SC-02 on: the provider runs, then each channel; records the provider wrote remotely are republished on the channel;
          a provider error is rethrown after the channels ran; "choose where to sync" is not an error then
@@ -9,10 +9,10 @@
    SC-04 bridging: records a channel took in are marked for every server engine's next push (plain and encrypted state)
    SC-05 the op log's bound still applies past a holder (a channel that falls behind sees a gap), and holdAck sends ack {} */
 const assert = require("node:assert");
-const C = require("../js/crdt.js");
-const DSN = require("../js/sync-delta.js");
+const C = require("../js/sync/crdt.js");
+const DSN = require("../js/sync/sync-delta.js");
 
-// page globals js/sync.js's runtime part uses
+// page globals js/sync/sync.js's runtime part uses
 const metaStore = {}; const meta = { get: (k, d) => (k in metaStore ? metaStore[k] : d), set: (k, v) => { metaStore[k] = v; }, patch: (k, v) => { metaStore[k] = Object.assign({}, metaStore[k] || {}, v); } };
 const listeners = new Set();
 global.TrellisStorage = { meta, deviceId: () => "devX" };
@@ -21,7 +21,7 @@ const ops = new Map();
 const crdtInst = C.create({ store: { on: () => () => {}, intercept: () => {} }, meta, backend: () => ({ putOps: es => es.forEach(e => ops.set(e.id, e)), delOps: ids => ids.forEach(id => ops.delete(id)), readOps: async () => [...ops.values()] }), maxEntries: 20 });
 global.TrellisCrdt = { oplog: crdtInst.oplog, node: "nodex" };
 global.TrellisDeltaSync = DSN;
-const SY = require("../js/sync.js"); const CH = SY.channels;
+const SY = require("../js/sync/sync.js"); const CH = SY.channels;
 global.TrellisSync = SY.TrellisSync;
 
 let passed = 0; const queue = []; const test = (n, f) => queue.push([n, f]);

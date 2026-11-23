@@ -1,4 +1,4 @@
-/* Smoke test for the layout shell (js/ui-layout.js + ui-base sidebar/toolbar + Focus/Board filters).
+/* Smoke test for the layout shell (js/core/ui-layout.js + ui-base sidebar/toolbar + Focus/Board filters).
    Run: node test/ui-layout.smoke.js */
 const path = require("path");
 const { chromium } = require("playwright");
@@ -17,7 +17,7 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
 
   /* sidebar groups */
   const groups = await ev(() => [...document.querySelectorAll("#side [data-nav-group]")].map(g => g.dataset.navGroup));
-  ok(JSON.stringify(groups) === JSON.stringify(["lists", "smart", "projects", "afp-pages", "dxo-org", "om-side", "organize", "ox-tags", "filters", "extras"]), "sidebar groups in Mindwtr order, plus Smart lists after Lists, Pages after Projects (AppFlowy, js/appflowy-pages.js), Folders and collections after Pages (docs wave, js/docs-org.js), Objects after them (object-model wave, js/objects.js) and Tags (TickTick, js/org-extra.js) before Filters: " + groups.join(","));
+  ok(JSON.stringify(groups) === JSON.stringify(["lists", "smart", "projects", "afp-pages", "dxo-org", "om-side", "organize", "ox-tags", "filters", "extras"]), "sidebar groups in Mindwtr order, plus Smart lists after Lists, Pages after Projects (AppFlowy, js/notes/pages.js), Folders and collections after Pages (docs wave, js/notes/docs-org.js), Objects after them (object-model wave, js/objects/objects.js) and Tags (TickTick, js/org-extra.js) before Filters: " + groups.join(","));
   const order = await ev(() => [...document.querySelectorAll("#side .nav[data-route]")].map(x => x.dataset.route));
   ok(order.indexOf("inbox") < order.indexOf("focus") && order.indexOf("focus") < order.indexOf("next") && order.indexOf("board") < order.indexOf("review-home"), "Inbox, Focus, lists, then organize");
   ok(await ev(() => ["trash", "jira", "worklog", "analytics"].every(r => document.querySelector(`#side [data-nav-group="extras"] [data-route="${r}"]`))), "Trellis extras and NAV_EXTRA routes land in Extras");

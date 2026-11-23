@@ -5,7 +5,7 @@
    partition of the same set gives the same roster), invalid and forged operations ignored, bounds, prototype keys. */
 const assert = require("node:assert");
 const R = require("../lib/roster.js");
-const I = require("../js/identity.js");
+const I = require("../js/spaces/identity.js");
 const H = require("../lib/hlc.js");
 
 const SEEDS = +(process.argv[2] || 24), STEPS = +(process.argv[3] || 40);

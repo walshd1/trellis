@@ -1,4 +1,4 @@
-/* Vendored from the Trellis app (js/wave12-sources.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
+/* Vendored from the Trellis app (js/integrations/issue-sources-more.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 /* Trellis wave 12: more issue providers on the GX.SOURCES contract (Super Productivity SP-D07: ClickUp, Trello as an issue
  * provider, Nextcloud Deck). Pure module (no DOM): the app installs it in the browser (js/wave12-ui.js) and the sync server
  * vendors it (server/scripts/vendor.js) for its source runner (server/src/integrations.js, SSRF-safe fetch).

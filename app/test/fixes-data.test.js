@@ -1,4 +1,4 @@
-/* Unit tests for the data-safety parts of the round-2 fixes (js/storage.js db write journal, js/parse.js changes).
+/* Unit tests for the data-safety parts of the round-2 fixes (js/core/storage.js db write journal, js/core/parse.js changes).
    Run: node test/fixes-data.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -6,7 +6,7 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); console.log("  ok - " + 
 
 /* ---------- fake localStorage + claude db ---------- */
 const LS = {}; global.localStorage = { getItem: k => (k in LS ? LS[k] : null), setItem: (k, v) => { LS[k] = String(v); }, removeItem: k => { delete LS[k]; } };
-const TS = require("../js/storage.js");
+const TS = require("../js/core/storage.js");
 function fakeDb(remote, { hang = false } = {}) {
   const writes = [];
   const docRef = (path, coll, id) => ({ path, set: d => { writes.push(["set", path, d]); if (coll) coll[id] = d; return hang ? new Promise(() => {}) : Promise.resolve(); }, delete: () => { writes.push(["del", path]); if (coll) delete coll[id]; return hang ? new Promise(() => {}) : Promise.resolve(); } });
@@ -50,7 +50,7 @@ function fakeDb(remote, { hang = false } = {}) {
   ls.flush(); ok(JSON.parse(LS[TS.LS_KEY]).tasks.a.title === "A", "FD-U03: flush() writes them at once");
 
   /* FD-U04: parse — Mindwtr +NewProject, TickTick #tag search, Todoist overdue includes a past planned date */
-  const { QuickAdd, Filter } = require("../js/parse.js");
+  const { QuickAdd, Filter } = require("../js/core/parse.js");
   const now = new Date("2026-11-16T10:00:00");
   const r = QuickAdd.parse("Call vendor +HomeReno", { mode: "mindwtr", now, projects: [] });
   ok(r.title === "Call vendor" && r.newProjectName === "HomeReno", "FD-U04: Mindwtr +Name for a missing project names a new project");
@@ -68,7 +68,7 @@ function fakeDb(remote, { hang = false } = {}) {
   ok(Filter.search("overdue", { now, mode: "mindwtr", plannedOverdue: true }).test(past), "FD-U04: the setting turns it on in any style");
 
   /* FD-U05: Engine.tagDropped — a task is unavailable only when all its tags/contexts are dropped */
-  const Engine = require("../js/engine.js");
+  const Engine = require("../js/core/engine.js");
   const set = { tagDropped: { old: true, "@errands": true } };
   ok(Engine.tagDropped({ tags: ["old"], contexts: [] }, set) && Engine.tagHeld({ tags: ["old"], contexts: [] }, set), "FD-U05: only dropped tags → unavailable");
   ok(Engine.tagDropped({ tags: [], contexts: ["errands/shop"] }, set), "FD-U05: a dropped context drops its sub-contexts");

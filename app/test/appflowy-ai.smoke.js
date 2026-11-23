@@ -1,4 +1,4 @@
-/* AppFlowy parity package D (js/appflowy-ai.js) plus the export-download fix in js/ui-flows.js. Test ids AFA-xx are cited in
+/* AppFlowy parity package D (js/ai/ai-writer.js) plus the export-download fix in js/review/flows.js. Test ids AFA-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Every model call is mocked (host `sample` capability or a routed fake endpoint).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-ai.smoke.js [id-regex] */
 "use strict";
@@ -316,7 +316,7 @@ const T = async (id, fn, o = {}) => {
     await p.screenshot({ path: path.join(__dirname, "appflowy-ai-400-dark.png") });
   }, { init: HOST, width: 400, height: 860, dark: true });
 
-  /* AFA-14 rows 134–136: the AI writer on document pages (js/appflowy-pages.js) */
+  /* AFA-14 rows 134–136: the AI writer on document pages (js/notes/pages.js) */
   await T("AFA-14", async ({ p, ev, wait, ok, go, modal }) => {
     if (!(await ev(() => !!(window.AFP && AFP.create)))) { ok(true, "document pages module not loaded: skipped"); return; }
     const pid = await ev(() => AFP.create({ title: "Boiler notes", body: "The boilr was servised in March." }).id);

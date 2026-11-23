@@ -27,7 +27,7 @@
  *                 R→I HS4 {t, box: AEAD_k1(ident_R)}
  *   transcript T = canon(HS1) + "\n" + canon({e_R, n_R}) [+ "\n" + canon({e_I, n_I}) in sas mode]; th = SHA-256(T)
  *   k1 | k2 | k_IR | k_RI = HKDF-SHA256(ikm = ECDH(e_I, e_R) || (psk mode: psk), salt = th, info = "trellis-p2p-v1 keys")
- *   ident = {signPub, dhPub, devId, sig}: the static device keys (js/identity.js), devId = their fingerprint (checked), sig =
+ *   ident = {signPub, dhPub, devId, sig}: the static device keys (js/spaces/identity.js), devId = their fingerprint (checked), sig =
  *     ECDSA P-256 over "trellis-p2p-hs-v1\n" + role + "\n" + hex(th) + "\n" + gid. The boxes are AES-GCM under one-time keys
  *     (zero IV, associated data "HS2" / "HS3" / "HS4"), so opening one confirms the key; a wrong PSK or a swapped ephemeral
  *     key (a man in the middle) fails there. mode "known": the peer's key must be trusted (trust(peer) → true: pinned in the
@@ -49,7 +49,7 @@
  *   sync), ch = the channel (statements relayed through a server: e2e spaces), rv = the roster protocol the device speaks
  *   (e2e spaces: the server's checkpoint gate takes it only from a statement whose signature it verified, red team R17-01).
  *
- * Also here: verify4(env, roster) (the checks of js/sync.js Keyring open() that need no key: shape, roster membership,
+ * Also here: verify4(env, roster) (the checks of js/sync/sync.js Keyring open() that need no key: shape, roster membership,
  * node ownership, cutoff, signature, so a peer stores and forwards only origin-signed batches), sealSnap / openSnap (a
  * snapshot sealed under the group key with its sealed coverage vector, signed by its producer), budget() (per-session caps),
  * sasLimiter(), deframer() for byte streams, and loopback(): an in-memory link pair for tests.
@@ -146,7 +146,7 @@ const TrellisPeerProto = (() => {
   const B32 = "abcdefghijklmnopqrstuvwxyz234567";
   /** @param {Uint8Array} u */
   const base32 = u => { let out = "", bits = 0, val = 0; for (const b of u) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += B32[(val << (5 - bits)) & 31]; return out; };
-  /** The identity fingerprint (js/identity.js): base32(SHA-256(spki(sign) || spki(dh)))[0..26]. @param {string} signPub @param {string} dhPub @param {any} [c] */
+  /** The identity fingerprint (js/spaces/identity.js): base32(SHA-256(spki(sign) || spki(dh)))[0..26]. @param {string} signPub @param {string} dhPub @param {any} [c] */
   async function fingerprint(signPub, dhPub, c) { return base32(await sha256(c, cat(fromB64(signPub), dhPub ? fromB64(dhPub) : new Uint8Array(0)))).slice(0, 26); }
   /** @param {any} s */
   const sigText = s => (typeof s === "string" ? s : toB64(new Uint8Array(s)));
@@ -209,7 +209,7 @@ const TrellisPeerProto = (() => {
     PING: (/** @type {any} */ m) => m.n === undefined || int(m.n),
     PONG: (/** @type {any} */ m) => m.n === undefined || int(m.n),
     BYE: (/** @type {any} */ m) => str(m.code, 64),
-    // step P4, pairing sessions only (js/p2p-app.js): the joiner's node and name, then the admin's answer (the roster
+    // step P4, pairing sessions only (js/spaces/p2p-app.js): the joiner's node and name, then the admin's answer (the roster
     // travels in ROSTER); adminWrap: the group's admin key sealed under the recovery code (useless without it)
     PAIR: (/** @type {any} */ m) => str(m.gid, 64) && (m.node === undefined || (typeof m.node === "string" && NODE_RE.test(m.node))) && (m.name === undefined || str(m.name, 64)) &&
       (m.ok === undefined || typeof m.ok === "boolean") && (m.adminWrap === undefined || (str(m.adminWrap, 1024) && /^[A-Za-z0-9_.-]+$/.test(m.adminWrap))) && (m.code === undefined || str(m.code, 64)),
@@ -234,7 +234,7 @@ const TrellisPeerProto = (() => {
   /** @param {any} h @param {string} signPub @param {any} [c] */
   async function verifyHave(h, signPub, c) { return haveOk(h) && verifySig(c, signPub, te.encode(haveBody(h)), h.sig); }
 
-  /* ---------- envelope v4 checks without the key (as js/sync.js Keyring open() does them, in the same order) ---------- */
+  /* ---------- envelope v4 checks without the key (as js/sync/sync.js Keyring open() does them, in the same order) ---------- */
   const ENV4_KEYS = ["format", "v", "ch", "epoch", "iv", "data", "node", "seq", "kid", "sig"];
   /** @param {any} env */
   const sigInput4 = async (env, /** @type {any} */ c) => cat(te.encode(JSON.stringify([env.format, env.v, env.ch, env.epoch, env.iv, env.node, env.seq, env.kid])), await sha256(c, te.encode(env.data)));

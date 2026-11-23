@@ -8,8 +8,8 @@
  *     (title, same data-id / data-act, so selection, Select all, keyboard moves, opening and screen readers still see every
  *     task); a light row becomes the full row when it comes near the screen (IntersectionObserver) or the keyboard moves to it.
  *     Rows, cards and list items also get CSS content-visibility so the browser skips layout of rows off screen.
- *  3. The interface language loads on demand (js/i18n-extra.js, scripts/i18n-embed.js): the plain page no longer loads the
- *     7 MB js/i18n-extra.js catalogue block at start; core.js waits for the saved language's catalogue before the first view.
+ *  3. The interface language loads on demand (js/i18n/languages.js, scripts/i18n-embed.js): the plain page no longer loads the
+ *     7 MB js/i18n/languages.js catalogue block at start; core.js waits for the saved language's catalogue before the first view.
  *  4. Upload at once while live: with the live channel to a Trellis Sync server connected (js/wave10-data.js), a local edit
  *     is uploaded about 1.5 s after the last change (instead of on "Sync now" or 30 s later with auto-sync). Changes that
  *     arrive from the server never trigger an upload, uploads of one device are at least 1.5 s apart, and a device answering
@@ -162,7 +162,7 @@ const W11P = (() => {
   }));
   addEventListener("focusin", e => { const el = e.target && e.target.closest && e.target.closest(".w11p-ph"); if (el) hydrate(el); }, true);
 
-  /* Slip-box index (js/zettel.js): ZK.index() checks freshness by scanning every note; callers that ask once per document
+  /* Slip-box index (js/notes/zettel.js): ZK.index() checks freshness by scanning every note; callers that ask once per document
      (search over 5,000 notes) made that O(n²). Within one task the index is reused; page writes drop it. */
   if (window.ZK && typeof ZK.index === "function") {
     const i0 = ZK.index; let hot = null;
@@ -172,7 +172,7 @@ const W11P = (() => {
     ["createNote", "setZk", "setType", "linkMention", "addToBox", "newRelated"].forEach(n => { const f = ZK[n]; if (typeof f === "function") ZK[n] = function () { cool(); try { return f.apply(this, arguments); } finally { cool(); } }; });
   }
 
-  /* Graph layout off the main thread (js/zettel.js computeGraph for graphs over 600 notes): the pure layout function runs in a
+  /* Graph layout off the main thread (js/notes/zettel.js computeGraph for graphs over 600 notes): the pure layout function runs in a
      worker made from its own source. Where workers are refused (CSP, file:// pages) it runs on the main thread a moment later. */
   let layoutWorker = null, layoutSeq = 0; const layoutWait = new Map();
   function workerFor(fn) {
@@ -203,7 +203,7 @@ const W11P = (() => {
   W.setLiveUpload = on => { const m = meta(); if (m) m.set("w11pLiveUpload", on ? null : false); };
   const live = () => !!(window.W10D && W10D.push && W10D.push.state === "live");
   let timer = null;
-  /* Every write reaches js/store.js (core.js's base persist*), tagged with its origin. Records written by a sync
+  /* Every write reaches js/core/store.js (core.js's base persist*), tagged with its origin. Records written by a sync
      (applySnapshot: "remote"; the synchronous start of syncNow: "sync") are not local edits. The timer's own saves
      (spTick: "timer", tracked time every 10 s) wait up to a minute; starting / stopping it is an ordinary edit. */
   const WHY = { tasks: "persistTask", projects: "persistProject", pages: "persistPage", settings: "persistSettings" };
@@ -228,7 +228,7 @@ const W11P = (() => {
   }
   W.flushUpload = flushUpload;
   // any sync that starts now (Sync now, a push nudge, auto-sync) carries the edits made so far: no separate upload for them
-  // (js/sync.js SYNC_HOOKS.start; the sync run's own writes are origin "sync", set by syncNow)
+  // (js/sync/sync.js SYNC_HOOKS.start; the sync run's own writes are origin "sync", set by syncNow)
   if (typeof SYNC_HOOKS === "object") SYNC_HOOKS.start.push(() => { if (U.pending) { U.pending = false; clearTimeout(timer); timer = null; U.carried = (U.carried || 0) + 1; } });
 
   /* ---------- styles ---------- */

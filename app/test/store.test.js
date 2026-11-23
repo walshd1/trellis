@@ -1,9 +1,9 @@
-/* Unit tests for js/store.js (change events with origins; docs/REFACTOR-PLAN.md step 1.1). Run: node app/test/store.test.js */
+/* Unit tests for js/core/store.js (change events with origins; docs/REFACTOR-PLAN.md step 1.1). Run: node app/test/store.test.js */
 "use strict";
 const assert = require("node:assert");
 
 let n = 0;
-const fresh = () => { delete require.cache[require.resolve("../js/store.js")]; return require("../js/store.js"); };
+const fresh = () => { delete require.cache[require.resolve("../js/core/store.js")]; return require("../js/core/store.js"); };
 const ok = (name, fn) => { fn(fresh()); n++; console.log("  ok - " + name); };
 const quiet = fn => { const e = console.error; console.error = () => {}; try { return fn(); } finally { console.error = e; } };
 

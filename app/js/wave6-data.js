@@ -14,7 +14,7 @@
  *   5. Mindwtr A19: a separate banner while syncing over plain HTTP, dismissible per destination (server address).
  * Elsewhere (targeted fixes where the bugs lived): js/wave5-big.js per-task zone for planned dates (Todoist 20) and
  * Obsidian watch keeps #tags in titles (Mindwtr 247, js/io-extra.js keepTags); js/wave5-data.js karma counts passed
- * planned dates (Todoist 89) and the e-mail form keeps ticked boxes (VK-D04); js/parse.js bare weekday abbreviations in
+ * planned dates (Todoist 89) and the e-mail form keeps ticked boxes (VK-D04); js/core/parse.js bare weekday abbreviations in
  * the Todoist style (Todoist 2); js/integrations-extra.js OneDrive downloadUrl reads and Planner create;
  * desktop/src-tauri fetch_ics; server /v1/fetch-ics and Planner plan/bucket in server/src/integrations.js. */
 "use strict";

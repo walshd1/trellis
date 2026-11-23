@@ -1,4 +1,4 @@
-/* Vendored from the Trellis app (js/engine.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
+/* Vendored from the Trellis app (js/core/engine.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 /* Trellis engine: pure GTD rules (availability, Focus sections, sequential projects,
    lifecycle, relations, review queues, v1 → v2 migration). Clean-room implementation
    from Mindwtr / Vikunja user documentation. No DOM access. */
@@ -155,7 +155,7 @@ const Engine = (() => {
     return keys.length > 0 && keys.every(ks => ks.some(k => d[k]));
   }
   /** Paused by its project (needs `later` from laterMap) or by an on-hold tag/context. */
-  function isHeld(t, c, later) { return !!(later && later.held && later.held.has(t.id)) || tagHeld(t, c && c.settings) || !!(t.backlog && t.projectId); } // backlog: Super Productivity per-project backlog (js/bench.js)
+  function isHeld(t, c, later) { return !!(later && later.held && later.held.has(t.id)) || tagHeld(t, c && c.settings) || !!(t.backlog && t.projectId); } // backlog: Super Productivity per-project backlog (js/tasks/cross-tool-extras.js)
 
   /* ---------- planned date ("I plan to do it on"; never hides the task, unlike start) ---------- */
   /** Planned day for list placement: a past planned day rolls forward to today while the task is open. */

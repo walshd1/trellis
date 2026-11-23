@@ -187,9 +187,9 @@ const Wave9Pages = (() => {
   /* ======================================================================
      1. PAGES COLLECTION: write-through cache, block stamps, migration
      ====================================================================== */
-  const coll = () => Store.all("pages"); // every workspace's pages (js/store.js canonical map; S.pages is the open workspace's view)
+  const coll = () => Store.all("pages"); // every workspace's pages (js/core/store.js canonical map; S.pages is the open workspace's view)
   const recs = () => Object.values(coll()).filter(g => g && g.id);
-  /* What storage holds is the Store's committed JSON of each page (js/store.js Store.committed; pages are recorded at load,
+  /* What storage holds is the Store's committed JSON of each page (js/core/store.js Store.committed; pages are recorded at load,
      Store.commitAtLoad), so a page changed in place since it was last written is Store.dirty. */
   Store.commitAtLoad("pages");
   /** The body of the page as last written ("" for a page never written). */
@@ -242,7 +242,7 @@ const Wave9Pages = (() => {
   /** A recovery snapshot (or another full restore) puts these pages back exactly: others are deleted. */
   function replacePages(map) {
     const now = Date.now(); map = map && typeof map === "object" ? map : {};
-    recs().forEach(g => { if (!own(map, g.id)) persistPage({ id: g.id, deletedAt: now }, true); }); // js/store.js drops it
+    recs().forEach(g => { if (!own(map, g.id)) persistPage({ id: g.id, deletedAt: now }, true); }); // js/core/store.js drops it
     Object.keys(map).forEach(id => { const g = clone(map[id]); g.id = id; Store.put("pages", g, { touch: false, place: true }); });
     if (typeof scheduleRender === "function") scheduleRender();
   }
@@ -263,7 +263,7 @@ const Wave9Pages = (() => {
   }
   Object.assign(W, { flush, save, remove, migrate, migrateIfNeeded, replacePages, mergePages });
   // hooks: settings writes (a sync or restore may bring settings.pages back), sync snapshots (stamp pending edits first), the sweep
-  // settings writes (js/store.js listener; registered after js/wave5-big.js's own-settings capture, so it runs after it)
+  // settings writes (js/core/store.js listener; registered after js/wave5-big.js's own-settings capture, so it runs after it)
   Store.on("change", cs => { if (migrating || !cs.ops.some(op => op.coll === "settings" && !op.stored)) return; try { migrateIfNeeded(); } catch (e) { console.error(e); } }, Store.PRIO.OBSERVE);
   Store.snapshotHook("before", () => { flush(); }, -10); // the sync snapshot writes pending page edits first (before js/org-extra.js normalises)
   if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(() => { migrateIfNeeded(); });

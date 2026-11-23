@@ -70,7 +70,7 @@ function stubs() {
 }
 
 (async () => {
-  const I18n = require("../js/i18n.js");
+  const I18n = require("../js/i18n/i18n.js");
   ok(JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(__dirname, "../locales/en.json"), "utf8"))) === JSON.stringify(I18n.EN), "locales/en.json matches the embedded English catalogue");
   ok(I18n.t("sync.devices", { count: 1 }) === "1 device" && I18n.t("sync.devices", { count: 4 }) === "4 devices" && I18n.t("toast.completed", { title: "A" }) === "Completed “A”", "i18n interpolation and plurals");
 

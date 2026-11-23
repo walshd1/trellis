@@ -2,12 +2,12 @@
  * test/wave12-notes.test.js (W12N-Uxx, the pure CSL engine). Round-9 Zettelkasten audit gaps (docs/benchmarks/FULL-ZETTELKASTEN.md).
  * Reference behaviour from The Archive, Zettlr and Obsidian (public documentation / product knowledge only, nothing copied).
  *
- * In js/zettel.js (surgical edits, same prefix for new strings): Omnibar (Enter in the slip-box search opens the note titled
+ * In js/notes/zettel.js (surgical edits, same prefix for new strings): Omnibar (Enter in the slip-box search opens the note titled
  * with the query or creates it), list sort (modified / created / ID / title / links, reversible, kept in settings.zk.sort /
  * sortRev), paging past 200 rows ("Show more", also on scroll), graph text filter / orphans toggle / display and force settings /
  * draggable notes / local graph depth 1–5, outgoing links in the note panel, vault attachments over 2 MB into the large-file
  * store (js/wave7-data.js) as attachment:<id>, and the plug-in points ZK.headExtra / panelTop / panelEnd used below.
- * In js/wave11-notes.js: no trailing space after a picked [[link]], memoised folding. In js/appflowy-pages.js: a slip box with
+ * In js/wave11-notes.js: no trailing space after a picked [[link]], memoised folding. In js/notes/pages.js: a slip box with
  * more than 150 notes stays folded in the sidebar page tree (a 5,000-row sidebar made every edit and the first [[ slow).
  *
  * This file:
@@ -19,7 +19,7 @@
  *      follows, with Undo).
  *   3. #tag autocompletion in notes.
  *   4. Warm-up of the [[ picker and the note index in idle time after a note opens.
- *   5. Outline and local graph in the right sidebar of the Obsidian- and Zettlr-style looks (js/lookfeel.js).
+ *   5. Outline and local graph in the right sidebar of the Obsidian- and Zettlr-style looks (js/settings/look-and-feel.js).
  *   6. Export with citations as PDF (js/wave9-pages.js writer) and DOCX (lib/ooxml.js), besides Markdown.
  *   7. Footnotes [^1] (rendered references, hover text, definitions styled), source mode (raw Markdown) toggle,
  *      live ```query blocks, per-note word goal with progress (page.zk.goal). */
@@ -653,7 +653,7 @@ const W12N = (() => {
     $qa(".afp-seg", doc).forEach(seg => { footnotes(seg, p.body); queries(seg, pid); });
   }
   W.decorate = decorate;
-  /* Large files of an imported vault (page.attachments, js/zettel.js importFiles) live in this device's file store: load them
+  /* Large files of an imported vault (page.attachments, js/notes/zettel.js importFiles) live in this device's file store: load them
      the first time their note is shown, then draw the note again. */
   const attBusy = new Set();
   /** Images and file links of the open note whose file just became available (the editor keeps its DOM between renders). */

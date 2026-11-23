@@ -1,5 +1,5 @@
-/* Round 10 clean-room wave E (js/wave13-e.js W13E; js/ui-calendar.js, js/ui-flows.js, js/wave13-cal-more.js, js/files.js,
-   js/ui-plane.js, js/parity.js, js/wave5-data.js; prefix w13e). Ids W13E-xx.
+/* Round 10 clean-room wave E (js/wave13-e.js W13E; js/calendar/calendar.js, js/review/flows.js, js/wave13-cal-more.js, js/objects/files.js,
+   js/plane/plane.js, js/parity.js, js/wave5-data.js; prefix w13e). Ids W13E-xx.
    Run: NODE_PATH=<repo>/node_modules node app/test/w13-wave-e.smoke.js   (ONLY=W13E-03 runs one)
    Dropbox is a local fake on 127.0.0.1 (API and content hosts, like W13C-06…08); every other http(s) request is aborted.
      W13E-00 js/wave13-e.js is not loaded at start

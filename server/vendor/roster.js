@@ -4,7 +4,7 @@
  * besides its own name; a classic script in the page and a CommonJS module in Node (vendored to the server as
  * vendor/roster.js by server/scripts/vendor.js: the server's end-to-end encrypted spaces, src/space-e2e.js).
  *
- * A roster binds device or member keys (kid = identity fingerprint, js/identity.js) to roles and to the HLC node ids they
+ * A roster binds device or member keys (kid = identity fingerprint, js/spaces/identity.js) to roles and to the HLC node ids they
  * may write under. It is a hash-linked DAG of signed operations; every device that holds the same set of operations
  * computes the same roster, whatever order they arrived in.
  *
@@ -234,7 +234,7 @@ const TrellisRoster = (() => {
   }
   /** @param {any} body @param {any} [crypto] */
   async function opId(body, crypto) { return hex(await (crypto || WEBCRYPTO).sha256(enc(canon(body)))); }
-  /** Build and sign an op. signer: {kid, sign(bytes) → Uint8Array | base64} (js/identity.js, or any ECDSA P-256 key).
+  /** Build and sign an op. signer: {kid, sign(bytes) → Uint8Array | base64} (js/spaces/identity.js, or any ECDSA P-256 key).
       @param {{ch: string, parents?: string[], at: string, by?: string, op: any}} f @param {{kid: string, sign: (b: Uint8Array) => any}} signer @param {any} [crypto] */
   async function signOp(f, signer, crypto) {
     const body = { v: V, ch: f.ch, parents: [...new Set(f.parents || [])].sort(), at: f.at, by: f.by || signer.kid, op: f.op };

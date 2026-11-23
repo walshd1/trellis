@@ -3,7 +3,7 @@
  *
  *  1. One HTML sanitiser for everything rendered from Markdown or HTML (window.TrellisSanitize.html): DOMPurify when it
  *     loaded, then an allow-list walker that also works offline (tags, attributes, URL schemes; data-* only where a caller
- *     allows them, so pasted HTML can't carry the app's own data-act="…" buttons); js/appflowy-pages.js uses it when
+ *     allows them, so pasted HTML can't carry the app's own data-act="…" buttons); js/notes/pages.js uses it when
  *     DOMPurify is missing. notesMarkdownHTML (notes, comments, AI answers and chat, Markdown previews) gets a final scrub
  *     (scrubHTML) that removes whatever can act on its own and keeps its renderers' rich markup; since red-team round 2 it
  *     also removes <style>, keeps only allow-listed inline CSS (TrellisSafe.css) and quiets remote media (TrellisSafe.quietMedia).
@@ -15,8 +15,8 @@
  *  3. Secrets never shown or logged: the AI key, the sync passphrase, server and API tokens the app sends (learned from its
  *     own requests, kept in memory only) and well-known key shapes are redacted from toasts, status messages, console
  *     output and the debug log.
- *  4. Sync warnings: files left out because encryption is on and they were plain or rolled back (js/sync.js) show a toast.
- *  5. Settings → Sync: "Change sync passphrase" (key rotation, SyncEnc.rotate in js/sync.js).
+ *  4. Sync warnings: files left out because encryption is on and they were plain or rolled back (js/sync/sync.js) show a toast.
+ *  5. Settings → Sync: "Change sync passphrase" (key rotation, SyncEnc.rotate in js/sync/sync.js).
  */
 "use strict";
 (function () {
@@ -112,7 +112,7 @@
     // alignment and KaTeX layout: author CSS is already gone in notesMarkdownHTML), and no zero-click remote loads besides
     // images (audio / video wait for play; srcset, background, ping, <input type=image>, <picture> sources removed).
     if (window.TrellisSafe && TrellisSafe.cleanStyles) { TrellisSafe.cleanStyles(tpl.content); TrellisSafe.quietMedia(tpl.content); }
-    else tpl.content.querySelectorAll("[style], audio, video, picture, input[type=image i]").forEach(el => { el.removeAttribute("style"); if (el.matches("audio, video, picture, input")) el.remove(); }); // js/rtc-safe.js missing: fail closed
+    else tpl.content.querySelectorAll("[style], audio, video, picture, input[type=image i]").forEach(el => { el.removeAttribute("style"); if (el.matches("audio, video, picture, input")) el.remove(); }); // js/security/secrets-and-allowlists.js missing: fail closed
     return tpl.innerHTML;
   }
   W.scrubHTML = scrubHTML;
@@ -129,12 +129,12 @@
   const URL_ATTRS = ["href", "xlink:href", "src", "action", "formaction", "data", "poster", "background", "srcdoc"];
   const SEL = EVENTS.map(e => `[${e}]`).concat(["[*|href]", "[src]", "[action]", "[formaction]", "[data]", "[poster]", "[background]", "[srcdoc]", "iframe", "frame", "object", "embed", "base", "meta[http-equiv]", "link[rel~=import]"]).join(",");
   const inPlugin = el => !!(el.closest && el.closest("#oxPluginHost"));
-  /* Embeds (js/docs-embeds.js): an iframe the app made after a click, which a checker registered here vouches for (an https
+  /* Embeds (js/notes/docs-embeds.js): an iframe the app made after a click, which a checker registered here vouches for (an https
      address of an allow-listed player, sandboxed without allow-same-origin). Every other iframe is still removed. */
   W.frameOk = W.frameOk || [];
   const vouched = el => W.frameOk.some(f => { try { return f(el) === true; } catch (e) { return false; } });
   const stats = W.stats = { scrubbed: 0, removed: 0 };
-  // The one script URL the app makes on purpose: the "add to Trellis" bookmarklet in Settings (js/ui-sp-vik.js), recognised by
+  // The one script URL the app makes on purpose: the "add to Trellis" bookmarklet in Settings (js/tasks/sp-vikunja-extras.js), recognised by
   // its class and its exact prefix for this page's address.
   const ownBookmarklet = el => { try { return el.tagName === "A" && el.classList.contains("spv-bm-link") && String(el.getAttribute("href") || "").startsWith("javascript:(function(){var u=" + JSON.stringify(String(location.href).split(/[?#]/)[0]) + ";"); } catch (e) { return false; } };
   function fix(el) {
@@ -227,8 +227,8 @@
   }
   if (typeof ACT !== "undefined") {
     const wrapAct = (name, pick) => { const f = ACT[name]; if (typeof f !== "function" || f._w11x) return; const g = function (el) { try { const v = pick(el); if (v) addSecret(v); } catch (e) { /* */ } return f.apply(this, arguments); }; g._w11x = true; ACT[name] = g; };
-    wrapAct("afa-key", el => el && el.value); // js/appflowy-ai.js API key field
-    wrapAct("pf-secret", el => el && el.value); // js/platform.js secrets (tokens, passwords, AI key in the apps)
+    wrapAct("afa-key", el => el && el.value); // js/ai/ai-writer.js API key field
+    wrapAct("pf-secret", el => el && el.value); // js/platform/platform.js secrets (tokens, passwords, AI key in the apps)
     wrapAct("w5d-srv", el => el && el.dataset && el.dataset.k === "token" && el.value);
   }
   if (typeof window.toast === "function" && !window.toast._w11x) {

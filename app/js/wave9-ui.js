@@ -12,7 +12,7 @@
  *   5. Calendar chips (database calendar view): a real mouse drag moves the chip (pointer-driven drag with a native
  *      drag-and-drop fallback).
  *   6. Block-editor tables: drag column edges to resize (widths kept in a `<!-- trellis:table widths=… -->` comment line
- *      right before the pipe table — documented in js/appflowy-editor.js STORAGE FORMAT), drag rows / columns by their grip to reorder, simple blocks inside
+ *      right before the pipe table — documented in js/notes/editor.js STORAGE FORMAT), drag rows / columns by their grip to reorder, simple blocks inside
  *      cells (bullets, to-dos, line breaks, stored as `<br>`-separated "- " / "- [ ] " lines inside the cell).
  *   7. Project cover banner (colour, gradient or image, like pages).
  *   8. Quick tour: time tracking and Planner steps (Super Productivity SP-X04).
@@ -91,7 +91,7 @@ const Wave9UI = (() => {
   /* ======================================================================
      2. COMMAND PALETTE PAGES (Enter) AND QUICK OPEN PAGES
      ====================================================================== */
-  // js/appflowy-pages.js adds a "Pages" group to the palette list after js/ui-plane.js renders it; the palette's own ↑ ↓ /
+  // js/notes/pages.js adds a "Pages" group to the palette list after js/plane/plane.js renders it; the palette's own ↑ ↓ /
   // Enter only knew its own items. When page hits are listed, keys walk every item in list order and Enter clicks it.
   document.addEventListener("keydown", e => {
     if (!e.target || e.target.id !== "pl-pal-q" || e.isComposing) return;
@@ -121,7 +121,7 @@ const Wave9UI = (() => {
      ====================================================================== */
   // A native HTML drag of a chip was cancelled right after dragstart under a real mouse in Chromium (the drag never left the
   // chip). Chips now move with pointer events — press, move 5 px, drop on a day — and the drop goes through
-  // js/appflowy-db.js's own drop handler (synthetic drag events), so the chosen date property is written exactly as before.
+  // js/projects/database.js's own drop handler (synthetic drag events), so the chosen date property is written exactly as before.
   // Touch: hold the chip for 0.35 s, then drag. Keyboard and synthetic drag events keep working.
   const CAL_CHIP = '[data-afd-cal] .afd-cchip, .afd-cchip[data-afd-cal]';
   if (typeof AFTER !== "undefined") AFTER.push(() => { $all('#viewBody .afd-cchip[data-afd-cal][draggable="true"]').forEach(c => { c.removeAttribute("draggable"); c.dataset.w9uDrag = "1"; }); });
@@ -165,12 +165,12 @@ const Wave9UI = (() => {
   /* ======================================================================
      6. BLOCK-EDITOR TABLES: COLUMN WIDTHS, DRAG ROWS / COLUMNS, SIMPLE BLOCKS IN CELLS (AppFlowy row 16)
      ====================================================================== */
-  // Storage (plain Markdown; also listed in js/appflowy-editor.js STORAGE FORMAT):
+  // Storage (plain Markdown; also listed in js/notes/editor.js STORAGE FORMAT):
   //   <!-- trellis:table widths=160,0,90 -->     line right before a pipe table: column widths in px (0 = automatic).
   //                                              Other Markdown tools hide the comment and show an ordinary table.
   //   | - [ ] buy paint<br>- [x] tape |          cell lines are separated by <br>; a line starting "- " is a bullet,
   //                                              "- [ ] " / "- [x] " a to-do, "1. " a numbered item (GFM keeps <br> in cells).
-  // js/appflowy-editor.js calls window.W9UTable (meta / cellHTML / cellMd / metaLine) while parsing and saving.
+  // js/notes/editor.js calls window.W9UTable (meta / cellHTML / cellMd / metaLine) while parsing and saving.
   const CL_RE = [["todo", /^[-*+] \[( |x|X)\] (.*)$/], ["ul", /^[-*+] (.*)$/], ["ol", /^(\d{1,4})[.)] (.*)$/]];
   const T9 = window.W9UTable = {
     meta(str) { const m = /\bwidths=([\d,\s]+)/.exec(String(str || "")); const widths = m ? m[1].split(",").map(x => Math.max(0, Math.min(2000, parseInt(x, 10) || 0))) : []; return widths.some(w => w > 0) ? { widths } : null; },
@@ -327,7 +327,7 @@ const Wave9UI = (() => {
      7. PROJECT COVER BANNER (AppFlowy row 40: pages have one; projects now too)
      ====================================================================== */
   // project.cover = null | {kind: "color" | "gradient" | "img", v, y (0..100 vertical position)} — the same shape as a page cover
-  // (js/appflowy-pages.js); synced with the project. Set from the project's ⋯ menu → Cover…, or the banner's own buttons.
+  // (js/notes/pages.js); synced with the project. Set from the project's ⋯ menu → Cover…, or the banner's own buttons.
   const COV_COLORS = ["#E8D5C4", "#F2C4C4", "#C9DFC4", "#C4D7EA", "#DCCDEB", "#F3E3A8", "#B9D8D2", "#3E4B45"];
   const COV_GRADS = ["linear-gradient(120deg,#f6d365,#fda085)", "linear-gradient(120deg,#84fab0,#8fd3f4)", "linear-gradient(120deg,#a18cd1,#fbc2eb)", "linear-gradient(120deg,#30cfd0,#330867)", "linear-gradient(120deg,#43e97b,#38f9d7)", "linear-gradient(120deg,#fa709a,#fee140)"];
   const COV_IMG = u => /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || ""));

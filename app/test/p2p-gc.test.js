@@ -1,7 +1,7 @@
 "use strict";
 /* node app/test/p2p-gc.test.js [seeds=6] [steps=250] — step P5, the tombstone watermark without a server
-   (docs/P2P-MULTIUSER-PLAN.md 1.6; lib/gc-mark.js, lib/sync-merge.js gcClk, js/peer-sync.js; CONTRACT.md "Peer sync").
-   On the crdt-converge harness (app/test/crdt-converge.test.js World: real js/store.js, js/crdt.js stamper and op log,
+   (docs/P2P-MULTIUSER-PLAN.md 1.6; lib/gc-mark.js, lib/sync-merge.js gcClk, js/spaces/peer-sync.js; CONTRACT.md "Peer sync").
+   On the crdt-converge harness (app/test/crdt-converge.test.js World: real js/core/store.js, js/sync/crdt.js stamper and op log,
    lib/sync-merge.js, wall clocks skewed by up to ±2 minutes, the oracle "items and blocks kept iff no removal saw their
    newest version") with app/test/fixtures/p2p-world.js, every group device collecting (env.gc).
      GC-01 property: 3–5 devices, random partitions, cut links, shuffled and duplicated batches, edits in flight, time moving

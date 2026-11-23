@@ -1,8 +1,8 @@
-/* node test/zip.test.js — js/zip.js: pure-JS inflate and the ZIP reader used by the Todoist/TickTick/DGT/OmniFocus imports. */
+/* node test/zip.test.js — js/io/zip.js: pure-JS inflate and the ZIP reader used by the Todoist/TickTick/DGT/OmniFocus imports. */
 "use strict";
 const assert = require("node:assert");
 const zlib = require("node:zlib");
-const Zip = require("../js/zip.js");
+const Zip = require("../js/io/zip.js");
 let passed = 0, failed = 0;
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);

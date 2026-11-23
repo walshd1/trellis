@@ -11,7 +11,7 @@
  *   holidayCountryFor(locale)  isWorkdayRule(rule)  skipHolidays(task, cfg) → {delta, from, to} | null  shiftDates(task, days)
  *   activityFeed(tasks, projects, opts)  tagTree(tags, meta, order)  sortByOrder(list, order)  pluginTask(t, projects)
  *   pluginFields(obj)  wsOf(record)  DEFAULT_WS
- * The UI part runs only in the browser (registries from js/ui-base.js); see CONTRACT.md "Workspaces" for the data model. */
+ * The UI part runs only in the browser (registries from js/core/ui-base.js); see CONTRACT.md "Workspaces" for the data model. */
 "use strict";
 const OrgX = (() => {
   const pad2 = n => String(n).padStart(2, "0");
@@ -191,12 +191,12 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
 
   /* ======================================================================
      1. Workspaces (Mindwtr 241): separate sets of projects, areas and tasks
-     Records carry `workspaceId` (absent = the default workspace). js/store.js keeps every workspace's records in its
+     Records carry `workspaceId` (absent = the default workspace). js/core/store.js keeps every workspace's records in its
      canonical maps; this sets its view filter to the open workspace, so S.tasks / S.projects / S.pages (the views) list
      only the open workspace's records (every list, count and view), while a lookup by id still finds any record and
      storage and sync read the canonical maps (Store.state() / Store.snapshot()). Areas live in settings.areas, which holds
      every workspace's areas (a plain array: storage, sync and backups serialise it as it is); the open workspace's areas
-     are the Store view of it, visibleAreas() (js/core.js; the same view filter, Store.visible("areas", a)).
+     are the Store view of it, visibleAreas() (js/core/core.js; the same view filter, Store.visible("areas", a)).
      ====================================================================== */
   const DEF = OrgX.DEFAULT_WS;
   const wsList = () => (Array.isArray(S.settings.workspaces) ? S.settings.workspaces : []).filter(w => w && w.id && !w.deleted);
@@ -206,12 +206,12 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   const wsName = id => { const w = wsList().find(x => x.id === id); return w ? w.name : id === DEF ? IT("wsDefault", "Personal") : id; };
   const wsOf = OrgX.wsOf;
   const visibleIn = r => !multi() || wsOf(r) === activeWs();
-  /** Every record of a collection ("tasks" | "projects" | "pages"), every workspace (js/store.js canonical map). */
+  /** Every record of a collection ("tasks" | "projects" | "pages"), every workspace (js/core/store.js canonical map). */
   const allRecords = name => Store.records(name);
   const recsOf = o => Object.values(o || {}).filter(Boolean);
   const seen = { settings: null };
   const knownAreaIds = new Set();
-  /** The views (js/store.js) show the open workspace while there is more than one; the filter is set again when the open
+  /** The views (js/core/store.js) show the open workspace while there is more than one; the filter is set again when the open
    *  workspace or the workspace list changes (switching, a settings write, a sync, a restore). */
   let viewKey = "";
   function syncView() {
@@ -219,7 +219,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     if (key === viewKey) return; viewKey = key;
     Store.setView(key ? (coll, r) => wsOf(r) === activeWs() : null);
   }
-  /** A collection replaced wholesale (live snapshot, restore; js/store.js replaceAll interceptor): records of other
+  /** A collection replaced wholesale (live snapshot, restore; js/core/store.js replaceAll interceptor): records of other
    *  workspaces that a single-workspace dataset (a backup of one workspace) does not mention are carried over. */
   Store.intercept(op => {
     if (op.kind !== "replace" || op.coll === "settings" || !op.rec || !multi()) return;
@@ -241,7 +241,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     arr.forEach(a => { if (!a) return; knownAreaIds.add(a.id); if (!Array.isArray(a.tags)) a.tags = []; });
   }
   /** A replaced settings object (a restore) whose area list holds only the open workspace's areas (an older or
-   *  single-workspace backup) keeps the other workspaces' areas, as records are kept (js/store.js replace interceptor). */
+   *  single-workspace backup) keeps the other workspaces' areas, as records are kept (js/core/store.js replace interceptor). */
   Store.intercept(op => {
     if (op.kind !== "replace" || op.coll !== "settings" || !op.rec || !S.settings || op.rec === S.settings) return;
     const inc = op.rec; const wl = (Array.isArray(inc.workspaces) ? inc.workspaces : []).filter(w => w && w.id && !w.deleted);
@@ -263,14 +263,14 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     if (normBusy || scopeDepth || !S.settings) return; normBusy = true;
     try { settingsDefaults(); normAreas(full); syncView(); } catch (e) { console.error(e); } finally { normBusy = false; }
   }
-  /** Every workspace's data, as plain objects (sync snapshots, js/sync.js syncLiveState). */
+  /** Every workspace's data, as plain objects (sync snapshots, js/sync/sync.js syncLiveState). */
   window.wsFullState = function () {
     normalizeAll();
-    const f = Store.snapshot(); // js/store.js: the canonical maps as plain objects
+    const f = Store.snapshot(); // js/core/store.js: the canonical maps as plain objects
     f.settings = Object.assign({}, S.settings, { areas: Array.from(S.settings.areas || []) });
     return f;
   };
-  // the sync snapshot (js/store.js Store.snapshot({sync: true}), js/sync.js syncLiveState) is wsFullState's
+  // the sync snapshot (js/core/store.js Store.snapshot({sync: true}), js/sync/sync.js syncLiveState) is wsFullState's
   Store.snapshotHook("before", () => normalizeAll());
   Store.snapshotHook("shape", f => { f.settings = Object.assign({}, S.settings, { areas: Array.from(S.settings.areas || []) }); return f; });
   window.wsActive = activeWs;
@@ -280,7 +280,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     return { tasks: Object.values(f.tasks), projects: Object.values(f.projects), areas: f.settings.areas || [], settings: f.settings };
   };
   /** Run fn (synchronously) with every workspace visible: Object.values(S.tasks), all(), S.settings.areas and the views'
-   *  helpers then see every record (the lifecycle sweep, SWEEP_HOOKS, "all workspaces" search; js/store.js withView(null)).
+   *  helpers then see every record (the lifecycle sweep, SWEEP_HOOKS, "all workspaces" search; js/core/store.js withView(null)).
    *  Renders asked for meanwhile are deferred until the scope ends. Nested calls share one scope. */
   window.wsAllScope = function (fn) {
     if (!multi() && !viewKey) return fn();
@@ -316,10 +316,10 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     const p = isTask && r.projectId && S.projects[r.projectId];
     const ws = src ? wsOf(src) : p ? wsOf(p) : activeWs(); if (ws !== DEF) r.workspaceId = ws;
   };
-  // a new task or project saved here gets its workspace (js/store.js interceptor on saves, before the record is placed in S)
+  // a new task or project saved here gets its workspace (js/core/store.js interceptor on saves, before the record is placed in S)
   Store.intercept(op => { if (op.touch && (op.coll === "tasks" || op.coll === "projects")) { try { stampNew(op.coll, op.rec, op.coll === "tasks"); } catch (e) { /* */ } } }, Store.PRIO.INTERCEPT);
-  // js/store.js: a settings write normalises first (interceptor; after js/wave5-big.js's own-settings check, as when these
-  // were persist* wrappers); written records show or hide themselves in the views (js/store.js); a settings write or a
+  // js/core/store.js: a settings write normalises first (interceptor; after js/wave5-big.js's own-settings check, as when these
+  // were persist* wrappers); written records show or hide themselves in the views (js/core/store.js); a settings write or a
   // replaced settings object may change the workspace list, so the view filter follows it (listener)
   Store.intercept(op => { if (op.coll === "settings" && op.kind !== "replace") normalizeAll(); }, Store.PRIO.INTERCEPT);
   Store.on("change", cs => { if (cs.ops.some(op => op.coll === "settings") && !scopeDepth) { try { syncView(); } catch (e) { console.error(e); } } }, Store.PRIO.OBSERVE);
@@ -365,7 +365,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
       const pids = new Set(projects.map(p => p.id));
       allRecords("tasks").forEach(t => { if (pids.has(t.projectId) || (kind === "area" && t.areaId === id && !t.projectId)) tasks.push(t); });
     }
-    // a move into or out of a shared space is refused before anything changes (js/spaces.js would put the workspace back
+    // a move into or out of a shared space is refused before anything changes (js/spaces/spaces.js would put the workspace back
     // record by record, after tasks had already lost their project here): one notice, and no "Moved" toast (round-3 fix)
     const SPX = typeof TrellisSpaces === "object" ? TrellisSpaces : null;
     if (SPX && SPX.isSpaceWs && tasks.concat(projects).some(r => wsOf(r) !== target && (SPX.isSpaceWs(wsOf(r)) || SPX.isSpaceWs(target)))) { toast(LX("sp.noMove", "Items can't move into or out of a shared space. Copy them instead.")); rerender(); return 0; }
@@ -664,7 +664,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     const c = ctx(); const live = all(); const later = Engine.laterMap(S.projects, live, c);
     const keep = new Set(Engine.availabilityFilter(live, mode, c, later, S.projects).map(t => t.id));
     const args = arguments;
-    return Store.withView({ tasks: t => keep.has(t.id) }, () => orig.apply(this, args)); // js/store.js: S.tasks lists only these
+    return Store.withView({ tasks: t => keep.has(t.id) }, () => orig.apply(this, args)); // js/core/store.js: S.tasks lists only these
   })(BODY.savedfilter);
   AFTER.push(m => {
     if (!m || m.kind !== "savedfilter") return; const f = (S.settings.filters || []).find(x => x.id === m.fid); if (!f) return;
@@ -706,7 +706,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
     const secs = liveInboxSecs(); const u = ui();
     const sectioned = all().filter(t => secs.some(s => inSec(t, s)));
     let h;
-    if (sectioned.length) { const ids = new Set(sectioned.map(t => t.id)); const args = arguments; h = Store.withView({ tasks: t => !ids.has(t.id) }, () => orig.apply(this, args)); } // js/store.js: the sections list their own tasks
+    if (sectioned.length) { const ids = new Set(sectioned.map(t => t.id)); const args = arguments; h = Store.withView({ tasks: t => !ids.has(t.id) }, () => orig.apply(this, args)); } // js/core/store.js: the sections list their own tasks
     else h = orig.apply(this, arguments);
     secs.forEach((s, i) => {
       const ts = all().filter(t => inSec(t, s)).sort(byDefault); const key = "ox-isec-" + s.id; const collapsed = S.ui.expanded[key] === false;

@@ -110,7 +110,7 @@ function assignNumber(s, t, now) {
 function quickAddOptions(s, now) {
   const st = s.settings || {};
   return {
-    mode: st.quickAddMode || "mindwtr", now, // the app's default style; settings.quickAddMode syncs (app/js/sync.js SYNC_KEYS)
+    mode: st.quickAddMode || "mindwtr", now, // the app's default style; settings.quickAddMode syncs (app/js/sync/sync.js SYNC_KEYS)
     projects: Object.values(s.projects || {}).filter(p => !p.deletedAt && p.status !== "archived").map(p => ({ id: p.id, name: p.name, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })),
     areas: (st.areas || []).map(a => ({ id: a.id, name: a.name })),
     people: (st.people || []).map(p => p.name),

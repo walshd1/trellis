@@ -1,4 +1,4 @@
-/* Wave 12 builder C (js/wave12-ui.js, js/wave12-sources.js, prefix w12u): views and integrations. Ids W12U-xx.
+/* Wave 12 builder C (js/wave12-ui.js, js/integrations/issue-sources-more.js, prefix w12u): views and integrations. Ids W12U-xx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave12-ui.smoke.js   (ONLY=W12U-03 runs one; W12U_SHOTS=<dir> saves
    screenshots). W12U-07 starts the sync server (server/src/server.js) and a local fake Jira; W12U-10 builds a 10,000-task
    library in IndexedDB (test/perf-data.js). Server-side tests: server/test/w12-sources.test.js (W12S-xx). */
@@ -339,8 +339,8 @@ const openGap = async (p, ev, id) => {
     // a web page hands them to the sync server (no server: a plain message, nothing fetched)
     const e = await ev(async () => { TrellisStorage.meta.set("gxSources", [{ id: "cu1", type: "clickup", token: "pk_x" }]); try { await GXUI.serverRunner({ id: "cu1", type: "clickup", token: "pk_x" }); return "no error"; } catch (x) { return x.code + ": " + x.message; } });
     ok(/needs_server: ClickUp doesn't accept requests from a web page/.test(e), "on a web page without a server: " + e);
-    // the providers load on first use (Taskwarrior row 203: js/wave12-sources.js left the start-up scripts)
-    ok(await ev(() => typeof W12S === "undefined" && GX.SOURCES.clickup.stub === true), "js/wave12-sources.js is not loaded at start; a stand-in holds the type");
+    // the providers load on first use (Taskwarrior row 203: js/integrations/issue-sources-more.js left the start-up scripts)
+    ok(await ev(() => typeof W12S === "undefined" && GX.SOURCES.clickup.stub === true), "js/integrations/issue-sources-more.js is not loaded at start; a stand-in holds the type");
     await ev(() => W12U.loadSources());
     ok(await ev(() => typeof W12S === "object" && !GX.SOURCES.clickup.stub && GX.SOURCES.clickup.webName === "ClickUp"), "loaded on first use, the real definitions replace the stand-ins");
     const norm = await ev(() => [W12S.normalizeClickup([{ id: "a", name: "T", status: { type: "closed" }, priority: { id: "1" }, due_date: String(new Date(2026, 10, 20, 9).getTime()), list: { id: "L", name: "Ls" } }])[0], W12S.normalizeTrello([{ id: "c", name: "Card", dueComplete: false, idBoard: "b", labels: [{ color: "red", name: "" }] }], [{ id: "b", name: "Board" }])[0]]);

@@ -321,7 +321,7 @@ const W10I = (() => {
     const ok = !errors.length;
     return { ok, errors, warnings, plugin: ok ? { id: m.id, name: m.name.trim(), version: m.version, main, code, description: trim(m.description || "", 500), author: trim(m.author || "", 120), homepage: /^https:\/\//i.test(String(m.homepage || "")) ? String(m.homepage).slice(0, 300) : "", permissions: perms.filter(x => PERMS.includes(x)) } : null };
   }
-  /** Read a plug-in ZIP (manifest.json at the root or inside one top folder) with js/zip.js → {manifest, files}. */
+  /** Read a plug-in ZIP (manifest.json at the root or inside one top folder) with js/io/zip.js → {manifest, files}. */
   async function unzipPlugin(bytes, Zip) {
     if (!Zip || !Zip.isZip(bytes)) throw new Error("That file isn't a ZIP archive.");
     const ents = await Zip.read(bytes, { maxEntries: 200, maxTotal: 4e6, maxEntry: 2e6 }); // zip-bomb caps (wave 11): a plug-in is small
@@ -509,7 +509,7 @@ if (typeof module !== "undefined") module.exports = W10I;
     const prev = window.GX_SRC_LABELS;
     window.GX_SRC_LABELS = () => Object.assign({}, typeof prev === "function" ? prev() : {}, { jira: IT("srcJira", "Jira issues assigned to me"), openproject: IT("srcOp", "OpenProject work packages assigned to me"), azdo: IT("srcAz", "Azure DevOps work items assigned to me"), linear: IT("srcLin", "Linear issues assigned to me") },
       Object.fromEntries(Object.entries(GX.SOURCES).filter(e => e[1].bw).map(([k, d]) => [k, LX("w12u.srcBw", "{name}: assigned to me", { name: d.webName })])), // lib/bw-sources.js (js/wave12-ui.js)
-      (() => { try { return GX.SOURCES.clickup; } catch (e) { return null; } })() ? { clickup: LX("w12u.srcClickup", "ClickUp tasks assigned to me"), trello: LX("w12u.srcTrello", "Trello cards I'm a member of"), deck: LX("w12u.srcDeck", "Nextcloud Deck cards assigned to me") } : {}); // wave 12 (js/wave12-sources.js)
+      (() => { try { return GX.SOURCES.clickup; } catch (e) { return null; } })() ? { clickup: LX("w12u.srcClickup", "ClickUp tasks assigned to me"), trello: LX("w12u.srcTrello", "Trello cards I'm a member of"), deck: LX("w12u.srcDeck", "Nextcloud Deck cards assigned to me") } : {}); // wave 12 (js/integrations/issue-sources-more.js)
   }
   AFTER.push(() => {
     const f = $1('form[data-form="gx-src-add"]'); if (!f || f.querySelector('[name="w10iUser"]')) return;

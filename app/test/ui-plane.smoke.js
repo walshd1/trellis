@@ -1,4 +1,4 @@
-/* Smoke test for js/ui-plane.js on the real app (local mode). Run: node test/ui-plane.smoke.js */
+/* Smoke test for js/plane/plane.js on the real app (local mode). Run: node test/ui-plane.smoke.js */
 const { chromium } = require("playwright");
 const path = require("path");
 const assert = require("node:assert");

@@ -1,5 +1,5 @@
-/* Direct sync between devices in real browsers (docs/P2P-MULTIUSER-PLAN.md step P4; CONTRACT.md "Peer sync"; js/p2p.js,
-   js/p2p-app.js, js/p2p-ui.js, js/peer-rtc.js over js/peer-sync.js and lib/peer-proto.js). Each device is its own Playwright
+/* Direct sync between devices in real browsers (docs/P2P-MULTIUSER-PLAN.md step P4; CONTRACT.md "Peer sync"; js/spaces/p2p.js,
+   js/spaces/p2p-app.js, js/spaces/p2p-ui.js, js/spaces/peer-rtc.js over js/spaces/peer-sync.js and lib/peer-proto.js). Each device is its own Playwright
    Chromium context; the app comes from a plain static file server (no Trellis server anywhere), and the WebRTC connections
    use host candidates only (no STUN), so they stay on this machine.
    P2P-01 two browsers: A turns on the Labs switch, creates a group (the recovery code is shown once), shows a pairing offer

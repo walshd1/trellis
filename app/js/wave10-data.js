@@ -1,6 +1,6 @@
 /* Wave-10 data / sync gaps (prefix w10d). Tests: test/wave10-data.smoke.js (W10D-xx), test/wave10-data.test.js,
  * server/test/wave10-data.test.js (W10D-Sx). Targeted fixes live where the behaviour belongs and point here:
- *   - js/sync.js        page block merge no longer adds leading blank lines (FULL-APPFLOWY 162); syncNow runs one
+ *   - js/sync/sync.js        page block merge no longer adds leading blank lines (FULL-APPFLOWY 162); syncNow runs one
  *                       follow-up sync for a caller whose changes the in-flight run missed, and applying a sync result
  *                       keeps records created or edited while it was in flight (FULL-MINDWTR 223 note: first WebDAV sync
  *                       of a second device lost device A's task). Vendored into server/.
@@ -85,7 +85,7 @@ const Wave10Data = (() => {
         IndexedDB. Without a server, or where the server can't be reached (the claude.ai artifact can't), files stay on
         their device as before and the drawer says so.
         With sync encryption on (red team CRY-R2-04) the file is sealed before upload with a key derived from the sync key
-        (TrellisSync.sealBlob, js/sync.js): the server stores and names the ciphertext (SHA-256 of the sealed body) and
+        (TrellisSync.sealBlob, js/sync/sync.js): the server stores and names the ciphertext (SHA-256 of the sealed body) and
         never sees the file or a hash of it. The record carries a.blobEnc = {v: 1, salt} so other devices know to open it
         with the sync key of that salt. While encryption is on but locked nothing is uploaded. Files uploaded before
         encryption was turned on (no blobEnc) still download as before, checked against their plain SHA-256.

@@ -1,4 +1,4 @@
-/* Encrypted delta sync (CONTRACT.md "Encrypted relay"; js/sync-delta.js encSync, js/sync.js Keyring sealBatch / openBatch /
+/* Encrypted delta sync (CONTRACT.md "Encrypted relay"; js/sync/sync-delta.js encSync, js/sync/sync.js Keyring sealBatch / openBatch /
    runEncSnapshot, server/src/delta.js handleEnc) against the real sync server, with a hostile server simulated by changing
    its answers on the way to the device.
      DE-01 encrypted devices sync by sealed batches: they converge; the server never holds a readable title; one edit is one batch
@@ -22,10 +22,10 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const SM = require("../lib/sync-merge.js");
-const C = require("../js/crdt.js");
+const C = require("../js/sync/crdt.js");
 const H = require("../lib/hlc.js");
-const DS = require("../js/sync-delta.js");
-const TS = require("../js/sync.js");
+const DS = require("../js/sync/sync-delta.js");
+const TS = require("../js/sync/sync.js");
 const SERVER = path.join(__dirname, "..", "..", "server");
 const has = fs.existsSync(path.join(SERVER, "src", "app.js")) && fs.existsSync(path.join(SERVER, "vendor", "sync-delta.js"));
 const TOKEN = "delta-enc-token-0123456789abcdefgh";
@@ -49,7 +49,7 @@ async function server(env = {}) {
 }
 /** A device with sync encryption on (a Keyring holding the passphrase's key for the library's salt). */
 function device(srv, name, opts = {}) {
-  delete require.cache[require.resolve("../js/store.js")]; const Store = require("../js/store.js");
+  delete require.cache[require.resolve("../js/core/store.js")]; const Store = require("../js/core/store.js");
   const S = { settings: {} }; Store.bind(() => S); Store.expose(S); COLLS.forEach(c => Store.commitAtLoad(c));
   const m = { deviceId: name, hlcNode: H.newNode(() => Math.random()) }; const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => { m[k] = v; }, all: () => Object.assign({}, m) };
   Store.on("change", cs => cs.ops.forEach(op => { if (op.kind === "delete" && op.coll !== "settings") { const tb = Object.assign({}, m.tombstones || {}); tb[op.id] = Math.max(tb[op.id] || 0, (op.rec && op.rec.deletedAt) || Date.now()); m.tombstones = tb; } }), Store.PRIO.PERSIST);

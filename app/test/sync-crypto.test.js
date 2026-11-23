@@ -2,7 +2,7 @@
 /* node test/sync-crypto.test.js — end-to-end sync encryption: envelope format, wrong passphrase, encrypted file sync,
    salt adoption between devices, and client-side merge against a server that stores ciphertext opaquely. */
 const assert = require("node:assert");
-const S = require("../js/sync.js");
+const S = require("../js/sync/sync.js");
 
 let passed = 0, failed = 0; const queue = [];
 const test = (name, fn) => queue.push([name, fn]);

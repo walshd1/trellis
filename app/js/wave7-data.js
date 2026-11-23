@@ -2,10 +2,10 @@
  * docs/benchmarks/FULL-*.md). Targeted fixes live in the earlier modules and point here:
  *   - js/integrations-extra.js  Planner: new tasks are assigned to the signed-in user; the default plan's own tasks are read (MS To Do 48)
  *   - js/wave5-big.js           Trello sign-in: pending marker in localStorage, token handed back to the original tab (VK-S05)
- *   - js/engine.js              Duplicate: file attachments stay behind, checklist items get new ids (Mindwtr A21)
- *   - js/ui-plane.js            command palette "Commands" group (plug-in commands)
+ *   - js/core/engine.js              Duplicate: file attachments stay behind, checklist items get new ids (Mindwtr A21)
+ *   - js/plane/plane.js            command palette "Commands" group (plug-in commands)
  *   - js/ui-extra.js            "url:" backgrounds (Unsplash photos, hotlinked as Unsplash requires)
- *   - js/wave6-ui.js, ui-todo-tt.js, wave5-ui.js  lunar dates from js/wave7-lunar.js (embedded table) instead of ICU
+ *   - js/wave6-ui.js, ui-todo-tt.js, wave5-ui.js  lunar dates from js/calendar/lunar.js (embedded table) instead of ICU
  * Sections below:
  *   1. Trello token hand-off between tabs (installed web app opens Trello in a new tab)
  *   2. Tracking presence across devices (SP-X05): settings.trackPresence (synced)
@@ -85,7 +85,7 @@ const Wave7Data = (() => {
       .filter(e => e && e.on && e.taskId && e.since && now - e.since < STALE && !((P["stop:" + e.id] || {}).at >= e.since));
   }
   /* Stop here because tracking stopped / moved elsewhere at `fromMs`: this device's time after that moment is given back.
-     The task's time then counts up to fromMs (t.tsdAt = fromMs, js/sync.js withTime), so the other device's copy, which
+     The task's time then counts up to fromMs (t.tsdAt = fromMs, js/sync/sync.js withTime), so the other device's copy, which
      counts further, wins the time at the next sync. If a sync already brought in a copy that counts further than this
      device's last tick (t.tsdAt > tr.last: another device's time, which already holds ours up to fromMs), it is kept as is. */
   function stopFrom(tr, fromMs) {
@@ -465,7 +465,7 @@ trellis.command("snooze-week", "Snooze a week", async t => {
 
   /* ======================================================================
      8. LUNAR CALENDAR (TickTick 116 / 57): js/wave6-ui.js asks w7dLunarOf(d) for the calendar's lunar line. The
-        date comes from the embedded 1900–2100 table (js/wave7-lunar.js); a lunar festival or solar term replaces
+        date comes from the embedded 1900–2100 table (js/calendar/lunar.js); a lunar festival or solar term replaces
         the day number, as in TickTick.
      ====================================================================== */
   const FEST_EN = { springFestival: "Spring Festival", lantern: "Lantern Festival", dragonHead: "Dragon Raises Head", dragonBoat: "Dragon Boat Festival", qixi: "Qixi Festival", ghost: "Ghost Festival", midAutumn: "Mid-Autumn Festival", doubleNinth: "Double Ninth Festival", laba: "Laba Festival", littleNewYear: "Little New Year", newYearsEve: "Lunar New Year's Eve" };

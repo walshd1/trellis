@@ -1,4 +1,4 @@
-/* Smoke test for the cross-tool gaps (js/ui-outline.js + engine/core/ui-base hooks): paused projects and tags,
+/* Smoke test for the cross-tool gaps (js/tasks/outline.js + engine/core/ui-base hooks): paused projects and tags,
    nested subtasks (nesting, collapse, hide done, Tab/Shift+Tab, menu indent/outdent, duplicate, trash, complete),
    planned date, per-project review intervals, repeat pause/resume/detach/skip, Undo toasts.
    Run: node test/bench-engine.smoke.js */

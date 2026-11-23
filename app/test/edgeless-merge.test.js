@@ -1,7 +1,7 @@
 /* Whiteboard elements merge one by one (docs/P2P-MULTIUSER-PLAN.md step S9, the per-element merge check; CONTRACT.md
    "Edgeless whiteboards"): page.edgeless is an "id" array of lib/crdt-fields.js, so concurrent edits of different
    elements by different devices all survive, and every device converges on the same board whatever order the copies
-   meet in. Each device is the real code: its own js/store.js, js/crdt.js stamper, lib/sync-merge.js buildSnapshotFrom /
+   meet in. Each device is the real code: its own js/core/store.js, js/sync/crdt.js stamper, lib/sync-merge.js buildSnapshotFrom /
    mergeSnapshots / planApply and Store.applyRemote (the same harness as app/test/crdt-fields.test.js).
    EM-01 property: 3 devices, 60 seeds × 3 rounds of random concurrent edits (move, resize, restyle, retext, add, delete),
          copies exchanged through a server in random order with repeats: every device and the server hold the identical
@@ -14,7 +14,7 @@
 "use strict";
 const assert = require("node:assert");
 const SM = require("../lib/sync-merge.js");
-const C = require("../js/crdt.js");
+const C = require("../js/sync/crdt.js");
 const M = require("../lib/edgeless-model.js");
 
 let n = 0;
@@ -27,7 +27,7 @@ const empty = () => ({ format: "trellis-sync", version: 1, deviceId: "srv", save
 let srv = empty();
 
 function device(name) {
-  delete require.cache[require.resolve("../js/store.js")]; const Store = require("../js/store.js");
+  delete require.cache[require.resolve("../js/core/store.js")]; const Store = require("../js/core/store.js");
   const S = { settings: {} }; Store.bind(() => S); Store.expose(S); ["tasks", "projects", "pages"].forEach(c => Store.commitAtLoad(c));
   const m = { deviceId: name }; const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => (m[k] = v) };
   const D = { name, Store };

@@ -1,7 +1,7 @@
 "use strict";
 /* node app/test/peer-proto.test.js [fuzz=3000] — the peer session protocol (lib/peer-proto.js; docs/P2P-MULTIUSER-PLAN.md
-   1.3, step P2; CONTRACT.md "Peer sync"). Device keys from js/identity.js, a signed roster from lib/roster.js, envelope v4
-   from js/sync.js; WebCrypto is node:crypto's webcrypto. Seeded randomness (fuzz), so a failure replays.
+   1.3, step P2; CONTRACT.md "Peer sync"). Device keys from js/spaces/identity.js, a signed roster from lib/roster.js, envelope v4
+   from js/sync/sync.js; WebCrypto is node:crypto's webcrypto. Seeded randomness (fuzz), so a failure replays.
    PP-01 handshake (known), messages both ways, an 8 MB-capped message cut into 64 KB frames, a byte stream re-framed
    PP-02 man in the middle: swapped ephemeral keys fail; a middle device with its own key is not trusted; a relayed
          session gives the middle nothing it can read; a stranger is refused
@@ -19,9 +19,9 @@
 const assert = require("node:assert");
 const wc = require("node:crypto").webcrypto;
 const P = require("../lib/peer-proto.js");
-const I = require("../js/identity.js");
+const I = require("../js/spaces/identity.js");
 const R = require("../lib/roster.js");
-const S = require("../js/sync.js");
+const S = require("../js/sync/sync.js");
 const H = require("../lib/hlc.js");
 
 const FUZZ = +(process.argv[2] || 3000);

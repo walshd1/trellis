@@ -5,7 +5,7 @@
  * One intermediate representation feeds every writer, so the formats agree: lib/odf.js (ODT, ODS, ODP) and lib/ooxml.js
  * (DOCX, XLSX) read these models and never parse Markdown themselves.
  *
- *   TrellisDocModel.fromMarkdown(md, meta?) → DocModel     Trellis page / note / task Markdown (js/appflowy-editor.js syntax)
+ *   TrellisDocModel.fromMarkdown(md, meta?) → DocModel     Trellis page / note / task Markdown (js/notes/editor.js syntax)
  *   TrellisDocModel.inline(text)            → runs         inline Markdown only
  *   TrellisDocModel.sheetModel(spec)        → SheetModel   typed cells (cell(v, type) for one value)
  *   TrellisDocModel.slideModel(spec)        → SlideModel   / slidesFromDoc(doc, opts) (headings or an outline → slides)

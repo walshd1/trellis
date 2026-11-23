@@ -2,9 +2,9 @@
    Run: node app/test/taskwarrior.test.js. Test ids TWA-xx. */
 "use strict";
 const assert = require("node:assert");
-global.Recur = require("../js/recur.js");
-const { QuickAdd, Filter } = require("../js/parse.js");
-const Engine = require("../js/engine.js");
+global.Recur = require("../js/core/recur.js");
+const { QuickAdd, Filter } = require("../js/core/parse.js");
+const Engine = require("../js/core/engine.js");
 
 let pass = 0, fail = 0; const failures = [];
 function test(name, fn) { try { fn(); pass++; } catch (e) { fail++; failures.push(`✗ ${name}\n    ${String(e && e.stack || e).split("\n").slice(0, 4).join("\n    ")}`); } }
@@ -144,7 +144,7 @@ test("TWA-09 quick add takes the unambiguous words on their own and the rest aft
 
 /* ---------- gap #2: Taskwarrior JSON import / export (pure part) ---------- */
 {
-  const TWA = require("../js/taskwarrior-a.js");
+  const TWA = require("../js/taskwarrior/taskwarrior.js");
   const IOX = require("../js/io-extra.js");
   const fs = require("node:fs"); const path = require("node:path");
   const FIX = fs.readFileSync(path.join(__dirname, "fixtures", "tw-export.json"), "utf8");
@@ -207,7 +207,7 @@ test("TWA-09 quick add takes the unambiguous words on their own and the rest aft
 }
 
 test("TWA-19 the CSV column mapper reads Taskwarrior's compact dates (20261118T170000Z)", () => {
-  const Importers = require("../js/importers.js");
+  const Importers = require("../js/io/importers.js");
   const a = Importers.parseDate("20261118T170000Z"), b = Importers.parseDate("2026-11-18T17:00:00Z");
   assert.ok(a && b); assert.strictEqual(a.ms, b.ms); assert.strictEqual(a.value, b.value);
 });

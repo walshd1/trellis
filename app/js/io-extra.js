@@ -4,7 +4,7 @@
  * Clean-room: written from the tools' public documentation and the published file formats; no code copied from Vikunja or
  * Mindwtr (AGPL) or any other app.
  *
- * Pure part (global IOX, also module.exports for Node tests). Every importer returns a plan in the js/importers.js shape:
+ * Pure part (global IOX, also module.exports for Node tests). Every importer returns a plan in the js/io/importers.js shape:
  *   {areas, projects:[{key, name, notes, status, parentKey, sections:[{key,title}]}], tasks:[{key, title, …, projectKey,
  *    sectionKey, parentKey, ext:{system,id}, matchId?}], warnings, mapping:[[from, to]], counts}  or {error}
  *   vikunja(jsonOrFiles)  trello(json)  wekan(json)  planka(json | json[])  msTodo(json)
@@ -16,9 +16,9 @@
  * in the browser and plugs in through SETTINGS_SECTIONS / ACT / SWEEP_HOOKS. */
 "use strict";
 const IOX = (() => {
-  const IMP = typeof Importers !== "undefined" ? Importers : (typeof require === "function" ? require("./importers.js") : null);
-  const REC = () => (typeof Recur !== "undefined" ? Recur : (typeof require === "function" ? require("./recur.js") : null));
-  const TWQ = () => { try { return TWA; } catch (e) { try { return require("./taskwarrior-a.js"); } catch (e2) { return null; } } }; // loads after this file
+  const IMP = typeof Importers !== "undefined" ? Importers : (typeof require === "function" ? require("./io/importers.js") : null);
+  const REC = () => (typeof Recur !== "undefined" ? Recur : (typeof require === "function" ? require("./core/recur.js") : null));
+  const TWQ = () => { try { return TWA; } catch (e) { try { return require("./taskwarrior/taskwarrior.js"); } catch (e2) { return null; } } }; // loads after this file
   const pad2 = n => String(n).padStart(2, "0");
   const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   const fmt = (d, withTime) => ymd(d) + (withTime ? `T${pad2(d.getHours())}:${pad2(d.getMinutes())}` : "");
@@ -638,7 +638,7 @@ const IOX = (() => {
     if (d.included && (d.included.cards || d.included.lists)) return "planka";
     if (Array.isArray(d.cards) && Array.isArray(d.lists)) { if (d.cards.some(c => "_id" in c) || Array.isArray(d.swimlanes)) return "wekan"; if (d.cards.some(c => "idList" in c)) return "trello"; if (d.cards.some(c => "listId" in c)) return "planka"; }
     if (Array.isArray(d.value) || Array.isArray(d.lists) || (d.displayName && d.tasks)) return "mstodo";
-    const tw = TWQ(); if (tw && tw.isTw([d])) return "taskwarrior"; // `task export` (js/taskwarrior-a.js): an array or one task
+    const tw = TWQ(); if (tw && tw.isTw([d])) return "taskwarrior"; // `task export` (js/taskwarrior/taskwarrior.js): an array or one task
     return null;
   }
 
@@ -761,13 +761,13 @@ if (typeof module !== "undefined") module.exports = IOX;
       toast(IT("saved", "Saved {name}", { name: filename }));
     } catch (e) { toast(IT("notSaved", "The file wasn't saved.")); }
   }
-  W.deliver = deliver; // other parts save files the same way (e.g. js/objects-ui.js: an uploaded file of a Files property)
+  W.deliver = deliver; // other parts save files the same way (e.g. js/objects/objects-ui.js: an uploaded file of a Files property)
   // Exports cover every workspace (js/org-extra.js) unless "Only the open workspace" is ticked (per device).
   const wsOnly = () => typeof lpGet === "function" && lpGet("ioExpWsOnly", false) === true && typeof OrgWs !== "undefined" && OrgWs.multi();
   const everyWs = () => (typeof allWorkspacesData === "function" ? allWorkspacesData() : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings });
-  const spx = d => (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(d) : d); // shared spaces only when chosen (js/spaces.js)
+  const spx = d => (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(d) : d); // shared spaces only when chosen (js/spaces/spaces.js)
   const dataNow = () => { const d = wsOnly() ? { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: visibleAreas() } : spx(everyWs()); return { tasks: d.tasks.filter(t => !t.deletedAt), projects: d.projects.filter(p => !p.deletedAt), areas: d.areas || [] }; };
-  W.dataNow = dataNow; // js/office-export.js (tasks as a spreadsheet) follows the same scope
+  W.dataNow = dataNow; // js/notes/office-export.js (tasks as a spreadsheet) follows the same scope
   const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
 
   /* ---------- importers: reading files ---------- */
@@ -808,7 +808,7 @@ if (typeof module !== "undefined") module.exports = IOX;
       return IOX.remindersCSV(files[0].text, Object.assign({ name: files[0].name.replace(/\.csv$/i, "") }, o));
     }
     if (kind === "vikunja") { const r = files.some(f => f.zip) ? IOX.vikunja(files, o) : IOX.vikunja(files[0].text, o); return r; }
-    const twText = files.map(f => f.text).join("\n"); // Taskwarrior: a JSON array or one task per line (js/taskwarrior-a.js)
+    const twText = files.map(f => f.text).join("\n"); // Taskwarrior: a JSON array or one task per line (js/taskwarrior/taskwarrior.js)
     if (kind === "taskwarrior" || TWA.isTw(TWA.readExport(twText))) return TWA.toPlan(twText, { t: (k, fb, v) => IT("tw." + k, fb, v) });
     const f = files.find(x => /\.json$/i.test(x.name)) || files[0];
     let d; try { d = JSON.parse(f.text.replace(/^﻿/, "")); } catch (e) { return { error: IT("badJson", "The file is not valid JSON.") }; }
@@ -871,7 +871,7 @@ if (typeof module !== "undefined") module.exports = IOX;
      yielding to the page in between, with progress and cancel (a cancelled import is undone: nothing half-applied stays).
      Every write still goes through Store.put, so the interceptors (roleGuard in a space, before-hooks) see each record. */
   /* Red team R12-01: the workspace an import goes to is the one open when it starts (rec.ws). Every record it creates is
-     filed there (the interceptor below, between js/org-extra.js's stamp and js/spaces.js's roleGuard, so a space's role
+     filed there (the interceptor below, between js/org-extra.js's stamp and js/spaces/spaces.js's roleGuard, so a space's role
      still decides), the open workspace can't change while it applies (OrgWs.hold), and its journal action lives in that
      workspace's journal. R12-02: rec.wrote keeps each record as the import last wrote it (the slices' change sets), so an
      undo puts back only what is still as the import left it. */
@@ -905,7 +905,7 @@ if (typeof module !== "undefined") module.exports = IOX;
   }
   const BIG = 2000; // tasks: an import this large moves a localStorage library to IndexedDB first
   const newRec = opts => ({ tasks: [], projects: [], areas: [], sections: [], updated: [], skipped: 0, trashed: 0, elsewhere: 0, src: opts.src || "", ws: opts.ws != null ? String(opts.ws) : openWs(), wrote: new Map(), jDone: { tasks: 0, projects: 0, updated: 0 } });
-  const twj = () => { try { return TWJ && TWJ.quiet ? TWJ : null; } catch (e) { return null; } }; // js/tw-undo.js (loads later)
+  const twj = () => { try { return TWJ && TWJ.quiet ? TWJ : null; } catch (e) { return null; } }; // js/taskwarrior/undo.js (loads later)
   const quiet = fn => { const j = twj(); return j ? j.quiet(fn) : fn(); };
   const IGN = new Set(["updatedAt", "modifiedBy", "activity", "_clk", "firedKeys", "calEvents"]); // bookkeeping, not an edit
   const J = v => (v === undefined ? "null" : JSON.stringify(v));
@@ -945,7 +945,7 @@ if (typeof module !== "undefined") module.exports = IOX;
   function expire(rec) { if (!rec.journalId) return; expiring.add(rec); }
   const expireAll = () => { if (!expiring.size) return; const j = twj(); expiring.forEach(rec => { rec.expired = true; if (j) j.detach(rec.journalId); }); expiring.clear(); };
   Store.on("change", cs => { if (expiring.size && (cs.origins || [cs.origin]).some(o => o === "remote" || o === "sync")) expireAll(); }, Store.PRIO.OBSERVE);
-  SYNC_HOOKS.start.push(() => expireAll()); // js/sync.js (loads first)
+  SYNC_HOOKS.start.push(() => expireAll()); // js/sync/sync.js (loads first)
   W.expireImports = expireAll; // (tests)
   /* R12-04: an import that runs over several slices writes its journal action (empty) and a marker before the first
      slice, and adds each slice's steps as it goes; a page closed mid-import leaves both, and the next start offers to
@@ -1044,7 +1044,7 @@ if (typeof module !== "undefined") module.exports = IOX;
       const t = createTask(f); tId[pt.key] = t.id; rec.tasks.push(t.id); made.add(t.id);
     };
     const made = new Set(); // rec.tasks as a set (a scan per subtask was quadratic)
-    // importer-specific links (Taskwarrior depends, properties: js/taskwarrior-a.js). When the importer lists its keys
+    // importer-specific links (Taskwarrior depends, properties: js/taskwarrior/taskwarrior.js). When the importer lists its keys
     // (af.keys) and what each waits for (af.waits: the plan keys of the tasks it links to), a task's links are made in the
     // same slice as the task once those exist, so the task is written once; the others (links forward) at the end.
     const af = plan.afterApply; const keys = af && af.keys ? af.keys() : null;
@@ -1432,7 +1432,7 @@ if (typeof module !== "undefined") module.exports = IOX;
     toast(IT("bkRestored", "Restored the backup from {when}", { when: new Date(r.at).toLocaleString() }), () => replaceAll(prev));
     refresh();
   });
-  function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/store.js origin
+  function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/core/store.js origin
   function replaceAllNow(d) {
     const byId = l => { const o = {}; (l || []).forEach(x => { o[x.id] = x; }); return o; };
     const keep = typeof keepOtherWorkspaces === "function" ? keepOtherWorkspaces : (n, x) => x; const recs = typeof ownRecords === "function" ? ownRecords : c => Object.values(c);

@@ -99,10 +99,10 @@ function clampMap(m, now) {
   return copy || m;
 }
 
-/** Operation time of a record: max(updatedAt, deletedAt, createdAt) — as in the app's js/sync.js. */
+/** Operation time of a record: max(updatedAt, deletedAt, createdAt) — as in the app's js/sync/sync.js. */
 function opTime(r, clock) { return Math.max(clock.ts(r.updatedAt, r.id), r.deletedAt ? clock.ts(r.deletedAt, r.id) : 0, clock.ts(r.createdAt, r.id)); }
 
-/* Delete-vs-live window (Mindwtr; same rule as the app's js/sync.js): more than 30 s apart the newer operation wins;
+/* Delete-vs-live window (Mindwtr; same rule as the app's js/sync/sync.js): more than 30 s apart the newer operation wins;
    inside the window a higher `rev` wins when present, an unchanged live copy lets the delete win, otherwise the live
    edit is kept. A deleted copy with stale clocks (an older client trashed it) keeps the "@" of the version it was
    trashed from: a live copy not newer than that version loses, one newer than it and than the delete wins (the app's
@@ -135,7 +135,7 @@ function pickWinner(a, b, clock) {
   return stable(a) >= stable(b) ? "a" : "b";
 }
 
-/* Tracked time (app js/sync.js withTime, CONTRACT task.tsdAt): t.tsd / t.timeSpent change on the tracking device without
+/* Tracked time (app js/sync/sync.js withTime, CONTRACT task.tsdAt): t.tsd / t.timeSpent change on the tracking device without
    bumping updatedAt, so they merge on their own stamp t.tsdAt. The copy whose time is counted further (newer tsdAt) gives
    tsd + timeSpent + tsdAt, whichever copy wins the rest of the record. Equal or missing stamps keep the winner's time.
    Deleted copies are left alone. */
@@ -329,7 +329,7 @@ function mergeSnapshotsFallback(a, b, opts = {}) {
 /* ---------- preferred path: the app's own merge ---------- */
 let AppSync = null;
 try {
-  const m = require("../vendor/sync-merge.js"); // app/lib/sync-merge.js (the same code js/sync.js runs in the app)
+  const m = require("../vendor/sync-merge.js"); // app/lib/sync-merge.js (the same code js/sync/sync.js runs in the app)
   if (m && typeof m.mergeSnapshots === "function") AppSync = m;
 } catch { AppSync = null; }
 /* Edgeless whiteboards (vendor/edgeless-model.js = app/lib/edgeless-model.js): page.mode, page.edgelessTheme and the

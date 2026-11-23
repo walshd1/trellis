@@ -1,5 +1,5 @@
 /* Red team round 4, R4-01: a record or a restored collection nested thousands of levels deep is pruned at the Store seam
-   (js/redteam-client.js interceptor), so saving, reloading and building the sync snapshot never overflow the stack. R4-02: a
+   (js/security/client-hardening.js interceptor), so saving, reloading and building the sync snapshot never overflow the stack. R4-02: a
    record id with selector characters can't break row lookups (CSS.escape). */
 const path = require("path");
 const { chromium } = require("playwright");

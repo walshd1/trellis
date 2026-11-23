@@ -3,7 +3,7 @@
  * audit's specs (docs/benchmarks/FULL-ANYTYPE.md gap list): behaviour only, no Anytype code read or copied.
  *
  * Every object is a task or a page (or a project), and has a type. Types and properties are records in the pages
- * collection (otype "type" / "prop", see js/objects.js), so they sync, merge per field and follow workspaces like pages.
+ * collection (otype "type" / "prop", see js/objects/objects.js), so they sync, merge per field and follow workspaces like pages.
  * This file holds what needs no DOM: the built-in types and layouts, the property formats, the migration plan from
  * per-project custom fields into the space-wide library, query conditions and sorts over any object, and the date index
  * (what was created, edited, due or mentioned on a day). Node-requireable (test/objmodel.test.js).
@@ -34,7 +34,7 @@ const ObjModel = (() => {
     { id: "sp-email", name: "Email", format: "email" }, { id: "sp-phone", name: "Phone", format: "phone" },
   ];
   const builtinRecId = (/** @type {string} */ key) => "ot-" + key;
-  /** Property formats offered for library properties (js/appflowy-db.js PROP_TYPES renders and parses them; the extra
+  /** Property formats offered for library properties (js/projects/database.js PROP_TYPES renders and parses them; the extra
    * project formats — date range, checklist, person, relation, rollup, AI — stay available to project properties). */
   const FORMATS = ["text", "number", "date", "select", "multi", "object", "files", "checkbox", "url", "email", "phone", "createdBy", "modifiedBy", "created", "modified"];
   /** Keys every object answers in queries, besides "cf:<propId>". */
@@ -171,7 +171,7 @@ const ObjModel = (() => {
     return out;
   }
   /* ---------- global properties (Taskwarrior UDAs, wave B item 5) ----------
-     A library property with `global: true` exists on every project (js/tw-props.js adds it to each project's fields with
+     A library property with `global: true` exists on every project (js/taskwarrior/properties.js adds it to each project's fields with
      the same id) and on tasks without a project. It may carry `def` (the value a new task gets), `indicator` (a short mark
      shown on rows that have a value) and option colours. The duration format stores minutes. */
   /** Minutes from "1h30m", "90m", "1.5h", "2d", "1w", "3d4h", ISO 8601 "PT1H30M" / "P2DT3H" / "P1W", or a plain number

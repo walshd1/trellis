@@ -12,7 +12,7 @@
  *   4. Mentions (FULL-APPFLOWY 132): unread state per device, a sidebar count, Mark all as read, and a notification (toast and,
  *      when allowed, a system notification) when a mention arrives that was not typed in this device's open task.
  *   AI provider settings (timeout, effort, model list, extra parameters, Gemini; FULL-MINDWTR 259) and the per-property
- *   translation language (FULL-APPFLOWY 112) are small edits in js/appflowy-ai.js and js/appflowy-db.js.
+ *   translation language (FULL-APPFLOWY 112) are small edits in js/ai/ai-writer.js and js/projects/database.js.
  * Every model call goes through the existing provider layer (CAP.sample / AFA); tests mock it. */
 "use strict";
 const W9A = (() => {

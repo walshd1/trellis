@@ -1,4 +1,4 @@
-/* Red team R15-05 in a real browser (js/p2p-app.js create, js/p2p-ui.js): remembering the P2P group's admin key is a choice
+/* Red team R15-05 in a real browser (js/spaces/p2p-app.js create, js/spaces/p2p-ui.js): remembering the P2P group's admin key is a choice
    made at creation, off by default (docs/SECURITY-MODEL.md 5c).
    R15S-05a the create form has a "Remember the admin key on this device" switch, unticked, with the help text; a group made
             without ticking it: the recovery code is shown, the admin key works until the page closes, and after a reload the

@@ -1,4 +1,4 @@
-/* Wave 13 C (js/wave13-cal.js, js/wave13-cal-more.js, js/w13-stt-local.js, lib/ics-expand.js; prefix w13c). Ids W13C-xx.
+/* Wave 13 C (js/wave13-cal.js, js/wave13-cal-more.js, js/ai/stt-local.js, lib/ics-expand.js; prefix w13c). Ids W13C-xx.
    Run: NODE_PATH=<repo>/node_modules node app/test/w13-cal.smoke.js   (ONLY=W13C-03 runs one)
    Every outside service is a local fake: web pages through Playwright routes, the calendar feed, Dropbox (API and content
    hosts) and the speech model files are small HTTP servers on 127.0.0.1; every other http(s) request is aborted.
@@ -309,7 +309,7 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     const m0 = p.reqs.length; await p.selectOption('select[data-op="sttProv"]', "local"); await p.wait(600);
     const sec = () => p.ev(() => document.querySelector('[data-sec="w10a-voice"]').innerText);
     ok(/tiny/.test(await sec()) && /base/.test(await sec()) && /Download/.test(await sec()), "choosing “On this device (offline)” shows the models with their sizes and a Download button");
-    ok(!modelSrv.hits.length && p.reqs.slice(m0).every(u => /^file:.*\/app\/(js|lib)\/[\w.-]+\.js$/.test(u)), "before Download nothing is requested (only the app's own scripts load: " + p.reqs.slice(m0).map(u => u.split("/").pop()).join(", ") + ")");
+    ok(!modelSrv.hits.length && p.reqs.slice(m0).every(u => /^file:.*\/app\/(js|lib)\/[\w./-]+\.js$/.test(u)), "before Download nothing is requested (only the app's own scripts load: " + p.reqs.slice(m0).map(u => u.split("/").pop()).join(", ") + ")");
     await p.fill('input[data-op="sttSrc"]', modelSrv.base + "/bad"); await p.locator('input[data-op="sttSrc"]').dispatchEvent("change");
     await p.click('button[data-op="sttDl"]'); await p.waitForFunction(() => /checksum/.test(document.querySelector('[data-sec="w10a-voice"]').innerText), null, { timeout: 8000 });
     ok(await p.ev(async () => !lpGet("sttLocalReady") && !(await (await caches.open("trellis-stt-v1")).keys()).length), "a model whose hash doesn't match is refused and nothing is kept");

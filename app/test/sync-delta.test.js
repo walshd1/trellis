@@ -1,4 +1,4 @@
-/* Delta operations (lib/sync-delta.js; CONTRACT.md "Delta sync", "Op log"). The op log (js/crdt.js) keeps each local write as
+/* Delta operations (lib/sync-delta.js; CONTRACT.md "Delta sync", "Op log"). The op log (js/sync/crdt.js) keeps each local write as
    a fine-grained patch (fields, items, blocks, clock entries) from the version it was made from to the version it made.
      DL-01  diff / patch are exact on random record pairs (key order of the record and of _clk included)
      DL-02  a one-block edit of a long page and a one-step tick of a long checklist travel as a few hundred bytes
@@ -13,7 +13,7 @@
 const assert = require("node:assert");
 const SM = require("../lib/sync-merge.js");
 const DL = require("../lib/sync-delta.js");
-const C = require("../js/crdt.js");
+const C = require("../js/sync/crdt.js");
 const H = require("../lib/hlc.js");
 const CF = SM.CF;
 
@@ -34,9 +34,9 @@ const emptySnap = () => ({ format: "trellis-sync", version: 1, deviceId: "x", sa
 let n = 0; const tests = [];
 const ok = (name, fn) => tests.push([name, fn]);
 
-/** A simulated device: its own js/store.js, js/crdt.js stamper and op log (memory backend), a skewed wall clock. */
+/** A simulated device: its own js/core/store.js, js/sync/crdt.js stamper and op log (memory backend), a skewed wall clock. */
 function device(name, seed, skew) {
-  delete require.cache[require.resolve("../js/store.js")]; const Store = require("../js/store.js");
+  delete require.cache[require.resolve("../js/core/store.js")]; const Store = require("../js/core/store.js");
   const S = { settings: {} }; Store.bind(() => S); Store.expose(S); COLLS.forEach(c => Store.commitAtLoad(c));
   const m = { deviceId: name, hlcNode: H.newNode(rng(seed)) }; const meta = { get: (k, d) => (k in m ? m[k] : d), set: (k, v) => (m[k] = v) };
   const D = { name, Store, S, m, meta, skew, T: T0 };

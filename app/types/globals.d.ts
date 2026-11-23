@@ -8,7 +8,7 @@ type WallDate = string;
 /** Epoch milliseconds (real UTC instants: createdAt, updatedAt, deletedAt, …). */
 type EpochMs = number;
 
-/** Recurrence rule (CONTRACT.md "Recurrence Rule"; js/recur.js). */
+/** Recurrence rule (CONTRACT.md "Recurrence Rule"; js/core/recur.js). */
 interface Rule {
   freq: "hour" | "day" | "week" | "month" | "year";
   interval: number;
@@ -139,7 +139,7 @@ interface AppState {
   [key: string]: unknown;
 }
 
-/** A storage backend (js/storage.js header). */
+/** A storage backend (js/core/storage.js header). */
 interface StorageBackend {
   kind: "local" | "indexeddb" | "db" | "sandbox" | string;
   init(): Promise<{ tasks: RecordMap<Task>; projects: RecordMap<Project>; pages?: RecordMap<Page>; settings: Settings | null }>;
@@ -174,9 +174,9 @@ declare var module: any;
 declare var Buffer: any;
 
 interface Window {
-  /** js/storage.js */
+  /** js/core/storage.js */
   TrellisStorage: typeof TrellisStorage;
-  /** js/store.js test hook: the last change sets (ids only). */
+  /** js/core/store.js test hook: the last change sets (ids only). */
   TSTORE: { log: { seq: number; origin: string; origins: string[]; ops: { coll: string; id?: string; kind: string }[] }[]; max: number; clear(): void };
   /** Native / PWA builds: "desktop" | "android" | "ios" | "pwa" (scripts/build-web.js). */
   TRELLIS_PLATFORM?: string;

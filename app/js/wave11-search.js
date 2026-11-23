@@ -1,6 +1,6 @@
 /* Wave 11, builder B (prefix w11s): the query language of the app-wide search (pure W11Query: words, phrases, NOT / OR,
  * grouping, tag:, type:, title:, in:, created: / modified: ranges, id:, /regex/ with a time budget; task-only terms go to
- * js/parse.js), result snippets, saved searches (settings.w11sSaved, route w11s-s-<id>) and citations (W11Bib: BibTeX and
+ * js/core/parse.js), result snippets, saved searches (settings.w11sSaved, route w11s-s-<id>) and citations (W11Bib: BibTeX and
  * CSL JSON import, [@key] clusters, author-date and APA styles, route w11s-bib). Works offline. Details: CONTRACT.md
  * "Wave 11 search and citations". Tests: test/wave11-search.smoke.js (W11S-xx). */
 "use strict";
@@ -8,7 +8,7 @@
 const W11Query = (() => {
   const lc = s => String(s == null ? "" : s).toLowerCase();
   const FIELDS = ["tag", "type", "title", "in", "created", "modified", "updated", "id"];
-  // Task-only terms: evaluated by js/parse.js (tasks) and false for notes and pages.
+  // Task-only terms: evaluated by js/core/parse.js (tasks) and false for notes and pages.
   const TASK_KEYS = ["status", "context", "assigned", "person", "project", "area", "location", "where", "due", "planned", "start", "review", "energy", "search", "priority"];
   const MSG = {
     paren: "Missing closing parenthesis.", unparen: "Unexpected closing parenthesis.", orSide: "OR needs a term on both sides.",
@@ -577,7 +577,7 @@ const W11S = (() => {
     const vik = /&&|\|\|/.test(s) || (typeof Filter !== "undefined" && Filter.dialect && Filter.dialect(s) === "vikunja") || /(^|[\s(!-])cf[."]/i.test(s);
     if (vik) return { tasks: "orig", rest: s, notes: false, c: null };
     const c = compileQ(s, extTask); const sc = c.scope;
-    // trellis operators (& | !) and Vikunja search prefixes (!3) stay with js/parse.js for tasks; notes still get a word search
+    // trellis operators (& | !) and Vikunja search prefixes (!3) stay with js/core/parse.js for tasks; notes still get a word search
     if (/[&|]/.test(masked) || /(^|[\s(])!\S/.test(masked)) return { tasks: "orig", rest: s, notes: sc.has("note") || sc.has("page"), c };
     const notes = sc.has("note") || sc.has("page");
     if (!sc.has("task")) return { tasks: "none", rest: s, notes, c };
@@ -643,7 +643,7 @@ const W11S = (() => {
     }, 0);
   });
 
-  /* ---------- slip-box search (hook called by js/zettel.js resultsHTML) ---------- */
+  /* ---------- slip-box search (hook called by js/notes/zettel.js resultsHTML) ---------- */
   window.zkResultsHTML = (q, o, api) => {
     if (!q || !String(q).trim() || !window.ZK || !ZK.index) return null;
     const c = compileQ(q, null); const ix = ZK.index();
@@ -855,7 +855,7 @@ const W11S = (() => {
   function refreshChips(root) { $qa(".w11s-cite", root).forEach(el => { const c = W11Bib.findCitations(el.dataset.md || "", () => true)[0]; if (!c) return; const t = document.createElement("template"); t.innerHTML = chipHTML(c, docCtx(el)); const nw = t.content.firstChild; if (nw.textContent !== el.textContent || nw.className !== el.className || nw.title !== el.title) { el.textContent = nw.textContent; el.className = nw.className; el.title = nw.title; } }); }
   AFTER.push(m => { if (!m || m.kind !== "afp-page" || !Object.keys(lib()).length) return; const vb = $q("#viewBody"); refreshChips(vb); $qa("#viewBody .afp-seg").forEach(citeAtomize); });
   document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (seg && Object.keys(lib()).length) setTimeout(() => { if (!seg.contains(document.activeElement)) citeAtomize(seg); }, 0); });
-  // zip export (js/zettel.js noteMd): a References section after the body; [@key] stays as written (Pandoc).
+  // zip export (js/notes/zettel.js noteMd): a References section after the body; [@key] stays as written (Pandoc).
   if (window.ZK) {
     ZK.noteMdExt = (p, md) => { if (!Object.keys(lib()).length || REFS_RE.test(p.body || "")) return md; const refs = refsMd(p.body); return refs ? md.replace(/\s+$/, "") + "\n\n" + refs : md; };
   }

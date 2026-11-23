@@ -44,7 +44,7 @@ try { Roster = require("../vendor/roster.js"); } catch { Roster = null; } // nod
 const B32 = "abcdefghijklmnopqrstuvwxyz234567";
 function base32(buf) { let out = "", bits = 0, val = 0; for (const b of buf) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += B32[(val << (5 - bits)) & 31]; return out; }
 const STD_B64 = /^[A-Za-z0-9+/]+={0,2}$/;
-/** kid = base32(SHA-256(spki(sign) || spki(dh)))[0..26] (js/identity.js, lib/roster.js), or null for keys not in standard base64. */
+/** kid = base32(SHA-256(spki(sign) || spki(dh)))[0..26] (js/spaces/identity.js, lib/roster.js), or null for keys not in standard base64. */
 function kidOf(signPub, dhPub) {
   if (typeof signPub !== "string" || typeof dhPub !== "string" || !STD_B64.test(signPub) || !STD_B64.test(dhPub)) return null;
   return base32(crypto.createHash("sha256").update(Buffer.concat([Buffer.from(signPub, "base64"), Buffer.from(dhPub, "base64")])).digest()).slice(0, 26);

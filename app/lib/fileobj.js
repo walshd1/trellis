@@ -13,7 +13,7 @@
  * workspaceId is the attachment owner's.
  * Uses (backlinks): the record holding the attachment, plus every record whose text, property values or whiteboard
  * elements reference it (attachment:<id>, att:<id>, data-att="<id>", {att: <id>}).
- * A classic script in the page (loaded with js/files.js) and a CommonJS module in Node (test/fileobj.test.js).
+ * A classic script in the page (loaded with js/objects/files.js) and a CommonJS module in Node (test/fileobj.test.js).
  *   PREFIX, recId(attId), kindOf(type, name), index({tasks, projects, pages}) → entries, filter(entries, o), sortBy(entries, key, dir) */
 "use strict";
 const FileObj = (() => {

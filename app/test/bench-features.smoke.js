@@ -1,4 +1,4 @@
-/* Smoke test for the cross-tool features from the benchmarks (js/bench.js, js/templates.js, js/keys.js, parse.js tokens):
+/* Smoke test for the cross-tool features from the benchmarks (js/tasks/cross-tool-extras.js, js/tasks/templates.js, js/settings/key-presets.js, parse.js tokens):
    1 calendar events in Today/Upcoming · 2 templates (task + project, library, /template:, From template…) · 3 quick-add tokens and
    Vikunja scoped search through the real UI · 4 email-in capture URL in Settings · 5 keyboard presets (Todoist, Things, Super
    Productivity, Vikunja) · 6 polish: accent/tint, project & filter icons, weekly goal + days off + vacation, backlog, default

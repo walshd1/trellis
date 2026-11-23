@@ -21,9 +21,9 @@ const FRAG = `<title>Trellis Tasks</title>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://unpkg.com/dompurify@3.4.18/dist/purify.min.js"></script>
-<script src="js/engine.js"></script>
-<script src="js/core.js"></script>
-<script src="js/main.js"></script>`;
+<script src="js/core/engine.js"></script>
+<script src="js/core/core.js"></script>
+<script src="js/core/main.js"></script>`;
 
 t("splitFragment", () => {
   const { head, body } = B.splitFragment(FRAG);
@@ -40,7 +40,7 @@ t("desktop document", () => {
   assert.ok(html.includes('<meta name="theme-color"'));
   assert.ok(!html.includes('rel="manifest"'), "manifest link is PWA-only");
   assert.ok(at(html, 'window.TRELLIS_PLATFORM = "desktop"') < at(html, "vendor/Sortable.min.js"), "platform flag before the first script");
-  assert.ok(at(html, 'src="js/core.js"') < at(html, 'src="js/platform.js"') && at(html, 'src="js/platform.js"') < at(html, 'src="js/main.js"'), "platform.js right after core.js");
+  assert.ok(at(html, 'src="js/core/core.js"') < at(html, 'src="js/platform/platform.js"') && at(html, 'src="js/platform/platform.js"') < at(html, 'src="js/core/main.js"'), "platform.js right after core.js");
   assert.deepEqual(scripts.filter(s => s.startsWith("vendor/")), ["vendor/Sortable.min.js", "vendor/marked.min.js", "vendor/purify.min.js"]);
   assert.ok(!/<script[^>]+src="https?:/.test(html), "all CDN scripts vendored");
   assert.ok(html.includes("fonts.googleapis.com"), "font stylesheet kept (falls back to system fonts offline)");
@@ -67,19 +67,19 @@ t("web document has no platform glue", () => {
 
 t("optional modules are wired when present", () => {
   const { html } = B.buildHTML(FRAG, "desktop", { storage: true, sync: true, syncHttp: true });
-  const order = ["js/storage.js", "js/core.js", "js/sync.js", "js/trellis-sync-http.js", "js/platform.js", "js/main.js"].map(s => at(html, `src="${s}"`));
+  const order = ["js/core/storage.js", "js/core/core.js", "js/sync/sync.js", "js/sync/trellis-sync-http.js", "js/platform/platform.js", "js/core/main.js"].map(s => at(html, `src="${s}"`));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
-  const already = FRAG.replace('<script src="js/core.js"></script>', '<script src="js/storage.js"></script>\n<script src="js/core.js"></script>\n<script src="js/sync.js"></script>');
+  const already = FRAG.replace('<script src="js/core/core.js"></script>', '<script src="js/core/storage.js"></script>\n<script src="js/core/core.js"></script>\n<script src="js/sync/sync.js"></script>');
   const h2 = B.buildHTML(already, "desktop", { storage: true, sync: true }).html;
-  assert.equal(h2.split('src="js/storage.js"').length, 2, "storage.js not duplicated");
-  assert.equal(h2.split('src="js/sync.js"').length, 2, "sync.js not duplicated");
+  assert.equal(h2.split('src="js/core/storage.js"').length, 2, "storage.js not duplicated");
+  assert.equal(h2.split('src="js/sync/sync.js"').length, 2, "sync.js not duplicated");
 });
 
 t("platform.js goes after the sync modules that follow core.js", () => {
-  const withSync = FRAG.replace('<script src="js/core.js"></script>', '<script src="js/core.js"></script>\n<script src="js/sync.js"></script>\n<script src="js/trellis-sync-http.js"></script>\n<script src="js/sync-selfhosted.js"></script>\n<script src="js/ui-base.js"></script>');
+  const withSync = FRAG.replace('<script src="js/core/core.js"></script>', '<script src="js/core/core.js"></script>\n<script src="js/sync/sync.js"></script>\n<script src="js/sync/trellis-sync-http.js"></script>\n<script src="js/sync/sync-selfhosted.js"></script>\n<script src="js/core/ui-base.js"></script>');
   const h = B.buildHTML(withSync, "desktop", { sync: true, syncHttp: true }).html;
-  assert.ok(at(h, 'src="js/sync-selfhosted.js"') < at(h, 'src="js/platform.js"') && at(h, 'src="js/platform.js"') < at(h, 'src="js/ui-base.js"'));
-  assert.equal(h.split('src="js/trellis-sync-http.js"').length, 2, "self-hosted client not duplicated");
+  assert.ok(at(h, 'src="js/sync/sync-selfhosted.js"') < at(h, 'src="js/platform/platform.js"') && at(h, 'src="js/platform/platform.js"') < at(h, 'src="js/core/ui-base.js"'));
+  assert.equal(h.split('src="js/sync/trellis-sync-http.js"').length, 2, "self-hosted client not duplicated");
 });
 
 t("sync client wrapping", () => {
@@ -147,7 +147,7 @@ t("committed icon sets exist", () => {
     const pwa = await B.build("pwa", { out: path.join(tmp, "pwa"), quiet: true });
     const files = f => fs.existsSync(path.join(pwa, f));
     t("pwa files", () => {
-      for (const f of ["index.html", "manifest.webmanifest", "sw.js", "offline.html", ".nojekyll", "js/platform.js", "js/core.js", "vendor/Sortable.min.js", "vendor/marked.min.js", "vendor/purify.min.js", "assets/icons/icon-192.png"]) assert.ok(files(f), f);
+      for (const f of ["index.html", "manifest.webmanifest", "sw.js", "offline.html", ".nojekyll", "js/platform/platform.js", "js/core/core.js", "vendor/Sortable.min.js", "vendor/marked.min.js", "vendor/purify.min.js", "assets/icons/icon-192.png"]) assert.ok(files(f), f);
       assert.ok(!fs.readdirSync(path.join(pwa, "js")).some(f => /\.(test|smoke)\.js$/.test(f)), "no tests shipped");
     });
     t("pwa manifest", () => {
@@ -163,7 +163,7 @@ t("committed icon sets exist", () => {
       assert.ok(sw.includes(`const RUNTIME = "trellis-rt-r${B.SW_REV}"`), "versioned runtime cache");
       const shell = JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]);
       for (const f of shell) if (f !== "./") assert.ok(files(f.slice(2)), `precached ${f} exists`);
-      for (const f of ["./", "./index.html", "./offline.html", "./js/platform.js", "./js/core.js", "./js/i18n.js", "./vendor/Sortable.min.js", "./manifest.webmanifest", "./assets/icons/icon-192.png"]) assert.ok(shell.includes(f), f);
+      for (const f of ["./", "./index.html", "./offline.html", "./js/platform/platform.js", "./js/core/core.js", "./js/i18n/i18n.js", "./vendor/Sortable.min.js", "./manifest.webmanifest", "./assets/icons/icon-192.png"]) assert.ok(shell.includes(f), f);
       const html = fs.readFileSync(path.join(pwa, "index.html"), "utf8");
       for (const m of html.matchAll(/<script[^>]+src="([^"]+)"/g)) assert.ok(shell.includes("./" + m[1]), `the preload block's ${m[1]} is precached`);
       new Function(sw); // parses
@@ -186,7 +186,7 @@ t("committed icon sets exist", () => {
       const all = []; const walk = d => fs.readdirSync(path.join(pwa, d), { withFileTypes: true }).forEach(e => e.isDirectory() ? walk(path.join(d, e.name)) : all.push(path.join(d, e.name).split(path.sep).join("/")));
       walk("");
       for (const f of all) if (f !== "sw.js" && f !== ".nojekyll") assert.ok(shell.has(f) !== Object.prototype.hasOwnProperty.call(lazy, f), `${f} is either precached or loaded on first use`);
-      for (const f of ["locales/de.json", "locales/ja.json", "js/live.js", "js/tw-reports-ui.js"]) assert.ok(lazy[f], f);
+      for (const f of ["locales/de.json", "locales/ja.json", "js/spaces/live.js", "js/taskwarrior/reports-ui.js"]) assert.ok(lazy[f], f);
       const crypto = require("node:crypto");
       for (const [f, h] of Object.entries(lazy)) assert.equal(h, crypto.createHash("sha256").update(fs.readFileSync(path.join(pwa, f))).digest("hex").slice(0, 16), f);
       const locales = JSON.parse(sw.match(/const LOCALES = (\[.*\]);/)[1]);
@@ -205,11 +205,11 @@ t("committed icon sets exist", () => {
       assert.ok(fs.readFileSync(path.join(desk, "capture.html"), "utf8").includes('emitTo("main", "trellis://capture"'));
     });
     const web = await B.build("web", { out: path.join(tmp, "web"), quiet: true });
-    t("web build", () => assert.ok(!fs.existsSync(path.join(web, "js", "platform.js"))));
+    t("web build", () => assert.ok(!fs.existsSync(path.join(web, "js", "platform", "platform.js"))));
     t("version file matches package.json and ships", () => {
       const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
       const src = fs.readFileSync(B.VERSION_FILE, "utf8"); assert.equal(src, B.versionSource(pkg)); assert.equal(require(B.VERSION_FILE), pkg);
-      assert.ok(fs.existsSync(path.join(web, "js", "version.js")) && /src="js\/version\.js"/.test(fs.readFileSync(path.join(web, "index.html"), "utf8")));
+      assert.ok(fs.existsSync(path.join(web, "js", "core", "version.js")) && /src="js\/core\/version\.js"/.test(fs.readFileSync(path.join(web, "index.html"), "utf8")));
       assert.equal(B.syncVersionFile(), false, "already in sync after a build");
     });
     console.log(`ok ${n} build checks`);

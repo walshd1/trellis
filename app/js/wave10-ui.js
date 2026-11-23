@@ -14,7 +14,7 @@
  *   8. Pasting several lines into an inline new-task field (project sections, list / table / board "add" rows, the
  *      Add-a-subtask box) offers "Add N tasks", like the quick-add box (TickTick gap 8, Things gap 9).
  *   9. Project cover drawn above the project title (AppFlowy row 40).
- *  (The task-drawer table toolbar fix, AppFlowy bug 3, is in js/appflowy-editor.js tableBar.) */
+ *  (The task-drawer table toolbar fix, AppFlowy bug 3, is in js/notes/editor.js tableBar.) */
 "use strict";
 const Wave10UI = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};
@@ -167,7 +167,7 @@ const Wave10UI = (() => {
   /* ======================================================================
      2. TIME FORMAT 12 / 24 HOURS (Mindwtr A27)
      ====================================================================== */
-  // js/i18n-extra.js already routes Date#toLocale*String through the chosen language. On top of that, when a time format is
+  // js/i18n/languages.js already routes Date#toLocale*String through the chosen language. On top of that, when a time format is
   // chosen, any call that shows a time gets hourCycle h12 / h23 (unless the caller fixed one itself).
   const hourCycle = () => { const f = S.settings && S.settings.timeFormat; return f === "24" ? "h23" : f === "12" ? "h12" : null; };
   const COMP = ["weekday", "era", "year", "month", "day", "dayPeriod", "hour", "minute", "second", "fractionalSecondDigits", "dateStyle", "timeStyle"];
@@ -273,7 +273,7 @@ const Wave10UI = (() => {
   ACT["w10u-save-retry"] = () => { retrySave(false); };
   ACT["w10u-save-hide"] = () => hideBanner();
   // the next edit while saves are failing retries everything in the background: any task, project or settings write
-  // (js/store.js change event from core.js's base persist*); the retry's own writes run while SV.busy
+  // (js/core/store.js change event from core.js's base persist*); the retry's own writes run while SV.busy
   const autoRetry = () => { if (!SV.failing || SV.busy) return; clearTimeout(SV.auto); SV.auto = setTimeout(() => retrySave(true), 1200); };
   Store.on("change", cs => { if (!SV.busy && cs.ops.some(op => op.coll !== "pages" && op.kind !== "replace")) autoRetry(); });
 

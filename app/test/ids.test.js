@@ -1,10 +1,10 @@
-/* Unit tests for js/ids.js (collision-safe record ids; docs/REFACTOR-PLAN.md section 5). Run: node app/test/ids.test.js */
+/* Unit tests for js/core/ids.js (collision-safe record ids; docs/REFACTOR-PLAN.md section 5). Run: node app/test/ids.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const Ids = require("../js/ids.js");
+const Ids = require("../js/core/ids.js");
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log("  ok - " + name); };
@@ -30,7 +30,7 @@ ok("ID-03 unbiased: each symbol of a later position is drawn about equally often
 });
 
 ok("ID-04 random source is crypto.getRandomValues (not Math.random)", () => {
-  const src = fs.readFileSync(path.join(__dirname, "..", "js", "ids.js"), "utf8");
+  const src = fs.readFileSync(path.join(__dirname, "..", "js", "core", "ids.js"), "utf8");
   let calls = 0; const mathCalls = { n: 0 };
   const sandbox = { crypto: { getRandomValues: a => { calls++; for (let i = 0; i < a.length; i++) a[i] = (i * 7 + calls) & 255; return a; } }, Math: Object.assign(Object.create(Math), { random: () => { mathCalls.n++; return 0.5; } }) };
   sandbox.globalThis = sandbox; vm.createContext(sandbox); vm.runInContext(src + "\nthis.TrellisIds = TrellisIds;", sandbox);
@@ -45,11 +45,11 @@ ok("ID-05 every existing id format stays valid", () => {
   for (const bad of ["", null, undefined, 5, {}, "a\nb", "x".repeat(201)]) assert.ok(!Ids.isId(bad), String(bad));
 });
 
-ok("ID-06 core.js newId comes from js/ids.js, which index.html loads before store.js and core.js", () => {
+ok("ID-06 core.js newId comes from js/core/ids.js, which index.html loads before store.js and core.js", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const order = [...html.matchAll(/<script\b[^>]*\bsrc="js\/([^"]+)"/g)].map(m => m[1]);
-  assert.ok(order.indexOf("ids.js") >= 0 && order.indexOf("ids.js") < order.indexOf("store.js") && order.indexOf("store.js") < order.indexOf("core.js"), order.slice(0, 15).join(","));
-  const core = fs.readFileSync(path.join(__dirname, "..", "js", "core.js"), "utf8");
+  assert.ok(order.indexOf("core/ids.js") >= 0 && order.indexOf("core/ids.js") < order.indexOf("core/store.js") && order.indexOf("core/store.js") < order.indexOf("core/core.js"), order.slice(0, 15).join(","));
+  const core = fs.readFileSync(path.join(__dirname, "..", "js", "core", "core.js"), "utf8");
   assert.ok(/const newId = \(\) => TrellisIds\.newId\(\)/.test(core));
   assert.ok(!/Date\.now\(\)\.toString\(36\) \+ Math\.random/.test(core), "the old generator is gone from core.js");
 });

@@ -1,8 +1,8 @@
 /* Engine unit tests for the cross-tool gaps (docs/BENCH-*.md): paused projects/tags, planned date,
    nested subtasks, per-project review intervals, repeat pause/resume/detach. Run: node test/bench-engine.test.js */
 const assert = require("node:assert");
-global.Recur = require("../js/recur.js");
-const E = require("../js/engine.js");
+global.Recur = require("../js/core/recur.js");
+const E = require("../js/core/engine.js");
 let n = 0; const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error("FAIL " + name); throw e; } };
 const now = new Date(2026, 10, 15, 10, 0); // Sun 15 Nov 2026 10:00
 let seq = 0; const id = () => "x" + (++seq);

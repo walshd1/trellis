@@ -16,7 +16,7 @@
  *      When section; Ctrl/Cmd+E (This Evening) and Ctrl/Cmd+Shift+M (Move) in the Things preset; Convert to project turns
  *      checklist items into to-dos by default with the Things keys (Mindwtr keeps it opt-in).
  *   9. Voice dictation outside claude.ai through the Web Speech API (quick add and notes); no button when absent.
- *  10. The "What's the next action?" prompt only appears in context (js/core.js afterProjectStepDone asks napInContext).
+ *  10. The "What's the next action?" prompt only appears in context (js/core/core.js afterProjectStepDone asks napInContext).
  * Loaded after every other UI module; plugs in through ACT / AFTER / DRAWER_SECTIONS / SETTINGS_SECTIONS / COMPLETE_HOOKS
  * and wrappers around a few globals. */
 "use strict";
@@ -281,7 +281,7 @@ const Wave5UI = (() => {
     const msg = (st.breakMsg || "").trim();
     if (typeof sysNotify === "function") sysNotify(IT("breakTitle", "Time for a break"), msg || IT("breakBody", "You've been working for {time} without a break.", { time: hm }));
   };
-  if (typeof renderAlerts === "function") { // the break card (js/ui-sp.js) gets the custom message
+  if (typeof renderAlerts === "function") { // the break card (js/tasks/time-tracking.js) gets the custom message
     const ra0 = renderAlerts;
     renderAlerts = function () { // eslint-disable-line no-global-assign
       const r = ra0.apply(this, arguments); const msg = (spS().breakMsg || "").trim();
@@ -458,7 +458,7 @@ const Wave5UI = (() => {
     toast(IT("lunarNext", "Next on {when}", { when: fmtWhen(due) }), () => purgeTask(nt.id));
   });
 
-  /* 7d. More ambient sounds (Web Audio, generated; js/ui-todo-tt.js plays them): ocean waves, wind, fireplace, stream. */
+  /* 7d. More ambient sounds (Web Audio, generated; js/tasks/todoist-ticktick-extras.js plays them): ocean waves, wind, fireplace, stream. */
   const MORE_NOISE = () => [["ocean", IT("noiseOcean", "Ocean waves")], ["wind", IT("noiseWind", "Wind")], ["fire", IT("noiseFire", "Fireplace")], ["stream", IT("noiseStream", "Stream")]];
   window.w5uNoiseBuffer = (ac, kind) => {
     if (!MORE_NOISE().some(x => x[0] === kind)) return null;

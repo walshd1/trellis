@@ -366,7 +366,7 @@ const ICS_MAX: usize = 10 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
 /// Hosts approved together, so one prompt covers a service that spans several (Google sign-in and Drive sync).
 const HOST_GROUPS: &[&[&str]] = &[&["oauth2.googleapis.com", "www.googleapis.com"]];
-/// Exact addresses the app itself reads (GET / HEAD) without a prompt: the update check in app/js/platform.js.
+/// Exact addresses the app itself reads (GET / HEAD) without a prompt: the update check in app/js/platform/platform.js.
 const BUILTIN_READ_URLS: &[&str] = &["https://api.github.com/repos/walshd1/trellis/releases/latest"];
 
 /// The hosts one approval of `host` covers (itself, plus the rest of its group).
@@ -1017,7 +1017,7 @@ fn open_capture_window(app: AppHandle) {
 /* ---------------------------------------------------------------- round 10 (249): local REST API (off by default) */
 // lib.rs checks Host, Origin, the bearer token, the body size, the rate and what a read-only API refuses (native13::api_precheck),
 // then forwards the request to the web app (event "trellis://api-request") and waits up to 5 s for local_api_reply. The web app
-// (js/wave13-native.js createApi) answers with the same functions a click uses. 127.0.0.1 only.
+// (js/platform/native-shell.js createApi) answers with the same functions a click uses. 127.0.0.1 only.
 
 fn reason(code: u16) -> &'static str {
     match code {

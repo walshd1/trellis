@@ -6,7 +6,7 @@
 const assert = require("node:assert");
 const http = require("node:http");
 const GX = require("../js/integrations-extra.js");
-const TS = require("../js/sync.js");
+const TS = require("../js/sync/sync.js");
 const createFakeGcal = require("./fixtures/gcal-harness.js");
 
 let passed = 0, failed = 0; const queue = [];

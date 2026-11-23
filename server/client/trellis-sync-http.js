@@ -70,13 +70,13 @@ const TrellisSyncHttp = (() => {
       },
       /** Upload a snapshot; the server merges it with its copy. @returns {Promise<object>} */
       async push(snapshot, { ifMatch, query } = {}) {
-        // query: delta sync's ?delta=<node>:<seq> / ?vector=<…> (js/sync-delta.js); an older server ignores it
+        // query: delta sync's ?delta=<node>:<seq> / ?vector=<…> (js/sync/sync-delta.js); an older server ignores it
         const r = await request("PUT", "/v1/data" + (query ? "?" + query : ""), { body: snapshot, headers: ifMatch ? { "If-Match": ifMatch } : {} });
         return Object.assign({}, r.json, { etag: r.etag });
       },
       async health() { return (await request("GET", "/health", { auth: false })).json; },
       async capture(text) { return (await request("POST", "/v1/capture", { body: { text } })).json; },
-      /** Delta sync (POST /v1/delta; js/sync-delta.js): {json, bytes (answer), sent (request)}. */
+      /** Delta sync (POST /v1/delta; js/sync/sync-delta.js): {json, bytes (answer), sent (request)}. */
       async delta(body) { const sent = JSON.stringify(body).length; const r = await request("POST", "/v1/delta", { body }); return { json: r.json, bytes: r.bytes, sent }; },
       request,
     };

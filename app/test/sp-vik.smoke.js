@@ -1,4 +1,4 @@
-/* Super Productivity and Vikunja gap closers (js/ui-sp-vik.js and its call sites). Test ids SV-xx are cited in
+/* Super Productivity and Vikunja gap closers (js/tasks/sp-vikunja-extras.js and its call sites). Test ids SV-xx are cited in
    docs/benchmarks/FULL-SUPERPROD.md and FULL-VIKUNJA.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/sp-vik.smoke.js */
 "use strict";
 const { chromium } = require("playwright");

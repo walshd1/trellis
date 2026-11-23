@@ -1,7 +1,7 @@
 /* Wave 13 C (prefix w13c; FULL-MINDWTR N1, N2, N6, 225, 29). The start-up part, kept small: the capture listener for
  * page titles, the title-lookup switch, and entry points that load js/wave13-cal-more.js on first use (title fetch,
  * Outlook Tasks CSV, Dropbox attachments / test / first run, offline speech settings; the model loader is
- * js/w13-stt-local.js and the feed expander lib/ics-expand.js). CONTRACT.md "Wave 13 C".
+ * js/ai/stt-local.js and the feed expander lib/ics-expand.js). CONTRACT.md "Wave 13 C".
  * W13C: load() → the lazy module; call(name, ...args); lookupLabel(url) → Promise<title | null> (wave A's editor links);
  * dbxSync / dbxFirstRun / dbxHTML (js/integrations-extra.js); sttHTML / stt(blob) / localStt() (js/wave10-ai.js). */
 "use strict";

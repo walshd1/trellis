@@ -1,4 +1,4 @@
-/* Red-team client fixes (js/rtc-safe.js, js/redteam-client.js, and the call sites they changed). Each test turns a red-team
+/* Red-team client fixes (js/security/secrets-and-allowlists.js, js/security/client-hardening.js, and the call sites they changed). Each test turns a red-team
    proof of concept into a regression test. Ids RTC-xx:
      RTC-01 WEB-01 / SUP-01  shared plug-in approval bound to SHA-256 (FNV-1a collision no longer runs code; migration; diff)
      RTC-02 SUP-02           prompt-injected AI answer can't exfiltrate through a Markdown image (click-to-load, link domains)
@@ -226,7 +226,7 @@ const PLG = {
     ok(out.length > 100 && !Object.values(SECRETS).some(v => out.includes(v)) && !out.includes("tok-NEW-SECRET-998877"), "the JSON export, the sync snapshot and meta.all() hold no secret");
     // the PWA build's TrellisPlatform.secrets (no OS keychain) uses the vault, not trellis-secret:* in clear
     await p.addScriptTag({ content: "window.TRELLIS_PLATFORM = window.TRELLIS_PLATFORM || null;" });
-    const pf = await ev(async () => { if (!window.TrellisPlatform) { const s = document.createElement("script"); s.src = "js/platform.js"; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); } if (!window.TrellisPlatform || !TrellisPlatform.secrets) return "no-platform"; await TrellisPlatform.secrets.set("webdav-pass", "pf-NEW-WEBDAV-123123"); await TrellisVault.flush(); const back = await TrellisPlatform.secrets.get("webdav-pass"); const all = []; for (let i = 0; i < localStorage.length; i++) all.push(localStorage.key(i) + "=" + localStorage.getItem(localStorage.key(i))); return back === "pf-NEW-WEBDAV-123123" && !all.join("\n").includes("pf-NEW-WEBDAV-123123") ? "ok" : "leak:" + back; });
+    const pf = await ev(async () => { if (!window.TrellisPlatform) { const s = document.createElement("script"); s.src = "js/platform/platform.js"; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); } if (!window.TrellisPlatform || !TrellisPlatform.secrets) return "no-platform"; await TrellisPlatform.secrets.set("webdav-pass", "pf-NEW-WEBDAV-123123"); await TrellisVault.flush(); const back = await TrellisPlatform.secrets.get("webdav-pass"); const all = []; for (let i = 0; i < localStorage.length; i++) all.push(localStorage.key(i) + "=" + localStorage.getItem(localStorage.key(i))); return back === "pf-NEW-WEBDAV-123123" && !all.join("\n").includes("pf-NEW-WEBDAV-123123") ? "ok" : "leak:" + back; });
     ok(pf === "ok" || pf === "no-platform", "platform secrets (PWA) round-trip through the vault: " + pf);
   }, { init: SEED });
   // the Trello hand-off entry never holds the token, and it is removed right after use

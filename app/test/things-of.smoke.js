@@ -1,4 +1,4 @@
-/* Things 3 and OmniFocus 4 planning features (js/ui-plan.js + Engine/Recur changes). Check ids are cited by
+/* Things 3 and OmniFocus 4 planning features (js/tasks/planning.js + Engine/Recur changes). Check ids are cited by
    docs/benchmarks/FULL-THINGS.md and FULL-OMNIFOCUS.md:
    TO-when · TO-anytime · TO-evening · TO-upcoming-repeat · TO-project-when · TO-project-repeat · TO-paste · TO-tagkeys ·
    TO-tagbar · TO-defer-another · TO-action-group · TO-forecast · TO-focus · TO-avail · TO-outline · TO-phone

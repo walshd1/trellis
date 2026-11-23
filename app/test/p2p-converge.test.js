@@ -1,7 +1,7 @@
 "use strict";
-/* node app/test/p2p-converge.test.js [seeds=6] [steps=160] — convergence of direct sync between devices (js/peer-sync.js
+/* node app/test/p2p-converge.test.js [seeds=6] [steps=160] — convergence of direct sync between devices (js/spaces/peer-sync.js
    over lib/peer-proto.js; docs/P2P-MULTIUSER-PLAN.md 1.4, step P2; CONTRACT.md "Peer sync"), on the crdt-converge harness
-   (app/test/crdt-converge.test.js World: real js/store.js, js/crdt.js stamper and op log, lib/sync-merge.js per device,
+   (app/test/crdt-converge.test.js World: real js/core/store.js, js/sync/crdt.js stamper and op log, lib/sync-merge.js per device,
    wall clocks skewed by up to ±2 minutes, the no-lost-edit oracle) with app/test/fixtures/p2p-world.js.
    Each seed: 3–6 devices in one direct-sync group (one of them learns the roster from its peers), plus a server-only
    device and a file-only device; group device 0 also syncs with the server (snapshot merge) and group device 1 with the
@@ -18,7 +18,7 @@
 const assert = require("node:assert");
 const CC = require("./crdt-converge.test.js");
 const PW = require("./fixtures/p2p-world.js");
-const PS = require("../js/peer-sync.js");
+const PS = require("../js/spaces/peer-sync.js");
 const P = require("../lib/peer-proto.js");
 const { World, checkOracle, stable } = CC;
 

@@ -1,4 +1,4 @@
-/* Red-team round-10 fixes in the browser (js/docs-publish.js, js/spaces.js; the real Trellis Sync server as a child process
+/* Red-team round-10 fixes in the browser (js/notes/docs-publish.js, js/spaces/spaces.js; the real Trellis Sync server as a child process
    with TRELLIS_SYNC_SPACES=1 serving the app). Every test failed before its fix.
    R10S-01 (R10-01) a viewer's personal saved-filter view never carries the space's tasks: published from Personal it holds
            personal tasks only; with the space's workspace open a teammate's synced task does not re-upload it, the header

@@ -42,7 +42,7 @@ npm test                        # node --test suites, no network needed
 
 For local development only, `TRELLIS_SYNC_ALLOW_INSECURE_DEV=1` starts the server without configured tokens and accepts the fixed token `dev-insecure-token-change-me-0000`. Without tokens and without this flag, the server refuses to start.
 
-After changing `../js/engine.js`, `recur.js`, `parse.js` or `sync.js`, run `npm run vendor` and commit the updated `vendor/` copies. You can pass a different app path as an argument or in `TRELLIS_APP_DIR`.
+After changing `../js/core/engine.js`, `recur.js`, `parse.js` or `sync.js`, run `npm run vendor` and commit the updated `vendor/` copies. You can pass a different app path as an argument or in `TRELLIS_APP_DIR`.
 
 ## Deploy
 
@@ -208,7 +208,7 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `/.well-known/caldav`, `/dav/…` | CalDAV (see [CalDAV](#caldav-apple-reminders-thunderbird-davx5-tasksorg)). HTTP Basic with the sync token as the password (any user name), or `Bearer`. |
 | `GET /` and other paths | The Trellis web app, when a build is present. |
 
-Snapshot format: `{format:"trellis-sync", version:1, deviceId, deviceName, savedAt, tasks:{id:task}, projects:{id:project}, pages:{id:page}, settings:{…}, settingsMeta, settingsTombstones, tombstones:{id:purgedAtMs}}`. Merge rules come from the app's `js/sync.js`:
+Snapshot format: `{format:"trellis-sync", version:1, deviceId, deviceName, savedAt, tasks:{id:task}, projects:{id:project}, pages:{id:page}, settings:{…}, settingsMeta, settingsTombstones, tombstones:{id:purgedAtMs}}`. Merge rules come from the app's `js/sync/sync.js`:
 
 - Document pages merge like other records, except that two edited copies of one page are combined block by block (each device's edited blocks are kept; a block rewritten on both devices keeps the newest whole page).
 

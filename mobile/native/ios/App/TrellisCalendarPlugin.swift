@@ -1,5 +1,5 @@
 // Round 10 clean-room build (row 201): push tasks to an iOS calendar with EventKit (not built or run in CI here).
-// JS: TrellisPlatform.cal (js/platform.js capCal) → requestAccess / targets / find / upsert / delete. js/wave13-native.js
+// JS: TrellisPlatform.cal (js/platform/platform.js capCal) → requestAccess / targets / find / upsert / delete. js/platform/native-shell.js
 // decides what to write; this plugin writes only to the calendar id it is given and never changes or deletes an event that
 // does not carry the task's marker (URL "trellis:task/<id>", repeated at the end of the notes).
 import Capacitor

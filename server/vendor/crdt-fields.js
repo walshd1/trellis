@@ -41,11 +41,11 @@
  * value with duplicate or missing ids, more than MAX_ITEMS items) the field merges by its step-1 clock as one value, and
  * its family entries follow the value they came with.
  *
- * Stamping (js/crdt.js calls stamp() for each changed field of a local write): for text, the new blocks are aligned with
+ * Stamping (js/sync/crdt.js calls stamp() for each changed field of a local write): for text, the new blocks are aligned with
  * the old ones (equal blocks, then position inside each changed stretch: an edited block keeps its id, a new one gets a
- * js/ids.js id) and every block gets an entry (a block nobody edited yet: clock "0"); for arrays, ids for id-less items of "id" arrays
+ * js/core/ids.js id) and every block gets an entry (a block nobody edited yet: clock "0"); for arrays, ids for id-less items of "id" arrays
  * (an item equal to an id-less item of the previous value keeps that item's deterministic id, "h" + hash of its JSON +
- * "-" + occurrence, so two devices give a legacy item the same id; a new id-less item gets a random id from js/ids.js);
+ * "-" + occurrence, so two devices give a legacy item the same id; a new id-less item gets a random id from js/core/ids.js);
  * the clock of every added or changed item; a tombstone (seen = the item's previous clock) for every removed item; the
  * order clock when the relative order of kept items changed; the digest. Tombstones older than TOMB_TTL go at the next
  * stamp, at most MAX_TOMBS per field are kept (newest first), and a field needing more than MAX_FIELD_ENTRIES entries
@@ -56,14 +56,14 @@
  *   described(group, value);  digest(value);  hash128(s) (R5-04);  mergeField(coll, f, x, y, gx, gy, side) → {value, entries} | null
  *   stamp(coll, f, prev, rec, clk, hlc, {newId, now});  fit(clk, coll);  itemCap(coll, f), fieldEntryCap(coll, f), clkCap(coll)  clocksIn(value) → [hlc];  state(coll, f, rec) (tests)
  *   contradictions(coll, rec, clk) → Map;  reconcile(coll, rec, clk) → clk;  reconcileFamily(coll, f, value, entries) (R5-01)
- *   rebaseText(base, mine, cur) → text | null: an open editor's changes since base on top of the stored text (js/edit-merge.js) */
+ *   rebaseText(base, mine, cur) → text | null: an open editor's changes since base on top of the stored text (js/sync/edit-merge.js) */
 "use strict";
 const TrellisCrdtFields = (() => {
   /** Array fields merged per item and text fields merged per block, by collection. */
   const FIELDS = {
     tasks: { steps: "id", reminders: "id", attachments: "id", comments: "id", links: "id", relations: "set", tags: "set", contexts: "set", assignees: "set", activity: "log", notes: "text", cf: "map", lprops: "set", uda: "map" }, // uda: plug-in attributes {"<plug-in>.<name>": value} merged per attribute (lib/uda.js)
     projects: { sections: "id", views: "id", bookmarks: "id", comments: "id", links: "id", attachments: "id", fields: "id", states: "id", tags: "set", contexts: "set", notes: "text" },
-    pages: { attachments: "id", hist: "id", comments: "id", members: "set", body: "text", edgeless: "id", cf: "map", lprops: "set", props: "set", options: "id", views: "id" }, // cf: property values {propId: value} merged per property ("map"); lprops: an object's own extra properties; props / options / views: object types', properties' and sets' lists (js/objects.js, object-model wave); hist: synced version history (js/docs-history.js); comments: page comments (js/docs-comments.js); members: a collection\'s or folder\'s object ids (js/docs-org.js); edgeless: whiteboard elements (js/edgeless.js)
+    pages: { attachments: "id", hist: "id", comments: "id", members: "set", body: "text", edgeless: "id", cf: "map", lprops: "set", props: "set", options: "id", views: "id" }, // cf: property values {propId: value} merged per property ("map"); lprops: an object's own extra properties; props / options / views: object types', properties' and sets' lists (js/objects/objects.js, object-model wave); hist: synced version history (js/notes/docs-history.js); comments: page comments (js/notes/docs-comments.js); members: a collection\'s or folder\'s object ids (js/notes/docs-org.js); edgeless: whiteboard elements (js/whiteboard/edgeless.js)
   };
   const MAX_ITEMS = 500, MAX_TOMBS = 100, MAX_FIELD_ENTRIES = MAX_ITEMS + MAX_TOMBS + 2, MAX_CLK_KEYS = 1024, LOG_CAP = 200;
   /* Fields allowed more than MAX_ITEMS items: edgeless whiteboards (page.edgeless, lib/edgeless-model.js MAX_ELEMENTS), so a
@@ -478,7 +478,7 @@ const TrellisCrdtFields = (() => {
     return res;
   }
 
-  /* ---------- stamping (js/crdt.js) ---------- */
+  /* ---------- stamping (js/sync/crdt.js) ---------- */
   /** Deterministic ids for the id-less items of an array: "h" + hash of the item's JSON + "-" + its occurrence, skipping
    * ids already taken. @param {any[]} arr @returns {Map<any, string>} item → id */
   function legacyIds(arr) {

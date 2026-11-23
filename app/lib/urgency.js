@@ -1,6 +1,6 @@
 // @ts-check
 /* Urgency score (Taskwarrior gap wave B, item 3). Pure and Node-requireable; the app maps its tasks to "facts" in
- * js/tw-urgency.js. Clean-room: the terms and default coefficients follow Taskwarrior's documented urgency (taskrc(5)
+ * js/taskwarrior/urgency.js. Clean-room: the terms and default coefficients follow Taskwarrior's documented urgency (taskrc(5)
  * "urgency.*"); no Taskwarrior code was used.
  *
  * urgency = Σ coefficient × factor, where each factor is between 0 and 1:

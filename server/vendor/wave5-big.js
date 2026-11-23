@@ -3,7 +3,7 @@
  * Mindwtr and Vikunja are AGPL-3.0: behaviour from their user docs only, no code. Todoist, OmniFocus, Microsoft To Do,
  * Trello: public documentation / product knowledge only. Super Productivity (MIT): behaviour only, no code copied.
  *   1. Workspace isolation (Mindwtr 241): per device, a workspace can keep its own sync target, credentials and settings
- *      (meta wsConf, js/storage.js wsPrefix); only the open workspace syncs when isolated; the window title names it.
+ *      (meta wsConf, js/core/storage.js wsPrefix); only the open workspace syncs when isolated; the window title names it.
  *   2. Sandbox (Mindwtr A18): sample data in memory, never saved or synced, with Reset and Exit.
  *   3. Per-task time zone (Todoist 20): task.tz fixes the task's times to a zone; floating (no tz) is the default.
  *      Reminders, the calendar and the row chip convert to this device's zone.
@@ -184,8 +184,8 @@ if (typeof module !== "undefined") module.exports = W5B;
   /* ======================================================================
      1. Workspace isolation (Mindwtr 241)
      Device meta wsConf {[workspaceId]: {sync: "shared"|"own", settings: "shared"|"own", values: {key: value}}}.
-     sync "own": js/storage.js redirects the sync keys of device meta (provider, WebDAV, encryption, bookkeeping) to
-     "ws:<id>:…" and js/platform.js keeps its own config and secrets; this workspace syncs only while it is open, as a
+     sync "own": js/core/storage.js redirects the sync keys of device meta (provider, WebDAV, encryption, bookkeeping) to
+     "ws:<id>:…" and js/platform/platform.js keeps its own config and secrets; this workspace syncs only while it is open, as a
      plain library (records without workspaceId), and nothing of it goes to the shared target. settings "own": the
      preference keys below are this workspace's own while it is open (values kept in wsConf; storage and the shared sync
      keep the shared values). Switching to or from an isolated workspace saves and reloads, like Mindwtr's restart.
@@ -270,7 +270,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     return { tasks: pick(full.tasks, keep), projects: pick(full.projects, keep), pages: pick(full.pages, keep), settings };
   }, 10); // after js/org-extra.js's settings copy
   let isoApplying = null;
-  // records written while an isolated workspace's snapshot is applied belong to it (js/store.js interceptor, every put)
+  // records written while an isolated workspace's snapshot is applied belong to it (js/core/store.js interceptor, every put)
   Store.intercept(op => { const r = op.rec; if (isoApplying && r && op.kind === "put" && op.coll !== "settings" && r.workspaceId !== isoApplying) r.workspaceId = isoApplying; }, Store.PRIO.INTERCEPT);
   wrapGlobal("applySnapshot", orig => function (snap) {
     const iso = isIso(activeWs()) ? activeWs() : null; const own = isoIds(); const sp = sharedPrefsNow();
@@ -301,7 +301,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     if (sp && OWN.shared) { const vals = confOf(OWN.id).values || {}; PREF_KEYS.forEach(k => { if (J(S.settings[k]) !== J(before[k])) { OWN.shared[k] = clone(S.settings[k]); if (k in vals) S.settings[k] = clone(vals[k]); } }); }
     return r;
   });
-  // settings writes (js/store.js): re-enter the workspace's own settings when S.settings was replaced (interceptor, before
+  // settings writes (js/core/store.js): re-enter the workspace's own settings when S.settings was replaced (interceptor, before
   // js/org-extra.js normalises), and keep its own values after storage (listener, before js/wave9-pages.js's migration)
   Store.intercept(op => { if (op.coll === "settings" && op.kind !== "replace") ensureOwnObj(); }, Store.PRIO.INTERCEPT - 1);
   Store.on("change", cs => { if (cs.ops.some(op => op.coll === "settings" && !op.stored) && OWN.id && OWN.on) captureOwn(); }, Store.PRIO.OBSERVE);
@@ -369,7 +369,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     const keep = pickPrefs(real); ["tagColors", "language", "timeZone", "quickAddMode", "priorityStyle", "dateFormat", "weekStart"].forEach(k => { if (real[k] !== undefined) keep[k] = real[k]; });
     return Object.assign(base, keep, { areas: [], people: [], filters: [], workspaces: [], inboxSections: [], syncedPlugins: [], bgPhotos: real.bgPhotos || [] });
   }
-  function fillSandbox() { Store.withOrigin("sandbox", fillSandboxNow); } // js/store.js origin
+  function fillSandbox() { Store.withOrigin("sandbox", fillSandboxNow); } // js/core/store.js origin
   function fillSandboxNow() {
     Store.replaceAll({ tasks: {}, projects: {}, pages: {}, settings: sandboxSettings() }); // wave 9: document pages are a record collection too
     try { if (typeof ACT.examples === "function") ACT.examples(); } catch (e) { console.error(e); }
@@ -537,7 +537,7 @@ if (typeof module !== "undefined") module.exports = W5B;
      5. Plug-ins (OmniFocus 60): wider API and shared plug-ins (js/org-extra.js runs and checks them)
      Shared plug-ins live in settings.syncedPlugins [{id, name, code, hash, by, updatedAt}]; a device runs one only after
      someone allows it there; changed code needs a new approval.
-     Red-team fix (WEB-01 / SUP-01, js/rtc-safe.js, test/redteam-client.smoke.js RTC-01): the approval is the SHA-256 of
+     Red-team fix (WEB-01 / SUP-01, js/security/secrets-and-allowlists.js, test/redteam-client.smoke.js RTC-01): the approval is the SHA-256 of
      the exact code this device showed when the user allowed it (localStorage w5b-plg-ok-v2 {id: {sha, code, at}}), checked
      against the SHA-256 of the code about to run, computed here. The synced `hash` is never trusted (the sync server
      controls it). Approvals from before (w5b-plg-ok-v1, a 32-bit FNV hash that can be forged by collision) no longer
@@ -973,7 +973,7 @@ await trellis.ui.form({title, submit, fields: [{key, label, type: text|textarea|
   }
   window.GX_SRC_LABELS = () => ({ gitea: IT("srcGitea", "Gitea issues assigned to me"), redmine: IT("srcRedmine", "Redmine issues assigned to me") });
 
-  /* Worklog upload: tracked time per day (task.tsd, js/ui-sp.js) on tasks linked to an issue goes up once:
+  /* Worklog upload: tracked time per day (task.tsd, js/tasks/time-tracking.js) on tasks linked to an issue goes up once:
      GitHub / GitLab / Gitea as a comment, Redmine as a time entry. Sent amounts live on the task (task.wlSent {day: seconds}). */
   const srcList = () => META().get("gxSources", []) || [];
   const WL_SYS = ["github", "gitlab", "gitea", "redmine", "jira"]; // w10i: Jira worklogs (GX.SOURCES.jira.timeEntry, js/wave10-int.js)

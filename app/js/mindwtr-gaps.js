@@ -75,7 +75,7 @@
     if (!S.ready) return null;
     const list = recList(); const last = list[list.length - 1];
     if (last && last.label === label && Date.now() - last.at < 3000) return last; // one snapshot per action
-    const snap = { id: newId(), at: Date.now(), label: String(label || "Snapshot"), counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(allWorkspacesData()), data: null }; const json = JSON.stringify(Store.snapshot()); snap.data = JSON.parse(json); // every workspace (js/store.js canonical maps) and document pages (wave 9)
+    const snap = { id: newId(), at: Date.now(), label: String(label || "Snapshot"), counts: (d => ({ tasks: d.tasks.filter(t => !t.deletedAt).length, projects: d.projects.filter(p => !p.deletedAt).length }))(allWorkspacesData()), data: null }; const json = JSON.stringify(Store.snapshot()); snap.data = JSON.parse(json); // every workspace (js/core/store.js canonical maps) and document pages (wave 9)
     list.push(snap); recSave(list, json.length); dlog("info", "Recovery snapshot: " + snap.label);
     return snap;
   }
@@ -83,7 +83,7 @@
   window.recoverySnapshots = () => recList().map(s => ({ id: s.id, at: s.at, label: s.label, counts: s.counts }));
   window.recoverySnapshots.ready = recReady; // (tests: the IndexedDB copy has been read)
   window.recoverySnapshots.saved = () => recIdbChain; // (tests: the IndexedDB copy has been written)
-  function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/store.js origin
+  function replaceAll(d) { return Store.withOrigin("restore", () => replaceAllNow(d)); } // js/core/store.js origin
   function replaceAllNow(d) {
     const tasks = keepOtherWorkspaces("tasks", d.tasks || {}), projects = keepOtherWorkspaces("projects", d.projects || {});
     ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace
@@ -205,7 +205,7 @@
     else if (v === "archive") { archiveProject(pid, true); toast(MGX("pmArchived", "Archived {name}", { name: p.name }), () => archiveProject(pid, false)); }
     else if (v === "dup") { const np = duplicateProject(pid); if (np) go("project-" + np.id); }
     else if (v === "tosec") convertToSectionAsk(pid);
-    else if (v === "trash") w13b().then(W => W.delProject(pid)); // js/wave13-org.js: keep or trash its tasks
+    else if (v === "trash") w13b().then(W => W.delProject(pid)); // js/projects/project-tools.js: keep or trash its tasks
     scheduleRender();
   }
   document.addEventListener("contextmenu", e => {
@@ -731,7 +731,7 @@
       e.preventDefault(); e.stopImmediatePropagation(); if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
       if (rows.includes(target)) { S.kb = rows.indexOf(target); rows.forEach(r => r.classList.toggle("kb", r === target)); }
       target.focus();
-    } else if (inList && (e.key === "ArrowLeft" || (vim && e.key === "h")) && !ae.closest(".seg, [role=radiogroup], [role=tablist], [data-gbar], [data-afd-grid], [role=grid], .ProseMirror, [data-w9u-keys], [data-keys-own]")) { // Gantt bars and database grids use ←/→ themselves (js/ui-sp-vik.js, js/appflowy-db.js; wave 9)
+    } else if (inList && (e.key === "ArrowLeft" || (vim && e.key === "h")) && !ae.closest(".seg, [role=radiogroup], [role=tablist], [data-gbar], [data-afd-grid], [role=grid], .ProseMirror, [data-w9u-keys], [data-keys-own]")) { // Gantt bars and database grids use ←/→ themselves (js/tasks/sp-vikunja-extras.js, js/projects/database.js; wave 9)
       const n = $1("#side .nav.on") || $1("#side .nav"); if (!n) return; e.preventDefault(); e.stopImmediatePropagation(); n.focus();
     }
   }, true);

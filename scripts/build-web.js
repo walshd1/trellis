@@ -6,7 +6,7 @@
  *
  * Copies app/ into dist/web-<target>/ (dist/web for "web"), turns the artifact fragment
  * app/index.html into a full HTML document, vendors CDN libraries into app/vendor/ so the
- * apps work offline, injects window.TRELLIS_PLATFORM + js/platform.js, and for "pwa" adds a
+ * apps work offline, injects window.TRELLIS_PLATFORM + js/platform/platform.js, and for "pwa" adds a
  * web manifest, a service worker (precached app shell + versioned cache-on-first-use for everything else) and an
  * offline page.
  * Icons are rendered from the lattice mark with a small pure-Node PNG encoder (zlib only).
@@ -22,12 +22,12 @@ const ROOT = path.join(__dirname, "..");
 const APP = path.join(ROOT, "app");
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
 
-/* ---------- app version file (the artifact has no build step, so app/js/version.js carries package.json's version) ---------- */
-const VERSION_FILE = path.join(APP, "js", "version.js");
+/* ---------- app version file (the artifact has no build step, so app/js/core/version.js carries package.json's version) ---------- */
+const VERSION_FILE = path.join(APP, "js", "core", "version.js");
 /* App files this script names (relative to app/). Each must exist: a wrong path throws instead of silently changing the
  * build (a missing sync client would wrap the server's copy and inject a second provider; a missing storage.js would
  * inject a tag; a missing languages file would skip the strip step). scripts/codemap.js --check checks the list too. */
-const APP_FILES = { storage: "js/storage.js", sync: "js/sync.js", syncHttp: "js/trellis-sync-http.js", platform: "js/platform.js", languages: "js/i18n-extra.js" };
+const APP_FILES = { storage: "js/core/storage.js", sync: "js/sync/sync.js", syncHttp: "js/sync/trellis-sync-http.js", platform: "js/platform/platform.js", languages: "js/i18n/languages.js" };
 /* Scripts the generated service worker loads with importScripts (relative to the build root). */
 const SW_IMPORTS = ["js/wave10-int.js"];
 /** The absolute path of an app file this script names (under app/, or under a build's output folder); throws when missing. */
@@ -39,7 +39,7 @@ function appFile(rel, base = APP) {
 function versionSource(v = PKG.version) {
   return `/* App version for the artifact and the browser build. Kept in sync with package.json by scripts/build-web.js. */\nvar TRELLIS_VERSION = ${JSON.stringify(v)};\nif (typeof module !== "undefined") module.exports = TRELLIS_VERSION;\n`;
 }
-/** Rewrite app/js/version.js when it no longer matches package.json. Returns true when the file changed. */
+/** Rewrite app/js/core/version.js when it no longer matches package.json. Returns true when the file changed. */
 function syncVersionFile() {
   if (!fs.existsSync(VERSION_FILE)) throw new Error(`${path.relative(ROOT, VERSION_FILE)} is missing (scripts/build-web.js VERSION_FILE)`);
   const want = versionSource(); const cur = fs.readFileSync(VERSION_FILE, "utf8");
@@ -225,16 +225,16 @@ function buildHTML(fragment, target, extras = {}) {
   if (target === "desktop") head = head.filter(h => !/http-equiv="Content-Security-Policy"/i.test(h));
   const has = f => new RegExp(`src="${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`).test(body);
   // Optional modules from parallel work: make sure builds load them even if index.html doesn't yet.
-  if (extras.storage && !has("js/storage.js")) body = body.replace(/(<script\b[^>]*src="js\/core\.js"[^>]*><\/script>)/, `<script src="js/storage.js"></script>\n$1`);
+  if (extras.storage && !has("js/core/storage.js")) body = body.replace(/(<script\b[^>]*src="js\/core\/core\.js"[^>]*><\/script>)/, `<script src="js/core/storage.js"></script>\n$1`);
   const after = [];
-  if (extras.sync && !has("js/sync.js")) after.push(...(has("lib/sync-merge.js") ? [] : [`<script src="lib/crdt-fields.js"></script>`, `<script src="lib/sync-merge.js"></script>`]), `<script src="js/sync.js"></script>`); // js/sync.js needs the pure merge first
-  if (extras.syncHttp && !has("js/trellis-sync-http.js")) after.push(`<script src="js/trellis-sync-http.js"></script>`);
-  if (target !== "web") after.push(`<script src="js/platform.js"></script>`);
+  if (extras.sync && !has("js/sync/sync.js")) after.push(...(has("lib/sync-merge.js") ? [] : [`<script src="lib/crdt-fields.js"></script>`, `<script src="lib/sync-merge.js"></script>`]), `<script src="js/sync/sync.js"></script>`); // js/sync/sync.js needs the pure merge first
+  if (extras.syncHttp && !has("js/sync/trellis-sync-http.js")) after.push(`<script src="js/sync/trellis-sync-http.js"></script>`);
+  if (target !== "web") after.push(`<script src="js/platform/platform.js"></script>`);
   if (after.length) {
-    if (!/src="js\/core\.js"/.test(body)) throw new Error("app/index.html has no js/core.js script tag");
+    if (!/src="js\/core\/core\.js"/.test(body)) throw new Error("app/index.html has no js/core/core.js script tag");
     // Right after core.js, or after the sync modules that follow it, so their registries exist.
-    const anchors = ["js/sync-selfhosted.js", "js/trellis-sync-http.js", "js/sync.js", "js/core.js"];
-    const coreAt = body.search(/src="js\/core\.js"/);
+    const anchors = ["js/sync/sync-selfhosted.js", "js/sync/trellis-sync-http.js", "js/sync/sync.js", "js/core/core.js"];
+    const coreAt = body.search(/src="js\/core\/core\.js"/);
     const anchor = anchors.find(a => has(a) && body.indexOf(`src="${a}"`) >= coreAt);
     const re = new RegExp(`(<script\\b[^>]*src="${anchor.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*><\\/script>)`);
     body = body.replace(re, `$1\n${after.join("\n")}`);
@@ -342,13 +342,13 @@ function allowed(url) {
 }
 const plainGet = req => req.method === "GET" && req.cache !== "no-store" && !req.headers.has("authorization") && !req.headers.has("range");
 const storable = res => res && res.ok && res.type === "basic" && !/no-store/i.test(res.headers.get("Cache-Control") || "");
-/** The interface language the browser asks for, as js/i18n-extra.js resolve() picks it (Automatic). */
+/** The interface language the browser asks for, as js/i18n/languages.js resolve() picks it (Automatic). */
 function pickLocale() {
   const nav = (self.navigator && (self.navigator.languages && self.navigator.languages.length ? self.navigator.languages : [self.navigator.language])) || [];
   const has = c => (LOCALES.includes(c) ? c : null);
   for (let v of nav) {
     if (!v) continue; const lo = String(v).toLowerCase().replace(/_/g, "-"); const prim = lo.split("-")[0].replace(/^iw$/, "he").replace(/^in$/, "id");
-    if (prim === "en") return null; // English is built in (js/i18n.js)
+    if (prim === "en") return null; // English is built in (js/i18n/i18n.js)
     const c = LOCALES.find(x => x.toLowerCase() === lo) || (/^zh-(?:hant|tw|hk|mo)\\b/.test(lo) && has("zh-Hant")) || (/^zh\\b/.test(lo) && has("zh-CN")) || LOCALES.find(x => x.toLowerCase().split("-")[0] === prim);
     if (c) return c;
   }
@@ -551,7 +551,7 @@ async function build(targetArg = "web", opts = {}) {
   const out = path.resolve(ROOT, opts.out || TARGETS[target].out);
   if (!fs.existsSync(path.join(APP, "assets", "icons", "icon-512.png"))) { log("generating icons"); generateIcons(); }
   await ensureVendor(log);
-  if (syncVersionFile()) log(`app/js/version.js set to ${PKG.version}`);
+  if (syncVersionFile()) log(`app/js/core/version.js set to ${PKG.version}`);
   fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
   // Copy app files (not tests or docs).
   copyDir(path.join(APP, "js"), path.join(out, "js"), s => !/\.test\.js$|\.smoke\.js$/.test(s));
@@ -560,9 +560,9 @@ async function build(targetArg = "web", opts = {}) {
   copyDir(path.join(APP, "assets"), path.join(out, "assets"));
   copyDir(path.join(APP, "locales"), path.join(out, "locales"), s => !/\.js$/.test(s)); // the builds fetch the JSON; locales/<code>.js is the file:// page's fallback
   if (target === "web") fs.rmSync(appFile(APP_FILES.platform, out));
-  // Interface languages: js/i18n-extra.js loads locales/<code>.json on demand (the plain page also falls back to the generated
+  // Interface languages: js/i18n/languages.js loads locales/<code>.json on demand (the plain page also falls back to the generated
   // locales/<code>.js where it cannot fetch; the builds always can, so that fallback is switched off here).
-  { const ix = appFile(APP_FILES.languages, out); const before = fs.statSync(ix).size; fs.writeFileSync(ix, require("./i18n-embed.js").strip(fs.readFileSync(ix, "utf8"))); log(`js/i18n-extra.js ${(before / 1024).toFixed(0)} KB -> ${(fs.statSync(ix).size / 1024).toFixed(0)} KB (languages load from locales/*.json)`); }
+  { const ix = appFile(APP_FILES.languages, out); const before = fs.statSync(ix).size; fs.writeFileSync(ix, require("./i18n-embed.js").strip(fs.readFileSync(ix, "utf8"))); log(`js/i18n/languages.js ${(before / 1024).toFixed(0)} KB -> ${(fs.statSync(ix).size / 1024).toFixed(0)} KB (languages load from locales/*.json)`); }
   // The app ships storage.js, sync.js and its own copy of the self-hosted client (APP_FILES), so buildHTML injects none of
   // them; appFile throws when one is missing rather than wrapping the server's client or injecting tags.
   appFile(APP_FILES.storage); appFile(APP_FILES.sync); appFile(APP_FILES.syncHttp);
