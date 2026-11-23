@@ -314,8 +314,8 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(pid => Object.values(S.projects).filter(p => p.parentId === pid).length === 1, pid), "the original keeps its own sub-project only");
     await go("project-" + pid);
     await p.click('[data-act="pj-pop"][data-v="menu"]'); await wait(); await p.click('[data-act="pj-del-ask"]'); await wait(250);
-    const txt = await ev(() => (document.querySelector(".pj-confirm") || {}).textContent || "");
-    ok(/and its 2 sub-projects/.test(txt), "the delete confirmation counts the sub-projects: " + txt.slice(0, 80));
+    const txt = await ev(() => (document.querySelector("#modalWrap .sub") || {}).textContent || ""); await ev(() => closeModal());
+    ok(/Its 2 sub-projects/.test(txt), "the delete confirmation counts the sub-projects: " + txt.slice(0, 80));
     const tid = await ev(() => { const t = createTask({ title: "Binned", status: "next" }); trashTask(t.id, { silent: true }); S.tasks[t.id].deletedAt = Date.now() - 10 * 864e5; saveTask(S.tasks[t.id]); return t.id; });
     await ev(id => openDrawer(id), tid); await wait();
     const note = await ev(() => (document.querySelector("#drawer .spv-trash") || {}).textContent || "");
