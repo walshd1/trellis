@@ -490,3 +490,26 @@ scripts/codemap-areas.json notes the source of each new file.
  * js/io-extra.js Vikunja attachments and saved filters, js/views-extra.js first .ics import + badge options,
  * js/org-extra.js Forecast tag availability, js/tasks/interact.js "Defer by a week". */
 ```
+
+## `app/js/fixes-data.js`
+
+```text
+/* Trellis data-safety, capture, time-tracking and task fixes from the round-2 audits (docs/benchmarks/FULL-*.md).
+ * Clean-room: behaviour from the tools' public docs and general knowledge only, no code copied.
+ *   1. Pending writes are flushed when the page is hidden or closed (pagehide / visibilitychange / beforeunload), so a task
+ *      captured just before a reload or tab close is kept (local storage; the claude.ai db path keeps a write journal,
+ *      see js/core/storage.js).
+ *   2. Settings → Time tracking: "Row play button starts" plain time tracking (default, Super Productivity; idle detection
+ *      works) or a Pomodoro focus session (Mindwtr). The switch is read by js/mindwtr-gaps.js (rowPlayPomodoro).
+ *   3. Past planned dates as overdue (Todoist "date"): on by default in the Todoist quick-add style. Today's Overdue group,
+ *      Upcoming's Overdue group, the "overdue" filter word and Reschedule overdue use it (isPlannedOverdue).
+ *   4. In-app audio recording (MediaRecorder) kept as a task attachment (≤ 5 MB local store), in the task panel and the
+ *      quick-add bar (new Inbox task with the recording); a clear message when recording isn't available.
+ *   5. Drop files onto a task row or the task panel to attach them (Vikunja).
+ *   6. Confirm before deleting (Microsoft To Do; off by default, deletes keep their Undo): delete buttons ask for a second click, delete keys for a
+ *      second press.
+ *   7. OmniFocus: dropped tags (hidden from pickers; a task whose tags are all dropped is unavailable — Engine.tagDropped),
+ *      a due-soon threshold (row colour, Forecast, Due soon view) and "Complete when completing last action" per project.
+ * Loaded after js/tasks/todoist-ticktick-extras.js; plugs in through ACT / AFTER / ROUTES / BODY / NAV_EXTRA / SETTINGS_SECTIONS /
+ * COMPLETE_HOOKS and a few wrappers, so the app keeps working without this file. */
+```

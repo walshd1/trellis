@@ -271,9 +271,45 @@
    "area": "objects",
    "to": "js/objects/files.js"
   },
-  "js/fixes-data.js": {
+  "js/core/flush-pending-writes.js": {
+   "area": "core",
+   "to": "js/core/flush-pending-writes.js",
+   "note": "From js/fixes-data.js (step 3), at its slot in section order. Creates window.FDX (the merged test hook), ACT fd-set / fd-set-sel and fixes-data.js's Settings categories. Stays at fixes-data.js's slot (core/save-safety.js loads at #137)."
+  },
+  "js/tasks/play-button.js": {
    "area": "tasks",
-   "split": true
+   "to": "js/tasks/play-button.js",
+   "note": "From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (tasks/tracking-extras.js loads later): SETTINGS order."
+  },
+  "js/tasks/planned-overdue.js": {
+   "area": "tasks",
+   "to": "js/tasks/planned-overdue.js",
+   "note": "From js/fixes-data.js (step 3), at its slot in section order. Its ROW_META entry keeps its order."
+  },
+  "js/tasks/attachments.js": {
+   "area": "tasks",
+   "to": "js/tasks/attachments.js",
+   "note": "From js/fixes-data.js (step 3), at its slot in section order. Fixes-data.js sections 4 and 5. Later grab-bags' attachment sections have their own files at their slots (tasks/attachments-large.js, attachments-server.js): do not add them here."
+  },
+  "js/tasks/delete-confirm-setting.js": {
+   "area": "tasks",
+   "to": "js/tasks/delete-confirm-setting.js",
+   "note": "From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (the plan's tasks/task-menu.js loads at #48)."
+  },
+  "js/projects/dropped-tags.js": {
+   "area": "projects",
+   "to": "js/projects/dropped-tags.js",
+   "note": "From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (the plan's projects/tags.js loads at #53): AFTER order."
+  },
+  "js/tasks/due-soon.js": {
+   "area": "tasks",
+   "to": "js/tasks/due-soon.js",
+   "note": "From js/fixes-data.js (step 3), at its slot in section order. Its ROUTES, AFTER, NAV_EXTRA, SETTINGS_SECTIONS and BODY entries keep their order."
+  },
+  "js/projects/project-completion.js": {
+   "area": "projects",
+   "to": "js/projects/project-completion.js",
+   "note": "From js/fixes-data.js (step 3), at its slot in section order. Ends with fixes-data.js's closing scheduleRender call."
   },
   "js/fixes-ui.js": {
    "area": "projects",
@@ -1478,48 +1514,6 @@
     }
    ],
    "note": "Lazy (W13C.load). Node tests require it for the pure parts (outlookTasksCSV, decodeCsv, splitSpoken, Dropbox helpers): each new file keeps its module.exports. Last batch of step 3."
-  },
-  "js/fixes-data.js": {
-   "default": "js/tasks/attachments.js",
-   "blocks": [
-    {
-     "match": "^1\\. Flush pending",
-     "to": "js/core/save-safety.js"
-    },
-    {
-     "match": "^2\\. Row play",
-     "to": "js/tasks/tracking-extras.js"
-    },
-    {
-     "match": "^3\\. Past planned",
-     "to": "js/tasks/dates.js"
-    },
-    {
-     "match": "^4\\. Audio recording",
-     "to": "js/tasks/attachments.js"
-    },
-    {
-     "match": "^5\\. Drop files",
-     "to": "js/tasks/attachments.js"
-    },
-    {
-     "match": "^6\\. Confirm before deleting",
-     "to": "js/tasks/task-menu.js"
-    },
-    {
-     "match": "^7a\\. OmniFocus dropped tags",
-     "to": "js/projects/tags.js"
-    },
-    {
-     "match": "^7b\\. Due soon",
-     "to": "js/tasks/dates.js"
-    },
-    {
-     "match": "^7c\\. Project: complete",
-     "to": "js/projects/project-completion.js"
-    }
-   ],
-   "note": "FDX (test hook)."
   },
   "js/fixes-ui.js": {
    "default": "js/tasks/task-menu.js",

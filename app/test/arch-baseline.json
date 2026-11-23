@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1664,
+    "typeofGuards": 1663,
     "windowAssign": 180
   },
   "files": {
@@ -24,8 +24,17 @@
     "tasks/todoist-ticktick-extras.js": {
       "overrides": 8
     },
-    "fixes-data.js": {
-      "overrides": 6
+    "tasks/attachments.js": {
+      "overrides": 1
+    },
+    "tasks/delete-confirm-setting.js": {
+      "overrides": 1
+    },
+    "projects/dropped-tags.js": {
+      "overrides": 2
+    },
+    "projects/project-completion.js": {
+      "overrides": 2
     },
     "fixes-ui.js": {
       "overrides": 5
