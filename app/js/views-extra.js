@@ -300,94 +300,40 @@
   /* ======================================================================
      4. Calendar subscriptions by iCal URL / .ics file (SP-P11, Things 6)
      ====================================================================== */
-  const ICS_KEY = "trellis-vx-ics-v1";
+  const ICS_KEY = "trellis-vx-ics-v1", ICS_V = 2; // entries cached before v2 (no RECURRENCE-ID overrides) are fetched again
   let icsCache = lsGet(ICS_KEY, {});
   const feeds = () => (S.settings.vxIcs = S.settings.vxIcs || []);
-  const p2 = n => String(n).padStart(2, "0");
-  const locStr = (dt, timed) => `${dt.getFullYear()}-${p2(dt.getMonth() + 1)}-${p2(dt.getDate())}` + (timed ? `T${p2(dt.getHours())}:${p2(dt.getMinutes())}` : "");
-  const toDt = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), s.length > 10 ? +s.slice(11, 13) : 0, s.length > 10 ? +s.slice(14, 16) : 0);
-  function icsTime(v, params) {
-    const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/.exec(String(v || "").trim()); if (!m) return null;
-    if (!m[4] || (params && params.VALUE === "DATE")) return `${m[1]}-${m[2]}-${m[3]}`;
-    if (m[7]) return locStr(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0))), true);
-    return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`; // floating / TZID: wall-clock time
-  }
-  const unescIcs = s => String(s).replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
-  function parseICS(text) {
-    const lines = String(text || "").replace(/\r?\n[ \t]/g, "").split(/\r?\n/); const out = []; let cur = null; let calColor = null;
-    for (const ln of lines) {
-      if (/^BEGIN:VEVENT/i.test(ln)) { cur = { exdates: [] }; continue; }
-      if (/^END:VEVENT/i.test(ln)) { if (cur && cur.start && !/CANCELLED/i.test(cur.status || "")) out.push(cur); cur = null; continue; }
-      if (!cur) { const cm = /^(?:X-APPLE-CALENDAR-COLOR|COLOR)(?:;[^:]*)?:\s*(#[0-9a-f]{6})/i.exec(ln); if (cm) calColor = cm[1]; continue; } // gx: feed colour (js/integrations-extra.js)
-      const i = ln.indexOf(":"); if (i < 0) continue;
-      const [name, ...ps] = ln.slice(0, i).split(";"); const val = ln.slice(i + 1); const params = {}; ps.forEach(p => { const j = p.indexOf("="); if (j > 0) params[p.slice(0, j).toUpperCase()] = p.slice(j + 1); });
-      switch (name.toUpperCase()) {
-        case "UID": cur.uid = val; break;
-        case "SUMMARY": cur.title = unescIcs(val); break;
-        case "DTSTART": cur.start = icsTime(val, params); break;
-        case "DTEND": cur.end = icsTime(val, params); break;
-        case "DURATION": { const d = /P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?/.exec(val); if (d) cur.durMin = (+(d[1] || 0)) * 1440 + (+(d[2] || 0)) * 60 + (+(d[3] || 0)); break; }
-        case "RRULE": cur.rrule = Object.fromEntries(val.split(";").map(kv => kv.split("=")).filter(x => x.length === 2).map(([a, b]) => [a.toUpperCase(), b])); break;
-        case "EXDATE": val.split(",").forEach(v => { const t = icsTime(v, params); if (t) cur.exdates.push(t); }); break;
-        case "STATUS": cur.status = val; break;
-        case "CATEGORIES": cur.categories = (cur.categories || []).concat(val.split(/(?<!\\),/).map(x => unescIcs(x).trim()).filter(Boolean)); break; // gx: category calendars
-        case "COLOR": case "X-FOSSIFY-COLOR": if (/^#[0-9a-f]{6}/i.test(val.trim())) cur.color = val.trim().slice(0, 7); break;
-        case "LOCATION": cur.location = unescIcs(val); break;
-        case "DESCRIPTION": cur.description = unescIcs(val).slice(0, 4000); break;
-      }
-    }
-    if (calColor) out.forEach(e => { e.feedColor = calColor; });
-    return out;
-  }
-  const WD = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
-  /** Occurrences of parsed events between lo and hi (day strings, inclusive). */
-  function expandICS(evs, lo, hi, source, feedIdArg) {
-    const out = [];
-    evs.forEach(ev => {
-      const allDay = ev.start.length === 10; const s0 = toDt(ev.start);
-      const durMs = ev.end ? toDt(ev.end) - s0 : (ev.durMin != null ? ev.durMin * 60000 : allDay ? 864e5 : 36e5);
-      const emit = day => {
-        const st = allDay ? day : day + ev.start.slice(10); if ((ev.exdates || []).some(x => x.slice(0, 10) === day)) return;
-        const en = locStr(new Date(toDt(st).getTime() + durMs), !allDay);
-        if (st.slice(0, 10) <= hi && en.slice(0, 10) >= lo) out.push({ id: (ev.uid || ev.title) + "@" + st, title: ev.title || "(no title)", start: st, end: en, allDay, source, feedId: feedIdArg || null, categories: ev.categories || null, color: ev.color || null, catColor: ev.categories && ev.color ? ev.color : null, feedColor: ev.feedColor || null, location: ev.location || "", description: ev.description || "" });
-      };
-      const r = ev.rrule; const d0 = ev.start.slice(0, 10);
-      if (!r || !r.FREQ) { emit(d0); return; }
-      const iv = Math.max(1, +r.INTERVAL || 1); const count = +r.COUNT || 0; const until = r.UNTIL ? (icsTime(r.UNTIL, {}) || "").slice(0, 10) : null;
-      const byDay = r.BYDAY ? r.BYDAY.split(",").map(x => WD[x.slice(-2)]).filter(x => x != null) : null;
-      const wk = d => Math.floor((toDt(d).getTime() - toDt(d0).getTime() + 4 * 864e5) / (7 * 864e5)); // weeks since start (rough, Monday-agnostic)
-      let n = 0; const end = until && until < hi ? until : hi;
-      for (let d = d0, i = 0; d <= end && i < 20000; d = addDays(d, 1), i++) {
-        const dt = toDt(d), sd = toDt(d0); let ok = false;
-        if (r.FREQ === "DAILY") ok = diffDays(d0, d) % iv === 0;
-        else if (r.FREQ === "WEEKLY") ok = (byDay ? byDay.includes(dt.getDay()) : dt.getDay() === sd.getDay()) && Math.floor(diffDays(addDays(d0, -((sd.getDay() + 6) % 7)), d) / 7) % iv === 0;
-        else if (r.FREQ === "MONTHLY") ok = dt.getDate() === sd.getDate() && ((dt.getFullYear() - sd.getFullYear()) * 12 + dt.getMonth() - sd.getMonth()) % iv === 0;
-        else if (r.FREQ === "YEARLY") ok = dt.getDate() === sd.getDate() && dt.getMonth() === sd.getMonth() && (dt.getFullYear() - sd.getFullYear()) % iv === 0;
-        if (!ok) continue; n++; if (count && n > count) break; emit(d); void wk;
-      }
-    });
-    return out;
-  }
+  /* Parsing and recurrence expansion: lib/ics-expand.js (wave 13 C, FULL-MINDWTR N2), loaded on first use. Text that
+     arrives before it has loaded waits in pend and is parsed when it has. */
+  let IX = window.TrellisIcsExpand || null, ixP = null; const pend = {};
+  const ixLoad = () => IX ? Promise.resolve(IX) : ixP || (ixP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "lib/ics-expand.js"; s.onload = () => ((IX = window.TrellisIcsExpand || null) ? res(IX) : rej(new Error("ics"))); s.onerror = () => { ixP = null; rej(new Error("ics")); }; document.head.appendChild(s); })
+    .then(x => { Object.keys(pend).forEach(id => { const f = feeds().find(q => q.id === id); const t = pend[id]; delete pend[id]; if (f) addFeedText(f, t); }); syncOverlay(); return x; }));
+  W.icsReady = ixLoad;
+  const lazy = fn => function () { if (!IX) { ixLoad().catch(() => {}); return []; } return fn.apply(null, arguments); };
+  const parseICS = lazy(t => IX.parse(t)), expandICS = lazy((evs, lo, hi, src, fid, ov) => IX.expand(evs, lo, hi, src, fid, ov));
   W.parseICS = parseICS; W.expandICS = expandICS;
-  function vxOverlay(lo, hi) { const out = []; feeds().forEach(f => { const c = icsCache[f.id]; if (c && c.events) out.push(...expandICS(c.events, lo, hi, f.name || VT("calendar", "Calendar"), f.id)); }); return out; }
+  function vxOverlay(lo, hi) { const out = []; feeds().forEach(f => { const c = icsCache[f.id]; if (c && c.events) out.push(...expandICS(c.events, lo, hi, f.name || VT("calendar", "Calendar"), f.id, c.overrides)); }); return out; }
   Object.assign(vxOverlay, { id: "vx-ics", label: "Calendar subscriptions" });
   function syncOverlay() {
     const list = window.TRELLIS_CALENDAR_OVERLAYS = window.TRELLIS_CALENDAR_OVERLAYS || [];
     const i = list.indexOf(vxOverlay); const want = feeds().some(f => icsCache[f.id] && (icsCache[f.id].events || []).length);
     if (want && i < 0) list.push(vxOverlay); else if (!want && i >= 0) list.splice(i, 1);
+    if (want && !IX) ixLoad().catch(() => {});
     if (typeof calEventsDayHTML === "function") calEventsDayHTML.cache = null;
     scheduleRender();
   }
   const saveCache = () => { lsSet(ICS_KEY, icsCache); syncOverlay(); };
   function addFeedText(f, text) {
     if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error(VT("notIcs", "That isn't a calendar (.ics) file."));
-    icsCache[f.id] = { fetchedAt: Date.now(), events: parseICS(text), error: "" }; saveCache();
+    if (!IX) { pend[f.id] = text; ixLoad().catch(() => {}); return; }
+    const evs = IX.parse(text); icsCache[f.id] = { v: ICS_V, fetchedAt: Date.now(), events: evs, overrides: evs.overrides, warn: evs.warnings.length, error: "" }; saveCache();
   }
   W.addFeedText = (name, text) => { const f = { id: newId(), name, url: "" }; feeds().push(f); saveSettings(); addFeedText(f, text); return f; };
   async function refreshFeed(f) {
     if (!f.url) return;
     const url = String(f.url).trim().replace(/^webcal:\/\//i, "https://");
     try {
+      await ixLoad();
       // window.icsFetchText (js/wave6-data.js) falls back to the desktop shell / the user's sync server when CORS blocks it.
       if (typeof window.icsFetchText === "function") { addFeedText(f, await window.icsFetchText(url, f)); }
       else {
@@ -401,11 +347,11 @@
     }
     if (curRoute().startsWith("settings") && typeof window.refreshSettings === "function") window.refreshSettings();
   }
-  function refreshAll(force) { feeds().forEach(f => { const c = icsCache[f.id]; if (force || !c || Date.now() - (c.fetchedAt || 0) > 30 * 60000) refreshFeed(f); }); }
+  function refreshAll(force) { feeds().forEach(f => { const c = icsCache[f.id]; if (force || !c || c.v !== ICS_V || Date.now() - (c.fetchedAt || 0) > 30 * 60000) refreshFeed(f); }); }
   SETTINGS_SECTIONS.push({ id: "vx-ics", title: () => VT("icsTitle", "Calendar subscriptions (iCal URL)"), html: () => {
     const fs = feeds();
     return `<p class="muted vx-note">${esc(VT("icsSub", "Subscribe to a calendar by its iCal URL (an .ics URL from Google, Outlook, iCloud, Fastmail…) or import an .ics file. Events show read-only in Calendar, Today, Upcoming and the Planner, and their time counts as busy in capacity and free time. Subscriptions refresh every 30 minutes while Trellis is open."))}</p>
-      ${fs.map(f => { const c = icsCache[f.id] || {}; return `<div class="vx-feed"><b>${esc(f.name || VT("calendar", "Calendar"))}</b><span class="muted mono vx-feed-url">${esc(f.url ? f.url.replace(/^((?:https?|webcal):\/\/[^/]+).*/i, "$1/…") : VT("fromFile", "Imported file"))}</span>${c.error ? `<span class="chip warnchip">${esc(c.error)}</span>` : `<span class="muted">${esc(VT("nEvents", "{count, plural, one {# event} other {# events}}", { count: (c.events || []).length }))}</span>`}${f.url ? `<button type="button" class="btn sm" data-act="vx-ics-refresh" data-v="${esc(f.id)}">${esc(VT("refresh", "Refresh"))}</button>` : ""}<button type="button" class="btn sm danger" data-act="vx-ics-del" data-v="${esc(f.id)}">${esc(VT("remove", "Remove"))}</button></div>`; }).join("")}
+      ${fs.map(f => { const c = icsCache[f.id] || {}; return `<div class="vx-feed"><b>${esc(f.name || VT("calendar", "Calendar"))}</b><span class="muted mono vx-feed-url">${esc(f.url ? f.url.replace(/^((?:https?|webcal):\/\/[^/]+).*/i, "$1/…") : VT("fromFile", "Imported file"))}</span>${c.error ? `<span class="chip warnchip">${esc(c.error)}</span>` : `<span class="muted">${esc(VT("nEvents", "{count, plural, one {# event} other {# events}}", { count: (c.events || []).length }))}</span>`}${c.warn ? `<span class="chip warnchip">${esc(LX("w13c.badRules", "{count, plural, one {# repeat rule could not be read} other {# repeat rules could not be read}}", { count: c.warn }))}</span>` : ""}${f.url ? `<button type="button" class="btn sm" data-act="vx-ics-refresh" data-v="${esc(f.id)}">${esc(VT("refresh", "Refresh"))}</button>` : ""}<button type="button" class="btn sm danger" data-act="vx-ics-del" data-v="${esc(f.id)}">${esc(VT("remove", "Remove"))}</button></div>`; }).join("")}
       <form class="hstack vx-feed-add" data-form="vx-ics-add"><input class="ctl" name="name" placeholder="${esc(VT("feedName", "Name"))}" aria-label="${esc(VT("feedName", "Name"))}" style="max-width:140px"><input class="ctl" name="url" placeholder="https://… or webcal://… (.ics URL)" aria-label="${esc(VT("feedUrl", "iCal URL"))}" style="flex:1;min-width:180px"><button class="btn sm" type="submit">${esc(VT("subscribe", "Subscribe"))}</button></form>
       <div><label class="btn sm" style="cursor:pointer">${ic("cal")}${esc(VT("importIcs", "Import .ics file"))}<input type="file" hidden accept=".ics,text/calendar" data-act-change="vx-ics-file"></label></div>`;
   } });
@@ -417,7 +363,7 @@
   ACT["vx-ics-del"] = (el, e, c) => { S.settings.vxIcs = feeds().filter(x => x.id !== c.v); delete icsCache[c.v]; saveSettings(); saveCache(); if (typeof window.refreshSettings === "function") window.refreshSettings(); };
   ACT["vx-ics-file"] = el => {
     const file = el.files && el.files[0]; if (!file) return;
-    file.text().then(text => { const f = { id: newId(), name: file.name.replace(/\.ics$/i, ""), url: "" }; try { feeds().push(f); addFeedText(f, text); saveSettings(); toast(VT("imported", "Imported {count, plural, one {# event} other {# events}}", { count: icsCache[f.id].events.length })); } catch (e) { delete icsCache[f.id]; S.settings.vxIcs = feeds().filter(x => x.id !== f.id); toast(e.message); } if (typeof window.refreshSettings === "function") window.refreshSettings(); });
+    Promise.all([file.text(), ixLoad().catch(() => null)]).then(([text]) => { const f = { id: newId(), name: file.name.replace(/\.ics$/i, ""), url: "" }; try { feeds().push(f); addFeedText(f, text); saveSettings(); toast(VT("imported", "Imported {count, plural, one {# event} other {# events}}", { count: icsCache[f.id].events.length })); } catch (e) { delete icsCache[f.id]; S.settings.vxIcs = feeds().filter(x => x.id !== f.id); toast(e.message); } if (typeof window.refreshSettings === "function") window.refreshSettings(); });
   };
   // Calendar capacity chips: events take time away from the day.
   if (typeof calCapHTML === "function") {
