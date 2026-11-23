@@ -32,6 +32,10 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 
+# round 10 (201): Evolution Data Server calendars over the session D-Bus (already in the tree through notify-rust)
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+
 [profile.release]
 codegen-units = 1
 lto = true

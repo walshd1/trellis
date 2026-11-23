@@ -7,6 +7,8 @@
 //! (no CORS) for WebDAV / Google Drive / ICS / AI providers, secrets in the OS keychain,
 //! an OAuth loopback listener, an optional local capture endpoint (off by default) and document conversion with a
 //! locally installed LibreOffice (src/office.rs).
+//! Round 10 (wave D): window options and the tray tooltip, safe opening of local files, a local REST API answered by the
+//! web app, and pushing tasks to a device calendar (src/native13.rs pure parts, src/devcal.rs calendars).
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -22,6 +24,9 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuil
 use tauri_plugin_notification::NotificationExt;
 
 mod office; // local LibreOffice conversion (office_status, office_convert)
+mod native13; // round 10: window options, tray text, file classification, local API checks, pushed-event text
+mod devcal; // round 10 (201): Evolution Data Server (Linux) / Calendar (macOS)
+use native13::{LocalApiConfig, OpenKind, WindowPrefs};
 
 const KEYCHAIN_SERVICE: &str = "app.trellis.tasks";
 const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+Space";
@@ -48,6 +53,12 @@ struct DesktopConfig {
     /// Hosts the person approved for native HTTP (http, local network, or sending data); see guarded_fetch.
     #[serde(default)]
     trusted_hosts: Option<Vec<String>>,
+    /// Round 10 (301): close button, tray icon and window frame (read through native13::parse_window_prefs).
+    #[serde(default)]
+    window: Option<serde_json::Value>,
+    /// Round 10 (249): the local REST API (off by default; token and port stay on this device).
+    #[serde(default)]
+    local_api: Option<LocalApiConfig>,
 }
 
 #[derive(Default)]
@@ -58,7 +69,25 @@ struct CaptureServer {
 }
 
 #[derive(Default)]
+struct ApiServer {
+    stop: Option<Arc<AtomicBool>>,
+    port: u16,
+}
+
+struct ApiReply {
+    status: u16,
+    headers: HashMap<String, String>,
+    body: String,
+}
+
+#[derive(Default)]
 struct AppState {
+    api: Mutex<ApiServer>,
+    api_pending: Mutex<HashMap<String, std::sync::mpsc::Sender<ApiReply>>>,
+    api_ready: AtomicBool,
+    api_rate: Mutex<Option<native13::RateLimiter>>,
+    active_frame: Mutex<String>,
+    summary_item: Mutex<Option<MenuItem<tauri::Wry>>>,
     reminders: Mutex<Vec<Reminder>>,
     fired: Mutex<HashSet<String>>,
     config: Mutex<DesktopConfig>,
@@ -656,6 +685,15 @@ struct MiniRequest {
 }
 
 fn read_request(stream: &mut TcpStream) -> Option<MiniRequest> {
+    read_request_max(stream, 256 * 1024).ok()
+}
+
+/// Read one request; a declared body larger than `max` is refused (Err(413)) before any of it is read.
+fn read_request_max(stream: &mut TcpStream, max: usize) -> Result<MiniRequest, u16> {
+    read_request_inner(stream, max).ok_or(400).and_then(|r| r)
+}
+
+fn read_request_inner(stream: &mut TcpStream, max: usize) -> Option<Result<MiniRequest, u16>> {
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     let mut buf = Vec::new();
     let mut tmp = [0u8; 4096];
@@ -683,7 +721,11 @@ fn read_request(stream: &mut TcpStream) -> Option<MiniRequest> {
         .filter_map(|l| l.split_once(':'))
         .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
         .collect();
-    let len: usize = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0).min(256 * 1024);
+    let declared: usize = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+    if declared > max {
+        return Some(Err(413));
+    }
+    let len = declared;
     let mut body = buf[header_end..].to_vec();
     while body.len() < len {
         let n = stream.read(&mut tmp).ok()?;
@@ -693,7 +735,7 @@ fn read_request(stream: &mut TcpStream) -> Option<MiniRequest> {
         body.extend_from_slice(&tmp[..n]);
     }
     body.truncate(len);
-    Some(MiniRequest { method, target, headers, body })
+    Some(Ok(MiniRequest { method, target, headers, body }))
 }
 
 fn respond(stream: &mut TcpStream, status: &str, ctype: &str, body: &str) {
@@ -760,11 +802,16 @@ fn open_url(url: String) -> Result<(), String> {
 // Super Productivity-style bookmarks (js/wave5-big.js). The web app asks once per bookmark; this shell also shows a native
 // confirmation every time, so nothing opens or runs without the person seeing the exact target here.
 
+/// Round 10 (N8): open a local file or folder after checking the actual file, not its label (native13::classify):
+/// documents, media and folders open with the default app; programs, scripts, shortcuts, bundles, installers and unknown
+/// types are shown in their folder instead; network and device paths are refused. Always behind a native confirmation.
 #[cfg(desktop)]
-#[tauri::command]
-async fn bookmark_open_path(app: AppHandle, path: String) -> Result<bool, String> {
+async fn open_local(app: &AppHandle, path: &str, title: &str) -> Result<bool, String> {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
     let raw = path.trim().to_string();
+    if native13::classify_str(&raw) == OpenKind::Refuse {
+        return Err("Network and device paths can't be opened from Trellis. Copy the file to this computer first.".into());
+    }
     let expanded = if let Some(rest) = raw.strip_prefix("~/") {
         std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).map(|h| PathBuf::from(h).join(rest)).unwrap_or_else(|_| PathBuf::from(&raw))
     } else {
@@ -776,18 +823,45 @@ async fn bookmark_open_path(app: AppHandle, path: String) -> Result<bool, String
     if !expanded.exists() {
         return Err("That file or folder doesn't exist on this computer".into());
     }
-    let ok = app
-        .dialog()
-        .message(format!("Open this file or folder?\n\n{}", expanded.display()))
-        .title("Trellis bookmark")
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancel)
-        .blocking_show();
+    let kind = native13::classify(&expanded);
+    if kind == OpenKind::Refuse {
+        return Err("Network and device paths can't be opened from Trellis. Copy the file to this computer first.".into());
+    }
+    let shown = std::fs::canonicalize(&expanded).unwrap_or(expanded.clone());
+    let msg = if kind == OpenKind::Reveal {
+        format!("This kind of file can run programs or is of an unknown type, so Trellis will show it in its folder instead of opening it.\n\n{}", shown.display())
+    } else {
+        format!("Open this file or folder?\n\n{}", shown.display())
+    };
+    let ok = app.dialog().message(msg).title(title).kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::OkCancel).blocking_show();
     if !ok {
         return Ok(false);
     }
-    tauri_plugin_opener::open_path(&expanded, None::<&str>).map_err(|e| e.to_string())?;
+    if kind == OpenKind::Reveal {
+        tauri_plugin_opener::reveal_item_in_dir(&shown).map_err(|e| e.to_string())?;
+    } else {
+        tauri_plugin_opener::open_path(&shown, None::<&str>).map_err(|e| e.to_string())?;
+    }
     Ok(true)
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn bookmark_open_path(app: AppHandle, path: String) -> Result<bool, String> {
+    open_local(&app, &path, "Trellis bookmark").await
+}
+
+/// Round 10 (N8): a task's file link or local attachment path; the same checks as bookmarks.
+#[cfg(desktop)]
+#[tauri::command]
+async fn attachment_open_path(app: AppHandle, path: String) -> Result<bool, String> {
+    open_local(&app, &path, "Trellis attachment").await
+}
+
+/// Round 10 (N8): what opening this path would do ("open", "reveal" or "refuse"), for the web app's notice.
+#[tauri::command]
+fn path_open_kind(path: String) -> OpenKind {
+    native13::classify(Path::new(path.trim()))
 }
 
 #[cfg(desktop)]
@@ -822,6 +896,12 @@ async fn bookmark_run(app: AppHandle, program: String, args: Vec<String>) -> Res
 #[cfg(not(desktop))]
 #[tauri::command]
 fn bookmark_open_path(_path: String) -> Result<bool, String> {
+    Err("Not available on this device".into())
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+fn attachment_open_path(_path: String) -> Result<bool, String> {
     Err("Not available on this device".into())
 }
 
@@ -934,6 +1014,396 @@ fn open_capture_window(app: AppHandle) {
     open_capture(&app);
 }
 
+/* ---------------------------------------------------------------- round 10 (249): local REST API (off by default) */
+// lib.rs checks Host, Origin, the bearer token, the body size, the rate and what a read-only API refuses (native13::api_precheck),
+// then forwards the request to the web app (event "trellis://api-request") and waits up to 5 s for local_api_reply. The web app
+// (js/wave13-native.js createApi) answers with the same functions a click uses. 127.0.0.1 only.
+
+fn reason(code: u16) -> &'static str {
+    match code {
+        200 => "OK",
+        201 => "Created",
+        204 => "No Content",
+        304 => "Not Modified",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        409 => "Conflict",
+        412 => "Precondition Failed",
+        413 => "Payload Too Large",
+        421 => "Misdirected Request",
+        429 => "Too Many Requests",
+        503 => "Service Unavailable",
+        _ => "Status",
+    }
+}
+
+const API_HEADERS: &[&str] = &["content-type", "etag", "cache-control", "vary", "retry-after", "access-control-allow-origin", "access-control-allow-methods", "access-control-allow-headers", "access-control-expose-headers", "access-control-max-age", "x-trellis-unchanged"];
+
+fn respond_api(stream: &mut TcpStream, status: u16, headers: &HashMap<String, String>, body: &str) {
+    let mut head = format!("HTTP/1.1 {status} {}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n", reason(status));
+    let mut has_type = false;
+    for (k, v) in headers {
+        let lk = k.to_ascii_lowercase();
+        if !API_HEADERS.contains(&lk.as_str()) || v.contains('\r') || v.contains('\n') {
+            continue;
+        }
+        has_type |= lk == "content-type";
+        head.push_str(&format!("{k}: {v}\r\n"));
+    }
+    if !has_type {
+        head.push_str("Content-Type: application/json\r\n");
+    }
+    if !headers.keys().any(|k| k.eq_ignore_ascii_case("cache-control")) {
+        head.push_str("Cache-Control: no-store\r\n");
+    }
+    let body = if status == 304 || status == 204 { "" } else { body };
+    head.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
+    let _ = stream.write_all(head.as_bytes());
+    let _ = stream.write_all(body.as_bytes());
+}
+
+fn api_error(stream: &mut TcpStream, status: u16, code: &str) {
+    respond_api(stream, status, &HashMap::new(), &serde_json::json!({ "error": code }).to_string());
+}
+
+fn handle_api(app: &AppHandle, cfg: &LocalApiConfig, mut s: TcpStream) {
+    let req = match read_request_max(&mut s, native13::LOCAL_API_MAX_BODY) {
+        Ok(r) => r,
+        Err(code) => return api_error(&mut s, code, if code == 413 { "too_large" } else { "bad_request" }),
+    };
+    let h = |k: &str| req.headers.get(k).map(|v| v.as_str());
+    if let Err((code, err)) = native13::api_precheck(&req.method, &req.target, h("host"), h("origin"), h("authorization"), cfg) {
+        return api_error(&mut s, code, err);
+    }
+    let state = app.state::<AppState>();
+    {
+        let mut rl = state.api_rate.lock().unwrap();
+        let limiter = rl.get_or_insert_with(|| native13::RateLimiter::new(20));
+        if !limiter.allow(Instant::now()) {
+            return api_error(&mut s, 429, "too_many_requests");
+        }
+    }
+    if !state.api_ready.load(Ordering::SeqCst) || app.get_webview_window("main").is_none() {
+        return api_error(&mut s, 503, "app_not_ready");
+    }
+    let id = random_token();
+    let (tx, rx) = std::sync::mpsc::channel::<ApiReply>();
+    state.api_pending.lock().unwrap().insert(id.clone(), tx);
+    let fwd: HashMap<&str, &str> = ["authorization", "host", "origin", "if-match", "if-none-match", "content-type"].iter().filter_map(|k| h(k).map(|v| (*k, v))).collect();
+    let body = String::from_utf8_lossy(&req.body).to_string();
+    let _ = app.emit_to("main", "trellis://api-request", serde_json::json!({ "id": id, "method": req.method, "target": req.target, "headers": fwd, "body": body }));
+    let reply = rx.recv_timeout(Duration::from_secs(5));
+    state.api_pending.lock().unwrap().remove(&id);
+    match reply {
+        Ok(r) => respond_api(&mut s, r.status, &r.headers, &r.body),
+        Err(_) => api_error(&mut s, 503, "app_did_not_answer"),
+    }
+}
+
+fn local_api_cfg(state: &AppState) -> LocalApiConfig {
+    let mut c = state.config.lock().unwrap().local_api.clone().unwrap_or_default();
+    if c.port < 1024 {
+        c.port = native13::LOCAL_API_DEFAULT_PORT;
+    }
+    c
+}
+
+fn local_api_stop(state: &AppState) {
+    let mut a = state.api.lock().unwrap();
+    if let Some(stop) = a.stop.take() {
+        stop.store(true, Ordering::SeqCst);
+    }
+    a.port = 0;
+}
+
+fn local_api_apply(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    local_api_stop(&state);
+    let cfg = local_api_cfg(&state);
+    if !cfg.enabled {
+        return Ok(());
+    }
+    let listener = TcpListener::bind(("127.0.0.1", cfg.port)).map_err(|e| format!("Port {} can't be used: {e}", cfg.port))?;
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let (stop2, app2) = (stop.clone(), app.clone());
+    let busy = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    std::thread::spawn(move || {
+        while !stop2.load(Ordering::SeqCst) {
+            match listener.accept() {
+                Ok((s, _)) => {
+                    let _ = s.set_nonblocking(false);
+                    if busy.load(Ordering::SeqCst) >= 8 {
+                        let mut s = s;
+                        api_error(&mut s, 429, "too_many_requests");
+                        continue;
+                    }
+                    let st = app2.state::<AppState>();
+                    let cfg = local_api_cfg(&st); // the newest token and switches for every request
+                    let (app3, busy2) = (app2.clone(), busy.clone());
+                    busy2.fetch_add(1, Ordering::SeqCst);
+                    std::thread::spawn(move || {
+                        handle_api(&app3, &cfg, s);
+                        busy2.fetch_sub(1, Ordering::SeqCst);
+                    });
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(100)),
+            }
+        }
+    });
+    *state.api.lock().unwrap() = ApiServer { stop: Some(stop), port: cfg.port };
+    Ok(())
+}
+
+fn local_api_view(state: &AppState) -> serde_json::Value {
+    let c = local_api_cfg(state);
+    let running = state.api.lock().unwrap().stop.is_some();
+    serde_json::json!({ "enabled": c.enabled, "port": c.port, "token": c.token, "allowChanges": c.allow_changes, "allowArchive": c.allow_archive, "allowDelete": c.allow_delete, "origin": c.origin, "running": running })
+}
+
+fn ensure_api_token(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let cfg = {
+        let mut c = state.config.lock().unwrap();
+        let mut api = c.local_api.clone().unwrap_or_default();
+        if api.token.len() >= 64 {
+            return;
+        }
+        api.token = native13::new_api_token();
+        c.local_api = Some(api);
+        c.clone()
+    };
+    save_json(app, "desktop.json", &cfg);
+}
+
+#[tauri::command]
+fn local_api_get(app: AppHandle) -> serde_json::Value {
+    ensure_api_token(&app);
+    local_api_view(&app.state::<AppState>())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalApiPatch {
+    enabled: Option<bool>,
+    port: Option<u16>,
+    allow_changes: Option<bool>,
+    allow_archive: Option<bool>,
+    allow_delete: Option<bool>,
+    origin: Option<String>,
+}
+
+#[tauri::command]
+fn local_api_set(app: AppHandle, patch: LocalApiPatch) -> Result<serde_json::Value, String> {
+    ensure_api_token(&app);
+    let state = app.state::<AppState>();
+    let cfg = {
+        let mut c = state.config.lock().unwrap();
+        let mut api = c.local_api.clone().unwrap_or_default();
+        if let Some(p) = patch.port {
+            if p < 1024 {
+                return Err("Use a port from 1024 to 65535".into());
+            }
+            api.port = p;
+        }
+        if let Some(o) = patch.origin {
+            let o = o.trim().to_string();
+            if !native13::valid_origin(&o) {
+                return Err("Enter one origin such as http://localhost:3000 (no path), or leave it empty".into());
+            }
+            api.origin = o;
+        }
+        if let Some(v) = patch.enabled {
+            api.enabled = v;
+        }
+        if let Some(v) = patch.allow_changes {
+            api.allow_changes = v;
+        }
+        if let Some(v) = patch.allow_archive {
+            api.allow_archive = v;
+        }
+        if let Some(v) = patch.allow_delete {
+            api.allow_delete = v;
+        }
+        c.local_api = Some(api);
+        c.clone()
+    };
+    save_json(&app, "desktop.json", &cfg);
+    local_api_apply(&app)?;
+    Ok(local_api_view(&state))
+}
+
+#[tauri::command]
+fn local_api_regenerate(app: AppHandle) -> Result<serde_json::Value, String> {
+    let state = app.state::<AppState>();
+    let cfg = {
+        let mut c = state.config.lock().unwrap();
+        let mut api = c.local_api.clone().unwrap_or_default();
+        api.token = native13::new_api_token();
+        c.local_api = Some(api);
+        c.clone()
+    };
+    save_json(&app, "desktop.json", &cfg);
+    Ok(local_api_view(&state))
+}
+
+#[tauri::command]
+fn local_api_reply(state: tauri::State<'_, AppState>, id: String, status: u16, headers: Option<HashMap<String, String>>, body: String) {
+    if let Some(tx) = state.api_pending.lock().unwrap().remove(&id) {
+        let _ = tx.send(ApiReply { status: if (100..600).contains(&status) { status } else { 500 }, headers: headers.unwrap_or_default(), body: body.chars().take(16 * 1024 * 1024).collect() });
+    }
+}
+
+/// The web app's request handler is listening (set again after every reload).
+#[tauri::command]
+fn local_api_ready(state: tauri::State<'_, AppState>) {
+    state.api_ready.store(true, Ordering::SeqCst);
+}
+
+/* ---------------------------------------------------------------- round 10 (301, 26): window options and tray tooltip */
+
+fn window_prefs(state: &AppState) -> WindowPrefs {
+    native13::parse_window_prefs(state.config.lock().unwrap().window.as_ref())
+}
+
+fn window_view(state: &AppState) -> serde_json::Value {
+    let p = window_prefs(state);
+    serde_json::json!({ "close": p.close, "tray": p.tray, "frame": p.frame, "activeFrame": state.active_frame.lock().unwrap().clone() })
+}
+
+#[tauri::command]
+fn window_prefs_get(state: tauri::State<'_, AppState>) -> serde_json::Value {
+    window_view(&state)
+}
+
+#[tauri::command]
+fn window_prefs_set(app: AppHandle, close: Option<String>, tray: Option<bool>, frame: Option<String>) -> Result<serde_json::Value, String> {
+    let state = app.state::<AppState>();
+    let mut p = window_prefs(&state);
+    p.apply(close, tray, frame)?;
+    let cfg = {
+        let mut c = state.config.lock().unwrap();
+        c.window = Some(serde_json::to_value(&p).map_err(|e| e.to_string())?);
+        c.clone()
+    };
+    save_json(&app, "desktop.json", &cfg);
+    if let Some(t) = app.tray_by_id("trellis") {
+        let _ = t.set_visible(p.tray);
+    }
+    Ok(window_view(&state))
+}
+
+#[tauri::command]
+fn tray_set_visible(app: AppHandle, visible: bool) -> Result<serde_json::Value, String> {
+    window_prefs_set(app, None, Some(visible), None)
+}
+
+/// The built-in title bar's buttons (frameless window): minimise, maximise / restore, close (which follows the close setting).
+#[tauri::command]
+fn window_control(app: AppHandle, action: String) -> Result<(), String> {
+    let w = app.get_webview_window("main").ok_or("no window")?;
+    match action.as_str() {
+        "minimize" => w.minimize().map_err(|e| e.to_string()),
+        "toggle_maximize" => {
+            if w.is_maximized().unwrap_or(false) {
+                w.unmaximize().map_err(|e| e.to_string())
+            } else {
+                w.maximize().map_err(|e| e.to_string())
+            }
+        }
+        "close" => w.close().map_err(|e| e.to_string()),
+        _ => Err("unknown action".into()),
+    }
+}
+
+/// Tray tooltip: the Focus count and titles (plain text, capped); where tooltips don't exist, the menu's first item.
+#[tauri::command]
+fn tray_set_summary(app: AppHandle, text: String) -> Result<(), String> {
+    let text = native13::tray_text(&text);
+    if let Some(t) = app.tray_by_id("trellis") {
+        let _ = t.set_tooltip(Some(text.as_str()));
+    }
+    if let Some(item) = app.state::<AppState>().summary_item.lock().unwrap().as_ref() {
+        let _ = item.set_text(native13::tray_first_line(&text));
+    }
+    Ok(())
+}
+
+/// Close button set to "Ask each time": keep running or quit, then whether to remember the answer.
+#[cfg(desktop)]
+fn ask_on_close(app: AppHandle) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    std::thread::spawn(move || {
+        let keep = app
+            .dialog()
+            .message("Keep Trellis running in the tray so reminders still fire, or quit?")
+            .title("Close Trellis")
+            .kind(MessageDialogKind::Info)
+            .buttons(MessageDialogButtons::OkCancelCustom("Keep running".into(), "Quit".into()))
+            .blocking_show();
+        let remember = app
+            .dialog()
+            .message("Remember this choice? You can change it in Settings → General → Window.")
+            .title("Close Trellis")
+            .kind(MessageDialogKind::Info)
+            .buttons(MessageDialogButtons::YesNo)
+            .blocking_show();
+        if remember {
+            let _ = window_prefs_set(app.clone(), Some(if keep { "tray" } else { "quit" }.into()), None, None);
+        }
+        if keep {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.hide();
+            }
+        } else {
+            app.state::<AppState>().quitting.store(true, Ordering::SeqCst);
+            app.exit(0);
+        }
+    });
+}
+
+/* ---------------------------------------------------------------- round 10 (201): push tasks to a device calendar */
+
+#[tauri::command]
+fn cal_supported() -> bool {
+    devcal::supported()
+}
+
+#[tauri::command]
+async fn cal_access() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(devcal::access).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn cal_targets() -> Result<Vec<devcal::CalTarget>, String> {
+    tauri::async_runtime::spawn_blocking(devcal::targets).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn cal_find(calendar_id: String, marker: String) -> Result<Option<String>, String> {
+    let task = marker.strip_prefix("trellis:task/").ok_or("bad marker")?.to_string();
+    tauri::async_runtime::spawn_blocking(move || devcal::find(&calendar_id, &task)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn cal_upsert(ev: native13::PushEvent) -> Result<serde_json::Value, String> {
+    if native13::marker_for(&ev.task_id).as_deref() != Some(ev.marker.as_str()) {
+        return Err("bad marker".into());
+    }
+    let id = tauri::async_runtime::spawn_blocking(move || devcal::upsert(&ev)).await.map_err(|e| e.to_string())??;
+    Ok(serde_json::json!({ "eventId": id }))
+}
+
+#[tauri::command]
+async fn cal_delete(calendar_id: String, event_id: String, marker: String) -> Result<serde_json::Value, String> {
+    let task = marker.strip_prefix("trellis:task/").ok_or("bad marker")?.to_string();
+    let deleted = tauri::async_runtime::spawn_blocking(move || devcal::delete(&calendar_id, &event_id, &task)).await.map_err(|e| e.to_string())??;
+    Ok(serde_json::json!({ "deleted": deleted }))
+}
+
 /* ---------------------------------------------------------------- launch at login + shortcut */
 
 #[tauri::command]
@@ -999,7 +1469,13 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let capture = MenuItem::with_id(app, "capture", "Quick capture", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Trellis", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &capture, &sep, &quit])?;
+    let summary = MenuItem::with_id(app, "summary", "Trellis", false, None::<&str>)?;
+    let sep0 = PredefinedMenuItem::separator(app)?;
+    // Linux tray icons have no tooltip: the Focus count is the menu's first, disabled item there (round 10, 26)
+    let menu = if cfg!(target_os = "linux") { Menu::with_items(app, &[&summary, &sep0, &open, &capture, &sep, &quit])? } else { Menu::with_items(app, &[&open, &capture, &sep, &quit])? };
+    if cfg!(target_os = "linux") {
+        *app.state::<AppState>().summary_item.lock().unwrap() = Some(summary.clone());
+    }
     let mut tb = TrayIconBuilder::with_id("trellis").tooltip("Trellis").menu(&menu).show_menu_on_left_click(false);
     if let Some(icon) = app.default_window_icon() {
         tb = tb.icon(icon.clone());
@@ -1059,6 +1535,23 @@ pub fn run() {
             build_tray(&handle)?;
             scheduler(handle.clone());
 
+            // round 10 (301): window frame (read once at start), tray icon; (249) the local API when it is on
+            let prefs = native13::parse_window_prefs(state.config.lock().unwrap().window.as_ref());
+            *state.active_frame.lock().unwrap() = prefs.frame.clone();
+            if prefs.frame == "builtin" {
+                if let Some(w) = handle.get_webview_window("main") {
+                    let _ = w.set_decorations(false);
+                }
+            }
+            if !prefs.tray {
+                if let Some(t) = handle.tray_by_id("trellis") {
+                    let _ = t.set_visible(false);
+                }
+            }
+            if let Err(e) = local_api_apply(&handle) {
+                eprintln!("Trellis: the local API didn't start: {e}");
+            }
+
             #[cfg(desktop)]
             {
                 let accel = state.config.lock().unwrap().shortcut.clone().unwrap_or_else(|| DEFAULT_SHORTCUT.to_string());
@@ -1079,18 +1572,38 @@ pub fn run() {
                 });
             }
 
-            if !std::env::args().any(|a| a == "--hidden") {
+            if !native13::start_hidden(std::env::args().any(|a| a == "--hidden"), &prefs) {
                 show_main(&handle);
             }
             Ok(())
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                let quitting = window.app_handle().state::<AppState>().quitting.load(Ordering::SeqCst);
-                if !quitting {
-                    // Close-to-tray: keep running so reminders still fire.
+                let app = window.app_handle();
+                let state = app.state::<AppState>();
+                if state.quitting.load(Ordering::SeqCst) {
+                    return;
+                }
+                if window.label() != "main" {
                     api.prevent_close();
                     let _ = window.hide();
+                    return;
+                }
+                // round 10 (301): the close button follows Settings → Window (tray icon off: closing quits)
+                match native13::close_action(&window_prefs(&state)) {
+                    native13::CloseAction::Hide => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    native13::CloseAction::Quit => {
+                        state.quitting.store(true, Ordering::SeqCst);
+                        app.exit(0);
+                    }
+                    native13::CloseAction::Ask => {
+                        api.prevent_close();
+                        #[cfg(desktop)]
+                        ask_on_close(app.clone());
+                    }
                 }
             }
         })
@@ -1125,7 +1638,25 @@ pub fn run() {
             deep_link_initial,
             show_main_window,
             office::office_status,
-            office::office_convert
+            office::office_convert,
+            attachment_open_path,
+            path_open_kind,
+            local_api_get,
+            local_api_set,
+            local_api_regenerate,
+            local_api_reply,
+            local_api_ready,
+            window_prefs_get,
+            window_prefs_set,
+            window_control,
+            tray_set_summary,
+            tray_set_visible,
+            cal_supported,
+            cal_access,
+            cal_targets,
+            cal_find,
+            cal_upsert,
+            cal_delete
         ]);
 
     builder

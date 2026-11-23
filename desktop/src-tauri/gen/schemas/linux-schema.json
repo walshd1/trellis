@@ -345,6 +345,12 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the attachment_open_path command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-attachment-open-path",
+          "markdownDescription": "Enables the attachment_open_path command without any pre-configured scope."
+        },
+        {
           "description": "Enables the autostart_get command without any pre-configured scope.",
           "type": "string",
           "const": "allow-autostart-get",
@@ -367,6 +373,42 @@
           "type": "string",
           "const": "allow-bookmark-run",
           "markdownDescription": "Enables the bookmark_run command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cal_access command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cal-access",
+          "markdownDescription": "Enables the cal_access command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cal_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cal-delete",
+          "markdownDescription": "Enables the cal_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cal_find command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cal-find",
+          "markdownDescription": "Enables the cal_find command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cal_supported command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cal-supported",
+          "markdownDescription": "Enables the cal_supported command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cal_targets command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cal-targets",
+          "markdownDescription": "Enables the cal_targets command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cal_upsert command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cal-upsert",
+          "markdownDescription": "Enables the cal_upsert command without any pre-configured scope."
         },
         {
           "description": "Enables the capture_forward command without any pre-configured scope.",
@@ -411,6 +453,36 @@
           "markdownDescription": "Enables the http_request command without any pre-configured scope."
         },
         {
+          "description": "Enables the local_api_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-local-api-get",
+          "markdownDescription": "Enables the local_api_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the local_api_ready command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-local-api-ready",
+          "markdownDescription": "Enables the local_api_ready command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the local_api_regenerate command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-local-api-regenerate",
+          "markdownDescription": "Enables the local_api_regenerate command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the local_api_reply command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-local-api-reply",
+          "markdownDescription": "Enables the local_api_reply command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the local_api_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-local-api-set",
+          "markdownDescription": "Enables the local_api_set command without any pre-configured scope."
+        },
+        {
           "description": "Enables the notify command without any pre-configured scope.",
           "type": "string",
           "const": "allow-notify",
@@ -445,6 +517,12 @@
           "type": "string",
           "const": "allow-open-url",
           "markdownDescription": "Enables the open_url command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the path_open_kind command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-path-open-kind",
+          "markdownDescription": "Enables the path_open_kind command without any pre-configured scope."
         },
         {
           "description": "Enables the secret_delete command without any pre-configured scope.",
@@ -531,6 +609,42 @@
           "markdownDescription": "Enables the sync_folder_write command without any pre-configured scope."
         },
         {
+          "description": "Enables the tray_set_summary command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tray-set-summary",
+          "markdownDescription": "Enables the tray_set_summary command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tray_set_visible command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tray-set-visible",
+          "markdownDescription": "Enables the tray_set_visible command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the window_control command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-window-control",
+          "markdownDescription": "Enables the window_control command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the window_prefs_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-window-prefs-get",
+          "markdownDescription": "Enables the window_prefs_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the window_prefs_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-window-prefs-set",
+          "markdownDescription": "Enables the window_prefs_set command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the attachment_open_path command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-attachment-open-path",
+          "markdownDescription": "Denies the attachment_open_path command without any pre-configured scope."
+        },
+        {
           "description": "Denies the autostart_get command without any pre-configured scope.",
           "type": "string",
           "const": "deny-autostart-get",
@@ -553,6 +667,42 @@
           "type": "string",
           "const": "deny-bookmark-run",
           "markdownDescription": "Denies the bookmark_run command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cal_access command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cal-access",
+          "markdownDescription": "Denies the cal_access command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cal_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cal-delete",
+          "markdownDescription": "Denies the cal_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cal_find command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cal-find",
+          "markdownDescription": "Denies the cal_find command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cal_supported command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cal-supported",
+          "markdownDescription": "Denies the cal_supported command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cal_targets command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cal-targets",
+          "markdownDescription": "Denies the cal_targets command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cal_upsert command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cal-upsert",
+          "markdownDescription": "Denies the cal_upsert command without any pre-configured scope."
         },
         {
           "description": "Denies the capture_forward command without any pre-configured scope.",
@@ -597,6 +747,36 @@
           "markdownDescription": "Denies the http_request command without any pre-configured scope."
         },
         {
+          "description": "Denies the local_api_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-local-api-get",
+          "markdownDescription": "Denies the local_api_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the local_api_ready command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-local-api-ready",
+          "markdownDescription": "Denies the local_api_ready command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the local_api_regenerate command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-local-api-regenerate",
+          "markdownDescription": "Denies the local_api_regenerate command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the local_api_reply command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-local-api-reply",
+          "markdownDescription": "Denies the local_api_reply command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the local_api_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-local-api-set",
+          "markdownDescription": "Denies the local_api_set command without any pre-configured scope."
+        },
+        {
           "description": "Denies the notify command without any pre-configured scope.",
           "type": "string",
           "const": "deny-notify",
@@ -631,6 +811,12 @@
           "type": "string",
           "const": "deny-open-url",
           "markdownDescription": "Denies the open_url command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the path_open_kind command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-path-open-kind",
+          "markdownDescription": "Denies the path_open_kind command without any pre-configured scope."
         },
         {
           "description": "Denies the secret_delete command without any pre-configured scope.",
@@ -715,6 +901,36 @@
           "type": "string",
           "const": "deny-sync-folder-write",
           "markdownDescription": "Denies the sync_folder_write command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tray_set_summary command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tray-set-summary",
+          "markdownDescription": "Denies the tray_set_summary command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tray_set_visible command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tray-set-visible",
+          "markdownDescription": "Denies the tray_set_visible command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the window_control command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-window-control",
+          "markdownDescription": "Denies the window_control command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the window_prefs_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-window-prefs-get",
+          "markdownDescription": "Denies the window_prefs_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the window_prefs_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-window-prefs-set",
+          "markdownDescription": "Denies the window_prefs_set command without any pre-configured scope."
         },
         {
           "description": "This permission set configures if your\napplication can enable or disable auto\nstarting the application on boot.\n\n#### Granted Permissions\n\nIt allows all to check, enable and\ndisable the automatic start on boot.\n\n\n#### This default permission set includes:\n\n- `allow-enable`\n- `allow-disable`\n- `allow-is-enabled`",

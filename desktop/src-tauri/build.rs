@@ -32,6 +32,25 @@ const COMMANDS: &[&str] = &[
     "show_main_window",
     "office_status",
     "office_convert",
+    // round 10 (wave D): opening files, the local API, window options, the tray tooltip, the device calendar
+    "attachment_open_path",
+    "path_open_kind",
+    "local_api_get",
+    "local_api_set",
+    "local_api_regenerate",
+    "local_api_reply",
+    "local_api_ready",
+    "window_prefs_get",
+    "window_prefs_set",
+    "window_control",
+    "tray_set_summary",
+    "tray_set_visible",
+    "cal_supported",
+    "cal_access",
+    "cal_targets",
+    "cal_find",
+    "cal_upsert",
+    "cal_delete",
 ];
 
 fn main() {
