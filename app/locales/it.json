@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Mostra le attività con data in un calendario di questo dispositivo",
   "w13d.calSub": "Le attività con orario diventano eventi della durata stimata; le altre attività con data diventano eventi di tutto il giorno. Trellis modifica solo gli eventi che ha creato. Suggerimento: crea un calendario chiamato Trellis e sceglilo qui.",
   "w13d.calRefresh": "Aggiorna calendari",
-  "w13d.saved": "Connesso. La nuova posta in {folder} ora arriva in In arrivo."
+  "w13d.saved": "Connesso. La nuova posta in {folder} ora arriva in In arrivo.",
+  "i7.rv.weekly.contexts.label": "Contesti",
+  "i7.rv.weekly.contexts.title": "Rivedi i tuoi contesti",
+  "i7.rv.weekly.contexts.desc": "Sono ancora le azioni successive giuste in ogni contesto?",
+  "i7.rv.weekly.contexts.skip": "Nessuna azione successiva con un contesto — saltato",
+  "w13e.rvCtx": "Rivedi i contesti nella revisione settimanale",
+  "w13e.rvCtxSub": "Aggiunge un passaggio Contesti tra In attesa e Progetti.",
+  "w13e.ok": "Va bene",
+  "w13e.dbxRevokeFail": "Disconnesso qui. Impossibile raggiungere Dropbox per revocare l'accesso; puoi revocare Trellis nelle impostazioni del tuo account Dropbox.",
+  "w13e.mvTitle": "Alcuni file non possono seguire la sincronizzazione",
+  "w13e.mvSub": "Questi file non sono né su questo dispositivo né nella nuova destinazione di sincronizzazione. Se continui, le attività mantengono le voci dei file, segnate come mancanti. Non viene eliminato nulla.",
+  "w13e.mvGo": "Continua senza questi file",
+  "w13e.missing": "File mancante — non era disponibile quando la sincronizzazione è stata spostata"
 }

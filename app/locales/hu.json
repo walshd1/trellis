@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Dátumos feladatok megjelenítése az eszköz egyik naptárában",
   "w13d.calSub": "Az időponthoz kötött feladatokból becslésük hosszúságú események, a többi dátumos feladatból egész napos események lesznek. A Trellis csak a saját eseményeit módosítja. Tipp: hozz létre egy Trellis nevű naptárt, és válaszd ki itt.",
   "w13d.calRefresh": "Naptárak frissítése",
-  "w13d.saved": "Csatlakozva. A(z) {folder} új levelei mostantól a Beérkezett közé kerülnek."
+  "w13d.saved": "Csatlakozva. A(z) {folder} új levelei mostantól a Beérkezett közé kerülnek.",
+  "i7.rv.weekly.contexts.label": "Kontextusok",
+  "i7.rv.weekly.contexts.title": "Nézd át a kontextusaidat",
+  "i7.rv.weekly.contexts.desc": "Még mindig ezek a megfelelő következő lépések az egyes kontextusokban?",
+  "i7.rv.weekly.contexts.skip": "Nincs kontextussal rendelkező következő lépés — kihagyva",
+  "w13e.rvCtx": "Kontextusok átnézése a heti áttekintésben",
+  "w13e.rvCtxSub": "Kontextusok lépést ad a Várakozás és a Projektek közé.",
+  "w13e.ok": "Rendben van",
+  "w13e.dbxRevokeFail": "Itt kijelentkeztél. A Dropbox nem volt elérhető a hozzáférés visszavonásához; a Trellist a Dropbox-fiókod beállításaiban vonhatod vissza.",
+  "w13e.mvTitle": "Néhány fájl nem költözhet a szinkronizálással",
+  "w13e.mvSub": "Ezek a fájlok sem ezen az eszközön, sem az új szinkronizálási helyen nincsenek meg. Ha folytatod, a feladatok megtartják a fájlbejegyzéseket hiányzóként jelölve. Semmi sem törlődik.",
+  "w13e.mvGo": "Folytatás ezek nélkül a fájlok nélkül",
+  "w13e.missing": "A fájl hiányzik — nem volt elérhető a szinkronizálás áthelyezésekor"
 }

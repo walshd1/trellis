@@ -41,7 +41,7 @@ const TrellisSyncMerge = (() => {
     // js/tw-shortcuts.js: user shortcuts 1–9 and their scripts (their keys travel in keyMap)
     "userShortcuts",
     // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
-    "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks",
+    "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks", "reviewContexts",
     "language", "priorityStyle", "dateFormat", "calendarSystem", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats"];
   /* Settings groups a device can choose to sync (Mindwtr "settings sync options"). Keys not in any group (areas, people,
      workspaces, Inbox sections, boards …) are library data and always sync. A device with a group off neither sends nor
@@ -50,7 +50,7 @@ const TrellisSyncMerge = (() => {
     { id: "tags", on: true, keys: ["contexts", "tagColors", "tagHold", "tagDropped", "tagMeta", "tagOrder", "forecastTag"] },
     { id: "filters", on: true, keys: ["filters"] },
     { id: "stats", on: true, keys: ["log", "metrics", "counters"] },
-    { id: "gtd", on: false, keys: ["focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks"] },
+    { id: "gtd", on: false, keys: ["focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks", "reviewContexts"] },
     { id: "appearance", on: false, keys: ["language", "priorityStyle", "dateFormat", "calendarSystem", "density", "estimateStyle"] },
     { id: "calendar", on: false, keys: ["weekStart", "showFutureRecurrence", "upcomingRepeats", "holidayCountry", "holidayDates"] },
   ];

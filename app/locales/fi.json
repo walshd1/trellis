@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Näytä päivätyt tehtävät tämän laitteen kalenterissa",
   "w13d.calSub": "Kellonajalliset tehtävät muuttuvat arvionsa mittaisiksi tapahtumiksi, muut päivätyt tehtävät koko päivän tapahtumiksi. Trellis muuttaa vain itse luomiaan tapahtumia. Vinkki: luo kalenteri nimeltä Trellis ja valitse se tästä.",
   "w13d.calRefresh": "Päivitä kalenterit",
-  "w13d.saved": "Yhdistetty. Uudet viestit kansiossa {folder} tulevat nyt Saapuneisiin."
+  "w13d.saved": "Yhdistetty. Uudet viestit kansiossa {folder} tulevat nyt Saapuneisiin.",
+  "i7.rv.weekly.contexts.label": "Kontekstit",
+  "i7.rv.weekly.contexts.title": "Käy kontekstit läpi",
+  "i7.rv.weekly.contexts.desc": "Ovatko nämä yhä oikeat seuraavat toimet kussakin kontekstissa?",
+  "i7.rv.weekly.contexts.skip": "Ei seuraavia toimia, joilla on konteksti — ohitettu",
+  "w13e.rvCtx": "Käy kontekstit läpi viikkokatsauksessa",
+  "w13e.rvCtxSub": "Lisää Kontekstit-vaiheen Odottaa- ja Projektit-vaiheiden väliin.",
+  "w13e.ok": "Näyttää hyvältä",
+  "w13e.dbxRevokeFail": "Kirjauduttu ulos täällä. Dropboxiin ei saatu yhteyttä käyttöoikeuden perumiseksi; voit perua Trellisin Dropbox-tilisi asetuksista.",
+  "w13e.mvTitle": "Joitakin tiedostoja ei voi siirtää synkronoinnin mukana",
+  "w13e.mvSub": "Nämä tiedostot eivät ole tällä laitteella eivätkä uudessa synkronointikohteessa. Jos jatkat, tehtävät säilyttävät tiedostomerkinnät puuttuviksi merkittyinä. Mitään ei poisteta.",
+  "w13e.mvGo": "Jatka ilman näitä tiedostoja",
+  "w13e.missing": "Tiedosto puuttuu — se ei ollut saatavilla, kun synkronointi siirrettiin"
 }

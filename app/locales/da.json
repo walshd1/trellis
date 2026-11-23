@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Vis daterede opgaver i en kalender på denne enhed",
   "w13d.calSub": "Opgaver med klokkeslæt bliver begivenheder, der varer deres estimat; andre daterede opgaver bliver heldagsbegivenheder. Trellis ændrer kun begivenheder, den selv har oprettet. Tip: opret en kalender med navnet Trellis, og vælg den her.",
   "w13d.calRefresh": "Opdater kalendere",
-  "w13d.saved": "Forbundet. Ny mail i {folder} lander nu i din Indbakke."
+  "w13d.saved": "Forbundet. Ny mail i {folder} lander nu i din Indbakke.",
+  "i7.rv.weekly.contexts.label": "Kontekster",
+  "i7.rv.weekly.contexts.title": "Gennemgå dine kontekster",
+  "i7.rv.weekly.contexts.desc": "Er det stadig de rigtige næste handlinger i hver kontekst?",
+  "i7.rv.weekly.contexts.skip": "Ingen næste handlinger med kontekst — sprunget over",
+  "w13e.rvCtx": "Gennemgå kontekster i den ugentlige gennemgang",
+  "w13e.rvCtxSub": "Tilføjer et trin med kontekster mellem Venter på og Projekter.",
+  "w13e.ok": "Ser godt ud",
+  "w13e.dbxRevokeFail": "Logget ud her. Dropbox kunne ikke nås for at tilbagekalde adgangen; du kan tilbagekalde Trellis i indstillingerne for din Dropbox-konto.",
+  "w13e.mvTitle": "Nogle filer kan ikke flytte med synkroniseringen",
+  "w13e.mvSub": "Disse filer findes hverken på denne enhed eller på den nye synkroniseringsdestination. Hvis du fortsætter, beholder opgaverne filposterne, markeret som manglende. Intet slettes.",
+  "w13e.mvGo": "Fortsæt uden disse filer",
+  "w13e.missing": "Filen mangler — den var ikke tilgængelig, da synkroniseringen flyttede"
 }

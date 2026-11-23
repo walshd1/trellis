@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Taken met een datum tonen in een agenda op dit apparaat",
   "w13d.calSub": "Taken met een tijd worden afspraken zo lang als hun schatting; andere taken met een datum worden afspraken voor de hele dag. Trellis wijzigt alleen eigen afspraken. Tip: maak een agenda met de naam Trellis en kies die hier.",
   "w13d.calRefresh": "Agenda’s vernieuwen",
-  "w13d.saved": "Verbonden. Nieuwe mail in {folder} komt nu in je Inbox."
+  "w13d.saved": "Verbonden. Nieuwe mail in {folder} komt nu in je Inbox.",
+  "i7.rv.weekly.contexts.label": "Contexten",
+  "i7.rv.weekly.contexts.title": "Bekijk je contexten",
+  "i7.rv.weekly.contexts.desc": "Zijn dit nog de juiste volgende acties in elke context?",
+  "i7.rv.weekly.contexts.skip": "Geen volgende acties met een context — overgeslagen",
+  "w13e.rvCtx": "Contexten bekijken in de weekreview",
+  "w13e.rvCtxSub": "Voegt een stap Contexten toe tussen Wachten op en Projecten.",
+  "w13e.ok": "Ziet er goed uit",
+  "w13e.dbxRevokeFail": "Hier afgemeld. Dropbox was niet bereikbaar om de toegang in te trekken; je kunt Trellis intrekken in je Dropbox-accountinstellingen.",
+  "w13e.mvTitle": "Sommige bestanden kunnen niet mee verhuizen",
+  "w13e.mvSub": "Deze bestanden staan niet op dit apparaat en niet op de nieuwe synchronisatiebestemming. Als je doorgaat, houden de taken de bestandsvermeldingen, gemarkeerd als ontbrekend. Er wordt niets verwijderd.",
+  "w13e.mvGo": "Doorgaan zonder deze bestanden",
+  "w13e.missing": "Bestand ontbreekt — het was niet beschikbaar toen de synchronisatie verhuisde"
 }

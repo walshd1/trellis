@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Aufgaben mit Datum in einem Kalender auf diesem Gerät zeigen",
   "w13d.calSub": "Aufgaben mit Uhrzeit werden zu Terminen in Länge ihrer Schätzung, andere datierte Aufgaben zu ganztägigen Terminen. Trellis ändert nur eigene Termine. Tipp: Lege einen Kalender namens Trellis an und wähle ihn hier.",
   "w13d.calRefresh": "Kalender aktualisieren",
-  "w13d.saved": "Verbunden. Neue E-Mails in {folder} landen jetzt in deinem Eingang."
+  "w13d.saved": "Verbunden. Neue E-Mails in {folder} landen jetzt in deinem Eingang.",
+  "i7.rv.weekly.contexts.label": "Kontexte",
+  "i7.rv.weekly.contexts.title": "Kontexte durchgehen",
+  "i7.rv.weekly.contexts.desc": "Sind das in jedem Kontext noch die richtigen nächsten Schritte?",
+  "i7.rv.weekly.contexts.skip": "Keine nächsten Schritte mit Kontext — übersprungen",
+  "w13e.rvCtx": "Kontexte im Wochenrückblick durchgehen",
+  "w13e.rvCtxSub": "Fügt zwischen „Warten auf“ und „Projekte“ einen Schritt für Kontexte ein.",
+  "w13e.ok": "Passt so",
+  "w13e.dbxRevokeFail": "Hier abgemeldet. Dropbox war nicht erreichbar, um den Zugriff zu widerrufen; du kannst Trellis in deinen Dropbox-Kontoeinstellungen entfernen.",
+  "w13e.mvTitle": "Einige Dateien können nicht mit umziehen",
+  "w13e.mvSub": "Diese Dateien sind weder auf diesem Gerät noch am neuen Sync-Ziel. Wenn du fortfährst, behalten ihre Aufgaben die Dateieinträge, als fehlend markiert. Nichts wird gelöscht.",
+  "w13e.mvGo": "Ohne diese Dateien fortfahren",
+  "w13e.missing": "Datei fehlt — sie war beim Umzug der Synchronisierung nicht verfügbar"
 }

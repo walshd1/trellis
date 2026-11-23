@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Afișează sarcinile cu dată într-un calendar de pe acest dispozitiv",
   "w13d.calSub": "Sarcinile cu oră devin evenimente cât estimarea lor; celelalte sarcini cu dată devin evenimente de o zi întreagă. Trellis modifică doar evenimentele create de el. Sfat: creează un calendar numit Trellis și alege-l aici.",
   "w13d.calRefresh": "Reîmprospătează calendarele",
-  "w13d.saved": "Conectat. E-mailurile noi din {folder} ajung acum în Inbox."
+  "w13d.saved": "Conectat. E-mailurile noi din {folder} ajung acum în Inbox.",
+  "i7.rv.weekly.contexts.label": "Contexte",
+  "i7.rv.weekly.contexts.title": "Revizuiește-ți contextele",
+  "i7.rv.weekly.contexts.desc": "Mai sunt acestea acțiunile următoare potrivite în fiecare context?",
+  "i7.rv.weekly.contexts.skip": "Nicio acțiune următoare cu context — omis",
+  "w13e.rvCtx": "Revizuiește contextele în revizuirea săptămânală",
+  "w13e.rvCtxSub": "Adaugă un pas Contexte între În așteptare și Proiecte.",
+  "w13e.ok": "Arată bine",
+  "w13e.dbxRevokeFail": "Deconectat aici. Dropbox nu a putut fi contactat pentru revocarea accesului; poți revoca Trellis din setările contului tău Dropbox.",
+  "w13e.mvTitle": "Unele fișiere nu se pot muta odată cu sincronizarea",
+  "w13e.mvSub": "Aceste fișiere nu sunt nici pe acest dispozitiv, nici la noua destinație de sincronizare. Dacă continui, sarcinile păstrează intrările fișierelor, marcate ca lipsă. Nu se șterge nimic.",
+  "w13e.mvGo": "Continuă fără aceste fișiere",
+  "w13e.missing": "Fișier lipsă — nu era disponibil când s-a mutat sincronizarea"
 }

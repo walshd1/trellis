@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Tampilkan tugas bertanggal di kalender pada perangkat ini",
   "w13d.calSub": "Tugas berjam menjadi acara selama perkiraannya; tugas bertanggal lainnya menjadi acara sepanjang hari. Trellis hanya mengubah acara yang dibuatnya. Tips: buat kalender bernama Trellis lalu pilih di sini.",
   "w13d.calRefresh": "Muat ulang kalender",
-  "w13d.saved": "Terhubung. Email baru di {folder} kini masuk ke Kotak Masuk Anda."
+  "w13d.saved": "Terhubung. Email baru di {folder} kini masuk ke Kotak Masuk Anda.",
+  "i7.rv.weekly.contexts.label": "Konteks",
+  "i7.rv.weekly.contexts.title": "Tinjau konteks Anda",
+  "i7.rv.weekly.contexts.desc": "Apakah ini masih tindakan berikutnya yang tepat di tiap konteks?",
+  "i7.rv.weekly.contexts.skip": "Tidak ada tindakan berikutnya dengan konteks — dilewati",
+  "w13e.rvCtx": "Tinjau konteks dalam tinjauan mingguan",
+  "w13e.rvCtxSub": "Menambahkan langkah Konteks di antara Menunggu dan Proyek.",
+  "w13e.ok": "Sudah bagus",
+  "w13e.dbxRevokeFail": "Keluar di sini. Dropbox tidak dapat dihubungi untuk mencabut akses; Anda dapat mencabut Trellis di pengaturan akun Dropbox.",
+  "w13e.mvTitle": "Beberapa file tidak dapat ikut pindah bersama sinkronisasi",
+  "w13e.mvSub": "File ini tidak ada di perangkat ini maupun di tujuan sinkronisasi baru. Jika Anda lanjutkan, tugasnya tetap menyimpan entri file yang ditandai hilang. Tidak ada yang dihapus.",
+  "w13e.mvGo": "Lanjutkan tanpa file ini",
+  "w13e.missing": "File hilang — tidak tersedia saat sinkronisasi dipindahkan"
 }

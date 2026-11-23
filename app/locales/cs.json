@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Zobrazovat úkoly s datem v kalendáři na tomto zařízení",
   "w13d.calSub": "Úkoly s časem se stanou událostmi v délce svého odhadu, ostatní úkoly s datem celodenními událostmi. Trellis mění jen události, které sám vytvořil. Tip: vytvořte kalendář s názvem Trellis a vyberte ho zde.",
   "w13d.calRefresh": "Obnovit kalendáře",
-  "w13d.saved": "Připojeno. Nová pošta ve složce {folder} teď přichází do Doručených."
+  "w13d.saved": "Připojeno. Nová pošta ve složce {folder} teď přichází do Doručených.",
+  "i7.rv.weekly.contexts.label": "Kontexty",
+  "i7.rv.weekly.contexts.title": "Projděte své kontexty",
+  "i7.rv.weekly.contexts.desc": "Jsou to v každém kontextu stále správné další kroky?",
+  "i7.rv.weekly.contexts.skip": "Žádné další kroky s kontextem — přeskočeno",
+  "w13e.rvCtx": "Procházet kontexty v týdenní revizi",
+  "w13e.rvCtxSub": "Přidá krok Kontexty mezi Čekám na a Projekty.",
+  "w13e.ok": "V pořádku",
+  "w13e.dbxRevokeFail": "Zde odhlášeno. Dropbox se nepodařilo kontaktovat kvůli odvolání přístupu; Trellis můžete odvolat v nastavení svého účtu Dropbox.",
+  "w13e.mvTitle": "Některé soubory se se synchronizací přesunout nedají",
+  "w13e.mvSub": "Tyto soubory nejsou na tomto zařízení ani v novém cíli synchronizace. Pokud budete pokračovat, úkoly si ponechají záznamy souborů označené jako chybějící. Nic se nesmaže.",
+  "w13e.mvGo": "Pokračovat bez těchto souborů",
+  "w13e.missing": "Soubor chybí — nebyl k dispozici při přesunu synchronizace"
 }

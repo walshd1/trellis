@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Mostrar tarefas com data em um calendário deste dispositivo",
   "w13d.calSub": "Tarefas com horário viram eventos com a duração estimada; as demais tarefas com data viram eventos de dia inteiro. O Trellis só altera eventos que criou. Dica: crie um calendário chamado Trellis e escolha-o aqui.",
   "w13d.calRefresh": "Atualizar calendários",
-  "w13d.saved": "Conectado. Novos e-mails em {folder} agora vão para sua Caixa de entrada."
+  "w13d.saved": "Conectado. Novos e-mails em {folder} agora vão para sua Caixa de entrada.",
+  "i7.rv.weekly.contexts.label": "Contextos",
+  "i7.rv.weekly.contexts.title": "Revise seus contextos",
+  "i7.rv.weekly.contexts.desc": "Estas ainda são as próximas ações certas em cada contexto?",
+  "i7.rv.weekly.contexts.skip": "Nenhuma próxima ação com contexto — pulado",
+  "w13e.rvCtx": "Revisar contextos na revisão semanal",
+  "w13e.rvCtxSub": "Adiciona uma etapa de contextos entre Aguardando e Projetos.",
+  "w13e.ok": "Tudo certo",
+  "w13e.dbxRevokeFail": "Sessão encerrada aqui. Não foi possível contatar o Dropbox para revogar o acesso; você pode revogar o Trellis nas configurações da sua conta do Dropbox.",
+  "w13e.mvTitle": "Alguns arquivos não podem ir junto com a sincronização",
+  "w13e.mvSub": "Estes arquivos não estão neste dispositivo nem no novo destino de sincronização. Se você continuar, as tarefas mantêm as entradas dos arquivos, marcadas como ausentes. Nada é excluído.",
+  "w13e.mvGo": "Continuar sem estes arquivos",
+  "w13e.missing": "Arquivo ausente — não estava disponível quando a sincronização mudou"
 }

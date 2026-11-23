@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Pokazuj zadania z datą w kalendarzu na tym urządzeniu",
   "w13d.calSub": "Zadania z godziną stają się wydarzeniami o długości ich szacunku, a inne zadania z datą wydarzeniami całodniowymi. Trellis zmienia tylko wydarzenia, które sam utworzył. Wskazówka: utwórz kalendarz o nazwie Trellis i wybierz go tutaj.",
   "w13d.calRefresh": "Odśwież kalendarze",
-  "w13d.saved": "Połączono. Nowa poczta w {folder} trafia teraz do Skrzynki odbiorczej."
+  "w13d.saved": "Połączono. Nowa poczta w {folder} trafia teraz do Skrzynki odbiorczej.",
+  "i7.rv.weekly.contexts.label": "Konteksty",
+  "i7.rv.weekly.contexts.title": "Przejrzyj konteksty",
+  "i7.rv.weekly.contexts.desc": "Czy to nadal właściwe następne działania w każdym kontekście?",
+  "i7.rv.weekly.contexts.skip": "Brak następnych działań z kontekstem — pominięto",
+  "w13e.rvCtx": "Przeglądaj konteksty w przeglądzie tygodniowym",
+  "w13e.rvCtxSub": "Dodaje krok Konteksty między Oczekujące a Projekty.",
+  "w13e.ok": "W porządku",
+  "w13e.dbxRevokeFail": "Wylogowano tutaj. Nie udało się połączyć z Dropboxem, aby cofnąć dostęp; możesz cofnąć dostęp Trellis w ustawieniach konta Dropbox.",
+  "w13e.mvTitle": "Niektórych plików nie da się przenieść z synchronizacją",
+  "w13e.mvSub": "Tych plików nie ma ani na tym urządzeniu, ani w nowym miejscu synchronizacji. Jeśli kontynuujesz, zadania zachowają wpisy plików oznaczone jako brakujące. Nic nie zostanie usunięte.",
+  "w13e.mvGo": "Kontynuuj bez tych plików",
+  "w13e.missing": "Brak pliku — nie był dostępny podczas przenoszenia synchronizacji"
 }

@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Visa daterade uppgifter i en kalender på den här enheten",
   "w13d.calSub": "Uppgifter med tid blir händelser lika långa som uppskattningen; andra daterade uppgifter blir heldagshändelser. Trellis ändrar bara händelser den skapat. Tips: skapa en kalender som heter Trellis och välj den här.",
   "w13d.calRefresh": "Uppdatera kalendrar",
-  "w13d.saved": "Ansluten. Ny e-post i {folder} hamnar nu i din Inkorg."
+  "w13d.saved": "Ansluten. Ny e-post i {folder} hamnar nu i din Inkorg.",
+  "i7.rv.weekly.contexts.label": "Kontexter",
+  "i7.rv.weekly.contexts.title": "Gå igenom dina kontexter",
+  "i7.rv.weekly.contexts.desc": "Är det här fortfarande rätt nästa åtgärder i varje kontext?",
+  "i7.rv.weekly.contexts.skip": "Inga nästa åtgärder med kontext — hoppades över",
+  "w13e.rvCtx": "Gå igenom kontexter i veckogenomgången",
+  "w13e.rvCtxSub": "Lägger till ett steg för kontexter mellan Väntar på och Projekt.",
+  "w13e.ok": "Ser bra ut",
+  "w13e.dbxRevokeFail": "Utloggad här. Dropbox kunde inte nås för att återkalla åtkomsten; du kan återkalla Trellis i inställningarna för ditt Dropbox-konto.",
+  "w13e.mvTitle": "Vissa filer kan inte följa med synkroniseringen",
+  "w13e.mvSub": "De här filerna finns varken på den här enheten eller på det nya synkmålet. Om du fortsätter behåller uppgifterna filposterna, markerade som saknade. Inget raderas.",
+  "w13e.mvGo": "Fortsätt utan de här filerna",
+  "w13e.missing": "Filen saknas — den var inte tillgänglig när synkroniseringen flyttades"
 }

@@ -8029,5 +8029,17 @@
   "w13d.calOn": "在此设备的日历中显示有日期的任务",
   "w13d.calSub": "有时间的任务会成为持续其预估时长的事件，其他有日期的任务会成为全天事件。Trellis 只修改它自己创建的事件。提示：创建一个名为 Trellis 的日历并在此选择。",
   "w13d.calRefresh": "刷新日历",
-  "w13d.saved": "已连接。{folder} 中的新邮件现在会进入收件箱。"
+  "w13d.saved": "已连接。{folder} 中的新邮件现在会进入收件箱。",
+  "i7.rv.weekly.contexts.label": "情境",
+  "i7.rv.weekly.contexts.title": "回顾你的情境",
+  "i7.rv.weekly.contexts.desc": "这些仍是每个情境中正确的下一步行动吗？",
+  "i7.rv.weekly.contexts.skip": "没有带情境的下一步行动 — 已跳过",
+  "w13e.rvCtx": "在每周回顾中回顾情境",
+  "w13e.rvCtxSub": "在“等待中”和“项目”之间添加一个情境步骤。",
+  "w13e.ok": "没问题",
+  "w13e.dbxRevokeFail": "已在此处退出登录。无法连接 Dropbox 来撤销访问权限；你可以在 Dropbox 账户设置中撤销 Trellis。",
+  "w13e.mvTitle": "部分文件无法随同步一起迁移",
+  "w13e.mvSub": "这些文件既不在此设备上，也不在新的同步位置。如果继续，相关任务会保留文件条目并标记为缺失。不会删除任何内容。",
+  "w13e.mvGo": "不带这些文件继续",
+  "w13e.missing": "文件缺失 — 同步迁移时该文件不可用"
 }

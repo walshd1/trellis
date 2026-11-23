@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Afficher les tâches datées dans un calendrier de cet appareil",
   "w13d.calSub": "Les tâches avec une heure deviennent des événements de la durée estimée ; les autres tâches datées, des événements sur la journée. Trellis ne modifie que ses propres événements. Astuce : créez un calendrier nommé Trellis et choisissez-le ici.",
   "w13d.calRefresh": "Actualiser les calendriers",
-  "w13d.saved": "Connecté. Le nouveau courrier de {folder} arrive maintenant dans votre Boîte de réception."
+  "w13d.saved": "Connecté. Le nouveau courrier de {folder} arrive maintenant dans votre Boîte de réception.",
+  "i7.rv.weekly.contexts.label": "Contextes",
+  "i7.rv.weekly.contexts.title": "Passez en revue vos contextes",
+  "i7.rv.weekly.contexts.desc": "Ces actions sont-elles toujours les bonnes prochaines actions dans chaque contexte ?",
+  "i7.rv.weekly.contexts.skip": "Aucune prochaine action avec un contexte — ignoré",
+  "w13e.rvCtx": "Passer en revue les contextes dans la revue hebdomadaire",
+  "w13e.rvCtxSub": "Ajoute une étape Contextes entre En attente et Projets.",
+  "w13e.ok": "C'est bon",
+  "w13e.dbxRevokeFail": "Déconnecté ici. Impossible de joindre Dropbox pour révoquer l'accès ; vous pouvez révoquer Trellis dans les paramètres de votre compte Dropbox.",
+  "w13e.mvTitle": "Certains fichiers ne peuvent pas suivre la synchronisation",
+  "w13e.mvSub": "Ces fichiers ne sont ni sur cet appareil ni à la nouvelle destination de synchronisation. Si vous continuez, leurs tâches gardent les entrées de fichier, marquées comme manquantes. Rien n'est supprimé.",
+  "w13e.mvGo": "Continuer sans ces fichiers",
+  "w13e.missing": "Fichier manquant — il n'était pas disponible lors du déplacement de la synchronisation"
 }

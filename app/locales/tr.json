@@ -8029,5 +8029,17 @@
   "w13d.calOn": "Tarihli görevleri bu cihazdaki bir takvimde göster",
   "w13d.calSub": "Saatli görevler tahmini süreleri boyunca süren etkinliklere, diğer tarihli görevler tüm gün etkinliklerine dönüşür. Trellis yalnızca kendi oluşturduğu etkinlikleri değiştirir. İpucu: Trellis adlı bir takvim oluşturup burada seçin.",
   "w13d.calRefresh": "Takvimleri yenile",
-  "w13d.saved": "Bağlandı. {folder} klasörüne gelen yeni postalar artık Gelen Kutunuza gider."
+  "w13d.saved": "Bağlandı. {folder} klasörüne gelen yeni postalar artık Gelen Kutunuza gider.",
+  "i7.rv.weekly.contexts.label": "Bağlamlar",
+  "i7.rv.weekly.contexts.title": "Bağlamlarını gözden geçir",
+  "i7.rv.weekly.contexts.desc": "Bunlar her bağlamda hâlâ doğru sonraki adımlar mı?",
+  "i7.rv.weekly.contexts.skip": "Bağlamı olan sonraki adım yok — atlandı",
+  "w13e.rvCtx": "Haftalık gözden geçirmede bağlamları incele",
+  "w13e.rvCtxSub": "Beklenenler ile Projeler arasına bir Bağlamlar adımı ekler.",
+  "w13e.ok": "İyi görünüyor",
+  "w13e.dbxRevokeFail": "Burada oturum kapatıldı. Erişimi iptal etmek için Dropbox'a ulaşılamadı; Trellis'i Dropbox hesap ayarlarından iptal edebilirsin.",
+  "w13e.mvTitle": "Bazı dosyalar eşitlemeyle birlikte taşınamıyor",
+  "w13e.mvSub": "Bu dosyalar ne bu cihazda ne de yeni eşitleme hedefinde. Devam edersen görevleri dosya kayıtlarını eksik olarak işaretlenmiş şekilde korur. Hiçbir şey silinmez.",
+  "w13e.mvGo": "Bu dosyalar olmadan devam et",
+  "w13e.missing": "Dosya eksik — eşitleme taşınırken kullanılamıyordu"
 }

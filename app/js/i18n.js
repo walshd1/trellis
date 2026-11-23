@@ -8048,7 +8048,19 @@ const I18n = (() => {
     "w13a.notesCopied": "Notes copied",
     "w13a.font": "Installed font…",
     "w13a.fontName": "Font name",
-    "w13a.fontSub": "Type or pick a font installed on this device. A name that isn't installed falls back to the theme font."
+    "w13a.fontSub": "Type or pick a font installed on this device. A name that isn't installed falls back to the theme font.",
+    "i7.rv.weekly.contexts.label": "Contexts",
+    "i7.rv.weekly.contexts.title": "Review your contexts",
+    "i7.rv.weekly.contexts.desc": "Are these still the right next actions in each context?",
+    "i7.rv.weekly.contexts.skip": "No next actions with a context — skipped",
+    "w13e.rvCtx": "Review contexts in the weekly review",
+    "w13e.rvCtxSub": "Adds a Contexts step between Waiting For and Projects.",
+    "w13e.ok": "Looks good",
+    "w13e.dbxRevokeFail": "Signed out here. Dropbox could not be reached to revoke access; you can revoke Trellis in your Dropbox account settings.",
+    "w13e.mvTitle": "Some files can't move with sync",
+    "w13e.mvSub": "These files are neither on this device nor at the new sync destination. If you continue, their tasks keep the file entries, marked as missing. Nothing is deleted.",
+    "w13e.mvGo": "Continue without these files",
+    "w13e.missing": "File missing — it was not available when sync moved"
   };
   const LOCALES = { en: EN };
   let lang = "en";
