@@ -2763,6 +2763,66 @@ API: DXO = {collections(), folders(), create(otype, title, parentId?), rename(id
 Tests: test/docs-org.smoke.js (DXO-xx).
 ```
 
+### `app/js/crdt.js`
+
+Moved here by the round 10 follow-up hooks (start-up weight), unchanged.
+
+```
+/* Trellis per-field clocks (CRDT step 1; docs/REFACTOR-PLAN.md section 5; CONTRACT.md "Per-field clocks"). Loaded after
+ * js/sync.js and lib/hlc.js.
+ *
+ * A Store listener at Store.PRIO.CRDT (between the interceptors and storage) stamps each local record write: every top-
+ * level field the write changed (op.fields, js/store.js: tasks and projects are recorded at load, so a loaded record's
+ * first edit names only what it changed) gets the change set's HLC (lib/hlc.js) in rec._clk = {field: hlc, "@":
+ * updatedAt}; "@" is set on every stamped write, so a copy whose updatedAt moved on without its clocks is known to be
+ * stale (lib/sync-merge.js clkOf). The stamp is strictly greater than every clock the
+ * record already carries (the clock receives them first), so a later local edit of a field always beats an earlier one,
+ * wherever that came from; likewise a stamped write's updatedAt is moved 1 ms past the record's createdAt and previous "@"
+ * when this device's clock is behind them (crdt-converge CC-10). Then the record is re-committed (Store.recommit), so the clocks are not taken for an edit and
+ * storage (PERSIST, after this listener) writes the record with them.
+ *
+ * Never stamped: writes whose origin stack holds "remote" (sync apply), "load", "migrate" or "restore"; deletes (a purge
+ * is a tombstone); settings (they keep settingsMeta); id, updatedAt, deletedAt, _clk and tracked time (tsd, timeSpent,
+ * tsdAt: they merge on tsdAt) are never stamped fields (TrellisSyncMerge.CLOCK_SKIP).
+ *
+ * Switch: device meta "crdt" {clocks: false} turns stamping off on this device (default on): its edited copies stay
+ * stale and merge by the whole-record rule.
+ *
+ * Op log (CONTRACT.md "Op log"): every local record write (stamped or not: a time-tracking tick changes the record too),
+ * local purge and settings write is also appended to this device's op log, an ordered list of entries keyed by an HLC of
+ * this device, each with this device's node id and its own sequence number (device meta "oplogSeq": 1, 2, 3 …):
+ *   {id: hlc, at: ms, node, seq, ops: [op]}
+ *   op = lib/sync-delta.js opFor: {coll, id, kind: "patch", b, h, p} (the fields, items, blocks and clock entries the write
+ *        changed, from the version b to the version h) | {coll, id, kind: "rec", b, h, rec} (a new record, or a patch that
+ *        would not be smaller) | {coll, id, kind: "purge", at} | {coll, id, kind: "full"} (an entry over MAX_ENTRY_CHARS
+ *        keeps no content: the sender sends the record) | {coll: "settings", kind: "keys", keys} (settings keys written;
+ *        their values and stamps travel with the push, CONTRACT.md "Delta sync")
+ * stored by the storage backend (TrellisStorage putOps / delOps / readOps: IndexedDB store "oplog", localStorage key
+ * "trellis-oplog-v1", claude.ai db collection ws/oplog). The delta sync (js/sync-delta.js) sends the entries the server has
+ * not acknowledged and compacts the log once it has; a snapshot sync compacts it too (mark() after building its snapshot,
+ * compact(mark) once the sync succeeded). Bounded: at most MAX_ENTRIES entries
+ * and MAX_CHARS characters of JSON; past that the oldest entries go and stats().truncatedBefore (device meta "oplogTrunc")
+ * names the newest dropped HLC, so the delta sender knows it must fall back to a snapshot. Record writes the log cannot
+ * describe (a migration's or a restore's, any record write while clocks are off) set device meta "deltaSnap", so the next
+ * delta sync is a snapshot exchange. Best effort: a failed log write never fails a save; no backend (the sandbox's) means
+ * no logging. Entries reach storage in one putOps FLUSH_MS (250 ms) after they were appended (and on pagehide).
+ *
+ * Shared spaces (CONTRACT.md "Shared spaces", js/spaces.js): a record of a space workspace is stamped and logged with that
+ * space's own HLC node and clock (device meta "ws:<id>:hlcNode", registered with the space at join, so node ids are
+ * unlinkable across spaces and the space server can bind them to the member) and its own sequence (device meta
+ * "ws:<id>:oplogSeq"); its entries carry `ws: <id>` ({id, at, node, seq, ws, ops}). One change set touching several spaces
+ * logs one entry per space. Truncation and deltaSnap are per space too ("ws:<id>:oplogTrunc", "ws:<id>:deltaSnap"), and
+ * mark(ws) / compact(mark, ws) only see entries of that space (no ws: the personal entries, those without `ws`), so a
+ * personal sync never acknowledges (drops) a space's entries or the other way round. spaceOf(coll, rec, prevJSON) → the
+ * space workspace id of a record (prevJSON: a purge's record as it was) or null (set by js/spaces.js; none: every entry is personal).
+ *
+ *   TrellisCrdt.create({store, meta, now?, merge?, backend?, spaceOf?}) → {listener(cs), install(), enabled(), setEnabled(on),
+ *   node, clock, clockOf(ws), oplog, setSpaceOf(fn), wsNode(ws), forgetWs(ws)}; in the page one is installed: TrellisCrdt.node,
+ *   .enabled(), .setEnabled(on), .clock, .clockOf(ws), .setSpaceOf(fn), .wsNode(ws), .forgetWs(ws), .oplog = {read() →
+ *   Promise<entry[]>, mark(ws?) → hlc | "", compact(mark, ws?) → Promise<number removed>, stats(ws?) → {entries, chars,
+ *   truncatedBefore}}. */
+```
+
 ## Wave 13 B: projects, areas, review, bulk editing (js/wave13-org.js W13B; prefix w13b, strings w13b.*)
 Clean-room build from the behaviour specs (no Mindwtr code read). js/wave13-org.js loads on first use: js/ui-base.js keeps
 `W13B` (null until loaded), `w13b()` (load, → Promise<W13B>) and `w13h(fn, …args)` (W13B[fn](…) once loaded, else "" and one
