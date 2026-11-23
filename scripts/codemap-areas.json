@@ -374,9 +374,25 @@
    "area": "integrations",
    "to": "js/integrations/connectors.js"
   },
-  "js/io-extra.js": {
+  "js/io/importers-more.js": {
    "area": "io",
-   "split": true
+   "to": "js/io/importers-more.js",
+   "note": "From js/io-extra.js (step 3), at its slot in section order. The pure part, whole: IOX keeps module.exports (io-extra.test.js, taskwarrior.test.js and the lazy wave13-cal-more.js require this path), so its export formats and backup schedule (the plan's io/export-formats.js and io/backups.js parts) stay in it."
+  },
+  "js/io/import-ui.js": {
+   "area": "io",
+   "to": "js/io/import-ui.js",
+   "note": "From js/io-extra.js (step 3), at its slot in section order. Creates window.IOXUI (the merged test hook; helpers shared as IOXUI._h). Its io-import Settings section comes first, as before; the io-export and io-backup sections follow in the next two files."
+  },
+  "js/io/export-formats.js": {
+   "area": "io",
+   "to": "js/io/export-formats.js",
+   "note": "From js/io-extra.js (step 3), at its slot in section order. The UI part; the pure exporters stay in js/io/importers-more.js."
+  },
+  "js/io/backups.js": {
+   "area": "io",
+   "to": "js/io/backups.js",
+   "note": "From js/io-extra.js (step 3), at its slot in section order. The UI part; the schedule helpers (IOX.backupDue / rotate) stay in js/io/importers-more.js. Its SWEEP_HOOKS entry keeps its order."
   },
   "js/settings/key-presets.js": {
    "area": "settings",
@@ -1649,50 +1665,6 @@
     }
    ],
    "note": "Window-assigned API (32 window.X =): recoverySnapshot, dlog, dropOnStatus, … are globals other files call."
-  },
-  "js/io-extra.js": {
-   "default": "js/io/importers-more.js",
-   "blocks": [
-    {
-     "match": "^plan builder|^VIKUNJA|^TRELLO|^WEKAN|^PLANKA|^MICROSOFT TO DO|^iCalendar VTODO|^Apple Reminders|^TASKPAPER|^OBSIDIAN VAULT|^detection",
-     "to": "js/io/importers-more.js"
-    },
-    {
-     "match": "^exports$",
-     "to": "js/io/export-formats.js"
-    },
-    {
-     "match": "^automatic backups \\(schedule",
-     "to": "js/io/backups.js"
-    },
-    {
-     "match": "^Browser UI",
-     "to": "js/io/import-ui.js",
-     "note": "IOXUI hook object"
-    },
-    {
-     "match": "^saving files",
-     "to": "js/io/import-ui.js"
-    },
-    {
-     "match": "^importers:",
-     "to": "js/io/import-ui.js"
-    },
-    {
-     "match": "^exports",
-     "to": "js/io/export-formats.js"
-    },
-    {
-     "match": "^automatic backups \\(IndexedDB",
-     "to": "js/io/backups.js"
-    },
-    {
-     "match": "^Settings sections",
-     "to": "js/io/import-ui.js",
-     "note": "each Settings section goes to its feature file"
-    }
-   ],
-   "note": "IOX (pure, Node-requireable: tests and wave13-cal-more.js require it by path) and IOXUI (52 test uses)."
   },
   "js/views-extra.js": {
    "default": "js/views/boards.js",

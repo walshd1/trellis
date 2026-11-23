@@ -536,3 +536,24 @@ scripts/codemap-areas.json notes the source of each new file.
  * Loaded after js/tasks/todoist-ticktick-extras.js (and js/fixes-data.js); plugs in through ACT / AFTER / SETTINGS_SECTIONS / STATUS_DROP and
  * small wrappers. */
 ```
+
+## `app/js/io-extra.js`
+
+```text
+/* Trellis import / export / backup extras (round-2 audit rows: Vikunja VK-S02/VK-S05, Things "import from Apple Reminders",
+ * OmniFocus TaskPaper + HTML export, Todoist CSV/template export and periodic backups, Super Productivity SP-D03 web
+ * auto-backup, Mindwtr Obsidian vault import).
+ * Clean-room: written from the tools' public documentation and the published file formats; no code copied from Vikunja or
+ * Mindwtr (AGPL) or any other app.
+ *
+ * Pure part (global IOX, also module.exports for Node tests). Every importer returns a plan in the js/io/importers.js shape:
+ *   {areas, projects:[{key, name, notes, status, parentKey, sections:[{key,title}]}], tasks:[{key, title, …, projectKey,
+ *    sectionKey, parentKey, ext:{system,id}, matchId?}], warnings, mapping:[[from, to]], counts}  or {error}
+ *   vikunja(jsonOrFiles)  trello(json)  wekan(json)  planka(json | json[])  msTodo(json)
+ *   ics(text, {name})  remindersCSV(text)  taskpaper(text)  obsidian(files, {vault, group, requiredTag})
+ *   detectJSON(obj) → "vikunja"|"trello"|"wekan"|"planka"|"mstodo"|null
+ * Exporters: toTaskPaper(data, opts)  toHTML(data, opts)  toTodoistCSV(project, tasks, opts)  ruleText(rule)
+ * Backups: backupDue(lastAt, every, now)  rotate(list, keep)  EVERY_MS
+ * The UI part (Settings → Data: "More importers", "Export formats", "Automatic backups"; preview → import → undo) runs only
+ * in the browser and plugs in through SETTINGS_SECTIONS / ACT / SWEEP_HOOKS. */
+```

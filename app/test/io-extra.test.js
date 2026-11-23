@@ -9,7 +9,7 @@ const path = require("node:path");
 global.Recur = require("../js/core/recur.js");
 global.Importers = require("../js/io/importers.js");
 const Zip = require("../js/io/zip.js");
-const IOX = require("../js/io-extra.js");
+const IOX = require("../js/io/importers-more.js");
 const FX = path.join(__dirname, "fixtures", "io");
 const F = f => fs.readFileSync(path.join(FX, f), "utf8");
 const now = new Date(2026, 10, 16, 10, 0);

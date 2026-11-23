@@ -145,7 +145,7 @@ test("TWA-09 quick add takes the unambiguous words on their own and the rest aft
 /* ---------- gap #2: Taskwarrior JSON import / export (pure part) ---------- */
 {
   const TWA = require("../js/taskwarrior/taskwarrior.js");
-  const IOX = require("../js/io-extra.js");
+  const IOX = require("../js/io/importers-more.js");
   const fs = require("node:fs"); const path = require("node:path");
   const FIX = fs.readFileSync(path.join(__dirname, "fixtures", "tw-export.json"), "utf8");
   const loc = ms => { const d = new Date(ms); const p = n => String(n).padStart(2, "0"); const day = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; return d.getHours() || d.getMinutes() ? `${day}T${p(d.getHours())}:${p(d.getMinutes())}` : day; };
