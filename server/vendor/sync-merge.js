@@ -43,7 +43,7 @@ const TrellisSyncMerge = (() => {
     "userShortcuts",
     // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
     "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks",
-    "language", "priorityStyle", "dateFormat", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats"];
+    "language", "priorityStyle", "dateFormat", "calendarSystem", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats"];
   /* Settings groups a device can choose to sync (Mindwtr "settings sync options"). Keys not in any group (areas, people,
      workspaces, Inbox sections, boards …) are library data and always sync. A device with a group off neither sends nor
      applies its keys (meta.syncGroups = {group: bool}); `on` is the default. */
@@ -52,7 +52,7 @@ const TrellisSyncMerge = (() => {
     { id: "filters", on: true, keys: ["filters"] },
     { id: "stats", on: true, keys: ["log", "metrics", "counters"] },
     { id: "gtd", on: false, keys: ["focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks"] },
-    { id: "appearance", on: false, keys: ["language", "priorityStyle", "dateFormat", "density", "estimateStyle"] },
+    { id: "appearance", on: false, keys: ["language", "priorityStyle", "dateFormat", "calendarSystem", "density", "estimateStyle"] },
     { id: "calendar", on: false, keys: ["weekStart", "showFutureRecurrence", "upcomingRepeats", "holidayCountry", "holidayDates"] },
   ];
   /** Keys this device does not sync, from its group choices (meta.syncGroups). */

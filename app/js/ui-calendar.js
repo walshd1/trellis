@@ -9,7 +9,7 @@ const CAL_MIN = 15;                  // minutes: shortest block and keyboard ste
 const CAL_DAY_LO = 9 * 60, CAL_DAY_HI = 18 * 60; // planning window for "Schedule"
 const CAL_MODES = [["month", "Month"], ["week", "Week"], ["day", "Day"], ["schedule", "Schedule"]];
 
-/* ---------- small helpers ---------- */
+/* -- small helpers -- */
 const calMinOf = s => s && hasTime(s) ? Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16)) : null;
 const calHHMM = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 const calTime = m => fmtTime(calHHMM(Math.max(0, Math.min(1439, m))));
@@ -17,7 +17,7 @@ const calShort = m => calTime(m).replace(/\s?([AaPp])\.?\s?[Mm]\.?$/, (x, a) => 
 const calSnap = m => Math.round(m / CAL_SNAP) * CAL_SNAP;
 const calCeil = m => Math.ceil(m / CAL_SNAP) * CAL_SNAP;
 const calPrio = t => t.priority ? prioClass(t.priority) : "p0";
-const calLong = (d, o) => parseYmd(d).toLocaleDateString(undefined, o);
+const calLong = (d, o) => fmtDateCal(d, o) || parseYmd(d).toLocaleDateString(undefined, o); // Settings → Calendar system (core.js)
 function calDay() { if (!S.ui.calDay) S.ui.calDay = today(); return S.ui.calDay; }
 function calMode() { const m = S.ui.calMode; return CAL_MODES.some(x => x[0] === m) ? m : "month"; }
 function calWeekStart() { return S.settings.weekStart === 0 ? 0 : 1; }
@@ -40,7 +40,7 @@ function calRange() {
 function calMonthStart() { const d = parseYmd(calDay()); return calStartOfWeek(ymd(new Date(d.getFullYear(), d.getMonth(), 1))); }
 const calDoneDay = t => t.completedAt ? ymd(new Date(t.completedAt)) : t.updatedAt ? ymd(new Date(t.updatedAt)) : null;
 
-/* ---------- collect calendar items ---------- */
+/* -- collect calendar items -- */
 /* item: {t, id, kind: "block"|"due"|"start"|"done", ghost, day, min (null = all-day), dur} */
 function calItems(lo, hi) {
   const out = [];
@@ -80,7 +80,7 @@ function calByDay(items) { const m = {}; items.forEach(i => { (m[i.day] = m[i.da
 const calSort = (a, b) => (a.min == null ? -1 : a.min) - (b.min == null ? -1 : b.min) || (b.t.priority || 0) - (a.t.priority || 0) || a.t.title.localeCompare(b.t.title);
 const calKindLabel = i => I7s(i.kind === "due" ? "Due" : i.kind === "planned" ? "Planned" : i.kind === "block" ? "Scheduled" : i.kind === "start" ? "Starts" : "Completed");
 
-/* ---------- mutations (exposed for tests and keyboard use) ---------- */
+/* -- mutations (exposed for tests and keyboard use) -- */
 /** Shift every date of a task by `days` whole days, keeping clock times (month drag). */
 function calShiftTask(id, days) {
   const t = S.tasks[id]; if (!t || !days) return t || null;
@@ -127,7 +127,7 @@ function calScheduleTask(id, day = calDay(), now = new Date()) {
   return start;
 }
 
-/* ---------- route ---------- */
+/* -- route -- */
 ROUTES.push(route => route === "calendar" ? {
   kind: "calendar", title: "Calendar", wide: true,
   sub: "Deadlines, scheduled time blocks and next actions to plan.",
@@ -137,10 +137,10 @@ ROUTES.push(route => route === "calendar" ? {
   get placeholder() { return S.settings.quickAddMode === "todoist" ? "Add a task on the selected day" : "Add a task due on the selected day"; },
 } : null);
 
-/* ---------- toolbar ---------- */
+/* -- toolbar -- */
 function calTitle() {
   const m = calMode(), d = calDay();
-  if (m === "month") return calLong(d, { month: "long", year: "numeric" });
+  if (m === "month") { const a = d.slice(0, 8) + "01", b = addDays(addMonths(a, 1), -1), l = { month: "long" }; return fmtDateCal(a) && calLong(a, l) !== calLong(b, l) ? calLong(a, l) + " – " + calLong(b, { month: "long", year: "numeric" }) : calLong(a, { month: "long", year: "numeric" }); } // another calendar: its months this month spans
   if (m === "day") return calLong(d, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
   if (m === "schedule") return `${calLong(d, { month: "short", day: "numeric" })} – ${calLong(addDays(d, 59), { month: "short", day: "numeric", year: "numeric" })}`;
   const r = calRange(), e = addDays(r.start, r.n - 1);
@@ -165,7 +165,7 @@ function calToolbar() {
     </div></div>`;
 }
 
-/* ---------- shared item renderers ---------- */
+/* -- shared item renderers -- */
 function calChip(i, opts = {}) {
   const t = i.t; const done = i.kind === "done";
   const drag = !i.ghost && !done;
@@ -180,7 +180,7 @@ function calUniq(list) {
   return [...seen.values()];
 }
 
-/* ---------- Month ---------- */
+/* -- Month -- */
 function calMonthHTML() {
   const start = calMonthStart(), end = addDays(start, 41); const sel = calDay(); const T = today();
   const month = parseYmd(sel).getMonth();
@@ -214,7 +214,7 @@ function calDayList(d, items) {
   return h + `</div>`;
 }
 
-/* ---------- capacity: work hours, lunch, "Flow my day" (Super Productivity planner behaviour) ---------- */
+/* -- capacity: work hours, lunch, "Flow my day" (Super Productivity planner behaviour) -- */
 const CAL_WH_DEF = { enabled: true, start: "09:00", end: "17:00", lunch: false, lunchStart: "13:00", lunchEnd: "14:00" };
 const calWH = () => Object.assign({}, CAL_WH_DEF, S.settings.workHours || {});
 const calHM = s => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ""); return m ? +m[1] * 60 + +m[2] : null; };
@@ -253,7 +253,7 @@ function calCapHTML(d, by, flow) {
   return `<span class="tc-cap ${planned > avail ? "over" : ""}" title="Planned ${h(planned)} of ${h(avail)} available">${h(planned)} / ${h(avail)} (${pct}%)</span>`;
 }
 
-/* ---------- Week / Day time grid ---------- */
+/* -- Week / Day time grid -- */
 function calLayout(blocks) {
   const sorted = blocks.slice().sort((a, b) => a.min - b.min || b.dur - a.dur);
   let cluster = [], end = -1, cols = [];
@@ -300,7 +300,7 @@ function calWeekHTML() {
   return h;
 }
 
-/* ---------- Plan next actions ---------- */
+/* -- Plan next actions -- */
 const CAL_PLAN_CAP = 50;
 ACT["tc-plan-more"] = () => { S.ui.calPlanCap = (S.ui.calPlanCap || CAL_PLAN_CAP) + CAL_PLAN_CAP * 4; scheduleRender(); };
 function calPlanList() {
@@ -325,7 +325,7 @@ function calPlanHTML() {
   </aside>`;
 }
 
-/* ---------- Schedule (agenda) ---------- */
+/* -- Schedule (agenda) -- */
 function calScheduleHTML() {
   const start = calDay(), end = addDays(start, 59); const T = today();
   const by = calByDay(calItems(start, end));
@@ -348,7 +348,7 @@ function calScheduleHTML() {
   return h + `</div>`;
 }
 
-/* ---------- body ---------- */
+/* -- body -- */
 BODY.calendar = () => {
   const m = calMode();
   let h = `<div class="tcal" data-mode="${m}">` + calToolbar();
@@ -358,7 +358,7 @@ BODY.calendar = () => {
   return h + `</div>` + onboarding();
 };
 
-/* ---------- actions ---------- */
+/* -- actions -- */
 ACT["tc-mode"] = (el) => { S.ui.calMode = el.dataset.v; scheduleRender(); };
 ACT["tc-day"] = (el, e) => { if (e && e.target.closest(".tc-chip")) return; S.ui.calDay = el.dataset.v; scheduleRender(); };
 ACT["tc-nav"] = (el) => {
@@ -377,7 +377,7 @@ ACT["tc-sched"] = (el, e, c) => { calScheduleTask(c.id, calDay()); };
 ACT["tc-flow"] = () => { S.ui.calFlow = !S.ui.calFlow; scheduleRender(); };
 ACT["tc-pin"] = (el, e, c) => { e.stopPropagation(); const [day, min] = c.v.split("|"); const t = S.tasks[c.id]; if (!t) return; updateTask(c.id, { start: `${day}T${calHHMM(+min)}`, relStart: null }); toast(I7("t.Pinnedat", "Pinned “{title}” at {v}", { title: t.title.slice(0, 40), v: calTime(+min) })); };
 
-/* ---------- drag & drop, scroll, keyboard ---------- */
+/* -- drag & drop, scroll, keyboard -- */
 let calDragInfo = null, calSwallowClick = 0;
 window.addEventListener("click", e => { if (Date.now() < calSwallowClick && e.target.closest && e.target.closest(".tcal")) { e.stopPropagation(); e.preventDefault(); calSwallowClick = 0; } }, true);
 function calColAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest("[data-cal-col]") : null; }
@@ -472,7 +472,7 @@ setInterval(() => { const el = $(".tc-now"); if (!el) return; const n = new Date
 let calLastNarrow = window.innerWidth < 700, calResizeT = null;
 window.addEventListener("resize", () => { clearTimeout(calResizeT); calResizeT = setTimeout(() => { const nw = window.innerWidth < 700; if (nw !== calLastNarrow) { calLastNarrow = nw; if (S.route === "calendar") scheduleRender(); } }, 150); });
 
-/* ---------- styles ---------- */
+/* -- styles -- */
 addStyle(`
 .tcal{--tc-h:${CAL_HOUR}px}
 .tc-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}

@@ -25,9 +25,23 @@ function fmtDate(s) {
   if (n === 0) return tx("ix.today"); if (n === 1) return tx("ix.tomorrow"); if (n === -1) return tx("ix.yesterday");
   const d = parseYmd(s);
   if (n > 1 && n < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
+  const c = fmtDateCal(s); if (c) return c;
   if (typeof fmtDateCustom === "function" && S.settings.dateFormat) return fmtDateCustom(s); // Settings → Date format (js/mindwtr-gaps.js)
   const o = { month: "short", day: "numeric" }; if (d.getFullYear() !== wallNow().getFullYear()) o.year = "numeric";
   return d.toLocaleDateString(undefined, o);
+}
+/** Settings → Calendar system, display only (null: Gregorian, or the ISO Date format). o: Intl options; none: the short
+ * date, or the dmy/mdy/dmon Date format on that calendar's numbers. */
+const CALF = {};
+function fmtDateCal(s, o) {
+  const cal = S.settings && S.settings.calendarSystem, f = S.settings.dateFormat; if (!s || !cal || cal === "gregory" || (!o && f === "iso")) return null;
+  const n = !o && /^(dmy|mdy|dmon)$/.test(f || ""), k = cal + (o ? JSON.stringify(o) : f);
+  try {
+    const F = CALF[k] || (CALF[k] = new Intl.DateTimeFormat(undefined, Object.assign({ calendar: cal }, o || { year: "numeric", month: n && f !== "dmon" ? "2-digit" : "short", day: n && f !== "dmon" ? "2-digit" : "numeric" })));
+    if (!n) return F.format(parseYmd(s));
+    const p = {}; F.formatToParts(parseYmd(s)).forEach(x => { p[x.type] = x.value; }); const Y = (cal === "japanese" ? p.era + " " : "") + (p.year || p.relatedYear);
+    return f === "dmy" ? `${p.day}/${p.month}/${Y}` : f === "mdy" ? `${p.month}/${p.day}/${Y}` : `${p.day} ${p.month} ${Y}`;
+  } catch (e) { return null; }
 }
 function fmtTime(t) { if (!t) return ""; const [h, m] = t.split(":").map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); }
 function fmtWhen(s) { if (!s) return ""; return fmtDate(s) + (hasTime(s) ? " " + fmtTime(s.slice(11, 16)) : ""); }
@@ -107,7 +121,7 @@ function prioChoices(style = S.settings.priorityStyle) {
   return [[4, "P1"], [3, "P2"], [2, "P3"], [0, "P4"]];
 }
 
-/* ---------- state ---------- */
+/* -- state -- */
 const defaultSettings = () => ({
   schema: 2,
   contexts: ["home", "computer", "phone", "errands", "office", "anywhere"],
@@ -159,7 +173,7 @@ const areaById = id => visibleAreas().find(a => a.id === id);
 function visibleAreas() { const a = S.settings && S.settings.areas; return Array.isArray(a) ? a.filter(x => x && Store.visible("areas", x)) : []; }
 const tagColor = n => (S.settings.tagColors || {})[n] || "var(--muted)";
 
-/* ---------- persistence (storage seam: js/storage.js) ---------- */
+/* -- persistence (storage seam: js/storage.js) -- */
 const tx = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // i18n lookup; see js/i18n.js for how to migrate strings
 const LS_KEY = "trellis-tasks-v1";
 const debTimers = {};
@@ -275,7 +289,7 @@ async function initBackend() {
   }));
 }
 
-/* ---------- mutations ---------- */
+/* -- mutations -- */
 /* Saves (js/store.js Store.put with touch): stamp updatedAt, place the record in S, store it, redraw. */
 function saveTask(t) { clearTimeout(debTimers[t.id]); delete debTimers[t.id]; Store.put("tasks", t); }
 /* (a sync that replaced the record in the meantime wins: the stale copy is not written over it, round-3 audit fix; an open
@@ -322,7 +336,7 @@ function createTask(fields, opts = {}) {
   if (t.reminders.length) remindersChanged(t);
   return t;
 }
-/* ---------- activity history (Plane-style field log) ---------- */
+/* -- activity history (Plane-style field log) -- */
 const TRACKED = ["title", "status", "priority", "due", "planned", "start", "end", "reviewAt", "projectId", "sectionId", "assignee", "tags", "contexts", "estimate", "points", "cycleId", "modules", "recurrence", "percent"];
 function logActivity(t, field, from, to, by = "you") {
   t.activity = (t.activity || []).concat([{ at: Date.now(), field, from: from === undefined ? null : from, to: to === undefined ? null : to, by }]).slice(-200);
@@ -449,7 +463,7 @@ function cancelSeries(id) { const t = S.tasks[id]; if (!t) return; Object.assign
 function relateTasks(aId, bId, kind) { const a = S.tasks[aId], b = S.tasks[bId]; if (!a || !b) return; const [x, y] = Engine.relate(a, b, kind); Object.assign(a, x); Object.assign(b, y); saveTask(a); saveTask(b); }
 function unrelateTasks(aId, bId, kind) { const a = S.tasks[aId], b = S.tasks[bId]; if (!a || !b) { if (a) { a.relations = a.relations.filter(r => r.taskId !== bId); saveTask(a); } return; } const [x, y] = Engine.unrelate(a, b, kind); Object.assign(a, x); Object.assign(b, y); saveTask(a); saveTask(b); }
 
-/* ---------- projects ---------- */
+/* -- projects -- */
 function defaultViews() {
   const b = [{ id: newId(), name: "To-Do", limit: 0 }, { id: newId(), name: "Doing", limit: 0 }, { id: newId(), name: "Done", limit: 0 }];
   return [
@@ -537,7 +551,7 @@ function ensurePerson(name) { name = (name || "").trim(); if (!name) return ""; 
 function allTags() { const set = new Set(Object.keys(S.settings.tagColors || {})); all().forEach(t => (t.tags || []).forEach(x => set.add(x))); return [...set].sort(); }
 function allContexts() { const set = new Set(S.settings.contexts || []); all().forEach(t => (t.contexts || []).forEach(x => { set.add(x); const parts = x.split("/"); for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join("/")); })); return [...set].sort(); }
 
-/* ---------- lifecycle sweep (auto-archive, trash purge) ---------- */
+/* -- lifecycle sweep (auto-archive, trash purge) -- */
 const SWEEP_HOOKS = []; // fns() run on each sweep (hourly + on load)
 const COMPLETE_HOOKS = []; // fns(task, nextInstance|null) after a task is completed
 let sweepDepth = 0;
@@ -555,7 +569,7 @@ function sweep() {
   }); } finally { sweepDepth--; }
 }
 
-/* ---------- every workspace (S.tasks & co. list the open workspace: js/store.js views, js/org-extra.js filter) ---------- */
+/* -- every workspace (S.tasks & co. list the open workspace: js/store.js views, js/org-extra.js filter) -- */
 /** {tasks, projects, areas, settings} of every workspace: backups, full exports, reminders, import dedupe. */
 function allWorkspacesData() {
   const d = typeof wsAllData === "function" ? wsAllData() : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings };
@@ -571,10 +585,11 @@ const ownRecords = coll => { const name = typeof coll === "string" ? coll : Stor
 /** Before a restore replaces S[name] with `incoming`: keeps other workspaces' records when the backup only has the open one. */
 function keepOtherWorkspaces(name, incoming) { return typeof wsCarryOver === "function" ? wsCarryOver(name, incoming) : incoming; }
 
-/* ---------- toasts ---------- */
+/* -- toasts -- */
 const UNDO_WRAP = []; // fns(undo) → undo: wrap a toast's Undo action (js/tw-undo.js ties it to its journal entry)
-function toast(msg, undo) {
+function toast(msg, undo, keep) {
   if (undo) undo = UNDO_WRAP.reduce((u, w) => w(u), undo);
+  if (undo && window.lpGet && lpGet("undoToasts") === false) { S.lastUndo = undo; if (!keep) return; undo = null; } // Undo notices off: Ctrl+Z / z still undo; keep: a notice to show anyway, without the button
   const el = document.createElement("div"); el.className = "toast"; el.innerHTML = `<span>${esc(typeof msg === "string" && typeof I7s === "function" ? I7s(msg) : msg)}</span>${undo ? `<button>${esc(tx("toast.undo"))}</button>` : ""}`;
   if (undo) { S.lastUndo = () => { undo(); el.remove(); }; el.querySelector("button").onclick = () => { undo(); el.remove(); S.lastUndo = null; }; }
   $("#toasts").appendChild(el); setTimeout(() => el.remove(), undo ? 7000 : 3800);
