@@ -755,9 +755,55 @@
    "area": "sync",
    "split": true
   },
-  "js/wave5-ui.js": {
+  "js/tasks/pinned-group.js": {
    "area": "tasks",
-   "split": true
+   "to": "js/tasks/pinned-group.js",
+   "note": "From js/wave5-ui.js (step 3). Creates window.W5U (the merged test hook). Stays at wave5-ui.js's slot (the plan's tasks/row-order.js loads at #51): its AFTER entry keeps its order."
+  },
+  "js/tasks/quick-add.js": {
+   "area": "tasks",
+   "to": "js/tasks/quick-add.js",
+   "note": "From js/wave5-ui.js (step 3). Only the Todoist section: the add-task bar and the Things section stay in their own files at this slot, so the AFTER entries between them keep their order."
+  },
+  "js/tasks/suggested-days.js": {
+   "area": "tasks",
+   "to": "js/tasks/suggested-days.js",
+   "note": "From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/dates.js loads at #47): its DRAWER_SECTIONS entry keeps its order."
+  },
+  "js/tasks/quick-add-bar.js": {
+   "area": "tasks",
+   "to": "js/tasks/quick-add-bar.js",
+   "note": "From js/wave5-ui.js (step 3)."
+  },
+  "js/tasks/confirm-delete.js": {
+   "area": "tasks",
+   "to": "js/tasks/confirm-delete.js",
+   "note": "From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/task-menu.js loads at #48): it writes W5U at load."
+  },
+  "js/tasks/super-productivity-extras.js": {
+   "area": "tasks",
+   "to": "js/tasks/super-productivity-extras.js",
+   "note": "From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/tracking-extras.js loads at #58): its AFTER entry and renderAlerts / spSettingsHTML / chime wrappers keep their order."
+  },
+  "js/tasks/habits-and-focus.js": {
+   "area": "tasks",
+   "to": "js/tasks/habits-and-focus.js",
+   "note": "From js/wave5-ui.js (step 3). Its renderDrawer wrapper also removes the check box of uncompletable tasks and calls W5U.whenInject (js/tasks/things-extras.js)."
+  },
+  "js/tasks/things-extras.js": {
+   "area": "tasks",
+   "to": "js/tasks/things-extras.js",
+   "note": "From js/wave5-ui.js (step 3). Also wave5-ui.js's two Settings sections (w5u-lists, w5u-sound), in their order."
+  },
+  "js/ai/dictation.js": {
+   "area": "ai",
+   "to": "js/ai/dictation.js",
+   "note": "From js/wave5-ui.js (step 3)."
+  },
+  "js/review/next-action-context.js": {
+   "area": "review",
+   "to": "js/review/next-action-context.js",
+   "note": "From js/wave5-ui.js (step 3). The plan's review/next-action.js loads at #59."
   },
   "js/wave6-data.js": {
    "area": "sync",
@@ -1092,57 +1138,6 @@
     }
    ],
    "note": "W5B (pure helpers; Node: test/wave5-big.test.js) and W5BUI (browser hooks, 24 test uses). The Gitea / Redmine normalizers are vendored to the server (vendor/wave5-big.js, required by server/src/integrations.js): js/integrations/issue-sources.js stays Node-requireable and server/scripts/vendor.js names it."
-  },
-  "js/wave5-ui.js": {
-   "default": "js/tasks/quick-add.js",
-   "blocks": [
-    {
-     "match": "^1\\. PINNED GROUP",
-     "to": "js/tasks/row-order.js"
-    },
-    {
-     "match": "^2\\. TODOIST QUICK ADD",
-     "to": "js/tasks/quick-add.js"
-    },
-    {
-     "match": "^3\\. SUGGESTED DAYS",
-     "to": "js/tasks/dates.js"
-    },
-    {
-     "match": "^4\\. ADD-TASK BAR",
-     "to": "js/tasks/quick-add.js"
-    },
-    {
-     "match": "^5\\. MICROSOFT TO DO KEYS",
-     "to": "js/tasks/task-menu.js"
-    },
-    {
-     "match": "^6\\. SUPER PRODUCTIVITY",
-     "to": "js/tasks/tracking-extras.js"
-    },
-    {
-     "match": "^7\\. TICKTICK",
-     "to": "js/tasks/habits-and-focus.js"
-    },
-    {
-     "match": "^8\\. THINGS",
-     "to": "js/tasks/quick-add.js"
-    },
-    {
-     "match": "^9\\. VOICE DICTATION",
-     "to": "js/ai/dictation.js"
-    },
-    {
-     "match": "^10\\. .WHAT.S THE NEXT ACTION",
-     "to": "js/review/next-action.js"
-    },
-    {
-     "match": "^SETTINGS",
-     "to": "js/tasks/quick-add.js",
-     "note": "each Settings section goes to its feature file"
-    }
-   ],
-   "note": "W5U (test hook)."
   },
   "js/wave5-data.js": {
    "default": "js/sync/server-on-web.js",

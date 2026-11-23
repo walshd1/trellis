@@ -1,4 +1,4 @@
-/* Wave-5 UI fixes (js/wave5-ui.js plus small edits in core, parse, ui-calendar, ui-extra, ui-sp, ui-todo-tt).
+/* Wave-5 UI fixes (js/tasks/pinned-group.js, quick-add.js, suggested-days.js, quick-add-bar.js, confirm-delete.js, super-productivity-extras.js, habits-and-focus.js, things-extras.js, js/ai/dictation.js, js/review/next-action-context.js plus small edits in core, parse, ui-calendar, ui-extra, ui-sp, ui-todo-tt).
    Test ids W5U-xx are cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave5-ui.smoke.js */
 "use strict";
 const { chromium } = require("playwright");

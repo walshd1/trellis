@@ -791,7 +791,7 @@
   ];
   const ACT_BY = Object.fromEntries(ACTIONS.map(a => [a[0], a]));
   const actLabel = id => { const a = ACT_BY[id]; return a && typeof a[3] === "function" ? a[3]() : UT("k." + id, (a || [id, id])[1]); };
-  /** More rebindable actions from later modules: [id, English label, run, label()] plus default keys per preset (js/wave5-ui.js). */
+  /** More rebindable actions from later modules: [id, English label, run, label()] plus default keys per preset (js/tasks/super-productivity-extras.js). */
   W.addKeyActions = (list, defs) => { (list || []).forEach(a => { if (!ACT_BY[a[0]]) { ACTIONS.push(a); ACT_BY[a[0]] = a; } }); Object.keys(defs || {}).forEach(p => { KDEF[p] = Object.assign(KDEF[p] || {}, defs[p]); }); };
   /* Default keys per preset (the keys each preset's code handles; presets fall through to Standard for the rest). */
   const KDEF = {

@@ -222,3 +222,29 @@ scripts/codemap-areas.json notes the source of each new file.
  *  11. Notes preview: pipe tables and attachment images render (safe HTML built here, after the existing sanitiser).
  *  12. 400 px quick-add bar: the destination picker moves to the second line so the input keeps its width. */
 ```
+
+## `app/js/wave5-ui.js`
+
+```text
+/* Trellis wave-5 UI fixes from the round-3 audits (docs/benchmarks/FULL-*.md). Clean-room: behaviour from the products'
+ * public docs and general knowledge (TickTick, Todoist, Microsoft To Do, Things 3, Super Productivity); no code copied
+ * from Mindwtr or Vikunja (AGPL). Test ids W5U-xx (test/wave5-ui.smoke.js).
+ *   1. Pinned tasks (TickTick #39): in sectioned or grouped lists they gather in a "Pinned" group at the top.
+ *   2. Todoist quick add: "#Inbox /Section" files the task in an Inbox section; a title starting with "* " makes an
+ *      uncompletable task (no checkbox, can't be completed). Add task above / below keeps its place in any list.
+ *   3. Suggested days (Todoist): the task details show how many tasks each of the next 7 days holds and suggest the
+ *      lightest days; a click plans the task there.
+ *   4. Add-task bar buttons (Microsoft To Do): due date, reminder and repeat, applied to the next task you add.
+ *   5. Microsoft To Do key preset: choosing it the first time turns on "Confirm before deleting" (To Do's default).
+ *   6. Super Productivity: task keys (Y, T, S, G, E, A, N, B, move combos) are rebindable in Customise shortcuts; custom
+ *      break message and break sound; rising pitch for completions in a row; completing a project asks what happens to
+ *      its open tasks and ends with a summary.
+ *   7. TickTick: archive habits; add, edit and delete focus records by hand; monthly lunar repeat; more ambient sounds.
+ *   8. Things: Magic Plus (drag the floating + into a list to insert a to-do or a heading there); type a day into the
+ *      When section; Ctrl/Cmd+E (This Evening) and Ctrl/Cmd+Shift+M (Move) in the Things preset; Convert to project turns
+ *      checklist items into to-dos by default with the Things keys (Mindwtr keeps it opt-in).
+ *   9. Voice dictation outside claude.ai through the Web Speech API (quick add and notes); no button when absent.
+ *  10. The "What's the next action?" prompt only appears in context (js/core/core.js afterProjectStepDone asks napInContext).
+ * Loaded after every other UI module; plugs in through ACT / AFTER / DRAWER_SECTIONS / SETTINGS_SECTIONS / COMPLETE_HOOKS
+ * and wrappers around a few globals. */
+```
