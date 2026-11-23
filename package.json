@@ -12,6 +12,7 @@
     "test:all": "node scripts/run-tests.js && node scripts/build-web.test.js",
     "typecheck": "tsc -p app/tsconfig.check.json",
     "arch": "node scripts/arch-metrics.js",
+    "codemap": "node scripts/codemap.js",
     "perf": "node scripts/perf.js",
     "perf:quick": "node scripts/perf.js --quick",
     "build:web": "node scripts/build-web.js web",

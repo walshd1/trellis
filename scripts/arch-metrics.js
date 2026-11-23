@@ -56,10 +56,15 @@ function analyse() {
   for (const s of srcs.values()) for (const n of topLevelNames(s).keys()) globals.add(n);
   for (const s of srcs.values()) for (const m of s.matchAll(new RegExp(`\\bwindow\\.(${ID})\\s*=(?!=)`, "g"))) globals.add(m[1]);
   const defined = new Set(); // names defined by files earlier in load order
-  const result = { files: {}, totals: Object.fromEntries(METRICS.map(k => [k, 0])), byFn: {} };
-  const hit = (fn, file) => { if (!fn) return; const o = (result.byFn[fn] = result.byFn[fn] || { sites: 0, files: [] }); o.sites++; if (!o.files.includes(file)) o.files.push(file); };
+  // sites: every override site, {file, line, fn (null when the patched name is not a known global), style} (scripts/codemap.js)
+  const result = { files: {}, totals: Object.fromEntries(METRICS.map(k => [k, 0])), byFn: {}, sites: [] };
+  let src = "";
+  const hit = (fn, file, at, style) => {
+    result.sites.push({ file, line: src.slice(0, at).split("\n").length, fn: fn || null, style });
+    if (!fn) return; const o = (result.byFn[fn] = result.byFn[fn] || { sites: 0, files: [] }); o.sites++; if (!o.files.includes(file)) o.files.push(file);
+  };
   for (const f of files) {
-    const s = srcs.get(f); const m = Object.fromEntries(METRICS.map(k => [k, 0]));
+    const s = srcs.get(f); const m = Object.fromEntries(METRICS.map(k => [k, 0])); src = s;
     const own = topLevelNames(s);
     // (b) ["a", "b"].forEach(n => wrapGlobal(n, …)) / forEach(name => { const o = window[name]; … })
     const spans = [];
@@ -68,7 +73,7 @@ function analyse() {
       const v = x[2];
       if (!new RegExp(`[wW]rap${"[\\w$]*"}\\(\\s*${v}\\b|window\\[\\s*${v}\\s*\\]`).test(ahead)) continue;
       const names = [...x[1].matchAll(/["']([\w$]+)["']/g)].map(n => n[1]).filter(n => globals.has(n));
-      names.forEach(n => { m.overrides++; hit(n, f); });
+      names.forEach(n => { m.overrides++; hit(n, f, x.index, "list"); });
       spans.push({ a: x.index, b: x.index + ahead.length, v, names });
     }
     // a site inside such a list's callback that the list already counted: wrap(n, …) / a line using the list's variable
@@ -76,14 +81,14 @@ function analyse() {
     // (a) wrap helpers called with a global's name
     for (const x of s.matchAll(new RegExp(`\\b(${ID})\\s*\\(\\s*["'](${ID})["']`, "g"))) {
       if (!/[wW]rap/.test(x[1]) || !globals.has(x[2]) || listed(x.index, x[2])) continue;
-      m.overrides++; hit(x[2], f);
+      m.overrides++; hit(x[2], f, x.index, "wrap");
     }
     // (c) bare reassignment of a global (marked for the linter)
     for (const x of s.matchAll(/^.*no-global-assign.*$/gm)) {
       if (listed(x.index, null, x[0])) continue;
       m.overrides++;
       const a = new RegExp(`(?:^|[\\s;{(])(${ID})\\s*=\\s*(?:\\(|function\\b)`).exec(x[0]);
-      hit(a && globals.has(a[1]) ? a[1] : null, f);
+      hit(a && globals.has(a[1]) ? a[1] : null, f, x.index, "reassign");
     }
     // (d) window.x = … for a global already defined (earlier file, a function declared earlier in this file, or an earlier window.x here)
     const seenHere = new Map();
@@ -93,7 +98,7 @@ function analyse() {
       const n = x[1];
       const selfExport = new RegExp(`^\\s*${n.replace(/\$/g, "\\$")}\\s*(?:[;,)]|$)`, "m").test(s.slice(x.index + x[0].length, x.index + x[0].length + n.length + 4));
       if (selfExport) { seenHere.set(n, x.index); continue; } // window.X = X: an export, not an override
-      if (defined.has(n) || (ownFns.has(n) && ownFns.get(n) < x.index) || seenHere.has(n)) { m.overrides++; hit(n, f); }
+      if (defined.has(n) || (ownFns.has(n) && ownFns.get(n) < x.index) || seenHere.has(n)) { m.overrides++; hit(n, f, x.index, "window"); }
       seenHere.set(n, x.index);
     }
     for (const x of s.matchAll(/\bwrapGlobal\s*\(/g)) { const before = s.slice(Math.max(0, x.index - 12), x.index); if (!/function\s+$/.test(before)) m.wrapGlobal++; }

@@ -1,0 +1,2260 @@
+{
+ "note": "Feature areas for scripts/codemap.js (docs/CODEMAP.md) and the layout plan of docs/RESTRUCTURE-PLAN.md. files: each script's area and planned path (to; lib/ files stay where they are), or split: true (a grab-bag that step 3 splits; it stays at js/ root until then). split: per grab-bag, the target file of each source section (match: a case-insensitive regular expression on the section title; default: sections no rule matches; level 1: only the === banners count as sections). When a step moves, renames or splits a script, update this file in the same commit and run node scripts/codemap.js.",
+ "areas": [
+  {
+   "id": "core",
+   "folder": "js/core",
+   "title": "Domain rules, state, Store, storage seam, render loop and registries, shell and boot",
+   "why": "Everything else builds on these and they load first. The pure domain modules (engine, recur, parse) stay in js/ rather than lib/, so the start-up weight keeps measuring them."
+  },
+  {
+   "id": "sync",
+   "folder": "js/sync",
+   "title": "Sync runtime and providers, delta sync, CRDT clocks, live push and upload, encryption, sync server API",
+   "why": "One place for every path that moves records between devices and servers."
+  },
+  {
+   "id": "tasks",
+   "folder": "js/tasks",
+   "title": "Task rows, drawer, quick add and capture, subtasks, reminders, dates, attachments, time tracking, templates",
+   "why": "The task as a unit of work, from capture to completion."
+  },
+  {
+   "id": "projects",
+   "folder": "js/projects",
+   "title": "Projects, areas, sections, tags, perspectives, workspaces, project database views",
+   "why": "How tasks are organised into containers."
+  },
+  {
+   "id": "views",
+   "folder": "js/views",
+   "title": "Lists and boards over many tasks: Focus, Today / Upcoming boards, planner, filters, reports, history, quick open",
+   "why": "Read-mostly surfaces that are not one project."
+  },
+  {
+   "id": "calendar",
+   "folder": "js/calendar",
+   "title": "Calendar surface, holidays, lunar dates, external calendars, subscriptions, two-way sync",
+   "why": "Time-based views and calendar data in and out."
+  },
+  {
+   "id": "review",
+   "folder": "js/review",
+   "title": "GTD flows: Clarify, Weekly / Daily Review, Mind Sweep, next-action prompts (and the Settings modal frame in flows.js)",
+   "why": "The guided GTD processes."
+  },
+  {
+   "id": "notes",
+   "folder": "js/notes",
+   "title": "Block editor, document pages, slip box (Zettelkasten), search, citations, docs features, office export",
+   "why": "Long-form text: the AppFlowy / AFFiNE / Obsidian-style surfaces."
+  },
+  {
+   "id": "whiteboard",
+   "folder": "js/whiteboard",
+   "title": "Edgeless whiteboards",
+   "why": "A self-contained canvas feature."
+  },
+  {
+   "id": "objects",
+   "folder": "js/objects",
+   "title": "Object model: types, properties, objects, files as objects, object views and graph",
+   "why": "The Anytype-style layer over tasks, projects and pages."
+  },
+  {
+   "id": "integrations",
+   "folder": "js/integrations",
+   "title": "Issue sources, connectors, plug-ins, automation, Obsidian vault, Microsoft and Google services",
+   "why": "Everything that talks to another product's API or runs user code."
+  },
+  {
+   "id": "io",
+   "folder": "js/io",
+   "title": "Import, export, PDF, backups and recovery snapshots",
+   "why": "Files in and out."
+  },
+  {
+   "id": "ai",
+   "folder": "js/ai",
+   "title": "AI writer, copilot, chat, dictation, voice capture and transcription",
+   "why": "Every model call and speech feature."
+  },
+  {
+   "id": "security",
+   "folder": "js/security",
+   "title": "Sanitiser, secret vault and redaction, red-team hardening, app lock",
+   "why": "Code whose job is to make other code safe, reviewed together."
+  },
+  {
+   "id": "platform",
+   "folder": "js/platform",
+   "title": "Native and PWA glue: platform layer, native shells, Web Push service-worker side",
+   "why": "Only meaningful in the desktop, mobile and PWA builds."
+  },
+  {
+   "id": "i18n",
+   "folder": "js/i18n",
+   "title": "Message catalogue and interface languages",
+   "why": "Referenced by path from scripts/i18n-embed.js and scripts/build-web.js."
+  },
+  {
+   "id": "settings",
+   "folder": "js/settings",
+   "title": "Settings search, appearance and look-and-feel presets, list themes, density, keyboard presets and rebinding, quick tour",
+   "why": "How the app looks and is configured, as opposed to what it does."
+  },
+  {
+   "id": "taskwarrior",
+   "folder": "js/taskwarrior",
+   "title": "Taskwarrior parity: urgency, undo journal, properties, contexts, hooks, colours, reports, timers",
+   "why": "One benchmark family with its own prefix and lib/ modules."
+  },
+  {
+   "id": "plane",
+   "folder": "js/plane",
+   "title": "Plane parity: workflow states, cycles, modules, work items, types, analytics, Plane importers",
+   "why": "One benchmark family with its own prefix."
+  },
+  {
+   "id": "spaces",
+   "folder": "js/spaces",
+   "title": "Shared spaces, live channel and co-editing, device identity, direct peer-to-peer sync",
+   "why": "The multi-user networking layer (docs/P2P-MULTIUSER-PLAN.md)."
+  }
+ ],
+ "files": {
+  "js/appflowy-ai.js": {
+   "area": "ai",
+   "to": "js/ai/ai-writer.js"
+  },
+  "js/appflowy-db.js": {
+   "area": "projects",
+   "to": "js/projects/database.js"
+  },
+  "js/appflowy-editor.js": {
+   "area": "notes",
+   "to": "js/notes/editor.js"
+  },
+  "js/appflowy-pages.js": {
+   "area": "notes",
+   "to": "js/notes/pages.js"
+  },
+  "js/applock.js": {
+   "area": "security",
+   "to": "js/security/applock.js"
+  },
+  "js/bench.js": {
+   "area": "tasks",
+   "to": "js/tasks/cross-tool-extras.js",
+   "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
+  },
+  "js/core.js": {
+   "area": "core",
+   "to": "js/core/core.js"
+  },
+  "js/crdt.js": {
+   "area": "sync",
+   "to": "js/sync/crdt.js"
+  },
+  "js/docs-ai.js": {
+   "area": "notes",
+   "to": "js/notes/docs-ai.js"
+  },
+  "js/docs-comments.js": {
+   "area": "notes",
+   "to": "js/notes/docs-comments.js"
+  },
+  "js/docs-core.js": {
+   "area": "notes",
+   "to": "js/notes/docs-core.js"
+  },
+  "js/docs-editor.js": {
+   "area": "notes",
+   "to": "js/notes/docs-editor.js"
+  },
+  "js/docs-embeds.js": {
+   "area": "notes",
+   "to": "js/notes/docs-embeds.js"
+  },
+  "js/docs-history.js": {
+   "area": "notes",
+   "to": "js/notes/docs-history.js"
+  },
+  "js/docs-io.js": {
+   "area": "notes",
+   "to": "js/notes/docs-io.js"
+  },
+  "js/docs-org.js": {
+   "area": "notes",
+   "to": "js/notes/docs-org.js"
+  },
+  "js/docs-publish.js": {
+   "area": "notes",
+   "to": "js/notes/docs-publish.js"
+  },
+  "js/docs-r2.js": {
+   "area": "notes",
+   "split": true
+  },
+  "js/edgeless-arrange.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-arrange.js"
+  },
+  "js/edgeless-elements.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-elements.js"
+  },
+  "js/edgeless-export.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-export.js"
+  },
+  "js/edgeless-mindmap.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-mindmap.js"
+  },
+  "js/edgeless-notes.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-notes.js"
+  },
+  "js/edgeless-present.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-present.js"
+  },
+  "js/edgeless-r2.js": {
+   "area": "whiteboard",
+   "split": true
+  },
+  "js/edgeless-templates.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-templates.js"
+  },
+  "js/edgeless.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless.js"
+  },
+  "js/edit-merge.js": {
+   "area": "sync",
+   "to": "js/sync/edit-merge.js"
+  },
+  "js/engine.js": {
+   "area": "core",
+   "to": "js/core/engine.js"
+  },
+  "js/files.js": {
+   "area": "objects",
+   "to": "js/objects/files.js"
+  },
+  "js/fixes-data.js": {
+   "area": "tasks",
+   "split": true
+  },
+  "js/fixes-ui.js": {
+   "area": "projects",
+   "split": true
+  },
+  "js/i18n-extra.js": {
+   "area": "i18n",
+   "to": "js/i18n/languages.js"
+  },
+  "js/i18n.js": {
+   "area": "i18n",
+   "to": "js/i18n/i18n.js"
+  },
+  "js/identity.js": {
+   "area": "spaces",
+   "to": "js/spaces/identity.js"
+  },
+  "js/ids.js": {
+   "area": "core",
+   "to": "js/core/ids.js"
+  },
+  "js/importers.js": {
+   "area": "io",
+   "to": "js/io/importers.js"
+  },
+  "js/integrations-extra.js": {
+   "area": "integrations",
+   "split": true
+  },
+  "js/integrations.js": {
+   "area": "integrations",
+   "to": "js/integrations/connectors.js"
+  },
+  "js/io-extra.js": {
+   "area": "io",
+   "split": true
+  },
+  "js/keys.js": {
+   "area": "settings",
+   "to": "js/settings/key-presets.js"
+  },
+  "js/live-board.js": {
+   "area": "spaces",
+   "to": "js/spaces/live-board.js"
+  },
+  "js/live-edit.js": {
+   "area": "spaces",
+   "to": "js/spaces/live-edit.js"
+  },
+  "js/live.js": {
+   "area": "spaces",
+   "to": "js/spaces/live.js"
+  },
+  "js/lookfeel.js": {
+   "area": "settings",
+   "to": "js/settings/look-and-feel.js"
+  },
+  "js/main.js": {
+   "area": "core",
+   "to": "js/core/main.js"
+  },
+  "js/mindwtr-gaps.js": {
+   "area": "projects",
+   "split": true
+  },
+  "js/objects-dates.js": {
+   "area": "objects",
+   "to": "js/objects/objects-dates.js"
+  },
+  "js/objects-graph.js": {
+   "area": "objects",
+   "to": "js/objects/objects-graph.js"
+  },
+  "js/objects-ui.js": {
+   "area": "objects",
+   "to": "js/objects/objects-ui.js"
+  },
+  "js/objects-views.js": {
+   "area": "objects",
+   "to": "js/objects/objects-views.js"
+  },
+  "js/objects.js": {
+   "area": "objects",
+   "to": "js/objects/objects.js"
+  },
+  "js/office-export.js": {
+   "area": "notes",
+   "to": "js/notes/office-export.js"
+  },
+  "js/org-extra.js": {
+   "area": "projects",
+   "split": true
+  },
+  "js/p2p-app.js": {
+   "area": "spaces",
+   "to": "js/spaces/p2p-app.js"
+  },
+  "js/p2p-signal.js": {
+   "area": "spaces",
+   "to": "js/spaces/p2p-signal.js"
+  },
+  "js/p2p-ui.js": {
+   "area": "spaces",
+   "to": "js/spaces/p2p-ui.js"
+  },
+  "js/p2p.js": {
+   "area": "spaces",
+   "to": "js/spaces/p2p.js"
+  },
+  "js/parity.js": {
+   "area": "sync",
+   "split": true
+  },
+  "js/parse.js": {
+   "area": "core",
+   "to": "js/core/parse.js"
+  },
+  "js/peer-rtc.js": {
+   "area": "spaces",
+   "to": "js/spaces/peer-rtc.js"
+  },
+  "js/peer-sync.js": {
+   "area": "spaces",
+   "to": "js/spaces/peer-sync.js"
+  },
+  "js/plane-home.js": {
+   "area": "plane",
+   "to": "js/plane/home-analytics.js"
+  },
+  "js/plane-import.js": {
+   "area": "plane",
+   "to": "js/plane/importers.js"
+  },
+  "js/plane-items.js": {
+   "area": "plane",
+   "to": "js/plane/work-items.js"
+  },
+  "js/plane-pages.js": {
+   "area": "plane",
+   "to": "js/plane/cycle-module-pages.js"
+  },
+  "js/plane-r2.js": {
+   "area": "plane",
+   "split": true
+  },
+  "js/plane-types.js": {
+   "area": "plane",
+   "to": "js/plane/types.js"
+  },
+  "js/plane-views.js": {
+   "area": "plane",
+   "to": "js/plane/views.js"
+  },
+  "js/platform.js": {
+   "area": "platform",
+   "to": "js/platform/platform.js"
+  },
+  "js/recur.js": {
+   "area": "core",
+   "to": "js/core/recur.js"
+  },
+  "js/redteam-client.js": {
+   "area": "security",
+   "to": "js/security/client-hardening.js"
+  },
+  "js/reminders.js": {
+   "area": "tasks",
+   "to": "js/tasks/reminders.js"
+  },
+  "js/rtc-safe.js": {
+   "area": "security",
+   "to": "js/security/secrets-and-allowlists.js"
+  },
+  "js/spaces-e2e.js": {
+   "area": "spaces",
+   "to": "js/spaces/spaces-e2e.js"
+  },
+  "js/spaces-ui.js": {
+   "area": "spaces",
+   "to": "js/spaces/spaces-ui.js"
+  },
+  "js/spaces.js": {
+   "area": "spaces",
+   "to": "js/spaces/spaces.js"
+  },
+  "js/storage.js": {
+   "area": "core",
+   "to": "js/core/storage.js"
+  },
+  "js/store.js": {
+   "area": "core",
+   "to": "js/core/store.js"
+  },
+  "js/sync-delta.js": {
+   "area": "sync",
+   "to": "js/sync/sync-delta.js"
+  },
+  "js/sync-selfhosted.js": {
+   "area": "sync",
+   "to": "js/sync/sync-selfhosted.js"
+  },
+  "js/sync.js": {
+   "area": "sync",
+   "to": "js/sync/sync.js"
+  },
+  "js/taskwarrior-a.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/taskwarrior.js"
+  },
+  "js/templates.js": {
+   "area": "tasks",
+   "to": "js/tasks/templates.js"
+  },
+  "js/trellis-sync-http.js": {
+   "area": "sync",
+   "to": "js/sync/trellis-sync-http.js"
+  },
+  "js/tw-colors.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/colors.js"
+  },
+  "js/tw-context.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/contexts.js"
+  },
+  "js/tw-hooks.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/hooks.js"
+  },
+  "js/tw-props.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/properties.js"
+  },
+  "js/tw-r2-ui.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/timers-and-stats-ui.js"
+  },
+  "js/tw-r2.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/virtual-tags-and-timers.js"
+  },
+  "js/tw-reports-ui.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/reports-ui.js"
+  },
+  "js/tw-reports.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/reports.js"
+  },
+  "js/tw-shortcuts.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/shortcuts.js"
+  },
+  "js/tw-undo.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/undo.js"
+  },
+  "js/tw-urgency.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/urgency.js"
+  },
+  "js/ui-base.js": {
+   "area": "core",
+   "to": "js/core/ui-base.js"
+  },
+  "js/ui-calendar.js": {
+   "area": "calendar",
+   "to": "js/calendar/calendar.js"
+  },
+  "js/ui-detail.js": {
+   "area": "tasks",
+   "to": "js/tasks/drawer.js"
+  },
+  "js/ui-extra.js": {
+   "area": "settings",
+   "split": true
+  },
+  "js/ui-flows.js": {
+   "area": "review",
+   "to": "js/review/flows.js"
+  },
+  "js/ui-interact.js": {
+   "area": "tasks",
+   "to": "js/tasks/interact.js"
+  },
+  "js/ui-layout.js": {
+   "area": "core",
+   "to": "js/core/ui-layout.js"
+  },
+  "js/ui-outline.js": {
+   "area": "tasks",
+   "to": "js/tasks/outline.js"
+  },
+  "js/ui-plan.js": {
+   "area": "tasks",
+   "to": "js/tasks/planning.js"
+  },
+  "js/ui-plane.js": {
+   "area": "plane",
+   "to": "js/plane/plane.js"
+  },
+  "js/ui-project.js": {
+   "area": "projects",
+   "to": "js/projects/project-pages.js"
+  },
+  "js/ui-sp-vik.js": {
+   "area": "tasks",
+   "to": "js/tasks/sp-vikunja-extras.js",
+   "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
+  },
+  "js/ui-sp.js": {
+   "area": "tasks",
+   "to": "js/tasks/time-tracking.js"
+  },
+  "js/ui-todo-tt.js": {
+   "area": "tasks",
+   "to": "js/tasks/todoist-ticktick-extras.js",
+   "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
+  },
+  "js/ui-views.js": {
+   "area": "views",
+   "to": "js/views/views.js"
+  },
+  "js/version.js": {
+   "area": "core",
+   "to": "js/core/version.js"
+  },
+  "js/views-extra.js": {
+   "area": "views",
+   "split": true
+  },
+  "js/w10a-gallery.js": {
+   "area": "tasks",
+   "to": "js/tasks/template-gallery-data.js",
+   "note": "lazy data of the template gallery (wave10-ai.js section 3 loads it)"
+  },
+  "js/w13-stt-local.js": {
+   "area": "ai",
+   "to": "js/ai/stt-local.js",
+   "note": "lazy (wave13-cal-more.js sttLoad)"
+  },
+  "js/wave10-ai.js": {
+   "area": "ai",
+   "split": true
+  },
+  "js/wave10-data.js": {
+   "area": "sync",
+   "split": true
+  },
+  "js/wave10-int.js": {
+   "area": "integrations",
+   "split": true
+  },
+  "js/wave10-ui.js": {
+   "area": "settings",
+   "split": true
+  },
+  "js/wave11-notes.js": {
+   "area": "notes",
+   "split": true
+  },
+  "js/wave11-perf.js": {
+   "area": "sync",
+   "split": true
+  },
+  "js/wave11-search.js": {
+   "area": "notes",
+   "split": true
+  },
+  "js/wave11-sec.js": {
+   "area": "security",
+   "split": true
+  },
+  "js/wave12-core.js": {
+   "area": "sync",
+   "to": "js/sync/live-upload-switch.js"
+  },
+  "js/wave12-notes.js": {
+   "area": "notes",
+   "split": true
+  },
+  "js/wave12-sources.js": {
+   "area": "integrations",
+   "to": "js/integrations/issue-sources-more.js",
+   "note": "pure; vendored by server/scripts/vendor.js (server/src requires vendor/wave12-sources.js)"
+  },
+  "js/wave12-ui.js": {
+   "area": "settings",
+   "split": true
+  },
+  "js/wave13-cal-more.js": {
+   "area": "tasks",
+   "split": true
+  },
+  "js/wave13-cal.js": {
+   "area": "tasks",
+   "split": true
+  },
+  "js/wave13-e.js": {
+   "area": "review",
+   "split": true
+  },
+  "js/wave13-native.js": {
+   "area": "platform",
+   "to": "js/platform/native-shell.js",
+   "note": "lazy (the index.html inline W13D stub and platform.js); one lazy unit: local REST API, tray, window options, device calendar, iOS App Group, IMAP card"
+  },
+  "js/wave13-org.js": {
+   "area": "projects",
+   "to": "js/projects/project-tools.js",
+   "note": "lazy (ui-base.js lzJS / w13b / w13h); one lazy unit: project delete chooser, Columns layout, area switcher, bulk estimate, review look-back"
+  },
+  "js/wave13-tasks.js": {
+   "area": "tasks",
+   "to": "js/tasks/inline-rename.js",
+   "note": "lazy (ui-interact.js W13A); one lazy unit: in-place rename and the installed-font list"
+  },
+  "js/wave5-big.js": {
+   "area": "projects",
+   "split": true
+  },
+  "js/wave5-data.js": {
+   "area": "sync",
+   "split": true
+  },
+  "js/wave5-ui.js": {
+   "area": "tasks",
+   "split": true
+  },
+  "js/wave6-data.js": {
+   "area": "sync",
+   "split": true
+  },
+  "js/wave6-ui.js": {
+   "area": "views",
+   "split": true
+  },
+  "js/wave7-data.js": {
+   "area": "sync",
+   "split": true
+  },
+  "js/wave7-lunar.js": {
+   "area": "calendar",
+   "to": "js/calendar/lunar.js"
+  },
+  "js/wave7-ui.js": {
+   "area": "views",
+   "split": true
+  },
+  "js/wave9-ai.js": {
+   "area": "ai",
+   "split": true
+  },
+  "js/wave9-data.js": {
+   "area": "sync",
+   "split": true
+  },
+  "js/wave9-pages.js": {
+   "area": "notes",
+   "split": true
+  },
+  "js/wave9-ui.js": {
+   "area": "tasks",
+   "split": true
+  },
+  "js/zettel.js": {
+   "area": "notes",
+   "to": "js/notes/zettel.js"
+  },
+  "js/zip.js": {
+   "area": "io",
+   "to": "js/io/zip.js"
+  },
+  "lib/applock.js": {
+   "area": "security"
+  },
+  "lib/bw-sources.js": {
+   "area": "integrations"
+  },
+  "lib/crdt-fields.js": {
+   "area": "sync"
+  },
+  "lib/doc-render.js": {
+   "area": "notes"
+  },
+  "lib/docmodel.js": {
+   "area": "notes"
+  },
+  "lib/edgeless-geom.js": {
+   "area": "whiteboard"
+  },
+  "lib/edgeless-model.js": {
+   "area": "whiteboard"
+  },
+  "lib/fileobj.js": {
+   "area": "objects"
+  },
+  "lib/gc-mark.js": {
+   "area": "spaces"
+  },
+  "lib/hlc.js": {
+   "area": "sync"
+  },
+  "lib/ics-expand.js": {
+   "area": "calendar"
+  },
+  "lib/objmodel.js": {
+   "area": "objects"
+  },
+  "lib/odf.js": {
+   "area": "notes"
+  },
+  "lib/ooxml.js": {
+   "area": "notes"
+  },
+  "lib/p2p-rdv.js": {
+   "area": "spaces"
+  },
+  "lib/peer-proto.js": {
+   "area": "spaces"
+  },
+  "lib/qr.js": {
+   "area": "spaces"
+  },
+  "lib/roster.js": {
+   "area": "spaces"
+  },
+  "lib/seq-text.js": {
+   "area": "spaces"
+  },
+  "lib/sync-delta.js": {
+   "area": "sync"
+  },
+  "lib/sync-merge.js": {
+   "area": "sync"
+  },
+  "lib/tw-prio.js": {
+   "area": "taskwarrior"
+  },
+  "lib/tw-r2.js": {
+   "area": "taskwarrior"
+  },
+  "lib/twb.js": {
+   "area": "taskwarrior"
+  },
+  "lib/uda.js": {
+   "area": "objects"
+  },
+  "lib/urgency.js": {
+   "area": "taskwarrior"
+  }
+ },
+ "split": {
+  "js/wave5-big.js": {
+   "default": "js/projects/workspace-isolation.js",
+   "blocks": [
+    {
+     "match": "^time zones",
+     "to": "js/tasks/time-zones.js"
+    },
+    {
+     "match": "^Markdown tables",
+     "to": "js/tasks/rich-notes.js"
+    },
+    {
+     "match": "^Obsidian write-back",
+     "to": "js/integrations/obsidian-vault.js"
+    },
+    {
+     "match": "^issue sources",
+     "to": "js/integrations/issue-sources.js"
+    },
+    {
+     "match": "^worklog upload",
+     "to": "js/integrations/issue-sources.js"
+    },
+    {
+     "match": "^Trello / Microsoft Graph",
+     "to": "js/io/sign-in-import.js"
+    },
+    {
+     "match": "^misc",
+     "to": "js/projects/workspace-isolation.js",
+     "note": "small pure helpers: copy each to the files that use it"
+    },
+    {
+     "match": "^Browser part",
+     "to": "js/projects/workspace-isolation.js",
+     "note": "the browser IIFE's shared locals: copy the ones each file uses"
+    },
+    {
+     "match": "^1\\. Workspace isolation",
+     "to": "js/projects/workspace-isolation.js"
+    },
+    {
+     "match": "^2\\. Sandbox",
+     "to": "js/core/sandbox.js"
+    },
+    {
+     "match": "^3\\. Per-task time zone",
+     "to": "js/tasks/time-zones.js"
+    },
+    {
+     "match": "^4\\. Comments",
+     "to": "js/tasks/comments.js"
+    },
+    {
+     "match": "^5\\. Plug-ins",
+     "to": "js/integrations/plugins-api.js"
+    },
+    {
+     "match": "^6\\. Obsidian",
+     "to": "js/integrations/obsidian-vault.js"
+    },
+    {
+     "match": "^7\\. Rich editor",
+     "to": "js/tasks/rich-notes.js"
+    },
+    {
+     "match": "^8\\. Project bookmarks",
+     "to": "js/projects/bookmarks.js",
+     "note": "the Gitea / Redmine source and worklog lines go to js/integrations/issue-sources.js"
+    },
+    {
+     "match": "^9\\. Trello",
+     "to": "js/io/sign-in-import.js"
+    },
+    {
+     "match": "shared render hook and styles",
+     "to": "js/projects/workspace-isolation.js",
+     "note": "rules go to the feature files above, rule by rule"
+    }
+   ],
+   "note": "W5B (pure helpers; Node: test/wave5-big.test.js) and W5BUI (browser hooks, 24 test uses). The Gitea / Redmine normalizers are vendored to the server (vendor/wave5-big.js, required by server/src/integrations.js): js/integrations/issue-sources.js stays Node-requireable and server/scripts/vendor.js names it."
+  },
+  "js/wave5-ui.js": {
+   "default": "js/tasks/quick-add.js",
+   "blocks": [
+    {
+     "match": "^1\\. PINNED GROUP",
+     "to": "js/tasks/row-order.js"
+    },
+    {
+     "match": "^2\\. TODOIST QUICK ADD",
+     "to": "js/tasks/quick-add.js"
+    },
+    {
+     "match": "^3\\. SUGGESTED DAYS",
+     "to": "js/tasks/dates.js"
+    },
+    {
+     "match": "^4\\. ADD-TASK BAR",
+     "to": "js/tasks/quick-add.js"
+    },
+    {
+     "match": "^5\\. MICROSOFT TO DO KEYS",
+     "to": "js/tasks/task-menu.js"
+    },
+    {
+     "match": "^6\\. SUPER PRODUCTIVITY",
+     "to": "js/tasks/tracking-extras.js"
+    },
+    {
+     "match": "^7\\. TICKTICK",
+     "to": "js/tasks/habits-and-focus.js"
+    },
+    {
+     "match": "^8\\. THINGS",
+     "to": "js/tasks/quick-add.js"
+    },
+    {
+     "match": "^9\\. VOICE DICTATION",
+     "to": "js/ai/dictation.js"
+    },
+    {
+     "match": "^10\\. .WHAT.S THE NEXT ACTION",
+     "to": "js/review/next-action.js"
+    },
+    {
+     "match": "^SETTINGS",
+     "to": "js/tasks/quick-add.js",
+     "note": "each Settings section goes to its feature file"
+    }
+   ],
+   "note": "W5U (test hook)."
+  },
+  "js/wave5-data.js": {
+   "default": "js/sync/server-on-web.js",
+   "blocks": [
+    {
+     "match": "^1\\. TIME TRACKING",
+     "to": "js/tasks/tracking-extras.js"
+    },
+    {
+     "match": "^2\\. CALENDAR URL",
+     "to": "js/calendar/calendar-url.js"
+    },
+    {
+     "match": "^3\\. TRELLIS SYNC SERVER",
+     "to": "js/sync/server-on-web.js"
+    },
+    {
+     "match": "^4\\. E-MAIL REMINDERS",
+     "to": "js/tasks/reminder-extras.js"
+    },
+    {
+     "match": "^5\\. OMNIFOCUS",
+     "to": "js/projects/single-action-lists.js"
+    },
+    {
+     "match": "^6\\. TODOIST: KARMA",
+     "to": "js/views/karma-and-filter-colors.js"
+    },
+    {
+     "match": "^Styles",
+     "to": "js/sync/server-on-web.js",
+     "note": "rules go to the feature files above, rule by rule"
+    }
+   ],
+   "note": "W5D (test hook)."
+  },
+  "js/wave6-ui.js": {
+   "default": "js/views/quick-open.js",
+   "blocks": [
+    {
+     "match": "^1\\. MARKDOWN IN TASK NAMES",
+     "to": "js/tasks/task-names.js"
+    },
+    {
+     "match": "^2\\. REORDER CHECKLIST",
+     "to": "js/tasks/checklist.js"
+    },
+    {
+     "match": "^3\\. PROJECT PICKERS",
+     "to": "js/projects/project-pickers.js"
+    },
+    {
+     "match": "^4\\. SANDBOX SAMPLES",
+     "to": "js/core/sandbox.js"
+    },
+    {
+     "match": "^5\\. CALENDAR: HOLIDAYS",
+     "to": "js/calendar/holidays.js"
+    },
+    {
+     "match": "^6\\. SUMMARY AS A SMART LIST",
+     "to": "js/views/reports.js"
+    },
+    {
+     "match": "^7\\. SIDEBAR: DRAG",
+     "to": "js/projects/sidebar-drag.js"
+    },
+    {
+     "match": "^8\\. INSERT A HEADING",
+     "to": "js/projects/sections.js"
+    },
+    {
+     "match": "^9a\\. DUE-SOON",
+     "to": "js/tasks/dates.js"
+    },
+    {
+     "match": "^9b\\. QUICK OPEN",
+     "to": "js/views/quick-open.js"
+    },
+    {
+     "match": "^10\\. BREAK REMINDER",
+     "to": "js/tasks/tracking-extras.js"
+    },
+    {
+     "match": "^11\\. NOTES PREVIEW",
+     "to": "js/tasks/rich-notes.js"
+    },
+    {
+     "match": "^SETTINGS",
+     "to": "js/calendar/holidays.js",
+     "note": "the task-names part goes to js/tasks/task-names.js"
+    }
+   ],
+   "note": "W6U (test hook)."
+  },
+  "js/wave6-data.js": {
+   "default": "js/integrations/plugins-api.js",
+   "blocks": [
+    {
+     "match": "^1\\. NO NEXT-ACTION PROMPT",
+     "to": "js/review/next-action.js"
+    },
+    {
+     "match": "^2\\. CALENDAR FEEDS WITHOUT CORS",
+     "to": "js/calendar/subscriptions.js"
+    },
+    {
+     "match": "^3\\. MICROSOFT PLANNER",
+     "to": "js/integrations/microsoft-planner.js"
+    },
+    {
+     "match": "^4\\. OMNIFOCUS PLUG-IN API",
+     "to": "js/integrations/plugins-api.js"
+    },
+    {
+     "match": "^5\\. HTTP SYNC BANNER",
+     "to": "js/sync/server-on-web.js"
+    }
+   ],
+   "note": "W6D (test hook)."
+  },
+  "js/wave7-ui.js": {
+   "default": "js/calendar/holidays.js",
+   "blocks": [
+    {
+     "match": "^1\\. WEEK NUMBERS",
+     "to": "js/calendar/holidays.js"
+    },
+    {
+     "match": "^2\\. MARKDOWN IN TASK NAMES",
+     "to": "js/tasks/task-names.js"
+    },
+    {
+     "match": "^3\\. BREAK MESSAGE",
+     "to": "js/tasks/tracking-extras.js"
+    },
+    {
+     "match": "^4\\. CHECKLIST ITEMS",
+     "to": "js/tasks/checklist.js"
+    },
+    {
+     "match": "^5\\. QUICK TOUR",
+     "to": "js/settings/quick-tour.js"
+    },
+    {
+     "match": "^6\\. TEMPLATE GALLERY",
+     "to": "js/tasks/template-gallery.js"
+    },
+    {
+     "match": "^7\\. MOVE STARRED",
+     "to": "js/tasks/row-order.js"
+    },
+    {
+     "match": "^8\\. QUICK OPEN",
+     "to": "js/views/quick-open.js"
+    },
+    {
+     "match": "^9\\. THINGS: NESTING",
+     "to": "js/projects/sidebar-drag.js"
+    },
+    {
+     "match": "^SETTINGS",
+     "to": "js/calendar/holidays.js",
+     "note": "each Settings section goes to its feature file"
+    }
+   ],
+   "note": "W7U (test hook)."
+  },
+  "js/wave7-data.js": {
+   "default": "js/integrations/plugins-api.js",
+   "blocks": [
+    {
+     "match": "^1\\. TRELLO SIGN-IN",
+     "to": "js/io/sign-in-import.js"
+    },
+    {
+     "match": "^2\\. TRACKING PRESENCE",
+     "to": "js/tasks/tracking-presence.js"
+    },
+    {
+     "match": "^3\\. PLUG-IN COMMANDS",
+     "to": "js/integrations/plugins-api.js"
+    },
+    {
+     "match": "^4\\. PLUG-IN CATALOGUE",
+     "to": "js/integrations/plugin-catalogue.js"
+    },
+    {
+     "match": "^5\\. UNSPLASH",
+     "to": "js/settings/list-backgrounds.js"
+    },
+    {
+     "match": "^6\\. LARGE LOCAL ATTACHMENTS",
+     "to": "js/tasks/attachments.js"
+    },
+    {
+     "match": "^7\\. DUPLICATE BUTTON",
+     "to": "js/tasks/task-menu.js"
+    },
+    {
+     "match": "^8\\. LUNAR CALENDAR",
+     "to": "js/calendar/lunar.js"
+    }
+   ],
+   "note": "W7D (36 test uses; also the pure parts in Node)."
+  },
+  "js/wave9-ui.js": {
+   "default": "js/notes/editor-tables.js",
+   "blocks": [
+    {
+     "match": "^1\\. RENDER FIXES",
+     "to": "js/core/render-fixes.js"
+    },
+    {
+     "match": "^3\\. EDITOR POP-UPS",
+     "to": "js/notes/editor-tables.js"
+    },
+    {
+     "match": "^2\\. COMMAND PALETTE PAGES",
+     "to": "js/views/quick-open.js"
+    },
+    {
+     "match": "^5\\. DATABASE CALENDAR",
+     "to": "js/projects/database-calendar.js"
+    },
+    {
+     "match": "^6\\. BLOCK-EDITOR TABLES",
+     "to": "js/notes/editor-tables.js"
+    },
+    {
+     "match": "^7\\. PROJECT COVER",
+     "to": "js/projects/project-cover.js"
+    },
+    {
+     "match": "^8\\. QUICK TOUR",
+     "to": "js/settings/quick-tour.js"
+    },
+    {
+     "match": "^9\\. CHECKLIST",
+     "to": "js/tasks/checklist.js"
+    },
+    {
+     "match": "^10\\. A VISIBLE .SELECT",
+     "to": "js/tasks/multi-select.js"
+    },
+    {
+     "match": "^11\\. QUICK ADD",
+     "to": "js/tasks/quick-add.js"
+    },
+    {
+     "match": "^12\\. THINGS KEYS",
+     "to": "js/projects/sections.js"
+    },
+    {
+     "match": "^STYLES",
+     "to": "js/notes/editor-tables.js",
+     "note": "rules go to the feature files above, rule by rule"
+    }
+   ],
+   "note": "W9U (test hook)."
+  },
+  "js/wave9-pages.js": {
+   "default": "js/notes/pages-store.js",
+   "blocks": [
+    {
+     "match": "^PDF writer",
+     "to": "js/io/pdf-writer.js"
+    },
+    {
+     "match": "^Markdown → blocks",
+     "to": "js/io/pdf-writer.js"
+    },
+    {
+     "match": "^1\\. PAGES COLLECTION",
+     "to": "js/notes/pages-store.js"
+    },
+    {
+     "match": "^2\\. THE USER.S SYNC SERVER",
+     "to": "js/sync/server-api.js"
+    },
+    {
+     "match": "^3\\. API TOKENS",
+     "to": "js/sync/server-api.js"
+    },
+    {
+     "match": "^4\\. LINK PREVIEW",
+     "to": "js/notes/link-previews.js"
+    },
+    {
+     "match": "^5\\. UNSPLASH",
+     "to": "js/settings/list-backgrounds.js"
+    },
+    {
+     "match": "^6\\. EXPORT AS PDF",
+     "to": "js/io/pdf-export.js"
+    },
+    {
+     "match": "^styles",
+     "to": "js/notes/pages-store.js",
+     "note": "rules go to the feature files above, rule by rule"
+    }
+   ],
+   "note": "W9P (42 test uses): the pages collection (W9P.save / remove / flush) is load-bearing for sync and Store; js/notes/pages-store.js keeps W9P as its global. The PDF writer is pure (test/wave9-pages.test.js requires it)."
+  },
+  "js/wave9-data.js": {
+   "default": "js/integrations/plugin-objects.js",
+   "blocks": [
+    {
+     "match": "^1\\. PLUG-IN OBJECT MODEL",
+     "to": "js/integrations/plugin-objects.js"
+    },
+    {
+     "match": "^2\\. DEFAULT TIMES",
+     "to": "js/tasks/dates.js"
+    },
+    {
+     "match": "^3\\. SHOW OR HIDE ONE SUBSCRIBED",
+     "to": "js/calendar/subscriptions.js"
+    },
+    {
+     "match": "^4\\. EXPORT EVERYTHING",
+     "to": "js/io/export-zip.js"
+    },
+    {
+     "match": "^5\\. TRASH",
+     "to": "js/tasks/trash-and-archive.js"
+    },
+    {
+     "match": "^6\\. KEEP THE TIMER",
+     "to": "js/tasks/tracking-extras.js"
+    },
+    {
+     "match": "^7\\. REPEAT MODES",
+     "to": "js/tasks/repeat-modes.js"
+    },
+    {
+     "match": "^8\\. NESTED PROJECT FOLDERS",
+     "to": "js/projects/nested-areas.js"
+    },
+    {
+     "match": "^9\\. MICROSOFT PLANNER",
+     "to": "js/integrations/microsoft-planner.js"
+    },
+    {
+     "match": "^10\\. TRACKING PRESENCE",
+     "to": "js/tasks/tracking-presence.js"
+    }
+   ],
+   "note": "W9D (test hook)."
+  },
+  "js/wave9-ai.js": {
+   "default": "js/ai/copilot.js",
+   "blocks": [
+    {
+     "match": "^1\\. I18N LEFTOVERS",
+     "to": "js/i18n/leftovers.js"
+    },
+    {
+     "match": "^2\\. COPILOT",
+     "to": "js/ai/copilot.js"
+    },
+    {
+     "match": "^3\\. RAMBLE",
+     "to": "js/ai/dictation.js"
+    },
+    {
+     "match": "^4\\. MENTIONS",
+     "to": "js/notes/mentions.js"
+    }
+   ],
+   "note": "W9A (test hook; ui-flows.js and ui-detail.js reach it with typeof guards)."
+  },
+  "js/wave10-ui.js": {
+   "default": "js/settings/settings-search.js",
+   "blocks": [
+    {
+     "match": "^1\\. SETTINGS SEARCH",
+     "to": "js/settings/settings-search.js"
+    },
+    {
+     "match": "^2\\. TIME FORMAT",
+     "to": "js/settings/display-options.js"
+    },
+    {
+     "match": "^3\\. SHOW TASK AGE",
+     "to": "js/tasks/dates.js"
+    },
+    {
+     "match": "^4\\. SAVE-FAILURE BANNER",
+     "to": "js/core/save-safety.js"
+    },
+    {
+     "match": "^5\\. SELECT MODE",
+     "to": "js/tasks/multi-select.js"
+    },
+    {
+     "match": "^6\\. EXPORT SELECTED",
+     "to": "js/tasks/multi-select.js"
+    },
+    {
+     "match": "^7\\. LUNAR DATES",
+     "to": "js/calendar/lunar.js"
+    },
+    {
+     "match": "^8\\. PASTE SEVERAL LINES",
+     "to": "js/tasks/quick-add.js"
+    },
+    {
+     "match": "^STYLES",
+     "to": "js/settings/settings-search.js",
+     "note": "rules go to the feature files above, rule by rule; item 9 (project cover) goes to js/projects/project-cover.js"
+    }
+   ],
+   "note": "W10U (test hook)."
+  },
+  "js/wave10-data.js": {
+   "default": "js/sync/live-push.js",
+   "blocks": [
+    {
+     "match": "^1\\. DATE-ONLY REMINDERS",
+     "to": "js/tasks/reminder-extras.js"
+    },
+    {
+     "match": "^2\\. LARGE ATTACHMENTS",
+     "to": "js/tasks/attachments-server.js"
+    },
+    {
+     "match": "^3\\. LIVE PUSH",
+     "to": "js/sync/live-push.js"
+    }
+   ],
+   "note": "W10D (24 test uses; W10D.push is read by wave12-core.js): js/sync/live-push.js keeps W10D as its global."
+  },
+  "js/wave10-ai.js": {
+   "default": "js/ai/chat.js",
+   "blocks": [
+    {
+     "match": "^1\\. AI CHAT",
+     "to": "js/ai/chat.js"
+    },
+    {
+     "match": "^2\\. VOICE CAPTURE",
+     "to": "js/ai/voice-capture.js"
+    },
+    {
+     "match": "^3\\. TEMPLATE GALLERY",
+     "to": "js/tasks/template-gallery.js"
+    },
+    {
+     "match": "^4\\. PDF EXPORT",
+     "to": "js/io/pdf-export.js"
+    },
+    {
+     "match": "^5\\. PDF EMBEDS",
+     "to": "js/notes/link-previews.js"
+    }
+   ],
+   "note": "W10A (35 test uses; wave13-cal-more.js calls W10A.appPreview / W10A.hostOk). The gallery block loads js/w10a-gallery.js by path."
+  },
+  "js/wave10-int.js": {
+   "default": "js/integrations/issue-providers.js",
+   "blocks": [
+    {
+     "match": "^Jira Cloud",
+     "to": "js/integrations/issue-providers.js"
+    },
+    {
+     "match": "^OpenProject",
+     "to": "js/integrations/issue-providers.js"
+    },
+    {
+     "match": "^Azure DevOps",
+     "to": "js/integrations/issue-providers.js"
+    },
+    {
+     "match": "^Linear",
+     "to": "js/integrations/issue-providers.js"
+    },
+    {
+     "match": "^service worker",
+     "to": "js/platform/web-push.js"
+    },
+    {
+     "match": "^plug-in packages",
+     "to": "js/integrations/plugin-packages.js"
+    },
+    {
+     "match": "^Browser part",
+     "to": "js/integrations/issue-providers.js",
+     "note": "shared browser helpers: copy the ones each file uses"
+    },
+    {
+     "match": "^sync server REST",
+     "to": "js/sync/server-api.js"
+    },
+    {
+     "match": "^1\\. Notifications",
+     "to": "js/platform/web-push.js"
+    },
+    {
+     "match": "^2\\. Issue providers",
+     "to": "js/integrations/issue-providers.js"
+    },
+    {
+     "match": "^2b\\. Jira",
+     "to": "js/integrations/issue-providers.js"
+    },
+    {
+     "match": "^3\\. Automation",
+     "to": "js/integrations/automation.js"
+    },
+    {
+     "match": "^4\\. Plug-in install",
+     "to": "js/integrations/plugin-packages.js"
+    }
+   ],
+   "note": "W10I. Special: the generated PWA service worker runs importScripts(\"./js/wave10-int.js\") then W10I.swInstall(self) (scripts/build-web.js serviceWorker()); test/sw-cache.smoke.js reads this file; server/scripts/vendor.js vendors it (server/src/integrations.js runs the provider runners). js/platform/web-push.js must stay a DOM-free classic script defining W10I.swInstall, and the importScripts path, the vendor entry and the test move with it."
+  },
+  "js/wave11-notes.js": {
+   "default": "js/notes/templates-and-daily.js",
+   "blocks": [
+    {
+     "match": "^1\\. TEMPLATES",
+     "to": "js/notes/templates-and-daily.js"
+    },
+    {
+     "match": "^2\\. DAILY NOTES",
+     "to": "js/notes/templates-and-daily.js"
+    },
+    {
+     "match": "^3\\. LINK RESOLUTION",
+     "to": "js/notes/wikilinks.js"
+    },
+    {
+     "match": "^4\\. THE INLINE",
+     "to": "js/notes/wikilinks.js"
+    },
+    {
+     "match": "^5\\. PAGE CHROME",
+     "to": "js/notes/templates-and-daily.js"
+    },
+    {
+     "match": "^6\\. COMMANDS",
+     "to": "js/notes/templates-and-daily.js"
+    },
+    {
+     "match": "^7\\. STYLES",
+     "to": "js/notes/templates-and-daily.js",
+     "note": "rules go to the feature files above, rule by rule"
+    }
+   ],
+   "level": 1,
+   "note": "W11N (26 test uses). The pure part before section 1 (Node: test/wave11-notes.test.js) goes with the section that uses each helper."
+  },
+  "js/wave11-search.js": {
+   "default": "js/notes/search.js",
+   "blocks": [
+    {
+     "match": "^regular expressions|^dates|^tokenizer|^compile|^snippets",
+     "to": "js/notes/search-query.js"
+    },
+    {
+     "match": "^LaTeX|^BibTeX|^formatting|^citations in Markdown",
+     "to": "js/notes/citations-core.js"
+    },
+    {
+     "match": "^App integration|^documents|^tasks: keep|^the app-wide|^Ctrl\\+K|^slip-box search|^saved searches|^syntax help",
+     "to": "js/notes/search.js"
+    },
+    {
+     "match": "^Citations|^literature notes|^citations in pages|^@citekey|^bibliography",
+     "to": "js/notes/citations.js"
+    }
+   ],
+   "note": "W11Query (pure, Node-requireable) becomes js/notes/search-query.js; W11S stays the browser global."
+  },
+  "js/wave11-perf.js": {
+   "default": "js/core/render-perf.js",
+   "blocks": [
+    {
+     "match": "^1\\. RENDER PASSES",
+     "to": "js/core/render-perf.js"
+    },
+    {
+     "match": "^2\\. WINDOWED",
+     "to": "js/core/render-perf.js"
+    },
+    {
+     "match": "^4\\. UPLOAD AT ONCE",
+     "to": "js/sync/live-push.js"
+    },
+    {
+     "match": "^styles",
+     "to": "js/core/render-perf.js",
+     "note": "rules go to the feature files above, rule by rule"
+    }
+   ],
+   "note": "W11P (tests and wave12-core.js use W11P.upload / setLiveUpload). Its wrapGlobal list of 20 functions is the largest override block (step 5, last batch)."
+  },
+  "js/wave11-sec.js": {
+   "default": "js/security/sanitizer.js",
+   "blocks": [
+    {
+     "match": "^1\\. SANITISER",
+     "to": "js/security/sanitizer.js"
+    },
+    {
+     "match": "^2\\. DOM SAFETY",
+     "to": "js/security/sanitizer.js"
+    },
+    {
+     "match": "^3\\. SECRET REDACTION",
+     "to": "js/security/redaction.js"
+    },
+    {
+     "match": "^4\\. SYNC WARNINGS",
+     "to": "js/sync/sync-safety.js"
+    },
+    {
+     "match": "^5\\. CHANGE SYNC PASSPHRASE",
+     "to": "js/sync/sync-safety.js"
+    }
+   ],
+   "note": "W11X (test hook)."
+  },
+  "js/wave12-notes.js": {
+   "default": "js/notes/zettel-tools.js",
+   "blocks": [
+    {
+     "match": "^1\\. W12Csl",
+     "to": "js/notes/csl.js"
+    },
+    {
+     "match": "^App integration",
+     "to": "js/notes/zettel-tools.js",
+     "note": "shared helpers"
+    },
+    {
+     "match": "^2\\. COPY NOTE ID",
+     "to": "js/notes/zettel-tools.js"
+    },
+    {
+     "match": "^3\\. #TAG",
+     "to": "js/notes/zettel-tools.js"
+    },
+    {
+     "match": "^4\\. WARM-UP",
+     "to": "js/notes/zettel-tools.js"
+    },
+    {
+     "match": "^5\\. NOTE HEAD",
+     "to": "js/notes/zettel-tools.js"
+    },
+    {
+     "match": "^6\\. OUTLINE AND LOCAL GRAPH",
+     "to": "js/notes/zettel-tools.js"
+    },
+    {
+     "match": "^7\\. FOOTNOTES",
+     "to": "js/notes/footnotes-and-queries.js"
+    },
+    {
+     "match": "^8\\. CITATION STYLES",
+     "to": "js/notes/citations.js"
+    },
+    {
+     "match": "^STYLES",
+     "to": "js/notes/zettel-tools.js",
+     "note": "rules go to the feature files above, rule by rule"
+    }
+   ],
+   "level": 1,
+   "note": "W12N; W12Csl is pure (test/wave12-notes.test.js)."
+  },
+  "js/wave12-ui.js": {
+   "default": "js/settings/look-presets.js",
+   "blocks": [
+    {
+     "match": "^1\\. THINGS LOOK",
+     "to": "js/settings/look-presets.js"
+    },
+    {
+     "match": "^2\\. APPFLOWY: AREA PAGE",
+     "to": "js/projects/area-page.js"
+    },
+    {
+     "match": "^3\\. JIRA WORKLOGS",
+     "to": "js/integrations/issue-providers.js"
+    },
+    {
+     "match": "^5b\\. ISSUE PROVIDERS",
+     "to": "js/integrations/issue-providers.js",
+     "note": "the start-up installer; the providers themselves stay lazy in js/integrations/issue-sources-more.js"
+    },
+    {
+     "match": "^4\\. VIKUNJA LOOK",
+     "to": "js/settings/look-presets.js"
+    }
+   ],
+   "note": "W12U. Loads js/wave12-sources.js and lib/bw-sources.js lazily by path."
+  },
+  "js/wave13-cal.js": {
+   "default": "js/tasks/link-titles.js",
+   "blocks": [],
+   "note": "Start-up stub of wave13-cal-more.js (W13C.load / W13C.call). Step 3 turns the one lazy module into per-feature lazy modules (next table) and keeps W13C as their loader: W13C.call(name) looks the module up in a name → file table."
+  },
+  "js/wave13-cal-more.js": {
+   "default": "js/tasks/link-titles-fetch.js",
+   "blocks": [
+    {
+     "match": "^N1",
+     "to": "js/tasks/link-titles-fetch.js"
+    },
+    {
+     "match": "^N6",
+     "to": "js/io/outlook-tasks.js"
+    },
+    {
+     "match": "^225",
+     "to": "js/sync/dropbox-files.js"
+    },
+    {
+     "match": "^29",
+     "to": "js/ai/stt-offline.js"
+    },
+    {
+     "match": "^actions",
+     "to": "js/tasks/link-titles-fetch.js",
+     "note": "each ACT.w13c case goes with its feature"
+    }
+   ],
+   "note": "Lazy (W13C.load). Node tests require it for the pure parts (outlookTasksCSV, decodeCsv, splitSpoken, Dropbox helpers): each new file keeps its module.exports. Last batch of step 3."
+  },
+  "js/wave13-e.js": {
+   "default": "js/review/contexts-step.js",
+   "blocks": [
+    {
+     "match": "^E2",
+     "to": "js/review/contexts-step.js"
+    },
+    {
+     "match": "^E4",
+     "to": "js/sync/move-guard.js"
+    },
+    {
+     "match": "^actions",
+     "to": "js/review/contexts-step.js",
+     "note": "each action goes with its feature"
+    }
+   ],
+   "note": "Lazy (ui-base.js lzJS(\"wave13-e\"), w13e, w13eh). Both new files stay lazy: w13e(f) dispatches by name to lzJS(\"review/contexts-step\") or lzJS(\"sync/move-guard\"); W13E stays the merged object."
+  },
+  "js/fixes-data.js": {
+   "default": "js/tasks/attachments.js",
+   "blocks": [
+    {
+     "match": "^1\\. Flush pending",
+     "to": "js/core/save-safety.js"
+    },
+    {
+     "match": "^2\\. Row play",
+     "to": "js/tasks/tracking-extras.js"
+    },
+    {
+     "match": "^3\\. Past planned",
+     "to": "js/tasks/dates.js"
+    },
+    {
+     "match": "^4\\. Audio recording",
+     "to": "js/tasks/attachments.js"
+    },
+    {
+     "match": "^5\\. Drop files",
+     "to": "js/tasks/attachments.js"
+    },
+    {
+     "match": "^6\\. Confirm before deleting",
+     "to": "js/tasks/task-menu.js"
+    },
+    {
+     "match": "^7a\\. OmniFocus dropped tags",
+     "to": "js/projects/tags.js"
+    },
+    {
+     "match": "^7b\\. Due soon",
+     "to": "js/tasks/dates.js"
+    },
+    {
+     "match": "^7c\\. Project: complete",
+     "to": "js/projects/project-completion.js"
+    }
+   ],
+   "note": "FDX (test hook)."
+  },
+  "js/fixes-ui.js": {
+   "default": "js/tasks/task-menu.js",
+   "blocks": [
+    {
+     "match": "^1\\. Drawer Project picker",
+     "to": "js/projects/project-pickers.js"
+    },
+    {
+     "match": "^2\\. Sidebar drops",
+     "to": "js/tasks/drag-to-lists.js"
+    },
+    {
+     "match": "^3\\. Reflection card",
+     "to": "js/review/reflection-card.js"
+    },
+    {
+     "match": "^4\\. Settings → Appearance: Sidebar lists",
+     "to": "js/settings/display-options.js"
+    },
+    {
+     "match": "^5\\. URL scheme",
+     "to": "js/core/url-scheme.js"
+    },
+    {
+     "match": "^6\\. Upcoming: drop",
+     "to": "js/tasks/drag-to-lists.js"
+    },
+    {
+     "match": "^7\\. Task menu",
+     "to": "js/tasks/task-menu.js"
+    },
+    {
+     "match": "^8\\. Heading actions",
+     "to": "js/projects/sections.js"
+    },
+    {
+     "match": "^9\\. Quick Move",
+     "to": "js/tasks/task-menu.js"
+    },
+    {
+     "match": "^styles",
+     "to": "js/tasks/task-menu.js",
+     "note": "rules go to the feature files above, rule by rule"
+    }
+   ],
+   "note": "FUX (test hook)."
+  },
+  "js/parity.js": {
+   "default": "js/sync/sync-settings.js",
+   "blocks": [
+    {
+     "match": "^connector helper",
+     "to": "js/integrations/connector-helper.js",
+     "note": "used by sections 5 to 7"
+    },
+    {
+     "match": "^1\\. SYNC",
+     "to": "js/sync/sync-settings.js"
+    },
+    {
+     "match": "^sync encryption",
+     "to": "js/sync/encryption.js"
+    },
+    {
+     "match": "^2\\. MARKDOWN NOTES",
+     "to": "js/tasks/markdown-notes.js"
+    },
+    {
+     "match": "^3\\. LIST DENSITY",
+     "to": "js/settings/display-options.js"
+    },
+    {
+     "match": "^4\\. SPEECH CAPTURE",
+     "to": "js/ai/dictation.js"
+    },
+    {
+     "match": "^5\\. AI COPILOT",
+     "to": "js/ai/copilot.js"
+    },
+    {
+     "match": "^6\\. EMAIL CAPTURE",
+     "to": "js/integrations/email-capture.js"
+    },
+    {
+     "match": "^7\\. GOOGLE CALENDAR",
+     "to": "js/calendar/google-overlay.js"
+    },
+    {
+     "match": "^8\\. SETTINGS SECTIONS",
+     "to": "js/sync/sync-settings.js",
+     "note": "each Settings section goes to its feature file"
+    }
+   ],
+   "note": "A top-level script (no IIFE): its top-level names (notesMarkdownHTML, the encryption helpers, …) are globals other files call. The new files stay top-level scripts so every name stays global."
+  },
+  "js/mindwtr-gaps.js": {
+   "default": "js/projects/project-menu.js",
+   "blocks": [
+    {
+     "match": "^1\\. Debug log",
+     "to": "js/core/debug-log.js"
+    },
+    {
+     "match": "^2\\. Recovery snapshots",
+     "to": "js/io/recovery-snapshots.js"
+    },
+    {
+     "match": "^3\\. Archive retention",
+     "to": "js/tasks/trash-and-archive.js"
+    },
+    {
+     "match": "^4\\. Drag tasks onto sidebar",
+     "to": "js/tasks/drag-to-lists.js"
+    },
+    {
+     "match": "^5\\. Project right-click",
+     "to": "js/projects/project-menu.js"
+    },
+    {
+     "match": "^6\\. Calendar",
+     "to": "js/calendar/calendar-url.js"
+    },
+    {
+     "match": "^7\\. Timeline",
+     "to": "js/views/timeline.js"
+    },
+    {
+     "match": "^8\\. Row play button",
+     "to": "js/tasks/tracking-extras.js"
+    },
+    {
+     "match": "^9a\\. Search Filters",
+     "to": "js/views/search-filters.js"
+    },
+    {
+     "match": "^9b\\. Contexts browser",
+     "to": "js/views/contexts-browser.js"
+    },
+    {
+     "match": "^10\\. Smaller rows",
+     "to": "js/settings/display-options.js",
+     "note": "section 10's banner is followed by unrelated helpers up to the styles: split them by what they touch"
+    },
+    {
+     "match": "^styles",
+     "to": "js/projects/project-menu.js",
+     "note": "rules go to the feature files above, rule by rule"
+    }
+   ],
+   "note": "Window-assigned API (32 window.X =): recoverySnapshot, dlog, dropOnStatus, … are globals other files call."
+  },
+  "js/plane-r2.js": {
+   "default": "js/plane/required-and-updates.js",
+   "blocks": [
+    {
+     "match": "^required properties",
+     "to": "js/plane/required-and-updates.js"
+    },
+    {
+     "match": "^pull requests",
+     "to": "js/plane/importers.js"
+    },
+    {
+     "match": "^notification preferences",
+     "to": "js/plane/required-and-updates.js"
+    },
+    {
+     "match": "^status updates",
+     "to": "js/plane/required-and-updates.js"
+    },
+    {
+     "match": "^Home",
+     "to": "js/plane/home-analytics.js"
+    },
+    {
+     "match": "^project pages",
+     "to": "js/plane/cycle-module-pages.js"
+    }
+   ]
+  },
+  "js/docs-r2.js": {
+   "default": "js/notes/docs-views.js",
+   "blocks": [
+    {
+     "match": "^peek view",
+     "to": "js/notes/docs-views.js"
+    },
+    {
+     "match": "^editable synced doc",
+     "to": "js/notes/docs-embeds.js"
+    },
+    {
+     "match": "^linked-doc view",
+     "to": "js/notes/docs-views.js"
+    },
+    {
+     "match": "^info and journal",
+     "to": "js/notes/docs-views.js"
+    },
+    {
+     "match": "^code blocks",
+     "to": "js/notes/docs-editor.js"
+    },
+    {
+     "match": "^export as PNG",
+     "to": "js/notes/docs-io.js"
+    }
+   ]
+  },
+  "js/edgeless-r2.js": {
+   "default": "js/whiteboard/edgeless-embeds.js",
+   "blocks": [
+    {
+     "match": "^frame pictures",
+     "to": "js/whiteboard/edgeless-export.js"
+    },
+    {
+     "match": "^notes: split",
+     "to": "js/whiteboard/edgeless-notes.js"
+    },
+    {
+     "match": "^web embeds",
+     "to": "js/whiteboard/edgeless-embeds.js"
+    },
+    {
+     "match": "^AI on the canvas",
+     "to": "js/whiteboard/edgeless-embeds.js"
+    },
+    {
+     "match": "^quick connect",
+     "to": "js/whiteboard/edgeless-elements.js"
+    }
+   ]
+  },
+  "js/io-extra.js": {
+   "default": "js/io/importers-more.js",
+   "blocks": [
+    {
+     "match": "^plan builder|^VIKUNJA|^TRELLO|^WEKAN|^PLANKA|^MICROSOFT TO DO|^iCalendar VTODO|^Apple Reminders|^TASKPAPER|^OBSIDIAN VAULT|^detection",
+     "to": "js/io/importers-more.js"
+    },
+    {
+     "match": "^exports$",
+     "to": "js/io/export-formats.js"
+    },
+    {
+     "match": "^automatic backups \\(schedule",
+     "to": "js/io/backups.js"
+    },
+    {
+     "match": "^Browser UI",
+     "to": "js/io/import-ui.js",
+     "note": "IOXUI hook object"
+    },
+    {
+     "match": "^saving files",
+     "to": "js/io/import-ui.js"
+    },
+    {
+     "match": "^importers:",
+     "to": "js/io/import-ui.js"
+    },
+    {
+     "match": "^exports",
+     "to": "js/io/export-formats.js"
+    },
+    {
+     "match": "^automatic backups \\(IndexedDB",
+     "to": "js/io/backups.js"
+    },
+    {
+     "match": "^Settings sections",
+     "to": "js/io/import-ui.js",
+     "note": "each Settings section goes to its feature file"
+    }
+   ],
+   "note": "IOX (pure, Node-requireable: tests and wave13-cal-more.js require it by path) and IOXUI (52 test uses)."
+  },
+  "js/views-extra.js": {
+   "default": "js/views/boards.js",
+   "blocks": [
+    {
+     "match": "^0\\. Shared",
+     "to": "js/views/cards.js"
+    },
+    {
+     "match": "^free time",
+     "to": "js/views/cards.js"
+    },
+    {
+     "match": "^1\\. Filters popover",
+     "to": "js/views/filters.js"
+    },
+    {
+     "match": "^2\\. Today and Upcoming",
+     "to": "js/views/today-board.js"
+    },
+    {
+     "match": "^3\\. Planner",
+     "to": "js/views/planner.js"
+    },
+    {
+     "match": "^keyboard on cards",
+     "to": "js/views/cards.js"
+    },
+    {
+     "match": "^4\\. Calendar subscriptions",
+     "to": "js/calendar/subscriptions.js"
+    },
+    {
+     "match": "^5\\. Boards",
+     "to": "js/views/boards.js"
+    },
+    {
+     "match": "^6\\. Metrics",
+     "to": "js/views/reports.js"
+    },
+    {
+     "match": "^Summary report",
+     "to": "js/views/reports.js"
+    },
+    {
+     "match": "^7\\. Focus page",
+     "to": "js/views/focus-page.js"
+    },
+    {
+     "match": "^8\\. Project pages",
+     "to": "js/projects/project-views.js"
+    },
+    {
+     "match": "^9\\. Drag to reorder",
+     "to": "js/tasks/row-order.js"
+    },
+    {
+     "match": "^10\\. Kanban",
+     "to": "js/views/boards.js"
+    },
+    {
+     "match": "^11\\. Attachment previews",
+     "to": "js/tasks/attachments.js"
+    },
+    {
+     "match": "^12\\. Point-and-click filter",
+     "to": "js/views/filters.js"
+    },
+    {
+     "match": "^13\\. Logbook",
+     "to": "js/views/reports.js"
+    },
+    {
+     "match": "^Styles",
+     "to": "js/views/boards.js",
+     "note": "rules go to the feature files above, rule by rule"
+    }
+   ],
+   "note": "VX (test hook). Loads lib/ics-expand.js lazily by path (section 4)."
+  },
+  "js/ui-extra.js": {
+   "default": "js/settings/list-themes.js",
+   "blocks": [
+    {
+     "match": "^1\\. LIST THEMES",
+     "to": "js/settings/list-themes.js"
+    },
+    {
+     "match": "^2\\. RICH-TEXT NOTES",
+     "to": "js/tasks/rich-notes.js"
+    },
+    {
+     "match": "^3\\. TASK EDITOR LAYOUT",
+     "to": "js/tasks/editor-layout.js"
+    },
+    {
+     "match": "^4\\. QUICK ADD",
+     "to": "js/tasks/quick-add-tokens.js"
+    },
+    {
+     "match": "^5\\. KEYBOARD",
+     "to": "js/settings/key-rebinding.js"
+    },
+    {
+     "match": "^6\\. HOOKS AND STYLES",
+     "to": "js/settings/list-themes.js",
+     "note": "rules go to the feature files above, rule by rule"
+    }
+   ],
+   "note": "UX (hook object: UX.drawerHooks, UX.rec, …)."
+  },
+  "js/org-extra.js": {
+   "default": "js/projects/workspaces.js",
+   "blocks": [
+    {
+     "match": "^holidays",
+     "to": "js/calendar/holidays.js"
+    },
+    {
+     "match": "^activity log",
+     "to": "js/projects/activity-log.js"
+    },
+    {
+     "match": "^tags",
+     "to": "js/projects/tags.js"
+    },
+    {
+     "match": "^plugin API",
+     "to": "js/integrations/plugins.js"
+    },
+    {
+     "match": "^Browser part",
+     "to": "js/projects/workspaces.js",
+     "note": "the browser IIFE's shared locals: copy the ones each file uses"
+    },
+    {
+     "match": "^1\\. Workspaces",
+     "to": "js/projects/workspaces.js"
+    },
+    {
+     "match": "^2\\. Settings sync groups",
+     "to": "js/sync/sync-settings.js"
+    },
+    {
+     "match": "^3\\. Tags",
+     "to": "js/projects/tags.js"
+    },
+    {
+     "match": "^4\\. Forecast tag",
+     "to": "js/projects/tags.js"
+    },
+    {
+     "match": "^5\\. Saved perspectives",
+     "to": "js/projects/perspectives.js"
+    },
+    {
+     "match": "^6\\. Sections",
+     "to": "js/projects/sections.js"
+    },
+    {
+     "match": "^7\\. Drawer",
+     "to": "js/projects/workspaces.js",
+     "note": "the skip-holidays switch goes to js/calendar/holidays.js"
+    },
+    {
+     "match": "^8\\. Holiday-aware",
+     "to": "js/calendar/holidays.js"
+    },
+    {
+     "match": "^9\\. Projects: comments",
+     "to": "js/projects/bookmarks.js"
+    },
+    {
+     "match": "^10\\. Activity log",
+     "to": "js/projects/activity-log.js"
+    },
+    {
+     "match": "^11\\. Plugins",
+     "to": "js/integrations/plugins.js"
+    },
+    {
+     "match": "^12\\. Drag to reorder",
+     "to": "js/projects/tags.js"
+    },
+    {
+     "match": "^styles",
+     "to": "js/projects/workspaces.js",
+     "note": "rules go to the feature files above, rule by rule"
+    }
+   ],
+   "note": "OrgX (pure, Node: test/org-extra.test.js) and the workspace view filter (Store.setView): the riskiest grab-bag (REFACTOR-PLAN step 1.5). Split it last within its batch."
+  },
+  "js/integrations-extra.js": {
+   "default": "js/integrations/task-sources.js",
+   "blocks": [
+    {
+     "match": "^HTTP|^OAuth 2",
+     "to": "js/integrations/http-oauth.js",
+     "note": "shared by every service file below"
+    },
+    {
+     "match": "^Dropbox \\(API v2\\)|^OneDrive",
+     "to": "js/sync/file-providers.js"
+    },
+    {
+     "match": "^Task sources",
+     "to": "js/integrations/task-sources.js"
+    },
+    {
+     "match": "^Two-way calendar sync",
+     "to": "js/calendar/two-way-sync.js"
+    },
+    {
+     "match": "^calendar adapters",
+     "to": "js/calendar/two-way-sync.js"
+    },
+    {
+     "match": "^External calendar",
+     "to": "js/calendar/external-calendars.js"
+    },
+    {
+     "match": "^Browser UI",
+     "to": "js/integrations/task-sources.js",
+     "note": "GXUI hook object"
+    },
+    {
+     "match": "^Microsoft and Dropbox accounts",
+     "to": "js/integrations/accounts.js"
+    },
+    {
+     "match": "^Dropbox / OneDrive sync providers",
+     "to": "js/sync/file-providers.js"
+    },
+    {
+     "match": "^Project ↔ calendar",
+     "to": "js/calendar/external-calendars.js"
+    },
+    {
+     "match": "^Event → task",
+     "to": "js/calendar/external-calendars.js"
+    },
+    {
+     "match": "^Auto-sync",
+     "to": "js/sync/auto-sync.js"
+    },
+    {
+     "match": "^Settings sections",
+     "to": "js/integrations/task-sources.js",
+     "note": "each Settings section goes to its feature file"
+    }
+   ],
+   "note": "GX (pure, Node; vendored to the server as vendor/integrations-extra.js, required by server/src/integrations.js) and GXUI (60 test uses). GX.SOURCES is the issue-source registry that wave12-sources.js and lib/bw-sources.js install into."
+  }
+ }
+}

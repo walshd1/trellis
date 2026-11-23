@@ -50,6 +50,8 @@ jobs:
       - run: npm ci
       - name: Type check (files opted in with // @ts-check, app/tsconfig.check.json)
         run: npm run typecheck
+      - name: Code map is current (docs/CODEMAP.md, scripts/codemap-areas.json)
+        run: node scripts/codemap.js --check
       - name: Unit tests (app/test/*.test.js, including the architecture ratchet arch.test.js)
         run: node scripts/run-tests.js --unit
 
