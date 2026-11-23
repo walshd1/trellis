@@ -93,7 +93,7 @@ const W13CM = (() => {
     else if (b[0] === 0xff && b[1] === 0xfe) { enc = "utf-16le"; off = 2; } else if (b[0] === 0xfe && b[1] === 0xff) { enc = "utf-16be"; off = 2; }
     else { let ev = 0, od = 0; const n = Math.min(b.length, 2000); for (let i = 0; i < n; i++) if (!b[i]) { if (i % 2) od++; else ev++; } if (od > n / 10 && od > ev * 4) enc = "utf-16le"; else if (ev > n / 10 && ev > od * 4) enc = "utf-16be"; } // no BOM: ASCII punctuation shows the byte order
     const text = new TextDecoder(enc).decode(b.subarray(off));
-    return { text, legacy: text.includes("�") };
+    return { text, legacy: text.includes("\uFFFD") };
   }
   function outlookTasksCSV(text, o = {}) {
     const K = IOXr().kit; const IMP = K.IMP; const err = msg => ({ error: msg });
