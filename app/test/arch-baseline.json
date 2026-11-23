@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1670,
+    "typeofGuards": 1668,
     "windowAssign": 180
   },
   "files": {
@@ -114,8 +114,14 @@
       "overrides": 1,
       "wrapGlobal": 1
     },
-    "wave7-data.js": {
-      "overrides": 9
+    "tasks/tracking-presence.js": {
+      "overrides": 1
+    },
+    "integrations/plugin-commands.js": {
+      "overrides": 6
+    },
+    "tasks/attachments-large.js": {
+      "overrides": 2
     },
     "notes/editor.js": {
       "overrides": 3

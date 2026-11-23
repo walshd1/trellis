@@ -398,3 +398,25 @@ scripts/codemap-areas.json notes the source of each new file.
  * the Todoist style (Todoist 2); js/integrations-extra.js OneDrive downloadUrl reads and Planner create;
  * desktop/src-tauri fetch_ics; server /v1/fetch-ics and Planner plan/bucket in server/src/integrations.js. */
 ```
+
+## `app/js/wave7-data.js`
+
+```text
+/* Wave-7 data / sync / integration fixes (prefix w7d). Tests: test/wave7-data.smoke.js (W7D-xx ids cited in
+ * docs/benchmarks/FULL-*.md). Targeted fixes live in the earlier modules and point here:
+ *   - js/integrations-extra.js  Planner: new tasks are assigned to the signed-in user; the default plan's own tasks are read (MS To Do 48)
+ *   - js/wave5-big.js           Trello sign-in: pending marker in localStorage, token handed back to the original tab (VK-S05)
+ *   - js/core/engine.js              Duplicate: file attachments stay behind, checklist items get new ids (Mindwtr A21)
+ *   - js/plane/plane.js            command palette "Commands" group (plug-in commands)
+ *   - js/ui-extra.js            "url:" backgrounds (Unsplash photos, hotlinked as Unsplash requires)
+ *   - js/wave6-ui.js, ui-todo-tt.js, wave5-ui.js  lunar dates from js/calendar/lunar.js (embedded table) instead of ICU
+ * Sections below:
+ *   1. Trello token hand-off between tabs (installed web app opens Trello in a new tab)
+ *   2. Tracking presence across devices (SP-X05): settings.trackPresence (synced)
+ *   3. Plug-in commands: command palette, task context menu, rebindable keys, commands of shared plug-ins (OmniFocus 60)
+ *   4. Plug-in catalogue (SP-D15): bundled, reviewed example plug-ins
+ *   5. Unsplash backgrounds (VK-P06)
+ *   6. Large local attachments in IndexedDB (TickTick 37)
+ *   7. Duplicate button on done rows (Mindwtr A21)
+ *   8. Lunar festivals and solar terms in the calendar (TickTick 116 / 57) */
+```

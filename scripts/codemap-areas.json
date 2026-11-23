@@ -949,9 +949,40 @@
    "to": "js/projects/sidebar-drag.js",
    "note": "From js/wave6-ui.js (step 3). Loads last of wave6-ui.js's files: it ends with wave6-ui.js's tail (quick-add placeholder fit, the nest hint, the renderSide wrapper), whose AFTER entries keep their order."
   },
-  "js/wave7-data.js": {
-   "area": "sync",
-   "split": true
+  "js/io/trello-handoff.js": {
+   "area": "io",
+   "to": "js/io/trello-handoff.js",
+   "note": "From js/wave7-data.js (step 3), at its slot in section order. Creates window.W7D (the merged test hook). Stays at wave7-data.js's slot (the plan's io/sign-in-import.js loads at #55)."
+  },
+  "js/tasks/tracking-presence.js": {
+   "area": "tasks",
+   "to": "js/tasks/tracking-presence.js",
+   "note": "From js/wave7-data.js (step 3), at its slot in section order. Wraps spStart; its AFTER entry keeps its order."
+  },
+  "js/integrations/plugin-commands.js": {
+   "area": "integrations",
+   "to": "js/integrations/plugin-commands.js",
+   "note": "From js/wave7-data.js (step 3), at its slot in section order. Sections 3 and 4 of wave7-data.js (the plan's integrations/plugins-api.js and plugin-catalogue.js). Their SETTINGS_SECTIONS entries keep their order. Do not add sections from other slots."
+  },
+  "js/settings/list-backgrounds.js": {
+   "area": "settings",
+   "to": "js/settings/list-backgrounds.js",
+   "note": "From js/wave7-data.js (step 3), at its slot in section order. Its AFTER entry keeps its order."
+  },
+  "js/tasks/attachments-large.js": {
+   "area": "tasks",
+   "to": "js/tasks/attachments-large.js",
+   "note": "From js/wave7-data.js (step 3), at its slot in section order. Stays at wave7-data.js's slot (the plan's tasks/attachments.js loads at #47): its DRAWER_SECTIONS, SETTINGS_SECTIONS and SWEEP_HOOKS entries and the attSrc / localAttach wrappers keep their order."
+  },
+  "js/tasks/duplicate-done.js": {
+   "area": "tasks",
+   "to": "js/tasks/duplicate-done.js",
+   "note": "From js/wave7-data.js (step 3), at its slot in section order. Stays at wave7-data.js's slot (the plan's tasks/task-menu.js loads at #48): AFTER order."
+  },
+  "js/calendar/lunar-festivals.js": {
+   "area": "calendar",
+   "to": "js/calendar/lunar-festivals.js",
+   "note": "From js/wave7-data.js (step 3), at its slot in section order. Stays at wave7-data.js's slot (js/calendar/lunar.js loads at #92, before it)."
   },
   "js/calendar/lunar.js": {
    "area": "calendar",
@@ -1295,44 +1326,6 @@
     }
    ],
    "note": "W5D (test hook)."
-  },
-  "js/wave7-data.js": {
-   "default": "js/integrations/plugins-api.js",
-   "blocks": [
-    {
-     "match": "^1\\. TRELLO SIGN-IN",
-     "to": "js/io/sign-in-import.js"
-    },
-    {
-     "match": "^2\\. TRACKING PRESENCE",
-     "to": "js/tasks/tracking-presence.js"
-    },
-    {
-     "match": "^3\\. PLUG-IN COMMANDS",
-     "to": "js/integrations/plugins-api.js"
-    },
-    {
-     "match": "^4\\. PLUG-IN CATALOGUE",
-     "to": "js/integrations/plugin-catalogue.js"
-    },
-    {
-     "match": "^5\\. UNSPLASH",
-     "to": "js/settings/list-backgrounds.js"
-    },
-    {
-     "match": "^6\\. LARGE LOCAL ATTACHMENTS",
-     "to": "js/tasks/attachments.js"
-    },
-    {
-     "match": "^7\\. DUPLICATE BUTTON",
-     "to": "js/tasks/task-menu.js"
-    },
-    {
-     "match": "^8\\. LUNAR CALENDAR",
-     "to": "js/calendar/lunar.js"
-    }
-   ],
-   "note": "W7D (36 test uses; also the pure parts in Node)."
   },
   "js/wave9-data.js": {
    "default": "js/integrations/plugin-objects.js",
