@@ -365,3 +365,12 @@ scripts/codemap-areas.json notes the source of each new file.
  *      (FULL-APPFLOWY 21) in the desktop and mobile apps fetch the page through the platform HTTP layer (js/platform/platform.js)
  *      when there is no sync server; private and loopback addresses are refused. */
 ```
+
+## `app/js/wave9-pages.js`
+
+```text
+/* Trellis wave 9, builder B (prefix w9p): document pages as a record collection (S.pages; W9P.save / remove / flush,
+ * per-block merge stamps, migration of the wave-8 settings.pages map), sync-server API tokens, link preview cards, Unsplash
+ * through the server, and direct PDF export. Clean room from AppFlowy and Vikunja public docs. Details: CONTRACT.md
+ * "Wave 9 pages collection". Tests: test/wave9-pages.smoke.js (W9P-xx), test/wave9-pages.test.js, server/test/wave9-pages.test.js. */
+```

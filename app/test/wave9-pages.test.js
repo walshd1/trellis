@@ -6,7 +6,7 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); console.log("  ok - " + 
 const LS = {}; global.localStorage = { getItem: k => (k in LS ? LS[k] : null), setItem: (k, v) => { LS[k] = String(v); }, removeItem: k => { delete LS[k]; } };
 const TSY = require("../js/sync/sync.js");
 const TS = require("../js/core/storage.js");
-const W9 = require("../js/wave9-pages.js");
+const W9 = require("../js/io/pdf-writer.js");
 
 (async () => {
   /* W9P-U01: merge units */

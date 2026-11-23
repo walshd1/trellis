@@ -995,9 +995,30 @@
    "area": "sync",
    "split": true
   },
-  "js/wave9-pages.js": {
+  "js/io/pdf-writer.js": {
+   "area": "io",
+   "to": "js/io/pdf-writer.js",
+   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Wave9Pages = {PDF}, module.exports for test/wave9-pages.test.js."
+  },
+  "js/notes/pages-store.js": {
    "area": "notes",
-   "split": true
+   "to": "js/notes/pages-store.js",
+   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Creates window.W9P (the pages collection: save / remove / flush, load-bearing for sync and Store), registers its SWEEP_HOOKS entry and Store hooks. W9P._h holds the IIFE helpers the next three files use."
+  },
+  "js/sync/server-api.js": {
+   "area": "sync",
+   "to": "js/sync/server-api.js",
+   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Sections 2, 3 and 5 (Unsplash, moved before the link previews: it registers nothing). The plan's settings/list-backgrounds.js would load earlier. Do not add later sections (SETTINGS order)."
+  },
+  "js/notes/link-previews.js": {
+   "area": "notes",
+   "to": "js/notes/link-previews.js",
+   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Reads the server state through W9P._h.known()."
+  },
+  "js/io/pdf-export.js": {
+   "area": "io",
+   "to": "js/io/pdf-export.js",
+   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Sets ACT w9p-pdf and wraps ACT afp-more; js/io/pdf-unicode.js (wave10-ai.js's slot) replaces w9p-pdf later."
   },
   "js/core/render-fixes.js": {
    "area": "core",
@@ -1317,49 +1338,6 @@
     }
    ],
    "note": "W7D (36 test uses; also the pure parts in Node)."
-  },
-  "js/wave9-pages.js": {
-   "default": "js/notes/pages-store.js",
-   "blocks": [
-    {
-     "match": "^PDF writer",
-     "to": "js/io/pdf-writer.js"
-    },
-    {
-     "match": "^Markdown → blocks",
-     "to": "js/io/pdf-writer.js"
-    },
-    {
-     "match": "^1\\. PAGES COLLECTION",
-     "to": "js/notes/pages-store.js"
-    },
-    {
-     "match": "^2\\. THE USER.S SYNC SERVER",
-     "to": "js/sync/server-api.js"
-    },
-    {
-     "match": "^3\\. API TOKENS",
-     "to": "js/sync/server-api.js"
-    },
-    {
-     "match": "^4\\. LINK PREVIEW",
-     "to": "js/notes/link-previews.js"
-    },
-    {
-     "match": "^5\\. UNSPLASH",
-     "to": "js/settings/list-backgrounds.js"
-    },
-    {
-     "match": "^6\\. EXPORT AS PDF",
-     "to": "js/io/pdf-export.js"
-    },
-    {
-     "match": "^styles",
-     "to": "js/notes/pages-store.js",
-     "note": "rules go to the feature files above, rule by rule"
-    }
-   ],
-   "note": "W9P (42 test uses): the pages collection (W9P.save / remove / flush) is load-bearing for sync and Store; js/notes/pages-store.js keeps W9P as its global. The PDF writer is pure (test/wave9-pages.test.js requires it)."
   },
   "js/wave9-data.js": {
    "default": "js/integrations/plugin-objects.js",
