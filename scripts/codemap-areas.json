@@ -192,9 +192,20 @@
    "area": "notes",
    "to": "js/notes/docs-publish.js"
   },
-  "js/docs-r2.js": {
+  "js/notes/docs-views.js": {
    "area": "notes",
-   "split": true
+   "to": "js/notes/docs-views.js",
+   "note": "From js/docs-r2.js (step 3). DocsViews; DocsR2 is its alias. The editable synced doc stays here (the plan sent it to docs-embeds.js): it shares the after-render decoration with the code blocks."
+  },
+  "js/notes/docs-code-blocks.js": {
+   "area": "notes",
+   "to": "js/notes/docs-code-blocks.js",
+   "note": "From js/docs-r2.js (step 3). At docs-r2.js's slot, not appended to docs-editor.js: its AFTER entry and input listener keep their order after docs-ai.js and docs-org.js."
+  },
+  "js/notes/docs-png-export.js": {
+   "area": "notes",
+   "to": "js/notes/docs-png-export.js",
+   "note": "From js/docs-r2.js (step 3). At docs-r2.js's slot, not appended to docs-io.js: its More-menu item (AFP.moreItems) stays after docs-org.js's. Defines DXR (alias of DocsR2)."
   },
   "js/whiteboard/edgeless-arrange.js": {
    "area": "whiteboard",
@@ -1919,35 +1930,6 @@
     {
      "match": "^project pages",
      "to": "js/plane/cycle-module-pages.js"
-    }
-   ]
-  },
-  "js/docs-r2.js": {
-   "default": "js/notes/docs-views.js",
-   "blocks": [
-    {
-     "match": "^peek view",
-     "to": "js/notes/docs-views.js"
-    },
-    {
-     "match": "^editable synced doc",
-     "to": "js/notes/docs-embeds.js"
-    },
-    {
-     "match": "^linked-doc view",
-     "to": "js/notes/docs-views.js"
-    },
-    {
-     "match": "^info and journal",
-     "to": "js/notes/docs-views.js"
-    },
-    {
-     "match": "^code blocks",
-     "to": "js/notes/docs-editor.js"
-    },
-    {
-     "match": "^export as PNG",
-     "to": "js/notes/docs-io.js"
     }
    ]
   },

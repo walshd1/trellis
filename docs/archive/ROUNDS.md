@@ -21,3 +21,21 @@ scripts/codemap-areas.json notes the source of each new file.
  *   - Quick connect: four arrows around one selected shape, sticky or note: a click adds a copy of it on that side joined
  *     by a connector; dragging an arrow draws a connector to the element released on. */
 ```
+
+## `app/js/docs-r2.js`
+
+```text
+/* Docs, round-2 additions (prefix dxr; FULL-AFFINE 40, 22, 170, 102, 96, 9, 167, 164, 135). Clean-room from the auditor's
+ * specs (AFFiNE behaviour only). CONTRACT.md "Docs and sharing wave".
+ *   - Peek view: Ctrl/Cmd-click a linked doc (mention chip or wiki link) opens it in a centred overlay editor (Open, Open in
+ *     a new tab, Close); edits write to that page.
+ *   - Synced doc, editable: a whole-page embed (![[Page]]) gets "Edit": the source page's editor mounts inside the block
+ *     and writes to the source; "Done" goes back to the live read-only view.
+ *   - Linked-doc view switch: hovering a page mention in a page shows Inline / Card / Embed, which rewrite its token
+ *     ([[page:id|T]] inside text, alone on its line, or ![[page:id|T]]).
+ *   - Info under the title (collapsed): created, updated, created by, words, backlinks and outgoing links.
+ *   - The journal page lists the docs created and updated that day, with a link to the date page.
+ *   - Code blocks: line-number and wrap toggles in the code bar; Settings → Editor: default code language, line numbers,
+ *     wrap and the width of new pages.
+ *   - More → Export as PNG: the page (title and blocks, pictures included) drawn on a canvas at 2× as one long PNG. */
+```
