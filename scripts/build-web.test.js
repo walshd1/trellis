@@ -176,7 +176,10 @@ t("committed icon sets exist", () => {
       const bytes = shell.reduce((s, f) => s + fs.statSync(path.join(pwa, f)).size, 0);
       assert.ok(B.PRECACHE_BUDGET <= 7 * 1024 * 1024, "the budget is not raised quietly");
       assert.ok(bytes <= B.PRECACHE_BUDGET, `precache ${(bytes / 1048576).toFixed(2)} MB over the ${(B.PRECACHE_BUDGET / 1048576).toFixed(0)} MB budget`);
-      assert.ok(shell.length < 170, `precache holds ${shell.length} files`);
+      // a count guard against precaching whole folders by mistake; restructure step 3 splits the grab-bag scripts into
+      // named feature files (docs/RESTRUCTURE-PLAN.md, about 100 more start-up files in all), so it allows for them; the
+      // byte budget above is what bounds the download
+      assert.ok(shell.length < 300, `precache holds ${shell.length} files`);
       console.log(`  note: PWA precache ${shell.length + 1} entries, ${(bytes / 1048576).toFixed(2)} MB (budget ${(B.PRECACHE_BUDGET / 1048576).toFixed(0)} MB)`);
     });
     t("everything else is cached on first use, by content hash", () => {
