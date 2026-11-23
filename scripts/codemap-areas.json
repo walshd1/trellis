@@ -311,9 +311,40 @@
    "to": "js/projects/project-completion.js",
    "note": "From js/fixes-data.js (step 3), at its slot in section order. Ends with fixes-data.js's closing scheduleRender call."
   },
-  "js/fixes-ui.js": {
+  "js/projects/project-pickers.js": {
    "area": "projects",
-   "split": true
+   "to": "js/projects/project-pickers.js",
+   "note": "From js/fixes-ui.js (step 3), at its slot. Defines FixesUI (the merged test hook; each fixes-ui.js file adds its members). Wraps renderDrawer at fixes-ui.js's place."
+  },
+  "js/tasks/drag-to-lists.js": {
+   "area": "tasks",
+   "to": "js/tasks/drag-to-lists.js",
+   "note": "From js/fixes-ui.js (step 3), at its slot. Fixes-ui.js sections 2 and 6: section 6 (a capture-phase drop listener) moves up past sections 3 to 5, which add no drop listener or other registration of its kinds."
+  },
+  "js/review/reflection-card.js": {
+   "area": "review",
+   "to": "js/review/reflection-card.js",
+   "note": "From js/fixes-ui.js (step 3), at its slot."
+  },
+  "js/settings/smart-nav-setting.js": {
+   "area": "settings",
+   "to": "js/settings/smart-nav-setting.js",
+   "note": "From js/fixes-ui.js (step 3), at its slot. Stays at fixes-ui.js's slot (the plan's settings/display-options.js loads at #44)."
+  },
+  "js/core/url-scheme.js": {
+   "area": "core",
+   "to": "js/core/url-scheme.js",
+   "note": "From js/fixes-ui.js (step 3), at its slot. Its SETTINGS_SECTIONS entry keeps its order."
+  },
+  "js/tasks/task-menu.js": {
+   "area": "tasks",
+   "to": "js/tasks/task-menu.js",
+   "note": "From js/fixes-ui.js (step 3), at its slot. Fixes-ui.js sections 7 and 9: section 9 (keydown / input listeners, ACT fx-qm-pick) moves up past section 8, which has none of those. Do not add sections from other slots (wrapper order)."
+  },
+  "js/projects/heading-actions.js": {
+   "area": "projects",
+   "to": "js/projects/heading-actions.js",
+   "note": "From js/fixes-ui.js (step 3), at its slot. Stays at fixes-ui.js's slot (projects/sections.js loads at #84): AFTER order."
   },
   "js/i18n/languages.js": {
    "area": "i18n",
@@ -1514,53 +1545,6 @@
     }
    ],
    "note": "Lazy (W13C.load). Node tests require it for the pure parts (outlookTasksCSV, decodeCsv, splitSpoken, Dropbox helpers): each new file keeps its module.exports. Last batch of step 3."
-  },
-  "js/fixes-ui.js": {
-   "default": "js/tasks/task-menu.js",
-   "blocks": [
-    {
-     "match": "^1\\. Drawer Project picker",
-     "to": "js/projects/project-pickers.js"
-    },
-    {
-     "match": "^2\\. Sidebar drops",
-     "to": "js/tasks/drag-to-lists.js"
-    },
-    {
-     "match": "^3\\. Reflection card",
-     "to": "js/review/reflection-card.js"
-    },
-    {
-     "match": "^4\\. Settings → Appearance: Sidebar lists",
-     "to": "js/settings/display-options.js"
-    },
-    {
-     "match": "^5\\. URL scheme",
-     "to": "js/core/url-scheme.js"
-    },
-    {
-     "match": "^6\\. Upcoming: drop",
-     "to": "js/tasks/drag-to-lists.js"
-    },
-    {
-     "match": "^7\\. Task menu",
-     "to": "js/tasks/task-menu.js"
-    },
-    {
-     "match": "^8\\. Heading actions",
-     "to": "js/projects/sections.js"
-    },
-    {
-     "match": "^9\\. Quick Move",
-     "to": "js/tasks/task-menu.js"
-    },
-    {
-     "match": "^styles",
-     "to": "js/tasks/task-menu.js",
-     "note": "rules go to the feature files above, rule by rule"
-    }
-   ],
-   "note": "FUX (test hook)."
   },
   "js/parity.js": {
    "default": "js/sync/sync-settings.js",

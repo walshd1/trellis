@@ -513,3 +513,26 @@ scripts/codemap-areas.json notes the source of each new file.
  * Loaded after js/tasks/todoist-ticktick-extras.js; plugs in through ACT / AFTER / ROUTES / BODY / NAV_EXTRA / SETTINGS_SECTIONS /
  * COMPLETE_HOOKS and a few wrappers, so the app keeps working without this file. */
 ```
+
+## `app/js/fixes-ui.js`
+
+```text
+/* Trellis UI fixes from the round-2 audits (docs/benchmarks/FULL-*.md). Clean-room: behaviour from the products' public
+ * docs and general knowledge (Mindwtr docs, Things 3, Todoist); no code copied from Mindwtr or Vikunja (AGPL).
+ *   1. Drawer Project picker: "New project…" creates a project inline (Mindwtr A02; the task menus have it in ui-interact.js).
+ *   2. Sidebar drops on Today / Tomorrow (Things: When = that day), Upcoming (date picker) and Calendar (Mindwtr: opens today
+ *      with the task "in hand": drag it onto a time, click a time, or take the next free slot).
+ *   3. Weekly review reflection card: live preview, three styles (Reflection / Minimal / Ripple), 140-character note,
+ *      no task counts on the card (Mindwtr).
+ *   4. "Sidebar lists" setting: which smart lists sit in the open Smart lists group (the rest go to Extras).
+ *   5. URL scheme (Things-style): trellis://update (needs the URL token), trellis://show, trellis://json, and Things
+ *      parameters on trellis://add. Reaches the page through js/platform/platform.js (apps / PWA) or ?link=… (web).
+ *   6. Upcoming: dropping an undated task on a day plans it for that day (empty days are drop targets, ui-base.js).
+ *   7. Task menu: Add task above / below (Todoist).
+ *   8. Headings (project sections): Archive heading (Things: the heading and its completed to-dos go to the Logbook) and
+ *      Convert to project (its to-dos move into a new project).
+ *   9. Quick Move (Things Shift+Cmd+M): press M (Alt+Shift+M in the Things preset) with a highlighted or selected task,
+ *      type a list or project name, Enter.
+ * Loaded after js/tasks/todoist-ticktick-extras.js (and js/fixes-data.js); plugs in through ACT / AFTER / SETTINGS_SECTIONS / STATUS_DROP and
+ * small wrappers. */
+```
