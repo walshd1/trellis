@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1659,
+    "typeofGuards": 1658,
     "windowAssign": 180
   },
   "files": {
@@ -54,8 +54,17 @@
     "calendar/subscriptions.js": {
       "overrides": 1
     },
-    "ui-extra.js": {
-      "overrides": 7
+    "tasks/rich-text-editor.js": {
+      "overrides": 1
+    },
+    "tasks/editor-layout.js": {
+      "overrides": 2
+    },
+    "tasks/quick-add-tokens.js": {
+      "overrides": 3
+    },
+    "settings/key-rebinding.js": {
+      "overrides": 1
     },
     "org-extra.js": {
       "overrides": 7

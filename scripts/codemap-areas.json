@@ -637,9 +637,30 @@
    "area": "tasks",
    "to": "js/tasks/drawer.js"
   },
-  "js/ui-extra.js": {
+  "js/settings/list-themes.js": {
    "area": "settings",
-   "split": true
+   "to": "js/settings/list-themes.js",
+   "note": "From js/ui-extra.js (step 3), at its slot in section order. Creates window.UX (the merged test hook; helpers shared as UX._h). js/settings/list-backgrounds.js (wave5-big's synced photos, loads later) builds on it."
+  },
+  "js/tasks/rich-text-editor.js": {
+   "area": "tasks",
+   "to": "js/tasks/rich-text-editor.js",
+   "note": "From js/ui-extra.js (step 3), at its slot in section order. Stays at ui-extra.js's slot under its own name (the plan's tasks/rich-notes.js is wave5-big's, at #68): its openDrawer wrap keeps its order. js/notes/editor.js takes over its #ux-rich editor."
+  },
+  "js/tasks/editor-layout.js": {
+   "area": "tasks",
+   "to": "js/tasks/editor-layout.js",
+   "note": "From js/ui-extra.js (step 3), at its slot in section order. Wraps closeDrawer and renderDrawer; its SETTINGS_SECTIONS entry keeps its order."
+  },
+  "js/tasks/quick-add-tokens.js": {
+   "area": "tasks",
+   "to": "js/tasks/quick-add-tokens.js",
+   "note": "From js/ui-extra.js (step 3), at its slot in section order. Wraps parseQuick, submitQuickAdd and openCapture."
+  },
+  "js/settings/key-rebinding.js": {
+   "area": "settings",
+   "to": "js/settings/key-rebinding.js",
+   "note": "From js/ui-extra.js (step 3), at its slot in section order. Section 6's AFTER hook and focusin listener stay last, as before; they call the list-theme, editor-layout and quick-add functions through UX._h."
   },
   "js/review/flows.js": {
    "area": "review",
@@ -1706,37 +1727,6 @@
     }
    ],
    "note": "Window-assigned API (32 window.X =): recoverySnapshot, dlog, dropOnStatus, … are globals other files call."
-  },
-  "js/ui-extra.js": {
-   "default": "js/settings/list-themes.js",
-   "blocks": [
-    {
-     "match": "^1\\. LIST THEMES",
-     "to": "js/settings/list-themes.js"
-    },
-    {
-     "match": "^2\\. RICH-TEXT NOTES",
-     "to": "js/tasks/rich-notes.js"
-    },
-    {
-     "match": "^3\\. TASK EDITOR LAYOUT",
-     "to": "js/tasks/editor-layout.js"
-    },
-    {
-     "match": "^4\\. QUICK ADD",
-     "to": "js/tasks/quick-add-tokens.js"
-    },
-    {
-     "match": "^5\\. KEYBOARD",
-     "to": "js/settings/key-rebinding.js"
-    },
-    {
-     "match": "^6\\. HOOKS AND STYLES",
-     "to": "js/settings/list-themes.js",
-     "note": "rules go to the feature files above, rule by rule"
-    }
-   ],
-   "note": "UX (hook object: UX.drawerHooks, UX.rec, …)."
   },
   "js/org-extra.js": {
    "default": "js/projects/workspaces.js",

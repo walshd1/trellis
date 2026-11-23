@@ -582,3 +582,28 @@ scripts/codemap-areas.json notes the source of each new file.
  * COMPLETE_HOOKS and a few wrapped globals (filterState, activeFilterCount, areaFiltered, routeMeta, openModal,
  * renderDrawer, calCapHTML, taskMenuExtrasHTML, runTaskMenuExtra, spStart). */
 ```
+
+## `app/js/ui-extra.js`
+
+```text
+/* Trellis appearance, editor and keyboard (gap closers from docs/benchmarks/FULL-*.md, round 2) — js/ui-extra.js
+ * Microsoft To Do, Todoist, OmniFocus: public documentation / product knowledge only. Vikunja and Mindwtr are AGPL-3.0:
+ * behaviour from their user docs only, no code. Super Productivity (MIT): behaviour only, no code copied.
+ *   1. List themes (MS To Do 18 / 6, Vikunja VK-P06): a background per project (stored on the project, synced) or per
+ *      built-in list (settings.listThemes, synced): bundled CSS / SVG backgrounds, solid colours, "Change daily", or a
+ *      photo uploaded on this device (IndexedDB, 5 MB like local attachments, downscaled). Dimming slider (Vikunja
+ *      background brightness). My Day defaults to "Change daily". Palette button in each list header, project menu item.
+ *   2. Rich-text notes editor (Vikunja VK-T04): a contenteditable editor that round-trips to the Markdown notes, with a
+ *      toolbar, Markdown shortcuts while typing (# , - , 1. , > , [ ] , **bold**) and pasted Markdown / HTML converted
+ *      (pasted HTML goes through DOMPurify; without it only the plain text is used). Toggle Markdown ↔ Rich text.
+ *   3. Task editor layout (Mindwtr 295): Side panel / Pop-up / In-row editor, which fields show (hidden ones still show
+ *      when they have a value, or under "Show more fields"), field and section order, notes open in Preview / Markdown /
+ *      Rich text. settings.editorLayout (synced).
+ *   4. Quick add (Todoist 4 / 16, SP-C16 / SP-C15): recognised tokens highlighted inside the input as you type, in every
+ *      quick-add mode; click a highlighted token to keep it as plain text (click again to undo). Per-token short-syntax
+ *      switches (settings.qaTokens, synced): a switched-off kind stays in the title as typed.
+ *   5. Keyboard (SP-K07, OmniFocus 74, MS To Do 56): per-key rebinding (settings.keyMap, synced) with record, conflict
+ *      warnings, browser-reserved key notes and reset; a Microsoft To Do key preset.
+ * Plugs in through ACT / AFTER / SETTINGS_SECTIONS and wrapped globals (renderDrawer, openDrawer, parseQuick, helpModal);
+ * js/settings/key-presets.js calls window.uxKeyHook first; js/core/ui-base.js typingIn() counts contenteditable as typing. */
+```
