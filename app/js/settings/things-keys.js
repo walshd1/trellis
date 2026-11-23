@@ -8,7 +8,7 @@
      ====================================================================== */
   // Things uses Cmd+Shift+N (new heading) and Cmd+Shift+M (move). Browsers keep Ctrl/Cmd+Shift+N for a private window and
   // some keep Ctrl+Shift+M for the profile menu, so the page never sees them there. Key choices:
-  //   New heading: Alt+Shift+N in every preset and every build (js/wave6-ui.js); with the Things preset also
+  //   New heading: Alt+Shift+N in every preset and every build (js/projects/sections.js); with the Things preset also
   //                Ctrl/Cmd+Shift+N, which works in the desktop app (and wherever the browser lets it through).
   //   Move:        Alt+Shift+M (and M) with the Things preset; Ctrl/Cmd+Shift+M also, where the browser lets it through.
   // Both are listed in Help (?) with the Things preset and explained in Settings → Keyboard.

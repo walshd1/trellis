@@ -1,0 +1,79 @@
+/* Sidebar drag reorders and nests projects; 400 px quick-add placeholder (w6u). */
+"use strict";
+(() => {
+  const IT = LXP("w6u.");
+  const $1 = (s, r = document) => r.querySelector(s);
+  const $all = (s, r = document) => [...r.querySelectorAll(s)];
+  const W = W6U;
+
+  /* ======================================================================
+     7. SIDEBAR: DRAG REORDERS PROJECTS; MIDDLE (OR ALT) NESTS (Things #66)
+     ====================================================================== */
+  let sdrag = null;
+  const sideArea = x => (x.areaId && typeof areaById === "function" && areaById(x.areaId) ? x.areaId : null);
+  function sideReorder(pid, targetId, after) {
+    const p = S.projects[pid], t = S.projects[targetId]; if (!p || !t || pid === targetId) return false;
+    if (typeof projectDescendants === "function" && projectDescendants(pid).includes(targetId)) { toast(IT("sideSelf", "A project can't go inside itself or one of its sub-projects.")); return false; }
+    const parentId = t.parentId && S.projects[t.parentId] && !S.projects[t.parentId].deletedAt ? t.parentId : null;
+    const areaId = parentId ? (S.projects[parentId].areaId || null) : sideArea(t);
+    const sibs = activeProjects().filter(x => x.id !== pid && (x.parentId && S.projects[x.parentId] && !S.projects[x.parentId].deletedAt ? x.parentId : null) === parentId && (parentId || sideArea(x) === areaId))
+      .sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.name.localeCompare(b.name)).map(x => x.id);
+    let i = sibs.indexOf(targetId); if (i < 0) i = sibs.length; else if (after) i++;
+    sibs.splice(i, 0, pid);
+    p.parentId = parentId; p.areaId = areaId;
+    sibs.forEach((id, k) => { const x = S.projects[id]; if (x.order !== k || id === pid) { x.order = k; saveProject(x); } });
+    // after the drag has ended: re-rendering the sidebar mid-drop would detach the drag source (no dragend)
+    setTimeout(() => { if (typeof renderSide === "function") renderSide(); scheduleRender(); }, 0);
+    return true;
+  }
+  W.sideReorder = sideReorder;
+  const sideZone = (el, e) => { const r = el.getBoundingClientRect(); const y = e.clientY - r.top; if (e.altKey) return "in"; return y < r.height * 0.3 ? "before" : y > r.height * 0.7 ? "after" : "in"; };
+  const clearSide = () => $all("#side .w6u-sd-before, #side .w6u-sd-after, #side .w6u-sd-in").forEach(x => x.classList.remove("w6u-sd-before", "w6u-sd-after", "w6u-sd-in"));
+  document.addEventListener("dragstart", e => { // the row may have been re-rendered (detached) between mousedown and dragstart
+    const el = e.target.closest && e.target.closest(".pnav[data-proj-drag]"); sdrag = el && (el.closest("#side") || !el.isConnected) ? el.dataset.projDrag : null;
+  }, true);
+  document.addEventListener("dragover", e => {
+    if (!sdrag) return; const el = e.target.closest && e.target.closest("#side [data-proj-drag]"); clearSide();
+    if (!el || el.dataset.projDrag === sdrag) return;
+    const z = sideZone(el, e); if (z === "in") { el.classList.add("w6u-sd-in"); return; } // ui-project.js shows its outline and nests on drop
+    e.preventDefault(); e.stopImmediatePropagation(); el.classList.add(z === "before" ? "w6u-sd-before" : "w6u-sd-after");
+    try { e.dataTransfer.dropEffect = "move"; } catch (err) {}
+  }, true);
+  document.addEventListener("drop", e => {
+    if (!sdrag) return; const el = e.target.closest && e.target.closest("#side [data-proj-drag]"); clearSide();
+    if (!el || el.dataset.projDrag === sdrag) return; const z = sideZone(el, e); if (z === "in") return;
+    e.preventDefault(); e.stopImmediatePropagation(); const id = sdrag; sdrag = null; $all(".pj-over").forEach(x => x.classList.remove("pj-over"));
+    sideReorder(id, el.dataset.projDrag, z === "after");
+  }, true);
+  document.addEventListener("dragend", () => { sdrag = null; clearSide(); }, true);
+
+  /* 12. 400 px quick-add bar: a placeholder too long for the input becomes a short one (the full text stays as the tooltip). */
+  let phCanvas = null;
+  function fitPlaceholder() {
+    const q = $1("#qa"); if (!q) return;
+    const full = q.dataset.w6uPh && (q.placeholder === q.dataset.w6uShort) ? q.dataset.w6uPh : q.placeholder; if (!full) return;
+    // wide windows keep the full text: decide before reading layout (clientWidth / getComputedStyle force a layout of the whole page)
+    if (window.innerWidth > 600) { if (q.placeholder !== full) q.placeholder = full; return; } // wave 11 (js/wave11-perf.js)
+    if (!q.clientWidth) return;
+    const cs = getComputedStyle(q); phCanvas = phCanvas || document.createElement("canvas"); const c = phCanvas.getContext("2d"); c.font = cs.fontSize + " " + cs.fontFamily;
+    const room = q.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 4;
+    if (window.innerWidth > 600 || c.measureText(full).width <= room) { if (q.placeholder !== full) q.placeholder = full; return; }
+    // the leading clause first ("Add next action, e.g. …" → "Add next action…"), then a generic short text
+    const lead = full.split(/,\s|\s[—–-]\s|[;:(]|\s(?:e\.g\.|z\. B\.|p\. ex\.|p\. ej\.)/)[0].replace(/[\s.…]+$/, "") + "…";
+    const short = lead.length < full.length && c.measureText(lead).width <= room ? lead : IT("qaShort", "Add a task…");
+    q.dataset.w6uPh = full; q.dataset.w6uShort = short; q.placeholder = short; q.title = full;
+  }
+  W.fitPlaceholder = fitPlaceholder;
+  AFTER.push(() => { try { fitPlaceholder(); } catch (e) {} });
+  window.addEventListener("resize", () => { try { fitPlaceholder(); } catch (e) {} });
+  // Hint text for the "nest" drop zone
+  AFTER.push(() => { $all("#side [data-proj-drag]:not([data-w6u-hint])").forEach(el => el.setAttribute("data-w6u-hint", IT("sideNest", "Make sub-project"))); });
+  if (typeof renderSide === "function") wrapGlobal("renderSide", orig => function () { const r = orig.apply(this, arguments); try { $all("#side [data-proj-drag]").forEach(el => el.setAttribute("data-w6u-hint", IT("sideNest", "Make sub-project"))); } catch (e) {} return r; });
+
+  addStyle(`
+  #side .pnav.w6u-sd-before{box-shadow:inset 0 2px 0 var(--accent)} #side .pnav.w6u-sd-after{box-shadow:inset 0 -2px 0 var(--accent)}
+  #side .pnav.w6u-sd-in{outline:2px dashed var(--accent);outline-offset:-2px;border-radius:8px;position:relative}
+  #side .pnav.w6u-sd-in::after{content:attr(data-w6u-hint);position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:10.5px;color:var(--accent);background:var(--surface);padding:0 4px;border-radius:4px;pointer-events:none}
+  @media (max-width:520px){#qaForm .qa-cap{order:10}#qaForm .qa-cap .qa-dest{max-width:180px}#qaForm .qa-cap .qa-sec{max-width:140px}#qaForm #qa{min-width:0;flex:1 1 160px}}
+  `);
+})();

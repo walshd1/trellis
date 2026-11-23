@@ -57,7 +57,7 @@
     try { decorateStepMenus(); if (sid && !$1("#drawer .w7u-stepmenu")) { const b = $1(`#drawer .w7u-stepmore[data-v="${CSS.escape(sid)}"]`); if (b) openStepMenu(b, { idx, focus: inMenu }); else menuSid = null; } } catch (e) { console.error(e); }
     return r;
   });
-  // Keys (window capture: before the one-step Alt+↑/↓ move in js/wave6-ui.js)
+  // Keys (window capture: before the one-step Alt+↑/↓ move in js/tasks/checklist-drag.js)
   window.addEventListener("keydown", e => {
     const el = e.target; if (!S.openId || !el || !el.closest) return;
     const menu = el.closest("#drawer .w7u-stepmenu");

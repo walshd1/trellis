@@ -18,7 +18,7 @@
     if (!sd.id) return; const el = e.target.closest && e.target.closest("#side [data-proj-drag]");
     if (!el || el.dataset.projDrag === sd.id) { sd.el = null; clearHints(); return; }
     if (sd.el !== el) { sd.el = el; sd.since = Date.now(); clearHints(); }
-    if (e.altKey || !middle(el, e)) { el.classList.remove("w7u-sd-wait"); return; } // edges: reorder (js/wave6-ui.js); Alt: nest now
+    if (e.altKey || !middle(el, e)) { el.classList.remove("w7u-sd-wait"); return; } // edges: reorder (js/projects/sidebar-drag.js); Alt: nest now
     if (Date.now() - sd.since >= NEST_MS) { el.classList.remove("w7u-sd-wait"); return; } // hovered long enough: nesting offered (dashed outline)
     // not yet: show the reorder line for the nearer half, plus a "hold to nest" hint
     e.preventDefault(); e.stopImmediatePropagation();

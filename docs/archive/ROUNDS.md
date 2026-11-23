@@ -199,3 +199,26 @@ scripts/codemap-areas.json notes the source of each new file.
  *      is explained in the dialog, with a link to its setting.
  *  10. 400 px fixes for the wave 5–7 pages (light, dark, RTL). */
 ```
+
+## `app/js/wave6-ui.js`
+
+```text
+/* Trellis wave-6 UI fixes from the round-4 audits (docs/benchmarks/FULL-*.md). Clean-room: behaviour from the products'
+ * public docs and general knowledge (Todoist, Microsoft To Do, TickTick, Things 3, OmniFocus, Super Productivity, Mindwtr
+ * docs); no code copied from Mindwtr or Vikunja (AGPL). Test ids W6U-xx (test/wave6-ui.smoke.js).
+ *   1. Markdown in task names (Todoist): **bold**, *italic*, `code`, ~~strike~~ and [links](https://…) render in rows;
+ *      the editor keeps the raw text. Links open in a new tab without opening the task.
+ *   2. Reorder checklist steps (Microsoft To Do): drag a step (or its grip) onto another; grip + ↑/↓ or Alt+↑/↓ in a step.
+ *   3. Project pickers (Mindwtr): active projects first, Someday / Waiting projects under their own heading.
+ *   4. Sandbox samples (Mindwtr A18): localised titles and checklists (hook window.W6U_SB_FILL, js/wave5-big.js).
+ *   5. Calendar (TickTick): public holidays from the holiday rules (js/org-extra.js) and optional Chinese lunar dates.
+ *   6. Summary (TickTick) is a Smart list (shown by default; Settings → Appearance → Sidebar lists).
+ *   7. Sidebar drag (Things): dropping a project on the top or bottom edge of another reorders it; the middle (or holding
+ *      Alt) nests it as a sub-project. The drop line / outline says which.
+ *   8. Insert a heading from the keyboard (Things Cmd+Shift+N, which browsers reserve): Alt+Shift+N in every preset.
+ *   9. OmniFocus: a due-soon window for the app badge of its own; Quick Open (Ctrl/Cmd+O) jumps to projects, tags and
+ *      perspectives only (the command palette stays on Ctrl/Cmd+K).
+ *  10. Break reminder pictures (Super Productivity): bundled SVG illustrations, or your own pictures from this device.
+ *  11. Notes preview: pipe tables and attachment images render (safe HTML built here, after the existing sanitiser).
+ *  12. 400 px quick-add bar: the destination picker moves to the second line so the input keeps its width. */
+```

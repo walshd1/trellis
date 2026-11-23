@@ -763,9 +763,60 @@
    "area": "sync",
    "split": true
   },
-  "js/wave6-ui.js": {
+  "js/tasks/checklist-drag.js": {
+   "area": "tasks",
+   "to": "js/tasks/checklist-drag.js",
+   "note": "From js/wave6-ui.js (step 3). Creates window.W6U (the merged test hook) and the #w6uLive region. Stays at wave6-ui.js's slot (the plan's tasks/checklist.js loads at #60): its renderDrawer wrapper stays before wave7's."
+  },
+  "js/projects/picker-groups.js": {
+   "area": "projects",
+   "to": "js/projects/picker-groups.js",
+   "note": "From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's projects/project-pickers.js loads at #48): it writes W6U at load."
+  },
+  "js/core/sandbox-samples.js": {
+   "area": "core",
+   "to": "js/core/sandbox-samples.js",
+   "note": "From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's core/sandbox.js loads at #55): window.W6U_SB_FILL keeps its place."
+  },
+  "js/calendar/holidays.js": {
+   "area": "calendar",
+   "to": "js/calendar/holidays.js",
+   "note": "From js/wave6-ui.js (step 3). With the w6u-cal Settings section and ACT w6u-set."
+  },
+  "js/tasks/task-names.js": {
+   "area": "tasks",
+   "to": "js/tasks/task-names.js",
+   "note": "From js/wave6-ui.js (step 3). Loads after calendar/holidays.js (wave6-ui.js had it first): its w6u-md Settings entry stays after w6u-cal, and nothing between wraps rowHTML. wave7-ui.js's part is tasks/task-names-in-views.js (#60)."
+  },
+  "js/projects/sections.js": {
+   "area": "projects",
+   "to": "js/projects/sections.js",
+   "note": "From js/wave6-ui.js (step 3)."
+  },
+  "js/tasks/badge-due-soon.js": {
+   "area": "tasks",
+   "to": "js/tasks/badge-due-soon.js",
+   "note": "From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's tasks/dates.js loads at #47): views-extra.js (#51) reads it."
+  },
+  "js/views/quick-open.js": {
    "area": "views",
-   "split": true
+   "to": "js/views/quick-open.js",
+   "note": "From js/wave6-ui.js (step 3). Also the one-line Summary smart list (the plan's views/reports.js, #51: SMART_NAV order)."
+  },
+  "js/tasks/tracking-extras.js": {
+   "area": "tasks",
+   "to": "js/tasks/tracking-extras.js",
+   "note": "From js/wave6-ui.js (step 3)."
+  },
+  "js/tasks/notes-preview.js": {
+   "area": "tasks",
+   "to": "js/tasks/notes-preview.js",
+   "note": "From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's tasks/rich-notes.js loads at #55): the notesMarkdownHTML wrapper order."
+  },
+  "js/projects/sidebar-drag.js": {
+   "area": "projects",
+   "to": "js/projects/sidebar-drag.js",
+   "note": "From js/wave6-ui.js (step 3). Loads last of wave6-ui.js's files: it ends with wave6-ui.js's tail (quick-add placeholder fit, the nest hint, the renderSide wrapper), whose AFTER entries keep their order."
   },
   "js/wave7-data.js": {
    "area": "sync",
@@ -1127,65 +1178,6 @@
     }
    ],
    "note": "W5D (test hook)."
-  },
-  "js/wave6-ui.js": {
-   "default": "js/views/quick-open.js",
-   "blocks": [
-    {
-     "match": "^1\\. MARKDOWN IN TASK NAMES",
-     "to": "js/tasks/task-names.js"
-    },
-    {
-     "match": "^2\\. REORDER CHECKLIST",
-     "to": "js/tasks/checklist.js"
-    },
-    {
-     "match": "^3\\. PROJECT PICKERS",
-     "to": "js/projects/project-pickers.js"
-    },
-    {
-     "match": "^4\\. SANDBOX SAMPLES",
-     "to": "js/core/sandbox.js"
-    },
-    {
-     "match": "^5\\. CALENDAR: HOLIDAYS",
-     "to": "js/calendar/holidays.js"
-    },
-    {
-     "match": "^6\\. SUMMARY AS A SMART LIST",
-     "to": "js/views/reports.js"
-    },
-    {
-     "match": "^7\\. SIDEBAR: DRAG",
-     "to": "js/projects/sidebar-drag.js"
-    },
-    {
-     "match": "^8\\. INSERT A HEADING",
-     "to": "js/projects/sections.js"
-    },
-    {
-     "match": "^9a\\. DUE-SOON",
-     "to": "js/tasks/dates.js"
-    },
-    {
-     "match": "^9b\\. QUICK OPEN",
-     "to": "js/views/quick-open.js"
-    },
-    {
-     "match": "^10\\. BREAK REMINDER",
-     "to": "js/tasks/tracking-extras.js"
-    },
-    {
-     "match": "^11\\. NOTES PREVIEW",
-     "to": "js/tasks/rich-notes.js"
-    },
-    {
-     "match": "^SETTINGS",
-     "to": "js/calendar/holidays.js",
-     "note": "the task-names part goes to js/tasks/task-names.js"
-    }
-   ],
-   "note": "W6U (test hook)."
   },
   "js/wave6-data.js": {
    "default": "js/integrations/plugins-api.js",
