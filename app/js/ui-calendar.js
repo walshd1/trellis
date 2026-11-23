@@ -53,10 +53,11 @@ function calItems(lo, hi) {
     // A timed block that runs past midnight continues at the top of the next day (read-only part; drag the first part).
     if (kind === "block" && min + dur > 1440) { const nd = addDays(day, 1); if (inR(nd)) out.push({ t, id: t.id, kind, ghost: !!ghost, cont: true, day: nd, min: 0, dur: Math.min(1440, min + dur - 1440) }); }
   };
+  const st = lpGet("calStarts") !== false; // per device: off = no date-only start markers (timed starts stay as blocks)
   ts.forEach(t => {
     if (isOpen(t)) {
       if (t.status === "reference") return;
-      if (t.start) push(t, "start", t.start);
+      if (t.start && (st || hasTime(t.start))) push(t, "start", t.start);
       if (t.due) push(t, "due", t.due);
       if (t.planned && (!t.due || dateOf(t.planned) !== dateOf(t.due))) push(t, "planned", t.planned); // planned day: a soft marker, distinct from due
       if (S.settings.showFutureRecurrence && t.recurrence && typeof Recur !== "undefined") {
@@ -65,7 +66,7 @@ function calItems(lo, hi) {
         try { occ = Recur.occurrences(t, addDays(lo, -1), addDays(hi, 1), 60); } catch (e) { occ = []; }
         occ.forEach(o => {
           const delta = hasTime(anchor) && hasTime(o) ? Engine.minutesBetween(anchor, o) : diffDays(anchor, o) * 1440;
-          if (t.start) push(t, "start", Engine.shiftStr(t.start, delta), true);
+          if (t.start && (st || hasTime(t.start))) push(t, "start", Engine.shiftStr(t.start, delta), true);
           if (t.due) push(t, "due", Engine.shiftStr(t.due, delta), true);
         });
       }
@@ -159,6 +160,7 @@ function calToolbar() {
       <div class="seg" role="group" aria-label="Calendar view">${CAL_MODES.map(([k, l]) => `<button class="${m === k ? "on" : ""}" data-act="tc-mode" data-v="${k}" aria-pressed="${m === k}">${l}</button>`).join("")}</div>
       ${m === "week" ? `<label class="lbl tc-days">Days <select class="ctl sm" data-act-change="tc-days" aria-label="Days shown in week view">${[2, 3, 4, 5, 6, 7].map(n => `<option value="${n}" ${calDaysCount() === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>` : ""}
       <button class="chip btnchip ${S.ui.calShowDone ? "on" : ""}" data-act="tc-done" aria-pressed="${!!S.ui.calShowDone}">${ic("done")}Completed</button>
+      <button class="chip btnchip ${lpGet("calStarts") !== false ? "on" : ""}" data-act="tc-starts" aria-pressed="${lpGet("calStarts") !== false}">${ic("play")}${esc(I7s("Starts"))}</button>
       ${tm && typeof SP !== "undefined" ? `<button class="chip btnchip ${S.ui.calFlow ? "on" : ""}" data-act="tc-flow" aria-pressed="${!!S.ui.calFlow}" title="Lay out today's unscheduled tasks in your free time">${ic("spark")}${esc(I7s("Flow my day"))}</button>` : ""}
       ${tm ? `<button class="chip btnchip ${S.ui.calPanelClosed ? "" : "on"}" data-act="tc-panel" aria-pressed="${!S.ui.calPanelClosed}" aria-controls="calPlan">${ic("next")}Plan</button>` : ""}
     </div></div>`;
@@ -371,6 +373,7 @@ ACT["tc-nav"] = (el) => {
 };
 ACT["tc-days"] = (el) => { const n = Number(el.value); S.ui.calDays = n; try { localStorage.setItem("trellis-tc-days", String(n)); } catch (e) {} scheduleRender(); };
 ACT["tc-done"] = () => { S.ui.calShowDone = !S.ui.calShowDone; scheduleRender(); };
+ACT["tc-starts"] = () => { lpSet("calStarts", lpGet("calStarts") !== false ? false : null); scheduleRender(); };
 ACT["tc-panel"] = () => { S.ui.calPanelClosed = !S.ui.calPanelClosed; scheduleRender(); };
 ACT["tc-sched"] = (el, e, c) => { calScheduleTask(c.id, calDay()); };
 ACT["tc-flow"] = () => { S.ui.calFlow = !S.ui.calFlow; scheduleRender(); };
