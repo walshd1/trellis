@@ -2645,3 +2645,65 @@ lists it).
 API: `FileObj = {PREFIX, recId, kindOf(type, name), index(data), filter(list, {q, kind, tag}), sortBy(list, key, dir)}`;
 `FilesUI = {body(m), after(m), entries(), entry(id), ensureRec(id), setTags(id, tags), rename(id, name), remove(id), askRemove(id),
 add(files)}`. js/files.js and lib/fileobj.js load on first use. Tests: test/fileobj.test.js (FOU-xx), test/files.smoke.js (FO-xx).
+
+## Module notes kept out of start-up files
+
+Round 10 (clean-room build, wave D) moved these header comments here unchanged, to keep the page's start-up weight within its
+budget (the scripts are loaded at start; this file is not).
+
+### `app/js/docs-history.js`
+
+```
+Version history for document pages (prefix dxh; FULL-AFFINE 149, FULL-PLANE 78, FULL-ANYTYPE 107). Clean-room from the
+auditors' specs: automatic snapshots of each page while it is edited, a history list with time and device, a block-level
+diff, and restore (which is itself a new version, so nothing is lost).
+
+Snapshots (local, IndexedDB database "trellis-dochist", store "v"; an in-memory map where IndexedDB is unavailable):
+  {id, page, at, dev, devName, title, body, size, closed, label?, remote?}
+  - a local edit of a page's title or body (a Store "change" op on "pages" whose origins hold none of remote / sync / load /
+    restore / sandbox) updates this device's newest open snapshot of the page when it is younger than cfg.coalesceMs
+    (5 minutes), else adds a new one. The first edit of a page with no history also keeps the text before it.
+  - leaving the page (route change), hiding the tab and restoring close the newest snapshot: the next edit starts a new one.
+  - retention per page: at most cfg.maxPerPage (100), none older than cfg.maxAgeDays (90) except the newest cfg.keepMin (5);
+    after 7 days one snapshot per day. All pages together: at most cfg.maxBytes (40 MB) of text, oldest first.
+Synced history (when a Trellis Sync server is set up): a closed snapshot, at most one per cfg.uploadEveryMs (30 minutes)
+  per page, is uploaded to the server's blob store (PUT /v1/attachments/blobs/<sha256>: sealed with the sync key when sync
+  encryption is on, js/wave10-data.js blobBody) and listed on the page record as `page.hist` = [{id, at, dev, devName, blob,
+  enc?, size}] (newest cfg.syncKeep = 20; an "id" array merged per item, lib/crdt-fields.js). Other devices list those
+  entries and fetch the blob when one is opened. The server's per-namespace blob quota bounds the space.
+Restore: the current text is kept as a closed snapshot, then title and body are written as a new local edit (Store.put stamps
+  it now, so it merges like any edit: the restore wins over older concurrent text, block by block) and recorded as a new
+  snapshot labelled "Restored from …".
+UI: page More menu → "Version history" (modal): versions by time with device, "Changes in this version" or "Compared with
+  the current text" (block diff: added blocks green, removed red), Restore (second click confirms).
+API: DXH = {list(pid), get(vid), close(pid), record(pid), restore(pid, vid), open(pid), diff(oldMd, newMd), blocks(md),
+  upload(pid), cfg, test}. Tests: test/docs-history.smoke.js (DXH-xx).
+```
+
+### `app/js/docs-org.js`
+
+```
+Organisation of documents (prefix dxo; FULL-AFFINE 89, 91, 98, 109; FULL-ANYTYPE 24). Clean-room from the auditors' specs.
+
+Collections and folders are their own records, kept in the pages collection with an object type, so they sync, merge,
+back up and follow workspaces like pages without a new store (js/appflowy-pages.js leaves otype records out of every
+page list, search and tree):
+  {id, otype: "collection" | "folder", title, icon, members: [object ids], parentId (folders: the parent folder | null),
+   workspaceId?, createdAt, updatedAt, deletedAt: null}
+`members` is a "set" array merged per item (lib/crdt-fields.js): docs added or removed on two devices at once all count.
+A member is any object id — today pages, tasks and projects — so a later object-model wave can put any object type in a
+collection (DXO.resolve(id) → {kind, rec, route, label}). Removing a member never deletes the object; deleting a
+collection or folder removes only that record (a tombstone), never its members.
+UI:
+ - "All docs" (route docs, in the sidebar's extras list): every page of the workspace with a filter bar (text,
+   created / edited within, favourites, collection, folder), group by (none, parent page, last edited, favourite,
+   collection), sort, list or grid, and checkboxes for bulk actions (favourite, unfavourite, add to a collection, move to a
+   folder, export as a ZIP of Markdown, move to the Trash with a second click). Filters and display are per device.
+ - Collection pages (route coll-<id>) and folder pages (folder-<id>): rename, add docs or tasks by hand (picker), remove,
+   list or grid; folders hold docs, collections and sub-folders.
+ - Sidebar group "Folders and collections": folders as a tree with their collections and docs, then collections; + buttons.
+ - Page More menu: "Add to collection…", "Move to folder…".
+API: DXO = {collections(), folders(), create(otype, title, parentId?), rename(id, title), remove(id), add(id, memberId),
+  drop(id, memberId), members(id) → [{kind, rec, id, route, label}], resolve(id), allDocs(opts) → rows, test}.
+Tests: test/docs-org.smoke.js (DXO-xx).
+```

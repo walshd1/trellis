@@ -1,26 +1,5 @@
-/* Organisation of documents (prefix dxo; FULL-AFFINE 89, 91, 98, 109; FULL-ANYTYPE 24). Clean-room from the auditors' specs.
- *
- * Collections and folders are their own records, kept in the pages collection with an object type, so they sync, merge,
- * back up and follow workspaces like pages without a new store (js/appflowy-pages.js leaves otype records out of every
- * page list, search and tree):
- *   {id, otype: "collection" | "folder", title, icon, members: [object ids], parentId (folders: the parent folder | null),
- *    workspaceId?, createdAt, updatedAt, deletedAt: null}
- * `members` is a "set" array merged per item (lib/crdt-fields.js): docs added or removed on two devices at once all count.
- * A member is any object id — today pages, tasks and projects — so a later object-model wave can put any object type in a
- * collection (DXO.resolve(id) → {kind, rec, route, label}). Removing a member never deletes the object; deleting a
- * collection or folder removes only that record (a tombstone), never its members.
- * UI:
- *  - "All docs" (route docs, in the sidebar's extras list): every page of the workspace with a filter bar (text,
- *    created / edited within, favourites, collection, folder), group by (none, parent page, last edited, favourite,
- *    collection), sort, list or grid, and checkboxes for bulk actions (favourite, unfavourite, add to a collection, move to a
- *    folder, export as a ZIP of Markdown, move to the Trash with a second click). Filters and display are per device.
- *  - Collection pages (route coll-<id>) and folder pages (folder-<id>): rename, add docs or tasks by hand (picker), remove,
- *    list or grid; folders hold docs, collections and sub-folders.
- *  - Sidebar group "Folders and collections": folders as a tree with their collections and docs, then collections; + buttons.
- *  - Page More menu: "Add to collection…", "Move to folder…".
- * API: DXO = {collections(), folders(), create(otype, title, parentId?), rename(id, title), remove(id), add(id, memberId),
- *   drop(id, memberId), members(id) → [{kind, rec, id, route, label}], resolve(id), allDocs(opts) → rows, test}.
- * Tests: test/docs-org.smoke.js (DXO-xx). */
+/* Organisation of documents (prefix dxo; FULL-AFFINE 89, 91, 98, 109; FULL-ANYTYPE 24). Design notes (collection and folder
+ * records, UI, API): CONTRACT.md "Module notes kept out of start-up files". Tests: test/docs-org.smoke.js. */
 "use strict";
 const DocsOrg = (() => {
   if (!globalThis.document) return {};

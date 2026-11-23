@@ -1,27 +1,5 @@
-/* Version history for document pages (prefix dxh; FULL-AFFINE 149, FULL-PLANE 78, FULL-ANYTYPE 107). Clean-room from the
- * auditors' specs: automatic snapshots of each page while it is edited, a history list with time and device, a block-level
- * diff, and restore (which is itself a new version, so nothing is lost).
- *
- * Snapshots (local, IndexedDB database "trellis-dochist", store "v"; an in-memory map where IndexedDB is unavailable):
- *   {id, page, at, dev, devName, title, body, size, closed, label?, remote?}
- *   - a local edit of a page's title or body (a Store "change" op on "pages" whose origins hold none of remote / sync / load /
- *     restore / sandbox) updates this device's newest open snapshot of the page when it is younger than cfg.coalesceMs
- *     (5 minutes), else adds a new one. The first edit of a page with no history also keeps the text before it.
- *   - leaving the page (route change), hiding the tab and restoring close the newest snapshot: the next edit starts a new one.
- *   - retention per page: at most cfg.maxPerPage (100), none older than cfg.maxAgeDays (90) except the newest cfg.keepMin (5);
- *     after 7 days one snapshot per day. All pages together: at most cfg.maxBytes (40 MB) of text, oldest first.
- * Synced history (when a Trellis Sync server is set up): a closed snapshot, at most one per cfg.uploadEveryMs (30 minutes)
- *   per page, is uploaded to the server's blob store (PUT /v1/attachments/blobs/<sha256>: sealed with the sync key when sync
- *   encryption is on, js/wave10-data.js blobBody) and listed on the page record as `page.hist` = [{id, at, dev, devName, blob,
- *   enc?, size}] (newest cfg.syncKeep = 20; an "id" array merged per item, lib/crdt-fields.js). Other devices list those
- *   entries and fetch the blob when one is opened. The server's per-namespace blob quota bounds the space.
- * Restore: the current text is kept as a closed snapshot, then title and body are written as a new local edit (Store.put stamps
- *   it now, so it merges like any edit: the restore wins over older concurrent text, block by block) and recorded as a new
- *   snapshot labelled "Restored from …".
- * UI: page More menu → "Version history" (modal): versions by time with device, "Changes in this version" or "Compared with
- *   the current text" (block diff: added blocks green, removed red), Restore (second click confirms).
- * API: DXH = {list(pid), get(vid), close(pid), record(pid), restore(pid, vid), open(pid), diff(oldMd, newMd), blocks(md),
- *   upload(pid), cfg, test}. Tests: test/docs-history.smoke.js (DXH-xx). */
+/* Version history for document pages (prefix dxh; FULL-AFFINE 149, FULL-PLANE 78, FULL-ANYTYPE 107). Design notes (snapshots,
+ * retention, synced history, restore, API): CONTRACT.md "Module notes kept out of start-up files". Tests: test/docs-history.smoke.js. */
 "use strict";
 const DocsHistory = (() => {
   if (!globalThis.document) return {};
