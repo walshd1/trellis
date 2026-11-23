@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1676,
+    "typeofGuards": 1675,
     "windowAssign": 180
   },
   "files": {
@@ -138,8 +138,14 @@
     "wave9-data.js": {
       "overrides": 11
     },
-    "wave9-ai.js": {
-      "overrides": 3
+    "i18n/leftovers.js": {
+      "overrides": 1
+    },
+    "ai/copilot.js": {
+      "overrides": 1
+    },
+    "notes/mentions.js": {
+      "overrides": 1
     },
     "notes/zettel.js": {
       "overrides": 2

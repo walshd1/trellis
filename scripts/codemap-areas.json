@@ -950,9 +950,25 @@
    "to": "js/projects/sidebar-nest-hover.js",
    "note": "From js/wave7-ui.js (step 3). The sidebar drag itself (wave6-ui.js) stays at #58."
   },
-  "js/wave9-ai.js": {
+  "js/i18n/leftovers.js": {
+   "area": "i18n",
+   "to": "js/i18n/leftovers.js",
+   "note": "From js/wave9-ai.js (step 3), at its slot in section order. Creates W9A (the merged test hook; {} in Node) and patches previewChips. Also the AI provider settings rules (w9a-model, w9a-extra, w9a-trlang)."
+  },
+  "js/ai/copilot.js": {
    "area": "ai",
-   "split": true
+   "to": "js/ai/copilot.js",
+   "note": "From js/wave9-ai.js (step 3), at its slot in section order. Wraps renderDrawer at wave9-ai.js's place in the wrapper chain."
+  },
+  "js/ai/ramble.js": {
+   "area": "ai",
+   "to": "js/ai/ramble.js",
+   "note": "From js/wave9-ai.js (step 3), at its slot in section order. Stays at wave9-ai.js's slot (the plan's ai/dictation.js loads at #64, earlier: AFA is defined between). Ends with wave9-ai.js's one AFTER entry (Ramble button, then W9A.menCheck)."
+  },
+  "js/notes/mentions.js": {
+   "area": "notes",
+   "to": "js/notes/mentions.js",
+   "note": "From js/wave9-ai.js (step 3), at its slot in section order. Replaces BODY afa-mentions and sets the mentions NAV_EXTRA count."
   },
   "js/wave9-data.js": {
    "area": "sync",
@@ -1369,28 +1385,6 @@
     }
    ],
    "note": "W9D (test hook)."
-  },
-  "js/wave9-ai.js": {
-   "default": "js/ai/copilot.js",
-   "blocks": [
-    {
-     "match": "^1\\. I18N LEFTOVERS",
-     "to": "js/i18n/leftovers.js"
-    },
-    {
-     "match": "^2\\. COPILOT",
-     "to": "js/ai/copilot.js"
-    },
-    {
-     "match": "^3\\. RAMBLE",
-     "to": "js/ai/dictation.js"
-    },
-    {
-     "match": "^4\\. MENTIONS",
-     "to": "js/notes/mentions.js"
-    }
-   ],
-   "note": "W9A (test hook; ui-flows.js and ui-detail.js reach it with typeof guards)."
   },
   "js/wave10-data.js": {
    "default": "js/sync/live-push.js",

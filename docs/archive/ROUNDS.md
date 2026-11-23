@@ -315,3 +315,24 @@ scripts/codemap-areas.json notes the source of each new file.
  *      live ```query blocks, per-note word goal with progress (page.zk.goal). */
 "use strict";
 ```
+
+## `app/js/wave9-ai.js`
+
+```text
+/* Wave 9, builder D (prefix w9a): AI and i18n leftovers. Test ids W9A-xx (test/wave9-ai.smoke.js), cited in docs/benchmarks/FULL-*.md.
+ *   1. i18n leftovers (FULL-MINDWTR 285): the repeat summary ("Every week on Wed · until …", Recur.describe) in the UI language,
+ *      quick-add preview chips ("Launch (new project)", "Planned …", "Deadline …"), the Settings → Quick add example titles
+ *      (ui-flows.js reads W9A.qaExample), the repeat-unit select and "· then …" (ui-detail.js), and the activity-feed field
+ *      names "state"/"snooze" (ui-plane.js now registers "State"/"Snooze", which have catalogue keys).
+ *   2. Copilot in the task editor (FULL-MINDWTR 258): with "Suggest while typing" on and a model available, the task panel
+ *      suggests existing contexts and tags plus a time estimate for the title (after a pause in the title, or with Suggest).
+ *      Nothing changes until a suggestion is clicked.
+ *   3. Ramble (FULL-TODOIST 148): live voice capture outside claude.ai. MediaRecorder records the microphone, the configured
+ *      OpenAI-compatible endpoint transcribes it (AFA.transcribe), the model splits the transcript into separate tasks, and
+ *      the chosen ones go to the Inbox. Inside claude.ai the existing dictation capability covers voice capture.
+ *   4. Mentions (FULL-APPFLOWY 132): unread state per device, a sidebar count, Mark all as read, and a notification (toast and,
+ *      when allowed, a system notification) when a mention arrives that was not typed in this device's open task.
+ *   AI provider settings (timeout, effort, model list, extra parameters, Gemini; FULL-MINDWTR 259) and the per-property
+ *   translation language (FULL-APPFLOWY 112) are small edits in js/ai/ai-writer.js and js/projects/database.js.
+ * Every model call goes through the existing provider layer (CAP.sample / AFA); tests mock it. */
+```
