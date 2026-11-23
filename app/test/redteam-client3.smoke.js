@@ -1,4 +1,4 @@
-/* Red-team round 3, client findings (js/notes/editor.js, js/parity.js, js/wave11-sec.js, js/io/zip.js, desktop shell).
+/* Red-team round 3, client findings (js/notes/editor.js, js/parity.js, js/security/sanitizer.js, js/io/zip.js, desktop shell).
    Each test turns a round-3 proof of concept into a regression test. Ids RTC3-xx:
      RTC3-01 WEB-R3-01   Mermaid layout DoS (poc_mermaid_worst.js): an over-limit diagram is not laid out on view (a
                          "Render anyway" button instead), Mermaid gets a hard edge / text ceiling, diagrams render lazily

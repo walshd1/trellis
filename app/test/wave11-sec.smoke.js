@@ -1,4 +1,4 @@
-/* Wave 11 security pass, app side (js/wave11-sec.js + small edits): XSS payloads through every rendering path, plug-in
+/* Wave 11 security pass, app side (js/security/sanitizer.js, js/security/redaction.js, js/sync/sync-safety.js + small edits): XSS payloads through every rendering path, plug-in
    sandbox reach, secrets kept out of logs / toasts / backups / exports, the PWA misdetection in js/wave5-data.js, permanent
    deletes that never went to the Trash, the restore summary, and live presence under E2E encryption. Test ids W11X-Sxx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave11-sec.smoke.js */

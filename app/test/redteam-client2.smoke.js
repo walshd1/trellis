@@ -1,4 +1,4 @@
-/* Red-team round 2, client findings (js/security/secrets-and-allowlists.js, js/parity.js, js/wave11-sec.js, js/wave10-int.js). Each test turns a
+/* Red-team round 2, client findings (js/security/secrets-and-allowlists.js, js/parity.js, js/security/sanitizer.js, js/wave10-int.js). Each test turns a
    round-2 proof of concept into a regression test. Ids RTC2-xx:
      RTC2-01 SUP-R2-01            AI answer: CSS-escaped url() (\75rl( …), position:fixed overlay, <style> — no CSS survives,
                                   no zero-click request; the AI writer's warning covers every remote-load vector

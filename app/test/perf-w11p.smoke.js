@@ -55,7 +55,7 @@ const T = async (id, fn, o = {}) => {
   try {
     if (o.server) h = await startServer();
     await fn({ ok, page, h: () => h });
-    const bad = errs.filter(e => !/wave11-sec\.js|Invalid regular expression: missing \//.test(e)); // another builder's module, in progress
+    const bad = errs.filter(e => !/security\/(sanitizer|redaction)\.js|sync\/sync-safety\.js|Invalid regular expression: missing \//.test(e)); // another builder's module, in progress
     if (bad.length) throw new Error("page errors: " + bad.join(" | "));
   } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
   finally { for (const c of ctxs) await c.close().catch(() => {}); if (h) h.close(); }

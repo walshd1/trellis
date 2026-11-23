@@ -113,8 +113,11 @@
       "overrides": 20,
       "wrapGlobal": 7
     },
-    "wave11-sec.js": {
-      "overrides": 3
+    "security/redaction.js": {
+      "overrides": 2
+    },
+    "security/sanitizer.js": {
+      "overrides": 1
     },
     "settings/look-and-feel.js": {
       "overrides": 1

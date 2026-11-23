@@ -102,3 +102,28 @@ scripts/codemap-areas.json notes the source of each new file.
  *      "sync-move"` (the drawer line is js/core/ui-base.js); Cancel → false (the caller keeps the old destination). Nothing
  *      missing → true without a dialog. Nothing is ever deleted. */
 ```
+
+## `app/js/wave11-sec.js`
+
+```text
+/* Trellis wave 11 security pass, app side (prefix w11x). Tests: test/wave11-sec.smoke.js (W11X-xx), test/wave11-sec.test.js.
+ * Threat model and the list of mitigations: docs/SECURITY-MODEL.md.
+ *
+ *  1. One HTML sanitiser for everything rendered from Markdown or HTML (window.TrellisSanitize.html): DOMPurify when it
+ *     loaded, then an allow-list walker that also works offline (tags, attributes, URL schemes; data-* only where a caller
+ *     allows them, so pasted HTML can't carry the app's own data-act="…" buttons); js/notes/pages.js uses it when
+ *     DOMPurify is missing. notesMarkdownHTML (notes, comments, AI answers and chat, Markdown previews) gets a final scrub
+ *     (scrubHTML) that removes whatever can act on its own and keeps its renderers' rich markup; since red-team round 2 it
+ *     also removes <style>, keeps only allow-listed inline CSS (TrellisSafe.css) and quiets remote media (TrellisSafe.quietMedia).
+ *  2. A DOM safety net: a MutationObserver strips inline event handlers, javascript:/vbscript:/data:text/html URLs, stray
+ *     iframes, <object>/<embed> with unsafe sources, and late <base>/<meta http-equiv> from anything the app renders
+ *     (transclusions, link-preview cards, imported Notion / Obsidian pages and plug-in dialogs included). Plug-in frames
+ *     in #oxPluginHost (sandbox="allow-scripts", no same origin) are left alone. Inside rendered notes and AI answers it
+ *     also removes <style>, unsafe inline CSS and remote media preloads.
+ *  3. Secrets never shown or logged: the AI key, the sync passphrase, server and API tokens the app sends (learned from its
+ *     own requests, kept in memory only) and well-known key shapes are redacted from toasts, status messages, console
+ *     output and the debug log.
+ *  4. Sync warnings: files left out because encryption is on and they were plain or rolled back (js/sync/sync.js) show a toast.
+ *  5. Settings → Sync: "Change sync passphrase" (key rotation, SyncEnc.rotate in js/sync/sync.js).
+ */
+```

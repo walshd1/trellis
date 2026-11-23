@@ -650,9 +650,20 @@
    "area": "notes",
    "split": true
   },
-  "js/wave11-sec.js": {
+  "js/security/redaction.js": {
    "area": "security",
-   "split": true
+   "to": "js/security/redaction.js",
+   "note": "From js/wave11-sec.js (step 3). Redaction. Loads before sanitizer.js (wave11-sec.js had it third): the safety net started at the end of that file reads its state; it creates window.W11X, the merged test hook."
+  },
+  "js/security/sanitizer.js": {
+   "area": "security",
+   "to": "js/security/sanitizer.js",
+   "note": "From js/wave11-sec.js (step 3). Sanitizer; TrellisSanitize stays. Wraps notesMarkdownHTML and starts the DOM safety net at its end, as wave11-sec.js did at its end."
+  },
+  "js/sync/sync-safety.js": {
+   "area": "sync",
+   "to": "js/sync/sync-safety.js",
+   "note": "From js/wave11-sec.js (step 3). Runs after the safety net starts (wave11-sec.js ran these two sections before it): neither touches it."
   },
   "js/sync/live-upload-switch.js": {
    "area": "sync",
@@ -1581,32 +1592,6 @@
     }
    ],
    "note": "W11P (tests and wave12-core.js use W11P.upload / setLiveUpload). Its wrapGlobal list of 20 functions is the largest override block (step 5, last batch)."
-  },
-  "js/wave11-sec.js": {
-   "default": "js/security/sanitizer.js",
-   "blocks": [
-    {
-     "match": "^1\\. SANITISER",
-     "to": "js/security/sanitizer.js"
-    },
-    {
-     "match": "^2\\. DOM SAFETY",
-     "to": "js/security/sanitizer.js"
-    },
-    {
-     "match": "^3\\. SECRET REDACTION",
-     "to": "js/security/redaction.js"
-    },
-    {
-     "match": "^4\\. SYNC WARNINGS",
-     "to": "js/sync/sync-safety.js"
-    },
-    {
-     "match": "^5\\. CHANGE SYNC PASSPHRASE",
-     "to": "js/sync/sync-safety.js"
-    }
-   ],
-   "note": "W11X (test hook)."
   },
   "js/wave12-notes.js": {
    "default": "js/notes/zettel-tools.js",

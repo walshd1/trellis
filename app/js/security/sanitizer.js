@@ -1,28 +1,8 @@
-/* Trellis wave 11 security pass, app side (prefix w11x). Tests: test/wave11-sec.smoke.js (W11X-xx), test/wave11-sec.test.js.
- * Threat model and the list of mitigations: docs/SECURITY-MODEL.md.
- *
- *  1. One HTML sanitiser for everything rendered from Markdown or HTML (window.TrellisSanitize.html): DOMPurify when it
- *     loaded, then an allow-list walker that also works offline (tags, attributes, URL schemes; data-* only where a caller
- *     allows them, so pasted HTML can't carry the app's own data-act="…" buttons); js/notes/pages.js uses it when
- *     DOMPurify is missing. notesMarkdownHTML (notes, comments, AI answers and chat, Markdown previews) gets a final scrub
- *     (scrubHTML) that removes whatever can act on its own and keeps its renderers' rich markup; since red-team round 2 it
- *     also removes <style>, keeps only allow-listed inline CSS (TrellisSafe.css) and quiets remote media (TrellisSafe.quietMedia).
- *  2. A DOM safety net: a MutationObserver strips inline event handlers, javascript:/vbscript:/data:text/html URLs, stray
- *     iframes, <object>/<embed> with unsafe sources, and late <base>/<meta http-equiv> from anything the app renders
- *     (transclusions, link-preview cards, imported Notion / Obsidian pages and plug-in dialogs included). Plug-in frames
- *     in #oxPluginHost (sandbox="allow-scripts", no same origin) are left alone. Inside rendered notes and AI answers it
- *     also removes <style>, unsafe inline CSS and remote media preloads.
- *  3. Secrets never shown or logged: the AI key, the sync passphrase, server and API tokens the app sends (learned from its
- *     own requests, kept in memory only) and well-known key shapes are redacted from toasts, status messages, console
- *     output and the debug log.
- *  4. Sync warnings: files left out because encryption is on and they were plain or rolled back (js/sync/sync.js) show a toast.
- *  5. Settings → Sync: "Change sync passphrase" (key rotation, SyncEnc.rotate in js/sync/sync.js).
- */
+/* One HTML sanitiser for everything rendered from Markdown or HTML (window.TrellisSanitize, notesMarkdownHTML's final scrub)
+ * and the DOM safety net (Sanitizer; W11X is the merged test hook; strings w11x.*). Threat model: docs/SECURITY-MODEL.md. */
 "use strict";
-(function () {
-  const W = window.W11X = window.W11X || {};
-  const L = (k, fb, v) => (typeof LX === "function" ? LX("w11x." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
-  const escH = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const Sanitizer = (function () {
+  const W = W11X;
 
   /* ======================================================================
      1. SANITISER
@@ -174,120 +154,16 @@
     const before = stats.scrubbed + stats.removed;
     try { if (root.matches(SEL)) fix(root); root.querySelectorAll(SEL).forEach(fix); } catch (e) { /* detached */ }
     try { cssNet(root); } catch (e) { /* detached */ }
-    redactIn(root);
+    Redaction.redactIn(root);
     return stats.scrubbed + stats.removed - before;
   }
   W.scrub = scrub;
   const mo = new MutationObserver(recs => { for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1) scrub(n); });
   const start = () => { try { scrub(document.body); mo.observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { /* no DOM */ } };
 
-  /* ======================================================================
-     3. SECRET REDACTION
-     ====================================================================== */
-  const SECRETS = new Map(); // value → true (insertion order, capped); in memory only
-  function addSecret(v) {
-    v = String(v == null ? "" : v).trim();
-    if (v.length < 8 || /^(Bearer|Basic)$/i.test(v)) return;
-    SECRETS.delete(v); SECRETS.set(v, true);
-    while (SECRETS.size > 64) SECRETS.delete(SECRETS.keys().next().value);
-  }
-  W.addSecret = addSecret;
-  const PATTERNS = [
-    /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}/g, // Anthropic / OpenAI style keys
-    /\bAIza[0-9A-Za-z_-]{30,}/g, // Google API keys
-    /\b(?:tapi|tcap|tcal|tmcp|tbrk|tmail|thin|whsec|ghp|gho|ghu|github_pat|glpat|xox[abprs])_[A-Za-z0-9_-]{12,}/g, // Trellis Sync, webhook, GitHub, GitLab, Slack tokens
-    /\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{12,}/gi,
-  ];
-  const MARK = "[redacted]";
-  function redact(s) {
-    if (typeof s !== "string" || !s) return s;
-    let out = s;
-    for (const v of SECRETS.keys()) if (out.includes(v)) out = out.split(v).join(MARK);
-    for (const re of PATTERNS) { re.lastIndex = 0; out = out.replace(re, (m, w) => (w && /^(Bearer|Basic|Token)$/i.test(w) ? w + " " + MARK : MARK)); }
-    return out;
-  }
-  W.redact = redact;
-  /* the app's own credentials, learned from its requests (Authorization / API-key headers, ?key=) */
-  const learn = (url, init) => {
-    try {
-      const h = init && init.headers; const get = k => (!h ? null : typeof h.get === "function" ? h.get(k) : h[k] || h[k.toLowerCase()] || null);
-      ["Authorization", "x-api-key", "x-goog-api-key", "api-key", "X-Api-Key"].forEach(k => { const v = get(k); if (v) { addSecret(String(v).replace(/^(Bearer|Basic|Token)\s+/i, "")); } });
-      const u = String(url && url.url ? url.url : url || ""); const m = /[?&](?:key|api_key|token|access_token)=([^&#]+)/.exec(u); if (m) addSecret(decodeURIComponent(m[1]));
-    } catch (e) { /* never break a request */ }
-  };
-  if (typeof window.fetch === "function" && !window.fetch._w11x) {
-    const f0 = window.fetch;
-    const f1 = function (url, init) { learn(url, init); return f0.apply(this, arguments); };
-    f1._w11x = true; window.fetch = f1;
-  }
-  /* the sync passphrase and the AI key pass through these on their way to being used */
-  if (typeof SyncEnc !== "undefined" && SyncEnc && !SyncEnc._w11x) {
-    ["enable", "unlock", "withPassphrase", "rotate"].forEach(k => { const f = SyncEnc[k]; if (typeof f !== "function") return; SyncEnc[k] = function (pass) { if (typeof pass === "string") addSecret(pass); return f.apply(this, arguments); }; });
-    SyncEnc._w11x = true;
-  }
-  if (typeof ACT !== "undefined") {
-    const wrapAct = (name, pick) => { const f = ACT[name]; if (typeof f !== "function" || f._w11x) return; const g = function (el) { try { const v = pick(el); if (v) addSecret(v); } catch (e) { /* */ } return f.apply(this, arguments); }; g._w11x = true; ACT[name] = g; };
-    wrapAct("afa-key", el => el && el.value); // js/ai/ai-writer.js API key field
-    wrapAct("pf-secret", el => el && el.value); // js/platform/platform.js secrets (tokens, passwords, AI key in the apps)
-    wrapAct("w5d-srv", el => el && el.dataset && el.dataset.k === "token" && el.value);
-  }
-  if (typeof window.toast === "function" && !window.toast._w11x) {
-    const t0 = window.toast;
-    const t1 = function (msg) { const a = [...arguments]; if (typeof a[0] === "string") a[0] = redact(a[0]); return t0.apply(this, a); };
-    t1._w11x = true; window.toast = t1;
-  }
-  ["log", "info", "warn", "error", "debug"].forEach(k => {
-    const c0 = console[k]; if (typeof c0 !== "function" || c0._w11x) return;
-    const c1 = function () { const a = [...arguments].map(x => (typeof x === "string" ? redact(x) : x instanceof Error && redact(String(x.message)) !== String(x.message) ? redact(String(x.stack || x.message)) : x)); return c0.apply(console, a); };
-    c1._w11x = true; console[k] = c1;
-  });
-  if (typeof window.dlog === "function" && !window.dlog._w11x) { const d0 = window.dlog; const d1 = function (lvl, msg) { return d0.call(this, lvl, redact(String(msg == null ? "" : msg))); }; d1._w11x = true; window.dlog = d1; }
-  /* status messages, alerts and toasts on screen */
-  const MSG_SEL = '[role="status"],[role="alert"],.toast,#toast,.px-msg,.fl-err,.afa-msg,.err';
-  function redactIn(root) {
-    if (!SECRETS.size && !root.textContent) return;
-    try {
-      const els = root.matches && root.matches(MSG_SEL) ? [root] : [];
-      root.querySelectorAll(MSG_SEL).forEach(e => els.push(e));
-      els.forEach(e => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { const r = redact(t.nodeValue); if (r !== t.nodeValue) t.nodeValue = r; } });
-    } catch (e) { /* detached */ }
-  }
-  // text changed in place (a status line updated without a new element)
-  try { new MutationObserver(recs => { for (const r of recs) { const p = r.target && r.target.parentElement; if (p && p.closest && p.closest(MSG_SEL)) { const v = redact(r.target.nodeValue); if (v !== r.target.nodeValue) r.target.nodeValue = v; } } }).observe(document.documentElement, { characterData: true, subtree: true }); } catch (e) { /* no DOM */ }
-
-  /* ======================================================================
-     4. SYNC WARNINGS (files left out: plain while encryption is on, or rolled back)
-     ====================================================================== */
-  if (typeof TrellisSync !== "undefined" && TrellisSync.setWarningHook) {
-    TrellisSync.setWarningHook(info => {
-      W.lastSyncWarning = info;
-      // a plain copy on the sync server while encryption is on (red team CRY-R2-01): never merged, replaced by the sealed copy
-      if (info && info.kind === "rejected" && info.server && typeof window.toast === "function") { window.toast(L("syncServerPlain", "The sync server's copy was not encrypted, so it was not used. This device replaced it with its encrypted copy. Turn encryption on with the same passphrase on every device.")); return; }
-      if (info && info.kind === "rejected" && typeof window.toast === "function") window.toast(L("syncRejected", "Sync left out {count} sync file(s) that were not encrypted or were older than data already seen. Turn encryption on on every device.", { count: info.files.length }));
-    });
-  }
-
-  /* ======================================================================
-     5. CHANGE SYNC PASSPHRASE (key rotation)
-     ====================================================================== */
-  const R = W.rot = { msg: "", kind: "" };
-  if (typeof SETTINGS_SECTIONS !== "undefined" && typeof SyncEnc !== "undefined") {
-    if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF["w11x-rot"] = "sync";
-    SETTINGS_SECTIONS.push({ id: "w11x-rot", title: () => L("rotTitle", "Change sync passphrase"), html: () => {
-      const st = SyncEnc.state(); if (!st.on || !st.unlocked) return "";
-      return `<p class="muted">${escH(L("rotHelp", "Encrypts your sync data with a new passphrase from the next sync on. Other devices then ask for the new passphrase."))}</p>
-        <form class="fl-inline" data-form="w11x-rot" autocomplete="off"><label class="lbl">${escH(L("rotNew", "New passphrase"))}<input class="ctl" type="password" name="pass" minlength="8" autocomplete="new-password"></label><button class="btn">${escH(L("rotBtn", "Change passphrase"))}</button></form>
-        ${R.msg ? `<p class="px-msg ${R.kind}" role="status" data-w11x-msg>${escH(R.msg)}</p>` : ""}`;
-    } });
-    if (typeof ACT !== "undefined") ACT["form:w11x-rot"] = async f => {
-      const pass = f.pass.value; f.reset();
-      if (!pass || pass.length < 8) { R.msg = L("rotWeak", "Use a passphrase of at least 8 characters."); R.kind = "err"; }
-      else { try { await SyncEnc.rotate(pass); R.msg = L("rotDone", "Passphrase changed. Sync now, then enter the new passphrase on your other devices."); R.kind = "ok"; } catch (e) { R.msg = redact(String((e && e.message) || e)); R.kind = "err"; } }
-      if (typeof window.refreshSettings === "function") window.refreshSettings();
-    };
-  }
 
   wrapNotes(); // after section 2 (scrubHTML uses its selector)
   // start the safety net last: it uses the redaction state defined above
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+  return { html: sanitizeHTML, scrubHTML, scrub, safeLink, safeImg, dangerousUrl, stats };
 })();
