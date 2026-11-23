@@ -795,10 +795,12 @@ if (typeof module !== "undefined") module.exports = GX;
       const tok = await GX.exchangeCode(net(), pend.provider, { clientId: pend.clientId, code, verifier: pend.verifier, redirectUri: pend.redirectUri, tenant: pend.tenant });
       setAcct(pend.k, Object.assign(acct(pend.k), tok));
       toast(IT("signedIn", "Signed in."));
+      if (pend.provider === "dropbox") W13C.dbxFirstRun();
     } catch (e) { toast(errText(e, pend.provider === "dropbox" ? "Dropbox" : "Microsoft")); }
     refresh();
   }
   W.finishSignIn = finishSignIn;
+  W.dbxDeps = () => ({ fetch: net(), auth: authFor("gxDropbox", "dropbox"), acct: acct("gxDropbox") });
   function accountHTML(k, provider, name) {
     const a = acct(k); const signed = !!(a.accessToken || a.refreshToken);
     return `<div class="gx-acct" data-gx-acct="${k}"><div class="fl-grid">
@@ -821,8 +823,8 @@ if (typeof module !== "undefined") module.exports = GX;
   if (typeof registerSyncProvider === "function" && typeof TrellisSync !== "undefined") {
     registerSyncProvider({
       id: "dropbox", get label() { return direct() ? "Dropbox" : "Dropbox (apps only)"; }, kind: "files", appsOnly: true, available: () => direct(),
-      settingsHTML: () => accountHTML("gxDropbox", "dropbox", "Dropbox") + `<p class="muted gx-note">${esc(IT("dbxNote", "Trellis keeps one file per device in the Dropbox folder “Trellis Sync” (inside the app folder for app-folder keys)."))}</p>`,
-      sync: (local, ctx) => TrellisSync.runFileSync({ transport: GX.DropboxTransport(Object.assign({ fetch: net(), auth: authFor("gxDropbox", "dropbox") }, acct("gxDropbox").apiBase ? { apiBase: acct("gxDropbox").apiBase, contentBase: acct("gxDropbox").contentBase } : {})), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }),
+      settingsHTML: () => accountHTML("gxDropbox", "dropbox", "Dropbox") + W13C.dbxHTML(), // attachments, Test connection, first run: js/wave13-cal-more.js
+      sync: (local, ctx) => W13C.dbxSync(local, ctx),
     });
     registerSyncProvider({
       id: "onedrive", get label() { return direct() ? "OneDrive" : "OneDrive (apps only)"; }, kind: "files", appsOnly: true, available: () => direct(),
