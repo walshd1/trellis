@@ -534,3 +534,26 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   most 20 MB each, images and PDF only, file names sanitised) and never open the task store; the app imports and deletes
   them. The read snapshot for "Get tasks" holds ids, titles, status and due date only, is excluded from backups, and is not
   written while App Lock is on (a data-free `locked` marker makes the intent answer "Unlock Trellis first").
+
+### Wave 13 C: page titles, calendar feeds, Dropbox attachments, offline speech
+- Page titles for captured web addresses (FULL-MINDWTR N1) make a request to the captured site, so it learns the user's IP
+  address (said in the setting's help; the per-device switch off means no request at all). Only http(s); loopback, private,
+  link-local and .local hosts are refused on the device (`W10A.hostOk`) before any request, and again on the final URL after
+  redirects; the sync server's `/v1/link-preview` keeps its SSRF-safe fetch. Direct fetches omit credentials and the
+  referrer, stop after 5 s and read at most 512 KB; the HTML is parsed with DOMParser (inert) and only its title is used, as
+  text. The claude.ai artifact makes no lookup.
+- Calendar feeds: the expander (lib/ics-expand.js) bounds every event to 5,000 instances per call and 20,000 loop steps,
+  so a hostile RRULE (no end, a century wide, FREQ=SECONDLY) costs milliseconds. Feed downloads keep their existing paths and
+  caps (`icsFetchText`, the server's `/v1/fetch-ics`). Residual: a feed with very many recurring events multiplies the
+  per-event bound.
+- Dropbox: PKCE public client (no app secret); tokens stay in device meta (`gxDropbox`), never in snapshots, exports or
+  logs, and Sign out clears them. Attachment paths are built only from ids matching `[A-Za-z0-9_-]{1,128}`. With sync
+  encryption on, attachment bytes are uploaded sealed (`TRB1`, the server blob-store format) and checked against the record's
+  SHA-256 when downloaded; downloads are capped at the record's size. Unreferenced files are deleted only when over a day old
+  (a new file from another device may not have synced yet). The plain web page's CSP keeps `connect-src *`, which allows the
+  Dropbox API and content hosts; the claude.ai artifact still has no Dropbox provider.
+- Offline transcription: nothing is downloaded before the user presses Download. The manifest names every file with its
+  SHA-256; a mismatch refuses the download and nothing is stored. The runtime runs as a Web Worker from its verified bytes
+  (a `blob:` URL; CSP `worker-src 'self' blob:`), with the model handed over in memory, so transcribing makes no network
+  request and the audio never leaves the device. The trust anchor is the model address the user sets (or their own sync
+  server): whoever controls that address chooses the code that runs in the worker (it has no DOM or storage access of the page).

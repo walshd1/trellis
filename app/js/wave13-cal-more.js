@@ -278,9 +278,9 @@ const W13CM = (() => {
     const model = lpGet("sttLocalModel", "tiny"); const ready = lpGet("sttLocalReady", "") === model; const j = ST.job;
     return `<div class="fl-grid"><label>${esc(OT("sttModel", "Speech model"))}<select class="ctl" data-act-change="w13c" data-op="sttModel" ${j ? "disabled" : ""}>${Object.keys(SL.MODELS).map(id => `<option value="${id}" ${id === model ? "selected" : ""}>${esc(SL.MODELS[id].label)} (≈${esc(fmtSize(SL.MODELS[id].bytes))})</option>`).join("")}</select></label>
       <label>${esc(OT("sttSrc", "Model address"))}<input class="ctl" data-act-change="w13c" data-op="sttSrc" value="${esc(lpGet("sttModelSource", "") || "")}" placeholder="https://…/models" autocomplete="off" spellcheck="false"></label></div>
-      <div class="fl-inline">${j ? `<progress class="io-prog" max="1000" value="${Math.round(1000 * (j.done / Math.max(1, j.total)))}"></progress><button type="button" class="btn sm" data-act="w13c" data-op="sttCancel">${esc(OT("cancel", "Cancel"))}</button>`
+      <div class="fl-inline">${j ? `<progress class="io-prog" max="1000" value="${Math.round(1000 * (j.done / Math.max(1, j.total)))}"></progress><button type="button" class="btn sm" data-act="w13c" data-op="sttCancel">${esc(LX("common.cancel", "Cancel"))}</button>`
         : ready ? `<span class="chip on">${esc(OT("sttReady", "Ready offline"))}</span><button type="button" class="btn sm" data-act="w13c" data-op="sttRm">${esc(OT("sttRm", "Remove model"))}</button>`
-        : `<button type="button" class="btn sm" data-act="w13c" data-op="sttDl">${esc(OT("sttDl", "Download"))}</button>`}</div>
+        : `<button type="button" class="btn sm" data-act="w13c" data-op="sttDl">${esc(LX("vx.download", "Download"))}</button>`}</div>
       ${ST.msg ? `<p class="px-msg err gx-note" role="status">${esc(ST.msg)}</p>` : ""}
       <p class="muted w10a-small">${esc(OT("sttNote", "Nothing is downloaded until you press Download. Recordings are then transcribed on this device and the audio never leaves it. Without an AI provider on this computer, tasks are split with the quick-add rules."))}</p>`;
   }

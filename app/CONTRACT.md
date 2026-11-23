@@ -2793,3 +2793,73 @@ redraw when it arrives). API: `W13B = {delProject(pid), settingsHTML(), colsHTML
   `estimate <= "none"`, which matches nothing: a saved filter with `"none"` shows an empty list there. The bulk bar's Time
   estimate control (presets 5–240 min, Custom…, Clear) writes `estimate` on every selected task in one change set.
 Tests: test/w13-org.smoke.js (W13B-xx).
+
+## Wave 13 C: calendar feeds, page titles, Outlook Tasks CSV, Dropbox, offline speech (prefix w13c)
+Files: js/wave13-cal.js (start-up, small: `W13C`), js/wave13-cal-more.js (`W13CM`, loaded on first use), js/w13-stt-local.js
+(`TrellisSttLocal`, on first use), lib/ics-expand.js (`TrellisIcsExpand`, on first use; also `module.exports`). Strings `w13c.*`.
+Tests: test/w13-ics.test.js (W13I-xx), test/w13-import.test.js (W13M-xx), test/w13-cal.smoke.js (W13C-xx).
+Start-up weight: wave C adds one script line and pays it back by loading the feed expander and the template gallery data
+(js/w10a-gallery.js, called through `W10A.setGallery`) on first use.
+
+- **Calendar feeds (N2).** `VX.parseICS(text)` → master events (array) with `.overrides` `{uid: [event]}` and `.warnings`
+  (`"rrule"` per unreadable rule); `VX.expandICS(events, lo, hi, source, feedId, overrides?)` → the same instance shape as
+  before. Both come from lib/ics-expand.js once loaded (`VX.icsReady()` loads it; before that they return `[]` and the
+  calendar redraws when it arrives; `VX.addFeedText` keeps the text until then). Rules: DAILY / WEEKLY / MONTHLY / YEARLY,
+  INTERVAL, COUNT (counted from DTSTART, which is always instance 1), UNTIL, BYDAY (ordinals in MONTHLY / YEARLY; within
+  the month when BYMONTH is set), BYMONTHDAY (negative from the end), BYMONTH, BYSETPOS, WKST (default Monday); EXDATE on
+  date and time for timed events; RDATE; RECURRENCE-ID overrides (move, retitle, `STATUS:CANCELLED` removes), wherever the
+  original and the replacement fall relative to the window. Other FREQs and BYHOUR / BYMINUTE / BYSECOND / BYWEEKNO /
+  BYYEARDAY count as unreadable: DTSTART only, and the feed shows "N repeat rules could not be read". TZID values keep their
+  wall-clock time. All-day DTEND is exclusive. Bounds: 5,000 instances per event per call, 20,000 loop steps per event
+  (a rule without COUNT jumps straight to the window). VALARM and other parts inside a VEVENT are skipped.
+  Cache `localStorage["trellis-vx-ics-v1"][feedId] = {v: 2, fetchedAt, events, overrides, warn, error}`; an entry without
+  `v: 2` is fetched again at the next refresh (per device).
+- **Page titles (N1).** A task created here (origin local; not imported: no `importBatch` / `importId` / `ext`) whose title is
+  exactly one http(s) address gets `links: [{id, title: url, url}]`; with the per-device switch on (`lpGet("lookupTitles")
+  !== false`, Settings → Quick add → Web addresses) the page title replaces the task title and that link's label, only if
+  both still read the address. Title: `og:title`, then `twitter:title`, then `<title>` (W10A.ogFrom), whitespace collapsed,
+  200 characters. Fetch path: TrellisPlatform.http (apps, W10A.appPreview), else the sync server's
+  `GET /v1/link-preview?url=` (404: previews off, fall back), else a direct `fetch` (credentials omitted, no referrer,
+  5 s, 512 KB, HTML only, the final URL re-checked); none in the claude.ai artifact or the sandbox. `W10A.hostOk` refuses
+  loopback, private, link-local and .local hosts before any request. A failed lookup is retried once at the next start
+  (`lpGet("w13cRetry")`, at most 50 ids). `W13C.lookupLabel(url)` → Promise of the title or null (for the editor's links).
+- **Outlook Tasks CSV (N6).** Settings → Data → More importers → "Microsoft To Do (Outlook)": `IOX.outlookTasksCSV(text,
+  {fileName, plan, now, legacy})` (attached by js/wave13-cal-more.js; it uses `IOX.kit`, and importers.js now exports
+  `detectDateFormat`). One header table `W13CM.OL_COLS` (English and Simplified Chinese names per column; unknown columns
+  ignored; another language → an error listing the expected headers). Bytes are read as UTF-8 (BOM or not) or UTF-16 LE / BE
+  (`W13CM.decodeCsv`); replacement characters add a "save as CSV UTF-8" warning. subject → title (empty: skipped and
+  counted, `plan.counts.skipped`), notes → notes, categories (`;` or `,`) → tags, priority High 3 / Low 1 / Normal 0,
+  start / due → start / due (ISO preferred, else `detectDateFormat` over all three date columns; ambiguous → a warning with
+  the reading), Completed or Complete = true / 100 → done with `completedAt` from Date Completed (local noon; missing →
+  import time and a warning), "Waiting on someone else" → waiting, Deferred → someday, else next. Every task goes into one
+  project named after the file (an active project of that name is reused). Each task has
+  `importId = "outlook-csv:<file name>:<hash of title|start|due|status>"` and `ext = {system: "outlook-csv", id: "<file
+  name>:<hash>"}`, so re-importing the file skips unchanged rows ("already imported") and imports changed rows as new tasks.
+  Caps: 20 MB, 50,000 rows. Preview, Undo import and the journal are io-extra's.
+- **Dropbox (225).** Layout: `/<app folder>/Trellis Sync/trellis-sync-<device>.json` (unchanged) and
+  `/<app folder>/Trellis Sync/attachments/<attachment id>` (ids must match `[A-Za-z0-9_-]{1,128}`). The provider's sync is
+  `W13CM.dbxSync` (GX.DropboxTransport through a fetch that waits out 429 Retry-After, at most 60 s, twice; a 409 on a write
+  creates the folder and retries once; a 401 refreshes the token once, then "Dropbox sign-in expired or was revoked;
+  reconnect"). After the device files: this device's large files (`local: "idb"`) without `dbx` are uploaded (sealed `TRB1`
+  with sync encryption on, through `W10D.blobBody`; over 150 MB in an upload session of 8 MB parts) and the record gets
+  `blob: <sha256 of the uploaded body>`, `blobEnc` when sealed, `dbx: 1`; files in attachments/ that no task, project or
+  page names and that are over a day old are deleted. Another device downloads a file the first time its task opens
+  (checked and opened with `W10D.blobFile`, kept in IndexedDB; attSrc then serves it). A missing file is an error on that
+  attachment, never on the sync. Test connection: `POST /2/users/get_current_account` on the API host and a download of
+  `Trellis Sync/.trellis-ping` on the content host (409 not_found = reachable), shown separately. First run: after the PKCE
+  redirect, `syncNow("dropbox")`; on success the sync meta gets `provider: "dropbox", auto: true`; on failure the previous
+  provider stays. Disconnect (Sign out) clears the device's tokens and leaves the Dropbox files. Tokens stay in device meta
+  `gxDropbox`. `GXUI.dbxDeps()` hands the lazy module the fetch / auth / account.
+- **Offline transcription (29).** Settings → AI → Voice capture → "Transcribe with: On this device (offline)":
+  `lpSet("sttProvider", "local")`, `lpSet("sttLocalModel", "tiny" | "base")`, `lpSet("sttModelSource", url)` (else the sync
+  server's `/v1/models`), `lpGet("sttLocalReady")` = the downloaded model. Nothing is fetched before Download. Download
+  reads `<source>/manifest.json` = `{runtime: {url, sha256}, files?: [{name, url, sha256}], models: {tiny|base: {url,
+  sha256, bytes?}}}`, checks every file's SHA-256 (a mismatch refuses the download and keeps nothing) and stores them in the
+  Cache API store `trellis-stt-v1`. Engine protocol (the runtime is a Web Worker made from its verified bytes):
+  `{type: "init", model: ArrayBuffer, files: {name: ArrayBuffer}}` → `{type: "ready"}` | `{type: "error", message}`;
+  `{type: "run", id, pcm: Float32Array (16 kHz mono), lang}` → `{type: "text", id, text}` | `{type: "error", id, message}`.
+  A real model: a WebAssembly build of a recogniser (for example whisper.cpp) wrapped in a worker that speaks this protocol,
+  served with its model files and the manifest. Transcribing makes no request. With no AI provider Ramble gets an offline
+  mic button (`#w13cMic`) and "Find tasks" uses the quick-add rules (`W13CM.splitSpoken`), unless the AI provider's base URL
+  is on this computer (localhost / 127.x / [::1]). `AFA.transcribe` / `AFA.status().stt` / `AFA.askJSON` (Ramble's step)
+  follow the setting (js/wave10-ai.js). Remove model empties the store.

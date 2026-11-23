@@ -548,3 +548,19 @@ Built from the clean-room behaviour specs only (no Mindwtr source); code in `app
 | 132 | Round 10 (clean-room build): optional **Switcher** style (per device; default in the Mindwtr look): one control at the bottom of the sidebar, in the header under 768 px, summary "All areas" / "Home +1", tooltip with the full selection, × reset, list that stays open (cycle included → excluded → off, arrows / Space / Esc), same filter as the buttons and 1–9 / 0. | W13B-03 |
 | N3 | Round 10 (clean-room build): weekly review's last step has a collapsed **Details** look-back: this week's completed tasks by project or area (remembered per device), counts, estimate and tracked sums, titles open read-only. | W13B-05 |
 | N4 | Round 10 (clean-room build): **No estimate** filter value (Next / Focus / Board, saved Focus filters, `time:none` in the filter language) and a bulk **Time estimate** control (presets 5 min–4 h, Custom…, Clear; one undo step); hidden when estimates are off. | W13B-04 |
+
+## Round 10 clean-room builds — Wave C
+
+Built from the clean-room spec (scratchpad SPEC, sections N1, N2, N6, 225, 29 and the 197 / 200 guards) without reading
+Mindwtr. Tests: app/test/w13-ics.test.js (W13I-xx), app/test/w13-import.test.js (W13M-xx), app/test/w13-cal.smoke.js
+(W13C-xx); contract in app/CONTRACT.md "Wave 13 C".
+
+| # | Round 10 (clean-room build) |
+|---|---|
+| N1 | Page titles for captured web addresses: a bare http(s) address from quick add, the capture window or a list's add field gets a link, then the page's og:title / twitter:title / `<title>` (apps' native fetch, else the sync server's `/v1/link-preview`, else a CORS fetch; private hosts refused; per-device switch, off = no request; retried once at the next start). `W13C.lookupLabel` for the editor. W13C-01; server refusal of private targets: server/test/wave9-pages.test.js W9P-S03, ssrf.test.js. |
+| N2 | Calendar feed recurrence: lib/ics-expand.js (lazy) with BYDAY ordinals, BYMONTHDAY<0, BYSETPOS, WKST, RDATE, RECURRENCE-ID overrides (moved / retitled / cancelled), EXDATE on date and time, loop bounds, unreadable-rule warning on the feed, cache version 2. The three reported bugs are fixed (3MO → 2027-01-18, 2TU, no duplicate of a moved instance). W13I-01…09, W13C-02. |
+| N6 | Microsoft To Do (Outlook Tasks CSV): English and Simplified Chinese headers in one table, UTF-8 / BOM / UTF-16, status / priority / categories / dates mapping, one project per file, importId per row, re-import skips unchanged rows, io-extra preview and Undo import. W13M-01…06, W13C-05. |
+| 225 | Dropbox completed: attachments in `Trellis Sync/attachments/<id>` (TRB1 when encrypted, upload sessions, first-open download, purge of unreferenced files), Test connection per host, first sign-in syncs and selects Dropbox with auto-sync, 401 refresh / reconnect message, 409 folder retry, 429 Retry-After. W13C-06…08. |
+| 29 | Offline transcription: "On this device (offline)" with tiny / base models downloaded only on request, SHA-256-checked, kept in the Cache API, run in a worker from verified bytes; Ramble works offline with quick-add splitting; Remove model. Real engines plug in through the documented worker protocol (no model is shipped). W13C-09. |
+| 197 | Guard: a URL feed is shown after a reload and fetched again only after 30 minutes. W13C-03 (plus test/calendar-reload.smoke.js for a file feed). |
+| 200 | Guard: CATEGORIES calendars Work / Family after a reload; a hidden one stays hidden after a reload. W13C-04. |
