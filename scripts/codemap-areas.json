@@ -690,9 +690,15 @@
    "area": "tasks",
    "split": true
   },
-  "js/wave13-e.js": {
+  "js/review/contexts-step.js": {
    "area": "review",
-   "split": true
+   "to": "js/review/contexts-step.js",
+   "note": "From js/wave13-e.js (step 3). Lazy, loaded by js/core/ui-base.js w13eJS (by W13E function name). ContextsStep, merged into W13E. ACT.w13e dispatches to W13E.ops, which each file adds to."
+  },
+  "js/sync/move-guard.js": {
+   "area": "sync",
+   "to": "js/sync/move-guard.js",
+   "note": "From js/wave13-e.js (step 3). Lazy, loaded by js/core/ui-base.js w13eJS (by W13E function name). MoveGuard, merged into W13E."
   },
   "js/platform/native-shell.js": {
    "area": "platform",
@@ -1682,25 +1688,6 @@
     }
    ],
    "note": "Lazy (W13C.load). Node tests require it for the pure parts (outlookTasksCSV, decodeCsv, splitSpoken, Dropbox helpers): each new file keeps its module.exports. Last batch of step 3."
-  },
-  "js/wave13-e.js": {
-   "default": "js/review/contexts-step.js",
-   "blocks": [
-    {
-     "match": "^E2",
-     "to": "js/review/contexts-step.js"
-    },
-    {
-     "match": "^E4",
-     "to": "js/sync/move-guard.js"
-    },
-    {
-     "match": "^actions",
-     "to": "js/review/contexts-step.js",
-     "note": "each action goes with its feature"
-    }
-   ],
-   "note": "Lazy (ui-base.js lzJS(\"wave13-e\"), w13e, w13eh). Both new files stay lazy: w13e(f) dispatches by name to lzJS(\"review/contexts-step\") or lzJS(\"sync/move-guard\"); W13E stays the merged object."
   },
   "js/fixes-data.js": {
    "default": "js/tasks/attachments.js",

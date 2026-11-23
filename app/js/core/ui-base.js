@@ -9,14 +9,15 @@ const NAV_EXTRA = []; // sidebar items: {group, route, label, icon, count?: () =
 const DRAWER_SECTIONS = []; // fns(task) → html inserted in the task drawer (after Relations)
 const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
 const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by ui-flows.js)
-/* Loaded on first use: js/projects/project-tools.js (W13B: projects, areas, review, bulk estimates) and js/wave13-e.js (W13E: review
-   contexts step, sync-move check); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */
+/* Loaded on first use: js/projects/project-tools.js (W13B: projects, areas, review, bulk estimates), js/review/contexts-step.js and
+   js/sync/move-guard.js (W13E); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */
 let W13B = null, W13E = null; const lzP = {};
 const lzJS = f => lzP[f] || (lzP[f] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/" + f + ".js"; s.onload = res; s.onerror = () => { delete lzP[f]; rej(Error(s.src)); }; document.head.appendChild(s); }));
 const w13b = () => lzJS("projects/project-tools").then(() => W13B);
 const w13h = (f, ...a) => (W13B ? W13B[f](...a) : (w13b().then(() => render(), () => {}), ""));
-const w13e = (f, ...a) => lzJS("wave13-e").then(() => W13E[f](...a));
-const w13eh = (f, ...a) => (W13E ? W13E[f](...a) : (lzJS("wave13-e").then(() => render(), () => {}), ""));
+const w13eJS = f => (f === "moveGuard" || f === "missingFor" ? lzJS("sync/move-guard") : lzJS("review/contexts-step")); // W13E function → its file
+const w13e = (f, ...a) => w13eJS(f).then(() => W13E[f](...a));
+const w13eh = (f, ...a) => (W13E && W13E[f] ? W13E[f](...a) : (w13eJS(f).then(() => render(), () => {}), ""));
 /** Before sync moves (to = {provider} | {server}): go() unless the user cancels the list of files that can't come along. */
 const syncMove = (to, go, no) => Object.values(S.tasks).concat(Object.values(S.projects)).some(o => (o.attachments || []).some(a => a && a.local === "idb" && !a.missing)) ? w13e("moveGuard", to).then(ok => (ok ? go : no || (() => {}))(), go) : go();
 /** A link's href, or null: scheme-less text gets https://, then W13D.safeHref (index.html) decides. */

@@ -519,7 +519,7 @@
     { id: "focus", label: "Focus", title: "Choose today's focus", desc: "", empty: () => S.settings.includeFocusStep === false, skip: "", body: dvFocus },
     { id: "done", label: "Complete", title: "You're set for today", desc: "", empty: () => false, body: dvComplete, last: true },
   ];
-  /* Wave 13 E (E2): optional Contexts step after Waiting For (settings.reviewContexts, synced; body in js/wave13-e.js) */
+  /* Wave 13 E (E2): optional Contexts step after Waiting For (settings.reviewContexts, synced; body in js/review/contexts-step.js) */
   const CTX_STEP = { id: "contexts", label: "Contexts", title: "Review your contexts", desc: "Are these still the right next actions in each context?", empty: () => !liveTasks().some(t => t.status === "next" && (t.contexts || []).length), skip: "No next actions with a context — skipped", body: () => w13eh("ctxStep") };
   const STEPS = { get weekly() { return S.settings.reviewContexts ? WEEKLY.slice(0, 4).concat(CTX_STEP, WEEKLY.slice(4)) : WEEKLY; }, daily: DAILY };
   const rvCtxSw = () => swc("reviewContexts", esc(L("w13e.rvCtx")), esc(L("w13e.rvCtxSub")));

@@ -1,8 +1,8 @@
-/* Round 10 clean-room wave E (js/wave13-e.js W13E; js/calendar/calendar.js, js/review/flows.js, js/wave13-cal-more.js, js/objects/files.js,
+/* Round 10 clean-room wave E (W13E: js/review/contexts-step.js, js/sync/move-guard.js;js/calendar/calendar.js, js/review/flows.js, js/wave13-cal-more.js, js/objects/files.js,
    js/plane/plane.js, js/parity.js, js/wave5-data.js; prefix w13e). Ids W13E-xx.
    Run: NODE_PATH=<repo>/node_modules node app/test/w13-wave-e.smoke.js   (ONLY=W13E-03 runs one)
    Dropbox is a local fake on 127.0.0.1 (API and content hosts, like W13C-06…08); every other http(s) request is aborted.
-     W13E-00 js/wave13-e.js is not loaded at start
+     W13E-00 js/review/contexts-step.js and js/sync/move-guard.js are not loaded at start
      W13E-01 E1 calendar "Starts" toggle: start D1 + due D5 on both / only D5; start-only task; month, week and agenda;
              timed starts stay; the off state survives a reload
      W13E-02 E2 weekly review Contexts step: off → step ids unchanged; on → "contexts" after "waiting", before "projects";
@@ -87,7 +87,7 @@ const dbxAcct = (extra = {}) => Object.assign({ clientId: "appkey", accessToken:
   /* W13E-00 */
   await T("W13E-00", async ({ ok, open }) => {
     const p = await open();
-    ok(!p.scripts.some(s => /wave13-e\.js/.test(s)) && await p.ev(() => W13E === null), "js/wave13-e.js is not loaded at start");
+    ok(!p.scripts.some(s => /contexts-step\.js|move-guard\.js/.test(s)) && await p.ev(() => W13E === null), "the W13E files are not loaded at start");
   });
 
   /* W13E-01 E1 */
