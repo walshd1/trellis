@@ -526,6 +526,9 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   file with an executable bit); UNC, `smb:`, `nfs:` and device paths are refused. In the page, `W13D.safeHref` refuses
   `javascript:`, `vbscript:`, `file:` and `data:` links (raster `data:` images only as previews), and the Files preview is a
   whitelist (raster images, PDF, audio, video, plain text): SVG, HTML, XHTML and XML are offered as downloads only.
+  Every task, project, notes and Inbox link goes through it (drawer links, rendered notes, `TrellisSafe.url`); attachment
+  links are never `data:` hrefs: the same whitelist opens from a `blob:` copy in a new tab without an opener, and other
+  types (HTML, SVG, XML …) are downloaded, never opened as a same-origin page (`app/js/ui-detail.js` `attOpen`).
 - **Device calendar (201).** Permission is asked only when the switch is turned on; only the chosen calendar id is written;
   every pushed event carries `trellis:task/<id>` (URL, `X-TRELLIS-TASK`, end of the notes) and the native side checks it
   before any change or delete, so events Trellis did not make are never touched. Linux uses the session bus only. The
