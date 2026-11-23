@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1660,
+    "typeofGuards": 1659,
     "windowAssign": 180
   },
   "files": {
@@ -51,7 +51,7 @@
     "i18n/languages.js": {
       "overrides": 1
     },
-    "views-extra.js": {
+    "calendar/subscriptions.js": {
       "overrides": 1
     },
     "ui-extra.js": {

@@ -691,9 +691,50 @@
    "area": "core",
    "to": "js/core/version.js"
   },
-  "js/views-extra.js": {
+  "js/views/planner.js": {
    "area": "views",
-   "split": true
+   "to": "js/views/planner.js",
+   "note": "From js/views-extra.js (step 3), at its slot in section order. Creates window.VX (the merged test hook; helpers shared as VX._h). Sections 0 to 3 and the card keys: the plan's views/cards.js, views/filters.js, views/today-board.js and views/planner.js, kept as one file at views-extra.js's slot to stay inside the start-up weight; ROUTES, NAV_EXTRA, BODY and AFTER entries keep their order."
+  },
+  "js/calendar/subscriptions.js": {
+   "area": "calendar",
+   "to": "js/calendar/subscriptions.js",
+   "note": "From js/views-extra.js (step 3), at its slot in section order. Loads lib/ics-expand.js lazily by path. Its SETTINGS_SECTIONS entry keeps its order."
+  },
+  "js/views/boards.js": {
+   "area": "views",
+   "to": "js/views/boards.js",
+   "note": "From js/views-extra.js (step 3), at its slot in section order. Section 10 (Kanban bucket drag) loads with js/tasks/row-order.js, in section order."
+  },
+  "js/views/reports.js": {
+   "area": "views",
+   "to": "js/views/reports.js",
+   "note": "From js/views-extra.js (step 3), at its slot in section order. Section 13 (Logbook timing, app badge) is js/views/logbook-and-badge.js, in section order (AFTER, SETTINGS_SECTIONS and COMPLETE_HOOKS order)."
+  },
+  "js/views/focus-page.js": {
+   "area": "views",
+   "to": "js/views/focus-page.js",
+   "note": "From js/views-extra.js (step 3), at its slot in section order. Its renderDrawer wrap calls VX._h.drawerExtras (js/tasks/row-order.js, loaded after it) at render time."
+  },
+  "js/projects/project-views.js": {
+   "area": "projects",
+   "to": "js/projects/project-views.js",
+   "note": "From js/views-extra.js (step 3), at its slot in section order. Its openModal wrap calls VX._h.mountBuilder (js/views/filter-builder.js, loaded after it) when the dialog opens."
+  },
+  "js/tasks/row-order.js": {
+   "area": "tasks",
+   "to": "js/tasks/row-order.js",
+   "note": "From js/views-extra.js (step 3), at its slot in section order. Sections 9 to 11, in section order: section 10 is the plan's views/boards.js part; section 11 (18 lines, the plan's tasks/attachments.js part, which loads at #50) is merged here for the start-up weight. Its drawerExtras is called from js/views/focus-page.js's renderDrawer wrap through VX._h."
+  },
+  "js/views/filter-builder.js": {
+   "area": "views",
+   "to": "js/views/filter-builder.js",
+   "note": "From js/views-extra.js (step 3), at its slot in section order. The plan's views/filters.js part, after sections 9 to 11 in section order; js/projects/project-views.js calls VX._h.mountBuilder."
+  },
+  "js/views/logbook-and-badge.js": {
+   "area": "views",
+   "to": "js/views/logbook-and-badge.js",
+   "note": "From js/views-extra.js (step 3), at its slot in section order. The plan's views/reports.js part, kept last in section order."
   },
   "js/tasks/template-gallery-data.js": {
    "area": "tasks",
@@ -1665,85 +1706,6 @@
     }
    ],
    "note": "Window-assigned API (32 window.X =): recoverySnapshot, dlog, dropOnStatus, … are globals other files call."
-  },
-  "js/views-extra.js": {
-   "default": "js/views/boards.js",
-   "blocks": [
-    {
-     "match": "^0\\. Shared",
-     "to": "js/views/cards.js"
-    },
-    {
-     "match": "^free time",
-     "to": "js/views/cards.js"
-    },
-    {
-     "match": "^1\\. Filters popover",
-     "to": "js/views/filters.js"
-    },
-    {
-     "match": "^2\\. Today and Upcoming",
-     "to": "js/views/today-board.js"
-    },
-    {
-     "match": "^3\\. Planner",
-     "to": "js/views/planner.js"
-    },
-    {
-     "match": "^keyboard on cards",
-     "to": "js/views/cards.js"
-    },
-    {
-     "match": "^4\\. Calendar subscriptions",
-     "to": "js/calendar/subscriptions.js"
-    },
-    {
-     "match": "^5\\. Boards",
-     "to": "js/views/boards.js"
-    },
-    {
-     "match": "^6\\. Metrics",
-     "to": "js/views/reports.js"
-    },
-    {
-     "match": "^Summary report",
-     "to": "js/views/reports.js"
-    },
-    {
-     "match": "^7\\. Focus page",
-     "to": "js/views/focus-page.js"
-    },
-    {
-     "match": "^8\\. Project pages",
-     "to": "js/projects/project-views.js"
-    },
-    {
-     "match": "^9\\. Drag to reorder",
-     "to": "js/tasks/row-order.js"
-    },
-    {
-     "match": "^10\\. Kanban",
-     "to": "js/views/boards.js"
-    },
-    {
-     "match": "^11\\. Attachment previews",
-     "to": "js/tasks/attachments.js"
-    },
-    {
-     "match": "^12\\. Point-and-click filter",
-     "to": "js/views/filters.js"
-    },
-    {
-     "match": "^13\\. Logbook",
-     "to": "js/views/reports.js"
-    },
-    {
-     "match": "^Styles",
-     "to": "js/views/boards.js",
-     "note": "rules go to the feature files above, rule by rule"
-    }
-   ],
-   "note": "VX (test hook). Loads lib/ics-expand.js lazily by path (section 4)."
   },
   "js/ui-extra.js": {
    "default": "js/settings/list-themes.js",

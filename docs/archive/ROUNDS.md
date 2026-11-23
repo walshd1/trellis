@@ -557,3 +557,28 @@ scripts/codemap-areas.json notes the source of each new file.
  * The UI part (Settings → Data: "More importers", "Export formats", "Automatic backups"; preview → import → undo) runs only
  * in the browser and plugs in through SETTINGS_SECTIONS / ACT / SWEEP_HOOKS. */
 ```
+
+## `app/js/views-extra.js`
+
+```text
+/* Trellis planning views, boards and reports (gap closers from docs/benchmarks/FULL-*.md, round 2).
+ * Super Productivity is MIT (behaviour only here; no code copied). Vikunja is AGPL-3.0: behaviour from its user docs only.
+ * Todoist, TickTick, Things: public documentation / product knowledge only.
+ *   1. Filters popover in Today, Upcoming and project pages (Todoist per-view filter), "Save as view" (SP list-layout board).
+ *   2. Board layout for Today and Upcoming (Todoist): day columns, drag between days.
+ *   3. Planner (SP): side-by-side day columns, an Unplanned tray, capacity and a free-time line; free-time line in the
+ *      calendar's Plan panel; keyboard: arrows / J K between cards and columns, Ctrl+Shift+←/→ moves a card a day.
+ *   4. Calendar subscriptions by iCal URL (or .ics file) in every build: events show in Calendar, Today, Upcoming,
+ *      Planner, and take time out of capacity / free time.
+ *   5. Boards (SP): more panel rules (estimate, time spent, due range, backlog, parent only), list layout, keyboard.
+ *   6. Metrics: impact/energy trend charts (Progress), a summary report builder with copy/share (TickTick Summary,
+ *      SP share), celebration when finishing the day, export buttons on worklog month/week rows.
+ *   7. Focus page: editable notes of the linked task, ambient sounds (WebAudio); time tracking off switch; Domina mode.
+ *   8. Project pages: calendar layout, note lists and task ↔ note conversion (TickTick).
+ *   9. Drag to reorder rows in every list (Todoist), pin a task to the top of its list (TickTick).
+ *  10. Kanban: drag bucket headers to reorder (Vikunja). 11. Attachment previews: video, PDF, image zoom (Vikunja).
+ *  12. Point-and-click filter builder in the saved filter dialog (TickTick). 13. Logbook timing and app badge (Things).
+ * Plugs in through ROUTES / BODY wrappers / ACT / AFTER / NAV_EXTRA / SETTINGS_SECTIONS / DRAWER_SECTIONS / ROW_META /
+ * COMPLETE_HOOKS and a few wrapped globals (filterState, activeFilterCount, areaFiltered, routeMeta, openModal,
+ * renderDrawer, calCapHTML, taskMenuExtrasHTML, runTaskMenuExtra, spStart). */
+```
