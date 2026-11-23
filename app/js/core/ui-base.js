@@ -27,6 +27,7 @@ const areaSw = () => lpGet("areaSwitcher", S.settings.lookFeel === "mindwtr" ? "
 const L = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // shell i18n shorthand (see js/i18n/i18n.js)
 /** L() with an English fallback for keys not yet in the catalogue. */
 const LX = (k, fb, v) => { const r = L(k, v); return r && r !== k ? r : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
+const LXP = p => (k, fb, v) => LX(p + k, fb, v); // LX for one strings prefix: const IT = LXP("w5u.")
 function addStyle(css) { const s = document.createElement("style"); s.textContent = css; document.head.appendChild(s); }
 /* Shell icons (own drawings, 24px grid, stroke-only like the rest of ICONS). */
 Object.assign(ICONS, {

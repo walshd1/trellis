@@ -405,7 +405,8 @@
   },
   "js/plane/importers.js": {
    "area": "plane",
-   "to": "js/plane/importers.js"
+   "to": "js/plane/importers.js",
+   "note": "Ends with plane-r2.js's pull-requests-through-the-server line (step 3)."
   },
   "js/plane/work-items.js": {
    "area": "plane",
@@ -415,9 +416,15 @@
    "area": "plane",
    "to": "js/plane/cycle-module-pages.js"
   },
-  "js/plane-r2.js": {
+  "js/plane/required-and-updates.js": {
    "area": "plane",
-   "split": true
+   "to": "js/plane/required-and-updates.js",
+   "note": "From js/plane-r2.js (step 3). PlaneUpdates; PlaneR2 is its alias. Project pages stay here (the plan appended them to cycle-module-pages.js, which would move their ROUTES / BODY entries ahead of four plane files)."
+  },
+  "js/plane/home-widgets.js": {
+   "area": "plane",
+   "to": "js/plane/home-widgets.js",
+   "note": "From js/plane-r2.js (step 3). At plane-r2.js's slot, not appended to home-analytics.js: its AFTER entry stays after importers.js's. Loads after the project-pages part, which shares no registry with it."
   },
   "js/plane/types.js": {
    "area": "plane",
@@ -1903,35 +1910,6 @@
     }
    ],
    "note": "Window-assigned API (32 window.X =): recoverySnapshot, dlog, dropOnStatus, … are globals other files call."
-  },
-  "js/plane-r2.js": {
-   "default": "js/plane/required-and-updates.js",
-   "blocks": [
-    {
-     "match": "^required properties",
-     "to": "js/plane/required-and-updates.js"
-    },
-    {
-     "match": "^pull requests",
-     "to": "js/plane/importers.js"
-    },
-    {
-     "match": "^notification preferences",
-     "to": "js/plane/required-and-updates.js"
-    },
-    {
-     "match": "^status updates",
-     "to": "js/plane/required-and-updates.js"
-    },
-    {
-     "match": "^Home",
-     "to": "js/plane/home-analytics.js"
-    },
-    {
-     "match": "^project pages",
-     "to": "js/plane/cycle-module-pages.js"
-    }
-   ]
   },
   "js/io-extra.js": {
    "default": "js/io/importers-more.js",

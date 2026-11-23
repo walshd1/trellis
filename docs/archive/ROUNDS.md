@@ -39,3 +39,23 @@ scripts/codemap-areas.json notes the source of each new file.
  *     wrap and the width of new pages.
  *   - More → Export as PNG: the page (title and blocks, pictures included) drawn on a canvas at 2× as one long PNG. */
 ```
+
+## `app/js/plane-r2.js`
+
+```text
+/* Plane, round-2 additions (prefix plr, strings plx.*; FULL-PLANE 28, 116/117, 144, 143, 93, 94, 142). Plane is AGPL-3.0:
+ * behaviour from its documentation only, no code copied. CONTRACT.md "Plane".
+ *   - Required properties per work-item type (project.itemTypes[].required = [field ids], set in project settings):
+ *     AFDB.requiredMissing(task) lists the empty ones; the form view refuses to save without them; an item missing one
+ *     shows "Missing required: …" in its panel.
+ *   - Pull requests: the sync server fetches them (POST /v1/integrations/prs, SSRF-safe) when there is one; js/plane/importers.js pages past
+ *     100 and checks every 15 minutes while the app is open.
+ *   - Settings → Notifications: per event (state change, property change, comment, mention, assignment) in-app and e-mail
+ *     switches; e-mail goes through the sync server (follow e-mails, batched every 15 minutes, src/integrations.js).
+ *   - Status updates on cycles and projects: on track / at risk / off track with text, reactions and comments, newest
+ *     first; the latest status is a badge on cycle cards and project pages, and a Home widget lists them.
+ *   - Home: a quick-links widget (add, edit, delete, reorder, open in a new tab) and dashboard widgets bound to a saved filter
+ *     or a project (number, bar or pie by state, priority, assignee, label or project).
+ *   - Project pages: pages with projectId; a Pages strip and page list on the project, "New page in this project", and a
+ *     page's "Move to project…". */
+```

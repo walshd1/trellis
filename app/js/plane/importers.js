@@ -277,3 +277,5 @@ const PLI = (() => {
   return H;
 })();
 try { module.exports = PLI; } catch (e) { /* browser */ }
+// Pull requests through the sync server, when there is one (browser only)
+if (globalThis.document) PLI.viaServer = async () => { const srv = await DX.server(); return srv ? { post: (path, body) => fetch(srv.base + path, { method: "POST", headers: { Authorization: "Bearer " + srv.token, "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => { if (!r.ok) return r.json().catch(() => ({})).then(j => { throw new Error(j.error || "HTTP " + r.status); }); return r; }) } : null; };
