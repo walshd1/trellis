@@ -634,9 +634,30 @@
    "area": "integrations",
    "split": true
   },
-  "js/wave10-ui.js": {
+  "js/settings/settings-search.js": {
    "area": "settings",
-   "split": true
+   "to": "js/settings/settings-search.js",
+   "note": "From js/wave10-ui.js (step 3). Creates window.W10U (the merged test hook). Also holds wave10-ui's project-cover rules (above the title), which stay after wave9's cover rules."
+  },
+  "js/settings/date-display.js": {
+   "area": "settings",
+   "to": "js/settings/date-display.js",
+   "note": "From js/wave10-ui.js (step 3). Stays at wave10-ui.js's slot: the time format wraps Date#toLocale*String over js/i18n/languages.js's wrapper (#50, the plan's display-options.js is #44), the task-age chip keeps its ROW_META / SETTINGS_SECTIONS place (the plan's tasks/dates.js is #47), and the lunar wrapper needs w7dLunarOf from wave7-data.js (#62, the plan's calendar/lunar.js is #61)."
+  },
+  "js/core/save-safety.js": {
+   "area": "core",
+   "to": "js/core/save-safety.js",
+   "note": "From js/wave10-ui.js (step 3)."
+  },
+  "js/tasks/multi-select.js": {
+   "area": "tasks",
+   "to": "js/tasks/multi-select.js",
+   "note": "From js/wave10-ui.js (step 3)."
+  },
+  "js/tasks/inline-paste.js": {
+   "area": "tasks",
+   "to": "js/tasks/inline-paste.js",
+   "note": "From js/wave10-ui.js (step 3). Stays at wave10-ui.js's slot (the plan's tasks/quick-add.js is #56): its capture-phase paste listener calls stopImmediatePropagation, so it must stay after wave9-ui.js's paste listener."
   },
   "js/wave11-notes.js": {
    "area": "notes",
@@ -1365,49 +1386,6 @@
     }
    ],
    "note": "W9A (test hook; ui-flows.js and ui-detail.js reach it with typeof guards)."
-  },
-  "js/wave10-ui.js": {
-   "default": "js/settings/settings-search.js",
-   "blocks": [
-    {
-     "match": "^1\\. SETTINGS SEARCH",
-     "to": "js/settings/settings-search.js"
-    },
-    {
-     "match": "^2\\. TIME FORMAT",
-     "to": "js/settings/display-options.js"
-    },
-    {
-     "match": "^3\\. SHOW TASK AGE",
-     "to": "js/tasks/dates.js"
-    },
-    {
-     "match": "^4\\. SAVE-FAILURE BANNER",
-     "to": "js/core/save-safety.js"
-    },
-    {
-     "match": "^5\\. SELECT MODE",
-     "to": "js/tasks/multi-select.js"
-    },
-    {
-     "match": "^6\\. EXPORT SELECTED",
-     "to": "js/tasks/multi-select.js"
-    },
-    {
-     "match": "^7\\. LUNAR DATES",
-     "to": "js/calendar/lunar.js"
-    },
-    {
-     "match": "^8\\. PASTE SEVERAL LINES",
-     "to": "js/tasks/quick-add.js"
-    },
-    {
-     "match": "^STYLES",
-     "to": "js/settings/settings-search.js",
-     "note": "rules go to the feature files above, rule by rule; item 9 (project cover) goes to js/projects/project-cover.js"
-    }
-   ],
-   "note": "W10U (test hook)."
   },
   "js/wave10-data.js": {
    "default": "js/sync/live-push.js",

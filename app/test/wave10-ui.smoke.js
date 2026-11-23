@@ -1,4 +1,4 @@
-/* Wave-10 UI fixes (js/wave10-ui.js plus the table-toolbar fix in js/notes/editor.js). Test ids W10U-xx are cited in
+/* Wave-10 UI fixes (js/settings/settings-search.js, js/settings/date-display.js, js/core/save-safety.js, js/tasks/multi-select.js, js/tasks/inline-paste.js plus the table-toolbar fix in js/notes/editor.js). Test ids W10U-xx are cited in
    docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-ui.smoke.js [id-regex] */
 "use strict";
 const { chromium } = require("playwright");

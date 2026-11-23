@@ -127,3 +127,25 @@ scripts/codemap-areas.json notes the source of each new file.
  *  5. Settings → Sync: "Change sync passphrase" (key rotation, SyncEnc.rotate in js/sync/sync.js).
  */
 ```
+
+## `app/js/wave10-ui.js`
+
+```text
+/* Trellis wave-10 UI fixes from the round-7 audits (docs/benchmarks/FULL-*.md), prefix w10u. Clean-room: behaviour from the
+ * products' public docs and general knowledge (Mindwtr feature map, AppFlowy, TickTick, Things 3); nothing copied from
+ * Mindwtr or Vikunja (AGPL). Test ids W10U-xx (test/wave10-ui.smoke.js).
+ *   1. Settings search (Mindwtr A24): a search box on the Settings pages, and settings in Ctrl/Cmd+K. Choosing a result
+ *      opens its category, scrolls to the setting and highlights it.
+ *   2. Time format 12-hour / 24-hour, independent of the language (Mindwtr A27): settings.timeFormat "12" | "24" (unset =
+ *      follow the language). Applied to every time Trellis shows through Date#toLocale*String (fmtTime, calendar, rows,
+ *      drawer, history…).
+ *   3. Show task age in rows (Mindwtr A26): settings.showTaskAge adds "12 days old" to open task rows.
+ *   4. Save-failure banner with Try again (Mindwtr A31) instead of a passing toast; it stays until a save works again.
+ *   5. Select mode: changing lists clears the selection (Mindwtr A15 note).
+ *   6. Export selected as CSV saves a file in a plain browser (Mindwtr A30).
+ *   7. Lunar dates in the calendar use the UI language's numbers outside Chinese (TickTick #116 / gap 9).
+ *   8. Pasting several lines into an inline new-task field (project sections, list / table / board "add" rows, the
+ *      Add-a-subtask box) offers "Add N tasks", like the quick-add box (TickTick gap 8, Things gap 9).
+ *   9. Project cover drawn above the project title (AppFlowy row 40).
+ *  (The task-drawer table toolbar fix, AppFlowy bug 3, is in js/notes/editor.js tableBar.) */
+```
