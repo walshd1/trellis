@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1674,
+    "typeofGuards": 1670,
     "windowAssign": 180
   },
   "files": {
@@ -88,8 +88,11 @@
       "overrides": 1,
       "wrapGlobal": 1
     },
-    "wave6-data.js": {
-      "overrides": 2
+    "review/next-action-fed.js": {
+      "overrides": 1
+    },
+    "integrations/plugin-api-folders.js": {
+      "overrides": 1
     },
     "tasks/task-names-in-views.js": {
       "overrides": 1,

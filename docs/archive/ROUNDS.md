@@ -374,3 +374,27 @@ scripts/codemap-areas.json notes the source of each new file.
  * through the server, and direct PDF export. Clean room from AppFlowy and Vikunja public docs. Details: CONTRACT.md
  * "Wave 9 pages collection". Tests: test/wave9-pages.smoke.js (W9P-xx), test/wave9-pages.test.js, server/test/wave9-pages.test.js. */
 ```
+
+## `app/js/wave6-data.js`
+
+```text
+/* Trellis wave-6 data, sync and integration fixes from the round-4 audits (docs/benchmarks/FULL-*.md). Clean-room:
+ * behaviour from the products' public docs (Mindwtr docs only, AGPL: no code), Todoist, OmniFocus (Omni Automation)
+ * and Microsoft Graph public documentation. Test ids W6D-xx (test/wave6-data.smoke.js) and W6S-xx
+ * (server/test/wave6-data.test.js).
+ *   1. Integration-fed projects (Outlook flagged email, issue sources, Planner/To Do, calendar imports, Obsidian watch,
+ *      Jira) never get Mindwtr's "What's the next action?" prompt: their tasks come from elsewhere.
+ *   2. Calendar URL subscriptions whose hosts block browser CORS: window.icsFetchText (used by js/views-extra.js) tries
+ *      the browser first, then the desktop shell (Tauri command fetch_ics), then the user's Trellis Sync server
+ *      (GET /v1/fetch-ics, SSRF-safe, server/src/fetch-ics.js).
+ *   3. Microsoft Planner: default plan + bucket per Planner source (Settings → Integrations) so tasks created in Trellis
+ *      are created in Planner and deletions go there too (GX.SOURCES.planner.create / remove / pushFor).
+ *   4. OmniFocus plug-in API: folders (areas: list / add / update / move projects), tag hierarchy (tree / setParent),
+ *      perspective rules (rules / update / remove) — same sandbox and checked-call model as js/org-extra.js.
+ *   5. Mindwtr A19: a separate banner while syncing over plain HTTP, dismissible per destination (server address).
+ * Elsewhere (targeted fixes where the bugs lived): js/wave5-big.js per-task zone for planned dates (Todoist 20) and
+ * Obsidian watch keeps #tags in titles (Mindwtr 247, js/io-extra.js keepTags); js/wave5-data.js karma counts passed
+ * planned dates (Todoist 89) and the e-mail form keeps ticked boxes (VK-D04); js/core/parse.js bare weekday abbreviations in
+ * the Todoist style (Todoist 2); js/integrations-extra.js OneDrive downloadUrl reads and Planner create;
+ * desktop/src-tauri fetch_ics; server /v1/fetch-ics and Planner plan/bucket in server/src/integrations.js. */
+```

@@ -869,9 +869,30 @@
    "to": "js/review/next-action-context.js",
    "note": "From js/wave5-ui.js (step 3). The plan's review/next-action.js loads at #59."
   },
-  "js/wave6-data.js": {
+  "js/review/next-action-fed.js": {
+   "area": "review",
+   "to": "js/review/next-action-fed.js",
+   "note": "From js/wave6-data.js (step 3), at its slot in section order. Creates window.W6D (the merged test hook) and wraps nextActionPrompt."
+  },
+  "js/calendar/ics-fetch.js": {
+   "area": "calendar",
+   "to": "js/calendar/ics-fetch.js",
+   "note": "From js/wave6-data.js (step 3), at its slot in section order. Stays at wave6-data.js's slot (the plan's calendar/subscriptions.js loads earlier, #51)."
+  },
+  "js/integrations/planner-plan-bucket.js": {
+   "area": "integrations",
+   "to": "js/integrations/planner-plan-bucket.js",
+   "note": "From js/wave6-data.js (step 3), at its slot in section order. Stays at wave6-data.js's slot (the plan's integrations/microsoft-planner.js loads at #107): its SETTINGS_SECTIONS entry keeps its order."
+  },
+  "js/integrations/plugin-api-folders.js": {
+   "area": "integrations",
+   "to": "js/integrations/plugin-api-folders.js",
+   "note": "From js/wave6-data.js (step 3), at its slot in section order. Stays at wave6-data.js's slot (the plan's integrations/plugins-api.js loads at #89): it appends to OXPLG_BOOT in order."
+  },
+  "js/sync/http-banner.js": {
    "area": "sync",
-   "split": true
+   "to": "js/sync/http-banner.js",
+   "note": "From js/wave6-data.js (step 3), at its slot in section order. Its AFTER entry keeps wave6-data.js's place."
   },
   "js/tasks/checklist-drag.js": {
    "area": "tasks",
@@ -1274,32 +1295,6 @@
     }
    ],
    "note": "W5D (test hook)."
-  },
-  "js/wave6-data.js": {
-   "default": "js/integrations/plugins-api.js",
-   "blocks": [
-    {
-     "match": "^1\\. NO NEXT-ACTION PROMPT",
-     "to": "js/review/next-action.js"
-    },
-    {
-     "match": "^2\\. CALENDAR FEEDS WITHOUT CORS",
-     "to": "js/calendar/subscriptions.js"
-    },
-    {
-     "match": "^3\\. MICROSOFT PLANNER",
-     "to": "js/integrations/microsoft-planner.js"
-    },
-    {
-     "match": "^4\\. OMNIFOCUS PLUG-IN API",
-     "to": "js/integrations/plugins-api.js"
-    },
-    {
-     "match": "^5\\. HTTP SYNC BANNER",
-     "to": "js/sync/server-on-web.js"
-    }
-   ],
-   "note": "W6D (test hook)."
   },
   "js/wave7-data.js": {
    "default": "js/integrations/plugins-api.js",
