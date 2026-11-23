@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1666,
+    "typeofGuards": 1664,
     "windowAssign": 180
   },
   "files": {
@@ -61,8 +61,14 @@
     "tasks/habits-and-focus.js": {
       "overrides": 1
     },
-    "wave5-data.js": {
-      "overrides": 5
+    "calendar/bookmark-hash.js": {
+      "overrides": 1
+    },
+    "projects/single-action-lists.js": {
+      "overrides": 3
+    },
+    "views/karma-and-filter-colors.js": {
+      "overrides": 1
     },
     "tasks/checklist-drag.js": {
       "overrides": 1,

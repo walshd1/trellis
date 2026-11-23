@@ -826,9 +826,35 @@
    "area": "projects",
    "split": true
   },
-  "js/wave5-data.js": {
+  "js/tasks/tracking-switch.js": {
+   "area": "tasks",
+   "to": "js/tasks/tracking-switch.js",
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. Creates window.W5D (the merged test hook). Stays at wave5-data.js's slot (tasks/tracking-extras.js loads at #75): its SETTINGS_SECTIONS entry keeps its order."
+  },
+  "js/calendar/bookmark-hash.js": {
+   "area": "calendar",
+   "to": "js/calendar/bookmark-hash.js",
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. Stays at wave5-data.js's slot (the plan's calendar/calendar-url.js loads at #44): AFTER and headKey wrapper order."
+  },
+  "js/sync/server-on-web.js": {
    "area": "sync",
-   "split": true
+   "to": "js/sync/server-on-web.js",
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. The style element also holds the e-mail form rules (tasks/email-reminders.js, next file)."
+  },
+  "js/tasks/email-reminders.js": {
+   "area": "tasks",
+   "to": "js/tasks/email-reminders.js",
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. Its SETTINGS_SECTIONS entry keeps its order."
+  },
+  "js/projects/single-action-lists.js": {
+   "area": "projects",
+   "to": "js/projects/single-action-lists.js",
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. Wraps openModal, nextActionPrompt and trellisUrlAction; ACT form:pj-project."
+  },
+  "js/views/karma-and-filter-colors.js": {
+   "area": "views",
+   "to": "js/views/karma-and-filter-colors.js",
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. ROUTES, AFTER, NAV_EXTRA, BODY entries and the renderSide wrapper keep their order."
   },
   "js/tasks/pinned-group.js": {
    "area": "tasks",
@@ -1338,41 +1364,6 @@
     }
    ],
    "note": "W5B (pure helpers; Node: test/wave5-big.test.js) and W5BUI (browser hooks, 24 test uses). The Gitea / Redmine normalizers are vendored to the server (vendor/wave5-big.js, required by server/src/integrations.js): js/integrations/issue-sources.js stays Node-requireable and server/scripts/vendor.js names it."
-  },
-  "js/wave5-data.js": {
-   "default": "js/sync/server-on-web.js",
-   "blocks": [
-    {
-     "match": "^1\\. TIME TRACKING",
-     "to": "js/tasks/tracking-extras.js"
-    },
-    {
-     "match": "^2\\. CALENDAR URL",
-     "to": "js/calendar/calendar-url.js"
-    },
-    {
-     "match": "^3\\. TRELLIS SYNC SERVER",
-     "to": "js/sync/server-on-web.js"
-    },
-    {
-     "match": "^4\\. E-MAIL REMINDERS",
-     "to": "js/tasks/reminder-extras.js"
-    },
-    {
-     "match": "^5\\. OMNIFOCUS",
-     "to": "js/projects/single-action-lists.js"
-    },
-    {
-     "match": "^6\\. TODOIST: KARMA",
-     "to": "js/views/karma-and-filter-colors.js"
-    },
-    {
-     "match": "^Styles",
-     "to": "js/sync/server-on-web.js",
-     "note": "rules go to the feature files above, rule by rule"
-    }
-   ],
-   "note": "W5D (test hook)."
   },
   "js/wave10-int.js": {
    "default": "js/integrations/issue-providers.js",

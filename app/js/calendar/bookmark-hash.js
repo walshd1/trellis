@@ -1,0 +1,33 @@
+/* A freshly opened calendar bookmark keeps its own hash (prefix w5d). */
+"use strict";
+(() => {
+  if (!window.W5D) return;
+  const W = W5D;
+
+  /* ======================================================================
+     2. CALENDAR URL: A FRESHLY OPENED BOOKMARK KEEPS ITS OWN HASH (Mindwtr 195)
+     ====================================================================== */
+  const BOOT_HASH = String(location.hash || "").slice(1);
+  const bootCal = /^calendar-(month|week|day|schedule|year)-(\d{4}-\d{2}-\d{2})$/.exec(BOOT_HASH);
+  W.bootCal = bootCal ? BOOT_HASH : null;
+  if (bootCal) {
+    let touched = false; const t0 = Date.now();
+    ["tc-nav", "tc-mode", "tc-day", "tc-today", "tt-yday", "nav"].forEach(n => { const o = ACT[n]; if (typeof o === "function") ACT[n] = function () { touched = true; return o.apply(this, arguments); }; });
+    document.addEventListener("keydown", () => { touched = true; }, { capture: true });
+    window.addEventListener("hashchange", () => { if (location.hash.slice(1) !== BOOT_HASH) touched = true; }); // a link or a typed address
+    const enforce = () => {
+      if (touched || Date.now() - t0 > 5000 || typeof S === "undefined") return;
+      const r = String(S.route || "");
+      if (r && !/^calendar(-|$)/.test(r)) return; // the person went somewhere else
+      if (location.hash.slice(1) !== BOOT_HASH) { touched = true; return; } // the address changed (a link or a typed URL)
+      if (S.ui.calMode !== bootCal[1] || S.ui.calDay !== bootCal[2] || (r && r !== BOOT_HASH)) {
+        S.ui.calMode = bootCal[1]; S.ui.calDay = bootCal[2]; S.route = BOOT_HASH;
+        try { if (location.hash.slice(1) !== BOOT_HASH) history.replaceState(null, "", "#" + BOOT_HASH); } catch (e) {}
+        if (typeof headKey !== "undefined") { try { headKey = null; } catch (e) {} } // eslint-disable-line no-global-assign
+        if (typeof render === "function" && S.ready) render();
+      }
+    };
+    [0, 150, 400, 900, 1800].forEach(ms => setTimeout(enforce, ms));
+    if (typeof AFTER !== "undefined") AFTER.push(m => { if (m && m.kind === "calendar") enforce(); });
+  }
+})();

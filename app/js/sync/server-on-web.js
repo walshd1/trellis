@@ -1,0 +1,88 @@
+/* The Trellis Sync server on the plain web page, with "Allow insecure connections" (W5D; prefix w5d). */
+"use strict";
+(() => {
+  if (!window.W5D) return;
+  const W = W5D;
+  const W5 = LXP("w5d.");
+  const { META, refresh, sw, msgHTML } = W._h;
+
+  /* ======================================================================
+     3. TRELLIS SYNC SERVER ON THE PLAIN WEB PAGE + "ALLOW INSECURE CONNECTIONS (HTTP)" (Mindwtr A19)
+     ====================================================================== */
+  // The native Trellis apps only: desktop (Tauri) and mobile (Capacitor). The installed web app (TRELLIS_PLATFORM "pwa") is a
+  // browser page, so it is not one of them (same fix as js/wave10-int.js after audit round 8; wave 11).
+  const apps = () => {
+    const w = window;
+    if ((w.__TAURI__ && w.__TAURI__.core) || (w.Capacitor && typeof w.Capacitor.isNativePlatform === "function" && w.Capacitor.isNativePlatform())) return true;
+    return ["desktop", "android", "ios", "mobile"].includes(w.TRELLIS_PLATFORM);
+  };
+  const webDirect = () => !apps() && !(window.claude && window.claude.use) && typeof fetch === "function";
+  function isPrivateHost(host) {
+    const h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "");
+    if (h === "localhost" || /\.(localhost|local|lan|home\.arpa)$/.test(h)) return true;
+    const v4 = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (v4) { const a = +v4[1], b = +v4[2]; return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127); }
+    if (h.includes(":")) return h === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(h) || /^fe[89ab][0-9a-f]?:/.test(h);
+    return false;
+  }
+  /** "" when the sync address may be used; otherwise the reason. */
+  function checkSyncUrl(raw, allowInsecure) {
+    let u; try { u = new URL(raw); } catch (e) { return W5("urlFull", "Enter a full address that starts with https://"); }
+    if (u.protocol === "https:") return "";
+    if (u.protocol === "http:") return isPrivateHost(u.hostname) || allowInsecure ? "" : W5("urlHttp", "Use an https:// address. Plain http only works for addresses on your local network, or turn on “Allow insecure connections (HTTP)”.");
+    return W5("urlFull", "Enter a full address that starts with https://");
+  }
+  W.checkSyncUrl = checkSyncUrl;
+  const srvCfg = () => META().get("w5dServer", {}) || {};
+  const srvSet = patch => META().set("w5dServer", Object.assign({}, srvCfg(), patch));
+  function webClient() {
+    const c = srvCfg(); const base = String(c.url || "").trim().replace(/\/+$/, "");
+    if (!base) throw { code: "selection_required", message: W5("needUrl", "Enter your sync server address first.") };
+    const bad = checkSyncUrl(base, !!c.allowInsecure); if (bad) throw { code: "selection_required", message: bad };
+    if (!c.token) throw { code: "selection_required", message: W5("needToken", "Enter the access token first.") };
+    if (typeof TrellisSyncHttp === "undefined") throw { code: "tool_error", message: "sync client missing" };
+    return TrellisSyncHttp.createSelfHostedProvider({ baseUrl: base, token: c.token, fetch: W.fetch || undefined });
+  }
+  function insecureHTML(on) {
+    return sw("w5d-srv-insecure", on, W5("insecure", "Allow insecure connections (HTTP)"), W5("insecureSub", "Lets this device use a plain http:// sync address on any host, such as a VPN or Tailscale name. Your tasks and access token then travel unencrypted, so use it only on a network you trust. Addresses on your local network work without it."))
+      + (on ? `<p class="px-msg err w5d-warn" role="alert">${esc(W5("insecureWarn", "Insecure connections are allowed on this device: anyone on the network path can read your tasks and token."))}</p>` : "");
+  }
+  function serverFormHTML() {
+    const c = srvCfg();
+    return `<p class="muted w5d-note">${esc(W5("srvNote", "Talks to your self-hosted Trellis Sync server directly. The server must allow this page's address (CORS); the web app served by the server itself always can."))}</p>
+      <div class="fl-grid"><label>${esc(W5("srvUrl", "Server address"))}<input class="ctl" type="url" data-act-change="w5d-srv" data-k="url" value="${esc(c.url || "")}" placeholder="https://sync.example.com" spellcheck="false"></label>
+      <label>${esc(W5("srvToken", "Access token"))}<input class="ctl" type="password" data-act-change="w5d-srv" data-k="token" value="" placeholder="${c.token ? esc(W5("tokenSaved", "Saved. Type to replace")) : ""}" autocomplete="off"></label></div>
+      ${insecureHTML(!!c.allowInsecure)}${msgHTML("srv")}`;
+  }
+  ACT["w5d-srv"] = el => { const k = el.dataset.k; const v = el.value.trim(); if (k === "token") { if (!v) return; el.value = ""; } const go = () => { srvSet({ [k]: v }); if (k === "url") { const bad = v ? checkSyncUrl(v, !!srvCfg().allowInsecure) : ""; W.msg.srv = bad ? { msg: bad, kind: "err" } : null; } refresh(); }; if (k === "url") syncMove({ server: v }, go, refresh); else go(); };
+  ACT["w5d-srv-insecure"] = el => { srvSet({ allowInsecure: !!el.checked }); const u = srvCfg().url; W.msg.srv = u && checkSyncUrl(u, !!el.checked) ? { msg: checkSyncUrl(u, !!el.checked), kind: "err" } : null; refresh(); };
+  if (typeof registerSyncProvider === "function") {
+    registerSyncProvider({
+      id: "selfhosted-web", label: "Trellis Sync Server (direct)", kind: "server",
+      available: () => webDirect(),
+      settingsHTML: serverFormHTML,
+      deltaClient: () => webClient(), // delta sync (js/sync/sync-delta.js): POST /v1/delta on the same server
+      async sync(local, ctx = {}) {
+        const c = webClient();
+        try {
+          if (typeof TrellisSync !== "undefined" && TrellisSync.getCodec && TrellisSync.getCodec().on) return await TrellisSync.runServerSync({ client: c, local, since: ctx.since, now: ctx.now });
+          const res = await c.push(local, ctx.deltaQuery ? { query: ctx.deltaQuery } : {}); // ?delta=<node>:<seq>: the snapshot exchange of a delta device
+          const delta = res && res.delta ? res.delta : undefined;
+          // the server says its merged copy is exactly what we sent: nothing to download (wave 11, js/wave11-perf.js)
+          if (res && res.upToDate === true) return { merged: local, stats: res.stats ? res.stats : undefined, delta };
+          const { snapshot } = await c.pull();
+          return { merged: snapshot, stats: res && res.stats ? res.stats : undefined, delta };
+        } catch (e) {
+          if (e && (e.code === "needs_passphrase" || e.code === "bad_passphrase" || e.code === "no_crypto")) throw e;
+          if (e && e.status === 409 && e.body && e.body.encrypted) throw e;
+          throw { code: e && (e.status === 401 || e.status === 403) ? "needs_reauth" : e && e.status === 0 ? "server_unavailable" : "tool_error", message: String((e && e.message) || "The Trellis Sync server didn't respond.") };
+        }
+      },
+    });
+  }
+  Object.assign(W._h, { srvCfg, webClient }); // for js/tasks/email-reminders.js
+
+  const st = document.createElement("style");
+  st.textContent = `.w5d-note{margin:0;font-size:12px}.w5d-warn{margin:4px 0 0}.w5d-mail .fl-grid{margin:0}`;
+  document.head.appendChild(st);
+})();
