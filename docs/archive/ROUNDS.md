@@ -336,3 +336,32 @@ scripts/codemap-areas.json notes the source of each new file.
  *   translation language (FULL-APPFLOWY 112) are small edits in js/ai/ai-writer.js and js/projects/database.js.
  * Every model call goes through the existing provider layer (CAP.sample / AFA); tests mock it. */
 ```
+
+## `app/js/wave10-ai.js`
+
+```text
+/* Wave 10, builder C (prefix w10a): AI chat answers and saved chats, voice capture settings and Gemini speech to text,
+ * a larger categorised template gallery, PDF export with Unicode text / images / table grid lines, PDF embeds by web
+ * address and link preview cards in the desktop and mobile apps. Test ids W10A-xx (test/wave10-ai.smoke.js), cited in
+ * docs/benchmarks/FULL-*.md.
+ *   1. AI chat (FULL-APPFLOWY 169): every answer has Add to page, Copy, Make tasks and (the last one) Regenerate. Chats are
+ *      saved on this device (localStorage "w10a-chats-v1": questions and answers only, never keys or settings) and listed
+ *      beside the chat: open to continue, rename, delete. Per device on purpose: chats can quote private notes and are
+ *      not worth a sync conflict. js/ai/ai-writer.js exposes its chat state as AFA.chat for this.
+ *   2. Voice capture (FULL-MINDWTR 29): Settings → AI → Voice capture sets the speech-to-text model and the audio
+ *      language; Ramble now also works with Gemini (audio sent as inline data to generateContent; recordings in formats
+ *      Gemini doesn't list are converted to 16 kHz WAV on the device); "Keep the recording" attaches the audio to every
+ *      task Ramble creates. "On this device (offline)" (wave 13 C, row 29) transcribes with a local model: js/wave13-cal.js.
+ *   3. Template gallery (FULL-TODOIST 147): 45 templates in 11 categories with search, category filters and a preview.
+ *      Names, descriptions and categories are translated; the section and task names inside the 40 new templates are English (the
+ *      five original templates keep their translated tasks).
+ *   4. PDF export (FULL-APPFLOWY 125): wraps the wave-9 writer. Pages in the standard fonts' range stay small (Helvetica);
+ *      other text embeds DejaVu Sans (jsDelivr, dejavu-fonts-ttf@2.37.3), subset on the device to the glyphs used, with a
+ *      ToUnicode map so the text can be searched and copied. Images (attachments, data: and CORS-readable https) are
+ *      embedded as JPEG; Markdown tables are drawn with grid lines. When the font can't load (offline, claude.ai CSP,
+ *      desktop CSP) or the page uses scripts that need shaping (Arabic, Hebrew, Indic, Thai, CJK), the print dialog opens.
+ *   5. PDF by web address (FULL-APPFLOWY 20) embeds where the page's Content Security Policy allows frames from other
+ *      sites (PWA, browser, self-hosted, mobile); claude.ai and the desktop app keep the link. Link preview cards
+ *      (FULL-APPFLOWY 21) in the desktop and mobile apps fetch the page through the platform HTTP layer (js/platform/platform.js)
+ *      when there is no sync server; private and loopback addresses are refused. */
+```

@@ -622,9 +622,30 @@
    "to": "js/ai/stt-local.js",
    "note": "lazy (wave13-cal-more.js sttLoad)"
   },
-  "js/wave10-ai.js": {
+  "js/ai/chat.js": {
    "area": "ai",
-   "split": true
+   "to": "js/ai/chat.js",
+   "note": "From js/wave10-ai.js (step 3), at its slot in section order. Creates W10A (the merged test hook; {} in Node)."
+  },
+  "js/ai/voice-capture.js": {
+   "area": "ai",
+   "to": "js/ai/voice-capture.js",
+   "note": "From js/wave10-ai.js (step 3), at its slot in section order. Its Settings section and the wrap of ACT w9a-rb-add (js/ai/ramble.js) stay at this slot."
+  },
+  "js/tasks/template-gallery-categories.js": {
+   "area": "tasks",
+   "to": "js/tasks/template-gallery-categories.js",
+   "note": "From js/wave10-ai.js (step 3), at its slot in section order. Stays at wave10-ai.js's slot (tasks/template-gallery.js loads at #84): it replaces ACT w7u-gallery / w7u-gal-* set there, so it must load after. Loads js/tasks/template-gallery-data.js by path."
+  },
+  "js/io/pdf-unicode.js": {
+   "area": "io",
+   "to": "js/io/pdf-unicode.js",
+   "note": "From js/wave10-ai.js (step 3), at its slot in section order. Stays at wave10-ai.js's slot (the plan's io/pdf-export.js loads with wave9-pages.js, earlier): it replaces ACT w9p-pdf, which that file sets."
+  },
+  "js/notes/app-link-previews.js": {
+   "area": "notes",
+   "to": "js/notes/app-link-previews.js",
+   "note": "From js/wave10-ai.js (step 3), at its slot in section order. Stays at wave10-ai.js's slot (the plan's notes/link-previews.js loads with wave9-pages.js, earlier). W10A.appPreview / hostOk are used by the lazy wave13-cal-more.js."
   },
   "js/wave10-data.js": {
    "area": "sync",
@@ -1403,32 +1424,6 @@
     }
    ],
    "note": "W10D (24 test uses; W10D.push is read by wave12-core.js): js/sync/live-push.js keeps W10D as its global."
-  },
-  "js/wave10-ai.js": {
-   "default": "js/ai/chat.js",
-   "blocks": [
-    {
-     "match": "^1\\. AI CHAT",
-     "to": "js/ai/chat.js"
-    },
-    {
-     "match": "^2\\. VOICE CAPTURE",
-     "to": "js/ai/voice-capture.js"
-    },
-    {
-     "match": "^3\\. TEMPLATE GALLERY",
-     "to": "js/tasks/template-gallery.js"
-    },
-    {
-     "match": "^4\\. PDF EXPORT",
-     "to": "js/io/pdf-export.js"
-    },
-    {
-     "match": "^5\\. PDF EMBEDS",
-     "to": "js/notes/link-previews.js"
-    }
-   ],
-   "note": "W10A (35 test uses; wave13-cal-more.js calls W10A.appPreview / W10A.hostOk). The gallery block loads js/tasks/template-gallery-data.js by path."
   },
   "js/wave10-int.js": {
    "default": "js/integrations/issue-providers.js",
