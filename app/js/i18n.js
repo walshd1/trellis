@@ -8034,7 +8034,7 @@ const I18n = (() => {
     "w13c.olBtn": "Outlook Tasks (CSV)",
     "w13c.sttWith": "Transcribe with",
     "w13c.sttAi": "My AI provider",
-    "w13c.sttLocal": "On this device (offline)",,
+    "w13c.sttLocal": "On this device (offline)",
     "w13a.undo": "Offer Undo after each change",
     "w13a.undoSub": "When off, no notice with an Undo button appears. Ctrl+Z, z and the Undo history still work. This device only.",
     "w13a.f2": "F2 renames a task",
