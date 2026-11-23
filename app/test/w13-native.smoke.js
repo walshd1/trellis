@@ -28,7 +28,7 @@ H.run(async () => {
   await T("W13S-02", async ({ p, ev, ok, wait, go }) => {
     await go("file-aw1"); await wait(700);
     ok(await ev(() => !!document.querySelector("#foPrev") && !document.querySelector("#foPrev img, #foPrev object, #foPrev iframe") && document.querySelector("#foPrev").dataset.kind === "other"), "image/svg+xml: no inline preview");
-    ok(await ev(() => { const a = document.querySelector('.fo-actions a[download]'); return !!a && a.getAttribute("download") === "logo.svg"; }), "image/svg+xml: Download is offered");
+    ok(await ev(() => { const a = document.querySelector('.fo-actions [data-act="fo-dl"]'); return !!a && !document.querySelector('.fo-actions [href^="data:"]'); }), "image/svg+xml: Download is offered (wave E5: a button that saves a blob: copy under the file's name, W13E-06)");
     await go("file-aw2"); await wait(700);
     ok(await ev(() => !document.querySelector("#foPrev pre, #foPrev iframe, #foPrev object") && document.querySelector("#foPrev").dataset.kind === "other"), "text/html: not rendered inline (not even as text)");
     await go("file-aw3"); await wait(700);
