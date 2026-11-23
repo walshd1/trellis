@@ -3,7 +3,7 @@
 "use strict";
 const assert = require("node:assert");
 const path = require("path");
-const C = require(path.join(__dirname, "..", "js", "wave11-notes.js"));
+const C = require(path.join(__dirname, "..", "js", "notes", "note-text.js"));
 let n = 0; const t = (id, fn) => { fn(); n++; console.log("  ok - " + id); };
 
 t("W11N-U01 formatDate tokens and [literal] text", () => {

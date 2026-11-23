@@ -659,9 +659,25 @@
    "to": "js/tasks/inline-paste.js",
    "note": "From js/wave10-ui.js (step 3). Stays at wave10-ui.js's slot (the plan's tasks/quick-add.js is #56): its capture-phase paste listener calls stopImmediatePropagation, so it must stay after wave9-ui.js's paste listener."
   },
-  "js/wave11-notes.js": {
+  "js/notes/note-text.js": {
    "area": "notes",
-   "split": true
+   "to": "js/notes/note-text.js",
+   "note": "From js/wave11-notes.js (step 3), at its slot in section order. The pure part (W11NCore) with module.exports for test/wave11-notes.test.js."
+  },
+  "js/notes/templates-and-daily.js": {
+   "area": "notes",
+   "to": "js/notes/templates-and-daily.js",
+   "note": "From js/wave11-notes.js (step 3), at its slot in section order. Creates W11N (the merged test hook; {core} when it stops early). W11N._h holds the IIFE helpers the next two files use."
+  },
+  "js/notes/wikilinks.js": {
+   "area": "notes",
+   "to": "js/notes/wikilinks.js",
+   "note": "From js/wave11-notes.js (step 3), at its slot in section order. Also the alias editor (head of wave11-notes.js section 5: it resets the link index), moved to the end of this file; its keydown / change listeners keep their order. W11N.pendJump hands a heading / block jump to the AFTER entry in templates-and-daily-ui.js."
+  },
+  "js/notes/templates-and-daily-ui.js": {
+   "area": "notes",
+   "to": "js/notes/templates-and-daily-ui.js",
+   "note": "From js/wave11-notes.js (step 3), at its slot in section order. The rest of sections 5 and 6: the afp-page BODY wrapper, the AFTER entry, the slash command, palette, keys, sidebar button and the w11n Settings section. Do not add later sections here (renderSide / SETTINGS order)."
   },
   "js/wave11-perf.js": {
    "area": "sync",
@@ -1451,42 +1467,6 @@
     }
    ],
    "note": "W10I. Special: the generated PWA service worker runs importScripts(\"./js/wave10-int.js\") then W10I.swInstall(self) (scripts/build-web.js serviceWorker()); test/sw-cache.smoke.js reads this file; server/scripts/vendor.js vendors it (server/src/integrations.js runs the provider runners). js/platform/web-push.js must stay a DOM-free classic script defining W10I.swInstall, and the importScripts path, the vendor entry and the test move with it."
-  },
-  "js/wave11-notes.js": {
-   "default": "js/notes/templates-and-daily.js",
-   "blocks": [
-    {
-     "match": "^1\\. TEMPLATES",
-     "to": "js/notes/templates-and-daily.js"
-    },
-    {
-     "match": "^2\\. DAILY NOTES",
-     "to": "js/notes/templates-and-daily.js"
-    },
-    {
-     "match": "^3\\. LINK RESOLUTION",
-     "to": "js/notes/wikilinks.js"
-    },
-    {
-     "match": "^4\\. THE INLINE",
-     "to": "js/notes/wikilinks.js"
-    },
-    {
-     "match": "^5\\. PAGE CHROME",
-     "to": "js/notes/templates-and-daily.js"
-    },
-    {
-     "match": "^6\\. COMMANDS",
-     "to": "js/notes/templates-and-daily.js"
-    },
-    {
-     "match": "^7\\. STYLES",
-     "to": "js/notes/templates-and-daily.js",
-     "note": "rules go to the feature files above, rule by rule"
-    }
-   ],
-   "level": 1,
-   "note": "W11N (26 test uses). The pure part before section 1 (Node: test/wave11-notes.test.js) goes with the section that uses each helper."
   },
   "js/wave11-search.js": {
    "default": "js/notes/search.js",

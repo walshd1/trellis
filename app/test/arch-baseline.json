@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1677,
+    "typeofGuards": 1676,
     "windowAssign": 180
   },
   "files": {
@@ -163,7 +163,7 @@
     "wave10-int.js": {
       "overrides": 2
     },
-    "wave11-notes.js": {
+    "notes/templates-and-daily-ui.js": {
       "overrides": 2
     },
     "wave11-search.js": {

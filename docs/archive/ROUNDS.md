@@ -248,3 +248,29 @@ scripts/codemap-areas.json notes the source of each new file.
  * Loaded after every other UI module; plugs in through ACT / AFTER / DRAWER_SECTIONS / SETTINGS_SECTIONS / COMPLETE_HOOKS
  * and wrappers around a few globals. */
 ```
+
+## `app/js/wave11-notes.js`
+
+```text
+/* Trellis wave 11 — notes (builder A, prefix w11n). Tests: test/wave11-notes.smoke.js (W11N-xx), test/wave11-notes.test.js (W11N-Uxx).
+ * Reference behaviour from Obsidian (Templates, Daily notes, wikilinks, heading / block links, embeds, aliases), Zettlr and The
+ * Archive, written from product knowledge in our own words. No code copied from any of them.
+ *
+ *   1. Templates and daily notes. A template is an ordinary page under the workspace's "Templates" page (page.tplBox = true);
+ *      page.tpl = {types: ["fleeting"|"literature"|"permanent"|"structure"], daily: bool} makes it the default for new slip-box
+ *      notes of those types (js/notes/zettel.js createNote calls W11N.typeBody) or for daily notes. Variables: {{date}}, {{time}},
+ *      {{title}}, {{id}}, {{date:FORMAT}}, {{time:FORMAT}} (YYYY YY MMMM MMM MM M DD D dddd ddd HH H hh h mm ss A a ww, [literal]),
+ *      {{cursor}} (where the caret goes; stored as U+2063 until the page opens). Daily notes are pages under "Daily notes"
+ *      (page.dailyBox = {fmt}) with page.daily = "YYYY-MM-DD"; they show previous / next day, a calendar picker and that
+ *      day's completed and planned tasks (GTD tie-in). Route w11n-day-<date> shows a day that has no note yet.
+ *      Everything lives in pages, so templates, defaults and daily notes sync, back up and follow workspaces like pages.
+ *   2. Inline [[ autocomplete in pages (replaces the modal picker of js/notes/pages.js): fuzzy search of titles, note IDs and
+ *      aliases; arrows + Enter pick, Tab completes to "Title#" for headings; "Create note" makes a slip-box note in
+ *      Zettelkasten mode (a page otherwise). Unresolved [[links]] show as dashed chips; a click creates the note.
+ *   3. [[Note#Heading]] / [[Note#^blockid]] links (scroll to and flash the target), # / #^ autocomplete, ![[Note]],
+ *      ![[Note#Heading]], ![[Note#^id]] transclusion (live, read-only, "Open source", cycle and depth guard).
+ *      Link forms written by the picker: [[ID Title#Heading]] for notes in Zettelkasten mode, [[page:<id>#Heading|Title]] for pages.
+ *   4. Alias editor in the note panel (page.zk.aliases).
+ *   5. Paragraph / heading alignment lives in js/notes/editor.js (<!-- align:x -->).
+ */
+```
