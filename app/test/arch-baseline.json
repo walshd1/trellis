@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1668,
+    "typeofGuards": 1667,
     "windowAssign": 180
   },
   "files": {
@@ -144,8 +144,23 @@
     "tasks/select-mode.js": {
       "overrides": 2
     },
-    "wave9-data.js": {
-      "overrides": 11
+    "integrations/plugin-objects.js": {
+      "overrides": 1
+    },
+    "tasks/default-times.js": {
+      "overrides": 2
+    },
+    "calendar/subscription-visibility.js": {
+      "overrides": 3
+    },
+    "tasks/repeat-modes.js": {
+      "overrides": 1
+    },
+    "projects/nested-areas.js": {
+      "overrides": 2
+    },
+    "tasks/tracking-presence-sooner.js": {
+      "overrides": 2
     },
     "i18n/leftovers.js": {
       "overrides": 1

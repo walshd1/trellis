@@ -1043,9 +1043,45 @@
    "to": "js/notes/mentions.js",
    "note": "From js/wave9-ai.js (step 3), at its slot in section order. Replaces BODY afa-mentions and sets the mentions NAV_EXTRA count."
   },
-  "js/wave9-data.js": {
-   "area": "sync",
-   "split": true
+  "js/integrations/plugin-objects.js": {
+   "area": "integrations",
+   "to": "js/integrations/plugin-objects.js",
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Creates window.W9D (the merged test hook)."
+  },
+  "js/tasks/default-times.js": {
+   "area": "tasks",
+   "to": "js/tasks/default-times.js",
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Stays at wave9-data.js's slot (the plan's tasks/dates.js loads at #47): updateTask / fieldsFromParsed wrapper order."
+  },
+  "js/calendar/subscription-visibility.js": {
+   "area": "calendar",
+   "to": "js/calendar/subscription-visibility.js",
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Stays at wave9-data.js's slot (the plan's calendar/subscriptions.js loads at #51): listCalEvents / calEvents*HTML wrapper order."
+  },
+  "js/io/export-zip.js": {
+   "area": "io",
+   "to": "js/io/export-zip.js",
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Sections 4 to 6 of wave9-data.js: three Settings sections in their order (the plan's homes for 5 and 6 load earlier)."
+  },
+  "js/tasks/repeat-modes.js": {
+   "area": "tasks",
+   "to": "js/tasks/repeat-modes.js",
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Wraps completeTask; its DRAWER_SECTIONS, COMPLETE_HOOKS and SWEEP_HOOKS entries keep their order."
+  },
+  "js/projects/nested-areas.js": {
+   "area": "projects",
+   "to": "js/projects/nested-areas.js",
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Wraps renderSide / areaFiltered and ACT pj-area-del / form:pj-area."
+  },
+  "js/integrations/microsoft-planner.js": {
+   "area": "integrations",
+   "to": "js/integrations/microsoft-planner.js",
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Wave9-data.js's Planner section at its slot (its ROUTES, NAV_EXTRA, DRAWER_SECTIONS, ROW_META and BODY entries keep their order). Do not add sections from other slots."
+  },
+  "js/tasks/tracking-presence-sooner.js": {
+   "area": "tasks",
+   "to": "js/tasks/tracking-presence-sooner.js",
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Stays at wave9-data.js's slot (js/tasks/tracking-presence.js loads at wave7-data.js's slot): spStart / spStop wrapper order."
   },
   "js/io/pdf-writer.js": {
    "area": "io",
@@ -1326,52 +1362,6 @@
     }
    ],
    "note": "W5D (test hook)."
-  },
-  "js/wave9-data.js": {
-   "default": "js/integrations/plugin-objects.js",
-   "blocks": [
-    {
-     "match": "^1\\. PLUG-IN OBJECT MODEL",
-     "to": "js/integrations/plugin-objects.js"
-    },
-    {
-     "match": "^2\\. DEFAULT TIMES",
-     "to": "js/tasks/dates.js"
-    },
-    {
-     "match": "^3\\. SHOW OR HIDE ONE SUBSCRIBED",
-     "to": "js/calendar/subscriptions.js"
-    },
-    {
-     "match": "^4\\. EXPORT EVERYTHING",
-     "to": "js/io/export-zip.js"
-    },
-    {
-     "match": "^5\\. TRASH",
-     "to": "js/tasks/trash-and-archive.js"
-    },
-    {
-     "match": "^6\\. KEEP THE TIMER",
-     "to": "js/tasks/tracking-extras.js"
-    },
-    {
-     "match": "^7\\. REPEAT MODES",
-     "to": "js/tasks/repeat-modes.js"
-    },
-    {
-     "match": "^8\\. NESTED PROJECT FOLDERS",
-     "to": "js/projects/nested-areas.js"
-    },
-    {
-     "match": "^9\\. MICROSOFT PLANNER",
-     "to": "js/integrations/microsoft-planner.js"
-    },
-    {
-     "match": "^10\\. TRACKING PRESENCE",
-     "to": "js/tasks/tracking-presence.js"
-    }
-   ],
-   "note": "W9D (test hook)."
   },
   "js/wave10-data.js": {
    "default": "js/sync/live-push.js",

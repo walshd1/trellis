@@ -420,3 +420,29 @@ scripts/codemap-areas.json notes the source of each new file.
  *   7. Duplicate button on done rows (Mindwtr A21)
  *   8. Lunar festivals and solar terms in the calendar (TickTick 116 / 57) */
 ```
+
+## `app/js/wave9-data.js`
+
+```text
+/* Wave-9 data / sync / integration gaps (prefix w9d). Tests: test/wave9-data.smoke.js (W9D-xx ids cited in
+ * docs/benchmarks/FULL-*.md). Targeted fixes live where the behaviour belongs and point here:
+ *   - js/core/engine.js               Engine.complete: repeat modes "byDate" (no successor on completion) and "inPlace"
+ *                                (Engine.advanceInPlace: the same task's dates move forward). Vendored into server/.
+ *   - js/integrations-extra.js   Planner: plan / bucket names and "assigned to me" on ref; unassigned plan tasks only
+ *                                when the source opts in (src.includeUnassigned). Vendored into server/.
+ *   - js/tasks/time-tracking.js                completion keeps the timer running when settings.keepTrackingOnDone is on
+ *   - server/src/trellis.js      in-place repeats log "repeat" instead of "done"; server/src/integrations.js keeps
+ *                                includeUnassigned on a source
+ * Sections below:
+ *   1. Plug-in object model (OmniFocus 60): flags, repeat rules, reminders, review dates, attachment metadata;
+ *      unsupported or read-only fields are errors; per-call and per-item limits, batch calls, paging (OF gap 10)
+ *   2. Default due / defer / planned times wherever a date is set (OmniFocus 80)
+ *   3. Show or hide one subscribed calendar in Today and Upcoming (Things 68)
+ *   4. Export everything as one ZIP with attachment files, including large IndexedDB files (VK-S01)
+ *   5. 30-day trash preset (VK-TR05)
+ *   6. Keep the timer running when the tracked task is done (SP-TT05)
+ *   7. Repeat modes: create repeats by date (SP-R04) and move the same task forward (VK-D09)
+ *   8. Nested project folders: areas inside areas (SP-A14)
+ *   9. Microsoft Planner: plan / bucket on imported tasks, "Assigned to me" list, unassigned opt-in (MS To Do 48 / 11)
+ *  10. Tracking presence sooner: sync on start / stop and poll while another device tracks (SP-X05) */
+```
