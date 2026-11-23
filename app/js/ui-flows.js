@@ -519,7 +519,10 @@
     { id: "focus", label: "Focus", title: "Choose today's focus", desc: "", empty: () => S.settings.includeFocusStep === false, skip: "", body: dvFocus },
     { id: "done", label: "Complete", title: "You're set for today", desc: "", empty: () => false, body: dvComplete, last: true },
   ];
-  const STEPS = { weekly: WEEKLY, daily: DAILY };
+  /* Wave 13 E (E2): optional Contexts step after Waiting For (settings.reviewContexts, synced; body in js/wave13-e.js) */
+  const CTX_STEP = { id: "contexts", label: "Contexts", title: "Review your contexts", desc: "Are these still the right next actions in each context?", empty: () => !liveTasks().some(t => t.status === "next" && (t.contexts || []).length), skip: "No next actions with a context — skipped", body: () => w13eh("ctxStep") };
+  const STEPS = { get weekly() { return S.settings.reviewContexts ? WEEKLY.slice(0, 4).concat(CTX_STEP, WEEKLY.slice(4)) : WEEKLY; }, daily: DAILY };
+  const rvCtxSw = () => swc("reviewContexts", esc(L("w13e.rvCtx")), esc(L("w13e.rvCtxSub")));
   function rvState(kind) {
     S.settings.reviewState = S.settings.reviewState || {};
     let st = S.settings.reviewState[kind];
@@ -589,7 +592,7 @@
     const rs = st.reviewState || {}; const dIn = rs.daily && rs.daily.date === T; const wIn = !!rs.weekly;
     const card = (kind, icon, title, desc, last, due, inProg) => `<div class="card rh-card"><h3>${ic(icon)}${esc(title)}</h3><p>${esc(desc)}</p><p>${due ? `<span class="rh-due">${esc(L("review.due"))}</span> · ` : ""}${esc(last)}</p>
       <div class="hstack"><button type="button" class="btn primary" data-act="nav" data-route="${kind}">${ic(inProg ? "arrowr" : "play")}${esc(inProg ? L("review.continue") : L("review.start"))}</button></div></div>`;
-    let h = `<div class="rh-cards">${card("daily", "sun", L("review.daily"), L("review.dailyDesc"), lastLabel(st.lastDailyReview), false, dIn)}${card("review", "review", L("review.weekly"), L("review.weeklyDesc"), lastLabel(st.lastReview), wDue, wIn)}</div>`;
+    let h = `<div class="rh-cards">${card("daily", "sun", L("review.daily"), L("review.dailyDesc"), lastLabel(st.lastDailyReview), false, dIn)}${card("review", "review", L("review.weekly"), L("review.weeklyDesc"), lastLabel(st.lastReview), wDue, wIn)}</div>${rvCtxSw()}`;
     const cur = U().rh || "inbox";
     const counts = RH_FILTERS.map(f => (f.list ? f.list().length : 0) + (f.projects ? f.projects().length : 0));
     h += `<div class="rh-pills" role="tablist" aria-label="${esc(L("review.filters"))}">${RH_FILTERS.map((f, i) => `<button type="button" role="tab" class="rh-pill ${cur === f.id ? "on" : ""} ${f.warn && counts[i] ? "warn" : ""}" aria-selected="${cur === f.id}" data-act="fl" data-do="rh-pick" data-v="${f.id}">${esc(f.label())}<span class="n">${counts[i]}</span></button>`).join("")}</div>`;
@@ -950,7 +953,7 @@ ${text.slice(0, 6000)}`;
       ${selc("minPriorityBadge", "Show the badge from", [[1, "Low and up"], [2, "Medium and up"], [3, "High and up"], [4, "Urgent and up"]], "num", 1)}</div>`, o("prio"));
     h += sec("focus", esc(L("settings.focus")), `<div class="fl-grid">${numc("focusLimit", "Today's Focus limit", 1, 20, 5)}</div>
       ${swc("includeStartingToday", "Include tasks starting today in Today", "", true)}
-      ${swc("includeFocusStep", "Include the Focus step in Daily Review", "", true)}`, o("focus"));
+      ${swc("includeFocusStep", "Include the Focus step in Daily Review", "", true)}${rvCtxSw()}`, o("focus"));
     const cs = steps();
     h += sec("clarify", esc(L("settings.clarify")), `<div class="fl-field">Mode<span class="seg">${[["guided", "Guided"], ["quick", "Quick"]].map(([v, l]) => `<button type="button" class="${(st.clarifyMode || "guided") === v ? "on" : ""}" data-act="fl" data-do="set-btn" data-k="clarifyMode" data-v="${v}">${l}</button>`).join("")}</span><div class="sub" style="margin-top:4px">Guided walks through each GTD question; Quick shows one compact screen.</div></div>
       ${[["twoMin", "Show the 2-minute question"], ["projectEarly", "Ask “More than one step?” early"], ["contexts", "Pick contexts and tags"], ["schedule", "Offer scheduling (start later, due dates)"], ["reference", "Offer Reference"]].map(([k, l]) => `<label class="switch"><input type="checkbox" data-act-change="fl-change" data-do="set" data-k="clarifySteps.${k}" data-type="bool" ${cs[k] ? "checked" : ""}><span>${l}</span></label>`).join("")}`, o("clarify"));
@@ -1325,7 +1328,7 @@ ${text.slice(0, 6000)}`;
       const conf = u.confirm === "person-" + p.id;
       return `<div class="fl-card"><div class="fl-person">${ic("person")}<b>${esc(p.name)}</b><button type="button" class="chip btnchip" data-act="fl" data-do="search" data-v="${esc(`%"${p.name}"`)}">${plural(open.length, "task")}${waiting ? ` · ${esc(I7("nWaiting", "{n} waiting", { n: waiting }))}` : ""}</button><span class="sp"></span>
         ${b("person-edit", "Edit", { cls: "sm", id: p.id, icon: "edit" })}${conf ? b("person-del", "Confirm delete", { cls: "sm danger", id: p.id }) : b("person-del", "Delete", { cls: "sm", id: p.id, icon: "trash" })}</div>
-        ${p.note ? `<div class="fl-note">${esc(p.note)}</div>` : ""}${p.link ? `<div class="fl-note"><a href="${esc(/^https?:\/\//i.test(p.link) ? p.link : "https://" + p.link)}" target="_blank" rel="noopener">${esc(p.link)}</a></div>` : ""}
+        ${p.note ? `<div class="fl-note">${esc(p.note)}</div>` : ""}${p.link ? `<div class="fl-note"><a ${linkHref(p.link) ? `href="${esc(linkHref(p.link))}"` : ""} target="_blank" rel="noopener">${esc(p.link)}</a></div>` : ""}
         ${conf ? `<div class="fl-note">${esc(I7s("Their tasks stay; only the assignee is cleared."))}</div>` : ""}</div>`;
     }).join("");
     return h;

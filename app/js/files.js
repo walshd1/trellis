@@ -124,8 +124,16 @@ const FilesUI = (() => {
         ${lock ? "" : `<form class="om-inline" data-form="fo-tag-add" data-id="${esc(id)}"><input class="ctl sm" name="t" maxlength="60" placeholder="${esc(L("dx.org.tagAdd"))}" aria-label="${esc(L("dx.org.tagAdd"))}"></form>`}</div></div>
       <div class="fo-sec"><div class="hstack"><div class="om-sec-t">${esc(L("afd.props"))}</div>${lock ? "" : `<button type="button" class="btn sm afp-ghost" data-act="fo-prop-add" data-v="${esc(id)}">${ic("plus")}${esc(LX("om.addProp", "Add property"))}</button>`}</div>${rid ? `<div class="om-props" data-om-props="pages:${esc(rid)}"></div>` : ""}</div>
       <div class="fo-sec"><div class="om-sec-t">${esc(IT("fUsedBy", "Used by"))}</div><div class="fo-uses">${e.uses.map(useChip).join(" ") || `<span class="muted">${esc(IT("fNoUse", "Nothing uses this file."))}</span>`}</div></div>
-      <div class="fl-inline fo-actions"><a class="btn" href="${esc(src(e))}" target="_blank" rel="noopener noreferrer" download="${esc(e.name)}">${esc(L("vx.download"))}</a>${lock ? "" : `<button type="button" class="btn danger" data-act="fo-del" data-v="${esc(id)}">${ic("trash")}${esc(L("interact.delete"))}</button>`}</div>
+      <div class="fl-inline fo-actions"><button type="button" class="btn" data-act="fo-dl" data-v="${esc(id)}">${esc(L("vx.download"))}</button>${lock ? "" : `<button type="button" class="btn danger" data-act="fo-del" data-v="${esc(id)}">${ic("trash")}${esc(L("interact.delete"))}</button>`}</div>
     </article>`;
+  }
+  /** Download under the file's name. A data: source becomes a blob: copy first (revoked a minute later), so no data: address
+      ever sits in the page (Wave 13 E5). */
+  function download(s, name) {
+    s = String(s || ""); const m = /^data:[^,]*?(;base64)?,/i.exec(s); let u = s;
+    if (m) { const v = s.slice(m[0].length); u = URL.createObjectURL(new Blob([m[1] ? Uint8Array.from(atob(v), c => c.charCodeAt(0)) : decodeURIComponent(v)], { type: "application/octet-stream" })); setTimeout(() => URL.revokeObjectURL(u), 6e4); }
+    if (!W13D.safeHref(u)) return;
+    const x = document.createElement("a"); x.href = u; x.download = name || "file"; x.rel = "noopener"; document.body.appendChild(x); x.click(); x.remove();
   }
   let blobUrl = null;
   async function preview(el, e) {
@@ -157,6 +165,7 @@ const FilesUI = (() => {
     "fo-kind": el => { ui().kind = el.value; renderBody(); },
     "fo-tag": el => { ui().tag = el.value; renderBody(); },
     "fo-add": el => { const f = [...(el.files || [])]; el.value = ""; add(f); },
+    "fo-dl": el => { const e = entry(el.dataset.v); if (e) download(src(e), e.name); },
     "fo-del": el => askRemove(el.dataset.v),
     "fo-del-go": el => { closeModal(); if (remove(el.dataset.v)) { toast(IT("fDeleted", "File deleted.")); go("files"); } },
     "fo-rename": el => { S.ui.foRen = el.dataset.v; renderBody(); const i = document.querySelector('form[data-form="fo-ren"] input'); if (i) { i.focus(); i.select(); } },

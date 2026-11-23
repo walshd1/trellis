@@ -816,7 +816,7 @@ if (typeof module !== "undefined") module.exports = GX;
     setAcct(k, a); refresh();
   });
   ACT["gx-signin"] = (el) => { const [k, provider] = String(el.dataset.v).split(":"); signIn(k, provider); };
-  ACT["gx-signout"] = (el) => { const a = acct(el.dataset.v); setAcct(el.dataset.v, { clientId: a.clientId, tenant: a.tenant }); refresh(); };
+  ACT["gx-signout"] = (el) => { const k = el.dataset.v, a = acct(k); setAcct(k, { clientId: a.clientId, tenant: a.tenant }); refresh(); if (k === "gxDropbox" && (a.accessToken || a.refreshToken)) W13C.call("dbxRevoke", a, net()).catch(() => {}); }; // Dropbox: revoke too (js/wave13-cal-more.js)
 
   /* ---------------- Dropbox / OneDrive sync providers (SP-D04) ---------------- */
   if (typeof registerSyncProvider === "function" && typeof TrellisSync !== "undefined") {

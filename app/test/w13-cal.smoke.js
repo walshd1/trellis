@@ -208,6 +208,7 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
       }
       case "/2/files/delete_v2": dbx.files.delete(String(j.path).toLowerCase()); dbx.deleted = (dbx.deleted || 0) + 1; return out(200, {});
       case "/2/files/create_folder_v2": return out(200, {});
+      case "/2/auth/token/revoke": dbx.tokens.delete(tok); dbx.revoked = (dbx.revoked || 0) + 1; return out(200, null); // Wave 13 E3
     }
     return out(404, { error: "no such endpoint" });
   });

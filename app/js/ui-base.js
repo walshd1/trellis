@@ -9,10 +9,19 @@ const NAV_EXTRA = []; // sidebar items: {group, route, label, icon, count?: () =
 const DRAWER_SECTIONS = []; // fns(task) → html inserted in the task drawer (after Relations)
 const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
 const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by ui-flows.js)
-/* js/wave13-org.js (projects, areas, review, bulk estimates), loaded on first use; w13h(fn, …) = its HTML, or "" while it loads */
-let W13B = null, w13P = null;
-const w13b = () => w13P || (w13P = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/wave13-org.js"; s.onload = () => res(W13B); s.onerror = () => { w13P = null; rej(Error(s.src)); }; document.head.appendChild(s); }));
+/* Loaded on first use: js/wave13-org.js (W13B: projects, areas, review, bulk estimates) and js/wave13-e.js (W13E: review
+   contexts step, sync-move check); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */
+let W13B = null, W13E = null; const lzP = {};
+const lzJS = f => lzP[f] || (lzP[f] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/" + f + ".js"; s.onload = res; s.onerror = () => { delete lzP[f]; rej(Error(s.src)); }; document.head.appendChild(s); }));
+const w13b = () => lzJS("wave13-org").then(() => W13B);
 const w13h = (f, ...a) => (W13B ? W13B[f](...a) : (w13b().then(() => render(), () => {}), ""));
+const w13e = (f, ...a) => lzJS("wave13-e").then(() => W13E[f](...a));
+const w13eh = (f, ...a) => (W13E ? W13E[f](...a) : (lzJS("wave13-e").then(() => render(), () => {}), ""));
+/** Before sync moves (to = {provider} | {server}): go() unless the user cancels the list of files that can't come along. */
+const syncMove = (to, go, no) => Object.values(S.tasks).concat(Object.values(S.projects)).some(o => (o.attachments || []).some(a => a && a.local === "idb" && !a.missing)) ? w13e("moveGuard", to).then(ok => (ok ? go : no || (() => {}))(), go) : go();
+/** A link's href, or null: scheme-less text gets https://, then W13D.safeHref (index.html) decides. */
+const linkHref = u => u && W13D.safeHref(/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(u) ? u : "https://" + u);
+DRAWER_SECTIONS.push(t => ((t && t.attachments) || []).filter(a => a && a.missing).map(a => `<p class="muted gx-note" data-w13e-missing="${esc(a.id)}">${esc(a.name)}: ${esc(L("w13e.missing"))}</p>`).join(""));
 SETTINGS_SECTIONS.push({ id: "w13b", title: () => LX("w13b.setTitle", "Projects and areas"), html: () => w13h("settingsHTML") });
 const areaSw = () => lpGet("areaSwitcher", S.settings.lookFeel === "mindwtr" ? "switcher" : "buttons") === "switcher"; // js/lookfeel.js: the Mindwtr look defaults to the switcher
 const L = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // shell i18n shorthand (see js/i18n.js)

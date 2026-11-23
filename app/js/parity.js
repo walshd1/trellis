@@ -128,7 +128,7 @@ ACT["px-enc-off"] = async () => {
   } catch (e) { PX.encMsg = pxErr(e, "the sync service", "Sync"); PX.encKind = "err"; }
   finally { PX.encBusy = false; pxRefresh(); }
 };
-ACT["px-sync-provider"] = el => { pxMeta().patch("sync", { provider: el.value || null }); PX.syncMsg = ""; pxRefresh(); };
+ACT["px-sync-provider"] = el => { const v = el.value || null; syncMove({ provider: v }, () => { pxMeta().patch("sync", { provider: v }); PX.syncMsg = ""; pxRefresh(); }, pxRefresh); };
 ACT["px-sync-devname"] = el => { pxMeta().set("deviceName", el.value.trim().slice(0, 40)); };
 ACT["px-sync-auto"] = el => { pxMeta().patch("sync", { auto: !!el.checked }); };
 document.addEventListener("change", e => { const k = e.target && e.target.dataset && e.target.dataset.pxWebdav; if (!k) return; const c = Object.assign({}, pxMeta().get("webdav", {})); c[k] = e.target.value.trim(); pxMeta().set("webdav", c); });

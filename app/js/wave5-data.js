@@ -137,7 +137,7 @@ const Wave5Data = (() => {
       <label>${esc(W5("srvToken", "Access token"))}<input class="ctl" type="password" data-act-change="w5d-srv" data-k="token" value="" placeholder="${c.token ? esc(W5("tokenSaved", "Saved. Type to replace")) : ""}" autocomplete="off"></label></div>
       ${insecureHTML(!!c.allowInsecure)}${msgHTML("srv")}`;
   }
-  ACT["w5d-srv"] = el => { const k = el.dataset.k; const v = el.value.trim(); if (k === "token") { if (!v) return; el.value = ""; } srvSet({ [k]: v }); if (k === "url") { const bad = v ? checkSyncUrl(v, !!srvCfg().allowInsecure) : ""; W.msg.srv = bad ? { msg: bad, kind: "err" } : null; } refresh(); };
+  ACT["w5d-srv"] = el => { const k = el.dataset.k; const v = el.value.trim(); if (k === "token") { if (!v) return; el.value = ""; } const go = () => { srvSet({ [k]: v }); if (k === "url") { const bad = v ? checkSyncUrl(v, !!srvCfg().allowInsecure) : ""; W.msg.srv = bad ? { msg: bad, kind: "err" } : null; } refresh(); }; if (k === "url") syncMove({ server: v }, go, refresh); else go(); };
   ACT["w5d-srv-insecure"] = el => { srvSet({ allowInsecure: !!el.checked }); const u = srvCfg().url; W.msg.srv = u && checkSyncUrl(u, !!el.checked) ? { msg: checkSyncUrl(u, !!el.checked), kind: "err" } : null; refresh(); };
   if (typeof registerSyncProvider === "function") {
     registerSyncProvider({

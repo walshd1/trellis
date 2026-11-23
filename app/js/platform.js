@@ -893,7 +893,7 @@ const TrellisPlatform = (() => {
 
   const DO = {
     "sync-now": () => runSync("manual").then(refreshSettingsUI),
-    "folder-pick": async () => { const pth = await invoke("sync_folder_pick"); if (pth) { folderState.path = pth; refreshSettingsUI(); runSync("manual"); } },
+    "folder-pick": () => { const pick = async () => { const pth = await invoke("sync_folder_pick"); if (pth) { folderState.path = pth; refreshSettingsUI(); runSync("manual"); } }; return folderState.path ? syncMove({ provider: "folder:" + folderState.path }, pick) : pick(); }, // Wave 13 E4: a new folder holds none of the files
     "gdrive-signin": async () => { try { await gSignIn(); toastSafe("Signed in to Google Drive"); refreshSettingsUI(); runSync("manual"); } catch (e) { toastSafe(errText(e)); } },
     "gdrive-signout": async () => { await secrets.del("gdrive-refresh"); S_SET.delete("gdrive-refresh"); G.access = null; cfg.sync.gdrive.folderId = ""; saveCfg(); refreshSettingsUI(); },
     "selfhosted-test": async () => { try { const c = await selfHostedClient(); if (c.health) await c.health(); await c.pull(); toastSafe("Connected to the sync server"); } catch (e) { toastSafe(errText(e)); } },
@@ -948,7 +948,7 @@ const TrellisPlatform = (() => {
       ACT.pf = el => { const fn = DO[el.dataset.do]; if (fn) Promise.resolve(fn(el)).catch(e => toastSafe(e.message || String(e))); };
       ACT["pf-set"] = el => { onSet(el).catch(e => toastSafe(e.message || String(e))); };
       ACT["pf-secret"] = el => { onSecret(el).catch(e => toastSafe(e.message || String(e))); };
-      ACT["pf-provider"] = el => { setSyncProvider(el.value); SY.status = ""; refreshSettingsUI(); };
+      ACT["pf-provider"] = el => { const go = () => { setSyncProvider(el.value); SY.status = ""; refreshSettingsUI(); }; syncMove({ provider: el.value }, go, refreshSettingsUI); }; // Wave 13 E4 (js/ui-base.js)
       ACT["pf-webdav"] = el => { const v = el.value.trim(); if (meta()) meta().patch("webdav", { [el.dataset.k]: v }); if (el.dataset.k === "url") cfg.sync.webdav.url = v; else cfg.sync.webdav.user = v; saveCfg(); };
       ACT["pf-autostart"] = el => invoke("autostart_set", { enabled: el.checked }).then(v => { UI.autostart = v; }, e => toastSafe(String(e)));
       ACT["pf-shortcut"] = el => invoke("shortcut_set", { accelerator: el.value.trim() }).then(v => { UI.shortcut = v; toastSafe(v ? `Quick capture shortcut set to ${v}` : "Quick capture shortcut turned off"); }, e => toastSafe(`That shortcut can't be used: ${e}`));

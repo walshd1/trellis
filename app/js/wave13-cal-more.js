@@ -260,6 +260,21 @@ const W13CM = (() => {
       + (D.attErr ? `<p class="px-msg err gx-note">${esc(D.attErr)}</p>` : "");
   }
   const W13C_NOTE = () => `<p class="muted gx-note">${esc(OT("dbxNote", "Trellis keeps one file per device in the Dropbox folder “Trellis Sync” (Apps → your app → Trellis Sync with an app-folder key, which is all it needs) and files over 5 MB in its “attachments” folder."))}</p>`;
+  /** Sign out (Wave 13 E3): the tokens are already cleared here; tell Dropbox to revoke them too (POST /2/auth/token/revoke on
+      the API host). An expired access token, or a 401, is refreshed once first. Never touches files. A failed revoke shows a
+      notice. a: the account as it was before sign-out; f: fetch. → true when Dropbox revoked it. */
+  async function dbxRevoke(a, f) {
+    const c = dbxCtx({ fetch: f, acct: a }); let tok = a.accessToken, fresh = false;
+    const renew = async () => { fresh = true; tok = (await GXr().refreshToken(c.f, "dropbox", { clientId: a.clientId, refreshToken: a.refreshToken, tokenUrl: a.tokenUrl })).accessToken; };
+    const can = () => !fresh && a.refreshToken && a.clientId;
+    const post = () => c.f(c.api + "/2/auth/token/revoke", { method: "POST", headers: { Authorization: "Bearer " + tok } });
+    try {
+      if ((!tok || (a.expiresAt && a.expiresAt - Date.now() < 60000)) && can()) await renew();
+      let r = await post(); if (r.status === 401 && can()) { await renew(); r = await post(); }
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return true;
+    } catch (e) { toast(LX("w13e.dbxRevokeFail", "Signed out here. Dropbox could not be reached to revoke access; you can revoke Trellis in your Dropbox account settings.")); return false; }
+  }
   /** After the first sign-in: sync at once; on success Dropbox becomes the provider with automatic sync on. */
   async function dbxFirstRun() {
     const m = TrellisStorage.meta; const prev = (m.get("sync", {}) || {}).provider || null;
@@ -324,7 +339,7 @@ const W13CM = (() => {
   };
   const act = (op, el, e) => (ACTS[op] ? ACTS[op](el, e) : undefined);
 
-  const api = { titleFor, retryTitles, lookup, lookupLabel, outlookTasksCSV, decodeCsv, readOutlook, OL_COLS, dbx: D, dbxCtx, patient, putAtt, getAtt, listAtt, uploadPending, purgeUnused, dbxSync, download, dbxDrawer, dbxTest, dbxHTML, dbxMsg: dbxHTML, dbxFirstRun, sttHTML, sttTranscribe, sttLoad, splitSpoken, rambleSplit, act, ST };
+  const api = { titleFor, retryTitles, lookup, lookupLabel, outlookTasksCSV, decodeCsv, readOutlook, OL_COLS, dbx: D, dbxCtx, patient, putAtt, getAtt, listAtt, uploadPending, purgeUnused, dbxSync, download, dbxDrawer, dbxTest, dbxRevoke, dbxHTML, dbxMsg: dbxHTML, dbxFirstRun, sttHTML, sttTranscribe, sttLoad, splitSpoken, rambleSplit, act, ST };
   if (W.document) Object.assign(W, { W13CM: api });
   return api;
 })();

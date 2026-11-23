@@ -1,59 +1,6 @@
 // @ts-check
-/* Trellis store: the write funnel for synced data and the canonical record state (docs/REFACTOR-PLAN.md steps 1.1-1.7;
- * CONTRACT.md "Store contract"). Loaded after storage.js and before core.js.
- *
- * The Store holds the canonical maps of every workspace's tasks, projects and pages. S.tasks / S.projects / S.pages
- * (Store.expose(S) in core.js) are views of them: with no view filter a view is the canonical map itself; with one
- * (js/org-extra.js: the open workspace) it is an object whose own, enumerable properties are exactly the visible records
- * and whose prototype is the canonical map, so Object.values / keys / JSON see the open workspace while a lookup by id
- * (S.tasks[id], id in S.tasks) still finds a record of any workspace. Views follow every write: placing a record,
- * deleting it, a put of a record whose workspace changed, a replaced collection, a new filter.
- *
- * Every write to a task, project, page or the settings goes through Store.put / Store.delete: interceptors see the op
- * first (they may change the record in place), then the record is placed (saves), then the change listeners run by
- * priority: PERSIST (core.js writes the storage backend), OBSERVE (live upload, save retry, page memory …) and RENDER
- * (core.js schedules a redraw after a save). Code that writes on behalf of something other than the user says so with
- * Store.withOrigin(origin, fn), so listeners can tell a local edit from a sync, a restore or the timer.
- *
- *   Store.put(coll, rec, {touch, place}?)  write a record (settings: rec = S.settings). touch (default true) = a save:
- *                                   stamps updatedAt, places rec and asks for a render; touch false = written as it is
- *                                   (place: true also places it: sync apply, migration)
- *   Store.delete(coll, rec)         delete ({id, deletedAt} stub or the record): drops it from the state and the views
- *   Store.place(coll, rec)          place a record without writing it (saveTaskSoon before its delayed save)
- *   Store.replaceAll(state, {origin}?)  replace whole collections ({tasks?, projects?, pages?, settings?}: load, live
- *                                   snapshots, restores, the sandbox); one {kind: "replace", stored: true} op each
- *   Store.get(coll, id) / has(coll, id) / all(coll) / records(coll)   canonical lookups (every workspace)
- *   Store.view(coll)                the current view (what S[coll] returns)
- *   Store.setView(filter|null)      filter(coll, rec) → visible; rebuilds the views. refreshView(): rebuild them
- *   Store.addViewFilter(key, fn|null)  an extra named view filter kept together with setView's (js/tw-context.js)
- *   Store.visible(coll, rec)        whether rec shows in the current view (also coll "areas": lists kept in the settings)
- *   Store.withView(filter, fn)      run fn with temporary views: filter null = every record (the canonical maps), or
- *                                   {tasks?, projects?, pages?: rec → kept} narrowing the current view (plain objects)
- *   Store.state()                   {tasks, projects, pages, settings}: the live canonical maps (storage backends)
- *   Store.snapshot({allWorkspaces, sync}?)  the same as plain copies; sync: the sync snapshot (js/sync.js syncLiveState),
- *                                   shaped by Store.snapshotHook("before"|"shape", fn, prio?) hooks
- *   Store.collOf(obj)               "tasks" | "projects" | "pages" when obj is a canonical map or a view of it
- *   Store.expose(obj)               core.js: obj.tasks / projects / pages become accessors for the views
- *   Store.withOrigin(origin, fn)    run fn with an origin (nested calls stack; the innermost names the change set)
- *   Store.batch(fn)                 one change set for all writes inside (nested batches join the outer one)
- *   Store.batch(fn, {coalesce:true}) the same, and repeated puts of one record inside it are one op (bulk imports)
- *   Store.committed(coll, id)       the record's JSON as last committed; dirty(coll, rec): differs from it; committedIds(coll);
- *                                   commitAtLoad(coll): record a collection's records at load too (record ops: prev, lazy
- *                                   fields); recommit(coll, rec): record it as it is now (js/crdt.js, after stamping clocks);
- *                                   settings ops: lazy keys (top-level keys changed since the last commit), committedSetting(k)
- *   Store.applyRemote(ops)          sync writes: origin "remote" + one batch of put {touch: false, place: true} / delete /
- *                                   settings patch (applySnapshot)
- *   Store.on("change", fn, prio?)   fn(changeSet) after each write / batch, by priority then registration → off()
- *   Store.intercept(fn, prio?)      fn(op, origins) before the write is placed and the listeners run, lowest prio first;
- *                                   setting op.reject refuses the write (put returns false, nothing is placed or stored)
- *   Store.note(op)                  report a write that is already stored (no PERSIST): {coll, id, kind, rec}
- *   Store.bind(getState)            core.js: where the settings live (getState().settings)
- *   Store.origin() / origins()      the current origin / the whole stack (outermost first)
- *   Store.from(changeSet, ...o)     true when any of the origins o is on the change set's origin stack
- * changeSet = {seq, origin, origins, at, ops: [{coll, id, kind, rec, ts, touch, stored, origins?}]} (kind "replace": rec is
- * the new collection object, no id; origins: the op's own stack, on ops delivered by a batch). A listener at priority PERSIST or lower that throws stops the change set and the error
- * reaches the writer (a failed save throws as before); later listeners are isolated (logged, the others still run).
- * Test hook: window.TSTORE. */
+/* Trellis store: the write funnel for synced data and the canonical record state. Design notes and the API list:
+ * CONTRACT.md "Module notes kept out of start-up files". Loaded after storage.js and before core.js. Test hook: window.TSTORE. */
 "use strict";
 const Store = (() => {
   /** @typedef {"local"|"remote"|"sync"|"load"|"migrate"|"restore"|"import"|"sandbox"|"timer"|"system"} Origin */
