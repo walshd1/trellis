@@ -1070,7 +1070,7 @@ const Importers = (() => {
   const mergeBackup = (local, incoming) => mergeBackupWithStats(local, incoming).data;
 
   return {
-    parseCSV, detectDelimiter, toCSVText, parseDate,
+    parseCSV, detectDelimiter, detectDateFormat, toCSVText, parseDate,
     todoist, ticktick, mindwtrCSV, toMindwtrCSV, dgtGTD,
     csvDetect, csvBuild, backup, mergeBackup, mergeBackupWithStats,
   };

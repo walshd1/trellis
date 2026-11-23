@@ -9,8 +9,7 @@
  *   2. Voice capture (FULL-MINDWTR 29): Settings → AI → Voice capture sets the speech-to-text model and the audio
  *      language; Ramble now also works with Gemini (audio sent as inline data to generateContent; recordings in formats
  *      Gemini doesn't list are converted to 16 kHz WAV on the device); "Keep the recording" attaches the audio to every
- *      task Ramble creates. Offline Whisper is not shipped: the smallest useful model is ~75 MB plus a WebAssembly runtime,
- *      too large for the app and not loadable in the claude.ai build.
+ *      task Ramble creates. "On this device (offline)" (wave 13 C, row 29) transcribes with a local model: js/wave13-cal.js.
  *   3. Template gallery (FULL-TODOIST 147): 45 templates in 11 categories with search, category filters and a preview.
  *      Names, descriptions and categories are translated; the section and task names inside the 40 new templates are English (the
  *      five original templates keep their translated tasks).
@@ -192,9 +191,10 @@ const W10A = (() => {
   }
   /** Speech to text through the configured provider: OpenAI-compatible /audio/transcriptions or Gemini generateContent. */
   async function transcribe(blob, name) {
+    T.lastRec = { blob, name: name || "audio.webm", type: blob.type || "audio/webm" };
+    if (W13C.localStt()) return W13C.stt(blob); // offline, on this device (js/w13-stt-local.js)
     const A = W.AFA; const c = A.cfg(); const st = A.status();
     if (!st.stt) throw verr("unavailable", IT("noStt", "Speech to text needs an OpenAI-compatible or Gemini provider (Settings → AI)."));
-    T.lastRec = { blob, name: name || "audio.webm", type: blob.type || "audio/webm" };
     const key = await A.keyStore.get(); const lang = STT_LANGS.includes(c.sttLang) ? c.sttLang : "";
     if (c.provider === "gemini") return geminiTranscribe(blob, c, key, lang);
     const fd = new FormData(); fd.append("file", blob, name || "audio.webm"); fd.append("model", c.sttModel || STT_DEF.openai.model); if (lang) fd.append("language", lang);
@@ -204,23 +204,28 @@ const W10A = (() => {
   }
   if (W.AFA && W.AFA.status) {
     const st0 = W.AFA.status;
-    W.AFA.status = function () { const s = st0.apply(this, arguments); if (s && s.ok && s.kind === "web" && W.AFA.cfg().provider === "gemini") s.stt = true; return s; };
+    W.AFA.status = function () { const s = st0.apply(this, arguments); if (s && ((s.ok && s.kind === "web" && W.AFA.cfg().provider === "gemini") || (W13C.localStt() && lpGet("sttLocalReady", "")))) s.stt = true; return s; };
     W.AFA.transcribe = transcribe;
+    const aj0 = W.AFA.askJSON; const rb = () => (W.W9A && W9A.test && W9A.test.RB) || {};
+    W.AFA.askJSON = function () { return W13C.localStt() && rb().state === "extracting" ? W13C.call("rambleSplit", rb().transcript).then(r => r || aj0.apply(this, arguments)) : aj0.apply(this, arguments); }; // offline Ramble: quick-add rules
   }
   function voiceHTML() {
     const A = W.AFA; if (!A || !A.cfg) return "";
-    const c = A.cfg(); const st = A.status(); const ui = document.documentElement.lang || "en"; const v = vc();
-    let h = `<p class="muted w10a-small">${esc(IT("vSub", "Ramble (the microphone in Quick add) records you, turns speech into text with your AI provider and splits it into tasks."))}</p>`;
+    const c = A.cfg(); const st = A.status(); const ui = document.documentElement.lang || "en"; const v = vc(); const loc = W13C.localStt();
+    const pick = isHost() ? "" : `<label>${esc(LX("w13c.sttWith", "Transcribe with"))}<select class="ctl" data-act-change="w13c" data-op="sttProv"><option value="">${esc(LX("w13c.sttAi", "My AI provider"))}</option><option value="local" ${loc ? "selected" : ""}>${esc(LX("w13c.sttLocal", "On this device (offline)"))}</option></select></label>`;
+    const lang = `<label>${esc(IT("vLang", "Audio language"))}<select class="ctl" data-act-change="w10a-v" data-k="sttLang"><option value="">${esc(IT("vAuto", "Detect automatically"))}</option>${STT_LANGS.map(l => `<option value="${l}" ${c.sttLang === l ? "selected" : ""}>${esc(langName(l, ui))}</option>`).join("")}</select></label>`;
+    const keep = `<label class="switch"><input type="checkbox" data-act-change="w10a-v" data-k="keep" ${v.keep ? "checked" : ""}><span>${esc(IT("vKeep", "Keep recordings as attachments"))}<div class="sub">${esc(IT("vKeepSub", "Ramble attaches the audio to the tasks it creates. You can still change this in each recording."))}</div></span></label>`;
+    const h = `<p class="muted w10a-small">${esc(IT("vSub", "Ramble (the microphone in Quick add) records you, turns speech into text with your AI provider and splits it into tasks."))}</p>` + pick;
+    if (loc) return h + `<div class="fl-grid">${lang}</div>${keep}` + W13C.sttHTML();
     const app = !!(W.__TAURI__ && W.__TAURI__.core) || !!(W.Capacitor && typeof W.Capacitor.isNativePlatform === "function" && W.Capacitor.isNativePlatform());
-    if (isHost() || app || (st.ok && st.kind !== "web")) return `<p class="muted w10a-small">${esc(IT("vHost", "Here, speak into Quick add with your device's dictation. Ramble with a speech-to-text provider is available in the web and self-hosted Trellis, with your own AI provider."))}</p>`;
+    if (isHost() || app || (st.ok && st.kind !== "web")) return pick + `<p class="muted w10a-small">${esc(IT("vHost", "Here, speak into Quick add with your device's dictation. Ramble with a speech-to-text provider is available in the web and self-hosted Trellis, with your own AI provider."))}</p>`;
     if (!(st.ok && st.kind === "web")) return h + `<p class="muted w10a-small">${esc(IT("vNeedWeb", "Turn on “Use my own AI provider” above with an OpenAI-compatible endpoint or Gemini."))}</p>`;
     if (c.provider !== "openai" && c.provider !== "gemini") return h + `<p class="muted w10a-small">${esc(IT("vNoAnthropic", "Anthropic has no speech-to-text API. Choose an OpenAI-compatible endpoint or Gemini to use Ramble."))}</p>`;
     const ph = c.provider === "gemini" ? (c.model || STT_DEF.gemini.model) : STT_DEF.openai.model;
-    h += `<div class="fl-grid"><label>${esc(IT("vModel", "Speech-to-text model"))}<input class="ctl" data-act-change="w10a-v" data-k="sttModel" value="${esc(c.sttModel || "")}" placeholder="${esc(ph)}" autocomplete="off"></label>
-      <label>${esc(IT("vLang", "Audio language"))}<select class="ctl" data-act-change="w10a-v" data-k="sttLang"><option value="">${esc(IT("vAuto", "Detect automatically"))}</option>${STT_LANGS.map(l => `<option value="${l}" ${c.sttLang === l ? "selected" : ""}>${esc(langName(l, ui))}</option>`).join("")}</select></label></div>
-      <label class="switch"><input type="checkbox" data-act-change="w10a-v" data-k="keep" ${v.keep ? "checked" : ""}><span>${esc(IT("vKeep", "Keep recordings as attachments"))}<div class="sub">${esc(IT("vKeepSub", "Ramble attaches the audio to the tasks it creates. You can still change this in each recording."))}</div></span></label>
-      <p class="muted w10a-small">${esc(c.provider === "gemini" ? IT("vGemini", "Gemini receives the audio inside the request (as WAV when the browser records another format).") : IT("vOpenAI", "The audio goes to the endpoint's /audio/transcriptions (Whisper API)."))} ${esc(IT("vOffline", "Transcribing offline on this device isn't available: speech models are too large to ship in the app."))}</p>`;
-    return h;
+    return h + `<div class="fl-grid"><label>${esc(IT("vModel", "Speech-to-text model"))}<input class="ctl" data-act-change="w10a-v" data-k="sttModel" value="${esc(c.sttModel || "")}" placeholder="${esc(ph)}" autocomplete="off"></label>
+      ${lang}</div>
+      ${keep}
+      <p class="muted w10a-small">${esc(c.provider === "gemini" ? IT("vGemini", "Gemini receives the audio inside the request (as WAV when the browser records another format).") : IT("vOpenAI", "The audio goes to the endpoint's /audio/transcriptions (Whisper API)."))}</p>`;
   }
   if (typeof SETTINGS_SECTIONS !== "undefined") { SETTINGS_SECTIONS.push({ id: "w10a-voice", title: () => IT("vTitle", "Voice capture"), html: voiceHTML }); cat("w10a-voice", "ai"); }
   ACT["w10a-v"] = el => { const k = el.dataset.k; if (k === "keep") lsSet(VC_KEY, Object.assign(vc(), { keep: el.checked })); else W.AFA.setCfg({ [k]: el.value.trim() }); refreshSet(); };

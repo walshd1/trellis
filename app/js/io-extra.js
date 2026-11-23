@@ -729,7 +729,7 @@ ul{list-style:none;padding-left:20px;margin:4px 0}ul.tasks{padding-left:0}li{mar
   /** Keep the newest `keep` items (by .at); returns {keep: [...newest first], drop: [...]}. */
   function rotate(list, keep) { const s = (list || []).slice().sort((a, b) => b.at - a.at); const k = Math.max(1, keep | 0 || 7); return { keep: s.slice(0, k), drop: s.slice(k) }; }
 
-  return { vikunja, trello, wekan, planka, msTodo, ics, remindersCSV, taskpaper, obsidian, detectJSON, toTaskPaper, toHTML, toTodoistCSV, ruleText, backupDue, rotate, EVERY_MS, htmlText, frontmatter, fnv };
+  return { vikunja, trello, wekan, planka, msTodo, ics, remindersCSV, taskpaper, obsidian, detectJSON, toTaskPaper, toHTML, toTodoistCSV, ruleText, backupDue, rotate, EVERY_MS, htmlText, frontmatter, fnv, kit: { IMP, newPlan, projectNamed, task, finish, dateOf, fnv } }; // kit: js/wave13-cal-more.js (Outlook Tasks CSV)
 })();
 if (typeof module !== "undefined") module.exports = IOX;
 
@@ -771,7 +771,7 @@ if (typeof module !== "undefined") module.exports = IOX;
   const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
 
   /* ---------- importers: reading files ---------- */
-  const SRC = { vikunja: "Vikunja", trello: "Trello", mstodo: "Microsoft To Do", wekan: "WeKan", planka: "Planka", reminders: "Apple Reminders", taskpaper: "TaskPaper", obsidian: "Obsidian", taskwarrior: "Taskwarrior" };
+  const SRC = { vikunja: "Vikunja", trello: "Trello", mstodo: "Microsoft To Do", wekan: "WeKan", planka: "Planka", reminders: "Apple Reminders", outlook: "Outlook Tasks CSV", taskpaper: "TaskPaper", obsidian: "Obsidian", taskwarrior: "Taskwarrior" };
   async function readFiles(el) {
     const out = []; const fs = [...(el.files || [])]; el.value = "";
     for (const f of fs) {
@@ -800,6 +800,7 @@ if (typeof module !== "undefined") module.exports = IOX;
     const now = new Date(); const o = Object.assign({ now }, opts || {});
     if (!files.length) return { error: IT("noFiles", "No readable files were found.") };
     if (kind === "obsidian") { const v = vaultOf(files); return IOX.obsidian(v.files, Object.assign({ vault: v.vault }, o)); }
+    if (kind === "outlook") return IOX.outlookTasksCSV(files[0].text, Object.assign({ fileName: files[0].name, legacy: files[0].legacy }, o)); // js/wave13-cal-more.js
     if (kind === "taskpaper") return IOX.taskpaper(files.map(f => f.text).join("\n"), o);
     if (kind === "reminders") {
       const icsF = files.filter(f => /\.ics$/i.test(f.name) || /BEGIN:VCALENDAR/.test(f.text.slice(0, 200)));
@@ -1187,7 +1188,7 @@ if (typeof module !== "undefined") module.exports = IOX;
     const awayNames = [...new Set(away.map(m => wsLabel(m.ex)))].slice(0, 5).join(", ");
     const reuse = projectReuse(plan); const reused = Object.values(reuse).filter(Boolean).length;
     const c = plan.counts; const pname = {}; plan.projects.forEach(p => { pname[p.key] = p.name; });
-    const chips = [[fresh, IT("kNew", "new tasks")], [dupes, IT("kDup", "already imported")], [trashed, IT("kTrashed", "in the Trash, left there")], [away.length, IT("kElsewhere", "in another workspace, skipped")], [plan.projects.length - reused, IT("kProj", "new projects")], [reused, IT("kProjEx", "existing projects")], [c.sections, IT("kSec", "sections")], [c.subtasks, IT("kSub", "subtasks")], [c.steps, IT("kSteps", "checklist items")], [c.done, IT("kDone", "completed")]]
+    const chips = [[fresh, IT("kNew", "new tasks")], [dupes, IT("kDup", "already imported")], [trashed, IT("kTrashed", "in the Trash, left there")], [away.length, IT("kElsewhere", "in another workspace, skipped")], [plan.projects.length - reused, IT("kProj", "new projects")], [reused, IT("kProjEx", "existing projects")], [c.sections, IT("kSec", "sections")], [c.subtasks, IT("kSub", "subtasks")], [c.steps, IT("kSteps", "checklist items")], [c.done, IT("kDone", "completed")], [c.skipped, LX("w13c.kSkipped", "rows skipped")]]
       .filter(([n]) => n).map(([n, l]) => `<span class="chip io-kpi"><b>${n}</b> ${esc(l)}</span>`).join("");
     const STAT = typeof STATUS !== "undefined" ? STATUS : {};
     const sample = plan.tasks.slice(0, 8).map(t => `<tr><td>${esc(t.title)}${t.parentKey ? ` <span class="muted">${esc(IT("subtask", "(subtask)"))}</span>` : ""}</td><td>${esc(pname[t.projectKey] || IT("inboxCol", "Inbox"))}</td><td>${esc(STAT[t.status] || t.status)}</td><td>${esc(t.due || t.planned || "")}</td><td>${esc((t.tags || []).concat((t.contexts || []).map(x => "@" + x)).join(", "))}</td></tr>`).join("");
@@ -1210,7 +1211,7 @@ if (typeof module !== "undefined") module.exports = IOX;
   const KINDS = Object.keys(SRC);
   async function onFile(el) {
     const kind = el.dataset.kind; let files;
-    try { files = await readFiles(el); } catch (e) { W.pending = { kind, name: "", files: [], plan: { error: String((e && e.message) || e) } }; return preview(); }
+    try { files = kind === "outlook" ? await W13C.call("readOutlook", el) : await readFiles(el); } catch (e) { W.pending = { kind, name: "", files: [], plan: { error: String((e && e.message) || e) } }; return preview(); }
     if (!files.length) return;
     const name = files[0].zip || (files.length > 1 ? IT("nFiles", "{n} files", { n: files.length }) : files[0].name);
     W.pending = { kind, name, files, opts: {}, update: kind === "taskwarrior" }; // Taskwarrior: re-import updates by uuid
@@ -1456,6 +1457,7 @@ if (typeof module !== "undefined") module.exports = IOX;
       <div class="io-imp"><b>Vikunja</b><span class="muted">${esc(IT("vkHelp", "The ZIP from Settings → Data export (or its data.json). Projects, buckets, labels, repeats, reminders and subtasks come across."))}</span><span class="hstack">${fileBtn("vikunja", IT("vkBtn", "Vikunja export (ZIP or JSON)"), ".zip,.json,application/zip,application/json")}</span></div>
       <div class="io-imp"><b>Trello</b><span class="muted">${esc(IT("trHelp", "Board menu → Print, export and share → Export as JSON. Lists become sections, checklists stay checklists."))}</span><span class="hstack">${fileBtn("trello", IT("trBtn", "Trello board (JSON)"), ".json,application/json")}</span></div>
       <div class="io-imp"><b>Microsoft To Do</b><span class="muted">${esc(IT("msHelp", "A JSON export of your lists with their tasks (Microsoft Graph). Important becomes starred, steps become checklist items."))}</span><span class="hstack">${fileBtn("mstodo", IT("msBtn", "Microsoft To Do (JSON)"), ".json,application/json")}</span></div>
+      <div class="io-imp"><b>Microsoft To Do (Outlook)</b><span class="muted">${esc(LX("w13c.olHelp", "The CSV that classic Outlook for Windows saves when you export the Tasks folder (English or Chinese column names). Everything goes into one project named after the file."))}</span><span class="hstack">${fileBtn("outlook", LX("w13c.olBtn", "Outlook Tasks (CSV)"), ".csv,text/csv")}</span></div>
       <div class="io-imp"><b>WeKan</b><span class="muted">${esc(IT("wkHelp", "Board menu → Export board → JSON."))}</span><span class="hstack">${fileBtn("wekan", IT("wkBtn", "WeKan board (JSON)"), ".json,application/json")}</span></div>
       <div class="io-imp"><b>Planka</b><span class="muted">${esc(IT("pkHelp", "A board JSON file, or read the boards straight from your Planka server (the address and key are used once and not stored). Cards in closed lists are imported as completed; the trash list is skipped."))}</span><span class="hstack">${fileBtn("planka", IT("pkBtn", "Planka board (JSON)"), ".json,application/json")}</span>
         <details class="io-details"><summary>${esc(IT("pkServer", "Import from a Planka server"))}</summary><form class="io-grid" data-form="io-planka" autocomplete="off"><label class="io-field">${esc(IT("pkUrl", "Planka address"))}<input class="ctl" name="url" type="url" placeholder="https://planka.example.com"></label><label class="io-field">${esc(IT("pkKey", "API key"))}<input class="ctl" name="key" type="password"></label><label class="io-field">${esc(IT("pkUser", "or username"))}<input class="ctl" name="user"></label><label class="io-field">${esc(IT("pkPass", "and password"))}<input class="ctl" name="pass" type="password"></label><div><button class="btn sm" type="submit">${esc(IT("pkGo", "Read boards"))}</button></div></form></details></div>
