@@ -3,15 +3,15 @@
    Clean-room implementation of behaviour described in the Mindwtr desktop and mobile docs. */
 "use strict";
 (() => {
-  const IT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
+  const IT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
   const isTyping = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
   const modalOpen = () => { const mw = $("#modalWrap"); return mw && !mw.hidden; };
   const copy = (text, msg) => (typeof copyText === "function" ? copyText(text, msg) : navigator.clipboard && navigator.clipboard.writeText(text).then(() => toast(msg), () => {}));
   const linkFor = id => (typeof taskLink === "function" ? taskLink(id) : `#task-${id}`);
 
-  /* =====================================================================================
+  /* ===
      1. Deep links: #task-<id> opens the task drawer over the current (or home) view.
-     ===================================================================================== */
+     === */
   const TASK_RE = /^#?task-([A-Za-z0-9_-]+)$/;
   let pendingTask = null;
   function takeTaskHash() {
@@ -25,15 +25,15 @@
   function openPending() {
     if (!pendingTask || !S.ready) return;
     const id = pendingTask; pendingTask = null;
-    if (S.tasks[id]) openDrawer(id); else toast(IT("interact.linkMissing", "That task isn't in your lists any more."));
+    if (S.tasks[id]) openDrawer(id); else toast(IT("interact.linkMissing"));
   }
   takeTaskHash(); // at load, before main.js reads the hash for its first route
   window.addEventListener("hashchange", () => { if (takeTaskHash()) openPending(); }); // registered before main.js's listener
   AFTER.push(() => openPending());
 
-  /* =====================================================================================
+  /* ===
      2. Quick-add token suggestions (per quick-add mode)
-     ===================================================================================== */
+     === */
   const SUGGEST_SEL = '#qa, #flNap, [data-sw], [data-qa-suggest], [data-form="pj-add-row"] input, [data-form="pj-sec-add"] input, .kb-add input, #qaSheet textarea, #captureInput';
   const STATUS_WORDS = { trellis: [["next", "next"], ["waiting", "waiting"], ["someday", "someday"], ["ref", "reference"], ["inbox", "inbox"], ["myday", null]], mindwtr: [["inbox", "inbox"], ["next", "next"], ["waiting", "waiting"], ["someday", "someday"], ["reference", "reference"], ["done", "done"], ["archived", "archived"]] };
   const MW_COMMANDS = [["due:", "Due date"], ["start:", "Start date"], ["review:", "Review date"], ["priority:", "Priority"], ["energy:", "Energy"], ["estimate:", "Time estimate"], ["note:", "Description"], ["link:", "Link"], ["area:", "Area"], ["remind-due:", "Reminder before due"], ["remind-start:", "Reminder before start"]];
@@ -59,7 +59,7 @@
       case "person": return named(people(), "");
       case "energy": return [["low", "Low energy"], ["med", "Medium energy"], ["high", "High energy"]].map(([v, h]) => ({ name: v, insert: v, hint: IT("interact.energy." + v, h) }));
       case "priority": return [1, 2, 3, 4, 5].map(v => ({ name: String(v), insert: String(v), hint: typeof prioLabel === "function" ? prioLabel(v) : "" }));
-      case "status": return STATUS_WORDS[m === "mindwtr" ? "mindwtr" : "trellis"].map(([w, st]) => ({ name: w, insert: w, hint: st ? STATUS[st] : IT("interact.myDay", "Add to My Day") }));
+      case "status": return STATUS_WORDS[m === "mindwtr" ? "mindwtr" : "trellis"].map(([w, st]) => ({ name: w, insert: w, hint: st ? STATUS[st] : IT("interact.myDay") }));
       case "command": return STATUS_WORDS.mindwtr.map(([w, st]) => ({ name: w, insert: w, hint: STATUS[st] })).concat(MW_COMMANDS.map(([c, h]) => ({ name: c, insert: c, hint: IT("interact.cmd." + c.replace(":", ""), h), keepOpen: true })));
       case "date": return ["today", "tomorrow", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map(w => ({ name: w, insert: w, hint: "" }));
     }
@@ -159,16 +159,16 @@
     if (handled) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
-  /* =====================================================================================
+  /* ===
      3. Capture Focus star and destination picker beside the quick-add input
-     ===================================================================================== */
+     === */
   const qs = () => (S.ui.qaCap = S.ui.qaCap || { star: false, dest: "", sec: "" });
   const secsOf = pid => ((S.projects[pid] || {}).sections || []);
   function destOptions(cur) {
     const ps = activeProjects().slice().sort((a, b) => a.name.localeCompare(b.name)), as = visibleAreas();
-    return `<option value="" ${!cur ? "selected" : ""}>${esc(IT("qa.dest.default", "Default destination"))}</option><option value="none" ${cur === "none" ? "selected" : ""}>${esc(IT("qa.dest.none", "None (no project or area)"))}</option><option value="inbox" ${cur === "inbox" ? "selected" : ""}>${esc(IT("qa.dest.inbox", "Inbox"))}</option>`
-      + (ps.length ? `<optgroup label="${esc(IT("qa.dest.projects", "Projects"))}">${ps.map(p => `<option value="p:${esc(p.id)}" ${cur === "p:" + p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>` : "")
-      + (as.length ? `<optgroup label="${esc(IT("qa.dest.areas", "Areas"))}">${as.map(a => `<option value="a:${esc(a.id)}" ${cur === "a:" + a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</optgroup>` : "");
+    return `<option value="" ${!cur ? "selected" : ""}>${esc(IT("qa.dest.default"))}</option><option value="none" ${cur === "none" ? "selected" : ""}>${esc(IT("qa.dest.none"))}</option><option value="inbox" ${cur === "inbox" ? "selected" : ""}>${esc(IT("qa.dest.inbox"))}</option>`
+      + (ps.length ? `<optgroup label="${esc(IT("qa.dest.projects"))}">${ps.map(p => `<option value="p:${esc(p.id)}" ${cur === "p:" + p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>` : "")
+      + (as.length ? `<optgroup label="${esc(IT("qa.dest.areas"))}">${as.map(a => `<option value="a:${esc(a.id)}" ${cur === "a:" + a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</optgroup>` : "");
   }
   function syncCaptureControls() {
     const f = $("#qaForm"); if (!f) return; const st = qs();
@@ -177,11 +177,11 @@
     let box = $(".qa-cap", f);
     if (!box) {
       box = document.createElement("span"); box.className = "qa-cap";
-      box.innerHTML = `<button type="button" class="icon-btn qa-star" data-act="qa-star">${ic("focus")}</button><select class="ctl sm qa-dest" data-act-change="qa-dest" aria-label="${esc(IT("qa.dest.label", "Destination for the next task"))}"></select><select class="ctl sm qa-sec" data-act-change="qa-sec" aria-label="${esc(IT("qa.dest.section", "Section in the chosen project"))}" hidden></select>`;
+      box.innerHTML = `<button type="button" class="icon-btn qa-star" data-act="qa-star">${ic("focus")}</button><select class="ctl sm qa-dest" data-act-change="qa-dest" aria-label="${esc(IT("qa.dest.label"))}"></select><select class="ctl sm qa-sec" data-act-change="qa-sec" aria-label="${esc(IT("qa.dest.section"))}" hidden></select>`;
       const help = $('[data-act="qa-help"]', f); if (help) f.insertBefore(box, help); else f.appendChild(box);
     }
     const star = $(".qa-star", box); star.classList.toggle("on", !!st.star); star.setAttribute("aria-pressed", String(!!st.star));
-    const lbl = st.star ? IT("qa.star.on", "The next task goes to Today's Focus") : IT("qa.star.off", "Add the next task to Today's Focus");
+    const lbl = st.star ? IT("qa.star.on") : IT("qa.star.off");
     star.title = lbl; star.setAttribute("aria-label", lbl);
     const sel = $(".qa-dest", box);
     if (document.activeElement !== sel) { const html = destOptions(st.dest); if (sel.dataset.h !== html) { sel.innerHTML = html; sel.dataset.h = html; } sel.value = st.dest; }
@@ -189,7 +189,7 @@
     // Section picker: shown once a project with sections is the destination.
     const ss = $(".qa-sec", box); const secs = st.dest.startsWith("p:") ? secsOf(st.dest.slice(2)) : [];
     ss.hidden = !secs.length;
-    if (secs.length && document.activeElement !== ss) { const html = `<option value="">${esc(IT("qa.dest.noSection", "No section"))}</option>` + secs.map(x => `<option value="${esc(x.id)}">${esc(x.title || x.name || "")}</option>`).join(""); if (ss.dataset.h !== html) { ss.innerHTML = html; ss.dataset.h = html; } ss.value = st.sec || ""; }
+    if (secs.length && document.activeElement !== ss) { const html = `<option value="">${esc(IT("qa.dest.noSection"))}</option>` + secs.map(x => `<option value="${esc(x.id)}">${esc(x.title || x.name || "")}</option>`).join(""); if (ss.dataset.h !== html) { ss.innerHTML = html; ss.dataset.h = html; } ss.value = st.sec || ""; }
     ss.classList.toggle("set", !!st.sec);
     f.classList.toggle("qa-has-cap", true);
   }
@@ -247,9 +247,9 @@
   }, true);
   document.addEventListener("submit", e => { if (e.target && e.target.id === "qaForm" && capActive()) { e.preventDefault(); e.stopImmediatePropagation(); captureSubmit(); } }, true);
 
-  /* =====================================================================================
+  /* ===
      4. Task context menu (right-click, long-press, Shift+F10 / Menu key)
-     ===================================================================================== */
+     === */
   const ROW_SEL = '.row[data-id], .kcard[data-id], .kb-card[data-id], tr[data-act="open"][data-id]';
   const CM = { ids: [], panel: null, x: 0, y: 0, openedAt: 0 };
   let menu = null;
@@ -276,26 +276,26 @@
     const sub = (key, label, icon) => mb("panel", `${esc(label)}<span class="cm-more">${ic("arrowr")}</span>`, icon, `data-v="${key}" aria-haspopup="true"`);
     let h = "";
     if (CM.panel) {
-      h += mb("back", esc(IT("interact.back", "Back")), "", `class="cm-back"`);
+      h += mb("back", esc(IT("interact.back")), "", `class="cm-back"`);
       if (CM.panel === "status") h += Object.entries(STATUS).map(([k, v]) => mb("status", esc(v), ts.every(t => t.status === k) ? "check" : "", `data-v="${k}"`)).join("");
-      if (CM.panel === "project") h += mb("project", esc(IT("interact.noProject", "No project")), ts.every(t => !t.projectId) ? "check" : "", `data-v=""`) + activeProjects().slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => mb("project", esc(p.name), ts.every(t => t.projectId === p.id) ? "check" : "", `data-v="${esc(p.id)}"`)).join("")
-        + `<hr><form class="mg-newproj cm-date cm-newproj" data-form="cm-newproj" autocomplete="off"><span>${esc(IT("interact.newProject", "New project"))}</span><input class="ctl sm" name="name" placeholder="${esc(IT("interact.newProjectPh", "Create and move here…"))}" aria-label="${esc(IT("interact.newProjectAria", "Create a project and move the task there"))}"></form>`;
+      if (CM.panel === "project") h += mb("project", esc(IT("interact.noProject")), ts.every(t => !t.projectId) ? "check" : "", `data-v=""`) + activeProjects().slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => mb("project", esc(p.name), ts.every(t => t.projectId === p.id) ? "check" : "", `data-v="${esc(p.id)}"`)).join("")
+        + `<hr><form class="mg-newproj cm-date cm-newproj" data-form="cm-newproj" autocomplete="off"><span>${esc(IT("interact.newProject"))}</span><input class="ctl sm" name="name" placeholder="${esc(IT("interact.newProjectPh"))}" aria-label="${esc(IT("interact.newProjectAria"))}"></form>`;
       if (CM.panel === "dates") {
         const T = today();
         h += [["start", T, "interact.startToday", "Start today"], ["start", addDays(T, 1), "interact.startTomorrow", "Start tomorrow"], ["start", "+7", "w5d.deferWeek", "Defer by a week"], ["due", T, "interact.dueToday", "Due today"], ["due", addDays(T, 1), "interact.dueTomorrow", "Due tomorrow"], ["due", addDays(T, 7), "interact.dueNextWeek", "Due next week"], ["reviewAt", addDays(T, 7), "interact.reviewNextWeek", "Review next week"]]
           .map(([f, d, k, fb]) => mb("date", esc(IT(k, fb)), ts.every(t => dateOf(t[f] || "") === d) ? "check" : "", `data-v="${f}:${d}"`)).join("");
-        h += "<hr>" + mb("date", esc(IT("interact.clearStart", "Clear start date")), "", `data-v="start:"`) + mb("date", esc(IT("interact.clearDue", "Clear due date")), "", `data-v="due:"`);
-        if (ts.some(t => t.end || (t.start && t.start.length > 10))) h += mb("unschedule", esc(IT("interact.unschedule", "Remove from calendar")), "x");
-        if (one) h += mb("open", esc(IT("interact.moreDates", "More dates…")), "cal");
+        h += "<hr>" + mb("date", esc(IT("interact.clearStart")), "", `data-v="start:"`) + mb("date", esc(IT("interact.clearDue")), "", `data-v="due:"`);
+        if (ts.some(t => t.end || (t.start && t.start.length > 10))) h += mb("unschedule", esc(IT("interact.unschedule")), "x");
+        if (one) h += mb("open", esc(IT("interact.moreDates")), "cal");
       }
       if (CM.panel === "lpstart") {
         // Mindwtr mobile Focus: long-press sets a start date (Today / Tomorrow / Next week / custom), never after the due date.
         const T = today(); const due = one && one.due ? dateOf(one.due) : null;
-        h = `<div class="cm-h">${esc(IT("interact.setStart", "Start date"))}</div>`;
+        h = `<div class="cm-h">${esc(IT("interact.setStart"))}</div>`;
         h += [[T, "interact.startToday", "Today"], [addDays(T, 1), "interact.startTomorrow2", "Tomorrow"], [addDays(T, 7), "interact.startNextWeek", "Next week"]].filter(([d]) => !due || d <= due)
           .map(([d, k, fb]) => mb("date", esc(IT(k, fb)), ts.every(t => dateOf(t.start || "") === d) ? "check" : "", `data-v="start:${d}"`)).join("");
-        h += `<label class="cm-date"><span>${esc(IT("interact.customDate", "Custom date"))}</span><input type="date" class="ctl sm" data-cm-date="start" ${due ? `max="${esc(due)}"` : ""} value="${esc(one && one.start ? dateOf(one.start) : "")}"></label>`;
-        h += "<hr>" + mb("full-menu", esc(IT("interact.moreActions", "More actions…")), "dots");
+        h += `<label class="cm-date"><span>${esc(IT("interact.customDate"))}</span><input type="date" class="ctl sm" data-cm-date="start" ${due ? `max="${esc(due)}"` : ""} value="${esc(one && one.start ? dateOf(one.start) : "")}"></label>`;
+        h += "<hr>" + mb("full-menu", esc(IT("interact.moreActions")), "dots");
       }
       if (CM.panel === "prio") h += prioChoices().map(([v, l]) => mb("prio", `<span class="prio ${prioClass(v)}">${esc(l)}</span>`, ts.every(t => (t.priority || 0) === v) ? "check" : "", `data-v="${v}"`)).join("");
       if (CM.panel === "labels") {
@@ -303,20 +303,20 @@
         h += cs.map(c => mb("ctx", "@" + esc(c), ts.every(t => (t.contexts || []).includes(c)) ? "check" : "", `data-v="${esc(c)}"`)).join("");
         if (cs.length && tg.length) h += "<hr>";
         h += tg.map(l => mb("tag", `<span style="color:${esc(tagColor(l))}">#${esc(l)}</span>`, ts.every(t => (t.tags || []).includes(l)) ? "check" : "", `data-v="${esc(l)}"`)).join("");
-        if (!cs.length && !tg.length) h += `<p class="cm-empty">${esc(IT("interact.noLabels", "No contexts or tags yet. Add them in the task editor."))}</p>`;
+        if (!cs.length && !tg.length) h += `<p class="cm-empty">${esc(IT("interact.noLabels"))}</p>`;
       }
     } else {
-      if (!one) h += `<div class="cm-h">${esc(IT("interact.nSelected", "{count} selected", { count: ts.length }))}</div>`;
-      if (one) h += mb("open", esc(IT("interact.open", "Open")), "edit");
-      h += mb("done", esc(allDone ? IT("interact.reopen", "Reopen") : IT("interact.complete", "Complete")), allDone ? "review" : "check");
-      h += mb("focus", esc(allFocus ? IT("interact.unfocus", "Remove from Today's Focus") : IT("interact.focus", "Add to Today's Focus")), "focus");
-      h += "<hr>" + sub("status", IT("interact.setStatus", "Set status"), "next") + sub("project", IT("interact.moveProject", "Move to project"), "folder") + sub("dates", IT("interact.dates", "Dates"), "cal");
-      if (S.settings.priorities !== false) h += sub("prio", IT("interact.setPriority", "Set priority"), "bolt");
-      h += sub("labels", IT("interact.labels", "Add context or tag"), "tag");
+      if (!one) h += `<div class="cm-h">${esc(IT("interact.nSelected", 0, { count: ts.length }))}</div>`;
+      if (one) h += mb("open", esc(IT("interact.open")), "edit") + mb("rename", esc(L("tpl.rename")), "");
+      h += mb("done", esc(allDone ? IT("interact.reopen") : IT("interact.complete")), allDone ? "review" : "check");
+      h += mb("focus", esc(allFocus ? IT("interact.unfocus") : IT("interact.focus")), "focus");
+      h += "<hr>" + sub("status", IT("interact.setStatus"), "next") + sub("project", IT("interact.moveProject"), "folder") + sub("dates", IT("interact.dates"), "cal");
+      if (S.settings.priorities !== false) h += sub("prio", IT("interact.setPriority"), "bolt");
+      h += sub("labels", IT("interact.labels"), "tag");
       if (one && typeof taskMenuExtrasHTML === "function") h += taskMenuExtrasHTML(one, mb); // ui-outline.js: subtasks + repeat controls
-      if (one && one.status === "inbox" && !one.deletedAt && !(one.notes || "").trim() && !(one.steps || []).length && !(one.links || []).length && !(one.attachments || []).length) h += mb("to-checklist", esc(IT("interact.toChecklist", "Add to checklist…")), "steps");
-      h += "<hr>" + (one ? mb("dup", esc(IT("interact.duplicate", "Duplicate")), "copy") : "") + mb("copy-title", esc(one ? IT("interact.copyTitle", "Copy title") : IT("interact.copyTitles", "Copy titles")), "copy") + (one ? mb("copy-link", esc(IT("interact.copyLink", "Copy link")), "link") : "");
-      h += "<hr>" + mb("archive", esc(IT("interact.archive", "Archive")), "archive") + mb("cancel", esc(IT("interact.cancel", "Cancel task")), "x") + mb("trash", esc(IT("interact.trash", "Move to Trash")), "trash", `class="danger"`);
+      if (one && one.status === "inbox" && !one.deletedAt && !(one.notes || "").trim() && !(one.steps || []).length && !(one.links || []).length && !(one.attachments || []).length) h += mb("to-checklist", esc(IT("interact.toChecklist")), "steps");
+      h += "<hr>" + (one ? mb("dup", esc(IT("interact.duplicate")), "copy") : "") + mb("copy-title", esc(one ? IT("interact.copyTitle") : IT("interact.copyTitles")), "copy") + (one ? ((one.notes || "").trim() ? mb("copy-desc", esc(L("w13a.copyNotes")), "") : "") + mb("copy-details", esc(L("drawer.copyDetails")), "") + mb("copy-link", esc(IT("interact.copyLink")), "link") : "");
+      h += "<hr>" + mb("archive", esc(IT("interact.archive")), "archive") + mb("cancel", esc(IT("interact.cancel")), "x") + mb("trash", esc(IT("interact.trash")), "trash", `class="danger"`);
     }
     m.innerHTML = h; m.hidden = false;
     const w = m.offsetWidth, hh = m.offsetHeight;
@@ -329,7 +329,7 @@
     requestAnimationFrame(() => { if (m.hidden) return; const h2 = m.offsetHeight; m.style.top = Math.max(8, Math.min(parseFloat(m.style.top) || 8, bottom - h2 - 8)) + "px"; });
   }
   function setStatus(t, v) { if (v === "done") completeTask(t.id); else if (isDoneStatus(t) && v !== "archived") { reopenTask(t.id); updateTask(t.id, { status: v }); } else updateTask(t.id, { status: v }); }
-  const CM_SAFE = new Set(["panel", "back", "full-menu", "open", "to-checklist", "dup", "copy-title", "copy-link"]); // change no task
+  const CM_SAFE = new Set(["panel", "back", "full-menu", "open", "to-checklist", "dup", "copy-title", "copy-link", "rename", "copy-desc", "copy-details"]); // change no task
   const bulkGate = (n, run) => (globalThis.TW2 && TW2.confirmBulk ? TW2.confirmBulk(n, run) : (run(), true)); // round 3 (bug 2): js/tw-r2.js
   function runMenu(cm, v) {
     const ts = targets(); if (!ts.length) return closeMenu();
@@ -344,13 +344,13 @@
       case "open": closeMenu(); openDrawer(ids[0]); return;
       case "done": { const allDone = ts.every(isDoneStatus); ts.forEach(t => { if (allDone) reopenTask(t.id); else if (!isDoneStatus(t)) completeTask(t.id); }); break; }
       case "focus": { const all1 = ts.every(t => t.focused); ts.forEach(t => { if (all1 ? t.focused : !t.focused) toggleFocus(t.id); }); break; }
-      case "status": ts.forEach(t => setStatus(t, v)); if (ts.length > 1) toast(IT("interact.movedTo", "Moved {count} to {where}", { count: ts.length, where: STATUS[v] })); break;
-      case "project": ts.forEach(t => updateTask(t.id, { projectId: v || null })); toast(v ? IT("interact.movedTo", "Moved {count} to {where}", { count: ts.length, where: S.projects[v].name }) : IT("interact.removedProject", "Removed from project")); break;
+      case "status": ts.forEach(t => setStatus(t, v)); if (ts.length > 1) toast(IT("interact.movedTo", 0, { count: ts.length, where: STATUS[v] })); break;
+      case "project": ts.forEach(t => updateTask(t.id, { projectId: v || null })); toast(v ? IT("interact.movedTo", 0, { count: ts.length, where: S.projects[v].name }) : IT("interact.removedProject")); break;
       case "prio": ts.forEach(t => updateTask(t.id, { priority: +v })); break;
       case "unschedule": { // clear the scheduled block (timed start and end); a date-only start stays as a defer date
         const prev = ts.map(t => [t.id, t.start ?? null, t.end ?? null]);
         ts.forEach(t => updateTask(t.id, { start: t.start && t.start.length > 10 ? null : t.start || null, end: null }));
-        toast(IT("interact.unscheduled", "Removed from the calendar"), () => prev.forEach(([id, a, b]) => { if (S.tasks[id]) updateTask(id, { start: a, end: b }); }));
+        toast(IT("interact.unscheduled"), () => prev.forEach(([id, a, b]) => { if (S.tasks[id]) updateTask(id, { start: a, end: b }); }));
         break;
       }
       case "date": {
@@ -358,7 +358,7 @@
         // "+N" (OmniFocus "Defer by a week"): N days after the task's own date, or after today when it has none
         const rel = /^\+(\d+)$/.exec(d0 || ""); const dFor = t => rel ? addDays(t[f] && dateOf(t[f]) > today() ? dateOf(t[f]) : today(), +rel[1]) : d0; const d = d0;
         ts.forEach(t => updateTask(t.id, { [f]: d ? (f !== "reviewAt" && t[f] && t[f].length > 10 ? dFor(t) + t[f].slice(10) : dFor(t)) : null }));
-        toast(d ? IT("interact.dateSet", "Dates updated") : IT("interact.dateCleared", "Date cleared"), () => prev.forEach(([id, x, st]) => { if (S.tasks[id]) updateTask(id, { [f]: x, status: st }); }));
+        toast(d ? IT("interact.dateSet") : IT("interact.dateCleared"), () => prev.forEach(([id, x, st]) => { if (S.tasks[id]) updateTask(id, { [f]: x, status: st }); }));
         break;
       }
       case "ctx": case "tag": {
@@ -367,12 +367,15 @@
       }
       case "to-checklist": closeMenu(); checklistPicker(ids[0]); return;
       case "dup": { const c = duplicateTaskAction(ids[0]); closeMenu(); if (c && S.openId) openDrawer(c.id); return; }
-      case "copy-title": copy(ts.map(t => t.title).join("\n"), ts.length > 1 ? IT("interact.copiedTitles", "Copied {count} titles", { count: ts.length }) : IT("drawer.copiedTitle", "Title copied")); break;
-      case "copy-link": copy(linkFor(ids[0]), IT("drawer.copiedLink", "Link copied")); break;
-      case "archive": { const prev = ts.map(t => clone(t)); ts.forEach(t => archiveTask(t.id)); toast(IT("interact.archived", "Archived {count}", { count: ts.length }), () => prev.forEach(p => { Object.assign(S.tasks[p.id], p); saveTask(S.tasks[p.id]); remindersChanged(S.tasks[p.id]); })); break; }
+      case "copy-title": copy(ts.map(t => t.title).join("\n"), ts.length > 1 ? IT("interact.copiedTitles", 0, { count: ts.length }) : IT("drawer.copiedTitle")); break;
+      case "copy-link": copy(linkFor(ids[0]), IT("drawer.copiedLink")); break;
+      case "copy-desc": copy(ts[0].notes, L("w13a.notesCopied")); break; // as stored
+      case "copy-details": copy(taskDetailsText(ts[0]), L("drawer.copiedDetails")); break; // the drawer's text (ui-detail.js)
+      case "rename": closeMenu(); W13A.rename(ids[0]); return;
+      case "archive": { const prev = ts.map(t => clone(t)); ts.forEach(t => archiveTask(t.id)); toast(IT("interact.archived", 0, { count: ts.length }), () => prev.forEach(p => { Object.assign(S.tasks[p.id], p); saveTask(S.tasks[p.id]); remindersChanged(S.tasks[p.id]); })); break; }
       case "cancel": ts.forEach(t => { if (!t.cancelled) cancelTask(t.id); }); break;
       default: if (typeof runTaskMenuExtra === "function" && runTaskMenuExtra(cm, v, ids)) { closeMenu(); scheduleRender(); return; } break;
-      case "trash": ids.forEach(id => trashTask(id, { silent: true })); ids.forEach(id => S.sel.delete(id)); toast(IT("interact.trashed", "Moved {count} to Trash", { count: ids.length }), () => ids.forEach(restoreTask)); if (S.openId && ids.includes(S.openId)) closeDrawer(); break;
+      case "trash": ids.forEach(id => trashTask(id, { silent: true })); ids.forEach(id => S.sel.delete(id)); toast(IT("interact.trashed", 0, { count: ids.length }), () => ids.forEach(restoreTask)); if (S.openId && ids.includes(S.openId)) closeDrawer(); break;
     }
     if (CM.gated) keep = false; // a confirmed bulk change closes the menu
     if (keep) { drawMenu(); const f = menu.querySelector(cm === "ctx" || cm === "tag" ? `[data-cm="${cm}"][data-v="${CSS.escape ? CSS.escape(v) : v}"]` : "button:not([disabled])"); if (f) f.focus({ preventScroll: true }); }
@@ -439,9 +442,9 @@
   document.addEventListener("pointerup", lpCancel, { passive: true });
   document.addEventListener("pointercancel", lpCancel, { passive: true });
 
-  /* =====================================================================================
+  /* ===
      5. Multi-select (Ctrl/Cmd-click, Shift-click range) and clipboard shortcuts
-     ===================================================================================== */
+     === */
   let anchor = null, pointerInList = false;
   const visibleIds = () => { const seen = new Set(); return $$("#viewBody " + ROW_SEL.split(", ").join(", #viewBody ")).map(r => r.dataset.id).filter(id => S.tasks[id] && !seen.has(id) && seen.add(id)); };
   function rangeSelect(from, to) {
@@ -468,7 +471,7 @@
       const vis = visibleIds();
       const ids = S.sel.size ? [...S.sel].sort((a, b) => (vis.indexOf(a) + 1 || 1e9) - (vis.indexOf(b) + 1 || 1e9)) : ($("#viewBody .row.kb[data-id]") ? [$("#viewBody .row.kb[data-id]").dataset.id] : S.openId ? [S.openId] : []);
       const ts = ids.map(id => S.tasks[id]).filter(Boolean); if (!ts.length) return;
-      e.preventDefault(); copy(ts.map(t => t.title).join("\n"), ts.length > 1 ? IT("interact.copiedTitles", "Copied {count} titles", { count: ts.length }) : IT("drawer.copiedTitle", "Title copied"));
+      e.preventDefault(); copy(ts.map(t => t.title).join("\n"), ts.length > 1 ? IT("interact.copiedTitles", 0, { count: ts.length }) : IT("drawer.copiedTitle"));
     } else {
       const inList = pointerInList || (document.activeElement && document.activeElement.closest && document.activeElement.closest("#viewBody")) || S.sel.size > 0;
       if (!inList) return; const ids = visibleIds(); if (!ids.length) return;
@@ -484,13 +487,13 @@
   }
   function checklistListHTML(srcId, q) {
     const ts = checklistTargets(srcId, q);
-    return ts.length ? ts.map(t => `<button type="button" class="choice cl-pick" data-act="cl-pick" data-id="${esc(t.id)}" data-v="${esc(srcId)}"><b>${esc(t.title)}</b><span class="muted">${esc(t.projectId && S.projects[t.projectId] ? S.projects[t.projectId].name : STATUS[t.status])}${(t.steps || []).length ? " · " + IT("interact.nSteps", "{count} steps", { count: t.steps.length }) : ""}</span></button>`).join("") : `<p class="muted">${esc(IT("interact.noTargets", "No matching tasks."))}</p>`;
+    return ts.length ? ts.map(t => `<button type="button" class="choice cl-pick" data-act="cl-pick" data-id="${esc(t.id)}" data-v="${esc(srcId)}"><b>${esc(t.title)}</b><span class="muted">${esc(t.projectId && S.projects[t.projectId] ? S.projects[t.projectId].name : STATUS[t.status])}${(t.steps || []).length ? " · " + IT("interact.nSteps", 0, { count: t.steps.length }) : ""}</span></button>`).join("") : `<p class="muted">${esc(IT("interact.noTargets"))}</p>`;
   }
   function checklistPicker(srcId) {
     const src = S.tasks[srcId]; if (!src) return;
-    openModal(`<h2>${esc(IT("interact.toChecklistTitle", "Add to a checklist"))}</h2><p class="sub">${esc(IT("interact.toChecklistSub", "“{title}” becomes an unchecked step of the task you pick, and leaves the Inbox.", { title: src.title }))}</p>
-      <input class="ctl" id="clSearch" type="search" placeholder="${esc(IT("interact.findTask", "Find a task"))}" aria-label="${esc(IT("interact.findTask", "Find a task"))}" autocomplete="off" data-src="${esc(srcId)}">
-      <div class="stack cl-list" id="clList" role="list">${checklistListHTML(srcId, "")}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("common.cancel", "Cancel"))}</button></div>`);
+    openModal(`<h2>${esc(IT("interact.toChecklistTitle"))}</h2><p class="sub">${esc(IT("interact.toChecklistSub", 0, { title: src.title }))}</p>
+      <input class="ctl" id="clSearch" type="search" placeholder="${esc(IT("interact.findTask"))}" aria-label="${esc(IT("interact.findTask"))}" autocomplete="off" data-src="${esc(srcId)}">
+      <div class="stack cl-list" id="clList" role="list">${checklistListHTML(srcId, "")}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("common.cancel"))}</button></div>`);
   }
   document.addEventListener("input", e => { if (e.target && e.target.id === "clSearch") { const l = $("#clList"); if (l) l.innerHTML = checklistListHTML(e.target.dataset.src, e.target.value); } });
   ACT["cl-pick"] = (el, e, c) => {
@@ -500,15 +503,15 @@
     updateTask(target.id, { steps: (target.steps || []).concat([step]) });
     trashTask(src.id, { silent: true }); S.sel.delete(src.id); closeModal();
     if (S.openId === src.id) closeDrawer();
-    toast(IT("interact.addedToChecklist", "Added to the checklist of “{title}”", { title: target.title }), () => { restoreTask(src.id); if (S.tasks[target.id]) updateTask(target.id, { steps: before }); });
+    toast(IT("interact.addedToChecklist", 0, { title: target.title }), () => { restoreTask(src.id); if (S.tasks[target.id]) updateTask(target.id, { steps: before }); });
     scheduleRender();
   };
 
-  /* =====================================================================================
+  /* ===
      6. Swipe actions on touch rows (Mindwtr mobile): swipe right → Done / Focus; swipe left → Organize / Dates / Delete.
         Each tray button is a real button; keyboard and screen-reader users get the same actions from the row's
         "Actions" button (shown on focus) or Shift+F10, which open the context menu.
-     ===================================================================================== */
+     === */
   const SW = { row: null, id: null, x: 0, y: 0, dx: 0, active: false, pid: null, suppress: 0 };
   const SWIPE_MIN = 56;
   function closeTray() { const t = document.querySelector(".swipe-tray"); if (t) { const r = t.closest(".row"); t.remove(); if (r) r.classList.remove("swiped"); } }
@@ -518,21 +521,21 @@
     const done = isDoneStatus(t);
     const btn = (act, label, icon, cls = "") => `<button type="button" class="sw-b ${cls}" data-sw-act="${act}">${ic(icon)}<span>${esc(label)}</span></button>`;
     const html = dir > 0
-      ? (done ? btn("restore", IT("interact.restoreInbox", "Restore to Inbox"), "inbox", "ok") : btn("done", IT("interact.complete", "Complete"), "check", "ok") + btn("focus", t.focused ? IT("interact.unfocusShort", "Unfocus") : IT("interact.focusShort", "Focus"), "focus", "acc"))
-      : btn("organize", IT("interact.organize", "Organize"), "folder") + btn("dates", IT("interact.dates", "Dates"), "cal") + btn("delete", IT("interact.delete", "Delete"), "trash", "danger");
+      ? (done ? btn("restore", IT("interact.restoreInbox"), "inbox", "ok") : btn("done", IT("interact.complete"), "check", "ok") + btn("focus", t.focused ? IT("interact.unfocusShort") : IT("interact.focusShort"), "focus", "acc"))
+      : btn("organize", IT("interact.organize"), "folder") + btn("dates", IT("interact.dates"), "cal") + btn("delete", IT("interact.delete"), "trash", "danger");
     const tray = document.createElement("div"); tray.className = "swipe-tray " + (dir > 0 ? "sw-left" : "sw-right"); tray.setAttribute("role", "group");
-    tray.setAttribute("aria-label", IT("interact.rowActions", "Actions for {title}", { title: t.title || "" })); tray.innerHTML = html;
+    tray.setAttribute("aria-label", IT("interact.rowActions", 0, { title: t.title || "" })); tray.innerHTML = html;
     row.classList.add("swiped"); row.appendChild(tray);
     const f = tray.querySelector("button"); if (f) f.focus({ preventScroll: true });
   }
   function swipeAct(act, id, x, y) {
     const t = S.tasks[id]; if (!t) return; closeTray();
     if (act === "done") completeTask(id);
-    else if (act === "restore") { reopenTask(id); updateTask(id, { status: "inbox" }); toast(IT("interact.restored", "Restored to Inbox")); }
+    else if (act === "restore") { reopenTask(id); updateTask(id, { status: "inbox" }); toast(IT("interact.restored")); }
     else if (act === "focus") { const was = t.focused; toggleFocus(id); const n = S.tasks[id]; if (!was && n.focused && n.status === "inbox") updateTask(id, { status: "next" }); }
     else if (act === "organize") openMenu(id, x, y, "status");
     else if (act === "dates") openMenu(id, x, y, "dates");
-    else if (act === "delete") { trashTask(id, { silent: true }); toast(IT("interact.trashed", "Moved {count} to Trash", { count: 1 }), () => restoreTask(id)); if (S.openId === id) closeDrawer(); }
+    else if (act === "delete") { trashTask(id, { silent: true }); toast(IT("interact.trashed", 0, { count: 1 }), () => restoreTask(id)); if (S.openId === id) closeDrawer(); }
     if (S.openId === id && S.tasks[id] && typeof renderDrawer === "function") renderDrawer();
     scheduleRender();
   }
@@ -567,11 +570,11 @@
   /* The accessible alternative: a per-row Actions button (visually hidden until focused) opening the same context menu. */
   ACT["row-menu"] = (el, e, c) => { e.stopPropagation(); const r = el.getBoundingClientRect(); openMenu(c.id, r.left, r.bottom); };
 
-  /* =====================================================================================
+  /* ===
      7. Drag a task row onto a sidebar project (move it there) or a sidebar context (add the context).
         Mindwtr: "Moved to …" toast with Undo; archived projects don't accept drops. Keyboard alternative:
         the task menu's "Move to project" and "Add context or tag".
-     ===================================================================================== */
+     === */
   const TD = { ids: null, mine: false };
   const sideTarget = el => { const st = el.closest && el.closest("#side .nav[data-route]"); if (st && typeof STATUS_DROP !== "undefined" && STATUS_DROP[st.dataset.route]) return { el: st, kind: "status", v: st.dataset.route }; const pj = el.closest && el.closest("#side [data-proj-drag]"); if (pj) { const p = S.projects[pj.dataset.projDrag]; return p && p.status !== "archived" && !p.deletedAt ? { el: pj, kind: "project", v: p.id } : null; } const cx = el.closest && el.closest("#side [data-ctx-drop]"); return cx ? { el: cx, kind: "context", v: cx.dataset.ctxDrop } : null; };
   const tdClear = () => $$("#side .td-over").forEach(x => x.classList.remove("td-over"));
@@ -583,11 +586,11 @@
       const prev = ts.map(t => [t.id, t.projectId || null, t.sectionId || null, t.status]);
       const moving = ts.filter(t => t.projectId !== v); if (!moving.length) return false;
       moving.forEach(t => updateTask(t.id, { projectId: v }));
-      toast(IT("interact.movedTo", "Moved {count} to {where}", { count: moving.length, where: p.name }), () => prev.forEach(([id, pid, sid, st]) => { if (!S.tasks[id]) return; updateTask(id, { projectId: pid, status: st }); if (sid) updateTask(id, { sectionId: sid }); }));
+      toast(IT("interact.movedTo", 0, { count: moving.length, where: p.name }), () => prev.forEach(([id, pid, sid, st]) => { if (!S.tasks[id]) return; updateTask(id, { projectId: pid, status: st }); if (sid) updateTask(id, { sectionId: sid }); }));
     } else {
       const add = ts.filter(t => !(t.contexts || []).includes(v)); if (!add.length) return false;
       add.forEach(t => updateTask(t.id, { contexts: (t.contexts || []).concat([v]) }));
-      toast(IT("interact.addedContext", "Added @{ctx} to {count}", { ctx: v, count: add.length }), () => add.forEach(t => { if (S.tasks[t.id]) updateTask(t.id, { contexts: (S.tasks[t.id].contexts || []).filter(x => x !== v) }); }));
+      toast(IT("interact.addedContext", 0, { ctx: v, count: add.length }), () => add.forEach(t => { if (S.tasks[t.id]) updateTask(t.id, { contexts: (S.tasks[t.id].contexts || []).filter(x => x !== v) }); }));
     }
     if (S.openId && typeof renderDrawer === "function" && S.tasks[S.openId]) renderDrawer();
     scheduleRender(); return true;
@@ -609,7 +612,7 @@
   const tdEnd = () => { TD.ids = null; tdClear(); document.body.classList.remove("task-dragging"); if (TD.mine) { TD.mine = false; S.dragging = false; scheduleRender(); } };
   document.addEventListener("dragend", () => { if (TD.ids || TD.mine || document.body.classList.contains("task-dragging")) tdEnd(); });
 
-  /* ---------- exports for tests and other modules ---------- */
+  /* -- exports for tests and other modules -- */
   window.Interact = { longPress, openMenu, closeMenu, openTray, closeTray, swipeAct, tokenAt: (el, m) => tokenAt(el, m || mode()), candidates: (sig, m) => { const sp = SPEC[m || mode()].find(x => x.sig === sig); return sp ? candidates(sp, m || mode()) : []; }, captureSubmit, visibleIds, dropTasks, SPEC, SUGGEST_SEL };
 
   addStyle(`
@@ -656,4 +659,20 @@
   @media (max-width:700px){#viewBody .row[data-id]{touch-action:pan-y}}
   @media (pointer:coarse){.row[data-id],.kcard[data-id],.kb-card[data-id]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}}
   `);
+})();
+/* Round 10 wave A (w13a.*): Undo notices on/off, F2 mode, Calendar system (core.js fmtDateCal); js/wave13-tasks.js on first use */
+const W13A = (() => {
+  let P = null;
+  const load = () => P || (P = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/wave13-tasks.js"; s.onload = () => res(W13AX); s.onerror = () => { P = null; rej(); }; document.head.appendChild(s); }));
+  const f2Row = () => { const m = lpGet("f2Mode"); return m ? m === "row" : document.body.classList.contains("lf-mindwtr"); };
+  const sel = (a, cur, o) => `<label class="lbl">${esc(L(a))}<select class="ctl" data-act-change="${a}">${o.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+  const cal = c => { try { return new Intl.DateTimeFormat("en", { calendar: c }).resolvedOptions().calendar === c && [c, new Intl.DisplayNames([I18n.lang, "en"], { type: "calendar" }).of(c)]; } catch (e) { return 0; } };
+  SETTINGS_SECTIONS.push({ id: "w13a-undo", title: () => L("toast.undo"), html: () => `<label class="switch"><input type="checkbox" data-act-change="w13a.undo" ${lpGet("undoToasts") === false ? "" : "checked"}><span>${esc(L("w13a.undo"))}<div class="sub">${esc(L("w13a.undoSub"))}</div></span></label>` },
+    { id: "w13a-f2", title: () => L("tpl.rename"), html: () => sel("w13a.f2", f2Row() ? "row" : "ed", [["row", L("w13a.f2Row")], ["ed", L("w13a.f2Ed")]]) },
+    { id: "w13a-cal", title: () => L("w13a.cal"), html: () => sel("w13a.cal", S.settings.calendarSystem || "gregory", ["gregory", "persian", "islamic-umalqura", "islamic-civil", "hebrew", "buddhist", "japanese", "indian", "chinese"].map(cal).filter(Boolean)) + `<p class="muted afa-small">${esc(L("w13a.calSub"))}</p>` });
+  Object.assign(SETTINGS_CATEGORY_OF, { "w13a-undo": "keyboard", "w13a-f2": "keyboard", "w13a-cal": "general" });
+  ACT["w13a.undo"] = el => lpSet("undoToasts", el.checked ? null : false);
+  ACT["w13a.f2"] = el => lpSet("f2Mode", el.value);
+  ACT["w13a.cal"] = el => { S.settings.calendarSystem = el.value === "gregory" ? null : el.value; saveSettings(); headKey = null; scheduleRender(); };
+  return { load, f2Row, rename: id => (load().then(x => x.rename(id)), true), font: () => load().then(x => x.font()) };
 })();

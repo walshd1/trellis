@@ -6,7 +6,8 @@
 "use strict";
 const AFA = (() => {
   if (typeof window === "undefined") return {};
-  const IT = (k, fb, v) => (typeof LX === "function" ? LX("afa." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+  // English lives in the catalogue (locales/en.json, embedded in js/i18n.js); fb only for strings not there yet
+  const IT = (k, fb, v) => (typeof LX === "function" ? LX("afa." + k, fb || k, v) : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
   const W = window;
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = (s, r = document) => [...r.querySelectorAll(s)];
@@ -16,9 +17,9 @@ const AFA = (() => {
   const refreshSet = () => { if (typeof W.refreshSettings === "function") W.refreshSettings(); };
   const T = { prompts: [] }; // test hooks
 
-  /* ======================================================================
+  /* ===
      PROVIDER LAYER
-     ====================================================================== */
+     === */
   const CFG_KEY = "trellis-afa-ai-v1", KEY_KEY = "trellis-afa-ai-key-v1";
   const DEF = { anthropic: { baseUrl: "https://api.anthropic.com", model: "claude-opus-5-5" }, openai: { baseUrl: "https://api.openai.com/v1", model: "" }, gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash" } };
   /* Wave 9 (w9a, FULL-MINDWTR 259): timeout (s), reasoning effort ("" = provider default | low | medium | high), extra request
@@ -32,7 +33,7 @@ const AFA = (() => {
   const appAdapter = () => (W.TRELLIS_AI && W.TRELLIS_AI._trellisByo && !W.TRELLIS_AI._afaWeb ? W.TRELLIS_AI : null);
   const webAllowed = () => !isHost() && !isApp();
 
-  /* ---------- the API key: AES-GCM encrypted with a non-extractable device key in IndexedDB ---------- */
+  /* -- the API key: AES-GCM encrypted with a non-extractable device key in IndexedDB -- */
   const KS = { mem: null, has: !!lsGet(KEY_KEY, null) };
   const subtle = () => (W.crypto && W.crypto.subtle) || null;
   const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -72,7 +73,7 @@ const AFA = (() => {
     catch (e) { return ""; }
   };
 
-  /* ---------- web provider (fetch; PWA / browser / self-hosted builds) ---------- */
+  /* -- web provider (fetch; PWA / browser / self-hosted builds) -- */
   const err = (code, message) => Object.assign(new Error(message), { code });
   const defOf = c => DEF[c.provider] || DEF.anthropic;
   const base = c => (c.baseUrl || defOf(c).baseUrl).trim().replace(/\/+$/, "");
@@ -82,7 +83,7 @@ const AFA = (() => {
     const sec = Math.max(5, +cfg().timeout || 60); const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const tm = ctl ? setTimeout(() => ctl.abort(), sec * 1000) : null;
     try { return await fetch(url, Object.assign({}, init, ctl ? { signal: ctl.signal } : {})); }
-    catch (e) { if (ctl && ctl.signal.aborted) throw err("timeout", LX("w9a.errTimeout", "The AI provider didn't answer within {s} seconds. Try again or raise the timeout in Settings → AI.", { s: sec })); throw err("network", IT("errNet", "Couldn't reach the AI provider. Check the address and your connection.")); }
+    catch (e) { if (ctl && ctl.signal.aborted) throw err("timeout", LX("w9a.errTimeout", "The AI provider didn't answer within {s} seconds. Try again or raise the timeout in Settings → AI.", { s: sec })); throw err("network", IT("errNet")); }
     finally { if (tm) clearTimeout(tm); }
   }
   /** The "extra request parameters" JSON object (Settings → AI), or {} when empty or not an object. */
@@ -90,14 +91,14 @@ const AFA = (() => {
   async function postJSON(url, headers, body) {
     const r = await timedFetch(url, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, headers), body: JSON.stringify(body) });
     let j = {}; try { j = await r.json(); } catch (e) {}
-    if (r.status === 429) throw err("rate_limited", IT("errRate", "Too many AI requests right now. Try again in a minute."));
-    if (!r.ok) throw err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", "The AI provider answered with an error (HTTP {status}).", { status: r.status }));
+    if (r.status === 429) throw err("rate_limited", IT("errRate"));
+    if (!r.ok) throw err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", 0, { status: r.status }));
     return j;
   }
   const toMsgs = input => (Array.isArray(input) ? input : [{ role: "user", content: String(input) }]);
   async function webText(input, o = {}) {
     const c = cfg(); const key = await KS.get(); const model = modelOf(c);
-    if (!model) throw err("config", IT("errModel", "Enter a model name in Settings → AI."));
+    if (!model) throw err("config", IT("errModel"));
     const system = o.system || SYS; const xp = extraParams(c); const eff = ["low", "medium", "high"].includes(c.effort) ? c.effort : "";
     if (c.provider === "openai") {
       const j = await postJSON(base(c) + "/chat/completions", key ? { Authorization: "Bearer " + key } : {}, Object.assign({ model, messages: [{ role: "system", content: system }].concat(toMsgs(input)) }, eff ? { reasoning_effort: eff } : {}, xp));
@@ -108,18 +109,18 @@ const AFA = (() => {
       const body = Object.assign({ systemInstruction: { parts: [{ text: system }] }, contents: toMsgs(input).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content) }] })) }, xp, Object.keys(gc).length ? { generationConfig: gc } : {});
       const j = await postJSON(base(c) + "/models/" + encodeURIComponent(model.replace(/^models\//, "")) + ":generateContent", key ? { "x-goog-api-key": key } : {}, body);
       const cand = (j.candidates || [])[0] || {};
-      if (!cand.content && j.promptFeedback && j.promptFeedback.blockReason) throw err("refusal", IT("errRefuse", "The model declined this request."));
+      if (!cand.content && j.promptFeedback && j.promptFeedback.blockReason) throw err("refusal", IT("errRefuse"));
       return ((cand.content || {}).parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
     }
     const j = await postJSON(base(c) + "/v1/messages", { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, Object.assign({ model, max_tokens: o.maxTokens || (eff ? 16000 : 4096), system, messages: toMsgs(input) }, eff ? { output_config: { effort: eff } } : {}, xp));
-    if (j.stop_reason === "refusal") throw err("refusal", IT("errRefuse", "The model declined this request."));
+    if (j.stop_reason === "refusal") throw err("refusal", IT("errRefuse"));
     return (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
   }
   function extractJSON(s) {
     s = String(s || "").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
     try { return JSON.parse(s); } catch (e) {}
     const m = s.match(/[[{][\s\S]*[\]}]/); if (m) { try { return JSON.parse(m[0]); } catch (e) {} }
-    throw err("bad_json", IT("errJson", "The AI reply wasn't in the expected format. Try again."));
+    throw err("bad_json", IT("errJson"));
   }
   const webAdapter = Object.assign((input, o = {}) => webText(input, o).then(text => ({ text, truncated: false })), {
     _trellisByo: true, _afaWeb: true,
@@ -137,13 +138,13 @@ const AFA = (() => {
 
   /** {ok, kind: "host"|"app"|"web"|null, label, why, images, stt} */
   function status() {
-    if (hostSample()) return { ok: true, kind: "host", label: IT("stHost", "Claude, through this page") };
-    if (appAdapter()) return { ok: true, kind: "app", label: IT("stApp", "Your own AI provider (set in this app)") };
-    if (webOn()) { const c = cfg(); const oa = c.provider === "openai"; return { ok: true, kind: "web", label: IT("stWeb", "Your own AI provider: {name}", { name: (oa ? "OpenAI-compatible" : c.provider === "gemini" ? "Gemini" : "Anthropic") + " · " + (modelOf(c) || "?") }), images: oa && !!c.images, stt: oa }; }
-    const why = isHost() ? IT("whyHost", "AI is off for this page. Allow Claude from the page's permissions, or open Trellis in claude.ai.")
-      : isApp() ? IT("whyApp", "Turn on \"Use my own AI provider\" in Settings → Sync (this app's section) and add your key.")
-      : IT("whyWeb", "Add an Anthropic or OpenAI-compatible endpoint and your key in Settings → AI.");
-    return { ok: false, kind: null, label: IT("unavailable", "AI unavailable"), why };
+    if (hostSample()) return { ok: true, kind: "host", label: IT("stHost") };
+    if (appAdapter()) return { ok: true, kind: "app", label: IT("stApp") };
+    if (webOn()) { const c = cfg(); const oa = c.provider === "openai"; return { ok: true, kind: "web", label: IT("stWeb", 0, { name: (oa ? "OpenAI-compatible" : c.provider === "gemini" ? "Gemini" : "Anthropic") + " · " + (modelOf(c) || "?") }), images: oa && !!c.images, stt: oa }; }
+    const why = isHost() ? IT("whyHost")
+      : isApp() ? IT("whyApp")
+      : IT("whyWeb");
+    return { ok: false, kind: null, label: IT("unavailable"), why };
   }
   const SYS = "You are the writing assistant inside Trellis, a task manager. Reply with only the requested output in Markdown, with no preamble and no closing remarks.";
   /** Text from the active model. input: a prompt string or [{role, content}] ending on a user turn. */
@@ -170,26 +171,26 @@ const AFA = (() => {
     if (st.kind === "app") return appAdapter().json(prompt);
     return webAdapter.json(prompt);
   }
-  const errText = e => (e && e.code === "not_granted" ? IT("errGrant", "AI is turned off for this page. You can allow it from the page's permissions.") : e && e.code === "rate_limited" ? IT("errRate", "Too many AI requests right now. Try again in a minute.") : (e && e.message) || IT("errAny", "Couldn't get an AI answer this time. Try again."));
-  const unavailableHTML = (st = status()) => `<div class="afa-off" role="status"><strong>${esc(IT("unavailable", "AI unavailable"))}</strong><span>${esc(st.why || "")}</span>${!isHost() && !isApp() ? `<button type="button" class="btn sm" data-act="afa-settings">${esc(IT("openSettings", "Open AI settings"))}</button>` : ""}</div>`;
+  const errText = e => (e && e.code === "not_granted" ? IT("errGrant") : e && e.code === "rate_limited" ? IT("errRate") : (e && e.message) || IT("errAny"));
+  const unavailableHTML = (st = status()) => `<div class="afa-off" role="status"><strong>${esc(IT("unavailable"))}</strong><span>${esc(st.why || "")}</span>${!isHost() && !isApp() ? `<button type="button" class="btn sm" data-act="afa-settings">${esc(IT("openSettings"))}</button>` : ""}</div>`;
   ACT["afa-settings"] = () => { if (typeof closeModal === "function") closeModal(); if (S.openId && typeof closeDrawer === "function") closeDrawer(); go("settings/ai"); };
 
-  /* ---------- image generation and transcription (OpenAI-compatible endpoints only) ---------- */
+  /* -- image generation and transcription (OpenAI-compatible endpoints only) -- */
   async function generateImage(prompt) {
-    const st = status(); if (!st.images) throw err("unavailable", IT("noImages", "Image generation needs an OpenAI-compatible endpoint that supports it (Settings → AI)."));
+    const st = status(); if (!st.images) throw err("unavailable", IT("noImages"));
     const c = cfg(); const key = await KS.get();
     const j = await postJSON(base(c) + "/images/generations", key ? { Authorization: "Bearer " + key } : {}, { model: c.imageModel || "gpt-image-1", prompt, n: 1, size: "1024x1024" });
     const d = (j.data || [])[0] || {};
     if (d.b64_json) { const bin = unb64(d.b64_json); return new Blob([bin], { type: "image/png" }); }
     if (d.url) { const r = await fetch(d.url); return r.blob(); }
-    throw err("empty", IT("errAny", "Couldn't get an AI answer this time. Try again."));
+    throw err("empty", IT("errAny"));
   }
   async function transcribe(blob, name) {
-    const st = status(); if (!st.stt) throw err("unavailable", IT("noStt", "Transcribing recordings needs an OpenAI-compatible endpoint with speech to text."));
+    const st = status(); if (!st.stt) throw err("unavailable", IT("noStt"));
     const c = cfg(); const key = await KS.get(); const fd = new FormData();
     fd.append("file", blob, name || "audio.webm"); fd.append("model", c.sttModel || "whisper-1");
     const r = await timedFetch(base(c) + "/audio/transcriptions", { method: "POST", headers: key ? { Authorization: "Bearer " + key } : {}, body: fd });
-    const j = await r.json().catch(() => ({})); if (!r.ok) throw err("http", (j.error && j.error.message) || IT("errHttp", "The AI provider answered with an error (HTTP {status}).", { status: r.status }));
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw err("http", (j.error && j.error.message) || IT("errHttp", 0, { status: r.status }));
     return String(j.text || "");
   }
   /** Model ids the configured endpoint offers (OpenAI-compatible GET /models, Anthropic GET /v1/models, Gemini GET /models). */
@@ -199,15 +200,15 @@ const AFA = (() => {
     else if (c.provider === "gemini") { url = base(c) + "/models?pageSize=200"; if (key) headers["x-goog-api-key"] = key; }
     else { url = base(c) + "/v1/models?limit=100"; headers = { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }; }
     const r = await timedFetch(url, { headers }); const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", "The AI provider answered with an error (HTTP {status}).", { status: r.status }));
+    if (!r.ok) throw err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", 0, { status: r.status }));
     const ids = c.provider === "gemini" ? (j.models || []).filter(m => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes("generateContent")).map(m => String(m.name || "").replace(/^models\//, ""))
       : (j.data || j.models || []).map(m => typeof m === "string" ? m : m.id || m.name);
     return [...new Set(ids.filter(Boolean))].sort();
   }
 
-  /* ======================================================================
+  /* ===
      1. AI WRITER
-     ====================================================================== */
+     === */
   /* Target languages: the English name goes into the prompt; the option shows the name in the UI language (Intl.DisplayNames). */
   const LANG_CODES = { English: "en", Spanish: "es", French: "fr", German: "de", Italian: "it", Portuguese: "pt", Dutch: "nl", Polish: "pl", Russian: "ru", Ukrainian: "uk", Turkish: "tr", Arabic: "ar", Persian: "fa", Hebrew: "he", Hindi: "hi", Japanese: "ja", Korean: "ko", "Chinese (Simplified)": "zh-Hans", "Chinese (Traditional)": "zh-Hant", Swedish: "sv", Danish: "da", Finnish: "fi", Czech: "cs", Hungarian: "hu", Romanian: "ro", Greek: "el", Bulgarian: "bg", Thai: "th", Vietnamese: "vi", Indonesian: "id" };
   const LANGS = Object.keys(LANG_CODES);
@@ -245,32 +246,32 @@ const AFA = (() => {
     if (action) run(action);
     else if (action === undefined && tgt && tgt.focusAsk) setTimeout(() => { const i = $1("#afaAsk"); if (i) i.focus(); }, 20);
   }
-  const actLabel = a => { const x = ACTIONS.find(y => y[0] === a); return x ? IT("act." + a, x[1]) : a === "tone" ? IT("act.tone", "Change tone") : a === "translate" ? IT("act.translate", "Translate") : a === "ask" ? IT("act.ask", "Ask AI") : a === "image" ? IT("act.image", "Generate image") : a; };
+  const actLabel = a => { const x = ACTIONS.find(y => y[0] === a); return x ? IT("act." + a, x[1]) : a === "tone" ? IT("act.tone") : a === "translate" ? IT("act.translate") : a === "ask" ? IT("act.ask") : a === "image" ? IT("act.image") : a; };
   function writerHTML() {
     const st = status(); const tgt = WS.target || { text: "" };
-    const scope = tgt.sel ? IT("scopeSel", "{count, plural, one {Selection · # character} other {Selection · # characters}}", { count: tgt.sel.text.length }) : (tgt.text || "").trim() ? IT("scopeAll", "Whole note") : IT("scopeEmpty", "Empty note: ask AI to write something");
-    let h = `<h2>${esc(IT("writerTitle", "AI writer"))}</h2><p class="sub">${esc(scope)} · ${esc(st.ok ? st.label : IT("unavailable", "AI unavailable"))}</p>`;
-    if (!st.ok) return h + unavailableHTML(st) + `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`;
+    const scope = tgt.sel ? IT("scopeSel", 0, { count: tgt.sel.text.length }) : (tgt.text || "").trim() ? IT("scopeAll") : IT("scopeEmpty");
+    let h = `<h2>${esc(IT("writerTitle"))}</h2><p class="sub">${esc(scope)} · ${esc(st.ok ? st.label : IT("unavailable"))}</p>`;
+    if (!st.ok) return h + unavailableHTML(st) + `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close"))}</button></div>`;
     const hasText = !!((tgt.sel && tgt.sel.text.trim()) || (tgt.text || "").trim());
-    h += `<form class="afa-ask" data-form="afa-ask"><input class="ctl" id="afaAsk" name="q" value="${esc(WS.ask)}" placeholder="${esc(IT("askPh", "Ask AI anything… (e.g. draft an agenda)"))}" aria-label="${esc(IT("act.ask", "Ask AI"))}" autocomplete="off"><button class="btn primary sm" ${WS.busy ? "disabled" : ""}>${ic("spark")}${esc(IT("act.ask", "Ask AI"))}</button></form>`;
-    h += `<div class="afa-acts" role="group" aria-label="${esc(IT("actions", "AI actions"))}">${ACTIONS.map(([a]) => `<button type="button" class="btn sm ${WS.action === a ? "on" : ""}" data-act="afa-run" data-v="${a}" ${WS.busy || !hasText ? "disabled" : ""}>${esc(actLabel(a))}</button>`).join("")}
-      <span class="afa-pair"><select class="ctl" id="afaTone" aria-label="${esc(IT("toneL", "Tone"))}" data-act-change="afa-tone">${TONES.map(([v, l]) => `<option value="${v}" ${WS.tone === v ? "selected" : ""}>${esc(IT("tone." + v, l))}</option>`).join("")}</select><button type="button" class="btn sm" data-act="afa-run" data-v="tone" ${WS.busy || !hasText ? "disabled" : ""}>${esc(actLabel("tone"))}</button></span>
-      <span class="afa-pair"><select class="ctl" id="afaLang" aria-label="${esc(IT("langL", "Language"))}" data-act-change="afa-lang">${LANGS.map(l => `<option value="${esc(l)}" ${WS.lang === l ? "selected" : ""}>${esc(langLabel(l))}</option>`).join("")}</select><button type="button" class="btn sm" data-act="afa-run" data-v="translate" ${WS.busy || !hasText ? "disabled" : ""}>${esc(actLabel("translate"))}</button></span>
+    h += `<form class="afa-ask" data-form="afa-ask"><input class="ctl" id="afaAsk" name="q" value="${esc(WS.ask)}" placeholder="${esc(IT("askPh"))}" aria-label="${esc(IT("act.ask"))}" autocomplete="off"><button class="btn primary sm" ${WS.busy ? "disabled" : ""}>${ic("spark")}${esc(IT("act.ask"))}</button></form>`;
+    h += `<div class="afa-acts" role="group" aria-label="${esc(IT("actions"))}">${ACTIONS.map(([a]) => `<button type="button" class="btn sm ${WS.action === a ? "on" : ""}" data-act="afa-run" data-v="${a}" ${WS.busy || !hasText ? "disabled" : ""}>${esc(actLabel(a))}</button>`).join("")}
+      <span class="afa-pair"><select class="ctl" id="afaTone" aria-label="${esc(IT("toneL"))}" data-act-change="afa-tone">${TONES.map(([v, l]) => `<option value="${v}" ${WS.tone === v ? "selected" : ""}>${esc(IT("tone." + v, l))}</option>`).join("")}</select><button type="button" class="btn sm" data-act="afa-run" data-v="tone" ${WS.busy || !hasText ? "disabled" : ""}>${esc(actLabel("tone"))}</button></span>
+      <span class="afa-pair"><select class="ctl" id="afaLang" aria-label="${esc(IT("langL"))}" data-act-change="afa-lang">${LANGS.map(l => `<option value="${esc(l)}" ${WS.lang === l ? "selected" : ""}>${esc(langLabel(l))}</option>`).join("")}</select><button type="button" class="btn sm" data-act="afa-run" data-v="translate" ${WS.busy || !hasText ? "disabled" : ""}>${esc(actLabel("translate"))}</button></span>
       ${st.images && (tgt.taskId || tgt.pageId) ? `<button type="button" class="btn sm" data-act="afa-run" data-v="image" ${WS.busy ? "disabled" : ""}>${esc(actLabel("image"))}</button>` : ""}</div>`;
-    if (WS.busy) h += `<p class="muted afa-busy" role="status">${esc(IT("thinking", "Thinking…"))}</p>`;
+    if (WS.busy) h += `<p class="muted afa-busy" role="status">${esc(IT("thinking"))}</p>`;
     if (WS.error) h += `<p class="afa-err" role="alert">${esc(WS.error)}</p>`;
     if (WS.items) {
       const t = tgt.taskId && S.tasks[tgt.taskId];
-      h += `<div class="afa-res"><div class="lbl">${esc(IT("itemsFound", "{count, plural, one {# action item} other {# action items}}", { count: WS.items.length }))}</div>${WS.items.length ? `<div class="stack afa-items">${WS.items.map((x, i) => `<label class="switch"><input type="checkbox" checked data-afa-item="${i}"><span>${esc(x.title)}${x.due ? ` <span class="chip">${esc(x.due)}</span>` : ""}</span></label>`).join("")}</div>
-        <label class="lbl">${esc(IT("addAs", "Add them as"))}<select class="ctl" id="afaDest">${t ? `<option value="sub">${esc(IT("destSub", "Subtasks of “{name}”", { name: t.title.slice(0, 60) }))}</option>` : ""}${t && t.projectId && S.projects[t.projectId] ? `<option value="project">${esc(IT("destProj", "Tasks in {name}", { name: S.projects[t.projectId].name }))}</option>` : ""}<option value="inbox">${esc(IT("destInbox", "Tasks in the Inbox"))}</option></select></label>` : `<p class="muted">${esc(IT("noItems", "No action items found in this text."))}</p>`}
-        <div class="row-btns"><button type="button" class="btn" data-act="afa-discard">${esc(IT("discard", "Discard"))}</button>${WS.items.length ? `<button type="button" class="btn primary" data-act="afa-items-apply">${esc(IT("createItems", "Create tasks"))}</button>` : ""}</div></div>`;
+      h += `<div class="afa-res"><div class="lbl">${esc(IT("itemsFound", 0, { count: WS.items.length }))}</div>${WS.items.length ? `<div class="stack afa-items">${WS.items.map((x, i) => `<label class="switch"><input type="checkbox" checked data-afa-item="${i}"><span>${esc(x.title)}${x.due ? ` <span class="chip">${esc(x.due)}</span>` : ""}</span></label>`).join("")}</div>
+        <label class="lbl">${esc(IT("addAs"))}<select class="ctl" id="afaDest">${t ? `<option value="sub">${esc(IT("destSub", 0, { name: t.title.slice(0, 60) }))}</option>` : ""}${t && t.projectId && S.projects[t.projectId] ? `<option value="project">${esc(IT("destProj", 0, { name: S.projects[t.projectId].name }))}</option>` : ""}<option value="inbox">${esc(IT("destInbox"))}</option></select></label>` : `<p class="muted">${esc(IT("noItems"))}</p>`}
+        <div class="row-btns"><button type="button" class="btn" data-act="afa-discard">${esc(IT("discard"))}</button>${WS.items.length ? `<button type="button" class="btn primary" data-act="afa-items-apply">${esc(IT("createItems"))}</button>` : ""}</div></div>`;
     } else if (WS.img) {
-      h += `<div class="afa-res"><img class="afa-img" src="${esc(WS.img.url)}" alt="${esc(WS.img.prompt)}"><div class="row-btns"><button type="button" class="btn" data-act="afa-discard">${esc(IT("discard", "Discard"))}</button><button type="button" class="btn" data-act="afa-retry">${esc(IT("retry", "Try again"))}</button><button type="button" class="btn primary" data-act="afa-img-insert">${esc(IT("insertImg", "Attach and insert"))}</button></div></div>`;
+      h += `<div class="afa-res"><img class="afa-img" src="${esc(WS.img.url)}" alt="${esc(WS.img.prompt)}"><div class="row-btns"><button type="button" class="btn" data-act="afa-discard">${esc(IT("discard"))}</button><button type="button" class="btn" data-act="afa-retry">${esc(IT("retry"))}</button><button type="button" class="btn primary" data-act="afa-img-insert">${esc(IT("insertImg"))}</button></div></div>`;
     } else if (WS.result || WS.action) {
-      if (!WS.busy) h += `<div class="afa-res"><div class="lbl">${esc(actLabel(WS.action))}</div><textarea class="ctl afa-out" id="afaResult" aria-label="${esc(IT("resultL", "AI result (you can edit it)"))}">${esc(WS.result)}</textarea>${(() => { const hs = W.TrellisSafe ? TrellisSafe.remoteImages(WS.result) : []; return hs.length ? `<p class="px-msg err rtc-warn" role="status" data-rtc-remote-img>${esc(TrellisSafe.t("aiRemote", "This text loads content from other sites ({hosts}): images, media or styles. They load, and those sites see it, whenever the text is displayed. Remove them unless you expect them.", { hosts: hs.slice(0, 4).map(h => (h === "?" ? TrellisSafe.t("aiRemoteUnknown", "an address hidden in styles") : h)).join(", ") }))}</p>` : ""; })() /* rtc (SUP-02) */}
-        <div class="row-btns"><button type="button" class="btn" data-act="afa-discard">${esc(IT("discard", "Discard"))}</button><button type="button" class="btn" data-act="afa-retry">${esc(IT("retry", "Try again"))}</button>${tgt.apply ? `<button type="button" class="btn" data-act="afa-insert">${esc(IT("insert", "Insert below"))}</button>${WS.action !== "continue" && hasText ? `<button type="button" class="btn primary" data-act="afa-replace">${esc(tgt.sel ? IT("replaceSel", "Replace selection") : IT("replaceAll", "Replace note"))}</button>` : ""}` : `<button type="button" class="btn primary" data-act="afa-copy">${esc(IT("copy", "Copy"))}</button>`}</div></div>`;
+      if (!WS.busy) h += `<div class="afa-res"><div class="lbl">${esc(actLabel(WS.action))}</div><textarea class="ctl afa-out" id="afaResult" aria-label="${esc(IT("resultL"))}">${esc(WS.result)}</textarea>${(() => { const hs = W.TrellisSafe ? TrellisSafe.remoteImages(WS.result) : []; return hs.length ? `<p class="px-msg err rtc-warn" role="status" data-rtc-remote-img>${esc(TrellisSafe.t("aiRemote", "This text loads content from other sites ({hosts}): images, media or styles. They load, and those sites see it, whenever the text is displayed. Remove them unless you expect them.", { hosts: hs.slice(0, 4).map(h => (h === "?" ? TrellisSafe.t("aiRemoteUnknown", "an address hidden in styles") : h)).join(", ") }))}</p>` : ""; })() /* rtc (SUP-02) */}
+        <div class="row-btns"><button type="button" class="btn" data-act="afa-discard">${esc(IT("discard"))}</button><button type="button" class="btn" data-act="afa-retry">${esc(IT("retry"))}</button>${tgt.apply ? `<button type="button" class="btn" data-act="afa-insert">${esc(IT("insert"))}</button>${WS.action !== "continue" && hasText ? `<button type="button" class="btn primary" data-act="afa-replace">${esc(tgt.sel ? IT("replaceSel") : IT("replaceAll"))}</button>` : ""}` : `<button type="button" class="btn primary" data-act="afa-copy">${esc(IT("copy"))}</button>`}</div></div>`;
     }
-    return h + (WS.result || WS.items || WS.img ? "" : `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
+    return h + (WS.result || WS.items || WS.img ? "" : `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close"))}</button></div>`);
   }
   function renderWriter() {
     const mw = $1("#modalWrap"); const m = mw && !mw.hidden && $1(".modal.afa-writer", mw);
@@ -293,7 +294,7 @@ const AFA = (() => {
       } else {
         const ex = action === "tone" ? (extra || WS.tone) : action === "translate" ? (extra || WS.lang) : extra;
         WS.result = (await ask(promptFor(action, tgt, ex), { tier: action === "fix" ? "quick" : "default" })).replace(/^\s*```(?:markdown|md)?\n([\s\S]*?)\n```\s*$/, "$1").trim();
-        if (!WS.result) throw err("empty", IT("errAny", "Couldn't get an AI answer this time. Try again."));
+        if (!WS.result) throw err("empty", IT("errAny"));
       }
     } catch (e) { WS.error = errText(e); if (!WS.result) WS.action = null; }
     WS.busy = false; if (WS.target === tgt) renderWriter();
@@ -302,7 +303,7 @@ const AFA = (() => {
   ACT["form:afa-ask"] = f => { const q = f.q.value.trim(); WS.ask = q; if (q) run("ask", q); };
   ACT["afa-retry"] = () => { const [a, x] = WS.last || []; if (a) run(a, x); };
   ACT["afa-discard"] = () => { WS.result = ""; WS.items = null; WS.img = null; WS.action = null; WS.error = ""; closeModal(); };
-  ACT["afa-copy"] = () => { const v = ($1("#afaResult") || {}).value || WS.result; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(v)).then(() => toast(IT("copied", "Copied")), () => {}); };
+  ACT["afa-copy"] = () => { const v = ($1("#afaResult") || {}).value || WS.result; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(v)).then(() => toast(IT("copied")), () => {}); };
   const outText = () => { const ta = $1("#afaResult"); return (ta ? ta.value : WS.result).replace(/\s+$/, ""); };
   function insertText(cur, tgt, out, cont) {
     const at = tgt.sel ? tgt.sel.end : cur.length; const before = cur.slice(0, at), after = cur.slice(at);
@@ -312,12 +313,12 @@ const AFA = (() => {
   ACT["afa-insert"] = () => {
     const tgt = WS.target; if (!tgt || !tgt.apply) return; const out = outText(); if (!out) return;
     const cur = tgt.current ? tgt.current() : tgt.text || "";
-    tgt.apply(insertText(cur, tgt, out, WS.action === "continue")); closeModal(); toast(IT("inserted", "Inserted"));
+    tgt.apply(insertText(cur, tgt, out, WS.action === "continue")); closeModal(); toast(IT("inserted"));
   };
   ACT["afa-replace"] = () => {
     const tgt = WS.target; if (!tgt || !tgt.apply) return; const out = outText();
     const cur = tgt.current ? tgt.current() : tgt.text || "";
-    tgt.apply(tgt.sel ? cur.slice(0, tgt.sel.start) + out + cur.slice(tgt.sel.end) : out); closeModal(); toast(IT("replaced", "Replaced"));
+    tgt.apply(tgt.sel ? cur.slice(0, tgt.sel.start) + out + cur.slice(tgt.sel.end) : out); closeModal(); toast(IT("replaced"));
   };
   /** Create tasks from action items. dest: "sub" | "project" | "inbox". */
   function createItems(items, parentId, dest) {
@@ -336,7 +337,7 @@ const AFA = (() => {
     const tgt = WS.target || {}; const picks = $all("[data-afa-item]:checked").map(x => WS.items[+x.dataset.afaItem]).filter(Boolean); if (!picks.length) return;
     const dest = ($1("#afaDest") || {}).value || "inbox";
     const made = createItems(picks, tgt.taskId, dest);
-    closeModal(); toast(IT("itemsMade", "{count, plural, one {Created # task} other {Created # tasks}}", { count: made.length }));
+    closeModal(); toast(IT("itemsMade", 0, { count: made.length }));
     if (S.openId && typeof renderDrawer === "function") renderDrawer();
     if (typeof scheduleRender === "function") scheduleRender();
   };
@@ -344,7 +345,7 @@ const AFA = (() => {
     const tgt = WS.target;
     if (tgt && tgt.pageId && WS.img && tgt.apply) { // a page keeps the picture in its own text, shrunk to at most 1280 px (docs wave)
       let url = ""; try { url = await DX.shrinkImage(WS.img.blob, 1280, "image/jpeg", 0.85); } catch (e) { url = ""; } // DX: js/docs-core.js (loads later; a global const)
-      if (!url) { toast(IT("errAny", "Couldn't get an AI answer this time. Try again.")); return; }
+      if (!url) { toast(IT("errAny")); return; }
       tgt.apply(insertText(tgt.current(), tgt.sel ? tgt : { sel: null }, `![${WS.img.prompt.replace(/[[\]|]/g, "").slice(0, 80)}](${url})`)); closeModal(); return;
     }
     const t = tgt && tgt.taskId && S.tasks[tgt.taskId]; if (!t || !WS.img) return;
@@ -357,7 +358,7 @@ const AFA = (() => {
     closeModal(); if (typeof renderDrawer === "function") renderDrawer();
   };
 
-  /* ---------- the drawer notes: target, selection, entry points ---------- */
+  /* -- the drawer notes: target, selection, entry points -- */
   let snap = null; // selection captured before the AI button takes focus
   function notesSelection() {
     const t = S.tasks[S.openId]; if (!t) return null; const notes = t.notes || "";
@@ -420,7 +421,7 @@ const AFA = (() => {
   AFTER.push(meta => {
     if (!meta || (meta.kind !== "afp-page" && meta.kind !== "afp-task")) return;
     const tools = $1("#viewBody .afp-tools"); if (!tools || tools.querySelector(".afa-btn") || $1("#viewBody .afp-locked")) return;
-    tools.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm afa-btn" data-act="afa-page-open" title="${esc(IT("aiTip", "AI writer (Ctrl+J): continue, improve, summarise, translate…"))}">${ic("spark")}<span>${esc(IT("aiBtn", "AI writer"))}</span></button>`);
+    tools.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm afa-btn" data-act="afa-page-open" title="${esc(IT("aiTip"))}">${ic("spark")}<span>${esc(IT("aiBtn"))}</span></button>`);
   });
   function notesHead() {
     const dr = $1("#drawer"); if (!dr) return null;
@@ -431,7 +432,7 @@ const AFA = (() => {
   function decorateDrawer() {
     const h = notesHead(); if (!h || h.querySelector(".afa-btn")) return;
     const wrap = h.querySelector(".hstack") || h;
-    wrap.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm afa-btn" data-act="afa-open" title="${esc(IT("aiTip", "AI writer (Ctrl+J): continue, improve, summarise, translate…"))}" aria-label="${esc(IT("aiBtn", "AI writer"))}">${ic("spark")}<span>${esc(IT("aiShort", "AI"))}</span></button>`);
+    wrap.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm afa-btn" data-act="afa-open" title="${esc(IT("aiTip"))}" aria-label="${esc(IT("aiBtn"))}">${ic("spark")}<span>${esc(IT("aiShort"))}</span></button>`);
   }
   if (typeof renderDrawer === "function") {
     const rd0 = renderDrawer;
@@ -460,13 +461,13 @@ const AFA = (() => {
   }, true);
   /* Block editor slash menu (js/appflowy-editor.js), when it offers a registry. */
   function registerSlash() {
-    const item = { id: "ask-ai", label: IT("act.ask", "Ask AI"), keywords: "ai ask write assistant", icon: "spark", run: () => openForDrawer(undefined, { focusAsk: true, page: !!pageCtx() }) }; // docs wave: on a page the page writer opens
+    const item = { id: "ask-ai", label: IT("act.ask"), keywords: "ai ask write assistant", icon: "spark", run: () => openForDrawer(undefined, { focusAsk: true, page: !!pageCtx() }) }; // docs wave: on a page the page writer opens
     try { if (W.AFE && typeof W.AFE.registerSlash === "function") W.AFE.registerSlash(item); else if (W.AFE && Array.isArray(W.AFE.slashItems) && !W.AFE.slashItems.some(x => x.id === item.id)) W.AFE.slashItems.push(item); } catch (e) {}
   }
 
-  /* ======================================================================
+  /* ===
      2. AI PROPERTY TYPES (registered into PROP_TYPES from js/appflowy-db.js)
-     ====================================================================== */
+     === */
   const AF = { busy: {} };
   /* Values live where the database module keeps property values: task.cf[propId] (a string). */
   const getV = (task, prop) => { const v = ((task && task.cf) || {})[prop && prop.id]; return v == null ? "" : typeof v === "object" ? String(v.text || "") : String(v); };
@@ -487,11 +488,11 @@ const AFA = (() => {
   }
   const fieldType = (kind, label) => ({
     label, ai: true,
-    render: (task, prop) => { const v = getV(task, prop); return v ? `<span class="afa-field" title="${esc(v)}">${esc(v)}</span>` : `<span class="afa-field muted">${esc(AF.busy[task.id + (prop && prop.id)] ? IT("thinking", "Thinking…") : "—")}</span>`; },
+    render: (task, prop) => { const v = getV(task, prop); return v ? `<span class="afa-field" title="${esc(v)}">${esc(v)}</span>` : `<span class="afa-field muted">${esc(AF.busy[task.id + (prop && prop.id)] ? IT("thinking") : "—")}</span>`; },
     edit: (task, prop, el) => {
       if (!el) return;
       const st = status(); const v = getV(task, prop);
-      el.innerHTML = `<div class="afa-fedit"><span class="afa-field">${esc(v || "")}</span>${st.ok ? `<button type="button" class="btn sm" data-afa-fill="1">${ic("spark")}${esc(v ? IT("regen", "Regenerate") : IT("generate", "Generate"))}</button>` : `<span class="muted">${esc(IT("unavailable", "AI unavailable"))}</span>`}</div>`;
+      el.innerHTML = `<div class="afa-fedit"><span class="afa-field">${esc(v || "")}</span>${st.ok ? `<button type="button" class="btn sm" data-afa-fill="1">${ic("spark")}${esc(v ? IT("regen") : IT("generate"))}</button>` : `<span class="muted">${esc(IT("unavailable"))}</span>`}</div>`;
       const b = el.querySelector("[data-afa-fill]"); if (b) b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); b.disabled = true; fillField(task.id, prop, kind).then(() => { if (el.isConnected) fieldType(kind, label).edit(S.tasks[task.id], prop, el); }); });
     },
     parse: s => String(s == null ? "" : s),
@@ -508,14 +509,14 @@ const AFA = (() => {
   function registerProps() {
     if (typeof PROP_TYPES !== "object" || !PROP_TYPES) return false;
     const reg = (id, def) => { try { if (W.AFDB && typeof W.AFDB.registerType === "function") W.AFDB.registerType(id, def); else PROP_TYPES[id] = def; } catch (e) { PROP_TYPES[id] = def; } };
-    if (!PROP_TYPES.aiSummary) reg("aiSummary", fieldType("aiSummary", () => IT("propSum", "AI summary")));
-    if (!PROP_TYPES.aiTranslate) reg("aiTranslate", fieldType("aiTranslate", () => IT("propTr", "AI translation")));
+    if (!PROP_TYPES.aiSummary) reg("aiSummary", fieldType("aiSummary", () => IT("propSum")));
+    if (!PROP_TYPES.aiTranslate) reg("aiTranslate", fieldType("aiTranslate", () => IT("propTr")));
     return true;
   }
 
-  /* ======================================================================
+  /* ===
      3. AI CHAT OVER YOUR TASKS AND NOTES (#ai-chat)
-     ====================================================================== */
+     === */
   const CH = { msgs: [], busy: false, error: "" };
   const chatSrc = () => (typeof lpGet === "function" ? lpGet("afaChatSrc", null) : null); // null = everything
   const words = s => String(s || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2);
@@ -579,25 +580,25 @@ const AFA = (() => {
     CH.busy = false; renderChat();
   }
   function renderChat() { if (S.route === "ai-chat" && !S.search && typeof renderBody === "function") { renderBody(); const l = $1(".afa-chat-log"); if (l) l.scrollTop = l.scrollHeight; } }
-  ROUTES.push(r => r === "ai-chat" ? { kind: "afa-chat", title: IT("chatTitle", "AI chat"), sub: IT("chatSub", "Ask about your tasks, projects and notes. Context is gathered on this device from the projects you pick."), noQuickAdd: true } : null);
+  ROUTES.push(r => r === "ai-chat" ? { kind: "afa-chat", title: IT("chatTitle"), sub: IT("chatSub"), noQuickAdd: true } : null);
   BODY["afa-chat"] = () => {
     const st = status(); const src = chatSrc() || []; const projs = Object.values(S.projects).filter(p => !p.deletedAt && p.status !== "archived").sort((a, b) => a.name.localeCompare(b.name));
     const chk = (v, l) => `<label class="chip btnchip ${src.includes(v) ? "on" : ""}"><input type="checkbox" hidden data-act-change="afa-chat-src" value="${esc(v)}" ${src.includes(v) ? "checked" : ""}>${esc(l)}</label>`;
     return `<div class="afa-chat">${st.ok ? "" : unavailableHTML(st)}
-      <div class="filters afa-src"><span class="lbl">${esc(IT("sources", "Sources"))}</span><button type="button" class="chip btnchip ${src.length ? "" : "on"}" data-act="afa-chat-all">${esc(IT("srcAll", "Everything"))}</button>${chk("__loose", IT("srcLoose", "Tasks without a project"))}${chk("__ref", IT("srcRef", "Reference notes"))}${W.AFP && W.AFP.pages ? chk("__pages", IT("srcPages", "Pages")) : ""}${projs.map(p => chk(p.id, p.name)).join("")}</div>
-      <div class="afa-chat-log" aria-live="polite">${CH.msgs.length ? CH.msgs.map(m => `<div class="afa-msg ${m.role}">${m.role === "user" ? esc(m.content) : citeHTML(m.content)}</div>`).join("") : `<p class="muted">${esc(IT("chatEmpty", "Try “What's overdue in Home?” or “Summarise my notes about the boiler”."))}</p>`}${CH.busy ? `<div class="afa-msg assistant muted">${esc(IT("thinking", "Thinking…"))}</div>` : ""}${CH.error ? `<p class="afa-err" role="alert">${esc(CH.error)}</p>` : ""}</div>
-      <form class="afa-chat-form" data-form="afa-chat"><textarea class="ctl" name="q" id="afaChatQ" rows="2" placeholder="${esc(IT("chatPh", "Ask about your tasks and notes…"))}" aria-label="${esc(IT("chatPh", "Ask about your tasks and notes…"))}" ${st.ok ? "" : "disabled"}></textarea><div class="hstack"><button class="btn primary" ${st.ok && !CH.busy ? "" : "disabled"}>${ic("spark")}${esc(IT("send", "Send"))}</button>${CH.msgs.length ? `<button type="button" class="btn" data-act="afa-chat-clear">${esc(IT("newChat", "New chat"))}</button>` : ""}</div></form></div>`;
+      <div class="filters afa-src"><span class="lbl">${esc(IT("sources"))}</span><button type="button" class="chip btnchip ${src.length ? "" : "on"}" data-act="afa-chat-all">${esc(IT("srcAll"))}</button>${chk("__loose", IT("srcLoose"))}${chk("__ref", IT("srcRef"))}${W.AFP && W.AFP.pages ? chk("__pages", IT("srcPages")) : ""}${projs.map(p => chk(p.id, p.name)).join("")}</div>
+      <div class="afa-chat-log" aria-live="polite">${CH.msgs.length ? CH.msgs.map(m => `<div class="afa-msg ${m.role}">${m.role === "user" ? esc(m.content) : citeHTML(m.content)}</div>`).join("") : `<p class="muted">${esc(IT("chatEmpty"))}</p>`}${CH.busy ? `<div class="afa-msg assistant muted">${esc(IT("thinking"))}</div>` : ""}${CH.error ? `<p class="afa-err" role="alert">${esc(CH.error)}</p>` : ""}</div>
+      <form class="afa-chat-form" data-form="afa-chat"><textarea class="ctl" name="q" id="afaChatQ" rows="2" placeholder="${esc(IT("chatPh"))}" aria-label="${esc(IT("chatPh"))}" ${st.ok ? "" : "disabled"}></textarea><div class="hstack"><button class="btn primary" ${st.ok && !CH.busy ? "" : "disabled"}>${ic("spark")}${esc(IT("send"))}</button>${CH.msgs.length ? `<button type="button" class="btn" data-act="afa-chat-clear">${esc(IT("newChat"))}</button>` : ""}</div></form></div>`;
   };
   ACT["form:afa-chat"] = f => { const q = f.q.value; f.q.value = ""; chatSend(q); };
   ACT["afa-chat-clear"] = () => { CH.msgs = []; CH.error = ""; renderChat(); };
   ACT["afa-chat-all"] = () => { lpSet("afaChatSrc", null); renderChat(); };
   ACT["afa-chat-src"] = el => { const cur = new Set(chatSrc() || []); if (el.checked) cur.add(el.value); else cur.delete(el.value); lpSet("afaChatSrc", cur.size ? [...cur] : null); renderChat(); };
   document.addEventListener("keydown", e => { if (e.target && e.target.id === "afaChatQ" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); const f = e.target.form; if (f) f.requestSubmit ? f.requestSubmit() : ACT["form:afa-chat"](f); } });
-  NAV_EXTRA.push({ group: "extras", route: "ai-chat", label: IT("chatTitle", "AI chat"), icon: "spark" });
+  NAV_EXTRA.push({ group: "extras", route: "ai-chat", label: IT("chatTitle"), icon: "spark" });
 
-  /* ======================================================================
+  /* ===
      4. AI OVERVIEW IN SEARCH
-     ====================================================================== */
+     === */
   const OV = { q: "", text: "", busy: false, error: "" };
   function searchResults(q) {
     try { const f = typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q); const l = liveAll().filter(f.test); if (l.length) return l; } catch (e) {}
@@ -619,28 +620,28 @@ const AFA = (() => {
     BODY.search = function (m) {
       const h = s0.apply(this, arguments); const q = S.search; if (!q || !String(q).trim()) return h;
       const st = status(); const mine = OV.q === q;
-      const box = !st.ok ? `<div class="afa-ov card"><span class="afa-ov-h">${ic("spark")}${esc(IT("ovTitle", "AI overview"))}</span><span class="muted">${esc(IT("unavailable", "AI unavailable"))} · ${esc(st.why)}</span></div>`
-        : mine && (OV.text || OV.busy || OV.error) ? `<div class="afa-ov card" aria-live="polite"><div class="afa-ov-h">${ic("spark")}${esc(IT("ovTitle", "AI overview"))}<button type="button" class="icon-btn sm" data-act="afa-ov-x" aria-label="${esc(IT("close", "Close"))}">${ic("x")}</button></div>${OV.busy ? `<p class="muted">${esc(IT("thinking", "Thinking…"))}</p>` : OV.error ? `<p class="afa-err">${esc(OV.error)}</p>` : `<div class="afa-ov-t">${citeHTML(OV.text)}</div>`}</div>`
-          : `<div class="afa-ov card"><button type="button" class="btn sm" data-act="afa-ov">${ic("spark")}${esc(IT("ovAsk", "AI overview of these results"))}</button></div>`;
+      const box = !st.ok ? `<div class="afa-ov card"><span class="afa-ov-h">${ic("spark")}${esc(IT("ovTitle"))}</span><span class="muted">${esc(IT("unavailable"))} · ${esc(st.why)}</span></div>`
+        : mine && (OV.text || OV.busy || OV.error) ? `<div class="afa-ov card" aria-live="polite"><div class="afa-ov-h">${ic("spark")}${esc(IT("ovTitle"))}<button type="button" class="icon-btn sm" data-act="afa-ov-x" aria-label="${esc(IT("close"))}">${ic("x")}</button></div>${OV.busy ? `<p class="muted">${esc(IT("thinking"))}</p>` : OV.error ? `<p class="afa-err">${esc(OV.error)}</p>` : `<div class="afa-ov-t">${citeHTML(OV.text)}</div>`}</div>`
+          : `<div class="afa-ov card"><button type="button" class="btn sm" data-act="afa-ov">${ic("spark")}${esc(IT("ovAsk"))}</button></div>`;
       return box + h;
     };
   }
 
-  /* ======================================================================
+  /* ===
      5. MEETING NOTES: TRANSCRIPT → NOTES + ACTION ITEMS
-     ====================================================================== */
+     === */
   const TX = () => (S.ui.afaTx = S.ui.afaTx || {});
   const dict = () => (typeof DICT !== "undefined" && DICT.ns && !DICT.hidden ? DICT : null);
   DRAWER_SECTIONS.push(t => {
     const st = status(); const d = dict(); const auds = (t.attachments || []).filter(a => /^audio\//.test(a.type || ""));
     const open = !!(S.ui.afaTxOpen || {})[t.id] || !!TX()[t.id];
     const listening = d && DICT.target === "afa" && DICT.state !== "idle";
-    return `<details class="afa-meet" ${open ? "open" : ""} data-afa-meet="${esc(t.id)}"><summary class="section-t">${esc(IT("meetTitle", "Meeting notes and transcript"))}</summary>
+    return `<details class="afa-meet" ${open ? "open" : ""} data-afa-meet="${esc(t.id)}"><summary class="section-t">${esc(IT("meetTitle"))}</summary>
       ${st.ok ? "" : unavailableHTML(st)}
-      <textarea class="ctl afa-tx" id="afaTx" rows="4" placeholder="${esc(IT("txPh", "Paste or dictate a transcript, then turn it into notes and action items."))}" aria-label="${esc(IT("txL", "Transcript"))}">${esc(TX()[t.id] || "")}</textarea>
-      <div class="hstack afa-tx-btns">${d ? `<button type="button" class="btn sm ${listening ? "on" : ""}" data-act="afa-dict" aria-pressed="${!!listening}">${esc(listening ? IT("dictStop", "Stop dictation") : IT("dictStart", "Dictate transcript"))}</button>` : ""}
-      ${st.stt ? auds.map(a => `<button type="button" class="btn sm" data-act="afa-stt" data-v="${esc(a.id)}">${esc(IT("sttBtn", "Transcribe {name}", { name: a.name.slice(0, 30) }))}</button>`).join("") : ""}
-      <button type="button" class="btn sm primary" data-act="afa-meet" ${st.ok ? "" : "disabled"}>${ic("spark")}${esc(IT("meetBtn", "Turn into notes and action items"))}</button></div></details>`;
+      <textarea class="ctl afa-tx" id="afaTx" rows="4" placeholder="${esc(IT("txPh"))}" aria-label="${esc(IT("txL"))}">${esc(TX()[t.id] || "")}</textarea>
+      <div class="hstack afa-tx-btns">${d ? `<button type="button" class="btn sm ${listening ? "on" : ""}" data-act="afa-dict" aria-pressed="${!!listening}">${esc(listening ? IT("dictStop") : IT("dictStart"))}</button>` : ""}
+      ${st.stt ? auds.map(a => `<button type="button" class="btn sm" data-act="afa-stt" data-v="${esc(a.id)}">${esc(IT("sttBtn", 0, { name: a.name.slice(0, 30) }))}</button>`).join("") : ""}
+      <button type="button" class="btn sm primary" data-act="afa-meet" ${st.ok ? "" : "disabled"}>${ic("spark")}${esc(IT("meetBtn"))}</button></div></details>`;
   });
   document.addEventListener("input", e => { if (e.target && e.target.id === "afaTx" && S.openId) TX()[S.openId] = e.target.value; });
   document.addEventListener("toggle", e => { const d = e.target; if (d && d.dataset && d.dataset.afaMeet) (S.ui.afaTxOpen = S.ui.afaTxOpen || {})[d.dataset.afaMeet] = d.open; }, true);
@@ -664,7 +665,7 @@ const AFA = (() => {
   };
   ACT["afa-stt"] = async (el, e, c) => {
     const t = S.tasks[S.openId]; const a = t && (t.attachments || []).find(x => x.id === c.v); if (!a) return;
-    el.disabled = true; el.textContent = IT("thinking", "Thinking…");
+    el.disabled = true; el.textContent = IT("thinking");
     try {
       const src = typeof attSrc === "function" ? attSrc(a) : a.data; const blob = await (await fetch(src)).blob();
       const text = await transcribe(blob, a.name); const id = t.id; TX()[id] = (TX()[id] ? TX()[id] + "\n\n" : "") + text; (S.ui.afaTxOpen = S.ui.afaTxOpen || {})[id] = true;
@@ -673,7 +674,7 @@ const AFA = (() => {
   };
   ACT["afa-meet"] = async el => {
     const t = S.tasks[S.openId]; if (!t) return; const tx = (TX()[t.id] || "").trim();
-    if (!tx) { toast(IT("txEmpty", "Add a transcript first.")); return; }
+    if (!tx) { toast(IT("txEmpty")); return; }
     el.disabled = true;
     const tgt = drawerTarget(null); tgt.text = tx; tgt.sel = null; // results go into the notes; the transcript is the source
     WS.target = tgt; WS.action = "meeting"; WS.result = ""; WS.items = null; WS.error = ""; WS.busy = true; renderWriter();
@@ -682,56 +683,61 @@ const AFA = (() => {
       const notes = String((r && r.notes) || "").trim(); const items = ((r && r.items) || []).filter(x => x && x.title).map(x => ({ title: String(x.title).slice(0, 200), due: /^\d{4}-\d{2}-\d{2}$/.test(x.due || "") ? x.due : null }));
       if (notes) { const x = S.tasks[t.id]; x.notes = insertText(x.notes || "", { sel: null }, notes); saveTask(x); }
       WS.items = items; WS.busy = false; WS.action = "items"; renderWriter();
-      if (notes) toast(IT("meetDone", "Meeting notes added to the notes"));
+      if (notes) toast(IT("meetDone"));
       if (typeof renderDrawer === "function") renderDrawer();
     } catch (e) { WS.busy = false; WS.error = errText(e); WS.action = null; renderWriter(); }
     if (el.isConnected) el.disabled = false;
   };
 
-  /* ======================================================================
+  /* ===
      6. SETTINGS → AI: status and the web provider
-     ====================================================================== */
+     === */
   const AIS = { msg: "" };
   function aiSettingsHTML() {
     const st = status(); const c = cfg();
-    let h = `<p class="afa-st ${st.ok ? "ok" : ""}" role="status"><strong>${esc(IT("stLabel", "AI assistant"))}:</strong> ${esc(st.ok ? st.label : IT("unavailable", "AI unavailable"))}${st.ok ? "" : ` · ${esc(st.why)}`}</p>`;
-    h += `<p class="muted afa-small">${esc(IT("aiWhere", "AI writer: the AI button on any note (or Ctrl+J, or /ai at the start of a line). AI chat is in the sidebar under Extras; search results offer an AI overview."))}</p>`;
+    let h = `<p class="afa-st ${st.ok ? "ok" : ""}" role="status"><strong>${esc(IT("stLabel"))}:</strong> ${esc(st.ok ? st.label : IT("unavailable"))}${st.ok ? "" : ` · ${esc(st.why)}`}</p>`;
+    h += `<p class="muted afa-small">${esc(IT("aiWhere"))}</p>`;
     if (!webAllowed()) return h;
     const def = defOf(c);
-    h += `<label class="switch"><input type="checkbox" data-act-change="afa-cfg" data-k="enabled" ${c.enabled ? "checked" : ""}><span>${esc(IT("useOwn", "Use my own AI provider"))}<div class="sub">${esc(IT("useOwnSub", "For the web app and self-hosted Trellis. Notes, tasks and questions you send go to this provider, only when you use an AI action."))}</div></span></label>`;
+    h += `<label class="switch"><input type="checkbox" data-act-change="afa-cfg" data-k="enabled" ${c.enabled ? "checked" : ""}><span>${esc(IT("useOwn"))}<div class="sub">${esc(IT("useOwnSub"))}</div></span></label>`;
     if (c.enabled) {
-      h += `<div class="fl-grid"><label>${esc(IT("provider", "Provider"))}<select class="ctl" data-act-change="afa-cfg" data-k="provider"><option value="anthropic" ${c.provider !== "openai" && c.provider !== "gemini" ? "selected" : ""}>Anthropic</option><option value="openai" ${c.provider === "openai" ? "selected" : ""}>${esc(IT("openaiCompat", "OpenAI-compatible (OpenAI, Ollama, LM Studio, OpenRouter…)"))}</option><option value="gemini" ${c.provider === "gemini" ? "selected" : ""}>Google Gemini</option></select></label>
-        <label>${esc(IT("baseUrl", "Endpoint address"))}<input class="ctl" type="url" data-act-change="afa-cfg" data-k="baseUrl" value="${esc(c.baseUrl)}" placeholder="${esc(def.baseUrl)}"></label>
-        <label>${esc(IT("model", "Model"))}<span class="hstack w9a-model"><input class="ctl" data-act-change="afa-cfg" data-k="model" value="${esc(c.model)}" placeholder="${esc(def.model || "model name")}" list="w9aModelList"><button type="button" class="btn sm" data-act="w9a-models" title="${esc(LX("w9a.modelsTip", "Ask the endpoint which models it offers"))}">${esc(LX("w9a.models", "Load models"))}</button></span>${AIS.models && AIS.models.length ? `<datalist id="w9aModelList">${AIS.models.map(m => `<option value="${esc(m)}">`).join("")}</datalist><select class="ctl" data-act-change="afa-cfg" data-k="model" aria-label="${esc(LX("w9a.pickModel", "Pick a model"))}"><option value="">${esc(LX("w9a.pickModelN", "{count, plural, one {# model available} other {# models available}}", { count: AIS.models.length }))}</option>${AIS.models.map(m => `<option value="${esc(m)}" ${c.model === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>` : ""}</label>
+      h += `<div class="fl-grid"><label>${esc(IT("provider"))}<select class="ctl" data-act-change="afa-cfg" data-k="provider"><option value="anthropic" ${c.provider !== "openai" && c.provider !== "gemini" ? "selected" : ""}>Anthropic</option><option value="openai" ${c.provider === "openai" ? "selected" : ""}>${esc(IT("openaiCompat"))}</option><option value="gemini" ${c.provider === "gemini" ? "selected" : ""}>Google Gemini</option></select></label>
+        <label>${esc(IT("baseUrl"))}<input class="ctl" type="url" data-act-change="afa-cfg" data-k="baseUrl" value="${esc(c.baseUrl)}" placeholder="${esc(def.baseUrl)}"></label>
+        <label>${esc(IT("model"))}<span class="hstack w9a-model"><input class="ctl" data-act-change="afa-cfg" data-k="model" value="${esc(c.model)}" placeholder="${esc(def.model || "model name")}" list="w9aModelList"><button type="button" class="btn sm" data-act="w9a-models" title="${esc(LX("w9a.modelsTip", "Ask the endpoint which models it offers"))}">${esc(LX("w9a.models", "Load models"))}</button></span>${AIS.models && AIS.models.length ? `<datalist id="w9aModelList">${AIS.models.map(m => `<option value="${esc(m)}">`).join("")}</datalist><select class="ctl" data-act-change="afa-cfg" data-k="model" aria-label="${esc(LX("w9a.pickModel", "Pick a model"))}"><option value="">${esc(LX("w9a.pickModelN", "{count, plural, one {# model available} other {# models available}}", { count: AIS.models.length }))}</option>${AIS.models.map(m => `<option value="${esc(m)}" ${c.model === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>` : ""}</label>
         <label>${esc(LX("w9a.timeout", "Request timeout"))}<select class="ctl" data-act-change="afa-cfg" data-k="timeout">${[30, 60, 120, 300].map(n => `<option value="${n}" ${+c.timeout === n ? "selected" : ""}>${esc(LX("w9a.seconds", "{n} seconds", { n }))}</option>`).join("")}</select></label>
         <label>${esc(LX("w9a.effort", "Reasoning effort (thinking)"))}<select class="ctl" data-act-change="afa-cfg" data-k="effort">${[["", LX("w9a.effDef", "Provider default")], ["low", LX("w9a.effLow", "Low")], ["medium", LX("w9a.effMed", "Medium")], ["high", LX("w9a.effHigh", "High")]].map(([v, l]) => `<option value="${v}" ${(c.effort || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-        <label>${esc(IT("apiKey", "API key"))}<input class="ctl" type="password" autocomplete="off" id="afaKey" data-act-change="afa-key" placeholder="${esc(KS.has ? IT("keySaved", "Saved on this device (encrypted)") : IT("keyPh", "Paste your key"))}"></label></div>
+        <label>${esc(IT("apiKey"))}<input class="ctl" type="password" autocomplete="off" id="afaKey" data-act-change="afa-key" placeholder="${esc(KS.has ? IT("keySaved") : IT("keyPh"))}"></label></div>
         <label class="w9a-extra">${esc(LX("w9a.extra", "Extra request parameters (JSON)"))}<textarea class="ctl" rows="2" data-act-change="w9a-extra" placeholder='{"temperature": 0.2}' spellcheck="false">${esc(c.extra || "")}</textarea><span class="muted afa-small">${esc(AIS.extraErr || LX("w9a.extraSub", "Added to every chat request, for example a temperature or a provider option. Leave empty for none."))}</span></label>
-        <p class="muted afa-small">${esc(IT("keyNote", "Your key is encrypted on this device and never synced or included in backups. Leave it empty for local servers that need none."))}${KS.has ? ` <button type="button" class="btn sm" data-act="afa-key-clear">${esc(IT("keyClear", "Remove key"))}</button>` : ""}</p>`;
-      if (c.provider === "openai") h += `<label class="switch"><input type="checkbox" data-act-change="afa-cfg" data-k="images" ${c.images ? "checked" : ""}><span>${esc(IT("imgOn", "This endpoint can generate images"))}<div class="sub">${esc(IT("imgSub", "Shows Generate image in the AI writer. Transcribing recordings uses the same endpoint's speech to text."))}</div></span></label>${c.images ? `<label>${esc(IT("imgModel", "Image model"))}<input class="ctl" data-act-change="afa-cfg" data-k="imageModel" value="${esc(c.imageModel)}" placeholder="gpt-image-1" style="max-width:240px"></label>` : ""}`;
-      h += `<div class="hstack"><button type="button" class="btn sm" data-act="afa-test">${esc(IT("test", "Test connection"))}</button><span class="muted afa-small" id="afaTestMsg">${esc(AIS.msg)}</span></div>`;
+        <p class="muted afa-small">${esc(IT("keyNote"))}${KS.has ? ` <button type="button" class="btn sm" data-act="afa-key-clear">${esc(IT("keyClear"))}</button>` : ""}</p>`;
+      if (c.provider === "openai") h += `<label class="switch"><input type="checkbox" data-act-change="afa-cfg" data-k="images" ${c.images ? "checked" : ""}><span>${esc(IT("imgOn"))}<div class="sub">${esc(IT("imgSub"))}</div></span></label>${c.images ? `<label>${esc(IT("imgModel"))}<input class="ctl" data-act-change="afa-cfg" data-k="imageModel" value="${esc(c.imageModel)}" placeholder="gpt-image-1" style="max-width:240px"></label>` : ""}`;
+      h += `<div class="hstack"><button type="button" class="btn sm" data-act="afa-test">${esc(IT("test"))}</button><span class="muted afa-small" id="afaTestMsg">${esc(AIS.msg)}</span></div>`;
     }
     return h;
   }
-  SETTINGS_SECTIONS.push({ id: "afa-ai", title: () => IT("setTitle", "AI provider"), html: aiSettingsHTML }); cat("afa-ai", "ai");
+  SETTINGS_SECTIONS.push({ id: "afa-ai", title: () => IT("setTitle"), html: aiSettingsHTML }); cat("afa-ai", "ai");
   ACT["afa-cfg"] = el => { const k = el.dataset.k; if (k === "model" && el.tagName === "SELECT" && !el.value) return; if (k === "provider") AIS.models = null; setCfg({ [k]: el.type === "checkbox" ? el.checked : k === "timeout" ? +el.value : el.value.trim() }); AIS.msg = ""; refreshSet(); };
   ACT["w9a-extra"] = el => { const v = el.value.trim(); let o = null; try { o = v ? JSON.parse(v) : {}; } catch (e) {} if (!o || typeof o !== "object" || Array.isArray(o)) { AIS.extraErr = LX("w9a.extraBad", "That isn't a JSON object (names and values in curly brackets). Nothing was saved."); refreshSet(); return; } AIS.extraErr = ""; setCfg({ extra: v }); refreshSet(); };
-  ACT["w9a-models"] = async () => { AIS.msg = IT("thinking", "Thinking…"); const m = $1("#afaTestMsg"); if (m) m.textContent = AIS.msg; try { AIS.models = await listModels(); AIS.msg = AIS.models.length ? "" : LX("w9a.noModels", "The endpoint listed no models. Type the model name."); } catch (e) { AIS.models = null; AIS.msg = errText(e); } refreshSet(); };
-  ACT["afa-key"] = async el => { const v = el.value; el.value = ""; const how = await KS.set(v); AIS.msg = how === "memory" ? IT("keyMem", "Key kept for this session only: this browser can't store it encrypted.") : how === "cleared" ? "" : IT("keyOk", "Key saved (encrypted on this device)."); applyWeb(); refreshSet(); };
+  ACT["w9a-models"] = async () => { AIS.msg = IT("thinking"); const m = $1("#afaTestMsg"); if (m) m.textContent = AIS.msg; try { AIS.models = await listModels(); AIS.msg = AIS.models.length ? "" : LX("w9a.noModels", "The endpoint listed no models. Type the model name."); } catch (e) { AIS.models = null; AIS.msg = errText(e); } refreshSet(); };
+  ACT["afa-key"] = async el => { const v = el.value; el.value = ""; const how = await KS.set(v); AIS.msg = how === "memory" ? IT("keyMem") : how === "cleared" ? "" : IT("keyOk"); applyWeb(); refreshSet(); };
   ACT["afa-key-clear"] = async () => { await KS.set(""); AIS.msg = ""; refreshSet(); };
-  ACT["afa-test"] = async () => { const m = $1("#afaTestMsg"); if (m) m.textContent = IT("thinking", "Thinking…"); try { const r = await ask("Reply with the single word OK."); AIS.msg = /ok/i.test(r) ? IT("testOk", "Working") : IT("testOdd", "Got a reply: {text}", { text: r.slice(0, 60) }); } catch (e) { AIS.msg = errText(e); } const m2 = $1("#afaTestMsg"); if (m2) m2.textContent = AIS.msg; };
+  ACT["afa-test"] = async () => { const m = $1("#afaTestMsg"); if (m) m.textContent = IT("thinking"); try { const r = await ask("Reply with the single word OK."); AIS.msg = /ok/i.test(r) ? IT("testOk") : IT("testOdd", 0, { text: r.slice(0, 60) }); } catch (e) { AIS.msg = errText(e); } const m2 = $1("#afaTestMsg"); if (m2) m2.textContent = AIS.msg; };
 
-  /* ======================================================================
+  /* ===
      7. THEME FILES, FONT FAMILY, TEXT SIZE (per device)
-     ====================================================================== */
+     === */
   const TOKENS = ["bg", "surface", "surface-2", "line", "fg", "muted", "accent", "accent-ink", "accent-soft", "p1", "p2", "p3", "p4", "warn", "ok"];
   const COLOR_RE = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\(\s*[-\d.%\s,/deg]+\))$/i;
   const FONTS = { theme: null, system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', serif: 'Georgia, "Iowan Old Style", "Times New Roman", serif', rounded: '"SF Pro Rounded", "Nunito", "Quicksand", system-ui, sans-serif', mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', readable: 'Verdana, "Atkinson Hyperlegible", Tahoma, sans-serif' };
   const SCALES = [85, 90, 100, 110, 120, 135];
   const lp = (k, d) => (typeof lpGet === "function" ? lpGet(k, d) : d);
+  /** An installed font's family name, safe inside a quoted CSS string: letters, digits, space, - and _, at most 100. */
+  const fontClean = s => String(s || "").replace(/[^\p{L}\p{N} _-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 100);
+  const fontHere = n => { try { const c = document.createElement("canvas").getContext("2d"); const w = f => ((c.font = "40px " + f), c.measureText("mmmwwwlli10").width); return ["monospace", "serif"].some(g => w(`"${n}", ${g}`) !== w(g)); } catch (e) { return false; } };
   function applyLook() {
     let el = document.getElementById("afaLook"); if (!el) { el = document.createElement("style"); el.id = "afaLook"; document.head.appendChild(el); }
-    const th = lp("afaTheme", null); const ff = FONTS[lp("afaFont", "theme")] || null; const sc = +lp("afaScale", 100) || 100;
+    const th = lp("afaTheme", null); let ff = FONTS[lp("afaFont", "theme")] || null; const sc = +lp("afaScale", 100) || 100;
+    const fn = lp("afaFont") === "custom" && fontClean(lp("afaFontName")); // a font on this device (w13a), the theme's font behind it
+    if (fn) { el.textContent = ""; ff = `"${fn}", ${getComputedStyle(document.body).getPropertyValue("--f-body").trim() || "system-ui, sans-serif"}`; }
     const vars = o => Object.entries(o || {}).filter(([k, v]) => TOKENS.includes(k) && COLOR_RE.test(String(v).trim())).map(([k, v]) => `--${k}:${String(v).trim()}`).join(";");
     let css = "";
     if (th && th.colors) {
@@ -749,58 +755,60 @@ const AFA = (() => {
     const mode = lp("theme", "system"); const dark = document.documentElement.dataset.theme === "dark" || (mode === "system" && W.matchMedia && W.matchMedia("(prefers-color-scheme: dark)").matches);
     const th = lp("afaTheme", null);
     const colors = Object.assign({}, th && th.colors ? th.colors : {}); colors[dark ? "dark" : "light"] = currentColors();
-    return { format: "trellis-theme", version: 1, name: (th && th.name) || "My Trellis theme", mode, palette: lp("palette", "") || "", accent: lp("accent", "green"), listTint: !!lp("listTint", false), font: { family: lp("afaFont", "theme"), scale: +lp("afaScale", 100) || 100 }, colors };
+    return { format: "trellis-theme", version: 1, name: (th && th.name) || "My Trellis theme", mode, palette: lp("palette", "") || "", accent: lp("accent", "green"), listTint: !!lp("listTint", false), font: { family: lp("afaFont", "theme"), scale: +lp("afaScale", 100) || 100, name: lp("afaFont") === "custom" ? fontClean(lp("afaFontName")) || undefined : undefined }, colors };
   }
   /** Validate and apply a theme object. Returns {ok, error?, name?}. */
   function importTheme(o) {
-    if (!o || typeof o !== "object" || o.format !== "trellis-theme") return { ok: false, error: IT("thBad", "This isn't a Trellis theme file.") };
+    if (!o || typeof o !== "object" || o.format !== "trellis-theme") return { ok: false, error: IT("thBad") };
     const colors = {}; ["light", "dark"].forEach(m => { const c = o.colors && o.colors[m]; if (c && typeof c === "object") { const ok = {}; Object.entries(c).forEach(([k, v]) => { if (TOKENS.includes(k) && COLOR_RE.test(String(v).trim())) ok[k] = String(v).trim(); }); if (Object.keys(ok).length) colors[m] = ok; } });
     const name = String(o.name || "Imported theme").slice(0, 60);
     if (["system", "light", "dark"].includes(o.mode) && ACT["set-theme"]) ACT["set-theme"]({ dataset: { v: o.mode }, value: "" });
     if (typeof o.palette === "string" && ACT["set-palette"] && /^[\w-]{0,20}$/.test(o.palette)) ACT["set-palette"]({ dataset: { v: o.palette } });
     if (typeof o.accent === "string" && typeof ACCENTS === "object" && o.accent in ACCENTS && typeof lpSet === "function") { lpSet("accent", o.accent === "green" ? null : o.accent); lpSet("listTint", o.listTint ? true : null); if (typeof applyAccent === "function") applyAccent(); }
-    if (o.font && typeof lpSet === "function") { if (o.font.family in FONTS) lpSet("afaFont", o.font.family === "theme" ? null : o.font.family); if (SCALES.includes(+o.font.scale)) lpSet("afaScale", +o.font.scale === 100 ? null : +o.font.scale); }
+    if (o.font && typeof lpSet === "function") { if (o.font.family in FONTS) lpSet("afaFont", o.font.family === "theme" ? null : o.font.family); else if (o.font.family === "custom" && fontClean(o.font.name) && fontHere(fontClean(o.font.name))) { lpSet("afaFont", "custom"); lpSet("afaFontName", fontClean(o.font.name)); } if (SCALES.includes(+o.font.scale)) lpSet("afaScale", +o.font.scale === 100 ? null : +o.font.scale); }
     lpSet("afaTheme", Object.keys(colors).length ? { name, colors } : null);
     applyLook(); return { ok: true, name };
   }
   function saveFile(name, text, type) {
-    if (typeof CAP !== "undefined" && CAP.downloads && CAP.downloads.save) { Promise.resolve(CAP.downloads.save({ filename: name, data: text, mimeType: type })).then(() => toast(IT("savedF", "Saved {name}", { name })), () => toast(IT("notSaved", "The file wasn't saved."))); return; }
-    try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(IT("savedF", "Saved {name}", { name })); }
-    catch (e) { toast(IT("notSaved", "The file wasn't saved.")); }
+    if (typeof CAP !== "undefined" && CAP.downloads && CAP.downloads.save) { Promise.resolve(CAP.downloads.save({ filename: name, data: text, mimeType: type })).then(() => toast(IT("savedF", 0, { name })), () => toast(IT("notSaved"))); return; }
+    try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(IT("savedF", 0, { name })); }
+    catch (e) { toast(IT("notSaved")); }
   }
   T.saveFile = saveFile;
   function lookHTML() {
     const ff = lp("afaFont", "theme"), sc = +lp("afaScale", 100) || 100, th = lp("afaTheme", null);
-    const FL = { theme: IT("fTheme", "Theme default"), system: IT("fSystem", "System"), serif: IT("fSerif", "Serif"), rounded: IT("fRounded", "Rounded"), mono: IT("fMono", "Monospace"), readable: IT("fReadable", "Extra readable") };
-    return `<div class="fl-grid"><label>${esc(IT("font", "Font family"))}<select class="ctl" data-act-change="afa-font">${Object.keys(FONTS).map(k => `<option value="${k}" ${ff === k ? "selected" : ""}>${esc(FL[k])}</option>`).join("")}</select></label>
-      <label>${esc(IT("size", "Text size"))}<select class="ctl" data-act-change="afa-scale">${SCALES.map(s => `<option value="${s}" ${sc === s ? "selected" : ""}>${s}%</option>`).join("")}</select></label></div>
-      <p class="muted afa-small">${esc(IT("sizeSub", "Text size scales the whole interface on this device."))}</p>
-      <div class="hstack afa-theme-btns"><button type="button" class="btn sm" data-act="afa-theme-export">${esc(IT("thExport", "Export theme (JSON)"))}</button><label class="btn sm" style="cursor:pointer">${esc(IT("thImport", "Import theme…"))}<input type="file" hidden accept=".json,application/json" data-act-change="afa-theme-import"></label>${th ? `<button type="button" class="btn sm" data-act="afa-theme-clear">${esc(IT("thClear", "Remove “{name}”", { name: th.name }))}</button>` : ""}</div>`;
+    const FL = { theme: IT("fTheme"), system: IT("fSystem"), serif: IT("fSerif"), rounded: IT("fRounded"), mono: IT("fMono"), readable: IT("fReadable") };
+    return `<div class="fl-grid"><label>${esc(IT("font"))}<select class="ctl" data-act-change="afa-font">${Object.keys(FONTS).concat("custom").map(k => `<option value="${k}" ${ff === k ? "selected" : ""}>${esc(FL[k] || L("w13a.font"))}</option>`).join("")}</select></label>
+      <label>${esc(IT("size"))}<select class="ctl" data-act-change="afa-scale">${SCALES.map(s => `<option value="${s}" ${sc === s ? "selected" : ""}>${s}%</option>`).join("")}</select></label></div>
+      ${ff === "custom" ? `<label>${esc(L("w13a.fontName"))}<input class="ctl w13a-fontq" data-act-change="afa-font-name" value="${esc(lp("afaFontName", ""))}" maxlength="100" autocomplete="off"></label><div class="w13a-fonts" role="listbox"></div><p class="muted afa-small">${esc(L("w13a.fontSub"))}</p>` : ""}
+      <p class="muted afa-small">${esc(IT("sizeSub"))}</p>
+      <div class="hstack afa-theme-btns"><button type="button" class="btn sm" data-act="afa-theme-export">${esc(IT("thExport"))}</button><label class="btn sm" style="cursor:pointer">${esc(IT("thImport"))}<input type="file" hidden accept=".json,application/json" data-act-change="afa-theme-import"></label>${th ? `<button type="button" class="btn sm" data-act="afa-theme-clear">${esc(IT("thClear", 0, { name: th.name }))}</button>` : ""}</div>`;
   }
-  SETTINGS_SECTIONS.push({ id: "afa-look", title: () => IT("lookTitle", "Font and theme file"), html: lookHTML }); cat("afa-look", "appearance");
+  SETTINGS_SECTIONS.push({ id: "afa-look", title: () => IT("lookTitle"), html: lookHTML }); cat("afa-look", "appearance");
   /* Customise theme: a colour picker per theme token for light and dark (the theme file's colours), live, with a reset. */
   const hex = v => { v = String(v || "").trim(); if (/^#[0-9a-f]{6}$/i.test(v)) return v; if (/^#[0-9a-f]{3}$/i.test(v)) return "#" + v.slice(1).split("").map(c => c + c).join(""); const m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(v); return m ? "#" + [m[1], m[2], m[3]].map(n => (+n).toString(16).padStart(2, "0")).join("") : "#888888"; };
   function customHTML() {
     const th = lp("afaTheme", null) || {}; const cur = currentColors(); const dark = document.documentElement.dataset.theme === "dark" || (lp("theme", "system") === "system" && W.matchMedia && W.matchMedia("(prefers-color-scheme: dark)").matches);
     const col = m => TOKENS.map(k => { const v = (th.colors && th.colors[m] && th.colors[m][k]) || (m === (dark ? "dark" : "light") ? cur[k] : ""); return `<label class="afa-cc"><input type="color" data-act-change="afa-cc" data-m="${m}" data-k="${esc(k)}" value="${esc(hex(v))}"><code>--${esc(k)}</code></label>`; }).join("");
-    return `<p class="muted">${esc(IT("ccSub", "Pick a colour for each part of the theme. Changes show at once and travel with an exported theme file."))}</p><h4>${esc(LX("settings.themeLight", "Light"))}</h4><div class="afa-ccs">${col("light")}</div><h4>${esc(LX("settings.themeDark", "Dark"))}</h4><div class="afa-ccs">${col("dark")}</div><div class="row-btns"><button type="button" class="btn sm" data-act="afa-cc-reset">${esc(IT("ccReset", "Reset colours"))}</button></div>`;
+    return `<p class="muted">${esc(IT("ccSub"))}</p><h4>${esc(LX("settings.themeLight", "Light"))}</h4><div class="afa-ccs">${col("light")}</div><h4>${esc(LX("settings.themeDark", "Dark"))}</h4><div class="afa-ccs">${col("dark")}</div><div class="row-btns"><button type="button" class="btn sm" data-act="afa-cc-reset">${esc(IT("ccReset"))}</button></div>`;
   }
-  SETTINGS_SECTIONS.push({ id: "afa-custom", title: () => IT("ccTitle", "Customise theme"), html: customHTML }); cat("afa-custom", "appearance");
-  ACT["afa-cc"] = el => { const th = Object.assign({ name: IT("ccName", "My colours") }, lp("afaTheme", null) || {}); const colors = Object.assign({}, th.colors || {}); colors[el.dataset.m] = Object.assign({}, colors[el.dataset.m] || {}, { [el.dataset.k]: el.value }); lpSet("afaTheme", Object.assign(th, { colors })); applyLook(); };
+  SETTINGS_SECTIONS.push({ id: "afa-custom", title: () => IT("ccTitle"), html: customHTML }); cat("afa-custom", "appearance");
+  ACT["afa-cc"] = el => { const th = Object.assign({ name: IT("ccName") }, lp("afaTheme", null) || {}); const colors = Object.assign({}, th.colors || {}); colors[el.dataset.m] = Object.assign({}, colors[el.dataset.m] || {}, { [el.dataset.k]: el.value }); lpSet("afaTheme", Object.assign(th, { colors })); applyLook(); };
   ACT["afa-cc-reset"] = () => { lpSet("afaTheme", null); applyLook(); renderBody(); };
-  ACT["afa-font"] = el => { lpSet("afaFont", el.value === "theme" ? null : el.value); applyLook(); };
+  ACT["afa-font"] = el => { lpSet("afaFont", el.value === "theme" ? null : el.value); if (el.value === "theme") lpSet("afaFontName", null); applyLook(); if (el.value === "custom") { refreshSet(); W13A.font(); } }; // custom: the installed-font list (js/wave13-tasks.js)
+  ACT["afa-font-name"] = el => { lpSet("afaFontName", fontClean(el.value) || null); applyLook(); };
   ACT["afa-scale"] = el => { lpSet("afaScale", +el.value === 100 ? null : +el.value); applyLook(); };
   ACT["afa-theme-export"] = () => { const o = themeJSON(); saveFile((o.name.replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "theme") + ".trellis-theme.json", JSON.stringify(o, null, 2), "application/json"); };
   ACT["afa-theme-import"] = el => {
     const f = el.files && el.files[0]; el.value = ""; if (!f) return;
-    const r = new FileReader(); r.onload = () => { let o = null; try { o = JSON.parse(r.result); } catch (e) {} const res = importTheme(o); toast(res.ok ? IT("thDone", "Theme “{name}” applied", { name: res.name }) : res.error); refreshSet(); }; r.readAsText(f);
+    const r = new FileReader(); r.onload = () => { let o = null; try { o = JSON.parse(r.result); } catch (e) {} const res = importTheme(o); toast(res.ok ? IT("thDone", 0, { name: res.name }) : res.error); refreshSet(); }; r.readAsText(f);
   };
   ACT["afa-theme-clear"] = () => { lpSet("afaTheme", null); applyLook(); refreshSet(); };
   applyLook();
 
-  /* ======================================================================
+  /* ===
      8. @PERSON MENTIONS
-     ====================================================================== */
+     === */
   const people = () => (S.settings.people || []).map(p => p.name).filter(Boolean);
   const mentionsIn = text => (typeof W5B !== "undefined" && W5B.mentionsIn ? W5B.mentionsIn(text || "", people()) : people().filter(n => new RegExp("(^|[^\\p{L}\\p{N}])@" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}])", "iu").test(text || "")));
   /** [{task, person, where: "notes"|"comment", at}] newest first. */
@@ -812,15 +820,15 @@ const AFA = (() => {
     });
     return out.sort((a, b) => b.at - a.at);
   }
-  ROUTES.push(r => r === "mentions" ? { kind: "afa-mentions", title: IT("menTitle", "Mentions"), sub: IT("menSub", "Tasks whose notes or comments mention someone with @name."), noQuickAdd: true } : null);
+  ROUTES.push(r => r === "mentions" ? { kind: "afa-mentions", title: IT("menTitle"), sub: IT("menSub"), noQuickAdd: true } : null);
   BODY["afa-mentions"] = () => {
     const sel = S.ui.afaMen || ""; const list = allMentions().filter(m => !sel || m.person === sel);
     const ps = [...new Set(allMentions().map(m => m.person))];
-    return `<div class="filters"><button type="button" class="chip btnchip ${sel ? "" : "on"}" data-act="afa-men" data-v="">${esc(IT("menAll", "Everyone"))}</button>${ps.map(p => `<button type="button" class="chip btnchip ${sel === p ? "on" : ""}" data-act="afa-men" data-v="${esc(p)}">@${esc(p)}</button>`).join("")}</div>
-      ${list.length ? `<div class="list afa-men-list">${list.map(m => `<div class="row" data-act="open" data-id="${esc(m.task.id)}"><span class="chip">@${esc(m.person)}</span><span class="row-title">${esc(m.task.title)}</span><span class="muted afa-small">${esc(m.where === "comment" ? IT("inComment", "in a comment") : IT("inNotes", "in the notes"))} · ${esc(new Date(m.at).toLocaleDateString())}</span></div>`).join("")}</div>` : (typeof emptyHTML === "function" ? emptyHTML("people", IT("menNone", "No mentions yet"), IT("menNoneSub", "Type @ and a name in a task's notes or comments.")) : "")}`;
+    return `<div class="filters"><button type="button" class="chip btnchip ${sel ? "" : "on"}" data-act="afa-men" data-v="">${esc(IT("menAll"))}</button>${ps.map(p => `<button type="button" class="chip btnchip ${sel === p ? "on" : ""}" data-act="afa-men" data-v="${esc(p)}">@${esc(p)}</button>`).join("")}</div>
+      ${list.length ? `<div class="list afa-men-list">${list.map(m => `<div class="row" data-act="open" data-id="${esc(m.task.id)}"><span class="chip">@${esc(m.person)}</span><span class="row-title">${esc(m.task.title)}</span><span class="muted afa-small">${esc(m.where === "comment" ? IT("inComment") : IT("inNotes"))} · ${esc(new Date(m.at).toLocaleDateString())}</span></div>`).join("")}</div>` : (typeof emptyHTML === "function" ? emptyHTML("people", IT("menNone"), IT("menNoneSub")) : "")}`;
   };
   ACT["afa-men"] = (el, e, c) => { S.ui.afaMen = c.v; renderBody(); };
-  NAV_EXTRA.push({ group: "extras", route: "mentions", label: IT("menTitle", "Mentions"), icon: "people", count: () => "" });
+  NAV_EXTRA.push({ group: "extras", route: "mentions", label: IT("menTitle"), icon: "people", count: () => "" });
   /* "@" in the notes suggests known people */
   const MP = { el: null, q: "", names: [] };
   const closePick = () => { const p = $1("#afaMenPick"); if (p) p.remove(); MP.names = []; };
@@ -846,7 +854,7 @@ const AFA = (() => {
     else if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); pickMention(MP.names[0]); }
   }, true);
 
-  /* ---------- styles ---------- */
+  /* -- styles -- */
   addStyle(`
   .afa-ccs{display:flex;flex-wrap:wrap;gap:6px 12px;margin-bottom:8px}.afa-cc{display:inline-flex;gap:6px;align-items:center;font-size:12px}.afa-cc input[type=color]{width:34px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
 .afa-btn{text-transform:none;letter-spacing:0;gap:4px}
@@ -884,7 +892,7 @@ const AFA = (() => {
 .afa-theme-btns{flex-wrap:wrap;gap:6px}
 `);
 
-  /* ---------- boot ---------- */
+  /* -- boot -- */
   applyWeb();
   if (isHost()) Promise.resolve(W.claude.use("sample")).then(() => { try { headKey = null; } catch (e) {} if (S.openId && typeof renderDrawer === "function") renderDrawer(); }, () => {}); // eslint-disable-line no-global-assign
   const late = () => { registerProps(); registerSlash(); applyWeb(); };

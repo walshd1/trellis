@@ -2,13 +2,15 @@
 "use strict";
 const WD_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function openDrawer(id) { S.openId = id; $("#drawer").hidden = false; $("#scrim").hidden = false; S.ui.drawerMenu = false; S.ui.relQuery = ""; renderDrawer(); scheduleRender(); }
+/** Open for editing (Shift+Enter, Vim e, Emacs Ctrl+E): notes as an editor whatever "Notes open in" says, caret in the title. */
+function openTaskEdit(id) { const nm = S.ui.notesMode || (S.ui.notesMode = {}); if (nm[id] !== "rich") nm[id] = "edit"; openDrawer(id); setTimeout(() => { const x = $("#d-title"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 0); }
 function closeDrawer() { const t = S.tasks[S.openId]; if (t && debTimers[t.id]) saveTask(t); S.openId = null; $("#drawer").hidden = true; $("#scrim").hidden = true; scheduleRender(); }
 const dPart = s => (s ? s.slice(0, 10) : ""), tPart = s => (s && s.length > 10 ? s.slice(11, 16) : "");
 function dateField(label, f, t, hint, quick) {
   return `<label for="d-${f}">${label}</label><div class="${quick ? "d-datecol" : "hstack"}">${quick ? `<div class="hstack">` : ""}<input id="d-${f}" type="date" class="ctl" data-f="${f}" data-part="date" value="${dPart(t[f])}" ${hint ? `title="${esc(hint)}"` : ""}><input type="time" class="ctl" data-f="${f}" data-part="time" value="${tPart(t[f])}" aria-label="${esc(I7("fieldTime", "{label} time", { label: I7s(label) }))}" style="flex:0 1 112px;min-width:96px">${t[f] ? `<button class="icon-btn sm" data-act="d-clear" data-v="${f}" aria-label="${esc(I7("clearField", "Clear {label}", { label: I7s(label) }))}">${ic("x")}</button>` : ""}</div>${quick ? `${qdateChips(f, t)}</div>` : ""}`;
 }
 /* i18n with English fallback (strings are listed for the i18n owner; missing keys fall back here) */
-const DT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
+const DT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
 /* Mindwtr-style quick date picks beside date fields */
 const QDATES = [["today", "drawer.q.today", "Today"], ["tomorrow", "drawer.q.tomorrow", "Tomorrow"], ["d2", "drawer.q.plus2", "+2 days"], ["d3", "drawer.q.plus3", "+3 days"], ["week", "drawer.q.nextWeek", "Next week"], ["month", "drawer.q.nextMonth", "Next month"], ["clear", "drawer.q.clear", "Clear"]];
 function qdateValue(k, cur) {
@@ -17,7 +19,7 @@ function qdateValue(k, cur) {
 }
 function qdateChips(f, t) {
   const cur = t[f] ? dPart(t[f]) : "";
-  return `<div class="qdates" role="group" aria-label="${esc(DT("drawer.q.label", "Quick dates"))}">${QDATES.filter(([k]) => k !== "clear" || t[f]).map(([k, key, fb]) => `<button class="chip btnchip ${k !== "clear" && cur && dPart(qdateValue(k, "")) === cur ? "on" : ""}" data-act="d-qdate" data-f="${f}" data-v="${k}">${esc(I7s(DT(key, fb)))}</button>`).join("")}</div>`;
+  return `<div class="qdates" role="group" aria-label="${esc(DT("drawer.q.label"))}">${QDATES.filter(([k]) => k !== "clear" || t[f]).map(([k, key, fb]) => `<button class="chip btnchip ${k !== "clear" && cur && dPart(qdateValue(k, "")) === cur ? "on" : ""}" data-act="d-qdate" data-f="${f}" data-v="${k}">${esc(I7s(DT(key, fb)))}</button>`).join("")}</div>`;
 }
 /* Collapsible editor groups (Basic, Scheduling, Organization, Details); open state remembered on this device */
 const DSEC_KEY = "trellis.drawer.sections";
@@ -25,9 +27,9 @@ function dsecState() { if (S.ui.dsec) return S.ui.dsec; let v = {}; try { v = JS
 function dsecOpen(key, filled) { const st = dsecState(); return key in st ? !!st[key] : (key === "basic" || key === "details" || !!filled); }
 function dsecSummary(key, t) {
   const bits = [];
-  if (key === "scheduling") { if (t.due) bits.push(DT("drawer.sum.due", "Due {when}", { when: fmtWhen(t.due) })); if (t.planned) bits.push(DT("drawer.sum.planned", "Planned {when}", { when: fmtWhen(t.planned) })); if (t.start) bits.push(DT("drawer.sum.start", "Starts {when}", { when: fmtWhen(t.start) })); if (t.reviewAt) bits.push(DT("drawer.sum.review", "Review {when}", { when: fmtDate(t.reviewAt) })); if (t.recurrence) bits.push(DT("drawer.sum.repeats", "Repeats")); }
+  if (key === "scheduling") { if (t.due) bits.push(DT("drawer.sum.due", 0, { when: fmtWhen(t.due) })); if (t.planned) bits.push(DT("drawer.sum.planned", 0, { when: fmtWhen(t.planned) })); if (t.start) bits.push(DT("drawer.sum.start", 0, { when: fmtWhen(t.start) })); if (t.reviewAt) bits.push(DT("drawer.sum.review", 0, { when: fmtDate(t.reviewAt) })); if (t.recurrence) bits.push(DT("drawer.sum.repeats")); }
   if (key === "organization") { if (t.assignee) bits.push(t.assignee); if (t.energy) bits.push(t.energy); if (t.estimate) bits.push(fmtEst(t.estimate)); if (t.location) bits.push(t.location); }
-  if (key === "details") { if ((t.steps || []).length) bits.push(`${t.steps.filter(s => s.done).length}/${t.steps.length}`); if (t.notes) bits.push(DT("drawer.sum.notes", "Notes")); if ((t.links || []).length + (t.attachments || []).length) bits.push(DT("drawer.sum.files", "{count} links/files", { count: (t.links || []).length + (t.attachments || []).length })); if ((t.comments || []).length) bits.push(DT("drawer.sum.comments", "{count} comments", { count: t.comments.length })); }
+  if (key === "details") { if ((t.steps || []).length) bits.push(`${t.steps.filter(s => s.done).length}/${t.steps.length}`); if (t.notes) bits.push(DT("drawer.sum.notes")); if ((t.links || []).length + (t.attachments || []).length) bits.push(DT("drawer.sum.files", 0, { count: (t.links || []).length + (t.attachments || []).length })); if ((t.comments || []).length) bits.push(DT("drawer.sum.comments", 0, { count: t.comments.length })); }
   return bits.join(" · ");
 }
 function dsec(key, title, filled, body, summary) {
@@ -96,21 +98,21 @@ function renderDrawer() {
       <button class="icon-btn" data-act="d-menu" aria-label="More actions">${ic("dots")}</button>
       <button class="icon-btn" data-act="close-drawer" aria-label="Close details">${ic("x")}</button></div>
     ${S.ui.drawerMenu ? `<div class="menu" style="right:12px;top:52px">
-      <button data-act="d-copy-title">${ic("copy")}${esc(DT("drawer.copyTitle", "Copy title"))}</button>
-      <button data-act="d-copy-details">${ic("note")}${esc(DT("drawer.copyDetails", "Copy details"))}</button>
-      <button data-act="d-copy-link">${ic("link")}${esc(DT("drawer.copyLink", "Copy link"))}</button>
+      <button data-act="d-copy-title">${ic("copy")}${esc(DT("drawer.copyTitle"))}</button>
+      <button data-act="d-copy-details">${ic("note")}${esc(DT("drawer.copyDetails"))}</button>
+      <button data-act="d-copy-link">${ic("link")}${esc(DT("drawer.copyLink"))}</button>
       <hr>
       <button data-act="d-dup">${ic("copy")}Duplicate</button>
-      ${isDoneStatus(t) && t.completedAt ? `<button data-act="d-done-edit">${ic("history")}${esc(DT("drawer.editCompleted", "Change when this was completed"))}</button>` : `<button data-act="d-backdate">${ic("history")}Complete as of an earlier time…</button>`}
+      ${isDoneStatus(t) && t.completedAt ? `<button data-act="d-done-edit">${ic("history")}${esc(DT("drawer.editCompleted"))}</button>` : `<button data-act="d-backdate">${ic("history")}Complete as of an earlier time…</button>`}
       ${t.status !== "archived" ? `<button data-act="d-archive">${ic("archive")}Archive</button>` : ""}
       ${!t.cancelled ? `<button data-act="d-cancel">${ic("x")}Cancel task</button>` : ""}
       <button data-act="d-checklist-reset">${ic("steps")}${esc(I7s("Reset checklist"))}</button>
       <button data-act="d-to-project">${ic("folder")}Create project from task</button>
       <hr>${t.deletedAt ? `<button data-act="d-restore">${ic("review")}${esc(I7s("Restore from Trash"))}</button>` : `<button class="danger" data-act="d-trash">${ic("trash")}Move to Trash</button>`}</div>` : ""}
-    ${S.ui.doneEdit === t.id && t.completedAt ? `<div class="banner" style="margin:10px 16px 0">${esc(DT("drawer.completedAt", "Completed at"))} <input type="datetime-local" id="d-done-at" class="ctl" value="${stamp(new Date(t.completedAt))}" max="${nowStr()}" style="width:auto"> <button class="btn sm primary" data-act="d-done-save">${esc(DT("drawer.save", "Save"))}</button> <button class="btn sm" data-act="d-done-x">${esc(DT("drawer.cancel", "Cancel"))}</button></div>` : ""}
+    ${S.ui.doneEdit === t.id && t.completedAt ? `<div class="banner" style="margin:10px 16px 0">${esc(DT("drawer.completedAt"))} <input type="datetime-local" id="d-done-at" class="ctl" value="${stamp(new Date(t.completedAt))}" max="${nowStr()}" style="width:auto"> <button class="btn sm primary" data-act="d-done-save">${esc(DT("drawer.save"))}</button> <button class="btn sm" data-act="d-done-x">${esc(DT("drawer.cancel"))}</button></div>` : ""}
     ${S.ui.backdate ? `<div class="banner" style="margin:10px 16px 0">Completed at <input type="datetime-local" id="d-backdate" class="ctl" value="${nowStr()}" style="width:auto"> <button class="btn sm primary" data-act="d-backdate-ok">Complete</button> <button class="btn sm" data-act="d-backdate-x">Cancel</button></div>` : ""}
     ${ro ? `<div class="banner" style="margin:10px 16px 0">${esc(I7s("This project is archived, so its tasks are read-only."))}</div>` : ""}
-    ${!ro && t.status === "archived" && !t.deletedAt ? `<div class="banner d-archived" style="margin:10px 16px 0">${ic("archive")}<span>${esc(t.cancelled ? DT("drawer.archivedCancelled", "Cancelled and archived. It's read-only here.") : DT("drawer.archivedRo", "Archived. It's read-only here."))}</span><button class="btn sm" data-act="hist-restore" data-id="${t.id}">${esc(DT("drawer.restoreInbox", "Restore to Inbox"))}</button></div>` : ""}
+    ${!ro && t.status === "archived" && !t.deletedAt ? `<div class="banner d-archived" style="margin:10px 16px 0">${ic("archive")}<span>${esc(t.cancelled ? DT("drawer.archivedCancelled") : DT("drawer.archivedRo"))}</span><button class="btn sm" data-act="hist-restore" data-id="${t.id}">${esc(DT("drawer.restoreInbox"))}</button></div>` : ""}
     <div class="d-body" ${ro || (t.status === "archived" && !t.deletedAt) ? "inert" : ""}>
       <div class="d-title"><button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="Complete" style="${done ? `background:var(--${prioClass(t.priority)});color:var(--surface)` : ""}">${ic("check")}</button><textarea id="d-title" data-f="title" data-qa-suggest="apply" rows="1" aria-label="Task title" autocomplete="off">${esc(t.title)}</textarea></div>
       <button class="myday-btn ${t.myDay === T ? "on" : ""}" data-act="myday-toggle" data-id="${t.id}">${ic("sun")}${t.myDay === T ? "Added to My Day" : "Add to My Day"}</button>
@@ -128,7 +130,7 @@ function renderDrawer() {
         </div>`;
         const sched = `<div class="fields">
         ${dateField("Due", "due", t, null, true)}
-        ${dateField(DT("drawer.planned", "Planned"), "planned", t, DT("drawer.plannedHint", "The day you plan to work on it. It stays visible and shows in Today; the due date stays the deadline."), true)}
+        ${dateField(DT("drawer.planned"), "planned", t, DT("drawer.plannedHint"), true)}
         ${dateField("Start / defer", "start", t, I7s("Hidden from Focus and Next Actions until this date"), true)}
         <label>Start lead</label><div class="hstack"><select class="ctl" data-f="relStart" aria-label="${esc(I7s("Start relative to due"))}"><option value="">${esc(I7s("Set start by hand"))}</option>${[[0, "day", I7s("On the due date")], [-1, "day", I7s("1 day before due")], [-2, "day", I7s("2 days before due")], [-3, "day", I7s("3 days before due")], [-1, "week", I7s("1 week before due")], [-2, "week", I7s("2 weeks before due")], [-1, "hour", I7s("1 hour before due")], [-3, "hour", I7s("3 hours before due")]].map(([a, u, l]) => `<option value="${a}:${u}" ${t.relStart && t.relStart.amount === a && t.relStart.unit === u ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         ${dateField("Review", "reviewAt", t, I7s("Tickler: shows in Review Due on this date"), true)}
@@ -166,12 +168,12 @@ function renderDrawer() {
           organization: !!(t.assignee || t.energy || t.estimate || t.location || t.color || t.percent || t.timeSpent || (t.status === "someday" && t.somedaySection)),
           details: true,
         };
-        return `<div class="dsecs">${dsec("basic", DT("drawer.sec.basic", "Basic"), true, basic)}${dsec("scheduling", DT("drawer.sec.scheduling", "Scheduling"), filled.scheduling, sched, dsecSummary("scheduling", t))}${dsec("organization", DT("drawer.sec.organization", "Organization"), filled.organization, org, dsecSummary("organization", t))}${dsec("details", DT("drawer.sec.details", "Details"), filled.details, steps + notes + files + rels + cmts, dsecSummary("details", t))}</div>
+        return `<div class="dsecs">${dsec("basic", DT("drawer.sec.basic"), true, basic)}${dsec("scheduling", DT("drawer.sec.scheduling"), filled.scheduling, sched, dsecSummary("scheduling", t))}${dsec("organization", DT("drawer.sec.organization"), filled.organization, org, dsecSummary("organization", t))}${dsec("details", DT("drawer.sec.details"), filled.details, steps + notes + files + rels + cmts, dsecSummary("details", t))}</div>
         ${typeof integrationDrawerHTML === "function" ? integrationDrawerHTML(t) : ""}
         ${DRAWER_SECTIONS.map(fn => { try { return fn(t) || ""; } catch (e) { console.error(e); return ""; } }).join("")}`;
       })()}
     </div>
-    <div class="d-foot"><span>${esc(I7("drCreatedOn", "Created {date}", { date: new Date(t.createdAt).toLocaleDateString() }))}${t.completedAt ? ` · <button class="d-done-at" data-act="d-done-edit" title="${esc(DT("drawer.editCompleted", "Change when this was completed"))}">${esc(DT("drawer.doneAt", "Done {when}", { when: new Date(t.completedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }))}</button>` : ""}${t.pushCount ? ` · ${esc(I7("drPostponed", "postponed {n}×", { n: t.pushCount }))}` : ""}</span>${t.deletedAt ? `<button class="btn sm" data-act="d-restore">${ic("review")}${esc(I7s("Restore"))}</button>` : `<button class="btn sm danger" data-act="d-trash">${ic("trash")}${esc(I7s("Delete"))}</button>`}</div>`;
+    <div class="d-foot"><span>${esc(I7("drCreatedOn", "Created {date}", { date: new Date(t.createdAt).toLocaleDateString() }))}${t.completedAt ? ` · <button class="d-done-at" data-act="d-done-edit" title="${esc(DT("drawer.editCompleted"))}">${esc(DT("drawer.doneAt", 0, { when: new Date(t.completedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }))}</button>` : ""}${t.pushCount ? ` · ${esc(I7("drPostponed", "postponed {n}×", { n: t.pushCount }))}` : ""}</span>${t.deletedAt ? `<button class="btn sm" data-act="d-restore">${ic("review")}${esc(I7s("Restore"))}</button>` : `<button class="btn sm danger" data-act="d-trash">${ic("trash")}${esc(I7s("Delete"))}</button>`}</div>`;
   autosize($("#d-title"));
 }
 function autosize(el) { if (!el) return; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
@@ -377,7 +379,7 @@ ACT["act-filter"] = (el, e, c) => { S.ui.actFilter = c.v; S.ui.actOpen = true; r
 ACT["act-all"] = () => { S.ui.actAll = true; S.ui.actOpen = true; renderDrawer(); };
 ACT["act-open"] = (el, e) => { S.ui.actOpen = !el.parentElement.open; };
 
-/* ---------- editor groups, quick dates, copy actions, completion time ---------- */
+/* -- editor groups, quick dates, copy actions, completion time -- */
 ACT["d-sec"] = (el, e, c) => {
   const st = dsecState(); const sec = el.closest(".dsec"); const open = sec ? sec.classList.contains("open") : false;
   st[c.v] = !open; try { localStorage.setItem(DSEC_KEY, JSON.stringify(st)); } catch (err) {}
@@ -396,7 +398,7 @@ function copyText(text, msg) {
     try { const ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0"; document.body.appendChild(ta); ta.select(); const ok = document.execCommand && document.execCommand("copy"); ta.remove(); return ok; } catch (e) { return false; }
   };
   window.__lastCopied = text;
-  const done = ok => toast(ok ? msg || DT("drawer.copied", "Copied") : DT("drawer.copyFailed", "Couldn't copy. Your browser blocked the clipboard."));
+  const done = ok => toast(ok ? msg || DT("drawer.copied") : DT("drawer.copyFailed"));
   try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(() => done(true), () => done(fallback())); return; } } catch (e) {}
   done(fallback());
 }
@@ -406,9 +408,9 @@ function taskLink(id) { let base = ""; try { base = String(location.href).split(
 function taskDetailsText(t) {
   const p = S.projects[t.projectId]; const lines = [`# ${t.title || "Untitled"}`];
   const meta = [];
-  if (p) meta.push(`${DT("drawer.md.project", "Project")}: ${p.name}`);
-  if (t.start) meta.push(`${DT("drawer.md.start", "Start")}: ${fmtWhen(t.start)}`);
-  if (t.due) meta.push(`${DT("drawer.md.due", "Due")}: ${fmtWhen(t.due)}`);
+  if (p) meta.push(`${DT("drawer.md.project")}: ${p.name}`);
+  if (t.start) meta.push(`${DT("drawer.md.start")}: ${fmtWhen(t.start)}`);
+  if (t.due) meta.push(`${DT("drawer.md.due")}: ${fmtWhen(t.due)}`);
   if ((t.contexts || []).length) meta.push(t.contexts.map(c => "@" + c).join(" "));
   if ((t.tags || []).length) meta.push(t.tags.map(c => "#" + c).join(" "));
   if (meta.length) lines.push("", ...meta.map(m => `- ${m}`));
@@ -416,9 +418,9 @@ function taskDetailsText(t) {
   if ((t.steps || []).length) lines.push("", ...t.steps.map(s => `- [${s.done ? "x" : " "}] ${s.text}`));
   return lines.join("\n");
 }
-ACT["d-copy-title"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(t.title, DT("drawer.copiedTitle", "Title copied")); renderDrawer(); };
-ACT["d-copy-details"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(taskDetailsText(t), DT("drawer.copiedDetails", "Task details copied")); renderDrawer(); };
-ACT["d-copy-link"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(taskLink(t.id), DT("drawer.copiedLink", "Link copied")); renderDrawer(); };
+ACT["d-copy-title"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(t.title, DT("drawer.copiedTitle")); renderDrawer(); };
+ACT["d-copy-details"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(taskDetailsText(t), DT("drawer.copiedDetails")); renderDrawer(); };
+ACT["d-copy-link"] = () => { const t = cur(); if (!t) return; S.ui.drawerMenu = false; copyText(taskLink(t.id), DT("drawer.copiedLink")); renderDrawer(); };
 ACT["d-done-edit"] = () => { const t = cur(); if (!t || !t.completedAt) return; S.ui.drawerMenu = false; S.ui.doneEdit = t.id; renderDrawer(); const i = $("#d-done-at"); if (i) i.focus(); };
 ACT["d-done-x"] = () => { S.ui.doneEdit = null; renderDrawer(); };
 ACT["d-done-save"] = () => {
@@ -426,7 +428,7 @@ ACT["d-done-save"] = () => {
   if (t && v) {
     let ms = Engine.toDate(v.slice(0, 16)).getTime(); if (ms > Date.now()) ms = Date.now();
     const prev = t.completedAt; logActivity(t, "completedAt", prev, ms); t.completedAt = ms; saveTask(t);
-    toast(DT("drawer.completedChanged", "Completion time changed to {when}", { when: new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }), () => { t.completedAt = prev; saveTask(t); });
+    toast(DT("drawer.completedChanged", 0, { when: new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }), () => { t.completedAt = prev; saveTask(t); });
     if (typeof sweep === "function") sweep();
   }
   renderDrawer();

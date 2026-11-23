@@ -138,8 +138,16 @@ const KP = (() => {
     if (mod) { const c = e.code || ""; if (/^Key[A-Z]$/.test(c)) k = c.slice(3).toLowerCase(); else if (/^Digit\d$/.test(c)) k = c.slice(5); else if (k.length === 1) k = k.toLowerCase(); }
     return (e.ctrlKey || e.metaKey ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey && (mod || k.length > 1) ? "Shift+" : "") + k;
   };
+  /** Shift+Enter (Vim e, Emacs Ctrl+E): open the selected task for editing. The Rename key (F2): in-row rename (W13A). */
+  function editKey(e) {
+    if (e.isComposing || typing(e.target) || !$("#modalWrap").hidden || document.querySelector(".cap-wrap:not([hidden])") || (window.UX && UX.rec) || /^(BUTTON|A|SUMMARY)$/.test(e.target.tagName || "")) return false;
+    const n = keyName(e), pre = S.settings.keyPreset, t = cur(); if (!t) return false;
+    if (n === "Shift+Enter" || (pre === "vim" && n === "e") || (pre === "emacs" && n === "Ctrl+e")) return openTaskEdit(t.id), true;
+    return n === (window.UX && UX.effKey ? UX.effKey("rename") : "F2") && W13A.f2Row() && W13A.rename(t.id);
+  }
   /** Handle a key for the active preset; returns true when it was used. */
   function handle(e) {
+    if (editKey(e)) return true;
     if (typeof window.uxKeyHook === "function" && window.uxKeyHook(e)) return true; // per-key rebinding (js/ui-extra.js) runs before every preset
     const p = P[S.settings.keyPreset]; if (!p) return false;
     if (e.isComposing || e.key === "Escape" || e.key === "Shift" || e.key === "Control" || e.key === "Alt" || e.key === "Meta") return false;
@@ -160,6 +168,10 @@ const KP = (() => {
 })();
 /** Help sheet for the four extra presets; returns true when it rendered one (main.js helpModal). */
 function presetHelp(preset) {
+  queueMicrotask(() => { // every preset's sheet lists the edit key after Enter
+    const g = $("#modalWrap .help-grid"), r = g && [...g.children].find(x => /Enter/.test(x.textContent)); if (!g || g.querySelector(".kp-edit")) return;
+    (r || g).insertAdjacentHTML(r ? "afterend" : "beforeend", `<div class="kp-edit"><span class="kbd">${{ vim: "e, ", emacs: "C-e, " }[preset] || ""}Shift+Enter</span> ${esc(L("w13a.editKey"))}</div>`);
+  });
   const p = KP.P[preset]; if (!p) return false;
   openModal(`<h2>Keyboard shortcuts</h2><p class="sub">${esc(KEY_PRESET_LABELS[preset])} preset. Keys it doesn't define work as in the Standard preset. Change it in Settings → Keyboard.</p><div class="help-grid kp-help" data-preset="${esc(preset)}">${p.help.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join("")}<div><span class="kbd">?</span> This help</div><div><span class="kbd">Esc</span> Close / clear</div></div>${typeof qaHelpTable === "function" ? qaHelpTable() : ""}<div class="row-btns"><button class="btn primary" data-act="close-modal">Close</button></div>`);
   return true;
