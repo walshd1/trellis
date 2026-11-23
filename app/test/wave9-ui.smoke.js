@@ -1,4 +1,4 @@
-/* Wave-9 UI fixes (js/wave9-ui.js plus small edits in mindwtr-gaps, wave6-ui, wave7-ui, appflowy-pages). Test ids W9U-xx are
+/* Wave-9 UI fixes (js/core/render-fixes.js, js/views/palette-pages.js, js/projects/database-calendar.js, js/notes/editor-tables.js, js/projects/project-cover.js, js/tasks/select-mode.js, js/tasks/quick-add-paste.js, js/settings/things-keys.js, js/tasks/checklist.js, js/settings/quick-tour.js plus small edits in mindwtr-gaps, wave6-ui, wave7-ui, appflowy-pages). Test ids W9U-xx are
    cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave9-ui.smoke.js [id-regex] */
 "use strict";
 const { chromium } = require("playwright");

@@ -791,9 +791,55 @@
    "area": "notes",
    "split": true
   },
-  "js/wave9-ui.js": {
+  "js/core/render-fixes.js": {
+   "area": "core",
+   "to": "js/core/render-fixes.js",
+   "note": "From js/wave9-ui.js (step 3)."
+  },
+  "js/views/palette-pages.js": {
+   "area": "views",
+   "to": "js/views/palette-pages.js",
+   "note": "From js/wave9-ui.js (step 3). Stays at wave9-ui.js's slot (the plan's views/quick-open.js loads at #60): its capture-phase palette keydown listener calls stopImmediatePropagation, so its order among keydown listeners must not change."
+  },
+  "js/projects/database-calendar.js": {
+   "area": "projects",
+   "to": "js/projects/database-calendar.js",
+   "note": "From js/wave9-ui.js (step 3)."
+  },
+  "js/notes/editor-tables.js": {
+   "area": "notes",
+   "to": "js/notes/editor-tables.js",
+   "note": "From js/wave9-ui.js (step 3). Loads at the tables section's place, after palette-pages.js and database-calendar.js (the pop-up fix, a typingIn wrapper, moves past them; its table listeners keep their order)."
+  },
+  "js/projects/project-cover.js": {
+   "area": "projects",
+   "to": "js/projects/project-cover.js",
+   "note": "From js/wave9-ui.js (step 3). wave10-ui.js's rules for the cover above the title stay in settings/settings-search.js (after these)."
+  },
+  "js/tasks/select-mode.js": {
    "area": "tasks",
-   "split": true
+   "to": "js/tasks/select-mode.js",
+   "note": "From js/wave9-ui.js (step 3). Stays at wave9-ui.js's slot (the plan's tasks/multi-select.js loads at #72): it wraps go, renderBulkBar, ACT.open and ACT['bulk-clear'] and pushes AFTER and a window keydown listener, whose order would change."
+  },
+  "js/tasks/quick-add-paste.js": {
+   "area": "tasks",
+   "to": "js/tasks/quick-add-paste.js",
+   "note": "From js/wave9-ui.js (step 3). Stays at wave9-ui.js's slot (the plan's tasks/quick-add.js loads at #56): its capture-phase paste listener calls stopImmediatePropagation."
+  },
+  "js/settings/things-keys.js": {
+   "area": "settings",
+   "to": "js/settings/things-keys.js",
+   "note": "From js/wave9-ui.js (step 3). Stays at wave9-ui.js's slot (the plan's projects/sections.js loads at #58): its SETTINGS_SECTIONS entry and the Things preset's help lines keep their order."
+  },
+  "js/tasks/checklist.js": {
+   "area": "tasks",
+   "to": "js/tasks/checklist.js",
+   "note": "From js/wave9-ui.js (step 3). The Alt+Enter cleanup, moved from #67 to wave7-ui.js's slot (#60): it wraps closeDrawer / openDrawer, which nothing between #60 and #67 wraps, and reads W7U.newSteps only when called. It creates window.W9U, the merged test hook (read from #72 on). wave6-ui.js's and wave7-ui.js's checklist sections join it before this part."
+  },
+  "js/settings/quick-tour.js": {
+   "area": "settings",
+   "to": "js/settings/quick-tour.js",
+   "note": "From js/wave9-ui.js (step 3). The tour's extra steps, moved from #67 to wave7-ui.js's slot (#60): a window.tourExtraSteps function the tour calls when it starts. wave7-ui.js's tour joins it before this part."
   },
   "js/notes/zettel.js": {
    "area": "notes",
@@ -1220,61 +1266,6 @@
     }
    ],
    "note": "W7D (36 test uses; also the pure parts in Node)."
-  },
-  "js/wave9-ui.js": {
-   "default": "js/notes/editor-tables.js",
-   "blocks": [
-    {
-     "match": "^1\\. RENDER FIXES",
-     "to": "js/core/render-fixes.js"
-    },
-    {
-     "match": "^3\\. EDITOR POP-UPS",
-     "to": "js/notes/editor-tables.js"
-    },
-    {
-     "match": "^2\\. COMMAND PALETTE PAGES",
-     "to": "js/views/quick-open.js"
-    },
-    {
-     "match": "^5\\. DATABASE CALENDAR",
-     "to": "js/projects/database-calendar.js"
-    },
-    {
-     "match": "^6\\. BLOCK-EDITOR TABLES",
-     "to": "js/notes/editor-tables.js"
-    },
-    {
-     "match": "^7\\. PROJECT COVER",
-     "to": "js/projects/project-cover.js"
-    },
-    {
-     "match": "^8\\. QUICK TOUR",
-     "to": "js/settings/quick-tour.js"
-    },
-    {
-     "match": "^9\\. CHECKLIST",
-     "to": "js/tasks/checklist.js"
-    },
-    {
-     "match": "^10\\. A VISIBLE .SELECT",
-     "to": "js/tasks/multi-select.js"
-    },
-    {
-     "match": "^11\\. QUICK ADD",
-     "to": "js/tasks/quick-add.js"
-    },
-    {
-     "match": "^12\\. THINGS KEYS",
-     "to": "js/projects/sections.js"
-    },
-    {
-     "match": "^STYLES",
-     "to": "js/notes/editor-tables.js",
-     "note": "rules go to the feature files above, rule by rule"
-    }
-   ],
-   "note": "W9U (test hook)."
   },
   "js/wave9-pages.js": {
    "default": "js/notes/pages-store.js",

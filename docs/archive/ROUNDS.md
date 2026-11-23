@@ -149,3 +149,31 @@ scripts/codemap-areas.json notes the source of each new file.
  *   9. Project cover drawn above the project title (AppFlowy row 40).
  *  (The task-drawer table toolbar fix, AppFlowy bug 3, is in js/notes/editor.js tableBar.) */
 ```
+
+## `app/js/wave9-ui.js`
+
+```text
+/* Trellis wave-9 UI fixes from the round-6 audits (docs/benchmarks/FULL-*.md), prefix w9u. Clean-room: behaviour from the
+ * products' public docs and general knowledge (AppFlowy, Things 3, TickTick, Super Productivity, Mindwtr docs); nothing copied
+ * from AppFlowy, Mindwtr or Vikunja (AGPL). Test ids W9U-xx (test/wave9-ui.smoke.js).
+ *   1. Render fixes: the Feed view shows a new post at once; a view setting changed while another field keeps focus (board
+ *      Group by while "+ Add a card" is focused) re-renders at once, keeping that field's text and caret; navigating in
+ *      code while the caret is in a page editor shows the new page (go() blurs the editor first).
+ *   2. Command palette: ↑ ↓ / Enter reach the Pages group (Enter opens the highlighted page); Quick Open (Ctrl/Cmd+O) lists
+ *      pages. (The grid ← fix is a one-line exclusion in js/mindwtr-gaps.js pane navigation.)
+ *   3. Editor pop-ups (callout icon / colour, link, colour menus) no longer close when a pending save re-renders the drawer
+ *      or page right after typing.
+ *   4. Phone layout: pages drop the block-handle gutter at ≤ 520 px.
+ *   5. Calendar chips (database calendar view): a real mouse drag moves the chip (pointer-driven drag with a native
+ *      drag-and-drop fallback).
+ *   6. Block-editor tables: drag column edges to resize (widths kept in a `<!-- trellis:table widths=… -->` comment line
+ *      right before the pipe table — documented in js/notes/editor.js STORAGE FORMAT), drag rows / columns by their grip to reorder, simple blocks inside
+ *      cells (bullets, to-dos, line breaks, stored as `<br>`-separated "- " / "- [ ] " lines inside the cell).
+ *   7. Project cover banner (colour, gradient or image, like pages).
+ *   8. Quick tour: time tracking and Planner steps (Super Productivity SP-X04).
+ *   9. Checklist: Alt+Enter then Esc no longer leaves an empty item (Mindwtr A23).
+ *  10. A visible "Select" button in list headers for multi-select / bulk actions (Mindwtr A15).
+ *  11. Quick add: pasting several lines offers "Add N tasks", one per line (TickTick #119, Things #69).
+ *  12. Things keys: new heading = Alt+Shift+N everywhere and Ctrl/Cmd+Shift+N in the desktop app; Move = Alt+Shift+M
+ *      (Ctrl/Cmd+Shift+M kept where the browser lets it through). Documented in Help and Settings → Keyboard. */
+```

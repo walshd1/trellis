@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1686,
+    "typeofGuards": 1683,
     "windowAssign": 180
   },
   "files": {
@@ -66,6 +66,9 @@
       "overrides": 7,
       "wrapGlobal": 6
     },
+    "tasks/checklist.js": {
+      "overrides": 2
+    },
     "wave7-data.js": {
       "overrides": 9
     },
@@ -81,8 +84,14 @@
     "ai/ai-writer.js": {
       "overrides": 4
     },
-    "wave9-ui.js": {
-      "overrides": 6
+    "core/render-fixes.js": {
+      "overrides": 1
+    },
+    "notes/editor-tables.js": {
+      "overrides": 1
+    },
+    "tasks/select-mode.js": {
+      "overrides": 2
     },
     "wave9-data.js": {
       "overrides": 11
