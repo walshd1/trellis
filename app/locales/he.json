@@ -7918,6 +7918,7 @@
   "w13c.dbxMissing": "{name} עדיין לא ב-Dropbox. המכשיר שהוסיף אותו יעלה אותו בסנכרון הבא שלו.",
   "w13c.dbxHere": "{name} מסונכרן דרך Dropbox.",
   "w13c.dbxGetting": "מוריד את {name} מ-Dropbox…",
+  "w13c.dbxAway": "{name} נמצא ב-Dropbox; הוא יורד לכאן כשהמכשיר הזה מסתנכרן עם Dropbox.",
   "w13c.dbxUnreach": "לא ניתן להגיע אליו מהדף הזה ({msg})",
   "w13c.works": "עובד",
   "w13c.dbxTest": "בדיקת חיבור",

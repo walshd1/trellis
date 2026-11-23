@@ -7918,6 +7918,7 @@
   "w13c.dbxMissing": "{name} ليس في Dropbox بعد. سيرفعه الجهاز الذي أضافه في المزامنة التالية.",
   "w13c.dbxHere": "تتم مزامنة {name} عبر Dropbox.",
   "w13c.dbxGetting": "جارٍ تنزيل {name} من Dropbox…",
+  "w13c.dbxAway": "{name} موجود في Dropbox؛ ويُنزَّل هنا عندما يُزامن هذا الجهاز مع Dropbox.",
   "w13c.dbxUnreach": "لا يمكن الوصول إليه من هذه الصفحة ({msg})",
   "w13c.works": "يعمل",
   "w13c.dbxTest": "اختبار الاتصال",

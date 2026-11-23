@@ -221,8 +221,8 @@ function compileFilter(q) {
 /* ---------- task rows ---------- */
 /** Exact date (and time) for hover titles next to relative labels such as "Thursday" (Mindwtr: exact date on hover). */
 function fmtExact(s) {
-  if (!s) return ""; const d = parseYmd(dateOf(s));
-  const txt = typeof fmtDateCustom === "function" && S.settings.dateFormat ? fmtDateCustom(dateOf(s), true) : d.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
+  if (!s) return ""; const d = parseYmd(dateOf(s)), f = S.settings.dateFormat, c = fmtDateCal(dateOf(s), f ? 0 : { weekday: "short", year: "numeric", month: "short", day: "numeric" });
+  const txt = c ? (f ? d.toLocaleDateString(undefined, { weekday: "short" }) + " " : "") + c : typeof fmtDateCustom === "function" && f ? fmtDateCustom(dateOf(s), true) : d.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
   return txt + (String(s).length > 10 ? " " + fmtTime(String(s).slice(11, 16)) : "");
 }
 function rowMeta(t, o = {}) {
@@ -305,7 +305,7 @@ function routeMeta(route) {
     inbox: { kind: "inbox", title: L("route.inbox.title"), sub: L("route.inbox.sub"), defaults: { status: "inbox" }, get placeholder() { return LX("ix.ph.inbox", "Capture a thought, task or idea…"); }, get actions() { return inboxActions(); }, toolbar: "inbox" },
     focus: { kind: "focus", title: L("route.focus.title"), sub: L("route.focus.sub"), defaults: { status: "next" }, get placeholder() { return LX("ix.ph.focus", "Add a next action"); }, toolbar: "focus",
       get actions() { return typeof focusActions === "function" ? focusActions() : ""; }, get headKey() { return typeof focusHeadKey === "function" ? focusHeadKey() : ""; } },
-    myday: { kind: "myday", title: L("route.myday.title"), sub: parseYmd(T).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), defaults: { myDay: T, status: "next" }, get placeholder() { return LX("ix.ph.myday", "Add a task for today"); } },
+    myday: { kind: "myday", title: L("route.myday.title"), sub: calLong(T, { weekday: "long", month: "long", day: "numeric" }), defaults: { myDay: T, status: "next" }, get placeholder() { return LX("ix.ph.myday", "Add a task for today"); } },
     today: { kind: "today", title: L("route.today.title"), sub: L("route.today.sub"), get defaults() { return { due: today(), status: "next" }; }, get placeholder() { return LX("ix.ph.today", "Add a task due today"); } },
     upcoming: { kind: "upcoming", title: L("route.upcoming.title"), sub: L("route.upcoming.sub"), get defaults() { return { due: addDays(today(), 1), status: "next" }; }, get placeholder() { return LX("ix.ph.upcoming", "Add a task (defaults to tomorrow)"); } },
     important: { kind: "important", title: L("route.important.title"), sub: L("route.important.sub"), defaults: { starred: true, status: "next" }, get placeholder() { return LX("ix.ph.important", "Add an important task"); } },
@@ -456,7 +456,7 @@ BODY.today = () => {
   const plan = (typeof plannedTodayList === "function" ? plannedTodayList() : []).filter(t => notEve(t) && !pod.includes(t));
   const over = ts.filter(t => isOpen(t) && dateOf(t.due) < T && notEve(t)).concat(pod).sort(byDefault), tod = ts.filter(t => isOpen(t) && dateOf(t.due) === T && notEve(t)).sort((a, b) => (a.due || "").localeCompare(b.due || "") || byDefault(a, b));
   const done = all().filter(t => t.status === "done" && t.completedAt && ymd(new Date(t.completedAt)) === T && t.due && dateOf(t.due) <= T);
-  let h = groupHTML(esc(LX("ix.overdue", "Overdue")), over, { cls: "overdue" }) + groupHTML(`${esc(LX("ix.today", "Today"))} <span class="n">${parseYmd(T).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, tod);
+  let h = groupHTML(esc(LX("ix.overdue", "Overdue")), over, { cls: "overdue" }) + groupHTML(`${esc(LX("ix.today", "Today"))} <span class="n">${calLong(T, { weekday: "short", month: "short", day: "numeric" })}</span>`, tod);
   h += groupHTML(esc(LX("today.planned", "Planned for today")), plan, { key: "today-planned" });
   h += groupHTML(`${ic("moon")}${esc(LX("today.evening", "This Evening"))}`, eve, { key: "today-evening", cls: "evening" });
   if (!over.length && !tod.length && !plan.length && !eve.length) h += emptyHTML("today", I7("nothingToday", "Nothing due today"), I7("nothingTodaySub", "Enjoy the space, or pick something from Next Actions."));
@@ -471,7 +471,7 @@ BODY.upcoming = () => {
   let h = `<div class="filters"><span class="lbl">${esc(LX("ix.show", "Show"))}</span>${[7, 14, 30].map(d => `<button class="chip btnchip ${u.days === d ? "on" : ""}" data-act="up-days" data-v="${d}">${esc(LX("ix.nextDays", "Next {count} days", { count: d }))}</button>`).join("")}<label class="chip btnchip ${u.overdue ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="overdue" ${u.overdue ? "checked" : ""} hidden>${esc(LX("ix.overdue", "Overdue"))}</label><label class="chip btnchip ${u.undated ? "on" : ""}"><input type="checkbox" data-act="up-flag" data-v="undated" ${u.undated ? "checked" : ""} hidden>${esc(LX("ix.withoutDates", "Without dates"))}</label>${typeof upRangeHTML === "function" ? upRangeHTML() : ""}</div>`;
   if (u.overdue) h += groupHTML(esc(LX("ix.overdue", "Overdue")), ts.filter(t => (t.due && dateOf(t.due) < T) || (typeof isPlannedOverdue === "function" && isPlannedOverdue(t))).sort(byDefault), { cls: "overdue" });
   const reps = typeof upcomingRepeats === "function" ? upcomingRepeats(ts, rs.from, end, upDay) : {}; // future repeats (js/ui-plan.js)
-  for (let d = rs.from; d <= end; d = addDays(d, 1)) { const g = inRange.filter(t => upDay(t) === d).sort((a, b) => (a.due || "").localeCompare(b.due || "")); const ev = typeof calEventsDayHTML === "function" ? calEventsDayHTML(d) : ""; const rp = reps[d] || ""; let gh = groupHTML(`${fmtDate(d)} <span class="n">${parseYmd(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>`, g, ev || rp ? { always: true } : d < addDays(rs.from, 14) ? { always: true, emptyText: esc(LX("up.emptyDay", "Nothing planned. Drop a task here.")) } : {}); if (gh) gh = gh.replace('<div class="group">', `<div class="group up-day" data-tt-day="${d}">`); if (rp) gh = gh.replace(/<\/div>$/, rp + "</div>"); h += ev ? gh.replace("</div>", "</div>" + ev) : gh; } // ev: read-only calendar events (js/bench.js)
+  for (let d = rs.from; d <= end; d = addDays(d, 1)) { const g = inRange.filter(t => upDay(t) === d).sort((a, b) => (a.due || "").localeCompare(b.due || "")); const ev = typeof calEventsDayHTML === "function" ? calEventsDayHTML(d) : ""; const rp = reps[d] || ""; let gh = groupHTML(`${fmtDate(d)} <span class="n">${calLong(d, { weekday: "short", month: "short", day: "numeric" })}</span>`, g, ev || rp ? { always: true } : d < addDays(rs.from, 14) ? { always: true, emptyText: esc(LX("up.emptyDay", "Nothing planned. Drop a task here.")) } : {}); if (gh) gh = gh.replace('<div class="group">', `<div class="group up-day" data-tt-day="${d}">`); if (rp) gh = gh.replace(/<\/div>$/, rp + "</div>"); h += ev ? gh.replace("</div>", "</div>" + ev) : gh; } // ev: read-only calendar events (js/bench.js)
   if (u.undated) h += groupHTML(esc(LX("ix.withoutDue", "Without a due date")), ts.filter(t => !t.due && !t.planned).sort(byDefault), { key: "up-undated" });
   if (!inRange.length) h += `<p class="muted">${esc(I7("nothingNextDays", "Nothing due in the next {n} days.", { n: u.days }))}</p>`;
   return h + onboarding();
@@ -550,7 +550,7 @@ function groupBy(list, how) {
       if (!t.completedAt) { add("~", I7("notCompleted", "Not completed"), t); return; }
       const d = ymd(new Date(t.completedAt)); const ago = diffDays(d, T);
       if (ago <= 0) add("0", "Today", t); else if (ago === 1) add("1", I7("yesterday", "Yesterday"), t); else if (ago <= 7) add("2", I7("prev7", "Previous 7 days"), t);
-      else { const dt = parseYmd(d); add("3" + (9999 - dt.getFullYear()) + String(99 - dt.getMonth()).padStart(2, "0"), dt.toLocaleDateString(undefined, { month: "long", year: "numeric" }), t); }
+      else { const M = { month: "long", year: "numeric" }, c = fmtDateCal(d, M); let f = d; if (c) while (fmtDateCal(addDays(f, -1), M) === c) f = addDays(f, -1); const dt = parseYmd(f); add("3" + (9999 - dt.getFullYear()) + String(99 - dt.getMonth()).padStart(2, "0") + (c ? String(99 - dt.getDate()).padStart(2, "0") : ""), c || dt.toLocaleDateString(undefined, M), t); } // Calendar system: that calendar's months
     }
     else add("all", "", t);
   });

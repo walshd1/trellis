@@ -729,7 +729,7 @@
     const oldWaiting = ts.filter(t => t.status === "waiting" && (t.updatedAt || t.createdAt || 0) < nowMs() - 14 * 864e5).length;
     let h = "";
     if (done.length) {
-      h += `<h3 class="fl-h" style="margin-top:4px">${esc(I7("sinceDate", "Since {date}", { date: weekStartDate().toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }) }))}</h3><div class="fl-kpis">
+      h += `<h3 class="fl-h" style="margin-top:4px">${esc(I7("sinceDate", "Since {date}", { date: calLong(ymd(weekStartDate()), { weekday: "long", month: "short", day: "numeric" }) }))}</h3><div class="fl-kpis">
         <div class="fl-kpi"><b>${done.length}</b><span>${esc(I7("kpiActions", "{count, plural, one {action completed} other {actions completed}}", { count: done.length }))}</span></div>
         <div class="fl-kpi"><b>${moved.length}</b><span>${esc(I7("kpiProjects", "{count, plural, one {project moved forward} other {projects moved forward}}", { count: moved.length }))}</span></div>
         ${withEst.length ? `<div class="fl-kpi"><b>${esc(fmtEst(estSum) || "0m")}</b><span>${esc(I7("estAcross", "estimated across {tasks}", { tasks: plural(withEst.length, "task") }))}</span></div>` : ""}

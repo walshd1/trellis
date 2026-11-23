@@ -244,7 +244,7 @@ const W13CM = (() => {
   function dbxDrawer(t) {
     const fs = files(); const me = deviceId(); const list = ((t && t.attachments) || []).filter(a => a && a.dbx && a.local === "idb"); if (!list.length) return "";
     list.forEach(a => { if (dbxActive() && a.device !== me && fs && !fs.urls.get(a.id) && !D.busy[a.id] && !D.err[a.id]) { D.busy[a.id] = true; setTimeout(() => download(a), 0); } });
-    return `<div class="w13c-dbx">${list.map(a => { const here = a.device === me || (fs && fs.urls.get(a.id)); const txt = here ? OT("dbxHere", "{name} is synced through Dropbox.", { name: a.name }) : D.busy[a.id] ? OT("dbxGetting", "Downloading {name} from Dropbox…", { name: a.name }) : ""; return (txt ? `<p class="muted gx-note" data-w13c-dbx="${esc(a.id)}">${esc(txt)}</p>` : "") + (D.err[a.id] ? `<p class="px-msg err gx-note" role="status">${esc(D.err[a.id])}</p>` : ""); }).join("")}</div>`;
+    return `<div class="w13c-dbx">${list.map(a => { const here = a.device === me || (fs && fs.urls.get(a.id)); const txt = here ? OT("dbxHere", "{name} is synced through Dropbox.", { name: a.name }) : D.busy[a.id] ? OT("dbxGetting", "Downloading {name} from Dropbox…", { name: a.name }) : D.err[a.id] ? "" : OT("dbxAway", "{name} is in Dropbox; it downloads here when this device syncs with Dropbox.", { name: a.name }); return (txt ? `<p class="muted gx-note" data-w13c-dbx="${esc(a.id)}">${esc(txt)}</p>` : "") + (D.err[a.id] ? `<p class="px-msg err gx-note" role="status">${esc(D.err[a.id])}</p>` : ""); }).join("")}</div>`;
   }
   async function dbxTest() {
     const d = deps(); if (!d) return; const c = dbxCtx(d); D.test = { busy: true }; refresh();

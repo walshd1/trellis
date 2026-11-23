@@ -7918,6 +7918,7 @@
   "w13c.dbxMissing": "{name} aún no está en Dropbox. El dispositivo que lo añadió lo sube en su próxima sincronización.",
   "w13c.dbxHere": "{name} se sincroniza a través de Dropbox.",
   "w13c.dbxGetting": "Descargando {name} de Dropbox…",
+  "w13c.dbxAway": "{name} está en Dropbox; se descarga aquí cuando este dispositivo se sincroniza con Dropbox.",
   "w13c.dbxUnreach": "no se puede alcanzar desde esta página ({msg})",
   "w13c.works": "funciona",
   "w13c.dbxTest": "Probar la conexión",

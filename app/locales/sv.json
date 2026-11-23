@@ -7918,6 +7918,7 @@
   "w13c.dbxMissing": "{name} finns inte i Dropbox än. Enheten som lade till den laddar upp den vid nästa synkning.",
   "w13c.dbxHere": "{name} synkas via Dropbox.",
   "w13c.dbxGetting": "Hämtar {name} från Dropbox…",
+  "w13c.dbxAway": "{name} finns i Dropbox; den laddas ner hit när den här enheten synkroniserar med Dropbox.",
   "w13c.dbxUnreach": "kan inte nås från den här sidan ({msg})",
   "w13c.works": "fungerar",
   "w13c.dbxTest": "Testa anslutningen",

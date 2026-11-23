@@ -103,7 +103,7 @@ const Wave10Data = (() => {
   }
   W.server = server;
   const hasServerCfg = () => { try { const c = META().get("w5dServer", {}) || {}; if (c.url && c.token) return true; const p = (META().get("sync", {}) || {}).provider || ""; return /selfhosted/.test(p); } catch (e) { return false; } };
-  const blobHandles = a => isBig(a) && !!a.blob && !!srvCache;
+  const blobHandles = a => isBig(a) && !!a.blob && !a.dbx && !!srvCache; // dbx: in Dropbox (js/wave13-cal-more.js)
   W.blobHandles = blobHandles;
   const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
   async function sha256(blob) { const c = window.crypto && crypto.subtle; if (!c) throw new Error("no WebCrypto"); return hex(await c.digest("SHA-256", await blob.arrayBuffer())); }
@@ -215,7 +215,7 @@ const Wave10Data = (() => {
     if (!isBig(a) || !a.blob) return s0(a);
     if (!srvCache) kickServer();
     const files = F(); const u = files && files.urls.get(a.id); if (u) return u;
-    if (a.device !== deviceId() && srvCache) { download(a); return "data:text/plain;charset=utf-8," + encodeURIComponent(IT("blobLoading", "{name} is downloading from your sync server. Try again in a moment.", { name: a.name })); }
+    if (a.device !== deviceId() && srvCache && !a.dbx) { download(a); return "data:text/plain;charset=utf-8," + encodeURIComponent(IT("blobLoading", "{name} is downloading from your sync server. Try again in a moment.", { name: a.name })); }
     return s0(a);
   });
   /* new large files upload right away */

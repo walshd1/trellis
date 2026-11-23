@@ -7918,6 +7918,7 @@
   "w13c.dbxMissing": "{name} henüz Dropbox'ta değil. Onu ekleyen cihaz bir sonraki eşitlemede yükleyecek.",
   "w13c.dbxHere": "{name} Dropbox üzerinden eşitleniyor.",
   "w13c.dbxGetting": "{name} Dropbox'tan indiriliyor…",
+  "w13c.dbxAway": "{name} Dropbox'ta; bu cihaz Dropbox ile eşitlendiğinde buraya indirilir.",
   "w13c.dbxUnreach": "bu sayfadan erişilemiyor ({msg})",
   "w13c.works": "çalışıyor",
   "w13c.dbxTest": "Bağlantıyı sına",

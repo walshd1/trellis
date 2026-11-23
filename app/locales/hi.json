@@ -7918,6 +7918,7 @@
   "w13c.dbxMissing": "{name} अभी Dropbox में नहीं है। जिस डिवाइस ने इसे जोड़ा, वह अगले सिंक में इसे अपलोड करेगा।",
   "w13c.dbxHere": "{name} Dropbox के ज़रिए सिंक होता है।",
   "w13c.dbxGetting": "Dropbox से {name} डाउनलोड हो रहा है…",
+  "w13c.dbxAway": "{name} Dropbox में है; जब यह डिवाइस Dropbox के साथ सिंक करेगा, तब यह यहाँ डाउनलोड हो जाएगी।",
   "w13c.dbxUnreach": "इस पेज से उपलब्ध नहीं ({msg})",
   "w13c.works": "काम करता है",
   "w13c.dbxTest": "कनेक्शन जाँचें",

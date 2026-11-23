@@ -7918,6 +7918,7 @@
   "w13c.dbxMissing": "{name} 还不在 Dropbox 中。添加它的设备会在下次同步时上传。",
   "w13c.dbxHere": "{name} 通过 Dropbox 同步。",
   "w13c.dbxGetting": "正在从 Dropbox 下载 {name}…",
+  "w13c.dbxAway": "{name} 在 Dropbox 中；此设备与 Dropbox 同步时会下载到这里。",
   "w13c.dbxUnreach": "无法从此页面访问（{msg}）",
   "w13c.works": "正常",
   "w13c.dbxTest": "测试连接",

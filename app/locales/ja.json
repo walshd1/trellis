@@ -7918,6 +7918,7 @@
   "w13c.dbxMissing": "{name} はまだ Dropbox にありません。追加したデバイスが次回の同期でアップロードします。",
   "w13c.dbxHere": "{name} は Dropbox で同期されています。",
   "w13c.dbxGetting": "Dropbox から {name} をダウンロード中…",
+  "w13c.dbxAway": "{name} は Dropbox にあります。このデバイスが Dropbox と同期するとここにダウンロードされます。",
   "w13c.dbxUnreach": "このページから接続できません ({msg})",
   "w13c.works": "動作中",
   "w13c.dbxTest": "接続をテスト",

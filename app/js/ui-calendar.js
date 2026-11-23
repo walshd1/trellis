@@ -17,7 +17,6 @@ const calShort = m => calTime(m).replace(/\s?([AaPp])\.?\s?[Mm]\.?$/, (x, a) => 
 const calSnap = m => Math.round(m / CAL_SNAP) * CAL_SNAP;
 const calCeil = m => Math.ceil(m / CAL_SNAP) * CAL_SNAP;
 const calPrio = t => t.priority ? prioClass(t.priority) : "p0";
-const calLong = (d, o) => fmtDateCal(d, o) || parseYmd(d).toLocaleDateString(undefined, o); // Settings → Calendar system (core.js)
 function calDay() { if (!S.ui.calDay) S.ui.calDay = today(); return S.ui.calDay; }
 function calMode() { const m = S.ui.calMode; return CAL_MODES.some(x => x[0] === m) ? m : "month"; }
 function calWeekStart() { return S.settings.weekStart === 0 ? 0 : 1; }

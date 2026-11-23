@@ -43,6 +43,8 @@ function fmtDateCal(s, o) {
     return f === "dmy" ? `${p.day}/${p.month}/${Y}` : f === "mdy" ? `${p.month}/${p.day}/${Y}` : `${p.day} ${p.month} ${Y}`;
   } catch (e) { return null; }
 }
+/** A date with Intl options o on the Calendar system (else Gregorian): calendar headers, Upcoming / Forecast day subtitles. */
+const calLong = (d, o) => fmtDateCal(d, o) || parseYmd(d).toLocaleDateString(undefined, o);
 function fmtTime(t) { if (!t) return ""; const [h, m] = t.split(":").map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); }
 function fmtWhen(s) { if (!s) return ""; return fmtDate(s) + (hasTime(s) ? " " + fmtTime(s.slice(11, 16)) : ""); }
 function fmtEst(m) { if (!m) return ""; if (m > 240 && S.settings.estimateStyle !== "exact") return "4h+"; return m >= 60 ? (m % 60 ? `${Math.floor(m / 60)}h${m % 60}m` : `${m / 60}h`) : `${m}m`; }

@@ -405,7 +405,7 @@ trellis.command("snooze-week", "Snooze a week", async t => {
     return n;
   }
   W.loadUrls = loadUrls;
-  const awayNote = a => IT("attAway", "{name} is stored on {device} only (over 5 MB, files that size don't sync). Open it on that device.", { name: a.name, device: a.deviceName || IT("otherDevice", "another device") });
+  const awayNote = a => a.dbx ? LX("w13c.dbxAway", "{name} is in Dropbox; it downloads here when this device syncs with Dropbox.", { name: a.name }) : IT("attAway", "{name} is stored on {device} only (over 5 MB, files that size don't sync). Open it on that device.", { name: a.name, device: a.deviceName || IT("otherDevice", "another device") });
   if (typeof window.attSrc === "function") {
     const s0 = window.attSrc;
     window.attSrc = a => { if (!isBig(a)) return s0(a); const u = a.device === deviceId() && urls.get(a.id); if (u) return u; return "data:text/plain;charset=utf-8," + encodeURIComponent(a.device === deviceId() ? IT("attLoading", "{name} is still loading from this device's storage. Try again in a moment.", { name: a.name }) : awayNote(a)); };
@@ -432,7 +432,7 @@ trellis.command("snooze-week", "Snooze a week", async t => {
     };
   }
   DRAWER_SECTIONS.push(t => {
-    const big = ((t && t.attachments) || []).filter(a => isBig(a) && !(window.W10D && W10D.blobHandles && W10D.blobHandles(a))); if (!big.length) return ""; // files on the sync server: js/wave10-data.js §2
+    const big = ((t && t.attachments) || []).filter(a => isBig(a) && !a.dbx && !(window.W10D && W10D.blobHandles && W10D.blobHandles(a))); // Dropbox: js/wave13-cal-more.js dbxDrawer if (!big.length) return ""; // files on the sync server: js/wave10-data.js §2
     const me = deviceId();
     return `<div class="w7d-bigatt"><div class="section-t">${esc(IT("attSection", "Large files"))}</div>${big.map(a => `<p class="muted w7d-small" data-w7d-att="${esc(a.id)}">${esc(a.device === me ? IT("attHere", "{name} ({size}) is on this device only; it doesn't sync.", { name: a.name, size: fmtSize(a.size) }) : awayNote(a))}</p>`).join("")}</div>`;
   });

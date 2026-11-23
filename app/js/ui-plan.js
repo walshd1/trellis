@@ -353,7 +353,7 @@ BODY.forecast = () => {
   let h = `<div class="fc-strip-wrap"><div class="fc-strip" role="group" aria-label="${esc(PN("plan.forecastDays", "Days"))}">${strip}</div></div>`;
   if (sel === "past") return h + (F.past.length ? groupHTML(esc(PN("plan.pastDueH", "Past due")), F.past.sort(byDefault), { cls: "overdue" }) : emptyHTML("forecast", PN("plan.nothingPast", "Nothing past due"), PN("plan.nothingPastText", "Every deadline is still ahead.")));
   const x = F.day(sel);
-  h += `<h2 class="fc-h">${esc(sel === F.T ? PN("plan.today", "Today") : fmtDate(sel))} <span class="muted">${esc(parseYmd(sel).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}</span></h2>`;
+  h += `<h2 class="fc-h">${esc(sel === F.T ? PN("plan.today", "Today") : fmtDate(sel))} <span class="muted">${esc(calLong(sel, { weekday: "long", month: "long", day: "numeric" }))}</span></h2>`;
   if (sel === F.T && F.past.length) h += groupHTML(esc(PN("plan.pastDueH", "Past due")), F.past.sort(byDefault), { cls: "overdue", key: "fc-past", collapsed: true });
   if (x.events.length && typeof calEventRow === "function") h += `<div class="group"><div class="group-h">${ic("cal")}${esc(PN("plan.events", "Calendar"))}<span class="n">${x.events.length}</span></div><div class="list ev-list" role="list">${x.events.map(e => calEventRow(e, sel)).join("")}</div></div>`;
   h += groupHTML(esc(PN("plan.dueH", "Due")), x.due.sort(byDefault));

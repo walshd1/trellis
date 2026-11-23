@@ -7989,6 +7989,7 @@
   "w13c.dbxMissing": "{name} isn't in Dropbox yet. The device that added it uploads it at its next sync.",
   "w13c.dbxHere": "{name} is synced through Dropbox.",
   "w13c.dbxGetting": "Downloading {name} from Dropbox…",
+  "w13c.dbxAway": "{name} is in Dropbox; it downloads here when this device syncs with Dropbox.",
   "w13c.dbxUnreach": "can't be reached from this page ({msg})",
   "w13c.works": "works",
   "w13c.dbxTest": "Test connection",

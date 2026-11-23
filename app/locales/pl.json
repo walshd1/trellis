@@ -7918,6 +7918,7 @@
   "w13c.dbxMissing": "{name} nie ma jeszcze w Dropbox. Urządzenie, które go dodało, wyśle go przy następnej synchronizacji.",
   "w13c.dbxHere": "{name} jest synchronizowany przez Dropbox.",
   "w13c.dbxGetting": "Pobieranie {name} z Dropbox…",
+  "w13c.dbxAway": "{name} jest w Dropbox; pobierze się tutaj, gdy to urządzenie zsynchronizuje się z Dropbox.",
   "w13c.dbxUnreach": "jest nieosiągalny z tej strony ({msg})",
   "w13c.works": "działa",
   "w13c.dbxTest": "Testuj połączenie",

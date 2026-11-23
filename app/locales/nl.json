@@ -7918,6 +7918,7 @@
   "w13c.dbxMissing": "{name} staat nog niet in Dropbox. Het apparaat dat het toevoegde, uploadt het bij de volgende synchronisatie.",
   "w13c.dbxHere": "{name} wordt via Dropbox gesynchroniseerd.",
   "w13c.dbxGetting": "{name} wordt uit Dropbox gedownload…",
+  "w13c.dbxAway": "{name} staat in Dropbox; het wordt hier gedownload wanneer dit apparaat met Dropbox synchroniseert.",
   "w13c.dbxUnreach": "is vanaf deze pagina niet bereikbaar ({msg})",
   "w13c.works": "werkt",
   "w13c.dbxTest": "Verbinding testen",
