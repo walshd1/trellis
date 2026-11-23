@@ -573,3 +573,17 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   Store seam and sanitising as any title edit); no quick-add parsing, no HTML.
 - **Copy notes / Copy details**: clipboard writes only, on a menu click; nothing is read from the clipboard.
 - **Undo notices off** never removes an undo: every action still registers with the undo journal and `S.lastUndo`.
+
+### Round 10 clean-room wave E: Dropbox revoke on sign-out, sync-move file check, safe links
+
+- **Dropbox sign-out (E3).** Signing out clears this device's Dropbox tokens first, then asks Dropbox to revoke them (one
+  `POST /2/auth/token/revoke` on the API host, refreshing an expired or refused access token once with the refresh token; the
+  refreshed token is never stored). Offline or on any error the local tokens are still gone and a notice tells the user to
+  revoke Trellis in the Dropbox account settings, so a leaked copy of an old token can stay valid at Dropbox until then. Nothing
+  else is sent and no Dropbox file is deleted.
+- **Sync moves (E4).** Changing the sync destination lists attachments whose files are neither on this device nor at the new
+  destination and only goes ahead on "Continue"; those records are kept and marked `missing`. Nothing is deleted locally or
+  remotely, and no request is made by the check (it reads this device's IndexedDB and the records).
+- **Links (E5).** People links, Plane module links and the drawer links render an `href` only when `W13D.safeHref` accepts it
+  (`javascript:`, `vbscript:`, `file:`, `data:` refused). The Files page Download never puts a `data:` URL in the page: it
+  downloads a revoked-after-60-s `blob:` copy under the file's name.

@@ -3043,3 +3043,47 @@ loaded on first use). Tests: test/w13-tasks.smoke.js (W13A-xx), test/w13-dates.t
   quoted-printable first. `decodeWords(header)` decodes RFC 2047 words by charset, joins adjacent words (whitespace between them
   dropped, also across folds; same-charset words decoded together) and reads the bytes between them like an unknown charset.
 - Tests: `app/test/w13-hooks.smoke.js` (W13H-01…05), `server/test/w13-mail-charset.test.js` (W13G-00…06). Strings: `w13c.dbxAway`.
+
+## Wave 13 E: calendar Starts toggle, review contexts, Dropbox revoke, sync-move check, safe links (js/wave13-e.js W13E; prefix w13e, strings w13e.*)
+Clean-room build from the behaviour spec (no Mindwtr code read). js/wave13-e.js loads on first use: js/ui-base.js keeps `W13E`
+(null until loaded), `lzJS(name)` (the loader W13B now shares), `w13e(fn, …)` (→ Promise of `W13E[fn](…)`) and `w13eh(fn, …)`
+(its HTML, or "" and one redraw when it arrives). API: `W13E = {ctxStep(), ctxGroups(), moveGuard(to), missingFor(to), W}`.
+- **Calendar "Starts" (E1, G2).** A chip beside "Completed" (`data-act="tc-starts"`, `aria-pressed`). Per device:
+  `lpGet("calStarts") === false` is off (unset is on; never synced). Off: `calItems` pushes no date-only `start` items (also not
+  for future repeats), so month, week, day, agenda (schedule) and the year view show due dates, planned days, timed blocks (a
+  timed start stays a block) and calendar feeds only; a task whose start and due share a day shows once, for its due.
+- **Contexts step (E2, G3).** `S.settings.reviewContexts` (bool, unset = off), synced: lib/sync-merge.js SYNC_KEYS and the
+  optional **gtd** group (so it travels only between devices with that group on; older clients ignore it). Switch: Settings →
+  Focus (beside "Include the Focus step in Daily Review") and the review overview (`review-home`). On: `STEPS.weekly` (ui-flows.js)
+  inserts step id `contexts` after `waiting` and before `projects` (texts `i7.rv.weekly.contexts.*`; skipped, like other empty
+  steps, when no open next action has a context). Off: the step list is the old array itself. Body `W13E.ctxStep()`: contexts in
+  the Contexts page order (`allContexts()`), each with its open next actions (`status: "next"`, exact context); a context with
+  none is listed (collapsed, 0) only when it is in `S.settings.contexts` and not one of core.js's six seeded defaults. Rows are
+  `rowHTML` (complete, open, ⋯ menu) plus Move to… (`c:<context>` replaces the task's contexts, `p:<project id>` files it into
+  an active project), Someday and Trash (`ACT.w13e`, `data-op`). "Looks good" collapses a context until the review restarts
+  (memory only, keyed by `reviewState.weekly.started`).
+- **Dropbox sign-out revokes (E3, G5).** `ACT["gx-signout"]` (js/integrations-extra.js) clears the device's tokens first (as
+  before), then for `gxDropbox` calls `W13C.call("dbxRevoke", oldAccount, fetch)` (js/wave13-cal-more.js): `POST
+  <apiBase>/2/auth/token/revoke` with `Authorization: Bearer <access token>` and no body. An access token that is missing or
+  expires within 60 s, or a 401 answer, is refreshed once with the refresh token (`GX.refreshToken`; the new token is not
+  stored) and the revoke repeated. Any failure (offline, error, refused refresh) shows a notice ("Signed out here. Dropbox could
+  not be reached to revoke access; …"). Files in Dropbox are never touched.
+- **Files that can't follow a sync move (E4, G6).** `syncMove(to, go, no)` (js/ui-base.js) wraps every destination change:
+  Settings → Sync "Sync with" (`px-sync-provider`, `to = {provider}`), the sync server address (`w5d-srv` url, `to = {server}`,
+  only when an address was set and it changes) and the apps' provider picker and folder picker (js/platform.js `pf-provider`,
+  `folder-pick` with `to = {provider: "folder:<old path>"}`). Without any `local: "idb"` attachment it runs `go()` at once; otherwise
+  `W13E.moveGuard(to)` lists the task / project attachments with `local: "idb"`, not yet `missing`, whose bytes are not in this
+  device's IndexedDB (`W7D.files`) and that the new destination does not hold (Dropbox holds `dbx` files; a server provider holds
+  `blob` files that are not `dbx`; a new server address, a folder, WebDAV, OneDrive and Drive hold none). None → `go()` with no
+  dialog. Else a dialog (task or project name · file name) with Cancel and "Continue without these files": Continue writes
+  `missing: "sync-move", missingAt: <ms>` on those attachment records (kept otherwise as they were) and runs `go()`; Cancel
+  (or Esc / closing the dialog) runs `no()` and leaves the old destination. Nothing is deleted, here or anywhere. The drawer
+  (`DRAWER_SECTIONS`, ui-base.js) shows "<name>: File missing — it was not available when sync moved" for each such record.
+  Older clients keep and sync the two fields and ignore them. Page attachments are not checked.
+- **Safe links (E5, N8 follow-up).** `linkHref(u)` (ui-base.js) = scheme-less text gets `https://`, then `W13D.safeHref`; used
+  by the drawer links (ui-detail.js), people links (ui-flows.js `p.link`) and Plane module links (ui-plane.js): a refused link
+  renders without `href`. The Files page Download (js/files.js) is a button (`fo-dl`): a `data:` source becomes a `blob:` copy
+  (revoked after 60 s) downloaded under the file's name; no `data:` href is put in the page.
+- Start-up weight: the module, the dialog and the step body load on first use; the start-up stubs and 12 strings are paid back
+  by moving js/store.js's header comment to "Module notes kept out of start-up files" below.
+Tests: test/w13-wave-e.smoke.js (W13E-00…06; the Dropbox fake answers `/2/auth/token/revoke`, like test/w13-cal.smoke.js now).
