@@ -36,7 +36,7 @@ describe("local MCP helper (stdio)", () => {
     const by = Object.fromEntries(r.replies.map(x => [x.id, x]));
     assert.equal(by[0].result.serverInfo.name, "trellis-local");
     assert.match(by[0].result.instructions, /Read-only/);
-    assert.deepEqual(by[1].result.tools.map(t => t.name).sort(), ["trellis_get_task", "trellis_list_projects", "trellis_list_tasks", "trellis_search"]);
+    assert.deepEqual(by[1].result.tools.map(t => t.name).sort(), ["trellis_get_task", "trellis_list_people", "trellis_list_projects", "trellis_list_tasks", "trellis_search"]);
     const list = by[2].result.structuredContent;
     assert.deepEqual(list.tasks.map(t => t.title).sort(), ["Buy stamps", "Write report"], "newest edit wins across device files; done hidden");
     assert.equal(by[3].result.structuredContent.tasks[0].id, "b");

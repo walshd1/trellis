@@ -5,6 +5,7 @@
  * Methods: initialize, notifications/*, ping, tools/list, tools/call.
  */
 const crypto = require("node:crypto");
+const T = require("./trellis");
 const { safeJsonParse, stripProtoKeys } = require("./security"); // wave 11: prototype-safe input
 /* Input caps (wave 11): JSON-RPC batch size and capture text length. */
 const MAX_BATCH = 50, MAX_TEXT = 20000;
@@ -77,6 +78,12 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
+  // round 10 (N7): task lifecycle with optional version checks, the same rules as POST /v1/tasks/:id/complete|archive|reopen|restore
+  { name: "trellis_complete_task", title: "Complete a Trellis task", description: "Complete a task the Trellis way (a repeating task gets its next occurrence). Pass expectedVersion (the task's ETag / versions[id] from GET /v1/tasks) to refuse the change if the task changed since.", inputSchema: { type: "object", properties: { id: { type: "string" }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
+  { name: "trellis_archive_task", title: "Archive a Trellis task", description: "Archive a task. Optional expectedVersion as for trellis_complete_task.", inputSchema: { type: "object", properties: { id: { type: "string" }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
+  { name: "trellis_reopen_task", title: "Reopen a Trellis task", description: "Turn a done, archived or cancelled task back into an open one with the same id (status next by default, or inbox, waiting, someday). Refuses tasks in Trash and the finished instance of a repeating task that already has its next one.", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["next", "inbox", "waiting", "someday"] }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+  { name: "trellis_restore_task", title: "Restore a Trellis task from Trash", description: "Bring a task back from Trash.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+  { name: "trellis_list_people", title: "List people", description: "The people in Trellis (Settings → People), read-only.", inputSchema: { type: "object", properties: { deleted: { type: "boolean" } }, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
 ];
 
 const rpcError = (id, code, message, data) => ({ jsonrpc: "2.0", id: id ?? null, error: Object.assign({ code, message }, data ? { data } : {}) });
@@ -125,6 +132,25 @@ function createMcpHandler(service, { integrations = null } = {}) {
           } catch (e) { if (e.status) return toolResult({ error: e.message, status: e.status }, true); throw e; } // 501: no SMTP on this server
           const v = integrations.view(await integrations.load(ns));
           return toolResult(Object.assign({ ok: true, smtpConfigured: v.smtpConfigured, email: v.email }, out));
+        }
+        case "trellis_complete_task": case "trellis_archive_task": case "trellis_reopen_task": case "trellis_restore_task": {
+          const id = typeof args.id === "string" ? args.id : "";
+          if (!id) return toolResult({ error: "send `id`", status: 400 }, true);
+          const ver = typeof args.expectedVersion === "string" ? args.expectedVersion : null;
+          const r = await service.mutate(ns, (s, n) => {
+            const cur = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null;
+            if (!cur) throw new T.HttpError(404, "task not found");
+            if (name !== "trellis_restore_task") T.checkVersion(cur, ver);
+            if (name === "trellis_complete_task") return T.completeTask(s, id, n);
+            if (name === "trellis_archive_task") return { task: T.archiveTask(s, id, n) };
+            const out = name === "trellis_reopen_task" ? T.reopenTask(s, id, args.status, n) : T.restoreTask(s, id, n);
+            return out.already ? { __noWrite: true, value: out } : out;
+          });
+          return toolResult(Object.assign({ ok: true, version: T.taskVersion(r.task) }, r));
+        }
+        case "trellis_list_people": {
+          const { snapshot } = await service.getPlain(ns);
+          return toolResult({ people: T.listPeople(snapshot, { deleted: args.deleted === true }) });
         }
         default:
           return null;

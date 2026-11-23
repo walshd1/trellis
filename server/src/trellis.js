@@ -198,6 +198,53 @@ function patchTask(s, id, patch, now) {
   return { task: t, next: null };
 }
 
+/* ---------- task versions and lifecycle (round 10, N7) ---------- */
+/** A task's version token: the same strong ETag GET /v1/tasks/:id sends (sha256 of the stored record, as store.etagOf). */
+const taskVersion = t => `"${crypto.createHash("sha256").update(JSON.stringify(t)).digest("hex").slice(0, 32)}"`;
+/** If-Match / expectedVersion check: absent or "*" passes; otherwise one of the listed tags (weak or strong) must match. */
+function checkVersion(t, ifMatch) {
+  if (ifMatch == null || ifMatch === "" || String(ifMatch).trim() === "*") return;
+  const want = taskVersion(t);
+  const tags = String(ifMatch).split(",").map(x => x.trim().replace(/^W\//, "")).filter(Boolean).map(x => (x.startsWith('"') ? x : `"${x}"`));
+  if (!tags.includes(want)) throw new HttpError(412, "task_version_conflict", { message: "the task changed since it was read (If-Match mismatch)", version: want });
+}
+const REOPEN_STATUSES = ["next", "inbox", "waiting", "someday"];
+/** The finished instance of a repeating series whose next occurrence exists (a live task copied from it). */
+function hasLiveSuccessor(s, t) {
+  return (t.relations || []).some(r => r && r.kind === "copiedto" && s.tasks && Object.hasOwn(s.tasks, r.taskId) && !s.tasks[r.taskId].deletedAt);
+}
+/** Done, archived or cancelled → open again with the same id. Refuses Trash (409) and a repeating series' finished instance. */
+function reopenTask(s, id, status, now) {
+  const st = status == null || status === "" ? "next" : status;
+  if (!REOPEN_STATUSES.includes(st)) throw new HttpError(400, `status must be one of ${REOPEN_STATUSES.join(", ")}`);
+  const t = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null;
+  if (!t) throw new HttpError(404, "task not found");
+  if (t.deletedAt) throw new HttpError(409, "task_in_trash", { message: "the task is in Trash: restore it first" });
+  if (!isDone(t) && !t.cancelled) return { task: t, already: true };
+  if (t.recurrence && hasLiveSuccessor(s, t)) throw new HttpError(409, "recurring_terminal", { message: "this occurrence of a repeating task already has its next one; reopen that instead" });
+  const prev = JSON.parse(JSON.stringify(t));
+  Object.assign(t, { status: st, cancelled: false, completedAt: null, archivedAt: null });
+  Engine.applyEditRules(prev, t, true);
+  if (t.pos && t.pos.board != null) { t.pos = Object.assign({}, t.pos); delete t.pos.board; } // a new status column: board order resets (app core.js clearBoardPos)
+  t.completedAt = null; t.archivedAt = null; t.updatedAt = now.getTime();
+  t.activity = (t.activity || []).concat([{ at: now.getTime(), field: "status", from: prev.status, to: st, by: "api" }]).slice(-200);
+  return { task: t, already: false };
+}
+/** Bring a task back from Trash (a live task is returned unchanged). */
+function restoreTask(s, id, now) {
+  const t = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null;
+  if (!t) throw new HttpError(404, "task not found");
+  if (!t.deletedAt) return { task: t, already: true };
+  t.deletedAt = null; t.updatedAt = now.getTime();
+  t.activity = (t.activity || []).concat([{ at: now.getTime(), field: "restored", from: null, to: null, by: "api" }]).slice(-200);
+  return { task: t, already: false };
+}
+/** settings.people (read-only), deleted entries only on request. */
+function listPeople(s, { deleted = false } = {}) {
+  const list = (s.settings && Array.isArray(s.settings.people) ? s.settings.people : []).filter(p => p && typeof p === "object");
+  return list.filter(p => deleted || !p.deletedAt);
+}
+
 function archiveTask(s, id, now) {
   const t = getTask(s, id);
   Object.assign(t, { status: "archived", archivedAt: now.getTime(), focused: false, updatedAt: now.getTime() });
@@ -260,4 +307,5 @@ module.exports = {
   Engine, Recur, QuickAdd, STATUSES, HttpError, newId, blankTask, isDone, liveTasks,
   cleanTaskFields, listTasks, listProjects, textMatch, getTask, getProject, fieldsFromQuickAdd, captureFields, quickAddOptions, createTask,
   completeTask, patchTask, archiveTask, deleteTask, createProject, patchProject, deleteProject,
+  taskVersion, checkVersion, reopenTask, restoreTask, listPeople, hasLiveSuccessor, REOPEN_STATUSES,
 };

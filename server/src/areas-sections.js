@@ -52,7 +52,19 @@ async function handleAreasSections({ M, seg, q, ns, req, res, service, readJson,
       const out = await service.mutate(ns, (s, now) => {
         const t = now.getTime(); s.settings = s.settings || {}; const areas = s.settings.areas = Array.isArray(s.settings.areas) ? s.settings.areas : [];
         s.settingsMeta = Object.assign({}, s.settingsMeta, { areas: t });
-        if (M === "POST") { const a = Object.assign({ id: newId(), color: null }, areaFields(body, false), { updatedAt: t }); areas.push(a); return { status: 201, value: a }; }
+        if (M === "POST") {
+          const f = areaFields(body, false), key = f.name.toLowerCase();
+          // find-or-create (round 10, N7): a live area of that name (any case) is returned unchanged; a deleted one comes back
+          const live = areas.find(x => x && !x.deletedAt && String(x.name || "").trim().toLowerCase() === key);
+          if (live) return { __noWrite: true, value: { status: 200, value: Object.assign({}, live, { existing: true }) } };
+          const gone = areas.find(x => x && x.deletedAt && String(x.name || "").trim().toLowerCase() === key);
+          if (gone) {
+            delete gone.deletedAt; Object.assign(gone, f, { updatedAt: t });
+            if (s.settingsTombstones && s.settingsTombstones.areas && Object.hasOwn(s.settingsTombstones.areas, gone.id)) { s.settingsTombstones = Object.assign({}, s.settingsTombstones); s.settingsTombstones.areas = Object.assign({}, s.settingsTombstones.areas); delete s.settingsTombstones.areas[gone.id]; }
+            return { status: 200, value: Object.assign({}, gone, { existing: true, restored: true }) };
+          }
+          const a = Object.assign({ id: newId(), color: null }, f, { updatedAt: t }); areas.push(a); return { status: 201, value: a };
+        }
         const i = areas.findIndex(x => x && x.id === id); if (i < 0) throw new HttpError(404, "area not found");
         if (M === "PATCH") { Object.assign(areas[i], areaFields(body, true), { updatedAt: t }); return { status: 200, value: areas[i] }; }
         areas.splice(i, 1);
@@ -75,9 +87,23 @@ async function handleAreasSections({ M, seg, q, ns, req, res, service, readJson,
   if ((!id && M === "POST") || (id && (M === "PATCH" || M === "DELETE"))) {
     const out = await service.mutate(ns, (s, now) => {
       const t = now.getTime();
-      if (M === "POST") { if (!body.projectId) throw new HttpError(400, "projectId is required"); const p = liveProject(s, String(body.projectId)); const sec = Object.assign({ id: newId() }, sectionFields(body, false), { updatedAt: t }); p.sections = (p.sections || []).concat([sec]); p.updatedAt = t; return { status: 201, value: secOut(p, sec) }; }
+      const named = (p, title, except) => (p.sections || []).filter(x => x && x !== except && String(x.title || x.name || "").trim().toLowerCase() === String(title).trim().toLowerCase());
+      if (M === "POST") {
+        if (!body.projectId) throw new HttpError(400, "projectId is required");
+        const p = liveProject(s, String(body.projectId)); const f = sectionFields(body, false);
+        // idempotent by title within the project (round 10, N7): a live section of that title is returned; a deleted one comes back
+        const live = named(p, f.title).find(x => !x.deletedAt);
+        if (live) return { __noWrite: true, value: { status: 200, value: Object.assign(secOut(p, live), { existing: true }) } };
+        const gone = named(p, f.title).find(x => x.deletedAt);
+        if (gone) { delete gone.deletedAt; Object.assign(gone, f, { updatedAt: t }); p.updatedAt = t; return { status: 200, value: Object.assign(secOut(p, gone), { existing: true, restored: true }) }; }
+        const sec = Object.assign({ id: newId() }, f, { updatedAt: t }); p.sections = (p.sections || []).concat([sec]); p.updatedAt = t; return { status: 201, value: secOut(p, sec) };
+      }
       const { p, sec } = findSection(s, id);
-      if (M === "PATCH") { Object.assign(sec, sectionFields(body, true), { updatedAt: t }); p.updatedAt = t; return { status: 200, value: secOut(p, sec) }; }
+      if (M === "PATCH") {
+        const f = sectionFields(body, true);
+        if (f.title !== undefined && named(p, f.title, sec).some(x => !x.deletedAt)) throw new HttpError(409, "section_name_conflict", { message: "another section of this project already has that name" });
+        Object.assign(sec, f, { updatedAt: t }); p.updatedAt = t; return { status: 200, value: secOut(p, sec) };
+      }
       p.sections = (p.sections || []).filter(x => x !== sec); p.updatedAt = t;
       Object.values(s.tasks || {}).forEach(x => { if (x && x.sectionId === id) { x.sectionId = null; x.updatedAt = t; } }); // repair: tasks move to No section
       return { status: 200, value: { deleted: true, id } };

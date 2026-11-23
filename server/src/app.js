@@ -52,6 +52,17 @@ const CLAUDE_ORIGINS = [/^https:\/\/claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*cla
 /** Routes the per-IP API limit applies to; everything else is the web app's static files (exempt: several devices installing
     the PWA behind one NAT must not hit 429), counted only when no file answered. */
 const API_PATH = /^\/(v1|dav|mcp|broker|calendar|push|hooks|\.well-known)(\/|$)/;
+/** If-None-Match (round 10, N7): null when absent, ["*"], or the listed tags without W/; a malformed header is a 400. */
+function parseIfNoneMatch(h) {
+  if (h === undefined || h === null || h === "") return null;
+  const v = String(h).trim();
+  if (v === "*") return ["*"];
+  const parts = v.split(",").map(x => x.trim());
+  if (!parts.length || parts.some(x => !/^(?:W\/)?"[\x21\x23-\x7e]*"$/.test(x))) throw new HttpError(400, "malformed If-None-Match header");
+  return parts.map(x => x.replace(/^W\//, ""));
+}
+/** Capability flags GET /v1/health lists for an authenticated caller (round 10, N7). */
+const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true };
 
 function createApp(config, opts = {}) {
   const { logger = createLogger(config.logLevel), clock = () => new Date() } = opts;
@@ -160,7 +171,7 @@ function createApp(config, opts = {}) {
     if (top === "capture" && M === "POST" && seg.length === 1) { if (!has("capture") && !has("write")) deny("this API token has no capture permission"); return; }
     // delta sync (POST /v1/delta) needs read like the snapshot; pushing entries needs write too (checked by the route)
     if (top === "delta") { if (!has("read")) deny("syncing the library needs the read permission"); return; }
-    const readish = ["tasks", "projects", "areas", "sections", "search", "pages", "attachments", "data", "link-preview", "unsplash", "convert", "publish"]; // publish: listing needs read; publishing, updating, unpublishing need write
+    const readish = ["tasks", "projects", "areas", "sections", "people", "search", "pages", "attachments", "data", "link-preview", "unsplash", "convert", "publish"]; // publish: listing needs read; publishing, updating, unpublishing need write
     if (!readish.includes(top)) deny("API tokens can't manage tokens, secret addresses or integrations; use the server's own token");
     const write = !(M === "GET" || M === "HEAD") && !(top === "unsplash" && seg[1] === "download") && top !== "convert"; // converting stores nothing: read is enough
     if (!has("read") && (!write || top === "data")) deny("this API token has no read permission");
@@ -237,7 +248,15 @@ function createApp(config, opts = {}) {
         const { snapshot } = await service.getPlain(ns);
         let list = T.listTasks(snapshot, { query: q.query || "", status: q.status || null, all: truthy(q.all), deleted: truthy(q.deleted), projectId: q.projectId === undefined ? undefined : q.projectId || null, workspace: q.workspace });
         if (lim) list = list.filter(t => lim.has(t.projectId));
-        return send(res, 200, { tasks: list.slice(offset, offset + limit), total: list.length, limit, offset });
+        if (q.isFocusedToday !== undefined) list = list.filter(t => !!t.focused === truthy(q.isFocusedToday));
+        // round 10 (N7): per-task versions (the single read's ETag) and a strong ETag for this exact answer; If-None-Match → 304
+        const tasks = list.slice(offset, offset + limit);
+        const body = { tasks, total: list.length, limit, offset, versions: Object.fromEntries(tasks.map(t => [t.id, T.taskVersion(t)])) };
+        const tag = etagOf(url.search + "\n" + JSON.stringify(body)); // per query: a tag from one filter never validates another
+        const inm = parseIfNoneMatch(req.headers["if-none-match"]);
+        const cache = { ETag: tag, "Cache-Control": "private, no-cache" };
+        if (inm && (inm.includes("*") || inm.includes(tag))) return send(res, 304, null, cache);
+        return send(res, 200, body, cache);
       }
       if (seg.length === 1 && M === "POST") {
         const body = await readJson(req, config.maxJsonBody);
@@ -280,13 +299,31 @@ function createApp(config, opts = {}) {
         const t = await service.mutate(ns, (s, n) => { if (lim) limTask(T.getTask(s, id)); return T.deleteTask(s, id, n); });
         return send(res, 200, { ok: true, task: t });
       }
+      // complete / archive take If-Match (round 10, N7): a stale version is refused with 412 before anything changes
       if (seg.length === 3 && M === "POST" && seg[2] === "complete") {
-        const r = await service.mutate(ns, (s, n) => { if (lim) limTask(T.getTask(s, id)); return T.completeTask(s, id, n); });
-        return send(res, 200, r);
+        const ifMatch = req.headers["if-match"];
+        const r = await service.mutate(ns, (s, n) => { T.checkVersion(limTask(T.getTask(s, id)), ifMatch); return T.completeTask(s, id, n); });
+        return send(res, 200, r, { ETag: T.taskVersion(r.task) });
       }
       if (seg.length === 3 && M === "POST" && seg[2] === "archive") {
-        const t = await service.mutate(ns, (s, n) => { if (lim) limTask(T.getTask(s, id)); return T.archiveTask(s, id, n); });
-        return send(res, 200, t);
+        const ifMatch = req.headers["if-match"];
+        const t = await service.mutate(ns, (s, n) => { T.checkVersion(limTask(T.getTask(s, id)), ifMatch); return T.archiveTask(s, id, n); });
+        return send(res, 200, t, { ETag: T.taskVersion(t) });
+      }
+      // reopen a done / archived / cancelled task, restore one from Trash (round 10, N7); project-limited tokens: own projects only
+      if (seg.length === 3 && M === "POST" && (seg[2] === "reopen" || seg[2] === "restore")) {
+        const body = seg[2] === "reopen" ? await readJson(req, config.maxJsonBody) : null; // empty body: {}
+        if (body !== null && (typeof body !== "object" || Array.isArray(body))) throw new HttpError(400, "send a JSON object");
+        const ifMatch = req.headers["if-match"];
+        const r = await service.mutate(ns, (s, n) => {
+          const cur = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null;
+          if (!cur) throw new HttpError(404, "task not found");
+          if (lim && !lim.has(cur.projectId)) throw new HttpError(403, "this API token can't change tasks outside its projects");
+          T.checkVersion(cur, ifMatch);
+          const out = seg[2] === "reopen" ? T.reopenTask(s, id, body && body.status, n) : T.restoreTask(s, id, n);
+          return out.already ? { __noWrite: true, value: out } : out;
+        });
+        return send(res, 200, r.task, Object.assign({ ETag: T.taskVersion(r.task) }, r.already ? { "X-Trellis-Unchanged": "1" } : {}));
       }
       throw new HttpError(404, "not found");
     }
@@ -329,6 +366,14 @@ function createApp(config, opts = {}) {
         return send(res, 200, { ok: true, project: pr });
       }
       throw new HttpError(404, "not found");
+    }
+
+    // ---- people (round 10, N7): settings.people, read-only; not open to project-limited tokens (LIMITED_OK) ----
+    if (seg[0] === "people" && seg.length === 1) {
+      if (M !== "GET" && M !== "HEAD") throw new HttpError(405, "people are read-only over REST");
+      const { snapshot } = await service.getPlain(ns);
+      const people = T.listPeople(snapshot, { deleted: truthy(q.deleted) });
+      return send(res, 200, { people, total: people.length });
     }
 
     if (seg[0] === "search" && seg.length === 1 && M === "GET") {
@@ -624,7 +669,12 @@ function createApp(config, opts = {}) {
 
     if (req.method === "OPTIONS" && (p === "/dav" || p.startsWith("/dav/"))) return send(res, 200, "", { DAV: "1, 2, 3, calendar-access, extended-mkcol", Allow: "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCALENDAR, MKCOL" });
     if (req.method === "OPTIONS") return send(res, 204, null);
-    if (p === "/health" || p === "/v1/health") return send(res, 200, { ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() });
+    if (p === "/health" || p === "/v1/health") {
+      const out = { ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() };
+      // an authenticated caller also learns what this server supports (round 10, N7); a bad token just gets the public answer
+      if (p === "/v1/health" && req.headers.authorization && !authFails.over(ip)) { const a = await authenticate(req).catch(() => null); if (a) out.capabilities = CAPABILITIES; }
+      return send(res, 200, out);
+    }
     // TRELLIS_SYNC_SIGNAL_ONLY: nothing but the signalling relay (and the web app's files, if any)
     if (config.signalOnly && p.replace(/\/+$/, "") !== "/v1/signal" && (api || p.startsWith("/p/"))) { if (requests.exceeded(ip)) return tooMany(res); throw new HttpError(404, "not found"); }
     // a shared-space member's live messages (POST /v1/live) have their own per-member rate (src/live.js), counted after the

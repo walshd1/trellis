@@ -41,10 +41,14 @@ const READ_TOOLS = [
   { name: "trellis_get_task", title: "Get a Trellis task", description: "One task by id, with notes, dates, checklist and links.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: true } },
   { name: "trellis_list_projects", title: "List Trellis projects", description: "Live projects with their status and open task counts.", inputSchema: { type: "object", properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
   { name: "trellis_search", title: "Search Trellis", description: "Search tasks and projects by text (title, notes, tags, contexts).", inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 200 } }, required: ["query"], additionalProperties: false }, annotations: { readOnlyHint: true } },
+  { name: "trellis_list_people", title: "List people", description: "The people in Trellis (Settings → People).", inputSchema: { type: "object", properties: { deleted: { type: "boolean" } }, additionalProperties: false }, annotations: { readOnlyHint: true } },
 ];
 const WRITE_TOOLS = [
   { name: "trellis_add_task", title: "Add a Trellis task", description: "Create a task. Send `input` to use quick-add syntax in the user's chosen style (Trellis Settings → Quick add; default Mindwtr: natural dates, @context, #tag, +Project, !priority) or `title` with optional fields.", inputSchema: { type: "object", properties: { input: { type: "string" }, title: { type: "string" }, notes: { type: "string" }, projectId: { type: "string" }, status: { type: "string" }, due: { type: "string" }, start: { type: "string" }, tags: { type: "array", items: { type: "string" } }, priority: { type: "integer", minimum: 0, maximum: 5 } }, additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false } },
-  { name: "trellis_complete_task", title: "Complete a Trellis task", description: "Complete a task the Trellis way (a repeating task gets its next occurrence).", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false } },
+  { name: "trellis_complete_task", title: "Complete a Trellis task", description: "Complete a task the Trellis way (a repeating task gets its next occurrence). Optional expectedVersion (the task's ETag): the change is refused if the task changed since.", inputSchema: { type: "object", properties: { id: { type: "string" }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false } },
+  { name: "trellis_archive_task", title: "Archive a Trellis task", description: "Archive a task. Optional expectedVersion as for trellis_complete_task.", inputSchema: { type: "object", properties: { id: { type: "string" }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false } },
+  { name: "trellis_reopen_task", title: "Reopen a Trellis task", description: "Turn a done, archived or cancelled task back into an open one (status next, inbox, waiting or someday).", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["next", "inbox", "waiting", "someday"] }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  { name: "trellis_restore_task", title: "Restore a Trellis task", description: "Bring a task back from Trash.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
   { name: "trellis_update_task", title: "Update a Trellis task", description: "Change task fields (title, notes, status, due, start, projectId, tags, contexts, priority …).", inputSchema: { type: "object", properties: { id: { type: "string" }, fields: { type: "object" } }, required: ["id", "fields"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false } },
   { name: "trellis_delete_task", title: "Delete a Trellis task", description: "Move a task to Trash (soft delete; restorable in Trellis).", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: true } },
 ];
@@ -91,15 +95,19 @@ function localBackend({ folder, file }) {
         return T.createTask(s, Object.assign(fields, extra), now, { explicitStatus: !!explicit || "status" in extra, by: "mcp" });
       });
     },
-    async completeTask(id) { return mutate((s, now) => T.completeTask(s, id, now)); },
+    async completeTask(id, ver) { return mutate((s, now) => { T.checkVersion(T.getTask(s, id), ver); return T.completeTask(s, id, now); }); },
+    async archiveTask(id, ver) { return mutate((s, now) => { T.checkVersion(T.getTask(s, id), ver); return T.archiveTask(s, id, now); }); },
+    async reopenTask(id, status, ver) { return mutate((s, now) => { const t = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null; if (t) T.checkVersion(t, ver); return T.reopenTask(s, id, status, now).task; }); },
+    async restoreTask(id) { return mutate((s, now) => T.restoreTask(s, id, now).task); },
+    async listPeople(deleted) { return T.listPeople(load(), { deleted }); },
     async updateTask(id, fields) { return mutate((s, now) => T.patchTask(s, id, fields, now).task); },
     async deleteTask(id) { return mutate((s, now) => T.deleteTask(s, id, now)); },
   };
 }
 function cloudBackend({ url, token, fetchImpl = fetch }) {
   const base = url.replace(/\/+$/, "");
-  async function api(method, p, body) {
-    const r = await fetchImpl(base + p, { method, headers: Object.assign({ Authorization: `Bearer ${token}` }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
+  async function api(method, p, body, extra) {
+    const r = await fetchImpl(base + p, { method, headers: Object.assign({ Authorization: `Bearer ${token}` }, body ? { "Content-Type": "application/json" } : {}, extra || {}), body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new T.HttpError(r.status, (j && j.error) || `HTTP ${r.status}`);
     return j;
@@ -112,7 +120,11 @@ function cloudBackend({ url, token, fetchImpl = fetch }) {
     async listProjects() { const [p, t] = await Promise.all([api("GET", "/v1/projects?limit=1000"), api("GET", "/v1/tasks?limit=1000")]); return p.projects.map(x => ({ id: x.id, name: x.name, status: x.status, openTasks: t.tasks.filter(y => y.projectId === x.id).length })); },
     async search(q, limit) { const r = await api("GET", `/v1/search?${qs({ query: q, limit })}`); return { tasks: r.tasks.map(brief), projects: r.projects.map(p => ({ id: p.id, name: p.name, status: p.status })) }; },
     async addTask(a) { const props = Object.fromEntries(Object.entries(a).filter(([k]) => !["input", "title"].includes(k))); return api("POST", "/v1/tasks", typeof a.input === "string" && a.input.trim() ? { input: a.input, props } : { title: a.title, props }); },
-    async completeTask(id) { return api("POST", `/v1/tasks/${encodeURIComponent(id)}/complete`); },
+    async completeTask(id, ver) { return api("POST", `/v1/tasks/${encodeURIComponent(id)}/complete`, null, ver ? { "If-Match": ver } : null); },
+    async archiveTask(id, ver) { return api("POST", `/v1/tasks/${encodeURIComponent(id)}/archive`, null, ver ? { "If-Match": ver } : null); },
+    async reopenTask(id, status, ver) { return api("POST", `/v1/tasks/${encodeURIComponent(id)}/reopen`, status ? { status } : {}, ver ? { "If-Match": ver } : null); },
+    async restoreTask(id) { return api("POST", `/v1/tasks/${encodeURIComponent(id)}/restore`); },
+    async listPeople(deleted) { return (await api("GET", `/v1/people${deleted ? "?deleted=1" : ""}`)).people; },
     async updateTask(id, fields) { return api("PATCH", `/v1/tasks/${encodeURIComponent(id)}`, fields); },
     async deleteTask(id) { return (await api("DELETE", `/v1/tasks/${encodeURIComponent(id)}`)).task; },
   };
@@ -133,7 +145,11 @@ function createServer(backend, { write = false } = {}) {
         case "trellis_list_projects": return ok({ projects: await backend.listProjects() });
         case "trellis_search": return ok(await backend.search(String(a.query || ""), Math.min(200, Math.max(1, a.limit || 50))));
         case "trellis_add_task": return ok({ task: brief(await backend.addTask(a)) });
-        case "trellis_complete_task": { const r = await backend.completeTask(String(a.id || "")); return ok({ task: brief(r.task), next: r.next ? brief(r.next) : null }); }
+        case "trellis_complete_task": { const r = await backend.completeTask(String(a.id || ""), typeof a.expectedVersion === "string" ? a.expectedVersion : null); return ok({ task: brief(r.task), next: r.next ? brief(r.next) : null }); }
+        case "trellis_archive_task": return ok({ task: brief(await backend.archiveTask(String(a.id || ""), typeof a.expectedVersion === "string" ? a.expectedVersion : null)) });
+        case "trellis_reopen_task": return ok({ task: brief(await backend.reopenTask(String(a.id || ""), typeof a.status === "string" ? a.status : null, typeof a.expectedVersion === "string" ? a.expectedVersion : null)) });
+        case "trellis_restore_task": return ok({ task: brief(await backend.restoreTask(String(a.id || ""))) });
+        case "trellis_list_people": return ok({ people: await backend.listPeople(a.deleted === true) });
         case "trellis_update_task": return ok({ task: brief(await backend.updateTask(String(a.id || ""), a.fields || {})) });
         case "trellis_delete_task": return ok({ task: brief(await backend.deleteTask(String(a.id || ""))) });
       }
