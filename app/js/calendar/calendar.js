@@ -335,7 +335,7 @@ function calScheduleHTML() {
   const flushGap = () => { if (!gap) return; h += `<div class="tc-gap">${esc(gap[0] === gap[1] ? fmtS(gap[0]) : `${fmtS(gap[0])} – ${fmtS(gap[1])}`)}: nothing scheduled</div>`; gap = null; };
   for (let d = start; d <= end; d = addDays(d, 1)) {
     const its = (by[d] || []).slice().sort(calSort);
-    const hol = !its.length && typeof window.calHolidayAt === "function" ? window.calHolidayAt(d) : ""; // a holiday shows even on an empty day (js/wave7-ui.js)
+    const hol = !its.length && typeof window.calHolidayAt === "function" ? window.calHolidayAt(d) : ""; // a holiday shows even on an empty day (js/calendar/week-numbers.js)
     if (!its.length && !hol) { gap = gap ? [gap[0], d] : [d, d]; continue; }
     flushGap();
     h += `<section class="tc-ag-day ${d === T ? "today" : ""} ${hol ? "tc-ag-holonly" : ""}" data-day="${d}"><h3>${esc(fmtDate(d))}<span class="muted"> ${esc(calLong(d, { weekday: "short", month: "short", day: "numeric" }))}</span></h3><div class="list">`;

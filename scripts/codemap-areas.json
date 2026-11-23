@@ -775,9 +775,40 @@
    "area": "calendar",
    "to": "js/calendar/lunar.js"
   },
-  "js/wave7-ui.js": {
+  "js/calendar/week-numbers.js": {
+   "area": "calendar",
+   "to": "js/calendar/week-numbers.js",
+   "note": "From js/wave7-ui.js (step 3). Creates window.W7U (the merged test hook). Stays at wave7-ui.js's slot (the plan's calendar/holidays.js loads at #58): its AFTER entries and the Week numbers Settings section keep their order."
+  },
+  "js/tasks/task-names-in-views.js": {
+   "area": "tasks",
+   "to": "js/tasks/task-names-in-views.js",
+   "note": "From js/wave7-ui.js (step 3). The plan's tasks/task-names.js also gets wave6-ui.js's part, which stays at #58."
+  },
+  "js/tasks/break-message.js": {
+   "area": "tasks",
+   "to": "js/tasks/break-message.js",
+   "note": "From js/wave7-ui.js (step 3). Stays at wave7-ui.js's slot (the plan's tasks/tracking-extras.js loads at #58): it wraps renderAlerts, spSettingsHTML and spBreakAlertFx after the #58 wrappers and writes W7U at load."
+  },
+  "js/tasks/template-gallery.js": {
+   "area": "tasks",
+   "to": "js/tasks/template-gallery.js",
+   "note": "From js/wave7-ui.js (step 3)."
+  },
+  "js/tasks/starred-top.js": {
+   "area": "tasks",
+   "to": "js/tasks/starred-top.js",
+   "note": "From js/wave7-ui.js (step 3). With the Starred tasks Settings section. Stays at wave7-ui.js's slot (the plan's tasks/row-order.js loads at #51): it wraps nestedRowsHTML."
+  },
+  "js/views/quick-open-recent.js": {
    "area": "views",
-   "split": true
+   "to": "js/views/quick-open-recent.js",
+   "note": "From js/wave7-ui.js (step 3). Quick Open itself (wave6-ui.js) stays at #58."
+  },
+  "js/projects/sidebar-nest-hover.js": {
+   "area": "projects",
+   "to": "js/projects/sidebar-nest-hover.js",
+   "note": "From js/wave7-ui.js (step 3). The sidebar drag itself (wave6-ui.js) stays at #58."
   },
   "js/wave9-ai.js": {
    "area": "ai",
@@ -834,12 +865,12 @@
   "js/tasks/checklist.js": {
    "area": "tasks",
    "to": "js/tasks/checklist.js",
-   "note": "From js/wave9-ui.js (step 3). The Alt+Enter cleanup, moved from #67 to wave7-ui.js's slot (#60): it wraps closeDrawer / openDrawer, which nothing between #60 and #67 wraps, and reads W7U.newSteps only when called. It creates window.W9U, the merged test hook (read from #72 on). wave6-ui.js's and wave7-ui.js's checklist sections join it before this part."
+   "note": "From js/wave9-ui.js (step 3). The Alt+Enter cleanup, moved from #67 to wave7-ui.js's slot (#60): it wraps closeDrawer / openDrawer, which nothing between #60 and #67 wraps, and reads W7U.newSteps only when called. It creates window.W9U, the merged test hook (read from #72 on). wave6-ui.js's and wave7-ui.js's checklist sections join it before this part. wave7-ui.js's checklist section comes first (step 3); it also creates the #w7uLive region the file's say() writes to (wave7-ui.js did at its end)."
   },
   "js/settings/quick-tour.js": {
    "area": "settings",
    "to": "js/settings/quick-tour.js",
-   "note": "From js/wave9-ui.js (step 3). The tour's extra steps, moved from #67 to wave7-ui.js's slot (#60): a window.tourExtraSteps function the tour calls when it starts. wave7-ui.js's tour joins it before this part."
+   "note": "From js/wave9-ui.js (step 3). The tour's extra steps, moved from #67 to wave7-ui.js's slot (#60): a window.tourExtraSteps function the tour calls when it starts. wave7-ui.js's tour joins it before this part. wave7-ui.js's tour comes first (step 3)."
   },
   "js/notes/zettel.js": {
    "area": "notes",
@@ -1181,53 +1212,6 @@
     }
    ],
    "note": "W6D (test hook)."
-  },
-  "js/wave7-ui.js": {
-   "default": "js/calendar/holidays.js",
-   "blocks": [
-    {
-     "match": "^1\\. WEEK NUMBERS",
-     "to": "js/calendar/holidays.js"
-    },
-    {
-     "match": "^2\\. MARKDOWN IN TASK NAMES",
-     "to": "js/tasks/task-names.js"
-    },
-    {
-     "match": "^3\\. BREAK MESSAGE",
-     "to": "js/tasks/tracking-extras.js"
-    },
-    {
-     "match": "^4\\. CHECKLIST ITEMS",
-     "to": "js/tasks/checklist.js"
-    },
-    {
-     "match": "^5\\. QUICK TOUR",
-     "to": "js/settings/quick-tour.js"
-    },
-    {
-     "match": "^6\\. TEMPLATE GALLERY",
-     "to": "js/tasks/template-gallery.js"
-    },
-    {
-     "match": "^7\\. MOVE STARRED",
-     "to": "js/tasks/row-order.js"
-    },
-    {
-     "match": "^8\\. QUICK OPEN",
-     "to": "js/views/quick-open.js"
-    },
-    {
-     "match": "^9\\. THINGS: NESTING",
-     "to": "js/projects/sidebar-drag.js"
-    },
-    {
-     "match": "^SETTINGS",
-     "to": "js/calendar/holidays.js",
-     "note": "each Settings section goes to its feature file"
-    }
-   ],
-   "note": "W7U (test hook)."
   },
   "js/wave7-data.js": {
    "default": "js/integrations/plugins-api.js",

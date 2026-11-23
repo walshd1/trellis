@@ -177,3 +177,25 @@ scripts/codemap-areas.json notes the source of each new file.
  *  12. Things keys: new heading = Alt+Shift+N everywhere and Ctrl/Cmd+Shift+N in the desktop app; Move = Alt+Shift+M
  *      (Ctrl/Cmd+Shift+M kept where the browser lets it through). Documented in Help and Settings → Keyboard. */
 ```
+
+## `app/js/wave7-ui.js`
+
+```text
+/* Trellis wave-7 UI fixes from the round-5 audits (docs/benchmarks/FULL-*.md). Clean-room: behaviour from the products'
+ * public docs and general knowledge (TickTick, Todoist, Microsoft To Do, Things 3, OmniFocus, Super Productivity, Mindwtr
+ * docs); no code copied from Mindwtr or Vikunja (AGPL). Test ids W7U-xx (test/wave7-ui.smoke.js).
+ *   1. Calendar (TickTick): week numbers in the month, week, day and schedule views (ISO 8601 by default, or by language
+ *      and region, or off: Settings → Calendar); holidays show in the schedule view on days with nothing planned.
+ *   2. Markdown in task names also renders in calendar chips and blocks, Gantt / Timeline bars and the Plan panel, and is
+ *      stripped cleanly in notifications, tooltips and the window title.
+ *   3. Break message (Super Productivity): ${duration} becomes the time worked since the last break.
+ *   4. Checklist items (Mindwtr A23): a menu with Move to top / Move to bottom / Add item below, and the keys
+ *      Alt+Shift+↑ / Alt+Shift+↓ / Alt+Enter in an item.
+ *   5. Quick tour (Super Productivity SP-X04): points at the real controls; first run, Help, the command palette.
+ *   6. Template gallery (Todoist #147): bundled project templates, created through the templates engine (js/tasks/templates.js).
+ *   7. Move starred (important) tasks to the top of lists (Microsoft To Do #77), a setting.
+ *   8. Quick Open (OmniFocus): exact > prefix > word > partial match whatever the type; recent places first when empty.
+ *   9. Things: sidebar nesting needs a short hover on a project's middle (or Alt); the Convert-to-project checklist default
+ *      is explained in the dialog, with a link to its setting.
+ *  10. 400 px fixes for the wave 5–7 pages (light, dark, RTL). */
+```

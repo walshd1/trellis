@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1683,
+    "typeofGuards": 1681,
     "windowAssign": 180
   },
   "files": {
@@ -62,12 +62,25 @@
     "wave6-data.js": {
       "overrides": 2
     },
-    "wave7-ui.js": {
-      "overrides": 7,
-      "wrapGlobal": 6
+    "tasks/task-names-in-views.js": {
+      "overrides": 1,
+      "wrapGlobal": 1
+    },
+    "tasks/break-message.js": {
+      "overrides": 3,
+      "wrapGlobal": 2
     },
     "tasks/checklist.js": {
-      "overrides": 2
+      "overrides": 3,
+      "wrapGlobal": 1
+    },
+    "settings/quick-tour.js": {
+      "overrides": 1,
+      "wrapGlobal": 1
+    },
+    "tasks/starred-top.js": {
+      "overrides": 1,
+      "wrapGlobal": 1
     },
     "wave7-data.js": {
       "overrides": 9

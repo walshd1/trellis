@@ -1,4 +1,4 @@
-/* Wave-7 UI fixes (js/wave7-ui.js plus small edits in ui-calendar, ui-plane, wave6-ui). Test ids W7U-xx are cited in
+/* Wave-7 UI fixes (js/calendar/week-numbers.js, js/tasks/task-names-in-views.js, js/tasks/break-message.js, js/tasks/checklist.js, js/settings/quick-tour.js, js/tasks/template-gallery.js, js/tasks/starred-top.js, js/views/quick-open-recent.js, js/projects/sidebar-nest-hover.js plus small edits in ui-calendar, ui-plane, wave6-ui). Test ids W7U-xx are cited in
    docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave7-ui.smoke.js [id-regex] */
 "use strict";
 const { chromium } = require("playwright");
