@@ -557,3 +557,16 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   (a `blob:` URL; CSP `worker-src 'self' blob:`), with the model handed over in memory, so transcribing makes no network
   request and the audio never leaves the device. The trust anchor is the model address the user sets (or their own sync
   server): whoever controls that address chooses the code that runs in the worker (it has no DOM or storage access of the page).
+
+### Round 10 clean-room wave A: installed fonts, rename in the row, copy actions
+- **Installed font list** (Settings → Appearance → "Installed font…", js/wave13-tasks.js): the list of installed font families
+  can fingerprint a device, so it is read only after the user picks that choice (the browser asks for its Local Font Access
+  permission), kept in memory on the page, and never stored, synced, logged or sent anywhere. Only the one chosen family name
+  is stored, on this device (`afaFontName`), and it never syncs. The name goes into a CSS string only after it is reduced to
+  letters, digits, space, `-` and `_` (≤ 100 characters) and quoted, both when it is saved and when the style is built, so a
+  name such as `x";}body{display:none` can't close the rule (W13A-03). A theme file's `font.name` passes the same filter and is
+  applied only when that font is installed (a local measurement, nothing leaves the page).
+- **Rename in the row**: the title goes into the field through its `value` property and back through `updateTask` (the same
+  Store seam and sanitising as any title edit); no quick-add parsing, no HTML.
+- **Copy notes / Copy details**: clipboard writes only, on a menu click; nothing is read from the clipboard.
+- **Undo notices off** never removes an undo: every action still registers with the undo journal and `S.lastUndo`.

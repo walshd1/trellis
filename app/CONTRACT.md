@@ -1796,10 +1796,12 @@ settings.sp.breakPics: [{id, name, data}]   // ≤ 4 own break pictures, JPEG da
 - Per device, never synced: localStorage `trellis-afa-ai-v1` {enabled, provider, baseUrl, model, images, imageModel, sttModel};
   `trellis-afa-ai-key-v1` {v, iv, data} = the API key AES-GCM-encrypted with a non-extractable key in IndexedDB `trellis-afa`
   (store `keys`, id `device`); `afa-lang` (last translate language). Layout prefs (lpGet): `afaChatSrc` (chat sources),
-  `afaTheme` {name, colors:{light, dark}} (imported theme colours, token names only, colour values only), `afaFont`, `afaScale`.
+  `afaTheme` {name, colors:{light, dark}} (imported theme colours, token names only, colour values only), `afaFont`, `afaScale`,
+  `afaFontName` (with `afaFont: "custom"`: an installed font's family name, round 10 wave A).
 - AI property types `aiSummary` / `aiTranslate` are registered into `PROP_TYPES` (AFDB.registerType); values are strings in
   `task.cf[fieldId]`; `prop.options.lang` picks the translation language.
-- Theme file: `{format: "trellis-theme", version: 1, name, mode, palette, accent, listTint, font: {family, scale}, colors: {light, dark}}`.
+- Theme file: `{format: "trellis-theme", version: 1, name, mode, palette, accent, listTint, font: {family, scale, name?}, colors: {light, dark}}`.
+  `font.name` only with `family: "custom"`; an import applies it only when that font is installed on the device.
 - `AFA.openWriter({text, sel: {start, end, text} | null, apply(newText), current(), title, taskId?})` opens the AI writer on any text.
 - Routes `ai-chat` (AI chat) and `mentions` (tasks whose notes or comments @mention a known person).
 
@@ -2863,3 +2865,31 @@ Start-up weight: wave C adds one script line and pays it back by loading the fee
   mic button (`#w13cMic`) and "Find tasks" uses the quick-add rules (`W13CM.splitSpoken`), unless the AI provider's base URL
   is on this computer (localhost / 127.x / [::1]). `AFA.transcribe` / `AFA.status().stt` / `AFA.askJSON` (Ramble's step)
   follow the setting (js/wave10-ai.js). Remove model empties the store.
+
+## Round 10 clean-room wave A (core.js fmtDateCal, js/ui-interact.js W13A, js/wave13-tasks.js W13AX; prefix w13a, strings w13a.*)
+- **Undo notices** (Settings → Keyboard → "Offer Undo after each change"): per device, `lpGet("undoToasts") === false` is off
+  (unset is on; never in `S.settings`). Off: `toast(msg, undo)` still runs `UNDO_WRAP` and sets `S.lastUndo`, so Ctrl/Cmd+Z, `z`
+  and the Undo history work as before, but draws nothing; `toast(msg, undo, true)` (keep) draws the text without the button.
+  Toasts without an undo are unchanged.
+- **Calendar system** (Settings → General, beside Date format): `S.settings.calendarSystem`, an Intl calendar id (`persian`,
+  `islamic-umalqura`, `islamic-civil`, `hebrew`, `buddhist`, `japanese`, `indian`, `chinese`; unset or `gregory` = Gregorian).
+  Synced, settings group **appearance** (lib/sync-merge.js SYNC_KEYS / SYNC_GROUPS); older clients ignore it. Only systems the
+  browser's `Intl.DateTimeFormat` accepts are offered. Display only: `fmtDateCal(ymd, intlOptions?)` (core.js) formats the
+  non-relative branch of `fmtDate` / `fmtWhen` and the calendar's headers (`calLong`, month title = the calendar's months the
+  Gregorian month spans); with Date format dmy / mdy / dmon the preset uses that calendar's day, month and year; `iso` stays
+  Gregorian. Today / Tomorrow / weekday names win as before. Stored dates, typed dates, pickers, CSV / JSON / iCalendar /
+  Markdown exports stay ISO Gregorian.
+- **Installed font** (Settings → Appearance → Font family → "Installed font…"): per device `afaFont: "custom"` +
+  `afaFontName` (letters, digits, space, `-`, `_`, ≤ 100 characters, quoted in CSS, the theme font behind it). With
+  `window.queryLocalFonts` (or a desktop `TrellisPlatform.fontsList`, when present) the family names are listed after the user
+  picks the choice; otherwise the Font name field alone. The list stays in memory on the page only.
+- **Rename in the row**: task menu "Rename" (one task) and, per device `lpGet("f2Mode")` = `"row"` (default in the Mindwtr look) or
+  `"ed"` (default otherwise: the editor's title, as before), the Rename key (F2). `input.w13a-rename` replaces `.row-title`;
+  Enter / blur save the trimmed title through `updateTask` (empty keeps the old one; no quick-add parsing), Esc cancels. Rows
+  without `.row-title` (board cards, table cells) open the editor's title instead.
+- **Shift+Enter** (every preset; Vim `e`, Emacs Ctrl+E): `openTaskEdit(id)` (ui-detail.js) opens the drawer with the notes as
+  an editor (whatever "Notes open in" says; Rich text stays Rich text) and the caret at the end of the title. The ? sheet lists it.
+- **Task menu** gains Copy notes (only when the notes are not blank; the notes exactly as stored) and Copy details
+  (`taskDetailsText`, the drawer's text).
+API: `W13A = {load(), f2Row(), rename(id), font()}` (startup stub); `W13AX = {rename, font, fill, families()}` (js/wave13-tasks.js,
+loaded on first use). Tests: test/w13-tasks.smoke.js (W13A-xx), test/w13-dates.test.js (W13D-xx).
