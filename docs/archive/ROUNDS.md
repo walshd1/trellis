@@ -284,3 +284,34 @@ scripts/codemap-areas.json notes the source of each new file.
  * CSL JSON import, [@key] clusters, author-date and APA styles, route w11s-bib). Works offline. Details: CONTRACT.md
  * "Wave 11 search and citations". Tests: test/wave11-search.smoke.js (W11S-xx). */
 ```
+
+## `app/js/wave12-notes.js`
+
+```text
+/* Trellis wave 12, builder B — notes / Zettelkasten (prefix w12n). Tests: test/wave12-notes.smoke.js (W12N-xx) and
+ * test/wave12-notes.test.js (W12N-Uxx, the pure CSL engine). Round-9 Zettelkasten audit gaps (docs/benchmarks/FULL-ZETTELKASTEN.md).
+ * Reference behaviour from The Archive, Zettlr and Obsidian (public documentation / product knowledge only, nothing copied).
+ *
+ * In js/notes/zettel.js (surgical edits, same prefix for new strings): Omnibar (Enter in the slip-box search opens the note titled
+ * with the query or creates it), list sort (modified / created / ID / title / links, reversible, kept in settings.zk.sort /
+ * sortRev), paging past 200 rows ("Show more", also on scroll), graph text filter / orphans toggle / display and force settings /
+ * draggable notes / local graph depth 1–5, outgoing links in the note panel, vault attachments over 2 MB into the large-file
+ * store (js/wave7-data.js) as attachment:<id>, and the plug-in points ZK.headExtra / panelTop / panelEnd used below.
+ * In js/wave11-notes.js: no trailing space after a picked [[link]], memoised folding. In js/notes/pages.js: a slip box with
+ * more than 150 notes stays folded in the sidebar page tree (a 5,000-row sidebar made every edit and the first [[ slow).
+ *
+ * This file:
+ *   1. W12Csl — a small CSL 1.0 processor (pure; Node-testable): parses a CSL style file (XML) and renders citations and
+ *      bibliography entries (text / names / date / number / label / group / choose / macros, sorting, numbering, et-al, initials,
+ *      text-case, quotes, affixes). Built-in IEEE and Harvard styles are our own compact CSL; APA and Chicago stay the built-in
+ *      formatters of js/wave11-search.js. Loaded styles live in settings.w12nCsl (this device).
+ *   2. Copy note ID / copy [[link]] buttons; Change note ID (every [[ID]] / [[ID Title]] / embed link and Folgezettel origin
+ *      follows, with Undo).
+ *   3. #tag autocompletion in notes.
+ *   4. Warm-up of the [[ picker and the note index in idle time after a note opens.
+ *   5. Outline and local graph in the right sidebar of the Obsidian- and Zettlr-style looks (js/settings/look-and-feel.js).
+ *   6. Export with citations as PDF (js/wave9-pages.js writer) and DOCX (lib/ooxml.js), besides Markdown.
+ *   7. Footnotes [^1] (rendered references, hover text, definitions styled), source mode (raw Markdown) toggle,
+ *      live ```query blocks, per-note word goal with progress (page.zk.goal). */
+"use strict";
+```

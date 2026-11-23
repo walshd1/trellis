@@ -722,9 +722,20 @@
    "area": "sync",
    "to": "js/sync/live-upload-switch.js"
   },
-  "js/wave12-notes.js": {
+  "js/notes/csl.js": {
    "area": "notes",
-   "split": true
+   "to": "js/notes/csl.js",
+   "note": "From js/wave12-notes.js (step 3), at its slot in section order. Pure W12Csl with module.exports for test/wave12-notes.test.js."
+  },
+  "js/notes/zettel-tools.js": {
+   "area": "notes",
+   "to": "js/notes/zettel-tools.js",
+   "note": "From js/wave12-notes.js (step 3), at its slot in section order. Creates W12N (null without the slip box). Sections 2 to 7: the footnotes / query section stays here (the plan's notes/footnotes-and-queries.js): its AFTER entry also mounts source mode, warms the index and draws the local graph."
+  },
+  "js/notes/citation-styles.js": {
+   "area": "notes",
+   "to": "js/notes/citation-styles.js",
+   "note": "From js/wave12-notes.js (step 3), at its slot in section order. The plan's target was notes/citations.js (wave11-search.js's slot, earlier): appending there would move the w12n-csl SETTINGS_SECTIONS entry ahead of the entries pushed between the two slots. Holds docxBytes (test/ooxml.test.js reads it)."
   },
   "js/integrations/issue-sources-more.js": {
    "area": "integrations",
@@ -1506,55 +1517,6 @@
     }
    ],
    "note": "W11P (tests and wave12-core.js use W11P.upload / setLiveUpload). Its wrapGlobal list of 20 functions is the largest override block (step 5, last batch)."
-  },
-  "js/wave12-notes.js": {
-   "default": "js/notes/zettel-tools.js",
-   "blocks": [
-    {
-     "match": "^1\\. W12Csl",
-     "to": "js/notes/csl.js"
-    },
-    {
-     "match": "^App integration",
-     "to": "js/notes/zettel-tools.js",
-     "note": "shared helpers"
-    },
-    {
-     "match": "^2\\. COPY NOTE ID",
-     "to": "js/notes/zettel-tools.js"
-    },
-    {
-     "match": "^3\\. #TAG",
-     "to": "js/notes/zettel-tools.js"
-    },
-    {
-     "match": "^4\\. WARM-UP",
-     "to": "js/notes/zettel-tools.js"
-    },
-    {
-     "match": "^5\\. NOTE HEAD",
-     "to": "js/notes/zettel-tools.js"
-    },
-    {
-     "match": "^6\\. OUTLINE AND LOCAL GRAPH",
-     "to": "js/notes/zettel-tools.js"
-    },
-    {
-     "match": "^7\\. FOOTNOTES",
-     "to": "js/notes/footnotes-and-queries.js"
-    },
-    {
-     "match": "^8\\. CITATION STYLES",
-     "to": "js/notes/citations.js"
-    },
-    {
-     "match": "^STYLES",
-     "to": "js/notes/zettel-tools.js",
-     "note": "rules go to the feature files above, rule by rule"
-    }
-   ],
-   "level": 1,
-   "note": "W12N; W12Csl is pure (test/wave12-notes.test.js)."
   },
   "js/wave13-cal.js": {
    "default": "js/tasks/link-titles.js",

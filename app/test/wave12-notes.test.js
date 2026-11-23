@@ -2,7 +2,7 @@
    Ids W12N-Uxx, cited in docs/benchmarks/FULL-ZETTELKASTEN.md row 86. Run: node app/test/wave12-notes.test.js */
 "use strict";
 const assert = require("node:assert");
-const C = require("../js/wave12-notes.js");
+const C = require("../js/notes/csl.js");
 const { W11Bib } = require("../js/notes/citations-core.js");
 
 let n = 0;

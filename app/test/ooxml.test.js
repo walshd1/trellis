@@ -108,14 +108,14 @@ T("OOX-U02", "DOCX content: styles exist, lists numbered, footnotes, hyperlinks,
 });
 
 T("OOX-U03", "docxBytes keeps its signature and output (citation export)", () => {
-  // the same function js/wave12-notes.js now exposes as W12N.docxBytes
+  // the same function js/notes/citation-styles.js now exposes as W12N.docxBytes
   const docxBytes = (title, md, refs, heading) => X.docx(D.fromMarkdown(md, { title, refs: refs || [], refsHeading: heading || "References" }));
   const b = docxBytes("Cites", "Claim [1, p. 5] and [2]. Again [1].", ["[1] J. Clear, *Atomic Habits*. 2018."], "References");
   const r = checkOpc(b, "word/document.xml"); const x = r.xml["word/document.xml"];
   assert.ok(x.includes("Claim [1, p. 5] and [2]. Again [1].") && x.includes("[1] J. Clear, ") && x.includes('w:val="Bibliography"'));
   assert.deepStrictEqual(findAll(r.parts["word/document.xml"], "w:p").map(p => (find(p, "w:pStyle") || { attrs: {} }).attrs["w:val"] || ""), ["Title", "", "Heading2", "Bibliography"]);
   assert.ok(r.names.has("word/styles.xml") && r.names.has("[Content_Types].xml"));
-  const src = fs.readFileSync(path.join(__dirname, "../js/wave12-notes.js"), "utf8");
+  const src = fs.readFileSync(path.join(__dirname, "../js/notes/citation-styles.js"), "utf8");
   assert.ok(/function docxBytes\(title, md, refs, heading\) \{\s*return TrellisOoxml\.docx\(TrellisDocModel\.fromMarkdown\(md, \{ title, refs: refs \|\| \[\], refsHeading: heading \|\| "References" \}\)\);/.test(src), "wave12-notes builds on the shared model");
 });
 

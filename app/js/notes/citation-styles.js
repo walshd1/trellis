@@ -1,0 +1,97 @@
+/* Citation styles (CSL files, IEEE and Harvard built in) and export with citations as PDF / DOCX (W12N; prefix w12n). */
+"use strict";
+(() => {
+  if (!W12N) return;
+  const W = W12N;
+  const IT = LXP("w12n.");
+  const zkOn = () => !!(ZK.on && ZK.on());
+  const titleOf = p => AFP.titleOf(p);
+
+  /* ======================================================================
+     8. CITATION STYLES (CSL) AND EXPORT WITH CITATIONS AS PDF / DOCX
+     ====================================================================== */
+  const B = () => (window.W11S && W11S.B) || null;
+  const userStyles = () => (S.settings.w12nCsl && typeof S.settings.w12nCsl === "object" && !Array.isArray(S.settings.w12nCsl) ? S.settings.w12nCsl : {});
+  const compiled = new Map();
+  function register(id, xml, label) {
+    const b = B(); if (!b || !b.ext) return null; const st = W12Csl.compile(xml, id); const key = id.startsWith("csl:") || BUILT[id] ? id : st.id;
+    b.ext[key] = { label: label || st.title, numeric: st.numeric, cluster: st.cluster, entry: st.entry, bibliography: st.bibliography }; compiled.set(key, st); return key;
+  }
+  const BUILT = { ieee: "IEEE", harvard: "Harvard" };
+  function registerAll() {
+    const b = B(); if (!b || !b.ext) return; Object.keys(b.ext).forEach(k => { if (!BUILT[k] && !userStyles()[k]) delete b.ext[k]; });
+    Object.keys(BUILT).forEach(k => { try { register(k, W12Csl.BUILTIN[k], BUILT[k]); } catch (e) { console.error(e); } });
+    Object.entries(userStyles()).forEach(([k, v]) => { try { register(k, v.xml, v.title); } catch (e) { console.error(e); } });
+  }
+  registerAll(); whenReady(registerAll);
+  /** Load a CSL style file (text). Returns the style id (and makes it the citation style) or throws. */
+  function loadStyle(xml, name) {
+    const st = W12Csl.compile(xml, name); const all = Object.assign({}, userStyles()); const keep = Object.keys(all).length >= 20 ? null : st.id;
+    if (!keep && !all[st.id]) throw new Error("too many");
+    all[st.id] = { title: st.title, xml: String(xml).slice(0, 400000), updatedAt: Date.now() }; S.settings.w12nCsl = all; register(st.id, xml, st.title);
+    S.settings.w11sStyle = st.id; saveSettings(); return st.id;
+  }
+  W.loadStyle = loadStyle;
+  ACT["w12n-csl-file"] = async el => {
+    const f = el.files && el.files[0]; el.value = ""; if (!f) return;
+    try { if (f.size > 400000) throw new Error("big"); const id = loadStyle(await f.text(), f.name.replace(/\.(csl|xml)$/i, "")); toast(IT("cslLoaded", "Loaded the citation style “{name}”.", { name: (B().ext[id] || {}).label || id })); renderBody(); }
+    catch (e) { toast(IT("cslBad", "That file isn't a CSL citation style Trellis can read.")); }
+  };
+  ACT["w12n-csl-del"] = (el, e, c) => { const all = Object.assign({}, userStyles()); delete all[c.v]; S.settings.w12nCsl = all; if (S.settings.w11sStyle === c.v) S.settings.w11sStyle = "chicago"; saveSettings(); registerAll(); renderBody(); };
+  {
+    SETTINGS_SECTIONS.push({ id: "w12n-csl", title: () => IT("cslTitle", "Citation styles"), html: () => {
+      const b = B(); const cur = S.settings.w11sStyle || "chicago"; const us = userStyles();
+      const opts = [["chicago", IT("chicago", "Chicago author-date")], ["apa", IT("apa", "APA")]].concat(b && b.ext ? Object.keys(b.ext).map(k => [k, b.ext[k].label]) : []);
+      return `<p class="muted w12n-small">${esc(IT("cslSub", "How citations like [@ahrens2017] look in notes and in exports (Markdown, PDF, Word). APA, Chicago, IEEE and Harvard are built in; load any CSL style file (.csl) for others."))}</p>
+        <label class="lbl">${esc(IT("cslStyle", "Citation style"))}<select class="ctl" data-act-change="w11s-style" style="max-width:320px">${opts.map(([k, l]) => `<option value="${esc(k)}" ${cur === k ? "selected" : ""}${k === "chicago" || k === "apa" ? "" : " data-ix-skip"}>${esc(l)}</option>`).join("")}</select></label>
+        <label class="btn sm">${esc(IT("cslLoad", "Load a CSL style file"))}<input type="file" accept=".csl,.xml,application/xml,text/xml" hidden data-act-change="w12n-csl-file"></label>
+        ${Object.keys(us).length ? `<ul class="w12n-csl-list">${Object.entries(us).map(([k, v]) => `<li><span>${esc(v.title || k)}</span><button type="button" class="btn sm" data-act="w12n-csl-del" data-v="${esc(k)}">${esc(IT("remove", "Remove"))}</button></li>`).join("")}</ul>` : ""}`;
+    } });
+    if (window.SETTINGS_CATEGORY_OF && typeof window.SETTINGS_CATEGORY_OF === "object") window.SETTINGS_CATEGORY_OF["w12n-csl"] = "general";
+  }
+
+  /* ---------- export with citations ---------- */
+  const REFS_RE = /(^|\n)#{2,3} (References|Bibliography)\n[\s\S]*?(?=\n#{1,3} |$)/;
+  const htmlToMdLite = h => String(h || "").replace(/<b>([\s\S]*?)<\/b>/g, "**$1**").replace(/<i>([\s\S]*?)<\/i>/g, "*$1*").replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt|quot|#39);/g, (m, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" }[e]));
+  /** {title, body (citations as text), refs: [{md, text}], heading} for page pid in the current citation style. */
+  function citedDoc(pid) {
+    const p = AFP.get(pid); const b = B(); if (!p || !b) return null; const lib = S.settings.w11sBib && typeof S.settings.w11sBib === "object" ? S.settings.w11sBib : {};
+    const style = S.settings.w11sStyle === "apa" || (b.ext && b.ext[S.settings.w11sStyle]) ? S.settings.w11sStyle : "chicago";
+    const md = String(p.body || "").replace(REFS_RE, "$1").replace(/\s+$/, ""); const keys = b.keysIn(md, k => !!lib[k]);
+    const body = b.renderText(md, lib, style).replace(/\[\[page:[^|\]]*\|?([^\]]*)\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, (m, inner) => { const bar = inner.indexOf("|"); if (bar >= 0) return inner.slice(bar + 1); const ix = zkOn() ? ZK.index() : null; const l = ZK.core.parseLinks(m)[0]; const q = ix && l ? ix.resolve(l) : null; return q ? (l.rest || titleOf(q)) : inner; });
+    const refs = b.bibliography(keys, lib, style).map(e => ({ md: htmlToMdLite(e.html), text: e.text }));
+    return { title: titleOf(p), body, refs, heading: IT("refs", "References") };
+  }
+  W.citedDoc = citedDoc;
+  const safeName = s => String(s || "note").replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "note";
+  function deliver(filename, bytes, type) {
+    W.files.push({ filename, type, bytes }); if (W.test.noDownload) return;
+    try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type })); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast(IT("saved", "Saved {name}", { name: filename })); } catch (e) { toast(IT("notSaved", "The file wasn't saved.")); }
+  }
+  function exportPdf(pid) {
+    const d = citedDoc(pid); if (!d) return null; const P = window.W9P && W9P.PDF; if (!P) { toast(IT("pdfOff", "PDF export isn't available here.")); return null; }
+    const md = d.body + (d.refs.length ? `\n\n## ${d.heading}\n\n` + d.refs.map(r => r.md).join("\n\n") : "") + "\n";
+    const now = new Date(); const pad = n => String(n).padStart(2, "0");
+    const r = P.build(d.title, md, { titleOf: id => { const x = AFP.get(id); return x ? titleOf(x) : ""; }, date: `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}` });
+    if (r.bad && r.bad.length) toast(IT("pdfChars", "Some characters can't be drawn by the built-in PDF fonts and show as “?”: {chars}", { chars: r.bad.slice(0, 6).join(" ") }));
+    deliver(safeName(d.title) + ".pdf", r.bytes, "application/pdf"); return { md, bytes: r.bytes };
+  }
+  /* Word document: lib/ooxml.js from the shared document model (lib/docmodel.js; CONTRACT.md "Office exports"), the same one the
+     OpenDocument writers read. refs become hanging-indent Bibliography paragraphs under a References heading. */
+  function docxBytes(title, md, refs, heading) {
+    return TrellisOoxml.docx(TrellisDocModel.fromMarkdown(md, { title, refs: refs || [], refsHeading: heading || "References" }));
+  }
+  W.docxBytes = docxBytes;
+  function exportDocx(pid) {
+    const d = citedDoc(pid); if (!d) return null; const bytes = docxBytes(d.title, d.body, d.refs.map(r => r.md), d.heading);
+    deliver(safeName(d.title) + ".docx", bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"); return { bytes };
+  }
+  W.exportPdf = exportPdf; W.exportDocx = exportDocx;
+  ACT["w12n-exp-pdf"] = (el, e, c) => exportPdf(c.v);
+  ACT["w12n-exp-docx"] = (el, e, c) => exportDocx(c.v);
+
+  addStyle(`
+  .w12n-qi:hover{background:var(--surface-2)}
+  .w12n-csl-list{list-style:none;padding:0;margin:6px 0;display:flex;flex-direction:column;gap:4px}
+  `);
+})();
