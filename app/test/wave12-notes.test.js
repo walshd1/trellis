@@ -3,7 +3,7 @@
 "use strict";
 const assert = require("node:assert");
 const C = require("../js/wave12-notes.js");
-const { W11Bib } = require("../js/wave11-search.js");
+const { W11Bib } = require("../js/notes/citations-core.js");
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log("  ok - " + name); };

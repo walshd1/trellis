@@ -166,7 +166,7 @@
     "notes/templates-and-daily-ui.js": {
       "overrides": 2
     },
-    "wave11-search.js": {
+    "notes/search.js": {
       "overrides": 2
     },
     "wave11-perf.js": {

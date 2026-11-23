@@ -1,7 +1,8 @@
 /* Unit tests for the pure parts of js/wave11-search.js (W11Query, W11Bib). Run: node test/wave11-search.test.js */
 "use strict";
 const assert = require("node:assert");
-const { W11Query: Q, W11Bib: B } = require("../js/wave11-search.js");
+const { W11Query: Q } = require("../js/notes/search-query.js");
+const { W11Bib: B } = require("../js/notes/citations-core.js");
 let n = 0; const t = (name, f) => { f(); n++; console.log("  ok - " + name); };
 const now = new Date(2026, 10, 17, 10);
 

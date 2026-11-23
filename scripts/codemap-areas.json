@@ -683,9 +683,25 @@
    "area": "sync",
    "split": true
   },
-  "js/wave11-search.js": {
+  "js/notes/search-query.js": {
    "area": "notes",
-   "split": true
+   "to": "js/notes/search-query.js",
+   "note": "From js/wave11-search.js (step 3), at its slot in section order. Pure W11Query, module.exports { W11Query } for test/wave11-search.test.js."
+  },
+  "js/notes/citations-core.js": {
+   "area": "notes",
+   "to": "js/notes/citations-core.js",
+   "note": "From js/wave11-search.js (step 3), at its slot in section order. Pure W11Bib, module.exports { W11Bib } for the wave11-search / wave12-notes unit tests."
+  },
+  "js/notes/search.js": {
+   "area": "notes",
+   "to": "js/notes/search.js",
+   "note": "From js/wave11-search.js (step 3), at its slot in section order. Creates W11S (null without the app). Patches compileSearchQuery and renderSide, adds the saved-search ROUTES / BODY entries."
+  },
+  "js/notes/citations.js": {
+   "area": "notes",
+   "to": "js/notes/citations.js",
+   "note": "From js/wave11-search.js (step 3), at its slot in section order. Stays at wave11-search.js's slot (the plan loads it at #127): its w11s SETTINGS_SECTIONS entry and AFTER entry keep their order, and it wraps ZK.importFiles / ACT zk-import* right after the search part."
   },
   "js/security/redaction.js": {
    "area": "security",
@@ -1467,28 +1483,6 @@
     }
    ],
    "note": "W10I. Special: the generated PWA service worker runs importScripts(\"./js/wave10-int.js\") then W10I.swInstall(self) (scripts/build-web.js serviceWorker()); test/sw-cache.smoke.js reads this file; server/scripts/vendor.js vendors it (server/src/integrations.js runs the provider runners). js/platform/web-push.js must stay a DOM-free classic script defining W10I.swInstall, and the importScripts path, the vendor entry and the test move with it."
-  },
-  "js/wave11-search.js": {
-   "default": "js/notes/search.js",
-   "blocks": [
-    {
-     "match": "^regular expressions|^dates|^tokenizer|^compile|^snippets",
-     "to": "js/notes/search-query.js"
-    },
-    {
-     "match": "^LaTeX|^BibTeX|^formatting|^citations in Markdown",
-     "to": "js/notes/citations-core.js"
-    },
-    {
-     "match": "^App integration|^documents|^tasks: keep|^the app-wide|^Ctrl\\+K|^slip-box search|^saved searches|^syntax help",
-     "to": "js/notes/search.js"
-    },
-    {
-     "match": "^Citations|^literature notes|^citations in pages|^@citekey|^bibliography",
-     "to": "js/notes/citations.js"
-    }
-   ],
-   "note": "W11Query (pure, Node-requireable) becomes js/notes/search-query.js; W11S stays the browser global."
   },
   "js/wave11-perf.js": {
    "default": "js/core/render-perf.js",

@@ -274,3 +274,13 @@ scripts/codemap-areas.json notes the source of each new file.
  *   5. Paragraph / heading alignment lives in js/notes/editor.js (<!-- align:x -->).
  */
 ```
+
+## `app/js/wave11-search.js`
+
+```text
+/* Wave 11, builder B (prefix w11s): the query language of the app-wide search (pure W11Query: words, phrases, NOT / OR,
+ * grouping, tag:, type:, title:, in:, created: / modified: ranges, id:, /regex/ with a time budget; task-only terms go to
+ * js/core/parse.js), result snippets, saved searches (settings.w11sSaved, route w11s-s-<id>) and citations (W11Bib: BibTeX and
+ * CSL JSON import, [@key] clusters, author-date and APA styles, route w11s-bib). Works offline. Details: CONTRACT.md
+ * "Wave 11 search and citations". Tests: test/wave11-search.smoke.js (W11S-xx). */
+```
