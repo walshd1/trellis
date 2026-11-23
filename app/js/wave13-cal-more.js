@@ -16,7 +16,7 @@ const W13CM = (() => {
   const OT = (k, fb, v) => { try { return LX("w13c." + k, fb, v); } catch (e) { return String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); } };
   const refresh = () => { if (W.refreshSettings) W.refreshSettings(); };
   const IOXr = () => { try { return IOX; } catch (e) { return require("./io/importers-more.js"); } };
-  const GXr = () => { try { return GX; } catch (e) { return require("./integrations-extra.js"); } };
+  const GXr = () => { try { return GX; } catch (e) { return require("./integrations/sources.js"); } };
   const errMsg = e => String((e && e.message) || e || "error").slice(0, 200);
 
   /* ================================================================ N1: page titles */

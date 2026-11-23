@@ -607,3 +607,27 @@ scripts/codemap-areas.json notes the source of each new file.
  * Plugs in through ACT / AFTER / SETTINGS_SECTIONS and wrapped globals (renderDrawer, openDrawer, parseQuick, helpModal);
  * js/settings/key-presets.js calls window.uxKeyHook first; js/core/ui-base.js typingIn() counts contenteditable as typing. */
 ```
+
+## `app/js/integrations-extra.js`
+
+```text
+/* Trellis integrations and sync extras (round-2 audit rows: Todoist 96/97 and TickTick 68 two-way calendar sync,
+ * Super Productivity SP-D04 Dropbox / OneDrive sync and SP-D07 GitHub / GitLab issues, Microsoft To Do 47 / 12 / 48
+ * Microsoft Graph tasks, flagged mail and Planner, Mindwtr 128 / 198 / 199 / 200 calendar links, areas, categories and
+ * colours, Mindwtr 228 auto-sync on the claude.ai page).
+ * Clean-room: written from the services' public API documentation (Google Calendar connector tool schemas, Microsoft
+ * Graph, Dropbox API v2, GitHub REST, GitLab REST) and the tools' user docs. No code copied from Mindwtr (AGPL), Super
+ * Productivity or any other app.
+ *
+ * Pure part (global GX, also module.exports; the sync server vendors this file for its server-side task sources):
+ *   oauth: pkcePair() authUrl() exchangeCode() refreshToken() makeAuth()      PKCE + token refresh for Dropbox / Microsoft
+ *   DropboxTransport(opts)  OneDriveTransport(opts)                            file transports for TrellisSync.runFileSync
+ *   SOURCES.{github,gitlab,mstodo,outlookMail,planner}.fetch/close/reopen      issue and Microsoft 365 task sources
+ *   planSource(items, tasks, opts) → {ops, unchanged, conflicts}              import / two-way status sync (newest wins)
+ *   cal.*: eligible, taskToEvent, eventToPatch, plan, run, gcalAdapter, graphAdapter, MARKER   two-way calendar sync
+ *   feeds.*: calendarsOf, keyOf, colorOf, visible                              ICS categories, colours, Show in Areas
+ *   backoffMs(failures)                                                         auto-sync retry schedule (1 → 10 min)
+ * The UI part (Settings → Integrations and Sync, project calendar link, calendar colours) runs only in the browser and
+ * plugs in through SETTINGS_SECTIONS / ACT / AFTER / SWEEP_HOOKS / registerSyncProvider and a few wrapped globals
+ * (listCalEvents, pxAllEvents, pxNormEvents, calCapHTML, eventToTask). */
+```

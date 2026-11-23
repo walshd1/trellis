@@ -366,9 +366,35 @@
    "area": "io",
    "to": "js/io/importers.js"
   },
-  "js/integrations-extra.js": {
+  "js/integrations/sources.js": {
    "area": "integrations",
-   "split": true
+   "to": "js/integrations/sources.js",
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. The pure part, whole: GX keeps module.exports (integrations-extra.test.js and the lazy wave13-cal-more.js require this path) and GX.SOURCES stays the issue-source registry. server/scripts/vendor.js vendors it under its old name, vendor/integrations-extra.js, which server/src/integrations.js requires."
+  },
+  "js/integrations/accounts.js": {
+   "area": "integrations",
+   "to": "js/integrations/accounts.js",
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Creates window.GXUI (the merged test hook; helpers shared as GXUI._h). The 14-line sync-provider section (the plan's sync/file-providers.js part) is kept with it for the start-up weight."
+  },
+  "js/calendar/two-way-sync.js": {
+   "area": "calendar",
+   "to": "js/calendar/two-way-sync.js",
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Wraps saveTask and pxNormEvents at integrations-extra.js's slot."
+  },
+  "js/integrations/task-sources.js": {
+   "area": "integrations",
+   "to": "js/integrations/task-sources.js",
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. The browser part; the pure sources are GX in js/integrations/sources.js."
+  },
+  "js/calendar/external-calendars.js": {
+   "area": "calendar",
+   "to": "js/calendar/external-calendars.js",
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Wraps listCalEvents, pxAllEvents, calCapHTML and eventToTask; AFTER entries keep their order."
+  },
+  "js/sync/auto-sync.js": {
+   "area": "sync",
+   "to": "js/sync/auto-sync.js",
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. The single SETTINGS_SECTIONS push (gx-cal, gx-feeds, gx-sources, gx-auto) and the boot timer stay last, as before."
   },
   "js/integrations/connectors.js": {
    "area": "integrations",
@@ -1808,67 +1834,6 @@
     }
    ],
    "note": "OrgX (pure, Node: test/org-extra.test.js) and the workspace view filter (Store.setView): the riskiest grab-bag (REFACTOR-PLAN step 1.5). Split it last within its batch."
-  },
-  "js/integrations-extra.js": {
-   "default": "js/integrations/task-sources.js",
-   "blocks": [
-    {
-     "match": "^HTTP|^OAuth 2",
-     "to": "js/integrations/http-oauth.js",
-     "note": "shared by every service file below"
-    },
-    {
-     "match": "^Dropbox \\(API v2\\)|^OneDrive",
-     "to": "js/sync/file-providers.js"
-    },
-    {
-     "match": "^Task sources",
-     "to": "js/integrations/task-sources.js"
-    },
-    {
-     "match": "^Two-way calendar sync",
-     "to": "js/calendar/two-way-sync.js"
-    },
-    {
-     "match": "^calendar adapters",
-     "to": "js/calendar/two-way-sync.js"
-    },
-    {
-     "match": "^External calendar",
-     "to": "js/calendar/external-calendars.js"
-    },
-    {
-     "match": "^Browser UI",
-     "to": "js/integrations/task-sources.js",
-     "note": "GXUI hook object"
-    },
-    {
-     "match": "^Microsoft and Dropbox accounts",
-     "to": "js/integrations/accounts.js"
-    },
-    {
-     "match": "^Dropbox / OneDrive sync providers",
-     "to": "js/sync/file-providers.js"
-    },
-    {
-     "match": "^Project ↔ calendar",
-     "to": "js/calendar/external-calendars.js"
-    },
-    {
-     "match": "^Event → task",
-     "to": "js/calendar/external-calendars.js"
-    },
-    {
-     "match": "^Auto-sync",
-     "to": "js/sync/auto-sync.js"
-    },
-    {
-     "match": "^Settings sections",
-     "to": "js/integrations/task-sources.js",
-     "note": "each Settings section goes to its feature file"
-    }
-   ],
-   "note": "GX (pure, Node; vendored to the server as vendor/integrations-extra.js, required by server/src/integrations.js) and GXUI (60 test uses). GX.SOURCES is the issue-source registry that wave12-sources.js and lib/bw-sources.js install into."
   }
  }
 }

@@ -5,7 +5,7 @@
    GitHub / GitLab issues and Microsoft To Do run against local fake HTTP servers. No real network. */
 const assert = require("node:assert");
 const http = require("node:http");
-const GX = require("../js/integrations-extra.js");
+const GX = require("../js/integrations/sources.js");
 const TS = require("../js/sync/sync.js");
 const createFakeGcal = require("./fixtures/gcal-harness.js");
 
