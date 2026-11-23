@@ -220,9 +220,25 @@
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless-present.js"
   },
-  "js/edgeless-r2.js": {
+  "js/whiteboard/edgeless-frame-pictures.js": {
    "area": "whiteboard",
-   "split": true
+   "to": "js/whiteboard/edgeless-frame-pictures.js",
+   "note": "From js/edgeless-r2.js (step 3). Loads at that file's slot, not appended to edgeless-export.js: its R.hooks entries (menu, topbar, afterDraw) keep their order after the other edgeless files. AFE.registerSlash order: after edgeless-notes.js \"Link to whiteboard frame\"."
+  },
+  "js/whiteboard/edgeless-note-order.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-note-order.js",
+   "note": "From js/edgeless-r2.js (step 3). Loads at that file's slot, not appended to edgeless-notes.js: its R.hooks entries (menu, topbar, afterDraw) keep their order after the other edgeless files."
+  },
+  "js/whiteboard/edgeless-embeds.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-embeds.js",
+   "note": "From js/edgeless-r2.js (step 3)."
+  },
+  "js/whiteboard/edgeless-quick-connect.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-quick-connect.js",
+   "note": "From js/edgeless-r2.js (step 3). Loads at that file's slot, not appended to edgeless-elements.js: its R.hooks entries (menu, topbar, afterDraw) keep their order after the other edgeless files."
   },
   "js/whiteboard/edgeless-templates.js": {
    "area": "whiteboard",
@@ -1932,31 +1948,6 @@
     {
      "match": "^export as PNG",
      "to": "js/notes/docs-io.js"
-    }
-   ]
-  },
-  "js/edgeless-r2.js": {
-   "default": "js/whiteboard/edgeless-embeds.js",
-   "blocks": [
-    {
-     "match": "^frame pictures",
-     "to": "js/whiteboard/edgeless-export.js"
-    },
-    {
-     "match": "^notes: split",
-     "to": "js/whiteboard/edgeless-notes.js"
-    },
-    {
-     "match": "^web embeds",
-     "to": "js/whiteboard/edgeless-embeds.js"
-    },
-    {
-     "match": "^AI on the canvas",
-     "to": "js/whiteboard/edgeless-embeds.js"
-    },
-    {
-     "match": "^quick connect",
-     "to": "js/whiteboard/edgeless-elements.js"
     }
    ]
   },
