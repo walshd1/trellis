@@ -390,7 +390,7 @@ The user's sync server for the app
 Live push from the sync server
 
 - 133 lines, start-up #197; From js/wave10-data.js (step 3), at its slot in section order. W10D.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Notes its own syncs' end on Hooks "sync:after" (step 5; it wrapped syncNow); its Hooks "tracking:after" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order.
-- Tests: wave10-data.smoke.js
+- Tests: sw-cache.smoke.js, wave10-data.smoke.js
 
 <a id="f-js-sync-live-upload-js"></a>
 ### js/sync/live-upload.js

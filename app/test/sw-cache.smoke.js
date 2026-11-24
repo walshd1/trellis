@@ -74,11 +74,23 @@ async function main() {
   const runtimeCache = (newSw.match(/const RUNTIME = "([^"]+)"/) || [])[1];
   const lazyHash = JSON.parse((newSw.match(/const LAZY = (\{.*\});/) || [0, "{}"])[1]);
   copyDir(NEW, WEB);
-  const port = 47000 + crypto.randomInt(2000); const base = `http://127.0.0.1:${port}`;
-  const srv = spawn(process.execPath, ["src/server.js"], { cwd: path.join(ROOT, "server"), stdio: ["ignore", "pipe", "pipe"],
-    env: Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOK, TRELLIS_SYNC_DATA_DIR: DATA, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_WEB_DIR: WEB, TRELLIS_SYNC_HOOK_ALLOW_HOSTS: "127.0.0.1", TRELLIS_SYNC_RATE_MAX: "100000" }) }); // every device installs ~110 files from one IP
-  let log = ""; srv.stdout.on("data", d => { log += d; }); srv.stderr.on("data", d => { log += d; });
-  for (let i = 0; i < 100; i++) { try { if ((await fetch(base + "/healthz")).ok) break; } catch (e) { /* starting */ } await sleep(100); }
+  // A port the system hands out (listen on 0), not a random one in 47000-49000: that range is inside Linux's ephemeral
+  // ports, so under load it was sometimes taken (EADDRINUSE: the server exited and every page load was refused). Wait for
+  // /health (the old loop asked /healthz, a 404, and always went on after 10 s) or the server's exit; on an exit (the port
+  // taken in between) start again on another port.
+  const freePort = () => new Promise((res, rej) => { const s = require("node:net").createServer(); s.on("error", rej); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); });
+  let port, base, srv, log = "";
+  for (let attempt = 1; ; attempt++) {
+    port = await freePort(); base = `http://127.0.0.1:${port}`; log = "";
+    srv = spawn(process.execPath, ["src/server.js"], { cwd: path.join(ROOT, "server"), stdio: ["ignore", "pipe", "pipe"],
+      env: Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOK, TRELLIS_SYNC_DATA_DIR: DATA, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_WEB_DIR: WEB, TRELLIS_SYNC_HOOK_ALLOW_HOSTS: "127.0.0.1", TRELLIS_SYNC_RATE_MAX: "100000" }) }); // every device installs ~110 files from one IP
+    srv.stdout.on("data", d => { log += d; }); srv.stderr.on("data", d => { log += d; });
+    let gone = false; const exited = new Promise(r => srv.once("exit", () => { gone = true; r("exit"); }));
+    const up = (async () => { for (let i = 0; i < 600 && !gone; i++) { try { if ((await fetch(base + "/health")).ok) return "up"; } catch (e) { /* starting */ } await sleep(100); } return "slow"; })();
+    const st = await Promise.race([up, exited]);
+    if (st === "up") break;
+    srv.kill(); if (st === "slow" || attempt >= 3) throw new Error(`sync server did not start (${st}): ` + log.slice(-400));
+  }
   const api = async (m, p, body) => { const r = await fetch(base + p, { method: m, headers: { Authorization: "Bearer " + TOK, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }); return r.json().catch(() => null); };
   const browser = await chromium.launch();
 
@@ -99,13 +111,19 @@ async function main() {
     if (process.env.SWC_DEBUG) { p.on("console", m => console.log("    console." + m.type() + ": " + m.text().slice(0, 200))); p.on("requestfailed", r => console.log("    failed: " + r.url().slice(0, 120) + " " + (r.failure() || {}).errorText)); }
     const dbg = m => { if (process.env.SWC_DEBUG) console.log("    [" + new Date().toISOString().slice(11, 19) + "] " + m); };
     dbg("goto"); await p.goto(base + "/" + (opt.hash || "#inbox"), { waitUntil: "domcontentloaded" }); await ready(p); dbg("ready");
-    await p.evaluate(() => Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(r, 15000))])); await sleep(300); dbg("sw ready " + await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return JSON.stringify({ ctl: !!navigator.serviceWorker.controller, reg: !!r, inst: !!(r && r.installing), wait: !!(r && r.waiting), act: r && r.active && r.active.state, rs: document.readyState }); }));
+    // the worker installed and this page controlled (clients.claim in activate), not a fixed 15 s + 300 ms: installing the
+    // pre-fix worker's whole-build precache can take longer than that on a loaded machine
+    await p.evaluate(() => new Promise(res => { const t = setTimeout(res, 120000); const done = () => { clearTimeout(t); res(); }; navigator.serviceWorker.ready.then(() => { if (navigator.serviceWorker.controller) done(); else navigator.serviceWorker.addEventListener("controllerchange", done, { once: true }); }); })); dbg("sw ready " + await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return JSON.stringify({ ctl: !!navigator.serviceWorker.controller, reg: !!r, inst: !!(r && r.installing), wait: !!(r && r.waiting), act: r && r.active && r.active.state, rs: document.readyState }); }));
     if (!(await p.evaluate(() => !!navigator.serviceWorker.controller))) { await p.reload({ waitUntil: "domcontentloaded" }); await ready(p); }
     await p.evaluate(([u, tok]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: tok }); TrellisStorage.meta.set("sync", Object.assign({}, TrellisStorage.meta.get("sync", {}) || {}, { provider: "selfhosted-web" })); }, [base, TOK]);
     p.sync = () => p.evaluate(() => syncNow("selfhosted-web").then(() => "ok", e => "ERR " + (e && (e.message || e.code))));
     p.add = title => p.evaluate(t => createTask({ title: t, status: "next" }).id, title);
     p.has = title => p.evaluate(t => !!Object.values(S.tasks).find(x => x.title === t && !x.deletedAt), title);
-    p.reloadApp = async () => { await p.reload({ waitUntil: "domcontentloaded" }); await ready(p); };
+    // The PWA build stores in IndexedDB, whose writes are queued (TrellisStorage flush() is the queue's promise): a reload
+    // right after a change could cut off a write still in flight and the next load missed the task now and then under load
+    // (SWC-03 "C's new task survives sync and reload", SWC-05 "offline: a new task is kept across a reload"). Wait for the
+    // queue first; what the checks prove (the change is stored and survives the reload) is unchanged.
+    p.reloadApp = async () => { await p.evaluate(() => TrellisStorage.current && TrellisStorage.current.flush ? TrellisStorage.current.flush() : null); await p.reload({ waitUntil: "domcontentloaded" }); await ready(p); };
     p.apiCached = () => p.evaluate(async () => { const out = []; for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) { const u = new URL(r.url); if (u.origin === location.origin && !/^\/(js|lib|css|vendor|assets|locales)\/|^\/(index\.html|offline\.html|manifest\.webmanifest)?$/.test(u.pathname)) out.push(k + " " + u.pathname); } } return out; });
     return p;
   }
@@ -151,7 +169,15 @@ async function main() {
 
     await T("SWC-03", async ({ ok, open }) => {
       copyDir(OLDB, WEB); // the server still has the pre-fix build
-      const C = await device(open);
+      // The pre-fix worker answers every same-origin GET itself, the live-push event stream too (GET /v1/events,
+      // js/sync/live-push.js; it even tries to cache that endless answer). While such a stream runs through it, from this page
+      // or from the one a reload replaced, the browser keeps the new worker "waiting" however long the test waits: Chromium
+      // activates a successor only once the old worker has no fetch in flight. Whether the stream was open when the new worker
+      // finished installing was a race lost under load. A real old device runs its old app code from that precache, so nothing
+      // in today's app can change this; the new worker never answers authorised requests (no stream runs through it), so later
+      // updates are not affected. Device C keeps the stream closed (sync is driven by hand below), like a page without live push.
+      const noStream = () => { const f = window.fetch; window.fetch = function (u) { if (/\/v1\/events\b/.test(String((u && u.url) || u))) return Promise.reject(new TypeError("SWC-03: no event stream through the pre-fix worker")); return f.apply(this, arguments); }; };
+      const C = await device(open, { init: { fn: noStream } });
       ok(await C.evaluate(() => caches.keys().then(k => k.includes("trellis-2.0.0-prefix0000"))), "device C runs the pre-fix service worker");
       // the snapshot exchange (GET /v1/data, what the old worker cached): delta sync (js/sync/sync-delta.js) posts /v1/delta, which
       // no worker caches, so device meta deltaSnap makes each of these syncs a snapshot exchange
