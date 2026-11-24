@@ -71,7 +71,23 @@
            undo), nested and re-entrant completions, auto-completed parents and projects, return values, throwing guards
      XO-42 completeProject repeats (Hooks "project:complete" / "project:completed"), reopenTask write-back
            ("task:reopened"), trashTask confirm on delete keys ("task:beforeTrash")
-     XO-43 drops on sidebar lists (DROP_TARGETS), next-action prompt skips (NEXT_ACTION_SKIP), URL actions (URL_ACTIONS) */
+     XO-43 drops on sidebar lists (DROP_TARGETS), next-action prompt skips (NEXT_ACTION_SKIP), URL actions (URL_ACTIONS)
+   Batch 6 (recorded on integ-v73 before converting):
+     XO-44 openModal decorations in DOM order (project form: single-action list before complete-with-last-action; area
+           tags and workspace move; Calendar added to the views list; the filter builder), plain and odd calls, the
+           reflection card
+     XO-45 go(): selection, select mode and focus dropped in order on a route change (the default project view picked
+           first), the trash, hash routes and a nested go; save-failure toasts become the banner (and a throwing banner
+           shows no toast); settings saves re-send the push preferences after the write
+     XO-46 the plug-in frame's boot code (every file's part, in order) and the issue-source labels in the Add source list
+     XO-47 saveTask: comment mentions and Plane states set before the write, auto sync and calendar sync timers after it
+           (and not for a throwing save), completion in a Plane project, debounced saves
+     XO-48 render / renderBody deferred inside wsAllScope (the w5b render hook still runs), withoutRender, the sandbox
+           banner; applySnapshot: plain, sandbox (nothing applied), null, shared with an isolated workspace, inside the
+           isolated workspace (its records, areas and own settings), and a write after it
+     XO-49 the sandbox: the storage backend swapped, syncNow refused (live push sees the refusal), recoverySnapshot refused
+           globally but taken by the file's own actions, checkReminders skipped when called by name but not by the
+           start-up timer in js/core/main.js (digests still fire there) */
 "use strict";
 const { chromium } = require("playwright");
 const path = require("path");
@@ -944,6 +960,199 @@ const sideSig = p => p.ev(() => {
       const io = window.IOXUI.applyPlan; window.IOXUI.applyPlan = () => { throw new Error("bad plan"); }; out.push(u("paste", { content: "- Y" })); window.IOXUI.applyPlan = io;
       return out;
     }), ["next => true ; A:next,B:next,C:next ; Moved 2 to Next action ; inbox","next => false ; A:next,B:next,C:next ;  ; inbox","waiting => true ; A:waiting,B:waiting,C:waiting ; Moved 3 to Waiting for ; inbox","history => true ; A:done,B:done,C:done ; Completed “A” | Completed “B” | Completed “C” | Moved 3 to Done ; inbox","inbox => true ; A:inbox,B:inbox,C:inbox ; Moved 3 to Inbox ; inbox","myday => true ; A:inbox/md,B:inbox/md,C:inbox/md ; Added 3 to My Day ; inbox","myday => false ; A:inbox/md,B:inbox/md,C:inbox/md ;  ; inbox","important => true ; A:inbox/md/*,B:inbox/md/*,C:inbox/md/* ; Marked 3 as important ; inbox","today => true ; A:next/md/*/p2026-11-17,B:next/md/*/p2026-11-17,C:next/md/*/p2026-11-17 ; Planned 3 tasks for today ; inbox","tomorrow => true ; A:next/md/*/p2026-11-18,B:next/md/*/p2026-11-18,C:next/md/*/p2026-11-18 ; Planned 3 tasks for tomorrow ; inbox","upcoming => true ; A:next/md/*/p2026-11-18,B:next/md/*/p2026-11-18,C:next/md/*/p2026-11-18 ;  ; modal fx-up-pick ; inbox","calendar => true ; A:next/md/*/p2026-11-18,B:next/md/*/p2026-11-18,C:next/md/*/p2026-11-18 ;  ; calendar-day-2026-11-17","nowhere => false ; A:next/md/*/p2026-11-18,B:next/md/*/p2026-11-18,C:next/md/*/p2026-11-18 ;  ; calendar-day-2026-11-17","trash => false ; A:next/md/*/p2026-11-18,B:next/md/*/p2026-11-18,C:next/md/*/p2026-11-18 ;  ; calendar-day-2026-11-17","prompt => nap-add skipped 0 | none skipped 0 | none skipped 1 | none skipped 1 | none skipped 0","paste => true +2 ; Pasted 2 tasks from TaskPaper","paste => true +0 ; The paste link has no TaskPaper text.","paste => true +0 ; The paste link has no TaskPaper text.","add => false +0 ; ","add => true +1 ; Added “Thing”","show => true +0 ; ","nope => false +0 ; ","paste project: Buy milk:next,Call Ann:next","paste => true +0 ; bad plan"], "drops on sidebar lists, next-action prompt skips, URL actions");
+  });
+
+  /* ---------- batch 6 (recorded on integ-v73 before converting) ---------- */
+  await T("XO-44", async (p, ok, same) => {
+    await PAUSE(p);
+    same(await p.ev(() => {
+      const out = [];
+      const sig = () => {
+        const f = document.querySelector("#modalWrap form");
+        if (!f) return "no form: " + document.getElementById("modalWrap").innerHTML.replace(/\s+/g, " ").slice(0, 120);
+        return (f.dataset.form || f.className) + ": " + [...f.querySelectorAll("label, .vx-fb-box, .row-btns, select[name=kind] option")].map(e => e.tagName === "OPTION" ? "opt:" + e.value + "=" + e.textContent : (e.className || e.tagName.toLowerCase()) + (e.querySelector("input[name], select[name]") ? "[" + [...e.querySelectorAll("input[name], select[name]")].filter(i => i.type !== "radio").map(i => i.name + (i.type === "checkbox" ? (i.checked ? "+" : "-") : "")).join(",") + "]" : "")).join(" | ");
+      };
+      const op = (label, fn) => { closeModal(); let r; try { r = fn(); } catch (e) { r = "threw " + e.message; } out.push(label + " => " + String(r) + " ; " + sig()); };
+      S.settings.projectAutoComplete = true; saveSettings();
+      op("new project", () => ACT["new-project"]({ dataset: {} }));
+      const pj = createProject({ name: "Loose", singleActions: true, autoComplete: false });
+      op("edit project", () => ACT["edit-project"]({ dataset: { id: pj.id } }));
+      S.settings.projectAutoComplete = false; saveSettings();
+      const pj2 = createProject({ name: "Auto", autoComplete: true });
+      op("edit auto project", () => ACT["edit-project"]({ dataset: { id: pj2.id } }));
+      S.settings.areas = (S.settings.areas || []).concat([{ id: "xa1", name: "Home", color: "#CF3E33", tags: ["home", "health"] }]); saveSettings();
+      op("new area", () => ACT["new-area"]());
+      op("edit area", () => ACT["edit-area"]({ dataset: { id: "xa1" } }));
+      OrgWs.add("Work");
+      op("edit area, two workspaces", () => ACT["edit-area"]({ dataset: { id: "xa1" } }));
+      op("add view", () => openModal(`<form class="stack pj-addview" data-form="pj-add-view"><select class="ctl" name="kind"><option value="list">List</option><option value="board">Board</option></select><div class="row-btns"></div></form>`));
+      op("add view with calendar", () => openModal(`<form class="stack pj-addview" data-form="pj-add-view"><select class="ctl" name="kind"><option value="calendar">Cal</option></select></form>`));
+      op("new filter", () => ACT["new-filter"]());
+      op("plain", () => openModal("<p>Hello</p>"));
+      op("no html", () => openModal());
+      op("two args", () => openModal("<p>Two</p>", "extra"));
+      // the project form opened again from its own HTML: each decoration once
+      op("project twice", () => { ACT["edit-project"]({ dataset: { id: pj.id } }); return openModal(document.getElementById("modalWrap").querySelector(".modal").innerHTML); });
+      closeModal();
+      out.push("reflectionCard " + typeof window.reflectionCard + "/" + window.reflectionCard.length);
+      return out;
+    }), ["new project => undefined ; pj-project: lbl[name] | lbl[parentId] | lbl[areaId,newArea] | pj-sw pj-sw-area[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | lbl[identifier] | lbl[status] | lbl[flow] | lbl[start] | lbl[due] | lbl[reviewAt] | lbl[reviewN,reviewUnit] | lbl[tags] | lbl | pj-check w5d-single[w5dSingle-] | pj-check fd-auto[fdAuto+] | pj-check[favorite-] | row-btns","edit project => undefined ; pj-project: lbl[name] | lbl[parentId] | lbl[areaId,newArea] | pj-sw pj-sw-area[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | lbl[identifier] | lbl[status] | lbl[flow] | lbl[start] | lbl[due] | lbl[reviewAt] | lbl[reviewN,reviewUnit] | lbl[tags] | lbl | pj-check w5d-single[w5dSingle+] | pj-check fd-auto[fdAuto-] | pj-check[favorite-] | btn sm | row-btns","edit auto project => undefined ; pj-project: lbl[name] | lbl[parentId] | lbl[areaId,newArea] | pj-sw pj-sw-area[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | lbl[identifier] | lbl[status] | lbl[flow] | lbl[start] | lbl[due] | lbl[reviewAt] | lbl[reviewN,reviewUnit] | lbl[tags] | lbl | pj-check w5d-single[w5dSingle-] | pj-check fd-auto[fdAuto+] | pj-check[favorite-] | btn sm | row-btns","new area => undefined ; pj-area: lbl[name] | lbl w9d-parent[w9dParent] | lbl[oxtags] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | row-btns","edit area => undefined ; pj-area: lbl[name] | lbl[oxtags] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | row-btns","edit area, two workspaces => undefined ; pj-area: lbl[name] | lbl[oxtags] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | lbl ox-move-ws | row-btns","add view => undefined ; pj-add-view: opt:list=List | opt:board=Board | opt:calendar=Calendar | row-btns","add view with calendar => undefined ; pj-add-view: opt:calendar=Cal","new filter => undefined ; pj-filter: lbl[name] | lbl | vx-fb-box | lbl vx-fb-match | lbl | pj-check[includeNulls-] | pj-check[favorite-] | row-btns","plain => undefined ; no form: <div class=\"modal\" role=\"dialog\" aria-modal=\"true\"><p>Hello</p></div>","no html => undefined ; no form: <div class=\"modal\" role=\"dialog\" aria-modal=\"true\">undefined</div>","two args => undefined ; no form: <div class=\"modal\" role=\"dialog\" aria-modal=\"true\"><p>Two</p></div>","project twice => undefined ; pj-project: lbl[name] | lbl[parentId] | lbl[areaId,newArea] | pj-sw pj-sw-area[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | lbl[identifier] | lbl[status] | lbl[flow] | lbl[start] | lbl[due] | lbl[reviewAt] | lbl[reviewN,reviewUnit] | lbl[tags] | lbl | pj-check w5d-single[w5dSingle+] | pj-check fd-auto[fdAuto-] | pj-check[favorite-] | btn sm | row-btns","reflectionCard function/2"]);
+    same(await p.ev(async () => { const b = await window.reflectionCard("minimal", "Hello"); const c = await window.reflectionCard(); return [b && b.type, c && c.type]; }), ["image/png","image/png"], "reflection card blobs");
+  });
+
+  await T("XO-45", async (p, ok, same) => {
+    await PAUSE(p);
+    same(await p.ev(() => {
+      const out = []; const log = [];
+      const t1 = createTask({ title: "A", status: "next" }); const t2 = createTask({ title: "B", status: "next" });
+      const clr = S.sel.clear.bind(S.sel); S.sel.clear = () => { log.push("clear@" + S.route.replace(/^project-.*/, "project-*") + "/w9u" + !!S.ui.w9uSel); clr(); };
+      const inp = document.createElement("input"); inp.id = "xoIn";
+      inp.addEventListener("blur", () => log.push("blur@" + S.route + " sel" + S.sel.size + " w9u" + !!S.ui.w9uSel + (window.__pj ? " view " + S.projects[__pj.id].viewId : "")));
+      const focusIn = () => { document.getElementById("viewBody").appendChild(inp); inp.focus(); };
+      const step = (label, fn) => { log.length = 0; let r; try { r = fn(); } catch (e) { r = "threw " + e.message; } out.push(label + " => " + String(r) + " ; " + log.join(",") + " ; route " + S.route.replace(/^project-.*/, "project-*") + " sel " + S.sel.size + " w9u " + !!S.ui.w9uSel + " ae " + ((document.activeElement && document.activeElement.id) || "-")); };
+      go("next");
+      step("same route", () => { S.sel.add(t1.id); S.ui.w9uSel = true; focusIn(); return go("next"); });
+      step("other route", () => { S.sel.add(t1.id); S.ui.w9uSel = true; focusIn(); return go("waiting"); });
+      step("no selection", () => { S.ui.w9uSel = true; focusIn(); return go("inbox"); });
+      step("focus outside", () => { S.sel.add(t2.id); document.body.appendChild(inp); inp.focus(); return go("next"); });
+      const pj = createProject({ name: "Board proj" }); pj.views = [{ id: "v1", kind: "list", title: "List" }, { id: "v2", kind: "board", title: "Board" }]; pj.viewId = "v1"; saveProject(pj); window.__pj = pj;
+      S.settings.defaultView = "board";
+      step("project default view", () => { focusIn(); return go("project-" + pj.id); });
+      S.settings.defaultView = null; inp.remove();
+      step("to trash", () => { S.sel.add(t1.id); return go("trash"); });
+      step("from trash", () => { S.sel.add(t2.id); return go("next"); });
+      step("hash", () => { S.sel.add(t1.id); location.hash = "someday"; window.dispatchEvent(new HashChangeEvent("hashchange")); return S.sel.size; });
+      step("nested", () => { const off = Hooks.on("render:after", () => { off(); go("inbox"); }); S.sel.add(t1.id); return go("next"); });
+      S.sel.clear = clr;
+      // toasts: save failures raise the banner instead (js/core/save-safety.js)
+      const toastSig = () => { const ts = [...document.querySelectorAll("#toasts .toast")].map(x => x.textContent); document.getElementById("toasts").innerHTML = ""; const b = document.getElementById("w10u-savebar"); const r = ts.join("|") + " ; bar " + (b ? b.textContent : "none") + " ; failing " + W10U.saveState.failing + " quota " + W10U.saveState.quota; if (b) b.remove(); W10U.saveState.failing = false; W10U.saveState.quota = false; return r; };
+      out.push("toast plain => " + String(toast("Hello")) + " ; " + toastSig());
+      out.push("toast saveFailed => " + String(toast(tx("toast.saveFailed"))) + " ; " + toastSig());
+      out.push("toast quota => " + String(toast(tx("toast.saveQuota"), () => {})) + " ; " + toastSig());
+      out.push("toast undo => " + String(toast("Did it", () => {})) + " ; " + toastSig());
+      out.push("toast non-string => " + String(toast(42)) + " ; " + toastSig());
+      const g0 = document.getElementById; document.getElementById = function (id) { if (id === "w10u-savebar") throw new Error("dom"); return g0.call(document, id); };
+      try { toast(tx("toast.saveFailed")); } catch (e) { /* the old wrapper threw */ } document.getElementById = g0;
+      out.push("toast throwing banner => " + toastSig().split(" ; ")[0]);
+      // settings saves re-send the push preferences 1.5 s later (js/platform/web-push-settings.js)
+      const w = W10IUI; const a0 = w.prefsTimer; const r = saveSettings(); const a1 = w.prefsTimer; saveSettings(); const a2 = w.prefsTimer;
+      let seen = null; Store.on("change", cs => { if (seen === "arm" && cs.ops.some(o => o.coll === "settings")) seen = w.prefsTimer === a2 ? "before the timer" : "after the timer"; });
+      seen = "arm"; saveSettings(); out.push("saveSettings => " + String(r) + " ; timer " + (a1 !== a0) + " " + (a2 !== a1) + " ; change seen " + seen);
+      return out;
+    }), ["same route => undefined ;  ; route next sel 1 w9u true ae xoIn","other route => undefined ; blur@next sel1 w9utrue,clear@next/w9utrue,blur@next sel0 w9ufalse ; route waiting sel 0 w9u false ae -","no selection => undefined ; blur@waiting sel0 w9ufalse ; route inbox sel 0 w9u false ae -","focus outside => undefined ; clear@inbox/w9ufalse ; route next sel 0 w9u false ae xoIn","project default view => undefined ; blur@next sel0 w9ufalse view v1,blur@next sel0 w9ufalse view v2 ; route project-* sel 0 w9u false ae -","to trash => undefined ; clear@project-*/w9ufalse,clear@project-*/w9ufalse ; route trash sel 0 w9u false ae -","from trash => undefined ; clear@trash/w9ufalse,clear@trash/w9ufalse ; route next sel 0 w9u false ae -","hash => 0 ; clear@someday/w9ufalse ; route someday sel 0 w9u false ae -","nested => undefined ; clear@someday/w9ufalse ; route inbox sel 0 w9u false ae -","toast plain => undefined ; Hello ; bar none ; failing false quota false","toast saveFailed => undefined ;  ; bar Your latest changes could not be saved. They are kept in this window for now. Check your storage or connection, then try again.Try again ; failing true quota false","toast quota => undefined ;  ; bar Your latest changes could not be saved. Storage is full. Empty the trash or delete old tasks, then try again.Try again ; failing true quota true","toast undo => undefined ; Did itUndo ; bar none ; failing false quota false","toast non-string => undefined ; 42 ; bar none ; failing false quota false","toast throwing banner => ","saveSettings => undefined ; timer true true ; change seen before the timer"]);
+  });
+
+  await T("XO-46", async (p, ok, same) => {
+    same(await p.ev(() => {
+      localStorage.setItem("trellis-plugins-v1", JSON.stringify({ enabled: true, list: [{ id: "xo", name: "XO", code: "console.log(1)", on: true }] }));
+      OrgPlugins.sync(); const f = document.querySelector('#oxPluginHost iframe[data-plugin="xo"]'); const s = f ? f.srcdoc : "";
+      const at = k => s.indexOf(k);
+      const d = document.createElement("div"); d.innerHTML = GXUI._h.sourcesHTML();
+      return ["frame " + !!f + " len " + s.length + " fnv " + W5B.fnv(s) + " lines " + s.split("\n").length, "order " + [at("t.projects.add="), at("t.tags="), at("T.hooks="), at("console.log(1)")].map(i => i > 0).join(",") + " " + (at("t.projects.add=") < at("T.hooks=")),
+        "sources " + [...d.querySelectorAll("select[name=type] option")].map(o => o.value + "=" + o.textContent).join(" | ")];
+    }), ["frame true len 5516 fnv ao5gcq lines 20","order true,true,true,true true","sources github=GitHub issues assigned to me | gitlab=GitLab issues assigned to me | mstodo=Microsoft To Do | outlookMail=Flagged email (Outlook) | planner=Microsoft Planner | gitea=Gitea issues assigned to me | redmine=Redmine issues assigned to me | jira=Jira issues assigned to me | openproject=OpenProject work packages assigned to me | azdo=Azure DevOps work items assigned to me | linear=Linear issues assigned to me | clickup=ClickUp tasks assigned to me | trello=Trello cards I'm a member of | deck=Nextcloud Deck cards assigned to me | youtrack=YouTrack: assigned to me | bugzilla=Bugzilla: assigned to me | pagure=Pagure: assigned to me | taiga=Taiga: assigned to me | phabricator=Phabricator: assigned to me | todoist=Todoist: assigned to me | kanboard=Kanboard: assigned to me | shortcut=Shortcut: assigned to me | trac=Trac: assigned to me"]);
+  });
+
+  await T("XO-47", async (p, ok, same) => {
+    await PAUSE(p);
+    await p.ev(() => {
+      window.__log = [];
+      TrellisStorage.meta.patch("sync", { provider: "xo-mem", auto: true }); PX.syncConsent = true;
+      window.pxRunSync = () => { __log.push("px run"); return Promise.resolve(); };
+      S.settings.gxCal = { on: true, auto: true, consent: true, inbox: true }; saveSettings(); GXUI.calDebounceMs = 1000;
+      GX.cal.run = async () => { __log.push("cal run"); return { created: 0, updatedRemote: 0, updatedLocal: 0, deletedRemote: 0, imported: 0, conflicts: 0, errors: [] }; };
+      S.settings.people = [{ name: "Priya" }]; saveSettings();
+      window.__px0 = pxEditTimer;
+      Store.on("change", cs => cs.ops.forEach(op => {
+        const r = op.rec; if (op.coll !== "tasks" || !r || !/^XO /.test(r.title || "")) return;
+        const pj = S.projects[r.projectId]; const st = pj && pj.states ? (pj.states.find(s => s.id === r.state) || {}).name : "-";
+        __log.push("stored " + r.title + " " + r.status + " state " + st + " cmt " + (r.comments || []).map(c => c.text + "@" + JSON.stringify(c.mentions || null)).join("/") + " px " + (pxEditTimer === __px0 ? "old" : "new")); __px0 = pxEditTimer;
+      }));
+    });
+    const step = (label, fn) => p.ev(([label, src]) => { __log.length = 0; const px = pxEditTimer; __px0 = px; let r; try { r = (0, eval)("(" + src + ")")(); } catch (e) { r = "threw " + e.constructor.name; } return label + " => " + String(r) + " ; " + __log.join(" | ") + " ; px timer " + (pxEditTimer === px ? "same" : "new"); }, [label, String(fn)]);
+    const later = async ms => { await p.clock.runFor(ms); return p.ev(() => "later: " + __log.splice(0).join(" | ")); };
+    const out = [];
+    out.push(await step("plain", () => { const t = createTask({ title: "XO plain", status: "next", due: today() + "T15:00" }); window.__t = t; __log.length = 0; return saveTask(t); }));
+    out.push(await later(1100)); out.push(await later(30000));
+    out.push(await step("plane", () => { const pj = createProject({ name: "Web" }); pj.states = Plane.defaultStates(newId); saveProject(pj); window.__pj = pj; const t = createTask({ title: "XO plane", status: "next", projectId: pj.id }); __log.length = 0; t.status = "someday"; saveTask(t); t.status = "waiting"; return saveTask(t); }));
+    out.push(await step("plane complete", () => { const t = createTask({ title: "XO done", status: "next", projectId: __pj.id }); __log.length = 0; return String(!!completeTask(t.id)); }));
+    out.push(await step("mention", () => { const t = __t; openDrawer(t.id); const ta = document.getElementById("d-cmt"); ta.value = "Ask @Priya today"; ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true })); return (S.tasks[t.id].comments || []).length; }));
+    out.push(await step("no task", () => saveTask(null)));
+    out.push(await step("debounced", () => { const t = createTask({ title: "XO later", status: "next" }); __log.length = 0; return saveTaskSoon(t); }));
+    out.push(await later(500));
+    out.push(await later(31000));
+    same(out, ["plain => undefined ; stored XO plain next state - cmt  px new ; px timer new","later: stored XO plain next state - cmt  px new | cal run","later: px run | px run","plane => undefined ; stored XO plane someday state Backlog cmt  px new | stored XO plane waiting state Todo cmt  px new ; px timer new","plane complete => true ; stored XO done done state Done cmt  px new ; px timer new","mention => 1 ; stored XO plain next state - cmt Ask @Priya today@[\"Priya\"] px old ; px timer new","no task => threw TypeError ;  ; px timer same","debounced => undefined ;  ; px timer new","later: stored XO later next state - cmt  px new","later: cal run | px run | px run"]);
+  });
+
+  await T("XO-48", async (p, ok, same) => {
+    await PAUSE(p);
+    same(await p.ev(() => {
+      const out = []; let before = 0, after = 0, body = 0;
+      Hooks.on("render:before", () => before++); Hooks.on("render:after", () => after++); AFTER.push(() => body++);
+      OrgWs.add("Work"); W5BUI.test.noReload = true;
+      const bn = () => { const b = document.getElementById("w5bSandbox"); if (b) b.remove(); return !!b; };
+      const cnt = () => { const r = `before ${before} after ${after} body ${body} banner ${bn()}`; before = after = body = 0; return r; };
+      cnt();
+      const step = (label, fn) => { let r; try { r = fn(); } catch (e) { r = "threw " + e.message; } out.push(label + " => " + String(r) + " ; " + cnt()); };
+      step("render", () => render());
+      step("renderBody", () => renderBody());
+      step("scope render", () => wsAllScope(() => render()));
+      step("scope body", () => wsAllScope(() => renderBody()));
+      step("without render", () => withoutRender(() => renderBody()));
+      W5BUI.sandbox = true;
+      step("sandbox render", () => render());
+      step("sandbox scope render", () => wsAllScope(() => { render(); return "in scope " + !!document.getElementById("w5bSandbox"); }));
+      W5BUI.sandbox = false; bn();
+      // applySnapshot
+      const plan = r => (r && typeof r === "object" ? Object.keys(r).map(k => k + ":" + (Array.isArray(r[k]) ? r[k].length : typeof r[k])).join(",") : String(r));
+      const rec = (id, title, o) => Object.assign({ v: 2, id, title, status: "next", contexts: [], tags: [], createdAt: Date.now(), updatedAt: Date.now() + 9e5 }, o);
+      const areas = () => allWorkspacesData().areas.map(a => a.name + "@" + (a.workspaceId ? OrgWs.name(a.workspaceId) : "-")).join(",");
+      step("apply", () => { const s = buildSnapshot(); s.tasks.xa = rec("xa", "Remote A"); return plan(applySnapshot(s)) + " xa " + !!S.tasks.xa; });
+      W5BUI.sandbox = true;
+      step("sandbox apply", () => { const s = buildSnapshot(); s.tasks.xb = rec("xb", "Remote B"); return plan(applySnapshot(s)) + " xb " + !!S.tasks.xb; });
+      W5BUI.sandbox = false; bn();
+      step("apply nothing", () => { try { return plan(applySnapshot(null)); } catch (e) { return "threw"; } });
+      const work = OrgWs.list().find(x => x.name === "Work").id;
+      OrgWs.switchTo(work); S.settings.areas.push({ id: "a-off", name: "Office", color: "#CF3E33" }); saveSettings(); createTask({ title: "Work report", status: "next" }); OrgWs.switchTo("default");
+      TrellisStorage.meta.set("wsConf", { [work]: { sync: "own" } });
+      step("shared apply", () => { const s = buildSnapshot(); s.tasks.zz = rec("zz", "Old shared copy", { workspaceId: work }); s.tasks.xc = rec("xc", "Shared C"); s.settings.areas = (s.settings.areas || []).filter(a => a.workspaceId !== work).concat([{ id: "a-sh", name: "Shared area", color: "#123456" }]); return plan(applySnapshot(s, null)) + " zz " + !!S.tasks.zz + " xc " + !!S.tasks.xc + " areas " + areas(); });
+      OrgWs.switchTo(work);
+      step("iso apply", () => { const s = buildSnapshot(); s.tasks.iw = rec("iw", "Iso remote"); s.settings = Object.assign({}, s.settings, { areas: [{ id: "a-lab", name: "Lab", color: "#123456" }], dueSoonDays: 9 }); const r = applySnapshot(s, buildSnapshot()); const t = allWorkspacesData().tasks.find(x => x.id === "iw"); return plan(r) + " iw " + (t ? OrgWs.name(t.workspaceId || "default") : "none") + " dueSoon " + S.settings.dueSoonDays + " areas " + areas(); });
+      step("after iso apply, a new task", () => { const t = createTask({ title: "Made after", status: "next" }); return OrgWs.name(t.workspaceId || "default"); });
+      OrgWs.switchTo("default");
+      return out;
+    }), ["render => undefined ; before 1 after 1 body 1 banner false","renderBody => undefined ; before 0 after 0 body 1 banner false","scope render => undefined ; before 0 after 0 body 0 banner false","scope body => undefined ; before 0 after 0 body 0 banner false","without render => undefined ; before 0 after 0 body 0 banner false","sandbox render => undefined ; before 1 after 1 body 1 banner true","sandbox scope render => in scope true ; before 0 after 0 body 0 banner true","apply => putTasks:1,delTasks:0,putProjects:0,delProjects:0,putPages:0,delPages:0,settings:object xa true ; before 0 after 0 body 0 banner false","sandbox apply => putTasks:0,delTasks:0,putProjects:0,delProjects:0,putPages:0,delPages:0,settings:object xb false ; before 0 after 0 body 0 banner false","apply nothing => threw ; before 0 after 0 body 0 banner false","shared apply => putTasks:1,delTasks:0,putProjects:0,delProjects:0,putPages:0,delPages:0,settings:object zz false xc true areas Shared area@Personal,Office@Work ; before 2 after 2 body 2 banner false","iso apply => putTasks:1,delTasks:0,putProjects:0,delProjects:0,putPages:0,delPages:0,settings:object iw Work dueSoon 2 areas Shared area@Personal,Lab@Work ; before 1 after 1 body 1 banner false","after iso apply, a new task => Work ; before 0 after 0 body 0 banner false"]);
+  });
+
+  await T("XO-49", async (p, ok, same) => {
+    await PAUSE(p);
+    const out = [];
+    out.push(...await p.ev(async () => {
+      const o = []; W5BUI.test.noReload = true;
+      const P = W10D.push;
+      const T = TrellisSync.MemoryTransport();
+      registerSyncProvider({ id: "xo-mem", label: "XO memory", kind: "files", sync: (local, ctx) => TrellisSync.runFileSync({ transport: T, local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }) });
+      TrellisStorage.meta.patch("sync", { provider: "xo-mem" });
+      P.lastStats = "x"; const r0 = await syncNow().then(r => "ok " + Object.keys(r || {}).join(","), e => "rejected " + (e && e.code)); o.push("syncNow => " + r0 + " ; lastStats " + (P.lastStats && typeof P.lastStats));
+      S.settings.digests = { morning: "06:00" }; saveSettings(); S.alerts = [];
+      o.push("checkReminders => " + checkReminders() + " ; alerts " + S.alerts.map(a => a.type).join(","));
+      const n0 = recoverySnapshots().length; const rs = recoverySnapshot("XO real"); o.push("recoverySnapshot => " + (rs && rs.label) + " +" + (recoverySnapshots().length - n0));
+      const real = store;
+      W5BUI.enterSandbox();
+      o.push("sandbox store " + store.kind + " real " + (W5BUI.realStore === real) + " " + (TrellisStorage.current === real) + " flag " + W5BUI.sandbox + " " + window.W5B_SANDBOX);
+      P.lastStats = "x"; let res; try { res = await syncNow("xo-mem").then(() => "ok", e => "rejected " + e.code + " " + e.message); } catch (e) { res = "threw"; }
+      o.push("sandbox syncNow => " + res + " ; lastStats " + P.lastStats);
+      const n1 = recoverySnapshots().length;
+      o.push("sandbox recoverySnapshot => " + recoverySnapshot("XO sandbox") + " +" + (recoverySnapshots().length - n1));
+      ACT["rec-take"](); o.push("sandbox rec-take => +" + (recoverySnapshots().length - n1) + " " + recoverySnapshots().slice(-1)[0].label);
+      S.settings.digests = { morning: "06:00" }; S.settings.digestFired = {}; S.alerts = [];
+      o.push("sandbox checkReminders => " + checkReminders() + " ; alerts " + S.alerts.map(a => a.type).join(","));
+      document.dispatchEvent(new Event("visibilitychange")); o.push("sandbox visible => alerts " + S.alerts.map(a => a.type).join(","));
+      return o;
+    }));
+    await p.clock.runFor(15100);
+    out.push(await p.ev(() => "sandbox after the timer => alerts " + S.alerts.map(a => a.type).join(",")));
+    same(out, ["syncNow => ok merged,stats,devices,skipped,delta ; lastStats object","checkReminders => undefined ; alerts digest","recoverySnapshot => XO real +1","sandbox store sandbox real true true flag true true","sandbox syncNow => rejected sandbox Sync is off in the sandbox. ; lastStats x","sandbox recoverySnapshot => null +0","sandbox rec-take => +1 Manual snapshot","sandbox checkReminders => undefined ; alerts ","sandbox visible => alerts ","sandbox after the timer => alerts digest"]);
   });
 
   await browser.close();

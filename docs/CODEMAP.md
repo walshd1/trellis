@@ -153,7 +153,7 @@ Trellis shell: modal, routing, event delegation, keyboard shortcuts, bulk action
 
 - 296 lines, start-up #46
 - Defines: `openModal`, `closeModal`, `go`, `setNavOpen`, `filtersChanged`, `togglePick`, `renderBulkBar`, `bulkBarFill`, `bulkSetDate`, `submitQuickAdd`, `qaSubmitNow`, `kbMove`, `chordStatus`, `manualSync`, `emacsKey`, `helpModal`, `helpSheet`, `qaHelpTable`, `mw`, `modalLocked`, `scopeOf`, `fscope`, `BULK_EXTRA`, `BULK_AFTER`, `BULK_DATE_FIELDS`, `qaSubmitting`, `seq`, `visibleRows`, `kbTask`, `emacsPrefix`, `seqTimer`
-- Tests: r12.smoke.js
+- Tests: extension-order.smoke.js, r12.smoke.js
 
 <a id="f-js-core-flush-pending-writes-js"></a>
 ### js/core/flush-pending-writes.js
@@ -208,7 +208,7 @@ Save-failure banner with Try again, instead of a passing toast
 
 - 71 lines, start-up #192; From js/wave10-ui.js (step 3).
 - Patches: `toast` L33 (guard)
-- Tests: wave10-ui.smoke.js
+- Tests: extension-order.smoke.js, wave10-ui.smoke.js
 
 <a id="f-js-core-render-perf-js"></a>
 ### js/core/render-perf.js
@@ -275,7 +275,7 @@ Trellis sync layer — shared by the artifact and the native/PWA builds. Snapsho
 
 - 1127 lines, start-up #16
 - Defines (main: `TrellisSync`): `syncFlushSaves`, `buildSnapshot`, `recordSettingsEdits`, `defaultDeviceName`, `syncLiveState`, `applySnapshot`, `applySnapshotNow`, `syncGetMcp`, `_syncLocalMark`, `_syncStart`, `syncNow`, `syncNowRun`, `_syncNowImpl`, `_deltaSyncRun`, `syncChannelsOn`, `syncEnabledChannels`, `syncRegisterChannel`, `syncServerKeys`, `syncInstallCursors`, `syncChannelsFeed`, `syncChannelsRun`, `TrellisSync`, `SYNC_PROVIDERS`, `registerSyncProvider`, `mergeSnapshots`, `SyncEnv`, `SyncEnc`, `_syncInFlight`, `_syncMark`, `SYNC_HOOKS`, `SYNC_CHANNELS`, `_syncQueued`
-- Tests: appflowy-db.smoke.js*, appflowy-pages.smoke.js*, crdt-converge.test.js, docs-publish.smoke.js*, envelope4.test.js, globals.smoke.js*, integrations-extra.test.js, org-extra.smoke.js*, org-extra.test.js, parity.smoke.js*, parity2.smoke.js*, peer-proto.test.js, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, redteam-crypto2.test.js, redteam-depth.smoke.js*, settings-meta.smoke.js, settings-meta.test.js, spaces-e2e.test.js, sync-channels.test.js, sync-crypto.test.js, sync-delta-enc.test.js, sync-merge.test.js, sync.test.js, taskwarrior-r4.smoke.js*, ui-extra.smoke.js*, w13-org.smoke.js*, w13-tasks.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js, wave10-data.test.js, wave11-search.smoke.js*, wave11-sec.smoke.js*, wave11-sec.test.js, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave9-pages.smoke.js*, wave9-pages.test.js, zettel.smoke.js*
+- Tests: appflowy-db.smoke.js*, appflowy-pages.smoke.js*, crdt-converge.test.js, docs-publish.smoke.js*, envelope4.test.js, extension-order.smoke.js*, globals.smoke.js*, integrations-extra.test.js, org-extra.smoke.js*, org-extra.test.js, parity.smoke.js*, parity2.smoke.js*, peer-proto.test.js, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, redteam-crypto2.test.js, redteam-depth.smoke.js*, settings-meta.smoke.js, settings-meta.test.js, spaces-e2e.test.js, sync-channels.test.js, sync-crypto.test.js, sync-delta-enc.test.js, sync-merge.test.js, sync.test.js, taskwarrior-r4.smoke.js*, ui-extra.smoke.js*, w13-org.smoke.js*, w13-tasks.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js, wave10-data.test.js, wave11-search.smoke.js*, wave11-sec.smoke.js*, wave11-sec.test.js, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave9-pages.smoke.js*, wave9-pages.test.js, zettel.smoke.js*
 
 <a id="f-lib-sync-delta-js"></a>
 ### lib/sync-delta.js
@@ -1191,7 +1191,7 @@ Workspace isolation: a workspace's own sync target, credentials and settings (me
 - 217 lines, start-up #101; From js/wave5-big.js (step 3), at its slot in section order. Creates W5B (pure helpers; this file has fnv, each w5b file after it adds its own; Node: app/test/wave5-big.test.js merges them) and window.W5BUI (the merged test hook; helpers shared as W5BUI._h). Its Store interceptors, snapshot hook and applySnapshot wrap keep their order; its reminder guard is a Pipes "reminders:claim" stage (step 5).
 - Defines (main: `W5B`): `W5B`, `W5BUI`
 - Patches: `applySnapshot` L122 (guard)
-- Tests: globals.smoke.js*, redteam-client.smoke.js*, wave5-big.smoke.js, wave5-big.test.js*, wave6-data.smoke.js*
+- Tests: extension-order.smoke.js*, globals.smoke.js*, redteam-client.smoke.js*, wave5-big.smoke.js, wave5-big.test.js*, wave6-data.smoke.js*
 
 <a id="f-js-projects-bookmarks-js"></a>
 ### js/projects/bookmarks.js
@@ -2270,7 +2270,7 @@ Microsoft and Dropbox accounts and sync providers (GXUI
 
 - 112 lines, start-up #96; From js/integrations-extra.js (step 3), at its slot in section order. Creates window.GXUI (the merged test hook; helpers shared as GXUI._h). The 14-line sync-provider section (the plan's sync/file-providers.js part) is kept with it for the start-up weight.
 - Defines (main: `GXUI`): `GXUI`
-- Tests: audit8-app.smoke.js*, globals.smoke.js*, integrations-extra.smoke.js, taskwarrior-r4.smoke.js*, w13-cal.smoke.js*, wave10-int.smoke.js*, wave12-ui.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js
+- Tests: audit8-app.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, integrations-extra.smoke.js, taskwarrior-r4.smoke.js*, w13-cal.smoke.js*, wave10-int.smoke.js*, wave12-ui.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js
 
 <a id="f-js-integrations-task-sources-js"></a>
 ### js/integrations/task-sources.js
@@ -2738,7 +2738,7 @@ Web Push settings (notifications with Trellis closed)
 - 122 lines, start-up #204; From js/wave10-int.js (step 3), at its slot in section order. Creates window.W10IUI (the merged test hook; helpers shared as W10IUI._h). The sync server REST helper (the plan's sync/server-api.js part: that file loads earlier, at wave9-pages.js's slot) stays at this slot. app/test/sw-cache.smoke.js rewrites its push gating (const apps) for the pre-fix build.
 - Defines (main: `W10IUI`): `W10IUI`
 - Patches: `saveSettings` L68 (after)
-- Tests: audit8-app.smoke.js*, globals.smoke.js*, redteam-client2.smoke.js*, sw-cache.smoke.js, wave10-int.smoke.js, wave12-ui.smoke.js*
+- Tests: audit8-app.smoke.js*, extension-order.smoke.js, globals.smoke.js*, redteam-client2.smoke.js*, sw-cache.smoke.js, wave10-int.smoke.js, wave12-ui.smoke.js*
 
 <a id="f-js-platform-native-shell-js"></a>
 ### js/platform/native-shell.js
