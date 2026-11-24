@@ -50,7 +50,9 @@ function pomoRun(mode) {
   try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then(l => { wakeLock = l; }, () => {}); } catch (e) {}
   pomoTrack(mode === "work");
 }
-function pomoFinish(skipped) {
+/** End the current phase (skipped: the user skipped it), between Hooks "pomo:finish" / "pomo:finished" ({skipped}). */
+function pomoFinish(skipped) { const c = { skipped }; Hooks.emit("pomo:finish", c); pomoFinishNow(skipped); Hooks.emit("pomo:finished", c); }
+function pomoFinishNow(skipped) {
   const p = pomoCfg(); const alertOn = p.alert !== false; const chime = alertOn ? window.chime : () => {}; const sysNotify = alertOn ? window.sysNotify : () => {}; const wasWork = POMO.mode === "work";
   if (wasWork) {
     const worked = POMO.kind === "flowtime" || POMO.over ? (pomoElapsed() + (POMO.over ? pomoLen() : 0)) / 60 : (pomoLen() - pomoRemaining()) / 60;

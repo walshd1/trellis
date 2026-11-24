@@ -36,19 +36,15 @@
   /* Taking over (Track here, or starting the same task another device is tracking): this device's copy of the task counts
      time only up to t.tsdAt (the other device's last sync); the other device kept tracking until now, so that gap is
      credited here. The other device gives back everything after this start (stopFrom), so nothing is counted twice. */
-  if (typeof window.spStart === "function") {
-    const s0 = window.spStart;
-    window.spStart = function () {
-      const before = S.settings.tracking ? S.settings.tracking.since : 0; const running = S.ready ? others() : [];
-      const r = s0.apply(this, arguments);
-      const tr = S.settings.tracking; const o = tr && tr.since !== before && running.find(e => e.taskId === tr.taskId); const t = o && S.tasks[tr.taskId];
-      if (t && typeof spAddSec === "function") {
-        const sec = (tr.since - Math.max(Number(t.tsdAt) || 0, o.since)) / 1000;
-        if (sec > 0 && sec < 12 * 3600) { spAddSec(t, typeof spDay === "function" ? spDay(new Date(tr.since)) : today(), sec); t.tsdAt = tr.since; tr.last = tr.since; saveTask(t); }
-      }
-      return r;
-    };
-  }
+  Hooks.on("tracking:start", c => { c.running = S.ready ? others() : []; }); // before js/views/focus-page.js's guard (prio 10)
+  Hooks.on("tracking:after", c => {
+    if (c.kind !== "start") return;
+    const tr = S.settings.tracking; const o = tr && tr.since !== c.before && c.running && c.running.find(e => e.taskId === tr.taskId); const t = o && S.tasks[tr.taskId];
+    if (t && typeof spAddSec === "function") {
+      const sec = (tr.since - Math.max(Number(t.tsdAt) || 0, o.since)) / 1000;
+      if (sec > 0 && sec < 12 * 3600) { spAddSec(t, typeof spDay === "function" ? spDay(new Date(tr.since)) : today(), sec); t.tsdAt = tr.since; tr.last = tr.since; saveTask(t); }
+    }
+  });
   function presenceCheck() {
     if (!S.ready || typeof spStop !== "function") return;
     const me = deviceId(); const tr = S.settings.tracking; const P = pres(); const mine = P[me];

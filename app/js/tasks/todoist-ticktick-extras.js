@@ -314,17 +314,13 @@
      5e. Pomodoro: long break, interval, auto-start; ambient noise; estimated pomodoros
      ====================================================================== */
   const pc = () => (typeof pomoCfg === "function" ? pomoCfg() : Object.assign({ work: 25, brk: 5, long: 15, cycles: 4 }, S.settings.pomo || {}));
-  if (typeof pomoFinish === "function") {
-    const origFinish = pomoFinish;
-    pomoFinish = function (skipped) { // eslint-disable-line no-global-assign
-      const p = pc(); const wasPomoWork = POMO.kind === "pomodoro" && POMO.mode === "work" && !POMO.over && !(p.overtime && !skipped); const wasBreak = POMO.mode !== "work";
-      const r = origFinish.apply(this, arguments);
-      if (wasPomoWork && POMO.mode !== "work" && POMO.running && p.autoBreak === false) { POMO.running = false; POMO.remaining = null; if (typeof releaseWake === "function") releaseWake(); }
-      if (wasBreak && POMO.kind === "pomodoro" && POMO.mode === "work" && !POMO.running && p.autoWork) { pomoRun("work"); toast(TT("autoNext", "Next focus session started.")); }
-      if (S.route === "focus") renderBody();
-      return r;
-    };
-  }
+  Hooks.on("pomo:finish", c => { const p = c.ttCfg = pc(); c.ttWasPomoWork = POMO.kind === "pomodoro" && POMO.mode === "work" && !POMO.over && !(p.overtime && !c.skipped); c.ttWasBreak = POMO.mode !== "work"; });
+  Hooks.on("pomo:finished", c => {
+    const p = c.ttCfg;
+    if (c.ttWasPomoWork && POMO.mode !== "work" && POMO.running && p.autoBreak === false) { POMO.running = false; POMO.remaining = null; if (typeof releaseWake === "function") releaseWake(); }
+    if (c.ttWasBreak && POMO.kind === "pomodoro" && POMO.mode === "work" && !POMO.running && p.autoWork) { pomoRun("work"); toast(TT("autoNext", "Next focus session started.")); }
+    if (S.route === "focus") renderBody();
+  });
   /* Ambient noise generated in the browser (no files): white, pink-ish "rain" and brown noise while a focus session runs. */
   const NOISE = { ctx: null, src: null, kind: null };
   function noiseBuffer(ac, kind) {

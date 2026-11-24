@@ -406,6 +406,11 @@ function spStop(opts = {}) {
   saveSettings(); spLive();
   if (!opts.silent && t) toast(I7("t.Stoppedontoday", "Stopped. {v} on “{title}” today.", { v: H(spDaySec(t)), title: t.title.slice(0, 40) }));
 }
+/* window.spStart / spStop (other files): Hooks "tracking:start" / "tracking:after" around the block-scoped functions above, which
+   call each other directly (CONTRACT.md section 5). */
+const spSince = () => (S.settings.tracking ? S.settings.tracking.since : 0);
+const spStartHooked = function (id, opts) { const c = { kind: "start", id, opts, before: spSince() }; if (Hooks.ask("tracking:start", c)) spStart.apply(this, arguments); Hooks.emit("tracking:after", c); };
+const spStopHooked = function (opts) { const c = { kind: "stop", opts, before: spSince() }; spStop.apply(this, arguments); Hooks.emit("tracking:after", c); };
 function spToggle(id) { const tr = S.settings.tracking; if (tr && (tr.taskId === id || spSubIds(S.tasks[id] || {}).includes(tr.taskId))) spStop(); else spStart(id); }
 function spBoot() {
   SPX.booted = true;
@@ -1110,6 +1115,6 @@ addStyle(`
 /* ---------- boot ---------- */
 setInterval(() => { try { spTick(); } catch (e) { console.error(e); } }, 1000);
 window.addEventListener("beforeunload", () => { try { if (S.settings.tracking) { spTick(true); } } catch (e) {} });
-Object.assign(window, { SPX, spStart, spStop, spToggle, spTick, spDay, spTotalSec, spDaySec, spAddSec, spSettingsHTML, spDurDialog, spSweep, spOpenIdle, spApplyPanel, spCounterTick, spWorkDay, spMetrics });
+Object.assign(window, { SPX, spStart: spStartHooked, spStop: spStopHooked, spToggle, spTick, spDay, spTotalSec, spDaySec, spAddSec, spSettingsHTML, spDurDialog, spSweep, spOpenIdle, spApplyPanel, spCounterTick, spWorkDay, spMetrics });
 
 }

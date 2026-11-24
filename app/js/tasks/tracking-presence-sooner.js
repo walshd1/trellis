@@ -37,9 +37,5 @@
   W.pollTick = pollTick;
   setInterval(() => { try { pollTick(); } catch (e) {} }, 5000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (othersTracking().length || S.settings.tracking) && Date.now() - lastPoll > 5000) lightSync("visible"); });
-  ["spStart", "spStop"].forEach(name => {
-    if (typeof window[name] !== "function") return;
-    const f0 = window[name];
-    window[name] = function () { const before = S.settings.tracking ? S.settings.tracking.since : 0; const r = f0.apply(this, arguments); const after = S.settings.tracking ? S.settings.tracking.since : 0; if (before !== after && window.W7D && W7D.presenceCheck) { try { W7D.presenceCheck(); } catch (e) {} } return r; };
-  });
+  Hooks.on("tracking:after", c => { const after = S.settings.tracking ? S.settings.tracking.since : 0; if (c.before !== after && window.W7D && W7D.presenceCheck) { try { W7D.presenceCheck(); } catch (e) {} } });
 })();

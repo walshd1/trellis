@@ -899,7 +899,7 @@
   "js/sync/live-push.js": {
    "area": "sync",
    "to": "js/sync/live-push.js",
-   "note": "From js/wave10-data.js (step 3), at its slot in section order. W10D.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Wraps spStart / spStop / syncNow; its Settings section keeps its order."
+   "note": "From js/wave10-data.js (step 3), at its slot in section order. W10D.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Wraps syncNow; its Hooks \"tracking:after\" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order."
   },
   "js/platform/web-push.js": {
    "area": "platform",
@@ -1323,7 +1323,7 @@
   "js/tasks/tracking-presence.js": {
    "area": "tasks",
    "to": "js/tasks/tracking-presence.js",
-   "note": "From js/wave7-data.js (step 3), at its slot in section order. Wraps spStart; its AFTER entry keeps its order."
+   "note": "From js/wave7-data.js (step 3), at its slot in section order. Its Hooks \"tracking:start\" / \"tracking:after\" listeners (taking over another device's timer) run first (step 5); its AFTER entry keeps its order."
   },
   "js/integrations/plugin-commands.js": {
    "area": "integrations",
@@ -1447,7 +1447,7 @@
   "js/tasks/tracking-presence-sooner.js": {
    "area": "tasks",
    "to": "js/tasks/tracking-presence-sooner.js",
-   "note": "From js/wave9-data.js (step 3), at its slot in section order. Stays at wave9-data.js's slot (js/tasks/tracking-presence.js loads at wave7-data.js's slot): spStart / spStop wrapper order."
+   "note": "From js/wave9-data.js (step 3), at its slot in section order. Stays at wave9-data.js's slot (js/tasks/tracking-presence.js loads at wave7-data.js's slot): its Hooks \"tracking:after\" listener runs after tracking-presence's and before js/sync/live-push.js's (step 5)."
   },
   "js/io/pdf-writer.js": {
    "area": "io",

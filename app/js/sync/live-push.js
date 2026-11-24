@@ -126,12 +126,7 @@
     } catch (e) { return false; }
   }
   W.publishPresence = publishPresence;
-  ["spStart", "spStop"].forEach(name => wrapGlobal(name, f0 => function () {
-    const before = S.settings.tracking ? S.settings.tracking.since : 0; const r = f0.apply(this, arguments);
-    const after = S.settings.tracking ? S.settings.tracking.since : 0;
-    if (before !== after) setTimeout(() => { publishPresence(); }, 0);
-    return r;
-  }));
+  Hooks.on("tracking:after", c => { const after = S.settings.tracking ? S.settings.tracking.since : 0; if (c.before !== after) setTimeout(() => { publishPresence(); }, 0); });
   /* Settings → Sync: the state of the live channel */
   SETTINGS_SECTIONS.push({ id: "w10d-push", title: () => IT("pushTitle", "Live updates"), html: () => {
     if (!hasServerCfg()) return `<p class="muted w10d-small">${esc(IT("pushNone", "With a Trellis Sync server set up, changes from your other devices arrive within seconds. Other sync services are checked on a schedule."))}</p>`;

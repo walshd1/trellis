@@ -1,12 +1,12 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 72,
-    "wrapGlobal": 18,
+    "overrides": 66,
+    "wrapGlobal": 17,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1572,
-    "windowAssign": 165
+    "typeofGuards": 1569,
+    "windowAssign": 164
   },
   "files": {
     "integrations/connectors.js": {
@@ -22,7 +22,7 @@
       "overrides": 1
     },
     "tasks/todoist-ticktick-extras.js": {
-      "overrides": 3
+      "overrides": 2
     },
     "tasks/delete-confirm-setting.js": {
       "overrides": 1
@@ -77,9 +77,6 @@
     "integrations/plugin-api-folders.js": {
       "overrides": 1
     },
-    "tasks/tracking-presence.js": {
-      "overrides": 1
-    },
     "integrations/plugin-commands.js": {
       "overrides": 1
     },
@@ -98,9 +95,6 @@
     "tasks/repeat-modes.js": {
       "overrides": 1
     },
-    "tasks/tracking-presence-sooner.js": {
-      "overrides": 2
-    },
     "core/save-safety.js": {
       "overrides": 1
     },
@@ -112,8 +106,8 @@
       "wrapGlobal": 2
     },
     "sync/live-push.js": {
-      "overrides": 3,
-      "wrapGlobal": 2
+      "overrides": 1,
+      "wrapGlobal": 1
     },
     "platform/web-push-settings.js": {
       "overrides": 1
