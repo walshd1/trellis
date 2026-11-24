@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1656,
+    "typeofGuards": 1655,
     "windowAssign": 180
   },
   "files": {
@@ -75,9 +75,33 @@
     "calendar/external-calendars.js": {
       "overrides": 4
     },
-    "wave5-big.js": {
-      "overrides": 13,
-      "wrapGlobal": 12
+    "projects/workspace-isolation.js": {
+      "overrides": 2,
+      "wrapGlobal": 2
+    },
+    "core/sandbox.js": {
+      "overrides": 4,
+      "wrapGlobal": 3
+    },
+    "tasks/time-zones.js": {
+      "overrides": 2,
+      "wrapGlobal": 2
+    },
+    "tasks/comments.js": {
+      "overrides": 1,
+      "wrapGlobal": 1
+    },
+    "integrations/obsidian-vault.js": {
+      "overrides": 1,
+      "wrapGlobal": 1
+    },
+    "tasks/rich-notes.js": {
+      "overrides": 1,
+      "wrapGlobal": 1
+    },
+    "io/sign-in-import.js": {
+      "overrides": 2,
+      "wrapGlobal": 2
     },
     "tasks/quick-add.js": {
       "overrides": 3

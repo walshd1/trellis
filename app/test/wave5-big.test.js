@@ -1,7 +1,8 @@
-/* Pure helpers of js/wave5-big.js (W5B). Run: node test/wave5-big.test.js */
+/* Pure helpers of the w5b files (W5B: each file adds its part in the page). Run: node test/wave5-big.test.js */
 "use strict";
 const assert = require("node:assert");
-const W5B = require("../js/wave5-big.js");
+const W5B = Object.assign({}, ...["projects/workspace-isolation", "tasks/time-zones", "tasks/comments", "integrations/obsidian-vault", "tasks/rich-notes",
+  "projects/bookmarks", "integrations/issue-sources", "io/sign-in-import"].map(f => require("../js/" + f + ".js")));
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log("  ok - " + name); };
 

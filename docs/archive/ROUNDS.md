@@ -701,3 +701,26 @@ scripts/codemap-areas.json notes the source of each new file.
  *     a nudge does not upload again unless something changed locally (no sync storms between devices).
  * API window.W11P: {win, hydrate, hydrateAll, stats, pass, upload: {state, edits, runs, pending}, setLiveUpload(on)}. */
 ```
+
+## `app/js/wave5-big.js`
+
+```text
+/* Trellis wave 5 — larger gap closers from docs/benchmarks/FULL-*.md (round 3) — js/wave5-big.js (prefix w5b)
+ * Mindwtr and Vikunja are AGPL-3.0: behaviour from their user docs only, no code. Todoist, OmniFocus, Microsoft To Do,
+ * Trello: public documentation / product knowledge only. Super Productivity (MIT): behaviour only, no code copied.
+ *   1. Workspace isolation (Mindwtr 241): per device, a workspace can keep its own sync target, credentials and settings
+ *      (meta wsConf, js/core/storage.js wsPrefix); only the open workspace syncs when isolated; the window title names it.
+ *   2. Sandbox (Mindwtr A18): sample data in memory, never saved or synced, with Reset and Exit.
+ *   3. Per-task time zone (Todoist 20): task.tz fixes the task's times to a zone; floating (no tz) is the default.
+ *      Reminders, the calendar and the row chip convert to this device's zone.
+ *   4. Comments (Todoist 85): emoji reactions, @mentions of known people, voice notes (js/fixes-data.js recorder).
+ *   5. Plug-ins (OmniFocus 60): projects, tags, perspectives, alerts / prompts / forms on top of js/org-extra.js's
+ *      sandboxed plug-ins; plug-ins can be shared through sync, and each device has to allow a shared plug-in itself.
+ *   6. Obsidian vault watching and completion write-back (Mindwtr 247), File System Access API.
+ *   7. Rich editor tables and images (Vikunja VK-T04 extras, js/ui-extra.js) and list background photos that sync (VK-P06).
+ *   8. Project bookmarks for files and commands in the desktop app (SP-A08); Gitea and Redmine issue sources and worklog
+ *      upload to GitHub / GitLab / Gitea comments and Redmine time entries (SP-D07).
+ *   9. Trello and Microsoft To Do import by signing in (Vikunja VK-S05).
+ * Pure helpers live in the W5B global (Node tests: test/wave5-big.test.js); the browser part plugs in through the
+ * registries and wrapped globals. See CONTRACT.md "Wave 5 (js/wave5-big.js)". */
+```

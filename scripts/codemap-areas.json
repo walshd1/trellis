@@ -1047,9 +1047,55 @@
    "to": "js/tasks/inline-rename.js",
    "note": "lazy (ui-interact.js W13A); one lazy unit: in-place rename and the installed-font list"
   },
-  "js/wave5-big.js": {
+  "js/projects/workspace-isolation.js": {
    "area": "projects",
-   "split": true
+   "to": "js/projects/workspace-isolation.js",
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. Creates W5B (pure helpers; this file has fnv, each w5b file after it adds its own; Node: app/test/wave5-big.test.js merges them) and window.W5BUI (the merged test hook; helpers shared as W5BUI._h). Its Store interceptors, snapshot hook and applySnapshot / activeReminderTimes wraps keep their order."
+  },
+  "js/core/sandbox.js": {
+   "area": "core",
+   "to": "js/core/sandbox.js",
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. Its recoverySnapshot wrap patches js/views/view-options.js's original (mindwtr-gaps' recovery snapshots), which loads earlier; its syncNow / checkReminders wraps and the sandbox guard on the GX sources keep their order (the Gitea / Redmine sources in js/integrations/issue-sources.js, after it, guard themselves with W5BUI._h.sbGuard)."
+  },
+  "js/tasks/time-zones.js": {
+   "area": "tasks",
+   "to": "js/tasks/time-zones.js",
+   "note": "From js/wave5-big.js (step 3), at its slot in section order."
+  },
+  "js/tasks/comments.js": {
+   "area": "tasks",
+   "to": "js/tasks/comments.js",
+   "note": "From js/wave5-big.js (step 3), at its slot in section order."
+  },
+  "js/integrations/plugins-api.js": {
+   "area": "integrations",
+   "to": "js/integrations/plugins-api.js",
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. Stays at wave5-big.js's slot (the plan's move to wave7-data.js's slot needed checks on OXPLG_BOOT and the SETTINGS_SECTIONS order; js/integrations/plugin-api-folders.js and plugin-commands.js, which build on it, load later)."
+  },
+  "js/integrations/obsidian-vault.js": {
+   "area": "integrations",
+   "to": "js/integrations/obsidian-vault.js",
+   "note": "From js/wave5-big.js (step 3), at its slot in section order."
+  },
+  "js/tasks/rich-notes.js": {
+   "area": "tasks",
+   "to": "js/tasks/rich-notes.js",
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. The background photo sync (VK-P06) goes with section 7 here; js/settings/list-backgrounds.js (wave7-data.js's photos) loads later."
+  },
+  "js/projects/bookmarks.js": {
+   "area": "projects",
+   "to": "js/projects/bookmarks.js",
+   "note": "From js/wave5-big.js (step 3), at its slot in section order."
+  },
+  "js/integrations/issue-sources.js": {
+   "area": "integrations",
+   "to": "js/integrations/issue-sources.js",
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. The Gitea / Redmine normalizers are vendored to the server: server/scripts/vendor.js copies this file to vendor/wave5-big.js (the name server/src/integrations.js and server/test/wave10-sources.test.js require); in Node its module.exports is the pure part."
+  },
+  "js/io/sign-in-import.js": {
+   "area": "io",
+   "to": "js/io/sign-in-import.js",
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. Ends with the w5b files' shared render / renderDrawer hook (workspace watch, plug-in watch, background photos, sandbox banner, title, comments, image picker), last at the slot as before: S.ready can already be true while scripts load, so its first tick still runs after every w5b file. app/test/redteam-client.smoke.js RTC-04b reads this file's Trello hand-off."
   },
   "js/tasks/tracking-switch.js": {
    "area": "tasks",
@@ -1508,88 +1554,6 @@
   }
  },
  "split": {
-  "js/wave5-big.js": {
-   "default": "js/projects/workspace-isolation.js",
-   "blocks": [
-    {
-     "match": "^time zones",
-     "to": "js/tasks/time-zones.js"
-    },
-    {
-     "match": "^Markdown tables",
-     "to": "js/tasks/rich-notes.js"
-    },
-    {
-     "match": "^Obsidian write-back",
-     "to": "js/integrations/obsidian-vault.js"
-    },
-    {
-     "match": "^issue sources",
-     "to": "js/integrations/issue-sources.js"
-    },
-    {
-     "match": "^worklog upload",
-     "to": "js/integrations/issue-sources.js"
-    },
-    {
-     "match": "^Trello / Microsoft Graph",
-     "to": "js/io/sign-in-import.js"
-    },
-    {
-     "match": "^misc",
-     "to": "js/projects/workspace-isolation.js",
-     "note": "small pure helpers: copy each to the files that use it"
-    },
-    {
-     "match": "^Browser part",
-     "to": "js/projects/workspace-isolation.js",
-     "note": "the browser IIFE's shared locals: copy the ones each file uses"
-    },
-    {
-     "match": "^1\\. Workspace isolation",
-     "to": "js/projects/workspace-isolation.js"
-    },
-    {
-     "match": "^2\\. Sandbox",
-     "to": "js/core/sandbox.js"
-    },
-    {
-     "match": "^3\\. Per-task time zone",
-     "to": "js/tasks/time-zones.js"
-    },
-    {
-     "match": "^4\\. Comments",
-     "to": "js/tasks/comments.js"
-    },
-    {
-     "match": "^5\\. Plug-ins",
-     "to": "js/integrations/plugins-api.js"
-    },
-    {
-     "match": "^6\\. Obsidian",
-     "to": "js/integrations/obsidian-vault.js"
-    },
-    {
-     "match": "^7\\. Rich editor",
-     "to": "js/tasks/rich-notes.js"
-    },
-    {
-     "match": "^8\\. Project bookmarks",
-     "to": "js/projects/bookmarks.js",
-     "note": "the Gitea / Redmine source and worklog lines go to js/integrations/issue-sources.js"
-    },
-    {
-     "match": "^9\\. Trello",
-     "to": "js/io/sign-in-import.js"
-    },
-    {
-     "match": "shared render hook and styles",
-     "to": "js/projects/workspace-isolation.js",
-     "note": "rules go to the feature files above, rule by rule"
-    }
-   ],
-   "note": "W5B (pure helpers; Node: test/wave5-big.test.js) and W5BUI (browser hooks, 24 test uses). The Gitea / Redmine normalizers are vendored to the server (vendor/wave5-big.js, required by server/src/integrations.js): js/integrations/issue-sources.js stays Node-requireable and server/scripts/vendor.js names it."
-  },
   "js/wave13-cal.js": {
    "default": "js/tasks/link-titles.js",
    "blocks": [],

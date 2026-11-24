@@ -231,7 +231,7 @@ const PLG = {
   }, { init: SEED });
   // the Trello hand-off entry never holds the token, and it is removed right after use
   await T("RTC-04b", async ({ ev, ok, wait }) => {
-    const src = fs.readFileSync(path.join(ROOT, "js", "wave5-big.js"), "utf8");
+    const src = fs.readFileSync(path.join(ROOT, "js", "io", "sign-in-import.js"), "utf8");
     ok(/localStorage\.setItem\("w5bTrelloHandoff", JSON\.stringify\(\{ at: Date\.now\(\) \}\)\)/.test(src) && !/w5bTrelloHandoff", JSON\.stringify\(\{ token/.test(src), "the new tab writes only a signal ({at}) to localStorage, not the token");
     await ev(() => TrellisVault.ready);
     await ev(() => { TrellisStorage.meta.set("w5bTrello", { key: "k", token: "ATTA" + "beef".repeat(16) }); });
