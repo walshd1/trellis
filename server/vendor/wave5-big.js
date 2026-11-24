@@ -64,7 +64,7 @@
     if (GX.SOURCES.gitlab && !GX.SOURCES.gitlab.comment) GX.SOURCES.gitlab.comment = async (p, ref, body, o) => { await GX.http(o.fetch, `${glBase(p)}/api/v4/projects/${encodeURIComponent(ref.projectId)}/issues/${ref.iid}/notes`, { method: "POST", headers: { "PRIVATE-TOKEN": p.token, "Content-Type": "application/json" }, body: JSON.stringify({ body }) }); };
     if (sbGuard) ["gitea", "redmine"].forEach(k => { const d = GX.SOURCES[k]; ["fetch", "close", "reopen"].forEach(m => { d[m] = sbGuard(d[m]); }); });
   }
-  window.GX_SRC_LABELS = () => ({ gitea: IT("srcGitea", "Gitea issues assigned to me"), redmine: IT("srcRedmine", "Redmine issues assigned to me") });
+  SOURCE_LABELS.push(() => ({ gitea: IT("srcGitea", "Gitea issues assigned to me"), redmine: IT("srcRedmine", "Redmine issues assigned to me") }));
 
   /* Worklog upload: tracked time per day (task.tsd, js/tasks/time-tracking.js) on tasks linked to an issue goes up once:
      GitHub / GitLab / Gitea as a comment, Redmine as a time entry. Sent amounts live on the task (task.wlSent {day: seconds}). */

@@ -250,12 +250,9 @@
     // like js/core/sandbox.js: integrations that reach outside stay off in the sample-data sandbox
     added.forEach(k => { const d = GX.SOURCES[k]; ["fetch", "close", "reopen"].forEach(m => { const fn = d[m]; if (typeof fn === "function" && !d["w5b" + m]) { d[m] = function () { if (window.W5BUI && W5BUI.sandbox) return Promise.reject({ code: "sandbox", message: IT("sandbox", "Sync is off in the sandbox.") }); return fn.apply(this, arguments); }; d["w5b" + m] = true; } }); });
   }
-  {
-    const prev = window.GX_SRC_LABELS;
-    window.GX_SRC_LABELS = () => Object.assign({}, typeof prev === "function" ? prev() : {}, { jira: IT("srcJira", "Jira issues assigned to me"), openproject: IT("srcOp", "OpenProject work packages assigned to me"), azdo: IT("srcAz", "Azure DevOps work items assigned to me"), linear: IT("srcLin", "Linear issues assigned to me") },
+  SOURCE_LABELS.push(() => Object.assign({ jira: IT("srcJira", "Jira issues assigned to me"), openproject: IT("srcOp", "OpenProject work packages assigned to me"), azdo: IT("srcAz", "Azure DevOps work items assigned to me"), linear: IT("srcLin", "Linear issues assigned to me") },
       Object.fromEntries(Object.entries(GX.SOURCES).filter(e => e[1].bw).map(([k, d]) => [k, LX("w12u.srcBw", "{name}: assigned to me", { name: d.webName })])), // lib/bw-sources.js (js/integrations/issue-providers.js)
-      (() => { try { return GX.SOURCES.clickup; } catch (e) { return null; } })() ? { clickup: LX("w12u.srcClickup", "ClickUp tasks assigned to me"), trello: LX("w12u.srcTrello", "Trello cards I'm a member of"), deck: LX("w12u.srcDeck", "Nextcloud Deck cards assigned to me") } : {}); // wave 12 (js/integrations/issue-sources-more.js)
-  }
+      (() => { try { return GX.SOURCES.clickup; } catch (e) { return null; } })() ? { clickup: LX("w12u.srcClickup", "ClickUp tasks assigned to me"), trello: LX("w12u.srcTrello", "Trello cards I'm a member of"), deck: LX("w12u.srcDeck", "Nextcloud Deck cards assigned to me") } : {})); // wave 12 (js/integrations/issue-sources-more.js)
   AFTER.push(() => {
     const f = $1('form[data-form="gx-src-add"]'); if (!f || f.querySelector('[name="w10iUser"]')) return;
     const grid = f.querySelector(".fl-grid") || f;
