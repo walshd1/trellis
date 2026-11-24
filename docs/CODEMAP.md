@@ -64,7 +64,7 @@ Trellis engine: pure GTD rules (availability, Focus sections, sequential project
 
 - 627 lines, start-up #1
 - Defines (main: `Engine`): `Engine`
-- Tests: bench-engine.smoke.js*, bench-engine.test.js, bugs.smoke.js*, engine.test.js, fixes-data.test.js, globals.smoke.js*, i18n-extra.smoke.js*, parity2.smoke.js*, plan-engine.test.js, plane-a.smoke.js*, plane-b.smoke.js*, sp-vik.smoke.js*, taskwarrior-b.smoke.js*, taskwarrior.smoke.js*, taskwarrior.test.js, things-of.smoke.js*, ui-calendar.smoke.js, ui-flows.smoke.js, ui-sp.smoke.js*, wave5-data.smoke.js*, wave9-data.smoke.js
+- Tests: bench-engine.smoke.js*, bench-engine.test.js, bugs.smoke.js*, engine.test.js, extension-order.smoke.js*, fixes-data.test.js, globals.smoke.js*, i18n-extra.smoke.js*, parity2.smoke.js*, plan-engine.test.js, plane-a.smoke.js*, plane-b.smoke.js*, sp-vik.smoke.js*, taskwarrior-b.smoke.js*, taskwarrior.smoke.js*, taskwarrior.test.js, things-of.smoke.js*, ui-calendar.smoke.js, ui-flows.smoke.js, ui-sp.smoke.js*, wave5-data.smoke.js*, wave9-data.smoke.js
 
 <a id="f-js-core-recur-js"></a>
 ### js/core/recur.js
@@ -73,7 +73,7 @@ Trellis — recurrence engine (pure). Clean-room implementation from public docs
 
 - 461 lines, start-up #2
 - Defines (main: `Recur`): `Recur`
-- Tests: bench-engine.test.js, globals.smoke.js*, importers.test.js, integrations.test.js, io-extra.test.js, parse.test.js, plan-engine.test.js, recur.test.js, sp-vik.smoke.js*, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, things-of.smoke.js*, ui-calendar.smoke.js, ui-flows.smoke.js, ui-sp.test.js, w13-dates.test.js, wave9-ai.smoke.js*
+- Tests: bench-engine.test.js, extension-order.smoke.js*, globals.smoke.js*, importers.test.js, integrations.test.js, io-extra.test.js, parse.test.js, plan-engine.test.js, recur.test.js, sp-vik.smoke.js*, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, things-of.smoke.js*, ui-calendar.smoke.js, ui-flows.smoke.js, ui-sp.test.js, w13-dates.test.js, wave9-ai.smoke.js*
 
 <a id="f-js-core-parse-js"></a>
 ### js/core/parse.js

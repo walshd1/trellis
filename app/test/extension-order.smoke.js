@@ -100,7 +100,16 @@
      XO-53 the same with marked + DOMPurify (served from app/vendor when it is there)
      XO-54 redaction: toasts (before every "toast:show" listener), the debug log by name and window.dlog, a throwing
            message, console errors; since the redaction was widened, also the file's own entries (window errors and
-           unhandled rejections) and js/views/view-options.js's copy */
+           unhandled rejections) and js/views/view-options.js's copy
+   Leftover wrappers (recorded before they became Layers, CONTRACT.md section 5):
+     XO-55 quickAdd: the default project, the add bar's fields, note and position, default estimates and notes template
+     XO-56 render passes: Engine.laterMap once per pass; the slip-box index reused within a task, dropped by page and
+           slip-box writes
+     XO-57 SP.behindRoll per repeat mode, skipped repeat dates, single-action lists never stalled
+     XO-58 the project form: repeat, complete with the last action and single-action list, in order
+     XO-59 Add above / below next to the reference task
+     XO-60 Focus: the companion card
+     XO-61 duplicate a project with sub-projects, alert notes, note-list route meta, the planner's view filters */
 "use strict";
 const { chromium } = require("playwright");
 const path = require("path");
@@ -1327,6 +1336,182 @@ const sideSig = p => p.ev(() => {
     out.push(await p.ev(() => { const raw = localStorage.getItem("trellis-debug-log-v1") || "[]"; const a = JSON.parse(raw); return "uncaught error => " + a.map(e => e.level + ":" + e.msg.replace(/ \(.*\)$/, "")).join(" | ") + (/hunter2|sk-ant/.test(raw) ? " LEAKED" : ""); }));
     out.push(await p.ev(() => "flags " + !!window.toast._w11x + " " + typeof window.dlog));
     same(out, ["toast secret => undefined ; first pw [redacted] here,last pw [redacted] here ; shown pw [redacted] here","toast token => undefined ; first Authorization: Bearer [redacted] and [redacted],last Authorization: Bearer [redacted] and [redacted] ; shown Authorization: Bearer [redacted] and [redacted]","toast number => undefined ; first 42,last 42 ; shown 42","toast object => undefined ; first obj hunter2-SECRET-xyz-998877,last obj hunter2-SECRET-xyz-998877 ; shown obj hunter2-SECRET-xyz-998877","toast undo => undefined ; first [redacted],last [redacted] ; shown [redacted]Undo","window.dlog => undefined ; info:key [redacted]","dlog name => undefined undefined undefined ; warn: | x:123 | y:","dlog throwing msg => threw boom ; ","console.error => error:upstream [redacted]","own toggle => info:Debug log turned on","view-options dlog => info:[redacted] from a task row ; global info:[redacted] again","error event => error:boom [redacted]","rejection event => error:Unhandled promise rejection: lost Bearer [redacted] [redacted]","uncaught error => error:Uncaught Error: uncaught [redacted] [redacted]","flags true function"], "toasts, debug log and console redaction");
+  });
+
+  /* Leftover wrappers (recorded on the unconverted tree, before they became Layers): quick add, render-perf's object-method
+     memos, repeat and next-action guards, the project form, Add above / below, Focus, duplicate with sub-projects, alert notes,
+     note lists, the planner's view filters */
+  const xoOps = () => { const ops = []; const off = Store.on("change", cs => (cs.ops || []).forEach(o => ops.push(o.coll + ":" + ((o.rec && (o.rec.title || o.rec.name)) || o.kind)))); return { ops, off, take: () => { const r = ops.filter((x, i, a) => x !== a[i - 1]).join(","); ops.length = 0; return r; } }; };
+  await T("XO-55", async (p, ok, same) => {
+    await PAUSE(p); await norm(p);
+    same(await p.ev(xoOpsSrc => {
+      const xoOps = (0, eval)(xoOpsSrc); const O = xoOps(); const out = []; const toasts = [];
+      Hooks.on("toast:show", c => { toasts.push(String(c.msg)); }, 1e6);
+      const pj = createProject({ name: "Default" }); const pk = createProject({ name: "Given" });
+      const sig = t => (t ? xoN([t.title, t.status, t.projectId ? S.projects[t.projectId].name : "-", t.estimate || "", (t.tags || []).join("+"), (t.notes || "").replace(/\n/g, "/"), t.due || "", t.recurrence ? t.recurrence.freq : "", JSON.stringify(t.pos || null), t.focusOrder == null ? "" : "fo"].join("|")) : String(t));
+      const step = (label, fn) => { O.take(); toasts.length = 0; const before = new Set(Object.keys(S.tasks)); let r; try { r = fn(); } catch (e) { r = "threw " + e.message; } const made = Object.values(S.tasks).filter(t => !before.has(t.id)).sort((a, b) => a.createdAt - b.createdAt || a.title.localeCompare(b.title)).map(sig); out.push(label + " => " + (r && typeof r === "object" ? sig(Array.isArray(r) ? r[0] : r) : String(r)) + " ; made " + made.join(" / ") + " ; ops " + O.take() + " ; toasts " + toasts.join(" / ")); };
+      go("inbox"); render();
+      step("plain", () => quickAdd("Plain one", { status: "inbox" }));
+      S.settings.defaultProjectId = pj.id; saveSettings();
+      step("default project", () => quickAdd("Defaulted", { status: "next" }));
+      step("defaults.projectId wins", () => quickAdd("Given one", { status: "next", projectId: pk.id }));
+      step("no defaults", () => quickAdd("Bare"));
+      step("silent", () => quickAdd("Quiet", undefined, { silent: true }));
+      S.settings.spvEstTask = 15; S.settings.spvEstSub = 5; S.settings.spvNotesTpl = "TPL"; saveSettings();
+      step("estimate and template", () => quickAdd("Estimated"));
+      step("two lines", () => quickAdd("Parent\n  Child"));
+      S.settings.spvAddTop = true; saveSettings();
+      step("bar", () => { qaSubmitting++; try { S.ui.spvQa = { fields: { tags: ["bar"], projectId: pk.id, recurrence: { freq: "daily", interval: 1 } }, note: true, search: false, sel: 0, noteText: "Bar note" }; return quickAdd("Bar task", { tags: ["given"] }); } finally { qaSubmitting--; } });
+      out.push("spvQa after " + JSON.stringify(S.ui.spvQa));
+      step("bar, default project", () => { qaSubmitting++; try { S.ui.spvQa = { fields: { estimate: 40 }, note: false, search: false, sel: 0, noteText: "" }; return quickAdd("Bar plain", {}); } finally { qaSubmitting--; } });
+      step("empty", () => quickAdd("   "));
+      step("archived default", () => { pj.status = "archived"; saveProject(pj); return quickAdd("After archive"); });
+      step("non-string", () => quickAdd(null));
+      O.off(); return out;
+    }, xoOps.toString()), ["plain => Plain one|inbox|-||||||{}| ; made Plain one|inbox|-||||||{}| ; ops tasks:Plain one ; toasts Added to Inbox","default project => Defaulted|next|Default||||||{}| ; made Defaulted|next|Default||||||{}| ; ops projects:Default,tasks:Defaulted ; toasts Added to Default","defaults.projectId wins => Given one|next|Given||||||{}| ; made Given one|next|Given||||||{}| ; ops projects:Given,tasks:Given one ; toasts Added to Given","no defaults => Bare|inbox|Default||||||{}| ; made Bare|inbox|Default||||||{}| ; ops projects:Default,tasks:Bare ; toasts Added to Inbox","silent => Quiet|inbox|Default||||||{}| ; made Quiet|inbox|Default||||||{}| ; ops projects:Default,tasks:Quiet ; toasts ","estimate and template => Estimated|inbox|Default|15||TPL|||{}| ; made Estimated|inbox|Default|15||TPL|||{}| ; ops projects:Default,tasks:Estimated ; toasts Added to Inbox","two lines => Parent|inbox|Default|15||TPL|||{}| ; made Child|inbox|Default|5|||||{}| / Parent|inbox|Default|15||TPL|||{}| ; ops projects:Default,tasks:Parent,projects:Default,tasks:Child,tasks:Parent,tasks:Child,tasks:Parent,tasks:Child ; toasts Added 2 tasks","bar => Bar task|inbox|Given|15|given+bar|TPL//Bar note|2026-11-17|daily|{\"r:inbox\":-1}| ; made Bar task|inbox|Given|15|given+bar|TPL//Bar note|2026-11-17|daily|{\"r:inbox\":-1}| ; ops projects:Given,tasks:Bar task ; toasts Added to Inbox","spvQa after {\"fields\":{},\"note\":true,\"search\":false,\"sel\":0,\"noteText\":\"\"}","bar, default project => Bar plain|inbox|Default|40||TPL|||{\"r:inbox\":-2}| ; made Bar plain|inbox|Default|40||TPL|||{\"r:inbox\":-2}| ; ops projects:Default,tasks:Bar plain ; toasts Added to Inbox","empty => null ; made  ; ops  ; toasts ","archived default => After archive|inbox|-|15||TPL|||{}| ; made After archive|inbox|-|15||TPL|||{}| ; ops projects:Default,tasks:After archive ; toasts Added to Inbox","non-string => threw Cannot read properties of null (reading 'trim') ; made  ; ops  ; toasts "], "quickAdd: default project, the add bar, estimates, template, top placement, return values");
+  });
+
+  await T("XO-56", async (p, ok, same) => {
+    await PAUSE(p);
+    same(await p.ev(() => {
+      const out = [];
+      const pj = createProject({ name: "Seq", sequential: true }); createTask({ title: "S1", status: "next", projectId: pj.id }); createTask({ title: "S2", status: "next", projectId: pj.id });
+      // Engine.laterMap: once per pass for (S.projects, all()); anything else goes to the engine
+      const lm = () => { const a = all(); const r1 = Engine.laterMap(S.projects, a), r2 = Engine.laterMap(S.projects, a), r3 = Engine.laterMap(S.projects, a.slice()), r4 = Engine.laterMap(Object.assign({}, S.projects), a), r5 = Engine.laterMap(S.projects, a, {}), r6 = Engine.laterMap(S.projects, a.slice(1));
+        return [r1 === r2, r1 === r3, r1 === r4, r1 === r5, r1 === r6, r1 instanceof Map ? "map" + r1.size : typeof r1].join(","); };
+      out.push("outside a pass " + lm());
+      let inPass = ""; const off = Hooks.on("render:before", () => { inPass = lm(); const a1 = Engine.laterMap(S.projects, all()); createTask({ title: "Mid", status: "next" }); inPass += " | after a write " + (Engine.laterMap(S.projects, all()) === a1); }); render(); off();
+      out.push("in a pass " + inPass);
+      // ZK.index: reused within one task, dropped by page and slip-box writes
+      ZK.setCfg({ on: true });
+      const n = () => ZK.indexBuilds || 0; const st = (label, fn) => { const a = ZK.index(); const b0 = n(); let r; try { r = fn(); } catch (e) { r = "threw " + e.message; } const b = ZK.index(); out.push(label + " => " + (r && typeof r === "object" ? (r.id ? "rec" : "obj") : String(r)) + " ; same " + (a === b) + " ; builds +" + (n() - b0)); };
+      st("nothing", () => 1);
+      const pg = AFP.create({ title: "Page one" });
+      st("AFP.create", () => AFP.create({ title: "Page two" }));
+      st("AFP.update", () => AFP.update(pg.id, { body: "x [[Page two]]" }));
+      st("AFP.update missing", () => AFP.update("nope", { body: "y" }));
+      st("AFP.duplicate", () => AFP.duplicate(pg.id));
+      st("AFP.move", () => AFP.move(pg.id, null));
+      st("AFP.trash", () => AFP.trash(pg.id));
+      st("AFP.restore", () => AFP.restore(pg.id));
+      const nt = ZK.createNote({ title: "Note A", body: "a" });
+      st("ZK.createNote", () => ZK.createNote({ title: "Note B", body: "b [[Note A]]" }));
+      st("ZK.setZk", () => ZK.setZk(nt.id, { tags: ["t1"] }));
+      st("ZK.setType", () => ZK.setType(nt.id, "literature"));
+      st("ZK.linkMention", () => ZK.linkMention(nt.id, "Note A"));
+      st("ZK.addToBox", () => ZK.addToBox(nt.id));
+      st("ZK.newRelated", () => ZK.newRelated(nt.id));
+      st("AFP.purge", () => AFP.purge(pg.id));
+      const a = ZK.index(); out.push("same task " + (a === ZK.index()));
+      return Promise.resolve().then(() => Promise.resolve()).then(() => { out.push("next task " + (a === ZK.index())); return out; });
+    }), ["outside a pass false,false,false,false,false,object","in a pass true,true,false,false,false,object | after a write false","nothing => 1 ; same true ; builds +0","AFP.create => rec ; same true ; builds +0","AFP.update => rec ; same true ; builds +0","AFP.update missing => null ; same true ; builds +0","AFP.duplicate => rec ; same true ; builds +0","AFP.move => true ; same true ; builds +0","AFP.trash => 1 ; same true ; builds +0","AFP.restore => 1 ; same true ; builds +0","ZK.createNote => rec ; same false ; builds +1","ZK.setZk => rec ; same false ; builds +1","ZK.setType => undefined ; same false ; builds +1","ZK.linkMention => false ; same true ; builds +0","ZK.addToBox => rec ; same true ; builds +0","ZK.newRelated => rec ; same false ; builds +1","AFP.purge => 1 ; same true ; builds +0","same task true","next task true"], "laterMap per pass, the slip-box index reused within a task and dropped by writes");
+  });
+
+  await T("XO-57", async (p, ok, same) => {
+    await PAUSE(p);
+    same(await p.ev(() => {
+      const T = today(); const mk = (mode, extra) => Object.assign({ id: "x" + mode, title: mode, status: "next", due: "2026-11-01", recurrence: Object.assign({ freq: "day", interval: 1, strategy: "strict", behind: "latest" }, mode ? { mode } : {}) }, extra || {});
+      const roll = t => { const r = SP.behindRoll(t, T, Recur); return r ? (r.due || "") + "/" + r.recurrence.occurrence : String(r); };
+      const out = ["none " + roll(mk("")), "copy " + roll(mk("copy")), "byDate " + roll(mk("byDate")), "inPlace " + roll(mk("inPlace")), "no rec " + roll({ title: "n", status: "next" }), "null " + (() => { try { return roll(null); } catch (e) { return "threw " + e.constructor.name; } })()];
+      const rt = { id: "r1", title: "r", status: "next", due: "2026-11-17", recurrence: { freq: "day", interval: 1, strategy: "strict", skipDates: ["2026-11-19"] } };
+      out.push("occ " + Recur.occurrences(rt, "2026-11-18", "2026-11-21").join(",") + " / max2 " + Recur.occurrences(rt, "2026-11-18", "2026-11-30", 2).join(",") + " / plain " + Recur.occurrences(Object.assign({}, rt, { recurrence: Object.assign({}, rt.recurrence, { skipDates: [] }) }), "2026-11-18", "2026-11-20").join(","));
+      const p1 = createProject({ name: "Loose", singleActions: true }), p2 = createProject({ name: "Plain" }); createTask({ title: "In plain", status: "next", projectId: p2.id });
+      const ts = all();
+      out.push("has next " + [Engine.projectHasNextAction(p1, ts), Engine.projectHasNextAction(p2, ts), Engine.projectHasNextAction(p2, []), Engine.projectHasNextAction(Object.assign({}, p2, { singleActions: 1 }), []), (() => { try { return Engine.projectHasNextAction(null, ts); } catch (e) { return "threw " + e.constructor.name; } })()].join(","));
+      return out;
+    }), ["none 2026-11-17/17","copy 2026-11-17/17","byDate null","inPlace null","no rec null","null threw TypeError","occ 2026-11-18,2026-11-20,2026-11-21 / max2 2026-11-18 / plain 2026-11-18,2026-11-19,2026-11-20","has next true,true,false,true,threw TypeError"], "behindRoll per repeat mode; single-action lists are never stalled");
+  });
+
+  await T("XO-58", async (p, ok, same) => {
+    await PAUSE(p);
+    same(await p.ev(xoOpsSrc => {
+      const out = []; const seen = []; const offOps = Store.on("change", cs => (cs.ops || []).forEach(o => { if (o.coll === "projects" && o.rec) seen.push(psig(o.rec)); }));
+      const O = { take: () => { const r = seen.join(","); seen.length = 0; return r; }, off: offOps };
+      const psig = p => (p ? [p.name, p.autoComplete === undefined ? "-" : String(p.autoComplete), p.singleActions ? "single" : "", p.recurrence ? p.recurrence.freq + "/" + p.recurrence.interval + "/" + p.recurrence.strategy + (p.recurrence.occurrence ? "#" + p.recurrence.occurrence : "") : "norep"].join("|") : "none");
+      const submit = (label, open, set) => {
+        closeModal(); open(); const f = document.querySelector('#modalWrap form[data-form="pj-project"]'); if (!f) { out.push(label + " => no form"); return; }
+        set(f); O.take(); const before = new Set(Object.keys(S.projects)); let r; try { r = ACT["form:pj-project"](f); } catch (e) { r = "threw " + e.message; }
+        const made = Object.values(S.projects).filter(x => !before.has(x.id)); const id = f.dataset.id;
+        out.push(label + " => " + String(r) + " ; " + (id ? psig(S.projects[id]) : made.map(psig).join(" / ")) + " ; ops " + O.take());
+      };
+      const val = (f, n, v) => { const e = f.querySelector(`[name="${n}"]`); if (!e) return; if (e.type === "checkbox") e.checked = !!v; else e.value = v; };
+      submit("new, all extras", () => ACT["new-project"]({ dataset: {} }), f => { val(f, "name", "Alpha"); val(f, "fdAuto", true); val(f, "w5dSingle", true); val(f, "pnRepFreq", "week"); val(f, "pnRepN", "2"); val(f, "pnRepMode", "fluid"); });
+      submit("new, none", () => ACT["new-project"]({ dataset: {} }), f => { val(f, "name", "Beta"); val(f, "fdAuto", false); val(f, "w5dSingle", false); val(f, "pnRepFreq", ""); });
+      const a = Object.values(S.projects).find(x => x.name === "Alpha");
+      submit("edit, turn off", () => ACT["edit-project"]({ dataset: { id: a.id } }), f => { val(f, "fdAuto", false); val(f, "w5dSingle", false); val(f, "pnRepFreq", "month"); val(f, "pnRepN", "3"); });
+      submit("edit, unchanged", () => ACT["edit-project"]({ dataset: { id: a.id } }), f => {});
+      submit("new, no name", () => ACT["new-project"]({ dataset: {} }), f => { val(f, "name", ""); val(f, "fdAuto", true); });
+      // a bare form without the extra boxes
+      O.take(); const bare = document.createElement("form"); bare.innerHTML = '<input name="name" value="Gamma">'; let r; try { r = ACT["form:pj-project"](bare); } catch (e) { r = "threw " + e.message; }
+      out.push("bare form => " + String(r) + " ; " + Object.values(S.projects).filter(x => x.name === "Gamma").map(psig).join(" / ") + " ; ops " + O.take());
+      closeModal(); O.off(); return out;
+    }, xoOps.toString()), ["new, all extras => undefined ; Alpha|true|single|week/2/fluid ; ops Alpha|-||norep,Alpha|-||week/2/fluid,Alpha|true||week/2/fluid,Alpha|true|single|week/2/fluid","new, none => undefined ; Beta|-||norep ; ops Beta|-||norep","edit, turn off => undefined ; Alpha|false||month/3/fluid ; ops Alpha|true|single|week/2/fluid,Alpha|true|single|month/3/fluid,Alpha|false|single|month/3/fluid,Alpha|false||month/3/fluid","edit, unchanged => undefined ; Alpha|false||month/3/fluid ; ops Alpha|false||month/3/fluid","new, no name => undefined ;  ; ops ","bare form => threw Cannot read properties of undefined (reading 'value') ;  ; ops "], "the project form: auto-complete, single-action list and repeat fields, in order");
+  });
+
+  await T("XO-59", async (p, ok, same) => {
+    await PAUSE(p); await norm(p);
+    same(await p.ev(xoOpsSrc => {
+      const O = (0, eval)(xoOpsSrc)(); const out = [];
+      const ins = (refT, where, text) => { const f = document.createElement("form"); f.dataset.ref = refT.id; f.dataset.where = where; f.innerHTML = `<input name="title" value="${text}">`; document.getElementById("viewBody").appendChild(f); O.take(); let r; try { r = ACT["form:fx-ins"](f); } catch (e) { r = "threw " + e.message; } return String(r) + " ; ops " + O.take(); };
+      const rows = () => { renderBody(); return [...document.querySelectorAll("#viewBody .row[data-id]")].map(e => (S.tasks[e.dataset.id] || {}).title).join(","); };
+      const a = createTask({ title: "A", status: "next" }), b = createTask({ title: "B", status: "next" }); createTask({ title: "C", status: "next" });
+      go("next"); render();
+      out.push("next, above B => " + ins(b, "above", "N1") + " ; " + rows());
+      out.push("next, below A => " + ins(a, "below", "N2") + " ; " + rows());
+      const pj = createProject({ name: "P" }); const pa = createTask({ title: "PA", status: "next", projectId: pj.id }); createTask({ title: "PB", status: "next", projectId: pj.id });
+      go("project-" + pj.id); render();
+      out.push("project, below PA => " + ins(pa, "below", "PN") + " ; " + rows());
+      go("next"); render();
+      out.push("empty text => " + ins(a, "above", "") + " ; " + rows());
+      out.push("missing ref => " + ins({ id: "nope" }, "above", "X") + " ; " + rows());
+      O.off(); return out;
+    }, xoOps.toString()), ["next, above B => undefined ; ops tasks:N1,tasks:A,tasks:N1,tasks:B,tasks:C,tasks:A,tasks:N1,tasks:B,tasks:C ; A,N1,B,C","next, below A => undefined ; ops tasks:N2,tasks:N1,tasks:B,tasks:C,tasks:N2,tasks:N1,tasks:B,tasks:C ; A,N2,N1,B,C","project, below PA => undefined ; ops projects:P,tasks:PN,tasks:PA,tasks:PN,tasks:PB ; PA,PN,PB","empty text => undefined ; ops  ; A,N2,N1,B,C,PA,PB,PN","missing ref => undefined ; ops  ; A,N2,N1,B,C,PA,PB,PN"], "Add above / below: the new task next to its reference, in order");
+  });
+
+  await T("XO-60", async (p, ok, same) => {
+    await PAUSE(p);
+    same(await p.ev(() => {
+      const out = []; const sig = h => [...new DOMParser().parseFromString("<div>" + h + "</div>", "text/html").body.firstChild.children].map(e => e.tagName.toLowerCase() + "." + String(e.className).split(" ").join(".")).join(" ");
+      go("focus"); const m = routeMeta("focus");
+      out.push("plain " + sig(BODY.focus(m)));
+      const t = createTask({ title: "Focus me", status: "next", notes: "n" }); S.ui.focusTask = t.id;
+      out.push("focus task " + sig(BODY.focus(m)));
+      S.ui.focusTask = "gone"; out.push("gone task " + sig(BODY.focus(m)));
+      return out;
+    }), ["plain div.focus-sec div.empty div.callout","focus task div.card.vx-focus div.focus-sec div.group","gone task div.focus-sec div.group"], "Focus: the companion card before the page while a task is focused");
+  });
+
+  await T("XO-61", async (p, ok, same) => {
+    await PAUSE(p); await norm(p);
+    same(await p.ev(xoOpsSrc => {
+      const O = (0, eval)(xoOpsSrc)(); const out = []; const toasts = []; Hooks.on("toast:show", c => { toasts.push(String(c.msg)); }, 1e6);
+      // duplicate a project with its sub-projects: one toast, the copies' own toasts quiet
+      const a = createProject({ name: "Top" }); const b = createProject({ name: "Mid", parentId: a.id }); createProject({ name: "Leaf", parentId: b.id }); createTask({ title: "Work", status: "next", projectId: b.id });
+      const lone = createProject({ name: "Lone" });
+      const tree = () => Object.values(S.projects).filter(p => !p.deletedAt).sort((x, y) => x.createdAt - y.createdAt || x.name.localeCompare(y.name)).map(p => p.name + (p.parentId ? "<" + S.projects[p.parentId].name : "")).join(",");
+      const dup = (label, id) => { toasts.length = 0; O.take(); let r; try { r = duplicateProject(id); } catch (e) { r = "threw " + e.message; } out.push(label + " => " + (r && r.name ? r.name + (r._kids !== undefined ? " kids " + r._kids : "") : String(r)) + " ; toasts " + toasts.join(" / ") + " ; ops " + O.take() + " ; " + tree()); };
+      dup("with sub-projects", a.id); dup("alone", lone.id); dup("missing", "nope");
+      out.push("toast after " + (toasts.length = 0, toast("After"), toasts.join("/")));
+      // alert notes: each new alert noted once, before the alerts render
+      const t = createTask({ title: "Ring", status: "next" }); localStorage.removeItem("trellis-layout-v1:spvNotes"); lpSet("spvNotes", null);
+      const t2 = createTask({ title: "Ring two", status: "next" }); S.alerts = [{ type: "task", id: t.id, at: "2026-11-17T10:00", label: "Reminder" }, { type: "task", id: t2.id, at: "2026-11-17T09:00", label: "Due" }];
+      renderAlerts(); renderAlerts();
+      out.push("notes " + JSON.stringify(lpGet("spvNotes", []).map(x => xoN(x.k) + ":" + x.title + ":" + x.label)) + " ; alerts " + document.querySelectorAll("#alerts .alert").length);
+      S.alerts = []; renderAlerts();
+      // note lists: quick add makes notes there
+      const nl = createProject({ name: "Notes" }); nl.noteList = true; saveProject(nl); const pl = createProject({ name: "Plainp" });
+      const rm = r => { const m = routeMeta(r); return m ? [m.kind, JSON.stringify(m.defaults || null), m.placeholder || "", Object.getPrototypeOf(m) === Object.prototype ? "own" : "derived"].join("|") : String(m); };
+      out.push("routeMeta " + [rm("project-" + nl.id), rm("project-" + pl.id), rm("inbox"), rm("nope-x")].map(xoN).join(" // "));
+      // the planner's view filters (vx- scopes): filterState, activeFilterCount, and areaFiltered narrowed for the view's render
+      const tb = createTask({ title: "Bob's", status: "next", due: today(), assignee: "Bob" }); createTask({ title: "Ann's", status: "next", due: today(), assignee: "Ann" });
+      out.push("filterState " + JSON.stringify(filterState("vx-today")) + " ; plain " + JSON.stringify(filterState("next")));
+      S.ui.vxF["vx-today"].assignee = "bob";
+      out.push("count " + activeFilterCount("vx-today") + "/" + activeFilterCount("next") + " ; outside " + areaFiltered(all()).filter(x => /'s$/.test(x.title)).map(x => x.title).join(","));
+      go("today"); render();
+      out.push("today rows " + [...document.querySelectorAll("#viewBody .row[data-id]")].map(e => (S.tasks[e.dataset.id] || {}).title).filter(x => /'s$/.test(x)).join(",") + " ; after " + areaFiltered(all()).filter(x => /'s$/.test(x.title)).length);
+      let inner = ""; const off = Hooks.on("body:guard", () => { inner = typeof areaFiltered; }); render(); off(); out.push("areaFiltered is a " + inner);
+      O.off(); return out;
+    }, xoOps.toString()), ["with sub-projects => Top (Copy) ; toasts Duplicated “Top (Copy)” with 2 sub-projects ; ops projects:Top (Copy),projects:Mid (Copy),tasks:Work,projects:Mid,projects:Leaf (Copy),projects:Leaf,projects:Top (Copy) ; Leaf<Mid,Leaf<Mid,Lone,Mid<Top,Mid<Top (Copy),Top,Top (Copy)","alone => Lone (Copy) ; toasts Duplicated as “Lone (Copy)” ; ops projects:Lone (Copy) ; Leaf<Mid,Leaf<Mid,Lone,Lone (Copy),Mid<Top,Mid<Top (Copy),Top,Top (Copy)","missing => undefined ; toasts  ; ops  ; Leaf<Mid,Leaf<Mid,Lone,Lone (Copy),Mid<Top,Mid<Top (Copy),Top,Top (Copy)","toast after After","notes [\"task:<id1>:2026-11-17T09:00:Ring two:Due\",\"task:<id2>:2026-11-17T10:00:Ring:Reminder\"] ; alerts 2","routeMeta project|{\"projectId\":\"<id3>\",\"status\":\"reference\",\"note\":true}|Add a note to Notes|derived // project|{\"projectId\":\"<id4>\",\"status\":\"next\"}|Add a task to Plainp|own // inbox|{\"status\":\"inbox\"}|Capture a thought, task or idea…|own // null","filterState {\"ctx\":[],\"ctxMode\":\"any\",\"noContext\":false,\"tags\":[],\"energy\":null,\"time\":null,\"project\":\"\",\"area\":\"\",\"due\":\"\",\"prio\":[],\"assignee\":\"\",\"q\":\"\"} ; plain {\"ctx\":[],\"ctxMode\":\"any\",\"energy\":null,\"time\":null,\"tags\":[]}","count 1/0 ; outside Bob's,Ann's","today rows Bob's ; after 2","areaFiltered is a function"], "duplicate with sub-projects, alert notes, note-list route meta, planner view filters");
   });
 
   await browser.close();
