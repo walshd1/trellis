@@ -5,7 +5,7 @@
     "wrapGlobal": 37,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1655,
+    "typeofGuards": 1654,
     "windowAssign": 180
   },
   "files": {
@@ -66,8 +66,11 @@
     "settings/key-rebinding.js": {
       "overrides": 1
     },
-    "org-extra.js": {
-      "overrides": 7
+    "projects/workspaces.js": {
+      "overrides": 4
+    },
+    "projects/tags.js": {
+      "overrides": 3
     },
     "calendar/two-way-sync.js": {
       "overrides": 2

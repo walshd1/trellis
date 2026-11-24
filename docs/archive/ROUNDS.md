@@ -724,3 +724,22 @@ scripts/codemap-areas.json notes the source of each new file.
  * Pure helpers live in the W5B global (Node tests: test/wave5-big.test.js); the browser part plugs in through the
  * registries and wrapped globals. See CONTRACT.md "Wave 5 (js/wave5-big.js)". */
 ```
+
+## `app/js/org-extra.js`
+
+```text
+/* Trellis organisation & data-model extras (round-2 audit rows): Mindwtr 241 workspaces and 230 settings-sync groups,
+ * Vikunja VK-H07 label descriptions, Things tags on areas and heading actions, Todoist favourite labels, Inbox sections,
+ * archived sections, project comments and the activity log, OmniFocus tag / perspective ordering, Forecast tag and
+ * availability in saved perspectives, TickTick tags in the sidebar and holiday-aware workday repeats, Super Productivity
+ * project bookmarks (SP-A08) and sandboxed plugins (SP-D15).
+ * Clean-room: written from the tools' public documentation and help pages; no code copied from Mindwtr or Vikunja (AGPL)
+ * or any other app. Holiday rules are public calendar facts, computed here (fixed dates, Easter offsets, nth weekdays).
+ *
+ * Pure part (global OrgX, also module.exports for Node tests):
+ *   easter(y)  nthWeekday(y, m, wd, n)  holidays(country, year) → Set<"YYYY-MM-DD">  isHoliday(date, cfg)
+ *   holidayCountryFor(locale)  isWorkdayRule(rule)  skipHolidays(task, cfg) → {delta, from, to} | null  shiftDates(task, days)
+ *   activityFeed(tasks, projects, opts)  tagTree(tags, meta, order)  sortByOrder(list, order)  pluginTask(t, projects)
+ *   pluginFields(obj)  wsOf(record)  DEFAULT_WS
+ * The UI part runs only in the browser (registries from js/core/ui-base.js); see CONTRACT.md "Workspaces" for the data model. */
+```

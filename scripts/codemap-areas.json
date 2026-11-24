@@ -483,9 +483,50 @@
    "area": "notes",
    "to": "js/notes/office-export.js"
   },
-  "js/org-extra.js": {
+  "js/projects/workspaces.js": {
    "area": "projects",
-   "split": true
+   "to": "js/projects/workspaces.js",
+   "note": "From js/org-extra.js (step 3), at its slot in section order. Creates OrgX (pure: DEFAULT_WS, wsOf; each ox file after it adds its helpers; Node: app/test/org-extra.test.js merges them) and window.OrgWs (helpers shared with the ox files as OrgWs._h). The workspace view filter (Store.setView), its Store interceptors and snapshot hooks and its render / renderBody / applySnapshot / openDrawer wraps keep their order (REFACTOR-PLAN 1.5)."
+  },
+  "js/sync/settings-sync-groups.js": {
+   "area": "sync",
+   "to": "js/sync/settings-sync-groups.js",
+   "note": "From js/org-extra.js (step 3), at its slot in section order. Section 2 of org-extra.js (the plan's sync/sync-settings.js part): that file loads earlier, at parity.js's slot, and moving this SETTINGS_SECTIONS entry there would change their order, so it keeps its own file here."
+  },
+  "js/projects/tags.js": {
+   "area": "projects",
+   "to": "js/projects/tags.js",
+   "note": "From js/org-extra.js (step 3), at its slot in section order."
+  },
+  "js/projects/perspectives.js": {
+   "area": "projects",
+   "to": "js/projects/perspectives.js",
+   "note": "From js/org-extra.js (step 3), at its slot in section order. Section 12 (drag to reorder tags and perspectives) moves up here, after section 5 whose moveFilter it calls; sections 6 to 11 between them add no drag listeners."
+  },
+  "js/projects/inbox-sections.js": {
+   "area": "projects",
+   "to": "js/projects/inbox-sections.js",
+   "note": "From js/org-extra.js (step 3), at its slot in section order. Section 6 of org-extra.js. js/projects/sections.js (the plan's target) loads later, at wave6-ui.js's slot (its AFTER hook order)."
+  },
+  "js/calendar/holiday-repeats.js": {
+   "area": "calendar",
+   "to": "js/calendar/holiday-repeats.js",
+   "note": "From js/org-extra.js (step 3), at its slot in section order. Section 8 of org-extra.js with the pure holiday rules. js/calendar/holidays.js (the plan's target) loads later, at wave6-ui.js's slot (its COMPLETE_HOOKS and SETTINGS_SECTIONS order). Section 7 follows it here: one DRAWER_SECTIONS entry (Inbox section, skip holidays, workspace) that calls holCfg / holName of section 8, so it moves after it; section 8 adds no drawer section."
+  },
+  "js/projects/project-comments.js": {
+   "area": "projects",
+   "to": "js/projects/project-comments.js",
+   "note": "From js/org-extra.js (step 3), at its slot in section order. Section 9 of org-extra.js. js/projects/bookmarks.js (the plan's target; wave5-big.js's file and command bookmarks) loads later, at wave5-big.js's slot."
+  },
+  "js/projects/activity-log.js": {
+   "area": "projects",
+   "to": "js/projects/activity-log.js",
+   "note": "From js/org-extra.js (step 3), at its slot in section order."
+  },
+  "js/integrations/plugins.js": {
+   "area": "integrations",
+   "to": "js/integrations/plugins.js",
+   "note": "From js/org-extra.js (step 3), at its slot in section order. Ends with the ox files' closing scheduleRender(), last at the slot as before."
   },
   "js/spaces/p2p-app.js": {
    "area": "spaces",
@@ -1585,87 +1626,6 @@
     }
    ],
    "note": "Lazy (W13C.load). Node tests require it for the pure parts (outlookTasksCSV, decodeCsv, splitSpoken, Dropbox helpers): each new file keeps its module.exports. Last batch of step 3."
-  },
-  "js/org-extra.js": {
-   "default": "js/projects/workspaces.js",
-   "blocks": [
-    {
-     "match": "^holidays",
-     "to": "js/calendar/holidays.js"
-    },
-    {
-     "match": "^activity log",
-     "to": "js/projects/activity-log.js"
-    },
-    {
-     "match": "^tags",
-     "to": "js/projects/tags.js"
-    },
-    {
-     "match": "^plugin API",
-     "to": "js/integrations/plugins.js"
-    },
-    {
-     "match": "^Browser part",
-     "to": "js/projects/workspaces.js",
-     "note": "the browser IIFE's shared locals: copy the ones each file uses"
-    },
-    {
-     "match": "^1\\. Workspaces",
-     "to": "js/projects/workspaces.js"
-    },
-    {
-     "match": "^2\\. Settings sync groups",
-     "to": "js/sync/sync-settings.js"
-    },
-    {
-     "match": "^3\\. Tags",
-     "to": "js/projects/tags.js"
-    },
-    {
-     "match": "^4\\. Forecast tag",
-     "to": "js/projects/tags.js"
-    },
-    {
-     "match": "^5\\. Saved perspectives",
-     "to": "js/projects/perspectives.js"
-    },
-    {
-     "match": "^6\\. Sections",
-     "to": "js/projects/sections.js"
-    },
-    {
-     "match": "^7\\. Drawer",
-     "to": "js/projects/workspaces.js",
-     "note": "the skip-holidays switch goes to js/calendar/holidays.js"
-    },
-    {
-     "match": "^8\\. Holiday-aware",
-     "to": "js/calendar/holidays.js"
-    },
-    {
-     "match": "^9\\. Projects: comments",
-     "to": "js/projects/bookmarks.js"
-    },
-    {
-     "match": "^10\\. Activity log",
-     "to": "js/projects/activity-log.js"
-    },
-    {
-     "match": "^11\\. Plugins",
-     "to": "js/integrations/plugins.js"
-    },
-    {
-     "match": "^12\\. Drag to reorder",
-     "to": "js/projects/tags.js"
-    },
-    {
-     "match": "^styles",
-     "to": "js/projects/workspaces.js",
-     "note": "rules go to the feature files above, rule by rule"
-    }
-   ],
-   "note": "OrgX (pure, Node: test/org-extra.test.js) and the workspace view filter (Store.setView): the riskiest grab-bag (REFACTOR-PLAN step 1.5). Split it last within its batch."
   }
  }
 }
