@@ -651,7 +651,7 @@
   const htmlToMd = root => blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "").trim();
 
   /* ======================================================================
-     8. MARKDOWN PREVIEW (wraps notesMarkdownHTML) AND THE OFFLINE FALLBACK RENDERER
+     8. MARKDOWN PREVIEW (an MD_LAYERS layer of notesMarkdownHTML) AND THE OFFLINE FALLBACK RENDERER
      ====================================================================== */
   const EXT_BLOCK = b => (b.t === "table" && (b.meta || [b.head].concat(b.rows).some(r => r.some(c => /<br\s*\/?>/i.test(c))))) || b.t === "callout" || b.t === "toggle" || b.t === "math" || b.t === "cols" || b.t === "gallery" || b.t === "embed" || b.t === "img" || b.t === "ext" || (b.t === "code" && (b.lang === "mermaid" || !!PREVIEWS[b.lang]));
   const hasExt = text => EXT_BLOCKS.some(x => (x.line && new RegExp(x.line.source, x.line.flags.replace("g", "") + "m").test(text)) || (x.fence && text.includes("```" + x.fence))) || Object.keys(PREVIEWS).some(l => text.includes("```" + l));
@@ -2047,8 +2047,8 @@
   });
   DRAWER_AFTER.push(() => attachDrawer());
   /* Preview: Trellis extensions render in the Markdown preview too; the offline fallback (CDN blocked) uses the full parser. */
-  if (typeof notesMarkdownHTML === "function") { const o = notesMarkdownHTML; notesMarkdownHTML = previewWrap(o); } // eslint-disable-line no-global-assign
-  if (typeof mdFallback === "function") mdFallback = fallbackRender; // eslint-disable-line no-global-assign
+  MD_LAYERS.push((src, inner) => previewWrap(inner)(src));
+  MD_FALLBACK.set(fallbackRender);
   /* After any preview render: diagrams, math and copy buttons */
   const decoratePreviews = () => { $all(".md-notes .afe-mermaid:not([data-state])").forEach(m => { if (m.closest("[data-afe][contenteditable=true]")) return; m.dataset.state = "loading"; renderMermaid(m, m.dataset.src || ""); }); $all(".afe-pv:not([data-done]), .afe-pv[data-done]").forEach(el => { if (el.closest("[data-afe][contenteditable=true]")) return; const fn = PREVIEWS[el.dataset.pv]; const src = el.dataset.src || ""; if (!fn || el.dataset.done === src) return; el.dataset.done = src; try { fn(el, src, "view"); } catch (e) { console.error(e); } }); };
   if (typeof AFTER !== "undefined") AFTER.push(() => setTimeout(decoratePreviews, 0));

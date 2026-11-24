@@ -13,8 +13,14 @@ function mdInline(s) {
   h = h.replace(/~~([^~]+)~~/g, "<del>$1</del>");
   return h.replace(/\u0001(\d+)\u0001/g, (m, i) => `<code>${codes[+i]}</code>`);
 }
+/* MD_LAYERS: fns(src, inner) → html around the core renderer, first pushed innermost; Pipes "md:src" / "md:html" run in
+   every core render; MD_FALLBACK.set(fn) replaces the fallback renderer (app/CONTRACT.md section 5). */
+const MD_LAYERS = [];
+let mdFallbackFn = null;
+const MD_FALLBACK = { set: fn => { mdFallbackFn = fn; } };
 /** Minimal renderer used when the CDN libraries are unavailable: paragraphs, headings, lists, read-only checkboxes, code, links. */
 function mdFallback(src) {
+  if (mdFallbackFn) return mdFallbackFn(src);
   const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n"); let out = "", list = null, para = [], code = null;
   const flushP = () => { if (para.length) { out += `<p>${para.map(mdInline).join("<br>")}</p>`; para = []; } };
   const flushL = () => { if (list) { out += `</${list}>`; list = null; } };
@@ -51,7 +57,9 @@ function mdAuthorClean(html) {
   return tpl.innerHTML;
 }
 /** Notes → safe HTML. [[task:id|label]] / [[project:id|label]] become in-app links (struck through when missing). Checkboxes are display-only. */
-function notesMarkdownHTML(src) {
+function notesMarkdownHTML(src) { return MD_LAYERS.reduce((inner, f) => s => f(s, inner), mdCore)(src); }
+function mdCore(src) {
+  src = Pipes.run("md:src", src);
   const links = [];
   const text = String(src || "").replace(/\[\[(task|project):([A-Za-z0-9_-]+)(?:\|([^\]]+))?\]\]/gi, (m, kind, id, label) => { links.push({ kind: kind.toLowerCase(), id, label }); return `TRELLISLINK${links.length - 1}X`; });
   let html;
@@ -70,7 +78,7 @@ function notesMarkdownHTML(src) {
     tpl.content.querySelectorAll("a[href]").forEach(a => { if (!a.dataset.act) { a.target = "_blank"; a.rel = "noopener noreferrer"; } });
     html = tpl.innerHTML;
   }
-  return html;
+  return Pipes.run("md:html", html);
 }
 document.addEventListener("input", e => { if (e.target && e.target.id === "d-notes" && S.openId) (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = "edit"; });
 

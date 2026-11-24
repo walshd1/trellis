@@ -1308,7 +1308,7 @@
   "js/tasks/notes-preview.js": {
    "area": "tasks",
    "to": "js/tasks/notes-preview.js",
-   "note": "From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's tasks/rich-notes.js loads at #55): the notesMarkdownHTML wrapper order."
+   "note": "From js/wave6-ui.js (step 3). Stays at wave6-ui.js's slot (the plan's tasks/rich-notes.js loads at #55): the notesMarkdownHTML layer order (MD_LAYERS since step 5)."
   },
   "js/projects/sidebar-drag.js": {
    "area": "projects",

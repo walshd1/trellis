@@ -746,12 +746,12 @@ const AppflowyPages = (() => {
   ACT["afp-task-page"] = (el, e, c) => { if (typeof closeDrawer === "function") closeDrawer(); go2("taskpage-" + c.id); };
   ACT["afp-tfav"] = (el, e, c) => { const t = S.tasks[c.id]; if (!t) return; t.pageFav = !t.pageFav; if (!t.pageFav) delete t.pageFav; saveTask(t); };
   // Notes previews: [[page:id|Title]] becomes an in-app link (struck through when the page is gone).
-  if (typeof notesMarkdownHTML === "function") notesMarkdownHTML = (orig => function (src) { // eslint-disable-line no-global-assign
+  MD_LAYERS.push((src, inner) => {
     const toks = []; const s = String(src || "").replace(MENTION_RE, (m, id, l) => { toks.push({ id, l }); return `AFPLINK${toks.length - 1}X`; });
-    let h = orig.call(this, s);
+    let h = inner(s);
     h = h.replace(/AFPLINK(\d+)X/g, (m, i) => { const t = toks[+i]; if (!t) return ""; const p = get(t.id); const label = esc(p ? titleOf(p) : t.l || IT("missing", "Missing page")); return p && !p.deletedAt ? `<a href="#" class="md-link afp-mention" data-act="nav" data-route="page-${esc(t.id)}">${label}</a>` : `<span class="md-link gone afp-mention gone">${label}</span>`; });
     return h;
-  })(notesMarkdownHTML);
+  });
   // "Link a task" in the task drawer also lists pages.
   Hooks.on("linkpicker:open", () => {
     const q = document.getElementById("lp-q"), res = document.getElementById("lp-res"); if (!q || !res) return;

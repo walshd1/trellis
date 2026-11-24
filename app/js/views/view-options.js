@@ -360,13 +360,7 @@
   // Remember which task the menu belongs to (ui-interact keeps its targets private).
   if (typeof Interact !== "undefined" && Interact.openMenu) { const om = Interact.openMenu; Interact.openMenu = function (id) { S.ui.cmTarget = id; const r = om.apply(this, arguments); startObs(); const m = $1("#ctxMenu"); if (m && m.querySelector('[data-cm="project"]') && !m.querySelector(".mg-newproj")) cmObs.takeRecords(), m.appendChild(document.createComment("")); return r; }; }
   /* Markdown task checkboxes in notes ([ ] / [x] lines; notes only, never the checklist). */
-  if (typeof notesMarkdownHTML === "function") {
-    const md0 = notesMarkdownHTML;
-    notesMarkdownHTML = function (src) { // eslint-disable-line no-global-assign
-      const html = md0.apply(this, arguments);
-      return String(html).replace(/(^|>|<br>|\n)(\s*)\[( |x|X)\]\s+/g, (m, pre, sp, x) => `${pre}${sp}<input type="checkbox" class="md-task" disabled ${x.trim() ? "checked" : ""} aria-label="${x.trim() ? "Done" : "Not done"}"> `);
-    };
-  }
+  Pipes.add("md:html", html => String(html).replace(/(^|>|<br>|\n)(\s*)\[( |x|X)\]\s+/g, (m, pre, sp, x) => `${pre}${sp}<input type="checkbox" class="md-task" disabled ${x.trim() ? "checked" : ""} aria-label="${x.trim() ? "Done" : "Not done"}"> `));
   /* Bulk bar: Done ↔ Archived moves (keep the completion time) and inline New project / New area destinations. */
   BULK_AFTER.push(() => {
     const st = $1('#bulkbar [data-act-change="bulk-status"]');

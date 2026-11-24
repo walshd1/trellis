@@ -101,7 +101,7 @@
   }, true);
   window.W5BRich = { cmd: rtCmd, attData, splitTables: W5B.splitTables, tableToMd: W5B.tableToMd };
   // Markdown preview: attachment: images resolve to the attached file.
-  wrapGlobal("notesMarkdownHTML", orig => function (src) { if (typeof src === "string" && src.includes("](attachment:")) src = src.replace(/\]\(attachment:([A-Za-z0-9_-]+)\)/g, (m, id) => { const d = attData(id); return d ? "](" + d + ")" : m; }); return orig.call(this, src); });
+  Pipes.add("md:src", src => (typeof src === "string" && src.includes("](attachment:") ? src.replace(/\]\(attachment:([A-Za-z0-9_-]+)\)/g, (m, id) => { const d = attData(id); return d ? "](" + d + ")" : m; }) : src));
 
   /* Background photos that sync (VK-P06): uploaded photos are re-encoded small (≤ 1600 px, ≤ 400 KB JPEG) and kept in
      settings.bgPhotos [{id, name, type, size, data, addedAt, updatedAt}] (synced; at most 6 photos, 1.6 MB in all), so a

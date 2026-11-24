@@ -32,9 +32,9 @@
     return html;
   }
   W.previewHTML = src => previewHTML(s => notesMarkdownHTML(s), src);
-  wrapGlobal("notesMarkdownHTML", orig => function (src) {
-    try { if (typeof src === "string" && (src.includes("|") || src.includes("!["))) return previewHTML(s => orig.call(this, s), src); } catch (e) { console.error(e); }
-    return orig.apply(this, arguments);
+  MD_LAYERS.push((src, inner) => {
+    try { if (typeof src === "string" && (src.includes("|") || src.includes("!["))) return previewHTML(inner, src); } catch (e) { console.error(e); }
+    return inner(src);
   });
 
   addStyle(`

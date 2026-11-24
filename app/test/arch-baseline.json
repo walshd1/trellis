@@ -1,11 +1,11 @@
 {
   "note": "Ratchet for test/arch.test.js: counts may only fall. Regenerate with `node scripts/arch-metrics.js --write-baseline` after lowering them.",
   "totals": {
-    "overrides": 108,
-    "wrapGlobal": 24,
+    "overrides": 102,
+    "wrapGlobal": 22,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1602,
+    "typeofGuards": 1598,
     "windowAssign": 168
   },
   "files": {
@@ -19,7 +19,7 @@
       "overrides": 1
     },
     "views/view-options.js": {
-      "overrides": 3
+      "overrides": 2
     },
     "tasks/todoist-ticktick-extras.js": {
       "overrides": 3
@@ -77,10 +77,6 @@
       "overrides": 1,
       "wrapGlobal": 1
     },
-    "tasks/rich-notes.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
-    },
     "io/sign-in-import.js": {
       "overrides": 1,
       "wrapGlobal": 1
@@ -93,10 +89,6 @@
     },
     "projects/single-action-lists.js": {
       "overrides": 3
-    },
-    "tasks/notes-preview.js": {
-      "overrides": 1,
-      "wrapGlobal": 1
     },
     "review/next-action-fed.js": {
       "overrides": 1
@@ -112,12 +104,6 @@
     },
     "tasks/attachments-large.js": {
       "overrides": 2
-    },
-    "notes/editor.js": {
-      "overrides": 2
-    },
-    "notes/pages.js": {
-      "overrides": 1
     },
     "ai/ai-writer.js": {
       "overrides": 1
