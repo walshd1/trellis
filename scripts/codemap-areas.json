@@ -859,7 +859,7 @@
   "js/ai/stt-local.js": {
    "area": "ai",
    "to": "js/ai/stt-local.js",
-   "note": "lazy (wave13-cal-more.js sttLoad)"
+   "note": "lazy (js/ai/stt-offline.js sttLoad)"
   },
   "js/ai/chat.js": {
    "area": "ai",
@@ -1055,13 +1055,30 @@
    "to": "js/integrations/issue-providers.js",
    "note": "From js/wave12-ui.js (step 3). Loads js/integrations/issue-sources-more.js and lib/bw-sources.js lazily by path. wave10-int.js's issue-provider sections join it later: put them before these (wave10-int.js loads earlier)."
   },
-  "js/wave13-cal-more.js": {
+  "js/tasks/link-titles-fetch.js": {
    "area": "tasks",
-   "split": true
+   "to": "js/tasks/link-titles-fetch.js",
+   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N1: page titles."
   },
-  "js/wave13-cal.js": {
+  "js/io/outlook-tasks.js": {
+   "area": "io",
+   "to": "js/io/outlook-tasks.js",
+   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/w13-import.test.js requires it; it requires ./importers-more.js (IOX) in Node, and sets IOX.outlookTasksCSV in the page."
+  },
+  "js/sync/dropbox-files.js": {
+   "area": "sync",
+   "to": "js/sync/dropbox-files.js",
+   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 225: requires ../integrations/sources.js (GX) in Node."
+  },
+  "js/ai/stt-offline.js": {
+   "area": "ai",
+   "to": "js/ai/stt-offline.js",
+   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 29: loads js/ai/stt-local.js (sttLoad); its operations (ramble, sttProv, …) are W13CM members that ACT.w13c calls by name."
+  },
+  "js/tasks/link-titles.js": {
    "area": "tasks",
-   "split": true
+   "to": "js/tasks/link-titles.js",
+   "note": "From js/wave13-cal.js (step 3), at its slot. W13C stays the loader of the four lazy w13c modules: its MODS table names each file and the W13CM members it adds; W13C.call(name) / later(name) load the module that has name, ACT.w13c sends a module operation (dbxTest, the stt ones) the same way, and load() with no name loads all four. Each module merges into window.W13CM."
   },
   "js/review/contexts-step.js": {
    "area": "review",
@@ -1594,38 +1611,5 @@
    "area": "taskwarrior"
   }
  },
- "split": {
-  "js/wave13-cal.js": {
-   "default": "js/tasks/link-titles.js",
-   "blocks": [],
-   "note": "Start-up stub of wave13-cal-more.js (W13C.load / W13C.call). Step 3 turns the one lazy module into per-feature lazy modules (next table) and keeps W13C as their loader: W13C.call(name) looks the module up in a name → file table."
-  },
-  "js/wave13-cal-more.js": {
-   "default": "js/tasks/link-titles-fetch.js",
-   "blocks": [
-    {
-     "match": "^N1",
-     "to": "js/tasks/link-titles-fetch.js"
-    },
-    {
-     "match": "^N6",
-     "to": "js/io/outlook-tasks.js"
-    },
-    {
-     "match": "^225",
-     "to": "js/sync/dropbox-files.js"
-    },
-    {
-     "match": "^29",
-     "to": "js/ai/stt-offline.js"
-    },
-    {
-     "match": "^actions",
-     "to": "js/tasks/link-titles-fetch.js",
-     "note": "each ACT.w13c case goes with its feature"
-    }
-   ],
-   "note": "Lazy (W13C.load). Node tests require it for the pure parts (outlookTasksCSV, decodeCsv, splitSpoken, Dropbox helpers): each new file keeps its module.exports. Last batch of step 3."
-  }
- }
+ "split": {}
 }

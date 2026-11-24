@@ -1,11 +1,11 @@
-/* Wave 13 C, N6: Microsoft To Do import from a classic Outlook Tasks CSV (js/wave13-cal-more.js outlookTasksCSV on the
+/* Wave 13 C, N6: Microsoft To Do import from a classic Outlook Tasks CSV (js/io/outlook-tasks.js outlookTasksCSV on the
    io-extra plan kit). Parse-level checks of SPEC acceptance 1, 2 and 4; applying, re-importing (3) and undo (5) run in the
    page: test/w13-cal.smoke.js W13C-06. Run: node app/test/w13-import.test.js */
 "use strict";
 process.env.TZ = process.env.TZ || "UTC";
 const test = require("node:test");
 const assert = require("node:assert");
-const M = require("../js/wave13-cal-more.js");
+const M = require("../js/io/outlook-tasks.js");
 
 const NOW = new Date(2026, 10, 17, 10, 0);
 const EN_HEAD = ["Subject", "Start Date", "Due Date", "Reminder On/Off", "Date Completed", "% Complete", "Categories", "Notes", "Priority", "Status"];

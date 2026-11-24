@@ -1,5 +1,5 @@
 /* Wave 13 C, FULL-MINDWTR row 29: offline transcription ("On this device (offline)" in Settings → AI → Voice capture).
- * Loaded on first use by js/wave13-cal-more.js, never at start-up. Global TrellisSttLocal:
+ * Loaded on first use by js/ai/stt-offline.js, never at start-up. Global TrellisSttLocal:
  *   MODELS {tiny, base}: label and approximate size;  support() → {ok, reason}
  *   download(id, {source, signal, onProgress(done, total)})  has(id)  remove(id)  transcribe(blob, {model, lang}) → text
  * Nothing is fetched until download(): it reads <source>/manifest.json, then every file it names, checks each file's

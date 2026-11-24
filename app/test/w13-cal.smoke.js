@@ -1,4 +1,4 @@
-/* Wave 13 C (js/wave13-cal.js, js/wave13-cal-more.js, js/ai/stt-local.js, lib/ics-expand.js; prefix w13c). Ids W13C-xx.
+/* Wave 13 C (js/tasks/link-titles.js and its lazy modules, js/ai/stt-local.js, lib/ics-expand.js; prefix w13c). Ids W13C-xx.
    Run: NODE_PATH=<repo>/node_modules node app/test/w13-cal.smoke.js   (ONLY=W13C-03 runs one)
    Every outside service is a local fake: web pages through Playwright routes, the calendar feed, Dropbox (API and content
    hosts) and the speech model files are small HTTP servers on 127.0.0.1; every other http(s) request is aborted.

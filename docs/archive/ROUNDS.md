@@ -743,3 +743,31 @@ scripts/codemap-areas.json notes the source of each new file.
  *   pluginFields(obj)  wsOf(record)  DEFAULT_WS
  * The UI part runs only in the browser (registries from js/core/ui-base.js); see CONTRACT.md "Workspaces" for the data model. */
 ```
+
+## `app/js/wave13-cal.js`
+
+```text
+/* Wave 13 C (prefix w13c; FULL-MINDWTR N1, N2, N6, 225, 29). The start-up part, kept small: the capture listener for
+ * page titles, the title-lookup switch, and entry points that load js/wave13-cal-more.js on first use (title fetch,
+ * Outlook Tasks CSV, Dropbox attachments / test / first run, offline speech settings; the model loader is
+ * js/ai/stt-local.js and the feed expander lib/ics-expand.js). CONTRACT.md "Wave 13 C".
+ * W13C: load() → the lazy module; call(name, ...args); lookupLabel(url) → Promise<title | null> (wave A's editor links);
+ * dbxSync / dbxFirstRun / dbxHTML (js/integrations-extra.js); sttHTML / stt(blob) / localStt() (js/wave10-ai.js). */
+```
+
+## `app/js/wave13-cal-more.js`
+
+```text
+/* Wave 13 C, loaded on first use by js/wave13-cal.js (W13C.load). Global W13CM; in Node, module.exports (the pure parts:
+ * outlookTasksCSV, decodeCsv, splitSpoken, the Dropbox helpers). CONTRACT.md "Wave 13 C".
+ *   N1  titleFor(id) / lookupLabel(url) / retryTitles(): page titles for web addresses. Fetch path, in order: the desktop or
+ *       mobile shell (TrellisPlatform.http through W10A.appPreview), the sync server (GET /v1/link-preview, SSRF-safe
+ *       fetch on the server), a direct browser fetch (CORS sites only, credentials omitted, 5 s, 512 KB); none in the
+ *       claude.ai artifact. Loopback, private, link-local and .local hosts are refused first (W10A.hostOk).
+ *   N6  outlookTasksCSV(text, {fileName, plan, now, legacy}) → an io-extra plan; decodeCsv(bytes) (UTF-8, BOM, UTF-16).
+ *   225 dbxSync(local, ctx): the Dropbox provider's sync (folder retry on 409, Retry-After on 429, reconnect message on a
+ *       revoked sign-in), then this device's large files to "Trellis Sync/attachments/<id>" (sealed TRB1 with sync
+ *       encryption on, upload sessions over 150 MB) and unreferenced ones removed after a day; dbxDrawer(t) downloads
+ *       another device's file the first time its task is opened; dbxTest(); dbxFirstRun().
+ *   29  sttHTML(), sttTranscribe(blob), splitSpoken(text): offline transcription (js/ai/stt-local.js). */
+```

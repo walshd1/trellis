@@ -1,20 +1,20 @@
-/* Wave 13 C (prefix w13c; FULL-MINDWTR N1, N2, N6, 225, 29). The start-up part, kept small: the capture listener for
- * page titles, the title-lookup switch, and entry points that load js/wave13-cal-more.js on first use (title fetch,
- * Outlook Tasks CSV, Dropbox attachments / test / first run, offline speech settings; the model loader is
- * js/ai/stt-local.js and the feed expander lib/ics-expand.js). CONTRACT.md "Wave 13 C".
- * W13C: load() → the lazy module; call(name, ...args); lookupLabel(url) → Promise<title | null> (wave A's editor links);
- * dbxSync / dbxFirstRun / dbxHTML (js/integrations-extra.js); sttHTML / stt(blob) / localStt() (js/wave10-ai.js). */
+/* A captured web address gets a link and its page's title; W13C loads the lazy w13c modules (prefix w13c). */
 "use strict";
 const W13C = (() => {
-  const W = window; const T = (k, fb, v) => LX("w13c." + k, fb, v);
-  let P = null;
-  const load = () => P || (P = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/wave13-cal-more.js"; s.onload = () => (W.W13CM ? res(W.W13CM) : rej(new Error("w13c"))); s.onerror = () => { P = null; rej(new Error("w13c")); }; document.head.appendChild(s); }));
-  const call = (fn, ...a) => load().then(m => m[fn](...a));
-  const later = (fn, ...a) => { if (W.W13CM) return W.W13CM[fn](...a); load().then(() => { if (W.refreshSettings) W.refreshSettings(); if (S.openId && W.renderDrawer) W.renderDrawer(); }, () => {}); return ""; };
+  const W = window; const T = LXP("w13c.");
+  /* The lazy modules (they merge into W13CM) by the names they add: W13C.call(name) loads the one that has name. */
+  const MODS = { "js/tasks/link-titles-fetch.js": /^(titleFor|retryTitles|lookup)/, "js/io/outlook-tasks.js": /^(outlookTasksCSV|decodeCsv|readOutlook)$/,
+    "js/sync/dropbox-files.js": /^dbx/, "js/ai/stt-offline.js": /^(stt|ramble)/ };
+  const fileOf = fn => Object.keys(MODS).find(f => MODS[f].test(fn));
+  const P = {};
+  const get = f => P[f] || (P[f] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = f; s.onload = () => (W.W13CM ? res(W.W13CM) : rej(new Error("w13c"))); s.onerror = () => { delete P[f]; rej(new Error("w13c")); }; document.head.appendChild(s); }));
+  const load = fn => (fn == null ? Promise.all(Object.keys(MODS).map(get)).then(() => W.W13CM) : fileOf(fn) ? get(fileOf(fn)) : Promise.reject(new Error("w13c: " + fn)));
+  const call = (fn, ...a) => load(fn).then(m => m[fn](...a));
+  const later = (fn, ...a) => { if (W.W13CM && W.W13CM[fn]) return W.W13CM[fn](...a); load(fn).then(() => { if (W.refreshSettings) W.refreshSettings(); if (S.openId && W.renderDrawer) W.renderDrawer(); }, () => {}); return ""; };
   const lookOn = () => lpGet("lookupTitles", true) !== false;
   const localStt = () => lpGet("sttProvider", "") === "local";
   /* N1: a task added here (quick add, the capture window, a list's add field) whose title is exactly one web address gets
-     it as a link, then, with the lookup on, the page's title in the background (js/wave13-cal-more.js titleFor). */
+     it as a link, then, with the lookup on, the page's title in the background (js/tasks/link-titles-fetch.js titleFor). */
   const URL1 = /^https?:\/\/[^\s<>"'`]+$/i; const seen = new Set();
   Store.on("change", cs => {
     if (cs.origin !== "local") return;
@@ -33,7 +33,7 @@ const W13C = (() => {
   ACT.w13c = (el, e) => {
     const op = el.dataset.op;
     if (op === "look") { lpSet("lookupTitles", el.checked ? null : false); return; }
-    return call("act", op, el, e).catch(err => toast(String((err && err.message) || err)));
+    if (fileOf(op)) return call(op, el, e).catch(err => toast(String((err && err.message) || err)));
   };
   SETTINGS_SECTIONS.push({ id: "w13c-look", title: () => T("lookTitle", "Web addresses"), html: () => `<label class="switch"><input type="checkbox" data-act-change="w13c" data-op="look" ${lookOn() ? "checked" : ""}><span>${esc(T("look", "Fetch titles of linked pages"))}<div class="sub">${esc(T("lookSub", "A task that is just a web address gets the page's title. Trellis asks that website for the page, so it sees your IP address. Off: no request is made."))}</div></span></label>` });
   SETTINGS_CATEGORY_OF["w13c-look"] = "quickadd";
