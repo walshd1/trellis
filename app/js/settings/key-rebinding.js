@@ -1,4 +1,4 @@
-/* Per-key rebinding and a Microsoft To Do preset (window.uxKeyHook); UX's shared AFTER hook (prefix ux). */
+/* Per-key rebinding, To Do key preset; UX's shared AFTER hook (prefix ux). */
 "use strict";
 (function () {
   if (!window.UX) return;

@@ -1,4 +1,4 @@
-/* Settings → Reminders → Notifications with Trellis closed (Web Push); the sync server REST helper (W10IUI: merged test hook; prefix w10i). */
+/* Web Push settings (notifications with Trellis closed); sync server REST helper (W10IUI: test hook; prefix w10i). */
 "use strict";
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof ACT === "undefined" || typeof S === "undefined") return;

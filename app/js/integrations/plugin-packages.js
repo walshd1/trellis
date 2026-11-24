@@ -1,4 +1,4 @@
-/* Plug-in packages: manifest check, ZIP, catalogue index (pure: W10I; Node); Settings → install from ZIP, URL or catalogue (prefix w10i). */
+/* Plug-in packages (pure: W10I; Node) and their install UI (prefix w10i). */
 "use strict";
 (() => {
   const trim = (s, n = 4000) => String(s == null ? "" : s).slice(0, n);

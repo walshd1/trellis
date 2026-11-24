@@ -1,5 +1,5 @@
 /* Vendored from the Trellis app (js/integrations/tracker-sources.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
-/* Jira Cloud, OpenProject, Azure DevOps and Linear issue sources (pure: W10I; Node, server vendor) and their Settings rows (prefix w10i). */
+/* Jira, OpenProject, Azure DevOps, Linear sources (pure: W10I; Node, server vendor) and Settings rows (prefix w10i). */
 "use strict";
 (() => {
   const msOf = v => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const n = Date.parse(v); return Number.isFinite(n) ? n : 0; };

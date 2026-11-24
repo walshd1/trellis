@@ -1,4 +1,4 @@
-/* Day-column cards, free time, Filters popover, Today / Upcoming boards, Planner (VX: merged test hook; prefix vx). */
+/* Day-column cards, Filters popover, Today / Upcoming boards, Planner (VX: test hook; prefix vx). */
 "use strict";
 (function () {
   const VT = LXP("vx.");

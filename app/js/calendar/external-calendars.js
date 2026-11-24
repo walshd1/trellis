@@ -1,4 +1,4 @@
-/* External calendars: categories, colours, Show in Areas; project ↔ event link; event → task (prefix gx). */
+/* External calendars: categories, colours, areas, project link, event → task (prefix gx). */
 "use strict";
 (function () {
   if (!window.GXUI) return;

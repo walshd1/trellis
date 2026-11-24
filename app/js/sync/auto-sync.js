@@ -1,4 +1,4 @@
-/* Auto-sync on the claude.ai page: on open, heartbeat, retry backoff; GXUI's Settings sections and boot (prefix gx). */
+/* Auto-sync on the claude.ai page; GXUI's Settings sections and boot (prefix gx). */
 "use strict";
 (function () {
   if (!window.GXUI) return;

@@ -1,5 +1,5 @@
 /* Vendored from the Trellis app (js/integrations/sources.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
-/* HTTP and OAuth, Dropbox / OneDrive transports, task sources, two-way calendar sync, feed helpers (GX: pure; Node, server vendor). */
+/* HTTP, OAuth, file transports, task sources, calendar sync (GX: pure; Node, server vendor). */
 "use strict";
 const GX = (() => {
   const pad = n => String(n).padStart(2, "0");

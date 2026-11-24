@@ -1,4 +1,4 @@
-/* Web Push, service-worker side: pushed reminders with Complete / Snooze (W10I.swInstall). DOM-free: sw.js loads it by importScripts. */
+/* Web Push, service-worker side (W10I.swInstall). DOM-free: sw.js loads it by importScripts. */
 "use strict";
 const W10I = (() => {
   /* ---------------- service worker: pushed reminders ---------------- */

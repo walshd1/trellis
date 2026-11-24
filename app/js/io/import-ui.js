@@ -1,4 +1,4 @@
-/* Settings → Data → More importers: read, preview, import, undo (IOXUI: merged test hook; prefix io). */
+/* Settings → Data → More importers: preview, import, undo (IOXUI: test hook; prefix io). */
 "use strict";
 (function () {
   if (typeof window === "undefined" || typeof ACT === "undefined" || typeof SETTINGS_SECTIONS === "undefined") return;

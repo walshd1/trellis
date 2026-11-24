@@ -1,4 +1,4 @@
-/* More importers (Vikunja, Trello, WeKan, Planka, To Do, VTODO, Reminders, TaskPaper, Obsidian), export formats, backup schedule (IOX; Node). */
+/* More importers, export formats, backup schedule (IOX: pure; Node). */
 "use strict";
 const IOX = (() => {
   const IMP = typeof Importers !== "undefined" ? Importers : (typeof require === "function" ? require("./importers.js") : null);

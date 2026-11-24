@@ -1,4 +1,4 @@
-/* Microsoft and Dropbox accounts; Dropbox / OneDrive sync providers (GXUI: merged test hook; prefix gx). */
+/* Microsoft and Dropbox accounts and sync providers (GXUI: test hook; prefix gx). */
 "use strict";
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof ACT === "undefined" || typeof S === "undefined") return;
